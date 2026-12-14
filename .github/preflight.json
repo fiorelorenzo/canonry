@@ -70,29 +70,10 @@
 			"why": "builds and boots the real runtime image against Postgres (SPEC.md #12); serial because it binds Postgres's 15432 and the app's own 5196, and shares the 'postgres' lock with the test check above so the two never fight over 15432 either"
 		},
 		{
-			"id": "landing-lint",
-			"run": "pnpm --filter landing lint",
-			"when": ["apps/landing/**"],
-			"why": "LOR-1325: the landing's prettier + eslint, scoped to the landing the way ci.yml's landing job is"
-		},
-		{
-			"id": "landing-check",
-			"run": "pnpm --filter landing check",
-			"when": ["apps/landing/**"],
-			"why": "LOR-1325: svelte-check on the landing"
-		},
-		{
 			"id": "landing-test",
 			"run": "pnpm --filter landing test",
 			"when": ["apps/landing/**"],
 			"why": "LOR-1325: the landing's unit tests; its waitlist test uses a fake postgres.Sql, so no Postgres setup is needed"
-		},
-		{
-			"id": "landing-build",
-			"run": "pnpm --filter landing build",
-			"when": ["apps/landing/**"],
-			"serial": true,
-			"why": "LOR-1325: the landing's production build; serial (default 'heavy' lock) since a vite build is CPU-heavy"
 		},
 		{
 			"id": "landing-links",
