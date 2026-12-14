@@ -90,9 +90,9 @@
 				>
 					<h3 class="text-body font-semibold text-ink">{plan.name}</h3>
 					<p class="mt-1 text-2xl font-semibold text-ink">
-						{eurFormat.format(plan.priceEurPerMonth)}<span class="text-body font-normal text-ink-2"
-							>{t.perMonth}</span
-						>
+						{eurFormat.format(plan.priceEurPerMonth)}<span class="text-body font-normal text-ink-2">
+							{t.perMonth}
+						</span>
 					</p>
 					<p class="mt-2 flex-1 text-meta text-ink-2">{plan.ceiling}</p>
 

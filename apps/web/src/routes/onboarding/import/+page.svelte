@@ -119,9 +119,9 @@
 					<input type="hidden" name="fileName" value={form.fileName} />
 					<input type="hidden" name="fileBytes" value={form.fileBytes} />
 
-					<Label for="playbookId" class="text-body font-normal text-ink-2"
-						>{t.confirm.playbookLabel}</Label
-					>
+					<Label for="playbookId" class="text-body font-normal text-ink-2">
+						{t.confirm.playbookLabel}
+					</Label>
 					<PlaybookSelect
 						playbookId={form.playbookId}
 						playbookIds={data.playbookIds}

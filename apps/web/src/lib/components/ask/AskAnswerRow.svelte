@@ -72,8 +72,10 @@
 		<span
 			class="mt-1 shrink-0 text-label text-ink-2 transition-transform"
 			class:rotate-90={open}
-			aria-hidden="true">&#9656;</span
+			aria-hidden="true"
 		>
+			&#9656;
+		</span>
 		<div class="min-w-0 flex-1">
 			<h2 class="m-0 text-body font-medium text-ink">{turn.question}</h2>
 			<p class="mt-0.5 text-label text-ink-2">
@@ -150,6 +152,7 @@
 										<span class="text-ink-2">{t.deletedEntry}</span>
 									{/if}
 								{:else}
+									<!-- eslint-disable svelte/no-navigation-without-resolve -- `source.url` is an external web page the model cited, not an in-app route -->
 									<a
 										href={source.url}
 										target="_blank"
@@ -158,6 +161,7 @@
 									>
 										{source.pageTitle}
 									</a>
+									<!-- eslint-enable svelte/no-navigation-without-resolve -->
 									<span class="text-ink-2">
 										· {t.indexedBadge} · {source.attribution}{#if source.licence}
 											· {source.licence}{/if}

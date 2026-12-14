@@ -43,10 +43,9 @@
 	let body = $state(data.entity.body);
 </script>
 
-<svelte:head
-	><title>{t.entry.editor.heading(data.entity.name)} &middot; {data.universe.name}</title
-	></svelte:head
->
+<svelte:head>
+	<title>{t.entry.editor.heading(data.entity.name)} &middot; {data.universe.name}</title>
+</svelte:head>
 
 <!-- X1 = A (#598): the width is declared once, here, and `bodyClass` carries what this
      route's body needs beyond it. `MarkdownEditor`'s `fill` needs an unbroken `h-full`
@@ -60,9 +59,9 @@
 	bodyClass="flex h-full flex-col px-6 py-8"
 >
 	<p class="mb-1 shrink-0 text-label text-muted">
-		<a class="hover:underline" href={resolve(`/w/${data.universe.slug}/e/${data.entity.slug}`)}
-			>{data.entity.name}</a
-		>
+		<a class="hover:underline" href={resolve(`/w/${data.universe.slug}/e/${data.entity.slug}`)}>
+			{data.entity.name}
+		</a>
 		/ {t.entry.editor.breadcrumbEdit}
 	</p>
 	{#if form?.message}

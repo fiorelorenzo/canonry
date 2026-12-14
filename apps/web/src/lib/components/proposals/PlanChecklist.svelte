@@ -72,15 +72,14 @@
 		<span><b class="text-ink">{kept.length}</b>{t.keptSuffix(rows.length, candidateCap)}</span>
 		{#if pricing.kind === 'perDiff'}
 			{@const toGenerate = t.toGenerate(kept.length, fmt(pricing.diffPriceCredits))}
-			<span
-				>{toGenerate.prefix}<b class="text-ink">{fmt(toGenerateCredits)}</b
-				>{toGenerate.suffix}</span
-			>
+			<span>
+				{toGenerate.prefix}<b class="text-ink">{fmt(toGenerateCredits)}</b>{toGenerate.suffix}
+			</span>
 		{:else if pricing.kind === 'spent'}
 			{@const spent = t.spentCredits[pricing.trigger](pricing.estimatedCredits)}
-			<span
-				>{spent.prefix}<b class="text-ink">{fmt(pricing.estimatedCredits)}</b>{spent.suffix}</span
-			>
+			<span>
+				{spent.prefix}<b class="text-ink">{fmt(pricing.estimatedCredits)}</b>{spent.suffix}
+			</span>
 		{:else}
 			<span>{t.chargedElsewhere[pricing.trigger]}</span>
 		{/if}
@@ -88,8 +87,9 @@
 	{#if pricing.kind === 'perDiff'}
 		{@const alreadySpent = t.alreadySpent()}
 		<div class="mb-3 text-label text-muted">
-			{alreadySpent.prefix}<b class="text-ink">{fmt(pricing.alreadySpentCredits)}</b
-			>{alreadySpent.suffix}
+			{alreadySpent.prefix}<b class="text-ink">
+				{fmt(pricing.alreadySpentCredits)}
+			</b>{alreadySpent.suffix}
 		</div>
 	{/if}
 

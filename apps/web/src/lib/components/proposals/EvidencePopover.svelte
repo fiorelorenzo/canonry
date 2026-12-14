@@ -125,9 +125,9 @@
 				{#each views as view, i (i)}
 					<span class="mb-2 block last:mb-0">
 						{#if view.quote}
-							<span class="mb-1 block border-l-2 border-line-2 pl-2 text-ink-2 italic"
-								>&ldquo;{view.quote}&rdquo;</span
-							>
+							<span class="mb-1 block border-l-2 border-line-2 pl-2 text-ink-2 italic">
+								&ldquo;{view.quote}&rdquo;
+							</span>
 						{/if}
 						<span class="block font-mono text-label text-muted">{reasonText(view.reason)}</span>
 					</span>

@@ -215,9 +215,9 @@
 						>
 							{t.reject}
 						</button>
-						<span class="text-xs text-muted" data-demo-status
-							>{statusText(outcome, t, world.diff.entity)}</span
-						>
+						<span class="text-xs text-muted" data-demo-status>
+							{statusText(outcome, t, world.diff.entity)}
+						</span>
 					</div>
 				{:else}
 					<span

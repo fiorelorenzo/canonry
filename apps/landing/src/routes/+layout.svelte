@@ -115,12 +115,12 @@
 	     and is inert whenever the nav fits on one line (tablet and desktop, both
 	     locales). -->
 	<nav class="flex flex-wrap items-center justify-end gap-4 text-sm">
-		<a href={PAGE_PATH[locale].pricing} class="text-ink-2 hover:text-ink hover:underline"
-			>{t.pricing}</a
-		>
-		<a href={PAGE_PATH[locale].export} class="text-ink-2 hover:text-ink hover:underline"
-			>{t.export}</a
-		>
+		<a href={PAGE_PATH[locale].pricing} class="text-ink-2 hover:text-ink hover:underline">
+			{t.pricing}
+		</a>
+		<a href={PAGE_PATH[locale].export} class="text-ink-2 hover:text-ink hover:underline">
+			{t.export}
+		</a>
 		{#if otherLocaleHref}
 			<a
 				href={otherLocaleHref}

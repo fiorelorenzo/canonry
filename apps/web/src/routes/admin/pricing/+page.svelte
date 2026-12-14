@@ -75,9 +75,9 @@
 								{@const fieldId = `credits-${price.operation}`}
 								<tr class="bg-panel align-top">
 									<td class="px-3 py-3 text-ink">{price.label}</td>
-									<td class="px-3 py-3"
-										><code class="text-label text-ink-2">{price.operation}</code></td
-									>
+									<td class="px-3 py-3">
+										<code class="text-label text-ink-2">{price.operation}</code>
+									</td>
 									<td class="px-3 py-3">
 										<form
 											method="POST"
@@ -92,9 +92,9 @@
 										>
 											<input type="hidden" name="operation" value={price.operation} />
 											<div class="flex items-center gap-2">
-												<Label class="sr-only" for={fieldId}
-													>{t.pricing.creditsFor(price.label)}</Label
-												>
+												<Label class="sr-only" for={fieldId}>
+													{t.pricing.creditsFor(price.label)}
+												</Label>
 												<Input
 													id={fieldId}
 													type="number"

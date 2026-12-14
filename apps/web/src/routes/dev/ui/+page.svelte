@@ -144,9 +144,11 @@
 				Decision I9 = C: shadcn-svelte owns every control shape in the pass, restyled onto this
 				app's own tokens rather than its own (<a
 					class="underline"
-					href="https://github.com/fiorelorenzo/canonry/issues/147">#147</a
-				>). Every component below renders in both palettes, because G1 makes that a requirement for
-				any surface and nobody could check it before this page existed.
+					href="https://github.com/fiorelorenzo/canonry/issues/147"
+				>
+					#147
+				</a>). Every component below renders in both palettes, because G1 makes that a requirement
+				for any surface and nobody could check it before this page existed.
 			</p>
 			{#each panes as pane (pane.theme)}
 				<section
@@ -179,9 +181,9 @@
 					<div class="mb-6 flex flex-col gap-2 rounded border border-line bg-panel p-4">
 						<p class="max-w-measure text-body text-ink-2">
 							The shape carries no hover-only state: this sentence has
-							<InlineLink href="https://github.com/fiorelorenzo/canonry/issues/551"
-								>an inline link</InlineLink
-							>
+							<InlineLink href="https://github.com/fiorelorenzo/canonry/issues/551">
+								an inline link
+							</InlineLink>
 							sitting in it, underlined at rest so the accessibility floor #493 set never depends on a
 							pointer being there. An
 							<InlineLink
@@ -339,9 +341,9 @@
 							<Dialog.Content portalProps={inline} closeLabel="Close">
 								<Dialog.Header>
 									<Dialog.Title>Generate a portrait</Dialog.Title>
-									<Dialog.Description
-										>F1's one action, always confirms the spend.</Dialog.Description
-									>
+									<Dialog.Description>
+										F1's one action, always confirms the spend.
+									</Dialog.Description>
 								</Dialog.Header>
 								<Dialog.Footer closeLabel="Close">
 									<Button>Generate</Button>
@@ -477,9 +479,9 @@
 							{/each}
 						</dl>
 						<div class="flex items-center gap-3">
-							<Button variant="secondary" size="sm" onclick={() => replay(pane.theme)}
-								>Replay</Button
-							>
+							<Button variant="secondary" size="sm" onclick={() => replay(pane.theme)}>
+								Replay
+							</Button>
 							{#key motionRun[pane.theme]}
 								<span
 									class="animate-in rounded-md border border-line-2 bg-panel-2 px-2.5 py-1 text-label text-ink duration-move ease-arrive fade-in-0 slide-in-from-bottom-2"

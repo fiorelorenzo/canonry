@@ -16,9 +16,9 @@
 	 */
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import { cn } from '$lib/utils/cn.js';
-	import type { IconProps } from '@lucide/svelte';
+	import type { LucideProps } from '@lucide/svelte';
 
-	let { class: className, ...restProps }: IconProps = $props();
+	let { class: className, ...restProps }: LucideProps = $props();
 </script>
 
 <CheckIcon aria-hidden="true" class={cn('accept-mark', className)} {...restProps} />

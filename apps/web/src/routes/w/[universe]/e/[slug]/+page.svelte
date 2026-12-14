@@ -240,9 +240,9 @@
 		     it with more visual weight (accent pill vs. plain text) right beside the
 		     name it describes. -->
 			<p class="mb-3 text-label text-muted">
-				<a class="hover:underline" href={resolve(`/w/${data.universe.slug}`)}
-					>{data.universe.name}</a
-				>
+				<a class="hover:underline" href={resolve(`/w/${data.universe.slug}`)}>
+					{data.universe.name}
+				</a>
 				/
 				<span class="text-ink-2">{data.entity.name}</span>
 			</p>

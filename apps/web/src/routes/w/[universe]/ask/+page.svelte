@@ -132,9 +132,9 @@
 					<Popover.Title>{th.noteLabel}</Popover.Title>
 					<Popover.Description>
 						{th.note}
-						{t.keep.noteLinkBefore}<InlineLink href={resolve('/privacy')}
-							>{t.keep.noteLink}</InlineLink
-						>.
+						{t.keep.noteLinkBefore}<InlineLink href={resolve('/privacy')}>
+							{t.keep.noteLink}
+						</InlineLink>.
 					</Popover.Description>
 				</Popover.Header>
 			</Popover.Content>

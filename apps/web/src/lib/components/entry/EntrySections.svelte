@@ -350,8 +350,10 @@
 				<span
 					class="text-label text-muted transition-transform"
 					class:rotate-90={open[section.id]}
-					aria-hidden="true">&#9656;</span
+					aria-hidden="true"
 				>
+					&#9656;
+				</span>
 				<span>{section.label}</span>
 				<span class="ml-auto font-mono text-label text-muted">{section.count}</span>
 			</summary>

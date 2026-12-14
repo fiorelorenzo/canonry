@@ -55,9 +55,9 @@
 			class:hover:bg-panel-2={!active}
 			aria-current={active ? 'page' : undefined}
 		>
-			<span class="shrink-0 font-mono text-label text-muted uppercase"
-				>{t.works.kinds[node.kind][0]}</span
-			>
+			<span class="shrink-0 font-mono text-label text-muted uppercase">
+				{t.works.kinds[node.kind][0]}
+			</span>
 			<span class="truncate">{node.title}</span>
 		</a>
 	{/each}

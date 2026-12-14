@@ -427,17 +427,17 @@
 						<!-- The trailing space is an entity because a mustache holding a string
 					     literal is a lint error, and without it a screen reader runs the label
 					     into the sentence. -->
-						<span class="sr-only"
-							>{row.kind === 'removed'
+						<span class="sr-only">
+							{row.kind === 'removed'
 								? t.diffCard.removedLabel
 								: row.kind === 'added'
 									? t.diffCard.addedLabel
-									: t.diffCard.changedLabel}&#32;</span
-						>
+									: t.diffCard.changedLabel}&#32;
+						</span>
 						{#if row.kind === 'removed'}
-							<span class="text-ink-2 line-through decoration-diff-line decoration-2"
-								>{row.text}</span
-							>
+							<span class="text-ink-2 line-through decoration-diff-line decoration-2">
+								{row.text}
+							</span>
 						{:else if row.kind === 'added'}
 							<span class="font-semibold text-ink">{row.text}</span>
 						{:else}
@@ -451,9 +451,9 @@
 								{#if span.kind === 'kept'}
 									<span>{s > 0 ? ' ' : ''}{span.text}</span>
 								{:else if span.kind === 'removed'}
-									<span class="text-ink-2 line-through decoration-diff-line decoration-2"
-										>{s > 0 ? ' ' : ''}{span.text}</span
-									>
+									<span class="text-ink-2 line-through decoration-diff-line decoration-2">
+										{s > 0 ? ' ' : ''}{span.text}
+									</span>
 								{:else}
 									<span class="font-semibold text-ink">{s > 0 ? ' ' : ''}{span.text}</span>
 								{/if}

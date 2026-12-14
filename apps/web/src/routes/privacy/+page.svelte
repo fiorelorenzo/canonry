@@ -78,12 +78,13 @@
 	<h2>Mail</h2>
 	<p>
 		A password reset, an account-deletion confirmation, and later an email verification, a
-		shared-universe invitation or an import-finished notice, is sent through <strong>Resend</strong
-		>, on our own verified <code>canonry.io</code> domain. Resend sees the address you sign up with and
-		the mail we ask it to deliver on our behalf - never your canon's content, which never touches this
-		connection at all. The key we hold for it can only send mail on that domain; it cannot read your account,
-		your inbox, or anyone else's mail. If a send fails, we log that it failed and tell you, rather than
-		showing a message that went nowhere.
+		shared-universe invitation or an import-finished notice, is sent through <strong>
+			Resend
+		</strong>, on our own verified <code>canonry.io</code> domain. Resend sees the address you sign up
+		with and the mail we ask it to deliver on our behalf - never your canon's content, which never touches
+		this connection at all. The key we hold for it can only send mail on that domain; it cannot read your
+		account, your inbox, or anyone else's mail. If a send fails, we log that it failed and tell you, rather
+		than showing a message that went nowhere.
 	</p>
 
 	<h2>What a public profile makes public</h2>
@@ -159,16 +160,17 @@
 		it is which protections we turn on for that connection - and neither is on yet.
 	</p>
 	<p>
-		Vercel AI Gateway offers two controls we have not switched on: <strong
-			>Zero Data Retention</strong
-		>, which deletes a prompt and its response once the request completes and, as a side effect,
-		also stops the provider training on it; and a narrower, free <strong>no-training</strong> setting
-		that stops training without deleting the request log. Turning Zero Data Retention on would also narrow
-		which model providers a job can actually reach, because a provider that has not signed Vercel's zero-retention
-		terms is silently excluded from routing under it rather than surfaced as a choice - so it is a real
-		trade-off, not a free upgrade, and it is not ours to flip silently. Until one of those switches is
-		on, the honest default is the one Vercel itself states for an unconfigured request: if a provider's
-		training stance is not already covered by one of these agreements, assume it trains.
+		Vercel AI Gateway offers two controls we have not switched on: <strong>
+			Zero Data Retention
+		</strong>, which deletes a prompt and its response once the request completes and, as a side
+		effect, also stops the provider training on it; and a narrower, free
+		<strong>no-training</strong> setting that stops training without deleting the request log. Turning
+		Zero Data Retention on would also narrow which model providers a job can actually reach, because a
+		provider that has not signed Vercel's zero-retention terms is silently excluded from routing under
+		it rather than surfaced as a choice - so it is a real trade-off, not a free upgrade, and it is not
+		ours to flip silently. Until one of those switches is on, the honest default is the one Vercel itself
+		states for an unconfigured request: if a provider's training stance is not already covered by one
+		of these agreements, assume it trains.
 	</p>
 	<p>
 		What is not in question, regardless of that switch: your entries live in our own database under

@@ -89,8 +89,9 @@
 		.join('\n');
 </script>
 
-<svelte:head><title>Component gallery: AI marking and the change bar (dev only)</title></svelte:head
->
+<svelte:head>
+	<title>Component gallery: AI marking and the change bar (dev only)</title>
+</svelte:head>
 
 <!-- #728: the tag and the `id` both come from whether AppShell already supplied a
      `<main id="main">`, which it only does signed in. Signed out this page owned the
@@ -119,9 +120,9 @@
 			the opposite kind of thing: "this is the GM's own accepted canon, and a proposal is waiting to
 			change it." No claim about who wrote it, and the proposed wording itself stays off this page
 			entirely - it lives in the diff, which keeps C1's mark. Proposals do not exist in the database
-			as fixtures (<a class="underline" href="https://github.com/fiorelorenzo/canonry/issues/47"
-				>#47</a
-			>), so both signals below render straight from fixture text.
+			as fixtures (<a class="underline" href="https://github.com/fiorelorenzo/canonry/issues/47">
+				#47
+			</a>), so both signals below render straight from fixture text.
 		</p>
 
 		{#each [{ theme: 'light', label: 'Light palette' }, { theme: 'dark', label: 'Dark palette' }] as pane (pane.theme)}

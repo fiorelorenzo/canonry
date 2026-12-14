@@ -80,23 +80,23 @@
 								{#each session.revelations as rev (rev.id)}
 									<li class="text-body text-ink-2">
 										{#if rev.kind === 'relation'}
-											<InlineLink href={resolve(`/p/${data.universe.slug}/${rev.from.slug}`)}
-												>{rev.from.name}</InlineLink
-											>
+											<InlineLink href={resolve(`/p/${data.universe.slug}/${rev.from.slug}`)}>
+												{rev.from.name}
+											</InlineLink>
 											{#if rev.from.status === 'gap'}
 												<span class="text-meta text-muted">({t.players.notDiscovered})</span>
 											{/if}
 											{rev.relationLabel}
-											<InlineLink href={resolve(`/p/${data.universe.slug}/${rev.to.slug}`)}
-												>{rev.to.name}</InlineLink
-											>
+											<InlineLink href={resolve(`/p/${data.universe.slug}/${rev.to.slug}`)}>
+												{rev.to.name}
+											</InlineLink>
 											{#if rev.to.status === 'gap'}
 												<span class="text-meta text-muted">({t.players.notDiscovered})</span>
 											{/if}
 										{:else}
-											<InlineLink href={resolve(`/p/${data.universe.slug}/${rev.entity.slug}`)}
-												>{rev.label}</InlineLink
-											>
+											<InlineLink href={resolve(`/p/${data.universe.slug}/${rev.entity.slug}`)}>
+												{rev.label}
+											</InlineLink>
 										{/if}
 									</li>
 								{/each}

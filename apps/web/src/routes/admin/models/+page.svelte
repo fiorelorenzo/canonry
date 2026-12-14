@@ -83,9 +83,9 @@
 						<th class="px-3 py-2 font-normal">{t.models.table.currentlyActive}</th>
 						<th class="px-3 py-2 font-normal">{t.models.table.provider}</th>
 						<th class="px-3 py-2 font-normal">{t.models.table.modelId}</th>
-						<th class="px-3 py-2 font-normal"
-							><span class="sr-only">{t.models.table.actions}</span></th
-						>
+						<th class="px-3 py-2 font-normal">
+							<span class="sr-only">{t.models.table.actions}</span>
+						</th>
 					</tr>
 				</thead>
 				<tbody class="divide-y divide-line">
@@ -195,9 +195,9 @@
 						<th class="px-3 py-2 font-normal">{t.models.table.provider}</th>
 						<th class="px-3 py-2 font-normal">{t.models.table.modelId}</th>
 						<th class="px-3 py-2 font-normal">{t.models.imageTable.pricePerImage}</th>
-						<th class="px-3 py-2 font-normal"
-							><span class="sr-only">{t.models.imageTable.actions}</span></th
-						>
+						<th class="px-3 py-2 font-normal">
+							<span class="sr-only">{t.models.imageTable.actions}</span>
+						</th>
 					</tr>
 				</thead>
 				<tbody class="divide-y divide-line">
@@ -234,10 +234,9 @@
 								</div>
 								<div class="text-label text-muted">
 									{t.models.imageTable.aspectRatio}:
-									<span class="font-mono"
-										>{paramsAspectRatio(model.params) ??
-											t.models.imageTable.aspectRatioNotSet}</span
-									>
+									<span class="font-mono">
+										{paramsAspectRatio(model.params) ?? t.models.imageTable.aspectRatioNotSet}
+									</span>
 								</div>
 								{#if model.feature === 'portrait' || model.feature === 'variants'}
 									<!-- #366: a cover's shape comes from the entity type, so the row's own value is

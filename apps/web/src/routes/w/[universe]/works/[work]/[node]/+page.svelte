@@ -58,9 +58,9 @@
 <Page width="working" title={data.node.title} bodyClass="flex min-w-0">
 	<article class="min-w-0 flex-1 px-6 py-8">
 		<p class="mb-3 text-label text-muted">
-			<a class="hover:underline" href={resolve(`/w/${data.current.slug}/works/${data.work.slug}`)}
-				>{data.work.name}</a
-			>
+			<a class="hover:underline" href={resolve(`/w/${data.current.slug}/works/${data.work.slug}`)}>
+				{data.work.name}
+			</a>
 			{#each data.ancestors as ancestor (ancestor.id)}
 				/ {ancestor.title}
 			{/each}

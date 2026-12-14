@@ -60,11 +60,9 @@
 <Dialog bind:open>
 	<DialogContent closeLabel={t.close}>
 		<DialogHeader>
-			<DialogTitle
-				>{t.translate.dialogTitle(
-					relationTypeDisplayLabel(type, relationTypeLabel, locale)
-				)}</DialogTitle
-			>
+			<DialogTitle>
+				{t.translate.dialogTitle(relationTypeDisplayLabel(type, relationTypeLabel, locale))}
+			</DialogTitle>
 			<DialogDescription>{t.translate.dialogDescription}</DialogDescription>
 		</DialogHeader>
 		<form

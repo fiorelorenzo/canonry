@@ -516,9 +516,9 @@
 					<Popover.Header>
 						<Popover.Title>{t.disclosureLabel}</Popover.Title>
 						<Popover.Description>
-							{t.disclosure}{askT.keep.noteLinkBefore}<InlineLink href={resolve('/privacy')}
-								>{askT.keep.noteLink}</InlineLink
-							>.
+							{t.disclosure}{askT.keep.noteLinkBefore}<InlineLink href={resolve('/privacy')}>
+								{askT.keep.noteLink}
+							</InlineLink>.
 						</Popover.Description>
 					</Popover.Header>
 				</Popover.Content>
@@ -678,8 +678,9 @@
 											<a
 												href={resolve(`/w/${universeSlug}/proposals/${proposal.planId}`)}
 												class="mt-1 block text-label text-ink-2 underline"
-												>{askT.propose.reviewLink}</a
 											>
+												{askT.propose.reviewLink}
+											</a>
 										{/if}
 									</div>
 								{/each}
@@ -723,6 +724,7 @@
 													</a>
 													<span class="text-muted"> · {askT.ownCanonLabel}</span>
 												{:else}
+													<!-- eslint-disable svelte/no-navigation-without-resolve -- `source.url` is an external web page the model cited, not an in-app route -->
 													<a
 														href={source.url}
 														target="_blank"
@@ -731,6 +733,7 @@
 													>
 														{source.pageTitle}
 													</a>
+													<!-- eslint-enable svelte/no-navigation-without-resolve -->
 													<span class="text-muted">
 														· {askT.indexedBadge} · {source.attribution}{#if source.licence}
 															· {source.licence}{/if}

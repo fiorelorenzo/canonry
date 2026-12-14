@@ -58,8 +58,9 @@
 		{candidate.rationale}
 	</p>
 	<p class="mt-3 text-body text-ink-2">
-		{costLabel.prefix}<b class="text-ink">{creditsFormat.format(diffPriceCredits)}</b
-		>{costLabel.suffix}
+		{costLabel.prefix}<b class="text-ink">
+			{creditsFormat.format(diffPriceCredits)}
+		</b>{costLabel.suffix}
 	</p>
 	<p class="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-body">
 		{#if candidate.planId}

@@ -17,14 +17,14 @@
 		"@canonry/ai": "workspace:*",
 		"@canonry/db": "workspace:*",
 		"@canonry/vector": "workspace:*",
-		"ai": "^7.0.73",
-		"zod": "^4.1.13"
+		"ai": "^7.1.5",
+		"zod": "^4.6.7"
 	},
 	"devDependencies": {
 		"@types/node": "^22",
 		"postgres": "^3.4.9",
-		"prettier": "^3.8.3",
-		"tsx": "^4.23.12",
+		"prettier": "^3.10.2",
+		"tsx": "^4.23.16",
 		"typescript": "^7.0.2",
 		"vitest": "^4.1.10"
 	}

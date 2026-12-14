@@ -56,9 +56,9 @@
 					>
 						<span class="text-ink-2">{target.name}</span>
 						{#if target.aliases.length > 0}
-							<span class="text-label text-muted"
-								>{t.entry.mentionMenu.aliasLabel(target.aliases.join(', '))}</span
-							>
+							<span class="text-label text-muted">
+								{t.entry.mentionMenu.aliasLabel(target.aliases.join(', '))}
+							</span>
 						{/if}
 					</Button>
 				</li>

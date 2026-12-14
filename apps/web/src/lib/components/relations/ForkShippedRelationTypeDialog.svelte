@@ -80,11 +80,9 @@
 <Dialog bind:open>
 	<DialogContent closeLabel={t.close}>
 		<DialogHeader>
-			<DialogTitle
-				>{t.fork.dialogTitle(
-					relationTypeDisplayLabel(type, relationTypeLabel, locale)
-				)}</DialogTitle
-			>
+			<DialogTitle>
+				{t.fork.dialogTitle(relationTypeDisplayLabel(type, relationTypeLabel, locale))}
+			</DialogTitle>
 			<DialogDescription>{t.fork.dialogDescription}</DialogDescription>
 		</DialogHeader>
 		<form

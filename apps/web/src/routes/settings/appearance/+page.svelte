@@ -53,9 +53,9 @@
 	</fieldset>
 
 	<div>
-		<Button type="submit" disabled={saving}
-			>{saving ? t.appearance.saving : t.appearance.save}</Button
-		>
+		<Button type="submit" disabled={saving}>
+			{saving ? t.appearance.saving : t.appearance.save}
+		</Button>
 	</div>
 
 	{#if form?.error}
