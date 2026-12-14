@@ -1,0 +1,19 @@
+node_modules/
+.svelte-kit/
+build/
+dist/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+
+# Vite
+vite.config.js.timestamp-*
+vite.config.ts.timestamp-*
+
+# Editor / OS noise not already covered
+Thumbs.db
+
+# Local override files nobody should commit
+!.env.test
