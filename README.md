@@ -11,6 +11,8 @@ touches and drafts each update for you to accept or throw away, one by one.
 One line: the coding copilot's plan-diff-accept loop, applied to a game world's
 canon.
 
+The public landing page lives in [`apps/landing`](apps/landing) under the MIT licence.
+
 ## Status
 
 **Nothing is built yet.** This repository currently holds the specification and the
