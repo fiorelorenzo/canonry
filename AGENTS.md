@@ -266,14 +266,19 @@ expensive stuff locally before a push happens: lint,
 typecheck, the full test suite against real Postgres and Qdrant, the production build, the
 docker image boot, the wasm reproducibility check and the four deploy-script checks, each
 scoped by `preflight`'s own diff against `origin/main` so only what your branch can have
-broken actually runs. `python3 .github/kit/bin/preflight --list` shows what would run and
+broken actually runs. The landing has two checks of its own there: `landing-test`, because the root test's scope does
+not cover `apps/landing`, and `landing-links`, the external link check, which hits the network so
+it never runs in CI (the root lint, typecheck and build already cover the landing).
+`python3 .github/kit/bin/preflight --list` shows what would run and
 why before you trust it, and `python3 .github/kit/bin/preflight --install-hook` wires it
 into `pre-push`, so a push right after a green run
 costs nothing. On GitHub, a `pull_request` gets one cheap job (`gate`: lint, typecheck and
 the unit tests, `pnpm --filter`-scoped to whichever of `apps/web`, `packages/db`,
 `packages/vector` or `packages/import` the PR's `changes` job saw touched, or unscoped if
 the lockfile or a root config did), plus `wasm`/`deploy-scripts` when their own paths moved,
-plus `kit` (the kit's `kit.py check` and `pr_lint.py` on the PR's title and body) always.
+plus `landing` (lint, check, unit tests and build of `apps/landing` with `pnpm --filter landing`, no
+Postgres, only when the PR touches `apps/landing` and no root config), plus `kit` (the kit's
+`kit.py check` and `pr_lint.py` on the PR's title and body) always.
 `docker-boot` never runs on a PR at all any more. `push: main` runs every job unconditionally
 -- no path filtering there, because that push is what gates the preview deploy in `deploy.yml`
 and nobody is waiting on it the way a PR is. The one required status check is now the context
@@ -771,7 +776,7 @@ omp before it is sent. Do not edit the kit's files here; they come from
 - The repo is the Linear **initiative** `canonry`: permanent, the product's standing
   view. Under it, a **project** is a release or a body of work with an end, closed when
   it ships, named for the work it does: `Make the engine real` and `Make the product
-  sellable`. What used to be an epic issue is a **project milestone**, not an issue.
+sellable`. What used to be an epic issue is a **project milestone**, not an issue.
   A parent issue stays only for a deliverable that splits into sub-deliverables within a
   single agent run's reach.
 - Statuses are `Backlog`, `Todo`, `In Progress`, `In Review`, `Done`, `Canceled`.

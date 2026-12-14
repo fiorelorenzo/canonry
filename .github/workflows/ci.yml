@@ -79,6 +79,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       app: ${{ steps.filter.outputs.app }}
+      landing: ${{ steps.filter.outputs.landing }}
       db: ${{ steps.filter.outputs.db }}
       vector: ${{ steps.filter.outputs.vector }}
       import: ${{ steps.filter.outputs.import }}
@@ -92,6 +93,8 @@ jobs:
           filters: |
             app:
               - 'apps/web/**'
+            landing:
+              - 'apps/landing/**'
             db:
               - 'packages/db/**'
             vector:
@@ -234,6 +237,50 @@ jobs:
       - name: Build
         if: steps.scope.outputs.full == 'true'
         run: pnpm build
+
+  # The landing site (apps/landing, merged from its own repo in #826) on a PR that touches it.
+  # Its own job rather than a `--filter landing` on `gate`, because the waitlist test uses a
+  # fake postgres.Sql: no Postgres or Qdrant service to boot, and nothing of apps/web runs.
+  # PR-only: on push: main `gate` runs `pnpm lint`, `check`, `test` and `build` across every
+  # workspace package, landing included, and a `deps` change widens a PR to that same full
+  # run, so this job steps aside for both instead of repeating them. The old repo's image
+  # boot check returns with LOR-1328, which rewrites the landing's Docker build; the
+  # external link check (`check:links`) hits the network and lives in `preflight` only.
+  landing:
+    name: Landing lint, check, unit tests, build
+    needs: changes
+    # See the gate job's comment for why `!cancelled()` is not optional here.
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' &&
+      needs.changes.outputs.landing == 'true' &&
+      needs.changes.outputs.deps != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup pnpm and Node
+        uses: pnpm/setup@v2
+        with:
+          runtime: node@${{ env.NODE_VERSION }}
+          cache: true
+          install: false
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --filter landing...
+
+      - name: Lint
+        run: pnpm --filter landing lint
+
+      - name: Typecheck
+        run: pnpm --filter landing check
+
+      - name: Unit tests
+        run: pnpm --filter landing test
+
+      - name: Build
+        run: pnpm --filter landing build
 
   # Tier 3, main-only (2026-09-06): this job used to run on every PR too, at 2.4 of the old
   # job's 6.2-minute median, for a check a PR-scoped gate cannot meaningfully shrink -- it
@@ -418,7 +465,7 @@ jobs:
   ci:
     name: ci
     if: always()
-    needs: [changes, gate, docker-boot, wasm, deploy-scripts, kit]
+    needs: [changes, gate, landing, docker-boot, wasm, deploy-scripts, kit]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
