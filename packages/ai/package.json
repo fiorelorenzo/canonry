@@ -14,17 +14,17 @@
 		"test": "TEST_DB_SUFFIX=$$ vitest run"
 	},
 	"dependencies": {
-		"@ai-sdk/gateway": "^4.0.52",
+		"@ai-sdk/gateway": "^4.0.167",
 		"@canonry/db": "workspace:*",
-		"ai": "^7.0.73",
-		"drizzle-orm": "^0.45.2",
-		"zod": "^4.1.13"
+		"ai": "^7.1.5",
+		"drizzle-orm": "^0.45.4",
+		"zod": "^4.6.7"
 	},
 	"devDependencies": {
 		"@types/node": "^22",
-		"prettier": "^3.8.3",
+		"postgres": "^3.4.9",
+		"prettier": "^3.10.2",
 		"typescript": "^7.0.2",
-		"vitest": "^4.1.10",
-		"postgres": "^3.4.9"
+		"vitest": "^4.1.10"
 	}
 }

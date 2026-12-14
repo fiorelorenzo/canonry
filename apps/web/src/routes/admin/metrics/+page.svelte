@@ -111,10 +111,9 @@
 									<tr class="bg-panel">
 										<td class="px-3 py-2 text-ink-2 tabular-nums">{row.weekStart}</td>
 										<td class="px-3 py-2 text-ink">{row.kind}</td>
-										<td class="px-3 py-2"
-											><code class="text-label text-ink-2">{row.modelId ?? t.unattributed}</code
-											></td
-										>
+										<td class="px-3 py-2">
+											<code class="text-label text-ink-2">{row.modelId ?? t.unattributed}</code>
+										</td>
 										<td class="px-3 py-2 text-ink tabular-nums">{row.produced}</td>
 										<td class="px-3 py-2 text-ink tabular-nums">{row.accepted}</td>
 										<td class="px-3 py-2 text-ink tabular-nums">{row.rejected}</td>
@@ -162,9 +161,9 @@
 												: rateColorClass(row.acceptRate)}"
 										>
 											{#if row.produced === 0}
-												<span class="text-label font-normal text-muted"
-													>{t.metrics.table.noDataYet}</span
-												>
+												<span class="text-label font-normal text-muted">
+													{t.metrics.table.noDataYet}
+												</span>
 											{:else}
 												{formatPercent(row.acceptRate)}
 											{/if}
@@ -209,20 +208,20 @@
 									<tr
 										class="border-b border-line bg-panel-2 text-left text-label tracking-wide text-muted uppercase"
 									>
-										<th class="px-3 py-2 font-normal"
-											>{t.metrics.timeToFirstAccept.importStarted}</th
-										>
-										<th class="px-3 py-2 font-normal"
-											>{t.metrics.timeToFirstAccept.timeToFirstAcceptLabel}</th
-										>
+										<th class="px-3 py-2 font-normal">
+											{t.metrics.timeToFirstAccept.importStarted}
+										</th>
+										<th class="px-3 py-2 font-normal">
+											{t.metrics.timeToFirstAccept.timeToFirstAcceptLabel}
+										</th>
 									</tr>
 								</thead>
 								<tbody class="divide-y divide-line">
 									{#each universe.imports as importRow (importRow.importJobId)}
 										<tr class="bg-panel">
-											<td class="px-3 py-2 text-ink-2 tabular-nums"
-												>{importDateFormat.format(importRow.importCreatedAt)}</td
-											>
+											<td class="px-3 py-2 text-ink-2 tabular-nums">
+												{importDateFormat.format(importRow.importCreatedAt)}
+											</td>
 											<td class="px-3 py-2 text-ink tabular-nums">
 												{#if importRow.secondsToFirstAccept === null}
 													<span class="text-muted">{t.metrics.timeToFirstAccept.stillWaiting}</span>
@@ -364,8 +363,9 @@
 									<td class="px-3 py-2 text-ink tabular-nums">{row.produced}</td>
 									<td class="px-3 py-2 text-ink tabular-nums">{row.dismissed}</td>
 									<td class="px-3 py-2 text-ink tabular-nums">{row.stillOpen}</td>
-									<td class="px-3 py-2 text-ink tabular-nums">{formatPercent(row.dismissalRate)}</td
-									>
+									<td class="px-3 py-2 text-ink tabular-nums">
+										{formatPercent(row.dismissalRate)}
+									</td>
 								</tr>
 							{/each}
 						</tbody>

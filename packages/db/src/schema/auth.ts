@@ -111,45 +111,28 @@ export const session = pgTable(
 // One row per credential or social provider per user. `password` is only ever set for
 // providerId 'credential'; the OAuth columns are only ever set for a social provider.
 //
-// `issuer` arrived with Better Auth 1.7 (issue #674), and it is the one column in this file
-// whose absence was a runtime error rather than a type error: 1.7's `getAuthTables` declares
-// it `required: true` on `account`, the drizzle adapter checks declared fields against this
-// table at call time, and every credential sign-in and sign-up answered
-// `BetterAuthError: The field "issuer" does not exist in the "account" Drizzle schema`
-// instead of failing to compile. 1.7 recognises an external account by the pair
-// (`issuer`, `accountId`) rather than by (`providerId`, `accountId`): `providerId` stays the
-// local provider configuration, and `issuer` is the authority that assigned `accountId`.
-// The values are the library's, not ours - `local:credential` for a password account (whose
-// `accountId` is the linked user's own id), the provider's real OIDC issuer where it has one
-// (`https://accounts.google.com`), and `local:oauth:<encodeURIComponent(providerId)>` for an
-// OAuth provider without one. `packages/db/migrations/0053_account_issuer.sql` carries the
-// backfill and refuses a provider it has no mapping for.
-export const account = pgTable(
-	'account',
-	{
-		id: text('id').primaryKey(),
-		userId: text('user_id')
-			.notNull()
-			.references(() => user.id, { onDelete: 'cascade' }),
-		accountId: text('account_id').notNull(),
-		providerId: text('provider_id').notNull(),
-		issuer: text('issuer').notNull(),
-		accessToken: text('access_token'),
-		refreshToken: text('refresh_token'),
-		idToken: text('id_token'),
-		accessTokenExpiresAt: timestamp('access_token_expires_at', { withTimezone: true }),
-		refreshTokenExpiresAt: timestamp('refresh_token_expires_at', { withTimezone: true }),
-		scope: text('scope'),
-		password: text('password'),
-		createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-		updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
-	},
-	// 1.7's own account schema declares this index (unnamed, so the name is ours and follows
-	// this file's `*_key` convention rather than the upgrade guide's `_uidx`). It is what makes
-	// the identity pair an identity: without it the same provider account can be linked to two
-	// users, which is the collision the migration checks for before it creates the index.
-	(t) => [uniqueIndex('account_issuer_account_id_key').on(t.issuer, t.accountId)]
-);
+// Better Auth 1.7.0 through 1.7.2 required an `issuer` column here (issue #674) and 1.7.3
+// withdrew it: an account is recognised by (`providerId`, `accountId`) again, as in 1.6, and a
+// required column the library never writes fails every account insert and trips its schema
+// check on every session read. `migrations/0053_account_issuer.sql` added it and
+// `migrations/0057_drop_account_issuer.sql` removes it again.
+export const account = pgTable('account', {
+	id: text('id').primaryKey(),
+	userId: text('user_id')
+		.notNull()
+		.references(() => user.id, { onDelete: 'cascade' }),
+	accountId: text('account_id').notNull(),
+	providerId: text('provider_id').notNull(),
+	accessToken: text('access_token'),
+	refreshToken: text('refresh_token'),
+	idToken: text('id_token'),
+	accessTokenExpiresAt: timestamp('access_token_expires_at', { withTimezone: true }),
+	refreshTokenExpiresAt: timestamp('refresh_token_expires_at', { withTimezone: true }),
+	scope: text('scope'),
+	password: text('password'),
+	createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+	updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
+});
 
 // Email verification codes and password reset tokens. Rows are short lived by design.
 export const verification = pgTable('verification', {

@@ -117,15 +117,19 @@
 									<td
 										class="px-3 py-2 font-semibold tabular-nums {period.deadLetters > 0
 											? 'text-danger'
-											: 'text-ink'}">{period.deadLetters}</td
+											: 'text-ink'}"
 									>
+										{period.deadLetters}
+									</td>
 									<td class="px-3 py-2 text-ink tabular-nums">{period.universesDeadLettered}</td>
 									<td class="px-3 py-2 text-ink tabular-nums">{period.retriesEnqueued}</td>
 									<td
 										class="px-3 py-2 font-semibold tabular-nums {period.recoveries > 0
 											? 'text-ok'
-											: 'text-ink'}">{period.recoveries}</td
+											: 'text-ink'}"
 									>
+										{period.recoveries}
+									</td>
 								</tr>
 							{/each}
 						</tbody>
@@ -181,8 +185,10 @@
 									<td
 										class="px-3 py-2 font-semibold tabular-nums {row.deadLettersInEpisode > 0
 											? 'text-danger'
-											: 'text-ink'}">{row.deadLettersInEpisode}</td
+											: 'text-ink'}"
 									>
+										{row.deadLettersInEpisode}
+									</td>
 									<td class="px-3 py-2 text-ink tabular-nums">{row.recoveries}</td>
 								</tr>
 							{/each}
@@ -222,9 +228,9 @@
 											{t.indexing.statusLabel[attempt.status]}
 										</Badge>
 									</td>
-									<td class="px-3 py-2 text-ink-2 tabular-nums"
-										>{stamp.format(attempt.requestedAt)}</td
-									>
+									<td class="px-3 py-2 text-ink-2 tabular-nums">
+										{stamp.format(attempt.requestedAt)}
+									</td>
 									<td class="px-3 py-2 text-ink-2 tabular-nums">
 										{#if attempt.finishedAt === null}
 											<span class="text-muted">-</span>

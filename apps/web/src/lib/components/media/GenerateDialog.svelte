@@ -182,9 +182,9 @@
 						<input type="radio" name="feature" value="portrait" bind:group={feature} class="mt-1" />
 						<span class="flex-1">
 							<span class="block text-body text-ink">{t.entry.media.oneImage}</span>
-							<span class="block text-label text-muted"
-								>{portraitModel ? portraitModel.modelId : t.entry.media.notConfigured}</span
-							>
+							<span class="block text-label text-muted">
+								{portraitModel ? portraitModel.modelId : t.entry.media.notConfigured}
+							</span>
 						</span>
 						<span
 							class="rounded-full bg-panel-2 px-2 py-0.5 text-label font-medium text-ink-2 tabular-nums"

@@ -192,9 +192,9 @@
 							<input type="hidden" name="fileBytes" value={form.fileBytes} />
 
 							<div class="flex flex-col gap-1">
-								<Label for="playbookId" class="text-label font-normal text-ink-2"
-									>{t.upload.confirm.playbookLabel}</Label
-								>
+								<Label for="playbookId" class="text-label font-normal text-ink-2">
+									{t.upload.confirm.playbookLabel}
+								</Label>
 								<PlaybookSelect
 									playbookId={form.playbookId}
 									playbookIds={data.playbookIds}

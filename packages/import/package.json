@@ -20,19 +20,19 @@
 		"@canonry/copilot": "workspace:*",
 		"@canonry/db": "workspace:*",
 		"@canonry/lang": "workspace:*",
-		"ai": "^7.0.73",
-		"fflate": "^0.8.3",
-		"mammoth": "^1.12.1",
-		"pdfjs-dist": "^6.2.108",
+		"ai": "^7.1.5",
+		"fflate": "^0.8.4",
+		"mammoth": "^1.13.1",
+		"pdfjs-dist": "^6.5.438",
 		"yauzl": "^3.4.0",
-		"zod": "^4.1.13"
+		"zod": "^4.6.7"
 	},
 	"devDependencies": {
 		"@types/node": "^22",
 		"@types/yauzl": "^3.4.0",
 		"postgres": "^3.4.9",
-		"prettier": "^3.8.3",
-		"tsx": "^4.23.12",
+		"prettier": "^3.10.2",
+		"tsx": "^4.23.16",
 		"typescript": "^7.0.2",
 		"vitest": "^4.1.10"
 	}

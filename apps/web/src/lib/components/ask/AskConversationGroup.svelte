@@ -81,9 +81,9 @@
 					<!-- eslint-disable svelte/no-navigation-without-resolve -- `baseHref` is the
 					     caller's own `resolve()` result plus a hand-built query string, which the
 					     rule cannot see through. -->
-					<a href={baseHref} class="text-label text-ink-2 hover:underline"
-						>{th.deleteConfirmCancel}</a
-					>
+					<a href={baseHref} class="text-label text-ink-2 hover:underline">
+						{th.deleteConfirmCancel}
+					</a>
 					<!-- eslint-enable svelte/no-navigation-without-resolve -->
 				</form>
 			{:else}
@@ -121,9 +121,9 @@
 							<!-- eslint-disable svelte/no-navigation-without-resolve -- see the grouped
 							     branch above: `baseHref` is the caller's own `resolve()` result plus a
 							     hand-built query string. -->
-							<a href={baseHref} class="text-label text-ink-2 hover:underline"
-								>{th.deleteConfirmCancel}</a
-							>
+							<a href={baseHref} class="text-label text-ink-2 hover:underline">
+								{th.deleteConfirmCancel}
+							</a>
 							<!-- eslint-enable svelte/no-navigation-without-resolve -->
 						</span>
 					</form>

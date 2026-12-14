@@ -33,8 +33,7 @@
  *   fails every insert, and a nullable column where Better Auth requires one hands a null
  *   to code that has no case for it.
  * - Uniqueness, wherever Better Auth declares it, either on a field or as a unique index.
- *   That is #684's second half: the `(issuer, accountId)` index is what makes the identity
- *   pair an identity, and a missing unique constraint lets two users own one login.
+ *   That is #684's second half: a missing unique constraint lets two users own one login.
  * - An `id` column on each table. `getAuthTables` never declares one (Better Auth
  *   generates ids, so they are not part of its field list) and the adapter uses
  *   `schemaModel.id` regardless, so it is checked here rather than allowlisted below.
@@ -61,8 +60,7 @@
  *   file has to learn about the new fields in the same commit.
  * - The database. This compares two TypeScript declarations; whether a migration ever ran
  *   is `test/global-setup.ts`'s business and the migration tests'.
- * - The values in a column. `migrations/0053_account_issuer.sql` owns the `issuer`
- *   backfill and asserts its own correctness.
+ * - The values in a column. Migrations own their backfills and assert their own correctness.
  */
 import { readFileSync } from 'node:fs';
 import { getAuthTables } from 'better-auth/db';

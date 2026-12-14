@@ -573,7 +573,7 @@ describe('job_finish/checkpoint no longer take a documentId (issue #166)', () =>
 			{ sources: new InMemorySourceReader({ files: {} }), images: new InMemoryImageStore() },
 			new Set(['job_finish'])
 		);
-		const schema = tools.job_finish?.inputSchema as {
+		const schema = tools.job_finish?.inputSchema as unknown as {
 			safeParse: (input: unknown) => { success: boolean };
 		};
 
@@ -590,7 +590,7 @@ describe('job_finish/checkpoint no longer take a documentId (issue #166)', () =>
 			{ sources: new InMemorySourceReader({ files: {} }), images: new InMemoryImageStore() },
 			new Set(['checkpoint'])
 		);
-		const schema = tools.checkpoint?.inputSchema as {
+		const schema = tools.checkpoint?.inputSchema as unknown as {
 			safeParse: (input: unknown) => { success: boolean };
 		};
 
@@ -1721,10 +1721,10 @@ describe('entity_propose/relation_propose fill sourceRef.path from the document 
 			{ sources: new InMemorySourceReader({ files: {} }), images: new InMemoryImageStore() },
 			new Set(['entity_propose', 'relation_propose'])
 		);
-		const entitySchema = tools.entity_propose?.inputSchema as {
+		const entitySchema = tools.entity_propose?.inputSchema as unknown as {
 			safeParse: (input: unknown) => { success: boolean };
 		};
-		const relationSchema = tools.relation_propose?.inputSchema as {
+		const relationSchema = tools.relation_propose?.inputSchema as unknown as {
 			safeParse: (input: unknown) => { success: boolean };
 		};
 		const entityInput = {

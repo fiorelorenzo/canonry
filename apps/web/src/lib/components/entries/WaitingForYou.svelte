@@ -76,9 +76,9 @@
 	{/each}
 	{#each importJobs as job (job.id)}
 		<li class="flex items-baseline gap-3 py-2.5 text-body">
-			<span class="min-w-0 flex-1 truncate text-ink-2"
-				>{proposalsT.inbox.importFrom(job.playbook)}</span
-			>
+			<span class="min-w-0 flex-1 truncate text-ink-2">
+				{proposalsT.inbox.importFrom(job.playbook)}
+			</span>
 			<span class="shrink-0 font-mono text-meta text-muted tabular-nums">
 				{proposalsT.inbox.pendingLabel(job.pending)}
 			</span>

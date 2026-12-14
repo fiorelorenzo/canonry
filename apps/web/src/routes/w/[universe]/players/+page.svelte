@@ -74,8 +74,10 @@
 			{#snippet nameLink(ref: { slug: string; name: string; revealed: boolean }, text: string)}
 				<InlineLink
 					href={resolve(`/w/${data.universe.slug}/e/${ref.slug}`)}
-					data-entry-slug={ref.slug}>{text}</InlineLink
-				>{#if ref.revealed}<Button
+					data-entry-slug={ref.slug}
+				>
+					{text}
+				</InlineLink>{#if ref.revealed}<Button
 						href={resolve(`/p/${data.universe.slug}/${ref.slug}`)}
 						data-entry-slug={ref.slug}
 						target="_blank"
@@ -84,15 +86,17 @@
 						size="icon"
 						class="ml-0.5 size-5 shrink-0 align-middle text-ink-2 hover:text-ink"
 						aria-label={t.openInWiki(ref.name)}
-						><ExternalLinkIcon aria-hidden="true" class="size-3" /></Button
-					>{/if}
+					>
+						<ExternalLinkIcon aria-hidden="true" class="size-3" />
+					</Button>{/if}
 			{/snippet}
 
 			{#if data.log.length === 0}
 				<EmptyState kind="cold" message={t.revealedEmpty}>
 					{#snippet action()}
-						<Button href={resolve(`/w/${data.universe.slug}/table`)}>{t.revealedEmptyAction}</Button
-						>
+						<Button href={resolve(`/w/${data.universe.slug}/table`)}>
+							{t.revealedEmptyAction}
+						</Button>
 					{/snippet}
 				</EmptyState>
 			{:else}
@@ -104,9 +108,9 @@
 								class="mb-2 flex items-baseline justify-between gap-3 border-b border-line pb-1 text-title font-semibold text-ink"
 							>
 								<span>{group.sessionName ?? t.sessionUnknown}</span>
-								<span class="text-meta font-normal text-muted"
-									>{formatSessionDate(group.latestAt)}</span
-								>
+								<span class="text-meta font-normal text-muted">
+									{formatSessionDate(group.latestAt)}
+								</span>
 							</h3>
 							<ul class="flex flex-col gap-2.5">
 								{#each group.items as entry (entry.id)}
@@ -165,9 +169,9 @@
 									{/if}
 									<span>{entity.name}</span>
 								</span>
-								<span class="text-label tracking-wide text-muted uppercase"
-									>{t.entityTypeLabel(entity.type)}</span
-								>
+								<span class="text-label tracking-wide text-muted uppercase">
+									{t.entityTypeLabel(entity.type)}
+								</span>
 							</a>
 						</li>
 					{/each}

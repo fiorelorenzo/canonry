@@ -198,11 +198,11 @@
 
 <Page width="working" title={t.heading}>
 	<p class="mt-4 max-w-measure text-body text-ink-2">
-		{t.introBefore(data.current.name)}<InlineLink href={resolve('/settings/appearance')}
-			>{t.appearanceLink}</InlineLink
-		>{t.introAnd}<InlineLink href={resolve(`/settings/export/${data.current.slug}`)}
-			>{t.exportLink}</InlineLink
-		>{t.introAfter}
+		{t.introBefore(data.current.name)}<InlineLink href={resolve('/settings/appearance')}>
+			{t.appearanceLink}
+		</InlineLink>{t.introAnd}<InlineLink href={resolve(`/settings/export/${data.current.slug}`)}>
+			{t.exportLink}
+		</InlineLink>{t.introAfter}
 	</p>
 
 	<section id="group-images" class="mt-8">
@@ -305,8 +305,10 @@
 						<span
 							class="text-label text-muted transition-transform"
 							class:rotate-90={customOpen}
-							aria-hidden="true">&#9656;</span
+							aria-hidden="true"
 						>
+							&#9656;
+						</span>
 						{t.imageStyle.customCard.label}
 						{#if isCustomActive}
 							<AcceptMark class="size-3.5 shrink-0 text-accent" />
@@ -438,8 +440,10 @@
 							<span
 								class="text-label text-muted transition-transform"
 								class:rotate-90={customNarrationOpen}
-								aria-hidden="true">&#9656;</span
+								aria-hidden="true"
 							>
+								&#9656;
+							</span>
 							{t.narration.customCard.label}
 							{#if isCustomNarrationActive}
 								<AcceptMark class="size-3.5 shrink-0 text-accent" />
@@ -495,8 +499,10 @@
 				<p class="max-w-measure text-body text-ink-2">{t.loremasterConversations.text}</p>
 				<InlineLink
 					href={resolve(`/w/${data.current.slug}/ask`)}
-					class="mt-2 inline-block text-body">{t.loremasterConversations.link}</InlineLink
+					class="mt-2 inline-block text-body"
 				>
+					{t.loremasterConversations.link}
+				</InlineLink>
 			</div>
 
 			<div class="border-t border-line pt-4">
