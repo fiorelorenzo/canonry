@@ -20,9 +20,19 @@
  * is deliberately unscoped (an operator wants every universe) and `canon-save.test.ts` writes
  * to the same table in the same run. Per this repo's own rule, the scoped assertions say which
  * rows they found and how many of each, not just a total.
+ *
+ * **Scoping the assertions is not owning the rows, and LOR-1371 is the proof.** The read is
+ * scoped, but `canon-save.test.ts`'s queues are not: they run the sweep and the backfill poller
+ * over the whole table, so while that file runs, the `failed` row of one of this file's
+ * universes is offered a retry row, the `pending` one is claimed, and its model-swap tests
+ * settle every `embedding-model-changed` row in the table with an unscoped `update`. Measured
+ * rather than argued: looping this file's scenario beside that one, 12 to 27 of 600 iterations
+ * failed, and the rows left behind were exactly those three writes. The DB half therefore
+ * takes the session advisory lock `canon-save.test.ts` holds for its whole run, so the two
+ * queue instead of overlapping.
  */
 import { randomUUID } from 'node:crypto';
-import { closeDb, createDb, inArray, type Db } from '@canonry/db';
+import { closeDb, createDb, inArray, sql, type Db } from '@canonry/db';
 import { universe, universeIndexBackfill, user } from '@canonry/db/schema';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -367,7 +377,17 @@ describe('indexBackfillAttempts reads what the mechanism wrote (#768)', () => {
 	};
 
 	beforeAll(async () => {
-		db = createDb(DATABASE_URL);
+		// `max: 1`, because a session-scoped lock only means something on a connection that
+		// lives as long as the file (the same shape as `relation-label-embedder.test.ts`).
+		db = createDb(DATABASE_URL, { max: 1 });
+		// The lock `canon-save.test.ts` takes in its own `beforeAll` and holds until its
+		// `afterAll`, which is about 13.5 seconds on a quiet box and over a minute on a loaded
+		// one. Its sweep, its backfill poller and its unscoped settling updates all reach
+		// every universe in the table, this file's included, and nothing narrower than "that
+		// file is not running" stops them. The hook timeout below is part of the lock: a hook
+		// that waits past vitest's 10 second default fails the whole file instead of waiting
+		// its turn.
+		await db.execute(sql`select pg_advisory_lock(hashtext('model_config'), 0)`);
 
 		for (const label of ['gave-up', 'recovered', 'clean']) {
 			const [owner] = await db
@@ -439,13 +459,17 @@ describe('indexBackfillAttempts reads what the mechanism wrote (#768)', () => {
 				requestedAt: realDaysAgo(1)
 			}
 		]);
-	}, 60_000);
+	}, 300_000);
 
 	afterAll(async () => {
-		const ids = worlds.map((world) => world.id);
-		await db.delete(universeIndexBackfill).where(inArray(universeIndexBackfill.universeId, ids));
-		await db.delete(universe).where(inArray(universe.id, ids));
-		await closeDb(db);
+		try {
+			const ids = worlds.map((world) => world.id);
+			await db.delete(universeIndexBackfill).where(inArray(universeIndexBackfill.universeId, ids));
+			await db.delete(universe).where(inArray(universe.id, ids));
+		} finally {
+			await db.execute(sql`select pg_advisory_unlock(hashtext('model_config'), 0)`);
+			await closeDb(db);
+		}
 	});
 
 	/** Only this file's own universes: the read is deliberately unscoped, and
