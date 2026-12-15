@@ -1,9 +1,9 @@
 /**
  * Issue #451, decision U2, on #407's own model (test/media.test.ts). Query-level coverage
- * for the shipped narration catalogue and a universe's own custom voice; the migration's
- * own data-carry-forward (an existing `loremaster_description` surviving into a custom
- * row) is `test/migration-0050.test.ts`'s job, since that needs a database state this
- * package's shared test database no longer has once migration 0050 has already run.
+ * for the shipped narration catalogue and a universe's own custom voice. The old
+ * migration 0050 carried an existing `loremaster_description` forward into a custom row and
+ * had its own test; the baseline (LOR-1224) replaced that chain and the column is not in it,
+ * so there is no such migration left to test.
  */
 import { randomUUID } from 'node:crypto';
 import { eq, isNull } from 'drizzle-orm';
