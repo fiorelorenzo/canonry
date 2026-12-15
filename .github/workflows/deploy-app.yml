@@ -35,7 +35,7 @@ on:
         type: string
         required: true
       version:
-        description: The version string the health gate expects (a tag, or git describe)
+        description: The version string the health gate expects (the app's own release tag, or git describe against its tags)
         type: string
         required: true
 
@@ -149,9 +149,8 @@ jobs:
           app="${{ inputs.app }}"
           stack="${{ inputs.stack }}"
 
-          # An app with no port for a stack has no such stack yet: the landing's prod is
-          # still the old repository's (LOR-1328), and refusing here is what keeps a
-          # dispatch from deploying over it.
+          # An app with no port for a stack has no such stack, and refusing here is what keeps
+          # a typo in apps.json from deploying to a port nobody chose.
           port=$(jq -er --arg app "$app" --arg stack "$stack" '.apps[$app].ports[$stack]' "$RUNNER_TEMP/apps.json") \
             || { echo "::error::$app has no $stack stack in scripts/deploy/apps.json"; exit 1; }
 

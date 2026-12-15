@@ -5,6 +5,7 @@
 			"image": "canonry-web",
 			"dockerfile": "docker/Dockerfile",
 			"baseDir": "canonry",
+			"tagPrefix": "app-v",
 			"ports": { "preview": 5296, "prod": 5196 },
 			"previewHealthz": "https://preview.canonry.io/healthz",
 			"paths": ["docker/Dockerfile", "docker/deploy/compose.deploy.yml"]
@@ -14,14 +15,15 @@
 			"image": "canonry-landing",
 			"dockerfile": "apps/landing/docker/Dockerfile",
 			"baseDir": "canonry-landing",
-			"ports": { "preview": 5295 },
+			"tagPrefix": "landing-v",
+			"ports": { "preview": 5295, "prod": 5195 },
 			"previewHealthz": "https://landing-preview.canonry.io/healthz",
 			"paths": []
 		}
 	},
 	"shipped": {
 		"dir": "scripts/deploy/",
-		"exclude": ["test-*", "fixtures/", "affected-apps.py", "apps.json"]
+		"exclude": ["test-*", "fixtures/", "affected-apps.py", "apps.json", "resolve-release.sh"]
 	},
 	"global": [
 		".dockerignore",

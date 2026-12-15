@@ -725,9 +725,13 @@ read the `moderate` and `minor` lines yourself before saying a surface is clean.
 ## Deployment
 
 Two isolated stacks on prodbox, `preview` and `prod`: separate database, secrets,
-subdomain and Qdrant instance. Three containers each (web, Postgres, Qdrant). Tag
-`vX.Y.Z` triggers the deploy, which refuses a tag whose CI run is not a completed
-success; `releases/<sha>` immutable with a `current` symlink, health gate comparing
+subdomain and Qdrant instance. Three containers each (web, Postgres, Qdrant). Each app
+releases on its own tag, `app-vX.Y.Z` for the product and `landing-vX.Y.Z` for the landing
+(`apps.json` `tagPrefix`, `scripts/deploy/resolve-release.sh`); the old bare `vX.Y.Z` tags are
+history and trigger nothing, never delete or move them. A tag triggers the deploy of its app
+alone, which refuses a tag whose CI run is not a completed
+success; a version on `/healthz` is the app's own tag, or `git describe` against its tags
+(`app-v0.9.0-12-gabc1234`) on preview; `releases/<sha>` immutable with a `current` symlink, health gate comparing
 the served version against the built artifact, `DEPLOYED.json` as the record of what
 is live. Details in `SPEC.md` §12.
 
@@ -739,7 +743,7 @@ It stays MIT, with its own `LICENSE` inside the directory, while the rest of the
 
 It has its own Postgres, separate from the product's, holding the real waitlist signups. That is personal data: never reset, drop or migrate it away, and never point a test at it. `pnpm test` never touches Postgres (the waitlist tests pass a fake client). Migrations are plain SQL in `apps/landing/migrations` and are applied by hand with `pnpm --filter landing migrate` (`scripts/migrate.mjs`, against `DATABASE_URL`); nothing in compose or the deploy runs them yet (LOR-1333 will), so a new migration has to be applied to prod manually. Run the local stack with `docker compose -f apps/landing/docker/compose.yml up -d --build`: its project name (`canonry-landing-dev`) and its ports (55195 for Postgres, 5195 for the app) are hardcoded, so two worktrees running it at once reattach to the same containers. Run it in one worktree at a time.
 
-Its prod still builds and deploys from the old repository's tooling (`apps/landing/scripts/deploy`, which assumes a standalone repo) until LOR-1328 moves that here. It listens on `127.0.0.1:5195` on prodbox behind Caddy, with `ORIGIN=https://canonry.io`; 5196 and 5296 are the product's own prod and preview web. Its preview stack ships from this repository through `deploy.yml` (LOR-1327): `https://landing-preview.canonry.io`, `/opt/apps/canonry-landing/preview`, `127.0.0.1:5295` with its Postgres on `5439`, an empty database of its own and no mail keys; the stack is described in `docs/deploy.md`. Its design tokens are `@canonry/tokens`, imported from `src/routes/layout.css`, so they are the product's by construction (LOR-1326). Its Dockerfile in `apps/landing/docker` was written for a standalone repo with no workspace dependency, which is no longer true; LOR-1328 has to account for `packages/tokens` when it rewrites that build.
+Its prod ships from this repository on `landing-vX.Y.Z` tags (LOR-1328), into the stack the old repository used (`/opt/apps/canonry-landing/prod`, project `canonry-landing-prod`, same database); the cut-over runbook is in `docs/deploy.md`. `apps/landing/scripts/deploy` is the old repository's own tooling and nothing here runs it. It listens on `127.0.0.1:5195` on prodbox behind Caddy, with `ORIGIN=https://canonry.io`; 5196 and 5296 are the product's own prod and preview web. Its preview stack ships from this repository through `deploy.yml` (LOR-1327): `https://landing-preview.canonry.io`, `/opt/apps/canonry-landing/preview`, `127.0.0.1:5295` with its Postgres on `5439`, an empty database of its own and no mail keys; the stack is described in `docs/deploy.md`. Its design tokens are `@canonry/tokens`, imported from `src/routes/layout.css`, so they are the product's by construction (LOR-1326). Its Dockerfile in `apps/landing/docker` was written for a standalone repo with no workspace dependency, which is no longer true; LOR-1328 has to account for `packages/tokens` when it rewrites that build.
 
 ## Licence and contributions
 

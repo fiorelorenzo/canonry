@@ -467,6 +467,12 @@ jobs:
       - name: Preview deploys only the apps a merge affects
         run: scripts/deploy/test-affected-apps.sh
 
+      # LOR-1328: `app-v*` releases the web, `landing-v*` the landing, a bare `v1.2.3`
+      # nothing, and each app's version is counted from its own tags. Fake tags in a
+      # throwaway repo.
+      - name: Each release tag deploys its own app only
+        run: scripts/deploy/test-resolve-release.sh
+
   # The workflow kit's copy here matches its manifest, and a pull request's title and body
   # follow .github/workflow.json (LOR-740). pr_lint reads the PR from the API, not from the
   # event, so after `gh pr edit` a re-run of the failed jobs checks the new text without a
