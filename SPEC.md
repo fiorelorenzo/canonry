@@ -806,7 +806,7 @@ repo has to describe a credentials arrangement, because §6.7 leaves none to hid
 
 Deploy follows the loombox pattern, which already runs on this box:
 
-- tag `vX.Y.Z` triggers the workflow; it refuses a tag whose CI run is not a
+- a per-app tag (`app-vX.Y.Z` for the product, `landing-vX.Y.Z` for the landing; bare `vX.Y.Z` tags are history and trigger nothing) triggers the workflow; it refuses a tag whose CI run is not a
   completed success;
 - build on a GitHub-hosted runner, deploy on the self-hosted runner on prodbox;
 - `releases/<sha>` immutable, `releases/current` symlink flipped atomically;

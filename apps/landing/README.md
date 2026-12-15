@@ -42,8 +42,8 @@ in a `schema_migrations` table so a file already applied is skipped. See
 `migrations/0001_waitlist_signup.sql`, `migrations/0002_waitlist_consent.sql` and
 `migrations/0003_launch_notification.sql` for what each creates. Safe to run more than
 once, and `scripts/migrate.mjs` explains the one-time adoption of a database that had
-0001-0003 applied by hand (they are idempotent, so the first tracked run re-applies them
-harmlessly). The runtime image carries the same script and the same migrations, and the
+0001 (prod) or 0001-0003 applied by hand (they are idempotent, so the first tracked run
+re-applies what was there harmlessly and applies the rest). The runtime image carries the same script and the same migrations, and the
 deploy compose runs them in a one-shot `migrate` service before `landing` starts.
 
 ## Send the launch notification

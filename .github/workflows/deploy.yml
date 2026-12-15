@@ -4,19 +4,24 @@
 # served version actually matching what was built, and keep releases
 # immutable so a rollback is a symlink flip plus a container recreate.
 #
-#   main, once CI is green  ->  preview, for the apps that merge affected
-#   a vX.Y.Z tag            ->  prod (the product, `web`)
+#   main, once CI is green      ->  preview, for the apps that merge affected
+#   an app-vX.Y.Z tag           ->  prod, the product (`web`)
+#   a landing-vX.Y.Z tag        ->  prod, the landing
+#   a bare vX.Y.Z tag           ->  nothing: the history of the one-tag days (LOR-1328)
 #
 # Two apps ship from this repository, `web` and `landing` (scripts/deploy/apps.json),
-# each to its own stack directory with its own preview URL (LOR-1327). Which of them a
+# each to its own stack directory with its own preview URL (LOR-1327) and its own release
+# tags (LOR-1328). The tag prefixes live in apps.json and scripts/deploy/resolve-release.sh
+# is the one place that maps a ref to an app and an app to the version it reports, which is
+# also what scripts/deploy/test-resolve-release.sh pins. Which of them a
 # green main deploys is decided by scripts/deploy/affected-apps.py: the apps whose build
 # inputs (their own package, the workspace packages they depend on, their Dockerfile and
 # compose file, the lockfile, the deploy scripts every release ships) changed since the commit their own preview serves on
 # /healthz. A docs-only or CI-only merge deploys nothing, apps/landing deploys the
 # landing alone, and a package both use deploys both. An app whose preview does not
 # answer, or reports no commit this checkout knows, is deployed rather than guessed at.
-# The landing has no prod stack from here yet (LOR-1328); its prod is still the old
-# repository's.
+# The landing's prod used to ship from the old canonry-landing repository; it now ships from
+# here into the same /opt/apps/canonry-landing/prod layout.
 #
 # One app is one run of the reusable deploy-app.yml (build the image, then release it
 # through scripts/deploy/release.sh), so two affected apps build and deploy side by side
@@ -35,7 +40,9 @@ name: Deploy
 
 on:
   push:
-    tags: ['v*.*.*']
+    # Not `v*`: the old bare tags stay as history and trigger nothing. The patterns are
+    # loose on purpose (a glob cannot say "digits"); resolve-release.sh is the strict gate.
+    tags: ['app-v*.*.*', 'landing-v*.*.*']
   workflow_run:
     workflows: [CI]
     types: [completed]
@@ -48,7 +55,7 @@ on:
         options: [prod, preview]
         default: prod
       app:
-        description: App to deploy (a dispatch always deploys the one you pick; landing has no prod stack yet)
+        description: App to deploy (a dispatch always deploys the one you pick, to the stack you pick)
         type: choice
         options: [web, landing]
         default: web
@@ -67,11 +74,11 @@ on:
 # its own actions with a 429. Superseding them is the correct behaviour there. A `prod` tag
 # or a manual dispatch is a deliberate release, so it is never cancelled by a later one.
 #
-# A dispatch for the landing has its own group, so rehearsing it never queues behind or
-# replaces a pending deploy of the product's stack of the same name (GitHub keeps one
-# pending run per group, whatever `cancel-in-progress` says).
+# The landing has its own group (a dispatch for it, or a `landing-v*` tag), so shipping it
+# never queues behind or replaces a pending deploy of the product's stack of the same name
+# (GitHub keeps one pending run per group, whatever `cancel-in-progress` says).
 concurrency:
-  group: deploy-${{ github.event_name == 'workflow_run' && 'preview' || format('{0}{1}', inputs.stack || 'prod', inputs.app == 'landing' && '-landing' || '') }}
+  group: deploy-${{ github.event_name == 'workflow_run' && 'preview' || format('{0}{1}', inputs.stack || 'prod', (inputs.app == 'landing' || startsWith(github.ref_name, 'landing-v')) && '-landing' || '') }}
   cancel-in-progress: ${{ github.event_name == 'workflow_run' }}
 
 jobs:
@@ -98,7 +105,9 @@ jobs:
       actions: read
     outputs:
       sha: ${{ steps.resolve.outputs.sha }}
-      version: ${{ steps.resolve.outputs.version }}
+      # A JSON object, app id to the version that app reports: each app is versioned by
+      # its own tags, so one run can carry two different strings.
+      versions: ${{ steps.resolve.outputs.versions }}
       stack: ${{ steps.resolve.outputs.stack }}
       # A JSON array of app ids, `[]` when the merge affected neither.
       apps: ${{ steps.resolve.outputs.apps }}
@@ -112,9 +121,10 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
 
-      - name: Resolve the stack, the apps, the commit and the version string
+      - name: Resolve the stack, the apps, the commit and the version strings
         id: resolve
         run: |
+          set -euo pipefail
           if [ -n "${{ inputs.stack }}" ]; then
             stack="${{ inputs.stack }}"
           elif [ "${{ github.event_name }}" = "workflow_run" ]; then
@@ -126,16 +136,8 @@ jobs:
           ref="${{ inputs.ref || github.event.workflow_run.head_sha || github.ref_name }}"
           sha=$(git rev-parse "${ref}^{commit}")
 
-          # A tag is its own version. Anything else is a commit on main, and what a
-          # human wants to read on preview's /healthz is how far past the last
-          # release it is, so `git describe` rather than a bare sha.
-          case "$ref" in
-          v*.*.*) version="$ref" ;;
-          *) version=$(git describe --tags --always "$sha") ;;
-          esac
-
-          # Which apps. A tag is the product's release and a dispatch is a person naming
-          # what they want, so neither is second-guessed; only a green main is filtered.
+          # Which apps. A release tag names its app and a dispatch is a person naming what
+          # they want, so neither is second-guessed; only a green main is filtered.
           if [ "${{ github.event_name }}" = "workflow_run" ]; then
             # Each app's preview says which commit it serves. Unreachable or silent is an
             # empty value, which affected-apps.py reads as "unknown, deploy it".
@@ -149,25 +151,46 @@ jobs:
             resolved=$(scripts/deploy/affected-apps.py --head "$sha" "$@")
             echo "$resolved" | jq -r '.reasons | to_entries[] | "  \(.key) \(.value)"'
             apps=$(echo "$resolved" | jq -c '.apps')
-          elif [ -n "${{ inputs.app }}" ]; then
-            if [ "$stack" = prod ] && [ "${{ inputs.app }}" = landing ]; then
-              echo "::error::the landing has no prod stack in this repository yet (LOR-1328); its prod still ships from the old repository"
-              exit 1
+          elif [ "${{ github.event_name }}" = "push" ]; then
+            tagged=$(scripts/deploy/resolve-release.sh app "$ref")
+            if [ -z "$tagged" ]; then
+              echo "::notice::$ref is not a release tag of any app, nothing to deploy"
+              apps='[]'
+            else
+              apps=$(jq -cn --arg app "$tagged" '[$app]')
             fi
-            apps='["${{ inputs.app }}"]'
           else
-            apps='["web"]'
+            apps=$(jq -cn --arg app "${{ inputs.app || 'web' }}" '[$app]')
           fi
+
+          # What each app reports on /healthz. A release tag of the app is its own version.
+          # Anything else is a commit, and what a human wants to read on preview is how far
+          # past that app's last release it is, so `git describe` against that app's own
+          # tags: `app-v0.9.0-12-gabc1234` for the web, `landing-v0.4.0-3-gabc1234` for the
+          # landing. A dispatch of an older tag that belongs to no app (a bare `v0.9.0`, to
+          # rehearse it on preview) keeps that tag as the version, as it always did.
+          versions='{}'
+          for app in $(echo "$apps" | jq -r '.[]'); do
+            owner=$(scripts/deploy/resolve-release.sh app "$ref")
+            if git rev-parse -q --verify "refs/tags/$ref" >/dev/null && { [ -z "$owner" ] || [ "$owner" = "$app" ]; }; then
+              version="$ref"
+            else
+              version=$(scripts/deploy/resolve-release.sh version "$app" "$sha")
+            fi
+            versions=$(echo "$versions" | jq -c --arg app "$app" --arg v "$version" '. + {($app): $v}')
+          done
 
           {
             echo "stack=$stack"
             echo "sha=$sha"
-            echo "version=$version"
+            echo "versions=$versions"
             echo "apps=$apps"
           } >> "$GITHUB_OUTPUT"
-          echo "deploying $version ($sha) to $stack: $apps"
+          echo "deploying $versions ($sha) to $stack: $apps"
 
       - name: Verify CI is a completed success for that commit
+        # Nothing to deploy (a tag that is no app's release, such as an -rc), nothing to verify.
+        if: steps.resolve.outputs.apps != '[]'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -216,4 +239,4 @@ jobs:
       app: ${{ matrix.app }}
       stack: ${{ needs.verify-ci.outputs.stack }}
       sha: ${{ needs.verify-ci.outputs.sha }}
-      version: ${{ needs.verify-ci.outputs.version }}
+      version: ${{ fromJSON(needs.verify-ci.outputs.versions)[matrix.app] }}

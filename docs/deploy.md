@@ -6,7 +6,8 @@ if a command here needs more context than a one-liner gives.
 
 ## Architecture in one paragraph
 
-A tag push (`vX.Y.Z`) triggers `.github/workflows/deploy.yml`. It refuses to
+A release tag push (`app-vX.Y.Z` or `landing-vX.Y.Z`, see "Release tags" below) triggers
+`.github/workflows/deploy.yml`. It refuses to
 proceed unless the tagged commit has a completed, successful `CI` run, builds
 the runtime image once on a GitHub-hosted runner and pushes it to GHCR, then
 hands off to a self-hosted runner living on prodbox itself for the deploy
@@ -28,8 +29,8 @@ the 5 most recent releases (plus whatever `current` points at, even if
 older).
 
 That paragraph is the product. The landing (`apps/landing`) is a second app on the same
-scripts and has a `preview` stack of its own, described below; its `prod` still ships from
-the old repository until LOR-1328.
+scripts, with a `preview` and a `prod` stack of its own, described below; it used to ship
+from the old `canonry-landing` repository and ships from here since LOR-1328.
 
 Two independent stacks live on prodbox, `prod` and `preview`, each its own
 directory under `/opt/apps/canonry/<stack>`, its own Postgres, its own Qdrant, its
@@ -116,20 +117,22 @@ Everything below happens once per stack. Run as a user with docker access.
 
    ```
    sudo cp docker/deploy/systemd/canonry-backup-*.service docker/deploy/systemd/canonry-backup-*.timer /etc/systemd/system/
-   sudo install -d /etc/systemd/system/canonry-backup-postgres@landing.service.d
-   sudo cp docker/deploy/systemd/canonry-backup-postgres@landing.service.d/landing.conf /etc/systemd/system/canonry-backup-postgres@landing.service.d/
    sudo cp scripts/deploy/backup-alert.sh /usr/local/bin/canonry-backup-alert.sh
    sudo chmod +x /usr/local/bin/canonry-backup-alert.sh
    sudo systemctl daemon-reload
    sudo systemctl enable --now \
      canonry-backup-postgres@prod.timer canonry-backup-qdrant@prod.timer \
-     canonry-backup-postgres@preview.timer canonry-backup-qdrant@preview.timer \
-     canonry-backup-postgres@landing.timer
+     canonry-backup-postgres@preview.timer canonry-backup-qdrant@preview.timer
    ```
+
+   The landing's drop-in and timer are not part of this setup: they point at a release
+   that only exists after the first `landing-v*` deploy, so they are installed then, see
+   "Cutting over the landing's prod" step 7.
 
    `landing` is a third Postgres instance for the landing's database (waitlist
    signups). It reuses the same template; the drop-in
-   `canonry-backup-postgres@landing.service.d/landing.conf` only repoints the
+   `canonry-backup-postgres@landing.service.d/landing.conf` (installed after the first
+   `landing-v*` release) only repoints the
    container, the output directory (`/opt/apps/canonry-landing/prod/backups/`)
    and the script path, so retention, alert and healthchecks slug are identical.
 
@@ -165,9 +168,12 @@ Everything below happens once per stack. Run as a user with docker access.
    anywhere: it pings a check named after itself, and healthchecks answers 404
    rather than quietly attributing the failure to another stack.
 
-   The landing instance runs the app prod release's `backup-postgres.sh` until
-   the landing ships from this repo (LOR-1328), at which point its `ExecStart`
-   moves to the landing's own release.
+   The landing instance's drop-in (`canonry-backup-postgres@landing.service.d/landing.conf`)
+   runs `/opt/apps/canonry-landing/prod/current/scripts/deploy/backup-postgres.sh`, the copy
+   its own release bundles. That path only exists once the first `landing-v*` release is
+   live, so the drop-in is installed on prodbox as a step of that cut-over (see "Cutting
+   over the landing's prod"), not before; until then the box keeps the drop-in that points
+   at the product's release.
 
    The five checks (`canonry-backup-{postgres,qdrant}-{prod,preview}` and
    `canonry-backup-postgres-landing`) are period one day, grace one hour. A
@@ -215,26 +221,28 @@ on every `compose up`, against the stack's existing database. It is idempotent b
 its bookkeeping row commit in one transaction under an advisory lock. Forward-only, like
 the app's: a rollback recreates `landing` and never undoes a migration.
 
-**Adopting the production database.** 0001-0003 were applied by hand, with no record, so
-the first tracked run finds an empty `schema_migrations` and runs all three again. That is
-safe because they are written idempotent (`if not exists`, a backfill guarded on the
-legacy placeholder text); proved on a scratch database holding a signup with a
-`consent_confirmed_at` set by hand: the row count and the timestamp are unchanged. After
-that run, files execute once.
+**Adopting the production database.** Prod's database, read on 2026-12-15, holds only 0001:
+`waitlist_signup` with `id`, `email` and `created_at`, no rows, and no `schema_migrations`
+table. 0002 and 0003 were never applied there, and the live v0.4.0 code writes the consent
+columns, so signups on `canonry.io` fail today (postgres logged the failed inserts on
+2026-12-11). The first tracked `migrate` run finds an empty `schema_migrations`, re-runs 0001
+(a no-op, it is `if not exists`), applies 0002 and 0003 for the first time to the empty table,
+and records all three. That repairs signups. It was also proved on a scratch database that
+already had a signup with `consent_confirmed_at` set by hand, for any stack that did have
+them applied: row count and timestamp unchanged. After that run, files execute once.
 
 `apps/landing/scripts/ci-image-boot.sh` is the boot check: it builds the image, runs the
 image's own migrate against an empty Postgres of its own (expects 3 applied, then 0),
 boots the image, checks `/healthz` for the built version and `db: true`, and drives the
 waitlist form (a failed send still records the signup, HTTP 400 with `mail_failed`). It runs
 as preflight's `landing-docker-boot` and in ci.yml's main-only `docker-boot` job. The
-landing's preview ships from this repo (next section); its prod still ships from the old
-repository until LOR-1328.
+landing's preview and prod both ship from this repo (next sections).
 
 ## The landing preview stack (LOR-1327)
 
 `https://landing-preview.canonry.io` is the landing's own non-prod stack, the counterpart
 of `preview.canonry.io` for the product. It exists so a landing change can be seen running
-before the prod move in LOR-1328, and so a merge that touches the landing reaches a real
+before a `landing-v*` tag puts it on prod, and so a merge that touches the landing reaches a real
 stack without touching `canonry.io`.
 
 | What | Value |
@@ -292,9 +300,9 @@ preview** reports on `/healthz` (`commit`), and only those go through
   commit this checkout has, is deployed: an unknown baseline is never read as "unchanged".
   The first merge after this landed therefore deploys the landing to a stack that has
   never run.
-- A tag still deploys the product to prod and nothing else. A manual dispatch deploys the
-  one app its `app` input names to the `stack` input (`web` by default) without asking the
-  resolver; `app: landing` with `stack: prod` is refused until LOR-1328.
+- A tag deploys the one app it names to prod (see "Release tags"). A manual dispatch
+  deploys the one app its `app` input names to the `stack` input (`web` by default)
+  without asking the resolver, either app to either stack.
 - A dispatch can name a `ref` older than this change, such as a tag to rehearse on preview,
   and it deploys the product exactly as main did. `deploy-app.yml` reads `apps.json` (image
   names, ports, directories) from the workflow run's own commit, because an old ref has
@@ -330,10 +338,36 @@ Two triggers, one per stack, and neither needs a human on the box:
 # apps that merge affected (see "Which apps a merge deploys").
 git push origin main
 
-# prod: a tag.
-git tag -a v1.2.3 -m "v1.2.3: what changed"
-git push origin v1.2.3
+# prod: a tag per app (see "Release tags").
+git tag -a app-v0.9.1 -m "app-v0.9.1: what changed"
+git push origin app-v0.9.1
+
+git tag -a landing-v0.5.0 -m "landing-v0.5.0: what changed"
+git push origin landing-v0.5.0
 ```
+
+### Release tags (LOR-1328)
+
+Each app releases on its own tag, so shipping one never redeploys the other:
+
+| Tag | Deploys | Reports on `/healthz` |
+| --- | --- | --- |
+| `app-vX.Y.Z` | the product (`web`) to prod, `app.canonry.io` | `app-vX.Y.Z` |
+| `landing-vX.Y.Z` | the landing to prod, `canonry.io` | `landing-vX.Y.Z` |
+| a bare `vX.Y.Z` | nothing | n/a |
+
+The bare `v*` tags (the product's `v0.9.0` and the old landing repository's `v0.4.0`) are
+history from when one tag meant one app. They stay where they are and trigger nothing;
+never delete or move them. `X.Y.Z` is strict digits: `app-v1.0.0-rc.1` or `landing-v2` start
+a run that resolves to no app and deploys nothing. The prefixes live in `scripts/deploy/apps.json`
+(`tagPrefix`); `scripts/deploy/resolve-release.sh` maps a ref to its app and an app and a
+commit to the version it reports, and `scripts/deploy/test-resolve-release.sh` pins both.
+Both tags go through the same path: the CI gate (the tagged commit needs a completed green
+`ci.yml` run, and the run waits up to 15 minutes for one still going), the image build,
+`release.sh --app <app>` into an immutable `releases/<sha>`, the served-version health gate
+and the `DEPLOYING.json` crash marker. Tag a commit that is on `main` and already green.
+The package version (`apps/landing/package.json`, `0.4.0`) is not read by anything: the tag
+is the version.
 
 `preview` hangs off `workflow_run` on CI rather than off a push to `main`, which
 is worth knowing before you edit the workflow and "simplify" it. The gate refuses
@@ -344,15 +378,19 @@ race. A red main deploys nothing: `workflow_run` fires on any completion, and th
 `if` on the first job is what turns a failed CI into a skipped deploy.
 
 The version string differs between the two, deliberately. A tag is its own
-version, so prod's `/healthz` and `DEPLOYED.json` read `v1.2.3`. A commit on main
-has no tag, so preview reads `git describe`, for example `v0.6.0-7-g1a2b3c4`:
-seven commits past the last release, at that commit. That is the number to quote
-when somebody asks what preview is running.
+version, so prod's `/healthz` and `DEPLOYED.json` read `app-v0.9.1`. A commit on main
+has no tag, so preview reads `git describe` against that app's own tags, for example
+`app-v0.9.0-12-g1a2b3c4` for the product and `landing-v0.4.0-3-g1a2b3c4` for the landing:
+twelve commits past the app's last release, at that commit. That is the number to quote
+when somebody asks what preview is running. The string is the Docker build-arg
+`APP_VERSION`, which the app serves as `version` on `/healthz`, and the health gate
+compares what is served with what was built. An app with no release tag of its own yet
+reports the short sha.
 
 To redeploy an already-green commit, or to put a tag on `preview` before it goes
 to prod, use the workflow's manual dispatch with the `stack` input, the `app` input
 (`web` or `landing`) and optionally a `ref`. Dispatch beats both defaults, so `stack:
-preview` with `ref: v1.2.3` is how a release gets rehearsed on preview first. A dispatch
+preview` with `ref: app-v0.9.1` is how a release gets rehearsed on preview first. A dispatch
 is for a commit CI has already judged: the CI gate looks for a completed run of `ci.yml`
 for that exact sha, and for a branch commit that run is `gh workflow run ci.yml --ref
 <branch>`.
@@ -362,6 +400,113 @@ or dispatch run is queued): a
 release is a symlink flip plus a container recreate on a real box, so two
 overlapping runs against one stack is the single thing that can leave it half
 moved. Two merges to main in quick succession deploy in order.
+
+## Cutting over the landing's prod (LOR-1328)
+
+`canonry.io` was served by releases of the old `fiorelorenzo/canonry-landing` repository
+(`v0.4.0`). The first `landing-v*` tag from this repository takes over the same stack, in
+place, with the same database. Nothing is moved: `release.sh --app landing --stack prod`
+writes into the layout that already exists.
+
+What the new release reuses, checked read-only against prodbox on 2026-12-15:
+
+| | Old repository | This repository | |
+| --- | --- | --- | --- |
+| Stack directory | `/opt/apps/canonry-landing/prod` | `<DEPLOY_BASE_DIR>/../canonry-landing/prod`, the variable being `/opt/apps/canonry` | same |
+| Compose project | `canonry-landing-prod` | `app_project_name landing prod` | same, so the same `canonry-landing-prod_pgdata` volume and containers |
+| Secrets | `shared/secrets.env` | `shared/secrets.env` | same file, never written by a script |
+| Image | `ghcr.io/fiorelorenzo/canonry-landing@sha256:...` | same image name, by digest, tags `<version>` and `<sha>` | same |
+| `.env` | `LANDING_IMAGE`, `APP_VERSION`, `APP_COMMIT` | same three | same |
+| Port | `127.0.0.1:5195` | `apps.json` `ports.prod` | same |
+| `DEPLOYED.json` | stack, release, version, commit, image, deployed_at, deployed_by, previous_release, status, note | same writer, same fields | same format |
+| Release dirs | `releases/<sha>` with `scripts/deploy` bundled | same | same |
+
+What differs, all of it intended:
+
+- **A `migrate` service.** The compose file of the new release runs `scripts/migrate.mjs` before
+  `landing` starts. Prod's database has only 0001 and no `schema_migrations` table, so the
+  first run records 0001 and applies 0002 and 0003 for the first time to an empty table, which
+  is what repairs the failing signups; after that each file runs once. It is the only thing
+  that touches the data.
+- **The `landing` container is recreated** (its compose config changed: a new `depends_on`), so
+  expect a few seconds of 502 from Caddy. Postgres is not recreated, its definition is
+  identical.
+- **The version string** is `landing-v0.5.0`, not `v0.4.0`. `/healthz` and `DEPLOYED.json` carry it;
+  nothing else reads it.
+- **`DEPLOYED.json` names a commit of another repository** (`6aae040...`). The supersede gate in
+  `release.sh` fetches that commit once; origin saying it has no such object makes this a forward
+  deploy (LOR-1363), while any other fetch error or a shallow checkout fails the run.
+- **The backup unit** runs the script bundled in the landing's own release, see step 5.
+- **The old repository** stops deploying by itself only because nobody pushes a tag there: its
+  `deploy.yml` still fires on `v*`. Archive it (or disable its workflow) at step 8.
+
+### What to run
+
+Before the tag:
+
+1. Everything is on `main` and green, and `landing-preview.canonry.io/healthz` serves a
+   `landing-v*-N-g<sha>` version built from the commit you are about to tag (rehearsed from
+   the branch; `workflow_dispatch`, `app: landing`, `stack: preview`, `ref: <sha>`).
+2. Read the stack before touching it, and keep the output:
+   ```
+   ssh prodbox 'cat /opt/apps/canonry-landing/prod/DEPLOYED.json; ls -l /opt/apps/canonry-landing/prod; curl -s localhost:5195/healthz; docker ps --format "{{.Names}}\t{{.Image}}" | grep landing-prod'
+   ```
+   It must say `v0.4.0`, `status: healthy`, project `canonry-landing-prod`, port 5195.
+3. Take a dump now: `ssh prodbox 'sudo systemctl start canonry-backup-postgres@landing.service'`, then check
+   `/opt/apps/canonry-landing/prod/backups/status/` says success and the dump is there. The old
+   drop-in is still installed at this point, which is why this works.
+4. Count the signups and list the table's columns, for comparison afterwards (stdin, never a nested `-c`):
+   ```
+   ssh prodbox 'docker exec -i canonry-landing-prod-postgres-1 sh -c "psql -U \$POSTGRES_USER -d \$POSTGRES_DB -At"' <<< 'select count(*) from waitlist_signup;'
+   ```
+
+Cut over:
+
+5. `git tag -a landing-v0.5.0 -m "landing-v0.5.0: first release from the monorepo" <sha on main> && git push origin landing-v0.5.0`.
+   Watch it (`gh run watch`): `verify-ci` resolves `landing` only, builds, deploys, the migrate
+   one-off logs `applied 3 of 3 migrations`, and the gate passes on `landing-v0.5.0`.
+6. After it is green:
+   - `curl -s https://canonry.io/healthz` says `landing-v0.5.0`, `db: true`, the commit you tagged;
+     load `/`, `/it` and submit nothing.
+   - `DEPLOYED.json` says `landing-v0.5.0`, `healthy`, `previous_release` the old `6aae040...`.
+   - The signup count from step 4 (0 today) did not drop, `select count(*) from schema_migrations` is 3, and
+     `\d waitlist_signup` now shows the consent columns. Submit one real signup on `/` and check
+     it lands; that is the fix this release carries.
+   - `docker ps` shows `canonry-landing-prod-landing-1` and `-postgres-1` (the postgres
+     container's start time did not move) and no leftover `-migrate-1`.
+   - `ls /opt/apps/canonry-landing/prod/current/scripts/deploy/backup-postgres.sh` exists.
+7. Move the backup drop-in to the new path (only now: before the release the path does not
+   exist and the timer would fail). Run this from a checkout of this repository at the
+   released tag (`git clone`/`git checkout landing-v0.5.0` anywhere on prodbox, for example
+   `/home/prod/canonry`; the release bundles `scripts/deploy` but not the drop-in):
+   ```
+   sudo install -d /etc/systemd/system/canonry-backup-postgres@landing.service.d
+   sudo cp docker/deploy/systemd/canonry-backup-postgres@landing.service.d/landing.conf /etc/systemd/system/canonry-backup-postgres@landing.service.d/
+   sudo systemctl daemon-reload && sudo systemctl start canonry-backup-postgres@landing.service
+   ```
+   If the landing timer was never enabled on this box, also `sudo systemctl enable --now canonry-backup-postgres@landing.timer`.
+   Check the new dump and the status file, and that `systemctl cat` shows the new `ExecStart`.
+8. Disable the old repository's deploy workflow (`gh workflow disable deploy.yml -R fiorelorenzo/canonry-landing`)
+   so a stray `v*` tag there cannot reach prod. Its tags stay.
+
+### Rolling back
+
+- **The release failed the gate**: nothing to do, `release.sh` flips back to `6aae040...` and recreates
+  the container itself, and the run fails. The database kept its `schema_migrations` rows, which
+  the old release ignores.
+- **It passed the gate but is wrong**: `scripts/deploy/rollback.sh --stack prod --app landing --port 5195
+  --base /opt/apps/canonry-landing/prod` from `current` (or `--to 6aae040...`). That is the old
+  image under its old compose file; `--remove-orphans` drops the migrate one-off. Then, if step 7
+  already ran, the drop-in still works for as long as `current/scripts/deploy` exists in the
+  release you are on, which an old release does (it bundled `scripts/deploy` as well, without
+  `backup-postgres.sh`): put the old drop-in back from git (`git show 0b78674:docker/deploy/systemd/canonry-backup-postgres@landing.service.d/landing.conf`).
+- **The data**: restore only from the step 3 dump, with `restore-postgres.sh`, and only for a damaged
+  database. A bad page is not a reason.
+
+The product's first `app-v*` release needs no cut-over: `app.canonry.io` keeps serving `v0.9.0` until
+`app-v0.9.1` (or whichever is next) is tagged on a green `main` commit, and goes through the
+unchanged `web` path; tag it, watch the run, check `/healthz` says `app-vX.Y.Z` and
+`DEPLOYED.json` the same, and roll back with `rollback.sh --stack prod --base /opt/apps/canonry/prod`.
 
 ## A killed deploy recovers itself
 
