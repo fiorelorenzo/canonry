@@ -298,10 +298,12 @@ preview** reports on `/healthz` (`commit`), and only those go through
 image name, Dockerfile, stack ports, the directory under `/opt/apps`, its preview
 `/healthz`) plus a branch in `lib.sh`'s `app_project_name` and `app_image_var`.
 
-The first landing image is pushed to `ghcr.io/fiorelorenzo/canonry-landing`, the package
+The landing image is pushed to `ghcr.io/fiorelorenzo/canonry-landing`, the public package
 the old repository's releases already live in. A package grants write access per
-repository, so if the first push is refused with `denied`, add this repository under the
-package's "Manage Actions access" before anything else.
+repository, and the first push from this one was refused with `denied: permission_denied:
+write_package` until `fiorelorenzo/canonry` was added to the package's "Manage Actions
+access" with the Write role (done 2026-12-15). Prodbox pulls it without a login because the
+package is public; keep it that way.
 
 ## Triggering a deploy
 
