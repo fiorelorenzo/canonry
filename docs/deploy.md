@@ -133,7 +133,7 @@ Everything below happens once per stack. Run as a user with docker access.
    an `err`-priority journal entry and in `systemctl --failed`, which is three
    places nobody is looking, and none of them catch the case that actually
    matters: a timer that stops firing at all leaves no failure anywhere, it just
-   goes quiet. So the four backup units ping healthchecks.io on success and the
+   goes quiet. So the five backup units ping healthchecks.io on success and the
    `OnFailure=` handler pings the same check's `/fail`, and the check itself
    complains when a day passes with no word.
 
@@ -155,7 +155,14 @@ Everything below happens once per stack. Run as a user with docker access.
    anywhere: it pings a check named after itself, and healthchecks answers 404
    rather than quietly attributing the failure to another stack.
 
-   The four checks are period one day, grace one hour. The grace has to absorb
+   The landing instance runs the app prod release's `backup-postgres.sh` until
+   the landing ships from this repo (LOR-1328), at which point its `ExecStart`
+   moves to the landing's own release.
+
+   The five checks (`canonry-backup-{postgres,qdrant}-{prod,preview}` and
+   `canonry-backup-postgres-landing`) are period one day, grace one hour. A
+   new one is created by a first ping with `?create=1`, which is how the
+   landing's was made; check the period and grace it got. The grace has to absorb
    the timers' `RandomizedDelaySec=10m` plus a slow dump; an hour is comfortable
    without being useless. A check with no notification integration configured
    fails silently, which defeats the whole point, so set one up before trusting
