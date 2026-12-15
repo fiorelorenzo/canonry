@@ -2,9 +2,9 @@
 	/**
 	 * Issue #20, mirroring the product repository's own
 	 * `lib/components/ui/link/inline-link.svelte` (canonry #551) rather than inventing a
-	 * second shape for the same problem: this site hand-copies the product's design
-	 * layer, and the drift #18 closed started exactly by writing the same three classes
-	 * one file at a time. Same classes, same rule, same exceptions.
+	 * second shape for the same problem: the palette and type come from `@canonry/tokens`,
+	 * shared with the product, but classes are still written per file, and the drift #18
+	 * closed started exactly by writing the same three classes one file at a time. Same classes, same rule, same exceptions.
 	 *
 	 * The underline is always on, never hover-only. Colour alone is not a second cue:
 	 * `--color-accent` sits at 1.31:1 against the surrounding `--color-ink-2` in light

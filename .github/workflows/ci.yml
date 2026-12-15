@@ -98,6 +98,11 @@ jobs:
               - 'apps/landing/**'
             tokens:
               - 'packages/tokens/**'
+              # The guard tests in packages/tokens read these: the apps' own stylesheets and
+              # the font files each app has to serve byte for byte.
+              - 'apps/landing/**'
+              - 'apps/web/static/fonts/**'
+              - 'apps/web/src/routes/layout.css'
             db:
               - 'packages/db/**'
             vector:
