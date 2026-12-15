@@ -149,6 +149,16 @@
 				"packages/*/package.json"
 			],
 			"why": "LOR-1327: preview deploys only the apps a merge affects, and an app wrongly skipped is a stale preview behind a green CI badge"
+		},
+		{
+			"id": "deploy-test-resolve-release",
+			"run": "scripts/deploy/test-resolve-release.sh",
+			"when": [
+				"scripts/deploy/resolve-release.sh",
+				"scripts/deploy/test-resolve-release.sh",
+				"scripts/deploy/apps.json"
+			],
+			"why": "LOR-1328: app-v* releases the web, landing-v* the landing, a bare v* nothing, and each app is versioned from its own tags"
 		}
 	]
 }

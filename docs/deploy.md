@@ -428,8 +428,8 @@ What differs, all of it intended:
 - **The version string** is `landing-v0.5.0`, not `v0.4.0`. `/healthz` and `DEPLOYED.json` carry it;
   nothing else reads it.
 - **`DEPLOYED.json` names a commit of another repository** (`6aae040...`). The supersede gate in
-  `release.sh` would have died asking whether the new sha is behind it; it now treats a live
-  commit this checkout does not hold as a forward deploy, and logs that it did.
+  `release.sh` fetches that commit once; origin saying it has no such object makes this a forward
+  deploy (LOR-1363), while any other fetch error or a shallow checkout fails the run.
 - **The backup unit** runs the script bundled in the landing's own release, see step 5.
 - **The old repository** stops deploying by itself only because nobody pushes a tag there: its
   `deploy.yml` still fires on `v*`. Archive it (or disable its workflow) at step 6.
