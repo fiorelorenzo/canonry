@@ -28,6 +28,19 @@ reflects whatever is actually live. `scripts/deploy/prune-releases.sh` keeps
 the 5 most recent releases (plus whatever `current` points at, even if
 older).
 
+Every release pulls its image by digest (~700 MB), so after a healthy release
+`release.sh` also runs `scripts/deploy/prune-images.sh` (LOR-73). It removes the
+`ghcr.io/fiorelorenzo/canonry-web` and `canonry-landing` images that no retained
+release of any stack pins (the `.env` of every release dir under
+`/opt/apps/{canonry,canonry-landing}/{prod,preview}`, plus each stack's
+`DEPLOYED.json`) and that no container, running or stopped, was created from, so a
+rollback inside the window never needs a pull. It never looks at another
+repository's images (the host is shared; no `docker image prune -a`, no builder
+prune), takes a `flock` on `/opt/apps/.prune-images.lock` so two stacks deploying
+at once do not race, refuses to run if no release pins anything, and a failure
+never fails the release. To see what it would do, run
+`scripts/deploy/prune-images.sh --dry-run [--apps-root /opt/apps]`.
+
 That paragraph is the product. The landing (`apps/landing`) is a second app on the same
 scripts, with a `preview` and a `prod` stack of its own, described below; it used to ship
 from the old `canonry-landing` repository and ships from here since LOR-1328.

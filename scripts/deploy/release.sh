@@ -175,6 +175,9 @@ if [ "$gate_ok" -eq 0 ]; then
 		"$image" "$deployed_by" "$prev_release" "healthy" ""
 	clear_deploy_marker "$base"
 	"$script_dir/prune-releases.sh" --base "$base" --keep "$keep"
+	# Image cleanup is housekeeping: a failure here never undoes a healthy release.
+	"$script_dir/prune-images.sh" --apps-root "$(dirname "$(dirname "$base")")" ||
+		log "WARNING: image prune failed, release $sha is unaffected"
 	exit 0
 fi
 
