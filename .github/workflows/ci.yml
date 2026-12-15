@@ -486,6 +486,11 @@ jobs:
       - name: Each release tag deploys its own app only
         run: scripts/deploy/test-resolve-release.sh
 
+      # LOR-1329: release-plan proposes each app's next tag from the commits that affect it
+      # since its last one, and pushes only on `--tag`. Fixture repo, bare remote, stub CI gate.
+      - name: The release plan proposes per app and pushes only when asked
+        run: scripts/deploy/test-release-plan.sh
+
   # The workflow kit's copy here matches its manifest, and a pull request's title and body
   # follow .github/workflow.json (LOR-740). pr_lint reads the PR from the API, not from the
   # event, so after `gh pr edit` a re-run of the failed jobs checks the new text without a

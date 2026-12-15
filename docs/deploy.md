@@ -389,6 +389,33 @@ and the `DEPLOYING.json` crash marker. Tag a commit that is on `main` and alread
 The package version (`apps/landing/package.json`, `0.4.0`) is not read by anything: the tag
 is the version.
 
+### Which apps have something to release (LOR-1329)
+
+```
+git fetch --tags origin
+pnpm release:plan                 # same as scripts/release-plan; read only
+scripts/release-plan --tag web    # tags and pushes web's next release
+```
+
+For each app the plan lists the commits on `origin/main` (first parent) since its last
+release tag that affect it. "Affect" is the resolution preview deploys use
+(`scripts/deploy/affected-apps.py`: the app's package and the workspace packages it depends
+on, its build files, the shipped deploy scripts, the global files), so a docs-only merge
+or the other app's code never shows up. The next version comes from the Conventional
+Commit types, the highest wins: `feat` is a minor; `fix`, `perf`, `refactor`, `chore`,
+`build` are a patch (the commit touched something the app builds from, so it ships);
+`!` after the type or a `BREAKING CHANGE:` footer is a major, but a minor while the app is
+still `0.x`; `docs`, `test`, `ci`, `design` and `spike` alone propose no release. The
+notes are grouped by type, each line with its PR number.
+
+The default pushes nothing. `--tag <app>` (`web` or `landing`) is the only way it tags:
+it takes the newest commit since the app's last tag whose CI passes `verify-ci.sh
+--require all` (a red or still-running head is skipped for its parent), plans the app up
+to that commit so the tag and its notes agree, creates the annotated tag there with the
+notes as its message and pushes it, which starts the release above. It refuses, tagging
+nothing, when no commit is green, when the app has nothing to release, or when the tag
+exists. `scripts/deploy/test-release-plan.sh` pins this on a fixture repo.
+
 `preview` hangs off `workflow_run` on CI rather than off a push to `main`, which
 is worth knowing before you edit the workflow and "simplify" it. The gate refuses
 a commit whose CI run is not a *completed* success, and a push trigger races CI

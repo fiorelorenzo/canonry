@@ -17,6 +17,7 @@
 		"test": "pnpm -r --sequential test",
 		"db:migrate": "pnpm --filter @canonry/db migrate",
 		"db:up": "docker compose -f docker/compose.dev.yml up -d",
+		"release:plan": "scripts/release-plan",
 		"db:down": "docker compose -f docker/compose.dev.yml down"
 	},
 	"devDependencies": {
