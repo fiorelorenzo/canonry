@@ -25,9 +25,8 @@
 	import { LOCALE_NAMES, localeFromPathname, type Locale } from '#lib/i18n.ts';
 	import type { Snippet } from 'svelte';
 	import type { ResolvedPathname } from '$app/types';
-	import type { LayoutData } from './$types';
 
-	let { children, data }: { children: Snippet; data: LayoutData } = $props();
+	let { children }: { children: Snippet } = $props();
 
 	let locale = $derived(localeFromPathname(page.url.pathname));
 
@@ -130,7 +129,7 @@
 				{LOCALE_NAMES[otherLocale]}
 			</a>
 		{/if}
-		<ThemeToggle preference={data.themePreference} />
+		<ThemeToggle />
 	</nav>
 </header>
 

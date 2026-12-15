@@ -32,7 +32,7 @@
 	 *
 	 * G1: every colour is a reading-room token, so the dark palette is this same markup
 	 * under `[data-theme='dark']` rather than a second set of classes. G2: labels
-	 * inherit `--font-sans`, which is the serif stack (routes/layout.css), and
+	 * inherit `--font-sans`, which is the serif stack (@canonry/tokens), and
 	 * `tabular-nums` keeps a segment from resizing when its label is a number.
 	 */
 	import { cn } from '#lib/utils/cn.js';

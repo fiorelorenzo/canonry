@@ -52,6 +52,7 @@
  * 16 instead of 18 / 14-bold / 16.
  */
 import { readdirSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { badgeVariants } from '#lib/components/ui/badge/badge.svelte';
@@ -197,6 +198,8 @@ const ALLOWED: { file: string; util: string; count: number; reason: string }[] =
 ];
 
 const SRC = fileURLToPath(new URL('..', import.meta.url));
+/** The shared token stylesheet, resolved the way the app's own CSS resolves it. */
+const TOKENS_CSS = createRequire(import.meta.url).resolve('@canonry/tokens/tokens.css');
 
 /** Every `.svelte`/`.ts` file under `apps/web/src`, relative to it. `.ts` is in scope
  * because `lib/i18n/{en,it}.ts` carry class attributes inside translated HTML strings,
@@ -316,8 +319,8 @@ describe('the type scale is spelled in role tokens, or listed with a reason (V3 
  * list `@theme` defines, and a token really does survive a merge beside a colour.
  */
 describe('the scale survives tailwind-merge (#621)', () => {
-	it('cn.ts declares exactly the --text-* tokens layout.css defines', () => {
-		const theme = readFileSync(`${SRC}routes/layout.css`, 'utf-8');
+	it('cn.ts declares exactly the --text-* tokens tokens.css defines', () => {
+		const theme = readFileSync(TOKENS_CSS, 'utf-8');
 		const declared = [...theme.matchAll(/^\s*--text-([\w-]+):/gm)]
 			.map((m) => m[1])
 			.filter((name) => !name.endsWith('--line-height'));

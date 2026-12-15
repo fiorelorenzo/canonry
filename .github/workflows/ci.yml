@@ -80,6 +80,7 @@ jobs:
     outputs:
       app: ${{ steps.filter.outputs.app }}
       landing: ${{ steps.filter.outputs.landing }}
+      tokens: ${{ steps.filter.outputs.tokens }}
       db: ${{ steps.filter.outputs.db }}
       vector: ${{ steps.filter.outputs.vector }}
       import: ${{ steps.filter.outputs.import }}
@@ -95,6 +96,13 @@ jobs:
               - 'apps/web/**'
             landing:
               - 'apps/landing/**'
+            tokens:
+              - 'packages/tokens/**'
+              # The guard tests in packages/tokens read these: the apps' own stylesheets and
+              # the font files each app has to serve byte for byte.
+              - 'apps/landing/**'
+              - 'apps/web/static/fonts/**'
+              - 'apps/web/src/routes/layout.css'
             db:
               - 'packages/db/**'
             vector:
@@ -140,6 +148,7 @@ jobs:
       ${{ !cancelled() && (
       github.event_name != 'pull_request' ||
       needs.changes.outputs.app == 'true' ||
+      needs.changes.outputs.tokens == 'true' ||
       needs.changes.outputs.db == 'true' ||
       needs.changes.outputs.vector == 'true' ||
       needs.changes.outputs.import == 'true' ||
@@ -196,6 +205,9 @@ jobs:
           fi
           filter=""
           [ "${{ needs.changes.outputs.app }}" = "true" ] && filter="$filter --filter web"
+          # The shared token stylesheet is read by apps/web's own tests (the type scale, the
+          # colour list), so a change to it runs those as well as its own.
+          [ "${{ needs.changes.outputs.tokens }}" = "true" ] && filter="$filter --filter web --filter @canonry/tokens"
           [ "${{ needs.changes.outputs.db }}" = "true" ] && filter="$filter --filter @canonry/db"
           [ "${{ needs.changes.outputs.vector }}" = "true" ] && filter="$filter --filter @canonry/vector"
           [ "${{ needs.changes.outputs.import }}" = "true" ] && filter="$filter --filter @canonry/import"
@@ -238,7 +250,7 @@ jobs:
         if: steps.scope.outputs.full == 'true'
         run: pnpm build
 
-  # The landing site (apps/landing, merged from its own repo in #826) on a PR that touches it.
+  # The landing site (apps/landing, merged from its own repo in #826) on a PR that touches it or the shared `packages/tokens`.
   # Its own job rather than a `--filter landing` on `gate`, because the waitlist test uses a
   # fake postgres.Sql: no Postgres or Qdrant service to boot, and nothing of apps/web runs.
   # PR-only: on push: main `gate` runs `pnpm lint`, `check`, `test` and `build` across every
@@ -252,7 +264,7 @@ jobs:
     # See the gate job's comment for why `!cancelled()` is not optional here.
     if: >-
       ${{ !cancelled() && github.event_name == 'pull_request' &&
-      needs.changes.outputs.landing == 'true' &&
+      (needs.changes.outputs.landing == 'true' || needs.changes.outputs.tokens == 'true') &&
       needs.changes.outputs.deps != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10

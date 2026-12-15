@@ -45,7 +45,8 @@ Replicate (images) and ElevenLabs (sound) called directly, because the gateway r
 neither. pnpm monorepo, Node 26.
 
 Packages, as `SPEC.md` §11 lays them out: `apps/web`, `packages/db`,
-`packages/vector`, `packages/indexing`, `packages/ai`, `packages/import`.
+`packages/vector`, `packages/indexing`, `packages/ai`, `packages/import`. `packages/tokens`
+is the design tokens as one stylesheet (MIT, shared with `apps/landing`).
 
 **One rule about `packages/import` that is easy to break and expensive to fix:** it
 exposes `startJob`/`cancel` and nothing outside it knows which driver runs behind
@@ -596,14 +597,22 @@ Follows the shared UI pipeline (`ui-brief-first`, `ui-design-tokens`, `ui-visual
 - Screenshot `/dev/ui` first: it renders every shadcn-svelte component in both palettes
   side by side, needs no signed-in session or seeded universe, and is the lightest route
   once the db is up.
-- Tokens: `apps/web/src/routes/layout.css`. `@theme` declares the token names Tailwind
-  generates utilities from, and since #738 the palette's literals are not in it: they live
-  in `:root` inside `@layer theme` as `--light-*` and `--dark-*`, and the four scopes that
-  declare the palette all reference those rather than restating a hex (`@theme` itself for
-  the light default, `[data-theme='dark']`, `[data-theme='light']`, and the
-  `prefers-color-scheme: dark` fallback). This is the canonical file; the landing repo
-  hand-copies it. A raw hex in a component is a violated rule (`I9 = C`,
-  `docs/design/DECISIONS.md`), not a style choice.
+- Tokens: `packages/tokens/src/tokens.css`, the package `@canonry/tokens` (MIT, so the
+  landing can import it), which `apps/web/src/routes/layout.css` and
+  `apps/landing/src/routes/layout.css` both `@import` after `tailwindcss`. `@theme`
+  declares the token names Tailwind generates utilities from, and since #738 the palette's
+  literals are not in it: they live in `:root` inside `@layer theme` as `--light-*` and
+  `--dark-*`, and the four scopes that declare the palette all reference those rather than
+  restating a hex (`@theme` itself for the light default, `[data-theme='dark']`,
+  `[data-theme='light']`, and the `prefers-color-scheme: dark` fallback). Changing a token
+  there changes both apps; the landing used to hand-copy this file and the copies drifted
+  (LOR-1326). What stays in `apps/web`'s own `layout.css` is shadcn plumbing only
+  (`tw-animate-css`, `shadcn-svelte/tailwind.css`, the radius scale and the `*` border
+  default), and `packages/tokens/test/consumers.test.ts` fails if an app restates a palette
+  literal or a dark scope. A raw hex in a component is a violated rule (`I9 = C`,
+  `docs/design/DECISIONS.md`), not a style choice. An app that imports the tokens serves
+  `static/fonts/literata-*.woff2` and `OFL.txt` itself, because `tokens.css` names them by
+  absolute URL (`apps/web` preloads that path); the same test holds the copies byte equal.
 - `/dev/ui` (issue #147) is the `/design` gallery: a fresh repo without one should add
   exactly this, a dev-only route enumerating every component and state, not a product
   surface.
@@ -614,7 +623,7 @@ Follows the shared UI pipeline (`ui-brief-first`, `ui-design-tokens`, `ui-visual
   the cookie is what actually decides, so pass both rather than wondering why the pixels
   came back light.
 - **The two darks render the same thing now, and this paragraph said the opposite until
-  2026-08-25.** `layout.css` wires the dark palette twice on purpose (#137), once under
+  2026-08-25.** `tokens.css` wires the dark palette twice on purpose (#137), once under
   `[data-theme='dark']` for an explicit choice and once under a `prefers-color-scheme: dark`
   block scoped to `html:not([data-theme])` for "Match system", and the `dark:` variant named
   only the attribute for eighteen rounds, so on the media path every `dark:` utility in the
@@ -623,7 +632,7 @@ Follows the shared UI pipeline (`ui-brief-first`, `ui-design-tokens`, `ui-visual
   matter (OS dark or light, cookie absent, `dark`, `light`), the three dark states all
   resolve `--color-paper: #17140f` with an input fill of `#110e08`, and the three light
   states all resolve `#f4efe4` with no fill at all. So one dark run is enough again, and the
-  thing to point at is `apps/web/src/routes/dark-mechanism-parity.test.ts` rather than a
+  thing to point at is `packages/tokens/test/dark-mechanism-parity.test.ts` rather than a
   line number here, because a line number in this file is exactly what went stale. The count
   it carried was wrong twice over and has since been repeated in an issue, a PR body and
   here: it is **20 `dark:` utilities across 8 files**, not 29 across 11, and one of the 8 is
@@ -660,7 +669,7 @@ Follows the shared UI pipeline (`ui-brief-first`, `ui-design-tokens`, `ui-visual
   Literata's own swap reads as the defect.** V10 self-hosts Literata with
   `font-display: swap`, so a capture taken before the woff2 lands shows the fallback face,
   and on a text-heavy surface that is 5 to 7 per cent of the pixels with near-maximum
-  channel deltas: larger than most real findings. `layout.css`'s `size-adjust`
+  channel deltas: larger than most real findings. `tokens.css`'s `size-adjust`
   fallback-metrics block stops the swap _moving_ the text, which is a different thing from
   stopping it repainting, so a stable layout is not evidence of a stable image. #739 chased
   33294 differing pixels on `/auth/sign-up` as a possible second two-darks divergence, and
@@ -681,7 +690,7 @@ Follows the shared UI pipeline (`ui-brief-first`, `ui-design-tokens`, `ui-visual
   `Dialog.Title`: a bare `<h3>` inside it leaves the dialog unnamed and axe says so.
 - Motion is a system, and `prefers-reduced-motion` is honoured at the system level
   (`Q6`, #367): two duration tokens named by what they may move, two easings, one
-  reduced-motion rule in `layout.css`, and `docs/ux/MOTION.md` as the four-rule pattern a
+  reduced-motion rule in `tokens.css`, and `docs/ux/MOTION.md` as the four-rule pattern a
   component follows. A hardcoded `duration-200` is a violated rule the same way a raw hex
   is. Reduced motion means nothing travels, not that nothing happens, so verify it by
   emulating the preference (CDP `Emulation.setEmulatedMedia`) rather than by reading the
@@ -723,11 +732,11 @@ is live. Details in `SPEC.md` §12.
 
 `apps/landing` is the public page at `canonry.io`: SvelteKit with `adapter-node`, in English and Italian, with the routes `/`, `/pricing`, `/docs/export`, `/privacy`, `/confirm/[token]` and `/newsletter/[token]`, and an `/it` equivalent of each except `/confirm`, plus a waitlist form. Its package name is `landing`, so `pnpm --filter landing <script>` works. It is imported from the old `canonry-landing` repository as a squash (the full history stays in that archived repo) and its releases will be tagged `landing-vX.Y.Z`, the first being `landing-v0.5.0`.
 
-It stays MIT, with its own `LICENSE` inside the directory, while the rest of the repository is AGPL-3.0. Keep it that way: it is a marketing site meant to be reusable, and code from here must not flow into it or the other way round without a licence check. Do not add a dependency on any other workspace package.
+It stays MIT, with its own `LICENSE` inside the directory, while the rest of the repository is AGPL-3.0. Keep it that way: it is a marketing site meant to be reusable, and code from here must not flow into it or the other way round without a licence check. Its one workspace dependency is `@canonry/tokens`, which is MIT as well and exists so the two properties share a palette; do not add a dependency on any other workspace package, and keep `@canonry/tokens` free of AGPL code.
 
 It has its own Postgres, separate from the product's, holding the real waitlist signups. That is personal data: never reset, drop or migrate it away, and never point a test at it. `pnpm test` never touches Postgres (the waitlist tests pass a fake client). Migrations are plain SQL in `apps/landing/migrations` and are applied by hand with `pnpm --filter landing migrate` (`scripts/migrate.mjs`, against `DATABASE_URL`); nothing in compose or the deploy runs them yet (LOR-1333 will), so a new migration has to be applied to prod manually. Run the local stack with `docker compose -f apps/landing/docker/compose.yml up -d --build`: its project name (`canonry-landing-dev`) and its ports (55195 for Postgres, 5195 for the app) are hardcoded, so two worktrees running it at once reattach to the same containers. Run it in one worktree at a time.
 
-The landing still builds and deploys from the old repository's tooling (`apps/landing/docker`, `apps/landing/scripts/deploy`, which assume a standalone repo) until LOR-1328 moves that here. It listens on `127.0.0.1:5195` on prodbox behind Caddy, with `ORIGIN=https://canonry.io`; 5196 and 5296 are the product's own prod and preview web. Its design tokens in `src/routes/layout.css` are kept by hand in sync with the product's.
+The landing still builds and deploys from the old repository's tooling (`apps/landing/docker`, `apps/landing/scripts/deploy`, which assume a standalone repo) until LOR-1328 moves that here. It listens on `127.0.0.1:5195` on prodbox behind Caddy, with `ORIGIN=https://canonry.io`; 5196 and 5296 are the product's own prod and preview web. Its design tokens are `@canonry/tokens`, imported from `src/routes/layout.css`, so they are the product's by construction (LOR-1326). Its Dockerfile in `apps/landing/docker` was written for a standalone repo with no workspace dependency, which is no longer true; LOR-1328 has to account for `packages/tokens` when it rewrites that build.
 
 ## Licence and contributions
 
@@ -737,6 +746,8 @@ holding in mind:
 - Apache-2.0 code (Spole) can be consumed here; **code from here cannot flow back
   into MIT repositories** such as loombox. Anything meant to be shared between
   projects belongs in Spole, not in Canonry.
+- `apps/landing` and `packages/tokens` are MIT, each with its own `LICENSE`. Nothing AGPL
+  may flow into either.
 - Do not add a dependency whose licence is incompatible with AGPL-3.0
   distribution.
 

@@ -66,7 +66,7 @@
 		<!-- #711: `text-ink-2`, not `text-muted`. The row above takes `bg-accent-bg` when it
 		     is the turn the dock sent the reader to, and muted is a paper-and-panel ink that
 		     fails AA the moment a surface takes a hue (#562, and the ten measurements next to
-		     the tokens in layout.css). Unconditional rather than paired with `highlighted`,
+		     the tokens in @canonry/tokens). Unconditional rather than paired with `highlighted`,
 		     because ink-2 is right on panel too and it is what the preview line below already
 		     uses, so the two secondary lines in this summary stop disagreeing. -->
 		<span

@@ -8,12 +8,12 @@
  * properties agree on a visitor's palette if they ever share a parent domain, but
  * that is a nice-to-have, not a requirement this file depends on.
  *
- * Same known gap as the product app's copy: `layout.css` only defines
- * `[data-theme='dark']`, no `@media (prefers-color-scheme: dark)` fallback, so
- * `system` renders the light palette until that media query exists. This app's
- * `ThemeToggle` therefore only ever writes `light` or `dark`, never `system`, so a
- * visitor who touches the toggle always gets an explicit, working palette instead of
- * landing back on the gap.
+ * `system` is a working choice here as it is in the product: the palette comes from the
+ * shared `@canonry/tokens` stylesheet, whose `prefers-color-scheme` fallback paints dark
+ * for a visitor who has chosen nothing on a dark OS. (The copy of `layout.css` this app
+ * kept by hand had no such fallback and rendered light for `system`; LOR-1326.) The theme
+ * toggle only ever writes `light` or `dark`, so a visitor who touches it gets an explicit
+ * palette.
  */
 
 export const THEME_COOKIE = 'canonry_theme';

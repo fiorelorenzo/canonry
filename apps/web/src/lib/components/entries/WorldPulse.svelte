@@ -25,7 +25,7 @@
 	 * `--color-accent` for the newest one. A bar chart of a GM's own edits was never
 	 * the copilot's own surface, and round sixteen U10 (#454) deleted that hue outright.
 	 *
-	 * G2 needs nothing here: `html { font-variant-numeric: tabular-nums }` in layout.css
+	 * G2 needs nothing here: `html { font-variant-numeric: tabular-nums }` in @canonry/tokens
 	 * already makes every figure in the app tabular, and the serif is the body face.
 	 */
 	import { dateFormat, type Locale, type Messages } from '#lib/i18n/index.ts';

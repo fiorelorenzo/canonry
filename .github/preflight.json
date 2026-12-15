@@ -58,6 +58,7 @@
 				"packages/import/**",
 				"packages/indexing/**",
 				"packages/lang/**",
+				"packages/tokens/**",
 				"packages/media/**",
 				"packages/vector/**",
 				"packages/warm/**",
@@ -70,9 +71,20 @@
 			"why": "builds and boots the real runtime image against Postgres (SPEC.md #12); serial because it binds Postgres's 15432 and the app's own 5196, and shares the 'postgres' lock with the test check above so the two never fight over 15432 either"
 		},
 		{
+			"id": "tokens-test",
+			"run": "pnpm --filter @canonry/tokens test",
+			"when": [
+				"packages/tokens/**",
+				"apps/landing/**",
+				"apps/web/static/fonts/**",
+				"apps/web/src/routes/layout.css"
+			],
+			"why": "LOR-1326: the guard tests read the apps' own layout.css and font files, so a PR that only touches an app can still break them; no Postgres needed"
+		},
+		{
 			"id": "landing-test",
 			"run": "pnpm --filter landing test",
-			"when": ["apps/landing/**"],
+			"when": ["apps/landing/**", "packages/tokens/**"],
 			"why": "LOR-1325: the landing's unit tests; its waitlist test uses a fake postgres.Sql, so no Postgres setup is needed"
 		},
 		{

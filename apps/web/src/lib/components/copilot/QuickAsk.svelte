@@ -475,7 +475,7 @@
 	     line and a quoted sentence broke every three or four words. What the panel holds
 	     is prose at the same `text-body` the Ask route renders its own answer in, and the
 	     reading room already has a number for how wide that reads: `--container-measure`,
-	     34rem, declared in `routes/layout.css` for exactly that purpose. So the panel is
+	     34rem, declared in `@canonry/tokens` for exactly that purpose. So the panel is
 	     that measure plus its own `px-3` padding, 35.5rem, and the answer inside it gets
 	     the same line length the route gives it rather than a width nobody can account
 	     for. 568px measured, against 352px before. It stays a panel: O3 chose a pill that
@@ -853,7 +853,7 @@
 {/if}
 
 <style>
-	/* #434, T7, Q6: a loop with no end state to make instant, the same case `layout.css`'s
+	/* #434, T7, Q6: a loop with no end state to make instant, the same case `@canonry/tokens`'s
 	 * own reduced-motion rule already stops outright for `.animate-spin`/`.animate-ping`/
 	 * `.animate-bounce` - `animate-pulse` sits outside that shared list today because
 	 * nothing used it as a "the reader is being made to wait" signal before this cursor,

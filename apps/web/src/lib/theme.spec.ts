@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
@@ -150,20 +151,20 @@ describe('applyThemePreference against the real app.html', () => {
 
 /**
  * The two colours above are the one place in the app that restates a palette value outside
- * `layout.css`, and they have to: a `<meta>` cannot read a custom property, so `#f4efe4`
+ * the token stylesheet, and they have to: a `<meta>` cannot read a custom property, so `#f4efe4`
  * and `#17140f` are literals in `app.html` and nothing in CSS can keep them honest. This
  * is what keeps them honest instead. `--light-paper` and `--dark-paper` are what the page
- * under the browser chrome is actually painted with (`layout.css`'s `@layer base` sets
+ * under the browser chrome is actually painted with (`@canonry/tokens`' `@layer base` sets
  * `html`'s background to `--color-paper`), so a repaint that moves either one and leaves
  * `app.html` alone is a browser frame that no longer matches the page inside it.
  */
 describe("the theme-color metas carry the palette's own paper", () => {
-	const LAYOUT_CSS = readFileSync(
-		fileURLToPath(new URL('../routes/layout.css', import.meta.url)),
+	const TOKENS_CSS = readFileSync(
+		createRequire(import.meta.url).resolve('@canonry/tokens/tokens.css'),
 		'utf-8'
 	);
 	const literal = (token: string) =>
-		new RegExp(`--${token}:\\s*(#[0-9a-f]{3,8})\\s*;`).exec(LAYOUT_CSS)?.[1];
+		new RegExp(`--${token}:\\s*(#[0-9a-f]{3,8})\\s*;`).exec(TOKENS_CSS)?.[1];
 
 	it('matches --light-paper and --dark-paper exactly', () => {
 		expect(literal('light-paper')).toBe(LIGHT_CHROME);

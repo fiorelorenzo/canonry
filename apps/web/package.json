@@ -38,6 +38,7 @@
 		"zod": "^4.6.7"
 	},
 	"devDependencies": {
+		"@canonry/tokens": "workspace:*",
 		"@eslint/js": "^10.0.1",
 		"@internationalized/date": "^3.12.4",
 		"@sveltejs/adapter-node": "^6.0.0",

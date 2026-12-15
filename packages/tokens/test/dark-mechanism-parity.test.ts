@@ -1,12 +1,12 @@
 /**
  * G1 = B (docs/design/DECISIONS.md): dark is a whole-app preference with three values,
  * and the third one, "Match system", resolves to **no `data-theme` attribute at all**
- * (`lib/theme.ts`, deliberately, so the setting keeps tracking a later OS change). So
+ * (apps/web's `lib/theme.ts`, deliberately, so the setting keeps tracking a later OS change). So
  * neither palette arrives by a single selector condition, and CSS has no one rule for
  * either of them:
  *
  * - dark, chosen: `[data-theme='dark']` on `<html>`, written server side in
- *   `hooks.server.ts` so there is no flash;
+ *   apps/web's `hooks.server.ts` so there is no flash;
  * - dark, not chosen: `@media (prefers-color-scheme: dark)` scoped to
  *   `html:not([data-theme])`;
  * - light, chosen: `[data-theme='light']`, which had no rule of its own at all until #738
@@ -20,7 +20,7 @@
  *
  * - #137 shipped the media branch for the **tokens** and every palette token has had
  *   both ever since.
- * - `layout.css`'s `dark:` **custom variant** was not updated with it and named the
+ * - `tokens.css`'s `dark:` **custom variant** was not updated with it and named the
  *   attribute alone for eighteen rounds (#727). On the Match-system path the whole
  *   palette went dark and every `dark:` utility in the app stayed inert, so a GM who
  *   never opened Settings got form fields with no fill while a GM who had picked Dark
@@ -32,12 +32,12 @@
  * `page.emulateMediaFeatures` and writes no cookie, so **every dark screenshot and
  * every dark axe run in this repo's history went down the media path** and therefore
  * exercised none of those utilities. The cookie is what decides once an account has
- * chosen (`AGENTS.md` says so now); the two darks are two renderings.
+ * chosen (the repository's `AGENTS.md` says so now); the two darks are two renderings.
  *
  * ## What this asserts, and why each one is the cheap version of a browser
  *
  * 1. **The variant carries both branches.** The narrow assertion #727 wanted: reverting
- *    line 38 to a single-selector `@custom-variant dark (...)` fails here.
+ *    the rule to a single-selector `@custom-variant dark (...)` fails here.
  * 2. **Every palette scope declares the same property names.** #137's invariant, which
  *    nothing guarded. A token added to `[data-theme='dark']` and forgotten in the media
  *    block is a property that is dark for a chosen theme and light for Match system,
@@ -50,7 +50,7 @@
  * 3. **`@theme`'s own light defaults stay in step with `[data-theme='light']`.** The
  *    fourth cell of the table above, and the last one to be guarded (#754). #742 and #747
  *    both left it out for the same reason: `@theme` also carries the fonts, the type
- *    scale, the containers, the radii and the motion tokens, so the comparison needs a
+ *    scale, the containers and the motion tokens, so the comparison needs a
  *    filter down to the palette subset, and a filter is where a stale exception hides.
  *    That is true of an *authored* filter. This one is `[data-theme='light']`'s own
  *    property list, so there is nothing to maintain: a token added to the light scope is
@@ -78,7 +78,7 @@
  *
  * ## What this cannot see
  *
- * It reads one file's text, so it holds the palette scopes of `layout.css` in step and
+ * It reads one file's text, so it holds the palette scopes of `tokens.css` in step and
  * nothing else. It cannot tell you that a `dark:` utility renders, that the cascade
  * resolves the way the selector suggests, or that the result clears a contrast floor:
  * #727 verified all three in a browser across three cookie states, #743 did it again
@@ -99,12 +99,12 @@
  *   the two dev galleries. CSS cannot quantify over the path between two ancestors, so a
  *   third level (`dark > light > dark`) reads the wrong scope again and every assertion
  *   here still passes. A future surface that nests deeper is the first thing to check, and
- *   the depth-free spelling is the style query named in `layout.css`'s own comment, which
+ *   the depth-free spelling is the style query named in `tokens.css`'s own comment, which
  *   is not written yet for the browser-support reason recorded there.
- * - **`app.html`'s two `theme-color` metas and `static/favicon.svg`** are selected by a
+ * - **apps/web's `app.html`'s two `theme-color` metas and `static/favicon.svg`** are selected by a
  *   media query rather than by the attribute, and a `<meta>` cannot read the attribute at
  *   all, so this file has no way to hold either of them in step with anything. #740 is the
- *   metas' own answer and `lib/theme.spec.ts` is where they end up held to the palette;
+ *   metas' own answer and apps/web's `lib/theme.spec.ts` is where they end up held to the palette;
  *   the favicon is correct as it stands, being a separate document with no access to the
  *   page.
  */
@@ -112,15 +112,15 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-const SRC = fileURLToPath(new URL('..', import.meta.url));
+const TOKENS_CSS = fileURLToPath(new URL('../src/tokens.css', import.meta.url));
 /**
- * Comments are stripped before anything looks at the text (#754). `layout.css` is more
+ * Comments are stripped before anything looks at the text (#754). `tokens.css` is more
  * comment than CSS and its prose quotes the very selectors and at-rules this file greps
  * for, so a matcher can measure a paragraph about the mechanism instead of the mechanism:
  * the first `@theme` in the file, in reading order, is inside a comment. Replaced with a
  * space rather than deleted, so two tokens either side of a comment cannot fuse.
  */
-const CSS = readFileSync(`${SRC}routes/layout.css`, 'utf-8').replace(/\/\*[\s\S]*?\*\//g, ' ');
+const CSS = readFileSync(TOKENS_CSS, 'utf-8').replace(/\/\*[\s\S]*?\*\//g, ' ');
 
 /**
  * Every block whose header matches, with its body brace-matched rather than
@@ -222,7 +222,7 @@ const tokenMediaScope = mediaDarkBlocks
 
 /**
  * Every scope that repaints the palette, by the name a failure should print. #739 shipped
- * this guard with two, because two was all `layout.css` had; #738 added
+ * this guard with two, because two was all `tokens.css` had; #738 added
  * `[data-theme='light']` an hour later so the gallery's light column could be light, and
  * a third scope nobody compares is the same silence this file exists to break (#742).
  * `[data-theme='light']` matters in its own right rather than as symmetry: it is what a GM
@@ -235,7 +235,7 @@ const paletteScopes = (): Record<string, string[]> => ({
 	'@media (prefers-color-scheme: dark) html:not([data-theme])': declared(tokenMediaScope[0].body)
 });
 
-describe('layout.css parses the way this guard thinks it does', () => {
+describe('tokens.css parses the way this guard thinks it does', () => {
 	it('found the file and every theme mechanism in it', () => {
 		// A broken read or a broken walk would make every assertion below pass on nothing.
 		expect(CSS.length).toBeGreaterThan(10_000);
@@ -370,7 +370,7 @@ describe("@theme's light defaults stay in step with [data-theme='light'] (#754)"
 	});
 
 	// Order is deliberately not compared: `@theme` interleaves the fonts, the type scale,
-	// the containers, the radii and the motion tokens between the palette's own
+	// the containers and the motion tokens between the palette's own
 	// declarations, so the palette subset's order there is not the light scope's.
 });
 
