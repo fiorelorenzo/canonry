@@ -101,16 +101,28 @@ current_release() {
 # stack gets recreated after someone changes a container by hand, and
 # release.sh already has its own guard for that ("release already exists"),
 # so this function stays out of its way instead of turning it into a silent
-# no-op skip. `git merge-base --is-ancestor` exiting anything other than 0
-# or 1 means it could not answer the question at all -- most likely a
-# checkout too shallow to hold LIVE_COMMIT's history -- and that is treated
-# as a hard failure rather than a reason to guess.
+# no-op skip. A LIVE_COMMIT that is not an object in this checkout (a squash-
+# merged branch's tip, say, which no longer exists anywhere) is fetched from
+# origin once; if it is still missing and the checkout is complete, it is not
+# in this history, so the deploy is a normal forward one (exit 1). On a
+# shallow checkout a missing commit proves nothing, and, like any other
+# `git merge-base --is-ancestor` exit besides 0 or 1, it is a hard failure
+# rather than a reason to guess.
 is_superseded_deploy() {
 	sha="$1"
 	live_commit="$2"
 
 	[ -z "$live_commit" ] && return 1
 	[ "$sha" = "$live_commit" ] && return 1
+
+	if ! git cat-file -e "${live_commit}^{commit}" 2>/dev/null; then
+		git fetch --quiet origin "$live_commit" 2>/dev/null || true
+		if ! git cat-file -e "${live_commit}^{commit}" 2>/dev/null \
+			&& [ "$(git rev-parse --is-shallow-repository)" = "false" ]; then
+			log "live commit $live_commit is not in this repository's history; treating $sha as a forward deploy"
+			return 1
+		fi
+	fi
 
 	git merge-base --is-ancestor "$sha" "$live_commit" && status=0 || status=$?
 	case "$status" in

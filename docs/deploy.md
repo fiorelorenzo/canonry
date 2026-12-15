@@ -55,7 +55,10 @@ not a failure and should not page anyone. It never fires for a rollback:
 sha that is already live is not treated as superseded -- git considers a
 commit its own ancestor, but the check excludes that case on purpose, so
 whatever `release.sh` already did for that (refusing, because the release
-directory is immutable once written) still happens, unchanged.
+directory is immutable once written) still happens, unchanged. A live commit that no longer exists (the tip of a squash-merged
+branch) is fetched from origin once; if it is still missing in a complete
+checkout it is not in this history and the deploy goes ahead as a forward one,
+while on a shallow checkout the missing commit stays a hard failure.
 
 ## One-time setup on prodbox
 

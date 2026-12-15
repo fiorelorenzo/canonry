@@ -160,6 +160,21 @@ deployed_field() {
 
 	is_superseded_deploy "$sha_new" "" && rc=0 || rc=$?
 	[ "$rc" -eq 1 ] || fail "is_superseded_deploy: an empty live commit was treated as superseding"
+
+	# A live commit that exists nowhere (squash-merged branch tip) is a forward deploy.
+	ghost=0123456789abcdef0123456789abcdef01234567
+	is_superseded_deploy "$sha_new" "$ghost" >/dev/null 2>&1 && rc=0 || rc=$?
+	[ "$rc" -eq 1 ] || fail "is_superseded_deploy: a live commit missing from a complete repo did not allow the deploy"
+)
+# ...but on a shallow checkout a missing live commit proves nothing: hard failure.
+shallow="$work/shallow"
+git clone -q --depth 1 "file://$repo" "$shallow"
+(
+	cd "$shallow"
+	# shellcheck source=./lib.sh
+	. "$real_script_dir/lib.sh"
+	out=$( ( is_superseded_deploy "$sha_new" 0123456789abcdef0123456789abcdef01234567 ) 2>&1 ) && fail "is_superseded_deploy: a shallow checkout missing the live commit did not die"
+	case "$out" in *"could not determine"*) ;; *) fail "is_superseded_deploy: unexpected shallow failure: $out" ;; esac
 )
 pass "is_superseded_deploy decides forward/ancestor/self/nothing-live correctly"
 
