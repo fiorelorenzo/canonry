@@ -117,20 +117,22 @@ Everything below happens once per stack. Run as a user with docker access.
 
    ```
    sudo cp docker/deploy/systemd/canonry-backup-*.service docker/deploy/systemd/canonry-backup-*.timer /etc/systemd/system/
-   sudo install -d /etc/systemd/system/canonry-backup-postgres@landing.service.d
-   sudo cp docker/deploy/systemd/canonry-backup-postgres@landing.service.d/landing.conf /etc/systemd/system/canonry-backup-postgres@landing.service.d/
    sudo cp scripts/deploy/backup-alert.sh /usr/local/bin/canonry-backup-alert.sh
    sudo chmod +x /usr/local/bin/canonry-backup-alert.sh
    sudo systemctl daemon-reload
    sudo systemctl enable --now \
      canonry-backup-postgres@prod.timer canonry-backup-qdrant@prod.timer \
-     canonry-backup-postgres@preview.timer canonry-backup-qdrant@preview.timer \
-     canonry-backup-postgres@landing.timer
+     canonry-backup-postgres@preview.timer canonry-backup-qdrant@preview.timer
    ```
+
+   The landing's drop-in and timer are not part of this setup: they point at a release
+   that only exists after the first `landing-v*` deploy, so they are installed then, see
+   "Cutting over the landing's prod" step 7.
 
    `landing` is a third Postgres instance for the landing's database (waitlist
    signups). It reuses the same template; the drop-in
-   `canonry-backup-postgres@landing.service.d/landing.conf` only repoints the
+   `canonry-backup-postgres@landing.service.d/landing.conf` (installed after the first
+   `landing-v*` release) only repoints the
    container, the output directory (`/opt/apps/canonry-landing/prod/backups/`)
    and the script path, so retention, alert and healthchecks slug are identical.
 
@@ -219,12 +221,15 @@ on every `compose up`, against the stack's existing database. It is idempotent b
 its bookkeeping row commit in one transaction under an advisory lock. Forward-only, like
 the app's: a rollback recreates `landing` and never undoes a migration.
 
-**Adopting the production database.** 0001-0003 were applied by hand, with no record, so
-the first tracked run finds an empty `schema_migrations` and runs all three again. That is
-safe because they are written idempotent (`if not exists`, a backfill guarded on the
-legacy placeholder text); proved on a scratch database holding a signup with a
-`consent_confirmed_at` set by hand: the row count and the timestamp are unchanged. After
-that run, files execute once.
+**Adopting the production database.** Prod's database, read on 2026-12-15, holds only 0001:
+`waitlist_signup` with `id`, `email` and `created_at`, no rows, and no `schema_migrations`
+table. 0002 and 0003 were never applied there, and the live v0.4.0 code writes the consent
+columns, so signups on `canonry.io` fail today (postgres logged the failed inserts on
+2026-12-11). The first tracked `migrate` run finds an empty `schema_migrations`, re-runs 0001
+(a no-op, it is `if not exists`), applies 0002 and 0003 for the first time to the empty table,
+and records all three. That repairs signups. It was also proved on a scratch database that
+already had a signup with `consent_confirmed_at` set by hand, for any stack that did have
+them applied: row count and timestamp unchanged. After that run, files execute once.
 
 `apps/landing/scripts/ci-image-boot.sh` is the boot check: it builds the image, runs the
 image's own migrate against an empty Postgres of its own (expects 3 applied, then 0),
@@ -419,9 +424,10 @@ What the new release reuses, checked read-only against prodbox on 2026-12-15:
 What differs, all of it intended:
 
 - **A `migrate` service.** The compose file of the new release runs `scripts/migrate.mjs` before
-  `landing` starts. Prod's database has 0001-0003 applied by hand and no `schema_migrations`
-  table, so the first run applies all three again (they are idempotent, proved in LOR-1333) and
-  records them; after that each file runs once. It is the only thing that touches the data.
+  `landing` starts. Prod's database has only 0001 and no `schema_migrations` table, so the
+  first run records 0001 and applies 0002 and 0003 for the first time to an empty table, which
+  is what repairs the failing signups; after that each file runs once. It is the only thing
+  that touches the data.
 - **The `landing` container is recreated** (its compose config changed: a new `depends_on`), so
   expect a few seconds of 502 from Caddy. Postgres is not recreated, its definition is
   identical.
@@ -432,7 +438,7 @@ What differs, all of it intended:
   deploy (LOR-1363), while any other fetch error or a shallow checkout fails the run.
 - **The backup unit** runs the script bundled in the landing's own release, see step 5.
 - **The old repository** stops deploying by itself only because nobody pushes a tag there: its
-  `deploy.yml` still fires on `v*`. Archive it (or disable its workflow) at step 6.
+  `deploy.yml` still fires on `v*`. Archive it (or disable its workflow) at step 8.
 
 ### What to run
 
@@ -449,7 +455,7 @@ Before the tag:
 3. Take a dump now: `ssh prodbox 'sudo systemctl start canonry-backup-postgres@landing.service'`, then check
    `/opt/apps/canonry-landing/prod/backups/status/` says success and the dump is there. The old
    drop-in is still installed at this point, which is why this works.
-4. Count the signups, for comparison afterwards (stdin, never a nested `-c`):
+4. Count the signups and list the table's columns, for comparison afterwards (stdin, never a nested `-c`):
    ```
    ssh prodbox 'docker exec -i canonry-landing-prod-postgres-1 sh -c "psql -U \$POSTGRES_USER -d \$POSTGRES_DB -At"' <<< 'select count(*) from waitlist_signup;'
    ```
@@ -463,17 +469,22 @@ Cut over:
    - `curl -s https://canonry.io/healthz` says `landing-v0.5.0`, `db: true`, the commit you tagged;
      load `/`, `/it` and submit nothing.
    - `DEPLOYED.json` says `landing-v0.5.0`, `healthy`, `previous_release` the old `6aae040...`.
-   - The signup count from step 4 is unchanged, and `select count(*) from schema_migrations` is 3.
+   - The signup count from step 4 (0 today) did not drop, `select count(*) from schema_migrations` is 3, and
+     `\d waitlist_signup` now shows the consent columns. Submit one real signup on `/` and check
+     it lands; that is the fix this release carries.
    - `docker ps` shows `canonry-landing-prod-landing-1` and `-postgres-1` (the postgres
      container's start time did not move) and no leftover `-migrate-1`.
    - `ls /opt/apps/canonry-landing/prod/current/scripts/deploy/backup-postgres.sh` exists.
 7. Move the backup drop-in to the new path (only now: before the release the path does not
-   exist and the timer would fail):
+   exist and the timer would fail). Run this from a checkout of this repository at the
+   released tag (`git clone`/`git checkout landing-v0.5.0` anywhere on prodbox, for example
+   `/home/prod/canonry`; the release bundles `scripts/deploy` but not the drop-in):
    ```
    sudo install -d /etc/systemd/system/canonry-backup-postgres@landing.service.d
    sudo cp docker/deploy/systemd/canonry-backup-postgres@landing.service.d/landing.conf /etc/systemd/system/canonry-backup-postgres@landing.service.d/
    sudo systemctl daemon-reload && sudo systemctl start canonry-backup-postgres@landing.service
    ```
+   If the landing timer was never enabled on this box, also `sudo systemctl enable --now canonry-backup-postgres@landing.timer`.
    Check the new dump and the status file, and that `systemctl cat` shows the new `ExecStart`.
 8. Disable the old repository's deploy workflow (`gh workflow disable deploy.yml -R fiorelorenzo/canonry-landing`)
    so a stray `v*` tag there cannot reach prod. Its tags stay.

@@ -57,6 +57,12 @@ expect "landing preview counts from landing-v0.4.0, not from the bare v tag" "la
 git tag -d app-v0.9.0 >/dev/null
 expect "an app with no release tag reports the short sha" "$short" "$("$tool" version web "$c3")"
 
+# A pre-release tag is not a release: previews count from the last real one.
+git tag app-v0.9.0 c1 2>/dev/null || git tag app-v0.9.0 "$c1"
+git tag app-v1.0.0-rc.1 "$c3"
+expect "a pre-release tag is not a describe base" "app-v0.9.0-2-g$short" "$("$tool" version web "$c3")"
+expect "a pre-release tag is not an exact version" "app-v0.9.0-2-g$short" "$("$tool" version web "$c3")"
+
 # One commit carrying two tags of one app reports the newest.
 git tag landing-v0.4.1 "$c3"
 git tag landing-v0.10.0 "$c3"

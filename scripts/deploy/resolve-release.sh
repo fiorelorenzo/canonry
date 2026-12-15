@@ -49,7 +49,7 @@ version)
 	if [ -n "$exact" ]; then
 		echo "$exact"
 	else
-		git describe --tags --always --match "${prefix}[0-9]*.[0-9]*.[0-9]*" "$sha"
+		git describe --tags --always --match "${prefix}[0-9]*.[0-9]*.[0-9]*" --exclude "${prefix}*-*" "$sha"
 	fi
 	;;
 *)

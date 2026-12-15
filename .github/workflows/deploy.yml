@@ -189,6 +189,8 @@ jobs:
           echo "deploying $versions ($sha) to $stack: $apps"
 
       - name: Verify CI is a completed success for that commit
+        # Nothing to deploy (a tag that is no app's release, such as an -rc), nothing to verify.
+        if: steps.resolve.outputs.apps != '[]'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
