@@ -178,6 +178,18 @@
 				"scripts/deploy/apps.json"
 			],
 			"why": "LOR-1328: app-v* releases the web, landing-v* the landing, a bare v* nothing, and each app is versioned from its own tags"
+		},
+		{
+			"id": "deploy-test-release-plan",
+			"run": "scripts/deploy/test-release-plan.sh",
+			"when": [
+				"scripts/release-plan",
+				"scripts/deploy/test-release-plan.sh",
+				"scripts/deploy/affected-apps.py",
+				"scripts/deploy/apps.json",
+				"scripts/deploy/verify-ci.sh"
+			],
+			"why": "LOR-1329: the proposed version and notes per app come from the commits that affect it, and nothing is pushed unless --tag is given"
 		}
 	]
 }

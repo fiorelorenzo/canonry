@@ -1,0 +1,260 @@
+#!/usr/bin/env python3
+"""Proposes the next release tag of each app from what merged since its last one (LOR-1329).
+
+Apps are released per tag (scripts/deploy/apps.json: `app-vX.Y.Z` the web, `landing-vX.Y.Z`
+the landing). Nothing said which app had unreleased work or what version it deserved, so
+this does. For each app it:
+
+  * finds the app's last release tag (strict `<tagPrefix>X.Y.Z`, highest version);
+  * lists the first-parent commits on the release ref since that tag that affect the app,
+    through the same resolution preview deploys use (affected-apps.py: the pnpm workspace
+    graph, the app's own build files, the shipped deploy scripts, the global files);
+  * proposes a version from their Conventional Commit types:
+        `!` after the type or a `BREAKING CHANGE` footer -> major (minor while the app is
+                                                              still 0.x)
+        feat                                              -> minor
+        fix, perf, refactor, chore, build, deps...        -> patch (it touched something the
+                                                              app builds from, so it ships)
+        docs, test, ci, design, spike, style               -> no bump on their own
+    the highest wins; commits that only carry no-bump types still print, with no release
+    proposed;
+  * prints release notes grouped by type, each line with its PR number.
+
+Default is read only and pushes nothing. `--tag APP` is the one way to publish: it takes the
+newest commit of the release ref whose CI is green (verify-ci.sh --require all, the same gate
+the tag deploy uses), re-plans the app up to that commit so the tag and its notes agree, then
+creates the annotated tag there and pushes it to the remote. It refuses when no commit
+since the last tag is green, when the app has nothing to release, or when the tag exists.
+
+Usage:
+  release-plan [--ref REF] [--root DIR] [--json]
+  release-plan --tag APP [--remote origin] [--repo OWNER/NAME]
+
+REF defaults to origin/main when the checkout has it, else main. Fetch first
+(`git fetch --tags origin`); the plan is only as fresh as the checkout.
+"""
+
+import argparse
+import importlib.util
+import json
+import os
+import re
+import subprocess
+import sys
+
+sys.dont_write_bytecode = True
+HERE = os.path.dirname(os.path.abspath(__file__))
+CANDIDATE_LIMIT = 25
+
+spec = importlib.util.spec_from_file_location("affected_apps", os.path.join(HERE, "deploy", "affected-apps.py"))
+affected_apps = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(affected_apps)
+
+SUBJECT_RE = re.compile(r"^(?P<type>[a-zA-Z]+)(?:\((?P<scope>[^)]*)\))?(?P<bang>!)?:\s*(?P<desc>.+)$")
+PR_RE = re.compile(r"\s*\(#(\d+)\)\s*$")
+MINOR = {"feat"}
+PATCH = {"fix", "perf", "refactor", "chore", "build", "deps"}
+GROUPS = [
+    ("breaking", "Breaking changes"),
+    ("feat", "Features"),
+    ("fix", "Fixes"),
+    ("perf", "Performance"),
+    ("refactor", "Refactors"),
+    ("chore", "Chores"),
+    ("other", "Other"),
+]
+RANK = {"none": 0, "patch": 1, "minor": 2, "major": 3}
+
+
+def die(msg):
+    sys.stderr.write(f"release-plan: {msg}\n")
+    sys.exit(1)
+
+
+def git(root, *args, check=True):
+    p = subprocess.run(["git", "-C", root, *args], capture_output=True, text=True)
+    if check and p.returncode != 0:
+        die(f"git {' '.join(args)} failed: {p.stderr.strip()}")
+    return p
+
+
+def parse_commit(sha, subject, body):
+    m = SUBJECT_RE.match(subject)
+    ctype = m.group("type").lower() if m else "other"
+    desc = m.group("desc") if m else subject
+    breaking = bool(m and m.group("bang")) or bool(re.search(r"^BREAKING[ -]CHANGE:", body, re.M))
+    pr = PR_RE.search(desc)
+    return {
+        "sha": sha,
+        "type": ctype,
+        "scope": (m.group("scope") if m else None) or "",
+        "breaking": breaking,
+        "pr": int(pr.group(1)) if pr else None,
+        "text": PR_RE.sub("", desc),
+    }
+
+
+def commit_bump(c):
+    if c["breaking"]:
+        return "major"
+    if c["type"] in MINOR:
+        return "minor"
+    if c["type"] in PATCH:
+        return "patch"
+    return "none"
+
+
+def tag_version(tag, prefix):
+    return tuple(int(x) for x in tag[len(prefix):].split("."))
+
+
+def last_tag(root, prefix, ref):
+    """The highest strict release tag of `prefix` reachable from `ref`, or None."""
+    out = git(root, "tag", "--merged", ref, "--list", f"{prefix}*").stdout.split()
+    strict = re.compile("^" + re.escape(prefix) + r"\d+\.\d+\.\d+$")
+    tags = [t for t in out if strict.match(t)]
+    return max(tags, key=lambda t: tag_version(t, prefix)) if tags else None
+
+
+def next_version(current, bump):
+    major, minor, patch = current
+    if bump == "major" and major == 0:
+        bump = "minor"
+    if bump == "major":
+        return (major + 1, 0, 0)
+    if bump == "minor":
+        return (major, minor + 1, 0)
+    return (major, minor, patch + 1)
+
+
+def plan_app(root, app, config, workspace, head):
+    prefix = config["apps"][app]["tagPrefix"]
+    tag = last_tag(root, prefix, head)
+    rng = f"{tag}..{head}" if tag else head
+    log = git(root, "log", "--first-parent", "--reverse", "--format=%H%x1f%s%x1f%b%x1e", rng).stdout
+    commits = []
+    for rec in filter(None, (r.strip("\n") for r in log.split("\x1e"))):
+        sha, subject, body = rec.split("\x1f", 2)
+        sha = sha.strip()
+        files = [p for p in git(root, "show", "--first-parent", "-m", "--name-only", "--no-renames", "--format=", "-z", sha).stdout.split("\0") if p.strip()]
+        why = affected_apps.affected(files, workspace, {**config, "apps": {app: config["apps"][app]}}).get(app)
+        if why:
+            c = parse_commit(sha, subject, body)
+            c["why"] = why
+            commits.append(c)
+    bump = max((commit_bump(c) for c in commits), key=RANK.get, default="none")
+    current = tag_version(tag, prefix) if tag else (0, 0, 0)
+    nxt = prefix + ".".join(map(str, next_version(current, bump))) if bump != "none" else None
+    return {"app": app, "last_tag": tag, "head": head, "bump": bump, "next_tag": nxt, "commits": commits}
+
+
+def notes(plan):
+    groups = {k: [] for k, _ in GROUPS}
+    for c in plan["commits"]:
+        key = "breaking" if c["breaking"] else (c["type"] if c["type"] in groups else "other")
+        groups[key].append(c)
+    lines = []
+    for key, title in GROUPS:
+        if not groups[key]:
+            continue
+        lines += [f"{title}:"]
+        for c in groups[key]:
+            scope = f"{c['scope']}: " if c["scope"] else ""
+            pr = f" (#{c['pr']})" if c["pr"] else f" ({c['sha'][:7]})"
+            lines.append(f"  - {scope}{c['text']}{pr}")
+        lines.append("")
+    return "\n".join(lines).rstrip()
+
+
+def render(plan):
+    head = f"{plan['app']}: "
+    if not plan["commits"]:
+        return head + f"nothing to release since {plan['last_tag'] or 'the start'}"
+    n = len(plan["commits"])
+    title = head + (
+        f"{plan['last_tag'] or 'no tag yet'} -> {plan['next_tag']} ({plan['bump']}, {n} commit{'s' if n != 1 else ''})"
+        if plan["next_tag"]
+        else f"{n} commit{'s' if n != 1 else ''} since {plan['last_tag'] or 'the start'}, none needs a release (docs/test/ci only)"
+    )
+    return title + "\n\n" + notes(plan) + "\n"
+
+
+def default_ref(root):
+    return "origin/main" if git(root, "rev-parse", "--verify", "-q", "origin/main", check=False).returncode == 0 else "main"
+
+
+def repo_slug(root, remote):
+    url = git(root, "remote", "get-url", remote).stdout.strip()
+    m = re.search(r"github\.com[:/](.+?)(?:\.git)?$", url)
+    return m.group(1) if m else None
+
+
+def newest_green(root, last, ref, repo):
+    """The newest first-parent commit after the last tag whose CI is green, per verify-ci.sh."""
+    verify = os.environ.get("RELEASE_PLAN_VERIFY_CI") or os.path.join(HERE, "deploy", "verify-ci.sh")
+    rng = f"{last}..{ref}" if last else ref
+    shas = git(root, "rev-list", "--first-parent", f"--max-count={CANDIDATE_LIMIT}", rng).stdout.split()
+    for sha in shas:
+        args = [verify, "--sha", sha, "--require", "all"]
+        if repo:
+            args += ["--repo", repo]
+        if subprocess.run(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0:
+            return sha
+        sys.stderr.write(f"release-plan: CI is not green for {sha[:7]}, trying its parent\n")
+    return None
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--root", default=os.path.join(HERE, ".."))
+    ap.add_argument("--ref", help="the branch to release from (default origin/main, else main)")
+    ap.add_argument("--json", action="store_true", help="print the plan as JSON")
+    ap.add_argument("--tag", metavar="APP", help="create and push APP's annotated tag on the newest green commit")
+    ap.add_argument("--remote", default="origin")
+    ap.add_argument("--repo", help="OWNER/NAME for the CI lookup (default: from the remote's url)")
+    args = ap.parse_args()
+    root = os.path.abspath(args.root)
+    config = json.load(open(os.path.join(root, "scripts/deploy/apps.json")))
+    workspace = affected_apps.load_workspace(root)
+    ref = args.ref or default_ref(root)
+    head = git(root, "rev-parse", "--verify", f"{ref}^{{commit}}").stdout.strip()
+
+    if args.tag:
+        app = args.tag
+        if app not in config["apps"]:
+            die(f"no app named {app!r}; apps are: {', '.join(config['apps'])}")
+        git(root, "fetch", "--tags", "-q", args.remote)
+        head = git(root, "rev-parse", "--verify", f"{ref}^{{commit}}").stdout.strip()
+        prefix = config["apps"][app]["tagPrefix"]
+        green = newest_green(root, last_tag(root, prefix, head), head, args.repo or repo_slug(root, args.remote))
+        if not green:
+            die(f"no commit since {app}'s last tag has green CI (looked at {CANDIDATE_LIMIT}); nothing tagged")
+        plan = plan_app(root, app, config, workspace, green)
+        if not plan["next_tag"]:
+            die(f"{app} has nothing to release up to the newest green commit {green[:7]}; nothing tagged")
+        tag = plan["next_tag"]
+        if git(root, "rev-parse", "--verify", "-q", f"refs/tags/{tag}", check=False).returncode == 0:
+            die(f"tag {tag} already exists")
+        message = f"{tag}\n\n{notes(plan)}\n"
+        git(root, "tag", "-a", tag, "-m", message, green)
+        pushed = git(root, "push", args.remote, f"refs/tags/{tag}", check=False)
+        if pushed.returncode != 0:
+            git(root, "tag", "-d", tag)
+            die(f"push of {tag} failed, local tag removed: {pushed.stderr.strip()}")
+        print(f"tagged {tag} at {green[:7]} and pushed it to {args.remote}")
+        print("\n" + render(plan))
+        return
+
+    plans = [plan_app(root, app, config, workspace, head) for app in config["apps"]]
+    if args.json:
+        json.dump(plans, sys.stdout, indent=2)
+        print()
+    else:
+        print(f"release plan from {ref} ({head[:7]}); nothing is tagged or pushed\n")
+        print("\n".join(render(p) for p in plans))
+        pending = [p["next_tag"] for p in plans if p["next_tag"]]
+        print("to release: " + (", ".join(pending) + "  (release-plan --tag APP)" if pending else "nothing"))
+
+
+if __name__ == "__main__":
+    main()
