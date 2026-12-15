@@ -134,7 +134,13 @@ if "$tool" --root "$repo" --ref feature --tag landing >/dev/null 2>&1; then fail
 eq "and pushed nothing" "" "$(git -C "$remote" tag --list 'landing-*' | grep -v '^landing-v1.2.3$' || true)"
 git -C "$repo" checkout -q main
 git -C "$repo" branch -q -D feature
-err=$(BROKEN=1 "$tool" --root "$repo" --ref origin/main --tag landing 2>&1 >/dev/null) && fail "a CI check fault aborts" || { grep -q "not logged in" <<<"$err" && pass "a CI check fault aborts and says why" || fail "fault not surfaced: $err"; }
+if err=$(BROKEN=1 "$tool" --root "$repo" --ref origin/main --tag landing 2>&1 >/dev/null); then
+	fail "a CI check fault aborts"
+elif grep -q "not logged in" <<<"$err"; then
+	pass "a CI check fault aborts and says why"
+else
+	fail "fault not surfaced: $err"
+fi
 eq "and tagged nothing" "" "$(git -C "$remote" tag --list 'landing-*' | grep -v '^landing-v1.2.3$' || true)"
 
 RED="$red" "$tool" --root "$repo" --ref origin/main --tag landing >/dev/null
