@@ -111,13 +111,14 @@ violates one of them is wrong even if it passes its tests.
 Postgres 18 is the source of truth for structure, and for canon in every shape:
 claims, ontology and rules' output live in Postgres and nowhere else, with no graph
 database and no second copy of canon. Qdrant holds vectors only (§11); whether it
-stays is decided by a measurement against Postgres (§11.3), not assumed. Names below
+stays is decided by a measurement against Postgres (§11.3, still open), not assumed. Names below
 are the intended table names.
 
 **Status of this section.** §4.2 describes the knowledge model the redesign adopts
 (claims, readings, ontology, rules). It is a **target, not a shipped state**: what
-exists today is `entity`, `relation_type`, `relation` and `fact` as the table in §4.2
-used to list them, and everything marked _planned_ is not built. The guardrails in §3
+exists today is `entity`, `relation_type`, `relation` and `fact`, and everything
+marked _planned_ is not built. Where a section outside §4.2 describes claims,
+readings, rules, flags or chips, it says _planned_ at that sentence. The guardrails in §3
 hold for both.
 
 ### 4.1 Universe — the container of canon
@@ -199,7 +200,7 @@ the attribute predicates the readings need, each labelled in Italian and English
 predicate a GM wants beyond it starts as a proposal, as `relation_type` proposals
 do today. The GM configures these characteristics; the GM does not write logic.
 
-**Rule.** The rule library is a fixed set that ships with the product: inverse,
+**Rule** (_planned_). The rule library is a fixed set that ships with the product: inverse,
 symmetric, transitive closure for transitive predicates (containment of places,
 faction hierarchy), and kind inheritance for domain and range checks. It runs over
 the universe's own claims, in memory, incrementally on the claims a save changed.
@@ -207,7 +208,7 @@ Users do not define rules. A claim a rule concludes is a **derived claim**: it
 carries the rule and its premises, is recomputed when a premise changes, and is never
 canon and never a proposal.
 
-**Constraint flag.** A constraint is a check that produces a flag and never an edit:
+**Constraint flag** (_planned_). A constraint is a check that produces a flag and never an edit:
 two overlapping values of a functional predicate; an entity acting after a claim that
 ends its existence; an entity in two places in one session; a domain or range
 violation. A flag carries the two claims in conflict and their spans, so it shows its
@@ -217,7 +218,8 @@ says "this does not add up, and here is why"; no flag, and no number of rules pa
 says anything is consistent (guardrail 7). The model-based audit stays for what rules
 cannot see (§5.2).
 
-**How canon changes.** Every path into canon is one of these, and nothing else:
+**How canon changes** (_planned_ as a whole; only the re-import, propagation and
+import rows exist today). Every path into canon is one of these, and nothing else:
 
 | Path                                        | What lands                                                  | Needs an accept    |
 | ------------------------------------------- | ----------------------------------------------------------- | ------------------ |
@@ -249,7 +251,7 @@ to propagate along and falls back on semantic retrieval alone, which hallucinate
 
 Typing must be **inferred and confirmed with one click, never imposed as a form to
 fill in**. Imposed structure is exactly what makes Kanka feel utilitarian and World
-Anvil tedious (`01`). The GM should almost never create an entity by hand: a place,
+Anvil tedious (`01`). _Planned:_ the GM should almost never create an entity by hand: a place,
 character or faction named in an entry becomes an entry through a margin chip
 ("Valdoria, a new place?") that creates the entry, empty apart from the sentence it came
 from, on one click. Nothing creates an entry without that click, and there is no create
@@ -271,11 +273,11 @@ The link runs both ways:
 
 ### 4.4 Proposals, revisions, revelations
 
-| Table        | Role                                                                                                                                                                                                                                                                              |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `proposal`   | the unapplied diff: trigger, target entity, kind (`create` \| `update` \| `relation` \| `draft_entity`; `claim` once claims exist), patch, origin (`loremaster`, `import`, `session`, or an external assistant by name), rationale, evidence, model, cost, outcome, reject reason |
-| `revision`   | per-entry history with `author_kind` = `human` \| `ai_accepted`                                                                                                                                                                                                                   |
-| `revelation` | what the players have discovered, and in which session; its subject is an entry, an entity or (planned) a claim                                                                                                                                                                   |
+| Table        | Role                                                                                                                                                                                                                                                                                                           |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `proposal`   | the unapplied diff: trigger, target entity, kind (`create` \| `update` \| `relation` \| `draft_entity`; `claim` once claims exist, _planned_), patch, (_planned:_ origin, one of `loremaster`, `import`, `session` or an external assistant by name), rationale, evidence, model, cost, outcome, reject reason |
+| `revision`   | per-entry history with `author_kind` = `human` \| `ai_accepted`                                                                                                                                                                                                                                                |
+| `revelation` | what the players have discovered, and in which session; its subject is an entity, a fact or a relation today; a claim once claims exist (_planned_)                                                                                                                                                            |
 
 `proposal`, with its outcome and reject reason, **is** the instrumentation of the
 accept rate — the metric that decides whether this product works (§14). It is a
@@ -320,11 +322,12 @@ same accept flow and the same instrumentation.
 
 On save (debounced), in the background:
 
-1. **Semantic diff** of the edit: which claims were added, retracted, changed (the
-   readings of the changed spans, §4.2).
-2. **Candidate set**: neighbours in the claim graph within 2 hops, weighted per
-   predicate and with derived edges marked, plus retrieval over mentions and
-   embeddings.
+1. **Semantic diff** of the edit: which facts were added, removed, changed.
+   _Planned:_ which claims were added, retracted, changed, from the readings of the
+   changed spans (§4.2).
+2. **Candidate set**: graph neighbours within 2 hops, plus retrieval over mentions
+   and embeddings. _Planned:_ neighbours in the claim graph, weighted per predicate
+   and with derived edges marked.
 3. **A readable, editable plan**: "this change touches 4 entries, here is why". The
    GM can drop entries from the plan before any diff is generated.
 4. **One diff per entry**, each showing the source sentence and the relation it
@@ -349,7 +352,7 @@ margin and a problem.
 
 ### 5.2 Audit, and what it may not claim
 
-Audit has two layers. The **constraint layer** (§4.2) is rules over claims: cheap,
+Audit has two layers. The **constraint layer** (_planned_, §4.2) is rules over claims: cheap,
 exact about why, and not capped to a handful, since a silent truncation of what does
 not add up is worse than a long list. The **model audit** stays for what rules cannot
 see (tone, motive, a description that contradicts another), runs on the sub-graph
@@ -785,7 +788,7 @@ private — which is the standard to match rather than reinvent (`01`). The new 
 is tying reveals to what actually happened in session instead of per-entry manual
 curation.
 
-Claims follow the same filter: a reading, a derived claim or a flag never shows to
+_Planned, with claims:_ claims follow the same filter: a reading, a derived claim or a flag never shows to
 players by itself, only what a revelation reaches does, and the GM's secrets stay
 the GM's however the graph was built.
 
@@ -883,6 +886,12 @@ Per-universe Qdrant collections named
 text, breadcrumb, page title and url, timestamps, `universe_id`, `data_source_id`
 and the three extracted metadata fields. Queries always filter by `universe_id`;
 cross-universe contamination is a bug.
+
+Whether Qdrant stays is **open**. The decision is a measurement, run on the gold
+corpus and the sample worlds: Qdrant against pgvector plus a full-text leg in
+Postgres. Canon consolidates into Postgres alone if MRR is within 0.02 and p95 stays
+inside table mode's 500 ms fast lane (§8); otherwise Qdrant stays and the numbers are
+written down. Until then nothing here changes.
 
 ### 11.4 Retrieval numbers worth keeping
 
@@ -1113,7 +1122,7 @@ The same applies to the matching in section 6.4, whose own example is already bi
 Gilded Rat", "Gilded Rat Tavern" and "Il Ratto Dorato" are one inn. Aliases are the cheap
 half of that, embeddings the general half.
 
-**Claims are language-neutral.** A claim is entity ids and a predicate key; a literal
+**Claims are language-neutral** (_planned_, with claims). A claim is entity ids and a predicate key; a literal
 carries a language tag. Aliases carry one too, so "Il Ratto Dorato" and "The Gilded Rat"
 are two aliases of one inn and both are linked as the GM types. A reading accepts any
 input language and emits the same structure, and its evidence span is verbatim in the

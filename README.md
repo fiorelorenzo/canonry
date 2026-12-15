@@ -43,8 +43,9 @@ roadmap. If you are looking for something to run, come back later.
 These are constraints, not slogans. An implementation that breaks one is wrong even
 if its tests pass.
 
-1. **The AI proposes, the human disposes.** No automatic writes, ever, and no
-   "accept all" default.
+1. **The AI proposes, the human disposes.** No automatic writes beyond the
+   two named exceptions in `SPEC.md` §3 (a merge-engine re-import write, a reading of
+   the GM's own text), and no "accept all" default.
 2. **AI text is visually distinct** until accepted, and stays tracked afterwards.
 3. **Every proposal shows its evidence**: which entry, which sentence.
 4. **The AI switches off completely**, and what remains is a good wiki.
