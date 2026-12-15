@@ -201,7 +201,11 @@ proposal out of retrieval for good.
 `QDRANT_URL` name the compose services (`postgres:5432`, `qdrant:6333`), which is correct
 inside that network and wrong from the host, so the tests bypass it and default to loopback.
 A fresh worktree therefore needs no `.env` to run `pnpm lint`, `pnpm check` or `pnpm test`;
-it needs the dev services up. It needs the opposite discipline instead: a leftover exported
+it needs the dev services up, and it needs `pnpm install --frozen-lockfile` first (about
+seven seconds from the shared store), because a new worktree has no `node_modules` and the
+failure names the wrong thing: from `apps/web`, vitest prints
+`[UNRESOLVED_IMPORT] Could not resolve 'vitest/config' in vite.config.ts`, which reads like a
+broken config rather than a missing install. It needs the opposite discipline instead: a leftover exported
 `DATABASE_URL` or `TEST_DATABASE_URL` outranks those defaults, so clear it rather than trust
 the file.
 
@@ -459,7 +463,10 @@ problem goes away**: `127.0.0.11`, `127.0.0.12` and so on are different hosts to
 jar, they all exist on this box with no setup, and eight agents held eight independent
 sessions at once through them in round thirteen. `--host 127.0.0.N --port 52NN --strictPort`,
 and note that vite prints `Network:` rather than `Local:` for a non-loopback-default host, so
-a readiness pattern matching `Local:` waits forever. One trap in how those flags are passed:
+a readiness pattern matching `Local:` waits forever. The same goes for the port probe:
+`ready.port` connects to `127.0.0.1` unless you also pass `ready.host`, so a server correctly
+bound to `127.0.0.29:5220` is reported as never accepting connections while it serves 200s.
+One trap in how those flags are passed:
 `pnpm --filter web dev -- --host ...` works from an interactive shell, but from a supervisor
 that takes an argv array the standalone `--` lands in the script's own arguments and vite
 ignores everything after it, binds `localhost:5173+n`, and still prints a ready-looking
