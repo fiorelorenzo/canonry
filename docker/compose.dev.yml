@@ -8,12 +8,18 @@ name: canonry-dev
 
 services:
   postgres:
-    image: postgres:16
+    image: postgres:18
     restart: unless-stopped
     environment:
       POSTGRES_USER: canonry
       POSTGRES_PASSWORD: canonry
       POSTGRES_DB: canonry
+      # Postgres 18's image stores data in /var/lib/postgresql/18/docker and refuses a mount at
+      # .../data. Pinning PGDATA to the path every earlier major used keeps one layout for
+      # every compose file here and keeps scripts/test-db-janitor.sh's path to a database's
+      # directory true. A dev volume written by Postgres 16 cannot be opened by 18: recreate it
+      # once with `docker compose -f docker/compose.dev.yml down -v` and `pnpm db:up`.
+      PGDATA: /var/lib/postgresql/data
     ports:
       - '127.0.0.1:55432:5432'
     volumes:

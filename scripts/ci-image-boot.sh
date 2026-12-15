@@ -40,7 +40,7 @@ commit="$(git rev-parse HEAD)"
 echo "applying migrations to $PGDATABASE@$PGHOST:$PGPORT"
 for f in packages/db/migrations/*.sql; do
 	echo "applying $f"
-	docker run --rm --network host -v "$repo_root:/repo" -e PGPASSWORD="$PGPASSWORD" postgres:16 \
+	docker run --rm --network host -v "$repo_root:/repo" -e PGPASSWORD="$PGPASSWORD" postgres:18 \
 		psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$PGDATABASE" -v ON_ERROR_STOP=1 -q -f "/repo/$f"
 done
 

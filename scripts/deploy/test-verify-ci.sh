@@ -69,7 +69,7 @@ expect() {
 # refusals that have to be distinguishable from each other are checked for the
 # words that distinguish them.
 says() {
-	if printf '%s' "$last_output" | grep -qF -- "$1"; then
+	if grep -qF -- "$1" <<<"$last_output"; then
 		pass "  and says '$1'"
 	else
 		fail "  expected the output to say '$1', got: $last_output"

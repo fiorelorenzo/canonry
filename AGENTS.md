@@ -39,7 +39,7 @@ basis alone. They are stated in full in `SPEC.md` §3.
 ## Stack
 
 SvelteKit 3 with Svelte 5 (runes), Tailwind 4, shadcn-svelte, `adapter-node`.
-Postgres 16 for structure, Qdrant for vectors, Better Auth for sessions. AI SDK v7
+Postgres 18 for structure, Qdrant for vectors, Better Auth for sessions. AI SDK v7
 through **Vercel AI Gateway** (`@ai-sdk/gateway`) for text and embeddings, with
 Replicate (images) and ElevenLabs (sound) called directly, because the gateway routes
 neither. pnpm monorepo, Node 26.
@@ -69,6 +69,16 @@ not add a provider to `KNOWN_PROVIDERS` without a measurement to point at.
 the machine: every worktree talks to those same two, because isolation happens inside them
 rather than at the service level. The web app runs on the host, so restarting it never
 touches a container.
+
+**The dev Postgres is 18, and a volume written by 16 cannot be opened by it (LOR-1223).** A box
+whose `canonry-dev_pgdata` still holds Postgres 16 shows `database files are incompatible with
+server` in `docker logs canonry-dev-postgres-1` and a Postgres that never turns healthy. The
+fix is to recreate the volume once, with nobody mid-run because every worktree shares it:
+`docker compose -f docker/compose.dev.yml down -v && pnpm db:up`, then `pnpm db:migrate`, and the
+`canonry_demo` again with `scripts/demo-reset.sh`. Every compose file in the repository sets
+`PGDATA` to `/var/lib/postgresql/data`, because Postgres 18's image would otherwise keep data in
+`/var/lib/postgresql/18/docker` and refuse a mount at `.../data`; the janitor below reads that
+path.
 
 **Test state is isolated per run, by a suffix.** `packages/{db,ai,import,vector,indexing,media}`
 set `TEST_DB_SUFFIX=$$` in their `test` script, and `packages/db/test/env.ts` turns that into

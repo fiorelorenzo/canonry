@@ -145,6 +145,15 @@ cp -r "$script_dir" "$new_dir/scripts/deploy"
 	printf 'APP_COMMIT=%s\n' "$sha"
 } >"$new_dir/.env"
 
+# A Postgres image of another major than the stack's volume holds takes the running
+# database down at `compose up` (LOR-1223), so it is refused here, with the release
+# directory this run just wrote removed again and nothing else touched: no marker, no
+# flip, no container, and the same sha can be deployed once the stack is ready for it.
+if ! check_postgres_volume "$app" "$stack" "$new_dir"; then
+	rm -rf "$new_dir"
+	die "release $sha was not deployed and stack $stack is untouched: its Postgres major does not match the data volume"
+fi
+
 lock_release "$new_dir"
 
 # Intent first: if this process dies between here and the gate resolving below,
@@ -186,6 +195,18 @@ log "health gate FAILED for release $sha, rolling back"
 if [ -z "$prev_release" ] || [ ! -d "$(release_dir "$base" "$prev_release")" ]; then
 	clear_deploy_marker "$base"
 	log "CRITICAL: no previous healthy release to roll back to for stack $stack -- service may be down, manual intervention required on prodbox"
+	exit 1
+fi
+
+# The same guard as rollback.sh's, for the release a failed gate would put back: a stack
+# moved to another Postgres major since that release shipped would have its database taken
+# down by the old image (LOR-1223), which is worse than staying on a release that failed its
+# gate. The stack stays as it is, DEPLOYED.json says so, and the next release goes forward.
+if ! check_postgres_volume "$app" "$stack" "$(release_dir "$base" "$prev_release")"; then
+	write_deployed_json "$deployed_json" "$stack" "$sha" "$version" "$sha" \
+		"$image" "$deployed_by" "$prev_release" "unhealthy" "failed the health gate and cannot be rolled back to $prev_release: its Postgres major does not match the data volume"
+	clear_deploy_marker "$base"
+	log "CRITICAL: release $sha failed the health gate and $prev_release cannot be put back, because its Postgres major does not match the stack's data volume; stack $stack stays on $sha -- fix it forward, a rollback cannot cross a major"
 	exit 1
 fi
 

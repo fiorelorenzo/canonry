@@ -6,8 +6,9 @@
 # doing anything else.
 #
 # docker and curl are stubbed on PATH. The docker stub SIGKILLs its parent (the
-# script under test) when FAKE_KILL_PARENT is set, which is a real kill at exactly
-# the point that matters: after the flip, before the gate.
+# script under test) when FAKE_KILL_PARENT is set and the call is `compose up`, which is
+# a real kill at exactly the point that matters: after the flip, before the gate. (The
+# `compose config` the Postgres major guard runs before the flip is let through.)
 #
 # Usage: scripts/deploy/test-release-crash.sh
 set -euo pipefail
@@ -49,7 +50,7 @@ stub_bin="$work/bin"
 mkdir -p "$stub_bin"
 cat >"$stub_bin/docker" <<'EOF'
 #!/usr/bin/env bash
-if [ -n "${FAKE_KILL_PARENT:-}" ]; then
+if [ -n "${FAKE_KILL_PARENT:-}" ] && [[ " $* " == *" up "* ]]; then
 	kill -9 "$PPID"
 	sleep 1
 fi

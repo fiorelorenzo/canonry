@@ -203,6 +203,84 @@ compose_cmd() {
 		"$@"
 }
 
+# --- postgres major guard ---------------------------------------------------
+# A Postgres data directory belongs to the major that initialised it, and a server of
+# another major refuses to open it ("database files are incompatible with server").
+# Compose finds that out only after it has recreated the container, so a release whose
+# image is a different major than the stack's volume holds would replace a healthy
+# database with one that crash-loops, hold the old web container waiting on it until the
+# health gate gives up, and only then roll back (LOR-1223). The same applies to a rollback
+# onto a release from before a move. check_postgres_volume reads both majors up front and
+# says no before the flip, the marker or any container is touched.
+#
+# Every compose file of this repository pins PGDATA to /var/lib/postgresql/data, the path
+# every major up to 17 used, so a volume's PG_VERSION is always at its root whatever the
+# image's major. (Postgres 18's image defaults to <mount>/18/docker instead, which would
+# put a second cluster next to an old one inside the same volume.)
+
+# postgres_image_major IMAGE -> the major of postgres:<major>[.minor][-variant], else nothing
+postgres_image_major() {
+	printf '%s\n' "$1" | sed -nE 's#^([^/@]+/)*postgres:([0-9]+)([.-].*)?$#\2#p'
+}
+
+# check_postgres_volume APP STACK RELEASE_DIR
+# Returns 0 when the release starts no Postgres, when the data volume does not exist or
+# is empty yet (a fresh cluster is initialised at the image's major), or when the volume's
+# PG_VERSION is that major. Returns 1, after saying why on stderr, in every other case,
+# including the ones where the answer cannot be read: a guard that passes when it cannot
+# look is no guard.
+check_postgres_volume() {
+	local app stack dir config image want volumes existing vol have
+	app="$1" stack="$2" dir="$3"
+
+	config=$(compose_cmd "$app" "$stack" "$dir" config --format json) || {
+		log "REFUSING: docker compose could not resolve $dir/compose.yml, so the Postgres it starts cannot be checked against the stack's data"
+		return 1
+	}
+	image=$(printf '%s' "$config" | jq -r '.services.postgres.image // empty')
+	[ -n "$image" ] || return 0
+
+	want=$(postgres_image_major "$image")
+	if [ -z "$want" ]; then
+		log "REFUSING: the postgres service's image '$image' does not name a major (postgres:<major>), so it cannot be checked against the stack's data"
+		return 1
+	fi
+
+	volumes=$(printf '%s' "$config" | jq -r '. as $c | [.services.postgres.volumes[]? | select(.type == "volume") | $c.volumes[.source].name] | .[]')
+	existing=$(docker volume ls -q) || {
+		log "REFUSING: could not list docker volumes, so the Postgres data of stack $stack cannot be checked"
+		return 1
+	}
+
+	while IFS= read -r vol; do
+		[ -n "$vol" ] || continue
+		# A here-string and not `printf | grep -q`: grep exits at its first match, printf can
+		# then take a SIGPIPE, and under pipefail that reads as "no match", which here would
+		# mean "no such volume" and wave a mismatched major through.
+		if ! grep -Fxq -- "$vol" <<<"$existing"; then
+			log "postgres volume $vol does not exist yet: a fresh PostgreSQL $want cluster will be created in it"
+			continue
+		fi
+		# Read with the release's own image so nothing else has to be pulled, as root and
+		# read-only, past the 0700 the postgres user's directory has. Whether the file is
+		# there is the question, so a missing one is an empty answer, and a docker failure
+		# is not.
+		have=$(docker run --rm --entrypoint sh -v "$vol:/pgvol:ro" "$image" -c 'cat /pgvol/PG_VERSION 2>/dev/null || true') || {
+			log "REFUSING: could not read PG_VERSION from volume $vol with $image"
+			return 1
+		}
+		have=$(printf '%s' "$have" | tr -d '[:space:]')
+		if [ -z "$have" ]; then
+			log "postgres volume $vol is empty: a fresh PostgreSQL $want cluster will be created in it"
+		elif [ "$have" != "$want" ]; then
+			log "REFUSING: stack $stack would start $image on volume $vol, which holds a PostgreSQL $have cluster, and a PostgreSQL $want server cannot open it. Nothing has been changed. Either keep the stack on its current major by putting POSTGRES_MAJOR=$have in its shared/secrets.env, or move its data to $want first (docs/deploy.md, \"Moving a stack to a new Postgres major\")"
+			return 1
+		else
+			log "postgres volume $vol holds PostgreSQL $have, the major of $image"
+		fi
+	done <<<"$volumes"
+}
+
 # --- health gate ----------------------------------------------------------
 # poll_health URL EXPECTED_VERSION EXPECTED_COMMIT TIMEOUT_SECONDS INTERVAL_SECONDS
 # Prints the last observed /healthz body to stdout on success. A 200 alone is
@@ -390,6 +468,12 @@ recover_from_crashed_deploy() {
 	last_good_previous=$(jq -r '.previous_release // empty' "$deployed_json")
 	[ -n "$last_good" ] || die "crash marker present but $deployed_json has no release recorded -- inspect $base manually"
 	[ -d "$(release_dir "$base" "$last_good")" ] || die "crash marker present but last confirmed release $last_good is gone from $base/releases -- inspect manually"
+
+	# A stack moved to another Postgres major since that release shipped cannot take it back
+	# (LOR-1223): its old image would take the new data's database down. Nothing is changed,
+	# and the marker stays so the stack is not mistaken for a settled one.
+	check_postgres_volume "$app" "$stack" "$(release_dir "$base" "$last_good")" \
+		|| die "crash marker present but last confirmed release $last_good cannot be put back: its Postgres major does not match the stack's data volume. Marker kept; look at what is serving, decide by hand, then delete $marker"
 
 	log "recovering stack $stack to last confirmed release $last_good ($last_good_version)"
 	atomic_symlink "releases/$last_good" "$base/current"
