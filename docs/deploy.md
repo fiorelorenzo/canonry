@@ -179,6 +179,46 @@ Everything below happens once per stack. Run as a user with docker access.
    if it fails, `docker compose ... logs` on the runner is the first place to
    look, since there is nothing to roll back to yet.
 
+## The landing's image and migrations (LOR-1333)
+
+The landing (`apps/landing`) builds from the **monorepo root**, not from its own
+directory, because it depends on the workspace package `@canonry/tokens`:
+
+```
+docker build -f apps/landing/docker/Dockerfile \
+  --build-arg APP_VERSION=$(git describe --tags --always) \
+  --build-arg APP_COMMIT=$(git rev-parse --short HEAD) \
+  -t canonry-landing .
+```
+
+Same shape as `docker/Dockerfile`: node 26.15.0-alpine, pnpm 11.6.0 through npm (no
+corepack), `pnpm fetch` from the lockfile, an offline install filtered to `landing...`,
+then `pnpm --filter landing deploy --prod --legacy`. The runtime image holds production
+`node_modules`, the adapter-node `build/`, `scripts/migrate.mjs` and `migrations/`, and
+nothing of apps/web.
+
+`apps/landing/docker/deploy/compose.deploy.yml` has a one-shot `migrate` service from the
+same image (`node scripts/migrate.mjs`) that `landing` waits on with
+`service_completed_successfully`, so the schema is migrated before the new code serves,
+on every `compose up`, against the stack's existing database. It is idempotent because
+`migrate.mjs` keeps a `schema_migrations` table and skips what it recorded; each file and
+its bookkeeping row commit in one transaction under an advisory lock. Forward-only, like
+the app's: a rollback recreates `landing` and never undoes a migration.
+
+**Adopting the production database.** 0001-0003 were applied by hand, with no record, so
+the first tracked run finds an empty `schema_migrations` and runs all three again. That is
+safe because they are written idempotent (`if not exists`, a backfill guarded on the
+legacy placeholder text); proved on a scratch database holding a signup with a
+`consent_confirmed_at` set by hand: the row count and the timestamp are unchanged. After
+that run, files execute once.
+
+`apps/landing/scripts/ci-image-boot.sh` is the boot check: it builds the image, runs the
+image's own migrate against an empty Postgres of its own (expects 3 applied, then 0),
+boots the image, checks `/healthz` for the built version and `db: true`, and drives the
+waitlist form (a failed send still records the signup, HTTP 400 with `mail_failed`). It runs
+as preflight's `landing-docker-boot` and in ci.yml's main-only `docker-boot` job. Deploying
+this image from this repo is LOR-1328.
+
 ## Triggering a deploy
 
 Two triggers, one per stack, and neither needs a human on the box:

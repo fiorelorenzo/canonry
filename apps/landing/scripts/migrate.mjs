@@ -1,20 +1,27 @@
 #!/usr/bin/env node
 /**
- * Applies every migrations/*.sql file, in filename order, against DATABASE_URL.
+ * Applies every migrations/*.sql file, in filename order, against DATABASE_URL, and
+ * skips the ones it already applied.
  *
- * No migrations-tracking table: every statement in migrations/ is written idempotent
- * (`create table if not exists`, `create unique index if not exists`), so re-running
- * this script against a database that already has the table is a no-op rather than an
- * error. That is enough correctness for a one-table app; if this ever grows a
- * migration that cannot be made idempotent (a column rename, a backfill), add a
- * schema_migrations table and an applied-check here before reaching for a framework.
+ * What "already applied" means: a `schema_migrations` table (filename primary key,
+ * applied_at) that this script creates on first use. Each file runs in one transaction
+ * together with its own bookkeeping row, so a file is either applied and recorded or
+ * neither. A transaction-scoped advisory lock serialises two concurrent runs (a deploy
+ * racing a by-hand `pnpm migrate`), so a file is never applied twice at once.
+ *
+ * Adopting a database that predates the tracking table (the landing's production
+ * database got 0001-0003 applied by hand, with no record): the first run finds no
+ * rows, applies all three again and records them. That is safe only because 0001-0003
+ * are written idempotent (`if not exists`, a guarded backfill), and it is the last time
+ * that property is load-bearing: from then on a file runs once, so a future migration
+ * that cannot be idempotent (a rename, a backfill) is allowed.
  *
  * Usage:
  *   DATABASE_URL=postgres://user:pass@host:port/db pnpm migrate
  *
  * This is a plain node script, not run through Vite, so it does not get the .env
  * loading `vite dev`/`vite build` get for free - export DATABASE_URL or prefix the
- * command as shown above.
+ * command as shown above. The runtime image runs the same file from /app/scripts.
  */
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -37,15 +44,34 @@ if (files.length === 0) {
 	process.exit(1);
 }
 
-const sql = postgres(databaseUrl, { max: 1 });
+const sql = postgres(databaseUrl, { max: 1, onnotice: () => {} });
+
+// Any fixed bigint; only has to differ from every other advisory lock this database uses.
+const LOCK_KEY = 1333_001;
 
 try {
+	await sql`
+		create table if not exists schema_migrations (
+			filename text primary key,
+			applied_at timestamptz not null default now()
+		)
+	`;
+
+	let applied = 0;
 	for (const file of files) {
 		const text = await readFile(path.join(migrationsDir, file), 'utf8');
-		console.log(`applying ${file}`);
-		await sql.unsafe(text);
+		const ran = await sql.begin(async (tx) => {
+			await tx`select pg_advisory_xact_lock(${LOCK_KEY})`;
+			const [done] = await tx`select 1 as one from schema_migrations where filename = ${file}`;
+			if (done) return false;
+			await tx.unsafe(text);
+			await tx`insert into schema_migrations (filename) values (${file})`;
+			return true;
+		});
+		console.log(ran ? `applied ${file}` : `skipping ${file} (already applied)`);
+		if (ran) applied++;
 	}
-	console.log(`applied ${files.length} migration${files.length === 1 ? '' : 's'}`);
+	console.log(`applied ${applied} of ${files.length} migration${files.length === 1 ? '' : 's'}`);
 } finally {
 	await sql.end();
 }

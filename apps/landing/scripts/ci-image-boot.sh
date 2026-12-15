@@ -1,21 +1,22 @@
 #!/usr/bin/env bash
-# Builds the runtime image, boots it against a migrated Postgres, and proves
-# /healthz reports the exact version just built and a real database
-# connection, then exercises the waitlist form end to end. This is the
-# docker-boot CI job's own body, factored out so `preflight` can run the
-# identical check locally before a push (see .github/preflight.json) instead
-# of only finding out on a GitHub-hosted runner after the PR exists, and so
-# the job and the local check cannot drift apart.
+# Builds the landing's runtime image from the monorepo root, migrates an empty Postgres
+# with that image's OWN migrate entrypoint (the same command the deploy compose's
+# `migrate` service runs, so the migrations and migrate.mjs the image ships are what is
+# proved, not the checkout's), boots the image, proves /healthz reports the exact
+# version just built and a real database connection, then exercises the waitlist form
+# end to end. Run by `preflight` (check `landing-docker-boot`, see
+# .github/preflight.json) and by ci.yml's main-only docker-boot job, so the two cannot
+# drift apart.
 #
-# In CI the job's own `services: postgres` block already provides a running,
-# health-checked Postgres on 127.0.0.1:5432, so the job exports DATABASE_URL
-# pointing at it and this script never manages that container's lifecycle.
-# Run standalone (preflight, a developer's shell) there is no such service,
-# so the script starts and tears down its own ephemeral one, on a port other
-# than 5432 since a shared devbox routinely has something else already
-# bound there.
+# With DATABASE_URL exported the script uses that empty database and
+# never manages a Postgres container. Without it (preflight, CI, a developer's shell)
+# it starts and tears down its own ephemeral one, on a port other than 5432 since a
+# shared devbox routinely has something else already bound there. CI takes the second
+# path: the job's own Postgres service belongs to the app's boot check.
+#
+# Usage: apps/landing/scripts/ci-image-boot.sh   (from anywhere; it cd's to the repo root)
 set -euo pipefail
-cd "$(dirname "${BASH_SOURCE[0]}")/.."
+cd "$(dirname "${BASH_SOURCE[0]}")/../../.."
 
 managed_postgres=0
 pg_container=""
@@ -47,16 +48,29 @@ cleanup() {
 }
 trap cleanup EXIT
 
-pnpm install --frozen-lockfile
-pnpm migrate
-
 sha=${GITHUB_SHA:-$(git rev-parse HEAD)}
 version="0.0.0-ci.${sha:0:7}"
 
-docker build -f docker/Dockerfile \
+docker build -f apps/landing/docker/Dockerfile \
 	--build-arg APP_VERSION="$version" \
 	--build-arg APP_COMMIT="$sha" \
 	-t "$image_tag" .
+
+# The image's own migrate entrypoint, twice: the first run must apply every migration to
+# the empty database, the second must apply none. That is the property the deploy
+# compose's `migrate` service relies on to run on every `compose up`.
+first=$(docker run --rm --network host -e DATABASE_URL="$DATABASE_URL" "$image_tag" node scripts/migrate.mjs)
+echo "$first"
+if ! grep -q '^applied 3 of 3 migrations$' <<<"$first"; then
+	echo "::error::the image's migrate did not apply all three migrations to an empty database"
+	exit 1
+fi
+second=$(docker run --rm --network host -e DATABASE_URL="$DATABASE_URL" "$image_tag" node scripts/migrate.mjs)
+echo "$second"
+if ! grep -q '^applied 0 of 3 migrations$' <<<"$second"; then
+	echo "::error::a second migrate run applied something again"
+	exit 1
+fi
 
 # --network host: the simplest way for the freshly built container to reach
 # Postgres, whether that is the CI service container on 127.0.0.1:5432 or
@@ -99,18 +113,18 @@ fi
 # proved by hand against a deployed stack, not by this check (see AGENTS.md).
 #
 # The Origin header is required, not decoration: SvelteKit rejects a
-# cross-origin form POST with 403 before the action runs. The HTTP status is
-# 200 even when the action fails, and that is not a bug in the app: a
-# SvelteKit form action reached with `x-sveltekit-action: true` transports
-# its own result inside a 200 response, and `fail(400)` shows up as
-# `status: 400` in the JSON body rather than on the response line.
+# cross-origin form POST with 403 before the action runs. Since SvelteKit 3 a
+# `fail(400)` from a form action reached with `x-sveltekit-action: true` is
+# answered with HTTP 400 and the same status in the JSON body (it was a 200
+# transport with `status: 400` inside on SvelteKit 2; the old repository's copy
+# of this check still said 200, and this check caught that on its first run).
 status=$(curl -s -o /tmp/subscribe.json -w '%{http_code}' -X POST http://127.0.0.1:5195/?/subscribe \
 	-H 'origin: http://127.0.0.1:5195' \
 	-H 'x-sveltekit-action: true' \
 	-d 'email=ci-check@example.com')
 cat /tmp/subscribe.json
-if [ "$status" != "200" ]; then
-	echo "::error::expected the action protocol's own 200 transport, got $status"
+if [ "$status" != "400" ]; then
+	echo "::error::expected the failed action to answer HTTP 400, got $status"
 	exit 1
 fi
 if ! grep -q '"status":400' /tmp/subscribe.json; then

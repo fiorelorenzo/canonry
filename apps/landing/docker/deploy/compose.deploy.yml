@@ -30,7 +30,26 @@
 # always). Without it, prod and preview would default to the same project name and
 # collide on the same box.
 
+# MIGRATIONS run in `migrate` below, a one-shot service from the same image `landing` is
+# about to serve, before `landing` is created (`service_completed_successfully`). It runs
+# on every `docker compose up`, against the existing database, and is idempotent:
+# scripts/migrate.mjs records each applied file in `schema_migrations` and skips it, so a
+# redeploy or a rollback's recreate never re-applies anything. A failing migration fails
+# `compose up` itself rather than surfacing later as a health-gate timeout. Migrations
+# are forward-only: scripts/deploy/rollback.sh flips the release and recreates `landing`,
+# it never undoes a migration.
+
 services:
+  migrate:
+    image: ${LANDING_IMAGE}
+    restart: 'no'
+    command: ['node', 'scripts/migrate.mjs']
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   landing:
     image: ${LANDING_IMAGE}
     restart: unless-stopped
@@ -45,6 +64,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     healthcheck:
       test:
         [

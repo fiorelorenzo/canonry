@@ -1,16 +1,19 @@
 # syntax=docker/dockerfile:1
 #
-# Multi-stage build for this single-app repository, same shape as the canonry product
-# repository's docker/landing.Dockerfile (which built this same app when it still lived
-# there as apps/landing): fetch the pnpm store from the lockfile, install offline,
-# build, then a runtime image carrying only production dependencies and the
-# adapter-node output - never the source tree, devDependencies or the pnpm store.
+# Multi-stage build for apps/landing, built from the MONOREPO ROOT as its context, same
+# shape as docker/Dockerfile (the app's): fetch the pnpm store from the lockfile, install
+# offline filtered to `landing...` (the landing and the workspace packages it depends on,
+# today @canonry/tokens, and nothing of apps/web), build, then a runtime image carrying
+# only production dependencies, the adapter-node output and the landing's migrations.
 #
 # Build with, from the repo root:
-#   docker build -f docker/Dockerfile \
+#   docker build -f apps/landing/docker/Dockerfile \
 #     --build-arg APP_VERSION=$(git describe --tags --always) \
 #     --build-arg APP_COMMIT=$(git rev-parse --short HEAD) \
 #     -t canonry-landing .
+#
+# The same image runs both services of apps/landing/docker/deploy/compose.deploy.yml:
+# `landing` (the default CMD) and the one-shot `migrate` (`node scripts/migrate.mjs`).
 
 ARG NODE_VERSION=26.15.0
 
@@ -20,34 +23,34 @@ RUN npm install -g pnpm@11.6.0
 WORKDIR /app
 
 # ---- fetch: populate the pnpm content-addressable store from the lockfile alone, so
-# this layer only invalidates when the lockfile changes, never on application source.
+# this layer only invalidates when the lockfile or workspace config change, never on
+# application source. pnpm-workspace.yaml comes along because it carries
+# minimumReleaseAgeExclude and allowBuilds, which the install policy checks need.
 FROM base AS fetch
-COPY pnpm-lock.yaml ./
+COPY pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm fetch
 
-# ---- build: full install (offline, from the fetched store), then build. This repo
-# has no workspace and no workspace-package dependencies, so there is nothing to build
-# ahead of the app itself.
+# ---- build: workspace install filtered to the landing and what it depends on (offline,
+# from the fetched store), then build. @canonry/tokens is a stylesheet package that Vite
+# inlines, so there is nothing to build ahead of the app.
 FROM base AS build
 COPY --from=fetch /root/.local/share/pnpm/store /root/.local/share/pnpm/store
 COPY . .
-RUN pnpm install --offline --frozen-lockfile
+RUN pnpm install --offline --frozen-lockfile --filter 'landing...'
 
 ARG APP_VERSION=0.0.0-dev
 ARG APP_COMMIT=unknown
 ENV APP_VERSION=${APP_VERSION} \
 	APP_COMMIT=${APP_COMMIT}
 
-RUN pnpm build
+RUN pnpm --filter landing build
 
-# ---- prod-deps: a second, prod-only install from just package.json + the lockfile
-# (never the source tree), so devDependencies never reach the runtime image.
-# `pnpm deploy` doesn't apply here - it requires a pnpm workspace, and this repository
-# deliberately has none - so this is a plain second `pnpm install --prod` instead.
-FROM base AS prod-deps
-COPY --from=fetch /root/.local/share/pnpm/store /root/.local/share/pnpm/store
-COPY package.json pnpm-lock.yaml ./
-RUN pnpm install --offline --frozen-lockfile --prod
+# ---- deploy: prune apps/landing to its production dependency graph only. --legacy is
+# required because the workspace has no inject-workspace-packages config; CI=true
+# because `deploy --prod` re-runs a production install that refuses to purge the modules
+# directory without a TTY, and a docker build has none.
+FROM build AS deploy
+RUN CI=true pnpm --filter landing deploy --prod --legacy /deploy
 
 # ---- runtime: the shipped image -------------------------------------------
 FROM node:${NODE_VERSION}-alpine AS runtime
@@ -57,17 +60,21 @@ WORKDIR /app
 ARG APP_VERSION=0.0.0-dev
 ARG APP_COMMIT=unknown
 # Baked in at build time, not read from the runtime environment: the deploy health gate
-# (see docker/deploy/compose.deploy.yml and scripts/deploy/release.sh) compares the
-# *served* version against the built artifact, which only means something if it cannot
-# be overridden by whatever .env happens to be mounted at boot.
+# compares the *served* version against the built artifact, which only means something
+# if it cannot be overridden by whatever .env happens to be mounted at boot.
 ENV APP_VERSION=${APP_VERSION} \
 	APP_COMMIT=${APP_COMMIT} \
 	NODE_ENV=production \
 	PORT=5195
 
-COPY --from=prod-deps --chown=canonry:canonry /app/node_modules ./node_modules
-COPY --from=build --chown=canonry:canonry /app/build ./build
-COPY --from=build --chown=canonry:canonry /app/package.json ./package.json
+COPY --from=deploy --chown=canonry:canonry /deploy/node_modules ./node_modules
+COPY --from=build --chown=canonry:canonry /app/apps/landing/build ./build
+COPY --from=build --chown=canonry:canonry /app/apps/landing/package.json ./package.json
+# The migration entrypoint and its SQL, side by side as migrate.mjs expects
+# (`<dirname>/../migrations`). Plain .mjs and plain .sql, the only dependency being
+# `postgres`, which the landing already ships.
+COPY --from=build --chown=canonry:canonry /app/apps/landing/scripts/migrate.mjs ./scripts/migrate.mjs
+COPY --from=build --chown=canonry:canonry /app/apps/landing/migrations ./migrations
 
 USER canonry
 EXPOSE 5195

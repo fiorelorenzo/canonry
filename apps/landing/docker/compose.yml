@@ -5,12 +5,11 @@
 # schema, and therefore its database, is no longer shared with that app. A developer
 # who only clones this repository gets a complete local stack from this one file.
 #
-# Run from the repo root:
-#   docker compose -f docker/compose.yml up -d --build
-#   DATABASE_URL=postgres://canonry:canonry@127.0.0.1:55195/canonry_landing pnpm migrate
+# Run from the monorepo root (the image builds from the root, see ./Dockerfile):
+#   docker compose -f apps/landing/docker/compose.yml up -d --build
 #
-# (the migration is an explicit step, run once against a fresh database - see the
-# README - not run automatically by this compose file or by the image's own CMD.)
+# `migrate` runs the image's own scripts/migrate.mjs against the bundled Postgres before
+# `landing` starts, the way the deployed stack does (deploy/compose.deploy.yml).
 name: canonry-landing-dev
 
 services:
@@ -31,21 +30,40 @@ services:
       timeout: 3s
       retries: 30
 
-  landing:
+  migrate:
     build:
-      context: ..
-      dockerfile: docker/Dockerfile
+      context: ../../..
+      dockerfile: apps/landing/docker/Dockerfile
       args:
         APP_VERSION: ${APP_VERSION:-0.0.0-dev}
         APP_COMMIT: ${APP_COMMIT:-unknown}
+    image: canonry-landing:dev
+    restart: 'no'
+    command: ['node', 'scripts/migrate.mjs']
+    environment:
+      DATABASE_URL: postgres://canonry:canonry@postgres:5432/canonry_landing
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  landing:
+    build:
+      context: ../../..
+      dockerfile: apps/landing/docker/Dockerfile
+      args:
+        APP_VERSION: ${APP_VERSION:-0.0.0-dev}
+        APP_COMMIT: ${APP_COMMIT:-unknown}
+    image: canonry-landing:dev
     restart: unless-stopped
     depends_on:
       postgres:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     ports:
       - '127.0.0.1:5195:5195'
     env_file:
-      - path: ../.env
+      - path: ../../../.env
         required: false
     environment:
       PORT: '5195'
