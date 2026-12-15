@@ -59,15 +59,16 @@ docker build -f apps/landing/docker/Dockerfile \
 # The image's own migrate entrypoint, twice: the first run must apply every migration to
 # the empty database, the second must apply none. That is the property the deploy
 # compose's `migrate` service relies on to run on every `compose up`.
+n=$(find apps/landing/migrations -name '*.sql' | wc -l | tr -d ' ')
 first=$(docker run --rm --network host -e DATABASE_URL="$DATABASE_URL" "$image_tag" node scripts/migrate.mjs)
 echo "$first"
-if ! grep -q '^applied 3 of 3 migrations$' <<<"$first"; then
-	echo "::error::the image's migrate did not apply all three migrations to an empty database"
+if ! grep -q "^applied $n of $n migrations\$" <<<"$first"; then
+	echo "::error::the image's migrate did not apply all $n migrations to an empty database"
 	exit 1
 fi
 second=$(docker run --rm --network host -e DATABASE_URL="$DATABASE_URL" "$image_tag" node scripts/migrate.mjs)
 echo "$second"
-if ! grep -q '^applied 0 of 3 migrations$' <<<"$second"; then
+if ! grep -q "^applied 0 of $n migrations\$" <<<"$second"; then
 	echo "::error::a second migrate run applied something again"
 	exit 1
 fi

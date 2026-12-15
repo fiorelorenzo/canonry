@@ -6,7 +6,7 @@
  * What "already applied" means: a `schema_migrations` table (filename primary key,
  * applied_at) that this script creates on first use. Each file runs in one transaction
  * together with its own bookkeeping row, so a file is either applied and recorded or
- * neither. A transaction-scoped advisory lock serialises two concurrent runs (a deploy
+ * neither. An advisory lock, taken before anything else, serialises two concurrent runs (a deploy
  * racing a by-hand `pnpm migrate`), so a file is never applied twice at once.
  *
  * Adopting a database that predates the tracking table (the landing's production
@@ -50,6 +50,9 @@ const sql = postgres(databaseUrl, { max: 1, onnotice: () => {} });
 const LOCK_KEY = 1333_001;
 
 try {
+	// Session-level lock (the one connection lives for the whole run), taken before
+	// even the tracking table is created, so two racing first runs cannot both try.
+	await sql`select pg_advisory_lock(${LOCK_KEY})`;
 	await sql`
 		create table if not exists schema_migrations (
 			filename text primary key,
@@ -61,7 +64,6 @@ try {
 	for (const file of files) {
 		const text = await readFile(path.join(migrationsDir, file), 'utf8');
 		const ran = await sql.begin(async (tx) => {
-			await tx`select pg_advisory_xact_lock(${LOCK_KEY})`;
 			const [done] = await tx`select 1 as one from schema_migrations where filename = ${file}`;
 			if (done) return false;
 			await tx.unsafe(text);
@@ -73,5 +75,5 @@ try {
 	}
 	console.log(`applied ${applied} of ${files.length} migration${files.length === 1 ? '' : 's'}`);
 } finally {
-	await sql.end();
+	await sql.end(); // closing the connection releases the advisory lock
 }
