@@ -58,24 +58,43 @@ These are product constraints, not communication guidelines. An implementation t
 violates one of them is wrong even if it passes its tests.
 
 1. **Propose, never apply.** Every AI-authored change to canon content goes through
-   an explicit accept, **per entry**, with one named exception: a field a re-import
-   writes because the source changed and the user never touched it (§6.4) carries no
-   proposal and needs none, because the **merge engine, not a model**, made that
-   write, and the plan the GM already started is its consent. Everything else a model
-   produces, however it is grouped or counted on screen, waits for a human to look at
-   it first, and there is **no "accept all" default beyond that one exception**: not
-   behind a confirmation dialog, and never for content the GM has not read. The
-   failure mode to avoid is documented in coding copilots: the agent that edits
-   without asking is the single most hated behaviour, and in a campaign's canon there
-   is no `git diff` to save you (`07`).
+   an explicit accept, **per entry**, with two named exceptions and no third.
+   **First:** a field a re-import writes because the source changed and the user never
+   touched it (§6.4) carries no proposal and needs none, because the **merge engine,
+   not a model**, made that write, and the plan the GM already started is its consent.
+   **Second:** a **reading** (§4.2) of the GM's own sentence applies without an accept,
+   because it writes no prose, adds nothing the GM did not say, and is the machine
+   indexing text the GM wrote, in the same family as embedding that text. That
+   exception holds only under its conditions: every reading carries the span it was
+   read from and the entry view can show it; a reading the GM corrects or rejects
+   becomes a **reading correction** that every later reading of the same text must
+   respect; and a reading never creates an entity, never writes into any entry's
+   text, never feeds the players' wiki without a revelation, and is never made from
+   anything but the GM's own entry text (an import, a session or an assistant's
+   output is not a reading and stays a proposal). Everything else a model produces,
+   however it is grouped or counted on screen, waits for a human to look at it first:
+   a new entity (confirmed by one click on a chip, never created on its own), text
+   written into an entry, a new predicate, any import or session outcome. There is
+   **no "accept all" default beyond those two exceptions**: not behind a confirmation
+   dialog, and never for content the GM has not read. The failure mode to avoid is
+   documented in coding copilots: the agent that edits without asking is the single
+   most hated behaviour, and in a campaign's canon there is no `git diff` to save you
+   (`07`).
 2. **AI text is visually distinct** until accepted, and stays tracked afterwards:
-   revisions record whether a change was human or an accepted AI proposal.
+   revisions record whether a change was human or an accepted AI proposal. An edge
+   that a reading or a rule produced is never drawn like one the GM asserted: it is
+   marked as read or as derived, wherever it appears.
 3. **Every proposal shows its evidence** — which entry, which sentence. Never an
-   arbitrary confidence score (`07`).
+   arbitrary confidence score (`07`). The same holds for what is not a proposal: a
+   reading shows its span, a derived claim shows the chain of claims that produced
+   it, and a constraint flag shows the two claims it compares.
 4. **The AI switches off completely.** The switch stops **generation**: text, images,
    proposals, warming, anything a model writes. What keeps running is what only
    reads, since it costs the user nothing (§15): search over their own canon, mention
-   suggestions, and a derived universe's read of its base corpus. Someone who turns
+   suggestions, the rule engine over claims that already exist (it calls no model),
+   and a derived universe's read of its base corpus. Readings stop, because a reading
+   is a model call: entries saved while the switch is off are marked "not read yet"
+   and are read in one queued pass when it comes back on. Someone who turns
    generation off must still get their money's worth, and a wiki that cannot search
    itself is not a good wiki.
 5. **Data transparency**: which provider sees campaign content, what retention,
@@ -83,12 +102,23 @@ violates one of them is wrong even if it passes its tests.
 6. **Nothing unreviewed is ever published to players.**
 7. **Never promise consistency.** LLM contradiction detection sits at F1 ≈ 52%
    (`07`). The product says "here is what does not add up"; it never says "your
-   canon is consistent". Copy that implies the second is a bug.
+   canon is consistent". Copy that implies the second is a bug. Rules and constraints
+   make "this does not add up" more precise; they never make "this is consistent"
+   true, and a world with no open flag is a world with no flag, nothing more.
 
 ## 4. Domain model
 
-Postgres 18 is the source of truth for structure; Qdrant holds vectors only
-(§11). Names below are the intended table names.
+Postgres 18 is the source of truth for structure, and for canon in every shape:
+claims, ontology and rules' output live in Postgres and nowhere else, with no graph
+database and no second copy of canon. Qdrant holds vectors only (§11); whether it
+stays is decided by a measurement against Postgres (§11.3), not assumed. Names below
+are the intended table names.
+
+**Status of this section.** §4.2 describes the knowledge model the redesign adopts
+(claims, readings, ontology, rules). It is a **target, not a shipped state**: what
+exists today is `entity`, `relation_type`, `relation` and `fact` as the table in §4.2
+used to list them, and everything marked _planned_ is not built. The guardrails in §3
+hold for both.
 
 ### 4.1 Universe — the container of canon
 
@@ -106,15 +136,111 @@ a specific source page, which then disappears from retrieval for that universe.
 Without this, anyone who diverges from the Forgotten Realms gets the Loremaster
 quoting the published canon back at them.
 
-### 4.2 Canon — entities, relations, facts
+### 4.2 Canon: entities, claims, ontology, rules
 
-| Table               | Role                                                                                                                                                                                    |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `entity`            | a typed entry: character, place, faction, item, event, session. `aliases[]` is mandatory, not decoration: it is what makes mention detection work (`02`)                                |
-| `relation_type`     | catalogue: label, **inverse label**, cardinality, allowed types at each end                                                                                                             |
-| `relation`          | **one** row between two entities. The opposite entry renders the inverse label from `relation_type`. One row, never two, so the two sides cannot drift apart                            |
-| `fact`              | an atomic statement extracted from an entry, carrying the **span** of the source text                                                                                                   |
-| `entity_source_ref` | where an entity came from: source system, external id, source url, and the content hash of what we last imported. This is what makes a second import update instead of duplicate (§6.4) |
+Canon is three layers. **Text is canon**: the body of an entry is what the GM wrote,
+and the only place AI-authored prose lands is an accepted proposal. **Claims are the
+graph**: the machine-readable statements about the world, each saying where it came
+from. **Derived claims** are what rules conclude from claims, never canon, always
+shown with their chain.
+
+| Table                               | Role                                                                                                                                                                                                                          |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `entity`                            | an entry, with a **kind**. `aliases[]` is mandatory, not decoration: it is what makes mention detection work (`02`), and each alias carries a language tag (§17)                                                              |
+| `entity_kind`                       | _planned_. The catalogue of kinds, replacing the fixed enum of character, place, faction, item, event, session: a parent (tavern under building under place), a label per locale, shipped rows beside the universe's own rows |
+| `predicate`                         | _planned_. The catalogue of relation and attribute keys, grown out of `relation_type`; see below                                                                                                                              |
+| `claim`                             | _planned_. One statement about the world; replaces `fact` and `relation`, which migrate into it                                                                                                                               |
+| `reading_correction`                | _planned_. What the GM told a reading it got wrong                                                                                                                                                                            |
+| `relation_type`, `relation`, `fact` | what exists today and `claim` replaces: a catalogue with an inverse label, **one** row per relation between two entities, and an atomic statement carrying the span of its source text                                        |
+| `entity_source_ref`                 | where an entity came from: source system, external id, source url, and the content hash of what we last imported. This is what makes a second import update instead of duplicate (§6.4)                                       |
+
+**Claim.** A claim is a subject entity, a predicate, an object (another entity, or a
+literal such as `status: dead` or `title: Queen of Valdris`), a validity interval, a
+source and a status.
+
+- **Time is table time.** `valid_from` and `valid_to` are session ordinals, each
+  nullable, plus an optional free-text in-world date label. Null means "always, as far
+  as the canon says". A session entry gets the next ordinal in its universe when it is
+  created; the GM can change it, ordinals are unique per universe and reordering
+  renumbers. An interval says from which session the canon says a thing, not when it
+  happened in the world: a flashback played in session 9 is read at ordinal 9 and
+  carries its in-world date only as the label, and a constraint it trips is a flag
+  the GM dismisses. This is the axis that "the world as it stood at session N" and
+  the players' wiki need. In-world chronology stays out with the calendars (§13).
+- **Source.** `reading` (a revision and a span), `gm` (asserted in the interface),
+  `import` (an entity source ref and a span), `session` (a transcript and a span), or
+  `derived` (a rule and the premise claims). Two sources saying the same thing are two
+  rows, which is how "said in two places" stays visible. Status is `active`,
+  `superseded` or `retracted`; `author_kind` is as today.
+- Literals carry a language tag. Entity names are never translated (§17).
+- A derived universe's base corpus stays chunks for retrieval and gets no claims;
+  rules and constraints run on the universe's own claims, and `supersede` works as
+  before (§4.1).
+
+**Reading.** A reading is a claim whose source is a sentence the GM wrote: the
+machine's reading of that sentence, anchored to its span. It is the second named
+exception to guardrail 1 (§3), and only that. It applies without an accept because
+it adds nothing the GM did not say; it is therefore bounded exactly as §3 states:
+span shown, corrections respected, no entity created, no entry text touched, nothing
+reaches players without a revelation. A **reading correction** is keyed to the entry
+plus the triple the reading produced (subject, predicate, object), with the sentence
+hash kept only for display: if the GM edits the sentence and the new reading yields
+the same triple, the correction still applies; if it yields another triple, the
+correction lapses, because the sentence now says something else. A reading is not a
+verdict on the text: it can be wrong, which is why the GM can reject it and why a flag
+built on one quotes its sentence and offers "the reading is wrong".
+
+**Predicate and its characteristics.** A predicate keeps a key, a label per locale and
+an inverse label, and adds characteristics the rules read: domain and range kinds
+(checked against the kind hierarchy), `inverse_of`, `symmetric`, `transitive`,
+`functional` (one value per subject at any moment), `temporal`, and whether its object
+is an entity or a literal. The shipped catalogue is the existing relation keys plus
+the attribute predicates the readings need, each labelled in Italian and English. A
+predicate a GM wants beyond it starts as a proposal, as `relation_type` proposals
+do today. The GM configures these characteristics; the GM does not write logic.
+
+**Rule.** The rule library is a fixed set that ships with the product: inverse,
+symmetric, transitive closure for transitive predicates (containment of places,
+faction hierarchy), and kind inheritance for domain and range checks. It runs over
+the universe's own claims, in memory, incrementally on the claims a save changed.
+Users do not define rules. A claim a rule concludes is a **derived claim**: it
+carries the rule and its premises, is recomputed when a premise changes, and is never
+canon and never a proposal.
+
+**Constraint flag.** A constraint is a check that produces a flag and never an edit:
+two overlapping values of a functional predicate; an entity acting after a claim that
+ends its existence; an entity in two places in one session; a domain or range
+violation. A flag carries the two claims in conflict and their spans, so it shows its
+evidence (guardrail 3). Readings raise flags like any other claim, because waiting
+for a confirmation would hide exactly what the GM wants to see while writing. A flag
+says "this does not add up, and here is why"; no flag, and no number of rules passing,
+says anything is consistent (guardrail 7). The model-based audit stays for what rules
+cannot see (§5.2).
+
+**How canon changes.** Every path into canon is one of these, and nothing else:
+
+| Path                                        | What lands                                                  | Needs an accept    |
+| ------------------------------------------- | ----------------------------------------------------------- | ------------------ |
+| The GM writes an entry                      | the text, a revision with `author_kind` human               | no, it is theirs   |
+| A reading of that text                      | `reading` claims, with spans                                | no (exception two) |
+| A rule over claims                          | derived claims, constraint flags                            | no, never canon    |
+| A new name in the text                      | a `draft_entity` proposal, confirmed by one click on a chip | yes, the click     |
+| Propagation, Complete, Ask's entry tools    | a diff or a new entry as a `proposal`                       | yes, per entry     |
+| An import, a session, an external assistant | `proposal`s; claims are written when each one is accepted   | yes, per entry     |
+| A re-import over untouched fields           | the merge engine writes the field                           | no (exception one) |
+| The GM asserts or retracts a claim directly | a `gm` claim                                                | no, it is theirs   |
+
+On delete, an entry's readings and every claim naming it are retracted, derived claims
+are recomputed, and one proposal per entry that still names it asks what to do with the
+dangling mention (keep it as plain text, or remove the sentence). Undoing an accepted
+proposal keeps working as today and re-reads the affected text.
+
+**What stays unchanged.** Guardrails 2 to 7 in their meaning; proposals, revisions and
+revelations (§4.4); per-entry accept and the absence of an "accept all"; the identity
+matching of §6.4; the players' wiki filter by revelation (§10); one row per relation,
+never two, now one claim whose inverse is rendered from the predicate; entity names
+never translated; evidence quoted verbatim in its own language; the Loremaster as one
+agent whose output is a `proposal`.
 
 Typed, automatically reflected relations are missing from World Anvil, Kanka and
 Obsidian alike (`07`). They look like a database detail and they are the physical
@@ -123,7 +249,11 @@ to propagate along and falls back on semantic retrieval alone, which hallucinate
 
 Typing must be **inferred and confirmed with one click, never imposed as a form to
 fill in**. Imposed structure is exactly what makes Kanka feel utilitarian and World
-Anvil tedious (`01`).
+Anvil tedious (`01`). The GM should almost never create an entity by hand: a place,
+character or faction named in an entry becomes an entry through a margin chip
+("Valdoria, a new place?") that creates the entry, empty apart from the sentence it came
+from, on one click. Nothing creates an entry without that click, and there is no create
+row in the mention menu.
 
 ### 4.3 Work — what gets written inside a universe
 
@@ -141,11 +271,11 @@ The link runs both ways:
 
 ### 4.4 Proposals, revisions, revelations
 
-| Table        | Role                                                                                                                                                                     |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `proposal`   | the unapplied diff: trigger, target entity, kind (`create` \| `update` \| `relation` \| `draft_entity`), patch, rationale, evidence, model, cost, outcome, reject reason |
-| `revision`   | per-entry history with `author_kind` = `human` \| `ai_accepted`                                                                                                          |
-| `revelation` | what the players have discovered, and in which session                                                                                                                   |
+| Table        | Role                                                                                                                                                                                                                                                                              |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `proposal`   | the unapplied diff: trigger, target entity, kind (`create` \| `update` \| `relation` \| `draft_entity`; `claim` once claims exist), patch, origin (`loremaster`, `import`, `session`, or an external assistant by name), rationale, evidence, model, cost, outcome, reject reason |
+| `revision`   | per-entry history with `author_kind` = `human` \| `ai_accepted`                                                                                                                                                                                                                   |
+| `revelation` | what the players have discovered, and in which session; its subject is an entry, an entity or (planned) a claim                                                                                                                                                                   |
 
 `proposal`, with its outcome and reject reason, **is** the instrumentation of the
 accept rate — the metric that decides whether this product works (§14). It is a
@@ -190,9 +320,11 @@ same accept flow and the same instrumentation.
 
 On save (debounced), in the background:
 
-1. **Semantic diff** of the edit: which facts were added, removed, changed.
-2. **Candidate set**: graph neighbours within 2 hops, plus retrieval over mentions
-   and embeddings.
+1. **Semantic diff** of the edit: which claims were added, retracted, changed (the
+   readings of the changed spans, §4.2).
+2. **Candidate set**: neighbours in the claim graph within 2 hops, weighted per
+   predicate and with derived edges marked, plus retrieval over mentions and
+   embeddings.
 3. **A readable, editable plan**: "this change touches 4 entries, here is why". The
    GM can drop entries from the plan before any diff is generated.
 4. **One diff per entry**, each showing the source sentence and the relation it
@@ -217,8 +349,13 @@ margin and a problem.
 
 ### 5.2 Audit, and what it may not claim
 
-Audit runs on the sub-graph touched by recent edits, produces at most a handful of
-flags, and each flag carries the two statements that disagree. The UI wording is
+Audit has two layers. The **constraint layer** (§4.2) is rules over claims: cheap,
+exact about why, and not capped to a handful, since a silent truncation of what does
+not add up is worse than a long list. The **model audit** stays for what rules cannot
+see (tone, motive, a description that contradicts another), runs on the sub-graph
+touched by recent edits, produces at most a handful of flags, and is fed the
+constraint layer's candidate pairs besides mention matching. Each flag, from either
+layer, carries the two statements that disagree. The UI wording is
 fixed by guardrail 7: it reports what looks inconsistent, and never certifies that
 anything is consistent.
 
@@ -648,6 +785,10 @@ private — which is the standard to match rather than reinvent (`01`). The new 
 is tying reveals to what actually happened in session instead of per-entry manual
 curation.
 
+Claims follow the same filter: a reading, a derived claim or a flag never shows to
+players by itself, only what a revelation reaches does, and the GM's secrets stay
+the GM's however the graph was built.
+
 Players writing into the wiki is explicitly **not** in v1. The data model does not
 have to change to add it later.
 
@@ -822,7 +963,8 @@ Deploy follows the loombox pattern, which already runs on this box:
 
 Stated so it is a decision rather than an omission: bidirectional Foundry VTT sync
 (the next thing after v1, `04`), 5e system profiles and statblocks, non-Gregorian
-calendars, a Discord bot, player-side writing, mobile native apps. Markdown export
+calendars (game time is session order plus a free-text in-world label), user-defined
+inference rules, a Discord bot, player-side writing, mobile native apps. Markdown export
 ships from day one, because it costs little and it is the answer to the lock-in
 objection that Realm Works burned into this community's memory (`01`).
 
@@ -846,6 +988,12 @@ autocomplete, or a VTT of its own (`03`, `07`).
    the cost of that import. Watch it per playbook, not in aggregate.
 7. **Import queue latency**, because a GM waiting an hour to see their world is a
    churn event whoever is paying for the tokens.
+
+Metrics the knowledge model adds (_planned_): the share of entities born from a
+confirmed chip against created by hand, where the second number should stay small;
+reading corrections per hundred readings; chip confirm rate in the editor; and the
+dismiss rate of rule flags against model flags, reported split by whether the flag's
+premise is a reading. All are reported per interface language and per entry language.
 
 Two harnesses have to exist from the start, because they cannot be retrofitted
 honestly: a **corpus of test worlds with expected propagations**, so accept rate can
@@ -965,6 +1113,13 @@ The same applies to the matching in section 6.4, whose own example is already bi
 Gilded Rat", "Gilded Rat Tavern" and "Il Ratto Dorato" are one inn. Aliases are the cheap
 half of that, embeddings the general half.
 
+**Claims are language-neutral.** A claim is entity ids and a predicate key; a literal
+carries a language tag. Aliases carry one too, so "Il Ratto Dorato" and "The Gilded Rat"
+are two aliases of one inn and both are linked as the GM types. A reading accepts any
+input language and emits the same structure, and its evidence span is verbatim in the
+entry's language. The identity question of §6.4 is asked in the interface language with
+both spellings quoted as written.
+
 **Names are not translated, ever.** Not by an import playbook, not by a propagation diff.
 "The Gilded Rat" stays "The Gilded Rat" in an Italian sentence, the way a person's name would.
 
@@ -978,4 +1133,4 @@ decision.
 **Instrumented per locale.** Accept rate is the metric that decides whether the copilot is
 worth anything (section 14), so it is measured per interface language too. If Italian
 proposals are accepted at half the English rate, the prompts are wrong in a way nobody would
-otherwise see.
+otherwise see. Reading corrections and chip confirms are measured the same way.

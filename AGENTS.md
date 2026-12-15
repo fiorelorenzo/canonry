@@ -19,22 +19,29 @@ is wrong even if its tests pass, and a PR that erodes one gets rejected on that
 basis alone. They are stated in full in `SPEC.md` §3.
 
 1. **Propose, never apply.** Every AI-authored change to canon content goes through an
-   explicit accept, per entry. One named exception, and no other: a field a re-import
-   writes because the source changed and the user never touched it (`SPEC.md` §6.4)
-   carries no proposal, because the merge engine and not a model made that write. No
-   "accept all" default beyond that, not behind a dialog, never for content the GM has
-   not read.
+   explicit accept, per entry. Two named exceptions, and no third. First: a field a
+   re-import writes because the source changed and the user never touched it
+   (`SPEC.md` §6.4) carries no proposal, because the merge engine and not a model made
+   that write. Second: a reading (`SPEC.md` §4.2) of the GM's own sentence applies
+   without an accept, because it writes no prose and adds nothing the GM did not say;
+   it must show its span, respect every reading correction, never create an entity,
+   never write into an entry's text, never reach players without a revelation, and is
+   never made from anything but the GM's own entry text. A new entity is confirmed by
+   one click on a chip, never created on its own. No "accept all" default beyond
+   those exceptions, not behind a dialog, never for content the GM has not read.
 2. **AI text is visually distinct** until accepted, and stays tracked afterwards
-   (`revision.author_kind`).
+   (`revision.author_kind`). A reading or a rule's edge is marked as read or derived.
 3. **Every proposal shows its evidence**: which entry, which sentence. Never a bare
-   confidence score.
-4. **The AI switches off completely**, and what remains is a good wiki.
+   confidence score. A reading shows its span, a derived claim its chain, a flag its
+   two claims.
+4. **The AI switches off completely**, and what remains is a good wiki. Readings stop
+   (they are a model call); the rule engine over existing claims keeps running.
 5. **Data transparency**: which provider sees campaign content, retention, no
    training on customer data, stated plainly.
 6. **Nothing unreviewed is ever published to players.**
 7. **Never promise consistency.** The product says "here is what does not add up";
-   it never certifies that a canon is coherent. Copy that implies otherwise is a
-   defect.
+   it never certifies that a canon is coherent, and rules and flags do not change that.
+   Copy that implies otherwise is a defect.
 
 ## Stack
 
