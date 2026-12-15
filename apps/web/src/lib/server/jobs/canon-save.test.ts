@@ -281,9 +281,12 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 		// exactly the two assertions that failed in a real run of the whole suite, and running
 		// the whole suite with the lock removed from both fails the third file's #309 billing
 		// assertion, which is how that one was found at all. `params-merge.test.ts` already
-		// takes this lock for the same table, so the four queue rather than race. Each of the
-		// files taking it holds a single connection (`max: 1`), which is what makes a
-		// session-scoped lock mean anything.
+		// takes this lock for the same table, so the four queue rather than race. A fifth,
+		// `backfill-report.test.ts`, takes it for a different table (LOR-1371): this file's
+		// queues sweep, claim and settle `universe_index_backfill` over every universe in it,
+		// which is what moved that file's own rows under it. Each of the files taking it holds
+		// a single connection (`max: 1`), which is what makes a session-scoped lock mean
+		// anything.
 		//
 		// **The explicit hook timeout below is part of the lock, not decoration.** This file
 		// holds the lock for about 13.5 seconds of its run (measured), and vitest's default

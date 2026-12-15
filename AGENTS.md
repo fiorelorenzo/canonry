@@ -150,6 +150,23 @@ the same test failed again the only assertion that noticed was the count, which 
 moved and never which entry moved it. One row per id and how many of them is the assertion both
 of those were standing in for, and it is the one to write first.
 
+**Scoping the read is not owning the rows, and LOR-1371 is the case where every assertion was
+scoped and the file still flaked.** `backfill-report.test.ts` read only the universes it
+created, and failed on main's CI (`inFlight` 1 instead of 0) and under load in preflight,
+because the writer was not scoped: `canon-save.test.ts`'s queues act on the whole
+`universe_index_backfill` table. Its sweep inserts a `retry-after-dead-letter` row for any
+universe whose newest row is `failed` and past the cooldown, its 10ms backfill poller claims any
+`pending` row, and its model-swap tests settle every `embedding-model-changed` row with an
+unscoped `update`. Looped 600 times in one process beside that file, the scenario failed 12 to
+27 times, and the rows it left were each one of those three writes (a second row on the
+universe that had given up; the `pending` row claimed, or `done` with `attempt_count` 0 and
+`started_at` null, which is what an unscoped `update` leaves and what CI saw). The same
+scenario holding the `model_config` session lock failed 0 in 600, and removing the lock from
+either file brought it back. A file whose rows live in a table that file's queues sweep takes
+`canon-save.test.ts`'s `model_config` lock, with a hook timeout longer than that file's run,
+and a new test that adds a writer over a whole table is a reason to ask which other file keeps
+rows there.
+
 **A test that forces a race has two failure modes of its own, and #767 hit both in one evening.**
 The technique this repo has settled on is to hold one actor at a seam, usually by proxying the
 vector client's `scroll`, and drive the other one past it from inside the hook; #764, #766 and
