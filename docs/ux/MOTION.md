@@ -18,7 +18,7 @@ have crossed the screen arrive at once instead. Opacity and colour keep their tr
 because a cross-fade is a value changing in place, and it is the cheapest honest way to
 tell somebody who asked for less movement that something is different now.
 
-It is handled once, in `apps/web/src/routes/layout.css`, and it needs nothing from you:
+It is handled once, in `packages/tokens/src/tokens.css` (shared with the landing), and it needs nothing from you:
 the move token collapses to 1ms, tw-animate-css's translate, scale, rotate and blur
 offsets go to their no-op values so `slide-in-from-bottom-2` becomes a plain fade, delays
 go to zero, a looping animation stops outright, and `transition`, `transition-all` and

@@ -11,7 +11,7 @@
 	 * Runs on duration-move, per docs/ux/MOTION.md rule 1: a stroke drawing across is a
 	 * position change, not a colour one. Nothing here reads the reduced-motion media
 	 * query itself - `--transition-duration-move` already collapses to 1ms under it
-	 * (layout.css), so the draw simply completes at once instead of needing a second,
+	 * (@canonry/tokens), so the draw simply completes at once instead of needing a second,
 	 * component-local rule to suppress it.
 	 */
 	import CheckIcon from '@lucide/svelte/icons/check';

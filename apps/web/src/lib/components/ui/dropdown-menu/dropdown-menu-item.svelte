@@ -16,7 +16,7 @@
 
 <!-- #147: bg-accent-bg/text-accent-ink directly, not the generic accent alias -
      --color-accent already means the solid brand fill everywhere else in this app
-     (layout.css), so a hover state here has to reach past it for the subtle
+     (@canonry/tokens), so a hover state here has to reach past it for the subtle
      tint/ink pairing every other hover state in the app already uses. -->
 <DropdownMenuPrimitive.Item
 	bind:ref

@@ -1,0 +1,23 @@
+{
+	"name": "@canonry/tokens",
+	"private": true,
+	"version": "0.0.0",
+	"license": "MIT",
+	"type": "module",
+	"description": "Canonry's design tokens as one Tailwind 4 stylesheet, shared by apps/web and apps/landing.",
+	"exports": {
+		"./tokens.css": "./src/tokens.css"
+	},
+	"scripts": {
+		"check": "tsc -p tsconfig.json --noEmit",
+		"lint": "prettier --check .",
+		"format": "prettier --write .",
+		"test": "vitest run"
+	},
+	"devDependencies": {
+		"@types/node": "^26",
+		"prettier": "^3.10.2",
+		"typescript": "^7.0.2",
+		"vitest": "^4.1.10"
+	}
+}

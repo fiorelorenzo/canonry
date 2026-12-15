@@ -14,7 +14,7 @@
 	 * The growth and the fade are two separate transitions on purpose, each on its own
 	 * MOTION.md token. The outer element's opacity runs on `duration-fade` and is left
 	 * alone under `prefers-reduced-motion` (rule 1: a cross-fade moves nothing). The
-	 * inner element's `scaleX` runs on `duration-move`, which layout.css's reduced-
+	 * inner element's `scaleX` runs on `duration-move`, which @canonry/tokens' reduced-
 	 * motion block collapses to 1ms because `transition-transform` is one of the three
 	 * classes it targets - so the bar cannot travel under that preference, it can only
 	 * appear and disappear. `scaleX` rather than `width`: a transform is what

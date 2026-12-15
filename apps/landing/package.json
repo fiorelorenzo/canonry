@@ -26,6 +26,7 @@
 		"postgres": "^3.4.9"
 	},
 	"devDependencies": {
+		"@canonry/tokens": "workspace:*",
 		"@eslint/js": "^10.0.1",
 		"@sveltejs/adapter-node": "^6.0.0",
 		"@sveltejs/kit": "^3.0.0",

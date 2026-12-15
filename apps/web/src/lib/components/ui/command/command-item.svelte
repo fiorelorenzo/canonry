@@ -12,7 +12,7 @@
 </script>
 
 <!-- #147: bg-panel-2 directly, not the generic muted alias - --color-muted already
-     means muted body text everywhere else in this app (layout.css), so a selected-row
+     means muted body text everywhere else in this app (@canonry/tokens), so a selected-row
      fill here has to reach past it for a subtle panel tint instead. -->
 <CommandPrimitive.Item
 	bind:ref

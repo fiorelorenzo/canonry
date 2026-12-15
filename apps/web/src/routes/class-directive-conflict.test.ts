@@ -102,20 +102,23 @@
  *    read as conditional and could produce a false entry.
  */
 import { readdirSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { cn } from '#lib/utils/cn.ts';
 
 const SRC = fileURLToPath(new URL('..', import.meta.url));
+/** The shared token stylesheet, resolved the way the app's own CSS resolves it. */
+const TOKENS_CSS = createRequire(import.meta.url).resolve('@canonry/tokens/tokens.css');
 
 /**
- * Every colour token `layout.css` declares, longest first so `bg-panel-2` is preferred
+ * Every colour token `@canonry/tokens` declares, longest first so `bg-panel-2` is preferred
  * over `bg-panel` when both could match. Read from the stylesheet rather than listed here,
  * for the reason `type-scale.test.ts` gives: a list spelled in two places drifts.
  */
 const COLOUR_TOKENS = [
 	...new Set(
-		[...readFileSync(`${SRC}routes/layout.css`, 'utf-8').matchAll(/--color-([a-z0-9-]+)\s*:/g)].map(
+		[...readFileSync(TOKENS_CSS, 'utf-8').matchAll(/--color-([a-z0-9-]+)\s*:/g)].map(
 			(match) => match[1]
 		)
 	)
@@ -451,7 +454,7 @@ function tiesIn(fragment: string): number {
 }
 
 describe('a class: directive never competes with a bare utility (#717)', () => {
-	it('reads the token list out of layout.css', () => {
+	it('reads the token list out of tokens.css', () => {
 		// A broken read would empty the regex group and make every assertion below vacuous.
 		expect(COLOUR_TOKENS.length).toBeGreaterThanOrEqual(30);
 		expect(COLOUR_TOKENS).toContain('accent-bg');

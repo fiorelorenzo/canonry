@@ -58,6 +58,7 @@
 				"packages/import/**",
 				"packages/indexing/**",
 				"packages/lang/**",
+				"packages/tokens/**",
 				"packages/media/**",
 				"packages/vector/**",
 				"packages/warm/**",
@@ -72,7 +73,7 @@
 		{
 			"id": "landing-test",
 			"run": "pnpm --filter landing test",
-			"when": ["apps/landing/**"],
+			"when": ["apps/landing/**", "packages/tokens/**"],
 			"why": "LOR-1325: the landing's unit tests; its waitlist test uses a fake postgres.Sql, so no Postgres setup is needed"
 		},
 		{

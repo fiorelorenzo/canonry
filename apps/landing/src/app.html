@@ -19,6 +19,17 @@
 		<link rel="manifest" href="/manifest.webmanifest" />
 		<meta name="theme-color" content="#f4efe4" media="(prefers-color-scheme: light)" />
 		<meta name="theme-color" content="#17140f" media="(prefers-color-scheme: dark)" />
+		<!-- V10: the shared tokens (@canonry/tokens) name Literata by absolute URL, as the
+		     product does, so preload the roman face from the same path. `crossorigin` has to
+		     be there even for a same-origin file, or the preload is discarded and the font is
+		     fetched twice. -->
+		<link
+			rel="preload"
+			as="font"
+			type="font/woff2"
+			href="/fonts/literata-variable.woff2"
+			crossorigin="anonymous"
+		/>
 		%sveltekit.head%
 	</head>
 	<body data-sveltekit-preload-data="hover">
