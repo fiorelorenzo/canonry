@@ -1,6 +1,6 @@
 import { clsx, type ClassValue } from 'clsx';
 import { extendTailwindMerge } from 'tailwind-merge';
-import { createTV } from 'tailwind-variants';
+import { createTV } from 'tailwind-variants/config';
 
 /**
  * V3's type scale (#495, #621) as a tailwind-merge class group, and it has to be
