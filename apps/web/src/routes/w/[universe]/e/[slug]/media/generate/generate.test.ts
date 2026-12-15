@@ -7,15 +7,15 @@
  *
  * Calls the real exported `POST` handlers directly (same technique as
  * `../upload/upload.test.ts` and `../[id]/delete.test.ts`), against the real dev Postgres
- * and the real `FilesystemMediaStorage` behind `$lib/server/media.ts`'s `mediaStorage()`
+ * and the real `FilesystemMediaStorage` behind `#lib/server/media.ts`'s `mediaStorage()`
  * singleton - see upload.test.ts's own header for why there is no injection seam for that
  * one. `generatePOST`/`uploadPOST` are static imports, not dynamic ones: Vitest hoists
  * every `vi.mock` call below above every import in this file regardless of where either is
- * written, the same ordering `$lib/server/onboarding.test.ts` already relies on.
+ * written, the same ordering `#lib/server/onboarding.test.ts` already relies on.
  *
  * `imageProvider`/`embeddingProviderFor`/`similarityDeps` are mocked to
  * `FakeImageProvider`/`FakeEmbeddingProvider`/a plain `SimilarityCacheDeps` built the same
- * way `packages/media/src/generate.test.ts` builds its own - `$lib/server/media.ts`'s
+ * way `packages/media/src/generate.test.ts` builds its own - `#lib/server/media.ts`'s
  * `imageProvider()` is deliberately always the real Replicate one (see that file's own
  * header), and this worktree carries no REPLICATE_API_TOKEN, so proving a "succeeds once a
  * style is set" case needs a fake wired in at the module boundary, not a real credential
@@ -48,8 +48,8 @@ import {
 } from '@canonry/media';
 import { isHttpError } from '@sveltejs/kit';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { messages } from '$lib/i18n';
-import type * as Media from '$lib/server/media';
+import { messages } from '#lib/i18n/index.ts';
+import type * as Media from '#lib/server/media.ts';
 import { POST as generatePOST } from './+server.js';
 import { POST as uploadPOST } from '../upload/+server.js';
 
@@ -57,11 +57,11 @@ const DATABASE_URL =
 	process.env.TEST_DATABASE_URL ??
 	process.env.DATABASE_URL ??
 	'postgres://canonry:canonry@127.0.0.1:55432/canonry';
-// Same reasoning as leak.test.ts and upload.test.ts: $lib/server/db.ts's db() singleton
+// Same reasoning as leak.test.ts and upload.test.ts: #lib/server/db.ts's db() singleton
 // reads env.DATABASE_URL with no fallback of its own.
 process.env.DATABASE_URL ??= DATABASE_URL;
 
-vi.mock('$lib/server/media', async (importOriginal) => {
+vi.mock('#lib/server/media.ts', async (importOriginal) => {
 	const actual = await importOriginal<typeof Media>();
 	return {
 		...actual,

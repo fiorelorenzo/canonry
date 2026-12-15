@@ -37,10 +37,10 @@
 	 * spends it, the same shape `cover.generateHint` already gives its own button.
 	 */
 	import { enhance } from '$app/forms';
-	import { Button } from '$lib/components/ui/button';
-	import * as Tooltip from '$lib/components/ui/tooltip';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 	import SparklesIcon from '@lucide/svelte/icons/sparkles';
-	import { messages, type Locale } from '$lib/i18n';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
 
 	let {
 		aiEnabled,

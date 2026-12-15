@@ -5,9 +5,9 @@
 	 * that is needed.
 	 */
 	import { resolve } from '$app/paths';
-	import { messages, type Locale } from '$lib/i18n';
-	import { Badge } from '$lib/components/ui/badge';
-	import { InlineLink } from '$lib/components/ui/link';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import EvidencePopover from './EvidencePopover.svelte';
 	import RejectChips from './RejectChips.svelte';
 	import { shippedForkQuery } from './forkLink';
@@ -22,7 +22,7 @@
 		evidenceCaveat: EvidenceCaveat | null;
 	}
 
-	/** The card's own mirror of `$lib/server/proposals.ts`'s `DiffCandidateRelationVocab` -
+	/** The card's own mirror of `#lib/server/proposals.ts`'s `DiffCandidateRelationVocab` -
 	 * set only for the three relation-type vocabulary kinds (issue #190, K1: reuse an
 	 * existing type, widen one, or propose a brand new one), carrying every relation
 	 * waiting on the answer with its own name pair and evidence, the same shape a plain
@@ -30,7 +30,7 @@
 	export interface DiffCandidateRelationVocabView {
 		kind: 'relation_type_reuse' | 'relation_type_widen' | 'relation_type_new';
 		/** #196: the existing type's catalogue key for reuse/widen, null for
-		 * `relation_type_new` - see `$lib/server/proposals.ts`'s `RelationVocabCandidate`. */
+		 * `relation_type_new` - see `#lib/server/proposals.ts`'s `RelationVocabCandidate`. */
 		key: string | null;
 		label: string;
 		inverseLabel: string;
@@ -103,13 +103,9 @@
 		onRejectReason,
 		onUndo,
 		onWidenAndAccept
-	}: {
-		candidate: DiffCandidateView;
-		universeSlug: string;
+
 		/** True right after this card's own reject fired - C7's chip picker appears here,
 		 * not blocking the queue (see ProposalQueue's handler). */
-		showRejectChips?: boolean;
-		locale: Locale;
 		/** Issue #526: the page around this card decides how deep its own title nests,
 		 * because two callers put it at different depths - `h2` directly under a page's
 		 * own `h1` (the single-proposal route, and a plan/import queue whose one implicit
@@ -117,20 +113,25 @@
 		 * (`ProposalQueue`, whenever `group.heading` is set). No default: a hardcoded
 		 * level was only ever right for whichever caller last touched this file, and #526
 		 * is exactly that drift made visible. */
-		headingLevel: 2 | 3;
 		/** Issue #453: all four are absent on the read-only settled-proposal page
 		 * (`review/[proposal]/+page.svelte`), reached from a revision's own history link -
 		 * guardrail 3 wants that proposal's evidence readable there, not a second decision
 		 * surface days after the first one already settled it. Every existing caller
 		 * (`ProposalQueue`, `InlineProposalReview`) still passes all four. */
-		onAccept?: () => void;
-		onReject?: () => void;
-		onRejectReason?: (reason: string) => void;
-		onUndo?: () => void;
 		/** Issue #628: the button that names both effects - widen the type, then accept
 		 * the relation. Only `ProposalQueue` ever wires this: the read-only settled page
 		 * above has no accept to fail in the first place, so it never has a candidate
 		 * carrying `notAdmitted`. */
+	}: {
+		candidate: DiffCandidateView;
+		universeSlug: string;
+		showRejectChips?: boolean;
+		locale: Locale;
+		headingLevel: 2 | 3;
+		onAccept?: () => void;
+		onReject?: () => void;
+		onRejectReason?: (reason: string) => void;
+		onUndo?: () => void;
 		onWidenAndAccept?: () => void;
 	} = $props();
 
@@ -157,6 +158,7 @@
 	let vocabInverseLabel = $derived(
 		vocabPair?.inverseLabel ?? candidate.relationVocab?.inverseLabel ?? ''
 	);
+
 	let relationLabel = $derived(
 		(candidate.relationKey ? relationTypeLabel(candidate.relationKey)?.label : undefined) ??
 			candidate.relationLabel
@@ -170,7 +172,7 @@
 	 * off `settings/relations`) reads them back as the pair to pre-check and validates
 	 * each against the entity-type enum. */
 	function shippedForkHref(notAdmitted: DiffCandidateNotAdmittedView): string {
-		return `${resolve(`/w/${universeSlug}/relations`)}${shippedForkQuery(notAdmitted)}`;
+		return `${resolve(`w/${universeSlug}/relations`)}${shippedForkQuery(notAdmitted)}`;
 	}
 
 	/** C5's popover hangs off the first changed row, as it did off the first changed
@@ -208,7 +210,7 @@
 		<div>
 			{#if candidate.targetSlug}
 				<a
-					href={resolve(`/w/${universeSlug}/e/${candidate.targetSlug}`)}
+					href={resolve(`w/${universeSlug}/e/${candidate.targetSlug}`)}
 					class="text-title font-semibold text-ink hover:underline"
 					target="_blank"
 				>

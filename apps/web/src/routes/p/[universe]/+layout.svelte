@@ -14,7 +14,7 @@
 	 * still sees the chrome their browser asks for, not the language they write in.
 	 */
 	import { resolve } from '$app/paths';
-	import { messages } from '$lib/i18n';
+	import { messages } from '#lib/i18n/index.ts';
 	import type { Snippet } from 'svelte';
 	import type { LayoutData } from './$types';
 
@@ -27,10 +27,7 @@
 <div class="min-h-screen bg-paper text-ink">
 	<header class="border-b border-line bg-panel">
 		<div class="mx-auto flex max-w-3xl items-center gap-2 px-4 py-3 text-body md:px-8">
-			<a
-				href={resolve(`/p/${data.universe.slug}`)}
-				class="font-semibold text-ink hover:text-accent"
-			>
+			<a href={resolve(`p/${data.universe.slug}`)} class="font-semibold text-ink hover:text-accent">
 				{data.universe.name}
 			</a>
 			<span class="flex-1"></span>

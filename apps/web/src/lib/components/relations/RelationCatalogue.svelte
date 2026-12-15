@@ -22,14 +22,14 @@
 	 * inside `RelationTypeTable` is the markup each section renders (a real `<table>`
 	 * now, not a `<ul>`), not this file's own section/dialog wiring.
 	 */
-	import { EmptyState } from '$lib/components/ui/empty-state';
+	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
 	import RelationTypeTable from './RelationTypeTable.svelte';
 	import RenameRelationTypeDialog from './RenameRelationTypeDialog.svelte';
 	import WidenRelationTypeDialog from './WidenRelationTypeDialog.svelte';
 	import ForkShippedRelationTypeDialog from './ForkShippedRelationTypeDialog.svelte';
 	import MergeRelationTypesDialog from './MergeRelationTypesDialog.svelte';
 	import TranslateRelationTypeDialog from './TranslateRelationTypeDialog.svelte';
-	import type { Locale, Messages } from '$lib/i18n';
+	import type { Locale, Messages } from '#lib/i18n/index.ts';
 	import type { RelationTypeCatalogueRow } from '@canonry/db';
 	import type { EntityType } from '@canonry/db/schema';
 	import { relationTypeDisplayLabel, type RelationCatalogueFormResult } from './types.js';

@@ -28,10 +28,10 @@
 		DialogFooter,
 		DialogHeader,
 		DialogTitle
-	} from '$lib/components/ui/dialog';
-	import { Button } from '$lib/components/ui/button';
-	import * as Select from '$lib/components/ui/select';
-	import type { Locale, Messages } from '$lib/i18n';
+	} from '#lib/components/ui/dialog/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import type { Locale, Messages } from '#lib/i18n/index.ts';
 	import type { RelationTypeCatalogueRow } from '@canonry/db';
 	import { relationTypeDisplayLabel, type MergeActionResult } from './types.js';
 

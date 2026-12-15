@@ -2,13 +2,13 @@
  * Every route under this subtree needs the same check `w/[universe]/+layout.server.ts`
  * already runs for a page view, but a raw `+server.ts` request handler does not inherit a
  * layout's `load` - only `+page.server.ts` does. That is the same reasoning
- * `$lib/server/admin.ts`'s `requireAdmin` doc comment gives for /admin, applied here to
+ * `#lib/server/admin.ts`'s `requireAdmin` doc comment gives for /admin, applied here to
  * every JSON endpoint under /table (context, search, actions, notes, stream, end).
  */
 import { error } from '@sveltejs/kit';
 import { universeAccessBySlug, type UniverseAccess } from '@canonry/db';
-import { messages, type Locale } from '$lib/i18n';
-import { db } from '$lib/server/db';
+import { messages, type Locale } from '#lib/i18n/index.ts';
+import { db } from '#lib/server/db.ts';
 
 export interface TableAccess extends UniverseAccess {
 	userId: string;

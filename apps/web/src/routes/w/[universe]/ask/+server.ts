@@ -8,7 +8,7 @@
  * `sources` SSE event is emitted first here too, so a client that renders on event arrival
  * can never show an answer with nothing beside it, not even for one frame.
  */
-import { error, json } from '@sveltejs/kit';
+import { error } from '@sveltejs/kit';
 import { universeAccessBySlug } from '@canonry/db';
 import {
 	clampAskHistory,
@@ -18,10 +18,15 @@ import {
 	type AskHistoryTurn
 } from '@canonry/copilot';
 import { z } from 'zod';
-import { messages } from '$lib/i18n';
-import { db } from '$lib/server/db';
-import { identityGateway, modelFactory, queryEmbedderFor, vectorClient } from '$lib/server/copilot';
-import { recordTurnLoss } from '$lib/server/ask/turn-loss';
+import { messages } from '#lib/i18n/index.ts';
+import { db } from '#lib/server/db.ts';
+import {
+	identityGateway,
+	modelFactory,
+	queryEmbedderFor,
+	vectorClient
+} from '#lib/server/copilot.ts';
+import { recordTurnLoss } from '#lib/server/ask/turn-loss.ts';
 import type { RequestHandler } from './$types';
 
 const DETAIL_LEVELS: readonly AskDetailLevel[] = ['1_line', 'short', 'normal', 'detailed', 'full'];
@@ -164,7 +169,7 @@ export const POST: RequestHandler = async ({ request, params, locals }) => {
 					// issue #699: the same fact, filed server-side under an opaque id so the keep
 					// that follows can store it without the client being the one that says whether
 					// the answer was complete. `loss` above is what the panel paints now; this is
-					// what the record is written from. See `$lib/server/ask/turn-loss.ts`.
+					// what the record is written from. See `#lib/server/ask/turn-loss.ts`.
 					turnId: recordTurnLoss(locals.user!.id, result.loss)
 				});
 			} catch (err) {
@@ -188,4 +193,4 @@ export const POST: RequestHandler = async ({ request, params, locals }) => {
 };
 
 export const GET: RequestHandler = ({ locals }) =>
-	json({ error: messages(locals.locale).universe.ask.methodNotAllowed }, { status: 405 });
+	Response.json({ error: messages(locals.locale).universe.ask.methodNotAllowed }, { status: 405 });

@@ -7,7 +7,7 @@
  * branch, and it is a branch on one thing: whether `AI_GATEWAY_API_KEY` is present.
  *
  * Both directions are asserted here, and neither needs a real credential or a network call.
- * `$env/dynamic/private` is mocked because that is where the check reads from, and the
+ * `#lib/server/runtime-env.ts` (the declared `$app/env/private`) is mocked because that is where the check reads from, and the
  * embedding branch only has to be *chosen* to be proven: `createEmbeddingModel` builds a
  * gateway-routed model object without contacting anything, so a fake key is enough to prove
  * the wiring while spending nothing. A test that skipped itself without credentials would
@@ -34,7 +34,7 @@ const { gatewayEnv, embedderDeps } = vi.hoisted(() => ({
 	embedderDeps: [] as Array<{ operation?: string }>
 }));
 
-vi.mock('$env/dynamic/private', () => ({ env: gatewayEnv }));
+vi.mock('#lib/server/runtime-env.ts', () => ({ env: gatewayEnv }));
 
 /** Wraps `createGatewayEmbedder` rather than replacing it, so every other test in this file
  * runs against the real one and only the arguments become observable. Which `operation_price`

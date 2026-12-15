@@ -13,7 +13,7 @@
  * this also returns as `null` so callers keep their existing `{#if outcomeNote}` guard.
  */
 import { parseOutcomeNote, type OutcomeNoteOffenderReason } from '@canonry/import/outcome-note';
-import { messages, type Locale, type Messages } from '$lib/i18n';
+import { messages, type Locale, type Messages } from '#lib/i18n/index.ts';
 
 type OffenderReasonCatalogue = Messages['import']['outcomeNote']['offenderReason'];
 

@@ -5,9 +5,9 @@
 	 * that column's tab strip into five sections); each individual fact is closed on top of
 	 * that, and opening one is what tells `EntryProse` which span to highlight in the body.
 	 */
-	import { messages, type Locale } from '$lib/i18n';
-	import { EmptyState } from '$lib/components/ui/empty-state';
-	import { stripMentionSyntax } from '$lib/markdown';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
+	import { stripMentionSyntax } from '#lib/markdown.ts';
 	import type { AuthorKind } from '@canonry/db/schema';
 
 	export interface FactRow {

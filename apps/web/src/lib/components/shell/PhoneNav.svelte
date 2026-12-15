@@ -46,11 +46,11 @@
 	 */
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { messages, type Locale } from '$lib/i18n';
-	import { paletteState } from '$lib/components/palette/palette-state.svelte';
-	import { quickAskState } from '$lib/components/copilot/quick-ask-state.svelte';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { paletteState } from '#lib/components/palette/palette-state.svelte.ts';
+	import { quickAskState } from '#lib/components/copilot/quick-ask-state.svelte.ts';
 	import { measureDockElement, shellLayoutState } from './shell-layout-state.svelte';
-	import * as Sheet from '$lib/components/ui/sheet';
+	import * as Sheet from '#lib/components/ui/sheet/index.ts';
 	import MenuIcon from '@lucide/svelte/icons/menu';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import Sidebar from './Sidebar.svelte';
@@ -68,6 +68,10 @@
 		locale,
 		user,
 		quota
+
+		/** Issue #379, decision R4: threaded straight to the drawer's own `Sidebar`
+		 * mount below - see this file's own doc comment for why nothing else here
+		 * reads it. */
 	}: {
 		mode: 'universe' | 'account';
 		universeSlug: string | null;
@@ -76,9 +80,6 @@
 		recent: RecentEntity[];
 		entryCount: number;
 		proposalsPending: number;
-		/** Issue #379, decision R4: threaded straight to the drawer's own `Sidebar`
-		 * mount below - see this file's own doc comment for why nothing else here
-		 * reads it. */
 		setupItems: UniverseSetupItem[];
 		locale: Locale;
 		user: { id: string; name: string; email: string };
@@ -125,13 +126,13 @@
 					{
 						id: 'entries',
 						label: navT.entries,
-						href: resolve(`/w/${universeSlug}/entries`),
+						href: resolve(`w/${universeSlug}/entries`),
 						badge: null
 					},
 					{
 						id: 'proposals',
 						label: navT.proposals,
-						href: resolve(`/w/${universeSlug}/proposals`),
+						href: resolve(`w/${universeSlug}/proposals`),
 						badge: proposalsPending > 0 ? proposalsPending : null
 					}
 				]
@@ -180,7 +181,7 @@
 	</button>
 
 	<a
-		href={resolve('/settings')}
+		href={resolve('settings')}
 		class="flex size-11 shrink-0 items-center justify-center rounded-full bg-accent-bg text-label font-semibold text-accent-ink hover:brightness-95"
 		aria-label={t.accountLabel}
 	>

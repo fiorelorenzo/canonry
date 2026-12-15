@@ -12,12 +12,12 @@
  * too, which nothing here reads: the answer arrived token by token already.
  *
  * Nothing here writes anything. `keepAnswer` is the one call that does, and it posts the
- * `keepRequestSchema` shape from `$lib/server/ask/keep-request.ts` (#290): the universe,
+ * `keepRequestSchema` shape from `#lib/server/ask/keep-request.ts` (#290): the universe,
  * the account, the locale and the provider are all resolved server-side, so a caller
  * cannot set the guardrail 5 disclosure that ends up beside the record.
  */
 import { z } from 'zod';
-import type { KeepRequestSource } from '$lib/server/ask/keep-request';
+import type { KeepRequestSource } from '#lib/server/ask/keep-request.ts';
 
 export type AskDetailLevel = '1_line' | 'short' | 'normal' | 'detailed' | 'full';
 
@@ -291,7 +291,7 @@ export async function keepAnswer(args: {
 	/** Issue #699: the `turnId` this turn's own `done` event carried. The endpoint redeems it
 	 * for the loss it filed and writes that; a body without one keeps a record whose two
 	 * truncation columns stay null, meaning "we do not know". Deliberately not the loss
-	 * itself: see `$lib/server/ask/turn-loss.ts`. */
+	 * itself: see `#lib/server/ask/turn-loss.ts`. */
 	turnId?: string;
 }): Promise<string> {
 	const response = await fetch(`/w/${args.universeSlug}/ask/keep`, {

@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import type { MentionTarget } from '$lib/markdown';
+	import type { MentionTarget } from '#lib/markdown.ts';
 	import type { MediaGalleryData } from '../media/MediaGallery.svelte';
 
 	/** What the preview needs that the writing surface does not, passed straight through
@@ -80,7 +80,7 @@
 	import MediaGallery from '../media/MediaGallery.svelte';
 	import ImageWidthControl from './ImageWidthControl.svelte';
 	import EntryProseWithSecrets from '../players/EntryProseWithSecrets.svelte';
-	import { Segmented, type SegmentedOption } from '$lib/components/ui/segmented';
+	import { Segmented, type SegmentedOption } from '#lib/components/ui/segmented/index.ts';
 	import {
 		applyMentionSelection,
 		findActiveTrigger,
@@ -94,8 +94,8 @@
 		type MentionMenuKey,
 		type TextEdit
 	} from './editorState';
-	import { messages, type Locale } from '$lib/i18n';
-	import type { ImageWidthPercent } from '$lib/markdown';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import type { ImageWidthPercent } from '#lib/markdown.ts';
 	// `MentionTarget` is imported by the module block above, whose scope this one sees.
 
 	let {

@@ -17,11 +17,11 @@
  * players. Undefined rather than null when there is none, so an entry with no cover
  * answers exactly as it did before this field existed.
  */
-import { error, json } from '@sveltejs/kit';
+import { error } from '@sveltejs/kit';
 import { universeAccessBySlug } from '@canonry/db';
-import { db } from '$lib/server/db';
-import { mentionPreviewExcerpt } from '$lib/markdown';
-import type { MentionPreviewData } from '$lib/mentionPreview';
+import { db } from '#lib/server/db.ts';
+import { mentionPreviewExcerpt } from '#lib/markdown.ts';
+import type { MentionPreviewData } from '#lib/mentionPreview.ts';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async ({ params, locals }) => {
@@ -37,7 +37,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 	});
 	if (!row) error(404, `no entry named "${params.slug}"`);
 
-	return json({
+	return Response.json({
 		name: row.name,
 		type: row.type,
 		// Never `'gap'`: a revelation is something players do or do not have, and on this

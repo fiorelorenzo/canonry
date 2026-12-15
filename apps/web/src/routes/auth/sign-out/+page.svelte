@@ -5,13 +5,13 @@
 	 * exactly once client-side, which is the only place `authClient.signOut()` can run.
 	 */
 	import { onMount } from 'svelte';
-	import { goto, invalidateAll } from '$app/navigation';
+	import { goto, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { authClient } from '$lib/auth-client';
+	import { authClient } from '#lib/auth-client.ts';
 
 	onMount(async () => {
 		await authClient.signOut();
-		await invalidateAll();
+		await refreshAll();
 		await goto(resolve('/'));
 	});
 </script>

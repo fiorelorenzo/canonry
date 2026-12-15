@@ -21,7 +21,7 @@
 	 * it to 1ms rather than remove the state change outright.
 	 */
 	import { Switch as SwitchPrimitive } from 'bits-ui';
-	import { cn } from '$lib/utils/cn.js';
+	import { cn } from '#lib/utils/cn.js';
 
 	let {
 		ref = $bindable(null),

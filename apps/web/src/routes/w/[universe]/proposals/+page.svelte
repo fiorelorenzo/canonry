@@ -11,12 +11,12 @@
 	 * which is the whole point of "the inbox is the queue" (previously this page listed
 	 * every propagation plan, then every import job, in two separate lists).
 	 */
-	import { dateFormat, messages } from '$lib/i18n';
-	import { EmptyState } from '$lib/components/ui/empty-state';
-	import { Page } from '$lib/components/ui/page';
+	import { dateFormat, messages } from '#lib/i18n/index.ts';
+	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
+	import { Page } from '#lib/components/ui/page/index.ts';
 	import ProposalQueue, {
 		type ProposalGroupView
-	} from '$lib/components/proposals/ProposalQueue.svelte';
+	} from '#lib/components/proposals/ProposalQueue.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();

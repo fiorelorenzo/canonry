@@ -7,14 +7,14 @@
 	 * "no promise of consistency, no 'unlimited', no em dashes, and the Italian is
 	 * written as Italian rather than translated word for word"). `PropagationDemo` and
 	 * `NewsletterForm` need no `locale` prop: both read it from the URL path themselves
-	 * (`$lib/i18n`), so this file only supplies the copy that is unique to this page.
+	 * (`#lib/i18n.ts`), so this file only supplies the copy that is unique to this page.
 	 */
 	import { resolve } from '$app/paths';
-	import PropagationDemo from '$lib/components/PropagationDemo.svelte';
-	import { APP_SAMPLE_WORLD_URL, APP_SIGN_UP_URL } from '$lib/app';
-	import NewsletterForm from '$lib/components/NewsletterForm.svelte';
-	import InlineLink from '$lib/components/InlineLink.svelte';
-	import { OG_LOCALE } from '$lib/i18n';
+	import PropagationDemo from '#lib/components/PropagationDemo.svelte';
+	import { APP_SAMPLE_WORLD_URL, APP_SIGN_UP_URL } from '#lib/app.ts';
+	import NewsletterForm from '#lib/components/NewsletterForm.svelte';
+	import InlineLink from '#lib/components/InlineLink.svelte';
+	import { OG_LOCALE } from '#lib/i18n.ts';
 	import type { ActionData, PageData } from './$types';
 
 	let { form, data }: { form: ActionData; data: PageData } = $props();
@@ -68,7 +68,7 @@
 	     not the English original. -->
 	<p class="mt-3 border-t border-line pt-3 text-sm text-ink-2">
 		Esporta tutto il tuo mondo in markdown, quando vuoi, dalle Impostazioni.
-		<InlineLink href={resolve('/it/docs/export')}>
+		<InlineLink href={resolve('it/docs/export')}>
 			Cosa contiene il file, e cosa succede se disattivi l'AI &rarr;
 		</InlineLink>
 	</p>

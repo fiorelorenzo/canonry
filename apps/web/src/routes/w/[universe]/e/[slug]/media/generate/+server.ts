@@ -13,11 +13,11 @@
  *
  * Always the real Replicate provider - never a fake wired in behind a flag. Without a
  * REPLICATE_API_TOKEN this throws MissingReplicateEnvError rather than falling back to
- * anything; see $lib/server/media.ts's header and this package's own report for why that is
+ * anything; see #lib/server/media.ts's header and this package's own report for why that is
  * the honest behaviour. With one it really generates: #258 drove this endpoint end to end
  * against Replicate, and the 2560x1440 seedream-4 scene it returned is in that PR.
  */
-import { error, json } from '@sveltejs/kit';
+import { error } from '@sveltejs/kit';
 import { InsufficientCreditsError } from '@canonry/ai';
 import {
 	AiDisabledError,
@@ -29,15 +29,15 @@ import {
 	generateImages
 } from '@canonry/media';
 import type { EntityType } from '@canonry/db/schema';
-import { stripMentionSyntax } from '$lib/markdown';
-import { COVER_ASPECT_RATIO } from '$lib/components/media/cover-crop';
-import { messages } from '$lib/i18n';
+import { stripMentionSyntax } from '#lib/markdown.ts';
+import { COVER_ASPECT_RATIO } from '#lib/components/media/cover-crop.ts';
+import { messages } from '#lib/i18n/index.ts';
 import {
 	embeddingProviderFor,
 	imageProvider,
 	mediaStorage,
 	similarityDeps
-} from '$lib/server/media';
+} from '#lib/server/media.ts';
 import type { RequestHandler } from './$types';
 import { loadMediaContext, requireWriter } from '../_context.js';
 
@@ -126,7 +126,7 @@ export const POST: RequestHandler = async ({ request, params, locals }) => {
 			aspectRatio: coverAspectRatioFor(feature, context.entity.type)
 		});
 
-		return json({
+		return Response.json({
 			reusedFromCache: result.reusedFromCache,
 			model: { provider: result.model.provider, modelId: result.model.modelId },
 			assets: result.assets.map((asset) => ({

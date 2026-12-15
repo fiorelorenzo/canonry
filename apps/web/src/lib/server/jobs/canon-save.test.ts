@@ -4,7 +4,7 @@
  * this box has no `AI_GATEWAY_*` credentials, so this is the same seam
  * `packages/copilot/src/propagate.test.ts` and `audit.test.ts` already use for a live
  * model call, injected through the same `ModelFactory`/`GatewayWrapper` shape
- * `$lib/server/copilot.ts` wires to the real gateway in production.
+ * `#lib/server/copilot.ts` wires to the real gateway in production.
  *
  * Fixture mirrors `packages/copilot/src/audit.test.ts`'s own contradiction case (Aldric
  * Vane vs Cairnmouth, "who led the watch through the second freeze") on purpose: the same

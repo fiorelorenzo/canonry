@@ -34,9 +34,9 @@
 	 */
 	import { resolve } from '$app/paths';
 	import CircleHelpIcon from '@lucide/svelte/icons/circle-help';
-	import { dateFormat, messages, type Locale } from '$lib/i18n';
-	import * as Popover from '$lib/components/ui/popover';
-	import { InlineLink } from '$lib/components/ui/link';
+	import { dateFormat, messages, type Locale } from '#lib/i18n/index.ts';
+	import * as Popover from '#lib/components/ui/popover/index.ts';
+	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import type { ShellQuota } from './types';
 
 	let { quota, locale }: { quota: ShellQuota; locale: Locale } = $props();
@@ -56,7 +56,8 @@
 
 {#snippet popoverFooter()}
 	<p class="text-meta text-muted-foreground">{renewalText}</p>
-	<InlineLink href={resolve('/settings/billing')} class="text-label">
+
+	<InlineLink href={resolve('settings/billing')} class="text-label">
 		{accountMenuT.planAndCredits}
 	</InlineLink>
 {/snippet}

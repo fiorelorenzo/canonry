@@ -5,7 +5,7 @@
  * redirect that would otherwise announce the subtree's existence. Named actions on the
  * individual admin pages call the same function again - see that file's doc.
  */
-import { requireAdmin } from '$lib/server/admin';
+import { requireAdmin } from '#lib/server/admin.ts';
 import type { LayoutServerLoad } from './$types';
 
 export const load: LayoutServerLoad = (event) => {

@@ -41,7 +41,7 @@ import {
 	revelationLogForUniverse,
 	universeAccessBySlug
 } from '@canonry/db';
-import { db } from '$lib/server/db';
+import { db } from '#lib/server/db.ts';
 import type { PageServerLoad } from './$types';
 
 type RevealedRef = { slug: string; name: string; revealed: boolean };

@@ -7,8 +7,8 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { createWorkNode, universeAccessBySlug, workBySlug } from '@canonry/db';
 import type { WorkNodeKind } from '@canonry/db/schema';
-import { messages } from '$lib/i18n';
-import { db } from '$lib/server/db';
+import { messages } from '#lib/i18n/index.ts';
+import { db } from '#lib/server/db.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 const WORK_NODE_KINDS: WorkNodeKind[] = ['act', 'chapter', 'scene', 'encounter'];

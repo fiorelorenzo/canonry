@@ -25,9 +25,9 @@
 	 * universe mode never shows.
 	 */
 	import { resolve } from '$app/paths';
-	import { messages, type Locale } from '$lib/i18n';
-	import { isDismissKey } from '$lib/keys';
-	import { cn } from '$lib/utils/cn';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { isDismissKey } from '#lib/keys.ts';
+	import { cn } from '#lib/utils/cn.ts';
 	import type { UniverseSummary } from './types';
 
 	let {
@@ -120,7 +120,7 @@
 							     `routes/class-directive-conflict.test.ts` holds the inventory of this shape, and
 							     with this row exclusive it is empty. -->
 							<a
-								href={resolve(`/w/${universe.slug}`)}
+								href={resolve(`w/${universe.slug}`)}
 								class={cn(
 									'flex items-start gap-2 px-3 py-2',
 									universe.id === current?.id ? 'bg-accent-bg' : 'hover:bg-panel-2'
@@ -163,7 +163,7 @@
 						</li>
 						<li>
 							<a
-								href={resolve('/onboarding')}
+								href={resolve('onboarding')}
 								class="block px-3 py-2 text-body font-medium text-accent hover:bg-panel-2"
 								onclick={close}
 							>

@@ -38,15 +38,15 @@
 	 * default `{ message: string }`) hands back whatever it decided was safe to
 	 * expose for an *unexpected* exception - not necessarily translated, not
 	 * necessarily this reader's language, and not this page's job to parrot. The
-	 * catalogue (`errorPage`, `$lib/i18n`) is the only copy this page ever shows.
+	 * catalogue (`errorPage`, `#lib/i18n/index.ts`) is the only copy this page ever shows.
 	 */
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
-	import { DEFAULT_LOCALE, messages, type Locale } from '$lib/i18n';
-	import { Page } from '$lib/components/ui/page';
-	import { EmptyState } from '$lib/components/ui/empty-state';
-	import { Button } from '$lib/components/ui/button';
-	import { paletteState } from '$lib/components/palette/palette-state.svelte';
+	import { DEFAULT_LOCALE, messages, type Locale } from '#lib/i18n/index.ts';
+	import { Page } from '#lib/components/ui/page/index.ts';
+	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { paletteState } from '#lib/components/palette/palette-state.svelte.ts';
 
 	/** The fields this page reads off the merged `page.data` - the same narrowing
 	 * `AppShell.svelte`'s own `ShellPageData` does, and for the same reason: every
@@ -98,10 +98,11 @@
 					{#snippet action()}
 						<div class="flex flex-wrap justify-center gap-2">
 							{#if universeSlug}
-								<Button href={resolve(`/w/${universeSlug}`)} variant="secondary" size="sm">
+								<Button href={resolve(`w/${universeSlug}`)} variant="secondary" size="sm">
 									{t.worldHomeAction}
 								</Button>
-								<Button href={resolve(`/w/${universeSlug}/entries`)} variant="secondary" size="sm">
+
+								<Button href={resolve(`w/${universeSlug}/entries`)} variant="secondary" size="sm">
 									{t.entriesAction}
 								</Button>
 							{:else if isSignedIn}
@@ -130,7 +131,7 @@
 								{t.retryAction}
 							</Button>
 							{#if universeSlug}
-								<Button href={resolve(`/w/${universeSlug}`)} variant="secondary" size="sm">
+								<Button href={resolve(`w/${universeSlug}`)} variant="secondary" size="sm">
 									{t.worldHomeAction}
 								</Button>
 							{:else if isSignedIn}

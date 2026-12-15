@@ -26,8 +26,8 @@
 	 * and refocuses) - guarded to do nothing while `forceOpen` is true, which stays exactly
 	 * as un-closeable as this comment's first paragraph already says.
 	 */
-	import { messages, type Locale } from '$lib/i18n';
-	import { isDismissKey } from '$lib/keys';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { isDismissKey } from '#lib/keys.ts';
 	import type { EvidenceCaveat, EvidenceReason, EvidenceView } from './evidence';
 
 	let {

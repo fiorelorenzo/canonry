@@ -1,11 +1,11 @@
 /**
  * The exact sentence a visitor reads above the newsletter button, in each of the two
- * locales `NewsletterForm.svelte` renders (`$lib/i18n`) - the one piece of that form's
+ * locales `NewsletterForm.svelte` renders (`#lib/i18n.ts`) - the one piece of that form's
  * copy this repository can be asked to prove was shown, because
  * `waitlist_signup.consent_text` (migrations/0002_waitlist_consent.sql) stores this
  * exact string against every new signup. Shared between the client
  * (`NewsletterForm.svelte` renders it as the form's hint) and the server
- * (`$lib/server/waitlist.ts` records it) so the two can never drift: a copy edit here
+ * (`#lib/server/waitlist.ts` records it) so the two can never drift: a copy edit here
  * changes both what a visitor reads and what the database remembers they read, in the
  * same commit.
  *

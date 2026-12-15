@@ -31,9 +31,9 @@ import { fileURLToPath } from 'node:url';
 import { closeDb, createDb, eq, type Db } from '@canonry/db';
 import { user as userTable } from '@canonry/db/schema';
 import { isActionFailure, isRedirect, type Cookies } from '@sveltejs/kit';
-import { env } from '$env/dynamic/private';
-import { auth } from '$lib/server/auth';
-import { CREDENTIAL_QUERY_PARAMS } from '$lib/server/auth-forms';
+import { env } from '#lib/server/runtime-env.ts';
+import { auth } from '#lib/server/auth.ts';
+import { CREDENTIAL_QUERY_PARAMS } from '#lib/server/auth-forms.ts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { actions as signInActions, load as signInLoad } from './sign-in/+page.server.js';
 import { actions as signUpActions } from './sign-up/+page.server.js';
@@ -94,7 +94,12 @@ function formTags(template: string): { attrs: string; body: string }[] {
 		}
 		const close = source.indexOf('</form>', i);
 		const end = close === -1 ? source.length : close;
-		tags.push({ attrs: source.slice(open + '<form'.length, i), body: source.slice(i, end) });
+
+		tags.push({
+			attrs: source.slice(open + '<form'.length, i),
+			body: source.slice(i, end)
+		});
+
 		cursor = end + 1;
 	}
 }
@@ -175,7 +180,7 @@ function sentBack(written: Map<string, string>): Headers {
 
 describe('the no-JavaScript POST really signs somebody up (issue #262)', () => {
 	// The resolved value rather than a rebuilt one, so this connects to whatever database the
-	// actions under test connect to (`$lib/server/db.ts` reads the same module).
+	// actions under test connect to (`#lib/server/db.ts` reads the same module).
 	const email = `signup-262-${randomUUID().slice(0, 8)}@canonry.invalid`;
 	const password = `pw-${randomUUID()}`;
 	let db: Db;
@@ -198,10 +203,10 @@ describe('the no-JavaScript POST really signs somebody up (issue #262)', () => {
 			email,
 			password
 		});
-
 		const outcome: unknown = await Promise.resolve(signUpActions.signUp(event)).catch(
 			(err: unknown) => err
 		);
+
 		expect(isRedirect(outcome)).toBe(true);
 		if (!isRedirect(outcome)) return;
 		expect(outcome.status).toBe(303);
@@ -261,6 +266,7 @@ describe('an auth page refuses a URL that carries a credential (issue #262)', ()
 
 	it.each([
 		['http://localhost/auth/sign-in?password=hunter2', '/auth/sign-in'],
+
 		[
 			'http://localhost/auth/sign-in?email=gm%40canonry.invalid&password=hunter2',
 			'/auth/sign-in?email=gm%40canonry.invalid'

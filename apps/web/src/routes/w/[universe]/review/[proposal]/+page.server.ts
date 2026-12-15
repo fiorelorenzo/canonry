@@ -1,6 +1,6 @@
 /**
  * Issue #453 (U7): the read half of this route. `+server.ts` beside this file answers
- * `Accept: application/json` (`$lib/proposals/inline.ts`'s `fetchCandidate`, used by the
+ * `Accept: application/json` (`#lib/proposals/inline.ts`'s `fetchCandidate`, used by the
  * entry page, Ask and the Loremaster panel to review a proposal in place); a plain
  * browser navigation - `Accept: text/html`, what a click on a link produces - is
  * content-negotiated to this page instead, the same split `ask/+server.ts` already
@@ -14,7 +14,7 @@
  * read-only, reachable at the URL the id already pointed at.
  *
  * `reviewableProposalById` carries no outcome filter despite its name (see its own
- * comment in `$lib/server/proposals.ts`) - accepted, rejected and still-pending proposals
+ * comment in `#lib/server/proposals.ts`) - accepted, rejected and still-pending proposals
  * all resolve the same way, so a settled proposal needs no second query here.
  *
  * Issue #468: a candidate can also be `awaitingDiff` - `patch = {}`, C3's checklist gate,
@@ -25,9 +25,9 @@
  */
 import { error } from '@sveltejs/kit';
 import { priceOf, universeAccessBySlug } from '@canonry/db';
-import { messages } from '$lib/i18n';
-import { db } from '$lib/server/db';
-import { reviewableProposalById } from '$lib/server/proposals';
+import { messages } from '#lib/i18n/index.ts';
+import { db } from '#lib/server/db.ts';
+import { reviewableProposalById } from '#lib/server/proposals.ts';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ params, locals }) => {

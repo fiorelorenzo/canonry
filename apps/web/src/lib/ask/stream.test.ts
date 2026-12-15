@@ -8,14 +8,14 @@
  * side of a fetch, where a mismatch is a 400 in a browser rather than a type error here.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { keepRequestSchema } from '$lib/server/ask/keep-request';
+import { keepRequestSchema } from '#lib/server/ask/keep-request.ts';
 import {
 	consumeAskStream,
 	keepSourcePayload,
 	streamAsk,
 	type AskDone,
 	type AskSource
-} from '$lib/ask/stream';
+} from '#lib/ask/stream.ts';
 
 function streamOf(chunks: string[]): ReadableStream<Uint8Array> {
 	const encoder = new TextEncoder();

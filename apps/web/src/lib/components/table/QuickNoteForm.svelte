@@ -17,10 +17,10 @@
 	 * The whole surface is behind a client-side toggle, so there is no `<noscript>`
 	 * fallback here and nothing for one to post to.
 	 */
-	import { messages, type Locale } from '$lib/i18n';
-	import { Combobox } from '$lib/components/ui/combobox';
-	import { Textarea } from '$lib/components/ui/textarea';
-	import { Button } from '$lib/components/ui/button';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { Combobox } from '#lib/components/ui/combobox/index.ts';
+	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
 	import type { EntityRef } from './types';
 
 	let {

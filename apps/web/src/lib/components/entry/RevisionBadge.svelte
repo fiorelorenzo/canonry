@@ -4,8 +4,8 @@
 	 * copilot's own hue - that hue means "not yet accepted", and an accepted
 	 * revision from a month ago is exactly the thing this badge must never say that about.
 	 */
-	import { messages, type Locale } from '$lib/i18n';
-	import { Badge } from '$lib/components/ui/badge';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import type { AuthorKind } from '@canonry/db/schema';
 
 	let { kind, locale }: { kind: AuthorKind; locale: Locale } = $props();

@@ -44,9 +44,9 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it as test } from 'vitest';
-import { en } from '$lib/i18n/en.js';
-import { it as itMessages } from '$lib/i18n/it.js';
-import type { Messages } from '$lib/i18n/messages.js';
+import { en } from '#lib/i18n/en.js';
+import { it as itMessages } from '#lib/i18n/it.js';
+import type { Messages } from '#lib/i18n/messages.js';
 
 /** The two surfaces that paint a turn: the dock's panel and the notebook's row. */
 const SURFACES = {

@@ -4,9 +4,9 @@
  * "rejected outright" section: generation and insertion stay two steps everywhere, so
  * guardrail 6 never has to special-case a freshly generated image).
  */
-import { error, json } from '@sveltejs/kit';
+import { error } from '@sveltejs/kit';
 import { attachMediaAsset, mediaAssetById } from '@canonry/db';
-import { messages } from '$lib/i18n';
+import { messages } from '#lib/i18n/index.ts';
 import type { RequestHandler } from './$types';
 import { loadMediaContext, requireWriter } from '../_context.js';
 
@@ -29,7 +29,7 @@ export const POST: RequestHandler = async ({ request, params, locals }) => {
 
 	try {
 		const attached = await attachMediaAsset(context.conn, mediaAssetId, context.entity.id);
-		return json({ id: attached.id, entityId: attached.entityId });
+		return Response.json({ id: attached.id, entityId: attached.entityId });
 	} catch {
 		error(409, messages(locals.locale).entry.errors.alreadyAttached);
 	}

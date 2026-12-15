@@ -12,9 +12,9 @@
  */
 import { error, fail, redirect } from '@sveltejs/kit';
 import { deleteKeptConversation, getKeptConversation, universeAccessBySlug } from '@canonry/db';
-import { db } from '$lib/server/db';
-import { messages } from '$lib/i18n';
-import { toAskConversationView } from '$lib/ask/history';
+import { db } from '#lib/server/db.ts';
+import { messages } from '#lib/i18n/index.ts';
+import { toAskConversationView } from '#lib/ask/history.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ params, url, locals }) => {

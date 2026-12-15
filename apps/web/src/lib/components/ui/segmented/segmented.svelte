@@ -35,7 +35,7 @@
 	 * inherit `--font-sans`, which is the serif stack (routes/layout.css), and
 	 * `tabular-nums` keeps a segment from resizing when its label is a number.
 	 */
-	import { cn } from '$lib/utils/cn.js';
+	import { cn } from '#lib/utils/cn.js';
 
 	let {
 		name,

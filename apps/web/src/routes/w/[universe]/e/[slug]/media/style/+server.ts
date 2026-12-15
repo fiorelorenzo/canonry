@@ -7,10 +7,10 @@
  * entry"), not treated as "clear it back to null" - clearing back to inheriting the
  * universe style is a separate explicit action (DELETE).
  */
-import { error, json } from '@sveltejs/kit';
+import { error } from '@sveltejs/kit';
 import { eq } from '@canonry/db';
 import { entity } from '@canonry/db/schema';
-import { messages } from '$lib/i18n';
+import { messages } from '#lib/i18n/index.ts';
 import type { RequestHandler } from './$types';
 import { loadMediaContext, requireWriter } from '../_context.js';
 
@@ -28,7 +28,7 @@ export const POST: RequestHandler = async ({ request, params, locals }) => {
 		.update(entity)
 		.set({ imagePromptModifier: modifier })
 		.where(eq(entity.id, context.entity.id));
-	return json({ modifier });
+	return Response.json({ modifier });
 };
 
 /** Clears the override back to null, so the entry inherits the universe style again. */
@@ -40,5 +40,5 @@ export const DELETE: RequestHandler = async ({ params, locals }) => {
 		.update(entity)
 		.set({ imagePromptModifier: null })
 		.where(eq(entity.id, context.entity.id));
-	return json({ modifier: null });
+	return Response.json({ modifier: null });
 };

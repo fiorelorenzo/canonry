@@ -18,7 +18,7 @@ import { entity, proposal, revision, universe, universeMember, user } from '@can
 import { isHttpError } from '@sveltejs/kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { reviewableProposalsForEntity } from '$lib/server/proposals';
+import { reviewableProposalsForEntity } from '#lib/server/proposals.ts';
 import { GET, POST } from './+server.js';
 
 const DATABASE_URL =
@@ -26,7 +26,7 @@ const DATABASE_URL =
 	process.env.DATABASE_URL ??
 	'postgres://canonry:canonry@127.0.0.1:55432/canonry';
 // Same convention as publish-gate.test.ts and lib/server/players.test.ts: the handler calls
-// `$lib/server/db.ts`'s `db()` singleton, which reads `env.DATABASE_URL` with no fallback.
+// `#lib/server/db.ts`'s `db()` singleton, which reads `env.DATABASE_URL` with no fallback.
 process.env.DATABASE_URL ??= DATABASE_URL;
 
 function unique(prefix: string): string {

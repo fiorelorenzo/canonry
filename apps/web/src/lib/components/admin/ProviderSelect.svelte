@@ -7,7 +7,7 @@
 	 * gets its own tiny component instance, seeded once from the row's computed default
 	 * the same way entry/LanguageControl.svelte's `choice` seeds from its props.
 	 */
-	import * as Select from '$lib/components/ui/select';
+	import * as Select from '#lib/components/ui/select/index.ts';
 
 	let {
 		id,

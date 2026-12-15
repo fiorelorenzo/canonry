@@ -31,7 +31,7 @@
  *   figure - never a bold zero.
  */
 import type { ProposalTrigger } from '@canonry/db/schema';
-import type { PlanChargedElsewhereTrigger, PlanSpentTrigger } from '$lib/i18n/messages';
+import type { PlanChargedElsewhereTrigger, PlanSpentTrigger } from '#lib/i18n/messages.ts';
 
 export type PlanCreditsLine =
 	| { kind: 'perDiff' }

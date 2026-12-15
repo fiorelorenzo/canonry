@@ -7,7 +7,7 @@
  *
  * Runs against `TEST_DATABASE_URL` (never the shared dev database - see this repo's own
  * `TEST_DB_SUFFIX` convention), one uniquely-suffixed user row per test. Importing
- * `hooks.server.ts` pulls in `$lib/server/auth.ts`, which needs `BETTER_AUTH_SECRET` to
+ * `hooks.server.ts` pulls in `#lib/server/auth.ts`, which needs `BETTER_AUTH_SECRET` to
  * even load (issue #86) - `vite.config.ts` sets a throwaway one for every test worker,
  * so this file needs nothing beyond `TEST_DATABASE_URL` to run under a plain `pnpm test`.
  */

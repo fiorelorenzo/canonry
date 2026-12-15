@@ -27,7 +27,7 @@
  * of the five tables `/admin/metrics` draws overflow at 390 and 768 with zero focusable
  * descendants, so a pointer could drag them and a keyboard could not reach them at all
  * (axe `scrollable-region-focusable`, `serious`, WCAG 2.1.1). `keyboardScrollable`
- * (`$lib/utils/keyboard-scrollable.ts`) is the one implementation, so the rule here is
+ * (`#lib/utils/keyboard-scrollable.ts`) is the one implementation, so the rule here is
  * that the element declaring the scroll also applies that action.
  *
  * The two exceptions are listed rather than inferred, and the polarity matters: the

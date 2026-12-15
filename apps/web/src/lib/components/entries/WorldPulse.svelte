@@ -28,7 +28,7 @@
 	 * G2 needs nothing here: `html { font-variant-numeric: tabular-nums }` in layout.css
 	 * already makes every figure in the app tabular, and the serif is the body face.
 	 */
-	import { dateFormat, type Locale, type Messages } from '$lib/i18n';
+	import { dateFormat, type Locale, type Messages } from '#lib/i18n/index.ts';
 	import { PULSE_WEEKS, type WorldPulse } from './world-pulse';
 
 	let {

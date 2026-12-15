@@ -8,12 +8,12 @@
 	 */
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
-	import AuthShell from '$lib/components/auth/AuthShell.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
-	import { InlineLink } from '$lib/components/ui/link';
-	import { messages } from '$lib/i18n';
+	import AuthShell from '#lib/components/auth/AuthShell.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import { InlineLink } from '#lib/components/ui/link/index.ts';
+	import { messages } from '#lib/i18n/index.ts';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -59,6 +59,6 @@
 	{/if}
 
 	<p class="mt-4 text-center text-body text-ink-2">
-		<InlineLink href={resolve('/auth/sign-in')}>{t.backToSignIn}</InlineLink>
+		<InlineLink href={resolve('auth/sign-in')}>{t.backToSignIn}</InlineLink>
 	</p>
 </AuthShell>

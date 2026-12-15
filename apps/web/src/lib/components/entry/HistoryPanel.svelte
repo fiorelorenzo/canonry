@@ -24,9 +24,9 @@
 	 * that produced this revision was decided.
 	 */
 	import { resolve } from '$app/paths';
-	import { dateFormat, messages, type Locale } from '$lib/i18n';
-	import { EmptyState } from '$lib/components/ui/empty-state';
-	import { InlineLink } from '$lib/components/ui/link';
+	import { dateFormat, messages, type Locale } from '#lib/i18n/index.ts';
+	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
+	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import type { AuthorKind } from '@canonry/db/schema';
 	import RevisionBadge from './RevisionBadge.svelte';
 
@@ -53,7 +53,12 @@
 		revisions,
 		universeSlug,
 		locale
-	}: { revisions: RevisionRow[]; universeSlug: string; locale: Locale } = $props();
+	}: {
+		revisions: RevisionRow[];
+		universeSlug: string;
+		locale: Locale;
+	} = $props();
+
 	let t = $derived(messages(locale));
 
 	function asDate(value: string | Date): Date {
@@ -119,7 +124,7 @@
 							</div>
 							{#if revision.proposalId}
 								<InlineLink
-									href={resolve(`/w/${universeSlug}/review/${revision.proposalId}`)}
+									href={resolve(`w/${universeSlug}/review/${revision.proposalId}`)}
 									class="mt-0.5 inline-block text-label"
 								>
 									{t.entry.history.proposalLink}

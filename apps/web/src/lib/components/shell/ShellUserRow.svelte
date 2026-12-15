@@ -26,15 +26,15 @@
 	 * reading it directly rather than threading one more prop through Sidebar for a
 	 * value already resolved once in `routes/+layout.server.ts`.
 	 */
-	import { goto, invalidateAll } from '$app/navigation';
+	import { goto, refreshAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { enhance } from '$app/forms';
-	import { authClient } from '$lib/auth-client';
-	import { LOCALE_NAMES, LOCALES, messages, type Locale } from '$lib/i18n';
-	import type { ThemePreference } from '$lib/theme';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import { cn } from '$lib/utils/cn.js';
+	import { authClient } from '#lib/auth-client.ts';
+	import { LOCALE_NAMES, LOCALES, messages, type Locale } from '#lib/i18n/index.ts';
+	import type { ThemePreference } from '#lib/theme.ts';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import { cn } from '#lib/utils/cn.js';
 	import type { ShellQuota } from './types';
 
 	let {
@@ -42,14 +42,15 @@
 		locale,
 		quota,
 		universeSlug
-	}: {
-		user: { name: string; email: string };
-		locale: Locale;
-		quota: ShellQuota | null;
+
 		/** Null in account mode (no universe selected): the kept-answers row below is
 		 * universe-scoped (#290's `ask/kept` table has no account-wide view) and simply
 		 * does not render there, the same way `Sidebar.svelte`'s own primary nav swaps
 		 * to `ACCOUNT_NAV_ITEMS` when this is null. */
+	}: {
+		user: { name: string; email: string };
+		locale: Locale;
+		quota: ShellQuota | null;
 		universeSlug: string | null;
 	} = $props();
 
@@ -72,6 +73,7 @@
 			system: settingsT.appearance.system
 		}[pageData.themePreference]
 	);
+
 	// The included quota, not the warm budget: F2 counts them separately and the footer meter
 	// above already shows both, so the one number this row can afford is the one a GM means
 	// when they ask what is left. I5's own mock draws it as the included pair.
@@ -86,7 +88,7 @@
 	async function signOut() {
 		signingOut = true;
 		await authClient.signOut();
-		await invalidateAll();
+		await refreshAll();
 		signingOut = false;
 		await goto(resolve('/'));
 	}
@@ -107,7 +109,7 @@
 <form
 	id={localeFormId}
 	method="POST"
-	action={resolve('/settings/language')}
+	action={resolve('settings/language')}
 	class="hidden"
 	use:enhance={() => {
 		switchingLocale = true;
@@ -134,7 +136,7 @@
 
 		<DropdownMenu.Item>
 			{#snippet child({ props })}
-				<a href={resolve('/settings/account')} {...props}>{t.accountMenu.account}</a>
+				<a href={resolve('settings/account')} {...props}>{t.accountMenu.account}</a>
 			{/snippet}
 		</DropdownMenu.Item>
 
@@ -169,7 +171,7 @@
 
 		<DropdownMenu.Item>
 			{#snippet child({ props })}
-				<a href={resolve('/settings/appearance')} {...props}>
+				<a href={resolve('settings/appearance')} {...props}>
 					{t.accountMenu.appearance}
 					<span class="ml-auto text-label text-muted">{themeLabel}</span>
 				</a>
@@ -178,13 +180,13 @@
 
 		<DropdownMenu.Item>
 			{#snippet child({ props })}
-				<a href={resolve('/settings/keys')} {...props}>{t.accountMenu.modelKeys}</a>
+				<a href={resolve('settings/keys')} {...props}>{t.accountMenu.modelKeys}</a>
 			{/snippet}
 		</DropdownMenu.Item>
 
 		<DropdownMenu.Item>
 			{#snippet child({ props })}
-				<a href={resolve('/settings/billing')} {...props}>
+				<a href={resolve('settings/billing')} {...props}>
 					{t.accountMenu.planAndCredits}
 					{#if creditsLabel}
 						<span class="ml-auto text-label text-muted">{creditsLabel}</span>
@@ -195,7 +197,7 @@
 
 		<DropdownMenu.Item>
 			{#snippet child({ props })}
-				<a href={resolve('/settings/export')} {...props}>{t.accountMenu.export}</a>
+				<a href={resolve('settings/export')} {...props}>{t.accountMenu.export}</a>
 			{/snippet}
 		</DropdownMenu.Item>
 
@@ -203,9 +205,7 @@
 			<DropdownMenu.Separator />
 			<DropdownMenu.Item>
 				{#snippet child({ props })}
-					<a href={resolve(`/w/${universeSlug}/ask`)} {...props}>
-						{askT.keep.historyLink}
-					</a>
+					<a href={resolve(`w/${universeSlug}/ask`)} {...props}>{askT.keep.historyLink}</a>
 				{/snippet}
 			</DropdownMenu.Item>
 		{/if}
@@ -214,12 +214,12 @@
 
 		<DropdownMenu.Item>
 			{#snippet child({ props })}
-				<a href={resolve('/docs')} {...props}>{messages(locale).auth.footer.docs}</a>
+				<a href={resolve('docs')} {...props}>{messages(locale).auth.footer.docs}</a>
 			{/snippet}
 		</DropdownMenu.Item>
 		<DropdownMenu.Item>
 			{#snippet child({ props })}
-				<a href={resolve('/privacy')} {...props}>{messages(locale).auth.footer.privacy}</a>
+				<a href={resolve('privacy')} {...props}>{messages(locale).auth.footer.privacy}</a>
 			{/snippet}
 		</DropdownMenu.Item>
 

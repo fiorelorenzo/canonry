@@ -1,23 +1,7 @@
-<!--
-	Issue #791: the players page used to open on a boxed card - a heading repeating
-	"the players' wiki", the address on its own line, a button, a share sentence, all
-	inside a bordered panel with 20px of padding on every side. That much chrome for
-	one address and one link read as a form, not a page. This row says the same three
-	things (the address, the one action, the one sentence of context) at the weight
-	they actually carry: the address is copyable chrome, not prose, so it is a pill
-	with a copy affordance rather than a paragraph in `font-mono`; the action is a
-	button beside it, not below it; the share sentence is a single quiet line, not a
-	second paragraph in the same box.
-
-	Guardrail 6 stays untouched by construction - this row still only reads the
-	address and opens it in a new tab. No invitation exists anywhere in the product
-	(the doc comment on `+page.server.ts` says so), so `invitationsNotice` still says
-	that in one sentence rather than the row growing a button that writes nothing.
--->
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { Button } from '$lib/components/ui/button';
-	import { messages, type Locale } from '$lib/i18n';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import CopyIcon from '@lucide/svelte/icons/copy';
 	import CheckIcon from '@lucide/svelte/icons/check';
@@ -25,7 +9,7 @@
 	let { universeSlug, locale }: { universeSlug: string; locale: Locale } = $props();
 
 	let t = $derived(messages(locale).universe.players);
-	let wikiPath = $derived(resolve(`/p/${universeSlug}`));
+	let wikiPath = $derived(resolve(`p/${universeSlug}`));
 
 	let copied = $state(false);
 	let copyResetTimer: ReturnType<typeof setTimeout> | undefined;
@@ -46,6 +30,23 @@
 		}, 2000);
 	}
 </script>
+
+<!--
+	Issue #791: the players page used to open on a boxed card - a heading repeating
+	"the players' wiki", the address on its own line, a button, a share sentence, all
+	inside a bordered panel with 20px of padding on every side. That much chrome for
+	one address and one link read as a form, not a page. This row says the same three
+	things (the address, the one action, the one sentence of context) at the weight
+	they actually carry: the address is copyable chrome, not prose, so it is a pill
+	with a copy affordance rather than a paragraph in `font-mono`; the action is a
+	button beside it, not below it; the share sentence is a single quiet line, not a
+	second paragraph in the same box.
+
+	Guardrail 6 stays untouched by construction - this row still only reads the
+	address and opens it in a new tab. No invitation exists anywhere in the product
+	(the doc comment on `+page.server.ts` says so), so `invitationsNotice` still says
+	that in one sentence rather than the row growing a button that writes nothing.
+-->
 
 <div
 	class="flex flex-col gap-1.5 border-b border-line pb-6"

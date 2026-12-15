@@ -28,9 +28,9 @@ import {
 	queryLore,
 	type QdrantClient
 } from '@canonry/vector';
-import { messages, type Locale } from '$lib/i18n';
-import { stripMentionSyntax } from '$lib/markdown';
-import type { FastLaneHit } from '$lib/components/table/types';
+import { messages, type Locale } from '#lib/i18n/index.ts';
+import { stripMentionSyntax } from '#lib/markdown.ts';
+import type { FastLaneHit } from '#lib/components/table/types.ts';
 
 export type SearchResult =
 	| { lane: 'instant'; hits: EntitySearchHit[] }

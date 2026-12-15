@@ -4,8 +4,8 @@
  * (root `+layout.server.ts` already parsed the cookie for the request).
  */
 import { fail } from '@sveltejs/kit';
-import { messages } from '$lib/i18n';
-import { isThemePreference, THEME_COOKIE } from '$lib/theme';
+import { messages } from '#lib/i18n/index.ts';
+import { isThemePreference, THEME_COOKIE } from '#lib/theme.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 const ONE_YEAR_SECONDS = 60 * 60 * 24 * 365;

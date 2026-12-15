@@ -16,7 +16,7 @@
 	 */
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
-	import { messages, type Locale } from '$lib/i18n';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
 
 	interface NavPageData {
 		locale: Locale;
@@ -25,12 +25,15 @@
 	const t = $derived(messages(locale).settings);
 
 	const ITEMS = $derived([
-		{ href: resolve('/settings/account'), label: t.account.title },
-		{ href: resolve('/settings/language'), label: t.language.title },
-		{ href: resolve('/settings/appearance'), label: t.appearance.title },
-		{ href: resolve('/settings/keys'), label: t.keys.title },
-		{ href: resolve('/settings/billing'), label: t.billing.title },
-		{ href: resolve('/settings/export'), label: t.export.title }
+		{ href: resolve('settings/account'), label: t.account.title },
+		{ href: resolve('settings/language'), label: t.language.title },
+		{
+			href: resolve('settings/appearance'),
+			label: t.appearance.title
+		},
+		{ href: resolve('settings/keys'), label: t.keys.title },
+		{ href: resolve('settings/billing'), label: t.billing.title },
+		{ href: resolve('settings/export'), label: t.export.title }
 	]);
 </script>
 

@@ -12,7 +12,7 @@
  * loss under an opaque id as the stream ends, sends only that id on the `done` event, and
  * the keep endpoint redeems it. The body carries the id and never the verdict.
  *
- * Process-local, like `$lib/server/table-stream.ts` and for the same reason it states:
+ * Process-local, like `#lib/server/table-stream.ts` and for the same reason it states:
  * SPEC.md §12 runs one web container per stack, so there is no cross-process handoff to
  * solve. The failure mode when an entry is missing anyway - a restart between the answer
  * and the keep, a TTL expiry, a browser that sat on the tab for an hour - is not a wrong
@@ -46,7 +46,7 @@ interface Entry {
 	at: number;
 }
 
-/** Generous next to the seconds a keep actually takes (`$lib/ask/stream.ts` posts it as
+/** Generous next to the seconds a keep actually takes (`#lib/ask/stream.ts` posts it as
  * soon as the stream closes), and short enough that a tab left open all afternoon does not
  * keep a claim about a turn alive long past the point anyone would recognise it. */
 const TTL_MS = 10 * 60 * 1000;

@@ -10,14 +10,14 @@ import { randomUUID } from 'node:crypto';
 import { closeDb, createDb, eq, isNull, type Db } from '@canonry/db';
 import { imageStyle, universe, universeMember, user } from '@canonry/db/schema';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { UniverseSetupItem } from '$lib/server/universe-setup';
+import type { UniverseSetupItem } from '#lib/server/universe-setup.ts';
 import { actions, load } from './+page.server.js';
 
 const DATABASE_URL =
 	process.env.TEST_DATABASE_URL ??
 	process.env.DATABASE_URL ??
 	'postgres://canonry:canonry@127.0.0.1:55432/canonry';
-// `$lib/server/db.ts`'s `db()` singleton, which the actions under test call, reads
+// `#lib/server/db.ts`'s `db()` singleton, which the actions under test call, reads
 // `env.DATABASE_URL` with no fallback of its own - same convention as every other
 // integration test in this file's own directory tree.
 process.env.DATABASE_URL ??= DATABASE_URL;

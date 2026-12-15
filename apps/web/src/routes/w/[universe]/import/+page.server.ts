@@ -5,7 +5,7 @@
  * and what starting it would cost, and "Start import" is the only button that spends
  * anything. `/onboarding/import` still runs its own upload -> confirm -> estimate steps for
  * a universe being created and was left alone (out of #790's scope) - this route diverged
- * from it here, though both still call the same `$lib/server/onboarding` helpers rather than
+ * from it here, though both still call the same `#lib/server/onboarding.ts` helpers rather than
  * a second uploader, and both still read `import.upload.*`/`import.existing.*` for the parts
  * that stayed identical (the accepted-format copy, the no-live-model notice).
  *
@@ -30,8 +30,13 @@ import {
 	UPLOAD_ACCEPT_ATTRIBUTE,
 	type SourceReader
 } from '@canonry/import';
-import { messages, type DetectedDetail, type DetectedNotice, type Locale } from '$lib/i18n';
-import { db } from '$lib/server/db';
+import {
+	messages,
+	type DetectedDetail,
+	type DetectedNotice,
+	type Locale
+} from '#lib/i18n/index.ts';
+import { db } from '#lib/server/db.ts';
 import {
 	admitAndCreateImportJob,
 	deriveJobBudget,
@@ -51,7 +56,7 @@ import {
 	storeUpload,
 	tempUploadPath,
 	type KnownPlaybookId
-} from '$lib/server/onboarding';
+} from '#lib/server/onboarding.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 async function requireMembership(

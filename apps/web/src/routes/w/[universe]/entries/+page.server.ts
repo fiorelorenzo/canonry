@@ -29,16 +29,16 @@ import {
 	entityCountsByType,
 	universeAccessBySlug
 } from '@canonry/db';
-import { db } from '$lib/server/db';
-import { scheduleEntityIndexJob } from '$lib/server/jobs';
-import { messages } from '$lib/i18n';
-import { stripMentionSyntax } from '$lib/markdown';
+import { db } from '#lib/server/db.ts';
+import { scheduleEntityIndexJob } from '#lib/server/jobs/index.ts';
+import { messages } from '#lib/i18n/index.ts';
+import { stripMentionSyntax } from '#lib/markdown.ts';
 import {
 	isBrowsableType,
 	PAGE_SIZE,
 	pageWindow,
 	parseBrowseParams
-} from '$lib/components/entries/browse-params';
+} from '#lib/components/entries/browse-params.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ parent, url, locals }) => {

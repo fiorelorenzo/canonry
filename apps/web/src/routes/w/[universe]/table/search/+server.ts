@@ -5,11 +5,10 @@
  * differently for an instant hit versus a fast-lane one and never claim a vector match is
  * an exact name.
  */
-import { json } from '@sveltejs/kit';
 import { instantSearch, fastLaneSearch } from '../_server/search.js';
 import { tableGatewayCredentials, tableVectorClient } from '../_server/deps.js';
 import { requireTableAccess } from '../_server/guard.js';
-import { db } from '$lib/server/db';
+import { db } from '#lib/server/db.ts';
 import type { EntityType } from '@canonry/db/schema';
 import type { RequestHandler } from './$types';
 
@@ -37,7 +36,7 @@ export const GET: RequestHandler = async (event) => {
 	const instantElapsedMs = Math.round((performance.now() - start) * 100) / 100;
 
 	if (instant.length > 0 || q.trim().length === 0) {
-		return json({ lane: 'instant', hits: instant, elapsedMs: instantElapsedMs });
+		return Response.json({ lane: 'instant', hits: instant, elapsedMs: instantElapsedMs });
 	}
 
 	const fastStart = performance.now();
@@ -54,5 +53,5 @@ export const GET: RequestHandler = async (event) => {
 	);
 	const fastElapsedMs = Math.round((performance.now() - fastStart) * 100) / 100;
 
-	return json({ ...fast, instantElapsedMs, fastElapsedMs });
+	return Response.json({ ...fast, instantElapsedMs, fastElapsedMs });
 };

@@ -32,11 +32,11 @@
  *   gets none: a filter this file re-derived is a filter this file could get wrong, and
  *   `p/leak.test.ts` is what would have to catch it if it ever did.
  */
-import { error, json } from '@sveltejs/kit';
-import { db } from '$lib/server/db';
-import { mentionPreviewExcerpt } from '$lib/markdown';
-import type { MentionPreviewData } from '$lib/mentionPreview';
-import { loadPublicEntity, loadPublicUniverse } from '$lib/server/players';
+import { error } from '@sveltejs/kit';
+import { db } from '#lib/server/db.ts';
+import { mentionPreviewExcerpt } from '#lib/markdown.ts';
+import type { MentionPreviewData } from '#lib/mentionPreview.ts';
+import { loadPublicEntity, loadPublicUniverse } from '#lib/server/players.ts';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async ({ params }) => {
@@ -49,7 +49,7 @@ export const GET: RequestHandler = async ({ params }) => {
 
 	const { entity } = found;
 	if (entity.status === 'gap') {
-		return json({
+		return Response.json({
 			name: entity.name,
 			type: entity.type,
 			status: 'gap',
@@ -57,7 +57,7 @@ export const GET: RequestHandler = async ({ params }) => {
 		} satisfies MentionPreviewData);
 	}
 
-	return json({
+	return Response.json({
 		name: entity.name,
 		type: entity.type,
 		status: 'full',

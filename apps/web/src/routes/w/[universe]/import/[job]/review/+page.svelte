@@ -14,18 +14,18 @@
 	 * so the newly-mounted queue always starts from real, current database state rather
 	 * than whatever was true when this page first loaded.
 	 */
-	import { invalidateAll } from '$app/navigation';
+	import { refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { messages } from '$lib/i18n';
-	import { Page } from '$lib/components/ui/page';
-	import { renderOutcomeNote } from '$lib/import/outcome-note';
-	import { EmptyState } from '$lib/components/ui/empty-state';
-	import { Button } from '$lib/components/ui/button';
-	import { InlineLink } from '$lib/components/ui/link';
+	import { messages } from '#lib/i18n/index.ts';
+	import { Page } from '#lib/components/ui/page/index.ts';
+	import { renderOutcomeNote } from '#lib/import/outcome-note.ts';
+	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import ProposalQueue, {
 		type ProposalGroupView
-	} from '$lib/components/proposals/ProposalQueue.svelte';
-	import TypeFilterChips from '$lib/components/proposals/TypeFilterChips.svelte';
+	} from '#lib/components/proposals/ProposalQueue.svelte';
+	import TypeFilterChips from '#lib/components/proposals/TypeFilterChips.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -40,7 +40,7 @@
 
 	let isRunning = $derived(RUNNING_STATUSES.has(data.job.status));
 	// Issue #790: the running banner's progress bar - `documentsSettled` is the
-	// checkpoint's own count (`$lib/server/proposals.ts`'s load, via
+	// checkpoint's own count (`#lib/server/proposals.ts`'s load, via
 	// `importJobDocumentsSettled`), never guessed from the proposal list, since a
 	// document can finish with zero proposals.
 	let progressPercent = $derived(
@@ -48,6 +48,7 @@
 			? Math.min(100, Math.round((data.job.documentsSettled / data.job.documentCount) * 100))
 			: 0
 	);
+
 	let filteredCandidates = $derived(
 		selectedType === null
 			? data.candidates
@@ -76,13 +77,13 @@
 	// it would show outcomes as they were when this page first opened.
 	async function selectFilter(type: string | null): Promise<void> {
 		switchingFilter = true;
-		await invalidateAll();
+		await refreshAll();
 		selectedType = type;
 		switchingFilter = false;
 	}
 
 	function refreshNow(): void {
-		void invalidateAll();
+		void refreshAll();
 	}
 
 	// D2 = B: "live feed of proposals, so review starts before the import ends" - while
@@ -94,7 +95,7 @@
 		// Issue #790: tightened from 4s to 1.5s - the progress bar and the per-document
 		// count only read as live at an interval short enough that the GM never has to
 		// wonder whether the page is still polling at all.
-		const interval = setInterval(() => void invalidateAll(), 1500);
+		const interval = setInterval(() => void refreshAll(), 1500);
 		return () => clearInterval(interval);
 	});
 </script>
@@ -104,10 +105,12 @@
 <Page width="working" title={t.heading(data.job.playbook)}>
 	<div class="px-6 py-8">
 		<p class="mb-2 text-label text-muted">
-			<a class="hover:underline" href={resolve(`/w/${data.universe.slug}/proposals`)}>
+			<a class="hover:underline" href={resolve(`w/${data.universe.slug}/proposals`)}>
 				{t.breadcrumbProposals}
 			</a>
-			/ <span class="text-ink-2">{t.breadcrumbCurrent}</span>
+
+			/
+			<span class="text-ink-2">{t.breadcrumbCurrent}</span>
 		</p>
 
 		{#if isRunning}
@@ -170,7 +173,7 @@
 				<ul class="mt-3 flex flex-col gap-1.5">
 					{#each data.missingFromSource as item (item.id)}
 						<li>
-							<InlineLink href={resolve(`/w/${data.universe.slug}/e/${item.slug}`)}>
+							<InlineLink href={resolve(`w/${data.universe.slug}/e/${item.slug}`)}>
 								{item.name}
 							</InlineLink>
 							<span

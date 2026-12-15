@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { Button } from '$lib/components/ui/button';
-	import { EmptyState } from '$lib/components/ui/empty-state';
-	import { messages } from '$lib/i18n';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
+	import { messages } from '#lib/i18n/index.ts';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -31,7 +31,8 @@
 				class="flex items-center justify-between rounded-lg border border-line bg-panel px-4 py-3"
 			>
 				<span class="font-semibold text-ink">{universe.name}</span>
-				<Button href={resolve(`/settings/export/${universe.slug}`)} variant="secondary" size="sm">
+
+				<Button href={resolve(`settings/export/${universe.slug}`)} variant="secondary" size="sm">
 					{t.export.downloadButton}
 				</Button>
 			</li>

@@ -5,10 +5,9 @@
  * and the response carries the server-measured elapsed time so the client renders the real
  * number rather than a promise about it (decision E2 rejects any promised timing).
  */
-import { json } from '@sveltejs/kit';
 import { declareContextAndPin } from '@canonry/warm';
-import { db } from '$lib/server/db';
-import { publishTableEvent } from '$lib/server/table-stream';
+import { db } from '#lib/server/db.ts';
+import { publishTableEvent } from '#lib/server/table-stream.ts';
 import { requireTableAccess } from '../_server/guard.js';
 import { pinCardsFor } from '../_server/pin-cards.js';
 import type { RequestHandler } from './$types';
@@ -60,5 +59,5 @@ export const POST: RequestHandler = async (event) => {
 
 	publishTableEvent(access.universe.id, 'context', payload);
 
-	return json(payload);
+	return Response.json(payload);
 };

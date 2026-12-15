@@ -1,7 +1,7 @@
 /**
  * Issue #379, decision R4 (DECISIONS.md "Round thirteen"): the shell row's own count,
  * read straight off `+layout.server.ts`'s `load` - not `universeSetupItems()` in
- * isolation (that function's own contract is `$lib/server/universe-setup.test.ts`'s
+ * isolation (that function's own contract is `#lib/server/universe-setup.test.ts`'s
  * job), but the wiring that turns a real universe row into what the sidebar actually
  * receives. `p/leak.test.ts` covers the player-wiki layout separately; this file is
  * the GM shell's own `/w/[universe]/+layout.server.ts`.
@@ -10,7 +10,7 @@ import { randomUUID } from 'node:crypto';
 import { closeDb, createDb, eq, upsertUniverseNarrationStyle, type Db } from '@canonry/db';
 import { imageStyle, universe, user } from '@canonry/db/schema';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { UniverseSetupItem } from '$lib/server/universe-setup';
+import type { UniverseSetupItem } from '#lib/server/universe-setup.ts';
 import { load } from './+layout.server.js';
 
 const DATABASE_URL =

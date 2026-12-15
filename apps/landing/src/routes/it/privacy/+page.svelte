@@ -2,7 +2,7 @@
 	/**
 	 * Issue #11: la versione italiana della pagina privacy - stessa struttura di
 	 * `../../privacy/+page.svelte`, stesse verifiche contro `migrations/0001`,
-	 * `migrations/0002`, `$lib/consent.ts` e `$lib/server/waitlist.ts`, ogni frase
+	 * `migrations/0002`, `#lib/consent.ts` e `#lib/server/waitlist.ts`, ogni frase
 	 * scritta in italiano invece che tradotta parola per parola (AGENTS.md: "the
 	 * Italian is written as Italian rather than translated word for word").
 	 *
@@ -12,9 +12,9 @@
 	 * silenzio in questa nuova - vedi "A cosa serve" qui sotto.
 	 */
 	import { resolve } from '$app/paths';
-	import { APP_PRIVACY_URL } from '$lib/app';
-	import InlineLink from '$lib/components/InlineLink.svelte';
-	import { OG_LOCALE } from '$lib/i18n';
+	import { APP_PRIVACY_URL } from '#lib/app.ts';
+	import InlineLink from '#lib/components/InlineLink.svelte';
+	import { OG_LOCALE } from '#lib/i18n.ts';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -53,7 +53,7 @@
 
 <main id="main" class="mx-auto max-w-2xl px-6 pt-6 pb-16">
 	<p class="text-sm text-ink-2">
-		<a href={resolve('/it')} class="text-accent hover:underline">&larr; Indietro</a>
+		<a href={resolve('it')} class="text-accent hover:underline">&larr; Indietro</a>
 	</p>
 	<h1 class="mt-2 text-2xl font-semibold text-ink">Privacy</h1>
 
@@ -120,7 +120,7 @@
 	<p class="mt-8 text-xs text-muted">
 		Questa pagina descrive la newsletter esattamente come la definiscono oggi
 		`migrations/0001_waitlist_signup.sql`, `migrations/0002_waitlist_consent.sql`,
-		`migrations/0003_launch_notification.sql`, `$lib/consent.ts` e `$lib/server/waitlist.ts`. Se
+		`migrations/0003_launch_notification.sql`, `#lib/consent.ts` e `#lib/server/waitlist.ts`. Se
 		cambia, cambia anche questa pagina.
 	</p>
 </main>

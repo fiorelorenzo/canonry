@@ -1,3 +1,22 @@
+<script lang="ts">
+	import { resolve } from '$app/paths';
+	import { InlineLink } from '#lib/components/ui/link/index.ts';
+	import type { PublicRelationRow } from '@canonry/db';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
+
+	let {
+		relations,
+		universeSlug,
+		locale
+	}: {
+		relations: PublicRelationRow[];
+		universeSlug: string;
+		locale: Locale;
+	} = $props();
+
+	let t = $derived(messages(locale));
+</script>
+
 <!--
 	Only ever fed `PublicRelationRow[]` from `publicEntityBySlug` - already filtered to
 	confirmed, non-gm_only relations. A link to the other side always resolves, whether that
@@ -11,19 +30,6 @@
 	like every other chrome string, because their word is interface furniture, not a GM's own
 	writing (SPEC.md §17 rule 3, guardrail 1).
 -->
-<script lang="ts">
-	import { resolve } from '$app/paths';
-	import { InlineLink } from '$lib/components/ui/link';
-	import type { PublicRelationRow } from '@canonry/db';
-	import { messages, type Locale } from '$lib/i18n';
-
-	let {
-		relations,
-		universeSlug,
-		locale
-	}: { relations: PublicRelationRow[]; universeSlug: string; locale: Locale } = $props();
-	let t = $derived(messages(locale));
-</script>
 
 {#if relations.length > 0}
 	<section class="mt-8">
@@ -37,9 +43,11 @@
 						{t.relationTypeLabel(rel.key)?.[rel.direction === 'from' ? 'label' : 'inverseLabel'] ??
 							rel.label}
 					</span>
-					<InlineLink href={resolve(`/p/${universeSlug}/${rel.other.slug}`)} class="ml-1">
+
+					<InlineLink href={resolve(`p/${universeSlug}/${rel.other.slug}`)} class="ml-1">
 						{rel.other.name}
 					</InlineLink>
+
 					{#if rel.other.status === 'gap'}
 						<span class="ml-1 text-label text-muted">({t.players.notDiscovered})</span>
 					{/if}

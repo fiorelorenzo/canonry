@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import type { Snippet } from 'svelte';
-	import { messages, type Locale } from '$lib/i18n';
-	import { Page } from '$lib/components/ui/page';
-	import SettingsNav from '$lib/components/account/SettingsNav.svelte';
-	import SettingsShell from '$lib/components/settings/SettingsShell.svelte';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { Page } from '#lib/components/ui/page/index.ts';
+	import SettingsNav from '#lib/components/account/SettingsNav.svelte';
+	import SettingsShell from '#lib/components/settings/SettingsShell.svelte';
 
 	/**
 	 * Issue #143 (I6 = B): the settings page's shared frame - a left sub-nav plus the
@@ -16,7 +16,7 @@
 	 * per pane.
 	 *
 	 * Issue #406 (S1, DECISIONS.md "Round fourteen"): the two-column div itself moved
-	 * to `SettingsShell` (`$lib/components/settings/SettingsShell.svelte`) once the
+	 * to `SettingsShell` (`#lib/components/settings/SettingsShell.svelte`) once the
 	 * universe's own settings page needed the same shape - this file now only
 	 * supplies the rail's contents for the account (`SettingsNav`).
 	 *

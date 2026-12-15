@@ -10,8 +10,8 @@ import { universeAccessBySlug, type Db } from '@canonry/db';
 // The enum's TypeScript type lives with the schema rather than on the query barrel, since
 // it is generated from the pgEnum itself.
 import type { EntityType, UniverseMemberRole } from '@canonry/db/schema';
-import { messages } from '$lib/i18n';
-import { db } from '$lib/server/db';
+import { messages } from '#lib/i18n/index.ts';
+import { db } from '#lib/server/db.ts';
 
 export interface MediaRequestContext {
 	conn: Db;

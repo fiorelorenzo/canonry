@@ -6,7 +6,7 @@
  * render of the page carrying it.
  *
  * Same technique as `delete.test.ts`: the real exported handler, the real dev Postgres,
- * the real `FilesystemMediaStorage` behind `$lib/server/media.ts`. The missing-file case
+ * the real `FilesystemMediaStorage` behind `#lib/server/media.ts`. The missing-file case
  * stores a real file, reads it back to prove the happy path, then deletes the bytes
  * underneath the row rather than faking a storage error, because the point is the state
  * and not the exception.
@@ -16,7 +16,7 @@ import { closeDb, createDb, eq, type Db } from '@canonry/db';
 import { entity, mediaAsset, universe, universeMember, user } from '@canonry/db/schema';
 import { isHttpError } from '@sveltejs/kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { mediaStorage } from '$lib/server/media';
+import { mediaStorage } from '#lib/server/media.ts';
 import { GET } from './+server.js';
 
 const DATABASE_URL =

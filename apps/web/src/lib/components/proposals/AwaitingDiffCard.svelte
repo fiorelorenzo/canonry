@@ -11,8 +11,8 @@
 	 * that spends on it. No Accept or Reject here - there is nothing yet to decide.
 	 */
 	import { resolve } from '$app/paths';
-	import { messages, numberFormat, type Locale } from '$lib/i18n';
-	import { InlineLink } from '$lib/components/ui/link';
+	import { messages, numberFormat, type Locale } from '#lib/i18n/index.ts';
+	import { InlineLink } from '#lib/components/ui/link/index.ts';
 
 	let {
 		candidate,
@@ -20,6 +20,10 @@
 		diffPriceCredits,
 		locale,
 		headingLevel
+
+		/** Issue #526: same caller-supplied level as `ProposalDiffCard`, which this card
+		 * stands in for whenever a candidate's diff has not been generated yet - see that
+		 * component's own doc comment. */
 	}: {
 		candidate: {
 			id: string;
@@ -31,9 +35,6 @@
 		universeSlug: string;
 		diffPriceCredits: number;
 		locale: Locale;
-		/** Issue #526: same caller-supplied level as `ProposalDiffCard`, which this card
-		 * stands in for whenever a candidate's diff has not been generated yet - see that
-		 * component's own doc comment. */
 		headingLevel: 2 | 3;
 	} = $props();
 
@@ -64,12 +65,12 @@
 	</p>
 	<p class="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-body">
 		{#if candidate.planId}
-			<InlineLink href={resolve(`/w/${universeSlug}/proposals/${candidate.planId}`)}>
+			<InlineLink href={resolve(`w/${universeSlug}/proposals/${candidate.planId}`)}>
 				{t.review.awaitingDiff.planLink}
 			</InlineLink>
 		{/if}
 		{#if candidate.targetSlug}
-			<InlineLink href={resolve(`/w/${universeSlug}/e/${candidate.targetSlug}`)}>
+			<InlineLink href={resolve(`w/${universeSlug}/e/${candidate.targetSlug}`)}>
 				{t.review.awaitingDiff.backToEntry}
 			</InlineLink>
 		{/if}

@@ -20,9 +20,9 @@
 	 * every row on the page rather than one per row. An indexed source has no entry of
 	 * its own to show in that panel, so it keeps its plain external link.
 	 */
-	import { messages, type Locale } from '$lib/i18n';
-	import { stripMentionSyntax } from '$lib/markdown';
-	import type { AskRowView } from '$lib/ask/history';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { stripMentionSyntax } from '#lib/markdown.ts';
+	import type { AskRowView } from '#lib/ask/history.ts';
 
 	let {
 		turn,

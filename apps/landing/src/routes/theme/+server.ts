@@ -6,7 +6,7 @@
  * that for an action a visitor takes once or twice per visit at most.
  */
 import { redirect } from '@sveltejs/kit';
-import { isThemePreference, THEME_COOKIE } from '$lib/theme';
+import { isThemePreference, THEME_COOKIE } from '#lib/theme.ts';
 import type { RequestHandler } from './$types';
 
 const ONE_YEAR_SECONDS = 60 * 60 * 24 * 365;

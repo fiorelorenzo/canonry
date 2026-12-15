@@ -7,10 +7,10 @@
 	 * because #75's acceptance is a number to quote, not a claim.
 	 */
 	import { resolve } from '$app/paths';
-	import { Input } from '$lib/components/ui/input';
-	import { Badge } from '$lib/components/ui/badge';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import type { EntitySearchHit } from '@canonry/db';
-	import { messages, type Locale } from '$lib/i18n';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import type { SearchHit } from './types';
 
 	let { universeSlug, locale }: { universeSlug: string; locale: Locale } = $props();
@@ -51,10 +51,12 @@
 		};
 		lane = body.lane;
 		hits = body.hits ?? [];
+
 		elapsedMs =
 			body.lane === 'instant'
 				? (body.elapsedMs ?? clientElapsedMs)
 				: (body.fastElapsedMs ?? clientElapsedMs);
+
 		fastLaneNote = body.unavailableReason ?? null;
 	}
 
@@ -100,7 +102,7 @@
 					{#if 'id' in hit}
 						<li class="rounded-md border border-line bg-panel p-2.5 text-body">
 							<a
-								href={resolve(`/w/${universeSlug}/e/${hit.slug}`)}
+								href={resolve(`w/${universeSlug}/e/${hit.slug}`)}
 								class="font-semibold text-ink hover:underline"
 							>
 								{hit.name}

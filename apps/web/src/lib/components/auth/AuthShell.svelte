@@ -13,8 +13,8 @@
 	 * frame for these two routes, skip-link target included.
 	 */
 	import { resolve } from '$app/paths';
-	import Mark from '$lib/components/brand/Mark.svelte';
-	import { messages, type Locale } from '$lib/i18n';
+	import Mark from '#lib/components/brand/Mark.svelte';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import type { Snippet } from 'svelte';
 	import ArgumentPane from './ArgumentPane.svelte';
 	import LocaleSwitcher from './LocaleSwitcher.svelte';
@@ -25,15 +25,16 @@
 		subtitle,
 		pane = false,
 		children
-	}: {
-		locale: Locale;
+
 		/** #474: the sr-only `<h1>` every AuthShell screen needs (`page-has-heading-one`).
 		 * The wordmark below is a link to canonry.io, not a heading, and I2 (#139) chose
 		 * the title page deliberately with no visible screen title to duplicate - this
 		 * carries the same string each page already puts in `<svelte:head><title>`. */
+		/** True only on sign-up: renders the static argument pane at >=900px (I2 = B). */
+	}: {
+		locale: Locale;
 		title: string;
 		subtitle: string;
-		/** True only on sign-up: renders the static argument pane at >=900px (I2 = B). */
 		pane?: boolean;
 		children: Snippet;
 	} = $props();
@@ -76,7 +77,7 @@
 		<LocaleSwitcher {locale} />
 		<span class="flex-1"></span>
 		<a href="https://canonry.io" class="hover:underline">{t.whatCanonryIs}</a>
-		<a href={resolve('/docs')} class="hover:underline">{t.docs}</a>
-		<a href={resolve('/privacy')} class="hover:underline">{t.privacy}</a>
+		<a href={resolve('docs')} class="hover:underline">{t.docs}</a>
+		<a href={resolve('privacy')} class="hover:underline">{t.privacy}</a>
 	</footer>
 </div>

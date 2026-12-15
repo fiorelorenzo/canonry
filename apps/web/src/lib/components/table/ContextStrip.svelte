@@ -7,9 +7,9 @@
 	 * paths. G8 = B: propagation keeps running silent while table mode is open, and the
 	 * only trace is the small count riding on the exit control itself.
 	 */
-	import { messages, type Locale } from '$lib/i18n';
-	import { Button } from '$lib/components/ui/button';
-	import { Badge } from '$lib/components/ui/badge';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import type { TableContext } from './types';
 
 	let {

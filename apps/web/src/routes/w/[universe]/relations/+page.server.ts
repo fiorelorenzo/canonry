@@ -40,9 +40,9 @@ import {
 	type UniverseAccess
 } from '@canonry/db';
 import { entityTypeEnum, type EntityType } from '@canonry/db/schema';
-import { LOCALES, messages, type Locale } from '$lib/i18n';
-import { db } from '$lib/server/db';
-import { universeSetupItems } from '$lib/server/universe-setup';
+import { LOCALES, messages, type Locale } from '#lib/i18n/index.ts';
+import { db } from '#lib/server/db.ts';
+import { universeSetupItems } from '#lib/server/universe-setup.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 async function requireManager(

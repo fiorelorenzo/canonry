@@ -31,8 +31,8 @@
 	 * whenever it has a slug, so "no heading" is what this context asks for rather than a
 	 * level to pick. The outline is now one `<h1>` at every width.
 	 */
-	import Badge from '$lib/components/ui/badge/badge.svelte';
-	import { messages, type Locale } from '$lib/i18n';
+	import Badge from '#lib/components/ui/badge/badge.svelte';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
 
 	let { locale }: { locale: Locale } = $props();
 

@@ -15,9 +15,9 @@
 	 * prompt carries the source asset's own already-resolved style forward - both give
 	 * way to a thumbnail of what is being refined and the instruction field itself.
 	 */
-	import { messages, type Locale } from '$lib/i18n';
-	import { Dialog, DialogContent, DialogTitle } from '$lib/components/ui/dialog';
-	import { Textarea } from '$lib/components/ui/textarea';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { Dialog, DialogContent, DialogTitle } from '#lib/components/ui/dialog/index.ts';
+	import { Textarea } from '#lib/components/ui/textarea/index.ts';
 	import type { ImageFeature } from '@canonry/db/schema';
 
 	type ModelSummary = { provider: string; modelId: string } | null;

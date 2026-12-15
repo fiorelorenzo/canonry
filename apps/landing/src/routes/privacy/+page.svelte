@@ -5,9 +5,9 @@
 	 * checked against this repository's own schema and code, not written from a
 	 * template: `migrations/0001_waitlist_signup.sql` and
 	 * `migrations/0002_waitlist_consent.sql` for what a row actually holds,
-	 * `$lib/consent.ts` and `$lib/server/waitlist.ts` for what happens to it after.
+	 * `#lib/consent.ts` and `#lib/server/waitlist.ts` for what happens to it after.
 	 * It deliberately does not repeat what the product's own `/privacy`
-	 * (`$lib/app.ts`'s `APP_PRIVACY_URL`) says about accounts, campaign content or AI
+	 * (`#lib/app.ts`'s `APP_PRIVACY_URL`) says about accounts, campaign content or AI
 	 * providers - two copies of a privacy statement is how one of them goes stale, so
 	 * this page states only what this property collects and links to that one for
 	 * everything else.
@@ -19,9 +19,9 @@
 	 * it away.
 	 */
 	import { resolve } from '$app/paths';
-	import { APP_PRIVACY_URL } from '$lib/app';
-	import InlineLink from '$lib/components/InlineLink.svelte';
-	import { OG_LOCALE } from '$lib/i18n';
+	import { APP_PRIVACY_URL } from '#lib/app.ts';
+	import InlineLink from '#lib/components/InlineLink.svelte';
+	import { OG_LOCALE } from '#lib/i18n.ts';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -124,7 +124,7 @@
 	<p class="mt-8 text-xs text-muted">
 		This describes the newsletter exactly as `migrations/0001_waitlist_signup.sql`,
 		`migrations/0002_waitlist_consent.sql`, `migrations/0003_launch_notification.sql`,
-		`$lib/consent.ts` and `$lib/server/waitlist.ts` define it today. If that changes, this page
+		`#lib/consent.ts` and `#lib/server/waitlist.ts` define it today. If that changes, this page
 		changes with it.
 	</p>
 </main>

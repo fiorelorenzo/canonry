@@ -25,7 +25,7 @@ const DATABASE_URL =
 	process.env.TEST_DATABASE_URL ??
 	process.env.DATABASE_URL ??
 	'postgres://canonry:canonry@127.0.0.1:55432/canonry';
-// `$lib/server/db.ts`'s `db()` singleton, which the handler under test calls, reads
+// `#lib/server/db.ts`'s `db()` singleton, which the handler under test calls, reads
 // `env.DATABASE_URL` with no fallback of its own - same convention as `p/leak.test.ts`.
 process.env.DATABASE_URL ??= DATABASE_URL;
 

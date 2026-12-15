@@ -47,10 +47,10 @@
 	 */
 	import { enhance } from '$app/forms';
 	import { flushSync } from 'svelte';
-	import * as Select from '$lib/components/ui/select';
-	import { NativeFallback } from '$lib/components/ui/native-fallback';
-	import { Button } from '$lib/components/ui/button';
-	import { LOCALES, LOCALE_NAMES, messages, type Locale } from '$lib/i18n';
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import { NativeFallback } from '#lib/components/ui/native-fallback/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { LOCALES, LOCALE_NAMES, messages, type Locale } from '#lib/i18n/index.ts';
 	import type { LanguageSource } from '@canonry/db/schema';
 
 	let {

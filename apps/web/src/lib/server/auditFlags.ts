@@ -4,7 +4,7 @@
  * (issue #55) is the exclusive writer of a `proposal(trigger: 'audit', kind: 'flag')` row;
  * this module is the read side for the entry page - "application-shaped read composition
  * over already-exported tables and operators", the same territory
- * `$lib/server/proposals.ts`'s own header comment describes for its entity-scoped reads.
+ * `#lib/server/proposals.ts`'s own header comment describes for its entity-scoped reads.
  * Kept as a separate file because that one belongs to ReviewSurfaces (#106), not because
  * the pattern differs.
  *

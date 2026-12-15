@@ -7,7 +7,7 @@
  *
  * All three controls here are server actions. `requestDeletion` always was: only the server
  * can tell "the confirmation mail failed to send" apart from "it sent"
- * (`deleteAccountSendOutcome`, `$lib/server/mail/delete-account.ts`'s own doc comment), the
+ * (`deleteAccountSendOutcome`, `#lib/server/mail/delete-account.ts`'s own doc comment), the
  * same reason `/auth/forgot-password`'s action exists instead of a client
  * `authClient.forgetPassword` call. It also passes the account's current password on the
  * same `/delete-user` call Better Auth verifies before it ever sends the mail - issue #154's
@@ -39,13 +39,13 @@ import {
 	setUserHandle,
 	type AccountDeletionImpact
 } from '@canonry/db';
-import { auth } from '$lib/server/auth';
-import { forwardAuthCookies } from '$lib/server/auth-forms';
-import { db } from '$lib/server/db';
-import { deleteAccountSendOutcome } from '$lib/server/mail/delete-account';
-import { isMailTransportConfigured } from '$lib/server/mail/transport';
-import { env } from '$env/dynamic/private';
-import { messages } from '$lib/i18n';
+import { auth } from '#lib/server/auth.ts';
+import { forwardAuthCookies } from '#lib/server/auth-forms.ts';
+import { db } from '#lib/server/db.ts';
+import { deleteAccountSendOutcome } from '#lib/server/mail/delete-account.ts';
+import { isMailTransportConfigured } from '#lib/server/mail/transport.ts';
+import { env } from '#lib/server/runtime-env.ts';
+import { messages } from '#lib/i18n/index.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 const NOTHING_TO_DESTROY: AccountDeletionImpact = {

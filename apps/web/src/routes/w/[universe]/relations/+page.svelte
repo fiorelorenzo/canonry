@@ -9,9 +9,9 @@
 	 * way `/players` does one level below the world switcher, since nothing above this
 	 * page's own band says which universe it belongs to any more.
 	 */
-	import { messages } from '$lib/i18n';
-	import { Page } from '$lib/components/ui/page';
-	import RelationCatalogue from '$lib/components/relations/RelationCatalogue.svelte';
+	import { messages } from '#lib/i18n/index.ts';
+	import { Page } from '#lib/components/ui/page/index.ts';
+	import RelationCatalogue from '#lib/components/relations/RelationCatalogue.svelte';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();

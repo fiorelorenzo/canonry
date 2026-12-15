@@ -10,7 +10,7 @@
 	rather than being interpolated into it.
 -->
 <script lang="ts">
-	import { messages, type Locale } from '$lib/i18n';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
 
 	let { name, type, locale }: { name: string; type: string; locale: Locale } = $props();
 	let t = $derived(messages(locale));

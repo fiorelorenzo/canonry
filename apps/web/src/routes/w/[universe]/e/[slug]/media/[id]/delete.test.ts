@@ -2,7 +2,7 @@
  * Issue #385, decision R10: the delete none of the three old media surfaces had a place
  * for. Calls the real exported `DELETE` handler directly (same technique as
  * `../upload/upload.test.ts`), against the real dev Postgres and the real
- * `FilesystemMediaStorage` behind `$lib/server/media.ts`'s `mediaStorage()` singleton.
+ * `FilesystemMediaStorage` behind `#lib/server/media.ts`'s `mediaStorage()` singleton.
  *
  * The two refusals are the point of this file. `entity.cover_asset_id` is `onDelete: 'set
  * null'` (packages/db/src/schema/entity.ts), which would quietly heal a dangling
@@ -15,14 +15,14 @@ import { closeDb, createDb, eq, type Db } from '@canonry/db';
 import { entity, mediaAsset, universe, universeMember, user } from '@canonry/db/schema';
 import { isHttpError } from '@sveltejs/kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { mediaStorage } from '$lib/server/media';
+import { mediaStorage } from '#lib/server/media.ts';
 import { DELETE } from './+server.js';
 
 const DATABASE_URL =
 	process.env.TEST_DATABASE_URL ??
 	process.env.DATABASE_URL ??
 	'postgres://canonry:canonry@127.0.0.1:55432/canonry';
-// Same reasoning as leak.test.ts and upload.test.ts: $lib/server/db.ts's db() singleton
+// Same reasoning as leak.test.ts and upload.test.ts: #lib/server/db.ts's db() singleton
 // reads env.DATABASE_URL with no fallback of its own.
 process.env.DATABASE_URL ??= DATABASE_URL;
 

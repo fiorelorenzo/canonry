@@ -14,18 +14,18 @@
 	 * also true for a still-pending resubmission (issue #8: the confirmation gets
 	 * resent), not only for a first signup.
 	 *
-	 * Issue #129: `locale` (from `page.url.pathname` - `/` or `/it`, `$lib/i18n`) picks
+	 * Issue #129: `locale` (from `page.url.pathname` - `/` or `/it`, `#lib/i18n.ts`) picks
 	 * every string here, `form?.error`'s code included - the server action itself has
-	 * no opinion on language (`$lib/server/waitlist.ts`'s own doc comment), only this
-	 * component does. The hint sentence is not written here at all: `$lib/consent.ts`'s
-	 * `CONSENT_COPY` is the one source both this component and `$lib/server/waitlist.ts`
+	 * no opinion on language (`#lib/server/waitlist.ts`'s own doc comment), only this
+	 * component does. The hint sentence is not written here at all: `#lib/consent.ts`'s
+	 * `CONSENT_COPY` is the one source both this component and `#lib/server/waitlist.ts`
 	 * read, because issue #8 records that exact sentence as `waitlist_signup.consent_text`
 	 * - a copy that only lived here could drift from what the database claims was shown.
 	 */
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
-	import { CONSENT_COPY } from '$lib/consent';
-	import { localeFromPathname, type Locale } from '$lib/i18n';
+	import { CONSENT_COPY } from '#lib/consent.ts';
+	import { localeFromPathname, type Locale } from '#lib/i18n.ts';
 
 	let { form }: { form?: { ok?: boolean; error?: string } | null } = $props();
 	let submitting = $state(false);

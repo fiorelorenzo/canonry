@@ -13,11 +13,11 @@
 	 * second trigger for it. The empty state is I8's `cold` for the same reason - there is
 	 * nothing an operator can do to make a catch-up happen, so nothing invites them to try.
 	 */
-	import { dateFormat, messages } from '$lib/i18n';
-	import { Badge, type BadgeVariant } from '$lib/components/ui/badge';
-	import { EmptyState } from '$lib/components/ui/empty-state';
-	import { Page } from '$lib/components/ui/page';
-	import { TableScroll } from '$lib/components/ui/table';
+	import { dateFormat, messages } from '#lib/i18n/index.ts';
+	import { Badge, type BadgeVariant } from '#lib/components/ui/badge/index.ts';
+	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
+	import { Page } from '#lib/components/ui/page/index.ts';
+	import { TableScroll } from '#lib/components/ui/table/index.ts';
 	import type { UniverseIndexBackfillStatus } from '@canonry/db/schema';
 	import type { BackfillAttemptView } from './+page.server';
 	import type { PageData } from './$types';

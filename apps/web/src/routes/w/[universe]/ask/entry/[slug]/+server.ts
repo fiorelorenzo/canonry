@@ -21,11 +21,11 @@
  * every word of the content on both sides of a fence, and `stripMentionSyntax` does the
  * same for `[[brackets]]`.
  */
-import { error, json } from '@sveltejs/kit';
+import { error } from '@sveltejs/kit';
 import { universeAccessBySlug } from '@canonry/db';
 import { splitSecretBlocks } from '@canonry/lang';
-import { db } from '$lib/server/db';
-import { stripMentionSyntax } from '$lib/markdown';
+import { db } from '#lib/server/db.ts';
+import { stripMentionSyntax } from '#lib/markdown.ts';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async ({ params, locals }) => {
@@ -46,5 +46,5 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 			.map((segment) => segment.text)
 			.join('\n\n')
 	);
-	return json({ ...row, body });
+	return Response.json({ ...row, body });
 };

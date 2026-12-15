@@ -24,7 +24,7 @@
  *
  * This is a plain node script, run through node's own type stripping rather than Vite, which
  * is why the modules it imports use relative paths with explicit extensions and never touch
- * `$env/dynamic/private`: the transport is built here, from process.env, and handed to
+ * `$app/env/private`: the transport is built here, from process.env, and handed to
  * `runLaunchNotification`, which holds every rule about who gets the mail and how often.
  */
 import { parseArgs } from 'node:util';

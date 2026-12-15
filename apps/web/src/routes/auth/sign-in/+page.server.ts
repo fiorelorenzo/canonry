@@ -2,7 +2,7 @@
  * `/auth/sign-in`: already signed in never sees this page again (redirected home), and
  * the social buttons only render for a provider that is actually configured - reading
  * `buildSocialProviders` here rather than hardcoding the list keeps this page honest
- * about what `$lib/server/auth.ts` actually wired up.
+ * about what `#lib/server/auth.ts` actually wired up.
  *
  * `signIn` is a real form action (#262), for the same reason `/auth/sign-up`'s `signUp` is:
  * the form used to be `<form onsubmit={...}>` with no `method`, so a submit that arrived
@@ -17,10 +17,15 @@
  */
 import { fail, redirect } from '@sveltejs/kit';
 import { APIError } from 'better-auth/api';
-import { env } from '$env/dynamic/private';
-import { LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE, messages, parseLocaleChoice } from '$lib/i18n';
-import { auth, buildSocialProviders } from '$lib/server/auth';
-import { formString, forwardAuthCookies, refuseCredentialQuery } from '$lib/server/auth-forms';
+import { env } from '#lib/server/runtime-env.ts';
+import {
+	LOCALE_COOKIE,
+	LOCALE_COOKIE_MAX_AGE,
+	messages,
+	parseLocaleChoice
+} from '#lib/i18n/index.ts';
+import { auth, buildSocialProviders } from '#lib/server/auth.ts';
+import { formString, forwardAuthCookies, refuseCredentialQuery } from '#lib/server/auth-forms.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ locals, url }) => {

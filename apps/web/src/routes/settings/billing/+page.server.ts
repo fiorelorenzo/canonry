@@ -6,8 +6,8 @@
  */
 import { fail, redirect } from '@sveltejs/kit';
 import { SUBSCRIPTION_PLANS } from '@canonry/db';
-import { billingSummaryFor, startCheckout } from '$lib/server/billing/subscription';
-import { MissingStripeEnvError } from '$lib/server/billing/provider';
+import { billingSummaryFor, startCheckout } from '#lib/server/billing/subscription.ts';
+import { MissingStripeEnvError } from '#lib/server/billing/provider.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, url }) => {
@@ -40,7 +40,7 @@ export const actions: Actions = {
 
 		try {
 			const session = await startCheckout(locals.user.id, planId, url.origin);
-			redirect(303, session.url);
+			redirect(303, session.url, { external: true });
 		} catch (err) {
 			if (err instanceof MissingStripeEnvError) {
 				return fail(503, {

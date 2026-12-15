@@ -6,28 +6,28 @@
 	 * before five other waves start importing these components at real call sites.
 	 */
 	import { page } from '$app/state';
-	import { Button, buttonVariants } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
-	import { Textarea } from '$lib/components/ui/textarea';
-	import { Badge } from '$lib/components/ui/badge';
-	import { InlineLink } from '$lib/components/ui/link';
-	import * as Select from '$lib/components/ui/select';
-	import { Segmented } from '$lib/components/ui/segmented';
-	import { Switch } from '$lib/components/ui/switch';
-	import { Combobox } from '$lib/components/ui/combobox';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import * as Popover from '$lib/components/ui/popover';
-	import * as Command from '$lib/components/ui/command';
-	import * as Sheet from '$lib/components/ui/sheet';
-	import { Separator } from '$lib/components/ui/separator';
-	import * as Tooltip from '$lib/components/ui/tooltip';
-	import { Page } from '$lib/components/ui/page';
-	import PageBand from '$lib/components/ui/page/page-band.svelte';
-	import { EmptyState } from '$lib/components/ui/empty-state';
-	import { KeyHint, type KeyHintPair } from '$lib/components/ui/key-hint';
-	import { AcceptMark } from '$lib/components/ui/accept-mark';
+	import { Button, buttonVariants } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { InlineLink } from '#lib/components/ui/link/index.ts';
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import { Segmented } from '#lib/components/ui/segmented/index.ts';
+	import { Switch } from '#lib/components/ui/switch/index.ts';
+	import { Combobox } from '#lib/components/ui/combobox/index.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import * as Popover from '#lib/components/ui/popover/index.ts';
+	import * as Command from '#lib/components/ui/command/index.ts';
+	import * as Sheet from '#lib/components/ui/sheet/index.ts';
+	import { Separator } from '#lib/components/ui/separator/index.ts';
+	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
+	import { Page } from '#lib/components/ui/page/index.ts';
+	import PageBand from '#lib/components/ui/page/page-band.svelte';
+	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
+	import { KeyHint, type KeyHintPair } from '#lib/components/ui/key-hint/index.ts';
+	import { AcceptMark } from '#lib/components/ui/accept-mark/index.ts';
 
 	const panes = [
 		{ theme: 'light', label: 'Light palette' },
@@ -115,7 +115,7 @@
 
 <svelte:head><title>Component gallery: shadcn-svelte control layer (dev only)</title></svelte:head>
 
-<!-- #474: `AppShell` (`$lib/components/shell/AppShell.svelte`) supplies the one
+<!-- #474: `AppShell` (`#lib/components/shell/AppShell.svelte`) supplies the one
      `<main id="main">` for every route only once someone is signed in - a
      `landmark-one-main`/`landmark-main-is-top-level` fix that nested this page's own
      `<main>` inside it while signed in, but this gallery carries no auth guard of its

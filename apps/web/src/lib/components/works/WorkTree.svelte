@@ -13,7 +13,7 @@
 	 * active row (weight 600, `text-ink`, a `bg-panel` fill) and announced nothing.
 	 */
 	import { resolve } from '$app/paths';
-	import { messages, type Locale } from '$lib/i18n';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import type { WorkNodeKind } from '@canonry/db/schema';
 
 	export interface TreeItem {
@@ -45,7 +45,7 @@
 	{#each tree as node (node.id)}
 		{@const active = node.id === activeNodeId}
 		<a
-			href={resolve(`/w/${universeSlug}/works/${workSlug}/${node.id}`)}
+			href={resolve(`w/${universeSlug}/works/${workSlug}/${node.id}`)}
 			style="padding-left: {node.depth * 12 + 8}px"
 			class="flex items-center gap-1.5 rounded-md py-1 pr-2 text-body"
 			class:bg-panel={active}

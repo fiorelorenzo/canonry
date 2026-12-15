@@ -7,7 +7,7 @@
 	 * those has a resolvable universe to offer back, and `ErrorPage.svelte` reads
 	 * that honestly off `page.data` itself rather than being told.
 	 */
-	import ErrorPage from '$lib/components/shell/ErrorPage.svelte';
+	import ErrorPage from '#lib/components/shell/ErrorPage.svelte';
 </script>
 
 <ErrorPage />

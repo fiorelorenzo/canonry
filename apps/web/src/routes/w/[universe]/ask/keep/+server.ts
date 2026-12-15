@@ -2,7 +2,7 @@
  * Issue #290, decision O3, its "the GM presses keep" half repealed by issue #437 (T10) and
  * issue #455 (U11): the only endpoint in this product that stores an Ask answer, called
  * automatically now, once a turn finishes streaming, by both the docked panel and the Ask
- * page (`$lib/ask/stream.ts`'s own `keepAnswer`) - never by a click any more.
+ * page (`#lib/ask/stream.ts`'s own `keepAnswer`) - never by a click any more.
  *
  * `POST /w/<universe>/ask/keep`, JSON in, `{ id }` out. The body carries what the client
  * actually has in front of it, the question, the answer text, the detail level, the sources
@@ -15,14 +15,14 @@
  * two rows through `keepAnswer` and neither table can reach canon. Promoting a kept answer
  * to an entry still means asking for a proposal and accepting it.
  */
-import { error, json } from '@sveltejs/kit';
+import { error } from '@sveltejs/kit';
 import { and, eq, inArray, isNull, or, keepAnswer, universeAccessBySlug } from '@canonry/db';
 import { entity, dataSource } from '@canonry/db/schema';
 import { resolveModel, ModelNotConfiguredError } from '@canonry/ai';
-import { messages } from '$lib/i18n';
-import { db } from '$lib/server/db';
-import { keepRequestSchema } from '$lib/server/ask/keep-request';
-import { takeTurnLoss } from '$lib/server/ask/turn-loss';
+import { messages } from '#lib/i18n/index.ts';
+import { db } from '#lib/server/db.ts';
+import { keepRequestSchema } from '#lib/server/ask/keep-request.ts';
+import { takeTurnLoss } from '#lib/server/ask/turn-loss.ts';
 import type { RequestHandler } from './$types';
 
 export const POST: RequestHandler = async ({ request, params, locals }) => {
@@ -115,8 +115,11 @@ export const POST: RequestHandler = async ({ request, params, locals }) => {
 		sources: body.sources
 	});
 
-	return json({ id: row.id }, { status: 201 });
+	return Response.json({ id: row.id }, { status: 201 });
 };
 
 export const GET: RequestHandler = ({ locals }) =>
-	json({ error: messages(locals.locale).universe.ask.keep.methodNotAllowed }, { status: 405 });
+	Response.json(
+		{ error: messages(locals.locale).universe.ask.keep.methodNotAllowed },
+		{ status: 405 }
+	);

@@ -10,7 +10,7 @@
  * shape exists to make impossible to reach for.
  */
 import { z } from 'zod';
-import type { DiffCandidateView } from '$lib/components/proposals/ProposalDiffCard.svelte';
+import type { DiffCandidateView } from '#lib/components/proposals/ProposalDiffCard.svelte';
 
 export type InlineDecision = 'accept' | 'reject' | 'reason' | 'undo';
 
@@ -27,7 +27,7 @@ export class InlineReviewError extends Error {
 const failureSchema = z.object({ message: z.string().min(1) });
 
 /** The candidate itself is not re-validated here: it is the same object
- * `$lib/server/proposals.ts` built for the queue, serialized straight out of this app's
+ * `#lib/server/proposals.ts` built for the queue, serialized straight out of this app's
  * own endpoint, and `ProposalDiffCard` is the one place its shape is described. */
 const candidateSchema = z.object({ candidate: z.unknown() });
 

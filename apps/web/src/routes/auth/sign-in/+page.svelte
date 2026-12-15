@@ -1,6 +1,6 @@
 <script lang="ts">
 	/**
-	 * Email and password plus whichever social providers `$lib/server/auth.ts`
+	 * Email and password plus whichever social providers `#lib/server/auth.ts`
 	 * actually configured (issue #86).
 	 *
 	 * The title page (I2 = C, #139): AuthShell owns the frame, mark, subtitle and
@@ -21,13 +21,13 @@
 	 */
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
-	import { authClient } from '$lib/auth-client';
-	import AuthShell from '$lib/components/auth/AuthShell.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
-	import { InlineLink } from '$lib/components/ui/link';
-	import { messages } from '$lib/i18n';
+	import { authClient } from '#lib/auth-client.ts';
+	import AuthShell from '#lib/components/auth/AuthShell.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import { InlineLink } from '#lib/components/ui/link/index.ts';
+	import { messages } from '#lib/i18n/index.ts';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -118,7 +118,8 @@
 				autocomplete="current-password"
 				required
 			/>
-			<InlineLink href={resolve('/auth/forgot-password')} class="text-body">
+
+			<InlineLink href={resolve('auth/forgot-password')} class="text-body">
 				{t.forgotPasswordLink}
 			</InlineLink>
 		</div>
@@ -134,6 +135,6 @@
 
 	<p class="mt-4 text-center text-body text-ink-2">
 		{t.noAccount}
-		<InlineLink href={resolve('/auth/sign-up')}>{t.signUpLink}</InlineLink>
+		<InlineLink href={resolve('auth/sign-up')}>{t.signUpLink}</InlineLink>
 	</p>
 </AuthShell>

@@ -14,8 +14,8 @@
 	 * route has no `+page.server.ts`, so `PageData` is exactly the root layout's data), unlike
 	 * its sibling docs pages (`/docs`, `/docs/import`, `/privacy`), which predate the
 	 * catalogue and are issue #121's sweep, not this one's. */
-	import DocPage from '$lib/components/docs/DocPage.svelte';
-	import { messages } from '$lib/i18n';
+	import DocPage from '#lib/components/docs/DocPage.svelte';
+	import { messages } from '#lib/i18n/index.ts';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();

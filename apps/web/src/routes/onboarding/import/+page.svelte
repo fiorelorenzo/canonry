@@ -7,11 +7,11 @@
 	 * click below - guardrail 1 extended to spend: no auto-start the instant a file lands.
 	 */
 	import { enhance } from '$app/forms';
-	import { messages } from '$lib/i18n';
-	import { Button } from '$lib/components/ui/button';
-	import { Label } from '$lib/components/ui/label';
-	import { Page } from '$lib/components/ui/page';
-	import PlaybookSelect from '$lib/components/onboarding/PlaybookSelect.svelte';
+	import { messages } from '#lib/i18n/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import { Page } from '#lib/components/ui/page/index.ts';
+	import PlaybookSelect from '#lib/components/onboarding/PlaybookSelect.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();

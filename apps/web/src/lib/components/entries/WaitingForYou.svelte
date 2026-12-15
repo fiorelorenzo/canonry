@@ -13,8 +13,8 @@
 	 * two different accounts of the same pending work.
 	 */
 	import { resolve } from '$app/paths';
-	import { InlineLink } from '$lib/components/ui/link';
-	import type { Messages } from '$lib/i18n';
+	import { InlineLink } from '#lib/components/ui/link/index.ts';
+	import type { Messages } from '#lib/i18n/index.ts';
 
 	interface WaitingPlan {
 		id: string;
@@ -36,16 +36,17 @@
 		totalPending,
 		t,
 		proposalsT
+
+		// The whole `proposals` group rather than just `inbox`, because #270 collapsed the two
+		// disagreeing provenance renderers into one phrase that sits beside it: the row has to
+		// read `inbox.from(provenance(...))` exactly as the inbox itself does, or the home and
+		// the inbox go back to describing the same pending work two different ways.
 	}: {
 		universeSlug: string;
 		plans: WaitingPlan[];
 		importJobs: WaitingImportJob[];
 		totalPending: number;
 		t: Messages['universe']['index']['home'];
-		// The whole `proposals` group rather than just `inbox`, because #270 collapsed the two
-		// disagreeing provenance renderers into one phrase that sits beside it: the row has to
-		// read `inbox.from(provenance(...))` exactly as the inbox itself does, or the home and
-		// the inbox go back to describing the same pending work two different ways.
 		proposalsT: Messages['proposals'];
 	} = $props();
 
@@ -67,7 +68,7 @@
 				{proposalsT.inbox.pendingLabel(plan.pending)}
 			</span>
 			<InlineLink
-				href={resolve(`/w/${universeSlug}/proposals/${plan.id}`)}
+				href={resolve(`w/${universeSlug}/proposals/${plan.id}`)}
 				class="shrink-0 text-label font-medium"
 			>
 				{t.reviewLink} &rarr;
@@ -83,7 +84,7 @@
 				{proposalsT.inbox.pendingLabel(job.pending)}
 			</span>
 			<InlineLink
-				href={resolve(`/w/${universeSlug}/import/${job.id}/review`)}
+				href={resolve(`w/${universeSlug}/import/${job.id}/review`)}
 				class="shrink-0 text-label font-medium"
 			>
 				{t.reviewLink} &rarr;
@@ -99,7 +100,7 @@
      in the world, not the ones shown. -->
 {#if totalPending > shownPending}
 	<InlineLink
-		href={resolve(`/w/${universeSlug}/proposals`)}
+		href={resolve(`w/${universeSlug}/proposals`)}
 		class="mt-2 inline-block text-label font-medium"
 	>
 		{t.reviewAll(totalPending)}

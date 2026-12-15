@@ -1,8 +1,8 @@
 <script lang="ts">
 	import './layout.css';
-	import AppShell from '$lib/components/shell/AppShell.svelte';
-	import { messages } from '$lib/i18n';
-	import { applyThemePreferenceToDocument } from '$lib/theme';
+	import AppShell from '#lib/components/shell/AppShell.svelte';
+	import { messages } from '#lib/i18n/index.ts';
+	import { applyThemePreferenceToDocument } from '#lib/theme.ts';
 	import type { Snippet } from 'svelte';
 	import type { LayoutData } from './$types';
 

@@ -1,6 +1,6 @@
 import type { OutcomeNoteOffenderReason, UnreadableUploadFormat } from '@canonry/import';
 
-/** `detectSource`'s (`$lib/server/onboarding.ts`) per-request detection detail, issue
+/** `detectSource`'s (`#lib/server/onboarding.ts`) per-request detection detail, issue
  * #263: composed server-side but never stored, so it travels as data rather than as an
  * already-English sentence and is rendered in the reader's locale here, exactly like
  * every other string on the upload/confirm screen. One variant per `detectSource`
@@ -40,7 +40,7 @@ export type DetectedNotice = 'printed-notebook' | 'printed-many-sections' | 'one
  * diff-generation step still ahead of it.
  *
  * Declared here rather than imported from `@canonry/db` so this file stays a description of
- * copy and nothing else. `$lib/proposals/creditsLine.ts` is what ties the two together, as a
+ * copy and nothing else. `#lib/proposals/creditsLine.ts` is what ties the two together, as a
  * total record over the enum, so a seventh trigger fails to compile there until its line is
  * chosen.
  */
@@ -624,7 +624,7 @@ export interface Messages {
 		};
 	};
 
-	/** #151: the one caller of `$lib/server/mail`'s `MailTransport.send` today - the
+	/** #151: the one caller of `#lib/server/mail`'s `MailTransport.send` today - the
 	 * transport itself is generic (it will carry a shared-universe invitation and an
 	 * import-finished notice later), but the interface never gets a method per use, so
 	 * the strings for each mail live here, one namespace per use, added as each one
@@ -1177,7 +1177,7 @@ export interface Messages {
 			keptSuffix: (total: number, cap: number | null) => string;
 			/** Issue #572: the charge an audit, a completion or an Ask draft has already made,
 			 * keyed by the plan's trigger because the words differ per trigger (flags still
-			 * open, this completion, this draft) - see `$lib/proposals/creditsLine.ts` for why
+			 * open, this completion, this draft) - see `#lib/proposals/creditsLine.ts` for why
 			 * the mapping is a total record over `proposal_trigger`. Never an estimate: these
 			 * candidates are drafted and paid for the moment they are written, and the figure
 			 * falls as the GM settles them. Wraps the bold, pre-formatted credits figure. */
@@ -1494,7 +1494,7 @@ export interface Messages {
 		};
 		/** issue #263: `import_job.outcome_note` renders as a stable machine-readable
 		 * payload (`parseOutcomeNote`, `@canonry/import`) at display time rather than as
-		 * an English sentence written at settle time - `$lib/import/outcome-note.ts`'s
+		 * an English sentence written at settle time - `#lib/import/outcome-note.ts`'s
 		 * `renderOutcomeNote` is the one place that walks the payload and calls into
 		 * this. `offenderReason` covers `DocumentOutcome.detail`'s closed set;
 		 * `legacy` never appears here because a legacy note's raw English text is
@@ -2970,7 +2970,7 @@ export interface Messages {
 
 	/** Issue #471: shared by both `+error.svelte` boundaries this issue adds
 	 * (`routes/+error.svelte` and `routes/w/[universe]/+error.svelte`, both mounting
-	 * `$lib/components/shell/ErrorPage.svelte`) - 404 (a mistyped or stale link) and
+	 * `#lib/components/shell/ErrorPage.svelte`) - 404 (a mistyped or stale link) and
 	 * anything else the boundary catches (loosely "500": an unhandled exception in a
 	 * load function). Two headings, not one per status code, because guardrail 7's
 	 * honesty applies here too: the app can say "this address has nothing behind it"

@@ -2,7 +2,7 @@
 	/**
 	 * `/auth/reset-password` (#151): where the mail's link lands, `?token=<token>`
 	 * appended by Better Auth's own `/api/auth/reset-password/:token` redirect (see
-	 * `$lib/server/mail/reset-password.ts`'s doc comment for the request-password-reset
+	 * `#lib/server/mail/reset-password.ts`'s doc comment for the request-password-reset
 	 * side of this flow). `?error=INVALID_TOKEN` is the same redirect's answer for an
 	 * expired or already-used token - treated the same as no token at all, since there is
 	 * nothing this screen can do with either.
@@ -25,12 +25,12 @@
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
-	import AuthShell from '$lib/components/auth/AuthShell.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
-	import { InlineLink } from '$lib/components/ui/link';
-	import { messages } from '$lib/i18n';
+	import AuthShell from '#lib/components/auth/AuthShell.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import { InlineLink } from '#lib/components/ui/link/index.ts';
+	import { messages } from '#lib/i18n/index.ts';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -50,12 +50,12 @@
 	{#if form?.success}
 		<p class="text-body text-ink-2">{t.success}</p>
 		<p class="mt-4 text-center text-body text-ink-2">
-			<InlineLink href={resolve('/auth/sign-in')}>{t.signInLink}</InlineLink>
+			<InlineLink href={resolve('auth/sign-in')}>{t.signInLink}</InlineLink>
 		</p>
 	{:else if linkInvalid}
 		<p class="text-body text-danger">{t.invalidToken}</p>
 		<p class="mt-4 text-center text-body text-ink-2">
-			<InlineLink href={resolve('/auth/forgot-password')}>{t.requestNewLink}</InlineLink>
+			<InlineLink href={resolve('auth/forgot-password')}>{t.requestNewLink}</InlineLink>
 		</p>
 	{:else}
 		<form

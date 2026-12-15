@@ -24,11 +24,11 @@
 	 * users reach the same three keystrokes without a single Tab.
 	 */
 	import { untrack } from 'svelte';
-	import { messages, type Locale } from '$lib/i18n';
-	import { KeyHint, type KeyHintPair } from '$lib/components/ui/key-hint';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { KeyHint, type KeyHintPair } from '#lib/components/ui/key-hint/index.ts';
 	import ProposalDiffCard, { type DiffCandidateView } from './ProposalDiffCard.svelte';
 	import RejectChips from './RejectChips.svelte';
-	import { decideProposal, InlineReviewError } from '$lib/proposals/inline';
+	import { decideProposal, InlineReviewError } from '#lib/proposals/inline.ts';
 
 	let {
 		candidates,

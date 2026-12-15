@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
-	import { Button } from '$lib/components/ui/button';
-	import { InlineLink } from '$lib/components/ui/link';
-	import { dateFormat, messages, numberFormat } from '$lib/i18n';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { InlineLink } from '#lib/components/ui/link/index.ts';
+	import { dateFormat, messages, numberFormat } from '#lib/i18n/index.ts';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -30,7 +30,7 @@
 
 {#if !data.signedIn}
 	<p class="mt-6 text-body text-ink-2">
-		<InlineLink href={resolve('/auth/sign-in')}>{t.signInLink}</InlineLink>
+		<InlineLink href={resolve('auth/sign-in')}>{t.signInLink}</InlineLink>
 		{t.signInPrompt}
 	</p>
 {:else}

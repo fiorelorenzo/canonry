@@ -26,16 +26,16 @@
  * this copy would read as a measurement of the GM's own notebook, which it never is.
  *
  * Structural rather than sentence-pinned, the same reason
- * `$lib/ask/no-sources-disclosure.test.ts` reads the markup: a rewording has to stay free
+ * `#lib/ask/no-sources-disclosure.test.ts` reads the markup: a rewording has to stay free
  * while the claim and the prohibition both hold.
  */
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it as test } from 'vitest';
-import { IMPORT_GUIDES } from '$lib/components/docs/importGuides.js';
-import { en } from '$lib/i18n/en.js';
-import { it as itMessages } from '$lib/i18n/it.js';
-import type { DetectedNotice } from '$lib/i18n/messages.js';
+import { IMPORT_GUIDES } from '#lib/components/docs/importGuides.js';
+import { en } from '#lib/i18n/en.js';
+import { it as itMessages } from '#lib/i18n/it.js';
+import type { DetectedNotice } from '#lib/i18n/messages.js';
 
 const LOCALES = [
 	['en', en],
@@ -150,7 +150,7 @@ describe('the advice about OneNote export scope (issue #604)', () => {
 	});
 
 	test('the confirm screen paints every notice it is given, not just the first', () => {
-		// The structural half, same technique as `$lib/ask/no-sources-disclosure.test.ts`:
+		// The structural half, same technique as `#lib/ask/no-sources-disclosure.test.ts`:
 		// a printed notebook carries two notices at once, so a surface that renders one and
 		// drops the rest would silently lose the scope warning behind the structure one, and
 		// `pnpm --filter web test` has no rendered component to assert against.

@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
-	import { Badge } from '$lib/components/ui/badge';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { InlineLink } from '$lib/components/ui/link';
-	import { dateFormat, messages } from '$lib/i18n';
-	import { providerLabel } from '$lib/providers';
+	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { InlineLink } from '#lib/components/ui/link/index.ts';
+	import { dateFormat, messages } from '#lib/i18n/index.ts';
+	import { providerLabel } from '#lib/providers.ts';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -58,13 +58,13 @@
 	</p>
 	<p class="mt-2 mb-0">
 		<strong class="text-ink">{t.infoPara3Bold}</strong>{t.infoPara3After}
-		<InlineLink href={resolve('/privacy')}>{t.infoPara3Link}</InlineLink>.
+		<InlineLink href={resolve('privacy')}>{t.infoPara3Link}</InlineLink>.
 	</p>
 </div>
 
 {#if !data.signedIn}
 	<p class="mt-6 max-w-measure text-body text-ink-2">
-		<InlineLink href={resolve('/auth/sign-in')}>{t.signInLink}</InlineLink>
+		<InlineLink href={resolve('auth/sign-in')}>{t.signInLink}</InlineLink>
 		{t.signInPrompt}
 	</p>
 {:else}

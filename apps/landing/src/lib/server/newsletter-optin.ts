@@ -3,10 +3,10 @@
  * about the launch and nothing wider, so the newsletter is opt-in by an affirmative act:
  * following the link in that email is the act, and this is where it is recorded.
  *
- * What it writes is the same evidence a fresh signup writes (`$lib/server/waitlist.ts`), for
+ * What it writes is the same evidence a fresh signup writes (`#lib/server/waitlist.ts`), for
  * the same reason M1 gives: `consent_scope` becomes 'newsletter', `consent_text` becomes the
- * exact sentence the email put next to the link (`$lib/consent.ts`'s `CONSENT_COPY`, which is
- * also what `$lib/server/launch-email.ts` renders, so the two cannot drift), `consent_locale`
+ * exact sentence the email put next to the link (`#lib/consent.ts`'s `CONSENT_COPY`, which is
+ * also what `#lib/server/launch-email.ts` renders, so the two cannot drift), `consent_locale`
  * is the language of the link that was followed, and `newsletter_opted_in_at` is the moment
  * it happened, kept distinct from the original `created_at` so the row still shows what was
  * agreed to when.
@@ -19,9 +19,9 @@
  * authorization. There is no page on this site that links here.
  */
 import type postgres from 'postgres';
-import { CONSENT_COPY, NEWSLETTER_SCOPE } from '$lib/consent';
-import type { Locale } from '$lib/i18n';
-import { CONFIRM_TOKEN_PATTERN } from '$lib/token';
+import { CONSENT_COPY, NEWSLETTER_SCOPE } from '#lib/consent.ts';
+import type { Locale } from '#lib/i18n.ts';
+import { CONFIRM_TOKEN_PATTERN } from '#lib/token.ts';
 
 export type NewsletterOptInResult = { ok: true } | { ok: false };
 

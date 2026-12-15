@@ -7,7 +7,7 @@
 	 * entry/LanguageControl.svelte's `choice`, without fighting `form`'s cross-stage
 	 * union type at the page's own top level.
 	 */
-	import * as Select from '$lib/components/ui/select';
+	import * as Select from '#lib/components/ui/select/index.ts';
 
 	let {
 		playbookId,

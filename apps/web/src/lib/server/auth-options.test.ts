@@ -21,7 +21,7 @@
  * If one of these ever has to be set, the guard in packages/db stops covering whatever it
  * adds, and it has to be taught the new shape in the same commit.
  */
-import { auth } from '$lib/server/auth';
+import { auth } from '#lib/server/auth.ts';
 import { describe, expect, it } from 'vitest';
 
 describe('the auth options packages/db/test/auth-schema.test.ts assumes (issue #685)', () => {

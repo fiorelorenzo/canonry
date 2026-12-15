@@ -7,9 +7,9 @@
 	 * propagation lands, a pending row belongs in this same panel, not a new one.
 	 */
 	import { resolve } from '$app/paths';
-	import { InlineLink } from '$lib/components/ui/link';
-	import { messages, type Locale } from '$lib/i18n';
-	import { EmptyState } from '$lib/components/ui/empty-state';
+	import { InlineLink } from '#lib/components/ui/link/index.ts';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
 	import type { RelationView } from '@canonry/db';
 
 	let {
@@ -36,7 +36,7 @@
 					] ?? relation.label}
 				</span>
 				<InlineLink
-					href={resolve(`/w/${universeSlug}/e/${relation.other.slug}`)}
+					href={resolve(`w/${universeSlug}/e/${relation.other.slug}`)}
 					data-entry-slug={relation.other.slug}
 					class="ml-1"
 				>

@@ -2,7 +2,7 @@
 	/**
 	 * "The demo as the hero, no copy above it": the whole product pitch is one real,
 	 * clickable sequence over the sample world (the canonry product repository's
-	 * docs/ux/SAMPLE-WORLD.md, via $lib/sample-world.ts), not a description of one.
+	 * docs/ux/SAMPLE-WORLD.md, via #lib/sample-world.ts), not a description of one.
 	 * Three tabs, freely reorderable, but the diff step's Accept/Reject buttons are
 	 * the only thing that ever changes `outcome` - there is no path through this
 	 * component that reaches a settled state without that explicit click, which is
@@ -13,12 +13,12 @@
 	 *
 	 * Issue #129: the demo's copy - tab labels, headings, statuses, and the sample
 	 * world's own prose - is part of the translation, "the first thing a visitor
-	 * reads". `locale` comes from the URL path (`$lib/i18n`), the same source every
+	 * reads". `locale` comes from the URL path (`#lib/i18n.ts`), the same source every
 	 * other piece of chrome on this site reads from, so the demo never needs a prop.
 	 */
 	import { page } from '$app/state';
-	import { localeFromPathname, type Locale } from '$lib/i18n';
-	import { SAMPLE_WORLD } from '$lib/sample-world';
+	import { localeFromPathname, type Locale } from '#lib/i18n.ts';
+	import { SAMPLE_WORLD } from '#lib/sample-world.ts';
 
 	type Tab = 'edit' | 'plan' | 'diff';
 	type Outcome = 'pending' | 'accepted' | 'rejected';

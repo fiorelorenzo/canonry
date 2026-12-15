@@ -23,7 +23,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { eq, type Db } from '@canonry/db';
 import { user as userTable } from '@canonry/db/schema';
-import { DEFAULT_LOCALE, isLocale, messages, type Locale, type Messages } from '$lib/i18n';
+import { DEFAULT_LOCALE, isLocale, messages, type Locale, type Messages } from '#lib/i18n/index.ts';
 import type { MailTransport } from './transport.js';
 
 export interface ResetSendOutcome {
@@ -57,7 +57,7 @@ function resetPasswordHtml(t: Messages['mail']['passwordReset'], url: string): s
 
 /** Which locale the mail is written in: the account's own stored preference
  * (`user.locale`, SPEC.md §17) when one has been chosen, English otherwise - Better
- * Auth's own `User` type carries no `locale` field (`$lib/server/auth.ts` declares no
+ * Auth's own `User` type carries no `locale` field (`#lib/server/auth.ts` declares no
  * `additionalFields` for it, see `hooks.server.ts`'s `resolveLocale` doc comment), so
  * this reads the same single column hooks.server.ts already does, directly, rather than
  * trusting a session payload that was never told about it. */

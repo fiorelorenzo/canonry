@@ -7,8 +7,8 @@
 	 */
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
-	import { messages } from '$lib/i18n';
-	import WorkTree from '$lib/components/works/WorkTree.svelte';
+	import { messages } from '#lib/i18n/index.ts';
+	import WorkTree from '#lib/components/works/WorkTree.svelte';
 	import type { Snippet } from 'svelte';
 	import type { LayoutData } from './$types';
 
@@ -26,7 +26,7 @@
 		aria-label={t.works.tree.ariaLabel}
 	>
 		<a
-			href={resolve(`/w/${data.current.slug}/works`)}
+			href={resolve(`w/${data.current.slug}/works`)}
 			class="mb-2 block truncate px-2 text-label text-muted hover:text-ink"
 		>
 			&larr; {data.current.name}

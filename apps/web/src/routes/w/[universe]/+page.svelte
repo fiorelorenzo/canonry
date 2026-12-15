@@ -33,15 +33,15 @@
 	 *   hover, which now crosses on the fade token instead of snapping.
 	 */
 	import { resolve } from '$app/paths';
-	import { messages } from '$lib/i18n';
-	import { Page } from '$lib/components/ui/page';
-	import { EmptyState } from '$lib/components/ui/empty-state';
-	import { Button } from '$lib/components/ui/button';
-	import ActivityFeed from '$lib/components/entries/ActivityFeed.svelte';
-	import ContinueRow from '$lib/components/entries/ContinueRow.svelte';
-	import WaitingForYou from '$lib/components/entries/WaitingForYou.svelte';
-	import WorldPulse from '$lib/components/entries/WorldPulse.svelte';
-	import { worldPulse } from '$lib/components/entries/world-pulse';
+	import { messages } from '#lib/i18n/index.ts';
+	import { Page } from '#lib/components/ui/page/index.ts';
+	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import ActivityFeed from '#lib/components/entries/ActivityFeed.svelte';
+	import ContinueRow from '#lib/components/entries/ContinueRow.svelte';
+	import WaitingForYou from '#lib/components/entries/WaitingForYou.svelte';
+	import WorldPulse from '#lib/components/entries/WorldPulse.svelte';
+	import { worldPulse } from '#lib/components/entries/world-pulse.ts';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -51,7 +51,7 @@
 	const proposalsT = $derived(messages(data.locale).proposals);
 	const relationTypeLabel = $derived(messages(data.locale).relationTypeLabel);
 
-	const entriesHref = $derived(resolve(`/w/${data.current.slug}/entries`));
+	const entriesHref = $derived(resolve(`w/${data.current.slug}/entries`));
 
 	// The quiet state's date comes from the feed's newest item, which this page has already
 	// loaded, so saying when a stalled world was last touched costs no second read.

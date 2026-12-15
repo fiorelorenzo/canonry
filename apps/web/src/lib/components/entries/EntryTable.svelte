@@ -35,9 +35,9 @@
 	import { resolve } from '$app/paths';
 	import type { EntityBrowserSort } from '@canonry/db';
 	import type { EntityType } from '@canonry/db/schema';
-	import type { Messages } from '$lib/i18n';
-	import { Badge } from '$lib/components/ui/badge';
-	import { cn } from '$lib/utils/cn.js';
+	import type { Messages } from '#lib/i18n/index.ts';
+	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { cn } from '#lib/utils/cn.js';
 	import {
 		ariaSortFor,
 		browseQuery,
@@ -78,7 +78,7 @@
 		relativeTimeT: Messages['universe']['index']['relativeTime'];
 	} = $props();
 
-	const base = $derived(resolve(`/w/${universeSlug}/entries`));
+	const base = $derived(resolve(`w/${universeSlug}/entries`));
 
 	interface Column {
 		sort: EntityBrowserSort;
@@ -224,13 +224,14 @@
 					<td class="max-w-measure px-2 py-2 align-middle sm:px-3">
 						<a
 							data-row-link
-							href={resolve(`/w/${universeSlug}/e/${row.slug}`)}
+							href={resolve(`w/${universeSlug}/e/${row.slug}`)}
 							title={row.name}
 							class="block min-h-11 truncate py-3 font-medium text-ink underline decoration-line-2 decoration-1 underline-offset-2 transition-colors hover:text-accent sm:inline sm:min-h-0 sm:overflow-visible sm:py-0 sm:whitespace-normal"
 						>
 							{row.name}
 						</a>
 					</td>
+
 					<td class="w-32 px-2 py-2 align-middle sm:w-auto sm:px-3">
 						<Badge variant="secondary" class="font-mono uppercase">
 							{filtersT.typeLabel(row.type)}
@@ -241,11 +242,13 @@
 					>
 						{row.relationCount}
 					</td>
+
 					<td
 						class="hidden px-3 py-2 text-right align-middle text-ink-2 tabular-nums sm:table-cell"
 					>
 						{row.factCount}
 					</td>
+
 					<!-- The row takes `focus-within:bg-accent-bg`, which is the state a keyboard
 					     reader is in for the whole time they are on it, so this cell has to clear
 					     AA on a tinted surface: `text-ink-2` (#562), which is also what the two

@@ -14,10 +14,10 @@
  * value rather than by import - that module is internal to `@canonry/import` and not part
  * of its public `index.ts` surface.
  */
-import { error, json } from '@sveltejs/kit';
+import { error } from '@sveltejs/kit';
 import { createMediaAsset } from '@canonry/db';
-import { messages } from '$lib/i18n';
-import { mediaStorage } from '$lib/server/media';
+import { messages } from '#lib/i18n/index.ts';
+import { mediaStorage } from '#lib/server/media.ts';
 import type { RequestHandler } from './$types';
 import { loadMediaContext, requireWriter } from '../_context.js';
 
@@ -91,7 +91,7 @@ export const POST: RequestHandler = async ({ request, params, locals }) => {
 		generated: false
 	});
 
-	return json({
+	return Response.json({
 		id: asset.id,
 		mimeType: asset.mimeType,
 		generated: asset.generated,

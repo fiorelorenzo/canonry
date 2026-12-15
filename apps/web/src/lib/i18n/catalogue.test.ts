@@ -66,7 +66,7 @@ describe('message catalogue (issue #120)', () => {
 
 /** issue #263: the onboarding upload/confirm screen's detail line under "Rilevato: …"
  * used to be an English sentence composed server-side (`detectSource`,
- * `$lib/server/onboarding.ts`) and stored on the form data verbatim. It now travels as
+ * `#lib/server/onboarding.ts`) and stored on the form data verbatim. It now travels as
  * a `DetectedDetail` value and is rendered here, in the reader's own locale - proven by
  * checking the Italian catalogue produces Italian, not the English sentence the server
  * used to hand back directly. */

@@ -4,7 +4,7 @@
  * `applySubscriptionWebhookEvent`) and its tests never import Stripe, and a test double
  * can stand in for `StripeProvider` without touching the network. `StripeProvider` is the
  * only production implementation - never swapped for a fake behind an env switch, the
- * same rule `$lib/server/media.ts` states for Replicate: "this box has no
+ * same rule `#lib/server/media.ts` states for Replicate: "this box has no
  * REPLICATE_API_TOKEN, so a generate request here throws... until one is configured;
  * that is the honest behaviour, not a silent fallback."
  *

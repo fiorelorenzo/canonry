@@ -21,9 +21,9 @@ import {
 	type Db
 } from '@canonry/db';
 import type { WorkNodeKind } from '@canonry/db/schema';
-import { messages } from '$lib/i18n';
-import { db } from '$lib/server/db';
-import { normalizeMentions, resolveMentionName, type MentionTarget } from '$lib/markdown';
+import { messages } from '#lib/i18n/index.ts';
+import { db } from '#lib/server/db.ts';
+import { normalizeMentions, resolveMentionName, type MentionTarget } from '#lib/markdown.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 const WORK_NODE_KINDS: WorkNodeKind[] = ['act', 'chapter', 'scene', 'encounter'];

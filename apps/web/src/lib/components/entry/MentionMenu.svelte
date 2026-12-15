@@ -7,9 +7,9 @@
 	 * from a menu pick is guardrail 1 broken twice over. That path is a `draft_entity`
 	 * proposal (#47), not a shortcut this menu takes for you.
 	 */
-	import { messages, type Locale } from '$lib/i18n';
-	import { Button } from '$lib/components/ui/button';
-	import type { MentionTarget } from '$lib/markdown';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import type { MentionTarget } from '#lib/markdown.ts';
 
 	let {
 		query,

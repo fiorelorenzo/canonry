@@ -42,7 +42,7 @@ export class MissingResendEnvError extends Error {
 }
 
 /** Read lazily, inside `ResendMailTransport.send`, never at construction - this transport
- * is wired into `$lib/server/auth.ts`'s module-level `betterAuth()` call, which
+ * is wired into `#lib/server/auth.ts`'s module-level `betterAuth()` call, which
  * SvelteKit's postbuild route analysis imports with no environment behind it (see that
  * file's own doc comment on `building`). Throwing here at construction time would fail
  * `vite build` on every worktree and every CI run that has no Resend credential, not only
@@ -137,7 +137,7 @@ export class ResendMailTransport implements MailTransport {
 }
 
 /** Reads `RESEND_API_KEY`/`MAIL_FROM` from the environment passed in, same shape as
- * `$lib/server/auth.ts`'s `buildSocialProviders(env)` - a pure factory the caller wires
+ * `#lib/server/auth.ts`'s `buildSocialProviders(env)` - a pure factory the caller wires
  * into whatever needs to send mail, never a hidden `process.env` read of its own. */
 export function buildMailTransport(env: NodeJS.ProcessEnv): MailTransport {
 	return new ResendMailTransport({ env });

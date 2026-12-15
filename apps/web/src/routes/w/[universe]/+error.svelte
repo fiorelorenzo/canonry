@@ -12,7 +12,7 @@
 	 * comment for the sibling-layout case this file deliberately does not catch (an
 	 * unresolvable universe slug bubbles past it to the root boundary instead).
 	 */
-	import ErrorPage from '$lib/components/shell/ErrorPage.svelte';
+	import ErrorPage from '#lib/components/shell/ErrorPage.svelte';
 </script>
 
 <ErrorPage />

@@ -13,14 +13,14 @@ import { closeDb, createDb, eq, revealEntityLive, setMediaAssetGmOnly, type Db }
 import { entity, mediaAsset, universe, user } from '@canonry/db/schema';
 import { isHttpError } from '@sveltejs/kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { mediaStorage } from '$lib/server/media';
+import { mediaStorage } from '#lib/server/media.ts';
 import { GET } from './+server.js';
 
 const DATABASE_URL =
 	process.env.TEST_DATABASE_URL ??
 	process.env.DATABASE_URL ??
 	'postgres://canonry:canonry@127.0.0.1:55432/canonry';
-// Same convention as leak.test.ts and lib/server/players.test.ts: `$lib/server/db.ts`'s
+// Same convention as leak.test.ts and lib/server/players.test.ts: `#lib/server/db.ts`'s
 // `db()` singleton, which the route under test calls, reads `env.DATABASE_URL` with no
 // fallback of its own.
 process.env.DATABASE_URL ??= DATABASE_URL;

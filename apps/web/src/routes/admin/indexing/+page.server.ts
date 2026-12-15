@@ -17,23 +17,23 @@
  * add to the outcome. The reasoning lives in #768's own text; if one is ever wanted it wants
  * its own issue.
  *
- * Everything the page reads comes from `$lib/server/jobs/backfill-report`, which is a read
+ * Everything the page reads comes from `#lib/server/jobs/backfill-report.ts`, which is a read
  * module and never writes: the mechanism's own storage layer is `backfill-store.ts` and this
  * surface has no business in it.
  */
-import { db } from '$lib/server/db';
+import { db } from '#lib/server/db.ts';
 import {
 	EMBEDDING_MODEL_CHANGED_REASON,
 	NO_EMBEDDING_MODEL_REASON,
 	RETRY_AFTER_DEAD_LETTER_REASON
-} from '$lib/server/jobs/backfill-store';
+} from '#lib/server/jobs/backfill-store.ts';
 import {
 	indexBackfillAttempts,
 	summariseIndexBackfillActivity,
 	summariseIndexBackfillNow,
 	summariseIndexBackfillsByUniverse,
 	type IndexBackfillAttempt
-} from '$lib/server/jobs/backfill-report';
+} from '#lib/server/jobs/backfill-report.ts';
 import type { UniverseIndexBackfillStatus } from '@canonry/db/schema';
 import type { PageServerLoad } from './$types';
 

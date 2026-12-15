@@ -26,10 +26,10 @@
 	 * the total and that scrolling reaches the rest, in the reader's language.
 	 */
 	import { resolve } from '$app/paths';
-	import { Badge } from '$lib/components/ui/badge';
-	import { COVER_POSITION } from '$lib/components/media/cover-crop';
+	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { COVER_POSITION } from '#lib/components/media/cover-crop.ts';
 	import type { EntityType } from '@canonry/db/schema';
-	import type { Messages } from '$lib/i18n';
+	import type { Messages } from '#lib/i18n/index.ts';
 	import { relativeTime } from './relative-time';
 
 	interface ContinueEntry {
@@ -58,13 +58,13 @@
 	{#each entries as entry (entry.id)}
 		<li class="w-36 shrink-0 snap-start sm:w-44">
 			<a
-				href={resolve(`/w/${universeSlug}/e/${entry.slug}`)}
+				href={resolve(`w/${universeSlug}/e/${entry.slug}`)}
 				class="flex h-full flex-col overflow-hidden rounded-lg transition-colors hover:bg-panel-2"
 			>
 				<div class="h-20 w-full shrink-0 overflow-hidden">
 					{#if entry.coverAssetId}
 						<img
-							src={resolve(`/w/${universeSlug}/e/${entry.slug}/media/${entry.coverAssetId}`)}
+							src={resolve(`w/${universeSlug}/e/${entry.slug}/media/${entry.coverAssetId}`)}
 							alt=""
 							class="h-full w-full object-cover"
 							style="object-position: {COVER_POSITION[entry.type]}"

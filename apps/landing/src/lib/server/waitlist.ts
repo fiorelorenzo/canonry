@@ -2,15 +2,15 @@
  * The newsletter capture (M1, docs/ux/DECISIONS.md round eight: no longer a launch
  * waiting list). `subscribe` is the one query, taking its `postgres.Sql` as a parameter so
  * its own tests can pass a fake instead of opening a real connection; the address rule it
- * applies moved to `$lib/email` when issue #14's launch notification needed the same
+ * applies moved to `#lib/email.ts` when issue #14's launch notification needed the same
  * answer about a row already in the table. `handleSubscribe` is the
  * one form action both `/` and `/it` share (issue #129: two paths, one action, neither
  * route re-deriving the other's logic).
  *
  * Issue #8: a signup is no longer just a row. `subscribe` records what makes consent
- * demonstrable (`$lib/consent.ts`'s exact copy, the locale it was shown in, the scope -
+ * demonstrable (`#lib/consent.ts`'s exact copy, the locale it was shown in, the scope -
  * 'newsletter', the only one `NewsletterForm.svelte` offers as of M1) and sends the
- * double opt-in link `$lib/server/confirmation-email.ts` builds; nothing is mailable
+ * double opt-in link `#lib/server/confirmation-email.ts` builds; nothing is mailable
  * (`consent_confirmed_at is not null`) until the visitor follows it.
  *
  * "Duplicate email" is still success, not an error (a visitor pressing submit twice is
@@ -38,9 +38,9 @@
  */
 import { fail } from '@sveltejs/kit';
 import type postgres from 'postgres';
-import { CONSENT_COPY, NEWSLETTER_SCOPE } from '$lib/consent';
-import { normalizeEmail } from '$lib/email';
-import type { Locale } from '$lib/i18n';
+import { CONSENT_COPY, NEWSLETTER_SCOPE } from '#lib/consent.ts';
+import { normalizeEmail } from '#lib/email.ts';
+import type { Locale } from '#lib/i18n.ts';
 import { sendConfirmationEmail } from './confirmation-email';
 
 export type SubscribeErrorCode = 'invalid_email' | 'save_failed' | 'mail_failed';

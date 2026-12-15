@@ -31,8 +31,8 @@
 	 * it applies only while the element overflows and why the name is required.
 	 */
 	import type { Snippet } from 'svelte';
-	import { cn } from '$lib/utils/cn.js';
-	import { keyboardScrollable } from '$lib/utils/keyboard-scrollable.js';
+	import { cn } from '#lib/utils/cn.js';
+	import { keyboardScrollable } from '#lib/utils/keyboard-scrollable.js';
 </script>
 
 <script lang="ts">

@@ -107,7 +107,7 @@ md.renderer.rules.mention = (tokens: Token[], idx: number, _options, env) => {
 		const universeSlug = md.utils.escapeHtml(mentionEnv.universeSlug);
 		const slug = md.utils.escapeHtml(target.slug);
 		// `targets` on the public surface is always `publicMentionTargets`'s result
-		// (`$lib/server/players.ts`'s `loadPublicEntity`, `@canonry/db`'s own doc comment
+		// (`#lib/server/players.ts`'s `loadPublicEntity`, `@canonry/db`'s own doc comment
 		// on that query) - the one place "is this entity public" is decided, gm_only
 		// excluded there and nowhere re-checked here. A target present in `targets` at
 		// all is therefore public by construction; this rule never re-derives that.

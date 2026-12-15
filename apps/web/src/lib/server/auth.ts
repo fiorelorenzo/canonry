@@ -1,7 +1,7 @@
 /**
  * Better Auth 1.6.29 (issue #86). One instance for the process, built on first use rather
  * than at import (issue #307): `auth()` is the accessor, shaped exactly like
- * `$lib/server/db.ts`'s `db()`, and evaluating this module constructs nothing.
+ * `#lib/server/db.ts`'s `db()`, and evaluating this module constructs nothing.
  *
  * It used to be an eager `export const auth = betterAuth(...)`, which meant `db()` ran at
  * import. SvelteKit's postbuild `analyse` step imports every built server chunk in a fresh
@@ -31,8 +31,8 @@
  */
 import { betterAuth, type Auth as BetterAuthInstance, type BetterAuthOptions } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { building } from '$app/environment';
-import { env } from '$env/dynamic/private';
+import { building } from '$app/env';
+import { env } from '#lib/server/runtime-env.ts';
 import { ensureBilling } from '@canonry/db';
 import { account, session, user, verification } from '@canonry/db/schema';
 import { db } from './db';

@@ -1,6 +1,6 @@
 // See https://svelte.dev/docs/kit/types#app.d.ts
 // for information about these interfaces
-import type { Auth } from '$lib/server/auth';
+import type { Auth } from '#lib/server/auth.ts';
 import type { Locale } from '@canonry/lang';
 
 declare global {

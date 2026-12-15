@@ -5,7 +5,7 @@
 	 *
 	 * Deletion (#154) is a server action, `?/requestDeletion` - only the server can tell
 	 * "the confirmation mail failed to send" apart from "it sent"
-	 * (`$lib/server/mail/delete-account.ts`'s own doc comment), the same reason
+	 * (`#lib/server/mail/delete-account.ts`'s own doc comment), the same reason
 	 * `/auth/forgot-password` uses a form action rather than `authClient.forgetPassword`.
 	 * `data.deletionImpact` (`+page.server.ts`'s `load`) is what makes the count real rather
 	 * than a generic warning.
@@ -23,14 +23,14 @@
 	 * no field and nothing of its own can reach a URL.
 	 */
 	import { enhance } from '$app/forms';
-	import { goto, invalidateAll } from '$app/navigation';
+	import { goto, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { authClient } from '$lib/auth-client';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
-	import { InlineLink } from '$lib/components/ui/link';
-	import { messages } from '$lib/i18n';
+	import { authClient } from '#lib/auth-client.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import { InlineLink } from '#lib/components/ui/link/index.ts';
+	import { messages } from '#lib/i18n/index.ts';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -69,7 +69,7 @@
 			return;
 		}
 		await authClient.signOut();
-		await invalidateAll();
+		await refreshAll();
 		await goto(resolve('/'));
 	}
 
@@ -82,7 +82,7 @@
 
 {#if !data.user}
 	<p class="mt-6 text-body text-ink-2">
-		<InlineLink href={resolve('/auth/sign-in')}>{t.signInLink}</InlineLink>
+		<InlineLink href={resolve('auth/sign-in')}>{t.signInLink}</InlineLink>
 		{t.signInPrompt}
 	</p>
 {:else}
@@ -140,7 +140,7 @@
 		<p class="mt-2 text-body text-ink-2">{t.profileDescription}</p>
 		<p class="mt-2 text-label text-muted">
 			{t.profilePrivacyPrompt}
-			<InlineLink href={resolve('/privacy')}>{t.profilePrivacyLink}</InlineLink>
+			<InlineLink href={resolve('privacy')}>{t.profilePrivacyLink}</InlineLink>
 		</p>
 
 		<form
@@ -286,7 +286,7 @@
 		<p class="mt-2 text-body text-ink-2">{t.deleteImpact(data.deletionImpact)}</p>
 		<p class="mt-3 text-body text-ink-2">
 			{t.deleteExportPrompt}
-			<InlineLink href={resolve('/settings/export')}>{t.deleteExportLink}</InlineLink>
+			<InlineLink href={resolve('settings/export')}>{t.deleteExportLink}</InlineLink>
 		</p>
 
 		{#if form?.deleteRequested}

@@ -20,12 +20,12 @@
 	 * never touched by it (SPEC.md §17's third rule).
 	 */
 	import { resolve } from '$app/paths';
-	import { dateFormat, messages } from '$lib/i18n';
-	import { Page } from '$lib/components/ui/page';
-	import { EmptyState } from '$lib/components/ui/empty-state';
-	import EntryProse from '$lib/components/entry/EntryProse.svelte';
-	import EntryCover from '$lib/components/media/EntryCover.svelte';
-	import { InlineLink } from '$lib/components/ui/link';
+	import { dateFormat, messages } from '#lib/i18n/index.ts';
+	import { Page } from '#lib/components/ui/page/index.ts';
+	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
+	import EntryProse from '#lib/components/entry/EntryProse.svelte';
+	import EntryCover from '#lib/components/media/EntryCover.svelte';
+	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -52,7 +52,7 @@
 					{#if session.coverImageId}
 						<div class="mt-3">
 							<EntryCover
-								src={resolve(`/p/${data.universe.slug}/media/${session.coverImageId}`)}
+								src={resolve(`p/${data.universe.slug}/media/${session.coverImageId}`)}
 								alt={session.name}
 								entityType="session"
 							/>
@@ -80,21 +80,21 @@
 								{#each session.revelations as rev (rev.id)}
 									<li class="text-body text-ink-2">
 										{#if rev.kind === 'relation'}
-											<InlineLink href={resolve(`/p/${data.universe.slug}/${rev.from.slug}`)}>
+											<InlineLink href={resolve(`p/${data.universe.slug}/${rev.from.slug}`)}>
 												{rev.from.name}
 											</InlineLink>
 											{#if rev.from.status === 'gap'}
 												<span class="text-meta text-muted">({t.players.notDiscovered})</span>
 											{/if}
 											{rev.relationLabel}
-											<InlineLink href={resolve(`/p/${data.universe.slug}/${rev.to.slug}`)}>
+											<InlineLink href={resolve(`p/${data.universe.slug}/${rev.to.slug}`)}>
 												{rev.to.name}
 											</InlineLink>
 											{#if rev.to.status === 'gap'}
 												<span class="text-meta text-muted">({t.players.notDiscovered})</span>
 											{/if}
 										{:else}
-											<InlineLink href={resolve(`/p/${data.universe.slug}/${rev.entity.slug}`)}>
+											<InlineLink href={resolve(`p/${data.universe.slug}/${rev.entity.slug}`)}>
 												{rev.label}
 											</InlineLink>
 										{/if}

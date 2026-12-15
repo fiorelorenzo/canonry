@@ -6,9 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // path it does not override, and this file exists specifically to keep that key out of
 // the test run. Vitest hoists `vi.mock` above the imports below, so `env` here is
 // already the mock.
-vi.mock('$env/dynamic/private', () => ({ env: {} as Record<string, string | undefined> }));
+vi.mock('#lib/server/runtime-env.ts', () => ({ env: {} as Record<string, string | undefined> }));
 
-import { env } from '$env/dynamic/private';
+import { env } from '#lib/server/runtime-env.ts';
 import { sendMail } from './mail';
 
 // The ambient type for $env/dynamic/private is generated from whatever keys are

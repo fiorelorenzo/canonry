@@ -6,8 +6,8 @@
  * carries no signal beyond the slug the requester already typed).
  */
 import { error } from '@sveltejs/kit';
-import { db } from '$lib/server/db';
-import { loadPublicEntity } from '$lib/server/players';
+import { db } from '#lib/server/db.ts';
+import { loadPublicEntity } from '#lib/server/players.ts';
 import type { PageServerLoad } from './$types';
 
 // L1 (#198): the locale comes from `parent()` rather than from `locals`, even though both

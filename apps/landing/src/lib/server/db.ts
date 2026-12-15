@@ -12,7 +12,7 @@
  * owns it (see the README for how to apply it). This client only ever runs a literal
  * insert against the name and columns that migration created.
  */
-import { env } from '$env/dynamic/private';
+import { env } from '#lib/server/runtime-env.ts';
 import postgres from 'postgres';
 
 let client: postgres.Sql | undefined;

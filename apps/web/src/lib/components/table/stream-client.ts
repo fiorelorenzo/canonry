@@ -1,7 +1,7 @@
 /**
  * Issue #79's client half: a thin `EventSource` wrapper. The ordering and reconnect
  * guarantee is entirely the browser's own `EventSource` behaviour plus the server's `id:`
- * lines (`$lib/server/table-stream.ts`) - this module adds nothing but typed dispatch and a
+ * lines (`#lib/server/table-stream.ts`) - this module adds nothing but typed dispatch and a
  * place to log what arrived, in order, for #79's own acceptance ("quote the SSE event order
  * across a reconnect").
  */

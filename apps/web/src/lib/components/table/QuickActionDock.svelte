@@ -14,7 +14,7 @@
 	 * the parent (which shows the resulting toast) or opens a small inline form first
 	 * (the location's name) rather than ever writing canon directly.
 	 */
-	import { messages, type Locale } from '$lib/i18n';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
 
 	let {
 		canReveal,

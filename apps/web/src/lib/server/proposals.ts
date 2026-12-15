@@ -60,14 +60,18 @@ import { ModelNotConfiguredError, resolveModel } from '@canonry/ai';
 import { acceptAnyImportProposal, type AcceptImportProposalInput } from '@canonry/import';
 import { semanticDiff } from '@canonry/copilot';
 import { deleteEntityLoreChunks, resolveOwnCanonCollection } from '@canonry/indexing';
-import { vectorClient } from '$lib/server/copilot';
+import { vectorClient } from '#lib/server/copilot.ts';
 import {
 	normalizeEvidence,
 	type EvidenceCaveat,
 	type EvidenceView
-} from '$lib/components/proposals/evidence';
-import { proseDiff, EMPTY_PROSE_DIFF, type ProseDiff } from '$lib/components/proposals/proseDiff';
-import type { MarkedProposalRef } from '$lib/components/ai/entryMarking';
+} from '#lib/components/proposals/evidence.ts';
+import {
+	proseDiff,
+	EMPTY_PROSE_DIFF,
+	type ProseDiff
+} from '#lib/components/proposals/proseDiff.ts';
+import type { MarkedProposalRef } from '#lib/components/ai/entryMarking.ts';
 
 export {
 	acceptProposal,

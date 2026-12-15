@@ -2,9 +2,9 @@
  * Issue #252. Calls the real exported `POST` handler directly (same technique as
  * `../../../../../../admin/models/params-merge.test.ts` and `../../../../../../p/leak.test.ts`),
  * against the real dev Postgres and the real `FilesystemMediaStorage` behind
- * `$lib/server/media.ts`'s `mediaStorage()` singleton - there is no injection seam to swap
+ * `#lib/server/media.ts`'s `mediaStorage()` singleton - there is no injection seam to swap
  * that for a temp directory (the singleton is memoised on first call, and `MEDIA_ROOT` is
- * read through `$env/dynamic/private`, whose dev value is snapshotted by Vite's `loadEnv()`
+ * read through `$app/env/private`, whose dev value is snapshotted by Vite's `loadEnv()`
  * once at config resolution, too early for a test file to override - see vite.config.ts's
  * own comment on the same snapshot timing for `DATABASE_URL`). So this file writes through
  * the same default root the dev server itself uses when `MEDIA_ROOT` is unset
@@ -27,7 +27,7 @@ const DATABASE_URL =
 	process.env.TEST_DATABASE_URL ??
 	process.env.DATABASE_URL ??
 	'postgres://canonry:canonry@127.0.0.1:55432/canonry';
-// Same reasoning as leak.test.ts and params-merge.test.ts: $lib/server/db.ts's db()
+// Same reasoning as leak.test.ts and params-merge.test.ts: #lib/server/db.ts's db()
 // singleton reads env.DATABASE_URL with no fallback of its own.
 process.env.DATABASE_URL ??= DATABASE_URL;
 

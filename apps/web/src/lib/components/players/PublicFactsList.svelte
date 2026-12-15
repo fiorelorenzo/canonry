@@ -8,8 +8,8 @@
 -->
 <script lang="ts">
 	import type { PublicFactRow } from '@canonry/db';
-	import { messages, type Locale } from '$lib/i18n';
-	import { stripMentionSyntax } from '$lib/markdown';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { stripMentionSyntax } from '#lib/markdown.ts';
 
 	let { facts, locale }: { facts: PublicFactRow[]; locale: Locale } = $props();
 	let t = $derived(messages(locale));

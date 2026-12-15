@@ -7,7 +7,7 @@
  */
 import { error } from '@sveltejs/kit';
 import { workBySlug, workNodeTree } from '@canonry/db';
-import { db } from '$lib/server/db';
+import { db } from '#lib/server/db.ts';
 import type { LayoutServerLoad } from './$types';
 
 export const load: LayoutServerLoad = async ({ parent, params }) => {

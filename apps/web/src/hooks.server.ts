@@ -1,3 +1,6 @@
+import type { Cookies, RequestEvent } from '@sveltejs/kit';
+import type { Handle } from '@sveltejs/kit/hooks';
+
 /**
  * Three things every request goes through, composed in one `handle`: the theme rewrite
  * (G1) that already lived here, locale negotiation (issue #120, SPEC.md §17), and Better
@@ -6,14 +9,14 @@
  * `svelteKitHandler` (from `better-auth/svelte-kit`) matches the request URL against
  * `/api/auth/*` and, when it matches, calls `auth().handler` directly instead of `resolve`
  * - that is the entire SvelteKit mount, no catch-all route file needed (see the doc
- * comment on `$lib/server/auth.ts`). For every other path it falls through to the
+ * comment on `#lib/server/auth.ts`). For every other path it falls through to the
  * `resolve` passed in below, which is the same theme-rewriting resolve this file always
  * used, now also rewriting `<html lang>` the same way (a plain string swap on
  * `app.html`'s hardcoded `lang="en"`, exactly like the `data-theme-pref` swap it sits
  * beside) so a screen reader picks the right pronunciation and a search engine reads the
  * right language, for every route including the ones rendered by other packages under
  * this same SvelteKit app (e.g. routes/p/**, issue #127). The theme half of that swap
- * moved into `$lib/theme`'s `applyThemePreference` with #740, which gave it a second
+ * moved into `#lib/theme.ts`'s `applyThemePreference` with #740, which gave it a second
  * target, `app.html`'s two `theme-color` metas: three replaces against one authored file
  * is worth a test that reads that file rather than a comment about ordering, and the
  * locale swap stays here because a locale is not a theme concern.
@@ -34,24 +37,23 @@
  * Issue #277: the two Better Auth endpoints that send a mail while answering go through
  * `guardMailSendingRequest` instead of straight to `auth.handler`, because Better Auth
  * answers `{status: true, "check your email"}` even when the send threw. See
- * `$lib/server/mail/send-guard.ts`'s own doc comment for what that changes and for why
+ * `#lib/server/mail/send-guard.ts`'s own doc comment for what that changes and for why
  * refusing before the address is looked up is what keeps the enumeration hedge intact.
  */
-import { building } from '$app/environment';
-import { auth } from '$lib/server/auth';
-import { startCanonSaveJobWorker } from '$lib/server/jobs';
-import { db } from '$lib/server/db';
-import { LOCALE_COOKIE } from '$lib/i18n';
-import { isPublicReaderPath } from '$lib/publicSurface';
-import { applyThemePreference, parseThemePreference, THEME_COOKIE } from '$lib/theme';
+import { building } from '$app/env';
+import { auth } from '#lib/server/auth.ts';
+import { startCanonSaveJobWorker } from '#lib/server/jobs/index.ts';
+import { db } from '#lib/server/db.ts';
+import { LOCALE_COOKIE } from '#lib/i18n/index.ts';
+import { isPublicReaderPath } from '#lib/publicSurface.ts';
+import { applyThemePreference, parseThemePreference, THEME_COOKIE } from '#lib/theme.ts';
 import { negotiateLocale, type Locale } from '@canonry/lang';
 import { eq } from '@canonry/db';
 import { user as userTable } from '@canonry/db/schema';
-import type { Cookies, Handle, RequestEvent } from '@sveltejs/kit';
 import { svelteKitHandler } from 'better-auth/svelte-kit';
-import { env } from '$env/dynamic/private';
-import { isMailTransportConfigured } from '$lib/server/mail/transport';
-import { guardMailSendingRequest, mailSendingAuthPaths } from '$lib/server/mail/send-guard';
+import { env } from '#lib/server/runtime-env.ts';
+import { isMailTransportConfigured } from '#lib/server/mail/transport.ts';
+import { guardMailSendingRequest, mailSendingAuthPaths } from '#lib/server/mail/send-guard.ts';
 
 if (!building) startCanonSaveJobWorker();
 
@@ -72,7 +74,7 @@ export interface LocaleRequestEvent {
  *
  * The account preference is read with a direct, single-column query rather than off
  * `auth.api.getSession`'s own response: Better Auth only serialises fields it has been
- * told about via `additionalFields`, which `$lib/server/auth.ts` does not declare for
+ * told about via `additionalFields`, which `#lib/server/auth.ts` does not declare for
  * `locale` (confirmed against a live session response - the column exists in Postgres
  * but never reaches `getSession`'s JSON), so reading it through the session object would
  * silently and permanently negotiate as if nobody had ever chosen.
@@ -104,7 +106,7 @@ export async function resolveLocale(event: LocaleRequestEvent): Promise<Locale> 
 	return negotiateLocale({ accountPreference, cookie, acceptLanguage });
 }
 
-/** Derived from the endpoint objects Better Auth actually mounted (`$lib/server/auth.ts`
+/** Derived from the endpoint objects Better Auth actually mounted (`#lib/server/auth.ts`
  * configures exactly these two senders: `sendResetPassword` and
  * `sendDeleteAccountVerification`). A third sender means a third entry here, and
  * `send-guard.ts` derives the paths so a rename upstream cannot silently miss.

@@ -10,11 +10,11 @@
 	 * own, Shell's root layout frames it.
 	 */
 	import { enhance } from '$app/forms';
-	import { messages } from '$lib/i18n';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
-	import { Page } from '$lib/components/ui/page';
+	import { messages } from '#lib/i18n/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import { Page } from '#lib/components/ui/page/index.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();

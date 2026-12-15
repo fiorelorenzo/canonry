@@ -14,12 +14,11 @@
  * of each one. The check itself still lives in exactly this one place either way.
  */
 import { error } from '@sveltejs/kit';
-import { env } from '$env/dynamic/private';
+
+import { env } from '#lib/server/runtime-env.ts';
 
 interface AdminRequest {
-	locals: {
-		user: { id: string; email: string } | null;
-	};
+	locals: { user: { id: string; email: string } | null };
 }
 
 /** STAFF_EMAILS is a comma-separated allowlist rather than a column on `user`: Better

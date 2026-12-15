@@ -6,7 +6,7 @@
 	 * every path under `/p/` (see the layout's own doc comment). `data.entity.language`,
 	 * carried on the `<article>` below as a plain `lang` attribute, is the entry's *own*
 	 * language instead - detected fresh from the exact player-visible body
-	 * (`$lib/server/players.ts`'s `loadPublicEntity`, never from the `entity.language`
+	 * (`#lib/server/players.ts`'s `loadPublicEntity`, never from the `entity.language`
 	 * column, which may reflect a secret fence a player never sees) - and it is `null`,
 	 * meaning no attribute at all, whenever that detector is not confident, exactly the
 	 * same conservative call the GM-facing detector makes at save time (`@canonry/lang`).
@@ -14,15 +14,15 @@
 	 * including what language it might be in, is ever exposed (guardrail 6).
 	 */
 	import { resolve } from '$app/paths';
-	import EntryProse from '$lib/components/entry/EntryProse.svelte';
-	import EntryCover from '$lib/components/media/EntryCover.svelte';
-	import GapNotice from '$lib/components/players/GapNotice.svelte';
-	import PublicFactsList from '$lib/components/players/PublicFactsList.svelte';
-	import PublicImages from '$lib/components/players/PublicImages.svelte';
-	import PublicRelationsList from '$lib/components/players/PublicRelationsList.svelte';
-	import { Badge } from '$lib/components/ui/badge';
-	import { messages } from '$lib/i18n';
-	import { Page } from '$lib/components/ui/page';
+	import EntryProse from '#lib/components/entry/EntryProse.svelte';
+	import EntryCover from '#lib/components/media/EntryCover.svelte';
+	import GapNotice from '#lib/components/players/GapNotice.svelte';
+	import PublicFactsList from '#lib/components/players/PublicFactsList.svelte';
+	import PublicImages from '#lib/components/players/PublicImages.svelte';
+	import PublicRelationsList from '#lib/components/players/PublicRelationsList.svelte';
+	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { messages } from '#lib/i18n/index.ts';
+	import { Page } from '#lib/components/ui/page/index.ts';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -36,7 +36,7 @@
 	// entry leaks through a picture either.
 	let coverImageId = $derived(data.entity.status === 'full' ? data.entity.coverImageId : null);
 	let coverUrl = $derived(
-		coverImageId ? resolve(`/p/${data.universe.slug}/media/${coverImageId}`) : null
+		coverImageId ? resolve(`p/${data.universe.slug}/media/${coverImageId}`) : null
 	);
 
 	// The cover is one of `images`, so without this it would be drawn twice on one page:
@@ -57,7 +57,8 @@
 
 <Page width="reading" title={data.entity.name}>
 	<p class="mb-3 text-label text-muted">
-		<a class="hover:underline" href={resolve(`/p/${data.universe.slug}`)}>{data.universe.name}</a>
+		<a class="hover:underline" href={resolve(`p/${data.universe.slug}`)}>{data.universe.name}</a>
+
 		<span aria-hidden="true">/</span>
 		{data.entity.type} <span aria-hidden="true">/</span>
 		<span class="text-ink-2">{data.entity.name}</span>

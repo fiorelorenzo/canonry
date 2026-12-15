@@ -8,7 +8,7 @@
 	 * actual number is not, so it stays out of this page exactly as it stays out of the
 	 * English one.
 	 */
-	import { OG_LOCALE } from '$lib/i18n';
+	import { OG_LOCALE } from '#lib/i18n.ts';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
