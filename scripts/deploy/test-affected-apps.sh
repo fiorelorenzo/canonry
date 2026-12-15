@@ -12,6 +12,8 @@
 #     depends on (even through another package) deploys that one;
 #   - a package neither app depends on deploys neither;
 #   - a lockfile or root change deploys both;
+#   - a deploy script that release.sh bundles into every release deploys both, while the
+#     tests, fixtures, the resolver and apps.json, which nothing running reads, deploy nothing;
 #   - each app is compared against its own live commit, so one that missed an earlier merge
 #     is caught up by the next one;
 #   - an unknown live commit (empty, malformed, not in the checkout) deploys the app.
@@ -73,6 +75,8 @@ echo ci >"$repo/.github/workflows/ci.yml"
 echo df >"$repo/docker/Dockerfile"
 echo c >"$repo/docker/deploy/compose.deploy.yml"
 echo s >"$repo/scripts/build.sh"
+mkdir -p "$repo/scripts/deploy/fixtures/verify-ci"
+for f in lib.sh release.sh test-release-crash.sh affected-apps.py fixtures/verify-ci/run.json; do echo x >"$repo/scripts/deploy/$f"; done
 git -C "$repo" init -q
 git -C "$repo" config user.email test@example.com
 git -C "$repo" config user.name "affected test"
@@ -115,6 +119,13 @@ merge "a package one app reaches through another deploys that app" "web" package
 merge "a package no app depends on deploys nothing" "" packages/bench/run.ts
 merge "the lockfile deploys both" "web landing" pnpm-lock.yaml
 merge "the root package.json deploys both" "web landing" package.json
+merge "a shipped deploy script deploys both" "web landing" scripts/deploy/lib.sh
+merge "a deploy script's test deploys nothing" "" scripts/deploy/test-release-crash.sh
+merge "a deploy test fixture deploys nothing" "" scripts/deploy/fixtures/verify-ci/run.json
+merge "the resolver itself deploys nothing" "" scripts/deploy/affected-apps.py
+# Not through `merge`: that appends a line to the file, which would break the JSON the
+# later cases read.
+expect "apps.json deploys nothing" "" "$(printf 'scripts/deploy/apps.json\n' | "$tool" --root "$repo" --changed-files -)"
 merge "the web image's Dockerfile deploys only the web" "web" docker/Dockerfile
 merge "the web compose file deploys only the web" "web" docker/deploy/compose.deploy.yml
 merge "a change to two apps deploys both" "web landing" apps/web/src/a.svelte apps/landing/src/a.svelte
@@ -140,6 +151,9 @@ expect "no --live at all deploys everything" "web landing" "$("$tool" --root "$r
 real() { printf '%s\n' "$@" | "$tool" --root "$here/../.." --changed-files -; }
 expect "in this repository @canonry/tokens deploys both apps" "web landing" "$(real packages/tokens/package.json)"
 expect "in this repository docs and workflows deploy nothing" "" "$(real docs/deploy.md .github/workflows/deploy.yml README.md)"
+expect "in this repository a shipped deploy script deploys both" "web landing" "$(real scripts/deploy/release.sh)"
+expect "in this repository the deploy tests and resolver deploy nothing" "" \
+	"$(real scripts/deploy/test-affected-apps.sh scripts/deploy/affected-apps.py scripts/deploy/apps.json)"
 expect "in this repository apps/landing deploys the landing only" "landing" "$(real apps/landing/src/routes/+page.svelte)"
 expect "in this repository a web-only package deploys the web only" "web" "$(real packages/ai/package.json)"
 

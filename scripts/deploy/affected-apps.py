@@ -15,6 +15,11 @@ An app is affected when a file changed since that commit that is one of:
     `pnpm install` or even pnpm on the runner, only the package.json files;
   * one of the app's own build files outside a package (`paths`), for example the web
     image's Dockerfile and compose file;
+  * a deploy script that ships inside every release: release.sh copies scripts/deploy
+    into releases/<sha>, and the backup units and restore rehearsals run from
+    current/scripts/deploy, so a merge that only touches them still has to refresh both
+    stacks (`shipped` in apps.json; the tests, fixtures, this resolver and apps.json are
+    not copied to anything that runs, so they are excluded);
   * one of the files that change what every build resolves (`global`: the lockfile, the
     root package.json, the workspace file, the Node version).
 
@@ -109,6 +114,17 @@ def matches(path, pattern):
     return path == pattern or (pattern.endswith("/") and path.startswith(pattern))
 
 
+def ships(path, shipped):
+    """Whether `path` is a deploy script that release.sh bundles into every release."""
+    if not path.startswith(shipped["dir"]):
+        return False
+    rest = path[len(shipped["dir"]):]
+    return not any(
+        rest.startswith(x) if x.endswith("/") else fnmatch.fnmatch(rest, x)
+        for x in shipped["exclude"]
+    )
+
+
 def affected(changed, workspace, config):
     """{app: reason} for every app in `config` that `changed` (repo-relative paths) affects."""
     result = {}
@@ -120,6 +136,8 @@ def affected(changed, workspace, config):
         for path in changed:
             if any(matches(path, g) for g in config["global"]):
                 result[app] = f"{path} changes every build"
+            elif ships(path, config["shipped"]):
+                result[app] = f"{path} ships in every release"
             elif any(matches(path, p) for p in spec["paths"]):
                 result[app] = f"{path} is a build file of {app}"
             else:

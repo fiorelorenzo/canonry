@@ -11,7 +11,7 @@
 # each to its own stack directory with its own preview URL (LOR-1327). Which of them a
 # green main deploys is decided by scripts/deploy/affected-apps.py: the apps whose build
 # inputs (their own package, the workspace packages they depend on, their Dockerfile and
-# compose file, the lockfile) changed since the commit their own preview serves on
+# compose file, the lockfile, the deploy scripts every release ships) changed since the commit their own preview serves on
 # /healthz. A docs-only or CI-only merge deploys nothing, apps/landing deploys the
 # landing alone, and a package both use deploys both. An app whose preview does not
 # answer, or reports no commit this checkout knows, is deployed rather than guessed at.

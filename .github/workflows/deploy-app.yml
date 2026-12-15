@@ -8,6 +8,15 @@
 # What differs per app (image name, Dockerfile, ports, stack directory) is read from
 # scripts/deploy/apps.json, the same file affected-apps.py reads, so adding an app is one
 # entry there and not an edit here.
+#
+# Two commits are in play and they are not the same one. The commit being DEPLOYED
+# (`inputs.sha`) supplies the source, the Dockerfile and the deploy scripts that run, exactly
+# as it always did. The commit of THIS WORKFLOW RUN (`github.sha`) supplies apps.json, the
+# table of image names, ports and directories. They differ when somebody dispatches a ref
+# that predates apps.json, such as an old tag to rehearse on preview: that ref has no
+# apps.json and its release.sh has no --app, and it must still deploy the product the way
+# main did. So the settings come from the newer commit, and --app is only passed to a
+# release.sh that has it (the product, the default app, never needs it).
 name: Deploy one app
 
 on:
@@ -51,15 +60,19 @@ jobs:
         with:
           ref: ${{ inputs.sha }}
 
+      # The table of apps comes from the workflow's own commit, not from the one being built:
+      # see the header. One fetch by sha, read with `git show`, outside the build context.
       - name: Read the app's build settings
         id: app
         run: |
           app="${{ inputs.app }}"
-          jq -e --arg app "$app" '.apps[$app]' scripts/deploy/apps.json >/dev/null \
+          git fetch -q --depth=1 origin "${{ github.sha }}"
+          git show "${{ github.sha }}:scripts/deploy/apps.json" > "$RUNNER_TEMP/apps.json"
+          jq -e --arg app "$app" '.apps[$app]' "$RUNNER_TEMP/apps.json" >/dev/null \
             || { echo "::error::no app named $app in scripts/deploy/apps.json"; exit 1; }
           {
-            echo "image=$(jq -r --arg app "$app" '.apps[$app].image' scripts/deploy/apps.json)"
-            echo "dockerfile=$(jq -r --arg app "$app" '.apps[$app].dockerfile' scripts/deploy/apps.json)"
+            echo "image=$(jq -r --arg app "$app" '.apps[$app].image' "$RUNNER_TEMP/apps.json")"
+            echo "dockerfile=$(jq -r --arg app "$app" '.apps[$app].dockerfile' "$RUNNER_TEMP/apps.json")"
           } >> "$GITHUB_OUTPUT"
 
       - name: Log in to GHCR
@@ -121,14 +134,17 @@ jobs:
           rm -rf .git
           git init -q .
           git remote add origin "${{ github.server_url }}/${{ github.repository }}.git"
-          git fetch -q origin "${{ inputs.sha }}"
-          git checkout -q --force FETCH_HEAD
+          git fetch -q origin "${{ inputs.sha }}" "${{ github.sha }}"
+          git checkout -q --force "${{ inputs.sha }}"
           git clean -qfd
           test -x scripts/deploy/release.sh
-          test -f scripts/deploy/apps.json
-          echo "checked out $(git rev-parse HEAD)"
+          # The table of apps is the workflow's own commit's (see the header), kept outside
+          # the workspace so `git clean` cannot take it.
+          git show "${{ github.sha }}:scripts/deploy/apps.json" > "$RUNNER_TEMP/apps.json"
+          echo "checked out $(git rev-parse HEAD), settings from ${{ github.sha }}"
 
-      - name: Release
+      - name: Read the app's stack settings
+        id: stack
         run: |
           app="${{ inputs.app }}"
           stack="${{ inputs.stack }}"
@@ -136,35 +152,51 @@ jobs:
           # An app with no port for a stack has no such stack yet: the landing's prod is
           # still the old repository's (LOR-1328), and refusing here is what keeps a
           # dispatch from deploying over it.
-          port=$(jq -er --arg app "$app" --arg stack "$stack" '.apps[$app].ports[$stack]' scripts/deploy/apps.json) \
+          port=$(jq -er --arg app "$app" --arg stack "$stack" '.apps[$app].ports[$stack]' "$RUNNER_TEMP/apps.json") \
             || { echo "::error::$app has no $stack stack in scripts/deploy/apps.json"; exit 1; }
 
           # DEPLOY_BASE_DIR names the product's directory (/opt/apps/canonry); every app's
           # stacks live next to it, under /opt/apps/<baseDir>/<stack>.
           apps_root=$(dirname "${{ vars.DEPLOY_BASE_DIR || '/opt/canonry' }}")
-          base="$apps_root/$(jq -r --arg app "$app" '.apps[$app].baseDir' scripts/deploy/apps.json)/$stack"
+          base="$apps_root/$(jq -r --arg app "$app" '.apps[$app].baseDir' "$RUNNER_TEMP/apps.json")/$stack"
+          {
+            echo "port=$port"
+            echo "base=$base"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Release
+        run: |
+          app="${{ inputs.app }}"
+
+          # A release.sh from before apps existed has no --app and only knows the product,
+          # which is what its default has always been. Only the landing needs the flag, and
+          # it cannot be deployed by a commit that predates it.
+          set --
+          if grep -q -- '--app)' scripts/deploy/release.sh; then
+            set -- --app "$app"
+          elif [ "$app" != web ]; then
+            echo "::error::${{ inputs.sha }} predates multi-app deploys, so its release.sh cannot deploy $app"
+            exit 1
+          fi
 
           scripts/deploy/release.sh \
-            --stack "$stack" \
-            --app "$app" \
-            --base "$base" \
+            --stack "${{ inputs.stack }}" \
+            "$@" \
+            --base "${{ steps.stack.outputs.base }}" \
             --sha "${{ inputs.sha }}" \
             --version "${{ inputs.version }}" \
             --image "${{ needs.build.outputs.image }}" \
-            --port "$port" \
+            --port "${{ steps.stack.outputs.port }}" \
             --deployed-by "github-actions ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
 
       - name: Summary
         if: always()
         run: |
-          app="${{ inputs.app }}"
-          stack="${{ inputs.stack }}"
-          apps_root=$(dirname "${{ vars.DEPLOY_BASE_DIR || '/opt/canonry' }}")
-          base="$apps_root/$(jq -r --arg app "$app" '.apps[$app].baseDir' scripts/deploy/apps.json)/$stack"
+          base="${{ steps.stack.outputs.base }}"
           {
-            echo "### Deploy $app to $stack"
+            echo "### Deploy ${{ inputs.app }} to ${{ inputs.stack }}"
             echo
-            if [ -f "$base/DEPLOYED.json" ]; then
+            if [ -n "$base" ] && [ -f "$base/DEPLOYED.json" ]; then
               echo '```json'
               cat "$base/DEPLOYED.json"
               echo '```'

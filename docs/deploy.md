@@ -289,9 +289,19 @@ preview** reports on `/healthz` (`commit`), and only those go through
 - A tag still deploys the product to prod and nothing else. A manual dispatch deploys the
   one app its `app` input names to the `stack` input (`web` by default) without asking the
   resolver; `app: landing` with `stack: prod` is refused until LOR-1328.
-- The deploy tooling itself (`scripts/deploy/**`, the workflows) is deliberately not an
-  input: it takes effect on the next deploy of whatever changes, and a release bundles the
-  scripts it was deployed with.
+- A dispatch can name a `ref` older than this change, such as a tag to rehearse on preview,
+  and it deploys the product exactly as main did. `deploy-app.yml` reads `apps.json` (image
+  names, ports, directories) from the workflow run's own commit, because an old ref has
+  none, and passes `--app` to `release.sh` only when the ref's copy has it; the source, the
+  Dockerfile and the scripts that run are still the ref's. The landing cannot be deployed
+  from a ref that predates multi-app deploys, and the run says so.
+- The deploy scripts count, because they ship: `release.sh` copies `scripts/deploy` into
+  every `releases/<sha>`, and the backup units and restore rehearsals run from
+  `current/scripts/deploy`, so a merge that only edits `lib.sh` or `backup-postgres.sh` still
+  refreshes both previews. What does not count is what nothing running reads: the
+  `test-*` scripts, `fixtures/`, `affected-apps.py` and `apps.json` (the `shipped` entry of
+  `apps.json` lists the exclusions). The workflows themselves, `ci.yml` and `deploy*.yml`,
+  are not an input either.
 
 `scripts/deploy/test-affected-apps.sh` pins this with fixture commits and runs in ci.yml's
 `deploy-scripts` job and in preflight. A new app is one entry in `apps.json` (package,

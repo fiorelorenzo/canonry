@@ -19,6 +19,10 @@
 			"paths": []
 		}
 	},
+	"shipped": {
+		"dir": "scripts/deploy/",
+		"exclude": ["test-*", "fixtures/", "affected-apps.py", "apps.json"]
+	},
 	"global": [
 		".dockerignore",
 		".node-version",
