@@ -15,7 +15,9 @@ Everything in `AGENTS.md` applies. What follows is specific to Claude Code.
 ## Hard rules
 
 - **Never write to canon without an accept path.** If you are adding a code path
-  that mutates `entity`, `relation` or `fact` outside an accepted proposal, stop:
+  that mutates `entity`, `relation` or `fact` outside an accepted proposal, stop
+  unless it is one of the two named exceptions in `SPEC.md` §3 (a re-import write by
+  the merge engine, a reading of the GM's own text):
   you are almost certainly implementing something the spec forbids.
 - **Never let a protocol or provider type escape `packages/import`.** That seam is
   what makes the Spole migration a dependency change instead of a rewrite.
