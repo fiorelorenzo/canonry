@@ -66,6 +66,7 @@ validate_database_url() {
 # is atomic (rename(2) on the same filesystem), which is what SPEC.md #12
 # means by "flipped atomically".
 atomic_symlink() {
+	local target link_path tmp_link
 	target="$1"
 	link_path="$2"
 	tmp_link="${link_path}.tmp.$$"
@@ -214,6 +215,9 @@ poll_health() {
 # --- DEPLOYED.json --------------------------------------------------------
 # write_deployed_json PATH STACK RELEASE VERSION COMMIT IMAGE DEPLOYED_BY PREVIOUS STATUS [NOTE]
 write_deployed_json() {
+	# local: these names are also release.sh's own variables, and recovery now runs
+	# write_deployed_json before release.sh reads them again.
+	local path stack release version commit image deployed_by previous status note
 	path="$1" stack="$2" release="$3" version="$4" commit="$5"
 	image="$6" deployed_by="$7" previous="$8" status="$9" note="${10:-}"
 
@@ -241,6 +245,117 @@ write_deployed_json() {
 			note: (if $note == "" then null else $note end)
 		}' >"$path.tmp.$$"
 	mv -T "$path.tmp.$$" "$path"
+}
+
+# --- crash safety ------------------------------------------------------------
+# A run killed between the symlink flip and the health gate resolving it (a lost
+# SSH session, a runner that died) leaves `current` on a release nobody verified
+# while DEPLOYED.json still names the previous one as healthy (LOR-151). The intent
+# is written to DEPLOYING.json before the flip and cleared once a gate has
+# resolved either way, so a marker found on startup means "the host may be serving
+# something DEPLOYED.json does not describe".
+
+# deploy_marker BASE -> path
+deploy_marker() {
+	printf '%s/DEPLOYING.json' "$1"
+}
+
+# write_deploy_marker PATH STACK SHA VERSION IMAGE FROM_RELEASE [KIND]
+# KIND is "release" (a new, unverified release dir) or "rollback" (an older
+# release that was already confirmed once); recovery only deletes the former.
+write_deploy_marker() {
+	local path stack sha version image from_release kind
+	path="$1" stack="$2" sha="$3" version="$4" image="$5" from_release="$6" kind="${7:-release}"
+	jq -n \
+		--arg stack "$stack" \
+		--arg sha "$sha" \
+		--arg version "$version" \
+		--arg image "$image" \
+		--arg from_release "$from_release" \
+		--arg kind "$kind" \
+		--arg started_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+		'{
+			kind: $kind,
+			stack: $stack,
+			sha: $sha,
+			version: $version,
+			image: $image,
+			from_release: (if $from_release == "" then null else $from_release end),
+			started_at: $started_at
+		}' >"$path.tmp.$$"
+	mv -T "$path.tmp.$$" "$path"
+}
+
+clear_deploy_marker() {
+	rm -f "$(deploy_marker "$1")"
+}
+
+# discard_unverified_release BASE KIND TARGET LAST_GOOD LAST_GOOD_PREVIOUS
+# The unverified target never passed a gate. Its directory is immutable, so leaving
+# it would make a retry of the same sha stop at "already exists"; remove it unless
+# DEPLOYED.json vouches for it or the marker is not a plain release (a rollback's
+# target was confirmed once, an unknown kind is not ours to delete).
+discard_unverified_release() {
+	local base kind target last_good previous dir
+	base="$1" kind="$2" target="$3" last_good="$4" previous="$5"
+	dir="$(release_dir "$base" "$target")"
+	if [ "$kind" = "release" ] && [ "$target" != "$last_good" ] && [ "$target" != "$previous" ] && [ -d "$dir" ]; then
+		unlock_release "$dir"
+		rm -rf "$dir"
+		log "removed unverified release $target so the same sha can be redeployed"
+	fi
+}
+
+# recover_from_crashed_deploy BASE STACK PORT TIMEOUT INTERVAL DEPLOYED_BY
+# A no-op unless a marker from an unfinished run is present. Otherwise flips back
+# to the release DEPLOYED.json last confirmed, recreates the containers, and only
+# clears the marker once that release answers its own health gate. A recovery that
+# fails the gate leaves the marker in place and exits non-zero, so the next run
+# tries again instead of building on an unverified host.
+recover_from_crashed_deploy() {
+	local base stack port timeout interval deployed_by
+	local marker target kind deployed_json last_good last_good_version last_good_commit last_good_image last_good_previous
+	base="$1" stack="$2" port="$3" timeout="$4" interval="$5" deployed_by="$6"
+	marker="$(deploy_marker "$base")"
+	[ -f "$marker" ] || return 0
+
+	log "found $marker from an unfinished previous run (it died between the symlink flip and the health gate), recovering before continuing"
+	target=$(jq -er '.sha | select(type == "string" and length > 0)' "$marker" 2>/dev/null) \
+		|| die "$marker is not a valid deploy marker (unreadable JSON or no sha) -- check what is serving on the host, then delete $marker by hand"
+	kind=$(jq -r '.kind // "unknown"' "$marker")
+	deployed_json="$base/DEPLOYED.json"
+
+	# Nothing was ever confirmed on this stack (the killed run was its first deploy):
+	# there is nothing to recover to, and the unverified target would otherwise block
+	# every later run. Drop it and let the new deploy replace whatever is running.
+	if [ ! -f "$deployed_json" ]; then
+		log "no $deployed_json, so no release was ever confirmed for stack $stack; discarding the unverified target and continuing"
+		discard_unverified_release "$base" "$kind" "$target" "" ""
+		rm -f "$marker"
+		return 0
+	fi
+
+	last_good=$(jq -r '.release // empty' "$deployed_json")
+	last_good_version=$(jq -r '.version // empty' "$deployed_json")
+	last_good_commit=$(jq -r '.commit // empty' "$deployed_json")
+	last_good_image=$(jq -r '.image // empty' "$deployed_json")
+	last_good_previous=$(jq -r '.previous_release // empty' "$deployed_json")
+	[ -n "$last_good" ] || die "crash marker present but $deployed_json has no release recorded -- inspect $base manually"
+	[ -d "$(release_dir "$base" "$last_good")" ] || die "crash marker present but last confirmed release $last_good is gone from $base/releases -- inspect manually"
+
+	log "recovering stack $stack to last confirmed release $last_good ($last_good_version)"
+	atomic_symlink "releases/$last_good" "$base/current"
+	compose_cmd "$stack" "$base/current" up -d --remove-orphans || log "recovery compose up failed -- inspect $base manually"
+
+	if poll_health "http://127.0.0.1:${port}/healthz" "$last_good_version" "$last_good_commit" "$timeout" "$interval" >/dev/null; then
+		log "recovery complete: stack $stack confirmed serving $last_good ($last_good_version)"
+		write_deployed_json "$deployed_json" "$stack" "$last_good" "$last_good_version" "$last_good_commit" \
+			"$last_good_image" "$deployed_by" "$last_good_previous" "healthy" "auto-recovered from a run that died between the flip and the health gate"
+		discard_unverified_release "$base" "$kind" "$target" "$last_good" "$last_good_previous"
+		rm -f "$marker"
+		return 0
+	fi
+	die "recovery to $last_good did not pass the health gate -- marker kept, inspect $base manually"
 }
 
 # --- backup run status ----------------------------------------------------

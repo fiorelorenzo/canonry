@@ -113,6 +113,12 @@
 			"why": "issue #228: the supersede gate that keeps a superseded CI run from deploying backwards"
 		},
 		{
+			"id": "deploy-test-crash",
+			"run": "scripts/deploy/test-release-crash.sh",
+			"when": ["scripts/deploy/**"],
+			"why": "LOR-151: a release or rollback killed between the flip and the gate is recovered by the next run"
+		},
+		{
 			"id": "deploy-test-verify-ci",
 			"run": "scripts/deploy/test-verify-ci.sh",
 			"when": ["scripts/deploy/verify-ci.sh", "scripts/deploy/test-verify-ci.sh", "scripts/deploy/fixtures/**"],

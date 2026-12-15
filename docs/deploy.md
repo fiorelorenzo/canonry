@@ -216,6 +216,36 @@ release is a symlink flip plus a container recreate on a real box, so two
 overlapping runs against one stack is the single thing that can leave it half
 moved. Two merges to main in quick succession deploy in order.
 
+## A killed deploy recovers itself
+
+`release.sh` and `rollback.sh` write `DEPLOYING.json` at the stack's root before
+flipping `current`, and delete it once the health gate has resolved either way. Its
+fields: `kind` (`release` for a new release, `rollback` for an older one that was
+already confirmed once), `stack`, `sha` (the target release), `version`, `image`,
+`from_release` (what was live before, or null) and `started_at`. A run killed in
+between (a lost SSH session, a dead runner) leaves the marker behind, with `current`
+on a release nobody verified while `DEPLOYED.json` still names the previous one as
+healthy.
+
+The next run of either script finds the marker first and flips back to the release
+`DEPLOYED.json` confirmed, waits for its health gate, rewrites `DEPLOYED.json`, then
+removes the marker before doing its own work. For `kind: release` it also deletes the
+unverified release directory (never the confirmed release or its `previous_release`),
+so rerunning the same sha deploys it instead of stopping at "release already exists".
+A rollback's target and a marker with no `kind` are never deleted.
+
+- **First deploy killed.** With no `DEPLOYED.json` nothing was ever confirmed, so
+  there is nothing to flip back to: the run discards the unverified release directory,
+  removes the marker and carries on, and the new deploy replaces whatever is running.
+- **Auto-rollback whose compose up failed.** `release.sh` keeps the marker in that
+  case, so the next run recovers again.
+- **A marker that is not valid JSON or has no `sha`** stops the run with a message
+  naming the file. Check what is serving, then delete `DEPLOYING.json` by hand.
+- **Recovery fails its own gate.** The marker stays and the run exits non-zero, so the
+  host is never built upon blind. Verify by hand what the host serves (`curl
+  http://127.0.0.1:<port>/healthz`, `docker compose ps`), fix or roll it to a release
+  you trust, and once you are satisfied delete `DEPLOYING.json`; the next run proceeds.
+
 ## Manual rollback
 
 ```

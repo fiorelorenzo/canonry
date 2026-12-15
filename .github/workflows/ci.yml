@@ -425,6 +425,12 @@ jobs:
       - name: Run the deploy script tests
         run: scripts/deploy/test-release-supersede.sh
 
+      # LOR-151: a release.sh or rollback.sh killed between the flip and the health
+      # gate leaves a DEPLOYING.json marker, and the next run recovers to the
+      # DEPLOYED.json-confirmed release. SIGKILLs the real scripts against stubs.
+      - name: A killed release is recovered by the next run
+        run: scripts/deploy/test-release-crash.sh
+
       # Issue #712: the CI gate the deploy workflow calls, whose verdict used to
       # depend on which run for a commit happened to be newest at the moment it was
       # asked. Drives verify-ci.sh through its --stdin path against recorded
