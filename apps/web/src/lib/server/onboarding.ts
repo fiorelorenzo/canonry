@@ -708,8 +708,8 @@ export async function documentsForPlaybook(
 // ---------------------------------------------------------------------------------------
 // D2 = B's estimate. Issue #272: this used to be a private copy of the same derivation
 // (`COLD_START_ESTIMATE`/`estimateAveragesFor`), which is exactly why `packages/bench`'s
-// e2e harness could not share it - that module imports `$env/dynamic/private`, a
-// SvelteKit-only alias, so nothing outside a SvelteKit app could import from here. The
+// e2e harness could not share it - that module imports `$app/env/private` (through
+// `runtime-env.ts`), a SvelteKit-only alias, so nothing outside a SvelteKit app could import from here. The
 // real derivation now lives in `@canonry/import`'s `estimate.ts` (its own doc comment has
 // the full account of every playbook's constant, measured vs inferred, and issue #261's
 // history of the onenote row specifically); this file just re-exports it under the name
@@ -742,11 +742,9 @@ export function resolveImportDriver(database: Db): { driver: ImportDriver; isFak
 	if (!hasLiveGatewayCredentials()) {
 		return { driver: new DeterministicExtractionDriver(), isFake: true };
 	}
-	// $env/dynamic/private's `env` is a plain Record<string, string | undefined>, the same
-	// shape readGatewayCredentials reads field-by-field as NodeJS.ProcessEnv; the interface
-	// itself is what refuses to be satisfied structurally without a cast.
-	const processEnvShaped = env as NodeJS.ProcessEnv;
-	const credentials = readGatewayCredentials(processEnvShaped);
+	// `runtime-env.ts`'s `env` is already typed as NodeJS.ProcessEnv, the shape
+	// readGatewayCredentials reads field-by-field, so it goes in as is.
+	const credentials = readGatewayCredentials(env);
 	const models: ModelSelector = new DbModelSelector({
 		resolvePurpose: async (purpose: ImportModelPurpose) => {
 			const resolved = await resolveModel(database, purpose);
@@ -806,7 +804,7 @@ export async function resolveImportSimilarity(
 	context: ImportSimilarityContext
 ): Promise<BandedSimilarity> {
 	if (!hasLiveGatewayCredentials()) return bandedSimilarity(null);
-	const credentials = readGatewayCredentials(env as NodeJS.ProcessEnv);
+	const credentials = readGatewayCredentials(env);
 	let model: ResolvedModel;
 	let vectorSize: number;
 	try {
@@ -888,7 +886,7 @@ export async function resolveRelationLabelEmbedder(
 	context: ImportSimilarityContext
 ): Promise<Embedder> {
 	if (!hasLiveGatewayCredentials()) return noSemanticRungEmbedder();
-	const credentials = readGatewayCredentials(env as NodeJS.ProcessEnv);
+	const credentials = readGatewayCredentials(env);
 	let model: ResolvedModel;
 	try {
 		model = await resolveModel(database, 'embedding');

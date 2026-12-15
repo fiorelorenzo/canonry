@@ -28,7 +28,7 @@ const DATABASE_URL =
 	process.env.DATABASE_URL ??
 	'postgres://canonry:canonry@127.0.0.1:55432/canonry';
 // Same convention as cover-gate.test.ts: the route's own `#lib/server/db.ts` singleton
-// reads `$env/dynamic/private` with no fallback, and it has to be set before the first
+// reads `$app/env/private` with no fallback, and it has to be set before the first
 // `load` call rather than inside one.
 process.env.DATABASE_URL ??= DATABASE_URL;
 

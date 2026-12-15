@@ -4,7 +4,7 @@
  * against the real dev Postgres and the real `FilesystemMediaStorage` behind
  * `#lib/server/media.ts`'s `mediaStorage()` singleton - there is no injection seam to swap
  * that for a temp directory (the singleton is memoised on first call, and `MEDIA_ROOT` is
- * read through `$env/dynamic/private`, whose dev value is snapshotted by Vite's `loadEnv()`
+ * read through `$app/env/private`, whose dev value is snapshotted by Vite's `loadEnv()`
  * once at config resolution, too early for a test file to override - see vite.config.ts's
  * own comment on the same snapshot timing for `DATABASE_URL`). So this file writes through
  * the same default root the dev server itself uses when `MEDIA_ROOT` is unset

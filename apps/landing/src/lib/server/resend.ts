@@ -1,9 +1,9 @@
 /**
  * The Resend POST itself, taking its key and its from-header as arguments rather than
  * reading them from anywhere. `./mail.ts` is the thin wrapper that reads them from
- * `$env/dynamic/private` for everything running inside SvelteKit; this module exists
+ * `$app/env/private` (via `./runtime-env.ts`) for everything running inside SvelteKit; this module exists
  * separately because issue #14's send runs from a plain node script
- * (`scripts/send-launch-notification.ts`), where `$env/dynamic/private` does not resolve
+ * (`scripts/send-launch-notification.ts`), where `$app/env/private` does not resolve
  * and duplicating the request would mean two versions of how this app talks to Resend.
  *
  * One dependency, the platform `fetch`, and no SDK: the two things this repository sends
