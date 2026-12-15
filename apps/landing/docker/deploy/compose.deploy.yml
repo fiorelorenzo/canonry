@@ -80,12 +80,24 @@ services:
       start_period: 15s
 
   postgres:
-    image: postgres:16
+    # The major is the stack's own setting: POSTGRES_MAJOR in shared/secrets.env, and 18 when
+    # it is absent. A stack whose volume was initialised by an older major keeps that value
+    # there until its data has been moved (docs/deploy.md, "Moving a stack to a new Postgres
+    # major"), because a server cannot open another major's data directory. release.sh and
+    # rollback.sh refuse to start a major that does not match the volume (LOR-1223), so
+    # forgetting the pin is a refused deploy and not a database that crash-loops.
+    image: postgres:${POSTGRES_MAJOR:-18}
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
+      # The path every major up to 17 used. Postgres 18's image defaults to
+      # /var/lib/postgresql/18/docker and refuses a mount at .../data, which would put the
+      # layout of a volume (and where release.sh reads its PG_VERSION from) in the image's
+      # hands. This line keeps one layout for every major, so a stack moves between majors by
+      # changing the number alone.
+      PGDATA: /var/lib/postgresql/data
     ports:
       - '127.0.0.1:${POSTGRES_PORT:-5433}:5432'
     volumes:

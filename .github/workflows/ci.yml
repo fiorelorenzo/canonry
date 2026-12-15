@@ -113,7 +113,8 @@ jobs:
               - 'packages/import/onestore/**'
             scripts:
               - 'scripts/**'
-              - 'docker/deploy/compose.deploy.yml'
+              - 'docker/deploy/**'
+              - 'apps/landing/docker/deploy/**'
               - '.env.example'
               # test-affected-apps.sh reads the real workspace graph (LOR-1327).
               - 'apps/*/package.json'
@@ -165,7 +166,7 @@ jobs:
       # few seconds) whether or not this run's scope actually touches @canonry/db -- cheaper
       # than a second job carrying its own checkout and install just to skip it.
       postgres:
-        image: postgres:16
+        image: postgres:18
         env:
           POSTGRES_USER: canonry
           POSTGRES_PASSWORD: canonry
@@ -311,7 +312,7 @@ jobs:
     timeout-minutes: 15
     services:
       postgres:
-        image: postgres:16
+        image: postgres:18
         env:
           POSTGRES_USER: canonry
           POSTGRES_PASSWORD: canonry
@@ -440,6 +441,13 @@ jobs:
       # DEPLOYED.json-confirmed release. SIGKILLs the real scripts against stubs.
       - name: A killed release is recovered by the next run
         run: scripts/deploy/test-release-crash.sh
+
+      # LOR-1223: a release or rollback whose Postgres image is another major than the stack's
+      # data volume holds is refused before anything is touched, and POSTGRES_MAJOR pins a
+      # stack that has not been moved yet. The committed compose files are resolved by the
+      # runner's own `docker compose config` (offline); the volume reads are stubbed.
+      - name: A Postgres major that does not match the volume is refused
+        run: scripts/deploy/test-postgres-major.sh
 
       # LOR-73: images no retained release pins are removed after a healthy release,
       # scoped to the canonry repositories, with a dry run and a lock. docker is stubbed.

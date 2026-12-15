@@ -54,7 +54,10 @@ documented="$(grep -oE '^#? *[A-Z][A-Z0-9_]+=' "$env_example" | tr -d '#=' | tr 
 passed="$(grep -oE '^[[:space:]]+[A-Z][A-Z0-9_]+:' "$deploy_compose" | tr -d ' :' | sort -u)"
 
 for name in $documented; do
-	if printf '%s\n' "$passed" | grep -qx "$name"; then
+	# Here-strings, not `printf | grep -q`: grep exits at its first match, printf can then take
+	# a SIGPIPE, and under pipefail that is a non-zero pipeline, i.e. "not passed". It failed
+	# one run in a few hundred under load, always on a name early in the list.
+	if grep -qx -- "$name" <<<"$passed"; then
 		continue
 	fi
 	if [ -n "${NOT_IN_CONTAINER[$name]+x}" ]; then
@@ -72,9 +75,9 @@ done
 # wrote the compose file.
 for name in $passed; do
 	case "$name" in
-	PORT | IMPORT_ROOT | MEDIA_ROOT | WEB_IMAGE | WEB_PORT) continue ;;
+	PORT | IMPORT_ROOT | MEDIA_ROOT | WEB_IMAGE | WEB_PORT | PGDATA) continue ;;
 	esac
-	if ! printf '%s\n' "$documented" | grep -qx "$name"; then
+	if ! grep -qx -- "$name" <<<"$documented"; then
 		printf 'warn %s is passed to the container but is not documented in .env.example\n' "$name"
 	fi
 done

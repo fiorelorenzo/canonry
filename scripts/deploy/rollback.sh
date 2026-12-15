@@ -81,6 +81,11 @@ target_dir="$(release_dir "$base" "$to")"
 [ -d "$target_dir" ] || die "release $to does not exist under $base/releases"
 [ -f "$target_dir/.env" ] || die "release $to is missing .env, refusing to activate it"
 
+# A rollback never moves a database between majors, so a target from before a Postgres
+# move would start the old image on the new data (LOR-1223).
+check_postgres_volume "$app" "$stack" "$target_dir" \
+	|| die "not rolling back to $to: its Postgres major does not match the stack's data volume, and a rollback never changes a database's major"
+
 target_version=$(grep -m1 '^APP_VERSION=' "$target_dir/.env" | cut -d= -f2-)
 target_commit=$(grep -m1 '^APP_COMMIT=' "$target_dir/.env" | cut -d= -f2-)
 image_var="$(app_image_var "$app")"

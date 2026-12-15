@@ -56,6 +56,10 @@ files hold in common on purpose is the provider credentials: `AI_GATEWAY_API_KEY
 account per provider, decided on issue #609 and written up in
 `docker/deploy/secrets.env.example`.
 
+`release.sh` and `rollback.sh` also refuse a release whose Postgres image is another major
+than the one that initialised the stack's data volume, before anything is touched (LOR-1223,
+"Moving a stack to a new Postgres major" below).
+
 `release.sh` refuses to deploy a commit that is an ancestor of whatever is
 already live for that stack (issue #228). `preview` hangs off `workflow_run`,
 so during a GitHub incident an older commit's CI run can finish after a
@@ -574,7 +578,10 @@ scripts/deploy/rollback.sh --stack prod --base /opt/apps/canonry/prod --to <sha>
 Rollback is a symlink flip plus a container recreate, nothing else: it never
 touches Postgres or Qdrant, so it never undoes a migration or reverts data.
 A release that shipped a destructive migration is not something a rollback
-alone fixes.
+alone fixes. For the same reason it never changes a database's major: a target
+release whose Postgres image is not the major the volume holds is refused (see
+"Moving a stack to a new Postgres major"), and getting back to an older major is a
+restore, not a rollback.
 
 ## Backups
 
@@ -892,6 +899,112 @@ Job for canonry-backup-postgres@doesnotexist.service failed [...]
 $ sudo journalctl -p err -t canonry-backup-alert --since "-2 min"
 canonry backup unit failed: canonry-backup-postgres@doesnotexist.service (host prodbox)
 ```
+
+## Moving a stack to a new Postgres major (LOR-1223)
+
+A Postgres server opens only the data directory a server of its own major initialised:
+`postgres:18` on a volume Postgres 16 wrote exits with `database files are incompatible with
+server`. Compose finds that out after it has recreated the container, so a release that
+carried the new image onto an old volume would replace a healthy database with one that
+crash-loops, leave the old `web` container waiting on it until the health gate gave up, and only
+then roll back. Three things make that a refusal instead:
+
+- **The major is the stack's own setting.** `postgres:${POSTGRES_MAJOR:-18}` in both deploy
+  compose files, with `POSTGRES_MAJOR` read from the stack's `shared/secrets.env` (a copy of it
+  is each release's `.env`). Absent, a stack runs the major the compose file names. A stack
+  whose volume holds an older major puts that number there, `POSTGRES_MAJOR=16`, and keeps
+  deploying code on it until its data has been moved.
+- **One layout for every major.** Every compose file pins `PGDATA` to
+  `/var/lib/postgresql/data`, the path every major up to 17 used. Postgres 18's image
+  defaults to `/var/lib/postgresql/18/docker` and refuses to start when the volume is mounted
+  at `.../data`, so without the pin a volume's layout, and where its `PG_VERSION` sits,
+  would depend on the image.
+- **The guard.** `check_postgres_volume` in `scripts/deploy/lib.sh` resolves the release's own
+  compose file with `docker compose config` (so the pin, the project name and the volume name
+  are the ones `up` would use), reads the image's major, and reads `PG_VERSION` from the data
+  volume with the release's own image, read-only. `release.sh` runs it after writing the
+  release directory and before the marker, the flip and `compose up`; `rollback.sh` runs it on
+  its target before the marker. A mismatch exits non-zero naming the volume, both majors and the
+  two ways out, removes the release directory this run wrote, and has touched nothing else: no
+  `DEPLOYING.json`, `current` and `DEPLOYED.json` as they were, no container recreated, and the
+  same sha deploys as soon as the stack is ready. The two other places that put an older
+  release back run it too: `release.sh`'s automatic rollback after a failed health gate, and the
+  crash recovery at the start of every run. When it refuses there, the stack stays as it is
+  (an older release's image would take the new data's database down): the failed release is
+  recorded in `DEPLOYED.json` as `unhealthy` and its marker cleared, so the next release goes
+  forward; a recovery stops and keeps its marker for a person to look at. A volume that does not exist, or exists
+  without a cluster in it, is fresh and passes. Anything the guard cannot read (docker failing,
+  an image tag that names no major) is a refusal too: a check that passes when it cannot look is
+  no check. `scripts/deploy/test-postgres-major.sh` pins all of it against the real compose
+  files with docker stubbed; it runs in `ci.yml`'s `deploy-scripts` job and in preflight.
+
+The guard sees only stacks released through these scripts. The dev, preflight and
+`docker/compose.yml` stacks have no guard: a volume written by Postgres 16 under a `postgres:18`
+compose file fails to start with Postgres's own message, and `docker compose down -v` once
+fixes it (dev databases are rebuilt by the migrations and the seed).
+
+### The procedure
+
+For a major `N` to `M`, per stack, with the compose bump not yet merged:
+
+1. **Pin before the bump merges.** Add `POSTGRES_MAJOR=N` to the stack's `shared/secrets.env`
+   (a plain edit; releases copy the file at release time, so it applies from the next release).
+   Merging then deploys the new compose file onto every stack unchanged: preview deploys
+   keep running Postgres `N`, green. Without the pin the deploy is refused and red, safe but
+   noisy, and every merge that touches the app does the same until the stack is moved.
+2. **Back up, and prove it restores.** The stack's own backup unit
+   (`sudo systemctl start canonry-backup-postgres@<stack>.service`, the landing's is
+   `@landing`), then the status file under `backups/status/`, then
+   `restore-postgres.sh --rehearse` against the dump. This is also the dump the move restores.
+3. **Move the data**, one of:
+   - *The database can be rebuilt* (a preview, an empty or throwaway one): stop the stack, remove
+     its volume and let the next deploy create it at the new major.
+     ```
+     docker compose --project-name <project> --project-directory <base>/current \
+       -f <base>/current/compose.yml down        # never -v
+     docker volume rm <project>_pgdata
+     ```
+   - *The data must survive* (the landing's prod holds real signups): stop the writers, dump,
+     keep a cold copy of the old volume, create the new one at the new major from the
+     repository's own compose file, restore into it, and compare every table's row count
+     between old and new before anything is removed for good. Every `docker compose` here names
+     the project and takes the compose file and `.env` of the release that is live
+     (`<base>/current`), because even `down` refuses a file whose image variable is unset.
+     ```
+     P=<project>; B=<base>; C=$P-postgres-1; DB=<database>      # e.g. canonry-landing-prod
+     live() { docker compose --project-name $P --project-directory $B/current -f $B/current/compose.yml "$@"; }
+     counts() { docker exec -i $C psql -U "$(docker exec $C printenv POSTGRES_USER)" -d $DB -At; }
+     counts <<'SQL' > before.txt
+     select format('select %L, count(*) from %I.%I', schemaname || '.' || tablename, schemaname, tablename)
+     from pg_tables where schemaname not in ('pg_catalog', 'information_schema') order by 1 \gexec
+     SQL
+     live stop <the app service>                                  # nothing writes from here on
+     $B/current/scripts/deploy/backup-postgres.sh --container $C --out-dir $B/backups/postgres --status-dir $B/backups/status
+     live down                                                    # removes the containers, never -v
+     docker run --rm -v ${P}_pgdata:/pgdata:ro alpine tar czf - -C /pgdata . > $B/backups/pgdata-pg<N>-$(date -u +%Y%m%dT%H%M%SZ).tar.gz
+     docker volume rm ${P}_pgdata
+     <IMAGE_VARIABLE>=unused POSTGRES_MAJOR=<M> docker compose --project-name $P \
+       -f <checkout>/<app's compose.deploy.yml> --env-file $B/shared/secrets.env up -d --no-deps postgres
+     $B/current/scripts/deploy/restore-postgres.sh --container $C --dump <the dump above> --target-db $DB
+     counts <<'SQL' > after.txt
+     ...the same query...
+     SQL
+     diff before.txt after.txt && docker exec $C psql -U <user> -d $DB -Atc 'select version()'
+     ```
+     `<IMAGE_VARIABLE>` is `LANDING_IMAGE` or `WEB_IMAGE`; the value is never used, compose only
+     insists on one. The tarball is written by the shell, not by the container, so it belongs to
+     `prod` and `backups/` stays prunable. The inline `POSTGRES_MAJOR=<M>` beats a pin left in the
+     secrets file. This was rehearsed end to end (dump, volume swap, restore, identical counts,
+     and the reverse from the tarball) on a throwaway stack under the landing's real compose files.
+4. **Unpin and deploy.** Delete the `POSTGRES_MAJOR` line (or set it to `M`) and release a new
+   sha, because a release's `.env` is a copy taken when it was written: a tag for prod, a merge
+   or `workflow_dispatch` for preview. The guard reads the volume, finds `M` and lets it
+   through. Check `select version();` in the container and `/healthz`.
+5. **Rolling back a move** is a restore, in the other direction: stop the stack, remove the new
+   volume, create it again from the cold copy (`tar xzf` into a fresh volume) or restore the dump
+   into a Postgres `N`, put `POSTGRES_MAJOR=N` back in the secrets file and release again (or
+   `rollback.sh` to the last release of major `N`, which the guard accepts once the volume holds
+   `N` again). `rollback.sh` alone, over data already at `M`, is refused, on purpose.
 
 ## What was verified here, and what needs prodbox
 

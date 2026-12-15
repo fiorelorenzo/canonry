@@ -31,6 +31,7 @@
 				"packages/**/src/**",
 				"packages/**/*.test.ts",
 				"apps/web/src/**",
+				"docker/compose.preflight.yml",
 				"pnpm-lock.yaml"
 			],
 			"setup": "docker compose -f docker/compose.preflight.yml up -d --wait",
@@ -62,6 +63,8 @@
 				"packages/media/**",
 				"packages/vector/**",
 				"packages/warm/**",
+				"docker/compose.preflight.yml",
+				"scripts/ci-image-boot.sh",
 				"pnpm-lock.yaml"
 			],
 			"setup": "docker compose -f docker/compose.preflight.yml up -d postgres --wait",
@@ -124,6 +127,16 @@
 			"run": "scripts/deploy/test-release-crash.sh",
 			"when": ["scripts/deploy/**"],
 			"why": "LOR-151: a release or rollback killed between the flip and the gate is recovered by the next run"
+		},
+		{
+			"id": "deploy-test-postgres-major",
+			"run": "scripts/deploy/test-postgres-major.sh",
+			"when": [
+				"scripts/deploy/**",
+				"docker/deploy/**",
+				"apps/landing/docker/deploy/**"
+			],
+			"why": "LOR-1223: a release or rollback whose Postgres image is another major than the stack's data volume holds must be refused before anything is touched; resolves the real compose files, stubs the volume reads"
 		},
 		{
 			"id": "deploy-test-prune-images",

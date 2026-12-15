@@ -9,7 +9,7 @@ name: canonry-preflight
 
 services:
   postgres:
-    image: postgres:16
+    image: postgres:18
     environment:
       POSTGRES_USER: canonry
       POSTGRES_PASSWORD: canonry

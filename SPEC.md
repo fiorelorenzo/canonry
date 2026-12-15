@@ -87,7 +87,7 @@ violates one of them is wrong even if it passes its tests.
 
 ## 4. Domain model
 
-Postgres 16 is the source of truth for structure; Qdrant holds vectors only
+Postgres 18 is the source of truth for structure; Qdrant holds vectors only
 (§11). Names below are the intended table names.
 
 ### 4.1 Universe — the container of canon
@@ -658,7 +658,7 @@ pnpm monorepo, Node 26.
 | Package             | Contents                                                                               |
 | ------------------- | -------------------------------------------------------------------------------------- |
 | `apps/web`          | SvelteKit 2, Svelte 5 (runes), Tailwind 4, shadcn-svelte, `adapter-node`               |
-| `packages/db`       | Postgres 16 schema and migrations                                                      |
+| `packages/db`       | Postgres 18 schema and migrations                                                      |
 | `packages/vector`   | Qdrant client — **copied nearly verbatim** from ai-game                                |
 | `packages/indexing` | wiki crawl → chunk → extract → embed → upsert                                          |
 | `packages/ai`       | gateway, DB-driven model resolution, usage accounting                                  |

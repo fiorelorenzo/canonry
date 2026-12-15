@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Dumps one Postgres database (issue #98) via `docker exec` into the running
 # container -- no postgres client tools needed on the host, since the
-# postgres:16 image already carries pg_dump. The container's own
+# postgres image already carries pg_dump. The container's own
 # POSTGRES_PASSWORD is read through `docker exec printenv` rather than
 # duplicated into this script's own environment; it is never echoed or
 # logged, only held in a shell variable for the docker exec calls that need

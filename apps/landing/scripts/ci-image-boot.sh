@@ -27,7 +27,7 @@ if [ -z "${DATABASE_URL:-}" ]; then
 	docker rm -f "$pg_container" >/dev/null 2>&1 || true
 	docker run -d --name "$pg_container" \
 		-e POSTGRES_USER=canonry -e POSTGRES_PASSWORD=canonry -e POSTGRES_DB=canonry_landing \
-		-p "127.0.0.1:${pg_port}:5432" postgres:16 >/dev/null
+		-p "127.0.0.1:${pg_port}:5432" postgres:18 >/dev/null
 	for _ in $(seq 1 30); do
 		if docker exec "$pg_container" pg_isready -U canonry -d canonry_landing >/dev/null 2>&1; then
 			break
@@ -136,7 +136,7 @@ if ! grep -q 'mail_failed' /tmp/subscribe.json; then
 	echo "::error::expected mail_failed in the action result, got: $(cat /tmp/subscribe.json)"
 	exit 1
 fi
-count=$(docker run --rm --network host -e PGPASSWORD=canonry postgres:16 \
+count=$(docker run --rm --network host -e PGPASSWORD=canonry postgres:18 \
 	psql -h 127.0.0.1 -p "${pg_port:-5432}" -U canonry -d canonry_landing -tAc \
 	"select count(*) from waitlist_signup where email='ci-check@example.com' and consent_confirmed_at is null")
 if [ "$count" != "1" ]; then
@@ -150,7 +150,7 @@ curl -s -o /dev/null -X POST http://127.0.0.1:5195/?/subscribe \
 	-H 'origin: http://127.0.0.1:5195' \
 	-H 'x-sveltekit-action: true' \
 	-d 'email=ci-check@example.com'
-again=$(docker run --rm --network host -e PGPASSWORD=canonry postgres:16 \
+again=$(docker run --rm --network host -e PGPASSWORD=canonry postgres:18 \
 	psql -h 127.0.0.1 -p "${pg_port:-5432}" -U canonry -d canonry_landing -tAc \
 	"select count(*) from waitlist_signup where email='ci-check@example.com'")
 if [ "$again" != "1" ]; then
