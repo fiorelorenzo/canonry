@@ -20,7 +20,7 @@
 		"drizzle-orm": "^0.45.4"
 	},
 	"devDependencies": {
-		"@types/node": "^22",
+		"@types/node": "^26",
 		"postgres": "^3.4.9",
 		"prettier": "^3.10.2",
 		"typescript": "^7.0.2",

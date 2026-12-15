@@ -46,7 +46,7 @@
 		"@tailwindcss/typography": "^0.5.19",
 		"@tailwindcss/vite": "^4.3.5",
 		"@types/markdown-it": "^14.2.0",
-		"@types/node": "^22",
+		"@types/node": "^26",
 		"eslint": "^10.17.0",
 		"eslint-config-prettier": "^10.2.0",
 		"eslint-plugin-svelte": "^3.24.1",
