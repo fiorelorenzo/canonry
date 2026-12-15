@@ -112,33 +112,45 @@ git -C "$repo" push -q origin main
 red=$(git -C "$repo" rev-parse HEAD)
 green=$(git -C "$repo" rev-parse HEAD~1) # the landing fix is red, so the commit before is the newest green one
 
-cat >"$work/ci.sh" <<'STUB'
+# The tool runs <root>/scripts/deploy/verify-ci.sh, so the fixture carries its own stub.
+cat >"$repo/scripts/deploy/verify-ci.sh" <<'STUB'
 #!/usr/bin/env bash
-# stands in for verify-ci.sh: every sha is green except those listed in $RED
+# stands in for verify-ci.sh: every sha is green except those in $RED; $BROKEN is a fault
 sha=""
 while [ $# -gt 0 ]; do case "$1" in --sha) sha="$2"; shift 2 ;; *) shift ;; esac; done
-for r in $RED; do [ "$r" = "$sha" ] && exit 1; done
+[ -z "${BROKEN:-}" ] || { echo "ERROR: gh: not logged in" >&2; exit 1; }
+for r in $RED; do [ "$r" = "$sha" ] && { echo "ERROR: a ci.yml run for $sha did not pass" >&2; exit 1; }; done
 exit 0
 STUB
-chmod +x "$work/ci.sh"
-export RELEASE_PLAN_VERIFY_CI="$work/ci.sh"
+chmod +x "$repo/scripts/deploy/verify-ci.sh"
+echo scripts/deploy/verify-ci.sh >>"$repo/.git/info/exclude"
 
-if RED="$red" "$tool" --root "$repo" --ref main --tag nope >/dev/null 2>&1; then fail "an unknown app is refused"; else pass "an unknown app is refused"; fi
+if RED="$red" "$tool" --root "$repo" --ref origin/main --tag nope >/dev/null 2>&1; then fail "an unknown app is refused"; else pass "an unknown app is refused"; fi
 
-RED="$red" "$tool" --root "$repo" --ref main --tag landing >/dev/null
+# Only the remote's main is releasable, and a fault in the CI check is not a red commit.
+git -C "$repo" checkout -q -b feature
+commit "feat(landing): unmerged (#9)" "" apps/landing/z.ts
+if "$tool" --root "$repo" --ref feature --tag landing >/dev/null 2>&1; then fail "--tag refuses a --ref other than origin/main"; else pass "--tag refuses a --ref other than origin/main"; fi
+eq "and pushed nothing" "" "$(git -C "$remote" tag --list 'landing-*' | grep -v '^landing-v1.2.3$' || true)"
+git -C "$repo" checkout -q main
+git -C "$repo" branch -q -D feature
+err=$(BROKEN=1 "$tool" --root "$repo" --ref origin/main --tag landing 2>&1 >/dev/null) && fail "a CI check fault aborts" || { grep -q "not logged in" <<<"$err" && pass "a CI check fault aborts and says why" || fail "fault not surfaced: $err"; }
+eq "and tagged nothing" "" "$(git -C "$remote" tag --list 'landing-*' | grep -v '^landing-v1.2.3$' || true)"
+
+RED="$red" "$tool" --root "$repo" --ref origin/main --tag landing >/dev/null
 eq "--tag pushed the landing tag" "landing-v1.3.0" "$(git -C "$remote" tag --list 'landing-*' | grep -v '^landing-v1.2.3$' || true)"
 eq "it sits on the newest green commit, not on a red head" "$green" "$(git -C "$remote" rev-parse 'landing-v1.3.0^{commit}')"
 eq "the version comes from the commits up to that commit (the breaking one is red and left out)" "feat" "$(git -C "$repo" tag -l --format='%(contents)' landing-v1.3.0 | grep -q 'a new section' && echo feat)"
 eq "the app that was not asked for is not tagged" "" "$(git -C "$remote" tag --list 'app-*')"
 
-if RED="$red" "$tool" --root "$repo" --ref main --tag landing >/dev/null 2>&1; then fail "a repeated tag is refused"; else pass "a repeated tag is refused (nothing left to release)"; fi
+if RED="$red" "$tool" --root "$repo" --ref origin/main --tag landing >/dev/null 2>&1; then fail "a repeated tag is refused"; else pass "a repeated tag is refused (nothing left to release)"; fi
 
 # Nothing green since the last tag: refused, nothing pushed.
 all_red=$(git -C "$repo" rev-list --first-parent app-v0.3.10..main | paste -sd' ')
-if RED="$all_red" "$tool" --root "$repo" --ref main --tag web >/dev/null 2>&1; then fail "no green commit is refused"; else pass "no green commit is refused"; fi
+if RED="$all_red" "$tool" --root "$repo" --ref origin/main --tag web >/dev/null 2>&1; then fail "no green commit is refused"; else pass "no green commit is refused"; fi
 eq "and nothing was pushed for the app" "" "$(git -C "$remote" tag --list 'app-*')"
 
-RED="$red" "$tool" --root "$repo" --ref main --tag web >/dev/null
+RED="$red" "$tool" --root "$repo" --ref origin/main --tag web >/dev/null
 eq "--tag web tags its own prefix" "app-v0.4.0" "$(git -C "$remote" tag --list 'app-*')"
 eq "the tag is annotated" "tag" "$(git -C "$repo" cat-file -t app-v0.4.0)"
 

@@ -45,6 +45,9 @@ import sys
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 CANDIDATE_LIMIT = 25
+# What verify-ci.sh says when it reached a verdict that is not "green". Anything else it
+# prints (gh not logged in, an API error) is a fault, not a red commit, and aborts.
+NOT_GREEN = ("did not pass", "still going", "no run of", "concluded success")
 
 spec = importlib.util.spec_from_file_location("affected_apps", os.path.join(HERE, "deploy", "affected-apps.py"))
 affected_apps = importlib.util.module_from_spec(spec)
@@ -191,16 +194,21 @@ def repo_slug(root, remote):
 
 def newest_green(root, last, ref, repo):
     """The newest first-parent commit after the last tag whose CI is green, per verify-ci.sh."""
-    verify = os.environ.get("RELEASE_PLAN_VERIFY_CI") or os.path.join(HERE, "deploy", "verify-ci.sh")
+    verify = os.path.join(root, "scripts", "deploy", "verify-ci.sh")
     rng = f"{last}..{ref}" if last else ref
     shas = git(root, "rev-list", "--first-parent", f"--max-count={CANDIDATE_LIMIT}", rng).stdout.split()
     for sha in shas:
         args = [verify, "--sha", sha, "--require", "all"]
         if repo:
             args += ["--repo", repo]
-        if subprocess.run(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0:
+        p = subprocess.run(args, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+        if p.returncode == 0:
             return sha
-        sys.stderr.write(f"release-plan: CI is not green for {sha[:7]}, trying its parent\n")
+        lines = [ln for ln in p.stderr.strip().splitlines() if ln.strip()]
+        last = lines[-1] if lines else "no output"
+        if not any(m in p.stderr for m in NOT_GREEN):
+            die(f"the CI check for {sha[:7]} failed for a reason that is not a verdict, so nothing is tagged: {last}")
+        sys.stderr.write(f"release-plan: CI is not green for {sha[:7]} ({last}), trying its parent\n")
     return None
 
 
@@ -216,11 +224,13 @@ def main():
     root = os.path.abspath(args.root)
     config = json.load(open(os.path.join(root, "scripts/deploy/apps.json")))
     workspace = affected_apps.load_workspace(root)
-    ref = args.ref or default_ref(root)
+    ref = args.ref or (f"{args.remote}/main" if args.tag else default_ref(root))
     head = git(root, "rev-parse", "--verify", f"{ref}^{{commit}}").stdout.strip()
 
     if args.tag:
         app = args.tag
+        if ref != f"{args.remote}/main":
+            die(f"--tag only releases {args.remote}/main, not {ref}; drop --ref")
         if app not in config["apps"]:
             die(f"no app named {app!r}; apps are: {', '.join(config['apps'])}")
         git(root, "fetch", "--tags", "-q", args.remote)
@@ -229,6 +239,9 @@ def main():
         green = newest_green(root, last_tag(root, prefix, head), head, args.repo or repo_slug(root, args.remote))
         if not green:
             die(f"no commit since {app}'s last tag has green CI (looked at {CANDIDATE_LIMIT}); nothing tagged")
+        on_main = git(root, "rev-list", "--first-parent", head).stdout.split()
+        if green not in on_main:
+            die(f"{green[:7]} is not on the first-parent history of {ref}; nothing tagged")
         plan = plan_app(root, app, config, workspace, green)
         if not plan["next_tag"]:
             die(f"{app} has nothing to release up to the newest green commit {green[:7]}; nothing tagged")
