@@ -51,7 +51,7 @@ permissions:
 # Node version pinned here must track .node-version; pnpm/setup has no
 # node-version-file input.
 env:
-  NODE_VERSION: 22.22.3
+  NODE_VERSION: 26.15.0
 
 # Three tiers (see AGENTS.md): `preflight` runs the expensive stuff locally before a push
 # ever happens; a pull_request gets one cheap gate scoped to whatever `changes` below says

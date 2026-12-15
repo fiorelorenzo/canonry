@@ -12,11 +12,11 @@
 #     --build-arg APP_COMMIT=$(git rev-parse --short HEAD) \
 #     -t canonry-landing .
 
-ARG NODE_VERSION=22.22.3
+ARG NODE_VERSION=26.15.0
 
 # ---- base: pinned Node + pnpm, nothing else -------------------------------
 FROM node:${NODE_VERSION}-alpine AS base
-RUN corepack enable && corepack prepare pnpm@11.6.0 --activate
+RUN npm install -g pnpm@11.6.0
 WORKDIR /app
 
 # ---- fetch: populate the pnpm content-addressable store from the lockfile alone, so

@@ -653,7 +653,7 @@ have to change to add it later.
 
 ## 11. Architecture
 
-pnpm monorepo, Node 22.
+pnpm monorepo, Node 26.
 
 | Package             | Contents                                                                               |
 | ------------------- | -------------------------------------------------------------------------------------- |

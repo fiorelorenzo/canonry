@@ -14,7 +14,7 @@
 		"test": "vitest run"
 	},
 	"devDependencies": {
-		"@types/node": "^22",
+		"@types/node": "^26",
 		"prettier": "^3.10.2",
 		"typescript": "^7.0.2",
 		"vitest": "^4.1.10"
