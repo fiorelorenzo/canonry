@@ -106,13 +106,22 @@ Everything below happens once per stack. Run as a user with docker access.
 
    ```
    sudo cp docker/deploy/systemd/canonry-backup-*.service docker/deploy/systemd/canonry-backup-*.timer /etc/systemd/system/
+   sudo install -d /etc/systemd/system/canonry-backup-postgres@landing.service.d
+   sudo cp docker/deploy/systemd/canonry-backup-postgres@landing.service.d/landing.conf /etc/systemd/system/canonry-backup-postgres@landing.service.d/
    sudo cp scripts/deploy/backup-alert.sh /usr/local/bin/canonry-backup-alert.sh
    sudo chmod +x /usr/local/bin/canonry-backup-alert.sh
    sudo systemctl daemon-reload
    sudo systemctl enable --now \
      canonry-backup-postgres@prod.timer canonry-backup-qdrant@prod.timer \
-     canonry-backup-postgres@preview.timer canonry-backup-qdrant@preview.timer
+     canonry-backup-postgres@preview.timer canonry-backup-qdrant@preview.timer \
+     canonry-backup-postgres@landing.timer
    ```
+
+   `landing` is a third Postgres instance for the landing's database (waitlist
+   signups). It reuses the same template; the drop-in
+   `canonry-backup-postgres@landing.service.d/landing.conf` only repoints the
+   container, the output directory (`/opt/apps/canonry-landing/prod/backups/`)
+   and the script path, so retention, alert and healthchecks slug are identical.
 
    `backup-alert.sh` is deliberately self-contained (no shared `lib.sh`
    dependency): it is the one script here installed standalone, outside any
