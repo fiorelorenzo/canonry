@@ -163,8 +163,19 @@ deployed_field() {
 
 	# A live commit that exists nowhere (squash-merged branch tip) is a forward deploy.
 	ghost=0123456789abcdef0123456789abcdef01234567
+	git remote add origin "file://$repo" 2>/dev/null || true
 	is_superseded_deploy "$sha_new" "$ghost" >/dev/null 2>&1 && rc=0 || rc=$?
 	[ "$rc" -eq 1 ] || fail "is_superseded_deploy: a live commit missing from a complete repo did not allow the deploy"
+)
+# A fetch failing for another reason (unreachable origin) must die, not deploy.
+(
+	cd "$repo/scripts/deploy"
+	git remote set-url origin "file://$work/no-such-remote"
+	# shellcheck source=./lib.sh
+	. ./lib.sh
+	out=$( ( is_superseded_deploy "$sha_new" 0123456789abcdef0123456789abcdef01234567 ) 2>&1 ) && fail "is_superseded_deploy: an unreachable origin allowed the deploy"
+	case "$out" in *"could not fetch"*) ;; *) fail "is_superseded_deploy: unexpected fetch failure: $out" ;; esac
+	git remote set-url origin "file://$repo"
 )
 # ...but on a shallow checkout a missing live commit proves nothing: hard failure.
 shallow="$work/shallow"

@@ -103,7 +103,9 @@ current_release() {
 # so this function stays out of its way instead of turning it into a silent
 # no-op skip. A LIVE_COMMIT that is not an object in this checkout (a squash-
 # merged branch's tip, say, which no longer exists anywhere) is fetched from
-# origin once; if it is still missing and the checkout is complete, it is not
+# origin once. A fetch that fails for any reason other than the remote not
+# having that object (a network blip) is a hard failure, never a guess. If it
+# is still missing and the checkout is complete, it is not
 # in this history, so the deploy is a normal forward one (exit 1). On a
 # shallow checkout a missing commit proves nothing, and, like any other
 # `git merge-base --is-ancestor` exit besides 0 or 1, it is a hard failure
@@ -116,7 +118,14 @@ is_superseded_deploy() {
 	[ "$sha" = "$live_commit" ] && return 1
 
 	if ! git cat-file -e "${live_commit}^{commit}" 2>/dev/null; then
-		git fetch --quiet origin "$live_commit" 2>/dev/null || true
+		fetch_rc=0
+		fetch_err=$(GIT_TERMINAL_PROMPT=0 git fetch --quiet origin "$live_commit" 2>&1) || fetch_rc=$?
+		if [ "$fetch_rc" -ne 0 ]; then
+			case "$fetch_err" in
+			*"not our ref"* | *"couldn't find remote ref"* | *"no such remote ref"*) ;;
+			*) die "could not fetch live commit $live_commit from origin: $fetch_err" ;;
+			esac
+		fi
 		if ! git cat-file -e "${live_commit}^{commit}" 2>/dev/null \
 			&& [ "$(git rev-parse --is-shallow-repository)" = "false" ]; then
 			log "live commit $live_commit is not in this repository's history; treating $sha as a forward deploy"
