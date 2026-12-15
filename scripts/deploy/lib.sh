@@ -101,16 +101,37 @@ current_release() {
 # stack gets recreated after someone changes a container by hand, and
 # release.sh already has its own guard for that ("release already exists"),
 # so this function stays out of its way instead of turning it into a silent
-# no-op skip. `git merge-base --is-ancestor` exiting anything other than 0
-# or 1 means it could not answer the question at all -- most likely a
-# checkout too shallow to hold LIVE_COMMIT's history -- and that is treated
-# as a hard failure rather than a reason to guess.
+# no-op skip. A LIVE_COMMIT that is not an object in this checkout (a squash-
+# merged branch's tip, say, which no longer exists anywhere) is fetched from
+# origin once. A fetch that fails for any reason other than the remote not
+# having that object (a network blip) is a hard failure, never a guess. If it
+# is still missing and the checkout is complete, it is not
+# in this history, so the deploy is a normal forward one (exit 1). On a
+# shallow checkout a missing commit proves nothing, and, like any other
+# `git merge-base --is-ancestor` exit besides 0 or 1, it is a hard failure
+# rather than a reason to guess.
 is_superseded_deploy() {
 	sha="$1"
 	live_commit="$2"
 
 	[ -z "$live_commit" ] && return 1
 	[ "$sha" = "$live_commit" ] && return 1
+
+	if ! git cat-file -e "${live_commit}^{commit}" 2>/dev/null; then
+		fetch_rc=0
+		fetch_err=$(GIT_TERMINAL_PROMPT=0 git fetch --quiet origin "$live_commit" 2>&1) || fetch_rc=$?
+		if [ "$fetch_rc" -ne 0 ]; then
+			case "$fetch_err" in
+			*"not our ref"* | *"couldn't find remote ref"* | *"no such remote ref"*) ;;
+			*) die "could not fetch live commit $live_commit from origin: $fetch_err" ;;
+			esac
+		fi
+		if ! git cat-file -e "${live_commit}^{commit}" 2>/dev/null \
+			&& [ "$(git rev-parse --is-shallow-repository)" = "false" ]; then
+			log "live commit $live_commit is not in this repository's history; treating $sha as a forward deploy"
+			return 1
+		fi
+	fi
 
 	git merge-base --is-ancestor "$sha" "$live_commit" && status=0 || status=$?
 	case "$status" in

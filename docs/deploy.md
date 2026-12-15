@@ -57,6 +57,12 @@ commit its own ancestor, but the check excludes that case on purpose, so
 whatever `release.sh` already did for that (refusing, because the release
 directory is immutable once written) still happens, unchanged.
 
+A live commit that no longer exists (the tip of a squash-merged
+branch) is fetched from origin once. If the remote does not have it either and
+the checkout is complete, the deploy goes ahead as a forward one. A fetch that
+fails for any other reason, or a missing commit on a shallow checkout, is a
+hard failure.
+
 ## One-time setup on prodbox
 
 Everything below happens once per stack. Run as a user with docker access.
