@@ -17,7 +17,7 @@
  * through here would turn a loud startup error into a silent failure on the next Ask.
  */
 import { fail } from '@sveltejs/kit';
-import { messages } from '$lib/i18n';
+import { messages } from '#lib/i18n/index.ts';
 import {
 	activeImageModelRow,
 	listImageModels,
@@ -33,10 +33,10 @@ import {
 	IMAGE_MODEL_ASPECT_RATIOS
 } from '@canonry/media';
 import { isKnownProvider, KNOWN_PROVIDERS, CURRENCIES, clearModelCache } from '@canonry/ai';
-import { db } from '$lib/server/db';
-import { requireAdmin } from '$lib/server/admin';
+import { db } from '#lib/server/db.ts';
+import { requireAdmin } from '#lib/server/admin.ts';
 import { IMAGE_PRICE_PARAM_KEYS, parseCurrency, parsePricePerImage } from './image-price.js';
-import { COVER_ASPECT_RATIOS } from '$lib/components/media/cover-crop';
+import { COVER_ASPECT_RATIOS } from '#lib/components/media/cover-crop.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export interface TextModelPurposeRow {

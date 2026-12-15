@@ -8,13 +8,13 @@ import {
 	universeAccessBySlug,
 	type Db
 } from '@canonry/db';
-import { messages } from '$lib/i18n';
+import { messages } from '#lib/i18n/index.ts';
 import { ImageModelNotConfiguredError, resolveImageModel, resolveStyle } from '@canonry/media';
 import { AiDisabledError, completeEntry, semanticDiff } from '@canonry/copilot';
 import { UnknownProviderError } from '@canonry/ai';
-import { db } from '$lib/server/db';
-import { identityGateway, modelFactory } from '$lib/server/copilot';
-import { stripMentionSyntax } from '$lib/markdown';
+import { db } from '#lib/server/db.ts';
+import { identityGateway, modelFactory } from '#lib/server/copilot.ts';
+import { stripMentionSyntax } from '#lib/markdown.ts';
 import {
 	changedSentencesForEntity,
 	pendingUpdateProposalsForEntity,
@@ -22,10 +22,10 @@ import {
 	ProposalAlreadyDecidedError,
 	ProposalNotFoundError,
 	rejectProposal
-} from '$lib/server/proposals';
-import { openAuditFlagsForEntity } from '$lib/server/auditFlags';
-import { publicMentionTargetsFrom } from '$lib/server/players';
-import type { AuditFlagView } from '$lib/components/audit/AuditFlagsPanel.svelte';
+} from '#lib/server/proposals.ts';
+import { openAuditFlagsForEntity } from '#lib/server/auditFlags.ts';
+import { publicMentionTargetsFrom } from '#lib/server/players.ts';
+import type { AuditFlagView } from '#lib/components/audit/AuditFlagsPanel.svelte';
 import type { Actions, PageServerLoad } from './$types';
 
 /** Null when the feature has no active image_model_config row yet - the dialog then says

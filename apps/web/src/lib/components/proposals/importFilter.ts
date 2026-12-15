@@ -5,12 +5,12 @@
  * "how many would a bulk reject touch" logic is one thing to test, not embedded in either
  * the server load or the component.
  *
- * `filterType` is never re-derived here from a candidate's own fields: `$lib/server/proposals.ts`'s
+ * `filterType` is never re-derived here from a candidate's own fields: `#lib/server/proposals.ts`'s
  * `resolveCandidates` already computes it correctly per proposal kind (a `create`'s target
  * type comes from its patch, since it has no target entity yet), and that is the only
  * place worth trusting it.
  */
-import { messages, type Locale } from '$lib/i18n';
+import { messages, type Locale } from '#lib/i18n/index.ts';
 
 export interface FilterCandidate {
 	id: string;

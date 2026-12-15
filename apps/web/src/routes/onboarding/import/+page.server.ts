@@ -14,8 +14,8 @@ import {
 	DEFAULT_ARCHIVE_LIMITS,
 	UPLOAD_ACCEPT_ATTRIBUTE
 } from '@canonry/import';
-import { messages, type Locale } from '$lib/i18n';
-import { db } from '$lib/server/db';
+import { messages, type Locale } from '#lib/i18n/index.ts';
+import { db } from '#lib/server/db.ts';
 import {
 	admitAndCreateImportJob,
 	deriveJobBudget,
@@ -35,7 +35,7 @@ import {
 	storeUpload,
 	tempUploadPath,
 	type KnownPlaybookId
-} from '$lib/server/onboarding';
+} from '#lib/server/onboarding.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 async function requireImportAccess(

@@ -1,16 +1,16 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
-	import { dateFormat, messages } from '$lib/i18n';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
-	import { Page } from '$lib/components/ui/page';
-	import { TableScroll } from '$lib/components/ui/table';
-	import ProviderSelect from '$lib/components/admin/ProviderSelect.svelte';
-	import CurrencySelect from '$lib/components/admin/CurrencySelect.svelte';
-	import { COVER_ASPECT_RATIOS } from '$lib/components/media/cover-crop';
-	import { InlineLink } from '$lib/components/ui/link';
+	import { dateFormat, messages } from '#lib/i18n/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import { Page } from '#lib/components/ui/page/index.ts';
+	import { TableScroll } from '#lib/components/ui/table/index.ts';
+	import ProviderSelect from '#lib/components/admin/ProviderSelect.svelte';
+	import CurrencySelect from '#lib/components/admin/CurrencySelect.svelte';
+	import { COVER_ASPECT_RATIOS } from '#lib/components/media/cover-crop.ts';
+	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -70,7 +70,7 @@
 		<p class="mt-2 max-w-measure text-body text-ink-2">{@html t.models.textIntro2}</p>
 		<p class="mt-2 max-w-measure text-body text-ink-2">
 			{t.models.indexingIntroPre}
-			<InlineLink href={resolve('/admin/indexing')}>{t.indexing.title}</InlineLink>.
+			<InlineLink href={resolve('admin/indexing')}>{t.indexing.title}</InlineLink>.
 		</p>
 
 		<TableScroll class="mt-8" label={t.models.textHeading}>
@@ -97,16 +97,20 @@
 						{@const savedHere = forThisRow
 							? (fieldOf(forThisRow, 'saved') as boolean | undefined)
 							: undefined}
+
 						{@const activeProviderKnown =
 							!!row.active &&
 							(data.knownProviders as readonly string[]).includes(row.active.provider)}
+
 						{@const providerValue =
 							(errorHere ? (fieldOf(forThisRow, 'provider') as string | undefined) : undefined) ??
 							(activeProviderKnown ? row.active?.provider : undefined)}
+
 						{@const modelIdValue =
 							(errorHere ? (fieldOf(forThisRow, 'modelId') as string | undefined) : undefined) ??
 							row.active?.modelId ??
 							''}
+
 						{@const providerId = `text-provider-${row.purpose}`}
 						{@const modelIdId = `text-modelId-${row.purpose}`}
 						<tr class="bg-panel align-top">
@@ -182,7 +186,7 @@
 		<p class="mt-2 max-w-measure text-body text-ink-2">
 			<!-- eslint-disable-next-line svelte/no-at-html-tags -- static, hand-written catalogue copy, never user input -->
 			{@html t.models.imageIntro2Pre}
-			<InlineLink href={resolve('/admin/pricing')}>{t.pricing.title}</InlineLink>.
+			<InlineLink href={resolve('admin/pricing')}>{t.pricing.title}</InlineLink>.
 		</p>
 
 		<TableScroll class="mt-8" label={t.models.imageHeading}>
@@ -209,12 +213,15 @@
 						{@const savedHere = forThisRow
 							? (fieldOf(forThisRow, 'saved') as boolean | undefined)
 							: undefined}
+
 						{@const providerValue =
 							(errorHere ? (fieldOf(forThisRow, 'provider') as string | undefined) : undefined) ??
 							model.provider}
+
 						{@const modelIdValue =
 							(errorHere ? (fieldOf(forThisRow, 'modelId') as string | undefined) : undefined) ??
 							model.modelId}
+
 						{@const priceValue =
 							(errorHere
 								? (fieldOf(forThisRow, 'pricePerImage') as string | undefined)

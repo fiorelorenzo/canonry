@@ -21,10 +21,10 @@
 	 * same one, not always to the index.
 	 */
 	import { enhance } from '$app/forms';
-	import { messages, type Locale } from '$lib/i18n';
-	import { Button } from '$lib/components/ui/button';
-	import AskAnswerRow from '$lib/components/ask/AskAnswerRow.svelte';
-	import type { AskConversationView } from '$lib/ask/history';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import AskAnswerRow from '#lib/components/ask/AskAnswerRow.svelte';
+	import type { AskConversationView } from '#lib/ask/history.ts';
 
 	let {
 		locale,

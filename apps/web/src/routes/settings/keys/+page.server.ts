@@ -4,10 +4,10 @@
  *
  * Every action re-checks `locals.user` at its own top: SvelteKit runs a form action
  * before any layout `load`, so a page-level `load` guard alone would not cover a POST
- * (the same rule `$lib/server/admin.ts`'s doc comment states for /admin's own actions).
+ * (the same rule `#lib/server/admin.ts`'s doc comment states for /admin's own actions).
  */
 import { fail } from '@sveltejs/kit';
-import { messages } from '$lib/i18n';
+import { messages } from '#lib/i18n/index.ts';
 import {
 	addOrReplaceKey,
 	BYO_KEY_PROVIDERS,
@@ -15,7 +15,7 @@ import {
 	listKeysForUser,
 	removeKey,
 	setKeyActive
-} from '$lib/server/billing/keys';
+} from '#lib/server/billing/keys.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {

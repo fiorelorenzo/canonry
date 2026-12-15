@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { renderMarkdown, type MentionTarget } from '$lib/markdown';
+import { renderMarkdown, type MentionTarget } from '#lib/markdown.ts';
 import {
 	splitBodyIntoBlocks,
 	markedProposalFor,

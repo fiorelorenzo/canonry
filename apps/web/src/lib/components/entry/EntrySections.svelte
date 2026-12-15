@@ -63,8 +63,8 @@
 	 * trigger would be the same picture twice for one tap.
 	 */
 	import { resolve } from '$app/paths';
-	import { invalidateAll } from '$app/navigation';
-	import { dateFormat, messages, type Locale } from '$lib/i18n';
+	import { refreshAll } from '$app/navigation';
+	import { dateFormat, messages, type Locale } from '#lib/i18n/index.ts';
 	import type { RelationView } from '@canonry/db';
 	import type { EntityType } from '@canonry/db/schema';
 	import RelationsPanel from './RelationsPanel.svelte';
@@ -76,8 +76,8 @@
 	import EntryCoverPlaceholder from '../media/EntryCoverPlaceholder.svelte';
 	import MediaGallery, { type MediaGalleryData } from '../media/MediaGallery.svelte';
 	import MentionPreview from './MentionPreview.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import * as Tooltip from '$lib/components/ui/tooltip';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 	import ImageUpIcon from '@lucide/svelte/icons/image-up';
 	import ImageOffIcon from '@lucide/svelte/icons/image-off';
 
@@ -128,12 +128,18 @@
 		revealedIn,
 		locale,
 		open = $bindable({ ...DEFAULT_SECTIONS_OPEN })
-	}: {
+
 		/** Issue #148 (I10 = B): this component mounts twice on the entry page below
 		 * `md` (inline, hidden, plus a second copy inside the mobile details sheet)
 		 * - a hardcoded id would duplicate an `id` attribute across the DOM, so the
 		 * caller gives the second mount its own. Every section id below is derived
 		 * from it for the same reason. */
+		/** Round fourteen S5 (#410): `coverSlot()`'s own answer, resolved once by the
+		 * caller so this component's `canWrite` gate cannot drift from `media`'s. */
+		/** Issue #530 (round eighteen, GM half): the entry page's own `revealedIn` -
+		 * `latestEntityRevelation`'s answer, passed straight through. `null` for an
+		 * entity nothing has confirmed an 'entity' revelation for yet. */
+	}: {
 		id?: string;
 		universeSlug: string;
 		relations: RelationView[];
@@ -142,14 +148,9 @@
 		activeFactId: string | null;
 		onFactToggle: (fact: FactRow) => void;
 		media: MediaSectionData;
-		/** Round fourteen S5 (#410): `coverSlot()`'s own answer, resolved once by the
-		 * caller so this component's `canWrite` gate cannot drift from `media`'s. */
 		cover: 'band' | 'placeholder' | 'none';
 		coverUrl: string | null;
 		audit: AuditFlagView[];
-		/** Issue #530 (round eighteen, GM half): the entry page's own `revealedIn` -
-		 * `latestEntityRevelation`'s answer, passed straight through. `null` for an
-		 * entity nothing has confirmed an 'entity' revelation for yet. */
 		revealedIn: { confirmedAt: string | Date; sessionName: string | null } | null;
 		locale: Locale;
 		open?: SectionOpenState;
@@ -197,7 +198,7 @@
 	let removingCover = $state(false);
 	let coverError = $state<string | null>(null);
 	let coverGalleryData = $derived<MediaGalleryData>({ universeSlug, ...media });
-	let mediaBase = $derived(resolve(`/w/${universeSlug}/e/${media.entitySlug}/media`));
+	let mediaBase = $derived(resolve(`w/${universeSlug}/e/${media.entitySlug}/media`));
 
 	async function removeCover(): Promise<void> {
 		coverError = null;
@@ -212,7 +213,7 @@
 				const text = await res.text();
 				throw new Error(text || t.entry.media.cover.genericCoverFailedWithStatus(res.status));
 			}
-			await invalidateAll();
+			await refreshAll();
 		} catch (err) {
 			coverError = err instanceof Error ? err.message : t.entry.media.cover.genericCoverFailed;
 		} finally {
@@ -325,6 +326,7 @@
 				<p class="mt-2 text-label text-danger">{coverError}</p>
 			{/if}
 		</div>
+
 		<MediaGallery bind:open={coverGalleryOpen} data={coverGalleryData} {locale} />
 	{:else if cover === 'placeholder'}
 		<div class="border-b border-line p-4">
@@ -394,6 +396,7 @@
 		`data-entry-slug` now, the same marker #442/#429 wired the sidebar's Recents off
 		of, and this is that mount for this column - one instance per aside, delegated off
 		`container` (bound above), not one per link. -->
+
 	<MentionPreview {container} {universeSlug} surface="gm" {locale} />
 </aside>
 

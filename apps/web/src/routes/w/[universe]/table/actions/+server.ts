@@ -4,12 +4,12 @@
  * stays a thin set of buttons and the guardrail-1 boundary (proposal, never a direct write,
  * except the reveal path which never was canon-writing to begin with) lives in one place.
  */
-import { error, json } from '@sveltejs/kit';
+import { error } from '@sveltejs/kit';
 import { runningSessionContext } from '@canonry/db';
-import { messages } from '$lib/i18n';
-import { identityGateway, modelFactory } from '$lib/server/copilot.js';
-import { db } from '$lib/server/db';
-import { publishTableEvent } from '$lib/server/table-stream';
+import { messages } from '#lib/i18n/index.ts';
+import { identityGateway, modelFactory } from '#lib/server/copilot.js';
+import { db } from '#lib/server/db.ts';
+import { publishTableEvent } from '#lib/server/table-stream.ts';
 import { requireTableAccess } from '../_server/guard.js';
 import {
 	fireCreateChildLocation,
@@ -95,7 +95,7 @@ export const POST: RequestHandler = async (event) => {
 				});
 			});
 
-		return json({ ok: true, status: 'drafting' });
+		return Response.json({ ok: true, status: 'drafting' });
 	}
 
 	if (body.kind === 'location') {
@@ -128,7 +128,7 @@ export const POST: RequestHandler = async (event) => {
 			rationale: proposal.rationale,
 			via: 'create-child-location'
 		});
-		return json({ ok: true, proposal });
+		return Response.json({ ok: true, proposal });
 	}
 
 	if (body.kind === 'reveal') {
@@ -154,7 +154,7 @@ export const POST: RequestHandler = async (event) => {
 				name: placeName,
 				confirmedAt: revelation.confirmedAt?.toISOString() ?? null
 			});
-			return json({ ok: true, revelation });
+			return Response.json({ ok: true, revelation });
 		} catch (err) {
 			if (err instanceof NoSessionDeclaredError) error(400, err.message);
 			throw err;

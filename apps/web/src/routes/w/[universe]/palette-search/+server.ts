@@ -10,9 +10,9 @@
  * every other endpoint under this universe (`ask/+server.ts`'s own comment on the
  * pattern) - the palette must never let a GM search a universe they cannot see.
  */
-import { error, json } from '@sveltejs/kit';
+import { error } from '@sveltejs/kit';
 import { searchEntitiesByNameOrAlias, universeAccessBySlug } from '@canonry/db';
-import { db } from '$lib/server/db';
+import { db } from '#lib/server/db.ts';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async ({ params, url, locals }) => {
@@ -24,5 +24,5 @@ export const GET: RequestHandler = async ({ params, url, locals }) => {
 	const q = url.searchParams.get('q')?.trim() ?? '';
 	const hits = q ? await searchEntitiesByNameOrAlias(conn, access.universe.id, q) : [];
 
-	return json({ hits });
+	return Response.json({ hits });
 };

@@ -14,7 +14,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { OFFERED_UPLOAD_EXTENSIONS, WITHHELD_UPLOAD_EXTENSIONS } from '@canonry/import';
-import { IMPORT_GUIDES } from '$lib/components/docs/importGuides.js';
+import { IMPORT_GUIDES } from '#lib/components/docs/importGuides.js';
 
 /** Tokens that look like an extension and are not one. `.obsidian` is a folder inside a
  * vault, which is what the Obsidian guide keys detection on, and it can never be handed to

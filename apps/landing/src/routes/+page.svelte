@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import PropagationDemo from '$lib/components/PropagationDemo.svelte';
-	import { APP_SAMPLE_WORLD_URL, APP_SIGN_UP_URL } from '$lib/app';
-	import NewsletterForm from '$lib/components/NewsletterForm.svelte';
-	import InlineLink from '$lib/components/InlineLink.svelte';
-	import { OG_LOCALE } from '$lib/i18n';
+	import PropagationDemo from '#lib/components/PropagationDemo.svelte';
+	import { APP_SAMPLE_WORLD_URL, APP_SIGN_UP_URL } from '#lib/app.ts';
+	import NewsletterForm from '#lib/components/NewsletterForm.svelte';
+	import InlineLink from '#lib/components/InlineLink.svelte';
+	import { OG_LOCALE } from '#lib/i18n.ts';
 	import type { ActionData, PageData } from './$types';
 
 	let { form, data }: { form: ActionData; data: PageData } = $props();
@@ -62,7 +62,7 @@
 	     that states it fully. -->
 	<p class="mt-3 border-t border-line pt-3 text-sm text-ink-2">
 		Export your whole world as markdown, any time, from Settings.
-		<InlineLink href={resolve('/docs/export')}>
+		<InlineLink href={resolve('docs/export')}>
 			What's in the file, and what happens if you turn the AI off &rarr;
 		</InlineLink>
 	</p>

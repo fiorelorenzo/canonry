@@ -1,6 +1,6 @@
 /**
  * Shared shapes between the table subtree's server loads/routes and its components,
- * mirroring `$lib/components/shell/types.ts`'s own reason for existing: a component
+ * mirroring `#lib/components/shell/types.ts`'s own reason for existing: a component
  * should not reach into a route file's exports for a type, and a server load should not
  * duplicate what the component that renders it already declares.
  */

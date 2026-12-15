@@ -8,7 +8,7 @@
  * place that turns "the site's own origin" into a value every page's head block can
  * use to build an absolute image URL, instead of each of them hardcoding the host.
  */
-import { parseThemePreference, THEME_COOKIE } from '$lib/theme';
+import { parseThemePreference, THEME_COOKIE } from '#lib/theme.ts';
 import type { LayoutServerLoad } from './$types';
 
 export const load: LayoutServerLoad = ({ cookies, url }) => {

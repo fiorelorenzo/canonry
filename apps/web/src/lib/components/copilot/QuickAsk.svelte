@@ -89,19 +89,26 @@
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import XIcon from '@lucide/svelte/icons/x';
 	import InfoIcon from '@lucide/svelte/icons/info';
-	import CommandPalette from '$lib/components/palette/CommandPalette.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import * as Tooltip from '$lib/components/ui/tooltip';
-	import * as Popover from '$lib/components/ui/popover';
-	import { InlineLink } from '$lib/components/ui/link';
-	import { messages, type Locale } from '$lib/i18n';
-	import { formatShortcut, matchesShortcut, SHORTCUTS } from '$lib/keys';
-	import { ASK_DETAIL_LEVELS, keepAnswer, streamAsk, type AskDetailLevel } from '$lib/ask/stream';
-	import type { UniverseSummary } from '$lib/components/shell/types';
+	import CommandPalette from '#lib/components/palette/CommandPalette.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
+	import * as Popover from '#lib/components/ui/popover/index.ts';
+	import { InlineLink } from '#lib/components/ui/link/index.ts';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { formatShortcut, matchesShortcut, SHORTCUTS } from '#lib/keys.ts';
+
+	import {
+		ASK_DETAIL_LEVELS,
+		keepAnswer,
+		streamAsk,
+		type AskDetailLevel
+	} from '#lib/ask/stream.ts';
+
+	import type { UniverseSummary } from '#lib/components/shell/types.ts';
 	import {
 		measureDockElement,
 		shellLayoutState
-	} from '$lib/components/shell/shell-layout-state.svelte';
+	} from '#lib/components/shell/shell-layout-state.svelte.ts';
 	import { quickAskState, type QuickAskTurn } from './quick-ask-state.svelte';
 	import { quickAskSuggestions } from './quick-ask-suggestions';
 
@@ -129,7 +136,7 @@
 	let detailLevel = $state<AskDetailLevel>('normal');
 
 	/** #380's contract: `streamAsk`'s request, extended with the previous turns and the
-	 * page context. Declared locally rather than imported from `$lib/ask/stream` because
+	 * page context. Declared locally rather than imported from `#lib/ask/stream.ts` because
 	 * this issue does not own that file - it grows this same shape under #380. Built as
 	 * its own typed variable rather than an inline object literal below, so passing the
 	 * two extra fields through `streamAsk`'s present signature is structural widening
@@ -408,7 +415,7 @@
 	 * the page. */
 	async function openInAsk(turn: QuickAskTurn) {
 		await (keepPromises.get(turn.id) ?? Promise.resolve());
-		const conversationPath = resolve(`/w/${universeSlug}/ask/${quickAskState.conversationId}`);
+		const conversationPath = resolve(`w/${universeSlug}/ask/${quickAskState.conversationId}`);
 		const target = turn.keptId
 			? `${conversationPath}?turn=${encodeURIComponent(turn.keptId)}`
 			: conversationPath;
@@ -516,7 +523,7 @@
 					<Popover.Header>
 						<Popover.Title>{t.disclosureLabel}</Popover.Title>
 						<Popover.Description>
-							{t.disclosure}{askT.keep.noteLinkBefore}<InlineLink href={resolve('/privacy')}>
+							{t.disclosure}{askT.keep.noteLinkBefore}<InlineLink href={resolve('privacy')}>
 								{askT.keep.noteLink}
 							</InlineLink>.
 						</Popover.Description>
@@ -676,7 +683,7 @@
 										<b class="text-ink">{proposal.entityName}</b>
 										{#if proposal.planId}
 											<a
-												href={resolve(`/w/${universeSlug}/proposals/${proposal.planId}`)}
+												href={resolve(`w/${universeSlug}/proposals/${proposal.planId}`)}
 												class="mt-1 block text-label text-ink-2 underline"
 											>
 												{askT.propose.reviewLink}
@@ -717,7 +724,7 @@
 											<p class="m-0 mt-0.5">
 												{#if source.kind === 'own_canon'}
 													<a
-														href={resolve(`/w/${universeSlug}/e/${source.entitySlug}`)}
+														href={resolve(`w/${universeSlug}/e/${source.entitySlug}`)}
 														class="font-medium text-accent-ink underline decoration-line-2 underline-offset-2 hover:bg-accent-bg"
 													>
 														{source.entityName}

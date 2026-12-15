@@ -19,7 +19,7 @@
 	 * gives every link inside a doc's rendered markdown this same shape, so a link
 	 * there stays outside this component rather than doubling the decoration.
 	 */
-	import { cn, type WithElementRef } from '$lib/utils/cn.js';
+	import { cn, type WithElementRef } from '#lib/utils/cn.js';
 	import type { HTMLAnchorAttributes } from 'svelte/elements';
 
 	export type InlineLinkProps = Omit<WithElementRef<HTMLAnchorAttributes>, 'href'> & {

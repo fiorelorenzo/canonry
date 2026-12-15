@@ -27,7 +27,7 @@ import {
 	type WarmCandidate
 } from '@canonry/warm';
 import type { Locale } from '@canonry/lang';
-import { messages } from '$lib/i18n';
+import { messages } from '#lib/i18n/index.ts';
 import { buildNpcDraftGenerator } from './warm-generator.js';
 
 export interface QuickActionContext {
@@ -45,7 +45,7 @@ export interface QuickActionContext {
 	placeBody: string;
 	sessionEntityId: string | null;
 	/** The same injected seam every other AI-consuming route in `apps/web` takes
-	 * ($lib/server/copilot.ts's composition root: real in production, a
+	 * (#lib/server/copilot.ts's composition root: real in production, a
 	 * `MockLanguageModelV4` when `COPILOT_DEV_MOCK_MODEL=1`) - issue #793 found this
 	 * module building its own `createLanguageModel` call straight from `@canonry/ai`
 	 * instead, which meant the dev-mock env var did nothing for "+ NPC here" and the

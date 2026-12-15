@@ -29,7 +29,7 @@
  * The rune-module pattern: the export is an object mutated in place, so every importer's
  * reads stay reactive across the module boundary.
  */
-import type { AskDone, AskProposalEvent, AskProposalFailure, AskSource } from '$lib/ask/stream';
+import type { AskDone, AskProposalEvent, AskProposalFailure, AskSource } from '#lib/ask/stream.ts';
 
 /** One question and its answer, in flight or settled - the same bag of fields a single
  * top-level `QuickAsk.svelte` question used to keep, one instance per turn instead of one

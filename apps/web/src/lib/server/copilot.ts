@@ -1,7 +1,7 @@
 /**
  * The composition root for `@canonry/copilot`'s injected seams (issue #53/#54/#55): a real
  * Qdrant client, a real query embedder, and the real `createLanguageModel` factory from
- * `@canonry/ai`'s composition root. One instance per process, mirroring `$lib/server/db`.
+ * `@canonry/ai`'s composition root. One instance per process, mirroring `#lib/server/db.ts`.
  *
  * The embedder resolves `model_config`'s `'embedding'` row and calls it through the gateway
  * (issue #125), so an Italian question reaches an English chunk - the §17 promise that a
@@ -46,8 +46,8 @@ import {
 import { createVectorClient, type QdrantClient } from '@canonry/vector';
 import { createGatewayEmbedder, hashingEmbedder } from '@canonry/indexing';
 import type { GatewayWrapper, ModelFactory, QueryEmbedder } from '@canonry/copilot';
-import { env } from '$env/dynamic/private';
-import { db } from '$lib/server/db';
+import { env } from '#lib/server/runtime-env.ts';
+import { db } from '#lib/server/db.ts';
 import { MockLanguageModelV4 } from 'ai/test';
 import type { LanguageModel } from 'ai';
 
@@ -90,7 +90,7 @@ function devMockTextStream(text: string): ReadableStream {
 		start(controller) {
 			controller.enqueue({ type: 'stream-start', warnings: [] });
 			controller.enqueue({ type: 'text-start', id: 'dev-mock' });
-			// One word per part rather than one part: the SSE route, `$lib/ask/stream.ts` and
+			// One word per part rather than one part: the SSE route, `#lib/ask/stream.ts` and
 			// the typing the GM actually watches are only exercised by a stream that arrives in
 			// pieces, which is the half of Ask a single-chunk answer would still not reach.
 			for (const [i, word] of words.entries()) {
@@ -136,7 +136,7 @@ function devMockTextStream(text: string): ReadableStream {
  *
  * What it does not cover, and cannot:
  *
- * - Import. `$lib/server/onboarding.ts` builds its own `GatewayDriver` over
+ * - Import. `#lib/server/onboarding.ts` builds its own `GatewayDriver` over
  *   `createLanguageModel` rather than going through `modelFactory`, so this env var does
  *   nothing to it.
  * - Embeddings, media and audio. Retrieval falls back to `hashingEmbedder` on its own when
@@ -166,8 +166,10 @@ function devMockModel(purpose: string): LanguageModel {
 			// Asking for canon to be written is what a real model answers with a tool call, so
 			// the mock decides the same way it decides everything else, by reading the prompt.
 			const question = /Question: ([^"\\]*)/.exec(promptText)?.[1] ?? '';
+
 			const asksForCanon =
 				purpose === 'premium' && /\b(propose|create|add|draft|write|invent)\b/i.test(question);
+
 			if (streamStep === 1 && asksForCanon) {
 				return {
 					stream: new ReadableStream({
@@ -292,7 +294,7 @@ export const identityGateway: GatewayWrapper = (model) => model;
  * Ask's retrieval embedder, per request rather than per process: `createGatewayEmbedder` records
  * every call against the asking user through `withUsage`, so a memoised instance would attribute
  * one user's embeddings to whoever happened to boot the singleton (the same reason
- * `embeddingProviderFor` in `$lib/server/media` is built per request).
+ * `embeddingProviderFor` in `#lib/server/media.ts` is built per request).
  *
  * The fallback is deliberately noisy and deliberately not silent-by-default. A dev box with no
  * `AI_GATEWAY_API_KEY` still gets working retrieval, which is why `hashingEmbedder` exists at

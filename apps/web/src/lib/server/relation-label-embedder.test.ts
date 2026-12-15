@@ -44,7 +44,7 @@ const { gatewayEnv, embedderDeps } = vi.hoisted(() => ({
 	embedderDeps: [] as Array<{ operation?: string }>
 }));
 
-vi.mock('$env/dynamic/private', () => ({ env: gatewayEnv }));
+vi.mock('#lib/server/runtime-env.ts', () => ({ env: gatewayEnv }));
 
 vi.mock('@canonry/indexing', async (importActual) => {
 	const actual = await importActual<typeof Indexing>();

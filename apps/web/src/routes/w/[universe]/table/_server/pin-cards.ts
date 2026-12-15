@@ -17,7 +17,7 @@
  * place's own brief, so the place panel and every pin row agree on one vocabulary.
  */
 import { latestArtifact, type Db, type PinnedNeighbor, type WarmArtifactRow } from '@canonry/db';
-import type { BriefStatus, PinCard } from '$lib/components/table/types';
+import type { BriefStatus, PinCard } from '#lib/components/table/types.ts';
 
 /** `warm_artifact.payload` is opaque jsonb (@canonry/db never interprets it) - `'text' in
  * payload` is a real runtime check, not an inline cast, so a payload shaped some other way

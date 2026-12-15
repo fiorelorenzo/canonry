@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { Dialog as DialogPrimitive } from 'bits-ui';
 	import XIcon from '@lucide/svelte/icons/x';
-	import { Button } from '$lib/components/ui/button/index.js';
-	import { cn, type WithoutChildrenOrChild } from '$lib/utils/cn.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { cn, type WithoutChildrenOrChild } from '#lib/utils/cn.js';
 	import * as Dialog from './index.js';
 	import DialogPortal from './dialog-portal.svelte';
 	import type { Snippet } from 'svelte';
@@ -21,7 +21,7 @@
 		children: Snippet;
 		showCloseButton?: boolean;
 		/** #147: no hardcoded "Close" - every user-visible string, screen-reader text
-		 * included, comes from the caller's $lib/i18n catalogue. */
+		 * included, comes from the caller's #lib/i18n catalogue. */
 		closeLabel: string;
 	} = $props();
 </script>

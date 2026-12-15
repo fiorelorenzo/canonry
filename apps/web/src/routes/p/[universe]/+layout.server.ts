@@ -5,8 +5,8 @@
  * reuses): nothing about ownership, AI settings or billing ever travels into this surface.
  */
 import { error } from '@sveltejs/kit';
-import { db } from '$lib/server/db';
-import { loadPublicUniverse } from '$lib/server/players';
+import { db } from '#lib/server/db.ts';
+import { loadPublicUniverse } from '#lib/server/players.ts';
 import type { LayoutServerLoad } from './$types';
 
 export const load: LayoutServerLoad = async ({ params }) => {

@@ -23,9 +23,9 @@
 	 * wrong one.
 	 */
 	import { findImageTokens, setImageWidth, type ImageToken, type TextEdit } from './editorState';
-	import { IMAGE_WIDTH_PERCENTS, type ImageWidthPercent } from '$lib/markdown';
-	import { Segmented, type SegmentedOption } from '$lib/components/ui/segmented';
-	import { messages, type Locale } from '$lib/i18n';
+	import { IMAGE_WIDTH_PERCENTS, type ImageWidthPercent } from '#lib/markdown.ts';
+	import { Segmented, type SegmentedOption } from '#lib/components/ui/segmented/index.ts';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
 
 	let {
 		container,

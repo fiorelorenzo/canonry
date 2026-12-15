@@ -1,7 +1,7 @@
 /** Issue #379, decision R4: re-exported rather than re-declared, so the shell reads
- * the same shape `universeSetupItems()` (`$lib/server/universe-setup`) produces -
+ * the same shape `universeSetupItems()` (`#lib/server/universe-setup.ts`) produces -
  * type-only, so it never pulls that server module into the client bundle. */
-export type { UniverseSetupItem } from '$lib/server/universe-setup';
+export type { UniverseSetupItem } from '#lib/server/universe-setup.ts';
 
 import type { EntityType, UniverseKind } from '@canonry/db/schema';
 

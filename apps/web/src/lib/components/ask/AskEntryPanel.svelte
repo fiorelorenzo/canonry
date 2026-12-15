@@ -11,7 +11,7 @@
 	 * Same shape `AskConversation.svelte` used before the reversal: a `border-l`
 	 * column, never a floating card (V3), no shadow, wearing the theme's own paper.
 	 */
-	import { Button } from '$lib/components/ui/button';
+	import { Button } from '#lib/components/ui/button/index.ts';
 
 	let {
 		loading,

@@ -17,7 +17,7 @@
  * boundary - every consumer calls `messages(data.locale)` itself instead.
  *
  * `origin` rides the same event `url` that `adapter-node` rewrites from `ORIGIN` in
- * production (see `$lib/server/auth.ts`'s own `env.ORIGIN` read) - the root layout's
+ * production (see `#lib/server/auth.ts`'s own `env.ORIGIN` read) - the root layout's
  * Open Graph image tag needs an absolute URL and this is the one place that origin is
  * already correct for every environment, dev included, without hardcoding a domain.
  *
@@ -47,10 +47,10 @@
  * stays, because the reason it is distinct from a page-level `quota` has not changed.
  */
 import { entityCountsByUniverseIds, universesForUser } from '@canonry/db';
-import { db } from '$lib/server/db';
-import { billingSummaryFor } from '$lib/server/billing/subscription';
-import { parseThemePreference, THEME_COOKIE } from '$lib/theme';
-import type { ShellQuota, UniverseSummary } from '$lib/components/shell/types';
+import { db } from '#lib/server/db.ts';
+import { billingSummaryFor } from '#lib/server/billing/subscription.ts';
+import { parseThemePreference, THEME_COOKIE } from '#lib/theme.ts';
+import type { ShellQuota, UniverseSummary } from '#lib/components/shell/types.ts';
 import type { LayoutServerLoad } from './$types';
 
 export const load: LayoutServerLoad = async ({ cookies, locals, url }) => {

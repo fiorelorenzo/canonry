@@ -5,14 +5,14 @@
  * in": accept and reject live on this screen, never on the plan list or the inbox.
  */
 import { error, fail } from '@sveltejs/kit';
-import { messages } from '$lib/i18n';
+import { messages } from '#lib/i18n/index.ts';
 import { priceOf, universeAccessBySlug } from '@canonry/db';
 import { generatePlanDiffs, AiDisabledError } from '@canonry/copilot';
 import { MissingGatewayEnvError } from '@canonry/ai';
-import { db } from '$lib/server/db';
-import { scheduleIndexAfterAccept } from '$lib/server/jobs';
-import { PLAN_CREDITS_LINE } from '$lib/proposals/creditsLine';
-import { modelFactory, identityGateway } from '$lib/server/copilot';
+import { db } from '#lib/server/db.ts';
+import { scheduleIndexAfterAccept } from '#lib/server/jobs/index.ts';
+import { PLAN_CREDITS_LINE } from '#lib/proposals/creditsLine.ts';
+import { modelFactory, identityGateway } from '#lib/server/copilot.ts';
 import {
 	planDetailFor,
 	enrichCandidates,
@@ -25,7 +25,7 @@ import {
 	ProposalAlreadyDecidedError,
 	ProposalNotAcceptedError,
 	UndoNotPossibleError
-} from '$lib/server/proposals';
+} from '#lib/server/proposals.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 async function loadPlan(locals: App.Locals, universeSlug: string, planId: string) {
@@ -52,7 +52,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	// the count separately and not their product.
 	//
 	// Issue #572: which line every other trigger reads is decided once, as a total record
-	// over `proposal_trigger`, in `$lib/proposals/creditsLine.ts`. An audit flag, a
+	// over `proposal_trigger`, in `#lib/proposals/creditsLine.ts`. An audit flag, a
 	// completion and an Ask draft are all written already drafted and already charged, so
 	// their figure is a charge and says so; an import and a table quick action are priced
 	// per document and per action, so their plan figure is zero by construction and the line
@@ -179,7 +179,7 @@ export const actions: Actions = {
 			// Issue #703: an accepted propagation update rewrites a body, so the index has to
 			// catch up or every later Ask answer quotes canon that has changed underneath it.
 			// Index engine only - the accept must not itself trigger propagation, which is the
-			// guard `$lib/server/jobs/canon-save.ts` describes and `scheduleEntityIndexJob`'s
+			// guard `#lib/server/jobs/canon-save.ts` describes and `scheduleEntityIndexJob`'s
 			// input type is what now enforces.
 			await scheduleIndexAfterAccept(db(), accepted, { userId, locale: locals.locale });
 			return { id: accepted.id };

@@ -56,10 +56,10 @@
 	 */
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import Mark from '$lib/components/brand/Mark.svelte';
-	import MentionPreview from '$lib/components/entry/MentionPreview.svelte';
-	import { messages, type Locale } from '$lib/i18n';
-	import { cn } from '$lib/utils/cn.js';
+	import Mark from '#lib/components/brand/Mark.svelte';
+	import MentionPreview from '#lib/components/entry/MentionPreview.svelte';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { cn } from '#lib/utils/cn.js';
 	import { ACCOUNT_NAV_ITEMS, NAV_ITEMS } from './nav';
 	import QuotaMeter from './QuotaMeter.svelte';
 	import ShellUserRow from './ShellUserRow.svelte';
@@ -79,6 +79,12 @@
 		user,
 		quota,
 		variant = 'rail'
+
+		/** Issue #379, decision R4: `universeSetupItems()`'s own output, unchanged -
+		 * this component only counts `done === false`, it never re-decides what
+		 * "unset" means. Empty in account mode, where there is no current universe. */
+		/** 'rail' (default): A2's fixed desktop column. 'drawer': PhoneNav's mobile
+		 * Sheet mount - see the doc comment above. */
 	}: {
 		mode: 'universe' | 'account';
 		universeSlug: string | null;
@@ -87,15 +93,10 @@
 		recent: RecentEntity[];
 		entryCount: number;
 		proposalsPending: number;
-		/** Issue #379, decision R4: `universeSetupItems()`'s own output, unchanged -
-		 * this component only counts `done === false`, it never re-decides what
-		 * "unset" means. Empty in account mode, where there is no current universe. */
 		setupItems: UniverseSetupItem[];
 		locale: Locale;
 		user: { id: string; name: string; email: string };
 		quota: ShellQuota | null;
-		/** 'rail' (default): A2's fixed desktop column. 'drawer': PhoneNav's mobile
-		 * Sheet mount - see the doc comment above. */
 		variant?: 'rail' | 'drawer';
 	} = $props();
 
@@ -141,12 +142,13 @@
 			<Mark size={14} />
 			<span class="text-xs font-semibold tracking-wide text-ink-2">Canonry</span>
 		</div>
+
 		<UniverseSwitcher {current} {universes} {locale} />
 	</div>
 
 	<nav class="flex-1 overflow-y-auto p-2" aria-label={t.sidebar.primaryNavAriaLabel}>
 		{#if mode === 'universe' && universeSlug}
-			{@const homeHref = resolve(`/w/${universeSlug}`)}
+			{@const homeHref = resolve(`w/${universeSlug}`)}
 			{@const homeActive = page.url.pathname === homeHref}
 			<ul class="flex flex-col gap-0.5">
 				<!-- #788: the world home's own row, pinned above `nav.ts`'s seven the way the
@@ -215,7 +217,7 @@
 						{#each recent as entry (entry.id)}
 							<li>
 								<a
-									href={resolve(`/w/${universeSlug}/e/${entry.slug}`)}
+									href={resolve(`w/${universeSlug}/e/${entry.slug}`)}
 									data-entry-slug={entry.slug}
 									class="block truncate rounded-md px-2.5 py-1 text-body text-ink-2 transition-colors hover:bg-panel-2 hover:text-ink"
 								>
@@ -259,7 +261,7 @@
 	{#if mode === 'universe' && universeSlug && unsetSetupCount > 0}
 		<div class="border-t border-line p-3">
 			<a
-				href={resolve(`/w/${universeSlug}/settings`)}
+				href={resolve(`w/${universeSlug}/settings`)}
 				class="block rounded-md border border-warn-bg bg-warn-bg px-2.5 py-1.5 text-label text-warn hover:brightness-95"
 			>
 				{shellT.sidebar.setupWarning(unsetSetupCount)}
@@ -285,6 +287,7 @@
 		{#if quota && universes.length > 0}
 			<QuotaMeter {quota} {locale} />
 		{/if}
+
 		<ShellUserRow {user} {locale} {quota} {universeSlug} />
 	</div>
 </aside>

@@ -6,9 +6,9 @@
 	 * I2, #139) - no form, no session check, the account it would check no longer exists.
 	 */
 	import { resolve } from '$app/paths';
-	import AuthShell from '$lib/components/auth/AuthShell.svelte';
-	import { InlineLink } from '$lib/components/ui/link';
-	import { messages } from '$lib/i18n';
+	import AuthShell from '#lib/components/auth/AuthShell.svelte';
+	import { InlineLink } from '#lib/components/ui/link/index.ts';
+	import { messages } from '#lib/i18n/index.ts';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();

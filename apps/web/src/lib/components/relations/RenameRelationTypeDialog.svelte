@@ -13,11 +13,11 @@
 		DialogFooter,
 		DialogHeader,
 		DialogTitle
-	} from '$lib/components/ui/dialog';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
-	import type { Locale, Messages } from '$lib/i18n';
+	} from '#lib/components/ui/dialog/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import type { Locale, Messages } from '#lib/i18n/index.ts';
 	import type { RelationTypeCatalogueRow } from '@canonry/db';
 	import { relationTypeDisplayLabel, type RenameActionResult } from './types.js';
 

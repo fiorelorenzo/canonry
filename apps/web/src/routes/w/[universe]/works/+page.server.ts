@@ -6,8 +6,8 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { createWork, listWorksForUniverse, universeAccessBySlug } from '@canonry/db';
 import type { WorkType } from '@canonry/db/schema';
-import { messages } from '$lib/i18n';
-import { db } from '$lib/server/db';
+import { messages } from '#lib/i18n/index.ts';
+import { db } from '#lib/server/db.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 const WORK_TYPES: WorkType[] = ['oneshot', 'module', 'campaign', 'story', 'novel'];

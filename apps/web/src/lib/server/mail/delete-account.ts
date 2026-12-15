@@ -20,7 +20,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { eq, type Db } from '@canonry/db';
 import { user as userTable } from '@canonry/db/schema';
-import { DEFAULT_LOCALE, isLocale, messages, type Locale } from '$lib/i18n';
+import { DEFAULT_LOCALE, isLocale, messages, type Locale } from '#lib/i18n/index.ts';
 import type { MailTransport } from './transport.js';
 
 export interface DeleteAccountSendOutcome {
@@ -39,7 +39,7 @@ function escapeHtml(value: string): string {
 
 /** Same reasoning as `./reset-password.ts`'s own `localeForUser`: the account's stored
  * preference (`user.locale`, SPEC.md §17), English otherwise. Read directly rather than
- * trusting a session payload that was never told about the column (`$lib/server/auth.ts`
+ * trusting a session payload that was never told about the column (`#lib/server/auth.ts`
  * declares no `additionalFields` for it). */
 async function localeForUser(db: Db, userId: string): Promise<Locale> {
 	const rows = await db

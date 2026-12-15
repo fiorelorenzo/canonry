@@ -18,11 +18,11 @@
  * delete outright, before the fk is ever asked to do anything, is what
  * `media/delete.test.ts` proves rather than trusts.
  */
-import { error, json } from '@sveltejs/kit';
+import { error } from '@sveltejs/kit';
 import { deleteMediaAsset, mediaAssetById } from '@canonry/db';
-import { messages } from '$lib/i18n';
-import { imageUrlsIn } from '$lib/markdown';
-import { mediaStorage } from '$lib/server/media';
+import { messages } from '#lib/i18n/index.ts';
+import { imageUrlsIn } from '#lib/markdown.ts';
+import { mediaStorage } from '#lib/server/media.ts';
 import type { RequestHandler } from './$types';
 import { loadMediaContext, requireWriter } from '../_context.js';
 
@@ -85,5 +85,5 @@ export const DELETE: RequestHandler = async ({ params, locals }) => {
 
 	await mediaStorage().delete(asset.path);
 	await deleteMediaAsset(context.conn, asset.id);
-	return json({ id: asset.id });
+	return Response.json({ id: asset.id });
 };

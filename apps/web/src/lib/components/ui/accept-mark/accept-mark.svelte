@@ -15,7 +15,7 @@
 	 * component-local rule to suppress it.
 	 */
 	import CheckIcon from '@lucide/svelte/icons/check';
-	import { cn } from '$lib/utils/cn.js';
+	import { cn } from '#lib/utils/cn.js';
 	import type { LucideProps } from '@lucide/svelte';
 
 	let { class: className, ...restProps }: LucideProps = $props();

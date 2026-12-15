@@ -12,7 +12,7 @@
  * resolve: that script builds the same transport from `process.env` instead of this
  * module, and both go out through the one verified domain either way.
  */
-import { env } from '$env/dynamic/private';
+import { env } from '#lib/server/runtime-env.ts';
 import { resendTransport, type MailMessage, type SendMailResult } from './resend';
 
 export type { MailMessage, SendMailResult } from './resend';

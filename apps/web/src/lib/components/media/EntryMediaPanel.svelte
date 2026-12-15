@@ -8,9 +8,9 @@
 	 * enough to hold five per-image actions legibly, so it points at the gallery
 	 * instead of trying to be it.
 	 */
-	import { messages, type Locale } from '$lib/i18n';
-	import { EmptyState } from '$lib/components/ui/empty-state';
-	import { Button } from '$lib/components/ui/button';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
 	import { resolve } from '$app/paths';
 	import MediaGallery, { type MediaGalleryData } from './MediaGallery.svelte';
 
@@ -31,14 +31,15 @@
 		portraitModel,
 		variantsModel,
 		locale
+
+		/** Issue #408, decision S3: threaded straight through into `galleryData` below -
+		 * the actual generate-control gating lives in `MediaGallery.svelte` itself. */
 	}: {
 		universeSlug: string;
 		entitySlug: string;
 		entityName: string;
 		entityType: string;
 		aiEnabled: boolean;
-		/** Issue #408, decision S3: threaded straight through into `galleryData` below -
-		 * the actual generate-control gating lives in `MediaGallery.svelte` itself. */
 		hasImageStyle: boolean;
 		canWrite: boolean;
 		assets: MediaGalleryData['assets'];
@@ -80,7 +81,7 @@
 	let preview = $derived([...assets].reverse().slice(0, PREVIEW_COUNT));
 
 	function imageUrl(id: string): string {
-		return resolve(`/w/${universeSlug}/e/${entitySlug}/media/${id}`);
+		return resolve(`w/${universeSlug}/e/${entitySlug}/media/${id}`);
 	}
 </script>
 

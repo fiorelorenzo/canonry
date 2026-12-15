@@ -25,11 +25,11 @@
 	 */
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
-	import { messages } from '$lib/i18n';
-	import { Page } from '$lib/components/ui/page';
-	import { Button } from '$lib/components/ui/button';
-	import MarkdownEditor from '$lib/components/entry/MarkdownEditor.svelte';
-	import LanguageControl from '$lib/components/entry/LanguageControl.svelte';
+	import { messages } from '#lib/i18n/index.ts';
+	import { Page } from '#lib/components/ui/page/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import MarkdownEditor from '#lib/components/entry/MarkdownEditor.svelte';
+	import LanguageControl from '#lib/components/entry/LanguageControl.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -59,9 +59,10 @@
 	bodyClass="flex h-full flex-col px-6 py-8"
 >
 	<p class="mb-1 shrink-0 text-label text-muted">
-		<a class="hover:underline" href={resolve(`/w/${data.universe.slug}/e/${data.entity.slug}`)}>
+		<a class="hover:underline" href={resolve(`w/${data.universe.slug}/e/${data.entity.slug}`)}>
 			{data.entity.name}
 		</a>
+
 		/ {t.entry.editor.breadcrumbEdit}
 	</p>
 	{#if form?.message}

@@ -13,21 +13,24 @@
 	 * one tap that starts it, never a second tap through an overflow first.
 	 */
 	import { untrack } from 'svelte';
-	import { invalidateAll } from '$app/navigation';
-	import AmbientPlayer from '$lib/components/audio/AmbientPlayer.svelte';
-	import ContextStrip from '$lib/components/table/ContextStrip.svelte';
-	import { Page } from '$lib/components/ui/page';
-	import DeclareContext from '$lib/components/table/DeclareContext.svelte';
-	import PinnedCards from '$lib/components/table/PinnedCards.svelte';
-	import QuickActionDock from '$lib/components/table/QuickActionDock.svelte';
-	import QuickNoteForm from '$lib/components/table/QuickNoteForm.svelte';
-	import InstantSearch from '$lib/components/table/InstantSearch.svelte';
-	import TableDeck from '$lib/components/table/TableDeck.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { EmptyState } from '$lib/components/ui/empty-state';
-	import { connectTableStream, type TableStreamMessage } from '$lib/components/table/stream-client';
-	import { messages } from '$lib/i18n';
-	import type { ProposalSummary } from '$lib/components/table/types';
+	import { refreshAll } from '$app/navigation';
+	import AmbientPlayer from '#lib/components/audio/AmbientPlayer.svelte';
+	import ContextStrip from '#lib/components/table/ContextStrip.svelte';
+	import { Page } from '#lib/components/ui/page/index.ts';
+	import DeclareContext from '#lib/components/table/DeclareContext.svelte';
+	import PinnedCards from '#lib/components/table/PinnedCards.svelte';
+	import QuickActionDock from '#lib/components/table/QuickActionDock.svelte';
+	import QuickNoteForm from '#lib/components/table/QuickNoteForm.svelte';
+	import InstantSearch from '#lib/components/table/InstantSearch.svelte';
+	import TableDeck from '#lib/components/table/TableDeck.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
+	import {
+		connectTableStream,
+		type TableStreamMessage
+	} from '#lib/components/table/stream-client.ts';
+	import { messages } from '#lib/i18n/index.ts';
+	import type { ProposalSummary } from '#lib/components/table/types.ts';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -41,7 +44,7 @@
 	let placeBrief = $state(data.placeBrief);
 	let placeContext = $state(data.placeContext);
 
-	// `data` changes on `invalidateAll()` (declaring context, marking revealed, exiting);
+	// `data` changes on `refreshAll()` (declaring context, marking revealed, exiting);
 	// SSE messages and optimistic updates below also write these directly, so they stay
 	// `$state` rather than `$derived` - this effect is only the "resync from the server"
 	// half of that, not the only writer.
@@ -164,7 +167,7 @@
 	// Connecting here rather than at the top level is what keeps `/table`'s first page load
 	// from crashing with "EventSource is not defined" on the server. `untrack` is what keeps
 	// this connection open for the component's whole lifetime rather than every
-	// `invalidateAll()` (declaring context, firing "mark as revealed", exiting): reading
+	// `refreshAll()` (declaring context, firing "mark as revealed", exiting): reading
 	// `data.universeSlug` untracked means the effect has no reactive dependency on `data`,
 	// so a load rerun never closes and reopens a fresh `EventSource`. That reopen was a real
 	// bug, not a hypothetical one - a brand-new `EventSource` carries no `Last-Event-ID` of
@@ -207,7 +210,7 @@
 			pinnedElapsedMs = body.elapsedMs;
 			sessionEndedBanner = null;
 			showDeclareForm = false;
-			await invalidateAll();
+			await refreshAll();
 			context = data.context;
 			placeBrief = data.placeBrief;
 			placeContext = data.placeContext;
@@ -234,7 +237,7 @@
 			}
 			if (kind === 'location')
 				showToast(t.home.savedAsProposal(t.actionLabels.createChildLocation));
-			if (kind === 'reveal') await invalidateAll();
+			if (kind === 'reveal') await refreshAll();
 		} finally {
 			if (kind === 'location') locationCreating = false;
 		}
@@ -275,7 +278,7 @@
 		sessionEndedBanner = t.home.sessionEnded(proposals.length);
 		context = null;
 		pins = [];
-		await invalidateAll();
+		await refreshAll();
 	}
 
 	function focusSearch() {

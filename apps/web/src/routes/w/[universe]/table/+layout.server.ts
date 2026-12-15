@@ -6,8 +6,8 @@
  * the persistent context strip agree on one snapshot per request.
  */
 import { latestArtifact, pinnedNeighbors, runningSessionContext } from '@canonry/db';
-import { isAmbientPackPayload } from '$lib/server/ambient-pack.js';
-import { db } from '$lib/server/db';
+import { isAmbientPackPayload } from '#lib/server/ambient-pack.js';
+import { db } from '#lib/server/db.ts';
 import { requireTableAccess } from './_server/guard.js';
 import { briefStatusFrom, pinCardsFor } from './_server/pin-cards.js';
 import type { LayoutServerLoad } from './$types';

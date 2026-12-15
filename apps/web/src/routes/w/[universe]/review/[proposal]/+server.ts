@@ -13,11 +13,11 @@
  * card): it returns the same enriched candidate the queue renders, so what a GM reads
  * before accepting inline is byte-for-byte what the inbox would have shown them.
  */
-import { error, json } from '@sveltejs/kit';
+import { error } from '@sveltejs/kit';
 import { universeAccessBySlug } from '@canonry/db';
-import { messages } from '$lib/i18n';
-import { db } from '$lib/server/db';
-import { scheduleIndexAfterAccept } from '$lib/server/jobs';
+import { messages } from '#lib/i18n/index.ts';
+import { db } from '#lib/server/db.ts';
+import { scheduleIndexAfterAccept } from '#lib/server/jobs/index.ts';
 import {
 	acceptProposal,
 	rejectProposal,
@@ -29,7 +29,7 @@ import {
 	ProposalNotAcceptedError,
 	ProposalNotFoundError,
 	UndoNotPossibleError
-} from '$lib/server/proposals';
+} from '#lib/server/proposals.ts';
 import type { RequestHandler } from './$types';
 
 const ACTIONS = ['accept', 'reject', 'reason', 'undo'] as const;
@@ -52,7 +52,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 	const { conn, access, t } = await requireUniverse(locals, params.universe);
 	const candidate = await reviewableProposalById(conn, access.universe.id, params.proposal);
 	if (!candidate) error(404, t.proposals.errors.proposalNotFound);
-	return json({ candidate });
+	return Response.json({ candidate });
 };
 
 export const POST: RequestHandler = async ({ params, request, locals }) => {
@@ -78,7 +78,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 				// Issue #703: keep the index in step with a body this accept just rewrote. Index
 				// engine only, so an accepted AI write still never triggers propagation.
 				await scheduleIndexAfterAccept(conn, accepted, { userId, locale: locals.locale });
-				return json({ id: accepted.id, outcome: accepted.outcome });
+				return Response.json({ id: accepted.id, outcome: accepted.outcome });
 			}
 			case 'reject': {
 				const rejected = await rejectProposal(conn, {
@@ -86,7 +86,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 					reason: null,
 					decidedBy: userId
 				});
-				return json({ id: rejected.id, outcome: rejected.outcome });
+				return Response.json({ id: rejected.id, outcome: rejected.outcome });
 			}
 			case 'reason': {
 				const reason = body.reason;
@@ -95,11 +95,11 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 				}
 				const updated = await setRejectReason(conn, params.proposal, reason);
 				if (!updated) error(409, t.proposals.errors.notRejected);
-				return json({ id: updated.id, reason: updated.rejectReason });
+				return Response.json({ id: updated.id, reason: updated.rejectReason });
 			}
 			case 'undo': {
 				const undone = await undoAcceptedProposal(conn, { proposalId: params.proposal });
-				return json({ id: undone.id, outcome: undone.outcome });
+				return Response.json({ id: undone.id, outcome: undone.outcome });
 			}
 		}
 	} catch (err) {

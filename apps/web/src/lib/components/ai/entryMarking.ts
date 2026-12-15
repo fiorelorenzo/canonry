@@ -82,7 +82,7 @@ export function splitBodyIntoBlocks(body: string): EntryBlock[] {
 }
 
 /** A pending `update` proposal's identity, keyed by the exact normalised sentence it
- * would change (`changedSentencesForEntity`'s own key, `$lib/server/proposals`) - what a
+ * would change (`changedSentencesForEntity`'s own key, `#lib/server/proposals.ts`) - what a
  * block's change bar links to. Defined here rather than server-side because the entry
  * page's own render logic (`EntryProseWithSecrets.svelte`) is what consumes it in the
  * browser; the server module imports this type rather than the other way around. */

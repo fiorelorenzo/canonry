@@ -26,7 +26,7 @@
 export interface NavItem {
 	id: 'entries' | 'works' | 'proposals' | 'table' | 'players' | 'import' | 'settings';
 	label: string;
-	href: (universeSlug: string) => `/w/${string}`;
+	href: (universeSlug: string) => `w/${string}`;
 	/** Nearest roadmap issue for this destination, not necessarily a page-specific
 	 * ticket: the board has not filed one for every destination's UI yet. */
 	issue: number;
@@ -38,28 +38,28 @@ export const NAV_ITEMS: readonly NavItem[] = [
 	{
 		id: 'entries',
 		label: 'Entries',
-		href: (slug) => `/w/${slug}/entries`,
+		href: (slug) => `w/${slug}/entries`,
 		issue: 283
 	},
 	{
 		id: 'proposals',
 		label: 'Proposals',
-		href: (slug) => `/w/${slug}/proposals`,
+		href: (slug) => `w/${slug}/proposals`,
 		issue: 51
 	},
-	{ id: 'table', label: 'Table', href: (slug) => `/w/${slug}/table`, issue: 72 },
+	{ id: 'table', label: 'Table', href: (slug) => `w/${slug}/table`, issue: 72 },
 	{
 		id: 'players',
 		label: 'Players',
-		href: (slug) => `/w/${slug}/players`,
+		href: (slug) => `w/${slug}/players`,
 		issue: 82
 	},
-	{ id: 'works', label: 'Works', href: (slug) => `/w/${slug}/works`, issue: 20 },
-	{ id: 'import', label: 'Import', href: (slug) => `/w/${slug}/import`, issue: 26 },
+	{ id: 'works', label: 'Works', href: (slug) => `w/${slug}/works`, issue: 20 },
+	{ id: 'import', label: 'Import', href: (slug) => `w/${slug}/import`, issue: 26 },
 	{
 		id: 'settings',
 		label: 'Settings',
-		href: (slug) => `/w/${slug}/settings`,
+		href: (slug) => `w/${slug}/settings`,
 		issue: 107
 	}
 ];

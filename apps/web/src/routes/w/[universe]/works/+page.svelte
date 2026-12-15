@@ -17,13 +17,13 @@
 	 */
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
-	import { Page } from '$lib/components/ui/page';
-	import { messages } from '$lib/i18n';
-	import { EmptyState } from '$lib/components/ui/empty-state';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Textarea } from '$lib/components/ui/textarea';
-	import { Segmented } from '$lib/components/ui/segmented';
+	import { Page } from '#lib/components/ui/page/index.ts';
+	import { messages } from '#lib/i18n/index.ts';
+	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import { Segmented } from '#lib/components/ui/segmented/index.ts';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -53,11 +53,12 @@
 				{#each data.works as work (work.id)}
 					<li class="py-3">
 						<a
-							href={resolve(`/w/${data.current.slug}/works/${work.slug}`)}
+							href={resolve(`w/${data.current.slug}/works/${work.slug}`)}
 							class="text-title font-medium text-ink hover:text-accent"
 						>
 							{work.name}
 						</a>
+
 						<span class="ml-2 text-label tracking-wide text-muted uppercase">
 							{t.works.types[work.type] ?? work.type} · {t.works.statuses[work.status] ??
 								work.status}

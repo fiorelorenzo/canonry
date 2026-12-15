@@ -1,9 +1,9 @@
 <script lang="ts">
 	/**
 	 * Issue #129: chrome that appears on every route (the skip link, the nav, the
-	 * theme toggle) follows `locale`, read from the URL path (`$lib/i18n`) - `/` is
+	 * theme toggle) follows `locale`, read from the URL path (`#lib/i18n.ts`) - `/` is
 	 * English, `/it` is Italian, nothing else decides it (no cookie, no
-	 * `Accept-Language`: see `$lib/i18n`'s own doc comment on why that is the right
+	 * `Accept-Language`: see `#lib/i18n.ts`'s own doc comment on why that is the right
 	 * call for a page search engines have to index once, in one language, per path).
 	 * Every page under this layout now exists in both languages, so the nav's
 	 * pricing/export links and the language switch both resolve against the current
@@ -18,11 +18,11 @@
 	 * regardless of which page is currently rendering this layout.
 	 */
 	import './layout.css';
-	import Mark from '$lib/components/Mark.svelte';
-	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
+	import Mark from '#lib/components/Mark.svelte';
+	import ThemeToggle from '#lib/components/ThemeToggle.svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { LOCALE_NAMES, localeFromPathname, type Locale } from '$lib/i18n';
+	import { LOCALE_NAMES, localeFromPathname, type Locale } from '#lib/i18n.ts';
 	import type { Snippet } from 'svelte';
 	import type { ResolvedPathname } from '$app/types';
 	import type { LayoutData } from './$types';
@@ -60,15 +60,15 @@
 	const PAGE_PATH: Record<Locale, Record<PageKey, ResolvedPathname>> = {
 		en: {
 			home: resolve('/'),
-			pricing: resolve('/pricing'),
-			export: resolve('/docs/export'),
-			privacy: resolve('/privacy')
+			pricing: resolve('pricing'),
+			export: resolve('docs/export'),
+			privacy: resolve('privacy')
 		},
 		it: {
-			home: resolve('/it'),
-			pricing: resolve('/it/pricing'),
-			export: resolve('/it/docs/export'),
-			privacy: resolve('/it/privacy')
+			home: resolve('it'),
+			pricing: resolve('it/pricing'),
+			export: resolve('it/docs/export'),
+			privacy: resolve('it/privacy')
 		}
 	};
 

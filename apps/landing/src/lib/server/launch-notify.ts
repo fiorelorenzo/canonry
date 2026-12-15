@@ -24,13 +24,13 @@
  *
  * The transport is a parameter, not an import: `scripts/send-launch-notification.ts` passes
  * the real Resend transport for `send` and a printing one for `rehearse`, and the tests pass
- * a fake. Same reasoning as `subscribe`'s `postgres.Sql` parameter in `$lib/server/waitlist.ts`.
+ * a fake. Same reasoning as `subscribe`'s `postgres.Sql` parameter in `#lib/server/waitlist.ts`.
  *
  * Relative imports with explicit extensions, like `./launch-email.ts`: this module also runs
- * outside SvelteKit, under node's own type stripping, where `$lib/...` does not resolve.
+ * outside SvelteKit, under node's own type stripping, where `#lib/...` does not resolve.
  */
 import type postgres from 'postgres';
-import type { Locale } from '$lib/i18n';
+import type { Locale } from '#lib/i18n.ts';
 import { normalizeEmail } from '../email.ts';
 import { renderLaunchEmail } from './launch-email.ts';
 import type { MailTransport } from './resend.ts';
@@ -177,7 +177,7 @@ export async function runLaunchNotification(
 		for (const row of candidates) {
 			// 'en', 'it', or 0002's 'unknown' backfill, which is what every pre-M1 row carries
 			// because the table never recorded a language. English is the honest fallback there,
-			// the same choice `$lib/server/confirm.ts` makes for the same column.
+			// the same choice `#lib/server/confirm.ts` makes for the same column.
 			const locale: Locale = row.consent_locale === 'it' ? 'it' : 'en';
 
 			const exclusion = exclusionFor(row);

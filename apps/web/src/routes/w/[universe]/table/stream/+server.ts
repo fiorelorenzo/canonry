@@ -5,7 +5,7 @@
  * it back as `Last-Event-ID` on reconnect - `subscribeTableStream` (table-stream.ts) is
  * what turns that header into "replay only what came after this id".
  */
-import { subscribeTableStream, type TableStreamEvent } from '$lib/server/table-stream';
+import { subscribeTableStream, type TableStreamEvent } from '#lib/server/table-stream.ts';
 import { requireTableAccess } from '../_server/guard.js';
 import type { RequestHandler } from './$types';
 

@@ -6,7 +6,7 @@
  * /healthz deliberately does not use this: a health check has to keep answering when
  * the app is misconfigured, so it opens its own single connection.
  */
-import { env } from '$env/dynamic/private';
+import { env } from '#lib/server/runtime-env.ts';
 import { createDb, type Db } from '@canonry/db';
 
 let handle: Db | undefined;

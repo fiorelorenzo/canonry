@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { OG_LOCALE } from '$lib/i18n';
+	import { OG_LOCALE } from '#lib/i18n.ts';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();

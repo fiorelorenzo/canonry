@@ -4,16 +4,16 @@
  * gets no `+page.svelte` for SvelteKit to have to disambiguate against (the same reason
  * `/settings/export/[universe]` has none).
  *
- * `error()`/`json()` status codes follow Stripe's own retry contract
+ * `error()`/`Response.json()` status codes follow Stripe's own retry contract
  * (docs.stripe.com/webhooks): 2xx acknowledges (including "verified but not an event type
  * we act on"), 4xx tells Stripe not to bother retrying (a signature that will never
  * verify), 5xx asks for a retry (something on this end needs fixing, and the delivery
  * might still succeed next time).
  */
-import { error, json } from '@sveltejs/kit';
-import { InvalidWebhookSignatureError } from '$lib/server/billing/provider';
-import { MalformedStripeEventError } from '$lib/server/billing/stripe-events';
-import { receiveWebhook } from '$lib/server/billing/subscription';
+import { error } from '@sveltejs/kit';
+import { InvalidWebhookSignatureError } from '#lib/server/billing/provider.ts';
+import { MalformedStripeEventError } from '#lib/server/billing/stripe-events.ts';
+import { receiveWebhook } from '#lib/server/billing/subscription.ts';
 import type { RequestHandler } from './$types';
 
 export const POST: RequestHandler = async ({ request }) => {
@@ -22,7 +22,7 @@ export const POST: RequestHandler = async ({ request }) => {
 
 	try {
 		const outcome = await receiveWebhook(rawBody, signature);
-		return json({ received: true, handled: outcome.handled });
+		return Response.json({ received: true, handled: outcome.handled });
 	} catch (err) {
 		if (err instanceof InvalidWebhookSignatureError) {
 			// Stripe should not retry a signature that will never verify.

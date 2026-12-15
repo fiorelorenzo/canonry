@@ -19,15 +19,15 @@ import { randomUUID } from 'node:crypto';
 import { closeDb, createDb, eq, getKeptConversation, type Db } from '@canonry/db';
 import { universe, universeMember, user } from '@canonry/db/schema';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { toAskConversationView } from '$lib/ask/history';
-import { _clearTurnLosses, recordTurnLoss } from '$lib/server/ask/turn-loss';
+import { toAskConversationView } from '#lib/ask/history.ts';
+import { _clearTurnLosses, recordTurnLoss } from '#lib/server/ask/turn-loss.ts';
 import { POST } from './keep/+server.js';
 
 const DATABASE_URL =
 	process.env.TEST_DATABASE_URL ??
 	process.env.DATABASE_URL ??
 	'postgres://canonry:canonry@127.0.0.1:55432/canonry';
-// `$lib/server/db.ts`'s `db()` singleton, which the handler under test calls, reads
+// `#lib/server/db.ts`'s `db()` singleton, which the handler under test calls, reads
 // `env.DATABASE_URL` with no fallback of its own.
 process.env.DATABASE_URL ??= DATABASE_URL;
 

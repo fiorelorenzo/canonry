@@ -5,8 +5,8 @@
 <script lang="ts">
 	import { Dialog as SheetPrimitive } from 'bits-ui';
 	import XIcon from '@lucide/svelte/icons/x';
-	import { Button } from '$lib/components/ui/button/index.js';
-	import { cn, type WithoutChildrenOrChild } from '$lib/utils/cn.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { cn, type WithoutChildrenOrChild } from '#lib/utils/cn.js';
 	import SheetOverlay from './sheet-overlay.svelte';
 	import SheetPortal from './sheet-portal.svelte';
 	import type { Snippet } from 'svelte';
@@ -26,7 +26,7 @@
 		side?: Side;
 		showCloseButton?: boolean;
 		/** #147: no hardcoded "Close" - every user-visible string, screen-reader text
-		 * included, comes from the caller's $lib/i18n catalogue. */
+		 * included, comes from the caller's #lib/i18n catalogue. */
 		closeLabel: string;
 		children: Snippet;
 	} = $props();

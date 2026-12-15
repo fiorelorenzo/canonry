@@ -1,7 +1,7 @@
 /**
  * `/auth/reset-password` (#151): where the mail's link lands, `?token=<token>` appended by
  * Better Auth's own `/api/auth/reset-password/:token` redirect (see
- * `$lib/server/mail/reset-password.ts`'s doc comment for the request side of this flow).
+ * `#lib/server/mail/reset-password.ts`'s doc comment for the request side of this flow).
  *
  * `resetPassword` is a real form action (#262). It used to run client-side through
  * `authClient.resetPassword` behind `<form onsubmit={...}>` with no `method`, so a submit
@@ -22,9 +22,14 @@
  */
 import { fail } from '@sveltejs/kit';
 import { APIError } from 'better-auth/api';
-import { LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE, messages, parseLocaleChoice } from '$lib/i18n';
-import { auth } from '$lib/server/auth';
-import { refuseCredentialQuery } from '$lib/server/auth-forms';
+import {
+	LOCALE_COOKIE,
+	LOCALE_COOKIE_MAX_AGE,
+	messages,
+	parseLocaleChoice
+} from '#lib/i18n/index.ts';
+import { auth } from '#lib/server/auth.ts';
+import { refuseCredentialQuery } from '#lib/server/auth-forms.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ url }) => {

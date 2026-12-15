@@ -20,7 +20,7 @@
  * one trigger where an estimate is the truth.
  *
  * And the last is structural, reading the markup the same way
- * `$lib/ask/no-sources-disclosure.test.ts` does and for the same reason: which sentence a
+ * `#lib/ask/no-sources-disclosure.test.ts` does and for the same reason: which sentence a
  * plan gets is decided by which branch of a Svelte `{#if}` it sits in, and
  * `pnpm --filter web test` is vitest with a node environment only (`vite.config.ts` declares
  * one project, `server`), so there is no rendered component to assert against. It checks
@@ -31,8 +31,8 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it as test } from 'vitest';
 import { proposalTriggerEnum } from '@canonry/db/schema';
-import { en } from '$lib/i18n/en.js';
-import { it as itMessages } from '$lib/i18n/it.js';
+import { en } from '#lib/i18n/en.js';
+import { it as itMessages } from '#lib/i18n/it.js';
 import { PLAN_CREDITS_LINE } from './creditsLine.js';
 
 /** Words that promise a spend rather than report one, in both locales. "Est."/"Stima" is

@@ -16,9 +16,9 @@
 	 * and touches nothing this component does not already expose through its own state.
 	 */
 	import { onDestroy, onMount } from 'svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { messages, type Locale } from '$lib/i18n';
-	import { keyboardScrollable } from '$lib/utils/keyboard-scrollable.js';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { keyboardScrollable } from '#lib/utils/keyboard-scrollable.js';
 	import {
 		AmbientEngine,
 		type LayerSpec,

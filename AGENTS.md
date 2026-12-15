@@ -38,7 +38,7 @@ basis alone. They are stated in full in `SPEC.md` §3.
 
 ## Stack
 
-SvelteKit 2 with Svelte 5 (runes), Tailwind 4, shadcn-svelte, `adapter-node`.
+SvelteKit 3 with Svelte 5 (runes), Tailwind 4, shadcn-svelte, `adapter-node`.
 Postgres 16 for structure, Qdrant for vectors, Better Auth for sessions. AI SDK v7
 through **Vercel AI Gateway** (`@ai-sdk/gateway`) for text and embeddings, with
 Replicate (images) and ElevenLabs (sound) called directly, because the gateway routes
@@ -590,7 +590,7 @@ Follows the shared UI pipeline (`ui-brief-first`, `ui-design-tokens`, `ui-visual
 
 - `pnpm dev` (vite) needs Postgres and Qdrant up first: `pnpm db:up`
   (`docker/compose.dev.yml`), plus a `.env` (copy `.env.example`) with at least
-  `DATABASE_URL` and `BETTER_AUTH_SECRET`, since `$lib/server/auth.ts` has no insecure
+  `DATABASE_URL` and `BETTER_AUTH_SECRET`, since `#lib/server/auth.ts` has no insecure
   fallback for the secret. No dev port is pinned; pick a free one per the worktree
   convention above.
 - Screenshot `/dev/ui` first: it renders every shadcn-svelte component in both palettes

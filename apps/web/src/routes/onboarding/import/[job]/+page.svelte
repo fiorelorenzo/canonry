@@ -9,12 +9,12 @@
 	 */
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
-	import { messages } from '$lib/i18n';
-	import { renderOutcomeNote } from '$lib/import/outcome-note';
-	import LiveProposalFeed from '$lib/components/onboarding/LiveProposalFeed.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { Page } from '$lib/components/ui/page';
-	import type { ProposalSummary } from '$lib/components/onboarding/proposalView';
+	import { messages } from '#lib/i18n/index.ts';
+	import { renderOutcomeNote } from '#lib/import/outcome-note.ts';
+	import LiveProposalFeed from '#lib/components/onboarding/LiveProposalFeed.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Page } from '#lib/components/ui/page/index.ts';
+	import type { ProposalSummary } from '#lib/components/onboarding/proposalView.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -151,7 +151,7 @@
 
 		{#if pendingCount > 0}
 			<Button
-				href={resolve(`/w/${data.universe.slug}/import/${job.id}/review`)}
+				href={resolve(`w/${data.universe.slug}/import/${job.id}/review`)}
 				variant="secondary"
 				class="self-start"
 			>
@@ -160,7 +160,7 @@
 		{/if}
 
 		{#if isTerminal}
-			<Button href={resolve(`/w/${data.universe.slug}`)} variant="link">
+			<Button href={resolve(`w/${data.universe.slug}`)} variant="link">
 				{t.job.goToUniverse(data.universe.name)}
 			</Button>
 		{/if}

@@ -17,9 +17,9 @@
  * the cover against the visible rows it already fetched, so a cover the GM marked
  * `gm_only` is simply absent there.
  */
-import { error, json } from '@sveltejs/kit';
+import { error } from '@sveltejs/kit';
 import { mediaAssetById, setEntityCover } from '@canonry/db';
-import { messages } from '$lib/i18n';
+import { messages } from '#lib/i18n/index.ts';
 import type { RequestHandler } from './$types';
 import { loadMediaContext, requireWriter } from '../_context.js';
 
@@ -55,5 +55,5 @@ export const POST: RequestHandler = async ({ request, params, locals }) => {
 		entityId: context.entity.id,
 		mediaAssetId
 	});
-	return json({ coverAssetId: updated.coverAssetId });
+	return Response.json({ coverAssetId: updated.coverAssetId });
 };

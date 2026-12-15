@@ -5,7 +5,7 @@
  * `relativeTime` is the precedent this follows, extended with day/week/month buckets - table
  * mode's pinned cards only ever show something warmed this session, so it never needed them).
  */
-import type { Messages } from '$lib/i18n';
+import type { Messages } from '#lib/i18n/index.ts';
 
 export type RelativeTimeMessages = Messages['universe']['index']['relativeTime'];
 

@@ -27,14 +27,14 @@
 	 * reason would read as broken, not curated.
 	 */
 	import { resolve } from '$app/paths';
-	import { dateFormat, messages } from '$lib/i18n';
+	import { dateFormat, messages } from '#lib/i18n/index.ts';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
-	import { Button } from '$lib/components/ui/button';
-	import { Page } from '$lib/components/ui/page';
-	import WikiAddressRow from '$lib/components/players/WikiAddressRow.svelte';
-	import { EmptyState } from '$lib/components/ui/empty-state';
-	import MentionPreview from '$lib/components/entry/MentionPreview.svelte';
-	import { InlineLink } from '$lib/components/ui/link';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Page } from '#lib/components/ui/page/index.ts';
+	import WikiAddressRow from '#lib/components/players/WikiAddressRow.svelte';
+	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
+	import MentionPreview from '#lib/components/entry/MentionPreview.svelte';
+	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -73,12 +73,13 @@
 
 			{#snippet nameLink(ref: { slug: string; name: string; revealed: boolean }, text: string)}
 				<InlineLink
-					href={resolve(`/w/${data.universe.slug}/e/${ref.slug}`)}
+					href={resolve(`w/${data.universe.slug}/e/${ref.slug}`)}
 					data-entry-slug={ref.slug}
 				>
 					{text}
-				</InlineLink>{#if ref.revealed}<Button
-						href={resolve(`/p/${data.universe.slug}/${ref.slug}`)}
+				</InlineLink>{#if ref.revealed}
+					<Button
+						href={resolve(`p/${data.universe.slug}/${ref.slug}`)}
 						data-entry-slug={ref.slug}
 						target="_blank"
 						rel="noopener"
@@ -94,9 +95,7 @@
 			{#if data.log.length === 0}
 				<EmptyState kind="cold" message={t.revealedEmpty}>
 					{#snippet action()}
-						<Button href={resolve(`/w/${data.universe.slug}/table`)}>
-							{t.revealedEmptyAction}
-						</Button>
+						<Button href={resolve(`w/${data.universe.slug}/table`)}>{t.revealedEmptyAction}</Button>
 					{/snippet}
 				</EmptyState>
 			{:else}
@@ -155,7 +154,7 @@
 					{#each data.hidden as entity (entity.id)}
 						<li>
 							<a
-								href={resolve(`/w/${data.universe.slug}/e/${entity.slug}`)}
+								href={resolve(`w/${data.universe.slug}/e/${entity.slug}`)}
 								class="flex items-center justify-between gap-3 py-2 text-body text-ink-2 transition-colors hover:text-ink"
 							>
 								<span class="flex items-center gap-2">

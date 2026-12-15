@@ -24,11 +24,11 @@
 	 * (`+page.server.ts`, issue #140), so this branch only ever draws two or more.
 	 */
 	import { resolve } from '$app/paths';
-	import AuthShell from '$lib/components/auth/AuthShell.svelte';
-	import { Badge } from '$lib/components/ui/badge';
-	import { Button } from '$lib/components/ui/button';
-	import { Page } from '$lib/components/ui/page';
-	import { messages } from '$lib/i18n';
+	import AuthShell from '#lib/components/auth/AuthShell.svelte';
+	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Page } from '#lib/components/ui/page/index.ts';
+	import { messages } from '#lib/i18n/index.ts';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -43,21 +43,21 @@
 {#if !data.user}
 	<AuthShell locale={data.locale} title="Canonry" subtitle={t.shell.tagline}>
 		<div class="flex flex-wrap justify-center gap-2">
-			<Button href={resolve('/auth/sign-up')}>{t.shell.door.createAccount}</Button>
-			<Button href={resolve('/auth/sign-in')} variant="secondary">{t.shell.signIn}</Button>
+			<Button href={resolve('auth/sign-up')}>{t.shell.door.createAccount}</Button>
+			<Button href={resolve('auth/sign-in')} variant="secondary">{t.shell.signIn}</Button>
 		</div>
 		<p class="mt-4 text-center text-body text-muted">{t.shell.door.exportNote}</p>
 	</AuthShell>
 {:else}
 	<Page width="wide" title={t.universe.list.heading}>
 		{#snippet actions()}
-			<Button href={resolve('/onboarding')}>{t.universe.list.newUniverse}</Button>
+			<Button href={resolve('onboarding')}>{t.universe.list.newUniverse}</Button>
 		{/snippet}
 
 		<div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
 			{#each data.universes as universe (universe.id)}
 				<a
-					href={resolve(`/w/${universe.slug}`)}
+					href={resolve(`w/${universe.slug}`)}
 					class="rounded-lg border border-line bg-panel p-4 hover:border-accent"
 				>
 					<div class="flex items-center gap-2">

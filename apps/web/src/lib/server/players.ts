@@ -25,7 +25,7 @@ import {
 } from '@canonry/db';
 import type { EntityVisibility } from '@canonry/db/schema';
 import { detectLanguage, stripSecretsForPlayers, type Locale } from '@canonry/lang';
-import { matchImageToken } from '$lib/markdown';
+import { matchImageToken } from '#lib/markdown.ts';
 
 export interface PublicUniverse {
 	id: string;
@@ -116,7 +116,7 @@ export interface PublicMentionTarget {
  * `isPubliclyVisible` (the predicate `publicMentionTargets`'s own WHERE clause is built
  * from) deciding, not a second copy of the `gm_only` rule. Runs here, server-side, in the
  * same `load` that already ran the one query: no second round trip, and this module (under
- * `$lib/server/`) never ships to the client, so `@canonry/db`'s runtime - the `postgres`
+ * `#lib/server/`) never ships to the client, so `@canonry/db`'s runtime - the `postgres`
  * driver included - never has to either. */
 export interface GmMentionTarget extends PublicMentionTarget {
 	visibility: EntityVisibility;

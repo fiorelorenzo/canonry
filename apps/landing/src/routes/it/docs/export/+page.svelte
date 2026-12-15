@@ -7,7 +7,7 @@
 	 * burned by a tool that would not let its own data out.
 	 */
 	import { resolve } from '$app/paths';
-	import { OG_LOCALE } from '$lib/i18n';
+	import { OG_LOCALE } from '#lib/i18n.ts';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -49,7 +49,7 @@
 
 <main id="main" class="mx-auto max-w-2xl px-6 pt-6 pb-16">
 	<p class="text-sm text-ink-2">
-		<a href={resolve('/it')} class="text-accent hover:underline">&larr; Indietro</a>
+		<a href={resolve('it')} class="text-accent hover:underline">&larr; Indietro</a>
 	</p>
 	<h1 class="mt-2 text-2xl font-semibold text-ink">Esportare il tuo mondo</h1>
 

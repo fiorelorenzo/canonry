@@ -9,7 +9,7 @@
 	 * product (routes/layout.css).
 	 */
 	import type { Snippet } from 'svelte';
-	import { messages } from '$lib/i18n';
+	import { messages } from '#lib/i18n/index.ts';
 	import type { LayoutData } from './$types';
 
 	let { data, children }: { data: LayoutData; children: Snippet } = $props();

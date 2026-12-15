@@ -49,8 +49,8 @@ import {
 	WARM_RADIUS_HIT_RATE_THRESHOLD,
 	type WarmRadiusDecision
 } from '@canonry/warm';
-import { LOCALES, type Locale } from '$lib/i18n';
-import { db } from '$lib/server/db';
+import { LOCALES, type Locale } from '#lib/i18n/index.ts';
+import { db } from '#lib/server/db.ts';
 import type { PageServerLoad } from './$types';
 
 /** Monday-anchored week start, in UTC, formatted as an ISO date. A week is identified by

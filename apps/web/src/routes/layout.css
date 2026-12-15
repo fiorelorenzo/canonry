@@ -22,7 +22,7 @@
  *          boundary. Round sixteen U10 puts C1's mark on that same --color-diff-line,
  *          since the two never land on one sentence at once.
  * I9 = C (#147), shadcn-svelte is the control layer. Its components land as source
- *          under $lib/components/ui and are restyled onto the tokens below rather than
+ *          under #lib/components/ui and are restyled onto the tokens below rather than
  *          carrying their own palette. `tw-animate-css` supplies the open/close
  *          transitions those components are written against, and
  *          `shadcn-svelte/tailwind.css` supplies the data-open/data-selected/... custom

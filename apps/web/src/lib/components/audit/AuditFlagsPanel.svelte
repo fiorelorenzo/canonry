@@ -10,11 +10,11 @@
 	 */
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
-	import { messages, type Locale } from '$lib/i18n';
-	import { stripMentionSyntax } from '$lib/markdown';
-	import { EmptyState } from '$lib/components/ui/empty-state';
-	import { Button } from '$lib/components/ui/button';
-	import { InlineLink } from '$lib/components/ui/link';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { stripMentionSyntax } from '#lib/markdown.ts';
+	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { InlineLink } from '#lib/components/ui/link/index.ts';
 
 	export interface AuditFlagStatementView {
 		entityId: string;
@@ -50,7 +50,7 @@
 					{#each flag.statements as statement (statement.entityId)}
 						<div class="rounded-md border border-line bg-panel p-2 text-label">
 							<a
-								href={resolve(`/w/${universeSlug}/e/${statement.entitySlug}`)}
+								href={resolve(`w/${universeSlug}/e/${statement.entitySlug}`)}
 								class="block font-mono text-label font-semibold tracking-wide text-muted uppercase hover:text-accent-ink hover:underline"
 							>
 								{statement.entityName}
@@ -81,7 +81,7 @@
 					<span class="text-ink-2">{t.entry.audit.openBoth}</span>
 					{#each flag.statements as statement (statement.entityId)}
 						<InlineLink
-							href={resolve(`/w/${universeSlug}/e/${statement.entitySlug}`)}
+							href={resolve(`w/${universeSlug}/e/${statement.entitySlug}`)}
 							target="_blank"
 							rel="noopener"
 						>

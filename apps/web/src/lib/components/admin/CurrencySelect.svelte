@@ -7,7 +7,7 @@
 	 * than being hardcoded here, so this can never offer one the euro conversion cannot
 	 * handle.
 	 */
-	import * as Select from '$lib/components/ui/select';
+	import * as Select from '#lib/components/ui/select/index.ts';
 
 	let {
 		id,

@@ -15,7 +15,7 @@
 	 * was built) are both allowed to prompt further action; only `settled` is a full stop.
 	 *
 	 * Copy is a caller concern throughout - every string arrives as a prop, so this file
-	 * has no English of its own to keep in step with `$lib/i18n`.
+	 * has no English of its own to keep in step with `#lib/i18n/index.ts`.
 	 */
 	let {
 		kind,

@@ -8,9 +8,9 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { eq, universeAccessBySlug, type UniverseAccess } from '@canonry/db';
 import { universe } from '@canonry/db/schema';
-import { messages, type Locale } from '$lib/i18n';
-import { db } from '$lib/server/db';
-import { scheduleIndexAfterAccept } from '$lib/server/jobs';
+import { messages, type Locale } from '#lib/i18n/index.ts';
+import { db } from '#lib/server/db.ts';
+import { scheduleIndexAfterAccept } from '#lib/server/jobs/index.ts';
 import {
 	acceptOnboardingProposal,
 	evidenceSourcePath,
@@ -18,7 +18,7 @@ import {
 	openArtefact,
 	proposalsForImportJob,
 	type ImportJobRow
-} from '$lib/server/onboarding';
+} from '#lib/server/onboarding.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 async function requireJobAccess(

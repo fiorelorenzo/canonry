@@ -12,8 +12,8 @@
  * showing both would put two rows on the same href.
  */
 import { resolve } from '$app/paths';
-import { messages, type Locale } from '$lib/i18n';
-import { ACCOUNT_NAV_ITEMS, NAV_ITEMS } from '$lib/components/shell/nav';
+import { messages, type Locale } from '#lib/i18n/index.ts';
+import { ACCOUNT_NAV_ITEMS, NAV_ITEMS } from '#lib/components/shell/nav.ts';
 
 export interface PaletteAction {
 	id: string;
@@ -42,7 +42,7 @@ export function paletteActions(
 			label: t.universe.index.newEntryAction,
 			// O1 = C (#283): the dialog moved to the browser with the list, so this navigates to
 			// `/entries?new=entry`. The world home's cold empty state links to the same place.
-			href: `${resolve(`/w/${universeSlug}/entries`)}?new=entry`
+			href: `${resolve(`w/${universeSlug}/entries`)}?new=entry`
 		});
 	}
 
@@ -60,37 +60,37 @@ export function paletteActions(
 	actions.push({
 		id: 'new-universe',
 		label: t.universe.switcher.newUniverse,
-		href: resolve('/onboarding')
+		href: resolve('onboarding')
 	});
 	actions.push({
 		id: 'settings-account',
 		label: t.shell.palette.accountSettingsAction,
-		href: resolve('/settings/account')
+		href: resolve('settings/account')
 	});
 	actions.push({
 		id: 'settings-appearance',
 		label: t.settings.appearance.title,
-		href: resolve('/settings/appearance')
+		href: resolve('settings/appearance')
 	});
 	actions.push({
 		id: 'settings-language',
 		label: t.settings.language.title,
-		href: resolve('/settings/language')
+		href: resolve('settings/language')
 	});
 	actions.push({
 		id: 'settings-keys',
 		label: t.settings.keys.title,
-		href: resolve('/settings/keys')
+		href: resolve('settings/keys')
 	});
 	actions.push({
 		id: 'settings-billing',
 		label: t.settings.billing.title,
-		href: resolve('/settings/billing')
+		href: resolve('settings/billing')
 	});
 	actions.push({
 		id: 'settings-export',
 		label: t.settings.export.title,
-		href: resolve('/settings/export')
+		href: resolve('settings/export')
 	});
 
 	return actions;

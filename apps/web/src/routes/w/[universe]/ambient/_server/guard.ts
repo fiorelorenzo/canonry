@@ -7,7 +7,7 @@
  */
 import { error } from '@sveltejs/kit';
 import { universeAccessBySlug, type UniverseAccess } from '@canonry/db';
-import { db } from '$lib/server/db';
+import { db } from '#lib/server/db.ts';
 
 interface GuardEvent {
 	params: { universe?: string };

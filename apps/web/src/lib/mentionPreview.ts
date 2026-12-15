@@ -2,7 +2,7 @@
  * The wire shape and the client half of the mention preview (#364, Q3 of round twelve).
  *
  * Where the data comes from, and why it is a fetch on hover rather than richer render-time
- * targets. `MentionTarget` (`$lib/markdown.ts`) is `{ name, slug, aliases }`, and it carries
+ * targets. `MentionTarget` (`#lib/markdown.ts`) is `{ name, slug, aliases }`, and it carries
  * *every entity in the universe* on every render call, because a body full of
  * `[[Other Entity]]` has to resolve against all of them. Widening it to carry a body opening
  * would therefore serialise an excerpt per entity into page data on every entry view, not one

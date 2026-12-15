@@ -34,7 +34,7 @@ const { gatewayEnv, embedderDeps } = vi.hoisted(() => ({
 	embedderDeps: [] as Array<{ operation?: string }>
 }));
 
-vi.mock('$env/dynamic/private', () => ({ env: gatewayEnv }));
+vi.mock('#lib/server/runtime-env.ts', () => ({ env: gatewayEnv }));
 
 /** Wraps `createGatewayEmbedder` rather than replacing it, so every other test in this file
  * runs against the real one and only the arguments become observable. Which `operation_price`

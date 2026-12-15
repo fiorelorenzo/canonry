@@ -7,8 +7,8 @@
  */
 import { error } from '@sveltejs/kit';
 import { universeAccessBySlug, universeForExport } from '@canonry/db';
-import { db } from '$lib/server/db';
-import { exportZipFilename, streamUniverseExportZip } from '$lib/server/export';
+import { db } from '#lib/server/db.ts';
+import { exportZipFilename, streamUniverseExportZip } from '#lib/server/export.ts';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async ({ params, locals }) => {

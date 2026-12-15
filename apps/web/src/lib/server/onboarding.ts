@@ -24,7 +24,9 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { env } from '$env/dynamic/private';
+
+import { env } from '#lib/server/runtime-env.ts';
+
 import {
 	acceptAnyImportProposal as dbAcceptAnyImportProposal,
 	admitAndCreateImportJob,
@@ -68,7 +70,7 @@ import {
 	type ResolvedModel
 } from '@canonry/ai';
 import { detectLanguage, type Locale } from '@canonry/lang';
-import type { DetectedDetail, DetectedNotice } from '$lib/i18n';
+import type { DetectedDetail, DetectedNotice } from '#lib/i18n/index.ts';
 import { eq, type Db } from '@canonry/db';
 import { importJob, proposal, proposalPlan, universe } from '@canonry/db/schema';
 import type { EntityType, ProposalKind } from '@canonry/db/schema';
@@ -162,6 +164,7 @@ export async function createOnboardingUniverse(
 					baseUniverseId: input.kind === 'derived' ? (input.baseUniverseId ?? null) : null
 				})
 				.returning();
+
 			if (!row) throw new Error('createOnboardingUniverse: insert returned no row');
 			return row;
 		} catch (err) {
@@ -774,7 +777,7 @@ export function resolveImportDriver(database: Db): { driver: ImportDriver; isFak
  *
  *  - it is async, because the vector width has to be known before the first score and
  *    comes from `model_config`'s `embedding` row rather than an env var (the account of why
- *    is in `$lib/server/media`'s `similarityDeps`). Resolving it once per job also means a
+ *    is in `#lib/server/media.ts`'s `similarityDeps`). Resolving it once per job also means a
  *    misconfigured row fails at wiring time rather than mid-decision;
  *  - it takes the asking user and universe, because `createGatewayEmbedder` records every
  *    call through `withUsage` and a shared instance would bill one user's embeddings to
@@ -789,7 +792,7 @@ export function resolveImportDriver(database: Db): { driver: ImportDriver; isFak
  *    `bandedSimilarity`, not this file's: `packages/bench` resolves a scorer for the same
  *    corpus and would otherwise hold a second copy of the same knowledge.
  *
- * The fallback on a resolution failure is noisy on purpose, for `$lib/server/copilot`'s
+ * The fallback on a resolution failure is noisy on purpose, for `#lib/server/copilot.ts`'s
  * reason: matching that has silently dropped back to token overlap looks exactly like
  * matching that works, and that is the failure mode which hid this gap for a month.
  */
@@ -860,7 +863,7 @@ export async function resolveImportSimilarity(
  * *cannot* fire rather than one that fires arbitrarily. `NO_SEMANTIC_RUNG` returns zero
  * vectors, which `cosineSimilarity` scores at 0 by its own documented rule, so every label
  * falls through to `new-proposed` and a GM gets one honest question per unfamiliar word.
- * It says so once per job, `$lib/server/copilot.ts`'s reason: a rung that has degraded to
+ * It says so once per job, `#lib/server/copilot.ts`'s reason: a rung that has degraded to
  * noise looks exactly like a rung that is working.
  */
 const NO_SEMANTIC_RUNG_WIDTH = 1;
@@ -1118,6 +1121,7 @@ function extractFreeTextDocument(
 			.split('/')
 			.pop()
 			?.replace(/\.[A-Za-z][A-Za-z0-9]{0,7}$/, '') ?? sourcePath;
+
 	const name = headingLine ? headingLine.replace(/^#+\s*/, '').trim() : filenameStem;
 
 	const summaryLine = lines.find(
@@ -1127,6 +1131,7 @@ function extractFreeTextDocument(
 			!line.startsWith('![[') &&
 			!/^[A-Za-z ]+::/.test(line)
 	);
+
 	const summary = summaryLine
 		? summaryLine.replace(/\[\[([^\]|]+)(\|[^\]]+)?\]\]/g, '$1')
 		: `${name}, from ${sourcePath}.`;
@@ -1225,8 +1230,8 @@ async function extractWorldAnvilDocument(
  * this only exists to keep the no-credentials fallback honest on a format it now sees. */
 function htmlToPlainText(html: string): string {
 	const title = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1]?.trim();
-	const body = html
-		// `<head>` goes whole: the only readable thing in it is the title, already hoisted
+
+	const body = html // `<head>` goes whole: the only readable thing in it is the title, already hoisted
 		// above, and leaving it in makes the page's own name the first line of its own
 		// summary as well.
 		.replace(/<head\b[^>]*>[\s\S]*?<\/head>/gi, '')
@@ -1241,6 +1246,7 @@ function htmlToPlainText(html: string): string {
 		.replace(/&#39;/g, "'")
 		.replace(/&amp;/gi, '&')
 		.replace(/[ \t]+/g, ' ');
+
 	return title ? `# ${title}\n${body}` : body;
 }
 

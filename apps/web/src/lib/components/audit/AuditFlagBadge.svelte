@@ -8,7 +8,7 @@
 	 * guardrail 7 forbids implying"), so "no badge" and "zero flags" have to look
 	 * different, not the same badge showing "0".
 	 */
-	import { messages, type Locale } from '$lib/i18n';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
 
 	let { count, onOpen, locale }: { count: number; onOpen: () => void; locale: Locale } = $props();
 	let t = $derived(messages(locale));

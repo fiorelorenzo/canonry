@@ -2,14 +2,14 @@
 	/**
 	 * What a reader sees after following the newsletter link in the launch notification
 	 * (issue #14). Shared by `/newsletter/[token]` and `/it/newsletter/[token]` rather than
-	 * written twice: the two routes exist so that Italian keeps its own path (`$lib/i18n`),
+	 * written twice: the two routes exist so that Italian keeps its own path (`#lib/i18n.ts`),
 	 * and the path is also what tells the opt-in which language's consent sentence was read,
 	 * but the page itself is the same page in two languages.
 	 *
 	 * Reached only from that email, never linked from the site, so it is `noindex` and has no
 	 * navigation: the same treatment `/confirm/[token]` gets.
 	 */
-	import type { Locale } from '$lib/i18n';
+	import type { Locale } from '#lib/i18n.ts';
 
 	let { ok, locale }: { ok: boolean; locale: Locale } = $props();
 

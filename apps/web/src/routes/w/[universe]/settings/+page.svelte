@@ -3,7 +3,7 @@
 	 * Issue #406 (S1, DECISIONS.md "Round fourteen") built this page as the two-pane
 	 * shell issue #143 (I6 = B) built for the account - a same-page-anchor rail on the
 	 * left, one content pane on the right, via `SettingsShell`
-	 * (`$lib/components/settings/SettingsShell.svelte`). Issue #794 (DECISIONS.md
+	 * (`#lib/components/settings/SettingsShell.svelte`). Issue #794 (DECISIONS.md
 	 * "Round twenty-one") drops the rail: three groups on one page never earned a
 	 * second navigation surface next to the one the sidebar already draws, and the
 	 * nested rail's own `nav` sat inside `main`'s single scrollport for no reason
@@ -48,16 +48,16 @@
 	 */
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
-	import { AcceptMark } from '$lib/components/ui/accept-mark';
-	import { messages } from '$lib/i18n';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Badge } from '$lib/components/ui/badge';
-	import { Combobox } from '$lib/components/ui/combobox';
-	import { NativeFallback } from '$lib/components/ui/native-fallback';
-	import { Page } from '$lib/components/ui/page';
-	import { Textarea } from '$lib/components/ui/textarea';
-	import { InlineLink } from '$lib/components/ui/link';
+	import { AcceptMark } from '#lib/components/ui/accept-mark/index.ts';
+	import { messages } from '#lib/i18n/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { Combobox } from '#lib/components/ui/combobox/index.ts';
+	import { NativeFallback } from '#lib/components/ui/native-fallback/index.ts';
+	import { Page } from '#lib/components/ui/page/index.ts';
+	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -177,6 +177,7 @@
 			? form.narrationStylePromptClause
 			: data.narrationStylePromptClause
 	);
+
 	let narrationStyleError = $derived(
 		form && 'narrationStyleError' in form ? form.narrationStyleError : undefined
 	);
@@ -198,9 +199,9 @@
 
 <Page width="working" title={t.heading}>
 	<p class="mt-4 max-w-measure text-body text-ink-2">
-		{t.introBefore(data.current.name)}<InlineLink href={resolve('/settings/appearance')}>
+		{t.introBefore(data.current.name)}<InlineLink href={resolve('settings/appearance')}>
 			{t.appearanceLink}
-		</InlineLink>{t.introAnd}<InlineLink href={resolve(`/settings/export/${data.current.slug}`)}>
+		</InlineLink>{t.introAnd}<InlineLink href={resolve(`settings/export/${data.current.slug}`)}>
 			{t.exportLink}
 		</InlineLink>{t.introAfter}
 	</p>
@@ -470,8 +471,13 @@
 								</label>
 								<label class="flex flex-col gap-1 text-body text-ink-2">
 									{t.narration.promptClauseLabel}
-									<Textarea name="promptClause" rows={2} value={narrationStylePromptClause} required
-									></Textarea>
+
+									<Textarea
+										name="promptClause"
+										rows={2}
+										value={narrationStylePromptClause}
+										required
+									/>
 								</label>
 								<Button
 									type="submit"
@@ -498,7 +504,7 @@
 			<div class="border-t border-line pt-4">
 				<p class="max-w-measure text-body text-ink-2">{t.loremasterConversations.text}</p>
 				<InlineLink
-					href={resolve(`/w/${data.current.slug}/ask`)}
+					href={resolve(`w/${data.current.slug}/ask`)}
 					class="mt-2 inline-block text-body"
 				>
 					{t.loremasterConversations.link}
@@ -625,7 +631,8 @@
 							{tRelations.cardCountOwn(data.ownRelationTypeCount)}
 						</p>
 					</div>
-					<Button href={resolve(`/w/${data.current.slug}/relations`)} variant="secondary">
+
+					<Button href={resolve(`w/${data.current.slug}/relations`)} variant="secondary">
 						{tRelations.manageLink}
 					</Button>
 				</div>
@@ -647,12 +654,15 @@
 									<span class="flex-1 text-ink-2 line-through decoration-line-2">
 										{row.dataSourceName} &middot; {row.sourceUrl}
 									</span>
+
 									<Badge variant="secondary" class="text-muted uppercase">
 										{t.precedence.supersededBadge}
 									</Badge>
-									<InlineLink href={resolve(`/w/${data.current.slug}/e/${row.entitySlug}`)}>
+
+									<InlineLink href={resolve(`w/${data.current.slug}/e/${row.entitySlug}`)}>
 										{row.entityName}
 									</InlineLink>
+
 									<form
 										method="POST"
 										action="?/removeSupersede"

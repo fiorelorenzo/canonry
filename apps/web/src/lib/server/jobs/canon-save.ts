@@ -18,7 +18,7 @@
  * live database handle nor an injected model factory can survive a restart or cross a
  * process boundary through a Postgres row, so they moved to `createCanonSaveJobQueue`'s
  * construction instead - supplied once, by whichever process is actually running the
- * worker, the same way `$lib/server/db.ts`'s `db()` and `$lib/server/copilot.ts`'s
+ * worker, the same way `#lib/server/db.ts`'s `db()` and `#lib/server/copilot.ts`'s
  * `modelFactory` are process-level singletons already. `CanonSaveJobInput` (`store.ts`)
  * keeps only what a Postgres row can actually hold.
  *
@@ -95,8 +95,8 @@ import {
 	propagationCapForUniverse,
 	type Db
 } from '@canonry/db';
-import { db } from '$lib/server/db';
-import { identityGateway, modelFactory, vectorClient } from '$lib/server/copilot';
+import { db } from '#lib/server/db.ts';
+import { identityGateway, modelFactory, vectorClient } from '#lib/server/copilot.ts';
 import { DurableJobPoller, type DurableQueueHandlers } from './queue.js';
 import {
 	claimNextCanonSaveJob,
@@ -1074,12 +1074,12 @@ export function createCanonSaveJobQueue(options: CanonSaveJobQueueOptions): Cano
 	};
 }
 
-// One instance for the whole process, mirroring `$lib/server/db.ts`'s single connection
+// One instance for the whole process, mirroring `#lib/server/db.ts`'s single connection
 // handle - constructed lazily rather than at module load, so importing this module (this
 // file's own test suite included, which builds its own isolated instances via
 // `createCanonSaveJobQueue`) never starts a worker against whatever database happens to be
 // configured. `startCanonSaveJobWorker` is what actually starts polling, called once from
-// `hooks.server.ts` at process boot (guarded by `building`, same as `$lib/server/auth.ts`'s
+// `hooks.server.ts` at process boot (guarded by `building`, same as `#lib/server/auth.ts`'s
 // own eager-init pattern) - every replica runs a worker from boot, not only the replica
 // that happens to receive a save, which matters because reclaiming a lease another
 // replica abandoned cannot depend on this one ever being asked to schedule something
@@ -1096,7 +1096,7 @@ function getProductionQueue(): CanonSaveJobQueue {
 			modelFactory,
 			gateway: identityGateway,
 			vectorClient: vectorClient(),
-			// Mirrors `realModelFactory` in `$lib/server/copilot.ts`: no credentials passed
+			// Mirrors `realModelFactory` in `#lib/server/copilot.ts`: no credentials passed
 			// through, so `createEmbeddingModel` falls back to `readGatewayCredentials()`'s own
 			// default at call time - the same `MissingGatewayEnvError` a real gateway call
 			// throws anywhere else in this codebase when the env var is missing, caught by

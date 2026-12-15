@@ -76,18 +76,18 @@
 	 * that override, wide enough for a real grid instead of one column.
 	 */
 	import { resolve } from '$app/paths';
-	import { invalidateAll } from '$app/navigation';
-	import { messages, type Locale } from '$lib/i18n';
-	import { EmptyState } from '$lib/components/ui/empty-state';
-	import { Button } from '$lib/components/ui/button';
-	import { Textarea } from '$lib/components/ui/textarea';
-	import { Switch } from '$lib/components/ui/switch';
-	import { Label } from '$lib/components/ui/label';
-	import { Dialog, DialogContent, DialogTitle } from '$lib/components/ui/dialog';
-	import { Segmented, type SegmentedOption } from '$lib/components/ui/segmented';
-	import { InlineLink } from '$lib/components/ui/link';
+	import { refreshAll } from '$app/navigation';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import { Switch } from '#lib/components/ui/switch/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import { Dialog, DialogContent, DialogTitle } from '#lib/components/ui/dialog/index.ts';
+	import { Segmented, type SegmentedOption } from '#lib/components/ui/segmented/index.ts';
+	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import type { ImageFeature } from '@canonry/db/schema';
-	import { IMAGE_WIDTH_PERCENTS, type ImageWidthPercent } from '$lib/markdown';
+	import { IMAGE_WIDTH_PERCENTS, type ImageWidthPercent } from '#lib/markdown.ts';
 	import GenerateDialog from './GenerateDialog.svelte';
 
 	interface Candidate {
@@ -101,17 +101,18 @@
 		scene,
 		locale,
 		onPick
-	}: {
-		open?: boolean;
-		data: MediaGalleryData;
+
 		/** Pick mode only: what one in-body image costs and which model draws it - the
 		 * `scene` feature, never portrait/variants, since a body image is a scene and
 		 * not a cover (#258). */
-		scene?: { price: number; model: ModelSummary };
-		locale: Locale;
 		/** Present only for the editor's own picker: every existing image becomes a
 		 * single "use this image" button, and upload or a freshly generated candidate
 		 * both hand their result straight back instead of settling into the grid. */
+	}: {
+		open?: boolean;
+		data: MediaGalleryData;
+		scene?: { price: number; model: ModelSummary };
+		locale: Locale;
 		onPick?: (url: string, widthPercent: ImageWidthPercent) => void;
 	} = $props();
 	let t = $derived(messages(locale));
@@ -121,7 +122,7 @@
 	// EntryProseWithSecrets.svelte's own player-preview switch already uses.
 	const instanceUid = $props.id();
 
-	let base = $derived(resolve(`/w/${data.universeSlug}/e/${data.entitySlug}/media`));
+	let base = $derived(resolve(`w/${data.universeSlug}/e/${data.entitySlug}/media`));
 	function imageUrl(id: string): string {
 		return `${base}/${id}`;
 	}
@@ -272,7 +273,7 @@
 			}
 			candidates = [];
 			selectedCandidateId = null;
-			await invalidateAll();
+			await refreshAll();
 		} catch (err) {
 			error = err instanceof Error ? err.message : t.entry.media.genericInsertFailed;
 		} finally {
@@ -296,7 +297,7 @@
 				throw new Error(text || t.entry.media.inBody.attachFailedWithStatus(res.status));
 			}
 			const url = imageUrl(candidateId);
-			await invalidateAll();
+			await refreshAll();
 			onPick?.(url, Number(widthChoice) as ImageWidthPercent);
 			close();
 		} catch (err) {
@@ -325,7 +326,7 @@
 				throw new Error(text || t.entry.media.upload.genericUploadFailedWithStatus(res.status));
 			}
 			const asset = (await res.json()) as { id: string };
-			await invalidateAll();
+			await refreshAll();
 			if (pickMode) {
 				onPick?.(imageUrl(asset.id), Number(widthChoice) as ImageWidthPercent);
 				close();
@@ -349,7 +350,7 @@
 			});
 			if (!res.ok) throw new Error(t.entry.media.styleSaveFailedWithStatus(res.status));
 			styleEditorOpen = false;
-			await invalidateAll();
+			await refreshAll();
 		} catch (err) {
 			error = err instanceof Error ? err.message : t.entry.media.genericStyleSaveFailed;
 		} finally {
@@ -370,7 +371,7 @@
 				const text = await res.text();
 				throw new Error(text || t.entry.media.publish.genericUpdateFailedWithStatus(res.status));
 			}
-			await invalidateAll();
+			await refreshAll();
 		} catch (err) {
 			error = err instanceof Error ? err.message : t.entry.media.publish.genericUpdateFailed;
 		} finally {
@@ -391,7 +392,7 @@
 				const text = await res.text();
 				throw new Error(text || t.entry.media.cover.genericCoverFailedWithStatus(res.status));
 			}
-			await invalidateAll();
+			await refreshAll();
 		} catch (err) {
 			error = err instanceof Error ? err.message : t.entry.media.cover.genericCoverFailed;
 		} finally {
@@ -417,7 +418,7 @@
 				const text = await res.text();
 				throw new Error(text || t.entry.media.delete.genericDeleteFailedWithStatus(res.status));
 			}
-			await invalidateAll();
+			await refreshAll();
 		} catch (err) {
 			error = err instanceof Error ? err.message : t.entry.media.delete.genericDeleteFailed;
 		} finally {
@@ -438,7 +439,7 @@
 		<!-- eslint-disable svelte/no-navigation-without-resolve -- settings anchor:
 			     resolve() plus a same-page fragment the rule cannot see through. -->
 		<InlineLink
-			href={`${resolve(`/w/${data.universeSlug}/settings`)}#setup-image-style`}
+			href={`${resolve(`w/${data.universeSlug}/settings`)}#setup-image-style`}
 			class="font-medium"
 		>
 			{t.entry.media.noStyle.link}
@@ -557,9 +558,11 @@
 							>
 								{inserting ? t.entry.media.inserting : t.entry.media.insert}
 							</Button>
+
 							<Button type="button" variant="secondary" size="sm" onclick={discardCandidates}>
 								{t.entry.media.discard}
 							</Button>
+
 							<Button
 								type="button"
 								variant="secondary"
@@ -818,6 +821,7 @@
 								<Button type="button" size="sm" disabled={savingStyle} onclick={saveStyle}>
 									{t.entry.media.save}
 								</Button>
+
 								<Button
 									type="button"
 									variant="secondary"

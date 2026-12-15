@@ -12,13 +12,13 @@
 	 * scripting off.
 	 */
 	import { enhance } from '$app/forms';
-	import { Page } from '$lib/components/ui/page';
-	import { messages } from '$lib/i18n';
-	import { EmptyState } from '$lib/components/ui/empty-state';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import * as Select from '$lib/components/ui/select';
-	import { NativeFallback } from '$lib/components/ui/native-fallback';
+	import { Page } from '#lib/components/ui/page/index.ts';
+	import { messages } from '#lib/i18n/index.ts';
+	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import { NativeFallback } from '#lib/components/ui/native-fallback/index.ts';
 	import type { ActionData, LayoutData } from './$types';
 
 	let { data, form }: { data: LayoutData; form: ActionData } = $props();

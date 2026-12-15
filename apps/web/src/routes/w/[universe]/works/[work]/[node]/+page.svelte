@@ -13,15 +13,15 @@
 	 */
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
-	import { Page } from '$lib/components/ui/page';
-	import { dateFormat, messages } from '$lib/i18n';
-	import { EmptyState } from '$lib/components/ui/empty-state';
-	import { Badge } from '$lib/components/ui/badge';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import * as Select from '$lib/components/ui/select';
-	import { NativeFallback } from '$lib/components/ui/native-fallback';
-	import MarkdownEditor from '$lib/components/entry/MarkdownEditor.svelte';
+	import { Page } from '#lib/components/ui/page/index.ts';
+	import { dateFormat, messages } from '#lib/i18n/index.ts';
+	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
+	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import { NativeFallback } from '#lib/components/ui/native-fallback/index.ts';
+	import MarkdownEditor from '#lib/components/entry/MarkdownEditor.svelte';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -58,9 +58,10 @@
 <Page width="working" title={data.node.title} bodyClass="flex min-w-0">
 	<article class="min-w-0 flex-1 px-6 py-8">
 		<p class="mb-3 text-label text-muted">
-			<a class="hover:underline" href={resolve(`/w/${data.current.slug}/works/${data.work.slug}`)}>
+			<a class="hover:underline" href={resolve(`w/${data.current.slug}/works/${data.work.slug}`)}>
 				{data.work.name}
 			</a>
+
 			{#each data.ancestors as ancestor (ancestor.id)}
 				/ {ancestor.title}
 			{/each}
@@ -214,7 +215,7 @@
 								class:bg-line-2={!use.fresh}
 							></span>
 							<a
-								href={resolve(`/w/${data.current.slug}/e/${use.slug}`)}
+								href={resolve(`w/${data.current.slug}/e/${use.slug}`)}
 								class="truncate font-medium text-ink hover:text-accent"
 							>
 								{use.name}

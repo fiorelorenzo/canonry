@@ -6,11 +6,11 @@
 	 * diffs" is the one explicit, priced action that moves the plan into #51's queue.
 	 */
 	import { enhance } from '$app/forms';
-	import { messages, numberFormat, type Locale } from '$lib/i18n';
-	import type { PlanChargedElsewhereTrigger, PlanSpentTrigger } from '$lib/i18n/messages';
-	import { EmptyState } from '$lib/components/ui/empty-state';
-	import { Button } from '$lib/components/ui/button';
-	import ModelRunning from '$lib/components/copilot/ModelRunning.svelte';
+	import { messages, numberFormat, type Locale } from '#lib/i18n/index.ts';
+	import type { PlanChargedElsewhereTrigger, PlanSpentTrigger } from '#lib/i18n/messages.ts';
+	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import ModelRunning from '#lib/components/copilot/ModelRunning.svelte';
 
 	interface ChecklistRow {
 		id: string;
@@ -30,7 +30,7 @@
 	}: {
 		rows: ChecklistRow[];
 		/** issue #489 and #572: which of the three credits lines this plan reads is a fact
-		 * about its trigger, decided once in `$lib/proposals/creditsLine.ts`. `perDiff` is
+		 * about its trigger, decided once in `#lib/proposals/creditsLine.ts`. `perDiff` is
 		 * propagation, the one trigger with a real "generate diffs" step still ahead of it:
 		 * `propagate.diff` prices per candidate (docs/design/DECISIONS.md G11), so it shows the
 		 * reconciling count x price = total plus the plan-level ranking charge as its own

@@ -11,10 +11,9 @@
 // Resend on every container healthcheck would bill a third party every ten seconds to
 // answer a question about this deployment's own environment. `scripts/deploy/lib.sh`'s
 // `poll_health` refuses a release that serves `mail: false`.
-import { json } from '@sveltejs/kit';
-import { env } from '$env/dynamic/private';
+import { env } from '#lib/server/runtime-env.ts';
 import { createDb, ping, type Db } from '@canonry/db';
-import { isMailTransportConfigured } from '$lib/server/mail/transport';
+import { isMailTransportConfigured } from '#lib/server/mail/transport.ts';
 import type { RequestHandler } from './$types';
 
 const QDRANT_TIMEOUT_MS = 1500;
@@ -50,6 +49,7 @@ async function checkQdrant(): Promise<boolean> {
 		const res = await fetch(new URL('/healthz', env.QDRANT_URL), {
 			signal: AbortSignal.timeout(QDRANT_TIMEOUT_MS)
 		});
+
 		return res.ok;
 	} catch {
 		return false;
@@ -69,7 +69,7 @@ export const GET: RequestHandler = async () => {
 	// health gate's call, not the container healthcheck's.
 	const status = !dbOk ? 'down' : qdrantOk && mailOk ? 'ok' : 'degraded';
 
-	return json(
+	return Response.json(
 		{
 			status,
 			version: env.APP_VERSION ?? 'unknown',

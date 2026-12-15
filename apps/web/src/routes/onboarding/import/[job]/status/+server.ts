@@ -4,12 +4,12 @@
  * its connection, and polls again never misses anything: it just re-reads whatever
  * import_job.checkpoint and proposal already hold.
  */
-import { error, json } from '@sveltejs/kit';
+import { error } from '@sveltejs/kit';
 import { eq, universeAccessBySlug } from '@canonry/db';
 import { universe } from '@canonry/db/schema';
-import { messages } from '$lib/i18n';
-import { db } from '$lib/server/db';
-import { getImportJobRow, proposalsForImportJob } from '$lib/server/onboarding';
+import { messages } from '#lib/i18n/index.ts';
+import { db } from '#lib/server/db.ts';
+import { getImportJobRow, proposalsForImportJob } from '#lib/server/onboarding.ts';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async ({ params, locals }) => {
@@ -29,7 +29,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 	if (!access) error(404, t.jobNotFound);
 
 	const proposals = await proposalsForImportJob(db(), job.id);
-	return json({
+	return Response.json({
 		job: {
 			id: job.id,
 			status: job.status,

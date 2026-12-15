@@ -25,7 +25,7 @@ import {
 } from '@canonry/db';
 import { entity, mediaAsset, universe, user } from '@canonry/db/schema';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { renderMarkdown } from '$lib/markdown';
+import { renderMarkdown } from '#lib/markdown.ts';
 import {
 	loadPublicEntity,
 	publicMentionTargetsFrom,

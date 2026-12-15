@@ -9,20 +9,19 @@
 	 * `onOpenEntry`, not one per row.
 	 */
 	import { resolve } from '$app/paths';
-	import { messages } from '$lib/i18n';
-	import { Page } from '$lib/components/ui/page';
-	import AskConversationGroup from '$lib/components/ask/AskConversationGroup.svelte';
-	import AskEntryPanel from '$lib/components/ask/AskEntryPanel.svelte';
-	import { InlineLink } from '$lib/components/ui/link';
+	import { messages } from '#lib/i18n/index.ts';
+	import { Page } from '#lib/components/ui/page/index.ts';
+	import AskConversationGroup from '#lib/components/ask/AskConversationGroup.svelte';
+	import AskEntryPanel from '#lib/components/ask/AskEntryPanel.svelte';
+	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
 	const t = $derived(messages(data.locale).universe.ask);
 	const th = $derived(t.history);
-
 	const ownHref = $derived(
-		resolve(`/w/${data.universeSlug}/ask/${data.conversation.conversationId}`)
+		resolve(`w/${data.universeSlug}/ask/${data.conversation.conversationId}`)
 	);
 
 	interface PanelEntry {
@@ -56,7 +55,7 @@
 	<div class="flex flex-col md:flex-row">
 		<div class="min-w-0 flex-1 px-4 py-8 md:px-8">
 			<p class="mb-4">
-				<InlineLink href={resolve(`/w/${data.universeSlug}/ask`)} class="text-label">
+				<InlineLink href={resolve(`w/${data.universeSlug}/ask`)} class="text-label">
 					&larr; {th.heading}
 				</InlineLink>
 			</p>

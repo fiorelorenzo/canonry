@@ -68,10 +68,10 @@
 	import { flushSync } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { enhance } from '$app/forms';
-	import { messages, type Locale } from '$lib/i18n';
-	import { EmptyState } from '$lib/components/ui/empty-state';
-	import { InlineLink } from '$lib/components/ui/link';
-	import { KeyHint, type KeyHintPair } from '$lib/components/ui/key-hint';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
+	import { InlineLink } from '#lib/components/ui/link/index.ts';
+	import { KeyHint, type KeyHintPair } from '#lib/components/ui/key-hint/index.ts';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import ProposalDiffCard from './ProposalDiffCard.svelte';
 	import AwaitingDiffCard from './AwaitingDiffCard.svelte';
@@ -468,7 +468,7 @@
 						</h2>
 						{#if group.importJobId}
 							<InlineLink
-								href={resolve(`/w/${universeSlug}/import/${group.importJobId}/review`)}
+								href={resolve(`w/${universeSlug}/import/${group.importJobId}/review`)}
 								class="flex-none text-label"
 							>
 								{tInbox.openImportReview}

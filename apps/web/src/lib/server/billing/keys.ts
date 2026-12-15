@@ -2,9 +2,9 @@
  * Server-side glue for /settings/keys (#90): wires @canonry/ai's byo-key.ts (encryption,
  * decryption, the resolveByoKey seam a real model call will use once one exists) to this
  * app's own env access and db() singleton, so the route file stays a thin SvelteKit
- * load/actions shape - the same role $lib/server/media.ts plays for image generation.
+ * load/actions shape - the same role #lib/server/media.ts plays for image generation.
  */
-import { env } from '$env/dynamic/private';
+import { env } from '#lib/server/runtime-env.ts';
 import { storeByoKey, KNOWN_PROVIDERS } from '@canonry/ai';
 import { deleteByoKey, listByoKeys, setByoKeyActive, type ByoKeyRow } from '@canonry/db';
 import { db } from '../db.js';

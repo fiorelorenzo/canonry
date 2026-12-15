@@ -1,9 +1,9 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { Command as CommandPrimitive } from 'bits-ui';
-	import * as InputGroup from '$lib/components/ui/input-group/index.js';
+	import * as InputGroup from '#lib/components/ui/input-group/index.js';
 	import SearchIcon from '@lucide/svelte/icons/search';
-	import { cn } from '$lib/utils/cn.js';
+	import { cn } from '#lib/utils/cn.js';
 
 	let {
 		ref = $bindable(null),

@@ -24,29 +24,29 @@
 	 * shows next, and the sheet carries the same five sections with the same labels.
 	 */
 	import { resolve } from '$app/paths';
-	import { invalidateAll } from '$app/navigation';
-	import { messages } from '$lib/i18n';
-	import { Page } from '$lib/components/ui/page';
-	import EntryProseWithSecrets from '$lib/components/players/EntryProseWithSecrets.svelte';
+	import { refreshAll } from '$app/navigation';
+	import { messages } from '#lib/i18n/index.ts';
+	import { Page } from '#lib/components/ui/page/index.ts';
+	import EntryProseWithSecrets from '#lib/components/players/EntryProseWithSecrets.svelte';
 	import EntrySections, {
 		DEFAULT_SECTIONS_OPEN,
 		type SectionOpenState
-	} from '$lib/components/entry/EntrySections.svelte';
-	import EntryCover from '$lib/components/media/EntryCover.svelte';
-	import EntryCoverPlaceholder from '$lib/components/media/EntryCoverPlaceholder.svelte';
-	import { coverSlot } from '$lib/components/media/cover-crop';
-	import CompleteEntryControl from '$lib/components/entry/CompleteEntryControl.svelte';
-	import AuditFlagBadge from '$lib/components/audit/AuditFlagBadge.svelte';
-	import InlineProposalReview from '$lib/components/proposals/InlineProposalReview.svelte';
-	import ModelRunning from '$lib/components/copilot/ModelRunning.svelte';
-	import * as Sheet from '$lib/components/ui/sheet';
-	import { Button } from '$lib/components/ui/button';
-	import * as Tooltip from '$lib/components/ui/tooltip';
-	import { Segmented, type SegmentedOption } from '$lib/components/ui/segmented';
+	} from '#lib/components/entry/EntrySections.svelte';
+	import EntryCover from '#lib/components/media/EntryCover.svelte';
+	import EntryCoverPlaceholder from '#lib/components/media/EntryCoverPlaceholder.svelte';
+	import { coverSlot } from '#lib/components/media/cover-crop.ts';
+	import CompleteEntryControl from '#lib/components/entry/CompleteEntryControl.svelte';
+	import AuditFlagBadge from '#lib/components/audit/AuditFlagBadge.svelte';
+	import InlineProposalReview from '#lib/components/proposals/InlineProposalReview.svelte';
+	import ModelRunning from '#lib/components/copilot/ModelRunning.svelte';
+	import * as Sheet from '#lib/components/ui/sheet/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
+	import { Segmented, type SegmentedOption } from '#lib/components/ui/segmented/index.ts';
 	import SquarePenIcon from '@lucide/svelte/icons/square-pen';
-	import type { FactRow } from '$lib/components/entry/FactsPanel.svelte';
-	import type { FactSpan } from '$lib/markdown';
-	import { InlineLink } from '$lib/components/ui/link';
+	import type { FactRow } from '#lib/components/entry/FactsPanel.svelte';
+	import type { FactSpan } from '#lib/markdown.ts';
+	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -131,11 +131,15 @@
 	// `EntrySections` for its own copy of the cover, `md` and up - one gate, read once,
 	// rather than a second derivation that could someday disagree with this one.
 	let cover = $derived(
-		coverSlot({ coverAssetId: data.entity.coverAssetId, canWrite: data.media.canWrite })
+		coverSlot({
+			coverAssetId: data.entity.coverAssetId,
+			canWrite: data.media.canWrite
+		})
 	);
+
 	let coverUrl = $derived(
 		data.entity.coverAssetId
-			? resolve(`/w/${data.universe.slug}/e/${data.entity.slug}/media/${data.entity.coverAssetId}`)
+			? resolve(`w/${data.universe.slug}/e/${data.entity.slug}/media/${data.entity.coverAssetId}`)
 			: null
 	);
 
@@ -202,7 +206,7 @@
 						{#snippet child({ props })}
 							<Button
 								{...props}
-								href={resolve(`/w/${data.universe.slug}/e/${data.entity.slug}/edit`)}
+								href={resolve(`w/${data.universe.slug}/e/${data.entity.slug}/edit`)}
 								variant="ghost"
 								size="icon"
 								aria-label={t.entry.page.editLink}
@@ -240,9 +244,10 @@
 		     it with more visual weight (accent pill vs. plain text) right beside the
 		     name it describes. -->
 			<p class="mb-3 text-label text-muted">
-				<a class="hover:underline" href={resolve(`/w/${data.universe.slug}`)}>
+				<a class="hover:underline" href={resolve(`w/${data.universe.slug}`)}>
 					{data.universe.name}
 				</a>
+
 				/
 				<span class="text-ink-2">{data.entity.name}</span>
 			</p>
@@ -319,7 +324,7 @@
 							universeSlug={data.universe.slug}
 							locale={data.locale}
 							headingLevel={2}
-							onDecided={() => invalidateAll()}
+							onDecided={() => refreshAll()}
 						/>
 					{/if}
 					{#if data.proposals.awaitingDiff.count > 0}
@@ -331,9 +336,9 @@
 							<InlineLink
 								href={data.proposals.awaitingDiff.planId
 									? resolve(
-											`/w/${data.universe.slug}/proposals/${data.proposals.awaitingDiff.planId}`
+											`w/${data.universe.slug}/proposals/${data.proposals.awaitingDiff.planId}`
 										)
-									: resolve(`/w/${data.universe.slug}/proposals`)}
+									: resolve(`w/${data.universe.slug}/proposals`)}
 							>
 								{t.proposals.inline.awaitingDiffLink}
 							</InlineLink>

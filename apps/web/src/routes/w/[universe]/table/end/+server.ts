@@ -4,10 +4,9 @@
  * connected client so the strip can show G8 = B's exit-time proposal count and stop
  * pretending a context is still declared.
  */
-import { json } from '@sveltejs/kit';
 import { endSessionContext } from '@canonry/db';
-import { db } from '$lib/server/db';
-import { publishTableEvent } from '$lib/server/table-stream';
+import { db } from '#lib/server/db.ts';
+import { publishTableEvent } from '#lib/server/table-stream.ts';
 import { requireTableAccess } from '../_server/guard.js';
 import type { RequestHandler } from './$types';
 
@@ -20,5 +19,5 @@ export const POST: RequestHandler = async (event) => {
 		endedAt: ended?.endedAt?.toISOString() ?? new Date().toISOString()
 	});
 
-	return json({ ok: true, ended });
+	return Response.json({ ok: true, ended });
 };

@@ -19,9 +19,9 @@
 	 * carries that second sentence.
 	 */
 	import { resolve } from '$app/paths';
-	import { dateFormat, messages } from '$lib/i18n';
-	import { Page } from '$lib/components/ui/page';
-	import { EmptyState } from '$lib/components/ui/empty-state';
+	import { dateFormat, messages } from '#lib/i18n/index.ts';
+	import { Page } from '#lib/components/ui/page/index.ts';
+	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -50,7 +50,7 @@
 			{#each data.profile.worlds as world (world.slug)}
 				<li class="py-6 first:pt-2">
 					<h3 class="text-title font-semibold text-ink">
-						<a href={resolve(`/p/${world.slug}`)} class="hover:text-accent">{world.name}</a>
+						<a href={resolve(`p/${world.slug}`)} class="hover:text-accent">{world.name}</a>
 					</h3>
 					<p class="mt-1 text-meta text-muted">
 						{t.worldMeta(world.readableEntries, formatWhen(world.lastPublishedAt))}

@@ -9,7 +9,7 @@
  * hit (the pattern requireAdmin already uses for /admin, for the same reason).
  *
  * Issue #379, decision R4 (DECISIONS.md "Round thirteen"): `setupItems` is
- * `universeSetupItems()` (`$lib/server/universe-setup`) run against this universe's
+ * `universeSetupItems()` (`#lib/server/universe-setup.ts`) run against this universe's
  * row, never the row's own `imageStyleId`/`narrationStyleId` - `UniverseSetupItem`
  * carries only an id and a `done` boolean, so the sidebar can count what is unset
  * without this payload ever widening past that. `UniverseSummary` (the switcher's own
@@ -18,10 +18,10 @@
  */
 import { error } from '@sveltejs/kit';
 import { universeAccessBySlug, universesForUser } from '@canonry/db';
-import { db } from '$lib/server/db';
-import { pendingProposalCount } from '$lib/server/proposals';
-import { universeSetupItems } from '$lib/server/universe-setup';
-import type { UniverseSummary } from '$lib/components/shell/types';
+import { db } from '#lib/server/db.ts';
+import { pendingProposalCount } from '#lib/server/proposals.ts';
+import { universeSetupItems } from '#lib/server/universe-setup.ts';
+import type { UniverseSummary } from '#lib/components/shell/types.ts';
 import type { LayoutServerLoad } from './$types';
 
 const SIDEBAR_RECENT_LIMIT = 5;

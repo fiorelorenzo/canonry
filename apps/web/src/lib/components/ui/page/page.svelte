@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { cn } from '$lib/utils/cn';
+	import { cn } from '#lib/utils/cn.ts';
 	import PageBand from './page-band.svelte';
 	import { PAGE_WIDTH_CLASS, type PageWidth } from './page-width';
 

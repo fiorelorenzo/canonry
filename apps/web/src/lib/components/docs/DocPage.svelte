@@ -27,7 +27,7 @@
 	 */
 	import type { Snippet } from 'svelte';
 	import { page } from '$app/state';
-	import { Page } from '$lib/components/ui/page';
+	import { Page } from '#lib/components/ui/page/index.ts';
 
 	let {
 		title,

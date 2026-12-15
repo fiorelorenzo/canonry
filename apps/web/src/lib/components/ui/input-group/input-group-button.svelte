@@ -1,6 +1,6 @@
 <script lang="ts" module>
 	import { type VariantProps } from 'tailwind-variants';
-	import { tv } from '$lib/utils/cn';
+	import { tv } from '#lib/utils/cn.ts';
 
 	const inputGroupButtonVariants = tv({
 		base: 'gap-2 text-body flex items-center shadow-none',
@@ -21,8 +21,8 @@
 </script>
 
 <script lang="ts">
-	import { Button } from '$lib/components/ui/button/index.js';
-	import { cn } from '$lib/utils/cn.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { cn } from '#lib/utils/cn.js';
 	import type { ComponentProps } from 'svelte';
 
 	let {

@@ -2,12 +2,12 @@
 	/**
 	 * Not a `/` or `/it` page: this link is only ever reached from a confirmation email,
 	 * never crawled or linked from the site, so it renders in whichever locale the row's
-	 * own `consent_locale` names (`data.locale`, from `$lib/server/confirm.ts`) rather
-	 * than the URL path `$lib/i18n`'s two locales otherwise decide language from. A
+	 * own `consent_locale` names (`data.locale`, from `#lib/server/confirm.ts`) rather
+	 * than the URL path `#lib/i18n.ts`'s two locales otherwise decide language from. A
 	 * failed lookup (bad or already-superseded token) has no locale to read, so it falls
 	 * back to English.
 	 */
-	import type { Locale } from '$lib/i18n';
+	import type { Locale } from '#lib/i18n.ts';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();

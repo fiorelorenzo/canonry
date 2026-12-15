@@ -8,7 +8,7 @@
 
 	Self-contained: takes exactly what the GM's existing read view already has in hand
 	(`body`, `universeSlug`, `mentionTargets`, `publicMentionTargets`), no server round trip,
-	no new load data. `publicMentionTargets` is `$lib/server/players.ts`'s
+	no new load data. `publicMentionTargets` is `#lib/server/players.ts`'s
 	`publicMentionTargetsFrom(mentionTargets)` (#220), computed once in the GM route's own
 	`load` alongside the one query that already fetches every entity to resolve mentions
 	against (#105/#15) - so a `gm_only` mention renders exactly as it does on the real `/p/`
@@ -23,17 +23,17 @@
 		renderMarkdownWithHighlight,
 		type FactSpan,
 		type MentionTarget
-	} from '$lib/markdown';
+	} from '#lib/markdown.ts';
 	import { splitSecretBlocks, stripSecretsForPlayers, type SecretBlockKind } from '@canonry/lang';
-	import { Segmented, type SegmentedOption } from '$lib/components/ui/segmented';
+	import { Segmented, type SegmentedOption } from '#lib/components/ui/segmented/index.ts';
 	import {
 		splitBodyIntoBlocks,
 		markedProposalFor,
 		renderChangeBar,
 		type MarkedProposalRef
-	} from '$lib/components/ai/entryMarking';
-	import MentionPreview from '$lib/components/entry/MentionPreview.svelte';
-	import { messages, type Locale } from '$lib/i18n';
+	} from '#lib/components/ai/entryMarking.ts';
+	import MentionPreview from '#lib/components/entry/MentionPreview.svelte';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
 
 	let {
 		body,

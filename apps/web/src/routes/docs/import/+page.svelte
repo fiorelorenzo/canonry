@@ -7,9 +7,9 @@
 	 * below comes from `importGuides.ts` and stays English - long-form reference
 	 * content, not interface chrome. */
 	import { resolve } from '$app/paths';
-	import DocPage from '$lib/components/docs/DocPage.svelte';
-	import { IMPORT_GUIDES } from '$lib/components/docs/importGuides';
-	import { messages } from '$lib/i18n';
+	import DocPage from '#lib/components/docs/DocPage.svelte';
+	import { IMPORT_GUIDES } from '#lib/components/docs/importGuides.ts';
+	import { messages } from '#lib/i18n/index.ts';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -29,7 +29,7 @@
 	<ul>
 		{#each IMPORT_GUIDES as source (source.slug)}
 			<li>
-				<a href={resolve(`/docs/import/${source.slug}`)}>{source.label}</a>
+				<a href={resolve(`docs/import/${source.slug}`)}>{source.label}</a>
 				&mdash; {source.summary}
 			</li>
 		{/each}

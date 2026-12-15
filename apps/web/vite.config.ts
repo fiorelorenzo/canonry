@@ -18,7 +18,7 @@ import { testDatabaseUrl } from './src/test-database-url.ts';
 const workspaceRoot = path.resolve(import.meta.dirname, '..', '..');
 
 // Route-loader tests (src/routes/p/leak.test.ts calls the real +page.server.ts/
-// +layout.server.ts `load` functions) go through `$lib/server/db.ts`'s `db()`, which reads
+// +layout.server.ts `load` functions) go through `#lib/server/db.ts`'s `db()`, which reads
 // `$env/dynamic/private`. SvelteKit's Vite plugin snapshots that from `process.env` via
 // `loadEnv()` once, during config resolution - before any test file's own code runs - so a
 // fallback set inside a test module is too late. Setting it inside the function below, before

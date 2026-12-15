@@ -2,7 +2,7 @@
  * This repository's own tiny locale seam (issue #129, SPEC.md §17 read from the outside).
  *
  * Deliberately not an import of `@canonry/lang`: this repository's whole reason to exist
- * separately from the product (see `$lib/theme.ts`'s own doc comment on the same point,
+ * separately from the product (see `#lib/theme.ts`'s own doc comment on the same point,
  * one paragraph up in that file) is that it carries no `@canonry/*` dependency at all, and
  * a locale helper this small - two locales, no negotiation - costs far less to duplicate
  * than a cross-repository package would to add.

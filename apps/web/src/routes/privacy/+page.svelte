@@ -17,8 +17,8 @@
 	 * localized short version of the same statement sits beside the control that takes a
 	 * handle (`settings.account.profileDescription`), which is F3 = C's pattern and the
 	 * reason one of the two is translated and the other is not. */
-	import DocPage from '$lib/components/docs/DocPage.svelte';
-	import { messages } from '$lib/i18n';
+	import DocPage from '#lib/components/docs/DocPage.svelte';
+	import { messages } from '#lib/i18n/index.ts';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();

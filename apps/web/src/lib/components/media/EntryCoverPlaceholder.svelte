@@ -46,8 +46,8 @@
 	import { resolve } from '$app/paths';
 	import { coverAsideStyle, coverBandStyle } from './cover-crop';
 	import MediaGallery, { type MediaGalleryData } from './MediaGallery.svelte';
-	import { InlineLink } from '$lib/components/ui/link';
-	import { messages, type Locale } from '$lib/i18n';
+	import { InlineLink } from '#lib/components/ui/link/index.ts';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
 
 	let {
 		universeSlug,
@@ -67,15 +67,16 @@
 		variantsModel,
 		locale,
 		variant = 'band'
+
+		/** Issue #408, decision S3: threaded straight through into `galleryData` below -
+		 * the actual generate-control gating lives in `MediaGallery.svelte` itself, since
+		 * this placeholder only ever opens that same dialog. */
 	}: {
 		universeSlug: string;
 		entitySlug: string;
 		entityName: string;
 		entityType: EntityType;
 		aiEnabled: boolean;
-		/** Issue #408, decision S3: threaded straight through into `galleryData` below -
-		 * the actual generate-control gating lives in `MediaGallery.svelte` itself, since
-		 * this placeholder only ever opens that same dialog. */
 		hasImageStyle: boolean;
 		canWrite: boolean;
 		assets: MediaGalleryData['assets'];
@@ -135,7 +136,7 @@
 	<!-- eslint-disable svelte/no-navigation-without-resolve -- settings anchor:
 	     resolve() plus a same-page fragment the rule cannot see through. -->
 	<InlineLink
-		href={`${resolve(`/w/${universeSlug}/settings`)}#setup-image-style`}
+		href={`${resolve(`w/${universeSlug}/settings`)}#setup-image-style`}
 		class="-mt-1 block text-center text-label font-medium {variant === 'band' ? 'mb-6' : ''}"
 	>
 		{t.placeholderNoStyleLink}

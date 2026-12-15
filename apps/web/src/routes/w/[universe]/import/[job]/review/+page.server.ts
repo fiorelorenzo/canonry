@@ -34,9 +34,9 @@ import {
 	importJobDocumentsSettled,
 	type AcceptImportProposalInput
 } from '@canonry/import';
-import { messages, type Locale } from '$lib/i18n';
-import { db } from '$lib/server/db';
-import { scheduleIndexAfterAccept } from '$lib/server/jobs';
+import { messages, type Locale } from '#lib/i18n/index.ts';
+import { db } from '#lib/server/db.ts';
+import { scheduleIndexAfterAccept } from '#lib/server/jobs/index.ts';
 import {
 	importJobDetailFor,
 	enrichCandidates,
@@ -50,8 +50,11 @@ import {
 	UndoNotPossibleError,
 	type ProposalCandidate,
 	type ImportJobDetail
-} from '$lib/server/proposals';
-import { computeFilterBuckets, type FilterCandidate } from '$lib/components/proposals/importFilter';
+} from '#lib/server/proposals.ts';
+import {
+	computeFilterBuckets,
+	type FilterCandidate
+} from '#lib/components/proposals/importFilter.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 async function loadJob(locals: App.Locals, universeSlug: string, jobId: string) {
@@ -187,7 +190,7 @@ export const actions: Actions = {
 			// so the copilot could not cite the canon the GM had just accepted. Index engine
 			// only: `scheduleEntityIndexJob`'s input carries no diff, so propagation and audit
 			// cannot run off an accepted AI write, which is the recursion guard this route has
-			// to keep (`$lib/server/jobs/canon-save.ts`'s own header).
+			// to keep (`#lib/server/jobs/canon-save.ts`'s own header).
 			await scheduleIndexAfterAccept(conn, accepted, { userId, locale: locals.locale });
 			return { id: accepted.id };
 		} catch (err) {

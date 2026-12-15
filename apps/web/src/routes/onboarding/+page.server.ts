@@ -5,13 +5,13 @@
  * same createOnboardingUniverse call /w/new used to make, just reachable from here now.
  */
 import { fail, redirect } from '@sveltejs/kit';
-import { messages } from '$lib/i18n';
-import { db } from '$lib/server/db';
+import { messages } from '#lib/i18n/index.ts';
+import { db } from '#lib/server/db.ts';
 import {
 	createOnboardingUniverse,
 	findPreIndexedBaseUniverse,
 	UniverseNameRequiredError
-} from '$lib/server/onboarding';
+} from '#lib/server/onboarding.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {

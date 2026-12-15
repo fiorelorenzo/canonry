@@ -21,12 +21,12 @@
 	import { onMount } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
-	import { dateFormat, messages } from '$lib/i18n';
-	import { Button } from '$lib/components/ui/button';
-	import { Label } from '$lib/components/ui/label';
-	import { Page } from '$lib/components/ui/page';
-	import { EmptyState } from '$lib/components/ui/empty-state';
-	import PlaybookSelect from '$lib/components/onboarding/PlaybookSelect.svelte';
+	import { dateFormat, messages } from '#lib/i18n/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import { Page } from '#lib/components/ui/page/index.ts';
+	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
+	import PlaybookSelect from '#lib/components/onboarding/PlaybookSelect.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -277,7 +277,7 @@
 						{#each data.jobs as job (job.id)}
 							<li>
 								<a
-									href={resolve(`/w/${data.universe.slug}/import/${job.id}/review`)}
+									href={resolve(`w/${data.universe.slug}/import/${job.id}/review`)}
 									class="flex items-center justify-between gap-3 rounded-md border border-line bg-panel px-4 py-3 transition-colors hover:border-line-2"
 								>
 									<div class="min-w-0">

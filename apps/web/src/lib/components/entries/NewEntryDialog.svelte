@@ -20,13 +20,13 @@
 		DialogFooter,
 		DialogHeader,
 		DialogTitle
-	} from '$lib/components/ui/dialog';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
-	import * as Select from '$lib/components/ui/select';
+	} from '#lib/components/ui/dialog/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import * as Select from '#lib/components/ui/select/index.ts';
 	import type { EntityType } from '@canonry/db/schema';
-	import type { Messages } from '$lib/i18n';
+	import type { Messages } from '#lib/i18n/index.ts';
 
 	const BROWSABLE_TYPES: EntityType[] = ['character', 'place', 'faction', 'event', 'item'];
 

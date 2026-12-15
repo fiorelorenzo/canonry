@@ -21,18 +21,18 @@
 	 */
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { messages } from '$lib/i18n';
-	import { Page } from '$lib/components/ui/page';
-	import { EmptyState } from '$lib/components/ui/empty-state';
-	import * as InputGroup from '$lib/components/ui/input-group';
-	import * as Tooltip from '$lib/components/ui/tooltip';
-	import { Button } from '$lib/components/ui/button';
+	import { messages } from '#lib/i18n/index.ts';
+	import { Page } from '#lib/components/ui/page/index.ts';
+	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
+	import * as InputGroup from '#lib/components/ui/input-group/index.ts';
+	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
 	import XIcon from '@lucide/svelte/icons/x';
 	import InfoIcon from '@lucide/svelte/icons/info';
-	import * as Popover from '$lib/components/ui/popover';
-	import AskConversationGroup from '$lib/components/ask/AskConversationGroup.svelte';
-	import AskEntryPanel from '$lib/components/ask/AskEntryPanel.svelte';
-	import { InlineLink } from '$lib/components/ui/link';
+	import * as Popover from '#lib/components/ui/popover/index.ts';
+	import AskConversationGroup from '#lib/components/ask/AskConversationGroup.svelte';
+	import AskEntryPanel from '#lib/components/ask/AskEntryPanel.svelte';
+	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -40,7 +40,7 @@
 	const t = $derived(messages(data.locale).universe.ask);
 	const th = $derived(t.history);
 
-	const base = $derived(resolve(`/w/${data.current.slug}/ask`));
+	const base = $derived(resolve(`w/${data.current.slug}/ask`));
 
 	function searchHref(query: string): string {
 		return query ? `${base}?q=${encodeURIComponent(query)}` : base;
@@ -53,7 +53,7 @@
 	function applySearch(query: string) {
 		appliedQuery = query;
 		// eslint-disable-next-line svelte/no-navigation-without-resolve
-		goto(searchHref(query), { replaceState: true, keepFocus: true, noScroll: true });
+		goto(searchHref(query), { replace: true, reset: false });
 	}
 
 	$effect(() => {
@@ -132,7 +132,7 @@
 					<Popover.Title>{th.noteLabel}</Popover.Title>
 					<Popover.Description>
 						{th.note}
-						{t.keep.noteLinkBefore}<InlineLink href={resolve('/privacy')}>
+						{t.keep.noteLinkBefore}<InlineLink href={resolve('privacy')}>
 							{t.keep.noteLink}
 						</InlineLink>.
 					</Popover.Description>

@@ -54,8 +54,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { badgeVariants } from '$lib/components/ui/badge/badge.svelte';
-import { TYPE_SCALE, cn } from '$lib/utils/cn';
+import { badgeVariants } from '#lib/components/ui/badge/badge.svelte';
+import { TYPE_SCALE, cn } from '#lib/utils/cn.ts';
 
 /** Tailwind's whole default `text-*` size namespace, including the sizes this app has
  * never used, so adopting `text-3xl` tomorrow is a failure rather than a gap. */

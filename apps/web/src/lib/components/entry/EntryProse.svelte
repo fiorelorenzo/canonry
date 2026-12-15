@@ -1,5 +1,5 @@
 <script lang="ts">
-	/** The entry's document, B1 = C. Markdown in, decorated HTML out, via `$lib/markdown.ts`
+	/** The entry's document, B1 = C. Markdown in, decorated HTML out, via `#lib/markdown.ts`
 	 * - the same renderer the editor's save action and the mention tests use, so the read
 	 * view can never disagree with what a mention resolves to.
 	 *
@@ -13,8 +13,8 @@
 		type FactSpan,
 		type MentionSurface,
 		type MentionTarget
-	} from '$lib/markdown';
-	import type { Locale } from '$lib/i18n';
+	} from '#lib/markdown.ts';
+	import type { Locale } from '#lib/i18n/index.ts';
 	import MentionPreview from './MentionPreview.svelte';
 
 	let {

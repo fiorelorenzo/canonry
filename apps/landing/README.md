@@ -27,7 +27,7 @@ below) - `docker/compose.yml` provides one for local development
 Confirming a signup (issue #8's double opt-in) needs `RESEND_API_KEY` and `MAIL_FROM`
 too - a Resend sending key scoped to `canonry.io` and its `Name <address>` from header.
 Without them the form still records the signup, it just cannot send the confirmation
-link: `$lib/server/mail.ts` names the missing variable rather than failing silently.
+link: `#lib/server/mail.ts` names the missing variable rather than failing silently.
 `docker/compose.yml` passes both through from a `.env` file in the repo root if one
 exists (`env_file: ../.env`, `required: false`).
 

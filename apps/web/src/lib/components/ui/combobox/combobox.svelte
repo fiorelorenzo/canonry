@@ -39,9 +39,9 @@
 	 */
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import ChevronsUpDownIcon from '@lucide/svelte/icons/chevrons-up-down';
-	import * as Command from '$lib/components/ui/command/index.js';
-	import * as Popover from '$lib/components/ui/popover/index.js';
-	import { cn, type WithoutChildrenOrChild } from '$lib/utils/cn.js';
+	import * as Command from '#lib/components/ui/command/index.js';
+	import * as Popover from '#lib/components/ui/popover/index.js';
+	import { cn, type WithoutChildrenOrChild } from '#lib/utils/cn.js';
 	import { tick } from 'svelte';
 	import type { ComponentProps } from 'svelte';
 

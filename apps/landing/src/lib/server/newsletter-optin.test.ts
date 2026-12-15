@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Sql } from 'postgres';
-import { CONSENT_COPY } from '$lib/consent';
+import { CONSENT_COPY } from '#lib/consent.ts';
 import { optInToNewsletter } from './newsletter-optin';
 
 const TOKEN = '11111111-2222-4333-8444-555555555555';

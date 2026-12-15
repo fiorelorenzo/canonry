@@ -5,12 +5,12 @@
  * (`consent_confirmed_at` stays null between the two). Idempotent on purpose -
  * revisiting an already-confirmed link (a mail client re-fetching it, a visitor clicking
  * twice) reports the same success rather than erroring, because a second click is not a
- * failure any more than a second form submission was (`$lib/server/waitlist.ts`'s own
+ * failure any more than a second form submission was (`#lib/server/waitlist.ts`'s own
  * reasoning).
  */
 import type postgres from 'postgres';
-import type { Locale } from '$lib/i18n';
-import { CONFIRM_TOKEN_PATTERN } from '$lib/token';
+import type { Locale } from '#lib/i18n.ts';
+import { CONFIRM_TOKEN_PATTERN } from '#lib/token.ts';
 
 export type ConfirmResult = { ok: true; locale: Locale } | { ok: false };
 

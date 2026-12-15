@@ -10,16 +10,16 @@
 	 * text rather than faking a proposal row into a real entry.
 	 */
 	import { page } from '$app/state';
-	import { Page } from '$lib/components/ui/page';
-	import AiMarkedParagraph from '$lib/components/ai/AiMarkedParagraph.svelte';
-	import type { ParagraphSegment } from '$lib/components/ai/aiMarking';
-	import { renderMarkdown, type MentionTarget } from '$lib/markdown';
+	import { Page } from '#lib/components/ui/page/index.ts';
+	import AiMarkedParagraph from '#lib/components/ai/AiMarkedParagraph.svelte';
+	import type { ParagraphSegment } from '#lib/components/ai/aiMarking.ts';
+	import { renderMarkdown, type MentionTarget } from '#lib/markdown.ts';
 	import {
 		splitBodyIntoBlocks,
 		markedProposalFor,
 		renderChangeBar,
 		type MarkedProposalRef
-	} from '$lib/components/ai/entryMarking';
+	} from '#lib/components/ai/entryMarking.ts';
 
 	const oneSentence: ParagraphSegment[] = [
 		{

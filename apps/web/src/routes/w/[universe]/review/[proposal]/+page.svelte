@@ -7,7 +7,7 @@
 	 * see that component's own comment for why they are optional now.
 	 *
 	 * `+page.server.ts` beside this file is the load half; `+server.ts` beside both is the
-	 * write seam (`$lib/proposals/inline.ts`'s `fetchCandidate`/`decideProposal`) every
+	 * write seam (`#lib/proposals/inline.ts`'s `fetchCandidate`/`decideProposal`) every
 	 * in-place review surface already uses - unaffected by this file, since it always asks
 	 * with `Accept: application/json` and only a plain navigation reaches this page.
 	 *
@@ -19,10 +19,10 @@
 	 * settled cases below are untouched: same card, same props, same read-only page.
 	 */
 	import { resolve } from '$app/paths';
-	import { messages, numberFormat } from '$lib/i18n';
-	import { Page } from '$lib/components/ui/page';
-	import ProposalDiffCard from '$lib/components/proposals/ProposalDiffCard.svelte';
-	import { InlineLink } from '$lib/components/ui/link';
+	import { messages, numberFormat } from '#lib/i18n/index.ts';
+	import { Page } from '#lib/components/ui/page/index.ts';
+	import ProposalDiffCard from '#lib/components/proposals/ProposalDiffCard.svelte';
+	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -46,14 +46,12 @@
 			{#if data.candidate.targetSlug}
 				<a
 					class="hover:underline"
-					href={resolve(`/w/${data.universe.slug}/e/${data.candidate.targetSlug}`)}
+					href={resolve(`w/${data.universe.slug}/e/${data.candidate.targetSlug}`)}
 				>
 					{data.candidate.targetName}
 				</a>
 			{:else}
-				<a class="hover:underline" href={resolve(`/w/${data.universe.slug}/proposals`)}>
-					{t.title}
-				</a>
+				<a class="hover:underline" href={resolve(`w/${data.universe.slug}/proposals`)}>{t.title}</a>
 			{/if}
 		</p>
 
@@ -74,13 +72,13 @@
 				<p class="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-body">
 					{#if data.candidate.planId}
 						<InlineLink
-							href={resolve(`/w/${data.universe.slug}/proposals/${data.candidate.planId}`)}
+							href={resolve(`w/${data.universe.slug}/proposals/${data.candidate.planId}`)}
 						>
 							{t.review.awaitingDiff.planLink}
 						</InlineLink>
 					{/if}
 					{#if data.candidate.targetSlug}
-						<InlineLink href={resolve(`/w/${data.universe.slug}/e/${data.candidate.targetSlug}`)}>
+						<InlineLink href={resolve(`w/${data.universe.slug}/e/${data.candidate.targetSlug}`)}>
 							{t.review.awaitingDiff.backToEntry}
 						</InlineLink>
 					{/if}

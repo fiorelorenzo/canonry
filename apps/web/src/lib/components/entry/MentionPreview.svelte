@@ -46,25 +46,26 @@
 	 *   mouse plugged into a tablet still previews.
 	 */
 	import { resolve } from '$app/paths';
-	import { messages, type Locale } from '$lib/i18n';
-	import type { MentionSurface } from '$lib/markdown';
-	import { createMentionPreviewLoader, type MentionPreviewData } from '$lib/mentionPreview';
-	import { COVER_POSITION, COVER_RATIO } from '$lib/components/media/cover-crop';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import type { MentionSurface } from '#lib/markdown.ts';
+	import { createMentionPreviewLoader, type MentionPreviewData } from '#lib/mentionPreview.ts';
+	import { COVER_POSITION, COVER_RATIO } from '#lib/components/media/cover-crop.ts';
 
 	let {
 		container,
 		universeSlug,
 		surface,
 		locale
-	}: {
+
 		/** The element holding the links this instance watches - rendered prose, or the
 		 * sidebar's `<aside>` for its Recents list (#429). Also the positioning context, so
 		 * it has to be `position: relative`, and the card is a child of it. */
-		container: HTMLElement | null;
-		universeSlug: string;
 		/** Follows the surface the prose was *rendered* for, not the route it sits on: the
 		 * GM's own player preview renders with public hrefs and public targets, so its cards
 		 * come from the public endpoint too and show a GM exactly what a player would see. */
+	}: {
+		container: HTMLElement | null;
+		universeSlug: string;
 		surface: MentionSurface;
 		locale: Locale;
 	} = $props();
@@ -99,8 +100,8 @@
 	let coverSrc = $derived(
 		data?.coverId && entitySlug
 			? surface === 'public'
-				? resolve(`/p/${universeSlug}/media/${data.coverId}`)
-				: resolve(`/w/${universeSlug}/e/${entitySlug}/media/${data.coverId}`)
+				? resolve(`p/${universeSlug}/media/${data.coverId}`)
+				: resolve(`w/${universeSlug}/e/${entitySlug}/media/${data.coverId}`)
 			: null
 	);
 

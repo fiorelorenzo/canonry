@@ -1,7 +1,7 @@
 /**
  * The one email this app sends: the double opt-in link issue #8's consent record needs.
- * `$lib/server/waitlist.ts`'s `subscribe` calls this right after a new or still-pending
- * row commits, with that row's own `confirm_token`. `$lib/server/mail.ts` is the
+ * `#lib/server/waitlist.ts`'s `subscribe` calls this right after a new or still-pending
+ * row commits, with that row's own `confirm_token`. `#lib/server/mail.ts` is the
  * transport; this module only knows what to say, and in which of the two locales
  * `NewsletterForm.svelte` offers - the same `Locale` the signup itself was recorded
  * under.
@@ -11,7 +11,7 @@
  * be a promise already broken the day this ships.
  */
 import { sendMail, type SendMailResult } from './mail';
-import type { Locale } from '$lib/i18n';
+import type { Locale } from '#lib/i18n.ts';
 
 const COPY: Record<
 	Locale,

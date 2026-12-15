@@ -15,7 +15,7 @@
 	 */
 	import { resolve } from '$app/paths';
 	import type { ActivityItem } from '@canonry/db';
-	import type { Messages } from '$lib/i18n';
+	import type { Messages } from '#lib/i18n/index.ts';
 	import { relativeTime } from './relative-time';
 
 	let {
@@ -24,21 +24,22 @@
 		t,
 		relativeTimeT,
 		relationTypeLabel
+
+		/** #196: a shipped relation type's word comes from the bundle, keyed off
+		 * `relationKey`; a universe's own type falls back to the label the query resolved,
+		 * which already accounts for #198's per-locale translation. */
 	}: {
 		universeSlug: string;
 		items: ActivityItem[];
 		t: Messages['universe']['index']['home'];
 		relativeTimeT: Messages['universe']['index']['relativeTime'];
-		/** #196: a shipped relation type's word comes from the bundle, keyed off
-		 * `relationKey`; a universe's own type falls back to the label the query resolved,
-		 * which already accounts for #198's per-locale translation. */
 		relationTypeLabel: Messages['relationTypeLabel'];
 	} = $props();
 
 	function href(item: ActivityItem): string {
-		if (item.kind === 'revision') return resolve(`/w/${universeSlug}/e/${item.entitySlug}`);
-		if (item.kind === 'relation') return resolve(`/w/${universeSlug}/e/${item.fromSlug}`);
-		return resolve(`/w/${universeSlug}/works/${item.workSlug}`);
+		if (item.kind === 'revision') return resolve(`w/${universeSlug}/e/${item.entitySlug}`);
+		if (item.kind === 'relation') return resolve(`w/${universeSlug}/e/${item.fromSlug}`);
+		return resolve(`w/${universeSlug}/works/${item.workSlug}`);
 	}
 
 	function line(item: ActivityItem): string {

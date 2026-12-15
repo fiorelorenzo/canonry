@@ -10,14 +10,17 @@
 	 * this row is only the queue's own summary of the same fact.
 	 */
 	import { resolve } from '$app/paths';
-	import { messages, type Locale } from '$lib/i18n';
-	import { Badge } from '$lib/components/ui/badge';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { Badge } from '#lib/components/ui/badge/index.ts';
 
 	let {
 		candidate,
 		universeSlug,
 		locale,
 		onUndo
+
+		/** Undoing only ever makes sense for an accepted candidate - absent for a
+		 * rejected one, same convention `ProposalDiffCard` already uses. */
 	}: {
 		candidate: {
 			id: string;
@@ -30,8 +33,6 @@
 		};
 		universeSlug: string;
 		locale: Locale;
-		/** Undoing only ever makes sense for an accepted candidate - absent for a
-		 * rejected one, same convention `ProposalDiffCard` already uses. */
 		onUndo?: () => void;
 	} = $props();
 
@@ -50,7 +51,7 @@
 >
 	<div class="min-w-0 truncate text-ink-2">
 		{#if candidate.targetSlug}
-			<a href={resolve(`/w/${universeSlug}/e/${candidate.targetSlug}`)} class="hover:underline">
+			<a href={resolve(`w/${universeSlug}/e/${candidate.targetSlug}`)} class="hover:underline">
 				{label}
 			</a>
 		{:else}

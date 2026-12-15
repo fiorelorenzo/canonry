@@ -1,11 +1,10 @@
 /**
  * Liveness/readiness probe for docker/compose.yml's healthcheck, the deploy health
  * gate and CI's post-boot check. Opens its own single connection rather than reaching
- * into `$lib/server/db`'s shared handle, so this keeps answering even if the rest of
+ * into `#lib/server/db.ts`'s shared handle, so this keeps answering even if the rest of
  * the app is misconfigured.
  */
-import { json } from '@sveltejs/kit';
-import { env } from '$env/dynamic/private';
+import { env } from '#lib/server/runtime-env.ts';
 import postgres from 'postgres';
 import type { RequestHandler } from './$types';
 
@@ -32,7 +31,7 @@ async function checkPostgres(): Promise<boolean> {
 export const GET: RequestHandler = async () => {
 	const dbOk = await checkPostgres();
 
-	return json(
+	return Response.json(
 		{
 			status: dbOk ? 'ok' : 'down',
 			version: env.APP_VERSION ?? 'unknown',

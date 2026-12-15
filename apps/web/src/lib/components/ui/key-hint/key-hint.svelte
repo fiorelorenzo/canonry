@@ -8,7 +8,7 @@
 </script>
 
 <script lang="ts">
-	import { cn } from '$lib/utils/cn.js';
+	import { cn } from '#lib/utils/cn.js';
 
 	/**
 	 * T5 (round fifteen, docs/design/DECISIONS.md), issue #432: one key beside one verb, as a
@@ -19,7 +19,7 @@
 	 * `kbd` at all. This is the one shape all three use now.
 	 *
 	 * G3 = B stays: whether a key is bare or carries a modifier is the caller's decision
-	 * (`$lib/keys.ts` remains the vocabulary) - this component only pairs a key with its
+	 * (`#lib/keys.ts` remains the vocabulary) - this component only pairs a key with its
 	 * verb and lays the pairs out in a row.
 	 *
 	 * Not interactive: real `<kbd>` elements, no `role="button"`, nothing to focus or

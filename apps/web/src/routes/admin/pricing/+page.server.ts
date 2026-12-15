@@ -8,12 +8,12 @@
  * 30 second TTL - the ai-game behaviour issue #113 exists to avoid.
  */
 import { fail } from '@sveltejs/kit';
-import { messages } from '$lib/i18n';
+import { messages } from '#lib/i18n/index.ts';
 import { desc, inArray, listPrices, OperationNotPricedError, setPrice } from '@canonry/db';
 import { operationPriceChange, user } from '@canonry/db/schema';
 import { clearPriceCache } from '@canonry/ai';
-import { db } from '$lib/server/db';
-import { requireAdmin } from '$lib/server/admin';
+import { db } from '#lib/server/db.ts';
+import { requireAdmin } from '#lib/server/admin.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async () => {

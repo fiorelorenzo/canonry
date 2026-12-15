@@ -38,7 +38,7 @@ export function messages(locale: Locale): Messages {
 }
 
 /** The cookie a visitor with no account carries an explicit choice in (SPEC.md §17's
- * second rung of `negotiateLocale`'s order) - mirrors `$lib/theme.ts`'s `THEME_COOKIE` in
+ * second rung of `negotiateLocale`'s order) - mirrors `#lib/theme.ts`'s `THEME_COOKIE` in
  * shape and lifetime. Set by the compact switcher on the sign-in/sign-up pages; read by
  * `hooks.server.ts` on every request that is not the public players' wiki (issue #127:
  * that surface never reads an account preference or this cookie, only Accept-Language). */

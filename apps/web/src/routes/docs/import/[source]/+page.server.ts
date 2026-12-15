@@ -4,7 +4,7 @@
  * by slug instead of shipping seven near-identical `+page.svelte` files.
  */
 import { error } from '@sveltejs/kit';
-import { IMPORT_GUIDES } from '$lib/components/docs/importGuides';
+import { IMPORT_GUIDES } from '#lib/components/docs/importGuides.ts';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ params }) => {

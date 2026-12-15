@@ -31,7 +31,7 @@
 	 */
 	import { resolve } from '$app/paths';
 	import type { EntityType } from '@canonry/db/schema';
-	import type { Messages } from '$lib/i18n';
+	import type { Messages } from '#lib/i18n/index.ts';
 	import { browseQuery, BROWSABLE_TYPES, type BrowseParams } from './browse-params';
 
 	let {
@@ -48,7 +48,7 @@
 		t: Messages['universe']['index']['filters'];
 	} = $props();
 
-	const base = $derived(resolve(`/w/${universeSlug}/entries`));
+	const base = $derived(resolve(`w/${universeSlug}/entries`));
 </script>
 
 <div class="flex flex-wrap items-center gap-2" role="group" aria-label={t.all}>

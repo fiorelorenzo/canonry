@@ -11,11 +11,11 @@
  * checks membership, never role, matching the media byte route's own "no requireWriter
  * here, a viewer may look".
  */
-import { error, json } from '@sveltejs/kit';
+import { error } from '@sveltejs/kit';
 import { eq, type Db } from '@canonry/db';
 import { entity, warmArtifact } from '@canonry/db/schema';
-import { isAmbientPackPayload } from '$lib/server/ambient-pack';
-import { db } from '$lib/server/db';
+import { isAmbientPackPayload } from '#lib/server/ambient-pack.ts';
+import { db } from '#lib/server/db.ts';
 import { requireAmbientAccess } from '../_server/guard.js';
 import type { RequestHandler } from './$types';
 
@@ -80,7 +80,7 @@ export const GET: RequestHandler = async (event) => {
 		mimeType: layer.mimeType
 	}));
 
-	return json({
+	return Response.json({
 		id: artifact.id,
 		description: payload.description,
 		stale: artifact.stale,

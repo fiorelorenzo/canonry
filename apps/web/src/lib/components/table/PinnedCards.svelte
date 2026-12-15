@@ -8,7 +8,7 @@
 	 * directly, since this was the clearest boxed-card-in-a-wrap-grid left in table mode.
 	 */
 	import { resolve } from '$app/paths';
-	import { messages, type Locale } from '$lib/i18n';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import type { PinCard } from './types';
 
 	let { pins, universeSlug, locale }: { pins: PinCard[]; universeSlug: string; locale: Locale } =
@@ -41,7 +41,7 @@
 				<div class="min-w-0 flex-1">
 					<div class="flex flex-wrap items-baseline gap-x-2">
 						<a
-							href={resolve(`/w/${universeSlug}/e/${pin.slug}`)}
+							href={resolve(`w/${universeSlug}/e/${pin.slug}`)}
 							class="text-title font-semibold text-ink hover:underline"
 						>
 							{pin.name}

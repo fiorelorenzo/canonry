@@ -6,8 +6,8 @@
  * instead of assuming it.
  *
  * Which is why the opt-in is a link and not a footer: following it is the affirmative act,
- * `$lib/server/newsletter-optin.ts` records the new scope at the moment it happens, and the
- * sentence next to the link is `$lib/consent.ts`'s `CONSENT_COPY` verbatim, so what the
+ * `#lib/server/newsletter-optin.ts` records the new scope at the moment it happens, and the
+ * sentence next to the link is `#lib/consent.ts`'s `CONSENT_COPY` verbatim, so what the
  * database claims was shown is exactly what was in this email. Saying nothing keeps the
  * original promise: they have now been told, and they hear from us never again.
  *
@@ -18,10 +18,10 @@
  *
  * Imports are relative with explicit extensions on purpose: this module is loaded both by
  * SvelteKit and directly by `scripts/send-launch-notification.ts` under node's own type
- * stripping, where `$lib/...` does not resolve. Type-only imports are erased before node
+ * stripping, where `#lib/...` does not resolve. Type-only imports are erased before node
  * ever sees them, so `Locale` can stay aliased.
  */
-import type { Locale } from '$lib/i18n';
+import type { Locale } from '#lib/i18n.ts';
 import { CONSENT_COPY } from '../consent.ts';
 import { APP_SIGN_UP_URL } from '../app.ts';
 
@@ -43,7 +43,7 @@ export interface RenderedEmail {
 }
 
 /** `/newsletter/<token>` in English, `/it/newsletter/<token>` in Italian: this repository
- * puts Italian on its own path rather than behind a parameter ($lib/i18n), and the route the
+ * puts Italian on its own path rather than behind a parameter (#lib/i18n), and the route the
  * click lands on is what tells the opt-in which language the consent sentence was read in. */
 const OPT_IN_PATH: Record<Locale, string> = { en: '/newsletter', it: '/it/newsletter' };
 const PRICING_PATH: Record<Locale, string> = { en: '/pricing', it: '/it/pricing' };

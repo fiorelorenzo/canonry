@@ -21,10 +21,10 @@
 	 * event and the table page declares the context over `fetch`. No `<noscript>`
 	 * fallback, because there is no server action for one to post to.
 	 */
-	import { messages, type Locale } from '$lib/i18n';
-	import { Input } from '$lib/components/ui/input';
-	import { Combobox } from '$lib/components/ui/combobox';
-	import { Button } from '$lib/components/ui/button';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Combobox } from '#lib/components/ui/combobox/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
 	import type { EntityRef } from './types';
 
 	let {

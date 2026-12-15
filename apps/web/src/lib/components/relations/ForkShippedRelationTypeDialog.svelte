@@ -26,9 +26,9 @@
 		DialogFooter,
 		DialogHeader,
 		DialogTitle
-	} from '$lib/components/ui/dialog';
-	import { Button } from '$lib/components/ui/button';
-	import type { Locale, Messages } from '$lib/i18n';
+	} from '#lib/components/ui/dialog/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import type { Locale, Messages } from '#lib/i18n/index.ts';
 	import type { RelationTypeCatalogueRow } from '@canonry/db';
 	import type { EntityType } from '@canonry/db/schema';
 	import { relationTypeDisplayLabel, type ForkActionResult } from './types.js';

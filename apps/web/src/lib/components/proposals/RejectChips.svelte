@@ -10,7 +10,7 @@
 	 * #121). `ProposalDiffCard.svelte`'s `rejectReasonLabel` maps a stored `value` back
 	 * to this same label when redisplaying a rejected candidate's reason.
 	 */
-	import { messages, type Locale } from '$lib/i18n';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
 
 	let { onPick, locale }: { onPick: (reason: string) => void; locale: Locale } = $props();
 

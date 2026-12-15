@@ -29,9 +29,9 @@
 	import LinkIcon from '@lucide/svelte/icons/link';
 	import ImageIcon from '@lucide/svelte/icons/image';
 	import AtSignIcon from '@lucide/svelte/icons/at-sign';
-	import { messages, type Locale } from '$lib/i18n';
-	import { Button } from '$lib/components/ui/button';
-	import * as Tooltip from '$lib/components/ui/tooltip';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 
 	export type FormatCommand =
 		'bold' | 'italic' | 'heading' | 'list' | 'quote' | 'link' | 'image' | 'mention';

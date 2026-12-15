@@ -9,7 +9,7 @@
  * every auth page, which always posts to `?/setLocale` on whichever page it is on.
  */
 import { fail } from '@sveltejs/kit';
-import { LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE, parseLocaleChoice } from '$lib/i18n';
+import { LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE, parseLocaleChoice } from '#lib/i18n/index.ts';
 import type { Actions } from './$types';
 
 export const actions: Actions = {

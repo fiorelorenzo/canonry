@@ -6,9 +6,9 @@
  * validation. This is also the only caller of `setMediaAssetGmOnly` in the app, so
  * `gm_only` only ever changes through a GM's own click here (guardrail 6).
  */
-import { error, json } from '@sveltejs/kit';
+import { error } from '@sveltejs/kit';
 import { mediaAssetById, setMediaAssetGmOnly } from '@canonry/db';
-import { messages } from '$lib/i18n';
+import { messages } from '#lib/i18n/index.ts';
 import type { RequestHandler } from './$types';
 import { loadMediaContext, requireWriter } from '../_context.js';
 
@@ -36,5 +36,5 @@ export const POST: RequestHandler = async ({ request, params, locals }) => {
 	}
 
 	const updated = await setMediaAssetGmOnly(context.conn, mediaAssetId, gmOnly);
-	return json({ id: updated.id, gmOnly: updated.gmOnly });
+	return Response.json({ id: updated.id, gmOnly: updated.gmOnly });
 };

@@ -12,11 +12,11 @@
 	 * it draws itself on the move token (`AcceptMark`) rather than appearing whole.
 	 */
 	import { enhance } from '$app/forms';
-	import { messages, type Locale } from '$lib/i18n';
-	import { EmptyState } from '$lib/components/ui/empty-state';
-	import { Button } from '$lib/components/ui/button';
-	import { Badge } from '$lib/components/ui/badge';
-	import { AcceptMark } from '$lib/components/ui/accept-mark';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { AcceptMark } from '#lib/components/ui/accept-mark/index.ts';
 	import { proposalBadge, proposalDisplayName, type ProposalSummary } from './proposalView';
 
 	let { proposals, locale }: { proposals: ProposalSummary[]; locale: Locale } = $props();

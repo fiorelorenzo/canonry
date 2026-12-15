@@ -9,23 +9,23 @@
 	 * this page no longer needs private furniture for it.
 	 */
 	import { page } from '$app/state';
-	import { goto, replaceState } from '$app/navigation';
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { messages } from '$lib/i18n';
-	import { Page } from '$lib/components/ui/page';
-	import { EmptyState } from '$lib/components/ui/empty-state';
-	import { Button } from '$lib/components/ui/button';
-	import * as InputGroup from '$lib/components/ui/input-group';
-	import * as Tooltip from '$lib/components/ui/tooltip';
+	import { messages } from '#lib/i18n/index.ts';
+	import { Page } from '#lib/components/ui/page/index.ts';
+	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as InputGroup from '#lib/components/ui/input-group/index.ts';
+	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 	import XIcon from '@lucide/svelte/icons/x';
-	import EntryTable from '$lib/components/entries/EntryTable.svelte';
-	import NewEntryDialog from '$lib/components/entries/NewEntryDialog.svelte';
-	import TypeFilterRow from '$lib/components/entries/TypeFilterRow.svelte';
+	import EntryTable from '#lib/components/entries/EntryTable.svelte';
+	import NewEntryDialog from '#lib/components/entries/NewEntryDialog.svelte';
+	import TypeFilterRow from '#lib/components/entries/TypeFilterRow.svelte';
 	import {
 		browseQuery,
 		DEFAULT_SORT,
 		defaultDirectionFor
-	} from '$lib/components/entries/browse-params';
+	} from '#lib/components/entries/browse-params.ts';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -38,7 +38,7 @@
 	// `TypeFilterRow` and `EntryTable` compose their own `browseQuery` links against this
 	// same base, so the search box below reuses the identical "one variation on the current
 	// view" contract rather than hand-building a query string.
-	const base = $derived(resolve(`/w/${data.current.slug}/entries`));
+	const base = $derived(resolve(`w/${data.current.slug}/entries`));
 
 	// #456 (U12): #398 built this as a `<form method="GET">` for the no-JS case, and it still
 	// is one - with the submit button gone, a lone text field with no submit button in the
@@ -47,7 +47,7 @@
 	// the same URL `browseQuery` already builds for every other control on this page, on the
 	// same 120ms `setTimeout`/`clearTimeout` shape `CommandPalette.svelte` and
 	// `InstantSearch.svelte` already debounce a keystroke with (there, into a fetch; here,
-	// into the URL the loader itself reads). `replaceState: true` on every one of those
+	// into the URL the loader itself reads). `replace: true` on every one of those
 	// `goto()` calls is what keeps a burst of keystrokes from spamming history - the field
 	// mutates the current entry in place rather than pushing a new one per letter, so one
 	// press of the back button leaves the search entirely instead of rewinding it one
@@ -69,7 +69,7 @@
 		// `searchHref` is a `resolve()` result plus `browseQuery`'s query string, which the
 		// rule cannot see through, same as every other `browseQuery` href on this page.
 		// eslint-disable-next-line svelte/no-navigation-without-resolve
-		goto(searchHref(query), { replaceState: true, keepFocus: true, noScroll: true });
+		goto(searchHref(query), { replace: true, reset: false });
 	}
 
 	$effect(() => {
@@ -110,16 +110,16 @@
 	}
 
 	// Issue #149 (A3 = C): the palette's "New entry" action navigates here with `?new=entry`
-	// rather than reaching into this page's local dialog state from outside it. `replaceState`
+	// rather than reaching into this page's local dialog state from outside it. `replace`
 	// strips the param immediately so reopening the page (back button, reload) does not reopen
 	// the dialog on its own. The home's cold empty state links here the same way.
 	$effect(() => {
 		if (page.url.searchParams.get('new') !== 'entry') return;
-		const url = new URL(page.url);
+		const url = new URL(page.url.href);
 		url.searchParams.delete('new');
 		// Rewrites the current URL to drop a consumed query param, it navigates nowhere.
 		// eslint-disable-next-line svelte/no-navigation-without-resolve
-		replaceState(url, {});
+		goto(url, { shallow: true, replace: true });
 		newEntryOpen = true;
 	});
 </script>
@@ -132,9 +132,11 @@
 	{#snippet actions()}
 		<!-- #795: the catalogue's visible door on the surface where relations are felt -
 		     quiet, next to the primary action, never competing with it. -->
-		<Button variant="ghost" href={resolve(`/w/${data.current.slug}/relations`)}>
+
+		<Button variant="ghost" href={resolve(`w/${data.current.slug}/relations`)}>
 			{entriesT.relationCatalogueLink}
 		</Button>
+
 		<Button onclick={() => (newEntryOpen = true)}>{t.newEntryAction}</Button>
 	{/snippet}
 	{#snippet filters()}

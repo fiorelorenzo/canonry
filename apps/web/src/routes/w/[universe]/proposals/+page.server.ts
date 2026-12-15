@@ -16,8 +16,8 @@
  */
 import { error, fail } from '@sveltejs/kit';
 import { priceOf, universeAccessBySlug } from '@canonry/db';
-import { db } from '$lib/server/db';
-import { scheduleIndexAfterAccept } from '$lib/server/jobs';
+import { db } from '#lib/server/db.ts';
+import { scheduleIndexAfterAccept } from '#lib/server/jobs/index.ts';
 import {
 	propagationGroupsForInbox,
 	importGroupsForInbox,
@@ -32,7 +32,7 @@ import {
 	ProposalCannotBeAcceptedError,
 	ProposalNotAcceptedError,
 	UndoNotPossibleError
-} from '$lib/server/proposals';
+} from '#lib/server/proposals.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 async function loadAccess(locals: App.Locals, universeSlug: string) {

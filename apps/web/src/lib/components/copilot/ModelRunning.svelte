@@ -16,7 +16,7 @@
 	 * appears, and the seconds counter is deliberately outside the live region (marked
 	 * `aria-hidden`), because announcing a new number every second is noise, not progress.
 	 */
-	import { messages, type Locale } from '$lib/i18n';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
 
 	let {
 		label,

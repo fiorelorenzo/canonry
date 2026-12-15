@@ -3,7 +3,7 @@
  * the PaymentProvider seam, and the webhook's DB write path. Mirrors keys.ts's role for
  * /settings/keys - the route files stay thin SvelteKit load/actions shapes.
  */
-import { env } from '$env/dynamic/private';
+import { env } from '#lib/server/runtime-env.ts';
 import {
 	applySubscriptionWebhookEvent,
 	getBalance,

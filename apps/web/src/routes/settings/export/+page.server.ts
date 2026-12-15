@@ -5,7 +5,7 @@
  * universesForUser replaced "every universe on this server".
  */
 import { universesForUser } from '@canonry/db';
-import { db } from '$lib/server/db';
+import { db } from '#lib/server/db.ts';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {

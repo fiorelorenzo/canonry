@@ -25,8 +25,8 @@
 	 */
 	import type { Snippet } from 'svelte';
 	import { page } from '$app/state';
-	import type { Locale } from '$lib/i18n';
-	import { isPublicReaderPath } from '$lib/publicSurface';
+	import type { Locale } from '#lib/i18n/index.ts';
+	import { isPublicReaderPath } from '#lib/publicSurface.ts';
 	import CommandPalette from '../palette/CommandPalette.svelte';
 	import QuickAsk from '../copilot/QuickAsk.svelte';
 	import PhoneNav from './PhoneNav.svelte';

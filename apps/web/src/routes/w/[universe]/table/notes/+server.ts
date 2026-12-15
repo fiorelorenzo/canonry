@@ -8,16 +8,16 @@
  * the ordinary proposal inbox, silent until the GM leaves the table (SPEC.md §8, "notes
  * taken during play turn into entry proposals after the session, not during it").
  */
-import { error, json } from '@sveltejs/kit';
+import { error } from '@sveltejs/kit';
 import {
 	createProposalPlan,
 	recordProposalDiff,
 	runningSessionContext,
 	setProposalPlanStatus
 } from '@canonry/db';
-import { dateFormat, messages } from '$lib/i18n';
-import { db } from '$lib/server/db';
-import { publishTableEvent } from '$lib/server/table-stream';
+import { dateFormat, messages } from '#lib/i18n/index.ts';
+import { db } from '#lib/server/db.ts';
+import { publishTableEvent } from '#lib/server/table-stream.ts';
 import { requireTableAccess } from '../_server/guard.js';
 import type { RequestHandler } from './$types';
 
@@ -104,5 +104,5 @@ export const POST: RequestHandler = async (event) => {
 		via: 'quick-note'
 	});
 
-	return json({ ok: true, proposal });
+	return Response.json({ ok: true, proposal });
 };

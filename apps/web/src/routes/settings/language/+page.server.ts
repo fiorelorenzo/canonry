@@ -7,8 +7,8 @@
  * compact switcher on the auth pages instead, which sets a cookie (`negotiateLocale`'s
  * own second rung, for a visitor with no account yet).
  *
- * Writes go straight through `$lib/server/db` rather than Better Auth's `updateUser` API:
- * `$lib/server/auth.ts` does not declare `locale` as a Better Auth `additionalFields`
+ * Writes go straight through `#lib/server/db.ts` rather than Better Auth's `updateUser` API:
+ * `#lib/server/auth.ts` does not declare `locale` as a Better Auth `additionalFields`
  * entry (see hooks.server.ts's `resolveLocale` doc comment for how that was confirmed),
  * so a direct, single-column update is both simpler and the only thing that actually
  * works today.
@@ -16,8 +16,8 @@
 import { fail } from '@sveltejs/kit';
 import { eq } from '@canonry/db';
 import { user } from '@canonry/db/schema';
-import { messages, parseLocaleChoice } from '$lib/i18n';
-import { db } from '$lib/server/db';
+import { messages, parseLocaleChoice } from '#lib/i18n/index.ts';
+import { db } from '#lib/server/db.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {

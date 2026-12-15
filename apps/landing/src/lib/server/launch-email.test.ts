@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CONSENT_COPY } from '$lib/consent';
+import { CONSENT_COPY } from '#lib/consent.ts';
 import { renderLaunchEmail } from './launch-email';
 
 const TOKEN = '11111111-2222-4333-8444-555555555555';
@@ -28,7 +28,7 @@ describe('renderLaunchEmail', () => {
 	});
 
 	// The row's consent_text is set to this exact sentence when somebody follows the link
-	// ($lib/server/newsletter-optin.ts), so the mail has to be where they read it. A drift here
+	// (#lib/server/newsletter-optin.ts), so the mail has to be where they read it. A drift here
 	// would make the database claim a sentence nobody was shown.
 	it('shows the consent sentence the opt-in will record, verbatim, in each language', () => {
 		expect(renderLaunchEmail({ token: TOKEN, locale: 'en', origin: ORIGIN }).text).toContain(

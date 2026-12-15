@@ -7,12 +7,12 @@
 	 * touches it always lands on an explicit, working palette rather than back on
 	 * that gap.
 	 *
-	 * Issue #129: label text follows `locale` (from the URL path, `$lib/i18n`), same
+	 * Issue #129: label text follows `locale` (from the URL path, `#lib/i18n.ts`), same
 	 * as every other piece of chrome on this site.
 	 */
 	import { page } from '$app/state';
-	import { localeFromPathname, type Locale } from '$lib/i18n';
-	import type { ThemePreference } from '$lib/theme';
+	import { localeFromPathname, type Locale } from '#lib/i18n.ts';
+	import type { ThemePreference } from '#lib/theme.ts';
 
 	let { preference }: { preference: ThemePreference } = $props();
 

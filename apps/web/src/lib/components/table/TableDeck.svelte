@@ -29,13 +29,14 @@
 	import { page } from '$app/state';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { resolve } from '$app/paths';
-	import { messages, type Locale } from '$lib/i18n';
-	import { Badge } from '$lib/components/ui/badge';
-	import { Textarea } from '$lib/components/ui/textarea';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { Textarea } from '#lib/components/ui/textarea/index.ts';
 	import MapPinIcon from '@lucide/svelte/icons/map-pin';
 	import type { PinCard } from './types';
 
 	type DeckWarm = { status: 'ready'; text: string | null; stale: boolean } | { status: 'missing' };
+
 	type DeckPin = Omit<PinCard, 'warm'> & { warm: DeckWarm; hasPendingProposal?: boolean };
 
 	let {
@@ -47,15 +48,16 @@
 		locale,
 		onNote,
 		onReveal
+
+		/** The place's own `context_pack` text, same shape as `placeBrief` - shown only
+		 * on the place card (card 0), never on a pin's. */
+		/** Mirrors the board's own action bar: reveal needs a declared session (G7), so
+		 * every card's reveal button is disabled the same way with none running. */
 	}: {
 		pins: DeckPin[];
 		placeName: string;
 		placeBrief: string | null;
-		/** The place's own `context_pack` text, same shape as `placeBrief` - shown only
-		 * on the place card (card 0), never on a pin's. */
 		placeContext: string | null;
-		/** Mirrors the board's own action bar: reveal needs a declared session (G7), so
-		 * every card's reveal button is disabled the same way with none running. */
 		canReveal: boolean;
 		locale: Locale;
 		onNote: (text: string, pinId: string) => void;
@@ -304,7 +306,7 @@
 									: tDock.markAsRevealed}
 						</button>
 						<a
-							href={resolve(`/w/${universeSlug}/e/${pin.slug}`)}
+							href={resolve(`w/${universeSlug}/e/${pin.slug}`)}
 							class="inline-flex min-h-[44px] items-center rounded-md border border-line-2 px-3 text-body text-ink-2 hover:bg-panel-2"
 						>
 							{t.openEntry}

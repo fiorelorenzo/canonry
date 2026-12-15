@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { dateFormat, LOCALE_NAMES, messages, numberFormat } from '$lib/i18n';
-	import { Page } from '$lib/components/ui/page';
-	import { TableScroll } from '$lib/components/ui/table';
+	import { dateFormat, LOCALE_NAMES, messages, numberFormat } from '#lib/i18n/index.ts';
+	import { Page } from '#lib/components/ui/page/index.ts';
+	import { TableScroll } from '#lib/components/ui/table/index.ts';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();

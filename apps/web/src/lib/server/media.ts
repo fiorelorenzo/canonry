@@ -1,6 +1,6 @@
 /**
  * Shared server-side singletons for the entry media UI and /admin/models (#64-#67, #70,
- * #71). One process-lifetime instance each, same reasoning as $lib/server/db.ts: a route
+ * #71). One process-lifetime instance each, same reasoning as #lib/server/db.ts: a route
  * loader or action imports these rather than constructing its own provider, storage or
  * concurrency limiter per request.
  *
@@ -10,7 +10,7 @@
  * silent fallback that would persist a fabricated image as though it were real.
  */
 import { embeddingDimensionsFor } from '@canonry/indexing';
-import { env } from '$env/dynamic/private';
+import { env } from '#lib/server/runtime-env.ts';
 import {
 	readGatewayCredentials,
 	readReplicateApiToken,

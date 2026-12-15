@@ -10,11 +10,11 @@ import {
 	universeAccessBySlug
 } from '@canonry/db';
 import { ImageModelNotConfiguredError, resolveImageModel } from '@canonry/media';
-import { isLocale, messages, toLocale } from '$lib/i18n';
-import { db } from '$lib/server/db';
-import { scheduleCanonSaveJob } from '$lib/server/jobs';
-import { normalizeMentions } from '$lib/markdown';
-import { publicMentionTargetsFrom } from '$lib/server/players';
+import { isLocale, messages, toLocale } from '#lib/i18n/index.ts';
+import { db } from '#lib/server/db.ts';
+import { scheduleCanonSaveJob } from '#lib/server/jobs/index.ts';
+import { normalizeMentions } from '#lib/markdown.ts';
+import { publicMentionTargetsFrom } from '#lib/server/players.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /**
@@ -185,7 +185,7 @@ export const actions: Actions = {
 		// SPEC.md §5.1/§5.2: propagation and audit run "on save, debounced, in the
 		// background" - scheduled here, after the transaction above has committed, so the
 		// background job only ever reads a body Postgres has already durably written.
-		// Fire and forget: the redirect below does not wait on it (`$lib/server/jobs`'s own
+		// Fire and forget: the redirect below does not wait on it (`#lib/server/jobs/index.ts`'s own
 		// header comment is the design note for why there is nothing to await here).
 		scheduleCanonSaveJob({
 			universeId: world.id,

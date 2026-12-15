@@ -4,8 +4,8 @@
 	 * `docs.hub` catalogue namespace); the page the second link points at was already
 	 * bilingual under its own `docsLanguages` namespace (issue #131). */
 	import { resolve } from '$app/paths';
-	import DocPage from '$lib/components/docs/DocPage.svelte';
-	import { messages } from '$lib/i18n';
+	import DocPage from '#lib/components/docs/DocPage.svelte';
+	import { messages } from '#lib/i18n/index.ts';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -22,18 +22,16 @@
 	</p>
 
 	<h2>{t.hub.importHeading}</h2>
+	<p>{t.hub.importIntro}</p>
+
 	<p>
-		{t.hub.importIntro}
-	</p>
-	<p>
-		<a href={resolve('/docs/import')}>{t.hub.importLink}</a>
+		<a href={resolve('docs/import')}>{t.hub.importLink}</a>
 	</p>
 
 	<h2>{t.hub.languagesHeading}</h2>
+	<p>{t.hub.languagesIntro}</p>
+
 	<p>
-		{t.hub.languagesIntro}
-	</p>
-	<p>
-		<a href={resolve('/docs/languages')}>{t.hub.languagesLink}</a>
+		<a href={resolve('docs/languages')}>{t.hub.languagesLink}</a>
 	</p>
 </DocPage>

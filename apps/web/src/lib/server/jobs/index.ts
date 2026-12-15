@@ -1,4 +1,4 @@
-// Public surface of `$lib/server/jobs`: the durable background trigger for SPEC.md
+// Public surface of `#lib/server/jobs/index.ts`: the durable background trigger for SPEC.md
 // §5.1/§5.2 (propagation and audit "on save, debounced, in the background", now backed by
 // Postgres rather than one process's memory - issue #115). A route that writes a
 // human-authored `revision` calls `scheduleCanonSaveJob`; a route that creates or rewrites an

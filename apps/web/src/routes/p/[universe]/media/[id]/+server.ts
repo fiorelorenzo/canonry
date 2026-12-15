@@ -13,9 +13,9 @@
  */
 import { error } from '@sveltejs/kit';
 import { publicMediaAssetById } from '@canonry/db';
-import { db } from '$lib/server/db';
-import { loadPublicUniverse } from '$lib/server/players';
-import { mediaStorage } from '$lib/server/media';
+import { db } from '#lib/server/db.ts';
+import { loadPublicUniverse } from '#lib/server/players.ts';
+import { mediaStorage } from '#lib/server/media.ts';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async ({ params }) => {

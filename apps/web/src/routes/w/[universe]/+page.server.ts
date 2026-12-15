@@ -30,10 +30,10 @@
  */
 import { error } from '@sveltejs/kit';
 import { listEntitiesForUniverse, recentActivity, weeklyChangeCounts } from '@canonry/db';
-import { db } from '$lib/server/db';
-import { stripMentionSyntax } from '$lib/markdown';
-import { importJobsForInbox, propagationPlansForInbox } from '$lib/server/proposals';
-import { PULSE_WEEKS } from '$lib/components/entries/world-pulse';
+import { db } from '#lib/server/db.ts';
+import { stripMentionSyntax } from '#lib/markdown.ts';
+import { importJobsForInbox, propagationPlansForInbox } from '#lib/server/proposals.ts';
+import { PULSE_WEEKS } from '#lib/components/entries/world-pulse.ts';
 import type { PageServerLoad } from './$types';
 
 /** Enough to fill the row on a wide screen and scroll on a narrow one, which is what a

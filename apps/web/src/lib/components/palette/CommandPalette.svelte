@@ -78,18 +78,18 @@
 	 */
 	import { resolve } from '$app/paths';
 	import SendIcon from '@lucide/svelte/icons/send';
-	import * as Command from '$lib/components/ui/command';
-	import { Badge } from '$lib/components/ui/badge';
-	import { KeyHint, type KeyHintPair } from '$lib/components/ui/key-hint';
-	import * as InputGroup from '$lib/components/ui/input-group';
-	import { messages, type Locale } from '$lib/i18n';
-	import { matchesShortcut, SHORTCUTS } from '$lib/keys';
+	import * as Command from '#lib/components/ui/command/index.ts';
+	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { KeyHint, type KeyHintPair } from '#lib/components/ui/key-hint/index.ts';
+	import * as InputGroup from '#lib/components/ui/input-group/index.ts';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { matchesShortcut, SHORTCUTS } from '#lib/keys.ts';
 	import type { EntitySearchHit } from '@canonry/db';
-	import type { UniverseSummary } from '$lib/components/shell/types';
+	import type { UniverseSummary } from '#lib/components/shell/types.ts';
 	import { filterActions, paletteActions } from './actions';
 	import { looksLikeQuestion } from './question';
 	import { paletteState } from './palette-state.svelte';
-	import { quickAskState } from '$lib/components/copilot/quick-ask-state.svelte';
+	import { quickAskState } from '#lib/components/copilot/quick-ask-state.svelte.ts';
 
 	let {
 		mode,
@@ -100,14 +100,9 @@
 		query = $bindable(''),
 		onAsk,
 		onNavigate
-	}: {
-		mode: 'universe' | 'account';
-		universeSlug: string | null;
-		universes: UniverseSummary[];
-		locale: Locale;
+
 		/** 'dialog' (default): A3's own overlay, opened by mod+K. 'docked': #285's
 		 * floating panel, which mounts this same input inline. */
-		placement?: 'dialog' | 'docked';
 		/** Docked only, bindable: the panel that mounts this clears the box once the
 		 * question it holds has actually been asked (`ask()` below reads `query`,
 		 * QuickAsk's own `ask()` then empties it) - the one thing plain internal state
@@ -115,10 +110,16 @@
 		 * composer's own Enter and send control are what write it now, exactly as
 		 * before. Unbound (the dialog placement) it behaves exactly as the local
 		 * `$state` it replaces. */
-		query?: string;
 		/** Docked only: the panel answers in place instead of routing. */
-		onAsk?: (question: string) => void;
 		/** Docked only: a row navigated away, so whatever mounted this can close. */
+	}: {
+		mode: 'universe' | 'account';
+		universeSlug: string | null;
+		universes: UniverseSummary[];
+		locale: Locale;
+		placement?: 'dialog' | 'docked';
+		query?: string;
+		onAsk?: (question: string) => void;
 		onNavigate?: () => void;
 	} = $props();
 
@@ -291,7 +292,7 @@
 {#snippet results()}
 	{#if mode === 'universe' && universeSlug}
 		{#snippet entryRow(hit: EntitySearchHit)}
-			<Command.LinkItem href={resolve(`/w/${universeSlug}/e/${hit.slug}`)} onSelect={rowSelected}>
+			<Command.LinkItem href={resolve(`w/${universeSlug}/e/${hit.slug}`)} onSelect={rowSelected}>
 				<span class="min-w-0 truncate">{hit.name}</span>
 				{#if hit.matchedAlias}
 					<span class="shrink-0 text-meta text-muted">{t.akaHint(hit.matchedAlias)}</span>
@@ -353,7 +354,7 @@
 					<p class="px-2 py-3 text-body text-muted">{t.noUniverseMatches(trimmedQuery)}</p>
 				{:else}
 					{#each filteredUniverses as universe (universe.id)}
-						<Command.LinkItem href={resolve(`/w/${universe.slug}`)} onSelect={rowSelected}>
+						<Command.LinkItem href={resolve(`w/${universe.slug}`)} onSelect={rowSelected}>
 							<span class="min-w-0 truncate">{universe.name}</span>
 						</Command.LinkItem>
 					{/each}

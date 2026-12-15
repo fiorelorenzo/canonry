@@ -21,10 +21,10 @@
 	 * number under a header already named `Uses` says the same thing a table's numbers
 	 * always do.
 	 */
-	import { Button } from '$lib/components/ui/button';
-	import { TableScroll } from '$lib/components/ui/table';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { TableScroll } from '#lib/components/ui/table/index.ts';
 	import type { RelationTypeCatalogueRow } from '@canonry/db';
-	import type { Locale, Messages } from '$lib/i18n';
+	import type { Locale, Messages } from '#lib/i18n/index.ts';
 	import { relationTypeDisplayLabel, relationTypeDisplayInverseLabel } from './types.js';
 
 	let {
