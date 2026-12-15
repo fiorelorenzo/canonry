@@ -1,1 +1,0 @@
-ALTER TYPE "public"."proposal_kind" ADD VALUE 'flag';

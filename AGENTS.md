@@ -356,6 +356,18 @@ generating at the same time produce the same number and both edit the journal, a
 resolves that: the second waits for the first to land, then regenerates instead of
 renumbering by hand.
 
+**The chain starts at `0000_baseline` (LOR-1224).** The first 58 migrations (0000 to 0057) were
+squashed into one file that holds the schema and the seed rows they left behind, and the next
+one generated is `0001`. A database that recorded the old chain cannot take it: `runMigrations`
+says so and writes nothing, and the fix is to recreate the database (a dev database: drop it,
+`pnpm db:migrate`; the shared dev Postgres holds `canonry`, `canonry_demo` and every
+`canonry_w<issue>_demo`, so do it for each one nobody is using; deployed stacks: `docs/deploy.md`,
+"Recreating a stack on the migration baseline"). A comment, a doc or a test that cites a
+migration by number or file name below 0058 (`0025`, `0044_import_match_embed...`) means the
+chain the baseline replaced, which is in git: `git log --diff-filter=A --format=%H --
+packages/db/migrations/0000_baseline.sql` names the commit that added the baseline, and its parent
+has every old file, with the comments that explained each seed row.
+
 **A migration number is only as good as the branch's base, and `baseBranch: main` can lie.**
 A worktree cut with Paseo's `create_workspace` branches off the source checkout's **local**
 `main` ref, not `origin/main`, so a checkout nobody fast-forwarded hands every worktree a

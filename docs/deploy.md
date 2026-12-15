@@ -1006,6 +1006,38 @@ For a major `N` to `M`, per stack, with the compose bump not yet merged:
    `rollback.sh` to the last release of major `N`, which the guard accepts once the volume holds
    `N` again). `rollback.sh` alone, over data already at `M`, is refused, on purpose.
 
+## Recreating a stack on the migration baseline (LOR-1224)
+
+The product's first 58 migrations were squashed into `packages/db/migrations/0000_baseline.sql`
+(schema and seed rows, the same `pg_dump --schema-only` as the chain it replaced). A database
+that recorded the old chain in `drizzle.__drizzle_migrations` cannot take the baseline, and it
+is not made to: the `migrate` service of the release that carries it exits non-zero with `this
+database recorded N migration(s) but not 0000_baseline ... Recreate the database` before
+writing anything, `compose up` fails, and `release.sh` rolls back to the release it came from
+(its `migrate` is the old chain's, which still passes). So a stack moves to the baseline by
+being recreated, which was approved for the product's preview and prod stacks (LOR-1225):
+
+1. Back the stack up first, whatever it holds: the Postgres and Qdrant backup units, and a tar
+   of each volume next to them (`docker run --rm -v <project>_<volume>:/v:ro alpine tar czf - -C
+   /v . > <base>/backups/<volume>-<utc>.tar.gz`, written by the shell so `prod` owns it).
+2. Stop the stack and remove its three volumes, `pgdata`, `qdrantdata` and `appdata`. A
+   fresh Postgres alone would leave Qdrant collections and media files that name universes
+   which no longer exist.
+   ```
+   docker compose --project-name <project> --project-directory <base>/current -f <base>/current/compose.yml down   # never -v
+   docker volume rm <project>_pgdata <project>_qdrantdata <project>_appdata
+   ```
+3. Release the commit that carries the baseline, by merge for preview or a tag for prod. The
+   guard sees no volume and passes, compose creates them, `migrate` applies the baseline on an
+   empty database, and `/healthz` gates as usual.
+4. The sample world is not part of a deploy. Nothing seeds a fresh stack beyond the baseline's
+   own catalogue rows, so there are no accounts and no universes until somebody signs up and
+   loads one (`packages/db/src/seed-fixture.ts --sample-world-only`, then `publish-world.ts`,
+   see `docs/ux/SAMPLE-WORLD.md`).
+
+The landing's database is never recreated: it has its own migrations (`apps/landing/migrations`)
+and none of this touches it.
+
 ## What was verified here, and what needs prodbox
 
 This repository has no self-hosted runner registered, prodbox is a

@@ -114,8 +114,9 @@ export const session = pgTable(
 // Better Auth 1.7.0 through 1.7.2 required an `issuer` column here (issue #674) and 1.7.3
 // withdrew it: an account is recognised by (`providerId`, `accountId`) again, as in 1.6, and a
 // required column the library never writes fails every account insert and trips its schema
-// check on every session read. `migrations/0053_account_issuer.sql` added it and
-// `migrations/0057_drop_account_issuer.sql` removes it again.
+// check on every session read. The migrations that added it and removed it again (0053 and
+// 0057, before the baseline) are gone with the chain they were in: the baseline has no
+// `issuer` column.
 export const account = pgTable('account', {
 	id: text('id').primaryKey(),
 	userId: text('user_id')

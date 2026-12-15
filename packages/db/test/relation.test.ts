@@ -149,7 +149,7 @@ describe('relation', () => {
 	});
 
 	it('rejects a second global relation type with a label already in the shipped catalogue', async () => {
-		// "commands" is seeded by migrations/0001 with universe_id null. A nulls-not-distinct
+		// "commands" is seeded by migrations/0000_baseline.sql with universe_id null. A nulls-not-distinct
 		// constraint is what makes this a real conflict instead of two silently coexisting
 		// global types with the same label.
 		await expectConstraintViolation(

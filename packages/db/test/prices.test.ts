@@ -11,9 +11,10 @@ import {
 import { operationPrice, operationPriceChange } from '../src/schema/prices.js';
 import { expectConstraintViolation, testDb, unique } from './helpers.js';
 
-// The full seeded catalogue from migrations/0004_seed_operation_price_catalogue.sql
-// (SPEC.md §15, issue #113). Kept here rather than derived so a change to the seed data
-// that silently drops or reprices a reading operation fails a test, not just a review.
+// The full seeded catalogue from migrations/0000_baseline.sql, which carries what
+// 0004_seed_operation_price_catalogue.sql first inserted (SPEC.md §15, issue #113). Kept
+// here rather than derived so a change to the seed data that silently drops or reprices a
+// reading operation fails a test, not just a review.
 const READING_OPERATIONS = ['index.embed', 'search.semantic', 'mention.suggest', 'ask.retrieval'];
 const GENERATION_OPERATIONS = [
 	'ask.answer',
