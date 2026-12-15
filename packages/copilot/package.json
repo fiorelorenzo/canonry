@@ -25,7 +25,7 @@
 	"devDependencies": {
 		"@canonry/eval": "workspace:*",
 		"@types/node": "^26",
-		"postgres": "^3.4.9",
+		"postgres": "^4.3.0",
 		"prettier": "^3.10.2",
 		"typescript": "^7.0.2",
 		"vitest": "^5.1.2"

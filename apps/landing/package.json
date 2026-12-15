@@ -23,7 +23,7 @@
 		"check:links": "node scripts/check-external-links.mjs"
 	},
 	"dependencies": {
-		"postgres": "^3.4.9"
+		"postgres": "^4.3.0"
 	},
 	"devDependencies": {
 		"@canonry/tokens": "workspace:*",
