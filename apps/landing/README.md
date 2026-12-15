@@ -21,7 +21,7 @@ pnpm dev
 ```
 Needs `DATABASE_URL` pointing at a Postgres holding the `waitlist_signup` table (see
 below) - `docker/compose.yml` provides one for local development
-(`docker compose -f docker/compose.yml up -d postgres`), matching the fallback
+(`docker compose -f apps/landing/docker/compose.yml up -d postgres`, from the repo root), matching the fallback
 `vite.config.ts` already uses when `DATABASE_URL` is unset.
 
 Confirming a signup (issue #8's double opt-in) needs `RESEND_API_KEY` and `MAIL_FROM`
@@ -37,12 +37,14 @@ exists (`env_file: ../.env`, `required: false`).
 DATABASE_URL=postgres://user:pass@host:port/db pnpm migrate
 ```
 
-Runs every file under `migrations/`, in order, against that database. See
+Runs every file under `migrations/`, in order, against that database, and records each
+in a `schema_migrations` table so a file already applied is skipped. See
 `migrations/0001_waitlist_signup.sql`, `migrations/0002_waitlist_consent.sql` and
-`migrations/0003_launch_notification.sql` for what each creates and why this is a plain
-SQL file rather than a migration framework. Safe to run more than once: every statement
-is idempotent (`if not exists`, or a `default` plus `drop default`, per 0002's own
-comment).
+`migrations/0003_launch_notification.sql` for what each creates. Safe to run more than
+once, and `scripts/migrate.mjs` explains the one-time adoption of a database that had
+0001-0003 applied by hand (they are idempotent, so the first tracked run re-applies them
+harmlessly). The runtime image carries the same script and the same migrations, and the
+deploy compose runs them in a one-shot `migrate` service before `landing` starts.
 
 ## Send the launch notification
 
@@ -89,7 +91,7 @@ from waitlist_signup where consent_scope = 'launch_only' group by 1, 2;
 
 ## Other commands
 
-- `pnpm build` - production build (`adapter-node`, see `docker/Dockerfile`).
+- `pnpm build` - production build (`adapter-node`, see `docker/Dockerfile`, built from the monorepo root).
 - `pnpm check` - typecheck.
 - `pnpm lint` / `pnpm format` - Prettier + ESLint.
 - `pnpm test` - unit tests (no database required; `subscribe()`'s tests pass a fake

@@ -71,6 +71,13 @@
 			"why": "builds and boots the real runtime image against Postgres (SPEC.md #12); serial because it binds Postgres's 15432 and the app's own 5196, and shares the 'postgres' lock with the test check above so the two never fight over 15432 either"
 		},
 		{
+			"id": "landing-docker-boot",
+			"run": "apps/landing/scripts/ci-image-boot.sh",
+			"when": ["apps/landing/**", "packages/tokens/**", "pnpm-lock.yaml"],
+			"serial": true,
+			"why": "LOR-1333: builds the landing image from the monorepo root, migrates an empty Postgres with the image's own migrate (all applied, then none), boots it and runs the waitlist flow; starts its own Postgres on 25432 so it needs no setup, serial because it binds the landing's 5195 and builds an image"
+		},
+		{
 			"id": "tokens-test",
 			"run": "pnpm --filter @canonry/tokens test",
 			"when": [
@@ -102,8 +109,8 @@
 		},
 		{
 			"id": "shellcheck",
-			"run": "cd scripts/deploy && bash -n *.sh && shellcheck -x *.sh && cd ../.. && cd scripts && bash -n demo-reset.sh test-db-janitor.sh ci-image-boot.sh && shellcheck -x demo-reset.sh test-db-janitor.sh ci-image-boot.sh",
-			"when": ["scripts/**/*.sh"],
+			"run": "cd scripts/deploy && bash -n *.sh && shellcheck -x *.sh && cd ../.. && cd scripts && bash -n demo-reset.sh test-db-janitor.sh ci-image-boot.sh && shellcheck -x demo-reset.sh test-db-janitor.sh ci-image-boot.sh && cd ../apps/landing/scripts && bash -n ci-image-boot.sh && shellcheck -x ci-image-boot.sh",
+			"when": ["scripts/**/*.sh", "apps/landing/scripts/**/*.sh"],
 			"why": "no pnpm package covers scripts/, so this is the only lint they get"
 		},
 		{

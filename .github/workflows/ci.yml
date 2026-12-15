@@ -255,8 +255,8 @@ jobs:
   # fake postgres.Sql: no Postgres or Qdrant service to boot, and nothing of apps/web runs.
   # PR-only: on push: main `gate` runs `pnpm lint`, `check`, `test` and `build` across every
   # workspace package, landing included, and a `deps` change widens a PR to that same full
-  # run, so this job steps aside for both instead of repeating them. The old repo's image
-  # boot check returns with LOR-1328, which rewrites the landing's Docker build; the
+  # run, so this job steps aside for both instead of repeating them. The image boot check
+  # runs in the main-only docker-boot job below (LOR-1333); the
   # external link check (`check:links`) hits the network and lives in `preflight` only.
   landing:
     name: Landing lint, check, unit tests, build
@@ -325,6 +325,12 @@ jobs:
 
       - name: Build, boot and sweep the image
         run: scripts/ci-image-boot.sh
+
+      # The landing's image (LOR-1333): own Postgres on 25432 started by the script, so
+      # the service container above stays the app's. Builds from the monorepo root,
+      # migrates with the image's own migrate (twice), boots and runs the waitlist flow.
+      - name: Build, migrate and boot the landing image
+        run: apps/landing/scripts/ci-image-boot.sh
 
   # The committed wasm reader still matches its source (issue #603).
   #
