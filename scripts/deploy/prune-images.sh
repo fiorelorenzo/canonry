@@ -55,7 +55,7 @@ while [ $# -gt 0 ]; do
 	esac
 done
 
-require_cmd docker flock find
+require_cmd docker flock jq
 [ -d "$apps_root" ] || die "apps root not found: $apps_root"
 
 lock_file="${lock_file:-$apps_root/.prune-images.lock}"

@@ -36,8 +36,11 @@ release of any stack pins (the `.env` of every release dir under
 `DEPLOYED.json`) and that no container, running or stopped, was created from, so a
 rollback inside the window never needs a pull. It never looks at another
 repository's images (the host is shared; no `docker image prune -a`, no builder
-prune), takes a `flock` on `/opt/apps/.prune-images.lock` so two stacks deploying
-at once do not race, refuses to run if no release pins anything, and a failure
+prune), takes a `flock` on `/opt/apps/.prune-images.lock` so two prunes never
+overlap (it does not serialise against a release in progress: an image already
+local but not yet pinned by any release `.env`, for instance on a retry of the
+same sha, could be removed while `compose up` runs, and the worst case is a
+failed health gate and an automatic rollback), refuses to run if no release pins anything, and a failure
 never fails the release. To see what it would do, run
 `scripts/deploy/prune-images.sh --dry-run [--apps-root /opt/apps]`.
 
