@@ -263,11 +263,14 @@ pass "a release whose /healthz reports mail=false fails the health gate and is r
 
 # --- 7. a release that reports mail=true deploys normally -------------------
 deploy_log="$work/deploy-mailok.log"
+# LOR-73: a failing image prune after a healthy release must not fail the release.
+printf '#!/usr/bin/env bash\nexit 1\n' >"$repo/scripts/deploy/prune-images.sh"
+chmod +x "$repo/scripts/deploy/prune-images.sh"
 FAKE_MAIL=true deploy "$sha_mailok" v-mailok >"$deploy_log" 2>&1 \
 	|| fail "a release serving mail=true failed the health gate: $(cat "$deploy_log")"
 [ "$(current_target)" = "releases/$sha_mailok" ] || fail "current does not point at the mail=true release"
 [ "$(deployed_field status)" = "healthy" ] || fail "DEPLOYED.json.status is not healthy for the mail=true release"
-pass "a release whose /healthz reports mail=true is unaffected by the new check"
+pass "a release whose /healthz reports mail=true is unaffected by the new check, and a failing image prune does not fail it"
 
 # --- 8. the landing is a second app on the same scripts (LOR-1327) ----------
 # Its compose file reads LANDING_IMAGE and its project is canonry-landing-<stack>; a

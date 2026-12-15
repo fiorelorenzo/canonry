@@ -441,6 +441,11 @@ jobs:
       - name: A killed release is recovered by the next run
         run: scripts/deploy/test-release-crash.sh
 
+      # LOR-73: images no retained release pins are removed after a healthy release,
+      # scoped to the canonry repositories, with a dry run and a lock. docker is stubbed.
+      - name: Image pruning only removes unreferenced canonry images
+        run: scripts/deploy/test-prune-images.sh
+
       # Issue #712: the CI gate the deploy workflow calls, whose verdict used to
       # depend on which run for a commit happened to be newest at the moment it was
       # asked. Drives verify-ci.sh through its --stdin path against recorded

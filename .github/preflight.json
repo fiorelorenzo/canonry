@@ -126,6 +126,12 @@
 			"why": "LOR-151: a release or rollback killed between the flip and the gate is recovered by the next run"
 		},
 		{
+			"id": "deploy-test-prune-images",
+			"run": "scripts/deploy/test-prune-images.sh",
+			"when": ["scripts/deploy/prune-images.sh", "scripts/deploy/test-prune-images.sh", "scripts/deploy/release.sh", "scripts/deploy/lib.sh"],
+			"why": "LOR-73: image pruning must only remove unpinned canonry images and never touch another app's"
+		},
+		{
 			"id": "deploy-test-verify-ci",
 			"run": "scripts/deploy/test-verify-ci.sh",
 			"when": ["scripts/deploy/verify-ci.sh", "scripts/deploy/test-verify-ci.sh", "scripts/deploy/fixtures/**"],
