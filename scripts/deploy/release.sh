@@ -178,11 +178,18 @@ fi
 
 log "flipping $base/current back to releases/$prev_release"
 atomic_symlink "releases/$prev_release" "$base/current"
-compose_cmd "$stack" "$base/current" up -d --remove-orphans || log "rollback compose up also failed -- inspect $base manually"
+rollback_up=0
+compose_cmd "$stack" "$base/current" up -d --remove-orphans || rollback_up=1
 
 write_deployed_json "$deployed_json" "$stack" "$prev_release" "$prev_version" "$prev_commit" \
 	"$prev_image" "$deployed_by" "$sha" "rolled_back" "auto-rollback: release $sha ($version) failed the health gate"
 
-clear_deploy_marker "$base"
+# Only a rollback that actually came up resolves the marker. Otherwise the host is
+# in an unknown state and the next run has to recover it again.
+if [ "$rollback_up" -eq 0 ]; then
+	clear_deploy_marker "$base"
+else
+	log "rollback compose up also failed -- keeping DEPLOYING.json so the next run re-recovers, inspect $base manually"
+fi
 log "rolled back to $prev_release ($prev_version), failing this run"
 exit 1

@@ -153,4 +153,36 @@ FAKE_DOWN=1 deploy "$sha_g" >"$work/g.log" 2>&1 || rc=$?
 [ ! -e "$marker" ] || fail "a resolved (rolled back) deploy left the marker behind"
 pass "a gate that resolved as failed clears the marker"
 
+# --- a killed FIRST deploy (nothing ever confirmed) does not wedge the stack -
+base="$work/base2"
+mkdir -p "$base/shared"
+export FAKE_BASE="$base"
+cp "$work/base/shared/secrets.env" "$base/shared/"
+marker="$base/DEPLOYING.json"
+sha_i=$(commit i)
+sha_j=$(commit j)
+cp "$real_script_dir/lib.sh" "$repo/scripts/deploy/"
+FAKE_KILL_PARENT=1 deploy "$sha_i" >/dev/null 2>&1 || true
+{ [ -f "$marker" ] && [ ! -e "$base/DEPLOYED.json" ]; } || fail "first-deploy kill did not leave a marker without DEPLOYED.json"
+deploy "$sha_i" >"$work/first.log" 2>&1 || fail "retrying a killed first deploy failed: $(cat "$work/first.log")"
+{ [ ! -e "$marker" ] && [ "$(field release)" = "$sha_i" ] && [ "$(field status)" = "healthy" ]; } \
+	|| fail "killed first deploy did not end deployed"
+pass "a killed first deploy is discarded and retried with the same sha"
+
+# --- a marker that cannot be read stops with a readable message --------------
+printf 'not json' >"$marker"
+rc=0
+deploy "$sha_j" >"$work/bad.log" 2>&1 || rc=$?
+[ "$rc" -ne 0 ] || fail "a malformed marker was expected to stop the run"
+grep -q "not a valid deploy marker" "$work/bad.log" || fail "malformed marker message missing: $(cat "$work/bad.log")"
+grep -q "$marker" "$work/bad.log" || fail "malformed marker message does not name the file"
+rm -f "$marker"
+pass "a malformed marker dies naming the file and the manual fix"
+
+# --- a marker without kind never deletes anything ----------------------------
+jq -n --arg sha "$sha_i" '{sha: $sha}' >"$marker"
+deploy "$sha_j" >"$work/nokind.log" 2>&1 || fail "deploy with a kind-less marker failed: $(cat "$work/nokind.log")"
+[ -d "$base/releases/$sha_i" ] || fail "a kind-less marker caused a release to be deleted"
+pass "a marker without kind is recovered but deletes nothing"
+
 echo "all release-crash tests passed"
