@@ -13,7 +13,7 @@
 #
 # Usage:
 #   rollback.sh --stack prod --base /opt/canonry/prod [--to SHA] \
-#     [--port 5196] [--timeout 60] [--interval 3] [--deployed-by STRING]
+#     [--app web|landing] [--port 5196] [--timeout 60] [--interval 3] [--deployed-by STRING]
 #
 # Without --to, rolls back to DEPLOYED.json's previous_release.
 set -euo pipefail
@@ -21,7 +21,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 # shellcheck source=./lib.sh
 . ./lib.sh
 
-stack="" base="" to="" port=5196 timeout=60 interval=3 deployed_by="manual-rollback"
+stack="" base="" to="" app=web port=5196 timeout=60 interval=3 deployed_by="manual-rollback"
 
 while [ $# -gt 0 ]; do
 	case "$1" in
@@ -31,6 +31,10 @@ while [ $# -gt 0 ]; do
 		;;
 	--base)
 		base="$2"
+		shift 2
+		;;
+	--app)
+		app="$2"
 		shift 2
 		;;
 	--to)
@@ -62,7 +66,7 @@ require_cmd docker jq curl
 
 # An earlier run killed mid-flip is put right first, so DEPLOYED.json and
 # `current` agree again before this rollback reads either.
-recover_from_crashed_deploy "$base" "$stack" "$port" "$timeout" "$interval" "$deployed_by"
+recover_from_crashed_deploy "$base" "$stack" "$port" "$timeout" "$interval" "$deployed_by" "$app"
 
 deployed_json="$base/DEPLOYED.json"
 from_release="$(current_release "$base" || true)"
@@ -79,7 +83,8 @@ target_dir="$(release_dir "$base" "$to")"
 
 target_version=$(grep -m1 '^APP_VERSION=' "$target_dir/.env" | cut -d= -f2-)
 target_commit=$(grep -m1 '^APP_COMMIT=' "$target_dir/.env" | cut -d= -f2-)
-target_image=$(grep -m1 '^WEB_IMAGE=' "$target_dir/.env" | cut -d= -f2-)
+image_var="$(app_image_var "$app")"
+target_image=$(grep -m1 "^${image_var}=" "$target_dir/.env" | cut -d= -f2-)
 
 # Same crash safety as release.sh: dying between the flip and the gate leaves a
 # marker the next run recovers from.
@@ -87,7 +92,7 @@ write_deploy_marker "$(deploy_marker "$base")" "$stack" "$to" "$target_version" 
 
 log "rolling back stack $stack from ${from_release:-<none>} to $to ($target_version)"
 atomic_symlink "releases/$to" "$base/current"
-compose_cmd "$stack" "$base/current" up -d --remove-orphans
+compose_cmd "$app" "$stack" "$base/current" up -d --remove-orphans
 
 url="http://127.0.0.1:${port}/healthz"
 if poll_health "$url" "$target_version" "$target_commit" "$timeout" "$interval"; then

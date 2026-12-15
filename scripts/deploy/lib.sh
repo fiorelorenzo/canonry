@@ -139,17 +139,44 @@ unlock_release() {
 	find "$dir" -type f -exec chmod u+w {} +
 }
 
+# --- apps -----------------------------------------------------------------
+# Two apps ship through these scripts, each with its own compose project, its own
+# image variable in its compose file and its own base directory. `web` is the product
+# (docker/deploy/compose.deploy.yml), `landing` is apps/landing's own stack
+# (apps/landing/docker/deploy/compose.deploy.yml). scripts/deploy/apps.json is the
+# workflow's view of the same two; these two functions are the scripts' view, and the
+# only place that knows the naming.
+
+# app_project_name APP STACK -> the compose project name
+app_project_name() {
+	case "$1" in
+	web) printf 'canonry-%s' "$2" ;;
+	landing) printf 'canonry-landing-%s' "$2" ;;
+	*) die "unknown app: $1 (expected web or landing)" ;;
+	esac
+}
+
+# app_image_var APP -> the variable the app's compose file reads its image from
+app_image_var() {
+	case "$1" in
+	web) printf 'WEB_IMAGE' ;;
+	landing) printf 'LANDING_IMAGE' ;;
+	*) die "unknown app: $1 (expected web or landing)" ;;
+	esac
+}
+
 # --- compose ------------------------------------------------------------
 # Every deploy/rollback invocation of compose goes through this one function
 # so the project name (hence the postgres/qdrant volume names) stays stable
 # across releases, while the compose file and its .env come from whichever
 # release directory is passed in.
 compose_cmd() {
-	stack="$1"
-	release="$2"
-	shift 2
+	app="$1"
+	stack="$2"
+	release="$3"
+	shift 3
 	docker compose \
-		--project-name "canonry-${stack}" \
+		--project-name "$(app_project_name "$app" "$stack")" \
 		--project-directory "$release" \
 		-f "$release/compose.yml" \
 		"$@"
@@ -306,16 +333,16 @@ discard_unverified_release() {
 	fi
 }
 
-# recover_from_crashed_deploy BASE STACK PORT TIMEOUT INTERVAL DEPLOYED_BY
+# recover_from_crashed_deploy BASE STACK PORT TIMEOUT INTERVAL DEPLOYED_BY [APP]
 # A no-op unless a marker from an unfinished run is present. Otherwise flips back
 # to the release DEPLOYED.json last confirmed, recreates the containers, and only
 # clears the marker once that release answers its own health gate. A recovery that
 # fails the gate leaves the marker in place and exits non-zero, so the next run
 # tries again instead of building on an unverified host.
 recover_from_crashed_deploy() {
-	local base stack port timeout interval deployed_by
+	local base stack port timeout interval deployed_by app
 	local marker target kind deployed_json last_good last_good_version last_good_commit last_good_image last_good_previous
-	base="$1" stack="$2" port="$3" timeout="$4" interval="$5" deployed_by="$6"
+	base="$1" stack="$2" port="$3" timeout="$4" interval="$5" deployed_by="$6" app="${7:-web}"
 	marker="$(deploy_marker "$base")"
 	[ -f "$marker" ] || return 0
 
@@ -345,7 +372,7 @@ recover_from_crashed_deploy() {
 
 	log "recovering stack $stack to last confirmed release $last_good ($last_good_version)"
 	atomic_symlink "releases/$last_good" "$base/current"
-	compose_cmd "$stack" "$base/current" up -d --remove-orphans || log "recovery compose up failed -- inspect $base manually"
+	compose_cmd "$app" "$stack" "$base/current" up -d --remove-orphans || log "recovery compose up failed -- inspect $base manually"
 
 	if poll_health "http://127.0.0.1:${port}/healthz" "$last_good_version" "$last_good_commit" "$timeout" "$interval" >/dev/null; then
 		log "recovery complete: stack $stack confirmed serving $last_good ($last_good_version)"

@@ -1,0 +1,31 @@
+{
+	"apps": {
+		"web": {
+			"package": "web",
+			"image": "canonry-web",
+			"dockerfile": "docker/Dockerfile",
+			"baseDir": "canonry",
+			"ports": { "preview": 5296, "prod": 5196 },
+			"previewHealthz": "https://preview.canonry.io/healthz",
+			"paths": ["docker/Dockerfile", "docker/deploy/compose.deploy.yml"]
+		},
+		"landing": {
+			"package": "landing",
+			"image": "canonry-landing",
+			"dockerfile": "apps/landing/docker/Dockerfile",
+			"baseDir": "canonry-landing",
+			"ports": { "preview": 5295 },
+			"previewHealthz": "https://landing-preview.canonry.io/healthz",
+			"paths": []
+		}
+	},
+	"global": [
+		".dockerignore",
+		".node-version",
+		".npmrc",
+		"package.json",
+		"pnpm-lock.yaml",
+		"pnpm-workspace.yaml",
+		"tsconfig.base.json"
+	]
+}

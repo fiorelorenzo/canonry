@@ -4,8 +4,23 @@
 # served version actually matching what was built, and keep releases
 # immutable so a rollback is a symlink flip plus a container recreate.
 #
-#   main, once CI is green  ->  preview
-#   a vX.Y.Z tag            ->  prod
+#   main, once CI is green  ->  preview, for the apps that merge affected
+#   a vX.Y.Z tag            ->  prod (the product, `web`)
+#
+# Two apps ship from this repository, `web` and `landing` (scripts/deploy/apps.json),
+# each to its own stack directory with its own preview URL (LOR-1327). Which of them a
+# green main deploys is decided by scripts/deploy/affected-apps.py: the apps whose build
+# inputs (their own package, the workspace packages they depend on, their Dockerfile and
+# compose file, the lockfile) changed since the commit their own preview serves on
+# /healthz. A docs-only or CI-only merge deploys nothing, apps/landing deploys the
+# landing alone, and a package both use deploys both. An app whose preview does not
+# answer, or reports no commit this checkout knows, is deployed rather than guessed at.
+# The landing has no prod stack from here yet (LOR-1328); its prod is still the old
+# repository's.
+#
+# One app is one run of the reusable deploy-app.yml (build the image, then release it
+# through scripts/deploy/release.sh), so two affected apps build and deploy side by side
+# and one failing does not cancel the other.
 #
 # `preview` hangs off `workflow_run` rather than off `push: branches: [main]` on
 # purpose. The gate below refuses a commit whose CI run is not a *completed*
@@ -32,6 +47,11 @@ on:
         type: choice
         options: [prod, preview]
         default: prod
+      app:
+        description: App to deploy (a dispatch always deploys the one you pick; landing has no prod stack yet)
+        type: choice
+        options: [web, landing]
+        default: web
       ref:
         description: Tag or sha to deploy (defaults to the ref this run was triggered on)
         required: false
@@ -46,17 +66,18 @@ on:
 # superseded, and enough traffic from this box that the runner started failing to download
 # its own actions with a 429. Superseding them is the correct behaviour there. A `prod` tag
 # or a manual dispatch is a deliberate release, so it is never cancelled by a later one.
+#
+# A dispatch for the landing has its own group, so rehearsing it never queues behind or
+# replaces a pending deploy of the product's stack of the same name (GitHub keeps one
+# pending run per group, whatever `cancel-in-progress` says).
 concurrency:
-  group: deploy-${{ github.event_name == 'workflow_run' && 'preview' || (inputs.stack || 'prod') }}
+  group: deploy-${{ github.event_name == 'workflow_run' && 'preview' || format('{0}{1}', inputs.stack || 'prod', inputs.app == 'landing' && '-landing' || '') }}
   cancel-in-progress: ${{ github.event_name == 'workflow_run' }}
-
-env:
-  REGISTRY: ghcr.io
-  IMAGE_NAME: ${{ github.repository_owner }}/canonry-web
 
 jobs:
   # Refuses to go any further unless the exact commit being deployed has a
-  # completed, successful run of ci.yml, and decides which stack this run is for.
+  # completed, successful run of ci.yml, and decides which stack and which apps this
+  # run is for.
   # The check is not redundant with ci.yml's own branch-protection role: a tag can
   # be pushed at any commit, including one CI never saw. On the `workflow_run`
   # path the trigger already is a finished CI run, and the check still runs
@@ -65,7 +86,7 @@ jobs:
   # The two paths do ask for different strictness, though, which they say with
   # `--require` below (issue #712).
   verify-ci:
-    name: Resolve the target stack and refuse a commit without a green CI run
+    name: Resolve the target stack and apps and refuse a commit without a green CI run
     # A failed or cancelled CI run also completes, and `workflow_run` fires on any
     # completion, so this is the one guard that keeps a red main off preview.
     if: >-
@@ -79,6 +100,8 @@ jobs:
       sha: ${{ steps.resolve.outputs.sha }}
       version: ${{ steps.resolve.outputs.version }}
       stack: ${{ steps.resolve.outputs.stack }}
+      # A JSON array of app ids, `[]` when the merge affected neither.
+      apps: ${{ steps.resolve.outputs.apps }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -89,7 +112,7 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
 
-      - name: Resolve the stack, the commit and the version string
+      - name: Resolve the stack, the apps, the commit and the version string
         id: resolve
         run: |
           if [ -n "${{ inputs.stack }}" ]; then
@@ -111,12 +134,38 @@ jobs:
           *) version=$(git describe --tags --always "$sha") ;;
           esac
 
+          # Which apps. A tag is the product's release and a dispatch is a person naming
+          # what they want, so neither is second-guessed; only a green main is filtered.
+          if [ "${{ github.event_name }}" = "workflow_run" ]; then
+            # Each app's preview says which commit it serves. Unreachable or silent is an
+            # empty value, which affected-apps.py reads as "unknown, deploy it".
+            set --
+            for app in $(jq -r '.apps | keys[]' scripts/deploy/apps.json); do
+              url=$(jq -r --arg app "$app" '.apps[$app].previewHealthz' scripts/deploy/apps.json)
+              live=$(curl -fsS --max-time 10 --retry 2 "$url" 2>/dev/null | jq -r '.commit // empty' 2>/dev/null || true)
+              echo "$app preview serves '${live:-unknown}'"
+              set -- "$@" --live "$app=$live"
+            done
+            resolved=$(scripts/deploy/affected-apps.py --head "$sha" "$@")
+            echo "$resolved" | jq -r '.reasons | to_entries[] | "  \(.key) \(.value)"'
+            apps=$(echo "$resolved" | jq -c '.apps')
+          elif [ -n "${{ inputs.app }}" ]; then
+            if [ "$stack" = prod ] && [ "${{ inputs.app }}" = landing ]; then
+              echo "::error::the landing has no prod stack in this repository yet (LOR-1328); its prod still ships from the old repository"
+              exit 1
+            fi
+            apps='["${{ inputs.app }}"]'
+          else
+            apps='["web"]'
+          fi
+
           {
             echo "stack=$stack"
             echo "sha=$sha"
             echo "version=$version"
+            echo "apps=$apps"
           } >> "$GITHUB_OUTPUT"
-          echo "deploying $version ($sha) to $stack"
+          echo "deploying $version ($sha) to $stack: $apps"
 
       - name: Verify CI is a completed success for that commit
         env:
@@ -141,120 +190,30 @@ jobs:
             --sha "${{ steps.resolve.outputs.sha }}" \
             --workflow ci.yml "$@"
 
-  # Builds the runtime image once and pushes it to GHCR tagged with both the
-  # release version and the commit sha. The self-hosted deploy job below
-  # pulls this exact image by digest -- it never rebuilds on prodbox.
-  build:
-    name: Build and push the runtime image
-    runs-on: ubuntu-latest
+  # One run of deploy-app.yml per affected app: build its image once, push it to GHCR
+  # tagged with both the release version and the commit sha, then release it on prodbox
+  # by digest. Nothing is rebuilt on prodbox, and nothing runs at all when the merge
+  # affected neither app (`apps` is `[]`), which is the whole point: a docs-only merge
+  # restarts nothing.
+  #
+  # `fail-fast: false` because the two apps are independent stacks: the landing's image
+  # failing to build says nothing about whether the product's can ship.
+  apps:
+    name: ${{ matrix.app }} to ${{ needs.verify-ci.outputs.stack }}
     needs: verify-ci
+    if: needs.verify-ci.outputs.apps != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(needs.verify-ci.outputs.apps) }}
+    # A caller's permissions cap the called workflow's, so the build job's `packages: write`
+    # has to be granted here.
     permissions:
       contents: read
       packages: write
-    outputs:
-      image: ${{ steps.image.outputs.ref }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.verify-ci.outputs.sha }}
-
-      - name: Log in to GHCR
-        uses: docker/login-action@v3
-        with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ github.token }}
-
-      - name: Set up Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Build and push
-        id: push
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: docker/Dockerfile
-          push: true
-          build-args: |
-            APP_VERSION=${{ needs.verify-ci.outputs.version }}
-            APP_COMMIT=${{ needs.verify-ci.outputs.sha }}
-          tags: |
-            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ needs.verify-ci.outputs.version }}
-            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ needs.verify-ci.outputs.sha }}
-
-      - name: Pin the deploy reference to this build's digest
-        id: image
-        run: echo "ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.push.outputs.digest }}" >> "$GITHUB_OUTPUT"
-
-  # Runs on prodbox itself. releases/<sha> is written once and never
-  # touched again; the health gate compares what /healthz actually serves
-  # against this exact build, and a failed gate rolls back automatically.
-  deploy:
-    name: Deploy to prodbox and gate on the served version
-    runs-on: [self-hosted, prodbox]
-    needs: [verify-ci, build]
-    # Every stack decision comes from verify-ci's `resolve` step, so there is one
-    # place that answers "which stack is this run for" rather than the same
-    # `inputs.stack || 'prod'` expression repeated in four places and one of them
-    # wrong the first time somebody adds a trigger.
-    environment: ${{ needs.verify-ci.outputs.stack == 'preview' && 'preview' || 'production' }}
-    steps:
-      # Deliberately not actions/checkout (issue #222). This job runs on prodbox, where the
-      # runner downloads a marketplace action unauthenticated from codeload.github.com on
-      # every single run, from an IP that also serves loombox's runner: three deploys in a
-      # row died in `Set up job` with a 429 before reaching a line of deploy code. All this
-      # step actually needs is `scripts/deploy/` and `docker/deploy/` at the deployed sha,
-      # which git fetches directly, and canonry is public so it needs no credential to do
-      # it.
-      #
-      # Full history, not a shallow `--depth 1`: release.sh's supersede gate (issue #228)
-      # runs `git merge-base --is-ancestor` against whatever release is currently live for
-      # the stack, which can be any number of commits behind this one, and a shallow clone
-      # would make that check fail outright (missing commit objects) rather than answer it.
-      # `rm -rf .git` first rather than reusing whatever the previous run left behind, so
-      # this is a full, non-shallow history every time regardless of prior runs -- the repo
-      # is small enough that this costs nothing on every deploy.
-      - name: Check out the deploy scripts at this commit
-        run: |
-          rm -rf .git
-          git init -q .
-          git remote add origin "${{ github.server_url }}/${{ github.repository }}.git"
-          git fetch -q origin "${{ needs.verify-ci.outputs.sha }}"
-          git checkout -q --force FETCH_HEAD
-          git clean -qfd
-          test -x scripts/deploy/release.sh
-          test -f docker/deploy/compose.deploy.yml
-          echo "checked out $(git rev-parse HEAD)"
-
-      - name: Release
-        run: |
-          stack="${{ needs.verify-ci.outputs.stack }}"
-          if [ "$stack" = "preview" ]; then port=5296; else port=5196; fi
-          base="${{ vars.DEPLOY_BASE_DIR || '/opt/canonry' }}/$stack"
-
-          scripts/deploy/release.sh \
-            --stack "$stack" \
-            --base "$base" \
-            --sha "${{ needs.verify-ci.outputs.sha }}" \
-            --version "${{ needs.verify-ci.outputs.version }}" \
-            --image "${{ needs.build.outputs.image }}" \
-            --port "$port" \
-            --deployed-by "github-actions ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-
-      - name: Summary
-        if: always()
-        run: |
-          stack="${{ needs.verify-ci.outputs.stack }}"
-          base="${{ vars.DEPLOY_BASE_DIR || '/opt/canonry' }}/$stack"
-          {
-            echo "### Deploy to $stack"
-            echo
-            if [ -f "$base/DEPLOYED.json" ]; then
-              echo '```json'
-              cat "$base/DEPLOYED.json"
-              echo '```'
-            else
-              echo "no $base/DEPLOYED.json found"
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
+    uses: ./.github/workflows/deploy-app.yml
+    with:
+      app: ${{ matrix.app }}
+      stack: ${{ needs.verify-ci.outputs.stack }}
+      sha: ${{ needs.verify-ci.outputs.sha }}
+      version: ${{ needs.verify-ci.outputs.version }}

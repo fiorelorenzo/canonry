@@ -115,6 +115,10 @@ jobs:
               - 'scripts/**'
               - 'docker/deploy/compose.deploy.yml'
               - '.env.example'
+              # test-affected-apps.sh reads the real workspace graph (LOR-1327).
+              - 'apps/*/package.json'
+              - 'packages/*/package.json'
+              - 'pnpm-workspace.yaml'
             deps:
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
@@ -455,6 +459,13 @@ jobs:
       # Compares two lists of names, so it needs no docker, no secrets and no network.
       - name: Check the deployed environment carries what .env.example promises
         run: scripts/deploy/test-deploy-env.sh
+
+      # LOR-1327: preview deploys only the apps whose build inputs changed since the commit
+      # their own preview serves. Fixture commits in a throwaway repo, plus the real
+      # workspace graph for the one fact the card states outright (@canonry/tokens reaches
+      # both apps), so it needs no network and no pnpm install.
+      - name: Preview deploys only the apps a merge affects
+        run: scripts/deploy/test-affected-apps.sh
 
   # The workflow kit's copy here matches its manifest, and a pull request's title and body
   # follow .github/workflow.json (LOR-740). pr_lint reads the PR from the API, not from the

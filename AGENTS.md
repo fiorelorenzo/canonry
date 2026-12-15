@@ -382,8 +382,11 @@ gh api repos/fiorelorenzo/canonry \
   --jq '{squash: .allow_squash_merge, merge: .allow_merge_commit, rebase: .allow_rebase_merge, delete: .delete_branch_on_merge}'
 ```
 
-A green CI run on `main` deploys preview through `deploy.yml`, so whatever lands there
-reaches a real stack a few minutes later. Merging a wave one PR at a time queues one preview
+A green CI run on `main` deploys preview through `deploy.yml`, for the apps the merge
+affected (`scripts/deploy/affected-apps.py`; `docs/deploy.md`, "Which apps a merge
+deploys"): `apps/landing` reaches `landing-preview.canonry.io`, `apps/web` reaches
+`preview.canonry.io`, a shared package reaches both and a docs-only merge reaches neither,
+so whatever lands there reaches a real stack a few minutes later. Merging a wave one PR at a time queues one preview
 deploy per merge, and `deploy.yml`'s concurrency group cancels the superseded ones, which is
 expected rather than a failure to chase: 77 of the 265 preview deploys so far concluded
 `cancelled`, 8 of them on 2026-08-24 alone, so the group does do what this file has always
@@ -736,7 +739,7 @@ It stays MIT, with its own `LICENSE` inside the directory, while the rest of the
 
 It has its own Postgres, separate from the product's, holding the real waitlist signups. That is personal data: never reset, drop or migrate it away, and never point a test at it. `pnpm test` never touches Postgres (the waitlist tests pass a fake client). Migrations are plain SQL in `apps/landing/migrations` and are applied by hand with `pnpm --filter landing migrate` (`scripts/migrate.mjs`, against `DATABASE_URL`); nothing in compose or the deploy runs them yet (LOR-1333 will), so a new migration has to be applied to prod manually. Run the local stack with `docker compose -f apps/landing/docker/compose.yml up -d --build`: its project name (`canonry-landing-dev`) and its ports (55195 for Postgres, 5195 for the app) are hardcoded, so two worktrees running it at once reattach to the same containers. Run it in one worktree at a time.
 
-The landing still builds and deploys from the old repository's tooling (`apps/landing/docker`, `apps/landing/scripts/deploy`, which assume a standalone repo) until LOR-1328 moves that here. It listens on `127.0.0.1:5195` on prodbox behind Caddy, with `ORIGIN=https://canonry.io`; 5196 and 5296 are the product's own prod and preview web. Its design tokens are `@canonry/tokens`, imported from `src/routes/layout.css`, so they are the product's by construction (LOR-1326). Its Dockerfile in `apps/landing/docker` was written for a standalone repo with no workspace dependency, which is no longer true; LOR-1328 has to account for `packages/tokens` when it rewrites that build.
+Its prod still builds and deploys from the old repository's tooling (`apps/landing/scripts/deploy`, which assumes a standalone repo) until LOR-1328 moves that here. It listens on `127.0.0.1:5195` on prodbox behind Caddy, with `ORIGIN=https://canonry.io`; 5196 and 5296 are the product's own prod and preview web. Its preview stack ships from this repository through `deploy.yml` (LOR-1327): `https://landing-preview.canonry.io`, `/opt/apps/canonry-landing/preview`, `127.0.0.1:5295` with its Postgres on `5439`, an empty database of its own and no mail keys; the stack is described in `docs/deploy.md`. Its design tokens are `@canonry/tokens`, imported from `src/routes/layout.css`, so they are the product's by construction (LOR-1326). Its Dockerfile in `apps/landing/docker` was written for a standalone repo with no workspace dependency, which is no longer true; LOR-1328 has to account for `packages/tokens` when it rewrites that build.
 
 ## Licence and contributions
 
