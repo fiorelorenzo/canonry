@@ -243,4 +243,33 @@ FAKE_MAIL=true deploy "$sha_mailok" v-mailok >"$deploy_log" 2>&1 \
 [ "$(deployed_field status)" = "healthy" ] || fail "DEPLOYED.json.status is not healthy for the mail=true release"
 pass "a release whose /healthz reports mail=true is unaffected by the new check"
 
+# --- 8. the landing is a second app on the same scripts (LOR-1327) ----------
+# Its compose file reads LANDING_IMAGE and its project is canonry-landing-<stack>; a
+# release that wrote WEB_IMAGE, or ran compose under the web's project name, would bring
+# up a landing with no image, or one that shares volumes with the product's stack.
+landing_base="$work/landing-base"
+mkdir -p "$landing_base/shared"
+cp "$stack_base/shared/secrets.env" "$landing_base/shared/secrets.env"
+: >"$docker_log"
+FAKE_BASE="$landing_base" "$repo/scripts/deploy/release.sh" --stack preview --app landing --base "$landing_base" --sha "$sha_live" \
+	--version v-landing-1 --image "fake/canonry-landing:1" --compose-src "$compose_src" --port 19999 --timeout 5 \
+	--interval 1 --deployed-by test-harness >"$work/deploy-landing.log" 2>&1 \
+	|| fail "a landing release failed: $(cat "$work/deploy-landing.log")"
+grep -q '^LANDING_IMAGE=fake/canonry-landing:1$' "$landing_base/current/.env" \
+	|| fail "the landing release's .env has no LANDING_IMAGE"
+! grep -q '^WEB_IMAGE=' "$landing_base/current/.env" || fail "the landing release's .env carries the web's image variable"
+grep -q -- '--project-name canonry-landing-preview ' "$docker_log" \
+	|| fail "compose did not run under the project canonry-landing-preview: $(cat "$docker_log")"
+! grep -q -- '--project-name canonry-preview ' "$docker_log" || fail "the landing release ran compose under the web's project name"
+FAKE_BASE="$landing_base" "$repo/scripts/deploy/release.sh" --stack preview --app landing --base "$landing_base" --sha "$sha_mailok" \
+	--version v-landing-2 --image "fake/canonry-landing:2" --compose-src "$compose_src" --port 19999 --timeout 5 \
+	--interval 1 --deployed-by test-harness >"$work/deploy-landing2.log" 2>&1 \
+	|| fail "a second landing release failed: $(cat "$work/deploy-landing2.log")"
+FAKE_BASE="$landing_base" "$rollback" --stack preview --app landing --base "$landing_base" --port 19999 --timeout 5 \
+	--interval 1 >"$work/rollback-landing.log" 2>&1 \
+	|| fail "a landing rollback failed: $(cat "$work/rollback-landing.log")"
+[ "$(jq -r .image "$landing_base/DEPLOYED.json")" = "fake/canonry-landing:1" ] \
+	|| fail "the landing rollback did not read LANDING_IMAGE back from the release it rolled back to"
+pass "--app landing writes LANDING_IMAGE, runs under canonry-landing-<stack> and rolls back to its own image"
+
 echo "all release-supersede tests passed"

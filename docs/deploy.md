@@ -27,6 +27,10 @@ reflects whatever is actually live. `scripts/deploy/prune-releases.sh` keeps
 the 5 most recent releases (plus whatever `current` points at, even if
 older).
 
+That paragraph is the product. The landing (`apps/landing`) is a second app on the same
+scripts and has a `preview` stack of its own, described below; its `prod` still ships from
+the old repository until LOR-1328.
+
 Two independent stacks live on prodbox, `prod` and `preview`, each its own
 directory under `/opt/apps/canonry/<stack>`, its own Postgres, its own Qdrant, its
 own secrets file, never sharing a compose project. The one thing the two secrets
@@ -216,15 +220,108 @@ that run, files execute once.
 image's own migrate against an empty Postgres of its own (expects 3 applied, then 0),
 boots the image, checks `/healthz` for the built version and `db: true`, and drives the
 waitlist form (a failed send still records the signup, HTTP 400 with `mail_failed`). It runs
-as preflight's `landing-docker-boot` and in ci.yml's main-only `docker-boot` job. Deploying
-this image from this repo is LOR-1328.
+as preflight's `landing-docker-boot` and in ci.yml's main-only `docker-boot` job. The
+landing's preview ships from this repo (next section); its prod still ships from the old
+repository until LOR-1328.
+
+## The landing preview stack (LOR-1327)
+
+`https://landing-preview.canonry.io` is the landing's own non-prod stack, the counterpart
+of `preview.canonry.io` for the product. It exists so a landing change can be seen running
+before the prod move in LOR-1328, and so a merge that touches the landing reaches a real
+stack without touching `canonry.io`.
+
+| What | Value |
+| --- | --- |
+| Directory | `/opt/apps/canonry-landing/preview` (`shared/secrets.env`, `releases/<sha>`, `current`, `DEPLOYED.json`) |
+| Compose project | `canonry-landing-preview` (containers `canonry-landing-preview-{landing,postgres}-1`, volume `canonry-landing-preview_pgdata`) |
+| Ports (loopback only) | landing `127.0.0.1:5295`, its Postgres `127.0.0.1:5439`. Prod's are 5195 and 5438. 5296 and 5196 are the product's web |
+| Database | its own Postgres container and volume, **empty**: `migrate` creates the schema on the first deploy, and nothing is ever copied from prod's signups |
+| Mail | `RESEND_API_KEY` and `MAIL_FROM` are empty on purpose, so this stack records a signup and can never send a mail. A valid email in its form answers `mail_failed` (HTTP 400) after writing the row to the preview database |
+| `ORIGIN` | `https://landing-preview.canonry.io` |
+| Caddy | the `landing-preview.canonry.io` block in `/etc/caddy/Caddyfile`, importing `/etc/caddy/upstreams/canonry-landing-preview.conf` (`reverse_proxy 127.0.0.1:5295`), with `encode zstd gzip` and `X-Robots-Tag: noindex, nofollow` |
+| DNS | Cloudflare, zone `canonry.io`: `A landing-preview -> 152.53.44.195`, DNS only, same as `preview` |
+| Backups | none: the database is a rehearsal one and is rebuilt by the migrations. Add `canonry-backup-postgres@landing-preview` only if it ever holds something worth keeping |
+
+It was installed the way "One-time setup on prodbox" above describes a new stack: the
+directory and `shared/` created by hand, `secrets.env` written by hand from
+`apps/landing/docker/deploy/secrets.env.example` with a freshly generated URL-safe
+`POSTGRES_PASSWORD` (the same value in `DATABASE_URL`; never prod's), the Caddy block added
+after a `Caddyfile.bak.<epoch>` backup and a `caddy validate`, and the first release made
+by `release.sh --app landing` through the workflow. Nothing under
+`/opt/apps/canonry-landing/prod` is read or written by it.
+
+The shared scripts take `--app web|landing` (default `web`): `release.sh` and
+`rollback.sh` then use the landing's compose file
+(`apps/landing/docker/deploy/compose.deploy.yml`), write `LANDING_IMAGE` instead of
+`WEB_IMAGE` into the release's `.env`, and run compose under
+`canonry-landing-<stack>`. Rolling the landing preview back by hand:
+
+```
+scripts/deploy/rollback.sh --app landing --stack preview \
+  --base /opt/apps/canonry-landing/preview --port 5295
+```
+
+### Which apps a merge deploys
+
+`deploy.yml` no longer deploys the product to preview on every green `main`. Its
+`verify-ci` job asks `scripts/deploy/affected-apps.py` which of the two apps in
+`scripts/deploy/apps.json` have build inputs that changed since the commit **their own
+preview** reports on `/healthz` (`commit`), and only those go through
+`.github/workflows/deploy-app.yml`, one run each, side by side:
+
+- A file counts when it is in the app's own package, in a workspace package the app depends
+  on (the `workspace:` dependency graph, transitively), in the app's build files outside a
+  package (the product's `docker/Dockerfile` and `docker/deploy/compose.deploy.yml`), or in
+  a file every build resolves from (`pnpm-lock.yaml`, the root `package.json`,
+  `pnpm-workspace.yaml`, `.node-version`, `.npmrc`, `tsconfig.base.json`, `.dockerignore`).
+- So `apps/landing/**` deploys the landing only, `apps/web/**` the product only, a package
+  both use (`packages/tokens`) both, a package neither reaches (`packages/bench`) neither,
+  and docs, workflows and `scripts/` nothing. A lockfile change deploys both, on purpose:
+  reading its importers would be a finer answer, and a redundant preview deploy costs
+  minutes where a missed one costs a stale preview nobody notices.
+- The baseline is per app and read from the running stack, not from the previous commit, so
+  a preview that missed an earlier merge (a cancelled CI run, a failed deploy) is caught up
+  by the next merge whatever it touched. A preview that does not answer, or answers with no
+  commit this checkout has, is deployed: an unknown baseline is never read as "unchanged".
+  The first merge after this landed therefore deploys the landing to a stack that has
+  never run.
+- A tag still deploys the product to prod and nothing else. A manual dispatch deploys the
+  one app its `app` input names to the `stack` input (`web` by default) without asking the
+  resolver; `app: landing` with `stack: prod` is refused until LOR-1328.
+- A dispatch can name a `ref` older than this change, such as a tag to rehearse on preview,
+  and it deploys the product exactly as main did. `deploy-app.yml` reads `apps.json` (image
+  names, ports, directories) from the workflow run's own commit, because an old ref has
+  none, and passes `--app` to `release.sh` only when the ref's copy has it; the source, the
+  Dockerfile and the scripts that run are still the ref's. The landing cannot be deployed
+  from a ref that predates multi-app deploys, and the run says so.
+- The deploy scripts count, because they ship: `release.sh` copies `scripts/deploy` into
+  every `releases/<sha>`, and the backup units and restore rehearsals run from
+  `current/scripts/deploy`, so a merge that only edits `lib.sh` or `backup-postgres.sh` still
+  refreshes both previews. What does not count is what nothing running reads: the
+  `test-*` scripts, `fixtures/`, `affected-apps.py` and `apps.json` (the `shipped` entry of
+  `apps.json` lists the exclusions). The workflows themselves, `ci.yml` and `deploy*.yml`,
+  are not an input either.
+
+`scripts/deploy/test-affected-apps.sh` pins this with fixture commits and runs in ci.yml's
+`deploy-scripts` job and in preflight. A new app is one entry in `apps.json` (package,
+image name, Dockerfile, stack ports, the directory under `/opt/apps`, its preview
+`/healthz`) plus a branch in `lib.sh`'s `app_project_name` and `app_image_var`.
+
+The landing image is pushed to `ghcr.io/fiorelorenzo/canonry-landing`, the public package
+the old repository's releases already live in. A package grants write access per
+repository, and the first push from this one was refused with `denied: permission_denied:
+write_package` until `fiorelorenzo/canonry` was added to the package's "Manage Actions
+access" with the Write role (done 2026-12-15). Prodbox pulls it without a login because the
+package is public; keep it that way.
 
 ## Triggering a deploy
 
 Two triggers, one per stack, and neither needs a human on the box:
 
 ```
-# preview: merge to main. CI runs, and preview deploys when CI goes green.
+# preview: merge to main. CI runs, and preview deploys when CI goes green, for the
+# apps that merge affected (see "Which apps a merge deploys").
 git push origin main
 
 # prod: a tag.
@@ -247,11 +344,15 @@ seven commits past the last release, at that commit. That is the number to quote
 when somebody asks what preview is running.
 
 To redeploy an already-green commit, or to put a tag on `preview` before it goes
-to prod, use the workflow's manual dispatch with the `stack` input and optionally
-a `ref`. Dispatch beats both defaults, so `stack: preview` with `ref: v1.2.3` is
-how a release gets rehearsed on preview first.
+to prod, use the workflow's manual dispatch with the `stack` input, the `app` input
+(`web` or `landing`) and optionally a `ref`. Dispatch beats both defaults, so `stack:
+preview` with `ref: v1.2.3` is how a release gets rehearsed on preview first. A dispatch
+is for a commit CI has already judged: the CI gate looks for a completed run of `ci.yml`
+for that exact sha, and for a branch commit that run is `gh workflow run ci.yml --ref
+<branch>`.
 
-Deploys are serialised per stack (`concurrency`, queued rather than cancelled): a
+Deploys are serialised per stack (`concurrency`; a preview wave is cancelled and a prod
+or dispatch run is queued): a
 release is a symlink flip plus a container recreate on a real box, so two
 overlapping runs against one stack is the single thing that can leave it half
 moved. Two merges to main in quick succession deploy in order.

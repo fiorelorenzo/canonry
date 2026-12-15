@@ -1,0 +1,206 @@
+# Builds one app's runtime image and releases it to one stack (LOR-1327). Called by
+# deploy.yml once per app that a run has to ship; deploy.yml is where the triggers, the
+# stack choice, the CI gate and the affected-app resolution live, and this file is the part
+# that is the same for every app: build once on a GitHub-hosted runner, deploy on the
+# self-hosted runner that lives on prodbox itself by digest, gate on the served version
+# matching what was built, keep releases immutable.
+#
+# What differs per app (image name, Dockerfile, ports, stack directory) is read from
+# scripts/deploy/apps.json, the same file affected-apps.py reads, so adding an app is one
+# entry there and not an edit here.
+#
+# Two commits are in play and they are not the same one. The commit being DEPLOYED
+# (`inputs.sha`) supplies the source, the Dockerfile and the deploy scripts that run, exactly
+# as it always did. The commit of THIS WORKFLOW RUN (`github.sha`) supplies apps.json, the
+# table of image names, ports and directories. They differ when somebody dispatches a ref
+# that predates apps.json, such as an old tag to rehearse on preview: that ref has no
+# apps.json and its release.sh has no --app, and it must still deploy the product the way
+# main did. So the settings come from the newer commit, and --app is only passed to a
+# release.sh that has it (the product, the default app, never needs it).
+name: Deploy one app
+
+on:
+  workflow_call:
+    inputs:
+      app:
+        description: App id from scripts/deploy/apps.json (web or landing)
+        type: string
+        required: true
+      stack:
+        description: Target stack (preview or prod)
+        type: string
+        required: true
+      sha:
+        description: The commit to deploy
+        type: string
+        required: true
+      version:
+        description: The version string the health gate expects (a tag, or git describe)
+        type: string
+        required: true
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  # Builds the runtime image once and pushes it to GHCR tagged with both the
+  # release version and the commit sha. The self-hosted deploy job below
+  # pulls this exact image by digest -- it never rebuilds on prodbox.
+  build:
+    name: Build and push the ${{ inputs.app }} image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.image.outputs.ref }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.sha }}
+
+      # The table of apps comes from the workflow's own commit, not from the one being built:
+      # see the header. One fetch by sha, read with `git show`, outside the build context.
+      - name: Read the app's build settings
+        id: app
+        run: |
+          app="${{ inputs.app }}"
+          git fetch -q --depth=1 origin "${{ github.sha }}"
+          git show "${{ github.sha }}:scripts/deploy/apps.json" > "$RUNNER_TEMP/apps.json"
+          jq -e --arg app "$app" '.apps[$app]' "$RUNNER_TEMP/apps.json" >/dev/null \
+            || { echo "::error::no app named $app in scripts/deploy/apps.json"; exit 1; }
+          {
+            echo "image=$(jq -r --arg app "$app" '.apps[$app].image' "$RUNNER_TEMP/apps.json")"
+            echo "dockerfile=$(jq -r --arg app "$app" '.apps[$app].dockerfile' "$RUNNER_TEMP/apps.json")"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push
+        id: push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ steps.app.outputs.dockerfile }}
+          push: true
+          build-args: |
+            APP_VERSION=${{ inputs.version }}
+            APP_COMMIT=${{ inputs.sha }}
+          tags: |
+            ${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ steps.app.outputs.image }}:${{ inputs.version }}
+            ${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ steps.app.outputs.image }}:${{ inputs.sha }}
+
+      - name: Pin the deploy reference to this build's digest
+        id: image
+        run: echo "ref=${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ steps.app.outputs.image }}@${{ steps.push.outputs.digest }}" >> "$GITHUB_OUTPUT"
+
+  # Runs on prodbox itself. releases/<sha> is written once and never
+  # touched again; the health gate compares what /healthz actually serves
+  # against this exact build, and a failed gate rolls back automatically.
+  deploy:
+    name: Deploy ${{ inputs.app }} to prodbox and gate on the served version
+    runs-on: [self-hosted, prodbox]
+    needs: build
+    # The stack decision was made once, in deploy.yml's verify-ci job, and arrives as an
+    # input, so there is one place that answers "which stack is this run for".
+    environment: ${{ inputs.stack == 'preview' && 'preview' || 'production' }}
+    steps:
+      # Deliberately not actions/checkout (issue #222). This job runs on prodbox, where the
+      # runner downloads a marketplace action unauthenticated from codeload.github.com on
+      # every single run, from an IP that also serves loombox's runner: three deploys in a
+      # row died in `Set up job` with a 429 before reaching a line of deploy code. All this
+      # step actually needs is `scripts/deploy/` and the compose files at the deployed sha,
+      # which git fetches directly, and canonry is public so it needs no credential to do
+      # it.
+      #
+      # Full history, not a shallow `--depth 1`: release.sh's supersede gate (issue #228)
+      # runs `git merge-base --is-ancestor` against whatever release is currently live for
+      # the stack, which can be any number of commits behind this one, and a shallow clone
+      # would make that check fail outright (missing commit objects) rather than answer it.
+      # `rm -rf .git` first rather than reusing whatever the previous run left behind, so
+      # this is a full, non-shallow history every time regardless of prior runs -- the repo
+      # is small enough that this costs nothing on every deploy.
+      - name: Check out the deploy scripts at this commit
+        run: |
+          rm -rf .git
+          git init -q .
+          git remote add origin "${{ github.server_url }}/${{ github.repository }}.git"
+          git fetch -q origin "${{ inputs.sha }}" "${{ github.sha }}"
+          git checkout -q --force "${{ inputs.sha }}"
+          git clean -qfd
+          test -x scripts/deploy/release.sh
+          # The table of apps is the workflow's own commit's (see the header), kept outside
+          # the workspace so `git clean` cannot take it.
+          git show "${{ github.sha }}:scripts/deploy/apps.json" > "$RUNNER_TEMP/apps.json"
+          echo "checked out $(git rev-parse HEAD), settings from ${{ github.sha }}"
+
+      - name: Read the app's stack settings
+        id: stack
+        run: |
+          app="${{ inputs.app }}"
+          stack="${{ inputs.stack }}"
+
+          # An app with no port for a stack has no such stack yet: the landing's prod is
+          # still the old repository's (LOR-1328), and refusing here is what keeps a
+          # dispatch from deploying over it.
+          port=$(jq -er --arg app "$app" --arg stack "$stack" '.apps[$app].ports[$stack]' "$RUNNER_TEMP/apps.json") \
+            || { echo "::error::$app has no $stack stack in scripts/deploy/apps.json"; exit 1; }
+
+          # DEPLOY_BASE_DIR names the product's directory (/opt/apps/canonry); every app's
+          # stacks live next to it, under /opt/apps/<baseDir>/<stack>.
+          apps_root=$(dirname "${{ vars.DEPLOY_BASE_DIR || '/opt/canonry' }}")
+          base="$apps_root/$(jq -r --arg app "$app" '.apps[$app].baseDir' "$RUNNER_TEMP/apps.json")/$stack"
+          {
+            echo "port=$port"
+            echo "base=$base"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Release
+        run: |
+          app="${{ inputs.app }}"
+
+          # A release.sh from before apps existed has no --app and only knows the product,
+          # which is what its default has always been. Only the landing needs the flag, and
+          # it cannot be deployed by a commit that predates it.
+          set --
+          if grep -q -- '--app)' scripts/deploy/release.sh; then
+            set -- --app "$app"
+          elif [ "$app" != web ]; then
+            echo "::error::${{ inputs.sha }} predates multi-app deploys, so its release.sh cannot deploy $app"
+            exit 1
+          fi
+
+          scripts/deploy/release.sh \
+            --stack "${{ inputs.stack }}" \
+            "$@" \
+            --base "${{ steps.stack.outputs.base }}" \
+            --sha "${{ inputs.sha }}" \
+            --version "${{ inputs.version }}" \
+            --image "${{ needs.build.outputs.image }}" \
+            --port "${{ steps.stack.outputs.port }}" \
+            --deployed-by "github-actions ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+
+      - name: Summary
+        if: always()
+        run: |
+          base="${{ steps.stack.outputs.base }}"
+          {
+            echo "### Deploy ${{ inputs.app }} to ${{ inputs.stack }}"
+            echo
+            if [ -n "$base" ] && [ -f "$base/DEPLOYED.json" ]; then
+              echo '```json'
+              cat "$base/DEPLOYED.json"
+              echo '```'
+            else
+              echo "no $base/DEPLOYED.json found"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

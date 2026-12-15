@@ -13,14 +13,20 @@
 # (Cloudflare: DNS-only, proxy switch off) rather than orange-clouded, or Caddy cannot
 # complete its own ACME challenge and terminate TLS directly:
 #
-#   canonry.io          A/AAAA  <prodbox IP>   ; prod, grey-clouded
-#   preview.canonry.io   A/AAAA  <prodbox IP>   ; preview, grey-clouded
+#   canonry.io                  A/AAAA  <prodbox IP>   ; prod, grey-clouded
+#   landing-preview.canonry.io  A/AAAA  <prodbox IP>   ; preview, grey-clouded
+#
+# (`preview.canonry.io` is the product's preview, not the landing's.) Live on prodbox the
+# blocks import /etc/caddy/upstreams/canonry-landing-{prod,preview}.conf instead of
+# naming the port, the way every other app there does.
 
 canonry.io {
 	reverse_proxy 127.0.0.1:5195
 }
 
-# Preview stack: same shape, its own compose project and its own port.
-# preview.canonry.io {
-# 	reverse_proxy 127.0.0.1:5295
-# }
+# Preview stack: same shape, its own compose project and its own port, and kept out of
+# search engines because it is a rehearsal.
+landing-preview.canonry.io {
+	header X-Robots-Tag "noindex, nofollow"
+	reverse_proxy 127.0.0.1:5295
+}

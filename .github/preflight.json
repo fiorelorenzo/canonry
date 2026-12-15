@@ -136,6 +136,19 @@
 			"run": "scripts/deploy/test-deploy-env.sh",
 			"when": ["scripts/deploy/test-deploy-env.sh", ".env.example", "docker/deploy/compose.deploy.yml"],
 			"why": "issues #247, #250: every credential .env.example documents has to reach the deployed web container"
+		},
+		{
+			"id": "deploy-test-affected",
+			"run": "scripts/deploy/test-affected-apps.sh",
+			"when": [
+				"scripts/deploy/affected-apps.py",
+				"scripts/deploy/apps.json",
+				"scripts/deploy/test-affected-apps.sh",
+				"pnpm-workspace.yaml",
+				"apps/*/package.json",
+				"packages/*/package.json"
+			],
+			"why": "LOR-1327: preview deploys only the apps a merge affects, and an app wrongly skipped is a stale preview behind a green CI badge"
 		}
 	]
 }
