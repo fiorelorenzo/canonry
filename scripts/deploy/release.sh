@@ -87,6 +87,10 @@ validate_database_url "$secrets_file"
 
 deployed_json="$base/DEPLOYED.json"
 
+# A previous run may have died between its flip and its health gate; put the
+# host back on the last DEPLOYED.json-confirmed release before doing new work.
+recover_from_crashed_deploy "$base" "$stack" "$port" "$timeout" "$interval" "$deployed_by"
+
 # Capture what is live before touching anything, so a failed gate has
 # something concrete to roll back to.
 prev_release="" prev_version="" prev_commit="" prev_image=""
@@ -133,6 +137,11 @@ cp -r "$script_dir" "$new_dir/scripts/deploy"
 
 lock_release "$new_dir"
 
+# Intent first: if this process dies between here and the gate resolving below,
+# the marker is what tells the next run to recover instead of trusting a
+# DEPLOYED.json that no longer describes what is serving.
+write_deploy_marker "$(deploy_marker "$base")" "$stack" "$sha" "$version" "$image" "$prev_release"
+
 log "flipping $base/current to releases/$sha"
 atomic_symlink "releases/$sha" "$base/current"
 
@@ -154,6 +163,7 @@ if [ "$gate_ok" -eq 0 ]; then
 	log "health gate passed, release $sha is live for stack $stack"
 	write_deployed_json "$deployed_json" "$stack" "$sha" "$version" "$sha" \
 		"$image" "$deployed_by" "$prev_release" "healthy" ""
+	clear_deploy_marker "$base"
 	"$script_dir/prune-releases.sh" --base "$base" --keep "$keep"
 	exit 0
 fi
@@ -161,6 +171,7 @@ fi
 log "health gate FAILED for release $sha, rolling back"
 
 if [ -z "$prev_release" ] || [ ! -d "$(release_dir "$base" "$prev_release")" ]; then
+	clear_deploy_marker "$base"
 	log "CRITICAL: no previous healthy release to roll back to for stack $stack -- service may be down, manual intervention required on prodbox"
 	exit 1
 fi
@@ -172,5 +183,6 @@ compose_cmd "$stack" "$base/current" up -d --remove-orphans || log "rollback com
 write_deployed_json "$deployed_json" "$stack" "$prev_release" "$prev_version" "$prev_commit" \
 	"$prev_image" "$deployed_by" "$sha" "rolled_back" "auto-rollback: release $sha ($version) failed the health gate"
 
+clear_deploy_marker "$base"
 log "rolled back to $prev_release ($prev_version), failing this run"
 exit 1

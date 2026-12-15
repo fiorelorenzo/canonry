@@ -216,6 +216,19 @@ release is a symlink flip plus a container recreate on a real box, so two
 overlapping runs against one stack is the single thing that can leave it half
 moved. Two merges to main in quick succession deploy in order.
 
+## A killed deploy recovers itself
+
+`release.sh` and `rollback.sh` write `DEPLOYING.json` (target release, version,
+`from_release`, start time) at the stack's root before flipping `current`, and delete
+it once the health gate has resolved either way. A run killed in between (a lost SSH
+session, a dead runner) leaves the marker behind, with `current` on a release nobody
+verified while `DEPLOYED.json` still names the previous one as healthy. The next run
+of either script finds the marker first, flips back to the release `DEPLOYED.json`
+confirmed, waits for its health gate, rewrites `DEPLOYED.json` and removes the marker
+before doing its own work. If that recovery fails its gate the marker stays and the
+run stops, so it is retried rather than built upon. Retrying the same sha afterwards
+still stops at "release already exists": releases are immutable, ship a new commit.
+
 ## Manual rollback
 
 ```
