@@ -270,6 +270,10 @@ scoped by `preflight`'s own diff against `origin/main` so only what your branch 
 broken actually runs. The landing has two checks of its own there: `landing-test`, because the root test's scope does
 not cover `apps/landing`, and `landing-links`, the external link check, which hits the network so
 it never runs in CI (the root lint, typecheck and build already cover the landing).
+A full preflight on a deploy-script change takes about six minutes (lint alone is over four), so
+start it once with a timeout of 900 seconds or more; a default 300 second command deadline kills
+it after the quick checks and the rerun costs the whole six minutes again. It does not run
+`scripts/deploy/test-resolve-release.sh`, which only the CI job does, so run that one by hand.
 `python3 .github/kit/bin/preflight --list` shows what would run and
 why before you trust it, and `python3 .github/kit/bin/preflight --install-hook` wires it
 into `pre-push`, so a push right after a green run
