@@ -83,7 +83,7 @@ target_image=$(grep -m1 '^WEB_IMAGE=' "$target_dir/.env" | cut -d= -f2-)
 
 # Same crash safety as release.sh: dying between the flip and the gate leaves a
 # marker the next run recovers from.
-write_deploy_marker "$(deploy_marker "$base")" "$stack" "$to" "$target_version" "$target_image" "$from_release"
+write_deploy_marker "$(deploy_marker "$base")" "$stack" "$to" "$target_version" "$target_image" "$from_release" rollback
 
 log "rolling back stack $stack from ${from_release:-<none>} to $to ($target_version)"
 atomic_symlink "releases/$to" "$base/current"

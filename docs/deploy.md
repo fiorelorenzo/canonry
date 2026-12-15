@@ -226,8 +226,10 @@ verified while `DEPLOYED.json` still names the previous one as healthy. The next
 of either script finds the marker first, flips back to the release `DEPLOYED.json`
 confirmed, waits for its health gate, rewrites `DEPLOYED.json` and removes the marker
 before doing its own work. If that recovery fails its gate the marker stays and the
-run stops, so it is retried rather than built upon. Retrying the same sha afterwards
-still stops at "release already exists": releases are immutable, ship a new commit.
+run stops, so it is retried rather than built upon. Once the host is confirmed back,
+recovery also deletes the unverified release directory the marker named (never the
+confirmed release or its `previous_release`, and never the target of a rollback), so
+rerunning the same sha deploys it instead of stopping at "release already exists".
 
 ## Manual rollback
 

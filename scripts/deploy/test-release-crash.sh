@@ -40,6 +40,7 @@ sha_d=$(commit d)
 sha_e=$(commit e)
 sha_f=$(commit f)
 sha_g=$(commit g)
+sha_h=$(commit h)
 cp "$real_script_dir/lib.sh" "$real_script_dir/release.sh" "$real_script_dir/rollback.sh" \
 	"$real_script_dir/prune-releases.sh" "$repo/scripts/deploy/"
 chmod +x "$repo/scripts/deploy/"*.sh
@@ -111,10 +112,21 @@ grep -q "recovery complete" "$work/heal.log" || fail "no recovery in the next ru
 [ ! -e "$marker" ] || fail "marker survived the recovery and a clean deploy"
 { [ "$(field release)" = "$sha_d" ] && [ "$(current)" = "releases/$sha_d" ]; } || fail "follow-up deploy did not land"
 [ "$(field previous_release)" = "$sha_b" ] || fail "recovery lost the last confirmed release ($(field previous_release))"
+grep -q "removed unverified release $sha_c" "$work/heal.log" || fail "recovery did not log removing $sha_c: $(cat "$work/heal.log")"
+[ ! -e "$base/releases/$sha_c" ] || fail "unverified release $sha_c still on disk"
 pass "the next release.sh recovers to the last confirmed release, then deploys"
 
-# --- rollback.sh recovers a stale marker before rolling back -----------------
+# --- retrying the very sha that was killed ends deployed ---------------------
 FAKE_KILL_PARENT=1 deploy "$sha_e" >/dev/null 2>&1 || true
+[ -f "$marker" ] || fail "kill of $sha_e left no marker"
+deploy "$sha_e" >"$work/retry.log" 2>&1 || fail "retrying the killed sha failed: $(cat "$work/retry.log")"
+{ [ "$(field release)" = "$sha_e" ] && [ "$(current)" = "releases/$sha_e" ] && [ ! -e "$marker" ]; } \
+	|| fail "retried sha did not end deployed"
+[ "$(field status)" = "healthy" ] || fail "retried sha is not healthy"
+pass "release.sh killed then rerun with the same sha recovers, then deploys it"
+
+# --- rollback.sh recovers a stale marker before rolling back -----------------
+FAKE_KILL_PARENT=1 deploy "$sha_h" >/dev/null 2>&1 || true
 [ -f "$marker" ] || fail "second kill left no marker"
 "$rollback" --stack test --base "$base" --to "$sha_b" --port 19999 --timeout 3 --interval 1 \
 	--deployed-by test >"$work/rb.log" 2>&1 || fail "rollback after crash failed: $(cat "$work/rb.log")"

@@ -66,6 +66,7 @@ validate_database_url() {
 # is atomic (rename(2) on the same filesystem), which is what SPEC.md #12
 # means by "flipped atomically".
 atomic_symlink() {
+	local target link_path tmp_link
 	target="$1"
 	link_path="$2"
 	tmp_link="${link_path}.tmp.$$"
@@ -214,6 +215,9 @@ poll_health() {
 # --- DEPLOYED.json --------------------------------------------------------
 # write_deployed_json PATH STACK RELEASE VERSION COMMIT IMAGE DEPLOYED_BY PREVIOUS STATUS [NOTE]
 write_deployed_json() {
+	# local: these names are also release.sh's own variables, and recovery now runs
+	# write_deployed_json before release.sh reads them again.
+	local path stack release version commit image deployed_by previous status note
 	path="$1" stack="$2" release="$3" version="$4" commit="$5"
 	image="$6" deployed_by="$7" previous="$8" status="$9" note="${10:-}"
 
@@ -256,18 +260,22 @@ deploy_marker() {
 	printf '%s/DEPLOYING.json' "$1"
 }
 
-# write_deploy_marker PATH STACK SHA VERSION IMAGE FROM_RELEASE
+# write_deploy_marker PATH STACK SHA VERSION IMAGE FROM_RELEASE [KIND]
+# KIND is "release" (a new, unverified release dir) or "rollback" (an older
+# release that was already confirmed once); recovery only deletes the former.
 write_deploy_marker() {
-	local path stack sha version image from_release
-	path="$1" stack="$2" sha="$3" version="$4" image="$5" from_release="$6"
+	local path stack sha version image from_release kind
+	path="$1" stack="$2" sha="$3" version="$4" image="$5" from_release="$6" kind="${7:-release}"
 	jq -n \
 		--arg stack "$stack" \
 		--arg sha "$sha" \
 		--arg version "$version" \
 		--arg image "$image" \
 		--arg from_release "$from_release" \
+		--arg kind "$kind" \
 		--arg started_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
 		'{
+			kind: $kind,
 			stack: $stack,
 			sha: $sha,
 			version: $version,
@@ -290,7 +298,7 @@ clear_deploy_marker() {
 # tries again instead of building on an unverified host.
 recover_from_crashed_deploy() {
 	local base stack port timeout interval deployed_by
-	local marker deployed_json last_good last_good_version last_good_commit last_good_image last_good_previous
+	local marker target kind deployed_json last_good last_good_version last_good_commit last_good_image last_good_previous
 	base="$1" stack="$2" port="$3" timeout="$4" interval="$5" deployed_by="$6"
 	marker="$(deploy_marker "$base")"
 	[ -f "$marker" ] || return 0
@@ -307,6 +315,9 @@ recover_from_crashed_deploy() {
 	[ -n "$last_good" ] || die "crash marker present but $deployed_json has no release recorded -- inspect $base manually"
 	[ -d "$(release_dir "$base" "$last_good")" ] || die "crash marker present but last confirmed release $last_good is gone from $base/releases -- inspect manually"
 
+	target=$(jq -r '.sha // empty' "$marker")
+	kind=$(jq -r '.kind // "release"' "$marker")
+
 	log "recovering stack $stack to last confirmed release $last_good ($last_good_version)"
 	atomic_symlink "releases/$last_good" "$base/current"
 	compose_cmd "$stack" "$base/current" up -d --remove-orphans || log "recovery compose up failed -- inspect $base manually"
@@ -315,6 +326,15 @@ recover_from_crashed_deploy() {
 		log "recovery complete: stack $stack confirmed serving $last_good ($last_good_version)"
 		write_deployed_json "$deployed_json" "$stack" "$last_good" "$last_good_version" "$last_good_commit" \
 			"$last_good_image" "$deployed_by" "$last_good_previous" "healthy" "auto-recovered from a run that died between the flip and the health gate"
+		# The unverified target never served a confirmed request. Its directory is
+		# immutable, so leaving it would make a retry of the same sha stop at "already
+		# exists"; remove it unless it is something DEPLOYED.json vouches for.
+		if [ "$kind" = "release" ] && [ -n "$target" ] && [ "$target" != "$last_good" ] \
+			&& [ "$target" != "$last_good_previous" ] && [ -d "$(release_dir "$base" "$target")" ]; then
+			unlock_release "$(release_dir "$base" "$target")"
+			rm -rf "$(release_dir "$base" "$target")"
+			log "removed unverified release $target so the same sha can be redeployed"
+		fi
 		rm -f "$marker"
 		return 0
 	fi
