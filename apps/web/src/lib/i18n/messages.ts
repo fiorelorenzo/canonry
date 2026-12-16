@@ -45,7 +45,7 @@ export type DetectedNotice = 'printed-notebook' | 'printed-many-sections' | 'one
  * chosen.
  */
 export type PlanSpentTrigger = 'audit' | 'complete' | 'ask';
-export type PlanChargedElsewhereTrigger = 'table' | 'import' | 'manual';
+export type PlanChargedElsewhereTrigger = 'table' | 'import';
 
 /**
  * LOR-1231: the ways a predicate can contradict itself, one sentence each in

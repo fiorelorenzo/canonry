@@ -82,7 +82,9 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 						trigger: line.trigger,
 						estimatedCredits: detail.plan.estimatedCredits
 					}
-				: { kind: 'chargedElsewhere' as const, trigger: line.trigger };
+				: line.kind === 'chargedElsewhere'
+					? { kind: 'chargedElsewhere' as const, trigger: line.trigger }
+					: { kind: 'none' as const };
 
 	return {
 		universe: { slug: access.universe.slug, name: access.universe.name },

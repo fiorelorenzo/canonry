@@ -976,8 +976,7 @@ export const it: Messages = {
 			},
 			chargedElsewhere: {
 				table: 'Questa azione rapida ha già speso i suoi crediti.',
-				import: 'Questa importazione ha già speso i suoi crediti, uno per documento.',
-				manual: 'Non è stato addebitato nulla: questo predicato lo hai scritto tu.'
+				import: 'Questa importazione ha già speso i suoi crediti, uno per documento.'
 			},
 			toGenerate: (count, perDiffCreditsFormatted) => ({
 				prefix: `${count} \u00d7 ${perDiffCreditsFormatted} cr = `,

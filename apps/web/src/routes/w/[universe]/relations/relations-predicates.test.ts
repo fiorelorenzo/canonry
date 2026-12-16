@@ -102,7 +102,12 @@ describe('/w/[universe]/relations: a GM proposes a predicate (LOR-1231)', () => 
 
 	/** The sentence an `ActionFailure` carries. */
 	function failureError(result: unknown): string {
-		if (isActionFailure(result) && typeof result.data?.error === 'string') return result.data.error;
+		if (isActionFailure(result)) {
+			const data: unknown = result.data;
+			if (typeof data === 'object' && data !== null && 'error' in data) {
+				if (typeof data.error === 'string') return data.error;
+			}
+		}
 		throw new Error('expected an ActionFailure carrying an error');
 	}
 

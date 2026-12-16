@@ -953,8 +953,7 @@ export const en: Messages = {
 			},
 			chargedElsewhere: {
 				table: 'This quick action has already spent its credits.',
-				import: 'This import has already spent its credits, one charge per document.',
-				manual: 'Nothing was charged: you wrote this predicate yourself.'
+				import: 'This import has already spent its credits, one charge per document.'
 			},
 			toGenerate: (count, perDiffCreditsFormatted) => ({
 				prefix: `${count} \u00d7 ${perDiffCreditsFormatted} cr = `,

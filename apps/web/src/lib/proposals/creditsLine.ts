@@ -25,11 +25,13 @@
  *   candidates are written already drafted and already paid for: an audit flag, a
  *   completion, an Ask draft. The figure is money already gone, and it falls as the GM
  *   settles what is open.
- * - `chargedElsewhere` is the triggers priced per something other than a candidate (a
- *   document for an import, the action itself in table mode, nothing at all for a predicate a
- *   GM wrote by hand), so a plan's stored figure is
+ * - `chargedElsewhere` is the two triggers priced per something other than a candidate (a
+ *   document for an import, the action itself in table mode), so a plan's stored figure is
  *   zero by construction and no number on this line would be true. One sentence, no
  *   figure - never a bold zero.
+ * - `none` is a trigger no model ran for (a predicate a GM wrote by hand, LOR-1231): there is
+ *   nothing spent and nothing to estimate, so the page says nothing about credits at all,
+ *   which is the one honest reading of a charge that does not exist.
  */
 import type { ProposalTrigger } from '@canonry/db/schema';
 import type { PlanChargedElsewhereTrigger, PlanSpentTrigger } from '#lib/i18n/messages.ts';
@@ -37,7 +39,8 @@ import type { PlanChargedElsewhereTrigger, PlanSpentTrigger } from '#lib/i18n/me
 export type PlanCreditsLine =
 	| { kind: 'perDiff' }
 	| { kind: 'spent'; trigger: PlanSpentTrigger }
-	| { kind: 'chargedElsewhere'; trigger: PlanChargedElsewhereTrigger };
+	| { kind: 'chargedElsewhere'; trigger: PlanChargedElsewhereTrigger }
+	| { kind: 'none' };
 
 export const PLAN_CREDITS_LINE: Record<ProposalTrigger, PlanCreditsLine> = {
 	save: { kind: 'perDiff' },
@@ -46,5 +49,5 @@ export const PLAN_CREDITS_LINE: Record<ProposalTrigger, PlanCreditsLine> = {
 	ask: { kind: 'spent', trigger: 'ask' },
 	table: { kind: 'chargedElsewhere', trigger: 'table' },
 	import: { kind: 'chargedElsewhere', trigger: 'import' },
-	manual: { kind: 'chargedElsewhere', trigger: 'manual' }
+	manual: { kind: 'none' }
 };
