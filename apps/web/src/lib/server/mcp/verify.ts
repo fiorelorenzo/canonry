@@ -23,7 +23,16 @@
  */
 import { requireMcpAuth } from '@better-auth/mcp';
 import { createInsufficientScopeError } from 'better-auth/oauth2';
-import { isMcpScope, liveMcpGrants, mcpUserSummary, type Db, type McpScope } from '@canonry/db';
+import {
+	isMcpScope,
+	liveMcpGrants,
+	mcpUserSummary,
+	revokeMcpGrants,
+	type Db,
+	type McpScope
+} from '@canonry/db';
+import { createResourceServerChallenge } from '@better-auth/oauth-provider';
+import { APIError } from 'better-auth/api';
 import { env } from '#lib/server/runtime-env.ts';
 import { auth as processAuth, type Auth } from '../auth.js';
 import { db as processDb } from '../db.js';
@@ -58,8 +67,10 @@ export interface McpTokenClaims {
 
 /**
  * Joins a verified token's claims to what the user connected: null when the user is gone,
- * the token names no client, or nothing is granted any more (every grant revoked, the
- * universes no longer theirs, or none of the granted scopes is one the token carries).
+ * the token names no client, or none of the granted scopes is one the token carries. When
+ * nothing is granted at all any more (every grant revoked, the universes deleted or no longer
+ * theirs) it clears the stored consent and refresh tokens and throws a 401 `invalid_token`
+ * `APIError`, which `withMcpAuth` answers as such.
  */
 export async function resolveMcpPrincipal(
 	db: Db,
@@ -80,7 +91,23 @@ export async function resolveMcpPrincipal(
 		const scopes = grant.scopes.filter((scope) => tokenScopes.includes(scope));
 		if (scopes.length > 0) universes.push({ ...grant, scopes });
 	}
-	if (universes.length === 0) return null;
+	if (universes.length === 0) {
+		// Nothing is granted any more: the universe was deleted, changed hands, or the grants
+		// were never written. Better Auth would still wave this user and client through its
+		// authorize endpoint on the stored consent, handing back a code that resolves to nothing
+		// again. So the stored consent and refresh tokens go (what `revokeMcpGrants` does when
+		// the last grant goes), and the client is told its token is no good, which sends it
+		// back through authorization and onto the consent page. A token that merely lacks the
+		// scope for what the grants allow is a step-up, not this: it keeps its connection.
+		if (granted.length === 0) {
+			await revokeMcpGrants(db, { userId: claims.sub, clientId: claims.azp });
+			throw new APIError('UNAUTHORIZED', {
+				error: 'invalid_token',
+				error_description: 'This assistant is no longer connected to any universe.'
+			});
+		}
+		return null;
+	}
 
 	return { user: person, clientId: claims.azp, scopes: tokenScopes, universes };
 }
@@ -143,9 +170,11 @@ export interface WithMcpAuthOptions {
  * - no token, a malformed, expired, wrongly signed or wrongly addressed one: 401 with the
  *   protected-resource-metadata challenge;
  * - a token without a required scope: 403 `insufficient_scope` naming it;
- * - a token that verifies but reaches nothing (the user took every universe away, or
- *   deleted the account): 403 `insufficient_scope` asking for `canon:read`, which is the
- *   standard step-up a client answers by sending the user back through the consent page.
+ * - a token that verifies but whose user has no live grant for the client (the user took every
+ *   universe away, the universe is gone, or the account was deleted): 401 `invalid_token`, and
+ *   the stored consent is cleared, so the client re-authorizes into the consent page;
+ * - a token that verifies but carries none of the scopes granted: 403 `insufficient_scope`
+ *   asking for `canon:read`, the standard step-up.
  */
 export function withMcpAuth(
 	handler: (request: Request, principal: McpPrincipal) => Response | Promise<Response>,
@@ -158,7 +187,28 @@ export function withMcpAuth(
 		requireMcpAuth(
 			options.auth ?? processAuth(),
 			async (incoming, claims) => {
-				const principal = await resolveMcpPrincipal(options.db ?? processDb(), claims);
+				let principal: McpPrincipal | null;
+				try {
+					principal = await resolveMcpPrincipal(options.db ?? processDb(), claims);
+				} catch (err) {
+					// The same 401 `invalid_token` challenge and JSON-RPC body `requireMcpAuth` gives a
+					// token that failed verification.
+					const challenge =
+						err instanceof APIError
+							? createResourceServerChallenge(err, resource, { request: incoming })
+							: undefined;
+					if (!challenge) throw err;
+					const headers = new Headers(challenge.headers);
+					headers.set('Content-Type', 'application/json');
+					return new Response(
+						JSON.stringify({
+							jsonrpc: '2.0',
+							error: { code: -32000, message: challenge.message },
+							id: null
+						}),
+						{ status: challenge.statusCode, headers }
+					);
+				}
 				if (!principal) throw createInsufficientScopeError(['canon:read']);
 				return handler(incoming, principal);
 			},

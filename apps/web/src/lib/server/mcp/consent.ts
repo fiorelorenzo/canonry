@@ -19,12 +19,15 @@ import { verifyOAuthQueryParams } from '@better-auth/oauth-provider';
 import {
 	isMcpScope,
 	MCP_SCOPES,
+	clearMcpConsent,
+	McpGrantError,
 	replaceMcpGrants,
 	universesGrantableToAssistants,
 	type Db,
 	type GrantableUniverse,
 	type McpScope
 } from '@canonry/db';
+import { APIError } from 'better-auth/api';
 import type { Auth } from '../auth.js';
 import { OFFLINE_ACCESS } from './config.js';
 
@@ -131,10 +134,15 @@ export async function loadConsentView(args: {
 	resource: string;
 }): Promise<ConsentView> {
 	const request = parseConsentRequest(args.query, args.resource);
-	const info = await args.auth.api.getOAuthClientPublic({
-		query: { client_id: request.clientId },
-		headers: args.headers
-	});
+	// A client that was deleted after the request was signed: the page's own "expired" answer.
+	const info = await args.auth.api
+		.getOAuthClientPublic({ query: { client_id: request.clientId }, headers: args.headers })
+		.catch((err: unknown) => {
+			if (err instanceof APIError) {
+				throw new ConsentRequestError('invalid_query', 'This client is no longer known.');
+			}
+			throw err;
+		});
 
 	let host = request.clientId;
 	try {
@@ -170,11 +178,12 @@ export interface ConsentChoice {
  *
  * An allow is validated against the signed request, not against the form: the chosen scopes
  * have to be a subset of the requested ones, and at least one universe has to be picked
- * (and be the user's: `replaceMcpGrants` refuses another's). Better Auth's consent is
- * recorded first and the grants second. A code only becomes usable once the browser follows
- * the returned URL, which happens after this returns, so a failure in the second step leaves
- * a code nobody ever receives; the other order would leave grants with no consent behind
- * them, listed as a connected assistant that was never connected.
+ * (and be the user's: `replaceMcpGrants` refuses another's). Ownership is checked before
+ * anything is written. Better Auth's consent is then recorded and the grants second; if the
+ * grant write fails anyway, the consent row is deleted again, because a stored consent is
+ * what lets the next authorization skip this page, and one with no grants behind it would
+ * send the client into a loop of codes that reach nothing. The other order would leave
+ * grants with no consent behind them, listed as a connected assistant that was never connected.
  */
 export async function submitConsent(args: {
 	auth: Auth;
@@ -212,6 +221,13 @@ export async function submitConsent(args: {
 		throw new ConsentRequestError('no_universe', 'Choose at least one universe.');
 	}
 
+	const grantable = new Set(
+		(await universesGrantableToAssistants(args.db, args.userId)).map((u) => u.id)
+	);
+	if (!args.choice.universeIds.every((id) => grantable.has(id))) {
+		throw new McpGrantError('not_owner', 'a chosen universe is not yours to connect');
+	}
+
 	const accepted = await args.auth.api.oauth2Consent({
 		body: {
 			accept: true,
@@ -220,11 +236,16 @@ export async function submitConsent(args: {
 		},
 		headers: args.headers
 	});
-	await replaceMcpGrants(args.db, {
-		userId: args.userId,
-		clientId: request.clientId,
-		universeIds: args.choice.universeIds,
-		scopes: chosen
-	});
+	try {
+		await replaceMcpGrants(args.db, {
+			userId: args.userId,
+			clientId: request.clientId,
+			universeIds: args.choice.universeIds,
+			scopes: chosen
+		});
+	} catch (err) {
+		await clearMcpConsent(args.db, { userId: args.userId, clientId: request.clientId });
+		throw err;
+	}
 	return accepted.url;
 }

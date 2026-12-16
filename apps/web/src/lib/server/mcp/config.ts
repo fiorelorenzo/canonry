@@ -114,6 +114,20 @@ export function buildOauthPlugins(options: OauthPluginOptions) {
 			// and inside it a stolen refresh token is not treated as replay. A client that does
 			// lose one sends the GM back through consent, which is cheaper than that exposure.
 			refreshTokenReuseInterval: 0,
+			// Only a person at a browser connects an assistant. The `client_credentials` grant has
+			// no user and so no universes to reach; it is neither advertised nor accepted.
+			grantTypes: ['authorization_code', 'refresh_token'],
+			// Every client is a public CIMD client (`none`); there are no client secrets to
+			// authenticate with, so none of the secret methods is advertised either.
+			advertisedMetadata: { token_endpoint_auth_methods_supported: ['none'] },
+			// The plugin mounts `/oauth2/create-client`, `update-client`, `delete-client`,
+			// `client/rotate-secret`, `get-clients` and the resource equivalents for any signed-in
+			// user unless these say no. Nobody registers a client by hand here: a client exists
+			// only because its metadata document was fetched (CIMD), which does not pass through
+			// these checks. Open sign-up would otherwise let anyone mint a client with a redirect
+			// of their choosing. The `/admin/oauth2/*` routes are server-only and unaffected.
+			clientPrivileges: () => false,
+			resourcePrivileges: () => false,
 			// One resource, `/mcp`, listed with its policy so the provider knows it: the scopes a
 			// token for it may carry (anything else a client asks for is dropped, and a request
 			// that asks for nothing else fails), and a short token lifetime. `mcp()` would have

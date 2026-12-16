@@ -121,8 +121,9 @@ export interface LiveMcpGrant {
  * point at a universe the user owns, with the scopes recorded on each. A row whose
  * universe is no longer theirs is not returned, and is not deleted either: giving the world
  * back would bring the access with it, which is a thing the owner should have to say again.
- * (They cannot, in fact: the next consent starts from nothing, and `replaceMcpGrants`
- * drops the stale row.)
+ * The stored consent is what lets Better Auth skip the consent page, so a caller that sees a
+ * token with no live grants must clear it (`revokeMcpGrants`), and the next authorization
+ * then starts from the consent page; `replaceMcpGrants` drops the stale row.
  */
 export async function liveMcpGrants(
 	db: Db,
@@ -233,6 +234,19 @@ export async function revokeMcpGrants(
 		}
 		return deleted.length;
 	});
+}
+
+/**
+ * Deletes only the OAuth consent a (user, client) pair stored, so the next authorization shows
+ * the consent page again. For a consent written a moment before its grants failed to be.
+ */
+export async function clearMcpConsent(
+	db: Db,
+	input: { userId: string; clientId: string }
+): Promise<void> {
+	await db
+		.delete(oauthConsent)
+		.where(and(eq(oauthConsent.userId, input.userId), eq(oauthConsent.clientId, input.clientId)));
 }
 
 /** The display name of a user, for the principal `resolveMcpPrincipal` hands back. */

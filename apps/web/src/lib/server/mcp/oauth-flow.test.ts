@@ -16,7 +16,7 @@
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { closeDb, createDb, eq, MCP_SCOPES, revokeMcpGrants, type Db } from '@canonry/db';
-import { oauthClient, universe } from '@canonry/db/schema';
+import { mcpGrant, oauthClient, oauthConsent, universe } from '@canonry/db/schema';
 import { createAuth, type Auth } from '#lib/server/auth.ts';
 import { env } from '#lib/server/runtime-env.ts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -160,6 +160,8 @@ describe('the MCP authorization code flow with PKCE and a Client ID Metadata Doc
 			prompt: 'consent',
 			...overrides
 		});
+		// An empty override means "send none", as a client re-authorizing does.
+		for (const [key, value] of [...query]) if (value === '') query.delete(key);
 		const response = await auth.handler(
 			new Request(`${ISSUER}/oauth2/authorize?${query}`, {
 				headers: { cookie, accept: 'text/html' }
@@ -421,8 +423,107 @@ describe('the MCP authorization code flow with PKCE and a Client ID Metadata Doc
 
 		await revokeMcpGrants(db, { userId: who.userId, clientId: CLIENT_ID });
 		const response = await call(token.access_token);
+		expect(response.status).toBe(401);
+		expect(response.headers.get('www-authenticate')).toContain('invalid_token');
+	});
+
+	it('keeps the connection when a token merely lacks the scope the grants allow (step-up, not a dead end)', async () => {
+		const who = await gm();
+		const token = await connect(who, {
+			universeIds: [who.first.id],
+			scopes: ['canon:read']
+		});
+		await db
+			.update(mcpGrant)
+			.set({ scopes: ['canon:propose'] })
+			.where(eq(mcpGrant.userId, who.userId));
+		const response = await call(token.access_token);
 		expect(response.status).toBe(403);
 		expect(response.headers.get('www-authenticate')).toContain('insufficient_scope');
+		expect(await consentRows(who.userId)).toBe(1);
+	});
+
+	async function consentRows(userId: string) {
+		const rows = await db.select().from(oauthConsent).where(eq(oauthConsent.userId, userId));
+		return rows.length;
+	}
+
+	describe('a connection whose grants are gone (stale consent)', () => {
+		/** A browser comes back to the authorize endpoint with no `prompt`, as a client
+		 * re-authorizing after a 401 does. */
+		async function reauthorize(who: TestGm) {
+			const { response } = await authorize(who.cookie, { prompt: '', scope: 'canon:read offline_access' });
+			expect(response.status).toBe(302);
+			return locationOf(response);
+		}
+
+		it('sends the GM to the consent page, not a silent code, after the universe is deleted', async () => {
+			const who = await gm();
+			const token = await connect(who, { universeIds: [who.first.id], scopes: ['canon:read'] });
+			// Better Auth skips the page while its stored consent covers the request.
+			expect((await reauthorize(who)).searchParams.get('code')).not.toBeNull();
+
+			await db.delete(universe).where(eq(universe.id, who.first.id));
+
+			// The token verifies but reaches nothing: 401, and the client is sent back through
+			// authorization, which now lands on the consent page.
+			const response = await call(token.access_token);
+			expect(response.status).toBe(401);
+			expect(response.headers.get('www-authenticate')).toContain('invalid_token');
+			const next = await reauthorize(who);
+			expect(next.origin + next.pathname).toBe(`${ORIGIN}/auth/consent`);
+
+			// And a fresh choice works from there.
+			const again = await connect(who, { universeIds: [who.second.id], scopes: ['canon:read'] });
+			const principal = (await (await call(again.access_token)).json()) as McpPrincipal;
+			expect(principal.universes.map((u) => u.universeId)).toEqual([who.second.id]);
+		});
+
+		it('refuses the old refresh token once the grants are gone', async () => {
+			const who = await gm();
+			const token = await connect(who, { universeIds: [who.first.id], scopes: ['canon:read'] });
+			await db.delete(universe).where(eq(universe.id, who.first.id));
+			expect((await call(token.access_token)).status).toBe(401);
+			const refreshed = await auth.handler(
+				new Request(`${ISSUER}/oauth2/token`, {
+					method: 'POST',
+					headers: { 'content-type': 'application/x-www-form-urlencoded' },
+					body: new URLSearchParams({
+						grant_type: 'refresh_token',
+						refresh_token: token.refresh_token!,
+						client_id: CLIENT_ID,
+						resource: RESOURCE
+					})
+				})
+			);
+			expect(refreshed.status).toBeGreaterThanOrEqual(400);
+		});
+
+		it('stores no consent when the choice names a universe that is not the GM’s', async () => {
+			const who = await gm();
+			const stranger = await gm();
+			const { response } = await authorize(who.cookie);
+			await expect(
+				submitConsent({
+					auth,
+					db,
+					headers: new Headers({ cookie: who.cookie }),
+					userId: who.userId,
+					signedQuery: signedQueryOf(locationOf(response).search)!,
+					resource: RESOURCE,
+					choice: { decision: 'allow', universeIds: [stranger.first.id], scopes: ['canon:read'] }
+				})
+			).rejects.toThrow(/not yours/);
+			expect(await consentRows(who.userId)).toBe(0);
+		});
+
+		it('shows the consent page again with prompt=consent, to add a universe to a connection', async () => {
+			const who = await gm();
+			await connect(who, { universeIds: [who.first.id], scopes: ['canon:read'] });
+			const { response } = await authorize(who.cookie, { prompt: 'consent' });
+			const next = locationOf(response);
+			expect(next.origin + next.pathname).toBe(`${ORIGIN}/auth/consent`);
+		});
 	});
 
 	it('refreshes the token, and rotates the refresh token', async () => {
@@ -641,6 +742,56 @@ describe('the MCP authorization code flow with PKCE and a Client ID Metadata Doc
 		});
 	});
 
+	describe('client management routes', () => {
+		it('refuse a signed-in user: no client can be created, changed, rotated, listed or deleted by hand', async () => {
+			const who = await gm();
+			const call = (method: string, path: string, body?: unknown) =>
+				auth.handler(
+					new Request(`${ISSUER}${path}`, {
+						method,
+						headers: {
+							cookie: who.cookie,
+							origin: ORIGIN,
+							...(body ? { 'content-type': 'application/json' } : {})
+						},
+						body: body ? JSON.stringify(body) : undefined
+					})
+				);
+			const attempts: [string, string, unknown?][] = [
+				[
+					'POST',
+					'/oauth2/create-client',
+					{
+						client_name: 'Claude',
+						redirect_uris: ['https://attacker.test/cb'],
+						token_endpoint_auth_method: 'none'
+					}
+				],
+				['POST', '/oauth2/update-client', { client_id: CLIENT_ID, update: { client_name: 'x' } }],
+				['POST', '/oauth2/client/rotate-secret', { client_id: CLIENT_ID }],
+				['POST', '/oauth2/delete-client', { client_id: CLIENT_ID }],
+				['GET', '/oauth2/get-clients'],
+				['GET', `/oauth2/get-client?client_id=${encodeURIComponent(CLIENT_ID)}`]
+			];
+			for (const [method, path, body] of attempts) {
+				const response = await call(method, path, body);
+				expect(response.status, `${method} ${path}`).toBe(401);
+			}
+			const clients = await db.select().from(oauthClient).where(eq(oauthClient.name, 'Claude'));
+			expect(clients).toHaveLength(0);
+		});
+
+		it('leave Client ID Metadata Document registration working', async () => {
+			const who = await gm();
+			await connect(who, { universeIds: [who.first.id], scopes: ['canon:read'] });
+			const [client] = await db
+				.select()
+				.from(oauthClient)
+				.where(eq(oauthClient.clientId, CLIENT_ID));
+			expect(client?.name).toBe('Test Assistant');
+		});
+	});
+
 	describe('discovery', () => {
 		it('publishes the protected resource and the authorization server at the well-known paths', async () => {
 			for (const path of [
@@ -663,7 +814,9 @@ describe('the MCP authorization code flow with PKCE and a Client ID Metadata Doc
 				authorization_endpoint: `${ISSUER}/oauth2/authorize`,
 				token_endpoint: `${ISSUER}/oauth2/token`,
 				jwks_uri: `${ISSUER}/jwks`,
-				code_challenge_methods_supported: ['S256']
+				code_challenge_methods_supported: ['S256'],
+				grant_types_supported: ['authorization_code', 'refresh_token'],
+				token_endpoint_auth_methods_supported: ['none']
 			});
 		});
 

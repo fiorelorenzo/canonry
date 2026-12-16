@@ -45,7 +45,8 @@ describe('the well-known routes (LOR-1246)', () => {
 			authorization_endpoint: `${ORIGIN}/api/auth/oauth2/authorize`,
 			token_endpoint: `${ORIGIN}/api/auth/oauth2/token`,
 			client_id_metadata_document_supported: true,
-			code_challenge_methods_supported: ['S256']
+			code_challenge_methods_supported: ['S256'],
+			grant_types_supported: ['authorization_code', 'refresh_token']
 		});
 		expect(metadata.registration_endpoint).toBeUndefined();
 	});

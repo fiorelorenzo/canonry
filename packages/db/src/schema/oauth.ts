@@ -267,7 +267,7 @@ export const mcpGrant = pgTable(
 			.notNull()
 			.references(() => universe.id, { onDelete: 'cascade' }),
 		// A subset of `canon:read`, `canon:propose` and `session:submit`, checked by the writer
-		// (`apps/web/src/lib/server/mcp/grants.ts`) against the one list of scope names. Not an
+		// (`replaceMcpGrants` in `packages/db/src/queries/mcp-grants.ts`) against the one list of scope names. Not an
 		// enum: a fourth scope would otherwise be a migration for every deployment, and the list
 		// is the application's.
 		scopes: text('scopes').array().notNull(),

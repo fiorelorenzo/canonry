@@ -77,7 +77,7 @@ export const actions: Actions = {
 		const formData = await request.formData();
 		const universes = formData.getAll('universe').filter((v) => typeof v === 'string');
 		const scopes = formData.getAll('scope').filter((v) => typeof v === 'string');
-		const decision = formString(formData, 'decision') === 'deny' ? 'deny' : 'allow';
+		const decision = formString(formData, 'decision') === 'allow' ? 'allow' : 'deny';
 
 		let next: string;
 		try {

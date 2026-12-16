@@ -14,10 +14,11 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { closeDb, createDb, liveMcpGrants, type Db } from '@canonry/db';
 import { universe } from '@canonry/db/schema';
+import { APIError } from 'better-auth/api';
 import { isActionFailure, isRedirect, type Cookies } from '@sveltejs/kit';
 import { env } from '#lib/server/runtime-env.ts';
 import { resolveAuthOrigin } from '#lib/server/mcp/config.ts';
-import { signedQueryOf } from '#lib/server/mcp/consent.ts';
+import { ConsentRequestError, loadConsentView, signedQueryOf } from '#lib/server/mcp/consent.ts';
 import { auth } from '#lib/server/auth.ts';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { actions as signInActions } from '../sign-in/+page.server.js';
@@ -209,6 +210,47 @@ describe('/auth/consent (LOR-1246)', () => {
 		const data = (await load(loadEvent(who, url))) as { problem: string; view: unknown };
 		expect(data.problem).toBe('expired');
 		expect(data.view).toBeNull();
+	});
+
+	it('turns a client the provider no longer knows into the handled error, not a 500', async () => {
+		const who = await gm();
+		const query = new URLSearchParams({
+			client_id: CLIENT_ID,
+			redirect_uri: REDIRECT,
+			scope: 'canon:read',
+			resource: RESOURCE
+		});
+		const gone = {
+			api: {
+				getOAuthClientPublic: async () => {
+					throw new APIError('NOT_FOUND', { message: 'client not found' });
+				}
+			}
+		} as unknown as ReturnType<typeof auth>;
+		await expect(
+			loadConsentView({
+				auth: gone,
+				db,
+				headers: new Headers(),
+				userId: who.userId,
+				query,
+				resource: RESOURCE
+			})
+		).rejects.toBeInstanceOf(ConsentRequestError);
+	});
+
+	it('does not treat a missing decision as an allow', async () => {
+		const who = await gm();
+		const signed = signedQueryOf((await consentUrl(who.cookie)).search)!;
+		const outcome: unknown = await Promise.resolve(
+			actions.decide(
+				decideEvent(who, { oauth_query: signed, universe: [who.first.id], scope: ['canon:read'] })
+			)
+		).catch((e: unknown) => e);
+		expect(isRedirect(outcome)).toBe(true);
+		if (!isRedirect(outcome)) return;
+		expect(new URL(outcome.location).searchParams.get('error')).toBe('access_denied');
+		expect(await liveMcpGrants(db, { userId: who.userId, clientId: CLIENT_ID })).toEqual([]);
 	});
 
 	it('records exactly the universes and scopes ticked, and sends the browser to the client with a code', async () => {
