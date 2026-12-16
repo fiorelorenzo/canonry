@@ -26,6 +26,7 @@ import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import type { AuthorKind, RelationCardinality } from '../schema/enums.js';
 import type { EntityKindKey } from '../schema/entity-kind.js';
+import { widenPredicateEnds } from '../schema/predicate.js';
 import { relation, relationType, relationTypeLabel } from '../schema/relation.js';
 
 export type RelationTypeRow = typeof relationType.$inferSelect;
@@ -37,7 +38,11 @@ export type RelationTypeLabelRow = typeof relationTypeLabel.$inferSelect;
  * unordered set. Deliberately no usage count and no ordering guarantee (unlike
  * `listRelationTypesForUniverse` below, #192's settings-page read) - the resolver
  * (packages/copilot/src/relation-types.ts) decides preference among candidates itself,
- * this call is only the read. */
+ * this call is only the read.
+ *
+ * LOR-1231: entity predicates only. A literal predicate holds a value rather than pointing at
+ * an entry, so a relation label the resolver is matching can never be one, and offering it as a
+ * candidate would let a model's "dead" resolve onto `status`. */
 export async function relationTypesForUniverse(
 	db: Db,
 	universeId: string
@@ -45,7 +50,12 @@ export async function relationTypesForUniverse(
 	return db
 		.select()
 		.from(relationType)
-		.where(or(isNull(relationType.universeId), eq(relationType.universeId, universeId)));
+		.where(
+			and(
+				or(isNull(relationType.universeId), eq(relationType.universeId, universeId)),
+				eq(relationType.objectKind, 'entity')
+			)
+		);
 }
 
 // ---------------------------------------------------------------------------
@@ -119,6 +129,13 @@ export async function listRelationTypesForUniverse(
 			cardinality: relationType.cardinality,
 			allowedFrom: relationType.allowedFrom,
 			allowedTo: relationType.allowedTo,
+			inverseOf: relationType.inverseOf,
+			symmetric: relationType.symmetric,
+			transitive: relationType.transitive,
+			functional: relationType.functional,
+			temporal: relationType.temporal,
+			objectKind: relationType.objectKind,
+			valueType: relationType.valueType,
 			createdAt: relationType.createdAt,
 			usageCount,
 			labels
@@ -207,8 +224,11 @@ export async function widenRelationType(
 		.limit(1);
 	if (!existing) throw new RelationTypeNotOwnedError(typeId, universeId);
 
-	const allowedFrom = [...new Set([...existing.allowedFrom, ...(input.addFrom ?? [])])];
-	const allowedTo = [...new Set([...existing.allowedTo, ...(input.addTo ?? [])])];
+	const { allowedFrom, allowedTo } = widenPredicateEnds(
+		existing,
+		input.addFrom ?? [],
+		input.addTo ?? []
+	);
 
 	const [updated] = await db
 		.update(relationType)
@@ -267,8 +287,11 @@ export async function forkShippedRelationType(
 		.limit(1);
 	if (!shipped) throw new RelationTypeNotShippedError(typeId);
 
-	const allowedFrom = [...new Set([...shipped.allowedFrom, ...(input.addFrom ?? [])])];
-	const allowedTo = [...new Set([...shipped.allowedTo, ...(input.addTo ?? [])])];
+	const { allowedFrom, allowedTo } = widenPredicateEnds(
+		shipped,
+		input.addFrom ?? [],
+		input.addTo ?? []
+	);
 
 	try {
 		const [created] = await db
@@ -279,7 +302,17 @@ export async function forkShippedRelationType(
 				inverseLabel: shipped.inverseLabel,
 				cardinality: shipped.cardinality,
 				allowedFrom,
-				allowedTo
+				allowedTo,
+				// The fork reads as the same predicate, just wider here, so it carries the shipped
+				// one's characteristics. Its inverse is the one thing it cannot copy: the shipped
+				// partner is another scope's row. A symmetric one is its own inverse, which the
+				// database fills in from `symmetric`.
+				symmetric: shipped.symmetric,
+				transitive: shipped.transitive,
+				functional: shipped.functional,
+				temporal: shipped.temporal,
+				objectKind: shipped.objectKind,
+				valueType: shipped.valueType
 			})
 			.returning();
 		if (!created) throw new RelationTypeLabelConflictError(universeId, shipped.label);
@@ -300,6 +333,13 @@ export interface MergeRelationTypesInput {
 	 * the "shipped catalogue is read-only from here" rule is not broken by using one as
 	 * a merge target. */
 	intoTypeId: string;
+}
+
+export class RelationTypeNotMergeableError extends Error {
+	constructor(typeId: string) {
+		super(`relation_type "${typeId}" has a literal object, so relations cannot be merged onto it`);
+		this.name = 'RelationTypeNotMergeableError';
+	}
 }
 
 export interface MergeRelationTypesResult {
@@ -345,6 +385,8 @@ export async function mergeRelationTypes(
 			)
 			.limit(1);
 		if (!intoType) throw new RelationTypeNotOwnedError(input.intoTypeId, universeId);
+		// A relation joins two entries, which a literal predicate's rows never do.
+		if (intoType.objectKind !== 'entity') throw new RelationTypeNotMergeableError(intoType.id);
 
 		const [losingRows, survivingRows] = await Promise.all([
 			tx

@@ -66,6 +66,10 @@ export async function proposalOutcomesForMetrics(
 	const sinceDays = opts?.sinceDays ?? ACCEPT_RATE_DEFAULT_WINDOW_DAYS;
 	const cutoff = sinceDays > 0 ? new Date(Date.now() - sinceDays * 24 * 60 * 60 * 1000) : null;
 	const conditions = [
+		// The accept rate is about what a model proposed. A predicate a GM wrote on the
+		// relations page (LOR-1231) goes through the same queue and is `human`, so counting it
+		// would raise the rate by every one the GM accepts of their own.
+		eq(proposal.authorKind, 'ai_accepted'),
 		...(cutoff ? [gte(proposal.createdAt, cutoff)] : []),
 		...(opts?.universeId ? [eq(proposal.universeId, opts.universeId)] : [])
 	];

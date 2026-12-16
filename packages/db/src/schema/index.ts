@@ -4,6 +4,7 @@ export * from './universe.js';
 export * from './entity-kind.js';
 export * from './entity.js';
 export * from './relation.js';
+export * from './predicate.js';
 export * from './revision.js';
 export * from './fact.js';
 export * from './model.js';

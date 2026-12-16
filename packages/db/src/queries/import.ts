@@ -24,9 +24,16 @@ import type { Db } from '../client.js';
 import { entity } from '../schema/entity.js';
 import { entityKind } from '../schema/entity-kind.js';
 import { entityKindIndexForUniverse, entityKindIsUnder } from './entity-kinds.js';
-import type { ImportJobStatus, RelationCardinality } from '../schema/enums.js';
+import type {
+	ImportJobStatus,
+	PredicateObjectKind,
+	PredicateValueType,
+	RelationCardinality
+} from '../schema/enums.js';
 import type { EntityKindKey } from '../schema/entity-kind.js';
+import { validatePredicate, widenPredicateEnds } from '../schema/predicate.js';
 import { relationType } from '../schema/relation.js';
+import { inverseTargetFor, predicateShapeOf, RelationTypeInvalidError } from './predicates.js';
 import { proposal, proposalPlan } from '../schema/proposal.js';
 import { revision } from '../schema/revision.js';
 import { entitySourceRef, importJob } from '../schema/source.js';
@@ -1245,6 +1252,23 @@ export type RelationTypeVocabPatch =
 			allowedFrom: EntityKindKey[];
 			allowedTo: EntityKindKey[];
 			relations: RelationTypeWaitingRelation[];
+			// LOR-1231: everything below is absent from a patch the import resolver wrote, and a
+			// patch is a jsonb that outlives a deploy, so every reader takes an absent field as
+			// its default: an entity predicate with no characteristics, which is what a
+			// vocabulary question has always created. Only a GM's own proposal
+			// (`proposeGmRelationType`) sets any of them.
+			/** `gm` for a predicate a GM wrote on the relations page; absent for the resolver's. */
+			origin?: 'gm';
+			objectKind?: PredicateObjectKind;
+			valueType?: PredicateValueType | null;
+			symmetric?: boolean;
+			transitive?: boolean;
+			functional?: boolean;
+			temporal?: boolean;
+			/** The universe's own predicate the new one is the inverse of, and its label as it was
+			 * when the GM chose it (shown on the card, never read back). */
+			inverseOfTypeId?: string | null;
+			inverseOfLabel?: string | null;
 	  };
 
 const RELATION_TYPE_PROPOSAL_KINDS: Record<string, true> = {
@@ -1551,6 +1575,31 @@ export async function acceptRelationTypeProposal(
 		let relationTypeId: string;
 
 		if (patch.kind === 'relation_type_new') {
+			// The world may have moved since the proposal was written (a kind removed, the
+			// predicate it was to pair with taken), so it is judged again here and not trusted.
+			const characteristics = {
+				objectKind: patch.objectKind ?? 'entity',
+				valueType: patch.valueType ?? null,
+				symmetric: patch.symmetric ?? false,
+				transitive: patch.transitive ?? false,
+				functional: patch.functional ?? false,
+				temporal: patch.temporal ?? false
+			};
+			const violations = validatePredicate(
+				predicateShapeOf({
+					cardinality: patch.cardinality,
+					allowedFrom: patch.allowedFrom,
+					allowedTo: patch.allowedTo,
+					inverseOfTypeId: patch.inverseOfTypeId ?? null,
+					...characteristics
+				}),
+				await entityKindIndexForUniverse(tx, existing.universeId)
+			);
+			if (violations.length > 0) throw new RelationTypeInvalidError(violations);
+			const inverseTarget = patch.inverseOfTypeId
+				? await inverseTargetFor(tx, existing.universeId, patch.inverseOfTypeId, true)
+				: null;
+
 			const [created] = await tx
 				.insert(relationType)
 				.values({
@@ -1559,12 +1608,22 @@ export async function acceptRelationTypeProposal(
 					inverseLabel: patch.inverseLabel,
 					cardinality: patch.cardinality,
 					allowedFrom: patch.allowedFrom,
-					allowedTo: patch.allowedTo
+					allowedTo: patch.allowedTo,
+					inverseOf: inverseTarget?.id ?? null,
+					...characteristics
 				})
 				.onConflictDoNothing({ target: [relationType.universeId, relationType.label] })
 				.returning();
 			if (created) {
 				relationTypeId = created.id;
+				// A pair is two rows pointing at each other; the second half is written in this same
+				// transaction, and `relation_type_inverse_trigger` only judges the finished pair.
+				if (inverseTarget) {
+					await tx
+						.update(relationType)
+						.set({ inverseOf: created.id })
+						.where(eq(relationType.id, inverseTarget.id));
+				}
 			} else {
 				// Lost a race against another accept that created the same (universe, label)
 				// meanwhile - reuse the row that won rather than erroring, the same fallback
@@ -1598,14 +1657,11 @@ export async function acceptRelationTypeProposal(
 					`acceptRelationTypeProposal: relation_type "${patch.existingTypeId}" not found to widen`
 				);
 			}
-			const allowedFrom =
-				patch.addFrom && !current.allowedFrom.includes(patch.addFrom)
-					? [...current.allowedFrom, patch.addFrom]
-					: current.allowedFrom;
-			const allowedTo =
-				patch.addTo && !current.allowedTo.includes(patch.addTo)
-					? [...current.allowedTo, patch.addTo]
-					: current.allowedTo;
+			const { allowedFrom, allowedTo } = widenPredicateEnds(
+				current,
+				patch.addFrom ? [patch.addFrom] : [],
+				patch.addTo ? [patch.addTo] : []
+			);
 			await tx
 				.update(relationType)
 				.set({ allowedFrom, allowedTo })
