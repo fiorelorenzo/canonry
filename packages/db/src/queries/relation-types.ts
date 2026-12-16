@@ -217,25 +217,60 @@ export async function widenRelationType(
 	typeId: string,
 	input: WidenRelationTypeInput
 ): Promise<RelationTypeRow> {
-	const [existing] = await db
-		.select()
-		.from(relationType)
-		.where(and(eq(relationType.id, typeId), eq(relationType.universeId, universeId)))
-		.limit(1);
-	if (!existing) throw new RelationTypeNotOwnedError(typeId, universeId);
+	return db.transaction(async (tx) => {
+		const [existing] = await tx
+			.select()
+			.from(relationType)
+			.where(and(eq(relationType.id, typeId), eq(relationType.universeId, universeId)))
+			.for('update')
+			.limit(1);
+		if (!existing) throw new RelationTypeNotOwnedError(typeId, universeId);
+		return widenWithPartner(tx, existing, input.addFrom ?? [], input.addTo ?? []);
+	});
+}
 
-	const { allowedFrom, allowedTo } = widenPredicateEnds(
-		existing,
-		input.addFrom ?? [],
-		input.addTo ?? []
-	);
+/** A predicate whose object is a value has no range to add kinds to. */
+export class RelationTypeLiteralRangeError extends Error {
+	constructor(typeId: string) {
+		super(`relation_type "${typeId}" has a literal object, so it has no range to widen`);
+		this.name = 'RelationTypeLiteralRangeError';
+	}
+}
 
-	const [updated] = await db
+/** Widens `current` and returns it. A symmetric predicate widens both ends (see
+ * `widenPredicateEnds`); one paired with another predicate widens the partner too, swapped,
+ * because a valid inverse has the other's domain for its range and the database refuses a pair
+ * that stops reading as each other's inverse. Both rows are written in the caller's transaction,
+ * and the pair is judged once, at its end. The caller has locked `current`. */
+export async function widenWithPartner(
+	tx: Pick<Db, 'select' | 'update'>,
+	current: RelationTypeRow,
+	addFrom: readonly EntityKindKey[],
+	addTo: readonly EntityKindKey[]
+): Promise<RelationTypeRow> {
+	if (current.objectKind === 'literal' && addTo.length > 0) {
+		throw new RelationTypeLiteralRangeError(current.id);
+	}
+	const widened = widenPredicateEnds(current, addFrom, addTo);
+	const [updated] = await tx
 		.update(relationType)
-		.set({ allowedFrom, allowedTo })
-		.where(eq(relationType.id, typeId))
+		.set(widened)
+		.where(eq(relationType.id, current.id))
 		.returning();
-	if (!updated) throw new RelationTypeNotOwnedError(typeId, universeId);
+	if (!updated) throw new RelationTypeNotOwnedError(current.id, current.universeId ?? '');
+	if (current.inverseOf !== null && current.inverseOf !== current.id) {
+		const [partner] = await tx
+			.select()
+			.from(relationType)
+			.where(eq(relationType.id, current.inverseOf))
+			.limit(1);
+		if (partner) {
+			await tx
+				.update(relationType)
+				.set(widenPredicateEnds(partner, addTo, addFrom))
+				.where(eq(relationType.id, partner.id));
+		}
+	}
 	return updated;
 }
 

@@ -31,8 +31,9 @@ import type {
 	RelationCardinality
 } from '../schema/enums.js';
 import type { EntityKindKey } from '../schema/entity-kind.js';
-import { validatePredicate, widenPredicateEnds } from '../schema/predicate.js';
+import { validatePredicate } from '../schema/predicate.js';
 import { relationType } from '../schema/relation.js';
+import { RelationTypeLabelConflictError, widenWithPartner } from './relation-types.js';
 import { inverseTargetFor, predicateShapeOf, RelationTypeInvalidError } from './predicates.js';
 import { proposal, proposalPlan } from '../schema/proposal.js';
 import { revision } from '../schema/revision.js';
@@ -1585,20 +1586,21 @@ export async function acceptRelationTypeProposal(
 				functional: patch.functional ?? false,
 				temporal: patch.temporal ?? false
 			};
+			const inverseTarget = patch.inverseOfTypeId
+				? await inverseTargetFor(tx, existing.universeId, patch.inverseOfTypeId, true)
+				: null;
 			const violations = validatePredicate(
 				predicateShapeOf({
 					cardinality: patch.cardinality,
 					allowedFrom: patch.allowedFrom,
 					allowedTo: patch.allowedTo,
 					inverseOfTypeId: patch.inverseOfTypeId ?? null,
+					inversePartner: inverseTarget,
 					...characteristics
 				}),
 				await entityKindIndexForUniverse(tx, existing.universeId)
 			);
 			if (violations.length > 0) throw new RelationTypeInvalidError(violations);
-			const inverseTarget = patch.inverseOfTypeId
-				? await inverseTargetFor(tx, existing.universeId, patch.inverseOfTypeId, true)
-				: null;
 
 			const [created] = await tx
 				.insert(relationType)
@@ -1627,7 +1629,10 @@ export async function acceptRelationTypeProposal(
 			} else {
 				// Lost a race against another accept that created the same (universe, label)
 				// meanwhile - reuse the row that won rather than erroring, the same fallback
-				// the deleted findOrCreateRelationType used to take.
+				// the deleted findOrCreateRelationType used to take. That is right for a
+				// resolver's plain entity predicate, whose label is all it asked for. It is wrong
+				// for a GM's own (its characteristics and pairing would be silently lost) and for a
+				// literal winner (a relation cannot be typed by one), so those are refused.
 				const [winner] = await tx
 					.select()
 					.from(relationType)
@@ -1643,6 +1648,9 @@ export async function acceptRelationTypeProposal(
 						`acceptRelationTypeProposal: no relation_type row for universe "${existing.universeId}" label "${patch.label}" after insert raced`
 					);
 				}
+				if (patch.origin === 'gm' || winner.objectKind !== 'entity') {
+					throw new RelationTypeLabelConflictError(existing.universeId, patch.label);
+				}
 				relationTypeId = winner.id;
 			}
 		} else if (patch.kind === 'relation_type_widen') {
@@ -1657,15 +1665,12 @@ export async function acceptRelationTypeProposal(
 					`acceptRelationTypeProposal: relation_type "${patch.existingTypeId}" not found to widen`
 				);
 			}
-			const { allowedFrom, allowedTo } = widenPredicateEnds(
+			await widenWithPartner(
+				tx,
 				current,
 				patch.addFrom ? [patch.addFrom] : [],
 				patch.addTo ? [patch.addTo] : []
 			);
-			await tx
-				.update(relationType)
-				.set({ allowedFrom, allowedTo })
-				.where(eq(relationType.id, patch.existingTypeId));
 			relationTypeId = patch.existingTypeId;
 		} else {
 			relationTypeId = patch.existingTypeId;

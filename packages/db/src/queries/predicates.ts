@@ -104,6 +104,12 @@ export function predicateShapeOf(fields: {
 	functional: boolean;
 	temporal: boolean;
 	inverseOfTypeId: string | null;
+	/** The row `inverseOfTypeId` names, when the caller has read it. */
+	inversePartner?: {
+		cardinality: RelationCardinality;
+		allowedFrom: readonly EntityKindKey[];
+		allowedTo: readonly EntityKindKey[];
+	} | null;
 }): PredicateShape {
 	return {
 		cardinality: fields.cardinality,
@@ -115,7 +121,8 @@ export function predicateShapeOf(fields: {
 		transitive: fields.transitive,
 		functional: fields.functional,
 		temporal: fields.temporal,
-		inverse: fields.inverseOfTypeId ? 'other' : fields.symmetric ? 'self' : 'none'
+		inverse: fields.inverseOfTypeId ? 'other' : fields.symmetric ? 'self' : 'none',
+		inversePartner: fields.inversePartner ?? null
 	};
 }
 
@@ -149,14 +156,16 @@ export async function proposeGmRelationType(
 	const label = input.label.trim();
 	const inverseLabel = input.inverseLabel.trim();
 	const kinds = await entityKindIndexForUniverse(db, input.universeId);
-	// A symmetric predicate reads the same both ways, so its inverse wording is its own.
-	const fields = { ...input, inverseLabel: input.symmetric ? label : inverseLabel };
-	const violations = validatePredicate(predicateShapeOf(fields), kinds);
-	if (violations.length > 0) throw new RelationTypeInvalidError(violations);
-
 	const inverseOf = input.inverseOfTypeId
 		? await inverseTargetFor(db, input.universeId, input.inverseOfTypeId, false)
 		: null;
+	// A symmetric predicate reads the same both ways, so its inverse wording is its own.
+	const fields = { ...input, inverseLabel: input.symmetric ? label : inverseLabel };
+	const violations = validatePredicate(
+		predicateShapeOf({ ...fields, inversePartner: inverseOf }),
+		kinds
+	);
+	if (violations.length > 0) throw new RelationTypeInvalidError(violations);
 
 	const dedupKey = normalizeRelationLabel(label);
 	return db.transaction(async (tx) => {

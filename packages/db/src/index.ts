@@ -15,6 +15,7 @@ export {
 	RelationTypeNotShippedError,
 	RelationTypeLabelConflictError,
 	RelationTypeNotMergeableError,
+	RelationTypeLiteralRangeError,
 	type RelationTypeRow,
 	type RelationTypeCatalogueRow,
 	type RelationTypeLabelRow,

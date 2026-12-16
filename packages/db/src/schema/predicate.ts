@@ -27,6 +27,14 @@ export interface PredicateShape {
 	functional: boolean;
 	temporal: boolean;
 	inverse: 'none' | 'self' | 'other';
+	/** The predicate this one is paired with, when `inverse` is `other` and the caller has it:
+	 * a pair is only coherent if the two read as each other's inverse, which takes both rows to
+	 * say. Omitted when the partner is not known yet, which skips the two pair rules. */
+	inversePartner?: {
+		cardinality: RelationCardinality;
+		allowedFrom: readonly EntityKindKey[];
+		allowedTo: readonly EntityKindKey[];
+	} | null;
 }
 
 /** Why a shape is refused. A code and not a sentence, because the message belongs to the
@@ -41,13 +49,22 @@ export type PredicateViolation =
 	| 'literalCardinality'
 	| 'literalSymmetric'
 	| 'literalTransitive'
-	| 'literalFunctional'
 	| 'literalInverse'
 	| 'symmetricInverseOther'
 	| 'symmetricCardinality'
 	| 'symmetricEnds'
 	| 'functionalCardinality'
-	| 'transitiveEnds';
+	| 'transitiveEnds'
+	| 'inverseEnds'
+	| 'inverseCardinality';
+
+/** What a cardinality becomes read from the other end: `one_to_many` ("one commander, many
+ * commanded") is `many_to_one` backwards, and the other two are their own mirror. */
+export function mirrorCardinality(cardinality: RelationCardinality): RelationCardinality {
+	if (cardinality === 'one_to_many') return 'many_to_one';
+	if (cardinality === 'many_to_one') return 'one_to_many';
+	return cardinality;
+}
 
 /** The cardinalities a symmetric predicate can have: read from the other end it is the same
  * predicate, so the end that takes one and the end that takes many cannot differ. */
@@ -107,7 +124,6 @@ export function validatePredicate(
 		if (!LITERAL_CARDINALITIES.includes(shape.cardinality)) out.push('literalCardinality');
 		if (shape.symmetric) out.push('literalSymmetric');
 		if (shape.transitive) out.push('literalTransitive');
-		if (shape.functional) out.push('literalFunctional');
 		if (shape.inverse !== 'none') out.push('literalInverse');
 	} else if (shape.valueType !== null) {
 		out.push('entityHasValueType');
@@ -120,6 +136,19 @@ export function validatePredicate(
 	}
 	if (shape.functional && !FUNCTIONAL_CARDINALITIES.includes(shape.cardinality)) {
 		out.push('functionalCardinality');
+	}
+	// A valid inverse swaps domain and range and reverses the cardinality: "guards" from
+	// characters to places, one to many, is "guarded by" from places to characters, many to one.
+	const partner = shape.inverse === 'other' ? shape.inversePartner : null;
+	if (partner) {
+		if (
+			!sameKinds(shape.allowedFrom, partner.allowedTo) ||
+			!sameKinds(shape.allowedTo, partner.allowedFrom)
+		) {
+			out.push('inverseEnds');
+		}
+		if (partner.cardinality !== mirrorCardinality(shape.cardinality))
+			out.push('inverseCardinality');
 	}
 	if (
 		shape.transitive &&

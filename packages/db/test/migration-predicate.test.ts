@@ -160,7 +160,22 @@ describe('migrating a database that holds relation types from before they had ch
 		expect(before['relation_type_label']?.n).toBe(1);
 		expect(before['proposal']?.n).toBe(1);
 
-		await apply(2);
+		// The migrator runs every pending migration in one transaction, so 0002 is applied in
+		// one here, with what a later migration would do to the table straight after it: an
+		// ALTER TABLE fails with "pending trigger events" if 0002 left its deferred inverse
+		// trigger queued (the shipped `ally_of` UPDATE queues one).
+		const migration = readMigrationFiles({ migrationsFolder })[2];
+		if (!migration) throw new Error('no migration at 2');
+		await raw.begin(async (tx) => {
+			for (const statement of migration.sql) await tx.unsafe(statement);
+			await tx.unsafe('alter table relation_type add column later_migration_probe integer');
+			await tx.unsafe('alter table relation_type drop column later_migration_probe');
+			// The other constraint on a later migration in the same run: `ALTER TYPE ... ADD VALUE`
+			// is usable only after its transaction commits, so 0002's `manual` cannot be read here.
+			await expect(
+				tx.savepoint((inner) => inner.unsafe(`select 'manual'::proposal_trigger`))
+			).rejects.toThrow(/unsafe use of new value/);
+		});
 
 		// Same counts, same hash of every column the old schema had, table by table.
 		expect(await snapshot()).toEqual(before);

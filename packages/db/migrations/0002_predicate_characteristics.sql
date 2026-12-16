@@ -13,7 +13,7 @@ ALTER TABLE "relation_type" ADD CONSTRAINT "relation_type_symmetric_is_own_inver
 ALTER TABLE "relation_type" ADD CONSTRAINT "relation_type_symmetric_cardinality" CHECK (not "relation_type"."symmetric" or "relation_type"."cardinality" in ('one_to_one', 'many_to_many'));--> statement-breakpoint
 ALTER TABLE "relation_type" ADD CONSTRAINT "relation_type_symmetric_ends" CHECK (not "relation_type"."symmetric" or ("relation_type"."allowed_from" <@ "relation_type"."allowed_to" and "relation_type"."allowed_to" <@ "relation_type"."allowed_from"));--> statement-breakpoint
 ALTER TABLE "relation_type" ADD CONSTRAINT "relation_type_functional_cardinality" CHECK (not "relation_type"."functional" or "relation_type"."cardinality" in ('one_to_one', 'many_to_one'));--> statement-breakpoint
-ALTER TABLE "relation_type" ADD CONSTRAINT "relation_type_literal_has_no_entity_characteristics" CHECK ("relation_type"."object_kind" = 'entity' or not ("relation_type"."symmetric" or "relation_type"."transitive" or "relation_type"."functional" or "relation_type"."inverse_of" is not null));--> statement-breakpoint
+ALTER TABLE "relation_type" ADD CONSTRAINT "relation_type_literal_has_no_entity_characteristics" CHECK ("relation_type"."object_kind" = 'entity' or not ("relation_type"."symmetric" or "relation_type"."transitive" or "relation_type"."inverse_of" is not null));--> statement-breakpoint
 ALTER TABLE "relation_type" ADD CONSTRAINT "relation_type_literal_value_type" CHECK (("relation_type"."object_kind" = 'literal') = ("relation_type"."value_type" is not null));--> statement-breakpoint
 ALTER TABLE "relation_type" ADD CONSTRAINT "relation_type_literal_no_range" CHECK ("relation_type"."object_kind" = 'entity' or (cardinality("relation_type"."allowed_to") = 0 and "relation_type"."cardinality" in ('many_to_one', 'many_to_many')));--> statement-breakpoint
 CREATE FUNCTION public.relation_type_symmetric_inverse() RETURNS trigger
@@ -36,6 +36,7 @@ CREATE FUNCTION public.relation_type_inverse_check() RETURNS trigger
 DECLARE
 	me relation_type%ROWTYPE;
 	partner relation_type%ROWTYPE;
+	mirrored relation_cardinality;
 BEGIN
 	-- Read the row as it is when the transaction ends, not as this event saw it: a pair is
 	-- written as two rows and this runs deferred, so it only judges the finished state.
@@ -52,6 +53,26 @@ BEGIN
 		IF partner.inverse_of IS DISTINCT FROM me.id THEN
 			RAISE EXCEPTION 'relation_type: % names % as its inverse and is not named back', me.id, partner.id
 				USING ERRCODE = 'check_violation', CONSTRAINT = 'relation_type_inverse_mutual';
+		END IF;
+		-- A valid inverse swaps domain and range and reverses the cardinality ("guards" from
+		-- characters to places, one to many, is "guarded by" from places to characters, many to
+		-- one). A predicate that is its own inverse is `symmetric`, which has its own CHECKs.
+		IF partner.id <> me.id THEN
+			IF NOT (me.allowed_from <@ partner.allowed_to AND partner.allowed_to <@ me.allowed_from
+				AND me.allowed_to <@ partner.allowed_from AND partner.allowed_from <@ me.allowed_to) THEN
+				RAISE EXCEPTION 'relation_type: % and % do not swap domain and range', me.id, partner.id
+					USING ERRCODE = 'check_violation', CONSTRAINT = 'relation_type_inverse_ends';
+			END IF;
+			-- (computed apart: plpgsql ends an IF condition at the first THEN, a CASE's included)
+			mirrored := CASE me.cardinality
+				WHEN 'one_to_many' THEN 'many_to_one'::relation_cardinality
+				WHEN 'many_to_one' THEN 'one_to_many'::relation_cardinality
+				ELSE me.cardinality
+			END;
+			IF partner.cardinality <> mirrored THEN
+				RAISE EXCEPTION 'relation_type: % and % do not reverse cardinality', me.id, partner.id
+					USING ERRCODE = 'check_violation', CONSTRAINT = 'relation_type_inverse_cardinality';
+			END IF;
 		END IF;
 	END IF;
 	-- A row that stopped pointing at its old partner must not leave the partner pointing here.
@@ -144,7 +165,7 @@ $$;
 CREATE TRIGGER relation_type_symmetric_inverse_trigger BEFORE INSERT OR UPDATE ON public.relation_type FOR EACH ROW EXECUTE FUNCTION public.relation_type_symmetric_inverse();--> statement-breakpoint
 CREATE TRIGGER relation_type_kinds_check_trigger BEFORE INSERT OR UPDATE OF allowed_from, allowed_to, universe_id, transitive ON public.relation_type FOR EACH ROW EXECUTE FUNCTION public.relation_type_kinds_check();--> statement-breakpoint
 CREATE TRIGGER relation_type_object_kind_frozen_trigger BEFORE UPDATE OF object_kind ON public.relation_type FOR EACH ROW EXECUTE FUNCTION public.relation_type_object_kind_frozen();--> statement-breakpoint
-CREATE CONSTRAINT TRIGGER relation_type_inverse_trigger AFTER INSERT OR UPDATE OF inverse_of, universe_id ON public.relation_type DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.relation_type_inverse_check();--> statement-breakpoint
+CREATE CONSTRAINT TRIGGER relation_type_inverse_trigger AFTER INSERT OR UPDATE OF inverse_of, universe_id, allowed_from, allowed_to, cardinality ON public.relation_type DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.relation_type_inverse_check();--> statement-breakpoint
 CREATE TRIGGER relation_type_object_entity_trigger BEFORE INSERT OR UPDATE OF relation_type_id ON public.relation FOR EACH ROW EXECUTE FUNCTION public.relation_type_object_entity();--> statement-breakpoint
 -- The shipped catalogue's characteristics. Every key was set once by the baseline and is
 -- never renamed, so this names rows by key. Only the ones that are true of the predicate in
@@ -155,4 +176,9 @@ CREATE TRIGGER relation_type_object_entity_trigger BEFORE INSERT OR UPDATE OF re
 UPDATE "relation_type" SET "temporal" = true WHERE "universe_id" IS NULL AND "key" IN ('ally_of', 'appointed', 'commands', 'employs', 'located_in', 'member_of', 'owns', 'part_of', 'protects');--> statement-breakpoint
 UPDATE "relation_type" SET "functional" = true WHERE "universe_id" IS NULL AND "key" IN ('located_in', 'part_of');--> statement-breakpoint
 UPDATE "relation_type" SET "transitive" = true WHERE "universe_id" IS NULL AND "key" = 'part_of';--> statement-breakpoint
-UPDATE "relation_type" SET "symmetric" = true, "inverse_of" = "id" WHERE "universe_id" IS NULL AND "key" = 'ally_of';
+UPDATE "relation_type" SET "symmetric" = true, "inverse_of" = "id" WHERE "universe_id" IS NULL AND "key" = 'ally_of';--> statement-breakpoint
+-- The inverse trigger is deferred, and the migrator runs every migration in one transaction. A
+-- later migration in the same run that altered `relation_type` would fail with "cannot ALTER
+-- TABLE because it has pending trigger events" if the UPDATE above left one queued, so they are
+-- run here, now, and an inconsistent pair would fail this migration and not the next one.
+SET CONSTRAINTS "relation_type_inverse_trigger" IMMEDIATE;

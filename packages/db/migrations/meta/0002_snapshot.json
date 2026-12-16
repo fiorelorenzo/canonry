@@ -1,5 +1,5 @@
 {
-  "id": "385d1131-3508-48b9-ae10-84229b57804a",
+  "id": "d5ea122c-c87b-41b9-8d0c-36335ea61df3",
   "prevId": "c8c385cd-d5fe-4e71-8090-bbb907dfe40e",
   "version": "7",
   "dialect": "postgresql",
@@ -1312,7 +1312,7 @@
         },
         "relation_type_literal_has_no_entity_characteristics": {
           "name": "relation_type_literal_has_no_entity_characteristics",
-          "value": "\"relation_type\".\"object_kind\" = 'entity' or not (\"relation_type\".\"symmetric\" or \"relation_type\".\"transitive\" or \"relation_type\".\"functional\" or \"relation_type\".\"inverse_of\" is not null)"
+          "value": "\"relation_type\".\"object_kind\" = 'entity' or not (\"relation_type\".\"symmetric\" or \"relation_type\".\"transitive\" or \"relation_type\".\"inverse_of\" is not null)"
         },
         "relation_type_literal_value_type": {
           "name": "relation_type_literal_value_type",

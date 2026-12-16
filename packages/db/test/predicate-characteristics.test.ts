@@ -23,6 +23,7 @@ import {
 	RelationTypeInverseUnavailableError,
 	RelationTypeLabelConflictError,
 	RelationTypeNotMergeableError,
+	RelationTypeLiteralRangeError,
 	RelationTypeProposalPendingError,
 	mergeRelationTypes,
 	widenRelationType,
@@ -31,7 +32,11 @@ import {
 } from '../src/index.js';
 import { entity } from '../src/schema/entity.js';
 import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
-import { validatePredicate, type PredicateViolation } from '../src/schema/predicate.js';
+import {
+	mirrorCardinality,
+	validatePredicate,
+	type PredicateViolation
+} from '../src/schema/predicate.js';
 import { proposal } from '../src/schema/proposal.js';
 import { relation, relationType } from '../src/schema/relation.js';
 import { expectConstraintViolation, insertHomebrewUniverse, testDb, unique } from './helpers.js';
@@ -183,16 +188,16 @@ describe('predicate characteristics (LOR-1231)', () => {
 			constraint: 'relation_type_literal_no_range'
 		},
 		{
-			name: 'a functional literal predicate',
+			name: 'a functional literal predicate whose subject takes several values',
 			shape: {
 				objectKind: 'literal',
 				valueType: 'text',
-				cardinality: 'many_to_one',
+				cardinality: 'many_to_many',
 				allowedTo: [],
 				functional: true
 			},
-			violation: 'literalFunctional',
-			constraint: 'relation_type_literal_has_no_entity_characteristics'
+			violation: 'functionalCardinality',
+			constraint: 'relation_type_functional_cardinality'
 		},
 		{
 			name: 'a transitive literal predicate',
@@ -222,6 +227,17 @@ describe('predicate characteristics (LOR-1231)', () => {
 
 	const accepted: { name: string; shape: Partial<NewType> }[] = [
 		{ name: 'no characteristics at all', shape: {} },
+		{
+			name: 'a functional literal predicate: one value per subject, such as a status',
+			shape: {
+				objectKind: 'literal',
+				valueType: 'text',
+				cardinality: 'many_to_one',
+				allowedTo: [],
+				functional: true,
+				temporal: true
+			}
+		},
 		{ name: 'a symmetric predicate', shape: { symmetric: true, temporal: true } },
 		{
 			name: 'a functional many-to-one predicate',
@@ -337,6 +353,136 @@ describe('predicate characteristics (LOR-1231)', () => {
 				kinds
 			);
 			expect(violations).toEqual(['domainEmpty', 'rangeEmpty']);
+		});
+	});
+
+	describe('an inverse swaps domain and range and reverses the cardinality', () => {
+		/** Writes `first` and a partner that names it, in one transaction, as a pair is written. */
+		async function writePair(
+			universeId: string,
+			first: Partial<NewType>,
+			second: Partial<NewType>
+		) {
+			return db.transaction(async (tx) => {
+				const [a] = await tx.insert(relationType).values(newType(universeId, first)).returning();
+				const [b] = await tx
+					.insert(relationType)
+					.values(newType(universeId, { ...second, inverseOf: a!.id }))
+					.returning();
+				await tx.update(relationType).set({ inverseOf: b!.id }).where(eq(relationType.id, a!.id));
+				return [a!, b!] as const;
+			});
+		}
+
+		const guards: Partial<NewType> = {
+			cardinality: 'one_to_many',
+			allowedFrom: ['character'],
+			allowedTo: ['place']
+		};
+		const guardedBy: Partial<NewType> = {
+			cardinality: 'many_to_one',
+			allowedFrom: ['place'],
+			allowedTo: ['character']
+		};
+
+		it('takes a coherent pair', async () => {
+			const owner = await insertHomebrewUniverse(db);
+			await expect(writePair(owner.id, guards, guardedBy)).resolves.toBeDefined();
+		});
+
+		it('refuses a pair whose ends are not swapped', async () => {
+			const owner = await insertHomebrewUniverse(db);
+			// A pair is judged when its transaction commits, and that error reaches the caller as
+			// the driver's own, not wrapped by drizzle, so the constraint is on the error itself.
+			await expect(
+				writePair(owner.id, guards, { ...guardedBy, allowedFrom: ['faction'] })
+			).rejects.toMatchObject({ constraint_name: 'relation_type_inverse_ends' });
+		});
+
+		it('refuses a pair whose cardinality is not reversed', async () => {
+			const owner = await insertHomebrewUniverse(db);
+			await expect(
+				writePair(owner.id, guards, { ...guardedBy, cardinality: 'one_to_many' })
+			).rejects.toMatchObject({ constraint_name: 'relation_type_inverse_cardinality' });
+		});
+
+		it('refuses to widen one half of a pair on its own, and widens both through widenRelationType', async () => {
+			const owner = await insertHomebrewUniverse(db);
+			const [a, b] = await writePair(owner.id, guards, guardedBy);
+			await expectConstraintViolation(
+				db
+					.update(relationType)
+					.set({ allowedTo: ['place', 'item'] })
+					.where(eq(relationType.id, a.id)),
+				'relation_type_inverse_ends'
+			);
+			const widened = await widenRelationType(db, owner.id, a.id, { addTo: ['item'] });
+			expect([...widened.allowedTo].sort()).toEqual(['item', 'place']);
+			const [partner] = await db.select().from(relationType).where(eq(relationType.id, b.id));
+			expect([...partner!.allowedFrom].sort()).toEqual(['item', 'place']);
+			expect(partner!.allowedTo).toEqual(['character']);
+		});
+
+		it('says so in the validator, before the database does', async () => {
+			const owner = await insertHomebrewUniverse(db);
+			const kinds = await entityKindIndexForUniverse(db, owner.id);
+			const shape = (partner: Partial<NewType>) => ({
+				...predicateShapeOf({
+					cardinality: 'one_to_many',
+					objectKind: 'entity',
+					valueType: null,
+					allowedFrom: ['character'],
+					allowedTo: ['place'],
+					symmetric: false,
+					transitive: false,
+					functional: false,
+					temporal: false,
+					inverseOfTypeId: 'partner',
+					inversePartner: {
+						cardinality: partner.cardinality ?? 'many_to_one',
+						allowedFrom: partner.allowedFrom ?? [],
+						allowedTo: partner.allowedTo ?? []
+					}
+				})
+			});
+			expect(validatePredicate(shape(guardedBy), kinds)).toEqual([]);
+			expect(validatePredicate(shape({ ...guardedBy, allowedFrom: ['faction'] }), kinds)).toEqual([
+				'inverseEnds'
+			]);
+			expect(
+				validatePredicate(shape({ ...guardedBy, cardinality: 'many_to_many' }), kinds)
+			).toEqual(['inverseCardinality']);
+			// one_to_one and many_to_many are their own mirror.
+			expect(mirrorCardinality('one_to_one')).toBe('one_to_one');
+			expect(mirrorCardinality('many_to_many')).toBe('many_to_many');
+		});
+
+		it('refuses an incoherent pair before it is a proposal', async () => {
+			const owner = await insertHomebrewUniverse(db);
+			const [existing] = await db
+				.insert(relationType)
+				.values(newType(owner.id, guards))
+				.returning();
+			const error = await proposeGmRelationType(db, {
+				universeId: owner.id,
+				userId: owner.ownerUserId,
+				locale: 'en',
+				label: unique('guarded'),
+				inverseLabel: 'guards',
+				cardinality: 'many_to_many',
+				objectKind: 'entity',
+				valueType: null,
+				allowedFrom: ['place'],
+				allowedTo: ['character'],
+				symmetric: false,
+				transitive: false,
+				functional: false,
+				temporal: false,
+				inverseOfTypeId: existing!.id,
+				why: 'x'
+			}).catch((e: unknown) => e);
+			expect(error).toBeInstanceOf(RelationTypeInvalidError);
+			expect((error as RelationTypeInvalidError).violations).toEqual(['inverseCardinality']);
 		});
 	});
 
@@ -475,6 +621,17 @@ describe('predicate characteristics (LOR-1231)', () => {
 			const offered = await relationTypesForUniverse(db, owner.id);
 			expect(offered.some((row) => row.id === literal.id)).toBe(false);
 			expect(offered.some((row) => row.key === 'owns')).toBe(true);
+		});
+
+		it('has no range to widen, and says so with a typed error rather than a constraint', async () => {
+			const owner = await insertHomebrewUniverse(db);
+			const literal = await literalType(owner.id);
+			await expect(
+				widenRelationType(db, owner.id, literal.id, { addTo: ['place'] })
+			).rejects.toBeInstanceOf(RelationTypeLiteralRangeError);
+			const widened = await widenRelationType(db, owner.id, literal.id, { addFrom: ['faction'] });
+			expect([...widened.allowedFrom].sort()).toEqual(['character', 'faction']);
+			expect(widened.allowedTo).toEqual([]);
 		});
 
 		it('cannot be the target of a merge', async () => {
@@ -738,6 +895,42 @@ describe('predicate characteristics (LOR-1231)', () => {
 				.from(relationType)
 				.where(and(eq(relationType.universeId, owner.id), eq(relationType.label, request.label)));
 			expect(made).toEqual([]);
+		});
+
+		it('refuses, and writes nothing, when its label was taken between propose and accept', async () => {
+			const owner = await insertHomebrewUniverse(db);
+			const request = input(owner.id, owner.ownerUserId);
+			const { proposalId } = await proposeGmRelationType(db, request);
+			// Someone else's accept wins the label with a different shape: a value predicate.
+			await db.insert(relationType).values(
+				newType(owner.id, {
+					label: request.label,
+					objectKind: 'literal',
+					valueType: 'text',
+					cardinality: 'many_to_one',
+					allowedTo: []
+				})
+			);
+			await expect(
+				acceptRelationTypeProposal(db, { proposalId, decidedBy: owner.ownerUserId })
+			).rejects.toBeInstanceOf(RelationTypeLabelConflictError);
+			const [still] = await db.select().from(proposal).where(eq(proposal.id, proposalId));
+			expect(still?.outcome).toBe('pending');
+		});
+
+		it("also refuses a GM's own predicate that lost the label to an ordinary entity predicate", async () => {
+			const owner = await insertHomebrewUniverse(db);
+			const request = input(owner.id, owner.ownerUserId, {
+				symmetric: true,
+				functional: false,
+				cardinality: 'many_to_many',
+				allowedTo: ['character']
+			});
+			const { proposalId } = await proposeGmRelationType(db, request);
+			await db.insert(relationType).values(newType(owner.id, { label: request.label }));
+			await expect(
+				acceptRelationTypeProposal(db, { proposalId, decidedBy: owner.ownerUserId })
+			).rejects.toBeInstanceOf(RelationTypeLabelConflictError);
 		});
 
 		it("still takes the import resolver's own patch, as the plain entity predicate it always created", async () => {

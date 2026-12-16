@@ -42,8 +42,9 @@ import { universe } from './universe.js';
 //     `many_to_one`, which is not the same predicate).
 //   - `functional` is one value per subject, so the cardinality has to say the subject end
 //     takes one (`one_to_one` or `many_to_one`).
-//   - `functional`, `transitive`, `symmetric` and an inverse only mean something between two
-//     entries, so a literal predicate carries none of them, and a literal has a value type
+//   - `transitive`, `symmetric` and an inverse only mean something between two entries, so a
+//     literal predicate carries none of them (`functional` it may: one value per subject at
+//     any moment is exactly what a `status` is), and a literal has a value type
 //     and no range where an entity predicate has a range and no value type.
 export const relationType = pgTable(
 	'relation_type',
@@ -109,7 +110,7 @@ export const relationType = pgTable(
 		),
 		check(
 			'relation_type_literal_has_no_entity_characteristics',
-			sql`${t.objectKind} = 'entity' or not (${t.symmetric} or ${t.transitive} or ${t.functional} or ${t.inverseOf} is not null)`
+			sql`${t.objectKind} = 'entity' or not (${t.symmetric} or ${t.transitive} or ${t.inverseOf} is not null)`
 		),
 		check(
 			'relation_type_literal_value_type',
