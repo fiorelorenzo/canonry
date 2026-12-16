@@ -274,6 +274,7 @@ export async function listPublicEntities(
 			id: entity.id,
 			name: entity.name,
 			type: entityKind.key,
+			rootType: sql<string>`entity_kind_root_key(${entity.kindId})`,
 			slug: entity.slug,
 			revealedAt
 		})
@@ -297,8 +298,11 @@ export async function listPublicEntities(
 		.groupBy(entity.id, entityKind.key)
 		.orderBy(asc(entity.name));
 
-	return rows.map((row) => ({
+	return rows.map(({ rootType, ...row }) => ({
 		...row,
+		// Guardrail 6: an undiscovered entry is a name and a shipped kind, never a kind the GM
+		// wrote ("Lich" says more than the table has found out).
+		type: row.revealedAt ? row.type : rootType,
 		status: row.revealedAt ? 'full' : 'gap',
 		// postgres.js only auto-decodes timestamptz for a plain column reference; a raw
 		// `max(...)` aggregate comes back as the wire text form, not a parsed Date.
@@ -388,7 +392,11 @@ export async function publicEntityBySlug(
 	locale?: string
 ): Promise<PublicEntity | undefined> {
 	const [row] = await db
-		.select({ ...getTableColumns(entity), type: entityKind.key })
+		.select({
+			...getTableColumns(entity),
+			type: entityKind.key,
+			rootType: sql<string>`entity_kind_root_key(${entity.kindId})`
+		})
 		.from(entity)
 		.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
 		.where(
@@ -416,7 +424,9 @@ export async function publicEntityBySlug(
 		.limit(1);
 
 	if (!revealRow?.confirmedAt) {
-		return { status: 'gap', name: row.name, type: row.type };
+		// Guardrail 6: the gap page names the shipped kind only; a GM's own kind is revealed
+		// with the entry, not before it.
+		return { status: 'gap', name: row.name, type: row.rootType };
 	}
 
 	// The source body comes back whole rather than as a `substring()`, because the excerpt is
@@ -486,6 +496,7 @@ export async function publicEntityBySlug(
 				id: otherEntity.id,
 				name: otherEntity.name,
 				type: otherEntityKind.key,
+				rootType: sql<string>`entity_kind_root_key(${otherEntity.kindId})`,
 				slug: otherEntity.slug
 			},
 			otherRevealedAt
@@ -555,7 +566,14 @@ export async function publicEntityBySlug(
 			key: r.key,
 			label: r.label,
 			direction: r.direction,
-			other: { ...r.other, status: r.otherRevealedAt ? 'full' : 'gap' }
+			other: {
+				id: r.other.id,
+				name: r.other.name,
+				slug: r.other.slug,
+				// Guardrail 6, as above: an undiscovered neighbour carries its shipped kind only.
+				type: r.otherRevealedAt ? r.other.type : r.other.rootType,
+				status: r.otherRevealedAt ? 'full' : 'gap'
+			}
 		})),
 		images: imageRows,
 		coverImageId: cover?.id ?? null

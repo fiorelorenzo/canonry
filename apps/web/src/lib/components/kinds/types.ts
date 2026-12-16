@@ -14,6 +14,8 @@ export interface KindRowView {
 	shipped: boolean;
 	/** Entries of exactly this kind. */
 	usageCount: number;
+	/** Pending proposals that name this kind, which block deleting it. */
+	pendingProposalCount: number;
 	/** Kinds sitting directly under this one. */
 	childCount: number;
 	/** The kind's own per-language names, by locale. Null for a shipped kind and for an own

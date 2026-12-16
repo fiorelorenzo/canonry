@@ -31,6 +31,8 @@ import {
 	closeDb,
 	createDb,
 	eq,
+	createEntity,
+	createEntityKind,
 	revealEntityLive,
 	revealFactLive,
 	setEntityCover,
@@ -780,5 +782,60 @@ describe('players wiki: leak test (#85)', () => {
 		const text = JSON.stringify(payload);
 		expect(text).not.toContain(attached.id);
 		expect(text).not.toContain(GM_ONLY_COVER_PATH);
+	});
+
+	it("a GM's own kind is shown only once its entry is revealed: a gap, in page data and preview alike, carries the shipped kind (LOR-1230, guardrail 6)", async () => {
+		const SECRET_KIND_LABEL = 'Lich Lord of the Black Vault';
+		await createEntityKind(db, universeRow.id, {
+			label: SECRET_KIND_LABEL,
+			parentKey: 'character'
+		});
+		const hidden = await createEntity(db, {
+			universeId: universeRow.id,
+			type: 'lich_lord_of_the_black_vault',
+			name: 'Vorn Undiscovered'
+		});
+		const shown = await createEntity(db, {
+			universeId: universeRow.id,
+			type: 'lich_lord_of_the_black_vault',
+			name: 'Sethra Revealed'
+		});
+		await revealEntityLive(db, {
+			universeId: universeRow.id,
+			entityId: shown.id,
+			sessionEntityId: sessionEntity.id
+		});
+
+		const layoutData = await loadUniverseLayout();
+		const loadPage = async (slug: string) =>
+			(await loadEntity({
+				params: { universe: universeRow.slug, slug },
+				parent: async () => layoutData
+			} as Parameters<typeof loadEntity>[0])) as PublicEntityPageData & {
+				kind: { typeLabel: string; coverKind: string };
+			};
+
+		const gap = await loadPage(hidden.slug);
+		expect(gap.entity).toEqual({ status: 'gap', name: 'Vorn Undiscovered', type: 'character' });
+		expect(gap.kind).toEqual({ typeLabel: 'character', coverKind: 'character' });
+		const gapText = JSON.stringify(gap);
+		expect(gapText).not.toContain(SECRET_KIND_LABEL);
+		expect(gapText).not.toContain('lich_lord');
+
+		const gapPreview = await (await requestPreview(hidden.slug)).text();
+		expect(gapPreview).not.toContain(SECRET_KIND_LABEL);
+		expect(gapPreview).not.toContain('lich_lord');
+		expect(JSON.parse(gapPreview)).toMatchObject({ status: 'gap', typeLabel: 'character' });
+
+		// Revealed, the entry may show its own kind, in the reader's language, and renders as the
+		// shipped kind it sits under.
+		const full = await loadPage(shown.slug);
+		expect(full.entity).toMatchObject({ status: 'full', type: 'lich_lord_of_the_black_vault' });
+		expect(full.kind).toEqual({ typeLabel: SECRET_KIND_LABEL, coverKind: 'character' });
+		const fullPreview = (await (await requestPreview(shown.slug)).json()) as {
+			typeLabel: string;
+			coverKind: string;
+		};
+		expect(fullPreview).toMatchObject({ typeLabel: SECRET_KIND_LABEL, coverKind: 'character' });
 	});
 });

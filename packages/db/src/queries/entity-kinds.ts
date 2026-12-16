@@ -19,12 +19,14 @@ import {
 	buildEntityKindIndex,
 	entityKind,
 	entityKindLabel,
+	isShippedEntityKind,
 	SHIPPED_ENTITY_KIND_KEYS,
 	type EntityKindIndex,
 	type EntityKindKey,
 	type ShippedEntityKind
 } from '../schema/entity-kind.js';
 import type { AuthorKind } from '../schema/enums.js';
+import { proposal } from '../schema/proposal.js';
 import { relationType } from '../schema/relation.js';
 
 export type EntityKindRow = typeof entityKind.$inferSelect;
@@ -79,10 +81,11 @@ export class EntityKindInUseError extends Error {
 		kindId: string,
 		readonly entryCount: number,
 		readonly childCount: number,
-		readonly relationTypeCount: number
+		readonly relationTypeCount: number,
+		readonly proposalCount: number
 	) {
 		super(
-			`entity_kind "${kindId}" is still used by ${entryCount} entries, ${childCount} child kinds and ${relationTypeCount} relation types`
+			`entity_kind "${kindId}" is still used by ${entryCount} entries, ${childCount} child kinds, ${relationTypeCount} relation types and ${proposalCount} pending proposals`
 		);
 		this.name = 'EntityKindInUseError';
 	}
@@ -110,8 +113,10 @@ export interface EntityKindCatalogueRow extends EntityKindRow {
 	parentKey: EntityKindKey | null;
 	/** The shipped kind this one ultimately renders as. A shipped kind is its own root. */
 	rootKey: ShippedEntityKind;
-	/** Entries of exactly this kind in this universe (not counting kinds below it). */
-	usageCount: number;
+	/** Entries of exactly this kind in this universe (not counting kinds below it); null
+	 * unless the caller asked for it (`withUsage`), because counting is a subquery per kind
+	 * that only the catalogue page has any use for. */
+	usageCount: number | null;
 	/** This kind's own per-locale labels, `null` for a shipped kind (a trigger makes a row
 	 * for one impossible) and for an own kind nobody translated. */
 	labels: Record<string, { label: string; authorKind: AuthorKind }> | null;
@@ -122,13 +127,16 @@ export interface EntityKindCatalogueRow extends EntityKindRow {
  * flat list reads as an outline. */
 export async function listEntityKindsForUniverse(
 	db: Db,
-	universeId: string
+	universeId: string,
+	opts?: { withUsage?: boolean }
 ): Promise<EntityKindCatalogueRow[]> {
-	const usageCount = sql<number>`(
+	const usageCount = opts?.withUsage
+		? sql<number | null>`(
 		select count(*)::int from ${entity}
 		where ${entity.kindId} = "entity_kind"."id"
 		and ${entity.universeId} = ${universeId}
-	)`;
+	)`
+		: sql<number | null>`null`;
 	const labels = sql<Record<string, { label: string; authorKind: AuthorKind }> | null>`(
 		select jsonb_object_agg(
 			${entityKindLabel.locale},
@@ -275,15 +283,38 @@ export async function createEntityKind(
 	});
 }
 
+/** The key `entity_kind_derive_key` gives a label, in TypeScript, for the one question a
+ * caller has to answer before a write reaches the trigger: would this name take a shipped
+ * kind's key. `entity-kinds.test.ts` holds the two to agree on real labels. */
+export function deriveEntityKindKey(label: string): string {
+	const key = label
+		.trim()
+		.toLowerCase()
+		.replace(/[àáâãäå]/g, 'a')
+		.replace(/[èéêë]/g, 'e')
+		.replace(/[ìíîï]/g, 'i')
+		.replace(/[òóôõö]/g, 'o')
+		.replace(/[ùúûü]/g, 'u')
+		.replace(/[ýÿ]/g, 'y')
+		.replace(/ñ/g, 'n')
+		.replace(/ç/g, 'c')
+		.replace(/[^a-z0-9]+/g, '_')
+		.replace(/^_+|_+$/g, '');
+	return key;
+}
+
 /** Renames a universe's own kind. Writes `label` only, never `key`: identity lives on the
  * key, so every entry, proposal patch and vector payload naming the kind keeps pointing at
- * it. */
+ * it. A name that would derive a shipped kind's key is refused, as creating one is: the
+ * kind keeps its own key, but two kinds a GM cannot tell apart by name ("Place" the
+ * shipped one and "Place" a tavern renamed) is the confusion that rule exists to stop. */
 export async function renameEntityKind(
 	db: Db,
 	universeId: string,
 	kindId: string,
 	label: string
 ): Promise<EntityKindRow> {
+	if (isShippedEntityKind(deriveEntityKindKey(label))) throw new EntityKindShippedKeyError(label);
 	try {
 		const [updated] = await db
 			.update(entityKind)
@@ -355,9 +386,45 @@ export async function clearEntityKindLabel(
 		.where(and(eq(entityKindLabel.entityKindId, kindId), eq(entityKindLabel.locale, locale)));
 }
 
+/** Pending proposals of a universe that name each kind key: a `create` or `draft_entity`
+ * declaring it as its type, a relation-type vocabulary proposal widening to it or listing it
+ * in the allowed ends. Accepting any of them would file an entry or an allowance under the
+ * kind, so none may be left waiting on a kind that is about to go. Keys nothing names are
+ * absent. */
+export async function pendingProposalCountsByKind(
+	db: Pick<Db, 'execute'>,
+	universeId: string
+): Promise<Record<EntityKindKey, number>> {
+	const rows = await db.execute<{ key: string; n: number }>(sql`
+		select k as key, count(*)::int as n from (
+			select ${proposal.patch}->>'type' as k from ${proposal}
+				where ${proposal.universeId} = ${universeId} and ${proposal.outcome} = 'pending'
+				and ${proposal.kind} in ('create', 'draft_entity')
+			union all
+			select ${proposal.patch}->>'addFrom' from ${proposal}
+				where ${proposal.universeId} = ${universeId} and ${proposal.outcome} = 'pending'
+				and ${proposal.kind} = 'relation_type_widen'
+			union all
+			select ${proposal.patch}->>'addTo' from ${proposal}
+				where ${proposal.universeId} = ${universeId} and ${proposal.outcome} = 'pending'
+				and ${proposal.kind} = 'relation_type_widen'
+			union all
+			select jsonb_array_elements_text(${proposal.patch}->'allowedFrom') from ${proposal}
+				where ${proposal.universeId} = ${universeId} and ${proposal.outcome} = 'pending'
+				and ${proposal.kind} = 'relation_type_new'
+			union all
+			select jsonb_array_elements_text(${proposal.patch}->'allowedTo') from ${proposal}
+				where ${proposal.universeId} = ${universeId} and ${proposal.outcome} = 'pending'
+				and ${proposal.kind} = 'relation_type_new'
+		) named where k is not null group by k
+	`);
+	return Object.fromEntries(rows.map((row) => [row.key, Number(row.n)]));
+}
+
 /** Deletes a universe's own kind, refusing while anything still depends on it: entries of
- * the kind, kinds under it, or a relation type of the universe that names its key. The
- * refusal carries the counts, so the caller can say what blocks it. */
+ * the kind, kinds under it, a relation type of the universe that names its key, or a pending
+ * proposal that names it. The refusal carries the counts, so the caller can say what blocks
+ * it. */
 export async function deleteEntityKind(db: Db, universeId: string, kindId: string): Promise<void> {
 	await db.transaction(async (tx) => {
 		const [kind] = await tx
@@ -383,8 +450,15 @@ export async function deleteEntityKind(db: Db, universeId: string, kindId: strin
 		const entryCount = entries?.n ?? 0;
 		const childCount = children?.n ?? 0;
 		const relationTypeCount = relationTypes?.n ?? 0;
-		if (entryCount + childCount + relationTypeCount > 0) {
-			throw new EntityKindInUseError(kindId, entryCount, childCount, relationTypeCount);
+		const proposalCount = (await pendingProposalCountsByKind(tx, universeId))[kind.key] ?? 0;
+		if (entryCount + childCount + relationTypeCount + proposalCount > 0) {
+			throw new EntityKindInUseError(
+				kindId,
+				entryCount,
+				childCount,
+				relationTypeCount,
+				proposalCount
+			);
 		}
 		await tx.delete(entityKind).where(eq(entityKind.id, kindId));
 	});

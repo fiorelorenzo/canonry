@@ -2302,7 +2302,7 @@ export const it: Messages = {
 				trigger: 'Elimina',
 				heading: 'Elimina questo tipo',
 				description: 'Eliminare un tipo lo toglie dal catalogo. Non si può annullare.',
-				blockedDescription: (entries, kinds, relationTypes) => {
+				blockedDescription: (entries, kinds, relationTypes, proposals) => {
 					const parts: string[] = [];
 					if (entries > 0) parts.push(`${entries} ${entries === 1 ? 'voce' : 'voci'}`);
 					if (kinds > 0) parts.push(`${kinds} ${kinds === 1 ? 'tipo' : 'tipi'} sotto di esso`);
@@ -2311,11 +2311,16 @@ export const it: Messages = {
 							`${relationTypes} ${relationTypes === 1 ? 'tipo di relazione' : 'tipi di relazione'}`
 						);
 					}
+					if (proposals > 0) {
+						parts.push(
+							`${proposals} ${proposals === 1 ? 'proposta in sospeso' : 'proposte in sospeso'}`
+						);
+					}
 					return `Non si può eliminare finché ne dipendono: ${parts.join(', ')}.`;
 				},
 				submit: 'Elimina tipo',
-				inUseError: (entries, kinds, relationTypes) =>
-					`Ancora in uso: ${entries} voci, ${kinds} tipi sotto di esso, ${relationTypes} tipi di relazione.`,
+				inUseError: (entries, kinds, relationTypes, proposals) =>
+					`Ancora in uso: ${entries} voci, ${kinds} tipi sotto di esso, ${relationTypes} tipi di relazione, ${proposals} proposte in sospeso.`,
 				notOwnedError: 'Questo tipo non appartiene a questo universo.'
 			}
 		},

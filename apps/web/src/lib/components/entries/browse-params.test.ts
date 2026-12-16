@@ -25,8 +25,7 @@ const kinds = new KindCatalogue(
 			labels: null,
 			parentKey: 'place',
 			rootKey: 'place',
-			shipped: false,
-			usageCount: 0
+			shipped: false
 		},
 		{
 			key: 'recap',
@@ -34,8 +33,7 @@ const kinds = new KindCatalogue(
 			labels: null,
 			parentKey: 'session',
 			rootKey: 'session',
-			shipped: false,
-			usageCount: 0
+			shipped: false
 		}
 	],
 	'en'

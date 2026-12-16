@@ -35,8 +35,6 @@ export interface KindView {
 	parentKey: EntityKindKey | null;
 	rootKey: ShippedEntityKind;
 	shipped: boolean;
-	/** Entries of exactly this kind. */
-	usageCount: number;
 }
 
 /** What `listEntityKindsForUniverse` returns, narrowed to what the page needs. */
@@ -48,7 +46,6 @@ export function toKindViews(
 		parentKey: string | null;
 		rootKey: ShippedEntityKind;
 		universeId: string | null;
-		usageCount: number;
 	}[]
 ): KindView[] {
 	return rows.map((row) => ({
@@ -59,8 +56,7 @@ export function toKindViews(
 			: null,
 		parentKey: row.parentKey,
 		rootKey: row.rootKey,
-		shipped: row.universeId === null,
-		usageCount: row.usageCount
+		shipped: row.universeId === null
 	}));
 }
 
@@ -89,8 +85,7 @@ export function shippedKindViews(): KindView[] {
 		labels: null,
 		parentKey: null,
 		rootKey: key,
-		shipped: true,
-		usageCount: 0
+		shipped: true
 	}));
 }
 

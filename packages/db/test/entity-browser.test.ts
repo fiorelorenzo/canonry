@@ -177,7 +177,7 @@ describe('entityBrowserPage', () => {
 		expect(byNameDesc.rows.map((r) => r.name)).toEqual(['Gamma', 'Beta', 'alpha']);
 
 		const byType = await entityBrowserPage(db, u.id, { sort: 'type', direction: 'asc' });
-		expect(byType.rows.map((r) => r.type)).toEqual(['character', 'faction', 'place']);
+		expect(byType.rows.map((r) => r.type)).toEqual(['character', 'place', 'faction']);
 
 		const byChanged = await entityBrowserPage(db, u.id, { sort: 'changed', direction: 'asc' });
 		expect(byChanged.rows.map((r) => r.name)).toEqual(['alpha', 'Gamma', 'Beta']);

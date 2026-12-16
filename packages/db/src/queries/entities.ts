@@ -20,7 +20,7 @@ import { and, count, desc, eq, getTableColumns, inArray, sql } from 'drizzle-orm
 import { detectLanguage, toLocale, type Locale } from '@canonry/lang';
 import type { Db } from '../client.js';
 import { entity } from '../schema/entity.js';
-import { entityKind } from '../schema/entity-kind.js';
+import { entityKind, SHIPPED_ENTITY_KIND_KEYS } from '../schema/entity-kind.js';
 import { entityKindIsUnder, resolveEntityKindId } from './entity-kinds.js';
 import { fact } from '../schema/fact.js';
 import { relation } from '../schema/relation.js';
@@ -282,6 +282,9 @@ export interface EntityBrowserPageOptions {
 	 * name/alias match for the palette (#149), a word only the prose uses still has to
 	 * find its entry here. It filters and never reorders: see `EntityBrowserSort`. */
 	query?: string;
+	/** The reader's locale, which orders kinds of the same shipped root by their name in it.
+	 * Without it they order by the name as authored. */
+	locale?: string;
 	sort?: EntityBrowserSort;
 	direction?: 'asc' | 'desc';
 	/** Page size. */
@@ -308,7 +311,9 @@ const ORDER_BY: Record<EntityBrowserSort, { asc: string; desc: string }> = {
 	// Ordering on the output alias rather than repeating each expression: Postgres allows
 	// it, and the alternative is writing the two count subqueries twice each.
 	name: { asc: 'lower(e.name) asc', desc: 'lower(e.name) desc' },
-	type: { asc: 'k.key asc', desc: 'k.key desc' },
+	// Replaced by `orderBy` in `entityBrowserPage`: a kind's place in the order depends on its shipped root and
+	// on the reader's locale, neither of which a fixed string can say.
+	type: { asc: '', desc: '' },
 	relations: { asc: 'relation_count asc', desc: 'relation_count desc' },
 	facts: { asc: 'fact_count asc', desc: 'fact_count desc' },
 	changed: { asc: 'e.updated_at asc', desc: 'e.updated_at desc' }
@@ -340,7 +345,25 @@ export async function entityBrowserPage(
 			)`
 		: sql``;
 	const where = sql`where e.universe_id = ${universeId} ${typeFilter} ${queryFilter}`;
-	const order = ORDER_BY[opts?.sort ?? 'changed'][opts?.direction ?? 'desc'];
+	const direction = opts?.direction ?? 'desc';
+	const sort = opts?.sort ?? 'changed';
+	// Sorting by type follows the order the product lists its kinds in (character, place,
+	// faction, item, event, session) by each entry's shipped root, a root before the kinds
+	// under it, then by the kind's name in the reader's language.
+	const dir = sql.raw(direction === 'asc' ? 'asc' : 'desc');
+	const rootOrder = sql.join(
+		SHIPPED_ENTITY_KIND_KEYS.map((key) => sql`${key}`),
+		sql`, `
+	);
+	const orderBy =
+		sort === 'type'
+			? sql`array_position(array[${rootOrder}]::text[], entity_kind_root_key(e.kind_id)) ${dir},
+				(k.parent_id is not null) asc,
+				lower(coalesce(
+					(select l.label from entity_kind_label l where l.entity_kind_id = k.id and l.locale = ${opts?.locale ?? ''}),
+					k.label
+				)) ${dir}`
+			: sql.raw(ORDER_BY[sort][direction]);
 	const limit = opts?.limit ?? 25;
 	const offset = opts?.offset ?? 0;
 
@@ -368,7 +391,7 @@ export async function entityBrowserPage(
 			from ${entity} e
 			join ${entityKind} k on k.id = e.kind_id
 			${where}
-			order by ${sql.raw(order)}, lower(e.name) asc, e.id asc
+			order by ${orderBy}, lower(e.name) asc, e.id asc
 			limit ${limit} offset ${offset}
 		`),
 		db.execute<{ total: string }>(sql`

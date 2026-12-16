@@ -22,6 +22,7 @@ import {
 	EntityKindNotOwnedError,
 	EntityKindShippedKeyError,
 	listEntityKindsForUniverse,
+	pendingProposalCountsByKind,
 	renameEntityKind,
 	setEntityKindLabel,
 	UnknownEntityKindError,
@@ -67,7 +68,10 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 
 	// The layout carries the same list as `kinds` for the whole app; this page needs the
 	// full rows (ids, the per-language names), so it reads them itself.
-	const catalogue = await listEntityKindsForUniverse(conn, access.universe.id);
+	const [catalogue, pending] = await Promise.all([
+		listEntityKindsForUniverse(conn, access.universe.id, { withUsage: true }),
+		pendingProposalCountsByKind(conn, access.universe.id)
+	]);
 
 	return {
 		universeSlug: access.universe.slug,
@@ -81,7 +85,8 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 			parentKey: row.parentKey,
 			rootKey: row.rootKey,
 			shipped: row.universeId === null,
-			usageCount: row.usageCount,
+			usageCount: row.usageCount ?? 0,
+			pendingProposalCount: pending[row.key] ?? 0,
 			labels: row.labels
 				? Object.fromEntries(Object.entries(row.labels).map(([loc, v]) => [loc, v.label]))
 				: null,
@@ -193,7 +198,12 @@ export const actions: Actions = {
 				return fail(409, {
 					action: 'delete' as const,
 					kindId,
-					error: t.inUseError(err.entryCount, err.childCount, err.relationTypeCount)
+					error: t.inUseError(
+						err.entryCount,
+						err.childCount,
+						err.relationTypeCount,
+						err.proposalCount
+					)
 				});
 			}
 			throw err;

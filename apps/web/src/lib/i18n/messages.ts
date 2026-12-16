@@ -2569,9 +2569,19 @@ export interface Messages {
 				trigger: string;
 				heading: string;
 				description: string;
-				blockedDescription: (entries: number, kinds: number, relationTypes: number) => string;
+				blockedDescription: (
+					entries: number,
+					kinds: number,
+					relationTypes: number,
+					proposals: number
+				) => string;
 				submit: string;
-				inUseError: (entries: number, kinds: number, relationTypes: number) => string;
+				inUseError: (
+					entries: number,
+					kinds: number,
+					relationTypes: number,
+					proposals: number
+				) => string;
 				notOwnedError: string;
 			};
 		};

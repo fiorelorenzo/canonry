@@ -62,6 +62,7 @@ export const load: PageServerLoad = async ({ parent, url, locals }) => {
 		type: params.type ?? undefined,
 		query: params.query,
 		sort: params.sort,
+		locale: locals.locale,
 		direction: params.direction,
 		limit: PAGE_SIZE
 	};

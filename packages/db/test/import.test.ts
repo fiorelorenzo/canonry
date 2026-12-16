@@ -9,6 +9,8 @@ import {
 	checkImportQuota,
 	closeDb,
 	countRunningImportJobs,
+	createEntity,
+	createEntityKind,
 	createImportJob,
 	createProposalPlan,
 	entitiesByIdentity,
@@ -768,6 +770,33 @@ describe('import job lifecycle and matching queries (issues #26, #27, #30, #36)'
 					bodyLead: 'x'
 				}
 			]);
+		});
+
+		it('lets a proposed place see a pending and a committed tavern, and a proposed tavern see only taverns (LOR-1230)', async () => {
+			const { universe: u, job } = await jobFixture();
+			await createEntityKind(db, u.id, { label: 'Tavern', parentKey: 'place' });
+			const pendingTavern = await pendingCreateCandidate(job.id, u.id, 'tavern', 'The Gilded Rat');
+			const pendingPlace = await pendingCreateCandidate(job.id, u.id, 'place', 'Port Verity');
+			await pendingCreateCandidate(job.id, u.id, 'character', 'Aldric Vane');
+			await createEntity(db, { universeId: u.id, type: 'tavern', name: 'The Salted Anchor' });
+			await createEntity(db, { universeId: u.id, type: 'place', name: 'Cairnmouth' });
+			await createEntity(db, { universeId: u.id, type: 'character', name: 'Mira Sable' });
+
+			const pending = await pendingEntityProposalsForJob(db, job.id, 'place');
+			expect(pending.candidates.map((c) => c.id).sort()).toEqual(
+				[pendingTavern.id, pendingPlace.id].sort()
+			);
+			const committed = await candidateEntitiesForMatching(db, u.id, 'place');
+			expect(committed.candidates.map((c) => [c.name, c.type]).sort()).toEqual([
+				['Cairnmouth', 'place'],
+				['The Salted Anchor', 'tavern']
+			]);
+
+			const taverns = await pendingEntityProposalsForJob(db, job.id, 'tavern');
+			expect(taverns.candidates.map((c) => c.id)).toEqual([pendingTavern.id]);
+			expect(
+				(await candidateEntitiesForMatching(db, u.id, 'tavern')).candidates.map((c) => c.name)
+			).toEqual(['The Salted Anchor']);
 		});
 
 		it('stops returning a proposal once it is no longer pending', async () => {

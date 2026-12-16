@@ -7,7 +7,11 @@ import type { Db } from '../client.js';
 import { languageFromAcceptedPatch } from './entities.js';
 import { entity } from '../schema/entity.js';
 import { entityKind, entityKindAdmitted } from '../schema/entity-kind.js';
-import { entityKindIndexForUniverse, resolveEntityKindId } from './entity-kinds.js';
+import {
+	entityKindIndexForUniverse,
+	resolveEntityKindId,
+	UnknownEntityKindError
+} from './entity-kinds.js';
 import type {
 	ProposalKind,
 	ProposalOutcome,
@@ -27,6 +31,23 @@ export class ProposalNotFoundError extends Error {
 	constructor(proposalId: string) {
 		super(`no proposal row for id "${proposalId}"`);
 		this.name = 'ProposalNotFoundError';
+	}
+}
+
+/** A `create`/`draft_entity` proposal names an entity kind its universe no longer has (the GM
+ * deleted it after the proposal was drafted). Deleting a kind is refused while a pending
+ * proposal names it, so this is the path a race or an older proposal takes. It is a
+ * `ProposalNotFoundError` on purpose: every accept route already answers that with a 409 and
+ * its message, and what the proposal needs to land (its kind) is gone in the same sense a
+ * proposal row that is gone is. */
+export class ProposalEntityKindMissingError extends ProposalNotFoundError {
+	constructor(
+		proposalId: string,
+		readonly kindKey: string
+	) {
+		super(proposalId);
+		this.message = `proposal "${proposalId}" files an entry under the kind "${kindKey}", which this universe no longer has: reject it, or add the kind back`;
+		this.name = 'ProposalEntityKindMissingError';
 	}
 }
 
@@ -976,7 +997,14 @@ async function acceptProposalTx(db: Db, input: AcceptProposalInput): Promise<Pro
 				patch.language,
 				patch.body
 			);
-			const kindId = await resolveEntityKindId(tx, existing.universeId, patch.type);
+			const kindId = await resolveEntityKindId(tx, existing.universeId, patch.type).catch(
+				(err: unknown) => {
+					if (err instanceof UnknownEntityKindError) {
+						throw new ProposalEntityKindMissingError(existing.id, patch.type);
+					}
+					throw err;
+				}
+			);
 			const [createdEntity] = await tx
 				.insert(entity)
 				.values({

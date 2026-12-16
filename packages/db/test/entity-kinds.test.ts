@@ -15,6 +15,11 @@ import {
 	createEntity,
 	createEntityKind,
 	createProposalPlan,
+	deriveEntityKindKey,
+	pendingProposalCountsByKind,
+	ProposalEntityKindMissingError,
+	ProposalNotFoundError,
+	recordProposalDiff,
 	deleteEntityKind,
 	entityBrowserPage,
 	entityCountsByType,
@@ -27,6 +32,8 @@ import {
 	listEntityKindsForUniverse,
 	listPublicEntities,
 	publicEntityBySlug,
+	revealEntityLive,
+	revealRelationLive,
 	renameEntityKind,
 	setEntityKindLabel,
 	UnknownEntityKindError,
@@ -40,7 +47,7 @@ import {
 	SHIPPED_ENTITY_KIND_ID
 } from '../src/schema/entity-kind.js';
 import { entityKindLabel } from '../src/schema/entity-kind.js';
-import { relationType } from '../src/schema/relation.js';
+import { relation, relationType } from '../src/schema/relation.js';
 import { expectConstraintViolation, insertHomebrewUniverse, testDb, unique } from './helpers.js';
 
 describe('entity_kind (LOR-1230)', () => {
@@ -282,10 +289,10 @@ describe('entity_kind (LOR-1230)', () => {
 			const recap = await createEntity(db, { universeId: u.id, type: 'recap', name: 'Night one' });
 			await db.update(entity).set({ visibility: 'revealable' }).where(eq(entity.id, recap.id));
 			expect(await listPublicEntities(db, u.id)).toEqual([]);
-			// The gap shape still reports the entry's own key, never its ancestor's.
+			// Guardrail 6: the gap shape names the shipped kind, not the GM's own.
 			expect(await publicEntityBySlug(db, u.id, recap.slug)).toMatchObject({
 				status: 'gap',
-				type: 'recap'
+				type: 'session'
 			});
 		});
 
@@ -386,6 +393,184 @@ describe('entity_kind (LOR-1230)', () => {
 			if (!link) throw new Error('fixture setup failed');
 			const accepted = await acceptProposal(db, { proposalId: link.id });
 			expect(accepted.outcome).toBe('accepted');
+		});
+	});
+
+	describe('guardrail 6: a kind of the GM own is revealed with the entry, never before it', () => {
+		it('shows only the shipped kind for an undiscovered entry or neighbour, and its own kind once revealed', async () => {
+			const u = await insertHomebrewUniverse(db);
+			await createEntityKind(db, u.id, { label: 'Lich', parentKey: 'character' });
+			const session = await createEntity(db, {
+				universeId: u.id,
+				type: 'session',
+				name: 'Night one'
+			});
+			const lich = await createEntity(db, { universeId: u.id, type: 'lich', name: 'Vorn' });
+			const hero = await createEntity(db, { universeId: u.id, type: 'character', name: 'Mira' });
+			const [rt] = await db
+				.select()
+				.from(relationType)
+				.where(and(isNull(relationType.universeId), eq(relationType.key, 'ally_of')));
+			if (!rt) throw new Error('shipped "ally of" missing');
+			const [link] = await db
+				.insert(relation)
+				.values({
+					universeId: u.id,
+					relationTypeId: rt.id,
+					fromEntityId: hero.id,
+					toEntityId: lich.id,
+					authorKind: 'human'
+				})
+				.returning();
+			if (!link) throw new Error('fixture setup failed');
+			await revealEntityLive(db, {
+				universeId: u.id,
+				entityId: hero.id,
+				sessionEntityId: session.id
+			});
+			await revealRelationLive(db, {
+				universeId: u.id,
+				relationId: link.id,
+				sessionEntityId: session.id
+			});
+
+			expect(await publicEntityBySlug(db, u.id, lich.slug)).toMatchObject({
+				status: 'gap',
+				type: 'character'
+			});
+			expect((await listPublicEntities(db, u.id)).find((e) => e.name === 'Vorn')).toMatchObject({
+				status: 'gap',
+				type: 'character'
+			});
+			const heroPage = await publicEntityBySlug(db, u.id, hero.slug);
+			if (!heroPage || heroPage.status !== 'full') throw new Error('expected the hero page');
+			expect(heroPage.relations.map((r) => r.other)).toEqual([
+				expect.objectContaining({ name: 'Vorn', status: 'gap', type: 'character' })
+			]);
+
+			await revealEntityLive(db, {
+				universeId: u.id,
+				entityId: lich.id,
+				sessionEntityId: session.id
+			});
+			expect(await publicEntityBySlug(db, u.id, lich.slug)).toMatchObject({
+				status: 'full',
+				type: 'lich'
+			});
+			expect((await listPublicEntities(db, u.id)).find((e) => e.name === 'Vorn')).toMatchObject({
+				status: 'full',
+				type: 'lich'
+			});
+		});
+	});
+
+	describe('rename, delete and sort (review of LOR-1230)', () => {
+		it('refuses a rename to a name that derives a shipped key, and keeps the TypeScript derivation equal to the trigger', async () => {
+			const u = await insertHomebrewUniverse(db);
+			const tavern = await createEntityKind(db, u.id, { label: 'Tavern', parentKey: 'place' });
+			await expect(renameEntityKind(db, u.id, tavern.id, 'Place')).rejects.toBeInstanceOf(
+				EntityKindShippedKeyError
+			);
+			await expect(renameEntityKind(db, u.id, tavern.id, ' character! ')).rejects.toBeInstanceOf(
+				EntityKindShippedKeyError
+			);
+			await expect(renameEntityKind(db, u.id, tavern.id, 'Taproom')).resolves.toMatchObject({
+				key: 'tavern'
+			});
+
+			for (const label of ['Città vecchia', 'Inn!', '  Gilded   Rat  ', 'Ñandú', 'Ålesund Quay']) {
+				const row = await createEntityKind(db, u.id, { label, parentKey: 'place' });
+				expect(row.key).toBe(deriveEntityKindKey(label));
+			}
+		});
+
+		it('blocks deleting a kind a pending proposal names, and answers an accept after the kind is gone with a handled error', async () => {
+			const u = await insertHomebrewUniverse(db);
+			const tavern = await createEntityKind(db, u.id, { label: 'Tavern', parentKey: 'place' });
+			const { proposals } = await createProposalPlan(db, {
+				universeId: u.id,
+				trigger: 'import',
+				summary: 'x',
+				candidateCap: 10,
+				estimatedCredits: 0,
+				candidates: [
+					{ kind: 'create', targetEntityId: null, rationale: 'r', evidence: [], rank: 0 }
+				]
+			});
+			const draft = proposals[0];
+			if (!draft) throw new Error('fixture setup failed');
+			await recordProposalDiff(db, {
+				proposalId: draft.id,
+				patch: {
+					type: 'tavern',
+					name: 'The Gilded Rat',
+					slug: unique('rat'),
+					aliases: [],
+					body: ''
+				},
+				provider: 'test',
+				modelId: 'test',
+				credits: 0
+			});
+			expect(await pendingProposalCountsByKind(db, u.id)).toEqual({ tavern: 1 });
+
+			const blocked = await deleteEntityKind(db, u.id, tavern.id).catch((err: unknown) => err);
+			expect(blocked).toBeInstanceOf(EntityKindInUseError);
+			expect(blocked).toMatchObject({ proposalCount: 1, entryCount: 0 });
+
+			// The race the block exists to close: the kind goes anyway (here, straight from the
+			// table), and accepting the proposal is a 409-class refusal that names the kind,
+			// not a raw lookup error out of the transaction.
+			await db.delete(entityKind).where(eq(entityKind.id, tavern.id));
+			const accepted = await acceptProposal(db, { proposalId: draft.id }).catch(
+				(err: unknown) => err
+			);
+			expect(accepted).toBeInstanceOf(ProposalEntityKindMissingError);
+			expect(accepted).toBeInstanceOf(ProposalNotFoundError);
+			expect((accepted as Error).message).toContain('"tavern"');
+			expect(await db.select().from(entity).where(eq(entity.universeId, u.id))).toEqual([]);
+		});
+
+		it('sorts by type in the order the product lists its kinds, a root before its own kinds, then by name in the reader locale', async () => {
+			const u = await insertHomebrewUniverse(db);
+			const alehouse = await createEntityKind(db, u.id, {
+				label: 'Alehouse',
+				parentKey: 'place',
+				labels: { it: 'Zecca' }
+			});
+			await createEntityKind(db, u.id, {
+				label: 'Tavern',
+				parentKey: 'place',
+				labels: { it: 'Bettola' }
+			});
+			await createEntity(db, { universeId: u.id, type: 'faction', name: 'F' });
+			await createEntity(db, { universeId: u.id, type: 'tavern', name: 'T' });
+			await createEntity(db, { universeId: u.id, type: 'place', name: 'P' });
+			await createEntity(db, { universeId: u.id, type: 'alehouse', name: 'A' });
+			await createEntity(db, { universeId: u.id, type: 'character', name: 'C' });
+			void alehouse;
+
+			const asc = await entityBrowserPage(db, u.id, { sort: 'type', direction: 'asc' });
+			expect(asc.rows.map((r) => r.type)).toEqual([
+				'character',
+				'place',
+				'alehouse',
+				'tavern',
+				'faction'
+			]);
+			const italian = await entityBrowserPage(db, u.id, {
+				sort: 'type',
+				direction: 'asc',
+				locale: 'it'
+			});
+			// "Bettola" (tavern) now sorts before "Zecca" (alehouse).
+			expect(italian.rows.map((r) => r.type)).toEqual([
+				'character',
+				'place',
+				'tavern',
+				'alehouse',
+				'faction'
+			]);
 		});
 	});
 });

@@ -77,7 +77,10 @@
 				{#each list as row (row.id)}
 					<tr class="bg-panel" data-kind-key={row.key}>
 						<td class="px-3 py-2 align-top">
-							<span class="font-medium text-ink" style="padding-inline-start: {depth(row)}rem">
+							<span
+								class="font-medium text-ink"
+								style="padding-inline-start: calc(var(--spacing) * {depth(row) * 4})"
+							>
 								{nameOf(row.key)}
 							</span>
 						</td>
@@ -138,7 +141,7 @@
 </div>
 
 {#if canManage}
-	<AddKindDialog bind:open={addOpen} {rows} {t} form={addForm} />
+	<AddKindDialog bind:open={addOpen} {t} form={addForm} />
 {/if}
 {#if editTarget}
 	<EditKindDialog row={editTarget} {t} form={editForm} onClose={() => (editTarget = null)} />

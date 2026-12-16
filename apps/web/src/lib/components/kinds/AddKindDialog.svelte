@@ -23,16 +23,14 @@
 	import * as Select from '#lib/components/ui/select/index.ts';
 	import { LOCALES, LOCALE_NAMES, type Messages } from '#lib/i18n/index.ts';
 	import { getKindCatalogue } from '#lib/kinds-context.ts';
-	import type { AddKindResult, KindRowView } from './types.js';
+	import type { AddKindResult } from './types.js';
 
 	let {
 		open = $bindable(false),
-		rows,
 		t,
 		form
 	}: {
 		open?: boolean;
-		rows: KindRowView[];
 		t: Messages['universe']['kinds'];
 		form?: AddKindResult | undefined;
 	} = $props();
@@ -42,7 +40,7 @@
 
 	// Dialog content unmounts on close, so a reopen starts from a fresh default: the first
 	// kind in the catalogue's own order.
-	let parentKey = $state<string>(kinds().allKeys()[0] ?? 'place');
+	let parentKey = $state<string>(kinds().browsable()[0]?.key ?? 'place');
 	const errorMessage = $derived(form && form.error ? form.error : undefined);
 </script>
 
@@ -74,9 +72,11 @@
 						{nameOf(parentKey)}
 					</Select.Trigger>
 					<Select.Content>
-						{#each rows as row (row.key)}
-							<Select.Item value={row.key} label={nameOf(row.key)}>
-								{nameOf(row.key)}
+						<!-- The same kinds the New entry dialog and the filter offer: session and what
+						     sits under it has no create path, so nothing is added beneath it here either. -->
+						{#each kinds().browsable() as kind (kind.key)}
+							<Select.Item value={kind.key} label={nameOf(kind.key)}>
+								{nameOf(kind.key)}
 							</Select.Item>
 						{/each}
 					</Select.Content>

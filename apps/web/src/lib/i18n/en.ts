@@ -2232,18 +2232,21 @@ export const en: Messages = {
 				trigger: 'Delete',
 				heading: 'Delete this kind',
 				description: 'Deleting a kind removes it from the catalogue. It cannot be undone.',
-				blockedDescription: (entries, kinds, relationTypes) => {
+				blockedDescription: (entries, kinds, relationTypes, proposals) => {
 					const parts: string[] = [];
 					if (entries > 0) parts.push(`${entries} ${entries === 1 ? 'entry' : 'entries'}`);
 					if (kinds > 0) parts.push(`${kinds} ${kinds === 1 ? 'kind' : 'kinds'} under it`);
 					if (relationTypes > 0) {
 						parts.push(`${relationTypes} relation ${relationTypes === 1 ? 'type' : 'types'}`);
 					}
+					if (proposals > 0) {
+						parts.push(`${proposals} pending ${proposals === 1 ? 'proposal' : 'proposals'}`);
+					}
 					return `It cannot be deleted while ${parts.join(', ')} depend on it.`;
 				},
 				submit: 'Delete kind',
-				inUseError: (entries, kinds, relationTypes) =>
-					`Still in use: ${entries} entries, ${kinds} kinds under it, ${relationTypes} relation types.`,
+				inUseError: (entries, kinds, relationTypes, proposals) =>
+					`Still in use: ${entries} entries, ${kinds} kinds under it, ${relationTypes} relation types, ${proposals} pending proposals.`,
 				notOwnedError: 'This kind is not one this universe owns.'
 			}
 		},

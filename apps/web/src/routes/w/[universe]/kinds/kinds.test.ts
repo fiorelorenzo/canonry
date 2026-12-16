@@ -7,7 +7,15 @@
  * browser's filter chips and counts.
  */
 import { randomUUID } from 'node:crypto';
-import { closeDb, createDb, eq, listEntityKindsForUniverse, type Db } from '@canonry/db';
+import {
+	closeDb,
+	createDb,
+	createProposalPlan,
+	eq,
+	listEntityKindsForUniverse,
+	recordProposalDiff,
+	type Db
+} from '@canonry/db';
 import { entity, universe, user } from '@canonry/db/schema';
 import { isActionFailure, isRedirect } from '@sveltejs/kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -188,5 +196,39 @@ describe('/w/[universe]/kinds: a GM adds a kind under an existing one', () => {
 			]) as never
 		);
 		expect(isActionFailure(twice)).toBe(true);
+	});
+
+	it('refuses to delete a kind while a pending proposal names it, and says so', async () => {
+		await kindActions.createEntityKind!(
+			post('kinds', [
+				['label', 'Alehouse'],
+				['parentKey', 'place']
+			]) as never
+		);
+		const row = (await listEntityKindsForUniverse(db, universeId)).find(
+			(kind) => kind.key === 'alehouse'
+		);
+		if (!row) throw new Error('fixture setup failed');
+		const { proposals } = await createProposalPlan(db, {
+			universeId,
+			trigger: 'import',
+			summary: 'x',
+			candidateCap: 10,
+			estimatedCredits: 0,
+			candidates: [{ kind: 'create', targetEntityId: null, rationale: 'r', evidence: [], rank: 0 }]
+		});
+		await recordProposalDiff(db, {
+			proposalId: proposals[0]!.id,
+			patch: { type: 'alehouse', name: 'The Ale Cup', slug: unique('ale'), aliases: [], body: '' },
+			provider: 'test',
+			modelId: 'test',
+			credits: 0
+		});
+
+		const refused = await kindActions.deleteEntityKind!(
+			post('kinds', [['kindId', row.id]]) as never
+		);
+		expect(isActionFailure(refused)).toBe(true);
+		expect(JSON.stringify(refused)).toContain('1 pending proposals');
 	});
 });

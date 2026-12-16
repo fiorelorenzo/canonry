@@ -112,6 +112,17 @@ CREATE FUNCTION public.entity_kind_is_under(kind uuid, root_key text) RETURNS bo
 	SELECT EXISTS (SELECT 1 FROM chain WHERE key = root_key)
 $$;
 --> statement-breakpoint
+CREATE FUNCTION public.entity_kind_root_key(kind uuid) RETURNS text
+    LANGUAGE sql STABLE
+    AS $$
+	WITH RECURSIVE chain(id, parent_id, key) AS (
+		SELECT id, parent_id, key FROM entity_kind WHERE id = kind
+		UNION ALL
+		SELECT k.id, k.parent_id, k.key FROM entity_kind k JOIN chain c ON k.id = c.parent_id
+	)
+	SELECT key FROM chain WHERE parent_id IS NULL
+$$;
+--> statement-breakpoint
 CREATE TRIGGER entity_kind_derive_key_trigger BEFORE INSERT ON public.entity_kind FOR EACH ROW EXECUTE FUNCTION public.entity_kind_derive_key();--> statement-breakpoint
 CREATE TRIGGER entity_kind_scope_trigger BEFORE INSERT OR UPDATE ON public.entity_kind FOR EACH ROW EXECUTE FUNCTION public.entity_kind_scope();--> statement-breakpoint
 CREATE TRIGGER entity_kind_label_owned_only_trigger BEFORE INSERT OR UPDATE ON public.entity_kind_label FOR EACH ROW EXECUTE FUNCTION public.entity_kind_label_owned_only();--> statement-breakpoint

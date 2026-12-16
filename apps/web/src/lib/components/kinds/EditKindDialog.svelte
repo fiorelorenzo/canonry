@@ -4,7 +4,7 @@
 	 * never changes, so every entry, proposal and index point that names the kind keeps
 	 * pointing at it through a rename. Deleting is refused by the server while anything
 	 * depends on the kind (entries, kinds under it, a relation type naming it); the dialog says
-	 * so up front for the two cases it can see (`usageCount`, `childCount`) and shows the
+	 * so up front for the two cases it can see (`usageCount`, `childCount`, `pendingProposalCount`) and shows the
 	 * server's own answer for the third.
 	 */
 	import { enhance } from '$app/forms';
@@ -42,7 +42,9 @@
 	const errorForThisKind = $derived(
 		form && form.kindId === row.id && form.error ? form.error : undefined
 	);
-	const blocked = $derived(row.usageCount > 0 || row.childCount > 0);
+	const blocked = $derived(
+		row.usageCount > 0 || row.childCount > 0 || row.pendingProposalCount > 0
+	);
 </script>
 
 <Dialog bind:open>
@@ -100,7 +102,7 @@
 			<h3 class="text-body font-semibold text-ink">{t.remove.heading}</h3>
 			<p class="text-body text-ink-2">
 				{blocked
-					? t.remove.blockedDescription(row.usageCount, row.childCount, 0)
+					? t.remove.blockedDescription(row.usageCount, row.childCount, 0, row.pendingProposalCount)
 					: t.remove.description}
 			</p>
 			<div>

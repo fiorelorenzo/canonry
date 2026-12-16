@@ -23,6 +23,7 @@ import { normalizeRelationLabel } from '@canonry/lang';
 import type { Db } from '../client.js';
 import { entity } from '../schema/entity.js';
 import { entityKind } from '../schema/entity-kind.js';
+import { entityKindIndexForUniverse, entityKindIsUnder } from './entity-kinds.js';
 import type { ImportJobStatus, RelationCardinality } from '../schema/enums.js';
 import type { EntityKindKey } from '../schema/entity-kind.js';
 import { relationType } from '../schema/relation.js';
@@ -520,7 +521,7 @@ export async function candidateEntitiesForMatching(
 		})
 		.from(entity)
 		.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
-		.where(and(eq(entity.universeId, universeId), eq(entityKind.key, type)))
+		.where(and(eq(entity.universeId, universeId), entityKindIsUnder(entity.kindId, type)))
 		.orderBy(entity.slug)
 		.limit(limit + 1);
 	return { candidates: rows.slice(0, limit), truncated: rows.length > limit };
@@ -570,6 +571,14 @@ export async function pendingEntityProposalsForJob(
 	type: EntityKindKey,
 	limit = 200
 ): Promise<MatchCandidatePool> {
+	// A proposed `place` sees a pending `tavern` of the same job, as it sees a committed one:
+	// the pool is the kind and every kind below it (LOR-1230).
+	const [plan] = await db
+		.select({ universeId: proposalPlan.universeId })
+		.from(proposalPlan)
+		.where(eq(proposalPlan.importJobId, importJobId))
+		.limit(1);
+	const kinds = plan ? (await entityKindIndexForUniverse(db, plan.universeId)).subtree(type) : [];
 	const rows = await db
 		.select({ id: proposal.id, patch: proposal.patch })
 		.from(proposal)
@@ -579,7 +588,7 @@ export async function pendingEntityProposalsForJob(
 				eq(proposalPlan.importJobId, importJobId),
 				eq(proposal.outcome, 'pending'),
 				inArray(proposal.kind, ['create', 'draft_entity']),
-				sql`${proposal.patch}->>'type' = ${type}`
+				inArray(sql`${proposal.patch}->>'type'`, kinds.length > 0 ? kinds : [type])
 			)
 		)
 		.orderBy(proposal.createdAt, proposal.rank, sql`${proposal.patch}->>'slug'`)
