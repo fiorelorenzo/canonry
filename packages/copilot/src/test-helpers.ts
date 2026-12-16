@@ -2,7 +2,7 @@
  * purpose, so vitest never treats it as a suite of its own. */
 import { randomUUID } from 'node:crypto';
 import { sql, type Db } from '@canonry/db';
-import { entity, modelConfig, relation, relationType, universe, user } from '@canonry/db/schema';
+import { claim, entity, modelConfig, relationType, universe, user } from '@canonry/db/schema';
 import type { ModelPurpose, RelationCardinality, ShippedEntityKind } from '@canonry/db/schema';
 import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 
@@ -108,12 +108,13 @@ export async function insertRelation(
 	input: { relationTypeId: string; fromEntityId: string; toEntityId: string }
 ) {
 	const [row] = await db
-		.insert(relation)
+		.insert(claim)
 		.values({
 			universeId,
-			relationTypeId: input.relationTypeId,
-			fromEntityId: input.fromEntityId,
-			toEntityId: input.toEntityId,
+			predicateId: input.relationTypeId,
+			subjectEntityId: input.fromEntityId,
+			objectEntityId: input.toEntityId,
+			sourceKind: 'gm',
 			authorKind: 'human'
 		})
 		.returning();

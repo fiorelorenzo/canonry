@@ -6,7 +6,7 @@
 import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import type { Db } from '@canonry/db';
-import { entity, relation, relationType, revision, universe, user } from '@canonry/db/schema';
+import { claim, entity, relationType, revision, universe, user } from '@canonry/db/schema';
 import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 
 /** Ids carry a random suffix rather than a timestamp and a counter, matching every other
@@ -93,11 +93,12 @@ export async function createTestRelation(
 		.where(eq(relationType.label, input.label))
 		.limit(1);
 	if (!type) throw new Error(`createTestRelation: no shipped relation type "${input.label}"`);
-	await db.insert(relation).values({
+	await db.insert(claim).values({
 		universeId: input.universeId,
-		relationTypeId: type.id,
-		fromEntityId: input.fromEntityId,
-		toEntityId: input.toEntityId,
+		predicateId: type.id,
+		subjectEntityId: input.fromEntityId,
+		objectEntityId: input.toEntityId,
+		sourceKind: 'gm',
 		authorKind: 'human'
 	});
 }

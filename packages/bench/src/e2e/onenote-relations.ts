@@ -71,6 +71,7 @@ import {
 	closeDb,
 	createDb,
 	eq,
+	isNotNull,
 	RelationEndpointNotAcceptedError,
 	type Db
 } from '@canonry/db';
@@ -79,7 +80,7 @@ import {
 	importJob,
 	proposal,
 	proposalPlan,
-	relation,
+	claim,
 	universe,
 	universeMember,
 	user,
@@ -382,9 +383,9 @@ async function acceptEverything(
 		const outcomes: Record<string, number> = {};
 		for (const row of outcomeRows) outcomes[row.outcome] = (outcomes[row.outcome] ?? 0) + 1;
 		const relations = await db
-			.select({ id: relation.id })
-			.from(relation)
-			.where(eq(relation.universeId, universeId));
+			.select({ id: claim.id })
+			.from(claim)
+			.where(and(eq(claim.universeId, universeId), isNotNull(claim.objectEntityId)));
 		const entities = await db
 			.select({ id: entity.id })
 			.from(entity)
