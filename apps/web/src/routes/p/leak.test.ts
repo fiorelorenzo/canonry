@@ -444,11 +444,13 @@ describe('players wiki: leak test (#85)', () => {
 		await closeDb(db);
 	});
 
-	async function loadUniverseLayout(): Promise<{ universe: PublicUniverse }> {
+	// `locale` is what the root layout adds above this one in the real tree: the entry page
+	// words the entry's kind in it (LOR-1230), so a parent with none would hand it `undefined`.
+	async function loadUniverseLayout(): Promise<{ universe: PublicUniverse; locale: 'en' }> {
 		const result = await loadLayout({
 			params: { universe: universeRow.slug }
 		} as Parameters<typeof loadLayout>[0]);
-		return result as { universe: PublicUniverse };
+		return { ...(result as { universe: PublicUniverse }), locale: 'en' };
 	}
 
 	it('the universe layout payload never carries owner, billing, or AI settings', async () => {
@@ -690,9 +692,10 @@ describe('players wiki: leak test (#85)', () => {
 
 	function requestPreview(slug: string): Promise<Response> {
 		return Promise.resolve(
-			getPreview({ params: { universe: universeRow.slug, slug } } as Parameters<
-				typeof getPreview
-			>[0])
+			getPreview({
+				params: { universe: universeRow.slug, slug },
+				locals: { locale: 'en' }
+			} as unknown as Parameters<typeof getPreview>[0])
 		);
 	}
 
@@ -740,7 +743,8 @@ describe('players wiki: leak test (#85)', () => {
 		assertNoLeak(payload);
 		expect(payload).toEqual({
 			name: UNDISCOVERED_NAME,
-			type: 'faction',
+			typeLabel: 'faction',
+			coverKind: 'faction',
 			status: 'gap',
 			excerpt: ''
 		});

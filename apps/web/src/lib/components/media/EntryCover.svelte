@@ -55,7 +55,12 @@
 		alt,
 		entityType,
 		variant = 'band'
-	}: { src: string; alt: string; entityType: ShippedEntityKind; variant?: 'band' | 'aside' } = $props();
+	}: {
+		src: string;
+		alt: string;
+		entityType: ShippedEntityKind;
+		variant?: 'band' | 'aside';
+	} = $props();
 
 	// Both maps moved to `cover-crop.ts` when O1 (#283) gave a cover its second surface, the
 	// world home's Continue cards: rules 2 and 3 above are the same decision at both sizes.

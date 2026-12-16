@@ -316,10 +316,7 @@
 					</p>
 					{#if vocab.addFrom && vocab.addTo}
 						<p class="mt-1 text-ink">
-							{t.relationVocab.widensTo(
-								kindLabel(vocab.addFrom),
-								kindLabel(vocab.addTo)
-							)}
+							{t.relationVocab.widensTo(kindLabel(vocab.addFrom), kindLabel(vocab.addTo))}
 						</p>
 					{/if}
 				{:else if vocab.kind === 'relation_type_new'}

@@ -103,7 +103,12 @@ describe('GET /p/[universe]/preview/[slug] (#364)', () => {
 
 		const [session] = await db
 			.insert(entity)
-			.values({ universeId: uni.id, kindId: SHIPPED_ENTITY_KIND_ID.session, name: 'Session 1', slug: unique('session') })
+			.values({
+				universeId: uni.id,
+				kindId: SHIPPED_ENTITY_KIND_ID.session,
+				name: 'Session 1',
+				slug: unique('session')
+			})
 			.returning();
 
 		const [revealed, gmOnly, undiscovered] = await db

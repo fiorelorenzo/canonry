@@ -98,7 +98,12 @@ describe('POST .../media/upload (#252)', () => {
 		entitySlug = unique('upload-test-entity');
 		const [ent] = await db
 			.insert(entity)
-			.values({ universeId, kindId: SHIPPED_ENTITY_KIND_ID.character, name: 'Upload Test Subject', slug: entitySlug })
+			.values({
+				universeId,
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
+				name: 'Upload Test Subject',
+				slug: entitySlug
+			})
 			.returning();
 		if (!ent) throw new Error('entity insert did not return a row');
 		entityId = ent.id;

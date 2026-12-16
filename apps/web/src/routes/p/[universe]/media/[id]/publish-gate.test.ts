@@ -73,7 +73,12 @@ describe('GET /p/[universe]/media/[id] (#254)', () => {
 
 		const [session] = await db
 			.insert(entity)
-			.values({ universeId: uni.id, kindId: SHIPPED_ENTITY_KIND_ID.session, name: 'Session 1', slug: unique('session') })
+			.values({
+				universeId: uni.id,
+				kindId: SHIPPED_ENTITY_KIND_ID.session,
+				name: 'Session 1',
+				slug: unique('session')
+			})
 			.returning({ id: entity.id });
 		if (!session) throw new Error('session entity insert did not return a row');
 		sessionEntityId = session.id;

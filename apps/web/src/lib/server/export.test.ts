@@ -136,9 +136,9 @@ describe('streamUniverseExportZip', () => {
 
 		const dbEntities = await entitiesWithKindByIds(
 			db,
-			(await db.select({ id: entity.id }).from(entity).where(eq(entity.universeId, universeRow.id))).map(
-				(row) => row.id
-			)
+			(
+				await db.select({ id: entity.id }).from(entity).where(eq(entity.universeId, universeRow.id))
+			).map((row) => row.id)
 		);
 		expect(dbEntities).toHaveLength(2);
 

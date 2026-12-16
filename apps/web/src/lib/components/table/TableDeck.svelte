@@ -264,7 +264,9 @@
 						</span>
 						<div class="min-w-0 flex-1">
 							<h2 class="truncate text-title font-semibold text-ink">{pin.name}</h2>
-							<p class="text-label tracking-wide text-muted uppercase">{kinds().label(pin.type, kindWord)}</p>
+							<p class="text-label tracking-wide text-muted uppercase">
+								{kinds().label(pin.type, kindWord)}
+							</p>
 						</div>
 						{#if pin.hasPendingProposal}
 							<Badge variant="accent">{t.pendingProposal}</Badge>

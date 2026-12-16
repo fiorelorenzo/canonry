@@ -35,11 +35,7 @@ import { messages } from '#lib/i18n/index.ts';
 import { stripMentionSyntax } from '#lib/markdown.ts';
 import { kindCatalogueFor } from '#lib/server/kinds.ts';
 import { KindCatalogue } from '#lib/kinds.ts';
-import {
-	PAGE_SIZE,
-	pageWindow,
-	parseBrowseParams
-} from '#lib/components/entries/browse-params.ts';
+import { PAGE_SIZE, pageWindow, parseBrowseParams } from '#lib/components/entries/browse-params.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ parent, url, locals }) => {

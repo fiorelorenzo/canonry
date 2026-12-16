@@ -5,7 +5,11 @@
  * layout's own copy (`parent()`) can skip by rebuilding from `data.kinds` instead.
  */
 import { entityKindIndexForUniverse, listEntityKindsForUniverse, type Db } from '@canonry/db';
-import { isShippedEntityKind, type EntityKindKey, type ShippedEntityKind } from '@canonry/db/schema';
+import {
+	isShippedEntityKind,
+	type EntityKindKey,
+	type ShippedEntityKind
+} from '@canonry/db/schema';
 import { messages, type Locale } from '#lib/i18n/index.ts';
 import { KindCatalogue, toKindViews } from '#lib/kinds.ts';
 

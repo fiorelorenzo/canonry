@@ -185,9 +185,7 @@ export class KindCatalogue {
 	rollUp(exact: Readonly<Record<EntityKindKey, number>>): Record<EntityKindKey, number> {
 		const out: Record<EntityKindKey, number> = {};
 		for (const view of this.views) {
-			out[view.key] = this.index
-				.subtree(view.key)
-				.reduce((sum, key) => sum + (exact[key] ?? 0), 0);
+			out[view.key] = this.index.subtree(view.key).reduce((sum, key) => sum + (exact[key] ?? 0), 0);
 		}
 		return out;
 	}

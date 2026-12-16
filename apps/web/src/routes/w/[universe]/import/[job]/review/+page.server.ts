@@ -112,7 +112,8 @@ async function notAdmittedFailure(
 	const msgs = messages(locale);
 	// An end can be a kind of the world's own, which has no bundle word (LOR-1230).
 	const kinds = await kindCatalogueFor(conn, universeId, locale);
-	const kindLabel = (key: string): string => kinds.label(key, msgs.proposals.diffCard.entityTypeLabel);
+	const kindLabel = (key: string): string =>
+		kinds.label(key, msgs.proposals.diffCard.entityTypeLabel);
 	// Issue #648: one of the shipped ten reads in the interface language, keyed on the type's
 	// own `key` (#196, decision L1), exactly like the card's heading two lines above this
 	// notice already does. A universe's own type has no bundle entry, and `typeLabel` is the
@@ -274,7 +275,8 @@ export const actions: Actions = {
 				}
 				throw err;
 			}
-			if (err.shipped) return notAdmittedFailure(conn, access.universe.id, locals.locale, proposalId, err);
+			if (err.shipped)
+				return notAdmittedFailure(conn, access.universe.id, locals.locale, proposalId, err);
 			try {
 				await widenRelationType(conn, access.universe.id, err.relationTypeId, {
 					...(err.addFrom ? { addFrom: [err.addFrom] } : {}),

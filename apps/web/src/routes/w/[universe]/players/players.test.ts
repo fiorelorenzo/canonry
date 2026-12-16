@@ -326,9 +326,24 @@ describe('/w/[universe]/players (issue R11, round thirteen)', () => {
 		const [sessionA, sessionB, subject] = await db
 			.insert(entity)
 			.values([
-				{ universeId: uni.id, kindId: SHIPPED_ENTITY_KIND_ID.session, name: 'Session 1', slug: unique('session-a') },
-				{ universeId: uni.id, kindId: SHIPPED_ENTITY_KIND_ID.session, name: 'Session 1', slug: unique('session-b') },
-				{ universeId: uni.id, kindId: SHIPPED_ENTITY_KIND_ID.character, name: 'A Face at the Table', slug: unique('face') }
+				{
+					universeId: uni.id,
+					kindId: SHIPPED_ENTITY_KIND_ID.session,
+					name: 'Session 1',
+					slug: unique('session-a')
+				},
+				{
+					universeId: uni.id,
+					kindId: SHIPPED_ENTITY_KIND_ID.session,
+					name: 'Session 1',
+					slug: unique('session-b')
+				},
+				{
+					universeId: uni.id,
+					kindId: SHIPPED_ENTITY_KIND_ID.character,
+					name: 'A Face at the Table',
+					slug: unique('face')
+				}
 			])
 			.returning({ id: entity.id });
 		if (!sessionA || !sessionB || !subject) {

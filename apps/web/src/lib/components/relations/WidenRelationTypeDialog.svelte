@@ -49,8 +49,16 @@
 		form && form.action === 'widen' && form.typeId === type.id ? form.error : undefined
 	);
 
-	const addableFrom = $derived(kinds().allKeys().filter((et) => !kinds().admits(type.allowedFrom, et)));
-	const addableTo = $derived(kinds().allKeys().filter((et) => !kinds().admits(type.allowedTo, et)));
+	const addableFrom = $derived(
+		kinds()
+			.allKeys()
+			.filter((et) => !kinds().admits(type.allowedFrom, et))
+	);
+	const addableTo = $derived(
+		kinds()
+			.allKeys()
+			.filter((et) => !kinds().admits(type.allowedTo, et))
+	);
 </script>
 
 <Dialog bind:open>
@@ -96,7 +104,9 @@
 			<fieldset class="flex flex-col gap-2">
 				<legend class="text-body font-medium text-ink">{t.widen.toHeading}</legend>
 				<p class="text-label text-muted">
-					{t.widen.currentlyAdmits}: {type.allowedTo.map((et) => kinds().label(et, t.entityTypeLabel)).join(', ')}
+					{t.widen.currentlyAdmits}: {type.allowedTo
+						.map((et) => kinds().label(et, t.entityTypeLabel))
+						.join(', ')}
 				</p>
 				{#if addableTo.length > 0}
 					<div class="flex flex-wrap gap-3">
