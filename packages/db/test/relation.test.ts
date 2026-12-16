@@ -32,11 +32,21 @@ describe('relation', () => {
 			.returning();
 		const [general] = await db
 			.insert(entity)
-			.values({ universeId: u.id, kindId: SHIPPED_ENTITY_KIND_ID.character, name: 'General', slug: unique('general') })
+			.values({
+				universeId: u.id,
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
+				name: 'General',
+				slug: unique('general')
+			})
 			.returning();
 		const [soldier] = await db
 			.insert(entity)
-			.values({ universeId: u.id, kindId: SHIPPED_ENTITY_KIND_ID.character, name: 'Soldier', slug: unique('soldier') })
+			.values({
+				universeId: u.id,
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
+				name: 'Soldier',
+				slug: unique('soldier')
+			})
 			.returning();
 		if (!rt || !general || !soldier) throw new Error('fixture setup failed');
 		return { u, rt, general, soldier };
@@ -108,11 +118,21 @@ describe('relation', () => {
 		const { u, rt, general } = await commandsPair();
 		const [zed] = await db
 			.insert(entity)
-			.values({ universeId: u.id, kindId: SHIPPED_ENTITY_KIND_ID.character, name: 'Zed', slug: unique('zed') })
+			.values({
+				universeId: u.id,
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
+				name: 'Zed',
+				slug: unique('zed')
+			})
 			.returning();
 		const [amy] = await db
 			.insert(entity)
-			.values({ universeId: u.id, kindId: SHIPPED_ENTITY_KIND_ID.character, name: 'Amy', slug: unique('amy') })
+			.values({
+				universeId: u.id,
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
+				name: 'Amy',
+				slug: unique('amy')
+			})
 			.returning();
 		if (!zed || !amy) throw new Error('fixture setup failed');
 
@@ -294,11 +314,21 @@ describe('shipped relation_type catalogue (issue #165)', () => {
 
 		const [quarter] = await db
 			.insert(entity)
-			.values({ universeId: u.id, kindId: SHIPPED_ENTITY_KIND_ID.place, name: 'Quarter', slug: unique('quarter') })
+			.values({
+				universeId: u.id,
+				kindId: SHIPPED_ENTITY_KIND_ID.place,
+				name: 'Quarter',
+				slug: unique('quarter')
+			})
 			.returning();
 		const [city] = await db
 			.insert(entity)
-			.values({ universeId: u.id, kindId: SHIPPED_ENTITY_KIND_ID.place, name: 'City', slug: unique('city') })
+			.values({
+				universeId: u.id,
+				kindId: SHIPPED_ENTITY_KIND_ID.place,
+				name: 'City',
+				slug: unique('city')
+			})
 			.returning();
 		if (!quarter || !city) throw new Error('fixture setup failed');
 

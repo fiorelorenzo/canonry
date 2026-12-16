@@ -123,11 +123,14 @@ describe('/w/[universe]/kinds: a GM adds a kind under an existing one', () => {
 			redirected = err;
 		}
 		expect(isRedirect(redirected)).toBe(true);
-		await entryActions.createEntry!(
-			post('entries', [
-				['name', 'Valdoria'],
-				['type', 'place']
-			]) as never
+		// Creating an entry redirects to its editor, which is how the action reports success.
+		await Promise.resolve(
+			entryActions.createEntry!(
+				post('entries', [
+					['name', 'Valdoria'],
+					['type', 'place']
+				]) as never
+			)
 		).catch(() => undefined);
 
 		// The browser: the layout hands the page its kinds, and the page filters by them.

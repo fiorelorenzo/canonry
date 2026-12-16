@@ -27,7 +27,12 @@ describe('recentActivity', () => {
 		const u = await insertHomebrewUniverse(db);
 		const [aldric] = await db
 			.insert(entity)
-			.values({ universeId: u.id, kindId: SHIPPED_ENTITY_KIND_ID.character, name: 'Aldric Vane', slug: unique('aldric') })
+			.values({
+				universeId: u.id,
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
+				name: 'Aldric Vane',
+				slug: unique('aldric')
+			})
 			.returning();
 		const [ledger] = await db
 			.insert(entity)

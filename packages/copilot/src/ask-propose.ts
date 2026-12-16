@@ -298,16 +298,16 @@ export interface ProposeResult {
 // here must never read as a completed proposal.
 function newEntitySchema(kindKeys: [string, ...string[]]) {
 	return z.object({
-	type: z.enum(kindKeys),
-	name: z.string().min(1),
-	aliases: z.array(z.string()),
-	body: z.string().min(1),
-	summary: z.string().min(1),
-	// issue #270: 1-based indices into the numbered canon candidates the prompt offered,
-	// naming only the ones that actually informed this draft - empty when none did. No
-	// `.default([])` here either, for the same OpenAI structured-output reason as
-	// `aliases` above.
-	usedSources: z.array(z.number().int().positive())
+		type: z.enum(kindKeys),
+		name: z.string().min(1),
+		aliases: z.array(z.string()),
+		body: z.string().min(1),
+		summary: z.string().min(1),
+		// issue #270: 1-based indices into the numbered canon candidates the prompt offered,
+		// naming only the ones that actually informed this draft - empty when none did. No
+		// `.default([])` here either, for the same OpenAI structured-output reason as
+		// `aliases` above.
+		usedSources: z.array(z.number().int().positive())
 	});
 }
 

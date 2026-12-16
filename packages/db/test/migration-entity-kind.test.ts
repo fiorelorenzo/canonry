@@ -58,7 +58,9 @@ describe('migrating a database that holds entries under the entity_type enum', (
 	it('keeps every entry, under the shipped kind with the same word, and every relation type array', async () => {
 		await apply(0);
 
-		await raw.unsafe(`insert into "user" (id, name, email) values ('mig-user', 'GM', 'mig@canonry.invalid')`);
+		await raw.unsafe(
+			`insert into "user" (id, name, email) values ('mig-user', 'GM', 'mig@canonry.invalid')`
+		);
 		const [{ id: universeId }] = await raw.unsafe<{ id: string }[]>(
 			`insert into universe (owner_user_id, name, slug, kind) values ('mig-user', 'Valdoria', 'valdoria-mig', 'homebrew') returning id`
 		);
@@ -85,7 +87,9 @@ describe('migrating a database that holds entries under the entity_type enum', (
 			 values ($1, 'drinks with', 'drinks with', 'many_to_many', '{character,faction}', '{place}')`,
 			[universeId]
 		);
-		const shippedBefore = await raw.unsafe<{ key: string; allowed_from: string; allowed_to: string }[]>(
+		const shippedBefore = await raw.unsafe<
+			{ key: string; allowed_from: string; allowed_to: string }[]
+		>(
 			`select key, allowed_from::text, allowed_to::text from relation_type where universe_id is null order by key`
 		);
 		const total = Object.values(perType).reduce((a, b) => a + b, 0);
@@ -110,7 +114,9 @@ describe('migrating a database that holds entries under the entity_type enum', (
 		);
 
 		// The arrays kept every value, now as text, and the enum is gone.
-		const shippedAfter = await raw.unsafe<{ key: string; allowed_from: string; allowed_to: string }[]>(
+		const shippedAfter = await raw.unsafe<
+			{ key: string; allowed_from: string; allowed_to: string }[]
+		>(
 			`select key, allowed_from::text, allowed_to::text from relation_type where universe_id is null order by key`
 		);
 		expect(shippedAfter).toEqual(shippedBefore);

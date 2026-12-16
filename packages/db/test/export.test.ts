@@ -53,7 +53,12 @@ describe('export query', () => {
 					visibility: 'gm_only'
 				},
 				// Belongs to a different universe entirely, must not leak into the stream.
-				{ universeId: other.id, kindId: SHIPPED_ENTITY_KIND_ID.place, name: 'Elsewhere', slug: 'elsewhere' }
+				{
+					universeId: other.id,
+					kindId: SHIPPED_ENTITY_KIND_ID.place,
+					name: 'Elsewhere',
+					slug: 'elsewhere'
+				}
 			])
 			.returning();
 		expect(created).toHaveLength(3);

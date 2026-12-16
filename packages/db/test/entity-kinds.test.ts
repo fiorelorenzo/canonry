@@ -124,7 +124,9 @@ describe('entity_kind (LOR-1230)', () => {
 
 			await clearEntityKindLabel(db, u.id, kind.id, 'it');
 			await clearEntityKindLabel(db, u.id, kind.id, 'it');
-			const [after] = (await listEntityKindsForUniverse(db, u.id)).filter((k) => k.key === 'tavern');
+			const [after] = (await listEntityKindsForUniverse(db, u.id)).filter(
+				(k) => k.key === 'tavern'
+			);
 			expect(after?.labels).toBeNull();
 		});
 
@@ -216,9 +218,17 @@ describe('entity_kind (LOR-1230)', () => {
 		async function world() {
 			const u = await insertHomebrewUniverse(db);
 			await createEntityKind(db, u.id, { label: 'Tavern', parentKey: 'place' });
-			const rat = await createEntity(db, { universeId: u.id, type: 'tavern', name: 'The Gilded Rat' });
+			const rat = await createEntity(db, {
+				universeId: u.id,
+				type: 'tavern',
+				name: 'The Gilded Rat'
+			});
 			const port = await createEntity(db, { universeId: u.id, type: 'place', name: 'Valdoria' });
-			const mother = await createEntity(db, { universeId: u.id, type: 'character', name: 'Sennah' });
+			const mother = await createEntity(db, {
+				universeId: u.id,
+				type: 'character',
+				name: 'Sennah'
+			});
 			return { u, rat, port, mother };
 		}
 
@@ -251,9 +261,9 @@ describe('entity_kind (LOR-1230)', () => {
 			expect(taverns.rows.map((row) => row.name)).toEqual(['The Gilded Rat']);
 			expect(taverns.total).toBe(1);
 
-			expect((await listEntitiesForUniverse(db, u.id, { type: 'tavern' })).map((r) => r.name)).toEqual([
-				'The Gilded Rat'
-			]);
+			expect(
+				(await listEntitiesForUniverse(db, u.id, { type: 'tavern' })).map((r) => r.name)
+			).toEqual(['The Gilded Rat']);
 		});
 
 		it('counts exactly per key, leaving the roll-up through the hierarchy to the caller', async () => {
@@ -293,7 +303,9 @@ describe('entity_kind (LOR-1230)', () => {
 			expect(blocked).toMatchObject({ entryCount: 1, childCount: 1, relationTypeCount: 0 });
 
 			await db.delete(entity).where(eq(entity.id, rat.id));
-			await db.delete(entityKind).where(and(eq(entityKind.universeId, u.id), eq(entityKind.key, 'snug')));
+			await db
+				.delete(entityKind)
+				.where(and(eq(entityKind.universeId, u.id), eq(entityKind.key, 'snug')));
 			await db.insert(relationType).values({
 				universeId: u.id,
 				label: 'drinks at',
@@ -302,13 +314,18 @@ describe('entity_kind (LOR-1230)', () => {
 				allowedFrom: ['character'],
 				allowedTo: ['tavern']
 			});
-			expect(await deleteEntityKind(db, u.id, tavern.id).catch((err: unknown) => err)).toMatchObject({
+			expect(
+				await deleteEntityKind(db, u.id, tavern.id).catch((err: unknown) => err)
+			).toMatchObject({
 				relationTypeCount: 1
 			});
 			await db.delete(relationType).where(and(eq(relationType.universeId, u.id)));
 			await deleteEntityKind(db, u.id, tavern.id);
 			expect(
-				await db.select().from(entityKind).where(inArray(entityKind.id, [tavern.id]))
+				await db
+					.select()
+					.from(entityKind)
+					.where(inArray(entityKind.id, [tavern.id]))
 			).toEqual([]);
 		});
 	});
@@ -331,8 +348,16 @@ describe('entity_kind (LOR-1230)', () => {
 		it('accepts a located-in link from a character to a tavern, because a tavern is a place', async () => {
 			const u = await insertHomebrewUniverse(db);
 			await createEntityKind(db, u.id, { label: 'Tavern', parentKey: 'place' });
-			const sennah = await createEntity(db, { universeId: u.id, type: 'character', name: 'Sennah' });
-			const rat = await createEntity(db, { universeId: u.id, type: 'tavern', name: 'The Gilded Rat' });
+			const sennah = await createEntity(db, {
+				universeId: u.id,
+				type: 'character',
+				name: 'Sennah'
+			});
+			const rat = await createEntity(db, {
+				universeId: u.id,
+				type: 'tavern',
+				name: 'The Gilded Rat'
+			});
 			const [locatedIn] = await db
 				.select()
 				.from(relationType)

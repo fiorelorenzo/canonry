@@ -172,7 +172,10 @@ export async function listEntityKindsForUniverse(
 			// The shipped six keep the order `SHIPPED_ENTITY_KINDS` lists them in, a
 			// universe's own kinds sort by label.
 			if (a.universeId === null && b.universeId === null) {
-				return SHIPPED_ENTITY_KIND_KEYS.indexOf(a.key as ShippedEntityKind) - SHIPPED_ENTITY_KIND_KEYS.indexOf(b.key as ShippedEntityKind);
+				return (
+					SHIPPED_ENTITY_KIND_KEYS.indexOf(a.key as ShippedEntityKind) -
+					SHIPPED_ENTITY_KIND_KEYS.indexOf(b.key as ShippedEntityKind)
+				);
 			}
 			return a.label.localeCompare(b.label);
 		});

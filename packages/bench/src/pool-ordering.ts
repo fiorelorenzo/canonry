@@ -207,7 +207,10 @@ const MIXES: TypeMix[] = [
 
 /** The mix as a largest-remainder interleave, so every prefix of the sequence holds the mix
  * rather than only the whole of it. */
-function typeSequence(weights: Record<ShippedEntityKind, number>, count: number): ShippedEntityKind[] {
+function typeSequence(
+	weights: Record<ShippedEntityKind, number>,
+	count: number
+): ShippedEntityKind[] {
 	const total = TYPES.reduce((sum, t) => sum + weights[t], 0);
 	const emitted: Record<string, number> = {};
 	for (const t of TYPES) emitted[t] = 0;
@@ -351,7 +354,12 @@ async function buildScoringUniverse(
 	const corpusIdByName: Record<string, string> = {};
 	const takenSlugs = new Set<string>();
 
-	const pushRow = (type: ShippedEntityKind, name: string, aliases: string[], body: string): void => {
+	const pushRow = (
+		type: ShippedEntityKind,
+		name: string,
+		aliases: string[],
+		body: string
+	): void => {
 		let slug = slugify(name);
 		let n = 1;
 		while (takenSlugs.has(slug)) {

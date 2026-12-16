@@ -156,7 +156,10 @@ describe('entityBrowserPage', () => {
 
 	it('sorts by any column the table draws, in both directions', async () => {
 		const u = await insertHomebrewUniverse(db);
-		await insertEntity(u.id, 'Beta', { kindId: SHIPPED_ENTITY_KIND_ID.place, updatedAt: new Date(Date.UTC(2026, 0, 3)) });
+		await insertEntity(u.id, 'Beta', {
+			kindId: SHIPPED_ENTITY_KIND_ID.place,
+			updatedAt: new Date(Date.UTC(2026, 0, 3))
+		});
 		await insertEntity(u.id, 'alpha', {
 			kindId: SHIPPED_ENTITY_KIND_ID.faction,
 			updatedAt: new Date(Date.UTC(2026, 0, 1))
@@ -211,7 +214,10 @@ describe('entityBrowserPage', () => {
 		await insertEntity(u.id, 'Aldric Vane', {
 			body: 'Aldric argued with the guild over the payroll for three weeks.'
 		});
-		await insertEntity(u.id, 'Cairnmouth', { kindId: SHIPPED_ENTITY_KIND_ID.place, body: 'A quiet fishing town.' });
+		await insertEntity(u.id, 'Cairnmouth', {
+			kindId: SHIPPED_ENTITY_KIND_ID.place,
+			body: 'A quiet fishing town.'
+		});
 
 		const byBody = await entityBrowserPage(db, u.id, { query: 'payroll' });
 		expect(byBody.total).toBe(1);
@@ -225,7 +231,10 @@ describe('entityBrowserPage', () => {
 			kindId: SHIPPED_ENTITY_KIND_ID.place,
 			body: 'The payroll office moved to Cairnmouth after the freeze.'
 		});
-		await insertEntity(u.id, 'The Gilded Rat', { kindId: SHIPPED_ENTITY_KIND_ID.place, body: 'No mention of that word.' });
+		await insertEntity(u.id, 'The Gilded Rat', {
+			kindId: SHIPPED_ENTITY_KIND_ID.place,
+			body: 'No mention of that word.'
+		});
 
 		// A page narrower than the total is exactly the case that breaks a footer built off
 		// `rows.length`: the count subquery has to read the same predicate as the row query

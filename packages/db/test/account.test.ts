@@ -54,11 +54,21 @@ describe('accountDeletionImpact (issue #154)', () => {
 
 		const [entityA] = await db
 			.insert(entity)
-			.values({ universeId: worldA.id, kindId: SHIPPED_ENTITY_KIND_ID.character, name: 'Aldric', slug: unique('aldric') })
+			.values({
+				universeId: worldA.id,
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
+				name: 'Aldric',
+				slug: unique('aldric')
+			})
 			.returning();
 		const [entityB] = await db
 			.insert(entity)
-			.values({ universeId: worldB.id, kindId: SHIPPED_ENTITY_KIND_ID.place, name: 'Valdoria', slug: unique('valdoria') })
+			.values({
+				universeId: worldB.id,
+				kindId: SHIPPED_ENTITY_KIND_ID.place,
+				name: 'Valdoria',
+				slug: unique('valdoria')
+			})
 			.returning();
 		if (!entityA || !entityB) throw new Error('fixture setup failed');
 

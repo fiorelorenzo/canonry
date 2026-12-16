@@ -121,8 +121,18 @@ describe('publishWorld (#251)', () => {
 		const rows = await db
 			.insert(entity)
 			.values([
-				{ universeId: u.id, kindId: SHIPPED_ENTITY_KIND_ID.session, name: 'Session 1', slug: 'session-1' },
-				{ universeId: u.id, kindId: SHIPPED_ENTITY_KIND_ID.session, name: 'Session 2', slug: 'session-2' },
+				{
+					universeId: u.id,
+					kindId: SHIPPED_ENTITY_KIND_ID.session,
+					name: 'Session 1',
+					slug: 'session-1'
+				},
+				{
+					universeId: u.id,
+					kindId: SHIPPED_ENTITY_KIND_ID.session,
+					name: 'Session 2',
+					slug: 'session-2'
+				},
 				{
 					universeId: u.id,
 					kindId: SHIPPED_ENTITY_KIND_ID.character,
@@ -130,8 +140,18 @@ describe('publishWorld (#251)', () => {
 					slug: 'aldric-vane',
 					body: 'Dismissed from the watch, he now answers to [[The Ashen Ledger]].'
 				},
-				{ universeId: u.id, kindId: SHIPPED_ENTITY_KIND_ID.faction, name: 'The Ashen Ledger', slug: 'the-ashen-ledger' },
-				{ universeId: u.id, kindId: SHIPPED_ENTITY_KIND_ID.item, name: "The Smugglers' Ledger", slug: 'smugglers-ledger' },
+				{
+					universeId: u.id,
+					kindId: SHIPPED_ENTITY_KIND_ID.faction,
+					name: 'The Ashen Ledger',
+					slug: 'the-ashen-ledger'
+				},
+				{
+					universeId: u.id,
+					kindId: SHIPPED_ENTITY_KIND_ID.item,
+					name: "The Smugglers' Ledger",
+					slug: 'smugglers-ledger'
+				},
 				{
 					universeId: u.id,
 					kindId: SHIPPED_ENTITY_KIND_ID.faction,

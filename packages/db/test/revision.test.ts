@@ -20,7 +20,12 @@ describe('revision', () => {
 		const u = await insertHomebrewUniverse(db);
 		const [e] = await db
 			.insert(entity)
-			.values({ universeId: u.id, kindId: SHIPPED_ENTITY_KIND_ID.character, name: 'Aldric', slug: unique('aldric') })
+			.values({
+				universeId: u.id,
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
+				name: 'Aldric',
+				slug: unique('aldric')
+			})
 			.returning();
 		if (!e) throw new Error('no entity');
 

@@ -21,7 +21,12 @@ describe('fact', () => {
 		const u = await insertHomebrewUniverse(db);
 		const [wizard] = await db
 			.insert(entity)
-			.values({ universeId: u.id, kindId: SHIPPED_ENTITY_KIND_ID.character, name: 'Old Wizard', slug: unique('wizard') })
+			.values({
+				universeId: u.id,
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
+				name: 'Old Wizard',
+				slug: unique('wizard')
+			})
 			.returning();
 		if (!wizard) throw new Error('no entity');
 
@@ -67,7 +72,12 @@ describe('fact', () => {
 		const u = await insertHomebrewUniverse(db);
 		const [e] = await db
 			.insert(entity)
-			.values({ universeId: u.id, kindId: SHIPPED_ENTITY_KIND_ID.character, name: 'X', slug: unique('x') })
+			.values({
+				universeId: u.id,
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
+				name: 'X',
+				slug: unique('x')
+			})
 			.returning();
 		if (!e) throw new Error('no entity');
 		const [rev] = await db

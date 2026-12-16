@@ -8,7 +8,12 @@ import { languageFromAcceptedPatch } from './entities.js';
 import { entity } from '../schema/entity.js';
 import { entityKind, entityKindAdmitted } from '../schema/entity-kind.js';
 import { entityKindIndexForUniverse, resolveEntityKindId } from './entity-kinds.js';
-import type { ProposalKind, ProposalOutcome, ProposalPlanStatus, ProposalTrigger } from '../schema/enums.js';
+import type {
+	ProposalKind,
+	ProposalOutcome,
+	ProposalPlanStatus,
+	ProposalTrigger
+} from '../schema/enums.js';
 import type { EntityKindKey } from '../schema/entity-kind.js';
 import { operationPrice } from '../schema/prices.js';
 import { proposal, proposalPlan } from '../schema/proposal.js';

@@ -42,7 +42,12 @@ describe('players', () => {
 		const u = await insertHomebrewUniverse(db);
 		const [session] = await db
 			.insert(entity)
-			.values({ universeId: u.id, kindId: SHIPPED_ENTITY_KIND_ID.session, name: 'Session 1', slug: unique('session') })
+			.values({
+				universeId: u.id,
+				kindId: SHIPPED_ENTITY_KIND_ID.session,
+				name: 'Session 1',
+				slug: unique('session')
+			})
 			.returning();
 		const body =
 			'Dismissed from the watch, he now answers to the Ashen Ledger. Nobody has said so aloud.';
@@ -382,11 +387,21 @@ describe('players', () => {
 			const { u, session } = await worldFixture();
 			const [mentor] = await db
 				.insert(entity)
-				.values({ universeId: u.id, kindId: SHIPPED_ENTITY_KIND_ID.character, name: 'Mentor', slug: unique('mentor') })
+				.values({
+					universeId: u.id,
+					kindId: SHIPPED_ENTITY_KIND_ID.character,
+					name: 'Mentor',
+					slug: unique('mentor')
+				})
 				.returning();
 			const [pupil] = await db
 				.insert(entity)
-				.values({ universeId: u.id, kindId: SHIPPED_ENTITY_KIND_ID.character, name: 'Pupil', slug: unique('pupil') })
+				.values({
+					universeId: u.id,
+					kindId: SHIPPED_ENTITY_KIND_ID.character,
+					name: 'Pupil',
+					slug: unique('pupil')
+				})
 				.returning();
 			const [mentors] = await db
 				.insert(relationType)
@@ -576,7 +591,12 @@ describe('players', () => {
 			const u = await insertHomebrewUniverse(db);
 			const [session] = await db
 				.insert(entity)
-				.values({ universeId: u.id, kindId: SHIPPED_ENTITY_KIND_ID.session, name: 'Session 1', slug: unique('session') })
+				.values({
+					universeId: u.id,
+					kindId: SHIPPED_ENTITY_KIND_ID.session,
+					name: 'Session 1',
+					slug: unique('session')
+				})
 				.returning();
 			const [ledger] = await db
 				.insert(entity)

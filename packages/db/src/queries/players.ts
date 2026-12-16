@@ -270,7 +270,13 @@ export async function listPublicEntities(
 ): Promise<RevealedEntityListItem[]> {
 	const revealedAt = sql<Date | null>`max(${revelation.confirmedAt})`;
 	const rows = await db
-		.select({ id: entity.id, name: entity.name, type: entityKind.key, slug: entity.slug, revealedAt })
+		.select({
+			id: entity.id,
+			name: entity.name,
+			type: entityKind.key,
+			slug: entity.slug,
+			revealedAt
+		})
 		.from(entity)
 		.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
 		.leftJoin(
