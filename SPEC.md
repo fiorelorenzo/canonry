@@ -145,15 +145,15 @@ graph**: the machine-readable statements about the world, each saying where it c
 from. **Derived claims** are what rules conclude from claims, never canon, always
 shown with their chain.
 
-| Table                               | Role                                                                                                                                                                                                                          |
-| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `entity`                            | an entry, with a **kind**. `aliases[]` is mandatory, not decoration: it is what makes mention detection work (`02`), and each alias carries a language tag (§17)                                                              |
+| Table                               | Role                                                                                                                                                                                                                                 |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `entity`                            | an entry, with a **kind**. `aliases[]` is mandatory, not decoration: it is what makes mention detection work (`02`), and each alias carries a language tag (§17)                                                                     |
 | `entity_kind`                       | Built (LOR-1230). The catalogue of kinds, replacing the fixed enum of character, place, faction, item, event, session: a parent (tavern under building under place), a label per locale, shipped rows beside the universe's own rows |
-| `predicate`                         | _planned_. The catalogue of relation and attribute keys, grown out of `relation_type`; see below                                                                                                                              |
-| `claim`                             | _planned_. One statement about the world; replaces `fact` and `relation`, which migrate into it                                                                                                                               |
-| `reading_correction`                | _planned_. What the GM told a reading it got wrong                                                                                                                                                                            |
-| `relation_type`, `relation`, `fact` | what exists today and `claim` replaces: a catalogue with an inverse label, **one** row per relation between two entities, and an atomic statement carrying the span of its source text                                        |
-| `entity_source_ref`                 | where an entity came from: source system, external id, source url, and the content hash of what we last imported. This is what makes a second import update instead of duplicate (§6.4)                                       |
+| `predicate`                         | Built as `relation_type` (LOR-1231), evolved in place and not renamed: it gained the characteristics below, stored and checked and not yet reasoned over. Literal-object (attribute) predicates can be proposed; none ships          |
+| `claim`                             | _planned_. One statement about the world; replaces `fact` and `relation`, which migrate into it                                                                                                                                      |
+| `reading_correction`                | _planned_. What the GM told a reading it got wrong                                                                                                                                                                                   |
+| `relation_type`, `relation`, `fact` | what exists today and `claim` replaces: a catalogue with an inverse label, **one** row per relation between two entities, and an atomic statement carrying the span of its source text                                               |
+| `entity_source_ref`                 | where an entity came from: source system, external id, source url, and the content hash of what we last imported. This is what makes a second import update instead of duplicate (§6.4)                                              |
 
 **Claim.** A claim is a subject entity, a predicate, an object (another entity, or a
 literal such as `status: dead` or `title: Queen of Valdris`), a validity interval, a
@@ -199,6 +199,16 @@ is an entity or a literal. The shipped catalogue is the existing relation keys p
 the attribute predicates the readings need, each labelled in Italian and English. A
 predicate a GM wants beyond it starts as a proposal, as `relation_type` proposals
 do today. The GM configures these characteristics; the GM does not write logic.
+
+Built (LOR-1231), in `relation_type`: `allowed_from` is the domain and `allowed_to` the
+range. The database refuses a predicate that contradicts itself: `symmetric` is its own
+inverse (and the other way round), `inverse_of` pairs are mutual and within one scope,
+a symmetric predicate has equal ends and a cardinality that is not lopsided, a functional
+one has a cardinality that takes one, a transitive one has a kind in both its domain and
+its range (by hierarchy), and a literal predicate has a value type and no range and none
+of `symmetric`, `transitive`, `functional` or an inverse. The form runs the same rules.
+A predicate a GM writes goes through the proposal queue (trigger `manual`) and its card
+shows who wrote it and the reason they gave; it is not counted in the accept rate.
 
 **Rule** (_planned_). The rule library is a fixed set that ships with the product: inverse,
 symmetric, transitive closure for transitive predicates (containment of places,
