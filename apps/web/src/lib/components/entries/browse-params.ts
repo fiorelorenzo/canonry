@@ -9,11 +9,8 @@
  * reasoning `TypeFilterRow` already uses for `?type=`.
  */
 import type { EntityBrowserSort } from '@canonry/db';
-import type { EntityType } from '@canonry/db/schema';
-
-/** Five browsable types, deliberately not six: `session` has no create path in the product,
- * so it earns no chip. It still shows under "All" and through search. */
-export const BROWSABLE_TYPES: EntityType[] = ['character', 'place', 'faction', 'event', 'item'];
+import type { EntityKindKey } from '@canonry/db/schema';
+import type { KindCatalogue } from '#lib/kinds.ts';
 
 /** Exactly the five columns the table draws, and the only orders it can be in. */
 const SORTS: EntityBrowserSort[] = ['name', 'type', 'relations', 'facts', 'changed'];
@@ -23,17 +20,15 @@ const SORTS: EntityBrowserSort[] = ['name', 'type', 'relations', 'facts', 'chang
 export const PAGE_SIZE = 25;
 
 export interface BrowseParams {
-	type: EntityType | null;
+	/** An entity kind key from the universe's own catalogue: filtering by it includes every
+	 * kind below it. */
+	type: EntityKindKey | null;
 	query: string;
 	sort: EntityBrowserSort;
 	direction: 'asc' | 'desc';
 	/** 1-based, as the footer says it. Never below 1; the upper bound needs the total, so
 	 * the loader clamps that after counting. */
 	page: number;
-}
-
-export function isBrowsableType(value: string | null | undefined): value is EntityType {
-	return typeof value === 'string' && (BROWSABLE_TYPES as string[]).includes(value);
 }
 
 /** Recency first: what a GM most often wants is what they just touched, and it is the order
@@ -84,14 +79,17 @@ export function ariaSortFor(
 	return current.direction === 'asc' ? 'ascending' : 'descending';
 }
 
-export function parseBrowseParams(params: URLSearchParams): BrowseParams {
+/** Reads the view out of the URL. `type` is kept only when the universe has a browsable kind
+ * by that key (`KindCatalogue.browsable`: the five shipped kinds a chip exists for and the
+ * GM's own kinds under them), so a hand-typed or stale `?type=` falls back to "All". */
+export function parseBrowseParams(params: URLSearchParams, kinds: KindCatalogue): BrowseParams {
 	const typeParam = params.get('type');
 	const sortParam = params.get('sort');
 	const sort = SORTS.find((candidate) => candidate === sortParam) ?? DEFAULT_SORT;
 	const dirParam = params.get('dir');
 	const pageParam = Number.parseInt(params.get('page') ?? '', 10);
 	return {
-		type: isBrowsableType(typeParam) ? typeParam : null,
+		type: kinds.isBrowsable(typeParam) ? typeParam : null,
 		query: params.get('q')?.trim() ?? '',
 		sort,
 		direction: dirParam === 'asc' || dirParam === 'desc' ? dirParam : defaultDirectionFor(sort),

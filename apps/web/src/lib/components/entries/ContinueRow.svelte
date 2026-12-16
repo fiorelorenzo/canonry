@@ -28,19 +28,22 @@
 	import { resolve } from '$app/paths';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { COVER_POSITION } from '#lib/components/media/cover-crop.ts';
-	import type { EntityType } from '@canonry/db/schema';
+	import type { EntityKindKey } from '@canonry/db/schema';
+	import { getKindCatalogue } from '#lib/kinds-context.ts';
 	import type { Messages } from '#lib/i18n/index.ts';
 	import { relativeTime } from './relative-time';
 
 	interface ContinueEntry {
 		id: string;
 		name: string;
-		type: EntityType;
+		type: EntityKindKey;
 		slug: string;
 		excerpt: string;
 		updatedAt: Date;
 		coverAssetId: string | null;
 	}
+
+	const kinds = getKindCatalogue();
 
 	let {
 		universeSlug,
@@ -67,14 +70,14 @@
 							src={resolve(`w/${universeSlug}/e/${entry.slug}/media/${entry.coverAssetId}`)}
 							alt=""
 							class="h-full w-full object-cover"
-							style="object-position: {COVER_POSITION[entry.type]}"
+							style="object-position: {COVER_POSITION[kinds().root(entry.type)]}"
 						/>
 					{/if}
 				</div>
 				<div class="flex min-w-0 flex-col gap-1.5 border-t border-line p-3">
 					<span class="truncate text-title font-semibold text-ink">{entry.name}</span>
 					<Badge variant="secondary" class="self-start font-mono uppercase">
-						{t.filters.typeLabel(entry.type)}
+						{kinds().label(entry.type, t.filters.typeLabel)}
 					</Badge>
 					<p class="line-clamp-2 min-h-9 text-meta text-muted">{entry.excerpt}</p>
 					<span class="text-label text-muted">

@@ -23,6 +23,7 @@ import {
 } from '@canonry/db/schema';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { acceptAnyProposalForUniverse, ProposalNotFoundError } from './proposals';
+import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 
 const DATABASE_URL =
 	process.env.TEST_DATABASE_URL ??
@@ -85,7 +86,7 @@ describe('acceptAnyProposalForUniverse (#498): the inbox accept, dispatched by o
 			.insert(entity)
 			.values({
 				universeId,
-				type: 'character',
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
 				name: 'Wren Talbot',
 				slug: unique('wren-talbot'),
 				body: 'Keeps the toll ledger at the north bridge.'
@@ -98,7 +99,7 @@ describe('acceptAnyProposalForUniverse (#498): the inbox accept, dispatched by o
 			.insert(entity)
 			.values({
 				universeId,
-				type: 'place',
+				kindId: SHIPPED_ENTITY_KIND_ID.place,
 				name: 'The Marsh Road',
 				slug: unique('the-marsh-road'),
 				body: 'A causeway that floods twice a year.'
@@ -192,7 +193,7 @@ describe('acceptAnyProposalForUniverse (#498): the inbox accept, dispatched by o
 			.insert(entity)
 			.values({
 				universeId: otherUniverseId,
-				type: 'character',
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
 				name: 'A Stranger',
 				slug: unique('a-stranger'),
 				body: 'Belongs to a different universe entirely.'

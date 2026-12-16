@@ -6,12 +6,11 @@
  * `load` first.
  */
 import { error } from '@sveltejs/kit';
-import { universeAccessBySlug, type Db } from '@canonry/db';
-// The enum's TypeScript type lives with the schema rather than on the query barrel, since
-// it is generated from the pgEnum itself.
-import type { EntityType, UniverseMemberRole } from '@canonry/db/schema';
+import { entityWithKindBySlug, universeAccessBySlug, type Db } from '@canonry/db';
+import type { ShippedEntityKind, UniverseMemberRole } from '@canonry/db/schema';
 import { messages } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
+import { rootKindOf } from '#lib/server/kinds.ts';
 
 export interface MediaRequestContext {
 	conn: Db;
@@ -19,9 +18,10 @@ export interface MediaRequestContext {
 	entity: {
 		id: string;
 		name: string;
-		/** The enum, not a string: #366 reads a cover's shape off it, and a widened type
-		 * here would make that lookup take a key the table has no entry for. */
-		type: EntityType;
+		/** The shipped kind the entry renders as - itself for a shipped kind, the kind it sits
+		 * under for a GM's own. #366 reads a cover's shape off it, and the table that holds
+		 * those shapes has an entry for the six shipped kinds only. */
+		coverKind: ShippedEntityKind;
 		body: string;
 		imagePromptModifier: string | null;
 		/** Issue #385: the DELETE route's cover refusal reads this straight off the
@@ -45,10 +45,7 @@ export async function loadMediaContext(
 	if (!access) error(404, messages(locals.locale).entry.errors.universeNotFound(universeSlug));
 	const world = access.universe;
 
-	const current = await conn.query.entity.findFirst({
-		where: (entity, { and, eq }) =>
-			and(eq(entity.universeId, world.id), eq(entity.slug, entitySlug))
-	});
+	const current = await entityWithKindBySlug(conn, world.id, entitySlug);
 	if (!current)
 		error(404, messages(locals.locale).entry.errors.entryNotFound(entitySlug, world.name));
 
@@ -58,7 +55,7 @@ export async function loadMediaContext(
 		entity: {
 			id: current.id,
 			name: current.name,
-			type: current.type,
+			coverKind: await rootKindOf(conn, world.id, current.type),
 			body: current.body,
 			imagePromptModifier: current.imagePromptModifier,
 			coverAssetId: current.coverAssetId

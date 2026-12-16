@@ -31,6 +31,7 @@ import {
 	type FixtureWikiServer
 } from './test-support/fixture-wiki-server.js';
 import { openTestDb } from './test-db.js';
+import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 
 const HASH_VECTOR_SIZE = 256;
 
@@ -456,7 +457,7 @@ describe('retrieveForUniverse: supersede honoured at retrieval (issue #19)', () 
 			.insert(entity)
 			.values({
 				universeId: u.id,
-				type: 'place',
+				kindId: SHIPPED_ENTITY_KIND_ID.place,
 				name: 'Waterdeep',
 				slug: 'waterdeep',
 				body: 'Ours diverges: the Masked Lords are a fiction the guilds maintain.'

@@ -24,6 +24,28 @@ export {
 	type MergeRelationTypesResult,
 	type SetRelationTypeLabelInput
 } from './queries/relation-types.js';
+export {
+	entityKindsForUniverse,
+	entityKindIndexForUniverse,
+	listEntityKindsForUniverse,
+	resolveEntityKindId,
+	entityKindIsUnder,
+	createEntityKind,
+	renameEntityKind,
+	setEntityKindLabel,
+	clearEntityKindLabel,
+	deleteEntityKind,
+	UnknownEntityKindError,
+	EntityKindNotOwnedError,
+	EntityKindLabelConflictError,
+	EntityKindShippedKeyError,
+	EntityKindInUseError,
+	type EntityKindRow,
+	type EntityKindLabelRow,
+	type EntityKindCatalogueRow,
+	type CreateEntityKindInput,
+	type SetEntityKindLabelInput
+} from './queries/entity-kinds.js';
 export { historyFor } from './queries/revisions.js';
 export {
 	recentActivity,
@@ -41,6 +63,8 @@ export {
 	resetEntityLanguageToDetected,
 	languageFromAcceptedPatch,
 	createEntity,
+	entityWithKindBySlug,
+	entitiesWithKindByIds,
 	entityIndexTargetById,
 	entityIndexTargetByRevisionId,
 	entityIndexCandidatesForUniverse,
@@ -53,6 +77,7 @@ export {
 	type SaveEntityBodyInput,
 	type SaveEntityBodyResult,
 	type EntityRow,
+	type EntityWithKind,
 	type CreateEntityInput,
 	type EntityIndexTarget,
 	type EntityIndexCandidate,

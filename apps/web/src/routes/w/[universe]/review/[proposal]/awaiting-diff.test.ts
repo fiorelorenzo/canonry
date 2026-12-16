@@ -21,6 +21,7 @@ import {
 } from '@canonry/db/schema';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { load } from './+page.server.js';
+import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 
 const DATABASE_URL =
 	process.env.TEST_DATABASE_URL ??
@@ -89,7 +90,7 @@ describe('the review page (#468): a candidate awaiting its diff never reads as a
 			.insert(entity)
 			.values({
 				universeId: uni.id,
-				type: 'character',
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
 				name: 'Mother Sennah',
 				slug: unique('mother-sennah'),
 				body: ENTRY_BODY

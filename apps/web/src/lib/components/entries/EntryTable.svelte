@@ -34,8 +34,9 @@
 	 */
 	import { resolve } from '$app/paths';
 	import type { EntityBrowserSort } from '@canonry/db';
-	import type { EntityType } from '@canonry/db/schema';
+	import type { EntityKindKey } from '@canonry/db/schema';
 	import type { Messages } from '#lib/i18n/index.ts';
+	import { getKindCatalogue } from '#lib/kinds-context.ts';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { cn } from '#lib/utils/cn.js';
 	import {
@@ -50,13 +51,15 @@
 	interface TableRow {
 		id: string;
 		name: string;
-		type: EntityType;
+		type: EntityKindKey;
 		slug: string;
 		excerpt: string;
 		updatedAt: Date;
 		relationCount: number;
 		factCount: number;
 	}
+
+	const kinds = getKindCatalogue();
 
 	let {
 		universeSlug,
@@ -234,7 +237,7 @@
 
 					<td class="w-32 px-2 py-2 align-middle sm:w-auto sm:px-3">
 						<Badge variant="secondary" class="font-mono uppercase">
-							{filtersT.typeLabel(row.type)}
+							{kinds().label(row.type, filtersT.typeLabel)}
 						</Badge>
 					</td>
 					<td

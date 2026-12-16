@@ -9,20 +9,14 @@ import { instantSearch, fastLaneSearch } from '../_server/search.js';
 import { tableGatewayCredentials, tableVectorClient } from '../_server/deps.js';
 import { requireTableAccess } from '../_server/guard.js';
 import { db } from '#lib/server/db.ts';
-import type { EntityType } from '@canonry/db/schema';
 import type { RequestHandler } from './$types';
 
-const VALID_TYPES = new Set<EntityType>([
-	'character',
-	'place',
-	'faction',
-	'item',
-	'event',
-	'session'
-]);
-
-function parsedType(raw: string | null): EntityType | undefined {
-	return raw && VALID_TYPES.has(raw as EntityType) ? (raw as EntityType) : undefined;
+/** `?type=` is an entity kind key, the shipped six or a GM's own. It is not validated against
+ * the catalogue because it never needs to be: the search binds it as a parameter and matches
+ * on the kind and everything below it, so a key the universe does not have simply finds
+ * nothing. */
+function parsedType(raw: string | null): string | undefined {
+	return raw && raw.length > 0 ? raw : undefined;
 }
 
 export const GET: RequestHandler = async (event) => {

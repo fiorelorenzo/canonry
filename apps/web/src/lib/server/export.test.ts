@@ -8,7 +8,7 @@
  * collides with the seeded fixture world or another suite's data.
  */
 import { randomUUID } from 'node:crypto';
-import { closeDb, createDb, eq, type Db } from '@canonry/db';
+import { closeDb, createDb, entitiesWithKindByIds, eq, type Db } from '@canonry/db';
 import { entity, universe, user } from '@canonry/db/schema';
 import { unzipSync } from 'fflate';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -18,6 +18,7 @@ import {
 	renderEntryMarkdown,
 	streamUniverseExportZip
 } from './export.js';
+import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 
 const DATABASE_URL =
 	process.env.TEST_DATABASE_URL ??
@@ -104,7 +105,7 @@ describe('streamUniverseExportZip', () => {
 		await db.insert(entity).values([
 			{
 				universeId: row.id,
-				type: 'character',
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
 				name: 'Public Hero',
 				slug: 'public-hero',
 				aliases: ['The Hero'],
@@ -113,7 +114,7 @@ describe('streamUniverseExportZip', () => {
 			},
 			{
 				universeId: row.id,
-				type: 'faction',
+				kindId: SHIPPED_ENTITY_KIND_ID.faction,
 				name: 'Secret Villain',
 				slug: 'secret-villain',
 				body: 'GM-only body nobody but the table owner should read.',
@@ -133,7 +134,12 @@ describe('streamUniverseExportZip', () => {
 		const zipBytes = await readWholeStream(streamUniverseExportZip(db, universeRow));
 		const files = unzipSync(zipBytes);
 
-		const dbEntities = await db.select().from(entity).where(eq(entity.universeId, universeRow.id));
+		const dbEntities = await entitiesWithKindByIds(
+			db,
+			(await db.select({ id: entity.id }).from(entity).where(eq(entity.universeId, universeRow.id))).map(
+				(row) => row.id
+			)
+		);
 		expect(dbEntities).toHaveLength(2);
 
 		const decoder = new TextDecoder();

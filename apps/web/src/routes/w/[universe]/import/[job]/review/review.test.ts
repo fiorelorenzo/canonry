@@ -34,6 +34,7 @@ import { actions } from './+page.server.js';
 // the last case below walks the whole of it, so this file drives both. #795 moved that
 // route from `settings/relations` to `relations`.
 import { actions as relationsActions } from '../../../relations/+page.server.js';
+import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 
 const DATABASE_URL =
 	process.env.TEST_DATABASE_URL ??
@@ -129,7 +130,7 @@ describe('/w/[universe]/import/[job]/review actions (#628): the accept-time admi
 			.insert(entity)
 			.values({
 				universeId,
-				type: 'character',
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
 				name: 'Mirenna',
 				slug: unique('mirenna'),
 				body: 'Mirenna leads the caravan.'
@@ -142,7 +143,7 @@ describe('/w/[universe]/import/[job]/review actions (#628): the accept-time admi
 			.insert(entity)
 			.values({
 				universeId,
-				type: 'item',
+				kindId: SHIPPED_ENTITY_KIND_ID.item,
 				name: 'The Ashen Ledger',
 				slug: unique('ashen-ledger'),
 				body: 'A ledger of debts.'
@@ -277,7 +278,7 @@ describe('/w/[universe]/import/[job]/review actions (#628): the accept-time admi
 			.insert(entity)
 			.values({
 				universeId,
-				type: 'faction',
+				kindId: SHIPPED_ENTITY_KIND_ID.faction,
 				name: 'La Corona di Ferro',
 				slug: unique('corona-di-ferro'),
 				body: 'A compact of caravan masters.'

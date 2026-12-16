@@ -20,6 +20,7 @@ import { entity, universe, user } from '@canonry/db/schema';
 import { isHttpError } from '@sveltejs/kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { GET } from './+server.js';
+import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 
 const DATABASE_URL =
 	process.env.TEST_DATABASE_URL ??
@@ -102,7 +103,7 @@ describe('GET /p/[universe]/preview/[slug] (#364)', () => {
 
 		const [session] = await db
 			.insert(entity)
-			.values({ universeId: uni.id, type: 'session', name: 'Session 1', slug: unique('session') })
+			.values({ universeId: uni.id, kindId: SHIPPED_ENTITY_KIND_ID.session, name: 'Session 1', slug: unique('session') })
 			.returning();
 
 		const [revealed, gmOnly, undiscovered] = await db
@@ -110,14 +111,14 @@ describe('GET /p/[universe]/preview/[slug] (#364)', () => {
 			.values([
 				{
 					universeId: uni.id,
-					type: 'faction',
+					kindId: SHIPPED_ENTITY_KIND_ID.faction,
 					name: 'The Ashen Ledger',
 					slug: unique('ledger'),
 					body: FENCED_BODY
 				},
 				{
 					universeId: uni.id,
-					type: 'faction',
+					kindId: SHIPPED_ENTITY_KIND_ID.faction,
 					name: GM_ONLY_NAME,
 					slug: unique('umbral-concord'),
 					visibility: 'gm_only',
@@ -125,7 +126,7 @@ describe('GET /p/[universe]/preview/[slug] (#364)', () => {
 				},
 				{
 					universeId: uni.id,
-					type: 'faction',
+					kindId: SHIPPED_ENTITY_KIND_ID.faction,
 					name: UNDISCOVERED_NAME,
 					slug: unique('quiet-cabal'),
 					body: UNDISCOVERED_BODY
@@ -161,7 +162,12 @@ describe('GET /p/[universe]/preview/[slug] (#364)', () => {
 
 	function request(slug: string, universeSlug = universeRow.slug): Promise<Response> {
 		return Promise.resolve(
-			GET({ params: { universe: universeSlug, slug } } as Parameters<typeof GET>[0])
+			GET({
+				params: { universe: universeSlug, slug },
+				// The endpoint words the entry's kind in the reader's language, so it reads the
+				// negotiated locale the way every other `/p` surface does (hooks.server.ts).
+				locals: { locale: 'en' }
+			} as unknown as Parameters<typeof GET>[0])
 		);
 	}
 
@@ -169,7 +175,8 @@ describe('GET /p/[universe]/preview/[slug] (#364)', () => {
 		const payload = await (await request(revealedSlug)).json();
 		expect(payload).toEqual({
 			name: 'The Ashen Ledger',
-			type: 'faction',
+			typeLabel: 'faction',
+			coverKind: 'faction',
 			status: 'full',
 			excerpt: PUBLIC_OPENING
 		});
@@ -205,7 +212,8 @@ describe('GET /p/[universe]/preview/[slug] (#364)', () => {
 		const text = await response.text();
 		expect(JSON.parse(text)).toEqual({
 			name: UNDISCOVERED_NAME,
-			type: 'faction',
+			typeLabel: 'faction',
+			coverKind: 'faction',
 			status: 'gap',
 			excerpt: ''
 		});

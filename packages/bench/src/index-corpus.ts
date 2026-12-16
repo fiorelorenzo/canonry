@@ -15,7 +15,7 @@
  * corpus: a real save indexes one entity, seeding the bench indexes all of them at once.
  */
 import { eq, type Db } from '@canonry/db';
-import { entity } from '@canonry/db/schema';
+import { entity, entityKind } from '@canonry/db/schema';
 import { resolveModel } from '@canonry/ai';
 import { createVectorClient, type QdrantClient } from '@canonry/vector';
 import { heuristicExtractor, indexEntity, resolveOwnCanonCollection } from '@canonry/indexing';
@@ -64,10 +64,11 @@ export async function indexCorpus(
 			id: entity.id,
 			name: entity.name,
 			aliases: entity.aliases,
-			type: entity.type,
+			type: entityKind.key,
 			body: entity.body
 		})
 		.from(entity)
+		.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
 		.where(eq(entity.universeId, universeId));
 
 	let chunks = 0;

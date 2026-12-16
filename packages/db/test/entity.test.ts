@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { closeDb, type Db } from '../src/index.js';
 import { entity } from '../src/schema/entity.js';
 import { expectConstraintViolation, insertHomebrewUniverse, testDb, unique } from './helpers.js';
+import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
 
 describe('entity', () => {
 	let db: Db;
@@ -22,7 +23,7 @@ describe('entity', () => {
 			.insert(entity)
 			.values({
 				universeId: u.id,
-				type: 'place',
+				kindId: SHIPPED_ENTITY_KIND_ID.place,
 				name: 'the Gilded Rat',
 				slug: unique('gilded-rat'),
 				aliases
@@ -43,7 +44,7 @@ describe('entity', () => {
 		const u = await insertHomebrewUniverse(db);
 		const [row] = await db
 			.insert(entity)
-			.values({ universeId: u.id, type: 'character', name: 'Nobody', slug: unique('nobody') })
+			.values({ universeId: u.id, kindId: SHIPPED_ENTITY_KIND_ID.character, name: 'Nobody', slug: unique('nobody') })
 			.returning();
 		expect(row?.aliases).toEqual([]);
 	});
@@ -68,14 +69,14 @@ describe('entity', () => {
 		const u2 = await insertHomebrewUniverse(db);
 		const slug = unique('shared-entity-slug');
 
-		await db.insert(entity).values({ universeId: u1.id, type: 'place', name: 'A', slug });
+		await db.insert(entity).values({ universeId: u1.id, kindId: SHIPPED_ENTITY_KIND_ID.place, name: 'A', slug });
 		// Same slug, different universe: allowed.
 		await expect(
-			db.insert(entity).values({ universeId: u2.id, type: 'place', name: 'B', slug })
+			db.insert(entity).values({ universeId: u2.id, kindId: SHIPPED_ENTITY_KIND_ID.place, name: 'B', slug })
 		).resolves.not.toThrow();
 		// Same slug, same universe again: rejected.
 		await expectConstraintViolation(
-			db.insert(entity).values({ universeId: u1.id, type: 'place', name: 'A2', slug }),
+			db.insert(entity).values({ universeId: u1.id, kindId: SHIPPED_ENTITY_KIND_ID.place, name: 'A2', slug }),
 			'entity_universe_slug_key'
 		);
 	});

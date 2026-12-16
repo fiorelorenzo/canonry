@@ -31,6 +31,7 @@ import { entity, universe, user } from '@canonry/db/schema';
 import { isHttpError } from '@sveltejs/kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { load as loadProfile } from './[handle]/+page.server.js';
+import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 
 const DATABASE_URL =
 	process.env.TEST_DATABASE_URL ??
@@ -144,21 +145,21 @@ describe('public profile: leak test (#158)', () => {
 			.values([
 				{
 					universeId: published.id,
-					type: 'session' as const,
+					kindId: SHIPPED_ENTITY_KIND_ID.session,
 					name: 'Session 1',
 					slug: unique('session'),
 					body: 'The party gathered at the harbour.'
 				},
 				{
 					universeId: published.id,
-					type: 'faction' as const,
+					kindId: SHIPPED_ENTITY_KIND_ID.faction,
 					name: 'The Ashen Ledger',
 					slug: unique('ledger'),
 					body
 				},
 				{
 					universeId: published.id,
-					type: 'faction' as const,
+					kindId: SHIPPED_ENTITY_KIND_ID.faction,
 					name: GM_ONLY_NAME,
 					slug: unique('umbral-concord'),
 					visibility: 'gm_only' as const,
@@ -166,7 +167,7 @@ describe('public profile: leak test (#158)', () => {
 				},
 				{
 					universeId: published.id,
-					type: 'faction' as const,
+					kindId: SHIPPED_ENTITY_KIND_ID.faction,
 					name: UNDISCOVERED_NAME,
 					slug: unique('quiet-cabal'),
 					body: 'Nobody has found this yet.'
@@ -180,7 +181,7 @@ describe('public profile: leak test (#158)', () => {
 		// stays off the profile - not "no content".
 		await db.insert(entity).values({
 			universeId: unpublished.id,
-			type: 'faction' as const,
+			kindId: SHIPPED_ENTITY_KIND_ID.faction,
 			name: 'A Faction In The Unpublished World',
 			slug: unique('unpublished-faction'),
 			body: 'Written, never published.'

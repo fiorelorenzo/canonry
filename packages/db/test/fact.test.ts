@@ -4,6 +4,7 @@ import { entity } from '../src/schema/entity.js';
 import { fact } from '../src/schema/fact.js';
 import { revision } from '../src/schema/revision.js';
 import { expectConstraintViolation, insertHomebrewUniverse, testDb, unique } from './helpers.js';
+import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
 
 describe('fact', () => {
 	let db: Db;
@@ -20,7 +21,7 @@ describe('fact', () => {
 		const u = await insertHomebrewUniverse(db);
 		const [wizard] = await db
 			.insert(entity)
-			.values({ universeId: u.id, type: 'character', name: 'Old Wizard', slug: unique('wizard') })
+			.values({ universeId: u.id, kindId: SHIPPED_ENTITY_KIND_ID.character, name: 'Old Wizard', slug: unique('wizard') })
 			.returning();
 		if (!wizard) throw new Error('no entity');
 
@@ -66,7 +67,7 @@ describe('fact', () => {
 		const u = await insertHomebrewUniverse(db);
 		const [e] = await db
 			.insert(entity)
-			.values({ universeId: u.id, type: 'character', name: 'X', slug: unique('x') })
+			.values({ universeId: u.id, kindId: SHIPPED_ENTITY_KIND_ID.character, name: 'X', slug: unique('x') })
 			.returning();
 		if (!e) throw new Error('no entity');
 		const [rev] = await db

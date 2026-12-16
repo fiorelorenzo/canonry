@@ -52,6 +52,7 @@ import { admitAndCreateImportJob, ImportJobRunner } from './job-runner.js';
 import { EMBEDDING_MATCH_THRESHOLDS, normalizeForMatching } from './matching.js';
 import type { SimilarityFn } from './matching.js';
 import type { Embedder } from '@canonry/copilot';
+import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 
 // This file drops and creates nothing. `test-global-setup.ts` has already dropped,
 // recreated and migrated the one database `TEST_DATABASE_URL` names, and a second dropper
@@ -375,7 +376,13 @@ describe('issue #479: the seven proposals a four note vault produced against Val
 			})
 			.returning();
 		if (!u) throw new Error('fixture setup failed');
-		await db.insert(entity).values(SEEDED.map((row) => ({ ...row, universeId: u.id })));
+		await db.insert(entity).values(
+			SEEDED.map(({ type, ...row }) => ({
+				...row,
+				kindId: SHIPPED_ENTITY_KIND_ID[type],
+				universeId: u.id
+			}))
+		);
 		return { userId, universeId: u.id };
 	}
 

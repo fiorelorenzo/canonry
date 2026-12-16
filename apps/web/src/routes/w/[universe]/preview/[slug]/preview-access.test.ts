@@ -15,6 +15,7 @@ import { entity, mediaAsset, universe, user } from '@canonry/db/schema';
 import { isHttpError } from '@sveltejs/kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { GET } from './+server.js';
+import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 
 const DATABASE_URL =
 	process.env.TEST_DATABASE_URL ??
@@ -69,14 +70,14 @@ describe('GET /w/[universe]/preview/[slug] (#364)', () => {
 			.values([
 				{
 					universeId: uni.id,
-					type: 'faction',
+					kindId: SHIPPED_ENTITY_KIND_ID.faction,
 					name: 'The Ashen Ledger',
 					slug: unique('ledger'),
 					body: [PUBLIC_OPENING, '', ':::secret', SECRET_TEXT, ':::'].join('\n')
 				},
 				{
 					universeId: uni.id,
-					type: 'faction',
+					kindId: SHIPPED_ENTITY_KIND_ID.faction,
 					name: GM_ONLY_NAME,
 					slug: unique('umbral-concord'),
 					visibility: 'gm_only',
@@ -101,7 +102,7 @@ describe('GET /w/[universe]/preview/[slug] (#364)', () => {
 		return Promise.resolve(
 			GET({
 				params: { universe: universeRow.slug, slug },
-				locals: userId ? { user: { id: userId } } : {}
+				locals: userId ? { user: { id: userId }, locale: 'en' } : {}
 			} as Parameters<typeof GET>[0])
 		);
 	}
@@ -129,7 +130,8 @@ describe('GET /w/[universe]/preview/[slug] (#364)', () => {
 		const text = await response.text();
 		expect(JSON.parse(text)).toEqual({
 			name: 'The Ashen Ledger',
-			type: 'faction',
+			typeLabel: 'faction',
+			coverKind: 'faction',
 			status: 'full',
 			excerpt: PUBLIC_OPENING
 		});

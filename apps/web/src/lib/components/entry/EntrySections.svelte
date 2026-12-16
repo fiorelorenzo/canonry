@@ -66,7 +66,7 @@
 	import { refreshAll } from '$app/navigation';
 	import { dateFormat, messages, type Locale } from '#lib/i18n/index.ts';
 	import type { RelationView } from '@canonry/db';
-	import type { EntityType } from '@canonry/db/schema';
+	import type { ShippedEntityKind } from '@canonry/db/schema';
 	import RelationsPanel from './RelationsPanel.svelte';
 	import FactsPanel, { type FactRow } from './FactsPanel.svelte';
 	import EntryMediaPanel from '../media/EntryMediaPanel.svelte';
@@ -93,7 +93,7 @@
 	interface MediaSectionData {
 		entitySlug: string;
 		entityName: string;
-		entityType: EntityType;
+		entityType: ShippedEntityKind;
 		aiEnabled: boolean;
 		/** Issue #408, decision S3: threaded straight through to `EntryMediaPanel.svelte`,
 		 * which threads it to `MediaGallery.svelte` - the actual generate-control gating

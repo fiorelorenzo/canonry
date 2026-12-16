@@ -24,7 +24,8 @@
  */
 import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { Db } from '../client.js';
-import type { AuthorKind, EntityType, RelationCardinality } from '../schema/enums.js';
+import type { AuthorKind, RelationCardinality } from '../schema/enums.js';
+import type { EntityKindKey } from '../schema/entity-kind.js';
 import { relation, relationType, relationTypeLabel } from '../schema/relation.js';
 
 export type RelationTypeRow = typeof relationType.$inferSelect;
@@ -183,8 +184,8 @@ export async function renameRelationType(
 }
 
 export interface WidenRelationTypeInput {
-	addFrom?: EntityType[];
-	addTo?: EntityType[];
+	addFrom?: EntityKindKey[];
+	addTo?: EntityKindKey[];
 }
 
 /** Adds entity types to a universe's own type's `allowed_from`/`allowed_to` - the manual
@@ -226,8 +227,8 @@ export class RelationTypeNotShippedError extends Error {
 }
 
 export interface ForkShippedRelationTypeInput {
-	addFrom?: EntityType[];
-	addTo?: EntityType[];
+	addFrom?: EntityKindKey[];
+	addTo?: EntityKindKey[];
 }
 
 /** Issue #648: the manual half of `resolveAdmissionGap`'s shipped branch. A shipped row

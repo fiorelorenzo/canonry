@@ -5,7 +5,17 @@
  * with the material #77's triggers pre-compute) - loaded once here so every child page and
  * the persistent context strip agree on one snapshot per request.
  */
-import { latestArtifact, pinnedNeighbors, runningSessionContext } from '@canonry/db';
+import {
+	and,
+	asc,
+	desc,
+	entityKindIsUnder,
+	eq,
+	latestArtifact,
+	pinnedNeighbors,
+	runningSessionContext
+} from '@canonry/db';
+import { entity } from '@canonry/db/schema';
 import { isAmbientPackPayload } from '#lib/server/ambient-pack.js';
 import { db } from '#lib/server/db.ts';
 import { requireTableAccess } from './_server/guard.js';
@@ -57,20 +67,24 @@ export const load: LayoutServerLoad = async (event) => {
 	// universes hold a few dozen places at most - so listing them outright rather than
 	// requiring a keystroke first is the honest instant-lane behaviour.
 	const [places, sessions] = await Promise.all([
-		conn.query.entity.findMany({
-			where: (entity, { and, eq }) =>
-				and(eq(entity.universeId, access.universe.id), eq(entity.type, 'place')),
-			columns: { id: true, name: true, slug: true },
-			orderBy: (entity, { asc }) => asc(entity.name),
-			limit: 50
-		}),
-		conn.query.entity.findMany({
-			where: (entity, { and, eq }) =>
-				and(eq(entity.universeId, access.universe.id), eq(entity.type, 'session')),
-			columns: { id: true, name: true, slug: true },
-			orderBy: (entity, { desc }) => desc(entity.updatedAt),
-			limit: 20
-		})
+		// A tavern is a place and a recap is a session: each list is the kind and everything
+		// the universe has put under it (LOR-1230).
+		conn
+			.select({ id: entity.id, name: entity.name, slug: entity.slug })
+			.from(entity)
+			.where(
+				and(eq(entity.universeId, access.universe.id), entityKindIsUnder(entity.kindId, 'place'))
+			)
+			.orderBy(asc(entity.name))
+			.limit(50),
+		conn
+			.select({ id: entity.id, name: entity.name, slug: entity.slug })
+			.from(entity)
+			.where(
+				and(eq(entity.universeId, access.universe.id), entityKindIsUnder(entity.kindId, 'session'))
+			)
+			.orderBy(desc(entity.updatedAt))
+			.limit(20)
 	]);
 
 	const placeEntity = context?.placeEntityId

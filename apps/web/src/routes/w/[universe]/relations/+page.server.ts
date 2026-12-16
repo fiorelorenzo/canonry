@@ -39,7 +39,8 @@ import {
 	type Db,
 	type UniverseAccess
 } from '@canonry/db';
-import { entityTypeEnum, type EntityType } from '@canonry/db/schema';
+import { kindCatalogueFor } from '#lib/server/kinds.ts';
+import type { KindCatalogue } from '#lib/kinds.ts';
 import { LOCALES, messages, type Locale } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
 import { universeSetupItems } from '#lib/server/universe-setup.ts';
@@ -62,19 +63,19 @@ async function requireManager(
 /** Issue #648: `fork`, `addFrom` and `addTo` are the review queue's own shipped-refusal
  * notice linking in - the type the accept refused and the ends it needs, so the GM lands
  * on the question instead of on a page that makes them remember it. Every value is
- * validated here rather than trusted: an entity type that is not one of the enum's is
+ * validated here rather than trusted: an entity kind this universe does not have is
  * dropped, and the id is only ever matched against a shipped row this universe can see
  * (`RelationCatalogue`'s own lookup), so a hand-typed link opens a dialog or nothing. */
-function forkFromUrl(url: URL): {
+function forkFromUrl(
+	url: URL,
+	kinds: KindCatalogue
+): {
 	forkTypeId: string | null;
-	forkAddFrom: EntityType[];
-	forkAddTo: EntityType[];
+	forkAddFrom: string[];
+	forkAddTo: string[];
 } {
 	const forkTypeId = url.searchParams.get('fork');
-	const admitted = (values: string[]): EntityType[] =>
-		values.filter((value): value is EntityType =>
-			(entityTypeEnum.enumValues as readonly string[]).includes(value)
-		);
+	const admitted = (values: string[]): string[] => values.filter((value) => kinds.has(value));
 	return {
 		forkTypeId: forkTypeId && forkTypeId.length > 0 ? forkTypeId : null,
 		forkAddFrom: admitted(url.searchParams.getAll('addFrom')),
@@ -96,7 +97,7 @@ export const load: PageServerLoad = async ({ params, url, locals }) => {
 		canManage: access.role !== 'viewer',
 		setupItems: universeSetupItems(access.universe),
 		types,
-		...forkFromUrl(url)
+		...forkFromUrl(url, await kindCatalogueFor(conn, access.universe.id, locals.locale))
 	};
 };
 
@@ -152,8 +153,15 @@ export const actions: Actions = {
 
 		const form = await request.formData();
 		const typeId = form.get('typeId');
-		const addFrom = form.getAll('addFrom').filter((v): v is string => typeof v === 'string');
-		const addTo = form.getAll('addTo').filter((v): v is string => typeof v === 'string');
+		// Only kinds this universe has: the arrays hold entity kind keys, and a key it does not
+		// know would be an allowance nothing could ever match.
+		const kinds = await kindCatalogueFor(conn, access.universe.id, locals.locale);
+		const addFrom = form
+			.getAll('addFrom')
+			.filter((v): v is string => typeof v === 'string' && kinds.has(v));
+		const addTo = form
+			.getAll('addTo')
+			.filter((v): v is string => typeof v === 'string' && kinds.has(v));
 		if (typeof typeId !== 'string' || typeId.length === 0) {
 			return fail(400, { action: 'widen' as const, typeId: '', error: t.widen.notOwnedError });
 		}
@@ -163,8 +171,8 @@ export const actions: Actions = {
 
 		try {
 			await widenRelationType(conn, access.universe.id, typeId, {
-				addFrom: addFrom as EntityType[],
-				addTo: addTo as EntityType[]
+				addFrom,
+				addTo
 			});
 		} catch (err) {
 			if (err instanceof RelationTypeNotOwnedError) {
@@ -190,8 +198,15 @@ export const actions: Actions = {
 
 		const form = await request.formData();
 		const typeId = form.get('typeId');
-		const addFrom = form.getAll('addFrom').filter((v): v is string => typeof v === 'string');
-		const addTo = form.getAll('addTo').filter((v): v is string => typeof v === 'string');
+		// Only kinds this universe has: the arrays hold entity kind keys, and a key it does not
+		// know would be an allowance nothing could ever match.
+		const kinds = await kindCatalogueFor(conn, access.universe.id, locals.locale);
+		const addFrom = form
+			.getAll('addFrom')
+			.filter((v): v is string => typeof v === 'string' && kinds.has(v));
+		const addTo = form
+			.getAll('addTo')
+			.filter((v): v is string => typeof v === 'string' && kinds.has(v));
 		if (typeof typeId !== 'string' || typeId.length === 0) {
 			return fail(400, { action: 'fork' as const, typeId: '', error: t.fork.notShippedError });
 		}
@@ -202,8 +217,8 @@ export const actions: Actions = {
 		let created;
 		try {
 			created = await forkShippedRelationType(conn, access.universe.id, typeId, {
-				addFrom: addFrom as EntityType[],
-				addTo: addTo as EntityType[]
+				addFrom,
+				addTo
 			});
 		} catch (err) {
 			if (err instanceof RelationTypeNotShippedError) {

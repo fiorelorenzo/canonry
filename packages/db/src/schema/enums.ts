@@ -12,18 +12,6 @@ export type UniverseKind = (typeof universeKindEnum.enumValues)[number];
 export const universeMemberRoleEnum = pgEnum('universe_member_role', ['owner', 'editor', 'viewer']);
 export type UniverseMemberRole = (typeof universeMemberRoleEnum.enumValues)[number];
 
-// SPEC.md §4.2: "a typed entry: character, place, faction, item, event, session" - exactly
-// these six.
-export const entityTypeEnum = pgEnum('entity_type', [
-	'character',
-	'place',
-	'faction',
-	'item',
-	'event',
-	'session'
-]);
-export type EntityType = (typeof entityTypeEnum.enumValues)[number];
-
 // Guardrail 6: a `revealable` entry still needs a `revelation` row (players' wiki, not
 // built in this wave) to actually reach players. `gm_only` can never be revealed at all.
 export const entityVisibilityEnum = pgEnum('entity_visibility', ['gm_only', 'revealable']);

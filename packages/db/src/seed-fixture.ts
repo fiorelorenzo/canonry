@@ -15,6 +15,8 @@ import { revealEntityLive, revealFactLive, revealRelationLive } from './queries/
 import { putArtifact } from './queries/warm.js';
 import { upsertUniverseNarrationStyle } from './queries/narration.js';
 import { entity } from './schema/entity.js';
+import { SHIPPED_ENTITY_KIND_ID, type ShippedEntityKind } from './schema/entity-kind.js';
+import { createEntityKind } from './queries/entity-kinds.js';
 import { fact } from './schema/fact.js';
 import { relation, relationType } from './schema/relation.js';
 import { revision } from './schema/revision.js';
@@ -32,8 +34,14 @@ Three hundred and forty sworn used to take his word. Forty of them still would, 
 /** The sentence every propagation proposal in the artifacts quotes as its evidence. */
 const ALDRIC_EVIDENCE = 'Dismissed from the watch in the thaw after [[The Sable Winter]]';
 
+/** The sample world's one kind of its own: a tavern is a place, so it renders and files
+ * as one, and `The Gilded Rat` is the entry that shows it. */
+export const SAMPLE_WORLD_KIND = 'tavern';
+
 export interface SeedEntity {
-	type: 'character' | 'place' | 'faction' | 'item' | 'event' | 'session';
+	/** A shipped kind, or `tavern`: the one kind of this world's own, which sits under
+	 * `place` and which `seedFixture` creates beside the entries (LOR-1230). */
+	type: ShippedEntityKind | typeof SAMPLE_WORLD_KIND;
 	name: string;
 	slug: string;
 	aliases?: string[];
@@ -80,7 +88,7 @@ export const ENTITIES: SeedEntity[] = [
 		body: 'A free port of six quarters. The Lantern Quarter is the poorest and the loudest.\n\n## The Watch\n\nThree hundred and forty sworn, badly paid, and currently without a captain.'
 	},
 	{
-		type: 'place',
+		type: SAMPLE_WORLD_KIND,
 		name: 'The Gilded Rat',
 		slug: 'the-gilded-rat',
 		aliases: ['Gilded Rat Tavern', 'Il Ratto Dorato'],
@@ -313,12 +321,19 @@ export async function seedFixture(
 	// rather than leaving every entity's language null until somebody happens to open and
 	// re-save it. Nobody has hand-set anything at seed time, so every row lands as
 	// 'detected', same as a fresh entity anywhere else.
+	const tavern = await createEntityKind(db, world.id, {
+		label: 'Tavern',
+		parentKey: 'place',
+		labels: { it: 'Taverna' }
+	});
+	const kindIdFor = (key: ShippedEntityKind | typeof SAMPLE_WORLD_KIND): string =>
+		key === SAMPLE_WORLD_KIND ? tavern.id : SHIPPED_ENTITY_KIND_ID[key];
 	const inserted = await db
 		.insert(entity)
 		.values(
 			ENTITIES.map((e) => ({
 				universeId: world.id,
-				type: e.type,
+				kindId: kindIdFor(e.type),
 				name: e.name,
 				slug: e.slug,
 				aliases: e.aliases ?? [],
@@ -494,14 +509,14 @@ export async function seedFixture(
 		await db.insert(entity).values([
 			{
 				universeId: derived.id,
-				type: 'place',
+				kindId: SHIPPED_ENTITY_KIND_ID.place,
 				name: 'Waterdeep',
 				slug: 'waterdeep',
 				body: 'Ours diverges from the published city in one way that matters: the Masked Lords are a fiction the guilds maintain, and three of them are dead.'
 			},
 			{
 				universeId: derived.id,
-				type: 'character',
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
 				name: 'Laeral Silverhand',
 				slug: 'laeral-silverhand',
 				body: 'Open Lord in the books. Here she has been missing for a season and [[Waterdeep]] is pretending otherwise.'

@@ -21,8 +21,8 @@ const PROPOSALS_ROUTE_PREFIX = '/w/[universe]/proposals';
 
 export interface QuickAskSuggestionEntity {
 	name: string;
-	/** The six-value `entity_type` enum (`packages/db/src/schema/enums.ts`), read as a
-	 * plain string so this module never has to import the db package for one union. */
+	/** The shipped entity kind the entry renders as (`KindCatalogue.root`), read as a plain
+	 * string so this module never has to import the db package for one union. */
 	type: string;
 }
 
@@ -35,7 +35,7 @@ export interface QuickAskSuggestionInput {
 }
 
 /** Already-localized templates, one bucket per case above. `entry.connects` is the one
- * that reads the entity type, the same "state one shape per entity type" pattern
+ * that reads the entity kind, the same "state one shape per kind" pattern
  * `entityTypeLabel` uses elsewhere in the catalogue rather than six more top-level keys. */
 export interface QuickAskSuggestionMessages {
 	entry: {

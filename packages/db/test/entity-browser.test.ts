@@ -10,6 +10,7 @@ import { fact } from '../src/schema/fact.js';
 import { relation, relationType } from '../src/schema/relation.js';
 import { revision } from '../src/schema/revision.js';
 import { insertHomebrewUniverse, testDb, unique } from './helpers.js';
+import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
 
 describe('entityBrowserPage', () => {
 	let db: Db;
@@ -31,7 +32,7 @@ describe('entityBrowserPage', () => {
 			.insert(entity)
 			.values({
 				universeId,
-				type: 'character',
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
 				name,
 				slug: unique(name.toLowerCase().replace(/[^a-z0-9]+/g, '-')),
 				...overrides
@@ -155,13 +156,13 @@ describe('entityBrowserPage', () => {
 
 	it('sorts by any column the table draws, in both directions', async () => {
 		const u = await insertHomebrewUniverse(db);
-		await insertEntity(u.id, 'Beta', { type: 'place', updatedAt: new Date(Date.UTC(2026, 0, 3)) });
+		await insertEntity(u.id, 'Beta', { kindId: SHIPPED_ENTITY_KIND_ID.place, updatedAt: new Date(Date.UTC(2026, 0, 3)) });
 		await insertEntity(u.id, 'alpha', {
-			type: 'faction',
+			kindId: SHIPPED_ENTITY_KIND_ID.faction,
 			updatedAt: new Date(Date.UTC(2026, 0, 1))
 		});
 		await insertEntity(u.id, 'Gamma', {
-			type: 'character',
+			kindId: SHIPPED_ENTITY_KIND_ID.character,
 			updatedAt: new Date(Date.UTC(2026, 0, 2))
 		});
 
@@ -173,7 +174,7 @@ describe('entityBrowserPage', () => {
 		expect(byNameDesc.rows.map((r) => r.name)).toEqual(['Gamma', 'Beta', 'alpha']);
 
 		const byType = await entityBrowserPage(db, u.id, { sort: 'type', direction: 'asc' });
-		expect(byType.rows.map((r) => r.type)).toEqual(['character', 'place', 'faction']);
+		expect(byType.rows.map((r) => r.type)).toEqual(['character', 'faction', 'place']);
 
 		const byChanged = await entityBrowserPage(db, u.id, { sort: 'changed', direction: 'asc' });
 		expect(byChanged.rows.map((r) => r.name)).toEqual(['alpha', 'Gamma', 'Beta']);
@@ -183,10 +184,10 @@ describe('entityBrowserPage', () => {
 		const u = await insertHomebrewUniverse(db);
 		await insertEntity(u.id, 'Aldric Vane');
 		await insertEntity(u.id, 'The Gilded Rat', {
-			type: 'place',
+			kindId: SHIPPED_ENTITY_KIND_ID.place,
 			aliases: ['The Gilded Rat Tavern']
 		});
-		await insertEntity(u.id, 'Cairnmouth', { type: 'place' });
+		await insertEntity(u.id, 'Cairnmouth', { kindId: SHIPPED_ENTITY_KIND_ID.place });
 
 		const places = await entityBrowserPage(db, u.id, { type: 'place' });
 		expect(places.total).toBe(2);
@@ -210,7 +211,7 @@ describe('entityBrowserPage', () => {
 		await insertEntity(u.id, 'Aldric Vane', {
 			body: 'Aldric argued with the guild over the payroll for three weeks.'
 		});
-		await insertEntity(u.id, 'Cairnmouth', { type: 'place', body: 'A quiet fishing town.' });
+		await insertEntity(u.id, 'Cairnmouth', { kindId: SHIPPED_ENTITY_KIND_ID.place, body: 'A quiet fishing town.' });
 
 		const byBody = await entityBrowserPage(db, u.id, { query: 'payroll' });
 		expect(byBody.total).toBe(1);
@@ -221,10 +222,10 @@ describe('entityBrowserPage', () => {
 		const u = await insertHomebrewUniverse(db);
 		await insertEntity(u.id, 'Aldric Vane', { body: 'The payroll dispute started here.' });
 		await insertEntity(u.id, 'Cairnmouth', {
-			type: 'place',
+			kindId: SHIPPED_ENTITY_KIND_ID.place,
 			body: 'The payroll office moved to Cairnmouth after the freeze.'
 		});
-		await insertEntity(u.id, 'The Gilded Rat', { type: 'place', body: 'No mention of that word.' });
+		await insertEntity(u.id, 'The Gilded Rat', { kindId: SHIPPED_ENTITY_KIND_ID.place, body: 'No mention of that word.' });
 
 		// A page narrower than the total is exactly the case that breaks a footer built off
 		// `rows.length`: the count subquery has to read the same predicate as the row query

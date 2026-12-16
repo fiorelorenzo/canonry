@@ -42,7 +42,7 @@
 	 * ("the page does not move when a cover arrives") still holds, because both variants
 	 * borrow the real cover's own style helper for the shape it will actually be at.
 	 */
-	import type { EntityType } from '@canonry/db/schema';
+	import type { ShippedEntityKind } from '@canonry/db/schema';
 	import { resolve } from '$app/paths';
 	import { coverAsideStyle, coverBandStyle } from './cover-crop';
 	import MediaGallery, { type MediaGalleryData } from './MediaGallery.svelte';
@@ -75,7 +75,7 @@
 		universeSlug: string;
 		entitySlug: string;
 		entityName: string;
-		entityType: EntityType;
+		entityType: ShippedEntityKind;
 		aiEnabled: boolean;
 		hasImageStyle: boolean;
 		canWrite: boolean;

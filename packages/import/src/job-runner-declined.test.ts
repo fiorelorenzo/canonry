@@ -45,6 +45,7 @@ import { admitAndCreateImportJob, ImportJobRunner } from './job-runner.js';
 import { EMBEDDING_MATCH_THRESHOLDS } from './matching.js';
 import type { SimilarityFn } from './matching.js';
 import type { Embedder } from '@canonry/copilot';
+import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 
 // This file drops and creates nothing, for the reason job-runner-guards.test.ts states:
 // `test-global-setup.ts` owns the one database, and a second dropper inside a test file is
@@ -216,7 +217,13 @@ describe('issue #573: a document that produced no proposal', () => {
 			.returning();
 		if (!u) throw new Error('fixture setup failed');
 		if (entities.length > 0) {
-			await db.insert(entity).values(entities.map((row) => ({ ...row, universeId: u.id })));
+			await db.insert(entity).values(
+				entities.map(({ type, ...row }) => ({
+					...row,
+					kindId: SHIPPED_ENTITY_KIND_ID[type],
+					universeId: u.id
+				}))
+			);
 		}
 		return { userId, universeId: u.id };
 	}

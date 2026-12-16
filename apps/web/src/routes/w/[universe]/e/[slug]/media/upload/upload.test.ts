@@ -22,6 +22,7 @@ import { entity, mediaAsset, universe, universeMember, user } from '@canonry/db/
 import { isHttpError } from '@sveltejs/kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { POST } from './+server.js';
+import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 
 const DATABASE_URL =
 	process.env.TEST_DATABASE_URL ??
@@ -97,7 +98,7 @@ describe('POST .../media/upload (#252)', () => {
 		entitySlug = unique('upload-test-entity');
 		const [ent] = await db
 			.insert(entity)
-			.values({ universeId, type: 'character', name: 'Upload Test Subject', slug: entitySlug })
+			.values({ universeId, kindId: SHIPPED_ENTITY_KIND_ID.character, name: 'Upload Test Subject', slug: entitySlug })
 			.returning();
 		if (!ent) throw new Error('entity insert did not return a row');
 		entityId = ent.id;

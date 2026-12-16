@@ -26,12 +26,14 @@
 		type ProposalGroupView
 	} from '#lib/components/proposals/ProposalQueue.svelte';
 	import TypeFilterChips from '#lib/components/proposals/TypeFilterChips.svelte';
+	import { getKindCatalogue } from '#lib/kinds-context.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
 	let t = $derived(messages(data.locale).import.review);
 	let entityTypeLabel = $derived(messages(data.locale).proposals.diffCard.entityTypeLabel);
+	const kinds = getKindCatalogue();
 
 	const RUNNING_STATUSES = new Set(['queued', 'running']);
 
@@ -179,7 +181,7 @@
 							<span
 								class="ml-1 rounded-full bg-accent-bg px-1.5 py-0.5 font-mono text-[10px] text-accent-ink uppercase"
 							>
-								{entityTypeLabel(item.type)}
+								{kinds().label(item.type, entityTypeLabel)}
 							</span>
 						</li>
 					{/each}

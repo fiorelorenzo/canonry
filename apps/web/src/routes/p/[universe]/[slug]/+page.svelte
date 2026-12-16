@@ -60,16 +60,16 @@
 		<a class="hover:underline" href={resolve(`p/${data.universe.slug}`)}>{data.universe.name}</a>
 
 		<span aria-hidden="true">/</span>
-		{data.entity.type} <span aria-hidden="true">/</span>
+		{data.kind.typeLabel} <span aria-hidden="true">/</span>
 		<span class="text-ink-2">{data.entity.name}</span>
 	</p>
 
 	{#if coverUrl}
-		<EntryCover src={coverUrl} alt={data.entity.name} entityType={data.entity.type} />
+		<EntryCover src={coverUrl} alt={data.entity.name} entityType={data.kind.coverKind} />
 	{/if}
 
 	<p class="mb-6 flex flex-wrap items-center gap-2 text-body text-muted">
-		<Badge variant="accent" class="font-mono">{data.entity.type}</Badge>
+		<Badge variant="accent" class="font-mono">{data.kind.typeLabel}</Badge>
 		{#if data.entity.status === 'full'}
 			<span>
 				{t.players.revealed}{data.entity.revealedInSession
@@ -82,7 +82,7 @@
 	</p>
 
 	{#if data.entity.status === 'gap'}
-		<GapNotice name={data.entity.name} type={data.entity.type} locale={data.locale} />
+		<GapNotice name={data.entity.name} type={data.kind.typeLabel} locale={data.locale} />
 	{:else}
 		<article lang={data.entity.language ?? undefined}>
 			<EntryProse

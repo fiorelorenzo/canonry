@@ -29,6 +29,7 @@
 	import { page } from '$app/state';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { resolve } from '$app/paths';
+	import { getKindCatalogue } from '#lib/kinds-context.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { Textarea } from '#lib/components/ui/textarea/index.ts';
@@ -65,6 +66,8 @@
 	} = $props();
 
 	const t = $derived(messages(locale).table.deck);
+	const kinds = getKindCatalogue();
+	const kindWord = $derived(messages(locale).proposals.diffCard.entityTypeLabel);
 	const tHome = $derived(messages(locale).table.home);
 	const tPinned = $derived(messages(locale).table.pinnedCards);
 	const tNote = $derived(messages(locale).table.quickNoteForm);
@@ -261,7 +264,7 @@
 						</span>
 						<div class="min-w-0 flex-1">
 							<h2 class="truncate text-title font-semibold text-ink">{pin.name}</h2>
-							<p class="text-label tracking-wide text-muted uppercase">{pin.type}</p>
+							<p class="text-label tracking-wide text-muted uppercase">{kinds().label(pin.type, kindWord)}</p>
 						</div>
 						{#if pin.hasPendingProposal}
 							<Badge variant="accent">{t.pendingProposal}</Badge>

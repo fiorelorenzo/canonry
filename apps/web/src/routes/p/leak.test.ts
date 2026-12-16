@@ -54,6 +54,7 @@ import { load as loadLayout } from './[universe]/+layout.server.js';
 import { load as loadIndex } from './[universe]/+page.server.js';
 import { load as loadEntity } from './[universe]/[slug]/+page.server.js';
 import { GET as getPreview } from './[universe]/preview/[slug]/+server.js';
+import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 
 const DATABASE_URL =
 	process.env.TEST_DATABASE_URL ??
@@ -180,7 +181,7 @@ describe('players wiki: leak test (#85)', () => {
 			.insert(entity)
 			.values({
 				universeId: uni.id,
-				type: 'session',
+				kindId: SHIPPED_ENTITY_KIND_ID.session,
 				name: 'Session 1',
 				slug: unique('session'),
 				body: sessionBody
@@ -194,7 +195,7 @@ describe('players wiki: leak test (#85)', () => {
 			.insert(entity)
 			.values({
 				universeId: uni.id,
-				type: 'session',
+				kindId: SHIPPED_ENTITY_KIND_ID.session,
 				name: UNREVEALED_SESSION_NAME,
 				slug: unique('off-book-session'),
 				body: UNREVEALED_SESSION_PROSE
@@ -219,14 +220,14 @@ describe('players wiki: leak test (#85)', () => {
 			.values([
 				{
 					universeId: uni.id,
-					type: 'faction',
+					kindId: SHIPPED_ENTITY_KIND_ID.faction,
 					name: 'The Ashen Ledger',
 					slug: unique('ledger'),
 					body
 				},
 				{
 					universeId: uni.id,
-					type: 'faction',
+					kindId: SHIPPED_ENTITY_KIND_ID.faction,
 					name: GM_ONLY_NAME,
 					slug: unique('umbral-concord'),
 					visibility: 'gm_only',
@@ -234,7 +235,7 @@ describe('players wiki: leak test (#85)', () => {
 				},
 				{
 					universeId: uni.id,
-					type: 'faction',
+					kindId: SHIPPED_ENTITY_KIND_ID.faction,
 					name: UNDISCOVERED_NAME,
 					slug: unique('quiet-cabal'),
 					body: 'Nobody has found this yet.'

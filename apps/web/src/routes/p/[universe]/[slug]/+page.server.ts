@@ -7,6 +7,7 @@
  */
 import { error } from '@sveltejs/kit';
 import { db } from '#lib/server/db.ts';
+import { kindDisplay } from '#lib/server/kinds.ts';
 import { loadPublicEntity } from '#lib/server/players.ts';
 import type { PageServerLoad } from './$types';
 
@@ -19,7 +20,11 @@ import type { PageServerLoad } from './$types';
 // re-derived per route.
 export const load: PageServerLoad = async ({ params, parent }) => {
 	const { universe, locale } = await parent();
-	const result = await loadPublicEntity(db(), universe.id, universe.slug, params.slug, locale);
+	const conn = db();
+	const result = await loadPublicEntity(conn, universe.id, universe.slug, params.slug, locale);
 	if (!result) error(404, `No entry named "${params.slug}"`);
-	return result;
+	// The entry's kind in the reader's language, and the shipped kind it renders as. A
+	// players' wiki has no universe layout to hold the catalogue, and sending it the whole
+	// catalogue would name kinds no published entry uses (LOR-1230).
+	return { ...result, kind: await kindDisplay(conn, universe.id, result.entity.type, locale) };
 };

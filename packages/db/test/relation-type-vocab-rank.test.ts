@@ -31,6 +31,7 @@ import {
 import { entity } from '../src/schema/entity.js';
 import { relationType } from '../src/schema/relation.js';
 import { insertHomebrewUniverse, insertUser, testDb, unique } from './helpers.js';
+import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
 
 describe('a vocabulary question is ranked by what it unblocks (issue #638)', () => {
 	let db: Db;
@@ -52,7 +53,7 @@ describe('a vocabulary question is ranked by what it unblocks (issue #638)', () 
 			.insert(entity)
 			.values({
 				universeId,
-				type,
+				kindId: SHIPPED_ENTITY_KIND_ID[type],
 				name,
 				slug: unique(name.toLowerCase()),
 				aliases: [],

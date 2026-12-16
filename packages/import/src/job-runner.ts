@@ -100,6 +100,7 @@ import {
 	importQuotaForUser,
 	importUsageForUser,
 	isRelationTypeProposalKind,
+	listEntityKindsForUniverse,
 	pendingEntityProposalsByIdentity,
 	pendingEntityProposalsForJob,
 	proposeRelationTypeVocabulary,
@@ -674,7 +675,8 @@ export class ImportJobRunner {
 			documents: documentsToRun,
 			budget: params.budget,
 			sources: params.sources,
-			images: params.images
+			images: params.images,
+			entityKinds: await listEntityKindsForUniverse(db, params.universeId)
 		};
 
 		const timeoutHandle = setTimeout(() => params.driver.cancel(params.dbJobId), params.timeoutMs);

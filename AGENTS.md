@@ -380,6 +380,19 @@ generating at the same time produce the same number and both edit the journal, a
 resolves that: the second waits for the first to land, then regenerates instead of
 renumbering by hand.
 
+**A migration that replaces a column cannot come out of `generate` in one step, and `--custom`
+does not write the snapshot.** Dropping `entity.type` while adding `entity.kind_id` makes
+`drizzle-kit generate` ask whether the new column is a rename, which needs a TTY and dies with
+"Interactive prompts require a TTY" from an agent shell (piping `yes` through `script` hangs
+until the deadline). `generate --custom` produces an empty `.sql` and a `meta/NNNN_snapshot.json`
+that is a copy of the previous one, so the next `generate` would re-diff everything. What worked
+(LOR-1230): generate the additive half first (no prompt), then the drop half as a second
+migration, copy the second snapshot over the first's file with `prevId` set to the baseline's
+`id`, delete the second `.sql` and its journal entry, and write the single migration by hand
+(create, backfill from the old column, `SET NOT NULL`, drop). Leave a `check` constraint in the
+schema before the second generate, or it is missing from the snapshot. The migration file name
+is the first one's; the number is still the generated one.
+
 **The chain starts at `0000_baseline` (LOR-1224).** The first 58 migrations (0000 to 0057) were
 squashed into one file that holds the schema and the seed rows they left behind, and the next
 one generated is `0001`. A database that recorded the old chain cannot take it: `runMigrations`

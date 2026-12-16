@@ -19,6 +19,7 @@ import { revision } from '../src/schema/revision.js';
 import { importJob } from '../src/schema/source.js';
 import { sessionContext, warmArtifact } from '../src/schema/table.js';
 import { insertHomebrewUniverse, insertUser, testDb, unique } from './helpers.js';
+import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
 
 describe('metrics queries', () => {
 	let db: Db;
@@ -38,7 +39,7 @@ describe('metrics queries', () => {
 		const slug = unique('entity');
 		const [row] = await db
 			.insert(entity)
-			.values({ universeId, type: 'place', name: slug, slug, ...overrides })
+			.values({ universeId, kindId: SHIPPED_ENTITY_KIND_ID.place, name: slug, slug, ...overrides })
 			.returning();
 		if (!row) throw new Error('entity insert returned no row');
 		return row;

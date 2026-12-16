@@ -4,6 +4,7 @@ import { closeDb, relationsFor, type Db } from '../src/index.js';
 import { entity } from '../src/schema/entity.js';
 import { relation, relationType, relationTypeLabel } from '../src/schema/relation.js';
 import { expectConstraintViolation, insertHomebrewUniverse, testDb, unique } from './helpers.js';
+import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
 
 describe('relation', () => {
 	let db: Db;
@@ -31,11 +32,11 @@ describe('relation', () => {
 			.returning();
 		const [general] = await db
 			.insert(entity)
-			.values({ universeId: u.id, type: 'character', name: 'General', slug: unique('general') })
+			.values({ universeId: u.id, kindId: SHIPPED_ENTITY_KIND_ID.character, name: 'General', slug: unique('general') })
 			.returning();
 		const [soldier] = await db
 			.insert(entity)
-			.values({ universeId: u.id, type: 'character', name: 'Soldier', slug: unique('soldier') })
+			.values({ universeId: u.id, kindId: SHIPPED_ENTITY_KIND_ID.character, name: 'Soldier', slug: unique('soldier') })
 			.returning();
 		if (!rt || !general || !soldier) throw new Error('fixture setup failed');
 		return { u, rt, general, soldier };
@@ -90,7 +91,7 @@ describe('relation', () => {
 		expect(fromGeneral).toContainEqual({
 			key: rt.key,
 			label: 'commands',
-			other: { id: soldier.id, name: soldier.name, type: soldier.type, slug: soldier.slug },
+			other: { id: soldier.id, name: soldier.name, type: 'character', slug: soldier.slug },
 			direction: 'from'
 		});
 
@@ -98,7 +99,7 @@ describe('relation', () => {
 		expect(fromSoldier).toContainEqual({
 			key: rt.key,
 			label: 'commanded by',
-			other: { id: general.id, name: general.name, type: general.type, slug: general.slug },
+			other: { id: general.id, name: general.name, type: 'character', slug: general.slug },
 			direction: 'to'
 		});
 	});
@@ -107,11 +108,11 @@ describe('relation', () => {
 		const { u, rt, general } = await commandsPair();
 		const [zed] = await db
 			.insert(entity)
-			.values({ universeId: u.id, type: 'character', name: 'Zed', slug: unique('zed') })
+			.values({ universeId: u.id, kindId: SHIPPED_ENTITY_KIND_ID.character, name: 'Zed', slug: unique('zed') })
 			.returning();
 		const [amy] = await db
 			.insert(entity)
-			.values({ universeId: u.id, type: 'character', name: 'Amy', slug: unique('amy') })
+			.values({ universeId: u.id, kindId: SHIPPED_ENTITY_KIND_ID.character, name: 'Amy', slug: unique('amy') })
 			.returning();
 		if (!zed || !amy) throw new Error('fixture setup failed');
 
@@ -136,13 +137,13 @@ describe('relation', () => {
 			{
 				key: rt.key,
 				label: 'commands',
-				other: { id: amy.id, name: amy.name, type: amy.type, slug: amy.slug },
+				other: { id: amy.id, name: amy.name, type: 'character', slug: amy.slug },
 				direction: 'from'
 			},
 			{
 				key: rt.key,
 				label: 'commands',
-				other: { id: zed.id, name: zed.name, type: zed.type, slug: zed.slug },
+				other: { id: zed.id, name: zed.name, type: 'character', slug: zed.slug },
 				direction: 'from'
 			}
 		]);
@@ -293,11 +294,11 @@ describe('shipped relation_type catalogue (issue #165)', () => {
 
 		const [quarter] = await db
 			.insert(entity)
-			.values({ universeId: u.id, type: 'place', name: 'Quarter', slug: unique('quarter') })
+			.values({ universeId: u.id, kindId: SHIPPED_ENTITY_KIND_ID.place, name: 'Quarter', slug: unique('quarter') })
 			.returning();
 		const [city] = await db
 			.insert(entity)
-			.values({ universeId: u.id, type: 'place', name: 'City', slug: unique('city') })
+			.values({ universeId: u.id, kindId: SHIPPED_ENTITY_KIND_ID.place, name: 'City', slug: unique('city') })
 			.returning();
 		if (!quarter || !city) throw new Error('fixture setup failed');
 

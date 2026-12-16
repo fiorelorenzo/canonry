@@ -31,7 +31,6 @@
 	import TranslateRelationTypeDialog from './TranslateRelationTypeDialog.svelte';
 	import type { Locale, Messages } from '#lib/i18n/index.ts';
 	import type { RelationTypeCatalogueRow } from '@canonry/db';
-	import type { EntityType } from '@canonry/db/schema';
 	import { relationTypeDisplayLabel, type RelationCatalogueFormResult } from './types.js';
 
 	let {
@@ -55,8 +54,8 @@
 		 * refused and the pair it needs, so the GM lands on the question rather than on the
 		 * page. Null whenever the GM opened the catalogue by itself. */
 		forkTypeId?: string | null;
-		forkAddFrom?: EntityType[];
-		forkAddTo?: EntityType[];
+		forkAddFrom?: string[];
+		forkAddTo?: string[];
 	} = $props();
 
 	const shipped = $derived(types.filter((row) => row.universeId === null));

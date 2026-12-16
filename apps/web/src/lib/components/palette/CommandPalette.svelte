@@ -83,6 +83,7 @@
 	import { KeyHint, type KeyHintPair } from '#lib/components/ui/key-hint/index.ts';
 	import * as InputGroup from '#lib/components/ui/input-group/index.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { getKindCatalogue } from '#lib/kinds-context.ts';
 	import { matchesShortcut, SHORTCUTS } from '#lib/keys.ts';
 	import type { EntitySearchHit } from '@canonry/db';
 	import type { UniverseSummary } from '#lib/components/shell/types.ts';
@@ -124,6 +125,7 @@
 	} = $props();
 
 	const t = $derived(messages(locale).shell.palette);
+	const kinds = getKindCatalogue();
 	const docked = $derived(placement === 'docked');
 
 	// T5 (round fifteen), issue #432: the dialog footer's own three pairs, in the shared
@@ -298,7 +300,7 @@
 					<span class="shrink-0 text-meta text-muted">{t.akaHint(hit.matchedAlias)}</span>
 				{/if}
 				<Badge variant="secondary" class="ml-auto shrink-0 font-mono uppercase">
-					{messages(locale).universe.index.filters.typeLabel(hit.type)}
+					{kinds().label(hit.type, messages(locale).universe.index.filters.typeLabel)}
 				</Badge>
 			</Command.LinkItem>
 		{/snippet}

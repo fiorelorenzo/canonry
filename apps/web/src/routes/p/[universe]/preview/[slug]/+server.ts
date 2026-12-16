@@ -36,10 +36,11 @@ import { error } from '@sveltejs/kit';
 import { db } from '#lib/server/db.ts';
 import { mentionPreviewExcerpt } from '#lib/markdown.ts';
 import type { MentionPreviewData } from '#lib/mentionPreview.ts';
+import { kindDisplay } from '#lib/server/kinds.ts';
 import { loadPublicEntity, loadPublicUniverse } from '#lib/server/players.ts';
 import type { RequestHandler } from './$types';
 
-export const GET: RequestHandler = async ({ params }) => {
+export const GET: RequestHandler = async ({ params, locals }) => {
 	const conn = db();
 	const universe = await loadPublicUniverse(conn, params.universe);
 	if (!universe) error(404, `No entry named "${params.slug}"`);
@@ -51,7 +52,7 @@ export const GET: RequestHandler = async ({ params }) => {
 	if (entity.status === 'gap') {
 		return Response.json({
 			name: entity.name,
-			type: entity.type,
+			...(await kindDisplay(conn, universe.id, entity.type, locals.locale)),
 			status: 'gap',
 			excerpt: ''
 		} satisfies MentionPreviewData);
@@ -59,7 +60,7 @@ export const GET: RequestHandler = async ({ params }) => {
 
 	return Response.json({
 		name: entity.name,
-		type: entity.type,
+		...(await kindDisplay(conn, universe.id, entity.type, locals.locale)),
 		status: 'full',
 		excerpt: mentionPreviewExcerpt(entity.body),
 		coverId: entity.coverImageId ?? undefined

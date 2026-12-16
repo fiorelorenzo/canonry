@@ -34,7 +34,7 @@ import { chargeFor, ModelNotConfiguredError, resolveModel } from '@canonry/ai';
 import { withQuota } from '@canonry/ai';
 import type { Db } from '@canonry/db';
 import { eq, entityBrowserPage, entityCountsByType, weeklyChangeCounts } from '@canonry/db';
-import { entity, narrationStyle, universe, type EntityType } from '@canonry/db/schema';
+import { entity, narrationStyle, universe, type EntityKindKey } from '@canonry/db/schema';
 import { getDataSource } from '@canonry/db';
 import {
 	collectionExists,
@@ -624,7 +624,7 @@ function renderSourcesForPrompt(sources: AskSource[]): string {
  * this line, so a context line can never silently change what got searched, only what the
  * model is told about where the GM is reading from.
  * Not localised: this reaches the model's prompt, not the GM's screen, and `entityType`
- * is the raw `EntityType` value (e.g. "character"), regardless of `input.locale`. */
+ * is the raw entity kind key (e.g. "character", or a GM's own "tavern"), regardless of `input.locale`. */
 function renderContextForPrompt(context: AskContext | null | undefined): string {
 	if (!context) return '';
 	if (context.kind === 'world') return `The GM is looking at the world "${context.name}".\n\n`;
@@ -760,7 +760,7 @@ const WORLD_SHAPE_THIN_LIMIT = 3;
 
 interface WorldShape {
 	entryCount: number;
-	countsByType: Partial<Record<EntityType, number>>;
+	countsByType: Record<EntityKindKey, number>;
 	recentChangeCount: number;
 	latestWeekChangeCount: number;
 	thinnest: Array<{ name: string; factCount: number; relationCount: number }>;
@@ -957,7 +957,7 @@ export interface AskHistoryTurn {
 
 /** issue #380: the entry or world the GM was looking at when they asked. `entityType` is
  * only ever set for `kind: 'entry'` - a `'world'` context names the universe itself, which
- * has no `EntityType` of its own. */
+ * has no entity kind of its own. */
 export interface AskContext {
 	kind: 'entry' | 'world';
 	name: string;

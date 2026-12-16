@@ -1,5 +1,6 @@
 import { error, fail } from '@sveltejs/kit';
 import {
+	entityWithKindBySlug,
 	historyFor,
 	latestEntityRevelation,
 	mediaAssetsForEntity,
@@ -49,10 +50,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	if (!access) error(404, messages(locals.locale).entry.errors.universeNotFound(params.universe));
 	const world = access.universe;
 
-	const current = await conn.query.entity.findFirst({
-		where: (entity, { and, eq }) =>
-			and(eq(entity.universeId, world.id), eq(entity.slug, params.slug))
-	});
+	const current = await entityWithKindBySlug(conn, world.id, params.slug);
 	if (!current)
 		error(404, messages(locals.locale).entry.errors.entryNotFound(params.slug, world.name));
 
@@ -291,10 +289,7 @@ export const actions: Actions = {
 
 	complete: async ({ params, locals }) => {
 		const { conn, world, userId } = await requireAccess(locals, params.universe);
-		const current = await conn.query.entity.findFirst({
-			where: (entity, { and, eq }) =>
-				and(eq(entity.universeId, world.id), eq(entity.slug, params.slug))
-		});
+		const current = await entityWithKindBySlug(conn, world.id, params.slug);
 		if (!current)
 			error(404, messages(locals.locale).entry.errors.entryNotFound(params.slug, world.name));
 

@@ -28,6 +28,7 @@
 	 */
 	import { resolve } from '$app/paths';
 	import { dateFormat, messages } from '#lib/i18n/index.ts';
+	import { getKindCatalogue } from '#lib/kinds-context.ts';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Page } from '#lib/components/ui/page/index.ts';
@@ -40,6 +41,7 @@
 	let { data }: PageProps = $props();
 
 	let t = $derived(messages(data.locale).universe.players);
+	const kinds = getKindCatalogue();
 
 	function formatWhen(value: string | Date): string {
 		const date = typeof value === 'string' ? new Date(value) : value;
@@ -169,7 +171,7 @@
 									<span>{entity.name}</span>
 								</span>
 								<span class="text-label tracking-wide text-muted uppercase">
-									{t.entityTypeLabel(entity.type)}
+									{kinds().label(entity.type, t.entityTypeLabel)}
 								</span>
 							</a>
 						</li>

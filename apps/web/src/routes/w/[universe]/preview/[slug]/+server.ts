@@ -18,8 +18,9 @@
  * answers exactly as it did before this field existed.
  */
 import { error } from '@sveltejs/kit';
-import { universeAccessBySlug } from '@canonry/db';
+import { entityWithKindBySlug, universeAccessBySlug } from '@canonry/db';
 import { db } from '#lib/server/db.ts';
+import { kindDisplay } from '#lib/server/kinds.ts';
 import { mentionPreviewExcerpt } from '#lib/markdown.ts';
 import type { MentionPreviewData } from '#lib/mentionPreview.ts';
 import type { RequestHandler } from './$types';
@@ -30,16 +31,12 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 	const access = await universeAccessBySlug(conn, params.universe, locals.user.id);
 	if (!access) error(404, `no universe called "${params.universe}"`);
 
-	const row = await conn.query.entity.findFirst({
-		where: (entity, { and, eq }) =>
-			and(eq(entity.universeId, access.universe.id), eq(entity.slug, params.slug)),
-		columns: { name: true, type: true, body: true, coverAssetId: true }
-	});
+	const row = await entityWithKindBySlug(conn, access.universe.id, params.slug);
 	if (!row) error(404, `no entry named "${params.slug}"`);
 
 	return Response.json({
 		name: row.name,
-		type: row.type,
+		...(await kindDisplay(conn, access.universe.id, row.type, locals.locale)),
 		// Never `'gap'`: a revelation is something players do or do not have, and on this
 		// surface there is no such thing. An entry with nothing written in it comes back with
 		// an empty excerpt and the card says so.

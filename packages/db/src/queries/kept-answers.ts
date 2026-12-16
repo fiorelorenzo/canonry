@@ -13,7 +13,9 @@
 import { and, asc, desc, eq, ilike, inArray, or } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import { entity } from '../schema/entity.js';
-import type { AskDetailLevel, EntityType, KeptAnswerSourceKind } from '../schema/enums.js';
+import { entityKind } from '../schema/entity-kind.js';
+import type { AskDetailLevel, KeptAnswerSourceKind } from '../schema/enums.js';
+import type { EntityKindKey } from '../schema/entity-kind.js';
 import { keptAnswer, keptAnswerSource } from '../schema/ask.js';
 import { dataSource } from '../schema/source.js';
 
@@ -160,7 +162,7 @@ export interface KeptAnswerSourceRecord {
 	 * a renamed entry shows its current name and the click still opens G5's side panel. Null
 	 * when the entry has since been deleted, which the surface says out loud rather than
 	 * dropping the citation. */
-	entity: { id: string; name: string; slug: string; type: EntityType } | null;
+	entity: { id: string; name: string; slug: string; type: EntityKindKey } | null;
 	/** Also resolved now, for the same reason and one more: SPEC.md §7 requires attribution
 	 * and the licence on every answer this source appears in, and a licence review that
 	 * changed since must not be quoted stale. Null when the corpus was removed. */
@@ -468,7 +470,7 @@ async function sourcesFor(
 			entityId: entity.id,
 			entityName: entity.name,
 			entitySlug: entity.slug,
-			entityType: entity.type,
+			entityType: entityKind.key,
 			dataSourceId: dataSource.id,
 			dataSourceName: dataSource.name,
 			attribution: dataSource.attribution,
@@ -477,6 +479,7 @@ async function sourcesFor(
 		})
 		.from(keptAnswerSource)
 		.leftJoin(entity, eq(entity.id, keptAnswerSource.entityId))
+		.leftJoin(entityKind, eq(entityKind.id, entity.kindId))
 		.leftJoin(dataSource, eq(dataSource.id, keptAnswerSource.dataSourceId))
 		.where(inArray(keptAnswerSource.keptAnswerId, keptAnswerIds))
 		.orderBy(asc(keptAnswerSource.keptAnswerId), asc(keptAnswerSource.rank));

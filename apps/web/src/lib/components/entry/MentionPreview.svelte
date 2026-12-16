@@ -244,13 +244,13 @@
 			     resizes once the picture has loaded in. -->
 			<span
 				class="block shrink-0 overflow-hidden rounded border border-line bg-panel-2"
-				style="width: 3rem; aspect-ratio: {COVER_RATIO[data.type]}"
+				style="width: 3rem; aspect-ratio: {COVER_RATIO[data.coverKind]}"
 			>
 				<img
 					src={coverSrc}
 					alt={data.name}
 					class="h-full w-full object-cover"
-					style="object-position: {COVER_POSITION[data.type]}"
+					style="object-position: {COVER_POSITION[data.coverKind]}"
 				/>
 			</span>
 		{/if}
@@ -260,7 +260,7 @@
 			     which axe fails and a phone in daylight fails harder. The mono uppercase is what
 			     makes this read as a label, not the lighter colour. -->
 			<span class="mt-0.5 block font-mono text-label tracking-wide text-ink-2 uppercase">
-				{data.type}
+				{data.typeLabel}
 			</span>
 			{#if data.status === 'gap'}
 				<span class="mt-1.5 block text-meta text-ink-2 italic">{t.gap}</span>

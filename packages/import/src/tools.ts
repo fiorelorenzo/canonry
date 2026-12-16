@@ -16,6 +16,7 @@
  */
 import { tool, type ToolSet } from 'ai';
 import { z } from 'zod';
+import { SHIPPED_ENTITY_KIND_KEYS, isShippedEntityKind } from '@canonry/db/schema';
 import type { Locale } from '@canonry/lang';
 import type { SourceReader } from './sources.js';
 import { UnsupportedImageFormatError, type ImageStore } from './images.js';
@@ -36,7 +37,6 @@ const SPAN_SCHEMA = z
  * the document that actually produced it. */
 const SOURCE_REF_SCHEMA = z.object({ documentId: z.string().min(1) }).strict();
 
-const ENTITY_TYPE_SCHEMA = z.enum(['character', 'place', 'faction', 'item', 'event', 'session']);
 const RELATION_CARDINALITY_SCHEMA = z.enum([
 	'one_to_one',
 	'one_to_many',
@@ -62,18 +62,49 @@ const IMAGE_STORE_INPUT = z.object({ path: z.string().min(1).max(500) }).strict(
 // call once a purpose routed to an OpenAI model, wrapped by the AI Gateway as a
 // `GatewayInternalServerError` that names neither the schema nor the field. The model passes
 // `[]` explicitly for "no aliases"/"no images" instead of omitting the key.
-const ENTITY_PROPOSE_INPUT = z
-	.object({
-		localId: z.string().min(1).max(64),
-		type: ENTITY_TYPE_SCHEMA,
-		name: z.string().min(1).max(200),
-		aliases: z.array(z.string().min(1).max(200)).max(20),
-		summary: z.string().min(1).max(4000),
-		sourceRef: SOURCE_REF_SCHEMA,
-		evidenceSpan: SPAN_SCHEMA,
-		images: z.array(z.string().min(1).max(200)).max(20)
-	})
-	.strict();
+/** One kind of entry the job's universe has: the shipped six and any of the GM's own
+ * (`entity_kind`, LOR-1230). The import driver seam stays free of database types, so the
+ * runner hands the loop this plain shape and the tool builds its `type` enum from it. */
+export interface ImportEntityKind {
+	key: string;
+	label: string;
+	/** The key of the kind this one sits under; null for a shipped root. */
+	parentKey: string | null;
+}
+
+/** The `entity_propose` input, with `type` limited to the keys of the universe's own
+ * catalogue. With no list it is exactly the six shipped kinds, which is what every
+ * universe that has not added one reads, byte for byte as before the catalogue was data.
+ * A GM's own kind is named in the field's description with the kind it sits under, so the
+ * model can prefer "tavern" for a tavern and still falls back on "place". */
+function entityProposeInput(kinds: readonly ImportEntityKind[] | undefined) {
+	const list: readonly ImportEntityKind[] =
+		kinds ?? SHIPPED_ENTITY_KIND_KEYS.map((key) => ({ key, label: key, parentKey: null }));
+	const [first, ...rest] = list.map((kind) => kind.key);
+	if (first === undefined) throw new Error('createImportTools: the universe has no entity kinds');
+	const own = list.filter((kind) => kind.parentKey !== null && !isShippedEntityKind(kind.key));
+	const type = z.enum([first, ...rest]);
+	return z
+		.object({
+			localId: z.string().min(1).max(64),
+			type:
+				own.length === 0
+					? type
+					: type.describe(
+							`The most specific kind that fits. This world also has: ${own
+								.map((kind) => `${kind.key} (${kind.label}, a kind of ${kind.parentKey})`)
+								.join('; ')}.`
+						),
+			name: z.string().min(1).max(200),
+			aliases: z.array(z.string().min(1).max(200)).max(20),
+			summary: z.string().min(1).max(4000),
+			sourceRef: SOURCE_REF_SCHEMA,
+			evidenceSpan: SPAN_SCHEMA,
+			images: z.array(z.string().min(1).max(200)).max(20)
+		})
+		.strict();
+}
+type EntityProposeInput = z.infer<ReturnType<typeof entityProposeInput>>;
 const RELATION_PROPOSE_INPUT = z
 	.object({
 		fromLocalId: z.string().min(1).max(64),
@@ -163,6 +194,8 @@ export function createDocumentRunContext(
 export interface CreateImportToolsDeps {
 	sources: SourceReader;
 	images: ImageStore;
+	/** The job's universe's kinds. Absent means the shipped six. */
+	entityKinds?: readonly ImportEntityKind[];
 }
 
 /** issue #169: from the first live end-to-end run, one document called `source_list`
@@ -365,7 +398,7 @@ export function createImportTools(
 		entity_propose: tool({
 			description:
 				'Emit a candidate entity, with the source reference and evidence span that produced it.',
-			inputSchema: ENTITY_PROPOSE_INPUT,
+			inputSchema: entityProposeInput(deps.entityKinds),
 			execute: guardedExecute(ctx, 'entity_propose', async (input) => proposeEntity(ctx, input))
 		}),
 
@@ -392,7 +425,7 @@ export function createImportTools(
 	return Object.fromEntries(Object.entries(all).filter(([name]) => enabled.has(name))) as ToolSet;
 }
 
-function proposeEntity(ctx: DocumentRunContext, input: z.infer<typeof ENTITY_PROPOSE_INPUT>) {
+function proposeEntity(ctx: DocumentRunContext, input: EntityProposeInput) {
 	if (input.sourceRef.documentId !== ctx.documentId) {
 		return {
 			ok: false as const,

@@ -17,6 +17,7 @@ import { isHttpError } from '@sveltejs/kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mediaStorage } from '#lib/server/media.ts';
 import { DELETE } from './+server.js';
+import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 
 const DATABASE_URL =
 	process.env.TEST_DATABASE_URL ??
@@ -121,7 +122,7 @@ describe('DELETE .../media/[id] (#385)', () => {
 			.insert(entity)
 			.values({
 				universeId,
-				type: 'character',
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
 				name: 'Delete Test Subject',
 				slug: entitySlug,
 				body: 'placeholder'

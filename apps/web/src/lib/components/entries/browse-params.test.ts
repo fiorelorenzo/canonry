@@ -5,6 +5,7 @@
 // table is in and the order clicking would produce, and they are opposites on the sorted
 // column, so each has its own function and this file pins them apart.
 import { describe, expect, it } from 'vitest';
+import { KindCatalogue, shippedKindViews } from '#lib/kinds.ts';
 import {
 	ariaSortFor,
 	browseQuery,
@@ -14,8 +15,34 @@ import {
 	type BrowseParams
 } from './browse-params';
 
+// The shipped six plus one kind of the world's own, a tavern under place (LOR-1230).
+const kinds = new KindCatalogue(
+	[
+		...shippedKindViews(),
+		{
+			key: 'tavern',
+			label: 'Tavern',
+			labels: null,
+			parentKey: 'place',
+			rootKey: 'place',
+			shipped: false,
+			usageCount: 0
+		},
+		{
+			key: 'recap',
+			label: 'Recap',
+			labels: null,
+			parentKey: 'session',
+			rootKey: 'session',
+			shipped: false,
+			usageCount: 0
+		}
+	],
+	'en'
+);
+
 function parse(search: string): BrowseParams {
-	return parseBrowseParams(new URLSearchParams(search));
+	return parseBrowseParams(new URLSearchParams(search), kinds);
 }
 
 describe('parseBrowseParams', () => {
@@ -37,6 +64,13 @@ describe('parseBrowseParams', () => {
 			direction: 'asc',
 			page: 3
 		});
+	});
+
+	it("keeps a kind of the world's own, and drops one that sits under session or does not exist", () => {
+		expect(parse('type=tavern').type).toBe('tavern');
+		// Not browsable for the reason `session` is not: it has no chip and no create path.
+		expect(parse('type=recap').type).toBeNull();
+		expect(parse('type=tavern-of-another-world').type).toBeNull();
 	});
 
 	it('ignores anything it does not recognise rather than trusting the URL', () => {

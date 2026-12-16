@@ -4,10 +4,10 @@
 	at the table it shows up" - a name spoken inside revealed prose already said this much);
 	this is the page that says so plainly rather than pretending the link is broken.
 
-	Issue #127: `locale` picks the chrome sentence; `name` and `type` are canon (a name,
-	never translated - SPEC.md §17 - and the raw, untranslated type enum the rest of this
-	surface already leaves alone), so they sit outside the translated string entirely
-	rather than being interpolated into it.
+	Issue #127: `locale` picks the chrome sentence; `name` and `type` are canon (a name is
+	never translated - SPEC.md §17 - and `type` arrives as the entry's kind already worded for
+	the reader, LOR-1230), so they sit outside the translated string entirely rather than
+	being interpolated into it.
 -->
 <script lang="ts">
 	import { messages, type Locale } from '#lib/i18n/index.ts';

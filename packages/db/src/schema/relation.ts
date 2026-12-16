@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { check, pgTable, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
-import { authorKindEnum, entityTypeEnum, relationCardinalityEnum } from './enums.js';
+import { authorKindEnum, relationCardinalityEnum } from './enums.js';
 import { entity } from './entity.js';
 import { universe } from './universe.js';
 
@@ -25,8 +25,12 @@ export const relationType = pgTable(
 		label: text('label').notNull(),
 		inverseLabel: text('inverse_label').notNull(),
 		cardinality: relationCardinalityEnum('cardinality').notNull(),
-		allowedFrom: entityTypeEnum('allowed_from').array().notNull(),
-		allowedTo: entityTypeEnum('allowed_to').array().notNull(),
+		// Entity kind keys (`entity_kind.key`), not ids: the shipped keys are stable API and a
+		// universe's own type may only name kinds that universe can see. A kind admits its
+		// descendants too (a tavern is a place), which `kindAdmitted` in `queries/entity-kinds`
+		// resolves against the hierarchy rather than this array growing a row per descendant.
+		allowedFrom: text('allowed_from').array().notNull(),
+		allowedTo: text('allowed_to').array().notNull(),
 		createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
 	},
 	(t) => [

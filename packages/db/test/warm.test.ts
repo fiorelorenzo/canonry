@@ -21,6 +21,7 @@ import { relation, relationType } from '../src/schema/relation.js';
 import { revision } from '../src/schema/revision.js';
 import { sessionContext, warmArtifact } from '../src/schema/table.js';
 import { expectConstraintViolation, insertHomebrewUniverse, testDb, unique } from './helpers.js';
+import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
 
 describe('warm queries', () => {
 	let db: Db;
@@ -41,7 +42,7 @@ describe('warm queries', () => {
 		const slug = unique(type);
 		const [row] = await db
 			.insert(entity)
-			.values({ universeId, type, name: name ?? slug, slug })
+			.values({ universeId, kindId: SHIPPED_ENTITY_KIND_ID[type], name: name ?? slug, slug })
 			.returning();
 		if (!row) throw new Error('entity insert returned no row');
 		return row;

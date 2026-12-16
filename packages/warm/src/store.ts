@@ -25,7 +25,7 @@ import {
 	type Db,
 	type WarmArtifactRow
 } from '@canonry/db';
-import { proposal, type EntityType, type WarmArtifactKind } from '@canonry/db/schema';
+import { proposal, type EntityKindKey, type WarmArtifactKind } from '@canonry/db/schema';
 import { DEFAULT_LOCALE, type Locale } from '@canonry/lang';
 import type { WarmBudgetPort } from './budget.js';
 import { computeFingerprint } from './fingerprint.js';
@@ -74,7 +74,7 @@ export interface WarmCandidate {
  * column. */
 export interface DraftEntityPayload {
 	name: string;
-	type: EntityType;
+	type: EntityKindKey;
 	body: string;
 	aliases: string[];
 	evidence: unknown;

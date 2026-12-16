@@ -10,6 +10,7 @@ import { relation, relationType, relationTypeLabel } from '../src/schema/relatio
 import { revision } from '../src/schema/revision.js';
 import { work, workNode } from '../src/schema/work.js';
 import { insertHomebrewUniverse, testDb, unique } from './helpers.js';
+import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
 
 describe('recentActivity', () => {
 	let db: Db;
@@ -26,13 +27,13 @@ describe('recentActivity', () => {
 		const u = await insertHomebrewUniverse(db);
 		const [aldric] = await db
 			.insert(entity)
-			.values({ universeId: u.id, type: 'character', name: 'Aldric Vane', slug: unique('aldric') })
+			.values({ universeId: u.id, kindId: SHIPPED_ENTITY_KIND_ID.character, name: 'Aldric Vane', slug: unique('aldric') })
 			.returning();
 		const [ledger] = await db
 			.insert(entity)
 			.values({
 				universeId: u.id,
-				type: 'faction',
+				kindId: SHIPPED_ENTITY_KIND_ID.faction,
 				name: 'The Ashen Ledger',
 				slug: unique('ledger')
 			})
@@ -204,7 +205,7 @@ describe('weeklyChangeCounts', () => {
 			.insert(entity)
 			.values({
 				universeId: u.id,
-				type: 'character',
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
 				name: 'Aldric Vane',
 				slug: unique('aldric'),
 				createdAt: daysAgo(200)
@@ -243,7 +244,7 @@ describe('weeklyChangeCounts', () => {
 			.insert(entity)
 			.values({
 				universeId: u.id,
-				type: 'faction',
+				kindId: SHIPPED_ENTITY_KIND_ID.faction,
 				name: 'The Ashen Ledger',
 				slug: unique('ledger'),
 				createdAt: daysAgo(200)
@@ -298,7 +299,7 @@ describe('weeklyChangeCounts', () => {
 		const u = await insertHomebrewUniverse(db);
 		await db.insert(entity).values({
 			universeId: u.id,
-			type: 'character',
+			kindId: SHIPPED_ENTITY_KIND_ID.character,
 			name: 'Corvin Ashe',
 			slug: unique('corvin'),
 			createdAt: daysAgo(2)

@@ -27,6 +27,7 @@ import { user } from '../src/schema/auth.js';
 import { entity } from '../src/schema/entity.js';
 import { universe } from '../src/schema/universe.js';
 import { expectConstraintViolation, insertUser, testDb, unique } from './helpers.js';
+import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
 
 /** Handles have to survive a `lower()` comparison, so a fixture handle carries no hyphen at
  * the ends and no uppercase unless the test is about uppercase. */
@@ -239,14 +240,14 @@ describe('publicProfileByHandle', () => {
 			.values([
 				{
 					universeId: published.id,
-					type: 'session' as const,
+					kindId: SHIPPED_ENTITY_KIND_ID.session,
 					name: 'Session 1',
 					slug: unique('session'),
 					body: 'The party met.'
 				},
 				{
 					universeId: published.id,
-					type: 'faction' as const,
+					kindId: SHIPPED_ENTITY_KIND_ID.faction,
 					name: 'The Ashen Ledger',
 					slug: unique('ledger'),
 					body: 'A merchant bank.'

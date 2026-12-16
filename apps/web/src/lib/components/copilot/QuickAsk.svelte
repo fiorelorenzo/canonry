@@ -86,6 +86,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { getKindCatalogue } from '#lib/kinds-context.ts';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import XIcon from '@lucide/svelte/icons/x';
 	import InfoIcon from '@lucide/svelte/icons/info';
@@ -125,6 +126,7 @@
 	} = $props();
 
 	const t = $derived(messages(locale).shell.quickAsk);
+	const kinds = getKindCatalogue();
 	const askT = $derived(messages(locale).universe.ask);
 
 	// Non-null: `ask` is an entry in keys.ts's own SHORTCUTS table.
@@ -197,7 +199,9 @@
 			'type' in entity &&
 			typeof entity.type === 'string'
 		) {
-			return { name: entity.name, type: entity.type };
+			// The suggestion templates are worded per shipped kind, so a kind of the world's own
+			// asks what the kind it sits under asks (LOR-1230).
+			return { name: entity.name, type: kinds().root(entity.type) };
 		}
 		return null;
 	});

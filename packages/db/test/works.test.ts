@@ -24,6 +24,7 @@ import {
 import { entity } from '../src/schema/entity.js';
 import { workNode } from '../src/schema/work.js';
 import { insertHomebrewUniverse, unique, testDb } from './helpers.js';
+import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
 
 describe('work and work_node queries', () => {
 	let db: Db;
@@ -40,7 +41,7 @@ describe('work and work_node queries', () => {
 		const slug = unique('character');
 		const [row] = await db
 			.insert(entity)
-			.values({ universeId, type: 'character', name: name ?? slug, slug })
+			.values({ universeId, kindId: SHIPPED_ENTITY_KIND_ID.character, name: name ?? slug, slug })
 			.returning();
 		if (!row) throw new Error('entity insert returned no row');
 		return row;

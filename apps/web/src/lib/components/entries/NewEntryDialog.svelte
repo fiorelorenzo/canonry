@@ -25,10 +25,10 @@
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { Label } from '#lib/components/ui/label/index.ts';
 	import * as Select from '#lib/components/ui/select/index.ts';
-	import type { EntityType } from '@canonry/db/schema';
 	import type { Messages } from '#lib/i18n/index.ts';
+	import { getKindCatalogue } from '#lib/kinds-context.ts';
 
-	const BROWSABLE_TYPES: EntityType[] = ['character', 'place', 'faction', 'event', 'item'];
+	const kinds = getKindCatalogue();
 
 	let {
 		open = $bindable(false),
@@ -43,7 +43,8 @@
 	// Dialog content unmounts on close (bits-ui, no forceMount), so a fresh instance -
 	// and a fresh default - is what a reopen gets, same as the browser resetting a plain
 	// <select> to its first option each time.
-	let entityType = $state<string>(BROWSABLE_TYPES[0]);
+	// The first browsable kind is character, as the five-entry list this replaced started with.
+	let entityType = $state<string>(kinds().browsable()[0]?.key ?? 'character');
 </script>
 
 <Dialog bind:open>
@@ -61,12 +62,15 @@
 				<Label for="new-entry-type">{t.newEntryDialog.typeLabel}</Label>
 				<Select.Root type="single" name="type" bind:value={entityType}>
 					<Select.Trigger id="new-entry-type" class="w-full">
-						{t.filters.typeLabel(entityType)}
+						{kinds().labelWithParent(entityType, t.filters.typeLabel)}
 					</Select.Trigger>
 					<Select.Content>
-						{#each BROWSABLE_TYPES as type (type)}
-							<Select.Item value={type} label={t.filters.typeLabel(type)}>
-								{t.filters.typeLabel(type)}
+						{#each kinds().browsable() as kind (kind.key)}
+							<Select.Item
+								value={kind.key}
+								label={kinds().labelWithParent(kind.key, t.filters.typeLabel)}
+							>
+								{kinds().labelWithParent(kind.key, t.filters.typeLabel)}
 							</Select.Item>
 						{/each}
 					</Select.Content>

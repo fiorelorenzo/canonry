@@ -13,6 +13,7 @@ import {
 	testDb,
 	unique
 } from './helpers.js';
+import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
 
 describe('universe', () => {
 	let db: Db;
@@ -148,11 +149,11 @@ describe('universe', () => {
 
 		const [entityA] = await db
 			.insert(entity)
-			.values({ universeId: u.id, type: 'character', name: 'Guard', slug: unique('entity') })
+			.values({ universeId: u.id, kindId: SHIPPED_ENTITY_KIND_ID.character, name: 'Guard', slug: unique('entity') })
 			.returning();
 		const [entityB] = await db
 			.insert(entity)
-			.values({ universeId: u.id, type: 'character', name: 'Ward', slug: unique('entity') })
+			.values({ universeId: u.id, kindId: SHIPPED_ENTITY_KIND_ID.character, name: 'Ward', slug: unique('entity') })
 			.returning();
 		if (!entityA || !entityB) throw new Error('no entities');
 

@@ -46,7 +46,7 @@ export async function instantSearch(
 	db: Db,
 	universeId: string,
 	query: string,
-	opts?: { type?: 'character' | 'place' | 'faction' | 'item' | 'event' | 'session' }
+	opts?: { type?: string }
 ): Promise<EntitySearchHit[]> {
 	const hits = await searchEntitiesByNameOrAlias(db, universeId, query, {
 		type: opts?.type,
