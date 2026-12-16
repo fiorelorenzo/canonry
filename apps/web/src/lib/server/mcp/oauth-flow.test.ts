@@ -452,7 +452,10 @@ describe('the MCP authorization code flow with PKCE and a Client ID Metadata Doc
 		/** A browser comes back to the authorize endpoint with no `prompt`, as a client
 		 * re-authorizing after a 401 does. */
 		async function reauthorize(who: TestGm) {
-			const { response } = await authorize(who.cookie, { prompt: '', scope: 'canon:read offline_access' });
+			const { response } = await authorize(who.cookie, {
+				prompt: '',
+				scope: 'canon:read offline_access'
+			});
 			expect(response.status).toBe(302);
 			return locationOf(response);
 		}
