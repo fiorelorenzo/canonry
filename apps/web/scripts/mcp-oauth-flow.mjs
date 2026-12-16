@@ -221,7 +221,9 @@ async function driveBrowser(authorizationUrl) {
 		await page.goto(String(authorizationUrl), { waitUntil: 'networkidle0' });
 
 		if (page.url().includes('/auth/sign-in')) {
-			log('signed out: the authorization request landed on the sign-in page with its request attached');
+			log(
+				'signed out: the authorization request landed on the sign-in page with its request attached'
+			);
 			await page.type('#email', GM_EMAIL);
 			await page.type('#password', GM_PASSWORD);
 			await Promise.all([
@@ -266,7 +268,8 @@ async function driveBrowser(authorizationUrl) {
 			? universes.filter((u) => WANTED_UNIVERSES.includes(u.name))
 			: universes.slice(0, 1);
 		if (chosen.length === 0) throw new Error('no universe to tick');
-		for (const universe of chosen) await page.click(`input[name=universe][value="${universe.value}"]`);
+		for (const universe of chosen)
+			await page.click(`input[name=universe][value="${universe.value}"]`);
 		if (WANTED_SCOPES.length) {
 			for (const box of await page.$$('input[name=scope]')) {
 				const value = await box.evaluate((el) => el.value);
@@ -329,13 +332,15 @@ try {
 	if (url.searchParams.get('client_id') !== CLIENT_ID) throw new Error('the SDK did not use CIMD');
 
 	const browserRun = driveBrowser(url);
-	const params = await Promise.race([
-		callback,
-		browserRun.then(() => callback)
-	]);
+	const params = await Promise.race([callback, browserRun.then(() => callback)]);
 	await browserRun;
-	if (params.get('error')) throw new Error(`the server answered ${params.get('error')}: ${params.get('error_description')}`);
-	log(`redirect received: code=${params.get('code') ? '<present>' : '<missing>'} iss=${params.get('iss')}`);
+	if (params.get('error'))
+		throw new Error(
+			`the server answered ${params.get('error')}: ${params.get('error_description')}`
+		);
+	log(
+		`redirect received: code=${params.get('code') ? '<present>' : '<missing>'} iss=${params.get('iss')}`
+	);
 
 	const second = await auth(provider, {
 		serverUrl: MCP_URL,

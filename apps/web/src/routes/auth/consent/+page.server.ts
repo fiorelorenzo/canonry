@@ -32,7 +32,11 @@ const resource = () => mcpResource(resolveAuthOrigin(env));
 
 export type ConsentProblem = 'expired' | 'notMcp' | 'noScopes';
 
-export const load: PageServerLoad = async ({ locals, url, request }) => {
+export const load: PageServerLoad = async ({ locals, url, request, setHeaders }) => {
+	// This page approves access with one click, so it must not be drawable inside somebody else's
+	// page: a framed copy under an invisible overlay is how a click gets stolen. Both headers,
+	// because `frame-ancestors` is the standard and `x-frame-options` is what older browsers read.
+	setHeaders({ 'content-security-policy': "frame-ancestors 'none'", 'x-frame-options': 'DENY' });
 	const oauthQuery = oauthQueryOf(url);
 	// A signed-out visitor only gets here from a stale link: Better Auth sends them to sign-in
 	// first. Sign-in with the same signed request resumes the authorization where it stopped.
