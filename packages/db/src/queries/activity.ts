@@ -4,7 +4,7 @@
  *
  * Three sources, because those are the three things that actually happen to a world and
  * already leave a dated row behind: a revision (an entry's body changed, guardrail 2's own
- * record), a relation (two entries were connected), and a work node (a scene or session was
+ * record), a relation (a claim joined two entries), and a work node (a scene or session was
  * touched). Nothing new is written to produce this feed, and no fourth source is invented:
  * an event with no timestamped row today would need one, which is a migration and a
  * different issue.
@@ -18,11 +18,12 @@
  * capped at the same limit, are cheaper to read and to change than a union whose branches
  * have to agree on a column list they share nothing with.
  */
-import { desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '../client.js';
 import { entity } from '../schema/entity.js';
-import { relation, relationType, relationTypeLabel } from '../schema/relation.js';
+import { claim } from '../schema/claim.js';
+import { relationType, relationTypeLabel } from '../schema/relation.js';
 import { revision } from '../schema/revision.js';
 import { work, workNode } from '../schema/work.js';
 import type { AuthorKind } from '../schema/enums.js';
@@ -84,19 +85,19 @@ export async function recentActivity(
 
 	const relationQuery = db
 		.select({
-			id: relation.id,
-			at: relation.createdAt,
-			authorKind: relation.authorKind,
+			id: claim.id,
+			at: claim.createdAt,
+			authorKind: claim.authorKind,
 			relationKey: relationType.key,
 			label,
 			fromName: entity.name,
 			fromSlug: entity.slug,
 			toName: toEntityAlias.name
 		})
-		.from(relation)
-		.innerJoin(relationType, eq(relationType.id, relation.relationTypeId))
-		.innerJoin(entity, eq(entity.id, relation.fromEntityId))
-		.innerJoin(toEntityAlias, eq(toEntityAlias.id, relation.toEntityId))
+		.from(claim)
+		.innerJoin(relationType, eq(relationType.id, claim.predicateId))
+		.innerJoin(entity, eq(entity.id, claim.subjectEntityId))
+		.innerJoin(toEntityAlias, eq(toEntityAlias.id, claim.objectEntityId))
 		.$dynamic();
 
 	const [revisions, relations, nodes] = await Promise.all([
@@ -120,8 +121,14 @@ export async function recentActivity(
 					sql`${relationTypeLabel.relationTypeId} = ${relationType.id} and ${relationTypeLabel.locale} = ${locale}`
 				)
 		)
-			.where(eq(relation.universeId, universeId))
-			.orderBy(desc(relation.createdAt))
+			.where(
+				and(
+					eq(claim.universeId, universeId),
+					eq(claim.status, 'active'),
+					isNotNull(claim.objectEntityId)
+				)
+			)
+			.orderBy(desc(claim.createdAt))
 			.limit(limit),
 		db
 			.select({
@@ -190,7 +197,8 @@ export async function weeklyChangeCounts(
 			union all
 			select created_at as at from ${revision} where universe_id = ${universeId}::uuid
 			union all
-			select created_at as at from ${relation} where universe_id = ${universeId}::uuid
+			select created_at as at from ${claim}
+			where universe_id = ${universeId}::uuid and status = 'active' and object_entity_id is not null
 			union all
 			select wn.updated_at as at
 			from ${workNode} wn

@@ -7,17 +7,16 @@
  * Postgres, same convention as `e/[slug]/cover-gate.test.ts`.
  */
 import { randomUUID } from 'node:crypto';
-import { closeDb, createDb, type Db } from '@canonry/db';
+import { closeDb, createDb, type Db, and, isNull, eq } from '@canonry/db';
 import {
 	entity,
-	fact,
-	relation,
 	relationType,
 	revelation,
 	revision,
 	universe,
 	universeMember,
-	user
+	user,
+	claim
 } from '@canonry/db/schema';
 import { isHttpError } from '@sveltejs/kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -45,6 +44,43 @@ async function statusOf(promise: Promise<unknown>): Promise<number> {
 		throw err;
 	}
 	throw new Error('expected the load to throw an HTTP error, but it returned data');
+}
+
+/** LOR-1233: a fact is a `statement` claim read from a span of a revision. */
+async function insertFacts(
+	conn: Db,
+	rows: Array<{
+		universeId: string;
+		entityId: string;
+		statement: string;
+		sourceRevisionId: string;
+		spanStart: number;
+		spanEnd: number;
+		authorKind: 'human' | 'ai_accepted';
+	}>
+) {
+	const [statement] = await conn
+		.select({ id: relationType.id })
+		.from(relationType)
+		.where(and(isNull(relationType.universeId), eq(relationType.key, 'statement')))
+		.limit(1);
+	if (!statement) throw new Error('the shipped statement predicate is missing');
+	return conn
+		.insert(claim)
+		.values(
+			rows.map((row) => ({
+				universeId: row.universeId,
+				subjectEntityId: row.entityId,
+				predicateId: statement.id,
+				objectLiteral: { value: row.statement },
+				sourceKind: 'reading' as const,
+				sourceRevisionId: row.sourceRevisionId,
+				spanStart: row.spanStart,
+				spanEnd: row.spanEnd,
+				authorKind: row.authorKind
+			}))
+		)
+		.returning({ id: claim.id });
 }
 
 describe('/w/[universe]/players (issue R11, round thirteen)', () => {
@@ -151,15 +187,16 @@ describe('/w/[universe]/players (issue R11, round thirteen)', () => {
 		if (!relType) throw new Error('relation type insert did not return a row');
 
 		const [rel] = await db
-			.insert(relation)
+			.insert(claim)
 			.values({
 				universeId: uni.id,
-				relationTypeId: relType.id,
-				fromEntityId: revealed.id,
-				toEntityId: other.id,
+				predicateId: relType.id,
+				subjectEntityId: revealed.id,
+				objectEntityId: other.id,
+				sourceKind: 'gm',
 				authorKind: 'human'
 			})
-			.returning({ id: relation.id });
+			.returning({ id: claim.id });
 		if (!rel) throw new Error('relation insert did not return a row');
 
 		// Issue #492: a fact revelation names its own subject (`fact.entity_id`), not a
@@ -177,9 +214,8 @@ describe('/w/[universe]/players (issue R11, round thirteen)', () => {
 			.returning({ id: revision.id });
 		if (!factRevision) throw new Error('revision insert did not return a row');
 
-		const [factRow] = await db
-			.insert(fact)
-			.values({
+		const [factRow] = await insertFacts(db, [
+			{
 				universeId: uni.id,
 				entityId: revealed.id,
 				statement: 'Aldric Revealed owes a debt neither side has mentioned aloud.',
@@ -187,8 +223,8 @@ describe('/w/[universe]/players (issue R11, round thirteen)', () => {
 				spanStart: 0,
 				spanEnd: 10,
 				authorKind: 'human'
-			})
-			.returning({ id: fact.id });
+			}
+		]);
 		if (!factRow) throw new Error('fact insert did not return a row');
 
 		await db.insert(revelation).values([
@@ -201,15 +237,15 @@ describe('/w/[universe]/players (issue R11, round thirteen)', () => {
 			},
 			{
 				universeId: uni.id,
-				kind: 'relation',
-				relationId: rel.id,
+				kind: 'claim',
+				claimId: rel.id,
 				sessionEntityId: session.id,
 				confirmedAt: new Date()
 			},
 			{
 				universeId: uni.id,
-				kind: 'fact',
-				factId: factRow.id,
+				kind: 'claim',
+				claimId: factRow.id,
 				sessionEntityId: session.id,
 				confirmedAt: new Date()
 			}

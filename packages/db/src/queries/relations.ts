@@ -1,10 +1,11 @@
-import { and, eq, or, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '../client.js';
 import { entity } from '../schema/entity.js';
 import { entityKind } from '../schema/entity-kind.js';
 import type { EntityKindKey } from '../schema/entity-kind.js';
-import { relation, relationType, relationTypeLabel } from '../schema/relation.js';
+import { claim } from '../schema/claim.js';
+import { relationType, relationTypeLabel } from '../schema/relation.js';
 
 export interface RelationOtherEntity {
 	id: string;
@@ -32,8 +33,11 @@ const otherEntity = alias(entity, 'other_entity');
 const otherEntityKind = alias(entityKind, 'other_entity_kind');
 
 /** #16 acceptance: renders the label from the perspective of whichever entity you asked
- * about, so the one stored row reads as e.g. "commands" from one end and "commanded by"
- * from the other. `other` carries the entity itself (decision B3's relations panel
+ * about, so the one stored claim reads as e.g. "commands" from one end and "commanded by"
+ * from the other. LOR-1233: a relation is an active claim whose object is an entry (the
+ * panel's rows are those; a claim whose object is a value is a fact, `factsForEntity`).
+ * Two sources for the same edge are two claims and one row here: a reader sees the
+ * relationship, and the sources are the claims' own business. `other` carries the entity itself (decision B3's relations panel
  * renders name and type), not just its id, so a caller never needs a second query per
  * row. Ordered by label then the other entity's name so the panel is stable across reads.
  *
@@ -51,13 +55,13 @@ export async function relationsFor(
 	entityId: string,
 	locale?: string
 ): Promise<RelationView[]> {
-	const ownLabel = sql`case when ${relation.fromEntityId} = ${entityId} then ${relationType.label} else ${relationType.inverseLabel} end`;
-	const translatedLabel = sql`case when ${relation.fromEntityId} = ${entityId} then ${relationTypeLabel.label} else ${relationTypeLabel.inverseLabel} end`;
+	const ownLabel = sql`case when ${claim.subjectEntityId} = ${entityId} then ${relationType.label} else ${relationType.inverseLabel} end`;
+	const translatedLabel = sql`case when ${claim.subjectEntityId} = ${entityId} then ${relationTypeLabel.label} else ${relationTypeLabel.inverseLabel} end`;
 	const label =
 		locale === undefined
 			? sql<string>`${ownLabel}`
 			: sql<string>`coalesce(${translatedLabel}, ${ownLabel})`;
-	const otherEntityId = sql`case when ${relation.fromEntityId} = ${entityId} then ${relation.toEntityId} else ${relation.fromEntityId} end`;
+	const otherEntityId = sql`case when ${claim.subjectEntityId} = ${entityId} then ${claim.objectEntityId} else ${claim.subjectEntityId} end`;
 
 	let query = db
 		.select({
@@ -71,10 +75,10 @@ export async function relationsFor(
 			},
 			direction: sql<
 				'from' | 'to'
-			>`case when ${relation.fromEntityId} = ${entityId} then 'from' else 'to' end`
+			>`case when ${claim.subjectEntityId} = ${entityId} then 'from' else 'to' end`
 		})
-		.from(relation)
-		.innerJoin(relationType, eq(relationType.id, relation.relationTypeId))
+		.from(claim)
+		.innerJoin(relationType, eq(relationType.id, claim.predicateId))
 		.innerJoin(otherEntity, sql`${otherEntity.id} = ${otherEntityId}`)
 		.innerJoin(otherEntityKind, eq(otherEntityKind.id, otherEntity.kindId))
 		.$dynamic();
@@ -87,7 +91,20 @@ export async function relationsFor(
 			)
 		);
 	}
-	return query
-		.where(or(eq(relation.fromEntityId, entityId), eq(relation.toEntityId, entityId)))
+	const rows = await query
+		.where(
+			and(
+				eq(claim.status, 'active'),
+				isNotNull(claim.objectEntityId),
+				or(eq(claim.subjectEntityId, entityId), eq(claim.objectEntityId, entityId))
+			)
+		)
 		.orderBy(ownLabel, otherEntity.name);
+	const seen = new Set<string>();
+	return rows.filter((row) => {
+		const identity = `${row.key}|${row.direction}|${row.other.id}`;
+		if (seen.has(identity)) return false;
+		seen.add(identity);
+		return true;
+	});
 }

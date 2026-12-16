@@ -17,7 +17,7 @@
  * test below that fails if the guard is removed.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNotNull } from 'drizzle-orm';
 import {
 	closeDb,
 	listPublicEntities,
@@ -34,12 +34,12 @@ import {
 } from '../src/publish-world.js';
 import { ENTITIES } from '../src/seed-fixture.js';
 import { entity } from '../src/schema/entity.js';
-import { fact } from '../src/schema/fact.js';
 import { revelation } from '../src/schema/players.js';
-import { relation, relationType } from '../src/schema/relation.js';
+import { claim } from '../src/schema/claim.js';
+import { relationType } from '../src/schema/relation.js';
 import { revision } from '../src/schema/revision.js';
 import { universe, universeMember } from '../src/schema/universe.js';
-import { insertHomebrewUniverse, insertUser, testDb, unique } from './helpers.js';
+import { insertFact, insertHomebrewUniverse, insertUser, testDb, unique } from './helpers.js';
 import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
 
 describe('the sample world publication plan (#251)', () => {
@@ -181,25 +181,27 @@ describe('publishWorld (#251)', () => {
 		if (!rt) throw new Error('relation type insert returned no row');
 
 		const [employs] = await db
-			.insert(relation)
+			.insert(claim)
 			.values({
 				universeId: u.id,
-				relationTypeId: rt.id,
-				fromEntityId: id('the-ashen-ledger'),
-				toEntityId: id('aldric-vane'),
+				predicateId: rt.id,
+				subjectEntityId: id('the-ashen-ledger'),
+				objectEntityId: id('aldric-vane'),
+				sourceKind: 'gm',
 				authorKind: 'human'
 			})
-			.returning({ id: relation.id });
+			.returning({ id: claim.id });
 		const [secretTie] = await db
-			.insert(relation)
+			.insert(claim)
 			.values({
 				universeId: u.id,
-				relationTypeId: rt.id,
-				fromEntityId: id('the-drowned-concord'),
-				toEntityId: id('aldric-vane'),
+				predicateId: rt.id,
+				subjectEntityId: id('the-drowned-concord'),
+				objectEntityId: id('aldric-vane'),
+				sourceKind: 'gm',
 				authorKind: 'human'
 			})
-			.returning({ id: relation.id });
+			.returning({ id: claim.id });
 		if (!employs || !secretTie) throw new Error('relation insert returned no row');
 
 		const [rev] = await db
@@ -213,7 +215,7 @@ describe('publishWorld (#251)', () => {
 			})
 			.returning({ id: revision.id });
 		if (!rev) throw new Error('revision insert returned no row');
-		await db.insert(fact).values({
+		await insertFact(db, {
 			universeId: u.id,
 			entityId: id('aldric-vane'),
 			statement: 'Aldric Vane was dismissed from the watch.',
@@ -338,10 +340,64 @@ describe('publishWorld (#251)', () => {
 		expect(aldric.relations.map((r) => r.other.slug)).toEqual(['the-ashen-ledger']);
 
 		const relationRevelations = await db
-			.select({ relationId: revelation.relationId })
+			.select({ claimId: revelation.claimId })
 			.from(revelation)
-			.where(and(eq(revelation.universeId, w.universeId), eq(revelation.kind, 'relation')));
+			.innerJoin(claim, eq(claim.id, revelation.claimId))
+			.where(
+				and(
+					eq(revelation.universeId, w.universeId),
+					eq(revelation.kind, 'claim'),
+					isNotNull(claim.objectEntityId)
+				)
+			);
 		expect(relationRevelations).toHaveLength(1);
+	});
+
+	it('reveals only claims a human wrote or accepted, so a reading is not bulk-revealed', async () => {
+		const w = await world();
+		const [employs] = await db
+			.select({
+				predicateId: claim.predicateId,
+				from: claim.subjectEntityId,
+				to: claim.objectEntityId
+			})
+			.from(claim)
+			.where(
+				and(
+					eq(claim.universeId, w.universeId),
+					eq(claim.subjectEntityId, w.id('the-ashen-ledger')),
+					isNotNull(claim.objectEntityId)
+				)
+			)
+			.limit(1);
+		const [rev] = await db
+			.select({ id: revision.id })
+			.from(revision)
+			.where(eq(revision.universeId, w.universeId))
+			.limit(1);
+		if (!employs?.to || !rev) throw new Error('fixture lost its claim or revision');
+		// The same edge, said a second time by a reading of the entry's own text.
+		const [reading] = await db
+			.insert(claim)
+			.values({
+				universeId: w.universeId,
+				predicateId: employs.predicateId,
+				subjectEntityId: employs.from,
+				objectEntityId: employs.to,
+				sourceKind: 'reading',
+				sourceRevisionId: rev.id,
+				spanStart: 0,
+				spanEnd: 10,
+				authorKind: 'human'
+			})
+			.returning({ id: claim.id });
+
+		const result = await publishWorld(db, planFor(w.universeSlug));
+		// The GM's claim for the edge is revealed, the reading of the same edge is not.
+		expect(result.relations).toBe(1);
+		expect(
+			await db.select().from(revelation).where(eq(revelation.claimId, reading!.id))
+		).toHaveLength(0);
 	});
 
 	// Issue #306 closed the read-path hole this refusal used to be the only cover for: a fact
@@ -359,7 +415,14 @@ describe('publishWorld (#251)', () => {
 		const factRevelations = await db
 			.select({ id: revelation.id })
 			.from(revelation)
-			.where(and(eq(revelation.universeId, w.universeId), eq(revelation.kind, 'fact')));
+			.innerJoin(claim, eq(claim.id, revelation.claimId))
+			.where(
+				and(
+					eq(revelation.universeId, w.universeId),
+					eq(revelation.kind, 'claim'),
+					isNotNull(claim.objectLiteral)
+				)
+			);
 		expect(factRevelations).toEqual([]);
 	});
 

@@ -40,7 +40,7 @@ import {
 	operationPrice,
 	proposal as proposalTable,
 	proposalPlan,
-	relation,
+	claim,
 	relationType,
 	universe,
 	user
@@ -479,13 +479,13 @@ describe('sizing a relation type from the ends it actually has (issue #628)', ()
 
 		const written = await db
 			.select({
-				fromEntityId: relation.fromEntityId,
-				toEntityId: relation.toEntityId,
+				fromEntityId: claim.subjectEntityId,
+				toEntityId: claim.objectEntityId,
 				label: relationType.label
 			})
-			.from(relation)
-			.innerJoin(relationType, eq(relationType.id, relation.relationTypeId))
-			.where(eq(relation.universeId, universeId));
+			.from(claim)
+			.innerJoin(relationType, eq(relationType.id, claim.predicateId))
+			.where(eq(claim.universeId, universeId));
 		expect(written).toHaveLength(1);
 		expect(written[0]?.label).toBe('member of');
 		const [myra] = await db.select({ id: entity.id }).from(entity).where(eq(entity.name, 'Myra'));
@@ -558,9 +558,9 @@ describe('sizing a relation type from the ends it actually has (issue #628)', ()
 		expect(accepted.outcome, 'and the accept is admitted rather than refused').toBe('accepted');
 
 		const written = await db
-			.select({ fromEntityId: relation.fromEntityId })
-			.from(relation)
-			.where(eq(relation.universeId, universeId));
+			.select({ fromEntityId: claim.subjectEntityId })
+			.from(claim)
+			.where(eq(claim.universeId, universeId));
 		const [malia] = await db.select({ id: entity.id }).from(entity).where(eq(entity.name, 'Malia'));
 		expect(written).toHaveLength(1);
 		expect(written[0]?.fromEntityId).toBe(malia?.id);

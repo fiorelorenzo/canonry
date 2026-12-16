@@ -22,8 +22,8 @@
  * every time and `indexEntity`'s delete-before-upsert actually cleans up after itself.
  */
 import { createHash } from 'node:crypto';
-import { and, eq, inArray, type Db } from '@canonry/db';
-import { entity, relation, relationType, revision } from '@canonry/db/schema';
+import { and, eq, inArray, isNull, type Db } from '@canonry/db';
+import { claim, entity, relationType, revision } from '@canonry/db/schema';
 import { detectLanguage } from '@canonry/lang';
 import { markdownBody, type World } from './types.js';
 import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
@@ -51,8 +51,9 @@ export interface SeedResult {
 	universeId: string;
 	entities: number;
 	relations: number;
-	/** Relations the shipped `relation_type` catalogue cannot express, dropped rather than
-	 * invented. Reported rather than swallowed: an edge the product cannot store is a
+	/** Relations the shipped `relation_type` catalogue cannot express (no predicate of that
+	 * label, or one whose domain or range does not admit the two ends, which a claim must), dropped
+	 * rather than invented. Reported rather than swallowed: an edge the product cannot store is a
 	 * finding about the catalogue, not a detail of the fixture. */
 	droppedRelations: string[];
 	idBySlug: Map<string, string>;
@@ -101,35 +102,54 @@ export async function seedWorld(db: Db, universeId: string, world: World): Promi
 	);
 
 	const catalogue = await db
-		.select({ id: relationType.id, label: relationType.label })
-		.from(relationType);
-	const typeByLabel = new Map(catalogue.map((row) => [row.label, row.id]));
+		.select({
+			id: relationType.id,
+			label: relationType.label,
+			allowedFrom: relationType.allowedFrom,
+			allowedTo: relationType.allowedTo
+		})
+		.from(relationType)
+		.where(and(isNull(relationType.universeId), eq(relationType.objectKind, 'entity')));
+	const typeByLabel = new Map(catalogue.map((row) => [row.label, row]));
+	const kindBySlug = new Map(world.entities.map((e) => [e.slug, e.type]));
 
 	const droppedRelations: string[] = [];
 	const rows: Array<{
 		universeId: string;
-		relationTypeId: string;
-		fromEntityId: string;
-		toEntityId: string;
+		predicateId: string;
+		subjectEntityId: string;
+		objectEntityId: string;
+		sourceKind: 'gm';
 		authorKind: 'human';
 	}> = [];
 	for (const r of world.relations) {
-		const typeId = typeByLabel.get(r.label);
+		const type = typeByLabel.get(r.label);
 		const fromId = idBySlug.get(r.from);
 		const toId = idBySlug.get(r.to);
-		if (!typeId || !fromId || !toId) {
+		const fromKind = kindBySlug.get(r.from);
+		const toKind = kindBySlug.get(r.to);
+		if (
+			!type ||
+			!fromId ||
+			!toId ||
+			!fromKind ||
+			!toKind ||
+			!type.allowedFrom.includes(fromKind) ||
+			!type.allowedTo.includes(toKind)
+		) {
 			droppedRelations.push(`${r.from} ${r.label} ${r.to}`);
 			continue;
 		}
 		rows.push({
 			universeId,
-			relationTypeId: typeId,
-			fromEntityId: fromId,
-			toEntityId: toId,
+			predicateId: type.id,
+			subjectEntityId: fromId,
+			objectEntityId: toId,
+			sourceKind: 'gm',
 			authorKind: 'human'
 		});
 	}
-	if (rows.length > 0) await db.insert(relation).values(rows);
+	if (rows.length > 0) await db.insert(claim).values(rows);
 
 	return {
 		universeId,

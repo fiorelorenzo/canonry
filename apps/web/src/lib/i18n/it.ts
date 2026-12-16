@@ -2260,7 +2260,7 @@ export const it: Messages = {
 			relations: {
 				cardHeading: 'Catalogo delle relazioni',
 				cardDescription: (universeName) =>
-					`Ogni tipo di relazione che ${universeName} può usare, i dieci di serie e i propri, con quante relazioni usa ciascuno.`,
+					`Ogni tipo di relazione che ${universeName} può usare, quelli di serie e i propri, con quante relazioni usa ciascuno.`,
 				cardCountOwn: (count) => {
 					const form = pluralRules('it').select(count);
 					if (count === 0) return 'Nessun tipo proprio ancora.';
@@ -2382,10 +2382,10 @@ export const it: Messages = {
 			headTitle: (universeName) => `Catalogo delle relazioni: ${universeName}`,
 			title: 'Catalogo delle relazioni',
 			description: (universeName) =>
-				`Ogni tipo di relazione che ${universeName} può usare: il catalogo di serie con cui parte ogni mondo, e quello proprio di questo universo. Rinomina, amplia o traduci i tuoi, unisci due tipi in uno; i dieci di serie restano cosa di una migrazione.`,
+				`Ogni tipo di relazione che ${universeName} può usare: il catalogo di serie con cui parte ogni mondo, e quello proprio di questo universo. Rinomina, amplia o traduci i tuoi, unisci due tipi in uno; quelli di serie restano cosa di una migrazione.`,
 			shippedHeading: 'Catalogo di serie',
 			shippedDescription:
-				"Le dieci etichette con cui parte ogni universo. Modificarne una è una migrazione, non un'impostazione, quindi questo elenco è di sola lettura.",
+				"Le etichette con cui parte ogni universo: dieci tra voci e una per un valore. Modificarne una è una migrazione, non un'impostazione, quindi questo elenco è di sola lettura.",
 			ownHeading: 'I tipi propri di questo universo',
 			ownDescription:
 				"Tipi inventati da questo universo, a mano o tramite una proposta d'importazione accettata.",
@@ -2501,6 +2501,8 @@ export const it: Messages = {
 					`"${fromLabel}" non ha ancora relazioni. L'unione lo rimuove e lascia "${intoLabel}" com'è.`,
 				sameTypeError: 'Scegli due tipi diversi.',
 				notOwnedError: 'Solo un tipo creato da questo universo può essere unito e rimosso.',
+				notAdmittedError: (count, intoLabel) =>
+					`${count} ${count === 1 ? 'relazione collega voci che "' + intoLabel + '" non ammette' : 'relazioni collegano voci che "' + intoLabel + '" non ammette'}. Allarga prima "${intoLabel}", poi unisci. Non è stato spostato nulla.`,
 				needsTwoTypesNotice:
 					'Questo universo ha bisogno di almeno un tipo proprio prima che due tipi possano unirsi.',
 				submit: 'Unisci',

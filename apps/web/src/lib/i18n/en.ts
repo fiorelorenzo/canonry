@@ -2192,7 +2192,7 @@ export const en: Messages = {
 			relations: {
 				cardHeading: 'Relation catalogue',
 				cardDescription: (universeName) =>
-					`Every relation type ${universeName} can use, the shipped ten and its own, with how many relations use each one.`,
+					`Every relation type ${universeName} can use, the shipped catalogue and its own, with how many relations use each one.`,
 				cardCountOwn: (count) => {
 					const form = pluralRules('en').select(count);
 					if (count === 0) return 'No types of its own yet.';
@@ -2307,10 +2307,10 @@ export const en: Messages = {
 			headTitle: (universeName) => `Relation catalogue: ${universeName}`,
 			title: 'Relation catalogue',
 			description: (universeName) =>
-				`Every relation type ${universeName} can use: the shipped catalogue every world starts with, and this universe's own. Rename, widen or translate your own, merge two into one; the shipped ten stay a migration's to change.`,
+				`Every relation type ${universeName} can use: the shipped catalogue every world starts with, and this universe's own. Rename, widen or translate your own, merge two into one; the shipped catalogue stays a migration's to change.`,
 			shippedHeading: 'Shipped catalogue',
 			shippedDescription:
-				'The ten labels every universe starts with. Editing one is a migration, not a setting, so this list is read-only.',
+				'The labels every universe starts with: ten between entries and one for a value. Editing one is a migration, not a setting, so this list is read-only.',
 			ownHeading: "This universe's own types",
 			ownDescription:
 				'Types this universe invented, by hand or through an accepted import proposal.',
@@ -2425,6 +2425,8 @@ export const en: Messages = {
 					`"${fromLabel}" has no relations yet. Merging removes it and leaves "${intoLabel}" as it is.`,
 				sameTypeError: 'Pick two different types.',
 				notOwnedError: 'Only a type this universe created can be merged away.',
+				notAdmittedError: (count, intoLabel) =>
+					`${count} of its ${count === 1 ? 'relation joins' : 'relations join'} entries that "${intoLabel}" does not allow. Widen "${intoLabel}" first, then merge. Nothing was moved.`,
 				needsTwoTypesNotice:
 					'This universe needs at least one type of its own before two types can merge.',
 				submit: 'Merge',

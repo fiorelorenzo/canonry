@@ -9,19 +9,18 @@ import {
 	publicMentionTargets,
 	queueEntityForSessionLog,
 	revealEntityLive,
-	revealFactLive,
-	revealRelationLive,
+	revealClaimLive,
 	revelationLogForUniverse,
 	setEntityCover,
 	setMediaAssetGmOnly,
 	type Db
 } from '../src/index.js';
 import { entity } from '../src/schema/entity.js';
-import { fact } from '../src/schema/fact.js';
 import { mediaAsset } from '../src/schema/media.js';
-import { relation, relationType, relationTypeLabel } from '../src/schema/relation.js';
+import { claim } from '../src/schema/claim.js';
+import { relationType, relationTypeLabel } from '../src/schema/relation.js';
 import { revision } from '../src/schema/revision.js';
-import { insertHomebrewUniverse, testDb, unique } from './helpers.js';
+import { insertFact, insertHomebrewUniverse, testDb, unique } from './helpers.js';
 import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
 
 describe('players', () => {
@@ -85,12 +84,13 @@ describe('players', () => {
 			.returning();
 		if (!session || !aldric || !ledger || !rt) throw new Error('fixture setup failed');
 		const [employsRelation] = await db
-			.insert(relation)
+			.insert(claim)
 			.values({
 				universeId: u.id,
-				relationTypeId: rt.id,
-				fromEntityId: ledger.id,
-				toEntityId: aldric.id,
+				predicateId: rt.id,
+				subjectEntityId: ledger.id,
+				objectEntityId: aldric.id,
+				sourceKind: 'gm',
 				authorKind: 'human'
 			})
 			.returning();
@@ -107,19 +107,15 @@ describe('players', () => {
 		if (!employsRelation || !rev) throw new Error('fixture setup failed');
 		const sentence = 'Dismissed from the watch';
 		const spanStart = body.indexOf(sentence);
-		const [dismissedFact] = await db
-			.insert(fact)
-			.values({
-				universeId: u.id,
-				entityId: aldric.id,
-				statement: 'Aldric was dismissed from the watch.',
-				sourceRevisionId: rev.id,
-				spanStart,
-				spanEnd: spanStart + sentence.length,
-				authorKind: 'human'
-			})
-			.returning();
-		if (!dismissedFact) throw new Error('fixture setup failed');
+		const dismissedFact = await insertFact(db, {
+			universeId: u.id,
+			entityId: aldric.id,
+			statement: 'Aldric was dismissed from the watch.',
+			sourceRevisionId: rev.id,
+			spanStart,
+			spanEnd: spanStart + sentence.length,
+			authorKind: 'human'
+		});
 		return { u, session, aldric, ledger, rt, employsRelation, rev, dismissedFact };
 	}
 
@@ -347,9 +343,9 @@ describe('players', () => {
 				entityId: aldric.id,
 				sessionEntityId: session.id
 			});
-			await revealFactLive(db, {
+			await revealClaimLive(db, {
 				universeId: u.id,
-				factId: dismissedFact.id,
+				claimId: dismissedFact.id,
 				sessionEntityId: session.id
 			});
 
@@ -368,9 +364,9 @@ describe('players', () => {
 			});
 			// Defense in depth: reveal the relation anyway and confirm the gm_only other side
 			// still never appears in the public payload.
-			await revealRelationLive(db, {
+			await revealClaimLive(db, {
 				universeId: u.id,
-				relationId: employsRelation.id,
+				claimId: employsRelation.id,
 				sessionEntityId: session.id
 			});
 
@@ -416,12 +412,13 @@ describe('players', () => {
 				.returning();
 			if (!mentor || !pupil || !mentors) throw new Error('fixture setup failed');
 			const [mentorRelation] = await db
-				.insert(relation)
+				.insert(claim)
 				.values({
 					universeId: u.id,
-					relationTypeId: mentors.id,
-					fromEntityId: mentor.id,
-					toEntityId: pupil.id,
+					predicateId: mentors.id,
+					subjectEntityId: mentor.id,
+					objectEntityId: pupil.id,
+					sourceKind: 'gm',
 					authorKind: 'human'
 				})
 				.returning();
@@ -443,9 +440,9 @@ describe('players', () => {
 				entityId: pupil.id,
 				sessionEntityId: session.id
 			});
-			await revealRelationLive(db, {
+			await revealClaimLive(db, {
 				universeId: u.id,
-				relationId: mentorRelation.id,
+				claimId: mentorRelation.id,
 				sessionEntityId: session.id
 			});
 
@@ -624,20 +621,17 @@ describe('players', () => {
 			const spanStart = FENCED_BODY.indexOf(from);
 			const spanEnd = FENCED_BODY.indexOf(to) + to.length;
 			if (spanStart < 0 || spanEnd <= spanStart) throw new Error('fixture span is not in body');
-			const [row] = await db
-				.insert(fact)
-				.values({
-					universeId: u.id,
-					entityId: ledger.id,
-					// The statement paraphrases whatever the span covers, which is why a
-					// withheld excerpt has to take its statement with it.
-					statement: FENCED_BODY.slice(spanStart, spanEnd),
-					sourceRevisionId: rev.id,
-					spanStart,
-					spanEnd,
-					authorKind: 'human'
-				})
-				.returning();
+			const row = await insertFact(db, {
+				universeId: u.id,
+				entityId: ledger.id,
+				// The statement paraphrases whatever the span covers, which is why a
+				// withheld excerpt has to take its statement with it.
+				statement: FENCED_BODY.slice(spanStart, spanEnd),
+				sourceRevisionId: rev.id,
+				spanStart,
+				spanEnd,
+				authorKind: 'human'
+			});
 			if (!row) throw new Error('fixture setup failed');
 
 			await revealEntityLive(db, {
@@ -645,7 +639,7 @@ describe('players', () => {
 				entityId: ledger.id,
 				sessionEntityId: session.id
 			});
-			await revealFactLive(db, { universeId: u.id, factId: row.id, sessionEntityId: session.id });
+			await revealClaimLive(db, { universeId: u.id, claimId: row.id, sessionEntityId: session.id });
 
 			const result = await publicEntityBySlug(db, u.id, ledger.slug);
 			if (result?.status !== 'full') throw new Error('expected a full entity');

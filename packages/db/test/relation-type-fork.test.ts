@@ -42,7 +42,8 @@ import {
 	type ProposalRow
 } from '../src/index.js';
 import { entity } from '../src/schema/entity.js';
-import { relation, relationType } from '../src/schema/relation.js';
+import { claim } from '../src/schema/claim.js';
+import { relationType } from '../src/schema/relation.js';
 import { insertHomebrewUniverse, testDb, unique } from './helpers.js';
 import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
 
@@ -196,9 +197,9 @@ describe('a shipped relation type that fails admission at accept time (issue #64
 		expect(accepted.outcome).toBe('accepted');
 		// Written against the fork, never against the shipped row.
 		expect(accepted.relationTypeId).toBe(fork.id);
-		const rows = await db.select().from(relation).where(eq(relation.universeId, u.id));
+		const rows = await db.select().from(claim).where(eq(claim.universeId, u.id));
 		expect(rows).toHaveLength(1);
-		expect(rows[0]?.relationTypeId).toBe(fork.id);
+		expect(rows[0]?.predicateId).toBe(fork.id);
 		// Still an AI-authored row a human accepted, which is the only thing the fork must
 		// not change about it (guardrail 2).
 		expect(rows[0]?.authorKind).toBe('ai_accepted');
@@ -206,7 +207,7 @@ describe('a shipped relation type that fails admission at accept time (issue #64
 		// And the undo still finds it: the accept recorded which type it wrote with, so the
 		// delete matches on the fork rather than on the row the proposal originally named.
 		await undoAcceptedProposal(db, { proposalId: link.id });
-		const afterUndo = await db.select().from(relation).where(eq(relation.universeId, u.id));
+		const afterUndo = await db.select().from(claim).where(eq(claim.universeId, u.id));
 		expect(afterUndo).toHaveLength(0);
 	});
 
@@ -252,7 +253,7 @@ describe('a shipped relation type that fails admission at accept time (issue #64
 		const accepted = await acceptProposal(db, { proposalId: link.id });
 		expect(accepted.outcome).toBe('accepted');
 		expect(accepted.relationTypeId).toBe(shipped.id);
-		const rows = await db.select().from(relation).where(eq(relation.universeId, u.id));
-		expect(rows[0]?.relationTypeId).toBe(shipped.id);
+		const rows = await db.select().from(claim).where(eq(claim.universeId, u.id));
+		expect(rows[0]?.predicateId).toBe(shipped.id);
 	});
 });

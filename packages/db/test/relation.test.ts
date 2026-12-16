@@ -2,7 +2,8 @@ import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { closeDb, relationsFor, type Db } from '../src/index.js';
 import { entity } from '../src/schema/entity.js';
-import { relation, relationType, relationTypeLabel } from '../src/schema/relation.js';
+import { claim } from '../src/schema/claim.js';
+import { relationType, relationTypeLabel } from '../src/schema/relation.js';
 import { expectConstraintViolation, insertHomebrewUniverse, testDb, unique } from './helpers.js';
 import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
 
@@ -52,48 +53,52 @@ describe('relation', () => {
 		return { u, rt, general, soldier };
 	}
 
-	it('rejects inserting the same relationship twice', async () => {
+	it('rejects inserting the same relationship twice from the same source', async () => {
 		const { u, rt, general, soldier } = await commandsPair();
-		await db.insert(relation).values({
+		await db.insert(claim).values({
 			universeId: u.id,
-			relationTypeId: rt.id,
-			fromEntityId: general.id,
-			toEntityId: soldier.id,
+			predicateId: rt.id,
+			subjectEntityId: general.id,
+			objectEntityId: soldier.id,
+			sourceKind: 'gm',
 			authorKind: 'human'
 		});
 		await expectConstraintViolation(
-			db.insert(relation).values({
+			db.insert(claim).values({
 				universeId: u.id,
-				relationTypeId: rt.id,
-				fromEntityId: general.id,
-				toEntityId: soldier.id,
+				predicateId: rt.id,
+				subjectEntityId: general.id,
+				objectEntityId: soldier.id,
+				sourceKind: 'gm',
 				authorKind: 'human'
 			}),
-			'relation_type_from_to_key'
+			'claim_entity_active_key'
 		);
 	});
 
 	it('rejects a relation from an entity to itself', async () => {
 		const { u, rt, general } = await commandsPair();
 		await expectConstraintViolation(
-			db.insert(relation).values({
+			db.insert(claim).values({
 				universeId: u.id,
-				relationTypeId: rt.id,
-				fromEntityId: general.id,
-				toEntityId: general.id,
+				predicateId: rt.id,
+				subjectEntityId: general.id,
+				objectEntityId: general.id,
+				sourceKind: 'gm',
 				authorKind: 'human'
 			}),
-			'relation_from_ne_to'
+			'claim_subject_ne_object'
 		);
 	});
 
 	it('renders "commands" from one end and "commanded by" from the other, from one stored row', async () => {
 		const { u, rt, general, soldier } = await commandsPair();
-		await db.insert(relation).values({
+		await db.insert(claim).values({
 			universeId: u.id,
-			relationTypeId: rt.id,
-			fromEntityId: general.id,
-			toEntityId: soldier.id,
+			predicateId: rt.id,
+			subjectEntityId: general.id,
+			objectEntityId: soldier.id,
+			sourceKind: 'gm',
 			authorKind: 'human'
 		});
 
@@ -137,18 +142,20 @@ describe('relation', () => {
 		if (!zed || !amy) throw new Error('fixture setup failed');
 
 		// Inserted out of name order, on purpose.
-		await db.insert(relation).values({
+		await db.insert(claim).values({
 			universeId: u.id,
-			relationTypeId: rt.id,
-			fromEntityId: general.id,
-			toEntityId: zed.id,
+			predicateId: rt.id,
+			subjectEntityId: general.id,
+			objectEntityId: zed.id,
+			sourceKind: 'gm',
 			authorKind: 'human'
 		});
-		await db.insert(relation).values({
+		await db.insert(claim).values({
 			universeId: u.id,
-			relationTypeId: rt.id,
-			fromEntityId: general.id,
-			toEntityId: amy.id,
+			predicateId: rt.id,
+			subjectEntityId: general.id,
+			objectEntityId: amy.id,
+			sourceKind: 'gm',
 			authorKind: 'human'
 		});
 
@@ -205,11 +212,12 @@ describe('relation', () => {
 	// has - see RelationView's own doc comment).
 	it('without a locale, ignores translations entirely and returns the authored label', async () => {
 		const { u, rt, general, soldier } = await commandsPair();
-		await db.insert(relation).values({
+		await db.insert(claim).values({
 			universeId: u.id,
-			relationTypeId: rt.id,
-			fromEntityId: general.id,
-			toEntityId: soldier.id,
+			predicateId: rt.id,
+			subjectEntityId: general.id,
+			objectEntityId: soldier.id,
+			sourceKind: 'gm',
 			authorKind: 'human'
 		});
 		await db.insert(relationTypeLabel).values({
@@ -226,11 +234,12 @@ describe('relation', () => {
 
 	it('with a locale but no saved translation, falls back to the authored label', async () => {
 		const { u, rt, general, soldier } = await commandsPair();
-		await db.insert(relation).values({
+		await db.insert(claim).values({
 			universeId: u.id,
-			relationTypeId: rt.id,
-			fromEntityId: general.id,
-			toEntityId: soldier.id,
+			predicateId: rt.id,
+			subjectEntityId: general.id,
+			objectEntityId: soldier.id,
+			sourceKind: 'gm',
 			authorKind: 'human'
 		});
 
@@ -240,11 +249,12 @@ describe('relation', () => {
 
 	it('with a locale and a saved translation, resolves it per direction', async () => {
 		const { u, rt, general, soldier } = await commandsPair();
-		await db.insert(relation).values({
+		await db.insert(claim).values({
 			universeId: u.id,
-			relationTypeId: rt.id,
-			fromEntityId: general.id,
-			toEntityId: soldier.id,
+			predicateId: rt.id,
+			subjectEntityId: general.id,
+			objectEntityId: soldier.id,
+			sourceKind: 'gm',
 			authorKind: 'human'
 		});
 		await db.insert(relationTypeLabel).values({
@@ -333,11 +343,12 @@ describe('shipped relation_type catalogue (issue #165)', () => {
 		if (!quarter || !city) throw new Error('fixture setup failed');
 
 		await expect(
-			db.insert(relation).values({
+			db.insert(claim).values({
 				universeId: u.id,
-				relationTypeId: partOf.id,
-				fromEntityId: quarter.id,
-				toEntityId: city.id,
+				predicateId: partOf.id,
+				subjectEntityId: quarter.id,
+				objectEntityId: city.id,
+				sourceKind: 'gm',
 				authorKind: 'human'
 			})
 		).resolves.not.toThrow();

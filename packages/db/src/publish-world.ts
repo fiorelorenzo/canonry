@@ -15,7 +15,7 @@
  * - It never changes `entity.visibility`. A `gm_only` entry named in a plan is an error
  *   that writes nothing, not a row to flip: that marking is the GM saying players may not
  *   even learn the name, and no automated act gets to overrule it.
- * - It never reveals a fact. Since #306 the public read path does withhold a fact whose
+ * - It never reveals a fact (a claim whose object is a value). Since #306 the public read path does withhold a fact whose
  *   evidence span touches a `:::secret` or `:::gmnote` fence (`isPlayerVisibleSpan`, applied
  *   inside `publicEntityBySlug`), so this refusal is no longer the only thing standing
  *   between a bulk reveal and a fenced sentence on a stranger's page. It stays anyway, and
@@ -25,19 +25,23 @@
  *   relation can only ever name an entry the index already lists.
  *
  * Idempotent, because a runbook step that cannot be re-run safely does not get re-run at
- * all: every write goes through `revealEntityLive`/`revealRelationLive`, whose unique index
+ * all: every write goes through `revealEntityLive`/`revealClaimLive`, whose unique index
  * per (target, session) turns a second run into a no-op that never moves an earlier
  * `confirmed_at`.
  */
-import { and, eq, isNotNull } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull } from 'drizzle-orm';
 import { closeDb, createDb, type Db } from './client.js';
 import { entityKindIsUnder } from './queries/entity-kinds.js';
-import { isPubliclyVisible, revealEntityLive, revealRelationLive } from './queries/players.js';
+import { isPubliclyVisible, revealClaimLive, revealEntityLive } from './queries/players.js';
 import { user } from './schema/auth.js';
 import { entity } from './schema/entity.js';
 import { revelation } from './schema/players.js';
-import { relation } from './schema/relation.js';
+import { claim } from './schema/claim.js';
 import { universe, universeMember } from './schema/universe.js';
+
+/** The claim sources a publication plan may reveal between published entries: the ones a human
+ * wrote or accepted. */
+const PUBLISHABLE_CLAIM_SOURCES: Array<'gm' | 'proposal' | 'import'> = ['gm', 'proposal', 'import'];
 
 export interface PublicationSession {
 	/** Slug of an existing `session` entity in the universe. */
@@ -236,7 +240,7 @@ export async function publishWorld(
 		.select({
 			kind: revelation.kind,
 			entityId: revelation.entityId,
-			relationId: revelation.relationId,
+			claimId: revelation.claimId,
 			sessionEntityId: revelation.sessionEntityId
 		})
 		.from(revelation)
@@ -262,20 +266,37 @@ export async function publishWorld(
 	// A relation is only ever revealed between two published entries. Attributed to the
 	// later of the two sessions, because that is when the pair was knowable at all.
 	const sessionOrder = new Map(plan.sessions.map((step, index) => [step.session, index]));
+	// Claims whose object is an entry, which is what the table has always called a relation. A
+	// claim that holds a value is a fact, and a fact reaches players through the table only.
 	const relationRows = await db
 		.select({
-			id: relation.id,
-			fromEntityId: relation.fromEntityId,
-			toEntityId: relation.toEntityId
+			id: claim.id,
+			fromEntityId: claim.subjectEntityId,
+			toEntityId: claim.objectEntityId
 		})
-		.from(relation)
-		.where(eq(relation.universeId, world.id));
+		.from(claim)
+		.where(
+			and(
+				eq(claim.universeId, world.id),
+				eq(claim.status, 'active'),
+				isNotNull(claim.objectEntityId),
+				// Only the sources that exist today and that a human has reviewed. A reading, a
+				// session claim or a derived one is not bulk-revealed by a plan someone read for
+				// its entries: what the table learned goes through the table (guardrail 6).
+				inArray(claim.sourceKind, PUBLISHABLE_CLAIM_SOURCES)
+			)
+		);
 	const idToSlug = new Map(rows.map((row) => [row.id, row.slug]));
 	const relationsToReveal = relationRows
-		.filter((row) => publishedIds.has(row.fromEntityId) && publishedIds.has(row.toEntityId))
+		.filter(
+			(row) =>
+				row.toEntityId !== null &&
+				publishedIds.has(row.fromEntityId) &&
+				publishedIds.has(row.toEntityId)
+		)
 		.map((row) => {
 			const from = sessionBySlug.get(idToSlug.get(row.fromEntityId) ?? '') ?? '';
-			const to = sessionBySlug.get(idToSlug.get(row.toEntityId) ?? '') ?? '';
+			const to = sessionBySlug.get(idToSlug.get(row.toEntityId ?? '') ?? '') ?? '';
 			const later = (sessionOrder.get(from) ?? 0) >= (sessionOrder.get(to) ?? 0) ? from : to;
 			return { id: row.id, session: later };
 		})
@@ -283,8 +304,8 @@ export async function publishWorld(
 			(row) =>
 				!confirmed.some(
 					(existing) =>
-						existing.kind === 'relation' &&
-						existing.relationId === row.id &&
+						existing.kind === 'claim' &&
+						existing.claimId === row.id &&
 						existing.sessionEntityId !== bySlug.get(row.session)?.id
 				)
 		);
@@ -305,9 +326,9 @@ export async function publishWorld(
 		for (const row of relationsToReveal) {
 			const sessionEntityId = bySlug.get(row.session)?.id;
 			if (!sessionEntityId) throw new PublicationPlanError('plan resolution lost');
-			await revealRelationLive(db, {
+			await revealClaimLive(db, {
 				universeId: world.id,
-				relationId: row.id,
+				claimId: row.id,
 				sessionEntityId,
 				note
 			});

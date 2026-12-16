@@ -77,7 +77,7 @@ async function seedValdoria(): Promise<{
 		universeId,
 		fromEntityId: gildedRatId,
 		toEntityId: valdoriaId,
-		label: 'located in'
+		label: 'part of'
 	});
 	await createTestRelation(db, {
 		universeId,

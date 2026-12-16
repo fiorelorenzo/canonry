@@ -1,6 +1,11 @@
 export { closeDb, createDb, ping, type Db } from './client.js';
 export { runMigrations } from './migrate.js';
-export { factWithSource, type FactWithSource } from './queries/facts.js';
+export {
+	claimWithSource,
+	factsForEntity,
+	type ClaimWithSource,
+	type EntityFact
+} from './queries/claims.js';
 export { relationsFor, type RelationView } from './queries/relations.js';
 export {
 	relationTypesForUniverse,
@@ -15,6 +20,7 @@ export {
 	RelationTypeNotShippedError,
 	RelationTypeLabelConflictError,
 	RelationTypeNotMergeableError,
+	RelationTypeMergeNotAdmittedError,
 	RelationTypeLiteralRangeError,
 	type RelationTypeRow,
 	type RelationTypeCatalogueRow,
@@ -238,11 +244,9 @@ export {
 } from './queries/warm.js';
 export {
 	revealEntityLive,
-	revealFactLive,
-	revealRelationLive,
+	revealClaimLive,
 	queueEntityForSessionLog,
-	queueFactForSessionLog,
-	queueRelationForSessionLog,
+	queueClaimForSessionLog,
 	confirmSessionLog,
 	publicMentionTargets,
 	isPubliclyVisible,
@@ -255,8 +259,7 @@ export {
 	type RevelationRow,
 	type RevelationLogEntry,
 	type RevealEntityInput,
-	type RevealFactInput,
-	type RevealRelationInput,
+	type RevealClaimInput,
 	type PublicMentionTarget,
 	type RevealedEntityListItem,
 	type PublicGapEntity,

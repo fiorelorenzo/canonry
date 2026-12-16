@@ -38,7 +38,7 @@ import {
 	operationPrice,
 	proposal as proposalTable,
 	proposalPlan,
-	relation,
+	claim,
 	universe,
 	user
 } from '@canonry/db/schema';
@@ -379,13 +379,13 @@ describe('a first import of a page hierarchy: both ends of every relation are ne
 		);
 		await acceptProposal(db, { proposalId: creates[1]!.id });
 		expect(
-			await db.select().from(relation).where(eq(relation.universeId, universeId)),
+			await db.select().from(claim).where(eq(claim.universeId, universeId)),
 			'both entries accepted, and still nothing in the graph'
 		).toEqual([]);
 
 		const accepted = await acceptProposal(db, { proposalId: link.id });
 		expect(accepted.outcome).toBe('accepted');
-		const written = await db.select().from(relation).where(eq(relation.universeId, universeId));
+		const written = await db.select().from(claim).where(eq(claim.universeId, universeId));
 		expect(written).toHaveLength(1);
 		expect(written[0]?.authorKind).toBe('ai_accepted');
 	});
@@ -401,7 +401,7 @@ describe('a first import of a page hierarchy: both ends of every relation are ne
 		expect(settled?.outcome).toBe('superseded');
 		expect(settled?.rejectReason).toBe(RELATION_ENDPOINT_REJECTED);
 		expect(
-			await db.select().from(relation).where(eq(relation.universeId, universeId)),
+			await db.select().from(claim).where(eq(claim.universeId, universeId)),
 			'and nothing was written on the way out'
 		).toEqual([]);
 	});
@@ -469,9 +469,7 @@ describe('a first import of a page hierarchy: both ends of every relation are ne
 		await acceptProposal(db, { proposalId: harbour.id });
 		await acceptProposal(db, { proposalId: fishmarket.id });
 		await acceptProposal(db, { proposalId: link!.id });
-		expect(
-			await db.select().from(relation).where(eq(relation.universeId, universeId))
-		).toHaveLength(1);
+		expect(await db.select().from(claim).where(eq(claim.universeId, universeId))).toHaveLength(1);
 	});
 
 	it('still drops a relation whose end the engine declined, and says which loss that was', async () => {

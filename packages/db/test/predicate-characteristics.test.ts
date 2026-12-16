@@ -38,7 +38,8 @@ import {
 	type PredicateViolation
 } from '../src/schema/predicate.js';
 import { proposal } from '../src/schema/proposal.js';
-import { relation, relationType } from '../src/schema/relation.js';
+import { claim } from '../src/schema/claim.js';
+import { relationType } from '../src/schema/relation.js';
 import { expectConstraintViolation, insertHomebrewUniverse, testDb, unique } from './helpers.js';
 
 type NewType = typeof relationType.$inferInsert;
@@ -78,8 +79,12 @@ describe('predicate characteristics (LOR-1231)', () => {
 	}
 
 	describe('the shipped catalogue', () => {
-		it('carries its characteristics, and every shipped predicate has an entity object', async () => {
-			const rows = await db.select().from(relationType).where(isNull(relationType.universeId));
+		it('carries its characteristics: ten entity predicates and the one statement predicate a fact becomes', async () => {
+			const all = await db.select().from(relationType).where(isNull(relationType.universeId));
+			expect(all.filter((row) => row.objectKind === 'literal').map((row) => row.key)).toEqual([
+				'statement'
+			]);
+			const rows = all.filter((row) => row.objectKind === 'entity');
 			const byKey = Object.fromEntries(rows.map((row) => [row.key, row]));
 			const flags = (key: string) => {
 				const row = byKey[key];
@@ -604,14 +609,15 @@ describe('predicate characteristics (LOR-1231)', () => {
 			const from = await entityIn(owner.id, 'Aldric');
 			const to = await entityIn(owner.id, 'Sennah');
 			await expectConstraintViolation(
-				db.insert(relation).values({
+				db.insert(claim).values({
 					universeId: owner.id,
-					relationTypeId: literal.id,
-					fromEntityId: from,
-					toEntityId: to,
+					predicateId: literal.id,
+					subjectEntityId: from,
+					objectEntityId: to,
+					sourceKind: 'gm',
 					authorKind: 'human'
 				}),
-				'relation_type_object_entity'
+				'claim_object_matches_predicate'
 			);
 		});
 
@@ -646,11 +652,12 @@ describe('predicate characteristics (LOR-1231)', () => {
 		it('is not what a predicate used by relations can turn into', async () => {
 			const owner = await insertHomebrewUniverse(db);
 			const [plain] = await db.insert(relationType).values(newType(owner.id)).returning();
-			await db.insert(relation).values({
+			await db.insert(claim).values({
 				universeId: owner.id,
-				relationTypeId: plain!.id,
-				fromEntityId: await entityIn(owner.id, 'Aldric'),
-				toEntityId: await entityIn(owner.id, 'Sennah'),
+				predicateId: plain!.id,
+				subjectEntityId: await entityIn(owner.id, 'Aldric'),
+				objectEntityId: await entityIn(owner.id, 'Sennah'),
+				sourceKind: 'gm',
 				authorKind: 'human'
 			});
 			await expectConstraintViolation(
@@ -663,7 +670,7 @@ describe('predicate characteristics (LOR-1231)', () => {
 						allowedTo: []
 					})
 					.where(eq(relationType.id, plain!.id)),
-				'relation_type_object_entity'
+				'relation_type_object_kind_frozen'
 			);
 		});
 	});

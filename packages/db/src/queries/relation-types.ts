@@ -27,7 +27,9 @@ import type { Db } from '../client.js';
 import type { AuthorKind, RelationCardinality } from '../schema/enums.js';
 import type { EntityKindKey } from '../schema/entity-kind.js';
 import { widenPredicateEnds } from '../schema/predicate.js';
-import { relation, relationType, relationTypeLabel } from '../schema/relation.js';
+import { claim } from '../schema/claim.js';
+import { entity } from '../schema/entity.js';
+import { relationType, relationTypeLabel } from '../schema/relation.js';
 
 export type RelationTypeRow = typeof relationType.$inferSelect;
 
@@ -64,7 +66,7 @@ export async function relationTypesForUniverse(
 // ---------------------------------------------------------------------------
 
 export interface RelationTypeCatalogueRow extends RelationTypeRow {
-	/** Relations in *this* universe using this type - a shipped type is counted per
+	/** Active claims in *this* universe using this type - a shipped type is counted per
 	 * universe, not globally, since two universes both using "commands" do not share a
 	 * count any more than they share canon. */
 	usageCount: number;
@@ -88,14 +90,15 @@ export async function listRelationTypesForUniverse(
 ): Promise<RelationTypeCatalogueRow[]> {
 	// `"relation_type"."id"` is written as a literal rather than `${relationType.id}`
 	// interpolated: drizzle renders an unaliased column reference as a bare
-	// `"id"`, and `relation` has its own `id` column in scope inside this
+	// `"id"`, and `claim` has its own `id` column in scope inside this
 	// subquery, so an interpolated reference here silently correlates against the
 	// wrong table (every count came back 0 before this was qualified explicitly -
 	// caught by driving the page against valdoria-reach's real relations, #192).
 	const usageCount = sql<number>`(
-		select count(*)::int from ${relation}
-		where ${relation.relationTypeId} = "relation_type"."id"
-		and ${relation.universeId} = ${universeId}
+		select count(*)::int from ${claim}
+		where ${claim.predicateId} = "relation_type"."id"
+		and ${claim.universeId} = ${universeId}
+		and ${claim.status} = 'active'
 	)`;
 	// #198: every locale this type has been translated into, as one JSON object keyed
 	// by locale. `jsonb_object_agg` returns null over zero rows, which is exactly
@@ -377,19 +380,34 @@ export class RelationTypeNotMergeableError extends Error {
 	}
 }
 
+/** LOR-1233: the claims that would move do not all satisfy the surviving predicate's domain
+ * and range, which a claim must (`claim_check_trigger`). Nothing was moved. */
+export class RelationTypeMergeNotAdmittedError extends Error {
+	constructor(
+		readonly intoTypeId: string,
+		readonly intoLabel: string,
+		readonly claimCount: number
+	) {
+		super(
+			`relation_type "${intoTypeId}" does not admit the kinds of ${claimCount} claim(s) that would move onto it`
+		);
+		this.name = 'RelationTypeMergeNotAdmittedError';
+	}
+}
+
 export interface MergeRelationTypesResult {
 	movedCount: number;
 	dedupedCount: number;
 	intoType: RelationTypeRow;
 }
 
-/** Merges `fromTypeId` into `intoTypeId`: every `relation` row using the losing type is
- * repointed at the surviving one, then the losing type is deleted. A relation that would
- * collide with one `intoTypeId` already has for the same pair of entities
- * (`relation_type_from_to_key`'s unique index) cannot move without violating it - those
- * are counted as `dedupedCount` and removed rather than erroring, because the fact they
- * represent already exists under the label being merged onto, so nothing is lost, only
- * consolidated. `movedCount + dedupedCount` always equals the losing type's usage count
+/** Merges `fromTypeId` into `intoTypeId`: every claim using the losing type is
+ * repointed at the surviving one, then the losing type is deleted. A claim that would
+ * collide with one `intoTypeId` already has for the same pair of entities from the same
+ * source (`claim_entity_active_key`'s unique index) cannot move without violating it - those
+ * are counted as `dedupedCount` and removed rather than erroring, because the same source
+ * already says it under the label being merged onto, so nothing is lost, only
+ * consolidated. A claim from another source moves: two sources are two claims. `movedCount + dedupedCount` always equals the losing type's usage count
  * going in, which is what a caller shows *before* calling this, and gets back confirmed
  * after. Runs in one transaction: a GM never sees a losing type deleted with its
  * relations still pointing at a row that no longer exists. */
@@ -423,34 +441,89 @@ export async function mergeRelationTypes(
 		// A relation joins two entries, which a literal predicate's rows never do.
 		if (intoType.objectKind !== 'entity') throw new RelationTypeNotMergeableError(intoType.id);
 
-		const [losingRows, survivingRows] = await Promise.all([
+		const [losingAll, survivingRows] = await Promise.all([
 			tx
-				.select({ id: relation.id, from: relation.fromEntityId, to: relation.toEntityId })
-				.from(relation)
-				.where(and(eq(relation.relationTypeId, fromType.id), eq(relation.universeId, universeId))),
+				.select({
+					id: claim.id,
+					from: claim.subjectEntityId,
+					to: claim.objectEntityId,
+					source: claim.sourceKind,
+					status: claim.status
+				})
+				.from(claim)
+				.where(and(eq(claim.predicateId, fromType.id), eq(claim.universeId, universeId))),
 			tx
-				.select({ from: relation.fromEntityId, to: relation.toEntityId })
-				.from(relation)
-				.where(and(eq(relation.relationTypeId, intoType.id), eq(relation.universeId, universeId)))
+				.select({
+					from: claim.subjectEntityId,
+					to: claim.objectEntityId,
+					source: claim.sourceKind
+				})
+				.from(claim)
+				.where(
+					and(
+						eq(claim.predicateId, intoType.id),
+						eq(claim.universeId, universeId),
+						eq(claim.status, 'active')
+					)
+				)
 		]);
+		// An entry-to-entry predicate has no claim with a value, so a losing type that has
+		// any (of any status: they all repoint) is a literal one: its claims have nothing to
+		// become on the surviving type.
+		if (losingAll.some((r) => r.to === null)) throw new RelationTypeNotMergeableError(fromType.id);
 
-		const survivingPairs = new Set(survivingRows.map((r) => `${r.from}:${r.to}`));
-		const duplicateIds = losingRows
-			.filter((r) => survivingPairs.has(`${r.from}:${r.to}`))
-			.map((r) => r.id);
-		const movableIds = losingRows
-			.filter((r) => !survivingPairs.has(`${r.from}:${r.to}`))
-			.map((r) => r.id);
+		// Two sources for one edge are two claims (`claim_entity_active_key`), so only a claim
+		// the surviving type already holds from the same source collides and is dropped; a GM's
+		// claim on the losing type is never traded away for an AI's on the surviving one.
+		const losingRows = losingAll.filter((r) => r.status === 'active');
+		const inactiveIds = losingAll.filter((r) => r.status !== 'active').map((r) => r.id);
+		const keyOf = (r: { from: string; to: string | null; source: string }) =>
+			`${r.from}:${r.to}:${r.source}`;
+		const survivingKeys = new Set(survivingRows.map(keyOf));
+		const duplicateIds = losingRows.filter((r) => survivingKeys.has(keyOf(r))).map((r) => r.id);
+		const movableIds = losingRows.filter((r) => !survivingKeys.has(keyOf(r))).map((r) => r.id);
+
+		// What moves, active or not, has to satisfy the surviving type like any claim
+		// (`claim_check_trigger`), and a refusal names it here, before anything is written,
+		// rather than as a constraint error halfway through.
+		const repointed = [...movableIds, ...inactiveIds];
+		if (repointed.length > 0) {
+			const movable = sql.join(
+				repointed.map((id) => sql`${id}::uuid`),
+				sql`, `
+			);
+			const [unadmitted] = await tx.execute<{ n: number }>(sql`
+				select count(*)::int as n
+				from ${claim} c
+				join ${entity} s on s.id = c.subject_entity_id
+				join ${entity} o on o.id = c.object_entity_id
+				join ${relationType} rt on rt.id = ${intoType.id}::uuid
+				where c.id in (${movable})
+					and (
+						not exists (select 1 from unnest(rt.allowed_from) k(key) where entity_kind_is_under(s.kind_id, k.key))
+						or not exists (select 1 from unnest(rt.allowed_to) k(key) where entity_kind_is_under(o.kind_id, k.key))
+					)
+			`);
+			if (unadmitted && unadmitted.n > 0) {
+				throw new RelationTypeMergeNotAdmittedError(intoType.id, intoType.label, unadmitted.n);
+			}
+		}
 
 		if (duplicateIds.length > 0) {
-			await tx.delete(relation).where(inArray(relation.id, duplicateIds));
+			await tx.delete(claim).where(inArray(claim.id, duplicateIds));
 		}
 		if (movableIds.length > 0) {
-			await tx
-				.update(relation)
-				.set({ relationTypeId: intoType.id })
-				.where(inArray(relation.id, movableIds));
+			await tx.update(claim).set({ predicateId: intoType.id }).where(inArray(claim.id, movableIds));
 		}
+		// Claims that are no longer active (superseded, retracted) go with the type's id too,
+		// uncounted: they cannot collide, and the losing type is about to be deleted.
+		if (inactiveIds.length > 0) {
+			await tx
+				.update(claim)
+				.set({ predicateId: intoType.id })
+				.where(inArray(claim.id, inactiveIds));
+		}
+
 		await tx.delete(relationType).where(eq(relationType.id, fromType.id));
 
 		return { movedCount: movableIds.length, dedupedCount: duplicateIds.length, intoType };

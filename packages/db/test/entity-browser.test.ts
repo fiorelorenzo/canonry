@@ -3,13 +3,14 @@
 // counted total (`+page.server.ts` used to take 500 rows and draw no pages at all), the two
 // counts each read their own table, and the order is whatever the header says and nothing
 // else.
+import { and, eq, isNull } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { closeDb, entityBrowserPage, type Db } from '../src/index.js';
+import { closeDb, entityBrowserPage, relationsFor, type Db } from '../src/index.js';
 import { entity } from '../src/schema/entity.js';
-import { fact } from '../src/schema/fact.js';
-import { relation, relationType } from '../src/schema/relation.js';
+import { claim } from '../src/schema/claim.js';
+import { relationType } from '../src/schema/relation.js';
 import { revision } from '../src/schema/revision.js';
-import { insertHomebrewUniverse, testDb, unique } from './helpers.js';
+import { insertFact, insertHomebrewUniverse, testDb, unique } from './helpers.js';
 import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
 
 describe('entityBrowserPage', () => {
@@ -75,6 +76,33 @@ describe('entityBrowserPage', () => {
 		expect(beyond.total).toBe(1);
 	});
 
+	it('counts the same way the relations panel lists: a mutual edge is two relationships, two sources of one edge are one', async () => {
+		const u = await insertHomebrewUniverse(db);
+		const [allyOf] = await db
+			.select()
+			.from(relationType)
+			.where(and(isNull(relationType.universeId), eq(relationType.key, 'ally_of')));
+		const a = await insertEntity(u.id, 'Aldric');
+		const b = await insertEntity(u.id, 'Sennah');
+		const edge = (from: string, to: string, sourceKind: 'gm' | 'proposal') => ({
+			universeId: u.id,
+			predicateId: allyOf!.id,
+			subjectEntityId: from,
+			objectEntityId: to,
+			sourceKind,
+			authorKind: sourceKind === 'gm' ? ('human' as const) : ('ai_accepted' as const)
+		});
+		await db
+			.insert(claim)
+			.values([edge(a.id, b.id, 'gm'), edge(a.id, b.id, 'proposal'), edge(b.id, a.id, 'gm')]);
+
+		const page = await entityBrowserPage(db, u.id, { sort: 'name', direction: 'asc' });
+		const count = (name: string) => page.rows.find((row) => row.name === name)?.relationCount;
+		expect(count('Aldric')).toBe((await relationsFor(db, a.id)).length);
+		expect(count('Sennah')).toBe((await relationsFor(db, b.id)).length);
+		expect(count('Aldric')).toBe(2);
+	});
+
 	it('counts relations from both ends and facts on their own entity', async () => {
 		const u = await insertHomebrewUniverse(db);
 		const [rt] = await db
@@ -96,19 +124,21 @@ describe('entityBrowserPage', () => {
 
 		// Aldric is the `from` end of one and the `to` end of another: two relationships,
 		// read from either side, which is what the relations panel itself shows.
-		await db.insert(relation).values([
+		await db.insert(claim).values([
 			{
 				universeId: u.id,
-				relationTypeId: rt.id,
-				fromEntityId: aldric.id,
-				toEntityId: iselde.id,
+				predicateId: rt.id,
+				subjectEntityId: aldric.id,
+				objectEntityId: iselde.id,
+				sourceKind: 'gm',
 				authorKind: 'human'
 			},
 			{
 				universeId: u.id,
-				relationTypeId: rt.id,
-				fromEntityId: corvin.id,
-				toEntityId: aldric.id,
+				predicateId: rt.id,
+				subjectEntityId: corvin.id,
+				objectEntityId: aldric.id,
+				sourceKind: 'gm',
 				authorKind: 'human'
 			}
 		]);
@@ -126,26 +156,24 @@ describe('entityBrowserPage', () => {
 			})
 			.returning();
 		if (!rev) throw new Error('revision insert returned no row');
-		await db.insert(fact).values([
-			{
-				universeId: u.id,
-				entityId: aldric.id,
-				statement: 'Aldric drinks at the Gilded Rat.',
-				sourceRevisionId: rev.id,
-				spanStart: 0,
-				spanEnd: 28,
-				authorKind: 'human'
-			},
-			{
-				universeId: u.id,
-				entityId: aldric.id,
-				statement: 'Nobody asks Aldric to leave.',
-				sourceRevisionId: rev.id,
-				spanStart: 29,
-				spanEnd: body.length,
-				authorKind: 'ai_accepted'
-			}
-		]);
+		await insertFact(db, {
+			universeId: u.id,
+			entityId: aldric.id,
+			statement: 'Aldric drinks at the Gilded Rat.',
+			sourceRevisionId: rev.id,
+			spanStart: 0,
+			spanEnd: 28,
+			authorKind: 'human'
+		});
+		await insertFact(db, {
+			universeId: u.id,
+			entityId: aldric.id,
+			statement: 'Nobody asks Aldric to leave.',
+			sourceRevisionId: rev.id,
+			spanStart: 29,
+			spanEnd: body.length,
+			authorKind: 'ai_accepted'
+		});
 
 		const page = await entityBrowserPage(db, u.id, { sort: 'name', direction: 'asc' });
 		const byName = new Map(page.rows.map((row) => [row.name, row]));

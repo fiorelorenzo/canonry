@@ -8,8 +8,8 @@
  * to a few hundred rows, not the kind of scale that needs a bounded query; if that stops
  * being true, this is the file to add a real mention/embedding index in front of.
  */
-import { eq, type Db } from '@canonry/db';
-import { entity, entityKind, relation, relationType } from '@canonry/db/schema';
+import { and, eq, isNotNull, type Db } from '@canonry/db';
+import { claim, entity, entityKind, relationType } from '@canonry/db/schema';
 import type { CandidateGraph } from './candidates.js';
 
 export async function loadCandidateGraph(db: Db, universeId: string): Promise<CandidateGraph> {
@@ -28,20 +28,37 @@ export async function loadCandidateGraph(db: Db, universeId: string): Promise<Ca
 			.where(eq(entity.universeId, universeId)),
 		db
 			.select({
-				fromId: relation.fromEntityId,
-				toId: relation.toEntityId,
+				fromId: claim.subjectEntityId,
+				toId: claim.objectEntityId,
 				// Decision L1, #195: identity, not the display word - candidates.ts and
 				// everything downstream of it (propagate.ts, reject-signal.ts) compares this
 				// against other keys, never against a label a translated UI might show.
 				key: relationType.key
 			})
-			.from(relation)
-			.innerJoin(relationType, eq(relationType.id, relation.relationTypeId))
-			.where(eq(relation.universeId, universeId))
+			.from(claim)
+			.innerJoin(relationType, eq(relationType.id, claim.predicateId))
+			.where(
+				and(
+					eq(claim.universeId, universeId),
+					eq(claim.status, 'active'),
+					isNotNull(claim.objectEntityId)
+				)
+			)
 	]);
+
+	// Two sources for one edge are one edge to the graph the candidates are scored on: a
+	// duplicate would count the same neighbour twice.
+	const seen = new Set<string>();
+	const relations = relationRows.flatMap((row) => {
+		if (row.toId === null) return [];
+		const identity = `${row.key}|${row.fromId}|${row.toId}`;
+		if (seen.has(identity)) return [];
+		seen.add(identity);
+		return [{ fromId: row.fromId, toId: row.toId, key: row.key }];
+	});
 
 	return {
 		entities: entityRows,
-		relations: relationRows
+		relations
 	};
 }

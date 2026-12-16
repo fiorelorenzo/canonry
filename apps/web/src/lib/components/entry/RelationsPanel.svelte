@@ -3,7 +3,8 @@
 	 * B1 = C's Relations tab, B3 = A's placement (relations live in the margin). What this
 	 * wave does *not* build: B3's one-click confirm over an inferred relation, because a
 	 * relation only arrives "inferred" through propagation (#47), which does not exist yet.
-	 * Every row here is already a confirmed `relation` row (`relationsFor`, #16); once
+	 * Every row here is already an active claim whose object is an entry (`relationsFor`, #16; a
+	 * relation is that, since LOR-1233), one row however many sources say it; once
 	 * propagation lands, a pending row belongs in this same panel, not a new one.
 	 */
 	import { resolve } from '$app/paths';

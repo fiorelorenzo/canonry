@@ -56,7 +56,9 @@ export const RELATION_TYPE_CATALOGUE: Record<Locale, Record<string, RelationType
 		owns: { label: 'owns', inverseLabel: 'owned by' },
 		appointed: { label: 'appointed', inverseLabel: 'appointed by' },
 		part_of: { label: 'part of', inverseLabel: 'contains' },
-		protects: { label: 'protects', inverseLabel: 'protected by' }
+		protects: { label: 'protects', inverseLabel: 'protected by' },
+		// LOR-1233: the one shipped predicate that takes a value, which a fact became.
+		statement: { label: 'statement', inverseLabel: 'statement' }
 	},
 	it: {
 		commands: { label: 'comanda', inverseLabel: 'comandato da' },
@@ -68,7 +70,8 @@ export const RELATION_TYPE_CATALOGUE: Record<Locale, Record<string, RelationType
 		owns: { label: 'possiede', inverseLabel: 'posseduto da' },
 		appointed: { label: 'nomina', inverseLabel: 'nominato da' },
 		part_of: { label: 'parte di', inverseLabel: 'contiene' },
-		protects: { label: 'protegge', inverseLabel: 'protetto da' }
+		protects: { label: 'protegge', inverseLabel: 'protetto da' },
+		statement: { label: 'affermazione', inverseLabel: 'affermazione' }
 	}
 };
 

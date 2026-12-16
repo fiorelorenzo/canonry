@@ -2778,6 +2778,9 @@ export interface Messages {
 				countWarningZero: (fromLabel: string, intoLabel: string) => string;
 				sameTypeError: string;
 				notOwnedError: string;
+				/** LOR-1233: a claim has to satisfy the type it lands on, so a merge onto a narrower
+				 * type is refused and nothing moves. */
+				notAdmittedError: (count: number, intoLabel: string) => string;
 				needsTwoTypesNotice: string;
 				submit: string;
 				movedToast: (count: number, intoLabel: string) => string;

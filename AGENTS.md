@@ -410,6 +410,19 @@ written until it commits: a later migration in the same run must not use `propos
 `manual` (the same test pins the error), so one that needs it has to be written to run after the
 first has been deployed, or not use the value.
 
+**Moving data between tables in a migration (LOR-1233).** `drizzle-kit generate` stops on a
+rename prompt whenever one table goes and another comes, and `drizzle-kit/api`'s
+`generateMigration` prompts the same way; what does not prompt is `generateDrizzleJson(schema,
+prevId)`, which gives the snapshot alone (write the SQL by hand, keep the journal's `when`
+ahead of the last entry, and put `id` and `prevId` first as the other snapshots do). Three
+more: a scratch table the migration needs across statements is a real table dropped at the end,
+not `ON COMMIT DROP`, because the migration test runs one statement at a time in autocommit and the
+temp table is gone before the next one; plpgsql ends an `IF` condition at the first `THEN`, so a
+`CASE ... THEN` inside one has to be computed into a variable first (the error is a syntax error at
+create time, position and all); and a trigger that checks a new table is created after the
+`INSERT ... SELECT` that fills it, so the rows a migration moves are not judged by rules they
+predate (`0003` does, and `migration-claims.test.ts` pins a relation the new rule would refuse).
+
 **The chain starts at `0000_baseline` (LOR-1224).** The first 58 migrations (0000 to 0057) were
 squashed into one file that holds the schema and the seed rows they left behind, and the next
 one generated is `0001`. A database that recorded the old chain cannot take it: `runMigrations`

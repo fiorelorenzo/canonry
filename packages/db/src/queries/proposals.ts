@@ -21,7 +21,8 @@ import type {
 import type { EntityKindKey } from '../schema/entity-kind.js';
 import { operationPrice } from '../schema/prices.js';
 import { proposal, proposalPlan } from '../schema/proposal.js';
-import { relation, relationType } from '../schema/relation.js';
+import { claim } from '../schema/claim.js';
+import { relationType } from '../schema/relation.js';
 import { revision } from '../schema/revision.js';
 
 export type ProposalRow = typeof proposal.$inferSelect;
@@ -1162,21 +1163,27 @@ async function acceptProposalTx(db: Db, input: AcceptProposalInput): Promise<Pro
 					effective.key
 				);
 			}
-			await tx.insert(relation).values({
+			// LOR-1233: the accept writes a claim, and says where it came from: the proposal the
+			// GM just accepted (guardrail 3 reads its evidence there), `import` when an import
+			// job wrote it and `proposal` otherwise. The claim's own trigger checks the type's
+			// domain and range once more, for any writer.
+			await tx.insert(claim).values({
 				universeId: existing.universeId,
-				relationTypeId: writeTypeId,
-				fromEntityId: existing.targetEntityId,
-				toEntityId: existing.relatedEntityId,
+				subjectEntityId: existing.targetEntityId,
+				predicateId: writeTypeId,
+				objectEntityId: existing.relatedEntityId,
+				sourceKind: existing.trigger === 'import' ? 'import' : 'proposal',
+				proposalId: existing.id,
 				authorKind: 'ai_accepted'
 			});
 			if (writeTypeId !== existing.relationTypeId) {
-				// The proposal records which type the relation was written with, because
-				// `undoAcceptedProposal` deletes the relation by (type, from, to) read back off
-				// this row: without this, an undo of a fork-resolved accept would match nothing
-				// and leave the relation behind. It is the same relation in the same words - the
-				// fork carries the shipped type's own label - and `author_kind` on the relation
-				// row is untouched, so nothing about what a reader sees or what guardrail 2
-				// tracks changes with it.
+				// The proposal records which type the claim was written with, because
+				// `undoAcceptedProposal` falls back to (type, from, to) read back off this row
+				// for a claim that migrated in without its proposal: without this, an undo of a
+				// fork-resolved accept could match nothing and leave the claim behind. It is the
+				// same relationship in the same words - the fork carries the shipped type's own
+				// label - and `author_kind` on the claim is untouched, so nothing about what a
+				// reader sees or what guardrail 2 tracks changes with it.
 				await tx
 					.update(proposal)
 					.set({ relationTypeId: writeTypeId })
@@ -1393,7 +1400,7 @@ export interface UndoAcceptedProposalInput {
  * the `ai_accepted` one (found via `historyFor`'s ordering - the accepted revision itself
  * carries no `parentRevisionId` to read that from directly) and deletes that revision; for
  * `create`/`draft_entity`, deletes the entity the accept created outright, cascading its
- * one revision; for `relation`, deletes the relation row. Always flips the proposal back to
+ * one revision; for `relation`, deletes the claim it wrote. Always flips the proposal back to
  * `pending` with its decision cleared, so it re-enters the queue exactly where it left it. */
 export async function undoAcceptedProposal(
 	db: Db,
@@ -1463,15 +1470,27 @@ export async function undoAcceptedProposal(
 					`accepted 'relation' proposal "${existing.id}" is missing relationTypeId, targetEntityId or relatedEntityId`
 				);
 			}
-			await tx
-				.delete(relation)
-				.where(
-					and(
-						eq(relation.relationTypeId, existing.relationTypeId),
-						eq(relation.fromEntityId, existing.targetEntityId),
-						eq(relation.toEntityId, existing.relatedEntityId)
-					)
-				);
+			// The claim this accept wrote is the one that names this proposal. A claim that
+			// migrated from a `relation` (LOR-1233) names the newest accepted proposal that
+			// matched it, so an older duplicate's undo finds nothing by id and falls back to the
+			// triple, which only ever removes an AI-accepted claim that no proposal owns.
+			const removed = await tx
+				.delete(claim)
+				.where(eq(claim.proposalId, existing.id))
+				.returning({ id: claim.id });
+			if (removed.length === 0) {
+				await tx
+					.delete(claim)
+					.where(
+						and(
+							eq(claim.predicateId, existing.relationTypeId),
+							eq(claim.subjectEntityId, existing.targetEntityId),
+							eq(claim.objectEntityId, existing.relatedEntityId),
+							eq(claim.authorKind, 'ai_accepted'),
+							isNull(claim.proposalId)
+						)
+					);
+			}
 		} else {
 			throw new Error(`undoAcceptedProposal: unhandled proposal kind "${existing.kind}"`);
 		}

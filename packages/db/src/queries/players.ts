@@ -2,7 +2,7 @@
  * SPEC.md §4.4 and §10, decisions E5 = C and E7 = C. Two halves:
  *
  * Write: `revealEntityLive` / `queueEntityForSessionLog` / `confirmSessionLog` (and their
- * fact/relation siblings) are the two paths issue #82's own comment names - "the live tap
+ * claim siblings; LOR-1233 folded fact and relation into claim) are the two paths issue #82's own comment names - "the live tap
  * actually publish for what the GM taps during play, plus a one-tap confirmation from the
  * phone before leaving the table for the remainder" - both landing in the one `revelation`
  * table, `confirmed_at` recording which path a row took. A row with `confirmed_at` null is
@@ -24,7 +24,7 @@
  * `entity.body` here is the raw stored markdown, fences and all: stripping prose for players
  * is `apps/web/src/lib/server/players.ts`'s job, one layer up, because that is where the one
  * body a page renders passes through. A fact's `sourceExcerpt` cannot wait for that layer.
- * Its offsets index the body of `fact.source_revision_id`, a string no caller of this
+ * Its offsets index the body of `claim.source_revision_id`, a string no caller of this
  * function ever sees, so a caller has nothing to filter against and every caller would have
  * to remember to. #306: this file drops any revealed fact whose span is not wholly inside a
  * player-visible part of that source body, using `@canonry/lang`'s `isPlayerVisibleSpan` -
@@ -53,10 +53,10 @@ import { entityKind } from '../schema/entity-kind.js';
 import { entityKindIsUnder } from './entity-kinds.js';
 import type { EntityVisibility, MediaKind, RevelationKind } from '../schema/enums.js';
 import type { EntityKindKey } from '../schema/entity-kind.js';
-import { fact } from '../schema/fact.js';
+import { claim } from '../schema/claim.js';
 import { mediaAsset } from '../schema/media.js';
 import { revelation } from '../schema/players.js';
-import { relation, relationType, relationTypeLabel } from '../schema/relation.js';
+import { relationType, relationTypeLabel } from '../schema/relation.js';
 import { revision } from '../schema/revision.js';
 
 // -----------------------------------------------------------------------------------------
@@ -68,8 +68,7 @@ export interface RevelationRow {
 	universeId: string;
 	kind: RevelationKind;
 	entityId: string | null;
-	factId: string | null;
-	relationId: string | null;
+	claimId: string | null;
 	sessionEntityId: string | null;
 	confirmedAt: Date | null;
 	confirmedBy: string | null;
@@ -85,30 +84,24 @@ interface RevealTarget {
 }
 
 export type RevealEntityInput = RevealTarget & { entityId: string };
-export type RevealFactInput = RevealTarget & { factId: string };
-export type RevealRelationInput = RevealTarget & { relationId: string };
+export type RevealClaimInput = RevealTarget & { claimId: string };
 
 interface WriteRow {
 	universeId: string;
 	kind: RevelationKind;
 	entityId: string | null;
-	factId: string | null;
-	relationId: string | null;
+	claimId: string | null;
 	sessionEntityId: string;
 	confirmedBy: string | null;
 	note: string;
 }
 
-function toRow(
-	kind: RevelationKind,
-	target: RevealEntityInput | RevealFactInput | RevealRelationInput
-): WriteRow {
+function toRow(kind: RevelationKind, target: RevealEntityInput | RevealClaimInput): WriteRow {
 	return {
 		universeId: target.universeId,
 		kind,
 		entityId: 'entityId' in target ? target.entityId : null,
-		factId: 'factId' in target ? target.factId : null,
-		relationId: 'relationId' in target ? target.relationId : null,
+		claimId: 'claimId' in target ? target.claimId : null,
 		sessionEntityId: target.sessionEntityId,
 		confirmedBy: target.confirmedBy ?? null,
 		note: target.note ?? ''
@@ -148,18 +141,10 @@ export async function revealEntityLive(db: Db, input: RevealEntityInput): Promis
 	]);
 }
 
-export async function revealFactLive(db: Db, input: RevealFactInput): Promise<RevelationRow> {
-	return revealLiveRow(db, toRow('fact', input), [revelation.factId, revelation.sessionEntityId]);
-}
-
-export async function revealRelationLive(
-	db: Db,
-	input: RevealRelationInput
-): Promise<RevelationRow> {
-	return revealLiveRow(db, toRow('relation', input), [
-		revelation.relationId,
-		revelation.sessionEntityId
-	]);
+/** A fact or a relation, both of which are claims. What a player then reads it as is the
+ * claim's own object: an entry is a relation, a value is a fact. */
+export async function revealClaimLive(db: Db, input: RevealClaimInput): Promise<RevelationRow> {
+	return revealLiveRow(db, toRow('claim', input), [revelation.claimId, revelation.sessionEntityId]);
 }
 
 /** Decision E5's log path: something came up at the table without a live tap, queued as a
@@ -178,15 +163,8 @@ export async function queueEntityForSessionLog(db: Db, input: RevealEntityInput)
 	await queueRow(db, toRow('entity', input));
 }
 
-export async function queueFactForSessionLog(db: Db, input: RevealFactInput): Promise<void> {
-	await queueRow(db, toRow('fact', input));
-}
-
-export async function queueRelationForSessionLog(
-	db: Db,
-	input: RevealRelationInput
-): Promise<void> {
-	await queueRow(db, toRow('relation', input));
+export async function queueClaimForSessionLog(db: Db, input: RevealClaimInput): Promise<void> {
+	await queueRow(db, toRow('claim', input));
 }
 
 /** The GM's one-tap confirmation "before leaving the table" (#82's comment): every row
@@ -440,38 +418,48 @@ export async function publicEntityBySlug(
 	// involved.
 	const factRows = await db
 		.select({
-			id: fact.id,
-			statement: fact.statement,
-			spanStart: fact.spanStart,
-			spanEnd: fact.spanEnd,
+			id: claim.id,
+			literal: claim.objectLiteral,
+			spanStart: claim.spanStart,
+			spanEnd: claim.spanEnd,
 			sourceBody: revision.body
 		})
-		.from(fact)
-		.innerJoin(revision, eq(revision.id, fact.sourceRevisionId))
+		.from(claim)
+		.innerJoin(revision, eq(revision.id, claim.sourceRevisionId))
 		.innerJoin(
 			revelation,
 			and(
-				eq(revelation.factId, fact.id),
-				eq(revelation.kind, 'fact'),
+				eq(revelation.claimId, claim.id),
+				eq(revelation.kind, 'claim'),
 				isNotNull(revelation.confirmedAt)
 			)
 		)
-		.where(eq(fact.entityId, row.id))
-		.orderBy(asc(fact.spanStart));
+		.where(
+			and(
+				eq(claim.subjectEntityId, row.id),
+				eq(claim.status, 'active'),
+				isNotNull(claim.objectLiteral)
+			)
+		)
+		.orderBy(asc(claim.spanStart));
 
 	// Guardrail 6: withheld here, not by the caller. `sourceBody` never leaves this function,
 	// so no shape a route serialises can carry a fenced sentence even by accident.
-	const facts: PublicFactRow[] = factRows
-		.filter((factRow) =>
-			isPlayerVisibleSpan(factRow.sourceBody, factRow.spanStart, factRow.spanEnd)
-		)
-		.map((factRow) => ({
+	const facts: PublicFactRow[] = [];
+	for (const factRow of factRows) {
+		// A claim revealed in two sessions joins twice; it is one fact.
+		if (facts.some((known) => known.id === factRow.id)) continue;
+		const spanStart = factRow.spanStart ?? 0;
+		const spanEnd = factRow.spanEnd ?? 0;
+		if (!isPlayerVisibleSpan(factRow.sourceBody, spanStart, spanEnd)) continue;
+		facts.push({
 			id: factRow.id,
-			statement: factRow.statement,
-			spanStart: factRow.spanStart,
-			spanEnd: factRow.spanEnd,
-			sourceExcerpt: factRow.sourceBody.slice(factRow.spanStart, factRow.spanEnd)
-		}));
+			statement: String(factRow.literal?.value ?? ''),
+			spanStart,
+			spanEnd,
+			sourceExcerpt: factRow.sourceBody.slice(spanStart, spanEnd)
+		});
+	}
 
 	const otherRevealedAt = sql<Date | null>`(
 		select max(inner_rev.confirmed_at) from revelation inner_rev
@@ -479,8 +467,8 @@ export async function publicEntityBySlug(
 			and inner_rev.kind = 'entity'
 			and inner_rev.confirmed_at is not null
 	)`;
-	const ownLabel = sql`case when ${relation.fromEntityId} = ${row.id} then ${relationType.label} else ${relationType.inverseLabel} end`;
-	const translatedLabel = sql`case when ${relation.fromEntityId} = ${row.id} then ${relationTypeLabel.label} else ${relationTypeLabel.inverseLabel} end`;
+	const ownLabel = sql`case when ${claim.subjectEntityId} = ${row.id} then ${relationType.label} else ${relationType.inverseLabel} end`;
+	const translatedLabel = sql`case when ${claim.subjectEntityId} = ${row.id} then ${relationTypeLabel.label} else ${relationTypeLabel.inverseLabel} end`;
 	const relationLabel =
 		locale === undefined
 			? sql<string>`${ownLabel}`
@@ -491,7 +479,7 @@ export async function publicEntityBySlug(
 			label: relationLabel,
 			direction: sql<
 				'from' | 'to'
-			>`case when ${relation.fromEntityId} = ${row.id} then 'from' else 'to' end`,
+			>`case when ${claim.subjectEntityId} = ${row.id} then 'from' else 'to' end`,
 			other: {
 				id: otherEntity.id,
 				name: otherEntity.name,
@@ -501,19 +489,19 @@ export async function publicEntityBySlug(
 			},
 			otherRevealedAt
 		})
-		.from(relation)
-		.innerJoin(relationType, eq(relationType.id, relation.relationTypeId))
+		.from(claim)
+		.innerJoin(relationType, eq(relationType.id, claim.predicateId))
 		.innerJoin(
 			revelation,
 			and(
-				eq(revelation.relationId, relation.id),
-				eq(revelation.kind, 'relation'),
+				eq(revelation.claimId, claim.id),
+				eq(revelation.kind, 'claim'),
 				isNotNull(revelation.confirmedAt)
 			)
 		)
 		.innerJoin(
 			otherEntity,
-			sql`${otherEntity.id} = case when ${relation.fromEntityId} = ${row.id} then ${relation.toEntityId} else ${relation.fromEntityId} end`
+			sql`${otherEntity.id} = case when ${claim.subjectEntityId} = ${row.id} then ${claim.objectEntityId} else ${claim.subjectEntityId} end`
 		)
 		.innerJoin(otherEntityKind, eq(otherEntityKind.id, otherEntity.kindId))
 		.$dynamic();
@@ -526,14 +514,25 @@ export async function publicEntityBySlug(
 			)
 		);
 	}
-	const relationRows = await relationQuery
+	const relationRowsAll = await relationQuery
 		.where(
 			and(
-				or(eq(relation.fromEntityId, row.id), eq(relation.toEntityId, row.id)),
+				eq(claim.status, 'active'),
+				isNotNull(claim.objectEntityId),
+				or(eq(claim.subjectEntityId, row.id), eq(claim.objectEntityId, row.id)),
 				ne(otherEntity.visibility, 'gm_only')
 			)
 		)
 		.orderBy(asc(otherEntity.name));
+	// Two revealed claims that say the same edge (two sources, or one claim revealed in two
+	// sessions) are one relationship to a player.
+	const seenRelations = new Set<string>();
+	const relationRows = relationRowsAll.filter((r) => {
+		const identity = `${r.key}|${r.direction}|${r.other.id}`;
+		if (seenRelations.has(identity)) return false;
+		seenRelations.add(identity);
+		return true;
+	});
 
 	const imageRows = await db
 		.select({ id: mediaAsset.id, kind: mediaAsset.kind })
@@ -670,7 +669,10 @@ export interface DiaryRelationParty extends DiaryEntryRef {
  * unrevealed entity's fact could cause that an unrevealed entity's own row never can (a
  * `kind: 'fact'` revelation does not imply a `kind: 'entity'` one - see this file's own
  * comment on `revelationLogForUniverse`'s fact branch). A `'relation'` row is kept even
- * where one party is still a gap, but dropped outright where either party is `gm_only`. */
+ * where one party is still a gap, but dropped outright where either party is `gm_only`.
+ * LOR-1233: `kind` is how a player reads the thing, not a revelation kind (those are `entity`
+ * and `claim` now): a `'fact'` is a revealed claim whose object is a value, a `'relation'` one
+ * whose object is an entry. */
 export type DiaryRevelation =
 	| { id: string; kind: 'entity'; confirmedAt: Date; label: string; entity: DiaryEntryRef }
 	| { id: string; kind: 'fact'; confirmedAt: Date; label: string; entity: DiaryEntryRef }
@@ -802,21 +804,23 @@ export async function publicSessionDiary(
 			id: revelation.id,
 			sessionId: revelation.sessionEntityId,
 			confirmedAt: revelation.confirmedAt,
-			statement: fact.statement,
-			spanStart: fact.spanStart,
-			spanEnd: fact.spanEnd,
+			literal: claim.objectLiteral,
+			spanStart: claim.spanStart,
+			spanEnd: claim.spanEnd,
 			sourceBody: revision.body,
 			slug: diaryFactEntity.slug,
 			name: diaryFactEntity.name
 		})
 		.from(revelation)
-		.innerJoin(fact, eq(fact.id, revelation.factId))
-		.innerJoin(revision, eq(revision.id, fact.sourceRevisionId))
-		.innerJoin(diaryFactEntity, eq(diaryFactEntity.id, fact.entityId))
+		.innerJoin(claim, eq(claim.id, revelation.claimId))
+		.innerJoin(revision, eq(revision.id, claim.sourceRevisionId))
+		.innerJoin(diaryFactEntity, eq(diaryFactEntity.id, claim.subjectEntityId))
 		.where(
 			and(
 				eq(revelation.universeId, universeId),
-				eq(revelation.kind, 'fact'),
+				eq(revelation.kind, 'claim'),
+				eq(claim.status, 'active'),
+				isNotNull(claim.objectLiteral),
 				isNotNull(revelation.confirmedAt),
 				inArray(revelation.sessionEntityId, sessionIds),
 				ne(diaryFactEntity.visibility, GM_ONLY_VISIBILITY),
@@ -832,7 +836,7 @@ export async function publicSessionDiary(
 	// fenced sentence never leaves this function, so `sourceBody` is never carried into
 	// `factChildRows` below.
 	const factChildRows = factChildRowsRaw.filter((row) =>
-		isPlayerVisibleSpan(row.sourceBody, row.spanStart, row.spanEnd)
+		isPlayerVisibleSpan(row.sourceBody, row.spanStart ?? 0, row.spanEnd ?? 0)
 	);
 
 	const relationLabel =
@@ -868,10 +872,10 @@ export async function publicSessionDiary(
 			relationLabel
 		})
 		.from(revelation)
-		.innerJoin(relation, eq(relation.id, revelation.relationId))
-		.innerJoin(relationType, eq(relationType.id, relation.relationTypeId))
-		.innerJoin(diaryRelFrom, eq(diaryRelFrom.id, relation.fromEntityId))
-		.innerJoin(diaryRelTo, eq(diaryRelTo.id, relation.toEntityId))
+		.innerJoin(claim, eq(claim.id, revelation.claimId))
+		.innerJoin(relationType, eq(relationType.id, claim.predicateId))
+		.innerJoin(diaryRelFrom, eq(diaryRelFrom.id, claim.subjectEntityId))
+		.innerJoin(diaryRelTo, eq(diaryRelTo.id, claim.objectEntityId))
 		.$dynamic();
 	if (locale !== undefined) {
 		relationQuery = relationQuery.leftJoin(
@@ -885,7 +889,9 @@ export async function publicSessionDiary(
 	const relationChildRows = await relationQuery.where(
 		and(
 			eq(revelation.universeId, universeId),
-			eq(revelation.kind, 'relation'),
+			eq(revelation.kind, 'claim'),
+			eq(claim.status, 'active'),
+			isNotNull(claim.objectEntityId),
 			isNotNull(revelation.confirmedAt),
 			inArray(revelation.sessionEntityId, sessionIds),
 			ne(diaryRelFrom.visibility, GM_ONLY_VISIBILITY),
@@ -930,7 +936,7 @@ export async function publicSessionDiary(
 			id: row.id,
 			kind: 'fact',
 			confirmedAt: row.confirmedAt,
-			label: row.statement,
+			label: String(row.literal?.value ?? ''),
 			entity: { slug: row.slug, name: row.name }
 		});
 	}
@@ -1082,18 +1088,20 @@ export async function revelationLogForUniverse(
 			confirmedAt: revelation.confirmedAt,
 			sessionId: revelationLogSession.id,
 			sessionName: revelationLogSession.name,
-			label: fact.statement,
+			literal: claim.objectLiteral,
 			entitySlug: entity.slug,
 			entityName: entity.name
 		})
 		.from(revelation)
-		.innerJoin(fact, eq(fact.id, revelation.factId))
-		.innerJoin(entity, eq(entity.id, fact.entityId))
+		.innerJoin(claim, eq(claim.id, revelation.claimId))
+		.innerJoin(entity, eq(entity.id, claim.subjectEntityId))
 		.leftJoin(revelationLogSession, eq(revelationLogSession.id, revelation.sessionEntityId))
 		.where(
 			and(
 				eq(revelation.universeId, universeId),
-				eq(revelation.kind, 'fact'),
+				eq(revelation.kind, 'claim'),
+				eq(claim.status, 'active'),
+				isNotNull(claim.objectLiteral),
 				isNotNull(revelation.confirmedAt)
 			)
 		)
@@ -1117,10 +1125,10 @@ export async function revelationLogForUniverse(
 			relationLabel
 		})
 		.from(revelation)
-		.innerJoin(relation, eq(relation.id, revelation.relationId))
-		.innerJoin(relationType, eq(relationType.id, relation.relationTypeId))
-		.innerJoin(revelationLogFromEntity, eq(revelationLogFromEntity.id, relation.fromEntityId))
-		.innerJoin(revelationLogToEntity, eq(revelationLogToEntity.id, relation.toEntityId))
+		.innerJoin(claim, eq(claim.id, revelation.claimId))
+		.innerJoin(relationType, eq(relationType.id, claim.predicateId))
+		.innerJoin(revelationLogFromEntity, eq(revelationLogFromEntity.id, claim.subjectEntityId))
+		.innerJoin(revelationLogToEntity, eq(revelationLogToEntity.id, claim.objectEntityId))
 		.leftJoin(revelationLogSession, eq(revelationLogSession.id, revelation.sessionEntityId))
 		.$dynamic();
 	if (locale !== undefined) {
@@ -1136,7 +1144,9 @@ export async function revelationLogForUniverse(
 		.where(
 			and(
 				eq(revelation.universeId, universeId),
-				eq(revelation.kind, 'relation'),
+				eq(revelation.kind, 'claim'),
+				eq(claim.status, 'active'),
+				isNotNull(claim.objectEntityId),
 				isNotNull(revelation.confirmedAt)
 			)
 		)
@@ -1168,7 +1178,7 @@ export async function revelationLogForUniverse(
 							confirmedAt: row.confirmedAt,
 							sessionId: row.sessionId,
 							sessionName: row.sessionName,
-							label: row.label,
+							label: String(row.literal?.value ?? ''),
 							entity: { slug: row.entitySlug, name: row.entityName }
 						}
 					]

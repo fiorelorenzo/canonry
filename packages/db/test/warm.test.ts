@@ -17,7 +17,8 @@ import {
 	staleArtifacts
 } from '../src/index.js';
 import { entity } from '../src/schema/entity.js';
-import { relation, relationType } from '../src/schema/relation.js';
+import { claim } from '../src/schema/claim.js';
+import { relationType } from '../src/schema/relation.js';
 import { revision } from '../src/schema/revision.js';
 import { sessionContext, warmArtifact } from '../src/schema/table.js';
 import { expectConstraintViolation, insertHomebrewUniverse, testDb, unique } from './helpers.js';
@@ -69,11 +70,12 @@ describe('warm queries', () => {
 			.where(eq(relationType.label, label))
 			.limit(1);
 		if (!type) throw new Error(`no shipped relation type "${label}"`);
-		await db.insert(relation).values({
+		await db.insert(claim).values({
 			universeId,
-			relationTypeId: type.id,
-			fromEntityId,
-			toEntityId,
+			predicateId: type.id,
+			subjectEntityId: fromEntityId,
+			objectEntityId: toEntityId,
+			sourceKind: 'gm',
 			authorKind: 'human'
 		});
 	}

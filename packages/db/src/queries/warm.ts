@@ -11,7 +11,8 @@ import { entity } from '../schema/entity.js';
 import { entityKind } from '../schema/entity-kind.js';
 import type { WarmArtifactKind } from '../schema/enums.js';
 import type { EntityKindKey } from '../schema/entity-kind.js';
-import { relation, relationType } from '../schema/relation.js';
+import { claim } from '../schema/claim.js';
+import { relationType } from '../schema/relation.js';
 import { revision } from '../schema/revision.js';
 import { sessionContext, warmArtifact } from '../schema/table.js';
 
@@ -252,7 +253,7 @@ export interface PinnedNeighbor {
 }
 
 /** SPEC §8's instant lane: "pins the main characters of that place (a 2-hop graph query,
- * instant lane)". One round trip - a recursive CTE walks `relation` in either direction up
+ * instant lane)". One round trip - a recursive CTE walks the claims between entries (a relation is an active claim whose object is an entry) in either direction up
  * to `hops` steps from `placeEntityId`, then joins `entity` and `relation_type` once for
  * the whole result. `hopDistance` is the *shortest* path length to each neighbor (a node
  * reachable both at hop 1 and hop 2 is reported once, at hop 1), and `via` names the edge
@@ -279,13 +280,13 @@ export async function pinnedNeighbors(
 				null::uuid as relation_id, null::uuid as via_entity_id
 			union all
 			select
-				case when r.from_entity_id = ring.entity_id then r.to_entity_id else r.from_entity_id end,
+				case when r.subject_entity_id = ring.entity_id then r.object_entity_id else r.subject_entity_id end,
 				ring.depth + 1,
 				r.id,
 				ring.entity_id
-			from ${relation} r
-			join ring on r.from_entity_id = ring.entity_id or r.to_entity_id = ring.entity_id
-			where ring.depth < ${hops}
+			from ${claim} r
+			join ring on r.subject_entity_id = ring.entity_id or r.object_entity_id = ring.entity_id
+			where ring.depth < ${hops} and r.status = 'active' and r.object_entity_id is not null
 		),
 		nearest as (
 			select distinct on (entity_id) entity_id, depth, relation_id, via_entity_id
@@ -296,13 +297,13 @@ export async function pinnedNeighbors(
 		select
 			e.id as entity_id, e.name, k.key as type, e.slug,
 			nearest.depth as hop_distance,
-			case when r.from_entity_id = nearest.via_entity_id then rt.label else rt.inverse_label end as relation_label,
+			case when r.subject_entity_id = nearest.via_entity_id then rt.label else rt.inverse_label end as relation_label,
 			via.id as via_entity_id, via.name as via_entity_name
 		from nearest
 		join ${entity} e on e.id = nearest.entity_id
 		join ${entityKind} k on k.id = e.kind_id
-		left join ${relation} r on r.id = nearest.relation_id
-		left join ${relationType} rt on rt.id = r.relation_type_id
+		left join ${claim} r on r.id = nearest.relation_id
+		left join ${relationType} rt on rt.id = r.predicate_id
 		left join ${entity} via on via.id = nearest.via_entity_id
 		order by nearest.depth asc, e.name asc
 	`);
