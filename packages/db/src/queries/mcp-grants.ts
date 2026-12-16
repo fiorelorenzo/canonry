@@ -119,11 +119,11 @@ export interface LiveMcpGrant {
 /**
  * What `clientId` can reach on behalf of `userId` right now: the grant rows that still
  * point at a universe the user owns, with the scopes recorded on each. A row whose
- * universe is no longer theirs is not returned, and is not deleted either: giving the world
- * back would bring the access with it, which is a thing the owner should have to say again.
- * The stored consent is what lets Better Auth skip the consent page, so a caller that sees a
- * token with no live grants must clear it (`revokeMcpGrants`), and the next authorization
- * then starts from the consent page; `replaceMcpGrants` drops the stale row.
+ * universe is no longer theirs is not returned, and this read does not delete it. When none
+ * of a client's rows is live, `resolveMcpPrincipal` calls `revokeMcpGrants`, which deletes all
+ * the user's rows for that client along with the stored consent (what lets Better Auth skip
+ * the consent page) and the refresh tokens, so the next authorization starts from the consent
+ * page. While some row is live, a stale one stays until `replaceMcpGrants` replaces them.
  */
 export async function liveMcpGrants(
 	db: Db,

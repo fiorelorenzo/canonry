@@ -78,8 +78,8 @@
 	<h2>Connected assistants</h2>
 	<p>
 		An AI assistant you connect to Canonry over MCP sees only the universes and permissions you tick
-		on the consent page, and the connection can be withdrawn, which takes effect on its next request
-		(the settings screen for doing so is still to come).
+		on the consent page. Disconnecting an assistant is not yet possible from the app; it will be
+		from settings once that screen ships, and it will take effect on the assistant's next request.
 	</p>
 
 	<h2>Mail</h2>
