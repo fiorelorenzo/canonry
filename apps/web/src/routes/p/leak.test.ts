@@ -34,19 +34,20 @@ import {
 	createEntity,
 	createEntityKind,
 	revealEntityLive,
-	revealFactLive,
+	revealClaimLive,
 	setEntityCover,
-	type Db
+	type Db,
+	and,
+	isNull
 } from '@canonry/db';
 import {
 	entity,
-	fact,
 	mediaAsset,
-	relation,
 	relationType,
 	revision,
 	universe,
-	user
+	user,
+	claim
 } from '@canonry/db/schema';
 import type { PlayerDiaryData, PublicEntityPageData, PublicUniverse } from '#lib/server/players.ts';
 import type { MentionPreviewData } from '#lib/mentionPreview.ts';
@@ -134,6 +135,43 @@ function assertNoLeak(payload: unknown): void {
 	for (const needle of BANNED_NEEDLES) {
 		expect(json, `leaked "${needle}" into a public payload`).not.toContain(needle);
 	}
+}
+
+/** LOR-1233: a fact is a `statement` claim read from a span of a revision. */
+async function insertFacts(
+	conn: Db,
+	rows: Array<{
+		universeId: string;
+		entityId: string;
+		statement: string;
+		sourceRevisionId: string;
+		spanStart: number;
+		spanEnd: number;
+		authorKind: 'human' | 'ai_accepted';
+	}>
+) {
+	const [statement] = await conn
+		.select({ id: relationType.id })
+		.from(relationType)
+		.where(and(isNull(relationType.universeId), eq(relationType.key, 'statement')))
+		.limit(1);
+	if (!statement) throw new Error('the shipped statement predicate is missing');
+	return conn
+		.insert(claim)
+		.values(
+			rows.map((row) => ({
+				universeId: row.universeId,
+				subjectEntityId: row.entityId,
+				predicateId: statement.id,
+				objectLiteral: { value: row.statement },
+				sourceKind: 'reading' as const,
+				sourceRevisionId: row.sourceRevisionId,
+				spanStart: row.spanStart,
+				spanEnd: row.spanEnd,
+				authorKind: row.authorKind
+			}))
+		)
+		.returning({ id: claim.id });
 }
 
 describe('players wiki: leak test (#85)', () => {
@@ -267,9 +305,8 @@ describe('players wiki: leak test (#85)', () => {
 			})
 			.returning();
 		if (!rev) throw new Error('revision insert failed');
-		const [revealedFact] = await db
-			.insert(fact)
-			.values({
+		const [revealedFact] = await insertFacts(db, [
+			{
 				universeId: uni.id,
 				entityId: revealed.id,
 				statement: 'The Ashen Ledger lends at knife point.',
@@ -277,11 +314,10 @@ describe('players wiki: leak test (#85)', () => {
 				spanStart: 0,
 				spanEnd: 10,
 				authorKind: 'human'
-			})
-			.returning();
-		const [unrevealedFact] = await db
-			.insert(fact)
-			.values({
+			}
+		]);
+		const [unrevealedFact] = await insertFacts(db, [
+			{
 				universeId: uni.id,
 				entityId: revealed.id,
 				statement: UNREVEALED_FACT_STATEMENT,
@@ -289,8 +325,8 @@ describe('players wiki: leak test (#85)', () => {
 				spanStart: 0,
 				spanEnd: 10,
 				authorKind: 'human'
-			})
-			.returning();
+			}
+		]);
 		// #306. A span is a pair of offsets into `body` above and knows nothing about what it
 		// landed in, so these are the three shapes that used to publish fenced text: inside
 		// the secret, inside the GM note, and straddling the opening marker. Their statements
@@ -299,38 +335,35 @@ describe('players wiki: leak test (#85)', () => {
 		const secretStart = body.indexOf(SECRET_TEXT);
 		const gmnoteStart = body.indexOf(GMNOTE_TEXT);
 		if (secretStart < 0 || gmnoteStart < 0) throw new Error('fixture body lost its fences');
-		const fencedFacts = await db
-			.insert(fact)
-			.values([
-				{
-					universeId: uni.id,
-					entityId: revealed.id,
-					statement: SECRET_TEXT,
-					sourceRevisionId: rev.id,
-					spanStart: secretStart,
-					spanEnd: secretStart + SECRET_TEXT.length,
-					authorKind: 'human'
-				},
-				{
-					universeId: uni.id,
-					entityId: revealed.id,
-					statement: GMNOTE_TEXT,
-					sourceRevisionId: rev.id,
-					spanStart: gmnoteStart,
-					spanEnd: gmnoteStart + GMNOTE_TEXT.length,
-					authorKind: 'human'
-				},
-				{
-					universeId: uni.id,
-					entityId: revealed.id,
-					statement: 'A fact whose evidence starts in public prose and ends in a secret.',
-					sourceRevisionId: rev.id,
-					spanStart: 0,
-					spanEnd: secretStart + SECRET_TEXT.length,
-					authorKind: 'human'
-				}
-			])
-			.returning({ id: fact.id });
+		const fencedFacts = await insertFacts(db, [
+			{
+				universeId: uni.id,
+				entityId: revealed.id,
+				statement: SECRET_TEXT,
+				sourceRevisionId: rev.id,
+				spanStart: secretStart,
+				spanEnd: secretStart + SECRET_TEXT.length,
+				authorKind: 'human'
+			},
+			{
+				universeId: uni.id,
+				entityId: revealed.id,
+				statement: GMNOTE_TEXT,
+				sourceRevisionId: rev.id,
+				spanStart: gmnoteStart,
+				spanEnd: gmnoteStart + GMNOTE_TEXT.length,
+				authorKind: 'human'
+			},
+			{
+				universeId: uni.id,
+				entityId: revealed.id,
+				statement: 'A fact whose evidence starts in public prose and ends in a secret.',
+				sourceRevisionId: rev.id,
+				spanStart: 0,
+				spanEnd: secretStart + SECRET_TEXT.length,
+				authorKind: 'human'
+			}
+		]);
 		if (!revealedFact || !unrevealedFact || fencedFacts.length !== 3)
 			throw new Error('fact insert failed');
 		fencedFactIds = fencedFacts.map((f) => f.id);
@@ -350,9 +383,8 @@ describe('players wiki: leak test (#85)', () => {
 			})
 			.returning();
 		if (!undiscoveredRevision) throw new Error('undiscovered revision insert failed');
-		const [undiscoveredFact] = await db
-			.insert(fact)
-			.values({
+		const [undiscoveredFact] = await insertFacts(db, [
+			{
 				universeId: uni.id,
 				entityId: undiscovered.id,
 				statement: UNDISCOVERED_ENTITY_FACT_STATEMENT,
@@ -360,12 +392,12 @@ describe('players wiki: leak test (#85)', () => {
 				spanStart: 0,
 				spanEnd: 10,
 				authorKind: 'human'
-			})
-			.returning();
+			}
+		]);
 		if (!undiscoveredFact) throw new Error('undiscovered fact insert failed');
-		await revealFactLive(db, {
+		await revealClaimLive(db, {
 			universeId: uni.id,
-			factId: undiscoveredFact.id,
+			claimId: undiscoveredFact.id,
 			sessionEntityId: session.id
 		});
 
@@ -383,11 +415,12 @@ describe('players wiki: leak test (#85)', () => {
 			})
 			.returning();
 		if (!rt) throw new Error('relation type insert failed');
-		await db.insert(relation).values({
+		await db.insert(claim).values({
 			universeId: uni.id,
-			relationTypeId: rt.id,
-			fromEntityId: revealed.id,
-			toEntityId: gmOnly.id,
+			predicateId: rt.id,
+			subjectEntityId: revealed.id,
+			objectEntityId: gmOnly.id,
+			sourceKind: 'gm',
 			authorKind: 'human'
 		});
 
@@ -425,13 +458,17 @@ describe('players wiki: leak test (#85)', () => {
 			entityId: revealed.id,
 			sessionEntityId: session.id
 		});
-		await revealFactLive(db, {
+		await revealClaimLive(db, {
 			universeId: uni.id,
-			factId: revealedFact.id,
+			claimId: revealedFact.id,
 			sessionEntityId: session.id
 		});
 		for (const factId of fencedFactIds) {
-			await revealFactLive(db, { universeId: uni.id, factId, sessionEntityId: session.id });
+			await revealClaimLive(db, {
+				universeId: uni.id,
+				claimId: factId,
+				sessionEntityId: session.id
+			});
 		}
 		await revealEntityLive(db, {
 			universeId: uni.id,

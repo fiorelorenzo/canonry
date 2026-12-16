@@ -37,6 +37,7 @@ import {
 	RelationTypeInverseUnavailableError,
 	RelationTypeLabelConflictError,
 	RelationTypeLiteralRangeError,
+	RelationTypeMergeNotAdmittedError,
 	RelationTypeNotMergeableError,
 	RelationTypeNotOwnedError,
 	RelationTypeNotShippedError,
@@ -370,6 +371,13 @@ export const actions: Actions = {
 			// hand-built request; the answer is the same sentence as picking the same type twice.
 			if (err instanceof RelationTypeNotMergeableError) {
 				return fail(400, { action: 'merge' as const, error: t.merge.sameTypeError });
+			}
+			// LOR-1233: the claims that would move must satisfy the surviving type.
+			if (err instanceof RelationTypeMergeNotAdmittedError) {
+				return fail(409, {
+					action: 'merge' as const,
+					error: t.merge.notAdmittedError(err.claimCount, err.intoLabel)
+				});
 			}
 			throw err;
 		}

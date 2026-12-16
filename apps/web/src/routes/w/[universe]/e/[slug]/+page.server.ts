@@ -5,6 +5,7 @@ import {
 	latestEntityRevelation,
 	mediaAssetsForEntity,
 	priceOf,
+	factsForEntity,
 	relationsFor,
 	universeAccessBySlug,
 	type Db
@@ -66,24 +67,8 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		columns: { name: true, slug: true, aliases: true, visibility: true }
 	});
 
-	const entityFacts = await conn.query.fact.findMany({
-		where: (fact, { eq }) => eq(fact.entityId, current.id),
-		orderBy: (fact, { asc }) => asc(fact.spanStart)
-	});
-
-	// No `relations()` are declared between `fact` and `revision`, so the relational query
-	// API can't join them; fetch the handful of source revisions the facts point at and
-	// slice the excerpt in JS instead of asking Postgres for a `substring()`.
-	const revisionIds = [...new Set(entityFacts.map((f) => f.sourceRevisionId))];
-	const sourceRevisions = revisionIds.length
-		? await conn.query.revision.findMany({
-				where: (revision, { inArray }) => inArray(revision.id, revisionIds),
-				columns: { id: true, body: true }
-			})
-		: [];
-	const bodyByRevisionId = new Map(sourceRevisions.map((r) => [r.id, r.body]));
-
-	const facts = entityFacts.map((f) => ({
+	// LOR-1233: a fact is a claim whose object is a value, read with the sentence it came from.
+	const facts = (await factsForEntity(conn, current.id)).map((f) => ({
 		id: f.id,
 		statement: f.statement,
 		spanStart: f.spanStart,
@@ -91,9 +76,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		authorKind: f.authorKind,
 		// A quoted excerpt is read as prose, not rendered as markdown, so `[[Name]]` reduces
 		// to `Name` here; the stored span itself (used for the in-body highlight) is untouched.
-		sourceExcerpt: stripMentionSyntax(
-			(bodyByRevisionId.get(f.sourceRevisionId) ?? '').slice(f.spanStart, f.spanEnd)
-		)
+		sourceExcerpt: stripMentionSyntax(f.sourceExcerpt)
 	}));
 
 	const [

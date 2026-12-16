@@ -22,7 +22,7 @@ import {
 	importJob,
 	proposal,
 	proposalPlan,
-	relation,
+	claim,
 	relationType,
 	universe,
 	user
@@ -400,12 +400,12 @@ describe('/w/[universe]/import/[job]/review actions (#628): the accept-time admi
 
 		const written = await db
 			.select()
-			.from(relation)
+			.from(claim)
 			.where(
 				and(
-					eq(relation.relationTypeId, widenTypeId),
-					eq(relation.fromEntityId, fromEntityId),
-					eq(relation.toEntityId, toEntityId)
+					eq(claim.predicateId, widenTypeId),
+					eq(claim.subjectEntityId, fromEntityId),
+					eq(claim.objectEntityId, toEntityId)
 				)
 			);
 		expect(written).toHaveLength(1);
@@ -535,12 +535,12 @@ describe('/w/[universe]/import/[job]/review actions (#628): the accept-time admi
 
 		const written = await db
 			.select()
-			.from(relation)
+			.from(claim)
 			.where(
-				and(eq(relation.fromEntityId, shippedFromEntityId), eq(relation.toEntityId, fromEntityId))
+				and(eq(claim.subjectEntityId, shippedFromEntityId), eq(claim.objectEntityId, fromEntityId))
 			);
 		expect(written).toHaveLength(1);
 		// Written against the GM's own version, never against the shipped row.
-		expect(written[0]?.relationTypeId).toBe(fork.id);
+		expect(written[0]?.predicateId).toBe(fork.id);
 	});
 });

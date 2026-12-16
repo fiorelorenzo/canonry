@@ -19,7 +19,7 @@ import { closeDb, createDb, eq, type Db } from '@canonry/db';
 import {
 	entity,
 	proposal,
-	relation,
+	claim,
 	relationType,
 	universe,
 	user,
@@ -122,26 +122,29 @@ describe('POST .../table/context: every declared pin carries a warm status (#477
 			.returning({ id: relationType.id });
 		if (!relType) throw new Error('relation type insert did not return a row');
 
-		await db.insert(relation).values([
+		await db.insert(claim).values([
 			{
 				universeId,
-				relationTypeId: relType.id,
-				fromEntityId: warmNeighborId,
-				toEntityId: placeId,
+				predicateId: relType.id,
+				subjectEntityId: warmNeighborId,
+				objectEntityId: placeId,
+				sourceKind: 'gm',
 				authorKind: 'human'
 			},
 			{
 				universeId,
-				relationTypeId: relType.id,
-				fromEntityId: staleNeighborId,
-				toEntityId: placeId,
+				predicateId: relType.id,
+				subjectEntityId: staleNeighborId,
+				objectEntityId: placeId,
+				sourceKind: 'gm',
 				authorKind: 'human'
 			},
 			{
 				universeId,
-				relationTypeId: relType.id,
-				fromEntityId: coldNeighborId,
-				toEntityId: placeId,
+				predicateId: relType.id,
+				subjectEntityId: coldNeighborId,
+				objectEntityId: placeId,
+				sourceKind: 'gm',
 				authorKind: 'human'
 			}
 		]);
