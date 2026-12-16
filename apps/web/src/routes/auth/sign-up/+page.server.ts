@@ -27,13 +27,19 @@ import {
 	parseLocaleChoice
 } from '#lib/i18n/index.ts';
 import { auth, buildSocialProviders } from '#lib/server/auth.ts';
-import { formString, forwardAuthCookies, refuseCredentialQuery } from '#lib/server/auth-forms.ts';
+import {
+	formString,
+	forwardAuthCookies,
+	oauthContinuation,
+	oauthQueryOf,
+	refuseCredentialQuery
+} from '#lib/server/auth-forms.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ locals, url }) => {
 	refuseCredentialQuery(url);
 	if (locals.user) redirect(303, '/');
-	return { providers: Object.keys(buildSocialProviders(env)) };
+	return { providers: Object.keys(buildSocialProviders(env)), oauthQuery: oauthQueryOf(url) };
 };
 
 export const actions: Actions = {
@@ -47,12 +53,21 @@ export const actions: Actions = {
 			return fail(400, { error: t.fieldsRequired, name, email });
 		}
 
+		// LOR-1246: set when this visit began as an MCP client's authorization request.
+		const oauthQuery = formString(formData, 'oauth_query');
+		let next = '/';
 		try {
-			const { headers } = await auth().api.signUpEmail({
-				body: { name, email, password },
+			const { headers, response } = await auth().api.signUpEmail({
+				body: { name, email, password, ...(oauthQuery ? { oauth_query: oauthQuery } : {}) } as {
+					name: string;
+					email: string;
+					password: string;
+				},
+				headers: request.headers,
 				returnHeaders: true
 			});
 			forwardAuthCookies(headers, cookies);
+			next = oauthContinuation(response) ?? next;
 		} catch (err) {
 			// Better Auth's own message is request-time text from a library, not interface copy
 			// this app authors, so it is shown as-is when there is one - the same call
@@ -65,7 +80,9 @@ export const actions: Actions = {
 			}
 			throw err;
 		}
-		redirect(303, '/');
+		// `next` is the consent page, or (for a client the GM already approved) the client's own
+		// address, which is why this one may leave the origin.
+		redirect(303, next, { external: true });
 	},
 	setLocale: async ({ request, cookies }) => {
 		const formData = await request.formData();

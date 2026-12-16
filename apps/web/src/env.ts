@@ -15,6 +15,7 @@ export const variables = defineEnvVars({
 	BETTER_AUTH_URL: { schema: (input) => input },
 	ORIGIN: { schema: (input) => input },
 	BETTER_AUTH_SECRET: { schema: (input) => input },
+	CIMD_DEV_ROUTES: { schema: (input) => input },
 	BYO_KEY_ENCRYPTION_KEY: { schema: (input) => input },
 	COPILOT_DEV_MOCK_MODEL: { schema: (input) => input },
 	PRE_INDEXED_BASE_UNIVERSE_SLUG: { schema: (input) => input },

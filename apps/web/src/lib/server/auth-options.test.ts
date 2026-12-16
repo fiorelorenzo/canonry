@@ -22,11 +22,20 @@
  * adds, and it has to be taught the new shape in the same commit.
  */
 import { auth } from '#lib/server/auth.ts';
+import type { BetterAuthOptions } from 'better-auth';
+import { getAuthTables } from 'better-auth/db';
 import { describe, expect, it } from 'vitest';
+
+/** The instance's `options` as the library's own type: the inferred one is the literal
+ * object `auth.ts` passed, which has no `session` or `secondaryStorage` key precisely
+ * because it sets none, and these tests are about asking whether one is there. */
+function authOptions(): BetterAuthOptions {
+	return auth().options;
+}
 
 describe('the auth options packages/db/test/auth-schema.test.ts assumes (issue #685)', () => {
 	it('renames no table, renames no column and declares no additional field', () => {
-		const options = auth().options;
+		const options = authOptions();
 		for (const [model, table] of Object.entries({
 			user: options.user,
 			session: options.session,
@@ -42,15 +51,42 @@ describe('the auth options packages/db/test/auth-schema.test.ts assumes (issue #
 		}
 	});
 
-	it('loads no plugin', () => {
-		// A plugin's own `schema` merges fields into these four tables and can add tables of its
-		// own, which is the largest way this app could move `getAuthTables` out from under the
-		// guard.
-		expect(auth().options.plugins ?? [], 'a plugin can add both fields and tables').toEqual([]);
+	it('loads the OAuth provider plugins and nothing else, and they leave the four core tables alone', () => {
+		// LOR-1246 put three plugins here: `jwt`, `@better-auth/mcp` (which is the OAuth provider,
+		// and registers under its id) and `cimd`. A plugin's own `schema` can merge fields into
+		// `user`, `session`, `account` and `verification` and can add tables of its own. The
+		// tables it adds are guarded by `./mcp/oauth-schema.test.ts`; this is the other half, that
+		// none of them reached into the four the packages/db guard compares with empty options. A
+		// fourth plugin fails the first assertion, and whoever adds it has to say which tables it
+		// brings and teach one of the two guards about them.
+		const options = authOptions();
+		expect((options.plugins ?? []).map((plugin) => plugin.id).sort()).toEqual([
+			'cimd',
+			'jwt',
+			'oauth-provider'
+		]);
+
+		const bare = getAuthTables({});
+		const withPlugins = getAuthTables(options);
+		// Compared by what the guard reads (name, type, required, unique), not by value: a
+		// field's `defaultValue` is a function, and two builds of it are never equal.
+		const shape = (model: 'user' | 'session' | 'account' | 'verification', tables: typeof bare) =>
+			Object.entries(tables[model].fields).map(([field, a]) => [
+				field,
+				a.type,
+				a.required,
+				a.unique,
+				a.fieldName
+			]);
+		for (const model of ['user', 'session', 'account', 'verification'] as const) {
+			expect(shape(model, withPlugins), `a plugin changed the fields of ${model}`).toEqual(
+				shape(model, bare)
+			);
+		}
 	});
 
 	it('keeps every table in the database and adds none', () => {
-		const options = auth().options;
+		const options = authOptions();
 		// `secondaryStorage` is the switch that takes `session` and `verification` out of
 		// `getAuthTables` entirely, so with it set the guard would be asserting against two
 		// tables while the app ran on four.

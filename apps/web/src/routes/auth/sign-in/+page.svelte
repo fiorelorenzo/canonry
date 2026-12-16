@@ -98,6 +98,9 @@
 			};
 		}}
 	>
+		{#if data.oauthQuery}
+			<input type="hidden" name="oauth_query" value={data.oauthQuery} />
+		{/if}
 		<div class="flex flex-col gap-1.5">
 			<Label for="email">{t.emailLabel}</Label>
 			<Input
@@ -135,6 +138,8 @@
 
 	<p class="mt-4 text-center text-body text-ink-2">
 		{t.noAccount}
-		<InlineLink href={resolve('auth/sign-up')}>{t.signUpLink}</InlineLink>
+		<InlineLink href={resolve('auth/sign-up') + (data.oauthQuery ? `?${data.oauthQuery}` : '')}>
+			{t.signUpLink}
+		</InlineLink>
 	</p>
 </AuthShell>

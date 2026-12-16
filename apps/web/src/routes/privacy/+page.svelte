@@ -75,6 +75,13 @@
 		ElevenLabs every time. Ambient sound can be switched off the same way image generation can.
 	</p>
 
+	<h2>Connected assistants</h2>
+	<p>
+		An AI assistant you connect to Canonry over MCP sees only the universes and permissions you tick
+		on the consent page. Disconnecting an assistant is not yet possible from the app; it will be
+		from settings once that screen ships, and it will take effect on the assistant's next request.
+	</p>
+
 	<h2>Mail</h2>
 	<p>
 		A password reset, an account-deletion confirmation, and later an email verification, a

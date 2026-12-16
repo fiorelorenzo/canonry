@@ -22,6 +22,13 @@
 	 * public chrome, not their own account's), so this passes through unconditionally
 	 * on those subtrees. `isPublicReaderPath` is shared with `hooks.server.ts`, which
 	 * makes the same distinction about language for the same reason.
+	 *
+	 * LOR-1246 adds one signed-in page that wears the auth title page instead of the
+	 * shell: `/auth/consent`, where an MCP client's authorization request lands. It is a
+	 * step of a sign-in, reached from another application's window, and the sidebar and the
+	 * dock around it would offer the GM a dozen ways to leave a decision half made. It
+	 * stays on the account's own language (it is not a public surface), so it is a
+	 * separate switch from `isPublicReader`.
 	 */
 	import type { Snippet } from 'svelte';
 	import { page } from '$app/state';
@@ -58,6 +65,7 @@
 
 	const data = $derived(page.data as ShellPageData);
 	const isPublicReader = $derived(isPublicReaderPath(page.route.id ?? ''));
+	const isConsent = $derived(page.route.id === '/auth/consent');
 
 	// Issue #148 (I10 = B): `/w/[universe]/table` already carries its own phone-shaped
 	// top strip (`ContextStrip`) and, below 640px, `TableDeck` (#529, round eighteen) in
@@ -88,7 +96,7 @@
 	const dockReserve = $derived(shellLayoutState.phoneNavHeight + shellLayoutState.dockHeight);
 </script>
 
-{#if isPublicReader || !data.user}
+{#if isPublicReader || isConsent || !data.user}
 	{@render children()}
 {:else}
 	<div class="flex h-screen bg-paper">
