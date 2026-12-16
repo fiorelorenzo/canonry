@@ -205,8 +205,9 @@ range. The database refuses a predicate that contradicts itself: `symmetric` is 
 inverse (and the other way round), `inverse_of` pairs are mutual and within one scope,
 a symmetric predicate has equal ends and a cardinality that is not lopsided, a functional
 one has a cardinality that takes one, a transitive one has a kind in both its domain and
-its range (by hierarchy), and a literal predicate has a value type and no range and none
-of `symmetric`, `transitive`, `functional` or an inverse. The form runs the same rules.
+its range (by hierarchy), an inverse pair swaps domain and range and reverses the
+cardinality, and a literal predicate has a value type and no range and none of
+`symmetric`, `transitive` or an inverse (it may be functional). The form runs the same rules.
 A predicate a GM writes goes through the proposal queue (trigger `manual`) and its card
 shows who wrote it and the reason they gave; it is not counted in the accept rate.
 
