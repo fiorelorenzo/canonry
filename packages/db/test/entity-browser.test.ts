@@ -6,10 +6,10 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { closeDb, entityBrowserPage, type Db } from '../src/index.js';
 import { entity } from '../src/schema/entity.js';
-import { fact } from '../src/schema/fact.js';
-import { relation, relationType } from '../src/schema/relation.js';
+import { claim } from '../src/schema/claim.js';
+import { relationType } from '../src/schema/relation.js';
 import { revision } from '../src/schema/revision.js';
-import { insertHomebrewUniverse, testDb, unique } from './helpers.js';
+import { insertFact, insertHomebrewUniverse, testDb, unique } from './helpers.js';
 import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
 
 describe('entityBrowserPage', () => {
@@ -96,19 +96,21 @@ describe('entityBrowserPage', () => {
 
 		// Aldric is the `from` end of one and the `to` end of another: two relationships,
 		// read from either side, which is what the relations panel itself shows.
-		await db.insert(relation).values([
+		await db.insert(claim).values([
 			{
 				universeId: u.id,
-				relationTypeId: rt.id,
-				fromEntityId: aldric.id,
-				toEntityId: iselde.id,
+				predicateId: rt.id,
+				subjectEntityId: aldric.id,
+				objectEntityId: iselde.id,
+				sourceKind: 'gm',
 				authorKind: 'human'
 			},
 			{
 				universeId: u.id,
-				relationTypeId: rt.id,
-				fromEntityId: corvin.id,
-				toEntityId: aldric.id,
+				predicateId: rt.id,
+				subjectEntityId: corvin.id,
+				objectEntityId: aldric.id,
+				sourceKind: 'gm',
 				authorKind: 'human'
 			}
 		]);
@@ -126,26 +128,24 @@ describe('entityBrowserPage', () => {
 			})
 			.returning();
 		if (!rev) throw new Error('revision insert returned no row');
-		await db.insert(fact).values([
-			{
-				universeId: u.id,
-				entityId: aldric.id,
-				statement: 'Aldric drinks at the Gilded Rat.',
-				sourceRevisionId: rev.id,
-				spanStart: 0,
-				spanEnd: 28,
-				authorKind: 'human'
-			},
-			{
-				universeId: u.id,
-				entityId: aldric.id,
-				statement: 'Nobody asks Aldric to leave.',
-				sourceRevisionId: rev.id,
-				spanStart: 29,
-				spanEnd: body.length,
-				authorKind: 'ai_accepted'
-			}
-		]);
+		await insertFact(db, {
+			universeId: u.id,
+			entityId: aldric.id,
+			statement: 'Aldric drinks at the Gilded Rat.',
+			sourceRevisionId: rev.id,
+			spanStart: 0,
+			spanEnd: 28,
+			authorKind: 'human'
+		});
+		await insertFact(db, {
+			universeId: u.id,
+			entityId: aldric.id,
+			statement: 'Nobody asks Aldric to leave.',
+			sourceRevisionId: rev.id,
+			spanStart: 29,
+			spanEnd: body.length,
+			authorKind: 'ai_accepted'
+		});
 
 		const page = await entityBrowserPage(db, u.id, { sort: 'name', direction: 'asc' });
 		const byName = new Map(page.rows.map((row) => [row.name, row]));

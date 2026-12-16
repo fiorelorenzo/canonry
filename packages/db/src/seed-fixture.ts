@@ -11,14 +11,14 @@
 import { eq, inArray } from 'drizzle-orm';
 import { detectLanguage } from '@canonry/lang';
 import { closeDb, createDb, type Db } from './client.js';
-import { revealEntityLive, revealFactLive, revealRelationLive } from './queries/players.js';
+import { revealClaimLive, revealEntityLive } from './queries/players.js';
 import { putArtifact } from './queries/warm.js';
 import { upsertUniverseNarrationStyle } from './queries/narration.js';
 import { entity } from './schema/entity.js';
 import { SHIPPED_ENTITY_KIND_ID, type ShippedEntityKind } from './schema/entity-kind.js';
 import { createEntityKind } from './queries/entity-kinds.js';
-import { fact } from './schema/fact.js';
-import { relation, relationType } from './schema/relation.js';
+import { claim } from './schema/claim.js';
+import { relationType } from './schema/relation.js';
 import { revision } from './schema/revision.js';
 import { user } from './schema/auth.js';
 import { universe, universeMember } from './schema/universe.js';
@@ -347,9 +347,11 @@ export async function seedFixture(
 
 	const bySlug = new Map(inserted.map((row) => [row.slug, row.id]));
 	const catalogue = await db
-		.select({ id: relationType.id, label: relationType.label })
+		.select({ id: relationType.id, label: relationType.label, key: relationType.key })
 		.from(relationType);
 	const typeByLabel = new Map(catalogue.map((row) => [row.label, row.id]));
+	const statementId = catalogue.find((row) => row.key === 'statement')?.id;
+	if (!statementId) throw new Error('the shipped statement predicate is missing: migrate first');
 
 	const relationIdByKey = new Map<string, string>();
 	for (const [from, label, to] of RELATIONS) {
@@ -359,15 +361,16 @@ export async function seedFixture(
 		if (!typeId || !fromId || !toId)
 			throw new Error(`fixture relation ${from} ${label} ${to} does not resolve`);
 		const [row] = await db
-			.insert(relation)
+			.insert(claim)
 			.values({
 				universeId: world.id,
-				relationTypeId: typeId,
-				fromEntityId: fromId,
-				toEntityId: toId,
+				predicateId: typeId,
+				subjectEntityId: fromId,
+				objectEntityId: toId,
+				sourceKind: 'gm',
 				authorKind: 'human'
 			})
-			.returning({ id: relation.id });
+			.returning({ id: claim.id });
 		if (!row) throw new Error(`fixture relation ${from} ${label} ${to} insert returned no row`);
 		relationIdByKey.set(`${from}|${label}|${to}`, row.id);
 	}
@@ -409,17 +412,22 @@ export async function seedFixture(
 	const spanStart = ALDRIC_BODY.indexOf(ALDRIC_EVIDENCE);
 	if (spanStart < 0) throw new Error('fixture evidence sentence is not in the body');
 	const [dismissedFact] = await db
-		.insert(fact)
+		.insert(claim)
 		.values({
 			universeId: world.id,
-			entityId: aldricId,
-			statement: 'Aldric Vane was dismissed from the Valdoria Watch after the Sable Winter.',
+			subjectEntityId: aldricId,
+			predicateId: statementId,
+			objectLiteral: {
+				value: 'Aldric Vane was dismissed from the Valdoria Watch after the Sable Winter.',
+				lang: 'en'
+			},
+			sourceKind: 'reading',
 			sourceRevisionId: humanRevision.id,
 			spanStart,
 			spanEnd: spanStart + ALDRIC_EVIDENCE.length,
 			authorKind: 'human'
 		})
-		.returning({ id: fact.id });
+		.returning({ id: claim.id });
 	if (!dismissedFact) throw new Error('fact insert returned no row');
 
 	// Issues #82-85: reveal a representative slice of Valdoria so the public players' wiki
@@ -451,14 +459,14 @@ export async function seedFixture(
 		entityId: ashenLedgerId,
 		sessionEntityId: sessionId
 	});
-	await revealFactLive(db, {
+	await revealClaimLive(db, {
 		universeId: world.id,
-		factId: dismissedFact.id,
+		claimId: dismissedFact.id,
 		sessionEntityId: sessionId
 	});
-	await revealRelationLive(db, {
+	await revealClaimLive(db, {
 		universeId: world.id,
-		relationId: memberRelationId,
+		claimId: memberRelationId,
 		sessionEntityId: sessionId
 	});
 

@@ -37,7 +37,8 @@ import {
 	type ProposalRow
 } from '../src/index.js';
 import { entity } from '../src/schema/entity.js';
-import { relation, relationType } from '../src/schema/relation.js';
+import { claim } from '../src/schema/claim.js';
+import { relationType } from '../src/schema/relation.js';
 import { insertHomebrewUniverse, testDb, unique } from './helpers.js';
 import { SHIPPED_ENTITY_KIND_ID, entityKind } from '../src/schema/entity-kind.js';
 
@@ -161,7 +162,7 @@ describe("a relation whose type does not admit its endpoints' real types (issue 
 		expect(error.shipped).toBe(false);
 
 		// Guardrail 1: the refusal wrote nothing.
-		const rows = await db.select().from(relation).where(eq(relation.universeId, u.id));
+		const rows = await db.select().from(claim).where(eq(claim.universeId, u.id));
 		expect(rows).toHaveLength(0);
 	});
 
@@ -225,10 +226,10 @@ describe("a relation whose type does not admit its endpoints' real types (issue 
 		const accepted = await acceptProposal(db, { proposalId: link.id });
 
 		expect(accepted.outcome).toBe('accepted');
-		const rows = await db.select().from(relation).where(eq(relation.universeId, u.id));
+		const rows = await db.select().from(claim).where(eq(claim.universeId, u.id));
 		expect(rows).toHaveLength(1);
-		expect(rows[0]?.fromEntityId).toBe(from);
-		expect(rows[0]?.toEntityId).toBe(to);
+		expect(rows[0]?.subjectEntityId).toBe(from);
+		expect(rows[0]?.objectEntityId).toBe(to);
 		// Still an AI-authored row that a human accepted, not a human-authored one.
 		expect(rows[0]?.authorKind).toBe('ai_accepted');
 	});

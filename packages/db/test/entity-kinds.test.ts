@@ -33,7 +33,7 @@ import {
 	listPublicEntities,
 	publicEntityBySlug,
 	revealEntityLive,
-	revealRelationLive,
+	revealClaimLive,
 	renameEntityKind,
 	setEntityKindLabel,
 	UnknownEntityKindError,
@@ -47,7 +47,8 @@ import {
 	SHIPPED_ENTITY_KIND_ID
 } from '../src/schema/entity-kind.js';
 import { entityKindLabel } from '../src/schema/entity-kind.js';
-import { relation, relationType } from '../src/schema/relation.js';
+import { claim } from '../src/schema/claim.js';
+import { relationType } from '../src/schema/relation.js';
 import { expectConstraintViolation, insertHomebrewUniverse, testDb, unique } from './helpers.js';
 
 describe('entity_kind (LOR-1230)', () => {
@@ -413,12 +414,13 @@ describe('entity_kind (LOR-1230)', () => {
 				.where(and(isNull(relationType.universeId), eq(relationType.key, 'ally_of')));
 			if (!rt) throw new Error('shipped "ally of" missing');
 			const [link] = await db
-				.insert(relation)
+				.insert(claim)
 				.values({
 					universeId: u.id,
-					relationTypeId: rt.id,
-					fromEntityId: hero.id,
-					toEntityId: lich.id,
+					predicateId: rt.id,
+					subjectEntityId: hero.id,
+					objectEntityId: lich.id,
+					sourceKind: 'gm',
 					authorKind: 'human'
 				})
 				.returning();
@@ -428,9 +430,9 @@ describe('entity_kind (LOR-1230)', () => {
 				entityId: hero.id,
 				sessionEntityId: session.id
 			});
-			await revealRelationLive(db, {
+			await revealClaimLive(db, {
 				universeId: u.id,
-				relationId: link.id,
+				claimId: link.id,
 				sessionEntityId: session.id
 			});
 

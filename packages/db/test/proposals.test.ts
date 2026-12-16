@@ -25,7 +25,8 @@ import {
 	type Db
 } from '../src/index.js';
 import { entity } from '../src/schema/entity.js';
-import { relation, relationType } from '../src/schema/relation.js';
+import { claim } from '../src/schema/claim.js';
+import { relationType } from '../src/schema/relation.js';
 import { operationPrice } from '../src/schema/prices.js';
 import { revision } from '../src/schema/revision.js';
 import {
@@ -546,8 +547,8 @@ describe('proposals', () => {
 
 			const rows = await db
 				.select()
-				.from(relation)
-				.where(and(eq(relation.fromEntityId, target.id), eq(relation.toEntityId, other.id)));
+				.from(claim)
+				.where(and(eq(claim.subjectEntityId, target.id), eq(claim.objectEntityId, other.id)));
 			expect(rows).toHaveLength(1);
 			expect(rows[0]?.authorKind).toBe('ai_accepted');
 		});
@@ -602,8 +603,8 @@ describe('proposals', () => {
 
 			const rows = await db
 				.select()
-				.from(relation)
-				.where(and(eq(relation.fromEntityId, target.id), eq(relation.toEntityId, other.id)));
+				.from(claim)
+				.where(and(eq(claim.subjectEntityId, target.id), eq(claim.objectEntityId, other.id)));
 			expect(rows).toHaveLength(0);
 
 			// A real error, not a silent drop - the proposal is untouched, still decidable.
@@ -853,8 +854,8 @@ describe('proposals', () => {
 
 			const rows = await db
 				.select()
-				.from(relation)
-				.where(and(eq(relation.fromEntityId, target.id), eq(relation.toEntityId, other.id)));
+				.from(claim)
+				.where(and(eq(claim.subjectEntityId, target.id), eq(claim.objectEntityId, other.id)));
 			expect(rows).toHaveLength(0);
 		});
 

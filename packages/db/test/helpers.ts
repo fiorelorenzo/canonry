@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
+import { and, eq, isNull } from 'drizzle-orm';
 import { createDb, sql, type Db } from '../src/index.js';
 import { user } from '../src/schema/auth.js';
+import { claim } from '../src/schema/claim.js';
+import { relationType } from '../src/schema/relation.js';
 import { universe } from '../src/schema/universe.js';
 import { TEST_DATABASE_URL } from './env.js';
 
@@ -174,4 +177,43 @@ export async function expectConstraintViolation(
 		}
 	}
 	throw new Error(`expected constraint "${constraintName}" violation, got: ${String(caught)}`);
+}
+
+/** LOR-1233: a fact is a `statement` claim read from a span of a revision. The shipped
+ * predicate is looked up rather than assumed, so the helper cannot outlive a catalogue it
+ * does not match. */
+export async function insertFact(
+	db: Db,
+	input: {
+		universeId: string;
+		entityId: string;
+		statement: string;
+		sourceRevisionId: string;
+		spanStart: number;
+		spanEnd: number;
+		authorKind: 'human' | 'ai_accepted';
+	}
+) {
+	const [statement] = await db
+		.select({ id: relationType.id })
+		.from(relationType)
+		.where(and(isNull(relationType.universeId), eq(relationType.key, 'statement')))
+		.limit(1);
+	if (!statement) throw new Error('the shipped statement predicate is missing');
+	const [row] = await db
+		.insert(claim)
+		.values({
+			universeId: input.universeId,
+			subjectEntityId: input.entityId,
+			predicateId: statement.id,
+			objectLiteral: { value: input.statement },
+			sourceKind: 'reading',
+			sourceRevisionId: input.sourceRevisionId,
+			spanStart: input.spanStart,
+			spanEnd: input.spanEnd,
+			authorKind: input.authorKind
+		})
+		.returning();
+	if (!row) throw new Error('insertFact: insert returned no row');
+	return row;
 }

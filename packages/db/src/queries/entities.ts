@@ -22,8 +22,7 @@ import type { Db } from '../client.js';
 import { entity } from '../schema/entity.js';
 import { entityKind, SHIPPED_ENTITY_KIND_KEYS } from '../schema/entity-kind.js';
 import { entityKindIsUnder, resolveEntityKindId } from './entity-kinds.js';
-import { fact } from '../schema/fact.js';
-import { relation } from '../schema/relation.js';
+import { claim } from '../schema/claim.js';
 import { revision } from '../schema/revision.js';
 import type { LanguageSource } from '../schema/enums.js';
 import type { EntityKindKey } from '../schema/entity-kind.js';
@@ -293,8 +292,9 @@ export interface EntityBrowserPageOptions {
 }
 
 export interface EntityBrowserPageRow extends EntityBrowserRow {
-	/** Both directions of `relation`, which is how the relations panel counts them too:
-	 * one stored row is one relationship, read from either end. */
+	/** Both directions of a relation, which is how the relations panel counts them too: the
+	 * active claims of an entity predicate that name the entry at either end, once per
+	 * predicate and other entry however many sources say it. */
 	relationCount: number;
 	factCount: number;
 }
@@ -326,9 +326,9 @@ const ORDER_BY: Record<EntityBrowserSort, { asc: string; desc: string }> = {
  * a footer says "page 1 of 3".
  *
  * The two counts are correlated subqueries rather than joins: a `group by` over a join to
- * `relation` and `fact` at once multiplies the rows of one by the other before counting,
- * and getting that right needs two separate aggregates anyway. Both read an indexed column
- * (`relation`'s unique index on the type/from/to triple and `fact_entity_id_...`'s fk).
+ * a claim's two ends at once multiplies the rows of one by the other before counting, and
+ * getting that right needs two separate aggregates anyway. Both read an indexed column
+ * (`claim_subject_idx` and `claim_object_entity_idx`).
  */
 export async function entityBrowserPage(
 	db: Db,
@@ -384,10 +384,16 @@ export async function entityBrowserPage(
 			select
 				e.id, e.name, k.key as type, e.slug, e.body, e.updated_at, e.cover_asset_id,
 				(
-					select count(*) from ${relation} r
-					where r.from_entity_id = e.id or r.to_entity_id = e.id
+					select count(distinct (c.predicate_id, case when c.subject_entity_id = e.id then c.object_entity_id else c.subject_entity_id end))
+					from ${claim} c
+					where c.status = 'active' and c.object_entity_id is not null
+						and (c.subject_entity_id = e.id or c.object_entity_id = e.id)
 				) as relation_count,
-				(select count(*) from ${fact} f where f.entity_id = e.id) as fact_count
+				(
+					select count(*) from ${claim} f
+					where f.subject_entity_id = e.id and f.status = 'active'
+						and f.object_literal is not null and f.span_start is not null
+				) as fact_count
 			from ${entity} e
 			join ${entityKind} k on k.id = e.kind_id
 			${where}

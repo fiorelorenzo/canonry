@@ -6,7 +6,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { closeDb, recentActivity, weeklyChangeCounts, type Db } from '../src/index.js';
 import { entity } from '../src/schema/entity.js';
-import { relation, relationType, relationTypeLabel } from '../src/schema/relation.js';
+import { claim } from '../src/schema/claim.js';
+import { relationType, relationTypeLabel } from '../src/schema/relation.js';
 import { revision } from '../src/schema/revision.js';
 import { work, workNode } from '../src/schema/work.js';
 import { insertHomebrewUniverse, testDb, unique } from './helpers.js';
@@ -72,11 +73,12 @@ describe('recentActivity', () => {
 			body: 'Dismissed from the watch.',
 			createdAt: new Date(Date.UTC(2026, 0, 3))
 		});
-		await db.insert(relation).values({
+		await db.insert(claim).values({
 			universeId: u.id,
-			relationTypeId: rt.id,
-			fromEntityId: ledger.id,
-			toEntityId: aldric.id,
+			predicateId: rt.id,
+			subjectEntityId: ledger.id,
+			objectEntityId: aldric.id,
+			sourceKind: 'proposal',
 			authorKind: 'ai_accepted',
 			createdAt: new Date(Date.UTC(2026, 0, 2))
 		});
@@ -152,11 +154,12 @@ describe('recentActivity', () => {
 			inverseLabel: 'assunto da',
 			authorKind: 'human'
 		});
-		await db.insert(relation).values({
+		await db.insert(claim).values({
 			universeId: u.id,
-			relationTypeId: rt.id,
-			fromEntityId: ledger.id,
-			toEntityId: aldric.id,
+			predicateId: rt.id,
+			subjectEntityId: ledger.id,
+			objectEntityId: aldric.id,
+			sourceKind: 'gm',
 			authorKind: 'human'
 		});
 
@@ -258,11 +261,12 @@ describe('weeklyChangeCounts', () => {
 		if (!rt || !ledger) throw new Error('fixture setup failed');
 
 		await addRevision(u.id, aldric.id, daysAgo(1));
-		await db.insert(relation).values({
+		await db.insert(claim).values({
 			universeId: u.id,
-			relationTypeId: rt.id,
-			fromEntityId: ledger.id,
-			toEntityId: aldric.id,
+			predicateId: rt.id,
+			subjectEntityId: ledger.id,
+			objectEntityId: aldric.id,
+			sourceKind: 'proposal',
 			authorKind: 'ai_accepted',
 			createdAt: daysAgo(9)
 		});

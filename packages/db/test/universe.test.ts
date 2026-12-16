@@ -2,12 +2,13 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { closeDb, type Db } from '../src/index.js';
 import { entity } from '../src/schema/entity.js';
-import { fact } from '../src/schema/fact.js';
-import { relation, relationType } from '../src/schema/relation.js';
+import { claim } from '../src/schema/claim.js';
+import { relationType } from '../src/schema/relation.js';
 import { revision } from '../src/schema/revision.js';
 import { universe } from '../src/schema/universe.js';
 import {
 	expectConstraintViolation,
+	insertFact,
 	insertHomebrewUniverse,
 	insertUser,
 	testDb,
@@ -180,15 +181,16 @@ describe('universe', () => {
 			.returning();
 		if (!rev) throw new Error('no revision');
 
-		await db.insert(relation).values({
+		await db.insert(claim).values({
 			universeId: u.id,
-			relationTypeId: rt.id,
-			fromEntityId: entityA.id,
-			toEntityId: entityB.id,
+			predicateId: rt.id,
+			subjectEntityId: entityA.id,
+			objectEntityId: entityB.id,
+			sourceKind: 'gm',
 			authorKind: 'human'
 		});
 
-		await db.insert(fact).values({
+		await insertFact(db, {
 			universeId: u.id,
 			entityId: entityA.id,
 			statement: 'The guard stands watch.',
@@ -201,11 +203,8 @@ describe('universe', () => {
 		await db.delete(universe).where(eq(universe.id, u.id));
 
 		const remainingEntities = await db.select().from(entity).where(eq(entity.universeId, u.id));
-		const remainingRelations = await db
-			.select()
-			.from(relation)
-			.where(eq(relation.universeId, u.id));
-		const remainingFacts = await db.select().from(fact).where(eq(fact.universeId, u.id));
+		const remainingRelations = await db.select().from(claim).where(eq(claim.universeId, u.id));
+		const remainingFacts = await db.select().from(claim).where(eq(claim.universeId, u.id));
 		const remainingRevisions = await db
 			.select()
 			.from(revision)

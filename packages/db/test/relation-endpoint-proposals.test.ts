@@ -29,7 +29,8 @@ import {
 	type ProposalRow
 } from '../src/index.js';
 import { entity } from '../src/schema/entity.js';
-import { relation, relationType } from '../src/schema/relation.js';
+import { claim } from '../src/schema/claim.js';
+import { relationType } from '../src/schema/relation.js';
 import { insertHomebrewUniverse, testDb, unique } from './helpers.js';
 import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
 
@@ -166,7 +167,7 @@ describe('a relation proposal whose endpoint is another proposal (issue #613)', 
 		const accepted = await acceptProposal(db, { proposalId: link.id });
 		expect(accepted.outcome).toBe('accepted');
 
-		const rows = await db.select().from(relation).where(eq(relation.universeId, universeId));
+		const rows = await db.select().from(claim).where(eq(claim.universeId, universeId));
 		expect(rows, 'exactly one relation reached canon, and only on its own accept').toHaveLength(1);
 		expect(rows[0]?.authorKind).toBe('ai_accepted');
 	});
@@ -176,7 +177,7 @@ describe('a relation proposal whose endpoint is another proposal (issue #613)', 
 		await acceptProposal(db, { proposalId: child.id });
 		await acceptProposal(db, { proposalId: parent.id });
 		await acceptProposal(db, { proposalId: link.id });
-		const rows = await db.select().from(relation).where(eq(relation.universeId, universeId));
+		const rows = await db.select().from(claim).where(eq(claim.universeId, universeId));
 		expect(rows).toHaveLength(1);
 	});
 
@@ -184,7 +185,7 @@ describe('a relation proposal whose endpoint is another proposal (issue #613)', 
 		const { universeId, parent, child } = await planWithTwoCreatesAndARelation();
 		await acceptProposal(db, { proposalId: parent.id });
 		await acceptProposal(db, { proposalId: child.id });
-		const rows = await db.select().from(relation).where(eq(relation.universeId, universeId));
+		const rows = await db.select().from(claim).where(eq(claim.universeId, universeId));
 		expect(
 			rows,
 			'both entries accepted and still no relation in canon: only the relation\u2019s own accept writes one'
@@ -206,7 +207,7 @@ describe('a relation proposal whose endpoint is another proposal (issue #613)', 
 		expect(settled?.rejectReason).toBe(RELATION_ENDPOINT_REJECTED);
 		expect(settled?.decidedAt).not.toBeNull();
 
-		const rows = await db.select().from(relation).where(eq(relation.universeId, universeId));
+		const rows = await db.select().from(claim).where(eq(claim.universeId, universeId));
 		expect(rows, 'and nothing was written to canon on the way out').toEqual([]);
 	});
 

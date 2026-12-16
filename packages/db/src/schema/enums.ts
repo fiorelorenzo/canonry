@@ -28,9 +28,8 @@ export type RelationCardinality = (typeof relationCardinalityEnum.enumValues)[nu
 // LOR-1231: what a predicate's object is. An `entity` predicate points at another entry
 // (every relation type before this issue, and the default); a `literal` one holds a value
 // (`status: dead`, `title: Queen of Valdris`) and so has a value type where the other has a
-// range of kinds. A literal predicate never appears as a `relation` row, which connects two
-// entries: `relation_type_object_entity_trigger` refuses it, and the claims that will carry
-// literal objects are a later card.
+// range of kinds. A claim of an entity predicate has an entry as its object and a claim of a
+// literal predicate has a value (`claim_check_trigger` refuses the other pairing).
 export const predicateObjectKindEnum = pgEnum('predicate_object_kind', ['entity', 'literal']);
 export type PredicateObjectKind = (typeof predicateObjectKindEnum.enumValues)[number];
 
@@ -180,10 +179,38 @@ export type WorkStatus = (typeof workStatusEnum.enumValues)[number];
 export const workNodeKindEnum = pgEnum('work_node_kind', ['act', 'chapter', 'scene', 'encounter']);
 export type WorkNodeKind = (typeof workNodeKindEnum.enumValues)[number];
 
-// What was revealed. A fact or a relation is finer than an entry, which decision E5 needs:
-// a party can learn that Aldric was dismissed without learning everything about him.
-export const revelationKindEnum = pgEnum('revelation_kind', ['entity', 'fact', 'relation']);
+// What was revealed. An entry, or a claim: LOR-1233 folded `fact` and `relation` into `claim`, so
+// what a player can learn that is finer than an entry is one kind of row now. Decision E5 still
+// needs the finer grain: a party can learn that Aldric was dismissed without learning everything
+// about him. Whether the claim reads as a fact (its object is a value) or as a relation (its
+// object is an entry) is the claim's own predicate, not a second kind here.
+export const revelationKindEnum = pgEnum('revelation_kind', ['entity', 'claim']);
 export type RevelationKind = (typeof revelationKindEnum.enumValues)[number];
+
+// LOR-1233, design "Claims": where a claim comes from, which is what guardrails 1 to 3 read.
+//   gm        asserted by the GM in the interface (author_kind `human`).
+//   proposal  an AI proposal the GM accepted, outside an import (Ask, propagation, a tool).
+//   import    an AI proposal of an import job the GM accepted.
+//   reading   the machine's reading of a sentence the GM wrote, anchored to its span
+//             (`source_revision_id`, `span_start`, `span_end`). Guardrail 1's second exception.
+//   session   read from a played session's transcript (LOR-1234: nothing writes it yet).
+//   derived   a rule applied to other claims (LOR-1236: nothing writes it yet).
+// `session` and `derived` are in the set so the cards that fill them add rows, not a type.
+export const claimSourceKindEnum = pgEnum('claim_source_kind', [
+	'gm',
+	'proposal',
+	'import',
+	'reading',
+	'session',
+	'derived'
+]);
+export type ClaimSourceKind = (typeof claimSourceKindEnum.enumValues)[number];
+
+// Design "Claims": `active` is canon as far as the GM's text goes; `superseded` was true and a
+// later claim replaced it; `retracted` was read or asserted and withdrawn (a reading the GM
+// rejected, an entry that was deleted). Every reader below filters on `active`.
+export const claimStatusEnum = pgEnum('claim_status', ['active', 'superseded', 'retracted']);
+export type ClaimStatus = (typeof claimStatusEnum.enumValues)[number];
 
 // SPEC.md §4.5: "warm_artifact holds pre-computed material: brief, npc_draft,
 // ambient_pack, portrait, context_pack".
