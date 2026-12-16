@@ -65,11 +65,11 @@ export const FALLBACK_ORIGIN = 'http://localhost:5173';
  * with one set, `svelteKitHandler` only recognises `/api/auth` on that exact origin, so a dev
  * server on any other host would answer every auth request with a 404.
  */
-export const DEV_BASE_URL = {
+export const DEV_BASE_URL: { allowedHosts: string[]; fallback: string; protocol: 'http' } = {
 	allowedHosts: ['localhost:*', '*.localhost:*', '127.0.0.*:*'],
 	fallback: FALLBACK_ORIGIN,
 	protocol: 'http'
-} as const;
+};
 
 /** The public origin of this deployment: `BETTER_AUTH_URL`, else `ORIGIN`, as `buildAuth`
  * has always read them, else the dev fallback. */
