@@ -22,6 +22,13 @@
       "when": 1797450719738,
       "tag": "0002_predicate_characteristics",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797456513275,
+      "tag": "0003_mcp_oauth_provider",
+      "breakpoints": true
     }
   ]
 }
