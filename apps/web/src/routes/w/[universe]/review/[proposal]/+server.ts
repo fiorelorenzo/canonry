@@ -14,7 +14,12 @@
  * before accepting inline is byte-for-byte what the inbox would have shown them.
  */
 import { error } from '@sveltejs/kit';
-import { universeAccessBySlug } from '@canonry/db';
+import {
+	RelationTypeInvalidError,
+	RelationTypeInverseUnavailableError,
+	RelationTypeLabelConflictError,
+	universeAccessBySlug
+} from '@canonry/db';
 import { messages } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
 import { scheduleIndexAfterAccept } from '#lib/server/jobs/index.ts';
@@ -107,6 +112,13 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 		}
 	} catch (err) {
 		if (err instanceof ProposalNotFoundError) error(404, err.message);
+		if (err instanceof RelationTypeInvalidError) error(409, t.proposals.errors.predicateInvalid);
+		if (err instanceof RelationTypeInverseUnavailableError) {
+			error(409, t.proposals.errors.predicateInverseGone);
+		}
+		if (err instanceof RelationTypeLabelConflictError) {
+			error(409, t.proposals.errors.predicateLabelTaken);
+		}
 		if (
 			err instanceof ProposalAlreadyDecidedError ||
 			err instanceof ProposalCannotBeAcceptedError ||

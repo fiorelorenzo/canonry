@@ -10,6 +10,7 @@ import {
 	importJob,
 	proposal,
 	proposalPlan,
+	relationType,
 	universe,
 	universeMember,
 	user
@@ -21,6 +22,7 @@ import { POST as reviewPost } from '../review/[proposal]/+server.js';
 import { actions as inbox } from './+page.server.js';
 import { actions as plan } from './[plan]/+page.server.js';
 import { actions as importReview } from '../import/[job]/review/+page.server.js';
+import { actions as onboarding } from '../../../onboarding/import/[job]/+page.server.js';
 import { actions as entry } from '../e/[slug]/+page.server.js';
 
 const DATABASE_URL =
@@ -228,6 +230,22 @@ describe('proposal decisions require an owner or GM (LOR-1387)', () => {
 				]
 			),
 			[
+				'onboarding.accept',
+				() =>
+					(onboarding as never as Record<string, (e: never) => unknown>).accept!({
+						params: { job: jobId },
+						locals: viewerLocals,
+						request: new Request('http://localhost/x', { method: 'POST', body: fd() })
+					} as never)
+			],
+			[
+				'entry.complete',
+				() =>
+					(entry as never as Record<string, (e: never) => unknown>).complete!(
+						ev(viewerLocals, { slug: entitySlug }, fd())
+					)
+			],
+			[
 				'entry.dismissFlag',
 				() =>
 					(entry as never as Record<string, (e: never) => unknown>).dismissFlag!(
@@ -282,5 +300,50 @@ describe('proposal decisions require an owner or GM (LOR-1387)', () => {
 		expect(res.status).toBe(200);
 		const [row] = await db.select().from(proposal).where(eq(proposal.id, proposalId));
 		expect(row?.outcome).toBe('accepted');
+	});
+
+	it('answers 409, not 500, when a vocabulary accept finds its label taken meanwhile', async () => {
+		const label = unique('hunts');
+		const propose = () =>
+			proposeGmRelationType(db, {
+				universeId,
+				userId: ownerId,
+				locale: 'en',
+				label,
+				inverseLabel: unique('hunted by'),
+				cardinality: 'one_to_many',
+				objectKind: 'entity',
+				valueType: null,
+				allowedFrom: ['character'],
+				allowedTo: ['place'],
+				symmetric: false,
+				transitive: false,
+				functional: false,
+				temporal: false,
+				inverseOfTypeId: null,
+				why: 'test'
+			});
+		const pending = await propose();
+		// A literal predicate takes the label while the question waits.
+		await db.insert(relationType).values({
+			universeId,
+			key: label,
+			label,
+			inverseLabel: unique('taken inverse'),
+			cardinality: 'one_to_many',
+			allowedFrom: ['character'],
+			allowedTo: ['place']
+		});
+		const post = (id: string) =>
+			reviewPost({
+				params: { universe: slug, proposal: id },
+				locals: gmLocals,
+				request: new Request('http://localhost/r', {
+					method: 'POST',
+					headers: { 'content-type': 'application/json' },
+					body: JSON.stringify({ action: 'accept' })
+				})
+			} as never);
+		expect(await statusOf(post(pending.proposalId))).toBe(409);
 	});
 });

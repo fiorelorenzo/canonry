@@ -290,7 +290,8 @@ export const actions: Actions = {
 	},
 
 	complete: async ({ params, locals }) => {
-		const { conn, world, userId } = await requireAccess(locals, params.universe);
+		const { conn, world, userId, role } = await requireAccess(locals, params.universe);
+		requireProposalDecider({ role }, locals.locale);
 		const current = await entityWithKindBySlug(conn, world.id, params.slug);
 		if (!current)
 			error(404, messages(locals.locale).entry.errors.entryNotFound(params.slug, world.name));
