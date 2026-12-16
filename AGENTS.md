@@ -559,6 +559,18 @@ the `better-auth.session_token` cookie out of `curl -c -` and hand it to `uishot
 is worth knowing: it drops the database the app is holding a pool on, so the app exits and the
 script then waits for it to come back.
 
+**Running the MCP OAuth flow against a dev server (LOR-1246).** Better Auth is the OAuth provider
+for MCP clients, and its tokens are bound to `<ORIGIN>/mcp`, so a dev server that wants to run
+that flow needs `ORIGIN` set to its own URL (unset, the app assumes `http://localhost:5173`).
+A client under development has no public HTTPS address for its Client ID Metadata Document, so
+`CIMD_DEV_ROUTES=mcp-client.test=http://127.0.0.1:5346` answers that `.test` host from a local
+server (refused outside the dev server). The MCP SDK refuses an `http` token endpoint unless it
+is `localhost`, `*.localhost` or `127.0.0.1`, so a worktree on `127.0.0.N` serves itself as
+`http://<name>.localhost:<port>` and `apps/web/scripts/mcp-oauth-flow.mjs` maps that name to the
+loopback address for the SDK and for Chrome (`RESOLVE`). The script runs the whole flow with the
+SDK's own `auth()` and a headless Chrome for the sign-in and the consent click; its header lists
+the variables, and `PUPPETEER_CORE` points at the `puppeteer-core` uishot already installs.
+
 **And the recipe stops one step short of a computed-style read, which is what a state-dependent
 defect needs**: #711 and #717 were both cases where the pixels were the claim and axe could not
 reach the state. `uishot --cookie` takes the value and nothing else, so handing it a cookie

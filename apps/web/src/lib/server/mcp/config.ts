@@ -103,6 +103,13 @@ export function buildOauthPlugins(options: OauthPluginOptions) {
 			// token for it may carry (anything else a client asks for is dropped, and a request
 			// that asks for nothing else fails), and a short token lifetime. `mcp()` would have
 			// added the bare identifier by itself.
+			//
+			// Better Auth writes this row to `oauth_resource` at startup and, by default, never
+			// touches an existing one again, so a change to the policy below would not reach a
+			// deployment that already has the row. Nothing edits it through the admin endpoints
+			// (they need a session this app never grants one), so the code is the source of
+			// truth and `merge` keeps the stored row equal to it.
+			resourceSeedMode: 'merge',
 			resources: [
 				{
 					identifier: resource,
