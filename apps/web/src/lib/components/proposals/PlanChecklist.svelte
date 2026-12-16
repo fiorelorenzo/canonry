@@ -40,7 +40,8 @@
 		pricing:
 			| { kind: 'perDiff'; diffPriceCredits: number; alreadySpentCredits: number }
 			| { kind: 'spent'; trigger: PlanSpentTrigger; estimatedCredits: number }
-			| { kind: 'chargedElsewhere'; trigger: PlanChargedElsewhereTrigger };
+			| { kind: 'chargedElsewhere'; trigger: PlanChargedElsewhereTrigger }
+			| { kind: 'none' };
 		candidateCap: number | null;
 		locale: Locale;
 	} = $props();
@@ -80,7 +81,7 @@
 			<span>
 				{spent.prefix}<b class="text-ink">{fmt(pricing.estimatedCredits)}</b>{spent.suffix}
 			</span>
-		{:else}
+		{:else if pricing.kind === 'chargedElsewhere'}
 			<span>{t.chargedElsewhere[pricing.trigger]}</span>
 		{/if}
 	</div>

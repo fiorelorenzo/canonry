@@ -65,7 +65,10 @@
 	});
 
 	const fromType = $derived(own.find((row) => row.id === fromTypeId));
-	const intoOptions = $derived(allTypes.filter((row) => row.id !== fromTypeId));
+	// A relation joins two entries, so a predicate whose object is a value cannot take any.
+	const intoOptions = $derived(
+		allTypes.filter((row) => row.id !== fromTypeId && row.objectKind === 'entity')
+	);
 	const intoType = $derived(allTypes.find((row) => row.id === intoTypeId));
 </script>
 

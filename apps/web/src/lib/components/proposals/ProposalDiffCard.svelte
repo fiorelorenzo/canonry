@@ -10,6 +10,8 @@
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import EvidencePopover from './EvidencePopover.svelte';
+	import PredicateTraits from '#lib/components/relations/PredicateTraits.svelte';
+	import type { PredicateCharacteristics } from '#lib/predicates.ts';
 	import RejectChips from './RejectChips.svelte';
 	import { shippedForkQuery } from './forkLink';
 	import type { EvidenceCaveat, EvidenceView } from './evidence';
@@ -38,6 +40,8 @@
 		cardinality: string | null;
 		allowedFrom: string[];
 		allowedTo: string[];
+		/** LOR-1231: what the predicate is, and who wrote it (`origin`). */
+		characteristics: PredicateCharacteristics;
 		/** `relation_type_reuse` only: the label the model actually used. */
 		proposedLabel: string | null;
 		/** `relation_type_widen` only: the full pair accepting would add. */
@@ -169,6 +173,11 @@
 			candidate.relationLabel
 	);
 
+	/** LOR-1231: a predicate the GM wrote has no waiting relation and no sentence, so the
+	 * rationale is the author's own reason and is shown framed as that, below. */
+	let writtenByGm = $derived(candidate.relationVocab?.characteristics.origin === 'gm');
+	let predicateT = $derived(messages(locale).universe.relations.predicate);
+
 	/** Issue #648: the relation settings, opened on the shipped type this accept refused and
 	 * the ends it needs. `resolve` types the route and takes no query of its own, so the
 	 * pair comes from `shippedForkQuery` - which lives in its own module rather than here,
@@ -247,7 +256,9 @@
 				{#if candidate.relationLabel && !candidate.relationVocab}
 					<span>{relationLabel}</span>
 				{/if}
-				<span>{candidate.rationale}</span>
+				{#if !writtenByGm}
+					<span>{candidate.rationale}</span>
+				{/if}
 			</p>
 		</div>
 		{#if candidate.outcome === 'accepted'}
@@ -321,10 +332,37 @@
 					{/if}
 				{:else if vocab.kind === 'relation_type_new'}
 					<p class="mt-1">
-						{t.relationVocab.newAdmits(pairsLabel(vocab.allowedFrom, vocab.allowedTo))}
+						{#if vocab.characteristics.objectKind === 'literal' && vocab.characteristics.valueType}
+							{predicateT.literalSummary(
+								predicateT.valueType[vocab.characteristics.valueType],
+								vocab.allowedFrom.map((key) => kindLabel(key)).join(', '),
+								null
+							)}
+						{:else}
+							{t.relationVocab.newAdmits(pairsLabel(vocab.allowedFrom, vocab.allowedTo))}
+						{/if}
 					</p>
 				{/if}
+				<div class="mt-2">
+					<PredicateTraits
+						value={vocab.characteristics}
+						t={predicateT}
+						label={predicateT.traitsLabel(vocabLabel)}
+					/>
+				</div>
 			</div>
+			{#if writtenByGm}
+				<!-- Guardrail 3 for a predicate nobody's model proposed: who wrote it, and why. -->
+				<p class="mt-2 text-label text-ink-2">{t.relationVocab.writtenByYou}</p>
+				{#if candidate.rationale}
+					<p class="mt-1">
+						<span class="font-mono text-label text-muted uppercase">
+							{t.relationVocab.yourReason}
+						</span>
+						<span class="ml-1 text-ink">{candidate.rationale}</span>
+					</p>
+				{/if}
+			{/if}
 		</div>
 
 		{#if vocab.relations.length > 0}

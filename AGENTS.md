@@ -393,6 +393,23 @@ migration, copy the second snapshot over the first's file with `prevId` set to t
 schema before the second generate, or it is missing from the snapshot. The migration file name
 is the first one's; the number is still the generated one.
 
+**Two traps in a hand-written part of a migration (LOR-1231).** A `BEFORE` trigger runs ahead of
+every `CHECK` on the row, so a rule that both a trigger and a constraint could refuse names the
+trigger's constraint, not the `CHECK`'s: a transitive literal predicate came back as
+`relation_type_transitive_chains` until the trigger skipped literals. And `symmetric` is a reserved
+word in Postgres: drizzle quotes the column, a raw `select symmetric from ...` is a syntax error,
+so quote it in a test or a psql line (`"symmetric"`).
+
+**What a migration leaves behind for the next one in the same run.** The migrator runs every
+pending migration in one transaction. A deferred constraint trigger that fired during a migration
+leaves events queued, and a later migration's `ALTER TABLE` on that table then fails with "cannot
+ALTER TABLE ... because it has pending trigger events": end the migration with
+`SET CONSTRAINTS "<trigger>" IMMEDIATE;` (`0002` does, and `migration-predicate.test.ts` proves it).
+And `ALTER TYPE ... ADD VALUE` is allowed in that transaction, but the new value cannot be read or
+written until it commits: a later migration in the same run must not use `proposal_trigger`'s
+`manual` (the same test pins the error), so one that needs it has to be written to run after the
+first has been deployed, or not use the value.
+
 **The chain starts at `0000_baseline` (LOR-1224).** The first 58 migrations (0000 to 0057) were
 squashed into one file that holds the schema and the seed rows they left behind, and the next
 one generated is `0001`. A database that recorded the old chain cannot take it: `runMigrations`

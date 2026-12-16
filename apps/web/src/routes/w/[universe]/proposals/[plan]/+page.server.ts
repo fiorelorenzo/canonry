@@ -6,7 +6,13 @@
  */
 import { error, fail } from '@sveltejs/kit';
 import { messages } from '#lib/i18n/index.ts';
-import { priceOf, universeAccessBySlug } from '@canonry/db';
+import {
+	priceOf,
+	RelationTypeInvalidError,
+	RelationTypeInverseUnavailableError,
+	RelationTypeLabelConflictError,
+	universeAccessBySlug
+} from '@canonry/db';
 import { generatePlanDiffs, AiDisabledError } from '@canonry/copilot';
 import { MissingGatewayEnvError } from '@canonry/ai';
 import { db } from '#lib/server/db.ts';
@@ -16,7 +22,7 @@ import { modelFactory, identityGateway } from '#lib/server/copilot.ts';
 import {
 	planDetailFor,
 	enrichCandidates,
-	acceptProposal,
+	acceptAnyProposalForUniverse,
 	rejectProposal,
 	setRejectReason,
 	undoAcceptedProposal,
@@ -77,7 +83,9 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 						trigger: line.trigger,
 						estimatedCredits: detail.plan.estimatedCredits
 					}
-				: { kind: 'chargedElsewhere' as const, trigger: line.trigger };
+				: line.kind === 'chargedElsewhere'
+					? { kind: 'chargedElsewhere' as const, trigger: line.trigger }
+					: { kind: 'none' as const };
 
 	return {
 		universe: { slug: access.universe.slug, name: access.universe.name },
@@ -170,12 +178,19 @@ export const actions: Actions = {
 	},
 
 	accept: async ({ request, params, locals }) => {
-		const { userId } = await loadPlan(locals, params.universe, params.plan);
+		const { userId, access } = await loadPlan(locals, params.universe, params.plan);
 		const data = await request.formData();
 		const proposalId = data.get('proposalId');
 		if (typeof proposalId !== 'string') return fail(400, { error: 'Missing proposalId' });
 		try {
-			const accepted = await acceptProposal(db(), { proposalId, decidedBy: userId });
+			// The same dispatch the inbox uses: a vocabulary proposal (one a GM wrote on the
+			// relations page) has its own accept, and a plan of one is decided here.
+			const accepted = await acceptAnyProposalForUniverse(
+				db(),
+				access.universe.id,
+				proposalId,
+				userId
+			);
 			// Issue #703: an accepted propagation update rewrites a body, so the index has to
 			// catch up or every later Ask answer quotes canon that has changed underneath it.
 			// Index engine only - the accept must not itself trigger propagation, which is the
@@ -186,6 +201,15 @@ export const actions: Actions = {
 		} catch (err) {
 			if (err instanceof ProposalNotFoundError || err instanceof ProposalAlreadyDecidedError) {
 				return fail(409, { error: err.message });
+			}
+			if (err instanceof RelationTypeInvalidError) {
+				return fail(409, { error: messages(locals.locale).proposals.errors.predicateInvalid });
+			}
+			if (err instanceof RelationTypeInverseUnavailableError) {
+				return fail(409, { error: messages(locals.locale).proposals.errors.predicateInverseGone });
+			}
+			if (err instanceof RelationTypeLabelConflictError) {
+				return fail(409, { error: messages(locals.locale).proposals.errors.predicateLabelTaken });
 			}
 			throw err;
 		}

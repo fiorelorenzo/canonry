@@ -26,6 +26,8 @@
 	import type { RelationTypeCatalogueRow } from '@canonry/db';
 	import type { Locale, Messages } from '#lib/i18n/index.ts';
 	import { getKindCatalogue } from '#lib/kinds-context.ts';
+	import { characteristicsOfRow } from '#lib/predicates.ts';
+	import PredicateTraits from './PredicateTraits.svelte';
 	import { relationTypeDisplayLabel, relationTypeDisplayInverseLabel } from './types.js';
 
 	let {
@@ -39,9 +41,13 @@
 		onWiden,
 		onTranslate,
 		onMerge,
-		onFork
+		onFork,
+		allTypes
 	}: {
 		types: RelationTypeCatalogueRow[];
+		/** Every row the catalogue has, so a pair can name its partner whichever half this
+		 * table shows. Defaults to `types`. */
+		allTypes?: RelationTypeCatalogueRow[];
 		t: Messages['universe']['relations'];
 		relationTypeLabel: Messages['relationTypeLabel'];
 		locale: Locale;
@@ -64,14 +70,28 @@
 	} = $props();
 
 	const kinds = getKindCatalogue();
+	const all = $derived(allTypes ?? types);
 
 	function summary(row: RelationTypeCatalogueRow): string {
-		const inverseLabel = relationTypeDisplayInverseLabel(row, relationTypeLabel, locale);
 		const from = row.allowedFrom.map((type) => kinds().label(type, t.entityTypeLabel)).join(', ');
-		const to = row.allowedTo.map((type) => kinds().label(type, t.entityTypeLabel)).join(', ');
 		const cardinality =
 			row.cardinality === 'many_to_many' ? null : t.cardinalityLabel(row.cardinality);
+		// LOR-1231: a literal predicate holds a value, so it has no inverse and no range to
+		// describe; its sentence says what it holds and for whom.
+		if (row.objectKind === 'literal' && row.valueType) {
+			return t.predicate.literalSummary(t.predicate.valueType[row.valueType], from, cardinality);
+		}
+		const inverseLabel = relationTypeDisplayInverseLabel(row, relationTypeLabel, locale);
+		const to = row.allowedTo.map((type) => kinds().label(type, t.entityTypeLabel)).join(', ');
 		return t.summary(inverseLabel, from, to, cardinality);
+	}
+
+	/** The label of the predicate `row` is paired with, when the list holds it. A shipped row is
+	 * only ever paired with itself, so this is only looked up for a universe's own. */
+	function pairedLabel(row: RelationTypeCatalogueRow): string | null {
+		const partner =
+			row.inverseOf && row.inverseOf !== row.id ? all.find((r) => r.id === row.inverseOf) : null;
+		return partner ? relationTypeDisplayLabel(partner, relationTypeLabel, locale) : null;
 	}
 </script>
 
@@ -83,6 +103,7 @@
 					class="border-b border-line bg-panel-2 text-left text-label tracking-wide text-muted uppercase"
 				>
 					<th class="px-3 py-2 font-normal">{t.table.label}</th>
+					<th class="px-3 py-2 font-normal">{t.predicate.traitsColumn}</th>
 					<th class="px-3 py-2 text-right font-normal">{t.table.uses}</th>
 					{#if canManage}
 						<th class="px-3 py-2 font-normal"><span class="sr-only">{t.table.actions}</span></th>
@@ -97,6 +118,15 @@
 								{relationTypeDisplayLabel(row, relationTypeLabel, locale)}
 							</span>
 							{summary(row)}
+						</td>
+						<td class="px-3 py-2 align-top">
+							<PredicateTraits
+								value={characteristicsOfRow(row, pairedLabel(row))}
+								t={t.predicate}
+								label={t.predicate.traitsLabel(
+									relationTypeDisplayLabel(row, relationTypeLabel, locale)
+								)}
+							/>
 						</td>
 						<td class="px-3 py-2 text-right text-ink-2 tabular-nums">{row.usageCount}</td>
 						{#if canManage}
@@ -127,6 +157,7 @@
 					class="border-b border-line bg-panel-2 text-left text-label tracking-wide text-muted uppercase"
 				>
 					<th class="px-3 py-2 font-normal">{t.table.label}</th>
+					<th class="px-3 py-2 font-normal">{t.predicate.traitsColumn}</th>
 					<th class="px-3 py-2 text-right font-normal">{t.table.uses}</th>
 					{#if canManage}
 						<th class="px-3 py-2 font-normal"><span class="sr-only">{t.table.actions}</span></th>
@@ -141,6 +172,15 @@
 								{relationTypeDisplayLabel(row, relationTypeLabel, locale)}
 							</p>
 							<p class="mt-1 max-w-measure text-body text-ink-2">{summary(row)}</p>
+						</td>
+						<td class="px-3 py-3 align-top">
+							<PredicateTraits
+								value={characteristicsOfRow(row, pairedLabel(row))}
+								t={t.predicate}
+								label={t.predicate.traitsLabel(
+									relationTypeDisplayLabel(row, relationTypeLabel, locale)
+								)}
+							/>
 						</td>
 						<td class="px-3 py-3 text-right align-top text-ink-2 tabular-nums">{row.usageCount}</td>
 						{#if canManage}

@@ -199,7 +199,9 @@ const PER_CANDIDATE_OPERATION: Record<ProposalTrigger, string | null> = {
 	complete: 'entry.complete',
 	ask: 'propagate.diff',
 	table: null,
-	import: null
+	import: null,
+	// A GM's own predicate: no model ran, so there is nothing to price (LOR-1231).
+	manual: null
 };
 
 /** A missing price row means the catalogue was edited by hand: `priceOf` throws for an

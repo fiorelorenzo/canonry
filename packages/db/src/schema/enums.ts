@@ -25,6 +25,18 @@ export const relationCardinalityEnum = pgEnum('relation_cardinality', [
 ]);
 export type RelationCardinality = (typeof relationCardinalityEnum.enumValues)[number];
 
+// LOR-1231: what a predicate's object is. An `entity` predicate points at another entry
+// (every relation type before this issue, and the default); a `literal` one holds a value
+// (`status: dead`, `title: Queen of Valdris`) and so has a value type where the other has a
+// range of kinds. A literal predicate never appears as a `relation` row, which connects two
+// entries: `relation_type_object_entity_trigger` refuses it, and the claims that will carry
+// literal objects are a later card.
+export const predicateObjectKindEnum = pgEnum('predicate_object_kind', ['entity', 'literal']);
+export type PredicateObjectKind = (typeof predicateObjectKindEnum.enumValues)[number];
+
+export const predicateValueTypeEnum = pgEnum('predicate_value_type', ['text', 'number', 'boolean']);
+export type PredicateValueType = (typeof predicateValueTypeEnum.enumValues)[number];
+
 // Matches @canonry/ai's ModelPurpose union exactly (shared contract for this wave).
 export const modelPurposeEnum = pgEnum('model_purpose', [
 	'cheap',
@@ -77,13 +89,20 @@ export type OperationPriceKind = (typeof operationPriceKindEnum.enumValues)[numb
 // provenance line, and §14's accept rate is sliced by it, so borrowing 'table' (as this
 // path did until #270) makes an Ask proposal indistinguishable from one a quick action
 // fired mid-session and tells the GM about a mode they were never in.
+//
+// 'manual' is the seventh (LOR-1231): a GM writing a predicate on the relations page. It goes
+// through the same proposal queue as the import's vocabulary questions so that vocabulary has
+// one path to canon, and it is its own trigger for the reason 'ask' is: it is not a table
+// quick action and not an import, and borrowing either would tell the GM about a mode they
+// were never in. No model ran, so it carries no price and no credits line.
 export const proposalTriggerEnum = pgEnum('proposal_trigger', [
 	'save',
 	'complete',
 	'audit',
 	'import',
 	'table',
-	'ask'
+	'ask',
+	'manual'
 ]);
 export type ProposalTrigger = (typeof proposalTriggerEnum.enumValues)[number];
 

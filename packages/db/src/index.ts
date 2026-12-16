@@ -14,6 +14,8 @@ export {
 	RelationTypeNotOwnedError,
 	RelationTypeNotShippedError,
 	RelationTypeLabelConflictError,
+	RelationTypeNotMergeableError,
+	RelationTypeLiteralRangeError,
 	type RelationTypeRow,
 	type RelationTypeCatalogueRow,
 	type RelationTypeLabelRow,
@@ -24,6 +26,15 @@ export {
 	type MergeRelationTypesResult,
 	type SetRelationTypeLabelInput
 } from './queries/relation-types.js';
+export {
+	proposeGmRelationType,
+	predicateShapeOf,
+	RelationTypeInvalidError,
+	RelationTypeInverseUnavailableError,
+	RelationTypeProposalPendingError,
+	type GmPredicateInput,
+	type GmPredicateProposal
+} from './queries/predicates.js';
 export {
 	entityKindsForUniverse,
 	entityKindIndexForUniverse,

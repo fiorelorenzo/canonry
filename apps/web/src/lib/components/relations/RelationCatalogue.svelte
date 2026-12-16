@@ -22,7 +22,11 @@
 	 * inside `RelationTypeTable` is the markup each section renders (a real `<table>`
 	 * now, not a `<ul>`), not this file's own section/dialog wiring.
 	 */
+	import { resolve } from '$app/paths';
 	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { InlineLink } from '#lib/components/ui/link/index.ts';
+	import NewPredicateDialog from './NewPredicateDialog.svelte';
 	import RelationTypeTable from './RelationTypeTable.svelte';
 	import RenameRelationTypeDialog from './RenameRelationTypeDialog.svelte';
 	import WidenRelationTypeDialog from './WidenRelationTypeDialog.svelte';
@@ -34,6 +38,7 @@
 	import { relationTypeDisplayLabel, type RelationCatalogueFormResult } from './types.js';
 
 	let {
+		universeSlug,
 		types,
 		t,
 		relationTypeLabel,
@@ -44,6 +49,7 @@
 		forkAddFrom = [],
 		forkAddTo = []
 	}: {
+		universeSlug: string;
 		types: RelationTypeCatalogueRow[];
 		t: Messages['universe']['relations'];
 		relationTypeLabel: Messages['relationTypeLabel'];
@@ -75,12 +81,14 @@
 		forkTarget = types.find((row) => row.id === forkTypeId && row.universeId === null) ?? null;
 	});
 	let mergeOpen = $state(false);
+	let proposeOpen = $state(false);
 
 	const renameForm = $derived(form?.action === 'rename' ? form : undefined);
 	const widenForm = $derived(form?.action === 'widen' ? form : undefined);
 	const mergeForm = $derived(form?.action === 'merge' ? form : undefined);
 	const translateForm = $derived(form?.action === 'translate' ? form : undefined);
 	const forkForm = $derived(form?.action === 'fork' ? form : undefined);
+	const proposeForm = $derived(form?.action === 'propose' ? form : undefined);
 	/** The word the notice uses is resolved the same way every other row's is: through the
 	 * i18n bundle on the shipped type's own key (#196), so an Italian GM reads the Italian
 	 * label rather than the English text the fork stored. `createdLabel` from the action is
@@ -106,9 +114,29 @@
 			{t.fork.createdNotice(forkNotice)}
 		</p>
 	{/if}
+	{#if proposeForm?.proposedLabel}
+		<!-- LOR-1231: a predicate a GM wrote is a proposal until it is accepted, so the page says
+		     nothing is in the catalogue yet and where it is waiting. -->
+		<p
+			role="status"
+			class="rounded-md border border-line-2 bg-panel-2 px-3 py-2 text-body text-ink-2"
+		>
+			{t.predicate.proposedNotice(proposeForm.proposedLabel)}
+			<InlineLink href={resolve(`w/${universeSlug}/proposals`)}>{t.predicate.openInbox}</InlineLink>
+		</p>
+	{/if}
 	<section>
-		<h2 class="text-title font-semibold text-ink">{t.ownHeading}</h2>
-		<p class="mt-1 max-w-measure text-body text-ink-2">{t.ownDescription}</p>
+		<div class="flex flex-wrap items-start justify-between gap-3">
+			<div>
+				<h2 class="text-title font-semibold text-ink">{t.ownHeading}</h2>
+				<p class="mt-1 max-w-measure text-body text-ink-2">{t.ownDescription}</p>
+			</div>
+			{#if canManage}
+				<Button type="button" variant="secondary" size="sm" onclick={() => (proposeOpen = true)}>
+					{t.predicate.newTrigger}
+				</Button>
+			{/if}
+		</div>
 
 		{#if own.length === 0}
 			<div class="mt-3">
@@ -185,6 +213,16 @@
 		{locale}
 		form={translateForm}
 		onClose={() => (translateTarget = null)}
+	/>
+{/if}
+{#if canManage && proposeOpen}
+	<NewPredicateDialog
+		{t}
+		{own}
+		{relationTypeLabel}
+		{locale}
+		form={proposeForm}
+		onClose={() => (proposeOpen = false)}
 	/>
 {/if}
 {#if canManage}
