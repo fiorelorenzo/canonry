@@ -27,6 +27,7 @@ import {
 import { openAuditFlagsForEntity } from '#lib/server/auditFlags.ts';
 import { publicMentionTargetsFrom } from '#lib/server/players.ts';
 import type { AuditFlagView } from '#lib/components/audit/AuditFlagsPanel.svelte';
+import { requireProposalDecider } from '#lib/server/proposal-gate.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /** Null when the feature has no active image_model_config row yet - the dialog then says
@@ -271,7 +272,8 @@ async function requireAccess(locals: App.Locals, universeSlug: string) {
 
 export const actions: Actions = {
 	dismissFlag: async ({ request, params, locals }) => {
-		const { conn, userId } = await requireAccess(locals, params.universe);
+		const { conn, userId, role } = await requireAccess(locals, params.universe);
+		requireProposalDecider({ role }, locals.locale);
 		const data = await request.formData();
 		const proposalId = data.get('proposalId');
 		if (typeof proposalId !== 'string')

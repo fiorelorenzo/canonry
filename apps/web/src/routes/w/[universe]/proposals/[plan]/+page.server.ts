@@ -32,6 +32,7 @@ import {
 	ProposalNotAcceptedError,
 	UndoNotPossibleError
 } from '#lib/server/proposals.ts';
+import { requireProposalDecider } from '#lib/server/proposal-gate.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 async function loadPlan(locals: App.Locals, universeSlug: string, planId: string) {
@@ -122,7 +123,8 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 
 export const actions: Actions = {
 	drop: async ({ request, params, locals }) => {
-		await loadPlan(locals, params.universe, params.plan);
+		const { access } = await loadPlan(locals, params.universe, params.plan);
+		requireProposalDecider(access, locals.locale);
 		const data = await request.formData();
 		const proposalId = data.get('proposalId');
 		if (typeof proposalId !== 'string') return fail(400, { error: 'Missing proposalId' });
@@ -137,6 +139,7 @@ export const actions: Actions = {
 
 	generateDiffs: async ({ params, locals }) => {
 		const { conn, access, detail, userId } = await loadPlan(locals, params.universe, params.plan);
+		requireProposalDecider(access, locals.locale);
 		const triggerEntityName = detail.triggerEntityName ?? 'the edited entry';
 		// A propagation plan always has the entry whose edit produced it. A plan without one is
 		// an import plan, whose diffs are written by the import run itself, so there is nothing
@@ -179,6 +182,7 @@ export const actions: Actions = {
 
 	accept: async ({ request, params, locals }) => {
 		const { userId, access } = await loadPlan(locals, params.universe, params.plan);
+		requireProposalDecider(access, locals.locale);
 		const data = await request.formData();
 		const proposalId = data.get('proposalId');
 		if (typeof proposalId !== 'string') return fail(400, { error: 'Missing proposalId' });
@@ -216,7 +220,8 @@ export const actions: Actions = {
 	},
 
 	reject: async ({ request, params, locals }) => {
-		const { userId } = await loadPlan(locals, params.universe, params.plan);
+		const { userId, access } = await loadPlan(locals, params.universe, params.plan);
+		requireProposalDecider(access, locals.locale);
 		const data = await request.formData();
 		const proposalId = data.get('proposalId');
 		if (typeof proposalId !== 'string') return fail(400, { error: 'Missing proposalId' });
@@ -232,7 +237,8 @@ export const actions: Actions = {
 	},
 
 	setRejectReason: async ({ request, params, locals }) => {
-		await loadPlan(locals, params.universe, params.plan);
+		const { access } = await loadPlan(locals, params.universe, params.plan);
+		requireProposalDecider(access, locals.locale);
 		const data = await request.formData();
 		const proposalId = data.get('proposalId');
 		const reason = data.get('reason');
@@ -245,7 +251,8 @@ export const actions: Actions = {
 	},
 
 	undo: async ({ request, params, locals }) => {
-		await loadPlan(locals, params.universe, params.plan);
+		const { access } = await loadPlan(locals, params.universe, params.plan);
+		requireProposalDecider(access, locals.locale);
 		const data = await request.formData();
 		const proposalId = data.get('proposalId');
 		if (typeof proposalId !== 'string') return fail(400, { error: 'Missing proposalId' });

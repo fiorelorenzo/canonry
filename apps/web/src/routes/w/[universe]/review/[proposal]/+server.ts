@@ -19,7 +19,7 @@ import { messages } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
 import { scheduleIndexAfterAccept } from '#lib/server/jobs/index.ts';
 import {
-	acceptProposal,
+	acceptAnyProposalForUniverse,
 	rejectProposal,
 	reviewableProposalById,
 	setRejectReason,
@@ -30,6 +30,7 @@ import {
 	ProposalNotFoundError,
 	UndoNotPossibleError
 } from '#lib/server/proposals.ts';
+import { requireProposalDecider } from '#lib/server/proposal-gate.ts';
 import type { RequestHandler } from './$types';
 
 const ACTIONS = ['accept', 'reject', 'reason', 'undo'] as const;
@@ -57,7 +58,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 
 export const POST: RequestHandler = async ({ params, request, locals }) => {
 	const { conn, access, userId, t } = await requireUniverse(locals, params.universe);
-	if (access.role === 'viewer') error(403, t.proposals.errors.viewerCannotDecide);
+	requireProposalDecider(access, locals.locale);
 
 	const raw: unknown = await request.json().catch(() => null);
 	const body = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
@@ -71,10 +72,12 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	try {
 		switch (body.action) {
 			case 'accept': {
-				const accepted = await acceptProposal(conn, {
-					proposalId: params.proposal,
-					decidedBy: userId
-				});
+				const accepted = await acceptAnyProposalForUniverse(
+					conn,
+					access.universe.id,
+					params.proposal,
+					userId
+				);
 				// Issue #703: keep the index in step with a body this accept just rewrote. Index
 				// engine only, so an accepted AI write still never triggers propagation.
 				await scheduleIndexAfterAccept(conn, accepted, { userId, locale: locals.locale });

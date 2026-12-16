@@ -40,6 +40,7 @@ import {
 	ProposalNotAcceptedError,
 	UndoNotPossibleError
 } from '#lib/server/proposals.ts';
+import { requireProposalDecider } from '#lib/server/proposal-gate.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 async function loadAccess(locals: App.Locals, universeSlug: string) {
@@ -92,6 +93,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 export const actions: Actions = {
 	accept: async ({ request, params, locals }) => {
 		const { conn, access, userId } = await loadAccess(locals, params.universe);
+		requireProposalDecider(access, locals.locale);
 		const data = await request.formData();
 		const proposalId = data.get('proposalId');
 		if (typeof proposalId !== 'string') return fail(400, { error: 'Missing proposalId' });
@@ -140,7 +142,8 @@ export const actions: Actions = {
 	},
 
 	reject: async ({ request, params, locals }) => {
-		const { conn, userId } = await loadAccess(locals, params.universe);
+		const { conn, access, userId } = await loadAccess(locals, params.universe);
+		requireProposalDecider(access, locals.locale);
 		const data = await request.formData();
 		const proposalId = data.get('proposalId');
 		if (typeof proposalId !== 'string') return fail(400, { error: 'Missing proposalId' });
@@ -160,7 +163,8 @@ export const actions: Actions = {
 	},
 
 	setRejectReason: async ({ request, params, locals }) => {
-		await loadAccess(locals, params.universe);
+		const { access } = await loadAccess(locals, params.universe);
+		requireProposalDecider(access, locals.locale);
 		const data = await request.formData();
 		const proposalId = data.get('proposalId');
 		const reason = data.get('reason');
@@ -173,7 +177,8 @@ export const actions: Actions = {
 	},
 
 	undo: async ({ request, params, locals }) => {
-		const { conn } = await loadAccess(locals, params.universe);
+		const { conn, access } = await loadAccess(locals, params.universe);
+		requireProposalDecider(access, locals.locale);
 		const data = await request.formData();
 		const proposalId = data.get('proposalId');
 		if (typeof proposalId !== 'string') return fail(400, { error: 'Missing proposalId' });
