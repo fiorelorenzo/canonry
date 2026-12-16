@@ -25,13 +25,19 @@ import {
 	parseLocaleChoice
 } from '#lib/i18n/index.ts';
 import { auth, buildSocialProviders } from '#lib/server/auth.ts';
-import { formString, forwardAuthCookies, refuseCredentialQuery } from '#lib/server/auth-forms.ts';
+import {
+	formString,
+	forwardAuthCookies,
+	oauthContinuation,
+	oauthQueryOf,
+	refuseCredentialQuery
+} from '#lib/server/auth-forms.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ locals, url }) => {
 	refuseCredentialQuery(url);
 	if (locals.user) redirect(303, '/');
-	return { providers: Object.keys(buildSocialProviders(env)) };
+	return { providers: Object.keys(buildSocialProviders(env)), oauthQuery: oauthQueryOf(url) };
 };
 
 export const actions: Actions = {
@@ -44,12 +50,22 @@ export const actions: Actions = {
 			return fail(400, { error: t.credentialsRequired, email });
 		}
 
+		// LOR-1246: set when this visit began as an MCP client's authorization request.
+		const oauthQuery = formString(formData, 'oauth_query');
+		let next = '/';
 		try {
-			const { headers } = await auth().api.signInEmail({
-				body: { email, password },
+			const { headers, response } = await auth().api.signInEmail({
+				// `oauth_query` is read by the OAuth provider's own hook, which is not part of this
+				// endpoint's typed body.
+				body: { email, password, ...(oauthQuery ? { oauth_query: oauthQuery } : {}) } as {
+					email: string;
+					password: string;
+				},
+				headers: request.headers,
 				returnHeaders: true
 			});
 			forwardAuthCookies(headers, cookies);
+			next = oauthContinuation(response) ?? next;
 		} catch (err) {
 			// The email goes back so the field is not empty on a retry. The password never
 			// does: it is the one value that must not be in a rendered page either.
@@ -58,7 +74,9 @@ export const actions: Actions = {
 			}
 			throw err;
 		}
-		redirect(303, '/');
+		// `next` is the consent page, or (for a client the GM already approved) the client's own
+		// address, which is why this one may leave the origin.
+		redirect(303, next, { external: true });
 	},
 	setLocale: async ({ request, cookies }) => {
 		const formData = await request.formData();

@@ -18,6 +18,7 @@
 import { verifyOAuthQueryParams } from '@better-auth/oauth-provider';
 import {
 	isMcpScope,
+	MCP_SCOPES,
 	replaceMcpGrants,
 	universesGrantableToAssistants,
 	type Db,
@@ -25,7 +26,7 @@ import {
 	type McpScope
 } from '@canonry/db';
 import type { Auth } from '../auth.js';
-import { MCP_SCOPES, OFFLINE_ACCESS } from './config.js';
+import { OFFLINE_ACCESS } from './config.js';
 
 export class ConsentRequestError extends Error {
 	constructor(

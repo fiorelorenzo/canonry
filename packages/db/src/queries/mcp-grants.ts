@@ -22,7 +22,10 @@ import {
 import { universe, universeMember } from '../schema/universe.js';
 
 export class McpGrantError extends Error {
-	constructor(message: string) {
+	constructor(
+		readonly code: 'no_universe' | 'no_scope' | 'unknown_scope' | 'not_owner',
+		message: string
+	) {
 		super(message);
 		this.name = 'McpGrantError';
 	}
@@ -75,10 +78,12 @@ export interface ReplaceMcpGrantsInput {
 export async function replaceMcpGrants(db: Db, input: ReplaceMcpGrantsInput): Promise<void> {
 	const universeIds = [...new Set(input.universeIds)];
 	const scopes = [...new Set(input.scopes)];
-	if (universeIds.length === 0) throw new McpGrantError('choose at least one universe');
-	if (scopes.length === 0) throw new McpGrantError('choose at least one scope');
+	if (universeIds.length === 0)
+		throw new McpGrantError('no_universe', 'choose at least one universe');
+	if (scopes.length === 0) throw new McpGrantError('no_scope', 'choose at least one scope');
 	const unknownScope = scopes.find((scope) => !isMcpScope(scope));
-	if (unknownScope) throw new McpGrantError(`"${unknownScope}" is not an MCP scope`);
+	if (unknownScope)
+		throw new McpGrantError('unknown_scope', `"${unknownScope}" is not an MCP scope`);
 
 	await db.transaction(async (tx) => {
 		const owned = await tx
@@ -87,7 +92,8 @@ export async function replaceMcpGrants(db: Db, input: ReplaceMcpGrantsInput): Pr
 			.where(and(inArray(universe.id, universeIds), ownedBy(tx, input.userId)));
 		const ownedIds = new Set(owned.map((row) => row.id));
 		const notOwned = universeIds.find((id) => !ownedIds.has(id));
-		if (notOwned) throw new McpGrantError(`universe ${notOwned} is not yours to connect`);
+		if (notOwned)
+			throw new McpGrantError('not_owner', `universe ${notOwned} is not yours to connect`);
 
 		await tx
 			.delete(mcpGrant)

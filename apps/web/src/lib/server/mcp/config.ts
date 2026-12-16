@@ -23,24 +23,11 @@
 import { cimd } from '@better-auth/cimd';
 import { mcp } from '@better-auth/mcp';
 import { jwt } from 'better-auth/plugins';
+import { MCP_SCOPES } from '@canonry/db';
 import type { ClientMetadataResourceFetch } from '@better-auth/oauth-provider';
 
 /** The path MCP clients are pointed at. LOR-1315 mounts the endpoint itself. */
 export const MCP_PATH = '/mcp';
-
-/**
- * What an assistant can be allowed to do, named in the design ("One tool layer for the
- * Loremaster and for MCP", Auth). `canon:read` reads a universe, `canon:propose` files
- * proposals that a human still accepts, `session:submit` hands over a session transcript.
- * None of them can accept, reject, delete, publish or change settings: those are not
- * scopes, they are not tools.
- */
-export const MCP_SCOPES = ['canon:read', 'canon:propose', 'session:submit'] as const;
-export type McpScope = (typeof MCP_SCOPES)[number];
-
-export function isMcpScope(value: string): value is McpScope {
-	return (MCP_SCOPES as readonly string[]).includes(value);
-}
 
 /**
  * The scope that makes the provider issue a refresh token. It is a transport detail, not a
@@ -59,11 +46,13 @@ export const OFFLINE_ACCESS = 'offline_access';
 export const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
 
 /**
- * Where the dev server answers when no deployment URL is configured, so `mcp()` always has a
- * resource to bind to. A real deployment sets ORIGIN (or BETTER_AUTH_URL), and a dev server
- * on any other host or port has to set it too to run the OAuth flow: tokens are bound to
- * this URL, and a client discovering the server at a different one would be handed
- * metadata naming an address that is not the one it is talking to.
+ * Where the app is taken to be when no deployment URL is configured, so the OAuth provider
+ * always has an issuer and `mcp()` always has a resource to bind to. A real deployment sets
+ * ORIGIN (or BETTER_AUTH_URL). A dev server on any other host or port has to set it too to
+ * run the OAuth flow: tokens are bound to this URL, and a client discovering the server at a
+ * different one would be handed metadata naming an address that is not the one it is talking
+ * to. Everything else in the app is indifferent to it: the credential forms call Better Auth
+ * in process and never see its base URL.
  */
 export const FALLBACK_ORIGIN = 'http://localhost:5173';
 

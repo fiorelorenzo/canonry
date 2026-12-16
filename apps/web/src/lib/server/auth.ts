@@ -51,7 +51,7 @@ import {
 } from '@canonry/db/schema';
 import { db } from './db';
 import { buildCimdTransport } from './mcp/cimd-transport.js';
-import { buildOauthPlugins, resolveAuthOrigin } from './mcp/config.js';
+import { buildOauthPlugins, FALLBACK_ORIGIN, resolveAuthOrigin } from './mcp/config.js';
 import { buildMailTransport } from './mail/transport.js';
 import { makeSendResetPassword } from './mail/reset-password.js';
 import { makeSendDeleteAccountVerification } from './mail/delete-account.js';
@@ -133,9 +133,10 @@ export const OAUTH_LOGIN_PAGE = '/auth/sign-in';
 export const OAUTH_CONSENT_PAGE = '/auth/consent';
 
 export interface CreateAuthSettings {
-	/** Better Auth's `baseURL`: `BETTER_AUTH_URL`, else `ORIGIN`, and unset in a dev server
-	 * that has neither, where Better Auth infers it from each request as it always did. */
-	baseURL: string | undefined;
+	/** Better Auth's `baseURL`: `BETTER_AUTH_URL`, else `ORIGIN`, else the dev fallback. The
+	 * OAuth provider needs one at startup (it is the issuer), so it can no longer be left
+	 * to be inferred from the first request. */
+	baseURL: string;
 	/** The public origin the OAuth provider binds tokens to and advertises (`resolveAuthOrigin`). */
 	origin: string;
 	/** The one transport Client ID Metadata Documents are fetched through. */
@@ -244,7 +245,7 @@ export type Auth = ReturnType<typeof createAuth>;
 
 function buildAuth(): Auth {
 	return createAuth({
-		baseURL: env.BETTER_AUTH_URL ?? env.ORIGIN,
+		baseURL: env.BETTER_AUTH_URL ?? env.ORIGIN ?? FALLBACK_ORIGIN,
 		origin: resolveAuthOrigin(env),
 		fetchClientMetadataResource: buildCimdTransport({ devRoutes: env.CIMD_DEV_ROUTES, dev })
 	});

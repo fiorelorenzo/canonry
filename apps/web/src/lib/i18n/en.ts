@@ -442,6 +442,44 @@ export const en: Messages = {
 			body: 'The account and everything it owned are gone. Signing in with those credentials will not work any more.',
 			homeLink: 'Back to Canonry'
 		},
+		consent: {
+			title: 'Connect an assistant',
+			subtitle: 'Choose what it can reach before it connects.',
+			asks: (clientName) => `${clientName} asks to connect to Canonry.`,
+			claim: (host) =>
+				`It says it is a client served from ${host}. Canonry cannot check who runs it beyond that address.`,
+			redirectNote: (target) => `When you choose, your browser goes back to ${target}.`,
+			scopesLegend: 'What it may do',
+			scopes: {
+				'canon:read': 'Read the entries, relations and canon of the universes you pick.',
+				'canon:propose':
+					'Suggest changes and new entries as proposals. Nothing is written until you accept it in Canonry.',
+				'session:submit': 'Send a session transcript to be turned into proposals.'
+			},
+			universesLegend: 'Which universes',
+			universesHint: 'Nothing is shared until you tick at least one.',
+			noUniverses:
+				'You do not own a universe an assistant could be connected to yet. Only the owner of a universe can connect one.',
+			disclosure:
+				'What the assistant reads goes to its provider, under the terms you have with that provider and not under Canonry’s.',
+			privacyLink: 'Privacy',
+			allow: 'Allow',
+			deny: 'Deny',
+			problems: {
+				expired:
+					'This request has expired or was changed on the way. Go back to your assistant and connect again.',
+				notMcp:
+					'This request is not for the Canonry MCP server, so there is nothing here to approve.',
+				noScopes: 'This request asks for no permission, so there is nothing here to approve.'
+			},
+			errors: {
+				noUniverse: 'Tick at least one universe.',
+				noScope: 'Tick at least one thing it may do.',
+				scopeNotAsked:
+					'That permission was not part of the request. Go back to your assistant and connect again.',
+				notYours: 'You can only connect an assistant to a universe you own.'
+			}
+		},
 		languageSwitcher: {
 			label: 'Language'
 		},

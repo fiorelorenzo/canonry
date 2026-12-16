@@ -15,13 +15,13 @@
  * GM did not hand over.
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { closeDb, createDb, eq, revokeMcpGrants, type Db } from '@canonry/db';
+import { closeDb, createDb, eq, MCP_SCOPES, revokeMcpGrants, type Db } from '@canonry/db';
 import { oauthClient, universe } from '@canonry/db/schema';
 import { createAuth, type Auth } from '#lib/server/auth.ts';
 import { env } from '#lib/server/runtime-env.ts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ConsentRequestError, readSignedQuery, signedQueryOf, submitConsent } from './consent.js';
-import { MCP_SCOPES, mcpResource } from './config.js';
+import { mcpResource } from './config.js';
 import {
 	McpAccessError,
 	requireUniverseScope,

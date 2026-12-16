@@ -621,6 +621,42 @@ export interface Messages {
 			body: string;
 			homeLink: string;
 		};
+		/** LOR-1246: the consent page an MCP client's authorization request lands on after
+		 * sign-in (`/auth/consent`). Same reading room shell as the pages around it. What the
+		 * GM is asked is who is asking (as a claim, never a verification), what they may do
+		 * (the three scopes), and which universes they reach; guardrail 5's disclosure, that
+		 * what an assistant reads goes to its provider, is on the page. */
+		consent: {
+			title: string;
+			subtitle: string;
+			asks: (clientName: string) => string;
+			/** What the client's own name is worth: the host of its metadata document is the
+			 * one part of its identity the client could not choose freely. */
+			claim: (host: string) => string;
+			redirectNote: (target: string) => string;
+			scopesLegend: string;
+			scopes: { 'canon:read': string; 'canon:propose': string; 'session:submit': string };
+			universesLegend: string;
+			universesHint: string;
+			noUniverses: string;
+			disclosure: string;
+			privacyLink: string;
+			allow: string;
+			deny: string;
+			/** Shown in place of the form when the request cannot be approved. */
+			problems: {
+				expired: string;
+				notMcp: string;
+				noScopes: string;
+			};
+			/** A choice the form action refused. */
+			errors: {
+				noUniverse: string;
+				noScope: string;
+				scopeNotAsked: string;
+				notYours: string;
+			};
+		};
 		/** The compact switcher on the sign-in/sign-up pages (there is no account yet to
 		 * hold a preference, so it sets the cookie instead - SPEC.md §17). Lives in the
 		 * footer rule on both pages (I2, #139), not the top right. */

@@ -445,6 +445,45 @@ export const it: Messages = {
 			body: "L'account e tutto ci\u00f2 che possedeva sono spariti. Accedere con quelle credenziali non funzioner\u00e0 pi\u00f9.",
 			homeLink: 'Torna a Canonry'
 		},
+		consent: {
+			title: 'Collega un assistente',
+			subtitle: 'Scegli cosa può raggiungere prima che si colleghi.',
+			asks: (clientName) => `${clientName} chiede di collegarsi a Canonry.`,
+			claim: (host) =>
+				`Dichiara di essere un client servito da ${host}. Canonry non può verificare chi lo gestisce oltre a questo indirizzo.`,
+			redirectNote: (target) => `Quando scegli, il browser torna a ${target}.`,
+			scopesLegend: 'Cosa può fare',
+			scopes: {
+				'canon:read': 'Leggere le voci, le relazioni e il canone degli universi che scegli.',
+				'canon:propose':
+					'Suggerire modifiche e nuove voci come proposte. Nulla viene scritto finché non lo accetti in Canonry.',
+				'session:submit': 'Inviare la trascrizione di una sessione da trasformare in proposte.'
+			},
+			universesLegend: 'Quali universi',
+			universesHint: 'Non condividi nulla finché non ne selezioni almeno uno.',
+			noUniverses:
+				'Non hai ancora un universo a cui collegare un assistente. Solo il proprietario di un universo può collegarne uno.',
+			disclosure:
+				'Quello che l’assistente legge passa al suo fornitore, alle condizioni che hai con quel fornitore e non a quelle di Canonry.',
+			privacyLink: 'Privacy',
+			allow: 'Consenti',
+			deny: 'Nega',
+			problems: {
+				expired:
+					'Questa richiesta è scaduta o è stata modificata lungo il percorso. Torna al tuo assistente e collegalo di nuovo.',
+				notMcp:
+					'Questa richiesta non riguarda il server MCP di Canonry, quindi qui non c’è nulla da approvare.',
+				noScopes:
+					'Questa richiesta non chiede alcun permesso, quindi qui non c’è nulla da approvare.'
+			},
+			errors: {
+				noUniverse: 'Seleziona almeno un universo.',
+				noScope: 'Seleziona almeno una cosa che può fare.',
+				scopeNotAsked:
+					'Questo permesso non faceva parte della richiesta. Torna al tuo assistente e collegalo di nuovo.',
+				notYours: 'Puoi collegare un assistente solo a un universo di cui sei proprietario.'
+			}
+		},
 		languageSwitcher: {
 			label: 'Lingua'
 		},

@@ -19,6 +19,7 @@
  */
 import { redirect, type Cookies } from '@sveltejs/kit';
 import { parseSetCookieHeader, toCookieOptions } from 'better-auth/cookies';
+import { signedQueryOf } from './mcp/consent.js';
 
 /**
  * Every field name a form in this app uses for a secret. A GET carrying one of these is
@@ -61,4 +62,29 @@ export function refuseCredentialQuery(url: URL): void {
 	for (const param of CREDENTIAL_QUERY_PARAMS) kept.delete(param);
 	const query = kept.toString();
 	redirect(303, query.length > 0 ? `${url.pathname}?${query}` : url.pathname);
+}
+
+/**
+ * LOR-1246: an MCP client sends a signed-out GM to `/auth/sign-in` with the authorization
+ * request in the URL (the parameters plus Better Auth's signature). Signing in has to carry
+ * that request on to the consent page, so the page hands the signed part to its form as a
+ * hidden field (`action="?/signIn"` replaces the query string, so the URL cannot carry it
+ * through the POST) and to the link that swaps sign-in for sign-up. Null when the visit is
+ * an ordinary one.
+ */
+export function oauthQueryOf(url: URL): string | null {
+	return signedQueryOf(url.search);
+}
+
+/**
+ * Where a sign-in or sign-up that carried a signed authorization request goes next. Better
+ * Auth's own hook resumes the request once the session exists and replaces the call's result
+ * with `{ redirect: true, url }`: the consent page, or the client's redirect when the GM had
+ * already approved this client. A call with no request in it returns the session instead and
+ * this answers null.
+ */
+export function oauthContinuation(result: unknown): string | null {
+	if (typeof result !== 'object' || result === null) return null;
+	const { redirect: continues, url } = result as { redirect?: unknown; url?: unknown };
+	return continues === true && typeof url === 'string' && url.length > 0 ? url : null;
 }
