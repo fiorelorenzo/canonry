@@ -40,6 +40,7 @@ declare -A NOT_IN_CONTAINER=(
 	[POSTGRES_PASSWORD]='consumed by the postgres service, reaches web inside DATABASE_URL'
 	[POSTGRES_DB]='consumed by the postgres service, reaches web inside DATABASE_URL'
 	[BETTER_AUTH_URL]='optional, falls back to ORIGIN; an empty string here would not'
+	[CIMD_DEV_ROUTES]='dev server only: the app refuses it outside the dev server, so a deployed stack that carried it would fail on its first sign-in'
 	[AI_GATEWAY_BASE_URL]='optional gateway override, the SDK default applies when unset'
 	[MEDIA_CONCURRENCY_REPLICATE]='optional, packages/media defaults it to 4'
 	[MEDIA_CONCURRENCY_ELEVENLABS]='optional, packages/media defaults it to 3'

@@ -29,7 +29,7 @@
  * `node_modules/better-auth/dist/integrations/svelte-kit.d.mts` in this checkout, not
  * assumed from a blog post.
  */
-import { betterAuth } from 'better-auth';
+import { betterAuth, type BetterAuthOptions } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import type { ClientMetadataResourceFetch } from '@better-auth/oauth-provider';
 import { building, dev } from '$app/env';
@@ -51,7 +51,7 @@ import {
 } from '@canonry/db/schema';
 import { db } from './db';
 import { buildCimdTransport } from './mcp/cimd-transport.js';
-import { buildOauthPlugins, FALLBACK_ORIGIN, resolveAuthOrigin } from './mcp/config.js';
+import { buildOauthPlugins, DEV_BASE_URL, resolveAuthOrigin } from './mcp/config.js';
 import { buildMailTransport } from './mail/transport.js';
 import { makeSendResetPassword } from './mail/reset-password.js';
 import { makeSendDeleteAccountVerification } from './mail/delete-account.js';
@@ -133,10 +133,10 @@ export const OAUTH_LOGIN_PAGE = '/auth/sign-in';
 export const OAUTH_CONSENT_PAGE = '/auth/consent';
 
 export interface CreateAuthSettings {
-	/** Better Auth's `baseURL`: `BETTER_AUTH_URL`, else `ORIGIN`, else the dev fallback. The
-	 * OAuth provider needs one at startup (it is the issuer), so it can no longer be left
-	 * to be inferred from the first request. */
-	baseURL: string;
+	/** Better Auth's `baseURL`: `BETTER_AUTH_URL`, else `ORIGIN`, else the dev server's loopback
+	 * hosts (`DEV_BASE_URL`). The OAuth provider needs one at startup (it is the issuer), so it
+	 * can no longer be left unset and inferred from the first request. */
+	baseURL: NonNullable<BetterAuthOptions['baseURL']>;
 	/** The public origin the OAuth provider binds tokens to and advertises (`resolveAuthOrigin`). */
 	origin: string;
 	/** The one transport Client ID Metadata Documents are fetched through. */
@@ -245,7 +245,7 @@ export type Auth = ReturnType<typeof createAuth>;
 
 function buildAuth(): Auth {
 	return createAuth({
-		baseURL: env.BETTER_AUTH_URL ?? env.ORIGIN ?? FALLBACK_ORIGIN,
+		baseURL: env.BETTER_AUTH_URL ?? env.ORIGIN ?? DEV_BASE_URL,
 		origin: resolveAuthOrigin(env),
 		fetchClientMetadataResource: buildCimdTransport({ devRoutes: env.CIMD_DEV_ROUTES, dev })
 	});

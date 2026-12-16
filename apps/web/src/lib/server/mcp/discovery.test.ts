@@ -14,11 +14,11 @@ import { GET as resourceMcp } from '../../../routes/.well-known/oauth-protected-
 import { GET as resource } from '../../../routes/.well-known/oauth-protected-resource/+server.js';
 import { mcpResource, resolveAuthOrigin } from './config.js';
 
-type Event = Parameters<typeof resource>[0];
-
 const ORIGIN = resolveAuthOrigin(env);
+/** The only part of a `RequestEvent` these routes read. Each route's own event type carries its
+ * own route id, so one fake cannot be typed as all three. */
 const event = (path: string, method = 'GET') =>
-	({ request: new Request(`${ORIGIN}${path}`, { method }) }) as unknown as Event;
+	({ request: new Request(`${ORIGIN}${path}`, { method }) }) as never;
 
 describe('the well-known routes (LOR-1246)', () => {
 	it.each([

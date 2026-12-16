@@ -46,15 +46,30 @@ export const OFFLINE_ACCESS = 'offline_access';
 export const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
 
 /**
- * Where the app is taken to be when no deployment URL is configured, so the OAuth provider
- * always has an issuer and `mcp()` always has a resource to bind to. A real deployment sets
- * ORIGIN (or BETTER_AUTH_URL). A dev server on any other host or port has to set it too to
- * run the OAuth flow: tokens are bound to this URL, and a client discovering the server at a
- * different one would be handed metadata naming an address that is not the one it is talking
- * to. Everything else in the app is indifferent to it: the credential forms call Better Auth
- * in process and never see its base URL.
+ * Where the app is taken to be when no deployment URL is configured, so `mcp()` always has a
+ * resource to bind to. A real deployment sets ORIGIN (or BETTER_AUTH_URL). A dev server on any
+ * other host or port has to set it too to run the OAuth flow: tokens are bound to this URL,
+ * and a client discovering the server at a different one would be handed a resource that is
+ * not the address it is talking to. Everything else in the app is indifferent to it.
  */
 export const FALLBACK_ORIGIN = 'http://localhost:5173';
+
+/**
+ * Better Auth's `baseURL` when no deployment URL is configured: a dynamic one, so each request
+ * is answered for the host it arrived on, as Better Auth did before it had an OAuth provider.
+ * Any port on `localhost`, a `*.localhost` name or a `127.x.x.x` address is accepted (every
+ * worktree has its own loopback address, AGENTS.md), and nothing else, so the origin check that
+ * guards the browser's own calls to `/api/auth` (the shell's sign-out) still refuses a stranger.
+ *
+ * A fixed `baseURL` is not an option here: the OAuth provider wants an issuer at startup, and
+ * with one set, `svelteKitHandler` only recognises `/api/auth` on that exact origin, so a dev
+ * server on any other host would answer every auth request with a 404.
+ */
+export const DEV_BASE_URL = {
+	allowedHosts: ['localhost:*', '*.localhost:*', '127.0.0.*:*'],
+	fallback: FALLBACK_ORIGIN,
+	protocol: 'http'
+} as const;
 
 /** The public origin of this deployment: `BETTER_AUTH_URL`, else `ORIGIN`, as `buildAuth`
  * has always read them, else the dev fallback. */
