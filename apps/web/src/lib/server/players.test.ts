@@ -217,15 +217,13 @@ describe('loadPublicEntity language detection (#127)', () => {
 
 	it('carries no language field at all for an undiscovered (gap) entity', async () => {
 		const slug = unique('undiscovered');
-		await db
-			.insert(entity)
-			.values({
-				universeId,
-				kindId: SHIPPED_ENTITY_KIND_ID.place,
-				name: 'Undiscovered Place',
-				slug,
-				body: ENGLISH_BODY
-			});
+		await db.insert(entity).values({
+			universeId,
+			kindId: SHIPPED_ENTITY_KIND_ID.place,
+			name: 'Undiscovered Place',
+			slug,
+			body: ENGLISH_BODY
+		});
 		const result = await loadPublicEntity(db, universeId, universeSlug, slug);
 		if (!result) throw new Error('loadPublicEntity returned nothing for a gap entity');
 		expect(result.entity.status).toBe('gap');
