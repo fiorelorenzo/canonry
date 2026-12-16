@@ -353,6 +353,53 @@ describe('publishWorld (#251)', () => {
 		expect(relationRevelations).toHaveLength(1);
 	});
 
+	it('reveals only claims a human wrote or accepted, so a reading is not bulk-revealed', async () => {
+		const w = await world();
+		const [employs] = await db
+			.select({
+				predicateId: claim.predicateId,
+				from: claim.subjectEntityId,
+				to: claim.objectEntityId
+			})
+			.from(claim)
+			.where(
+				and(
+					eq(claim.universeId, w.universeId),
+					eq(claim.subjectEntityId, w.id('the-ashen-ledger')),
+					isNotNull(claim.objectEntityId)
+				)
+			)
+			.limit(1);
+		const [rev] = await db
+			.select({ id: revision.id })
+			.from(revision)
+			.where(eq(revision.universeId, w.universeId))
+			.limit(1);
+		if (!employs?.to || !rev) throw new Error('fixture lost its claim or revision');
+		// The same edge, said a second time by a reading of the entry's own text.
+		const [reading] = await db
+			.insert(claim)
+			.values({
+				universeId: w.universeId,
+				predicateId: employs.predicateId,
+				subjectEntityId: employs.from,
+				objectEntityId: employs.to,
+				sourceKind: 'reading',
+				sourceRevisionId: rev.id,
+				spanStart: 0,
+				spanEnd: 10,
+				authorKind: 'human'
+			})
+			.returning({ id: claim.id });
+
+		const result = await publishWorld(db, planFor(w.universeSlug));
+		// The GM's claim for the edge is revealed, the reading of the same edge is not.
+		expect(result.relations).toBe(1);
+		expect(
+			await db.select().from(revelation).where(eq(revelation.claimId, reading!.id))
+		).toHaveLength(0);
+	});
+
 	// Issue #306 closed the read-path hole this refusal used to be the only cover for: a fact
 	// whose excerpt lands in a fence is withheld by `publicEntityBySlug` now. The refusal is
 	// still asserted here because it is a decision in its own right, not a consequence of that

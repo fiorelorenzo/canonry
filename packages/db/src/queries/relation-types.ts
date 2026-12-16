@@ -22,7 +22,7 @@
  * proposing a translation, accepted or rejected like any other queue item) is
  * deliberately not built here; see #198's own tracking note for what that would need.
  */
-import { and, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import type { AuthorKind, RelationCardinality } from '../schema/enums.js';
 import type { EntityKindKey } from '../schema/entity-kind.js';
@@ -402,12 +402,12 @@ export interface MergeRelationTypesResult {
 }
 
 /** Merges `fromTypeId` into `intoTypeId`: every claim using the losing type is
- * repointed at the surviving one, then the losing type is deleted. A relation that would
- * collide with one `intoTypeId` already has for the same pair of entities
- * (`relation_type_from_to_key`'s unique index) cannot move without violating it - those
- * are counted as `dedupedCount` and removed rather than erroring, because the fact they
- * represent already exists under the label being merged onto, so nothing is lost, only
- * consolidated. `movedCount + dedupedCount` always equals the losing type's usage count
+ * repointed at the surviving one, then the losing type is deleted. A claim that would
+ * collide with one `intoTypeId` already has for the same pair of entities from the same
+ * source (`claim_entity_active_key`'s unique index) cannot move without violating it - those
+ * are counted as `dedupedCount` and removed rather than erroring, because the same source
+ * already says it under the label being merged onto, so nothing is lost, only
+ * consolidated. A claim from another source moves: two sources are two claims. `movedCount + dedupedCount` always equals the losing type's usage count
  * going in, which is what a caller shows *before* calling this, and gets back confirmed
  * after. Runs in one transaction: a GM never sees a losing type deleted with its
  * relations still pointing at a row that no longer exists. */
@@ -441,23 +441,23 @@ export async function mergeRelationTypes(
 		// A relation joins two entries, which a literal predicate's rows never do.
 		if (intoType.objectKind !== 'entity') throw new RelationTypeNotMergeableError(intoType.id);
 
-		const [losingRows, survivingRows] = await Promise.all([
+		const [losingAll, survivingRows] = await Promise.all([
 			tx
 				.select({
 					id: claim.id,
 					from: claim.subjectEntityId,
-					to: claim.objectEntityId
+					to: claim.objectEntityId,
+					source: claim.sourceKind,
+					status: claim.status
 				})
 				.from(claim)
-				.where(
-					and(
-						eq(claim.predicateId, fromType.id),
-						eq(claim.universeId, universeId),
-						eq(claim.status, 'active')
-					)
-				),
+				.where(and(eq(claim.predicateId, fromType.id), eq(claim.universeId, universeId))),
 			tx
-				.select({ from: claim.subjectEntityId, to: claim.objectEntityId })
+				.select({
+					from: claim.subjectEntityId,
+					to: claim.objectEntityId,
+					source: claim.sourceKind
+				})
 				.from(claim)
 				.where(
 					and(
@@ -468,23 +468,28 @@ export async function mergeRelationTypes(
 				)
 		]);
 		// An entry-to-entry predicate has no claim with a value, so a losing type that has
-		// any is a literal one: its claims have nothing to become on the surviving type.
-		if (losingRows.some((r) => r.to === null)) throw new RelationTypeNotMergeableError(fromType.id);
+		// any (of any status: they all repoint) is a literal one: its claims have nothing to
+		// become on the surviving type.
+		if (losingAll.some((r) => r.to === null)) throw new RelationTypeNotMergeableError(fromType.id);
 
-		const survivingPairs = new Set(survivingRows.map((r) => `${r.from}:${r.to}`));
-		const duplicateIds = losingRows
-			.filter((r) => survivingPairs.has(`${r.from}:${r.to}`))
-			.map((r) => r.id);
-		const movableIds = losingRows
-			.filter((r) => !survivingPairs.has(`${r.from}:${r.to}`))
-			.map((r) => r.id);
+		// Two sources for one edge are two claims (`claim_entity_active_key`), so only a claim
+		// the surviving type already holds from the same source collides and is dropped; a GM's
+		// claim on the losing type is never traded away for an AI's on the surviving one.
+		const losingRows = losingAll.filter((r) => r.status === 'active');
+		const inactiveIds = losingAll.filter((r) => r.status !== 'active').map((r) => r.id);
+		const keyOf = (r: { from: string; to: string | null; source: string }) =>
+			`${r.from}:${r.to}:${r.source}`;
+		const survivingKeys = new Set(survivingRows.map(keyOf));
+		const duplicateIds = losingRows.filter((r) => survivingKeys.has(keyOf(r))).map((r) => r.id);
+		const movableIds = losingRows.filter((r) => !survivingKeys.has(keyOf(r))).map((r) => r.id);
 
-		// What moves has to satisfy the surviving type like any claim (`claim_check_trigger`),
-		// and a refusal names it here, before anything is written, rather than as a constraint
-		// error halfway through.
-		if (movableIds.length > 0) {
+		// What moves, active or not, has to satisfy the surviving type like any claim
+		// (`claim_check_trigger`), and a refusal names it here, before anything is written,
+		// rather than as a constraint error halfway through.
+		const repointed = [...movableIds, ...inactiveIds];
+		if (repointed.length > 0) {
 			const movable = sql.join(
-				movableIds.map((id) => sql`${id}::uuid`),
+				repointed.map((id) => sql`${id}::uuid`),
 				sql`, `
 			);
 			const [unadmitted] = await tx.execute<{ n: number }>(sql`
@@ -512,10 +517,12 @@ export async function mergeRelationTypes(
 		}
 		// Claims that are no longer active (superseded, retracted) go with the type's id too,
 		// uncounted: they cannot collide, and the losing type is about to be deleted.
-		await tx
-			.update(claim)
-			.set({ predicateId: intoType.id })
-			.where(and(eq(claim.predicateId, fromType.id), ne(claim.status, 'active')));
+		if (inactiveIds.length > 0) {
+			await tx
+				.update(claim)
+				.set({ predicateId: intoType.id })
+				.where(inArray(claim.id, inactiveIds));
+		}
 
 		await tx.delete(relationType).where(eq(relationType.id, fromType.id));
 

@@ -3,8 +3,9 @@
 // counted total (`+page.server.ts` used to take 500 rows and draw no pages at all), the two
 // counts each read their own table, and the order is whatever the header says and nothing
 // else.
+import { and, eq, isNull } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { closeDb, entityBrowserPage, type Db } from '../src/index.js';
+import { closeDb, entityBrowserPage, relationsFor, type Db } from '../src/index.js';
 import { entity } from '../src/schema/entity.js';
 import { claim } from '../src/schema/claim.js';
 import { relationType } from '../src/schema/relation.js';
@@ -73,6 +74,33 @@ describe('entityBrowserPage', () => {
 		// The footer divides this into pages, so a wrong answer here is what makes a page
 		// count a lie: "page 2 of 0" instead of a page the caller can clamp back to 1.
 		expect(beyond.total).toBe(1);
+	});
+
+	it('counts the same way the relations panel lists: a mutual edge is two relationships, two sources of one edge are one', async () => {
+		const u = await insertHomebrewUniverse(db);
+		const [allyOf] = await db
+			.select()
+			.from(relationType)
+			.where(and(isNull(relationType.universeId), eq(relationType.key, 'ally_of')));
+		const a = await insertEntity(u.id, 'Aldric');
+		const b = await insertEntity(u.id, 'Sennah');
+		const edge = (from: string, to: string, sourceKind: 'gm' | 'proposal') => ({
+			universeId: u.id,
+			predicateId: allyOf!.id,
+			subjectEntityId: from,
+			objectEntityId: to,
+			sourceKind,
+			authorKind: sourceKind === 'gm' ? ('human' as const) : ('ai_accepted' as const)
+		});
+		await db
+			.insert(claim)
+			.values([edge(a.id, b.id, 'gm'), edge(a.id, b.id, 'proposal'), edge(b.id, a.id, 'gm')]);
+
+		const page = await entityBrowserPage(db, u.id, { sort: 'name', direction: 'asc' });
+		const count = (name: string) => page.rows.find((row) => row.name === name)?.relationCount;
+		expect(count('Aldric')).toBe((await relationsFor(db, a.id)).length);
+		expect(count('Sennah')).toBe((await relationsFor(db, b.id)).length);
+		expect(count('Aldric')).toBe(2);
 	});
 
 	it('counts relations from both ends and facts on their own entity', async () => {

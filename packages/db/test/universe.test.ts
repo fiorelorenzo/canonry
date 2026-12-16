@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq, isNotNull } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { closeDb, type Db } from '../src/index.js';
 import { entity } from '../src/schema/entity.js';
@@ -203,8 +203,14 @@ describe('universe', () => {
 		await db.delete(universe).where(eq(universe.id, u.id));
 
 		const remainingEntities = await db.select().from(entity).where(eq(entity.universeId, u.id));
-		const remainingRelations = await db.select().from(claim).where(eq(claim.universeId, u.id));
-		const remainingFacts = await db.select().from(claim).where(eq(claim.universeId, u.id));
+		const remainingRelations = await db
+			.select()
+			.from(claim)
+			.where(and(eq(claim.universeId, u.id), isNotNull(claim.objectEntityId)));
+		const remainingFacts = await db
+			.select()
+			.from(claim)
+			.where(and(eq(claim.universeId, u.id), isNotNull(claim.objectLiteral)));
 		const remainingRevisions = await db
 			.select()
 			.from(revision)

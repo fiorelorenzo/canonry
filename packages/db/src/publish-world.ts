@@ -29,7 +29,7 @@
  * per (target, session) turns a second run into a no-op that never moves an earlier
  * `confirmed_at`.
  */
-import { and, eq, isNotNull } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull } from 'drizzle-orm';
 import { closeDb, createDb, type Db } from './client.js';
 import { entityKindIsUnder } from './queries/entity-kinds.js';
 import { isPubliclyVisible, revealClaimLive, revealEntityLive } from './queries/players.js';
@@ -38,6 +38,10 @@ import { entity } from './schema/entity.js';
 import { revelation } from './schema/players.js';
 import { claim } from './schema/claim.js';
 import { universe, universeMember } from './schema/universe.js';
+
+/** The claim sources a publication plan may reveal between published entries: the ones a human
+ * wrote or accepted. */
+const PUBLISHABLE_CLAIM_SOURCES: Array<'gm' | 'proposal' | 'import'> = ['gm', 'proposal', 'import'];
 
 export interface PublicationSession {
 	/** Slug of an existing `session` entity in the universe. */
@@ -275,7 +279,11 @@ export async function publishWorld(
 			and(
 				eq(claim.universeId, world.id),
 				eq(claim.status, 'active'),
-				isNotNull(claim.objectEntityId)
+				isNotNull(claim.objectEntityId),
+				// Only the sources that exist today and that a human has reviewed. A reading, a
+				// session claim or a derived one is not bulk-revealed by a plan someone read for
+				// its entries: what the table learned goes through the table (guardrail 6).
+				inArray(claim.sourceKind, PUBLISHABLE_CLAIM_SOURCES)
 			)
 		);
 	const idToSlug = new Map(rows.map((row) => [row.id, row.slug]));

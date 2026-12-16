@@ -821,6 +821,73 @@ describe('claim', () => {
 			expect(moved.map((row) => row.status).sort()).toEqual(['active', 'retracted']);
 		});
 
+		it('keeps a GM claim on the losing type next to an AI claim on the surviving one, and drops only a same-source collision', async () => {
+			const u = await insertHomebrewUniverse(db);
+			const a = await entityOf(u.id, 'character', 'A');
+			const b = await entityOf(u.id, 'character', 'B');
+			const c = await entityOf(u.id, 'character', 'C');
+			const survivor = await ownType(u.id, unique('survivor'), ['character'], ['character']);
+			const loser = await ownType(u.id, unique('loser'), ['character'], ['character']);
+			const edge = (predicateId: string, to: string, source: 'gm' | 'import') => ({
+				universeId: u.id,
+				subjectEntityId: a.id,
+				predicateId,
+				objectEntityId: to,
+				sourceKind: source,
+				authorKind: source === 'gm' ? ('human' as const) : ('ai_accepted' as const)
+			});
+			// A -> B: the GM said it on the losing type, an import on the surviving one.
+			await db.insert(claim).values(edge(loser.id, b.id, 'gm'));
+			await db.insert(claim).values(edge(survivor.id, b.id, 'import'));
+			// A -> C: the same source says it on both, which is one claim after the merge.
+			await db.insert(claim).values(edge(loser.id, c.id, 'gm'));
+			await db.insert(claim).values(edge(survivor.id, c.id, 'gm'));
+
+			const result = await mergeRelationTypes(db, u.id, {
+				fromTypeId: loser.id,
+				intoTypeId: survivor.id
+			});
+			expect(result).toMatchObject({ movedCount: 1, dedupedCount: 1 });
+			const rows = await db
+				.select({ to: claim.objectEntityId, source: claim.sourceKind, author: claim.authorKind })
+				.from(claim)
+				.where(and(eq(claim.universeId, u.id), eq(claim.predicateId, survivor.id)));
+			expect(
+				rows
+					.filter((r) => r.to === b.id)
+					.map((r) => r.source)
+					.sort()
+			).toEqual(['gm', 'import']);
+			expect(rows.filter((r) => r.to === c.id)).toHaveLength(1);
+		});
+
+		it('refuses cleanly when a claim that is no longer active would not fit the surviving type', async () => {
+			const u = await insertHomebrewUniverse(db);
+			const a = await entityOf(u.id, 'character', 'A');
+			const place = await entityOf(u.id, 'place', 'P');
+			const narrow = await ownType(u.id, unique('narrow'), ['character'], ['character']);
+			const loser = await ownType(u.id, unique('loser'), ['character'], ['character', 'place']);
+			await db.insert(claim).values({
+				universeId: u.id,
+				subjectEntityId: a.id,
+				predicateId: loser.id,
+				objectEntityId: place.id,
+				sourceKind: 'gm',
+				authorKind: 'human',
+				status: 'retracted'
+			});
+			await expect(
+				mergeRelationTypes(db, u.id, { fromTypeId: loser.id, intoTypeId: narrow.id })
+			).rejects.toBeInstanceOf(RelationTypeMergeNotAdmittedError);
+			// Nothing moved and the losing type is still there.
+			expect(
+				await db
+					.select()
+					.from(claim)
+					.where(and(eq(claim.universeId, u.id), eq(claim.predicateId, loser.id)))
+			).toHaveLength(1);
+		});
+
 		it('will not merge a value predicate that has claims onto an entry predicate', async () => {
 			const u = await insertHomebrewUniverse(db);
 			const a = await entityOf(u.id, 'character', 'A');
