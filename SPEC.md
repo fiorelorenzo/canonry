@@ -116,8 +116,8 @@ are the intended table names.
 
 **Status of this section.** §4.2 describes the knowledge model the redesign adopts
 (claims, readings, ontology, rules). It is a **target, not a shipped state**: what
-exists today is `entity`, `relation_type`, `relation` and `fact`, and everything
-marked _planned_ is not built. Where a section outside §4.2 describes claims,
+exists today is `entity`, `entity_kind`, `relation_type` (the predicate) and `claim`,
+and everything marked _planned_ is not built. Where a section outside §4.2 describes claims,
 readings, rules, flags or chips, it says _planned_ at that sentence. The guardrails in §3
 hold for both.
 
@@ -145,15 +145,14 @@ graph**: the machine-readable statements about the world, each saying where it c
 from. **Derived claims** are what rules conclude from claims, never canon, always
 shown with their chain.
 
-| Table                               | Role                                                                                                                                                                                                                                 |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `entity`                            | an entry, with a **kind**. `aliases[]` is mandatory, not decoration: it is what makes mention detection work (`02`), and each alias carries a language tag (§17)                                                                     |
-| `entity_kind`                       | Built (LOR-1230). The catalogue of kinds, replacing the fixed enum of character, place, faction, item, event, session: a parent (tavern under building under place), a label per locale, shipped rows beside the universe's own rows |
-| `predicate`                         | Built as `relation_type` (LOR-1231), evolved in place and not renamed: it gained the characteristics below, stored and checked and not yet reasoned over. Literal-object (attribute) predicates can be proposed; none ships          |
-| `claim`                             | _planned_. One statement about the world; replaces `fact` and `relation`, which migrate into it                                                                                                                                      |
-| `reading_correction`                | _planned_. What the GM told a reading it got wrong                                                                                                                                                                                   |
-| `relation_type`, `relation`, `fact` | what exists today and `claim` replaces: a catalogue with an inverse label, **one** row per relation between two entities, and an atomic statement carrying the span of its source text                                               |
-| `entity_source_ref`                 | where an entity came from: source system, external id, source url, and the content hash of what we last imported. This is what makes a second import update instead of duplicate (§6.4)                                              |
+| Table                | Role                                                                                                                                                                                                                                            |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `entity`             | an entry, with a **kind**. `aliases[]` is mandatory, not decoration: it is what makes mention detection work (`02`), and each alias carries a language tag (§17)                                                                                |
+| `entity_kind`        | Built (LOR-1230). The catalogue of kinds, replacing the fixed enum of character, place, faction, item, event, session: a parent (tavern under building under place), a label per locale, shipped rows beside the universe's own rows            |
+| `predicate`          | Built as `relation_type` (LOR-1231), evolved in place and not renamed: it gained the characteristics below, stored and checked and not yet reasoned over. Literal-object (attribute) predicates can be proposed; none ships                     |
+| `claim`              | Built (LOR-1233). One statement about the world: a subject entry, a predicate, an object that is an entry or a value, a source and a status. It replaced `fact` and `relation`, which migrated into it with the same ids; time is not in it yet |
+| `reading_correction` | _planned_. What the GM told a reading it got wrong                                                                                                                                                                                              |
+| `entity_source_ref`  | where an entity came from: source system, external id, source url, and the content hash of what we last imported. This is what makes a second import update instead of duplicate (§6.4)                                                         |
 
 **Claim.** A claim is a subject entity, a predicate, an object (another entity, or a
 literal such as `status: dead` or `title: Queen of Valdris`), a validity interval, a
@@ -174,6 +173,22 @@ source and a status.
   rows, which is how "said in two places" stays visible. Status is `active`,
   `superseded` or `retracted`; `author_kind` is as today.
 - Literals carry a language tag. Entity names are never translated (§17).
+- **Built (LOR-1233).** `claim` has `subject_entity_id`, `predicate_id`, an object that is
+  `object_entity_id` or `object_literal` (`{ value, lang? }`, exactly one, the one the predicate's
+  `object_kind` says), `source_kind` (`gm`, `proposal`, `import`, `reading`, `session`,
+  `derived`), `status`, `author_kind`, an evidence span (`source_revision_id`, `span_start`,
+  `span_end`) and the `proposal_id` that wrote it. A `proposal` is an AI proposal the GM accepted
+  outside an import, an `import` one an import job made; `gm` is always `human` and those two
+  always `ai_accepted`. Two sources for one edge are two active claims, one per `source_kind`;
+  the same source twice is refused. What a claim must satisfy is its predicate's: the subject's
+  kind in the domain, an entry object's kind in the range, a value of the value type, an object
+  of the kind the predicate takes, and both entries in the claim's universe. The database refuses
+  the rest (`claim_check_trigger`) and `validateClaim` is the same rules as codes. `functional`,
+  `symmetric` and `transitive` are stored on the predicate and not reasoned over yet. The
+  validity interval is not a column yet. A fact is a `statement` claim (a shipped predicate that
+  takes a text value) read from a span of a revision; a relation is a claim whose object is an
+  entry, and the relations panel, the players' wiki and propagation read those. `revelation.kind`
+  is `entity` or `claim`.
 - A derived universe's base corpus stays chunks for retrieval and gets no claims;
   rules and constraints run on the universe's own claims, and `supersede` works as
   before (§4.1).
@@ -284,11 +299,11 @@ The link runs both ways:
 
 ### 4.4 Proposals, revisions, revelations
 
-| Table        | Role                                                                                                                                                                                                                                                                                                           |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `proposal`   | the unapplied diff: trigger, target entity, kind (`create` \| `update` \| `relation` \| `draft_entity`; `claim` once claims exist, _planned_), patch, (_planned:_ origin, one of `loremaster`, `import`, `session` or an external assistant by name), rationale, evidence, model, cost, outcome, reject reason |
-| `revision`   | per-entry history with `author_kind` = `human` \| `ai_accepted`                                                                                                                                                                                                                                                |
-| `revelation` | what the players have discovered, and in which session; its subject is an entity, a fact or a relation today; a claim once claims exist (_planned_)                                                                                                                                                            |
+| Table        | Role                                                                                                                                                                                                                                                                                                                                                                     |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `proposal`   | the unapplied diff: trigger, target entity, kind (`create` \| `update` \| `relation` \| `draft_entity`; a `relation` proposal writes a claim when accepted, and a `claim` kind for values is _planned_), patch, (_planned:_ origin, one of `loremaster`, `import`, `session` or an external assistant by name), rationale, evidence, model, cost, outcome, reject reason |
+| `revision`   | per-entry history with `author_kind` = `human` \| `ai_accepted`                                                                                                                                                                                                                                                                                                          |
+| `revelation` | what the players have discovered, and in which session; its subject is an entity or a claim (a fact or a relation, LOR-1233)                                                                                                                                                                                                                                             |
 
 `proposal`, with its outcome and reject reason, **is** the instrumentation of the
 accept rate — the metric that decides whether this product works (§14). It is a
