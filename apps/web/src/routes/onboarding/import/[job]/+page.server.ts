@@ -19,6 +19,7 @@ import {
 	proposalsForImportJob,
 	type ImportJobRow
 } from '#lib/server/onboarding.ts';
+import { requireProposalDecider } from '#lib/server/proposal-gate.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 async function requireJobAccess(
@@ -55,7 +56,8 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 
 export const actions: Actions = {
 	accept: async ({ request, params, locals }) => {
-		const { job } = await requireJobAccess(locals.user?.id, params.job, locals.locale);
+		const { job, access } = await requireJobAccess(locals.user?.id, params.job, locals.locale);
+		requireProposalDecider(access, locals.locale);
 		const data = await request.formData();
 		const proposalId = String(data.get('proposalId') ?? '');
 
