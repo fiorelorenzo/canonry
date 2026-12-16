@@ -29,13 +29,29 @@
  * `node_modules/better-auth/dist/integrations/svelte-kit.d.mts` in this checkout, not
  * assumed from a blog post.
  */
-import { betterAuth, type Auth as BetterAuthInstance, type BetterAuthOptions } from 'better-auth';
+import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { building } from '$app/env';
+import type { ClientMetadataResourceFetch } from '@better-auth/oauth-provider';
+import { building, dev } from '$app/env';
 import { env } from '#lib/server/runtime-env.ts';
 import { ensureBilling } from '@canonry/db';
-import { account, session, user, verification } from '@canonry/db/schema';
+import {
+	account,
+	jwks,
+	oauthAccessToken,
+	oauthClient,
+	oauthClientAssertion,
+	oauthClientResource,
+	oauthConsent,
+	oauthRefreshToken,
+	oauthResource,
+	session,
+	user,
+	verification
+} from '@canonry/db/schema';
 import { db } from './db';
+import { buildCimdTransport } from './mcp/cimd-transport.js';
+import { buildOauthPlugins, resolveAuthOrigin } from './mcp/config.js';
 import { buildMailTransport } from './mail/transport.js';
 import { makeSendResetPassword } from './mail/reset-password.js';
 import { makeSendDeleteAccountVerification } from './mail/delete-account.js';
@@ -111,19 +127,34 @@ export function assertAuthEnvironment(vars: NodeJS.ProcessEnv): void {
 // exactly this: refuse at process boot, stay quiet while the bundler is reading.
 if (!building) assertAuthEnvironment(env);
 
-/**
- * This deployment's Better Auth instance type, named through the package's own exported
- * generic rather than inferred off the factory below, so a consumer imports a contract and
- * not an implementation detail. `BetterAuthOptions` is the right instantiation because this
- * app passes no plugins and declares no `additionalFields`: `$Infer.Session.user` resolves
- * to the concrete `{ id, createdAt, updatedAt, email, emailVerified, name, image }` that
- * `app.d.ts` puts on `event.locals`, not to anything widened.
- */
-export type Auth = BetterAuthInstance<BetterAuthOptions>;
+/** Where Better Auth sends a signed-out user, and a signed-in one who has to approve a
+ * client, in the middle of an OAuth authorization (LOR-1246). Both are pages of this app. */
+export const OAUTH_LOGIN_PAGE = '/auth/sign-in';
+export const OAUTH_CONSENT_PAGE = '/auth/consent';
 
-function buildAuth(): Auth {
-	const options: BetterAuthOptions = {
-		baseURL: env.BETTER_AUTH_URL ?? env.ORIGIN,
+export interface CreateAuthSettings {
+	/** Better Auth's `baseURL`: `BETTER_AUTH_URL`, else `ORIGIN`, and unset in a dev server
+	 * that has neither, where Better Auth infers it from each request as it always did. */
+	baseURL: string | undefined;
+	/** The public origin the OAuth provider binds tokens to and advertises (`resolveAuthOrigin`). */
+	origin: string;
+	/** The one transport Client ID Metadata Documents are fetched through. */
+	fetchClientMetadataResource: ClientMetadataResourceFetch;
+}
+
+/**
+ * Builds a Better Auth instance for these settings. `auth()` below is the process's one
+ * instance, built from the environment; the OAuth tests build their own with an in-process
+ * metadata transport, because a client under test has no public HTTPS address. Exported for
+ * that and nothing else: application code reads `auth()`.
+ *
+ * The options are written inline, not as a `BetterAuthOptions` constant, so the instance
+ * keeps the type of the plugins it carries (`auth.api.oauth2Consent`, `$Infer`) and `Auth`
+ * below is the real thing, not a widened contract.
+ */
+export function createAuth(settings: CreateAuthSettings) {
+	return betterAuth({
+		baseURL: settings.baseURL,
 		// No build-time placeholder any more: a build never reaches this function, and the
 		// import-time guard above has already established that a real process without a real
 		// secret dies before it serves a request.
@@ -133,7 +164,31 @@ function buildAuth(): Auth {
 			// Better Auth's own table/column names, already the exact shape packages/db/src/
 			// schema/auth.ts carries (see that file's own doc comment) - usePlural defaults to
 			// false, which matches the singular `user`/`session`/`account`/`verification` names.
-			schema: { user, session, account, verification }
+			// LOR-1246: the OAuth provider's tables, from packages/db/src/schema/oauth.ts, which
+			// the guard in ./mcp/oauth-schema.test.ts holds to what the installed plugins declare.
+			schema: {
+				user,
+				session,
+				account,
+				verification,
+				jwks,
+				oauthClient,
+				oauthResource,
+				oauthClientResource,
+				oauthRefreshToken,
+				oauthAccessToken,
+				oauthConsent,
+				oauthClientAssertion
+			}
+		}),
+		// LOR-1246: the JWT plugin's own `/token` route would give a browser session a JWT
+		// signed with the key access tokens use. Clients get tokens from `/oauth2/token`.
+		disabledPaths: ['/token'],
+		plugins: buildOauthPlugins({
+			origin: settings.origin,
+			loginPage: OAUTH_LOGIN_PAGE,
+			consentPage: OAUTH_CONSENT_PAGE,
+			fetchClientMetadataResource: settings.fetchClientMetadataResource
 		}),
 		emailAndPassword: {
 			enabled: true,
@@ -175,8 +230,24 @@ function buildAuth(): Auth {
 				}
 			}
 		}
-	};
-	return betterAuth(options);
+	});
+}
+
+/**
+ * This deployment's Better Auth instance type, inferred from the factory so it carries the
+ * OAuth provider's endpoints along with sessions. It was a bare `BetterAuthInstance<
+ * BetterAuthOptions>` while this app passed no plugins, because then there was nothing to
+ * infer; `$Infer.Session.user` still resolves to the concrete `{ id, createdAt, updatedAt,
+ * email, emailVerified, name, image }` that `app.d.ts` puts on `event.locals`.
+ */
+export type Auth = ReturnType<typeof createAuth>;
+
+function buildAuth(): Auth {
+	return createAuth({
+		baseURL: env.BETTER_AUTH_URL ?? env.ORIGIN,
+		origin: resolveAuthOrigin(env),
+		fetchClientMetadataResource: buildCimdTransport({ devRoutes: env.CIMD_DEV_ROUTES, dev })
+	});
 }
 
 let instance: Auth | undefined;

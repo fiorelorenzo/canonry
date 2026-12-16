@@ -1,5 +1,6 @@
 import type { Cookies, RequestEvent } from '@sveltejs/kit';
 import type { Handle } from '@sveltejs/kit/hooks';
+import type { BetterAuthOptions } from 'better-auth';
 
 /**
  * Three things every request goes through, composed in one `handle`: the theme rewrite
@@ -124,7 +125,10 @@ let mailSendingPathCache: Set<string> | undefined;
 
 function mailSendingPaths(): Set<string> {
 	if (!mailSendingPathCache) {
-		const { api, options } = auth();
+		const { api } = auth();
+		// Widened on purpose: the instance's own `options` type is the literal object `auth.ts`
+		// passed, which names no `basePath` precisely because it sets none.
+		const options: BetterAuthOptions = auth().options;
 		mailSendingPathCache = mailSendingAuthPaths(
 			typeof options.basePath === 'string' ? options.basePath : undefined,
 			[api.requestPasswordReset, api.deleteUser]

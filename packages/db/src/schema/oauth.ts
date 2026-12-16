@@ -223,7 +223,10 @@ export const oauthConsent = pgTable(
 		createdAt: tz('created_at').notNull(),
 		updatedAt: tz('updated_at').notNull()
 	},
-	(t) => [index('oauth_consent_client_idx').on(t.clientId), index('oauth_consent_user_idx').on(t.userId)]
+	(t) => [
+		index('oauth_consent_client_idx').on(t.clientId),
+		index('oauth_consent_user_idx').on(t.userId)
+	]
 );
 
 // One row per `private_key_jwt` assertion, so each can be used once. No MCP client here
