@@ -26,6 +26,7 @@
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { messages } from '#lib/i18n/index.ts';
+	import { getKindCatalogue } from '#lib/kinds-context.ts';
 	import { Page } from '#lib/components/ui/page/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import MarkdownEditor from '#lib/components/entry/MarkdownEditor.svelte';
@@ -34,6 +35,10 @@
 
 	let { data, form }: PageProps = $props();
 	let t = $derived(messages(data.locale));
+	// The shipped kind this entry renders as, which is what a cover's shape and the portrait
+	// suggestion read; a GM's own kind answers with the kind it sits under (LOR-1230).
+	const kinds = getKindCatalogue();
+	const coverKind = $derived(kinds().root(data.entity.type));
 	let saving = $state(false);
 
 	// `body` seeds once from the loaded entity and then owns its own edits; the route's
@@ -80,7 +85,7 @@
 			universeSlug: data.universe.slug,
 			entitySlug: data.entity.slug,
 			entityName: data.entity.name,
-			entityType: data.entity.type,
+			entityType: coverKind,
 			canWrite: data.canWrite,
 			assets: data.media.assets,
 			aiEnabled: data.universe.aiEnabled,

@@ -15,6 +15,7 @@ import { isHttpError } from '@sveltejs/kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mediaStorage } from '#lib/server/media.ts';
 import { GET } from './+server.js';
+import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 
 const DATABASE_URL =
 	process.env.TEST_DATABASE_URL ??
@@ -72,7 +73,12 @@ describe('GET /p/[universe]/media/[id] (#254)', () => {
 
 		const [session] = await db
 			.insert(entity)
-			.values({ universeId: uni.id, type: 'session', name: 'Session 1', slug: unique('session') })
+			.values({
+				universeId: uni.id,
+				kindId: SHIPPED_ENTITY_KIND_ID.session,
+				name: 'Session 1',
+				slug: unique('session')
+			})
 			.returning({ id: entity.id });
 		if (!session) throw new Error('session entity insert did not return a row');
 		sessionEntityId = session.id;
@@ -91,7 +97,7 @@ describe('GET /p/[universe]/media/[id] (#254)', () => {
 			.insert(entity)
 			.values({
 				universeId: universeRow.id,
-				type: 'character',
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
 				name: 'Publish Gate Character',
 				slug: unique('publish-gate-character'),
 				body: 'A test character for the publish gate.',

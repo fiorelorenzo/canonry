@@ -10,12 +10,15 @@
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import type { EntitySearchHit } from '@canonry/db';
+	import { getKindCatalogue } from '#lib/kinds-context.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import type { SearchHit } from './types';
 
 	let { universeSlug, locale }: { universeSlug: string; locale: Locale } = $props();
 
 	const t = $derived(messages(locale).table.instantSearch);
+	const kinds = getKindCatalogue();
+	const kindWord = $derived(messages(locale).proposals.diffCard.entityTypeLabel);
 
 	let query = $state('');
 	let hits = $state<SearchHit[]>([]);
@@ -107,7 +110,7 @@
 							>
 								{hit.name}
 							</a>
-							<span class="ml-1.5 text-meta text-muted">{hit.type}</span>
+							<span class="ml-1.5 text-meta text-muted">{kinds().label(hit.type, kindWord)}</span>
 							{#if hit.matchedAlias}
 								<span class="ml-1.5 text-meta text-muted">{t.aka(hit.matchedAlias)}</span>
 							{/if}

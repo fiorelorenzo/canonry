@@ -136,6 +136,10 @@
 		<Button variant="ghost" href={resolve(`w/${data.current.slug}/relations`)}>
 			{entriesT.relationCatalogueLink}
 		</Button>
+		<!-- LOR-1230: the entity kind catalogue's door, beside the relation catalogue's. -->
+		<Button variant="ghost" href={resolve(`w/${data.current.slug}/kinds`)}>
+			{entriesT.kindCatalogueLink}
+		</Button>
 
 		<Button onclick={() => (newEntryOpen = true)}>{t.newEntryAction}</Button>
 	{/snippet}

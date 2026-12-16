@@ -33,25 +33,25 @@ import { db } from '#lib/server/db.ts';
 import { scheduleEntityIndexJob } from '#lib/server/jobs/index.ts';
 import { messages } from '#lib/i18n/index.ts';
 import { stripMentionSyntax } from '#lib/markdown.ts';
-import {
-	isBrowsableType,
-	PAGE_SIZE,
-	pageWindow,
-	parseBrowseParams
-} from '#lib/components/entries/browse-params.ts';
+import { kindCatalogueFor } from '#lib/server/kinds.ts';
+import { KindCatalogue } from '#lib/kinds.ts';
+import { PAGE_SIZE, pageWindow, parseBrowseParams } from '#lib/components/entries/browse-params.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ parent, url, locals }) => {
-	const { current } = await parent();
+	const { current, kinds: kindViews } = await parent();
 	if (!locals.user) error(404, `no universe called "${current.slug}"`);
 	const database = db();
 
-	const params = parseBrowseParams(url.searchParams);
+	// The layout already loaded the universe's kinds; the page reads them back out of its
+	// own parent data rather than asking the database a second time.
+	const kinds = new KindCatalogue(kindViews, locals.locale);
+	const params = parseBrowseParams(url.searchParams, kinds);
 
 	// One count for the chips, one paged read for the table. The chips' counts are
 	// deliberately unfiltered by search: a chip that changed its number as you typed would
 	// stop being the world's shape and become a second search result.
-	const counts = await entityCountsByType(database, current.id);
+	const exactCounts = await entityCountsByType(database, current.id);
 
 	// Read the page as asked, then clamp: `pageWindow` needs the total to clamp against, and
 	// the total arrives with the rows. The second read only ever happens for a page that did
@@ -62,6 +62,7 @@ export const load: PageServerLoad = async ({ parent, url, locals }) => {
 		type: params.type ?? undefined,
 		query: params.query,
 		sort: params.sort,
+		locale: locals.locale,
 		direction: params.direction,
 		limit: PAGE_SIZE
 	};
@@ -86,10 +87,12 @@ export const load: PageServerLoad = async ({ parent, url, locals }) => {
 			relationCount: row.relationCount,
 			factCount: row.factCount
 		})),
-		counts,
+		// Each kind with the kinds below it rolled in, because the chip for a kind filters by it
+		// and everything under it (LOR-1230).
+		counts: kinds.rollUp(exactCounts),
 		// Every entry of every type, which is what the "All" chip counts - never the filtered
 		// total, or the chip would restate the number the footer already shows.
-		totalCount: Object.values(counts).reduce((sum: number, n) => sum + (n ?? 0), 0),
+		totalCount: Object.values(exactCounts).reduce((sum: number, n) => sum + n, 0),
 		matchedCount: result.total,
 		params,
 		window
@@ -124,9 +127,11 @@ export const actions: Actions = {
 			return fail(400, { message: t.nameRequiredError });
 		}
 		// Two statements rather than one disjunction: a negated type guard inside `||` does not
-		// narrow `type` for the `createEntity` call below.
+		// narrow `type` for the `createEntity` call below. The kind has to be one this universe
+		// can create entries of: a shipped kind the dialog offers or a GM's own below one.
 		if (typeof type !== 'string') return fail(400, { message: t.typeRequiredError });
-		if (!isBrowsableType(type)) return fail(400, { message: t.typeRequiredError });
+		const kinds = await kindCatalogueFor(conn, access.universe.id, locals.locale);
+		if (!kinds.isBrowsable(type)) return fail(400, { message: t.typeRequiredError });
 
 		const created = await createEntity(conn, {
 			universeId: access.universe.id,

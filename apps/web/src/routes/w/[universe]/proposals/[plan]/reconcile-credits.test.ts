@@ -42,6 +42,7 @@ import {
 } from '@canonry/db/schema';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { load } from './+page.server.js';
+import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 
 const DATABASE_URL =
 	process.env.TEST_DATABASE_URL ??
@@ -116,7 +117,7 @@ describe('the plan page (#489): the credit figures reconcile even from a stale s
 			.insert(entity)
 			.values({
 				universeId: uni.id,
-				type: 'character',
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
 				name: 'Mother Sennah',
 				slug: unique('mother-sennah'),
 				body: 'She keeps the vigil at the ossuary.'

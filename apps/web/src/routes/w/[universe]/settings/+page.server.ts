@@ -30,6 +30,7 @@ import {
 	listDataSourcesForUniverse,
 	listImageStylePresets,
 	listNarrationStylePresets,
+	listEntityKindsForUniverse,
 	listRelationTypesForUniverse,
 	listSupersedesForUniverse,
 	NarrationStylePresetNotFoundError,
@@ -58,6 +59,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		supersedes,
 		baseDataSources,
 		relationTypes,
+		entityKinds,
 		imageStylePresets,
 		ownCustomStyle,
 		narrationStylePresets,
@@ -66,6 +68,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		listSupersedesForUniverse(conn, world.id),
 		world.baseUniverseId ? listDataSourcesForUniverse(conn, world.baseUniverseId) : [],
 		listRelationTypesForUniverse(conn, world.id),
+		listEntityKindsForUniverse(conn, world.id),
 		// Issue #407, decision S2: the shipped catalogue the picker's grid renders.
 		listImageStylePresets(conn, locals.locale),
 		// Issue #378/#407: this universe's own custom row, found by universe_id -
@@ -108,6 +111,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		baseDataSources: baseDataSources.map((source) => ({ id: source.id, name: source.name })),
 		universeEntities,
 		ownRelationTypeCount: relationTypes.filter((type) => type.universeId !== null).length,
+		ownEntityKindCount: entityKinds.filter((kind) => kind.universeId !== null).length,
 		imageStylePresets,
 		currentImageStyleId: world.imageStyleId,
 		imageStyleName: ownCustomStyle?.name ?? '',

@@ -13,7 +13,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { IMAGE_MODEL_ASPECT_RATIOS } from '@canonry/media';
-import { entityTypeEnum } from '@canonry/db/schema';
+import { SHIPPED_ENTITY_KIND_KEYS } from '@canonry/db/schema';
 import {
 	COVER_ASPECT_RATIO,
 	COVER_ASPECT_RATIOS,
@@ -55,7 +55,7 @@ describe('COVER_ASPECT_RATIO (#366)', () => {
 	});
 
 	it('covers every entity type, so no cover falls back to a model default', () => {
-		for (const type of entityTypeEnum.enumValues) {
+		for (const type of SHIPPED_ENTITY_KIND_KEYS) {
 			expect(COVER_ASPECT_RATIO[type]).toBeTruthy();
 			expect(COVER_POSITION[type]).toBeTruthy();
 		}
@@ -77,7 +77,7 @@ describe('COVER_ASPECT_RATIO (#366)', () => {
 
 describe('COVER_RATIO (#366)', () => {
 	it('is the same table in CSS notation, not a second answer', () => {
-		for (const type of entityTypeEnum.enumValues) {
+		for (const type of SHIPPED_ENTITY_KIND_KEYS) {
 			expect(COVER_RATIO[type]).toBe(COVER_ASPECT_RATIO[type].replace(':', ' / '));
 		}
 	});
@@ -96,7 +96,7 @@ describe('coverBandStyle (#366)', () => {
 	});
 
 	it('states one shape per entity type and never a bare height', () => {
-		for (const type of entityTypeEnum.enumValues) {
+		for (const type of SHIPPED_ENTITY_KIND_KEYS) {
 			const style = coverBandStyle(type);
 			expect(style).toContain(`aspect-ratio: ${COVER_RATIO[type]}`);
 			expect(style).not.toContain('height:');
@@ -110,7 +110,7 @@ describe('coverAsideStyle (round fourteen S5, #410)', () => {
 	});
 
 	it('states one shape per entity type and never a width or a height', () => {
-		for (const type of entityTypeEnum.enumValues) {
+		for (const type of SHIPPED_ENTITY_KIND_KEYS) {
 			const style = coverAsideStyle(type);
 			expect(style).toBe(`aspect-ratio: ${COVER_RATIO[type]}`);
 			expect(style).not.toContain('width:');

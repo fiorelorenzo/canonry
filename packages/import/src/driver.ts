@@ -20,6 +20,7 @@
 import type { LoadedPlaybook } from './playbook.js';
 import type { SourceReader } from './sources.js';
 import type { ImageStore } from './images.js';
+import type { ImportEntityKind } from './tools.js';
 import type { Locale } from '@canonry/lang';
 
 /** One document, the unit of work SPEC.md §6.1 requires: "never the whole world, so
@@ -43,7 +44,8 @@ export interface JobBudget {
 
 export interface EntityProposalPayload {
 	localId: string;
-	type: 'character' | 'place' | 'faction' | 'item' | 'event' | 'session';
+	/** An `entity_kind` key: one of the shipped six or a kind of the job's universe's own. */
+	type: string;
 	name: string;
 	aliases: string[];
 	summary: string;
@@ -161,6 +163,9 @@ export interface ImportJob {
 	budget: JobBudget;
 	sources: SourceReader;
 	images: ImageStore;
+	/** The kinds `entity_propose` may use, from the job's universe. Absent means the shipped
+	 * six, which is what every existing caller of this seam gets. */
+	entityKinds?: readonly ImportEntityKind[];
 }
 
 export interface ImportDriver {

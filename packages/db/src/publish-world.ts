@@ -31,6 +31,7 @@
  */
 import { and, eq, isNotNull } from 'drizzle-orm';
 import { closeDb, createDb, type Db } from './client.js';
+import { entityKindIsUnder } from './queries/entity-kinds.js';
 import { isPubliclyVisible, revealEntityLive, revealRelationLive } from './queries/players.js';
 import { user } from './schema/auth.js';
 import { entity } from './schema/entity.js';
@@ -164,7 +165,7 @@ export async function publishWorld(
 		.select({
 			id: entity.id,
 			slug: entity.slug,
-			type: entity.type,
+			isSession: entityKindIsUnder(entity.kindId, 'session'),
 			visibility: entity.visibility
 		})
 		.from(entity)
@@ -182,7 +183,7 @@ export async function publishWorld(
 
 	for (const step of plan.sessions) {
 		const sessionRow = bySlug.get(step.session);
-		if (sessionRow && sessionRow.type !== 'session') notSessions.push(step.session);
+		if (sessionRow && !sessionRow.isSession) notSessions.push(step.session);
 		for (const slug of [step.session, ...step.entities]) {
 			const row = bySlug.get(slug);
 			if (!row) {

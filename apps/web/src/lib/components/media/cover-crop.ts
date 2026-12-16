@@ -9,8 +9,12 @@
  * disagree about where a portrait keeps its face. A card thumbnail is a fixed-height strip
  * and so has no use for `COVER_RATIO`, but `COVER_POSITION` is exactly the same decision at
  * a smaller size, and duplicating it would be a second answer to one question.
+ *
+ * Every function and map here is keyed by a **shipped** kind (LOR-1230). A GM's own kind
+ * always sits under one, so a caller passes `KindCatalogue.root(entry.type)` and a tavern
+ * is cropped as the place it is, with no second table for the kinds a universe adds.
  */
-import type { EntityType } from '@canonry/db/schema';
+import type { ShippedEntityKind } from '@canonry/db/schema';
 
 /**
  * The shape a cover has, stated once, in the provider's own `aspect_ratio` notation
@@ -34,7 +38,7 @@ import type { EntityType } from '@canonry/db/schema';
  * a 21/9 band could only ever be a crop of something else. Displaying a shape nothing can
  * generate is what this table exists to stop.
  */
-export const COVER_ASPECT_RATIO: Record<EntityType, string> = {
+export const COVER_ASPECT_RATIO: Record<ShippedEntityKind, string> = {
 	character: '3:4',
 	item: '3:4',
 	faction: '4:3',
@@ -59,7 +63,7 @@ function toCssRatios<T extends string>(source: Record<T, string>): Record<T, str
 
 /** The same table in CSS's own notation, for `aspect-ratio`. Derived, never written by
  * hand: a second literal here is exactly the disagreement Q5 is about. */
-export const COVER_RATIO: Record<EntityType, string> = toCssRatios(COVER_ASPECT_RATIO);
+export const COVER_RATIO: Record<ShippedEntityKind, string> = toCssRatios(COVER_ASPECT_RATIO);
 
 /**
  * Round fourteen S5 (#410), which repeals round thirteen R1 (#376) and #399's amendment of
@@ -92,7 +96,7 @@ export const COVER_RATIO: Record<EntityType, string> = toCssRatios(COVER_ASPECT_
  * rather than being clipped. The picture is never cropped by the layout, so `object-cover`
  * only ever has an uploaded file's own shape to reconcile.
  */
-export function coverBandStyle(entityType: EntityType): string {
+export function coverBandStyle(entityType: ShippedEntityKind): string {
 	const [width, height] = COVER_ASPECT_RATIO[entityType].split(':').map(Number);
 	if (!width || !height) throw new Error(`COVER_ASPECT_RATIO[${entityType}] is not a ratio`);
 	return `aspect-ratio: ${COVER_RATIO[entityType]}; width: calc(20vh * ${width / height}); max-width: 100%`;
@@ -106,7 +110,7 @@ export function coverBandStyle(entityType: EntityType): string {
  * width the aside actually renders at - "natural height per ratio", the decision's own
  * words - tall for a character, short for a place, with nothing here to disagree.
  */
-export function coverAsideStyle(entityType: EntityType): string {
+export function coverAsideStyle(entityType: ShippedEntityKind): string {
 	return `aspect-ratio: ${COVER_RATIO[entityType]}`;
 }
 
@@ -122,7 +126,7 @@ export function coverAsideStyle(entityType: EntityType): string {
  * tall photograph of a person is still being cut somewhere. Cutting it at the feet rather
  * than through the head is the right default, and it costs a generated cover nothing.
  */
-export const COVER_POSITION: Record<EntityType, string> = {
+export const COVER_POSITION: Record<ShippedEntityKind, string> = {
 	character: 'center top',
 	item: 'center',
 	faction: 'center',

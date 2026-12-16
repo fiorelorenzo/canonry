@@ -38,6 +38,7 @@ import {
 	openTestDb,
 	unlockImageModelConfigForFile
 } from './test-db.js';
+import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 
 function unique(prefix: string): string {
 	return `${prefix}-${randomUUID().slice(0, 8)}`;
@@ -142,7 +143,7 @@ describe('generateImages (#64-#67, #71)', () => {
 			.insert(entity)
 			.values({
 				universeId,
-				type: 'character',
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
 				name: 'Aldric Vane',
 				slug: unique('aldric-vane'),
 				body: 'Dismissed watch captain, lean and grey-coated, Lantern Quarter backdrop.',
@@ -387,7 +388,7 @@ describe('generateImages (#64-#67, #71)', () => {
 			.insert(entity)
 			.values({
 				universeId,
-				type: 'place',
+				kindId: SHIPPED_ENTITY_KIND_ID.place,
 				name: 'The Gilded Rat',
 				slug: unique('the-gilded-rat'),
 				body: 'A smoky tavern at midnight.'
@@ -641,7 +642,7 @@ describe('generateImages (#64-#67, #71)', () => {
 				.insert(entity)
 				.values({
 					universeId: otherWorld.id,
-					type: 'character',
+					kindId: SHIPPED_ENTITY_KIND_ID.character,
 					name: 'Someone Else',
 					slug: unique('someone-else'),
 					body: 'A stranger from a different world.'

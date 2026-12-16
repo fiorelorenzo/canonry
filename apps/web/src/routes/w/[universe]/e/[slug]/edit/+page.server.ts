@@ -1,6 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import {
 	type Db,
+	entityWithKindBySlug,
 	historyFor,
 	mediaAssetsForEntity,
 	priceOf,
@@ -33,10 +34,7 @@ async function loadUniverseAndEntity(locals: App.Locals, universeSlug: string, e
 	if (!access) error(404, messages(locals.locale).entry.errors.universeNotFound(universeSlug));
 	const world = access.universe;
 
-	const current = await conn.query.entity.findFirst({
-		where: (entity, { and, eq }) =>
-			and(eq(entity.universeId, world.id), eq(entity.slug, entitySlug))
-	});
+	const current = await entityWithKindBySlug(conn, world.id, entitySlug);
 	if (!current)
 		error(404, messages(locals.locale).entry.errors.entryNotFound(entitySlug, world.name));
 

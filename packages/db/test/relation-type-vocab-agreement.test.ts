@@ -30,6 +30,7 @@ import {
 import { entity } from '../src/schema/entity.js';
 import { relationType } from '../src/schema/relation.js';
 import { insertHomebrewUniverse, insertUser, testDb, unique } from './helpers.js';
+import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
 
 describe('a vocabulary question is one question per normalised label (issue #669)', () => {
 	let db: Db;
@@ -47,7 +48,7 @@ describe('a vocabulary question is one question per normalised label (issue #669
 			.insert(entity)
 			.values({
 				universeId,
-				type: 'place',
+				kindId: SHIPPED_ENTITY_KIND_ID.place,
 				name,
 				slug: unique(name.toLowerCase()),
 				aliases: [],

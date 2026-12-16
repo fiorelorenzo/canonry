@@ -59,6 +59,7 @@ import { admitAndCreateImportJob, ImportJobRunner } from './job-runner.js';
 import { MATCH_THRESHOLDS, normalizeForMatching } from './matching.js';
 import type { SimilarityFn } from './matching.js';
 import type { Embedder } from '@canonry/copilot';
+import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 
 const IDENTITY_GATEWAY: GatewayWrapper = (model) => model;
 const TEST_PARAMS = { pricePerInputMTok: 1, pricePerOutputMTok: 2, creditsPerEur: 100 };
@@ -403,7 +404,7 @@ describe('sizing a relation type from the ends it actually has (issue #628)', ()
 		const { proposals } = await runImport([script], async (universeId) => {
 			await db.insert(entity).values({
 				universeId,
-				type: 'place',
+				kindId: SHIPPED_ENTITY_KIND_ID.place,
 				name: 'Forte Glottenham',
 				slug: 'forte-glottenham',
 				aliases: [],

@@ -2,13 +2,14 @@ import { and, eq, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '../client.js';
 import { entity } from '../schema/entity.js';
-import type { EntityType } from '../schema/enums.js';
+import { entityKind } from '../schema/entity-kind.js';
+import type { EntityKindKey } from '../schema/entity-kind.js';
 import { relation, relationType, relationTypeLabel } from '../schema/relation.js';
 
 export interface RelationOtherEntity {
 	id: string;
 	name: string;
-	type: EntityType;
+	type: EntityKindKey;
 	slug: string;
 }
 
@@ -28,6 +29,7 @@ export interface RelationView {
 }
 
 const otherEntity = alias(entity, 'other_entity');
+const otherEntityKind = alias(entityKind, 'other_entity_kind');
 
 /** #16 acceptance: renders the label from the perspective of whichever entity you asked
  * about, so the one stored row reads as e.g. "commands" from one end and "commanded by"
@@ -64,7 +66,7 @@ export async function relationsFor(
 			other: {
 				id: otherEntity.id,
 				name: otherEntity.name,
-				type: otherEntity.type,
+				type: otherEntityKind.key,
 				slug: otherEntity.slug
 			},
 			direction: sql<
@@ -74,6 +76,7 @@ export async function relationsFor(
 		.from(relation)
 		.innerJoin(relationType, eq(relationType.id, relation.relationTypeId))
 		.innerJoin(otherEntity, sql`${otherEntity.id} = ${otherEntityId}`)
+		.innerJoin(otherEntityKind, eq(otherEntityKind.id, otherEntity.kindId))
 		.$dynamic();
 	if (locale !== undefined) {
 		query = query.leftJoin(

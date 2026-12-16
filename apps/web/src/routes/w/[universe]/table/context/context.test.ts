@@ -27,6 +27,7 @@ import {
 } from '@canonry/db/schema';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { POST } from './+server.js';
+import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 
 const DATABASE_URL =
 	process.env.TEST_DATABASE_URL ??
@@ -74,10 +75,30 @@ describe('POST .../table/context: every declared pin carries a warm status (#477
 		const [place, warmNeighbor, staleNeighbor, coldNeighbor] = await db
 			.insert(entity)
 			.values([
-				{ universeId, type: 'place', name: 'Cairnmouth', slug: unique('cairnmouth') },
-				{ universeId, type: 'character', name: 'Warm Neighbor', slug: unique('warm-neighbor') },
-				{ universeId, type: 'character', name: 'Stale Neighbor', slug: unique('stale-neighbor') },
-				{ universeId, type: 'character', name: 'Cold Neighbor', slug: unique('cold-neighbor') }
+				{
+					universeId,
+					kindId: SHIPPED_ENTITY_KIND_ID.place,
+					name: 'Cairnmouth',
+					slug: unique('cairnmouth')
+				},
+				{
+					universeId,
+					kindId: SHIPPED_ENTITY_KIND_ID.character,
+					name: 'Warm Neighbor',
+					slug: unique('warm-neighbor')
+				},
+				{
+					universeId,
+					kindId: SHIPPED_ENTITY_KIND_ID.character,
+					name: 'Stale Neighbor',
+					slug: unique('stale-neighbor')
+				},
+				{
+					universeId,
+					kindId: SHIPPED_ENTITY_KIND_ID.character,
+					name: 'Cold Neighbor',
+					slug: unique('cold-neighbor')
+				}
 			])
 			.returning();
 		if (!place || !warmNeighbor || !staleNeighbor || !coldNeighbor) {

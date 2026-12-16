@@ -22,7 +22,10 @@ import {
 import { normalizeRelationLabel } from '@canonry/lang';
 import type { Db } from '../client.js';
 import { entity } from '../schema/entity.js';
-import type { EntityType, ImportJobStatus, RelationCardinality } from '../schema/enums.js';
+import { entityKind } from '../schema/entity-kind.js';
+import { entityKindIndexForUniverse, entityKindIsUnder } from './entity-kinds.js';
+import type { ImportJobStatus, RelationCardinality } from '../schema/enums.js';
+import type { EntityKindKey } from '../schema/entity-kind.js';
 import { relationType } from '../schema/relation.js';
 import { proposal, proposalPlan } from '../schema/proposal.js';
 import { revision } from '../schema/revision.js';
@@ -352,7 +355,7 @@ export interface EntitySourceRefMatch {
 	entityId: string;
 	name: string;
 	aliases: string[];
-	type: EntityType;
+	type: EntityKindKey;
 	contentHash: string;
 }
 
@@ -371,11 +374,12 @@ export async function findEntityBySourceRef(
 			entityId: entity.id,
 			name: entity.name,
 			aliases: entity.aliases,
-			type: entity.type,
+			type: entityKind.key,
 			contentHash: entitySourceRef.contentHash
 		})
 		.from(entitySourceRef)
 		.innerJoin(entity, eq(entity.id, entitySourceRef.entityId))
+		.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
 		.where(
 			and(
 				eq(entitySourceRef.sourceSystem, sourceSystem),
@@ -395,7 +399,7 @@ export interface MatchCandidateRow {
 	 * is never what narrows it: it is context the matcher embeds, and it is on the row rather
 	 * than taken from the caller's filter argument so a pending-proposal row read back out of
 	 * a patch reports what the patch actually said. */
-	type: EntityType;
+	type: EntityKindKey;
 	/** The head of `entity.body`, capped in SQL rather than read whole (issue #310). The
 	 * matcher wants one line to tell a father from his son and reads the first sentence out of
 	 * this; a pool is up to 200 rows wide, and shipping 200 full entity bodies over the wire
@@ -504,7 +508,7 @@ export interface MatchCandidatePool {
 export async function candidateEntitiesForMatching(
 	db: Db,
 	universeId: string,
-	type: EntityType,
+	type: EntityKindKey,
 	limit = 200
 ): Promise<MatchCandidatePool> {
 	const rows = await db
@@ -512,11 +516,12 @@ export async function candidateEntitiesForMatching(
 			id: entity.id,
 			name: entity.name,
 			aliases: entity.aliases,
-			type: entity.type,
+			type: entityKind.key,
 			bodyLead: sql<string>`left(${entity.body}, ${BODY_LEAD_CHARS})`
 		})
 		.from(entity)
-		.where(and(eq(entity.universeId, universeId), eq(entity.type, type)))
+		.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
+		.where(and(eq(entity.universeId, universeId), entityKindIsUnder(entity.kindId, type)))
 		.orderBy(entity.slug)
 		.limit(limit + 1);
 	return { candidates: rows.slice(0, limit), truncated: rows.length > limit };
@@ -563,9 +568,17 @@ export async function candidateEntitiesForMatching(
 export async function pendingEntityProposalsForJob(
 	db: Db,
 	importJobId: string,
-	type: EntityType,
+	type: EntityKindKey,
 	limit = 200
 ): Promise<MatchCandidatePool> {
+	// A proposed `place` sees a pending `tavern` of the same job, as it sees a committed one:
+	// the pool is the kind and every kind below it (LOR-1230).
+	const [plan] = await db
+		.select({ universeId: proposalPlan.universeId })
+		.from(proposalPlan)
+		.where(eq(proposalPlan.importJobId, importJobId))
+		.limit(1);
+	const kinds = plan ? (await entityKindIndexForUniverse(db, plan.universeId)).subtree(type) : [];
 	const rows = await db
 		.select({ id: proposal.id, patch: proposal.patch })
 		.from(proposal)
@@ -575,7 +588,7 @@ export async function pendingEntityProposalsForJob(
 				eq(proposalPlan.importJobId, importJobId),
 				eq(proposal.outcome, 'pending'),
 				inArray(proposal.kind, ['create', 'draft_entity']),
-				sql`${proposal.patch}->>'type' = ${type}`
+				inArray(sql`${proposal.patch}->>'type'`, kinds.length > 0 ? kinds : [type])
 			)
 		)
 		.orderBy(proposal.createdAt, proposal.rank, sql`${proposal.patch}->>'slug'`)
@@ -618,7 +631,7 @@ export interface EntityIdentityRow {
 	id: string;
 	name: string;
 	slug: string;
-	type: EntityType;
+	type: EntityKindKey;
 }
 
 /** Every entity in this universe whose slug or case-folded name is one the caller is
@@ -647,8 +660,9 @@ export async function entitiesByIdentity(
 	if (wantedSlugs.length > 0) clauses.push(inArray(entity.slug, wantedSlugs));
 	if (wantedNames.length > 0) clauses.push(inArray(sql`lower(${entity.name})`, wantedNames));
 	return db
-		.select({ id: entity.id, name: entity.name, slug: entity.slug, type: entity.type })
+		.select({ id: entity.id, name: entity.name, slug: entity.slug, type: entityKind.key })
 		.from(entity)
+		.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
 		.where(and(eq(entity.universeId, universeId), or(...clauses)));
 }
 
@@ -692,7 +706,7 @@ export async function pendingEntityProposalsByIdentity(
 			id: proposal.id,
 			name: sql<string>`${proposal.patch}->>'name'`,
 			slug: sql<string>`${proposal.patch}->>'slug'`,
-			type: sql<EntityType>`${proposal.patch}->>'type'`
+			type: sql<EntityKindKey>`${proposal.patch}->>'type'`
 		})
 		.from(proposal)
 		.innerJoin(proposalPlan, eq(proposalPlan.id, proposal.planId))
@@ -742,10 +756,10 @@ export async function entityUpdateTargetsByIds(
 
 export interface RelationEndpointTypes {
 	/** Keyed by `entity.id`. */
-	entities: Map<string, EntityType>;
+	entities: Map<string, EntityKindKey>;
 	/** Keyed by `proposal.id`, carrying the type the create's own patch declares - which
 	 * is what that proposal will write if it is accepted. */
-	proposals: Map<string, EntityType>;
+	proposals: Map<string, EntityKindKey>;
 }
 
 /** The entity type sitting at each end of a relation the import is about to propose
@@ -777,8 +791,9 @@ export async function relationEndpointTypesByIds(
 		wantedEntities.length === 0
 			? []
 			: db
-					.select({ id: entity.id, type: entity.type })
+					.select({ id: entity.id, type: entityKind.key })
 					.from(entity)
+					.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
 					.where(inArray(entity.id, wantedEntities)),
 		wantedProposals.length === 0
 			? []
@@ -792,7 +807,7 @@ export async function relationEndpointTypesByIds(
 		proposals: new Map(
 			proposalRows
 				.filter((row): row is { id: string; type: string } => row.type !== null)
-				.map((row) => [row.id, row.type as EntityType])
+				.map((row) => [row.id, row.type as EntityKindKey])
 		)
 	};
 }
@@ -1042,7 +1057,7 @@ export interface MissingEntitySourceRefRow {
 	entityId: string;
 	name: string;
 	slug: string;
-	type: EntityType;
+	type: EntityKindKey;
 	externalId: string | null;
 	lastSeenAt: Date;
 }
@@ -1063,12 +1078,13 @@ export async function missingEntitySourceRefsForJob(
 			entityId: entity.id,
 			name: entity.name,
 			slug: entity.slug,
-			type: entity.type,
+			type: entityKind.key,
 			externalId: entitySourceRef.externalId,
 			lastSeenAt: entitySourceRef.lastSeenAt
 		})
 		.from(entitySourceRef)
 		.innerJoin(entity, eq(entity.id, entitySourceRef.entityId))
+		.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
 		.where(
 			and(
 				eq(entitySourceRef.lastImportJobId, importJobId),
@@ -1190,8 +1206,8 @@ export type RelationTypeVocabResolutionInput =
 	| {
 			kind: 'relation_type_widen';
 			existingTypeId: string;
-			addFrom: EntityType | null;
-			addTo: EntityType | null;
+			addFrom: EntityKindKey | null;
+			addTo: EntityKindKey | null;
 			why: string;
 	  }
 	| {
@@ -1199,8 +1215,8 @@ export type RelationTypeVocabResolutionInput =
 			label: string;
 			inverseLabel: string;
 			cardinality: RelationCardinality;
-			fromType: EntityType;
-			toType: EntityType;
+			fromType: EntityKindKey;
+			toType: EntityKindKey;
 			why: string;
 	  };
 
@@ -1216,8 +1232,8 @@ export type RelationTypeVocabPatch =
 			kind: 'relation_type_widen';
 			dedupKey: string;
 			existingTypeId: string;
-			addFrom: EntityType | null;
-			addTo: EntityType | null;
+			addFrom: EntityKindKey | null;
+			addTo: EntityKindKey | null;
 			relations: RelationTypeWaitingRelation[];
 	  }
 	| {
@@ -1226,8 +1242,8 @@ export type RelationTypeVocabPatch =
 			label: string;
 			inverseLabel: string;
 			cardinality: RelationCardinality;
-			allowedFrom: EntityType[];
-			allowedTo: EntityType[];
+			allowedFrom: EntityKindKey[];
+			allowedTo: EntityKindKey[];
 			relations: RelationTypeWaitingRelation[];
 	  };
 
@@ -1372,7 +1388,7 @@ export async function foldRelationIntoPendingRelationTypeProposal(
 	db: Db,
 	proposalId: string,
 	relation: RelationTypeWaitingRelation,
-	newTypePair?: { fromType: EntityType; toType: EntityType }
+	newTypePair?: { fromType: EntityKindKey; toType: EntityKindKey }
 ): Promise<void> {
 	await db.transaction(async (tx) => {
 		const [row] = await tx

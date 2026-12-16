@@ -42,6 +42,7 @@ import {
 	and,
 	createProposalPlan,
 	eq,
+	listEntityKindsForUniverse,
 	recordProposalDiff,
 	searchEntitiesByNameOrAlias,
 	setProposalPlanStatus,
@@ -49,7 +50,6 @@ import {
 	type ProposalRow
 } from '@canonry/db';
 import { entity } from '@canonry/db/schema';
-import type { EntityType } from '@canonry/db/schema';
 import { canonLanguageFor, type Locale } from '@canonry/lang';
 import { namesEntityIn, type CandidateEvidence } from './candidates.js';
 import type { EntityUpdatePatch } from './diffs.js';
@@ -74,7 +74,29 @@ export interface EvidenceSource {
 	score: number;
 }
 
-const ENTITY_TYPES = ['character', 'place', 'faction', 'item', 'event', 'session'] as const;
+/** The kind catalogue as the model reads it: one line per kind, a kind's own under the
+ * kind it sits beneath, so "tavern" reads as a more specific "place" rather than as a
+ * seventh unrelated option. Labels are the authored ones (a per-locale reading is for the
+ * GM's screen, never for a key the model must echo back). */
+function renderKindsForModel(
+	kinds: { key: string; label: string; parentKey: string | null }[]
+): string {
+	const children = new Map<string | null, typeof kinds>();
+	for (const kind of kinds) {
+		const siblings = children.get(kind.parentKey) ?? [];
+		siblings.push(kind);
+		children.set(kind.parentKey, siblings);
+	}
+	const lines: string[] = [];
+	const visit = (parentKey: string | null, depth: number): void => {
+		for (const kind of children.get(parentKey) ?? []) {
+			lines.push(`${'  '.repeat(depth)}- ${kind.key} (${kind.label})`);
+			visit(kind.key, depth + 1);
+		}
+	};
+	visit(null, 0);
+	return lines.join('\n');
+}
 
 /** The GM's own request, verbatim, as one evidence item: for an entry asked for in a
  * sentence the instruction *is* the evidence, and it is the only part of an Ask-originated
@@ -274,18 +296,20 @@ export interface ProposeResult {
 // properties. Missing 'aliases'" on every call, which withQuota then reported to the caller
 // as a plain thrown error - see entryPropose's own header comment on why a thrown error
 // here must never read as a completed proposal.
-const newEntitySchema = z.object({
-	type: z.enum(ENTITY_TYPES),
-	name: z.string().min(1),
-	aliases: z.array(z.string()),
-	body: z.string().min(1),
-	summary: z.string().min(1),
-	// issue #270: 1-based indices into the numbered canon candidates the prompt offered,
-	// naming only the ones that actually informed this draft - empty when none did. No
-	// `.default([])` here either, for the same OpenAI structured-output reason as
-	// `aliases` above.
-	usedSources: z.array(z.number().int().positive())
-});
+function newEntitySchema(kindKeys: [string, ...string[]]) {
+	return z.object({
+		type: z.enum(kindKeys),
+		name: z.string().min(1),
+		aliases: z.array(z.string()),
+		body: z.string().min(1),
+		summary: z.string().min(1),
+		// issue #270: 1-based indices into the numbered canon candidates the prompt offered,
+		// naming only the ones that actually informed this draft - empty when none did. No
+		// `.default([])` here either, for the same OpenAI structured-output reason as
+		// `aliases` above.
+		usedSources: z.array(z.number().int().positive())
+	});
+}
 
 /** New-entry drafting, reused by both `entryPropose`'s own path and
  * `entryEditPropose`'s redirect when the named entry does not exist yet. Priced and
@@ -304,6 +328,12 @@ async function draftNewEntity(
 	// the GM's own instruction - the closest thing to "the entry that triggered this
 	// change" this call has, per that function's own fallback chain.
 	const contentLanguage = canonLanguageFor({ triggerBody: instruction });
+	// The kinds this universe can file an entry under: the shipped six and any of the GM's
+	// own beneath them. The model picks a key from this list and nothing else, so an entry
+	// is never drafted as a kind the universe does not have.
+	const kinds = await listEntityKindsForUniverse(ctx.db, ctx.universeId);
+	const [firstKind, ...otherKinds] = kinds.map((kind) => kind.key);
+	if (firstKind === undefined) throw new Error('draftNewEntity: the universe has no entity kinds');
 	const premiumModel = routeModel(
 		await resolveModel(ctx.db, 'premium'),
 		ctx.modelFactory,
@@ -325,11 +355,14 @@ async function draftNewEntity(
 			() =>
 				generateObject({
 					model: premiumModel.languageModel,
-					schema: newEntitySchema,
+					schema: newEntitySchema([firstKind, ...otherKinds]),
 					system:
 						'You are the Loremaster, drafting a brand new wiki entry for a tabletop RPG world ' +
-						'because the GM asked for one in conversation. Choose the entity type from the ' +
-						'shipped list. Only use what the instruction below states or the numbered canon ' +
+						'because the GM asked for one in conversation. Choose the entity kind from the ' +
+						'list below, using the key exactly; prefer the most specific kind that fits, and ' +
+						'a kind listed under another is a more specific one of it.\n' +
+						renderKindsForModel(kinds) +
+						'\nOnly use what the instruction below states or the numbered canon ' +
 						'candidates support - never invent a detail neither one gives you. The numbered ' +
 						'candidates are retrieved by rough word overlap and may have nothing to do with ' +
 						'what you are writing; list, in usedSources, only the numbers you actually drew a ' +
@@ -400,7 +433,7 @@ async function draftNewEntity(
 	const proposal = await recordProposalDiff(ctx.db, {
 		proposalId: candidate.id,
 		patch: {
-			type: result.object.type as EntityType,
+			type: result.object.type,
 			name: draftedName,
 			slug,
 			aliases: result.object.aliases,

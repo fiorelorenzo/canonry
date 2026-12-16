@@ -36,6 +36,7 @@ import {
 	unique,
 	unlockOperationPriceForFile
 } from './helpers.js';
+import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
 
 describe('proposals', () => {
 	let db: Db;
@@ -54,7 +55,7 @@ describe('proposals', () => {
 			.insert(entity)
 			.values({
 				universeId: u.id,
-				type: 'faction',
+				kindId: SHIPPED_ENTITY_KIND_ID.faction,
 				name: 'The Ashen Ledger',
 				slug: unique('ashen-ledger'),
 				body: 'A merchant bank that lends at knife point.'
@@ -308,7 +309,7 @@ describe('proposals', () => {
 
 			const [createdEntity] = await db.select().from(entity).where(eq(entity.slug, newSlug));
 			expect(createdEntity?.name).toBe('Corvin Ashe');
-			expect(createdEntity?.type).toBe('character');
+			expect(createdEntity?.kindId).toBe(SHIPPED_ENTITY_KIND_ID.character);
 		});
 
 		it('a create-kind accept that loses the entity_universe_slug_key race folds onto the winner instead of raising a raw query error (issue #160)', async () => {
@@ -452,7 +453,7 @@ describe('proposals', () => {
 				.insert(entity)
 				.values({
 					universeId: u.id,
-					type: 'faction',
+					kindId: SHIPPED_ENTITY_KIND_ID.faction,
 					name: 'The Ashen Ledger',
 					slug: unique('ashen-ledger-human'),
 					body: 'A merchant bank.',
@@ -502,7 +503,7 @@ describe('proposals', () => {
 				.insert(entity)
 				.values({
 					universeId: u.id,
-					type: 'character',
+					kindId: SHIPPED_ENTITY_KIND_ID.character,
 					name: 'Corvin Ashe',
 					slug: unique('corvin')
 				})
@@ -557,7 +558,7 @@ describe('proposals', () => {
 				.insert(entity)
 				.values({
 					universeId: u.id,
-					type: 'place',
+					kindId: SHIPPED_ENTITY_KIND_ID.place,
 					name: 'Cairnmouth',
 					slug: unique('cairnmouth')
 				})
@@ -616,7 +617,7 @@ describe('proposals', () => {
 				.insert(entity)
 				.values({
 					universeId: u.id,
-					type: 'place',
+					kindId: SHIPPED_ENTITY_KIND_ID.place,
 					name: 'Cairnmouth',
 					slug: unique('cairnmouth')
 				})
@@ -809,7 +810,7 @@ describe('proposals', () => {
 				.insert(entity)
 				.values({
 					universeId: u.id,
-					type: 'character',
+					kindId: SHIPPED_ENTITY_KIND_ID.character,
 					name: 'Corvin Ashe',
 					slug: unique('corvin')
 				})
@@ -1048,7 +1049,7 @@ describe('issue #508: estimated_credits follows a plan through accept, reject an
 			.insert(entity)
 			.values({
 				universeId: u.id,
-				type: 'faction',
+				kindId: SHIPPED_ENTITY_KIND_ID.faction,
 				name: 'The Ashen Ledger',
 				slug: unique('ashen-ledger'),
 				body: 'A merchant bank that lends at knife point.'
@@ -1092,7 +1093,7 @@ describe('issue #508: estimated_credits follows a plan through accept, reject an
 			.values(
 				Array.from({ length: 2 }, (_, i) => ({
 					universeId: u.id,
-					type: 'character' as const,
+					kindId: SHIPPED_ENTITY_KIND_ID.character,
 					name: `Statement holder ${i}`,
 					slug: unique('statement-holder'),
 					body: 'Says one thing.'

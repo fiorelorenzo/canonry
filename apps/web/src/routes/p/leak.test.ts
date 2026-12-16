@@ -31,6 +31,8 @@ import {
 	closeDb,
 	createDb,
 	eq,
+	createEntity,
+	createEntityKind,
 	revealEntityLive,
 	revealFactLive,
 	setEntityCover,
@@ -54,6 +56,7 @@ import { load as loadLayout } from './[universe]/+layout.server.js';
 import { load as loadIndex } from './[universe]/+page.server.js';
 import { load as loadEntity } from './[universe]/[slug]/+page.server.js';
 import { GET as getPreview } from './[universe]/preview/[slug]/+server.js';
+import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 
 const DATABASE_URL =
 	process.env.TEST_DATABASE_URL ??
@@ -180,7 +183,7 @@ describe('players wiki: leak test (#85)', () => {
 			.insert(entity)
 			.values({
 				universeId: uni.id,
-				type: 'session',
+				kindId: SHIPPED_ENTITY_KIND_ID.session,
 				name: 'Session 1',
 				slug: unique('session'),
 				body: sessionBody
@@ -194,7 +197,7 @@ describe('players wiki: leak test (#85)', () => {
 			.insert(entity)
 			.values({
 				universeId: uni.id,
-				type: 'session',
+				kindId: SHIPPED_ENTITY_KIND_ID.session,
 				name: UNREVEALED_SESSION_NAME,
 				slug: unique('off-book-session'),
 				body: UNREVEALED_SESSION_PROSE
@@ -219,14 +222,14 @@ describe('players wiki: leak test (#85)', () => {
 			.values([
 				{
 					universeId: uni.id,
-					type: 'faction',
+					kindId: SHIPPED_ENTITY_KIND_ID.faction,
 					name: 'The Ashen Ledger',
 					slug: unique('ledger'),
 					body
 				},
 				{
 					universeId: uni.id,
-					type: 'faction',
+					kindId: SHIPPED_ENTITY_KIND_ID.faction,
 					name: GM_ONLY_NAME,
 					slug: unique('umbral-concord'),
 					visibility: 'gm_only',
@@ -234,7 +237,7 @@ describe('players wiki: leak test (#85)', () => {
 				},
 				{
 					universeId: uni.id,
-					type: 'faction',
+					kindId: SHIPPED_ENTITY_KIND_ID.faction,
 					name: UNDISCOVERED_NAME,
 					slug: unique('quiet-cabal'),
 					body: 'Nobody has found this yet.'
@@ -443,11 +446,13 @@ describe('players wiki: leak test (#85)', () => {
 		await closeDb(db);
 	});
 
-	async function loadUniverseLayout(): Promise<{ universe: PublicUniverse }> {
+	// `locale` is what the root layout adds above this one in the real tree: the entry page
+	// words the entry's kind in it (LOR-1230), so a parent with none would hand it `undefined`.
+	async function loadUniverseLayout(): Promise<{ universe: PublicUniverse; locale: 'en' }> {
 		const result = await loadLayout({
 			params: { universe: universeRow.slug }
 		} as Parameters<typeof loadLayout>[0]);
-		return result as { universe: PublicUniverse };
+		return { ...(result as { universe: PublicUniverse }), locale: 'en' };
 	}
 
 	it('the universe layout payload never carries owner, billing, or AI settings', async () => {
@@ -689,9 +694,10 @@ describe('players wiki: leak test (#85)', () => {
 
 	function requestPreview(slug: string): Promise<Response> {
 		return Promise.resolve(
-			getPreview({ params: { universe: universeRow.slug, slug } } as Parameters<
-				typeof getPreview
-			>[0])
+			getPreview({
+				params: { universe: universeRow.slug, slug },
+				locals: { locale: 'en' }
+			} as unknown as Parameters<typeof getPreview>[0])
 		);
 	}
 
@@ -739,7 +745,8 @@ describe('players wiki: leak test (#85)', () => {
 		assertNoLeak(payload);
 		expect(payload).toEqual({
 			name: UNDISCOVERED_NAME,
-			type: 'faction',
+			typeLabel: 'faction',
+			coverKind: 'faction',
 			status: 'gap',
 			excerpt: ''
 		});
@@ -775,5 +782,60 @@ describe('players wiki: leak test (#85)', () => {
 		const text = JSON.stringify(payload);
 		expect(text).not.toContain(attached.id);
 		expect(text).not.toContain(GM_ONLY_COVER_PATH);
+	});
+
+	it("a GM's own kind is shown only once its entry is revealed: a gap, in page data and preview alike, carries the shipped kind (LOR-1230, guardrail 6)", async () => {
+		const SECRET_KIND_LABEL = 'Lich Lord of the Black Vault';
+		await createEntityKind(db, universeRow.id, {
+			label: SECRET_KIND_LABEL,
+			parentKey: 'character'
+		});
+		const hidden = await createEntity(db, {
+			universeId: universeRow.id,
+			type: 'lich_lord_of_the_black_vault',
+			name: 'Vorn Undiscovered'
+		});
+		const shown = await createEntity(db, {
+			universeId: universeRow.id,
+			type: 'lich_lord_of_the_black_vault',
+			name: 'Sethra Revealed'
+		});
+		await revealEntityLive(db, {
+			universeId: universeRow.id,
+			entityId: shown.id,
+			sessionEntityId: sessionEntity.id
+		});
+
+		const layoutData = await loadUniverseLayout();
+		const loadPage = async (slug: string) =>
+			(await loadEntity({
+				params: { universe: universeRow.slug, slug },
+				parent: async () => layoutData
+			} as Parameters<typeof loadEntity>[0])) as PublicEntityPageData & {
+				kind: { typeLabel: string; coverKind: string };
+			};
+
+		const gap = await loadPage(hidden.slug);
+		expect(gap.entity).toEqual({ status: 'gap', name: 'Vorn Undiscovered', type: 'character' });
+		expect(gap.kind).toEqual({ typeLabel: 'character', coverKind: 'character' });
+		const gapText = JSON.stringify(gap);
+		expect(gapText).not.toContain(SECRET_KIND_LABEL);
+		expect(gapText).not.toContain('lich_lord');
+
+		const gapPreview = await (await requestPreview(hidden.slug)).text();
+		expect(gapPreview).not.toContain(SECRET_KIND_LABEL);
+		expect(gapPreview).not.toContain('lich_lord');
+		expect(JSON.parse(gapPreview)).toMatchObject({ status: 'gap', typeLabel: 'character' });
+
+		// Revealed, the entry may show its own kind, in the reader's language, and renders as the
+		// shipped kind it sits under.
+		const full = await loadPage(shown.slug);
+		expect(full.entity).toMatchObject({ status: 'full', type: 'lich_lord_of_the_black_vault' });
+		expect(full.kind).toEqual({ typeLabel: SECRET_KIND_LABEL, coverKind: 'character' });
+		const fullPreview = (await (await requestPreview(shown.slug)).json()) as {
+			typeLabel: string;
+			coverKind: string;
+		};
+		expect(fullPreview).toMatchObject({ typeLabel: SECRET_KIND_LABEL, coverKind: 'character' });
 	});
 });

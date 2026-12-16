@@ -25,6 +25,7 @@
 	import { TableScroll } from '#lib/components/ui/table/index.ts';
 	import type { RelationTypeCatalogueRow } from '@canonry/db';
 	import type { Locale, Messages } from '#lib/i18n/index.ts';
+	import { getKindCatalogue } from '#lib/kinds-context.ts';
 	import { relationTypeDisplayLabel, relationTypeDisplayInverseLabel } from './types.js';
 
 	let {
@@ -62,10 +63,12 @@
 		onFork?: (row: RelationTypeCatalogueRow) => void;
 	} = $props();
 
+	const kinds = getKindCatalogue();
+
 	function summary(row: RelationTypeCatalogueRow): string {
 		const inverseLabel = relationTypeDisplayInverseLabel(row, relationTypeLabel, locale);
-		const from = row.allowedFrom.map((type) => t.entityTypeLabel(type)).join(', ');
-		const to = row.allowedTo.map((type) => t.entityTypeLabel(type)).join(', ');
+		const from = row.allowedFrom.map((type) => kinds().label(type, t.entityTypeLabel)).join(', ');
+		const to = row.allowedTo.map((type) => kinds().label(type, t.entityTypeLabel)).join(', ');
 		const cardinality =
 			row.cardinality === 'many_to_many' ? null : t.cardinalityLabel(row.cardinality);
 		return t.summary(inverseLabel, from, to, cardinality);

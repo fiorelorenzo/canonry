@@ -16,14 +16,17 @@
  * off to the real editor at `/e/[slug]/edit`, which already calls `saveEntityBody` and
  * `scheduleCanonSaveJob` on its own first save - no second write path invented here.
  */
-import { count, desc, eq, sql } from 'drizzle-orm';
+import { and, count, desc, eq, getTableColumns, inArray, sql } from 'drizzle-orm';
 import { detectLanguage, toLocale, type Locale } from '@canonry/lang';
 import type { Db } from '../client.js';
 import { entity } from '../schema/entity.js';
+import { entityKind, SHIPPED_ENTITY_KIND_KEYS } from '../schema/entity-kind.js';
+import { entityKindIsUnder, resolveEntityKindId } from './entity-kinds.js';
 import { fact } from '../schema/fact.js';
 import { relation } from '../schema/relation.js';
 import { revision } from '../schema/revision.js';
-import type { EntityType, LanguageSource } from '../schema/enums.js';
+import type { LanguageSource } from '../schema/enums.js';
+import type { EntityKindKey } from '../schema/entity-kind.js';
 
 export interface EntityLanguageState {
 	language: Locale | null;
@@ -42,9 +45,45 @@ function slugifyEntityName(name: string): string {
 
 export type EntityRow = typeof entity.$inferSelect;
 
+/** An entity row with the key of its kind, which the row itself no longer carries (it holds
+ * `kind_id`). The shape every reader that used to read `entity.type` wants. */
+export type EntityWithKind = EntityRow & { type: EntityKindKey };
+
+const ENTITY_WITH_KIND_COLUMNS = { ...getTableColumns(entity), type: entityKind.key } as const;
+
+/** One entry of a universe by slug, with its kind's key. */
+export async function entityWithKindBySlug(
+	db: Db,
+	universeId: string,
+	slug: string
+): Promise<EntityWithKind | undefined> {
+	const [row] = await db
+		.select(ENTITY_WITH_KIND_COLUMNS)
+		.from(entity)
+		.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
+		.where(and(eq(entity.universeId, universeId), eq(entity.slug, slug)))
+		.limit(1);
+	return row;
+}
+
+/** Entries by id, with their kind's keys. Ids that match nothing are simply absent. */
+export async function entitiesWithKindByIds(
+	db: Pick<Db, 'select'>,
+	ids: readonly string[]
+): Promise<EntityWithKind[]> {
+	if (ids.length === 0) return [];
+	return db
+		.select(ENTITY_WITH_KIND_COLUMNS)
+		.from(entity)
+		.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
+		.where(inArray(entity.id, [...ids]));
+}
+
 export interface CreateEntityInput {
 	universeId: string;
-	type: EntityType;
+	/** The kind's key: a shipped kind or one of the universe's own (`entity_kind.key`).
+	 * Throws `UnknownEntityKindError` for a key the universe cannot see. */
+	type: EntityKindKey;
 	name: string;
 }
 
@@ -65,9 +104,10 @@ export async function createEntity(db: Db, input: CreateEntityInput): Promise<En
 		slug = `${base}-${suffix}`;
 	}
 
+	const kindId = await resolveEntityKindId(db, input.universeId, input.type);
 	const [row] = await db
 		.insert(entity)
-		.values({ universeId: input.universeId, type: input.type, name: input.name, slug })
+		.values({ universeId: input.universeId, kindId, name: input.name, slug })
 		.returning();
 	if (!row) throw new Error('createEntity: insert did not return a row');
 	return row;
@@ -88,7 +128,7 @@ export interface EntityIndexTarget {
 	universeId: string;
 	name: string;
 	aliases: string[];
-	type: EntityType;
+	type: EntityKindKey;
 	body: string;
 }
 
@@ -97,7 +137,7 @@ const ENTITY_INDEX_TARGET_COLUMNS = {
 	universeId: entity.universeId,
 	name: entity.name,
 	aliases: entity.aliases,
-	type: entity.type,
+	type: entityKind.key,
 	body: entity.body
 } as const;
 
@@ -108,6 +148,7 @@ export async function entityIndexTargetById(
 	const [row] = await db
 		.select(ENTITY_INDEX_TARGET_COLUMNS)
 		.from(entity)
+		.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
 		.where(eq(entity.id, entityId))
 		.limit(1);
 	return row ?? null;
@@ -128,6 +169,7 @@ export async function entityIndexTargetByRevisionId(
 		.select(ENTITY_INDEX_TARGET_COLUMNS)
 		.from(revision)
 		.innerJoin(entity, eq(entity.id, revision.entityId))
+		.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
 		.where(eq(revision.id, revisionId))
 		.limit(1);
 	return row ?? null;
@@ -165,7 +207,7 @@ export async function entityIndexCandidatesForUniverse(
 export interface EntityBrowserRow {
 	id: string;
 	name: string;
-	type: EntityType;
+	type: EntityKindKey;
 	slug: string;
 	excerpt: string;
 	updatedAt: Date;
@@ -175,7 +217,7 @@ export interface EntityBrowserRow {
 }
 
 export interface ListEntitiesOptions {
-	type?: EntityType;
+	type?: EntityKindKey;
 	limit?: number;
 }
 
@@ -198,23 +240,25 @@ export async function listEntitiesForUniverse(
 	universeId: string,
 	opts?: ListEntitiesOptions
 ): Promise<EntityBrowserRow[]> {
-	const rows = await db.query.entity.findMany({
-		where: (row, { and, eq: eqOp }) =>
+	const rows = await db
+		.select({
+			id: entity.id,
+			name: entity.name,
+			slug: entity.slug,
+			type: entityKind.key,
+			body: entity.body,
+			updatedAt: entity.updatedAt,
+			coverAssetId: entity.coverAssetId
+		})
+		.from(entity)
+		.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
+		.where(
 			opts?.type
-				? and(eqOp(row.universeId, universeId), eqOp(row.type, opts.type))
-				: eqOp(row.universeId, universeId),
-		orderBy: (row, { desc }) => desc(row.updatedAt),
-		limit: opts?.limit ?? 500,
-		columns: {
-			id: true,
-			name: true,
-			slug: true,
-			type: true,
-			body: true,
-			updatedAt: true,
-			coverAssetId: true
-		}
-	});
+				? and(eq(entity.universeId, universeId), entityKindIsUnder(entity.kindId, opts.type))
+				: eq(entity.universeId, universeId)
+		)
+		.orderBy(desc(entity.updatedAt))
+		.limit(opts?.limit ?? 500);
 	return rows.map((row) => ({
 		id: row.id,
 		name: row.name,
@@ -233,11 +277,14 @@ export async function listEntitiesForUniverse(
 export type EntityBrowserSort = 'name' | 'type' | 'relations' | 'facts' | 'changed';
 
 export interface EntityBrowserPageOptions {
-	type?: EntityType;
+	type?: EntityKindKey;
 	/** Narrows by name, alias or body - unlike `searchEntitiesByNameOrAlias`'s ranked
 	 * name/alias match for the palette (#149), a word only the prose uses still has to
 	 * find its entry here. It filters and never reorders: see `EntityBrowserSort`. */
 	query?: string;
+	/** The reader's locale, which orders kinds of the same shipped root by their name in it.
+	 * Without it they order by the name as authored. */
+	locale?: string;
 	sort?: EntityBrowserSort;
 	direction?: 'asc' | 'desc';
 	/** Page size. */
@@ -264,7 +311,9 @@ const ORDER_BY: Record<EntityBrowserSort, { asc: string; desc: string }> = {
 	// Ordering on the output alias rather than repeating each expression: Postgres allows
 	// it, and the alternative is writing the two count subqueries twice each.
 	name: { asc: 'lower(e.name) asc', desc: 'lower(e.name) desc' },
-	type: { asc: 'e.type asc', desc: 'e.type desc' },
+	// Replaced by `orderBy` in `entityBrowserPage`: a kind's place in the order depends on its shipped root and
+	// on the reader's locale, neither of which a fixed string can say.
+	type: { asc: '', desc: '' },
 	relations: { asc: 'relation_count asc', desc: 'relation_count desc' },
 	facts: { asc: 'fact_count asc', desc: 'fact_count desc' },
 	changed: { asc: 'e.updated_at asc', desc: 'e.updated_at desc' }
@@ -287,7 +336,7 @@ export async function entityBrowserPage(
 	opts?: EntityBrowserPageOptions
 ): Promise<EntityBrowserPage> {
 	const q = opts?.query?.trim() ?? '';
-	const typeFilter = opts?.type ? sql`and e.type = ${opts.type}` : sql``;
+	const typeFilter = opts?.type ? sql`and entity_kind_is_under(e.kind_id, ${opts.type})` : sql``;
 	const queryFilter = q
 		? sql`and (
 				e.name ilike ${'%' + q + '%'}
@@ -296,7 +345,25 @@ export async function entityBrowserPage(
 			)`
 		: sql``;
 	const where = sql`where e.universe_id = ${universeId} ${typeFilter} ${queryFilter}`;
-	const order = ORDER_BY[opts?.sort ?? 'changed'][opts?.direction ?? 'desc'];
+	const direction = opts?.direction ?? 'desc';
+	const sort = opts?.sort ?? 'changed';
+	// Sorting by type follows the order the product lists its kinds in (character, place,
+	// faction, item, event, session) by each entry's shipped root, a root before the kinds
+	// under it, then by the kind's name in the reader's language.
+	const dir = sql.raw(direction === 'asc' ? 'asc' : 'desc');
+	const rootOrder = sql.join(
+		SHIPPED_ENTITY_KIND_KEYS.map((key) => sql`${key}`),
+		sql`, `
+	);
+	const orderBy =
+		sort === 'type'
+			? sql`array_position(array[${rootOrder}]::text[], entity_kind_root_key(e.kind_id)) ${dir},
+				(k.parent_id is not null) asc,
+				lower(coalesce(
+					(select l.label from entity_kind_label l where l.entity_kind_id = k.id and l.locale = ${opts?.locale ?? ''}),
+					k.label
+				)) ${dir}`
+			: sql.raw(ORDER_BY[sort][direction]);
 	const limit = opts?.limit ?? 25;
 	const offset = opts?.offset ?? 0;
 
@@ -304,7 +371,7 @@ export async function entityBrowserPage(
 		db.execute<{
 			id: string;
 			name: string;
-			type: EntityType;
+			type: EntityKindKey;
 			slug: string;
 			body: string;
 			// `db.execute`'s raw sql tag skips the query builder's type mapping, so
@@ -315,15 +382,16 @@ export async function entityBrowserPage(
 			fact_count: string;
 		}>(sql`
 			select
-				e.id, e.name, e.type, e.slug, e.body, e.updated_at, e.cover_asset_id,
+				e.id, e.name, k.key as type, e.slug, e.body, e.updated_at, e.cover_asset_id,
 				(
 					select count(*) from ${relation} r
 					where r.from_entity_id = e.id or r.to_entity_id = e.id
 				) as relation_count,
 				(select count(*) from ${fact} f where f.entity_id = e.id) as fact_count
 			from ${entity} e
+			join ${entityKind} k on k.id = e.kind_id
 			${where}
-			order by ${sql.raw(order)}, lower(e.name) asc, e.id asc
+			order by ${orderBy}, lower(e.name) asc, e.id asc
 			limit ${limit} offset ${offset}
 		`),
 		db.execute<{ total: string }>(sql`
@@ -348,19 +416,22 @@ export async function entityBrowserPage(
 	};
 }
 
-/** The filter row's "real counts", per entity type actually present - never a hardcoded
- * five-entry map, since a universe missing a type (no items yet) should show a real zero,
- * not silently drop the chip. */
+/** The filter row's "real counts": entries per kind key, exactly (a tavern counts as a
+ * tavern here, not also as a place) - the roll-up through the hierarchy is the caller's,
+ * because only the caller knows which kinds it draws a chip for. Never a hardcoded map: a
+ * universe with no items yet still shows a real zero, which the caller reads as a missing
+ * key. */
 export async function entityCountsByType(
 	db: Db,
 	universeId: string
-): Promise<Partial<Record<EntityType, number>>> {
+): Promise<Record<EntityKindKey, number>> {
 	const rows = await db
-		.select({ type: entity.type, count: count() })
+		.select({ type: entityKind.key, count: count() })
 		.from(entity)
+		.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
 		.where(eq(entity.universeId, universeId))
-		.groupBy(entity.type);
-	const counts: Partial<Record<EntityType, number>> = {};
+		.groupBy(entityKind.key);
+	const counts: Record<EntityKindKey, number> = {};
 	for (const row of rows) counts[row.type] = row.count;
 	return counts;
 }

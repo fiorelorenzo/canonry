@@ -9,7 +9,7 @@
  * being true, this is the file to add a real mention/embedding index in front of.
  */
 import { eq, type Db } from '@canonry/db';
-import { entity, relation, relationType } from '@canonry/db/schema';
+import { entity, entityKind, relation, relationType } from '@canonry/db/schema';
 import type { CandidateGraph } from './candidates.js';
 
 export async function loadCandidateGraph(db: Db, universeId: string): Promise<CandidateGraph> {
@@ -17,13 +17,14 @@ export async function loadCandidateGraph(db: Db, universeId: string): Promise<Ca
 		db
 			.select({
 				id: entity.id,
-				type: entity.type,
+				type: entityKind.key,
 				name: entity.name,
 				aliases: entity.aliases,
 				body: entity.body,
 				language: entity.language
 			})
 			.from(entity)
+			.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
 			.where(eq(entity.universeId, universeId)),
 		db
 			.select({

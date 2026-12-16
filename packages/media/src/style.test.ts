@@ -4,6 +4,7 @@ import { entity, imageStyle, universe, user } from '@canonry/db/schema';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { EntryNotFoundError, pickStyle, resolveStyle } from './style.js';
 import { openTestDb } from './test-db.js';
+import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 
 function unique(prefix: string): string {
 	return `${prefix}-${randomUUID().slice(0, 8)}`;
@@ -72,14 +73,14 @@ describe('resolveStyle (#65, against the real database)', () => {
 			.values([
 				{
 					universeId,
-					type: 'character',
+					kindId: SHIPPED_ENTITY_KIND_ID.character,
 					name: 'Aldric Vane',
 					slug: 'aldric-vane',
 					imagePromptModifier: 'photorealistic, dramatic lighting'
 				},
 				{
 					universeId,
-					type: 'place',
+					kindId: SHIPPED_ENTITY_KIND_ID.place,
 					name: 'The Gilded Rat',
 					slug: 'the-gilded-rat',
 					imagePromptModifier: null
@@ -155,7 +156,7 @@ describe('resolveStyle resolves a shipped preset (#407, decision S2, against the
 			.insert(entity)
 			.values({
 				universeId,
-				type: 'character',
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
 				name: 'No Override',
 				slug: unique('no-override'),
 				imagePromptModifier: null

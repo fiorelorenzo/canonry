@@ -30,6 +30,7 @@ import {
 	propagationGroupsForInbox,
 	type ProposalCandidate
 } from './proposals';
+import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 
 const DATABASE_URL =
 	process.env.TEST_DATABASE_URL ??
@@ -96,7 +97,7 @@ describe('the inbox reconciles with the sidebar count', () => {
 			.insert(entity)
 			.values({
 				universeId,
-				type: 'character',
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
 				name: 'Harrow the Tollman',
 				slug: unique('harrow-the-tollman'),
 				body: 'A warden of the marsh road.'

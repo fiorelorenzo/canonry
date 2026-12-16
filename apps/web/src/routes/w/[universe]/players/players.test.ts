@@ -22,6 +22,7 @@ import {
 import { isHttpError } from '@sveltejs/kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { load } from './+page.server.js';
+import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 
 const DATABASE_URL =
 	process.env.TEST_DATABASE_URL ??
@@ -96,28 +97,28 @@ describe('/w/[universe]/players (issue R11, round thirteen)', () => {
 			.values([
 				{
 					universeId: uni.id,
-					type: 'session',
+					kindId: SHIPPED_ENTITY_KIND_ID.session,
 					name: 'The First Session',
 					slug: unique('session'),
 					body: 'The party met in the tavern.'
 				},
 				{
 					universeId: uni.id,
-					type: 'character',
+					kindId: SHIPPED_ENTITY_KIND_ID.character,
 					name: 'Aldric Revealed',
 					slug: unique('revealed'),
 					body: 'A face the party has met.'
 				},
 				{
 					universeId: uni.id,
-					type: 'place',
+					kindId: SHIPPED_ENTITY_KIND_ID.place,
 					name: 'The Unfound Vault',
 					slug: unique('hidden'),
 					body: 'Nobody has found this yet.'
 				},
 				{
 					universeId: uni.id,
-					type: 'faction',
+					kindId: SHIPPED_ENTITY_KIND_ID.faction,
 					name: 'The Secret Cabal',
 					slug: unique('gm-only'),
 					body: 'The GM keeps this entirely to themself.',
@@ -125,7 +126,7 @@ describe('/w/[universe]/players (issue R11, round thirteen)', () => {
 				},
 				{
 					universeId: uni.id,
-					type: 'character',
+					kindId: SHIPPED_ENTITY_KIND_ID.character,
 					name: 'The Other Side',
 					slug: unique('other'),
 					body: 'The far end of a revealed relation.'
@@ -325,9 +326,24 @@ describe('/w/[universe]/players (issue R11, round thirteen)', () => {
 		const [sessionA, sessionB, subject] = await db
 			.insert(entity)
 			.values([
-				{ universeId: uni.id, type: 'session', name: 'Session 1', slug: unique('session-a') },
-				{ universeId: uni.id, type: 'session', name: 'Session 1', slug: unique('session-b') },
-				{ universeId: uni.id, type: 'character', name: 'A Face at the Table', slug: unique('face') }
+				{
+					universeId: uni.id,
+					kindId: SHIPPED_ENTITY_KIND_ID.session,
+					name: 'Session 1',
+					slug: unique('session-a')
+				},
+				{
+					universeId: uni.id,
+					kindId: SHIPPED_ENTITY_KIND_ID.session,
+					name: 'Session 1',
+					slug: unique('session-b')
+				},
+				{
+					universeId: uni.id,
+					kindId: SHIPPED_ENTITY_KIND_ID.character,
+					name: 'A Face at the Table',
+					slug: unique('face')
+				}
 			])
 			.returning({ id: entity.id });
 		if (!sessionA || !sessionB || !subject) {

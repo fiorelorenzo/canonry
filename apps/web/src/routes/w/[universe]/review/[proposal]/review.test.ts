@@ -20,6 +20,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { reviewableProposalsForEntity } from '#lib/server/proposals.ts';
 import { GET, POST } from './+server.js';
+import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 
 const DATABASE_URL =
 	process.env.TEST_DATABASE_URL ??
@@ -70,7 +71,7 @@ describe('/w/[universe]/review/[proposal] (#345)', () => {
 			.insert(entity)
 			.values({
 				universeId,
-				type: 'character',
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
 				name: unique('Review Subject'),
 				slug: unique('review-subject'),
 				body: BEFORE_BODY
@@ -263,7 +264,7 @@ describe('/w/[universe]/review/[proposal] (#345)', () => {
 			.insert(entity)
 			.values({
 				universeId: otherWorld.id,
-				type: 'character',
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
 				name: unique('Outsider'),
 				slug: unique('outsider'),
 				body: BEFORE_BODY

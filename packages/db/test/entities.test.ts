@@ -15,6 +15,7 @@ import {
 } from '../src/index.js';
 import { entity } from '../src/schema/entity.js';
 import { insertHomebrewUniverse, insertUser, testDb, unique } from './helpers.js';
+import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
 
 const ENGLISH_BODY =
 	'Dismissed from the watch in the thaw after the Sable Winter, he now answers to the Ashen Ledger. ' +
@@ -96,7 +97,7 @@ describe('saveEntityBody, setEntityLanguage, resetEntityLanguageToDetected (issu
 			.insert(entity)
 			.values({
 				universeId: world.id,
-				type: 'character',
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
 				name: 'Test Entity',
 				slug: unique('test-entity'),
 				aliases: [],

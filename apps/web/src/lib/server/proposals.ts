@@ -37,7 +37,10 @@ import {
 	ProposalNotAcceptedError,
 	ProposalHasDiffError,
 	UndoNotPossibleError,
+	entitiesWithKindByIds,
+	entityKindIndexForUniverse,
 	type Db,
+	type EntityWithKind,
 	type ProposalRow,
 	type ProposalPlanRow,
 	type ImportJobRow,
@@ -51,10 +54,12 @@ import {
 	importJob,
 	proposal,
 	proposalPlan,
+	isShippedEntityKind,
 	relationType,
-	type EntityType,
+	type EntityKindKey,
 	type ProposalKind,
-	type RelationCardinality
+	type RelationCardinality,
+	type ShippedEntityKind
 } from '@canonry/db/schema';
 import { ModelNotConfiguredError, resolveModel } from '@canonry/ai';
 import { acceptAnyImportProposal, type AcceptImportProposalInput } from '@canonry/import';
@@ -398,7 +403,7 @@ export interface EntitySummary {
 	id: string;
 	name: string;
 	slug: string;
-	type: EntityType;
+	type: EntityKindKey;
 	body: string;
 	aliases: string[];
 }
@@ -448,11 +453,11 @@ export interface RelationVocabCandidate {
 	label: string;
 	inverseLabel: string;
 	cardinality: RelationCardinality | null;
-	allowedFrom: EntityType[];
-	allowedTo: EntityType[];
+	allowedFrom: EntityKindKey[];
+	allowedTo: EntityKindKey[];
 	proposedLabel: string | null;
-	addFrom: EntityType | null;
-	addTo: EntityType | null;
+	addFrom: EntityKindKey | null;
+	addTo: EntityKindKey | null;
 	relations: RelationVocabWaitingRelation[];
 }
 
@@ -480,10 +485,10 @@ export interface ProposalCandidate {
 	 * `'relation_type'` for the three vocabulary kinds (`proposals.filterBuckets.relation_type`).
 	 * A vocabulary patch has no `.type` of its own, so this has to be decided before
 	 * `patchType`'s fallback ever runs, or it silently lands in the `character` bucket. */
-	filterType: EntityType | 'relation' | 'relation_type';
+	filterType: ShippedEntityKind | 'relation' | 'relation_type';
 }
 
-function summarize(row: typeof entity.$inferSelect): EntitySummary {
+function summarize(row: EntityWithKind): EntitySummary {
 	return {
 		id: row.id,
 		name: row.name,
@@ -494,10 +499,10 @@ function summarize(row: typeof entity.$inferSelect): EntitySummary {
 	};
 }
 
-function patchType(patch: unknown): EntityType | null {
+function patchType(patch: unknown): EntityKindKey | null {
 	if (typeof patch !== 'object' || patch === null) return null;
 	const value = (patch as Record<string, unknown>).type;
-	return typeof value === 'string' ? (value as EntityType) : null;
+	return typeof value === 'string' ? value : null;
 }
 
 /** The name a `create`/`draft_entity` patch declares. Those two kinds have no target
@@ -516,6 +521,11 @@ function patchName(patch: unknown): string | null {
  * entity id any of them reference (target or related) is fetched in a single batched
  * query, and every relation type the same way, rather than one query per row. */
 export async function resolveCandidates(db: Db, rows: ProposalRow[]): Promise<ProposalCandidate[]> {
+	// Every row of one call is one universe's, so one read of its kind hierarchy answers
+	// which shipped kind each candidate's filter chip is.
+	const kinds = rows[0] ? await entityKindIndexForUniverse(db, rows[0].universeId) : null;
+	const rootOf = (key: EntityKindKey): ShippedEntityKind =>
+		kinds?.rootKey(key) ?? (isShippedEntityKind(key) ? key : 'character');
 	const entityIds = new Set<string>();
 	const relationTypeIds = new Set<string>();
 	// Issue #613: a vocabulary patch's waiting relation and a plain relation candidate can
@@ -542,12 +552,7 @@ export async function resolveCandidates(db: Db, rows: ProposalRow[]): Promise<Pr
 		}
 	}
 
-	const entityRows = entityIds.size
-		? await db
-				.select()
-				.from(entity)
-				.where(inArray(entity.id, [...entityIds]))
-		: [];
+	const entityRows = await entitiesWithKindByIds(db, [...entityIds]);
 	const entityById = new Map(entityRows.map((row) => [row.id, row]));
 
 	const relationTypeRows = relationTypeIds.size
@@ -597,13 +602,15 @@ export async function resolveCandidates(db: Db, rows: ProposalRow[]): Promise<Pr
 				)
 			: null;
 
-		const filterType: EntityType | 'relation' | 'relation_type' = isRelationTypeProposalKind(
+		// A GM's own kind files under the shipped kind it sits beneath: the filter's chips are
+		// the shipped six, and a tavern's proposal belongs under "place" (LOR-1230).
+		const filterType: ShippedEntityKind | 'relation' | 'relation_type' = isRelationTypeProposalKind(
 			row.kind
 		)
 			? 'relation_type'
 			: row.kind === 'relation'
 				? 'relation'
-				: (targetEntity?.type ?? patchType(row.patch) ?? 'character');
+				: rootOf(targetEntity?.type ?? patchType(row.patch) ?? 'character');
 
 		return {
 			proposal: row,
@@ -627,7 +634,7 @@ export async function resolveCandidates(db: Db, rows: ProposalRow[]): Promise<Pr
 function relationVocabFor(
 	patch: RelationTypeVocabPatch,
 	existingTypeRow: typeof relationType.$inferSelect | null,
-	entityById: Map<string, typeof entity.$inferSelect>,
+	entityById: Map<string, EntityWithKind>,
 	/** Issue #613: a waiting relation's end can be one of this import's own pending
 	 * proposals rather than an entity, so the card falls back to the name that proposal
 	 * declares. Without it the vocabulary question rendered "? mentors ?" for exactly the
@@ -754,11 +761,11 @@ export interface DiffCandidateRelationVocab {
 	label: string;
 	inverseLabel: string;
 	cardinality: RelationCardinality | null;
-	allowedFrom: EntityType[];
-	allowedTo: EntityType[];
+	allowedFrom: EntityKindKey[];
+	allowedTo: EntityKindKey[];
 	proposedLabel: string | null;
-	addFrom: EntityType | null;
-	addTo: EntityType | null;
+	addFrom: EntityKindKey | null;
+	addTo: EntityKindKey | null;
 	relations: DiffCandidateWaitingRelation[];
 }
 
@@ -772,7 +779,7 @@ export interface DiffCandidate {
 	rejectReason: string | null;
 	credits: number;
 	targetName: string | null;
-	targetType: EntityType | null;
+	targetType: EntityKindKey | null;
 	targetSlug: string | null;
 	relatedName: string | null;
 	/** Issue #613: the entries this relation is waiting on, by name. Non-empty only for a

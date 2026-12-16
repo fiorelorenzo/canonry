@@ -3,7 +3,8 @@
 import { randomUUID } from 'node:crypto';
 import { sql, type Db } from '@canonry/db';
 import { entity, modelConfig, relation, relationType, universe, user } from '@canonry/db/schema';
-import type { EntityType, ModelPurpose, RelationCardinality } from '@canonry/db/schema';
+import type { ModelPurpose, RelationCardinality, ShippedEntityKind } from '@canonry/db/schema';
+import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 
 export function unique(prefix: string): string {
 	return `${prefix}-${randomUUID().slice(0, 8)}`;
@@ -47,11 +48,22 @@ export async function insertHomebrewUniverse(
 export async function insertEntity(
 	db: Db,
 	universeId: string,
-	overrides: Partial<typeof entity.$inferInsert> & { type: EntityType; name: string }
+	overrides: Omit<Partial<typeof entity.$inferInsert>, 'kindId'> & {
+		type: ShippedEntityKind;
+		name: string;
+	}
 ) {
+	const { type, ...rest } = overrides;
 	const [row] = await db
 		.insert(entity)
-		.values({ universeId, slug: unique('entity'), aliases: [], body: '', ...overrides })
+		.values({
+			universeId,
+			slug: unique('entity'),
+			aliases: [],
+			body: '',
+			kindId: SHIPPED_ENTITY_KIND_ID[type],
+			...rest
+		})
 		.returning();
 	if (!row) throw new Error('insertEntity: insert returned no row');
 	return row;
@@ -64,8 +76,8 @@ export async function insertRelationType(
 		label: string;
 		inverseLabel: string;
 		cardinality?: RelationCardinality;
-		allowedFrom?: EntityType[];
-		allowedTo?: EntityType[];
+		allowedFrom?: string[];
+		allowedTo?: string[];
 	}
 ) {
 	const [row] = await db

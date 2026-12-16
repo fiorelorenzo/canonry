@@ -19,17 +19,10 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import type { Locale, Messages } from '#lib/i18n/index.ts';
 	import type { RelationTypeCatalogueRow } from '@canonry/db';
-	import type { EntityType } from '@canonry/db/schema';
+	import { getKindCatalogue } from '#lib/kinds-context.ts';
 	import { relationTypeDisplayLabel, type WidenActionResult } from './types.js';
 
-	const ALL_ENTITY_TYPES: EntityType[] = [
-		'character',
-		'place',
-		'faction',
-		'item',
-		'event',
-		'session'
-	];
+	const kinds = getKindCatalogue();
 
 	let {
 		type,
@@ -56,8 +49,16 @@
 		form && form.action === 'widen' && form.typeId === type.id ? form.error : undefined
 	);
 
-	const addableFrom = $derived(ALL_ENTITY_TYPES.filter((et) => !type.allowedFrom.includes(et)));
-	const addableTo = $derived(ALL_ENTITY_TYPES.filter((et) => !type.allowedTo.includes(et)));
+	const addableFrom = $derived(
+		kinds()
+			.allKeys()
+			.filter((et) => !kinds().admits(type.allowedFrom, et))
+	);
+	const addableTo = $derived(
+		kinds()
+			.allKeys()
+			.filter((et) => !kinds().admits(type.allowedTo, et))
+	);
 </script>
 
 <Dialog bind:open>
@@ -85,7 +86,7 @@
 				<legend class="text-body font-medium text-ink">{t.widen.fromHeading}</legend>
 				<p class="text-label text-muted">
 					{t.widen.currentlyAdmits}: {type.allowedFrom
-						.map((et) => t.entityTypeLabel(et))
+						.map((et) => kinds().label(et, t.entityTypeLabel))
 						.join(', ')}
 				</p>
 				{#if addableFrom.length > 0}
@@ -93,7 +94,7 @@
 						{#each addableFrom as et (et)}
 							<label class="flex items-center gap-1.5 text-body text-ink-2">
 								<input type="checkbox" name="addFrom" value={et} class="size-4" />
-								{t.widen.addOption(t.entityTypeLabel(et))}
+								{t.widen.addOption(kinds().label(et, t.entityTypeLabel))}
 							</label>
 						{/each}
 					</div>
@@ -103,14 +104,16 @@
 			<fieldset class="flex flex-col gap-2">
 				<legend class="text-body font-medium text-ink">{t.widen.toHeading}</legend>
 				<p class="text-label text-muted">
-					{t.widen.currentlyAdmits}: {type.allowedTo.map((et) => t.entityTypeLabel(et)).join(', ')}
+					{t.widen.currentlyAdmits}: {type.allowedTo
+						.map((et) => kinds().label(et, t.entityTypeLabel))
+						.join(', ')}
 				</p>
 				{#if addableTo.length > 0}
 					<div class="flex flex-wrap gap-3">
 						{#each addableTo as et (et)}
 							<label class="flex items-center gap-1.5 text-body text-ink-2">
 								<input type="checkbox" name="addTo" value={et} class="size-4" />
-								{t.widen.addOption(t.entityTypeLabel(et))}
+								{t.widen.addOption(kinds().label(et, t.entityTypeLabel))}
 							</label>
 						{/each}
 					</div>

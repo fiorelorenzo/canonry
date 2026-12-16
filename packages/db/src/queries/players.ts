@@ -32,12 +32,27 @@
  * fence hides rather than two that can drift.
  */
 import { isPlayerVisibleSpan } from '@canonry/lang';
-import { and, asc, desc, eq, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
+import {
+	and,
+	asc,
+	desc,
+	eq,
+	getTableColumns,
+	inArray,
+	isNotNull,
+	ne,
+	not,
+	or,
+	sql
+} from 'drizzle-orm';
 import type { PgColumn } from 'drizzle-orm/pg-core';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '../client.js';
 import { entity } from '../schema/entity.js';
-import type { EntityType, EntityVisibility, MediaKind, RevelationKind } from '../schema/enums.js';
+import { entityKind } from '../schema/entity-kind.js';
+import { entityKindIsUnder } from './entity-kinds.js';
+import type { EntityVisibility, MediaKind, RevelationKind } from '../schema/enums.js';
+import type { EntityKindKey } from '../schema/entity-kind.js';
 import { fact } from '../schema/fact.js';
 import { mediaAsset } from '../schema/media.js';
 import { revelation } from '../schema/players.js';
@@ -235,7 +250,7 @@ export async function publicMentionTargets(
 export interface RevealedEntityListItem {
 	id: string;
 	name: string;
-	type: EntityType;
+	type: EntityKindKey;
 	slug: string;
 	status: 'full' | 'gap';
 	revealedAt: Date | null;
@@ -255,8 +270,16 @@ export async function listPublicEntities(
 ): Promise<RevealedEntityListItem[]> {
 	const revealedAt = sql<Date | null>`max(${revelation.confirmedAt})`;
 	const rows = await db
-		.select({ id: entity.id, name: entity.name, type: entity.type, slug: entity.slug, revealedAt })
+		.select({
+			id: entity.id,
+			name: entity.name,
+			type: entityKind.key,
+			rootType: sql<string>`entity_kind_root_key(${entity.kindId})`,
+			slug: entity.slug,
+			revealedAt
+		})
 		.from(entity)
+		.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
 		.leftJoin(
 			revelation,
 			and(
@@ -269,14 +292,17 @@ export async function listPublicEntities(
 			and(
 				eq(entity.universeId, universeId),
 				ne(entity.visibility, 'gm_only'),
-				ne(entity.type, 'session')
+				not(entityKindIsUnder(entity.kindId, 'session'))
 			)
 		)
-		.groupBy(entity.id)
+		.groupBy(entity.id, entityKind.key)
 		.orderBy(asc(entity.name));
 
-	return rows.map((row) => ({
+	return rows.map(({ rootType, ...row }) => ({
 		...row,
+		// Guardrail 6: an undiscovered entry is a name and a shipped kind, never a kind the GM
+		// wrote ("Lich" says more than the table has found out).
+		type: row.revealedAt ? row.type : rootType,
 		status: row.revealedAt ? 'full' : 'gap',
 		// postgres.js only auto-decodes timestamptz for a plain column reference; a raw
 		// `max(...)` aggregate comes back as the wire text form, not a parsed Date.
@@ -287,7 +313,7 @@ export async function listPublicEntities(
 export interface PublicGapEntity {
 	status: 'gap';
 	name: string;
-	type: EntityType;
+	type: EntityKindKey;
 }
 
 /** #306: a row here is a fact a player may read in full. A revealed fact whose evidence span
@@ -314,7 +340,7 @@ export interface PublicRelationRow {
 	 * universe's own type. */
 	label: string;
 	direction: 'from' | 'to';
-	other: { id: string; name: string; type: EntityType; slug: string; status: 'full' | 'gap' };
+	other: { id: string; name: string; type: EntityKindKey; slug: string; status: 'full' | 'gap' };
 }
 
 export interface PublicImageRow {
@@ -326,7 +352,7 @@ export interface PublicFullEntity {
 	status: 'full';
 	id: string;
 	name: string;
-	type: EntityType;
+	type: EntityKindKey;
 	slug: string;
 	aliases: string[];
 	/** Raw stored markdown, secret and GM-note fences included - #83's caller in apps/web is
@@ -350,6 +376,7 @@ export interface PublicFullEntity {
 export type PublicEntity = PublicFullEntity | PublicGapEntity;
 
 const otherEntity = alias(entity, 'players_other_entity');
+const otherEntityKind = alias(entityKind, 'players_other_entity_kind');
 const sessionEntity = alias(entity, 'players_session_entity');
 
 /** #83 acceptance and #85's contract: an entity that does not exist, or exists as
@@ -365,8 +392,13 @@ export async function publicEntityBySlug(
 	locale?: string
 ): Promise<PublicEntity | undefined> {
 	const [row] = await db
-		.select()
+		.select({
+			...getTableColumns(entity),
+			type: entityKind.key,
+			rootType: sql<string>`entity_kind_root_key(${entity.kindId})`
+		})
 		.from(entity)
+		.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
 		.where(
 			and(
 				eq(entity.universeId, universeId),
@@ -392,7 +424,9 @@ export async function publicEntityBySlug(
 		.limit(1);
 
 	if (!revealRow?.confirmedAt) {
-		return { status: 'gap', name: row.name, type: row.type };
+		// Guardrail 6: the gap page names the shipped kind only; a GM's own kind is revealed
+		// with the entry, not before it.
+		return { status: 'gap', name: row.name, type: row.rootType };
 	}
 
 	// The source body comes back whole rather than as a `substring()`, because the excerpt is
@@ -461,7 +495,8 @@ export async function publicEntityBySlug(
 			other: {
 				id: otherEntity.id,
 				name: otherEntity.name,
-				type: otherEntity.type,
+				type: otherEntityKind.key,
+				rootType: sql<string>`entity_kind_root_key(${otherEntity.kindId})`,
 				slug: otherEntity.slug
 			},
 			otherRevealedAt
@@ -480,6 +515,7 @@ export async function publicEntityBySlug(
 			otherEntity,
 			sql`${otherEntity.id} = case when ${relation.fromEntityId} = ${row.id} then ${relation.toEntityId} else ${relation.fromEntityId} end`
 		)
+		.innerJoin(otherEntityKind, eq(otherEntityKind.id, otherEntity.kindId))
 		.$dynamic();
 	if (locale !== undefined) {
 		relationQuery = relationQuery.leftJoin(
@@ -530,7 +566,14 @@ export async function publicEntityBySlug(
 			key: r.key,
 			label: r.label,
 			direction: r.direction,
-			other: { ...r.other, status: r.otherRevealedAt ? 'full' : 'gap' }
+			other: {
+				id: r.other.id,
+				name: r.other.name,
+				slug: r.other.slug,
+				// Guardrail 6, as above: an undiscovered neighbour carries its shipped kind only.
+				type: r.otherRevealedAt ? r.other.type : r.other.rootType,
+				status: r.otherRevealedAt ? 'full' : 'gap'
+			}
 		})),
 		images: imageRows,
 		coverImageId: cover?.id ?? null
@@ -695,7 +738,7 @@ export async function publicSessionDiary(
 		.where(
 			and(
 				eq(entity.universeId, universeId),
-				eq(entity.type, 'session'),
+				entityKindIsUnder(entity.kindId, 'session'),
 				ne(entity.visibility, GM_ONLY_VISIBILITY)
 			)
 		);
@@ -743,7 +786,7 @@ export async function publicSessionDiary(
 				isNotNull(revelation.confirmedAt),
 				inArray(revelation.sessionEntityId, sessionIds),
 				ne(diaryEntityRef.visibility, GM_ONLY_VISIBILITY),
-				ne(diaryEntityRef.type, 'session')
+				not(entityKindIsUnder(diaryEntityRef.kindId, 'session'))
 			)
 		);
 

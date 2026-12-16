@@ -28,7 +28,7 @@ import {
 	UnsupportedImageFeatureError,
 	generateImages
 } from '@canonry/media';
-import type { EntityType } from '@canonry/db/schema';
+import type { ShippedEntityKind } from '@canonry/db/schema';
 import { stripMentionSyntax } from '#lib/markdown.ts';
 import { COVER_ASPECT_RATIO } from '#lib/components/media/cover-crop.ts';
 import { messages } from '#lib/i18n/index.ts';
@@ -62,10 +62,10 @@ function isImageFeature(value: unknown): value is 'portrait' | 'variants' | 'sce
  */
 function coverAspectRatioFor(
 	feature: 'portrait' | 'variants' | 'scene',
-	entityType: EntityType
+	coverKind: ShippedEntityKind
 ): string | undefined {
 	if (feature === 'scene') return undefined;
-	return COVER_ASPECT_RATIO[entityType];
+	return COVER_ASPECT_RATIO[coverKind];
 }
 
 export const POST: RequestHandler = async ({ request, params, locals }) => {
@@ -123,7 +123,7 @@ export const POST: RequestHandler = async ({ request, params, locals }) => {
 			userId: context.userId,
 			instruction,
 			fromAssetId,
-			aspectRatio: coverAspectRatioFor(feature, context.entity.type)
+			aspectRatio: coverAspectRatioFor(feature, context.entity.coverKind)
 		});
 
 		return Response.json({

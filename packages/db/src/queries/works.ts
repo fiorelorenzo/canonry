@@ -16,8 +16,10 @@
  */
 import { and, asc, desc, eq, isNull, notInArray } from 'drizzle-orm';
 import type { Db } from '../client.js';
-import type { EntityType, WorkNodeKind, WorkStatus, WorkType } from '../schema/enums.js';
+import type { WorkNodeKind, WorkStatus, WorkType } from '../schema/enums.js';
+import type { EntityKindKey } from '../schema/entity-kind.js';
 import { entity } from '../schema/entity.js';
+import { entityKind } from '../schema/entity-kind.js';
 import { work, workNode, workNodeEntity } from '../schema/work.js';
 
 export type WorkRow = typeof work.$inferSelect;
@@ -267,7 +269,7 @@ export interface WorkNodeUse {
 	entityId: string;
 	name: string;
 	slug: string;
-	type: EntityType;
+	type: EntityKindKey;
 	/** True when the entity changed (`entity.updated_at`) after this scene was last saved
 	 * (`work_node.updated_at`) - decision B5's read-only freshness signal: "says so and
 	 * links, and nothing more", never a second accept surface. */
@@ -290,11 +292,12 @@ export async function usesForNode(db: Db, nodeId: string): Promise<WorkNodeUse[]
 			entityId: entity.id,
 			name: entity.name,
 			slug: entity.slug,
-			type: entity.type,
+			type: entityKind.key,
 			changedAt: entity.updatedAt
 		})
 		.from(workNodeEntity)
 		.innerJoin(entity, eq(entity.id, workNodeEntity.entityId))
+		.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
 		.where(eq(workNodeEntity.nodeId, nodeId))
 		.orderBy(entity.name);
 

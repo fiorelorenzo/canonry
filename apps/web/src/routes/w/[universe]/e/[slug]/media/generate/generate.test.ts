@@ -52,6 +52,7 @@ import { messages } from '#lib/i18n/index.ts';
 import type * as Media from '#lib/server/media.ts';
 import { POST as generatePOST } from './+server.js';
 import { POST as uploadPOST } from '../upload/+server.js';
+import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 
 const DATABASE_URL =
 	process.env.TEST_DATABASE_URL ??
@@ -148,7 +149,7 @@ describe('POST .../media/generate (#408)', () => {
 		noStyleEntitySlug = unique('aldric-vane-nostyle');
 		await db.insert(entity).values({
 			universeId: noStyleUniverseId,
-			type: 'character',
+			kindId: SHIPPED_ENTITY_KIND_ID.character,
 			name: 'Aldric Vane',
 			slug: noStyleEntitySlug,
 			body: 'Dismissed watch captain, lean and grey-coated.'
@@ -187,7 +188,7 @@ describe('POST .../media/generate (#408)', () => {
 		styledEntitySlug = unique('corvin-ashe-styled');
 		await db.insert(entity).values({
 			universeId: styledUniverseId,
-			type: 'character',
+			kindId: SHIPPED_ENTITY_KIND_ID.character,
 			name: 'Corvin Ashe',
 			slug: styledEntitySlug,
 			body: 'Retired duelist, silver-haired, keeps to the harbour district.'

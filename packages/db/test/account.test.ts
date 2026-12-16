@@ -9,6 +9,7 @@ import { mediaAsset } from '../src/schema/media.js';
 import { proposal } from '../src/schema/proposal.js';
 import { revision } from '../src/schema/revision.js';
 import { insertHomebrewUniverse, insertUser, testDb, unique } from './helpers.js';
+import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
 
 describe('accountDeletionImpact (issue #154)', () => {
 	let db: Db;
@@ -53,17 +54,27 @@ describe('accountDeletionImpact (issue #154)', () => {
 
 		const [entityA] = await db
 			.insert(entity)
-			.values({ universeId: worldA.id, type: 'character', name: 'Aldric', slug: unique('aldric') })
+			.values({
+				universeId: worldA.id,
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
+				name: 'Aldric',
+				slug: unique('aldric')
+			})
 			.returning();
 		const [entityB] = await db
 			.insert(entity)
-			.values({ universeId: worldB.id, type: 'place', name: 'Valdoria', slug: unique('valdoria') })
+			.values({
+				universeId: worldB.id,
+				kindId: SHIPPED_ENTITY_KIND_ID.place,
+				name: 'Valdoria',
+				slug: unique('valdoria')
+			})
 			.returning();
 		if (!entityA || !entityB) throw new Error('fixture setup failed');
 
 		await db.insert(entity).values({
 			universeId: strangerWorld.id,
-			type: 'faction',
+			kindId: SHIPPED_ENTITY_KIND_ID.faction,
 			name: 'Not Yours',
 			slug: unique('not-yours')
 		});

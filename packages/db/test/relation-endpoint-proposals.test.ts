@@ -31,6 +31,7 @@ import {
 import { entity } from '../src/schema/entity.js';
 import { relation, relationType } from '../src/schema/relation.js';
 import { insertHomebrewUniverse, testDb, unique } from './helpers.js';
+import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
 
 describe('a relation proposal whose endpoint is another proposal (issue #613)', () => {
 	let db: Db;
@@ -251,7 +252,7 @@ describe('a relation proposal whose endpoint is another proposal (issue #613)', 
 			.insert(entity)
 			.values({
 				universeId: u.id,
-				type: 'place',
+				kindId: SHIPPED_ENTITY_KIND_ID.place,
 				name: 'Old Town',
 				slug: unique('old-town'),
 				body: 'The old town.'
@@ -307,7 +308,7 @@ describe('a relation proposal whose endpoint is another proposal (issue #613)', 
 			.insert(entity)
 			.values({
 				universeId: u.id,
-				type: 'place',
+				kindId: SHIPPED_ENTITY_KIND_ID.place,
 				name: 'Old Town',
 				slug: unique('old-town'),
 				body: 'The old town.'

@@ -82,6 +82,7 @@ import {
 	MATCH_THRESHOLDS,
 	type KnownPlaybookId
 } from './onboarding.js';
+import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 
 // Issue #296. Every `it` in this file drives a full import twice against a real Postgres,
 // so vitest's 5s default leaves almost no headroom: measured on the dev box with nothing
@@ -742,7 +743,7 @@ describe('relation-type vocabulary proposals, then idempotency (decision K1, iss
 	async function seedCharacter(name: string): Promise<void> {
 		await db.insert(entity).values({
 			universeId,
-			type: 'character',
+			kindId: SHIPPED_ENTITY_KIND_ID.character,
 			name,
 			slug: `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${randomUUID().slice(0, 6)}`,
 			body: `${name} appears in this export.`

@@ -47,7 +47,7 @@
 	 * decide the width, its natural height following from that rather than from a second
 	 * fixed number this file or `+page.svelte`'s old header grid had to keep in step.
 	 */
-	import type { EntityType } from '@canonry/db/schema';
+	import type { ShippedEntityKind } from '@canonry/db/schema';
 	import { COVER_POSITION, coverAsideStyle, coverBandStyle } from './cover-crop';
 
 	let {
@@ -55,7 +55,12 @@
 		alt,
 		entityType,
 		variant = 'band'
-	}: { src: string; alt: string; entityType: EntityType; variant?: 'band' | 'aside' } = $props();
+	}: {
+		src: string;
+		alt: string;
+		entityType: ShippedEntityKind;
+		variant?: 'band' | 'aside';
+	} = $props();
 
 	// Both maps moved to `cover-crop.ts` when O1 (#283) gave a cover its second surface, the
 	// world home's Continue cards: rules 2 and 3 above are the same decision at both sizes.

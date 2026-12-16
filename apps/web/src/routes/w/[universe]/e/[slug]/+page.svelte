@@ -26,6 +26,7 @@
 	import { resolve } from '$app/paths';
 	import { refreshAll } from '$app/navigation';
 	import { messages } from '#lib/i18n/index.ts';
+	import { getKindCatalogue } from '#lib/kinds-context.ts';
 	import { Page } from '#lib/components/ui/page/index.ts';
 	import EntryProseWithSecrets from '#lib/components/players/EntryProseWithSecrets.svelte';
 	import EntrySections, {
@@ -51,6 +52,10 @@
 
 	let { data }: PageProps = $props();
 	let t = $derived(messages(data.locale));
+	// The shipped kind this entry renders as, which is what a cover's shape and the portrait
+	// suggestion read; a GM's own kind answers with the kind it sits under (LOR-1230).
+	const kinds = getKindCatalogue();
+	const coverKind = $derived(kinds().root(data.entity.type));
 
 	let activeFact = $state<FactRow | null>(null);
 	let sectionsOpen = $state<SectionOpenState>({ ...DEFAULT_SECTIONS_OPEN });
@@ -109,7 +114,7 @@
 	let mediaSectionData = $derived({
 		entitySlug: data.entity.slug,
 		entityName: data.entity.name,
-		entityType: data.entity.type,
+		entityType: coverKind,
 		aiEnabled: data.universe.aiEnabled,
 		hasImageStyle: data.universe.hasImageStyle,
 		canWrite: data.media.canWrite,
@@ -258,7 +263,7 @@
 		     not where a page's own picture goes. `variant="band"` is `EntryCover`'s default. -->
 			<div class="md:hidden">
 				{#if cover === 'band' && coverUrl}
-					<EntryCover src={coverUrl} alt={data.entity.name} entityType={data.entity.type} />
+					<EntryCover src={coverUrl} alt={data.entity.name} entityType={coverKind} />
 				{:else if cover === 'placeholder'}
 					<EntryCoverPlaceholder
 						universeSlug={data.universe.slug}
@@ -271,7 +276,7 @@
 			<div class="mb-6">
 				<div class="flex flex-wrap items-center gap-2 text-body text-muted">
 					<span class="rounded-full bg-accent-bg px-2 py-0.5 font-mono text-label text-accent-ink">
-						{data.entity.type}
+						{kinds().label(data.entity.type, t.proposals.diffCard.entityTypeLabel)}
 					</span>
 					{#if data.entity.aliases.length > 0}
 						<span>{t.entry.page.aliasesLabel(data.entity.aliases.join(', '))}</span>

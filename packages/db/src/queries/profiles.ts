@@ -10,11 +10,12 @@
  * account behind the profile beyond the two things #158 decided a profile shows, the display
  * name and the handle. Not the id, not the email, not when the account was created.
  */
-import { and, count, desc, eq, isNotNull, max, ne, sql } from 'drizzle-orm';
+import { and, count, desc, eq, isNotNull, max, ne, not, sql } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import { validateHandle, type HandleRejection } from '../handles.js';
 import { user } from '../schema/auth.js';
 import { entity } from '../schema/entity.js';
+import { entityKindIsUnder } from './entity-kinds.js';
 import { revelation } from '../schema/players.js';
 import { universe } from '../schema/universe.js';
 
@@ -163,7 +164,7 @@ export async function publicProfileByHandle(
 			and(
 				eq(entity.id, revelation.entityId),
 				ne(entity.visibility, 'gm_only'),
-				ne(entity.type, 'session')
+				not(entityKindIsUnder(entity.kindId, 'session'))
 			)
 		)
 		.where(eq(universe.ownerUserId, owner.id))

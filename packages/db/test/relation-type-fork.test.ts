@@ -44,6 +44,7 @@ import {
 import { entity } from '../src/schema/entity.js';
 import { relation, relationType } from '../src/schema/relation.js';
 import { insertHomebrewUniverse, testDb, unique } from './helpers.js';
+import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
 
 describe('a shipped relation type that fails admission at accept time (issue #648)', () => {
 	let db: Db;
@@ -75,7 +76,7 @@ describe('a shipped relation type that fails admission at accept time (issue #64
 			.insert(entity)
 			.values({
 				universeId,
-				type,
+				kindId: SHIPPED_ENTITY_KIND_ID[type],
 				name,
 				slug: unique(name.toLowerCase().replace(/[^a-z0-9]+/g, '-')),
 				aliases: [],

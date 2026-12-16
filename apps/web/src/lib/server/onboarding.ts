@@ -73,7 +73,7 @@ import { detectLanguage, type Locale } from '@canonry/lang';
 import type { DetectedDetail, DetectedNotice } from '#lib/i18n/index.ts';
 import { eq, type Db } from '@canonry/db';
 import { importJob, proposal, proposalPlan, universe } from '@canonry/db/schema';
-import type { EntityType, ProposalKind } from '@canonry/db/schema';
+import type { ProposalKind, ShippedEntityKind } from '@canonry/db/schema';
 
 export {
 	loadBuiltinPlaybook,
@@ -967,7 +967,7 @@ function readArray(record: Record<string, unknown>, key: string): unknown[] {
 	return Array.isArray(value) ? value : [];
 }
 
-const KANKA_TYPE_MAP: Record<string, EntityType | undefined> = {
+const KANKA_TYPE_MAP: Record<string, ShippedEntityKind | undefined> = {
 	character: 'character',
 	location: 'place',
 	organisation: 'faction',
@@ -1077,7 +1077,7 @@ function extractKankaDocument(
 	return { entities, relations };
 }
 
-function entityTypeFromPath(sourcePath: string): EntityType {
+function entityTypeFromPath(sourcePath: string): ShippedEntityKind {
 	const lower = sourcePath.toLowerCase();
 	if (lower.includes('/locations/') || lower.includes('/places/')) return 'place';
 	if (lower.includes('/factions/') || lower.includes('/organisations/')) return 'faction';
@@ -1152,7 +1152,7 @@ function extractFreeTextDocument(
 	};
 }
 
-const WORLD_ANVIL_TEMPLATE_MAP: Record<string, EntityType> = {
+const WORLD_ANVIL_TEMPLATE_MAP: Record<string, ShippedEntityKind> = {
 	settlement: 'place',
 	location: 'place',
 	condition: 'event',

@@ -132,7 +132,13 @@ import { randomUUID } from 'node:crypto';
 import { embedMany } from 'ai';
 import type { SQL } from 'drizzle-orm';
 import { candidateEntitiesForMatching, closeDb, createDb, sql, type Db } from '@canonry/db';
-import { entity, universe, user, type EntityType } from '@canonry/db/schema';
+import {
+	entity,
+	SHIPPED_ENTITY_KIND_ID,
+	universe,
+	user,
+	type ShippedEntityKind
+} from '@canonry/db/schema';
 import { createEmbeddingModel, readGatewayCredentials, resolveModel } from '@canonry/ai';
 import { embeddingDimensionsFor } from '@canonry/indexing';
 import {
@@ -157,7 +163,7 @@ import {
 import { slugify } from './corpus/slug.js';
 import { loadEnv, requireEnv } from './env.js';
 
-const TYPES: EntityType[] = ['character', 'place', 'faction', 'item', 'event', 'session'];
+const TYPES: ShippedEntityKind[] = ['character', 'place', 'faction', 'item', 'event', 'session'];
 
 /** The SQL cap `candidateEntitiesForMatching` ships with. The pre-filter cap comes from the
  * product itself (`DEFAULT_PRE_FILTER_LIMIT`) rather than being restated here, because part
@@ -178,7 +184,7 @@ const FALSE_MERGE_WEIGHT = 5;
 interface TypeMix {
 	id: string;
 	note: string;
-	weights: Record<EntityType, number>;
+	weights: Record<ShippedEntityKind, number>;
 }
 
 const MIXES: TypeMix[] = [
@@ -201,11 +207,14 @@ const MIXES: TypeMix[] = [
 
 /** The mix as a largest-remainder interleave, so every prefix of the sequence holds the mix
  * rather than only the whole of it. */
-function typeSequence(weights: Record<EntityType, number>, count: number): EntityType[] {
+function typeSequence(
+	weights: Record<ShippedEntityKind, number>,
+	count: number
+): ShippedEntityKind[] {
 	const total = TYPES.reduce((sum, t) => sum + weights[t], 0);
 	const emitted: Record<string, number> = {};
 	for (const t of TYPES) emitted[t] = 0;
-	const out: EntityType[] = [];
+	const out: ShippedEntityKind[] = [];
 	for (let n = 1; n <= count; n += 1) {
 		let best = TYPES[0]!;
 		let bestDebt = -Infinity;
@@ -345,7 +354,12 @@ async function buildScoringUniverse(
 	const corpusIdByName: Record<string, string> = {};
 	const takenSlugs = new Set<string>();
 
-	const pushRow = (type: EntityType, name: string, aliases: string[], body: string): void => {
+	const pushRow = (
+		type: ShippedEntityKind,
+		name: string,
+		aliases: string[],
+		body: string
+	): void => {
 		let slug = slugify(name);
 		let n = 1;
 		while (takenSlugs.has(slug)) {
@@ -353,7 +367,7 @@ async function buildScoringUniverse(
 			slug = `${slugify(name)}-${n}`;
 		}
 		takenSlugs.add(slug);
-		rows.push({ universeId, type, name, slug, aliases, body });
+		rows.push({ universeId, kindId: SHIPPED_ENTITY_KIND_ID[type], name, slug, aliases, body });
 	};
 
 	// Every wording the corpus gives each candidate, with the subject it was paired against,
@@ -385,7 +399,7 @@ async function buildScoringUniverse(
 		}
 		corpusIdByName[chosen.name] = candidateId;
 		pushRow(
-			(chosen.context?.type ?? 'character') as EntityType,
+			(chosen.context?.type ?? 'character') as ShippedEntityKind,
 			chosen.name,
 			chosen.aliases,
 			chosen.context?.summary ?? ''
@@ -418,7 +432,7 @@ interface RawRow {
 	id: string;
 	name: string;
 	aliases: string[];
-	type: EntityType;
+	type: string;
 	body_lead: string;
 }
 
@@ -440,7 +454,7 @@ function slugOrdering(corpusIdByName: Record<string, string>): OrderingSpec {
 		id: 'slug',
 		note: 'production: ORDER BY slug, index-backed (#627)',
 		fetch: async (db, universeId, subject, limit) => {
-			const type = (subject.context?.type ?? 'character') as EntityType;
+			const type = (subject.context?.type ?? 'character') as ShippedEntityKind;
 			const pool = await candidateEntitiesForMatching(db, universeId, type, limit);
 			return {
 				candidates: toCandidates(
@@ -466,11 +480,11 @@ function trigramOrdering(nameToId: Record<string, string>): OrderingSpec {
 		id: 'trigram-proximity',
 		note: 'ORDER BY similarity(name, subject) DESC, slug',
 		fetch: async (db, universeId, subject, limit) => {
-			const type = (subject.context?.type ?? 'character') as EntityType;
+			const type = (subject.context?.type ?? 'character') as ShippedEntityKind;
 			const rows = (await db.execute(sql`
 				select id, name, aliases, type::text as type, left(body, 400) as body_lead
 				from entity
-				where universe_id = ${universeId} and type = ${type}::entity_type
+				where universe_id = ${universeId} and kind_id = ${SHIPPED_ENTITY_KIND_ID[type]}::uuid
 				order by similarity(name, ${subject.name}) desc, slug
 				limit ${limit + 1}
 			`)) as unknown as RawRow[];
@@ -494,20 +508,20 @@ function slugWindowOrdering(nameToId: Record<string, string>): OrderingSpec {
 		id: 'slug-window',
 		note: 'two index scans around the subject slug, interleaved',
 		fetch: async (db, universeId, subject, limit) => {
-			const type = (subject.context?.type ?? 'character') as EntityType;
+			const type = (subject.context?.type ?? 'character') as ShippedEntityKind;
 			const anchor = slugify(subject.name);
 			const half = Math.ceil(limit / 2);
 			const forward = (await db.execute(sql`
 				select id, name, aliases, type::text as type, left(body, 400) as body_lead
 				from entity
-				where universe_id = ${universeId} and type = ${type}::entity_type and slug >= ${anchor}
+				where universe_id = ${universeId} and kind_id = ${SHIPPED_ENTITY_KIND_ID[type]}::uuid and slug >= ${anchor}
 				order by slug
 				limit ${half}
 			`)) as unknown as RawRow[];
 			const backward = (await db.execute(sql`
 				select id, name, aliases, type::text as type, left(body, 400) as body_lead
 				from entity
-				where universe_id = ${universeId} and type = ${type}::entity_type and slug < ${anchor}
+				where universe_id = ${universeId} and kind_id = ${SHIPPED_ENTITY_KIND_ID[type]}::uuid and slug < ${anchor}
 				order by slug desc
 				limit ${half}
 			`)) as unknown as RawRow[];
@@ -520,7 +534,7 @@ function slugWindowOrdering(nameToId: Record<string, string>): OrderingSpec {
 			}
 			const [count] = (await db.execute(sql`
 				select count(*)::int as n from entity
-				where universe_id = ${universeId} and type = ${type}::entity_type
+				where universe_id = ${universeId} and kind_id = ${SHIPPED_ENTITY_KIND_ID[type]}::uuid
 			`)) as unknown as Array<{ n: number }>;
 			return {
 				candidates: toCandidates(merged.slice(0, limit), nameToId),
@@ -595,7 +609,7 @@ async function buildVectorIndex(
 	universeId: string,
 	corpusIdByName: Record<string, string>,
 	vectors: MatchTextVectors
-): Promise<Map<EntityType, VectorEntry[]>> {
+): Promise<Map<ShippedEntityKind, VectorEntry[]>> {
 	const rows = (await db.execute(sql`
 		select id, name, aliases, type::text as type, left(body, 400) as body_lead
 		from entity
@@ -605,9 +619,9 @@ async function buildVectorIndex(
 	const candidates = toCandidates(rows, corpusIdByName);
 	await vectors.warm(candidates.map((candidate) => matchTextFor(candidate)));
 
-	const byType = new Map<EntityType, VectorEntry[]>();
+	const byType = new Map<ShippedEntityKind, VectorEntry[]>();
 	for (const candidate of candidates) {
-		const type = (candidate.context?.type ?? 'character') as EntityType;
+		const type = (candidate.context?.type ?? 'character') as ShippedEntityKind;
 		const bucket = byType.get(type) ?? [];
 		bucket.push({ candidate, vector: await vectors.get(matchTextFor(candidate)) });
 		byType.set(type, bucket);
@@ -666,7 +680,7 @@ interface EmbeddingOrderingProbe {
  * false-merge column and not retention is what decides this.
  */
 function embeddingOrdering(
-	index: Map<EntityType, VectorEntry[]>,
+	index: Map<ShippedEntityKind, VectorEntry[]>,
 	vectors: MatchTextVectors,
 	/** The ids `buildScoringUniverse` mapped to a labelled corpus entity. Everything else in
 	 * the universe is invented filler, which naming is a false merge by construction. */
@@ -679,7 +693,7 @@ function embeddingOrdering(
 			id: 'embedding-distance',
 			note: 'top N by cosine of matchTextFor, exact (the ceiling of a Qdrant search)',
 			fetch: async (_db, _universeId, subject, limit) => {
-				const type = (subject.context?.type ?? 'character') as EntityType;
+				const type = (subject.context?.type ?? 'character') as ShippedEntityKind;
 				const population = index.get(type) ?? [];
 				const subjectVector = await vectors.get(matchTextFor(subject));
 				const scored = population
@@ -800,13 +814,13 @@ async function explain(db: Db, label: string, query: SQL): Promise<PlanCost> {
 async function planCostsFor(
 	db: Db,
 	label: string,
-	weights: Record<EntityType, number>
+	weights: Record<ShippedEntityKind, number>
 ): Promise<void> {
 	const universeId = await freshUniverse(db, `plan-${label}`);
 	const sequence = typeSequence(weights, PLAN_UNIVERSE_SIZE);
 	const rows = sequence.map((type, i) => ({
 		universeId,
-		type,
+		kindId: SHIPPED_ENTITY_KIND_ID[type],
 		name: fillerName(i),
 		slug: `${slugify(fillerName(i))}-${String(i).padStart(4, '0')}`,
 		body: 'x'
@@ -820,15 +834,15 @@ async function planCostsFor(
 	// wherever the anchor falls, so an edge anchor costs the same and returns one half empty.
 	const [anchorRow] = (await db.execute(sql`
 		select slug, name from entity
-		where universe_id = ${universeId} and type = 'character'::entity_type
-		order by slug offset (select count(*) / 2 from entity where universe_id = ${universeId} and type = 'character'::entity_type)
+		where universe_id = ${universeId} and kind_id = ${SHIPPED_ENTITY_KIND_ID.character}::uuid
+		order by slug offset (select count(*) / 2 from entity where universe_id = ${universeId} and kind_id = ${SHIPPED_ENTITY_KIND_ID.character}::uuid)
 		limit 1
 	`)) as unknown as Array<{ slug: string; name: string }>;
 	const subject = anchorRow!.name;
 	const anchor = anchorRow!.slug;
 	const [typeCount] = (await db.execute(sql`
 		select count(*)::int as n from entity
-		where universe_id = ${universeId} and type = 'character'::entity_type
+		where universe_id = ${universeId} and kind_id = ${SHIPPED_ENTITY_KIND_ID.character}::uuid
 	`)) as unknown as Array<{ n: number }>;
 	// The whole table, not this universe, because a sequential scan reads every row of
 	// `entity` in every universe: the orderings that fall back to one are not bounded by the
@@ -839,7 +853,7 @@ async function planCostsFor(
 
 	const cap = POOL_LIMIT + 1;
 	const half = Math.ceil(POOL_LIMIT / 2);
-	const base = sql`from entity where universe_id = ${universeId} and type = 'character'::entity_type`;
+	const base = sql`from entity where universe_id = ${universeId} and kind_id = ${SHIPPED_ENTITY_KIND_ID.character}::uuid`;
 
 	console.log(
 		`\n   ${label}: universe ${PLAN_UNIVERSE_SIZE} entities, ${typeCount!.n} of the type asked for, whole entity table ${tableCount!.n} rows`
@@ -958,7 +972,7 @@ async function measureTruncation(db: Db): Promise<void> {
 		const sequence = typeSequence(mix.weights, 2500);
 		const counts: Record<string, number> = {};
 		for (const t of TYPES) counts[t] = 0;
-		const firstAt: Record<number, { n: number; type: EntityType }> = {};
+		const firstAt: Record<number, { n: number; type: ShippedEntityKind }> = {};
 		for (let n = 0; n < sequence.length; n += 1) {
 			const t = sequence[n]!;
 			counts[t] = counts[t]! + 1;
@@ -978,7 +992,7 @@ async function measureTruncation(db: Db): Promise<void> {
 				const probe = await freshUniverse(db, `trunc-${mix.id}-${cap}-${size}`);
 				const rows = sequence.slice(0, size).map((type, i) => ({
 					universeId: probe,
-					type,
+					kindId: SHIPPED_ENTITY_KIND_ID[type],
 					name: fillerName(i),
 					slug: `e-${String(i).padStart(4, '0')}`,
 					body: 'x'
@@ -1043,7 +1057,7 @@ async function measureOrderings(
 			}
 			const [typeCount] = (await db.execute(sql`
 				select count(*)::int as n from entity
-				where universe_id = ${spec.universeId} and type = 'place'::entity_type
+				where universe_id = ${spec.universeId} and kind_id = ${SHIPPED_ENTITY_KIND_ID.place}::uuid
 			`)) as unknown as Array<{ n: number }>;
 
 			for (const scorer of scorers) {
@@ -1143,7 +1157,7 @@ async function measurePreFilter(
 			const ordering = slugOrdering(spec.corpusIdByName);
 			const [typeCount] = (await db.execute(sql`
 				select count(*)::int as n from entity
-				where universe_id = ${spec.universeId} and type = 'place'::entity_type
+				where universe_id = ${spec.universeId} and kind_id = ${SHIPPED_ENTITY_KIND_ID.place}::uuid
 			`)) as unknown as Array<{ n: number }>;
 
 			for (const scorer of scorers) {

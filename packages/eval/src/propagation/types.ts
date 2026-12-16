@@ -12,10 +12,11 @@
 
 export type EntitySlug = string;
 
-/** Matches @canonry/db's entity_type enum (SPEC.md §4.2). Duplicated here rather than
- * imported: this package has no runtime dependency on @canonry/db on purpose (the scorer
- * has to run with no model and no database), and the six values are part of the spec, not
- * an implementation detail likely to drift. */
+/** The six shipped entity kinds (SPEC.md §4.2, `SHIPPED_ENTITY_KINDS` in @canonry/db).
+ * Duplicated here rather than imported: this package has no runtime dependency on
+ * @canonry/db on purpose (the scorer has to run with no model and no database), and the six
+ * shipped keys are stable API, not an implementation detail likely to drift. The scorer only
+ * ever sees shipped kinds; a universe's own kinds never enter an eval world. */
 export type PropagationEntityType =
 	'character' | 'place' | 'faction' | 'item' | 'event' | 'session';
 

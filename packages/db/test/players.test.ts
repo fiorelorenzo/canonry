@@ -22,6 +22,7 @@ import { mediaAsset } from '../src/schema/media.js';
 import { relation, relationType, relationTypeLabel } from '../src/schema/relation.js';
 import { revision } from '../src/schema/revision.js';
 import { insertHomebrewUniverse, testDb, unique } from './helpers.js';
+import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
 
 describe('players', () => {
 	let db: Db;
@@ -41,7 +42,12 @@ describe('players', () => {
 		const u = await insertHomebrewUniverse(db);
 		const [session] = await db
 			.insert(entity)
-			.values({ universeId: u.id, type: 'session', name: 'Session 1', slug: unique('session') })
+			.values({
+				universeId: u.id,
+				kindId: SHIPPED_ENTITY_KIND_ID.session,
+				name: 'Session 1',
+				slug: unique('session')
+			})
 			.returning();
 		const body =
 			'Dismissed from the watch, he now answers to the Ashen Ledger. Nobody has said so aloud.';
@@ -49,7 +55,7 @@ describe('players', () => {
 			.insert(entity)
 			.values({
 				universeId: u.id,
-				type: 'character',
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
 				name: 'Aldric Vane',
 				slug: unique('aldric'),
 				body
@@ -59,7 +65,7 @@ describe('players', () => {
 			.insert(entity)
 			.values({
 				universeId: u.id,
-				type: 'faction',
+				kindId: SHIPPED_ENTITY_KIND_ID.faction,
 				name: 'The Ashen Ledger',
 				slug: unique('ledger'),
 				visibility: 'gm_only',
@@ -235,7 +241,7 @@ describe('players', () => {
 				.insert(entity)
 				.values({
 					universeId: u.id,
-					type: 'session',
+					kindId: SHIPPED_ENTITY_KIND_ID.session,
 					name: 'Session 1',
 					slug: unique('session-a')
 				})
@@ -244,7 +250,7 @@ describe('players', () => {
 				.insert(entity)
 				.values({
 					universeId: u.id,
-					type: 'session',
+					kindId: SHIPPED_ENTITY_KIND_ID.session,
 					name: 'Session 1',
 					slug: unique('session-b')
 				})
@@ -381,11 +387,21 @@ describe('players', () => {
 			const { u, session } = await worldFixture();
 			const [mentor] = await db
 				.insert(entity)
-				.values({ universeId: u.id, type: 'character', name: 'Mentor', slug: unique('mentor') })
+				.values({
+					universeId: u.id,
+					kindId: SHIPPED_ENTITY_KIND_ID.character,
+					name: 'Mentor',
+					slug: unique('mentor')
+				})
 				.returning();
 			const [pupil] = await db
 				.insert(entity)
-				.values({ universeId: u.id, type: 'character', name: 'Pupil', slug: unique('pupil') })
+				.values({
+					universeId: u.id,
+					kindId: SHIPPED_ENTITY_KIND_ID.character,
+					name: 'Pupil',
+					slug: unique('pupil')
+				})
 				.returning();
 			const [mentors] = await db
 				.insert(relationType)
@@ -575,13 +591,18 @@ describe('players', () => {
 			const u = await insertHomebrewUniverse(db);
 			const [session] = await db
 				.insert(entity)
-				.values({ universeId: u.id, type: 'session', name: 'Session 1', slug: unique('session') })
+				.values({
+					universeId: u.id,
+					kindId: SHIPPED_ENTITY_KIND_ID.session,
+					name: 'Session 1',
+					slug: unique('session')
+				})
 				.returning();
 			const [ledger] = await db
 				.insert(entity)
 				.values({
 					universeId: u.id,
-					type: 'faction',
+					kindId: SHIPPED_ENTITY_KIND_ID.faction,
 					name: 'The Ashen Ledger',
 					slug: unique('ledger'),
 					body: FENCED_BODY

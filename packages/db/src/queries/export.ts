@@ -1,7 +1,8 @@
 import { count, eq } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import { entity } from '../schema/entity.js';
-import type { EntityType, EntityVisibility } from '../schema/enums.js';
+import type { EntityVisibility } from '../schema/enums.js';
+import type { EntityKindKey } from '../schema/entity-kind.js';
 import { universe } from '../schema/universe.js';
 
 export interface UniverseExportMeta {
@@ -12,7 +13,7 @@ export interface UniverseExportMeta {
 
 export interface ExportEntityRow {
 	name: string;
-	type: EntityType;
+	type: EntityKindKey;
 	aliases: string[];
 	slug: string;
 	visibility: EntityVisibility;
@@ -78,7 +79,7 @@ export async function* streamEntitiesForExport(
 	const query = client<
 		{
 			name: string;
-			type: EntityType;
+			type: EntityKindKey;
 			aliases: string[];
 			slug: string;
 			visibility: EntityVisibility;
@@ -91,10 +92,11 @@ export async function* streamEntitiesForExport(
 			updated_at: string;
 		}[]
 	>`
-		select name, type, aliases, slug, visibility, body, created_at, updated_at
-		from entity
-		where universe_id = ${universeId}
-		order by slug
+		select e.name, k.key as type, e.aliases, e.slug, e.visibility, e.body, e.created_at, e.updated_at
+		from entity e
+		join entity_kind k on k.id = e.kind_id
+		where e.universe_id = ${universeId}
+		order by e.slug
 	`;
 	for await (const rows of query.cursor(EXPORT_CURSOR_BATCH_SIZE)) {
 		for (const row of rows) {

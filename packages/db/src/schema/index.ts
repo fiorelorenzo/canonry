@@ -1,6 +1,7 @@
 export * from './enums.js';
 export * from './auth.js';
 export * from './universe.js';
+export * from './entity-kind.js';
 export * from './entity.js';
 export * from './relation.js';
 export * from './revision.js';

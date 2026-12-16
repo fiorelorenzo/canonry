@@ -2103,6 +2103,8 @@ export interface Messages {
 				title: string;
 				/** #795: the entries page's own link to the relation catalogue. */
 				relationCatalogueLink: string;
+				/** LOR-1230: and to the entity kind catalogue, beside it. */
+				kindCatalogueLink: string;
 				columnName: string;
 				columnType: string;
 				columnRelations: string;
@@ -2499,6 +2501,88 @@ export interface Messages {
 				cardDescription: (universeName: string) => string;
 				cardCountOwn: (count: number) => string;
 				manageLink: string;
+			};
+			/** LOR-1230: the Canon group's card for the entity kind catalogue, beside the
+			 * relation one. */
+			kinds: {
+				cardHeading: string;
+				cardDescription: (universeName: string) => string;
+				cardCountOwn: (count: number) => string;
+				manageLink: string;
+			};
+		};
+		/** LOR-1230: the entity kind catalogue - every kind of entry a universe can file, the six
+		 * Canonry ships and the GM's own, each own kind under an existing one. The shipped six
+		 * stay read-only here for the reason the relation catalogue's shipped ten do: adding to
+		 * them is a migration's job. A GM adds a kind, renames it, words it in each language and
+		 * deletes it while nothing depends on it. */
+		kinds: {
+			close: string;
+			headTitle: (universeName: string) => string;
+			title: string;
+			description: (universeName: string) => string;
+			shippedHeading: string;
+			shippedDescription: string;
+			ownHeading: string;
+			ownDescription: string;
+			emptyOwn: string;
+			emptyOwnExplanation: string;
+			viewerForbiddenError: string;
+			table: {
+				kind: string;
+				/** The column that says which kind a row sits under. */
+				under: string;
+				uses: string;
+				/** sr-only header above the actions cell. */
+				actions: string;
+			};
+			/** The shipped six, in this locale: what the catalogue and every picker call them. */
+			entityTypeLabel: (type: string) => string;
+			add: {
+				trigger: string;
+				dialogTitle: string;
+				dialogDescription: string;
+				labelField: string;
+				parentField: string;
+				translationsHeading: string;
+				translationsHint: string;
+				submit: string;
+				labelRequiredError: string;
+				parentRequiredError: string;
+				conflictError: string;
+				shippedKeyError: string;
+				unknownParentError: string;
+			};
+			edit: {
+				trigger: string;
+				dialogTitle: (label: string) => string;
+				dialogDescription: string;
+				labelField: string;
+				translationsHeading: string;
+				translationsHint: string;
+				submit: string;
+				labelRequiredError: string;
+				conflictError: string;
+				notOwnedError: string;
+			};
+			remove: {
+				trigger: string;
+				heading: string;
+				description: string;
+				blockedDescription: (
+					entries: number,
+					kinds: number,
+					relationTypes: number,
+					proposals: number
+				) => string;
+				submit: string;
+				inUseError: (
+					entries: number,
+					kinds: number,
+					relationTypes: number,
+					proposals: number
+				) => string;
+				notOwnedError: string;
 			};
 		};
 		/** Issue #192 (K1, DECISIONS.md "Round six"): the relation catalogue - every type a

@@ -49,7 +49,8 @@ export {
 	createImportTools,
 	createDocumentRunContext,
 	type DocumentRunContext,
-	type CreateImportToolsDeps
+	type CreateImportToolsDeps,
+	type ImportEntityKind
 } from './tools.js';
 
 export {

@@ -8,6 +8,7 @@ import {
 } from '../src/index.js';
 import { entity } from '../src/schema/entity.js';
 import { insertHomebrewUniverse, testDb, unique } from './helpers.js';
+import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
 
 describe('export query', () => {
 	let db: Db;
@@ -36,7 +37,7 @@ describe('export query', () => {
 			.values([
 				{
 					universeId: target.id,
-					type: 'character',
+					kindId: SHIPPED_ENTITY_KIND_ID.character,
 					name: 'Zeta Watch',
 					slug: 'zeta-watch',
 					aliases: ['the Zeta'],
@@ -45,14 +46,19 @@ describe('export query', () => {
 				},
 				{
 					universeId: target.id,
-					type: 'faction',
+					kindId: SHIPPED_ENTITY_KIND_ID.faction,
 					name: 'Ashen Ledger',
 					slug: 'ashen-ledger',
 					body: 'GM secret: it is a front.',
 					visibility: 'gm_only'
 				},
 				// Belongs to a different universe entirely, must not leak into the stream.
-				{ universeId: other.id, type: 'place', name: 'Elsewhere', slug: 'elsewhere' }
+				{
+					universeId: other.id,
+					kindId: SHIPPED_ENTITY_KIND_ID.place,
+					name: 'Elsewhere',
+					slug: 'elsewhere'
+				}
 			])
 			.returning();
 		expect(created).toHaveLength(3);

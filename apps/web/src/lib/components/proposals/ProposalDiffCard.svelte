@@ -6,6 +6,7 @@
 	 */
 	import { resolve } from '$app/paths';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { getKindCatalogue } from '#lib/kinds-context.ts';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import EvidencePopover from './EvidencePopover.svelte';
@@ -136,6 +137,10 @@
 	} = $props();
 
 	let t = $derived(messages(locale).proposals);
+	// An entity kind named on this card is a shipped one (the bundle's word) or one of the
+	// world's own (its label, LOR-1230): the catalogue answers for both.
+	const kinds = getKindCatalogue();
+	const kindLabel = (key: string): string => kinds().label(key, t.diffCard.entityTypeLabel);
 
 	/** Issue #672: the two block headings inside a vocabulary card sit one level under the
 	 * card's own title, so they follow `headingLevel` rather than being fixed. They were
@@ -198,7 +203,7 @@
 		const pairs: string[] = [];
 		for (const from of allowedFrom) {
 			for (const to of allowedTo) {
-				pairs.push(`${t.diffCard.entityTypeLabel(from)} \u2192 ${t.diffCard.entityTypeLabel(to)}`);
+				pairs.push(`${kindLabel(from)} \u2192 ${kindLabel(to)}`);
 			}
 		}
 		return pairs.join(', ');
@@ -227,7 +232,7 @@
 				</span>
 				{#if candidate.targetType}
 					<Badge variant="accent" class="font-mono uppercase">
-						{t.diffCard.entityTypeLabel(candidate.targetType)}
+						{kindLabel(candidate.targetType)}
 					</Badge>
 				{/if}
 				{#if candidate.relationVocab && candidate.relationVocab.relations.length > 0}
@@ -311,10 +316,7 @@
 					</p>
 					{#if vocab.addFrom && vocab.addTo}
 						<p class="mt-1 text-ink">
-							{t.relationVocab.widensTo(
-								t.diffCard.entityTypeLabel(vocab.addFrom),
-								t.diffCard.entityTypeLabel(vocab.addTo)
-							)}
+							{t.relationVocab.widensTo(kindLabel(vocab.addFrom), kindLabel(vocab.addTo))}
 						</p>
 					{/if}
 				{:else if vocab.kind === 'relation_type_new'}
@@ -498,8 +500,8 @@
 		<p class="mb-3 rounded-md border border-line-2 bg-panel-2 px-3 py-2 text-body text-ink-2">
 			{t.diffCard.notAdmittedNotice(
 				notAdmittedLabel,
-				t.diffCard.entityTypeLabel(notAdmitted.fromType),
-				t.diffCard.entityTypeLabel(notAdmitted.toType)
+				kindLabel(notAdmitted.fromType),
+				kindLabel(notAdmitted.toType)
 			)}
 			{#if notAdmitted.shipped}
 				<!-- Issue #648: the link carries the type the accept refused and the ends it

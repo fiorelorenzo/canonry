@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import type { Db } from '@canonry/db';
 import { entity, relation, relationType, revision, universe, user } from '@canonry/db/schema';
+import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 
 /** Ids carry a random suffix rather than a timestamp and a counter, matching every other
  * package's helper. The counter version collided in CI: vitest gives each test file its own
@@ -48,7 +49,7 @@ export async function createTestEntity(db: Db, input: CreateTestEntityInput): Pr
 		.insert(entity)
 		.values({
 			universeId: input.universeId,
-			type: input.type,
+			kindId: SHIPPED_ENTITY_KIND_ID[input.type],
 			name: input.name ?? slug,
 			slug,
 			body: input.body ?? ''

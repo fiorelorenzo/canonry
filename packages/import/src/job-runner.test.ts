@@ -45,6 +45,7 @@ import {
 import { parseOutcomeNote } from './outcome-note.js';
 import type { MatchCandidate, MatchSubject, SimilarityFn } from './matching.js';
 import type { Embedder } from '@canonry/copilot';
+import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 
 // Issue #190: resolveRelationType's semantic rung, stubbed deterministically since
 // none of this file's fixtures propose a relation whose label misses rung 1's exact
@@ -1690,7 +1691,7 @@ One document.
 			.insert(entity)
 			.values({
 				universeId,
-				type: 'character',
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
 				name: 'Aldric Vane',
 				slug: `aldric-vane-${randomUUID().slice(0, 8)}`,
 				body: 'Commands the harbour watch.'
@@ -1795,7 +1796,7 @@ One document.
 			.insert(entity)
 			.values({
 				universeId,
-				type: 'character',
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
 				name: 'Aldric Vane',
 				slug: `aldric-vane-${randomUUID().slice(0, 8)}`,
 				body: 'Dismissed captain of the Valdoria Watch. He drinks in the Lantern Quarter now.'
@@ -1892,7 +1893,7 @@ One document.
 		await db.insert(entity).values(
 			Array.from({ length: 25 }, (_, i) => ({
 				universeId,
-				type: 'character' as const,
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
 				// Names sharing no token with the subject below, so every candidate overlaps it
 				// equally at zero and the tie-break on the pool's order is the whole decision.
 				name: `Bystander ${String(i).padStart(2, '0')}`,

@@ -63,8 +63,17 @@
  * synonym sprawl this issue exists to stop.
  */
 import type { Db } from '@canonry/db';
-import { relationTypesForUniverse, type RelationTypeRow } from '@canonry/db';
-import type { EntityType, RelationCardinality } from '@canonry/db/schema';
+import {
+	entityKindIndexForUniverse,
+	relationTypesForUniverse,
+	type RelationTypeRow
+} from '@canonry/db';
+import {
+	entityKindAdmitted,
+	type EntityKindIndex,
+	type EntityKindKey,
+	type RelationCardinality
+} from '@canonry/db/schema';
 import { normalizeRelationLabel, relationTypeMatchCandidates } from '@canonry/lang';
 
 export type RelationTypeResolution = {
@@ -89,8 +98,8 @@ export type RelationTypeResolution = {
 	| {
 			kind: 'widen-proposed';
 			type: RelationTypeRow;
-			addFrom?: EntityType;
-			addTo?: EntityType;
+			addFrom?: EntityKindKey;
+			addTo?: EntityKindKey;
 			why: string;
 	  }
 	| {
@@ -98,8 +107,8 @@ export type RelationTypeResolution = {
 			label: string;
 			inverseLabel: string;
 			cardinality: RelationCardinality;
-			from: EntityType;
-			to: EntityType;
+			from: EntityKindKey;
+			to: EntityKindKey;
 			why: string;
 	  }
 );
@@ -133,8 +142,8 @@ export interface ResolveRelationTypeInput {
 	 * rung 3's allowed-type check both reason about the type's own canonical (label)
 	 * direction internally; when the match was against an inverse label the resolution
 	 * comes back `reversed`, which tells the caller to swap the two ends before writing. */
-	fromType: EntityType;
-	toType: EntityType;
+	fromType: EntityKindKey;
+	toType: EntityKindKey;
 }
 
 // ---------------------------------------------------------------------------
@@ -194,8 +203,8 @@ function preferUniverseOwned(candidates: RelationTypeRow[], universeId: string):
 
 interface AdmissionCheck {
 	admitted: boolean;
-	addFrom?: EntityType;
-	addTo?: EntityType;
+	addFrom?: EntityKindKey;
+	addTo?: EntityKindKey;
 }
 
 /** `fromType`/`toType` here are always the pair in `type`'s own canonical (label)
@@ -203,11 +212,15 @@ interface AdmissionCheck {
  * see the two call sites below. */
 function checkAdmission(
 	type: RelationTypeRow,
-	fromType: EntityType,
-	toType: EntityType
+	fromType: EntityKindKey,
+	toType: EntityKindKey,
+	kinds: EntityKindIndex
 ): AdmissionCheck {
-	const fromOk = type.allowedFrom.includes(fromType);
-	const toOk = type.allowedTo.includes(toType);
+	// A listed kind admits everything below it (a type that admits `place` admits a tavern),
+	// the same reading the accept path in `packages/db` applies, so a pair resolved here is
+	// a pair accepted there.
+	const fromOk = entityKindAdmitted(type.allowedFrom, fromType, kinds);
+	const toOk = entityKindAdmitted(type.allowedTo, toType, kinds);
 	if (fromOk && toOk) return { admitted: true };
 	return {
 		admitted: false,
@@ -496,7 +509,10 @@ export async function resolveRelationType(
 	deps: ResolveRelationTypeDeps,
 	input: ResolveRelationTypeInput
 ): Promise<RelationTypeResolution> {
-	const candidates = await relationTypesForUniverse(deps.db, input.universeId);
+	const [candidates, kinds] = await Promise.all([
+		relationTypesForUniverse(deps.db, input.universeId),
+		entityKindIndexForUniverse(deps.db, input.universeId)
+	]);
 	const ordered = preferUniverseOwned(candidates, input.universeId);
 
 	// Rung 1a: normalised exact match, forward direction - checks every shipped locale's
@@ -507,6 +523,7 @@ export async function resolveRelationType(
 				candidate,
 				input.fromType,
 				input.toType,
+				kinds,
 				`"${input.label}" is the existing type "${candidate.label}".`,
 				false
 			);
@@ -523,6 +540,7 @@ export async function resolveRelationType(
 				candidate,
 				input.toType,
 				input.fromType,
+				kinds,
 				`"${input.label}" is the existing type "${candidate.label}"'s inverse label ` +
 					`("${candidate.inverseLabel}"), so this reuses it with the relation's ends ` +
 					`reversed rather than creating a second type.`,
@@ -534,7 +552,7 @@ export async function resolveRelationType(
 	// Rung 2: semantic match over the residue - every candidate, since rung 1 found none.
 	const best = await bestSemanticMatch(deps.embed, input.label, ordered);
 	if (best && best.similarity >= SEMANTIC_REUSE_THRESHOLD) {
-		const admission = checkAdmission(best.type, input.fromType, input.toType);
+		const admission = checkAdmission(best.type, input.fromType, input.toType, kinds);
 		const why =
 			`"${input.label}" reads as the same relation as the existing type "${best.type.label}" ` +
 			`- close enough in meaning to reuse rather than duplicate.`;
@@ -569,12 +587,13 @@ export async function resolveRelationType(
  * untouched rather than re-derived, since only the call site knows which rung it is. */
 function resolveAgainstAdmission(
 	type: RelationTypeRow,
-	fromType: EntityType,
-	toType: EntityType,
+	fromType: EntityKindKey,
+	toType: EntityKindKey,
+	kinds: EntityKindIndex,
 	matchedWhy: string,
 	reversed: boolean
 ): RelationTypeResolution {
-	const admission = checkAdmission(type, fromType, toType);
+	const admission = checkAdmission(type, fromType, toType, kinds);
 	if (admission.admitted) return { kind: 'existing', type, reversed };
 	return resolveAdmissionGap(type, fromType, toType, admission, matchedWhy, reversed);
 }
@@ -593,8 +612,8 @@ function resolveAgainstAdmission(
  * in place. */
 function resolveAdmissionGap(
 	type: RelationTypeRow,
-	fromType: EntityType,
-	toType: EntityType,
+	fromType: EntityKindKey,
+	toType: EntityKindKey,
 	admission: AdmissionCheck,
 	matchedWhy: string,
 	reversed: boolean

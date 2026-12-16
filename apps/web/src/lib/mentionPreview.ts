@@ -18,12 +18,18 @@
  * the same functions the corresponding page already calls, which is what keeps the preview
  * from becoming a second opinion about who may read what.
  */
-import type { EntityType } from '@canonry/db/schema';
+import type { ShippedEntityKind } from '@canonry/db/schema';
 import type { MentionSurface } from './markdown';
 
 export interface MentionPreviewData {
 	name: string;
-	type: EntityType;
+	/** What the entry's kind is called, already in the reader's language: a shipped kind's
+	 * word from the bundle, a GM's own kind's label as authored or translated. Resolved by
+	 * the endpoint rather than from a catalogue in the page, because the players' wiki has no
+	 * universe layout to hold one (LOR-1230). */
+	typeLabel: string;
+	/** The shipped kind the entry renders as, which sizes the cover box. */
+	coverKind: ShippedEntityKind;
 	/** `'gap'` is E7's real state: a revealable entity the table has heard of but never
 	 * discovered. Players' surface only - revelation is a players' concept, so the GM's own
 	 * endpoint never sends it. An entry that exists with nothing written in it is `'full'`

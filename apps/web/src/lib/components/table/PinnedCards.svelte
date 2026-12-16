@@ -8,6 +8,7 @@
 	 * directly, since this was the clearest boxed-card-in-a-wrap-grid left in table mode.
 	 */
 	import { resolve } from '$app/paths';
+	import { getKindCatalogue } from '#lib/kinds-context.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import type { PinCard } from './types';
 
@@ -15,6 +16,8 @@
 		$props();
 
 	const t = $derived(messages(locale).table.pinnedCards);
+	const kinds = getKindCatalogue();
+	const kindWord = $derived(messages(locale).proposals.diffCard.entityTypeLabel);
 	const tBrief = $derived(messages(locale).table.brief);
 
 	function initialsOf(name: string): string {
@@ -46,7 +49,7 @@
 						>
 							{pin.name}
 						</a>
-						<span class="text-meta text-muted">{pin.type}</span>
+						<span class="text-meta text-muted">{kinds().label(pin.type, kindWord)}</span>
 						{#if pin.hasPendingProposal}
 							<span
 								class="rounded-full border border-line-2 bg-panel-2 px-1.5 py-0.5 text-label text-ink-2"

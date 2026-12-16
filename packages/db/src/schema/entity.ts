@@ -8,7 +8,8 @@ import {
 	uuid,
 	type AnyPgColumn
 } from 'drizzle-orm/pg-core';
-import { entityTypeEnum, entityVisibilityEnum, languageSourceEnum } from './enums.js';
+import { entityVisibilityEnum, languageSourceEnum } from './enums.js';
+import { entityKind } from './entity-kind.js';
 import { mediaAsset } from './media.js';
 import { universe } from './universe.js';
 
@@ -21,7 +22,12 @@ export const entity = pgTable(
 		universeId: uuid('universe_id')
 			.notNull()
 			.references(() => universe.id, { onDelete: 'cascade' }),
-		type: entityTypeEnum('type').notNull(),
+		// The ontology row this entry is an instance of: a shipped kind or one of the
+		// universe's own (`entity_kind`). Code that needs the stable string reads
+		// `entity_kind.key` through the join; nothing stores the key twice.
+		kindId: uuid('kind_id')
+			.notNull()
+			.references(() => entityKind.id),
 		name: text('name').notNull(),
 		slug: text('slug').notNull(),
 		aliases: text('aliases')
@@ -76,6 +82,7 @@ export const entity = pgTable(
 	},
 	(t) => [
 		uniqueIndex('entity_universe_slug_key').on(t.universeId, t.slug),
-		index('entity_aliases_gin_idx').using('gin', t.aliases)
+		index('entity_aliases_gin_idx').using('gin', t.aliases),
+		index('entity_kind_id_idx').on(t.kindId)
 	]
 );

@@ -3,6 +3,7 @@ import { closeDb, historyFor, type Db } from '../src/index.js';
 import { entity } from '../src/schema/entity.js';
 import { revision } from '../src/schema/revision.js';
 import { insertHomebrewUniverse, testDb, unique } from './helpers.js';
+import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
 
 describe('revision', () => {
 	let db: Db;
@@ -19,7 +20,12 @@ describe('revision', () => {
 		const u = await insertHomebrewUniverse(db);
 		const [e] = await db
 			.insert(entity)
-			.values({ universeId: u.id, type: 'character', name: 'Aldric', slug: unique('aldric') })
+			.values({
+				universeId: u.id,
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
+				name: 'Aldric',
+				slug: unique('aldric')
+			})
 			.returning();
 		if (!e) throw new Error('no entity');
 

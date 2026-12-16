@@ -9,6 +9,8 @@ import {
 	checkImportQuota,
 	closeDb,
 	countRunningImportJobs,
+	createEntity,
+	createEntityKind,
 	createImportJob,
 	createProposalPlan,
 	entitiesByIdentity,
@@ -41,6 +43,7 @@ import {
 	testDb,
 	unique
 } from './helpers.js';
+import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
 
 describe('import job lifecycle and matching queries (issues #26, #27, #30, #36)', () => {
 	let db: Db;
@@ -316,7 +319,7 @@ describe('import job lifecycle and matching queries (issues #26, #27, #30, #36)'
 				.insert(entity)
 				.values({
 					universeId: u.id,
-					type: 'place',
+					kindId: SHIPPED_ENTITY_KIND_ID.place,
 					name: 'Brackwater Mire',
 					slug: unique('brackwater'),
 					body: 'A swamp.'
@@ -370,7 +373,7 @@ describe('import job lifecycle and matching queries (issues #26, #27, #30, #36)'
 				.insert(entity)
 				.values({
 					universeId,
-					type: 'character',
+					kindId: SHIPPED_ENTITY_KIND_ID.character,
 					name,
 					slug: unique(name.toLowerCase().replace(/\s+/g, '-')),
 					body: ''
@@ -482,7 +485,7 @@ describe('import job lifecycle and matching queries (issues #26, #27, #30, #36)'
 				.insert(entity)
 				.values({
 					universeId: u.id,
-					type: 'character',
+					kindId: SHIPPED_ENTITY_KIND_ID.character,
 					name: 'Unpathed Wanderer',
 					slug: unique('unpathed'),
 					body: ''
@@ -542,14 +545,14 @@ describe('import job lifecycle and matching queries (issues #26, #27, #30, #36)'
 			await db.insert(entity).values([
 				{
 					universeId: u.id,
-					type: 'character',
+					kindId: SHIPPED_ENTITY_KIND_ID.character,
 					name: 'Aldric Voss',
 					slug: unique('aldric'),
 					body: ''
 				},
 				{
 					universeId: u.id,
-					type: 'place',
+					kindId: SHIPPED_ENTITY_KIND_ID.place,
 					name: 'Thornwick College',
 					slug: unique('thornwick'),
 					body: ''
@@ -566,7 +569,7 @@ describe('import job lifecycle and matching queries (issues #26, #27, #30, #36)'
 			const body = `${'Dismissed captain of the Valdoria Watch. '.repeat(20)}tail`;
 			await db.insert(entity).values({
 				universeId: u.id,
-				type: 'character',
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
 				name: 'Aldric Vane',
 				slug: unique('aldric-vane'),
 				body
@@ -594,7 +597,7 @@ describe('import job lifecycle and matching queries (issues #26, #27, #30, #36)'
 			await db.insert(entity).values(
 				inserted.map((n) => ({
 					universeId: u.id,
-					type: 'character' as const,
+					kindId: SHIPPED_ENTITY_KIND_ID.character,
 					name: `Pool ${String(n).padStart(2, '0')}`,
 					slug: `${prefix}-${String(n).padStart(2, '0')}`,
 					body: ''
@@ -626,7 +629,7 @@ describe('import job lifecycle and matching queries (issues #26, #27, #30, #36)'
 			const { universe: u } = await jobFixture();
 			await db.insert(entity).values({
 				universeId: u.id,
-				type: 'character',
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
 				name: 'Solitary',
 				slug: unique('solitary'),
 				body: ''
@@ -641,7 +644,7 @@ describe('import job lifecycle and matching queries (issues #26, #27, #30, #36)'
 			const { universe: u } = await jobFixture();
 			await db.insert(entity).values({
 				universeId: u.id,
-				type: 'place',
+				kindId: SHIPPED_ENTITY_KIND_ID.place,
 				name: 'Cairnmouth',
 				slug: 'cairnmouth',
 				body: 'A fishing town two days up the coast.'
@@ -659,7 +662,7 @@ describe('import job lifecycle and matching queries (issues #26, #27, #30, #36)'
 			const { universe: u } = await jobFixture();
 			await db.insert(entity).values({
 				universeId: u.id,
-				type: 'place',
+				kindId: SHIPPED_ENTITY_KIND_ID.place,
 				name: 'Cairnmouth',
 				slug: unique('cairnmouth-the-town'),
 				body: ''
@@ -674,7 +677,7 @@ describe('import job lifecycle and matching queries (issues #26, #27, #30, #36)'
 			const other = await jobFixture();
 			await db.insert(entity).values({
 				universeId: other.universe.id,
-				type: 'place',
+				kindId: SHIPPED_ENTITY_KIND_ID.place,
 				name: 'Cairnmouth',
 				slug: 'cairnmouth',
 				body: ''
@@ -695,7 +698,7 @@ describe('import job lifecycle and matching queries (issues #26, #27, #30, #36)'
 				.insert(entity)
 				.values({
 					universeId: u.id,
-					type: 'faction',
+					kindId: SHIPPED_ENTITY_KIND_ID.faction,
 					name: 'The Ashen Ledger',
 					slug: unique('the-ashen-ledger'),
 					aliases: ['The Ledger'],
@@ -767,6 +770,33 @@ describe('import job lifecycle and matching queries (issues #26, #27, #30, #36)'
 					bodyLead: 'x'
 				}
 			]);
+		});
+
+		it('lets a proposed place see a pending and a committed tavern, and a proposed tavern see only taverns (LOR-1230)', async () => {
+			const { universe: u, job } = await jobFixture();
+			await createEntityKind(db, u.id, { label: 'Tavern', parentKey: 'place' });
+			const pendingTavern = await pendingCreateCandidate(job.id, u.id, 'tavern', 'The Gilded Rat');
+			const pendingPlace = await pendingCreateCandidate(job.id, u.id, 'place', 'Port Verity');
+			await pendingCreateCandidate(job.id, u.id, 'character', 'Aldric Vane');
+			await createEntity(db, { universeId: u.id, type: 'tavern', name: 'The Salted Anchor' });
+			await createEntity(db, { universeId: u.id, type: 'place', name: 'Cairnmouth' });
+			await createEntity(db, { universeId: u.id, type: 'character', name: 'Mira Sable' });
+
+			const pending = await pendingEntityProposalsForJob(db, job.id, 'place');
+			expect(pending.candidates.map((c) => c.id).sort()).toEqual(
+				[pendingTavern.id, pendingPlace.id].sort()
+			);
+			const committed = await candidateEntitiesForMatching(db, u.id, 'place');
+			expect(committed.candidates.map((c) => [c.name, c.type]).sort()).toEqual([
+				['Cairnmouth', 'place'],
+				['The Salted Anchor', 'tavern']
+			]);
+
+			const taverns = await pendingEntityProposalsForJob(db, job.id, 'tavern');
+			expect(taverns.candidates.map((c) => c.id)).toEqual([pendingTavern.id]);
+			expect(
+				(await candidateEntitiesForMatching(db, u.id, 'tavern')).candidates.map((c) => c.name)
+			).toEqual(['The Salted Anchor']);
 		});
 
 		it('stops returning a proposal once it is no longer pending', async () => {

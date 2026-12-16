@@ -75,6 +75,7 @@
 
 	const t = $derived(messages(data.locale).universe.settings);
 	const tRelations = $derived(t.relations);
+	const tKinds = $derived(t.kinds);
 	const tControls = $derived(messages(data.locale).controls);
 
 	const entityOptions = $derived(
@@ -634,6 +635,24 @@
 
 					<Button href={resolve(`w/${data.current.slug}/relations`)} variant="secondary">
 						{tRelations.manageLink}
+					</Button>
+				</div>
+			</div>
+
+			<div class="border-t border-line pt-4">
+				<div class="flex items-center justify-between gap-4">
+					<div>
+						<h3 class="text-body font-semibold text-ink">{tKinds.cardHeading}</h3>
+						<p class="mt-1 max-w-measure text-body text-ink-2">
+							{tKinds.cardDescription(data.current.name)}
+						</p>
+						<p class="mt-1 text-label text-muted">
+							{tKinds.cardCountOwn(data.ownEntityKindCount)}
+						</p>
+					</div>
+
+					<Button href={resolve(`w/${data.current.slug}/kinds`)} variant="secondary">
+						{tKinds.manageLink}
 					</Button>
 				</div>
 			</div>

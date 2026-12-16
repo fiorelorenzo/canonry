@@ -26,6 +26,7 @@ import { and, eq, inArray, type Db } from '@canonry/db';
 import { entity, relation, relationType, revision } from '@canonry/db/schema';
 import { detectLanguage } from '@canonry/lang';
 import { markdownBody, type World } from './types.js';
+import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 
 // RFC 4122 UUID v5 (SHA-1 of namespace + name), the same technique
 // `packages/indexing/src/point-id.ts` uses for chunk ids - only has to be stable across
@@ -68,7 +69,7 @@ export async function seedWorld(db: Db, universeId: string, world: World): Promi
 				return {
 					id: deterministicEntityId(universeId, e.slug),
 					universeId,
-					type: e.type,
+					kindId: SHIPPED_ENTITY_KIND_ID[e.type],
 					name: e.name,
 					slug: e.slug,
 					aliases: e.aliases,

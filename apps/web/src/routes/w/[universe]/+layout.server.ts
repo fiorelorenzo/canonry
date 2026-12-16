@@ -17,7 +17,15 @@
  * every universe's.
  */
 import { error } from '@sveltejs/kit';
-import { universeAccessBySlug, universesForUser } from '@canonry/db';
+import {
+	desc,
+	eq,
+	listEntityKindsForUniverse,
+	universeAccessBySlug,
+	universesForUser
+} from '@canonry/db';
+import { entity, entityKind } from '@canonry/db/schema';
+import { toKindViews } from '#lib/kinds.ts';
 import { db } from '#lib/server/db.ts';
 import { pendingProposalCount } from '#lib/server/proposals.ts';
 import { universeSetupItems } from '#lib/server/universe-setup.ts';
@@ -58,14 +66,16 @@ export const load: LayoutServerLoad = async ({ params, locals }) => {
 	const current = universes.find((universe) => universe.id === currentRow.id);
 	if (!current) error(404, `no universe called "${params.universe}"`);
 
-	const [recent, proposalsPending] = await Promise.all([
-		database.query.entity.findMany({
-			where: (entity, { eq }) => eq(entity.universeId, currentRow.id),
-			orderBy: (entity, { desc }) => desc(entity.updatedAt),
-			limit: SIDEBAR_RECENT_LIMIT,
-			columns: { id: true, name: true, slug: true, type: true }
-		}),
-		pendingProposalCount(database, currentRow.id)
+	const [recent, proposalsPending, kindRows] = await Promise.all([
+		database
+			.select({ id: entity.id, name: entity.name, slug: entity.slug, type: entityKind.key })
+			.from(entity)
+			.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
+			.where(eq(entity.universeId, currentRow.id))
+			.orderBy(desc(entity.updatedAt))
+			.limit(SIDEBAR_RECENT_LIMIT),
+		pendingProposalCount(database, currentRow.id),
+		listEntityKindsForUniverse(database, currentRow.id)
 	]);
 
 	return {
@@ -74,6 +84,9 @@ export const load: LayoutServerLoad = async ({ params, locals }) => {
 		universes,
 		recent,
 		navCounts: { entries: current.entityCount, proposals: proposalsPending },
+		// LOR-1230: the universe's entity kinds, shipped and its own. The root layout turns
+		// these into the catalogue every component reads (`#lib/kinds-context.ts`).
+		kinds: toKindViews(kindRows),
 		setupItems: universeSetupItems({
 			imageStyleId: currentRow.imageStyleId,
 			narrationStyleId: currentRow.narrationStyleId

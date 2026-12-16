@@ -25,14 +25,17 @@
 	 * through, encoding pagination state on a control whose whole job is the filter, which is
 	 * constant across pages. "Current" is true on every page.
 	 *
-	 * Deliberately five types, not six: 'session' has no create path anywhere in the product
-	 * yet, so it never earns a chip. It still shows up under "All" and through search, so it
-	 * stays reachable.
+	 * Deliberately five shipped kinds, not six: 'session' has no create path anywhere in the
+	 * product yet, so it never earns a chip. It still shows up under "All" and through search,
+	 * so it stays reachable. A GM's own kind (LOR-1230) gets a chip of its own right after the
+	 * shipped kind it sits under, and a shipped kind's chip counts and filters everything
+	 * below it, so "Place" includes the taverns and "Tavern" is only them.
 	 */
 	import { resolve } from '$app/paths';
-	import type { EntityType } from '@canonry/db/schema';
+	import type { EntityKindKey } from '@canonry/db/schema';
 	import type { Messages } from '#lib/i18n/index.ts';
-	import { browseQuery, BROWSABLE_TYPES, type BrowseParams } from './browse-params';
+	import { getKindCatalogue } from '#lib/kinds-context.ts';
+	import { browseQuery, type BrowseParams } from './browse-params';
 
 	let {
 		universeSlug,
@@ -42,13 +45,15 @@
 		t
 	}: {
 		universeSlug: string;
-		counts: Partial<Record<EntityType, number>>;
+		/** Entries per kind key, each with the kinds below it rolled in (`KindCatalogue.rollUp`). */
+		counts: Record<EntityKindKey, number>;
 		totalCount: number;
 		params: BrowseParams;
 		t: Messages['universe']['index']['filters'];
 	} = $props();
 
 	const base = $derived(resolve(`w/${universeSlug}/entries`));
+	const kinds = getKindCatalogue();
 </script>
 
 <div class="flex flex-wrap items-center gap-2" role="group" aria-label={t.all}>
@@ -67,7 +72,8 @@
 		{t.all}
 		{totalCount}
 	</a>
-	{#each BROWSABLE_TYPES as type (type)}
+	{#each kinds().browsable() as kind (kind.key)}
+		{@const type = kind.key}
 		<a
 			href={`${base}${browseQuery(params, { type, page: 1 })}`}
 			class="rounded-full border px-3 py-1 font-mono text-label tabular-nums"
@@ -78,7 +84,7 @@
 			class:text-ink-2={params.type !== type}
 			aria-current={params.type === type ? 'true' : undefined}
 		>
-			{t.typeLabel(type)}
+			{kinds().label(type, t.typeLabel)}
 			{counts[type] ?? 0}
 		</a>
 	{/each}

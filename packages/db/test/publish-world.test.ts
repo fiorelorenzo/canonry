@@ -40,6 +40,7 @@ import { relation, relationType } from '../src/schema/relation.js';
 import { revision } from '../src/schema/revision.js';
 import { universe, universeMember } from '../src/schema/universe.js';
 import { insertHomebrewUniverse, insertUser, testDb, unique } from './helpers.js';
+import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
 
 describe('the sample world publication plan (#251)', () => {
 	const bySlug = new Map(ENTITIES.map((e) => [e.slug, e]));
@@ -120,20 +121,40 @@ describe('publishWorld (#251)', () => {
 		const rows = await db
 			.insert(entity)
 			.values([
-				{ universeId: u.id, type: 'session', name: 'Session 1', slug: 'session-1' },
-				{ universeId: u.id, type: 'session', name: 'Session 2', slug: 'session-2' },
 				{
 					universeId: u.id,
-					type: 'character',
+					kindId: SHIPPED_ENTITY_KIND_ID.session,
+					name: 'Session 1',
+					slug: 'session-1'
+				},
+				{
+					universeId: u.id,
+					kindId: SHIPPED_ENTITY_KIND_ID.session,
+					name: 'Session 2',
+					slug: 'session-2'
+				},
+				{
+					universeId: u.id,
+					kindId: SHIPPED_ENTITY_KIND_ID.character,
 					name: 'Aldric Vane',
 					slug: 'aldric-vane',
 					body: 'Dismissed from the watch, he now answers to [[The Ashen Ledger]].'
 				},
-				{ universeId: u.id, type: 'faction', name: 'The Ashen Ledger', slug: 'the-ashen-ledger' },
-				{ universeId: u.id, type: 'item', name: "The Smugglers' Ledger", slug: 'smugglers-ledger' },
 				{
 					universeId: u.id,
-					type: 'faction',
+					kindId: SHIPPED_ENTITY_KIND_ID.faction,
+					name: 'The Ashen Ledger',
+					slug: 'the-ashen-ledger'
+				},
+				{
+					universeId: u.id,
+					kindId: SHIPPED_ENTITY_KIND_ID.item,
+					name: "The Smugglers' Ledger",
+					slug: 'smugglers-ledger'
+				},
+				{
+					universeId: u.id,
+					kindId: SHIPPED_ENTITY_KIND_ID.faction,
 					name: 'The Drowned Concord',
 					slug: 'the-drowned-concord',
 					visibility: 'gm_only'

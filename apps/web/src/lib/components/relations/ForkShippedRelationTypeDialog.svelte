@@ -30,17 +30,10 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import type { Locale, Messages } from '#lib/i18n/index.ts';
 	import type { RelationTypeCatalogueRow } from '@canonry/db';
-	import type { EntityType } from '@canonry/db/schema';
+	import { getKindCatalogue } from '#lib/kinds-context.ts';
 	import { relationTypeDisplayLabel, type ForkActionResult } from './types.js';
 
-	const ALL_ENTITY_TYPES: EntityType[] = [
-		'character',
-		'place',
-		'faction',
-		'item',
-		'event',
-		'session'
-	];
+	const kinds = getKindCatalogue();
 
 	let {
 		type,
@@ -59,8 +52,8 @@
 		form?: ForkActionResult | undefined;
 		/** The end types a refused accept named, pre-checked. Empty when the GM opened the
 		 * dialog from the catalogue itself rather than from the review queue's link. */
-		addFrom?: EntityType[];
-		addTo?: EntityType[];
+		addFrom?: string[];
+		addTo?: string[];
 		onClose: () => void;
 	} = $props();
 
@@ -73,8 +66,16 @@
 		form && form.action === 'fork' && form.typeId === type.id ? form.error : undefined
 	);
 
-	const addableFrom = $derived(ALL_ENTITY_TYPES.filter((et) => !type.allowedFrom.includes(et)));
-	const addableTo = $derived(ALL_ENTITY_TYPES.filter((et) => !type.allowedTo.includes(et)));
+	const addableFrom = $derived(
+		kinds()
+			.allKeys()
+			.filter((et) => !kinds().admits(type.allowedFrom, et))
+	);
+	const addableTo = $derived(
+		kinds()
+			.allKeys()
+			.filter((et) => !kinds().admits(type.allowedTo, et))
+	);
 </script>
 
 <Dialog bind:open>
@@ -101,7 +102,9 @@
 			<fieldset class="flex flex-col gap-2">
 				<legend class="text-body font-medium text-ink">{t.fork.fromHeading}</legend>
 				<p class="text-label text-muted">
-					{t.fork.shippedAdmits}: {type.allowedFrom.map((et) => t.entityTypeLabel(et)).join(', ')}
+					{t.fork.shippedAdmits}: {type.allowedFrom
+						.map((et) => kinds().label(et, t.entityTypeLabel))
+						.join(', ')}
 				</p>
 				{#if addableFrom.length > 0}
 					<div class="flex flex-wrap gap-3">
@@ -114,7 +117,7 @@
 									checked={addFrom.includes(et)}
 									class="size-4"
 								/>
-								{t.fork.addOption(t.entityTypeLabel(et))}
+								{t.fork.addOption(kinds().label(et, t.entityTypeLabel))}
 							</label>
 						{/each}
 					</div>
@@ -124,7 +127,9 @@
 			<fieldset class="flex flex-col gap-2">
 				<legend class="text-body font-medium text-ink">{t.fork.toHeading}</legend>
 				<p class="text-label text-muted">
-					{t.fork.shippedAdmits}: {type.allowedTo.map((et) => t.entityTypeLabel(et)).join(', ')}
+					{t.fork.shippedAdmits}: {type.allowedTo
+						.map((et) => kinds().label(et, t.entityTypeLabel))
+						.join(', ')}
 				</p>
 				{#if addableTo.length > 0}
 					<div class="flex flex-wrap gap-3">
@@ -137,7 +142,7 @@
 									checked={addTo.includes(et)}
 									class="size-4"
 								/>
-								{t.fork.addOption(t.entityTypeLabel(et))}
+								{t.fork.addOption(kinds().label(et, t.entityTypeLabel))}
 							</label>
 						{/each}
 					</div>

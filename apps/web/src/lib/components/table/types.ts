@@ -5,7 +5,7 @@
  * duplicate what the component that renders it already declares.
  */
 import type { EntitySearchHit } from '@canonry/db';
-import type { EntityType, ProposalKind } from '@canonry/db/schema';
+import type { EntityKindKey, ProposalKind } from '@canonry/db/schema';
 
 /** #529: an artifact that exists, fresh or stale, always carries its text; `missing` is the
  * one case with nothing to show yet. Shared between a pin's own brief and the declared
@@ -16,7 +16,7 @@ export type BriefStatus =
 export interface PinCard {
 	entityId: string;
 	name: string;
-	type: EntityType;
+	type: EntityKindKey;
 	slug: string;
 	hopDistance: number;
 	via: { relationLabel: string; entityName: string } | null;

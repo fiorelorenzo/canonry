@@ -48,7 +48,12 @@ import type {
 import type { LoadedPlaybook, ImportModelPurpose } from './playbook.js';
 import type { SourceReader } from './sources.js';
 import type { ImageStore } from './images.js';
-import { createDocumentRunContext, createImportTools, type DocumentRunContext } from './tools.js';
+import {
+	createDocumentRunContext,
+	createImportTools,
+	type DocumentRunContext,
+	type ImportEntityKind
+} from './tools.js';
 import { loopLogger, type LoopLogger } from './logging.js';
 import {
 	profileStep,
@@ -471,6 +476,7 @@ interface RunDocumentParams {
 	document: JobDocument;
 	sources: SourceReader;
 	images: ImageStore;
+	entityKinds?: readonly ImportEntityKind[];
 	models: ModelSelector;
 	gateway: GatewayWrapper;
 	logger: LoopLogger;
@@ -548,7 +554,11 @@ async function* runDocument(params: RunDocumentParams): AsyncGenerator<JobEvent>
 	const enabledTools = new Set<string>(playbook.tools);
 	const tools = createImportTools(
 		ctx,
-		{ sources: params.sources, images: params.images },
+		{
+			sources: params.sources,
+			images: params.images,
+			...(params.entityKinds !== undefined ? { entityKinds: params.entityKinds } : {})
+		},
 		enabledTools
 	);
 	const toolCount = Object.keys(tools).length;
@@ -932,6 +942,7 @@ export class GatewayDriver implements ImportDriver {
 						document,
 						sources: job.sources,
 						images: job.images,
+						...(job.entityKinds !== undefined ? { entityKinds: job.entityKinds } : {}),
 						models,
 						gateway,
 						logger,

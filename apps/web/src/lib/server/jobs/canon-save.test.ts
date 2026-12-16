@@ -87,6 +87,7 @@ import {
 	type BackfillLease,
 	type UniverseIndexBackfillRow
 } from './backfill-store.js';
+import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 
 const DATABASE_URL =
 	process.env.TEST_DATABASE_URL ??
@@ -393,7 +394,7 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 			.insert(entity)
 			.values({
 				universeId: world.id,
-				type: 'character',
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
 				name: 'Aldric Vane',
 				slug: unique('aldric'),
 				aliases: ['Captain Vane', 'the broken captain'],
@@ -409,7 +410,7 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 			.insert(entity)
 			.values({
 				universeId: world.id,
-				type: 'place',
+				kindId: SHIPPED_ENTITY_KIND_ID.place,
 				name: 'Cairnmouth',
 				slug: unique('cairnmouth'),
 				aliases: [],
@@ -491,7 +492,7 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 			.insert(entity)
 			.values({
 				universeId: world.id,
-				type: 'character',
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
 				name: 'Off Switch Test',
 				slug: unique('off-switch'),
 				aliases: [],
@@ -539,7 +540,7 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 			.insert(entity)
 			.values({
 				universeId: world.id,
-				type: 'character',
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
 				name: 'Recursion Target',
 				slug: unique('recursion-target'),
 				aliases: [],
@@ -608,7 +609,7 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 			.insert(entity)
 			.values({
 				universeId: world.id,
-				type: 'character',
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
 				name: 'Burst Target',
 				slug: unique('burst'),
 				aliases: [],
@@ -658,7 +659,7 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 			.insert(entity)
 			.values({
 				universeId: world.id,
-				type: 'character',
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
 				name: 'Aldric Vane',
 				slug: unique('aldric'),
 				aliases: ['Captain Vane'],
@@ -671,7 +672,7 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 			.insert(entity)
 			.values({
 				universeId: world.id,
-				type: 'place',
+				kindId: SHIPPED_ENTITY_KIND_ID.place,
 				name: 'Follow-up Target',
 				slug: unique('followup'),
 				aliases: [],
@@ -738,7 +739,7 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 			.insert(entity)
 			.values({
 				universeId: world.id,
-				type: 'character',
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
 				name: 'Cross-Instance Target',
 				slug: unique('cross-instance'),
 				aliases: [],
@@ -803,7 +804,7 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 			.insert(entity)
 			.values({
 				universeId: world.id,
-				type: 'character',
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
 				name: 'Reclaim Target',
 				slug: unique('reclaim'),
 				aliases: [],
@@ -858,7 +859,7 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 			.insert(entity)
 			.values({
 				universeId: world.id,
-				type: 'character',
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
 				name: 'Attempt Cap Target',
 				slug: unique('attempt-cap'),
 				aliases: [],
@@ -923,7 +924,7 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 				.insert(entity)
 				.values({
 					universeId: world.id,
-					type: 'place',
+					kindId: SHIPPED_ENTITY_KIND_ID.place,
 					name: 'The Gilded Rat',
 					slug: unique('gilded-rat'),
 					aliases: [],
@@ -1053,7 +1054,7 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 				.insert(entity)
 				.values({
 					universeId: world.id,
-					type: 'place',
+					kindId: SHIPPED_ENTITY_KIND_ID.place,
 					name: 'Il Ratto Dorato',
 					slug: unique('ratto-dorato'),
 					aliases: ['the Gilded Rat'],
@@ -1129,7 +1130,7 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 			.insert(entity)
 			.values({
 				universeId: world.id,
-				type: 'character',
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
 				name: 'Merged Burst',
 				slug: unique('merged-burst'),
 				aliases: [],
@@ -1181,7 +1182,7 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 			.insert(entity)
 			.values({
 				universeId: world.id,
-				type: 'place',
+				kindId: SHIPPED_ENTITY_KIND_ID.place,
 				name: 'Unindexable Hold',
 				slug: unique('unindexable-hold'),
 				aliases: [],
@@ -1317,7 +1318,7 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 			.insert(entity)
 			.values({
 				universeId: worldId,
-				type: 'place',
+				kindId: SHIPPED_ENTITY_KIND_ID.place,
 				name,
 				slug: unique('entry'),
 				aliases: [],

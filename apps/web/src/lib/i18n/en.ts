@@ -1820,6 +1820,7 @@ export const en: Messages = {
 				title: 'Entries',
 				/** #795: the quiet door to the relation catalogue, beside the primary action. */
 				relationCatalogueLink: 'Relation catalogue',
+				kindCatalogueLink: 'Entry kinds',
 				columnName: 'Name',
 				columnType: 'Type',
 				columnRelations: 'Relations',
@@ -2151,6 +2152,102 @@ export const en: Messages = {
 					return `${count} ${form === 'one' ? 'type' : 'types'} of its own.`;
 				},
 				manageLink: 'Manage relation types'
+			},
+			kinds: {
+				cardHeading: 'Entry kinds',
+				cardDescription: (universeName) =>
+					`Every kind of entry ${universeName} can file: the six Canonry ships and the kinds you add under them.`,
+				cardCountOwn: (count) => {
+					const form = pluralRules('en').select(count);
+					if (count === 0) return 'No kinds of its own yet.';
+					return `${count} ${form === 'one' ? 'kind' : 'kinds'} of its own.`;
+				},
+				manageLink: 'Manage entry kinds'
+			}
+		},
+		// LOR-1230: the entity kind catalogue, `/w/[universe]/kinds`, beside the relation one.
+		kinds: {
+			close: 'Close',
+			headTitle: (universeName) => `Entry kinds: ${universeName}`,
+			title: 'Entry kinds',
+			description: (universeName) =>
+				`Every kind of entry ${universeName} can file: the six Canonry ships, and the kinds this world adds under them. An entry of a kind you add reads, filters and looks like the kind it sits under.`,
+			shippedHeading: 'Shipped kinds',
+			shippedDescription:
+				'The six every universe starts with. Adding to them is a release, not a setting, so this list is read-only.',
+			ownHeading: "This universe's own kinds",
+			ownDescription:
+				'Kinds this world added, each under an existing one: a tavern under place, a deity under character.',
+			emptyOwn: 'No kinds of its own yet.',
+			emptyOwnExplanation:
+				'Add one under a shipped kind, or under one you already added, and it appears in the New entry dialog and the entries filter.',
+			viewerForbiddenError: 'Viewers can read the catalogue but cannot change it.',
+			table: {
+				kind: 'Kind',
+				under: 'Under',
+				uses: 'Entries',
+				actions: 'Actions'
+			},
+			entityTypeLabel: (type) => {
+				const labels: Record<string, string> = {
+					character: 'Character',
+					place: 'Place',
+					faction: 'Faction',
+					item: 'Item',
+					event: 'Event',
+					session: 'Session'
+				};
+				return labels[type] ?? type;
+			},
+			add: {
+				trigger: 'Add a kind',
+				dialogTitle: 'Add a kind',
+				dialogDescription:
+					'Name the kind and pick the one it sits under. Its entries will draw, filter and count as that kind does.',
+				labelField: 'Name',
+				parentField: 'Sits under',
+				translationsHeading: 'In other languages',
+				translationsHint: 'Optional. A language left blank shows the name as written above.',
+				submit: 'Add kind',
+				labelRequiredError: 'Give the kind a name.',
+				parentRequiredError: 'Pick the kind it sits under.',
+				conflictError: 'This universe already has a kind with that name.',
+				shippedKeyError: 'That name is already one of the kinds Canonry ships.',
+				unknownParentError: 'The kind it should sit under does not exist in this universe.'
+			},
+			edit: {
+				trigger: 'Edit',
+				dialogTitle: (label) => `Edit ${label}`,
+				dialogDescription:
+					'Rename the kind or word it in another language. Its entries keep their kind, whatever it is called.',
+				labelField: 'Name',
+				translationsHeading: 'In other languages',
+				translationsHint: 'Optional. A language left blank shows the name as written above.',
+				submit: 'Save',
+				labelRequiredError: 'Give the kind a name.',
+				conflictError: 'This universe already has a kind with that name.',
+				notOwnedError: 'This kind is not one this universe owns.'
+			},
+			remove: {
+				trigger: 'Delete',
+				heading: 'Delete this kind',
+				description: 'Deleting a kind removes it from the catalogue. It cannot be undone.',
+				blockedDescription: (entries, kinds, relationTypes, proposals) => {
+					const parts: string[] = [];
+					if (entries > 0) parts.push(`${entries} ${entries === 1 ? 'entry' : 'entries'}`);
+					if (kinds > 0) parts.push(`${kinds} ${kinds === 1 ? 'kind' : 'kinds'} under it`);
+					if (relationTypes > 0) {
+						parts.push(`${relationTypes} relation ${relationTypes === 1 ? 'type' : 'types'}`);
+					}
+					if (proposals > 0) {
+						parts.push(`${proposals} pending ${proposals === 1 ? 'proposal' : 'proposals'}`);
+					}
+					return `It cannot be deleted while ${parts.join(', ')} depend on it.`;
+				},
+				submit: 'Delete kind',
+				inUseError: (entries, kinds, relationTypes, proposals) =>
+					`Still in use: ${entries} entries, ${kinds} kinds under it, ${relationTypes} relation types, ${proposals} pending proposals.`,
+				notOwnedError: 'This kind is not one this universe owns.'
 			}
 		},
 		// Issue #795 (DECISIONS.md "Round twenty-one"): the catalogue itself moved out of

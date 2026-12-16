@@ -1881,6 +1881,7 @@ export const it: Messages = {
 				headTitle: (universeName) => `Voci: ${universeName}`,
 				title: 'Voci',
 				relationCatalogueLink: 'Catalogo delle relazioni',
+				kindCatalogueLink: 'Tipi di voce',
 				columnName: 'Nome',
 				columnType: 'Tipo',
 				columnRelations: 'Relazioni',
@@ -2218,6 +2219,109 @@ export const it: Messages = {
 					return `${count} ${form === 'one' ? 'tipo proprio' : 'tipi propri'}.`;
 				},
 				manageLink: 'Gestisci i tipi di relazione'
+			},
+			kinds: {
+				cardHeading: 'Tipi di voce',
+				cardDescription: (universeName) =>
+					`Ogni tipo di voce che ${universeName} può usare: i sei di Canonry e quelli che aggiungi sotto di essi.`,
+				cardCountOwn: (count) => {
+					const form = pluralRules('it').select(count);
+					if (count === 0) return 'Nessun tipo proprio ancora.';
+					return `${count} ${form === 'one' ? 'tipo proprio' : 'tipi propri'}.`;
+				},
+				manageLink: 'Gestisci i tipi di voce'
+			}
+		},
+		// LOR-1230: il catalogo dei tipi di voce, `/w/[universe]/kinds`, accanto a quello delle
+		// relazioni.
+		kinds: {
+			close: 'Chiudi',
+			headTitle: (universeName) => `Tipi di voce: ${universeName}`,
+			title: 'Tipi di voce',
+			description: (universeName) =>
+				`Ogni tipo di voce che ${universeName} può archiviare: i sei di Canonry e quelli che questo mondo aggiunge sotto di essi. Una voce di un tipo che aggiungi si legge, si filtra e si vede come il tipo sotto cui sta.`,
+			shippedHeading: 'Tipi di serie',
+			shippedDescription:
+				'I sei con cui parte ogni universo. Aggiungerne è una nuova versione, non un’impostazione, quindi questo elenco è di sola lettura.',
+			ownHeading: 'I tipi propri di questo universo',
+			ownDescription:
+				'Tipi aggiunti da questo mondo, ognuno sotto uno esistente: una taverna sotto luogo, una divinità sotto personaggio.',
+			emptyOwn: 'Nessun tipo proprio ancora.',
+			emptyOwnExplanation:
+				'Aggiungine uno sotto un tipo di serie, o sotto uno che hai già aggiunto, e compare nella finestra Nuova voce e nel filtro delle voci.',
+			viewerForbiddenError: 'Chi può solo leggere vede il catalogo ma non può modificarlo.',
+			table: {
+				kind: 'Tipo',
+				under: 'Sotto',
+				uses: 'Voci',
+				actions: 'Azioni'
+			},
+			entityTypeLabel: (type) => {
+				const labels: Record<string, string> = {
+					character: 'Personaggio',
+					place: 'Luogo',
+					faction: 'Fazione',
+					item: 'Oggetto',
+					event: 'Evento',
+					session: 'Sessione'
+				};
+				return labels[type] ?? type;
+			},
+			add: {
+				trigger: 'Aggiungi un tipo',
+				dialogTitle: 'Aggiungi un tipo',
+				dialogDescription:
+					'Dai un nome al tipo e scegli quello sotto cui sta. Le sue voci si disegneranno, si filtreranno e si conteranno come quel tipo.',
+				labelField: 'Nome',
+				parentField: 'Sta sotto',
+				translationsHeading: 'In altre lingue',
+				translationsHint:
+					'Facoltativo. Una lingua lasciata vuota mostra il nome scritto qui sopra.',
+				submit: 'Aggiungi tipo',
+				labelRequiredError: 'Dai un nome al tipo.',
+				parentRequiredError: 'Scegli il tipo sotto cui sta.',
+				conflictError: 'Questo universo ha già un tipo con quel nome.',
+				shippedKeyError: 'Quel nome è già uno dei tipi forniti da Canonry.',
+				unknownParentError: 'Il tipo sotto cui dovrebbe stare non esiste in questo universo.'
+			},
+			edit: {
+				trigger: 'Modifica',
+				dialogTitle: (label) => `Modifica ${label}`,
+				dialogDescription:
+					'Rinomina il tipo o scrivilo in un’altra lingua. Le sue voci restano del loro tipo, comunque si chiami.',
+				labelField: 'Nome',
+				translationsHeading: 'In altre lingue',
+				translationsHint:
+					'Facoltativo. Una lingua lasciata vuota mostra il nome scritto qui sopra.',
+				submit: 'Salva',
+				labelRequiredError: 'Dai un nome al tipo.',
+				conflictError: 'Questo universo ha già un tipo con quel nome.',
+				notOwnedError: 'Questo tipo non appartiene a questo universo.'
+			},
+			remove: {
+				trigger: 'Elimina',
+				heading: 'Elimina questo tipo',
+				description: 'Eliminare un tipo lo toglie dal catalogo. Non si può annullare.',
+				blockedDescription: (entries, kinds, relationTypes, proposals) => {
+					const parts: string[] = [];
+					if (entries > 0) parts.push(`${entries} ${entries === 1 ? 'voce' : 'voci'}`);
+					if (kinds > 0) parts.push(`${kinds} ${kinds === 1 ? 'tipo' : 'tipi'} sotto di esso`);
+					if (relationTypes > 0) {
+						parts.push(
+							`${relationTypes} ${relationTypes === 1 ? 'tipo di relazione' : 'tipi di relazione'}`
+						);
+					}
+					if (proposals > 0) {
+						parts.push(
+							`${proposals} ${proposals === 1 ? 'proposta in sospeso' : 'proposte in sospeso'}`
+						);
+					}
+					return `Non si può eliminare finché ne dipendono: ${parts.join(', ')}.`;
+				},
+				submit: 'Elimina tipo',
+				inUseError: (entries, kinds, relationTypes, proposals) =>
+					`Ancora in uso: ${entries} voci, ${kinds} tipi sotto di esso, ${relationTypes} tipi di relazione, ${proposals} proposte in sospeso.`,
+				notOwnedError: 'Questo tipo non appartiene a questo universo.'
 			}
 		},
 		// Issue #795 (DECISIONS.md "Round twenty-one"): il catalogo vero e proprio si è

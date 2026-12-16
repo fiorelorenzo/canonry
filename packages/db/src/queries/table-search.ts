@@ -14,12 +14,13 @@
 import { sql } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import { entity } from '../schema/entity.js';
-import type { EntityType } from '../schema/enums.js';
+import { entityKind } from '../schema/entity-kind.js';
+import type { EntityKindKey } from '../schema/entity-kind.js';
 
 export interface EntitySearchHit {
 	id: string;
 	name: string;
-	type: EntityType;
+	type: EntityKindKey;
 	slug: string;
 	aliases: string[];
 	/** The alias that matched, when the match came from an alias rather than the name -
@@ -37,7 +38,7 @@ export interface EntitySearchHit {
 export interface SearchEntitiesOptions {
 	/** Narrows to one entity type - the context-declaration autocomplete searches places
 	 * only, "who is this" searches every type. */
-	type?: EntityType;
+	type?: EntityKindKey;
 	limit?: number;
 }
 
@@ -61,12 +62,12 @@ export async function searchEntitiesByNameOrAlias(
 	const q = query.trim();
 	if (!q) return [];
 	const limit = opts?.limit ?? 8;
-	const typeFilter = opts?.type ? sql`and e.type = ${opts.type}` : sql``;
+	const typeFilter = opts?.type ? sql`and entity_kind_is_under(e.kind_id, ${opts.type})` : sql``;
 
 	const rows = await db.execute<{
 		id: string;
 		name: string;
-		type: EntityType;
+		type: EntityKindKey;
 		slug: string;
 		aliases: string[];
 		body: string;
@@ -77,7 +78,7 @@ export async function searchEntitiesByNameOrAlias(
 		updated_at: string;
 	}>(sql`
 		select
-			e.id, e.name, e.type, e.slug, e.aliases, e.body, e.updated_at,
+			e.id, e.name, k.key as type, e.slug, e.aliases, e.body, e.updated_at,
 			(
 				select a from unnest(e.aliases) a
 				where a ilike ${q + '%'}
@@ -92,6 +93,7 @@ export async function searchEntitiesByNameOrAlias(
 				else 4
 			end as rank
 		from ${entity} e
+		join ${entityKind} k on k.id = e.kind_id
 		where e.universe_id = ${universeId}
 			${typeFilter}
 			and (

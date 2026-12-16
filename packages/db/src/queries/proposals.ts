@@ -6,13 +6,19 @@ import { and, eq, desc, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import { languageFromAcceptedPatch } from './entities.js';
 import { entity } from '../schema/entity.js';
+import { entityKind, entityKindAdmitted } from '../schema/entity-kind.js';
+import {
+	entityKindIndexForUniverse,
+	resolveEntityKindId,
+	UnknownEntityKindError
+} from './entity-kinds.js';
 import type {
-	EntityType,
 	ProposalKind,
 	ProposalOutcome,
 	ProposalPlanStatus,
 	ProposalTrigger
 } from '../schema/enums.js';
+import type { EntityKindKey } from '../schema/entity-kind.js';
 import { operationPrice } from '../schema/prices.js';
 import { proposal, proposalPlan } from '../schema/proposal.js';
 import { relation, relationType } from '../schema/relation.js';
@@ -25,6 +31,23 @@ export class ProposalNotFoundError extends Error {
 	constructor(proposalId: string) {
 		super(`no proposal row for id "${proposalId}"`);
 		this.name = 'ProposalNotFoundError';
+	}
+}
+
+/** A `create`/`draft_entity` proposal names an entity kind its universe no longer has (the GM
+ * deleted it after the proposal was drafted). Deleting a kind is refused while a pending
+ * proposal names it, so this is the path a race or an older proposal takes. It is a
+ * `ProposalNotFoundError` on purpose: every accept route already answers that with a 409 and
+ * its message, and what the proposal needs to land (its kind) is gone in the same sense a
+ * proposal row that is gone is. */
+export class ProposalEntityKindMissingError extends ProposalNotFoundError {
+	constructor(
+		proposalId: string,
+		readonly kindKey: string
+	) {
+		super(proposalId);
+		this.message = `proposal "${proposalId}" files an entry under the kind "${kindKey}", which this universe no longer has: reject it, or add the kind back`;
+		this.name = 'ProposalEntityKindMissingError';
 	}
 }
 
@@ -107,12 +130,12 @@ export class RelationTypeNotAdmittedError extends Error {
 		proposalId: string,
 		readonly relationTypeId: string,
 		readonly typeLabel: string,
-		readonly fromType: EntityType,
-		readonly toType: EntityType,
+		readonly fromType: EntityKindKey,
+		readonly toType: EntityKindKey,
 		/** The entity type missing from `allowed_from`, absent when that end is admitted
 		 * and only the other one is not. */
-		readonly addFrom: EntityType | null,
-		readonly addTo: EntityType | null,
+		readonly addFrom: EntityKindKey | null,
+		readonly addTo: EntityKindKey | null,
 		/** True for a shipped catalogue row (`universe_id` null), which cannot be widened. */
 		readonly shipped: boolean,
 		/** Issue #648: the type's `key` (#195) next to its stored label, because that is what
@@ -790,7 +813,7 @@ function readEntityUpdatePatch(patch: unknown): EntityUpdatePatchShape {
 }
 
 export interface EntityCreatePatchShape {
-	type: EntityType;
+	type: EntityKindKey;
 	name: string;
 	slug: string;
 	aliases: string[];
@@ -819,7 +842,7 @@ export function readEntityCreatePatch(patch: unknown): EntityCreatePatchShape {
 			: [];
 	const body = typeof record.body === 'string' ? record.body : '';
 	return {
-		type: type as EntityType,
+		type: type as EntityKindKey,
 		name,
 		slug,
 		aliases,
@@ -974,11 +997,19 @@ async function acceptProposalTx(db: Db, input: AcceptProposalInput): Promise<Pro
 				patch.language,
 				patch.body
 			);
+			const kindId = await resolveEntityKindId(tx, existing.universeId, patch.type).catch(
+				(err: unknown) => {
+					if (err instanceof UnknownEntityKindError) {
+						throw new ProposalEntityKindMissingError(existing.id, patch.type);
+					}
+					throw err;
+				}
+			);
 			const [createdEntity] = await tx
 				.insert(entity)
 				.values({
 					universeId: existing.universeId,
-					type: patch.type,
+					kindId,
 					name: patch.name,
 					slug: patch.slug,
 					aliases: patch.aliases,
@@ -1043,13 +1074,15 @@ async function acceptProposalTx(db: Db, input: AcceptProposalInput): Promise<Pro
 				);
 			}
 			const [fromEntity] = await tx
-				.select({ type: entity.type })
+				.select({ type: entityKind.key })
 				.from(entity)
+				.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
 				.where(eq(entity.id, existing.targetEntityId))
 				.limit(1);
 			const [toEntity] = await tx
-				.select({ type: entity.type })
+				.select({ type: entityKind.key })
 				.from(entity)
+				.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
 				.where(eq(entity.id, existing.relatedEntityId))
 				.limit(1);
 			if (!fromEntity || !toEntity) {
@@ -1064,8 +1097,14 @@ async function acceptProposalTx(db: Db, input: AcceptProposalInput): Promise<Pro
 			// travel with the refusal. This is the only place both the type's arrays and the
 			// endpoints' real types are in hand, so computing it anywhere else would mean
 			// reading all four again.
+			//
+			// A listed kind admits everything below it (a type that admits `place` admits a
+			// tavern), so both ends are read against the universe's kind hierarchy rather
+			// than by array membership.
+			const kinds = await entityKindIndexForUniverse(tx, existing.universeId);
 			const shippedAdmits =
-				type.allowedFrom.includes(fromEntity.type) && type.allowedTo.includes(toEntity.type);
+				entityKindAdmitted(type.allowedFrom, fromEntity.type, kinds) &&
+				entityKindAdmitted(type.allowedTo, toEntity.type, kinds);
 			let writeTypeId = existing.relationTypeId;
 			let effective = { id: existing.relationTypeId, ...type };
 			if (!shippedAdmits && type.universeId === null) {
@@ -1106,8 +1145,8 @@ async function acceptProposalTx(db: Db, input: AcceptProposalInput): Promise<Pro
 					writeTypeId = own.id;
 				}
 			}
-			const fromAdmitted = effective.allowedFrom.includes(fromEntity.type);
-			const toAdmitted = effective.allowedTo.includes(toEntity.type);
+			const fromAdmitted = entityKindAdmitted(effective.allowedFrom, fromEntity.type, kinds);
+			const toAdmitted = entityKindAdmitted(effective.allowedTo, toEntity.type, kinds);
 			if (!fromAdmitted || !toAdmitted) {
 				throw new RelationTypeNotAdmittedError(
 					existing.id,

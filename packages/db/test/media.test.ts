@@ -41,6 +41,7 @@ import {
 	unique,
 	unlockImageModelConfigForFile
 } from './helpers.js';
+import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
 
 const FEATURE = 'scene' as const;
 const IMAGE_PRICE_PARAM_KEYS = ['pricePerImage', 'currency'] as const;
@@ -543,7 +544,7 @@ describe('entryStyleContext resolves a preset (queries/media.ts, issue #407, dec
 			.insert(entity)
 			.values({
 				universeId: u.id,
-				type: 'character',
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
 				name: 'Test Subject',
 				slug: unique('subject')
 			})

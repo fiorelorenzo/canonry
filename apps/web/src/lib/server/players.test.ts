@@ -32,6 +32,7 @@ import {
 	type GmMentionTarget,
 	type PublicEntityPageData
 } from './players.js';
+import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 
 const DATABASE_URL =
 	process.env.TEST_DATABASE_URL ??
@@ -142,7 +143,12 @@ describe('loadPublicEntity language detection (#127)', () => {
 
 		const [session] = await db
 			.insert(entity)
-			.values({ universeId, type: 'session', name: 'Session 1', slug: unique('session') })
+			.values({
+				universeId,
+				kindId: SHIPPED_ENTITY_KIND_ID.session,
+				name: 'Session 1',
+				slug: unique('session')
+			})
 			.returning({ id: entity.id });
 		if (!session) throw new Error('session entity insert did not return a row');
 		sessionEntityId = session.id;
@@ -158,7 +164,13 @@ describe('loadPublicEntity language detection (#127)', () => {
 		const slug = unique('entry');
 		const [row] = await db
 			.insert(entity)
-			.values({ universeId, type: 'character', name: 'Test Entry', slug, body })
+			.values({
+				universeId,
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
+				name: 'Test Entry',
+				slug,
+				body
+			})
 			.returning({ id: entity.id });
 		if (!row) throw new Error('entity insert did not return a row');
 		await revealEntityLive(db, { universeId, entityId: row.id, sessionEntityId });
@@ -205,9 +217,13 @@ describe('loadPublicEntity language detection (#127)', () => {
 
 	it('carries no language field at all for an undiscovered (gap) entity', async () => {
 		const slug = unique('undiscovered');
-		await db
-			.insert(entity)
-			.values({ universeId, type: 'place', name: 'Undiscovered Place', slug, body: ENGLISH_BODY });
+		await db.insert(entity).values({
+			universeId,
+			kindId: SHIPPED_ENTITY_KIND_ID.place,
+			name: 'Undiscovered Place',
+			slug,
+			body: ENGLISH_BODY
+		});
 		const result = await loadPublicEntity(db, universeId, universeSlug, slug);
 		if (!result) throw new Error('loadPublicEntity returned nothing for a gap entity');
 		expect(result.entity.status).toBe('gap');
@@ -247,7 +263,12 @@ describe('loadPublicEntity body image resolution (#254)', () => {
 
 		const [session] = await db
 			.insert(entity)
-			.values({ universeId, type: 'session', name: 'Session 1', slug: unique('session') })
+			.values({
+				universeId,
+				kindId: SHIPPED_ENTITY_KIND_ID.session,
+				name: 'Session 1',
+				slug: unique('session')
+			})
 			.returning({ id: entity.id });
 		if (!session) throw new Error('session entity insert did not return a row');
 		sessionEntityId = session.id;
@@ -263,7 +284,12 @@ describe('loadPublicEntity body image resolution (#254)', () => {
 		const entrySlug = unique('entry-with-image');
 		const [row] = await db
 			.insert(entity)
-			.values({ universeId, type: 'character', name: 'Body Image Entry', slug: entrySlug })
+			.values({
+				universeId,
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
+				name: 'Body Image Entry',
+				slug: entrySlug
+			})
 			.returning({ id: entity.id });
 		if (!row) throw new Error('entity insert did not return a row');
 		await revealEntityLive(db, { universeId, entityId: row.id, sessionEntityId });

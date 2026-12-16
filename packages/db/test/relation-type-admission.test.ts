@@ -39,6 +39,7 @@ import {
 import { entity } from '../src/schema/entity.js';
 import { relation, relationType } from '../src/schema/relation.js';
 import { insertHomebrewUniverse, testDb, unique } from './helpers.js';
+import { SHIPPED_ENTITY_KIND_ID, entityKind } from '../src/schema/entity-kind.js';
 
 describe("a relation whose type does not admit its endpoints' real types (issue #628)", () => {
 	let db: Db;
@@ -91,7 +92,7 @@ describe("a relation whose type does not admit its endpoints' real types (issue 
 			.insert(entity)
 			.values({
 				universeId,
-				type,
+				kindId: SHIPPED_ENTITY_KIND_ID[type],
 				name,
 				slug: unique(name.toLowerCase()),
 				aliases: [],
@@ -296,8 +297,9 @@ describe("a relation whose type does not admit its endpoints' real types (issue 
 		const createdEntry = await acceptProposal(db, { proposalId: create.id });
 		expect(createdEntry.outcome).toBe('accepted');
 		const [created] = await db
-			.select({ type: entity.type })
+			.select({ type: entityKind.key })
 			.from(entity)
+			.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
 			.where(and(eq(entity.universeId, u.id), eq(entity.slug, slug)))
 			.limit(1);
 		expect(created?.type).toBe('item');

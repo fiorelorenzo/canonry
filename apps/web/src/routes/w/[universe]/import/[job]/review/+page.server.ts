@@ -27,7 +27,8 @@ import {
 	universeAccessBySlug,
 	widenRelationType,
 	RelationTypeNotAdmittedError,
-	RelationTypeNotOwnedError
+	RelationTypeNotOwnedError,
+	type Db
 } from '@canonry/db';
 import {
 	acceptAnyImportProposal,
@@ -36,6 +37,7 @@ import {
 } from '@canonry/import';
 import { messages, type Locale } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
+import { kindCatalogueFor } from '#lib/server/kinds.ts';
 import { scheduleIndexAfterAccept } from '#lib/server/jobs/index.ts';
 import {
 	importJobDetailFor,
@@ -100,8 +102,18 @@ function importAcceptFields(
  * ending at a failed click with nothing else - this carries exactly what
  * `widenRelationType` needs, so the card can offer the GM's consent to widen instead
  * of a dead end. */
-function notAdmittedFailure(locale: Locale, proposalId: string, err: RelationTypeNotAdmittedError) {
+async function notAdmittedFailure(
+	conn: Db,
+	universeId: string,
+	locale: Locale,
+	proposalId: string,
+	err: RelationTypeNotAdmittedError
+) {
 	const msgs = messages(locale);
+	// An end can be a kind of the world's own, which has no bundle word (LOR-1230).
+	const kinds = await kindCatalogueFor(conn, universeId, locale);
+	const kindLabel = (key: string): string =>
+		kinds.label(key, msgs.proposals.diffCard.entityTypeLabel);
 	// Issue #648: one of the shipped ten reads in the interface language, keyed on the type's
 	// own `key` (#196, decision L1), exactly like the card's heading two lines above this
 	// notice already does. A universe's own type has no bundle entry, and `typeLabel` is the
@@ -110,8 +122,8 @@ function notAdmittedFailure(locale: Locale, proposalId: string, err: RelationTyp
 	return fail(409, {
 		error: msgs.import.review.errors.notAdmitted(
 			typeLabel,
-			msgs.proposals.diffCard.entityTypeLabel(err.fromType),
-			msgs.proposals.diffCard.entityTypeLabel(err.toType)
+			kindLabel(err.fromType),
+			kindLabel(err.toType)
 		),
 		notAdmitted: {
 			proposalId,
@@ -172,7 +184,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 
 export const actions: Actions = {
 	accept: async ({ request, params, locals }) => {
-		const { conn, detail, userId } = await loadJob(locals, params.universe, params.job);
+		const { conn, access, detail, userId } = await loadJob(locals, params.universe, params.job);
 		const t = messages(locals.locale).import.review.errors;
 		const data = await request.formData();
 		const proposalId = data.get('proposalId');
@@ -208,7 +220,7 @@ export const actions: Actions = {
 			// route forward: `notAdmittedFailure` carries what `widenRelationType` needs so
 			// the card can offer the GM's own consent to widen, in place of a dead end.
 			if (err instanceof RelationTypeNotAdmittedError) {
-				return notAdmittedFailure(locals.locale, proposalId, err);
+				return notAdmittedFailure(conn, access.universe.id, locals.locale, proposalId, err);
 			}
 			if (err instanceof ProposalNotFoundError || err instanceof ProposalAlreadyDecidedError) {
 				return fail(409, { error: err.message });
@@ -263,7 +275,8 @@ export const actions: Actions = {
 				}
 				throw err;
 			}
-			if (err.shipped) return notAdmittedFailure(locals.locale, proposalId, err);
+			if (err.shipped)
+				return notAdmittedFailure(conn, access.universe.id, locals.locale, proposalId, err);
 			try {
 				await widenRelationType(conn, access.universe.id, err.relationTypeId, {
 					...(err.addFrom ? { addFrom: [err.addFrom] } : {}),
@@ -277,7 +290,7 @@ export const actions: Actions = {
 					return fail(409, { error: t.relationTypeNotOwned });
 				}
 				if (widenErr instanceof RelationTypeNotAdmittedError) {
-					return notAdmittedFailure(locals.locale, proposalId, widenErr);
+					return notAdmittedFailure(conn, access.universe.id, locals.locale, proposalId, widenErr);
 				}
 				if (
 					widenErr instanceof ProposalNotFoundError ||

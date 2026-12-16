@@ -24,6 +24,7 @@ import {
 	testDb,
 	unique
 } from './helpers.js';
+import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
 
 describe('kept answers', () => {
 	let db: Db;
@@ -42,7 +43,7 @@ describe('kept answers', () => {
 			.insert(entity)
 			.values({
 				universeId: u.id,
-				type: 'character',
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
 				name: 'Aldric Vane',
 				slug: unique('aldric-vane'),
 				body: 'Aldric Vane keeps the Ledger honest by keeping it afraid.'

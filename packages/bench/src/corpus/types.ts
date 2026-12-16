@@ -13,7 +13,8 @@
  * review UI recognises the names.
  */
 
-/** Mirrors packages/db's entity_type enum. */
+/** The six kinds Canonry ships (packages/db's `SHIPPED_ENTITY_KINDS`). The corpus only ever
+ * uses shipped kinds: a world's own kinds are data in a universe, and no fixture has one. */
 export type WorldEntityType = 'character' | 'place' | 'faction' | 'item' | 'event' | 'session';
 
 /** SPEC.md §17: the product ships English and Italian, so the corpus does too. `mixed` is

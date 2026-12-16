@@ -17,6 +17,7 @@ import {
 } from '../src/index.js';
 import { entity } from '../src/schema/entity.js';
 import { insertHomebrewUniverse, unique, testDb } from './helpers.js';
+import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
 
 describe('supersede queries', () => {
 	let db: Db;
@@ -32,7 +33,7 @@ describe('supersede queries', () => {
 	async function insertEntity(universeId: string, name: string) {
 		const [row] = await db
 			.insert(entity)
-			.values({ universeId, type: 'place', name, slug: unique('place') })
+			.values({ universeId, kindId: SHIPPED_ENTITY_KIND_ID.place, name, slug: unique('place') })
 			.returning();
 		if (!row) throw new Error('entity insert returned no row');
 		return row;

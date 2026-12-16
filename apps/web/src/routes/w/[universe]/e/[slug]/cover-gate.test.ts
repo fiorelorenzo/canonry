@@ -25,6 +25,7 @@ import { entity, mediaAsset, universe, universeMember, user } from '@canonry/db/
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { coverSlot } from '#lib/components/media/cover-crop.ts';
 import { load as loadEntry } from './+page.server.js';
+import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 
 const DATABASE_URL =
 	process.env.TEST_DATABASE_URL ??
@@ -101,14 +102,14 @@ describe('the entry loader resolves the gate from a role', () => {
 			.values([
 				{
 					universeId: uni.id,
-					type: 'character',
+					kindId: SHIPPED_ENTITY_KIND_ID.character,
 					name: 'Nobody Painted Her Yet',
 					slug: unique('bare'),
 					body: 'An entry with no cover, which is the case the placeholder exists for.'
 				},
 				{
 					universeId: uni.id,
-					type: 'place',
+					kindId: SHIPPED_ENTITY_KIND_ID.place,
 					name: 'A Place With A Picture',
 					slug: unique('covered'),
 					body: 'An entry that already has a cover, so both roles get the band.'

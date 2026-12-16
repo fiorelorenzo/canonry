@@ -10,6 +10,7 @@ import { closeDb, createDb, type Db } from '@canonry/db';
 import { entity, revelation, universe, universeMember, user } from '@canonry/db/schema';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { load as loadEntry } from './+page.server.js';
+import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 
 const DATABASE_URL =
 	process.env.TEST_DATABASE_URL ??
@@ -61,21 +62,21 @@ describe('the entry loader carries when this entity was revealed (issue #530)', 
 			.values([
 				{
 					universeId: uni.id,
-					type: 'session',
+					kindId: SHIPPED_ENTITY_KIND_ID.session,
 					name: 'The Reveal Session',
 					slug: unique('session'),
 					body: 'The night this came up.'
 				},
 				{
 					universeId: uni.id,
-					type: 'character',
+					kindId: SHIPPED_ENTITY_KIND_ID.character,
 					name: 'Known To The Party',
 					slug: unique('revealed'),
 					body: 'This one has come up at the table.'
 				},
 				{
 					universeId: uni.id,
-					type: 'character',
+					kindId: SHIPPED_ENTITY_KIND_ID.character,
 					name: 'Still A Secret',
 					slug: unique('unrevealed'),
 					body: 'Nothing has come up about this one yet.'

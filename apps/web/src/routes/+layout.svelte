@@ -1,7 +1,10 @@
 <script lang="ts">
 	import './layout.css';
 	import AppShell from '#lib/components/shell/AppShell.svelte';
+	import { page } from '$app/state';
 	import { messages } from '#lib/i18n/index.ts';
+	import { KindCatalogue, kindViewsFromPageData } from '#lib/kinds.ts';
+	import { setKindCatalogue } from '#lib/kinds-context.ts';
 	import { applyThemePreferenceToDocument } from '#lib/theme.ts';
 	import type { Snippet } from 'svelte';
 	import type { LayoutData } from './$types';
@@ -9,6 +12,12 @@
 	let { children, data }: { children: Snippet; data: LayoutData } = $props();
 
 	const t = $derived(messages(data.locale));
+
+	// LOR-1230: a universe's layout puts its entity kinds on `page.data` (`kinds`), and this
+	// is the one place that turns them into the catalogue every component below reads -
+	// including the shell's palette, which sits above any universe route's own layout.
+	const kinds = $derived(new KindCatalogue(kindViewsFromPageData(page.data), data.locale));
+	setKindCatalogue(() => kinds);
 
 	// Keeps `<html lang>` correct after a client-side locale change (the settings
 	// language page and the auth pages' compact switcher both submit through

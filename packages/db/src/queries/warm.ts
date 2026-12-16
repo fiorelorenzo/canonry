@@ -8,7 +8,9 @@
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import { entity } from '../schema/entity.js';
-import type { EntityType, WarmArtifactKind } from '../schema/enums.js';
+import { entityKind } from '../schema/entity-kind.js';
+import type { WarmArtifactKind } from '../schema/enums.js';
+import type { EntityKindKey } from '../schema/entity-kind.js';
 import { relation, relationType } from '../schema/relation.js';
 import { revision } from '../schema/revision.js';
 import { sessionContext, warmArtifact } from '../schema/table.js';
@@ -244,7 +246,7 @@ export async function endSessionContext(
 // ---------------------------------------------------------------------------------------
 
 export interface PinnedNeighbor {
-	entity: { id: string; name: string; type: EntityType; slug: string };
+	entity: { id: string; name: string; type: EntityKindKey; slug: string };
 	hopDistance: number;
 	via: { relationLabel: string; entityId: string; entityName: string } | null;
 }
@@ -265,7 +267,7 @@ export async function pinnedNeighbors(
 	const rows = await db.execute<{
 		entity_id: string;
 		name: string;
-		type: EntityType;
+		type: EntityKindKey;
 		slug: string;
 		hop_distance: number;
 		relation_label: string | null;
@@ -292,12 +294,13 @@ export async function pinnedNeighbors(
 			order by entity_id, depth asc
 		)
 		select
-			e.id as entity_id, e.name, e.type, e.slug,
+			e.id as entity_id, e.name, k.key as type, e.slug,
 			nearest.depth as hop_distance,
 			case when r.from_entity_id = nearest.via_entity_id then rt.label else rt.inverse_label end as relation_label,
 			via.id as via_entity_id, via.name as via_entity_name
 		from nearest
 		join ${entity} e on e.id = nearest.entity_id
+		join ${entityKind} k on k.id = e.kind_id
 		left join ${relation} r on r.id = nearest.relation_id
 		left join ${relationType} rt on rt.id = r.relation_type_id
 		left join ${entity} via on via.id = nearest.via_entity_id
