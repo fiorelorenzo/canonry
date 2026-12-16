@@ -223,6 +223,77 @@ describe('/w/[universe]/relations: a GM proposes a predicate (LOR-1231)', () => 
 		expect(candidate?.relationVocab?.inverseLabel).toBe(label);
 	});
 
+	it('proposes a functional value predicate: one value per subject at any moment', async () => {
+		const label = unique('mood');
+		await propose(
+			fields(label, {
+				objectKind: 'literal',
+				valueType: 'text',
+				cardinality: 'many_to_one',
+				allowedTo: null,
+				inverseLabel: null,
+				functional: 'on'
+			})
+		);
+		const candidate = await pendingFor(label);
+		expect(candidate?.relationVocab?.characteristics).toMatchObject({
+			objectKind: 'literal',
+			functional: true,
+			symmetric: false
+		});
+	});
+
+	it('widens a value predicate\u2019s domain but answers a range with a 4xx, not a 500', async () => {
+		const [literal] = await db
+			.insert(relationType)
+			.values({
+				universeId,
+				label: unique('rank'),
+				inverseLabel: 'rank',
+				cardinality: 'many_to_one',
+				allowedFrom: ['character'],
+				allowedTo: [],
+				objectKind: 'literal',
+				valueType: 'text'
+			})
+			.returning();
+		const widen = (fields: Array<[string, string]>) =>
+			actions.widenRelationType!(
+				postEvent([['typeId', literal!.id], ...fields]) as Parameters<
+					NonNullable<typeof actions.widenRelationType>
+				>[0]
+			);
+		const refused = await widen([['addTo', 'place']]);
+		expect(isActionFailure(refused) && refused.status).toBe(400);
+		expect(failureError(refused)).toContain('no range');
+		expect(isActionFailure(await widen([['addFrom', 'faction']]))).toBe(false);
+	});
+
+	it('tells the GM, and writes nothing, when the label was taken between propose and accept', async () => {
+		const label = unique('taken');
+		await propose(fields(label));
+		const candidate = await pendingFor(label);
+		await db.insert(relationType).values({
+			universeId,
+			label,
+			inverseLabel: label,
+			cardinality: 'many_to_one',
+			allowedFrom: ['character'],
+			allowedTo: [],
+			objectKind: 'literal',
+			valueType: 'text'
+		});
+		const form = new FormData();
+		form.set('proposalId', candidate!.proposal.id);
+		const result = await inboxActions.accept!({
+			request: new Request('http://localhost/', { method: 'POST', body: form }),
+			params: { universe: universeSlug },
+			locals: { user: { id: ownerId }, locale: 'en' }
+		} as Parameters<NonNullable<typeof inboxActions.accept>>[0]);
+		expect(isActionFailure(result) && result.status).toBe(409);
+		expect(failureError(result)).toContain('Nothing was added');
+	});
+
 	it('refuses a contradiction with its reasons in the reader\u2019s language, and writes nothing', async () => {
 		const label = unique('allies');
 		const refusal = await propose(

@@ -115,7 +115,8 @@
 		transitive: flags.transitive,
 		functional: flags.functional,
 		temporal: flags.temporal,
-		inverse: inverseTarget ? 'other' : flags.symmetric ? 'self' : 'none'
+		inverse: inverseTarget ? 'other' : flags.symmetric ? 'self' : 'none',
+		inversePartner: inverseTarget ?? null
 	});
 	const violations = $derived(validatePredicate(shape, index));
 
@@ -133,7 +134,7 @@
 			// What only means something between two entries is cleared, not merely hidden, so it
 			// is not submitted.
 			to = [];
-			flags = { ...flags, symmetric: false, transitive: false, functional: false };
+			flags = { ...flags, symmetric: false, transitive: false };
 			inverseChoice = 'none';
 			if (!LITERAL_CARDINALITIES.includes(cardinality)) cardinality = 'many_to_one';
 		}
@@ -327,7 +328,7 @@
 				<fieldset class="flex flex-col gap-2">
 					<legend class="text-body font-medium text-ink">{p.traitsHeading}</legend>
 					{#each PREDICATE_FLAGS as flag (flag)}
-						{@const disabled = literal && flag !== 'temporal'}
+						{@const disabled = literal && (flag === 'symmetric' || flag === 'transitive')}
 						<label class="flex flex-col gap-0.5 text-body text-ink-2" class:opacity-60={disabled}>
 							<span class="flex items-center gap-1.5">
 								<input

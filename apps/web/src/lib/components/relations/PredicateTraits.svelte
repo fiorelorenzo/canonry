@@ -25,6 +25,9 @@
 		label: string;
 	} = $props();
 
+	// Each flag's meaning is a description its chip points at, so a keyboard or touch reader
+	// gets it too: a `title` alone is hover-only.
+	const uid = $props.id();
 	const flags = $derived(characteristicFlags(value));
 	/** The inverse chip is only worth showing for a pair: a symmetric predicate's inverse is
 	 * itself, which its own `symmetric` chip already says. */
@@ -51,7 +54,10 @@
 		{/if}
 		{#each flags as flag (flag)}
 			<li>
-				<Badge variant="secondary" title={t.flag[flag].hint}>{t.flag[flag].label}</Badge>
+				<Badge variant="secondary" title={t.flag[flag].hint} aria-describedby="{uid}-{flag}">
+					{t.flag[flag].label}
+				</Badge>
+				<span id="{uid}-{flag}" class="sr-only">{t.flag[flag].hint}</span>
 			</li>
 		{/each}
 		{#if pairedLabel}

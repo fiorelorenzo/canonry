@@ -64,13 +64,14 @@ export type PredicateViolationCode =
 	| 'literalCardinality'
 	| 'literalSymmetric'
 	| 'literalTransitive'
-	| 'literalFunctional'
 	| 'literalInverse'
 	| 'symmetricInverseOther'
 	| 'symmetricCardinality'
 	| 'symmetricEnds'
 	| 'functionalCardinality'
-	| 'transitiveEnds';
+	| 'transitiveEnds'
+	| 'inverseEnds'
+	| 'inverseCardinality';
 
 /**
  * Issue #158: every way a handle can be refused, which is what `settings.account.handleError`
@@ -1470,6 +1471,8 @@ export interface Messages {
 			 * Nothing was written in either case. */
 			predicateInvalid: string;
 			predicateInverseGone: string;
+			/** The label was taken between the proposal and its accept. */
+			predicateLabelTaken: string;
 		};
 	};
 
@@ -2688,6 +2691,8 @@ export interface Messages {
 				submit: string;
 				noChangeError: string;
 				notOwnedError: string;
+				/** LOR-1231: a predicate that holds a value has no range to widen. */
+				literalRangeError: string;
 			};
 			/** Issue #648: the shipped half of `resolveAdmissionGap`, taken by hand. A
 			 * shipped row cannot be widened at all (decision L1: a shipped key is API

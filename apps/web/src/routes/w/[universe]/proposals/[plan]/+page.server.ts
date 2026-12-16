@@ -10,6 +10,7 @@ import {
 	priceOf,
 	RelationTypeInvalidError,
 	RelationTypeInverseUnavailableError,
+	RelationTypeLabelConflictError,
 	universeAccessBySlug
 } from '@canonry/db';
 import { generatePlanDiffs, AiDisabledError } from '@canonry/copilot';
@@ -206,6 +207,9 @@ export const actions: Actions = {
 			}
 			if (err instanceof RelationTypeInverseUnavailableError) {
 				return fail(409, { error: messages(locals.locale).proposals.errors.predicateInverseGone });
+			}
+			if (err instanceof RelationTypeLabelConflictError) {
+				return fail(409, { error: messages(locals.locale).proposals.errors.predicateLabelTaken });
 			}
 			throw err;
 		}

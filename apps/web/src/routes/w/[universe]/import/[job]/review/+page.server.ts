@@ -26,6 +26,7 @@ import {
 	missingEntitySourceRefsForJob,
 	universeAccessBySlug,
 	widenRelationType,
+	RelationTypeLabelConflictError,
 	RelationTypeNotAdmittedError,
 	RelationTypeNotOwnedError,
 	type Db
@@ -224,6 +225,10 @@ export const actions: Actions = {
 			}
 			if (err instanceof ProposalNotFoundError || err instanceof ProposalAlreadyDecidedError) {
 				return fail(409, { error: err.message });
+			}
+			// LOR-1231: a vocabulary question whose label a literal predicate took meanwhile.
+			if (err instanceof RelationTypeLabelConflictError) {
+				return fail(409, { error: messages(locals.locale).proposals.errors.predicateLabelTaken });
 			}
 			throw err;
 		}

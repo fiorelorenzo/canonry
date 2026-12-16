@@ -1197,6 +1197,8 @@ export const it: Messages = {
 			notRejected: 'Questa proposta non è stata rifiutata.',
 			predicateInvalid:
 				'Questo predicato non è più compatibile con il catalogo (un tipo che nomina è cambiato). Non è stato aggiunto nulla: riscrivilo.',
+			predicateLabelTaken:
+				'Nel frattempo l\u2019universo ha ottenuto un predicato con questa etichetta. Non è stato aggiunto nulla: riscrivilo con un\u2019altra etichetta.',
 			predicateInverseGone:
 				"Il predicato di cui questo doveva essere l'inverso non c'è più o nel frattempo ha già un inverso. Non è stato aggiunto nulla: riscrivilo."
 		}
@@ -2408,7 +2410,8 @@ export const it: Messages = {
 				addOption: (typeLabel) => `Aggiungi ${typeLabel}`,
 				submit: 'Amplia',
 				noChangeError: 'Seleziona almeno un tipo di entità da aggiungere.',
-				notOwnedError: 'Solo un tipo creato da questo universo può essere ampliato.'
+				notOwnedError: 'Solo un tipo creato da questo universo può essere ampliato.',
+				literalRangeError: 'Un predicato che contiene un valore non ha un codominio da ampliare.'
 			},
 			fork: {
 				trigger: 'Aggiungi la tua versione',
@@ -2539,14 +2542,17 @@ export const it: Messages = {
 						'Un valore è tenuto da un soggetto o da più soggetti, non il contrario.',
 					literalSymmetric: 'Un valore non può essere simmetrico.',
 					literalTransitive: 'Un valore non può essere transitivo.',
-					literalFunctional: 'Funzionale vale per i predicati che puntano a una voce.',
 					literalInverse: 'Un valore non ha un inverso.',
 					symmetricInverseOther: 'Un predicato simmetrico è il proprio inverso, non un altro.',
 					symmetricCardinality: 'Un predicato simmetrico è uno a uno o molti a molti.',
 					symmetricEnds: 'Un predicato simmetrico ha gli stessi tipi ai due capi.',
 					functionalCardinality: 'Un predicato funzionale è uno a uno o molti a uno.',
 					transitiveEnds:
-						'Un predicato transitivo ha bisogno di un tipo presente sia nel dominio sia nel codominio.'
+						'Un predicato transitivo ha bisogno di un tipo presente sia nel dominio sia nel codominio.',
+					inverseEnds:
+						'Un inverso scambia i due capi: il suo dominio è il codominio di questo predicato e il suo codominio è il dominio.',
+					inverseCardinality:
+						'Un inverso inverte la cardinalità: uno a molti diventa molti a uno, le altre due restano uguali.'
 				},
 				labelRequiredError: "L'etichetta non può essere vuota.",
 				inverseLabelRequiredError: "L'etichetta inversa non può essere vuota.",

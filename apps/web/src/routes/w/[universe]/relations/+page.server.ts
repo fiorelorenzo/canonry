@@ -36,6 +36,7 @@ import {
 	RelationTypeInvalidError,
 	RelationTypeInverseUnavailableError,
 	RelationTypeLabelConflictError,
+	RelationTypeLiteralRangeError,
 	RelationTypeNotMergeableError,
 	RelationTypeNotOwnedError,
 	RelationTypeNotShippedError,
@@ -269,6 +270,10 @@ export const actions: Actions = {
 		} catch (err) {
 			if (err instanceof RelationTypeNotOwnedError) {
 				return fail(403, { action: 'widen' as const, typeId, error: t.widen.notOwnedError });
+			}
+			// The dialog offers no range for a value, so this is a stale page or a hand-built post.
+			if (err instanceof RelationTypeLiteralRangeError) {
+				return fail(400, { action: 'widen' as const, typeId, error: t.widen.literalRangeError });
 			}
 			throw err;
 		}

@@ -1151,6 +1151,8 @@ export const en: Messages = {
 			notRejected: 'This proposal is not rejected.',
 			predicateInvalid:
 				'This predicate no longer fits the catalogue (a kind it names has changed). Nothing was added: write it again.',
+			predicateLabelTaken:
+				'The universe got a predicate with that label while this was waiting. Nothing was added: write it again under another label.',
 			predicateInverseGone:
 				'The predicate this one was to be the inverse of has gone or been paired meanwhile. Nothing was added: write it again.'
 		}
@@ -2334,7 +2336,8 @@ export const en: Messages = {
 				addOption: (typeLabel) => `Add ${typeLabel}`,
 				submit: 'Widen',
 				noChangeError: 'Check at least one entity type to add.',
-				notOwnedError: 'Only a type this universe created can be widened.'
+				notOwnedError: 'Only a type this universe created can be widened.',
+				literalRangeError: 'A predicate that holds a value has no range to widen.'
 			},
 			fork: {
 				trigger: 'Add your own version',
@@ -2463,14 +2466,17 @@ export const en: Messages = {
 						'A value is held by one subject or by several, not the other way round.',
 					literalSymmetric: 'A value cannot be symmetric.',
 					literalTransitive: 'A value cannot be transitive.',
-					literalFunctional: 'Functional applies to predicates that point at an entry.',
 					literalInverse: 'A value has no inverse.',
 					symmetricInverseOther: 'A symmetric predicate is its own inverse, not another one.',
 					symmetricCardinality: 'A symmetric predicate is one to one or many to many.',
 					symmetricEnds: 'A symmetric predicate has the same kinds at both ends.',
 					functionalCardinality: 'A functional predicate is one to one or many to one.',
 					transitiveEnds:
-						'A transitive predicate needs a kind that is in both its domain and its range.'
+						'A transitive predicate needs a kind that is in both its domain and its range.',
+					inverseEnds:
+						'An inverse swaps the two ends: its domain is this predicate\u2019s range, and its range is this predicate\u2019s domain.',
+					inverseCardinality:
+						'An inverse reverses the cardinality: one to many is many to one, and the other two stay as they are.'
 				},
 				labelRequiredError: 'The label cannot be empty.',
 				inverseLabelRequiredError: 'The inverse label cannot be empty.',
