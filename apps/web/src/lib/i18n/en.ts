@@ -905,7 +905,8 @@ export const en: Messages = {
 				complete: 'completing an entry',
 				audit: 'an audit pass',
 				import: 'an import',
-				table: 'table mode'
+				table: 'table mode',
+				manual: 'a predicate you wrote'
 			};
 			return labels[trigger] ?? trigger;
 		},
@@ -952,7 +953,8 @@ export const en: Messages = {
 			},
 			chargedElsewhere: {
 				table: 'This quick action has already spent its credits.',
-				import: 'This import has already spent its credits, one charge per document.'
+				import: 'This import has already spent its credits, one charge per document.',
+				manual: 'Nothing was charged: you wrote this predicate yourself.'
 			},
 			toGenerate: (count, perDiffCreditsFormatted) => ({
 				prefix: `${count} \u00d7 ${perDiffCreditsFormatted} cr = `,
@@ -1063,6 +1065,8 @@ export const en: Messages = {
 			newType: (label, inverseLabel, cardinality) =>
 				`Creates "${label}" / "${inverseLabel}", ${cardinality}`,
 			newAdmits: (pairs) => `Would admit ${pairs}.`,
+			writtenByYou: 'You wrote this predicate. It is not in the catalogue until you accept it.',
+			yourReason: 'Your reason',
 			waitingCount: (count) => `${count} relation${count === 1 ? '' : 's'} waiting on this`,
 			unblocks: (count) => `unblocks ${count} relation${count === 1 ? '' : 's'}`,
 			cardinalityLabel: (cardinality) => {
@@ -1145,7 +1149,11 @@ export const en: Messages = {
 			unknownAction: 'Unknown decision.',
 			viewerCannotDecide: 'Read-only access cannot decide a proposal.',
 			missingRejectReason: 'That reject reason is missing.',
-			notRejected: 'This proposal is not rejected.'
+			notRejected: 'This proposal is not rejected.',
+			predicateInvalid:
+				'This predicate no longer fits the catalogue (a kind it names has changed). Nothing was added: write it again.',
+			predicateInverseGone:
+				'The predicate this one was to be the inverse of has gone or been paired meanwhile. Nothing was added: write it again.'
 		}
 	},
 
@@ -2385,6 +2393,94 @@ export const en: Messages = {
 					if (count === 0) return `Merged into "${intoLabel}".`;
 					return `Moved ${count} ${form === 'one' ? 'relation' : 'relations'} into "${intoLabel}".`;
 				}
+			},
+			predicate: {
+				newTrigger: 'New predicate',
+				traitsColumn: 'Characteristics',
+				traitsLabel: (label) => `Characteristics of ${label}`,
+				noTraits: 'None',
+				flag: {
+					symmetric: {
+						label: 'Symmetric',
+						hint: 'If A is related to B, B is related to A the same way. Its own inverse.'
+					},
+					transitive: {
+						label: 'Transitive',
+						hint: 'If A is related to B and B to C, then A is related to C.'
+					},
+					functional: {
+						label: 'Functional',
+						hint: 'A subject has one value at a time.'
+					},
+					temporal: {
+						label: 'Temporal',
+						hint: 'A claim of it holds from one session to another.'
+					}
+				},
+				inverseSelf: 'Its own inverse',
+				inverseOther: (label) => `Inverse of "${label}"`,
+				inverseOtherUnnamed: 'Has an inverse of its own',
+				literalChip: (valueTypeLabel) => `Holds a ${valueTypeLabel}`,
+				valueType: { text: 'text', number: 'number', boolean: 'yes/no value' },
+				literalSummary: (valueTypeLabel, from, cardinality) => {
+					const base = `Holds a ${valueTypeLabel} for ${from}`;
+					return cardinality ? `${base}, ${cardinality}.` : `${base}.`;
+				},
+				dialogTitle: 'Propose a predicate',
+				dialogDescription:
+					'A predicate is a relation type with characteristics. It goes to your proposals first and joins the catalogue when you accept it. Characteristics are recorded and checked here; nothing reasons over them yet.',
+				labelField: 'Label',
+				inverseLabelField: 'Inverse label',
+				inverseLabelSameHint:
+					'A symmetric predicate reads the same both ways, so it keeps its label.',
+				cardinalityField: 'How many',
+				objectHeading: 'What it points at',
+				objectEntity: 'Another entry',
+				objectLiteral: 'A value (such as a status or a title)',
+				valueTypeField: 'Type of value',
+				domainHeading: 'Domain: who it applies to',
+				domainHint: 'A kind includes the kinds below it: a place includes a tavern.',
+				rangeHeading: 'Range: what it can point at',
+				rangeHint: 'Same rule as the domain.',
+				rangeLiteralNone: 'A value has no range of kinds.',
+				traitsHeading: 'Characteristics',
+				inverseField: 'Inverse predicate',
+				inverseNone: 'None, the inverse label is only wording',
+				inverseSymmetricNote: 'A symmetric predicate is its own inverse.',
+				whyField: 'Why this predicate',
+				whyHint: 'Shown on the proposal, as its evidence.',
+				submit: 'Propose',
+				proposedNotice: (label) =>
+					`"${label}" is waiting in your proposals. It joins the catalogue when you accept it.`,
+				openInbox: 'Open proposals',
+				violation: {
+					domainEmpty: 'Choose at least one kind it applies to.',
+					rangeEmpty: 'Choose at least one kind it can point at.',
+					unknownKind: 'A chosen kind is not in this universe.',
+					literalNeedsValueType: 'Choose the type of value.',
+					entityHasValueType: 'A predicate that points at an entry has no type of value.',
+					literalHasRange: 'A value has no range of kinds.',
+					literalCardinality:
+						'A value is held by one subject or by several, not the other way round.',
+					literalSymmetric: 'A value cannot be symmetric.',
+					literalTransitive: 'A value cannot be transitive.',
+					literalFunctional: 'Functional applies to predicates that point at an entry.',
+					literalInverse: 'A value has no inverse.',
+					symmetricInverseOther: 'A symmetric predicate is its own inverse, not another one.',
+					symmetricCardinality: 'A symmetric predicate is one to one or many to many.',
+					symmetricEnds: 'A symmetric predicate has the same kinds at both ends.',
+					functionalCardinality: 'A functional predicate is one to one or many to one.',
+					transitiveEnds:
+						'A transitive predicate needs a kind that is in both its domain and its range.'
+				},
+				labelRequiredError: 'The label cannot be empty.',
+				inverseLabelRequiredError: 'The inverse label cannot be empty.',
+				conflictError: 'This universe already has a predicate with that label.',
+				pendingError: 'A proposal for a predicate with that label is already waiting.',
+				inverseUnavailableError:
+					'That predicate cannot be paired: it has to be one of this universe\u2019s own, point at an entry, and have no inverse yet.',
+				whyRequiredError: 'Say why this predicate is needed.',
+				notAllowedError: 'That combination of characteristics is not allowed.'
 			},
 			viewerForbiddenError: 'Viewers cannot change the relation catalogue.'
 		},

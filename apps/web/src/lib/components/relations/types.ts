@@ -49,7 +49,17 @@ export interface TranslateActionResult {
 	error?: string;
 }
 
+/** LOR-1231: `proposeRelationType`'s result. Success carries the label the proposal was
+ * written under, which is all the catalogue needs to say that nothing is in it yet; a refusal
+ * carries one sentence, and the contradictions by code when that is what it was. */
+export interface ProposeActionResult {
+	action: 'propose';
+	error?: string;
+	proposedLabel?: string;
+}
+
 export type RelationCatalogueFormResult =
+	| ProposeActionResult
 	| RenameActionResult
 	| WidenActionResult
 	| ForkActionResult

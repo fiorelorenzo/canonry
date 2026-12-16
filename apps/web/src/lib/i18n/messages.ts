@@ -45,7 +45,32 @@ export type DetectedNotice = 'printed-notebook' | 'printed-many-sections' | 'one
  * chosen.
  */
 export type PlanSpentTrigger = 'audit' | 'complete' | 'ask';
-export type PlanChargedElsewhereTrigger = 'table' | 'import';
+export type PlanChargedElsewhereTrigger = 'table' | 'import' | 'manual';
+
+/**
+ * LOR-1231: the ways a predicate can contradict itself, one sentence each in
+ * `universe.relations.predicate.violation`. Declared here for the reason the two triggers above
+ * are: this file describes copy. `@canonry/db`'s `PredicateViolation` is the source of truth, and
+ * the form indexes `violation[code]` with it, so a code added there fails to compile until it has
+ * its sentence.
+ */
+export type PredicateViolationCode =
+	| 'domainEmpty'
+	| 'rangeEmpty'
+	| 'unknownKind'
+	| 'literalNeedsValueType'
+	| 'entityHasValueType'
+	| 'literalHasRange'
+	| 'literalCardinality'
+	| 'literalSymmetric'
+	| 'literalTransitive'
+	| 'literalFunctional'
+	| 'literalInverse'
+	| 'symmetricInverseOther'
+	| 'symmetricCardinality'
+	| 'symmetricEnds'
+	| 'functionalCardinality'
+	| 'transitiveEnds';
 
 /**
  * Issue #158: every way a handle can be refused, which is what `settings.account.handleError`
@@ -1339,6 +1364,11 @@ export interface Messages {
 			 * `relation_type_new`'s own admits sentence, worded as a future state since
 			 * the type does not exist until this proposal is accepted. */
 			newAdmits: (pairs: string) => string;
+			/** LOR-1231: a predicate a GM wrote on the relations page has no waiting relation
+			 * and no sentence to quote, so its evidence is who wrote it and why. `yourReason`
+			 * frames the GM's own words; both only render for `origin === 'gm'`. */
+			writtenByYou: string;
+			yourReason: string;
 			waitingCount: (count: number) => string;
 			/** Issue #638: what accepting this question buys, on the card's own summary line
 			 * rather than only as the heading over the waiting list further down. A first
@@ -1436,6 +1466,10 @@ export interface Messages {
 			viewerCannotDecide: string;
 			missingRejectReason: string;
 			notRejected: string;
+			/** LOR-1231: accepting a predicate the world has moved under since it was proposed.
+			 * Nothing was written in either case. */
+			predicateInvalid: string;
+			predicateInverseGone: string;
 		};
 	};
 
@@ -2706,6 +2740,68 @@ export interface Messages {
 				needsTwoTypesNotice: string;
 				submit: string;
 				movedToast: (count: number, intoLabel: string) => string;
+			};
+			/** LOR-1231: what a predicate is, beyond its words. The characteristics a GM can
+			 * set (symmetric, transitive, functional, temporal), what its object is (an entry,
+			 * or a value of some type), and the form that proposes one. A predicate is stored
+			 * and shown here; nothing reasons over it yet, which is what `flag.*.hint` says in
+			 * words that do not promise otherwise. */
+			predicate: {
+				newTrigger: string;
+				/** The catalogue column that lists a row's characteristics. */
+				traitsColumn: string;
+				/** The accessible name of the list of chips in a row. */
+				traitsLabel: (label: string) => string;
+				noTraits: string;
+				flag: Record<
+					'symmetric' | 'transitive' | 'functional' | 'temporal',
+					{ label: string; hint: string }
+				>;
+				inverseSelf: string;
+				inverseOther: (label: string) => string;
+				inverseOtherUnnamed: string;
+				literalChip: (valueTypeLabel: string) => string;
+				valueType: Record<'text' | 'number' | 'boolean', string>;
+				/** One row's prose for a literal predicate, which has a value where an entity
+				 * predicate has a range: "Holds a text value for a character, one to a subject." */
+				literalSummary: (
+					valueTypeLabel: string,
+					from: string,
+					cardinality: string | null
+				) => string;
+				dialogTitle: string;
+				dialogDescription: string;
+				labelField: string;
+				inverseLabelField: string;
+				inverseLabelSameHint: string;
+				cardinalityField: string;
+				objectHeading: string;
+				objectEntity: string;
+				objectLiteral: string;
+				valueTypeField: string;
+				domainHeading: string;
+				domainHint: string;
+				rangeHeading: string;
+				rangeHint: string;
+				rangeLiteralNone: string;
+				traitsHeading: string;
+				inverseField: string;
+				inverseNone: string;
+				inverseSymmetricNote: string;
+				whyField: string;
+				whyHint: string;
+				submit: string;
+				/** Shown after a proposal is written: nothing is in the catalogue yet. */
+				proposedNotice: (label: string) => string;
+				openInbox: string;
+				violation: Record<PredicateViolationCode, string>;
+				labelRequiredError: string;
+				inverseLabelRequiredError: string;
+				conflictError: string;
+				pendingError: string;
+				inverseUnavailableError: string;
+				whyRequiredError: string;
+				notAllowedError: string;
 			};
 			viewerForbiddenError: string;
 		};

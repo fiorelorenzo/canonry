@@ -32,13 +32,23 @@ import {
 	widenRelationType,
 	forkShippedRelationType,
 	listRelationTypesForUniverse,
+	proposeGmRelationType,
+	RelationTypeInvalidError,
+	RelationTypeInverseUnavailableError,
 	RelationTypeLabelConflictError,
+	RelationTypeNotMergeableError,
 	RelationTypeNotOwnedError,
 	RelationTypeNotShippedError,
+	RelationTypeProposalPendingError,
 	universeAccessBySlug,
 	type Db,
 	type UniverseAccess
 } from '@canonry/db';
+import type {
+	PredicateObjectKind,
+	PredicateValueType,
+	RelationCardinality
+} from '@canonry/db/schema';
 import { kindCatalogueFor } from '#lib/server/kinds.ts';
 import type { KindCatalogue } from '#lib/kinds.ts';
 import { LOCALES, messages, type Locale } from '#lib/i18n/index.ts';
@@ -101,7 +111,89 @@ export const load: PageServerLoad = async ({ params, url, locals }) => {
 	};
 };
 
+const CARDINALITIES: readonly RelationCardinality[] = [
+	'one_to_one',
+	'one_to_many',
+	'many_to_one',
+	'many_to_many'
+];
+const VALUE_TYPES: readonly PredicateValueType[] = ['text', 'number', 'boolean'];
+const OBJECT_KINDS: readonly PredicateObjectKind[] = ['entity', 'literal'];
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function oneOf<T extends string>(
+	options: readonly T[],
+	value: FormDataEntryValue | null
+): T | null {
+	return typeof value === 'string' ? (options.find((option) => option === value) ?? null) : null;
+}
+
 export const actions: Actions = {
+	/** LOR-1231: a GM writes a predicate. It is a pending proposal in the same queue the import's
+	 * vocabulary questions land in, so nothing joins the catalogue until it is accepted there;
+	 * that is the guardrail-1 half. The guardrail-3 half is `why`, which is required and is the
+	 * card's evidence. Everything below is parsed, not trusted: the same `validatePredicate` the
+	 * form ran, and the accept path, runs again inside `proposeGmRelationType`, and the database
+	 * is under both. */
+	proposeRelationType: async ({ request, params, locals }) => {
+		if (!locals.user) error(404, `No universe named "${params.universe}"`);
+		const conn = db();
+		const access = await requireManager(conn, params.universe, locals.user.id, locals.locale);
+		const t = messages(locals.locale).universe.relations;
+
+		const form = await request.formData();
+		const label = String(form.get('label') ?? '').trim();
+		const why = String(form.get('why') ?? '').trim();
+		const symmetric = form.get('symmetric') === 'on';
+		const objectKind = oneOf(OBJECT_KINDS, form.get('objectKind')) ?? 'entity';
+		const cardinality = oneOf(CARDINALITIES, form.get('cardinality'));
+		const valueType = oneOf(VALUE_TYPES, form.get('valueType'));
+		const inverseChoice = String(form.get('inverseOfTypeId') ?? '');
+		const refuse = (message: string, status = 400) =>
+			fail(status, { action: 'propose' as const, error: message });
+		if (label.length === 0) return refuse(t.predicate.labelRequiredError);
+		if (why.length === 0) return refuse(t.predicate.whyRequiredError);
+		if (!cardinality) return refuse(t.predicate.notAllowedError);
+		// A symmetric predicate and a value read the same both ways, so they keep the label.
+		const inverseLabel =
+			symmetric || objectKind === 'literal' ? label : String(form.get('inverseLabel') ?? '').trim();
+		if (inverseLabel.length === 0) return refuse(t.predicate.inverseLabelRequiredError);
+
+		try {
+			await proposeGmRelationType(conn, {
+				universeId: access.universe.id,
+				userId: locals.user.id,
+				locale: locals.locale,
+				label,
+				inverseLabel,
+				cardinality,
+				objectKind,
+				valueType: objectKind === 'literal' ? valueType : null,
+				allowedFrom: form.getAll('allowedFrom').filter((v): v is string => typeof v === 'string'),
+				allowedTo: form.getAll('allowedTo').filter((v): v is string => typeof v === 'string'),
+				symmetric,
+				transitive: form.get('transitive') === 'on',
+				functional: form.get('functional') === 'on',
+				temporal: form.get('temporal') === 'on',
+				inverseOfTypeId: UUID.test(inverseChoice) ? inverseChoice : null,
+				why
+			});
+		} catch (err) {
+			if (err instanceof RelationTypeInvalidError) {
+				return refuse(err.violations.map((code) => t.predicate.violation[code]).join(' '));
+			}
+			if (err instanceof RelationTypeLabelConflictError)
+				return refuse(t.predicate.conflictError, 409);
+			if (err instanceof RelationTypeProposalPendingError)
+				return refuse(t.predicate.pendingError, 409);
+			if (err instanceof RelationTypeInverseUnavailableError) {
+				return refuse(t.predicate.inverseUnavailableError, 409);
+			}
+			throw err;
+		}
+		return { action: 'propose' as const, proposedLabel: label };
+	},
+
 	renameRelationType: async ({ request, params, locals }) => {
 		if (!locals.user) error(404, `No universe named "${params.universe}"`);
 		const conn = db();
@@ -268,6 +360,11 @@ export const actions: Actions = {
 		} catch (err) {
 			if (err instanceof RelationTypeNotOwnedError) {
 				return fail(403, { action: 'merge' as const, error: t.merge.notOwnedError });
+			}
+			// The form lists only predicates that point at an entry, so this is a stale page or a
+			// hand-built request; the answer is the same sentence as picking the same type twice.
+			if (err instanceof RelationTypeNotMergeableError) {
+				return fail(400, { action: 'merge' as const, error: t.merge.sameTypeError });
 			}
 			throw err;
 		}

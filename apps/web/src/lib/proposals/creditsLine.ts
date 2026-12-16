@@ -25,8 +25,9 @@
  *   candidates are written already drafted and already paid for: an audit flag, a
  *   completion, an Ask draft. The figure is money already gone, and it falls as the GM
  *   settles what is open.
- * - `chargedElsewhere` is the two triggers priced per something other than a candidate (a
- *   document for an import, the action itself in table mode), so a plan's stored figure is
+ * - `chargedElsewhere` is the triggers priced per something other than a candidate (a
+ *   document for an import, the action itself in table mode, nothing at all for a predicate a
+ *   GM wrote by hand), so a plan's stored figure is
  *   zero by construction and no number on this line would be true. One sentence, no
  *   figure - never a bold zero.
  */
@@ -44,5 +45,6 @@ export const PLAN_CREDITS_LINE: Record<ProposalTrigger, PlanCreditsLine> = {
 	complete: { kind: 'spent', trigger: 'complete' },
 	ask: { kind: 'spent', trigger: 'ask' },
 	table: { kind: 'chargedElsewhere', trigger: 'table' },
-	import: { kind: 'chargedElsewhere', trigger: 'import' }
+	import: { kind: 'chargedElsewhere', trigger: 'import' },
+	manual: { kind: 'chargedElsewhere', trigger: 'manual' }
 };

@@ -20,6 +20,7 @@ import {
 	isNull,
 	sql,
 	acceptProposal,
+	acceptRelationTypeProposal,
 	rejectProposal,
 	undoAcceptedProposal as undoAcceptedProposalRow,
 	entityDeletedByUndo,
@@ -66,6 +67,7 @@ import { acceptAnyImportProposal, type AcceptImportProposalInput } from '@canonr
 import { semanticDiff } from '@canonry/copilot';
 import { deleteEntityLoreChunks, resolveOwnCanonCollection } from '@canonry/indexing';
 import { vectorClient } from '#lib/server/copilot.ts';
+import { characteristicsOfRow, type PredicateCharacteristics } from '#lib/predicates.ts';
 import {
 	normalizeEvidence,
 	type EvidenceCaveat,
@@ -377,6 +379,12 @@ export async function acceptAnyProposalForUniverse(
 ): Promise<ProposalRow> {
 	const row = await getProposal(db, proposalId);
 	if (!row || row.universeId !== universeId) throw new ProposalNotFoundError(proposalId);
+	// A vocabulary proposal has one accept whatever wrote it: an import's question, or a
+	// predicate a GM wrote on the relations page (LOR-1231), which has no import job at all.
+	if (isRelationTypeProposalKind(row.kind)) {
+		const accepted = await acceptRelationTypeProposal(db, { proposalId, decidedBy: userId });
+		return accepted.proposal;
+	}
 	const plan = row.planId ? await getProposalPlan(db, row.planId) : null;
 	if (plan?.importJobId) {
 		const [job] = await db
@@ -455,6 +463,10 @@ export interface RelationVocabCandidate {
 	cardinality: RelationCardinality | null;
 	allowedFrom: EntityKindKey[];
 	allowedTo: EntityKindKey[];
+	/** LOR-1231: what the predicate is, for `relation_type_new` read off the patch (absent
+	 * fields are the defaults an import's question has always created), for reuse and widen off
+	 * the existing row. */
+	characteristics: PredicateCharacteristics;
 	proposedLabel: string | null;
 	addFrom: EntityKindKey | null;
 	addTo: EntityKindKey | null;
@@ -671,6 +683,20 @@ function relationVocabFor(
 			cardinality: patch.cardinality,
 			allowedFrom: patch.allowedFrom,
 			allowedTo: patch.allowedTo,
+			characteristics: {
+				objectKind: patch.objectKind ?? 'entity',
+				valueType: patch.valueType ?? null,
+				symmetric: patch.symmetric ?? false,
+				transitive: patch.transitive ?? false,
+				functional: patch.functional ?? false,
+				temporal: patch.temporal ?? false,
+				inverse: patch.symmetric
+					? { kind: 'self' }
+					: patch.inverseOfTypeId
+						? { kind: 'other', label: patch.inverseOfLabel ?? null }
+						: null,
+				origin: patch.origin === 'gm' ? 'gm' : 'import'
+			},
 			proposedLabel: null,
 			addFrom: null,
 			addTo: null,
@@ -685,6 +711,18 @@ function relationVocabFor(
 	const cardinality = existingTypeRow?.cardinality ?? null;
 	const allowedFrom = existingTypeRow?.allowedFrom ?? [];
 	const allowedTo = existingTypeRow?.allowedTo ?? [];
+	const characteristics: PredicateCharacteristics = existingTypeRow
+		? { ...characteristicsOfRow(existingTypeRow, null), origin: 'import' }
+		: {
+				objectKind: 'entity',
+				valueType: null,
+				symmetric: false,
+				transitive: false,
+				functional: false,
+				temporal: false,
+				inverse: null,
+				origin: 'import'
+			};
 
 	if (patch.kind === 'relation_type_reuse') {
 		return {
@@ -695,6 +733,7 @@ function relationVocabFor(
 			cardinality,
 			allowedFrom,
 			allowedTo,
+			characteristics,
 			proposedLabel: patch.proposedLabel,
 			addFrom: null,
 			addTo: null,
@@ -725,6 +764,7 @@ function relationVocabFor(
 		cardinality,
 		allowedFrom,
 		allowedTo,
+		characteristics,
 		proposedLabel: null,
 		addFrom: patch.addFrom ?? fallbackFrom,
 		addTo: patch.addTo ?? fallbackTo,
@@ -763,6 +803,7 @@ export interface DiffCandidateRelationVocab {
 	cardinality: RelationCardinality | null;
 	allowedFrom: EntityKindKey[];
 	allowedTo: EntityKindKey[];
+	characteristics: PredicateCharacteristics;
 	proposedLabel: string | null;
 	addFrom: EntityKindKey | null;
 	addTo: EntityKindKey | null;
@@ -846,6 +887,7 @@ export function enrichCandidate(candidate: ProposalCandidate): DiffCandidate {
 				cardinality: candidate.relationVocab.cardinality,
 				allowedFrom: candidate.relationVocab.allowedFrom,
 				allowedTo: candidate.relationVocab.allowedTo,
+				characteristics: candidate.relationVocab.characteristics,
 				proposedLabel: candidate.relationVocab.proposedLabel,
 				addFrom: candidate.relationVocab.addFrom,
 				addTo: candidate.relationVocab.addTo,

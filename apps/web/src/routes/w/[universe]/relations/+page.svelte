@@ -30,6 +30,7 @@
 >
 	<div class="mt-8">
 		<RelationCatalogue
+			universeSlug={data.universeSlug}
 			types={data.types}
 			{t}
 			{relationTypeLabel}

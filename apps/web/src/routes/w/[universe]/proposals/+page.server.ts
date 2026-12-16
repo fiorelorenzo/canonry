@@ -15,7 +15,13 @@
  * the split - they write nothing about a proposal's origin.
  */
 import { error, fail } from '@sveltejs/kit';
-import { priceOf, universeAccessBySlug } from '@canonry/db';
+import {
+	priceOf,
+	RelationTypeInvalidError,
+	RelationTypeInverseUnavailableError,
+	universeAccessBySlug
+} from '@canonry/db';
+import { messages } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
 import { scheduleIndexAfterAccept } from '#lib/server/jobs/index.ts';
 import {
@@ -116,6 +122,14 @@ export const actions: Actions = {
 				err instanceof ProposalCannotBeAcceptedError
 			) {
 				return fail(409, { error: err.message });
+			}
+			// LOR-1231: a predicate the world has moved under since it was proposed (a kind
+			// removed, the predicate it was to pair with taken). Nothing was written.
+			if (err instanceof RelationTypeInvalidError) {
+				return fail(409, { error: messages(locals.locale).proposals.errors.predicateInvalid });
+			}
+			if (err instanceof RelationTypeInverseUnavailableError) {
+				return fail(409, { error: messages(locals.locale).proposals.errors.predicateInverseGone });
 			}
 			throw err;
 		}

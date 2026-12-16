@@ -924,7 +924,8 @@ export const it: Messages = {
 				complete: 'un completamento',
 				audit: 'un controllo',
 				import: "un'importazione",
-				table: 'la modalità tavolo'
+				table: 'la modalità tavolo',
+				manual: 'un predicato che hai scritto'
 			};
 			return labels[trigger] ?? trigger;
 		},
@@ -975,7 +976,8 @@ export const it: Messages = {
 			},
 			chargedElsewhere: {
 				table: 'Questa azione rapida ha già speso i suoi crediti.',
-				import: 'Questa importazione ha già speso i suoi crediti, uno per documento.'
+				import: 'Questa importazione ha già speso i suoi crediti, uno per documento.',
+				manual: 'Non è stato addebitato nulla: questo predicato lo hai scritto tu.'
 			},
 			toGenerate: (count, perDiffCreditsFormatted) => ({
 				prefix: `${count} \u00d7 ${perDiffCreditsFormatted} cr = `,
@@ -1099,6 +1101,8 @@ export const it: Messages = {
 			newType: (label, inverseLabel, cardinality) =>
 				`Crea "${label}" / "${inverseLabel}", ${cardinality}`,
 			newAdmits: (pairs) => `Ammetterebbe ${pairs}.`,
+			writtenByYou: 'Questo predicato lo hai scritto tu. Non è nel catalogo finché non lo accetti.',
+			yourReason: 'Il tuo motivo',
 			waitingCount: (count) => {
 				const form = pluralRules('it').select(count);
 				return `${count} ${form === 'one' ? 'relazione in attesa' : 'relazioni in attesa'} di questo`;
@@ -1191,7 +1195,11 @@ export const it: Messages = {
 			unknownAction: 'Decisione non riconosciuta.',
 			viewerCannotDecide: 'Chi ha accesso in sola lettura non può decidere una proposta.',
 			missingRejectReason: 'Manca il motivo del rifiuto.',
-			notRejected: 'Questa proposta non è stata rifiutata.'
+			notRejected: 'Questa proposta non è stata rifiutata.',
+			predicateInvalid:
+				'Questo predicato non è più compatibile con il catalogo (un tipo che nomina è cambiato). Non è stato aggiunto nulla: riscrivilo.',
+			predicateInverseGone:
+				"Il predicato di cui questo doveva essere l'inverso non c'è più o nel frattempo ha già un inverso. Non è stato aggiunto nulla: riscrivilo."
 		}
 	},
 
@@ -2461,6 +2469,94 @@ export const it: Messages = {
 					const noun = count === 1 ? 'relazione' : 'relazioni';
 					return `Spostat${suffix} ${count} ${noun} in "${intoLabel}".`;
 				}
+			},
+			predicate: {
+				newTrigger: 'Nuovo predicato',
+				traitsColumn: 'Caratteristiche',
+				traitsLabel: (label) => `Caratteristiche di ${label}`,
+				noTraits: 'Nessuna',
+				flag: {
+					symmetric: {
+						label: 'Simmetrico',
+						hint: 'Se A è in relazione con B, B è in relazione con A allo stesso modo. È il proprio inverso.'
+					},
+					transitive: {
+						label: 'Transitivo',
+						hint: 'Se A è in relazione con B e B con C, allora A è in relazione con C.'
+					},
+					functional: {
+						label: 'Funzionale',
+						hint: 'Un soggetto ha un solo valore alla volta.'
+					},
+					temporal: {
+						label: 'Temporale',
+						hint: 'Un\u2019affermazione vale da una sessione a un\u2019altra.'
+					}
+				},
+				inverseSelf: 'È il proprio inverso',
+				inverseOther: (label) => `Inverso di «${label}»`,
+				inverseOtherUnnamed: 'Ha un inverso proprio',
+				literalChip: (valueTypeLabel) => `Contiene ${valueTypeLabel}`,
+				valueType: { text: 'un testo', number: 'un numero', boolean: 'un valore sì/no' },
+				literalSummary: (valueTypeLabel, from, cardinality) => {
+					const base = `Contiene ${valueTypeLabel} per ${from}`;
+					return cardinality ? `${base}, ${cardinality}.` : `${base}.`;
+				},
+				dialogTitle: 'Proponi un predicato',
+				dialogDescription:
+					'Un predicato è un tipo di relazione con delle caratteristiche. Va prima tra le tue proposte ed entra nel catalogo quando lo accetti. Le caratteristiche vengono registrate e controllate qui; per ora nulla ragiona su di esse.',
+				labelField: 'Etichetta',
+				inverseLabelField: 'Etichetta inversa',
+				inverseLabelSameHint:
+					'Un predicato simmetrico si legge uguale nei due sensi, quindi tiene la sua etichetta.',
+				cardinalityField: 'Quanti',
+				objectHeading: 'A cosa punta',
+				objectEntity: 'Un\u2019altra voce',
+				objectLiteral: 'Un valore (come uno stato o un titolo)',
+				valueTypeField: 'Tipo di valore',
+				domainHeading: 'Dominio: a chi si applica',
+				domainHint: 'Un tipo include quelli sotto di sé: un luogo include una taverna.',
+				rangeHeading: 'Codominio: a cosa può puntare',
+				rangeHint: 'Stessa regola del dominio.',
+				rangeLiteralNone: 'Un valore non ha un codominio di tipi.',
+				traitsHeading: 'Caratteristiche',
+				inverseField: 'Predicato inverso',
+				inverseNone: "Nessuno, l'etichetta inversa è solo una formulazione",
+				inverseSymmetricNote: 'Un predicato simmetrico è il proprio inverso.',
+				whyField: 'Perché questo predicato',
+				whyHint: 'Compare nella proposta, come prova.',
+				submit: 'Proponi',
+				proposedNotice: (label) =>
+					`«${label}» è tra le tue proposte. Entra nel catalogo quando lo accetti.`,
+				openInbox: 'Apri le proposte',
+				violation: {
+					domainEmpty: 'Scegli almeno un tipo a cui si applica.',
+					rangeEmpty: 'Scegli almeno un tipo a cui può puntare.',
+					unknownKind: 'Un tipo scelto non esiste in questo universo.',
+					literalNeedsValueType: 'Scegli il tipo di valore.',
+					entityHasValueType: 'Un predicato che punta a una voce non ha un tipo di valore.',
+					literalHasRange: 'Un valore non ha un codominio di tipi.',
+					literalCardinality:
+						'Un valore è tenuto da un soggetto o da più soggetti, non il contrario.',
+					literalSymmetric: 'Un valore non può essere simmetrico.',
+					literalTransitive: 'Un valore non può essere transitivo.',
+					literalFunctional: 'Funzionale vale per i predicati che puntano a una voce.',
+					literalInverse: 'Un valore non ha un inverso.',
+					symmetricInverseOther: 'Un predicato simmetrico è il proprio inverso, non un altro.',
+					symmetricCardinality: 'Un predicato simmetrico è uno a uno o molti a molti.',
+					symmetricEnds: 'Un predicato simmetrico ha gli stessi tipi ai due capi.',
+					functionalCardinality: 'Un predicato funzionale è uno a uno o molti a uno.',
+					transitiveEnds:
+						'Un predicato transitivo ha bisogno di un tipo presente sia nel dominio sia nel codominio.'
+				},
+				labelRequiredError: "L'etichetta non può essere vuota.",
+				inverseLabelRequiredError: "L'etichetta inversa non può essere vuota.",
+				conflictError: 'Questo universo ha già un predicato con questa etichetta.',
+				pendingError: 'Una proposta per un predicato con questa etichetta è già in attesa.',
+				inverseUnavailableError:
+					'Quel predicato non si può abbinare: deve essere proprio di questo universo, puntare a una voce e non avere ancora un inverso.',
+				whyRequiredError: 'Di\u2019 perché serve questo predicato.',
+				notAllowedError: 'Questa combinazione di caratteristiche non è ammessa.'
 			},
 			viewerForbiddenError:
 				'Chi ha accesso in sola visualizzazione non può modificare il catalogo delle relazioni.'
