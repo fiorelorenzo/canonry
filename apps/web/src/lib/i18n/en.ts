@@ -756,7 +756,14 @@ export const en: Messages = {
 			dismiss: 'Dismiss',
 			dismissing: 'Dismissing\u2026',
 			openBoth: 'Open both entries:',
-			toCheck: (count) => (count === 1 ? '1 to check' : `${count} to check`)
+			openEntries: 'Open the entries:',
+			toCheck: (count) => (count === 1 ? '1 to check' : `${count} to check`),
+			ruleKicker: 'From a rule',
+			ruleNote: 'Raised by a rule over the claims, with no model involved.',
+			readingWrong: 'The reading is wrong',
+			readingWrongWorking: 'Correcting\u2026',
+			readingWrongHint: 'Removes this reading and remembers that it was wrong.',
+			readingCorrectionRefused: 'This claim cannot be corrected from here.'
 		},
 
 		media: {

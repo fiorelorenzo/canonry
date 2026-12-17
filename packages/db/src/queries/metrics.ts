@@ -20,6 +20,7 @@
  * rates and empty arrays, never a 0% that would misread as "the copilot failed" when
  * nothing has been proposed at all.
  */
+import { isRuleFlagEvidence } from '@canonry/canon';
 import { and, eq, gte, sql } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import type { ProposalKind, ProposalOutcome, ProposalTrigger } from '../schema/enums.js';
@@ -315,7 +316,8 @@ export interface AuditFlagOutcomeRow {
  * look at a flag falls off with its position, which no amount of offline measurement can
  * produce and only real use can.
  *
- * `kind = 'flag'` is the whole filter: audit is the only producer of that kind, and a flag
+ * `kind = 'flag'` and `trigger = 'audit'` is the filter (LOR-1306: the rules raise flags as
+ * well, measured apart by `ruleFlagOutcomes`), and a flag
  * is the only proposal kind with no accept path at all (`acceptProposal` refuses it), so
  * the rate worth reading here is **dismissals over flags produced**, not accepted over
  * decided. `@canonry/eval`'s `acceptRateByGroup` still computes it, from `rejected` and
@@ -330,6 +332,8 @@ export async function auditFlagOutcomes(
 	const cutoff = sinceDays > 0 ? new Date(Date.now() - sinceDays * 24 * 60 * 60 * 1000) : null;
 	const conditions = [
 		eq(proposal.kind, 'flag'),
+		// LOR-1306: the rules raise flags too, with no plan and no position; this is the audit's.
+		eq(proposal.trigger, 'audit'),
 		...(cutoff ? [gte(proposal.createdAt, cutoff)] : []),
 		...(opts?.universeId ? [eq(proposal.universeId, opts.universeId)] : [])
 	];
@@ -343,4 +347,63 @@ export async function auditFlagOutcomes(
 		.where(and(...conditions))
 		.orderBy(proposal.createdAt);
 	return rows;
+}
+
+export interface RuleFlagOutcomeRow {
+	outcome: ProposalOutcome;
+	/** Which rule raised it (`functional_overlap`, `two_places`, `acts_after_end`, `domain_range`). */
+	rule: string;
+	/** What each claim the flag stands on was written by (`gm`, `proposal`, `import`, `reading`,
+	 * `session`), one entry per claim: the dismiss rate is reported split by premise source,
+	 * because a flag that stands on a reading is the one the GM is likeliest to answer with "the
+	 * reading is wrong". */
+	premiseSources: string[];
+	/** `reading_wrong` when the GM answered by correcting a reading, otherwise null. */
+	rejectReason: string | null;
+	createdAt: Date;
+}
+
+/**
+ * Every constraint flag the rules raised (LOR-1306), with what it stood on and how it ended.
+ * `rejected` is the GM dismissing it (or correcting a reading, `rejectReason`), `superseded` is a
+ * claim changing so that the rule no longer raised it, and `pending` is still open. The design's
+ * "rule-flag dismiss rate against model-flag dismiss rate" is `rejected` over flags produced here
+ * against `auditFlagOutcomes`' the same way, split by `premiseSources`.
+ */
+export async function ruleFlagOutcomes(
+	db: Db,
+	opts?: { sinceDays?: number; universeId?: string }
+): Promise<RuleFlagOutcomeRow[]> {
+	const sinceDays = opts?.sinceDays ?? ACCEPT_RATE_DEFAULT_WINDOW_DAYS;
+	const cutoff = sinceDays > 0 ? new Date(Date.now() - sinceDays * 24 * 60 * 60 * 1000) : null;
+	const rows = await db
+		.select({
+			outcome: proposal.outcome,
+			evidence: proposal.evidence,
+			rejectReason: proposal.rejectReason,
+			createdAt: proposal.createdAt
+		})
+		.from(proposal)
+		.where(
+			and(
+				eq(proposal.kind, 'flag'),
+				eq(proposal.trigger, 'rules'),
+				...(cutoff ? [gte(proposal.createdAt, cutoff)] : []),
+				...(opts?.universeId ? [eq(proposal.universeId, opts.universeId)] : [])
+			)
+		)
+		.orderBy(proposal.createdAt);
+	return rows.flatMap((row) =>
+		isRuleFlagEvidence(row.evidence)
+			? [
+					{
+						outcome: row.outcome,
+						rule: row.evidence.rule,
+						premiseSources: row.evidence.claims.map((c) => c.sourceKind),
+						rejectReason: row.rejectReason,
+						createdAt: row.createdAt
+					}
+				]
+			: []
+	);
 }

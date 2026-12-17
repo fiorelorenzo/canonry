@@ -18,3 +18,6 @@ export {
 	type RulePredicate,
 	type StatedClaim
 } from './types.js';
+
+// LOR-1306: the constraint flags, over the same claims.
+export * from './constraints/index.js';

@@ -38,3 +38,29 @@ export type {
 } from './retrieval/types.js';
 export { runRetrievalEval } from './retrieval/runner.js';
 export { retrievalCorpora, valdoriaReachRetrieval } from './retrieval/corpus/index.js';
+
+export type {
+	ClaimFormVerdict,
+	ConstraintCase,
+	ConstraintCaseKind,
+	ConstraintCaseScore,
+	ConstraintClaimSpec,
+	ConstraintDetector,
+	ConstraintDetectorInput,
+	ConstraintEntity,
+	ConstraintEntityKind,
+	ConstraintReport,
+	ConstraintWorld,
+	DetectedFlag,
+	ExpectedFlag,
+	LabelledPairClaimForm
+} from './constraints/types.js';
+export { runConstraintEval } from './constraints/runner.js';
+export { canonDetector } from './constraints/detector.js';
+export { claimLabel, labelOf, labelsMatch } from './constraints/labels.js';
+export { SHIPPED_CONSTRAINT_PREDICATES } from './constraints/predicates.js';
+export {
+	AUDIT_GOLD_CLAIM_FORMS,
+	constraintWorlds,
+	valdoriaReachConstraints
+} from './constraints/corpus/index.js';

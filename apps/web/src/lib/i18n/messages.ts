@@ -1015,7 +1015,20 @@ export interface Messages {
 			dismiss: string;
 			dismissing: string;
 			openBoth: string;
+			/** The same, for a flag that names more than two entries (a rule's flag names the entry and each place). */
+			openEntries: string;
 			toCheck: (count: number) => string;
+			/** LOR-1306: what marks a flag a rule raised over claims, with no model behind it
+			 * (guardrail 2: a flag is never drawn as if a model had said it, or the other way
+			 * round). Words, never colour alone. */
+			ruleKicker: string;
+			ruleNote: string;
+			/** "The reading is wrong": offered on a claim that was read from the GM's own text.
+			 * It retracts the claim, writes a reading correction and dismisses the flag. */
+			readingWrong: string;
+			readingWrongWorking: string;
+			readingWrongHint: string;
+			readingCorrectionRefused: string;
 		};
 		media: {
 			aiOffBanner: string;

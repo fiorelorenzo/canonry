@@ -101,6 +101,12 @@ export type OperationPriceKind = (typeof operationPriceKindEnum.enumValues)[numb
 // session or an import's own loop), so a call from an external assistant is not written down as
 // "a question in Ask" and the accept rate can still be cut by either. The model that drafted the
 // text ran in the caller, not in Canonry, so it carries no price and no credits line.
+//
+// 'rules' is the ninth (LOR-1306): a constraint flag the rule engine raised over claims, with no
+// model anywhere (so no price and no credits), written by `refreshConstraintFlags` and by nothing
+// else. It is a `flag` like the audit's and is dismissed the same way, but it is its own trigger
+// because the two are measured apart (the dismiss rate of a rule against a model's) and because
+// a rule's flag has no plan to belong to.
 export const proposalTriggerEnum = pgEnum('proposal_trigger', [
 	'save',
 	'complete',
@@ -109,7 +115,8 @@ export const proposalTriggerEnum = pgEnum('proposal_trigger', [
 	'table',
 	'ask',
 	'manual',
-	'tool'
+	'tool',
+	'rules'
 ]);
 export type ProposalTrigger = (typeof proposalTriggerEnum.enumValues)[number];
 
