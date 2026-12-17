@@ -1361,6 +1361,16 @@ export interface Messages {
 			changedLabel: string;
 			/** Raw `proposal_kind` enum value ('create'/'update'/'relation'/'draft_entity'/'flag'). */
 			kindLabel: (kind: string) => string;
+			/** LOR-1313, guardrail 2: who produced a proposal, as the card's origin line says it.
+			 * `origin` is the raw `proposal.origin` ('loremaster', 'import', 'session',
+			 * 'mcp:<client name>'). Null for a proposal the GM wrote themselves ('gm'), which has no
+			 * AI to name. The client name is the assistant's own word and is never translated. */
+			originLabel: (origin: string) => string | null;
+			/** LOR-1313: a tool's edit written against a body the entry no longer has; Accept is
+			 * withheld because it would write the old text back over the GM's newer one. */
+			staleBase: string;
+			/** A value claim's own words: the value the claim says, in quotes. */
+			valueClaimValue: (value: string) => string;
 			/** Raw entity type ('character'/'place'/...) or 'relation'. */
 			entityTypeLabel: (type: string) => string;
 			/** Redisplays a rejected candidate's stored reason: one of `rejectChips`' five
@@ -1467,6 +1477,14 @@ export interface Messages {
 			reasonMention: (direction: 'forward' | 'reverse', matchedText: string) => string;
 			reasonEmbedding: string;
 			reasonInstruction: string;
+			/** LOR-1313: a propose tool's evidence: a sentence of an entry, quoted from it. */
+			reasonEntryQuote: (entryName: string) => string;
+			/** The same for a passage of a source the tool's caller quoted. `verified` is whether
+			 * Canonry could check the quote against a copy of the source. */
+			reasonSourceQuote: (source: string, verified: boolean) => string;
+			/** The forced-open header over a quote nothing in the world backs: a source the caller
+			 * quoted that Canonry holds no copy of. */
+			sourceUnchecked: string;
 			reasonImportAmbiguous: (path: string | null, count: number) => string;
 			reasonImportMatched: (path: string | null) => string;
 			reasonImportExtracted: (path: string | null) => string;
@@ -1762,7 +1780,8 @@ export interface Messages {
 				| 'flag'
 				| 'relation_type_reuse'
 				| 'relation_type_widen'
-				| 'relation_type_new',
+				| 'relation_type_new'
+				| 'value_claim',
 				string
 			>;
 			untitledProposal: string;

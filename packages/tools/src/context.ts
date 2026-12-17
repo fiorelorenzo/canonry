@@ -1,5 +1,5 @@
 import type { Db } from '@canonry/db';
-import type { UniverseMemberRole } from '@canonry/db/schema';
+import type { ProposalOrigin, UniverseMemberRole } from '@canonry/db/schema';
 import type { Embedder } from '@canonry/indexing';
 import type { Locale } from '@canonry/lang';
 import type { QdrantClient } from '@canonry/vector';
@@ -14,9 +14,22 @@ export interface Caller {
 	role: UniverseMemberRole;
 }
 
-/** Where a call came from, for the cards that record it on what they write
- * (`loremaster`, or `mcp:<client name>`). Read tools only carry it. */
-export type ToolOrigin = 'loremaster' | `mcp:${string}`;
+/** Where a call came from, which a propose tool writes on every proposal it files
+ * (`proposal.origin`, and the origin line of the card, guardrail 2): the Loremaster in the
+ * product, `mcp:<client name>` for an assistant a GM connected (`mcpOrigin` of `@canonry/db/schema`
+ * builds it), `import` for the import loop's own tools and `session` for the session pipeline's.
+ * A `gm` origin is a person's own proposal and no tool files one. Read tools only carry it. */
+export type ToolOrigin = Exclude<ProposalOrigin, 'gm'>;
+
+/** A passage the caller itself holds and may be quoted as evidence: an import's document, a
+ * session's transcript. A propose tool checks a `source` quote against `text` when the context
+ * carries sources (`ToolContext.sources`), so a pipeline cannot cite what it was not given. */
+export interface ToolSource {
+	/** What the caller cites it by, together with `title`: a document path, a transcript id. */
+	id: string;
+	title: string;
+	text: string;
+}
 
 /** The universe the call is about, already authorised for the caller by the adapter. Every
  * query a tool makes is scoped to `id`; a derived universe also reads its base universe's
@@ -42,6 +55,12 @@ export interface ToolContext {
 	locale: Locale;
 	origin: ToolOrigin;
 	retrieval: ToolRetrieval | null;
+	/** The passages this caller may cite as `source` evidence. Absent for a caller Canonry holds
+	 * nothing of (the chat, an assistant over MCP, which quotes what its own user gave it): a quote
+	 * of a source Canonry cannot read is stored as it is, marked not checked, and the card says so.
+	 * Present (even empty) for a pipeline that was handed its sources: a `source` quote must then
+	 * be in one of them. */
+	sources?: readonly ToolSource[] | undefined;
 }
 
 /**

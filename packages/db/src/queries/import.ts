@@ -1684,6 +1684,7 @@ export async function acceptRelationTypeProposal(
 							universeId: existing.universeId,
 							planId: existing.planId,
 							trigger: 'import' as const,
+							origin: 'import' as const,
 							kind: 'relation' as const,
 							targetEntityId: r.fromEntityId,
 							relationTypeId,

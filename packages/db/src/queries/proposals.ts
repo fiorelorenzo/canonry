@@ -7,6 +7,10 @@ import type { Db } from '../client.js';
 import { languageFromAcceptedPatch } from './entities.js';
 import { entity } from '../schema/entity.js';
 import { entityKind, entityKindAdmitted } from '../schema/entity-kind.js';
+import { validateClaim, type ClaimViolation } from '../schema/claim-rules.js';
+import { validateClaimInterval, type ClaimIntervalViolation } from '../schema/claim-interval.js';
+import { defaultProposalOrigin, type ProposalOrigin } from '../schema/proposal-origin.js';
+import { existingSessionOrdinals } from './sessions.js';
 import {
 	entityKindIndexForUniverse,
 	resolveEntityKindId,
@@ -21,7 +25,7 @@ import type {
 import type { EntityKindKey } from '../schema/entity-kind.js';
 import { operationPrice } from '../schema/prices.js';
 import { proposal, proposalPlan } from '../schema/proposal.js';
-import { claim } from '../schema/claim.js';
+import { claim, type ClaimLiteral } from '../schema/claim.js';
 import { relationType } from '../schema/relation.js';
 import { revision } from '../schema/revision.js';
 
@@ -32,6 +36,41 @@ export class ProposalNotFoundError extends Error {
 	constructor(proposalId: string) {
 		super(`no proposal row for id "${proposalId}"`);
 		this.name = 'ProposalNotFoundError';
+	}
+}
+
+/** LOR-1313: an `update` a propose tool filed carries the whole body it was written against
+ * (`patch.before`), and the entry has been edited since. Accepting it would write the old body back
+ * over the newer one, silently losing what the GM wrote in between, so the accept refuses and
+ * nothing is written. A `ProposalNotFoundError` for the reason the two above are: every accept route
+ * already answers that with a 409 and its message. */
+export class ProposalStaleError extends ProposalNotFoundError {
+	constructor(proposalId: string) {
+		super(proposalId);
+		this.message = `proposal "${proposalId}" was written against an older version of the entry, which has changed since: reject it and propose the change again`;
+		this.name = 'ProposalStaleError';
+	}
+}
+
+/** LOR-1313: a `value_claim` proposal, or a claim interval a proposal carries, that the world no
+ * longer admits: the subject's kind left the predicate's domain, the predicate changed what it
+ * holds, an end of the interval names a session that is gone. Nothing was written. A
+ * `ProposalNotFoundError` for the reason `ProposalEntityKindMissingError` is one: every accept
+ * route already answers that with a 409 and its message, and what the proposal needs to land is
+ * gone in the same sense a proposal row that is gone is. The codes are the claim rules' own
+ * (`validateClaim`, `validateClaimInterval`) so a surface can say which. */
+export class ProposalClaimRefusedError extends ProposalNotFoundError {
+	constructor(
+		proposalId: string,
+		readonly violations: readonly (
+			ClaimViolation | ClaimIntervalViolation | 'sessionMissing' | 'alreadyStated'
+		)[]
+	) {
+		super(proposalId);
+		this.message = violations.includes('alreadyStated')
+			? `proposal "${proposalId}" asserts a claim the world already says, from the same kind of source: reject it`
+			: `proposal "${proposalId}" asserts a claim the world no longer admits (${violations.join(', ')}): reject it, or change the world and ask again`;
+		this.name = 'ProposalClaimRefusedError';
 	}
 }
 
@@ -202,7 +241,9 @@ const PER_CANDIDATE_OPERATION: Record<ProposalTrigger, string | null> = {
 	table: null,
 	import: null,
 	// A GM's own predicate: no model ran, so there is nothing to price (LOR-1231).
-	manual: null
+	manual: null,
+	// A propose tool's text was drafted by the caller's own model, outside Canonry (LOR-1313).
+	tool: null
 };
 
 /** A missing price row means the catalogue was edited by hand: `priceOf` throws for an
@@ -499,6 +540,11 @@ export interface CreateProposalPlanCandidate {
 	/** Shape is the writer's (packages/copilot's `CandidateEvidence[]` for propagation) -
 	 * this module never interprets it, only stores and returns it. */
 	evidence: unknown;
+	/** LOR-1313: the diff, for a writer that has it when it writes the candidate (a propose
+	 * tool's call carries its whole text). Omitted, a candidate lands with `{}`, "no diff yet", as
+	 * before. A candidate that arrives with its patch needs no second `recordProposalDiff`, and is
+	 * never visible as one still waiting for a diff. */
+	patch?: unknown;
 	rank: number;
 	/** Issue #508: what this candidate has already cost, when its trigger pays for it the
 	 * moment it is written. An audit flag is the case that needs it: the flag is fully
@@ -519,6 +565,14 @@ export interface CreateProposalPlanInput {
 	 * any other trigger. */
 	importJobId?: string | null;
 	summary: string;
+	/** LOR-1313: who produced these proposals, which every card shows (`proposal.origin`).
+	 * Omitted, it is what the trigger implies (`defaultProposalOrigin`): an import's, a GM's own
+	 * predicate, otherwise the Loremaster. A tool call always says its own. */
+	origin?: ProposalOrigin;
+	/** LOR-1313: `spent` for a plan whose candidates are all written with their diffs already
+	 * (the plan screen's checklist is for diffs still to be paid for), `ready` otherwise, which is
+	 * what every plan was before. */
+	status?: 'ready' | 'spent';
 	candidateCap: number | null;
 	/** Issue #508: what the candidates in this plan are worth at today's prices, which is
 	 * what `proposal_plan.estimated_credits` means (that column's own comment in
@@ -561,7 +615,7 @@ export async function createProposalPlan(
 				triggerRevisionId: input.triggerRevisionId ?? null,
 				importJobId: input.importJobId ?? null,
 				summary: input.summary,
-				status: 'ready',
+				status: input.status ?? 'ready',
 				estimatedCredits: input.estimatedCredits,
 				candidateCap: input.candidateCap
 			})
@@ -582,9 +636,10 @@ export async function createProposalPlan(
 					relatedEntityId: candidate.relatedEntityId ?? null,
 					targetEntityProposalId: candidate.targetEntityProposalId ?? null,
 					relatedEntityProposalId: candidate.relatedEntityProposalId ?? null,
-					patch: {},
+					patch: candidate.patch ?? {},
 					rationale: candidate.rationale,
 					evidence: candidate.evidence,
+					origin: input.origin ?? defaultProposalOrigin(input.trigger),
 					rank: candidate.rank,
 					credits: candidate.credits ?? 0,
 					locale: input.locale ?? null,
@@ -802,6 +857,13 @@ interface EntityUpdatePatchShape {
 	language?: string;
 }
 
+/** The body an `update` was written against, when its writer recorded one. */
+export function readPatchBefore(patch: unknown): string | null {
+	if (typeof patch !== 'object' || patch === null) return null;
+	const before = (patch as Record<string, unknown>).before;
+	return typeof before === 'string' ? before : null;
+}
+
 function readEntityUpdatePatch(patch: unknown): EntityUpdatePatchShape {
 	if (typeof patch !== 'object' || patch === null) return {};
 	const record = patch as Record<string, unknown>;
@@ -927,6 +989,96 @@ export interface AcceptProposalInput {
 	decidedBy?: string | null;
 }
 
+/** What a proposed claim says about when, as its patch carries it (LOR-1313; `{}` for every
+ * proposal written before a tool could ask for one: no interval, the claim holds "as far as the
+ * canon says"). Read loosely and judged by `validateClaimInterval` below, because a patch is
+ * jsonb that outlives the code that wrote it. */
+function readClaimTiming(patch: unknown): {
+	validFrom: number | null;
+	validTo: number | null;
+	validLabel: string | null;
+} {
+	const fields =
+		typeof patch === 'object' && patch !== null ? (patch as Record<string, unknown>) : {};
+	const end = (value: unknown): number | null => (typeof value === 'number' ? value : null);
+	const label = typeof fields.validLabel === 'string' ? fields.validLabel.trim() : '';
+	return {
+		validFrom: end(fields.validFrom),
+		validTo: end(fields.validTo),
+		validLabel: label === '' ? null : label
+	};
+}
+
+/** The value a `value_claim` proposal asserts, off its patch, or null when the patch carries none. */
+function readClaimLiteral(patch: unknown): ClaimLiteral | null {
+	if (typeof patch !== 'object' || patch === null) return null;
+	const { value, lang } = patch as Record<string, unknown>;
+	if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') {
+		return null;
+	}
+	return typeof lang === 'string' && lang !== '' ? { value, lang } : { value };
+}
+
+/** The one place an accepted proposal becomes a claim, for a `relation` (an entry object) and a
+ * `value_claim` (a value) alike: a claim that names the proposal the GM just accepted, where
+ * guardrail 3 reads its evidence, is `import` when an import job wrote the proposal and
+ * `proposal` otherwise, and is `ai_accepted` always. Its interval, when the proposal carries one,
+ * is checked as `setClaimInterval` checks the GM's own (ordinals that hold, in order, naming
+ * sessions the universe has), so a tool cannot date a claim to a session that is not there. */
+async function writeProposedClaim(
+	tx: Queryable,
+	existing: ProposalRow,
+	input: { predicateId: string; objectEntityId: string | null; objectLiteral: ClaimLiteral | null }
+): Promise<void> {
+	if (!existing.targetEntityId) {
+		throw new Error(`proposal "${existing.id}" proposes a claim with no subject entity`);
+	}
+	const timing = readClaimTiming(existing.patch);
+	const intervalViolations = validateClaimInterval(timing);
+	if (intervalViolations.length > 0) {
+		throw new ProposalClaimRefusedError(existing.id, intervalViolations);
+	}
+	const ends = [timing.validFrom, timing.validTo].filter((end): end is number => end !== null);
+	if (ends.length > 0) {
+		const have = await existingSessionOrdinals(tx, existing.universeId, ends);
+		if (ends.some((end) => !have.has(end))) {
+			throw new ProposalClaimRefusedError(existing.id, ['sessionMissing']);
+		}
+	}
+	try {
+		await tx.insert(claim).values({
+			universeId: existing.universeId,
+			subjectEntityId: existing.targetEntityId,
+			predicateId: input.predicateId,
+			objectEntityId: input.objectEntityId,
+			objectLiteral: input.objectLiteral,
+			sourceKind: existing.trigger === 'import' ? 'import' : 'proposal',
+			proposalId: existing.id,
+			authorKind: 'ai_accepted',
+			validFrom: timing.validFrom,
+			validTo: timing.validTo,
+			validLabel: timing.validLabel
+		});
+	} catch (err) {
+		// One active claim per subject, predicate, object, interval and source kind: a second
+		// proposal for what an accepted one already wrote is a refusal the GM can read, not a 500.
+		// (The transaction is rolled back by the throw; nothing was written.)
+		const cause = err instanceof Error ? err.cause : undefined;
+		if (
+			typeof cause === 'object' &&
+			cause !== null &&
+			'code' in cause &&
+			cause.code === '23505' &&
+			'constraint_name' in cause &&
+			(cause.constraint_name === 'claim_entity_active_key' ||
+				cause.constraint_name === 'claim_literal_active_key')
+		) {
+			throw new ProposalClaimRefusedError(existing.id, ['alreadyStated']);
+		}
+		throw err;
+	}
+}
+
 /** Guardrail 1's boundary: the only place a proposal's content reaches canon. One
  * transaction, always: flip `outcome` to accepted, write the `revision` (author_kind
  * `ai_accepted`, `proposal_id` set), apply the change to `entity` (or write the relation),
@@ -986,12 +1138,24 @@ async function acceptProposalTx(db: Db, input: AcceptProposalInput): Promise<Pro
 				universeId: existing.universeId,
 				entityId: existing.targetEntityId,
 				proposalId: existing.id,
-				resolve: (current) => ({
-					name: patch.name ?? current.name,
-					aliases: patch.aliases ?? current.aliases,
-					body: patch.after ?? current.body,
-					language: patch.language
-				})
+				resolve: (current) => {
+					// LOR-1313: a propose tool's edit is a whole body written against `before`; if the
+					// entry has moved on, writing `after` would revert the GM's own later edits.
+					// Ask's and the other writers' updates are unchanged: they carry no such promise.
+					if (
+						existing.trigger === 'tool' &&
+						readPatchBefore(existing.patch) !== null &&
+						readPatchBefore(existing.patch) !== current.body
+					) {
+						throw new ProposalStaleError(existing.id);
+					}
+					return {
+						name: patch.name ?? current.name,
+						aliases: patch.aliases ?? current.aliases,
+						body: patch.after ?? current.body,
+						language: patch.language
+					};
+				}
 			});
 		} else if (existing.kind === 'create' || existing.kind === 'draft_entity') {
 			const patch = readEntityCreatePatch(existing.patch);
@@ -1167,14 +1331,10 @@ async function acceptProposalTx(db: Db, input: AcceptProposalInput): Promise<Pro
 			// GM just accepted (guardrail 3 reads its evidence there), `import` when an import
 			// job wrote it and `proposal` otherwise. The claim's own trigger checks the type's
 			// domain and range once more, for any writer.
-			await tx.insert(claim).values({
-				universeId: existing.universeId,
-				subjectEntityId: existing.targetEntityId,
+			await writeProposedClaim(tx, existing, {
 				predicateId: writeTypeId,
 				objectEntityId: existing.relatedEntityId,
-				sourceKind: existing.trigger === 'import' ? 'import' : 'proposal',
-				proposalId: existing.id,
-				authorKind: 'ai_accepted'
+				objectLiteral: null
 			});
 			if (writeTypeId !== existing.relationTypeId) {
 				// The proposal records which type the claim was written with, because
@@ -1191,6 +1351,53 @@ async function acceptProposalTx(db: Db, input: AcceptProposalInput): Promise<Pro
 			}
 			// A relation carries its own author_kind and has no entity body to snapshot into a
 			// revision, so appliedRevisionId stays null for this kind.
+		} else if (existing.kind === 'value_claim') {
+			// LOR-1313: the same act as a `relation` for a claim with no second entry. What the
+			// world admits was checked when the proposal was written and is checked again here,
+			// because the subject, its kind or the predicate may have moved since, and a refusal
+			// that names the rule reads better than the database trigger's.
+			if (!existing.relationTypeId || !existing.targetEntityId) {
+				throw new Error(
+					`proposal "${existing.id}" is kind 'value_claim' but is missing relationTypeId or targetEntityId`
+				);
+			}
+			const literal = readClaimLiteral(existing.patch);
+			if (!literal) {
+				throw new Error(
+					`proposal "${existing.id}" is kind 'value_claim' with no value in its patch`
+				);
+			}
+			const [type] = await tx
+				.select({
+					objectKind: relationType.objectKind,
+					valueType: relationType.valueType,
+					allowedFrom: relationType.allowedFrom,
+					allowedTo: relationType.allowedTo
+				})
+				.from(relationType)
+				.where(eq(relationType.id, existing.relationTypeId))
+				.limit(1);
+			const [subject] = await tx
+				.select({ kind: entityKind.key })
+				.from(entity)
+				.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
+				.where(eq(entity.id, existing.targetEntityId))
+				.limit(1);
+			if (!type || !subject) {
+				throw new Error(`proposal "${existing.id}" targets a missing predicate or entity`);
+			}
+			const violations = validateClaim(
+				{ subjectKind: subject.kind, objectEntityKind: null, objectLiteral: literal },
+				type,
+				await entityKindIndexForUniverse(tx, existing.universeId)
+			);
+			if (violations.length > 0) throw new ProposalClaimRefusedError(existing.id, violations);
+			await writeProposedClaim(tx, existing, {
+				predicateId: existing.relationTypeId,
+				objectEntityId: null,
+				objectLiteral: literal
+			});
+			// Like a relation, a claim has no entity body to snapshot, so no revision either.
 		} else if (existing.kind === 'flag') {
 			throw new ProposalCannotBeAcceptedError(existing.id, existing.kind);
 		} else {
@@ -1491,6 +1698,10 @@ export async function undoAcceptedProposal(
 						)
 					);
 			}
+		} else if (existing.kind === 'value_claim') {
+			// A value claim is only ever written by its own accept, so the claim that names this
+			// proposal is the whole undo: no migrated row to fall back to.
+			await tx.delete(claim).where(eq(claim.proposalId, existing.id));
 		} else {
 			throw new Error(`undoAcceptedProposal: unhandled proposal kind "${existing.kind}"`);
 		}

@@ -208,6 +208,8 @@ export async function proposeGmRelationType(
 				universeId: input.universeId,
 				planId: plan.id,
 				trigger: 'manual',
+				// No model anywhere: the GM wrote this predicate (LOR-1313, `proposal.origin`).
+				origin: 'gm',
 				kind: 'relation_type_new',
 				patch: {
 					kind: 'relation_type_new',

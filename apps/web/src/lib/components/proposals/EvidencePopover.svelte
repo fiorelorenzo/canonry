@@ -71,6 +71,10 @@
 				return t.reasonEmbedding;
 			case 'instruction':
 				return t.reasonInstruction;
+			case 'entryQuote':
+				return t.reasonEntryQuote(reason.entryName);
+			case 'sourceQuote':
+				return t.reasonSourceQuote(reason.source, reason.verified);
 			case 'importAmbiguous':
 				return t.reasonImportAmbiguous(reason.path, reason.count);
 			case 'importMatched':
@@ -119,7 +123,11 @@
 					<span
 						class="mb-1.5 block rounded-sm bg-warn-bg px-1.5 py-1 font-mono text-label font-bold tracking-wide text-warn uppercase"
 					>
-						{caveat === 'instructionOnly' ? t.instructionOnly : t.embeddingOnly}
+						{caveat === 'instructionOnly'
+							? t.instructionOnly
+							: caveat === 'sourceUnchecked'
+								? t.sourceUnchecked
+								: t.embeddingOnly}
 					</span>
 				{/if}
 				{#each views as view, i (i)}

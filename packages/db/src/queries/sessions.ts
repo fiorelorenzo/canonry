@@ -316,7 +316,7 @@ export async function setSessionOrdinal(
 /** The sessions of `universeId` among `ordinals` that exist: what an interval's ends are
  * checked against when a claim is given one. */
 export async function existingSessionOrdinals(
-	db: Db,
+	db: Pick<Db, 'select'>,
 	universeId: string,
 	ordinals: number[]
 ): Promise<Set<number>> {

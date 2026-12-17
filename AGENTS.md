@@ -57,7 +57,12 @@ is the design tokens as one stylesheet (MIT, shared with `apps/landing`). `packa
 the one tool layer for the Loremaster and MCP (LOR-1311): a tool is a name, schemas, annotations,
 a scope and a transport-free `run(ctx, input)`, and only `src/adapters/` may import the AI SDK
 or an MCP SDK (`boundary.test.ts` fails otherwise). It must not depend on `@canonry/copilot`,
-which will depend on it (LOR-1314). Two things learned building its tests: a "this never
+which will depend on it (LOR-1314). The propose tools (`propose_entry`, `propose_edit`, `propose_claim`, LOR-1313,
+scope `canon:propose`) file a proposal through `createProposalPlan` and nothing else: they cannot reach `entity`,
+`revision` or `claim`, which `propose-tools.test.ts` holds by comparing the canon tables' write counters across a
+call. They refuse a call without evidence (guardrail 3: an entry's sentence or a quoted source, which has to exist),
+write the call's origin on the proposal (`proposal.origin`, guardrail 2; the card shows it), and a caller outside the
+GM side proposes only against what it can read (decisions B39 to B48). Two things learned building its tests: a "this never
 writes" check is `pg_stat_xact_user_tables` read before and after inside one transaction, and
 it has to be a difference, because the view also holds a connection's earlier unflushed writes
 (the seed's own inserts showed up as the tool's); and a `prettier` run from the repo root finds
@@ -596,7 +601,9 @@ Pass the flags directly, `pnpm --filter web dev --host 127.0.0.N --port 52NN --s
 with no bare `--` anywhere in the argv.
 
 The signed-in recipe itself, which every agent otherwise re-derives: create a
-`canonry_w<issue>_demo` database, migrate and seed it, start the dev server against it, create
+`canonry_w<issue>_demo` database, migrate and seed it, start the dev server against it (with
+`BETTER_AUTH_SECRET` set to any string beside `DATABASE_URL` and `ORIGIN`: without it the server boots, but
+`POST /api/auth/sign-up/email` answers a bare `500 Internal Error` and only the server's own log says why), create
 the account through the app's own `POST /api/auth/sign-up/email`, grant it `owner` on the
 seeded universes with one `INSERT INTO universe_member ... ON CONFLICT DO UPDATE`, then read
 the `better-auth.session_token` cookie out of `curl -c -` and hand it to `uishot --cookie`.

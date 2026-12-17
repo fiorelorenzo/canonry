@@ -86,23 +86,31 @@ export interface CreateEntityInput {
 	name: string;
 }
 
+/** The slug a new entry named `name` gets in `universeId`: the name's own, or the first free
+ * `-2`, `-3`... after it, read across every entry of the universe (`entity_universe_slug_key` is
+ * namespaced the same way). Two entries both named "Aldric" is a name typed twice, not a race
+ * worth a bare insert-and-catch. Bounded, so a universe that somehow holds ninety-eight of them
+ * gets the last suffix and the unique index is what refuses it. */
+export async function uniqueEntitySlug(db: Db, universeId: string, name: string): Promise<string> {
+	const base = slugifyEntityName(name);
+	let slug = base;
+	for (let suffix = 2; suffix < 100; suffix += 1) {
+		const existing = await db.query.entity.findFirst({
+			where: (row, { and, eq: eqOp }) => and(eqOp(row.universeId, universeId), eqOp(row.slug, slug))
+		});
+		if (!existing) break;
+		slug = `${base}-${suffix}`;
+	}
+	return slug;
+}
+
 /** The browser's "New entry" dialog (I7 = C): the smallest honest write that gets a GM
  * from a name and a type to a slug they can open in the real editor. Mirrors
  * `createWork`'s bounded-suffix slug loop, namespaced the same way `entity`'s own unique
  * index is (`entity_universe_slug_key`), for the same reason: two characters both named
  * "Aldric" is a GM typing the same name twice, not a race worth a bare insert-and-catch. */
 export async function createEntity(db: Db, input: CreateEntityInput): Promise<EntityRow> {
-	const base = slugifyEntityName(input.name);
-	let slug = base;
-	for (let suffix = 2; suffix < 100; suffix += 1) {
-		const existing = await db.query.entity.findFirst({
-			where: (row, { and, eq: eqOp }) =>
-				and(eqOp(row.universeId, input.universeId), eqOp(row.slug, slug))
-		});
-		if (!existing) break;
-		slug = `${base}-${suffix}`;
-	}
-
+	const slug = await uniqueEntitySlug(db, input.universeId, input.name);
 	const kindId = await resolveEntityKindId(db, input.universeId, input.type);
 	const [row] = await db
 		.insert(entity)

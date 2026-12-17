@@ -140,6 +140,53 @@ describe('metrics queries', () => {
 
 			expect(rows).toHaveLength(1);
 		});
+
+		// LOR-1313: an assistant a GM connected drafts its text in its own model, so the GM
+		// rejecting it says nothing about the Loremaster; the Loremaster's own tool calls and an
+		// import's or a session's stay in.
+		it("keeps an external assistant's proposals out of the copilot's rate unless asked for them", async () => {
+			const u = await insertHomebrewUniverse(db);
+			await insertProposal({ universeId: u.id, outcome: 'accepted' });
+			await insertProposal({
+				universeId: u.id,
+				trigger: 'tool',
+				origin: 'loremaster',
+				outcome: 'rejected'
+			});
+			await insertProposal({
+				universeId: u.id,
+				trigger: 'tool',
+				origin: 'session',
+				outcome: 'pending'
+			});
+			await insertProposal({
+				universeId: u.id,
+				trigger: 'tool',
+				origin: 'mcp:Claude',
+				outcome: 'rejected'
+			});
+			await insertProposal({
+				universeId: u.id,
+				trigger: 'tool',
+				origin: 'mcp:ChatGPT',
+				outcome: 'rejected'
+			});
+
+			const own = await proposalOutcomesForMetrics(db, { universeId: u.id, sinceDays: 0 });
+			expect(own.map((r) => r.origin).sort()).toEqual(['loremaster', 'loremaster', 'session']);
+			expect(own.filter((r) => r.outcome === 'rejected')).toHaveLength(1);
+
+			const all = await proposalOutcomesForMetrics(db, {
+				universeId: u.id,
+				sinceDays: 0,
+				includeExternal: true
+			});
+			expect(all).toHaveLength(5);
+			expect(all.filter((r) => r.origin.startsWith('mcp:')).map((r) => r.trigger)).toEqual([
+				'tool',
+				'tool'
+			]);
+		});
 	});
 
 	describe('importsToFirstAcceptedProposal (#101)', () => {

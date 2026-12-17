@@ -19,6 +19,7 @@ export interface ProposalRow {
 	id: string;
 	kind: ProposalKind;
 	trigger: string;
+	origin: string;
 	targetEntityId: string | null;
 	relatedEntityId: string | null;
 	predicateKey: string | null;
@@ -59,6 +60,7 @@ export async function pendingProposalRows(
 			id: proposal.id,
 			kind: proposal.kind,
 			trigger: proposal.trigger,
+			origin: proposal.origin,
 			targetEntityId: proposal.targetEntityId,
 			relatedEntityId: proposal.relatedEntityId,
 			predicateKey: relationType.key,
@@ -96,7 +98,15 @@ export async function entryRefsById(
  * surface uses): a propagation or Ask candidate's `CandidateEvidence[]`, or an import's match
  * object. Anything else reads as no evidence, which a reader sees as `[]`, never as invented text. */
 export const ProposalEvidenceSchema = z.object({
-	kind: z.enum(['relation', 'mention', 'embedding', 'instruction', 'import_source']),
+	kind: z.enum([
+		'relation',
+		'mention',
+		'embedding',
+		'instruction',
+		'import_source',
+		'entry_quote',
+		'source_quote'
+	]),
 	/** The sentence, or the GM's own words, quoted verbatim. Null when the producer captured none. */
 	quote: z.string().nullable(),
 	/** The path through the graph for a relation, the source path for an import. */
@@ -141,6 +151,21 @@ export function proposalEvidence(trigger: string, evidence: unknown): ProposalEv
 				break;
 			case 'instruction':
 				out.push({ kind: 'instruction', quote: asText(e.instruction), detail: null });
+				break;
+			// A propose tool's evidence (LOR-1313): the entry and the sentence, or a quoted source
+			// and whether Canonry could check it.
+			case 'entry_quote':
+				out.push({ kind: 'entry_quote', quote: asText(e.quote), detail: asText(e.entityName) });
+				break;
+			case 'source_quote':
+				out.push({
+					kind: 'source_quote',
+					quote: asText(e.quote),
+					detail:
+						e.verified === true
+							? asText(e.source)
+							: `${asText(e.source) ?? ''} (not checked)`.trim()
+				});
 				break;
 		}
 	}

@@ -22,7 +22,7 @@
  */
 import { and, eq, gte, sql } from 'drizzle-orm';
 import type { Db } from '../client.js';
-import type { ProposalKind, ProposalOutcome } from '../schema/enums.js';
+import type { ProposalKind, ProposalOutcome, ProposalTrigger } from '../schema/enums.js';
 import { proposal } from '../schema/proposal.js';
 import { importJob } from '../schema/source.js';
 import { warmArtifact } from '../schema/table.js';
@@ -34,6 +34,10 @@ import { warmArtifact } from '../schema/table.js';
 export interface ProposalOutcomeMetricRow {
 	outcome: ProposalOutcome;
 	kind: ProposalKind;
+	/** LOR-1313: which mode of the product wrote it (`tool` for a propose tool's call) and who
+	 * (`proposal.origin`), so a panel can cut the rate by either. */
+	trigger: ProposalTrigger;
+	origin: string;
 	modelId: string | null;
 	createdAt: Date;
 	/** SPEC.md §17 "instrumented per locale" (issue #128): the interface locale
@@ -58,10 +62,17 @@ export const ACCEPT_RATE_DEFAULT_WINDOW_DAYS = 90;
  * hatch for a single-universe view (and for test isolation); the admin panel itself leaves
  * it unset, since decision F5 puts this metric on a staff surface with no per-universe
  * scoping requirement in issue #100, unlike #101 and #103.
+ *
+ * LOR-1313: the rate is Canonry's own copilot's. A proposal an assistant a GM connected over MCP
+ * filed (`origin` `mcp:<client>`) was drafted by that assistant's model, outside Canonry, and a GM
+ * rejecting it says nothing about whether the Loremaster's proposals are any good, so those are
+ * left out unless the caller asks for them (`includeExternal`), which a panel that breaks the rate
+ * out by origin does. A tool call that is the Loremaster's own, or an import's or a session's,
+ * stays in.
  */
 export async function proposalOutcomesForMetrics(
 	db: Db,
-	opts?: { sinceDays?: number; universeId?: string }
+	opts?: { sinceDays?: number; universeId?: string; includeExternal?: boolean }
 ): Promise<ProposalOutcomeMetricRow[]> {
 	const sinceDays = opts?.sinceDays ?? ACCEPT_RATE_DEFAULT_WINDOW_DAYS;
 	const cutoff = sinceDays > 0 ? new Date(Date.now() - sinceDays * 24 * 60 * 60 * 1000) : null;
@@ -70,6 +81,7 @@ export async function proposalOutcomesForMetrics(
 		// relations page (LOR-1231) goes through the same queue and is `human`, so counting it
 		// would raise the rate by every one the GM accepts of their own.
 		eq(proposal.authorKind, 'ai_accepted'),
+		...(opts?.includeExternal ? [] : [sql`${proposal.origin} not like 'mcp:%'`]),
 		...(cutoff ? [gte(proposal.createdAt, cutoff)] : []),
 		...(opts?.universeId ? [eq(proposal.universeId, opts.universeId)] : [])
 	];
@@ -77,6 +89,8 @@ export async function proposalOutcomesForMetrics(
 		.select({
 			outcome: proposal.outcome,
 			kind: proposal.kind,
+			trigger: proposal.trigger,
+			origin: proposal.origin,
 			modelId: proposal.modelId,
 			createdAt: proposal.createdAt,
 			locale: proposal.locale

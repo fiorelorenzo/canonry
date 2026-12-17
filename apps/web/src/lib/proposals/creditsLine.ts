@@ -29,7 +29,8 @@
  *   document for an import, the action itself in table mode), so a plan's stored figure is
  *   zero by construction and no number on this line would be true. One sentence, no
  *   figure - never a bold zero.
- * - `none` is a trigger no model ran for (a predicate a GM wrote by hand, LOR-1231): there is
+ * - `none` is a trigger no model of Canonry's ran for (a predicate a GM wrote by hand,
+ *   LOR-1231; a propose tool's text, drafted in the caller's own model, LOR-1313): there is
  *   nothing spent and nothing to estimate, so the page says nothing about credits at all,
  *   which is the one honest reading of a charge that does not exist.
  */
@@ -49,5 +50,8 @@ export const PLAN_CREDITS_LINE: Record<ProposalTrigger, PlanCreditsLine> = {
 	ask: { kind: 'spent', trigger: 'ask' },
 	table: { kind: 'chargedElsewhere', trigger: 'table' },
 	import: { kind: 'chargedElsewhere', trigger: 'import' },
-	manual: { kind: 'none' }
+	manual: { kind: 'none' },
+	// An assistant's proposal was drafted in the assistant's own model, outside Canonry
+	// (LOR-1313): nothing here was spent and there is nothing to estimate.
+	tool: { kind: 'none' }
 };
