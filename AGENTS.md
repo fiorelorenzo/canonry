@@ -439,8 +439,12 @@ ALTER TABLE ... because it has pending trigger events": end the migration with
 `SET CONSTRAINTS "<trigger>" IMMEDIATE;` (`0002` does, and `migration-predicate.test.ts` proves it).
 And `ALTER TYPE ... ADD VALUE` is allowed in that transaction, but the new value cannot be read or
 written until it commits: a later migration in the same run must not use `proposal_trigger`'s
-`manual` (the same test pins the error), so one that needs it has to be written to run after the
-first has been deployed, or not use the value.
+`manual` (the same test pins the error), so one that needs it compares the column as text
+(`"trigger"::text = 'manual'`) rather than against the enum literal. "Deployed one at a time"
+is not a way out: a database left at an older migration (prod after the reset) catches up on
+the whole chain in one run, which is how `0006` failed a prod rehearsal (LOR-1392).
+`migration-chain.test.ts` applies everything after the baseline in one transaction on a filled
+world, so a new migration that breaks the catch-up fails there.
 
 **Moving data between tables in a migration (LOR-1233).** `drizzle-kit generate` stops on a
 rename prompt whenever one table goes and another comes, and `drizzle-kit/api`'s
