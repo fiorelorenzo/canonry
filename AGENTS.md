@@ -460,6 +460,14 @@ the test. Last, never hand `migrations/` paths to `prettier --write` yourself: t
 only when prettier walks the tree, and naming `migrations/meta/*.json` on the command line reformats every snapshot
 and the journal.
 
+**Two traps in a migration test that writes jsonb or expects a constraint (LOR-1232).** A
+`raw.unsafe('... $1::jsonb', [JSON.stringify(x)])` through postgres.js stores a jsonb _string_, because the
+driver serialises the parameter again for the cast: a "refuses a malformed value" test written that way passes
+for the wrong reason and a valid value is refused. Cast through text, `$1::text::jsonb`, and prove the accepting
+case in the same file so a refusal cannot be vacuous. And `expectConstraintViolation` in `packages/db/test/helpers.ts`
+takes the _promise_ (`expectConstraintViolation(db.insert(...), 'name')`), not a function returning one: a function
+is awaited as a value, never throws, and the helper reports "the insert succeeded".
+
 **The chain starts at `0000_baseline` (LOR-1224).** The first 58 migrations (0000 to 0057) were
 squashed into one file that holds the schema and the seed rows they left behind, and the next
 one generated is `0001`. A database that recorded the old chain cannot take it: `runMigrations`

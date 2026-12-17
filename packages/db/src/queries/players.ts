@@ -31,7 +31,7 @@
  * the same parser `stripSecretsForPlayers` runs on, so there is one definition of what a
  * fence hides rather than two that can drift.
  */
-import { isPlayerVisibleSpan } from '@canonry/lang';
+import { isPlayerVisibleSpan, type EntityAlias } from '@canonry/lang';
 import {
 	and,
 	asc,
@@ -197,7 +197,9 @@ export async function confirmSessionLog(
 export interface PublicMentionTarget {
 	name: string;
 	slug: string;
-	aliases: string[];
+	/** Empty for an entry the players have not discovered (LOR-1232, B54): an alias is a name
+	 * the GM may have kept for the plot, and the page data ships this list to every player. */
+	aliases: EntityAlias[];
 }
 
 /** The one definition of "is this entity's mention public". `publicMentionTargets`'s own
@@ -247,7 +249,17 @@ export async function publicMentionTargets(
 	universeId: string
 ): Promise<PublicMentionTarget[]> {
 	return db
-		.select({ name: entity.name, slug: entity.slug, aliases: entity.aliases })
+		.select({
+			name: entity.name,
+			slug: entity.slug,
+			// Aliases only for an entry the players have discovered: the name of an undiscovered
+			// one is already in this list (E7), its aliases are not theirs to read yet.
+			aliases: sql<
+				EntityAlias[]
+			>`case when ${entityRevealedExists(entity.id)} then ${entity.aliases} else '[]'::jsonb end`.mapWith(
+				entity.aliases
+			)
+		})
 		.from(entity)
 		.where(and(eq(entity.universeId, universeId), publiclyVisible(entity.visibility)));
 }
@@ -359,7 +371,7 @@ export interface PublicFullEntity {
 	name: string;
 	type: EntityKindKey;
 	slug: string;
-	aliases: string[];
+	aliases: EntityAlias[];
 	/** Raw stored markdown, secret and GM-note fences included - #83's caller in apps/web is
 	 * responsible for running this through `@canonry/lang`'s `stripSecretsForPlayers` before
 	 * it ever reaches a page's data. See this file's module doc. */

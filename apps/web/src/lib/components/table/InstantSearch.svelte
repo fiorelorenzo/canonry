@@ -6,6 +6,7 @@
 	 * says which lane answered and how long it took, rendered here rather than hidden,
 	 * because #75's acceptance is a number to quote, not a claim.
 	 */
+	import { aliasLabel } from '#lib/aliasLabel.ts';
 	import { resolve } from '$app/paths';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
@@ -112,7 +113,11 @@
 							</a>
 							<span class="ml-1.5 text-meta text-muted">{kinds().label(hit.type, kindWord)}</span>
 							{#if hit.matchedAlias}
-								<span class="ml-1.5 text-meta text-muted">{t.aka(hit.matchedAlias)}</span>
+								<span class="ml-1.5 text-meta text-muted">
+									{t.aka(
+										aliasLabel({ text: hit.matchedAlias, language: hit.matchedAliasLanguage })
+									)}
+								</span>
 							{/if}
 							{#if hit.excerpt}
 								<p class="mt-1 text-meta text-ink-2">{hit.excerpt}</p>

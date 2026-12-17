@@ -2,6 +2,7 @@
  * purpose, so vitest never treats it as a suite of its own. */
 import { randomUUID } from 'node:crypto';
 import { sql, type Db } from '@canonry/db';
+import { readAliases, type EntityAlias } from '@canonry/lang';
 import { claim, entity, modelConfig, relationType, universe, user } from '@canonry/db/schema';
 import type { ModelPurpose, RelationCardinality, ShippedEntityKind } from '@canonry/db/schema';
 import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
@@ -48,18 +49,20 @@ export async function insertHomebrewUniverse(
 export async function insertEntity(
 	db: Db,
 	universeId: string,
-	overrides: Omit<Partial<typeof entity.$inferInsert>, 'kindId'> & {
+	overrides: Omit<Partial<typeof entity.$inferInsert>, 'kindId' | 'aliases'> & {
 		type: ShippedEntityKind;
 		name: string;
+		/** Plain names (untagged) or `{ text, language }` (LOR-1232). */
+		aliases?: (string | EntityAlias)[];
 	}
 ) {
-	const { type, ...rest } = overrides;
+	const { type, aliases, ...rest } = overrides;
 	const [row] = await db
 		.insert(entity)
 		.values({
 			universeId,
 			slug: unique('entity'),
-			aliases: [],
+			aliases: readAliases(aliases ?? []),
 			body: '',
 			kindId: SHIPPED_ENTITY_KIND_ID[type],
 			...rest

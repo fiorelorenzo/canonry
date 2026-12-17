@@ -17,6 +17,7 @@
 import { eq, type Db } from '@canonry/db';
 import { entity, entityKind } from '@canonry/db/schema';
 import { resolveModel } from '@canonry/ai';
+import { aliasTexts } from '@canonry/lang';
 import { createVectorClient, type QdrantClient } from '@canonry/vector';
 import { heuristicExtractor, indexEntity, resolveOwnCanonCollection } from '@canonry/indexing';
 import { matchTextFor, oneLineSummary } from '@canonry/import';
@@ -87,7 +88,7 @@ export async function indexCorpus(
 				// is what a save writes (issue #703).
 				entityMatchText: matchTextFor({
 					name: row.name,
-					aliases: row.aliases,
+					aliases: aliasTexts(row.aliases),
 					context: { type: row.type, summary: oneLineSummary(row.body), sourceSentence: null }
 				}),
 				collectionName,

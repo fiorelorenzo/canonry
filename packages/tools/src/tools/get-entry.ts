@@ -5,7 +5,17 @@ import { EntryRefSchema, entryReference } from '../schemas.js';
 import { defineTool, ToolError } from '../tool.js';
 
 const FullEntry = EntryRefSchema.extend({
-	aliases: z.array(z.string()),
+	aliases: z
+		.array(
+			z.object({
+				text: z.string(),
+				language: z
+					.string()
+					.nullable()
+					.describe('BCP-47 primary subtag the alias is in ("en", "it"), or null when untagged.')
+			})
+		)
+		.describe('Every name the entry goes by besides its own, each with the language it is in.'),
 	/** BCP-47 primary subtag the entry is written in, or null when unknown or mixed. */
 	language: z.string().nullable(),
 	visibility: z.enum(['gm_only', 'revealable']),
@@ -19,7 +29,7 @@ export const getEntry = defineTool({
 	name: 'get_entry',
 	title: 'Read an entry',
 	description:
-		'Read one entry of the world: its name, kind, aliases, language and its whole text as the GM ' +
+		'Read one entry of the world: its name, kind, aliases (each with its language), language and its whole text as the GM ' +
 		'wrote it. It does not return the graph around the entry: use entity_claims for what the world ' +
 		'says about it (each claim with the sentence it was read from) and neighbours for what it is ' +
 		'connected to. For the GM the text includes secret and GM-note blocks, and a character span ' +

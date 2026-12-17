@@ -49,6 +49,7 @@ import {
 	type RetrievalHit
 } from '@canonry/indexing';
 import {
+	aliasTexts,
 	contentTokens,
 	fenceSafeSentences,
 	functionTokens,
@@ -385,7 +386,7 @@ async function searchOwnCanon(
 	const scored: RankedOwnCanonSource[] = [];
 	for (const row of rows) {
 		const nameTokens = contentTokens(
-			[row.name, ...(row.aliases ?? [])].join(' '),
+			[row.name, ...aliasTexts(row.aliases)].join(' '),
 			functionTokenSet
 		);
 		// Still the best sentence per entity rather than every sentence that clears: six

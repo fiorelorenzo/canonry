@@ -76,6 +76,7 @@
 	 * bound on the one surface where the pill hides (table mode) rather than opening a
 	 * panel nobody can see.
 	 */
+	import { aliasLabel } from '#lib/aliasLabel.ts';
 	import { resolve } from '$app/paths';
 	import SendIcon from '@lucide/svelte/icons/send';
 	import * as Command from '#lib/components/ui/command/index.ts';
@@ -297,7 +298,9 @@
 			<Command.LinkItem href={resolve(`w/${universeSlug}/e/${hit.slug}`)} onSelect={rowSelected}>
 				<span class="min-w-0 truncate">{hit.name}</span>
 				{#if hit.matchedAlias}
-					<span class="shrink-0 text-meta text-muted">{t.akaHint(hit.matchedAlias)}</span>
+					<span class="shrink-0 text-meta text-muted">
+						{t.akaHint(aliasLabel({ text: hit.matchedAlias, language: hit.matchedAliasLanguage }))}
+					</span>
 				{/if}
 				<Badge variant="secondary" class="ml-auto shrink-0 font-mono uppercase">
 					{kinds().label(hit.type, messages(locale).universe.index.filters.typeLabel)}

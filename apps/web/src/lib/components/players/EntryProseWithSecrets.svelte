@@ -41,6 +41,7 @@
 		mentionTargets,
 		publicMentionTargets,
 		locale,
+		language = null,
 		highlightSpan = null,
 		markedSentences = new Map<string, MarkedProposalRef>(),
 		view = $bindable<'gm' | 'player'>('gm'),
@@ -51,6 +52,9 @@
 		mentionTargets: MentionTarget[];
 		publicMentionTargets: MentionTarget[];
 		locale: Locale;
+		/** The language of the entry the body is in (LOR-1232): decides between two entries that
+		 * both go by one alias, never whether a mention links. */
+		language?: string | null;
 		highlightSpan?: FactSpan | null;
 		/** V6 = A, #499: every sentence (exact strings, `packages/copilot`'s `semanticDiff`
 		 * normalisation) a pending `update` proposal targets on this entity, mapped to the
@@ -132,7 +136,13 @@
 				if (!local && segment.kind === 'body' && markedSentences.size > 0) {
 					html = splitBodyIntoBlocks(segment.text)
 						.map((block) => {
-							const rendered = renderMarkdown(block.raw, universeSlug, mentionTargets, 'gm');
+							const rendered = renderMarkdown(
+								block.raw,
+								universeSlug,
+								mentionTargets,
+								'gm',
+								language
+							);
 							const proposal = markedProposalFor(block, markedSentences);
 							return proposal
 								? renderChangeBar(rendered, changeBarHref(proposal), t.prose.changeBarLabel)
@@ -141,8 +151,15 @@
 						.join('\n');
 				} else {
 					html = local
-						? renderMarkdownWithHighlight(segment.text, universeSlug, mentionTargets, local, 'gm')
-						: renderMarkdown(segment.text, universeSlug, mentionTargets, 'gm');
+						? renderMarkdownWithHighlight(
+								segment.text,
+								universeSlug,
+								mentionTargets,
+								local,
+								'gm',
+								language
+							)
+						: renderMarkdown(segment.text, universeSlug, mentionTargets, 'gm', language);
 				}
 
 				if (segment.kind === 'body') return html;
@@ -159,7 +176,13 @@
 	// `gm_only` mention resolves to nothing here exactly like it does on `/p/**`, with no
 	// extra fetch on toggle: `publicMentionTargets` arrived with the rest of this page's data.
 	let playerHtml = $derived(
-		renderMarkdown(stripSecretsForPlayers(body), universeSlug, publicMentionTargets, 'public')
+		renderMarkdown(
+			stripSecretsForPlayers(body),
+			universeSlug,
+			publicMentionTargets,
+			'public',
+			language
+		)
 	);
 
 	// #364. The card follows the surface the prose was rendered for rather than the route it

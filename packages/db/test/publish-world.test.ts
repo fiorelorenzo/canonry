@@ -72,7 +72,7 @@ describe('the sample world publication plan (#251)', () => {
 		const published = new Set(publishedSlugs);
 		const nameToSlug = new Map<string, string>();
 		for (const e of ENTITIES) {
-			for (const name of [e.name, ...(e.aliases ?? [])]) {
+			for (const name of [e.name, ...(e.aliases ?? []).map((alias) => alias.text)]) {
 				nameToSlug.set(name.toLowerCase(), e.slug);
 			}
 		}

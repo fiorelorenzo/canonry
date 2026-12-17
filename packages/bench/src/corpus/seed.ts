@@ -24,7 +24,7 @@
 import { createHash } from 'node:crypto';
 import { and, eq, inArray, isNull, type Db } from '@canonry/db';
 import { claim, entity, relationType, revision } from '@canonry/db/schema';
-import { detectLanguage } from '@canonry/lang';
+import { detectLanguage, untaggedAliases } from '@canonry/lang';
 import { markdownBody, type World } from './types.js';
 import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 
@@ -73,7 +73,7 @@ export async function seedWorld(db: Db, universeId: string, world: World): Promi
 					kindId: SHIPPED_ENTITY_KIND_ID[e.type],
 					name: e.name,
 					slug: e.slug,
-					aliases: e.aliases,
+					aliases: untaggedAliases(e.aliases),
 					body,
 					// The seed runs detection exactly as a real save does, rather than trusting
 					// the corpus's own `language` field: a fixture that hand-sets what the
@@ -96,7 +96,7 @@ export async function seedWorld(db: Db, universeId: string, world: World): Promi
 			entityId: idBySlug.get(e.slug)!,
 			authorKind: 'human' as const,
 			name: e.name,
-			aliases: e.aliases,
+			aliases: untaggedAliases(e.aliases),
 			body: markdownBody(e)
 		}))
 	);

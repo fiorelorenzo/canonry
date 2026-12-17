@@ -91,6 +91,7 @@ import {
 	createImportJob,
 	createProposalPlan,
 	findEntityBySourceRef,
+	entitiesByAliasIdentity,
 	entitiesByIdentity,
 	entityUpdateTargetsByIds,
 	relationEndpointTypesByIds,
@@ -133,6 +134,7 @@ import {
 } from '@canonry/copilot';
 import type { Locale } from '@canonry/lang';
 import { chargeFor, recordCall } from '@canonry/ai';
+import { aliasLanguagesFromFrontmatter, tagAliasesFromSource } from './alias-tags.js';
 import type {
 	DocumentStatus,
 	EntityProposalPayload,
@@ -1443,6 +1445,21 @@ async function materializeDocumentProposals(
 					candidateEntitiesForMatching(db, params.universeId, payload.type),
 					pendingEntityProposalsForJob(db, params.dbJobId, payload.type)
 				]);
+		// LOR-1232 (B52): the entries that already go by this name in this document's language.
+		// Skipped when an external id decided it, and empty when the document's language is not
+		// known, which is the direction that costs a question and never a false merge.
+		const aliasCandidates = exact
+			? []
+			: await entitiesByAliasIdentity(
+					db,
+					params.universeId,
+					payload.type,
+					[payload.name],
+					payload.language
+				);
+		// The tags this document's own frontmatter gives its aliases (a Canonry export carries
+		// them), read from the text and not from the model.
+		const aliasTags = aliasLanguagesFromFrontmatter(sourceTexts.get(payload.sourceRef.path));
 		if (candidatePool.truncated || pendingPool.truncated) truncatedPools += 1;
 		// Every candidate id in play that is a pending proposal rather than an entity, so a
 		// `match` or `identity` decision naming one folds instead of being read as an entity
@@ -1476,7 +1493,8 @@ async function materializeDocumentProposals(
 				: {
 						identity: {
 							subject: { name: payload.name, slug: slugify(payload.name) },
-							candidates: identityCandidates
+							candidates: identityCandidates,
+							aliasCandidates
 						}
 					}),
 			candidates: [...candidatePool.candidates, ...pendingPool.candidates].map(toMatchCandidate),
@@ -1547,8 +1565,14 @@ async function materializeDocumentProposals(
 				decision.candidateId
 			);
 			const bodyVerdict = bodyWriteVerdict(target?.body ?? '', payload.summary);
+			// LOR-1232: a sighting that matched on an alias is the same entry under another of its
+			// names, so the entry keeps the name it has: the update must not rename an English
+			// entry after its Italian alias, and must not drop the aliases the document does not
+			// mention (the patch is the entry's next list, `acceptProposal` writes it whole).
+			const viaAlias = decision.outcome === 'identity' && decision.via === 'alias';
+			const patchName = viaAlias ? (target?.name ?? payload.name) : payload.name;
 			const aliases = pruneForeignAliases(
-				payload.name,
+				patchName,
 				payload.aliases,
 				foreignNamesFor(payload, proposedEntities, identityCandidates, decision.candidateId)
 			);
@@ -1560,7 +1584,7 @@ async function materializeDocumentProposals(
 				updatePatchAddsNothing({
 					currentName: target?.name ?? payload.name,
 					currentAliases: target?.aliases ?? [],
-					proposedName: payload.name,
+					proposedName: patchName,
 					proposedAliases: aliases,
 					writesBody: !bodyVerdict.loses
 				})
@@ -1584,8 +1608,11 @@ async function materializeDocumentProposals(
 					rank: resolved.length
 				},
 				patch: {
-					name: payload.name,
-					aliases,
+					name: patchName,
+					aliases: tagAliasesFromSource(
+						viaAlias ? [...(target?.aliases ?? []), ...aliases] : aliases,
+						aliasTags
+					),
 					// A refused body write drops `after` from the patch rather than softening
 					// it: `acceptProposal` writes `body: patch.after ?? current.body`, so an
 					// absent `after` is exactly "leave the body alone" and needs no new
@@ -1639,10 +1666,13 @@ async function materializeDocumentProposals(
 					type: payload.type,
 					name: payload.name,
 					slug: slugify(payload.name),
-					aliases: pruneForeignAliases(
-						payload.name,
-						payload.aliases,
-						foreignNamesFor(payload, proposedEntities, identityCandidates, null)
+					aliases: tagAliasesFromSource(
+						pruneForeignAliases(
+							payload.name,
+							payload.aliases,
+							foreignNamesFor(payload, proposedEntities, identityCandidates, null)
+						),
+						aliasTags
 					),
 					body: payload.summary,
 					language: payload.language

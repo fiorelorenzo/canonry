@@ -9,6 +9,7 @@ import {
 	relationsFor,
 	sessionsForUniverse,
 	setClaimInterval,
+	setEntityAliases,
 	universeAccessBySlug,
 	ClaimIntervalDuplicateError,
 	ClaimIntervalInvalidError,
@@ -16,11 +17,13 @@ import {
 	ClaimNotFoundError,
 	type Db
 } from '@canonry/db';
-import { messages } from '#lib/i18n/index.ts';
+import { isLocale, messages } from '#lib/i18n/index.ts';
+import type { EntityAlias } from '@canonry/lang';
 import { ImageModelNotConfiguredError, resolveImageModel, resolveStyle } from '@canonry/media';
 import { AiDisabledError, completeEntry, semanticDiff } from '@canonry/copilot';
 import { UnknownProviderError } from '@canonry/ai';
 import { db } from '#lib/server/db.ts';
+import { scheduleEntityIndexJob } from '#lib/server/jobs/index.ts';
 import { identityGateway, modelFactory } from '#lib/server/copilot.ts';
 import { stripMentionSyntax } from '#lib/markdown.ts';
 import {
@@ -189,10 +192,10 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 			slug: current.slug,
 			aliases: current.aliases,
 			body: current.body,
-			// #347: `language` and `languageSource` are deliberately not here. The control that
-			// read them moved to the editor, which loads them itself, and this page has nothing
-			// left that shows an entry's language - a field nothing renders is a field the next
-			// reader of this loader has to work out the purpose of.
+			// #347: `languageSource` is deliberately not here, the control that read it moved to
+			// the editor. `language` is, since LOR-1232: it is what decides between two entries
+			// that both go by one alias when this body's mentions are resolved.
+			language: current.language,
 			imagePromptModifier: current.imagePromptModifier,
 			// O2 (#284): the band above the title and the Images section's "cover" badge read
 			// this same field, so there is one answer to "which picture is the cover" on the
@@ -226,6 +229,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		relations,
 		sessions: sessions.map((s) => ({ ordinal: s.ordinal, name: s.name })),
 		canWriteIntervals: access.role !== 'viewer',
+		canWriteAliases: access.role !== 'viewer',
 		history,
 		facts,
 		media: {
@@ -319,6 +323,54 @@ export const actions: Actions = {
 			if (err instanceof ClaimNotFoundError) return fail(404, { intervalError: t.claimNotFound });
 			throw err;
 		}
+	},
+
+	/** LOR-1232 (B50, B54): the GM sets the entry's aliases and each one's language. The whole
+	 * list arrives as one JSON field and is refused whole when it is not a list of `{ text,
+	 * language }` with a language that is an interface locale or null: a token the GM could not
+	 * have picked is a forged post, not a typo to normalise. */
+	setAliases: async ({ request, params, locals }) => {
+		const { conn, world, role, userId } = await requireAccess(locals, params.universe);
+		const t = messages(locals.locale).entry.errors;
+		if (role === 'viewer') error(403, t.viewerCannotChangeAliases);
+		const current = await entityWithKindBySlug(conn, world.id, params.slug);
+		if (!current)
+			error(404, messages(locals.locale).entry.errors.entryNotFound(params.slug, world.name));
+
+		const raw = (await request.formData()).get('aliases');
+		let parsed: unknown;
+		try {
+			parsed = JSON.parse(typeof raw === 'string' ? raw : '');
+		} catch {
+			return fail(400, { aliasesError: t.aliasesInvalid });
+		}
+		if (!Array.isArray(parsed)) return fail(400, { aliasesError: t.aliasesInvalid });
+		const aliases: EntityAlias[] = [];
+		for (const item of parsed) {
+			const { text, language } = (item ?? {}) as { text?: unknown; language?: unknown };
+			if (typeof text !== 'string' || (language !== null && typeof language !== 'string'))
+				return fail(400, { aliasesError: t.aliasesInvalid });
+			if (language !== null && !isLocale(language))
+				return fail(400, { aliasesError: t.aliasLanguageUnknown(language) });
+			aliases.push({ text, language });
+		}
+		await setEntityAliases(conn, {
+			universeId: world.id,
+			entityId: current.id,
+			aliases,
+			authorUserId: userId
+		});
+		// The entry's own point in the index embeds its name and aliases (#703), so an alias
+		// edit is a reason to re-embed it. Index only: no body moved, so propagation and audit
+		// have nothing to run on.
+		scheduleEntityIndexJob({
+			universeId: world.id,
+			entityId: current.id,
+			entityName: current.name,
+			userId,
+			locale: locals.locale
+		});
+		return { aliasesSaved: true };
 	},
 
 	dismissFlag: async ({ request, params, locals }) => {

@@ -10,6 +10,7 @@
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import type { MentionTarget } from '#lib/markdown.ts';
+	import { aliasList } from '#lib/aliasLabel.ts';
 
 	let {
 		query,
@@ -57,7 +58,7 @@
 						<span class="text-ink-2">{target.name}</span>
 						{#if target.aliases.length > 0}
 							<span class="text-label text-muted">
-								{t.entry.mentionMenu.aliasLabel(target.aliases.join(', '))}
+								{t.entry.mentionMenu.aliasLabel(aliasList(target.aliases))}
 							</span>
 						{/if}
 					</Button>

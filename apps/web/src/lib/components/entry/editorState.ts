@@ -192,7 +192,9 @@ export function findActiveTrigger(source: string, caret: number): MentionTrigger
 }
 
 /** Ranks candidates for a mention query: a name or alias that starts with the query first,
- * then anything that merely contains it, alphabetically within each group. */
+ * then anything that merely contains it, alphabetically within each group. An alias counts
+ * in whichever language it is in (LOR-1232): typing "il ratto" finds the inn whose English
+ * name is "The Gilded Rat". */
 export function matchTargets(targets: MentionTarget[], query: string, limit = 8): MentionTarget[] {
 	const q = query.trim().toLowerCase();
 	const nameOf = (target: MentionTarget) => target.name.toLowerCase();
@@ -200,15 +202,18 @@ export function matchTargets(targets: MentionTarget[], query: string, limit = 8)
 		? targets.filter(
 				(target) =>
 					nameOf(target).includes(q) ||
-					target.aliases.some((alias) => alias.toLowerCase().includes(q))
+					target.aliases.some((alias) => alias.text.toLowerCase().includes(q))
 			)
 		: targets;
+	const startsWith = (target: MentionTarget) =>
+		nameOf(target).startsWith(q) ||
+		target.aliases.some((alias) => alias.text.toLowerCase().startsWith(q));
 
 	return candidates
 		.slice()
 		.sort((a, b) => {
-			const aStarts = nameOf(a).startsWith(q) ? 0 : 1;
-			const bStarts = nameOf(b).startsWith(q) ? 0 : 1;
+			const aStarts = startsWith(a) ? 0 : 1;
+			const bStarts = startsWith(b) ? 0 : 1;
 			if (aStarts !== bStarts) return aStarts - bStarts;
 			return a.name.localeCompare(b.name);
 		})

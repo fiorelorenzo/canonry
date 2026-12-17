@@ -701,7 +701,7 @@ describe('import job lifecycle and matching queries (issues #26, #27, #30, #36)'
 					kindId: SHIPPED_ENTITY_KIND_ID.faction,
 					name: 'The Ashen Ledger',
 					slug: unique('the-ashen-ledger'),
-					aliases: ['The Ledger'],
+					aliases: [{ text: 'The Ledger', language: 'en' }],
 					body
 				})
 				.returning();

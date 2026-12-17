@@ -1,4 +1,5 @@
 import { count, eq } from 'drizzle-orm';
+import { readAliases, type EntityAlias } from '@canonry/lang';
 import type { Db } from '../client.js';
 import { entity } from '../schema/entity.js';
 import type { EntityVisibility } from '../schema/enums.js';
@@ -14,7 +15,8 @@ export interface UniverseExportMeta {
 export interface ExportEntityRow {
 	name: string;
 	type: EntityKindKey;
-	aliases: string[];
+	/** Each alias with its language (LOR-1232), in the order the GM put them. */
+	aliases: EntityAlias[];
 	slug: string;
 	visibility: EntityVisibility;
 	body: string;
@@ -80,7 +82,9 @@ export async function* streamEntitiesForExport(
 		{
 			name: string;
 			type: EntityKindKey;
-			aliases: string[];
+			// jsonb comes back off `$client` as the driver's text for the same reason timestamptz
+			// does (below), so it is read through `readAliases`, which parses a string.
+			aliases: unknown;
 			slug: string;
 			visibility: EntityVisibility;
 			body: string;
@@ -103,7 +107,7 @@ export async function* streamEntitiesForExport(
 			yield {
 				name: row.name,
 				type: row.type,
-				aliases: row.aliases,
+				aliases: readAliases(row.aliases),
 				slug: row.slug,
 				visibility: row.visibility,
 				body: row.body,

@@ -153,6 +153,8 @@ export {
 	type DbModelSelectorDeps
 } from './model-selector.js';
 
+export { aliasLanguagesFromFrontmatter, tagAliasesFromSource } from './alias-tags.js';
+
 export {
 	resolveMatch,
 	normalizeForMatching,
@@ -160,6 +162,7 @@ export {
 	nameOverlapScore,
 	preFilterCandidates,
 	findIdentityCollision,
+	findAliasIdentity,
 	EMBEDDING_MATCH_THRESHOLDS,
 	MATCH_THRESHOLDS,
 	DEFAULT_PRE_FILTER_LIMIT,
@@ -171,6 +174,7 @@ export {
 	type SimilarityFn,
 	type ResolveMatchInput,
 	type IdentityCandidate,
+	type AliasIdentityCandidate,
 	type SubjectIdentity,
 	type PreFilterNarrowing
 } from './matching.js';

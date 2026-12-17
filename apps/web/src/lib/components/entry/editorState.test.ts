@@ -19,9 +19,12 @@ const TARGETS: MentionTarget[] = [
 	{
 		name: 'The Gilded Rat',
 		slug: 'the-gilded-rat',
-		aliases: ['Gilded Rat Tavern', 'Il Ratto Dorato']
+		aliases: [
+			{ text: 'Gilded Rat Tavern', language: 'en' },
+			{ text: 'Il Ratto Dorato', language: 'it' }
+		]
 	},
-	{ name: 'Aldric Vane', slug: 'aldric-vane', aliases: ['Captain Vane'] }
+	{ name: 'Aldric Vane', slug: 'aldric-vane', aliases: [{ text: 'Captain Vane', language: 'en' }] }
 ];
 
 describe('wrapSelection', () => {
@@ -205,6 +208,22 @@ describe('matchTargets', () => {
 	it('matches on alias as well as canonical name', () => {
 		const results = matchTargets(TARGETS, 'dorato');
 		expect(results.map((t) => t.slug)).toEqual(['the-gilded-rat']);
+	});
+
+	it('finds an entry by the start of an alias in either language and ranks it above a mid-word hit', () => {
+		expect(matchTargets(TARGETS, 'il ratto').map((t) => t.slug)).toEqual(['the-gilded-rat']);
+		expect(matchTargets(TARGETS, 'gilded rat t').map((t) => t.slug)).toEqual(['the-gilded-rat']);
+		const hay: MentionTarget[] = [
+			{ name: 'Harbour Rats', slug: 'harbour-rats', aliases: [] },
+			{
+				name: 'The Gilded Rat',
+				slug: 'the-gilded-rat',
+				aliases: [{ text: 'Ratto', language: 'it' }]
+			}
+		];
+		expect(matchTargets(hay, 'ratto').map((t) => t.slug)).toEqual(['the-gilded-rat']);
+		// An alias that starts with the query outranks a name that only contains it.
+		expect(matchTargets(hay, 'rat').map((t) => t.slug)).toEqual(['the-gilded-rat', 'harbour-rats']);
 	});
 
 	it('returns every target for an empty query', () => {

@@ -16,7 +16,10 @@ const TARGETS: MentionTarget[] = [
 	{
 		name: 'The Gilded Rat',
 		slug: 'the-gilded-rat',
-		aliases: ['Gilded Rat Tavern', 'Il Ratto Dorato']
+		aliases: [
+			{ text: 'Gilded Rat Tavern', language: 'en' },
+			{ text: 'Il Ratto Dorato', language: 'it' }
+		]
 	}
 ];
 
@@ -125,6 +128,72 @@ describe('resolveMentionName', () => {
 
 	it('returns undefined for a name nothing owns', () => {
 		expect(resolveMentionName('Nobody Here', TARGETS)).toBeUndefined();
+	});
+});
+
+// LOR-1232: "Il Ratto Dorato" and "The Gilded Rat" are two aliases of one inn, and the linker
+// links both, whichever language the text that names it is in.
+describe('an entry with an Italian and an English alias', () => {
+	const INN = TARGETS[1]!;
+	const link =
+		'<a href="/w/valdoria-reach/e/the-gilded-rat" class="mention" data-entry-slug="the-gilded-rat">';
+
+	it.each([
+		['its Italian alias', 'Beve al [[Il Ratto Dorato]].', 'Il Ratto Dorato'],
+		['its English alias', 'He drinks at [[Gilded Rat Tavern]].', 'Gilded Rat Tavern'],
+		['its name', 'He drinks at [[The Gilded Rat]].', 'The Gilded Rat']
+	])('links a mention by %s', (_label, source, shown) => {
+		const html = renderMarkdown(source, 'valdoria-reach', TARGETS, 'gm');
+		expect(html).toContain(`${link}${shown}</a>`);
+	});
+
+	it('resolves each alias to the entry in the editor and at save time alike', () => {
+		for (const alias of INN.aliases) {
+			expect(resolveMentionName(alias.text.toUpperCase(), TARGETS)).toBe(INN);
+		}
+		expect(normalizeMentions('[[Il Ratto Dorato]] e [[gilded rat tavern]].', TARGETS)).toBe(
+			'[[The Gilded Rat]] e [[The Gilded Rat]].'
+		);
+	});
+
+	it('links nothing for the same words when the entry has not got them', () => {
+		const html = renderMarkdown('Beve al [[La Locanda]].', 'valdoria-reach', TARGETS, 'gm');
+		expect(html).toContain('mention-unresolved');
+	});
+});
+
+describe('resolveMentionName when two entries go by one alias (LOR-1232)', () => {
+	const sun: MentionTarget = {
+		name: 'The Sun',
+		slug: 'the-sun',
+		aliases: [{ text: 'Sol', language: 'en' }]
+	};
+	const salt: MentionTarget = {
+		name: 'Salt',
+		slug: 'salt',
+		aliases: [{ text: 'Sol', language: 'it' }]
+	};
+	const either: MentionTarget[] = [sun, salt];
+
+	it('prefers the alias in the language of the entry the mention is written in', () => {
+		expect(resolveMentionName('sol', either, 'it')).toBe(salt);
+		expect(resolveMentionName('sol', either, 'en')).toBe(sun);
+	});
+
+	it('takes the first listed when no language says otherwise', () => {
+		expect(resolveMentionName('sol', either)).toBe(sun);
+		expect(resolveMentionName('sol', either, null)).toBe(sun);
+		expect(resolveMentionName('sol', either, 'fr')).toBe(sun);
+	});
+
+	it('lets a canonical name beat another entry s alias', () => {
+		const named: MentionTarget = { name: 'Sol', slug: 'sol', aliases: [] };
+		expect(resolveMentionName('sol', [sun, named], 'en')).toBe(named);
+	});
+
+	it('rewrites a mention to the entry its language picks', () => {
+		expect(normalizeMentions('[[Sol]]', either, 'it')).toBe('[[Salt]]');
+		expect(normalizeMentions('[[Sol]]', either, 'en')).toBe('[[The Sun]]');
 	});
 });
 

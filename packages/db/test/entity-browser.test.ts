@@ -258,7 +258,7 @@ describe('entityBrowserPage', () => {
 		await insertEntity(u.id, 'Aldric Vane');
 		await insertEntity(u.id, 'The Gilded Rat', {
 			kindId: SHIPPED_ENTITY_KIND_ID.place,
-			aliases: ['The Gilded Rat Tavern']
+			aliases: [{ text: 'The Gilded Rat Tavern', language: 'en' }]
 		});
 		await insertEntity(u.id, 'Cairnmouth', { kindId: SHIPPED_ENTITY_KIND_ID.place });
 

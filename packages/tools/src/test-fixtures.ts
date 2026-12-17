@@ -14,6 +14,7 @@ import {
 	user
 } from '@canonry/db/schema';
 import type { ShippedEntityKind } from '@canonry/db/schema';
+import { readAliases, type EntityAlias } from '@canonry/lang';
 import type { Caller, ToolContext } from './context.js';
 
 export function unique(prefix: string): string {
@@ -89,7 +90,8 @@ async function insertEntry(
 		name: string;
 		kind: ShippedEntityKind | { kindId: string };
 		body?: string;
-		aliases?: string[];
+		/** Plain names (untagged) or `{ text, language }`. */
+		aliases?: (string | EntityAlias)[];
 		visibility?: 'gm_only' | 'revealable';
 	}
 ): Promise<string> {
@@ -99,7 +101,7 @@ async function insertEntry(
 			universeId,
 			slug: unique(input.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')),
 			name: input.name,
-			aliases: input.aliases ?? [],
+			aliases: readAliases(input.aliases ?? []),
 			body: input.body ?? '',
 			kindId:
 				typeof input.kind === 'string' ? SHIPPED_ENTITY_KIND_ID[input.kind] : input.kind.kindId,
@@ -157,7 +159,7 @@ export async function seedWorld(db: Db): Promise<World> {
 		name: 'Aldric Vane',
 		kind: 'character',
 		body: ALDRIC_BODY,
-		aliases: ['Captain Vane']
+		aliases: [{ text: 'Captain Vane', language: 'en' }]
 	});
 	const watch = await insertEntry(db, universeId, {
 		name: 'Harbour Watch',
@@ -185,7 +187,7 @@ export async function seedWorld(db: Db): Promise<World> {
 		name: 'The Gilded Rat',
 		kind: { kindId: tavern.id },
 		body: 'An inn in the Lantern Quarter.',
-		aliases: ['The 100% Rat']
+		aliases: [{ text: 'The 100% Rat', language: 'en' }]
 	});
 	const session3 = await insertEntry(db, universeId, {
 		name: 'Session 3',

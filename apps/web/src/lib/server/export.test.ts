@@ -11,6 +11,7 @@ import { randomUUID } from 'node:crypto';
 import { closeDb, createDb, entitiesWithKindByIds, eq, type Db } from '@canonry/db';
 import { entity, universe, user } from '@canonry/db/schema';
 import { unzipSync } from 'fflate';
+import { aliasLanguagesFromFrontmatter } from '@canonry/import';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
 	exportZipFilename,
@@ -52,7 +53,11 @@ describe('renderEntryMarkdown / parseExportedFrontmatter', () => {
 		const entry = {
 			name: 'Aldric "the Broken" Vane',
 			type: 'character' as const,
-			aliases: ['Captain Vane', 'the broken captain: exiled'],
+			aliases: [
+				{ text: 'Captain Vane', language: 'en' },
+				{ text: 'the broken captain: exiled', language: null },
+				{ text: 'Il Capitano Spezzato', language: 'it' }
+			],
 			slug: 'aldric-vane',
 			visibility: 'gm_only' as const,
 			body: 'Line one.\n\n---\n\nMentions [[The Sable Winter]] and a literal horizontal rule above.\n',
@@ -66,13 +71,42 @@ describe('renderEntryMarkdown / parseExportedFrontmatter', () => {
 		expect(parsed.frontmatter).toEqual({
 			name: entry.name,
 			type: entry.type,
-			aliases: entry.aliases,
+			// The plain list every Obsidian-style reader knows, then the language of each tagged
+			// alias beside it: what a re-import reads the tags back from (LOR-1232).
+			aliases: ['Captain Vane', 'the broken captain: exiled', 'Il Capitano Spezzato'],
+			alias_languages: { 'Captain Vane': 'en', 'Il Capitano Spezzato': 'it' },
 			slug: entry.slug,
 			visibility: entry.visibility,
 			created_at: entry.createdAt.toISOString(),
 			updated_at: entry.updatedAt.toISOString()
 		});
 		expect(parsed.body).toBe(entry.body);
+	});
+
+	// LOR-1232 (B53): what the export writes is what the import reads the tags back from, so the
+	// two ends are checked against each other and not each against a literal.
+	it('writes alias languages the importer reads back to the same tags, and none for an untagged alias', () => {
+		const rendered = renderEntryMarkdown({
+			name: 'The Gilded Rat',
+			type: 'place',
+			aliases: [
+				{ text: 'Il Ratto Dorato', language: 'it' },
+				{ text: 'Gilded "Rat" Tavern', language: 'en' },
+				{ text: 'the Rat', language: null }
+			],
+			slug: 'the-gilded-rat',
+			visibility: 'revealable',
+			body: 'An inn.',
+			createdAt: new Date('2026-07-20T10:00:00.000Z'),
+			updatedAt: new Date('2026-07-30T14:22:00.000Z')
+		});
+
+		const tags = aliasLanguagesFromFrontmatter(rendered);
+
+		expect([...tags]).toEqual([
+			['il ratto dorato', 'it'],
+			['gilded "rat" tavern', 'en']
+		]);
 	});
 });
 
@@ -108,7 +142,7 @@ describe('streamUniverseExportZip', () => {
 				kindId: SHIPPED_ENTITY_KIND_ID.character,
 				name: 'Public Hero',
 				slug: 'public-hero',
-				aliases: ['The Hero'],
+				aliases: [{ text: 'The Hero', language: 'en' }],
 				body: 'A revealable entry mentioning [[Secret Villain]] by name.',
 				visibility: 'revealable'
 			},
@@ -150,7 +184,14 @@ describe('streamUniverseExportZip', () => {
 			const parsed = parseExportedFrontmatter(decoder.decode(fileBytes));
 			expect(parsed.frontmatter.name).toBe(dbEntity.name);
 			expect(parsed.frontmatter.type).toBe(dbEntity.type);
-			expect(parsed.frontmatter.aliases).toEqual(dbEntity.aliases);
+			expect(parsed.frontmatter.aliases).toEqual(dbEntity.aliases.map((alias) => alias.text));
+			expect(parsed.frontmatter.alias_languages).toEqual(
+				Object.fromEntries(
+					dbEntity.aliases.flatMap((alias) =>
+						alias.language ? [[alias.text, alias.language]] : []
+					)
+				)
+			);
 			expect(parsed.frontmatter.slug).toBe(dbEntity.slug);
 			// The GM-only entry carries its own visibility rather than being hidden or
 			// relabelled - this is the GM's own copy (F4), not the players' wiki.

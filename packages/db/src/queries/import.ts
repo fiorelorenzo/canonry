@@ -19,7 +19,7 @@ import {
 	or,
 	sql
 } from 'drizzle-orm';
-import { normalizeRelationLabel } from '@canonry/lang';
+import { aliasKey, aliasTexts, normalizeRelationLabel } from '@canonry/lang';
 import type { Db } from '../client.js';
 import { entity } from '../schema/entity.js';
 import { entityKind } from '../schema/entity-kind.js';
@@ -396,7 +396,7 @@ export async function findEntityBySourceRef(
 			)
 		)
 		.limit(1);
-	return row ?? null;
+	return row ? { ...row, aliases: aliasTexts(row.aliases) } : null;
 }
 
 export interface MatchCandidateRow {
@@ -532,7 +532,10 @@ export async function candidateEntitiesForMatching(
 		.where(and(eq(entity.universeId, universeId), entityKindIsUnder(entity.kindId, type)))
 		.orderBy(entity.slug)
 		.limit(limit + 1);
-	return { candidates: rows.slice(0, limit), truncated: rows.length > limit };
+	return {
+		candidates: rows.slice(0, limit).map((row) => ({ ...row, aliases: aliasTexts(row.aliases) })),
+		truncated: rows.length > limit
+	};
 }
 
 // ---------------------------------------------------------------------------
@@ -609,7 +612,7 @@ export async function pendingEntityProposalsForJob(
 			candidates.push({
 				id: row.id,
 				name: patch.name,
-				aliases: patch.aliases,
+				aliases: aliasTexts(patch.aliases),
 				type: patch.type,
 				// issue #310: the patch's own body, capped here to the same budget the
 				// committed-canon pool caps in SQL, so a pending create and a real entity give
@@ -672,6 +675,82 @@ export async function entitiesByIdentity(
 		.from(entity)
 		.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
 		.where(and(eq(entity.universeId, universeId), or(...clauses)));
+}
+
+export interface AliasIdentityRow {
+	id: string;
+	name: string;
+	slug: string;
+	type: EntityKindKey;
+	/** The alias, as the entry spells it, that the caller's name equals. */
+	alias: string;
+}
+
+/**
+ * LOR-1232 (B52): the entries of this universe, of this kind or one under it, that already go
+ * by one of `names` **in `language`**. "Il Ratto Dorato" from an Italian document is the inn
+ * whose Italian alias that is, and no embedding has to guess it.
+ *
+ * This is a name looked up in other entries' aliases, which is the reverse of what #479's third
+ * defect was (a create *carrying* another entry's name as its alias, which `pruneForeignAliases`
+ * strips), so it does not reopen it. It is still narrower than `entitiesByIdentity` on purpose:
+ * only a **tagged** alias counts, and only one in the language the sighting is in, because a
+ * language is the evidence that the text is somebody's name in that tongue and an untagged one
+ * says nothing of the kind; and only the same kind, because the cross-kind collision is the slug
+ * constraint's and not this guess's. Null `language` asks nothing (a document whose language
+ * nobody knows gets no alias identity), which is the direction that costs a question and never
+ * a false merge.
+ */
+export async function entitiesByAliasIdentity(
+	db: Db,
+	universeId: string,
+	type: EntityKindKey,
+	names: string[],
+	language: string | null
+): Promise<AliasIdentityRow[]> {
+	const wanted = new Set(names.map((name) => aliasKey(name)).filter((name) => name.length > 0));
+	if (language === null || wanted.size === 0) return [];
+	const rows = await db
+		.select({
+			id: entity.id,
+			name: entity.name,
+			slug: entity.slug,
+			type: entityKind.key,
+			aliases: entity.aliases
+		})
+		.from(entity)
+		.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
+		.where(
+			and(
+				eq(entity.universeId, universeId),
+				entityKindIsUnder(entity.kindId, type),
+				sql`exists (
+					select 1 from jsonb_array_elements(${entity.aliases}) a
+					where a ->> 'language' = ${language}
+						and lower(btrim(a ->> 'text')) in (${sql.join(
+							[...wanted].map((name) => sql`${name}`),
+							sql`, `
+						)})
+				)`
+			)
+		)
+		.orderBy(entity.slug);
+	const found: AliasIdentityRow[] = [];
+	for (const row of rows) {
+		const hit = row.aliases.find(
+			(alias) => alias.language === language && wanted.has(aliasKey(alias.text))
+		);
+		if (hit)
+			found.push({ id: row.id, name: row.name, slug: row.slug, type: row.type, alias: hit.text });
+	}
+	return found;
+}
+
+/** A pending create's aliases exactly as its patch wrote them (strings, or `{ text, language }`),
+ * so a fold appends to the wire form that is already there instead of rewriting it. */
+function rawAliasesOf(patch: unknown): unknown[] {
+	const aliases = (patch as { aliases?: unknown } | null)?.aliases;
+	return Array.isArray(aliases) ? aliases : [];
 }
 
 /** The same question as `entitiesByIdentity`, asked of this job's own still-pending
@@ -759,7 +838,7 @@ export async function entityUpdateTargetsByIds(
 		.select({ id: entity.id, name: entity.name, aliases: entity.aliases, body: entity.body })
 		.from(entity)
 		.where(inArray(entity.id, wanted));
-	return new Map(rows.map((row) => [row.id, row]));
+	return new Map(rows.map((row) => [row.id, { ...row, aliases: aliasTexts(row.aliases) }]));
 }
 
 export interface RelationEndpointTypes {
@@ -903,7 +982,7 @@ export async function foldEntitySightingIntoPendingProposal(
 		if (existing.kind !== 'create' && existing.kind !== 'draft_entity') return;
 
 		const patch = readEntityCreatePatch(existing.patch);
-		const currentAliases = new Set(patch.aliases);
+		const currentAliases = new Set(patch.aliases.map((alias) => alias.text));
 		const additions = input.names.filter(
 			(name) => name !== patch.name && !currentAliases.has(name)
 		);
@@ -922,7 +1001,7 @@ export async function foldEntitySightingIntoPendingProposal(
 			.set({
 				patch:
 					additions.length > 0
-						? { ...patch, aliases: [...patch.aliases, ...additions] }
+						? { ...patch, aliases: [...rawAliasesOf(existing.patch), ...additions] }
 						: existing.patch,
 				evidence: alreadyRecorded
 					? existing.evidence

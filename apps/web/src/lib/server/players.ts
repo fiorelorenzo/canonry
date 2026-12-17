@@ -24,7 +24,12 @@ import {
 	type PublicGapEntity
 } from '@canonry/db';
 import type { EntityVisibility } from '@canonry/db/schema';
-import { detectLanguage, stripSecretsForPlayers, type Locale } from '@canonry/lang';
+import {
+	detectLanguage,
+	stripSecretsForPlayers,
+	type EntityAlias,
+	type Locale
+} from '@canonry/lang';
 import { matchImageToken } from '#lib/markdown.ts';
 
 export interface PublicUniverse {
@@ -105,7 +110,7 @@ export async function loadPlayerDiary(
 export interface PublicMentionTarget {
 	name: string;
 	slug: string;
-	aliases: string[];
+	aliases: EntityAlias[];
 }
 
 /** #220: the GM route's own mention-target query (`/w/[universe]/e/[slug]/+page.server.ts`)

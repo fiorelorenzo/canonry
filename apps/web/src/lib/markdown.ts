@@ -17,7 +17,7 @@
  */
 import MarkdownIt from 'markdown-it';
 import type { Env, Token } from 'markdown-it';
-import { stripMentionSyntax, stripSecretsForPlayers } from '@canonry/lang';
+import { stripMentionSyntax, stripSecretsForPlayers, type EntityAlias } from '@canonry/lang';
 
 /** Re-exported from `@canonry/lang` (#545): `packages/copilot`'s Ask needed the same
  * strip for its AI-off answer, which cannot import from `apps/web`, so the definition
@@ -30,7 +30,9 @@ export { stripMentionSyntax };
 export interface MentionTarget {
 	name: string;
 	slug: string;
-	aliases: string[];
+	/** Every other name the entry goes by, each with the language it is in (LOR-1232). A
+	 * mention resolves by any of them, whichever language the text that names it is in. */
+	aliases: EntityAlias[];
 }
 
 /** Which route tree a render call is for. `'gm'` is `/w/**`, session and universe
@@ -44,23 +46,37 @@ interface MentionEnv extends Env {
 	universeSlug: string;
 	targets: MentionTarget[];
 	surface: MentionSurface;
+	/** The language of the entry the text is in, when the caller knows it: only a tie-breaker
+	 * between two entries that both go by a name (`resolveMentionName`). */
+	language?: string | null;
 }
 
-/** Case-insensitive match against an entity's canonical name or any of its aliases.
- * Exported so the editor's mention menu (#105) and the save-time normaliser resolve
- * exactly the same way the renderer does; three independent implementations of "does
- * this name mean this entity" is how they'd quietly disagree. */
+/** Case-insensitive match against an entity's canonical name or any of its aliases, in
+ * whichever language the alias is. Exported so the editor's mention menu (#105) and the
+ * save-time normaliser resolve exactly the same way the renderer does; three independent
+ * implementations of "does this name mean this entity" is how they'd quietly disagree.
+ *
+ * LOR-1232 (B51): a canonical name beats an alias of another entry. When two entries both
+ * go by the text as an alias, the one whose alias is in `language` (the language of the
+ * entry the mention is written in) wins, and otherwise the first listed does, as before. */
 export function resolveMentionName(
 	name: string,
-	targets: MentionTarget[]
+	targets: MentionTarget[],
+	language?: string | null
 ): MentionTarget | undefined {
 	const key = name.trim().toLowerCase();
 	if (!key) return undefined;
+	const byName = targets.find((target) => target.name.toLowerCase() === key);
+	if (byName) return byName;
+	let fallback: MentionTarget | undefined;
 	for (const target of targets) {
-		if (target.name.toLowerCase() === key) return target;
-		if (target.aliases.some((alias) => alias.toLowerCase() === key)) return target;
+		for (const alias of target.aliases) {
+			if (alias.text.toLowerCase() !== key) continue;
+			if (language && alias.language === language) return target;
+			fallback ??= target;
+		}
 	}
-	return undefined;
+	return fallback;
 }
 
 // One markdown-it instance for the process. Rules are registered once at module load;
@@ -85,7 +101,7 @@ md.inline.ruler.before('link', 'mention', (state, silent) => {
 		const env = state.env as MentionEnv;
 		const token = state.push('mention', '', 0);
 		token.content = name;
-		token.meta = { target: resolveMentionName(name, env.targets) };
+		token.meta = { target: resolveMentionName(name, env.targets, env.language) };
 	}
 	state.pos = end + 2;
 	return true;
@@ -267,9 +283,10 @@ export function renderMarkdown(
 	source: string,
 	universeSlug: string,
 	targets: MentionTarget[],
-	surface: MentionSurface
+	surface: MentionSurface,
+	language?: string | null
 ): string {
-	return md.render(source, { universeSlug, targets, surface } satisfies MentionEnv);
+	return md.render(source, { universeSlug, targets, surface, language } satisfies MentionEnv);
 }
 
 /** Inline-only render, no block wrapper. Used for the highlight splice below and anywhere
@@ -278,9 +295,10 @@ export function renderMarkdownInline(
 	source: string,
 	universeSlug: string,
 	targets: MentionTarget[],
-	surface: MentionSurface
+	surface: MentionSurface,
+	language?: string | null
 ): string {
-	return md.renderInline(source, { universeSlug, targets, surface } satisfies MentionEnv);
+	return md.renderInline(source, { universeSlug, targets, surface, language } satisfies MentionEnv);
 }
 
 /** A fact's span into the body that produced it (`packages/db`'s `claimWithSource`, #17, a fact being a claim since LOR-1233). */
@@ -314,9 +332,10 @@ export function renderMarkdownWithHighlight(
 	universeSlug: string,
 	targets: MentionTarget[],
 	span: FactSpan,
-	surface: MentionSurface
+	surface: MentionSurface,
+	language?: string | null
 ): string {
-	const env: MentionEnv = { universeSlug, targets, surface };
+	const env: MentionEnv = { universeSlug, targets, surface, language };
 	const tokens = md.parse(source, env);
 	const lineStarts = computeLineStarts(source);
 
@@ -341,9 +360,9 @@ export function renderMarkdownWithHighlight(
 		const closeTag = md.renderer.renderToken(tokens, i + 2, md.options);
 		const highlightedBlock =
 			openTag +
-			renderMarkdownInline(before, universeSlug, targets, surface) +
-			`<mark class="factspan">${renderMarkdownInline(mid, universeSlug, targets, surface)}</mark>` +
-			renderMarkdownInline(after, universeSlug, targets, surface) +
+			renderMarkdownInline(before, universeSlug, targets, surface, language) +
+			`<mark class="factspan">${renderMarkdownInline(mid, universeSlug, targets, surface, language)}</mark>` +
+			renderMarkdownInline(after, universeSlug, targets, surface, language) +
 			closeTag;
 
 		const beforeHtml = md.renderer.render(tokens.slice(0, i), md.options, env);
@@ -351,7 +370,7 @@ export function renderMarkdownWithHighlight(
 		return beforeHtml + highlightedBlock + afterHtml;
 	}
 
-	return renderMarkdown(source, universeSlug, targets, surface);
+	return renderMarkdown(source, universeSlug, targets, surface, language);
 }
 
 /**
@@ -361,9 +380,13 @@ export function renderMarkdownWithHighlight(
  * truth for what got typed. An unresolved mention is left exactly as typed - normalising a
  * name nobody can match would silently invent a fact about what it refers to.
  */
-export function normalizeMentions(body: string, targets: MentionTarget[]): string {
+export function normalizeMentions(
+	body: string,
+	targets: MentionTarget[],
+	language?: string | null
+): string {
 	return body.replace(/\[\[([^\]\n]+)\]\]/g, (whole, rawName: string) => {
-		const target = resolveMentionName(rawName, targets);
+		const target = resolveMentionName(rawName, targets, language);
 		return target ? `[[${target.name}]]` : whole;
 	});
 }

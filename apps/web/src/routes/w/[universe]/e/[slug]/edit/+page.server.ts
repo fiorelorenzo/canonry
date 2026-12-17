@@ -166,7 +166,11 @@ export const actions: Actions = {
 		// either: normalise against the entities that exist right now, loaded fresh in this
 		// request (#105 acceptance).
 		const universeEntities = await mentionTargetsFor(conn, world.id);
-		const body = normalizeMentions(rawBody.replace(/\r\n/g, '\n'), universeEntities);
+		const body = normalizeMentions(
+			rawBody.replace(/\r\n/g, '\n'),
+			universeEntities,
+			current.language
+		);
 
 		const history = await historyFor(conn, current.id);
 		const parentRevisionId = history[0]?.id;

@@ -9,7 +9,7 @@
  * DATABASE_URL that does not look local unless CANONRY_SEED_FORCE is set.
  */
 import { eq, inArray } from 'drizzle-orm';
-import { detectLanguage } from '@canonry/lang';
+import { detectLanguage, type EntityAlias } from '@canonry/lang';
 import { closeDb, createDb, type Db } from './client.js';
 import { revealClaimLive, revealEntityLive } from './queries/players.js';
 import { putArtifact } from './queries/warm.js';
@@ -44,7 +44,9 @@ export interface SeedEntity {
 	type: ShippedEntityKind | typeof SAMPLE_WORLD_KIND;
 	name: string;
 	slug: string;
-	aliases?: string[];
+	/** Each alias with the language its text is in (LOR-1232): the sample world's inn is
+	 * "Gilded Rat Tavern" in English and "Il Ratto Dorato" in Italian. */
+	aliases?: EntityAlias[];
 	body: string;
 	/** Defaults to 'revealable'. Issues #82-85: one gm_only entry in the fixture world so
 	 * the players' wiki has something real to demonstrate excluding, not just an empty set. */
@@ -59,14 +61,17 @@ export const ENTITIES: SeedEntity[] = [
 		type: 'character',
 		name: 'Aldric Vane',
 		slug: 'aldric-vane',
-		aliases: ['Captain Vane', 'the broken captain'],
+		aliases: [
+			{ text: 'Captain Vane', language: 'en' },
+			{ text: 'the broken captain', language: 'en' }
+		],
 		body: ALDRIC_BODY
 	},
 	{
 		type: 'character',
 		name: 'Mother Sennah',
 		slug: 'mother-sennah',
-		aliases: ['the Winter Surgeon'],
+		aliases: [{ text: 'the Winter Surgeon', language: 'en' }],
 		body: 'Keeps [[The Gilded Rat]]. She was a field surgeon through [[The Sable Winter]] and does not talk about it, which is its own kind of talking about it.'
 	},
 	{
@@ -91,7 +96,10 @@ export const ENTITIES: SeedEntity[] = [
 		type: SAMPLE_WORLD_KIND,
 		name: 'The Gilded Rat',
 		slug: 'the-gilded-rat',
-		aliases: ['Gilded Rat Tavern', 'Il Ratto Dorato'],
+		aliases: [
+			{ text: 'Gilded Rat Tavern', language: 'en' },
+			{ text: 'Il Ratto Dorato', language: 'it' }
+		],
 		body: 'An inn in the Lantern Quarter. [[Mother Sennah]] keeps it, and the corner seat by the stair is understood to belong to somebody.'
 	},
 	{
@@ -162,7 +170,7 @@ export const ENTITIES: SeedEntity[] = [
 		type: 'faction',
 		name: 'La Casa dei Mercanti',
 		slug: 'la-casa-dei-mercanti',
-		aliases: ['The Merchant House'],
+		aliases: [{ text: 'The Merchant House', language: 'en' }],
 		// Issue #122, SPEC.md §17: the fixture's Italian entry, so every downstream test
 		// that needs real bilingual canon reads this one rather than inventing its own -
 		// packages/eval's copy of this world mirrors it exactly (`nextEntityLanguage`
@@ -388,7 +396,7 @@ export async function seedFixture(
 			entityId: aldricId,
 			authorKind: 'ai_accepted',
 			name: 'Aldric Vane',
-			aliases: ['Captain Vane'],
+			aliases: [{ text: 'Captain Vane', language: 'en' }],
 			body: 'Captain of the Valdoria Watch, forty sworn under him in the Lantern Quarter.'
 		})
 		.returning({ id: revision.id });
@@ -403,7 +411,10 @@ export async function seedFixture(
 			authorKind: 'human',
 			authorUserId: OWNER,
 			name: 'Aldric Vane',
-			aliases: ['Captain Vane', 'the broken captain'],
+			aliases: [
+				{ text: 'Captain Vane', language: 'en' },
+				{ text: 'the broken captain', language: 'en' }
+			],
 			body: ALDRIC_BODY
 		})
 		.returning({ id: revision.id });

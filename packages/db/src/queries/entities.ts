@@ -17,7 +17,14 @@
  * `scheduleCanonSaveJob` on its own first save - no second write path invented here.
  */
 import { and, count, desc, eq, getTableColumns, inArray, sql } from 'drizzle-orm';
-import { detectLanguage, toLocale, type Locale } from '@canonry/lang';
+import {
+	aliasTexts,
+	detectLanguage,
+	normalizeAliases,
+	toLocale,
+	type EntityAlias,
+	type Locale
+} from '@canonry/lang';
 import type { Db } from '../client.js';
 import { entity } from '../schema/entity.js';
 import { entityKind, SHIPPED_ENTITY_KIND_KEYS } from '../schema/entity-kind.js';
@@ -139,6 +146,12 @@ export interface EntityIndexTarget {
 	body: string;
 }
 
+/** The alias *texts*: the index embeds names, and an alias's language says nothing the vector
+ * has to know (LOR-1232). */
+function toIndexTarget(row: Omit<EntityIndexTarget, 'aliases'> & { aliases: EntityAlias[] }) {
+	return { ...row, aliases: aliasTexts(row.aliases) } satisfies EntityIndexTarget;
+}
+
 const ENTITY_INDEX_TARGET_COLUMNS = {
 	id: entity.id,
 	universeId: entity.universeId,
@@ -158,7 +171,7 @@ export async function entityIndexTargetById(
 		.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
 		.where(eq(entity.id, entityId))
 		.limit(1);
-	return row ?? null;
+	return row ? toIndexTarget(row) : null;
 }
 
 /** The same target, reached from a revision instead of an entity id (issue #703). An
@@ -179,7 +192,7 @@ export async function entityIndexTargetByRevisionId(
 		.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
 		.where(eq(revision.id, revisionId))
 		.limit(1);
-	return row ?? null;
+	return row ? toIndexTarget(row) : null;
 }
 
 /** Just enough of an entity to schedule an index job for it (issue #709): the id the job
@@ -349,7 +362,7 @@ export async function entityBrowserPage(
 	const queryFilter = q
 		? sql`and (
 				e.name ilike ${'%' + q + '%'}
-				or exists (select 1 from unnest(e.aliases) a where a ilike ${'%' + q + '%'})
+				or exists (select 1 from jsonb_array_elements(e.aliases) a where a ->> 'text' ilike ${'%' + q + '%'})
 				or e.body ilike ${'%' + q + '%'}
 			)`
 		: sql``;
@@ -503,7 +516,7 @@ export interface SaveEntityBodyInput {
 	universeId: string;
 	entityId: string;
 	entityName: string;
-	entityAliases: string[];
+	entityAliases: EntityAlias[];
 	parentRevisionId?: string;
 	authorUserId: string;
 	body: string;
@@ -552,6 +565,57 @@ export async function saveEntityBody(
 			})
 			.where(eq(entity.id, input.entityId));
 		return { revisionId: rev.id, ...next };
+	});
+}
+
+export interface SetEntityAliasesInput {
+	universeId: string;
+	entityId: string;
+	/** The whole list as the GM wants it, in order. Normalised here against the entry's own name. */
+	aliases: EntityAlias[];
+	authorUserId: string;
+}
+
+/**
+ * LOR-1232: the GM sets an entry's aliases and each one's language. A human edit of the entry's
+ * own words, so it is a `revision` (guardrail 2: history stays true to what the entry said, and an
+ * undo of a later proposal restores these aliases rather than the ones from before) and it moves
+ * `entity.updated_at`, in one transaction. Not an AI write and not a proposal: the GM is the author.
+ * Returns the list as stored, after normalisation. Null for an entry that is not in the universe.
+ */
+export async function setEntityAliases(
+	db: Db,
+	input: SetEntityAliasesInput
+): Promise<EntityAlias[] | null> {
+	return db.transaction(async (tx) => {
+		const [current] = await tx
+			.select({ name: entity.name, body: entity.body })
+			.from(entity)
+			.where(and(eq(entity.id, input.entityId), eq(entity.universeId, input.universeId)))
+			.for('update');
+		if (!current) return null;
+		const aliases = normalizeAliases(input.aliases, current.name);
+		const [parent] = await tx
+			.select({ id: revision.id })
+			.from(revision)
+			.where(eq(revision.entityId, input.entityId))
+			.orderBy(desc(revision.createdAt))
+			.limit(1);
+		await tx.insert(revision).values({
+			universeId: input.universeId,
+			entityId: input.entityId,
+			parentRevisionId: parent?.id,
+			authorKind: 'human',
+			authorUserId: input.authorUserId,
+			name: current.name,
+			aliases,
+			body: current.body
+		});
+		await tx
+			.update(entity)
+			.set({ aliases, updatedAt: new Date() })
+			.where(eq(entity.id, input.entityId));
+		return aliases;
 	});
 }
 
