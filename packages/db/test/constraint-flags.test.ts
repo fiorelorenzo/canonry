@@ -371,6 +371,59 @@ describe('constraint flags (LOR-1306)', () => {
 		expect(pending[0]!.evidence).toMatchObject({ rule: 'functional_overlap' });
 	});
 
+	it('reads only what the touched entries need and still agrees with a run over the whole universe', async () => {
+		const { universeId, make } = await world();
+		const aldric = await make('Aldric Vane', 'character');
+		const bryn = await make('Bryn Oswald', 'character');
+		const watch = await make('The Watch', 'faction');
+		const rat = await make('The Rat', 'place');
+		const valdoria = await make('Valdoria', 'place');
+		const reach = await make('The Reach', 'place');
+		const brack = await make('Brack', 'place');
+		const elsewhere = await make('Elsewhere', 'place');
+		await make('Session one', 'session');
+		await make('Session two', 'session');
+		await make('Session three', 'session');
+		// nested: no flag; not nested: a flag; a status that ends and a claim after it: a flag; a
+		// second parent: a flag; and an unrelated pair of claims that are none.
+		await say(universeId, 'part_of', rat.id, valdoria.id);
+		await say(universeId, 'part_of', valdoria.id, reach.id);
+		await say(universeId, 'located_in', aldric.id, rat.id, { validFrom: 1 });
+		await say(universeId, 'located_in', aldric.id, reach.id, { validFrom: 1 });
+		await say(universeId, 'located_in', bryn.id, rat.id, { validFrom: 1 });
+		await say(universeId, 'located_in', bryn.id, elsewhere.id, { validFrom: 1 });
+		await sayValue(universeId, 'status', aldric.id, 'dead', { validFrom: 2 });
+		await say(universeId, 'employs', watch.id, aldric.id, { validFrom: 3 });
+		await say(universeId, 'part_of', rat.id, brack.id);
+
+		const pending = async () => (await flagsOf(universeId, 'pending')).map((f) => f.flagKey).sort();
+		const before = await pending();
+		const rules = (await flagsOf(universeId, 'pending')).map(
+			(f) => (f.evidence as { rule: string }).rule
+		);
+		expect(rules.sort()).toEqual(['acts_after_end', 'functional_overlap', 'two_places']);
+
+		// Every scope, one entry at a time and all together, and the whole universe: nothing is
+		// raised, settled or rewritten that the writers had not already, so the reads agree.
+		for (const scope of [
+			[aldric.id],
+			[bryn.id],
+			[watch.id],
+			[rat.id],
+			[valdoria.id],
+			[reach.id],
+			[brack.id],
+			[elsewhere.id],
+			undefined
+		]) {
+			const result = await refreshConstraintFlags(db, universeId, scope && { entityIds: scope });
+			expect(result, String(scope)).toMatchObject({ raised: 0, resolved: 0, updated: 0 });
+			expect(await pending()).toEqual(before);
+		}
+		const all = await refreshConstraintFlags(db, universeId);
+		expect(all.raising).toBe(before.length);
+	});
+
 	it('follows an interval the GM changes', async () => {
 		const { universeId, make } = await world();
 		const aldric = await make('Aldric Vane', 'character');

@@ -256,8 +256,9 @@ cannot see (§5.2).
   which is part of the other are one answer given twice. "Two places" is `located in` over one session and is
   the one-valued rule written apart for it.
 - **Ending and acting.** An entry ends at the session of a `status` claim whose value is one of a short list of
-  words that say so, in either language (dead, destroyed, disbanded, morto, distrutto, sciolto and their
-  forms), and until its end if that has one. It acts when it is either end of a claim of a predicate that
+  words that say so, in either language (dead, destroyed, disbanded, extinct, morto, distrutto, sciolto,
+  estinto and their forms; a trailing stop is no difference), and until its end if that has one. Two
+  statuses that say the same ending in different words or languages (dead, morto) are one value, not two. It acts when it is either end of a claim of a predicate that
   holds over time and is not one-valued (employs, owns, commands: not where it is and not what it is part of,
   because a body and a wreck are still somewhere) that begins after that session. Both need a session.
 - **Domain and range** judge the claims that migrated in before the check on a claim existed (B14), and any

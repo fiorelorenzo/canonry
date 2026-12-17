@@ -74,3 +74,47 @@ export function isRuleFlagEvidence(value: unknown): value is RuleFlagEvidence {
 		Array.isArray(candidate.claims)
 	);
 }
+
+/** Every entry a flag's evidence names: the one it is about, each claim's two ends and the entry
+ * each quoted sentence is in. */
+export function evidenceEntityIds(evidence: RuleFlagEvidence): string[] {
+	const ids = new Set<string>([evidence.subject.id]);
+	for (const claim of evidence.claims) {
+		ids.add(claim.subject.id);
+		if ('entity' in claim.object) ids.add(claim.object.entity.id);
+		if (claim.quote) ids.add(claim.quote.entityId);
+	}
+	return [...ids];
+}
+
+/**
+ * The evidence with each entry named as it is named now. A flag stores the names the claims had
+ * when it was raised, and an entry the GM renames afterwards would otherwise be quoted under its
+ * old name until some write happened to touch its claims. An entry that is not in `names` (one
+ * the reader may not see, or one that is gone) keeps the name it was stored with. Everything but
+ * a name is returned as it is.
+ */
+export function withLiveNames(
+	evidence: RuleFlagEvidence,
+	names: ReadonlyMap<string, string>
+): RuleFlagEvidence {
+	const live = (ref: FlagEntityRef): FlagEntityRef => ({
+		id: ref.id,
+		name: names.get(ref.id) ?? ref.name
+	});
+	return {
+		...evidence,
+		subject: live(evidence.subject),
+		claims: evidence.claims.map((claim) => ({
+			...claim,
+			subject: live(claim.subject),
+			object: 'entity' in claim.object ? { entity: live(claim.object.entity) } : claim.object,
+			quote: claim.quote
+				? {
+						...claim.quote,
+						entityName: names.get(claim.quote.entityId) ?? claim.quote.entityName
+					}
+				: null
+		}))
+	};
+}

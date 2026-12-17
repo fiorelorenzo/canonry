@@ -1,5 +1,7 @@
 import {
 	FLAG_RULES,
+	evidenceEntityIds,
+	withLiveNames,
 	isRuleFlagEvidence,
 	renderClaimLine,
 	renderFlagReason,
@@ -108,22 +110,24 @@ export const openFlags = defineTool({
 			ctx.db,
 			ctx.universe.id,
 			parsed.flatMap((p) =>
-				p.kind === 'rules'
-					? p.evidence.claims.map((c) => c.quote?.entityId ?? c.subject.id)
-					: p.statements.map((s) => s.entityId)
+				p.kind === 'rules' ? evidenceEntityIds(p.evidence) : p.statements.map((s) => s.entityId)
 			)
 		);
 		const locale: FlagLocale = ctx.locale === 'it' ? 'it' : 'en';
+		// A flag stores the names its claims had when it was raised; an entry renamed since is named as
+		// it is now (one this universe no longer has keeps its stored name).
+		const names = new Map([...refs].map(([id, ref]) => [id, ref.name]));
 		return {
 			flags: parsed.map((p) => {
 				const base = { id: p.row.id, raisedAt: p.row.createdAt.toISOString() };
 				if (p.kind === 'rules') {
+					const evidence = withLiveNames(p.evidence, names);
 					return {
 						...base,
 						source: 'rules' as const,
-						rule: p.evidence.rule,
-						reason: renderFlagReason(p.evidence, locale),
-						statements: p.evidence.claims.map((c) => ({
+						rule: evidence.rule,
+						reason: renderFlagReason(evidence, locale),
+						statements: evidence.claims.map((c) => ({
 							entry: refs.get(c.quote?.entityId ?? c.subject.id) ?? null,
 							statement: c.quote?.text ?? renderClaimLine(c, locale),
 							span: c.quote ? { start: c.quote.spanStart, end: c.quote.spanEnd } : null,

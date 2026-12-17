@@ -1,6 +1,8 @@
 export { findConstraintFlags, overlapOf } from './flags.js';
 export {
+	evidenceEntityIds,
 	isRuleFlagEvidence,
+	withLiveNames,
 	type FlagClaimEvidence,
 	type FlagClaimSource,
 	type FlagEntityRef,
@@ -25,7 +27,10 @@ export {
 } from './vocabulary.js';
 export {
 	CONTAINMENT_PREDICATE_KEY,
+	ENDING_GROUPS,
 	ENDING_STATUSES,
+	endingGroupOf,
+	plainStatus,
 	FLAG_RULES,
 	LOCATION_PREDICATE_KEY,
 	STATUS_PREDICATE_KEY,

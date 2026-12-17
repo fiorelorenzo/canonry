@@ -19,6 +19,7 @@
 	import { resolve } from '$app/paths';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { stripMentionSyntax } from '#lib/markdown.ts';
+	import { readingRefusal } from './readingWrong.ts';
 	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
@@ -70,6 +71,9 @@
 	let t = $derived(messages(locale));
 
 	let dismissing = $state<Record<string, boolean>>({});
+	// What the server refused with, per claim or flag: a button that stays on "Correcting..." after a
+	// refusal says nothing, so the pending state is lifted and the server's own words are shown.
+	let refusals = $state<Record<string, string>>({});
 </script>
 
 {#if flags.length === 0}
@@ -113,7 +117,15 @@
 										class="mt-2"
 										use:enhance={() => {
 											dismissing = { ...dismissing, [claim.claimId]: true };
-											return async ({ update }) => {
+											const { [claim.claimId]: _gone, ...rest } = refusals;
+											refusals = rest;
+											return async ({ result, update }) => {
+												dismissing = { ...dismissing, [claim.claimId]: false };
+												const refusal = readingRefusal(
+													result,
+													t.entry.audit.readingCorrectionRefused
+												);
+												if (refusal !== null) refusals = { ...refusals, [claim.claimId]: refusal };
 												await update();
 											};
 										}}
@@ -132,6 +144,11 @@
 												: t.entry.audit.readingWrong}
 										</Button>
 									</form>
+									{#if refusals[claim.claimId]}
+										<p class="mt-1 text-label text-ink-2" role="alert" data-reading-refusal>
+											{refusals[claim.claimId]}
+										</p>
+									{/if}
 								{/if}
 							</div>
 						{/each}
@@ -147,6 +164,7 @@
 							use:enhance={() => {
 								dismissing = { ...dismissing, [flag.id]: true };
 								return async ({ update }) => {
+									dismissing = { ...dismissing, [flag.id]: false };
 									await update();
 								};
 							}}
@@ -194,6 +212,7 @@
 							use:enhance={() => {
 								dismissing = { ...dismissing, [flag.id]: true };
 								return async ({ update }) => {
+									dismissing = { ...dismissing, [flag.id]: false };
 									await update();
 								};
 							}}

@@ -95,38 +95,55 @@ export interface ConstraintResult {
 	judged: ReadonlySet<string> | null;
 }
 
-/** The words that say an entry is over, as a GM writes the value of `status`: lower case and
- * without a final stop. English and Italian, any gender, whichever language the claim is tagged
- * with, because a mixed-language world writes "morto" in an English entry and a reading keeps
- * what was written. Every one of them is a claim that the entry has ended, never that it was
- * wronged: a lost sword is not here. */
-export const ENDING_STATUSES: readonly string[] = [
-	// en
-	'dead',
-	'deceased',
-	'killed',
-	'slain',
-	'destroyed',
-	'defunct',
-	'disbanded',
-	'dissolved',
-	'extinct',
-	// it
-	'morto',
-	'morta',
-	'deceduto',
-	'deceduta',
-	'defunto',
-	'defunta',
-	'ucciso',
-	'uccisa',
-	'distrutto',
-	'distrutta',
-	'sciolto',
-	'sciolta',
-	'estinto',
-	'estinta'
-];
+/** The words that say an entry is over, as a GM writes the value of `status`, in groups of one
+ * ending said in different words and languages: lower case, without a final stop. A claim of one
+ * group's word is a claim that the entry has ended, never that it was wronged (a lost sword is not
+ * here), and two claims of words of one group are one value (dead and morto are one answer, said
+ * twice, so a status in each language is no conflict). English and Italian, any gender, whichever
+ * language the claim is tagged with, because a mixed-language world writes "morto" in an English
+ * entry and a reading keeps what was written. */
+export const ENDING_GROUPS: Readonly<Record<string, readonly string[]>> = {
+	dead: [
+		'dead',
+		'deceased',
+		'killed',
+		'slain',
+		'morto',
+		'morta',
+		'deceduto',
+		'deceduta',
+		'defunto',
+		'defunta',
+		'ucciso',
+		'uccisa'
+	],
+	destroyed: ['destroyed', 'distrutto', 'distrutta'],
+	disbanded: ['disbanded', 'dissolved', 'defunct', 'sciolto', 'sciolta'],
+	extinct: ['extinct', 'estinto', 'estinta']
+};
+
+/** Every word of `ENDING_GROUPS`. */
+export const ENDING_STATUSES: readonly string[] = Object.values(ENDING_GROUPS).flat();
+
+/** A status as it is compared: trimmed, lower case, without trailing full stops or exclamation
+ * marks, so "Dead." and "dead" are one. */
+export function plainStatus(value: string): string {
+	return value
+		.normalize('NFC')
+		.trim()
+		.toLowerCase()
+		.replace(/[.!]+$/, '')
+		.trimEnd();
+}
+
+/** The ending a status value says, or null when it does not say the entry is over. */
+export function endingGroupOf(value: string): string | null {
+	const word = plainStatus(value);
+	for (const [group, words] of Object.entries(ENDING_GROUPS)) {
+		if (words.includes(word)) return group;
+	}
+	return null;
+}
 
 /** The key of the predicate that holds what an entry is (alive, dead, ruined). */
 export const STATUS_PREDICATE_KEY = 'status';

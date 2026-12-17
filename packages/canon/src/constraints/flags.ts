@@ -1,7 +1,8 @@
 import { intersect, type Interval } from '../interval.js';
 import {
 	CONTAINMENT_PREDICATE_KEY,
-	ENDING_STATUSES,
+	endingGroupOf,
+	plainStatus,
 	LOCATION_PREDICATE_KEY,
 	STATUS_PREDICATE_KEY,
 	type ConstraintClaim,
@@ -32,16 +33,17 @@ export function overlapOf(a: Interval, b: Interval): Interval | null {
 	return intersect(a, b);
 }
 
-function normalize(literal: ConstraintLiteral): string {
+function normalize(literal: ConstraintLiteral, isStatus: boolean): string {
 	const { value } = literal;
-	return typeof value === 'string'
-		? `s:${value.normalize('NFC').trim().toLowerCase()}`
-		: `${typeof value}:${String(value)}`;
+	if (typeof value !== 'string') return `${typeof value}:${String(value)}`;
+	// A status that says the entry is over is the ending it says, in whichever words and language.
+	const ending = isStatus ? endingGroupOf(value) : null;
+	return ending !== null ? `end:${ending}` : `s:${plainStatus(value)}`;
 }
 
 /** One value of a predicate, for comparing two claims of it. */
-function valueOf(claim: ConstraintClaim): string {
-	return claim.objectId !== null ? `e:${claim.objectId}` : normalize(claim.literal!);
+function valueOf(claim: ConstraintClaim, isStatus: boolean): string {
+	return claim.objectId !== null ? `e:${claim.objectId}` : normalize(claim.literal!, isStatus);
 }
 
 /** The order a pair is read in: the one that starts first (an open start is first), then by id, so
@@ -129,7 +131,8 @@ export function findConstraintFlags(input: ConstraintInput): ConstraintResult {
 					ConstraintClaim,
 					ConstraintClaim
 				];
-				if (valueOf(first) === valueOf(second)) continue;
+				const isStatus = statusIds.has(first.predicateId);
+				if (valueOf(first, isStatus) === valueOf(second, isStatus)) continue;
 				const overlap = overlapOf(first, second);
 				if (!overlap) continue;
 				// Two values that are a place and the place it is part of are one answer, given twice.
@@ -156,7 +159,7 @@ export function findConstraintFlags(input: ConstraintInput): ConstraintResult {
 	}
 
 	// An entry that takes part in something after a claim that ends it. `status` says what an entry
-	// is; the words in `ENDING_STATUSES` say it is over, from the session of that claim until the
+	// is; the words in `ENDING_GROUPS` say it is over, from the session of that claim until the
 	// end of it (a claim with no end is for ever, and one that stops says the entry is back). An
 	// entry takes part in a claim of a predicate that holds over time and is not one-valued (what
 	// an entry does: employs, commands, owns; not where it is or what it is part of, because a
@@ -183,12 +186,7 @@ export function findConstraintFlags(input: ConstraintInput): ConstraintResult {
 			if (!statusIds.has(ending.predicateId) || ending.literal === null) continue;
 			if (ending.validFrom === null || !isJudged(ending.subjectId)) continue;
 			if (typeof ending.literal.value !== 'string') continue;
-			const word = ending.literal.value
-				.normalize('NFC')
-				.trim()
-				.toLowerCase()
-				.replace(/[.!]+$/, '');
-			if (!ENDING_STATUSES.includes(word)) continue;
+			if (endingGroupOf(ending.literal.value) === null) continue;
 			for (const acting of takingPart.get(ending.subjectId) ?? []) {
 				const from = acting.validFrom!;
 				if (from <= ending.validFrom) continue;

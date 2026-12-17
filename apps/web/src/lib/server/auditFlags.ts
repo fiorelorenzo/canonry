@@ -19,7 +19,7 @@
  */
 import { and, desc, eq, inArray, or, type Db, type ProposalRow } from '@canonry/db';
 import { entity, proposal } from '@canonry/db/schema';
-import { isRuleFlagEvidence, type RuleFlagEvidence } from '@canonry/canon';
+import { isRuleFlagEvidence, withLiveNames, type RuleFlagEvidence } from '@canonry/canon';
 import type { AuditFlagStatement } from '@canonry/copilot';
 
 export interface AuditFlagEntityRef {
@@ -98,7 +98,10 @@ export async function openAuditFlagsForEntity(
 
 	return rows.map((row): OpenFlag => {
 		if (isRuleFlagEvidence(row.evidence)) {
-			return { kind: 'rules', proposal: row, evidence: row.evidence, entities: byId };
+			// Named as the entries are named now: the stored names are the ones the claims had when the
+			// flag was raised, and a rename does not touch a flag.
+			const live = withLiveNames(row.evidence, new Map(entityRows.map((e) => [e.id, e.name])));
+			return { kind: 'rules', proposal: row, evidence: live, entities: byId };
 		}
 		// The schema cascades the delete of both `targetEntityId` and `relatedEntityId` onto
 		// this row (proposal.ts's own FK definitions), so a row read here always has both

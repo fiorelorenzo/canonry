@@ -324,3 +324,41 @@ describe('judging only what a write touched', () => {
 		expect(run([a, b, c, d]).flags).toEqual(run([d, c, b, a]).flags);
 	});
 });
+
+describe('one status, said twice', () => {
+	it('reads a trailing stop as no difference: "dead" and "Dead." are one value', () => {
+		const a = valueClaim('status', 'aldric', 'wounded');
+		const b = valueClaim('status', 'aldric', 'Wounded.');
+		expect(run([a, b]).flags).toEqual([]);
+		expect(
+			run([valueClaim('title', 'aldric', 'Captain'), valueClaim('title', 'aldric', 'captain!')])
+				.flags
+		).toEqual([]);
+	});
+
+	it('reads dead and morto as one value: the same ending in two languages is no conflict', () => {
+		const dead = valueClaim('status', 'aldric', 'dead', 4);
+		const morto = valueClaim('status', 'aldric', 'Morto.', 4);
+		expect(run([dead, morto]).flags).toEqual([]);
+		// ... but a different ending is a different value, and so is a status that is not an ending
+		expect(
+			run([dead, valueClaim('status', 'aldric', 'distrutto', 4)]).flags.map((f) => f.rule)
+		).toEqual(['functional_overlap']);
+		expect(
+			run([dead, valueClaim('status', 'aldric', 'alive', 4)]).flags.map((f) => f.rule)
+		).toEqual(['functional_overlap']);
+	});
+
+	it('does not merge the words of an ordinary text predicate: only a status says an ending', () => {
+		const a = valueClaim('title', 'aldric', 'dead');
+		const b = valueClaim('title', 'aldric', 'morto');
+		expect(run([a, b]).flags.map((f) => f.rule)).toEqual(['functional_overlap']);
+	});
+
+	it('still ends the entry on a status with a trailing stop, in either language', () => {
+		const dead = valueClaim('status', 'aldric', 'Morto.', 4);
+		expect(
+			run([dead, entityClaim('employs', 'watch', 'aldric', 6)]).flags.map((f) => f.rule)
+		).toEqual(['acts_after_end']);
+	});
+});

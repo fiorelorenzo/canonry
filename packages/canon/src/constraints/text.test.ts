@@ -4,13 +4,15 @@ import {
 	FLAG_RULES,
 	FLAG_STRINGS,
 	flagTemplateStrings,
+	evidenceEntityIds,
 	forbiddenFlagVocabulary,
 	renderClaimLine,
 	renderFlagReason,
 	renderSource,
 	renderWhen,
 	type FlagClaimEvidence,
-	type RuleFlagEvidence
+	type RuleFlagEvidence,
+	withLiveNames
 } from './index.js';
 
 const ref = (id: string, name: string) => ({ id, name });
@@ -175,5 +177,41 @@ describe('what a flag says', () => {
 		]) {
 			expect(forbiddenFlagVocabulary(text), text).toEqual([]);
 		}
+	});
+});
+
+describe('naming entries as they are named now', () => {
+	it('replaces every stored name with the live one and keeps the rest', () => {
+		const evidence = SAMPLES.two_places!;
+		const live = withLiveNames(
+			evidence,
+			new Map([
+				['s', 'Aldric the Broken'],
+				['o2', 'Cairnmouth Harbour']
+			])
+		);
+		expect(live.subject.name).toBe('Aldric the Broken');
+		expect(live.claims[1]!.subject.name).toBe('Aldric the Broken');
+		expect(live.claims[1]!.object).toEqual({ entity: ref('o2', 'Cairnmouth Harbour') });
+		// not in the map: kept as stored
+		expect(live.claims[0]!.object).toEqual({ entity: ref('o', 'Valdoria') });
+		expect(renderFlagReason(live, 'en')).toBe(
+			'Aldric the Broken is placed in Valdoria and in Cairnmouth Harbour at session 6, and neither is part of the other.'
+		);
+		expect(renderClaimLine(live.claims[1]!, 'it')).toContain('Aldric the Broken');
+		// the stored evidence is untouched
+		expect(evidence.subject.name).toBe('Aldric Vane');
+		expect(evidenceEntityIds(evidence).sort()).toEqual(['o', 'o2', 's']);
+	});
+
+	it('renames the entry a quote is in', () => {
+		const quoted = claim({
+			quote: { entityId: 'q', entityName: 'Old', text: 'A sentence.', spanStart: 0, spanEnd: 11 }
+		});
+		const live = withLiveNames(
+			{ ...SAMPLES.domain_range!, claims: [quoted] },
+			new Map([['q', 'New']])
+		);
+		expect(live.claims[0]!.quote).toMatchObject({ entityName: 'New', text: 'A sentence.' });
 	});
 });

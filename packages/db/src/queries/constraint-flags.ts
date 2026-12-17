@@ -1,4 +1,5 @@
 import {
+	CONTAINMENT_PREDICATE_KEY,
 	findConstraintFlags,
 	renderFlagReason,
 	type ConstraintClaim,
@@ -8,7 +9,7 @@ import {
 	type RawFlag,
 	type RuleFlagEvidence
 } from '@canonry/canon';
-import { and, eq, inArray, isNotNull, isNull, or } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '../client.js';
 import { claim } from '../schema/claim.js';
@@ -101,30 +102,120 @@ export async function refreshConstraintFlags(
 			allowedTo: row.allowedTo
 		}));
 		const predicateById = new Map(predicateRows.map((row) => [row.id, row]));
+		const containmentIds = predicateRows
+			.filter((row) => row.key === CONTAINMENT_PREDICATE_KEY)
+			.map((row) => row.id);
 
 		const subjectEntity = alias(entity, 'flag_subject');
 		const objectEntity = alias(entity, 'flag_object');
 		const subjectKind = alias(entityKind, 'flag_subject_kind');
 		const objectKind = alias(entityKind, 'flag_object_kind');
-		const rows = await tx
-			.select({
-				id: claim.id,
-				predicateId: claim.predicateId,
-				subjectId: claim.subjectEntityId,
-				objectId: claim.objectEntityId,
-				literal: claim.objectLiteral,
-				sourceKind: claim.sourceKind,
-				validFrom: claim.validFrom,
-				validTo: claim.validTo,
-				subjectKind: subjectKind.key,
-				objectKind: objectKind.key
-			})
-			.from(claim)
-			.innerJoin(subjectEntity, eq(subjectEntity.id, claim.subjectEntityId))
-			.innerJoin(subjectKind, eq(subjectKind.id, subjectEntity.kindId))
-			.leftJoin(objectEntity, eq(objectEntity.id, claim.objectEntityId))
-			.leftJoin(objectKind, eq(objectKind.id, objectEntity.kindId))
-			.where(and(eq(claim.universeId, universeId), eq(claim.status, 'active')));
+		// A claim read with the kinds of its two ends. A derived claim is read for one thing, whether one
+		// place is part of another, so the derived claims of any other predicate (every inverse and
+		// every symmetric one of a big world) are never read: no rule judges them and none looks at them.
+		const readable = (...also: (SQL | undefined)[]) =>
+			tx
+				.select({
+					id: claim.id,
+					predicateId: claim.predicateId,
+					subjectId: claim.subjectEntityId,
+					objectId: claim.objectEntityId,
+					literal: claim.objectLiteral,
+					sourceKind: claim.sourceKind,
+					validFrom: claim.validFrom,
+					validTo: claim.validTo,
+					subjectKind: subjectKind.key,
+					objectKind: objectKind.key
+				})
+				.from(claim)
+				.innerJoin(subjectEntity, eq(subjectEntity.id, claim.subjectEntityId))
+				.innerJoin(subjectKind, eq(subjectKind.id, subjectEntity.kindId))
+				.leftJoin(objectEntity, eq(objectEntity.id, claim.objectEntityId))
+				.leftJoin(objectKind, eq(objectKind.id, objectEntity.kindId))
+				.where(
+					and(
+						eq(claim.universeId, universeId),
+						eq(claim.status, 'active'),
+						containmentIds.length > 0
+							? or(ne(claim.sourceKind, 'derived'), inArray(claim.predicateId, containmentIds))
+							: ne(claim.sourceKind, 'derived'),
+						...also
+					)
+				);
+		const containment =
+			containmentIds.length > 0 ? inArray(claim.predicateId, containmentIds) : sql`false`;
+		const inBatches = async <T>(
+			ids: readonly string[],
+			read: (batch: string[]) => Promise<T[]>
+		): Promise<T[]> => {
+			const out: T[] = [];
+			for (let at = 0; at < ids.length; at += LIST_LIMIT) {
+				out.push(...(await read(ids.slice(at, at + LIST_LIMIT))));
+			}
+			return out;
+		};
+
+		const subjectsPointingAt = async (touched: string[]): Promise<string[]> => {
+			const found = await tx
+				.selectDistinct({ id: claim.subjectEntityId })
+				.from(claim)
+				.where(
+					and(
+						eq(claim.universeId, universeId),
+						eq(claim.status, 'active'),
+						ne(claim.sourceKind, 'derived'),
+						inArray(claim.objectEntityId, touched)
+					)
+				);
+			return found.map((row) => row.id);
+		};
+
+		type ReadRow = Awaited<ReturnType<typeof readable>>[number];
+		let rows: ReadRow[];
+		if (!scope || scope.entityIds.length > LIST_LIMIT) {
+			rows = await readable();
+		} else {
+			// Only what the rules will look at for the entries judged. The entries a write touched are
+			// judged, and so are the ones whose stated claims point at them. Of those, every stated claim
+			// that has one of them at either end is read (their values, what they take part in, what they
+			// say they are). And of the values a one-valued predicate gives an entry twice, the claims
+			// of containment of any source, since two places one of which is part of the other are one
+			// answer. A derived claim of anything else, and one between two places no entry compares, is
+			// never read. The rules see the same claims they would see in the whole universe for every
+			// entry they judge.
+			const touched = [...new Set(scope.entityIds)];
+			const judgedIds = [...new Set([...touched, ...(await subjectsPointingAt(touched))])];
+			if (judgedIds.length > LIST_LIMIT) {
+				rows = await readable();
+			} else {
+				const around = await readable(
+					ne(claim.sourceKind, 'derived'),
+					or(inArray(claim.subjectEntityId, judgedIds), inArray(claim.objectEntityId, judgedIds))
+				);
+				const judgedSet = new Set(judgedIds);
+				const functionalIds = new Set(predicates.filter((p) => p.functional).map((p) => p.id));
+				const values = new Map<string, Set<string>>();
+				for (const row of around) {
+					if (row.objectId === null || !judgedSet.has(row.subjectId)) continue;
+					if (!functionalIds.has(row.predicateId)) continue;
+					const key = `${row.subjectId}|${row.predicateId}`;
+					(values.get(key) ?? values.set(key, new Set()).get(key)!).add(row.objectId);
+				}
+				const compared = [
+					...new Set([...values.values()].filter((set) => set.size > 1).flatMap((set) => [...set]))
+				];
+				const nesting =
+					compared.length === 0
+						? []
+						: compared.length > LIST_LIMIT
+							? await readable(containment)
+							: await inBatches(compared, (batch) =>
+									readable(containment, inArray(claim.subjectEntityId, batch))
+								);
+				const seen = new Set(around.map((row) => row.id));
+				rows = [...around, ...nesting.filter((row) => !seen.has(row.id))];
+			}
+		}
 
 		const kindByEntity = new Map<string, string>();
 		const claims: ConstraintClaim[] = rows.map((row) => {

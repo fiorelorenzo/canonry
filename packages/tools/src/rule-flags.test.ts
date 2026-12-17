@@ -127,6 +127,20 @@ describe('open_flags over claims', () => {
 		expect(flag.statements[0].saidBy).toBe('Indicato dal GM');
 	});
 
+	it('names every entry as it is named now: a rename needs no write to the flag', async () => {
+		await db.update(entity).set({ name: 'Brack Harbour' }).where(eq(entity.id, ids.Brack!));
+		await db.update(entity).set({ name: 'Mira of Tane' }).where(eq(entity.id, ids['Mira Tane']!));
+		const [flag] = (await call(contextFor(world, 'owner'), 'open_flags', { entry: ids.Brack }))
+			.flags;
+		expect(flag.reason).toBe(
+			'Mira of Tane is placed in Dunmere and in Brack Harbour from session 3 to session 4, and neither is part of the other.'
+		);
+		expect(flag.statements[1].claim).toBe(
+			'Mira of Tane \u201clocated in\u201d Brack Harbour from session 3'
+		);
+		expect(flag.statements[0].entry).toBeDefined();
+	});
+
 	it('does not list a flag the GM dismissed or the rules stopped raising', async () => {
 		const [row] = await db
 			.select({ id: proposal.id })
