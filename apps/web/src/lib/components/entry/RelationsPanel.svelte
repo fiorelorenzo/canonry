@@ -13,6 +13,7 @@
 	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import type { RelationView } from '@canonry/db';
+	import RelationChain from './RelationChain.svelte';
 	import RelationIntervalForm from './RelationIntervalForm.svelte';
 	import { intervalSummary } from './interval-summary.ts';
 
@@ -21,6 +22,10 @@
 	 * GM's own panel, which shows every interval as it is stored (the players' wiki and table
 	 * mode are the ones that hold it against a session). "When" opens the form that edits it, for
 	 * a GM who can write; an open-ended relationship shows nothing until asked.
+	 *
+	 * LOR-1236 (guardrails 2 and 3): a row a rule worked out from other claims (`relation.derived`)
+	 * is marked "derived" in words and by a dashed shape, never by colour alone, has no "When"
+	 * (it holds where its premises do), and shows the chain behind it on demand.
 	 */
 	let {
 		relations,
@@ -54,7 +59,11 @@
 				t.relationTypeLabel(relation.key)?.[
 					relation.direction === 'from' ? 'label' : 'inverseLabel'
 				] ?? relation.label}
-			<li class="text-body" data-relation-interval={when ? 'set' : 'open'}>
+			<li
+				class="text-body"
+				data-relation-interval={when ? 'set' : 'open'}
+				data-relation-derived={relation.derived ? 'true' : 'false'}
+			>
 				<div class="flex items-start justify-between gap-2">
 					<div class="min-w-0">
 						<span class="text-muted">{relationWord}</span>
@@ -65,11 +74,20 @@
 						>
 							{relation.other.name}
 						</InlineLink>
+						{#if relation.derived}
+							<span
+								class="ml-1.5 inline-flex h-5 items-center rounded-full border border-dashed border-line-2 px-2 text-label text-ink-2"
+								data-derived-marker
+								title={t.entry.relations.derivedNote}
+							>
+								{t.entry.relations.derivedBadge}
+							</span>
+						{/if}
 						{#if when}
 							<p class="mt-0.5 text-label text-muted">{when}</p>
 						{/if}
 					</div>
-					{#if canWrite}
+					{#if canWrite && !relation.derived}
 						<Button
 							type="button"
 							variant="ghost"
@@ -85,7 +103,15 @@
 						</Button>
 					{/if}
 				</div>
-				{#if canWrite && editing === rowId}
+				{#if relation.derived && relation.chain}
+					<RelationChain
+						chain={relation.chain}
+						{universeSlug}
+						{locale}
+						label={`${relationWord} ${relation.other.name}`}
+					/>
+				{/if}
+				{#if canWrite && !relation.derived && editing === rowId}
 					<RelationIntervalForm
 						claimIds={relation.claimIds}
 						validFrom={relation.validFrom}

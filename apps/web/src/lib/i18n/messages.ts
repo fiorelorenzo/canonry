@@ -980,6 +980,20 @@ export interface Messages {
 			intervalSave: string;
 			intervalCancel: string;
 			intervalNoSessions: string;
+			/** LOR-1236 (guardrails 2 and 3): a relationship a rule worked out from others is marked as
+			 * derived in words and by shape, not by colour, and shows the chain behind it. */
+			derivedBadge: string;
+			derivedNote: string;
+			chainToggle: string;
+			/** The accessible name of the chain control of one derived row. */
+			chainToggleFor: (relation: string) => string;
+			/** Where a claim in a chain was written: by whom or from what. */
+			chainStated: (
+				sourceKind: 'gm' | 'proposal' | 'import' | 'reading' | 'session' | 'derived'
+			) => string;
+			chainRule: (rule: 'inverse' | 'symmetric' | 'transitive') => string;
+			/** "from 1 and 2": the steps of the chain a derived step stands on. */
+			chainFrom: (steps: number[]) => string;
 		};
 		facts: {
 			empty: string;
@@ -1241,6 +1255,7 @@ export interface Messages {
 			intervalLabelTooLong: string;
 			intervalSessionMissing: (ordinals: string) => string;
 			intervalDuplicate: string;
+			intervalDerived: string;
 			claimNotFound: string;
 			ordinalInvalid: string;
 			ordinalNotASession: string;

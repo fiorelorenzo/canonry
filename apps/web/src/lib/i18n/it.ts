@@ -726,7 +726,28 @@ export const it: Messages = {
 			intervalSave: 'Salva',
 			intervalCancel: 'Annulla',
 			intervalNoSessions:
-				'Questo universo non ha ancora sessioni, quindi non c\u2019\u00e8 una sessione da cui farla iniziare o finire.'
+				'Questo universo non ha ancora sessioni, quindi non c\u2019\u00e8 una sessione da cui farla iniziare o finire.',
+			derivedBadge: 'derivata',
+			derivedNote:
+				'Ricavata da altre relazioni, non scritta da nessuno. Vale solo dove valgono tutte le relazioni su cui si appoggia, e sparisce se una di esse sparisce.',
+			chainToggle: 'Come ne deriva',
+			chainToggleFor: (relation) => `Come ne deriva: ${relation}`,
+			chainStated: (sourceKind) =>
+				({
+					gm: 'scritta da te',
+					proposal: 'proposta accettata',
+					import: 'importata',
+					reading: 'letta dal testo',
+					session: 'da una sessione',
+					derived: 'derivata'
+				})[sourceKind],
+			chainRule: (rule) =>
+				({
+					inverse: 'la stessa relazione letta al contrario',
+					symmetric: 'una relazione che vale in entrambi i sensi',
+					transitive: 'una dopo l\u2019altra, quindi si concatenano'
+				})[rule],
+			chainFrom: (steps) => `da ${steps.join(' e ')}`
 		},
 
 		facts: {
@@ -965,6 +986,8 @@ export const it: Messages = {
 			intervalNotOrdinal: 'Una sessione \u00e8 un numero intero da 1 in su',
 			intervalLabelTooLong: 'La data nel mondo pu\u00f2 avere al massimo 200 caratteri',
 			intervalSessionMissing: (ordinals) => `Questo universo non ha la sessione ${ordinals}`,
+			intervalDerived:
+				'Una relazione derivata non ha date proprie: modifica le relazioni su cui si appoggia',
 			intervalDuplicate:
 				'Un\u2019altra relazione della stessa fonte dice gi\u00e0 questo per quell\u2019intervallo',
 			claimNotFound: 'Questa relazione non esiste pi\u00f9',
