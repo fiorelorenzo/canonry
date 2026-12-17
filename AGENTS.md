@@ -61,7 +61,7 @@ which will depend on it (LOR-1314). Two things learned building its tests: a "th
 writes" check is `pg_stat_xact_user_tables` read before and after inside one transaction, and
 it has to be a difference, because the view also holds a connection's earlier unflushed writes
 (the seed's own inserts showed up as the tool's); and a `prettier` run from the repo root finds
-no binary, so format with `npx prettier` from inside the package.
+no binary, so format with `npx prettier` from inside the package. A new package also needs its own `.prettierignore` (copy `packages/copilot`'s: `node_modules/`, `dist/`, `coverage/`), or `prettier --check .` reads a local `pnpm build`'s `dist/`. And when a card moves an export out of a package, grep every workspace package for the old import before the first preflight, `packages/bench` included: moving `splitIntoSentences` out of `@canonry/copilot` failed `typecheck` and `build` in `bench` alone, after a 25-minute run, because only copilot, lang and web had been checked by hand.
 
 **One rule about `packages/import` that is easy to break and expensive to fix:** it
 exposes `startJob`/`cancel` and nothing outside it knows which driver runs behind
