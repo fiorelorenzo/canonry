@@ -1,3 +1,4 @@
+import { splitSecretBlocks, stripSecretsForPlayers } from '@canonry/lang';
 import { z } from 'zod';
 import { audienceOf, type ToolContext } from '../context.js';
 import { evidenceInput, resolveEvidence } from '../evidence.js';
@@ -31,22 +32,37 @@ const Change = z.discriminatedUnion('type', [
 ]);
 type Change = z.infer<typeof Change>;
 
-/** How many times `needle` occurs in `text`, overlapping ones too. */
-function occurrences(text: string, needle: string): number {
-	let count = 0;
-	for (let at = text.indexOf(needle); at >= 0; at = text.indexOf(needle, at + 1)) count += 1;
-	return count;
+/** Where `needle` occurs in `text`, overlapping occurrences too, as offsets into `text`. */
+function occurrencesIn(text: string, needle: string, base = 0): number[] {
+	const at: number[] = [];
+	for (let i = text.indexOf(needle); i >= 0; i = text.indexOf(needle, i + 1)) at.push(base + i);
+	return at;
+}
+
+/**
+ * Where `find` is in the stored body, as offsets into it, among the places the caller may touch.
+ * The GM may touch the whole body. Anyone else only the `body` segments of what `splitSecretBlocks`
+ * cuts it into: each segment is searched on its own and the offsets are the segment's, so a passage
+ * that is in a secret or a GM note, or that only exists across the join where a block was removed,
+ * is never a match, and a copy of it inside a block is never counted beside one outside: the number
+ * of matches can say nothing about what is hidden.
+ */
+function whereIn(stored: string, find: string, gm: boolean): number[] {
+	if (gm) return occurrencesIn(stored, find);
+	return splitSecretBlocks(stored).flatMap((segment) =>
+		segment.kind === 'body' ? occurrencesIn(segment.text, find, segment.start) : []
+	);
 }
 
 /**
  * The entry's stored body with the changes applied, or the reason one cannot be. Every `find` is
- * located in the body as stored, once, and judged against the text the caller can read: for a
- * non-GM that is the body without its secret blocks, so they can neither target a secret nor learn
- * from "found twice" that one is there, and what they cannot read stays exactly as it was.
+ * located in the body as stored, once, among the places the caller may touch (`whereIn`): for a
+ * non-GM that is outside the secret blocks, so they can neither target a secret nor learn from the
+ * answer that one is there, and what they cannot read stays exactly as it was.
  */
 function applyChanges(
 	ctx: ToolContext,
-	entry: { name: string; body: string },
+	entry: { name: string },
 	stored: string,
 	changes: readonly Change[]
 ): string {
@@ -58,27 +74,26 @@ function applyChanges(
 			appended.push(change.text);
 			continue;
 		}
-		const readable = occurrences(entry.body, change.find);
-		const whole = occurrences(stored, change.find);
-		if (gm && readable === 0) {
+		const found = whereIn(stored, change.find, gm);
+		if (gm && found.length === 0) {
 			throw new ToolError(
 				'invalid_input',
 				`Change ${index + 1}: the text to replace is not in "${entry.name}". Copy it exactly from get_entry, including [[mentions]] and line breaks.`
 			);
 		}
-		if (gm && readable > 1) {
+		if (gm && found.length > 1) {
 			throw new ToolError(
 				'invalid_input',
-				`Change ${index + 1}: the text to replace appears ${readable} times in "${entry.name}". Quote a longer passage so it appears once.`
+				`Change ${index + 1}: the text to replace appears ${found.length} times in "${entry.name}". Quote a longer passage so it appears once.`
 			);
 		}
-		if (readable !== 1 || whole !== 1) {
+		const start = found[0];
+		if (found.length !== 1 || start === undefined) {
 			throw new ToolError(
 				'invalid_input',
 				`Change ${index + 1}: the text to replace must appear exactly once in what you can read of "${entry.name}". Quote a longer passage, copied exactly from get_entry.`
 			);
 		}
-		const start = stored.indexOf(change.find);
 		edits.push({ start, end: start + change.find.length, text: change.replaceWith });
 	}
 	edits.sort((a, b) => a.start - b.start);
@@ -99,6 +114,14 @@ function applyChanges(
 		const separator =
 			after === '' ? '' : after.endsWith('\n\n') ? '' : after.endsWith('\n') ? '\n' : '\n\n';
 		after = `${after}${separator}${text}`;
+		// A body that ends inside an unclosed secret block swallows what is appended after it,
+		// and a caller who cannot read that block must not write into it.
+		if (!gm && !stripSecretsForPlayers(after).includes(text)) {
+			throw new ToolError(
+				'invalid_input',
+				`The text cannot be appended to "${entry.name}" as it stands. Replace a passage you can read instead.`
+			);
+		}
 	}
 	return after;
 }

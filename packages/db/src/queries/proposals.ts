@@ -39,6 +39,19 @@ export class ProposalNotFoundError extends Error {
 	}
 }
 
+/** LOR-1313: an `update` a propose tool filed carries the whole body it was written against
+ * (`patch.before`), and the entry has been edited since. Accepting it would write the old body back
+ * over the newer one, silently losing what the GM wrote in between, so the accept refuses and
+ * nothing is written. A `ProposalNotFoundError` for the reason the two above are: every accept route
+ * already answers that with a 409 and its message. */
+export class ProposalStaleError extends ProposalNotFoundError {
+	constructor(proposalId: string) {
+		super(proposalId);
+		this.message = `proposal "${proposalId}" was written against an older version of the entry, which has changed since: reject it and propose the change again`;
+		this.name = 'ProposalStaleError';
+	}
+}
+
 /** LOR-1313: a `value_claim` proposal, or a claim interval a proposal carries, that the world no
  * longer admits: the subject's kind left the predicate's domain, the predicate changed what it
  * holds, an end of the interval names a session that is gone. Nothing was written. A
@@ -49,10 +62,14 @@ export class ProposalNotFoundError extends Error {
 export class ProposalClaimRefusedError extends ProposalNotFoundError {
 	constructor(
 		proposalId: string,
-		readonly violations: readonly (ClaimViolation | ClaimIntervalViolation | 'sessionMissing')[]
+		readonly violations: readonly (
+			ClaimViolation | ClaimIntervalViolation | 'sessionMissing' | 'alreadyStated'
+		)[]
 	) {
 		super(proposalId);
-		this.message = `proposal "${proposalId}" asserts a claim the world no longer admits (${violations.join(', ')}): reject it, or change the world and ask again`;
+		this.message = violations.includes('alreadyStated')
+			? `proposal "${proposalId}" asserts a claim the world already says, from the same kind of source: reject it`
+			: `proposal "${proposalId}" asserts a claim the world no longer admits (${violations.join(', ')}): reject it, or change the world and ask again`;
 		this.name = 'ProposalClaimRefusedError';
 	}
 }
@@ -840,6 +857,13 @@ interface EntityUpdatePatchShape {
 	language?: string;
 }
 
+/** The body an `update` was written against, when its writer recorded one. */
+export function readPatchBefore(patch: unknown): string | null {
+	if (typeof patch !== 'object' || patch === null) return null;
+	const before = (patch as Record<string, unknown>).before;
+	return typeof before === 'string' ? before : null;
+}
+
 function readEntityUpdatePatch(patch: unknown): EntityUpdatePatchShape {
 	if (typeof patch !== 'object' || patch === null) return {};
 	const record = patch as Record<string, unknown>;
@@ -1021,19 +1045,38 @@ async function writeProposedClaim(
 			throw new ProposalClaimRefusedError(existing.id, ['sessionMissing']);
 		}
 	}
-	await tx.insert(claim).values({
-		universeId: existing.universeId,
-		subjectEntityId: existing.targetEntityId,
-		predicateId: input.predicateId,
-		objectEntityId: input.objectEntityId,
-		objectLiteral: input.objectLiteral,
-		sourceKind: existing.trigger === 'import' ? 'import' : 'proposal',
-		proposalId: existing.id,
-		authorKind: 'ai_accepted',
-		validFrom: timing.validFrom,
-		validTo: timing.validTo,
-		validLabel: timing.validLabel
-	});
+	try {
+		await tx.insert(claim).values({
+			universeId: existing.universeId,
+			subjectEntityId: existing.targetEntityId,
+			predicateId: input.predicateId,
+			objectEntityId: input.objectEntityId,
+			objectLiteral: input.objectLiteral,
+			sourceKind: existing.trigger === 'import' ? 'import' : 'proposal',
+			proposalId: existing.id,
+			authorKind: 'ai_accepted',
+			validFrom: timing.validFrom,
+			validTo: timing.validTo,
+			validLabel: timing.validLabel
+		});
+	} catch (err) {
+		// One active claim per subject, predicate, object, interval and source kind: a second
+		// proposal for what an accepted one already wrote is a refusal the GM can read, not a 500.
+		// (The transaction is rolled back by the throw; nothing was written.)
+		const cause = err instanceof Error ? err.cause : undefined;
+		if (
+			typeof cause === 'object' &&
+			cause !== null &&
+			'code' in cause &&
+			cause.code === '23505' &&
+			'constraint_name' in cause &&
+			(cause.constraint_name === 'claim_entity_active_key' ||
+				cause.constraint_name === 'claim_literal_active_key')
+		) {
+			throw new ProposalClaimRefusedError(existing.id, ['alreadyStated']);
+		}
+		throw err;
+	}
 }
 
 /** Guardrail 1's boundary: the only place a proposal's content reaches canon. One
@@ -1095,12 +1138,24 @@ async function acceptProposalTx(db: Db, input: AcceptProposalInput): Promise<Pro
 				universeId: existing.universeId,
 				entityId: existing.targetEntityId,
 				proposalId: existing.id,
-				resolve: (current) => ({
-					name: patch.name ?? current.name,
-					aliases: patch.aliases ?? current.aliases,
-					body: patch.after ?? current.body,
-					language: patch.language
-				})
+				resolve: (current) => {
+					// LOR-1313: a propose tool's edit is a whole body written against `before`; if the
+					// entry has moved on, writing `after` would revert the GM's own later edits.
+					// Ask's and the other writers' updates are unchanged: they carry no such promise.
+					if (
+						existing.trigger === 'tool' &&
+						readPatchBefore(existing.patch) !== null &&
+						readPatchBefore(existing.patch) !== current.body
+					) {
+						throw new ProposalStaleError(existing.id);
+					}
+					return {
+						name: patch.name ?? current.name,
+						aliases: patch.aliases ?? current.aliases,
+						body: patch.after ?? current.body,
+						language: patch.language
+					};
+				}
 			});
 		} else if (existing.kind === 'create' || existing.kind === 'draft_entity') {
 			const patch = readEntityCreatePatch(existing.patch);

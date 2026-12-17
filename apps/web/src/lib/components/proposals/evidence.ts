@@ -197,6 +197,12 @@ export function normalizeEvidence(trigger: string, evidence: unknown): Normalize
 	if (items.length === 0) return { views: [], caveat: null };
 
 	const views = items.map(viewForCandidateEvidence);
+	// A quote of a source Canonry holds no copy of cannot be checked against anything, and the card
+	// says so beside any other evidence too: a real sentence of the canon next to it must not lend
+	// it the look of one.
+	if (items.some((item) => item.kind === 'source_quote' && !item.verified)) {
+		return { views, caveat: 'sourceUnchecked' };
+	}
 	// A relation, a mention or a sentence of an entry is a real channel through canon, and so is
 	// a source quote Canonry checked; anything else is not, however many items of it there are.
 	const linked = items.some(
@@ -204,14 +210,9 @@ export function normalizeEvidence(trigger: string, evidence: unknown): Normalize
 			item.kind === 'relation' ||
 			item.kind === 'mention' ||
 			item.kind === 'entry_quote' ||
-			(item.kind === 'source_quote' && item.verified)
+			item.kind === 'source_quote'
 	);
 	if (linked) return { views, caveat: null };
-	// A quote of a source Canonry holds no copy of is the weakest thing a proposal can stand on,
-	// and the card says so rather than letting it read like a sentence of the GM's own canon.
-	if (items.some((item) => item.kind === 'source_quote')) {
-		return { views, caveat: 'sourceUnchecked' };
-	}
 	const instructed = items.some((item) => item.kind === 'instruction');
 	return { views, caveat: instructed ? 'instructionOnly' : 'embeddingOnly' };
 }

@@ -840,6 +840,10 @@ export interface DiffCandidate {
 	/** LOR-1313, guardrail 2: who produced the proposal (`proposal.origin`): 'loremaster',
 	 * 'import', 'session', 'mcp:<client name>', or 'gm' for a predicate the GM typed. */
 	origin: string;
+	/** LOR-1313: a pending `update` a propose tool filed whose entry has been edited since it was
+	 * written (`patch.before` is no longer its body). Accepting it is refused, because it would write
+	 * the old body back over the newer one, so the card says so and withholds Accept. */
+	staleBase: boolean;
 	/** A `value_claim`'s value, the object of the claim the accept writes; null for any other kind. */
 	valueClaim: { value: string | number | boolean; lang: string | null } | null;
 	/** What a proposed claim (a `relation` or a `value_claim`) says about when, when its patch
@@ -973,6 +977,13 @@ export function enrichCandidate(candidate: ProposalCandidate): DiffCandidate {
 		evidenceCaveat: caveat,
 		relationVocab,
 		origin: p.origin,
+		staleBase:
+			p.trigger === 'tool' &&
+			p.kind === 'update' &&
+			p.outcome === 'pending' &&
+			candidate.targetEntity !== null &&
+			readPatchBefore(p.patch) !== null &&
+			readPatchBefore(p.patch) !== candidate.targetEntity.body,
 		...claimFromPatch(p.kind, p.patch),
 		awaitingDiff,
 		notAdmitted: null

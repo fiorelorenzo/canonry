@@ -24,11 +24,23 @@ export const MAX_MCP_CLIENT_NAME_LENGTH = 100;
 
 const MCP_PREFIX = 'mcp:';
 
+/** What a client name may not contain, the same set as `proposal_origin_shape`'s regex: C0 and C1
+ * controls and DEL (`[[:cntrl:]]`) and the invisible format characters that reorder or hide text
+ * (soft hyphen, Arabic letter mark, zero-width and bidi marks and isolates, the BOM). `mcpOrigin`
+ * removes a wider set, every format character, so what it builds is always accepted. */
+const UNSHOWABLE =
+	/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]/;
+
 /** The origin of a call from an MCP client called `clientName`. The name is the client's own
  * word, so it is trimmed, folded to one line and cut to length; a client with no name at all is
  * called `unknown`, which is still honest (it says an assistant, and not which). */
 export function mcpOrigin(clientName: string): McpProposalOrigin {
-	const name = clientName.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
+	// Format characters (a bidi override, a zero-width joiner) are removed and control characters
+	// become a space, so the name is one line the card can show without it reordering around it.
+	const name = clientName
+		.replace(/\p{Cf}+/gu, '')
+		.replace(/\p{Cc}+/gu, ' ')
+		.trim();
 	const cut = Array.from(name.replace(/\s+/g, ' '))
 		.slice(0, MAX_MCP_CLIENT_NAME_LENGTH)
 		.join('')
@@ -47,7 +59,7 @@ export function isProposalOrigin(value: unknown): value is ProposalOrigin {
 		Array.from(name).length <= MAX_MCP_CLIENT_NAME_LENGTH &&
 		!name.startsWith(' ') &&
 		!name.endsWith(' ') &&
-		!/[\u0000-\u001f\u007f]/.test(name)
+		!UNSHOWABLE.test(name)
 	);
 }
 

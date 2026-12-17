@@ -88,6 +88,12 @@ function quotedIn(text: string, quote: string): string | null {
 	return span ? plain.slice(span.start, span.end) : null;
 }
 
+/** Whether a quote is long enough to be a sentence once what no reader sees is taken off it:
+ * `[[ab]][[cd]]` is twelve characters and four letters. */
+function longEnough(quote: string): boolean {
+	return stripMentionSyntax(quote).trim().length >= EVIDENCE_QUOTE_MIN;
+}
+
 function refuse(index: number, message: string): ToolError {
 	return new ToolError('invalid_input', `Evidence ${index + 1}: ${message}`);
 }
@@ -100,6 +106,12 @@ export async function resolveEvidence(
 ): Promise<StoredEvidence[]> {
 	const stored: StoredEvidence[] = [];
 	for (const [index, item] of items.entries()) {
+		if (!longEnough(item.quote)) {
+			throw refuse(
+				index,
+				`the quote is too short to be a sentence (at least ${EVIDENCE_QUOTE_MIN} characters, not counting [[mention]] brackets). Quote the whole sentence.`
+			);
+		}
 		if (item.type === 'source') {
 			const sources = ctx.sources;
 			if (sources === undefined) {

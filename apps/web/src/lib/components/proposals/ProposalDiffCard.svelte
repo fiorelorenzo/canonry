@@ -95,6 +95,8 @@
 		/** LOR-1313, guardrail 2: `proposal.origin`, who produced this ('loremaster', 'import',
 		 * 'session', 'mcp:<client name>', 'gm'). */
 		origin: string;
+		/** A pending update a tool filed against a body the entry no longer has. */
+		staleBase: boolean;
 		/** A `value_claim`'s value, the object of the claim an accept writes. */
 		valueClaim: { value: string | number | boolean; lang: string | null } | null;
 		/** What a proposed claim says about when: session ordinals and the in-world date. */
@@ -578,6 +580,16 @@
 		</p>
 	{/if}
 
+	{#if candidate.staleBase && candidate.outcome === 'pending'}
+		<!-- LOR-1313: a tool's edit is a whole body written against the one the entry had. The entry
+		     has changed since, and accepting would write the old text back over the GM's own, so the
+		     accept refuses; saying so and withholding Accept (as for an entry still waiting) is what
+		     keeps this from being a button that fails. Reject stays available. -->
+		<p class="mb-3 rounded-md border border-line-2 bg-panel-2 px-3 py-2 text-body text-ink-2">
+			{t.diffCard.staleBase}
+		</p>
+	{/if}
+
 	{#if candidate.notAdmitted && candidate.outcome === 'pending'}
 		{@const notAdmitted = candidate.notAdmitted}
 		{@const notAdmittedLabel =
@@ -609,7 +621,7 @@
 		</p>
 	{/if}
 
-	{#if candidate.outcome === 'pending' && candidate.waitingOnEntries.length > 0 && onReject}
+	{#if candidate.outcome === 'pending' && (candidate.waitingOnEntries.length > 0 || candidate.staleBase) && onReject}
 		<button
 			type="button"
 			class="min-h-11 rounded-md border border-line-2 px-3 text-body text-ink-2 hover:bg-panel-2 sm:min-h-0 sm:py-1.5"

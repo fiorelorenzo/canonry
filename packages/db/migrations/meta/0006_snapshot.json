@@ -2718,7 +2718,7 @@
       "checkConstraints": {
         "proposal_origin_shape": {
           "name": "proposal_origin_shape",
-          "value": "\"proposal\".\"origin\" in ('loremaster', 'import', 'session', 'gm') or (\"proposal\".\"origin\" like 'mcp:%' and char_length(\"proposal\".\"origin\") between 5 and 104 and \"proposal\".\"origin\" !~ '[[:cntrl:]]' and substring(\"proposal\".\"origin\" from 5) = btrim(substring(\"proposal\".\"origin\" from 5)))"
+          "value": "\"proposal\".\"origin\" in ('loremaster', 'import', 'session', 'gm') or (\"proposal\".\"origin\" like 'mcp:%' and char_length(\"proposal\".\"origin\") between 5 and 104 and \"proposal\".\"origin\" !~ '[[:cntrl:]\\u00ad\\u061c\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff]' and substring(\"proposal\".\"origin\" from 5) = btrim(substring(\"proposal\".\"origin\" from 5)))"
         }
       },
       "isRLSEnabled": false

@@ -1106,6 +1106,8 @@ export const en: Messages = {
 				};
 				return labels[origin] ?? `From ${origin}`;
 			},
+			staleBase:
+				'The entry has changed since this was proposed, so accepting it is refused: it would write the old text back over yours. Reject it and ask again.',
 			valueClaimValue: (value) => `\u201c${value}\u201d`,
 			entityTypeLabel: (type) => {
 				const labels: Record<string, string> = {

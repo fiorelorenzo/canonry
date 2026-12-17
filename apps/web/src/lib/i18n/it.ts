@@ -1143,6 +1143,8 @@ export const it: Messages = {
 				};
 				return labels[origin] ?? `Da ${origin}`;
 			},
+			staleBase:
+				'La voce è cambiata dopo questa proposta, quindi non si può accettare: riscriverebbe il vecchio testo sopra il tuo. Rifiutala e chiedi di nuovo.',
 			valueClaimValue: (value) => `\u201c${value}\u201d`,
 			entityTypeLabel: (type) => {
 				const labels: Record<string, string> = {

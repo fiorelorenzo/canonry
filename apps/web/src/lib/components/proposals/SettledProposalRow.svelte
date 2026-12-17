@@ -30,6 +30,11 @@
 			targetSlug: string | null;
 			relatedName: string | null;
 			rejectReason: string | null;
+			/** A claim's predicate, and a `value_claim`'s value (LOR-1313): what a settled claim says
+			 * is its subject, its predicate and its value, not the subject alone. */
+			relationKey?: string | null;
+			relationLabel?: string | null;
+			valueClaim?: { value: string | number | boolean; lang: string | null } | null;
 		};
 		universeSlug: string;
 		locale: Locale;
@@ -38,10 +43,21 @@
 
 	let t = $derived(messages(locale).proposals.diffCard);
 
+	let relationTypeLabel = $derived(messages(locale).relationTypeLabel);
+	let predicateLabel = $derived(
+		(candidate.relationKey ? relationTypeLabel(candidate.relationKey)?.label : undefined) ??
+			candidate.relationLabel ??
+			'?'
+	);
+
 	let label = $derived(
 		candidate.kind === 'relation'
 			? `${candidate.targetName ?? '?'} \u2192 ${candidate.relatedName ?? '?'}`
-			: (candidate.targetName ?? t.newEntry)
+			: candidate.kind === 'value_claim'
+				? `${candidate.targetName ?? '?'} ${predicateLabel} ${
+						candidate.valueClaim ? t.valueClaimValue(String(candidate.valueClaim.value)) : '?'
+					}`
+				: (candidate.targetName ?? t.newEntry)
 	);
 </script>
 

@@ -17,7 +17,12 @@ import { z } from 'zod';
 import { audienceOf, type ToolContext } from '../context.js';
 import { evidenceInput, resolveEvidence } from '../evidence.js';
 import { entryRef, findEntry, mayRead, type ReadableEntry } from '../queries/entries.js';
-import { ProposalFiledSchema, fileProposal } from '../queries/file-proposal.js';
+import {
+	ProposalFiledSchema,
+	alreadyFiled,
+	fileProposal,
+	pendingClaimLike
+} from '../queries/file-proposal.js';
 import { findPredicate, requireKnownPredicates, validKindKeys } from '../queries/vocabulary.js';
 import { ClaimObjectSchema, EntryRefSchema, entryReference } from '../schemas.js';
 import { defineTool, ToolError } from '../tool.js';
@@ -228,15 +233,25 @@ export const proposeClaim = defineTool({
 			...(timing.validTo !== null ? { validTo: timing.validTo } : {}),
 			...(timing.validLabel !== null ? { validLabel: timing.validLabel } : {})
 		};
-		const filed = await fileProposal(ctx, {
-			kind: object ? 'relation' : 'value_claim',
+		const kind = object ? ('relation' as const) : ('value_claim' as const);
+		const waiting = await pendingClaimLike(ctx, {
+			kind,
 			targetEntityId: subject.id,
 			relationTypeId: predicate.id,
 			...(object ? { relatedEntityId: object.id } : {}),
-			rationale: input.summary,
-			evidence,
 			patch
 		});
+		const filed = waiting
+			? alreadyFiled(ctx, waiting, kind)
+			: await fileProposal(ctx, {
+					kind,
+					targetEntityId: subject.id,
+					relationTypeId: predicate.id,
+					...(object ? { relatedEntityId: object.id } : {}),
+					rationale: input.summary,
+					evidence,
+					patch
+				});
 		return {
 			...filed,
 			claim: {

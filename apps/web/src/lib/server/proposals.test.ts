@@ -310,4 +310,36 @@ describe('enrichCandidate, for what a propose tool files (LOR-1313)', () => {
 			'una chiamata di strumento su Aldric Vane'
 		);
 	});
+
+	it('marks a pending tool edit stale when the entry has changed since, and nothing else', () => {
+		const target = (body: string) => ({
+			...watch,
+			body
+		});
+		const edit = (overrides: Partial<ProposalRow>, body: string) =>
+			enrichCandidate({
+				proposal: proposalRow({
+					kind: 'update',
+					trigger: 'tool',
+					targetEntityId: watch.id,
+					patch: {
+						before: 'The Watch keeps the quays.',
+						after: 'The Watch keeps the quays and the bell.'
+					},
+					...overrides
+				}),
+				targetEntity: target(body),
+				relatedEntity: null,
+				targetPendingName: null,
+				relatedPendingName: null,
+				relationType: null,
+				relationVocab: null,
+				filterType: 'faction'
+			});
+		expect(edit({}, 'The Watch keeps the quays.').staleBase).toBe(false);
+		expect(edit({}, 'The Watch keeps the quays. The GM added this.').staleBase).toBe(true);
+		// Only a tool's edit carries the promise, and only while it is pending.
+		expect(edit({ trigger: 'ask' }, 'Edited since.').staleBase).toBe(false);
+		expect(edit({ outcome: 'accepted' }, 'Edited since.').staleBase).toBe(false);
+	});
 });

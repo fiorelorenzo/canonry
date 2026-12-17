@@ -14,8 +14,25 @@
  */
 import { generateText, stepCountIs } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
-import { acceptProposal, closeDb, eq, sessionsForUniverse, sql, type Db } from '@canonry/db';
-import { claim, entity, proposal, relationType, revision } from '@canonry/db/schema';
+import {
+	acceptProposal,
+	closeDb,
+	eq,
+	ProposalClaimRefusedError,
+	ProposalStaleError,
+	sessionsForUniverse,
+	sql,
+	type Db
+} from '@canonry/db';
+import {
+	SHIPPED_ENTITY_KIND_ID,
+	claim,
+	entity,
+	proposal,
+	relationType,
+	revelation,
+	revision
+} from '@canonry/db/schema';
 import { mcpOrigin } from '@canonry/db/schema';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { toAiSdkTools } from './adapters/ai-sdk.js';
@@ -1035,5 +1052,217 @@ describe('through the AI SDK end to end', () => {
 		expect(prompts[1]).toMatch(/evidence/);
 		const out = result.steps[1]?.toolResults[0]?.output as { origin: string; status: string };
 		expect(out).toMatchObject({ origin: 'mcp:Claude', status: 'pending' });
+	});
+});
+
+/** An entry of the test world the players have discovered, with the body given. */
+async function revealedEntry(name: string, body: string): Promise<string> {
+	const [row] = await db
+		.insert(entity)
+		.values({
+			universeId: world.universeId,
+			slug: unique('rev'),
+			name,
+			kindId: SHIPPED_ENTITY_KIND_ID.place,
+			body
+		})
+		.returning({ id: entity.id });
+	await db.insert(revelation).values({
+		universeId: world.universeId,
+		kind: 'entity',
+		entityId: row!.id,
+		confirmedAt: new Date(),
+		note: ''
+	});
+	return row!.id;
+}
+
+describe('propose_edit cannot be used to count or reach what is hidden (guardrail 6)', () => {
+	it('answers a passage that is also in a secret exactly as one that is not, and replaces the visible one', async () => {
+		// "Aldric Vane" is once in the text the table reads and once in a secret block.
+		const filed = await call(table(), 'propose_edit', {
+			entry: world.e.aldric,
+			changes: [{ type: 'replace', find: 'Aldric Vane', replaceWith: 'Captain Aldric' }],
+			summary: 'x',
+			evidence: entryEvidence()
+		});
+		const patch = (await storedProposal(filed.proposalId)).patch as { after: string };
+		expect(patch.after).toContain('Captain Aldric was dismissed from the Harbour Watch');
+		expect(patch.after).toContain(SECRET_SENTENCE);
+		expect(patch.after.split('Captain Aldric')).toHaveLength(2);
+	});
+
+	it('never matches text that is only in a secret, or only across the join where a block was removed', async () => {
+		// Stripped for the table this reads "Alpha ends.\n\nBeta begins."; the secret holds the same words.
+		const id = await revealedEntry(
+			unique('Junction'),
+			'Alpha ends.\n\n:::secret\nAlpha ends.\n\nBeta begins. Hidden words.\n:::\n\nBeta begins.'
+		);
+		const edit = (find: string) =>
+			refusal(table(), 'propose_edit', {
+				entry: id,
+				changes: [{ type: 'replace', find, replaceWith: 'X' }],
+				summary: 'x',
+				evidence: entryEvidence()
+			});
+		const junction = await edit('Alpha ends.\n\nBeta begins.');
+		const secretOnly = await edit('Hidden words.');
+		const nowhere = await edit('Zebra Quux words.');
+		expect(junction.message).toBe(secretOnly.message);
+		expect(secretOnly.message).toBe(nowhere.message.replace('Zebra Quux words.', ''));
+		// What is outside the block is still editable, and only that copy is replaced.
+		const ok = await call(table(), 'propose_edit', {
+			entry: id,
+			changes: [{ type: 'replace', find: 'Beta begins.', replaceWith: 'Gamma begins.' }],
+			summary: 'x',
+			evidence: entryEvidence()
+		});
+		const after = ((await storedProposal(ok.proposalId)).patch as { after: string }).after;
+		expect(after).toContain('Beta begins. Hidden words.');
+		expect(after.endsWith('Gamma begins.')).toBe(true);
+	});
+
+	it('cannot append into a secret block that was never closed, and the GM can', async () => {
+		const id = await revealedEntry(unique('Open'), 'Public line.\n\n:::secret\nStill hidden.');
+		const body = {
+			entry: id,
+			changes: [{ type: 'append', text: 'A new public sentence.' }],
+			summary: 'x',
+			evidence: entryEvidence()
+		};
+		expect((await refusal(table(), 'propose_edit', body)).code).toBe('invalid_input');
+		expect((await call(gm(), 'propose_edit', body)).status).toBe('pending');
+	});
+});
+
+describe('evidence floor', () => {
+	it('counts a quote without its [[mention]] brackets', async () => {
+		const err = await refusal(gm(), 'propose_entry', {
+			name: unique('Floor'),
+			kind: 'item',
+			body: 'x',
+			summary: 'x',
+			evidence: [{ type: 'entry', entry: world.e.aldric, quote: '[[Ald]][[ric]]' }]
+		});
+		expect(err.message).toContain('too short to be a sentence');
+	});
+});
+
+describe('duplicates', () => {
+	const entryInput = (name: string, body = 'A place.') => ({
+		name,
+		kind: 'place',
+		body,
+		summary: 'New.',
+		evidence: entryEvidence()
+	});
+
+	it('lands a retry of a pending entry on the proposal that is waiting, and refuses a different one under the same name', async () => {
+		const name = unique('Twice');
+		const first = await call(gm(), 'propose_entry', entryInput(name));
+		const retry = await call(gm(), 'propose_entry', entryInput(name.toUpperCase()));
+		expect(retry.proposalId).toBe(first.proposalId);
+		expect(String(retry.note)).toContain('already waiting');
+		const other = await refusal(gm(), 'propose_entry', entryInput(name, 'A different place.'));
+		expect(other.message).toContain('already waiting for the GM');
+		const rows = await db.select().from(proposal).where(eq(proposal.universeId, world.universeId));
+		expect(rows.filter((r) => (r.patch as { name?: string }).name === name)).toHaveLength(1);
+	});
+
+	it('gives two pending drafts of one name from different callers two slugs, so the second accept cannot fold onto the first', async () => {
+		const name = unique('Same Name');
+		const a = await call(gm(), 'propose_entry', entryInput(name));
+		const b = await call(
+			contextFor(world, 'owner', { origin: mcpOrigin('ChatGPT') }),
+			'propose_entry',
+			entryInput(name)
+		);
+		expect(b.proposalId).not.toBe(a.proposalId);
+		const slugs = [a.proposalId, b.proposalId];
+		const patches = await Promise.all(
+			slugs.map(async (id) => (await storedProposal(id)).patch as { slug: string })
+		);
+		expect(new Set(patches.map((p) => p.slug)).size).toBe(2);
+		await acceptProposal(db, { proposalId: a.proposalId });
+		await acceptProposal(db, { proposalId: b.proposalId });
+		const made = await db
+			.select({ name: entity.name, body: entity.body })
+			.from(entity)
+			.where(eq(entity.name, name));
+		expect(made).toHaveLength(2);
+	});
+
+	it('lands a retry of a pending claim on it, and answers a second accept of the same claim with a handled refusal', async () => {
+		const claimInput = {
+			subject: world.e.valdoria,
+			predicate: 'statement',
+			object: { kind: 'literal', value: unique('a statement made twice') },
+			summary: 'x',
+			evidence: entryEvidence('Valdoria is a port city on the Sable Strait.', world.e.valdoria)
+		};
+		const first = await call(gm(), 'propose_claim', claimInput);
+		const retry = await call(gm(), 'propose_claim', claimInput);
+		expect(retry.proposalId).toBe(first.proposalId);
+		// Two callers file the same claim: both are pending, and only one can be accepted.
+		const second = await call(
+			contextFor(world, 'owner', { origin: mcpOrigin('ChatGPT') }),
+			'propose_claim',
+			claimInput
+		);
+		expect(second.proposalId).not.toBe(first.proposalId);
+		await acceptProposal(db, { proposalId: first.proposalId });
+		const err = await acceptProposal(db, { proposalId: second.proposalId }).catch((e) => e);
+		expect(err).toBeInstanceOf(ProposalClaimRefusedError);
+		expect((err as ProposalClaimRefusedError).violations).toEqual(['alreadyStated']);
+		expect((await storedProposal(second.proposalId)).outcome).toBe('pending');
+	});
+});
+
+describe('a stale edit is refused at accept, and nothing else changes', () => {
+	it('refuses an update a tool wrote against a body the entry no longer has, and still accepts one that is current', async () => {
+		const id = await revealedEntry(unique('Stale'), 'The first version.');
+		const stale = await call(gm(), 'propose_edit', {
+			entry: id,
+			changes: [{ type: 'append', text: 'Added by an assistant.' }],
+			summary: 'x',
+			evidence: entryEvidence()
+		});
+		await db
+			.update(entity)
+			.set({ body: 'The first version, then the GM edited it.' })
+			.where(eq(entity.id, id));
+		const err = await acceptProposal(db, { proposalId: stale.proposalId }).catch((e) => e);
+		expect(err).toBeInstanceOf(ProposalStaleError);
+		const [kept] = await db.select({ body: entity.body }).from(entity).where(eq(entity.id, id));
+		expect(kept!.body).toBe('The first version, then the GM edited it.');
+		expect((await storedProposal(stale.proposalId)).outcome).toBe('pending');
+
+		const current = await call(gm(), 'propose_edit', {
+			entry: id,
+			changes: [{ type: 'append', text: 'Added again.' }],
+			summary: 'x',
+			evidence: entryEvidence()
+		});
+		await acceptProposal(db, { proposalId: current.proposalId });
+		const [now] = await db.select({ body: entity.body }).from(entity).where(eq(entity.id, id));
+		expect(now!.body).toBe('The first version, then the GM edited it.\n\nAdded again.');
+	});
+
+	it('leaves an update from any other writer as it was: applied over whatever the body is now', async () => {
+		const id = await revealedEntry(unique('Ask'), 'Before.');
+		const [row] = await db
+			.insert(proposal)
+			.values({
+				universeId: world.universeId,
+				trigger: 'ask',
+				kind: 'update',
+				targetEntityId: id,
+				patch: { summary: 's', before: 'Before.', after: 'After.' }
+			})
+			.returning({ id: proposal.id });
+		await db.update(entity).set({ body: 'Edited meanwhile.' }).where(eq(entity.id, id));
+		await acceptProposal(db, { proposalId: row!.id });
+		const [now] = await db.select({ body: entity.body }).from(entity).where(eq(entity.id, id));
+		expect(now!.body).toBe('After.');
 	});
 });

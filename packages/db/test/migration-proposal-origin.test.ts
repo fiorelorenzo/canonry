@@ -128,7 +128,20 @@ describe('migrating a database that holds proposals to proposal origins', () => 
 			'mcp:Claude ',
 			'mcp:Cla\tude',
 			'mcp:Cla\nude',
-			'mcp:Cla\u0007ude'
+			'mcp:Cla\u0007ude',
+			// C1 controls and the invisible format characters that reorder or hide text.
+			'mcp:Cla\u0085ude',
+			'mcp:Cla\u009fude',
+			'mcp:Cla\u202eude',
+			'mcp:Cla\u200bude',
+			'mcp:Cla\u2066ude',
+			'mcp:Cla\u00adude',
+			'mcp:\ufeffClaude',
+			'mcp:Cla\u0080',
+			// What mcpOrigin makes of them is accepted by both.
+			mcpOrigin('Cla\u202eude'),
+			mcpOrigin('Cla\u0085ude\u200b'),
+			mcpOrigin('\u2066\u2069')
 		];
 		for (const origin of candidates) {
 			const accepted = await raw

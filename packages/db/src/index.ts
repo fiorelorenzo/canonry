@@ -165,6 +165,8 @@ export {
 	readEntityCreatePatch,
 	ProposalEntityKindMissingError,
 	ProposalClaimRefusedError,
+	ProposalStaleError,
+	readPatchBefore,
 	ProposalNotFoundError,
 	ProposalPlanNotFoundError,
 	ProposalAlreadyDecidedError,

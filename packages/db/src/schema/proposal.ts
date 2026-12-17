@@ -198,7 +198,7 @@ export const proposal = pgTable(
 	(t) => [
 		check(
 			'proposal_origin_shape',
-			sql`${t.origin} in ('loremaster', 'import', 'session', 'gm') or (${t.origin} like 'mcp:%' and char_length(${t.origin}) between 5 and 104 and ${t.origin} !~ '[[:cntrl:]]' and substring(${t.origin} from 5) = btrim(substring(${t.origin} from 5)))`
+			sql`${t.origin} in ('loremaster', 'import', 'session', 'gm') or (${t.origin} like 'mcp:%' and char_length(${t.origin}) between 5 and 104 and ${t.origin} !~ '[[:cntrl:]\\u00ad\\u061c\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff]' and substring(${t.origin} from 5) = btrim(substring(${t.origin} from 5)))`
 		),
 		index('proposal_universe_outcome_idx').on(t.universeId, t.outcome, t.createdAt),
 		index('proposal_plan_rank_idx').on(t.planId, t.rank),

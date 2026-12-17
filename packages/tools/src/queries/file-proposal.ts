@@ -1,4 +1,5 @@
-import { createProposalPlan } from '@canonry/db';
+import { and, createProposalPlan, eq, inArray, or, sql } from '@canonry/db';
+import { proposal } from '@canonry/db/schema';
 import { isProposalOrigin } from '@canonry/db/schema';
 import { z } from 'zod';
 import type { ToolContext } from '../context.js';
@@ -85,4 +86,106 @@ export async function fileProposal(
 		origin: filed.origin,
 		note: FILED_NOTE
 	};
+}
+
+export const DUPLICATE_NOTE =
+	'The same proposal from you is already waiting for the GM, so nothing new was filed. ' +
+	'It is a proposal only: nothing in the world has changed, and it changes only if the GM accepts it.';
+
+/** A pending proposal this caller's origin already filed, for a retry to land on instead of
+ * filing twice. Only the caller's own origin is looked at, so an answer never says what anyone
+ * else has waiting in the GM's queue. */
+async function pendingOf(ctx: ToolContext, kinds: readonly ('draft_entity' | 'create')[]) {
+	return ctx.db
+		.select({ id: proposal.id, kind: proposal.kind, patch: proposal.patch })
+		.from(proposal)
+		.where(
+			and(
+				eq(proposal.universeId, ctx.universe.id),
+				eq(proposal.outcome, 'pending'),
+				eq(proposal.origin, ctx.origin),
+				inArray(proposal.kind, [...kinds])
+			)
+		);
+}
+
+/** The slugs a new entry may not take: those of pending drafts, which are not entries yet and so
+ * are invisible to `uniqueEntitySlug`. Two drafts with one slug would, on the second accept, fold
+ * onto the first one's entry and overwrite it. */
+export async function pendingDraftSlugs(ctx: ToolContext, root: string): Promise<Set<string>> {
+	const rows = await ctx.db
+		.select({ slug: sql<string>`${proposal.patch} ->> 'slug'` })
+		.from(proposal)
+		.where(
+			and(
+				eq(proposal.universeId, ctx.universe.id),
+				eq(proposal.outcome, 'pending'),
+				inArray(proposal.kind, ['create', 'draft_entity']),
+				or(
+					sql`${proposal.patch} ->> 'slug' = ${root}`,
+					sql`${proposal.patch} ->> 'slug' like ${`${root}-%`}`
+				)
+			)
+		);
+	return new Set(rows.map((row) => row.slug));
+}
+
+/** The pending draft this caller already filed under the same name, if any. */
+export async function pendingEntryNamed(
+	ctx: ToolContext,
+	name: string
+): Promise<{ id: string; patch: Record<string, unknown> } | undefined> {
+	const lowered = name.trim().toLowerCase();
+	for (const row of await pendingOf(ctx, ['draft_entity', 'create'])) {
+		const patch = (typeof row.patch === 'object' && row.patch !== null ? row.patch : {}) as Record<
+			string,
+			unknown
+		>;
+		if (typeof patch.name === 'string' && patch.name.trim().toLowerCase() === lowered) {
+			return { id: row.id, patch };
+		}
+	}
+	return undefined;
+}
+
+/** The pending claim this caller already filed, identical to the one about to be (same kind,
+ * subject, predicate, object and patch). */
+export async function pendingClaimLike(
+	ctx: ToolContext,
+	input: {
+		kind: 'relation' | 'value_claim';
+		targetEntityId: string;
+		relationTypeId: string;
+		relatedEntityId?: string;
+		patch: unknown;
+	}
+): Promise<string | undefined> {
+	const [row] = await ctx.db
+		.select({ id: proposal.id })
+		.from(proposal)
+		.where(
+			and(
+				eq(proposal.universeId, ctx.universe.id),
+				eq(proposal.outcome, 'pending'),
+				eq(proposal.origin, ctx.origin),
+				eq(proposal.kind, input.kind),
+				eq(proposal.targetEntityId, input.targetEntityId),
+				eq(proposal.relationTypeId, input.relationTypeId),
+				input.relatedEntityId === undefined
+					? sql`${proposal.relatedEntityId} is null`
+					: eq(proposal.relatedEntityId, input.relatedEntityId),
+				sql`${proposal.patch} = ${JSON.stringify(input.patch)}::jsonb`
+			)
+		)
+		.limit(1);
+	return row?.id;
+}
+
+/** What a tool answers for a proposal that was already waiting. */
+export function alreadyFiled(
+	ctx: ToolContext,
+	proposalId: string,
+	kind: z.infer<typeof ProposalFiledSchema>['kind']
+): z.infer<typeof ProposalFiledSchema> {
+	return { proposalId, kind, status: 'pending', origin: ctx.origin, note: DUPLICATE_NOTE };
 }

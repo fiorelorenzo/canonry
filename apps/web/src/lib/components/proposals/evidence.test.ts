@@ -102,4 +102,26 @@ describe('normalizeEvidence', () => {
 		expect(normalizeEvidence('save', null)).toEqual({ views: [], caveat: null });
 		expect(normalizeEvidence('save', 'not an array')).toEqual({ views: [], caveat: null });
 	});
+
+	// LOR-1313: a quote Canonry could not check keeps its caveat beside a real sentence of the
+	// canon, so the open box cannot make it look like one.
+	it('keeps the not-checked caveat when a real entry quote and an unchecked source ride together', () => {
+		const entry = {
+			kind: 'entry_quote',
+			entityId: 'e1',
+			entityName: 'Aldric Vane',
+			quote: 'He now serves the Ashen Ledger.'
+		};
+		const unchecked = {
+			kind: 'source_quote',
+			source: 'a recap',
+			quote: 'He lost a hand.',
+			verified: false
+		};
+		const checked = { ...unchecked, verified: true };
+		expect(normalizeEvidence('tool', [entry, unchecked]).caveat).toBe('sourceUnchecked');
+		expect(normalizeEvidence('tool', [unchecked, entry]).caveat).toBe('sourceUnchecked');
+		expect(normalizeEvidence('tool', [entry, checked]).caveat).toBeNull();
+		expect(normalizeEvidence('tool', [entry]).caveat).toBeNull();
+	});
 });

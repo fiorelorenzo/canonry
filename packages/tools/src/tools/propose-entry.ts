@@ -1,12 +1,38 @@
-import { uniqueEntitySlug } from '@canonry/db';
+import { sql, uniqueEntitySlug } from '@canonry/db';
+import { entity } from '@canonry/db/schema';
 import { z } from 'zod';
 import { evidenceInput, resolveEvidence } from '../evidence.js';
 import { findEntryNamed } from '../queries/entries.js';
-import { ProposalFiledSchema, fileProposal } from '../queries/file-proposal.js';
+import {
+	ProposalFiledSchema,
+	alreadyFiled,
+	fileProposal,
+	pendingDraftSlugs,
+	pendingEntryNamed
+} from '../queries/file-proposal.js';
 import { requireKnownKind } from '../queries/vocabulary.js';
+import type { ToolContext } from '../context.js';
 import { defineTool, ToolError } from '../tool.js';
 
 const MAX_BODY = 50_000;
+
+/** `slug` or the first `slug-2`, `slug-3`... that no entry and no pending draft has: a draft is not
+ * an entry yet, so `uniqueEntitySlug` cannot see the slug it holds. */
+async function freeSlug(ctx: ToolContext, slug: string): Promise<string> {
+	const [entries, drafts] = await Promise.all([
+		ctx.db
+			.select({ slug: entity.slug })
+			.from(entity)
+			.where(
+				sql`${entity.universeId} = ${ctx.universe.id} and (${entity.slug} = ${slug} or ${entity.slug} like ${`${slug}-%`})`
+			),
+		pendingDraftSlugs(ctx, slug)
+	]);
+	const taken = new Set([...entries.map((row) => row.slug), ...drafts]);
+	let free = slug;
+	for (let n = 2; taken.has(free); n += 1) free = `${slug}-${n}`;
+	return free;
+}
 
 export const proposeEntry = defineTool({
 	name: 'propose_entry',
@@ -80,9 +106,28 @@ export const proposeEntry = defineTool({
 			);
 		}
 		const evidence = await resolveEvidence(ctx, input.evidence);
+		const waiting = await pendingEntryNamed(ctx, input.name);
+		if (waiting) {
+			const same =
+				waiting.patch.type === input.kind &&
+				waiting.patch.body === input.body &&
+				JSON.stringify(waiting.patch.aliases ?? []) === JSON.stringify(input.aliases);
+			// A retry lands on what is already waiting; a different entry under the same name
+			// waits for the GM's answer to the first.
+			if (!same) {
+				throw new ToolError(
+					'invalid_input',
+					`A proposal for an entry named "${input.name}" from you is already waiting for the GM. Wait for it to be accepted or rejected before proposing another.`
+				);
+			}
+			return {
+				...alreadyFiled(ctx, waiting.id, 'draft_entity'),
+				entry: { name: input.name, kind: input.kind }
+			};
+		}
 		// Taken across every entry of the world, hidden ones included, so the slug is unique when it
 		// is accepted; it is never returned, because a suffix would tell a caller something exists.
-		const slug = await uniqueEntitySlug(ctx.db, ctx.universe.id, input.name);
+		const slug = await freeSlug(ctx, await uniqueEntitySlug(ctx.db, ctx.universe.id, input.name));
 		const filed = await fileProposal(ctx, {
 			kind: 'draft_entity',
 			targetEntityId: null,
