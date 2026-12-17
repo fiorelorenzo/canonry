@@ -117,8 +117,9 @@
 										class="mt-2"
 										use:enhance={() => {
 											dismissing = { ...dismissing, [claim.claimId]: true };
-											const { [claim.claimId]: _gone, ...rest } = refusals;
-											refusals = rest;
+											refusals = Object.fromEntries(
+												Object.entries(refusals).filter(([id]) => id !== claim.claimId)
+											);
 											return async ({ result, update }) => {
 												dismissing = { ...dismissing, [claim.claimId]: false };
 												const refusal = readingRefusal(

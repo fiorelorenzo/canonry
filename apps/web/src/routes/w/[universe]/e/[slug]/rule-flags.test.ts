@@ -109,7 +109,7 @@ describe('rule flags on the entry page (LOR-1306)', () => {
 			};
 			const [stated] = await tx
 				.insert(claim)
-				.values({ ...base, objectEntityId: ids.Valdoria!, sourceKind: 'gm' })
+				.values({ ...base, objectEntityId: ids.Valdoria!, sourceKind: 'gm', validFrom: 1 })
 				.returning({ id: claim.id });
 			const [read] = await tx
 				.insert(claim)
@@ -119,7 +119,9 @@ describe('rule flags on the entry page (LOR-1306)', () => {
 					sourceKind: 'reading',
 					sourceRevisionId: rev!.id,
 					spanStart: 0,
-					spanEnd: sentence.length
+					spanEnd: sentence.length,
+					// Later than the other, so the pair always reads in this order.
+					validFrom: 2
 				})
 				.returning({ id: claim.id });
 			claimIds.stated = stated!.id;
@@ -168,7 +170,7 @@ describe('rule flags on the entry page (LOR-1306)', () => {
 	it('names the entries as they are named now, on the entry page, after a rename', async () => {
 		const [flag] = await loadFlags(slugs.Cairnmouth!);
 		expect(flag!.reason).toBe(
-			'Aldric Vane is placed in Valdoria and in Cairnmouth, and neither is part of the other.'
+			'Aldric Vane is placed in Valdoria and in Cairnmouth from session 2, and neither is part of the other.'
 		);
 		await db
 			.update(entity)
@@ -180,11 +182,11 @@ describe('rule flags on the entry page (LOR-1306)', () => {
 			.where(eq(entity.id, ids['Aldric Vane']!));
 		const [renamed] = await loadFlags(slugs.Cairnmouth!);
 		expect(renamed!.reason).toBe(
-			'Aldric the Broken is placed in Valdoria and in Cairnmouth Harbour, and neither is part of the other.'
+			'Aldric the Broken is placed in Valdoria and in Cairnmouth Harbour from session 2, and neither is part of the other.'
 		);
 		expect(renamed!.claims!.map((c) => c.line)).toEqual([
-			'Aldric the Broken \u201clocated in\u201d Valdoria',
-			'Aldric the Broken \u201clocated in\u201d Cairnmouth Harbour'
+			'Aldric the Broken \u201clocated in\u201d Valdoria from session 1',
+			'Aldric the Broken \u201clocated in\u201d Cairnmouth Harbour from session 2'
 		]);
 		expect(renamed!.claims![1]!.quote!.entityName).toBe('Aldric the Broken');
 	});
