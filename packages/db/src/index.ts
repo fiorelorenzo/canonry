@@ -3,9 +3,32 @@ export { runMigrations } from './migrate.js';
 export {
 	claimWithSource,
 	factsForEntity,
+	claimHoldsAtSql,
+	claimsHoldingAt,
+	setClaimInterval,
+	normalizeValidLabel,
+	ClaimIntervalInvalidError,
+	ClaimIntervalSessionError,
+	ClaimIntervalDuplicateError,
+	ClaimNotFoundError,
 	type ClaimWithSource,
+	type ClaimAtSession,
+	type ClaimIntervalInput,
 	type EntityFact
 } from './queries/claims.js';
+export {
+	sessionsForUniverse,
+	sessionOrdinalOf,
+	runningTableSession,
+	latestRevealedSession,
+	setSessionOrdinal,
+	existingSessionOrdinals,
+	SessionNotFoundError,
+	SessionOrdinalInvalidError,
+	SessionOrdinalTakenError,
+	SessionOrdinalClaimBoundsError,
+	type SessionOrdinalRow
+} from './queries/sessions.js';
 export { relationsFor, type RelationView } from './queries/relations.js';
 export {
 	relationTypesForUniverse,

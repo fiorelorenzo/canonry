@@ -262,9 +262,17 @@ export interface PinnedNeighbor {
 export async function pinnedNeighbors(
 	db: Db,
 	placeEntityId: string,
-	opts?: { hops?: number }
+	opts?: { hops?: number; atSession?: number | null }
 ): Promise<PinnedNeighbor[]> {
 	const hops = opts?.hops ?? 2;
+	// LOR-1234 (B22): table mode walks the claims that hold at the session the table is
+	// running, so a neighbour whose only edge ended at session 5 is not pinned at session 6.
+	// Without a session (the GM declared none) every active claim is walked, as before.
+	const atSession = opts?.atSession ?? null;
+	const holds =
+		atSession === null
+			? sql`true`
+			: sql`(r.valid_from is null or r.valid_from <= ${atSession}) and (r.valid_to is null or r.valid_to >= ${atSession})`;
 	const rows = await db.execute<{
 		entity_id: string;
 		name: string;
@@ -286,7 +294,7 @@ export async function pinnedNeighbors(
 				ring.entity_id
 			from ${claim} r
 			join ring on r.subject_entity_id = ring.entity_id or r.object_entity_id = ring.entity_id
-			where ring.depth < ${hops} and r.status = 'active' and r.object_entity_id is not null
+			where ring.depth < ${hops} and r.status = 'active' and r.object_entity_id is not null and ${holds}
 		),
 		nearest as (
 			select distinct on (entity_id) entity_id, depth, relation_id, via_entity_id

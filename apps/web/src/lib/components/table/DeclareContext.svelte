@@ -25,7 +25,7 @@
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { Combobox } from '#lib/components/ui/combobox/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
-	import type { EntityRef } from './types';
+	import type { EntityRef, SessionRef } from './types';
 
 	let {
 		places,
@@ -38,7 +38,7 @@
 		onCancel
 	}: {
 		places: EntityRef[];
-		sessions: EntityRef[];
+		sessions: SessionRef[];
 		initialPlaceId: string | null;
 		initialSessionId: string | null;
 		locale: Locale;
@@ -58,7 +58,10 @@
 	const NO_SESSION = '';
 	const sessionOptions = $derived([
 		{ value: NO_SESSION, label: t.noSessionOption },
-		...sessions.map((session) => ({ value: session.id, label: session.name }))
+		...sessions.map((session) => ({
+			value: session.id,
+			label: session.ordinal === null ? session.name : `${session.ordinal}. ${session.name}`
+		}))
 	]);
 
 	let placeQuery = $state('');

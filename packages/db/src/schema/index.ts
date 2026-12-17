@@ -8,6 +8,7 @@ export * from './predicate.js';
 export * from './revision.js';
 export * from './claim.js';
 export * from './claim-rules.js';
+export * from './claim-interval.js';
 export * from './model.js';
 export * from './prices.js';
 export * from './proposal.js';

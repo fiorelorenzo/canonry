@@ -8,7 +8,12 @@ import {
 	resetEntityLanguageToDetected,
 	saveEntityBody,
 	setEntityLanguage,
-	universeAccessBySlug
+	setSessionOrdinal,
+	universeAccessBySlug,
+	SessionNotFoundError,
+	SessionOrdinalClaimBoundsError,
+	SessionOrdinalInvalidError,
+	SessionOrdinalTakenError
 } from '@canonry/db';
 import { ImageModelNotConfiguredError, resolveImageModel } from '@canonry/media';
 import { isLocale, messages, toLocale } from '#lib/i18n/index.ts';
@@ -109,7 +114,11 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 			// #347: the entry's own language (SPEC.md §17) is read here rather than on the read
 			// page, because this is where the body that detection runs over gets written.
 			language: toLocale(current.language),
-			languageSource: current.languageSource
+			languageSource: current.languageSource,
+			// LOR-1234: set for a session (an entry whose kind is `session` or under it) and
+			// null for every other entry, which is what decides whether the editor offers the
+			// control at all.
+			sessionOrdinal: current.sessionOrdinal
 		},
 		// The same answer `media.canWrite` gives on the read page, from the same role: a
 		// viewer can open this page (the layout lets them in) and cannot write from it, so
@@ -199,6 +208,43 @@ export const actions: Actions = {
 		});
 
 		redirect(303, `/w/${params.universe}/e/${params.slug}`);
+	},
+
+	/** LOR-1234 (B20): the session's place on the table's timeline. A number another session has
+	 * is refused and so is one that would take this session across a number a relation's
+	 * interval starts or ends at, each in the GM's language and with nothing changed. */
+	setOrdinal: async ({ request, params, locals }) => {
+		const { conn, world, current, role } = await loadUniverseAndEntity(
+			locals,
+			params.universe,
+			params.slug
+		);
+		const t = messages(locals.locale).entry.errors;
+		if (role === 'viewer') error(403, t.viewerCannotChangeOrdinal);
+
+		const raw = (await request.formData()).get('ordinal');
+		const text = typeof raw === 'string' ? raw.trim() : '';
+		const ordinal = /^\d+$/.test(text) ? Number(text) : Number.NaN;
+		try {
+			const saved = await setSessionOrdinal(conn, {
+				universeId: world.id,
+				entityId: current.id,
+				ordinal
+			});
+			return { sessionOrdinal: saved.ordinal };
+		} catch (err) {
+			if (err instanceof SessionOrdinalInvalidError)
+				return fail(400, { ordinalError: t.ordinalInvalid });
+			if (err instanceof SessionNotFoundError)
+				return fail(400, { ordinalError: t.ordinalNotASession });
+			if (err instanceof SessionOrdinalTakenError)
+				return fail(409, { ordinalError: t.ordinalTaken(err.ordinal, err.heldBy.name) });
+			if (err instanceof SessionOrdinalClaimBoundsError)
+				return fail(409, {
+					ordinalError: t.ordinalCrossesClaims(err.from, err.to, err.claimCount)
+				});
+			throw err;
+		}
 	},
 
 	/** Issue #122, SPEC.md §17: the entry's own language control. `auto` reverts to
