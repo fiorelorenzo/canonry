@@ -222,7 +222,10 @@ jobs:
           [ "${{ needs.changes.outputs.tokens }}" = "true" ] && filter="$filter --filter web --filter @canonry/tokens"
           [ "${{ needs.changes.outputs.db }}" = "true" ] && filter="$filter --filter @canonry/db"
           [ "${{ needs.changes.outputs.vector }}" = "true" ] && filter="$filter --filter @canonry/vector"
-          [ "${{ needs.changes.outputs.tools }}" = "true" ] && filter="$filter --filter @canonry/tools"
+          # `...` for the same reason as canon below: the MCP contract suite (LOR-1316) runs every
+          # tool through both adapters against the real `/mcp` handler, which lives in apps/web, so
+          # a change to a tool or an adapter is tested where it is served.
+          [ "${{ needs.changes.outputs.tools }}" = "true" ] && filter="$filter --filter ...@canonry/tools"
           # `...` takes the package and everything that depends on it: the database and the app
           # read what the rule library derives, so a change there is tested where it is read.
           [ "${{ needs.changes.outputs.canon }}" = "true" ] && filter="$filter --filter ...@canonry/canon"

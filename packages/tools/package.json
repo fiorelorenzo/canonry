@@ -6,7 +6,8 @@
 	"exports": {
 		".": "./src/index.ts",
 		"./ai-sdk": "./src/adapters/ai-sdk.ts",
-		"./mcp": "./src/adapters/mcp.ts"
+		"./mcp": "./src/adapters/mcp.ts",
+		"./testing": "./src/test-fixtures.ts"
 	},
 	"scripts": {
 		"build": "tsc -p tsconfig.json",
