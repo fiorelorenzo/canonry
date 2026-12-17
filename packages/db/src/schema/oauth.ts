@@ -288,8 +288,10 @@ export const mcpGrant = pgTable(
 // counts the rows of the last minute (`admitMcpCall`), so the limit lives in the database and
 // holds across a restart or a second replica, which a counter in memory would not. A call's row
 // is written when it is admitted (outcome `in_flight`) and finished when it ends, so a burst of
-// parallel calls is counted as it arrives. A call the limit turns away writes nothing, so a flood
-// cannot grow the table the limiter reads. And usage
+// parallel calls is counted as it arrives. An `in_flight` row older than a few minutes is a call
+// whose process died or whose finishing write failed: a reader treats it as crashed (nothing
+// sweeps it), and it stops counting against the limit when it leaves the window. A call the limit turns away
+// writes nothing, so a flood cannot grow the table the limiter reads. And usage
 // ("what do connected assistants do, and in which world") is one indexed read, as `model_call`
 // is for Canonry's own models; this is not `model_call` because there is no provider, model or
 // price here: the generation happens in the GM's assistant, on the GM's own terms (design,
