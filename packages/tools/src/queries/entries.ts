@@ -103,7 +103,7 @@ export async function findEntryNamed(
 	const lowered = name.trim().toLowerCase();
 	if (lowered === '') return undefined;
 	const byName = sql`lower(${entity.name}) = ${lowered}`;
-	const byAlias = sql`exists (select 1 from unnest(${entity.aliases}) as a(alias) where lower(a.alias) = ${lowered})`;
+	const byAlias = sql`exists (select 1 from jsonb_array_elements(${entity.aliases}) as a where lower(a ->> 'text') = ${lowered})`;
 	const match =
 		audienceOf(ctx.caller) === 'gm'
 			? or(byName, byAlias)

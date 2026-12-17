@@ -50,6 +50,13 @@
       "when": 1797473677121,
       "tag": "0006_proposal_origin",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797480798049,
+      "tag": "0007_alias_languages",
+      "breakpoints": true
     }
   ]
 }

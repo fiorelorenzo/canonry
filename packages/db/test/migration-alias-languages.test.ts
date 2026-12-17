@@ -4,9 +4,9 @@
  * nobody has: every existing alias stays untagged, whatever language its entry is in, because an alias's
  * language is not its entry's (the sample world's inn is English and "Il Ratto Dorato" is one of its
  * aliases) and the import resolver trusts a tag; the GM tags them in the editor.
- * So this replays the first six migrations into a scratch database, fills it the way that schema
+ * So this replays the first seven migrations into a scratch database, fills it the way that schema
  * allowed (English, Italian, mixed and unknown entries; an empty alias list; a blank alias; aliases
- * in an order that is not alphabetical; a revision on each), applies `0006` in one transaction with
+ * in an order that is not alphabetical; a revision on each), applies `0007` in one transaction with
  * what a later migration would do straight after it, and compares.
  *
  * The second half is the constraint the migration leaves behind: the shape check refuses what no
@@ -63,8 +63,8 @@ describe('migrating a database whose aliases are plain names to aliases with a l
 
 	it('leaves every alias untagged whatever its entry language, keeps order and every name, and drops only blanks', async () => {
 		const migrations = readMigrationFiles({ migrationsFolder });
-		expect(migrations).toHaveLength(7);
-		for (const migration of migrations.slice(0, 6)) {
+		expect(migrations).toHaveLength(8);
+		for (const migration of migrations.slice(0, 7)) {
 			for (const statement of migration.sql) await raw.unsafe(statement);
 		}
 
@@ -108,7 +108,7 @@ describe('migrating a database whose aliases are plain names to aliases with a l
 		// One transaction, as the migrator runs it, with what a later migration would do to the
 		// tables this one touches straight after.
 		await raw.begin(async (tx) => {
-			for (const statement of migrations[6]!.sql) await tx.unsafe(statement);
+			for (const statement of migrations[7]!.sql) await tx.unsafe(statement);
 			for (const table of ['entity', 'revision']) {
 				await tx.unsafe(`alter table ${table} add column later_migration_probe integer`);
 				await tx.unsafe(`alter table ${table} drop column later_migration_probe`);
