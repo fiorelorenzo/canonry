@@ -1,7 +1,7 @@
 /**
  * SPEC.md §8 / issue #75: "the instant lane means an indexed query on names and aliases
- * rather than a vector search". `entity_aliases_gin_idx` already covers the alias array;
- * name matching runs against the same small per-universe row set (`entity_universe_slug_key`
+ * rather than a vector search". Name and alias matching runs against the same small
+ * per-universe row set (`entity_universe_slug_key`
  * narrows by `universe_id` first), which is what keeps this under the instant lane's 100 ms
  * without a dedicated name index - most universes are dozens to a few hundred entries, not
  * the scale where a sequential scan inside one universe stops being instant.
@@ -12,6 +12,7 @@
  * applies to string normalisation: a cheap, deterministic pre-filter, never a guess.
  */
 import { sql } from 'drizzle-orm';
+import type { EntityAlias } from '@canonry/lang';
 import type { Db } from '../client.js';
 import { entity } from '../schema/entity.js';
 import { entityKind } from '../schema/entity-kind.js';
@@ -22,11 +23,14 @@ export interface EntitySearchHit {
 	name: string;
 	type: EntityKindKey;
 	slug: string;
-	aliases: string[];
+	aliases: EntityAlias[];
 	/** The alias that matched, when the match came from an alias rather than the name -
 	 * "who is this" wants to say *why* a hit surfaced ("aka Gilded Rat Tavern"), not just
 	 * that it did. */
 	matchedAlias: string | null;
+	/** LOR-1232: the language of that alias, so a hit can say "aka Il Ratto Dorato (it)". Null
+	 * when the alias is untagged or nothing matched by alias. */
+	matchedAliasLanguage: string | null;
 	/** First ~160 characters of the entry body, for a search result that has to answer
 	 * "who is this" without a click. */
 	excerpt: string;
@@ -69,9 +73,9 @@ export async function searchEntitiesByNameOrAlias(
 		name: string;
 		type: EntityKindKey;
 		slug: string;
-		aliases: string[];
+		aliases: EntityAlias[];
 		body: string;
-		matched_alias: string | null;
+		matched_alias: EntityAlias | null;
 		rank: number;
 		// `db.execute`'s raw sql tag skips the query builder's own type mapping (see
 		// `activeUniverseIds`'s comment in `warm.ts`), so timestamptz comes back as text.
@@ -80,16 +84,16 @@ export async function searchEntitiesByNameOrAlias(
 		select
 			e.id, e.name, k.key as type, e.slug, e.aliases, e.body, e.updated_at,
 			(
-				select a from unnest(e.aliases) a
-				where a ilike ${q + '%'}
-				order by (lower(a) = lower(${q})) desc, length(a) asc
+				select a from jsonb_array_elements(e.aliases) a
+				where a ->> 'text' ilike ${q + '%'}
+				order by (lower(a ->> 'text') = lower(${q})) desc, length(a ->> 'text') asc
 				limit 1
 			) as matched_alias,
 			case
 				when lower(e.name) = lower(${q}) then 0
 				when e.name ilike ${q + '%'} then 1
-				when exists (select 1 from unnest(e.aliases) a where lower(a) = lower(${q})) then 2
-				when exists (select 1 from unnest(e.aliases) a where a ilike ${q + '%'}) then 3
+				when exists (select 1 from jsonb_array_elements(e.aliases) a where lower(a ->> 'text') = lower(${q})) then 2
+				when exists (select 1 from jsonb_array_elements(e.aliases) a where a ->> 'text' ilike ${q + '%'}) then 3
 				else 4
 			end as rank
 		from ${entity} e
@@ -98,7 +102,7 @@ export async function searchEntitiesByNameOrAlias(
 			${typeFilter}
 			and (
 				e.name ilike ${'%' + q + '%'}
-				or exists (select 1 from unnest(e.aliases) a where a ilike ${'%' + q + '%'})
+				or exists (select 1 from jsonb_array_elements(e.aliases) a where a ->> 'text' ilike ${'%' + q + '%'})
 			)
 		order by rank asc, e.name asc
 		limit ${limit}
@@ -110,7 +114,8 @@ export async function searchEntitiesByNameOrAlias(
 		type: row.type,
 		slug: row.slug,
 		aliases: row.aliases,
-		matchedAlias: row.matched_alias,
+		matchedAlias: row.matched_alias?.text ?? null,
+		matchedAliasLanguage: row.matched_alias?.language ?? null,
 		excerpt: excerptOf(row.body),
 		updatedAt: new Date(row.updated_at)
 	}));

@@ -11,6 +11,7 @@ import { entity, entityKind } from '@canonry/db/schema';
 import { ModelNotConfiguredError, resolveModel } from '@canonry/ai';
 import { DEFAULT_THRESHOLD, DEFAULT_TOP_K, retrieveForUniverse } from '@canonry/indexing';
 import {
+	aliasTexts,
 	contentTokens,
 	functionTokens,
 	jaccard,
@@ -95,7 +96,7 @@ async function lexicalHits(ctx: ToolContext, query: string): Promise<Lexical[]> 
 	for (const row of rows) {
 		// The entry's own name and aliases count towards the floor: an entry almost never repeats
 		// its own title in its body, and a sentence inside Aldric Vane's page is about Aldric Vane.
-		const nameTokens = contentTokens([row.name, ...row.aliases].join(' '), skip);
+		const nameTokens = contentTokens([row.name, ...aliasTexts(row.aliases)].join(' '), skip);
 		let best: Lexical | null = null;
 		// A `table` caller never searches inside a secret or GM-note block.
 		for (const sentence of bodySentences(row.body, audience === 'gm')) {

@@ -221,11 +221,41 @@ export function findIdentityCollision(
 	return null;
 }
 
+/**
+ * An existing entry that already goes by the subject's name **in the subject's language**
+ * (LOR-1232, B52): "Il Ratto Dorato" from an Italian document, and an inn whose Italian alias
+ * that is. The caller reads these with `entitiesByAliasIdentity` (`@canonry/db`), which only
+ * returns an alias tagged with the sighting's own language, of the same kind, so what arrives
+ * here has already earned the step; this only compares the spelling the way a name is compared.
+ */
+export interface AliasIdentityCandidate {
+	id: string;
+	name: string;
+	/** The alias, as the entry spells it, that the subject's name is expected to equal. */
+	alias: string;
+}
+
+/** The one candidate whose alias is the subject's name once both are normalised, or null when
+ * none or more than one entry has it. */
+export function findAliasIdentity(
+	subjectName: string,
+	candidates: AliasIdentityCandidate[]
+): AliasIdentityCandidate | null {
+	const name = normalizeForMatching(subjectName);
+	if (name.length === 0) return null;
+	const named = candidates.filter((c) => normalizeForMatching(c.alias) === name);
+	// Two entries that both go by this name in this language are a question, not an identity:
+	// settling on the first would be a silent guess between them, so the scorer is left to ask.
+	return new Set(named.map((c) => c.id)).size === 1 ? named[0]! : null;
+}
+
 export type MatchDecision =
 	| { outcome: 'exact'; candidateId: string }
 	/** A deterministic identity collision (issue #479), free and settled before any
-	 * similarity call. Never a `create`: the caller folds it or drops it. */
-	| { outcome: 'identity'; candidateId: string; via: 'slug' | 'name' }
+	 * similarity call. Never a `create`: the caller folds it or drops it. `via: 'alias'`
+	 * (LOR-1232) is a name the entry already goes by in the sighting's language, which is the
+	 * same entry under another of its names: the caller must keep the entry's own name. */
+	| { outcome: 'identity'; candidateId: string; via: 'slug' | 'name' | 'alias' }
 	| { outcome: 'match'; candidateId: string; similarity: number }
 	| { outcome: 'ask'; candidateIds: string[]; similarity: number }
 	| { outcome: 'new' };
@@ -356,7 +386,13 @@ export interface ResolveMatchInput {
 	 * universe already carries under this slug or name, type-blind. Absent means the caller
 	 * has no identity pool to offer, which is what every pre-#479 caller and the matching
 	 * benchmark pass; the outcome is then exactly what it was. */
-	identity?: { subject: SubjectIdentity; candidates: IdentityCandidate[] };
+	identity?: {
+		subject: SubjectIdentity;
+		candidates: IdentityCandidate[];
+		/** LOR-1232: entries that already go by the subject's name in its language. Checked after
+		 * the slug and the name, which are the constraint's, and before any similarity call. */
+		aliasCandidates?: AliasIdentityCandidate[];
+	};
 	similarity: SimilarityFn;
 	thresholds: MatchThresholds;
 	/** Caps how many candidates ever reach `similarity` (issue #36/#37's "cheapest
@@ -470,6 +506,11 @@ export async function resolveMatch(input: ResolveMatchInput): Promise<MatchDecis
 		if (collision) {
 			return { outcome: 'identity', candidateId: collision.candidate.id, via: collision.via };
 		}
+		const byAlias = findAliasIdentity(
+			input.identity.subject.name,
+			input.identity.aliasCandidates ?? []
+		);
+		if (byAlias) return { outcome: 'identity', candidateId: byAlias.id, via: 'alias' };
 	}
 	if (input.candidates.length === 0) {
 		return { outcome: 'new' };

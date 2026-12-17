@@ -12,6 +12,7 @@
  * is packages/db/schema or packages/db/migrations territory - it is application-shaped
  * read composition over already-exported tables and operators.
  */
+import { aliasTexts } from '@canonry/lang';
 import {
 	and,
 	desc,
@@ -507,7 +508,7 @@ function summarize(row: EntityWithKind): EntitySummary {
 		slug: row.slug,
 		type: row.type,
 		body: row.body,
-		aliases: row.aliases
+		aliases: aliasTexts(row.aliases)
 	};
 }
 

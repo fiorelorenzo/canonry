@@ -2,6 +2,7 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import {
 	type Db,
 	entityWithKindBySlug,
+	gmMentionTargets,
 	historyFor,
 	mediaAssetsForEntity,
 	priceOf,
@@ -52,10 +53,7 @@ async function loadUniverseAndEntity(locals: App.Locals, universeSlug: string, e
  * player's view of the body without a second query and without a second copy of the
  * `gm_only` rule. */
 async function mentionTargetsFor(conn: Db, universeId: string) {
-	return conn.query.entity.findMany({
-		where: (entity, { eq }) => eq(entity.universeId, universeId),
-		columns: { name: true, slug: true, aliases: true, visibility: true }
-	});
+	return gmMentionTargets(conn, universeId);
 }
 
 /** Null when nobody has configured an active `image_model_config` row for `scene` yet, so
@@ -166,7 +164,11 @@ export const actions: Actions = {
 		// either: normalise against the entities that exist right now, loaded fresh in this
 		// request (#105 acceptance).
 		const universeEntities = await mentionTargetsFor(conn, world.id);
-		const body = normalizeMentions(rawBody.replace(/\r\n/g, '\n'), universeEntities);
+		const body = normalizeMentions(
+			rawBody.replace(/\r\n/g, '\n'),
+			universeEntities,
+			current.language
+		);
 
 		const history = await historyFor(conn, current.id);
 		const parentRevisionId = history[0]?.id;

@@ -53,7 +53,7 @@ describe('get_entry', () => {
 			id: world.e.aldric,
 			name: 'Aldric Vane',
 			kind: 'character',
-			aliases: ['Captain Vane'],
+			aliases: [{ text: 'Captain Vane', language: 'en' }],
 			visibility: 'revealable'
 		});
 		expect(result.entry.body).toContain(SECRET_SENTENCE);

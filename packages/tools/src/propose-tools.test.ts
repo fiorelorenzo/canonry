@@ -514,7 +514,7 @@ describe('propose_entry', () => {
 		const [created] = await db.select().from(entity).where(eq(entity.name, name));
 		expect(created).toMatchObject({
 			universeId: world.universeId,
-			aliases: ['The Long Cold'],
+			aliases: [{ text: 'The Long Cold', language: null }],
 			body: 'The winter after which [[Aldric Vane]] was dismissed.'
 		});
 		const [rev] = await db.select().from(revision).where(eq(revision.entityId, created!.id));

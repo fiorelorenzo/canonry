@@ -493,6 +493,13 @@ this order, cheapest first:
 Normalised names and aliases stay in the loop as a cheap pre-filter and as a
 tie-breaker, never as the decision.
 
+The one exception is a name the entry **already has**, as an alias tagged with the
+sighting's own language (§17): "Il Ratto Dorato" from an Italian document, and an inn
+whose Italian alias that is. The GM put that name there and said which language it is
+in, so it is not a guess and it settles the sighting before any similarity call. An
+untagged alias, or one in another language, only narrows, and a document whose language
+is not known gets no such rung.
+
 **The thresholds are not guessable and must not be guessed.** They come out of a
 benchmark: a labelled corpus of real export pairs where the right answer is known,
 scored for false merges (the expensive error: two characters collapsed into one)

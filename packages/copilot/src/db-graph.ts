@@ -10,6 +10,7 @@
  */
 import { and, eq, isNotNull, type Db } from '@canonry/db';
 import { claim, entity, entityKind, relationType } from '@canonry/db/schema';
+import { aliasTexts } from '@canonry/lang';
 import type { CandidateGraph } from './candidates.js';
 
 export async function loadCandidateGraph(db: Db, universeId: string): Promise<CandidateGraph> {
@@ -58,7 +59,8 @@ export async function loadCandidateGraph(db: Db, universeId: string): Promise<Ca
 	});
 
 	return {
-		entities: entityRows,
+		// A candidate is found by the names it goes by; which language each is in changes nothing here.
+		entities: entityRows.map((row) => ({ ...row, aliases: aliasTexts(row.aliases) })),
 		relations
 	};
 }

@@ -40,7 +40,7 @@ describe('export query', () => {
 					kindId: SHIPPED_ENTITY_KIND_ID.character,
 					name: 'Zeta Watch',
 					slug: 'zeta-watch',
-					aliases: ['the Zeta'],
+					aliases: [{ text: 'the Zeta', language: 'en' }],
 					body: 'Mentions [[Aldric Vane]] once.',
 					visibility: 'revealable'
 				},
@@ -73,7 +73,7 @@ describe('export query', () => {
 		expect(zeta).toMatchObject({
 			name: 'Zeta Watch',
 			type: 'character',
-			aliases: ['the Zeta'],
+			aliases: [{ text: 'the Zeta', language: 'en' }],
 			visibility: 'revealable',
 			body: 'Mentions [[Aldric Vane]] once.'
 		});

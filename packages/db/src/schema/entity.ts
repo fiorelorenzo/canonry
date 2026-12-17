@@ -1,8 +1,10 @@
 import { sql } from 'drizzle-orm';
+import type { EntityAlias } from '@canonry/lang';
 import {
 	check,
 	index,
 	integer,
+	jsonb,
 	pgTable,
 	text,
 	timestamp,
@@ -16,7 +18,7 @@ import { mediaAsset } from './media.js';
 import { universe } from './universe.js';
 
 // SPEC.md §4.2: a typed entry. `aliases` is mandatory, not decoration - it is what makes
-// mention detection work, hence the GIN index for alias lookups.
+// mention detection work.
 export const entity = pgTable(
 	'entity',
 	{
@@ -32,10 +34,16 @@ export const entity = pgTable(
 			.references(() => entityKind.id),
 		name: text('name').notNull(),
 		slug: text('slug').notNull(),
-		aliases: text('aliases')
-			.array()
+		// LOR-1232 (B50): every alias carries the language its text is in, so "Il Ratto Dorato" and
+		// "The Gilded Rat" are two aliases of one inn. An array of `{ text, language }`, in the order
+		// the GM put them, `language` a BCP-47 primary subtag or null (untagged is a real answer, the
+		// same as `entity.language`'s). One jsonb column and not a table: an alias has no identity of
+		// its own, the revision snapshot and a proposal's patch hold the same shape, and a reader of
+		// an entry gets its aliases with the row. `entity_aliases_valid` is the shape's constraint.
+		aliases: jsonb('aliases')
+			.$type<EntityAlias[]>()
 			.notNull()
-			.default(sql`'{}'::text[]`),
+			.default(sql`'[]'::jsonb`),
 		body: text('body').notNull().default(''),
 		// SPEC.md §17: canon keeps its own language, per entry, because mixed-language worlds are
 		// the normal case in this hobby. This is what the copilot reads before it drafts anything
@@ -93,11 +101,11 @@ export const entity = pgTable(
 	},
 	(t) => [
 		uniqueIndex('entity_universe_slug_key').on(t.universeId, t.slug),
-		index('entity_aliases_gin_idx').using('gin', t.aliases),
 		index('entity_kind_id_idx').on(t.kindId),
 		uniqueIndex('entity_universe_session_ordinal_key')
 			.on(t.universeId, t.sessionOrdinal)
 			.where(sql`${t.sessionOrdinal} is not null`),
+		check('entity_aliases_valid', sql`entity_aliases_valid(${t.aliases})`),
 		check(
 			'entity_session_ordinal_positive',
 			sql`${t.sessionOrdinal} is null or ${t.sessionOrdinal} >= 1`

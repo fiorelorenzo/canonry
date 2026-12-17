@@ -11,6 +11,19 @@ export {
 	negotiateLocale,
 	type Locale
 } from './locale.js';
+// LOR-1232: an alias carries the language its text is in.
+export {
+	ALIAS_LANGUAGE_PATTERN,
+	aliasKey,
+	aliasLanguageOf,
+	aliasTexts,
+	hasAlias,
+	mergeAliasTexts,
+	normalizeAliases,
+	readAliases,
+	untaggedAliases,
+	type EntityAlias
+} from './aliases.js';
 export { guessLanguage, detectLanguage, canonLanguageFor, type LanguageGuess } from './detect.js';
 // #346: which words in a locale carry no meaning of their own. Language data by
 // definition, so it lives here for the same reason the relation catalogue below does, and

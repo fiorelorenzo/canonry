@@ -602,6 +602,20 @@ export const en: Messages = {
 			aliasesLabel: (aliases) => `also: ${aliases}`
 		},
 
+		aliases: {
+			editButton: 'Edit aliases',
+			addButton: 'Add an alias',
+			formLabel: 'Aliases of this entry',
+			textLabel: 'Alias',
+			languageLabel: 'Language',
+			untaggedOption: 'no language',
+			removeButton: 'Remove this alias',
+			save: 'Save',
+			cancel: 'Cancel',
+			empty: 'No aliases yet.',
+			hint: 'Every alias links a mention in any language to this entry. Say which language an alias is in, or leave it open.'
+		},
+
 		secrets: {
 			hiddenBlock: 'Hidden \u00b7 unlocks on reveal',
 			gmNoteBlock: 'GM note \u00b7 never shown to players'
@@ -923,6 +937,9 @@ export const en: Messages = {
 			unknownLanguage: (choice) => `Unknown language "${choice}"`,
 			viewerCannotChangeInterval: 'Viewers cannot change when a relation holds',
 			viewerCannotChangeOrdinal: 'Viewers cannot change a session\u2019s number',
+			viewerCannotChangeAliases: 'Viewers cannot change an entry\u2019s aliases',
+			aliasesInvalid: 'The aliases could not be read',
+			aliasLanguageUnknown: (language) => `Unknown language "${language}"`,
 			missingClaims: 'Missing relation',
 			intervalInvalid: 'A relation cannot end before it starts',
 			intervalNotOrdinal: 'A session is a whole number from 1',

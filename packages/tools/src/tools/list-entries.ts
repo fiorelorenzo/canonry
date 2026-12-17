@@ -88,7 +88,7 @@ export const listEntries = defineTool({
 			const pattern = likePattern(input.nameContains);
 			// Aliases are revealed with the entry too: a non-GM matches an undiscovered entry by
 			// its name alone.
-			const aliasMatch = sql`exists (select 1 from unnest(${entity.aliases}) a where a ilike ${pattern})`;
+			const aliasMatch = sql`exists (select 1 from jsonb_array_elements(${entity.aliases}) a where a ->> 'text' ilike ${pattern})`;
 			conditions.push(
 				gm
 					? sql`(${entity.name} ilike ${pattern} or ${aliasMatch})`

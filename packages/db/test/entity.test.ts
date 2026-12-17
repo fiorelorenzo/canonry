@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { closeDb, type Db } from '../src/index.js';
 import { entity } from '../src/schema/entity.js';
@@ -16,9 +16,13 @@ describe('entity', () => {
 		await closeDb(db);
 	});
 
-	it('round-trips aliases and finds an entity by alias containment', async () => {
+	it('round-trips aliases with their language and finds an entity by alias containment', async () => {
 		const u = await insertHomebrewUniverse(db);
-		const aliases = ['Il Ratto Dorato', 'Gilded Rat Tavern'];
+		const aliases = [
+			{ text: 'Il Ratto Dorato', language: 'it' },
+			{ text: 'Gilded Rat Tavern', language: 'en' },
+			{ text: 'the Rat', language: null }
+		];
 		const [inn] = await db
 			.insert(entity)
 			.values({
@@ -35,9 +39,28 @@ describe('entity', () => {
 		const found = await db
 			.select()
 			.from(entity)
-			.where(sql`${entity.aliases} @> ARRAY['Il Ratto Dorato']::text[]`);
+			.where(
+				and(
+					eq(entity.universeId, u.id),
+					sql`${entity.aliases} @> '[{"text": "Il Ratto Dorato", "language": "it"}]'::jsonb`
+				)
+			);
 		expect(found).toHaveLength(1);
 		expect(found[0]?.id).toBe(inn.id);
+	});
+
+	it('refuses an alias list that is not tagged aliases', async () => {
+		const u = await insertHomebrewUniverse(db);
+		await expectConstraintViolation(
+			db.insert(entity).values({
+				universeId: u.id,
+				kindId: SHIPPED_ENTITY_KIND_ID.place,
+				name: 'Plain',
+				slug: unique('plain'),
+				aliases: ['a plain name'] as never
+			}),
+			'entity_aliases_valid'
+		);
 	});
 
 	it('defaults aliases to an empty array', async () => {
@@ -52,21 +75,6 @@ describe('entity', () => {
 			})
 			.returning();
 		expect(row?.aliases).toEqual([]);
-	});
-
-	it('has a GIN index available to answer alias containment queries without a seq scan', async () => {
-		// Force the planner to use an index if one exists, instead of a seq scan it would
-		// otherwise pick on a small table - this is what actually proves the GIN index is
-		// usable for alias lookups, not just present. SET LOCAL only holds for the
-		// enclosing transaction, so both statements have to run inside one.
-		const planText = await db.transaction(async (tx) => {
-			await tx.execute(sql`set local enable_seqscan = off`);
-			const plan = await tx.execute<{ 'QUERY PLAN': string }>(
-				sql`explain select id from entity where aliases @> ARRAY['whoever']::text[]`
-			);
-			return plan.map((row) => row['QUERY PLAN']).join('\n');
-		});
-		expect(planText).toMatch(/entity_aliases_gin_idx/);
 	});
 
 	it('scopes slug uniqueness to the universe, not globally', async () => {

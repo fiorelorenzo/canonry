@@ -139,6 +139,7 @@ import {
 	user,
 	type ShippedEntityKind
 } from '@canonry/db/schema';
+import { aliasTexts, readAliases, untaggedAliases } from '@canonry/lang';
 import { createEmbeddingModel, readGatewayCredentials, resolveModel } from '@canonry/ai';
 import { embeddingDimensionsFor } from '@canonry/indexing';
 import {
@@ -367,7 +368,14 @@ async function buildScoringUniverse(
 			slug = `${slugify(name)}-${n}`;
 		}
 		takenSlugs.add(slug);
-		rows.push({ universeId, kindId: SHIPPED_ENTITY_KIND_ID[type], name, slug, aliases, body });
+		rows.push({
+			universeId,
+			kindId: SHIPPED_ENTITY_KIND_ID[type],
+			name,
+			slug,
+			aliases: untaggedAliases(aliases),
+			body
+		});
 	};
 
 	// Every wording the corpus gives each candidate, with the subject it was paired against,
@@ -431,7 +439,8 @@ interface OrderingSpec {
 interface RawRow {
 	id: string;
 	name: string;
-	aliases: string[];
+	/** Plain texts from a candidate pool row, or the `jsonb` of a raw `entity` read (LOR-1232). */
+	aliases: unknown;
 	type: string;
 	body_lead: string;
 }
@@ -440,7 +449,7 @@ function toCandidates(rows: RawRow[], corpusIdByName: Record<string, string>): M
 	return rows.map((row) => ({
 		id: corpusIdByName[row.name] ?? row.id,
 		name: row.name,
-		aliases: row.aliases,
+		aliases: aliasTexts(readAliases(row.aliases)),
 		// Exactly what `job-runner.ts`'s `toMatchCandidate` builds, so the scorer sees the text
 		// production would give it.
 		context: { type: row.type, summary: oneLineSummary(row.body_lead), sourceSentence: null }

@@ -808,6 +808,22 @@ export interface Messages {
 			editLink: string;
 			aliasesLabel: (aliases: string) => string;
 		};
+		/** LOR-1232: `AliasEditor.svelte`, the GM's names-and-languages list on the entry page.
+		 * The language of an alias is shown as its own token (`en`, `it`), which is not
+		 * translated: it is the same two letters in either interface language. */
+		aliases: {
+			editButton: string;
+			addButton: string;
+			formLabel: string;
+			textLabel: string;
+			languageLabel: string;
+			untaggedOption: string;
+			removeButton: string;
+			save: string;
+			cancel: string;
+			empty: string;
+			hint: string;
+		};
 		/** `EntryProseWithSecrets.svelte` (`lib/components/players/**`, but only ever
 		 * rendered on this GM-facing entry page, never on `/p/**` - the public wiki's own
 		 * chrome lives entirely under the `players` namespace above): the secret/GM-note
@@ -1216,6 +1232,9 @@ export interface Messages {
 			unknownLanguage: (choice: string) => string;
 			viewerCannotChangeInterval: string;
 			viewerCannotChangeOrdinal: string;
+			viewerCannotChangeAliases: string;
+			aliasesInvalid: string;
+			aliasLanguageUnknown: (language: string) => string;
 			missingClaims: string;
 			intervalInvalid: string;
 			intervalNotOrdinal: string;

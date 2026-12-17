@@ -110,6 +110,13 @@ const UNREVEALED_SESSION_PROSE =
 const UNDISCOVERED_ENTITY_FACT_STATEMENT =
 	'The Quiet Cabal keeps its ledgers in a false-bottomed drawer nobody has found.';
 
+// LOR-1232: an alias, in either language, of an entry the players have not discovered. Its name
+// is a mention target (E7) and nothing else about it is, so neither spelling may ride along.
+const UNDISCOVERED_ALIASES = [
+	{ text: 'La Cabala Silenziosa', language: 'it' },
+	{ text: 'The Hushed Hand', language: 'en' }
+];
+
 // `UNREVEALED_SESSION_NAME` is deliberately not in this list: `publicMentionTargets`
 // legitimately carries every non-`gm_only` entity's name and slug, sessions included, the
 // same way it already carries `UNDISCOVERED_NAME` on every other route in this file - a
@@ -127,7 +134,8 @@ const BANNED_NEEDLES = [
 	SEEDED_WORLD_SECRET,
 	SESSION_GMNOTE_TEXT,
 	UNREVEALED_SESSION_PROSE,
-	UNDISCOVERED_ENTITY_FACT_STATEMENT
+	UNDISCOVERED_ENTITY_FACT_STATEMENT,
+	...UNDISCOVERED_ALIASES.map((alias) => alias.text)
 ];
 
 function assertNoLeak(payload: unknown): void {
@@ -278,6 +286,7 @@ describe('players wiki: leak test (#85)', () => {
 					kindId: SHIPPED_ENTITY_KIND_ID.faction,
 					name: UNDISCOVERED_NAME,
 					slug: unique('quiet-cabal'),
+					aliases: UNDISCOVERED_ALIASES,
 					body: 'Nobody has found this yet.'
 				}
 			])

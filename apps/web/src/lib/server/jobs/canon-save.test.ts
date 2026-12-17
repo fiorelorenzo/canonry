@@ -397,7 +397,10 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 				kindId: SHIPPED_ENTITY_KIND_ID.character,
 				name: 'Aldric Vane',
 				slug: unique('aldric'),
-				aliases: ['Captain Vane', 'the broken captain'],
+				aliases: [
+					{ text: 'Captain Vane', language: 'en' },
+					{ text: 'the broken captain', language: 'en' }
+				],
 				body: aldricBody
 			})
 			.returning();
@@ -662,7 +665,7 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 				kindId: SHIPPED_ENTITY_KIND_ID.character,
 				name: 'Aldric Vane',
 				slug: unique('aldric'),
-				aliases: ['Captain Vane'],
+				aliases: [{ text: 'Captain Vane', language: 'en' }],
 				body: 'Keeps the watch these days.'
 			})
 			.returning();
@@ -1057,7 +1060,7 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 					kindId: SHIPPED_ENTITY_KIND_ID.place,
 					name: 'Il Ratto Dorato',
 					slug: unique('ratto-dorato'),
-					aliases: ['the Gilded Rat'],
+					aliases: [{ text: 'the Gilded Rat', language: 'en' }],
 					body: ''
 				})
 				.returning();

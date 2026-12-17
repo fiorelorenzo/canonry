@@ -274,3 +274,106 @@ describe('resolveMatch (issue #36/#37)', () => {
 		expect(narrowing).toEqual([]);
 	});
 });
+
+describe('alias identity (LOR-1232)', () => {
+	const inn: MatchCandidate = {
+		id: 'inn',
+		name: 'The Gilded Rat',
+		aliases: ['Gilded Rat Tavern', 'Il Ratto Dorato']
+	};
+	const neverAsked: SimilarityFn = () => {
+		throw new Error('a name the entry already goes by must not reach the scorer');
+	};
+
+	it('settles a sighting on the entry that already goes by its name in its language, before any scoring', async () => {
+		const decision = await resolveMatch({
+			subject: { name: 'il ratto  DORATO', aliases: [] },
+			exactSourceRefMatch: null,
+			identity: {
+				subject: { name: 'il ratto  DORATO', slug: 'il-ratto-dorato' },
+				candidates: [],
+				aliasCandidates: [{ id: 'inn', name: 'The Gilded Rat', alias: 'Il Ratto Dorato' }]
+			},
+			candidates: [inn],
+			similarity: neverAsked,
+			thresholds: THRESHOLDS
+		});
+		expect(decision).toEqual({ outcome: 'identity', candidateId: 'inn', via: 'alias' });
+	});
+
+	it('puts the slug and the name ahead of an alias', async () => {
+		const decision = await resolveMatch({
+			subject: { name: 'Il Ratto Dorato', aliases: [] },
+			exactSourceRefMatch: null,
+			identity: {
+				subject: { name: 'Il Ratto Dorato', slug: 'il-ratto-dorato' },
+				candidates: [{ id: 'same-name', name: 'Il Ratto Dorato', slug: 'x', type: 'place' }],
+				aliasCandidates: [{ id: 'inn', name: 'The Gilded Rat', alias: 'Il Ratto Dorato' }]
+			},
+			candidates: [inn],
+			similarity: neverAsked,
+			thresholds: THRESHOLDS
+		});
+		expect(decision).toEqual({ outcome: 'identity', candidateId: 'same-name', via: 'name' });
+	});
+
+	it('goes on to the scorer when no alias candidate carries the name', async () => {
+		const decision = await resolveMatch({
+			subject: { name: 'Il Ratto Dorato', aliases: [] },
+			exactSourceRefMatch: null,
+			identity: {
+				subject: { name: 'Il Ratto Dorato', slug: 'il-ratto-dorato' },
+				candidates: [],
+				aliasCandidates: [{ id: 'inn', name: 'The Gilded Rat', alias: 'La Locanda' }]
+			},
+			candidates: [inn],
+			similarity: () => 0.1,
+			thresholds: THRESHOLDS
+		});
+		expect(decision).toEqual({ outcome: 'new' });
+	});
+});
+
+describe('alias identity with two entries that carry the name (LOR-1232)', () => {
+	it('asks instead of settling: two distinct entries go by the name in that language', async () => {
+		const decision = await resolveMatch({
+			subject: { name: 'Il Ratto Dorato', aliases: [] },
+			exactSourceRefMatch: null,
+			identity: {
+				subject: { name: 'Il Ratto Dorato', slug: 'il-ratto-dorato' },
+				candidates: [],
+				aliasCandidates: [
+					{ id: 'inn', name: 'The Gilded Rat', alias: 'Il Ratto Dorato' },
+					{ id: 'other-inn', name: 'The Gilded Rat of Verity', alias: 'il ratto dorato' }
+				]
+			},
+			candidates: [
+				{ id: 'inn', name: 'The Gilded Rat', aliases: ['Il Ratto Dorato'] },
+				{ id: 'other-inn', name: 'The Gilded Rat of Verity', aliases: ['il ratto dorato'] }
+			],
+			// Both sit in the in-between band, so the outcome is the question the GM is asked.
+			similarity: () => 0.5,
+			thresholds: THRESHOLDS
+		});
+		expect(decision).toMatchObject({ outcome: 'ask', candidateIds: ['inn', 'other-inn'] });
+	});
+
+	it('still settles when the same entry is listed twice', async () => {
+		const decision = await resolveMatch({
+			subject: { name: 'Il Ratto Dorato', aliases: [] },
+			exactSourceRefMatch: null,
+			identity: {
+				subject: { name: 'Il Ratto Dorato', slug: 'il-ratto-dorato' },
+				candidates: [],
+				aliasCandidates: [
+					{ id: 'inn', name: 'The Gilded Rat', alias: 'Il Ratto Dorato' },
+					{ id: 'inn', name: 'The Gilded Rat', alias: 'Il  Ratto Dorato' }
+				]
+			},
+			candidates: [],
+			similarity: () => 0.1,
+			thresholds: THRESHOLDS
+		});
+		expect(decision).toEqual({ outcome: 'identity', candidateId: 'inn', via: 'alias' });
+	});
+});

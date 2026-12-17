@@ -1,6 +1,6 @@
 import { and, entityRevealedExists, eq, or, publiclyVisible, sql, type SQL } from '@canonry/db';
 import { entity, entityKind } from '@canonry/db/schema';
-import { stripSecretsForPlayers } from '@canonry/lang';
+import { stripSecretsForPlayers, type EntityAlias } from '@canonry/lang';
 import { audienceOf, type ToolContext } from '../context.js';
 import type { EntryRef } from '../schemas.js';
 
@@ -14,7 +14,9 @@ export interface ReadableEntry {
 	/** The kind to show this caller: the entry's own kind for a GM or a discovered entry, its
 	 * shipped root kind for an undiscovered one a non-GM can see by name. */
 	kind: string;
-	aliases: string[];
+	/** Each alias with its language (LOR-1232), or none for a non-GM looking at an entry the players
+	 * have not discovered. */
+	aliases: EntityAlias[];
 	/** The body this caller may read: a non-GM's has its secret and GM-note blocks removed, so
 	 * character offsets into it are not offsets into the stored body. */
 	body: string;
@@ -101,7 +103,7 @@ export async function findEntryNamed(
 	const lowered = name.trim().toLowerCase();
 	if (lowered === '') return undefined;
 	const byName = sql`lower(${entity.name}) = ${lowered}`;
-	const byAlias = sql`exists (select 1 from unnest(${entity.aliases}) as a(alias) where lower(a.alias) = ${lowered})`;
+	const byAlias = sql`exists (select 1 from jsonb_array_elements(${entity.aliases}) as a where lower(a ->> 'text') = ${lowered})`;
 	const match =
 		audienceOf(ctx.caller) === 'gm'
 			? or(byName, byAlias)

@@ -30,8 +30,17 @@ export function exportZipFilename(universeSlug: string): string {
 /** One `key: value` frontmatter line. JSON.stringify always produces a double-quoted
  * YAML flow scalar (or a `[...]` flow sequence for `aliases`), so this never needs to
  * decide whether a name, alias or slug happens to need quoting. */
-function frontmatterLine(key: string, value: string | string[]): string {
+function frontmatterLine(key: string, value: string | string[] | Record<string, string>): string {
 	return `${key}: ${JSON.stringify(value)}`;
+}
+
+/** Each tagged alias's language by its text (LOR-1232, B53), the line a re-import reads the
+ * tags back from. The plain `aliases` list stays what every Obsidian-style reader expects; this
+ * sits beside it, and an alias nobody has tagged is simply not in it. */
+function aliasLanguages(aliases: ExportEntityRow['aliases']): Record<string, string> {
+	const tagged: Record<string, string> = {};
+	for (const alias of aliases) if (alias.language !== null) tagged[alias.text] = alias.language;
+	return tagged;
 }
 
 /** The fields that survive a round trip, per issue #21: name, type, aliases, slug,
@@ -44,7 +53,11 @@ export function renderEntryMarkdown(entry: ExportEntityRow): string {
 		'---',
 		frontmatterLine('name', entry.name),
 		frontmatterLine('type', entry.type),
-		frontmatterLine('aliases', entry.aliases),
+		frontmatterLine(
+			'aliases',
+			entry.aliases.map((alias) => alias.text)
+		),
+		frontmatterLine('alias_languages', aliasLanguages(entry.aliases)),
 		frontmatterLine('slug', entry.slug),
 		frontmatterLine('visibility', entry.visibility),
 		frontmatterLine('created_at', entry.createdAt.toISOString()),
@@ -69,8 +82,8 @@ This zip holds a flat markdown export of every entry in this universe: ${entryCo
 one per entry, each named after the entry's slug with a .md extension. There is no folder
 structure and no images here, just the entries themselves.
 
-Each file opens with a YAML frontmatter block (name, type, aliases, slug, visibility,
-created_at, updated_at), then the entry's body exactly as Canonry stores it, mentions
+Each file opens with a YAML frontmatter block (name, type, aliases, alias_languages, slug,
+visibility, created_at, updated_at), then the entry's body exactly as Canonry stores it, mentions
 written as [[Name]] and all. This is the GM's own copy, not the players' wiki: an entry
 whose frontmatter says visibility: "gm_only" is included here with that visibility named,
 not hidden and not filtered out.
@@ -92,6 +105,8 @@ export interface ParsedExportFile {
 		name: string;
 		type: string;
 		aliases: string[];
+		/** The language of each tagged alias, by its text; an untagged alias is not in it. */
+		alias_languages: Record<string, string>;
 		slug: string;
 		visibility: string;
 		created_at: string;

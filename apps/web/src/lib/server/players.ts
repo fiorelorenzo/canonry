@@ -24,7 +24,12 @@ import {
 	type PublicGapEntity
 } from '@canonry/db';
 import type { EntityVisibility } from '@canonry/db/schema';
-import { detectLanguage, stripSecretsForPlayers, type Locale } from '@canonry/lang';
+import {
+	detectLanguage,
+	stripSecretsForPlayers,
+	type EntityAlias,
+	type Locale
+} from '@canonry/lang';
 import { matchImageToken } from '#lib/markdown.ts';
 
 export interface PublicUniverse {
@@ -105,7 +110,7 @@ export async function loadPlayerDiary(
 export interface PublicMentionTarget {
 	name: string;
 	slug: string;
-	aliases: string[];
+	aliases: EntityAlias[];
 }
 
 /** #220: the GM route's own mention-target query (`/w/[universe]/e/[slug]/+page.server.ts`)
@@ -120,10 +125,21 @@ export interface PublicMentionTarget {
  * driver included - never has to either. */
 export interface GmMentionTarget extends PublicMentionTarget {
 	visibility: EntityVisibility;
+	/** Whether the players have discovered the entry (a confirmed revelation exists). */
+	revealed: boolean;
 }
 
+/** The players' mention targets out of the GM's list: what `publicMentionTargets` returns for
+ * the same universe, aliases included. An undiscovered entry's name is a target (E7) and its
+ * aliases are not (LOR-1232, B55), so the preview shows what `/p/**` would. */
 export function publicMentionTargetsFrom(targets: GmMentionTarget[]): PublicMentionTarget[] {
-	return targets.filter((target) => isPubliclyVisible(target.visibility));
+	return targets
+		.filter((target) => isPubliclyVisible(target.visibility))
+		.map(({ name, slug, aliases, revealed }) => ({
+			name,
+			slug,
+			aliases: revealed ? aliases : []
+		}));
 }
 
 /**

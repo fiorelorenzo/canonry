@@ -63,9 +63,52 @@ describe('publicMentionTargetsFrom (#220)', () => {
 	// selects and this module's own `publicMentionTargetsFrom` filters before it ever
 	// reaches `EntryProseWithSecrets.svelte`.
 	const GM_TARGETS: GmMentionTarget[] = [
-		{ name: 'Captain Reyes', slug: 'captain-reyes', aliases: [], visibility: 'revealable' },
-		{ name: 'The Cinder Cabal', slug: 'the-cinder-cabal', aliases: [], visibility: 'gm_only' }
+		{
+			name: 'Captain Reyes',
+			slug: 'captain-reyes',
+			aliases: [],
+			visibility: 'revealable',
+			revealed: true
+		},
+		{
+			name: 'The Cinder Cabal',
+			slug: 'the-cinder-cabal',
+			aliases: [],
+			visibility: 'gm_only',
+			revealed: false
+		}
 	];
+
+	// LOR-1232 (B55): the preview shows what `/p/**` would, and `/p/**` never ships the aliases of
+	// an entry the players have not discovered.
+	it('leaves out the aliases of an undiscovered entry and keeps those of a discovered one', () => {
+		const targets: GmMentionTarget[] = [
+			{
+				name: 'The Gilded Rat',
+				slug: 'the-gilded-rat',
+				aliases: [{ text: 'Il Ratto Dorato', language: 'it' }],
+				visibility: 'revealable',
+				revealed: true
+			},
+			{
+				name: 'The Hidden Rat',
+				slug: 'the-hidden-rat',
+				aliases: [{ text: 'La Taverna Segreta', language: 'it' }],
+				visibility: 'revealable',
+				revealed: false
+			}
+		];
+		const preview = publicMentionTargetsFrom(targets);
+		expect(preview.map((t) => [t.slug, t.aliases.map((a) => a.text)])).toEqual([
+			['the-gilded-rat', ['Il Ratto Dorato']],
+			['the-hidden-rat', []]
+		]);
+		expect(JSON.stringify(preview)).not.toContain('La Taverna Segreta');
+		// A mention by that alias is not a link in the preview, as on the public route.
+		expect(
+			renderMarkdown('[[La Taverna Segreta]] and [[Il Ratto Dorato]]', 'u', preview, 'public')
+		).toContain('mention-unresolved');
+	});
 
 	it('keeps a revealable target and drops a gm_only one, agreeing with isPubliclyVisible', () => {
 		const filtered = publicMentionTargetsFrom(GM_TARGETS);

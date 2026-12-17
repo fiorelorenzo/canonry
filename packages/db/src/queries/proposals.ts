@@ -3,6 +3,7 @@
 // path that turns a proposal's outcome into a change lives here, in one transaction each,
 // never split across a caller and this file.
 import { and, eq, desc, inArray, isNull, or, sql } from 'drizzle-orm';
+import { mergeAliasTexts, normalizeAliases, readAliases, type EntityAlias } from '@canonry/lang';
 import type { Db } from '../client.js';
 import { languageFromAcceptedPatch } from './entities.js';
 import { entity } from '../schema/entity.js';
@@ -851,7 +852,10 @@ export async function rejectedProposalsFor(
 interface EntityUpdatePatchShape {
 	after?: string;
 	name?: string;
-	aliases?: string[];
+	/** A patch names aliases as plain texts (what a model writes) or as `{ text, language }`
+	 * (what a file that carries tags writes); either way it says which names, and an accepted
+	 * update keeps the language of any alias the entry already had (`mergeAliasTexts`). */
+	aliases?: EntityAlias[];
 	/** ImportLanguage's per-document signal (issue #125), preferred over re-detecting
 	 * from a merged summary when accept runs the write - see `languageFromAcceptedPatch`. */
 	language?: string;
@@ -870,9 +874,7 @@ function readEntityUpdatePatch(patch: unknown): EntityUpdatePatchShape {
 	const result: EntityUpdatePatchShape = {};
 	if (typeof record.after === 'string') result.after = record.after;
 	if (typeof record.name === 'string') result.name = record.name;
-	if (Array.isArray(record.aliases) && record.aliases.every((a) => typeof a === 'string')) {
-		result.aliases = record.aliases as string[];
-	}
+	if (Array.isArray(record.aliases)) result.aliases = readAliases(record.aliases);
 	if (typeof record.language === 'string') result.language = record.language;
 	return result;
 }
@@ -881,7 +883,7 @@ export interface EntityCreatePatchShape {
 	type: EntityKindKey;
 	name: string;
 	slug: string;
-	aliases: string[];
+	aliases: EntityAlias[];
 	body: string;
 	language?: string;
 }
@@ -901,10 +903,7 @@ export function readEntityCreatePatch(patch: unknown): EntityCreatePatchShape {
 			"acceptProposal: kind 'create'/'draft_entity' requires a patch with type, name and slug"
 		);
 	}
-	const aliases =
-		Array.isArray(record.aliases) && record.aliases.every((a) => typeof a === 'string')
-			? (record.aliases as string[])
-			: [];
+	const aliases = readAliases(record.aliases);
 	const body = typeof record.body === 'string' ? record.body : '';
 	return {
 		type: type as EntityKindKey,
@@ -933,11 +932,11 @@ async function writeEntityUpdateRevision(
 		proposalId: string;
 		resolve: (current: {
 			name: string;
-			aliases: string[];
+			aliases: EntityAlias[];
 			body: string;
 			language: string | null;
 			languageSource: 'detected' | 'human';
-		}) => { name: string; aliases: string[]; body: string; language: string | undefined };
+		}) => { name: string; aliases: EntityAlias[]; body: string; language: string | undefined };
 	}
 ): Promise<string> {
 	const [entityRow] = await tx
@@ -1151,7 +1150,9 @@ async function acceptProposalTx(db: Db, input: AcceptProposalInput): Promise<Pro
 					}
 					return {
 						name: patch.name ?? current.name,
-						aliases: patch.aliases ?? current.aliases,
+						aliases: patch.aliases
+							? mergeAliasTexts(current.aliases, patch.aliases, patch.name ?? current.name)
+							: current.aliases,
 						body: patch.after ?? current.body,
 						language: patch.language
 					};
@@ -1179,7 +1180,7 @@ async function acceptProposalTx(db: Db, input: AcceptProposalInput): Promise<Pro
 					kindId,
 					name: patch.name,
 					slug: patch.slug,
-					aliases: patch.aliases,
+					aliases: normalizeAliases(patch.aliases, patch.name),
 					body: patch.body,
 					language: createdLanguage.language,
 					languageSource: createdLanguage.languageSource
@@ -1465,9 +1466,9 @@ async function foldCreateProposalOntoExistingSlug(
 			universeId: existing.universeId,
 			entityId: target.id,
 			proposalId: existing.id,
-			resolve: () => ({
+			resolve: (current) => ({
 				name: patch.name,
-				aliases: patch.aliases,
+				aliases: mergeAliasTexts(current.aliases, patch.aliases, patch.name),
 				body: patch.body,
 				language: patch.language
 			})

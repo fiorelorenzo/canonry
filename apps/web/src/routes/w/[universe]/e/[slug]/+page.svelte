@@ -37,6 +37,7 @@
 	import EntryCoverPlaceholder from '#lib/components/media/EntryCoverPlaceholder.svelte';
 	import { coverSlot } from '#lib/components/media/cover-crop.ts';
 	import CompleteEntryControl from '#lib/components/entry/CompleteEntryControl.svelte';
+	import AliasEditor from '#lib/components/entry/AliasEditor.svelte';
 	import AuditFlagBadge from '#lib/components/audit/AuditFlagBadge.svelte';
 	import InlineProposalReview from '#lib/components/proposals/InlineProposalReview.svelte';
 	import ModelRunning from '#lib/components/copilot/ModelRunning.svelte';
@@ -278,9 +279,11 @@
 					<span class="rounded-full bg-accent-bg px-2 py-0.5 font-mono text-label text-accent-ink">
 						{kinds().label(data.entity.type, t.proposals.diffCard.entityTypeLabel)}
 					</span>
-					{#if data.entity.aliases.length > 0}
-						<span>{t.entry.page.aliasesLabel(data.entity.aliases.join(', '))}</span>
-					{/if}
+					<AliasEditor
+						aliases={data.entity.aliases}
+						canWrite={data.canWriteAliases}
+						locale={data.locale}
+					/>
 					{#if !data.universe.aiEnabled}
 						<!-- Guardrail 4: the reason stays a plain, always-visible sentence rather than
 					     living only in the complete icon's own tooltip, which needs a hover or
@@ -358,6 +361,7 @@
 				mentionTargets={data.mentionTargets}
 				publicMentionTargets={data.publicMentionTargets}
 				locale={data.locale}
+				language={data.entity.language}
 				{highlightSpan}
 				markedSentences={new Map(
 					data.proposals.markedSentences.map((m) => [

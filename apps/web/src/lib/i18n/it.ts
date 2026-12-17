@@ -606,6 +606,20 @@ export const it: Messages = {
 			aliasesLabel: (aliases) => `anche: ${aliases}`
 		},
 
+		aliases: {
+			editButton: 'Modifica gli alias',
+			addButton: 'Aggiungi un alias',
+			formLabel: 'Alias di questa voce',
+			textLabel: 'Alias',
+			languageLabel: 'Lingua',
+			untaggedOption: 'nessuna lingua',
+			removeButton: 'Rimuovi questo alias',
+			save: 'Salva',
+			cancel: 'Annulla',
+			empty: 'Nessun alias per ora.',
+			hint: 'Ogni alias collega una menzione, in qualsiasi lingua, a questa voce. Indica in che lingua \u00e8 un alias, oppure lascialo aperto.'
+		},
+
 		secrets: {
 			hiddenBlock: 'Nascosto \u00b7 si sblocca alla rivelazione',
 			gmNoteBlock: 'Nota del GM \u00b7 mai mostrata ai giocatori'
@@ -943,6 +957,9 @@ export const it: Messages = {
 			unknownLanguage: (choice) => `Lingua sconosciuta "${choice}"`,
 			viewerCannotChangeInterval: 'I lettori non possono cambiare quando vale una relazione',
 			viewerCannotChangeOrdinal: 'I lettori non possono cambiare il numero di una sessione',
+			viewerCannotChangeAliases: 'I lettori non possono cambiare gli alias di una voce',
+			aliasesInvalid: 'Non \u00e8 stato possibile leggere gli alias',
+			aliasLanguageUnknown: (language) => `Lingua sconosciuta "${language}"`,
 			missingClaims: 'Relazione mancante',
 			intervalInvalid: 'Una relazione non pu\u00f2 finire prima di iniziare',
 			intervalNotOrdinal: 'Una sessione \u00e8 un numero intero da 1 in su',
