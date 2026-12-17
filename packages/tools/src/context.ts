@@ -1,0 +1,77 @@
+import type { Db } from '@canonry/db';
+import type { UniverseMemberRole } from '@canonry/db/schema';
+import type { Embedder } from '@canonry/indexing';
+import type { Locale } from '@canonry/lang';
+import type { QdrantClient } from '@canonry/vector';
+import { ToolError } from './tool.js';
+
+/** Who is asking, as the transport authenticated them: a member of the universe and the role
+ * they hold there (`universe_member.role`; the recorded owner is `owner`). A tool never
+ * authenticates anyone and never reads a header or a token: the adapter resolves this and
+ * checks the caller's scope against `ToolDefinition.scope` before it offers the tool. */
+export interface Caller {
+	userId: string;
+	role: UniverseMemberRole;
+}
+
+/** Where a call came from, for the cards that record it on what they write
+ * (`loremaster`, or `mcp:<client name>`). Read tools only carry it. */
+export type ToolOrigin = 'loremaster' | `mcp:${string}`;
+
+/** The universe the call is about, already authorised for the caller by the adapter. Every
+ * query a tool makes is scoped to `id`; a derived universe also reads its base universe's
+ * indexed corpus through `baseUniverseId`. */
+export interface ToolUniverse {
+	id: string;
+	baseUniverseId: string | null;
+}
+
+/** What `search_canon` needs to reach the vectors. Absent when the deployment has none (no
+ * Qdrant, no embedder): the tool then says its semantic leg did not run. */
+export interface ToolRetrieval {
+	vectorClient: QdrantClient;
+	embedder: Embedder;
+}
+
+/** Everything a tool may use: the database, the universe, the caller, the interface locale, and
+ * nothing that belongs to a transport (no request, no response, no session). */
+export interface ToolContext {
+	db: Db;
+	universe: ToolUniverse;
+	caller: Caller;
+	locale: Locale;
+	origin: ToolOrigin;
+	retrieval: ToolRetrieval | null;
+}
+
+/**
+ * **The GM-only rule** (guardrails 6 and 1; the one place it is decided):
+ *
+ * - **`gm`**: the universe's owner and its editors. They see their whole canon: every entry,
+ *   `gm_only` ones and `:::secret` / `:::gmnote` blocks included, every active claim, and the
+ *   review queue (pending proposals and audit flags).
+ * - **`table`**: everyone else, which today is a `viewer` member and tomorrow any context that is
+ *   not the GM. They see exactly what the players' wiki shows and nothing more: an entry that is
+ *   not `gm_only`, in full only once a confirmed revelation exists for it (an unrevealed one is a
+ *   name and a shipped kind, the E7 gap page), its body with secrets and GM notes stripped, a claim
+ *   only when it is itself revealed, neither end is `gm_only`, its evidence is not in a fence and
+ *   its source entry is not `gm_only`. The review queue is not theirs at all (`forbidden`). A
+ *   `gm_only` entry answers `not_found`, never `forbidden`, so a probe cannot learn it exists.
+ *
+ * A viewer is deliberately on the `table` side even though the web app lets a viewer read the GM's
+ * wiki: this layer also serves assistants that send what they read to a third party, and "read
+ * only" is not the same promise as "may see the GM's secrets". Relaxing it is one line, here.
+ */
+export type Audience = 'gm' | 'table';
+
+export function audienceOf(caller: Caller): Audience {
+	return caller.role === 'owner' || caller.role === 'editor' ? 'gm' : 'table';
+}
+
+/** For what only the GM side has: the review queue. A `table` caller is told it is not for
+ * them, which is the truth and reveals nothing (it is the same for every universe). */
+export function requireGm(ctx: ToolContext, what: string): void {
+	if (audienceOf(ctx.caller) !== 'gm') {
+		throw new ToolError('forbidden', `${what} is only available to the GM of this world.`);
+	}
+}

@@ -83,6 +83,7 @@ jobs:
       tokens: ${{ steps.filter.outputs.tokens }}
       db: ${{ steps.filter.outputs.db }}
       vector: ${{ steps.filter.outputs.vector }}
+      tools: ${{ steps.filter.outputs.tools }}
       import: ${{ steps.filter.outputs.import }}
       onestore: ${{ steps.filter.outputs.onestore }}
       scripts: ${{ steps.filter.outputs.scripts }}
@@ -107,6 +108,8 @@ jobs:
               - 'packages/db/**'
             vector:
               - 'packages/vector/**'
+            tools:
+              - 'packages/tools/**'
             import:
               - 'packages/import/**'
             onestore:
@@ -156,6 +159,7 @@ jobs:
       needs.changes.outputs.tokens == 'true' ||
       needs.changes.outputs.db == 'true' ||
       needs.changes.outputs.vector == 'true' ||
+      needs.changes.outputs.tools == 'true' ||
       needs.changes.outputs.import == 'true' ||
       needs.changes.outputs.deps == 'true') }}
     runs-on: ubuntu-latest
@@ -215,6 +219,7 @@ jobs:
           [ "${{ needs.changes.outputs.tokens }}" = "true" ] && filter="$filter --filter web --filter @canonry/tokens"
           [ "${{ needs.changes.outputs.db }}" = "true" ] && filter="$filter --filter @canonry/db"
           [ "${{ needs.changes.outputs.vector }}" = "true" ] && filter="$filter --filter @canonry/vector"
+          [ "${{ needs.changes.outputs.tools }}" = "true" ] && filter="$filter --filter @canonry/tools"
           [ "${{ needs.changes.outputs.import }}" = "true" ] && filter="$filter --filter @canonry/import"
           echo "filter=$filter" >> "$GITHUB_OUTPUT"
           echo "full=false" >> "$GITHUB_OUTPUT"

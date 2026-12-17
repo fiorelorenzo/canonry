@@ -483,7 +483,22 @@ export {
  * the confusing type errors that come with them. `db.transaction()` comes from the
  * instance, so a write that spans tables does not need anything else from here.
  */
-export { and, asc, count, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
+export {
+	and,
+	asc,
+	count,
+	desc,
+	eq,
+	inArray,
+	isNotNull,
+	isNull,
+	ne,
+	or,
+	sql,
+	type SQL,
+	type SQLWrapper
+} from 'drizzle-orm';
+export { alias } from 'drizzle-orm/pg-core';
 export { MCP_SCOPES, isMcpScope, type McpScope } from './mcp-scopes.js';
 export {
 	McpGrantError,

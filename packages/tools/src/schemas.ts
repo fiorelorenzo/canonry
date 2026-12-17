@@ -1,0 +1,94 @@
+import { z } from 'zod';
+
+/** An entry as every tool names one: enough to read it back with `get_entry`. `kind` is the
+ * kind's stable key (`character`, `place`, or a universe's own); for a `table` caller an
+ * undiscovered entry carries its shipped root kind only, as the players' wiki does. */
+export const EntryRefSchema = z.object({
+	id: z.uuid(),
+	slug: z.string(),
+	name: z.string(),
+	kind: z.string()
+});
+export type EntryRef = z.infer<typeof EntryRefSchema>;
+
+export const CLAIM_SOURCE_KINDS = [
+	'gm',
+	'proposal',
+	'import',
+	'reading',
+	'session',
+	'derived'
+] as const;
+
+/**
+ * Guardrail 3 for a claim: where it comes from and the sentence behind it.
+ *
+ * - `sourceKind` says what made it (`gm`: asserted in the interface; `reading`: the machine's
+ *   reading of a sentence the GM wrote; `proposal` and `import`: an accepted proposal; `derived`
+ *   and `session` are reserved for LOR-1236 and LOR-1234 and nothing writes them yet).
+ * - `entry`, `revisionId`, `span` and `excerpt` are set together, or all null. They locate the
+ *   sentence: `span` is `[start, end)` in UTF-16 code units of that revision's body (the body
+ *   the entry had when the claim was read, which may since have changed), and `excerpt` is that
+ *   substring with `[[mention]]` syntax removed. A claim the GM asserted has no sentence, and
+ *   an accepted proposal's evidence is on the proposal (`proposalId`), so both leave them null.
+ */
+export const EvidenceSchema = z.object({
+	sourceKind: z.enum(CLAIM_SOURCE_KINDS),
+	authorKind: z.enum(['human', 'ai_accepted']),
+	entry: EntryRefSchema.nullable(),
+	revisionId: z.uuid().nullable(),
+	span: z.object({ start: z.number().int(), end: z.number().int() }).nullable(),
+	excerpt: z.string().nullable(),
+	proposalId: z.uuid().nullable()
+});
+export type Evidence = z.infer<typeof EvidenceSchema>;
+
+export const PredicateSchema = z.object({
+	/** The stable key (`located_in`, `status`). Match on this, never on `label`. */
+	key: z.string(),
+	/** In the caller's interface locale where the predicate has a label in it, otherwise as
+	 * authored. Reads as "subject label object". */
+	label: z.string(),
+	/** Reads as "object inverseLabel subject". */
+	inverseLabel: z.string()
+});
+export type Predicate = z.infer<typeof PredicateSchema>;
+
+export const ClaimObjectSchema = z.discriminatedUnion('kind', [
+	z.object({ kind: z.literal('entry'), entry: EntryRefSchema }),
+	z.object({
+		kind: z.literal('literal'),
+		value: z.union([z.string(), z.number(), z.boolean()]),
+		/** The language the value is written in, when that matters. */
+		lang: z.string().nullable()
+	})
+]);
+export type ClaimObject = z.infer<typeof ClaimObjectSchema>;
+
+/** An active claim: subject, predicate, object, and the evidence behind it. */
+export const ClaimViewSchema = z.object({
+	id: z.uuid(),
+	subject: EntryRefSchema,
+	predicate: PredicateSchema,
+	object: ClaimObjectSchema,
+	evidence: EvidenceSchema
+});
+export type ClaimView = z.infer<typeof ClaimViewSchema>;
+
+/** A page of results: `hasMore` is true when `offset + limit` did not reach the end. */
+export const pageInput = {
+	limit: z.number().int().min(1).max(200).default(50).describe('How many results to return.'),
+	offset: z
+		.number()
+		.int()
+		.min(0)
+		.default(0)
+		.describe('How many results to skip, to read the next page.')
+};
+
+/** An entry named by its id (a UUID) or by its slug. */
+export const entryReference = z
+	.string()
+	.min(1)
+	.max(200)
+	.describe('The entry, by its slug (as in a /e/<slug> address) or by its id.');

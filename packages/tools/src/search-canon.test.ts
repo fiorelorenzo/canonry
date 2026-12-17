@@ -1,0 +1,322 @@
+/**
+ * `search_canon` against a real Postgres and a real Qdrant collection. `hashingEmbedder` stands
+ * in for an embedding model (this box has no gateway credential), exactly as `@canonry/copilot`'s
+ * Ask tests do: retrieval itself is never faked.
+ */
+import { randomUUID } from 'node:crypto';
+import {
+	closeDb,
+	createDataSource,
+	eq,
+	ownCanonDataSource,
+	recordLicenceReview,
+	type Db
+} from '@canonry/db';
+import {
+	SHIPPED_ENTITY_KIND_ID,
+	dataSource,
+	entity,
+	modelConfig,
+	type ShippedEntityKind
+} from '@canonry/db/schema';
+import { resolveModel } from '@canonry/ai';
+import { hashingEmbedder, heuristicExtractor, indexEntity } from '@canonry/indexing';
+import {
+	createVectorClient,
+	dropCollection,
+	ensureCollection,
+	loreCollectionNameForModel,
+	upsertLoreChunks,
+	type QdrantClient
+} from '@canonry/vector';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { toAiSdkTools } from './adapters/ai-sdk.js';
+import type { ToolContext } from './context.js';
+import { READ_TOOLS } from './registry.js';
+import { openTestDb } from './test-db.js';
+import { SECRET_SENTENCE, contextFor, seedWorld, unique, type World } from './test-fixtures.js';
+
+const VECTOR_SIZE = 256;
+
+let db: Db;
+let vectorClient: QdrantClient;
+let world: World;
+const collections: string[] = [];
+
+beforeAll(async () => {
+	db = openTestDb();
+	vectorClient = createVectorClient();
+	world = await seedWorld(db);
+});
+
+afterAll(async () => {
+	for (const name of collections) await dropCollection(vectorClient, name).catch(() => undefined);
+	await closeDb(db);
+});
+
+async function search(ctx: ToolContext, query: string, limit?: number): Promise<any> {
+	const tool = toAiSdkTools(READ_TOOLS, ctx)['search_canon'];
+	return (tool!.execute as (i: unknown, o: unknown) => Promise<unknown>)(
+		{ query, ...(limit ? { limit } : {}) },
+		{ toolCallId: 't', messages: [] }
+	);
+}
+
+const gm = () => contextFor(world, 'owner');
+const viewer = () => contextFor(world, 'viewer');
+const withIndex = (ctx: ToolContext): ToolContext => ({
+	...ctx,
+	retrieval: { vectorClient, embedder: hashingEmbedder }
+});
+
+describe('search_canon without an index', () => {
+	it("searches the entries' own text by word overlap and says the meaning index was not searched", async () => {
+		const result = await search(gm(), 'Why was Aldric Vane dismissed from the Harbour Watch?');
+		expect(result.coverage).toEqual({ semantic: 'unavailable' });
+		const first = result.results[0];
+		expect(first).toMatchObject({
+			via: 'lexical',
+			entry: { id: world.e.aldric, name: 'Aldric Vane' },
+			statement: 'Aldric Vane was dismissed from the Harbour Watch after the Sable Winter.',
+			source: null
+		});
+		// The span points at the sentence in the stored body.
+		const [row] = await db
+			.select({ body: entity.body })
+			.from(entity)
+			.where(eq(entity.id, world.e.aldric));
+		expect(row!.body.slice(first.span.start, first.span.end)).toBe(first.statement);
+	});
+
+	it('quotes a sentence without its [[mention]] syntax and keeps the span of the raw text', async () => {
+		const result = await search(gm(), 'Who does Aldric Vane serve now, the Ashen Ledger?');
+		const hit = result.results.find(
+			(r: { entry: { id: string } }) => r.entry.id === world.e.aldric
+		);
+		expect(hit.statement).toBe('He now serves the Ashen Ledger.');
+		expect(hit.span.end - hit.span.start).toBe('He now serves the [[Ashen Ledger]].'.length);
+	});
+
+	it('finds a secret for the GM and never for a viewer (guardrail 6)', async () => {
+		const query = 'Is Aldric Vane secretly the heir of the Drowned Concord?';
+		const forGm = await search(gm(), query);
+		expect(forGm.results[0]).toMatchObject({
+			entry: { id: world.e.aldric },
+			statement: SECRET_SENTENCE
+		});
+
+		const forViewer = await search(viewer(), query);
+		expect(JSON.stringify(forViewer)).not.toContain('Drowned Concord');
+		expect(JSON.stringify(forViewer)).not.toContain('heir');
+		// What the viewer can find in that entry is its discovered text.
+		expect(
+			forViewer.results.every((r: { statement: string }) => r.statement !== SECRET_SENTENCE)
+		).toBe(true);
+	});
+
+	it('does not search a GM-only entry or an undiscovered one for a viewer', async () => {
+		const vault = 'What does the hidden vault hold? The Concord crown.';
+		expect((await search(gm(), vault)).results[0].entry.id).toBe(world.e.vault);
+		expect((await search(viewer(), vault)).results).toEqual([]);
+
+		const cairn = 'Cairnmouth is a fishing village.';
+		expect((await search(gm(), cairn)).results[0].entry.id).toBe(world.e.cairn);
+		expect((await search(viewer(), cairn)).results).toEqual([]);
+	});
+
+	it('returns nothing for a question made only of function words, and respects the limit', async () => {
+		expect((await search(gm(), 'what is this of the')).results).toEqual([]);
+		const many = await search(gm(), 'the Sable Strait and the Harbour Watch of Valdoria', 1);
+		expect(many.results).toHaveLength(1);
+	});
+
+	it('never reaches another universe', async () => {
+		const other = {
+			...gm(),
+			universe: { id: world.otherUniverseId, baseUniverseId: null }
+		};
+		expect((await search(other, 'Aldric Vane Harbour Watch')).results).toEqual([]);
+	});
+});
+
+describe('without an embedding model configured', () => {
+	it('says nothing is indexed rather than failing', async () => {
+		const result = await search(withIndex(gm()), 'Aldric Vane Harbour Watch');
+		expect(result.coverage).toEqual({ semantic: 'not_indexed' });
+		expect(result.results.length).toBeGreaterThan(0);
+	});
+});
+
+describe('with an index', () => {
+	let collectionName: string;
+
+	beforeAll(async () => {
+		await db
+			.insert(modelConfig)
+			.values({
+				purpose: 'embedding',
+				provider: 'test-provider',
+				modelId: unique('test-embedding'),
+				active: true,
+				params: {}
+			})
+			.onConflictDoNothing();
+		const model = await resolveModel(db, 'embedding');
+		collectionName = loreCollectionNameForModel(model, world.universeId);
+		collections.push(collectionName);
+
+		// The universe's own canon, indexed the way a save indexes it.
+		const own = await ownCanonDataSource(db, world.universeId);
+		const entries: Array<[string, string, string, ShippedEntityKind]> = [
+			[world.e.aldric, 'Aldric Vane', 'Aldric Vane Captain Vane character', 'character'],
+			[world.e.vault, 'The Hidden Vault', 'The Hidden Vault place', 'place']
+		];
+		for (const [entityId, name, matchText, kind] of entries) {
+			const [row] = await db
+				.select({ body: entity.body })
+				.from(entity)
+				.where(eq(entity.id, entityId));
+			await indexEntity(
+				{ db, vectorClient, extractor: heuristicExtractor, embedder: hashingEmbedder },
+				{
+					dataSourceId: own.id,
+					universeId: world.universeId,
+					entityId,
+					entityName: name,
+					body: row!.body,
+					entityType: kind,
+					entityMatchText: matchText,
+					collectionName,
+					vectorSize: VECTOR_SIZE
+				}
+			);
+		}
+
+		// An entry whose text changed after it was indexed: the index still holds the old sentence.
+		const [stale] = await db
+			.insert(entity)
+			.values({
+				universeId: world.universeId,
+				slug: unique('ledger-house'),
+				name: 'Ledger House',
+				body: 'It is a ruin now.',
+				kindId: SHIPPED_ENTITY_KIND_ID.place
+			})
+			.returning({ id: entity.id });
+		await indexEntity(
+			{ db, vectorClient, extractor: heuristicExtractor, embedder: hashingEmbedder },
+			{
+				dataSourceId: own.id,
+				universeId: world.universeId,
+				entityId: stale!.id,
+				entityName: 'Ledger House',
+				body: 'Ledger House lends coin against reputation as much as against collateral.',
+				entityType: 'place',
+				entityMatchText: 'Ledger House place',
+				collectionName,
+				vectorSize: VECTOR_SIZE
+			}
+		);
+
+		// A page of an indexed outside source, with its licence.
+		const source = await createDataSource(db, {
+			universeId: world.universeId,
+			type: 'wiki',
+			name: 'Sample Indexed Wiki',
+			url: 'https://wiki.example.com/'
+		});
+		await recordLicenceReview(db, {
+			dataSourceId: source.id,
+			licence: 'CC BY-SA 3.0',
+			licenceUrl: 'https://creativecommons.org/licenses/by-sa/3.0/',
+			reviewedBy: world.ownerId
+		});
+		await db
+			.update(dataSource)
+			.set({ attribution: 'Sample Indexed Wiki, CC BY-SA 3.0' })
+			.where(eq(dataSource.id, source.id));
+		const text =
+			'Waterdeep is a port city bank quarter that lends against reputation as much as coin.';
+		const [vector] = await hashingEmbedder([text]);
+		await upsertLoreChunks(vectorClient, collectionName, [
+			{
+				id: randomUUID(),
+				vector: vector!,
+				payload: {
+					text,
+					breadcrumb: 'Waterdeep',
+					pageTitle: 'Waterdeep',
+					url: 'https://wiki.example.com/Waterdeep',
+					pageUpdatedAt: new Date().toISOString(),
+					indexedAt: new Date().toISOString(),
+					universeId: world.universeId,
+					dataSourceId: source.id,
+					sectionSummary: 'Waterdeep overview',
+					questionsThisExcerptCanAnswer: [],
+					excerptKeywords: ['waterdeep', 'bank'],
+					pointKind: 'body',
+					entityType: null,
+					language: 'en'
+				}
+			}
+		]);
+	});
+
+	it('finds an indexed outside page with its attribution and licence, for the GM and for a viewer', async () => {
+		const query = 'What is Waterdeep, the port city bank quarter that lends against reputation?';
+		for (const ctx of [gm(), viewer()]) {
+			const result = await search(withIndex(ctx), query);
+			expect(result.coverage).toEqual({ semantic: 'searched' });
+			const page = result.results.find((r: { source: unknown }) => r.source);
+			expect(page).toMatchObject({
+				via: 'semantic',
+				entry: null,
+				span: null,
+				source: {
+					title: 'Waterdeep',
+					url: 'https://wiki.example.com/Waterdeep',
+					attribution: 'Sample Indexed Wiki, CC BY-SA 3.0',
+					licence: 'CC BY-SA 3.0'
+				}
+			});
+			expect(page.statement).toContain('Waterdeep');
+		}
+	});
+
+	it('gives the GM a passage of their own entry the words did not find, named by entry', async () => {
+		const result = await search(withIndex(gm()), 'who lends coin against reputation');
+		const hit = result.results.find(
+			(r: { entry: { name: string } | null }) => r.entry?.name === 'Ledger House'
+		);
+		expect(hit).toMatchObject({
+			via: 'semantic',
+			statement: 'Ledger House lends coin against reputation as much as against collateral.',
+			// The entry's text has changed since it was indexed, so no span can honestly be given.
+			span: null,
+			source: null
+		});
+	});
+
+	it("does not hand a viewer any chunk of the GM's own canon, secrets and GM-only entries included", async () => {
+		for (const query of [
+			'Is Aldric Vane secretly the heir of the Drowned Concord?',
+			'What does the hidden vault hold? The Concord crown.',
+			'who lends coin against reputation'
+		]) {
+			const result = await search(withIndex(viewer()), query);
+			const json = JSON.stringify(result);
+			expect(json).not.toContain('Drowned Concord');
+			expect(json).not.toContain('Concord crown');
+			expect(json).not.toContain('Ledger House');
+		}
+	});
+
+	it('says nothing is indexed for a universe with no collection', async () => {
+		const other = withIndex({
+			...gm(),
+			universe: { id: world.otherUniverseId, baseUniverseId: null }
+		});
+		const result = await search(other, 'Aldric Vane');
+		expect(result.coverage).toEqual({ semantic: 'not_indexed' });
+	});
+});

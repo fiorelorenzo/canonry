@@ -1,0 +1,531 @@
+/**
+ * The read tools against a real Postgres, called the way the Loremaster calls them: through
+ * `toAiSdkTools`, so every call crosses the adapter's schema parsing. `search_canon` has its own
+ * file because it needs Qdrant and a `model_config` row.
+ */
+import { closeDb, type Db } from '@canonry/db';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { toAiSdkTools } from './adapters/ai-sdk.js';
+import type { Caller, ToolContext } from './context.js';
+import { READ_TOOLS } from './registry.js';
+import { ToolError } from './tool.js';
+import { openTestDb } from './test-db.js';
+import { SECRET_SENTENCE, contextFor, seedWorld, type World } from './test-fixtures.js';
+
+let db: Db;
+let world: World;
+
+beforeAll(async () => {
+	db = openTestDb();
+	world = await seedWorld(db);
+});
+
+afterAll(async () => {
+	await closeDb(db);
+});
+
+/** One call through the AI SDK adapter, the way a chat step would make it. */
+async function call(ctx: ToolContext, name: string, input: unknown): Promise<any> {
+	const tool = toAiSdkTools(READ_TOOLS, ctx)[name];
+	if (!tool?.execute) throw new Error(`no executable tool "${name}"`);
+	return tool.execute(input as never, { toolCallId: 'test', messages: [] } as never);
+}
+
+async function refusal(promise: Promise<unknown>): Promise<ToolError> {
+	const err = await promise.then(
+		() => undefined,
+		(e: unknown) => e
+	);
+	expect(err).toBeInstanceOf(ToolError);
+	return err as ToolError;
+}
+
+const gm = () => contextFor(world, 'owner');
+const editor = () => contextFor(world, 'editor');
+const viewer = () => contextFor(world, 'viewer');
+
+describe('get_entry', () => {
+	it('gives the GM the whole text, secret block included', async () => {
+		const result = await call(gm(), 'get_entry', { entry: world.e.aldric });
+		expect(result.status).toBe('full');
+		expect(result.entry).toMatchObject({
+			id: world.e.aldric,
+			name: 'Aldric Vane',
+			kind: 'character',
+			aliases: ['Captain Vane'],
+			visibility: 'revealable'
+		});
+		expect(result.entry.body).toContain(SECRET_SENTENCE);
+		expect(result.entry.body).toContain('[[Ashen Ledger]]');
+	});
+
+	it('finds an entry by slug as well as by id, and a GM-only entry for an editor', async () => {
+		const byId = await call(editor(), 'get_entry', { entry: world.e.vault });
+		expect(byId.entry.visibility).toBe('gm_only');
+		const byslug = await call(editor(), 'get_entry', { entry: byId.entry.slug });
+		expect(byslug.entry.id).toBe(world.e.vault);
+	});
+
+	it("shows a viewer the players' view: the body without its secret, a gap for an undiscovered entry, nothing for a GM-only one", async () => {
+		const full = await call(viewer(), 'get_entry', { entry: world.e.aldric });
+		expect(full.status).toBe('full');
+		expect(full.entry.body).toContain('dismissed from the Harbour Watch');
+		expect(full.entry.body).not.toContain(SECRET_SENTENCE);
+		expect(full.entry.body).not.toContain(':::secret');
+
+		const gap = await call(viewer(), 'get_entry', { entry: world.e.rat });
+		// A gap is a name and a shipped kind: the GM's own `tavern` kind is revealed with the entry.
+		expect(gap).toEqual({
+			status: 'gap',
+			entry: { id: world.e.rat, slug: expect.any(String), name: 'The Gilded Rat', kind: 'place' }
+		});
+		expect(JSON.stringify(gap)).not.toContain('Lantern Quarter');
+		expect(JSON.stringify(gap)).not.toContain('100% Rat');
+
+		const hidden = await refusal(call(viewer(), 'get_entry', { entry: world.e.vault }));
+		const missing = await refusal(call(viewer(), 'get_entry', { entry: 'no-such-entry' }));
+		expect(hidden.code).toBe('not_found');
+		// A GM-only entry answers exactly as one that does not exist.
+		expect(hidden.message.replace(world.e.vault, 'X')).toBe(
+			missing.message.replace('no-such-entry', 'X')
+		);
+	});
+
+	it('never reaches an entry of another universe', async () => {
+		const err = await refusal(call(gm(), 'get_entry', { entry: world.foreignEntryId }));
+		expect(err.code).toBe('not_found');
+	});
+
+	it('rejects an input its schema refuses', async () => {
+		const err = await refusal(call(gm(), 'get_entry', { entry: '' }));
+		expect(err.code).toBe('invalid_input');
+	});
+});
+
+describe('list_entries', () => {
+	it('lists every entry to the GM by name, GM-only and sessions included', async () => {
+		const result = await call(gm(), 'list_entries', {});
+		const names = result.entries.map((e: { name: string }) => e.name);
+		expect(names).toEqual([
+			'Aldric Vane',
+			'Cairnmouth',
+			'Harbour Watch',
+			'Session 3',
+			'Session 4',
+			'The Gilded Rat',
+			'The Hidden Vault',
+			'Valdoria'
+		]);
+		expect(result.hasMore).toBe(false);
+	});
+
+	it("lists the players' view to a viewer: no GM-only entry, no session, undiscovered ones as a shipped kind", async () => {
+		const result = await call(viewer(), 'list_entries', {});
+		const byName = Object.fromEntries(result.entries.map((e: { name: string }) => [e.name, e]));
+		expect(Object.keys(byName).sort()).toEqual([
+			'Aldric Vane',
+			'Cairnmouth',
+			'Harbour Watch',
+			'The Gilded Rat',
+			'Valdoria'
+		]);
+		expect(byName['Aldric Vane']).toMatchObject({ kind: 'character', revealed: true });
+		expect(byName['The Gilded Rat']).toMatchObject({ kind: 'place', revealed: false });
+	});
+
+	it('filters by kind through the hierarchy, and by name or alias', async () => {
+		const places = await call(gm(), 'list_entries', { kind: 'place' });
+		expect(places.entries.map((e: { name: string }) => e.name)).toEqual([
+			'Cairnmouth',
+			'The Gilded Rat',
+			'The Hidden Vault',
+			'Valdoria'
+		]);
+		const tavern = await call(gm(), 'list_entries', { kind: 'tavern' });
+		expect(tavern.entries.map((e: { name: string }) => e.name)).toEqual(['The Gilded Rat']);
+		const byAlias = await call(gm(), 'list_entries', { nameContains: 'captain' });
+		expect(byAlias.entries.map((e: { name: string }) => e.name)).toEqual(['Aldric Vane']);
+		// A `%` in the text is a character, not a wildcard.
+		const percent = await call(gm(), 'list_entries', { nameContains: '100%' });
+		expect(percent.entries.map((e: { name: string }) => e.name)).toEqual(['The Gilded Rat']);
+		const nothing = await call(gm(), 'list_entries', { nameContains: '%' });
+		expect(nothing.entries.map((e: { name: string }) => e.name)).toEqual(['The Gilded Rat']);
+	});
+
+	it('pages: offset and limit walk the list once each and hasMore says when to stop', async () => {
+		const first = await call(gm(), 'list_entries', { limit: 3 });
+		expect(first.hasMore).toBe(true);
+		const second = await call(gm(), 'list_entries', { limit: 3, offset: 3 });
+		const third = await call(gm(), 'list_entries', { limit: 3, offset: 6 });
+		expect(third.hasMore).toBe(false);
+		const all = [...first.entries, ...second.entries, ...third.entries].map(
+			(e: { id: string }) => e.id
+		);
+		expect(new Set(all).size).toBe(8);
+	});
+});
+
+describe('entity_claims', () => {
+	it('returns a claim with the sentence it was read from, its entry and its span (guardrail 3)', async () => {
+		const result = await call(gm(), 'entity_claims', {
+			entry: world.e.aldric,
+			predicate: 'member_of'
+		});
+		expect(result.entry.id).toBe(world.e.aldric);
+		expect(result.claims).toHaveLength(1);
+		const [claim] = result.claims;
+		expect(claim).toMatchObject({
+			id: world.c.member,
+			subject: { id: world.e.aldric, name: 'Aldric Vane', kind: 'character' },
+			predicate: { key: 'member_of', label: 'member of', inverseLabel: 'has member' },
+			object: { kind: 'entry', entry: { id: world.e.watch, kind: 'faction' } },
+			evidence: {
+				sourceKind: 'reading',
+				authorKind: 'human',
+				entry: { id: world.e.aldric },
+				revisionId: world.aldricRevisionId,
+				excerpt: 'Aldric Vane was dismissed from the Harbour Watch after the Sable Winter.'
+			}
+		});
+		const { start, end } = claim.evidence.span;
+		expect(end - start).toBe(claim.evidence.excerpt.length);
+	});
+
+	it('strips mention syntax from an excerpt but keeps the span of the raw text', async () => {
+		const result = await call(gm(), 'entity_claims', {
+			entry: world.e.aldric,
+			predicate: 'statement'
+		});
+		const serves = result.claims.find((c: { id: string }) => c.id === world.c.statement);
+		expect(serves.object).toEqual({
+			kind: 'literal',
+			value: 'serves the Ashen Ledger',
+			lang: 'en'
+		});
+		expect(serves.evidence.excerpt).toBe('He now serves the Ashen Ledger.');
+		expect(serves.evidence.span.end - serves.evidence.span.start).toBe(
+			'He now serves the [[Ashen Ledger]].'.length
+		);
+	});
+
+	it('names a claim with no sentence by its source and leaves the span empty', async () => {
+		const result = await call(gm(), 'entity_claims', { entry: world.e.watch, direction: 'out' });
+		expect(result.claims.map((c: { id: string }) => c.id)).toEqual([
+			world.c.located,
+			world.c.fromVaultText
+		]);
+		expect(result.claims[0].evidence).toEqual({
+			sourceKind: 'gm',
+			authorKind: 'human',
+			entry: null,
+			revisionId: null,
+			span: null,
+			excerpt: null,
+			proposalId: null
+		});
+		// The second one was read from the GM-only vault's text, and says so.
+		expect(result.claims[1].evidence.entry).toMatchObject({ id: world.e.vault });
+
+		// A viewer gets the first only: the second's evidence is in an entry they cannot read.
+		const seen = await call(viewer(), 'entity_claims', { entry: world.e.watch, direction: 'out' });
+		expect(seen.claims.map((c: { id: string }) => c.id)).toEqual([world.c.located]);
+	});
+
+	it("honours direction, returns only active claims, and labels predicates in the caller's locale", async () => {
+		const into = await call({ ...gm(), locale: 'it' }, 'entity_claims', {
+			entry: world.e.valdoria,
+			direction: 'in'
+		});
+		const ids = into.claims.map((c: { id: string }) => c.id).sort();
+		expect(ids).toEqual(
+			[
+				world.c.located,
+				world.c.vault,
+				world.c.vaultAsserted,
+				world.c.fromVaultText,
+				world.c.unrevealed
+			].sort()
+		);
+		expect(into.claims[0].predicate).toMatchObject({ key: 'located_in', label: 'si trova in' });
+
+		const out = await call(gm(), 'entity_claims', { entry: world.e.valdoria, direction: 'out' });
+		expect(out.claims.map((c: { id: string }) => c.id)).toEqual([world.c.toVault]);
+
+		const all = await call(gm(), 'entity_claims', { entry: world.e.aldric });
+		const allIds = all.claims.map((c: { id: string }) => c.id);
+		expect(allIds).not.toContain(world.c.retracted);
+		expect(allIds).not.toContain(world.c.superseded);
+	});
+
+	it('pages without repeating or skipping a claim', async () => {
+		const first = await call(gm(), 'entity_claims', { entry: world.e.aldric, limit: 2 });
+		expect(first.hasMore).toBe(true);
+		const rest = await call(gm(), 'entity_claims', { entry: world.e.aldric, limit: 2, offset: 2 });
+		expect(rest.hasMore).toBe(false);
+		const ids = [...first.claims, ...rest.claims].map((c: { id: string }) => c.id);
+		expect(ids.sort()).toEqual([world.c.member, world.c.statement, world.c.secret].sort());
+	});
+
+	it('shows a viewer only revealed claims whose evidence is not in a secret (guardrails 3 and 6)', async () => {
+		const result = await call(viewer(), 'entity_claims', { entry: world.e.aldric });
+		const ids = result.claims.map((c: { id: string }) => c.id).sort();
+		expect(ids).toEqual([world.c.member, world.c.statement].sort());
+		expect(JSON.stringify(result)).not.toContain('Drowned Concord');
+		expect(JSON.stringify(result)).not.toContain('heir');
+	});
+
+	it('pages a viewer through what survives the fence check, not through what was withheld', async () => {
+		const first = await call(viewer(), 'entity_claims', { entry: world.e.aldric, limit: 1 });
+		expect(first.claims.map((c: { id: string }) => c.id)).toEqual([world.c.member]);
+		expect(first.hasMore).toBe(true);
+		const second = await call(viewer(), 'entity_claims', {
+			entry: world.e.aldric,
+			limit: 1,
+			offset: 1
+		});
+		expect(second.claims.map((c: { id: string }) => c.id)).toEqual([world.c.statement]);
+		// The secret claim is the third row in storage and is not there for a viewer to page to.
+		expect(second.hasMore).toBe(false);
+	});
+
+	it('withholds a claim about a GM-only entry or never revealed from a viewer, and refuses an undiscovered entry', async () => {
+		const valdoria = await call(viewer(), 'entity_claims', {
+			entry: world.e.valdoria,
+			direction: 'in'
+		});
+		// The vault claims are revealed but their subject is GM-only (and one was read from its text); the Cairnmouth one is not revealed.
+		expect(valdoria.claims.map((c: { id: string }) => c.id)).toEqual([world.c.located]);
+		// A claim whose object is GM-only is withheld too.
+		const out = await call(viewer(), 'entity_claims', {
+			entry: world.e.valdoria,
+			direction: 'out'
+		});
+		expect(out.claims).toEqual([]);
+
+		const gap = await refusal(call(viewer(), 'entity_claims', { entry: world.e.cairn }));
+		expect(gap.code).toBe('not_found');
+		const hidden = await refusal(call(viewer(), 'entity_claims', { entry: world.e.vault }));
+		expect(hidden.code).toBe('not_found');
+	});
+
+	it("returns an entry's claims to the GM even when they are about a GM-only entry", async () => {
+		const result = await call(gm(), 'entity_claims', { entry: world.e.vault });
+		expect(result.claims.map((c: { id: string }) => c.id)).toEqual([
+			world.c.vault,
+			world.c.vaultAsserted,
+			world.c.toVault
+		]);
+		expect(result.claims[0].evidence.excerpt).toBe('The hidden vault holds the Concord crown.');
+	});
+});
+
+describe('neighbours', () => {
+	it('walks one hop with the claims behind each edge', async () => {
+		const result = await call(gm(), 'neighbours', { entry: world.e.aldric });
+		expect(result.root.id).toBe(world.e.aldric);
+		expect(result.nodes).toEqual([
+			{ entry: expect.objectContaining({ id: world.e.watch }), distance: 1 }
+		]);
+		expect(result.edges).toHaveLength(1);
+		expect(result.edges[0]).toMatchObject({
+			distance: 1,
+			from: { id: world.e.aldric },
+			to: { id: world.e.watch },
+			predicate: { key: 'member_of' },
+			derived: false
+		});
+		expect(result.edges[0].claims).toEqual([
+			{ id: world.c.member, evidence: expect.objectContaining({ sourceKind: 'reading' }) }
+		]);
+		expect(result.hasMore).toBe(false);
+	});
+
+	it('reaches further with more hops and says how far each entry is', async () => {
+		const result = await call(gm(), 'neighbours', { entry: world.e.aldric, hops: 2 });
+		const distances = Object.fromEntries(
+			result.nodes.map((n: { entry: { name: string }; distance: number }) => [
+				n.entry.name,
+				n.distance
+			])
+		);
+		// Valdoria is reached through the Watch; the vault and Cairnmouth through Valdoria.
+		expect(distances).toEqual({
+			'Harbour Watch': 1,
+			Valdoria: 2
+		});
+		const three = await call(gm(), 'neighbours', { entry: world.e.aldric, hops: 3 });
+		const names = three.nodes.map((n: { entry: { name: string } }) => n.entry.name).sort();
+		expect(names).toEqual(['Cairnmouth', 'Harbour Watch', 'The Hidden Vault', 'Valdoria']);
+	});
+
+	it('follows only the predicates asked for', async () => {
+		const result = await call(gm(), 'neighbours', {
+			entry: world.e.aldric,
+			hops: 3,
+			predicates: ['member_of']
+		});
+		expect(result.edges.map((e: { predicate: { key: string } }) => e.predicate.key)).toEqual([
+			'member_of'
+		]);
+	});
+
+	it('says when the cap cut the walk short', async () => {
+		const result = await call(gm(), 'neighbours', { entry: world.e.valdoria, hops: 1, limit: 1 });
+		expect(result.edges).toHaveLength(1);
+		expect(result.hasMore).toBe(true);
+	});
+
+	it('walks only discovered claims for a viewer, never through a GM-only entry', async () => {
+		const result = await call(viewer(), 'neighbours', { entry: world.e.aldric, hops: 3 });
+		const names = result.nodes.map((n: { entry: { name: string } }) => n.entry.name);
+		expect(names.sort()).toEqual(['Harbour Watch', 'Valdoria']);
+		const toValdoria = result.edges.find(
+			(e: { to: { id: string } }) => e.to.id === world.e.valdoria
+		);
+		expect(toValdoria.claims.map((c: { id: string }) => c.id)).toEqual([world.c.located]);
+		expect(JSON.stringify(result)).not.toContain('Hidden Vault');
+		expect(JSON.stringify(result)).not.toContain('Cairnmouth');
+	});
+});
+
+describe('world_at_session', () => {
+	it('does not place claims in time yet: the same claims for any session, said so in the result', async () => {
+		const at3 = await call(gm(), 'world_at_session', { session: world.e.session3 });
+		const at4 = await call(gm(), 'world_at_session', { session: world.e.session4 });
+		expect(at3.timeline).toBe('not_recorded');
+		expect(at3.session).toMatchObject({ id: world.e.session3, kind: 'session' });
+		expect(at4.session.id).toBe(world.e.session4);
+		const ids = (r: { claims: Array<{ id: string }> }) => r.claims.map((c) => c.id).sort();
+		expect(ids(at3)).toEqual(ids(at4));
+		// Every active claim, and no inactive one.
+		expect(ids(at3)).toEqual(
+			[
+				world.c.member,
+				world.c.located,
+				world.c.statement,
+				world.c.secret,
+				world.c.vault,
+				world.c.vaultAsserted,
+				world.c.toVault,
+				world.c.fromVaultText,
+				world.c.unrevealed
+			].sort()
+		);
+		expect(at3.claims.every((c: { evidence: unknown }) => c.evidence)).toBe(true);
+	});
+
+	it('can be narrowed to the claims about one entry', async () => {
+		const result = await call(gm(), 'world_at_session', {
+			session: world.e.session3,
+			entry: world.e.watch
+		});
+		expect(result.claims.map((c: { id: string }) => c.id).sort()).toEqual(
+			[world.c.member, world.c.located, world.c.fromVaultText].sort()
+		);
+	});
+
+	it('refuses an entry that is not a session, and a session that does not exist', async () => {
+		const notSession = await refusal(call(gm(), 'world_at_session', { session: world.e.valdoria }));
+		expect(notSession.code).toBe('invalid_input');
+		const missing = await refusal(call(gm(), 'world_at_session', { session: 'nope' }));
+		expect(missing.code).toBe('not_found');
+	});
+
+	it('gives a viewer only discovered claims, and not an undiscovered session', async () => {
+		// The sessions are not discovered, so a viewer cannot name them.
+		const err = await refusal(call(viewer(), 'world_at_session', { session: world.e.session3 }));
+		expect(err.code).toBe('not_found');
+	});
+});
+
+describe('open_flags', () => {
+	it('lists the pending audit flag with both sentences, their entries and spans, and says where flags come from', async () => {
+		const result = await call(gm(), 'open_flags', {});
+		expect(result.source).toBe('model_audit');
+		expect(result.flags).toHaveLength(1);
+		const [flag] = result.flags;
+		expect(flag.id).toBe(world.proposals.flag);
+		expect(flag.reason).toContain('may disagree');
+		expect(flag.statements).toEqual([
+			{
+				entry: expect.objectContaining({ id: world.e.aldric, name: 'Aldric Vane' }),
+				statement: 'Aldric Vane was dismissed from the Harbour Watch after the Sable Winter.',
+				span: { start: 0, end: 72 }
+			},
+			{
+				entry: expect.objectContaining({ id: world.e.watch }),
+				statement: 'The Harbour Watch keeps the quays of Valdoria.',
+				span: { start: 0, end: 46 }
+			}
+		]);
+	});
+
+	it('filters by entry', async () => {
+		const some = await call(gm(), 'open_flags', { entry: world.e.watch });
+		expect(some.flags).toHaveLength(1);
+		const none = await call(gm(), 'open_flags', { entry: world.e.valdoria });
+		expect(none.flags).toEqual([]);
+	});
+
+	it("is the GM's: a viewer is refused", async () => {
+		const err = await refusal(call(viewer(), 'open_flags', {}));
+		expect(err.code).toBe('forbidden');
+	});
+});
+
+describe('pending_proposals', () => {
+	it('lists what awaits a decision with its evidence, and neither flags nor decided ones', async () => {
+		const result = await call(gm(), 'pending_proposals', {});
+		const ids = result.proposals.map((p: { id: string }) => p.id).sort();
+		expect(ids).toEqual([world.proposals.update, world.proposals.relation].sort());
+
+		const relation = result.proposals.find(
+			(p: { id: string }) => p.id === world.proposals.relation
+		);
+		expect(relation).toMatchObject({
+			kind: 'relation',
+			trigger: 'save',
+			target: { id: world.e.watch },
+			related: { id: world.e.aldric },
+			predicateKey: 'member_of'
+		});
+		expect(relation.evidence).toEqual([
+			{
+				kind: 'mention',
+				quote: 'Aldric Vane was dismissed from the Harbour Watch after the Sable Winter.',
+				detail: 'Harbour Watch'
+			},
+			{ kind: 'relation', quote: null, detail: 'Aldric Vane > Harbour Watch' }
+		]);
+		const update = result.proposals.find((p: { id: string }) => p.id === world.proposals.update);
+		expect(update.evidence).toEqual([
+			{ kind: 'instruction', quote: 'Say when Aldric was dismissed.', detail: null }
+		]);
+	});
+
+	it('filters by kind and by entry', async () => {
+		const updates = await call(gm(), 'pending_proposals', { kind: 'update' });
+		expect(updates.proposals.map((p: { id: string }) => p.id)).toEqual([world.proposals.update]);
+		const aboutWatch = await call(gm(), 'pending_proposals', { entry: world.e.watch });
+		expect(aboutWatch.proposals.map((p: { id: string }) => p.id)).toEqual([
+			world.proposals.relation
+		]);
+	});
+
+	it("is the GM's: a viewer is refused", async () => {
+		const err = await refusal(call(viewer(), 'pending_proposals', {}));
+		expect(err.code).toBe('forbidden');
+	});
+});
+
+describe('who may ask', () => {
+	it('treats owner and editor as the GM and a viewer as the table', async () => {
+		const asRoles: Caller['role'][] = ['owner', 'editor', 'viewer'];
+		const seen: Record<string, number> = {};
+		for (const role of asRoles) {
+			const result = await call(contextFor(world, role), 'list_entries', {});
+			seen[role] = result.entries.length;
+		}
+		expect(seen).toEqual({ owner: 8, editor: 8, viewer: 5 });
+	});
+});
