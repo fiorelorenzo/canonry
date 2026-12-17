@@ -30,6 +30,7 @@ import {
 	uuid
 } from 'drizzle-orm/pg-core';
 import { session, user } from './auth.js';
+import { mcpCallOutcomeEnum } from './enums.js';
 import { universe } from './universe.js';
 
 const tz = (name: string) => timestamp(name, { withTimezone: true });
@@ -279,5 +280,46 @@ export const mcpGrant = pgTable(
 		index('mcp_grant_universe_idx').on(t.universeId),
 		index('mcp_grant_client_idx').on(t.clientId),
 		check('mcp_grant_scopes_not_empty', sql`cardinality(${t.scopes}) > 0`)
+	]
+);
+
+// LOR-1315: one row per tool call an assistant makes over `/mcp`: who, which client, which tool,
+// which universe, how long, how it ended. It serves two readers. The per-connection rate limit
+// counts the rows of the last minute (`mcpCallWindow`), so the limit lives in the database and
+// holds across a restart or a second replica, which a counter in memory would not. And usage
+// ("what do connected assistants do, and in which world") is one indexed read, as `model_call`
+// is for Canonry's own models; this is not `model_call` because there is no provider, model or
+// price here: the generation happens in the GM's assistant, on the GM's own terms (design,
+// "Cost").
+//
+// **No canon text, ever.** No argument, no result, no entry name, no error message: the tool's
+// input and output are the GM's world and this table is read by whoever reads usage. `tool` is
+// a registry name, `error_code` is one of a closed list, and `client_name` is what the client's
+// own metadata document called itself (the name an `mcp:<name>` proposal origin carries too),
+// kept on the row because the client can be deleted and the history should still say who it was.
+//
+// `user_id` and `universe_id` set null rather than cascade, for the reason `model_call` states:
+// deleting an account or a universe must not rewrite what was used, and a deletion request wants
+// the person unlinked, not the arithmetic changed. `universe_id` is also null for a call that was
+// refused before a universe was resolved. `client_id` is the OAuth client's id as text, not a
+// foreign key: the history outlives the client.
+export const mcpCall = pgTable(
+	'mcp_call',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		userId: text('user_id').references(() => user.id, { onDelete: 'set null' }),
+		clientId: text('client_id').notNull(),
+		clientName: text('client_name'),
+		universeId: uuid('universe_id').references(() => universe.id, { onDelete: 'set null' }),
+		tool: text('tool').notNull(),
+		outcome: mcpCallOutcomeEnum('outcome').notNull(),
+		errorCode: text('error_code'),
+		durationMs: integer('duration_ms').notNull(),
+		createdAt: tz('created_at').notNull().defaultNow()
+	},
+	(t) => [
+		// The rate limit's read: one connection's calls in the last minute.
+		index('mcp_call_connection_created_idx').on(t.userId, t.clientId, t.createdAt),
+		index('mcp_call_universe_created_idx').on(t.universeId, t.createdAt)
 	]
 );

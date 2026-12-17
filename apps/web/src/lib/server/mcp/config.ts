@@ -26,8 +26,34 @@ import { jwt } from 'better-auth/plugins';
 import { MCP_SCOPES } from '@canonry/db';
 import type { ClientMetadataResourceFetch } from '@better-auth/oauth-provider';
 
-/** The path MCP clients are pointed at. LOR-1315 mounts the endpoint itself. */
+/** The path MCP clients are pointed at (`routes/mcp/+server.ts`, LOR-1315). */
 export const MCP_PATH = '/mcp';
+
+/**
+ * LOR-1315: how much one connection (a user and the client they connected) may call. The window
+ * slides: a call is counted for `windowSeconds` after it finished (`mcpCallWindow`). It is a limit
+ * against a loop that does not stop, not a meter and not a plan: a GM working with an assistant
+ * makes a few calls a minute, and the numbers leave a model that reads a whole world ten times
+ * that.
+ *
+ * Proposals have their own, lower, limit because their cost is not Canonry's compute but the GM's
+ * attention: every one is a card in the review queue (guardrail 1), and an assistant that files
+ * them in a loop would bury the queue before anyone notices. Not configurable per deployment on
+ * purpose; nothing here is a setting until somebody has a reason to want it different.
+ */
+export interface McpRateLimits {
+	windowSeconds: number;
+	/** Calls of any tool. */
+	callsPerWindow: number;
+	/** Calls of the propose tools, which count in the figure above as well. */
+	proposalsPerWindow: number;
+}
+
+export const MCP_RATE_LIMITS: McpRateLimits = {
+	windowSeconds: 60,
+	callsPerWindow: 60,
+	proposalsPerWindow: 20
+};
 
 /**
  * The scope that makes the provider issue a refresh token. It is a transport detail, not a

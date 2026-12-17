@@ -95,12 +95,16 @@ describe('the transport boundary', () => {
 		expect(offenders).toEqual([]);
 	});
 
-	it('leaves the AI SDK to the adapter alone', () => {
-		const adapter = readFileSync(join(SRC, 'adapters', 'ai-sdk.ts'), 'utf8');
-		expect(importsOf(adapter)).toContain('ai');
+	it('leaves each SDK to its own adapter alone', () => {
+		const aiSdk = importsOf(readFileSync(join(SRC, 'adapters', 'ai-sdk.ts'), 'utf8'));
+		expect(aiSdk).toContain('ai');
+		expect(aiSdk.filter((specifier) => /^@modelcontextprotocol\//.test(specifier))).toEqual([]);
+		const mcp = importsOf(readFileSync(join(SRC, 'adapters', 'mcp.ts'), 'utf8'));
+		expect(mcp).toContain('@modelcontextprotocol/server');
+		expect(mcp.filter((specifier) => /^(ai|@ai-sdk\/)/.test(specifier))).toEqual([]);
 		const adapters = readdirSync(join(SRC, 'adapters')).filter(
 			(name) => !name.endsWith('.test.ts')
 		);
-		expect(adapters).toEqual(['ai-sdk.ts']);
+		expect(adapters.sort()).toEqual(['ai-sdk.ts', 'mcp.ts']);
 	});
 });

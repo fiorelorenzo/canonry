@@ -5,7 +5,8 @@
 	"type": "module",
 	"exports": {
 		".": "./src/index.ts",
-		"./ai-sdk": "./src/adapters/ai-sdk.ts"
+		"./ai-sdk": "./src/adapters/ai-sdk.ts",
+		"./mcp": "./src/adapters/mcp.ts"
 	},
 	"scripts": {
 		"build": "tsc -p tsconfig.json",
@@ -20,10 +21,12 @@
 		"@canonry/indexing": "workspace:*",
 		"@canonry/lang": "workspace:*",
 		"@canonry/vector": "workspace:*",
+		"@modelcontextprotocol/server": "2.5.0",
 		"ai": "^7.1.5",
 		"zod": "^4.6.7"
 	},
 	"devDependencies": {
+		"@modelcontextprotocol/client": "2.5.0",
 		"@types/node": "^26",
 		"postgres": "^4.3.0",
 		"prettier": "^3.10.2",

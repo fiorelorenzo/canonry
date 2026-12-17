@@ -565,3 +565,9 @@ export {
 	type LiveMcpGrant,
 	type ConnectedAssistant
 } from './queries/mcp-grants.js';
+export {
+	recordMcpCall,
+	mcpCallWindow,
+	type McpCallRecord,
+	type McpCallWindow
+} from './queries/mcp-calls.js';
