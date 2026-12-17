@@ -1,0 +1,22 @@
+{
+	"name": "@canonry/canon",
+	"private": true,
+	"version": "0.0.0",
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"scripts": {
+		"build": "tsc -p tsconfig.json",
+		"check": "tsc -p tsconfig.json --noEmit",
+		"lint": "prettier --check .",
+		"format": "prettier --write .",
+		"test": "vitest run"
+	},
+	"devDependencies": {
+		"@types/node": "^26",
+		"prettier": "^3.10.2",
+		"typescript": "^7.0.2",
+		"vitest": "^5.1.2"
+	}
+}

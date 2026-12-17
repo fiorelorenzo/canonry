@@ -59,6 +59,7 @@
 				"packages/import/**",
 				"packages/indexing/**",
 				"packages/lang/**",
+				"packages/canon/**",
 				"packages/tokens/**",
 				"packages/media/**",
 				"packages/vector/**",
