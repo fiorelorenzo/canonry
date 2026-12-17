@@ -67,7 +67,7 @@ function* batches<T>(list: readonly T[]): Generator<T[]> {
  * end of the outermost transaction, so a second writer waits here, holding nothing, instead of
  * waiting inside `refreshDerivedClaims` while holding the row locks of its own claim writes
  * (which a refresh that is writing derived premises over the same claim would then be waiting
- * for: that is a deadlock, reproduced in `derived-claims-concurrency.test.ts`).
+ * for: that is a deadlock, reproduced in `derived-claims-writers.test.ts`).
  *
  * Lock order, everywhere: the derivation lock first, then the session-ordinal lock
  * (`entity_session_ordinal`, `claim_interval_lock`, LOR-1234), which a claim with an interval
