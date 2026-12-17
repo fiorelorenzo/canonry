@@ -4,8 +4,8 @@
  * leaves a database that already holds a world, a user and a connected assistant exactly as it
  * was, and that the table it creates behaves as its comment promises: an outcome outside the
  * list is refused, and deleting a user or a universe unlinks the history instead of rewriting it.
- * This replays the first eight migrations into a scratch database, fills it the way that schema
- * allowed, applies `0008`, and compares.
+ * This replays every migration before it into a scratch database, fills it the way that schema
+ * allowed, applies `0009`, and compares.
  */
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
