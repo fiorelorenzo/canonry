@@ -32,6 +32,7 @@
 		"matching-sweep": "tsx src/matching-sweep.ts",
 		"relation-label-sweep": "tsx src/relation-label-sweep.ts",
 		"audit-pairs": "tsx src/audit-pairs.ts",
+		"derived-claims": "tsx src/derived-claims.ts",
 		"scene-images": "tsx src/media/scene.ts",
 		"audio-throttle": "tsx src/media/elevenlabs-throttle.ts"
 	},

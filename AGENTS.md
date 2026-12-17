@@ -52,7 +52,17 @@ Replicate (images) and ElevenLabs (sound) called directly, because the gateway r
 neither. pnpm monorepo, Node 26.
 
 Packages, as `SPEC.md` §11 lays them out: `apps/web`, `packages/db`,
-`packages/vector`, `packages/indexing`, `packages/ai`, `packages/import`. `packages/tokens`
+`packages/vector`, `packages/indexing`, `packages/ai`, `packages/import`. `packages/canon` is the rule
+library (LOR-1236, decisions B70 to B82): pure TypeScript with no dependency, which derives inverse,
+symmetric and transitive claims over a universe's active claims and says what each stands on, and
+which `@canonry/db` depends on (`refreshDerivedClaims` is its one writer; every writer of claims calls
+it in its own transaction, and a database trigger deletes a derived claim when a premise goes, so a
+writer that forgets is late and never wrong). A derived claim is `source_kind = 'derived'` and is
+not anything the GM said: counts, activity and the candidate graph read stated claims only, and it
+is never a revelation. Two things learned: a derived claim's premises are written after the claim,
+so a kept claim has to move off a premise before that premise is deleted (the trigger would delete
+it); and a first derivation of a big world writes tens of thousands of rows, so every bulk write is
+chunked below Postgres's 65534 parameters (`MAX_PARAMETERS_EXCEEDED` is what a 3000-entry world said). `packages/tokens`
 is the design tokens as one stylesheet (MIT, shared with `apps/landing`). `packages/tools` is
 the one tool layer for the Loremaster and MCP (LOR-1311): a tool is a name, schemas, annotations,
 a scope and a transport-free `run(ctx, input)`, and only `src/adapters/` may import the AI SDK
