@@ -125,6 +125,9 @@ importers:
       '@canonry/media':
         specifier: workspace:*
         version: link:../../packages/media
+      '@canonry/tools':
+        specifier: workspace:*
+        version: link:../../packages/tools
       '@canonry/vector':
         specifier: workspace:*
         version: link:../../packages/vector
@@ -134,6 +137,9 @@ importers:
       '@lucide/svelte':
         specifier: ^1.91.0
         version: 1.91.0(svelte@5.61.0(@typescript-eslint/types@8.75.0))
+      '@modelcontextprotocol/server':
+        specifier: 2.5.0
+        version: 2.5.0
       ai:
         specifier: ^7.1.5
         version: 7.1.5(zod@4.6.7)
@@ -637,6 +643,9 @@ importers:
       '@canonry/vector':
         specifier: workspace:*
         version: link:../vector
+      '@modelcontextprotocol/server':
+        specifier: 2.5.0
+        version: 2.5.0
       ai:
         specifier: ^7.1.5
         version: 7.1.5(zod@4.6.7)
@@ -644,6 +653,9 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
+      '@modelcontextprotocol/client':
+        specifier: 2.5.0
+        version: 2.5.0
       '@types/node':
         specifier: ^26
         version: 26.6.12
@@ -1282,6 +1294,10 @@ packages:
 
   '@modelcontextprotocol/core@2.5.0':
     resolution: {integrity: sha512-rnEcZtyZm/TLb0jmeeHpq4vRGFqUWjwx/6Jrlp3Bd41xAIDD6V27h8E+551bI6NjRIBybN74dUA5rWdKlKeD4A==}
+    engines: {node: '>=20'}
+
+  '@modelcontextprotocol/server@2.5.0':
+    resolution: {integrity: sha512-+dFfxiExDbgLF9rvHgEHbgXUwtl2aGjHNcnPZpnlakm8CSqGj6a47tOJhHAvyk2dwiwZurvtszEtmfrfn3iI5g==}
     engines: {node: '>=20'}
 
   '@napi-rs/canvas-android-arm64@1.2.1':
@@ -3651,6 +3667,12 @@ snapshots:
 
   '@modelcontextprotocol/core@2.5.0':
     dependencies:
+      zod: 4.6.7
+
+  '@modelcontextprotocol/server@2.5.0':
+    dependencies:
+      '@modelcontextprotocol/core': 2.5.0
+      '@opentelemetry/api': 1.9.1
       zod: 4.6.7
 
   '@napi-rs/canvas-android-arm64@1.2.1':

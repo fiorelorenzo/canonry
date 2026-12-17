@@ -64,6 +64,13 @@
       "when": 1797483480639,
       "tag": "0008_derived_claims",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797494496319,
+      "tag": "0009_mcp_call",
+      "breakpoints": true
     }
   ]
 }

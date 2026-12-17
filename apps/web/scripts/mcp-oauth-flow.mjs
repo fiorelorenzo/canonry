@@ -34,25 +34,26 @@
  *                    open it in a browser yourself
  *   CHROME_PATH      default /usr/bin/google-chrome
  *   SHOTS_DIR        where to write screenshots of the consent page (light, dark, 390px wide)
+ *   CLIENT_PORT      the port of the script's own client server (metadata document and redirect),
+ *                    default 5346; the server's `CIMD_DEV_ROUTES` has to name the same one
+ *   TOKEN_FILE       where to write the tokens the flow ends with (mode 0600), for
+ *                    `mcp-client-e2e.mjs`, which connects to `/mcp` with them
  *
  * Exit status 0 when the token verifies: signed by the server's JWKS, issuer, audience (the
  * resource), expiry and client all as they must be.
  */
 import { createPublicKey, verify } from 'node:crypto';
-import { createServer, request as httpRequest } from 'node:http';
-import { mkdirSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { auth } from '@modelcontextprotocol/client';
+import { createMappedFetch, parseHostMap } from './mapped-fetch.mjs';
 
 const MCP_URL = process.env.MCP_URL ?? 'http://w1246.localhost:5246/mcp';
-const HOST_MAP = new Map(
-	(process.env.RESOLVE ?? 'w1246.localhost=127.0.0.46')
-		.split(',')
-		.map((pair) => pair.split('=').map((part) => part.trim()))
-		.filter(([host, address]) => host && address)
-);
+const HOST_MAP = parseHostMap(process.env.RESOLVE ?? 'w1246.localhost=127.0.0.46');
+const mappedFetch = createMappedFetch(HOST_MAP);
 const ORIGIN = new URL(MCP_URL).origin;
-const CLIENT_PORT = 5346;
+const CLIENT_PORT = Number(process.env.CLIENT_PORT ?? 5346);
 const CLIENT_ID = 'https://mcp-client.test/client.json';
 const REDIRECT_URI = `http://127.0.0.1:${CLIENT_PORT}/callback`;
 const GM_EMAIL = process.env.GM_EMAIL;
@@ -71,50 +72,6 @@ const fail = (message) => {
 	console.error(`[flow] FAILED: ${message}`);
 	process.exitCode = 1;
 };
-
-/**
- * `fetch`, reaching a host in `HOST_MAP` at its mapped address while keeping the name as the
- * Host header (Better Auth matches `/api/auth` against its base URL's origin, so the name has
- * to arrive intact; `fetch` will not let a script set Host, `node:http` will).
- */
-function mappedFetch(input, init = {}) {
-	const request = input instanceof Request ? input : undefined;
-	const url = new URL(request ? request.url : String(input));
-	if (!HOST_MAP.has(url.hostname)) return fetch(input, init);
-	const method = init.method ?? request?.method ?? 'GET';
-	const headers = Object.fromEntries(new Headers(init.headers ?? request?.headers));
-	const body = init.body === undefined ? undefined : String(init.body);
-	if (body !== undefined && init.body instanceof URLSearchParams) {
-		headers['content-type'] ??= 'application/x-www-form-urlencoded';
-	}
-	return new Promise((resolve, reject) => {
-		const outgoing = httpRequest(
-			{
-				host: HOST_MAP.get(url.hostname),
-				port: url.port,
-				path: `${url.pathname}${url.search}`,
-				method,
-				headers: { ...headers, host: url.host }
-			},
-			(incoming) => {
-				const chunks = [];
-				incoming.on('data', (chunk) => chunks.push(chunk));
-				incoming.on('end', () =>
-					resolve(
-						new Response([204, 304].includes(incoming.statusCode) ? null : Buffer.concat(chunks), {
-							status: incoming.statusCode,
-							headers: Object.entries(incoming.headers).flatMap(([name, value]) =>
-								(Array.isArray(value) ? value : [value]).map((one) => [name, one])
-							)
-						})
-					)
-				);
-			}
-		);
-		outgoing.on('error', reject);
-		outgoing.end(body);
-	});
-}
 
 /** The client's own server: its Client ID Metadata Document, and the redirect target. */
 function startClientServer() {
@@ -351,6 +308,10 @@ try {
 	if (second !== 'AUTHORIZED') throw new Error(`expected AUTHORIZED, got ${second}`);
 
 	const tokens = provider.store.tokens;
+	if (process.env.TOKEN_FILE) {
+		writeFileSync(process.env.TOKEN_FILE, JSON.stringify(tokens), { mode: 0o600 });
+		log(`tokens written to ${process.env.TOKEN_FILE}`);
+	}
 	log(`token_type=${tokens.token_type} expires_in=${tokens.expires_in} scope="${tokens.scope}"`);
 	log(`refresh token: ${tokens.refresh_token ? 'issued' : 'not issued'}`);
 	const { header, payload, checks } = await verifyAccessToken(tokens.access_token);

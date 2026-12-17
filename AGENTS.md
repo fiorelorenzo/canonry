@@ -641,6 +641,22 @@ loopback address for the SDK and for Chrome (`RESOLVE`). The script runs the who
 SDK's own `auth()` and a headless Chrome for the sign-in and the consent click; its header lists
 the variables, and `PUPPETEER_CORE` points at the `puppeteer-core` uishot already installs.
 
+**`/mcp` (LOR-1315) and how to prove it end to end.** `routes/mcp/+server.ts` serves the `@canonry/tools` registry through
+`#lib/server/mcp/endpoint.ts` (Origin check, `withMcpAuth`, then the SDK's `createMcpHandler`, a fresh `McpServer` per
+request), with the MCP adapter in `packages/tools/src/adapters/mcp.ts`. A client names the world with a `universe`
+argument on each call (the protocol is stateless), a connection is limited to 60 calls and 20 proposals a minute counted
+from `mcp_call`, and that table holds who, which tool, which world, how long and how it ended, never canon text
+(decisions B58 to B66). `endpoint.test.ts` drives it with the SDK's own `Client` over the endpoint function, signing
+tokens with the test auth instance, so it needs no socket. Against a running dev server, `mcp-oauth-flow.mjs` with
+`TOKEN_FILE=...` runs the CIMD flow and keeps the tokens, then `mcp-client-e2e.mjs` connects with the SDK client, reads,
+files `propose_claim` and finds it in the signed-in inbox (`/w/<slug>/proposals`, "From <client> (MCP)"); both read
+`RESOLVE` and `CLIENT_PORT`, so a worktree uses its own loopback address and callback port. It is not Claude or ChatGPT:
+whether a real custom connector completes the flow and lists the tools is a check only the owner can make. Two traps from
+building it. The signed-in GM has to be an `owner` in `universe_member` (or `owner_user_id`) of the universe, which the
+demo recipe's `INSERT ... ON CONFLICT` does, or the consent page offers no universe to tick. And a pinned
+`expect(migrations).toHaveLength(n)` in an older migration test fails every time a migration is added: use
+`toBeGreaterThanOrEqual(n)`, as `migration-proposal-origin.test.ts` does.
+
 **And the recipe stops one step short of a computed-style read, which is what a state-dependent
 defect needs**: #711 and #717 were both cases where the pixels were the claim and axe could not
 reach the state. `uishot --cookie` takes the value and nothing else, so handing it a cookie
