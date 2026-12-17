@@ -39,7 +39,8 @@ export interface ClaimLiteral {
 // `symmetric` and a `transitive` predicate are reasoned over (LOR-1236, decisions B70 to B82): a
 // rule writes a `derived` claim, `@canonry/canon` decides which and `queries/derived-claims.ts`
 // writes them with their premises. `functional` is not: a second value of a functional predicate
-// is stored, and flagging it is LOR-1306.
+// is stored and flagged, never refused (LOR-1306: `queries/constraint-flags.ts`, a `flag` proposal that
+// quotes both claims).
 //
 // Time (LOR-1234, decisions B18 to B22): `valid_from` and `valid_to` are session ordinals
 // (`entity.session_ordinal`), both inclusive, either null for "as far as the canon says" on that

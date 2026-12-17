@@ -18,6 +18,7 @@
 	},
 	"dependencies": {
 		"@canonry/ai": "workspace:*",
+		"@canonry/canon": "workspace:*",
 		"@canonry/db": "workspace:*",
 		"@canonry/indexing": "workspace:*",
 		"@canonry/lang": "workspace:*",

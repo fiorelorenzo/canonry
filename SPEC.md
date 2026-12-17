@@ -151,7 +151,7 @@ shown with their chain.
 | `entity_kind`        | Built (LOR-1230). The catalogue of kinds, replacing the fixed enum of character, place, faction, item, event, session: a parent (tavern under building under place), a label per locale, shipped rows beside the universe's own rows                                                                                        |
 | `predicate`          | Built as `relation_type` (LOR-1231), evolved in place and not renamed: it gained the characteristics below, stored and checked and not yet reasoned over. Literal-object (attribute) predicates can be proposed; one ships, `statement`, the sentence a fact became (LOR-1233)                                              |
 | `claim`              | Built (LOR-1233). One statement about the world: a subject entry, a predicate, an object that is an entry or a value, a source and a status. It replaced `fact` and `relation`, which migrated into it with the same ids. Time is in it (LOR-1234): `valid_from` and `valid_to` session ordinals and an in-world date label |
-| `reading_correction` | _planned_. What the GM told a reading it got wrong                                                                                                                                                                                                                                                                          |
+| `reading_correction` | Built (LOR-1306), written only: what the GM told a reading it got wrong, keyed to the entry whose text was read plus the triple the reading produced. The reading pass (LOR-1299) reads it before it writes a claim |
 | `entity_source_ref`  | where an entity came from: source system, external id, source url, and the content hash of what we last imported. This is what makes a second import update instead of duplicate (§6.4)                                                                                                                                     |
 
 **Claim.** A claim is a subject entity, a predicate, an object (another entity, or a
@@ -239,7 +239,7 @@ Users do not define rules. A claim a rule concludes is a **derived claim**: it
 carries the rule and its premises, is recomputed when a premise changes, and is never
 canon and never a proposal.
 
-**Constraint flag** (_planned_). A constraint is a check that produces a flag and never an edit:
+**Constraint flag** (built, LOR-1306). A constraint is a check that produces a flag and never an edit:
 two overlapping values of a functional predicate; an entity acting after a claim that
 ends its existence; an entity in two places in one session; a domain or range
 violation. A flag carries the two claims in conflict and their spans, so it shows its
@@ -248,6 +248,29 @@ for a confirmation would hide exactly what the GM wants to see while writing. A 
 says "this does not add up, and here is why"; no flag, and no number of rules passing,
 says anything is consistent (guardrail 7). The model-based audit stays for what rules
 cannot see (§5.2).
+
+- **Rules, over stated claims only** (`@canonry/canon`, pure). A claim a rule derived is never judged, because
+  it is not anything the GM said and a chain of `part of` would raise a flag for every link of it; it is read for
+  one thing, whether one place is part of another. Intervals are the claims' own and both ends are inclusive,
+  so a claim with no end overlaps every later one. The same value said twice is not a conflict. Two places one of
+  which is part of the other are one answer given twice. "Two places" is `located in` over one session and is
+  the one-valued rule written apart for it.
+- **Ending and acting.** An entry ends at the session of a `status` claim whose value is one of a short list of
+  words that say so, in either language (dead, destroyed, disbanded, extinct, morto, distrutto, sciolto,
+  estinto and their forms; a trailing stop is no difference), and until its end if that has one. Two
+  statuses that say the same ending in different words or languages (dead, morto) are one value, not two. It acts when it is either end of a claim of a predicate that
+  holds over time and is not one-valued (employs, owns, commands: not where it is and not what it is part of,
+  because a body and a wreck are still somewhere) that begins after that session. Both need a session.
+- **Domain and range** judge the claims that migrated in before the check on a claim existed (B14), and any
+  that the database would refuse today.
+- **Where it is kept.** A flag is a `flag` proposal of trigger `rules` (origin `rules`: no model wrote it and
+  nobody typed it), with no plan. It stores the claims and their quotes as data and is worded when it is read,
+  in the reader's language. It is shown on the entries it names with the audit's own flags and badge,
+  dismissed the same way, and is not in the proposal inbox or its count. It is brought up to date by every
+  writer of claims in the transaction that wrote them; a flag the rules stop raising is settled (`superseded`),
+  and one the GM dismissed stays dismissed while the same claims raise it.
+- **"The reading is wrong"** on a claim that was read from the GM's own text retracts it, writes a reading
+  correction and dismisses the flag.
 
 **How canon changes** (_planned_ as a whole; only the re-import, propagation and
 import rows exist today). Every path into canon is one of these, and nothing else:
@@ -383,7 +406,7 @@ margin and a problem.
 
 ### 5.2 Audit, and what it may not claim
 
-Audit has two layers. The **constraint layer** (_planned_, §4.2) is rules over claims: cheap,
+Audit has two layers. The **constraint layer** (built, §4.2) is rules over claims: cheap,
 exact about why, and not capped to a handful, since a silent truncation of what does
 not add up is worse than a long list. The **model audit** stays for what rules cannot
 see (tone, motive, a description that contradicts another), runs on the sub-graph

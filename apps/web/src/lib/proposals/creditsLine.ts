@@ -53,5 +53,7 @@ export const PLAN_CREDITS_LINE: Record<ProposalTrigger, PlanCreditsLine> = {
 	manual: { kind: 'none' },
 	// An assistant's proposal was drafted in the assistant's own model, outside Canonry
 	// (LOR-1313): nothing here was spent and there is nothing to estimate.
-	tool: { kind: 'none' }
+	tool: { kind: 'none' },
+	// A constraint flag has no plan and no model behind it (LOR-1306).
+	rules: { kind: 'none' }
 };

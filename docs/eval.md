@@ -121,6 +121,32 @@ rather than `0` when nothing has been decided yet. A caller maps `proposal` rows
 into this shape (`group` set to a playbook name, a propagation trigger, or
 whatever axis needs watching separately) and this file does not change.
 
+## Constraint eval (LOR-1306)
+
+The ground truth for the flags the rules raise over claims (SPEC.md §4.2). Like the others it calls no
+model and takes the thing it measures as an injected function: a `ConstraintDetector`, `(world, claims)
+=> flags`. `src/constraints/corpus/valdoria-reach.ts` is Valdoria Reach as claims: the twenty-eight
+relations of the first version of the world (`packages/bench`'s `worldV1`) as a baseline that must raise
+nothing, and cases that add claims to it and say which flags that raises, exactly, and which it must not.
+A case is `planted` (a contradiction the labelled audit pairs plant, written as the claims it comes to),
+`synthetic` (written here, for a rule no planted case reaches) or `must_not_flag`.
+
+```
+pnpm --filter @canonry/eval test                       # the pure rules, over the corpus
+pnpm --filter web test -- src/lib/server/constraint-eval   # the same corpus through Postgres
+```
+
+The planted contradictions are the ten pairs of `AUDIT_PAIRS` with `disagree: true`, and
+`AUDIT_GOLD_CLAIM_FORMS` (`corpus/audit-gold.ts`) says for each what the rules can see of it: **1 of 10 is
+claims a rule sees** (audit-04, Sera Voss in two quarters), **2 are claims no rule looks at** (audit-07 and
+audit-08, `owns` twice with two owners: `owns` is not one-valued per subject), and **7 are prose with no
+claim form**. A planted case that has none is listed, not scored, and not given one. Results, both paths:
+1 of 1 planted found, 3 of 3 synthetic found, no case with a flag nothing expected.
+
+The shipped predicates the rules read are copied into `src/constraints/predicates.ts` (this package has
+no database), and the database path's test compares the copy with the rows the migrations wrote, so it
+cannot drift quietly.
+
 ## Retrieval eval (issue #63)
 
 ### Corpus format

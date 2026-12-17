@@ -660,23 +660,27 @@ describe('time for a non-GM', () => {
 });
 
 describe('open_flags', () => {
-	it('lists the pending audit flag with both sentences, their entries and spans, and says where flags come from', async () => {
+	it("lists the pending audit flag with both sentences, their entries and spans, and says it is the model audit's", async () => {
 		const result = await call(gm(), 'open_flags', {});
-		expect(result.source).toBe('model_audit');
 		expect(result.flags).toHaveLength(1);
 		const [flag] = result.flags;
 		expect(flag.id).toBe(world.proposals.flag);
+		expect(flag).toMatchObject({ source: 'model_audit', rule: null });
 		expect(flag.reason).toContain('may disagree');
 		expect(flag.statements).toEqual([
 			{
 				entry: expect.objectContaining({ id: world.e.aldric, name: 'Aldric Vane' }),
 				statement: 'Aldric Vane was dismissed from the Harbour Watch after the Sable Winter.',
-				span: { start: 0, end: 72 }
+				span: { start: 0, end: 72 },
+				claim: null,
+				saidBy: null
 			},
 			{
 				entry: expect.objectContaining({ id: world.e.watch }),
 				statement: 'The Harbour Watch keeps the quays of Valdoria.',
-				span: { start: 0, end: 46 }
+				span: { start: 0, end: 46 },
+				claim: null,
+				saidBy: null
 			}
 		]);
 	});

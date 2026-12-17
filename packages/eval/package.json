@@ -13,6 +13,9 @@
 		"format": "prettier --write .",
 		"test": "vitest run"
 	},
+	"dependencies": {
+		"@canonry/canon": "workspace:*"
+	},
 	"devDependencies": {
 		"@types/node": "^26",
 		"prettier": "^3.10.2",

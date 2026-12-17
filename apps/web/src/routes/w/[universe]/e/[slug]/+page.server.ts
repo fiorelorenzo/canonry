@@ -17,8 +17,11 @@ import {
 	ClaimIntervalSessionError,
 	ClaimDerivedError,
 	ClaimNotFoundError,
+	markReadingWrong,
+	ReadingCorrectionError,
 	type Db
 } from '@canonry/db';
+import { renderClaimLine, renderFlagReason, renderSource } from '@canonry/canon';
 import { messages } from '#lib/i18n/index.ts';
 import { ALIAS_LANGUAGE_PATTERN, type EntityAlias } from '@canonry/lang';
 import { ImageModelNotConfiguredError, resolveImageModel, resolveStyle } from '@canonry/media';
@@ -154,24 +157,62 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	// `packages/copilot`'s `AuditFlagStatement`. `stripMentionSyntax` on the quoted text,
 	// same treatment `facts.sourceExcerpt` gets above: a quote is read as prose, and the
 	// stored span (untouched here) is what the guardrail-3 evidence actually anchors to.
-	const auditFlags: AuditFlagView[] = openFlags.map((flag) => ({
-		id: flag.proposal.id,
-		rationale: flag.proposal.rationale,
-		statements: [
-			{
-				entityId: flag.statements[0].entityId,
-				entityName: flag.entities[0].name,
-				entitySlug: flag.entities[0].slug,
-				statement: stripMentionSyntax(flag.statements[0].statement)
-			},
-			{
-				entityId: flag.statements[1].entityId,
-				entityName: flag.entities[1].name,
-				entitySlug: flag.entities[1].slug,
-				statement: stripMentionSyntax(flag.statements[1].statement)
+	const auditFlags: AuditFlagView[] = openFlags.map((flag): AuditFlagView => {
+		if (flag.kind === 'rules') {
+			// LOR-1306: the words are written here, in the reader's language, from what the flag
+			// stored (guardrail 7's vocabulary check holds every template).
+			const locale = locals.locale;
+			const slugOf = (id: string) => flag.entities.get(id)?.slug ?? null;
+			const entries = new Map<string, { id: string; name: string; slug: string }>();
+			const note = (id: string) => {
+				const found = flag.entities.get(id);
+				if (found) entries.set(id, found);
+			};
+			note(flag.evidence.subject.id);
+			for (const claim of flag.evidence.claims) {
+				if (claim.quote) note(claim.quote.entityId);
+				if ('entity' in claim.object) note(claim.object.entity.id);
 			}
-		]
-	}));
+			return {
+				kind: 'rules',
+				id: flag.proposal.id,
+				reason: renderFlagReason(flag.evidence, locale),
+				claims: flag.evidence.claims.map((claim) => ({
+					claimId: claim.claimId,
+					line: renderClaimLine(claim, locale),
+					saidBy: renderSource(claim.sourceKind, locale),
+					quote: claim.quote
+						? {
+								text: claim.quote.text,
+								entityName: flag.entities.get(claim.quote.entityId)?.name ?? claim.quote.entityName,
+								entitySlug: slugOf(claim.quote.entityId)
+							}
+						: null,
+					isReading: claim.sourceKind === 'reading'
+				})),
+				entries: [...entries.values()]
+			};
+		}
+		return {
+			kind: 'audit',
+			id: flag.proposal.id,
+			rationale: flag.proposal.rationale,
+			statements: [
+				{
+					entityId: flag.statements[0].entityId,
+					entityName: flag.entities[0].name,
+					entitySlug: flag.entities[0].slug,
+					statement: stripMentionSyntax(flag.statements[0].statement)
+				},
+				{
+					entityId: flag.statements[1].entityId,
+					entityName: flag.entities[1].name,
+					entitySlug: flag.entities[1].slug,
+					statement: stripMentionSyntax(flag.statements[1].statement)
+				}
+			]
+		};
+	});
 
 	return {
 		universe: {
@@ -389,6 +430,35 @@ export const actions: Actions = {
 		} catch (err) {
 			if (err instanceof ProposalNotFoundError || err instanceof ProposalAlreadyDecidedError) {
 				return fail(409, { error: err.message });
+			}
+			throw err;
+		}
+	},
+
+	/** LOR-1306: "the reading is wrong", on a claim a flag stands on that was read from the GM's own
+	 * text. Retracts the claim, writes a reading correction (so no later reading writes it again),
+	 * dismisses the flag with that reason and brings the derived claims and the flags of the entries
+	 * it joined up to date, in one transaction. */
+	readingWrong: async ({ request, params, locals }) => {
+		const { conn, world, userId, role } = await requireAccess(locals, params.universe);
+		requireProposalDecider({ role }, locals.locale);
+		const data = await request.formData();
+		const proposalId = data.get('proposalId');
+		const claimId = data.get('claimId');
+		if (typeof proposalId !== 'string' || typeof claimId !== 'string') {
+			return fail(400, { error: messages(locals.locale).entry.errors.missingProposalId });
+		}
+		try {
+			await markReadingWrong(conn, {
+				universeId: world.id,
+				flagProposalId: proposalId,
+				claimId,
+				decidedBy: userId
+			});
+			return { id: proposalId };
+		} catch (err) {
+			if (err instanceof ReadingCorrectionError) {
+				return fail(409, { error: messages(locals.locale).entry.audit.readingCorrectionRefused });
 			}
 			throw err;
 		}
