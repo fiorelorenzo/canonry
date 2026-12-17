@@ -14,7 +14,8 @@
  * the entity that changed, even though no formal `relation` row connects them at all.
  * Graph hops alone would miss him entirely.
  */
-import { fenceSafeSentences, type FactChange } from './diff.js';
+import { fenceSafeSentences } from '@canonry/lang';
+import type { FactChange } from './diff.js';
 
 export interface GraphEntity {
 	id: string;

@@ -53,7 +53,15 @@ neither. pnpm monorepo, Node 26.
 
 Packages, as `SPEC.md` §11 lays them out: `apps/web`, `packages/db`,
 `packages/vector`, `packages/indexing`, `packages/ai`, `packages/import`. `packages/tokens`
-is the design tokens as one stylesheet (MIT, shared with `apps/landing`).
+is the design tokens as one stylesheet (MIT, shared with `apps/landing`). `packages/tools` is
+the one tool layer for the Loremaster and MCP (LOR-1311): a tool is a name, schemas, annotations,
+a scope and a transport-free `run(ctx, input)`, and only `src/adapters/` may import the AI SDK
+or an MCP SDK (`boundary.test.ts` fails otherwise). It must not depend on `@canonry/copilot`,
+which will depend on it (LOR-1314). Two things learned building its tests: a "this never
+writes" check is `pg_stat_xact_user_tables` read before and after inside one transaction, and
+it has to be a difference, because the view also holds a connection's earlier unflushed writes
+(the seed's own inserts showed up as the tool's); and a `prettier` run from the repo root finds
+no binary, so format with `npx prettier` from inside the package. A new package also needs its own `.prettierignore` (copy `packages/copilot`'s: `node_modules/`, `dist/`, `coverage/`), or `prettier --check .` reads a local `pnpm build`'s `dist/`. And when a card moves an export out of a package, grep every workspace package for the old import before the first preflight, `packages/bench` included: moving `splitIntoSentences` out of `@canonry/copilot` failed `typecheck` and `build` in `bench` alone, after a 25-minute run, because only copilot, lang and web had been checked by hand.
 
 **One rule about `packages/import` that is easy to break and expensive to fix:** it
 exposes `startJob`/`cancel` and nothing outside it knows which driver runs behind

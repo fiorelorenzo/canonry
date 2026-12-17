@@ -602,6 +602,46 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16))
 
+  packages/tools:
+    dependencies:
+      '@canonry/ai':
+        specifier: workspace:*
+        version: link:../ai
+      '@canonry/db':
+        specifier: workspace:*
+        version: link:../db
+      '@canonry/indexing':
+        specifier: workspace:*
+        version: link:../indexing
+      '@canonry/lang':
+        specifier: workspace:*
+        version: link:../lang
+      '@canonry/vector':
+        specifier: workspace:*
+        version: link:../vector
+      ai:
+        specifier: ^7.1.5
+        version: 7.1.5(zod@4.6.7)
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^26
+        version: 26.6.12
+      postgres:
+        specifier: ^4.3.0
+        version: 4.3.0
+      prettier:
+        specifier: ^3.10.2
+        version: 3.10.2
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16))
+
   packages/vector:
     dependencies:
       '@canonry/ai':

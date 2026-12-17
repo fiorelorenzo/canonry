@@ -838,6 +838,7 @@ pnpm monorepo, Node 26.
 | `packages/indexing` | wiki crawl → chunk → extract → embed → upsert                                          |
 | `packages/ai`       | gateway, DB-driven model resolution, usage accounting                                  |
 | `packages/import`   | the bounded loop, playbook loading, the tool surface, and the **driver seam** of §11.2 |
+| `packages/tools`    | the read tools of the Loremaster and of MCP, defined once, with an AI SDK adapter      |
 
 ### 11.1 What is reused from ai-game, and what is replaced
 

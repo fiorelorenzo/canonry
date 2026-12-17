@@ -11,7 +11,7 @@
  * **The unit is a fact, not a line.** Canon bodies are prose: a paragraph is one long
  * line, so a line diff would mark a whole paragraph changed for one reworded clause, and
  * a character diff would scatter marks through words. The unit here is the one the rest
- * of the pipeline already uses, `splitIntoSentences` from `@canonry/copilot`: one unit per
+ * of the pipeline already uses, `splitIntoSentences` from `@canonry/lang`: one unit per
  * heading, one per sentence. That is the same boundary candidate-finding scans and the
  * same boundary a proposal's evidence quotes (`packages/copilot/src/diff.ts`), so a
  * region of this diff and a sentence of that evidence are the same object.
@@ -26,7 +26,7 @@
  * is carried by shape - a strikethrough, and the marking on arriving text - plus a
  * screen-reader label in the card, never by hue.
  */
-import { jaccard, splitIntoSentences, tokenize } from '@canonry/copilot';
+import { jaccard, splitIntoSentences, tokenize } from '@canonry/lang';
 
 /** A word-level run inside a reworded unit, in the order the sentence reads: `kept` words
  * stay, `removed` words are struck, `added` words are the new wording. */

@@ -48,10 +48,18 @@ import {
 	retrieveForUniverse,
 	type RetrievalHit
 } from '@canonry/indexing';
-import { functionWords, stripMentionSyntax, type Locale } from '@canonry/lang';
+import {
+	contentTokens,
+	fenceSafeSentences,
+	functionTokens,
+	jaccard,
+	quotedSentenceFromChunk,
+	sharedWithQuestion,
+	stripMentionSyntax,
+	type Locale
+} from '@canonry/lang';
 import { stepCountIs, streamText, tool } from 'ai';
 import { z } from 'zod';
-import { fenceSafeSentences, jaccard, tokenize } from './diff.js';
 import {
 	READING_ONLY_FALLBACK,
 	TELL_ME_MORE,
@@ -226,28 +234,6 @@ export const MAX_HISTORY_TURN_CHARS = 4000;
  * different model is a different natural answer length. */
 export const ASK_MAX_OUTPUT_TOKENS = 8192;
 
-/** The tokenized form of a locale's function words, built once per locale from
- * `@canonry/lang`'s list through this package's own `tokenize`, because the comparison has
- * to happen in the tokenizer's alphabet: it drops accents, so Italian `perché` and a canon
- * sentence's `perché` both arrive here as `perch`, and a list compared in its written form
- * would miss both. */
-const functionTokensByLocale = new Map<Locale, ReadonlySet<string>>();
-
-function functionTokens(locale: Locale): ReadonlySet<string> {
-	const cached = functionTokensByLocale.get(locale);
-	if (cached) return cached;
-	const tokens = new Set<string>();
-	for (const word of functionWords(locale)) for (const token of tokenize(word)) tokens.add(token);
-	functionTokensByLocale.set(locale, tokens);
-	return tokens;
-}
-
-function contentTokens(text: string, functionTokenSet: ReadonlySet<string>): Set<string> {
-	const tokens = tokenize(text);
-	for (const token of tokens) if (functionTokenSet.has(token)) tokens.delete(token);
-	return tokens;
-}
-
 /** Layer 1, SPEC.md §5's "search over their own canon": every sentence in every entity's
  * current body, scored against the question by word overlap, best sentence per entity,
  * highest-scoring entities first. Deterministic, free, and never gated on `aiEnabled` -
@@ -374,34 +360,6 @@ const MIN_SHARED_CONTENT_WORDS = 2;
  * layer 1 passes an entry's name and aliases. */
 const EMPTY_TOKENS: ReadonlySet<string> = new Set<string>();
 
-/** How many of the question's content words this entry answers with this sentence.
- *
- * The entry's own name and aliases count, and that is not a convenience, it is the
- * difference between the floor working and the floor breaking the product. A wiki entry
- * almost never repeats its own title in its body: Aldric Vane's entry opens "Dismissed
- * from the watch in the thaw after the Sable Winter", and the words "Aldric Vane" appear
- * nowhere in it. Counting the sentence alone, "Why was Aldric Vane dismissed?" shares one
- * word with the entry that answers it, and a bar of two would tell a GM their world says
- * nothing about the character whose page they are standing on. A sentence inside Aldric
- * Vane's entry is about Aldric Vane; the title is the strongest signal in the entry, not
- * an absent one. Aliases for the same reason: "Captain Vane" is how half the canon refers
- * to him.
- *
- * Only the count is name-aware. `jaccard` below still measures the sentence alone, since
- * that is the tie-break for which sentence in the entry to quote, and the title is equally
- * true of all of them. */
-function sharedWithQuestion(
-	sentenceTokens: ReadonlySet<string>,
-	nameTokens: ReadonlySet<string>,
-	questionTokens: ReadonlySet<string>
-): number {
-	let shared = 0;
-	for (const token of questionTokens) {
-		if (sentenceTokens.has(token) || nameTokens.has(token)) shared++;
-	}
-	return shared;
-}
-
 async function searchOwnCanon(
 	db: Db,
 	universeId: string,
@@ -462,45 +420,6 @@ async function searchOwnCanon(
 	}
 	scored.sort((a, b) => b.shared - a.shared || b.score - a.score);
 	return scored.slice(0, OWN_CANON_LIMIT);
-}
-
-/** Issue #535, the indexed half of "the quote is the unit": a retrieved chunk is a
- * paragraph or more, and quoting a whole chunk under a Sources heading is the
- * entry-level pointer this issue replaces. Narrow it to the one sentence the question
- * actually touched, by the same content-word overlap layer 1 ranks with, so both kinds of
- * citation are a sentence a reader can check.
- *
- * No floor here. Layer 2 already has one, measured where the vectors are
- * (`retriever.ts`'s `DEFAULT_THRESHOLD`, re-derived at 2325 chunks by #278), and it
- * cleared this chunk before we ever got to look inside it; picking which sentence to quote
- * from a chunk that already qualified is a different question from whether to cite it at
- * all. When no sentence shares a content word - the ordinary case for an embedding hit,
- * which is the point of having an embedding layer - the first sentence is quoted, because
- * a chunk's opening sentence is the one that names what it is about. Never the whole
- * chunk, and never nothing.
- *
- * Exported for its own unit test: this is a pure function of two strings and the locale,
- * and testing it through a live Qdrant collection would test Qdrant. */
-export function quotedSentenceFromChunk(
-	chunkText: string,
-	question: string,
-	locale: Locale
-): string {
-	const functionTokenSet = functionTokens(locale);
-	const questionTokens = contentTokens(question, functionTokenSet);
-	const sentences = fenceSafeSentences(chunkText).filter((s) => !s.startsWith('#'));
-	const first = sentences[0] ?? chunkText.trim();
-	let best: { sentence: string; score: number; shared: number } | null = null;
-	for (const sentence of sentences) {
-		const sentenceTokens = contentTokens(sentence, functionTokenSet);
-		const shared = sharedWithQuestion(sentenceTokens, EMPTY_TOKENS, questionTokens);
-		if (shared === 0) continue;
-		const score = jaccard(sentenceTokens, questionTokens);
-		if (!best || shared > best.shared || (shared === best.shared && score > best.score)) {
-			best = { sentence, score, shared };
-		}
-	}
-	return stripMentionSyntax(best?.sentence ?? first);
 }
 
 /** Layer 2: real retrieval through `@canonry/indexing` against a real Qdrant collection.

@@ -20,7 +20,7 @@
   "commits": {
     "types": ["feat", "fix", "refactor", "perf", "test", "docs", "ci", "chore", "design", "spike"],
     "scope_required": false,
-    "scopes": ["canon", "copilot", "import", "index", "media", "table", "players", "web", "billing", "deploy", "docs", "landing", "agents", "db", "ci", "deps", "deps-dev", "ai", "bench", "eval", "lang", "ux", "vector", "tokens", "test"]
+    "scopes": ["canon", "copilot", "import", "index", "media", "table", "players", "web", "billing", "deploy", "docs", "landing", "agents", "db", "ci", "deps", "deps-dev", "ai", "bench", "eval", "lang", "ux", "vector", "tokens", "tools", "test"]
   },
   "pr": {
     "title_max": 72,

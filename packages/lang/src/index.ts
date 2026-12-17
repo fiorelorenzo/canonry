@@ -55,3 +55,16 @@ export {
 // between) as well as by `apps/web` components. See the module's own doc for why it
 // moved here rather than staying `apps/web`-only.
 export { stripMentionSyntax } from './mentions.js';
+// LOR-1311: the tokenizer, the sentence splitter and the overlap measures Ask, the audit and the
+// read tools of `@canonry/tools` share, moved here from `packages/copilot`.
+export {
+	contentTokens,
+	fenceSafeSentences,
+	functionTokens,
+	jaccard,
+	locateSpan,
+	quotedSentenceFromChunk,
+	sharedWithQuestion,
+	splitIntoSentences,
+	tokenize
+} from './sentences.js';

@@ -25,6 +25,7 @@ import {
 	type QdrantClient
 } from '@canonry/vector';
 import { hashingEmbedder } from '@canonry/indexing';
+import { quotedSentenceFromChunk } from '@canonry/lang';
 import { MockLanguageModelV4 } from 'ai/test';
 import type { LanguageModel } from 'ai';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -36,8 +37,7 @@ import {
 	MAX_HISTORY_TURNS,
 	MAX_HISTORY_TURN_CHARS,
 	CARRIED_FORWARD_LIMIT,
-	mergeCarriedForwardOwnCanon,
-	quotedSentenceFromChunk
+	mergeCarriedForwardOwnCanon
 } from './ask.js';
 import type {
 	AskContext,
