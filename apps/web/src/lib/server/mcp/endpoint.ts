@@ -26,19 +26,22 @@ import {
 	originValidationResponse,
 	type AuthInfo
 } from '@modelcontextprotocol/server';
-import { mcpCallWindow, recordMcpCall, eq, universeAccessBySlug, type Db } from '@canonry/db';
+import { admitMcpCall, eq, finishMcpCall, universeAccessBySlug, type Db } from '@canonry/db';
 import { mcpOrigin, oauthClient, user as userTable, type McpCallOutcome } from '@canonry/db/schema';
 import { negotiateLocale } from '@canonry/lang';
 import {
 	ALL_TOOLS,
 	PROPOSE_TOOLS,
+	type AnyToolDefinition,
 	toolsForScopes,
 	type ToolContext,
 	type ToolRetrieval
 } from '@canonry/tools';
 import {
+	MCP_INTERNAL_MESSAGE,
 	McpRefusal,
 	registerMcpTools,
+	type McpCall,
 	type McpCallGate,
 	type McpToolResult
 } from '@canonry/tools/mcp';
@@ -151,11 +154,12 @@ export function createMcpEndpoint(
 				}
 			},
 			async () => {
-				const refusal = await calls.listUniverses();
-				if (refusal) return { content: [{ type: 'text', text: refusal }], isError: true };
 				const output = {
 					universes: principal.universes.map(({ slug, name, scopes }) => ({ slug, name, scopes }))
 				};
+				const answered = await calls.listUniverses();
+				if (answered !== null)
+					return { content: [{ type: 'text', text: answered }], isError: true };
 				return {
 					content: [{ type: 'text', text: JSON.stringify(output) }],
 					structuredContent: output
@@ -179,7 +183,11 @@ export function createMcpEndpoint(
 /**
  * The per-request half of the gate: everything one `tools/call` needs from the host, and the one
  * place that writes the usage row. One instance per request (a request is one JSON-RPC call), so
- * what it caches (the client's name, the user's locale) is read at most once and never outlives it.
+ * what it caches (the client's name) is read at most once and never outlives it.
+ *
+ * A call is admitted before anything else (`admitMcpCall`: the rate limit and the `in_flight` row,
+ * in one atomic step) and finished exactly once on every path after it, a refusal and a failure
+ * included, so a row never stays `in_flight` unless the process died.
  */
 class CallTracker {
 	private clientName: Promise<string | null> | undefined;
@@ -191,55 +199,55 @@ class CallTracker {
 		private readonly retrieval: (userId: string, universeId: string) => ToolRetrieval | null
 	) {}
 
-	/** Throws `McpRefusal` after recording it when the connection is over a limit. */
-	private async admit(tool: string, proposes: boolean, started: number): Promise<void> {
+	/** Throws `McpRefusal` when the connection is over a limit, and returns the admitted call's row
+	 * otherwise. A call turned away is logged and not recorded: a flood the limit refuses must not
+	 * grow the table the limit scans. */
+	private async admit(tool: string): Promise<string> {
 		const { windowSeconds, callsPerWindow, proposalsPerWindow } = this.limits;
-		const window = await mcpCallWindow(this.database(), {
+		const admission = await admitMcpCall(this.database(), {
 			userId: this.principal.user.id,
 			clientId: this.principal.clientId,
-			windowSeconds,
-			scopedTools: PROPOSE_TOOL_NAMES
+			clientName: await this.name(),
+			tool,
+			limits: {
+				windowSeconds,
+				callsPerWindow,
+				scopedPerWindow: proposalsPerWindow,
+				scopedTools: PROPOSE_TOOL_NAMES
+			}
 		});
-		let retryAfter: number | null = null;
-		let what = '';
-		if (window.total >= callsPerWindow) {
-			retryAfter = window.totalRetryAfter;
-			what = `${callsPerWindow} calls`;
-		} else if (proposes && window.scoped >= proposalsPerWindow) {
-			retryAfter = window.scopedRetryAfter;
-			what = `${proposalsPerWindow} proposals`;
-		}
-		if (what === '') return;
-		await this.record(tool, null, 'rate_limited', null, started);
-		const seconds = Math.max(1, Math.ceil(retryAfter ?? windowSeconds));
+		if (admission.admitted) return admission.id;
+		console.warn(
+			`mcp: rate limited user=${this.principal.user.id} client=${this.principal.clientId} ` +
+				`tool=${tool} limit=${admission.limit}`
+		);
+		const what =
+			admission.limit === 'calls' ? `${callsPerWindow} calls` : `${proposalsPerWindow} proposals`;
 		throw new McpRefusal(
 			`This connection is calling too fast: at most ${what} every ${windowSeconds} seconds. ` +
-				`Nothing was done. Wait ${seconds} seconds and try again.`
+				`Nothing was done. Wait ${admission.retryAfterSeconds} seconds and try again.`
 		);
 	}
 
-	/** A usage row. A failure to write it is logged and never reaches the caller: it must not turn a
-	 * call that already did its work (a proposal filed) into an error the client would retry. */
-	private async record(
-		tool: string,
+	/** Ends an admitted call. A failure to write is logged and never reaches the caller: it must not
+	 * turn a call that already did its work (a proposal filed) into an error the client would
+	 * retry. */
+	private async finish(
+		id: string,
+		started: number,
 		universeId: string | null,
-		outcome: McpCallOutcome,
-		errorCode: string | null,
-		started: number
+		outcome: Exclude<McpCallOutcome, 'in_flight'>,
+		errorCode: string | null
 	): Promise<void> {
 		try {
-			await recordMcpCall(this.database(), {
-				userId: this.principal.user.id,
-				clientId: this.principal.clientId,
-				clientName: await this.name(),
+			await finishMcpCall(this.database(), id, {
 				universeId,
-				tool,
 				outcome,
 				errorCode,
 				durationMs: performance.now() - started
 			});
 		} catch (error) {
-			console.error(`mcp: could not record a call of ${tool}`, error);
+			console.error('mcp: could not finish the record of a call', error);
 		}
 	}
 
@@ -254,27 +262,45 @@ class CallTracker {
 	}
 
 	/** `list_universes`: counted and recorded like any call, and refused the same way over a limit.
-	 * Returns the refusal's message, or null when the call may go on. */
+	 * Returns the text of an error to show the model, or null when the call may go on. Nothing but
+	 * a refusal's own words reaches the model: any other failure (a driver error can carry a
+	 * connection string) is logged and answered with the adapter's fixed sentence. */
 	async listUniverses(): Promise<string | null> {
 		const started = performance.now();
+		let id: string;
 		try {
-			await this.admit('list_universes', false, started);
+			id = await this.admit('list_universes');
 		} catch (error) {
 			if (error instanceof McpRefusal) return error.message;
-			throw error;
+			console.error('mcp: admitting list_universes failed', error);
+			return MCP_INTERNAL_MESSAGE;
 		}
-		await this.record('list_universes', null, 'ok', null, started);
+		await this.finish(id, started, null, 'ok', null);
 		return null;
 	}
 
 	readonly gate: McpCallGate = async (definition, universeArg) => {
 		const started = performance.now();
-		await this.admit(definition.name, definition.scope === 'canon:propose', started);
+		const id = await this.admit(definition.name);
+		try {
+			return await this.open(definition, universeArg, id, started);
+		} catch (error) {
+			// A refusal was finished where it was decided; anything else is a failure of ours.
+			if (!(error instanceof McpRefusal)) await this.finish(id, started, null, 'error', 'internal');
+			throw error;
+		}
+	};
 
+	private async open(
+		definition: AnyToolDefinition,
+		universeArg: string | undefined,
+		id: string,
+		started: number
+	): Promise<McpCall> {
 		const reach = this.principal.universes;
 		const named = universeArg ?? (reach.length === 1 ? reach[0]!.slug : undefined);
 		if (named === undefined) {
-			await this.record(definition.name, null, 'refused', 'universe_required', started);
+			await this.finish(id, started, null, 'refused', 'universe_required');
 			throw new McpRefusal(
 				`This connection reaches ${reach.length} worlds, so say which one this call is about with ` +
 					`the "universe" argument. Its slugs: ${reach.map((access) => access.slug).join(', ')}.`
@@ -286,7 +312,7 @@ class CallTracker {
 			access = requireUniverseScope(this.principal, named, definition.scope);
 		} catch (error) {
 			if (!(error instanceof McpAccessError)) throw error;
-			await this.record(definition.name, null, 'refused', error.code, started);
+			await this.finish(id, started, null, 'refused', error.code);
 			throw new McpRefusal(
 				`${error.message} Call list_universes to see the worlds this connection reaches and what it may do in each.`
 			);
@@ -303,7 +329,7 @@ class CallTracker {
 			this.principal.user.id
 		);
 		if (!membership) {
-			await this.record(definition.name, null, 'refused', 'universe_not_granted', started);
+			await this.finish(id, started, null, 'refused', 'universe_not_granted');
 			throw new McpRefusal('That universe is not connected to this assistant.');
 		}
 
@@ -325,13 +351,13 @@ class CallTracker {
 			ctx,
 			done: (result: McpToolResult) => {
 				const [outcome, code] = outcomeOf(result);
-				return this.record(definition.name, membership.universe.id, outcome, code, started);
+				return this.finish(id, started, membership.universe.id, outcome, code);
 			}
 		};
-	};
+	}
 }
 
-function outcomeOf(result: McpToolResult): [McpCallOutcome, string | null] {
+function outcomeOf(result: McpToolResult): [Exclude<McpCallOutcome, 'in_flight'>, string | null] {
 	switch (result.kind) {
 		case 'ok':
 			return ['ok', null];

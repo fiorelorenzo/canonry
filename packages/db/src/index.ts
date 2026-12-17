@@ -566,8 +566,9 @@ export {
 	type ConnectedAssistant
 } from './queries/mcp-grants.js';
 export {
-	recordMcpCall,
-	mcpCallWindow,
-	type McpCallRecord,
-	type McpCallWindow
+	admitMcpCall,
+	finishMcpCall,
+	type McpAdmission,
+	type McpAdmitted,
+	type McpCallLimits
 } from './queries/mcp-calls.js';

@@ -88,10 +88,21 @@ describe('migrating a database that holds a connected assistant to the MCP usage
 				 values ('mig-gm', 'https://assistant.test/client.json', 'Assistant', $1, 'get_entry', $2::mcp_call_outcome, 12)`,
 				[universeId, outcome]
 			);
-		for (const outcome of ['ok', 'tool_error', 'refused', 'rate_limited', 'error']) {
+		for (const outcome of ['in_flight', 'ok', 'tool_error', 'refused', 'error']) {
 			await insert(outcome);
 		}
+		await expect(insert('rate_limited')).rejects.toThrow(/mcp_call_outcome/);
 		await expect(insert('maybe')).rejects.toThrow(/mcp_call_outcome/);
+
+		// A call admitted with nothing said about it is in flight, and has taken no time yet.
+		await raw.unsafe(
+			`insert into mcp_call (user_id, client_id, tool) values ('mig-gm', 'https://assistant.test/client.json', 'get_entry')`
+		);
+		const [fresh] = await raw.unsafe<{ outcome: string; duration_ms: number }[]>(
+			`select outcome::text as outcome, duration_ms from mcp_call where universe_id is null`
+		);
+		expect(fresh).toEqual({ outcome: 'in_flight', duration_ms: 0 });
+		await raw.unsafe(`delete from mcp_call where universe_id is null`);
 
 		// Deleting the world and then the person leaves the history, unlinked.
 		await raw.unsafe(`delete from universe where id = $1`, [universeId]);

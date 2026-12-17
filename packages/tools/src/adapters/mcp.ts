@@ -92,7 +92,7 @@ function failure(message: string): CallToolResult {
 
 /** What a model is told when a tool failed in a way that is Canonry's, not its own to fix. The
  * detail is in the server log; a message built from a thrown error could carry canon text. */
-const INTERNAL_MESSAGE = 'Canonry could not complete this call. Try again later.';
+export const MCP_INTERNAL_MESSAGE = 'Canonry could not complete this call. Try again later.';
 
 /** Registers `definitions` on `server`, each behind `gate`. */
 export function registerMcpTools(
@@ -118,7 +118,7 @@ export function registerMcpTools(
 				} catch (error) {
 					if (error instanceof McpRefusal) return failure(error.message);
 					console.error(`mcp: the gate failed for ${definition.name}`, error);
-					return failure(INTERNAL_MESSAGE);
+					return failure(MCP_INTERNAL_MESSAGE);
 				}
 
 				let result: CallToolResult;
@@ -133,7 +133,7 @@ export function registerMcpTools(
 						outcome = { kind: 'tool_error', code: error.code };
 					} else {
 						console.error(`mcp: ${definition.name} failed`, error);
-						result = failure(INTERNAL_MESSAGE);
+						result = failure(MCP_INTERNAL_MESSAGE);
 						outcome = { kind: 'error' };
 					}
 				}

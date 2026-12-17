@@ -19,8 +19,9 @@ import {
 	createDb,
 	createEntity,
 	eq,
-	mcpCallWindow,
+	inArray,
 	replaceMcpGrants,
+	sql,
 	type Db
 } from '@canonry/db';
 import {
@@ -34,8 +35,9 @@ import {
 } from '@canonry/db/schema';
 import { createAuth, type Auth } from '#lib/server/auth.ts';
 import { env } from '#lib/server/runtime-env.ts';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { mcpResource, type McpRateLimits } from './config.js';
+import { MCP_INTERNAL_MESSAGE } from '@canonry/tools/mcp';
 import { createMcpEndpoint } from './endpoint.js';
 
 const ORIGIN = 'https://canonry.test';
@@ -56,10 +58,22 @@ interface Gm {
 
 describe('the /mcp endpoint (LOR-1315)', () => {
 	let db: Db;
+	/** One connection of its own, because a session-scoped advisory lock on a pool means nothing. */
+	let lockDb: Db;
 	let auth: Auth;
 	const open: Client[] = [];
+	/** Everything this file creates, deleted in `afterAll`: `canon-save.test.ts`'s backfill sweeps
+	 * act on every universe in the shared database, and entity-bearing universes left behind by
+	 * this file are work for them to drain. */
+	const createdUsers: string[] = [];
 
 	beforeAll(async () => {
+		// The `model_config` lock the other files that touch backfills take (`canon-save.test.ts`,
+		// `import-similarity.test.ts`): while this file holds it `canon-save.test.ts` is not in the
+		// middle of a model swap, and the other way round. 120s because `canon-save.test.ts` holds
+		// it for about 13.5s of its run and a hook that waits past the timeout fails the file.
+		lockDb = createDb(env.DATABASE_URL ?? '', { max: 1 });
+		await lockDb.execute(sql`select pg_advisory_lock(hashtext('model_config'), 0)`);
 		db = createDb(env.DATABASE_URL ?? '', { max: 4 });
 		auth = createAuth({
 			baseURL: ORIGIN,
@@ -76,20 +90,30 @@ describe('the /mcp endpoint (LOR-1315)', () => {
 				clientDiscoveryId: 'cimd'
 			})
 			.onConflictDoNothing();
-	});
+	}, 120_000);
 
 	afterEach(async () => {
 		await Promise.all(open.splice(0).map((client) => client.close()));
 	});
 
 	afterAll(async () => {
+		// Rows that point at the users first (`mcp_call` unlinks rather than cascades), then the
+		// worlds (their entries, proposals and grants cascade), then the people and the client.
+		if (createdUsers.length > 0) {
+			await db.delete(mcpCall).where(inArray(mcpCall.userId, createdUsers));
+			await db.delete(universe).where(inArray(universe.ownerUserId, createdUsers));
+			await db.delete(userTable).where(inArray(userTable.id, createdUsers));
+		}
+		await db.delete(oauthClient).where(eq(oauthClient.clientId, CLIENT_ID));
 		await closeDb(db);
+		await lockDb.execute(sql`select pg_advisory_unlock(hashtext('model_config'), 0)`);
+		await closeDb(lockDb);
 	});
 
-	function endpoint(limits: McpRateLimits = LIMITS) {
+	function endpoint(limits: McpRateLimits = LIMITS, database: Db = db) {
 		return createMcpEndpoint({
 			auth,
-			db,
+			db: database,
 			resource: RESOURCE,
 			origin: ORIGIN,
 			limits,
@@ -104,6 +128,7 @@ describe('the /mcp endpoint (LOR-1315)', () => {
 		// signs in, and hashing a password for each of two dozen users would only add CPU to a suite
 		// whose timing-sensitive neighbours run beside it.
 		const userId = randomUUID();
+		createdUsers.push(userId);
 		await db
 			.insert(userTable)
 			.values({ id: userId, name: 'A Game Master', email: `gm-${userId}@canonry.invalid` });
@@ -509,19 +534,12 @@ describe('the /mcp endpoint (LOR-1315)', () => {
 			// Asking again does not extend the lockout: the refused call was not counted.
 			const again = await client.callTool({ name: 'list_entries', arguments: {} });
 			expect(again.isError).toBe(true);
-			expect(await usage(who.userId)).toHaveLength(5);
-			// Only the three that were served are in the window: counting the refused ones would keep a
-			// client that was told to back off locked out for as long as it kept trying.
-			const window = await mcpCallWindow(db, {
-				userId: who.userId,
-				clientId: CLIENT_ID,
-				windowSeconds: 60,
-				scopedTools: []
-			});
-			expect(window.total).toBe(3);
-			expect(
-				(await usage(who.userId)).filter((row) => row.outcome === 'rate_limited')
-			).toHaveLength(2);
+			// A call the limit turns away writes no row: a flood the limiter refuses must not grow the
+			// table it scans, and the three that were served are all it holds.
+			const rows = await usage(who.userId);
+			expect(rows.map((row) => [row.tool, row.outcome])).toEqual(
+				Array.from({ length: 3 }, () => ['list_entries', 'ok'])
+			);
 		});
 
 		it('holds across a restart, because the count is the usage record and not memory', async () => {
@@ -592,6 +610,104 @@ describe('the /mcp endpoint (LOR-1315)', () => {
 			expect((await mine.callTool({ name: 'list_entries', arguments: {} })).isError).toBeFalsy();
 			// Somebody else’s connection is untouched.
 			expect((await propose(theirs, 'Their Place')).isError).toBeFalsy();
+		});
+
+		it('holds exactly under a burst of parallel calls: only the budget’s worth is served', async () => {
+			const who = await gm();
+			const budget: McpRateLimits = {
+				windowSeconds: 60,
+				callsPerWindow: 100,
+				proposalsPerWindow: 20
+			};
+			const client = await clientFor(
+				await connect(who, {
+					universes: [who.first.id],
+					scopes: ['canon:read', 'canon:propose']
+				}),
+				endpoint(budget)
+			);
+			const results = await Promise.all(
+				Array.from({ length: 100 }, (_, i) =>
+					client.callTool({
+						name: 'propose_entry',
+						arguments: {
+							name: `Burst Place ${i}`,
+							kind: 'place',
+							body: 'A place.',
+							summary: 'Seen in a session.',
+							evidence: [
+								{ type: 'source', source: 'Notes', quote: 'They went to the place at dawn.' }
+							]
+						}
+					})
+				)
+			);
+			expect(results.filter((result) => !result.isError)).toHaveLength(20);
+			expect(
+				results
+					.filter((result) => result.isError)
+					.every((result) => /Wait \d+ seconds/.test(text(result)))
+			).toBe(true);
+			// The proposals that landed are the ones the budget allowed, and the table holds exactly
+			// those calls: the 80 turned away wrote nothing.
+			expect(
+				await db
+					.select({ id: proposal.id })
+					.from(proposal)
+					.where(eq(proposal.universeId, who.first.id))
+			).toHaveLength(20);
+			const rows = await usage(who.userId);
+			expect(rows).toHaveLength(20);
+			expect(rows.every((row) => row.outcome === 'ok')).toBe(true);
+		}, 60_000);
+
+		it('counts calls that are still running, so a burst of reads is held to the budget too', async () => {
+			const who = await gm();
+			const client = await clientFor(
+				await connect(who, { universes: [who.first.id], scopes: ['canon:read'] }),
+				endpoint({ windowSeconds: 60, callsPerWindow: 10, proposalsPerWindow: 5 })
+			);
+			const results = await Promise.all(
+				Array.from({ length: 40 }, () => client.callTool({ name: 'list_entries', arguments: {} }))
+			);
+			expect(results.filter((result) => !result.isError)).toHaveLength(10);
+			expect(await usage(who.userId)).toHaveLength(10);
+		}, 60_000);
+	});
+
+	describe('when Canonry itself fails', () => {
+		it('shows the model one fixed sentence and none of what the driver said, on every tool', async () => {
+			const who = await gm();
+			const token = await connect(who, {
+				universes: [who.first.id],
+				scopes: ['canon:read']
+			});
+			// Reads work (the token is verified, the grants read); admitting a call does not.
+			const broken = new Proxy(db, {
+				get(target, prop) {
+					if (prop === 'transaction') {
+						return () => {
+							throw new Error('password authentication failed for user "canonry" at 10.0.0.7');
+						};
+					}
+					return Reflect.get(target, prop, target);
+				}
+			});
+			const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+			try {
+				const client = await clientFor(token, endpoint(LIMITS, broken));
+				for (const name of ['list_entries', 'list_universes']) {
+					const result = await client.callTool({ name, arguments: {} });
+					expect(result.isError, name).toBe(true);
+					expect(text(result), name).toBe(MCP_INTERNAL_MESSAGE);
+				}
+				// What went wrong is in the server log, which the model never reads.
+				expect(JSON.stringify(logged.mock.calls.map((call) => String(call[1])))).toContain(
+					'password authentication failed'
+				);
+			} finally {
+				logged.mockRestore();
+			}
 		});
 	});
 

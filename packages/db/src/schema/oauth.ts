@@ -285,8 +285,11 @@ export const mcpGrant = pgTable(
 
 // LOR-1315: one row per tool call an assistant makes over `/mcp`: who, which client, which tool,
 // which universe, how long, how it ended. It serves two readers. The per-connection rate limit
-// counts the rows of the last minute (`mcpCallWindow`), so the limit lives in the database and
-// holds across a restart or a second replica, which a counter in memory would not. And usage
+// counts the rows of the last minute (`admitMcpCall`), so the limit lives in the database and
+// holds across a restart or a second replica, which a counter in memory would not. A call's row
+// is written when it is admitted (outcome `in_flight`) and finished when it ends, so a burst of
+// parallel calls is counted as it arrives. A call the limit turns away writes nothing, so a flood
+// cannot grow the table the limiter reads. And usage
 // ("what do connected assistants do, and in which world") is one indexed read, as `model_call`
 // is for Canonry's own models; this is not `model_call` because there is no provider, model or
 // price here: the generation happens in the GM's assistant, on the GM's own terms (design,
@@ -312,9 +315,9 @@ export const mcpCall = pgTable(
 		clientName: text('client_name'),
 		universeId: uuid('universe_id').references(() => universe.id, { onDelete: 'set null' }),
 		tool: text('tool').notNull(),
-		outcome: mcpCallOutcomeEnum('outcome').notNull(),
+		outcome: mcpCallOutcomeEnum('outcome').notNull().default('in_flight'),
 		errorCode: text('error_code'),
-		durationMs: integer('duration_ms').notNull(),
+		durationMs: integer('duration_ms').notNull().default(0),
 		createdAt: tz('created_at').notNull().defaultNow()
 	},
 	(t) => [

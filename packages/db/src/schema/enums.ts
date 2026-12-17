@@ -317,16 +317,18 @@ export type AskDetailLevel = (typeof askDetailLevelEnum.enumValues)[number];
 export const keptAnswerSourceKindEnum = pgEnum('kept_answer_source_kind', ['own_canon', 'indexed']);
 export type KeptAnswerSourceKind = (typeof keptAnswerSourceKindEnum.enumValues)[number];
 
-// LOR-1315: how one `tools/call` over MCP ended, for `mcp_call`. `ok`: the tool answered.
-// `tool_error`: the tool refused or could not answer and said why (`error_code` carries which:
-// `not_found`, `forbidden`, `invalid_input`). `refused`: the endpoint did not let the call reach
-// a tool (a universe or scope the assistant was not handed, or none named when several were).
-// `rate_limited`: over the per-connection limit. `error`: something threw that should not have.
+// LOR-1315: how one `tools/call` over MCP ended, for `mcp_call`. `in_flight`: admitted and not
+// finished, which is how a call counts against the rate limit while it runs (and what a row stays
+// at if the process died under it). `ok`: the tool answered. `tool_error`: the tool refused or
+// could not answer and said why (`error_code` carries which: `not_found`, `forbidden`,
+// `invalid_input`). `refused`: the endpoint did not let the call reach a tool (a universe or scope
+// the assistant was not handed, or none named when several were). `error`: something threw that
+// should not have. A call the rate limit turned away has no row at all.
 export const mcpCallOutcomeEnum = pgEnum('mcp_call_outcome', [
+	'in_flight',
 	'ok',
 	'tool_error',
 	'refused',
-	'rate_limited',
 	'error'
 ]);
 export type McpCallOutcome = (typeof mcpCallOutcomeEnum.enumValues)[number];
