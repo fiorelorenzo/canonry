@@ -26,14 +26,20 @@ CREATE FUNCTION public.claim_drop_derived_dependents() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
 BEGIN
-	DELETE FROM claim
-	WHERE source_kind = 'derived'
-		AND id IN (SELECT claim_id FROM claim_premise WHERE premise_id = OLD.id);
-	RETURN OLD;
+	-- A premise row goes when its derived claim goes, when the claim is rewritten onto other
+	-- premises (the premise claim still exists: nothing to do), or when the premise claim itself
+	-- was deleted, by anything, a cascade of an entry or of a universe included: then the derived
+	-- claim goes too, and its own dependents the same way. An AFTER trigger on the premise row and
+	-- not a BEFORE trigger on the claim, because a BEFORE trigger that deletes other claims fails
+	-- when the same statement is deleting them ("tuple to be updated was already modified").
+	IF NOT EXISTS (SELECT 1 FROM claim WHERE id = OLD.premise_id) THEN
+		DELETE FROM claim WHERE id = OLD.claim_id AND source_kind = 'derived';
+	END IF;
+	RETURN NULL;
 END;
 $$;
 --> statement-breakpoint
-CREATE TRIGGER claim_drop_derived_dependents_trigger BEFORE DELETE ON public.claim FOR EACH ROW EXECUTE FUNCTION public.claim_drop_derived_dependents();
+CREATE TRIGGER claim_drop_derived_dependents_trigger AFTER DELETE ON public.claim_premise FOR EACH ROW EXECUTE FUNCTION public.claim_drop_derived_dependents();
 --> statement-breakpoint
 CREATE FUNCTION public.claim_derived_follows_premises() RETURNS trigger
     LANGUAGE plpgsql

@@ -61,6 +61,25 @@ function* batches<T>(list: readonly T[]): Generator<T[]> {
 }
 
 /**
+ * The one lock that orders every writer of claims between entries, taken first. A writer that
+ * will add, move or delete a claim, or change a predicate's rules, calls this before its first
+ * write and then `refreshDerivedClaims`, which takes it again at no cost: the lock is held to the
+ * end of the outermost transaction, so a second writer waits here, holding nothing, instead of
+ * waiting inside `refreshDerivedClaims` while holding the row locks of its own claim writes
+ * (which a refresh that is writing derived premises over the same claim would then be waiting
+ * for: that is a deadlock, reproduced in `derived-claims-concurrency.test.ts`).
+ *
+ * Lock order, everywhere: the derivation lock first, then the session-ordinal lock
+ * (`entity_session_ordinal`, `claim_interval_lock`, LOR-1234), which a claim with an interval
+ * takes inside its own insert. Nothing takes them the other way round.
+ */
+export async function lockDerivation(db: Pick<Db, 'execute'>, universeId: string): Promise<void> {
+	await db.execute(
+		sql`select pg_advisory_xact_lock(hashtextextended(${'canonry:derive:' + universeId}::text, 0))`
+	);
+}
+
+/**
  * Brings the derived claims around `entityIds` (or, without them, in the whole universe) to what
  * the rules derive from the claims there now. Incremental by region: the connected part of the
  * claim graph that touches an entry a save changed is derived again from its stated claims, in a
@@ -82,10 +101,9 @@ export async function refreshDerivedClaims(
 	}
 	return db.transaction(async (tx) => {
 		// One writer per universe at a time. Held to the end of the outermost transaction, so a
-		// second save derives from the claims the first one committed.
-		await tx.execute(
-			sql`select pg_advisory_xact_lock(hashtextextended(${'canonry:derive:' + universeId}::text, 0))`
-		);
+		// second save derives from the claims the first one committed. A caller that wrote claims
+		// has taken it before its first write (`lockDerivation`); this is for the one that did not.
+		await lockDerivation(tx, universeId);
 
 		const predicateRows = await tx
 			.select()

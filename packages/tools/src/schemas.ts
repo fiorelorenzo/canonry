@@ -26,7 +26,8 @@ export const CLAIM_SOURCE_KINDS = [
  * - `sourceKind` says what made it (`gm`: asserted in the interface; `reading`: the machine's
  *   reading of a sentence the GM wrote; `proposal` and `import`: an accepted proposal; `derived`:
  *   a rule produced it from other claims, and the claim's `chain` says which; `session` is reserved:
- *   nothing writes it yet).
+ *   nothing writes it yet). A `derived` claim has `authorKind: "human"` only because a model did not
+ *   write it: `human` with `sourceKind: "derived"` means the rule engine, not a person.
  * - `entry` and `excerpt` are set together, or both null: the entry whose text the claim was read
  *   from and the sentence itself, with `[[mention]]` syntax removed. A claim the GM asserted has no
  *   sentence, and an accepted proposal's evidence is on the proposal (`proposalId`).

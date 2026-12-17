@@ -124,17 +124,20 @@ function deriveFamily(
 	const region = regionOf(ruled, input.entityIds);
 
 	const known = new Map<string, Fact[]>(); // predicate|subject|object
-	const endingAt = new Map<string, Fact[]>(); // predicate|object: every fact, for the left side of a chain
-	const baseFrom = new Map<string, Fact[]>(); // predicate|subject: base facts, the last edge of a chain
-	const queue: Fact[] = [];
+	// What has been worked off, for the two sides of a chain. A fact joins the ones worked off before
+	// it, so a pair is joined once, when the later of the two is reached, at the depth that gives it.
+	const endingAt = new Map<string, Fact[]>(); // predicate|object: every fact, the left side
+	const baseFrom = new Map<string, Fact[]>(); // predicate|subject: base facts, the last edge
+	// Facts by depth, worked off shallowest first: a claim is then first derived by its shortest
+	// chain, so the depth bound never hides a pair a shorter route connects. A fact derived from one
+	// at depth d is deeper than d, so a level is complete when it is reached.
+	const levels: Fact[][] = [];
 	const derived: Fact[] = [];
 	let truncated: DeriveResult['truncated'] = null;
 
 	const register = (fact: Fact): void => {
 		push(known, `${fact.predicateId}|${fact.subjectId}|${fact.objectId}`, fact);
-		push(endingAt, `${fact.predicateId}|${fact.objectId}`, fact);
-		if (fact.rule !== 'transitive') push(baseFrom, `${fact.predicateId}|${fact.subjectId}`, fact);
-		queue.push(fact);
+		(levels[fact.depth] ??= []).push(fact);
 	};
 
 	for (const claim of [...ruled].sort(byId)) {
@@ -211,49 +214,52 @@ function deriveFamily(
 		register(fact);
 	};
 
-	for (let next = 0; next < queue.length; next++) {
-		const fact = queue[next]!;
-		const predicate = predicates.get(fact.predicateId);
-		if (!predicate) continue;
+	for (let depth = 0; depth < levels.length; depth++) {
+		for (const fact of levels[depth] ?? []) {
+			const predicate = predicates.get(fact.predicateId);
+			if (!predicate) continue;
 
-		const partnerId = predicate.symmetric ? predicate.id : predicate.inverseOf;
-		if (partnerId !== null && predicates.has(partnerId)) {
-			consider(
-				partnerId,
-				fact.objectId,
-				fact.subjectId,
-				fact,
-				predicate.symmetric ? 'symmetric' : 'inverse',
-				[fact]
-			);
-		}
-
-		if (predicate.transitive) {
-			// This fact as the left part of a chain, followed by a base edge out of its object.
-			for (const edge of baseFrom.get(`${fact.predicateId}|${fact.objectId}`) ?? []) {
+			const partnerId = predicate.symmetric ? predicate.id : predicate.inverseOf;
+			if (partnerId !== null && predicates.has(partnerId)) {
 				consider(
-					fact.predicateId,
+					partnerId,
+					fact.objectId,
 					fact.subjectId,
-					edge.objectId,
-					intersect(fact, edge),
-					'transitive',
-					[fact, edge]
+					fact,
+					predicate.symmetric ? 'symmetric' : 'inverse',
+					[fact]
 				);
 			}
-			// ... and, when it is itself a base edge, as the last one after anything that ends at its
-			// subject.
-			if (fact.rule !== 'transitive') {
-				for (const left of endingAt.get(`${fact.predicateId}|${fact.subjectId}`) ?? []) {
+
+			if (predicate.transitive) {
+				// This fact as the left part of a chain, followed by a base edge out of its object.
+				for (const edge of baseFrom.get(`${fact.predicateId}|${fact.objectId}`) ?? []) {
 					consider(
 						fact.predicateId,
-						left.subjectId,
-						fact.objectId,
-						intersect(left, fact),
+						fact.subjectId,
+						edge.objectId,
+						intersect(fact, edge),
 						'transitive',
-						[left, fact]
+						[fact, edge]
 					);
 				}
+				// ... and, when it is itself a base edge, as the last one after anything that ends at its
+				// subject.
+				if (fact.rule !== 'transitive') {
+					for (const left of endingAt.get(`${fact.predicateId}|${fact.subjectId}`) ?? []) {
+						consider(
+							fact.predicateId,
+							left.subjectId,
+							fact.objectId,
+							intersect(left, fact),
+							'transitive',
+							[left, fact]
+						);
+					}
+				}
 			}
+			push(endingAt, `${fact.predicateId}|${fact.objectId}`, fact);
+			if (fact.rule !== 'transitive') push(baseFrom, `${fact.predicateId}|${fact.subjectId}`, fact);
 		}
 	}
 
@@ -267,7 +273,7 @@ function deriveFamily(
 	let scope: Set<string> | null = null;
 	if (input.entityIds !== undefined) {
 		const reaching = new Map<string, string[]>();
-		for (const fact of queue) push(reaching, fact.objectId, fact.subjectId);
+		for (const fact of levels.flat()) push(reaching, fact.objectId, fact.subjectId);
 		scope = new Set<string>();
 		const stack = [...input.entityIds];
 		while (stack.length > 0) {

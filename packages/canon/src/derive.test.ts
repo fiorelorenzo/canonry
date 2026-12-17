@@ -225,6 +225,55 @@ describe('transitive', () => {
 	});
 });
 
+describe('depth', () => {
+	it('derives every pair by its shortest chain, whatever order the claims were written in', () => {
+		const names = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+		for (let seed = 1; seed <= 100; seed++) {
+			let state = seed * 7919;
+			const next = (n: number) => {
+				state = (state * 1103515245 + 12345) % 2147483648;
+				return state % n;
+			};
+			const edges = new Map<string, string>();
+			for (let i = 0; i < 12; i++) {
+				const from = names[next(names.length)]!;
+				const to = names[next(names.length)]!;
+				if (from !== to) edges.set(`${from}>${to}`, to);
+			}
+			const claims = [...edges.keys()].map((key) => {
+				const [from, to] = key.split('>') as [string, string];
+				KIND_OF[from] = 'place';
+				KIND_OF[to] = 'place';
+				return claim('part_of', from, to);
+			});
+			const out = new Map<string, string[]>();
+			for (const key of edges.keys()) {
+				const [from, to] = key.split('>') as [string, string];
+				(out.get(from) ?? out.set(from, []).get(from)!).push(to);
+			}
+			// the fewest edges from each entry to each other, breadth first
+			const shortest = new Map<string, number>();
+			for (const start of names) {
+				const seen = new Map([[start, 0]]);
+				for (const [node, dist] of seen) {
+					for (const to of out.get(node) ?? []) if (!seen.has(to)) seen.set(to, dist + 1);
+				}
+				for (const [node, dist] of seen) shortest.set(`${start}>${node}`, dist);
+			}
+			const { claims: derived } = run(claims, [PART_OF]);
+			for (const d of derived) {
+				expect(d.depth, `${d.subjectId}>${d.objectId} seed ${seed}`).toBe(
+					shortest.get(`${d.subjectId}>${d.objectId}`)! - 1
+				);
+			}
+			const wanted = [...shortest].filter(
+				([key, dist]) => dist >= 2 && !edges.has(key) && key.split('>')[0] !== key.split('>')[1]
+			);
+			expect(derived.length, `seed ${seed}`).toBe(wanted.length);
+		}
+	});
+});
+
 describe('intervals', () => {
 	it('holds only where every premise does: the intersection', () => {
 		const { claims } = run(

@@ -13,7 +13,7 @@ import { detectLanguage, type EntityAlias } from '@canonry/lang';
 import { closeDb, createDb, type Db } from './client.js';
 import { revealClaimLive, revealEntityLive } from './queries/players.js';
 import { putArtifact } from './queries/warm.js';
-import { refreshDerivedClaims } from './queries/derived-claims.js';
+import { lockDerivation, refreshDerivedClaims } from './queries/derived-claims.js';
 import { upsertUniverseNarrationStyle } from './queries/narration.js';
 import { entity } from './schema/entity.js';
 import { SHIPPED_ENTITY_KIND_ID, type ShippedEntityKind } from './schema/entity-kind.js';
@@ -363,30 +363,33 @@ export async function seedFixture(
 	if (!statementId) throw new Error('the shipped statement predicate is missing: migrate first');
 
 	const relationIdByKey = new Map<string, string>();
-	for (const [from, label, to] of RELATIONS) {
-		const typeId = typeByLabel.get(label);
-		const fromId = bySlug.get(from);
-		const toId = bySlug.get(to);
-		if (!typeId || !fromId || !toId)
-			throw new Error(`fixture relation ${from} ${label} ${to} does not resolve`);
-		const [row] = await db
-			.insert(claim)
-			.values({
-				universeId: world.id,
-				predicateId: typeId,
-				subjectEntityId: fromId,
-				objectEntityId: toId,
-				sourceKind: 'gm',
-				authorKind: 'human'
-			})
-			.returning({ id: claim.id });
-		if (!row) throw new Error(`fixture relation ${from} ${label} ${to} insert returned no row`);
-		relationIdByKey.set(`${from}|${label}|${to}`, row.id);
-	}
-	// LOR-1236: the claims above are written straight into the table, past the writers that derive,
-	// so the world is derived once here (the shipped catalogue has transitive `part of` and
-	// symmetric `ally of`).
-	await refreshDerivedClaims(db, world.id);
+	await db.transaction(async (tx) => {
+		await lockDerivation(tx, world.id);
+		for (const [from, label, to] of RELATIONS) {
+			const typeId = typeByLabel.get(label);
+			const fromId = bySlug.get(from);
+			const toId = bySlug.get(to);
+			if (!typeId || !fromId || !toId)
+				throw new Error(`fixture relation ${from} ${label} ${to} does not resolve`);
+			const [row] = await tx
+				.insert(claim)
+				.values({
+					universeId: world.id,
+					predicateId: typeId,
+					subjectEntityId: fromId,
+					objectEntityId: toId,
+					sourceKind: 'gm',
+					authorKind: 'human'
+				})
+				.returning({ id: claim.id });
+			if (!row) throw new Error(`fixture relation ${from} ${label} ${to} insert returned no row`);
+			relationIdByKey.set(`${from}|${label}|${to}`, row.id);
+		}
+		// LOR-1236: the claims above are written straight into the table, past the writers that derive,
+		// so the world is derived once here (the shipped catalogue has transitive `part of` and
+		// symmetric `ally of`).
+		await refreshDerivedClaims(tx, world.id);
+	});
 
 	// Two revisions on Aldric Vane: the human edit that triggers propagation in every
 	// artifact, and one accepted AI proposal before it, so the history view has both

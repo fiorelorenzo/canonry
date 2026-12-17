@@ -35,6 +35,7 @@ export {
 export { relationsFor, type RelationView } from './queries/relations.js';
 export {
 	refreshDerivedClaims,
+	lockDerivation,
 	claimEndpoints,
 	entityNeighbourIds,
 	derivationChains,

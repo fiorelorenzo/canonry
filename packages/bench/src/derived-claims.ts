@@ -15,7 +15,8 @@
  *
  *   DATABASE_URL=postgres://.../canonry_w1236_demo pnpm --filter @canonry/bench derived-claims -- --saves 400
  *
- * It writes into universes of its own and refuses a database that does not look local.
+ * It writes into universes of its own, drops them when it ends, and refuses a database that does
+ * not look local.
  */
 import { randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
@@ -70,6 +71,9 @@ function rng(seed: number): () => number {
 	};
 }
 
+/** What the run created, dropped when it ends: a universe takes its entries and claims with it. */
+const created: Array<{ universeId: string; ownerId: string }> = [];
+
 async function newUniverse(db: Db, name: string): Promise<string> {
 	const ownerId = `bench-${randomUUID().slice(0, 8)}`;
 	await db.insert(user).values({
@@ -87,6 +91,7 @@ async function newUniverse(db: Db, name: string): Promise<string> {
 			kind: 'homebrew'
 		})
 		.returning({ id: universe.id });
+	created.push({ universeId: row!.id, ownerId });
 	return row!.id;
 }
 
@@ -266,6 +271,10 @@ async function main(): Promise<void> {
 		if (!onlyGrown) await sampleWorld(db, saves, window);
 		if (!process.argv.includes('--sample-only')) await grownWorld(db, saves, window, grown);
 	} finally {
+		for (const { universeId, ownerId } of created) {
+			await db.delete(universe).where(eq(universe.id, universeId));
+			await db.delete(user).where(eq(user.id, ownerId));
+		}
 		await closeDb(db);
 	}
 }

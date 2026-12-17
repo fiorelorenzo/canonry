@@ -10,7 +10,7 @@ import type { AuthorKind, ClaimSourceKind, ClaimStatus } from '../schema/enums.j
 import { relationType } from '../schema/relation.js';
 import { revision } from '../schema/revision.js';
 import { existingSessionOrdinals } from './sessions.js';
-import { claimEndpoints, refreshDerivedClaims } from './derived-claims.js';
+import { claimEndpoints, lockDerivation, refreshDerivedClaims } from './derived-claims.js';
 
 /** A `where` fragment, the SQL twin of `claimHoldsAt` (`schema/claim-interval.ts`): the claim
  * holds at `session`, both ends inclusive and an open end holding for ever. With no session
@@ -258,6 +258,7 @@ export async function setClaimInterval(
 	if (missing.length > 0) throw new ClaimIntervalSessionError([...new Set(missing)]);
 	try {
 		await db.transaction(async (tx) => {
+			await lockDerivation(tx, universeId);
 			const derived = await tx
 				.select({ id: claim.id })
 				.from(claim)

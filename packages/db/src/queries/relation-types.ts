@@ -30,7 +30,7 @@ import { widenPredicateEnds } from '../schema/predicate.js';
 import { claim } from '../schema/claim.js';
 import { entity } from '../schema/entity.js';
 import { relationType, relationTypeLabel } from '../schema/relation.js';
-import { refreshDerivedClaims } from './derived-claims.js';
+import { lockDerivation, refreshDerivedClaims } from './derived-claims.js';
 
 export type RelationTypeRow = typeof relationType.$inferSelect;
 
@@ -223,6 +223,7 @@ export async function widenRelationType(
 	input: WidenRelationTypeInput
 ): Promise<RelationTypeRow> {
 	return db.transaction(async (tx) => {
+		await lockDerivation(tx, universeId);
 		const [existing] = await tx
 			.select()
 			.from(relationType)
@@ -248,7 +249,7 @@ export class RelationTypeLiteralRangeError extends Error {
  * that stops reading as each other's inverse. Both rows are written in the caller's transaction,
  * and the pair is judged once, at its end. The caller has locked `current`. */
 export async function widenWithPartner(
-	tx: Pick<Db, 'select' | 'update' | 'transaction'>,
+	tx: Pick<Db, 'select' | 'update' | 'transaction' | 'execute'>,
 	current: RelationTypeRow,
 	addFrom: readonly EntityKindKey[],
 	addTo: readonly EntityKindKey[]
@@ -256,6 +257,7 @@ export async function widenWithPartner(
 	if (current.objectKind === 'literal' && addTo.length > 0) {
 		throw new RelationTypeLiteralRangeError(current.id);
 	}
+	if (current.universeId !== null) await lockDerivation(tx, current.universeId);
 	const widened = widenPredicateEnds(current, addFrom, addTo);
 	const [updated] = await tx
 		.update(relationType)
@@ -426,6 +428,7 @@ export async function mergeRelationTypes(
 		throw new Error('mergeRelationTypes: fromTypeId and intoTypeId must differ');
 	}
 	return db.transaction(async (tx) => {
+		await lockDerivation(tx, universeId);
 		const [fromType] = await tx
 			.select()
 			.from(relationType)

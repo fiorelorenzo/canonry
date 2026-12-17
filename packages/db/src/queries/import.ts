@@ -34,6 +34,7 @@ import type { EntityKindKey } from '../schema/entity-kind.js';
 import { validatePredicate } from '../schema/predicate.js';
 import { relationType } from '../schema/relation.js';
 import { RelationTypeLabelConflictError, widenWithPartner } from './relation-types.js';
+import { lockDerivation, refreshDerivedClaims } from './derived-claims.js';
 import { inverseTargetFor, predicateShapeOf, RelationTypeInvalidError } from './predicates.js';
 import { proposal, proposalPlan } from '../schema/proposal.js';
 import { revision } from '../schema/revision.js';
@@ -1650,6 +1651,8 @@ export async function acceptRelationTypeProposal(
 		if (existing.outcome !== 'pending') {
 			throw new ProposalAlreadyDecidedError(input.proposalId, existing.outcome);
 		}
+		// LOR-1236: a predicate's inverse is a rule over the claims that already exist.
+		await lockDerivation(tx, existing.universeId);
 
 		const patch = existing.patch as RelationTypeVocabPatch;
 		let relationTypeId: string;
@@ -1704,6 +1707,8 @@ export async function acceptRelationTypeProposal(
 						.update(relationType)
 						.set({ inverseOf: created.id })
 						.where(eq(relationType.id, inverseTarget.id));
+					// The partner may already have claims, and each now has an inverse to derive.
+					await refreshDerivedClaims(tx, existing.universeId);
 				}
 			} else {
 				// Lost a race against another accept that created the same (universe, label)

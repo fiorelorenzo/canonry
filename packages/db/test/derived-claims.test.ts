@@ -31,6 +31,7 @@ import { entity } from '../src/schema/entity.js';
 import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
 import { revelation } from '../src/schema/players.js';
 import { relationType } from '../src/schema/relation.js';
+import { universe } from '../src/schema/universe.js';
 import { expectConstraintViolation, insertHomebrewUniverse, testDb, unique } from './helpers.js';
 
 describe('derived claims (LOR-1236)', () => {
@@ -217,6 +218,22 @@ describe('derived claims (LOR-1236)', () => {
 			]);
 			const derived = await derivedIn(u.id);
 			expect(derived.every((row) => row.subjectEntityId !== row.objectEntityId)).toBe(true);
+		});
+
+		it('goes with its universe: a cascade that deletes premises and derived claims together', async () => {
+			const u = await insertHomebrewUniverse(db);
+			const [a, b, c, d] = [
+				await place(u.id, 'A'),
+				await place(u.id, 'B'),
+				await place(u.id, 'C'),
+				await place(u.id, 'D')
+			];
+			await state(u.id, a.id, partOf.id, b.id);
+			await state(u.id, b.id, partOf.id, c.id);
+			await state(u.id, c.id, partOf.id, d.id);
+			expect(await derivedIn(u.id)).toHaveLength(3);
+			await db.delete(universe).where(eq(universe.id, u.id));
+			expect(await db.select().from(claim).where(eq(claim.universeId, u.id))).toEqual([]);
 		});
 
 		it("admits a derived claim's ends through the kind hierarchy", async () => {

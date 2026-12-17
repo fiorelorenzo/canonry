@@ -12,7 +12,7 @@ import { validateClaim, type ClaimViolation } from '../schema/claim-rules.js';
 import { validateClaimInterval, type ClaimIntervalViolation } from '../schema/claim-interval.js';
 import { defaultProposalOrigin, type ProposalOrigin } from '../schema/proposal-origin.js';
 import { existingSessionOrdinals } from './sessions.js';
-import { entityNeighbourIds, refreshDerivedClaims } from './derived-claims.js';
+import { entityNeighbourIds, lockDerivation, refreshDerivedClaims } from './derived-claims.js';
 import {
 	entityKindIndexForUniverse,
 	resolveEntityKindId,
@@ -1133,6 +1133,10 @@ async function acceptProposalTx(db: Db, input: AcceptProposalInput): Promise<Pro
 		if (existing.outcome !== 'pending') {
 			throw new ProposalAlreadyDecidedError(input.proposalId, existing.outcome);
 		}
+		// LOR-1236: a claim is a premise, so the derivation lock comes before the first write.
+		if (existing.kind === 'relation' || existing.kind === 'value_claim') {
+			await lockDerivation(tx, existing.universeId);
+		}
 
 		let appliedRevisionId: string | null = null;
 
@@ -1632,6 +1636,15 @@ export async function undoAcceptedProposal(
 		if (!existing) throw new ProposalNotFoundError(input.proposalId);
 		if (existing.outcome !== 'accepted') {
 			throw new ProposalNotAcceptedError(input.proposalId, existing.outcome);
+		}
+		// LOR-1236: an undo that deletes claims (the claim it wrote, or an entry with its claims)
+		// takes the derivation lock before the first delete.
+		if (
+			existing.kind === 'create' ||
+			existing.kind === 'draft_entity' ||
+			existing.kind === 'relation'
+		) {
+			await lockDerivation(tx, existing.universeId);
 		}
 
 		if (existing.kind === 'update') {
