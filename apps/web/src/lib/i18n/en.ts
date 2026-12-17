@@ -712,7 +712,28 @@ export const en: Messages = {
 			intervalSave: 'Save',
 			intervalCancel: 'Cancel',
 			intervalNoSessions:
-				'This universe has no sessions yet, so there is no session to start or end it at.'
+				'This universe has no sessions yet, so there is no session to start or end it at.',
+			derivedBadge: 'derived',
+			derivedNote:
+				'Worked out from other relations, not written by anyone. It holds only where every relation it stands on holds, and goes if one of them goes.',
+			chainToggle: 'How it follows',
+			chainToggleFor: (relation) => `How it follows: ${relation}`,
+			chainStated: (sourceKind) =>
+				({
+					gm: 'written by you',
+					proposal: 'accepted proposal',
+					import: 'imported',
+					reading: 'read from the text',
+					session: 'from a session',
+					derived: 'derived'
+				})[sourceKind],
+			chainRule: (rule) =>
+				({
+					inverse: 'the same relation read the other way',
+					symmetric: 'a relation that holds both ways',
+					transitive: 'one after the other, so it chains'
+				})[rule],
+			chainFrom: (steps) => `from ${steps.join(' and ')}`
 		},
 
 		facts: {
@@ -945,6 +966,8 @@ export const en: Messages = {
 			intervalNotOrdinal: 'A session is a whole number from 1',
 			intervalLabelTooLong: 'The in-world date can be at most 200 characters',
 			intervalSessionMissing: (ordinals) => `This universe has no session ${ordinals}`,
+			intervalDerived:
+				'A derived relation has no dates of its own: change the relations it stands on',
 			intervalDuplicate:
 				'Another relation from the same source already says this for that interval',
 			claimNotFound: 'That relation no longer exists',

@@ -5,11 +5,13 @@ import {
 	integer,
 	jsonb,
 	pgTable,
+	primaryKey,
 	text,
 	timestamp,
 	uniqueIndex,
 	uuid
 } from 'drizzle-orm/pg-core';
+import type { DerivationRule } from '@canonry/canon';
 import { authorKindEnum, claimSourceKindEnum, claimStatusEnum } from './enums.js';
 import { entity } from './entity.js';
 import { proposal } from './proposal.js';
@@ -33,8 +35,10 @@ export interface ClaimLiteral {
 // (`allowed_from`), an entry object's kind in the range (`allowed_to`), a value of the
 // predicate's `value_type`, and an object of the kind the predicate says it takes. That is
 // `claim_check_trigger` (migration 0004), so no writer can get past it, and `validateClaim`
-// (`claim-rules.ts`) is the same rules as codes a form or a tool can explain. Nothing reasons
-// over `functional`, `symmetric` or `transitive` yet: a second value of a functional predicate
+// (`claim-rules.ts`) is the same rules as codes a form or a tool can explain. An inverse, a
+// `symmetric` and a `transitive` predicate are reasoned over (LOR-1236, decisions B70 to B82): a
+// rule writes a `derived` claim, `@canonry/canon` decides which and `queries/derived-claims.ts`
+// writes them with their premises. `functional` is not: a second value of a functional predicate
 // is stored, and flagging it is LOR-1306.
 //
 // Time (LOR-1234, decisions B18 to B22): `valid_from` and `valid_to` are session ordinals
@@ -82,6 +86,10 @@ export const claim = pgTable(
 		// ever cleared away.
 		proposalId: uuid('proposal_id').references(() => proposal.id, { onDelete: 'set null' }),
 		authorKind: authorKindEnum('author_kind').notNull(),
+		// LOR-1236: the rule that produced a derived claim (`inverse`, `symmetric`, `transitive`,
+		// `@canonry/canon`'s `DerivationRule`), null for every other source. The claims it stands
+		// on are `claim_premise`'s rows.
+		rule: text('rule').$type<DerivationRule>(),
 		createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 		updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
 	},
@@ -160,6 +168,45 @@ export const claim = pgTable(
 			'claim_valid_label_shape',
 			sql`${t.validLabel} is null or (length(btrim(${t.validLabel})) > 0 and length(${t.validLabel}) <= 200)`
 		),
-		check('claim_gm_is_human', sql`${t.sourceKind} <> 'gm' or ${t.authorKind} = 'human'`)
+		check('claim_gm_is_human', sql`${t.sourceKind} <> 'gm' or ${t.authorKind} = 'human'`),
+		// LOR-1236 (B70 to B72): a derived claim has a rule and the others do not, is between two
+		// entries, never carries a sentence or a proposal (its evidence is its premises), and is
+		// never AI-authored: a rule wrote it, not a model, so it needs no accept.
+		check('claim_derived_has_rule', sql`(${t.sourceKind} = 'derived') = (${t.rule} is not null)`),
+		check(
+			'claim_rule_known',
+			sql`${t.rule} is null or ${t.rule} in ('inverse', 'symmetric', 'transitive')`
+		),
+		check(
+			'claim_derived_shape',
+			sql`${t.sourceKind} <> 'derived' or (${t.objectEntityId} is not null and ${t.sourceRevisionId} is null and ${t.proposalId} is null and ${t.authorKind} = 'human')`
+		)
+	]
+);
+
+// LOR-1236: what a derived claim stands on, one row per premise, in the order the chain reads
+// them. A premise is any claim, a derived one included, so a chain is read by walking these rows
+// down to claims somebody wrote (`derivationChains`). Both keys cascade, and a trigger
+// (`claim_drop_derived_dependents`, migration 0008) deletes every derived claim standing on a
+// claim that is deleted, retracted or changes what it says or when it holds, which is how a
+// derived claim is retracted when a premise goes: nothing derived outlives a premise, whoever
+// wrote the change. A table and not an array column on `claim` so the database can hold both ends
+// as foreign keys and find a claim's dependents by an index.
+export const claimPremise = pgTable(
+	'claim_premise',
+	{
+		claimId: uuid('claim_id')
+			.notNull()
+			.references(() => claim.id, { onDelete: 'cascade' }),
+		premiseId: uuid('premise_id')
+			.notNull()
+			.references(() => claim.id, { onDelete: 'cascade' }),
+		position: integer('position').notNull()
+	},
+	(t) => [
+		primaryKey({ columns: [t.claimId, t.premiseId] }),
+		index('claim_premise_premise_idx').on(t.premiseId),
+		check('claim_premise_position_valid', sql`${t.position} >= 0`),
+		check('claim_premise_not_self', sql`${t.claimId} <> ${t.premiseId}`)
 	]
 );

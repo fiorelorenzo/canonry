@@ -24,8 +24,10 @@ export const CLAIM_SOURCE_KINDS = [
  * Guardrail 3 for a claim: where it comes from and the sentence behind it.
  *
  * - `sourceKind` says what made it (`gm`: asserted in the interface; `reading`: the machine's
- *   reading of a sentence the GM wrote; `proposal` and `import`: an accepted proposal; `derived`
- *   and `session` are reserved: nothing writes them yet).
+ *   reading of a sentence the GM wrote; `proposal` and `import`: an accepted proposal; `derived`:
+ *   a rule produced it from other claims, and the claim's `chain` says which; `session` is reserved:
+ *   nothing writes it yet). A `derived` claim has `authorKind: "human"` only because a model did not
+ *   write it: `human` with `sourceKind: "derived"` means the rule engine, not a person.
  * - `entry` and `excerpt` are set together, or both null: the entry whose text the claim was read
  *   from and the sentence itself, with `[[mention]]` syntax removed. A claim the GM asserted has no
  *   sentence, and an accepted proposal's evidence is on the proposal (`proposalId`).
@@ -67,6 +69,27 @@ export const ClaimObjectSchema = z.discriminatedUnion('kind', [
 ]);
 export type ClaimObject = z.infer<typeof ClaimObjectSchema>;
 
+/** An entry named inside a chain: enough to find it, without the kind a reference carries. */
+export const ChainEntrySchema = z.object({ id: z.uuid(), slug: z.string(), name: z.string() });
+
+/** One claim of a derivation chain (guardrail 3: a derived claim shows what produced it). */
+export const ChainStepSchema = z.object({
+	claimId: z.uuid(),
+	/** The rule that produced this claim, or null for a claim somebody wrote, which is where a
+	 * chain ends. `inverse`: the other direction of the predicate's inverse; `symmetric`: the other
+	 * direction of a predicate that is its own inverse; `transitive`: two claims that chain. */
+	rule: z.enum(['inverse', 'symmetric', 'transitive']).nullable(),
+	sourceKind: z.enum(CLAIM_SOURCE_KINDS),
+	subject: ChainEntrySchema,
+	predicate: PredicateSchema,
+	object: ChainEntrySchema,
+	validFrom: z.number().int().nullable(),
+	validTo: z.number().int().nullable(),
+	/** The claims of this chain this one was derived from, in the order its rule reads them. */
+	premiseIds: z.array(z.uuid())
+});
+export type ChainStep = z.infer<typeof ChainStepSchema>;
+
 /** An active claim: subject, predicate, object, and the evidence behind it. */
 export const ClaimViewSchema = z.object({
 	id: z.uuid(),
@@ -80,7 +103,13 @@ export const ClaimViewSchema = z.object({
 	validTo: z.number().int().nullable(),
 	/** The in-world date as the GM wrote it, display only. */
 	validLabel: z.string().nullable(),
-	evidence: EvidenceSchema
+	evidence: EvidenceSchema,
+	/** True when a rule produced the claim from other claims and nobody wrote it: it is not canon
+	 * anyone asserted, it holds only where all its premises do, and it goes when one of them goes. */
+	derived: z.boolean(),
+	/** For a derived claim, the claims it stands on in the order to read them, itself last; null for
+	 * every other claim. Only the GM is given a chain. */
+	chain: z.array(ChainStepSchema).nullable()
 });
 export type ClaimView = z.infer<typeof ClaimViewSchema>;
 

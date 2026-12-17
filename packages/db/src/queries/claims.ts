@@ -10,6 +10,7 @@ import type { AuthorKind, ClaimSourceKind, ClaimStatus } from '../schema/enums.j
 import { relationType } from '../schema/relation.js';
 import { revision } from '../schema/revision.js';
 import { existingSessionOrdinals } from './sessions.js';
+import { claimEndpoints, lockDerivation, refreshDerivedClaims } from './derived-claims.js';
 
 /** A `where` fragment, the SQL twin of `claimHoldsAt` (`schema/claim-interval.ts`): the claim
  * holds at `session`, both ends inclusive and an open end holding for ever. With no session
@@ -209,6 +210,15 @@ export class ClaimIntervalDuplicateError extends Error {
 	}
 }
 
+/** A derived claim holds where its premises do and nowhere else, so it has no interval of its
+ * own to set: edit the claims it stands on. */
+export class ClaimDerivedError extends Error {
+	constructor(readonly claimIds: string[]) {
+		super(`derived claims have no interval of their own: ${claimIds.join(', ')}`);
+		this.name = 'ClaimDerivedError';
+	}
+}
+
 export class ClaimNotFoundError extends Error {
 	constructor(readonly claimIds: string[]) {
 		super(`no such claim in this universe: ${claimIds.join(', ')}`);
@@ -248,6 +258,13 @@ export async function setClaimInterval(
 	if (missing.length > 0) throw new ClaimIntervalSessionError([...new Set(missing)]);
 	try {
 		await db.transaction(async (tx) => {
+			await lockDerivation(tx, universeId);
+			const derived = await tx
+				.select({ id: claim.id })
+				.from(claim)
+				.where(and(inArray(claim.id, claimIds), eq(claim.sourceKind, 'derived')));
+			if (derived.length > 0) throw new ClaimDerivedError(derived.map((row) => row.id));
+			const endpoints = await claimEndpoints(tx, claimIds);
 			const updated = await tx
 				.update(claim)
 				.set({
@@ -272,6 +289,9 @@ export async function setClaimInterval(
 			if (updated.length !== new Set(claimIds).size) {
 				throw new ClaimNotFoundError(claimIds.filter((id) => !updated.some((u) => u.id === id)));
 			}
+			// LOR-1236: a derived claim holds where its premises do (the database has dropped the
+			// ones that stood on these), so what the new interval allows is derived again.
+			await refreshDerivedClaims(tx, universeId, { entityIds: endpoints });
 		});
 	} catch (err) {
 		const cause = err instanceof Error ? err.cause : undefined;

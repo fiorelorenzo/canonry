@@ -8,7 +8,7 @@
  * to a few hundred rows, not the kind of scale that needs a bounded query; if that stops
  * being true, this is the file to add a real mention/embedding index in front of.
  */
-import { and, eq, isNotNull, type Db } from '@canonry/db';
+import { and, eq, isNotNull, ne, type Db } from '@canonry/db';
 import { claim, entity, entityKind, relationType } from '@canonry/db/schema';
 import { aliasTexts } from '@canonry/lang';
 import type { CandidateGraph } from './candidates.js';
@@ -42,6 +42,9 @@ export async function loadCandidateGraph(db: Db, universeId: string): Promise<Ca
 				and(
 					eq(claim.universeId, universeId),
 					eq(claim.status, 'active'),
+					// Stated edges only: a derived one (LOR-1236) repeats or shortcuts a path the stated
+					// edges already make, and the graph is scored by how many edges join two entries.
+					ne(claim.sourceKind, 'derived'),
 					isNotNull(claim.objectEntityId)
 				)
 			)

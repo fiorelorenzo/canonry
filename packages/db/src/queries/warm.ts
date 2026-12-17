@@ -267,7 +267,9 @@ export async function pinnedNeighbors(
 	const hops = opts?.hops ?? 2;
 	// LOR-1234 (B22): table mode walks the claims that hold at the session the table is
 	// running, so a neighbour whose only edge ended at session 5 is not pinned at session 6.
-	// Without a session (the GM declared none) every active claim is walked, as before.
+	// Without a session (the GM declared none) every active claim is walked, as before. A derived
+	// claim is not: it shortens a path the stated claims already make, and what the table pins is
+	// what the canon says (LOR-1236, B76).
 	const atSession = opts?.atSession ?? null;
 	const holds =
 		atSession === null
@@ -294,7 +296,7 @@ export async function pinnedNeighbors(
 				ring.entity_id
 			from ${claim} r
 			join ring on r.subject_entity_id = ring.entity_id or r.object_entity_id = ring.entity_id
-			where ring.depth < ${hops} and r.status = 'active' and r.object_entity_id is not null and ${holds}
+			where ring.depth < ${hops} and r.status = 'active' and r.source_kind <> 'derived' and r.object_entity_id is not null and ${holds}
 		),
 		nearest as (
 			select distinct on (entity_id) entity_id, depth, relation_id, via_entity_id

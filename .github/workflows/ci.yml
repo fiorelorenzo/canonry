@@ -84,6 +84,7 @@ jobs:
       db: ${{ steps.filter.outputs.db }}
       vector: ${{ steps.filter.outputs.vector }}
       tools: ${{ steps.filter.outputs.tools }}
+      canon: ${{ steps.filter.outputs.canon }}
       import: ${{ steps.filter.outputs.import }}
       onestore: ${{ steps.filter.outputs.onestore }}
       scripts: ${{ steps.filter.outputs.scripts }}
@@ -110,6 +111,8 @@ jobs:
               - 'packages/vector/**'
             tools:
               - 'packages/tools/**'
+            canon:
+              - 'packages/canon/**'
             import:
               - 'packages/import/**'
             onestore:
@@ -220,6 +223,9 @@ jobs:
           [ "${{ needs.changes.outputs.db }}" = "true" ] && filter="$filter --filter @canonry/db"
           [ "${{ needs.changes.outputs.vector }}" = "true" ] && filter="$filter --filter @canonry/vector"
           [ "${{ needs.changes.outputs.tools }}" = "true" ] && filter="$filter --filter @canonry/tools"
+          # `...` takes the package and everything that depends on it: the database and the app
+          # read what the rule library derives, so a change there is tested where it is read.
+          [ "${{ needs.changes.outputs.canon }}" = "true" ] && filter="$filter --filter ...@canonry/canon"
           [ "${{ needs.changes.outputs.import }}" = "true" ] && filter="$filter --filter @canonry/import"
           echo "filter=$filter" >> "$GITHUB_OUTPUT"
           echo "full=false" >> "$GITHUB_OUTPUT"

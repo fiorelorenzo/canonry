@@ -6,6 +6,7 @@ import { entityKind } from '../schema/entity-kind.js';
 import type { EntityKindKey } from '../schema/entity-kind.js';
 import { claim } from '../schema/claim.js';
 import { relationType, relationTypeLabel } from '../schema/relation.js';
+import { derivationChains, type DerivationChain } from './derived-claims.js';
 
 export interface RelationOtherEntity {
 	id: string;
@@ -35,6 +36,13 @@ export interface RelationView {
 	validTo: number | null;
 	/** The in-world date as the GM wrote it, the first one among the claims that carry one. */
 	validLabel: string | null;
+	/** LOR-1236: a rule produced the claim behind this row (an inverse, a symmetric or a
+	 * transitive one) and nobody wrote it. A derived relationship is a row of its own even when a
+	 * claim somebody wrote says the same over other sessions: its `claimIds` are never edited. */
+	derived: boolean;
+	/** For a derived row, the claims it stands on in the order to read them, itself last
+	 * (guardrail 3); null otherwise. */
+	chain: DerivationChain | null;
 }
 
 const otherEntity = alias(entity, 'other_entity');
@@ -85,6 +93,7 @@ export async function relationsFor(
 				'from' | 'to'
 			>`case when ${claim.subjectEntityId} = ${entityId} then 'from' else 'to' end`,
 			claimId: claim.id,
+			sourceKind: claim.sourceKind,
 			validFrom: claim.validFrom,
 			validTo: claim.validTo,
 			validLabel: claim.validLabel
@@ -123,15 +132,24 @@ export async function relationsFor(
 	// interval are one row (B12), and a relationship that held twice (king until session 5, king
 	// again from session 8) is two, because they are two things to read and to edit.
 	const byIdentity = new Map<string, RelationView>();
-	for (const { claimId, ...row } of rows) {
-		const identity = `${row.key}|${row.direction}|${row.other.id}|${row.validFrom ?? ''}|${row.validTo ?? ''}`;
+	for (const { claimId, sourceKind, ...row } of rows) {
+		const derived = sourceKind === 'derived';
+		const identity = `${row.key}|${row.direction}|${row.other.id}|${row.validFrom ?? ''}|${row.validTo ?? ''}|${derived}`;
 		const known = byIdentity.get(identity);
 		if (known) {
 			known.claimIds.push(claimId);
 			known.validLabel ??= row.validLabel;
 		} else {
-			byIdentity.set(identity, { ...row, claimIds: [claimId] });
+			byIdentity.set(identity, { ...row, claimIds: [claimId], derived, chain: null });
 		}
 	}
-	return [...byIdentity.values()];
+	const views = [...byIdentity.values()];
+	const derivedIds = views.filter((view) => view.derived).flatMap((view) => view.claimIds);
+	if (derivedIds.length > 0) {
+		const chains = await derivationChains(db, derivedIds, locale);
+		for (const view of views) {
+			if (view.derived) view.chain = chains.get(view.claimIds[0]!) ?? null;
+		}
+	}
+	return views;
 }

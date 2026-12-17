@@ -13,7 +13,9 @@ const OPEN_ENDED = {
 	claimIds: [expect.any(String)],
 	validFrom: null,
 	validTo: null,
-	validLabel: null
+	validLabel: null,
+	derived: false,
+	chain: null
 };
 
 describe('relation', () => {

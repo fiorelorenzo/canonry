@@ -4,12 +4,14 @@ import {
 	asc,
 	claimHoldsAtSql,
 	claimRevealedExists,
+	derivationChains,
 	entityRevealedExists,
 	eq,
 	latestRevealedSession,
 	or,
 	publiclyVisible,
 	sql,
+	type DerivationChain,
 	type SQL
 } from '@canonry/db';
 import {
@@ -217,8 +219,17 @@ export async function collectClaims(ctx: ToolContext, query: ClaimQuery): Promis
 			.limit(batchSize)
 			.offset(rawOffset);
 
-		for (const row of rows) {
-			const view = toView(row, audience, ctx.locale);
+		// A chain names the entries it passes through, so it is the GM's alone; a table caller
+		// never meets a derived claim (nothing derived is ever revealed) and is given none.
+		const derivedIds: string[] = [];
+		if (audience === 'gm') {
+			for (const row of rows as RawClaimRow[]) {
+				if (row.sourceKind === 'derived') derivedIds.push(row.id);
+			}
+		}
+		const chains = await derivationChains(ctx.db, derivedIds, ctx.locale);
+		for (const row of rows as RawClaimRow[]) {
+			const view = toView(row, audience, ctx.locale, chains.get(row.id) ?? null);
 			if (view) seen.push(view);
 		}
 		rawOffset += rows.length;
@@ -261,7 +272,8 @@ interface RawClaimRow {
 function toView(
 	row: RawClaimRow,
 	audience: Audience,
-	locale: ToolContext['locale']
+	locale: ToolContext['locale'],
+	chain: DerivationChain | null
 ): ClaimView | null {
 	const subjectRef = toRef(row.subject);
 	if (!subjectRef) return null;
@@ -305,7 +317,32 @@ function toView(
 			span,
 			excerpt,
 			proposalId: row.proposalId
-		}
+		},
+		derived: row.sourceKind === 'derived',
+		chain:
+			chain?.map((step) => ({
+				claimId: step.claimId,
+				rule: step.rule,
+				sourceKind: step.sourceKind,
+				subject: step.subject,
+				// Worded as `predicateOf` words a claim's own predicate: a shipped one from the catalogue
+				// in the caller's locale, a universe's own as it was written or translated.
+				predicate: {
+					key: step.predicate.key,
+					label:
+						(step.predicate.shipped
+							? RELATION_TYPE_CATALOGUE[locale][step.predicate.key]?.label
+							: undefined) ?? step.predicate.label,
+					inverseLabel:
+						(step.predicate.shipped
+							? RELATION_TYPE_CATALOGUE[locale][step.predicate.key]?.inverseLabel
+							: undefined) ?? step.predicate.inverseLabel
+				},
+				object: step.object,
+				validFrom: step.validFrom,
+				validTo: step.validTo,
+				premiseIds: step.premiseIds
+			})) ?? null
 	};
 }
 

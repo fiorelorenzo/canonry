@@ -15,7 +15,8 @@ export const worldAtSession = defineTool({
 		"holds at that session. A claim holds at a session when the session's number is not before its " +
 		'validFrom and not after its validTo (both inclusive); a claim with no interval holds at every ' +
 		'session, which is "as far as the canon says", not a statement that it was true then. Each claim ' +
-		'carries its interval and its evidence. The session is an entry of kind session and its number ' +
+		'carries its interval and its evidence; a claim marked derived was produced by a rule from other ' +
+		'claims that hold at that session too, and its chain lists them. The session is an entry of kind session and its number ' +
 		'is returned as ordinal. Pass "entry" to see only the claims that name one entry. It is the ' +
 		"GM's: a caller who is not the GM is refused, because a past state of the world would tell " +
 		'the players a timeline the table has not revealed.',

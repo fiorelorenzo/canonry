@@ -30,6 +30,7 @@ import { widenPredicateEnds } from '../schema/predicate.js';
 import { claim } from '../schema/claim.js';
 import { entity } from '../schema/entity.js';
 import { relationType, relationTypeLabel } from '../schema/relation.js';
+import { lockDerivation, refreshDerivedClaims } from './derived-claims.js';
 
 export type RelationTypeRow = typeof relationType.$inferSelect;
 
@@ -99,6 +100,7 @@ export async function listRelationTypesForUniverse(
 		where ${claim.predicateId} = "relation_type"."id"
 		and ${claim.universeId} = ${universeId}
 		and ${claim.status} = 'active'
+		and ${claim.sourceKind} <> 'derived'
 	)`;
 	// #198: every locale this type has been translated into, as one JSON object keyed
 	// by locale. `jsonb_object_agg` returns null over zero rows, which is exactly
@@ -221,6 +223,7 @@ export async function widenRelationType(
 	input: WidenRelationTypeInput
 ): Promise<RelationTypeRow> {
 	return db.transaction(async (tx) => {
+		await lockDerivation(tx, universeId);
 		const [existing] = await tx
 			.select()
 			.from(relationType)
@@ -246,7 +249,7 @@ export class RelationTypeLiteralRangeError extends Error {
  * that stops reading as each other's inverse. Both rows are written in the caller's transaction,
  * and the pair is judged once, at its end. The caller has locked `current`. */
 export async function widenWithPartner(
-	tx: Pick<Db, 'select' | 'update'>,
+	tx: Pick<Db, 'select' | 'update' | 'transaction' | 'execute'>,
 	current: RelationTypeRow,
 	addFrom: readonly EntityKindKey[],
 	addTo: readonly EntityKindKey[]
@@ -254,6 +257,7 @@ export async function widenWithPartner(
 	if (current.objectKind === 'literal' && addTo.length > 0) {
 		throw new RelationTypeLiteralRangeError(current.id);
 	}
+	if (current.universeId !== null) await lockDerivation(tx, current.universeId);
 	const widened = widenPredicateEnds(current, addFrom, addTo);
 	const [updated] = await tx
 		.update(relationType)
@@ -274,6 +278,8 @@ export async function widenWithPartner(
 				.where(eq(relationType.id, partner.id));
 		}
 	}
+	// LOR-1236: a wider domain or range admits claims it did not, derived ones included.
+	if (updated.universeId !== null) await refreshDerivedClaims(tx, updated.universeId);
 	return updated;
 }
 
@@ -422,6 +428,7 @@ export async function mergeRelationTypes(
 		throw new Error('mergeRelationTypes: fromTypeId and intoTypeId must differ');
 	}
 	return db.transaction(async (tx) => {
+		await lockDerivation(tx, universeId);
 		const [fromType] = await tx
 			.select()
 			.from(relationType)
@@ -442,6 +449,20 @@ export async function mergeRelationTypes(
 		if (!intoType) throw new RelationTypeNotOwnedError(input.intoTypeId, universeId);
 		// A relation joins two entries, which a literal predicate's rows never do.
 		if (intoType.objectKind !== 'entity') throw new RelationTypeNotMergeableError(intoType.id);
+
+		// LOR-1236: a derived claim is a function of the claims and of the predicates' rules, so
+		// the ones of the two types are dropped before anything moves and derived again from what
+		// is left, never repointed. (A derived claim that stands on a claim that moves is dropped
+		// by the database, whichever predicate it has.)
+		await tx
+			.delete(claim)
+			.where(
+				and(
+					eq(claim.universeId, universeId),
+					eq(claim.sourceKind, 'derived'),
+					inArray(claim.predicateId, [fromType.id, intoType.id])
+				)
+			);
 
 		const [losingAll, survivingRows] = await Promise.all([
 			tx
@@ -537,6 +558,7 @@ export async function mergeRelationTypes(
 		}
 
 		await tx.delete(relationType).where(eq(relationType.id, fromType.id));
+		await refreshDerivedClaims(tx, universeId);
 
 		return { movedCount: movableIds.length, dedupedCount: duplicateIds.length, intoType };
 	});

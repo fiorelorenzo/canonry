@@ -14,7 +14,8 @@ export const entityClaims = defineTool({
 		'Everything the world currently states about one entry, as claims: a subject, a predicate and ' +
 		'an object that is another entry or a value ("status: dead", "title: Queen of Valdris"). Every ' +
 		'claim carries its evidence: what made it (the GM, a reading of a sentence the GM wrote, an ' +
-		'accepted proposal or import), and where there is one the sentence itself with the entry it is ' +
+		'accepted proposal or import, or a rule: a claim marked derived was produced from other claims, ' +
+		'nobody wrote it, and its chain lists the claims it stands on), and where there is one the sentence itself with the entry it is ' +
 		"in (and, for the GM, its character span in that entry's stored text). Only active claims are " +
 		'returned. For the GM each also carries the interval of sessions it holds at (validFrom and ' +
 		'validTo, inclusive, null for open), so a claim may have ended: use world_at_session to see ' +

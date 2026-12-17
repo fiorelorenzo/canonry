@@ -180,7 +180,12 @@
 	);
 
 	let sections = $derived<{ id: SectionId; label: string; count: number }[]>([
-		{ id: 'relations', label: t.entry.sections.relations, count: relations.length },
+		// A derived relationship is listed but is not one the GM wrote: the count is theirs (LOR-1236).
+		{
+			id: 'relations',
+			label: t.entry.sections.relations,
+			count: relations.filter((relation) => !relation.derived).length
+		},
 		{ id: 'facts', label: t.entry.sections.facts, count: facts.length },
 		{ id: 'images', label: t.entry.sections.images, count: media.assets.length },
 		{ id: 'history', label: t.entry.sections.history, count: history.length },

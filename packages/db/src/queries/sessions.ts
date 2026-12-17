@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '../client.js';
 import { claim } from '../schema/claim.js';
@@ -184,9 +184,12 @@ export async function claimsWithBoundsBetween(
 	low: number,
 	high: number
 ): Promise<{ count: number; claims: BlockingClaim[] }> {
+	// A derived claim's bounds are its premises' (LOR-1236), so a move that crosses one crosses a
+	// claim somebody wrote, and that is the one the GM has to go and edit.
 	const crossed = and(
 		eq(claim.universeId, universeId),
 		eq(claim.status, 'active'),
+		ne(claim.sourceKind, 'derived'),
 		or(
 			sql`${claim.validFrom} between ${low} and ${high}`,
 			sql`${claim.validTo} between ${low} and ${high}`

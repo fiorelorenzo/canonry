@@ -5,6 +5,7 @@ import { collectClaims } from '../queries/claims.js';
 import { entryRef, findEntry, mayRead } from '../queries/entries.js';
 import { requireKnownPredicates } from '../queries/vocabulary.js';
 import {
+	ChainStepSchema,
 	EntryRefSchema,
 	EvidenceSchema,
 	PredicateSchema,
@@ -25,8 +26,8 @@ const Edge = z.object({
 	from: EntryRefSchema,
 	to: EntryRefSchema,
 	predicate: PredicateSchema,
-	/** True only when every claim behind the edge was produced by a rule from other claims.
-	 * No rule writes claims yet, so today this is always false. */
+	/** True only when every claim behind the edge was produced by a rule from other claims: nobody
+	 * wrote it, and each claim's chain says which claims it stands on. */
 	derived: z.boolean(),
 	/** One entry per claim that says this edge: two sources for the same fact are two claims. */
 	claims: z.array(
@@ -34,7 +35,9 @@ const Edge = z.object({
 			id: z.uuid(),
 			validFrom: z.number().int().nullable(),
 			validTo: z.number().int().nullable(),
-			evidence: EvidenceSchema
+			evidence: EvidenceSchema,
+			/** For a derived claim, the claims it stands on in the order to read them, itself last. */
+			chain: ChainStepSchema.array().nullable()
 		})
 	)
 });
@@ -49,6 +52,7 @@ interface EdgeAccumulator {
 		validFrom: number | null;
 		validTo: number | null;
 		evidence: ClaimView['evidence'];
+		chain: ClaimView['chain'];
 	}>;
 }
 
@@ -61,7 +65,9 @@ export const neighbours = defineTool({
 		'them: each edge has its predicate, which way it points and the claims behind it with their ' +
 		'interval and evidence (the sentence, and its span for the GM, where there is one). Claims whose object is a value are ' +
 		'not edges: read them with entity_claims. An edge marked derived was produced by a rule from ' +
-		'other claims; none exist yet. Results are capped, and hasMore says when the walk was cut ' +
+		'other claims (the inverse or the other direction of one, or two that chain through a ' +
+		'transitive predicate) and nobody wrote it: it holds only where the claims it stands on do, ' +
+		'and its chain lists them. Results are capped, and hasMore says when the walk was cut ' +
 		'short, so an absent entry is not proof that nothing else is connected. For a caller who is ' +
 		'not the GM the walk follows only claims the players have discovered.',
 	inputSchema: z.object({
@@ -148,7 +154,8 @@ export const neighbours = defineTool({
 					id: view.id,
 					validFrom: view.validFrom,
 					validTo: view.validTo,
-					evidence: view.evidence
+					evidence: view.evidence,
+					chain: view.chain
 				});
 				for (const reached of [view.subject, view.object.entry]) {
 					if (visited.has(reached.id)) continue;

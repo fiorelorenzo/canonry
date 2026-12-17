@@ -15,6 +15,7 @@ import {
 	ClaimIntervalDuplicateError,
 	ClaimIntervalInvalidError,
 	ClaimIntervalSessionError,
+	ClaimDerivedError,
 	ClaimNotFoundError,
 	type Db
 } from '@canonry/db';
@@ -319,6 +320,7 @@ export const actions: Actions = {
 			if (err instanceof ClaimIntervalDuplicateError)
 				return fail(409, { intervalError: t.intervalDuplicate });
 			if (err instanceof ClaimNotFoundError) return fail(404, { intervalError: t.claimNotFound });
+			if (err instanceof ClaimDerivedError) return fail(400, { intervalError: t.intervalDerived });
 			throw err;
 		}
 	},

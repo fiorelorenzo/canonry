@@ -518,7 +518,8 @@ describe('neighbours', () => {
 				id: world.c.member,
 				validFrom: null,
 				validTo: null,
-				evidence: expect.objectContaining({ sourceKind: 'reading' })
+				evidence: expect.objectContaining({ sourceKind: 'reading' }),
+				chain: null
 			}
 		]);
 		expect(result.hasMore).toBe(false);
