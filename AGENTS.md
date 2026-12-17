@@ -62,7 +62,7 @@ not anything the GM said: counts, activity and the candidate graph read stated c
 is never a revelation. Two things learned: a derived claim's premises are written after the claim,
 so a kept claim has to move off a premise before that premise is deleted (the trigger would delete
 it); and a first derivation of a big world writes tens of thousands of rows, so every bulk write is
-chunked below Postgres's 65534 parameters (`MAX_PARAMETERS_EXCEEDED` is what a 3000-entry world said). `packages/tokens`
+chunked below Postgres's 65534 parameters (`MAX_PARAMETERS_EXCEEDED` is what a 3000-entry world said). A new workspace package also fails `pnpm install --frozen-lockfile` ("specifiers in the lockfile don't match"), and `pnpm install` alone is frozen too whenever `CI` is set in the shell: run `pnpm install --no-frozen-lockfile` once and commit the lockfile with the package. `packages/tokens`
 is the design tokens as one stylesheet (MIT, shared with `apps/landing`). `packages/tools` is
 the one tool layer for the Loremaster and MCP (LOR-1311): a tool is a name, schemas, annotations,
 a scope and a transport-free `run(ctx, input)`, and only `src/adapters/` may import the AI SDK
