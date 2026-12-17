@@ -18,9 +18,10 @@ export {
 	type ToolContext,
 	type ToolOrigin,
 	type ToolRetrieval,
+	type ToolSource,
 	type ToolUniverse
 } from './context.js';
-export { ALL_TOOLS, READ_TOOLS, toolsForScopes } from './registry.js';
+export { ALL_TOOLS, PROPOSE_TOOLS, READ_TOOLS, toolsForScopes } from './registry.js';
 export {
 	entityClaims,
 	getEntry,
@@ -28,7 +29,11 @@ export {
 	neighbours,
 	openFlags,
 	pendingProposals,
+	proposeClaim,
+	proposeEdit,
+	proposeEntry,
 	searchCanon,
 	worldAtSession
 } from './tools/index.js';
 export type { ClaimView, EntryRef, Evidence, Predicate } from './schemas.js';
+export { EvidenceInputSchema, type EvidenceInput, type StoredEvidence } from './evidence.js';

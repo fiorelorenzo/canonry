@@ -20,6 +20,8 @@ export type EvidenceReason =
 	| { kind: 'mention'; direction: 'forward' | 'reverse'; matchedText: string }
 	| { kind: 'embedding' }
 	| { kind: 'instruction' }
+	| { kind: 'entryQuote'; entryName: string }
+	| { kind: 'sourceQuote'; source: string; verified: boolean }
 	| { kind: 'importAmbiguous'; path: string | null; count: number }
 	| { kind: 'importMatched'; path: string | null }
 	| { kind: 'importExtracted'; path: string | null };
@@ -63,8 +65,31 @@ interface InstructionEvidenceShape {
 	instruction: string;
 }
 
+/** LOR-1313: what a propose tool's proposal stores (`packages/tools`' `StoredEvidence`): a
+ * sentence of an entry, quoted as it is there, or a passage of a source the caller quoted, with
+ * whether Canonry could check it against a copy. The quote is always one that exists, or says that
+ * Canonry could not look. */
+interface EntryQuoteEvidenceShape {
+	kind: 'entry_quote';
+	entityId: string;
+	entityName: string;
+	quote: string;
+}
+
+interface SourceQuoteEvidenceShape {
+	kind: 'source_quote';
+	source: string;
+	quote: string;
+	verified: boolean;
+}
+
 type CandidateEvidenceShape =
-	RelationEvidenceShape | MentionEvidenceShape | EmbeddingEvidenceShape | InstructionEvidenceShape;
+	| RelationEvidenceShape
+	| MentionEvidenceShape
+	| EmbeddingEvidenceShape
+	| InstructionEvidenceShape
+	| EntryQuoteEvidenceShape
+	| SourceQuoteEvidenceShape;
 
 function isCandidateEvidence(value: unknown): value is CandidateEvidenceShape {
 	if (typeof value !== 'object' || value === null || !('kind' in value)) return false;
@@ -72,7 +97,9 @@ function isCandidateEvidence(value: unknown): value is CandidateEvidenceShape {
 		value.kind === 'relation' ||
 		value.kind === 'mention' ||
 		value.kind === 'embedding' ||
-		value.kind === 'instruction'
+		value.kind === 'instruction' ||
+		value.kind === 'entry_quote' ||
+		value.kind === 'source_quote'
 	);
 }
 
@@ -96,6 +123,16 @@ function viewForCandidateEvidence(evidence: CandidateEvidenceShape): EvidenceVie
 			return { quote: evidence.sourceSentence, reason: { kind: 'embedding' } };
 		case 'instruction':
 			return { quote: evidence.instruction, reason: { kind: 'instruction' } };
+		case 'entry_quote':
+			return {
+				quote: evidence.quote,
+				reason: { kind: 'entryQuote', entryName: evidence.entityName }
+			};
+		case 'source_quote':
+			return {
+				quote: evidence.quote,
+				reason: { kind: 'sourceQuote', source: evidence.source, verified: evidence.verified }
+			};
 	}
 }
 
@@ -139,7 +176,7 @@ function viewForImportEvidence(evidence: ImportEvidenceShape): {
  * similar wording reached this candidate. `instructionOnly`: an Ask-originated draft whose
  * strongest link is the GM's own request (issue #270) - a retrieved sentence may still ride
  * along beside it, labelled for what it is, but no relation and no mention back it. */
-export type EvidenceCaveat = 'embeddingOnly' | 'instructionOnly';
+export type EvidenceCaveat = 'embeddingOnly' | 'instructionOnly' | 'sourceUnchecked';
 
 export interface NormalizedEvidence {
 	views: EvidenceView[];
@@ -160,10 +197,21 @@ export function normalizeEvidence(trigger: string, evidence: unknown): Normalize
 	if (items.length === 0) return { views: [], caveat: null };
 
 	const views = items.map(viewForCandidateEvidence);
-	// A relation or a mention is a real channel through canon; anything else is not, however
-	// many items of it there are.
-	const linked = items.some((item) => item.kind === 'relation' || item.kind === 'mention');
+	// A relation, a mention or a sentence of an entry is a real channel through canon, and so is
+	// a source quote Canonry checked; anything else is not, however many items of it there are.
+	const linked = items.some(
+		(item) =>
+			item.kind === 'relation' ||
+			item.kind === 'mention' ||
+			item.kind === 'entry_quote' ||
+			(item.kind === 'source_quote' && item.verified)
+	);
 	if (linked) return { views, caveat: null };
+	// A quote of a source Canonry holds no copy of is the weakest thing a proposal can stand on,
+	// and the card says so rather than letting it read like a sentence of the GM's own canon.
+	if (items.some((item) => item.kind === 'source_quote')) {
+		return { views, caveat: 'sourceUnchecked' };
+	}
 	const instructed = items.some((item) => item.kind === 'instruction');
 	return { views, caveat: instructed ? 'instructionOnly' : 'embeddingOnly' };
 }

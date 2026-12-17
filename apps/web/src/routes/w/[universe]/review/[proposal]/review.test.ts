@@ -335,4 +335,50 @@ describe('/w/[universe]/review/[proposal] (#345)', () => {
 		expect(review.awaitingDiff.count).toBe(1);
 		expect(undrafted).not.toBe(drafted);
 	});
+
+	// LOR-1313, guardrail 2 over MCP: the card of an accepted proposal still says who wrote it,
+	// whoever that was, because the review page a revision's history links to renders it read-only.
+	it('keeps showing the origin on the card after the proposal is accepted', async () => {
+		const target = await makeEntry();
+		for (const origin of ['loremaster', 'import', 'session', 'mcp:Claude']) {
+			const [row] = await db
+				.insert(proposal)
+				.values({
+					universeId,
+					trigger: 'tool',
+					kind: 'update',
+					origin,
+					targetEntityId: target.id,
+					patch: { summary: 'adds the payroll line', before: BEFORE_BODY, after: AFTER_BODY },
+					rationale: 'A sentence of the entry says so.',
+					evidence: [
+						{
+							kind: 'entry_quote',
+							entityId: target.id,
+							entityName: 'Review Subject',
+							quote: 'He holds most of the quarter debt.'
+						}
+					]
+				})
+				.returning();
+			const id = row!.id;
+			const read = async () =>
+				(
+					await (
+						await GET({
+							params: { universe: universeSlug, proposal: id },
+							locals
+						} as Parameters<typeof GET>[0])
+					).json()
+				).candidate as { origin: string; outcome: string; evidenceViews: Array<{ quote: string }> };
+
+			expect(await read()).toMatchObject({ origin, outcome: 'pending' });
+			expect((await POST(event(id))).status).toBe(200);
+			const settled = await read();
+			expect(settled).toMatchObject({ origin, outcome: 'accepted' });
+			expect(settled.evidenceViews[0]?.quote).toBe('He holds most of the quarter debt.');
+			// The next origin proposes against the body this accept just wrote.
+			await db.update(entity).set({ body: BEFORE_BODY }).where(eq(entity.id, target.id));
+		}
+	});
 });

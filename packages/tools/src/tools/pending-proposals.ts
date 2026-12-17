@@ -20,7 +20,8 @@ const PROPOSAL_KINDS = [
 	'draft_entity',
 	'relation_type_reuse',
 	'relation_type_widen',
-	'relation_type_new'
+	'relation_type_new',
+	'value_claim'
 ] as const satisfies readonly ProposalKind[];
 
 export const pendingProposals = defineTool({
@@ -28,8 +29,9 @@ export const pendingProposals = defineTool({
 	title: 'Pending proposals',
 	description:
 		'The changes drafted for the GM that the GM has not accepted or rejected yet, newest first: ' +
-		'a new entry, an edit to an entry, a relation between two entries, a draft entry, a new kind ' +
-		'of relation. Each says what kind of change it is, which entries it touches, why it was ' +
+		'a new entry, an edit to an entry, a relation between two entries, a claim whose object is a ' +
+		'value, a draft entry, a new kind of relation. Each says what kind of change it is, who it came ' +
+		'from (the Loremaster, an import, a session, or an assistant connected over MCP), which entries it touches, why it was ' +
 		"proposed and the evidence behind it (a quoted sentence or the GM's own request, when the " +
 		'producer recorded one). It does not return the proposed text itself, and it cannot accept ' +
 		'or reject anything: a human decides in Canonry. Audit flags are not listed here, use ' +
@@ -44,8 +46,10 @@ export const pendingProposals = defineTool({
 			z.object({
 				id: z.uuid(),
 				kind: z.enum(PROPOSAL_KINDS),
-				/** What produced it: save, complete, import, table, ask, manual. */
+				/** What produced it: save, complete, import, table, ask, manual, tool. */
 				trigger: z.string(),
+				/** Who it came from: loremaster, import, session, gm or mcp:<client name>. */
+				origin: z.string(),
 				target: EntryRefSchema.nullable(),
 				related: EntryRefSchema.nullable(),
 				/** For a relation, the key of its predicate. */
@@ -92,6 +96,7 @@ export const pendingProposals = defineTool({
 				// `flags: false` above already excluded `flag`.
 				kind: row.kind as (typeof PROPOSAL_KINDS)[number],
 				trigger: row.trigger,
+				origin: row.origin,
 				target: row.targetEntityId ? (refs.get(row.targetEntityId) ?? null) : null,
 				related: row.relatedEntityId ? (refs.get(row.relatedEntityId) ?? null) : null,
 				predicateKey: row.predicateKey,

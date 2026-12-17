@@ -990,6 +990,13 @@ export const it: Messages = {
 		},
 
 		provenance: (trigger, entityName) => {
+			// Una chiamata di strumento legge il trigger prima del nome della voce, come Chiedi
+			// (LOR-1313): una proposta su Aldric da un assistente non è una modifica del GM.
+			if (trigger === 'tool') {
+				return entityName
+					? `una chiamata di strumento su ${entityName}`
+					: 'una chiamata di strumento';
+			}
 			// "Chiedi" è il nome della modalità nell'interfaccia, quindi la provenienza la
 			// chiama così (issue #270): una proposta nata da una domanda su Cairnmouth non è
 			// una modifica di Cairnmouth.
@@ -1121,10 +1128,22 @@ export const it: Messages = {
 					flag: 'segnalazione',
 					relation_type_reuse: 'riusa tipo',
 					relation_type_widen: 'amplia tipo',
-					relation_type_new: 'nuovo tipo'
+					relation_type_new: 'nuovo tipo',
+					value_claim: 'affermazione'
 				};
 				return labels[kind] ?? kind;
 			},
+			originLabel: (origin) => {
+				if (origin === 'gm') return null;
+				if (origin.startsWith('mcp:')) return `Da ${origin.slice(4)} (MCP)`;
+				const labels: Record<string, string> = {
+					loremaster: 'Dal Loremaster',
+					import: "Da un'importazione",
+					session: 'Da una sessione'
+				};
+				return labels[origin] ?? `Da ${origin}`;
+			},
+			valueClaimValue: (value) => `\u201c${value}\u201d`,
 			entityTypeLabel: (type) => {
 				const labels: Record<string, string> = {
 					character: 'personaggio',
@@ -1212,6 +1231,12 @@ export const it: Messages = {
 				`menzione ${direction === 'forward' ? 'in avanti' : "all'indietro"} ("${matchedText}")`,
 			reasonEmbedding: 'solo somiglianza testuale, nessun collegamento nel grafo',
 			reasonInstruction: 'quello che hai chiesto in Chiedi, da cui è stata scritta',
+			reasonEntryQuote: (entryName) => `una frase di "${entryName}"`,
+			reasonSourceQuote: (source, verified) =>
+				verified
+					? `citato da "${source}"`
+					: `citato da "${source}", non verificato con nulla di quello che c'è qui`,
+			sourceUnchecked: 'Una citazione che Canonry non può verificare, non una frase del tuo canone',
 			reasonImportAmbiguous: (path, count) => {
 				const form = pluralRules('it').select(count);
 				return `corrispondenza ambigua in "${path ?? "l'import"}", con ${count} ${form === 'one' ? 'voce esistente' : 'voci esistenti'}`;
@@ -1569,7 +1594,8 @@ export const it: Messages = {
 				flag: 'segnalazione',
 				relation_type_reuse: 'riusa tipo',
 				relation_type_widen: 'amplia tipo',
-				relation_type_new: 'nuovo tipo'
+				relation_type_new: 'nuovo tipo',
+				value_claim: 'affermazione'
 			},
 			untitledProposal: 'Proposta senza titolo',
 			accept: 'Accetta',

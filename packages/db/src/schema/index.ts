@@ -12,6 +12,7 @@ export * from './claim-interval.js';
 export * from './model.js';
 export * from './prices.js';
 export * from './proposal.js';
+export * from './proposal-origin.js';
 export * from './work.js';
 export * from './players.js';
 export * from './table.js';

@@ -969,6 +969,11 @@ export const en: Messages = {
 		},
 
 		provenance: (trigger, entityName) => {
+			// A tool call reads the trigger before the entity name for the reason Ask does
+			// (LOR-1313): a proposal about Aldric from a tool call is not an edit the GM made.
+			if (trigger === 'tool') {
+				return entityName ? `a tool call about ${entityName}` : 'a tool call';
+			}
 			// Ask reads the trigger before the entity name on purpose (issue #270): an Ask
 			// proposal about Cairnmouth is not an edit to Cairnmouth, and saying "editing
 			// Cairnmouth" would credit the GM with a change they never made.
@@ -1086,10 +1091,22 @@ export const en: Messages = {
 					flag: 'flag',
 					relation_type_reuse: 'reuse type',
 					relation_type_widen: 'widen type',
-					relation_type_new: 'new type'
+					relation_type_new: 'new type',
+					value_claim: 'claim'
 				};
 				return labels[kind] ?? kind;
 			},
+			originLabel: (origin) => {
+				if (origin === 'gm') return null;
+				if (origin.startsWith('mcp:')) return `From ${origin.slice(4)} (MCP)`;
+				const labels: Record<string, string> = {
+					loremaster: 'From the Loremaster',
+					import: 'From an import',
+					session: 'From a session'
+				};
+				return labels[origin] ?? `From ${origin}`;
+			},
+			valueClaimValue: (value) => `\u201c${value}\u201d`,
 			entityTypeLabel: (type) => {
 				const labels: Record<string, string> = {
 					character: 'character',
@@ -1164,6 +1181,12 @@ export const en: Messages = {
 			reasonMention: (direction, matchedText) => `${direction} mention ("${matchedText}")`,
 			reasonEmbedding: 'similar wording only, no graph link',
 			reasonInstruction: 'what you asked for in Ask, drafted from it',
+			reasonEntryQuote: (entryName) => `a sentence of "${entryName}"`,
+			reasonSourceQuote: (source, verified) =>
+				verified
+					? `quoted from "${source}"`
+					: `quoted from "${source}", not checked against anything here`,
+			sourceUnchecked: 'A quote Canonry cannot check, not a sentence of your canon',
 			reasonImportAmbiguous: (path, count) => {
 				const form = pluralRules('en').select(count);
 				return `ambiguous match in "${path ?? 'the import'}", against ${count} existing ${form === 'one' ? 'entry' : 'entries'}`;
@@ -1515,7 +1538,8 @@ export const en: Messages = {
 				flag: 'flag',
 				relation_type_reuse: 'reuse type',
 				relation_type_widen: 'widen type',
-				relation_type_new: 'new type'
+				relation_type_new: 'new type',
+				value_claim: 'claim'
 			},
 			untitledProposal: 'Untitled proposal',
 			accept: 'Accept',

@@ -1,4 +1,4 @@
-import { and, entityRevealedExists, eq, publiclyVisible, sql, type SQL } from '@canonry/db';
+import { and, entityRevealedExists, eq, or, publiclyVisible, sql, type SQL } from '@canonry/db';
 import { entity, entityKind } from '@canonry/db/schema';
 import { stripSecretsForPlayers } from '@canonry/lang';
 import { audienceOf, type ToolContext } from '../context.js';
@@ -86,4 +86,46 @@ export async function findEntry(
 		updatedAt: row.updatedAt,
 		revealed: row.revealed
 	};
+}
+
+/**
+ * The entry of the caller's universe that already goes by `name`: its name, case-insensitively, or
+ * one of its aliases. For a non-GM only what they could name anyway: a `gm_only` entry is never a
+ * match (a clash with one would say it exists), and an undiscovered entry matches by its name only,
+ * never by a hidden alias, as `nameContains` does (decision B36).
+ */
+export async function findEntryNamed(
+	ctx: ToolContext,
+	name: string
+): Promise<ReadableEntry | undefined> {
+	const lowered = name.trim().toLowerCase();
+	if (lowered === '') return undefined;
+	const byName = sql`lower(${entity.name}) = ${lowered}`;
+	const byAlias = sql`exists (select 1 from unnest(${entity.aliases}) as a(alias) where lower(a.alias) = ${lowered})`;
+	const match =
+		audienceOf(ctx.caller) === 'gm'
+			? or(byName, byAlias)
+			: and(
+					publiclyVisible(entity.visibility),
+					or(byName, and(entityRevealedExists(entity.id), byAlias))
+				);
+	const [row] = await ctx.db
+		.select({ id: entity.id })
+		.from(entity)
+		.where(and(eq(entity.universeId, ctx.universe.id), match))
+		.orderBy(entity.createdAt)
+		.limit(1);
+	return row ? findEntry(ctx, row.id) : undefined;
+}
+
+/** The body as stored, secret blocks included. Only for a tool that writes a diff against it and
+ * has already checked, with `findEntry` and `mayRead`, that the caller may touch this entry: what a
+ * non-GM is told of it is never this. */
+export async function storedBody(ctx: ToolContext, entryId: string): Promise<string> {
+	const [row] = await ctx.db
+		.select({ body: entity.body })
+		.from(entity)
+		.where(and(eq(entity.id, entryId), eq(entity.universeId, ctx.universe.id)))
+		.limit(1);
+	return row?.body ?? '';
 }

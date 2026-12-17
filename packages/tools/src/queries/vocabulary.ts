@@ -1,11 +1,13 @@
 import {
 	and,
+	desc,
 	entityKindsForUniverse,
 	entityRevealedExists,
 	eq,
 	isNull,
 	or,
-	publiclyVisible
+	publiclyVisible,
+	sql
 } from '@canonry/db';
 import {
 	SHIPPED_ENTITY_KIND_KEYS,
@@ -87,4 +89,30 @@ export async function requireKnownPredicates(
 ): Promise<void> {
 	const valid = await validPredicateKeys(ctx);
 	for (const key of keys) if (!valid.includes(key)) throw unknown('predicate', key, valid);
+}
+
+/** The predicate a caller named, as claims are checked against it: the universe's own row of that
+ * key when it has one, otherwise the shipped one (a fork wins, as at accept). */
+export async function findPredicate(ctx: ToolContext, key: string) {
+	const [row] = await ctx.db
+		.select({
+			id: relationType.id,
+			key: relationType.key,
+			universeId: relationType.universeId,
+			objectKind: relationType.objectKind,
+			valueType: relationType.valueType,
+			allowedFrom: relationType.allowedFrom,
+			allowedTo: relationType.allowedTo
+		})
+		.from(relationType)
+		.where(
+			and(
+				eq(relationType.key, key),
+				or(isNull(relationType.universeId), eq(relationType.universeId, ctx.universe.id))
+			)
+		)
+		// A universe's own row sorts first: `universe_id` is null for the shipped one.
+		.orderBy(desc(sql`${relationType.universeId} is not null`))
+		.limit(1);
+	return row;
 }

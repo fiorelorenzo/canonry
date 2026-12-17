@@ -620,7 +620,7 @@ export async function resolveCandidates(db: Db, rows: ProposalRow[]): Promise<Pr
 			row.kind
 		)
 			? 'relation_type'
-			: row.kind === 'relation'
+			: row.kind === 'relation' || row.kind === 'value_claim'
 				? 'relation'
 				: rootOf(targetEntity?.type ?? patchType(row.patch) ?? 'character');
 
@@ -837,6 +837,15 @@ export interface DiffCandidate {
 	evidenceViews: EvidenceView[];
 	evidenceCaveat: EvidenceCaveat | null;
 	relationVocab: DiffCandidateRelationVocab | null;
+	/** LOR-1313, guardrail 2: who produced the proposal (`proposal.origin`): 'loremaster',
+	 * 'import', 'session', 'mcp:<client name>', or 'gm' for a predicate the GM typed. */
+	origin: string;
+	/** A `value_claim`'s value, the object of the claim the accept writes; null for any other kind. */
+	valueClaim: { value: string | number | boolean; lang: string | null } | null;
+	/** What a proposed claim (a `relation` or a `value_claim`) says about when, when its patch
+	 * carries it: session ordinals and the in-world date. Null when it says nothing, which is what
+	 * every proposal before LOR-1313 said. */
+	timing: { validFrom: number | null; validTo: number | null; validLabel: string | null } | null;
 	/** Issue #468: true for a still-`pending` `update`/`create`/`draft_entity` candidate
 	 * whose patch is still `{}` - C3's checklist gate, before the GM pays for
 	 * `propagate.diff`. `diff` above is `EMPTY_PROSE_DIFF` or (worse, for `update`) a
@@ -848,6 +857,39 @@ export interface DiffCandidate {
 	 * literal `null` rather than imported from the component so this server-only file
 	 * never has to import a `.svelte` module's type just to say "not yet". */
 	notAdmitted: null;
+}
+
+/** What a proposed claim's patch says (`value_claim`: the value; either claim kind: the interval),
+ * read as loosely as `acceptProposal` reads it, so a card shows what an accept would write. */
+function claimFromPatch(
+	kind: ProposalKind,
+	patch: unknown
+): Pick<DiffCandidate, 'valueClaim' | 'timing'> {
+	if (kind !== 'value_claim' && kind !== 'relation') return { valueClaim: null, timing: null };
+	const fields =
+		typeof patch === 'object' && patch !== null ? (patch as Record<string, unknown>) : {};
+	const end = (value: unknown): number | null => (typeof value === 'number' ? value : null);
+	const label =
+		typeof fields.validLabel === 'string' && fields.validLabel.trim() !== ''
+			? fields.validLabel.trim()
+			: null;
+	const timing = {
+		validFrom: end(fields.validFrom),
+		validTo: end(fields.validTo),
+		validLabel: label
+	};
+	const value = fields.value;
+	return {
+		valueClaim:
+			kind === 'value_claim' &&
+			(typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean')
+				? { value, lang: typeof fields.lang === 'string' ? fields.lang : null }
+				: null,
+		timing:
+			timing.validFrom === null && timing.validTo === null && timing.validLabel === null
+				? null
+				: timing
+	};
 }
 
 /** Turns one resolved candidate into everything `ProposalDiffCard` needs to render,
@@ -930,6 +972,8 @@ export function enrichCandidate(candidate: ProposalCandidate): DiffCandidate {
 		evidenceViews: views,
 		evidenceCaveat: caveat,
 		relationVocab,
+		origin: p.origin,
+		...claimFromPatch(p.kind, p.patch),
 		awaitingDiff,
 		notAdmitted: null
 	};

@@ -16,7 +16,8 @@ export interface ProposalSummary {
 		| 'flag'
 		| 'relation_type_reuse'
 		| 'relation_type_widen'
-		| 'relation_type_new';
+		| 'relation_type_new'
+		| 'value_claim';
 	patch: unknown;
 	rationale: string;
 	outcome: 'pending' | 'accepted' | 'rejected' | 'superseded';

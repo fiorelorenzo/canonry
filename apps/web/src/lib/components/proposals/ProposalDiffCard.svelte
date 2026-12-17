@@ -9,6 +9,7 @@
 	import { getKindCatalogue } from '#lib/kinds-context.ts';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
+	import { intervalSummary } from '#lib/components/entry/interval-summary.ts';
 	import EvidencePopover from './EvidencePopover.svelte';
 	import PredicateTraits from '#lib/components/relations/PredicateTraits.svelte';
 	import type { PredicateCharacteristics } from '#lib/predicates.ts';
@@ -91,6 +92,13 @@
 		evidenceViews: EvidenceView[];
 		evidenceCaveat: EvidenceCaveat | null;
 		relationVocab: DiffCandidateRelationVocabView | null;
+		/** LOR-1313, guardrail 2: `proposal.origin`, who produced this ('loremaster', 'import',
+		 * 'session', 'mcp:<client name>', 'gm'). */
+		origin: string;
+		/** A `value_claim`'s value, the object of the claim an accept writes. */
+		valueClaim: { value: string | number | boolean; lang: string | null } | null;
+		/** What a proposed claim says about when: session ordinals and the in-world date. */
+		timing: { validFrom: number | null; validTo: number | null; validLabel: string | null } | null;
 		/** Issue #628: optional so nothing else that structurally satisfies this interface
 		 * has to be touched - see this file's own doc comment on
 		 * `DiffCandidateNotAdmittedView`. */
@@ -177,6 +185,12 @@
 	 * rationale is the author's own reason and is shown framed as that, below. */
 	let writtenByGm = $derived(candidate.relationVocab?.characteristics.origin === 'gm');
 	let predicateT = $derived(messages(locale).universe.relations.predicate);
+	/** LOR-1313: who produced this, said where a GM looks first. Null for the GM's own. */
+	let originLabel = $derived(t.diffCard.originLabel(candidate.origin));
+	/** "from session 3 until session 5 \u00b7 the third winter", or null for a claim that says nothing about when. */
+	let when = $derived(
+		candidate.timing ? intervalSummary(messages(locale).entry.relations, candidate.timing) : null
+	);
 
 	/** Issue #648: the relation settings, opened on the shipped type this accept refused and
 	 * the ends it needs. `resolve` types the route and takes no query of its own, so the
@@ -201,7 +215,9 @@
 			? `${vocabLabel} / ${vocabInverseLabel}`
 			: candidate.kind === 'relation'
 				? `${candidate.targetName ?? '?'} \u2192 ${candidate.relatedName ?? '?'}`
-				: (candidate.targetName ?? t.diffCard.newEntry)
+				: candidate.kind === 'value_claim'
+					? (candidate.targetName ?? '?')
+					: (candidate.targetName ?? t.diffCard.newEntry)
 	);
 
 	/** Cross product of the two admitted-type arrays, translated and joined - the same
@@ -239,6 +255,17 @@
 				<span class="rounded-full bg-panel-2 px-1.5 py-0.5 font-mono uppercase">
 					{t.diffCard.kindLabel(candidate.kind)}
 				</span>
+				{#if originLabel}
+					<!-- LOR-1313, guardrail 2 over MCP: who wrote this is the first thing a GM reads
+					     about a proposal, so it sits beside the kind and not in the evidence. The client
+					     name is the assistant's own word, shown as it gave it. -->
+					<span
+						class="rounded-full border border-line-2 px-1.5 py-0.5 text-label text-ink-2"
+						data-origin={candidate.origin}
+					>
+						{originLabel}
+					</span>
+				{/if}
 				{#if candidate.targetType}
 					<Badge variant="accent" class="font-mono uppercase">
 						{kindLabel(candidate.targetType)}
@@ -402,6 +429,32 @@
 				label - the box's diff-bg treatment already says this is the proposal. -->
 			<span class="mx-1">{relationLabel}</span>
 			<span class="font-semibold text-ink">{candidate.relatedName}</span>
+			{#if when}
+				<span class="ml-1 text-label text-ink-2">({when})</span>
+			{/if}
+			{#if candidate.evidenceViews.length > 0}
+				<EvidencePopover
+					views={candidate.evidenceViews}
+					caveat={candidate.evidenceCaveat}
+					{locale}
+				/>
+			{/if}
+		</p>
+	{:else if candidate.kind === 'value_claim'}
+		<!-- LOR-1313: the claim with no second entry: a value. Same box as a relation's, for the
+		     same reason (the diff's own tokens say "this is what would change"), with the value
+		     in quotes because it is the words the claim would say. -->
+		<p class="mb-3 rounded-md border border-diff-line bg-diff-bg px-3 py-2 text-body text-ink-2">
+			<span class="font-semibold text-ink">{candidate.targetName}</span>
+			<span class="mx-1">{relationLabel}</span>
+			{#if candidate.valueClaim}
+				<span class="font-semibold text-ink" lang={candidate.valueClaim.lang ?? undefined}>
+					{t.diffCard.valueClaimValue(String(candidate.valueClaim.value))}
+				</span>
+			{/if}
+			{#if when}
+				<span class="ml-1 text-label text-ink-2">({when})</span>
+			{/if}
 			{#if candidate.evidenceViews.length > 0}
 				<EvidencePopover
 					views={candidate.evidenceViews}

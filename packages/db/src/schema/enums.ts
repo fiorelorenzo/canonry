@@ -94,6 +94,13 @@ export type OperationPriceKind = (typeof operationPriceKindEnum.enumValues)[numb
 // one path to canon, and it is its own trigger for the reason 'ask' is: it is not a table
 // quick action and not an import, and borrowing either would tell the GM about a mode they
 // were never in. No model ran, so it carries no price and no credits line.
+//
+// 'tool' is the eighth (LOR-1313): a proposal filed by a propose tool of `@canonry/tools`
+// (`propose_entry`, `propose_edit`, `propose_claim`), whoever called it. Who that was is not the
+// trigger's to say, it is `proposal.origin` (the Loremaster, an assistant connected over MCP, a
+// session or an import's own loop), so a call from an external assistant is not written down as
+// "a question in Ask" and the accept rate can still be cut by either. The model that drafted the
+// text ran in the caller, not in Canonry, so it carries no price and no credits line.
 export const proposalTriggerEnum = pgEnum('proposal_trigger', [
 	'save',
 	'complete',
@@ -101,7 +108,8 @@ export const proposalTriggerEnum = pgEnum('proposal_trigger', [
 	'import',
 	'table',
 	'ask',
-	'manual'
+	'manual',
+	'tool'
 ]);
 export type ProposalTrigger = (typeof proposalTriggerEnum.enumValues)[number];
 
@@ -124,6 +132,13 @@ export type ProposalTrigger = (typeof proposalTriggerEnum.enumValues)[number];
 // `relation` row directly either - it unblocks the waiting relation(s) into their own
 // pending `relation`-kind proposals, so each still gets its own accept and the
 // allowed_from/allowed_to check on that accept path (issue #191) is never bypassed.
+//
+// 'value_claim' (LOR-1313, decision B15's promise): a proposal to assert a claim whose object is
+// a value (`statement`, a title, a status) and not an entry. `relation` has always meant "an edge
+// between two entries" and stays that; this is the same act for the claim that has no second
+// entry, so the accept path writes one claim either way and the evidence on the proposal is what
+// the claim's source reads (guardrail 3). Its subject is `target_entity_id`, its predicate
+// `relation_type_id`, its value and optional interval are in the patch.
 export const proposalKindEnum = pgEnum('proposal_kind', [
 	'create',
 	'update',
@@ -132,7 +147,8 @@ export const proposalKindEnum = pgEnum('proposal_kind', [
 	'flag',
 	'relation_type_reuse',
 	'relation_type_widen',
-	'relation_type_new'
+	'relation_type_new',
+	'value_claim'
 ]);
 export type ProposalKind = (typeof proposalKindEnum.enumValues)[number];
 

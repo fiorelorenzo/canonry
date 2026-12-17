@@ -4,6 +4,9 @@ import { listEntries } from './tools/list-entries.js';
 import { neighbours } from './tools/neighbours.js';
 import { openFlags } from './tools/open-flags.js';
 import { pendingProposals } from './tools/pending-proposals.js';
+import { proposeClaim } from './tools/propose-claim.js';
+import { proposeEdit } from './tools/propose-edit.js';
+import { proposeEntry } from './tools/propose-entry.js';
 import { searchCanon } from './tools/search-canon.js';
 import { worldAtSession } from './tools/world-at-session.js';
 import type { AnyToolDefinition, ToolScope } from './tool.js';
@@ -21,8 +24,17 @@ export const READ_TOOLS: readonly AnyToolDefinition[] = [
 	pendingProposals
 ];
 
-/** Every tool this package defines. Propose and session tools join it in their own cards. */
-export const ALL_TOOLS: readonly AnyToolDefinition[] = [...READ_TOOLS];
+/** The propose tools, all under `canon:propose` (LOR-1313). Each files a proposal and writes
+ * nothing else, requires evidence it checks against the world, and records the call's origin on
+ * what it files; `propose-tools.test.ts` holds them to that. */
+export const PROPOSE_TOOLS: readonly AnyToolDefinition[] = [
+	proposeEntry,
+	proposeEdit,
+	proposeClaim
+];
+
+/** Every tool this package defines. Session tools join it in their own card. */
+export const ALL_TOOLS: readonly AnyToolDefinition[] = [...READ_TOOLS, ...PROPOSE_TOOLS];
 
 /** The tools a caller holding `scopes` is offered. A transport calls this with the scopes it
  * authenticated; the in-product Loremaster passes every scope its tools need. */

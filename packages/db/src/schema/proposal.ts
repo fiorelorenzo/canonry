@@ -9,6 +9,7 @@
 // from the first migration that creates it.
 import { sql } from 'drizzle-orm';
 import {
+	check,
 	index,
 	integer,
 	jsonb,
@@ -184,9 +185,21 @@ export const proposal = pgTable(
 			onDelete: 'set null'
 		}),
 		authorKind: authorKindEnum('author_kind').notNull().default('ai_accepted'),
+		// LOR-1313, guardrail 2 over MCP: who produced this proposal, which the card shows. The
+		// Loremaster (`loremaster`, Canonry's own copilot, and what every row before this column
+		// was except an import's), an import's loop (`import`), a played session's pipeline
+		// (`session`), an assistant the GM connected (`mcp:<client name>`), or the GM themselves
+		// (`gm`, a predicate typed on the relations page). The trigger says which mode of the
+		// product wrote it; this says who. `proposal-origin.ts` is the one definition of the
+		// shape and `proposal_origin_shape` the database's twin of it.
+		origin: text('origin').notNull().default('loremaster'),
 		createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
 	},
 	(t) => [
+		check(
+			'proposal_origin_shape',
+			sql`${t.origin} in ('loremaster', 'import', 'session', 'gm') or (${t.origin} like 'mcp:%' and char_length(${t.origin}) between 5 and 104 and ${t.origin} !~ '[[:cntrl:]]' and substring(${t.origin} from 5) = btrim(substring(${t.origin} from 5)))`
+		),
 		index('proposal_universe_outcome_idx').on(t.universeId, t.outcome, t.createdAt),
 		index('proposal_plan_rank_idx').on(t.planId, t.rank),
 		index('proposal_target_idx').on(t.targetEntityId),
