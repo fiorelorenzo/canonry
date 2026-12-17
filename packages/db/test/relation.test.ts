@@ -7,6 +7,15 @@ import { relationType, relationTypeLabel } from '../src/schema/relation.js';
 import { expectConstraintViolation, insertHomebrewUniverse, testDb, unique } from './helpers.js';
 import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
 
+/** What every relation row carries about time when its claim has no interval (LOR-1234): the
+ * claim behind it, open on both ends, with no in-world date. */
+const OPEN_ENDED = {
+	claimIds: [expect.any(String)],
+	validFrom: null,
+	validTo: null,
+	validLabel: null
+};
+
 describe('relation', () => {
 	let db: Db;
 
@@ -107,7 +116,8 @@ describe('relation', () => {
 			key: rt.key,
 			label: 'commands',
 			other: { id: soldier.id, name: soldier.name, type: 'character', slug: soldier.slug },
-			direction: 'from'
+			direction: 'from',
+			...OPEN_ENDED
 		});
 
 		const fromSoldier = await relationsFor(db, soldier.id);
@@ -115,7 +125,8 @@ describe('relation', () => {
 			key: rt.key,
 			label: 'commanded by',
 			other: { id: general.id, name: general.name, type: 'character', slug: general.slug },
-			direction: 'to'
+			direction: 'to',
+			...OPEN_ENDED
 		});
 	});
 
@@ -165,13 +176,15 @@ describe('relation', () => {
 				key: rt.key,
 				label: 'commands',
 				other: { id: amy.id, name: amy.name, type: 'character', slug: amy.slug },
-				direction: 'from'
+				direction: 'from',
+				...OPEN_ENDED
 			},
 			{
 				key: rt.key,
 				label: 'commands',
 				other: { id: zed.id, name: zed.name, type: 'character', slug: zed.slug },
-				direction: 'from'
+				direction: 'from',
+				...OPEN_ENDED
 			}
 		]);
 	});

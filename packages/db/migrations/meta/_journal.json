@@ -36,6 +36,13 @@
       "when": 1797460033741,
       "tag": "0004_claims",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797465362919,
+      "tag": "0005_session_ordinal_claim_interval",
+      "breakpoints": true
     }
   ]
 }

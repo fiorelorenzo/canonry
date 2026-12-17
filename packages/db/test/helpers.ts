@@ -192,6 +192,8 @@ export async function insertFact(
 		spanStart: number;
 		spanEnd: number;
 		authorKind: 'human' | 'ai_accepted';
+		validFrom?: number | null;
+		validTo?: number | null;
 	}
 ) {
 	const [statement] = await db
@@ -211,7 +213,9 @@ export async function insertFact(
 			sourceRevisionId: input.sourceRevisionId,
 			spanStart: input.spanStart,
 			spanEnd: input.spanEnd,
-			authorKind: input.authorKind
+			authorKind: input.authorKind,
+			validFrom: input.validFrom ?? null,
+			validTo: input.validTo ?? null
 		})
 		.returning();
 	if (!row) throw new Error('insertFact: insert returned no row');

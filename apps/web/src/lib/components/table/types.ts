@@ -43,6 +43,12 @@ export interface EntityRef {
 	slug: string;
 }
 
+/** A session the GM can declare for the table: its place on the timeline is what a claim's
+ * interval is read against while the table runs (LOR-1234). */
+export interface SessionRef extends EntityRef {
+	ordinal: number | null;
+}
+
 export interface ProposalSummary {
 	proposalId: string;
 	kind?: ProposalKind;

@@ -145,14 +145,14 @@ graph**: the machine-readable statements about the world, each saying where it c
 from. **Derived claims** are what rules conclude from claims, never canon, always
 shown with their chain.
 
-| Table                | Role                                                                                                                                                                                                                                                                           |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `entity`             | an entry, with a **kind**. `aliases[]` is mandatory, not decoration: it is what makes mention detection work (`02`), and each alias carries a language tag (§17)                                                                                                               |
-| `entity_kind`        | Built (LOR-1230). The catalogue of kinds, replacing the fixed enum of character, place, faction, item, event, session: a parent (tavern under building under place), a label per locale, shipped rows beside the universe's own rows                                           |
-| `predicate`          | Built as `relation_type` (LOR-1231), evolved in place and not renamed: it gained the characteristics below, stored and checked and not yet reasoned over. Literal-object (attribute) predicates can be proposed; one ships, `statement`, the sentence a fact became (LOR-1233) |
-| `claim`              | Built (LOR-1233). One statement about the world: a subject entry, a predicate, an object that is an entry or a value, a source and a status. It replaced `fact` and `relation`, which migrated into it with the same ids; time is not in it yet                                |
-| `reading_correction` | _planned_. What the GM told a reading it got wrong                                                                                                                                                                                                                             |
-| `entity_source_ref`  | where an entity came from: source system, external id, source url, and the content hash of what we last imported. This is what makes a second import update instead of duplicate (§6.4)                                                                                        |
+| Table                | Role                                                                                                                                                                                                                                                                                                                        |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `entity`             | an entry, with a **kind**. `aliases[]` is mandatory, not decoration: it is what makes mention detection work (`02`), and each alias carries a language tag (§17)                                                                                                                                                            |
+| `entity_kind`        | Built (LOR-1230). The catalogue of kinds, replacing the fixed enum of character, place, faction, item, event, session: a parent (tavern under building under place), a label per locale, shipped rows beside the universe's own rows                                                                                        |
+| `predicate`          | Built as `relation_type` (LOR-1231), evolved in place and not renamed: it gained the characteristics below, stored and checked and not yet reasoned over. Literal-object (attribute) predicates can be proposed; one ships, `statement`, the sentence a fact became (LOR-1233)                                              |
+| `claim`              | Built (LOR-1233). One statement about the world: a subject entry, a predicate, an object that is an entry or a value, a source and a status. It replaced `fact` and `relation`, which migrated into it with the same ids. Time is in it (LOR-1234): `valid_from` and `valid_to` session ordinals and an in-world date label |
+| `reading_correction` | _planned_. What the GM told a reading it got wrong                                                                                                                                                                                                                                                                          |
+| `entity_source_ref`  | where an entity came from: source system, external id, source url, and the content hash of what we last imported. This is what makes a second import update instead of duplicate (§6.4)                                                                                                                                     |
 
 **Claim.** A claim is a subject entity, a predicate, an object (another entity, or a
 literal such as `status: dead` or `title: Queen of Valdris`), a validity interval, a
@@ -161,8 +161,9 @@ source and a status.
 - **Time is table time.** `valid_from` and `valid_to` are session ordinals, each
   nullable, plus an optional free-text in-world date label. Null means "always, as far
   as the canon says". A session entry gets the next ordinal in its universe when it is
-  created; the GM can change it, ordinals are unique per universe and reordering
-  renumbers. An interval says from which session the canon says a thing, not when it
+  created; the GM can change it, ordinals are unique per universe, and an ordinal moves
+  to a free number and never across a number some claim's interval starts or ends at, so
+  no claim silently changes what it says (refused, never renumbered). An interval says from which session the canon says a thing, not when it
   happened in the world: a flashback played in session 9 is read at ordinal 9 and
   carries its in-world date only as the label, and a constraint it trips is a flag
   the GM dismisses. This is the axis that "the world as it stood at session N" and
@@ -185,7 +186,11 @@ source and a status.
   of the kind the predicate takes, and both entries in the claim's universe. The database refuses
   the rest (`claim_check_trigger`) and `validateClaim` is the same rules as codes. `functional`,
   `symmetric` and `transitive` are stored on the predicate and not reasoned over yet. The
-  validity interval is not a column yet. A fact is a `statement` claim (a shipped predicate that
+  validity interval is two inclusive session ordinals, either open, plus a free-text in-world
+  date (LOR-1234): a claim that ended at session 5 holds at 5 and not at 6, and one source can say
+  the same edge over two intervals. The players' wiki reads against the latest session something was
+  revealed in and table mode against the session the table runs; with none known no interval is
+  applied. A claim outside its interval is not shown to players, not even as history. A fact is a `statement` claim (a shipped predicate that
   takes a text value) read from a span of a revision; a relation is a claim whose object is an
   entry, and the relations panel, the players' wiki and propagation read those. `revelation.kind`
   is `entity` or `claim`.

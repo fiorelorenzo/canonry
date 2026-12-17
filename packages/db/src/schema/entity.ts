@@ -1,6 +1,8 @@
 import { sql } from 'drizzle-orm';
 import {
+	check,
 	index,
+	integer,
 	pgTable,
 	text,
 	timestamp,
@@ -77,12 +79,28 @@ export const entity = pgTable(
 		// Guardrail 6: `revealable` still needs a `revelation` row (players' wiki, a later
 		// wave) to actually reach players. `gm_only` can never be revealed.
 		visibility: entityVisibilityEnum('visibility').notNull().default('revealable'),
+		// LOR-1234, design "Claims": the position of a session on the table's timeline, which is
+		// the time axis of a claim (`claim.valid_from` and `valid_to` are these numbers). Set
+		// for an entry whose kind is `session` or under it, null for every other. A session gets
+		// the next number in its universe when it is created (`entity_session_ordinal_trigger`,
+		// so every writer gets one, the import, an accepted draft and the seed included), and
+		// the GM can change it (`setSessionOrdinal`): unique per universe, and refused when it
+		// would move the session across a number some claim's interval ends at, because the
+		// claim would then say something else (decision B20).
+		sessionOrdinal: integer('session_ordinal'),
 		createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 		updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
 	},
 	(t) => [
 		uniqueIndex('entity_universe_slug_key').on(t.universeId, t.slug),
 		index('entity_aliases_gin_idx').using('gin', t.aliases),
-		index('entity_kind_id_idx').on(t.kindId)
+		index('entity_kind_id_idx').on(t.kindId),
+		uniqueIndex('entity_universe_session_ordinal_key')
+			.on(t.universeId, t.sessionOrdinal)
+			.where(sql`${t.sessionOrdinal} is not null`),
+		check(
+			'entity_session_ordinal_positive',
+			sql`${t.sessionOrdinal} is null or ${t.sessionOrdinal} >= 1`
+		)
 	]
 );

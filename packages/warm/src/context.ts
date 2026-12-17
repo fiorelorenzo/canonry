@@ -12,6 +12,7 @@
 import {
 	declareSessionContext,
 	pinnedNeighbors,
+	sessionOrdinalOf,
 	type Db,
 	type PinnedNeighbor,
 	type SessionContextRow
@@ -30,6 +31,12 @@ export async function declareContextAndPin(
 	input: DeclareSessionContextInput
 ): Promise<DeclareContextResult> {
 	const context = await declareSessionContext(db, input);
-	const pinned = context.placeEntityId ? await pinnedNeighbors(db, context.placeEntityId) : [];
+	// LOR-1234 (B22): the lane pins from the claims that hold at the session the GM declared.
+	const atSession = context.sessionEntityId
+		? await sessionOrdinalOf(db, context.sessionEntityId)
+		: null;
+	const pinned = context.placeEntityId
+		? await pinnedNeighbors(db, context.placeEntityId, { atSession })
+		: [];
 	return { context, pinned };
 }

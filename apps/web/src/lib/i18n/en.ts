@@ -623,6 +623,13 @@ export const en: Messages = {
 			detectedPrefix: (name) => `Detected: ${name}`,
 			detectedUnknown: 'not enough text to tell'
 		},
+		sessionOrdinal: {
+			label: 'Session number',
+			hint: 'Where this session sits on the table\u2019s timeline. What a relation says about when is read against it.',
+			apply: 'Apply',
+			saved: 'Saved',
+			blockersMore: (count) => `and ${count} more`
+		},
 
 		cover: {
 			placeholderAction: 'Add a cover',
@@ -675,7 +682,23 @@ export const en: Messages = {
 		relations: {
 			empty: 'No relations recorded yet.',
 			explanation:
-				'A relation appears once a propagation or import proposal that adds one is accepted.'
+				'A relation appears once a propagation or import proposal that adds one is accepted.',
+			intervalFrom: (ordinal) => `from session ${ordinal}`,
+			intervalUntil: (ordinal) => `until session ${ordinal}`,
+			intervalFromUntil: (from, until) => `from session ${from} until session ${until}`,
+			intervalEdit: 'When',
+			intervalEditFor: (relation) => `When it holds: ${relation}`,
+			intervalFormLabel: 'When this relation holds',
+			intervalFromLabel: 'From session',
+			intervalUntilLabel: 'Until session',
+			intervalOpenOption: 'No limit',
+			intervalSessionOption: (ordinal, name) => `${ordinal}. ${name}`,
+			intervalDateLabel: 'In-world date',
+			intervalDateHint: 'As the world says it. Nothing orders or compares it.',
+			intervalSave: 'Save',
+			intervalCancel: 'Cancel',
+			intervalNoSessions:
+				'This universe has no sessions yet, so there is no session to start or end it at.'
 		},
 
 		facts: {
@@ -898,6 +921,21 @@ export const en: Messages = {
 			missingProposalId: 'Missing proposalId',
 			missingLanguageChoice: 'Missing language choice',
 			unknownLanguage: (choice) => `Unknown language "${choice}"`,
+			viewerCannotChangeInterval: 'Viewers cannot change when a relation holds',
+			viewerCannotChangeOrdinal: 'Viewers cannot change a session\u2019s number',
+			missingClaims: 'Missing relation',
+			intervalInvalid: 'A relation cannot end before it starts',
+			intervalNotOrdinal: 'A session is a whole number from 1',
+			intervalLabelTooLong: 'The in-world date can be at most 200 characters',
+			intervalSessionMissing: (ordinals) => `This universe has no session ${ordinals}`,
+			intervalDuplicate:
+				'Another relation from the same source already says this for that interval',
+			claimNotFound: 'That relation no longer exists',
+			ordinalInvalid: 'A session number is a whole number from 1',
+			ordinalNotASession: 'Only a session has a number',
+			ordinalTaken: (ordinal, sessionName) => `Number ${ordinal} already belongs to ${sessionName}`,
+			ordinalCrossesClaims: (from, to, count) =>
+				`Moving this session from ${from} to ${to} would change what ${count} ${count === 1 ? 'relation means' : 'relations mean'}: ${count === 1 ? 'its' : 'their'} interval starts or ends in between. Change those first.`,
 			completeCannotRun: (message) => `Complete cannot run: ${message}`,
 			modifierMustBeString: 'modifier must be a string',
 			featureInvalid: 'feature must be "portrait", "variants" or "scene"',

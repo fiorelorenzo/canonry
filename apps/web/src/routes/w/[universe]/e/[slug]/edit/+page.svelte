@@ -31,6 +31,7 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import MarkdownEditor from '#lib/components/entry/MarkdownEditor.svelte';
 	import LanguageControl from '#lib/components/entry/LanguageControl.svelte';
+	import SessionOrdinalControl from '#lib/components/entry/SessionOrdinalControl.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -119,7 +120,15 @@
 		</div>
 	</form>
 
-	<div class="mt-8 shrink-0 border-t border-line pt-4">
+	<div class="mt-8 flex shrink-0 flex-col gap-4 border-t border-line pt-4">
+		{#if data.entity.sessionOrdinal !== null}
+			<SessionOrdinalControl
+				ordinal={data.entity.sessionOrdinal}
+				canWrite={data.canWrite}
+				locale={data.locale}
+				universeSlug={data.universe.slug}
+			/>
+		{/if}
 		<LanguageControl
 			language={data.entity.language}
 			languageSource={data.entity.languageSource}

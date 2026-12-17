@@ -404,10 +404,12 @@ export interface MergeRelationTypesResult {
 /** Merges `fromTypeId` into `intoTypeId`: every claim using the losing type is
  * repointed at the surviving one, then the losing type is deleted. A claim that would
  * collide with one `intoTypeId` already has for the same pair of entities from the same
- * source (`claim_entity_active_key`'s unique index) cannot move without violating it - those
+ * source over the same interval (`claim_entity_active_key`'s unique index, which since LOR-1234
+ * includes `valid_from` and `valid_to`) cannot move without violating it - those
  * are counted as `dedupedCount` and removed rather than erroring, because the same source
  * already says it under the label being merged onto, so nothing is lost, only
- * consolidated. A claim from another source moves: two sources are two claims. `movedCount + dedupedCount` always equals the losing type's usage count
+ * consolidated. A claim from another source moves: two sources are two claims; so does one over
+ * another interval, which is a different claim (king until session 5 is not king from session 8). `movedCount + dedupedCount` always equals the losing type's usage count
  * going in, which is what a caller shows *before* calling this, and gets back confirmed
  * after. Runs in one transaction: a GM never sees a losing type deleted with its
  * relations still pointing at a row that no longer exists. */
@@ -448,6 +450,8 @@ export async function mergeRelationTypes(
 					from: claim.subjectEntityId,
 					to: claim.objectEntityId,
 					source: claim.sourceKind,
+					validFrom: claim.validFrom,
+					validTo: claim.validTo,
 					status: claim.status
 				})
 				.from(claim)
@@ -456,7 +460,9 @@ export async function mergeRelationTypes(
 				.select({
 					from: claim.subjectEntityId,
 					to: claim.objectEntityId,
-					source: claim.sourceKind
+					source: claim.sourceKind,
+					validFrom: claim.validFrom,
+					validTo: claim.validTo
 				})
 				.from(claim)
 				.where(
@@ -472,13 +478,19 @@ export async function mergeRelationTypes(
 		// become on the surviving type.
 		if (losingAll.some((r) => r.to === null)) throw new RelationTypeNotMergeableError(fromType.id);
 
-		// Two sources for one edge are two claims (`claim_entity_active_key`), so only a claim
-		// the surviving type already holds from the same source collides and is dropped; a GM's
+		// Two sources for one edge are two claims, and so are two intervals (`claim_entity_active_key`),
+		// so only a claim the surviving type already holds from the same source over the same
+		// interval collides and is dropped; a GM's
 		// claim on the losing type is never traded away for an AI's on the surviving one.
 		const losingRows = losingAll.filter((r) => r.status === 'active');
 		const inactiveIds = losingAll.filter((r) => r.status !== 'active').map((r) => r.id);
-		const keyOf = (r: { from: string; to: string | null; source: string }) =>
-			`${r.from}:${r.to}:${r.source}`;
+		const keyOf = (r: {
+			from: string;
+			to: string | null;
+			source: string;
+			validFrom: number | null;
+			validTo: number | null;
+		}) => `${r.from}:${r.to}:${r.source}:${r.validFrom ?? ''}:${r.validTo ?? ''}`;
 		const survivingKeys = new Set(survivingRows.map(keyOf));
 		const duplicateIds = losingRows.filter((r) => survivingKeys.has(keyOf(r))).map((r) => r.id);
 		const movableIds = losingRows.filter((r) => !survivingKeys.has(keyOf(r))).map((r) => r.id);

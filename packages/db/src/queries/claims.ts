@@ -1,9 +1,25 @@
-import { and, asc, eq, isNotNull } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, or, sql, type SQL } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import { claim, type ClaimLiteral } from '../schema/claim.js';
+import {
+	validateClaimInterval,
+	type ClaimInterval,
+	type ClaimIntervalViolation
+} from '../schema/claim-interval.js';
 import type { AuthorKind, ClaimSourceKind, ClaimStatus } from '../schema/enums.js';
 import { relationType } from '../schema/relation.js';
 import { revision } from '../schema/revision.js';
+import { existingSessionOrdinals } from './sessions.js';
+
+/** A `where` fragment, the SQL twin of `claimHoldsAt` (`schema/claim-interval.ts`): the claim
+ * holds at `session`, both ends inclusive and an open end holding for ever. With no session
+ * there is nothing to hold an interval against, and the fragment is true (decision B22). Every
+ * read that shows a claim as current goes through this one, so a claim that ended at session 5
+ * is not current at 6 anywhere that asks. */
+export function claimHoldsAtSql(session: number | null): SQL<boolean> {
+	if (session === null) return sql<boolean>`true`;
+	return sql<boolean>`(${claim.validFrom} is null or ${claim.validFrom} <= ${session}) and (${claim.validTo} is null or ${claim.validTo} >= ${session})`;
+}
 
 // LOR-1233: what reads a claim's own evidence. The graph reads (`relationsFor`, the players'
 // wiki, propagation) are beside the surface that shows them; this is the one place a claim is
@@ -24,6 +40,9 @@ export interface ClaimWithSource {
 	spanStart: number | null;
 	spanEnd: number | null;
 	proposalId: string | null;
+	validFrom: number | null;
+	validTo: number | null;
+	validLabel: string | null;
 	createdAt: Date;
 	/** The exact substring of the source revision's body that [spanStart, spanEnd) covers, or
 	 * null for a claim that carries no span (a GM's own assertion). */
@@ -53,6 +72,9 @@ export async function claimWithSource(
 			spanStart: claim.spanStart,
 			spanEnd: claim.spanEnd,
 			proposalId: claim.proposalId,
+			validFrom: claim.validFrom,
+			validTo: claim.validTo,
+			validLabel: claim.validLabel,
 			createdAt: claim.createdAt,
 			sourceBody: revision.body
 		})
@@ -116,4 +138,154 @@ export async function factsForEntity(db: Db, entityId: string): Promise<EntityFa
 		sourceExcerpt: row.sourceBody.slice(row.spanStart ?? 0, row.spanEnd ?? 0),
 		authorKind: row.authorKind
 	}));
+}
+
+/** A claim as `world_at_session` (LOR-1240) and the table need it: what it says, its interval
+ * and where it came from. */
+export interface ClaimAtSession extends ClaimInterval {
+	id: string;
+	subjectEntityId: string;
+	predicateKey: string;
+	objectEntityId: string | null;
+	objectLiteral: ClaimLiteral | null;
+	sourceKind: ClaimSourceKind;
+	validLabel: string | null;
+}
+
+/** The active claims of a universe that hold at `session`: the world as the canon says it
+ * stood then. The read `world_at_session` is built on; it applies no revelation rule, so it is
+ * for the GM and for callers that filter further, never for a player as it is. */
+export async function claimsHoldingAt(
+	db: Db,
+	universeId: string,
+	session: number
+): Promise<ClaimAtSession[]> {
+	return db
+		.select({
+			id: claim.id,
+			subjectEntityId: claim.subjectEntityId,
+			predicateKey: relationType.key,
+			objectEntityId: claim.objectEntityId,
+			objectLiteral: claim.objectLiteral,
+			sourceKind: claim.sourceKind,
+			validFrom: claim.validFrom,
+			validTo: claim.validTo,
+			validLabel: claim.validLabel
+		})
+		.from(claim)
+		.innerJoin(relationType, eq(relationType.id, claim.predicateId))
+		.where(
+			and(eq(claim.universeId, universeId), eq(claim.status, 'active'), claimHoldsAtSql(session))
+		)
+		.orderBy(asc(claim.createdAt), asc(claim.id));
+}
+
+/** What a GM can set on a claim's time. A null end is open on that side. */
+export interface ClaimIntervalInput extends ClaimInterval {
+	/** The in-world date as written, or null for none. Blank text is none. */
+	validLabel: string | null;
+}
+
+export class ClaimIntervalInvalidError extends Error {
+	constructor(readonly violations: ClaimIntervalViolation[]) {
+		super(`claim interval refused: ${violations.join(', ')}`);
+		this.name = 'ClaimIntervalInvalidError';
+	}
+}
+
+/** An end of the interval names a session the universe does not have. */
+export class ClaimIntervalSessionError extends Error {
+	constructor(readonly missing: number[]) {
+		super(`no session has ordinal ${missing.join(', ')}`);
+		this.name = 'ClaimIntervalSessionError';
+	}
+}
+
+/** Another active claim of the same source already says the same with this interval. */
+export class ClaimIntervalDuplicateError extends Error {
+	constructor() {
+		super('another claim from the same source already says this for that interval');
+		this.name = 'ClaimIntervalDuplicateError';
+	}
+}
+
+export class ClaimNotFoundError extends Error {
+	constructor(readonly claimIds: string[]) {
+		super(`no such claim in this universe: ${claimIds.join(', ')}`);
+		this.name = 'ClaimNotFoundError';
+	}
+}
+
+/** The label a form means: trimmed, and no text at all is none. */
+export function normalizeValidLabel(label: string | null | undefined): string | null {
+	const trimmed = label?.trim() ?? '';
+	return trimmed === '' ? null : trimmed;
+}
+
+/** Sets the interval and the in-world date of claims, all or none (decision B19). Each end must
+ * be a session ordinal the universe has: a claim names a session, and the form offers the
+ * universe's own, so a number nothing has is a mistake worth refusing rather than a claim that
+ * holds from a session that is not there. `claimIds` are the rows of one relationship the GM
+ * sees as one (several sources can say it), and all of them move together. */
+export async function setClaimInterval(
+	db: Db,
+	input: {
+		universeId: string;
+		claimIds: string[];
+		interval: ClaimIntervalInput;
+		/** When given, only claims that name this entry (as subject or object) are the caller's
+		 * to change: the relations panel of an entry edits that entry's own relations. */
+		entityId?: string;
+	}
+): Promise<void> {
+	const { universeId, claimIds, interval } = input;
+	const violations = validateClaimInterval(interval);
+	if (violations.length > 0) throw new ClaimIntervalInvalidError(violations);
+	const label = normalizeValidLabel(interval.validLabel);
+	const ends = [interval.validFrom, interval.validTo].filter((v): v is number => v !== null);
+	const have = await existingSessionOrdinals(db, universeId, ends);
+	const missing = ends.filter((end) => !have.has(end));
+	if (missing.length > 0) throw new ClaimIntervalSessionError([...new Set(missing)]);
+	try {
+		await db.transaction(async (tx) => {
+			const updated = await tx
+				.update(claim)
+				.set({
+					validFrom: interval.validFrom,
+					validTo: interval.validTo,
+					validLabel: label,
+					updatedAt: new Date()
+				})
+				.where(
+					and(
+						inArray(claim.id, claimIds),
+						eq(claim.universeId, universeId),
+						input.entityId === undefined
+							? undefined
+							: or(
+									eq(claim.subjectEntityId, input.entityId),
+									eq(claim.objectEntityId, input.entityId)
+								)
+					)
+				)
+				.returning({ id: claim.id });
+			if (updated.length !== new Set(claimIds).size) {
+				throw new ClaimNotFoundError(claimIds.filter((id) => !updated.some((u) => u.id === id)));
+			}
+		});
+	} catch (err) {
+		const cause = err instanceof Error ? err.cause : undefined;
+		if (
+			typeof cause === 'object' &&
+			cause !== null &&
+			'code' in cause &&
+			cause.code === '23505' &&
+			'constraint_name' in cause &&
+			(cause.constraint_name === 'claim_entity_active_key' ||
+				cause.constraint_name === 'claim_literal_active_key')
+		) {
+			throw new ClaimIntervalDuplicateError();
+		}
+		throw err;
+	}
 }

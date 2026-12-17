@@ -13,7 +13,8 @@ import {
 	eq,
 	latestArtifact,
 	pinnedNeighbors,
-	runningSessionContext
+	runningSessionContext,
+	sessionOrdinalOf
 } from '@canonry/db';
 import { entity } from '@canonry/db/schema';
 import { isAmbientPackPayload } from '#lib/server/ambient-pack.js';
@@ -29,7 +30,15 @@ export const load: LayoutServerLoad = async (event) => {
 	const context = await runningSessionContext(conn, access.universe.id);
 
 	const pinStart = performance.now();
-	const pins = context?.placeEntityId ? await pinnedNeighbors(conn, context.placeEntityId) : [];
+	// LOR-1234 (B22): the instant lane pins from the claims that hold at the session the GM
+	// declared for this table; a claim that ended at session 5 is not a pin at session 6. No
+	// declared session means every active claim, as before.
+	const atSession = context?.sessionEntityId
+		? await sessionOrdinalOf(conn, context.sessionEntityId)
+		: null;
+	const pins = context?.placeEntityId
+		? await pinnedNeighbors(conn, context.placeEntityId, { atSession })
+		: [];
 	const pinnedElapsedMs = Math.round((performance.now() - pinStart) * 100) / 100;
 
 	// #477: shared with the declare route (`context/+server.ts`) and its SSE broadcast,
@@ -77,13 +86,21 @@ export const load: LayoutServerLoad = async (event) => {
 			)
 			.orderBy(asc(entity.name))
 			.limit(50),
+		// Newest session first, by its place on the table's timeline (LOR-1234), which is what
+		// the interval of a claim is read against; the ordinal rides along so the control can
+		// say which number it is declaring.
 		conn
-			.select({ id: entity.id, name: entity.name, slug: entity.slug })
+			.select({
+				id: entity.id,
+				name: entity.name,
+				slug: entity.slug,
+				ordinal: entity.sessionOrdinal
+			})
 			.from(entity)
 			.where(
 				and(eq(entity.universeId, access.universe.id), entityKindIsUnder(entity.kindId, 'session'))
 			)
-			.orderBy(desc(entity.updatedAt))
+			.orderBy(desc(entity.sessionOrdinal))
 			.limit(20)
 	]);
 
