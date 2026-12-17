@@ -12,7 +12,9 @@ import type { ProposalTrigger } from './enums.js';
 // `proposal_origin_shape` (migration 0006) is the database's twin of `isProposalOrigin`, and
 // `proposal-origin.test.ts` walks the two against each other.
 
-export const PROPOSAL_ORIGIN_KINDS = ['loremaster', 'import', 'session', 'gm'] as const;
+// `rules` (LOR-1306) is a constraint flag the rule engine raised over claims: no model wrote it and
+// nobody typed it, so it is neither of the others, and the card says so.
+export const PROPOSAL_ORIGIN_KINDS = ['loremaster', 'import', 'session', 'gm', 'rules'] as const;
 export type ProposalOriginKind = (typeof PROPOSAL_ORIGIN_KINDS)[number];
 
 /** `mcp:` and the name the client gave itself when it was connected. */
@@ -69,6 +71,7 @@ export function isProposalOrigin(value: unknown): value is ProposalOrigin {
 export function defaultProposalOrigin(trigger: ProposalTrigger): ProposalOrigin {
 	if (trigger === 'import') return 'import';
 	if (trigger === 'manual') return 'gm';
+	if (trigger === 'rules') return 'rules';
 	return 'loremaster';
 }
 

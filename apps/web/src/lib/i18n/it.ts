@@ -771,7 +771,14 @@ export const it: Messages = {
 			dismiss: 'Ignora',
 			dismissing: 'Ignorando\u2026',
 			openBoth: 'Apri entrambe le voci:',
-			toCheck: (count) => (count === 1 ? '1 da controllare' : `${count} da controllare`)
+			openEntries: 'Apri le voci:',
+			toCheck: (count) => (count === 1 ? '1 da controllare' : `${count} da controllare`),
+			ruleKicker: 'Da una regola',
+			ruleNote: 'Segnalata da una regola sulle affermazioni, senza alcun modello.',
+			readingWrong: 'La lettura \u00e8 sbagliata',
+			readingWrongWorking: 'Correggo\u2026',
+			readingWrongHint: 'Toglie questa lettura e ricorda che era sbagliata.',
+			readingCorrectionRefused: 'Questa affermazione non si pu\u00f2 correggere da qui.'
 		},
 
 		media: {

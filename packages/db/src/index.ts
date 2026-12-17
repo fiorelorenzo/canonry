@@ -46,6 +46,21 @@ export {
 	type DerivationEntry
 } from './queries/derived-claims.js';
 export {
+	refreshConstraintFlags,
+	type ConstraintFlagsDb,
+	type RefreshConstraintFlagsResult
+} from './queries/constraint-flags.js';
+export {
+	correctedTriples,
+	isReadingCorrected,
+	markReadingWrong,
+	ReadingCorrectionError,
+	READING_WRONG_REASON,
+	type MarkReadingWrongInput,
+	type ReadingCorrectionRefusal,
+	type ReadingTriple
+} from './queries/reading-corrections.js';
+export {
 	relationTypesForUniverse,
 	listRelationTypesForUniverse,
 	renameRelationType,
@@ -449,12 +464,14 @@ export {
 	warmHitRate,
 	sessionEntropyMetrics,
 	auditFlagOutcomes,
+	ruleFlagOutcomes,
 	ACCEPT_RATE_DEFAULT_WINDOW_DAYS,
 	DEBRIEF_WINDOW_HOURS,
 	type ProposalOutcomeMetricRow,
 	type ImportFirstAcceptRow,
 	type WarmHitRateRow,
 	type SessionEntropyRow,
+	type RuleFlagOutcomeRow,
 	type AuditFlagOutcomeRow
 } from './queries/metrics.js';
 export {

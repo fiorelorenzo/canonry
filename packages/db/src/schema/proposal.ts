@@ -17,6 +17,7 @@ import {
 	pgTable,
 	text,
 	timestamp,
+	uniqueIndex,
 	uuid,
 	type AnyPgColumn
 } from 'drizzle-orm/pg-core';
@@ -193,13 +194,23 @@ export const proposal = pgTable(
 		// product wrote it; this says who. `proposal-origin.ts` is the one definition of the
 		// shape and `proposal_origin_shape` the database's twin of it.
 		origin: text('origin').notNull().default('loremaster'),
+		// LOR-1306: what identifies a constraint flag across runs (`RawFlag.key` of
+		// `@canonry/canon`: the rule, the claims and the sessions at stake), set on a flag of trigger
+		// `rules` and on nothing else. The same flag is never raised twice while one is pending or
+		// dismissed (`proposal_rule_flag_key`), which is how a flag the GM dismissed stays
+		// dismissed when the rules run again over the same claims.
+		flagKey: text('flag_key'),
 		createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
 	},
 	(t) => [
 		check(
 			'proposal_origin_shape',
-			sql`${t.origin} in ('loremaster', 'import', 'session', 'gm') or (${t.origin} like 'mcp:%' and char_length(${t.origin}) between 5 and 104 and ${t.origin} !~ '[[:cntrl:]\\u00ad\\u061c\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff]' and substring(${t.origin} from 5) = btrim(substring(${t.origin} from 5)))`
+			sql`${t.origin} in ('loremaster', 'import', 'session', 'gm', 'rules') or (${t.origin} like 'mcp:%' and char_length(${t.origin}) between 5 and 104 and ${t.origin} !~ '[[:cntrl:]\\u00ad\\u061c\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff]' and substring(${t.origin} from 5) = btrim(substring(${t.origin} from 5)))`
 		),
+		check('proposal_flag_key_is_flag', sql`${t.flagKey} is null or ${t.kind} = 'flag'`),
+		uniqueIndex('proposal_rule_flag_key')
+			.on(t.universeId, t.flagKey)
+			.where(sql`${t.flagKey} is not null and ${t.outcome} in ('pending', 'rejected')`),
 		index('proposal_universe_outcome_idx').on(t.universeId, t.outcome, t.createdAt),
 		index('proposal_plan_rank_idx').on(t.planId, t.rank),
 		index('proposal_target_idx').on(t.targetEntityId),

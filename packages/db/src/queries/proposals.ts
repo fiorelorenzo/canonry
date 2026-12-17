@@ -12,6 +12,7 @@ import { validateClaim, type ClaimViolation } from '../schema/claim-rules.js';
 import { validateClaimInterval, type ClaimIntervalViolation } from '../schema/claim-interval.js';
 import { defaultProposalOrigin, type ProposalOrigin } from '../schema/proposal-origin.js';
 import { existingSessionOrdinals } from './sessions.js';
+import { refreshConstraintFlags } from './constraint-flags.js';
 import { entityNeighbourIds, lockDerivation, refreshDerivedClaims } from './derived-claims.js';
 import {
 	entityKindIndexForUniverse,
@@ -245,7 +246,9 @@ const PER_CANDIDATE_OPERATION: Record<ProposalTrigger, string | null> = {
 	// A GM's own predicate: no model ran, so there is nothing to price (LOR-1231).
 	manual: null,
 	// A propose tool's text was drafted by the caller's own model, outside Canonry (LOR-1313).
-	tool: null
+	tool: null,
+	// A constraint flag is raised by rules over claims: no model ran (LOR-1306).
+	rules: null
 };
 
 /** A missing price row means the catalogue was edited by hand: `priceOf` throws for an
@@ -1083,6 +1086,10 @@ async function writeProposedClaim(
 		await refreshDerivedClaims(tx, existing.universeId, {
 			entityIds: [existing.targetEntityId, input.objectEntityId]
 		});
+	} else {
+		// LOR-1306: a value derives nothing, and it is still something the rules judge (a second value
+		// of a one-valued predicate, a status that ends the entry), so its flags are brought up to date.
+		await refreshConstraintFlags(tx, existing.universeId, { entityIds: [existing.targetEntityId] });
 	}
 }
 
@@ -1642,7 +1649,8 @@ export async function undoAcceptedProposal(
 		if (
 			existing.kind === 'create' ||
 			existing.kind === 'draft_entity' ||
-			existing.kind === 'relation'
+			existing.kind === 'relation' ||
+			existing.kind === 'value_claim'
 		) {
 			await lockDerivation(tx, existing.universeId);
 		}
@@ -1734,6 +1742,12 @@ export async function undoAcceptedProposal(
 			// A value claim is only ever written by its own accept, so the claim that names this
 			// proposal is the whole undo: no migrated row to fall back to.
 			await tx.delete(claim).where(eq(claim.proposalId, existing.id));
+			// LOR-1306: and the flags that stood on it go with it.
+			if (existing.targetEntityId) {
+				await refreshConstraintFlags(tx, existing.universeId, {
+					entityIds: [existing.targetEntityId]
+				});
+			}
 		} else {
 			throw new Error(`undoAcceptedProposal: unhandled proposal kind "${existing.kind}"`);
 		}

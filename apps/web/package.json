@@ -20,6 +20,7 @@
 		"@better-auth/mcp": "1.7.30",
 		"@better-auth/oauth-provider": "1.7.30",
 		"@canonry/ai": "workspace:*",
+		"@canonry/canon": "workspace:*",
 		"@canonry/copilot": "workspace:*",
 		"@canonry/db": "workspace:*",
 		"@canonry/eval": "workspace:*",

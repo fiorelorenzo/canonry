@@ -18,6 +18,7 @@ import { buildEntityKindIndex } from '../schema/entity-kind.js';
 import { entity } from '../schema/entity.js';
 import { entityKind } from '../schema/entity-kind.js';
 import { relationType, relationTypeLabel } from '../schema/relation.js';
+import { refreshConstraintFlags } from './constraint-flags.js';
 import { entityKindsForUniverse } from './entity-kinds.js';
 
 // LOR-1236 (decisions B70 to B80), design "The rule engine" and "What happens on create, edit and
@@ -31,7 +32,9 @@ import { entityKindsForUniverse } from './entity-kinds.js';
 // says something else, so a writer that never calls this is late and never wrong. This function is
 // what makes them complete: it derives what the claims a save changed now allow, and what a
 // deleted premise took away that is still derivable another way. Every writer of claims calls it,
-// inside the transaction that wrote them.
+// inside the transaction that wrote them. It ends by bringing the constraint flags over the same
+// entries up to date (`refreshConstraintFlags`, LOR-1306), so each writer that derives also flags;
+// the one writer that derives nothing, a value claim, calls that itself.
 
 /** What a transaction or the database itself offers: a nested call opens a savepoint, and the
  * advisory lock below is held to the end of the outermost transaction. */
@@ -354,6 +357,11 @@ export async function refreshDerivedClaims(
 		for (const batch of batches(plan.remove)) {
 			await tx.delete(claim).where(inArray(claim.id, batch));
 		}
+
+		// LOR-1306: the claims are now what the rules derive, so the flags over them are brought up
+		// to date in the same transaction, over the entries this run read (a change to who is part of
+		// whom reaches every entry whose claims point at one of them).
+		await refreshConstraintFlags(tx, universeId, scope ? { entityIds: regionIds } : undefined);
 
 		return {
 			inserted: plan.insert.length,

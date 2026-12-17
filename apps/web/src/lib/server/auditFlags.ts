@@ -8,12 +8,18 @@
  * Kept as a separate file because that one belongs to ReviewSurfaces (#106), not because
  * the pattern differs.
  *
+ * LOR-1306: the rules raise flags over claims into the same list (`proposal(trigger: 'rules',
+ * kind: 'flag')`, written by `refreshConstraintFlags` in `@canonry/db`), so this reads both
+ * producers and tells them apart by what the evidence is: an array of two sentences for the
+ * audit's, an object of claims for a rule's (`isRuleFlagEvidence`).
+ *
  * A flag touches two entities (`proposal.targetEntityId`, `proposal.relatedEntityId`), and
  * either one's entry page has to be able to find it - so this reads "pending flags where
  * `entityId` is on either side", not "flags this entity triggered".
  */
 import { and, desc, eq, inArray, or, type Db, type ProposalRow } from '@canonry/db';
 import { entity, proposal } from '@canonry/db/schema';
+import { isRuleFlagEvidence, type RuleFlagEvidence } from '@canonry/canon';
 import type { AuditFlagStatement } from '@canonry/copilot';
 
 export interface AuditFlagEntityRef {
@@ -22,7 +28,9 @@ export interface AuditFlagEntityRef {
 	name: string;
 }
 
+/** A flag the model audit raised: two sentences in two entries. */
 export interface OpenAuditFlag {
+	kind: 'audit';
 	proposal: ProposalRow;
 	/** The pair `runAudit` wrote, in storage order: `statements[0]` is
 	 * `proposal.targetEntityId`'s side, `statements[1]` is `relatedEntityId`'s (see
@@ -35,13 +43,26 @@ export interface OpenAuditFlag {
 	entities: [AuditFlagEntityRef, AuditFlagEntityRef];
 }
 
-/** Open (pending) audit flags touching `entityId`, newest first - the badge's count and
- * the aside's list read the same query, exactly what C9 = B locks in. */
+/** LOR-1306: a flag the rules raised over claims. `evidence` is what `refreshConstraintFlags`
+ * stored: the claims in conflict, each with the sentence it was read from when it has one, and
+ * `entities` is the current name and slug of every entry that evidence names. */
+export interface OpenRuleFlag {
+	kind: 'rules';
+	proposal: ProposalRow;
+	evidence: RuleFlagEvidence;
+	entities: Map<string, AuditFlagEntityRef>;
+}
+
+export type OpenFlag = OpenAuditFlag | OpenRuleFlag;
+
+/** Open (pending) flags touching `entityId`, newest first - the badge's count and the aside's
+ * list read the same query, exactly what C9 = B locks in. Both producers are here: the audit's
+ * and the rules'. */
 export async function openAuditFlagsForEntity(
 	db: Db,
 	universeId: string,
 	entityId: string
-): Promise<OpenAuditFlag[]> {
+): Promise<OpenFlag[]> {
 	const rows = await db
 		.select()
 		.from(proposal)
@@ -61,6 +82,13 @@ export async function openAuditFlagsForEntity(
 	for (const row of rows) {
 		if (row.targetEntityId) otherIds.add(row.targetEntityId);
 		if (row.relatedEntityId) otherIds.add(row.relatedEntityId);
+		if (isRuleFlagEvidence(row.evidence)) {
+			for (const claim of row.evidence.claims) {
+				otherIds.add(claim.subject.id);
+				if ('entity' in claim.object) otherIds.add(claim.object.entity.id);
+				if (claim.quote) otherIds.add(claim.quote.entityId);
+			}
+		}
 	}
 	const entityRows = await db
 		.select({ id: entity.id, slug: entity.slug, name: entity.name })
@@ -68,7 +96,10 @@ export async function openAuditFlagsForEntity(
 		.where(inArray(entity.id, [...otherIds]));
 	const byId = new Map(entityRows.map((e) => [e.id, e]));
 
-	return rows.map((row) => {
+	return rows.map((row): OpenFlag => {
+		if (isRuleFlagEvidence(row.evidence)) {
+			return { kind: 'rules', proposal: row, evidence: row.evidence, entities: byId };
+		}
 		// The schema cascades the delete of both `targetEntityId` and `relatedEntityId` onto
 		// this row (proposal.ts's own FK definitions), so a row read here always has both
 		// entities still live - this is a programming error, not a data condition, if it
@@ -79,6 +110,7 @@ export async function openAuditFlagsForEntity(
 			throw new Error(`audit flag "${row.id}" references an entity that no longer exists`);
 		}
 		return {
+			kind: 'audit',
 			proposal: row,
 			statements: row.evidence as [AuditFlagStatement, AuditFlagStatement],
 			entities: [a, b]

@@ -79,11 +79,14 @@ describe('predicate characteristics (LOR-1231)', () => {
 	}
 
 	describe('the shipped catalogue', () => {
-		it('carries its characteristics: ten entity predicates and the one statement predicate a fact becomes', async () => {
+		it('carries its characteristics: ten entity predicates, the statement predicate a fact becomes and the status an entry has', async () => {
 			const all = await db.select().from(relationType).where(isNull(relationType.universeId));
-			expect(all.filter((row) => row.objectKind === 'literal').map((row) => row.key)).toEqual([
-				'statement'
-			]);
+			expect(
+				all
+					.filter((row) => row.objectKind === 'literal')
+					.map((row) => row.key)
+					.sort()
+			).toEqual(['statement', 'status']);
 			const rows = all.filter((row) => row.objectKind === 'entity');
 			const byKey = Object.fromEntries(rows.map((row) => [row.key, row]));
 			const flags = (key: string) => {

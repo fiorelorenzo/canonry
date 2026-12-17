@@ -248,12 +248,20 @@ export async function importJobsForInbox(db: Db, universeId: string): Promise<In
 }
 
 /** Total pending proposals for a universe, across every plan - the sidebar nav badge
- * (nav.ts's `proposals` item). */
+ * (nav.ts's `proposals` item). Not the flags the rules raise over claims (LOR-1306): a rule's
+ * flag is a question about two claims with no change to decide, which an entry's own page shows
+ * and `open_flags` lists, and it has no card in the inbox for the count to match. */
 export async function pendingProposalCount(db: Db, universeId: string): Promise<number> {
 	const [row] = await db
 		.select({ n: TOTAL_COUNT })
 		.from(proposal)
-		.where(and(eq(proposal.universeId, universeId), eq(proposal.outcome, 'pending')));
+		.where(
+			and(
+				eq(proposal.universeId, universeId),
+				eq(proposal.outcome, 'pending'),
+				sql`${proposal.trigger} <> 'rules'`
+			)
+		);
 	return row?.n ?? 0;
 }
 
@@ -336,7 +344,8 @@ export async function planlessCandidatesForInbox(
 			and(
 				eq(proposal.universeId, universeId),
 				eq(proposal.outcome, 'pending'),
-				isNull(proposal.planId)
+				isNull(proposal.planId),
+				sql`${proposal.trigger} <> 'rules'`
 			)
 		)
 		.orderBy(desc(proposal.createdAt));
