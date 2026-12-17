@@ -210,8 +210,10 @@ export type RevelationKind = (typeof revelationKindEnum.enumValues)[number];
 //   reading   the machine's reading of a sentence the GM wrote, anchored to its span
 //             (`source_revision_id`, `span_start`, `span_end`). Guardrail 1's second exception.
 //   session   read from a played session's transcript (LOR-1234: nothing writes it yet).
-//   derived   a rule applied to other claims (LOR-1236: nothing writes it yet).
-// `session` and `derived` are in the set so the cards that fill them add rows, not a type.
+//   derived   a rule applied to other claims (LOR-1236): `rule` says which and `claim_premise` the
+//             claims it stands on. Never AI-authored, never a revelation, never counted as
+//             something the GM said.
+// `session` is in the set so the card that fills it adds rows, not a type.
 export const claimSourceKindEnum = pgEnum('claim_source_kind', [
 	'gm',
 	'proposal',

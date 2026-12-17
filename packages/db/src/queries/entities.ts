@@ -408,12 +408,12 @@ export async function entityBrowserPage(
 				(
 					select count(distinct (c.predicate_id, c.subject_entity_id = e.id, case when c.subject_entity_id = e.id then c.object_entity_id else c.subject_entity_id end, c.valid_from, c.valid_to))
 					from ${claim} c
-					where c.status = 'active' and c.object_entity_id is not null
+					where c.status = 'active' and c.object_entity_id is not null and c.source_kind <> 'derived'
 						and (c.subject_entity_id = e.id or c.object_entity_id = e.id)
 				) as relation_count,
 				(
 					select count(*) from ${claim} f
-					where f.subject_entity_id = e.id and f.status = 'active'
+					where f.subject_entity_id = e.id and f.status = 'active' and f.source_kind <> 'derived'
 						and f.object_literal is not null and f.span_start is not null
 				) as fact_count
 			from ${entity} e

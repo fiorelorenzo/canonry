@@ -12,6 +12,7 @@ import { validateClaim, type ClaimViolation } from '../schema/claim-rules.js';
 import { validateClaimInterval, type ClaimIntervalViolation } from '../schema/claim-interval.js';
 import { defaultProposalOrigin, type ProposalOrigin } from '../schema/proposal-origin.js';
 import { existingSessionOrdinals } from './sessions.js';
+import { entityNeighbourIds, refreshDerivedClaims } from './derived-claims.js';
 import {
 	entityKindIndexForUniverse,
 	resolveEntityKindId,
@@ -919,7 +920,7 @@ export function readEntityCreatePatch(patch: unknown): EntityCreatePatchShape {
  * transaction callback param is not literally `Db`, and importing its real type across
  * every query file that needs it is more coupling than a three-method Pick is worth
  * (billing.ts and subscriptions.ts already each keep their own copy of this same alias). */
-type Queryable = Pick<Db, 'select' | 'insert' | 'update'>;
+type Queryable = Pick<Db, 'select' | 'insert' | 'update' | 'transaction'>;
 
 /** Shared by a real `update`-kind accept and the slug-collision fallback below: locks
  * `entityId`, asks `resolve` to turn its current fields into the next ones, writes the
@@ -1075,6 +1076,13 @@ async function writeProposedClaim(
 			throw new ProposalClaimRefusedError(existing.id, ['alreadyStated']);
 		}
 		throw err;
+	}
+	// LOR-1236: a claim between two entries is a premise: what it now allows is derived in the
+	// same transaction, so an accept never leaves the graph half derived.
+	if (input.objectEntityId !== null) {
+		await refreshDerivedClaims(tx, existing.universeId, {
+			entityIds: [existing.targetEntityId, input.objectEntityId]
+		});
 	}
 }
 
@@ -1670,7 +1678,12 @@ export async function undoAcceptedProposal(
 				.where(eq(revision.id, existing.appliedRevisionId))
 				.limit(1);
 			if (createdRevision) {
+				// LOR-1236: the claims that name the entry go with it, and so does every derived claim
+				// that stood on one of them; what the entries it joined can still derive is derived
+				// again once it is gone.
+				const neighbours = await entityNeighbourIds(tx, createdRevision.entityId);
 				await tx.delete(entity).where(eq(entity.id, createdRevision.entityId));
+				await refreshDerivedClaims(tx, existing.universeId, { entityIds: neighbours });
 			}
 		} else if (existing.kind === 'relation') {
 			if (!existing.relationTypeId || !existing.targetEntityId || !existing.relatedEntityId) {
@@ -1699,6 +1712,11 @@ export async function undoAcceptedProposal(
 						)
 					);
 			}
+			// LOR-1236: what stood on the claim went with it (a trigger); what is still derivable
+			// another way is derived again.
+			await refreshDerivedClaims(tx, existing.universeId, {
+				entityIds: [existing.targetEntityId, existing.relatedEntityId]
+			});
 		} else if (existing.kind === 'value_claim') {
 			// A value claim is only ever written by its own accept, so the claim that names this
 			// proposal is the whole undo: no migrated row to fall back to.

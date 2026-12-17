@@ -63,7 +63,7 @@ describe('migrating a database whose aliases are plain names to aliases with a l
 
 	it('leaves every alias untagged whatever its entry language, keeps order and every name, and drops only blanks', async () => {
 		const migrations = readMigrationFiles({ migrationsFolder });
-		expect(migrations).toHaveLength(8);
+		expect(migrations.length).toBeGreaterThanOrEqual(8);
 		for (const migration of migrations.slice(0, 7)) {
 			for (const statement of migration.sql) await raw.unsafe(statement);
 		}

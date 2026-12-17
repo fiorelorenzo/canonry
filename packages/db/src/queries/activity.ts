@@ -18,7 +18,7 @@
  * capped at the same limit, are cheaper to read and to change than a union whose branches
  * have to agree on a column list they share nothing with.
  */
-import { and, desc, eq, isNotNull, sql } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, ne, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '../client.js';
 import { entity } from '../schema/entity.js';
@@ -125,6 +125,9 @@ export async function recentActivity(
 				and(
 					eq(claim.universeId, universeId),
 					eq(claim.status, 'active'),
+					// A derived claim is nobody's change: nothing happened in the world when a rule
+					// wrote it (LOR-1236, B76).
+					ne(claim.sourceKind, 'derived'),
 					isNotNull(claim.objectEntityId)
 				)
 			)
@@ -198,7 +201,7 @@ export async function weeklyChangeCounts(
 			select created_at as at from ${revision} where universe_id = ${universeId}::uuid
 			union all
 			select created_at as at from ${claim}
-			where universe_id = ${universeId}::uuid and status = 'active' and object_entity_id is not null
+			where universe_id = ${universeId}::uuid and status = 'active' and source_kind <> 'derived' and object_entity_id is not null
 			union all
 			select wn.updated_at as at
 			from ${workNode} wn

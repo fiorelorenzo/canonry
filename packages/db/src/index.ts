@@ -11,6 +11,7 @@ export {
 	ClaimIntervalSessionError,
 	ClaimIntervalDuplicateError,
 	ClaimNotFoundError,
+	ClaimDerivedError,
 	type ClaimWithSource,
 	type ClaimAtSession,
 	type ClaimIntervalInput,
@@ -32,6 +33,17 @@ export {
 	type SessionOrdinalRow
 } from './queries/sessions.js';
 export { relationsFor, type RelationView } from './queries/relations.js';
+export {
+	refreshDerivedClaims,
+	claimEndpoints,
+	entityNeighbourIds,
+	derivationChains,
+	type DerivedClaimsDb,
+	type RefreshDerivedResult,
+	type DerivationChain,
+	type DerivationStep,
+	type DerivationEntry
+} from './queries/derived-claims.js';
 export {
 	relationTypesForUniverse,
 	listRelationTypesForUniverse,

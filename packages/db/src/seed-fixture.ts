@@ -13,6 +13,7 @@ import { detectLanguage, type EntityAlias } from '@canonry/lang';
 import { closeDb, createDb, type Db } from './client.js';
 import { revealClaimLive, revealEntityLive } from './queries/players.js';
 import { putArtifact } from './queries/warm.js';
+import { refreshDerivedClaims } from './queries/derived-claims.js';
 import { upsertUniverseNarrationStyle } from './queries/narration.js';
 import { entity } from './schema/entity.js';
 import { SHIPPED_ENTITY_KIND_ID, type ShippedEntityKind } from './schema/entity-kind.js';
@@ -382,6 +383,10 @@ export async function seedFixture(
 		if (!row) throw new Error(`fixture relation ${from} ${label} ${to} insert returned no row`);
 		relationIdByKey.set(`${from}|${label}|${to}`, row.id);
 	}
+	// LOR-1236: the claims above are written straight into the table, past the writers that derive,
+	// so the world is derived once here (the shipped catalogue has transitive `part of` and
+	// symmetric `ally of`).
+	await refreshDerivedClaims(db, world.id);
 
 	// Two revisions on Aldric Vane: the human edit that triggers propagation in every
 	// artifact, and one accepted AI proposal before it, so the history view has both
