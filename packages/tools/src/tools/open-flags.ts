@@ -23,7 +23,7 @@ export const openFlags = defineTool({
 		'spans, and a short reason. IMPORTANT, what it returns today: only flags raised by the model ' +
 		'audit, which compares sentences of related entries when one is edited. Rule-based flags over ' +
 		'claims (a second value for a one-valued predicate, an entry in two places) do not exist yet ' +
-		'(LOR-1306), and nothing here checks them. An empty list means no unanswered question has ' +
+		'and nothing here checks them. An empty list means no unanswered question has ' +
 		'been raised, never that the canon is consistent, and a flag is a question, not a verdict. ' +
 		'GM only: anyone else gets forbidden.',
 	inputSchema: z.object({
@@ -31,7 +31,7 @@ export const openFlags = defineTool({
 		...pageInput
 	}),
 	outputSchema: z.object({
-		/** Where the flags come from. Always "model_audit" today; a second value arrives with LOR-1306. */
+		/** Where the flags come from. Always "model_audit" today; a second value joins it when rule-based flags exist. */
 		source: z.literal('model_audit'),
 		flags: z.array(
 			z.object({

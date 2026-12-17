@@ -26,7 +26,7 @@
  * is carried by shape - a strikethrough, and the marking on arriving text - plus a
  * screen-reader label in the card, never by hue.
  */
-import { jaccard, splitIntoSentences, tokenize } from '@canonry/copilot';
+import { jaccard, splitIntoSentences, tokenize } from '@canonry/lang';
 
 /** A word-level run inside a reworded unit, in the order the sentence reads: `kept` words
  * stay, `removed` words are struck, `added` words are the new wording. */

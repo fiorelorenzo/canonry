@@ -1,9 +1,9 @@
 import { and, inArray, isNotNull, or } from '@canonry/db';
 import { claim, relationType } from '@canonry/db/schema';
 import { z } from 'zod';
-import { audienceOf } from '../context.js';
 import { collectClaims } from '../queries/claims.js';
-import { entryRef, findEntry } from '../queries/entries.js';
+import { entryRef, findEntry, mayRead } from '../queries/entries.js';
+import { requireKnownPredicates } from '../queries/vocabulary.js';
 import {
 	EntryRefSchema,
 	EvidenceSchema,
@@ -26,7 +26,7 @@ const Edge = z.object({
 	to: EntryRefSchema,
 	predicate: PredicateSchema,
 	/** True only when every claim behind the edge was produced by a rule from other claims.
-	 * No rule writes claims yet (LOR-1236), so today this is always false. */
+	 * No rule writes claims yet, so today this is always false. */
 	derived: z.boolean(),
 	/** One entry per claim that says this edge: two sources for the same fact are two claims. */
 	claims: z.array(z.object({ id: z.uuid(), evidence: EvidenceSchema }))
@@ -47,7 +47,7 @@ export const neighbours = defineTool({
 		'The entries connected to one entry by claims between entries, up to 3 hops out, in both ' +
 		'directions. Returns the entries reached (with how many hops away) and the edges between ' +
 		'them: each edge has its predicate, which way it points and the claims behind it with their ' +
-		'evidence (the sentence and its span where there is one). Claims whose object is a value are ' +
+		'evidence (the sentence, and its span for the GM, where there is one). Claims whose object is a value are ' +
 		'not edges: read them with entity_claims. An edge marked derived was produced by a rule from ' +
 		'other claims; none exist yet. Results are capped, and hasMore says when the walk was cut ' +
 		'short, so an absent entry is not proof that nothing else is connected. For a caller who is ' +
@@ -89,10 +89,11 @@ export const neighbours = defineTool({
 	scope: 'canon:read',
 	async run(ctx, input) {
 		const root = await findEntry(ctx, input.entry);
-		if (!root || (audienceOf(ctx.caller) === 'table' && !root.revealed)) {
+		if (!root || !mayRead(ctx, root)) {
 			throw new ToolError('not_found', `No entry "${input.entry}" in this world.`);
 		}
 
+		if (input.predicates) await requireKnownPredicates(ctx, input.predicates);
 		const visited = new Set<string>([root.id]);
 		const nodes: Array<{ entry: EntryRef; distance: number }> = [];
 		const edges = new Map<string, EdgeAccumulator>();

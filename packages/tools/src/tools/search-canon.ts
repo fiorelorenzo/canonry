@@ -1,21 +1,29 @@
-import { and, eq, getDataSource, sql, type DataSourceRow, type SQL } from '@canonry/db';
+import {
+	and,
+	entityRevealedExists,
+	eq,
+	getDataSource,
+	publiclyVisible,
+	type DataSourceRow,
+	type SQL
+} from '@canonry/db';
 import { entity, entityKind } from '@canonry/db/schema';
 import { ModelNotConfiguredError, resolveModel } from '@canonry/ai';
 import { DEFAULT_THRESHOLD, DEFAULT_TOP_K, retrieveForUniverse } from '@canonry/indexing';
-import { stripMentionSyntax } from '@canonry/lang';
+import {
+	contentTokens,
+	functionTokens,
+	jaccard,
+	quotedSentenceFromChunk,
+	sharedWithQuestion,
+	stripMentionSyntax
+} from '@canonry/lang';
 import { collectionExists, loreCollectionNameForModel } from '@canonry/vector';
 import { z } from 'zod';
 import { audienceOf, type ToolContext } from '../context.js';
-import { entryRef, entryRevealed, findEntry, type ReadableEntry } from '../queries/entries.js';
+import { entryRef, findEntry, type ReadableEntry } from '../queries/entries.js';
 import { EntryRefSchema, type EntryRef } from '../schemas.js';
-import {
-	MIN_SHARED_CONTENT_WORDS,
-	bodySentences,
-	contentTokens,
-	jaccard,
-	quotedSentence,
-	sharedWithQuestion
-} from '../search/text.js';
+import { MIN_SHARED_CONTENT_WORDS, bodySentences } from '../search/text.js';
 import { defineTool } from '../tool.js';
 
 /** The `url` the indexer gives an entry's own chunks: `canonry://entity/<id>`
@@ -31,8 +39,10 @@ const SearchHit = z.object({
 	entry: EntryRefSchema.nullable(),
 	/** The one sentence the question touched, quoted. */
 	statement: z.string(),
-	/** `[start, end)` in UTF-16 code units of the entry's current body, set when the statement
-	 * could be located there; null otherwise (an outside page, or text that has since changed). */
+	/** `[start, end)` in UTF-16 code units of the entry's stored body, set for the GM when the
+	 * statement could be located there; null otherwise (an outside page, text that has since
+	 * changed, or any caller who is not the GM: they cannot read the stored body, so an offset
+	 * into it would only mislead). Quote `statement`, never slice with this. */
 	span: z.object({ start: z.number().int(), end: z.number().int() }).nullable(),
 	/** Set for a page of an indexed outside source (a licensed wiki the world sits on). */
 	source: z
@@ -59,13 +69,14 @@ interface Lexical {
 
 async function lexicalHits(ctx: ToolContext, query: string): Promise<Lexical[]> {
 	const audience = audienceOf(ctx.caller);
-	const queryTokens = contentTokens(query, ctx.locale);
+	const skip = functionTokens(ctx.locale);
+	const queryTokens = contentTokens(query, skip);
 	if (queryTokens.size === 0) return [];
 	const required = Math.min(MIN_SHARED_CONTENT_WORDS, queryTokens.size);
 
 	const conditions: SQL[] = [eq(entity.universeId, ctx.universe.id)];
 	if (audience === 'table') {
-		conditions.push(sql`${entity.visibility} <> 'gm_only'`, entryRevealed(entity.id));
+		conditions.push(publiclyVisible(entity.visibility), entityRevealedExists(entity.id));
 	}
 	const rows = await ctx.db
 		.select({
@@ -84,11 +95,11 @@ async function lexicalHits(ctx: ToolContext, query: string): Promise<Lexical[]> 
 	for (const row of rows) {
 		// The entry's own name and aliases count towards the floor: an entry almost never repeats
 		// its own title in its body, and a sentence inside Aldric Vane's page is about Aldric Vane.
-		const nameTokens = contentTokens([row.name, ...row.aliases].join(' '), ctx.locale);
+		const nameTokens = contentTokens([row.name, ...row.aliases].join(' '), skip);
 		let best: Lexical | null = null;
 		// A `table` caller never searches inside a secret or GM-note block.
 		for (const sentence of bodySentences(row.body, audience === 'gm')) {
-			const tokens = contentTokens(sentence.text, ctx.locale);
+			const tokens = contentTokens(sentence.text, skip);
 			const shared = sharedWithQuestion(tokens, nameTokens, queryTokens);
 			if (shared < required) continue;
 			const score = jaccard(tokens, queryTokens);
@@ -147,8 +158,7 @@ async function semanticHits(
 	const hits: SearchHit[] = [];
 	for (const hit of retrieved) {
 		const payload = hit.payload;
-		const sentence = quotedSentence(payload.text, query, ctx.locale);
-		const statement = stripMentionSyntax(sentence?.text ?? payload.text.trim());
+		const statement = quotedSentenceFromChunk(payload.text, query, ctx.locale);
 		const own = OWN_CANON_URL.exec(payload.url);
 		if (own) {
 			// An entry's own chunks hold its raw body, secrets included, and a chunk cannot be
@@ -196,8 +206,8 @@ export const searchCanon = defineTool({
 	title: 'Search the canon',
 	description:
 		'Find what the world says about something. Give it a question or a few words and it returns ' +
-		'the passages that touch it, each as one quoted sentence with the entry it is in and its ' +
-		"character span, ranked: first entries whose own text shares the question's content words, " +
+		'the passages that touch it, each as one quoted sentence with the entry it is in (and, for the ' +
+		"GM, its character span in the stored text), ranked: first entries whose own text shares the question's content words, " +
 		'then passages found by meaning (which also find a sentence written in the other language, ' +
 		'and pages of an indexed outside source the world sits on, with their attribution and ' +
 		'licence). `coverage.semantic` says whether the meaning index was searched at all: ' +
@@ -230,7 +240,7 @@ export const searchCanon = defineTool({
 			via: 'lexical',
 			entry: hit.entry,
 			statement: hit.statement,
-			span: hit.span,
+			span: audienceOf(ctx.caller) === 'gm' ? hit.span : null,
 			source: null
 		}));
 		// One passage per entry is the unit of a list of sources, so a semantic hit in an entry the

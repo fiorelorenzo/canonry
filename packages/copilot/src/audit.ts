@@ -27,13 +27,13 @@ import { chargeFor, resolveModel, withQuota } from '@canonry/ai';
 import type { Db } from '@canonry/db';
 import { createProposalPlan } from '@canonry/db';
 import type { ProposalPlanRow, ProposalRow } from '@canonry/db';
-import type { Locale } from '@canonry/lang';
+import { fenceSafeSentences, jaccard, locateSpan, tokenize, type Locale } from '@canonry/lang';
 import { generateObject } from 'ai';
 import { z } from 'zod';
 import { mentionsIn } from './candidates.js';
 import type { CandidateGraph, GraphEntity } from './candidates.js';
 import { loadCandidateGraph } from './db-graph.js';
-import { fenceSafeSentences, jaccard, semanticDiff, tokenize } from './diff.js';
+import { semanticDiff } from './diff.js';
 import type { FactChange } from './diff.js';
 import { routeModel } from './models.js';
 import type { GatewayWrapper, ModelFactory, RoutedModel } from './models.js';
@@ -135,39 +135,6 @@ interface CandidatePair {
 	b: AuditFlagStatement;
 }
 
-/**
- * Where a sentence sits in the body it came from.
- *
- * This used to assume a sentence `splitIntoSentences` produced is a literal substring of
- * its own body, and threw when it was not, on the grounds that anything else is a
- * programming error. It is a programming error, but it is one in that assumption:
- * `splitIntoSentences` joins the lines of a paragraph with a single space
- * (`paragraph.join(' ')` in diff.ts), so a paragraph written across several lines comes
- * back as text that appears nowhere in the body. Two very ordinary bodies hit it: markdown
- * wrapped at a column, and a `:::secret` block, which is a shipped feature and which
- * `packages/db/src/seed-fixture.ts` puts in the sample world. Editing that entry crashed
- * `runAudit` outright, and in production that is a background canon-save job dying.
- *
- * So the search is whitespace-tolerant: the sentence's own runs of whitespace match any
- * run in the body. A sentence that still cannot be located returns null and the caller
- * drops that side of the pair, because guardrail 3 says a flag carries the sentence that
- * produced it and a flag pointing at the wrong span is worse than no flag.
- */
-function spanOf(body: string, sentence: string): { start: number; end: number } | null {
-	const exact = body.indexOf(sentence);
-	if (exact >= 0) return { start: exact, end: exact + sentence.length };
-
-	const pattern = sentence
-		.trim()
-		.split(/\s+/)
-		.map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-		.join('\\s+');
-	if (pattern.length === 0) return null;
-	const match = new RegExp(pattern).exec(body);
-	if (!match) return null;
-	return { start: match.index, end: match.index + match[0].length };
-}
-
 /** The sentence in `body` most similar (Jaccard word overlap) to `target`, or `null` for
  * an empty body. Used for the side of a pair that has no mention evidence of its own: a
  * candidate entity found via mention is one sentence away from a specific statement, but
@@ -186,7 +153,7 @@ function mostSimilarSentence(body: string, target: string): string | null {
 }
 
 function statementFor(entity: GraphEntity, sentence: string): AuditFlagStatement | null {
-	const span = spanOf(entity.body, sentence);
+	const span = locateSpan(entity.body, sentence);
 	if (!span) return null;
 	return {
 		entityId: entity.id,
@@ -212,7 +179,7 @@ function editedSideFor(
 	sentence: string
 ): AuditFlagStatement | null {
 	if (sentence.includes(':::')) return null;
-	const span = spanOf(newBody, sentence);
+	const span = locateSpan(newBody, sentence);
 	if (!span) return null;
 	return {
 		entityId: entity.id,

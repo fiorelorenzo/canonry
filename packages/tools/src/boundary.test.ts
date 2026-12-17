@@ -19,7 +19,11 @@ export function importsOf(source: string): string[] {
 	return [...source.matchAll(IMPORT_SPECIFIER)].map((m) => m[1] ?? m[2] ?? m[3] ?? m[4] ?? '');
 }
 
+/** A transport, and the two packages a tool must not reach back into: the copilot, which will
+ * depend on this package, and this package's own adapter entry. */
 const TRANSPORT_PACKAGES = [
+	/^@canonry\/copilot/,
+	/^@canonry\/tools(\/|$)/,
 	/^ai$/,
 	/^ai\//,
 	/^@ai-sdk\//,
@@ -59,7 +63,9 @@ describe('the transport boundary', () => {
 			dynamic: `const m = await import('ai');`,
 			cjs: `const m = require('@ai-sdk/provider');`,
 			adapter: `import { toAiSdkTools } from '../adapters/ai-sdk.js';`,
-			auth: `import { requireMcpAuth } from '@better-auth/mcp';`
+			auth: `import { requireMcpAuth } from '@better-auth/mcp';`,
+			copilot: `import { runAsk } from '@canonry/copilot';`,
+			self: `import { toAiSdkTools } from '@canonry/tools/ai-sdk';`
 		};
 		for (const [name, source] of Object.entries(sources)) {
 			expect(forbiddenImports(source), name).not.toEqual([]);

@@ -3,7 +3,8 @@
  * `toAiSdkTools`, so every call crosses the adapter's schema parsing. `search_canon` has its own
  * file because it needs Qdrant and a `model_config` row.
  */
-import { closeDb, type Db } from '@canonry/db';
+import { and, closeDb, eq, type Db } from '@canonry/db';
+import { entity, entityKind, revelation } from '@canonry/db/schema';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { toAiSdkTools } from './adapters/ai-sdk.js';
 import type { Caller, ToolContext } from './context.js';
@@ -102,6 +103,23 @@ describe('get_entry', () => {
 	});
 });
 
+describe('revealed means the players have discovered it', () => {
+	it('says so for the GM too, who can read an undiscovered entry in full', async () => {
+		const cairn = await call(gm(), 'get_entry', { entry: world.e.cairn });
+		expect(cairn.status).toBe('full');
+		expect(cairn.entry.revealed).toBe(false);
+		expect(cairn.entry.body).toContain('fishing village');
+		const aldric = await call(gm(), 'get_entry', { entry: world.e.aldric });
+		expect(aldric.entry.revealed).toBe(true);
+		const list = await call(gm(), 'list_entries', {});
+		const flags = Object.fromEntries(
+			list.entries.map((e: { name: string; revealed: boolean }) => [e.name, e.revealed])
+		);
+		expect(flags['Aldric Vane']).toBe(true);
+		expect(flags['Cairnmouth']).toBe(false);
+	});
+});
+
 describe('list_entries', () => {
 	it('lists every entry to the GM by name, GM-only and sessions included', async () => {
 		const result = await call(gm(), 'list_entries', {});
@@ -165,6 +183,76 @@ describe('list_entries', () => {
 	});
 });
 
+describe('what a non-GM cannot learn from how they ask', () => {
+	it('does not match an undiscovered entry by an alias, but does a discovered one', async () => {
+		// "The 100% Rat" is an alias of the undiscovered Gilded Rat; "Captain Vane" of Aldric, who is known.
+		const hidden = await call(viewer(), 'list_entries', { nameContains: '100%' });
+		expect(hidden.entries).toEqual([]);
+		const known = await call(viewer(), 'list_entries', { nameContains: 'captain' });
+		expect(known.entries.map((e: { name: string }) => e.name)).toEqual(['Aldric Vane']);
+		// The GM matches both.
+		const forGm = await call(gm(), 'list_entries', { nameContains: '100%' });
+		expect(forGm.entries.map((e: { name: string }) => e.name)).toEqual(['The Gilded Rat']);
+	});
+
+	it('filters an undiscovered entry by its shipped kind only, and refuses a kind it cannot see', async () => {
+		const err = await refusal(call(viewer(), 'list_entries', { kind: 'tavern' }));
+		expect(err.code).toBe('invalid_input');
+		expect(err.message).toContain('Valid kind keys: ');
+		expect(err.message).not.toContain('tavern,');
+		expect(err.message).toContain('place');
+		const places = await call(viewer(), 'list_entries', { kind: 'place' });
+		expect(places.entries.map((e: { name: string }) => e.name)).toEqual([
+			'Cairnmouth',
+			'The Gilded Rat',
+			'Valdoria'
+		]);
+	});
+
+	it('filters by a custom kind only among the entries that revealed it', async () => {
+		// Its own world, so the extra discovered tavern does not change the counts above.
+		const other = await seedWorld(db);
+		const [tavern] = await db
+			.select({ id: entityKind.id })
+			.from(entityKind)
+			.where(and(eq(entityKind.universeId, other.universeId), eq(entityKind.key, 'tavern')));
+		const [open] = await db
+			.insert(entity)
+			.values({
+				universeId: other.universeId,
+				slug: 'open-door',
+				name: 'The Open Door',
+				kindId: tavern!.id
+			})
+			.returning({ id: entity.id });
+		await db.insert(revelation).values({
+			universeId: other.universeId,
+			kind: 'entity',
+			entityId: open!.id,
+			confirmedAt: new Date()
+		});
+		// "tavern" is now a kind the viewer can see, on one entry; the undiscovered Gilded Rat is
+		// a tavern too and must not turn up under it.
+		const result = await call(contextFor(other, 'viewer'), 'list_entries', { kind: 'tavern' });
+		expect(result.entries.map((e: { name: string }) => e.name)).toEqual(['The Open Door']);
+	});
+
+	it('tells the GM which kinds and predicates exist when one is wrong', async () => {
+		const kind = await refusal(call(gm(), 'list_entries', { kind: 'castle' }));
+		expect(kind.code).toBe('invalid_input');
+		expect(kind.message).toContain('tavern');
+		const predicate = await refusal(
+			call(gm(), 'entity_claims', { entry: world.e.aldric, predicate: 'rules' })
+		);
+		expect(predicate.code).toBe('invalid_input');
+		expect(predicate.message).toContain('member_of');
+		const many = await refusal(
+			call(gm(), 'neighbours', { entry: world.e.aldric, predicates: ['member_of', 'rules'] })
+		);
+		expect(many.code).toBe('invalid_input');
+	});
+});
+
 describe('entity_claims', () => {
 	it('returns a claim with the sentence it was read from, its entry and its span (guardrail 3)', async () => {
 		const result = await call(gm(), 'entity_claims', {
@@ -208,11 +296,51 @@ describe('entity_claims', () => {
 		);
 	});
 
+	it('gives a viewer the sentence but not its offsets, and not a value nobody wrote a sentence for', async () => {
+		const result = await call(viewer(), 'entity_claims', {
+			entry: world.e.aldric,
+			predicate: 'member_of'
+		});
+		expect(result.claims[0].evidence).toMatchObject({
+			sourceKind: 'reading',
+			entry: { id: world.e.aldric },
+			excerpt: 'Aldric Vane was dismissed from the Harbour Watch after the Sable Winter.',
+			span: null,
+			revisionId: null
+		});
+		// The GM gets the offsets of the same claim.
+		const forGm = await call(gm(), 'entity_claims', {
+			entry: world.e.aldric,
+			predicate: 'member_of'
+		});
+		expect(forGm.claims[0].evidence.span).not.toBeNull();
+
+		// A revealed value the GM asserted, with no sentence behind it, is not a fact the players' wiki shows (B16).
+		const watch = await call(viewer(), 'entity_claims', { entry: world.e.watch, direction: 'out' });
+		expect(watch.claims.map((c: { id: string }) => c.id)).not.toContain(world.c.ring);
+		const watchGm = await call(gm(), 'entity_claims', { entry: world.e.watch, direction: 'out' });
+		expect(watchGm.claims.map((c: { id: string }) => c.id)).toContain(world.c.ring);
+	});
+
+	it('withholds a claim quoting an entry the players have not discovered, though neither end is hidden', async () => {
+		const viewerSees = await call(viewer(), 'entity_claims', {
+			entry: world.e.valdoria,
+			direction: 'out'
+		});
+		expect(viewerSees.claims).toEqual([]);
+		const gmSees = await call(gm(), 'entity_claims', {
+			entry: world.e.valdoria,
+			direction: 'out'
+		});
+		expect(gmSees.claims.map((c: { id: string }) => c.id)).toContain(world.c.fromCairnText);
+	});
+
 	it('names a claim with no sentence by its source and leaves the span empty', async () => {
 		const result = await call(gm(), 'entity_claims', { entry: world.e.watch, direction: 'out' });
 		expect(result.claims.map((c: { id: string }) => c.id)).toEqual([
 			world.c.located,
-			world.c.fromVaultText
+			world.c.fromVaultText,
+			world.c.ring
 		]);
 		expect(result.claims[0].evidence).toEqual({
 			sourceKind: 'gm',
@@ -249,7 +377,10 @@ describe('entity_claims', () => {
 		expect(into.claims[0].predicate).toMatchObject({ key: 'located_in', label: 'si trova in' });
 
 		const out = await call(gm(), 'entity_claims', { entry: world.e.valdoria, direction: 'out' });
-		expect(out.claims.map((c: { id: string }) => c.id)).toEqual([world.c.toVault]);
+		expect(out.claims.map((c: { id: string }) => c.id)).toEqual([
+			world.c.toVault,
+			world.c.fromCairnText
+		]);
 
 		const all = await call(gm(), 'entity_claims', { entry: world.e.aldric });
 		const allIds = all.claims.map((c: { id: string }) => c.id);
@@ -408,6 +539,8 @@ describe('world_at_session', () => {
 				world.c.vaultAsserted,
 				world.c.toVault,
 				world.c.fromVaultText,
+				world.c.fromCairnText,
+				world.c.ring,
 				world.c.unrevealed
 			].sort()
 		);
@@ -420,7 +553,7 @@ describe('world_at_session', () => {
 			entry: world.e.watch
 		});
 		expect(result.claims.map((c: { id: string }) => c.id).sort()).toEqual(
-			[world.c.member, world.c.located, world.c.fromVaultText].sort()
+			[world.c.member, world.c.located, world.c.fromVaultText, world.c.ring].sort()
 		);
 	});
 

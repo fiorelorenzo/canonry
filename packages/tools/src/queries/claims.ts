@@ -1,17 +1,26 @@
-import { alias, and, asc, eq, ne, or, sql, type SQL } from '@canonry/db';
+import {
+	alias,
+	and,
+	asc,
+	claimRevealedExists,
+	entityRevealedExists,
+	eq,
+	or,
+	publiclyVisible,
+	sql,
+	type SQL
+} from '@canonry/db';
 import {
 	claim,
 	entity,
 	entityKind,
 	relationType,
 	relationTypeLabel,
-	revelation,
 	revision
 } from '@canonry/db/schema';
 import { isPlayerVisibleSpan, RELATION_TYPE_CATALOGUE, stripMentionSyntax } from '@canonry/lang';
 import { audienceOf, type Audience, type ToolContext } from '../context.js';
 import type { ClaimView, EntryRef, Evidence, Predicate } from '../schemas.js';
-import { entryRevealed } from './entries.js';
 
 // The one reader of claims for the tools. It carries the audience rule (`../context.ts`,
 // "GM-only") for claims and the evidence rule (guardrail 3): every claim comes back with the
@@ -58,7 +67,7 @@ function refColumns(
 				? sql<boolean | null>`${table.id} is not null`
 				: sql<
 						boolean | null
-					>`case when ${table.id} is null then null else ${entryRevealed(table.id)} end`
+					>`case when ${table.id} is null then null else ${entityRevealedExists(table.id)} end`
 	};
 }
 
@@ -93,21 +102,22 @@ function predicateOf(row: PredicateRow, locale: ToolContext['locale']): Predicat
 	};
 }
 
-/** SQL conditions a `table` caller's claims must satisfy before the JS pass checks the fences. */
+/** SQL conditions a non-GM's claims must satisfy before the JS pass checks the fences. */
 function tableConditions(): SQL[] {
 	return [
-		ne(subject.visibility, 'gm_only'),
-		sql`(${object.id} is null or ${object.visibility} <> 'gm_only')`,
+		publiclyVisible(subject.visibility),
+		sql`(${object.id} is null or ${publiclyVisible(object.visibility)})`,
 		// The claim has to be revealed itself, not only its endpoints.
-		sql`exists (
-			select 1 from ${revelation} rv
-			where rv.claim_id = ${claim.id} and rv.kind = 'claim' and rv.confirmed_at is not null
-		)`,
+		claimRevealedExists(claim.id),
 		// Somebody on the page has to be discovered: a claim between two undiscovered entries
 		// is on neither entry's page.
-		sql`(${entryRevealed(subject.id)} or (${object.id} is not null and ${entryRevealed(object.id)}))`,
-		// A claim read from a GM-only entry's text is withheld with its evidence.
-		sql`(${sourceEntity.id} is null or ${sourceEntity.visibility} <> 'gm_only')`
+		sql`(${entityRevealedExists(subject.id)} or (${object.id} is not null and ${entityRevealedExists(object.id)}))`,
+		// A claim about a value is a fact on the players' wiki only with the sentence it came
+		// from (B16): without one there is nothing to check against a fence.
+		sql`(${claim.objectEntityId} is not null or ${claim.sourceRevisionId} is not null)`,
+		// The sentence it quotes must be in an entry the players can read: not GM-only, and
+		// discovered. A claim whose evidence has to be withheld is withheld with it.
+		sql`(${sourceEntity.id} is null or (${publiclyVisible(sourceEntity.visibility)} and ${entityRevealedExists(sourceEntity.id)}))`
 	];
 }
 
@@ -247,10 +257,12 @@ function toView(
 		if (audience === 'table' && !isPlayerVisibleSpan(row.sourceBody, row.spanStart, row.spanEnd)) {
 			return null;
 		}
-		span = { start: row.spanStart, end: row.spanEnd };
+		// The offsets are into the stored body, which only the GM can read: a non-GM gets the
+		// excerpt and no offset, so nothing invites slicing text they were never given.
+		if (audience === 'gm') span = { start: row.spanStart, end: row.spanEnd };
 		excerpt = stripMentionSyntax(row.sourceBody.slice(row.spanStart, row.spanEnd));
 	}
-	const sourceRef = span ? toRef(row.source) : null;
+	const sourceRef = excerpt !== null ? toRef(row.source) : null;
 
 	return {
 		id: row.id,
@@ -267,7 +279,7 @@ function toView(
 			sourceKind: row.sourceKind,
 			authorKind: row.authorKind,
 			entry: sourceRef,
-			revisionId: span ? row.sourceRevisionId : null,
+			revisionId: audience === 'gm' && excerpt !== null ? row.sourceRevisionId : null,
 			span,
 			excerpt,
 			proposalId: row.proposalId

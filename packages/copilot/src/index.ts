@@ -1,15 +1,7 @@
 // Public surface of @canonry/copilot: propagation end to end (SPEC.md §5.1, issues #47-52
 // and #56). Nothing outside this list should be imported from a sibling package's src/.
 
-export {
-	semanticDiff,
-	splitIntoSentences,
-	fenceSafeSentences,
-	tokenize,
-	jaccard,
-	type FactChange,
-	type FactChangeKind
-} from './diff.js';
+export { semanticDiff, type FactChange, type FactChangeKind } from './diff.js';
 
 export {
 	buildCandidatePool,

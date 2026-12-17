@@ -52,6 +52,8 @@ export interface World {
 		| 'vaultAsserted'
 		| 'toVault'
 		| 'fromVaultText'
+		| 'fromCairnText'
+		| 'ring'
 		| 'unrevealed'
 		| 'retracted'
 		| 'superseded',
@@ -130,8 +132,10 @@ function spanOf(body: string, text: string): { spanStart: number; spanEnd: numbe
  * - Aldric Vane (character, discovered) with a `:::secret` block; the Harbour Watch (faction) and
  *   Valdoria (place), discovered; Cairnmouth (place), not discovered; The Hidden Vault (place,
  *   `gm_only`); The Gilded Rat (a universe kind `tavern` under place, not discovered); two sessions.
- * - Eight claims, among them one read from inside the secret, one whose subject is `gm_only`, one
- *   never revealed, one retracted and one superseded.
+ * - Twelve claims: one read from inside the secret; three about the GM-only vault (it as subject
+ *   read from its text, as subject asserted, and as object); one between discovered entries but
+ *   read from the vault's text and one read from an undiscovered entry's; a value the GM asserted
+ *   with no sentence; one never revealed; one retracted and one superseded.
  * - A pending update, a pending relation, a pending audit flag and an accepted update.
  * - A second universe with one entry, to prove nothing crosses.
  */
@@ -307,6 +311,35 @@ export async function seedWorld(db: Db): Promise<World> {
 			'The hidden vault holds the Concord crown.'
 		)
 	});
+	// Between two discovered entries, but read from an entry the players have not discovered.
+	const [cairnRev] = await db
+		.insert(revision)
+		.values({
+			universeId,
+			entityId: cairn,
+			authorKind: 'human',
+			name: 'Cairnmouth',
+			body: 'Cairnmouth is a fishing village north of the strait.'
+		})
+		.returning({ id: revision.id });
+	const fromCairnText = await addClaim({
+		predicateId: partOf,
+		subjectEntityId: valdoria,
+		objectEntityId: cairn,
+		sourceKind: 'reading',
+		sourceRevisionId: cairnRev!.id,
+		...spanOf(
+			'Cairnmouth is a fishing village north of the strait.',
+			'Cairnmouth is a fishing village north of the strait.'
+		)
+	});
+	// A value the GM asserted, with no sentence: revealed, but the players' wiki shows a value
+	// only with the sentence it came from.
+	const ring = await addClaim({
+		predicateId: statement,
+		subjectEntityId: watch,
+		objectLiteral: { value: 'wears a silver ring', lang: 'en' }
+	});
 	const unrevealed = await addClaim({
 		predicateId: partOf,
 		subjectEntityId: cairn,
@@ -331,6 +364,8 @@ export async function seedWorld(db: Db): Promise<World> {
 		vaultAsserted,
 		toVault,
 		fromVaultText,
+		fromCairnText,
+		ring,
 		retracted,
 		superseded
 	]) {
@@ -422,6 +457,8 @@ export async function seedWorld(db: Db): Promise<World> {
 			vaultAsserted,
 			toVault,
 			fromVaultText,
+			fromCairnText,
+			ring,
 			unrevealed,
 			retracted,
 			superseded

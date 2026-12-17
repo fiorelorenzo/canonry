@@ -25,12 +25,14 @@ export const CLAIM_SOURCE_KINDS = [
  *
  * - `sourceKind` says what made it (`gm`: asserted in the interface; `reading`: the machine's
  *   reading of a sentence the GM wrote; `proposal` and `import`: an accepted proposal; `derived`
- *   and `session` are reserved for LOR-1236 and LOR-1234 and nothing writes them yet).
- * - `entry`, `revisionId`, `span` and `excerpt` are set together, or all null. They locate the
- *   sentence: `span` is `[start, end)` in UTF-16 code units of that revision's body (the body
- *   the entry had when the claim was read, which may since have changed), and `excerpt` is that
- *   substring with `[[mention]]` syntax removed. A claim the GM asserted has no sentence, and
- *   an accepted proposal's evidence is on the proposal (`proposalId`), so both leave them null.
+ *   and `session` are reserved: nothing writes them yet).
+ * - `entry` and `excerpt` are set together, or both null: the entry whose text the claim was read
+ *   from and the sentence itself, with `[[mention]]` syntax removed. A claim the GM asserted has no
+ *   sentence, and an accepted proposal's evidence is on the proposal (`proposalId`).
+ * - `revisionId` and `span` are the GM's: the revision of the entry's body the claim was read
+ *   from (which may since have changed) and `[start, end)` in UTF-16 code units of it. A caller
+ *   who is not the GM cannot read that body, so for them both are null and the excerpt is the
+ *   evidence. Quote the excerpt; do not slice text with a span.
  */
 export const EvidenceSchema = z.object({
 	sourceKind: z.enum(CLAIM_SOURCE_KINDS),

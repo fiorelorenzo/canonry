@@ -124,6 +124,44 @@ describe('search_canon without an index', () => {
 		expect((await search(viewer(), cairn)).results).toEqual([]);
 	});
 
+	it('cuts sentences and counts words as Ask does: a decimal stays whole and an Italian elision is one word', async () => {
+		const [toll] = await db
+			.insert(entity)
+			.values({
+				universeId: world.universeId,
+				slug: unique('toll'),
+				name: 'Toll Gate',
+				body: "The toll is 3.5 silver per head. Il custode tiene il registro dell'archivio civico.",
+				kindId: SHIPPED_ENTITY_KIND_ID.place
+			})
+			.returning({ id: entity.id });
+		const decimal = await search(gm(), 'How much is the toll, 3.5 silver per head?');
+		const hit = decimal.results.find((r: { entry: { id: string } }) => r.entry.id === toll!.id);
+		expect(hit.statement).toBe('The toll is 3.5 silver per head.');
+		expect(hit.span).toEqual({ start: 0, end: 'The toll is 3.5 silver per head.'.length });
+
+		// `dell'archivio` is one token, so it is not two coincidences of two short words.
+		const italian = await search(
+			{ ...gm(), locale: 'it' },
+			"chi tiene il registro dell'archivio civico?"
+		);
+		expect(
+			italian.results.find((r: { entry: { id: string } }) => r.entry.id === toll!.id)?.statement
+		).toBe("Il custode tiene il registro dell'archivio civico.");
+	});
+
+	it('gives a viewer the sentence without offsets into text they cannot read', async () => {
+		const forViewer = await search(
+			viewer(),
+			'Why was Aldric Vane dismissed from the Harbour Watch?'
+		);
+		expect(forViewer.results[0]).toMatchObject({
+			entry: { id: world.e.aldric },
+			statement: 'Aldric Vane was dismissed from the Harbour Watch after the Sable Winter.',
+			span: null
+		});
+	});
+
 	it('returns nothing for a question made only of function words, and respects the limit', async () => {
 		expect((await search(gm(), 'what is this of the')).results).toEqual([]);
 		const many = await search(gm(), 'the Sable Strait and the Harbour Watch of Valdoria', 1);

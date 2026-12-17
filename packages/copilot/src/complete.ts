@@ -23,13 +23,12 @@ import {
 	setProposalPlanStatus
 } from '@canonry/db';
 import type { ProposalRow } from '@canonry/db';
-import { canonLanguageFor, type Locale } from '@canonry/lang';
+import { canonLanguageFor, fenceSafeSentences, type Locale } from '@canonry/lang';
 import { generateObject } from 'ai';
 import { z } from 'zod';
 import { mentionsIn } from './candidates.js';
 import type { CandidateEvidence, GraphEntity, GraphRelationEdge } from './candidates.js';
 import { loadCandidateGraph } from './db-graph.js';
-import { fenceSafeSentences } from './diff.js';
 import { routeModel } from './models.js';
 import type { GatewayWrapper, ModelFactory } from './models.js';
 import { requireAiEnabled } from './propagate.js';

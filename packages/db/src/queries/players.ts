@@ -43,7 +43,9 @@ import {
 	ne,
 	not,
 	or,
-	sql
+	sql,
+	type SQL,
+	type SQLWrapper
 } from 'drizzle-orm';
 import type { PgColumn } from 'drizzle-orm/pg-core';
 import { alias } from 'drizzle-orm/pg-core';
@@ -210,6 +212,29 @@ export function isPubliclyVisible(visibility: EntityVisibility): boolean {
 	return visibility !== GM_ONLY_VISIBILITY;
 }
 
+/** The SQL form of `isPubliclyVisible`, for any entry column: the one place a query says "not
+ * `gm_only`". Used by every players' query below and by `@canonry/tools`, so a read that must
+ * keep GM-only entries from a non-GM cannot restate the literal and drift from this file. */
+export function publiclyVisible(visibility: PgColumn): SQL<unknown> {
+	return ne(visibility, GM_ONLY_VISIBILITY);
+}
+
+/** "The players have discovered this entry": a confirmed `entity` revelation exists. */
+export function entityRevealedExists(entityId: SQLWrapper): SQL<boolean> {
+	return sql<boolean>`exists (
+		select 1 from ${revelation} rv
+		where rv.entity_id = ${entityId} and rv.kind = 'entity' and rv.confirmed_at is not null
+	)`;
+}
+
+/** The same for a claim: a confirmed `claim` revelation exists. */
+export function claimRevealedExists(claimId: SQLWrapper): SQL<boolean> {
+	return sql<boolean>`exists (
+		select 1 from ${revelation} rv
+		where rv.claim_id = ${claimId} and rv.kind = 'claim' and rv.confirmed_at is not null
+	)`;
+}
+
 /** Every mention target a player-facing render is allowed to resolve against: every
  * `revealable` entity, gap or full alike (E7: a mention inside revealed prose is always a
  * real link, whether its destination fills in or not). `gm_only` entities are never in this
@@ -222,7 +247,7 @@ export async function publicMentionTargets(
 	return db
 		.select({ name: entity.name, slug: entity.slug, aliases: entity.aliases })
 		.from(entity)
-		.where(and(eq(entity.universeId, universeId), ne(entity.visibility, GM_ONLY_VISIBILITY)));
+		.where(and(eq(entity.universeId, universeId), publiclyVisible(entity.visibility)));
 }
 
 export interface RevealedEntityListItem {
@@ -269,7 +294,7 @@ export async function listPublicEntities(
 		.where(
 			and(
 				eq(entity.universeId, universeId),
-				ne(entity.visibility, 'gm_only'),
+				publiclyVisible(entity.visibility),
 				not(entityKindIsUnder(entity.kindId, 'session'))
 			)
 		)
@@ -381,7 +406,7 @@ export async function publicEntityBySlug(
 			and(
 				eq(entity.universeId, universeId),
 				eq(entity.slug, slug),
-				ne(entity.visibility, 'gm_only')
+				publiclyVisible(entity.visibility)
 			)
 		)
 		.limit(1);
@@ -520,7 +545,7 @@ export async function publicEntityBySlug(
 				eq(claim.status, 'active'),
 				isNotNull(claim.objectEntityId),
 				or(eq(claim.subjectEntityId, row.id), eq(claim.objectEntityId, row.id)),
-				ne(otherEntity.visibility, 'gm_only')
+				publiclyVisible(otherEntity.visibility)
 			)
 		)
 		.orderBy(asc(otherEntity.name));
@@ -615,7 +640,7 @@ export async function publicMediaAssetById(
 				eq(mediaAsset.id, id),
 				eq(mediaAsset.universeId, universeId),
 				eq(mediaAsset.gmOnly, false),
-				ne(entity.visibility, GM_ONLY_VISIBILITY)
+				publiclyVisible(entity.visibility)
 			)
 		)
 		.limit(1);
@@ -741,7 +766,7 @@ export async function publicSessionDiary(
 			and(
 				eq(entity.universeId, universeId),
 				entityKindIsUnder(entity.kindId, 'session'),
-				ne(entity.visibility, GM_ONLY_VISIBILITY)
+				publiclyVisible(entity.visibility)
 			)
 		);
 	if (sessions.length === 0) return [];
@@ -787,7 +812,7 @@ export async function publicSessionDiary(
 				eq(revelation.kind, 'entity'),
 				isNotNull(revelation.confirmedAt),
 				inArray(revelation.sessionEntityId, sessionIds),
-				ne(diaryEntityRef.visibility, GM_ONLY_VISIBILITY),
+				publiclyVisible(diaryEntityRef.visibility),
 				not(entityKindIsUnder(diaryEntityRef.kindId, 'session'))
 			)
 		);
@@ -823,7 +848,7 @@ export async function publicSessionDiary(
 				isNotNull(claim.objectLiteral),
 				isNotNull(revelation.confirmedAt),
 				inArray(revelation.sessionEntityId, sessionIds),
-				ne(diaryFactEntity.visibility, GM_ONLY_VISIBILITY),
+				publiclyVisible(diaryFactEntity.visibility),
 				sql`exists (
 					select 1 from ${revelation} as diary_fact_subject_reveal
 					where diary_fact_subject_reveal.entity_id = ${diaryFactEntity.id}
@@ -894,8 +919,8 @@ export async function publicSessionDiary(
 			isNotNull(claim.objectEntityId),
 			isNotNull(revelation.confirmedAt),
 			inArray(revelation.sessionEntityId, sessionIds),
-			ne(diaryRelFrom.visibility, GM_ONLY_VISIBILITY),
-			ne(diaryRelTo.visibility, GM_ONLY_VISIBILITY)
+			publiclyVisible(diaryRelFrom.visibility),
+			publiclyVisible(diaryRelTo.visibility)
 		)
 	);
 
