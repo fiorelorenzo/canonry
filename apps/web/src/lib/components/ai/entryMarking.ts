@@ -11,7 +11,7 @@
  * mark exactly where it belongs - the diff itself, and Ask's drafted proposals - and
  * never touches this file again.
  *
- * The block splitting here mirrors `packages/copilot`'s `diff.ts` (`splitIntoSentences`)
+ * The block splitting here mirrors `@canonry/lang`'s `splitIntoSentences`
  * deliberately, not by importing it: that split is private to `diff.ts` (only the flat
  * sentence list is exported) and a proposal's `previousStatement` is one of its outputs,
  * so this file has to produce the exact same sentence strings to find them again inside

@@ -30,11 +30,11 @@ import {
 	AUDIT_PAIR_CAP,
 	findCandidatePairs,
 	loadCandidateGraph,
-	splitIntoSentences,
 	type CandidateGraph,
 	type FactChange,
 	type GraphEntity
 } from '@canonry/copilot';
+import { splitIntoSentences } from '@canonry/lang';
 import { dataDir, loadEnv, requireEnv } from './env.js';
 import { benchFixture } from './fixture.js';
 import { seedWorld } from './corpus/seed.js';
