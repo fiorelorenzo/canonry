@@ -631,7 +631,8 @@ export const it: Messages = {
 			label: 'Numero della sessione',
 			hint: 'Il posto di questa sessione nella linea del tempo del tavolo. Quando vale una relazione si legge rispetto a questo numero.',
 			apply: 'Applica',
-			saved: 'Salvato'
+			saved: 'Salvato',
+			blockersMore: (count) => `e altre ${count}`
 		},
 
 		cover: {
@@ -700,6 +701,7 @@ export const it: Messages = {
 			intervalUntil: (ordinal) => `fino alla sessione ${ordinal}`,
 			intervalFromUntil: (from, until) => `dalla sessione ${from} alla sessione ${until}`,
 			intervalEdit: 'Quando',
+			intervalEditFor: (relation) => `Quando vale: ${relation}`,
 			intervalFormLabel: 'Quando vale questa relazione',
 			intervalFromLabel: 'Dalla sessione',
 			intervalUntilLabel: 'Fino alla sessione',
@@ -943,6 +945,8 @@ export const it: Messages = {
 			viewerCannotChangeOrdinal: 'I lettori non possono cambiare il numero di una sessione',
 			missingClaims: 'Relazione mancante',
 			intervalInvalid: 'Una relazione non pu\u00f2 finire prima di iniziare',
+			intervalNotOrdinal: 'Una sessione \u00e8 un numero intero da 1 in su',
+			intervalLabelTooLong: 'La data nel mondo pu\u00f2 avere al massimo 200 caratteri',
 			intervalSessionMissing: (ordinals) => `Questo universo non ha la sessione ${ordinals}`,
 			intervalDuplicate:
 				'Un\u2019altra relazione della stessa fonte dice gi\u00e0 questo per quell\u2019intervallo',

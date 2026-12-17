@@ -14,6 +14,7 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import type { RelationView } from '@canonry/db';
 	import RelationIntervalForm from './RelationIntervalForm.svelte';
+	import { intervalSummary } from './interval-summary.ts';
 
 	/**
 	 * LOR-1234 (B24): a relationship that has a start or an end says so beside its link, in the
@@ -36,17 +37,6 @@
 	} = $props();
 	let t = $derived(messages(locale));
 	let editing = $state<string | null>(null);
-
-	function summary(relation: RelationView): string | null {
-		const r = t.entry.relations;
-		const parts: string[] = [];
-		if (relation.validFrom !== null && relation.validTo !== null)
-			parts.push(r.intervalFromUntil(relation.validFrom, relation.validTo));
-		else if (relation.validFrom !== null) parts.push(r.intervalFrom(relation.validFrom));
-		else if (relation.validTo !== null) parts.push(r.intervalUntil(relation.validTo));
-		if (relation.validLabel) parts.push(relation.validLabel);
-		return parts.length > 0 ? parts.join(' \u00b7 ') : null;
-	}
 </script>
 
 {#if relations.length === 0}
@@ -59,15 +49,15 @@
 	<ul class="space-y-2.5">
 		{#each relations as relation (relation.claimIds.join('|'))}
 			{@const rowId = relation.claimIds.join('|')}
-			{@const when = summary(relation)}
+			{@const when = intervalSummary(t.entry.relations, relation)}
+			{@const relationWord =
+				t.relationTypeLabel(relation.key)?.[
+					relation.direction === 'from' ? 'label' : 'inverseLabel'
+				] ?? relation.label}
 			<li class="text-body" data-relation-interval={when ? 'set' : 'open'}>
 				<div class="flex items-start justify-between gap-2">
 					<div class="min-w-0">
-						<span class="text-muted">
-							{t.relationTypeLabel(relation.key)?.[
-								relation.direction === 'from' ? 'label' : 'inverseLabel'
-							] ?? relation.label}
-						</span>
+						<span class="text-muted">{relationWord}</span>
 						<InlineLink
 							href={resolve(`w/${universeSlug}/e/${relation.other.slug}`)}
 							data-entry-slug={relation.other.slug}
@@ -85,6 +75,9 @@
 							variant="ghost"
 							size="sm"
 							class="h-6 shrink-0 px-1.5 text-label text-muted"
+							aria-label={t.entry.relations.intervalEditFor(
+								`${relationWord} ${relation.other.name}`
+							)}
 							aria-expanded={editing === rowId}
 							onclick={() => (editing = editing === rowId ? null : rowId)}
 						>

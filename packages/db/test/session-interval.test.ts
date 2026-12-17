@@ -243,6 +243,20 @@ describe('claim intervals and session ordinals', () => {
 			}).catch((e: unknown) => e);
 			expect(err).toBeInstanceOf(SessionOrdinalClaimBoundsError);
 			expect((err as SessionOrdinalClaimBoundsError).claimCount).toBe(1);
+			// It says which claim, in the words the GM reads it in, so there is a way out.
+			expect((err as SessionOrdinalClaimBoundsError).claims).toEqual([
+				{
+					id: ended.id,
+					predicateKey: 'member_of',
+					predicateLabel: expect.any(String),
+					subject: { slug: expect.any(String), name: 'Aldric' },
+					object: { slug: expect.any(String), name: 'The Watch' },
+					text: null,
+					validFrom: null,
+					validTo: 4,
+					validLabel: null
+				}
+			]);
 			// Landing exactly on a bound is crossing it too, and so is leaving from one.
 			await expect(
 				setSessionOrdinal(db, { universeId: u.id, entityId: sessions[1]!.id, ordinal: 4 })

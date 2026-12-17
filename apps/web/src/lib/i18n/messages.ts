@@ -855,6 +855,7 @@ export interface Messages {
 			hint: string;
 			apply: string;
 			saved: string;
+			blockersMore: (count: number) => string;
 		};
 		/**
 		 * Round eleven P6 (#347) put an empty cover slot in front of a writer, and round
@@ -951,6 +952,8 @@ export interface Messages {
 			intervalUntil: (ordinal: number) => string;
 			intervalFromUntil: (from: number, until: number) => string;
 			intervalEdit: string;
+			/** The accessible name of the "When" control of one row, which says which relation it edits. */
+			intervalEditFor: (relation: string) => string;
 			intervalFormLabel: string;
 			intervalFromLabel: string;
 			intervalUntilLabel: string;
@@ -1215,6 +1218,8 @@ export interface Messages {
 			viewerCannotChangeOrdinal: string;
 			missingClaims: string;
 			intervalInvalid: string;
+			intervalNotOrdinal: string;
+			intervalLabelTooLong: string;
 			intervalSessionMissing: (ordinals: string) => string;
 			intervalDuplicate: string;
 			claimNotFound: string;

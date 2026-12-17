@@ -8,10 +8,11 @@
 	 *
 	 * One form carries every claim behind the row (`claimId`, repeated): several sources can say
 	 * one edge over one interval, and the GM edits the relationship, not each source. It posts to
-	 * `?/setInterval` and works without scripting, by the same split `LanguageControl.svelte`
-	 * uses (a `Select` for the scripted reader, a `<noscript>` `<select>` through `NativeFallback`
-	 * for the other). A refusal is said in the GM's language where the form is, never as an
-	 * unexplained reload.
+	 * `?/setInterval` with `use:enhance`. **It needs scripting to open**: the row's "When" button
+	 * is what reveals it, like the app's other dialogs, so there is no no-script path to promise.
+	 * `NativeFallback` is here for the other reason it exists, as the value carrier of a `Select`,
+	 * which has no `name` of its own. A refusal is said in the GM's language where the form is,
+	 * never as an unexplained reload.
 	 */
 	import { enhance } from '$app/forms';
 	import * as Select from '#lib/components/ui/select/index.ts';

@@ -27,6 +27,8 @@ export {
 	SessionOrdinalInvalidError,
 	SessionOrdinalTakenError,
 	SessionOrdinalClaimBoundsError,
+	BLOCKING_CLAIMS_LISTED,
+	type BlockingClaim,
 	type SessionOrdinalRow
 } from './queries/sessions.js';
 export { relationsFor, type RelationView } from './queries/relations.js';

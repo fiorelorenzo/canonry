@@ -1,9 +1,11 @@
 import { and, asc, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '../client.js';
 import { claim } from '../schema/claim.js';
 import { isSessionOrdinal } from '../schema/claim-interval.js';
 import { entity } from '../schema/entity.js';
 import { revelation } from '../schema/players.js';
+import { relationType } from '../schema/relation.js';
 import { sessionContext } from '../schema/table.js';
 import { entityKindIsUnder } from './entity-kinds.js';
 
@@ -126,13 +128,36 @@ export class SessionOrdinalTakenError extends Error {
 	}
 }
 
+/** One active claim a move would change the meaning of, as the GM needs to see it to go and edit
+ * it: what it says (subject, predicate, the other end) and the interval that stands in the way. */
+export interface BlockingClaim {
+	id: string;
+	predicateKey: string;
+	/** The predicate's authored label; the key is what a reader's own catalogue translates. */
+	predicateLabel: string;
+	subject: { slug: string; name: string };
+	/** The entry at the other end, or null for a claim whose object is a value. */
+	object: { slug: string; name: string } | null;
+	/** The value of a claim whose object is a value, as text. */
+	text: string | null;
+	validFrom: number | null;
+	validTo: number | null;
+	validLabel: string | null;
+}
+
+/** The most claims an error names: the count is exact, the list is what fits on a form. */
+export const BLOCKING_CLAIMS_LISTED = 25;
+
 /** The move would take the session across a number that active claims end or start at, so
- * those claims would hold at other sessions than they did. Nothing was changed. */
+ * those claims would hold at other sessions than they did. Nothing was changed. `claims` is
+ * the first of them (up to `BLOCKING_CLAIMS_LISTED`, in table order) so the way out is to
+ * edit those, and `claimCount` is how many there are in all. */
 export class SessionOrdinalClaimBoundsError extends Error {
 	constructor(
 		readonly from: number,
 		readonly to: number,
-		readonly claimCount: number
+		readonly claimCount: number,
+		readonly claims: BlockingClaim[]
 	) {
 		super(
 			`moving a session from ${from} to ${to} would change what ${claimCount} claim(s) mean: their interval starts or ends between those numbers`
@@ -146,27 +171,70 @@ function pgCause(err: unknown): { code?: string; constraint_name?: string } {
 	return typeof cause === 'object' && cause !== null ? cause : {};
 }
 
-/** The active claims of a universe whose interval starts or ends within [low, high]. */
+const blockingSubject = alias(entity, 'blocking_subject');
+const blockingObject = alias(entity, 'blocking_object');
+
+/** The active claims of a universe whose interval starts or ends within [low, high]: the bounds
+ * a move between two numbers crosses, both numbers included (a bound on the session's own
+ * number is the session, and a bound on the number it lands on becomes it). Their count, and
+ * the first of them with what they say. */
 export async function claimsWithBoundsBetween(
 	db: Db,
 	universeId: string,
 	low: number,
 	high: number
-): Promise<number> {
-	const [row] = await db
-		.select({ n: sql<number>`count(*)::int` })
-		.from(claim)
-		.where(
-			and(
-				eq(claim.universeId, universeId),
-				eq(claim.status, 'active'),
-				or(
-					sql`${claim.validFrom} between ${low} and ${high}`,
-					sql`${claim.validTo} between ${low} and ${high}`
-				)
-			)
-		);
-	return row?.n ?? 0;
+): Promise<{ count: number; claims: BlockingClaim[] }> {
+	const crossed = and(
+		eq(claim.universeId, universeId),
+		eq(claim.status, 'active'),
+		or(
+			sql`${claim.validFrom} between ${low} and ${high}`,
+			sql`${claim.validTo} between ${low} and ${high}`
+		)
+	);
+	const [counted, rows] = await Promise.all([
+		db
+			.select({ n: sql<number>`count(*)::int` })
+			.from(claim)
+			.where(crossed),
+		db
+			.select({
+				id: claim.id,
+				predicateKey: relationType.key,
+				predicateLabel: relationType.label,
+				subject: { slug: blockingSubject.slug, name: blockingSubject.name },
+				objectSlug: blockingObject.slug,
+				objectName: blockingObject.name,
+				literal: claim.objectLiteral,
+				validFrom: claim.validFrom,
+				validTo: claim.validTo,
+				validLabel: claim.validLabel
+			})
+			.from(claim)
+			.innerJoin(relationType, eq(relationType.id, claim.predicateId))
+			.innerJoin(blockingSubject, eq(blockingSubject.id, claim.subjectEntityId))
+			.leftJoin(blockingObject, eq(blockingObject.id, claim.objectEntityId))
+			.where(crossed)
+			.orderBy(asc(claim.validFrom), asc(claim.validTo), asc(claim.createdAt), asc(claim.id))
+			.limit(BLOCKING_CLAIMS_LISTED)
+	]);
+	return {
+		count: counted[0]?.n ?? 0,
+		claims: rows.map((row) => ({
+			id: row.id,
+			predicateKey: row.predicateKey,
+			predicateLabel: row.predicateLabel,
+			subject: row.subject,
+			object:
+				row.objectSlug !== null && row.objectName !== null
+					? { slug: row.objectSlug, name: row.objectName }
+					: null,
+			text: row.literal === null ? null : String(row.literal.value),
+			validFrom: row.validFrom,
+			validTo: row.validTo,
+			validLabel: row.validLabel
+		}))
+	};
 }
 
 /** Gives a session another ordinal (decision B20). It must be free, and the move must not take
@@ -227,15 +295,17 @@ export async function setSessionOrdinal(
 			if (raced) throw new SessionOrdinalTakenError(input.ordinal, raced);
 		}
 		if (cause.code === '23514' && cause.constraint_name === 'entity_session_ordinal_claim_bounds') {
+			const blocking = await claimsWithBoundsBetween(
+				db,
+				input.universeId,
+				Math.min(previous, input.ordinal),
+				Math.max(previous, input.ordinal)
+			);
 			throw new SessionOrdinalClaimBoundsError(
 				previous,
 				input.ordinal,
-				await claimsWithBoundsBetween(
-					db,
-					input.universeId,
-					Math.min(previous, input.ordinal),
-					Math.max(previous, input.ordinal)
-				)
+				blocking.count,
+				blocking.claims
 			);
 		}
 		throw err;

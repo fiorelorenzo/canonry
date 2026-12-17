@@ -239,10 +239,25 @@ export const actions: Actions = {
 				return fail(400, { ordinalError: t.ordinalNotASession });
 			if (err instanceof SessionOrdinalTakenError)
 				return fail(409, { ordinalError: t.ordinalTaken(err.ordinal, err.heldBy.name) });
-			if (err instanceof SessionOrdinalClaimBoundsError)
+			if (err instanceof SessionOrdinalClaimBoundsError) {
+				// The way out is to edit those claims, so they are named: what each says, with
+				// the entries it joins, in the predicate's words in the GM's language.
+				const m = messages(locals.locale);
 				return fail(409, {
-					ordinalError: t.ordinalCrossesClaims(err.from, err.to, err.claimCount)
+					ordinalError: t.ordinalCrossesClaims(err.from, err.to, err.claimCount),
+					ordinalBlockers: err.claims.map((c) => ({
+						id: c.id,
+						predicate: m.relationTypeLabel(c.predicateKey)?.label ?? c.predicateLabel,
+						subject: c.subject,
+						object: c.object,
+						text: c.text,
+						validFrom: c.validFrom,
+						validTo: c.validTo,
+						validLabel: c.validLabel
+					})),
+					ordinalBlockersTotal: err.claimCount
 				});
+			}
 			throw err;
 		}
 	},

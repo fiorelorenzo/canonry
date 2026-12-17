@@ -627,7 +627,8 @@ export const en: Messages = {
 			label: 'Session number',
 			hint: 'Where this session sits on the table\u2019s timeline. What a relation says about when is read against it.',
 			apply: 'Apply',
-			saved: 'Saved'
+			saved: 'Saved',
+			blockersMore: (count) => `and ${count} more`
 		},
 
 		cover: {
@@ -686,6 +687,7 @@ export const en: Messages = {
 			intervalUntil: (ordinal) => `until session ${ordinal}`,
 			intervalFromUntil: (from, until) => `from session ${from} until session ${until}`,
 			intervalEdit: 'When',
+			intervalEditFor: (relation) => `When it holds: ${relation}`,
 			intervalFormLabel: 'When this relation holds',
 			intervalFromLabel: 'From session',
 			intervalUntilLabel: 'Until session',
@@ -923,6 +925,8 @@ export const en: Messages = {
 			viewerCannotChangeOrdinal: 'Viewers cannot change a session\u2019s number',
 			missingClaims: 'Missing relation',
 			intervalInvalid: 'A relation cannot end before it starts',
+			intervalNotOrdinal: 'A session is a whole number from 1',
+			intervalLabelTooLong: 'The in-world date can be at most 200 characters',
 			intervalSessionMissing: (ordinals) => `This universe has no session ${ordinals}`,
 			intervalDuplicate:
 				'Another relation from the same source already says this for that interval',

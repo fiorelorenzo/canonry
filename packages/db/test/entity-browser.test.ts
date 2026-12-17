@@ -103,6 +103,48 @@ describe('entityBrowserPage', () => {
 		expect(count('Aldric')).toBe(2);
 	});
 
+	it('counts a relationship that held twice as two, the way the relations panel lists it', async () => {
+		const u = await insertHomebrewUniverse(db);
+		const [allyOf] = await db
+			.select()
+			.from(relationType)
+			.where(and(isNull(relationType.universeId), eq(relationType.key, 'ally_of')));
+		const a = await insertEntity(u.id, 'Aldric');
+		const b = await insertEntity(u.id, 'Sennah');
+		const edge = (
+			sourceKind: 'gm' | 'proposal',
+			validFrom: number | null,
+			validTo: number | null
+		) => ({
+			universeId: u.id,
+			predicateId: allyOf!.id,
+			subjectEntityId: a.id,
+			objectEntityId: b.id,
+			sourceKind,
+			authorKind: sourceKind === 'gm' ? ('human' as const) : ('ai_accepted' as const),
+			validFrom,
+			validTo
+		});
+		// Allies until session 5 and again from session 8, said by the GM; the same first stretch
+		// said again by an import (one relationship); and an open-ended one from another source.
+		await db
+			.insert(claim)
+			.values([
+				edge('gm', null, 5),
+				edge('gm', 8, null),
+				edge('proposal', null, 5),
+				edge('proposal', null, null)
+			]);
+
+		const page = await entityBrowserPage(db, u.id, { sort: 'name', direction: 'asc' });
+		const listed = await relationsFor(db, a.id);
+		expect(listed).toHaveLength(3);
+		expect(page.rows.find((row) => row.name === 'Aldric')?.relationCount).toBe(listed.length);
+		expect(page.rows.find((row) => row.name === 'Sennah')?.relationCount).toBe(
+			(await relationsFor(db, b.id)).length
+		);
+	});
+
 	it('counts relations from both ends and facts on their own entity', async () => {
 		const u = await insertHomebrewUniverse(db);
 		const [rt] = await db

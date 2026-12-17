@@ -126,6 +126,7 @@
 				ordinal={data.entity.sessionOrdinal}
 				canWrite={data.canWrite}
 				locale={data.locale}
+				universeSlug={data.universe.slug}
 			/>
 		{/if}
 		<LanguageControl

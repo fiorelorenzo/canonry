@@ -242,11 +242,25 @@ describe('editing time from the entry page and the session editor (LOR-1234)', (
 		expect(nowhere.status).toBe(400);
 		expect(nowhere.data.intervalError).toBe('This universe has no session 9');
 
+		// Each crafted value answers with its own reason, not "cannot end before it starts".
 		const notANumber = await attempt([
 			['claimId', claimId],
 			['validTo', 'later']
 		]);
 		expect(notANumber.status).toBe(400);
+		expect(notANumber.data.intervalError).toBe('A session is a whole number from 1');
+		const zero = await attempt([
+			['claimId', claimId],
+			['validFrom', '0']
+		]);
+		expect(zero.status).toBe(400);
+		expect(zero.data.intervalError).toBe('A session is a whole number from 1');
+		const tooLong = await attempt([
+			['claimId', claimId],
+			['validLabel', 'x'.repeat(201)]
+		]);
+		expect(tooLong.status).toBe(400);
+		expect(tooLong.data.intervalError).toBe('The in-world date can be at most 200 characters');
 
 		const noClaim = await attempt([['validTo', '2']]);
 		expect(noClaim.status).toBe(400);
@@ -286,6 +300,17 @@ describe('editing time from the entry page and the session editor (LOR-1234)', (
 		const crossing = (await setOrdinal(gm, sessions[1]!.slug, '8')) as unknown as Failure;
 		expect(crossing.status).toBe(409);
 		expect(crossing.data.ordinalError).toMatch(/would change what 1 relation means/);
+		// The way out is named: which relation, between which entries, over what interval.
+		expect((crossing.data as { ordinalBlockers?: unknown }).ordinalBlockers).toEqual([
+			expect.objectContaining({
+				id: claimId,
+				predicate: 'member of',
+				subject: { slug: aldric.slug, name: 'Aldric' },
+				object: { slug: expect.any(String), name: 'The Watch' },
+				validFrom: null,
+				validTo: 4
+			})
+		]);
 
 		const bad = (await setOrdinal(gm, sessions[1]!.slug, '0')) as unknown as Failure;
 		expect(bad.status).toBe(400);

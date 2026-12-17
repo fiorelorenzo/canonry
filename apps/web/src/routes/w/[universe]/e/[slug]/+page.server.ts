@@ -289,7 +289,7 @@ export const actions: Actions = {
 		const validFrom = ordinalField(data.get('validFrom'));
 		const validTo = ordinalField(data.get('validTo'));
 		if (validFrom === undefined || validTo === undefined) {
-			return fail(400, { intervalError: t.intervalInvalid });
+			return fail(400, { intervalError: t.intervalNotOrdinal });
 		}
 		const label = data.get('validLabel');
 		try {
@@ -301,8 +301,17 @@ export const actions: Actions = {
 			});
 			return { intervalSaved: claimIds };
 		} catch (err) {
-			if (err instanceof ClaimIntervalInvalidError)
-				return fail(400, { intervalError: t.intervalInvalid });
+			if (err instanceof ClaimIntervalInvalidError) {
+				// Each refusal says its own reason, in the order the rules are checked.
+				const first = err.violations[0];
+				const message =
+					first === 'endsBeforeItStarts'
+						? t.intervalInvalid
+						: first === 'labelTooLong'
+							? t.intervalLabelTooLong
+							: t.intervalNotOrdinal;
+				return fail(400, { intervalError: message });
+			}
 			if (err instanceof ClaimIntervalSessionError)
 				return fail(400, { intervalError: t.intervalSessionMissing(err.missing.join(', ')) });
 			if (err instanceof ClaimIntervalDuplicateError)

@@ -11,11 +11,33 @@
 	import { enhance } from '$app/forms';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
+	import { resolve } from '$app/paths';
+	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { intervalSummary } from './interval-summary.ts';
 
-	let { ordinal, canWrite, locale }: { ordinal: number; canWrite: boolean; locale: Locale } =
-		$props();
+	/** One claim a refused move would have changed the meaning of (`ordinalBlockers`). */
+	interface Blocker {
+		id: string;
+		predicate: string;
+		subject: { slug: string; name: string };
+		object: { slug: string; name: string } | null;
+		text: string | null;
+		validFrom: number | null;
+		validTo: number | null;
+		validLabel: string | null;
+	}
+
+	let {
+		ordinal,
+		canWrite,
+		locale,
+		universeSlug
+	}: { ordinal: number; canWrite: boolean; locale: Locale; universeSlug: string } = $props();
 	let t = $derived(messages(locale).entry.sessionOrdinal);
+	let tRelations = $derived(messages(locale).entry.relations);
+	let blockers = $state<Blocker[]>([]);
+	let blockersTotal = $state(0);
 
 	// svelte-ignore state_referenced_locally
 	let value = $state(String(ordinal));
@@ -33,11 +55,17 @@
 	use:enhance={() => {
 		submitting = true;
 		failure = null;
+		blockers = [];
 		saved = false;
 		return async ({ result, update }) => {
 			submitting = false;
 			if (result.type === 'failure') {
-				failure = (result.data as { ordinalError?: string } | undefined)?.ordinalError ?? null;
+				const data = result.data as
+					| { ordinalError?: string; ordinalBlockers?: Blocker[]; ordinalBlockersTotal?: number }
+					| undefined;
+				failure = data?.ordinalError ?? null;
+				blockers = data?.ordinalBlockers ?? [];
+				blockersTotal = data?.ordinalBlockersTotal ?? blockers.length;
 				return;
 			}
 			if (result.type === 'success' && result.data) {
@@ -75,5 +103,30 @@
 	<p id="{inputId}-hint" class="mt-1 text-label text-muted">{t.hint}</p>
 	{#if failure}
 		<p role="alert" class="mt-1 text-label text-destructive">{failure}</p>
+	{/if}
+	{#if blockers.length > 0}
+		<!-- The claims in the way, each with the entries it joins, so the GM can go and change
+		     when they hold (the "When" control of the entry's relations panel). -->
+		<ul class="mt-1.5 space-y-1 text-label text-ink-2">
+			{#each blockers as blocker (blocker.id)}
+				<li>
+					<InlineLink href={resolve(`w/${universeSlug}/e/${blocker.subject.slug}`)}>
+						{blocker.subject.name}
+					</InlineLink>
+					<span class="text-muted">{blocker.predicate}</span>
+					{#if blocker.object}
+						<InlineLink href={resolve(`w/${universeSlug}/e/${blocker.object.slug}`)}>
+							{blocker.object.name}
+						</InlineLink>
+					{:else if blocker.text}
+						<span>{blocker.text}</span>
+					{/if}
+					<span class="text-muted">&middot; {intervalSummary(tRelations, blocker)}</span>
+				</li>
+			{/each}
+		</ul>
+		{#if blockersTotal > blockers.length}
+			<p class="mt-1 text-label text-muted">{t.blockersMore(blockersTotal - blockers.length)}</p>
+		{/if}
 	{/if}
 </form>
