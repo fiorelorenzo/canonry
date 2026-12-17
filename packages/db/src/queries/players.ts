@@ -264,6 +264,30 @@ export async function publicMentionTargets(
 		.where(and(eq(entity.universeId, universeId), publiclyVisible(entity.visibility)));
 }
 
+/** What the GM route needs to resolve `[[Name]]` mentions and to preview the players' view of
+ * them (LOR-1232): every entry's names, its visibility and whether the players have discovered
+ * it, so `publicMentionTargetsFrom` can leave out the aliases of an undiscovered one exactly as
+ * `publicMentionTargets` does. */
+export interface GmMentionTargetRow extends PublicMentionTarget {
+	visibility: EntityVisibility;
+	revealed: boolean;
+}
+
+export async function gmMentionTargets(db: Db, universeId: string): Promise<GmMentionTargetRow[]> {
+	return db
+		.select({
+			name: entity.name,
+			slug: entity.slug,
+			aliases: entity.aliases,
+			visibility: entity.visibility,
+			// Qualified by hand: a single-table select renders `entity.id` bare, and inside the
+			// subquery a bare `id` is the revelation's own.
+			revealed: entityRevealedExists(sql`"entity"."id"`)
+		})
+		.from(entity)
+		.where(eq(entity.universeId, universeId));
+}
+
 export interface RevealedEntityListItem {
 	id: string;
 	name: string;

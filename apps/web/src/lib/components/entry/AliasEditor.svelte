@@ -69,6 +69,12 @@
 		{ value: '', label: a.untaggedOption },
 		...LOCALES.map((token) => ({ value: token, label: token }))
 	]);
+	// A row whose language is a valid subtag the editor does not offer (one an import brought)
+	// keeps it: it is listed for that row, so choosing another and coming back is possible.
+	const optionsFor = (language: string) =>
+		language === '' || options.some((option) => option.value === language)
+			? options
+			: [...options, { value: language, label: language }];
 	const labelOf = (value: string) =>
 		options.find((option) => option.value === value)?.label ?? value;
 
@@ -143,7 +149,7 @@
 								{labelOf(row.language)}
 							</Select.Trigger>
 							<Select.Content>
-								{#each options as option (option.value)}
+								{#each optionsFor(row.language) as option (option.value)}
 									<Select.Item value={option.value} label={option.label}>
 										{option.label}
 									</Select.Item>

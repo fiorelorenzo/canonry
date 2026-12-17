@@ -152,15 +152,34 @@ describe('editing an entry’s aliases from the entry page (LOR-1232)', () => {
 		expect(await stored()).toEqual(before);
 	});
 
-	it('refuses a language the editor does not offer, naming it, and keeps the rest unwritten', async () => {
+	it('keeps a valid subtag the editor does not offer, and refuses what is not a subtag, naming it', async () => {
+		const kept = await post(gm, [
+			{ text: 'Il Ratto Dorato', language: 'it' },
+			{ text: 'Le Rat Doré', language: 'fr' }
+		]);
+		expect(kept).toEqual({ aliasesSaved: true });
+		expect(await stored()).toEqual([
+			{ text: 'Il Ratto Dorato', language: 'it' },
+			{ text: 'Le Rat Doré', language: 'fr' }
+		]);
+
 		const before = await stored();
 		const failure = (await post(gm, [
 			{ text: 'Il Ratto Dorato', language: 'it' },
-			{ text: 'Le Rat Doré', language: 'fr' }
+			{ text: 'The Rat', language: 'italian' }
 		])) as unknown as Failure;
 		expect(failure.status).toBe(400);
-		expect(failure.data.aliasesError).toBe('Unknown language "fr"');
+		expect(failure.data.aliasesError).toBe('Unknown language "italian"');
 		expect(await stored()).toEqual(before);
+	});
+
+	it('writes no revision for a save that changes nothing', async () => {
+		await post(gm, [{ text: 'Il Ratto Dorato', language: 'it' }]);
+		const count = async () =>
+			(await db.select().from(revision).where(eq(revision.entityId, inn.id))).length;
+		const before = await count();
+		await post(gm, [{ text: ' Il Ratto Dorato ', language: 'it' }]);
+		expect(await count()).toBe(before);
 	});
 
 	it('refuses a viewer', async () => {

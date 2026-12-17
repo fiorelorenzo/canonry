@@ -235,14 +235,18 @@ export interface AliasIdentityCandidate {
 	alias: string;
 }
 
-/** The first candidate whose alias is the subject's name once both are normalised. */
+/** The one candidate whose alias is the subject's name once both are normalised, or null when
+ * none or more than one entry has it. */
 export function findAliasIdentity(
 	subjectName: string,
 	candidates: AliasIdentityCandidate[]
 ): AliasIdentityCandidate | null {
 	const name = normalizeForMatching(subjectName);
 	if (name.length === 0) return null;
-	return candidates.find((c) => normalizeForMatching(c.alias) === name) ?? null;
+	const named = candidates.filter((c) => normalizeForMatching(c.alias) === name);
+	// Two entries that both go by this name in this language are a question, not an identity:
+	// settling on the first would be a silent guess between them, so the scorer is left to ask.
+	return new Set(named.map((c) => c.id)).size === 1 ? named[0]! : null;
 }
 
 export type MatchDecision =

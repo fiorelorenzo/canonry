@@ -10,6 +10,7 @@ import {
 	closeDb,
 	createProposalPlan,
 	entitiesByAliasIdentity,
+	gmMentionTargets,
 	publicMentionTargets,
 	recordProposalDiff,
 	revealEntityLive,
@@ -85,6 +86,23 @@ describe('aliases with a language', () => {
 			const revisions = await db.select().from(revision).where(eq(revision.entityId, row.id));
 			expect(revisions).toHaveLength(1);
 			expect(revisions[0]).toMatchObject({ authorKind: 'human', authorUserId: GM, aliases: saved });
+		});
+
+		it('writes no revision and does not touch updated_at when the list is unchanged', async () => {
+			const u = await insertHomebrewUniverse(db);
+			const row = await inn(u.id, [{ text: 'Il Ratto Dorato', language: 'it' }]);
+
+			const saved = await setEntityAliases(db, {
+				universeId: u.id,
+				entityId: row.id,
+				authorUserId: GM,
+				aliases: [{ text: ' Il  Ratto Dorato ', language: 'it' }]
+			});
+
+			expect(saved).toEqual([{ text: 'Il Ratto Dorato', language: 'it' }]);
+			expect(await db.select().from(revision).where(eq(revision.entityId, row.id))).toHaveLength(0);
+			const [stored] = await db.select().from(entity).where(eq(entity.id, row.id));
+			expect(stored?.updatedAt).toEqual(row.updatedAt);
 		});
 
 		it('writes nothing for an entry that is not in the universe', async () => {
@@ -260,6 +278,14 @@ describe('aliases with a language', () => {
 			// Its name is a mention target (E7), its alias is not the players' to read.
 			expect(targets.find((t) => t.slug === hidden.slug)?.aliases).toEqual([]);
 			expect(JSON.stringify(targets)).not.toContain('La Taverna Segreta');
+
+			// The GM's own list says which entries are discovered, for the player-view preview.
+			const gm = await gmMentionTargets(db, u.id);
+			expect(gm.find((t) => t.slug === found.slug)).toMatchObject({ revealed: true });
+			expect(gm.find((t) => t.slug === hidden.slug)).toMatchObject({
+				revealed: false,
+				aliases: [{ text: 'La Taverna Segreta', language: 'it' }]
+			});
 		});
 	});
 });

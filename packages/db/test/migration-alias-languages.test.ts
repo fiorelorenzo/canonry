@@ -1,8 +1,9 @@
 /**
  * LOR-1232's migration turns `entity.aliases` and `revision.aliases` from a list of names into a list
  * of `{ text, language }`. What it must not do is lose a name, reorder them, or claim a language
- * nobody has: an alias takes the language of the entry it is on when that is known, and stays
- * untagged when it is not (the entry has no language, or one the schema cannot hold as a subtag).
+ * nobody has: every existing alias stays untagged, whatever language its entry is in, because an alias's
+ * language is not its entry's (the sample world's inn is English and "Il Ratto Dorato" is one of its
+ * aliases) and the import resolver trusts a tag; the GM tags them in the editor.
  * So this replays the first six migrations into a scratch database, fills it the way that schema
  * allowed (English, Italian, mixed and unknown entries; an empty alias list; a blank alias; aliases
  * in an order that is not alphabetical; a revision on each), applies `0006` in one transaction with
@@ -60,7 +61,7 @@ describe('migrating a database whose aliases are plain names to aliases with a l
 			)
 		).map((row) => (typeof row.aliases === 'string' ? JSON.parse(row.aliases) : row.aliases));
 
-	it('tags each alias with its entry language where there is one, keeps order and every name, and drops only blanks', async () => {
+	it('leaves every alias untagged whatever its entry language, keeps order and every name, and drops only blanks', async () => {
 		const migrations = readMigrationFiles({ migrationsFolder });
 		expect(migrations).toHaveLength(7);
 		for (const migration of migrations.slice(0, 6)) {
@@ -117,24 +118,24 @@ describe('migrating a database whose aliases are plain names to aliases with a l
 		const tag = (texts: string[], language: string | null) =>
 			texts.map((text) => ({ text, language }));
 		expect(await aliasesOf('entity', 'english')).toEqual([
-			tag(['Gilded Rat Tavern', 'the Rat', 'A tavern'], 'en')
+			tag(['Gilded Rat Tavern', 'the Rat', 'A tavern'], null)
 		]);
 		expect(await aliasesOf('entity', 'italian')).toEqual([
-			tag(['Il Ratto Dorato', 'la Taverna'], 'it')
+			tag(['Il Ratto Dorato', 'la Taverna'], null)
 		]);
 		expect(await aliasesOf('entity', 'mixed')).toEqual([tag(['Valdoria', 'Valdoria Reach'], null)]);
 		expect(await aliasesOf('entity', 'odd')).toEqual([tag(['The Odd One'], null)]);
 		expect(await aliasesOf('entity', 'bare')).toEqual([[]]);
-		expect(await aliasesOf('entity', 'blanks')).toEqual([tag(['zeta', 'alfa'], 'it')]);
+		expect(await aliasesOf('entity', 'blanks')).toEqual([tag(['zeta', 'alfa'], null)]);
 
 		// The history carries the same tags, taken from the entry it belongs to.
 		expect(await aliasesOf('revision', 'english')).toEqual([
-			tag(['Gilded Rat Tavern', 'the Rat', 'A tavern'], 'en')
+			tag(['Gilded Rat Tavern', 'the Rat', 'A tavern'], null)
 		]);
 		expect(await aliasesOf('revision', 'mixed')).toEqual([
 			tag(['Valdoria', 'Valdoria Reach'], null)
 		]);
-		expect(await aliasesOf('revision', 'blanks')).toEqual([tag(['zeta', 'alfa'], 'it')]);
+		expect(await aliasesOf('revision', 'blanks')).toEqual([tag(['zeta', 'alfa'], null)]);
 
 		// No entry was lost and the column is jsonb now, with the old index gone.
 		expect(await raw.unsafe(`select count(*)::int as n from entity`)).toEqual(before);

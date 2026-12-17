@@ -1,6 +1,7 @@
 import { error, fail } from '@sveltejs/kit';
 import {
 	entityWithKindBySlug,
+	gmMentionTargets,
 	historyFor,
 	latestEntityRevelation,
 	mediaAssetsForEntity,
@@ -17,8 +18,8 @@ import {
 	ClaimNotFoundError,
 	type Db
 } from '@canonry/db';
-import { isLocale, messages } from '#lib/i18n/index.ts';
-import type { EntityAlias } from '@canonry/lang';
+import { messages } from '#lib/i18n/index.ts';
+import { ALIAS_LANGUAGE_PATTERN, type EntityAlias } from '@canonry/lang';
 import { ImageModelNotConfiguredError, resolveImageModel, resolveStyle } from '@canonry/media';
 import { AiDisabledError, completeEntry, semanticDiff } from '@canonry/copilot';
 import { UnknownProviderError } from '@canonry/ai';
@@ -71,10 +72,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	// same list down to what `publicMentionTargets` (`@canonry/db`) would return, so
 	// `EntryProseWithSecrets.svelte`'s player preview matches the real `/p/` route with no
 	// second query on toggle - one fetch here serves both surfaces.
-	const universeEntities = await conn.query.entity.findMany({
-		where: (entity, { eq }) => eq(entity.universeId, world.id),
-		columns: { name: true, slug: true, aliases: true, visibility: true }
-	});
+	const universeEntities = await gmMentionTargets(conn, world.id);
 
 	// LOR-1233: a fact is a claim whose object is a value, read with the sentence it came from.
 	const facts = (await factsForEntity(conn, current.id)).map((f) => ({
@@ -350,7 +348,10 @@ export const actions: Actions = {
 			const { text, language } = (item ?? {}) as { text?: unknown; language?: unknown };
 			if (typeof text !== 'string' || (language !== null && typeof language !== 'string'))
 				return fail(400, { aliasesError: t.aliasesInvalid });
-			if (language !== null && !isLocale(language))
+			// The editor offers the interface locales, but a subtag that arrived another way (an
+			// import's `alias_languages`) is as valid, and refusing the whole save for it would
+			// make the GM delete it to change anything else.
+			if (language !== null && !ALIAS_LANGUAGE_PATTERN.test(language))
 				return fail(400, { aliasesError: t.aliasLanguageUnknown(language) });
 			aliases.push({ text, language });
 		}

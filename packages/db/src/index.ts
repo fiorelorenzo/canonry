@@ -280,6 +280,8 @@ export {
 	queueClaimForSessionLog,
 	confirmSessionLog,
 	publicMentionTargets,
+	gmMentionTargets,
+	type GmMentionTargetRow,
 	isPubliclyVisible,
 	publiclyVisible,
 	entityRevealedExists,

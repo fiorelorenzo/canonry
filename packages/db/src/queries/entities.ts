@@ -589,12 +589,14 @@ export async function setEntityAliases(
 ): Promise<EntityAlias[] | null> {
 	return db.transaction(async (tx) => {
 		const [current] = await tx
-			.select({ name: entity.name, body: entity.body })
+			.select({ name: entity.name, body: entity.body, aliases: entity.aliases })
 			.from(entity)
 			.where(and(eq(entity.id, input.entityId), eq(entity.universeId, input.universeId)))
 			.for('update');
 		if (!current) return null;
 		const aliases = normalizeAliases(input.aliases, current.name);
+		// Nothing changed: no revision, no new `updated_at`.
+		if (JSON.stringify(aliases) === JSON.stringify(current.aliases)) return aliases;
 		const [parent] = await tx
 			.select({ id: revision.id })
 			.from(revision)

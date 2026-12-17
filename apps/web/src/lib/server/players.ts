@@ -125,10 +125,21 @@ export interface PublicMentionTarget {
  * driver included - never has to either. */
 export interface GmMentionTarget extends PublicMentionTarget {
 	visibility: EntityVisibility;
+	/** Whether the players have discovered the entry (a confirmed revelation exists). */
+	revealed: boolean;
 }
 
+/** The players' mention targets out of the GM's list: what `publicMentionTargets` returns for
+ * the same universe, aliases included. An undiscovered entry's name is a target (E7) and its
+ * aliases are not (LOR-1232, B55), so the preview shows what `/p/**` would. */
 export function publicMentionTargetsFrom(targets: GmMentionTarget[]): PublicMentionTarget[] {
-	return targets.filter((target) => isPubliclyVisible(target.visibility));
+	return targets
+		.filter((target) => isPubliclyVisible(target.visibility))
+		.map(({ name, slug, aliases, revealed }) => ({
+			name,
+			slug,
+			aliases: revealed ? aliases : []
+		}));
 }
 
 /**
