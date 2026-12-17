@@ -4,7 +4,7 @@
  * file because it needs Qdrant and a `model_config` row.
  */
 import { and, closeDb, eq, type Db } from '@canonry/db';
-import { claim, entity, entityKind, revelation } from '@canonry/db/schema';
+import { claim, entity, entityKind, relationType, revelation } from '@canonry/db/schema';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { toAiSdkTools } from './adapters/ai-sdk.js';
 import type { Caller, ToolContext } from './context.js';
@@ -235,6 +235,54 @@ describe('what a non-GM cannot learn from how they ask', () => {
 		// a tavern too and must not turn up under it.
 		const result = await call(contextFor(other, 'viewer'), 'list_entries', { kind: 'tavern' });
 		expect(result.entries.map((e: { name: string }) => e.name)).toEqual(['The Open Door']);
+	});
+
+	it('never lists a key the viewer cannot see when it refuses a bad one', async () => {
+		// A kind: the Gilded Rat is an undiscovered tavern, so "tavern" is not a kind a viewer can name.
+		const kind = await refusal(call(viewer(), 'list_entries', { kind: 'castle' }));
+		expect(kind.code).toBe('invalid_input');
+		expect(kind.message).toContain('castle');
+		expect(kind.message).toContain('place');
+		expect(kind.message).not.toContain('tavern');
+
+		// A predicate: a custom one whose only claim has a GM-only subject, in its own world.
+		const other = await seedWorld(db);
+		const [custom] = await db
+			.insert(relationType)
+			.values({
+				universeId: other.universeId,
+				label: 'secretly serves',
+				inverseLabel: 'secretly served by',
+				cardinality: 'many_to_many',
+				allowedFrom: ['place'],
+				allowedTo: ['character']
+			})
+			.returning({ id: relationType.id, key: relationType.key });
+		expect(custom!.key).toBe('secretly_serves');
+		const [hidden] = await db
+			.insert(claim)
+			.values({
+				universeId: other.universeId,
+				subjectEntityId: other.e.vault,
+				predicateId: custom!.id,
+				objectEntityId: other.e.aldric,
+				sourceKind: 'gm',
+				authorKind: 'human'
+			})
+			.returning({ id: claim.id });
+		await db.insert(revelation).values({
+			universeId: other.universeId,
+			kind: 'claim',
+			claimId: hidden!.id,
+			confirmedAt: new Date()
+		});
+		const probe = { entry: other.e.aldric, predicate: 'nope' };
+		const viewerErr = await refusal(call(contextFor(other, 'viewer'), 'entity_claims', probe));
+		expect(viewerErr.code).toBe('invalid_input');
+		expect(viewerErr.message).toContain('member_of');
+		expect(viewerErr.message).not.toContain('secretly_serves');
+		const gmErr = await refusal(call(contextFor(other, 'owner'), 'entity_claims', probe));
+		expect(gmErr.message).toContain('secretly_serves');
 	});
 
 	it('tells the GM which kinds and predicates exist when one is wrong', async () => {

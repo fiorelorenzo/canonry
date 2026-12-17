@@ -1,6 +1,5 @@
 import {
 	and,
-	claimRevealedExists,
 	entityKindsForUniverse,
 	entityRevealedExists,
 	eq,
@@ -16,6 +15,7 @@ import {
 	relationType
 } from '@canonry/db/schema';
 import { audienceOf, type ToolContext } from '../context.js';
+import { collectClaims } from './claims.js';
 import { ToolError } from '../tool.js';
 
 // The kinds and predicates a caller may name in an input. A key the caller cannot name is an
@@ -23,8 +23,10 @@ import { ToolError } from '../tool.js';
 // is told what to say instead of getting an empty answer it would read as "there are none".
 //
 // For a non-GM the list is only what the players can already see: the shipped keys plus those of
-// a discovered entry's kind or of a predicate with a revealed claim. A GM's own custom kind or
+// a discovered entry's kind or of a predicate of a claim they can see. A GM's own custom kind or
 // predicate name can say something about the plot, and it is not theirs to read before then.
+
+const PAGE = 200;
 
 export async function validKindKeys(ctx: ToolContext): Promise<string[]> {
 	if (audienceOf(ctx.caller) === 'gm') {
@@ -54,18 +56,17 @@ export async function validPredicateKeys(ctx: ToolContext): Promise<string[]> {
 		.select({ key: relationType.key })
 		.from(relationType)
 		.where(isNull(relationType.universeId));
-	const revealed = await ctx.db
-		.selectDistinct({ key: relationType.key })
-		.from(claim)
-		.innerJoin(relationType, eq(relationType.id, claim.predicateId))
-		.where(
-			and(
-				eq(claim.universeId, ctx.universe.id),
-				eq(claim.status, 'active'),
-				claimRevealedExists(claim.id)
-			)
-		);
-	return [...new Set([...shipped, ...revealed].map((row) => row.key))].sort();
+	// A custom predicate is nameable only if the caller can see a claim of it: read through the
+	// same reader that applies every rule a non-GM's claims obey (revealed, not GM-only, evidence
+	// outside a fence, holding now), not through a count of revealed claims that would list a key
+	// whose only claim is hidden.
+	const keys = new Set(shipped.map((row) => row.key));
+	for (let offset = 0; ; offset += PAGE) {
+		const page = await collectClaims(ctx, { offset, limit: PAGE });
+		for (const view of page.claims) keys.add(view.predicate.key);
+		if (!page.hasMore) break;
+	}
+	return [...keys].sort();
 }
 
 function unknown(what: string, given: string, valid: readonly string[]): ToolError {
