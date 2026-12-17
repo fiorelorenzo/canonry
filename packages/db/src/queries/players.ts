@@ -56,6 +56,8 @@ import { entityKindIsUnder } from './entity-kinds.js';
 import type { EntityVisibility, MediaKind, RevelationKind } from '../schema/enums.js';
 import type { EntityKindKey } from '../schema/entity-kind.js';
 import { claim } from '../schema/claim.js';
+import { claimHoldsAtSql } from './claims.js';
+import { latestRevealedSession } from './sessions.js';
 import { mediaAsset } from '../schema/media.js';
 import { revelation } from '../schema/players.js';
 import { relationType, relationTypeLabel } from '../schema/relation.js';
@@ -432,6 +434,14 @@ export async function publicEntityBySlug(
 		return { status: 'gap', name: row.name, type: row.rootType };
 	}
 
+	// LOR-1234 (B22, B23): a claim that ended at session 5 is not current at 6, and one that
+	// starts at 7 is not current at 3, so every claim below is held against the latest session
+	// the table has revealed something in. A claim outside its interval is not shown at all, not
+	// as history either: an end is part of what the GM has not necessarily told the players,
+	// and the diary keeps the session the claim was learned in. With nothing revealed in any
+	// session there is nothing to hold an interval against, and none is applied.
+	const currentSession = await latestRevealedSession(db, universeId);
+
 	// The source body comes back whole rather than as a `substring()`, because the excerpt is
 	// only safe to cut once something has parsed that body for fences (this file's own doc,
 	// #306), and there is one parser for that, in JS. It costs the body of each revealed
@@ -463,7 +473,8 @@ export async function publicEntityBySlug(
 			and(
 				eq(claim.subjectEntityId, row.id),
 				eq(claim.status, 'active'),
-				isNotNull(claim.objectLiteral)
+				isNotNull(claim.objectLiteral),
+				claimHoldsAtSql(currentSession)
 			)
 		)
 		.orderBy(asc(claim.spanStart));
@@ -545,7 +556,8 @@ export async function publicEntityBySlug(
 				eq(claim.status, 'active'),
 				isNotNull(claim.objectEntityId),
 				or(eq(claim.subjectEntityId, row.id), eq(claim.objectEntityId, row.id)),
-				publiclyVisible(otherEntity.visibility)
+				publiclyVisible(otherEntity.visibility),
+				claimHoldsAtSql(currentSession)
 			)
 		)
 		.orderBy(asc(otherEntity.name));

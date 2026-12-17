@@ -4,7 +4,7 @@
  * file because it needs Qdrant and a `model_config` row.
  */
 import { and, closeDb, eq, type Db } from '@canonry/db';
-import { entity, entityKind, revelation } from '@canonry/db/schema';
+import { claim, entity, entityKind, revelation } from '@canonry/db/schema';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { toAiSdkTools } from './adapters/ai-sdk.js';
 import type { Caller, ToolContext } from './context.js';
@@ -466,7 +466,12 @@ describe('neighbours', () => {
 			derived: false
 		});
 		expect(result.edges[0].claims).toEqual([
-			{ id: world.c.member, evidence: expect.objectContaining({ sourceKind: 'reading' }) }
+			{
+				id: world.c.member,
+				validFrom: null,
+				validTo: null,
+				evidence: expect.objectContaining({ sourceKind: 'reading' })
+			}
 		]);
 		expect(result.hasMore).toBe(false);
 	});
@@ -520,31 +525,35 @@ describe('neighbours', () => {
 });
 
 describe('world_at_session', () => {
-	it('does not place claims in time yet: the same claims for any session, said so in the result', async () => {
-		const at3 = await call(gm(), 'world_at_session', { session: world.e.session3 });
-		const at4 = await call(gm(), 'world_at_session', { session: world.e.session4 });
-		expect(at3.timeline).toBe('not_recorded');
-		expect(at3.session).toMatchObject({ id: world.e.session3, kind: 'session' });
-		expect(at4.session.id).toBe(world.e.session4);
-		const ids = (r: { claims: Array<{ id: string }> }) => r.claims.map((c) => c.id).sort();
-		expect(ids(at3)).toEqual(ids(at4));
-		// Every active claim, and no inactive one.
-		expect(ids(at3)).toEqual(
-			[
-				world.c.member,
-				world.c.located,
-				world.c.statement,
-				world.c.secret,
-				world.c.vault,
-				world.c.vaultAsserted,
-				world.c.toVault,
-				world.c.fromVaultText,
-				world.c.fromCairnText,
-				world.c.ring,
-				world.c.unrevealed
-			].sort()
-		);
-		expect(at3.claims.every((c: { evidence: unknown }) => c.evidence)).toBe(true);
+	const ids = (r: { claims: Array<{ id: string }> }) => r.claims.map((c) => c.id).sort();
+	const always = () => [
+		world.c.member,
+		world.c.located,
+		world.c.statement,
+		world.c.secret,
+		world.c.vault,
+		world.c.vaultAsserted,
+		world.c.toVault,
+		world.c.fromCairnText,
+		world.c.unrevealed
+	];
+
+	it('returns the claims whose interval holds at the session, with the interval', async () => {
+		const at1 = await call(gm(), 'world_at_session', { session: world.e.session3 });
+		const at2 = await call(gm(), 'world_at_session', { session: world.e.session4 });
+		expect(at1.ordinal).toBe(1);
+		expect(at1.session).toMatchObject({ id: world.e.session3, kind: 'session' });
+		expect(at2.ordinal).toBe(2);
+		// One claim ends at session 1 and one begins at session 2; the rest have no interval and hold at both.
+		expect(ids(at1)).toEqual([...always(), world.c.fromVaultText].sort());
+		expect(ids(at2)).toEqual([...always(), world.c.ring].sort());
+		const ended = at1.claims.find((c: { id: string }) => c.id === world.c.fromVaultText);
+		expect(ended).toMatchObject({ validFrom: null, validTo: 1 });
+		const begun = at2.claims.find((c: { id: string }) => c.id === world.c.ring);
+		expect(begun).toMatchObject({ validFrom: 2, validTo: null });
+		// Inactive claims are never part of a world.
+		expect(ids(at1)).not.toContain(world.c.retracted);
+		expect(at1.claims.every((c: { evidence: unknown }) => c.evidence)).toBe(true);
 	});
 
 	it('can be narrowed to the claims about one entry', async () => {
@@ -552,9 +561,8 @@ describe('world_at_session', () => {
 			session: world.e.session3,
 			entry: world.e.watch
 		});
-		expect(result.claims.map((c: { id: string }) => c.id).sort()).toEqual(
-			[world.c.member, world.c.located, world.c.fromVaultText, world.c.ring].sort()
-		);
+		// The Watch's value claim begins at session 2, so it is not in the world at session 1.
+		expect(ids(result)).toEqual([world.c.member, world.c.located, world.c.fromVaultText].sort());
 	});
 
 	it('refuses an entry that is not a session, and a session that does not exist', async () => {
@@ -564,10 +572,41 @@ describe('world_at_session', () => {
 		expect(missing.code).toBe('not_found');
 	});
 
-	it('gives a viewer only discovered claims, and not an undiscovered session', async () => {
-		// The sessions are not discovered, so a viewer cannot name them.
+	it("is the GM's: a past state of the world is a timeline a viewer has not been told", async () => {
 		const err = await refusal(call(viewer(), 'world_at_session', { session: world.e.session3 }));
-		expect(err.code).toBe('not_found');
+		expect(err.code).toBe('forbidden');
+	});
+});
+
+describe('time for a non-GM', () => {
+	it("leaves out a claim that has ended at the table's current session, and never tells an interval", async () => {
+		// Its own world: its second session is revealed, so the table is at session 2.
+		const other = await seedWorld(db);
+		await db.insert(revelation).values({
+			universeId: other.universeId,
+			kind: 'entity',
+			entityId: other.e.session4,
+			confirmedAt: new Date()
+		});
+		await db.update(claim).set({ validTo: 1 }).where(eq(claim.id, other.c.located));
+		await db
+			.update(claim)
+			.set({ validFrom: 1, validLabel: 'the third winter' })
+			.where(eq(claim.id, other.c.member));
+
+		const forViewer = await call(contextFor(other, 'viewer'), 'entity_claims', {
+			entry: other.e.watch
+		});
+		// The Watch is located in Valdoria only until session 1: at session 2 the players are not shown it.
+		expect(forViewer.claims.map((c: { id: string }) => c.id)).toEqual([other.c.member]);
+		expect(forViewer.claims[0]).toMatchObject({ validFrom: null, validTo: null, validLabel: null });
+		expect(JSON.stringify(forViewer)).not.toContain('third winter');
+
+		const forGm = await call(contextFor(other, 'owner'), 'entity_claims', { entry: other.e.watch });
+		const located = forGm.claims.find((c: { id: string }) => c.id === other.c.located);
+		expect(located).toMatchObject({ validTo: 1 });
+		const member = forGm.claims.find((c: { id: string }) => c.id === other.c.member);
+		expect(member).toMatchObject({ validFrom: 1, validLabel: 'the third winter' });
 	});
 });
 

@@ -2,9 +2,11 @@ import {
 	alias,
 	and,
 	asc,
+	claimHoldsAtSql,
 	claimRevealedExists,
 	entityRevealedExists,
 	eq,
+	latestRevealedSession,
 	or,
 	publiclyVisible,
 	sql,
@@ -126,6 +128,9 @@ const BATCH = 200;
 export interface ClaimQuery {
 	/** Extra conditions on `claim`'s own columns. */
 	where?: SQL | undefined;
+	/** Only claims whose interval holds at this session ordinal. For the GM only: a non-GM's
+	 * claims are always those holding at the players' current session. */
+	holdsAt?: number | undefined;
 	offset: number;
 	limit: number;
 }
@@ -145,10 +150,16 @@ export interface ClaimPage {
  */
 export async function collectClaims(ctx: ToolContext, query: ClaimQuery): Promise<ClaimPage> {
 	const audience = audienceOf(ctx.caller);
+	// The players' wiki leaves a claim out when it has ended or not begun at the table's current
+	// session (B23): they are never told an interval, so the claim is simply absent. The GM sees
+	// every interval as stored.
+	const currentSession =
+		audience === 'table' ? await latestRevealedSession(ctx.db, ctx.universe.id) : null;
 	const where = and(
 		eq(claim.universeId, ctx.universe.id),
 		eq(claim.status, 'active'),
-		...(audience === 'table' ? tableConditions() : []),
+		...(audience === 'table' ? [...tableConditions(), claimHoldsAtSql(currentSession)] : []),
+		query.holdsAt !== undefined ? claimHoldsAtSql(query.holdsAt) : undefined,
 		query.where
 	);
 	// A GM's claims need no post-filter, so the database pages them; a table caller's are read
@@ -169,6 +180,9 @@ export async function collectClaims(ctx: ToolContext, query: ClaimQuery): Promis
 				spanStart: claim.spanStart,
 				spanEnd: claim.spanEnd,
 				proposalId: claim.proposalId,
+				validFrom: claim.validFrom,
+				validTo: claim.validTo,
+				validLabel: claim.validLabel,
 				predicate: {
 					key: relationType.key,
 					label: relationType.label,
@@ -234,6 +248,9 @@ interface RawClaimRow {
 	spanStart: number | null;
 	spanEnd: number | null;
 	proposalId: string | null;
+	validFrom: number | null;
+	validTo: number | null;
+	validLabel: string | null;
 	predicate: PredicateRow;
 	subject: RawRef;
 	object: RawRef;
@@ -268,6 +285,11 @@ function toView(
 		id: row.id,
 		subject: subjectRef,
 		predicate: predicateOf(row.predicate, locale),
+		// Never told to a non-GM (B23): an end the GM has not said at the table is a timeline the
+		// revelation rules did not release.
+		validFrom: audience === 'gm' ? row.validFrom : null,
+		validTo: audience === 'gm' ? row.validTo : null,
+		validLabel: audience === 'gm' ? row.validLabel : null,
 		object: objectRef
 			? { kind: 'entry', entry: objectRef }
 			: {

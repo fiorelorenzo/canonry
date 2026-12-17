@@ -73,6 +73,13 @@ export const ClaimViewSchema = z.object({
 	subject: EntryRefSchema,
 	predicate: PredicateSchema,
 	object: ClaimObjectSchema,
+	/** The first and last session ordinal the claim holds at, both inclusive; null on a side is open
+	 * on that side ("as far as the canon says"). Only the GM is told: for anyone else all three are
+	 * null and the claims are those holding at the table's current session. */
+	validFrom: z.number().int().nullable(),
+	validTo: z.number().int().nullable(),
+	/** The in-world date as the GM wrote it, display only. */
+	validLabel: z.string().nullable(),
 	evidence: EvidenceSchema
 });
 export type ClaimView = z.infer<typeof ClaimViewSchema>;

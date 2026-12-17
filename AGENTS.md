@@ -95,6 +95,15 @@ fix is to recreate the volume once, with nobody mid-run because every worktree s
 `/var/lib/postgresql/18/docker` and refuse a mount at `.../data`; the janitor below reads that
 path.
 
+**There is no `psql` on the host, and a database you expect may not exist.** `psql: command not found` is
+the box, not the stack: reach the shared dev Postgres with `docker exec canonry-dev-postgres-1 psql -U canonry
+-d <db> ...` (`createdb`, `pg_dump` and `pg_restore` the same way), and list what is there with
+`select datname from pg_database where datname like 'canonry%' and datname not like 'canonry_test_%'` before
+assuming `canonry_demo` or a sibling's `canonry_w<issue>_demo` exists. `canonry` itself can sit on an older
+migration chain than your branch (it had only the baseline recorded on 2026-12-17), so a migration proof on a
+"copy of the dev database" is a scratch database migrated to the migration before yours and filled by hand,
+not a `createdb -T canonry`, which also fails while any dev server holds a connection to the template.
+
 **Test state is isolated per run, by a suffix.** `packages/{db,ai,import,vector,indexing,media}`
 set `TEST_DB_SUFFIX=$$` in their `test` script, and `packages/db/test/env.ts` turns that into
 `canonry_test_<suffix>`. The suffix is load-bearing: the global setup drops the database,
@@ -430,6 +439,21 @@ temp table is gone before the next one; plpgsql ends an `IF` condition at the fi
 create time, position and all); and a trigger that checks a new table is created after the
 `INSERT ... SELECT` that fills it, so the rows a migration moves are not judged by rules they
 predate (`0003` does, and `migration-claims.test.ts` pins a relation the new rule would refuse).
+
+**A number a trigger hands out, and a backfill that has to be provable (LOR-1234).** `entity_session_ordinal`
+gives a session the next ordinal of its universe in a `BEFORE INSERT` trigger so that every writer gets one, and
+three things about it are worth not rediscovering. The trigger takes `pg_advisory_xact_lock` on the universe first,
+because two concurrent creations read the same maximum, and a writer that gives a claim an interval takes the
+_shared_ lock on the same key (`claim_interval_lock_trigger`), so moving a session and ending a claim against it
+serialise. A volatile plpgsql trigger does see the rows an earlier row of the same multi-row `INSERT` wrote, so
+`insert ... values (a), (b), (c)` numbers 1, 2, 3 and no loop is needed. And a `BEFORE` trigger runs ahead of the
+unique index, so a move that is both taken and crossing a claim bound answers with the trigger's constraint, not the
+index's: the function that wants the plainer error (`setSessionOrdinal`) looks first. To prove a backfill rather than
+assert it, the migration test reads the `UPDATE` out of the migration file and runs it against a world the real writer
+produced (`migration-sessions.test.ts`), and mutating its `ORDER BY` has to fail it; do not copy the statement into
+the test. Last, never hand `migrations/` paths to `prettier --write` yourself: the folder is in `.prettierignore`, but
+only when prettier walks the tree, and naming `migrations/meta/*.json` on the command line reformats every snapshot
+and the journal.
 
 **The chain starts at `0000_baseline` (LOR-1224).** The first 58 migrations (0000 to 0057) were
 squashed into one file that holds the schema and the seed rows they left behind, and the next

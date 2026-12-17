@@ -29,7 +29,14 @@ const Edge = z.object({
 	 * No rule writes claims yet, so today this is always false. */
 	derived: z.boolean(),
 	/** One entry per claim that says this edge: two sources for the same fact are two claims. */
-	claims: z.array(z.object({ id: z.uuid(), evidence: EvidenceSchema }))
+	claims: z.array(
+		z.object({
+			id: z.uuid(),
+			validFrom: z.number().int().nullable(),
+			validTo: z.number().int().nullable(),
+			evidence: EvidenceSchema
+		})
+	)
 });
 
 interface EdgeAccumulator {
@@ -37,7 +44,12 @@ interface EdgeAccumulator {
 	from: EntryRef;
 	to: EntryRef;
 	predicate: Predicate;
-	claims: Array<{ id: string; evidence: ClaimView['evidence'] }>;
+	claims: Array<{
+		id: string;
+		validFrom: number | null;
+		validTo: number | null;
+		evidence: ClaimView['evidence'];
+	}>;
 }
 
 export const neighbours = defineTool({
@@ -47,7 +59,7 @@ export const neighbours = defineTool({
 		'The entries connected to one entry by claims between entries, up to 3 hops out, in both ' +
 		'directions. Returns the entries reached (with how many hops away) and the edges between ' +
 		'them: each edge has its predicate, which way it points and the claims behind it with their ' +
-		'evidence (the sentence, and its span for the GM, where there is one). Claims whose object is a value are ' +
+		'interval and evidence (the sentence, and its span for the GM, where there is one). Claims whose object is a value are ' +
 		'not edges: read them with entity_claims. An edge marked derived was produced by a rule from ' +
 		'other claims; none exist yet. Results are capped, and hasMore says when the walk was cut ' +
 		'short, so an absent entry is not proof that nothing else is connected. For a caller who is ' +
@@ -132,7 +144,12 @@ export const neighbours = defineTool({
 					};
 					edges.set(key, edge);
 				}
-				edge.claims.push({ id: view.id, evidence: view.evidence });
+				edge.claims.push({
+					id: view.id,
+					validFrom: view.validFrom,
+					validTo: view.validTo,
+					evidence: view.evidence
+				});
 				for (const reached of [view.subject, view.object.entry]) {
 					if (visited.has(reached.id)) continue;
 					visited.add(reached.id);

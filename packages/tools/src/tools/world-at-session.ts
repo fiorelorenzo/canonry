@@ -1,8 +1,9 @@
-import { and, entityKindIsUnder, eq, type SQL } from '@canonry/db';
-import { entity } from '@canonry/db/schema';
+import { sessionOrdinalOf } from '@canonry/db';
+import type { SQL } from '@canonry/db';
 import { z } from 'zod';
-import { collectClaims, claimTouches } from '../queries/claims.js';
-import { entryRef, findEntry, mayRead } from '../queries/entries.js';
+import { requireGm } from '../context.js';
+import { claimTouches, collectClaims } from '../queries/claims.js';
+import { entryRef, findEntry } from '../queries/entries.js';
 import { ClaimViewSchema, EntryRefSchema, entryReference, pageInput } from '../schemas.js';
 import { defineTool, ToolError } from '../tool.js';
 
@@ -10,14 +11,14 @@ export const worldAtSession = defineTool({
 	name: 'world_at_session',
 	title: 'The world at a session',
 	description:
-		'The world as the canon states it, for a named session entry. IMPORTANT, what it returns ' +
-		'today: claims do not carry a validity interval yet, so the canon cannot say what held at ' +
-		'one session and not at another. This tool therefore does not filter by session: it checks ' +
-		'that the session entry exists and returns every active claim as the canon currently states ' +
-		'it, each with its evidence, and sets timeline to "not_recorded" to say so. Do not present ' +
-		'its answer as a past state of the world. When timeline is "recorded" the claims are those ' +
-		'holding at the session. Pass "entry" to see only the claims that name one entry. For a ' +
-		'caller who is not the GM only claims the players have discovered are returned.',
+		'The world as the canon says it stood at a named session: the active claims whose interval ' +
+		"holds at that session. A claim holds at a session when the session's number is not before its " +
+		'validFrom and not after its validTo (both inclusive); a claim with no interval holds at every ' +
+		'session, which is "as far as the canon says", not a statement that it was true then. Each claim ' +
+		'carries its interval and its evidence. The session is an entry of kind session and its number ' +
+		'is returned as ordinal. Pass "entry" to see only the claims that name one entry. It is the ' +
+		"GM's: a caller who is not the GM is refused, because a past state of the world would tell " +
+		'the players a timeline the table has not revealed.',
 	inputSchema: z.object({
 		session: entryReference.describe('The session entry, by slug or id. It must be a session.'),
 		entry: entryReference
@@ -27,10 +28,8 @@ export const worldAtSession = defineTool({
 	}),
 	outputSchema: z.object({
 		session: EntryRefSchema,
-		/** "not_recorded": claims carry no time interval, so nothing was placed at this session
-		 * and the claims are the canon as it stands. "recorded": the claims are those holding at
-		 * the session. */
-		timeline: z.enum(['not_recorded', 'recorded']),
+		/** The session's number in this world: the ordinal claim intervals are written in. */
+		ordinal: z.number().int().min(1),
 		claims: z.array(ClaimViewSchema),
 		hasMore: z.boolean()
 	}),
@@ -42,33 +41,26 @@ export const worldAtSession = defineTool({
 	},
 	scope: 'canon:read',
 	async run(ctx, input) {
+		requireGm(ctx, 'The world at a past session');
 		const session = await findEntry(ctx, input.session);
-		if (!session || !mayRead(ctx, session)) {
-			throw new ToolError('not_found', `No session "${input.session}" in this world.`);
-		}
-		const [isSession] = await ctx.db
-			.select({ id: entity.id })
-			.from(entity)
-			.where(and(eq(entity.id, session.id), entityKindIsUnder(entity.kindId, 'session')))
-			.limit(1);
-		if (!isSession) {
+		if (!session) throw new ToolError('not_found', `No session "${input.session}" in this world.`);
+		const ordinal = await sessionOrdinalOf(ctx.db, session.id);
+		if (ordinal === null) {
 			throw new ToolError('invalid_input', `"${session.name}" is not a session entry.`);
 		}
 
 		let where: SQL | undefined;
 		if (input.entry) {
 			const about = await findEntry(ctx, input.entry);
-			if (!about || !mayRead(ctx, about)) {
-				throw new ToolError('not_found', `No entry "${input.entry}" in this world.`);
-			}
+			if (!about) throw new ToolError('not_found', `No entry "${input.entry}" in this world.`);
 			where = claimTouches(about.id, 'both');
 		}
-		const page = await collectClaims(ctx, { where, offset: input.offset, limit: input.limit });
-		return {
-			session: entryRef(session),
-			timeline: 'not_recorded' as const,
-			claims: page.claims,
-			hasMore: page.hasMore
-		};
+		const page = await collectClaims(ctx, {
+			where,
+			holdsAt: ordinal,
+			offset: input.offset,
+			limit: input.limit
+		});
+		return { session: entryRef(session), ordinal, claims: page.claims, hasMore: page.hasMore };
 	}
 });

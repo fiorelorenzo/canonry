@@ -7,7 +7,13 @@ import {
 	priceOf,
 	factsForEntity,
 	relationsFor,
+	sessionsForUniverse,
+	setClaimInterval,
 	universeAccessBySlug,
+	ClaimIntervalDuplicateError,
+	ClaimIntervalInvalidError,
+	ClaimIntervalSessionError,
+	ClaimNotFoundError,
 	type Db
 } from '@canonry/db';
 import { messages } from '#lib/i18n/index.ts';
@@ -92,7 +98,8 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		pendingProposals,
 		review,
 		openFlags,
-		revealedIn
+		revealedIn,
+		sessions
 	] = await Promise.all([
 		relationsFor(conn, current.id, locals.locale),
 		historyFor(conn, current.id),
@@ -119,7 +126,10 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		// when" - the aside's own one-liner (S5), not the prose. `undefined` when this
 		// entity has no confirmed 'entity' revelation at all, which the page below reads
 		// as "not yet revealed".
-		latestEntityRevelation(conn, current.id)
+		latestEntityRevelation(conn, current.id),
+		// LOR-1234: the sessions an interval can start or end at, in table order, for the
+		// relations panel's form.
+		sessionsForUniverse(conn, world.id)
 	]);
 
 	// V6 = A, #499: which of the entry's own sentences a pending proposal would replace or
@@ -214,6 +224,8 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 			price: completePrice.credits
 		},
 		relations,
+		sessions: sessions.map((s) => ({ ordinal: s.ordinal, name: s.name })),
+		canWriteIntervals: access.role !== 'viewer',
 		history,
 		facts,
 		media: {
@@ -253,7 +265,62 @@ async function requireAccess(locals: App.Locals, universeSlug: string) {
 	return { conn, world: access.universe, role: access.role, userId: locals.user.id };
 }
 
+/** The whole number a select posted, or null for "no limit" (the `open` option, or nothing).
+ * `undefined` is a value that is not one. */
+function ordinalField(raw: FormDataEntryValue | null): number | null | undefined {
+	if (typeof raw !== 'string' || raw.trim() === '' || raw === 'open') return null;
+	return /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : undefined;
+}
+
 export const actions: Actions = {
+	/** LOR-1234: when a relationship holds, set on every claim behind one row of the relations
+	 * panel (several sources can say one edge over one interval, and they move together). */
+	setInterval: async ({ request, params, locals }) => {
+		const { conn, world, role } = await requireAccess(locals, params.universe);
+		const t = messages(locals.locale).entry.errors;
+		if (role === 'viewer') error(403, t.viewerCannotChangeInterval);
+		const current = await entityWithKindBySlug(conn, world.id, params.slug);
+		if (!current)
+			error(404, messages(locals.locale).entry.errors.entryNotFound(params.slug, world.name));
+
+		const data = await request.formData();
+		const claimIds = data.getAll('claimId').filter((id): id is string => typeof id === 'string');
+		if (claimIds.length === 0) return fail(400, { intervalError: t.missingClaims });
+		const validFrom = ordinalField(data.get('validFrom'));
+		const validTo = ordinalField(data.get('validTo'));
+		if (validFrom === undefined || validTo === undefined) {
+			return fail(400, { intervalError: t.intervalNotOrdinal });
+		}
+		const label = data.get('validLabel');
+		try {
+			await setClaimInterval(conn, {
+				universeId: world.id,
+				entityId: current.id,
+				claimIds,
+				interval: { validFrom, validTo, validLabel: typeof label === 'string' ? label : null }
+			});
+			return { intervalSaved: claimIds };
+		} catch (err) {
+			if (err instanceof ClaimIntervalInvalidError) {
+				// Each refusal says its own reason, in the order the rules are checked.
+				const first = err.violations[0];
+				const message =
+					first === 'endsBeforeItStarts'
+						? t.intervalInvalid
+						: first === 'labelTooLong'
+							? t.intervalLabelTooLong
+							: t.intervalNotOrdinal;
+				return fail(400, { intervalError: message });
+			}
+			if (err instanceof ClaimIntervalSessionError)
+				return fail(400, { intervalError: t.intervalSessionMissing(err.missing.join(', ')) });
+			if (err instanceof ClaimIntervalDuplicateError)
+				return fail(409, { intervalError: t.intervalDuplicate });
+			if (err instanceof ClaimNotFoundError) return fail(404, { intervalError: t.claimNotFound });
+			throw err;
+		}
+	},
+
 	dismissFlag: async ({ request, params, locals }) => {
 		const { conn, userId, role } = await requireAccess(locals, params.universe);
 		requireProposalDecider({ role }, locals.locale);

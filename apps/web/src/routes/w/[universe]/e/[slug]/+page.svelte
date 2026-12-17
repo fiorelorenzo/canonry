@@ -385,6 +385,8 @@
 				{coverUrl}
 				revealedIn={data.entity.revealedIn}
 				locale={data.locale}
+				sessions={data.sessions}
+				canWriteIntervals={data.canWriteIntervals}
 			/>
 		</div>
 
@@ -426,6 +428,8 @@
 						coverUrl={null}
 						revealedIn={data.entity.revealedIn}
 						locale={data.locale}
+						sessions={data.sessions}
+						canWriteIntervals={data.canWriteIntervals}
 					/>
 				</Sheet.Content>
 			</Sheet.Root>

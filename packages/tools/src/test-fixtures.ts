@@ -304,6 +304,8 @@ export async function seedWorld(db: Db): Promise<World> {
 		predicateId: locatedIn,
 		subjectEntityId: watch,
 		objectEntityId: valdoria,
+		// Holds up to the first session only.
+		validTo: 1,
 		sourceKind: 'reading',
 		sourceRevisionId: vaultRev!.id,
 		...spanOf(
@@ -338,7 +340,9 @@ export async function seedWorld(db: Db): Promise<World> {
 	const ring = await addClaim({
 		predicateId: statement,
 		subjectEntityId: watch,
-		objectLiteral: { value: 'wears a silver ring', lang: 'en' }
+		objectLiteral: { value: 'wears a silver ring', lang: 'en' },
+		// Holds from the second session on.
+		validFrom: 2
 	});
 	const unrevealed = await addClaim({
 		predicateId: partOf,

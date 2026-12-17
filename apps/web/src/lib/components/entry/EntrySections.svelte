@@ -127,6 +127,8 @@
 		audit,
 		revealedIn,
 		locale,
+		sessions = [],
+		canWriteIntervals = false,
 		open = $bindable({ ...DEFAULT_SECTIONS_OPEN })
 
 		/** Issue #148 (I10 = B): this component mounts twice on the entry page below
@@ -153,6 +155,10 @@
 		audit: AuditFlagView[];
 		revealedIn: { confirmedAt: string | Date; sessionName: string | null } | null;
 		locale: Locale;
+		/** LOR-1234: the universe's sessions, which the relations panel's interval form offers,
+		 * and whether this reader may change an interval. */
+		sessions?: { ordinal: number; name: string }[];
+		canWriteIntervals?: boolean;
 		open?: SectionOpenState;
 	} = $props();
 	let t = $derived(messages(locale));
@@ -361,7 +367,13 @@
 			</summary>
 			<div class="px-4 pb-4">
 				{#if section.id === 'relations'}
-					<RelationsPanel {relations} {universeSlug} {locale} />
+					<RelationsPanel
+						{relations}
+						{universeSlug}
+						{locale}
+						{sessions}
+						canWrite={canWriteIntervals}
+					/>
 				{:else if section.id === 'facts'}
 					<FactsPanel {facts} {activeFactId} onToggle={onFactToggle} {locale} />
 				{:else if section.id === 'images'}

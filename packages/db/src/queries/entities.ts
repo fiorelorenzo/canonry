@@ -294,7 +294,8 @@ export interface EntityBrowserPageOptions {
 export interface EntityBrowserPageRow extends EntityBrowserRow {
 	/** Both directions of a relation, which is how the relations panel counts them too: the
 	 * active claims of an entity predicate that name the entry at either end, once per
-	 * predicate, direction and other entry however many sources say it (`relationsFor`'s key). */
+	 * predicate, direction, other entry and interval however many sources say it
+	 * (`relationsFor`'s key: a relationship that held twice is two rows there, so two here). */
 	relationCount: number;
 	factCount: number;
 }
@@ -384,7 +385,7 @@ export async function entityBrowserPage(
 			select
 				e.id, e.name, k.key as type, e.slug, e.body, e.updated_at, e.cover_asset_id,
 				(
-					select count(distinct (c.predicate_id, c.subject_entity_id = e.id, case when c.subject_entity_id = e.id then c.object_entity_id else c.subject_entity_id end))
+					select count(distinct (c.predicate_id, c.subject_entity_id = e.id, case when c.subject_entity_id = e.id then c.object_entity_id else c.subject_entity_id end, c.valid_from, c.valid_to))
 					from ${claim} c
 					where c.status = 'active' and c.object_entity_id is not null
 						and (c.subject_entity_id = e.id or c.object_entity_id = e.id)

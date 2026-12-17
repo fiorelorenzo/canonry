@@ -861,6 +861,55 @@ describe('claim', () => {
 			expect(rows.filter((r) => r.to === c.id)).toHaveLength(1);
 		});
 
+		it('treats the same edge over another interval as another claim, and drops only an identical interval', async () => {
+			const u = await insertHomebrewUniverse(db);
+			const a = await entityOf(u.id, 'character', 'A');
+			const b = await entityOf(u.id, 'character', 'B');
+			const c = await entityOf(u.id, 'character', 'C');
+			const survivor = await ownType(u.id, unique('survivor'), ['character'], ['character']);
+			const loser = await ownType(u.id, unique('loser'), ['character'], ['character']);
+			const edge = (
+				predicateId: string,
+				to: string,
+				validFrom: number | null,
+				validTo: number | null
+			) => ({
+				universeId: u.id,
+				subjectEntityId: a.id,
+				predicateId,
+				objectEntityId: to,
+				sourceKind: 'gm' as const,
+				authorKind: 'human' as const,
+				validFrom,
+				validTo
+			});
+			// A -> B: the surviving type says it over session 1, the losing one over session 3.
+			await db.insert(claim).values(edge(survivor.id, b.id, 1, 1));
+			await db.insert(claim).values(edge(loser.id, b.id, 3, 3));
+			// A -> C: both say it over session 1 only, which is one claim after the merge. An
+			// open-ended claim and one over 1..1 are not the same interval either.
+			await db.insert(claim).values(edge(survivor.id, c.id, 1, 1));
+			await db.insert(claim).values(edge(loser.id, c.id, 1, 1));
+			await db.insert(claim).values(edge(loser.id, c.id, null, null));
+
+			const result = await mergeRelationTypes(db, u.id, {
+				fromTypeId: loser.id,
+				intoTypeId: survivor.id
+			});
+			expect(result).toMatchObject({ movedCount: 2, dedupedCount: 1 });
+			const rows = await db
+				.select({ to: claim.objectEntityId, from: claim.validFrom, until: claim.validTo })
+				.from(claim)
+				.where(and(eq(claim.universeId, u.id), eq(claim.predicateId, survivor.id)));
+			const intervals = (to: string) =>
+				rows
+					.filter((r) => r.to === to)
+					.map((r) => `${r.from ?? ''}..${r.until ?? ''}`)
+					.sort();
+			expect(intervals(b.id)).toEqual(['1..1', '3..3']);
+			expect(intervals(c.id)).toEqual(['..', '1..1']);
+		});
+
 		it('refuses cleanly when a claim that is no longer active would not fit the surviving type', async () => {
 			const u = await insertHomebrewUniverse(db);
 			const a = await entityOf(u.id, 'character', 'A');

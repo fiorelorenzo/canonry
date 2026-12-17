@@ -848,6 +848,15 @@ export interface Messages {
 			detectedPrefix: (name: string) => string;
 			detectedUnknown: string;
 		};
+		/** LOR-1234: the session's place on the table's timeline, edited where a session
+		 * entry is edited. */
+		sessionOrdinal: {
+			label: string;
+			hint: string;
+			apply: string;
+			saved: string;
+			blockersMore: (count: number) => string;
+		};
 		/**
 		 * Round eleven P6 (#347) put an empty cover slot in front of a writer, and round
 		 * twelve's Q5 (#366) made it ask the question instead of pointing at the Images
@@ -936,6 +945,25 @@ export interface Messages {
 		relations: {
 			empty: string;
 			explanation: string;
+			/** LOR-1234: when a relationship holds, in the GM's own panel. The summary is
+			 * shown only for a relationship that has an end or a start; an open-ended one
+			 * says nothing, which is what every relationship said before time existed. */
+			intervalFrom: (ordinal: number) => string;
+			intervalUntil: (ordinal: number) => string;
+			intervalFromUntil: (from: number, until: number) => string;
+			intervalEdit: string;
+			/** The accessible name of the "When" control of one row, which says which relation it edits. */
+			intervalEditFor: (relation: string) => string;
+			intervalFormLabel: string;
+			intervalFromLabel: string;
+			intervalUntilLabel: string;
+			intervalOpenOption: string;
+			intervalSessionOption: (ordinal: number, name: string) => string;
+			intervalDateLabel: string;
+			intervalDateHint: string;
+			intervalSave: string;
+			intervalCancel: string;
+			intervalNoSessions: string;
 		};
 		facts: {
 			empty: string;
@@ -1186,6 +1214,19 @@ export interface Messages {
 			missingProposalId: string;
 			missingLanguageChoice: string;
 			unknownLanguage: (choice: string) => string;
+			viewerCannotChangeInterval: string;
+			viewerCannotChangeOrdinal: string;
+			missingClaims: string;
+			intervalInvalid: string;
+			intervalNotOrdinal: string;
+			intervalLabelTooLong: string;
+			intervalSessionMissing: (ordinals: string) => string;
+			intervalDuplicate: string;
+			claimNotFound: string;
+			ordinalInvalid: string;
+			ordinalNotASession: string;
+			ordinalTaken: (ordinal: number, sessionName: string) => string;
+			ordinalCrossesClaims: (from: number, to: number, count: number) => string;
 			completeCannotRun: (message: string) => string;
 			modifierMustBeString: string;
 			featureInvalid: string;

@@ -15,11 +15,13 @@ export const entityClaims = defineTool({
 		'an object that is another entry or a value ("status: dead", "title: Queen of Valdris"). Every ' +
 		'claim carries its evidence: what made it (the GM, a reading of a sentence the GM wrote, an ' +
 		'accepted proposal or import), and where there is one the sentence itself with the entry it is ' +
-		"in (and, for the GM, its character span in that entry's stored text). Only active claims are returned; claims do not carry a time " +
-		'interval yet, so none is a statement about a particular session. Use direction "out" for ' +
-		'claims where the entry is the subject, "in" for claims that name it as their object. A claim ' +
-		'is what the text says, not a verdict that it is true or that the canon agrees with itself. ' +
-		'For a caller who is not the GM only claims the players have discovered are returned, with ' +
+		"in (and, for the GM, its character span in that entry's stored text). Only active claims are " +
+		'returned. For the GM each also carries the interval of sessions it holds at (validFrom and ' +
+		'validTo, inclusive, null for open), so a claim may have ended: use world_at_session to see ' +
+		'which hold at one session. Use direction "out" for claims where the entry is the subject, "in" ' +
+		'for claims that name it as their object. A claim is what the text says, not a verdict that it ' +
+		'is true or that the canon agrees with itself. For a caller who is not the GM only claims the ' +
+		"players have discovered and that hold at the table's current session are returned, with " +
 		'evidence that is not inside a secret, quoted without a span.',
 	inputSchema: z.object({
 		entry: entryReference,

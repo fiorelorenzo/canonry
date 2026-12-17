@@ -627,6 +627,13 @@ export const it: Messages = {
 			detectedPrefix: (name) => `Rilevata: ${name}`,
 			detectedUnknown: 'testo insufficiente per stabilirlo'
 		},
+		sessionOrdinal: {
+			label: 'Numero della sessione',
+			hint: 'Il posto di questa sessione nella linea del tempo del tavolo. Quando vale una relazione si legge rispetto a questo numero.',
+			apply: 'Applica',
+			saved: 'Salvato',
+			blockersMore: (count) => `e altre ${count}`
+		},
 
 		cover: {
 			placeholderAction: 'Aggiungi una copertina',
@@ -689,7 +696,23 @@ export const it: Messages = {
 		relations: {
 			empty: 'Nessuna relazione registrata finora.',
 			explanation:
-				'Una relazione compare quando viene accettata una proposta di propagazione o di importazione che la introduce.'
+				'Una relazione compare quando viene accettata una proposta di propagazione o di importazione che la introduce.',
+			intervalFrom: (ordinal) => `dalla sessione ${ordinal}`,
+			intervalUntil: (ordinal) => `fino alla sessione ${ordinal}`,
+			intervalFromUntil: (from, until) => `dalla sessione ${from} alla sessione ${until}`,
+			intervalEdit: 'Quando',
+			intervalEditFor: (relation) => `Quando vale: ${relation}`,
+			intervalFormLabel: 'Quando vale questa relazione',
+			intervalFromLabel: 'Dalla sessione',
+			intervalUntilLabel: 'Fino alla sessione',
+			intervalOpenOption: 'Nessun limite',
+			intervalSessionOption: (ordinal, name) => `${ordinal}. ${name}`,
+			intervalDateLabel: 'Data nel mondo',
+			intervalDateHint: 'Come la dice il mondo. Nulla la ordina o la confronta.',
+			intervalSave: 'Salva',
+			intervalCancel: 'Annulla',
+			intervalNoSessions:
+				'Questo universo non ha ancora sessioni, quindi non c\u2019\u00e8 una sessione da cui farla iniziare o finire.'
 		},
 
 		facts: {
@@ -918,6 +941,22 @@ export const it: Messages = {
 			missingProposalId: 'proposalId mancante',
 			missingLanguageChoice: 'Scelta della lingua mancante',
 			unknownLanguage: (choice) => `Lingua sconosciuta "${choice}"`,
+			viewerCannotChangeInterval: 'I lettori non possono cambiare quando vale una relazione',
+			viewerCannotChangeOrdinal: 'I lettori non possono cambiare il numero di una sessione',
+			missingClaims: 'Relazione mancante',
+			intervalInvalid: 'Una relazione non pu\u00f2 finire prima di iniziare',
+			intervalNotOrdinal: 'Una sessione \u00e8 un numero intero da 1 in su',
+			intervalLabelTooLong: 'La data nel mondo pu\u00f2 avere al massimo 200 caratteri',
+			intervalSessionMissing: (ordinals) => `Questo universo non ha la sessione ${ordinals}`,
+			intervalDuplicate:
+				'Un\u2019altra relazione della stessa fonte dice gi\u00e0 questo per quell\u2019intervallo',
+			claimNotFound: 'Questa relazione non esiste pi\u00f9',
+			ordinalInvalid: 'Il numero di una sessione \u00e8 un intero da 1 in su',
+			ordinalNotASession: 'Solo una sessione ha un numero',
+			ordinalTaken: (ordinal, sessionName) =>
+				`${sessionName} \u00e8 gi\u00e0 la sessione ${ordinal}`,
+			ordinalCrossesClaims: (from, to, count) =>
+				`Spostare questa sessione da ${from} a ${to} cambierebbe il significato di ${count} relazion${count === 1 ? 'e' : 'i'}: ${count === 1 ? 'il suo' : 'il loro'} intervallo inizia o finisce nel mezzo. Modifica prima quelle.`,
 			completeCannotRun: (message) => `Impossibile eseguire il completamento: ${message}`,
 			modifierMustBeString: 'modifier deve essere una stringa',
 			featureInvalid: 'feature deve essere "portrait", "variants" o "scene"',

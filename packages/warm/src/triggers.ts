@@ -8,6 +8,7 @@
 import {
 	activeUniverseIds,
 	pinnedNeighbors,
+	runningTableSession,
 	staleArtifacts,
 	type Db,
 	type WarmArtifactRow
@@ -315,7 +316,10 @@ export async function warmOnTableOpen(
 	budget: WarmBudgetPort
 ): Promise<RegenerateResult[]> {
 	await requireAiEnabled(db, input.universeId);
-	const ring1 = await pinnedNeighbors(db, input.placeEntityId, { hops: 1 });
+	const ring1 = await pinnedNeighbors(db, input.placeEntityId, {
+		hops: 1,
+		atSession: await runningTableSession(db, input.universeId)
+	});
 	const ring1Ids = ring1.map((neighbor) => neighbor.entity.id);
 
 	const candidates: WarmCandidate[] = [
@@ -375,7 +379,10 @@ export async function warmOnConsumption(
 ): Promise<RegenerateResult[]> {
 	await requireAiEnabled(db, input.universeId);
 	const { radius } = await currentWarmRadius(db, input.universeId);
-	const ring = await pinnedNeighbors(db, input.enteredPlaceEntityId, { hops: radius });
+	const ring = await pinnedNeighbors(db, input.enteredPlaceEntityId, {
+		hops: radius,
+		atSession: await runningTableSession(db, input.universeId)
+	});
 	const nextRing = ring.filter((neighbor) => neighbor.hopDistance === radius);
 
 	const candidates: WarmCandidate[] = nextRing.map((neighbor) => ({
@@ -422,7 +429,10 @@ async function sourceEntityIdsForStaleArtifact(
 	}
 	if (artifact.kind !== 'context_pack') return [artifact.subjectEntityId];
 
-	const ring1 = await pinnedNeighbors(db, artifact.subjectEntityId, { hops: 1 });
+	const ring1 = await pinnedNeighbors(db, artifact.subjectEntityId, {
+		hops: 1,
+		atSession: await runningTableSession(db, artifact.universeId)
+	});
 	return [artifact.subjectEntityId, ...ring1.map((neighbor) => neighbor.entity.id)];
 }
 

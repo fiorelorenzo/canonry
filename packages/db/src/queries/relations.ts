@@ -1,4 +1,4 @@
-import { and, eq, isNotNull, or, sql } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '../client.js';
 import { entity } from '../schema/entity.js';
@@ -27,6 +27,14 @@ export interface RelationView {
 	label: string;
 	other: RelationOtherEntity;
 	direction: 'from' | 'to';
+	/** LOR-1234: the claims behind this row (several sources can say one relationship over
+	 * one interval, and the GM edits them as one), and the interval they share. A row with
+	 * both ends null is open-ended, which is what every relationship was before time existed. */
+	claimIds: string[];
+	validFrom: number | null;
+	validTo: number | null;
+	/** The in-world date as the GM wrote it, the first one among the claims that carry one. */
+	validLabel: string | null;
 }
 
 const otherEntity = alias(entity, 'other_entity');
@@ -75,7 +83,11 @@ export async function relationsFor(
 			},
 			direction: sql<
 				'from' | 'to'
-			>`case when ${claim.subjectEntityId} = ${entityId} then 'from' else 'to' end`
+			>`case when ${claim.subjectEntityId} = ${entityId} then 'from' else 'to' end`,
+			claimId: claim.id,
+			validFrom: claim.validFrom,
+			validTo: claim.validTo,
+			validLabel: claim.validLabel
 		})
 		.from(claim)
 		.innerJoin(relationType, eq(relationType.id, claim.predicateId))
@@ -99,12 +111,27 @@ export async function relationsFor(
 				or(eq(claim.subjectEntityId, entityId), eq(claim.objectEntityId, entityId))
 			)
 		)
-		.orderBy(ownLabel, otherEntity.name);
-	const seen = new Set<string>();
-	return rows.filter((row) => {
-		const identity = `${row.key}|${row.direction}|${row.other.id}`;
-		if (seen.has(identity)) return false;
-		seen.add(identity);
-		return true;
-	});
+		.orderBy(
+			ownLabel,
+			otherEntity.name,
+			sql`${claim.validFrom} asc nulls first`,
+			sql`${claim.validTo} asc nulls last`,
+			asc(claim.createdAt),
+			asc(claim.id)
+		);
+	// One row per relationship and interval: two sources that say the same edge over the same
+	// interval are one row (B12), and a relationship that held twice (king until session 5, king
+	// again from session 8) is two, because they are two things to read and to edit.
+	const byIdentity = new Map<string, RelationView>();
+	for (const { claimId, ...row } of rows) {
+		const identity = `${row.key}|${row.direction}|${row.other.id}|${row.validFrom ?? ''}|${row.validTo ?? ''}`;
+		const known = byIdentity.get(identity);
+		if (known) {
+			known.claimIds.push(claimId);
+			known.validLabel ??= row.validLabel;
+		} else {
+			byIdentity.set(identity, { ...row, claimIds: [claimId] });
+		}
+	}
+	return [...byIdentity.values()];
 }
