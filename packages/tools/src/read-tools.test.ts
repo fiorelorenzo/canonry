@@ -453,6 +453,22 @@ describe('entity_claims', () => {
 		expect(JSON.stringify(result)).not.toContain('heir');
 	});
 
+	it('withholds from a viewer a claim whose sentence the entry no longer says', async () => {
+		const where = eq(entity.id, world.e.aldric);
+		const [before] = await db.select({ body: entity.body }).from(entity).where(where);
+		const read = async () =>
+			(await call(viewer(), 'entity_claims', { entry: world.e.aldric })).claims.map(
+				(c: { id: string }) => c.id
+			);
+		expect(await read()).toContain(world.c.member);
+		await db.update(entity).set({ body: 'Rewritten since it was read.' }).where(where);
+		try {
+			expect(await read()).not.toContain(world.c.member);
+		} finally {
+			await db.update(entity).set({ body: before!.body }).where(where);
+		}
+	});
+
 	it('pages a viewer through what survives the fence check, not through what was withheld', async () => {
 		const first = await call(viewer(), 'entity_claims', { entry: world.e.aldric, limit: 1 });
 		expect(first.claims.map((c: { id: string }) => c.id)).toEqual([world.c.member]);

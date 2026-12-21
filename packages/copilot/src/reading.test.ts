@@ -12,6 +12,7 @@ import {
 	markReadingWrong,
 	mergeRelationTypes,
 	publicEntityBySlug,
+	publicSessionDiary,
 	recordProposalDiff,
 	rejectProposal,
 	relationsFor,
@@ -623,6 +624,96 @@ describe('readEntry (LOR-1299)', () => {
 		await expect(w.read('Aldric Vane', failing)).rejects.toThrow('gateway down');
 		expect(await factsForEntity(db, aldric!.id)).toHaveLength(1);
 		expect(await shown()).toEqual([]);
+	});
+
+	it('drops a claim whose sentence an accepted proposal rewrote, and keeps one whose sentence it left whole', async () => {
+		const w = await world(CAST);
+		await w.save('Iselde Wrenn', 'She appointed Aldric Vane.');
+		await w.read('Iselde Wrenn', scripted({ claims: [appointedAldric] }));
+		const { state } = await dateAndReveal(w.universe.id);
+
+		// An added line with no stop runs into the GM's sentence, which still says it.
+		await acceptUpdate(
+			w.universe.id,
+			w.id['Iselde Wrenn']!,
+			'In the thaw\nShe appointed Aldric Vane.'
+		);
+		await w.read('Iselde Wrenn', scripted({}));
+		expect(await state()).toEqual(KEPT);
+
+		await acceptUpdate(w.universe.id, w.id['Iselde Wrenn']!, 'She later dismissed Aldric Vane.');
+		await w.save('Iselde Wrenn', 'She later dismissed Aldric Vane. She is tall.');
+		await w.read('Iselde Wrenn', scripted({}));
+		expect((await state()).status).toBe('retracted');
+	});
+
+	it('does not take an accepted sentence for the GM\u2019s own when saving only renames its link', async () => {
+		const w = await world(CAST);
+		await w.save('Iselde Wrenn', 'She keeps the keys.');
+		await acceptUpdate(
+			w.universe.id,
+			w.id['Iselde Wrenn']!,
+			'She keeps the keys. She appointed [[Captain Vane]].'
+		);
+		// What the editor's save does to a link written with an alias.
+		await w.save('Iselde Wrenn', 'She keeps the keys. She appointed [[Aldric Vane]]. She is tall.');
+		const seen: string[][] = [];
+		await w.read('Iselde Wrenn', scripted({ claims: [appointedAldric] }, seen));
+		expect(seen).toEqual([['She keeps the keys.', 'She is tall.']]);
+		expect(await w.claims()).toEqual([]);
+	});
+
+	it('withholds a revealed relation from the players\u2019 entry and diary pages while its edited sentence is unread', async () => {
+		const w = await world(CAST);
+		await w.save('Iselde Wrenn', 'She appointed Aldric Vane.');
+		await w.read('Iselde Wrenn', scripted({ claims: [appointedAldric] }));
+		const { sessionId } = await dateAndReveal(w.universe.id);
+		await revealEntityLive(db, {
+			universeId: w.universe.id,
+			entityId: w.id['Iselde Wrenn']!,
+			sessionEntityId: sessionId
+		});
+		const [iselde] = await db.select().from(entity).where(eq(entity.id, w.id['Iselde Wrenn']!));
+		const shown = async () => {
+			const page = await publicEntityBySlug(db, w.universe.id, iselde!.slug);
+			const diary = await publicSessionDiary(db, w.universe.id);
+			return {
+				entry: page?.status === 'full' ? page.relations.length : null,
+				diary: diary.flatMap((s) => s.revelations).filter((r) => r.kind === 'relation').length
+			};
+		};
+		expect(await shown()).toEqual({ entry: 1, diary: 1 });
+
+		await w.save('Iselde Wrenn', 'She never appointed Aldric Vane.');
+		await expect(w.read('Iselde Wrenn', failing)).rejects.toThrow('gateway down');
+		expect(await w.claims()).toHaveLength(1);
+		expect(await shown()).toEqual({ entry: 0, diary: 0 });
+	});
+
+	it('withholds a revealed value from the diary while its edited sentence is unread', async () => {
+		const w = await world(CAST);
+		await w.save('Aldric Vane', 'Aldric Vane is dead.');
+		await w.read(
+			'Aldric Vane',
+			scripted({
+				claims: [{ quote: 'is dead', subject: '@self', predicate: 'status', object: 'dead' }]
+			})
+		);
+		const { sessionId } = await dateAndReveal(w.universe.id);
+		await revealEntityLive(db, {
+			universeId: w.universe.id,
+			entityId: w.id['Aldric Vane']!,
+			sessionEntityId: sessionId
+		});
+		const facts = async () =>
+			(await publicSessionDiary(db, w.universe.id))
+				.flatMap((s) => s.revelations)
+				.filter((r) => r.kind === 'fact').length;
+		expect(await facts()).toBe(1);
+
+		await w.save('Aldric Vane', 'Aldric Vane is not dead.');
+		await expect(w.read('Aldric Vane', failing)).rejects.toThrow('gateway down');
+		expect(await facts()).toBe(0);
 	});
 
 	it('leaves a migrated statement fact alone when its sentence is rewritten', async () => {

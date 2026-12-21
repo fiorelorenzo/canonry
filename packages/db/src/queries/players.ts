@@ -419,7 +419,22 @@ export type PublicEntity = PublicFullEntity | PublicGapEntity;
 const otherEntity = alias(entity, 'players_other_entity');
 const otherEntityKind = alias(entityKind, 'players_other_entity_kind');
 const sessionEntity = alias(entity, 'players_session_entity');
-const factSourceEntity = alias(entity, 'players_fact_source');
+const claimSourceEntity = alias(entity, 'players_claim_source');
+
+/** A relation read from a sentence (LOR-1299) is shown while the entry still says it, as a fact
+ * is. One with no text behind it (asserted or accepted) has nothing to check. */
+function edgeStillSaid(row: {
+	sourceBody: string | null;
+	spanStart: number | null;
+	spanEnd: number | null;
+	entryBody: string | null;
+}): boolean {
+	if (row.sourceBody === null) return true;
+	return isStillPlayerVisible(
+		row.entryBody ?? '',
+		row.sourceBody.slice(row.spanStart!, row.spanEnd!)
+	);
+}
 
 /** #83 acceptance and #85's contract: an entity that does not exist, or exists as
  * `gm_only`, returns undefined - a caller renders both identically (a plain 404), so
@@ -496,12 +511,12 @@ export async function publicEntityBySlug(
 			spanEnd: claim.spanEnd,
 			sourceBody: revision.body,
 			predicate: relationType.key,
-			entryBody: factSourceEntity.body
+			entryBody: claimSourceEntity.body
 		})
 		.from(claim)
 		.innerJoin(revision, eq(revision.id, claim.sourceRevisionId))
 		.innerJoin(relationType, eq(relationType.id, claim.predicateId))
-		.innerJoin(factSourceEntity, eq(factSourceEntity.id, revision.entityId))
+		.innerJoin(claimSourceEntity, eq(claimSourceEntity.id, revision.entityId))
 		.innerJoin(
 			revelation,
 			and(
@@ -572,10 +587,16 @@ export async function publicEntityBySlug(
 				rootType: sql<string>`entity_kind_root_key(${otherEntity.kindId})`,
 				slug: otherEntity.slug
 			},
-			otherRevealedAt
+			otherRevealedAt,
+			sourceBody: revision.body,
+			spanStart: claim.spanStart,
+			spanEnd: claim.spanEnd,
+			entryBody: claimSourceEntity.body
 		})
 		.from(claim)
 		.innerJoin(relationType, eq(relationType.id, claim.predicateId))
+		.leftJoin(revision, eq(revision.id, claim.sourceRevisionId))
+		.leftJoin(claimSourceEntity, eq(claimSourceEntity.id, revision.entityId))
 		.innerJoin(
 			revelation,
 			and(
@@ -613,7 +634,7 @@ export async function publicEntityBySlug(
 	// Two revealed claims that say the same edge (two sources, or one claim revealed in two
 	// sessions) are one relationship to a player.
 	const seenRelations = new Set<string>();
-	const relationRows = relationRowsAll.filter((r) => {
+	const relationRows = relationRowsAll.filter(edgeStillSaid).filter((r) => {
 		const identity = `${r.key}|${r.direction}|${r.other.id}`;
 		if (seenRelations.has(identity)) return false;
 		seenRelations.add(identity);
@@ -895,7 +916,7 @@ export async function publicSessionDiary(
 			spanEnd: claim.spanEnd,
 			sourceBody: revision.body,
 			predicate: relationType.key,
-			entryBody: factSourceEntity.body,
+			entryBody: claimSourceEntity.body,
 			slug: diaryFactEntity.slug,
 			name: diaryFactEntity.name
 		})
@@ -903,7 +924,7 @@ export async function publicSessionDiary(
 		.innerJoin(claim, eq(claim.id, revelation.claimId))
 		.innerJoin(revision, eq(revision.id, claim.sourceRevisionId))
 		.innerJoin(relationType, eq(relationType.id, claim.predicateId))
-		.innerJoin(factSourceEntity, eq(factSourceEntity.id, revision.entityId))
+		.innerJoin(claimSourceEntity, eq(claimSourceEntity.id, revision.entityId))
 		.innerJoin(diaryFactEntity, eq(diaryFactEntity.id, claim.subjectEntityId))
 		.where(
 			and(
@@ -965,13 +986,19 @@ export async function publicSessionDiary(
 			toSlug: diaryRelTo.slug,
 			toName: diaryRelTo.name,
 			toRevealedAt,
-			relationLabel
+			relationLabel,
+			sourceBody: revision.body,
+			spanStart: claim.spanStart,
+			spanEnd: claim.spanEnd,
+			entryBody: claimSourceEntity.body
 		})
 		.from(revelation)
 		.innerJoin(claim, eq(claim.id, revelation.claimId))
 		.innerJoin(relationType, eq(relationType.id, claim.predicateId))
 		.innerJoin(diaryRelFrom, eq(diaryRelFrom.id, claim.subjectEntityId))
 		.innerJoin(diaryRelTo, eq(diaryRelTo.id, claim.objectEntityId))
+		.leftJoin(revision, eq(revision.id, claim.sourceRevisionId))
+		.leftJoin(claimSourceEntity, eq(claimSourceEntity.id, revision.entityId))
 		.$dynamic();
 	if (locale !== undefined) {
 		relationQuery = relationQuery.leftJoin(
@@ -1037,7 +1064,7 @@ export async function publicSessionDiary(
 		});
 	}
 	for (const row of relationChildRows) {
-		if (!row.confirmedAt) continue;
+		if (!row.confirmedAt || !edgeStillSaid(row)) continue;
 		noteChild(row.sessionId, row.confirmedAt, {
 			id: row.id,
 			kind: 'relation',

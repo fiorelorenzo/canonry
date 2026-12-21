@@ -86,6 +86,12 @@ export interface ReadingTarget {
 	read: { sentences: string[]; unresolved: UnresolvedName[]; version: number } | null;
 }
 
+/** A sentence's words for saying who wrote it, without the targets of its links: saving an entry
+ * rewrites `[[an alias]]` to the entry's name, which makes nobody the author of the sentence. */
+function authoredKey(sentence: string): string {
+	return sentenceKey(sentence.replace(/\[\[[^\]\n]+\]\]/g, '[[]]'));
+}
+
 /** The readable sentences of `body` that the GM wrote: each is attributed to the revision that
  * brought it into the entry, so a sentence an accepted proposal introduced stays its, however
  * often the GM saves around it, until the GM edits it. */
@@ -113,7 +119,7 @@ async function ownSentences(
 	for (const row of history) {
 		const now = new Map<string, number>();
 		for (const span of readableSentences(row.body)) {
-			const key = sentenceKey(span.text);
+			const key = authoredKey(span.text);
 			now.set(key, (now.get(key) ?? 0) + 1);
 		}
 		for (const [key, count] of now) {
@@ -125,7 +131,7 @@ async function ownSentences(
 		if (row.id === revisionId) break;
 	}
 	return spans.filter((span) => {
-		const key = sentenceKey(span.text);
+		const key = authoredKey(span.text);
 		const left = own.get(key) ?? 0;
 		if (left === 0) return false;
 		own.set(key, left - 1);
@@ -443,6 +449,7 @@ export async function applyReading(db: Db, input: ApplyReadingInput): Promise<Ap
 		const unread = spans.filter(
 			(span) => !given.has(span.start) && !readBefore.has(sentenceHash(span.text))
 		);
+		const own = new Set(target.own.map((span) => span.start));
 		let namesOf: Map<string, string[]> | undefined;
 		const awaiting = (row: (typeof existing)[number]): boolean => {
 			const old = sentenceSpans(row.sourceBody);
@@ -451,7 +458,13 @@ export async function applyReading(db: Db, input: ApplyReadingInput): Promise<Ap
 			const had = new Set(old.map((span) => sentenceKey(span.text)));
 			return editedInto(
 				was.text,
-				unread.filter((span) => !had.has(sentenceKey(span.text))),
+				// Only a sentence that will be read can be awaited: one an accepted proposal wrote
+				// never is, unless the old sentence still stands whole inside it.
+				unread.filter(
+					(span) =>
+						!had.has(sentenceKey(span.text)) &&
+						(own.has(span.start) || span.text.includes(was.text))
+				),
 				[
 					namesOf!.get(row.subjectEntityId) ?? [],
 					row.objectEntityId === null
