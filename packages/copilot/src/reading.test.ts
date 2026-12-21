@@ -663,6 +663,73 @@ describe('readEntry (LOR-1299)', () => {
 		expect(await w.claims()).toEqual([]);
 	});
 
+	it('keeps the GM\u2019s own sentence the GM\u2019s when a save rewrites its alias link', async () => {
+		const w = await world(CAST);
+		await w.save('Iselde Wrenn', 'She appointed [[Captain Vane]].');
+		await acceptUpdate(
+			w.universe.id,
+			w.id['Iselde Wrenn']!,
+			'She appointed [[Captain Vane]]. She is tall.'
+		);
+		await w.save('Iselde Wrenn', 'She appointed [[Aldric Vane]]. She is tall.');
+		const seen: string[][] = [];
+		await w.read('Iselde Wrenn', scripted({}, seen));
+		expect(seen).toEqual([['She appointed [[Aldric Vane]].']]);
+	});
+
+	it('does not read a sentence an accepted proposal pointed at another entry', async () => {
+		const w = await world(CAST);
+		await w.save('Iselde Wrenn', 'She appointed [[Aldric Vane]].');
+		await w.read('Iselde Wrenn', scripted({ claims: [appointedAldric] }));
+		await acceptUpdate(w.universe.id, w.id['Iselde Wrenn']!, 'She appointed [[Mother Sennah]].');
+		const seen: string[][] = [];
+		await w.read(
+			'Iselde Wrenn',
+			scripted({ claims: [{ ...APPOINTS, object: 'Mother Sennah' }] }, seen)
+		);
+		expect(seen).toEqual([]);
+		expect(await w.claims()).toEqual([]);
+	});
+
+	it('does not give a new twin of the GM\u2019s sentence the GM\u2019s authorship', async () => {
+		const w = await world(CAST);
+		await w.save('Iselde Wrenn', 'She appointed [[Aldric Vane]].');
+		await acceptUpdate(
+			w.universe.id,
+			w.id['Iselde Wrenn']!,
+			'She appointed [[Mother Sennah]]. She appointed [[Aldric Vane]].'
+		);
+		const seen: string[][] = [];
+		await w.read('Iselde Wrenn', scripted({}, seen));
+		expect(seen).toEqual([['She appointed [[Aldric Vane]].']]);
+	});
+
+	it('leaves an accepted sentence alone when its link cannot be told apart from the saved one', async () => {
+		const w = await world([
+			...CAST,
+			{ name: 'Bryn Oswald', type: 'character', aliases: ['the Surgeon'] },
+			{ name: 'Corvin Ashe', type: 'character', aliases: ['the Surgeon'] }
+		]);
+		await w.save('Iselde Wrenn', 'She keeps the keys.');
+		await acceptUpdate(
+			w.universe.id,
+			w.id['Iselde Wrenn']!,
+			'She keeps the keys. She appointed [[the Surgeon]]. She trusts [[Captain Vane]].'
+		);
+		await w.save(
+			'Iselde Wrenn',
+			'She keeps the keys. She appointed [[Bryn Oswald]]. She trusts [[Aldric Vane]].'
+		);
+		// Renamed since, with the old name kept nowhere: the saved link names no entry now.
+		await db
+			.update(entity)
+			.set({ name: 'Aldric the Grey' })
+			.where(eq(entity.id, w.id['Aldric Vane']!));
+		const seen: string[][] = [];
+		await w.read('Iselde Wrenn', scripted({}, seen));
+		expect(seen).toEqual([['She keeps the keys.']]);
+	});
+
 	it('withholds a revealed relation from the players\u2019 entry and diary pages while its edited sentence is unread', async () => {
 		const w = await world(CAST);
 		await w.save('Iselde Wrenn', 'She appointed Aldric Vane.');

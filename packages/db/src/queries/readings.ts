@@ -86,10 +86,71 @@ export interface ReadingTarget {
 	read: { sentences: string[]; unresolved: UnresolvedName[]; version: number } | null;
 }
 
-/** A sentence's words for saying who wrote it, without the targets of its links: saving an entry
- * rewrites `[[an alias]]` to the entry's name, which makes nobody the author of the sentence. */
-function authoredKey(sentence: string): string {
-	return sentenceKey(sentence.replace(/\[\[[^\]\n]+\]\]/g, '[[]]'));
+const LINK = /\[\[([^\]\n]+)\]\]/g;
+
+/** One sentence of a revision, and whether it is the GM's. */
+interface Authored {
+	key: string;
+	/** The sentence with its link targets left out. */
+	shape: string;
+	/** Each link as written, and the entry it names when it names exactly one. */
+	links: { written: string; entry: string | null }[];
+	gm: boolean;
+}
+
+/** Whether two sentences of one shape link the same things. `unsure` when a target that differs
+ * names no entry or several, a renamed entry's old name included. */
+function sameLinks(now: Authored, was: Authored): 'yes' | 'unsure' | 'no' {
+	if (now.links.length !== was.links.length) return 'no';
+	let answer: 'yes' | 'unsure' = 'yes';
+	for (let at = 0; at < now.links.length; at++) {
+		const a = now.links[at]!;
+		const b = was.links[at]!;
+		if (a.written === b.written || (a.entry !== null && a.entry === b.entry)) continue;
+		if (a.entry !== null && b.entry !== null) return 'no';
+		answer = 'unsure';
+	}
+	return answer;
+}
+
+/**
+ * Says who wrote each sentence of a revision, given the revision before it. A sentence carried
+ * over keeps its author. A link counts as the entry it names, so that a save which rewrites
+ * `[[an alias]]` to the entry's name changes nobody's. Where that cannot be told, the GM is given
+ * no sentence that was not the GM's already, and an accepted proposal's change is its own.
+ */
+function attribute(now: Authored[], previous: Authored[], byGm: boolean): void {
+	const left = new Map<string, Authored[]>();
+	for (const was of previous) {
+		(left.get(was.shape) ?? left.set(was.shape, []).get(was.shape)!).push(was);
+	}
+	const open = new Set(now);
+	const carry = (
+		matches: (sentence: Authored, was: Authored) => boolean,
+		gm: (was: Authored) => boolean
+	) => {
+		for (const sentence of open) {
+			const candidates = left.get(sentence.shape) ?? [];
+			const at = candidates.findIndex((was) => matches(sentence, was));
+			if (at < 0) continue;
+			sentence.gm = gm(candidates.splice(at, 1)[0]!);
+			open.delete(sentence);
+		}
+	};
+	// The unchanged ones first, so that a new twin of a sentence cannot take its author.
+	carry(
+		(sentence, was) => sentence.key === was.key,
+		(was) => was.gm
+	);
+	carry(
+		(sentence, was) => sameLinks(sentence, was) === 'yes',
+		(was) => was.gm
+	);
+	carry(
+		(sentence, was) => sameLinks(sentence, was) === 'unsure',
+		(was) => was.gm && byGm
+	);
+	for (const sentence of open) sentence.gm = byGm;
 }
 
 /** The readable sentences of `body` that the GM wrote: each is attributed to the revision that
@@ -97,6 +158,7 @@ function authoredKey(sentence: string): string {
  * often the GM saves around it, until the GM edits it. */
 async function ownSentences(
 	db: Db,
+	universeId: string,
 	entityId: string,
 	revisionId: string,
 	body: string
@@ -113,30 +175,34 @@ async function ownSentences(
 		.from(revision)
 		.where(eq(revision.entityId, entityId))
 		.orderBy(asc(revision.createdAt));
-	/** By sentence, how many of its occurrences the GM wrote. */
-	const own = new Map<string, number>();
-	let previous = new Map<string, number>();
+	const names = await readableNames(db, universeId);
+	const named = new Map<string, string | null>();
+	const entryNamed = (written: string): string | null => {
+		let found = named.get(written);
+		if (found === undefined) {
+			const matches = entriesNamed(names, written);
+			found = matches.length === 1 ? matches[0]!.id : null;
+			named.set(written, found);
+		}
+		return found;
+	};
+	let previous: Authored[] = [];
 	for (const row of history) {
-		const now = new Map<string, number>();
-		for (const span of readableSentences(row.body)) {
-			const key = authoredKey(span.text);
-			now.set(key, (now.get(key) ?? 0) + 1);
-		}
-		for (const [key, count] of now) {
-			const added = count - (previous.get(key) ?? 0);
-			if (added > 0 && row.authorKind === 'human') own.set(key, (own.get(key) ?? 0) + added);
-		}
-		for (const [key, count] of own) own.set(key, Math.min(count, now.get(key) ?? 0));
+		const now = readableSentences(row.body).map((span): Authored => ({
+			key: sentenceKey(span.text),
+			shape: sentenceKey(span.text.replace(LINK, '[[]]')),
+			links: Array.from(span.text.matchAll(LINK), (match) => ({
+				written: nameKey(match[1]!),
+				entry: entryNamed(match[1]!)
+			})),
+			gm: false
+		}));
+		attribute(now, previous, row.authorKind === 'human');
 		previous = now;
 		if (row.id === revisionId) break;
 	}
-	return spans.filter((span) => {
-		const key = authoredKey(span.text);
-		const left = own.get(key) ?? 0;
-		if (left === 0) return false;
-		own.set(key, left - 1);
-		return true;
-	});
+	// The revision the walk ended on holds `body`, so its sentences are these, in order.
+	return spans.filter((_, at) => previous[at]!.gm);
 }
 
 /** What a reading of this entry reads now. Null for an entry that is gone, or whose body no
@@ -172,7 +238,7 @@ export async function readingTarget(db: Db, entityId: string): Promise<ReadingTa
 		.from(entryReading)
 		.where(eq(entryReading.entityId, entityId))
 		.limit(1);
-	const own = await ownSentences(db, entityId, latest.id, row.body);
+	const own = await ownSentences(db, row.universeId, entityId, latest.id, row.body);
 	return { ...row, entityId, revisionId: latest.id, own, read: read ?? null };
 }
 
