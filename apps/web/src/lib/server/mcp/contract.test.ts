@@ -33,7 +33,7 @@
  *    the adapter runs and answers in its own words ("Input validation error: Invalid arguments
  *    for tool X: field: reason"), while the AI SDK path gives the tool's `invalid_input`
  *    ("X: ✖ reason → at field"). Both refuse and both name the field; the MCP call never reaches
- *    the host's gate, so it is neither counted by the rate limit nor recorded. A value the schema
+ *    the host's gate, though the host has already counted and recorded it. A value the schema
  *    allows and the world does not (an unknown kind, a quote not in the text) is the tool's own
  *    refusal and reads the same both ways.
  * 4. A failure nobody planned: the AI SDK path rejects with what was thrown, the MCP path shows
@@ -278,10 +278,14 @@ async function realEndpointSide(url: URL): Promise<GmSide> {
 				[UNIVERSE_ARGUMENT]: universeSlug
 			});
 			const after = await recorded(name);
-			// A call the SDK turned away never reached the gate, so no row was written for it.
-			const reached = after.length > before;
-			const code = reached ? (after[0]!.errorCode ?? null) : null;
-			if (reached && after[0]!.outcome === 'error') {
+			// Every call leaves a row, one the SDK turned away included, so what says the tool was
+			// reached is that the answer is not the SDK's own.
+			expect(after.length, `${name} left no usage row`).toBe(before + 1);
+			const reached = !(
+				'result' in answer && text(answer.result).startsWith('Input validation error')
+			);
+			const code = after[0]!.errorCode;
+			if (after[0]!.outcome === 'error') {
 				throw new Error(`${name} failed with an unplanned error: ${JSON.stringify(answer)}`);
 			}
 			return outcomeOfMcp(answer, code, reached);
