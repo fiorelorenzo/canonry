@@ -84,7 +84,7 @@
 			</div>
 			<fieldset class="flex flex-col gap-2">
 				<legend class="text-body font-medium text-ink">{t.add.translationsHeading}</legend>
-				<p class="text-label text-muted">{t.add.translationsHint}</p>
+				<p class="text-meta text-muted">{t.add.translationsHint}</p>
 				{#each LOCALES as loc (loc)}
 					<div class="flex flex-col gap-1.5">
 						<Label for="add-kind-label-{loc}">{LOCALE_NAMES[loc]}</Label>

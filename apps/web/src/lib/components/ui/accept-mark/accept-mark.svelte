@@ -8,9 +8,9 @@
 	 * icon's own 24x24 viewBox; 24 gives the dash a hair of slack rather than clipping
 	 * the stroke's rounded cap.
 	 *
-	 * Runs on duration-move, per docs/ux/MOTION.md rule 1: a stroke drawing across is a
+	 * Runs on duration-trace (docs/ux/MOTION.md): a stroke drawing across is a
 	 * position change, not a colour one. Nothing here reads the reduced-motion media
-	 * query itself - `--transition-duration-move` already collapses to 1ms under it
+	 * query itself - `--transition-duration-trace` already collapses to 1ms under it
 	 * (@canonry/tokens), so the draw simply completes at once instead of needing a second,
 	 * component-local rule to suppress it.
 	 */
@@ -30,7 +30,7 @@
 	:global(.accept-mark) {
 		stroke-dasharray: 24;
 		stroke-dashoffset: 24;
-		animation: accept-mark-draw var(--transition-duration-move) var(--ease-arrive) forwards;
+		animation: accept-mark-draw var(--transition-duration-trace) var(--ease-arrive) forwards;
 	}
 
 	@keyframes accept-mark-draw {

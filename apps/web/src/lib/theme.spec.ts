@@ -79,8 +79,8 @@ function themeColorMetas(html: string): Record<string, { media?: string; content
 const mediaByPalette = (html: string): Record<string, string | undefined> =>
 	Object.fromEntries(Object.entries(themeColorMetas(html)).map(([k, v]) => [k, v.media]));
 
-const LIGHT_CHROME = '#f4efe4';
-const DARK_CHROME = '#17140f';
+const LIGHT_CHROME = '#fffdf8';
+const DARK_CHROME = '#1d1712';
 
 describe('themeColorMedia', () => {
 	it('makes the chosen palette unconditional and the other unreachable', () => {
@@ -151,8 +151,8 @@ describe('applyThemePreference against the real app.html', () => {
 
 /**
  * The two colours above are the one place in the app that restates a palette value outside
- * the token stylesheet, and they have to: a `<meta>` cannot read a custom property, so `#f4efe4`
- * and `#17140f` are literals in `app.html` and nothing in CSS can keep them honest. This
+ * the token stylesheet, and they have to: a `<meta>` cannot read a custom property, so `#fffdf8`
+ * and `#1d1712` are literals in `app.html` and nothing in CSS can keep them honest. This
  * is what keeps them honest instead. `--light-paper` and `--dark-paper` are what the page
  * under the browser chrome is actually painted with (`@canonry/tokens`' `@layer base` sets
  * `html`'s background to `--color-paper`), so a repaint that moves either one and leaves

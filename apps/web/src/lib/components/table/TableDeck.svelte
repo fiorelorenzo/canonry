@@ -212,7 +212,7 @@
 </script>
 
 <div class="flex flex-col gap-3">
-	<p class="text-label text-muted" aria-live="polite" aria-atomic="true">
+	<p class="text-meta text-muted" aria-live="polite" aria-atomic="true">
 		{t.positionOf(index + 1, cards.length, currentName)}
 	</p>
 
@@ -231,29 +231,29 @@
 		onpointerdown={onPointerDown}
 		onpointerup={onPointerUp}
 		onpointercancel={onPointerCancel}
-		class="touch-pan-y rounded-lg border border-line bg-panel p-4 select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+		class="touch-pan-y rounded-lg border border-line bg-panel p-4 select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
 	>
 		{#key cardKey}
 			<div
 				class="animate-in fade-in-0 {direction === 1
 					? 'slide-in-from-right-4'
-					: 'slide-in-from-left-4'} duration-move ease-arrive"
+					: 'slide-in-from-left-4'} duration-change ease-arrive"
 			>
 				{#if current.kind === 'place'}
 					<div class="flex items-center gap-2.5">
 						<span
-							class="flex h-9 w-9 flex-none items-center justify-center rounded-full bg-accent-bg text-accent-ink"
+							class="flex h-9 w-9 flex-none items-center justify-center rounded-full bg-selected text-ink"
 							aria-hidden="true"
 						>
 							<MapPinIcon class="size-4" />
 						</span>
 						<div class="min-w-0">
-							<h2 class="truncate text-title font-semibold text-ink">{placeName}</h2>
-							<p class="text-label tracking-wide text-muted uppercase">{t.placeKind}</p>
+							<h2 class="truncate font-serif text-title font-semibold text-ink">{placeName}</h2>
+							<p class="text-meta tracking-wide text-muted uppercase">{t.placeKind}</p>
 						</div>
 					</div>
 					<p class="mt-3 text-body text-ink">{placeBrief ?? t.placeBriefEmpty}</p>
-					<p class="mt-3 text-label font-semibold tracking-wide text-muted uppercase">
+					<p class="mt-3 text-meta font-semibold tracking-wide text-muted uppercase">
 						{tHome.nearbyHeading}
 					</p>
 					<p class="mt-1 text-body text-ink">{placeContext ?? t.placeContextEmpty}</p>
@@ -261,19 +261,19 @@
 					{@const pin = current.pin}
 					<div class="flex items-start gap-2.5">
 						<span
-							class="flex h-9 w-9 flex-none items-center justify-center rounded-full bg-accent-bg font-mono text-label font-bold text-accent-ink"
+							class="flex h-9 w-9 flex-none items-center justify-center rounded-full bg-selected font-mono text-meta font-bold text-ink"
 							aria-hidden="true"
 						>
 							{initialsOf(pin.name)}
 						</span>
 						<div class="min-w-0 flex-1">
-							<h2 class="truncate text-title font-semibold text-ink">{pin.name}</h2>
-							<p class="text-label tracking-wide text-muted uppercase">
+							<h2 class="truncate font-serif text-title font-semibold text-ink">{pin.name}</h2>
+							<p class="text-meta tracking-wide text-muted uppercase">
 								{kinds().label(pin.type, kindWord)}
 							</p>
 						</div>
 						{#if pin.hasPendingProposal}
-							<Badge variant="accent">{t.pendingProposal}</Badge>
+							<Badge variant="lore">{t.pendingProposal}</Badge>
 						{/if}
 					</div>
 
@@ -290,7 +290,7 @@
 						<Badge variant="secondary" class="mt-1.5">{t.briefMayBeOutdated}</Badge>
 					{/if}
 
-					<p class="mt-2 text-label text-muted">{pinReason(pin)}</p>
+					<p class="mt-2 text-meta text-muted">{pinReason(pin)}</p>
 
 					<div class="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3">
 						<button
@@ -306,7 +306,7 @@
 							onclick={() => markRevealed(pin.entityId)}
 							disabled={!canReveal || revealPending === pin.entityId || revealed.has(pin.entityId)}
 							title={canReveal ? undefined : tDock.markAsRevealedDisabledTitle}
-							class="min-h-[44px] rounded-md bg-accent px-4 text-body font-medium text-panel hover:bg-accent-ink disabled:cursor-not-allowed disabled:opacity-40"
+							class="min-h-[44px] rounded-md bg-primary px-4 text-body font-medium text-primary-foreground hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-40"
 						>
 							{revealed.has(pin.entityId)
 								? t.revealed
@@ -328,10 +328,10 @@
 							class="mt-3 flex flex-col gap-2 rounded-lg border border-line-2 bg-panel-2 p-3"
 							aria-label={t.noteFormLabel(pin.name)}
 						>
-							<p class="text-label text-muted">
+							<p class="text-meta text-muted">
 								{tNote.about}: <span class="text-ink">{pin.name}</span>
 							</p>
-							<p class="text-label text-muted">{tNote.disclaimer}</p>
+							<p class="text-meta text-muted">{tNote.disclaimer}</p>
 							<Textarea
 								bind:value={noteText}
 								rows={2}
@@ -349,7 +349,7 @@
 								<button
 									type="submit"
 									disabled={!noteText.trim() || notePending}
-									class="rounded-md bg-accent px-3 py-1.5 text-body font-medium text-panel hover:bg-accent-ink disabled:cursor-not-allowed disabled:opacity-60"
+									class="rounded-md bg-primary px-3 py-1.5 text-body font-medium text-primary-foreground hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
 								>
 									{notePending ? tNote.savingAsProposal : tNote.saveAsProposal}
 								</button>
@@ -367,7 +367,7 @@
 			onclick={() => goTo(0)}
 			aria-current={index === 0 ? 'true' : undefined}
 			class="max-w-[9rem] flex-none truncate rounded-md border border-line-2 px-3 py-2 text-body"
-			class:text-accent-ink={index === 0}
+			class:text-ink={index === 0}
 			class:font-semibold={index === 0}
 			class:text-ink-2={index !== 0}
 		>
@@ -379,7 +379,7 @@
 				onclick={() => goTo(i + 1)}
 				aria-current={index === i + 1 ? 'true' : undefined}
 				class="max-w-[9rem] flex-none truncate rounded-md border border-line-2 px-3 py-2 text-body"
-				class:text-accent-ink={index === i + 1}
+				class:text-ink={index === i + 1}
 				class:font-semibold={index === i + 1}
 				class:text-ink-2={index !== i + 1}
 			>

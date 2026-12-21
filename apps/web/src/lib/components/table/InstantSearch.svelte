@@ -72,7 +72,7 @@
 </script>
 
 <div class="flex flex-col gap-2">
-	<label for="table-instant-search" class="font-mono text-label tracking-wide text-muted uppercase">
+	<label for="table-instant-search" class="font-mono text-meta tracking-wide text-muted uppercase">
 		{t.whoIsThis}
 	</label>
 	<Input
@@ -86,7 +86,7 @@
 	/>
 
 	{#if query.trim().length > 0}
-		<div class="flex items-center gap-2 text-label text-muted">
+		<div class="flex items-center gap-2 text-meta text-muted">
 			{#if loading}
 				<span>{t.searching}</span>
 			{:else if lane}

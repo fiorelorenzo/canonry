@@ -108,7 +108,7 @@ describe('a marked block, rendered end to end (#499: the second cost)', () => {
 			: rendered;
 
 		expect(proposal).toEqual(ref);
-		expect(html).toContain('class="mention"');
+		expect(html).toContain('class="mention line-name"');
 		expect(html).toContain('data-entry-slug="the-ashen-ledger"');
 		expect(html).not.toContain('[[The Ashen Ledger]]');
 	});

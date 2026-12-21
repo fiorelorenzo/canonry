@@ -69,7 +69,7 @@
 		<WikiAddressRow universeSlug={data.universe.slug} locale={data.locale} />
 
 		<div bind:this={revealedContainer} class="relative">
-			<h2 class="mb-3 text-label font-semibold tracking-wide text-muted uppercase">
+			<h2 class="mb-3 text-meta font-semibold tracking-wide text-muted uppercase">
 				{t.revealedHeading}
 			</h2>
 
@@ -144,7 +144,7 @@
 		</div>
 
 		<div>
-			<h2 class="mb-1 text-label font-semibold tracking-wide text-muted uppercase">
+			<h2 class="mb-1 text-meta font-semibold tracking-wide text-muted uppercase">
 				{t.hiddenHeading}
 			</h2>
 			<p class="mb-3 text-body text-muted">{t.hiddenDescription}</p>
@@ -162,7 +162,7 @@
 								<span class="flex items-center gap-2">
 									{#if entity.connected}
 										<span
-											class="rounded-full bg-accent-bg px-2 py-0.5 text-label text-accent-ink"
+											class="rounded-full bg-selected px-2 py-0.5 text-meta text-ink"
 											title={t.hiddenConnectedHint}
 										>
 											{t.hiddenConnectedBadge}
@@ -170,7 +170,7 @@
 									{/if}
 									<span>{entity.name}</span>
 								</span>
-								<span class="text-label tracking-wide text-muted uppercase">
+								<span class="text-meta tracking-wide text-muted uppercase">
 									{kinds().label(entity.type, t.entityTypeLabel)}
 								</span>
 							</a>

@@ -77,7 +77,7 @@
 			<table class="w-full border-collapse text-body">
 				<thead>
 					<tr
-						class="border-b border-line bg-panel-2 text-left text-label tracking-wide text-muted uppercase"
+						class="border-b border-line bg-panel-2 text-left text-meta tracking-wide text-muted uppercase"
 					>
 						<th class="px-3 py-2 font-normal">{t.models.table.purpose}</th>
 						<th class="px-3 py-2 font-normal">{t.models.table.currentlyActive}</th>
@@ -118,7 +118,7 @@
 								{t.models.purposeLabel[row.purpose as keyof typeof t.models.purposeLabel] ??
 									row.purpose}
 							</td>
-							<td class="px-3 py-3 text-label">
+							<td class="px-3 py-3 text-meta">
 								{#if row.active}
 									<div class="font-mono text-ink">
 										{row.active.provider} / {row.active.modelId}
@@ -162,16 +162,16 @@
 											id={modelIdId}
 											name="modelId"
 											value={modelIdValue}
-											class="w-64 font-mono text-label {errorHere ? 'border-danger' : ''}"
+											class="w-64 font-mono text-meta {errorHere ? 'border-danger' : ''}"
 										/>
 									</div>
 									<Button type="submit" size="sm" disabled={saving[row.purpose]}>
 										{saving[row.purpose] ? t.saving : t.save}
 									</Button>
 									{#if errorHere}
-										<p class="w-full text-label text-danger">{errorHere}</p>
+										<p class="w-full text-meta text-danger">{errorHere}</p>
 									{:else if savedHere}
-										<p class="w-full text-label text-ok">{t.models.saved}</p>
+										<p class="w-full text-meta text-ok">{t.models.saved}</p>
 									{/if}
 								</form>
 							</td>
@@ -181,7 +181,7 @@
 			</table>
 		</TableScroll>
 
-		<h2 class="mt-12 text-title font-semibold text-ink">{t.models.imageHeading}</h2>
+		<h2 class="mt-12 font-display text-head text-ink">{t.models.imageHeading}</h2>
 		<p class="mt-2 max-w-measure text-body text-ink-2">{t.models.imageIntro1}</p>
 		<p class="mt-2 max-w-measure text-body text-ink-2">
 			<!-- eslint-disable-next-line svelte/no-at-html-tags -- static, hand-written catalogue copy, never user input -->
@@ -193,7 +193,7 @@
 			<table class="w-full border-collapse text-body">
 				<thead>
 					<tr
-						class="border-b border-line bg-panel-2 text-left text-label tracking-wide text-muted uppercase"
+						class="border-b border-line bg-panel-2 text-left text-meta tracking-wide text-muted uppercase"
 					>
 						<th class="px-3 py-2 font-normal">{t.models.imageTable.feature}</th>
 						<th class="px-3 py-2 font-normal">{t.models.table.provider}</th>
@@ -236,10 +236,10 @@
 						<tr class="bg-panel align-top">
 							<td class="px-3 py-3 text-ink">
 								{t.models.featureLabel[model.feature as keyof typeof t.models.featureLabel]}
-								<div class="text-label text-muted">
+								<div class="text-meta text-muted">
 									{model.active ? t.models.imageTable.active : t.models.imageTable.inactive}
 								</div>
-								<div class="text-label text-muted">
+								<div class="text-meta text-muted">
 									{t.models.imageTable.aspectRatio}:
 									<span class="font-mono">
 										{paramsAspectRatio(model.params) ?? t.models.imageTable.aspectRatioNotSet}
@@ -249,7 +249,7 @@
 									<!-- #366: a cover's shape comes from the entity type, so the row's own value is
 								     only the default for a caller with no entity. Saying so here stops the row
 								     reading as the whole answer, and the save checks every shape in this list. -->
-									<div class="text-label text-muted">
+									<div class="text-meta text-muted">
 										{t.models.imageTable.coverAspectRatios(COVER_ASPECT_RATIOS.join(', '))}
 									</div>
 								{/if}
@@ -278,7 +278,7 @@
 											id={modelIdId}
 											name="modelId"
 											value={modelIdValue}
-											class="w-64 font-mono text-label"
+											class="w-64 font-mono text-meta"
 										/>
 									</div>
 									<div class="flex flex-col gap-1">
@@ -306,9 +306,9 @@
 										{saving[model.feature] ? t.saving : t.save}
 									</Button>
 									{#if errorHere}
-										<p class="w-full text-label text-danger">{errorHere}</p>
+										<p class="w-full text-meta text-danger">{errorHere}</p>
 									{:else if savedHere}
-										<p class="w-full text-label text-ok">{t.models.saved}</p>
+										<p class="w-full text-meta text-ok">{t.models.saved}</p>
 									{/if}
 								</form>
 							</td>

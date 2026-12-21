@@ -88,7 +88,7 @@
 
 			<fieldset class="flex flex-col gap-2">
 				<legend class="text-body font-medium text-ink">{t.widen.fromHeading}</legend>
-				<p class="text-label text-muted">
+				<p class="text-meta text-muted">
 					{t.widen.currentlyAdmits}: {type.allowedFrom
 						.map((et) => kinds().label(et, t.entityTypeLabel))
 						.join(', ')}
@@ -108,7 +108,7 @@
 			{#if hasRange}
 				<fieldset class="flex flex-col gap-2">
 					<legend class="text-body font-medium text-ink">{t.widen.toHeading}</legend>
-					<p class="text-label text-muted">
+					<p class="text-meta text-muted">
 						{t.widen.currentlyAdmits}: {type.allowedTo
 							.map((et) => kinds().label(et, t.entityTypeLabel))
 							.join(', ')}

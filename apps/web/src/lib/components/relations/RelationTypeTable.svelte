@@ -100,7 +100,7 @@
 		<table class="w-full border-collapse text-body">
 			<thead>
 				<tr
-					class="border-b border-line bg-panel-2 text-left text-label tracking-wide text-muted uppercase"
+					class="border-b border-line bg-panel-2 text-left text-meta tracking-wide text-muted uppercase"
 				>
 					<th class="px-3 py-2 font-normal">{t.table.label}</th>
 					<th class="px-3 py-2 font-normal">{t.predicate.traitsColumn}</th>
@@ -136,7 +136,7 @@
 										type="button"
 										variant="link"
 										size="sm"
-										class="h-auto p-0 text-label"
+										class="h-auto p-0 text-meta"
 										onclick={() => onFork?.(row)}
 									>
 										{t.fork.trigger}
@@ -154,7 +154,7 @@
 		<table class="w-full border-collapse text-body">
 			<thead>
 				<tr
-					class="border-b border-line bg-panel-2 text-left text-label tracking-wide text-muted uppercase"
+					class="border-b border-line bg-panel-2 text-left text-meta tracking-wide text-muted uppercase"
 				>
 					<th class="px-3 py-2 font-normal">{t.table.label}</th>
 					<th class="px-3 py-2 font-normal">{t.predicate.traitsColumn}</th>
@@ -190,7 +190,7 @@
 										type="button"
 										variant="link"
 										size="sm"
-										class="h-auto p-0 text-label"
+										class="h-auto p-0 text-meta"
 										onclick={() => onRename?.(row)}
 									>
 										{t.rename.trigger}
@@ -199,7 +199,7 @@
 										type="button"
 										variant="link"
 										size="sm"
-										class="h-auto p-0 text-label"
+										class="h-auto p-0 text-meta"
 										onclick={() => onWiden?.(row)}
 									>
 										{t.widen.trigger}
@@ -208,7 +208,7 @@
 										type="button"
 										variant="link"
 										size="sm"
-										class="h-auto p-0 text-label"
+										class="h-auto p-0 text-meta"
 										onclick={() => onTranslate?.(row)}
 									>
 										{t.translate.trigger}
@@ -217,7 +217,7 @@
 										type="button"
 										variant="link"
 										size="sm"
-										class="h-auto p-0 text-label"
+										class="h-auto p-0 text-meta"
 										onclick={() => onMerge?.()}
 									>
 										{t.merge.trigger}

@@ -73,10 +73,10 @@
 	<div class="flex flex-wrap items-start justify-between gap-4">
 		<div class="min-w-0">
 			{#if eyebrow}
-				<p class="mb-1 font-mono text-label tracking-wide text-muted uppercase">{eyebrow}</p>
+				<p class="mb-1 font-mono text-meta tracking-wide text-muted uppercase">{eyebrow}</p>
 			{/if}
 			<div class="flex flex-wrap items-center gap-2">
-				<svelte:element this={`h${headingLevel}`} class="text-page-title font-semibold text-ink">
+				<svelte:element this={`h${headingLevel}`} class="font-display text-page-title text-ink">
 					{title}
 				</svelte:element>
 				{#if titleAdornment}

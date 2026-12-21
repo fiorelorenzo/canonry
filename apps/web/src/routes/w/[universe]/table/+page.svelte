@@ -335,7 +335,7 @@
 		     arrival at a time for as long as the session runs. -->
 		{#if sessionEndedBanner}
 			<div
-				class="animate-in rounded-md border border-line-2 bg-panel-2 p-3 text-body text-ink-2 duration-move ease-arrive fade-in-0 slide-in-from-top-1"
+				class="animate-in rounded-md border border-line-2 bg-panel-2 p-3 text-body text-ink-2 duration-change ease-arrive fade-in-0 slide-in-from-top-1"
 			>
 				{sessionEndedBanner}
 			</div>
@@ -343,7 +343,7 @@
 
 		{#if toast}
 			<div
-				class="animate-in rounded-md border border-line-2 bg-panel-2 px-3 py-2 text-body text-ink-2 duration-move ease-arrive fade-in-0 slide-in-from-top-1"
+				class="animate-in rounded-md border border-line-2 bg-panel-2 px-3 py-2 text-body text-ink-2 duration-change ease-arrive fade-in-0 slide-in-from-top-1"
 				role="status"
 			>
 				{toast}
@@ -351,7 +351,7 @@
 		{/if}
 
 		{#if showDeclareForm}
-			<div class="animate-in duration-move ease-arrive fade-in-0 slide-in-from-top-1">
+			<div class="animate-in duration-change ease-arrive fade-in-0 slide-in-from-top-1">
 				<DeclareContext
 					places={data.places}
 					sessions={data.sessions}
@@ -413,10 +413,13 @@
 				<div class="flex flex-col gap-6 lg:flex-row lg:items-start">
 					<div class="flex flex-col gap-6 lg:min-w-0 lg:flex-1">
 						<section aria-labelledby="table-place-heading" class="border-b border-line pb-5">
-							<p class="text-label font-semibold tracking-wide text-muted uppercase">
+							<p class="text-meta font-semibold tracking-wide text-muted uppercase">
 								{t.home.placeHeading}
 							</p>
-							<h2 id="table-place-heading" class="mt-1 text-title font-semibold text-ink">
+							<h2
+								id="table-place-heading"
+								class="mt-1 font-serif text-title font-semibold text-ink"
+							>
 								{context.placeName}
 							</h2>
 							<p class="mt-2 text-body text-ink-2">
@@ -425,7 +428,7 @@
 									: t.brief.missing}
 							</p>
 							{#if placeBrief?.status === 'ready' && placeBrief.stale}
-								<p class="mt-1 text-label text-muted">{t.brief.mayBeOutdated}</p>
+								<p class="mt-1 text-meta text-muted">{t.brief.mayBeOutdated}</p>
 							{/if}
 							<p class="mt-3 text-meta font-semibold tracking-wide text-muted uppercase">
 								{t.home.nearbyHeading}
@@ -436,14 +439,14 @@
 									: t.brief.missing}
 							</p>
 							{#if placeContext?.status === 'ready' && placeContext.stale}
-								<p class="mt-1 text-label text-muted">{t.brief.mayBeOutdated}</p>
+								<p class="mt-1 text-meta text-muted">{t.brief.mayBeOutdated}</p>
 							{/if}
 						</section>
 
 						<section aria-labelledby="table-here-heading">
 							<h2
 								id="table-here-heading"
-								class="mb-2 text-label font-semibold tracking-wide text-muted uppercase"
+								class="mb-2 text-meta font-semibold tracking-wide text-muted uppercase"
 							>
 								{t.home.hereHeading}
 							</h2>
@@ -455,7 +458,7 @@
 						<section aria-labelledby="table-arrivals-heading">
 							<h2
 								id="table-arrivals-heading"
-								class="mb-2 text-label font-semibold tracking-wide text-muted uppercase"
+								class="mb-2 text-meta font-semibold tracking-wide text-muted uppercase"
 							>
 								{t.home.arrivals.heading}
 							</h2>
@@ -465,7 +468,7 @@
 								<ul class="flex flex-col" aria-live="polite">
 									{#each arrivals as arrival (arrival.id)}
 										<li
-											class="animate-in border-b border-line py-2 text-body text-ink-2 duration-fade ease-arrive fade-in-0 last:border-b-0"
+											class="animate-in border-b border-line py-2 text-body text-ink-2 duration-change ease-arrive fade-in-0 last:border-b-0"
 										>
 											{arrival.text}
 										</li>
@@ -478,7 +481,7 @@
 							<div class="flex items-center justify-between gap-2">
 								<h2
 									id="table-note-heading"
-									class="text-label font-semibold tracking-wide text-muted uppercase"
+									class="text-meta font-semibold tracking-wide text-muted uppercase"
 								>
 									{t.home.noteHeading}
 								</h2>
@@ -495,7 +498,7 @@
 							</div>
 							{#if showNoteForm}
 								<div
-									class="mt-2 animate-in duration-move ease-arrive fade-in-0 slide-in-from-top-1"
+									class="mt-2 animate-in duration-change ease-arrive fade-in-0 slide-in-from-top-1"
 								>
 									<QuickNoteForm
 										targets={noteTargets}

@@ -56,7 +56,7 @@
 	} = $props();
 </script>
 
-<p class="mb-2 text-label text-muted sm:hidden">{t.continueOverflowHint(entries.length)}</p>
+<p class="mb-2 text-meta text-muted sm:hidden">{t.continueOverflowHint(entries.length)}</p>
 <ul class="relative flex snap-x gap-3 overflow-x-auto pb-1">
 	{#each entries as entry (entry.id)}
 		<li class="w-36 shrink-0 snap-start sm:w-44">
@@ -75,12 +75,12 @@
 					{/if}
 				</div>
 				<div class="flex min-w-0 flex-col gap-1.5 border-t border-line p-3">
-					<span class="truncate text-title font-semibold text-ink">{entry.name}</span>
+					<span class="truncate font-serif text-title font-semibold text-ink">{entry.name}</span>
 					<Badge variant="secondary" class="self-start font-mono uppercase">
 						{kinds().label(entry.type, t.filters.typeLabel)}
 					</Badge>
 					<p class="line-clamp-2 min-h-9 text-meta text-muted">{entry.excerpt}</p>
-					<span class="text-label text-muted">
+					<span class="text-meta text-muted">
 						{t.changedAt(relativeTime(entry.updatedAt, t.relativeTime))}
 					</span>
 				</div>

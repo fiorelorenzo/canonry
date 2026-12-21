@@ -80,7 +80,7 @@
 			{#if onUndo}
 				<button
 					type="button"
-					class="text-label text-muted underline hover:text-ink-2"
+					class="text-meta text-muted underline hover:text-ink-2"
 					onclick={onUndo}
 				>
 					{t.undo}
@@ -93,11 +93,11 @@
 			     it is the one distinction `proposal_outcome`'s own comment says must stay
 			     visible, since counting an undecided proposal as a rejection is what poisons
 			     the accept rate. No danger treatment either, for the same reason. -->
-			<span class="rounded-full bg-panel-2 px-2 py-0.5 font-mono text-label text-ink-2">
+			<span class="rounded-full bg-panel-2 px-2 py-0.5 font-mono text-meta text-ink-2">
 				{t.supersededEndpointShort}
 			</span>
 		{:else}
-			<span class="rounded-full bg-danger-bg px-2 py-0.5 font-mono text-label text-danger">
+			<span class="rounded-full bg-danger-bg px-2 py-0.5 font-mono text-meta text-danger">
 				{t.rejected}{candidate.rejectReason
 					? ` \u00b7 ${t.rejectReasonLabel(candidate.rejectReason)}`
 					: ''}

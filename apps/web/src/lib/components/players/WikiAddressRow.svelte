@@ -57,12 +57,12 @@
 		<button
 			type="button"
 			onclick={copyAddress}
-			class="inline-flex items-center gap-2 rounded-full border border-line-2 bg-panel-2 px-3 py-1.5 font-mono text-label text-ink-2 transition-colors hover:bg-panel hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+			class="inline-flex items-center gap-2 rounded-full border border-line-2 bg-panel-2 px-3 py-1.5 font-mono text-meta text-ink-2 transition-colors hover:bg-panel hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 			aria-label={copied ? t.addressCopiedLabel : t.copyAddressLabel(wikiPath)}
 		>
 			<span>{wikiPath}</span>
 			{#if copied}
-				<CheckIcon aria-hidden="true" class="size-3.5 text-accent-ink" />
+				<CheckIcon aria-hidden="true" class="size-3.5 text-ok" />
 			{:else}
 				<CopyIcon aria-hidden="true" class="size-3.5" />
 			{/if}
@@ -72,5 +72,5 @@
 			<ExternalLinkIcon aria-hidden="true" class="size-3.5" />
 		</Button>
 	</div>
-	<p class="text-label text-muted">{t.invitationsNotice}</p>
+	<p class="text-meta text-muted">{t.invitationsNotice}</p>
 </div>

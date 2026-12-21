@@ -69,7 +69,7 @@
 			</span>
 			<InlineLink
 				href={resolve(`w/${universeSlug}/proposals/${plan.id}`)}
-				class="shrink-0 text-label font-medium"
+				class="shrink-0 text-meta font-medium"
 			>
 				{t.reviewLink} &rarr;
 			</InlineLink>
@@ -85,7 +85,7 @@
 			</span>
 			<InlineLink
 				href={resolve(`w/${universeSlug}/import/${job.id}/review`)}
-				class="shrink-0 text-label font-medium"
+				class="shrink-0 text-meta font-medium"
 			>
 				{t.reviewLink} &rarr;
 			</InlineLink>
@@ -101,7 +101,7 @@
 {#if totalPending > shownPending}
 	<InlineLink
 		href={resolve(`w/${universeSlug}/proposals`)}
-		class="mt-2 inline-block text-label font-medium"
+		class="mt-2 inline-block text-meta font-medium"
 	>
 		{t.reviewAll(totalPending)}
 	</InlineLink>

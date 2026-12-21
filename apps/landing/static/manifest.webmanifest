@@ -4,8 +4,8 @@
 	"description": "A wiki with an AI copilot that never writes without you.",
 	"start_url": "/",
 	"display": "standalone",
-	"background_color": "#f4efe4",
-	"theme_color": "#f4efe4",
+	"background_color": "#fffdf8",
+	"theme_color": "#fffdf8",
 	"icons": [
 		{ "src": "/icon-192.png", "type": "image/png", "sizes": "192x192" },
 		{ "src": "/icon-512.png", "type": "image/png", "sizes": "512x512" }

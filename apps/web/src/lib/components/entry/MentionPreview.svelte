@@ -235,7 +235,7 @@
 	<span
 		id={cardId}
 		role="tooltip"
-		class="pointer-events-none absolute z-20 flex gap-3 rounded-md border border-line-2 bg-panel p-3 shadow-elevated"
+		class="pointer-events-none absolute z-20 flex gap-3 rounded-lg bg-panel p-3 float-edge"
 		style="left: {left}px; top: {top}px; width: {width}px"
 	>
 		{#if coverSrc}
@@ -255,11 +255,11 @@
 			</span>
 		{/if}
 		<span class="min-w-0 flex-1">
-			<span class="block text-title font-semibold text-ink">{data.name}</span>
+			<span class="block font-serif text-title font-semibold text-ink">{data.name}</span>
 			<!-- `text-ink-2` and not `text-muted`: at 10px the muted ink is 4.13:1 on `bg-panel`,
 			     which axe fails and a phone in daylight fails harder. The mono uppercase is what
 			     makes this read as a label, not the lighter colour. -->
-			<span class="mt-0.5 block font-mono text-label tracking-wide text-ink-2 uppercase">
+			<span class="mt-0.5 block font-mono text-meta tracking-wide text-ink-2 uppercase">
 				{data.typeLabel}
 			</span>
 			{#if data.status === 'gap'}

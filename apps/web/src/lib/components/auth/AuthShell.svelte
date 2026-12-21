@@ -51,10 +51,10 @@
 			<h1 class="sr-only">{title}</h1>
 			<a
 				href="https://canonry.io"
-				class="flex flex-col items-center gap-2 text-accent hover:opacity-80"
+				class="flex flex-col items-center gap-2 text-ink hover:opacity-80"
 			>
 				<Mark size={44} />
-				<span class="font-serif text-2xl font-semibold text-ink">Canonry</span>
+				<span class="font-display text-head text-ink">Canonry</span>
 			</a>
 			<p class="max-w-sm text-center text-body text-ink-2">{subtitle}</p>
 			<div class="w-[21rem] max-w-full">
@@ -72,7 +72,7 @@
 	</main>
 
 	<footer
-		class="flex flex-wrap items-center gap-4 border-t border-line bg-panel-2 px-6 py-3 text-label text-ink-2"
+		class="flex flex-wrap items-center gap-4 border-t border-line bg-panel-2 px-6 py-3 text-meta text-ink-2"
 	>
 		<LocaleSwitcher {locale} />
 		<span class="flex-1"></span>

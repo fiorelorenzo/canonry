@@ -126,7 +126,7 @@
 		>
 			<input type="hidden" name="aliases" value={posted} />
 			{#if rows.length === 0}
-				<p class="text-label text-muted">{a.empty}</p>
+				<p class="text-meta text-muted">{a.empty}</p>
 			{/if}
 			<ul class="space-y-2">
 				{#each rows as row, index (row.key)}
@@ -174,9 +174,9 @@
 				<PlusIcon aria-hidden="true" />
 				{a.addButton}
 			</Button>
-			<p class="text-label text-muted">{a.hint}</p>
+			<p class="text-meta text-muted">{a.hint}</p>
 			{#if failure}
-				<p role="alert" class="text-label text-destructive">{failure}</p>
+				<p role="alert" class="text-meta text-destructive">{failure}</p>
 			{/if}
 			<div class="flex gap-2">
 				<Button type="submit" size="sm" disabled={submitting}>{a.save}</Button>

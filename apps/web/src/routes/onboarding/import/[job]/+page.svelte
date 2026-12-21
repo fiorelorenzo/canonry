@@ -131,7 +131,7 @@
 		{/if}
 
 		{#if acceptedProposal && elapsedToAcceptSeconds !== null}
-			<div class="rounded-lg border border-accent bg-accent-bg p-5">
+			<div class="rounded-lg border border-line-2 bg-panel-2 p-5">
 				<p class="text-body text-ink">
 					{t.job.firstAcceptMessage(elapsedToAcceptSeconds)}
 				</p>

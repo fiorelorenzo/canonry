@@ -8,4 +8,5 @@
  * changed there changes here. This file used to be a hand-kept copy of the product's and
  * it drifted; it carries nothing of its own now (LOR-1326).
  *
- * The tokens name `/fonts/literata-*.woff2`, which this app serves from `static/fonts`. */
+ * The tokens name `/fonts/*.woff2` (Literata and Inter), which this app serves from
+ * `static/fonts`. */

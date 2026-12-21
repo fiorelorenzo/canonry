@@ -55,7 +55,7 @@
 	<div class="flex flex-col md:flex-row">
 		<div class="min-w-0 flex-1 px-4 py-8 md:px-8">
 			<p class="mb-4">
-				<InlineLink href={resolve(`w/${data.universeSlug}/ask`)} class="text-label">
+				<InlineLink href={resolve(`w/${data.universeSlug}/ask`)} class="text-meta">
 					&larr; {th.heading}
 				</InlineLink>
 			</p>

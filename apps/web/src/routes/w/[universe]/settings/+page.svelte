@@ -208,11 +208,11 @@
 	</p>
 
 	<section id="group-images" class="mt-8">
-		<h2 class="flex items-center gap-2 text-title font-semibold text-ink">
+		<h2 class="flex items-center gap-2 font-display text-head text-ink">
 			{t.groups.images}
 			{#if imagesUnset}
 				<span
-					class="shrink-0 rounded-full bg-warn-bg px-1.5 py-0.5 text-label font-medium text-warn"
+					class="shrink-0 rounded-full bg-warn-bg px-1.5 py-0.5 text-meta font-medium text-warn"
 				>
 					{t.unsetMark}
 				</span>
@@ -253,11 +253,11 @@
 							 rather than a narrower `transition-transform`, the same shape `Button.svelte`'s
 							 own press nudge already uses (#147): the border-colour swap on selection and the
 							 lift both need to run, and only an unconditional transition class animates the
-							 lift back out on pointer-leave too. Transform only, never a shadow - V3 spends
-							 `--shadow-elevated` only on what genuinely floats over the page, and a settings
+							 lift back out on pointer-leave too. Transform only, never a shadow - nothing in this app
+							 casts one, and a settings
 							 card on hover is not that. -->
 						<label
-							class="flex cursor-pointer flex-col overflow-hidden rounded-lg border border-line text-left transition-all hover:-translate-y-0.5 has-checked:border-accent has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
+							class="flex cursor-pointer flex-col overflow-hidden rounded-lg border border-line text-left transition-all hover:-translate-y-0.5 has-checked:border-ink has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
 						>
 							<input
 								type="radio"
@@ -280,11 +280,11 @@
 								<span class="flex items-center gap-1 text-body font-medium text-ink">
 									{preset.name}
 									{#if currentImageStyleId === preset.id}
-										<AcceptMark class="size-3.5 shrink-0 text-accent" />
+										<AcceptMark class="size-3.5 shrink-0 text-ink" />
 										<span class="sr-only">{t.imageStyle.selectedLabel}</span>
 									{/if}
 								</span>
-								<span class="text-label text-ink-2">{preset.description}</span>
+								<span class="text-meta text-ink-2">{preset.description}</span>
 							</span>
 						</label>
 					{/each}
@@ -297,7 +297,7 @@
 
 				<details
 					class="flex flex-col overflow-hidden rounded-lg border text-left"
-					class:border-accent={isCustomActive}
+					class:border-ink={isCustomActive}
 					class:border-line={!isCustomActive}
 					bind:open={customOpen}
 				>
@@ -305,7 +305,7 @@
 						class="flex cursor-pointer list-none items-center gap-1.5 px-3 py-2.5 text-body font-medium text-ink [&::-webkit-details-marker]:hidden"
 					>
 						<span
-							class="text-label text-muted transition-transform"
+							class="text-meta text-muted transition-transform"
 							class:rotate-90={customOpen}
 							aria-hidden="true"
 						>
@@ -313,12 +313,12 @@
 						</span>
 						{t.imageStyle.customCard.label}
 						{#if isCustomActive}
-							<AcceptMark class="size-3.5 shrink-0 text-accent" />
+							<AcceptMark class="size-3.5 shrink-0 text-ink" />
 							<span class="sr-only">{t.imageStyle.selectedLabel}</span>
 						{/if}
 					</summary>
 					<div class="border-t border-line px-3 py-3">
-						<p class="text-label text-ink-2">{t.imageStyle.customCard.hint}</p>
+						<p class="text-meta text-ink-2">{t.imageStyle.customCard.hint}</p>
 						<form
 							method="POST"
 							action="?/setImageStyle"
@@ -353,11 +353,11 @@
 	</section>
 
 	<section id="group-loremaster" class="mt-8">
-		<h2 class="flex items-center gap-2 text-title font-semibold text-ink">
+		<h2 class="flex items-center gap-2 font-display text-head text-ink">
 			{t.groups.loremaster}
 			{#if loremasterUnset}
 				<span
-					class="shrink-0 rounded-full bg-warn-bg px-1.5 py-0.5 text-label font-medium text-warn"
+					class="shrink-0 rounded-full bg-warn-bg px-1.5 py-0.5 text-meta font-medium text-warn"
 				>
 					{t.unsetMark}
 				</span>
@@ -399,7 +399,7 @@
 					>
 						{#each data.narrationStylePresets as preset (preset.id)}
 							<label
-								class="flex cursor-pointer flex-col overflow-hidden rounded-lg border border-line p-3 text-left transition-all hover:-translate-y-0.5 has-checked:border-accent has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
+								class="flex cursor-pointer flex-col overflow-hidden rounded-lg border border-line p-3 text-left transition-all hover:-translate-y-0.5 has-checked:border-ink has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
 							>
 								<input
 									type="radio"
@@ -412,15 +412,17 @@
 										event.currentTarget.form?.requestSubmit();
 									}}
 								/>
-								<p class="text-body text-ink-2">&ldquo;{preset.exampleSentence}&rdquo;</p>
+								<p class="font-serif text-body text-ink-2">
+									&ldquo;{preset.exampleSentence}&rdquo;
+								</p>
 								<span class="mt-2 flex items-center gap-1 text-body font-medium text-ink">
 									{preset.name}
 									{#if currentNarrationStyleId === preset.id}
-										<AcceptMark class="size-3.5 shrink-0 text-accent" />
+										<AcceptMark class="size-3.5 shrink-0 text-ink" />
 										<span class="sr-only">{t.narration.selectedLabel}</span>
 									{/if}
 								</span>
-								<span class="mt-0.5 text-label text-ink-2">{preset.description}</span>
+								<span class="mt-0.5 text-meta text-ink-2">{preset.description}</span>
 							</label>
 						{/each}
 						<noscript>
@@ -432,7 +434,7 @@
 
 					<details
 						class="flex flex-col overflow-hidden rounded-lg border text-left"
-						class:border-accent={isCustomNarrationActive}
+						class:border-ink={isCustomNarrationActive}
 						class:border-line={!isCustomNarrationActive}
 						bind:open={customNarrationOpen}
 					>
@@ -440,7 +442,7 @@
 							class="flex cursor-pointer list-none items-center gap-1.5 px-3 py-2.5 text-body font-medium text-ink [&::-webkit-details-marker]:hidden"
 						>
 							<span
-								class="text-label text-muted transition-transform"
+								class="text-meta text-muted transition-transform"
 								class:rotate-90={customNarrationOpen}
 								aria-hidden="true"
 							>
@@ -448,12 +450,12 @@
 							</span>
 							{t.narration.customCard.label}
 							{#if isCustomNarrationActive}
-								<AcceptMark class="size-3.5 shrink-0 text-accent" />
+								<AcceptMark class="size-3.5 shrink-0 text-ink" />
 								<span class="sr-only">{t.narration.selectedLabel}</span>
 							{/if}
 						</summary>
 						<div class="border-t border-line px-3 py-3">
-							<p class="text-label text-ink-2">{t.narration.customCard.hint}</p>
+							<p class="text-meta text-ink-2">{t.narration.customCard.hint}</p>
 							<form
 								method="POST"
 								action="?/setNarrationStyle"
@@ -535,9 +537,7 @@
 						<Button
 							type="submit"
 							variant="secondary"
-							class={aiEnabled
-								? 'border-line-2 text-ink-2'
-								: 'border-accent bg-accent-bg text-accent-ink'}
+							class={aiEnabled ? 'border-line-2 text-ink-2' : 'border-ink bg-selected text-ink'}
 							disabled={settingAiEnabled}
 						>
 							{settingAiEnabled
@@ -554,7 +554,7 @@
 					<!-- Round eleven P2 (#344), and guardrail 4 more than P2: the copilot's hue is
 					     the last thing that should announce that the copilot is off. This notice is
 					     the theme's own panel and line. -->
-					<p class="mt-3 rounded-md border border-line bg-panel-2 px-3 py-2 text-label text-ink-2">
+					<p class="mt-3 rounded-md border border-line bg-panel-2 px-3 py-2 text-meta text-ink-2">
 						{t.aiToggle.offNotice(data.current.name)}
 					</p>
 				{/if}
@@ -606,7 +606,7 @@
 						<p class="w-full text-body text-danger">{form.message}</p>
 					{/if}
 				</form>
-				<p class="mt-3 text-label text-muted">
+				<p class="mt-3 text-meta text-muted">
 					{#if propagationCap === null}
 						{t.propagationCap.noLimitNotice}
 					{:else}
@@ -619,7 +619,7 @@
 	</section>
 
 	<section id="group-canon" class="mt-8">
-		<h2 class="text-title font-semibold text-ink">{t.groups.canon}</h2>
+		<h2 class="font-display text-head text-ink">{t.groups.canon}</h2>
 		<div class="mt-3 flex flex-col gap-4">
 			<div class="border-t border-line pt-4">
 				<div class="flex items-center justify-between gap-4">
@@ -628,7 +628,7 @@
 						<p class="mt-1 max-w-measure text-body text-ink-2">
 							{tRelations.cardDescription(data.current.name)}
 						</p>
-						<p class="mt-1 text-label text-muted">
+						<p class="mt-1 text-meta text-muted">
 							{tRelations.cardCountOwn(data.ownRelationTypeCount)}
 						</p>
 					</div>
@@ -646,7 +646,7 @@
 						<p class="mt-1 max-w-measure text-body text-ink-2">
 							{tKinds.cardDescription(data.current.name)}
 						</p>
-						<p class="mt-1 text-label text-muted">
+						<p class="mt-1 text-meta text-muted">
 							{tKinds.cardCountOwn(data.ownEntityKindCount)}
 						</p>
 					</div>
@@ -698,7 +698,7 @@
 											type="submit"
 											variant="link"
 											size="sm"
-											class="h-auto p-0 text-label text-muted hover:text-danger"
+											class="h-auto p-0 text-meta text-muted hover:text-danger"
 											disabled={removingSupersede}
 										>
 											{removingSupersede ? t.precedence.removing : t.precedence.remove}
@@ -721,7 +721,7 @@
 							};
 						}}
 					>
-						<h4 class="text-label font-semibold tracking-wide text-muted uppercase">
+						<h4 class="text-meta font-semibold tracking-wide text-muted uppercase">
 							{t.precedence.declareHeading}
 						</h4>
 						<div class="flex flex-col gap-1 text-body text-ink-2">

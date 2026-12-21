@@ -101,7 +101,7 @@
 
 			<fieldset class="flex flex-col gap-2">
 				<legend class="text-body font-medium text-ink">{t.fork.fromHeading}</legend>
-				<p class="text-label text-muted">
+				<p class="text-meta text-muted">
 					{t.fork.shippedAdmits}: {type.allowedFrom
 						.map((et) => kinds().label(et, t.entityTypeLabel))
 						.join(', ')}
@@ -126,7 +126,7 @@
 
 			<fieldset class="flex flex-col gap-2">
 				<legend class="text-body font-medium text-ink">{t.fork.toHeading}</legend>
-				<p class="text-label text-muted">
+				<p class="text-meta text-muted">
 					{t.fork.shippedAdmits}: {type.allowedTo
 						.map((et) => kinds().label(et, t.entityTypeLabel))
 						.join(', ')}

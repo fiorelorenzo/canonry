@@ -804,12 +804,23 @@ Follows the shared UI pipeline (`ui-brief-first`, `ui-design-tokens`, `ui-visual
   `[data-theme='light']`, and the `prefers-color-scheme: dark` fallback). Changing a token
   there changes both apps; the landing used to hand-copy this file and the copies drifted
   (LOR-1326). What stays in `apps/web`'s own `layout.css` is shadcn plumbing only
-  (`tw-animate-css`, `shadcn-svelte/tailwind.css`, the radius scale and the `*` border
-  default), and `packages/tokens/test/consumers.test.ts` fails if an app restates a palette
+  (`tw-animate-css`, `shadcn-svelte/tailwind.css` and the `*` border default), and `packages/tokens/test/consumers.test.ts` fails if an app restates a palette
   literal or a dark scope. A raw hex in a component is a violated rule (`I9 = C`,
   `docs/design/DECISIONS.md`), not a style choice. An app that imports the tokens serves
-  `static/fonts/literata-*.woff2` and `OFL.txt` itself, because `tokens.css` names them by
-  absolute URL (`apps/web` preloads that path); the same test holds the copies byte equal.
+  `static/fonts/*.woff2`, `OFL.txt` and `OFL-inter.txt` itself, because `tokens.css` names
+  them by absolute URL (both apps preload the two roman faces); the same test holds the
+  copies byte equal.
+- The design is round twenty-two's (RD1 to RD15). Literata (`font-serif`, `font-display`)
+  is for what a person reads: entry names, page and section titles, entry prose, quoted
+  sentences, diffs. Inter (`--font-sans`, the body face) is for what is pressed, filled in
+  or scanned. The type roles are `text-hero`, `page-title`, `head`, `title`, `prose`, `body`
+  and `meta`; a size outside them is a violated rule. A primary action is ink
+  (`bg-primary`), "you are here" is leather (`bg-selected`), and amber (`*-lore*`,
+  `line-proposed`, the `lore` badge) is the Loremaster's alone:
+  `packages/tokens/test/loremaster-hue.test.ts` lists the files that may use it. The line
+  grammar is shared utilities: `line-name` (canon), `line-proposed` (dashed), `line-derived`
+  (dotted), `highlight-selected`. Nothing casts a shadow; a floating surface takes
+  `float-edge` (`flat.test.ts`), and `contrast.test.ts` measures the palette's pairs.
 - `/dev/ui` (issue #147) is the `/design` gallery: a fresh repo without one should add
   exactly this, a dev-only route enumerating every component and state, not a product
   surface.
@@ -827,8 +838,8 @@ Follows the shared UI pipeline (`ui-brief-first`, `ui-design-tokens`, `ui-visual
   app was inert. That was true when #730 wrote it here and #739 fixed it hours later: the
   variant carries both branches now. Measured on `/auth/sign-in` across the six states that
   matter (OS dark or light, cookie absent, `dark`, `light`), the three dark states all
-  resolve `--color-paper: #17140f` with an input fill of `#110e08`, and the three light
-  states all resolve `#f4efe4` with no fill at all. So one dark run is enough again, and the
+  resolve the dark `--color-paper` with the field fill, and the three light states all
+  resolve the light one with no fill at all. So one dark run is enough again, and the
   thing to point at is `packages/tokens/test/dark-mechanism-parity.test.ts` rather than a
   line number here, because a line number in this file is exactly what went stale. The count
   it carried was wrong twice over and has since been repeated in an issue, a PR body and
@@ -849,8 +860,9 @@ Follows the shared UI pipeline (`ui-brief-first`, `ui-design-tokens`, `ui-visual
   cannot tell which. `/auth/sign-in` has real controls, no `data-theme` sections and no
   session, and is the cheapest honest surface for anything about the two paths. The gallery
   also carries a live defect from the same mechanism: with `<html>` dark the variant reaches
-  into the light pane, so `dark:bg-field` fills a light input with the light `#f9f4ea`, in
-  all three of the states where `<html>` is dark (#743).
+  into the light pane, so `dark:bg-field` filled a light input, in
+  all three of the states where `<html>` is dark (#743, fixed: the variant excludes light
+  islands now).
 - **An axe sweep against the vite dev server can silently audit an unstyled page.** Firing a
   run of Chrome instances back to back after touching a CSS file means some pages are
   audited before the stylesheet applies, and the two halves of the output fail differently:
@@ -863,7 +875,7 @@ Follows the shared UI pipeline (`ui-brief-first`, `ui-design-tokens`, `ui-visual
   assert a resolved token is non-empty before every read. Then wait on a control selector
   per shot.
 - **A pixel diff of this app needs `document.fonts.ready` and a same-state control, or
-  Literata's own swap reads as the defect.** V10 self-hosts Literata with
+  Literata's own swap reads as the defect.** Literata and Inter are self-hosted with
   `font-display: swap`, so a capture taken before the woff2 lands shows the fallback face,
   and on a text-heavy surface that is 5 to 7 per cent of the pixels with near-maximum
   channel deltas: larger than most real findings. `tokens.css`'s `size-adjust`
@@ -886,9 +898,9 @@ Follows the shared UI pipeline (`ui-brief-first`, `ui-design-tokens`, `ui-visual
   animates on the motion tokens, and remember that its accessible name comes from
   `Dialog.Title`: a bare `<h3>` inside it leaves the dialog unnamed and axe says so.
 - Motion is a system, and `prefers-reduced-motion` is honoured at the system level
-  (`Q6`, #367): two duration tokens named by what they may move, two easings, one
-  reduced-motion rule in `tokens.css`, and `docs/ux/MOTION.md` as the four-rule pattern a
-  component follows. A hardcoded `duration-200` is a violated rule the same way a raw hex
+  (`Q6`, RD6): five durations named by what happened (press, change, panel, trace,
+  spring), three easings, one reduced-motion rule in `tokens.css`, and
+  `docs/ux/MOTION.md` as the pattern a component follows. A hardcoded `duration-200` is a violated rule the same way a raw hex
   is. Reduced motion means nothing travels, not that nothing happens, so verify it by
   emulating the preference (CDP `Emulation.setEmulatedMedia`) rather than by reading the
   media query, and expect the two runs to differ.

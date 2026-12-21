@@ -26,13 +26,13 @@
 			name="theme-color"
 			data-theme-color="light"
 			media="(prefers-color-scheme: light)"
-			content="#f4efe4"
+			content="#fffdf8"
 		/>
 		<meta
 			name="theme-color"
 			data-theme-color="dark"
 			media="(prefers-color-scheme: dark)"
-			content="#17140f"
+			content="#1d1712"
 		/>
 		<!-- The pair above is the OS-preference answer, which is right for "Match system" and
 				is also all this file can say with no request behind the render. hooks.server.ts
@@ -48,7 +48,7 @@
 				by the media query, because the query is the thing being rewritten and would
 				only be findable the first time. -->
 
-		<!-- V10 (#496): preload the reading room's own face. Roman only, not the italic
+		<!-- V10 (#496): preload the two faces the first paint is set in. Roman only, not the italic
 				variant - italic is real but rarer per page, and a second preloaded font
 				competes with the first for the same early bandwidth. `crossorigin` is
 				required even though the file is same-origin: fonts are always fetched in
@@ -59,6 +59,13 @@
 			as="font"
 			type="font/woff2"
 			href="/fonts/literata-variable.woff2"
+			crossorigin="anonymous"
+		/>
+		<link
+			rel="preload"
+			as="font"
+			type="font/woff2"
+			href="/fonts/inter-variable.woff2"
 			crossorigin="anonymous"
 		/>
 

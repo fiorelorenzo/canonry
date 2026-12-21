@@ -63,7 +63,7 @@
 		<table class="w-full border-collapse text-body">
 			<thead>
 				<tr
-					class="border-b border-line bg-panel-2 text-left text-label tracking-wide text-muted uppercase"
+					class="border-b border-line bg-panel-2 text-left text-meta tracking-wide text-muted uppercase"
 				>
 					<th class="px-3 py-2 font-normal">{t.table.kind}</th>
 					<th class="px-3 py-2 font-normal">{t.table.under}</th>
@@ -97,7 +97,7 @@
 										type="button"
 										variant="link"
 										size="sm"
-										class="h-auto p-0 text-label"
+										class="h-auto p-0 text-meta"
 										onclick={() => (editTarget = row)}
 									>
 										{t.edit.trigger}
@@ -116,7 +116,7 @@
 	<section>
 		<div class="flex flex-wrap items-start justify-between gap-4">
 			<div>
-				<h2 class="text-title font-semibold text-ink">{t.ownHeading}</h2>
+				<h2 class="font-display text-head text-ink">{t.ownHeading}</h2>
 				<p class="mt-1 max-w-measure text-body text-ink-2">{t.ownDescription}</p>
 			</div>
 			{#if canManage}
@@ -134,7 +134,7 @@
 	</section>
 
 	<section>
-		<h2 class="text-title font-semibold text-ink">{t.shippedHeading}</h2>
+		<h2 class="font-display text-head text-ink">{t.shippedHeading}</h2>
 		<p class="mt-1 max-w-measure text-body text-ink-2">{t.shippedDescription}</p>
 		{@render table(shipped, t.shippedHeading, false)}
 	</section>

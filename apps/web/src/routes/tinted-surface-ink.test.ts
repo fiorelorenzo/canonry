@@ -1,12 +1,11 @@
 /**
  * #562's rule, made checkable: **a tinted surface takes `ink-2`, never `muted`.**
  *
- * `--color-muted` is a paper-and-panel ink. It clears AA against `--color-paper` and
- * `--color-panel` and fails it against every one of the five tinted backgrounds in at
- * least one palette, and against four of them in both: accent 4.30/3.97, diff 3.59/3.52,
- * ok 4.45/3.86, warn 4.54/4.06, danger 4.37/4.39 (light/dark). `--color-ink-2` clears all
- * ten with 6.70 at worst. Those ten measurements live in `layout.css` next to the tokens
- * they are about; this file is the thing that stops the pair coming back.
+ * `--color-muted` is an ink for the grounds (paper, panel, sunk, field, frame); a tinted
+ * fill takes `--color-ink-2` or `--color-ink`. On the redesign's palette (LOR-1589) muted
+ * fails on `selected-strong` and clears the floor on the other tints by little, and the
+ * rule is kept whole rather than per pair: `packages/tokens/test/contrast.test.ts` measures
+ * the pairs, and this file is the thing that stops them coming back.
  *
  * #562 wrote the rule and fixed the two sites axe had caught, the audit panel's disclaimer
  * and the billing page's "/month". It did not sweep, and its own PR says why it did not
@@ -31,8 +30,8 @@
  * `bg-paper`, ...) clears it, and everything else inherits its parent's. A `text-muted` on
  * an element whose effective background is tinted is the defect.
  *
- * A tint counts whatever puts it there: a plain `bg-accent-bg`, a variant
- * (`hover:`, `focus-within:`, `aria-selected:`), or Svelte's `class:bg-accent-bg={cond}`
+ * A tint counts whatever puts it there: a plain `bg-selected`, a variant
+ * (`hover:`, `focus-within:`, `aria-selected:`), or Svelte's `class:bg-selected={cond}`
  * directive. A state is not an excuse, because a state is where six of the seven were.
  *
  * ## What this cannot see
@@ -59,7 +58,7 @@
  *    `style=` attribute is not in the class list and does not exist as far as this is
  *    concerned.
  * 6. **Non-text.** An icon is a graphical object with a 3:1 floor rather than 4.5:1, and
- *    muted clears 3:1 against all five tints. `ALLOWED` carries the one site that is this,
+ *    muted clears 3:1 against every tint but `selected-strong`. `ALLOWED` carries the one site that is this,
  *    and it is an allowance rather than a blind spot only because it is written down.
  *
  * What it does see is every pair that is spelled in one file's markup, which is all eight
@@ -74,15 +73,26 @@ const SRC = fileURLToPath(new URL('..', import.meta.url));
 /** This file spells every pattern it forbids, because it is the guard. */
 const SELF = 'routes/tinted-surface-ink.test.ts';
 
-/** The five that take a hue, exactly as `layout.css` names them. */
-const TINTS = ['accent-bg', 'diff-bg', 'ok-bg', 'warn-bg', 'danger-bg'] as const;
+/** Every fill that takes a hue, exactly as `tokens.css` names them. */
+const TINTS = [
+	'selected',
+	'selected-strong',
+	'lore-bg',
+	'frame-2',
+	'ok-bg',
+	'warn-bg',
+	'danger-bg',
+	'info-bg'
+] as const;
 
 /** Any variant prefix (`hover:`, `focus-within:`, `aria-selected:`, `md:`, `[&_svg]:`)
  * in front of the utility, because the rule is about the surface and not about how
  * transiently it is worn. */
 const VARIANTS = String.raw`(?:[A-Za-z0-9_\-[\]&:.<>*'"=()]+:)*`;
 
-const TINT_CLASS = new RegExp(String.raw`(?<![\w-])${VARIANTS}bg-(?:${TINTS.join('|')})(?![\w-])`);
+const TINT_CLASS = new RegExp(
+	String.raw`(?<![\w-])${VARIANTS}(?:bg-(?:${TINTS.join('|')})|highlight-selected)(?![\w-])`
+);
 /** Svelte's own conditional class, which is how four of the seven wore theirs. */
 const TINT_DIRECTIVE = new RegExp(String.raw`class:bg-(?:${TINTS.join('|')})(?![\w-])`);
 
@@ -93,7 +103,7 @@ const TINT_DIRECTIVE = new RegExp(String.raw`class:bg-(?:${TINTS.join('|')})(?![
  * this file admits below that it cannot see, onto an opaque `--color-field` measured to
  * clear muted in both palettes (4.78 light, 5.23 dark). */
 const OPAQUE_BG = new RegExp(
-	String.raw`(?<![\w-])${VARIANTS}bg-(?:paper|panel-2|panel|field|background|card|popover|secondary|primary)(?![\w-])`
+	String.raw`(?<![\w-])${VARIANTS}bg-(?:paper|panel-2|panel|frame|field|background|card|popover|secondary|primary)(?![\w-])`
 );
 
 /** Both spellings: `--color-muted-foreground` is declared as `var(--color-muted)`, so
@@ -110,8 +120,8 @@ const ALLOWED: { file: string; reason: string }[] = [
 		reason:
 			"the muted lands on an <svg> through [&_svg:not([class*='text-'])], not on text. " +
 			'A graphical object needs 3:1 rather than 4.5:1 (WCAG 1.4.11) and muted clears that ' +
-			'against all five tints, the accent one it actually meets at 4.30 light and 3.97 dark. ' +
-			"The item's own text is set by aria-selected:text-accent-ink on the same element."
+			'against the selection fill it actually meets, at 4.96 light and 4.88 dark. ' +
+			"The item's own text is set by aria-selected:text-ink on the same element."
 	}
 ];
 
@@ -224,7 +234,7 @@ describe('a tinted surface takes ink-2, never muted (#562, #711)', () => {
 		// The shapes the seven of #711 were written in, so a regex that stops recognising
 		// one of them fails here rather than passing silently for the rest of time.
 		const shapes = [
-			'<div class:bg-accent-bg={on}><p class="text-muted">x</p></div>',
+			'<div class:bg-selected={on}><p class="text-muted">x</p></div>',
 			'<a class="bg-panel-2 hover:bg-warn-bg"><span class="text-muted">x</span></a>',
 			'<tr class="focus-within:bg-ok-bg"><td class="text-muted-foreground">x</td></tr>'
 		];

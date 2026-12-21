@@ -135,7 +135,7 @@
 			</div>
 		{:else if form && form.stage === 'estimate'}
 			<div class="flex flex-col gap-4 rounded-lg border border-line bg-panel p-5">
-				<h2 class="text-title font-semibold text-ink">{t.estimate.heading}</h2>
+				<h2 class="font-display text-head text-ink">{t.estimate.heading}</h2>
 				<p class="text-body text-muted">
 					{t.estimate.summary(form.fileName, data.playbookLabels[form.playbookId])}
 				</p>

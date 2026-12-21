@@ -68,7 +68,7 @@
 		type="button"
 		onclick={onNpcHere}
 		disabled={npcPending}
-		class="min-h-[44px] min-w-[78px] rounded-md bg-accent px-4 py-2.5 text-body font-medium text-panel hover:bg-accent-ink disabled:cursor-not-allowed disabled:opacity-60"
+		class="min-h-[44px] min-w-[78px] rounded-md bg-primary px-4 py-2.5 text-body font-medium text-primary-foreground hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
 	>
 		{npcPending ? t.quickActionDock.drafting : t.actionLabels.npcHere}
 	</button>
@@ -77,7 +77,7 @@
 		onclick={onMarkRevealed}
 		disabled={!canReveal}
 		title={canReveal ? undefined : t.quickActionDock.markAsRevealedDisabledTitle}
-		class="min-h-[44px] min-w-[78px] rounded-md bg-accent px-4 py-2.5 text-body font-medium text-panel hover:bg-accent-ink disabled:cursor-not-allowed disabled:opacity-40"
+		class="min-h-[44px] min-w-[78px] rounded-md bg-primary px-4 py-2.5 text-body font-medium text-primary-foreground hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-40"
 	>
 		{t.quickActionDock.markAsRevealed}
 	</button>
@@ -94,7 +94,7 @@
 			<button
 				type="submit"
 				disabled={locationPending}
-				class="min-h-[44px] rounded-md bg-accent px-3 text-body font-medium text-panel hover:bg-accent-ink disabled:cursor-not-allowed disabled:opacity-60"
+				class="min-h-[44px] rounded-md bg-primary px-3 text-body font-medium text-primary-foreground hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
 			>
 				{locationPending ? t.quickActionDock.creating : t.quickActionDock.create}
 			</button>

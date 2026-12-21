@@ -11,7 +11,7 @@
 	 * still, because a 16px icon needs weight a page-scale mark does not.
 	 *
 	 * `currentColor` for both stroke and fill, always: the mark inherits
-	 * whatever ink/accent token the surrounding text already sits in, and never
+	 * whatever ink token the surrounding text already sits in, and never
 	 * a hardcoded hex (C1 - it must never be able to pick up the copilot's
 	 * own hue by accident).
 	 *

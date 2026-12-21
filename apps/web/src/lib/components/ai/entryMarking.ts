@@ -121,7 +121,7 @@ function escapeAttr(value: string): string {
 }
 
 /** Wraps a block's normally-rendered HTML with V6's change bar: a thin bar in the margin,
- * on `--color-diff-line` (P3's own value signal, the same one the diff itself uses), that
+ * dashed amber (RD3), that
  * says something is waiting here and links to it - never a claim about who wrote the
  * sentence. Pure markup: `contentHtml` is trusted as-is (the caller's own renderer already
  * escaped or resolved it), only `href` and `label` pass through `escapeAttr` since both

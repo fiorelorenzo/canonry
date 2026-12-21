@@ -44,12 +44,12 @@
 </script>
 
 {#if empty}
-	<span class="text-label text-muted">{t.noTraits}</span>
+	<span class="text-meta text-muted">{t.noTraits}</span>
 {:else}
 	<ul class="flex flex-wrap gap-1" aria-label={label}>
 		{#if value.objectKind === 'literal' && value.valueType}
 			<li>
-				<Badge variant="accent">{t.literalChip(t.valueType[value.valueType])}</Badge>
+				<Badge variant="secondary">{t.literalChip(t.valueType[value.valueType])}</Badge>
 			</li>
 		{/if}
 		{#each flags as flag (flag)}

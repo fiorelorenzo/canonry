@@ -149,7 +149,7 @@
 			<span class="min-w-0 flex-1 truncate">
 				{mode === 'universe' && current ? current.name : 'Canonry'}
 			</span>
-			<span aria-hidden="true" class="shrink-0 text-label text-ink-2">&#9662;</span>
+			<span aria-hidden="true" class="shrink-0 text-meta text-ink-2">&#9662;</span>
 		</Sheet.Trigger>
 		<Sheet.Content side="left" class="w-4/5 max-w-xs gap-0 p-0" closeLabel={t.closeNavLabel}>
 			<Sheet.Title class="sr-only">{t.openNavLabel}</Sheet.Title>
@@ -182,7 +182,7 @@
 
 	<a
 		href={resolve('settings')}
-		class="flex size-11 shrink-0 items-center justify-center rounded-full bg-accent-bg text-label font-semibold text-accent-ink hover:brightness-95"
+		class="flex size-11 shrink-0 items-center justify-center rounded-full bg-selected text-meta font-semibold text-ink hover:brightness-95"
 		aria-label={t.accountLabel}
 	>
 		{initials}
@@ -206,17 +206,17 @@
 			<a
 				href={tab.href}
 				aria-current={active ? 'page' : undefined}
-				class="flex min-h-[48px] flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-label"
-				class:text-accent-ink={active}
+				class="flex min-h-[48px] flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-meta"
+				class:text-ink={active}
 				class:font-semibold={active}
 				class:text-ink-2={!active}
 			>
 				<span>{tab.label}</span>
 				{#if tab.badge}
 					<!-- Round eleven P2 (#344): the same count pill the proposals inbox uses, on
-					     the accent's tint rather than the copilot's hue. A number waiting is not
+					     the selection tint rather than the Loremaster's amber. A number waiting is not
 					     AI text. -->
-					<span class="rounded-full bg-accent-bg px-1.5 py-0 font-mono text-label text-accent-ink">
+					<span class="rounded-full bg-selected px-1.5 py-0 font-mono text-meta text-ink">
 						{tab.badge}
 					</span>
 				{/if}
@@ -230,8 +230,8 @@
 			type="button"
 			onclick={() => (quickAskState.open = true)}
 			aria-expanded={quickAskState.open}
-			class="flex min-h-[48px] flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-label"
-			class:text-accent-ink={quickAskState.open}
+			class="flex min-h-[48px] flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-meta"
+			class:text-ink={quickAskState.open}
 			class:font-semibold={quickAskState.open}
 			class:text-ink-2={!quickAskState.open}
 		>
@@ -240,7 +240,7 @@
 		<button
 			type="button"
 			onclick={() => (drawerOpen = true)}
-			class="flex min-h-[48px] flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-label text-ink-2"
+			class="flex min-h-[48px] flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-meta text-ink-2"
 		>
 			<span>{t.more}</span>
 		</button>

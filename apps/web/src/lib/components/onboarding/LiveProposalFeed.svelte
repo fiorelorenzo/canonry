@@ -36,7 +36,7 @@
 			<li class="flex items-center justify-between gap-3 py-2.5">
 				<div class="flex min-w-0 items-center gap-2">
 					<span
-						class="rounded-full border border-line-2 px-2 py-0.5 text-label tracking-wide text-muted uppercase"
+						class="rounded-full border border-line-2 px-2 py-0.5 text-meta tracking-wide text-muted uppercase"
 					>
 						{proposalBadge(proposal, t.badge)}
 					</span>
@@ -66,7 +66,10 @@
 						</Button>
 					</form>
 				{:else if proposal.outcome === 'accepted'}
-					<Badge variant="ok" class="shrink-0 animate-in gap-1 duration-fade ease-arrive fade-in-0">
+					<Badge
+						variant="ok"
+						class="shrink-0 animate-in gap-1 duration-change ease-arrive fade-in-0"
+					>
 						<AcceptMark data-icon="inline-start" />
 						{t.accepted}
 					</Badge>
