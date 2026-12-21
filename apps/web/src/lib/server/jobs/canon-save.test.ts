@@ -3635,15 +3635,26 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 		// *verification* pass, so its observation is `missing: 0` and what it wants to write is
 		// `completeIndexBackfill`. Unfenced that marks `done` a row B owns, sets `finished_at`
 		// from a pass with no business finishing anything, and releases the partial unique index
-		// that holds the universe. It is also the shape a one-entry universe produces by itself,
-		// because the first pass never reaches the seam (see the note above), so this one needs
-		// no arming: the only scroll on this collection is the verification pass's.
+		// that holds the universe.
+		//
+		// **The verification pass reaching `scroll` does not say what it saw there (LOR-1395).**
+		// Left to the queue's own timing it can run while the index job is still in flight, with
+		// the collection created and the point not yet written. It then observes `missing: 1`, the
+		// only write it has left is `resume`, and the fence refuses that one, correctly. So the
+		// pass is made to wait until the job has written its point, the seam is armed only then,
+		// and the held page is asserted to contain it.
+		//
+		// The lease is expired by hand inside the hook rather than given a 250ms length, because
+		// that length also applied to the first pass, which under load lost its lease between the
+		// fan-out and `resume` and so never recorded what it had scheduled.
 		const { owner, world } = await fixture();
 		const embeddingModel = await resolveModel(db, 'embedding');
 		const collectionName = loreCollectionNameForModel(embeddingModel, world.id);
 		const vector = createVectorClient();
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
+		let armed = false;
+		let heldPageUrls: string[] = [];
 		let queueB: CanonSaveJobQueue | undefined;
 		let rowWhenReleased: UniverseIndexBackfillRow | undefined;
 		const entered = Promise.withResolvers<void>();
@@ -3654,11 +3665,17 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 				if (typeof value !== 'function') return value;
 				const method = value.bind(target) as (...args: never[]) => unknown;
 				if (prop !== 'scroll') return method;
-				let held = false;
 				return async (...args: never[]) => {
-					const page = await method(...args);
-					if (held || args[0] !== collectionName) return page;
-					held = true;
+					const page = (await method(...args)) as {
+						points: { payload?: Record<string, unknown> | null }[];
+					};
+					if (!armed || args[0] !== collectionName) return page;
+					armed = false;
+					heldPageUrls = page.points.map((point) => String(point.payload?.url ?? ''));
+					await db
+						.update(universeIndexBackfill)
+						.set({ leaseExpiresAt: sql`now() - interval '1 second'` })
+						.where(eq(universeIndexBackfill.universeId, world.id));
 					entered.resolve();
 					queueB = testQueue({
 						vectorClient: createVectorClient(),
@@ -3675,7 +3692,8 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 		}) as typeof vector;
 
 		const queueA = testQueue({
-			backfillLeaseMs: 250,
+			// Far enough out that the verification pass runs only when this test makes it due.
+			backfillVerifyDelayMs: 3_600_000,
 			vectorClient: interleavingVector,
 			embeddingModelFactory: fakeEmbeddingModelFactory()
 		});
@@ -3695,8 +3713,32 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 
 			const before = await backfillJobRowsFor(world.id);
 			await queueA.sweepIndexBackfills();
+			await vi.waitFor(
+				async () =>
+					expect(await newestBackfillFor(world.id)).toMatchObject({
+						status: 'pending',
+						entitiesMissing: 1
+					}),
+				{ timeout: 10_000 }
+			);
+			await waitForEntityRow(
+				db,
+				world.id,
+				skipped.id,
+				(r) => r.status === 'done' && (r.indexOutcome as IndexOutcome | null)?.status === 'ok',
+				10_000
+			);
+			armed = true;
+			await db
+				.update(universeIndexBackfill)
+				.set({ runAfter: sql`now() - interval '1 second'` })
+				.where(eq(universeIndexBackfill.universeId, world.id));
 			await entered.promise;
 			await queueA.stop();
+
+			expect(heldPageUrls, "A's held observation is the one with nothing missing").toContain(
+				entityLoreUrl(skipped.id)
+			);
 
 			expect(
 				rowWhenReleased?.status,
