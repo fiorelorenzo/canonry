@@ -62,6 +62,7 @@
 						{#if pin.via}
 							{pin.via.relationLabel}
 							{pin.via.entityName}
+							{#if pin.via.read}<span data-read-marker>&middot; {t.readRelation}</span>{/if}
 						{:else}
 							{pin.hopDistance === 0 ? t.declaredPlace : t.hopsFromPlace(pin.hopDistance)}
 						{/if}

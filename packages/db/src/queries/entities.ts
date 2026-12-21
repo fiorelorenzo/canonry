@@ -98,7 +98,11 @@ export interface CreateEntityInput {
  * namespaced the same way). Two entries both named "Aldric" is a name typed twice, not a race
  * worth a bare insert-and-catch. Bounded, so a universe that somehow holds ninety-eight of them
  * gets the last suffix and the unique index is what refuses it. */
-export async function uniqueEntitySlug(db: Db, universeId: string, name: string): Promise<string> {
+export async function uniqueEntitySlug(
+	db: Pick<Db, 'query'>,
+	universeId: string,
+	name: string
+): Promise<string> {
 	const base = slugifyEntityName(name);
 	let slug = base;
 	for (let suffix = 2; suffix < 100; suffix += 1) {

@@ -167,7 +167,10 @@
 	}
 
 	function pinReason(pin: DeckPin): string {
-		if (pin.via) return `${pin.via.relationLabel} ${pin.via.entityName}`;
+		if (pin.via) {
+			const edge = `${pin.via.relationLabel} ${pin.via.entityName}`;
+			return pin.via.read ? `${edge} \u00b7 ${tPinned.readRelation}` : edge;
+		}
 		return pin.hopDistance === 0 ? tPinned.declaredPlace : tPinned.hopsFromPlace(pin.hopDistance);
 	}
 

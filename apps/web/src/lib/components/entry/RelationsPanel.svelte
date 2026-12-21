@@ -26,6 +26,9 @@
 	 * LOR-1236 (guardrails 2 and 3): a row a rule worked out from other claims (`relation.derived`)
 	 * is marked "derived" in words and by a dashed shape, never by colour alone, has no "When"
 	 * (it holds where its premises do), and shows the chain behind it on demand.
+	 *
+	 * LOR-1299 (the same guardrails): a row read from an entry's text and asserted by nobody
+	 * (`relation.read`) is marked "read" the same way and shows its sentences on demand.
 	 */
 	let {
 		relations,
@@ -83,6 +86,15 @@
 								{t.entry.relations.derivedBadge}
 							</span>
 						{/if}
+						{#if relation.read}
+							<span
+								class="ml-1.5 inline-flex h-5 items-center rounded-full border border-dashed border-line-2 px-2 text-label text-ink-2"
+								data-read-marker
+								title={t.entry.relations.readNote}
+							>
+								{t.entry.relations.readBadge}
+							</span>
+						{/if}
 						{#if when}
 							<p class="mt-0.5 text-label text-muted">{when}</p>
 						{/if}
@@ -110,6 +122,28 @@
 						{locale}
 						label={`${relationWord} ${relation.other.name}`}
 					/>
+				{/if}
+				{#if relation.read}
+					<details class="mt-1" data-read-sources>
+						<summary
+							class="w-fit cursor-pointer text-label text-muted hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+							aria-label={t.entry.relations.readToggleFor(`${relationWord} ${relation.other.name}`)}
+						>
+							{t.entry.relations.readToggle}
+						</summary>
+						<ul
+							class="mt-1.5 space-y-1 border-l border-dashed border-line-2 pl-3 text-label text-muted"
+						>
+							{#each relation.read as sentence (`${sentence.entry.id} ${sentence.text}`)}
+								<li>
+									<InlineLink href={resolve(`w/${universeSlug}/e/${sentence.entry.slug}`)}>
+										{sentence.entry.name}
+									</InlineLink>:
+									<span class="italic">&ldquo;{sentence.text}&rdquo;</span>
+								</li>
+							{/each}
+						</ul>
+					</details>
 				{/if}
 				{#if canWrite && !relation.derived && editing === rowId}
 					<RelationIntervalForm

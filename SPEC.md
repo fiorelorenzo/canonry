@@ -164,7 +164,9 @@ source and a status.
   as the canon says". A session entry gets the next ordinal in its universe when it is
   created; the GM can change it, ordinals are unique per universe, and an ordinal moves
   to a free number and never across a number some claim's interval starts or ends at, so
-  no claim silently changes what it says (refused, never renumbered). An interval says from which session the canon says a thing, not when it
+  no claim silently changes what it says (refused, never renumbered). The one start that is
+  not a number somebody set, the one a reading took from its own session entry, follows that
+  session instead (LOR-1299). An interval says from which session the canon says a thing, not when it
   happened in the world: a flashback played in session 9 is read at ordinal 9 and
   carries its in-world date only as the label, and a constraint it trips is a flag
   the GM dismisses. This is the axis that "the world as it stood at session N" and
@@ -214,8 +216,9 @@ built on one quotes its sentence and offers "the reading is wrong". **Built (LOR
 reads its new sentences on the cheap model, at no credits. Code, not the model, locates each
 quoted sentence, resolves names against entries and their aliases, and files a `draft_entity`
 proposal for a name nothing goes by. An untouched sentence keeps its claims, a removed one
-takes them with it, and with generation off no model is called. Marking unread entries,
-the chips and drawing a read edge differently are _planned_.
+takes them with it, and with generation off no model is called. A claim nobody but a reading
+made is marked as read where it is shown. Marking unread entries and the chips are
+_planned_.
 
 **Predicate and its characteristics.** A predicate keeps a key, a label per locale and
 an inverse label, and adds characteristics the rules read: domain and range kinds

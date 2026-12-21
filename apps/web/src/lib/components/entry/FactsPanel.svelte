@@ -4,7 +4,13 @@
 	 * sense that it lives behind a collapsed section in the aside (B1 = C, and #284 turned
 	 * that column's tab strip into five sections); each individual fact is closed on top of
 	 * that, and opening one is what tells `EntryProse` which span to highlight in the body.
+	 *
+	 * LOR-1299 (guardrail 2): a fact the machine read from a sentence is marked "read"; one
+	 * somebody asserted or accepted is not. A fact read in another entry's text names that entry
+	 * beside its sentence.
 	 */
+	import { resolve } from '$app/paths';
+	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
 	import { stripMentionSyntax } from '#lib/markdown.ts';
@@ -17,14 +23,20 @@
 		spanEnd: number;
 		sourceExcerpt: string;
 		authorKind: AuthorKind;
+		/** The machine read it from a sentence. */
+		read: boolean;
+		/** The entry the sentence is in when it is not this one: the span does not index this body. */
+		sourceEntry: { name: string; slug: string } | null;
 	}
 
 	let {
 		facts,
 		activeFactId,
 		onToggle,
+		universeSlug,
 		locale
 	}: {
+		universeSlug: string;
 		facts: FactRow[];
 		activeFactId: string | null;
 		onToggle: (fact: FactRow) => void;
@@ -64,8 +76,24 @@
 				>
 					<span class="w-4 flex-none font-mono text-label text-muted">{i + 1}</span>
 					<span class="min-w-0 break-words text-ink-2">{stripMentionSyntax(fact.statement)}</span>
+					{#if fact.read}
+						<span
+							class="inline-flex h-5 shrink-0 items-center rounded-full border border-dashed border-line-2 px-2 text-label text-ink-2"
+							data-read-marker
+							title={t.entry.facts.readNote}
+						>
+							{t.entry.facts.readBadge}
+						</span>
+					{/if}
 				</button>
 				{#if activeFactId === fact.id}
+					{#if fact.sourceEntry}
+						<p class="mt-2 pl-6 text-label text-muted">
+							<InlineLink href={resolve(`w/${universeSlug}/e/${fact.sourceEntry.slug}`)}>
+								{fact.sourceEntry.name}
+							</InlineLink>
+						</p>
+					{/if}
 					<p class="mt-2 pl-6 text-label text-muted italic">
 						&ldquo;{stripMentionSyntax(fact.sourceExcerpt)}&rdquo;
 					</p>

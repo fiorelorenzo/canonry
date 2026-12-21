@@ -47,9 +47,10 @@ export interface CanonSaveJobInput {
  * entity created by an import accept means the accept path has to reach the worker, so that
  * exact guarantee cannot survive as written, and the replacement has to be as hard to get
  * wrong. This type is it: an accept route imports `scheduleEntityIndexJob` and this shape,
- * which has no `oldBody`, no `newBody` and no `triggerRevisionId`, so there is no diff for
- * it to name and therefore nothing for propagation or audit to run on. It cannot request
- * them, rather than being trusted not to.
+ * which has no `oldBody` and no `newBody`, so there is no diff for it to name and therefore
+ * nothing for propagation or audit to run on. It cannot request them, rather than being
+ * trusted not to. It may ask for the reading pass (`readRevisionId`), which reads the GM's own
+ * entry and proposes nothing from a diff.
  */
 export interface EntityIndexJobInput {
 	universeId: string;
@@ -61,6 +62,9 @@ export interface EntityIndexJobInput {
 	 * nullable in practice for new rows and because a job that is later reported in a UI
 	 * should read in the language of whoever caused it. */
 	locale: Locale;
+	/** LOR-1299: the entry's own saved revision, when this schedule should also read the entry
+	 * again: a draft the GM confirmed gave a name it mentions an entry. */
+	readRevisionId?: string;
 }
 
 export type EngineOutcome =
@@ -193,7 +197,7 @@ export async function scheduleEntityIndexJobRow(
 			userId: input.userId,
 			oldBody: '',
 			newBody: '',
-			triggerRevisionId: null,
+			triggerRevisionId: input.readRevisionId ?? null,
 			locale: input.locale,
 			runAfter
 		})
@@ -202,6 +206,7 @@ export async function scheduleEntityIndexJobRow(
 			targetWhere: sql`${canonSaveJob.status} = 'pending'`,
 			set: {
 				entityName: input.entityName,
+				triggerRevisionId: sql`coalesce(${canonSaveJob.triggerRevisionId}, excluded.trigger_revision_id)`,
 				locale: input.locale,
 				runAfter,
 				updatedAt: new Date()

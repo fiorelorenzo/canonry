@@ -578,6 +578,22 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 				spanEnd: aldric.body.length
 			}
 		]);
+
+		// The index-only schedule an accept makes reads again when it names a saved revision.
+		const again = testQueue({}, reader);
+		again.scheduleIndexOnly({
+			universeId: world.id,
+			entityId: aldric.id,
+			entityName: aldric.name,
+			userId: owner.id,
+			locale: 'en',
+			readRevisionId: saved!.id
+		});
+		await again.waitForIdle();
+		await again.stop();
+		const second = (await again.recentJobs()).filter((j) => j.entityId === aldric.id).at(-1);
+		expect(second?.reading).toMatchObject({ status: 'applied', added: 0 });
+		expect(second?.propagation.status).toBe('no-change');
 	});
 
 	it('does not run either engine, and spends nothing, when a universe has generation switched off (guardrail 4)', async () => {

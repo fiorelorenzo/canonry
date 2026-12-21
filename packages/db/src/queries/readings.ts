@@ -34,6 +34,23 @@ import { correctedTriples } from './reading-corrections.js';
 // an edge between two entries takes over the old row (with its interval and any revelation),
 // because a player sees no words of the sentence behind it, while a value claim shows them.
 
+/** Whether a proposal is a draft a reading filed: a new name, saved by the GM, with no plan. */
+export function isReadingDraft(row: {
+	kind: string;
+	trigger: string;
+	planId: string | null;
+}): boolean {
+	return row.kind === 'draft_entity' && row.trigger === 'save' && row.planId === null;
+}
+
+/** The entry a reading's draft was read in, from its evidence. */
+export function readingDraftSource(row: { evidence: unknown }): string | null {
+	const [first] = Array.isArray(row.evidence) ? row.evidence : [];
+	return typeof first === 'object' && first !== null && 'entityId' in first
+		? String(first.entityId)
+		: null;
+}
+
 /** md5 of a sentence's words, what `entry_reading` and a reading correction keep of it. */
 export function sentenceHash(sentence: string): string {
 	return createHash('md5').update(sentenceKey(sentence)).digest('hex');
@@ -52,7 +69,6 @@ export interface ReadingTarget {
 	kind: EntityKindKey;
 	body: string;
 	language: string | null;
-	sessionOrdinal: number | null;
 	/** The revision whose body is `body`: what a span written now indexes. */
 	revisionId: string;
 	read: { sentences: string[]; unresolved: UnresolvedName[]; version: number } | null;
@@ -68,8 +84,7 @@ export async function readingTarget(db: Db, entityId: string): Promise<ReadingTa
 			aliases: entity.aliases,
 			kind: entityKind.key,
 			body: entity.body,
-			language: entity.language,
-			sessionOrdinal: entity.sessionOrdinal
+			language: entity.language
 		})
 		.from(entity)
 		.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
@@ -195,7 +210,7 @@ export async function applyReading(db: Db, input: ApplyReadingInput): Promise<Ap
 		// The entry is locked against a save until this commits, and a save or a reading that got in
 		// first makes this one stale: the job of that save reads what it left.
 		const [current] = await tx
-			.select({ body: entity.body })
+			.select({ body: entity.body, sessionOrdinal: entity.sessionOrdinal })
 			.from(entity)
 			.where(eq(entity.id, entityId))
 			.for('no key update');
@@ -367,7 +382,7 @@ export async function applyReading(db: Db, input: ApplyReadingInput): Promise<Ap
 				continue;
 			}
 			// A session's own entry says what holds from that session on (design, "Claims").
-			const session = predicates.get(claimed.predicateId)?.temporal ? target.sessionOrdinal : null;
+			const session = predicates.get(claimed.predicateId)?.temporal ? current.sessionOrdinal : null;
 			inserts.push({
 				universeId,
 				subjectEntityId: claimed.subjectEntityId,

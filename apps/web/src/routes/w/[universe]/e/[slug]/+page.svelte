@@ -107,7 +107,9 @@
 	}
 
 	let highlightSpan = $derived<FactSpan | null>(
-		activeFact ? { start: activeFact.spanStart, end: activeFact.spanEnd } : null
+		activeFact && !activeFact.sourceEntry
+			? { start: activeFact.spanStart, end: activeFact.spanEnd }
+			: null
 	);
 
 	// #148: computed once so both the inline (`md`+) and the mobile-sheet copy of

@@ -32,7 +32,7 @@ export {
 	type BlockingClaim,
 	type SessionOrdinalRow
 } from './queries/sessions.js';
-export { relationsFor, type RelationView } from './queries/relations.js';
+export { relationsFor, type ReadSentence, type RelationView } from './queries/relations.js';
 export {
 	refreshDerivedClaims,
 	lockDerivation,
@@ -61,6 +61,8 @@ export {
 } from './queries/reading-corrections.js';
 export {
 	applyReading,
+	isReadingDraft,
+	readingDraftSource,
 	readingTarget,
 	readableNames,
 	readableSentences,

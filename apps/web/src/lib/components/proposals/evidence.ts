@@ -16,7 +16,7 @@
  */
 
 export type EvidenceReason =
-	| { kind: 'relation'; path: string[]; hops: number }
+	| { kind: 'relation'; path: string[]; hops: number; read?: boolean }
 	| { kind: 'mention'; direction: 'forward' | 'reverse'; matchedText: string }
 	| { kind: 'embedding' }
 	| { kind: 'instruction' }
@@ -42,6 +42,8 @@ interface RelationEvidenceShape {
 	kind: 'relation';
 	hops: number;
 	path: string[];
+	/** The path takes an edge that was read from an entry's text (LOR-1299). */
+	read?: boolean;
 }
 
 interface MentionEvidenceShape {
@@ -108,7 +110,12 @@ function viewForCandidateEvidence(evidence: CandidateEvidenceShape): EvidenceVie
 		case 'relation':
 			return {
 				quote: null,
-				reason: { kind: 'relation', path: evidence.path, hops: evidence.hops }
+				reason: {
+					kind: 'relation',
+					path: evidence.path,
+					hops: evidence.hops,
+					...(evidence.read ? { read: true } : {})
+				}
 			};
 		case 'mention':
 			return {

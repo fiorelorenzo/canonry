@@ -7,8 +7,13 @@ import {
 	and,
 	closeDb,
 	eq,
+	factsForEntity,
+	publicEntityBySlug,
 	rejectProposal,
+	relationsFor,
+	revealEntityLive,
 	saveEntityBody,
+	undoAcceptedProposal,
 	type Db
 } from '@canonry/db';
 import {
@@ -328,6 +333,124 @@ describe('readEntry (LOR-1299)', () => {
 		w.id['Bryn Oswald'] = bryn!.id;
 		await w.read('Iselde Wrenn', scripted(said));
 		expect((await w.claims()).map((c) => c.says)).toEqual(['Iselde Wrenn appointed Bryn Oswald']);
+	});
+
+	it('never writes over an entry the GM made while the draft waited: the draft stands for it, and its claim is read', async () => {
+		const w = await world(CAST);
+		const said = {
+			claims: [{ ...APPOINTS, object: 'Bryn Oswald' }],
+			names: [{ name: 'Bryn Oswald', kind: 'character' }]
+		};
+		await w.save('Iselde Wrenn', 'She appointed Bryn Oswald.');
+		await w.read('Iselde Wrenn', scripted(said));
+		const [draft] = await w.proposals();
+
+		// By hand, under another kind of name than the draft's slug would give.
+		const byHand = await insertEntity(db, w.universe.id, {
+			type: 'character',
+			name: 'Sergeant Oswald',
+			aliases: ['Bryn Oswald']
+		});
+		w.id['Sergeant Oswald'] = byHand.id;
+		await w.save('Sergeant Oswald', 'My own words about him.');
+		const revisionsBefore = await db
+			.select()
+			.from(revision)
+			.where(eq(revision.entityId, byHand.id));
+		const entries = () => db.select().from(entity).where(eq(entity.universeId, w.universe.id));
+		const before = (await entries()).length;
+
+		const accepted = await acceptProposal(db, {
+			proposalId: draft!.id,
+			decidedBy: w.universe.ownerUserId
+		});
+		expect(accepted).toMatchObject({
+			outcome: 'accepted',
+			targetEntityId: byHand.id,
+			appliedRevisionId: null
+		});
+		const [kept] = await db.select().from(entity).where(eq(entity.id, byHand.id));
+		expect(kept).toMatchObject({ name: 'Sergeant Oswald', body: 'My own words about him.' });
+		expect(await db.select().from(revision).where(eq(revision.entityId, byHand.id))).toHaveLength(
+			revisionsBefore.length
+		);
+		expect(await entries()).toHaveLength(before);
+
+		await w.read('Iselde Wrenn', scripted(said));
+		expect((await w.claims()).map((c) => c.says)).toEqual([
+			'Iselde Wrenn appointed Sergeant Oswald'
+		]);
+
+		// Undoing puts the proposal back and leaves the GM's entry where it is.
+		await undoAcceptedProposal(db, { proposalId: draft!.id });
+		expect(await entries()).toHaveLength(before);
+	});
+
+	it('marks a relation and a fact as read, and gives a player neither without a revelation', async () => {
+		const w = await world(CAST);
+		await w.save('Iselde Wrenn', 'She appointed Aldric Vane. Aldric Vane is dead.');
+		await w.read(
+			'Iselde Wrenn',
+			scripted({
+				claims: [
+					appointedAldric,
+					{ quote: 'is dead', subject: 'Aldric Vane', predicate: 'status', object: 'dead' }
+				]
+			})
+		);
+		expect(await w.claims()).toHaveLength(2);
+
+		const [row] = await relationsFor(db, w.id['Aldric Vane']!);
+		expect(row!.read).toEqual([
+			{
+				entry: expect.objectContaining({ name: 'Iselde Wrenn' }),
+				text: 'She appointed Aldric Vane.'
+			}
+		]);
+		expect(await factsForEntity(db, w.id['Aldric Vane']!)).toMatchObject([
+			{ statement: 'dead', read: true, sourceEntry: { name: 'Iselde Wrenn' } }
+		]);
+
+		// Both entries are revealed, neither claim is.
+		for (const name of ['Iselde Wrenn', 'Aldric Vane']) {
+			const [session] = await db
+				.select()
+				.from(entity)
+				.where(and(eq(entity.universeId, w.universe.id), eq(entity.name, 'Session 1')));
+			const sessionId =
+				session?.id ??
+				(await insertEntity(db, w.universe.id, { type: 'session', name: 'Session 1' })).id;
+			await revealEntityLive(db, {
+				universeId: w.universe.id,
+				entityId: w.id[name]!,
+				sessionEntityId: sessionId
+			});
+		}
+		const [aldric] = await db.select().from(entity).where(eq(entity.id, w.id['Aldric Vane']!));
+		const page = await publicEntityBySlug(db, w.universe.id, aldric!.slug);
+		expect(page).toMatchObject({ status: 'full', relations: [], facts: [] });
+
+		// The same edge asserted by the GM is theirs, and no longer marked.
+		const [read] = await db
+			.select()
+			.from(claim)
+			.where(
+				and(
+					eq(claim.universeId, w.universe.id),
+					eq(claim.subjectEntityId, row!.other.id),
+					eq(claim.objectEntityId, w.id['Aldric Vane']!)
+				)
+			);
+		await db.insert(claim).values({
+			universeId: w.universe.id,
+			subjectEntityId: read!.subjectEntityId,
+			predicateId: read!.predicateId,
+			objectEntityId: read!.objectEntityId,
+			sourceKind: 'gm',
+			authorKind: 'human'
+		});
+		const [both] = await relationsFor(db, w.id['Aldric Vane']!);
+		expect(both!.read).toBeNull();
 	});
 
 	it('does not ask again for a name the GM turned down, and keeps a secret\u2019s fence on the draft', async () => {

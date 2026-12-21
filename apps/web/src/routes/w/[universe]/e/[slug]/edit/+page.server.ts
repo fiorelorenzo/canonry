@@ -250,6 +250,7 @@ export const actions: Actions = {
 					ordinalBlockers: err.claims.map((c) => ({
 						id: c.id,
 						predicate: m.relationTypeLabel(c.predicateKey)?.label ?? c.predicateLabel,
+						read: c.read,
 						subject: c.subject,
 						object: c.object,
 						text: c.text,

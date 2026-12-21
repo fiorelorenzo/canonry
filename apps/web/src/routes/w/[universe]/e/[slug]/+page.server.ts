@@ -85,6 +85,11 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		spanStart: f.spanStart,
 		spanEnd: f.spanEnd,
 		authorKind: f.authorKind,
+		read: f.read,
+		sourceEntry:
+			f.sourceEntry.id === current.id
+				? null
+				: { name: f.sourceEntry.name, slug: f.sourceEntry.slug },
 		// A quoted excerpt is read as prose, not rendered as markdown, so `[[Name]]` reduces
 		// to `Name` here; the stored span itself (used for the in-body highlight) is untouched.
 		sourceExcerpt: stripMentionSyntax(f.sourceExcerpt)

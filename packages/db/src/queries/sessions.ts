@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
+import { and, asc, between, eq, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '../client.js';
 import { claim } from '../schema/claim.js';
@@ -6,7 +6,9 @@ import { isSessionOrdinal } from '../schema/claim-interval.js';
 import { entity } from '../schema/entity.js';
 import { revelation } from '../schema/players.js';
 import { relationType } from '../schema/relation.js';
+import { revision } from '../schema/revision.js';
 import { sessionContext } from '../schema/table.js';
+import { lockDerivation, refreshDerivedClaims } from './derived-claims.js';
 import { entityKindIsUnder } from './entity-kinds.js';
 
 // LOR-1234 (decisions B18 to B22): the session ordinal, the time axis of a claim. A session
@@ -140,6 +142,8 @@ export interface BlockingClaim {
 	object: { slug: string; name: string } | null;
 	/** The value of a claim whose object is a value, as text. */
 	text: string | null;
+	/** LOR-1299: read from an entry's text, so it is shown as read (guardrail 2). */
+	read: boolean;
 	validFrom: number | null;
 	validTo: number | null;
 	validLabel: string | null;
@@ -166,11 +170,6 @@ export class SessionOrdinalClaimBoundsError extends Error {
 	}
 }
 
-function pgCause(err: unknown): { code?: string; constraint_name?: string } {
-	const cause = err instanceof Error ? err.cause : err;
-	return typeof cause === 'object' && cause !== null ? cause : {};
-}
-
 const blockingSubject = alias(entity, 'blocking_subject');
 const blockingObject = alias(entity, 'blocking_object');
 
@@ -179,7 +178,7 @@ const blockingObject = alias(entity, 'blocking_object');
  * number is the session, and a bound on the number it lands on becomes it). Their count, and
  * the first of them with what they say. */
 export async function claimsWithBoundsBetween(
-	db: Db,
+	db: Pick<Db, 'select'>,
 	universeId: string,
 	low: number,
 	high: number
@@ -209,6 +208,7 @@ export async function claimsWithBoundsBetween(
 				objectSlug: blockingObject.slug,
 				objectName: blockingObject.name,
 				literal: claim.objectLiteral,
+				sourceKind: claim.sourceKind,
 				validFrom: claim.validFrom,
 				validTo: claim.validTo,
 				validLabel: claim.validLabel
@@ -233,6 +233,7 @@ export async function claimsWithBoundsBetween(
 					? { slug: row.objectSlug, name: row.objectName }
 					: null,
 			text: row.literal === null ? null : String(row.literal.value),
+			read: row.sourceKind === 'reading',
 			validFrom: row.validFrom,
 			validTo: row.validTo,
 			validLabel: row.validLabel
@@ -243,77 +244,107 @@ export async function claimsWithBoundsBetween(
 /** Gives a session another ordinal (decision B20). It must be free, and the move must not take
  * the session across a number an active claim's interval ends or starts at: such a claim
  * would hold at other sessions than it did, which is a change of meaning nobody asked for, so
- * it is refused and says how many claims stand in the way, and the claims are not carried
- * along. Moving a session where no claim looks is always allowed. Setting the number it
- * already has is a no-op. */
+ * it is refused and says how many claims stand in the way, and those are not carried along.
+ *
+ * One bound is not a number somebody set (LOR-1299): a reading of a session's own entry starts at
+ * that session because it was read there, so it follows its session. Those bounds are lifted for
+ * the move and put back at each session's own number, in the same transaction, under the
+ * derivation lock and then the ordinal lock. Every other bound, a `validTo` on the same claim
+ * included, still stands in the way.
+ *
+ * Moving a session where no claim looks is always allowed. Setting the number it already has is a
+ * no-op. */
 export async function setSessionOrdinal(
 	db: Db,
 	input: { universeId: string; entityId: string; ordinal: number }
 ): Promise<SessionOrdinalRow> {
-	if (!isSessionOrdinal(input.ordinal)) throw new SessionOrdinalInvalidError(input.ordinal);
-	const [current] = await db
-		.select({
-			id: entity.id,
-			slug: entity.slug,
-			name: entity.name,
-			ordinal: entity.sessionOrdinal
-		})
-		.from(entity)
-		.where(
-			and(
-				eq(entity.id, input.entityId),
-				eq(entity.universeId, input.universeId),
-				entityKindIsUnder(entity.kindId, 'session')
+	const { universeId, entityId, ordinal } = input;
+	if (!isSessionOrdinal(ordinal)) throw new SessionOrdinalInvalidError(ordinal);
+	return db.transaction(async (tx) => {
+		await lockDerivation(tx, universeId);
+		// The lock `entity_session_ordinal_trigger` takes, held from here so the number read now and
+		// the one found free stay that way.
+		await tx.execute(
+			sql`select pg_advisory_xact_lock(hashtextextended(${'canonry:session-ordinal:' + universeId}::text, 0))`
+		);
+		const [current] = await tx
+			.select({
+				id: entity.id,
+				slug: entity.slug,
+				name: entity.name,
+				ordinal: entity.sessionOrdinal
+			})
+			.from(entity)
+			.where(
+				and(
+					eq(entity.id, entityId),
+					eq(entity.universeId, universeId),
+					entityKindIsUnder(entity.kindId, 'session')
+				)
 			)
-		)
-		.limit(1);
-	if (!current || current.ordinal === null) {
-		throw new SessionNotFoundError(input.universeId, input.entityId);
-	}
-	const row = { id: current.id, slug: current.slug, name: current.name };
-	if (current.ordinal === input.ordinal) return { ...row, ordinal: input.ordinal };
-	const previous = current.ordinal;
-	const holderOf = async () => {
-		const [holder] = await db
+			.limit(1);
+		if (!current || current.ordinal === null) {
+			throw new SessionNotFoundError(universeId, entityId);
+		}
+		const row = { id: current.id, slug: current.slug, name: current.name };
+		if (current.ordinal === ordinal) return { ...row, ordinal };
+		const [holder] = await tx
 			.select({ id: entity.id, slug: entity.slug, name: entity.name })
 			.from(entity)
-			.where(and(eq(entity.universeId, input.universeId), eq(entity.sessionOrdinal, input.ordinal)))
+			.where(and(eq(entity.universeId, universeId), eq(entity.sessionOrdinal, ordinal)))
 			.limit(1);
-		return holder;
-	};
-	// A taken number is the plainer answer, and the database would name the claims first
-	// when the number is taken and also crosses a bound.
-	const holder = await holderOf();
-	if (holder) throw new SessionOrdinalTakenError(input.ordinal, holder);
-	try {
-		await db
-			.update(entity)
-			.set({ sessionOrdinal: input.ordinal })
-			.where(and(eq(entity.id, input.entityId), eq(entity.universeId, input.universeId)));
-	} catch (err) {
-		const cause = pgCause(err);
-		// Lost a race for the number between the read above and the write.
-		if (cause.code === '23505' && cause.constraint_name === 'entity_universe_session_ordinal_key') {
-			const raced = await holderOf();
-			if (raced) throw new SessionOrdinalTakenError(input.ordinal, raced);
-		}
-		if (cause.code === '23514' && cause.constraint_name === 'entity_session_ordinal_claim_bounds') {
-			const blocking = await claimsWithBoundsBetween(
-				db,
-				input.universeId,
-				Math.min(previous, input.ordinal),
-				Math.max(previous, input.ordinal)
+		if (holder) throw new SessionOrdinalTakenError(ordinal, holder);
+		const low = Math.min(current.ordinal, ordinal);
+		const high = Math.max(current.ordinal, ordinal);
+
+		const following = await tx
+			.select({
+				id: claim.id,
+				subjectId: claim.subjectEntityId,
+				objectId: claim.objectEntityId
+			})
+			.from(claim)
+			.innerJoin(revision, eq(revision.id, claim.sourceRevisionId))
+			.innerJoin(entity, eq(entity.id, revision.entityId))
+			.where(
+				and(
+					eq(claim.universeId, universeId),
+					eq(claim.status, 'active'),
+					eq(claim.sourceKind, 'reading'),
+					eq(claim.validFrom, entity.sessionOrdinal),
+					between(claim.validFrom, low, high)
+				)
 			);
+		const followingIds = following.map((c) => c.id);
+		if (followingIds.length > 0) {
+			await tx.update(claim).set({ validFrom: null }).where(inArray(claim.id, followingIds));
+		}
+		const blocking = await claimsWithBoundsBetween(tx, universeId, low, high);
+		if (blocking.count > 0) {
+			// Rolls the lifted bounds back with it.
 			throw new SessionOrdinalClaimBoundsError(
-				previous,
-				input.ordinal,
+				current.ordinal,
+				ordinal,
 				blocking.count,
 				blocking.claims
 			);
 		}
-		throw err;
-	}
-	return { ...row, ordinal: input.ordinal };
+		await tx.update(entity).set({ sessionOrdinal: ordinal }).where(eq(entity.id, entityId));
+		if (followingIds.length > 0) {
+			await tx.execute(sql`
+				update ${claim} set valid_from = e.session_ordinal, updated_at = now()
+				from ${revision} r join ${entity} e on e.id = r.entity_id
+				where r.id = ${claim.sourceRevisionId} and ${inArray(claim.id, followingIds)}
+			`);
+			// The bounds moved, so what stands on these claims and what they disagree with is redone.
+			await refreshDerivedClaims(tx, universeId, {
+				entityIds: following.flatMap((c) =>
+					c.objectId === null ? [c.subjectId] : [c.subjectId, c.objectId]
+				)
+			});
+		}
+		return { ...row, ordinal };
+	});
 }
 
 /** The sessions of `universeId` among `ordinals` that exist: what an interval's ends are

@@ -984,6 +984,11 @@ export interface Messages {
 			 * derived in words and by shape, not by colour, and shows the chain behind it. */
 			derivedBadge: string;
 			derivedNote: string;
+			/** LOR-1299: a row read from an entry's text. */
+			readBadge: string;
+			readNote: string;
+			readToggle: string;
+			readToggleFor: (relation: string) => string;
 			chainToggle: string;
 			/** The accessible name of the chain control of one derived row. */
 			chainToggleFor: (relation: string) => string;
@@ -998,6 +1003,8 @@ export interface Messages {
 		facts: {
 			empty: string;
 			explanation: string;
+			readBadge: string;
+			readNote: string;
 		};
 		history: {
 			empty: string;
@@ -1521,6 +1528,8 @@ export interface Messages {
 			instructionOnly: string;
 			close: string;
 			reasonRelation: (path: string, hops: number) => string;
+			/** Added to `reasonRelation` when the path takes an edge read from the text. */
+			reasonRelationRead: string;
 			reasonMention: (direction: 'forward' | 'reverse', matchedText: string) => string;
 			reasonEmbedding: string;
 			reasonInstruction: string;
@@ -1913,6 +1922,8 @@ export interface Messages {
 			declaredPlace: string;
 			hopsFromPlace: (hops: number) => string;
 			pendingProposal: string;
+			/** After a pin's edge when it was read from an entry's text (LOR-1299). */
+			readRelation: string;
 			warmBriefAt: (relativeTime: string) => string;
 			staleSince: (relativeTime: string) => string;
 			notWarmedThisSession: string;
@@ -2276,6 +2287,8 @@ export interface Messages {
 				/** Guardrail 2: an accepted-from-the-copilot event stays marked as one after
 				 * the fact, so the feed cannot flatten the two authors into "changed". */
 				authorAi: string;
+				/** LOR-1299: beside a relation in the feed that was read from an entry's text. */
+				readFromText: string;
 				browseEntries: string;
 			};
 			entries: {

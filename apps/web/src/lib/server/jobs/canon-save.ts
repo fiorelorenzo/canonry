@@ -92,8 +92,12 @@ import {
 	entityIndexCandidatesForUniverse,
 	entityIndexTargetById,
 	entityIndexTargetByRevisionId,
+	isReadingDraft,
 	propagationCapForUniverse,
-	type Db
+	readingDraftSource,
+	readingTarget,
+	type Db,
+	type ProposalRow
 } from '@canonry/db';
 import { db } from '#lib/server/db.ts';
 import { identityGateway, modelFactory, vectorClient } from '#lib/server/copilot.ts';
@@ -251,10 +255,11 @@ async function runAuditEngine(input: EngineRunInput): Promise<EngineOutcome> {
 	}
 }
 
-/** LOR-1299: reads the entry's unread sentences into claims. Only for a job a human save
- * scheduled (`triggerRevisionId`): an accept, an import or a backfill is not the GM writing. It
- * reads the entry as it is when it runs, not the row's bodies, so a later save makes this one
- * `stale` rather than wrong. */
+/** LOR-1299: reads the entry's unread sentences into claims. Only for a job that names a saved
+ * revision (`triggerRevisionId`): a human save, or the re-read of an entry after the GM confirmed
+ * a name it mentions. An accept's own index job, an import and a backfill name none. It reads the
+ * entry as it is when it runs, not the row's bodies, so a later save makes this one `stale`
+ * rather than wrong. */
 async function runReadingEngine(input: EngineRunInput): Promise<ReadingOutcome> {
 	if (input.triggerRevisionId === null) return { status: 'no-change' };
 	try {
@@ -1182,13 +1187,14 @@ export function scheduleEntityIndexJob(input: EntityIndexJobInput): void {
 
 /**
  * The accept sites' one line: schedule the index job for whatever entity this accepted
- * proposal wrote, or do nothing when it wrote none.
+ * proposal wrote, and, for a confirmed draft a reading filed, a re-read of the entry that named
+ * it, which is what turns that sentence into its claim (LOR-1299).
  *
  * Every route that accepts a proposal calls this after the accept has committed, the same
- * ordering rule the editor's save follows for `scheduleCanonSaveJob`. Typed on the one field
- * it reads rather than on `ProposalRow`, because `appliedRevisionId` is the whole question: it
- * is null for a relation accept and for a relation-type vocabulary accept, neither of which
- * writes an entity, and it names the revision that created or rewrote one otherwise.
+ * ordering rule the editor's save follows for `scheduleCanonSaveJob`. `appliedRevisionId` is
+ * null for a relation accept, for a relation-type vocabulary accept and for a reading's draft
+ * that landed on an entry already there, none of which writes an entity, and it names the
+ * revision that created or rewrote one otherwise.
  * `acceptProposal` creates a `create` proposal's entity inside its own transaction without
  * writing the id back onto the proposal row, so the revision is the only link to it.
  *
@@ -1200,18 +1206,31 @@ export function scheduleEntityIndexJob(input: EntityIndexJobInput): void {
  */
 export async function scheduleIndexAfterAccept(
 	conn: Db,
-	accepted: { appliedRevisionId: string | null },
+	accepted: ProposalRow,
 	actor: { userId: string; locale: Locale }
 ): Promise<void> {
-	if (!accepted.appliedRevisionId) return;
-	const target = await entityIndexTargetByRevisionId(conn, accepted.appliedRevisionId);
-	if (!target) return;
+	if (accepted.appliedRevisionId) {
+		const target = await entityIndexTargetByRevisionId(conn, accepted.appliedRevisionId);
+		if (target) {
+			scheduleEntityIndexJob({
+				universeId: target.universeId,
+				entityId: target.id,
+				entityName: target.name,
+				userId: actor.userId,
+				locale: actor.locale
+			});
+		}
+	}
+	const sourceId = isReadingDraft(accepted) ? readingDraftSource(accepted) : null;
+	const source = sourceId ? await readingTarget(conn, sourceId) : null;
+	if (!source) return;
 	scheduleEntityIndexJob({
-		universeId: target.universeId,
-		entityId: target.id,
-		entityName: target.name,
+		universeId: source.universeId,
+		entityId: source.entityId,
+		entityName: source.entityName,
 		userId: actor.userId,
-		locale: actor.locale
+		locale: actor.locale,
+		readRevisionId: source.revisionId
 	});
 }
 

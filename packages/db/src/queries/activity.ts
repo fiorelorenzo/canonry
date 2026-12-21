@@ -49,6 +49,8 @@ export interface RelationActivity {
 	fromName: string;
 	fromSlug: string;
 	toName: string;
+	/** LOR-1299: read from an entry's text rather than asserted or accepted (guardrail 2). */
+	read: boolean;
 }
 
 export interface WorkActivity {
@@ -92,7 +94,8 @@ export async function recentActivity(
 			label,
 			fromName: entity.name,
 			fromSlug: entity.slug,
-			toName: toEntityAlias.name
+			toName: toEntityAlias.name,
+			read: sql<boolean>`${claim.sourceKind} = 'reading'`
 		})
 		.from(claim)
 		.innerJoin(relationType, eq(relationType.id, claim.predicateId))
