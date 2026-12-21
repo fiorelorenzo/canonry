@@ -661,6 +661,79 @@ describe('the /mcp endpoint (LOR-1315)', () => {
 			expect(rows.every((row) => row.outcome === 'ok')).toBe(true);
 		}, 60_000);
 
+		it.each(['auto', 'legacy'] as const)(
+			'counts and records calls the SDK rejects itself, and limits them like any other (%s)',
+			async (mode) => {
+				const who = await gm();
+				const client = await clientFor(
+					await connect(who, { universes: [who.first.id], scopes: ['canon:read'] }),
+					endpoint(tight),
+					mode
+				);
+				const invalid = await client.callTool({ name: 'get_entry', arguments: { entry: 7 } });
+				expect(invalid.isError).toBe(true);
+				expect(text(invalid)).toContain('Invalid arguments for tool get_entry');
+				// A tool the connection was not granted, and a name Canonry does not have.
+				for (const name of ['propose_entry', CANON_SECRET]) {
+					await expect(client.callTool({ name, arguments: {} })).rejects.toThrow();
+				}
+
+				const limited = await client.callTool({ name: 'get_entry', arguments: { entry: 7 } });
+				expect(limited.isError).toBe(true);
+				expect(text(limited)).toMatch(/Wait \d+ seconds/);
+
+				expect(
+					(await usage(who.userId)).map((row) => [row.tool, row.outcome, row.errorCode])
+				).toEqual([
+					['get_entry', 'tool_error', 'invalid_input'],
+					['propose_entry', 'refused', 'unknown_tool'],
+					['unknown', 'refused', 'unknown_tool']
+				]);
+			}
+		);
+
+		it('holds a burst of invalid calls to the budget, whatever shape the arguments are', async () => {
+			const who = await gm();
+			const token = await connect(who, { universes: [who.first.id], scopes: ['canon:read'] });
+			const serve = endpoint({ windowSeconds: 60, callsPerWindow: 5, proposalsPerWindow: 5 });
+			// Arguments that are not an object never get as far as the tool's schema.
+			const call = (id: number) =>
+				serve(
+					new Request(RESOURCE, {
+						method: 'POST',
+						headers: {
+							'content-type': 'application/json',
+							accept: 'application/json, text/event-stream',
+							authorization: `Bearer ${token}`
+						},
+						body: JSON.stringify({
+							jsonrpc: '2.0',
+							id,
+							method: 'tools/call',
+							params: { name: 'list_entries', arguments: 'all of them' }
+						})
+					})
+				).then((response) => response.text());
+			const answers = await Promise.all(Array.from({ length: 20 }, (_, i) => call(i)));
+			expect(answers.filter((answer) => /Wait \d+ seconds/.test(answer))).toHaveLength(15);
+			const rows = await usage(who.userId);
+			expect(rows.map((row) => row.outcome)).toEqual(Array.from({ length: 5 }, () => 'tool_error'));
+		});
+
+		it('refuses a batch that holds a tool call, so none runs uncounted', async () => {
+			const who = await gm();
+			const token = await connect(who, { universes: [who.first.id], scopes: ['canon:read'] });
+			const response = await post(
+				token,
+				{},
+				JSON.stringify([
+					{ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'list_entries' } }
+				])
+			);
+			expect(response.status).toBe(400);
+			expect(await usage(who.userId)).toEqual([]);
+		});
+
 		it('counts calls that are still running, so a burst of reads is held to the budget too', async () => {
 			const who = await gm();
 			const client = await clientFor(
