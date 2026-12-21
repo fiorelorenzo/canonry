@@ -87,6 +87,13 @@
 	import { getKindCatalogue } from '#lib/kinds-context.ts';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import XIcon from '@lucide/svelte/icons/x';
+	import LoremasterFace from '#lib/components/loremaster/LoremasterFace.svelte';
+	import { askSignals, presenceOf } from '#lib/components/loremaster/face.ts';
+	import { pageSignals } from '#lib/components/loremaster/page-signals.ts';
+	import {
+		loremasterSignals,
+		refreshLoremaster
+	} from '#lib/components/loremaster/signals.svelte.ts';
 	import InfoIcon from '@lucide/svelte/icons/info';
 	import CommandPalette from '#lib/components/palette/CommandPalette.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -216,6 +223,38 @@
 			? { kind: 'entry', name: pageEntity.name, entityType: pageEntity.type }
 			: { kind: 'world', name: universeName }
 	);
+
+	/** LOR-1591: the face in the launcher and in the panel's header. Only this surface knows
+	 * the GM is typing; the rest is what every page of the universe knows. */
+	const presence = $derived(
+		presenceOf(
+			{
+				...pageSignals(page.data, loremasterSignals.counts),
+				work: loremasterSignals.running > 0 ? 'drafting' : null,
+				...askSignals(quickAskState.turns.at(-1)),
+				accepted: loremasterSignals.accepted,
+				listening: quickAskState.open && composerQuestion.trim().length > 0
+			},
+			messages(locale).loremaster
+		)
+	);
+
+	/** A save's plan runs in the background with no request of the page's waiting on it, so
+	 * while one is running the counts are read again until it ends. Fresh load data replaces
+	 * whatever was read before it. */
+	const loadedLoremaster = $derived(
+		page.data.loremaster as { savePlanRunning: boolean } | undefined
+	);
+	$effect(() => {
+		loremasterSignals.counts = null;
+		if (!loadedLoremaster?.savePlanRunning) return;
+		const slug = universeSlug;
+		const timer = setInterval(async () => {
+			const counts = await refreshLoremaster(slug);
+			if (counts && !counts.savePlanRunning) clearInterval(timer);
+		}, 2000);
+		return () => clearInterval(timer);
+	});
 
 	/** R6: three deterministic chips, picked from the route and the entity type, never
 	 * from a model. Hidden once `quickAskState.turns` has anything in it. */
@@ -377,6 +416,8 @@
 		// (`keep()`'s own guard) against a turn with nothing to keep, exactly as the old
 		// manual button was.
 		const settled = liveTurn();
+		// A turn that drafted a proposal changed what waits, and no page load says so.
+		if (settled && settled.proposals.length > 0) void refreshLoremaster(universeSlug);
 		if (settled) keepPromises.set(turnId, keep(settled, askedDetailLevel));
 	}
 
@@ -506,8 +547,7 @@
 		aria-label={t.name}
 	>
 		<div class="flex items-center gap-2 border-b border-line px-3 py-2">
-			<span aria-hidden="true" class="text-lore">✦</span>
-			<b class="text-body text-ink">{t.name}</b>
+			<LoremasterFace face={presence.face} sentence={presence.sentence} name={t.name} announce />
 			<!-- Issue #797 (round twenty-one): T10's standing disclosure line becomes this
 			     info button, opening a popover carrying the same text - guardrail 5 stays
 			     satisfied (the full text is one click away, never gone) and the panel gets a
@@ -834,7 +874,8 @@
 		onclick={open}
 		aria-expanded={false}
 		aria-label={t.openLabel}
-		class="fixed bottom-6 left-1/2 z-30 hidden w-[calc(var(--container-measure)+1.5rem)] -translate-x-1/2 flex-col items-stretch gap-0.5 rounded-xl bg-panel px-4 py-2.5 text-left float-edge hover:bg-panel-2 focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none md:flex"
+		aria-describedby="quick-ask-launcher-state"
+		class="fixed bottom-6 left-1/2 z-30 hidden w-[calc(var(--container-measure)+1.5rem)] -translate-x-1/2 items-center gap-3 rounded-xl bg-panel px-4 py-2.5 text-left float-edge hover:bg-panel-2 focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none md:flex"
 		use:measureDockElement={(h) => {
 			// A zero here is either the `md` breakpoint hiding this launcher or its own
 			// teardown as the panel opens; neither is a reason to forget what the band was,
@@ -845,12 +886,17 @@
 			shellLayoutState.dockHeight = h;
 		}}
 	>
-		<span class="flex items-center gap-2">
-			<span aria-hidden="true" class="size-1.5 rounded-full bg-lore"></span>
-			<span class="text-body font-semibold text-ink">{t.name}</span>
-			<span class="ml-auto font-mono text-meta text-muted">{formatShortcut(askShortcut)}</span>
-		</span>
-		<span class="text-meta text-ink-2">{t.launcherHint}</span>
+		<LoremasterFace
+			face={presence.face}
+			sentence={presence.face === 'idle'
+				? `${presence.sentence} ${t.launcherHint}`
+				: presence.sentence}
+			name={t.name}
+			size={32}
+			sentenceId="quick-ask-launcher-state"
+			class="flex-1"
+		/>
+		<span class="self-start font-mono text-meta text-muted">{formatShortcut(askShortcut)}</span>
 	</button>
 {/if}
 
@@ -859,8 +905,8 @@
 	 * own reduced-motion rule already stops outright for `.animate-spin`/`.animate-ping`/
 	 * `.animate-bounce` - `animate-pulse` sits outside that shared list today because
 	 * nothing used it as a "the reader is being made to wait" signal before this cursor,
-	 * so nothing needed it stopped. `ModelRunning.svelte`'s own spinner is the precedent
-	 * for scoping a stop rule to the one component that needs it rather than widening the
+	 * so nothing needed it stopped. The stop rule is scoped to
+	 * the one component that needs it rather than widening the
 	 * shared list for every future `animate-pulse` caller, some of which may not represent
 	 * a wait at all. The bar becomes static, which is correct: something still has to say
 	 * the answer is unfinished once it stops pulsing. */

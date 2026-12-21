@@ -48,6 +48,7 @@
 	 */
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
+	import LoremasterFace from '#lib/components/loremaster/LoremasterFace.svelte';
 	import { AcceptMark } from '#lib/components/ui/accept-mark/index.ts';
 	import { messages } from '#lib/i18n/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -554,8 +555,12 @@
 					<!-- Round eleven P2 (#344), and guardrail 4 more than P2: the copilot's hue is
 					     the last thing that should announce that the copilot is off. This notice is
 					     the theme's own panel and line. -->
-					<p class="mt-3 rounded-md border border-line bg-panel-2 px-3 py-2 text-meta text-ink-2">
-						{t.aiToggle.offNotice(data.current.name)}
+					<p class="mt-3 rounded-md border border-line bg-panel-2 px-3 py-2">
+						<LoremasterFace
+							face="asleep"
+							sentence={t.aiToggle.offNotice(data.current.name)}
+							size={36}
+						/>
 					</p>
 				{/if}
 			</div>

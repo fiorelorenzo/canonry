@@ -24,6 +24,7 @@
 	 * users reach the same three keystrokes without a single Tab.
 	 */
 	import { untrack } from 'svelte';
+	import { noteAccept, refreshLoremaster } from '#lib/components/loremaster/signals.svelte.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { KeyHint, type KeyHintPair } from '#lib/components/ui/key-hint/index.ts';
 	import ProposalDiffCard, { type DiffCandidateView } from './ProposalDiffCard.svelte';
@@ -125,6 +126,8 @@
 			if (item) item.outcome = action === 'undo' ? 'pending' : `${action}ed`;
 			rejectChipsFor = action === 'reject' ? target.id : null;
 			if (action !== 'undo') currentId = nextPendingAfter(target.id);
+			if (action === 'accept') noteAccept(universeSlug);
+			else void refreshLoremaster(universeSlug);
 			onDecided?.(action);
 		} catch (err) {
 			failure = err instanceof InlineReviewError ? err.message : String(err);

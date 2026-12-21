@@ -1,0 +1,144 @@
+import { render } from 'svelte/server';
+import { describe, expect, it } from 'vitest';
+import { messages } from '#lib/i18n/index.ts';
+import LoremasterFace from './LoremasterFace.svelte';
+import {
+	askSignals,
+	FACE_STATES,
+	faceStateOf,
+	holdFace,
+	MIN_HOLD_MS,
+	presenceOf,
+	type FaceState
+} from './face.ts';
+import { pageSignals } from './page-signals.ts';
+
+const turn = { asking: false, answer: '', askError: null, proposalFailures: [] };
+
+describe('faceStateOf', () => {
+	it('follows one Ask turn: reading, drafting, then what waits', () => {
+		const at = (t: typeof turn, pending = 0) => faceStateOf({ ...askSignals(t), pending });
+		expect(at({ ...turn, asking: true })).toBe('reading');
+		expect(at({ ...turn, asking: true, answer: 'The Watch' })).toBe('drafting');
+		expect(at({ ...turn, answer: 'The Watch.' })).toBe('idle');
+		expect(at({ ...turn, answer: 'The Watch.' }, 2)).toBe('waiting');
+	});
+
+	it('is sorry after a turn that errored or lost its draft', () => {
+		const lost = { ...turn, proposalFailures: [{}] };
+		expect(faceStateOf({ ...askSignals({ ...turn, askError: 'no' }), pending: 3 })).toBe('sorry');
+		expect(faceStateOf(askSignals(lost))).toBe('sorry');
+	});
+
+	it('lets an accept and the GM typing come before an older failure', () => {
+		expect(faceStateOf({ failed: true, accepted: true })).toBe('done');
+		expect(faceStateOf({ failed: true, listening: true })).toBe('listening');
+	});
+
+	it('sleeps with generation off, whatever else is true', () => {
+		const busy = { work: 'drafting', table: true, accepted: true, pending: 4 } as const;
+		expect(faceStateOf({ ...busy, aiOff: true })).toBe('asleep');
+	});
+
+	it('wears the table face at the table', () => {
+		expect(faceStateOf({ table: true, pending: 4 })).toBe('table');
+	});
+
+	it('says which thing it is reading', () => {
+		const t = messages('en').loremaster;
+		expect(presenceOf({ savePlan: true, pending: 1 }, t)).toEqual({
+			face: 'reading',
+			sentence: t.readingSave
+		});
+		expect(presenceOf({ work: 'reading' }, t).sentence).toBe(t.reading);
+	});
+
+	it('counts what waits, in both languages', () => {
+		for (const locale of ['en', 'it'] as const) {
+			expect(presenceOf({ pending: 7 }, messages(locale).loremaster).sentence).toContain('7');
+		}
+	});
+});
+
+describe('pageSignals', () => {
+	const data = {
+		loremaster: { aiEnabled: true, savePlanRunning: true },
+		navCounts: { proposals: 1 }
+	};
+
+	it('takes the counts read since the page loaded over the loaded ones', () => {
+		expect(pageSignals(data, { savePlanRunning: false, pending: 5 })).toEqual({
+			aiOff: false,
+			savePlan: false,
+			pending: 5
+		});
+		expect(pageSignals(data, null)).toEqual({ aiOff: false, savePlan: true, pending: 1 });
+	});
+
+	it('calls AI off only when the world says so', () => {
+		expect(pageSignals({}, null).aiOff).toBe(false);
+		expect(
+			pageSignals({ loremaster: { aiEnabled: false, savePlanRunning: false } }, null).aiOff
+		).toBe(true);
+	});
+});
+
+describe('holdFace', () => {
+	const held = { value: { face: 'reading' as FaceState, sentence: 'a' }, since: 1000 };
+
+	it('keeps a face until it has had its minimum time, and says when to ask again', () => {
+		const next = { face: 'drafting' as FaceState, sentence: 'b' };
+		expect(holdFace(held, next, 1100)).toEqual({ held, retryIn: MIN_HOLD_MS - 100 });
+		expect(holdFace(held, next, 1000 + MIN_HOLD_MS)).toEqual({
+			held: { value: next, since: 1000 + MIN_HOLD_MS },
+			retryIn: null
+		});
+	});
+
+	it('updates the sentence of the same face at once without restarting its time', () => {
+		const next = { face: 'reading' as FaceState, sentence: 'b' };
+		expect(holdFace(held, next, 1001)).toEqual({
+			held: { value: next, since: 1000 },
+			retryIn: null
+		});
+	});
+});
+
+describe('LoremasterFace', () => {
+	const draw = (face: FaceState, size: number) =>
+		render(LoremasterFace, { props: { face, size, sentence: `is ${face}` } }).body;
+
+	it('hides the drawing and says the state beside it, in both cuts', () => {
+		for (const face of FACE_STATES) {
+			for (const size of [28, 96]) {
+				const body = draw(face, size);
+				expect(body).toContain('aria-hidden="true"');
+				expect(body).toContain(`is ${face}`);
+			}
+		}
+	});
+
+	it('takes a heavier line under 40px', () => {
+		expect(draw('idle', 96)).toContain('stroke-width="11"');
+		expect(draw('idle', 39)).toContain('stroke-width="13"');
+		expect(draw('idle', 28)).toContain('stroke-width="15"');
+	});
+
+	it('draws the line by its legend: solid at rest, dashed proposing, dotted reading', () => {
+		expect(draw('idle', 96)).not.toContain('stroke-dasharray');
+		expect(draw('drafting', 96)).toContain('stroke-dasharray="6.6 19.8');
+		expect(draw('reading', 96)).toContain('stroke-dasharray="0.1 17.6');
+	});
+
+	it('draws every state differently', () => {
+		const drawings = FACE_STATES.map((face) =>
+			draw(face, 96).replace(/^[\s\S]*?<g class="k-bob[^>]*>|<\/g><\/svg>[\s\S]*$/g, '')
+		);
+		expect(new Set(drawings).size).toBe(FACE_STATES.length);
+	});
+
+	it('paints no amber while asleep', () => {
+		expect(draw('asleep', 96)).not.toContain('lore-line');
+		expect(draw('idle', 96)).toContain('lore-line');
+	});
+});
