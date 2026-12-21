@@ -1207,12 +1207,13 @@ export function scheduleEntityIndexJob(input: EntityIndexJobInput): void {
 export async function scheduleIndexAfterAccept(
 	conn: Db,
 	accepted: ProposalRow,
-	actor: { userId: string; locale: Locale }
+	actor: { userId: string; locale: Locale },
+	schedule: (input: EntityIndexJobInput) => void = scheduleEntityIndexJob
 ): Promise<void> {
 	if (accepted.appliedRevisionId) {
 		const target = await entityIndexTargetByRevisionId(conn, accepted.appliedRevisionId);
 		if (target) {
-			scheduleEntityIndexJob({
+			schedule({
 				universeId: target.universeId,
 				entityId: target.id,
 				entityName: target.name,
@@ -1221,10 +1222,10 @@ export async function scheduleIndexAfterAccept(
 			});
 		}
 	}
-	const sourceId = isReadingDraft(accepted) ? readingDraftSource(accepted) : null;
-	const source = sourceId ? await readingTarget(conn, sourceId) : null;
+	const from = isReadingDraft(accepted) ? readingDraftSource(accepted) : null;
+	const source = from ? await readingTarget(conn, from.entityId) : null;
 	if (!source) return;
-	scheduleEntityIndexJob({
+	schedule({
 		universeId: source.universeId,
 		entityId: source.entityId,
 		entityName: source.entityName,

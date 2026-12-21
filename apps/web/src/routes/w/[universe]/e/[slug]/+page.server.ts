@@ -82,8 +82,13 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	const facts = (await factsForEntity(conn, current.id)).map((f) => ({
 		id: f.id,
 		statement: f.statement,
-		spanStart: f.spanStart,
-		spanEnd: f.spanEnd,
+		// Only where the body shown still says the sentence: a fact read in another entry, or in a
+		// sentence edited since, has offsets into a text that is not this one.
+		span:
+			f.sourceEntry.id === current.id &&
+			current.body.slice(f.spanStart, f.spanEnd) === f.sourceExcerpt
+				? { start: f.spanStart, end: f.spanEnd }
+				: null,
 		authorKind: f.authorKind,
 		read: f.read,
 		sourceEntry:

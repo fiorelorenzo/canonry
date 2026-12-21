@@ -31,7 +31,7 @@
  * the same parser `stripSecretsForPlayers` runs on, so there is one definition of what a
  * fence hides rather than two that can drift.
  */
-import { isPlayerVisibleSpan, type EntityAlias } from '@canonry/lang';
+import { isPlayerVisibleSpan, isStillPlayerVisible, type EntityAlias } from '@canonry/lang';
 import {
 	and,
 	asc,
@@ -419,6 +419,7 @@ export type PublicEntity = PublicFullEntity | PublicGapEntity;
 const otherEntity = alias(entity, 'players_other_entity');
 const otherEntityKind = alias(entityKind, 'players_other_entity_kind');
 const sessionEntity = alias(entity, 'players_session_entity');
+const factSourceEntity = alias(entity, 'players_fact_source');
 
 /** #83 acceptance and #85's contract: an entity that does not exist, or exists as
  * `gm_only`, returns undefined - a caller renders both identically (a plain 404), so
@@ -493,10 +494,14 @@ export async function publicEntityBySlug(
 			literal: claim.objectLiteral,
 			spanStart: claim.spanStart,
 			spanEnd: claim.spanEnd,
-			sourceBody: revision.body
+			sourceBody: revision.body,
+			predicate: relationType.key,
+			entryBody: factSourceEntity.body
 		})
 		.from(claim)
 		.innerJoin(revision, eq(revision.id, claim.sourceRevisionId))
+		.innerJoin(relationType, eq(relationType.id, claim.predicateId))
+		.innerJoin(factSourceEntity, eq(factSourceEntity.id, revision.entityId))
 		.innerJoin(
 			revelation,
 			and(
@@ -524,6 +529,14 @@ export async function publicEntityBySlug(
 		const spanStart = factRow.spanStart ?? 0;
 		const spanEnd = factRow.spanEnd ?? 0;
 		if (!isPlayerVisibleSpan(factRow.sourceBody, spanStart, spanEnd)) continue;
+		// A migrated fact keeps the sentence it was written from; a reading is shown only while
+		// the entry still says its sentence.
+		if (
+			factRow.predicate !== 'statement' &&
+			!isStillPlayerVisible(factRow.entryBody, factRow.sourceBody.slice(spanStart, spanEnd))
+		) {
+			continue;
+		}
 		facts.push({
 			id: factRow.id,
 			statement: String(factRow.literal?.value ?? ''),
@@ -881,12 +894,16 @@ export async function publicSessionDiary(
 			spanStart: claim.spanStart,
 			spanEnd: claim.spanEnd,
 			sourceBody: revision.body,
+			predicate: relationType.key,
+			entryBody: factSourceEntity.body,
 			slug: diaryFactEntity.slug,
 			name: diaryFactEntity.name
 		})
 		.from(revelation)
 		.innerJoin(claim, eq(claim.id, revelation.claimId))
 		.innerJoin(revision, eq(revision.id, claim.sourceRevisionId))
+		.innerJoin(relationType, eq(relationType.id, claim.predicateId))
+		.innerJoin(factSourceEntity, eq(factSourceEntity.id, revision.entityId))
 		.innerJoin(diaryFactEntity, eq(diaryFactEntity.id, claim.subjectEntityId))
 		.where(
 			and(
@@ -908,9 +925,15 @@ export async function publicSessionDiary(
 	// Withheld here, not by the caller (same guarantee `publicEntityBySlug` gives): a
 	// fenced sentence never leaves this function, so `sourceBody` is never carried into
 	// `factChildRows` below.
-	const factChildRows = factChildRowsRaw.filter((row) =>
-		isPlayerVisibleSpan(row.sourceBody, row.spanStart ?? 0, row.spanEnd ?? 0)
-	);
+	const factChildRows = factChildRowsRaw.filter((row) => {
+		const spanStart = row.spanStart ?? 0;
+		const spanEnd = row.spanEnd ?? 0;
+		return (
+			isPlayerVisibleSpan(row.sourceBody, spanStart, spanEnd) &&
+			(row.predicate === 'statement' ||
+				isStillPlayerVisible(row.entryBody, row.sourceBody.slice(spanStart, spanEnd)))
+		);
+	});
 
 	const relationLabel =
 		locale === undefined

@@ -6,11 +6,16 @@ import {
 	acceptProposal,
 	and,
 	closeDb,
+	createProposalPlan,
 	eq,
 	factsForEntity,
+	markReadingWrong,
+	mergeRelationTypes,
 	publicEntityBySlug,
+	recordProposalDiff,
 	rejectProposal,
 	relationsFor,
+	revealClaimLive,
 	revealEntityLive,
 	saveEntityBody,
 	undoAcceptedProposal,
@@ -19,10 +24,12 @@ import {
 import {
 	claim,
 	entity,
+	entryReading,
 	modelCall,
 	proposal,
 	readingCorrection,
 	relationType,
+	revelation,
 	revision,
 	universe as universeTable,
 	type ShippedEntityKind
@@ -182,6 +189,56 @@ const CAST = [
 	{ name: 'The Valdoria Watch', type: 'faction' as const },
 	{ name: 'The Gilded Rat', type: 'place' as const }
 ];
+
+/** Accepts an AI's rewrite of an entry's body, as an `update` proposal does. */
+async function acceptUpdate(universeId: string, entityId: string, after: string) {
+	const { proposals } = await createProposalPlan(db, {
+		universeId,
+		trigger: 'save',
+		summary: 'x',
+		candidateCap: 1,
+		estimatedCredits: 0,
+		candidates: [
+			{ kind: 'update', targetEntityId: entityId, rationale: 'r', evidence: [], rank: 0 }
+		]
+	});
+	await recordProposalDiff(db, {
+		proposalId: proposals[0]!.id,
+		patch: { after },
+		provider: 'test',
+		modelId: 'test',
+		credits: 0
+	});
+	await acceptProposal(db, { proposalId: proposals[0]!.id });
+	return proposals[0]!.id;
+}
+
+/** The only reading claim there is, revealed to the players with a date in words. */
+async function dateAndReveal(universeId: string) {
+	const [row] = await db
+		.update(claim)
+		.set({ validLabel: 'the thaw' })
+		.where(eq(claim.universeId, universeId))
+		.returning({ id: claim.id });
+	const session = await insertEntity(db, universeId, { type: 'session', name: 'Session 1' });
+	await revealClaimLive(db, { universeId, claimId: row!.id, sessionEntityId: session.id });
+	const state = async () => {
+		const [now] = await db.select().from(claim).where(eq(claim.id, row!.id));
+		const shown = await db.select().from(revelation).where(eq(revelation.claimId, row!.id));
+		return { status: now?.status, validLabel: now?.validLabel, revelations: shown.length };
+	};
+	return { sessionId: session.id, state };
+}
+
+const KEPT = { status: 'active', validLabel: 'the thaw', revelations: 1 };
+
+const failing = new MockLanguageModelV4({
+	provider: 'test',
+	modelId: 'test-cheap',
+	doGenerate: async () => {
+		throw new Error('gateway down');
+	}
+}) as unknown as LanguageModel;
 
 const APPOINTS = { quote: 'She appointed', subject: '@self', predicate: 'appointed' };
 const appointedAldric = { ...APPOINTS, object: 'Aldric Vane' };
@@ -453,6 +510,365 @@ describe('readEntry (LOR-1299)', () => {
 		expect(both!.read).toBeNull();
 	});
 
+	it('keeps the readings of the GM\u2019s sentences, their dates and revelations when an accept is undone', async () => {
+		const w = await world(CAST);
+		await w.save('Iselde Wrenn', 'She appointed Aldric Vane.');
+		await w.read('Iselde Wrenn', scripted({ claims: [appointedAldric] }));
+		const { state } = await dateAndReveal(w.universe.id);
+
+		// Read under the accepted text: the claim moves onto the accepted revision.
+		const added = await acceptUpdate(
+			w.universe.id,
+			w.id['Iselde Wrenn']!,
+			'She appointed Aldric Vane. The thaw came early.'
+		);
+		await w.read('Iselde Wrenn', scripted({}));
+		await undoAcceptedProposal(db, { proposalId: added });
+		expect(await state()).toEqual(KEPT);
+		expect((await w.claims()).map((c) => c.sentence)).toEqual(['She appointed Aldric Vane.']);
+
+		// An accept that rewrote the sentence away, and the read that retracted its claim.
+		const rewrote = await acceptUpdate(w.universe.id, w.id['Iselde Wrenn']!, 'Nobody was named.');
+		await w.read('Iselde Wrenn', scripted({}));
+		expect((await state()).status).toBe('retracted');
+		await undoAcceptedProposal(db, { proposalId: rewrote });
+		expect(await state()).toEqual(KEPT);
+	});
+
+	it('reads only sentences the GM wrote, and an accepted one once the GM edits it', async () => {
+		const w = await world(CAST);
+		await w.save('Iselde Wrenn', 'She keeps the keys.');
+		await acceptUpdate(
+			w.universe.id,
+			w.id['Iselde Wrenn']!,
+			'She keeps the keys. She appointed Aldric Vane.'
+		);
+		await w.save('Iselde Wrenn', 'She keeps the keys. She appointed Aldric Vane. She is tall.');
+
+		const seen: string[][] = [];
+		await w.read('Iselde Wrenn', scripted({ claims: [appointedAldric] }, seen));
+		expect(seen).toEqual([['She keeps the keys.', 'She is tall.']]);
+		expect(await w.claims()).toEqual([]);
+
+		await w.save(
+			'Iselde Wrenn',
+			'She keeps the keys. She appointed Aldric Vane then. She is tall.'
+		);
+		await w.read('Iselde Wrenn', scripted({ claims: [appointedAldric] }, seen));
+		expect(seen.at(-1)).toEqual(['She appointed Aldric Vane then.']);
+		expect(await w.claims()).toHaveLength(1);
+	});
+
+	it('keeps an edited sentence\u2019s claim when nothing could read it, and drops a removed one', async () => {
+		const w = await world(CAST);
+		await w.save('Iselde Wrenn', 'She appointed Aldric Vane.');
+		await w.read('Iselde Wrenn', scripted({ claims: [appointedAldric] }));
+		const { state } = await dateAndReveal(w.universe.id);
+
+		await w.save('Iselde Wrenn', 'She appointed Aldric Vane at last.');
+		await expect(w.read('Iselde Wrenn', failing)).rejects.toThrow('gateway down');
+		expect(await state()).toEqual(KEPT);
+
+		await db
+			.update(universeTable)
+			.set({ aiEnabled: false })
+			.where(eq(universeTable.id, w.universe.id));
+		await w.save('Iselde Wrenn', 'She apointed Aldric Vane at last.');
+		await w.read('Iselde Wrenn', scripted({}));
+		expect(await state()).toEqual(KEPT);
+
+		await w.save('Iselde Wrenn', 'The harbour froze.');
+		await w.read('Iselde Wrenn', scripted({}));
+		expect((await state()).status).toBe('retracted');
+	});
+
+	it('takes the dated, revealed row over once the edited sentence is read', async () => {
+		const w = await world(CAST);
+		await w.save('Iselde Wrenn', 'She appointed Aldric Vane.');
+		await w.read('Iselde Wrenn', scripted({ claims: [appointedAldric] }));
+		const { state } = await dateAndReveal(w.universe.id);
+		await w.save('Iselde Wrenn', 'She appointed Aldric Vane at last.');
+		await expect(w.read('Iselde Wrenn', failing)).rejects.toThrow('gateway down');
+
+		await w.read('Iselde Wrenn', scripted({ claims: [appointedAldric] }));
+		expect(await state()).toEqual(KEPT);
+		expect((await w.claims()).map((c) => c.sentence)).toEqual([
+			'She appointed Aldric Vane at last.'
+		]);
+	});
+
+	it('withholds a revealed value from players while its edited sentence is unread', async () => {
+		const w = await world(CAST);
+		await w.save('Aldric Vane', 'Aldric Vane is dead.');
+		await w.read(
+			'Aldric Vane',
+			scripted({
+				claims: [{ quote: 'is dead', subject: '@self', predicate: 'status', object: 'dead' }]
+			})
+		);
+		const { sessionId } = await dateAndReveal(w.universe.id);
+		await revealEntityLive(db, {
+			universeId: w.universe.id,
+			entityId: w.id['Aldric Vane']!,
+			sessionEntityId: sessionId
+		});
+		const [aldric] = await db.select().from(entity).where(eq(entity.id, w.id['Aldric Vane']!));
+		const shown = async () => {
+			const page = await publicEntityBySlug(db, w.universe.id, aldric!.slug);
+			return page?.status === 'full' ? page.facts.map((f) => f.statement) : null;
+		};
+		expect(await shown()).toEqual(['dead']);
+
+		await w.save('Aldric Vane', ':::secret\nAldric Vane is dead, or so they say.\n:::');
+		await expect(w.read('Aldric Vane', failing)).rejects.toThrow('gateway down');
+		expect(await factsForEntity(db, aldric!.id)).toHaveLength(1);
+		expect(await shown()).toEqual([]);
+	});
+
+	it('leaves a migrated statement fact alone when its sentence is rewritten', async () => {
+		const w = await world(CAST);
+		await w.save('Iselde Wrenn', 'The harbour froze that year.');
+		await w.read('Iselde Wrenn', scripted({}));
+		const [statement] = await db
+			.select()
+			.from(relationType)
+			.where(eq(relationType.key, 'statement'));
+		const [rev] = await db
+			.select()
+			.from(revision)
+			.where(eq(revision.entityId, w.id['Iselde Wrenn']!));
+		await db.insert(claim).values({
+			universeId: w.universe.id,
+			subjectEntityId: w.id['Iselde Wrenn']!,
+			predicateId: statement!.id,
+			objectLiteral: { value: 'The harbour froze.' },
+			sourceKind: 'reading',
+			sourceRevisionId: rev!.id,
+			spanStart: 0,
+			spanEnd: rev!.body.length,
+			authorKind: 'human'
+		});
+
+		await w.save('Iselde Wrenn', 'Nothing of the kind.');
+		await w.read('Iselde Wrenn', scripted({}));
+		expect((await w.claims()).map((c) => c.says)).toEqual([
+			'Iselde Wrenn statement The harbour froze.'
+		]);
+	});
+
+	it('retracts every sentence that was read into the triple the GM calls wrong', async () => {
+		const w = await world([...CAST, { name: 'Cairnmouth', type: 'place' }]);
+		await w.save(
+			'Aldric Vane',
+			'He is at The Gilded Rat. He is at Cairnmouth. He is still at The Gilded Rat.'
+		);
+		const at = (quote: string, object: string) => ({
+			quote,
+			subject: '@self',
+			predicate: 'located_in',
+			object
+		});
+		await w.read(
+			'Aldric Vane',
+			scripted({
+				claims: [
+					at('He is at The Gilded Rat.', 'The Gilded Rat'),
+					at('He is at Cairnmouth.', 'Cairnmouth'),
+					at('still at The Gilded Rat', 'The Gilded Rat')
+				]
+			})
+		);
+		const [flag] = await db
+			.select()
+			.from(proposal)
+			.where(and(eq(proposal.universeId, w.universe.id), eq(proposal.kind, 'flag')));
+		// The flag names one of the two sentences that put him at the Rat.
+		const named = (flag!.evidence as { claims: { claimId: string }[] }).claims;
+		const rows = await db.select().from(claim).where(eq(claim.universeId, w.universe.id));
+		const atRat = rows.find(
+			(row) =>
+				row.objectEntityId === w.id['The Gilded Rat'] && named.some((c) => c.claimId === row.id)
+		);
+
+		await markReadingWrong(db, {
+			universeId: w.universe.id,
+			flagProposalId: flag!.id,
+			claimId: atRat!.id
+		});
+		expect((await w.claims()).map((c) => c.says)).toEqual(['Aldric Vane located_in Cairnmouth']);
+	});
+
+	it('merges a predicate with read claims and corrections, keeping both sentences and the correction', async () => {
+		const w = await world(CAST);
+		const own = async (label: string) => {
+			const [row] = await db
+				.insert(relationType)
+				.values({
+					universeId: w.universe.id,
+					label,
+					inverseLabel: `${label} by`,
+					cardinality: 'many_to_many',
+					allowedFrom: ['character'],
+					allowedTo: ['character']
+				})
+				.returning();
+			return row!;
+		};
+		const mentors = await own('mentors');
+		const teaches = await own('teaches');
+		await w.save('Iselde Wrenn', 'She mentors Aldric Vane. She mentors Captain Vane daily.');
+		const claimOf = (quote: string, object: string) => ({
+			quote,
+			subject: '@self',
+			predicate: mentors.key,
+			object
+		});
+		await w.read(
+			'Iselde Wrenn',
+			scripted({
+				claims: [
+					claimOf('She mentors Aldric Vane.', 'Aldric Vane'),
+					claimOf('Captain Vane daily', 'Captain Vane')
+				]
+			})
+		);
+		await db.insert(readingCorrection).values({
+			universeId: w.universe.id,
+			entityId: w.id['Iselde Wrenn']!,
+			subjectEntityId: w.id['Iselde Wrenn']!,
+			predicateId: mentors.id,
+			objectEntityId: w.id['Mother Sennah']!,
+			sentenceHash: 'x'
+		});
+
+		await mergeRelationTypes(db, w.universe.id, {
+			fromTypeId: mentors.id,
+			intoTypeId: teaches.id
+		});
+		expect((await w.claims()).map((c) => c.says)).toEqual([
+			`Iselde Wrenn ${teaches.key} Aldric Vane`,
+			`Iselde Wrenn ${teaches.key} Aldric Vane`
+		]);
+		const [correction] = await db
+			.select()
+			.from(readingCorrection)
+			.where(eq(readingCorrection.universeId, w.universe.id));
+		expect(correction!.predicateId).toBe(teaches.id);
+	});
+
+	it('reads the sentence again when a confirmed draft is undone and accepted again', async () => {
+		const w = await world(CAST);
+		const said = {
+			claims: [{ ...APPOINTS, object: 'Bryn Oswald' }],
+			names: [{ name: 'Bryn Oswald', kind: 'character' }]
+		};
+		await w.save('Iselde Wrenn', 'She appointed Bryn Oswald.');
+		await w.read('Iselde Wrenn', scripted(said));
+		const [draft] = await w.proposals();
+
+		const acceptAndRead = async () => {
+			await acceptProposal(db, { proposalId: draft!.id });
+			const [made] = await db
+				.select()
+				.from(entity)
+				.where(and(eq(entity.universeId, w.universe.id), eq(entity.name, 'Bryn Oswald')));
+			w.id['Bryn Oswald'] = made!.id;
+			await w.read('Iselde Wrenn', scripted(said));
+			return (await w.claims()).map((c) => c.says);
+		};
+		expect(await acceptAndRead()).toEqual(['Iselde Wrenn appointed Bryn Oswald']);
+		await undoAcceptedProposal(db, { proposalId: draft!.id });
+		expect(await w.claims()).toEqual([]);
+		expect(await acceptAndRead()).toEqual(['Iselde Wrenn appointed Bryn Oswald']);
+	});
+
+	it('takes a number as the entry\u2019s language writes it, and none that could be read two ways', async () => {
+		const w = await world(CAST);
+		const [souls] = await db
+			.insert(relationType)
+			.values({
+				universeId: w.universe.id,
+				label: 'houses',
+				inverseLabel: 'housed by',
+				cardinality: 'many_to_many',
+				allowedFrom: ['place'],
+				allowedTo: [],
+				objectKind: 'literal',
+				valueType: 'number'
+			})
+			.returning();
+		const numberIn = async (language: string | null, sentence: string, written: string) => {
+			await w.save('The Gilded Rat', sentence);
+			await db.update(entity).set({ language }).where(eq(entity.id, w.id['The Gilded Rat']!));
+			await w.read(
+				'The Gilded Rat',
+				scripted({
+					claims: [{ quote: written, subject: '@self', predicate: souls!.key, object: written }]
+				})
+			);
+			return (await w.claims()).map((c) => c.literal!.value);
+		};
+		expect(await numberIn('en', 'It houses 1,200 souls.', '1,200')).toEqual([1200]);
+		expect(await numberIn('it', 'Ospita 1.200 anime.', '1.200')).toEqual([1200]);
+		expect(await numberIn('it', 'Ospita 1,5 anime.', '1,5')).toEqual([1.5]);
+		expect(await numberIn('en', 'It houses 1,20 souls.', '1,20')).toEqual([]);
+		expect(await numberIn('en', 'It houses 3,400 souls.', '400')).toEqual([]);
+	});
+
+	it('does not take the entry itself for a name it shares with another', async () => {
+		const w = await world([
+			{ name: 'Bryn Oswald', type: 'character', aliases: ['the Captain'] },
+			{ name: 'Aldric Vane', type: 'character', aliases: ['the Captain'] }
+		]);
+		await w.save('Aldric Vane', 'The Captain is dead.');
+		await w.read(
+			'Aldric Vane',
+			scripted({
+				claims: [{ quote: 'is dead', subject: 'the Captain', predicate: 'status', object: 'dead' }]
+			})
+		);
+		expect(await w.claims()).toEqual([]);
+	});
+
+	it('sends the sentences around the ones it reads, and keeps what was read before a call failed', async () => {
+		const w = await world(CAST);
+		const body = Array.from({ length: 45 }, (_, i) => `Line ${i + 1} is here.`).join(' ');
+		await w.save('Iselde Wrenn', body);
+		const prompts: string[] = [];
+		const answering = scripted({});
+		let calls = 0;
+		const second = new MockLanguageModelV4({
+			provider: 'test',
+			modelId: 'test-cheap',
+			doGenerate: async (options) => {
+				prompts.push(userPromptOf(options));
+				if (++calls === 2) throw new Error('gateway down');
+				return (answering as unknown as MockLanguageModelV4).doGenerate(options);
+			}
+		}) as unknown as LanguageModel;
+		await expect(w.read('Iselde Wrenn', second)).rejects.toThrow('gateway down');
+		const [kept] = await db
+			.select()
+			.from(entryReading)
+			.where(eq(entryReading.entityId, w.id['Iselde Wrenn']!));
+		expect(kept!.sentences).toHaveLength(40);
+		// The second batch is sent with the entry's opening and its neighbours, not the whole text.
+		expect(prompts[1]).toContain('Line 39 is here.');
+		expect(prompts[1]).not.toContain('Line 20 is here.');
+
+		const seen: string[][] = [];
+		await w.read('Iselde Wrenn', scripted({}, seen));
+		expect(seen).toEqual([
+			[
+				'Line 41 is here.',
+				'Line 42 is here.',
+				'Line 43 is here.',
+				'Line 44 is here.',
+				'Line 45 is here.'
+			]
+		]);
+	});
+
 	it('does not ask again for a name the GM turned down, and keeps a secret\u2019s fence on the draft', async () => {
 		const w = await world(CAST);
 		const said = { names: [{ name: 'Brackwater', kind: 'place' }] };
@@ -544,16 +960,31 @@ describe('readEntry (LOR-1299)', () => {
 		expect(seen).toEqual([['She appointed nobody.']]);
 	});
 
-	it('writes nothing when the entry was saved again while the model was reading', async () => {
+	it('reads the entry again when it was saved while the model was reading, and gives up after three tries', async () => {
 		const w = await world(CAST);
 		await w.save('Iselde Wrenn', 'She appointed Aldric Vane.');
+		const seen: string[][] = [];
+		let saves = 0;
 		const result = await w.read(
 			'Iselde Wrenn',
-			scripted({ claims: [appointedAldric] }, [], () =>
-				w.save('Iselde Wrenn', 'She appointed nobody.')
+			scripted({ claims: [appointedAldric] }, seen, async () => {
+				if (saves++ === 0) await w.save('Iselde Wrenn', 'She appointed nobody.');
+			})
+		);
+		expect(seen).toEqual([['She appointed Aldric Vane.'], ['She appointed nobody.']]);
+		expect(result).toMatchObject({ status: 'applied', added: 0 });
+		expect(await w.claims()).toEqual([]);
+
+		await w.save('Iselde Wrenn', 'She appointed Aldric Vane again.');
+		seen.length = 0;
+		const moving = await w.read(
+			'Iselde Wrenn',
+			scripted({ claims: [appointedAldric] }, seen, () =>
+				w.save('Iselde Wrenn', `She appointed Aldric Vane for the ${saves++}th time.`)
 			)
 		);
-		expect(result).toEqual({ status: 'stale' });
+		expect(moving).toEqual({ status: 'stale' });
+		expect(seen).toHaveLength(3);
 		expect(await w.claims()).toEqual([]);
 	});
 

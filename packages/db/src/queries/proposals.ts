@@ -12,7 +12,13 @@ import {
 } from '@canonry/lang';
 import type { Db } from '../client.js';
 import { languageFromAcceptedPatch, uniqueEntitySlug } from './entities.js';
-import { isReadingDraft, readableNames } from './readings.js';
+import {
+	forgetSentencesNaming,
+	isReadingDraft,
+	readableNames,
+	readingDraftSource,
+	restoreReadings
+} from './readings.js';
 import { entity } from '../schema/entity.js';
 import { entityKind, entityKindAdmitted } from '../schema/entity-kind.js';
 import { validateClaim, type ClaimViolation } from '../schema/claim-rules.js';
@@ -1689,16 +1695,10 @@ export async function undoAcceptedProposal(
 		if (existing.outcome !== 'accepted') {
 			throw new ProposalNotAcceptedError(input.proposalId, existing.outcome);
 		}
-		// LOR-1236: an undo that deletes claims (the claim it wrote, or an entry with its claims)
-		// takes the derivation lock before the first delete.
-		if (
-			existing.kind === 'create' ||
-			existing.kind === 'draft_entity' ||
-			existing.kind === 'relation' ||
-			existing.kind === 'value_claim'
-		) {
-			await lockDerivation(tx, existing.universeId);
-		}
+		// LOR-1236: an undo moves or deletes claims (the claim it wrote, an entry with its claims,
+		// the readings of the text it puts back), so it takes the derivation lock before the first
+		// write.
+		await lockDerivation(tx, existing.universeId);
 
 		const isCreate = existing.kind === 'create' || existing.kind === 'draft_entity';
 		// An entry that was there before this accept: it is never deleted by undoing it.
@@ -1731,7 +1731,16 @@ export async function undoAcceptedProposal(
 					updatedAt: new Date()
 				})
 				.where(eq(entity.id, existing.targetEntityId));
+			// Before the delete, which would take the claims read from the accepted revision.
+			const revived = await restoreReadings(tx, {
+				universeId: existing.universeId,
+				entityId: existing.targetEntityId,
+				revisionId: restoreTo.id,
+				body: restoreTo.body,
+				since: existing.decidedAt!
+			});
 			await tx.delete(revision).where(eq(revision.id, existing.appliedRevisionId));
+			await refreshDerivedClaims(tx, existing.universeId, { entityIds: revived });
 		} else if (existing.kind === 'create' || existing.kind === 'draft_entity') {
 			if (!existing.appliedRevisionId) {
 				throw new Error(
@@ -1755,6 +1764,12 @@ export async function undoAcceptedProposal(
 				// that stood on one of them; what the entries it joined can still derive is derived
 				// again once it is gone.
 				const neighbours = await entityNeighbourIds(tx, createdRevision.entityId);
+				// What other entries said about it is read again if it comes back (LOR-1299).
+				await forgetSentencesNaming(
+					tx,
+					createdRevision.entityId,
+					isReadingDraft(existing) ? readingDraftSource(existing) : null
+				);
 				await tx.delete(entity).where(eq(entity.id, createdRevision.entityId));
 				await refreshDerivedClaims(tx, existing.universeId, { entityIds: neighbours });
 			}

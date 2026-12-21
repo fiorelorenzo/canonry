@@ -19,8 +19,8 @@
 	export interface FactRow {
 		id: string;
 		statement: string;
-		spanStart: number;
-		spanEnd: number;
+		/** Where the sentence stands in the body shown, to highlight it; null when it does not. */
+		span: { start: number; end: number } | null;
 		sourceExcerpt: string;
 		authorKind: AuthorKind;
 		/** The machine read it from a sentence. */

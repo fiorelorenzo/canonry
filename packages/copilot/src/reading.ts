@@ -8,7 +8,7 @@
  * claims of sentences that stayed, changed or went.
  *
  * With generation off no model is called (guardrail 4); the claims still follow their sentences,
- * so a removed sentence takes its claims with it.
+ * so a removed sentence takes its claims with it and an edited one keeps them until it is read.
  */
 import { resolveModel, withUsage } from '@canonry/ai';
 import {
@@ -19,7 +19,6 @@ import {
 	listEntityKindsForUniverse,
 	or,
 	readableNames,
-	readableSentences,
 	readingTarget,
 	sentenceHash,
 	type ApplyReadingOutcome,
@@ -39,6 +38,7 @@ import {
 	detectLanguage,
 	entriesNamed,
 	nameKey,
+	sentenceSpans,
 	stripMentionSyntax,
 	type Locale,
 	type SentenceSpan
@@ -51,6 +51,13 @@ import { READING_DRAFT_RATIONALE } from './speech.js';
 
 /** Sentences per model call: keeps the answer of a long entry inside one output. */
 const SENTENCES_PER_CALL = 40;
+/** The sentences sent as context around each one to read, and from the top of the entry: who a
+ * pronoun means is said close by or at the start, and a long entry is not sent whole each time. */
+const CONTEXT_AROUND = 2;
+const CONTEXT_LEAD = 3;
+/** Reads of an entry that moved under the model before giving up: the save that moved it has its
+ * own job. */
+const ATTEMPTS = 3;
 /** The entry's own token for "this entry" in the model's answer. */
 const SELF = '@self';
 
@@ -72,38 +79,38 @@ export type ReadEntryResult =
 type Predicate = typeof relationType.$inferSelect;
 
 export async function readEntry(input: ReadEntryInput): Promise<ReadEntryResult> {
+	// An entry that moved while the model read is read again as it is now: another job of the
+	// same entry, say, which left this one's sentence unread.
+	let outcome = await readOnce(input);
+	for (let attempt = 1; attempt < ATTEMPTS && outcome.status === 'stale'; attempt++) {
+		outcome = await readOnce(input);
+	}
+	return outcome;
+}
+
+async function readOnce(input: ReadEntryInput): Promise<ReadEntryResult> {
 	const { db, locale } = input;
 	const target = await readingTarget(db, input.entityId);
 	if (!target) return { status: 'no-change' };
-	const withoutModel = () => applyReading(db, { target, result: null, locale });
 
 	try {
 		await requireAiEnabled(db, input.universeId);
 	} catch (err) {
 		if (!(err instanceof AiDisabledError)) throw err;
-		await withoutModel();
+		await applyReading(db, { target, result: null, locale });
 		return { status: 'ai-disabled' };
 	}
 
 	const names = await readableNames(db, target.universeId);
 	const sentences = unreadSentences(target, names);
-	let result: ReadingResult = {
-		sentenceStarts: [],
-		claims: [],
-		drafts: [],
-		unresolved: [],
-		model: null
-	};
-	if (sentences.length > 0) {
-		try {
-			result = await readSentences(input, target, names, sentences);
-		} catch (err) {
-			// The sentences stay unread, and the claims of the ones that went go all the same.
-			await withoutModel();
-			throw err;
-		}
-	}
-	return applyReading(db, { target, result, locale });
+	const { result, failure } = await readSentences(input, target, names, sentences).catch(
+		(error: unknown): Reading => ({ result: null, failure: { error } })
+	);
+	// What was read before a call failed is kept, so the next read does not pay for it again;
+	// the rest stays unread, and the claims of the sentences that went go all the same.
+	const outcome = await applyReading(db, { target, result, locale });
+	if (failure) throw failure.error;
+	return outcome;
 }
 
 /** The sentences nothing has read, plus the read ones that named something which one entry now
@@ -116,7 +123,7 @@ function unreadSentences(target: ReadingTarget, names: ReadableName[]): Sentence
 			.filter((item) => entriesNamed(names, item.name).length === 1)
 			.map((item) => item.sentence)
 	);
-	return readableSentences(target.body).filter((span) => {
+	return target.own.filter((span) => {
 		const hash = sentenceHash(span.text);
 		const left = read.get(hash) ?? 0;
 		if (left > 0) read.set(hash, left - 1);
@@ -166,13 +173,48 @@ const SYSTEM =
 	'In names, list every proper name of a person, place, group, item or event that the ' +
 	'sentences mention, as written, with its kind. Common nouns are not names.';
 
+/** The entry around a batch: its opening sentences and the neighbours of each sentence to read,
+ * in order, with a mark where some were left out. */
+function contextFor(all: SentenceSpan[], batch: SentenceSpan[]): string {
+	const reading = new Set(batch.map((span) => span.start));
+	const kept = new Set<number>();
+	for (let at = 0; at < all.length; at++) {
+		if (at < CONTEXT_LEAD) kept.add(at);
+		if (!reading.has(all[at]!.start)) continue;
+		for (let near = at - CONTEXT_AROUND; near <= at + CONTEXT_AROUND; near++) {
+			if (near >= 0 && near < all.length) kept.add(near);
+		}
+	}
+	const lines: string[] = [];
+	let last = -1;
+	for (const at of [...kept].sort((a, b) => a - b)) {
+		if (at > last + 1) lines.push('[\u2026]');
+		lines.push(all[at]!.text);
+		last = at;
+	}
+	return lines.join('\n');
+}
+
+interface Reading {
+	/** Null when there was something to read and no call succeeded. */
+	result: ReadingResult | null;
+	/** The call that failed, after which no further one was made. */
+	failure: { error: unknown } | null;
+}
+
 async function readSentences(
 	input: ReadEntryInput,
 	target: ReadingTarget,
 	names: ReadableName[],
 	sentences: SentenceSpan[]
-): Promise<ReadingResult> {
+): Promise<Reading> {
 	const { db } = input;
+	if (sentences.length === 0) {
+		return {
+			result: { sentenceStarts: [], claims: [], drafts: [], unresolved: [], model: null },
+			failure: null
+		};
+	}
 	const predicates = (
 		await db
 			.select()
@@ -195,38 +237,48 @@ async function readSentences(
 		`Predicates (subject, predicate, object):\n${predicates.map(describePredicate).join('\n')}\n\n` +
 		`Kinds: ${kinds.map((k) => k.key).join(', ')}\n\n` +
 		`The entry: ${[target.entityName, ...target.aliases.map((a) => a.text)].join(' / ')} ` +
-		`(${target.kind})\n\nIts whole text, for context only:\n${target.body}\n\n` +
-		'The sentences to read:\n';
+		`(${target.kind})\n\n`;
+	const all = sentenceSpans(target.body);
 
 	const answers: { batch: SentenceSpan[]; answer: Answer }[] = [];
-	for (let at = 0; at < sentences.length; at += SENTENCES_PER_CALL) {
+	let failure: Reading['failure'] = null;
+	for (let at = 0; at < sentences.length && !failure; at += SENTENCES_PER_CALL) {
 		const batch = sentences.slice(at, at + SENTENCES_PER_CALL);
-		const result = await withUsage(
-			db,
-			model.resolved,
-			{
-				userId: input.userId,
-				universeId: target.universeId,
-				agent: 'indexing',
-				operation: 'reading.extract',
-				...(input.requestId !== undefined ? { requestId: input.requestId } : {})
-			},
-			() =>
-				generateObject({
-					model: model.languageModel,
-					schema,
-					system: SYSTEM,
-					prompt: head + batch.map((s, i) => `[${i + 1}] ${s.text}`).join('\n')
-				}),
-			{
-				extractUsage: (r) => ({
-					inputTokens: r.usage.inputTokens ?? 0,
-					outputTokens: r.usage.outputTokens ?? 0
-				})
-			}
-		);
-		answers.push({ batch, answer: result.object });
+		try {
+			const result = await withUsage(
+				db,
+				model.resolved,
+				{
+					userId: input.userId,
+					universeId: target.universeId,
+					agent: 'indexing',
+					operation: 'reading.extract',
+					...(input.requestId !== undefined ? { requestId: input.requestId } : {})
+				},
+				() =>
+					generateObject({
+						model: model.languageModel,
+						schema,
+						system: SYSTEM,
+						prompt:
+							head +
+							`Parts of its text, for context only:\n${contextFor(all, batch)}\n\n` +
+							'The sentences to read:\n' +
+							batch.map((s, i) => `[${i + 1}] ${s.text}`).join('\n')
+					}),
+				{
+					extractUsage: (r) => ({
+						inputTokens: r.usage.inputTokens ?? 0,
+						outputTokens: r.usage.outputTokens ?? 0
+					})
+				}
+			);
+			answers.push({ batch, answer: result.object });
+		} catch (error) {
+			failure = { error };
+		}
 	}
+	if (answers.length === 0) return { result: null, failure };
 
 	const self = names.find((entry) => entry.id === target.entityId);
 	if (!self) throw new Error(`readEntry: entity ${target.entityId} vanished mid-read`);
@@ -303,11 +355,14 @@ async function readSentences(
 	}
 
 	return {
-		sentenceStarts: sentences.map((s) => s.start),
-		claims,
-		drafts: [...drafts.values()],
-		unresolved,
-		model: { provider: model.resolved.provider, modelId: model.resolved.modelId }
+		result: {
+			sentenceStarts: answers.flatMap(({ batch }) => batch.map((s) => s.start)),
+			claims,
+			drafts: [...drafts.values()],
+			unresolved,
+			model: { provider: model.resolved.provider, modelId: model.resolved.modelId }
+		},
+		failure
 	};
 }
 
@@ -356,11 +411,12 @@ function endpoint(
 	names: ReadableName[]
 ): Endpoint | null {
 	const name = stripMentionSyntax(written).trim();
-	if (name === SELF || entriesNamed([self], name).length === 1) {
-		return { type: 'entry', entry: self };
-	}
-	if (!containsWords(span.text, name)) return null;
+	if (name === SELF) return { type: 'entry', entry: self };
 	const matches = entriesNamed(names, name);
+	// The entry is meant without its name standing in the sentence, but only when nothing else
+	// goes by what the model wrote.
+	if (matches.length === 1 && matches[0]!.id === self.id) return { type: 'entry', entry: self };
+	if (!containsWords(span.text, name)) return null;
 	if (matches.length === 1) return { type: 'entry', entry: matches[0]! };
 	if (matches.length > 1) return { type: 'ambiguous', name };
 	return isProperName(name) ? { type: 'new', name } : null;
@@ -381,10 +437,36 @@ function literalFrom(
 		.toLowerCase()
 		.indexOf(nameKey(words));
 	const value = sentence.slice(at, at + nameKey(words).length);
-	if (predicate.valueType === 'number') {
-		const number = Number(value.replace(',', '.'));
-		return Number.isFinite(number) ? { value: number } : null;
-	}
 	const lang = language ?? detectLanguage(span.text);
+	if (predicate.valueType === 'number') {
+		// A piece of a longer number is not the number the sentence says.
+		if (
+			/\d[.,\u00a0\u202f]$/.test(sentence.slice(0, at)) ||
+			/^[.,]\d/.test(sentence.slice(at + value.length))
+		) {
+			return null;
+		}
+		const number = readNumber(value, lang);
+		return number === null ? null : { value: number };
+	}
 	return lang ? { value, lang } : { value };
+}
+
+/** A number as `lang` writes it, or null when its separator could mean either thing. */
+function readNumber(written: string, lang: string | null): number | null {
+	if (/^-?\d+$/.test(written)) return Number(written);
+	if (lang === null) {
+		return /^-?\d+[.,]\d+$/.test(written) && !/[.,]\d{3}$/.test(written)
+			? Number(written.replace(',', '.'))
+			: null;
+	}
+	const parts = new Intl.NumberFormat(lang).formatToParts(12345.6);
+	const group = parts.find((part) => part.type === 'group')!.value;
+	const decimal = parts.find((part) => part.type === 'decimal')!.value;
+	const literally = (separator: string) => separator.replace(/[.\s]/, '\\$&');
+	const shape = new RegExp(
+		`^-?(\\d{1,3}(${literally(group)}\\d{3})+|\\d+)(${literally(decimal)}\\d+)?$`
+	);
+	if (!shape.test(written)) return null;
+	return Number(written.replaceAll(group, '').replace(decimal, '.'));
 }

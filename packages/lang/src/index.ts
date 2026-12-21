@@ -60,6 +60,7 @@ export {
 	splitSecretBlocks,
 	stripSecretsForPlayers,
 	isPlayerVisibleSpan,
+	isStillPlayerVisible,
 	type SecretBlockKind,
 	type BodySegment,
 	type SecretSegment,

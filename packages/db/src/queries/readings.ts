@@ -7,7 +7,7 @@ import {
 	type EntityAlias,
 	type SentenceSpan
 } from '@canonry/lang';
-import { and, asc, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import { claim, type ClaimLiteral } from '../schema/claim.js';
 import { entity } from '../schema/entity.js';
@@ -32,7 +32,15 @@ import { correctedTriples } from './reading-corrections.js';
 // its row and id and follows the sentence to the new revision; a claim whose sentence is gone is
 // retracted. A sentence that was edited is a new sentence: its claims are written again, and only
 // an edge between two entries takes over the old row (with its interval and any revelation),
-// because a player sees no words of the sentence behind it, while a value claim shows them.
+// because a player sees no words of the sentence behind it, while a value claim shows them. Until
+// something reads the edited sentence, its claims stay as they were, on the revision and sentence
+// they were read from.
+//
+// A reading is made only from the GM's own text (SPEC §3): a sentence that entered through an
+// accepted proposal, an import's included, is not read until the GM edits it.
+//
+// The `statement` claims that migrated in as readings follow their sentences and are never
+// retracted here: nothing could write them again.
 
 /** Whether a proposal is a draft a reading filed: a new name, saved by the GM, with no plan. */
 export function isReadingDraft(row: {
@@ -43,11 +51,13 @@ export function isReadingDraft(row: {
 	return row.kind === 'draft_entity' && row.trigger === 'save' && row.planId === null;
 }
 
-/** The entry a reading's draft was read in, from its evidence. */
-export function readingDraftSource(row: { evidence: unknown }): string | null {
+/** The entry a reading's draft was read in, and the sentence, from its evidence. */
+export function readingDraftSource(row: {
+	evidence: unknown;
+}): { entityId: string; quote: string } | null {
 	const [first] = Array.isArray(row.evidence) ? row.evidence : [];
-	return typeof first === 'object' && first !== null && 'entityId' in first
-		? String(first.entityId)
+	return typeof first === 'object' && first !== null && 'entityId' in first && 'quote' in first
+		? { entityId: String(first.entityId), quote: String(first.quote) }
 		: null;
 }
 
@@ -71,7 +81,56 @@ export interface ReadingTarget {
 	language: string | null;
 	/** The revision whose body is `body`: what a span written now indexes. */
 	revisionId: string;
+	/** The readable sentences the GM wrote, which are the only ones a reading is made from. */
+	own: SentenceSpan[];
 	read: { sentences: string[]; unresolved: UnresolvedName[]; version: number } | null;
+}
+
+/** The readable sentences of `body` that the GM wrote: each is attributed to the revision that
+ * brought it into the entry, so a sentence an accepted proposal introduced stays its, however
+ * often the GM saves around it, until the GM edits it. */
+async function ownSentences(
+	db: Db,
+	entityId: string,
+	revisionId: string,
+	body: string
+): Promise<SentenceSpan[]> {
+	const spans = readableSentences(body);
+	const authors = await db
+		.selectDistinct({ authorKind: revision.authorKind })
+		.from(revision)
+		.where(eq(revision.entityId, entityId));
+	if (authors.every((row) => row.authorKind === 'human')) return spans;
+
+	const history = await db
+		.select({ id: revision.id, body: revision.body, authorKind: revision.authorKind })
+		.from(revision)
+		.where(eq(revision.entityId, entityId))
+		.orderBy(asc(revision.createdAt));
+	/** By sentence, how many of its occurrences the GM wrote. */
+	const own = new Map<string, number>();
+	let previous = new Map<string, number>();
+	for (const row of history) {
+		const now = new Map<string, number>();
+		for (const span of readableSentences(row.body)) {
+			const key = sentenceKey(span.text);
+			now.set(key, (now.get(key) ?? 0) + 1);
+		}
+		for (const [key, count] of now) {
+			const added = count - (previous.get(key) ?? 0);
+			if (added > 0 && row.authorKind === 'human') own.set(key, (own.get(key) ?? 0) + added);
+		}
+		for (const [key, count] of own) own.set(key, Math.min(count, now.get(key) ?? 0));
+		previous = now;
+		if (row.id === revisionId) break;
+	}
+	return spans.filter((span) => {
+		const key = sentenceKey(span.text);
+		const left = own.get(key) ?? 0;
+		if (left === 0) return false;
+		own.set(key, left - 1);
+		return true;
+	});
 }
 
 /** What a reading of this entry reads now. Null for an entry that is gone, or whose body no
@@ -107,7 +166,8 @@ export async function readingTarget(db: Db, entityId: string): Promise<ReadingTa
 		.from(entryReading)
 		.where(eq(entryReading.entityId, entityId))
 		.limit(1);
-	return { ...row, entityId, revisionId: latest.id, read: read ?? null };
+	const own = await ownSentences(db, entityId, latest.id, row.body);
+	return { ...row, entityId, revisionId: latest.id, own, read: read ?? null };
 }
 
 export interface ReadableName {
@@ -189,6 +249,147 @@ interface Placed {
 	end: number;
 }
 
+interface SourcedSpan {
+	revisionId: string | null;
+	spanStart: number | null;
+	spanEnd: number | null;
+	sourceBody: string;
+}
+
+/** Where the sentence of a claim's span is in `body`, by the same sentence, the nth of its kind
+ * for the nth of its kind. Null when the sentence is not there. */
+function sentencePlacer(body: string) {
+	const spans = readableSentences(body);
+	const bySentence = new Map<string, SentenceSpan[]>();
+	for (const span of spans) {
+		const key = sentenceKey(span.text);
+		(bySentence.get(key) ?? bySentence.set(key, []).get(key)!).push(span);
+	}
+	const oldSpansOf = new Map<string, SentenceSpan[]>();
+	return (row: SourcedSpan): (Placed & { sentence: number }) | null => {
+		const start = row.spanStart!;
+		const excerpt = row.sourceBody.slice(start, row.spanEnd!);
+		let old = oldSpansOf.get(row.revisionId!);
+		if (!old) {
+			old = sentenceSpans(row.sourceBody);
+			oldSpansOf.set(row.revisionId!, old);
+		}
+		const at = old.findIndex((span) => start >= span.start && row.spanEnd! <= span.end);
+		if (at >= 0) {
+			const was = old[at]!;
+			const key = sentenceKey(was.text);
+			const nth = old.slice(0, at).filter((span) => sentenceKey(span.text) === key).length;
+			const now = bySentence.get(key)?.[nth];
+			if (!now) return null;
+			if (now.text === was.text) {
+				const from = now.start + (start - was.start);
+				return { start: from, end: from + excerpt.length, sentence: now.start };
+			}
+			// Rewrapped: the excerpt is looked for in the sentence, else the sentence is it.
+			const found = now.text.indexOf(excerpt);
+			return found >= 0
+				? {
+						start: now.start + found,
+						end: now.start + found + excerpt.length,
+						sentence: now.start
+					}
+				: { start: now.start, end: now.end, sentence: now.start };
+		}
+		// A span over more than one sentence, as a migrated fact can have.
+		const found = body.indexOf(excerpt);
+		if (found < 0) return null;
+		const within = spans.findLast((span) => span.start <= found);
+		return { start: found, end: found + excerpt.length, sentence: within?.start ?? found };
+	};
+}
+
+const words = new Intl.Segmenter(undefined, { granularity: 'word' });
+
+function wordsOf(text: string): Set<string> {
+	const found = new Set<string>();
+	for (const part of words.segment(nameKey(text))) if (part.isWordLike) found.add(part.segment);
+	return found;
+}
+
+/** Whether a sentence that is gone was edited rather than removed: one of `candidates` holds most
+ * of its words (at least half of the two sentences' words are shared) and still says each of
+ * `ends`, the names or words one side of a claim goes by, that the sentence said. */
+function editedInto(
+	sentence: string,
+	candidates: readonly SentenceSpan[],
+	ends: readonly string[][]
+): boolean {
+	const was = wordsOf(sentence);
+	const says = (key: string, end: string[]) => end.some((name) => key.includes(nameKey(name)));
+	const said = ends.filter((end) => says(nameKey(sentence), end));
+	return candidates.some((candidate) => {
+		const now = wordsOf(candidate.text);
+		let shared = 0;
+		for (const word of was) if (now.has(word)) shared++;
+		if (shared === 0 || 4 * shared < was.size + now.size) return false;
+		const key = nameKey(candidate.text);
+		return said.every((end) => says(key, end));
+	});
+}
+
+/** The predicates a universe's claims use, and the key two claims share when they say the same
+ * thing: a symmetric predicate reads both ways, and an inverse pair is one fact. */
+async function tripleKeys(tx: Pick<Db, 'select'>, universeId: string) {
+	const predicates = new Map(
+		(
+			await tx
+				.select({
+					id: relationType.id,
+					key: relationType.key,
+					universeId: relationType.universeId,
+					symmetric: relationType.symmetric,
+					inverseOf: relationType.inverseOf,
+					temporal: relationType.temporal
+				})
+				.from(relationType)
+				.where(or(isNull(relationType.universeId), eq(relationType.universeId, universeId)))
+		).map((row) => [row.id, row])
+	);
+	const tripleKey = (t: Triple): string => {
+		if (t.objectLiteral !== null) {
+			const value = sentenceKey(String(t.objectLiteral.value))
+				.toLowerCase()
+				.replace(/[.!]+$/, '');
+			return `${t.predicateId}|${t.subjectEntityId}|=${value}`;
+		}
+		const keys = [`${t.predicateId}|${t.subjectEntityId}|${t.objectEntityId}`];
+		const predicate = predicates.get(t.predicateId);
+		const backwards = predicate?.symmetric ? t.predicateId : predicate?.inverseOf;
+		if (backwards) keys.push(`${backwards}|${t.objectEntityId}|${t.subjectEntityId}`);
+		return keys.sort()[0]!;
+	};
+	return { predicates, tripleKey };
+}
+
+/** The claims of an entry's text, with the text each was read from. */
+function claimsOfEntry(tx: Pick<Db, 'select'>, entityId: string, status: SQL) {
+	return tx
+		.select({
+			id: claim.id,
+			subjectEntityId: claim.subjectEntityId,
+			predicateId: claim.predicateId,
+			objectEntityId: claim.objectEntityId,
+			objectLiteral: claim.objectLiteral,
+			status: claim.status,
+			revisionId: claim.sourceRevisionId,
+			spanStart: claim.spanStart,
+			spanEnd: claim.spanEnd,
+			validFrom: claim.validFrom,
+			validTo: claim.validTo,
+			validLabel: claim.validLabel,
+			sourceBody: revision.body
+		})
+		.from(claim)
+		.innerJoin(revision, eq(revision.id, claim.sourceRevisionId))
+		.where(and(eq(claim.sourceKind, 'reading'), status, eq(revision.entityId, entityId)))
+		.orderBy(asc(claim.createdAt), asc(claim.id));
+}
+
 const WRITE_BATCH = 1000;
 
 function* batches<T>(list: readonly T[]): Generator<T[]> {
@@ -230,104 +431,34 @@ export async function applyReading(db: Db, input: ApplyReadingInput): Promise<Ap
 		const spans = readableSentences(target.body);
 		const spanAt = new Map(spans.map((span) => [span.start, span]));
 
-		// Two claims say the same thing when their canonical keys agree: a symmetric predicate
-		// reads both ways, and an inverse pair is one fact.
-		const predicates = new Map(
-			(
-				await tx
-					.select({
-						id: relationType.id,
-						symmetric: relationType.symmetric,
-						inverseOf: relationType.inverseOf,
-						temporal: relationType.temporal
-					})
-					.from(relationType)
-					.where(or(isNull(relationType.universeId), eq(relationType.universeId, universeId)))
-			).map((row) => [row.id, row])
-		);
-		const tripleKey = (t: Triple): string => {
-			if (t.objectLiteral !== null) {
-				const value = sentenceKey(String(t.objectLiteral.value))
-					.toLowerCase()
-					.replace(/[.!]+$/, '');
-				return `${t.predicateId}|${t.subjectEntityId}|=${value}`;
-			}
-			const keys = [`${t.predicateId}|${t.subjectEntityId}|${t.objectEntityId}`];
-			const predicate = predicates.get(t.predicateId);
-			const backwards = predicate?.symmetric ? t.predicateId : predicate?.inverseOf;
-			if (backwards) keys.push(`${backwards}|${t.objectEntityId}|${t.subjectEntityId}`);
-			return keys.sort()[0]!;
-		};
+		const { predicates, tripleKey } = await tripleKeys(tx, universeId);
 		const corrections = new Set((await correctedTriples(tx, entityId)).map(tripleKey));
+		const existing = await claimsOfEntry(tx, entityId, eq(claim.status, 'active'));
+		const place = sentencePlacer(target.body);
 
-		const existing = await tx
-			.select({
-				id: claim.id,
-				subjectEntityId: claim.subjectEntityId,
-				predicateId: claim.predicateId,
-				objectEntityId: claim.objectEntityId,
-				objectLiteral: claim.objectLiteral,
-				revisionId: claim.sourceRevisionId,
-				spanStart: claim.spanStart,
-				spanEnd: claim.spanEnd,
-				validFrom: claim.validFrom,
-				validTo: claim.validTo,
-				validLabel: claim.validLabel,
-				sourceBody: revision.body
-			})
-			.from(claim)
-			.innerJoin(revision, eq(revision.id, claim.sourceRevisionId))
-			.where(
-				and(
-					eq(claim.sourceKind, 'reading'),
-					eq(claim.status, 'active'),
-					eq(revision.entityId, entityId)
-				)
-			)
-			.orderBy(asc(claim.createdAt), asc(claim.id));
-
-		// Where each claim's sentence is now: the same sentence, the nth of its kind for the nth of
-		// its kind.
-		const bySentence = new Map<string, SentenceSpan[]>();
-		for (const span of spans) {
-			const key = sentenceKey(span.text);
-			(bySentence.get(key) ?? bySentence.set(key, []).get(key)!).push(span);
-		}
-		const oldSpansOf = new Map<string, SentenceSpan[]>();
-		const place = (row: (typeof existing)[number]): (Placed & { sentence: number }) | null => {
-			const start = row.spanStart!;
-			const excerpt = row.sourceBody.slice(start, row.spanEnd!);
-			let old = oldSpansOf.get(row.revisionId!);
-			if (!old) {
-				old = sentenceSpans(row.sourceBody);
-				oldSpansOf.set(row.revisionId!, old);
-			}
-			const at = old.findIndex((span) => start >= span.start && row.spanEnd! <= span.end);
-			if (at >= 0) {
-				const was = old[at]!;
-				const key = sentenceKey(was.text);
-				const nth = old.slice(0, at).filter((span) => sentenceKey(span.text) === key).length;
-				const now = bySentence.get(key)?.[nth];
-				if (!now) return null;
-				if (now.text === was.text) {
-					const from = now.start + (start - was.start);
-					return { start: from, end: from + excerpt.length, sentence: now.start };
-				}
-				// Rewrapped: the excerpt is looked for in the sentence, else the sentence is it.
-				const found = now.text.indexOf(excerpt);
-				return found >= 0
-					? {
-							start: now.start + found,
-							end: now.start + found + excerpt.length,
-							sentence: now.start
-						}
-					: { start: now.start, end: now.end, sentence: now.start };
-			}
-			// A span over more than one sentence, as a migrated fact can have.
-			const found = target.body.indexOf(excerpt);
-			if (found < 0) return null;
-			const within = spans.findLast((span) => span.start <= found);
-			return { start: found, end: found + excerpt.length, sentence: within?.start ?? found };
+		// The sentences of this body that nothing has read once this run is done: an edited sentence
+		// among them keeps the claims of the one it was.
+		const readBefore = new Set(read?.sentences);
+		const given = new Set(result?.sentenceStarts);
+		const unread = spans.filter(
+			(span) => !given.has(span.start) && !readBefore.has(sentenceHash(span.text))
+		);
+		let namesOf: Map<string, string[]> | undefined;
+		const awaiting = (row: (typeof existing)[number]): boolean => {
+			const old = sentenceSpans(row.sourceBody);
+			const was = old.find((span) => row.spanStart! >= span.start && row.spanStart! < span.end);
+			if (!was) return false;
+			const had = new Set(old.map((span) => sentenceKey(span.text)));
+			return editedInto(
+				was.text,
+				unread.filter((span) => !had.has(sentenceKey(span.text))),
+				[
+					namesOf!.get(row.subjectEntityId) ?? [],
+					row.objectEntityId === null
+						? [String(row.objectLiteral!.value)]
+						: (namesOf!.get(row.objectEntityId) ?? [])
+				]
+			);
 		};
 
 		const moved: { id: string; start: number; end: number }[] = [];
@@ -339,8 +470,9 @@ export async function applyReading(db: Db, input: ApplyReadingInput): Promise<Ap
 			const at = place(row);
 			const key = tripleKey(row);
 			if (corrections.has(key)) retracted.push(row);
-			else if (!at) gone.push(row);
-			else {
+			else if (!at) {
+				if (predicates.get(row.predicateId)?.key !== 'statement') gone.push(row);
+			} else {
 				standing.add(`${at.sentence}|${key}`);
 				if (
 					row.revisionId !== target.revisionId ||
@@ -400,7 +532,16 @@ export async function applyReading(db: Db, input: ApplyReadingInput): Promise<Ap
 			});
 		}
 		const movedIds = new Set(moved.map((row) => row.id));
-		retracted.push(...gone.filter((row) => !movedIds.has(row.id)));
+		const lost = gone.filter((row) => !movedIds.has(row.id));
+		if (lost.length > 0) {
+			namesOf = new Map(
+				(await readableNames(tx, universeId)).map((entry) => [
+					entry.id,
+					[entry.name, ...entry.aliases.map((alias) => alias.text)]
+				])
+			);
+		}
+		retracted.push(...lost.filter((row) => !awaiting(row)));
 
 		// Retract, then move, then add: each step frees what the next one takes in the unique index.
 		for (const batch of batches(retracted)) {
@@ -439,7 +580,6 @@ export async function applyReading(db: Db, input: ApplyReadingInput): Promise<Ap
 		if (result || read) {
 			const before = new Map<string, number>();
 			for (const hash of read?.sentences ?? []) before.set(hash, (before.get(hash) ?? 0) + 1);
-			const given = new Set(result?.sentenceStarts ?? []);
 			const sentences: string[] = [];
 			const present = new Set<string>();
 			const reread = new Set<string>();
@@ -494,6 +634,118 @@ export async function applyReading(db: Db, input: ApplyReadingInput): Promise<Ap
 			drafts
 		};
 	});
+}
+
+/**
+ * The entry's body is going back to `revisionId`'s, because an accept is being undone and the
+ * revision it wrote is about to be deleted, taking the claims that point at it (and their
+ * intervals and revelations) with it. Moves the entry's claims onto the restored text, sentence by
+ * sentence, and brings back the ones a reading of the accepted text retracted since `since`. The
+ * caller holds the derivation lock. Returns the entries whose claims came back.
+ */
+export async function restoreReadings(
+	tx: Pick<Db, 'select' | 'update'>,
+	input: { universeId: string; entityId: string; revisionId: string; body: string; since: Date }
+): Promise<string[]> {
+	const { universeId, entityId, revisionId } = input;
+	const rows = await claimsOfEntry(
+		tx,
+		entityId,
+		or(
+			eq(claim.status, 'active'),
+			and(eq(claim.status, 'retracted'), gte(claim.updatedAt, input.since))
+		)!
+	);
+	if (rows.length === 0) return [];
+	const { tripleKey } = await tripleKeys(tx, universeId);
+	const corrections = new Set((await correctedTriples(tx, entityId)).map(tripleKey));
+	const place = sentencePlacer(input.body);
+
+	const standing = new Set<string>();
+	const touched = new Set<string>();
+	// The active ones first: a retracted twin of one comes back only where nothing stands.
+	rows.sort((a, b) => Number(a.status !== 'active') - Number(b.status !== 'active'));
+	for (const row of rows) {
+		const at = place(row);
+		if (!at) continue;
+		const key = tripleKey(row);
+		const identity = `${at.sentence}|${key}|${row.validFrom}|${row.validTo}`;
+		const free = !standing.has(identity);
+		const revived = row.status !== 'active' && free && !corrections.has(key);
+		// Two active claims cannot land on one sentence and triple.
+		const status = revived ? 'active' : row.status === 'active' && !free ? 'retracted' : row.status;
+		if (status === 'active') standing.add(identity);
+		if (status !== row.status) {
+			touched.add(row.subjectEntityId);
+			if (row.objectEntityId !== null) touched.add(row.objectEntityId);
+		}
+		await tx
+			.update(claim)
+			.set({
+				sourceRevisionId: revisionId,
+				spanStart: at.start,
+				spanEnd: at.end,
+				status,
+				updatedAt: new Date()
+			})
+			.where(eq(claim.id, row.id));
+	}
+	return [...touched];
+}
+
+/**
+ * An entry is about to be deleted (an accept that created it is being undone), and the claims of
+ * other entries that name it go with it. Forgets that their sentences were read, and the sentence
+ * a reading's draft came from, so the next reading of those entries reads them again. The caller
+ * holds the derivation lock.
+ */
+export async function forgetSentencesNaming(
+	tx: Pick<Db, 'select' | 'update'>,
+	entityId: string,
+	draft: { entityId: string; quote: string } | null
+): Promise<void> {
+	const forget = new Map<string, Set<string>>();
+	const add = (source: string, sentence: string): void => {
+		(forget.get(source) ?? forget.set(source, new Set()).get(source)!).add(sentenceHash(sentence));
+	};
+	if (draft) add(draft.entityId, draft.quote);
+	const rows = await tx
+		.select({
+			sourceEntityId: revision.entityId,
+			sourceBody: revision.body,
+			spanStart: claim.spanStart
+		})
+		.from(claim)
+		.innerJoin(revision, eq(revision.id, claim.sourceRevisionId))
+		.where(
+			and(
+				eq(claim.status, 'active'),
+				eq(claim.sourceKind, 'reading'),
+				or(eq(claim.subjectEntityId, entityId), eq(claim.objectEntityId, entityId)),
+				ne(revision.entityId, entityId)
+			)
+		);
+	for (const row of rows) {
+		const span = sentenceSpans(row.sourceBody).find(
+			(candidate) => row.spanStart! >= candidate.start && row.spanStart! < candidate.end
+		);
+		if (span) add(row.sourceEntityId, span.text);
+	}
+	for (const [source, hashes] of forget) {
+		const [read] = await tx
+			.select({ sentences: entryReading.sentences, version: entryReading.version })
+			.from(entryReading)
+			.where(eq(entryReading.entityId, source))
+			.for('update');
+		if (!read) continue;
+		await tx
+			.update(entryReading)
+			.set({
+				sentences: read.sentences.filter((hash) => !hashes.has(hash)),
+				version: read.version + 1
+			})
+			.where(eq(entryReading.entityId, source));
+	}
 }
 
 /** One planless `draft_entity` proposal per new name, unless an entry goes by it by now or the GM

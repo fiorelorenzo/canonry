@@ -69,6 +69,7 @@ import {
 } from '@canonry/vector';
 import {
 	createCanonSaveJobQueue,
+	scheduleIndexAfterAccept,
 	type CanonSaveJobQueue,
 	type CanonSaveJobQueueOptions,
 	type EngineOutcome,
@@ -594,6 +595,65 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 		const second = (await again.recentJobs()).filter((j) => j.entityId === aldric.id).at(-1);
 		expect(second?.reading).toMatchObject({ status: 'applied', added: 0 });
 		expect(second?.propagation.status).toBe('no-change');
+	});
+
+	it('has the entry that named a draft read again when the draft is accepted (LOR-1299)', async () => {
+		const { owner, world } = await fixture();
+		const [source] = await db
+			.insert(entity)
+			.values({
+				universeId: world.id,
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
+				name: 'Iselde Wrenn',
+				slug: unique('iselde'),
+				body: 'She appointed Bryn Oswald.'
+			})
+			.returning();
+		const [saved] = await db
+			.insert(revision)
+			.values({
+				universeId: world.id,
+				entityId: source!.id,
+				authorKind: 'human',
+				authorUserId: owner.id,
+				name: source!.name,
+				body: source!.body
+			})
+			.returning();
+		const [draft] = await db
+			.insert(proposal)
+			.values({
+				universeId: world.id,
+				trigger: 'save',
+				kind: 'draft_entity',
+				patch: {
+					type: 'character',
+					name: 'Bryn Oswald',
+					slug: unique('bryn'),
+					aliases: [],
+					body: source!.body
+				},
+				rationale: 'r',
+				evidence: [
+					{
+						kind: 'entry_quote',
+						entityId: source!.id,
+						entityName: source!.name,
+						quote: source!.body
+					}
+				]
+			})
+			.returning();
+		const accepted = await acceptProposal(db, { proposalId: draft!.id, decidedBy: owner.id });
+
+		const scheduled: { entityId: string; readRevisionId?: string }[] = [];
+		await scheduleIndexAfterAccept(db, accepted, { userId: owner.id, locale: 'en' }, (input) =>
+			scheduled.push(input)
+		);
+		expect(scheduled.map((job) => [job.entityId === source!.id, job.readRevisionId])).toEqual([
+			[false, undefined],
+			[true, saved!.id]
+		]);
 	});
 
 	it('does not run either engine, and spends nothing, when a universe has generation switched off (guardrail 4)', async () => {
