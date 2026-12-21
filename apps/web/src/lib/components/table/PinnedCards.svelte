@@ -10,6 +10,7 @@
 	import { resolve } from '$app/paths';
 	import { getKindCatalogue } from '#lib/kinds-context.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { relationWord } from '#lib/components/relations/types.ts';
 	import type { PinCard } from './types';
 
 	let { pins, universeSlug, locale }: { pins: PinCard[]; universeSlug: string; locale: Locale } =
@@ -60,7 +61,7 @@
 					</div>
 					<p class="mt-0.5 text-meta text-muted">
 						{#if pin.via}
-							{pin.via.relationLabel}
+							{relationWord(messages(locale).relationTypeLabel, pin.via)}
 							{pin.via.entityName}
 						{:else}
 							{pin.hopDistance === 0 ? t.declaredPlace : t.hopsFromPlace(pin.hopDistance)}

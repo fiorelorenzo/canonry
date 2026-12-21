@@ -37,7 +37,10 @@ export const load: LayoutServerLoad = async (event) => {
 		? await sessionOrdinalOf(conn, context.sessionEntityId)
 		: null;
 	const pins = context?.placeEntityId
-		? await pinnedNeighbors(conn, context.placeEntityId, { atSession })
+		? await pinnedNeighbors(conn, context.placeEntityId, {
+				atSession,
+				locale: event.locals.locale
+			})
 		: [];
 	const pinnedElapsedMs = Math.round((performance.now() - pinStart) * 100) / 100;
 

@@ -13,6 +13,7 @@
 	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import type { RelationView } from '@canonry/db';
+	import { relationWord } from '#lib/components/relations/types.ts';
 	import RelationChain from './RelationChain.svelte';
 	import RelationIntervalForm from './RelationIntervalForm.svelte';
 	import { intervalSummary } from './interval-summary.ts';
@@ -55,10 +56,7 @@
 		{#each relations as relation (relation.claimIds.join('|'))}
 			{@const rowId = relation.claimIds.join('|')}
 			{@const when = intervalSummary(t.entry.relations, relation)}
-			{@const relationWord =
-				t.relationTypeLabel(relation.key)?.[
-					relation.direction === 'from' ? 'label' : 'inverseLabel'
-				] ?? relation.label}
+			{@const word = relationWord(t.relationTypeLabel, relation)}
 			<li
 				class="text-body"
 				data-relation-interval={when ? 'set' : 'open'}
@@ -66,7 +64,7 @@
 			>
 				<div class="flex items-start justify-between gap-2">
 					<div class="min-w-0">
-						<span class="text-muted">{relationWord}</span>
+						<span class="text-muted">{word}</span>
 						<InlineLink
 							href={resolve(`w/${universeSlug}/e/${relation.other.slug}`)}
 							data-entry-slug={relation.other.slug}
@@ -93,9 +91,7 @@
 							variant="ghost"
 							size="sm"
 							class="h-6 shrink-0 px-1.5 text-label text-muted"
-							aria-label={t.entry.relations.intervalEditFor(
-								`${relationWord} ${relation.other.name}`
-							)}
+							aria-label={t.entry.relations.intervalEditFor(`${word} ${relation.other.name}`)}
 							aria-expanded={editing === rowId}
 							onclick={() => (editing = editing === rowId ? null : rowId)}
 						>
@@ -108,7 +104,7 @@
 						chain={relation.chain}
 						{universeSlug}
 						{locale}
-						label={`${relationWord} ${relation.other.name}`}
+						label={`${word} ${relation.other.name}`}
 					/>
 				{/if}
 				{#if canWrite && !relation.derived && editing === rowId}

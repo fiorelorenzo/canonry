@@ -19,7 +19,9 @@ export interface PinCard {
 	type: EntityKindKey;
 	slug: string;
 	hopDistance: number;
-	via: { relationLabel: string; entityName: string } | null;
+	/** Read from this pin's side (`PinnedNeighbor.via`); the component words it, so an SSE
+	 * event never carries one locale's shipped wording into another. */
+	via: { key: string; direction: 'from' | 'to'; label: string; entityName: string } | null;
 	warm: BriefStatus;
 	/** #529: a pin whose entity has a pending (undecided) proposal against it - the board's
 	 * "who is here" row and the deck both say so rather than leaving it silent. */
