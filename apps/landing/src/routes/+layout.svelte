@@ -89,7 +89,7 @@
 
 <a
 	href="#main"
-	class="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-accent focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-panel"
+	class="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-body focus:font-medium focus:text-primary-foreground"
 >
 	{t.skipToContent}
 </a>
@@ -100,7 +100,7 @@
 <header class="mx-auto flex max-w-3xl items-center justify-between gap-4 px-6 pt-6">
 	<a href={PAGE_PATH[locale].home} class="flex items-center gap-2 text-ink">
 		<Mark size={22} ariaHidden />
-		<span class="text-lg">Canonry</span>
+		<span class="font-display text-head">Canonry</span>
 	</a>
 	<!-- Issue #22: `flex-wrap` is what keeps this row inside the viewport in any language.
 	     The row is `nowrap` with `min-width: auto` on both children, so its minimum width
@@ -113,7 +113,7 @@
 	     keeps both lines flush with the right edge the single-line layout already used,
 	     and is inert whenever the nav fits on one line (tablet and desktop, both
 	     locales). -->
-	<nav class="flex flex-wrap items-center justify-end gap-4 text-sm">
+	<nav class="flex flex-wrap items-center justify-end gap-4 text-body">
 		<a href={PAGE_PATH[locale].pricing} class="text-ink-2 hover:text-ink hover:underline">
 			{t.pricing}
 		</a>
@@ -135,6 +135,6 @@
 
 {@render children()}
 
-<footer class="mx-auto mt-12 max-w-3xl border-t border-line px-6 py-6 text-xs text-muted">
+<footer class="mx-auto mt-12 max-w-3xl border-t border-line px-6 py-6 text-meta text-muted">
 	<a href={PAGE_PATH[locale].privacy} class="hover:text-ink-2 hover:underline">{t.privacy}</a>
 </footer>

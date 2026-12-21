@@ -24,7 +24,7 @@
 	 * a GM who can write; an open-ended relationship shows nothing until asked.
 	 *
 	 * LOR-1236 (guardrails 2 and 3): a row a rule worked out from other claims (`relation.derived`)
-	 * is marked "derived" in words and by a dashed shape, never by colour alone, has no "When"
+	 * is marked "derived" in words and by a dotted line (RD3), never by colour alone, has no "When"
 	 * (it holds where its premises do), and shows the chain behind it on demand.
 	 */
 	let {
@@ -76,7 +76,7 @@
 						</InlineLink>
 						{#if relation.derived}
 							<span
-								class="ml-1.5 inline-flex h-5 items-center rounded-full border border-dashed border-line-2 px-2 text-label text-ink-2"
+								class="ml-1.5 inline-flex h-5 items-center rounded-full border border-dotted border-ink-2 px-2 text-meta text-ink-2"
 								data-derived-marker
 								title={t.entry.relations.derivedNote}
 							>
@@ -84,7 +84,7 @@
 							</span>
 						{/if}
 						{#if when}
-							<p class="mt-0.5 text-label text-muted">{when}</p>
+							<p class="mt-0.5 text-meta text-muted">{when}</p>
 						{/if}
 					</div>
 					{#if canWrite && !relation.derived}
@@ -92,7 +92,7 @@
 							type="button"
 							variant="ghost"
 							size="sm"
-							class="h-6 shrink-0 px-1.5 text-label text-muted"
+							class="h-6 shrink-0 px-1.5 text-meta text-muted"
 							aria-label={t.entry.relations.intervalEditFor(
 								`${relationWord} ${relation.other.name}`
 							)}

@@ -107,7 +107,7 @@
 			</DialogTitle>
 
 			{#if regenerateSource}
-				<p class="mt-2 text-label text-muted">{t.entry.media.regenerate.hint}</p>
+				<p class="mt-2 text-meta text-muted">{t.entry.media.regenerate.hint}</p>
 				<div class="mt-3 flex gap-3">
 					<img
 						src={regenerateSource.imageUrl}
@@ -115,7 +115,7 @@
 						class="h-20 w-20 shrink-0 rounded-md border border-line object-cover"
 					/>
 					<div class="flex-1">
-						<label class="block text-label font-medium text-ink-2" for="regenerate-instruction">
+						<label class="block text-meta font-medium text-ink-2" for="regenerate-instruction">
 							{t.entry.media.regenerate.instructionLabel}
 						</label>
 						<Textarea
@@ -127,19 +127,19 @@
 						/>
 					</div>
 				</div>
-				<p class="mt-3 text-label text-muted">
+				<p class="mt-3 text-meta text-muted">
 					{portraitModel ? t.entry.media.creditsLabel(portraitPrice) : t.entry.media.notConfigured}
 				</p>
 			{:else}
 				<div
-					class="mt-3 flex items-center gap-2 rounded-full border border-dashed border-line-2 bg-panel-2 px-3 py-1.5 text-label text-ink-2"
+					class="mt-3 flex items-center gap-2 rounded-full border border-dashed border-line-2 bg-panel-2 px-3 py-1.5 text-meta text-ink-2"
 				>
 					<span class="flex-1">
 						{t.entry.media.styleLabel(styleModifier)}
 					</span>
 					<button
 						type="button"
-						class="font-medium text-accent-ink hover:underline"
+						class="font-medium text-ink line-name"
 						onclick={() => {
 							close();
 							onEditStyle();
@@ -156,19 +156,19 @@
 				>
 					<label
 						class="flex cursor-pointer items-start gap-2 rounded-md border px-3 py-2"
-						class:border-accent={feature === 'variants'}
+						class:border-ink={feature === 'variants'}
 						class:border-line={feature !== 'variants'}
 					>
 						<input type="radio" name="feature" value="variants" bind:group={feature} class="mt-1" />
 						<span class="flex-1">
 							<span class="block text-body text-ink">{t.entry.media.fourOptions}</span>
-							<span class="block text-label text-muted">
+							<span class="block text-meta text-muted">
 								{variantsModel ? variantsModel.modelId : t.entry.media.notConfigured}
 								{entityType === 'character' ? ` ${t.entry.media.suggestedForCharacter}` : ''}
 							</span>
 						</span>
 						<span
-							class="rounded-full bg-panel-2 px-2 py-0.5 text-label font-medium text-ink-2 tabular-nums"
+							class="rounded-full bg-panel-2 px-2 py-0.5 text-meta font-medium text-ink-2 tabular-nums"
 						>
 							{t.entry.media.creditsLabel(variantsPrice)}
 						</span>
@@ -176,25 +176,25 @@
 
 					<label
 						class="flex cursor-pointer items-start gap-2 rounded-md border px-3 py-2"
-						class:border-accent={feature === 'portrait'}
+						class:border-ink={feature === 'portrait'}
 						class:border-line={feature !== 'portrait'}
 					>
 						<input type="radio" name="feature" value="portrait" bind:group={feature} class="mt-1" />
 						<span class="flex-1">
 							<span class="block text-body text-ink">{t.entry.media.oneImage}</span>
-							<span class="block text-label text-muted">
+							<span class="block text-meta text-muted">
 								{portraitModel ? portraitModel.modelId : t.entry.media.notConfigured}
 							</span>
 						</span>
 						<span
-							class="rounded-full bg-panel-2 px-2 py-0.5 text-label font-medium text-ink-2 tabular-nums"
+							class="rounded-full bg-panel-2 px-2 py-0.5 text-meta font-medium text-ink-2 tabular-nums"
 						>
 							{t.entry.media.creditsLabel(portraitPrice)}
 						</span>
 					</label>
 				</div>
 
-				<p class="mt-3 text-label text-muted">
+				<p class="mt-3 text-meta text-muted">
 					{t.entry.media.privateHint}
 				</p>
 			{/if}
@@ -202,7 +202,7 @@
 			<div class="mt-4 flex gap-2">
 				<button
 					type="button"
-					class="rounded-md bg-accent px-3 py-1.5 text-body font-medium text-panel hover:bg-accent-ink disabled:opacity-50"
+					class="rounded-md bg-primary px-3 py-1.5 text-body font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50"
 					disabled={busy ||
 						(regenerateSource
 							? !portraitModel || instruction.trim().length === 0

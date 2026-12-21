@@ -247,9 +247,9 @@
 			<!-- Issue #473: the type used to repeat here and again as the badge under the
 		     title below. This line is the only linked segment (the universe name), so
 		     it stays pure navigation; the type is metadata and the badge already says
-		     it with more visual weight (accent pill vs. plain text) right beside the
+		     it with more visual weight (pill vs. plain text) right beside the
 		     name it describes. -->
-			<p class="mb-3 text-label text-muted">
+			<p class="mb-3 text-meta text-muted">
 				<a class="hover:underline" href={resolve(`w/${data.universe.slug}`)}>
 					{data.universe.name}
 				</a>
@@ -276,7 +276,7 @@
 
 			<div class="mb-6">
 				<div class="flex flex-wrap items-center gap-2 text-body text-muted">
-					<span class="rounded-full bg-accent-bg px-2 py-0.5 font-mono text-label text-accent-ink">
+					<span class="rounded-full bg-selected px-2 py-0.5 font-mono text-meta text-ink">
 						{kinds().label(data.entity.type, t.proposals.diffCard.entityTypeLabel)}
 					</span>
 					<AliasEditor
@@ -300,7 +300,7 @@
 			     (see `EntryProseWithSecrets.svelte`'s `showViewControl` doc comment for
 			     the rule): fixing #452's duplicate, this used to also print from that
 			     component's own `{:else}` branch when `showViewControl` was `false`. -->
-				<p class="mt-3 border-b border-line pb-3 text-label text-muted">
+				<p class="mt-3 border-b border-line pb-3 text-meta text-muted">
 					{view === 'player' ? t.entry.prose.playerPreviewActive : t.entry.prose.gmViewDescription}
 				</p>
 			</div>
@@ -321,7 +321,7 @@
 						<!-- T1 (#428): same rule, extended from the wait to its outcome - the empty
 					     or failure sentence lands where the draft would have, not beside the
 					     button that no longer has room for it. -->
-						<div class="rounded-lg border border-line bg-panel-2 p-3 text-label text-muted">
+						<div class="rounded-lg border border-line bg-panel-2 p-3 text-meta text-muted">
 							{completeMessage}
 						</div>
 					{/if}
@@ -339,7 +339,7 @@
 						<!-- C3: a candidate with no drafted text yet is a decision about spending, and
 					     that decision belongs on the plan's checklist. Accepting an empty diff in
 					     place would be accepting something nobody could read. -->
-						<p class="mb-0 text-label text-muted">
+						<p class="mb-0 text-meta text-muted">
 							{t.proposals.inline.awaitingDiff(data.proposals.awaitingDiff.count)}
 							<InlineLink
 								href={data.proposals.awaitingDiff.planId

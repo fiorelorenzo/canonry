@@ -207,7 +207,7 @@
 			options={viewOptions}
 			ariaLabel={t.prose.viewAriaLabel}
 		/>
-		<p class="mt-2 text-label text-muted">
+		<p class="mt-2 text-meta text-muted">
 			{playerPreview ? t.prose.playerPreviewActive : t.prose.gmViewDescription}
 		</p>
 	</div>
@@ -215,7 +215,7 @@
 
 <div
 	bind:this={container}
-	class="entry-prose-secrets relative max-w-measure text-ink [&_blockquote]:border-l-2 [&_blockquote]:border-line-2 [&_blockquote]:pl-4 [&_blockquote]:text-ink-2 [&_blockquote]:italic [&_h2]:mt-8 [&_h2]:mb-3 [&_h2]:text-xl [&_h2]:font-semibold [&_h3]:mt-6 [&_h3]:mb-2 [&_h3]:text-lg [&_h3]:font-semibold [&_li]:mb-1 [&_p]:mb-4 [&_p]:leading-relaxed [&_ul]:mb-4 [&_ul]:list-disc [&_ul]:pl-6"
+	class="entry-prose-secrets relative max-w-measure font-serif text-prose text-ink [&_blockquote]:border-l-2 [&_blockquote]:border-line-2 [&_blockquote]:pl-4 [&_blockquote]:text-ink-2 [&_blockquote]:italic [&_h2]:mt-8 [&_h2]:mb-3 [&_h2]:font-display [&_h2]:text-head [&_h3]:mt-6 [&_h3]:mb-2 [&_h3]:text-title [&_h3]:font-semibold [&_li]:mb-1 [&_p]:mb-4 [&_ul]:mb-4 [&_ul]:list-disc [&_ul]:pl-6"
 >
 	<!-- markdown.ts renders with html:false so raw HTML in a body is escaped, and the secret
 	     and gmnote wrappers come from this file's own fixed label table rather than from
@@ -227,14 +227,6 @@
 </div>
 
 <style>
-	.entry-prose-secrets :global(a.mention) {
-		color: var(--color-accent-ink);
-		border-bottom: 1px solid var(--color-line-2);
-		text-decoration: none;
-	}
-	.entry-prose-secrets :global(a.mention:hover) {
-		background: var(--color-accent-bg);
-	}
 	.entry-prose-secrets :global(.mention-unresolved) {
 		color: var(--color-danger);
 		border-bottom: 1px dashed var(--color-line-2);
@@ -267,10 +259,9 @@
 	.entry-prose-secrets :global(.gmnote-block .block-tag) {
 		color: var(--color-danger);
 	}
-	/* V6 = A, #499: a thin change bar in the margin, on `--color-diff-line` (P3's own
-	   value signal), replacing C1's dashed underline and numbered marker here - this is
-	   the GM's own accepted canon, and the bar carries no claim about who wrote it, only
-	   that a proposal is waiting. A real `<a>` spanning the block's full height rather
+	/* V6 = A, #499: a thin change bar in the margin, dashed amber (RD3: a proposal is
+	   waiting), in place of C1's underline and numbered marker here, since the text
+	   beside it is the GM's own accepted canon. A real `<a>` spanning the block's full height rather
 	   than a narrow line, so the click target is not a hairline: the bar itself is drawn
 	   with `::before`, centred inside that wider strip. */
 	.entry-prose-secrets :global(.ai-change-bar-block) {
@@ -290,15 +281,13 @@
 		left: 0.35rem;
 		top: 0;
 		bottom: 0;
-		width: 3px;
-		border-radius: 2px;
-		background: var(--color-diff-line);
+		border-left: 3px dashed var(--color-lore);
 	}
 	.entry-prose-secrets :global(.ai-change-bar:hover::before) {
-		width: 4px;
+		border-left-width: 4px;
 	}
 	.entry-prose-secrets :global(.ai-change-bar:focus-visible) {
-		outline: 2px solid var(--color-accent);
+		outline: 2px solid var(--color-focus);
 		outline-offset: 2px;
 	}
 </style>

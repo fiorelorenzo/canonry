@@ -9,8 +9,8 @@
  * emitted the two rules in, which is alphabetical-ish and nothing an author controls.
  *
  * `Sidebar.svelte`'s count badge was that. It spelled `bg-panel-2` in the attribute and
- * added `class:bg-accent-bg={active}`, and Tailwind emits `.bg-panel-2` fifteen rules
- * after `.bg-accent-bg`, so panel-2 won in every state and the active badge had never
+ * added `class:bg-selected={active}`, and Tailwind emits `.bg-panel-2` fifteen rules
+ * after `.bg-selected`, so panel-2 won in every state and the active badge had never
  * been tinted since the day it was written. Nothing failed, nothing warned, and the
  * class list in the DOM carried both, with the intended one last and losing.
  *
@@ -18,22 +18,22 @@
  *
  * Every other way two backgrounds meet in this app goes through `cn`, and
  * tailwind-merge deletes the loser instead of leaving the browser to pick: `cn('bg-panel-2',
- * 'bg-accent-bg')` returns `'bg-accent-bg'` alone. A `class:` directive is the one channel
+ * 'bg-selected')` returns `'bg-selected'` alone. A `class:` directive is the one channel
  * that cannot be merged, because it is applied by the compiler after the attribute is
  * built. So the rule is not "avoid directives", it is "a directive must not name a
  * property the attribute already names". A directive on an element with no competing
  * utility is fine, and eleven of them are exactly that.
  *
  * A **variant** is decidable rather than a coin flip, and this is the distinction #717
- * turned on: `hover:bg-panel-2` beside `class:bg-accent-bg` is not a tie, because `hover:`
+ * turned on: `hover:bg-panel-2` beside `class:bg-selected` is not a tie, because `hover:`
  * adds a pseudo-class and therefore specificity, so the hover rule wins whenever it applies
  * and the directive wins the rest of the time. The tie check below only looks at bare
  * utilities for that reason.
  *
  * Decidable is not the same as harmless, which #720 is the proof of and which this file
  * claimed the opposite of until it was written. `UniverseSwitcher.svelte`'s row spelled
- * `hover:bg-panel-2` in the attribute and `class:bg-accent-bg={isCurrent}` beside it:
- * `.hover\:bg-panel-2:hover` is (0,2,0) against `.bg-accent-bg`'s (0,1,0), so hover won
+ * `hover:bg-panel-2` in the attribute and `class:bg-selected={isCurrent}` beside it:
+ * `.hover\:bg-panel-2:hover` is (0,2,0) against `.bg-selected`'s (0,1,0), so hover won
  * whenever it applied and the row that says "you are here" lost the thing that says it
  * exactly while the pointer was on it. Measured `rgb(243, 231, 213)` resting and
  * `rgb(249, 244, 234)` hovered, and with the pointer on it the row was identical on every
@@ -43,7 +43,7 @@
  * only present in one state must not be overwritable by a variant of the same property on
  * the same element.** The healthy way round is the one `segmented.svelte` and the settings
  * radio cards use, the resting value bare and the state marker in the variant
- * (`border-line` plus `has-checked:border-accent`), where specificity runs with the intent
+ * (`border-line` plus `has-checked:border-ink`), where specificity runs with the intent
  * instead of against it. Forty-six elements pair a bare colour with a variant of the same
  * property, and forty-five of them are that: an unconditional resting value a hover
  * temporarily replaces, which loses nothing because the base comes back. Only a
@@ -78,7 +78,7 @@
  *    background in #717's PR body is the only thing that says the tint now appears, and
  *    a rendered check is the only thing that could say it again.
  * 2. **Whether two directives are really exclusive.** Six elements carry two `class:bg-*`
- *    directives with conditions that are negations of each other (`class:bg-accent-bg={x}`
+ *    directives with conditions that are negations of each other (`class:bg-selected={x}`
  *    beside `class:bg-panel={!x}`), which is safe and is the other shape #717 considered.
  *    Nothing here evaluates a condition, so two directives whose conditions merely look
  *    exclusive and are not would tie and this would not fire.
@@ -86,7 +86,7 @@
  *    in `<script>` and interpolated is invisible. Arguments to `cn(...)` are literals and
  *    are read.
  * 4. **Properties beyond these three.** `bg-*`, `text-*` and `border-*` restricted to the
- *    `--color-*` token names, which is what keeps `text-label` (a font size) and
+ *    `--color-*` token names, which is what keeps `text-meta` (a font size) and
  *    `border-2` (a width) out of it. A tie on `ring-*`, `shadow-*`, `fill-*` or a spacing
  *    utility is the same mechanism and is not checked, because none exists today.
  * 5. **A utility that is not in the class attribute at all**, from `@apply`, `layout.css`
@@ -324,7 +324,7 @@ interface Erasure {
  * on specificity, so the marker is invisible in exactly the state the variant describes.
  *
  * The co-possibility test is the load-bearing part rather than a refinement: two pieces that
- * are the branches of one ternary never meet, so `cn('px-3', isCurrent ? 'bg-accent-bg' :
+ * are the branches of one ternary never meet, so `cn('px-3', isCurrent ? 'bg-selected' :
  * 'hover:bg-panel-2')` is not this defect. That is how #720 was resolved, and a detector
  * without the test would have failed the PR that fixed it.
  */
@@ -375,7 +375,7 @@ const ALL_ERASURES = ALL.flatMap((file) => erasures(markup(file), file));
 
 /**
  * The inventory, and it is empty: #720 was resolved as A1, so `UniverseSwitcher.svelte`'s row
- * holds `bg-accent-bg` and `hover:bg-panel-2` in the two branches of one ternary and they are
+ * holds `bg-selected` and `hover:bg-panel-2` in the two branches of one ternary and they are
  * never on the element together. An entry is spelled out rather than counted so that a
  * failure names the element, and it carries the issue that owns it so a reader can tell a
  * filed decision from an oversight. A new instance of the shape, or this one being
@@ -385,24 +385,24 @@ const KNOWN_ERASURES: string[] = [];
 
 /** The shape the detector must catch, and the near misses it must not. */
 const ERASING_SHAPES = [
-	'<a class="px-3 hover:bg-panel-2" class:bg-accent-bg={isCurrent}>x</a>',
-	"<a class={cn('px-3 hover:bg-panel-2', isCurrent && 'bg-accent-bg')}>x</a>",
-	"<a class={cn('px-3 hover:bg-panel-2', isCurrent ? 'bg-accent-bg' : 'bg-panel')}>x</a>"
+	'<a class="px-3 hover:bg-panel-2" class:bg-selected={isCurrent}>x</a>',
+	"<a class={cn('px-3 hover:bg-panel-2', isCurrent && 'bg-selected')}>x</a>",
+	"<a class={cn('px-3 hover:bg-panel-2', isCurrent ? 'bg-selected' : 'bg-panel')}>x</a>"
 ];
 
 const NON_ERASING_SHAPES = [
 	// The healthy way round: resting value bare, state marker in the variant, so specificity
 	// runs with the intent. This is `segmented.svelte` and the settings radio cards.
-	'<label class="border-line has-checked:border-accent">x</label>',
+	'<label class="border-line has-checked:border-ink">x</label>',
 	// An unconditional resting colour a hover replaces: the base comes back, nothing is lost.
 	'<a class="text-ink-2 hover:text-ink">x</a>',
 	// Same token on both sides, so there is nothing to erase.
 	'<a class="hover:bg-panel-2" class:bg-panel-2={active}>x</a>',
 	// A marker with no variant of its property beside it.
-	'<a class="px-3 hover:text-ink" class:bg-accent-bg={active}>x</a>',
+	'<a class="px-3 hover:text-ink" class:bg-selected={active}>x</a>',
 	// Exclusive branches: the hover utility is never on the element that carries the marker,
 	// which is the shape #720 was resolved into.
-	"<a class={cn('px-3', isCurrent ? 'bg-accent-bg' : 'hover:bg-panel-2')}>x</a>"
+	"<a class={cn('px-3', isCurrent ? 'bg-selected' : 'hover:bg-panel-2')}>x</a>"
 ];
 
 /** The fixtures go through the same detector the walk uses, rather than a second copy of it
@@ -414,23 +414,23 @@ function erasuresIn(fragment: string): number {
 /** The three spellings of one element the detector has to recognise, all of them the
  * `Sidebar` badge as it was before #717. */
 const TYING_SHAPES = [
-	'<span class="rounded-full bg-panel-2 text-label" class:bg-accent-bg={active}>1</span>',
-	"<span class={cn('rounded-full bg-panel-2')} class:bg-accent-bg={active}>1</span>",
-	"<span class={active ? 'bg-panel-2' : 'bg-panel'} class:bg-accent-bg={active}>1</span>"
+	'<span class="rounded-full bg-panel-2 text-meta" class:bg-selected={active}>1</span>',
+	"<span class={cn('rounded-full bg-panel-2')} class:bg-selected={active}>1</span>",
+	"<span class={active ? 'bg-panel-2' : 'bg-panel'} class:bg-selected={active}>1</span>"
 ];
 
 /** Shapes that look like the defect and are not, each for a different reason. */
 const SAFE_SHAPES = [
 	// A variant carries a pseudo-class, so specificity decides rather than emission order.
-	'<a class="rounded-md hover:bg-panel-2" class:bg-accent-bg={active}>x</a>',
+	'<a class="rounded-md hover:bg-panel-2" class:bg-selected={active}>x</a>',
 	// Same token both sides: both resolve to the same declaration, so nothing can differ.
 	'<a class="bg-panel-2" class:bg-panel-2={active}>x</a>',
 	// Two directives and no competing attribute utility, which is the exclusive shape.
-	'<div class="rounded-lg border p-4" class:bg-accent-bg={on} class:bg-panel={!on}>x</div>',
-	// A colour-less attribute beside a directive: `text-label` is a font size, not a colour.
-	'<span class="text-label" class:text-ink={active}>x</span>',
+	'<div class="rounded-lg border p-4" class:bg-selected={on} class:bg-panel={!on}>x</div>',
+	// A colour-less attribute beside a directive: `text-meta` is a font size, not a colour.
+	'<span class="text-meta" class:text-ink={active}>x</span>',
 	// A width, not a colour.
-	'<span class="border-2" class:border-accent={active}>x</span>'
+	'<span class="border-2" class:border-ink={active}>x</span>'
 ];
 
 function tiesIn(fragment: string): number {
@@ -457,7 +457,7 @@ describe('a class: directive never competes with a bare utility (#717)', () => {
 	it('reads the token list out of tokens.css', () => {
 		// A broken read would empty the regex group and make every assertion below vacuous.
 		expect(COLOUR_TOKENS.length).toBeGreaterThanOrEqual(30);
-		expect(COLOUR_TOKENS).toContain('accent-bg');
+		expect(COLOUR_TOKENS).toContain('selected');
 		expect(COLOUR_TOKENS).toContain('panel-2');
 	});
 
@@ -494,9 +494,9 @@ describe('a class: directive never competes with a bare utility (#717)', () => {
 	it('resolves a competing background inside cn, which is what the fix relies on', () => {
 		// The pair #717 was about, spelled out rather than derived, so the assertion still
 		// reads as the bug if the loop below is ever changed.
-		expect(cn('bg-panel-2', 'bg-accent-bg')).toBe('bg-accent-bg');
-		expect(cn('animate-in rounded-full bg-panel-2 text-label', 'bg-accent-bg')).toBe(
-			'animate-in rounded-full text-label bg-accent-bg'
+		expect(cn('bg-panel-2', 'bg-selected')).toBe('bg-selected');
+		expect(cn('animate-in rounded-full bg-panel-2 text-meta', 'bg-selected')).toBe(
+			'animate-in rounded-full text-meta bg-selected'
 		);
 
 		// And every other pair, because #653 is what happens when tailwind-merge classifies
@@ -521,9 +521,9 @@ describe('a class: directive never competes with a bare utility (#717)', () => {
 	it('keeps a variant out of the merge, which is why a variant is not the defect', () => {
 		// The other half of the distinction: tailwind-merge must not collapse these, because
 		// the hover rule is meant to win on specificity while the base one still applies.
-		expect(cn('bg-panel-2', 'hover:bg-accent-bg')).toBe('bg-panel-2 hover:bg-accent-bg');
-		expect(cn('bg-panel-2', 'focus-within:bg-accent-bg')).toBe(
-			'bg-panel-2 focus-within:bg-accent-bg'
+		expect(cn('bg-panel-2', 'hover:bg-selected')).toBe('bg-panel-2 hover:bg-selected');
+		expect(cn('bg-panel-2', 'focus-within:bg-selected')).toBe(
+			'bg-panel-2 focus-within:bg-selected'
 		);
 	});
 });
@@ -542,9 +542,9 @@ describe('a bare state marker a variant can erase is inventoried, not silent (#7
 		// assertion below pass for the wrong reason, so the prefixes get asserted directly.
 		const spellings: [string, string][] = [
 			['bg', 'hover:bg-panel-2'],
-			['bg', 'focus-within:bg-accent-bg'],
-			['border', 'has-checked:border-accent'],
-			['border', 'has-[:checked]:border-accent'],
+			['bg', 'focus-within:bg-selected'],
+			['border', 'has-checked:border-ink'],
+			['border', 'has-[:checked]:border-ink'],
 			['border', 'dark:aria-invalid:border-destructive'],
 			['text', '[&_svg]:text-ink']
 		];
@@ -553,7 +553,7 @@ describe('a bare state marker a variant can erase is inventoried, not silent (#7
 		}
 		// And the bare spelling of the same utility is not a variant.
 		expect([...'bg-panel-2'.matchAll(varied('bg'))]).toHaveLength(0);
-		expect([...'border-accent'.matchAll(varied('border'))]).toHaveLength(0);
+		expect([...'border-ink'.matchAll(varied('border'))]).toHaveLength(0);
 	});
 
 	it('holds the inventory to the entries an issue owns, and there are none', () => {
@@ -710,9 +710,9 @@ const KNOWN_SILENT: string[] = [];
 /** The shape the detector must catch. */
 const SILENT_SHAPES = [
 	`{#each xs as x}<a href="/a" class:text-ink={x.id === cur}>x</a>{/each}`,
-	`{#each xs as x}<a href="/a" class:bg-accent-bg={x.on} class:bg-panel={!x.on}>x</a>{/each}`,
-	`{#each xs as x}<button class={cn('px-2', x.id === cur && 'bg-accent-bg')}>x</button>{/each}`,
-	`{#each xs as x}<button class={cn(x.id === cur ? 'bg-accent-bg' : 'hover:bg-panel-2')}>x</button>{/each}`,
+	`{#each xs as x}<a href="/a" class:bg-selected={x.on} class:bg-panel={!x.on}>x</a>{/each}`,
+	`{#each xs as x}<button class={cn('px-2', x.id === cur && 'bg-selected')}>x</button>{/each}`,
+	`{#each xs as x}<button class={cn(x.id === cur ? 'bg-selected' : 'hover:bg-panel-2')}>x</button>{/each}`,
 	// #750: a header cell is only an announcement when it actually carries the attribute. The
 	// wrapper being a `<th>` is not itself a claim about anything.
 	`{#each xs as x}<th scope="col"><a href="/a" class:text-ink={x.on}>x</a></th>{/each}`,
@@ -725,15 +725,15 @@ const SILENT_SHAPES = [
 const ANNOUNCED_SHAPES = [
 	// Announced, in each of the four attributes that count.
 	`{#each xs as x}<a href="/a" class:text-ink={x.on} aria-current={x.on ? 'page' : undefined}>x</a>{/each}`,
-	`{#each xs as x}<button class:border-accent={x.on} aria-pressed={x.on}>x</button>{/each}`,
-	`{#each xs as x}<button class:bg-accent-bg={x.on} aria-selected={x.on}>x</button>{/each}`,
+	`{#each xs as x}<button class:border-ink={x.on} aria-pressed={x.on}>x</button>{/each}`,
+	`{#each xs as x}<button class:bg-selected={x.on} aria-selected={x.on}>x</button>{/each}`,
 	`{#each xs as x}<a href="/a" class:text-ink={x.on} aria-sort="ascending">x</a>{/each}`,
 	// Paints nothing conditional: the colours are the resting look.
 	`{#each xs as x}<a href="/a" class="text-ink-2 hover:bg-panel-2">x</a>{/each}`,
 	// Conditional, but not a colour: a layout or a size cannot be a "you are here" marker.
 	`{#each xs as x}<a href="/a" class:font-semibold={x.on} class:pl-4={x.on}>x</a>{/each}`,
 	// Not a control: the attribute belongs on the anchor inside, not on the row.
-	`{#each xs as x}<li class:bg-accent-bg={x.on}><a href="/a">x</a></li>{/each}`,
+	`{#each xs as x}<li class:bg-selected={x.on}><a href="/a">x</a></li>{/each}`,
 	// An anchor with no href is not a control either.
 	`{#each xs as x}<a class:text-ink={x.on}>x</a>{/each}`,
 	// Outside any {#each}: the blind spot this walk accepts, asserted so it stays known.

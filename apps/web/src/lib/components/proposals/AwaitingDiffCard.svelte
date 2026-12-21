@@ -49,8 +49,8 @@
 </script>
 
 <div class="border-t border-line pt-4" data-proposal-id={candidate.id}>
-	<p class="mb-2 font-mono text-label text-ink-2 uppercase">{t.review.awaitingDiff.kicker}</p>
-	<svelte:element this={`h${headingLevel}`} class="text-title text-ink">
+	<p class="mb-2 font-mono text-meta text-ink-2 uppercase">{t.review.awaitingDiff.kicker}</p>
+	<svelte:element this={`h${headingLevel}`} class="font-serif text-title text-ink">
 		{t.review.awaitingDiff.body(title)}
 	</svelte:element>
 	<p class="mt-1 max-w-measure text-body text-ink-2">{t.review.awaitingDiff.noDiffYet}</p>

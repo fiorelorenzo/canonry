@@ -34,8 +34,8 @@
 	{:else if entry}
 		<div class="flex items-start justify-between gap-2">
 			<div class="min-w-0">
-				<p class="text-label tracking-wide text-muted uppercase">{entry.type}</p>
-				<h2 class="mt-0.5 text-title text-ink">{entry.name}</h2>
+				<p class="text-meta tracking-wide text-muted uppercase">{entry.type}</p>
+				<h2 class="mt-0.5 font-serif text-title text-ink">{entry.name}</h2>
 			</div>
 			<Button type="button" variant="ghost" size="sm" onclick={onClose}>{closeLabel}</Button>
 		</div>

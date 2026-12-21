@@ -37,7 +37,7 @@
 		{#each pins as pin (pin.entityId)}
 			<li class="flex items-start gap-3 border-b border-line py-3 last:border-b-0">
 				<span
-					class="flex h-8 w-8 flex-none items-center justify-center rounded-full bg-accent-bg font-mono text-label font-bold text-accent-ink"
+					class="flex h-8 w-8 flex-none items-center justify-center rounded-full bg-selected font-mono text-meta font-bold text-ink"
 				>
 					{initialsOf(pin.name)}
 				</span>
@@ -45,14 +45,14 @@
 					<div class="flex flex-wrap items-baseline gap-x-2">
 						<a
 							href={resolve(`w/${universeSlug}/e/${pin.slug}`)}
-							class="text-title font-semibold text-ink hover:underline"
+							class="font-serif text-title font-semibold text-ink hover:underline"
 						>
 							{pin.name}
 						</a>
 						<span class="text-meta text-muted">{kinds().label(pin.type, kindWord)}</span>
 						{#if pin.hasPendingProposal}
 							<span
-								class="rounded-full border border-line-2 bg-panel-2 px-1.5 py-0.5 text-label text-ink-2"
+								class="rounded-full border border-line-2 bg-panel-2 px-1.5 py-0.5 text-meta text-ink-2"
 							>
 								{t.pendingProposal}
 							</span>
@@ -70,7 +70,7 @@
 						{#if pin.warm.status === 'ready'}
 							{pin.warm.text ?? tBrief.missing}
 							{#if pin.warm.stale}
-								<span class="ml-1 text-label text-muted">({tBrief.mayBeOutdated})</span>
+								<span class="ml-1 text-meta text-muted">({tBrief.mayBeOutdated})</span>
 							{/if}
 						{:else}
 							<span class="text-muted">{tBrief.missing}</span>

@@ -137,7 +137,7 @@ md.renderer.rules.mention = (tokens: Token[], idx: number, _options, env) => {
 		// the same attribute by hand since they never pass through this renderer at all. The
 		// class stays too, styling only: `EntryProse.svelte`'s `a.mention` rule reads it,
 		// this attribute is the only thing any script reads.
-		return `<a href="${href}" class="mention" data-entry-slug="${slug}">${label}</a>`;
+		return `<a href="${href}" class="mention line-name" data-entry-slug="${slug}">${label}</a>`;
 	}
 	// B2: unresolved stays visibly unresolved rather than a dead link, so nobody reads a
 	// missing entity as if it were confirmed canon. A target excluded from `targets` -
@@ -317,7 +317,7 @@ function computeLineStarts(source: string): number[] {
 
 /**
  * Renders `source` exactly like `renderMarkdown`, except the paragraph containing
- * `span` gets that exact character range wrapped in `<mark class="factspan">`, so the
+ * `span` gets that exact character range wrapped in `<mark class="factspan highlight-selected">`, so the
  * Facts panel (B4 = B, "highlights the exact span of the body it came from") can point
  * at the sentence a fact was extracted from without the GM going and finding it by eye.
  *
@@ -361,7 +361,7 @@ export function renderMarkdownWithHighlight(
 		const highlightedBlock =
 			openTag +
 			renderMarkdownInline(before, universeSlug, targets, surface, language) +
-			`<mark class="factspan">${renderMarkdownInline(mid, universeSlug, targets, surface, language)}</mark>` +
+			`<mark class="factspan highlight-selected">${renderMarkdownInline(mid, universeSlug, targets, surface, language)}</mark>` +
 			renderMarkdownInline(after, universeSlug, targets, surface, language) +
 			closeTag;
 

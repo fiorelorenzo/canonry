@@ -31,12 +31,12 @@
 
 <details class="mt-1" data-derivation-chain>
 	<summary
-		class="w-fit cursor-pointer text-label text-muted hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+		class="w-fit cursor-pointer text-meta text-muted hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 		aria-label={t.entry.relations.chainToggleFor(label)}
 	>
 		{t.entry.relations.chainToggle}
 	</summary>
-	<ol class="mt-1.5 space-y-1 border-l border-dashed border-line-2 pl-3 text-label text-ink-2">
+	<ol class="mt-1.5 space-y-1 border-l-2 border-dotted border-ink-2 pl-3 text-meta text-ink-2">
 		{#each chain as step, index (step.claimId)}
 			{@const when = intervalSummary(t.entry.relations, { ...step, validLabel: null })}
 			<li data-chain-step={step.rule ?? 'stated'}>

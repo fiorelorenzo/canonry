@@ -53,12 +53,12 @@
 
 		{#each groups as group (group.kind)}
 			<section class="mt-8">
-				<h2 class="text-title font-semibold text-ink">{t.pricing.kindLabel[group.kind]}</h2>
+				<h2 class="font-display text-head text-ink">{t.pricing.kindLabel[group.kind]}</h2>
 				<TableScroll class="mt-3" label={t.pricing.kindLabel[group.kind]}>
 					<table class="w-full border-collapse text-body">
 						<thead>
 							<tr
-								class="border-b border-line bg-panel-2 text-left text-label tracking-wide text-muted uppercase"
+								class="border-b border-line bg-panel-2 text-left text-meta tracking-wide text-muted uppercase"
 							>
 								<th class="px-3 py-2 font-normal">{t.pricing.table.label}</th>
 								<th class="px-3 py-2 font-normal">{t.pricing.table.operation}</th>
@@ -76,7 +76,7 @@
 								<tr class="bg-panel align-top">
 									<td class="px-3 py-3 text-ink">{price.label}</td>
 									<td class="px-3 py-3">
-										<code class="text-label text-ink-2">{price.operation}</code>
+										<code class="text-meta text-ink-2">{price.operation}</code>
 									</td>
 									<td class="px-3 py-3">
 										<form
@@ -111,14 +111,14 @@
 												</Button>
 											</div>
 											{#if failedHere}
-												<p id="{fieldId}-error" class="text-label text-danger">{form?.error}</p>
+												<p id="{fieldId}-error" class="text-meta text-danger">{form?.error}</p>
 											{:else if savedHere}
-												<p class="text-label text-ok">{t.pricing.saved}</p>
+												<p class="text-meta text-ok">{t.pricing.saved}</p>
 											{/if}
 										</form>
 									</td>
-									<td class="max-w-xs px-3 py-3 text-label text-ink-2">{price.notes ?? ''}</td>
-									<td class="px-3 py-3 text-label text-ink-2">
+									<td class="max-w-xs px-3 py-3 text-meta text-ink-2">{price.notes ?? ''}</td>
+									<td class="px-3 py-3 text-meta text-ink-2">
 										{#if change}
 											{t.pricing.lastChangeSummary(
 												formatCredits(change.oldCredits),

@@ -120,7 +120,7 @@
 						<label
 							for="import-file"
 							class={dragging
-								? 'flex cursor-pointer flex-col items-center gap-2 rounded-lg border-2 border-dashed border-accent bg-accent-bg px-8 py-16 text-center transition-colors'
+								? 'flex cursor-pointer flex-col items-center gap-2 rounded-lg border-2 border-dashed border-ink bg-selected px-8 py-16 text-center transition-colors'
 								: 'flex cursor-pointer flex-col items-center gap-2 rounded-lg border-2 border-dashed border-line-2 bg-panel-2 px-8 py-16 text-center transition-colors'}
 							ondragover={handleDragOver}
 							ondragleave={() => (dragging = false)}
@@ -128,7 +128,7 @@
 						>
 							<span class="text-title font-medium text-ink">{t.upload.dropzone.heading}</span>
 							<span class="text-body text-ink-2">{t.upload.dropzone.hint}</span>
-							<span class="max-w-md text-label text-ink-2">{t.upload.dropzone.formats}</span>
+							<span class="max-w-md text-meta text-ink-2">{t.upload.dropzone.formats}</span>
 						</label>
 
 						<Label class="sr-only" for="import-file">{t.existing.fileInputLabel}</Label>
@@ -192,7 +192,7 @@
 							<input type="hidden" name="fileBytes" value={form.fileBytes} />
 
 							<div class="flex flex-col gap-1">
-								<Label for="playbookId" class="text-label font-normal text-ink-2">
+								<Label for="playbookId" class="text-meta font-normal text-ink-2">
 									{t.upload.confirm.playbookLabel}
 								</Label>
 								<PlaybookSelect
@@ -266,7 +266,7 @@
 
 		{#if data.jobs.length > 0 || !data.canStart}
 			<div>
-				<h2 class="mb-3 text-label font-semibold tracking-wide text-muted uppercase">
+				<h2 class="mb-3 text-meta font-semibold tracking-wide text-muted uppercase">
 					{t.existing.jobsHeading}
 				</h2>
 
@@ -282,7 +282,7 @@
 								>
 									<div class="min-w-0">
 										<p class="font-medium text-ink">{job.playbookLabel}</p>
-										<p class="text-label text-muted">
+										<p class="text-meta text-muted">
 											{t.job.statusWord[job.status]} &middot; {t.upload.estimate.documentCount(
 												job.documentCount
 											)} &middot; {t.existing.proposals(job.proposalsEmitted)} &middot; {formatWhen(
@@ -291,7 +291,7 @@
 										</p>
 									</div>
 									<span
-										class="flex-none rounded-md border border-line-2 px-2 py-1 text-label text-ink-2"
+										class="flex-none rounded-md border border-line-2 px-2 py-1 text-meta text-ink-2"
 									>
 										{t.existing.reviewLink}
 									</span>

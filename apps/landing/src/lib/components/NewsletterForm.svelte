@@ -90,10 +90,10 @@
 		};
 	}}
 >
-	<label for="newsletter-email" class="text-sm font-medium text-ink">
+	<label for="newsletter-email" class="text-body font-medium text-ink">
 		{t.label}
 	</label>
-	<p class="mt-1 text-xs text-ink-2">
+	<p class="mt-1 text-meta text-ink-2">
 		{hint}
 	</p>
 
@@ -104,18 +104,18 @@
 			type="email"
 			required
 			placeholder={t.placeholder}
-			class="min-w-0 flex-1 rounded-md border border-line-2 bg-panel px-3 py-1.5 text-sm text-ink placeholder:text-muted"
+			class="min-w-0 flex-1 rounded-md border border-line-2 bg-panel px-3 py-1.5 text-body text-ink placeholder:text-muted"
 		/>
 		<button
 			type="submit"
 			disabled={submitting}
-			class="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-panel hover:brightness-110 disabled:opacity-60"
+			class="rounded-md bg-primary px-3 py-1.5 text-body font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-60"
 		>
 			{submitting ? t.joining : t.join}
 		</button>
 	</div>
 
-	<div class="mt-2 min-h-5 text-sm" aria-live="polite">
+	<div class="mt-2 min-h-5 text-body" aria-live="polite">
 		{#if form?.ok}
 			<span class="text-ok">{t.success}</span>
 		{:else if errorText}

@@ -58,7 +58,7 @@
 		</p>
 
 		<section class="mt-10">
-			<h2 class="text-title font-semibold text-ink">{t.metrics.accept.heading}</h2>
+			<h2 class="font-display text-head text-ink">{t.metrics.accept.heading}</h2>
 			<p class="mt-1 max-w-measure text-body text-ink-2">
 				<!-- eslint-disable-next-line svelte/no-at-html-tags -- static, hand-written catalogue copy, never user input -->
 				{@html t.metrics.accept.intro(data.acceptRateWindowDays)}
@@ -71,22 +71,22 @@
 			{:else}
 				<div class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
 					<div class="rounded-lg border border-line bg-panel p-4">
-						<div class="text-2xl font-semibold {rateColorClass(data.overallAcceptRate.acceptRate)}">
+						<div class="font-sans text-head {rateColorClass(data.overallAcceptRate.acceptRate)}">
 							{formatPercent(data.overallAcceptRate.acceptRate)}
 						</div>
-						<div class="mt-1 text-label text-muted">{t.metrics.accept.acceptRateLabel}</div>
+						<div class="mt-1 text-meta text-muted">{t.metrics.accept.acceptRateLabel}</div>
 					</div>
 					<div class="rounded-lg border border-line bg-panel p-4">
-						<div class="text-2xl font-semibold text-ink">{data.overallAcceptRate.produced}</div>
-						<div class="mt-1 text-label text-muted">{t.metrics.table.produced}</div>
+						<div class="font-sans text-head text-ink">{data.overallAcceptRate.produced}</div>
+						<div class="mt-1 text-meta text-muted">{t.metrics.table.produced}</div>
 					</div>
 					<div class="rounded-lg border border-line bg-panel p-4">
-						<div class="text-2xl font-semibold text-ink">{data.overallAcceptRate.accepted}</div>
-						<div class="mt-1 text-label text-muted">{t.metrics.table.accepted}</div>
+						<div class="font-sans text-head text-ink">{data.overallAcceptRate.accepted}</div>
+						<div class="mt-1 text-meta text-muted">{t.metrics.table.accepted}</div>
 					</div>
 					<div class="rounded-lg border border-line bg-panel p-4">
-						<div class="text-2xl font-semibold text-ink">{data.overallAcceptRate.rejected}</div>
-						<div class="mt-1 text-label text-muted">{t.metrics.table.rejected}</div>
+						<div class="font-sans text-head text-ink">{data.overallAcceptRate.rejected}</div>
+						<div class="mt-1 text-meta text-muted">{t.metrics.table.rejected}</div>
 					</div>
 				</div>
 
@@ -95,7 +95,7 @@
 						<table class="w-full border-collapse text-body">
 							<thead>
 								<tr
-									class="border-b border-line bg-panel-2 text-left text-label tracking-wide text-muted uppercase"
+									class="border-b border-line bg-panel-2 text-left text-meta tracking-wide text-muted uppercase"
 								>
 									<th class="px-3 py-2 font-normal">{t.metrics.accept.table.weekOf}</th>
 									<th class="px-3 py-2 font-normal">{t.metrics.accept.table.kind}</th>
@@ -112,7 +112,7 @@
 										<td class="px-3 py-2 text-ink-2 tabular-nums">{row.weekStart}</td>
 										<td class="px-3 py-2 text-ink">{row.kind}</td>
 										<td class="px-3 py-2">
-											<code class="text-label text-ink-2">{row.modelId ?? t.unattributed}</code>
+											<code class="text-meta text-ink-2">{row.modelId ?? t.unattributed}</code>
 										</td>
 										<td class="px-3 py-2 text-ink tabular-nums">{row.produced}</td>
 										<td class="px-3 py-2 text-ink tabular-nums">{row.accepted}</td>
@@ -131,7 +131,7 @@
 
 				<div class="mt-5">
 					<h3 class="text-body font-semibold text-ink">{t.metrics.accept.byLocale.heading}</h3>
-					<p class="mt-1 text-label text-muted">
+					<p class="mt-1 text-meta text-muted">
 						<!-- eslint-disable-next-line svelte/no-at-html-tags -- static, hand-written catalogue copy, never user input -->
 						{@html t.metrics.accept.byLocale.intro}
 					</p>
@@ -139,7 +139,7 @@
 						<table class="w-full border-collapse text-body">
 							<thead>
 								<tr
-									class="border-b border-line bg-panel-2 text-left text-label tracking-wide text-muted uppercase"
+									class="border-b border-line bg-panel-2 text-left text-meta tracking-wide text-muted uppercase"
 								>
 									<th class="px-3 py-2 font-normal">{t.metrics.accept.byLocale.localeLabel}</th>
 									<th class="px-3 py-2 font-normal">{t.metrics.table.produced}</th>
@@ -161,7 +161,7 @@
 												: rateColorClass(row.acceptRate)}"
 										>
 											{#if row.produced === 0}
-												<span class="text-label font-normal text-muted">
+												<span class="text-meta font-normal text-muted">
 													{t.metrics.table.noDataYet}
 												</span>
 											{:else}
@@ -178,7 +178,7 @@
 		</section>
 
 		<section class="mt-10">
-			<h2 class="text-title font-semibold text-ink">{t.metrics.timeToFirstAccept.heading}</h2>
+			<h2 class="font-display text-head text-ink">{t.metrics.timeToFirstAccept.heading}</h2>
 			<p class="mt-1 max-w-measure text-body text-ink-2">
 				{t.metrics.timeToFirstAccept.intro}
 			</p>
@@ -206,7 +206,7 @@
 							<table class="w-full border-collapse text-body">
 								<thead>
 									<tr
-										class="border-b border-line bg-panel-2 text-left text-label tracking-wide text-muted uppercase"
+										class="border-b border-line bg-panel-2 text-left text-meta tracking-wide text-muted uppercase"
 									>
 										<th class="px-3 py-2 font-normal">
 											{t.metrics.timeToFirstAccept.importStarted}
@@ -240,7 +240,7 @@
 		</section>
 
 		<section class="mt-10">
-			<h2 class="text-title font-semibold text-ink">{t.metrics.warmRadius.heading}</h2>
+			<h2 class="font-display text-head text-ink">{t.metrics.warmRadius.heading}</h2>
 			<p class="mt-1 max-w-measure text-body text-ink-2">
 				<!-- eslint-disable-next-line svelte/no-at-html-tags -- static, hand-written catalogue copy, never user input -->
 				{@html t.metrics.warmRadius.intro(data.warmRadiusThresholdPercent)}
@@ -255,7 +255,7 @@
 					<table class="w-full border-collapse text-body">
 						<thead>
 							<tr
-								class="border-b border-line bg-panel-2 text-left text-label tracking-wide text-muted uppercase"
+								class="border-b border-line bg-panel-2 text-left text-meta tracking-wide text-muted uppercase"
 							>
 								<th class="px-3 py-2 font-normal">{t.metrics.table.universe}</th>
 								<th class="px-3 py-2 font-normal">{t.metrics.warmRadius.consumed}</th>
@@ -279,7 +279,7 @@
 									</td>
 									<td class="px-3 py-2 text-ink tabular-nums">
 										<span
-											class="rounded-full px-2 py-0.5 text-label font-medium"
+											class="rounded-full px-2 py-0.5 text-meta font-medium"
 											class:bg-ok-bg={row.radius === 2}
 											class:text-ok={row.radius === 2}
 											class:bg-warn-bg={row.radius === 1}
@@ -297,7 +297,7 @@
 		</section>
 
 		<section class="mt-10">
-			<h2 class="text-title font-semibold text-ink">{t.metrics.entropy.heading}</h2>
+			<h2 class="font-display text-head text-ink">{t.metrics.entropy.heading}</h2>
 			<p class="mt-1 max-w-measure text-body text-ink-2">
 				{t.metrics.entropy.intro}
 			</p>
@@ -311,7 +311,7 @@
 					<table class="w-full border-collapse text-body">
 						<thead>
 							<tr
-								class="border-b border-line bg-panel-2 text-left text-label tracking-wide text-muted uppercase"
+								class="border-b border-line bg-panel-2 text-left text-meta tracking-wide text-muted uppercase"
 							>
 								<th class="px-3 py-2 font-normal">{t.metrics.table.universe}</th>
 								<th class="px-3 py-2 font-normal">{t.metrics.entropy.createdInPrep}</th>
@@ -333,7 +333,7 @@
 		</section>
 
 		<section class="mt-10 mb-4">
-			<h2 class="text-title font-semibold text-ink">{t.metrics.auditFlags.heading}</h2>
+			<h2 class="font-display text-head text-ink">{t.metrics.auditFlags.heading}</h2>
 			<p class="mt-1 max-w-measure text-body text-ink-2">
 				{t.metrics.auditFlags.intro(data.auditPairCap)}
 			</p>
@@ -347,7 +347,7 @@
 					<table class="w-full border-collapse text-body">
 						<thead>
 							<tr
-								class="border-b border-line bg-panel-2 text-left text-label tracking-wide text-muted uppercase"
+								class="border-b border-line bg-panel-2 text-left text-meta tracking-wide text-muted uppercase"
 							>
 								<th class="px-3 py-2 font-normal">{t.metrics.auditFlags.position}</th>
 								<th class="px-3 py-2 font-normal">{t.metrics.auditFlags.produced}</th>

@@ -93,7 +93,7 @@
 			/>
 			{option.label}
 			{#if option.hint}
-				<span class="text-label text-muted">{option.hint}</span>
+				<span class="text-meta text-muted">{option.hint}</span>
 			{/if}
 		</label>
 	{/each}

@@ -1,0 +1,66 @@
+/**
+ * RD3: amber belongs to the Loremaster and to nothing else. A button, a link, a warning
+ * or a selection painted with it is a violated rule, so the files that may name a
+ * Loremaster token are listed here, each with what of the Loremaster's it draws.
+ *
+ * Read off the source of both apps: the `*-lore*` utilities, `var(--color-lore*)`, the
+ * proposed line (`line-proposed`, which is amber) and the `lore` badge variant. A new
+ * file fails until it is listed, and a listed file that stops using them fails too.
+ */
+import { readdirSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+
+const APPS = fileURLToPath(new URL('../../../apps/', import.meta.url));
+
+const ALLOWED: Record<string, string> = {
+	'landing/src/lib/components/PropagationDemo.svelte': "the demo's proposal diff",
+	'web/src/lib/components/ai/AiMarkedParagraph.svelte': 'the marker on AI wording (C1)',
+	'web/src/lib/components/ai/aiMarking.ts': 'the dashed line under AI wording (C1)',
+	'web/src/lib/components/auth/ArgumentPane.svelte': 'a picture of a proposal diff',
+	'web/src/lib/components/copilot/ModelRunning.svelte': 'the model at work',
+	'web/src/lib/components/copilot/QuickAsk.svelte': "the Loremaster's own pane and launcher",
+	'web/src/lib/components/players/EntryProseWithSecrets.svelte': 'a proposal waiting on a block',
+	'web/src/lib/components/proposals/ProposalDiffCard.svelte': 'what a proposal would change',
+	'web/src/lib/components/table/TableDeck.svelte': 'the pending-proposal badge',
+	'web/src/lib/components/ui/badge/badge.svelte': 'defines the `lore` variant',
+	'web/src/routes/dev/ai-marking/+page.svelte': 'gallery of the AI marks',
+	'web/src/routes/dev/ui/+page.svelte': 'gallery of the line grammar and variants',
+	'web/src/routes/w/[universe]/import/[job]/review/+page.svelte': 'the extraction at work'
+};
+
+const UTILITY =
+	/(?<![\w-])(?:bg|text|border(?:-[trblxy])?|ring|outline|fill|stroke|decoration|accent|caret|from|via|to|divide)-(?:on-lore|lore(?:-strong|-bg|-line)?)(?![\w-])/;
+const OTHER = /var\(--color-(?:on-)?lore|(?<![\w-])line-proposed(?![\w-])|variant="lore"/;
+
+function sources(dir: string, out: string[] = []): string[] {
+	for (const entry of readdirSync(`${APPS}${dir}`, { withFileTypes: true })) {
+		const rel = `${dir}/${entry.name}`;
+		if (entry.isDirectory()) {
+			if (entry.name !== 'paraglide') sources(rel, out);
+		} else if (/\.(svelte|ts|css)$/.test(entry.name) && !/\.(test|spec)\.ts$/.test(entry.name))
+			out.push(rel);
+	}
+	return out;
+}
+
+const ALL = [...sources('web/src'), ...sources('landing/src')];
+const using = ALL.filter((file) => {
+	const source = readFileSync(`${APPS}${file}`, 'utf-8');
+	return UTILITY.test(source) || OTHER.test(source);
+});
+
+describe("the Loremaster's amber is the Loremaster's alone", () => {
+	it('walks both apps and recognises each way of naming the hue', () => {
+		expect(ALL.length).toBeGreaterThan(250);
+		for (const use of ['class="hover:bg-lore-bg"', 'border-l-lore', 'text-on-lore'])
+			expect(UTILITY.test(use), use).toBe(true);
+		for (const use of ['var(--color-lore-line)', 'line-proposed text-ink', 'variant="lore"'])
+			expect(OTHER.test(use), use).toBe(true);
+		expect(UTILITY.test('lore-master bg-selected')).toBe(false);
+	});
+
+	it('is named by the listed Loremaster files and no others', () => {
+		expect([...using].sort()).toEqual(Object.keys(ALLOWED).sort());
+	});
+});

@@ -32,7 +32,7 @@ describe('renderMarkdown mentions', () => {
 			'gm'
 		);
 		expect(html).toContain(
-			'<a href="/w/valdoria-reach/e/the-ashen-ledger" class="mention" data-entry-slug="the-ashen-ledger">The Ashen Ledger</a>'
+			'<a href="/w/valdoria-reach/e/the-ashen-ledger" class="mention line-name" data-entry-slug="the-ashen-ledger">The Ashen Ledger</a>'
 		);
 	});
 
@@ -56,7 +56,7 @@ describe('renderMarkdown mentions', () => {
 			'gm'
 		);
 		expect(html).toContain(
-			'<a href="/w/valdoria-reach/e/the-gilded-rat" class="mention" data-entry-slug="the-gilded-rat">Il Ratto Dorato</a>'
+			'<a href="/w/valdoria-reach/e/the-gilded-rat" class="mention line-name" data-entry-slug="the-gilded-rat">Il Ratto Dorato</a>'
 		);
 	});
 
@@ -86,7 +86,7 @@ describe('mention hrefs by surface (#159)', () => {
 			'public'
 		);
 		expect(html).toContain(
-			'<a href="/p/valdoria-reach/the-ashen-ledger" class="mention" data-entry-slug="the-ashen-ledger">The Ashen Ledger</a>'
+			'<a href="/p/valdoria-reach/the-ashen-ledger" class="mention line-name" data-entry-slug="the-ashen-ledger">The Ashen Ledger</a>'
 		);
 		expect(html).not.toContain('/w/valdoria-reach/e/the-ashen-ledger');
 	});
@@ -112,7 +112,7 @@ describe('mention hrefs by surface (#159)', () => {
 			'gm'
 		);
 		expect(html).toContain(
-			'<a href="/w/valdoria-reach/e/the-ashen-ledger" class="mention" data-entry-slug="the-ashen-ledger">The Ashen Ledger</a>'
+			'<a href="/w/valdoria-reach/e/the-ashen-ledger" class="mention line-name" data-entry-slug="the-ashen-ledger">The Ashen Ledger</a>'
 		);
 	});
 });
@@ -136,7 +136,7 @@ describe('resolveMentionName', () => {
 describe('an entry with an Italian and an English alias', () => {
 	const INN = TARGETS[1]!;
 	const link =
-		'<a href="/w/valdoria-reach/e/the-gilded-rat" class="mention" data-entry-slug="the-gilded-rat">';
+		'<a href="/w/valdoria-reach/e/the-gilded-rat" class="mention line-name" data-entry-slug="the-gilded-rat">';
 
 	it.each([
 		['its Italian alias', 'Beve al [[Il Ratto Dorato]].', 'Il Ratto Dorato'],
@@ -222,7 +222,7 @@ describe('renderMarkdownWithHighlight', () => {
 		'Dismissed from the watch in the thaw after the Sable Winter, he now answers to the Ashen Ledger.\n\n## Standing in the city\n\nThree hundred and forty sworn used to take his word.';
 	const evidence = 'Dismissed from the watch in the thaw after the Sable Winter';
 
-	it('wraps the exact span in a <mark class="factspan">', () => {
+	it('wraps the exact span in a <mark class="factspan highlight-selected">', () => {
 		const start = body.indexOf(evidence);
 		const html = renderMarkdownWithHighlight(
 			body,
@@ -231,7 +231,7 @@ describe('renderMarkdownWithHighlight', () => {
 			{ start, end: start + evidence.length },
 			'gm'
 		);
-		expect(html).toContain(`<mark class="factspan">${evidence}</mark>`);
+		expect(html).toContain(`<mark class="factspan highlight-selected">${evidence}</mark>`);
 	});
 
 	it('still renders the rest of the document around the highlight', () => {

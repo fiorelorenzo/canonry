@@ -43,7 +43,7 @@
 	 *   write": there is no keep control and no per-turn disclosure card left here, and
 	 *   `ask/kept` is the record of everything asked rather than of what somebody chose.
 	 * - **The theme's own colours, not the copilot's hue.** Paper, `--line`, `--ink` and
-	 *   the umber accent for the launcher, the panel, the context chip and the input, in
+	 *   ink for the launcher, the panel, the context chip and the input, in
 	 *   both palettes (G1).
 	 * - **The answer itself carries no mark (#414, S9, round fourteen).** It used to
 	 *   render through `AiMarkedParagraph` with `proposed: true` - C1's dashed underline
@@ -57,11 +57,9 @@
 	 *   copilot generated this, the job the marker used to do less directly.
 	 *   **C1 is not repealed.** A proposal's own summary still wears the mark wherever it
 	 *   is shown (`aiMarking.ts`, `EntryProseWithSecrets.svelte`, `/dev/ai-marking`),
-	 *   because that text really can become canon. Do not touch `--color-diff-line` or
-	 *   `AiMarkedParagraph` itself for this reason: round sixteen U10 (#454) put the mark
-	 *   on that token after three rounds of the copilot's own hue being misused
-	 *   elsewhere, and the complaint that opened #414 was about a surface that should
-	 *   never have carried the mark at all, not about its colour.
+	 *   because that text really can become canon. Do not touch `AiMarkedParagraph`
+	 *   itself for this reason: the complaint that opened #414 was about a surface that
+	 *   should never have carried the mark at all.
 	 * - **An icon closes the panel, not the word.** With its accessible name on
 	 *   `aria-label`, so the control is still named for anything that is not looking at it.
 	 *
@@ -490,7 +488,7 @@
 	     a width problem. -->
 	<!-- #367 (Q6): O3 chose a pill that expands in place, and until now it did not expand,
 	     it cut. The panel is the clearest case the decision names, so it arrives on
-	     `duration-move` from the card the launcher was. No turn's answer animates and must
+	     `duration-panel` from the card the launcher was. No turn's answer animates and must
 	     not: `ModelRunning` and a streaming answer are the reader already being made to
 	     wait, and Q6 refuses anything that moves during that. Closing is instant, because a
 	     panel that takes 200ms to get out of the way is the "delays an action behind its
@@ -504,11 +502,11 @@
 	     surface the reader just opened is the one case where covering is the expected
 	     behaviour. `AppShell.svelte`'s own comment carries the full reasoning. -->
 	<section
-		class="fixed inset-x-2 bottom-16 z-30 flex max-h-[70vh] animate-in flex-col overflow-hidden rounded-xl border border-line-2 bg-panel shadow-elevated duration-move ease-arrive fade-in-0 slide-in-from-bottom-2 md:inset-x-auto md:right-auto md:bottom-6 md:left-1/2 md:w-[calc(var(--container-measure)+1.5rem)] md:-translate-x-1/2"
+		class="fixed inset-x-2 bottom-16 z-30 flex max-h-[70vh] animate-in flex-col overflow-hidden rounded-xl bg-panel float-edge duration-panel ease-arrive fade-in-0 slide-in-from-bottom-2 md:inset-x-auto md:right-auto md:bottom-6 md:left-1/2 md:w-[calc(var(--container-measure)+1.5rem)] md:-translate-x-1/2"
 		aria-label={t.name}
 	>
 		<div class="flex items-center gap-2 border-b border-line px-3 py-2">
-			<span aria-hidden="true" class="text-accent">✦</span>
+			<span aria-hidden="true" class="text-lore">✦</span>
 			<b class="text-body text-ink">{t.name}</b>
 			<!-- Issue #797 (round twenty-one): T10's standing disclosure line becomes this
 			     info button, opening a popover carrying the same text - guardrail 5 stays
@@ -518,7 +516,7 @@
 			     (`askT.keep.noteLinkBefore`/`noteLink`), reused rather than duplicated. -->
 			<Popover.Root>
 				<Popover.Trigger
-					class="ml-auto rounded-md p-1 text-muted hover:bg-panel-2 hover:text-ink focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
+					class="ml-auto rounded-md p-1 text-muted hover:bg-panel-2 hover:text-ink focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none"
 					aria-label={t.disclosureLabel}
 				>
 					<InfoIcon class="size-4" aria-hidden="true" />
@@ -538,13 +536,13 @@
 				type="button"
 				onclick={() => void close()}
 				aria-label={t.closeLabel}
-				class="rounded-md p-1 text-muted hover:bg-panel-2 hover:text-ink focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
+				class="rounded-md p-1 text-muted hover:bg-panel-2 hover:text-ink focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none"
 			>
 				<XIcon class="size-4" aria-hidden="true" />
 			</button>
 		</div>
 
-		<p class="m-0 border-b border-line bg-panel-2 px-3 py-1.5 text-label text-ink-2">
+		<p class="m-0 border-b border-line bg-panel-2 px-3 py-1.5 text-meta text-ink-2">
 			{t.context(contextName)}
 		</p>
 
@@ -564,7 +562,7 @@
 							<button
 								type="button"
 								onclick={() => askSuggestion(suggestion)}
-								class="rounded-full border border-line-2 bg-panel-2 px-2.5 py-1 text-left text-label text-ink-2 hover:bg-accent-bg hover:text-accent-ink focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
+								class="rounded-full border border-line-2 bg-panel-2 px-2.5 py-1 text-left text-meta text-ink-2 hover:bg-selected hover:text-ink focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none"
 							>
 								{suggestion}
 							</button>
@@ -611,7 +609,7 @@
 
 						{#if turn.askError}
 							<p
-								class="mt-2 rounded-md border border-danger-bg bg-danger-bg px-2.5 py-1.5 text-label text-danger"
+								class="mt-2 rounded-md border border-danger-bg bg-danger-bg px-2.5 py-1.5 text-meta text-danger"
 							>
 								{turn.askError}
 							</p>
@@ -619,7 +617,7 @@
 
 						{#if turn.generated === false}
 							<p
-								class="mt-2 rounded-md border border-warn-bg bg-warn-bg px-2.5 py-1.5 text-label text-warn"
+								class="mt-2 rounded-md border border-warn-bg bg-warn-bg px-2.5 py-1.5 text-meta text-warn"
 							>
 								{askT.noLiveModel}
 							</p>
@@ -640,7 +638,7 @@
 									{turn.answer}{#if turn.asking}<span
 											aria-hidden="true"
 											class="quick-ask-cursor ml-0.5 inline-block h-4 w-0.5 animate-pulse
-											bg-accent align-middle"
+											bg-lore align-middle"
 										></span>{/if}
 								</p>
 							</div>
@@ -657,7 +655,7 @@
 							     anything about the proposals that survived, which render as their
 							     own chips below and are pending review like any other. -->
 							<div
-								class="mt-2 rounded-md border border-warn-bg bg-warn-bg px-2.5 py-1.5 text-label text-warn"
+								class="mt-2 rounded-md border border-warn-bg bg-warn-bg px-2.5 py-1.5 text-meta text-warn"
 							>
 								{#if turn.loss.truncated}
 									<p class="m-0">{askT.truncated.notice}</p>
@@ -676,9 +674,9 @@
 									<!-- issue #256, guardrail 1 and 6: an answer that also drafted
 									     something says so, and says which way round it went, wherever
 									     it was asked from. -->
-									<div class="rounded-lg border border-line bg-panel-2 px-2.5 py-1.5 text-label">
+									<div class="rounded-lg border border-line bg-panel-2 px-2.5 py-1.5 text-meta">
 										<span
-											class="rounded-full border border-line-2 bg-panel px-1.5 py-0.5 text-label text-ink-2"
+											class="rounded-full border border-line-2 bg-panel px-1.5 py-0.5 text-meta text-ink-2"
 										>
 											{proposal.kind === 'draft_entity'
 												? askT.propose.badgeCreated
@@ -688,7 +686,7 @@
 										{#if proposal.planId}
 											<a
 												href={resolve(`w/${universeSlug}/proposals/${proposal.planId}`)}
-												class="mt-1 block text-label text-ink-2 underline"
+												class="mt-1 block text-meta text-ink-2 underline"
 											>
 												{askT.propose.reviewLink}
 											</a>
@@ -697,7 +695,7 @@
 								{/each}
 								{#each turn.proposalFailures as failure, i (i)}
 									<p
-										class="m-0 rounded-md border border-danger-bg bg-danger-bg px-2.5 py-1.5 text-label text-danger"
+										class="m-0 rounded-md border border-danger-bg bg-danger-bg px-2.5 py-1.5 text-meta text-danger"
 									>
 										{askT.propose.failed(failure.message)}
 									</p>
@@ -720,16 +718,16 @@
 							     carried (which entry, own canon or indexed) said in plain text
 							     instead of a badge. -->
 							<div class="mt-2 border-t border-line pt-1.5">
-								<p class="m-0 text-label text-ink-2">{askT.sourcesNote}</p>
+								<p class="m-0 text-meta text-ink-2">{askT.sourcesNote}</p>
 								<ul class="mt-1.5 mb-0 flex list-none flex-col gap-1.5">
 									{#each turn.sources as source, i (source.kind === 'own_canon' ? source.entityId : `${source.dataSourceId}-${i}`)}
-										<li class="min-w-0 border-l-2 border-line-2 pl-2 text-label text-ink-2">
-											<p class="m-0 italic">&ldquo;{source.statement}&rdquo;</p>
+										<li class="min-w-0 border-l-2 border-line-2 pl-2 text-meta text-ink-2">
+											<p class="m-0 font-serif italic">&ldquo;{source.statement}&rdquo;</p>
 											<p class="m-0 mt-0.5">
 												{#if source.kind === 'own_canon'}
 													<a
 														href={resolve(`w/${universeSlug}/e/${source.entitySlug}`)}
-														class="font-medium text-accent-ink underline decoration-line-2 underline-offset-2 hover:bg-accent-bg"
+														class="font-medium text-ink line-name hover:bg-selected"
 													>
 														{source.entityName}
 													</a>
@@ -740,7 +738,7 @@
 														href={source.url}
 														target="_blank"
 														rel="noreferrer"
-														class="font-medium text-accent-ink underline decoration-line-2 underline-offset-2 hover:bg-accent-bg"
+														class="font-medium text-ink line-name hover:bg-selected"
 													>
 														{source.pageTitle}
 													</a>
@@ -765,7 +763,7 @@
 							     compressed to one line - see `askT.sourcesEmpty`'s own comment in
 							     messages.ts. -->
 							<div class="mt-2 border-t border-line pt-1.5">
-								<p class="m-0 text-label text-ink-2">{askT.sourcesEmpty}</p>
+								<p class="m-0 text-meta text-ink-2">{askT.sourcesEmpty}</p>
 							</div>
 						{/if}
 
@@ -774,7 +772,7 @@
 							     not lose the turn on screen - this is the whole of what a failed
 							     auto-keep gets, a quiet line rather than the card that used to
 							     hold a retry button, because the turn itself is unaffected. -->
-							<p class="mt-2 mb-0 text-label text-danger">{turn.keepError}</p>
+							<p class="mt-2 mb-0 text-meta text-danger">{turn.keepError}</p>
 						{/if}
 					</div>
 				{/each}
@@ -796,7 +794,7 @@
 				role="group"
 				aria-labelledby="quick-ask-detail-level-label"
 			>
-				<span id="quick-ask-detail-level-label" class="text-label text-ink-2">
+				<span id="quick-ask-detail-level-label" class="text-meta text-ink-2">
 					{askT.detailLevelLabel}
 				</span>
 				{#each ASK_DETAIL_LEVELS as levelId (levelId)}
@@ -805,8 +803,8 @@
 						aria-pressed={detailLevel === levelId}
 						onclick={() => (detailLevel = levelId)}
 						class={detailLevel === levelId
-							? 'rounded-full border border-accent bg-accent-bg px-2 py-0.5 text-label text-accent-ink'
-							: 'rounded-full border border-line-2 bg-panel-2 px-2 py-0.5 text-label text-ink-2 hover:bg-panel'}
+							? 'rounded-full border border-ink bg-selected px-2 py-0.5 text-meta text-ink'
+							: 'rounded-full border border-line-2 bg-panel-2 px-2 py-0.5 text-meta text-ink-2 hover:bg-panel'}
 					>
 						{askT.levels[levelId]}
 					</button>
@@ -836,7 +834,7 @@
 		onclick={open}
 		aria-expanded={false}
 		aria-label={t.openLabel}
-		class="fixed bottom-6 left-1/2 z-30 hidden w-[calc(var(--container-measure)+1.5rem)] -translate-x-1/2 flex-col items-stretch gap-0.5 rounded-xl border border-line-2 bg-panel px-4 py-2.5 text-left shadow-elevated hover:bg-panel-2 focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none md:flex"
+		class="fixed bottom-6 left-1/2 z-30 hidden w-[calc(var(--container-measure)+1.5rem)] -translate-x-1/2 flex-col items-stretch gap-0.5 rounded-xl bg-panel px-4 py-2.5 text-left float-edge hover:bg-panel-2 focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none md:flex"
 		use:measureDockElement={(h) => {
 			// A zero here is either the `md` breakpoint hiding this launcher or its own
 			// teardown as the panel opens; neither is a reason to forget what the band was,
@@ -848,11 +846,11 @@
 		}}
 	>
 		<span class="flex items-center gap-2">
-			<span aria-hidden="true" class="size-1.5 rounded-full bg-accent"></span>
+			<span aria-hidden="true" class="size-1.5 rounded-full bg-lore"></span>
 			<span class="text-body font-semibold text-ink">{t.name}</span>
-			<span class="ml-auto font-mono text-label text-muted">{formatShortcut(askShortcut)}</span>
+			<span class="ml-auto font-mono text-meta text-muted">{formatShortcut(askShortcut)}</span>
 		</span>
-		<span class="text-label text-ink-2">{t.launcherHint}</span>
+		<span class="text-meta text-ink-2">{t.launcherHint}</span>
 	</button>
 {/if}
 

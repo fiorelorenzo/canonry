@@ -185,7 +185,7 @@
 						aria-invalid={attempted && label.trim() === ''}
 					/>
 					{#if attempted && label.trim() === ''}
-						<p class="text-label text-danger">{p.labelRequiredError}</p>
+						<p class="text-meta text-danger">{p.labelRequiredError}</p>
 					{/if}
 				</div>
 
@@ -201,7 +201,7 @@
 						aria-describedby={flags.symmetric ? 'predicate-inverse-same' : undefined}
 					/>
 					{#if flags.symmetric}
-						<p id="predicate-inverse-same" class="text-label text-muted">
+						<p id="predicate-inverse-same" class="text-meta text-muted">
 							{p.inverseLabelSameHint}
 						</p>
 					{/if}
@@ -272,7 +272,7 @@
 
 				<fieldset class="flex flex-col gap-2" aria-describedby="predicate-domain-hint">
 					<legend class="text-body font-medium text-ink">{p.domainHeading}</legend>
-					<p id="predicate-domain-hint" class="text-label text-muted">{p.domainHint}</p>
+					<p id="predicate-domain-hint" class="text-meta text-muted">{p.domainHint}</p>
 					<div class="flex flex-wrap gap-3">
 						{#each kinds().allKeys() as key (key)}
 							<label class="flex items-center gap-1.5 text-body text-ink-2">
@@ -296,7 +296,7 @@
 					disabled={literal}
 				>
 					<legend class="text-body font-medium text-ink">{p.rangeHeading}</legend>
-					<p id="predicate-range-hint" class="text-label text-muted">
+					<p id="predicate-range-hint" class="text-meta text-muted">
 						{literal ? p.rangeLiteralNone : p.rangeHint}
 					</p>
 					{#if !literal}
@@ -318,7 +318,7 @@
 					{/if}
 				</fieldset>
 				{#if kindViolations.length > 0}
-					<ul class="flex flex-col gap-1 text-label text-danger" role="alert">
+					<ul class="flex flex-col gap-1 text-meta text-danger" role="alert">
 						{#each kindViolations as violation (violation)}
 							<li>{p.violation[violation]}</li>
 						{/each}
@@ -344,7 +344,7 @@
 								/>
 								{p.flag[flag].label}
 							</span>
-							<span class="pl-5.5 text-label text-muted">{p.flag[flag].hint}</span>
+							<span class="pl-5.5 text-meta text-muted">{p.flag[flag].hint}</span>
 						</label>
 					{/each}
 				</fieldset>
@@ -377,7 +377,7 @@
 					</Select.Root>
 				</div>
 				{#if traitViolations.length > 0}
-					<ul class="flex flex-col gap-1 text-label text-danger" role="alert">
+					<ul class="flex flex-col gap-1 text-meta text-danger" role="alert">
 						{#each traitViolations as violation (violation)}
 							<li>{p.violation[violation]}</li>
 						{/each}
@@ -395,9 +395,9 @@
 						aria-describedby="predicate-why-hint"
 						aria-invalid={attempted && why.trim() === ''}
 					/>
-					<p id="predicate-why-hint" class="text-label text-muted">{p.whyHint}</p>
+					<p id="predicate-why-hint" class="text-meta text-muted">{p.whyHint}</p>
 					{#if attempted && why.trim() === ''}
-						<p class="text-label text-danger">{p.whyRequiredError}</p>
+						<p class="text-meta text-danger">{p.whyRequiredError}</p>
 					{/if}
 				</div>
 			</div>

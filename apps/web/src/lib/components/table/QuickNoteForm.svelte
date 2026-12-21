@@ -63,11 +63,11 @@
 	class="flex flex-col gap-2.5 rounded-lg border border-line-2 bg-panel-2 p-3"
 	aria-label={t.formLabel}
 >
-	<p class="text-label text-muted">
+	<p class="text-meta text-muted">
 		{t.disclaimer}
 	</p>
 	<div class="flex flex-col gap-1">
-		<label for="table-note-target" class="font-mono text-label tracking-wide text-muted uppercase">
+		<label for="table-note-target" class="font-mono text-meta tracking-wide text-muted uppercase">
 			{t.about}
 		</label>
 		<Combobox
@@ -80,7 +80,7 @@
 		/>
 	</div>
 	<div class="flex flex-col gap-1">
-		<label for="table-note-text" class="font-mono text-label tracking-wide text-muted uppercase">
+		<label for="table-note-text" class="font-mono text-meta tracking-wide text-muted uppercase">
 			{t.note}
 		</label>
 		<Textarea id="table-note-text" bind:value={note} rows={3} placeholder={t.notePlaceholder} />

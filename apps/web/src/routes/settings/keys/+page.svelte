@@ -80,7 +80,7 @@
 				: undefined}
 			<section class="rounded-lg border border-line bg-panel p-4">
 				<div class="flex flex-wrap items-center justify-between gap-2">
-					<h2 class="text-title font-semibold text-ink">{providerLabel(provider)}</h2>
+					<h2 class="font-display text-head text-ink">{providerLabel(provider)}</h2>
 					{#if key}
 						<Badge variant={key.active ? 'default' : 'secondary'}>
 							{key.active ? t.activeBadge : t.offBadge}
@@ -89,7 +89,7 @@
 				</div>
 
 				{#if key}
-					<div class="mt-2 flex flex-wrap items-center gap-2 font-mono text-label text-ink-2">
+					<div class="mt-2 flex flex-wrap items-center gap-2 font-mono text-meta text-ink-2">
 						<span
 							class="rounded border border-line-2 bg-panel-2 px-2 py-1"
 							aria-label={t.keyEndingIn(key.lastFour)}
@@ -173,7 +173,7 @@
 				>
 					<input type="hidden" name="provider" value={provider} />
 					<label class="flex flex-1 flex-col gap-1">
-						<span class="text-label text-muted">{key ? t.replaceKeyLabel : t.addKeyLabel}</span>
+						<span class="text-meta text-muted">{key ? t.replaceKeyLabel : t.addKeyLabel}</span>
 						<Input
 							type="password"
 							name="apiKey"
@@ -193,9 +193,9 @@
 				</form>
 
 				{#if errorHere}
-					<p class="mt-2 text-label text-danger">{errorHere}</p>
+					<p class="mt-2 text-meta text-danger">{errorHere}</p>
 				{:else if lastFourHere}
-					<p class="mt-2 text-label text-ok">
+					<p class="mt-2 text-meta text-ok">
 						{t.savedConfirmation(lastFourHere)}
 					</p>
 				{/if}

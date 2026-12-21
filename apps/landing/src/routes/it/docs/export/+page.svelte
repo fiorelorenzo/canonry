@@ -48,12 +48,12 @@
 </svelte:head>
 
 <main id="main" class="mx-auto max-w-2xl px-6 pt-6 pb-16">
-	<p class="text-sm text-ink-2">
-		<a href={resolve('it')} class="text-accent hover:underline">&larr; Indietro</a>
+	<p class="text-body text-ink-2">
+		<a href={resolve('it')} class="text-ink line-name">&larr; Indietro</a>
 	</p>
-	<h1 class="mt-2 text-2xl font-semibold text-ink">Esportare il tuo mondo</h1>
+	<h1 class="mt-2 font-display text-page-title text-ink">Esportare il tuo mondo</h1>
 
-	<p class="mt-4 max-w-measure text-sm leading-relaxed text-ink-2">
+	<p class="mt-4 max-w-measure font-serif text-prose text-ink-2">
 		Ogni universo si può esportare come zip, in qualsiasi momento, da Impostazioni &rarr; Dati: un
 		file markdown per voce, un frontmatter con l'id e il tipo della voce, i wikilink tra le voci,
 		una cartella di immagini. È piatto, non organizzato in cartelle per tipo, e contiene solo quello
@@ -61,27 +61,27 @@
 	</p>
 
 	<pre
-		class="mt-4 overflow-x-auto rounded-lg border border-line bg-panel-2 p-3 font-mono text-xs text-ink-2">valdoria-reach-export.zip
+		class="mt-4 overflow-x-auto rounded-lg border border-line bg-panel-2 p-3 font-mono text-meta text-ink-2">valdoria-reach-export.zip
 ├── aldric-vane.md
 ├── the-gilded-rat.md
 └── images/</pre>
 
-	<h2 class="mt-8 text-lg font-semibold text-ink">Niente lock-in</h2>
-	<p class="mt-2 max-w-measure text-sm leading-relaxed text-ink-2">
+	<h2 class="mt-8 font-display text-head text-ink">Niente lock-in</h2>
+	<p class="mt-2 max-w-measure font-serif text-prose text-ink-2">
 		Markdown puro con wikilink si legge direttamente in Obsidian o in qualunque altro strumento che
 		capisca la stessa sintassi <code>[[wikilink]]</code>, e come testo semplice ovunque altro - in
 		ogni caso è un file sul tuo disco, non un formato che solo il codice di Canonry sa aprire.
 	</p>
 
-	<h2 class="mt-8 text-lg font-semibold text-ink">Se disattivi la generazione</h2>
-	<p class="mt-2 max-w-measure text-sm leading-relaxed text-ink-2">
+	<h2 class="mt-8 font-display text-head text-ink">Se disattivi la generazione</h2>
+	<p class="mt-2 max-w-measure font-serif text-prose text-ink-2">
 		Disattivare la generazione, per un singolo universo o per tutti quanti, non tocca questa
 		esportazione e non tocca il canone che c'è sotto. Ricerca, navigazione, voci, relazioni e questo
 		stesso zip continuano tutti a funzionare - si ferma solo la scrittura: bozze, propagazione,
 		immagini e tutto il resto che scrive un modello.
 	</p>
 
-	<p class="mt-8 text-xs text-muted">
+	<p class="mt-8 text-meta text-muted">
 		Questa pagina descrive l'esportazione così come è stata decisa (docs/ux/DECISIONS.md, F4): uno
 		zip piatto, senza cartelle per tipo, senza strumenti da repository integrati. Se mai cambierà,
 		questa pagina cambia con lei.

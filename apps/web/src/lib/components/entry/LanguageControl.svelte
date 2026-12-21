@@ -119,8 +119,8 @@
 		};
 	}}
 >
-	<div class="flex flex-wrap items-center gap-1.5 text-label text-ink-2">
-		<span id={labelId} class="font-mono text-label tracking-wide text-muted uppercase">
+	<div class="flex flex-wrap items-center gap-1.5 text-meta text-ink-2">
+		<span id={labelId} class="font-mono text-meta tracking-wide text-muted uppercase">
 			{t.entry.language.label}
 		</span>
 		<div data-js-only>
@@ -136,7 +136,7 @@
 					size="sm"
 					aria-labelledby={labelId}
 					disabled={!canWrite || submitting}
-					class="text-label"
+					class="text-meta"
 				>
 					{choiceLabel}
 				</Select.Trigger>
@@ -164,7 +164,7 @@
 		</noscript>
 	</div>
 	{#if source === 'detected'}
-		<p class="mt-1 text-label text-muted">
+		<p class="mt-1 text-meta text-muted">
 			{t.entry.language.detectedPrefix(
 				detected ? LOCALE_NAMES[detected] : t.entry.language.detectedUnknown
 			)}

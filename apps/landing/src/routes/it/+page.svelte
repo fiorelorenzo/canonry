@@ -57,7 +57,7 @@
 	<!-- F6 = C: the demo is the hero, no copy above it - same rule as the English page. -->
 	<!-- Issue #22: the page's heading, marked up as one. Same classes, so same pixels;
 	     see the English page for why. -->
-	<h1 class="mb-3 text-sm text-muted">
+	<h1 class="mb-3 text-body text-muted">
 		Canonry: un wiki con un copilota AI che non scrive mai senza di te.
 	</h1>
 
@@ -66,7 +66,7 @@
 	<!-- G10 = A: the lock-in answer, one sentence below the demo, linking to the docs page
 	     that states it fully - now this page's own Italian counterpart (`/it/docs/export`),
 	     not the English original. -->
-	<p class="mt-3 border-t border-line pt-3 text-sm text-ink-2">
+	<p class="mt-3 border-t border-line pt-3 text-body text-ink-2">
 		Esporta tutto il tuo mondo in markdown, quando vuoi, dalle Impostazioni.
 		<InlineLink href={resolve('it/docs/export')}>
 			Cosa contiene il file, e cosa succede se disattivi l'AI &rarr;
@@ -81,13 +81,13 @@
 		class="mt-8 flex flex-wrap items-center justify-between gap-4 rounded-lg border border-line bg-panel p-4"
 	>
 		<div>
-			<p class="text-sm font-medium text-ink">app.canonry.io è online.</p>
-			<p class="mt-1 text-sm text-ink-2">Crea un account gratuito e inizia il tuo mondo.</p>
+			<p class="text-body font-medium text-ink">app.canonry.io è online.</p>
+			<p class="mt-1 text-body text-ink-2">Crea un account gratuito e inizia il tuo mondo.</p>
 			<!-- Issue #15: l'altra metà di M1. Il mondo dietro questo link è nostro, e la
 			     copy lo dice invece di lasciare credere a chi legge che sia la campagna di un
 			     cliente. Si legge senza account perché il suo master ne ha pubblicata una
 			     parte: è il wiki dei giocatori del prodotto, non una sua imitazione. -->
-			<p class="mt-2 text-sm text-ink-2">
+			<p class="mt-2 text-body text-ink-2">
 				Preferisci prima leggere qualcosa?
 				<InlineLink href={APP_SAMPLE_WORLD_URL} rel="external">
 					Valdoria Reach è un mondo nostro, pubblicato per i suoi giocatori &rarr;
@@ -97,14 +97,14 @@
 		<a
 			href={APP_SIGN_UP_URL}
 			rel="external"
-			class="shrink-0 rounded-md bg-accent px-4 py-2 text-sm font-medium text-panel hover:brightness-110"
+			class="shrink-0 rounded-md bg-primary px-4 py-2 text-body font-medium text-primary-foreground hover:bg-primary-hover"
 		>
 			Crea il tuo account
 		</a>
 	</section>
 
 	<section class="mt-12 grid gap-10 sm:grid-cols-2">
-		<div class="max-w-measure text-sm leading-relaxed text-ink-2">
+		<div class="max-w-measure text-body leading-relaxed text-ink-2">
 			<p>
 				Circa un terzo dei master usa già un chatbot generico per condurre le proprie partite.
 				Canonry è quell'abitudine con una memoria del tuo mondo: prepara bozze, segnala quello che

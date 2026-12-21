@@ -40,7 +40,7 @@
 	 * #724's rule earns rather than a second convention: `active` is
 	 * `page.url.pathname === href`, so the marked anchor's href is the document being
 	 * displayed, exactly as `PhoneNav` already computes it. Before this the desktop rail
-	 * painted the active item (weight 600, `text-ink`, and #721's accent tint on its count
+	 * painted the active item (weight 600, `text-ink`, and #721's selection tint on its count
 	 * badge) and told a screen reader nothing, so below `md` a reader was told which place
 	 * they were in and above `md` they were not.
 	 *
@@ -138,9 +138,9 @@
 	aria-label={mode === 'universe' ? t.sidebar.navAriaLabel : shellT.sidebar.accountNavAriaLabel}
 >
 	<div class="border-b border-line p-3">
-		<div class="mb-2 flex items-center gap-1.5 text-accent">
+		<div class="mb-2 flex items-center gap-1.5 text-ink">
 			<Mark size={14} />
-			<span class="text-xs font-semibold tracking-wide text-ink-2">Canonry</span>
+			<span class="text-meta font-semibold tracking-wide text-ink-2">Canonry</span>
 		</div>
 
 		<UniverseSwitcher {current} {universes} {locale} />
@@ -182,21 +182,21 @@
 							<span>{t.nav[item.id]}</span>
 							{#if counts[item.id] !== undefined}
 								{#key counts[item.id]}
-									<!-- The badge turns `bg-accent-bg` on the active item, so its own text has to
+									<!-- The badge turns `bg-selected` on the active item, so its own text has to
 									     clear AA on a tinted surface: `text-ink-2` (#562), not `text-muted`.
 
-									     #717: that tint goes through `cn`, not through a `class:bg-accent-bg`
+									     #717: that tint goes through `cn`, not through a `class:bg-selected`
 									     directive, and the difference is the whole bug. A directive puts its
 									     class on the element beside the static `bg-panel-2` at equal
 									     specificity, so the winner is emission order, and Tailwind emits
-									     `.bg-panel-2` fifteen rules after `.bg-accent-bg`: panel-2 won and the
+									     `.bg-panel-2` fifteen rules after `.bg-selected`: panel-2 won and the
 									     active badge was never tinted at all. A `class:` directive is the one
 									     channel tailwind-merge cannot reach; inside `cn` the pair resolves to
-									     the accent one, and a third state later would resolve too. -->
+									     the selected one, and a third state later would resolve too. -->
 									<span
 										class={cn(
-											'animate-in rounded-full bg-panel-2 px-1.5 py-0.5 text-label text-ink-2 duration-fade ease-arrive fade-in-0',
-											active && 'bg-accent-bg'
+											'animate-in rounded-full bg-panel-2 px-1.5 py-0.5 text-meta text-ink-2 duration-change ease-arrive fade-in-0',
+											active && 'bg-selected'
 										)}
 									>
 										{counts[item.id]}
@@ -210,7 +210,7 @@
 
 			{#if recent.length > 0}
 				<div class="mt-5">
-					<h2 class="px-2.5 text-label font-semibold tracking-wide text-muted uppercase">
+					<h2 class="px-2.5 text-meta font-semibold tracking-wide text-muted uppercase">
 						{t.sidebar.recentHeading}
 					</h2>
 					<ul class="mt-1 flex flex-col gap-0.5">
@@ -219,7 +219,7 @@
 								<a
 									href={resolve(`w/${universeSlug}/e/${entry.slug}`)}
 									data-entry-slug={entry.slug}
-									class="block truncate rounded-md px-2.5 py-1 text-body text-ink-2 transition-colors hover:bg-panel-2 hover:text-ink"
+									class="block truncate rounded-md px-2.5 py-1 font-serif text-body text-ink-2 transition-colors hover:bg-panel-2 hover:text-ink"
 								>
 									{entry.name}
 								</a>
@@ -262,7 +262,7 @@
 		<div class="border-t border-line p-3">
 			<a
 				href={resolve(`w/${universeSlug}/settings`)}
-				class="block rounded-md border border-warn-bg bg-warn-bg px-2.5 py-1.5 text-label text-warn hover:brightness-95"
+				class="block rounded-md border border-warn-bg bg-warn-bg px-2.5 py-1.5 text-meta text-warn hover:brightness-95"
 			>
 				{shellT.sidebar.setupWarning(unsetSetupCount)}
 			</a>

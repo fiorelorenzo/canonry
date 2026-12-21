@@ -45,7 +45,7 @@
 
 	const buttonVariantList = ['default', 'secondary', 'ghost', 'link', 'destructive'] as const;
 	const buttonSizeList = ['sm', 'default', 'lg', 'icon'] as const;
-	const badgeVariantList = ['default', 'secondary', 'destructive', 'ok', 'accent'] as const;
+	const badgeVariantList = ['default', 'secondary', 'destructive', 'ok', 'lore'] as const;
 	const selectSampleTypes = ['character', 'place', 'faction'] as const;
 
 	let commandPaletteOpen = $state<Record<string, boolean>>({ light: false, dark: false });
@@ -98,10 +98,17 @@
 	// from the stylesheet on purpose - this page's job is to catch a mistake, and a table
 	// that reports whatever the CSS currently says can never disagree with it.
 	const motionTokens = [
-		{ name: '--transition-duration-fade', note: '140ms, opacity and colour, survives reduce' },
-		{ name: '--transition-duration-move', note: '200ms, position and size, 1ms under reduce' },
+		{ name: '--transition-duration-press', note: '120ms, a pointer or a key, the default' },
+		{ name: '--transition-duration-change', note: '200ms, a state change or a popover' },
+		{ name: '--transition-duration-panel', note: '320ms, drawer, sheet, dialog; 1ms under reduce' },
+		{ name: '--transition-duration-trace', note: '640ms, a line being drawn; 1ms under reduce' },
+		{
+			name: '--transition-duration-spring',
+			note: '460ms, mascot and milestones; 1ms under reduce'
+		},
 		{ name: '--ease-arrive', note: 'cubic-bezier(0.16, 0.84, 0.44, 1)' },
-		{ name: '--ease-leave', note: 'cubic-bezier(0.4, 0, 1, 1)' }
+		{ name: '--ease-leave', note: 'cubic-bezier(0.4, 0, 1, 1)' },
+		{ name: '--ease-spring', note: 'linear(), one small overshoot' }
 	];
 	let motionRun = $state<Record<string, number>>({ light: 0, dark: 0 });
 	// V9 (round seventeen, #501): three rows, the same recipe `EntryTable.svelte` builds
@@ -155,7 +162,36 @@
 					data-theme={pane.theme}
 					class="mb-10 rounded-lg border border-line bg-paper p-6 text-ink"
 				>
-					<h2 class="mb-4 font-mono text-label tracking-wide text-muted uppercase">{pane.label}</h2>
+					<h2 class="mb-4 font-mono text-meta tracking-wide text-muted uppercase">{pane.label}</h2>
+
+					<h3 class="mb-2 text-title font-semibold text-ink">Type (RD2)</h3>
+					<div class="mb-6 rounded-lg border border-line bg-panel p-4">
+						<p class="font-display text-page-title text-ink">Aldric Vane, page title</p>
+						<p class="font-display text-head text-ink">A section of the world</p>
+						<p class="font-serif text-title text-ink">The Valdoria Watch, entry name</p>
+						<p class="max-w-measure font-serif text-prose text-ink">
+							Prose of an entry, read in Literata: perché è così, “quoted”.
+						</p>
+						<p class="text-body text-ink">Controls and running text of the interface, Inter.</p>
+						<p class="text-meta text-muted">Detail, labels and counts.</p>
+					</div>
+
+					<h3 class="mb-2 text-title font-semibold text-ink">Line grammar (RD3)</h3>
+					<div
+						class="mb-6 rounded-lg border border-line bg-panel p-4 font-serif text-prose text-ink"
+					>
+						<p>
+							Canon: <span class="line-name">The Gilded Rat</span>. Proposed:
+							<span class="line-proposed">is captain of the watch again</span>. Derived:
+							<span class="line-derived">is an ally of the Ledger</span>. Selected:
+							<span class="highlight-selected">the sentence in question</span>.
+						</p>
+					</div>
+
+					<h3 class="mb-2 text-title font-semibold text-ink">Floating surface</h3>
+					<div class="mb-6 w-fit rounded-lg bg-panel px-4 py-3 text-body text-ink float-edge">
+						An ink border, no shadow.
+					</div>
 
 					<h3 class="mb-2 text-title font-semibold text-ink">Button</h3>
 					<div
@@ -194,7 +230,7 @@
 								external one
 							</InlineLink> carries the same shape, the usual anchor attributes passed straight through.
 						</p>
-						<p class="text-label text-muted">
+						<p class="text-meta text-muted">
 							Not this component: a navigation row, a card surface, or a control that only looks
 							like a link - see the component's own doc comment for the three call sites #551 left
 							alone on that ground.
@@ -239,7 +275,7 @@
 							options={segmentedSampleOptions}
 							ariaLabel="Entry language"
 						/>
-						<p class="mt-2 font-mono text-label text-muted">value: {segmentedValue[pane.theme]}</p>
+						<p class="mt-2 font-mono text-meta text-muted">value: {segmentedValue[pane.theme]}</p>
 					</div>
 
 					<h3 class="mb-2 text-title font-semibold text-ink">Combobox (#286, O4 = B)</h3>
@@ -254,7 +290,7 @@
 							contentProps={{ portalProps: inline }}
 							ariaLabel="Entry"
 						/>
-						<p class="mt-2 font-mono text-label text-muted">
+						<p class="mt-2 font-mono text-meta text-muted">
 							value: {comboboxValue[pane.theme] ?? 'null'}
 						</p>
 					</div>
@@ -457,7 +493,7 @@
 					<h3 class="mb-2 text-title font-semibold text-ink">Key hint (T5, #432)</h3>
 					<div class="rounded border border-line bg-panel p-4">
 						<KeyHint pairs={keyHintSample} />
-						<p class="mt-2 font-mono text-label text-muted">
+						<p class="mt-2 font-mono text-meta text-muted">
 							Hidden below sm - there is no keyboard there (#148).
 						</p>
 					</div>
@@ -472,7 +508,7 @@
 				     rather than in sequence, and the mark appears whole rather than drawing. -->
 					<h3 class="mt-6 mb-2 text-title font-semibold text-ink">Motion tokens (Q6, V9)</h3>
 					<div class="flex flex-col gap-3 rounded border border-line bg-panel p-4">
-						<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 font-mono text-label">
+						<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 font-mono text-meta">
 							{#each motionTokens as token (token.name)}
 								<dt class="text-ink-2">{token.name}</dt>
 								<dd class="m-0 text-muted">{token.note}</dd>
@@ -484,14 +520,14 @@
 							</Button>
 							{#key motionRun[pane.theme]}
 								<span
-									class="animate-in rounded-md border border-line-2 bg-panel-2 px-2.5 py-1 text-label text-ink duration-move ease-arrive fade-in-0 slide-in-from-bottom-2"
+									class="animate-in rounded-md border border-line-2 bg-panel-2 px-2.5 py-1 text-meta text-ink duration-panel ease-arrive fade-in-0 slide-in-from-bottom-2"
 								>
-									duration-move, arriving
+									duration-panel, arriving
 								</span>
 								<span
-									class="animate-in rounded-md border border-line-2 bg-panel-2 px-2.5 py-1 text-label text-ink duration-fade ease-arrive fade-in-0"
+									class="animate-in rounded-md border border-line-2 bg-panel-2 px-2.5 py-1 text-meta text-ink duration-change ease-arrive fade-in-0"
 								>
-									duration-fade, no travel
+									duration-change, no travel
 								</span>
 							{/key}
 						</div>
@@ -500,7 +536,7 @@
 								<ul class="flex flex-col gap-1">
 									{#each cascadeDemoRows as row (row)}
 										<li
-											class="motion-demo-row rounded border border-line-2 bg-panel-2 px-2 py-0.5 text-label text-ink-2"
+											class="motion-demo-row rounded border border-line-2 bg-panel-2 px-2 py-0.5 text-meta text-ink-2"
 											style={`animation-delay: ${row * 40}ms`}
 										>
 											cascade row {row + 1}
@@ -508,7 +544,7 @@
 									{/each}
 								</ul>
 								<span
-									class="inline-flex items-center gap-1 rounded-full bg-ok-bg px-2 py-0.5 text-label text-ok"
+									class="inline-flex items-center gap-1 rounded-full bg-ok-bg px-2 py-0.5 text-meta text-ok"
 								>
 									<AcceptMark class="size-3.5" />
 									accept mark, drawing
@@ -525,10 +561,9 @@
 <style>
 	/* V9 (round seventeen, #501): the same recipe as `EntryTable.svelte`'s own cascade -
 	   see this file's doc comment on the block above and docs/ux/MOTION.md's "Cascading a
-	   list" for why it is opacity-only and why the token is duration-fade rather than
-	   duration-move. */
+	   list" for why it is opacity-only and why the token is duration-change. */
 	.motion-demo-row {
-		animation: motion-demo-row-arrive var(--transition-duration-fade) var(--ease-arrive) both;
+		animation: motion-demo-row-arrive var(--transition-duration-change) var(--ease-arrive) both;
 	}
 
 	@keyframes motion-demo-row-arrive {

@@ -52,28 +52,28 @@
 </svelte:head>
 
 <main id="main" class="mx-auto max-w-2xl px-6 pt-6 pb-16">
-	<p class="text-sm text-ink-2">
-		<a href={resolve('it')} class="text-accent hover:underline">&larr; Indietro</a>
+	<p class="text-body text-ink-2">
+		<a href={resolve('it')} class="text-ink line-name">&larr; Indietro</a>
 	</p>
-	<h1 class="mt-2 text-2xl font-semibold text-ink">Privacy</h1>
+	<h1 class="mt-2 font-display text-page-title text-ink">Privacy</h1>
 
-	<p class="mt-4 max-w-measure text-sm leading-relaxed text-ink-2">
+	<p class="mt-4 max-w-measure font-serif text-prose text-ink-2">
 		Questa pagina raccoglie una cosa sola: l'indirizzo email che dai iscrivendoti alla newsletter.
 		Ecco esattamente cosa gli succede.
 	</p>
 
-	<h2 class="mt-8 text-lg font-semibold text-ink">Cosa conserviamo</h2>
-	<p class="mt-2 max-w-measure text-sm leading-relaxed text-ink-2">
+	<h2 class="mt-8 font-display text-head text-ink">Cosa conserviamo</h2>
+	<p class="mt-2 max-w-measure font-serif text-prose text-ink-2">
 		Il tuo indirizzo, più quattro cose sul momento in cui l'hai dato, nella stessa riga del
 		database:
 	</p>
-	<ul class="mt-2 max-w-measure list-disc space-y-1 pl-5 text-sm leading-relaxed text-ink-2">
+	<ul class="mt-2 max-w-measure list-disc space-y-1 pl-5 font-serif text-prose text-ink-2">
 		<li>la frase esatta che hai visto accanto al pulsante, nella lingua in cui l'hai vista</li>
 		<li>quale delle due lingue fosse</li>
 		<li>a cosa hai aderito, nel momento in cui ce l'hai detto</li>
 		<li>il momento in cui hai cliccato il link di conferma, vuoto finché non lo fai</li>
 	</ul>
-	<p class="mt-2 max-w-measure text-sm leading-relaxed text-ink-2">
+	<p class="mt-2 max-w-measure font-serif text-prose text-ink-2">
 		Le righe raccolte con la promessa precedente, più stretta (una sola email, al lancio di
 		Canonry), hanno due cose in più: il momento in cui quella email è stata inviata, così che non
 		possa partire due volte, e il momento in cui hai accettato la newsletter da lì, se l'hai fatto.
@@ -81,19 +81,19 @@
 		tutto insieme.
 	</p>
 
-	<h2 class="mt-8 text-lg font-semibold text-ink">Chi lo vede</h2>
-	<p class="mt-2 max-w-measure text-sm leading-relaxed text-ink-2">
+	<h2 class="mt-8 font-display text-head text-ink">Chi lo vede</h2>
+	<p class="mt-2 max-w-measure font-serif text-prose text-ink-2">
 		La tua iscrizione e il link di conferma passano entrambi da Resend, sul nostro dominio
 		<code>canonry.io</code> verificato, con una chiave dedicata solo a questo sito, non al prodotto. Resend
 		è l'unico terzo che vede il tuo indirizzo.
 	</p>
 
-	<h2 class="mt-8 text-lg font-semibold text-ink">A cosa serve</h2>
-	<p class="mt-2 max-w-measure text-sm leading-relaxed text-ink-2">
+	<h2 class="mt-8 font-display text-head text-ink">A cosa serve</h2>
+	<p class="mt-2 max-w-measure font-serif text-prose text-ink-2">
 		Email occasionali sulle novità di Canonry: è tutta la promessa accanto al pulsante oggi, ed è
 		quello che registriamo come ambito del consenso.
 	</p>
-	<p class="mt-2 max-w-measure text-sm leading-relaxed text-ink-2">
+	<p class="mt-2 max-w-measure font-serif text-prose text-ink-2">
 		Questo modulo prometteva prima una cosa più stretta: una sola email, al lancio di Canonry. Se ti
 		sei iscritto prima che cambiasse, la tua riga non è stata riscritta in silenzio per dire che hai
 		accettato di più - registra ancora quella promessa originale, più stretta. L'unica cosa che
@@ -101,15 +101,15 @@
 		testo attuale di questa pagina.
 	</p>
 
-	<h2 class="mt-8 text-lg font-semibold text-ink">Come farti cancellare</h2>
-	<p class="mt-2 max-w-measure text-sm leading-relaxed text-ink-2">
+	<h2 class="mt-8 font-display text-head text-ink">Come farti cancellare</h2>
+	<p class="mt-2 max-w-measure font-serif text-prose text-ink-2">
 		Scrivi a <InlineLink href="mailto:privacy@canonry.io">privacy@canonry.io</InlineLink>
 		con l'indirizzo con cui ti sei iscritto e cancelliamo la riga. Non c'è ancora un link di cancellazione
 		automatica su questo sito - una richiesta via email è tutto il processo, e rimuove indirizzo, consenso
 		e stato di conferma insieme, perché sono la stessa riga.
 	</p>
 
-	<p class="mt-8 max-w-measure text-sm leading-relaxed text-ink-2">
+	<p class="mt-8 max-w-measure font-serif text-prose text-ink-2">
 		È tutto quello che questa pagina raccoglie. Per come il prodotto stesso, account, contenuto
 		delle campagne, i provider AI dietro di esso, gestisce i dati, vedi la pagina privacy più ampia
 		di Canonry:
@@ -117,7 +117,7 @@
 		cosa diversa: cosa succede dopo che hai un account, non cosa succede quando scrivi un'email qui.
 	</p>
 
-	<p class="mt-8 text-xs text-muted">
+	<p class="mt-8 text-meta text-muted">
 		Questa pagina descrive la newsletter esattamente come la definiscono oggi
 		`migrations/0001_waitlist_signup.sql`, `migrations/0002_waitlist_consent.sql`,
 		`migrations/0003_launch_notification.sql`, `#lib/consent.ts` e `#lib/server/waitlist.ts`. Se

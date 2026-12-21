@@ -17,15 +17,13 @@
 	} = $props();
 </script>
 
-<!-- #147: bg-accent-bg/text-accent-ink, not the generic accent alias - see the doc
-     comment on dropdown-menu-item.svelte's own hover class. -->
 <DropdownMenuPrimitive.CheckboxItem
 	bind:ref
 	bind:checked
 	bind:indeterminate
 	data-slot="dropdown-menu-checkbox-item"
 	class={cn(
-		"relative flex cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-body outline-hidden select-none focus:bg-accent-bg focus:text-accent-ink focus:**:text-accent-ink data-inset:pl-8 data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+		"relative flex cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-body outline-hidden select-none focus:bg-selected focus:text-ink focus:**:text-ink data-inset:pl-8 data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
 		className
 	)}
 	{...restProps}

@@ -197,7 +197,7 @@
 						scope="col"
 						aria-sort={ariaSortFor(params, column.sort)}
 						class={cn(
-							'sticky top-[var(--page-band-h,0px)] z-10 bg-panel-2 px-2 py-2 text-label font-semibold tracking-wide text-muted uppercase shadow-[inset_0_-1px_0_0_var(--color-line-2)] sm:px-3',
+							'sticky top-[var(--page-band-h,0px)] z-10 bg-panel-2 px-2 py-2 text-meta font-semibold tracking-wide text-muted uppercase shadow-[inset_0_-1px_0_0_var(--color-line-2)] sm:px-3',
 							column.numeric ? 'text-right' : 'text-left',
 							column.phoneWidth && `${column.phoneWidth} sm:w-auto`,
 							column.phoneHidden && 'hidden sm:table-cell'
@@ -221,7 +221,7 @@
 		<tbody>
 			{#each rows as row, i (row.id)}
 				<tr
-					class="motion-row-arrive border-b border-line transition-colors last:border-b-0 focus-within:bg-accent-bg"
+					class="motion-row-arrive border-b border-line transition-colors last:border-b-0 focus-within:bg-selected"
 					style={`animation-delay: ${Math.min(i, 11) * 40}ms`}
 				>
 					<td class="max-w-measure px-2 py-2 align-middle sm:px-3">
@@ -229,7 +229,7 @@
 							data-row-link
 							href={resolve(`w/${universeSlug}/e/${row.slug}`)}
 							title={row.name}
-							class="block min-h-11 truncate py-3 font-medium text-ink underline decoration-line-2 decoration-1 underline-offset-2 transition-colors hover:text-accent sm:inline sm:min-h-0 sm:overflow-visible sm:py-0 sm:whitespace-normal"
+							class="block min-h-11 truncate py-3 font-serif font-medium text-ink line-name transition-colors sm:inline sm:min-h-0 sm:overflow-visible sm:py-0 sm:whitespace-normal"
 						>
 							{row.name}
 						</a>
@@ -252,7 +252,7 @@
 						{row.factCount}
 					</td>
 
-					<!-- The row takes `focus-within:bg-accent-bg`, which is the state a keyboard
+					<!-- The row takes `focus-within:bg-selected`, which is the state a keyboard
 					     reader is in for the whole time they are on it, so this cell has to clear
 					     AA on a tinted surface: `text-ink-2` (#562), which is also what the two
 					     numeric cells above already use. -->
@@ -318,12 +318,12 @@
 	   about j/k moving the browser's own focus touches these nodes, so it never
 	   replays on that. `both` keeps a row at its resting opacity once its own
 	   animation ends rather than snapping back to the keyframe's 0% on the next
-	   paint. duration-fade is the only token this earns: a translate on a
+	   paint. duration-change is the only token this earns: a translate on a
 	   `display: table-row` element does not paint the same in every engine, so the
 	   cascade is opacity-only, which is also why it stays running rather than
 	   collapsing under reduced motion (Q6: a value changing in place is not travel). */
 	tr.motion-row-arrive {
-		animation: motion-row-arrive var(--transition-duration-fade) var(--ease-arrive) both;
+		animation: motion-row-arrive var(--transition-duration-change) var(--ease-arrive) both;
 	}
 
 	@keyframes motion-row-arrive {

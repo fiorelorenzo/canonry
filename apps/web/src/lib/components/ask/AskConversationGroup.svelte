@@ -63,7 +63,7 @@
 <section class="border-b border-line py-4 last:border-b-0">
 	{#if isGrouped}
 		<header class="mb-2 flex flex-wrap items-center justify-between gap-3">
-			<p class="m-0 text-label text-muted">
+			<p class="m-0 text-meta text-muted">
 				{askedAtLabel(conversation.keptAt)} · {th.turnCount(conversation.turns.length)}
 			</p>
 			{#if isConfirming}
@@ -74,14 +74,14 @@
 					class="flex items-center gap-2"
 				>
 					<input type="hidden" name="conversationId" value={conversation.conversationId} />
-					<span class="text-label text-ink-2">
+					<span class="text-meta text-ink-2">
 						{th.deleteConfirmPrompt(confirmingTurnCount ?? conversation.turns.length)}
 					</span>
 					<Button type="submit" variant="destructive" size="sm">{th.delete}</Button>
 					<!-- eslint-disable svelte/no-navigation-without-resolve -- `baseHref` is the
 					     caller's own `resolve()` result plus a hand-built query string, which the
 					     rule cannot see through. -->
-					<a href={baseHref} class="text-label text-ink-2 hover:underline">
+					<a href={baseHref} class="text-meta text-ink-2 hover:underline">
 						{th.deleteConfirmCancel}
 					</a>
 					<!-- eslint-enable svelte/no-navigation-without-resolve -->
@@ -89,7 +89,7 @@
 			{:else}
 				<!-- eslint-disable svelte/no-navigation-without-resolve -- `confirmHref` is a
 				     hand-built query string over `baseHref`, same reason as above. -->
-				<a href={confirmHref} class="text-label text-danger hover:underline">{th.delete}</a>
+				<a href={confirmHref} class="text-meta text-danger hover:underline">{th.delete}</a>
 				<!-- eslint-enable svelte/no-navigation-without-resolve -->
 			{/if}
 		</header>
@@ -113,7 +113,7 @@
 						class="flex flex-col items-end gap-1.5"
 					>
 						<input type="hidden" name="conversationId" value={conversation.conversationId} />
-						<span class="max-w-40 text-right text-label text-ink-2">
+						<span class="max-w-40 text-right text-meta text-ink-2">
 							{th.deleteConfirmPrompt(confirmingTurnCount ?? conversation.turns.length)}
 						</span>
 						<span class="flex items-center gap-2">
@@ -121,7 +121,7 @@
 							<!-- eslint-disable svelte/no-navigation-without-resolve -- see the grouped
 							     branch above: `baseHref` is the caller's own `resolve()` result plus a
 							     hand-built query string. -->
-							<a href={baseHref} class="text-label text-ink-2 hover:underline">
+							<a href={baseHref} class="text-meta text-ink-2 hover:underline">
 								{th.deleteConfirmCancel}
 							</a>
 							<!-- eslint-enable svelte/no-navigation-without-resolve -->
@@ -130,7 +130,7 @@
 				{:else}
 					<!-- eslint-disable svelte/no-navigation-without-resolve -- see above: `confirmHref`
 					     is a hand-built query string over `baseHref`. -->
-					<a href={confirmHref} class="text-label text-danger hover:underline">{th.delete}</a>
+					<a href={confirmHref} class="text-meta text-danger hover:underline">{th.delete}</a>
 					<!-- eslint-enable svelte/no-navigation-without-resolve -->
 				{/if}
 			</div>

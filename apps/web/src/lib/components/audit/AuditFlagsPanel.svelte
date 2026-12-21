@@ -87,24 +87,24 @@
 					data-flag-source="rules"
 					data-flag-id={flag.id}
 				>
-					<p class="font-mono text-label font-semibold tracking-wide text-ink-2 uppercase">
+					<p class="font-mono text-meta font-semibold tracking-wide text-ink-2 uppercase">
 						{t.entry.audit.ruleKicker}
 					</p>
 					<p class="mt-1 text-body text-ink-2">{flag.reason}</p>
 					<!-- One column: the aside is narrow, and a claim line is long. -->
 					<div class="mt-2 grid grid-cols-1 gap-2">
 						{#each flag.claims as claim (claim.claimId)}
-							<div class="rounded-md border border-line bg-panel p-2 text-label" data-flag-claim>
+							<div class="rounded-md border border-line bg-panel p-2 text-meta" data-flag-claim>
 								<p class="font-semibold text-ink-2">{claim.line}</p>
 								<p class="mt-0.5 text-ink-2">{claim.saidBy}</p>
 								{#if claim.quote}
-									<p class="mt-1 text-ink-2 italic">
+									<p class="mt-1 font-serif text-ink-2 italic">
 										&ldquo;{stripMentionSyntax(claim.quote.text)}&rdquo;
 									</p>
 									{#if claim.quote.entitySlug}
 										<a
 											href={resolve(`w/${universeSlug}/e/${claim.quote.entitySlug}`)}
-											class="mt-0.5 block font-mono text-label tracking-wide text-ink-2 uppercase hover:text-accent-ink hover:underline"
+											class="mt-0.5 block font-mono text-meta tracking-wide text-ink-2 uppercase hover:text-ink hover:underline"
 										>
 											{claim.quote.entityName}
 										</a>
@@ -146,7 +146,7 @@
 										</Button>
 									</form>
 									{#if refusals[claim.claimId]}
-										<p class="mt-1 text-label text-ink-2" role="alert" data-reading-refusal>
+										<p class="mt-1 text-meta text-ink-2" role="alert" data-reading-refusal>
 											{refusals[claim.claimId]}
 										</p>
 									{/if}
@@ -154,11 +154,11 @@
 							</div>
 						{/each}
 					</div>
-					<p class="mt-2 text-label text-ink-2">
+					<p class="mt-2 text-meta text-ink-2">
 						{t.entry.audit.ruleNote}
 						{t.entry.audit.disclaimer}
 					</p>
-					<div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-label">
+					<div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta">
 						<form
 							method="POST"
 							action="?/dismissFlag"
@@ -192,21 +192,21 @@
 					<p class="text-body text-ink-2">{flag.rationale}</p>
 					<div class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
 						{#each flag.statements as statement (statement.entityId)}
-							<div class="rounded-md border border-line bg-panel p-2 text-label">
+							<div class="rounded-md border border-line bg-panel p-2 text-meta">
 								<a
 									href={resolve(`w/${universeSlug}/e/${statement.entitySlug}`)}
-									class="block font-mono text-label font-semibold tracking-wide text-muted uppercase hover:text-accent-ink hover:underline"
+									class="block font-mono text-meta font-semibold tracking-wide text-muted uppercase hover:text-ink hover:underline"
 								>
 									{statement.entityName}
 								</a>
-								<p class="mt-1 text-ink-2 italic">
+								<p class="mt-1 font-serif text-ink-2 italic">
 									&ldquo;{stripMentionSyntax(statement.statement)}&rdquo;
 								</p>
 							</div>
 						{/each}
 					</div>
-					<p class="mt-2 text-label text-ink-2">{t.entry.audit.disclaimer}</p>
-					<div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-label">
+					<p class="mt-2 text-meta text-ink-2">{t.entry.audit.disclaimer}</p>
+					<div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta">
 						<form
 							method="POST"
 							action="?/dismissFlag"

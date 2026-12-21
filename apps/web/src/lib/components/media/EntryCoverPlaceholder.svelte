@@ -119,12 +119,12 @@
 <button
 	type="button"
 	onclick={() => (galleryOpen = true)}
-	class="flex flex-col items-center justify-center gap-1 rounded-md border border-dashed border-line-2 bg-panel-2 px-4 text-center text-muted hover:border-accent hover:bg-panel hover:text-accent-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+	class="hover:text-accent-ink flex flex-col items-center justify-center gap-1 rounded-md border border-dashed border-line-2 bg-panel-2 px-4 text-center text-muted hover:border-ink hover:bg-panel focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 	class:mb-6={variant === 'band' && hasImageStyle}
 	{style}
 >
 	<span class="text-body font-medium">{t.placeholderAction}</span>
-	<span class="text-label">{hasImageStyle ? t.placeholderHint : t.placeholderHintNoStyle}</span>
+	<span class="text-meta">{hasImageStyle ? t.placeholderHint : t.placeholderHintNoStyle}</span>
 </button>
 {#if !hasImageStyle}
 	<!-- Issue #473: this world has no image style, so every generate control in the
@@ -137,7 +137,7 @@
 	     resolve() plus a same-page fragment the rule cannot see through. -->
 	<InlineLink
 		href={`${resolve(`w/${universeSlug}/settings`)}#setup-image-style`}
-		class="-mt-1 block text-center text-label font-medium {variant === 'band' ? 'mb-6' : ''}"
+		class="-mt-1 block text-center text-meta font-medium {variant === 'band' ? 'mb-6' : ''}"
 	>
 		{t.placeholderNoStyleLink}
 	</InlineLink>

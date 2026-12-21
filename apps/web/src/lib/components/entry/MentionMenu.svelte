@@ -29,17 +29,17 @@
 </script>
 
 <div
-	class="amenu w-full rounded-b-lg border border-t-0 border-line-2 bg-panel shadow-elevated"
+	class="amenu w-full rounded-b-lg border-[1.5px] border-t-0 border-ink bg-panel"
 	role="listbox"
 	aria-label={t.entry.mentionMenu.ariaLabel}
 >
 	<div
-		class="border-b border-line bg-panel-2 px-3 py-1.5 font-mono text-label tracking-wide text-muted uppercase"
+		class="border-b border-line bg-panel-2 px-3 py-1.5 font-mono text-meta tracking-wide text-muted uppercase"
 	>
 		{matches.length > 0 ? t.entry.mentionMenu.matching(query) : t.entry.mentionMenu.noExactMatch}
 	</div>
 	{#if matches.length === 0}
-		<p class="px-3 py-2 text-label text-muted">
+		<p class="px-3 py-2 text-meta text-muted">
 			{t.entry.mentionMenu.noMatchBefore(query)} <code>]]</code>
 			{t.entry.mentionMenu.noMatchAfter}
 		</p>
@@ -57,7 +57,7 @@
 					>
 						<span class="text-ink-2">{target.name}</span>
 						{#if target.aliases.length > 0}
-							<span class="text-label text-muted">
+							<span class="text-meta text-muted">
 								{t.entry.mentionMenu.aliasLabel(aliasList(target.aliases))}
 							</span>
 						{/if}

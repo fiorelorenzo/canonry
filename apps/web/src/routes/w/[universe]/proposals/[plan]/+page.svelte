@@ -25,7 +25,7 @@
 	title={t.plan.heading(t.provenance(data.plan.trigger, data.triggerEntityName))}
 >
 	<div class="px-4 py-6 md:px-6 md:py-8">
-		<p class="mb-2 text-label text-muted">
+		<p class="mb-2 text-meta text-muted">
 			<a class="hover:underline" href={resolve(`w/${data.universe.slug}/proposals`)}>{t.title}</a>
 
 			/

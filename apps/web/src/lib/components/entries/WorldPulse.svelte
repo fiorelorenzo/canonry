@@ -6,7 +6,7 @@
 	 * says the one thing none of those do, which is how the world has been moving.
 	 *
 	 * A sentence and, when there is a shape to draw, twelve bars: one rolling week each,
-	 * oldest on the left, the newest week in the accent so the eye lands on now rather than
+	 * oldest on the left, the newest week in ink so the eye lands on now rather than
 	 * on the tallest column. The sentence is the accessible content and states both figures
 	 * the bars encode, which is why the strip itself is `aria-hidden`: a screen reader
 	 * reading out twelve numbers would be a worse version of the sentence above it. The
@@ -22,7 +22,7 @@
 	 * the same vocabulary `pulseWeekTitle` already uses rather than inventing a second one.
 	 *
 	 * Colours are the theme's own: `--color-line-2` for a week that happened,
-	 * `--color-accent` for the newest one. A bar chart of a GM's own edits was never
+	 * `--color-ink` for the newest one. A bar chart of a GM's own edits was never
 	 * the copilot's own surface, and round sixteen U10 (#454) deleted that hue outright.
 	 *
 	 * G2 needs nothing here: `html { font-variant-numeric: tabular-nums }` in @canonry/tokens
@@ -77,11 +77,11 @@
 		return Math.max(5, Math.round(Math.sqrt(count / peak) * STRIP_PX));
 	}
 
-	/** The newest week carries the accent, an empty week only a hairline in `--color-line`,
+	/** The newest week carries the ink, an empty week only a hairline in `--color-line`,
 	 * everything else the same quiet `--color-line-2`: the shape is the information, so a
 	 * per-height gradient would only add a second encoding of the same number. */
 	function barTone(count: number, newest: boolean): string {
-		if (newest) return 'bg-accent';
+		if (newest) return 'bg-ink';
 		return count === 0 ? 'bg-line' : 'bg-line-2';
 	}
 </script>
@@ -102,7 +102,7 @@
 						></span>
 					{/each}
 				</div>
-				<div class="flex justify-between self-stretch text-label text-muted">
+				<div class="flex justify-between self-stretch text-meta text-muted">
 					<span>{t.pulseAxisStart(PULSE_WEEKS)}</span>
 					<span>{t.pulseAxisEnd}</span>
 				</div>

@@ -50,7 +50,7 @@
 
 <div
 	bind:this={container}
-	class="entry-prose relative max-w-measure text-ink [&_blockquote]:border-l-2 [&_blockquote]:border-line-2 [&_blockquote]:pl-4 [&_blockquote]:text-ink-2 [&_blockquote]:italic [&_h2]:mt-8 [&_h2]:mb-3 [&_h2]:text-xl [&_h2]:font-semibold [&_h3]:mt-6 [&_h3]:mb-2 [&_h3]:text-lg [&_h3]:font-semibold [&_li]:mb-1 [&_p]:mb-4 [&_p]:leading-relaxed [&_ul]:mb-4 [&_ul]:list-disc [&_ul]:pl-6"
+	class="entry-prose relative max-w-measure font-serif text-prose text-ink [&_blockquote]:border-l-2 [&_blockquote]:border-line-2 [&_blockquote]:pl-4 [&_blockquote]:text-ink-2 [&_blockquote]:italic [&_h2]:mt-8 [&_h2]:mb-3 [&_h2]:font-display [&_h2]:text-head [&_h3]:mt-6 [&_h3]:mb-2 [&_h3]:text-title [&_h3]:font-semibold [&_li]:mb-1 [&_p]:mb-4 [&_ul]:mb-4 [&_ul]:list-disc [&_ul]:pl-6"
 >
 	<!-- eslint-disable-next-line svelte/no-at-html-tags -- markdown.ts escapes raw HTML -->
 	{@html html}
@@ -58,25 +58,13 @@
 </div>
 
 <style>
-	.entry-prose :global(a.mention) {
-		color: var(--color-accent-ink);
-		border-bottom: 1px solid var(--color-line-2);
-		text-decoration: none;
-	}
-	.entry-prose :global(a.mention:hover) {
-		background: var(--color-accent-bg);
-	}
 	.entry-prose :global(.mention-unresolved) {
 		color: var(--color-danger);
 		border-bottom: 1px dashed var(--color-line-2);
 	}
-	/* Deliberately not C1's copilot hue and not B4's ai_accepted green: a fact span is evidence,
-	   not a pending proposal and not a settled provenance badge, so it gets a third colour. */
+	/* A fact span is evidence, "the sentence in question": the markup carries
+	   `highlight-selected`, and only the browser's own mark colours are reset here. */
 	.entry-prose :global(mark.factspan) {
-		background: var(--color-warn-bg);
-		box-shadow: inset 0 -2px 0 var(--color-warn);
-		border-radius: 2px;
-		padding: 0 1px;
 		color: inherit;
 	}
 </style>

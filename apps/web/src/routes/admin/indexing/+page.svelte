@@ -32,7 +32,7 @@
 	 * finished is the good outcome; queued and running are furniture. */
 	const STATUS_VARIANT: Record<UniverseIndexBackfillStatus, BadgeVariant> = {
 		pending: 'secondary',
-		claimed: 'accent',
+		claimed: 'default',
 		done: 'ok',
 		failed: 'destructive'
 	};
@@ -58,46 +58,46 @@
 			</div>
 		{:else}
 			<section class="mt-10">
-				<h2 class="text-title font-semibold text-ink">{t.indexing.now.heading}</h2>
+				<h2 class="font-display text-head text-ink">{t.indexing.now.heading}</h2>
 				<div class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
 					<div class="rounded-lg border border-line bg-panel p-4">
 						<div
-							class="text-2xl font-semibold tabular-nums {data.now.universesGivenUp > 0
+							class="font-sans text-head tabular-nums {data.now.universesGivenUp > 0
 								? 'text-danger'
 								: 'text-ink'}"
 						>
 							{data.now.universesGivenUp}
 						</div>
-						<div class="mt-1 text-label text-muted">{t.indexing.now.universesGivenUp}</div>
+						<div class="mt-1 text-meta text-muted">{t.indexing.now.universesGivenUp}</div>
 					</div>
 					<div class="rounded-lg border border-line bg-panel p-4">
-						<div class="text-2xl font-semibold text-ink tabular-nums">
+						<div class="font-sans text-head text-ink tabular-nums">
 							{data.now.entriesMissingNow}
 						</div>
-						<div class="mt-1 text-label text-muted">{t.indexing.now.entriesMissing}</div>
+						<div class="mt-1 text-meta text-muted">{t.indexing.now.entriesMissing}</div>
 					</div>
 					<div class="rounded-lg border border-line bg-panel p-4">
-						<div class="text-2xl font-semibold text-ink tabular-nums">{data.now.inFlight}</div>
-						<div class="mt-1 text-label text-muted">{t.indexing.now.inFlight}</div>
+						<div class="font-sans text-head text-ink tabular-nums">{data.now.inFlight}</div>
+						<div class="mt-1 text-meta text-muted">{t.indexing.now.inFlight}</div>
 					</div>
 					<div class="rounded-lg border border-line bg-panel p-4">
-						<div class="text-2xl font-semibold text-ink tabular-nums">
+						<div class="font-sans text-head text-ink tabular-nums">
 							{data.now.universesEverBackfilled}
 						</div>
-						<div class="mt-1 text-label text-muted">{t.indexing.now.universesEver}</div>
+						<div class="mt-1 text-meta text-muted">{t.indexing.now.universesEver}</div>
 					</div>
 				</div>
 				<p class="mt-2 max-w-measure text-meta text-muted">{t.indexing.now.entriesMissingNote}</p>
 			</section>
 
 			<section class="mt-10">
-				<h2 class="text-title font-semibold text-ink">{t.indexing.frequency.heading}</h2>
+				<h2 class="font-display text-head text-ink">{t.indexing.frequency.heading}</h2>
 				<p class="mt-1 max-w-measure text-body text-ink-2">{t.indexing.frequency.intro}</p>
 				<TableScroll class="mt-4" label={t.indexing.frequency.heading}>
 					<table class="w-full border-collapse text-body">
 						<thead>
 							<tr
-								class="border-b border-line bg-panel-2 text-left text-label tracking-wide text-muted uppercase"
+								class="border-b border-line bg-panel-2 text-left text-meta tracking-wide text-muted uppercase"
 							>
 								<th class="px-3 py-2 font-normal">{t.indexing.frequency.window}</th>
 								<th class="px-3 py-2 font-normal">{t.indexing.frequency.deadLetters}</th>
@@ -138,13 +138,13 @@
 			</section>
 
 			<section class="mt-10">
-				<h2 class="text-title font-semibold text-ink">{t.indexing.byUniverse.heading}</h2>
+				<h2 class="font-display text-head text-ink">{t.indexing.byUniverse.heading}</h2>
 				<p class="mt-1 max-w-measure text-body text-ink-2">{t.indexing.byUniverse.intro}</p>
 				<TableScroll class="mt-4" label={t.indexing.byUniverse.heading}>
 					<table class="w-full border-collapse text-body">
 						<thead>
 							<tr
-								class="border-b border-line bg-panel-2 text-left text-label tracking-wide text-muted uppercase"
+								class="border-b border-line bg-panel-2 text-left text-meta tracking-wide text-muted uppercase"
 							>
 								<th class="px-3 py-2 font-normal">{t.indexing.byUniverse.universe}</th>
 								<th class="px-3 py-2 font-normal">{t.indexing.byUniverse.state}</th>
@@ -198,7 +198,7 @@
 			</section>
 
 			<section class="mt-10">
-				<h2 class="text-title font-semibold text-ink">{t.indexing.attempts.heading}</h2>
+				<h2 class="font-display text-head text-ink">{t.indexing.attempts.heading}</h2>
 				<p class="mt-1 max-w-measure text-body text-ink-2">
 					{t.indexing.attempts.intro(data.attempts.length, data.attemptsTotal)}
 				</p>
@@ -206,7 +206,7 @@
 					<table class="w-full border-collapse text-body">
 						<thead>
 							<tr
-								class="border-b border-line bg-panel-2 text-left text-label tracking-wide text-muted uppercase"
+								class="border-b border-line bg-panel-2 text-left text-meta tracking-wide text-muted uppercase"
 							>
 								<th class="px-3 py-2 font-normal">{t.indexing.byUniverse.universe}</th>
 								<th class="px-3 py-2 font-normal">{t.indexing.attempts.reason}</th>
@@ -246,7 +246,7 @@
 										{#if attempt.lastError === null}
 											<span class="text-muted">-</span>
 										{:else}
-											<code class="text-label text-ink-2">{attempt.lastError}</code>
+											<code class="text-meta text-ink-2">{attempt.lastError}</code>
 										{/if}
 									</td>
 								</tr>

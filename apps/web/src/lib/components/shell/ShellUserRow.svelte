@@ -143,7 +143,7 @@
 		<DropdownMenu.Sub>
 			<DropdownMenu.SubTrigger>
 				{t.accountMenu.language}
-				<span class="ml-auto text-label text-muted">
+				<span class="ml-auto text-meta text-muted">
 					{switchingLocale ? '…' : LOCALE_NAMES[locale]}
 				</span>
 			</DropdownMenu.SubTrigger>
@@ -173,7 +173,7 @@
 			{#snippet child({ props })}
 				<a href={resolve('settings/appearance')} {...props}>
 					{t.accountMenu.appearance}
-					<span class="ml-auto text-label text-muted">{themeLabel}</span>
+					<span class="ml-auto text-meta text-muted">{themeLabel}</span>
 				</a>
 			{/snippet}
 		</DropdownMenu.Item>
@@ -189,7 +189,7 @@
 				<a href={resolve('settings/billing')} {...props}>
 					{t.accountMenu.planAndCredits}
 					{#if creditsLabel}
-						<span class="ml-auto text-label text-muted">{creditsLabel}</span>
+						<span class="ml-auto text-meta text-muted">{creditsLabel}</span>
 					{/if}
 				</a>
 			{/snippet}

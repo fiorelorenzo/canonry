@@ -47,16 +47,16 @@
 </svelte:head>
 
 <main id="main" class="mx-auto max-w-2xl px-6 pt-6 pb-16">
-	<h1 class="text-2xl font-semibold text-ink">Prezzi</h1>
-	<p class="mt-2 max-w-measure text-sm text-ink-2">
+	<h1 class="font-display text-page-title text-ink">Prezzi</h1>
+	<p class="mt-2 max-w-measure text-body text-ink-2">
 		La struttura è decisa (SPEC.md &sect;15). Il numero vero no, quindi qui sotto non trovi un
 		segnaposto inventato.
 	</p>
 
 	<div class="mt-8 flex flex-col gap-6">
 		<section class="rounded-lg border border-line bg-panel p-4">
-			<h2 class="text-base font-semibold text-ink">Leggere è gratis</h2>
-			<p class="mt-1.5 max-w-measure text-sm text-ink-2">
+			<h2 class="font-display text-head text-ink">Leggere è gratis</h2>
+			<p class="mt-1.5 max-w-measure text-body text-ink-2">
 				Embedding, ricerca semantica, i suggerimenti di menzione e il recupero dietro le risposte di
 				Ask non intaccano mai la tua quota. Vale anche a generazione spenta: cercare nel proprio
 				canone non deve mai sembrare costoso, perché è proprio questo a rendere Canonry un wiki e
@@ -65,8 +65,8 @@
 		</section>
 
 		<section class="rounded-lg border border-line bg-panel p-4">
-			<h2 class="text-base font-semibold text-ink">Generare si paga</h2>
-			<p class="mt-1.5 max-w-measure text-sm text-ink-2">
+			<h2 class="font-display text-head text-ink">Generare si paga</h2>
+			<p class="mt-1.5 max-w-measure text-body text-ink-2">
 				Una voce redatta, un diff di propagazione, una risposta di Ask, un'immagine, un livello
 				ambientale, l'estrazione di un'importazione: ognuna di queste operazioni costa crediti. Una
 				chiamata a costo zero viene comunque registrata per intero, con i suoi token e il suo costo
@@ -75,8 +75,8 @@
 		</section>
 
 		<section class="rounded-lg border border-line bg-panel p-4">
-			<h2 class="text-base font-semibold text-ink">Un tetto fisso, mai &laquo;illimitato&raquo;</h2>
-			<p class="mt-1.5 max-w-measure text-sm text-ink-2">
+			<h2 class="font-display text-head text-ink">Un tetto fisso, mai &laquo;illimitato&raquo;</h2>
+			<p class="mt-1.5 max-w-measure text-body text-ink-2">
 				Generare si paga, leggere è gratis, e il piano incluso ha un tetto mensile di crediti fisso
 				- un numero vero e pubblicato, non un limite morbido che ti rallenta senza dirtelo. Quel
 				numero non è ancora deciso, quindi qui non viene indovinato: lo pubblicheremo prima di
@@ -85,8 +85,8 @@
 		</section>
 
 		<section class="rounded-lg border border-line bg-panel p-4">
-			<h2 class="text-base font-semibold text-ink">Il precalcolo ha un budget a parte</h2>
-			<p class="mt-1.5 max-w-measure text-sm text-ink-2">
+			<h2 class="font-display text-head text-ink">Il precalcolo ha un budget a parte</h2>
+			<p class="mt-1.5 max-w-measure text-body text-ink-2">
 				Il materiale precalcolato per la modalità tavolo - sintesi, bozze, ritratti preparati prima
 				di una sessione - consuma crediti mentre nessuno guarda, quindi attinge da una voce separata
 				e visibile, invece di nascondersi dentro la quota principale.
@@ -94,16 +94,16 @@
 		</section>
 
 		<section class="rounded-lg border border-line bg-panel p-4">
-			<h2 class="text-base font-semibold text-ink">Porta la tua chiave</h2>
-			<p class="mt-1.5 max-w-measure text-sm text-ink-2">
+			<h2 class="font-display text-head text-ink">Porta la tua chiave</h2>
+			<p class="mt-1.5 max-w-measure text-body text-ink-2">
 				Usa la chiave del tuo provider di modelli al posto della quota inclusa. Disponibile per chi
 				la vuole, mai come impostazione predefinita.
 			</p>
 		</section>
 
 		<section class="rounded-lg border border-line bg-panel p-4">
-			<h2 class="text-base font-semibold text-ink">Nessun credito opaco</h2>
-			<p class="mt-1.5 max-w-measure text-sm text-ink-2">
+			<h2 class="font-display text-head text-ink">Nessun credito opaco</h2>
+			<p class="mt-1.5 max-w-measure text-body text-ink-2">
 				Il prezzo di ogni operazione a pagamento vive in un'unica tabella, modificabile da un
 				amministratore, in vigore senza bisogno di un nuovo deploy. Un prezzo pari a zero è un modo
 				legittimo per rendere gratuita un'operazione; un'operazione a cui nessuno ha ancora

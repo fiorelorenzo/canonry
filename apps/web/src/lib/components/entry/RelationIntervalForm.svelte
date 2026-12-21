@@ -67,7 +67,7 @@
 </script>
 
 {#if sessions.length === 0}
-	<p class="mt-1.5 text-label text-muted">{t.intervalNoSessions}</p>
+	<p class="mt-1.5 text-meta text-muted">{t.intervalNoSessions}</p>
 {:else}
 	<form
 		method="POST"
@@ -93,7 +93,7 @@
 		{/each}
 		<div class="flex flex-wrap items-end gap-3">
 			<div class="flex flex-col gap-1">
-				<span id={fromId} class="font-mono text-label tracking-wide text-muted uppercase">
+				<span id={fromId} class="font-mono text-meta tracking-wide text-muted uppercase">
 					{t.intervalFromLabel}
 				</span>
 				<div data-js-only>
@@ -111,7 +111,7 @@
 				<NativeFallback name="validFrom" value={from} {options} label={t.intervalFromLabel} />
 			</div>
 			<div class="flex flex-col gap-1">
-				<span id={untilId} class="font-mono text-label tracking-wide text-muted uppercase">
+				<span id={untilId} class="font-mono text-meta tracking-wide text-muted uppercase">
 					{t.intervalUntilLabel}
 				</span>
 				<div data-js-only>
@@ -129,7 +129,7 @@
 				<NativeFallback name="validTo" value={until} {options} label={t.intervalUntilLabel} />
 			</div>
 			<div class="flex min-w-40 flex-1 flex-col gap-1">
-				<label for={dateId} class="font-mono text-label tracking-wide text-muted uppercase">
+				<label for={dateId} class="font-mono text-meta tracking-wide text-muted uppercase">
 					{t.intervalDateLabel}
 				</label>
 				<Input
@@ -141,9 +141,9 @@
 				/>
 			</div>
 		</div>
-		<p class="text-label text-muted">{t.intervalDateHint}</p>
+		<p class="text-meta text-muted">{t.intervalDateHint}</p>
 		{#if failure}
-			<p role="alert" class="text-label text-destructive">{failure}</p>
+			<p role="alert" class="text-meta text-destructive">{failure}</p>
 		{/if}
 		<div class="flex gap-2">
 			<Button type="submit" size="sm" disabled={submitting}>{t.intervalSave}</Button>

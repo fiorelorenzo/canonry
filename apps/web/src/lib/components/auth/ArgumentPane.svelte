@@ -14,10 +14,9 @@
 	 * closing line says nothing was applied - it does not say press this to
 	 * apply it. No button, no link, no keyboard target anywhere in this file.
 	 *
-	 * Round sixteen U10 (#454): the Watch card lost the copilot's hue, which was
-	 * chrome around this mock rather than C1's own mark. The before/after sentence is a
-	 * diff, so it now reads as one on P3's hue-less `--color-diff-line`/`--color-diff-bg`,
-	 * the exact treatment `ProposalDiffCard.svelte` uses for a real proposal.
+	 * RD3: the before/after sentence is a proposal's diff, so it reads as one, dashed amber
+	 * bar and dashed line under what arrives, the exact treatment `ProposalDiffCard.svelte`
+	 * uses for a real proposal.
 	 *
 	 * #729: the two entity names here are not headings, and that is deliberate. This pane
 	 * is a picture of the product's own UI drawn in marketing copy, so "Aldric Vane" and
@@ -48,7 +47,7 @@
 			<p class="font-serif text-title font-semibold text-ink">Aldric Vane</p>
 			<Badge variant="secondary">{characterLabel}</Badge>
 		</div>
-		<p class="mt-2 text-body text-ink-2">{t.aldricSentence}</p>
+		<p class="mt-2 font-serif text-prose text-ink-2">{t.aldricSentence}</p>
 	</div>
 
 	<div class="rounded-md border border-line bg-panel p-4">
@@ -56,13 +55,15 @@
 			<p class="font-serif text-title font-semibold text-ink">The Valdoria Watch</p>
 			<Badge variant="secondary">{t.waitingBadge}</Badge>
 		</div>
-		<p class="mt-2 border-l-2 border-diff-line bg-diff-bg py-0.5 pr-2 pl-3 text-body text-ink-2">
+		<p
+			class="mt-2 border-l-2 border-dashed border-lore-line py-0.5 pr-2 pl-3 font-serif text-prose text-ink-2"
+		>
 			{t.watchLeadPrefix}
-			<span class="text-ink-2 line-through decoration-diff-line decoration-2">{t.watchBefore}</span>
-			<span class="font-semibold text-ink">{t.watchAfter}</span>.
+			<span class="text-muted line-through decoration-[1.5px]">{t.watchBefore}</span>
+			<span class="line-proposed text-ink">{t.watchAfter}</span>.
 		</p>
-		<p class="mt-2 font-mono text-label text-muted">{t.evidence}</p>
+		<p class="mt-2 font-mono text-meta text-muted">{t.evidence}</p>
 	</div>
 
-	<p class="text-label text-muted">{t.disclaimer}</p>
+	<p class="text-meta text-muted">{t.disclaimer}</p>
 </div>

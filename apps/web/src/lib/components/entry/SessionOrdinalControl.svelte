@@ -77,8 +77,8 @@
 		};
 	}}
 >
-	<div class="flex flex-wrap items-center gap-1.5 text-label text-ink-2">
-		<label for={inputId} class="font-mono text-label tracking-wide text-muted uppercase">
+	<div class="flex flex-wrap items-center gap-1.5 text-meta text-ink-2">
+		<label for={inputId} class="font-mono text-meta tracking-wide text-muted uppercase">
 			{t.label}
 		</label>
 		<Input
@@ -90,24 +90,24 @@
 			inputmode="numeric"
 			bind:value
 			disabled={!canWrite || submitting}
-			class="h-8 w-20 text-label"
+			class="h-8 w-20 text-meta"
 			aria-describedby="{inputId}-hint"
 		/>
 		<Button type="submit" variant="secondary" size="sm" disabled={!canWrite || submitting}>
 			{t.apply}
 		</Button>
 		{#if saved}
-			<span role="status" class="text-label text-muted">{t.saved}</span>
+			<span role="status" class="text-meta text-muted">{t.saved}</span>
 		{/if}
 	</div>
-	<p id="{inputId}-hint" class="mt-1 text-label text-muted">{t.hint}</p>
+	<p id="{inputId}-hint" class="mt-1 text-meta text-muted">{t.hint}</p>
 	{#if failure}
-		<p role="alert" class="mt-1 text-label text-destructive">{failure}</p>
+		<p role="alert" class="mt-1 text-meta text-destructive">{failure}</p>
 	{/if}
 	{#if blockers.length > 0}
 		<!-- The claims in the way, each with the entries it joins, so the GM can go and change
 		     when they hold (the "When" control of the entry's relations panel). -->
-		<ul class="mt-1.5 space-y-1 text-label text-ink-2">
+		<ul class="mt-1.5 space-y-1 text-meta text-ink-2">
 			{#each blockers as blocker (blocker.id)}
 				<li>
 					<InlineLink href={resolve(`w/${universeSlug}/e/${blocker.subject.slug}`)}>
@@ -126,7 +126,7 @@
 			{/each}
 		</ul>
 		{#if blockersTotal > blockers.length}
-			<p class="mt-1 text-label text-muted">{t.blockersMore(blockersTotal - blockers.length)}</p>
+			<p class="mt-1 text-meta text-muted">{t.blockersMore(blockersTotal - blockers.length)}</p>
 		{/if}
 	{/if}
 </form>

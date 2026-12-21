@@ -38,14 +38,14 @@
 		<legend class="sr-only">{t.appearance.title}</legend>
 		{#each OPTIONS as option (option.value)}
 			<label
-				class="flex items-center gap-3 rounded-md border border-line px-3 py-2 has-[:checked]:border-accent has-[:checked]:bg-accent-bg"
+				class="flex items-center gap-3 rounded-md border border-line px-3 py-2 has-[:checked]:border-ink has-[:checked]:bg-selected"
 			>
 				<input
 					type="radio"
 					name="preference"
 					value={option.value}
 					checked={selected === option.value}
-					class="accent-[var(--color-accent)]"
+					class="accent-primary"
 				/>
 				<span class="text-body text-ink">{option.label}</span>
 			</label>

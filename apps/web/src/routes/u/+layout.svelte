@@ -26,7 +26,12 @@
 <div class="min-h-screen bg-paper text-ink">
 	<header class="border-b border-line bg-panel">
 		<div class="mx-auto flex max-w-3xl items-center gap-2 px-4 py-3 text-body md:px-8">
-			<a href={resolve('/')} class="font-semibold text-ink hover:text-accent">Canonry</a>
+			<a
+				href={resolve('/')}
+				class="font-semibold text-ink hover:underline hover:underline-offset-4"
+			>
+				Canonry
+			</a>
 		</div>
 	</header>
 	<!-- `px-4 md:px-8`, because that is the gutter `PageBand`'s paper bleeds against

@@ -243,13 +243,16 @@
 			{#if candidate.targetSlug}
 				<a
 					href={resolve(`w/${universeSlug}/e/${candidate.targetSlug}`)}
-					class="text-title font-semibold text-ink hover:underline"
+					class="font-serif text-title font-semibold text-ink hover:underline"
 					target="_blank"
 				>
 					{title}
 				</a>
 			{:else}
-				<svelte:element this={`h${headingLevel}`} class="text-title font-semibold text-ink">
+				<svelte:element
+					this={`h${headingLevel}`}
+					class="font-serif text-title font-semibold text-ink"
+				>
 					{title}
 				</svelte:element>
 			{/if}
@@ -262,14 +265,14 @@
 					     about a proposal, so it sits beside the kind and not in the evidence. The client
 					     name is the assistant's own word, shown as it gave it. -->
 					<span
-						class="rounded-full border border-line-2 px-1.5 py-0.5 text-label text-ink-2"
+						class="rounded-full border border-line-2 px-1.5 py-0.5 text-meta text-ink-2"
 						data-origin={candidate.origin}
 					>
 						{originLabel}
 					</span>
 				{/if}
 				{#if candidate.targetType}
-					<Badge variant="accent" class="font-mono uppercase">
+					<Badge variant="secondary" class="font-mono uppercase">
 						{kindLabel(candidate.targetType)}
 					</Badge>
 				{/if}
@@ -278,7 +281,7 @@
 					     relation and three of them carry 36, so what a GM needs while triaging is
 					     the number, next to the kind rather than only as the heading over the
 					     waiting list further down the card. -->
-					<Badge variant="accent" class="font-mono">
+					<Badge variant="secondary" class="font-mono">
 						{t.relationVocab.unblocks(candidate.relationVocab.relations.length)}
 					</Badge>
 				{/if}
@@ -293,7 +296,7 @@
 		{#if candidate.outcome === 'accepted'}
 			<Badge variant="ok" class="font-mono">{t.diffCard.accepted}</Badge>
 		{:else if candidate.outcome === 'rejected'}
-			<span class="rounded-full bg-danger-bg px-2 py-0.5 font-mono text-label text-danger">
+			<span class="rounded-full bg-danger-bg px-2 py-0.5 font-mono text-meta text-danger">
 				{t.diffCard.rejected}{candidate.rejectReason
 					? ` \u00b7 ${t.diffCard.rejectReasonLabel(candidate.rejectReason)}`
 					: ''}
@@ -303,7 +306,7 @@
 			     so, because the alternative was a row sitting pending forever against an entry
 			     that is never coming. Not the danger treatment: the GM rejected the entry, not
 			     this, and nothing here failed. -->
-			<span class="rounded-full bg-panel-2 px-2 py-0.5 font-mono text-label text-ink-2">
+			<span class="rounded-full bg-panel-2 px-2 py-0.5 font-mono text-meta text-ink-2">
 				{t.diffCard.supersededEndpoint}
 			</span>
 		{/if}
@@ -314,7 +317,7 @@
 		<div class="mb-3 max-w-measure text-body text-ink-2">
 			<svelte:element
 				this={`h${blockHeadingLevel}`}
-				class="mb-1 font-mono text-label text-muted uppercase"
+				class="mb-1 font-mono text-meta text-muted uppercase"
 			>
 				{vocab.kind === 'relation_type_reuse'
 					? t.relationVocab.reuseHeading
@@ -330,15 +333,17 @@
 						: t.relationVocab.askNew}
 			</p>
 			<!-- Round eleven P3 (#344): this box holds what the proposal would change the
-				vocabulary to, so it is the diff's claim and it wears the diff's own tokens.
-				T4 (round fifteen, #431): the words inside it that the model chose no longer
-				keep the copilot's hue - round sixteen U10 (#454) deleted that hue outright,
-				so nothing on this card could carry it even by mistake. -->
-			<div class="rounded-md border border-diff-line bg-diff-bg px-3 py-2">
+				vocabulary to, so it wears the dashed amber border of anything proposed (neutral when the GM wrote it). -->
+			<div
+				class={[
+					'rounded-lg border-[1.5px] border-dashed px-3 py-2',
+					writtenByGm ? 'border-line-2' : 'border-lore-line'
+				]}
+			>
 				{#if vocab.kind === 'relation_type_reuse'}
 					<p class="text-ink">{t.relationVocab.reuseType(vocabLabel, vocabInverseLabel)}</p>
 					{#if vocab.proposedLabel}
-						<p class="mt-1 text-label text-ink-2">
+						<p class="mt-1 text-meta text-ink-2">
 							"{vocab.proposedLabel}" &rarr; "{vocabLabel}"
 						</p>
 					{/if}
@@ -346,7 +351,7 @@
 					<p class="font-semibold text-ink">{vocabLabel} / {vocabInverseLabel}</p>
 				{/if}
 				{#if vocab.cardinality}
-					<p class="mt-1 text-label text-ink-2">
+					<p class="mt-1 text-meta text-ink-2">
 						{t.relationVocab.cardinalityLabel(vocab.cardinality)}
 					</p>
 				{/if}
@@ -382,10 +387,10 @@
 			</div>
 			{#if writtenByGm}
 				<!-- Guardrail 3 for a predicate nobody's model proposed: who wrote it, and why. -->
-				<p class="mt-2 text-label text-ink-2">{t.relationVocab.writtenByYou}</p>
+				<p class="mt-2 text-meta text-ink-2">{t.relationVocab.writtenByYou}</p>
 				{#if candidate.rationale}
 					<p class="mt-1">
-						<span class="font-mono text-label text-muted uppercase">
+						<span class="font-mono text-meta text-muted uppercase">
 							{t.relationVocab.yourReason}
 						</span>
 						<span class="ml-1 text-ink">{candidate.rationale}</span>
@@ -398,7 +403,7 @@
 			<div class="mb-3">
 				<svelte:element
 					this={`h${blockHeadingLevel}`}
-					class="mb-1.5 font-mono text-label text-muted uppercase"
+					class="mb-1.5 font-mono text-meta text-muted uppercase"
 				>
 					{t.relationVocab.waitingCount(vocab.relations.length)}
 				</svelte:element>
@@ -409,7 +414,7 @@
 							<!-- T4 (round fifteen, #431): the type name is wording the model proposed, but
 							it no longer wears the copilot's hue - the card already says "not accepted"
 							with its kind badge and its Accept/Reject, and a vocabulary question's own
-							diff-bg box above carries the rest of the claim. -->
+							dashed box above carries the rest of the claim. -->
 							<span class="mx-1">{vocabLabel}</span>
 							<span class="font-semibold text-ink">{relation.toName ?? '?'}</span>
 							{#if relation.evidenceViews.length > 0}
@@ -425,14 +430,16 @@
 			</div>
 		{/if}
 	{:else if candidate.kind === 'relation'}
-		<p class="mb-3 rounded-md border border-diff-line bg-diff-bg px-3 py-2 text-body text-ink-2">
+		<p
+			class="mb-3 rounded-lg border-[1.5px] border-dashed border-lore-line px-3 py-2 text-body text-ink-2"
+		>
 			<span class="font-semibold text-ink">{candidate.targetName}</span>
 			<!-- T4 (round fifteen, #431): as above, no copilot hue on the relation's own
-				label - the box's diff-bg treatment already says this is the proposal. -->
+				label - the box's dashed amber border already says this is the proposal. -->
 			<span class="mx-1">{relationLabel}</span>
 			<span class="font-semibold text-ink">{candidate.relatedName}</span>
 			{#if when}
-				<span class="ml-1 text-label text-ink-2">({when})</span>
+				<span class="ml-1 text-meta text-ink-2">({when})</span>
 			{/if}
 			{#if candidate.evidenceViews.length > 0}
 				<EvidencePopover
@@ -444,9 +451,11 @@
 		</p>
 	{:else if candidate.kind === 'value_claim'}
 		<!-- LOR-1313: the claim with no second entry: a value. Same box as a relation's, for the
-		     same reason (the diff's own tokens say "this is what would change"), with the value
+		     same reason (the Loremaster's own tokens say "this is what would change"), with the value
 		     in quotes because it is the words the claim would say. -->
-		<p class="mb-3 rounded-md border border-diff-line bg-diff-bg px-3 py-2 text-body text-ink-2">
+		<p
+			class="mb-3 rounded-lg border-[1.5px] border-dashed border-lore-line px-3 py-2 text-body text-ink-2"
+		>
 			<span class="font-semibold text-ink">{candidate.targetName}</span>
 			<span class="mx-1">{relationLabel}</span>
 			{#if candidate.valueClaim}
@@ -455,7 +464,7 @@
 				</span>
 			{/if}
 			{#if when}
-				<span class="ml-1 text-label text-ink-2">({when})</span>
+				<span class="ml-1 text-meta text-ink-2">({when})</span>
 			{/if}
 			{#if candidate.evidenceViews.length > 0}
 				<EvidencePopover
@@ -471,37 +480,21 @@
 		     comparing is reading rather than remembering. `proseDiff` decided what a region
 		     is and what context it keeps; this only paints it.
 
-		     T4 (round fifteen, #431) retired the second channel this used to run on: added
-		     text no longer carries C1's dashed underline in the copilot's own hue, and
-		     neither does a relation label above. A proposal card already says "not
-		     accepted" with its kind badge and its Accept/Reject, so it never needed a
-		     second signal - round sixteen U10 (#454) went on to delete that hue outright,
-		     since C1's own mark stays reserved for a pending sentence inside the entry's
-		     own body (`entryMarking.ts`), the one place nothing else on screen says so, and
-		     now runs on this same `--color-diff-line` rather than a hue of its own.
-
-		     The diff now reads the way every developer already reads one, entirely on P3's
-		     hue-less pair: removals struck through in `--color-diff-line` (3.18:1 against
-		     the wash and 3.02:1 in dark, clear of the 3:1 a non-text mark needs), additions
-		     bold in `--color-ink`. Bold rather than underlined, because this product's prose
-		     already underlines links and mentions, and a third underline in one paragraph
-		     was a puzzle. The wash and its change bar (`--color-diff-bg`/`--color-diff-line`)
-		     are still the one channel saying "this is what changed", at 1.44:1 against the
-		     card in light and 1.34:1 in dark, with the bar at 4.57:1 and 4.03:1 - a reader
-		     who cannot see colour at all still has the strike, the bold weight and the
-		     labels below. -->
-		<div class="mb-3 max-w-measure text-body leading-relaxed text-ink-2">
+		     RD3: what is proposed is dashed amber, colour and line together. A changed row
+		     carries the dashed bar; added words are underlined with the proposed line, removed
+		     words are struck through in --color-muted, and a screen reader is told in words. -->
+		<div class="mb-3 max-w-measure font-serif text-prose text-ink-2">
 			{#if candidate.diff.regions > 1}
 				<!-- `text-muted` is 4.13:1 on this card at 11px, so these two labels take
 				     `text-ink-2` (9.63:1 light, 9.54:1 dark) rather than adding a fresh AA
 				     failure to the ten this palette already has at muted. -->
-				<p class="mb-2 font-mono text-label text-ink-2">
+				<p class="mb-2 font-mono text-meta text-ink-2">
 					{t.diffCard.changedRegions(candidate.diff.regions)}
 				</p>
 			{/if}
 			{#each candidate.diff.rows as row, i (i)}
 				{#if row.kind === 'gap'}
-					<p class="my-2 flex items-center gap-2 pl-3 font-mono text-label text-ink-2">
+					<p class="my-2 flex items-center gap-2 pl-3 font-mono text-meta text-ink-2">
 						<span aria-hidden="true" class="h-px w-4 bg-line-2"></span>
 						{t.diffCard.unchangedUnits(row.units)}
 					</p>
@@ -515,7 +508,7 @@
 					</p>
 				{:else}
 					<p
-						class="mb-1.5 border-l-2 border-diff-line bg-diff-bg py-0.5 pr-2 pl-3"
+						class="mb-1.5 border-l-2 border-dashed border-lore-line py-0.5 pr-2 pl-3"
 						class:font-semibold={row.heading}
 					>
 						<!-- Removal and addition are carried by strikethrough and by weight, so the
@@ -532,11 +525,11 @@
 									: t.diffCard.changedLabel}&#32;
 						</span>
 						{#if row.kind === 'removed'}
-							<span class="text-ink-2 line-through decoration-diff-line decoration-2">
+							<span class="text-muted line-through decoration-[1.5px]">
 								{row.text}
 							</span>
 						{:else if row.kind === 'added'}
-							<span class="font-semibold text-ink">{row.text}</span>
+							<span class="line-proposed text-ink">{row.text}</span>
 						{:else}
 							<!-- The words inside a reworded sentence, in the order it reads: what
 						     leaves is struck where it stood, what arrives is bold, and the words
@@ -548,11 +541,11 @@
 								{#if span.kind === 'kept'}
 									<span>{s > 0 ? ' ' : ''}{span.text}</span>
 								{:else if span.kind === 'removed'}
-									<span class="text-ink-2 line-through decoration-diff-line decoration-2">
+									<span class="text-muted line-through decoration-[1.5px]">
 										{s > 0 ? ' ' : ''}{span.text}
 									</span>
 								{:else}
-									<span class="font-semibold text-ink">{s > 0 ? ' ' : ''}{span.text}</span>
+									<span class="line-proposed text-ink">{s > 0 ? ' ' : ''}{span.text}</span>
 								{/if}
 							{/each}
 						{/if}
@@ -637,7 +630,7 @@
 		<div class="flex gap-2">
 			<button
 				type="button"
-				class="min-h-11 flex-1 rounded-md bg-accent px-3 text-body font-medium text-panel hover:brightness-110 sm:min-h-0 sm:flex-none sm:py-1.5"
+				class="min-h-11 flex-1 rounded-md bg-primary px-3 text-body font-medium text-primary-foreground hover:bg-primary-hover sm:min-h-0 sm:flex-none sm:py-1.5"
 				onclick={onAccept}
 			>
 				{t.diffCard.accept}
@@ -649,7 +642,7 @@
 				     is what makes clicking this button that consent. -->
 				<button
 					type="button"
-					class="min-h-11 flex-1 rounded-md border border-accent px-3 text-body font-medium text-accent hover:bg-accent-bg sm:min-h-0 sm:flex-none sm:py-1.5"
+					class="min-h-11 flex-1 rounded-md border border-line-2 px-3 text-body font-medium text-ink hover:border-ink hover:bg-panel-2 sm:min-h-0 sm:flex-none sm:py-1.5"
 					onclick={onWidenAndAccept}
 				>
 					{t.diffCard.notAdmittedWidenButton}
@@ -664,7 +657,7 @@
 			</button>
 		</div>
 	{:else if candidate.outcome === 'accepted' && onUndo}
-		<button type="button" class="text-label text-muted underline hover:text-ink-2" onclick={onUndo}>
+		<button type="button" class="text-meta text-muted underline hover:text-ink-2" onclick={onUndo}>
 			{t.diffCard.undo}
 		</button>
 	{/if}

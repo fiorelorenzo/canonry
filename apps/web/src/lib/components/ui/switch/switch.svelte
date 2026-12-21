@@ -16,8 +16,8 @@
 	 * G1: reading-room tokens only, so both palettes are this same markup - `bg-primary`
 	 * (checked) and `bg-input` (unchecked) already resolve per `[data-theme='dark']`
 	 * with no `dark:` prefix needed, the same alias vocabulary `ui/select` uses. The
-	 * thumb's slide is the round twelve motion tokens (Q6, #367): `duration-move` and
-	 * `ease-arrive`, because it moves position and reduced motion is meant to collapse
+	 * thumb's slide is the round twelve motion tokens (Q6, #367): `duration-change` and
+	 * `ease-arrive`, and it moves position, so reduced motion collapses its `transition-transform`
 	 * it to 1ms rather than remove the state change outright.
 	 */
 	import { Switch as SwitchPrimitive } from 'bits-ui';
@@ -36,13 +36,13 @@
 	bind:checked
 	data-slot="switch"
 	class={cn(
-		'peer inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border border-transparent transition-colors duration-fade outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-primary data-[state=unchecked]:bg-input',
+		'peer inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border border-transparent transition-colors duration-change outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-primary data-[state=unchecked]:bg-input',
 		className
 	)}
 	{...restProps}
 >
 	<SwitchPrimitive.Thumb
 		data-slot="switch-thumb"
-		class="pointer-events-none block size-4 translate-x-0.5 rounded-full bg-background ring-0 transition-transform duration-move ease-arrive data-[state=checked]:translate-x-[18px]"
+		class="pointer-events-none block size-4 translate-x-0.5 rounded-full bg-background ring-0 transition-transform duration-change ease-arrive data-[state=checked]:translate-x-[18px]"
 	/>
 </SwitchPrimitive.Root>

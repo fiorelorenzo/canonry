@@ -58,7 +58,7 @@
 			{#each data.universes as universe (universe.id)}
 				<a
 					href={resolve(`w/${universe.slug}`)}
-					class="rounded-lg border border-line bg-panel p-4 hover:border-accent"
+					class="rounded-lg border border-line bg-panel p-4 hover:border-ink"
 				>
 					<div class="flex items-center gap-2">
 						<span class="font-semibold text-ink">{universe.name}</span>

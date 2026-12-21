@@ -35,7 +35,7 @@ export function renderAiMarkedParagraph(segments: ParagraphSegment[]): string {
 	const body = segments
 		.map((segment) =>
 			segment.proposed
-				? `<span class="ai-marked-text" data-ai-marked="true">${escapeHtml(segment.text)}</span>`
+				? `<span class="ai-marked-text line-proposed" data-ai-marked="true">${escapeHtml(segment.text)}</span>`
 				: escapeHtml(segment.text)
 		)
 		.join(' ');

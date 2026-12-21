@@ -48,11 +48,11 @@
 	     keeps ("Keep the one-line descriptor exactly as drawn") - everything else a
 	     visitor reads is either the real demo below or the below-the-fold strip after it. -->
 	<!-- Issue #22: this line is the page's heading, so it is marked up as one. It stays
-	     the same element in every other respect (same classes, so the same 14px muted
+	     the same element in every other respect (same classes, so the same muted
 	     type and the same 12px below it), because Tailwind's preflight resets a heading's
 	     font, weight and margin: the fix answers axe `page-has-heading-one` without
 	     spending a pixel or breaking F6's "no copy above the demo". -->
-	<h1 class="mb-3 text-sm text-muted">
+	<h1 class="mb-3 text-body text-muted">
 		Canonry: a wiki with an AI copilot that never writes without you.
 	</h1>
 
@@ -60,7 +60,7 @@
 
 	<!-- G10 = A: the lock-in answer, one sentence below the demo, linking to the docs page
 	     that states it fully. -->
-	<p class="mt-3 border-t border-line pt-3 text-sm text-ink-2">
+	<p class="mt-3 border-t border-line pt-3 text-body text-ink-2">
 		Export your whole world as markdown, any time, from Settings.
 		<InlineLink href={resolve('docs/export')}>
 			What's in the file, and what happens if you turn the AI off &rarr;
@@ -75,13 +75,13 @@
 		class="mt-8 flex flex-wrap items-center justify-between gap-4 rounded-lg border border-line bg-panel p-4"
 	>
 		<div>
-			<p class="text-sm font-medium text-ink">app.canonry.io is live.</p>
-			<p class="mt-1 text-sm text-ink-2">Create a free account and start your own world.</p>
+			<p class="text-body font-medium text-ink">app.canonry.io is live.</p>
+			<p class="mt-1 text-body text-ink-2">Create a free account and start your own world.</p>
 			<!-- Issue #15: M1's other half. The world behind this link is ours, and the copy
 			     says so rather than letting a reader assume they are reading a customer's
 			     campaign. It reads without an account because its GM published a slice of it,
 			     which is the product's own players' wiki and not a demo of one. -->
-			<p class="mt-2 text-sm text-ink-2">
+			<p class="mt-2 text-body text-ink-2">
 				Rather read something first?
 				<InlineLink href={APP_SAMPLE_WORLD_URL} rel="external">
 					Valdoria Reach is a world of ours, published for its players &rarr;
@@ -91,14 +91,14 @@
 		<a
 			href={APP_SIGN_UP_URL}
 			rel="external"
-			class="shrink-0 rounded-md bg-accent px-4 py-2 text-sm font-medium text-panel hover:brightness-110"
+			class="shrink-0 rounded-md bg-primary px-4 py-2 text-body font-medium text-primary-foreground hover:bg-primary-hover"
 		>
 			Create your account
 		</a>
 	</section>
 
 	<section class="mt-12 grid gap-10 sm:grid-cols-2">
-		<div class="max-w-measure text-sm leading-relaxed text-ink-2">
+		<div class="max-w-measure text-body leading-relaxed text-ink-2">
 			<p>
 				About a third of GMs already lean on a general chatbot to help run a game. Canonry is that
 				habit with a memory of your world: it drafts, it flags what looks off, and it always waits

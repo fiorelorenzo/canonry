@@ -453,7 +453,7 @@
 								onclick={() => (openGroups[group.id] = !openGroups[group.id])}
 							>
 								<span class="min-w-0">
-									<span class="block truncate text-title font-semibold text-ink">
+									<span class="block truncate font-serif text-title font-semibold text-ink">
 										{group.heading}
 									</span>
 									{#if group.meta}
@@ -469,7 +469,7 @@
 						{#if group.importJobId}
 							<InlineLink
 								href={resolve(`w/${universeSlug}/import/${group.importJobId}/review`)}
-								class="flex-none text-label"
+								class="flex-none text-meta"
 							>
 								{tInbox.openImportReview}
 							</InlineLink>
@@ -482,7 +482,7 @@
 						{#each list as item (item.id)}
 							<div
 								class="border-l-2 pl-3"
-								class:border-accent={item.id === currentId}
+								class:border-ink={item.id === currentId}
 								class:border-transparent={item.id !== currentId}
 							>
 								{#if item.outcome !== 'pending'}
@@ -529,12 +529,12 @@
 
 	<!-- #367 (Q6): "a proposal being accepted or rejected" is one of the five cases the
 	     decision names, and this strip plus the reject reasons below it are where that
-	     lands in this component. Both arrive on `duration-move`; neither animates away,
+	     lands in this component. Both arrive on `duration-change`; neither animates away,
 	     because `u` has to undo an accept the instant it is pressed and the six-second
 	     timer is what ends the strip, not a fade. -->
 	{#if toast}
 		<div
-			class="qtoast flex animate-in items-center justify-between gap-3 rounded-md bg-ink px-3 py-2 text-label text-panel duration-move ease-arrive fade-in-0 slide-in-from-bottom-1"
+			class="qtoast flex animate-in items-center justify-between gap-3 rounded-md bg-ink px-3 py-2 text-meta text-panel duration-change ease-arrive fade-in-0 slide-in-from-bottom-1"
 		>
 			<span>{toast.text}</span>
 			{#if toast.undoId}
@@ -547,7 +547,7 @@
 
 	{#if rejectChipsFor}
 		<div
-			class="animate-in rounded-md border border-line bg-panel-2 px-3 py-2 duration-move ease-arrive fade-in-0 slide-in-from-bottom-1"
+			class="animate-in rounded-md border border-line bg-panel-2 px-3 py-2 duration-change ease-arrive fade-in-0 slide-in-from-bottom-1"
 		>
 			<RejectChips onPick={pickReason} {locale} />
 		</div>

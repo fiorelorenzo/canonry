@@ -5,7 +5,7 @@
 	 * aside, #506 and #544's neighbourhood all wrote it themselves, four issues running
 	 * the same three classes one file at a time). Underline is always on, never
 	 * hover-only - a link a reader can only tell apart on hover fails the
-	 * accessibility floor #493 set, because colour alone (`text-accent-ink`) is not a
+	 * accessibility floor #493 set, because colour alone is not a
 	 * second cue.
 	 *
 	 * For a link inside running text: a sentence, a list row's inline mention, a
@@ -43,10 +43,7 @@
 	bind:this={ref}
 	data-slot="inline-link"
 	{href}
-	class={cn(
-		'text-accent-ink underline decoration-line-2 underline-offset-2 hover:bg-accent-bg',
-		className
-	)}
+	class={cn('text-ink line-name hover:bg-selected', className)}
 	{...restProps}
 >
 	{@render children?.()}

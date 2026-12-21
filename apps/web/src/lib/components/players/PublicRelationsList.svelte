@@ -33,7 +33,7 @@
 
 {#if relations.length > 0}
 	<section class="mt-8">
-		<h2 class="text-label font-semibold tracking-wide text-muted uppercase">
+		<h2 class="text-meta font-semibold tracking-wide text-muted uppercase">
 			{t.players.relationsHeading}
 		</h2>
 		<ul class="mt-2 space-y-2">
@@ -49,7 +49,7 @@
 					</InlineLink>
 
 					{#if rel.other.status === 'gap'}
-						<span class="ml-1 text-label text-muted">({t.players.notDiscovered})</span>
+						<span class="ml-1 text-meta text-muted">({t.players.notDiscovered})</span>
 					{/if}
 				</li>
 			{/each}
