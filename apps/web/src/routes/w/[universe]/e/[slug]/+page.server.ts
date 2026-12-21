@@ -40,7 +40,7 @@ import {
 	rejectProposal
 } from '#lib/server/proposals.ts';
 import { openAuditFlagsForEntity } from '#lib/server/auditFlags.ts';
-import { publicMentionTargetsFrom } from '#lib/server/players.ts';
+import { loadPublicEntryPage } from '#lib/server/players.ts';
 import type { AuditFlagView } from '#lib/components/audit/AuditFlagsPanel.svelte';
 import { requireProposalDecider } from '#lib/server/proposal-gate.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -72,10 +72,6 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 
 	// Mention resolution needs every entity's name and aliases, not just this one - a body
 	// full of `[[Other Entity]]` has to resolve against the whole universe (#105/#15).
-	// `visibility` rides along too (#220): `publicMentionTargetsFrom` below filters this
-	// same list down to what `publicMentionTargets` (`@canonry/db`) would return, so
-	// `EntryProseWithSecrets.svelte`'s player preview matches the real `/p/` route with no
-	// second query on toggle - one fetch here serves both surfaces.
 	const universeEntities = await gmMentionTargets(conn, world.id);
 
 	// LOR-1233: a fact is a claim whose object is a value, read with the sentence it came from.
@@ -114,7 +110,8 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		review,
 		openFlags,
 		revealedIn,
-		sessions
+		sessions,
+		playersView
 	] = await Promise.all([
 		relationsFor(conn, current.id, locals.locale),
 		historyFor(conn, current.id),
@@ -144,7 +141,9 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		latestEntityRevelation(conn, current.id),
 		// LOR-1234: the sessions an interval can start or end at, in table order, for the
 		// relations panel's form.
-		sessionsForUniverse(conn, world.id)
+		sessionsForUniverse(conn, world.id),
+		// LOR-1581: the "Players view" is `/p`'s own page, loaded by `/p`'s own loader.
+		loadPublicEntryPage(conn, world.id, world.slug, current.slug, locals.locale)
 	]);
 
 	// V6 = A, #499: which of the entry's own sentences a pending proposal would replace or
@@ -260,7 +259,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 			revealedIn: revealedIn ?? null
 		},
 		mentionTargets: universeEntities,
-		publicMentionTargets: publicMentionTargetsFrom(universeEntities),
+		playersView: playersView ?? null,
 		proposals: {
 			markedSentences,
 			// #345: what the region renders, and what stays a link because it has no text yet.

@@ -29,6 +29,7 @@
 	import { getKindCatalogue } from '#lib/kinds-context.ts';
 	import { Page } from '#lib/components/ui/page/index.ts';
 	import EntryProseWithSecrets from '#lib/components/players/EntryProseWithSecrets.svelte';
+	import PublicEntryView from '#lib/components/players/PublicEntryView.svelte';
 	import EntrySections, {
 		DEFAULT_SECTIONS_OPEN,
 		type SectionOpenState
@@ -168,13 +169,21 @@
 
 <svelte:head><title>{data.entity.name} &middot; {data.universe.name}</title></svelte:head>
 
-<Page width="working" title={data.entity.name}>
+<!-- LOR-1581: the "Players view" is what `/p` shows of this entry and nothing else, under the
+     name the players know it by. No proposal, marking or GM control is drawn there; only the
+     switch back. -->
+<Page
+	width="working"
+	title={view === 'player' ? (data.playersView?.entity.name ?? data.entity.name) : data.entity.name}
+>
 	{#snippet titleAdornment()}
-		<AuditFlagBadge
-			count={data.audit.flags.length}
-			onOpen={openAuditSection}
-			locale={data.locale}
-		/>
+		{#if view === 'gm'}
+			<AuditFlagBadge
+				count={data.audit.flags.length}
+				onOpen={openAuditSection}
+				locale={data.locale}
+			/>
+		{/if}
 	{/snippet}
 	{#snippet actions()}
 		<!-- U4 (#452, round sixteen): the view control joins the write controls in the
@@ -195,6 +204,7 @@
 		     band's own actions row - the pattern `FormattingToolbar.svelte`'s `iconButton`
 		     snippet already uses (Q4): one shared `Tooltip.Provider`, a `Tooltip.Root` per
 		     control, an `aria-label` plus the tooltip carrying the name. -->
+		{#if view === 'gm'}
 		<Tooltip.Provider delayDuration={400}>
 			<div class="flex items-center gap-1">
 				<CompleteEntryControl
@@ -223,6 +233,7 @@
 				</Tooltip.Root>
 			</div>
 		</Tooltip.Provider>
+		{/if}
 	{/snippet}
 
 	<!-- V1 = B's three widths apply to a page's own body, and this body is two columns: the
@@ -240,6 +251,16 @@
 	even when the article is short. Without it, the row (and everything that stretches
 	against it) only ever grows to match the article's own content height, which is
 	exactly the near-empty-entry case that reads worst. -->
+	{#if view === 'player'}
+		<div class="px-4 py-6 md:px-10 md:py-8">
+			<p class="mb-6 border-b border-line pb-3 text-meta text-muted">
+				{data.playersView ? t.entry.prose.playerPreviewActive : t.entry.prose.playersViewNothing}
+			</p>
+			{#if data.playersView}
+				<PublicEntryView universe={data.universe} view={data.playersView} locale={data.locale} />
+			{/if}
+		</div>
+	{:else}
 	<div class="flex flex-col md:min-h-full md:flex-row">
 		<article class="entry-article min-w-0 flex-1 px-4 py-6 md:px-10 md:py-8">
 			<!-- Issue #473: the type used to repeat here and again as the badge under the
@@ -290,16 +311,11 @@
 						<span>{t.entry.complete.aiOff}</span>
 					{/if}
 				</div>
-				<!-- U4 (#452): this used to be its own bordered row under the title, holding
-			     both the control and the sentence; the control moved above, onto the
-			     title's row, and only the sentence stays here - always present, always one
-			     line (S4), so toggling the control above it never moves the article that
-			     follows. This page draws the control, so this page draws the sentence
-			     (see `EntryProseWithSecrets.svelte`'s `showViewControl` doc comment for
-			     the rule): fixing #452's duplicate, this used to also print from that
-			     component's own `{:else}` branch when `showViewControl` was `false`. -->
+				<!-- U4 (#452): the view control sits on the title's row, so the sentence that says
+			     which view this is stays here, one line (see `EntryProseWithSecrets.svelte`'s
+			     `showViewControl` doc comment). -->
 				<p class="mt-3 border-b border-line pb-3 text-meta text-muted">
-					{view === 'player' ? t.entry.prose.playerPreviewActive : t.entry.prose.gmViewDescription}
+					{t.entry.prose.gmViewDescription}
 				</p>
 			</div>
 
@@ -357,7 +373,6 @@
 				body={data.entity.body}
 				universeSlug={data.universe.slug}
 				mentionTargets={data.mentionTargets}
-				publicMentionTargets={data.publicMentionTargets}
 				locale={data.locale}
 				language={data.entity.language}
 				{highlightSpan}
@@ -367,7 +382,6 @@
 						{ proposalId: m.proposalId, planId: m.planId }
 					])
 				)}
-				bind:view
 				showViewControl={false}
 			/>
 		</article>
@@ -437,4 +451,5 @@
 			</Sheet.Root>
 		</div>
 	</div>
+	{/if}
 </Page>

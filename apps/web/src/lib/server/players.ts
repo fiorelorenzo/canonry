@@ -31,6 +31,7 @@ import {
 	type Locale
 } from '@canonry/lang';
 import { matchImageToken } from '#lib/markdown.ts';
+import { kindDisplay } from '#lib/server/kinds.ts';
 
 export interface PublicUniverse {
 	id: string;
@@ -227,6 +228,26 @@ async function resolvePublicBodyImages(
 	result += body.slice(cursor);
 	return result;
 }
+
+/** An entry as `/p/<universe>/<entry>` shows it. The route's `load` and the GM's "Players view"
+ * of the entry both call this and draw it with `PublicEntryView.svelte`, so the preview is the
+ * page itself (LOR-1581). */
+export async function loadPublicEntryPage(
+	db: Db,
+	universeId: string,
+	universeSlug: string,
+	entitySlug: string,
+	locale: Locale
+) {
+	const result = await loadPublicEntity(db, universeId, universeSlug, entitySlug, locale);
+	if (!result) return undefined;
+	// The entry's kind in the reader's language, and the shipped kind it renders as. A players'
+	// wiki has no universe layout to hold the catalogue, and sending it the whole catalogue would
+	// name kinds no published entry uses (LOR-1230).
+	return { ...result, kind: await kindDisplay(db, universeId, result.entity.type, locale) };
+}
+
+export type PublicEntryPage = NonNullable<Awaited<ReturnType<typeof loadPublicEntryPage>>>;
 
 /** #83's detail page and #85's leak test both call this. `entity.body` on the returned
  * value, when `entity.status === 'full'`, has already been through
