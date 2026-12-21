@@ -4,7 +4,7 @@
 	 * `page.data` from `$app/state` directly rather than props threaded down from the
 	 * root layout - SvelteKit already merges every ancestor layout's load data onto
 	 * `page.data`, so `w/[universe]/+layout.server.ts`'s `current`/`universeSlug`/
-	 * `recent`/`navCounts` show up here for free on any route nested under a universe,
+	 * `navCounts` show up here for free on any route nested under a universe,
 	 * and are simply absent everywhere else. That absence is the mode switch: no
 	 * store, no context, no prop drilling.
 	 *
@@ -12,8 +12,11 @@
 	 * - Signed out: pass-through, zero chrome. The door page (`routes/+page.svelte`)
 	 *   and the auth pages (#139) each build their own frame; nothing here to double
 	 *   up with.
-	 * - Signed in, `current` present: universe mode, A2's original sidebar.
-	 * - Signed in, `current` absent: account mode, this issue's new one.
+	 * - Signed in, `current` present: universe mode, RD7's places.
+	 * - Signed in, `current` absent: account mode, the account's own places.
+	 *
+	 * The rail opens and closes (`rail.ts`, `mod+.`); its width is published as
+	 * `--rail-width` so the Loremaster's dock centres on the page beside it.
 	 *
 	 * The public reader surfaces - the players' wiki (`routes/p/**`, decision E7) and,
 	 * since issue #158, a profile (`routes/u/**`) - are a fourth case that is not a
@@ -33,14 +36,16 @@
 	import type { Snippet } from 'svelte';
 	import { page } from '$app/state';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { matchesShortcut, SHORTCUTS } from '#lib/keys.ts';
 	import { isPublicReaderPath } from '#lib/publicSurface.ts';
 	import CommandPalette from '../palette/CommandPalette.svelte';
 	import QuickAsk from '../copilot/QuickAsk.svelte';
 	import PhoneNav from './PhoneNav.svelte';
 	import RouteLoader from './RouteLoader.svelte';
 	import Sidebar from './Sidebar.svelte';
+	import { isRailOpen, railCookie, type RailChoice } from './rail.ts';
 	import { shellLayoutState } from './shell-layout-state.svelte';
-	import type { RecentEntity, ShellQuota, UniverseSetupItem, UniverseSummary } from './types';
+	import type { ShellQuota, UniverseSetupItem, UniverseSummary } from './types';
 
 	let { children }: { children: Snippet } = $props();
 
@@ -54,18 +59,38 @@
 		universes: UniverseSummary[];
 		current?: UniverseSummary;
 		universeSlug?: string;
-		recent?: RecentEntity[];
 		navCounts?: { entries: number; proposals: number };
 		/** Issue #379, decision R4: present only under `/w/[universe]` - `?? []` reads
 		 * the same as an empty universe layout, and Sidebar/PhoneNav both already treat
 		 * an empty list as "nothing to warn about". */
 		setupItems?: UniverseSetupItem[];
 		shellQuota: ShellQuota | null;
+		/** The rail cookie as the root layout read it; `null` until the GM chooses. */
+		railChoice: RailChoice | null;
 	}
 
 	const data = $derived(page.data as ShellPageData);
 	const isPublicReader = $derived(isPublicReaderPath(page.route.id ?? ''));
 	const isConsent = $derived(page.route.id === '/auth/consent');
+
+	// The root layout does not reload on a client navigation, so a choice made here is kept
+	// here as well as in the cookie the next full load reads.
+	let chosenHere = $state<RailChoice | null>(null);
+	const railOpen = $derived(isRailOpen(chosenHere ?? data.railChoice, page.route.id));
+
+	function toggleRail() {
+		chosenHere = railOpen ? 'closed' : 'open';
+		document.cookie = railCookie(chosenHere);
+	}
+
+	// Non-null: `rail` is an entry in keys.ts's own SHORTCUTS table.
+	const railShortcut = SHORTCUTS.find((shortcut) => shortcut.id === 'rail')!;
+
+	function onWindowKeydown(event: KeyboardEvent) {
+		if (!data.user || !matchesShortcut(event, railShortcut)) return;
+		event.preventDefault();
+		toggleRail();
+	}
 
 	// Issue #148 (I10 = B): `/w/[universe]/table` already carries its own phone-shaped
 	// top strip (`ContextStrip`) and, below 640px, `TableDeck` (#529, round eighteen) in
@@ -96,16 +121,19 @@
 	const dockReserve = $derived(shellLayoutState.phoneNavHeight + shellLayoutState.dockHeight);
 </script>
 
+<svelte:window onkeydown={onWindowKeydown} />
+
 {#if isPublicReader || isConsent || !data.user}
 	{@render children()}
 {:else}
 	<div class="flex h-screen bg-paper">
 		<Sidebar
+			open={railOpen}
+			onToggle={toggleRail}
 			mode={data.current ? 'universe' : 'account'}
 			universeSlug={data.universeSlug ?? null}
 			current={data.current ?? null}
 			universes={data.universes}
-			recent={data.recent ?? []}
 			entryCount={data.navCounts?.entries ?? 0}
 			proposalsPending={data.navCounts?.proposals ?? 0}
 			setupItems={data.setupItems ?? []}
@@ -120,8 +148,6 @@
 					universeSlug={data.universeSlug ?? null}
 					current={data.current ?? null}
 					universes={data.universes}
-					recent={data.recent ?? []}
-					entryCount={data.navCounts?.entries ?? 0}
 					proposalsPending={data.navCounts?.proposals ?? 0}
 					setupItems={data.setupItems ?? []}
 					locale={data.locale}
@@ -217,11 +243,13 @@
 	     there). Below `md` the pill hides itself and PhoneNav's third tab is the
 	     launcher. -->
 	{#if data.current && data.universeSlug && !isTableMode}
-		<QuickAsk
-			universeSlug={data.universeSlug}
-			universeName={data.current.name}
-			universes={data.universes}
-			locale={data.locale}
-		/>
+		<div class="contents" style:--rail-width={railOpen ? '14.75rem' : '4rem'}>
+			<QuickAsk
+				universeSlug={data.universeSlug}
+				universeName={data.current.name}
+				universes={data.universes}
+				locale={data.locale}
+			/>
+		</div>
 	{/if}
 {/if}

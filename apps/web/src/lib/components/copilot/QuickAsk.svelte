@@ -543,7 +543,7 @@
 	     surface the reader just opened is the one case where covering is the expected
 	     behaviour. `AppShell.svelte`'s own comment carries the full reasoning. -->
 	<section
-		class="fixed inset-x-2 bottom-16 z-30 flex max-h-[70vh] animate-in flex-col overflow-hidden rounded-xl bg-panel float-edge duration-panel ease-arrive fade-in-0 slide-in-from-bottom-2 md:inset-x-auto md:right-auto md:bottom-6 md:left-1/2 md:w-[calc(var(--container-measure)+1.5rem)] md:-translate-x-1/2"
+		class="fixed inset-x-2 bottom-16 z-30 flex max-h-[70vh] animate-in flex-col overflow-hidden rounded-xl bg-panel float-edge duration-panel ease-arrive fade-in-0 slide-in-from-bottom-2 md:inset-x-auto md:right-auto md:bottom-6 md:left-[calc(50%+var(--rail-width,0px)/2)] md:w-[min(var(--container-measure)+1.5rem,100%-var(--rail-width,0px)-2rem)] md:-translate-x-1/2"
 		aria-label={t.name}
 	>
 		<div class="flex items-center gap-2 border-b border-line px-3 py-2">
@@ -875,7 +875,7 @@
 		aria-expanded={false}
 		aria-label={t.openLabel}
 		aria-describedby="quick-ask-launcher-state"
-		class="fixed bottom-6 left-1/2 z-30 hidden w-[calc(var(--container-measure)+1.5rem)] -translate-x-1/2 items-center gap-3 rounded-xl bg-panel px-4 py-2.5 text-left float-edge hover:bg-panel-2 focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none md:flex"
+		class="fixed bottom-6 left-[calc(50%+var(--rail-width,0px)/2)] z-30 hidden w-[min(var(--container-measure)+1.5rem,100%-var(--rail-width,0px)-2rem)] -translate-x-1/2 items-center gap-3 rounded-xl bg-panel px-4 py-2.5 text-left float-edge hover:bg-panel-2 focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none md:flex"
 		use:measureDockElement={(h) => {
 			// A zero here is either the `md` breakpoint hiding this launcher or its own
 			// teardown as the panel opens; neither is a reason to forget what the band was,

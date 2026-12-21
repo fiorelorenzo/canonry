@@ -3,7 +3,7 @@
  * type-only, so it never pulls that server module into the client bundle. */
 export type { UniverseSetupItem } from '#lib/server/universe-setup.ts';
 
-import type { EntityKindKey, UniverseKind } from '@canonry/db/schema';
+import type { UniverseKind } from '@canonry/db/schema';
 
 /**
  * What the sidebar's universe switcher renders per row. `baseUniverseName` is set only
@@ -17,13 +17,6 @@ export interface UniverseSummary {
 	kind: UniverseKind;
 	baseUniverseName: string | null;
 	entityCount: number;
-}
-
-export interface RecentEntity {
-	id: string;
-	name: string;
-	slug: string;
-	type: EntityKindKey;
 }
 
 /**
