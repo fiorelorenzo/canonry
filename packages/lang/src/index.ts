@@ -17,8 +17,10 @@ export {
 	aliasKey,
 	aliasLanguageOf,
 	aliasTexts,
+	entriesNamed,
 	hasAlias,
 	mergeAliasTexts,
+	nameKey,
 	normalizeAliases,
 	readAliases,
 	untaggedAliases,
@@ -77,7 +79,10 @@ export {
 	jaccard,
 	locateSpan,
 	quotedSentenceFromChunk,
+	sentenceKey,
+	sentenceSpans,
 	sharedWithQuestion,
 	splitIntoSentences,
-	tokenize
+	tokenize,
+	type SentenceSpan
 } from './sentences.js';

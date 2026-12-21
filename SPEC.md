@@ -151,7 +151,8 @@ shown with their chain.
 | `entity_kind`        | Built (LOR-1230). The catalogue of kinds, replacing the fixed enum of character, place, faction, item, event, session: a parent (tavern under building under place), a label per locale, shipped rows beside the universe's own rows                                                                                        |
 | `predicate`          | Built as `relation_type` (LOR-1231), evolved in place and not renamed: it gained the characteristics below, stored and checked and not yet reasoned over. Literal-object (attribute) predicates can be proposed; one ships, `statement`, the sentence a fact became (LOR-1233)                                              |
 | `claim`              | Built (LOR-1233). One statement about the world: a subject entry, a predicate, an object that is an entry or a value, a source and a status. It replaced `fact` and `relation`, which migrated into it with the same ids. Time is in it (LOR-1234): `valid_from` and `valid_to` session ordinals and an in-world date label |
-| `reading_correction` | Built (LOR-1306), written only: what the GM told a reading it got wrong, keyed to the entry whose text was read plus the triple the reading produced. The reading pass (LOR-1299) reads it before it writes a claim |
+| `reading_correction` | Built (LOR-1306): what the GM told a reading it got wrong, keyed to the entry whose text was read plus the triple the reading produced. The reading pass never writes a claim it covers |
+| `entry_reading`      | Built (LOR-1299): which sentences of an entry the reading pass has read, so that only new ones are read |
 | `entity_source_ref`  | where an entity came from: source system, external id, source url, and the content hash of what we last imported. This is what makes a second import update instead of duplicate (§6.4)                                                                                                                                     |
 
 **Claim.** A claim is a subject entity, a predicate, an object (another entity, or a
@@ -209,7 +210,12 @@ hash kept only for display: if the GM edits the sentence and the new reading yie
 the same triple, the correction still applies; if it yields another triple, the
 correction lapses, because the sentence now says something else. A reading is not a
 verdict on the text: it can be wrong, which is why the GM can reject it and why a flag
-built on one quotes its sentence and offers "the reading is wrong".
+built on one quotes its sentence and offers "the reading is wrong". **Built (LOR-1299):** saving an entry
+reads its new sentences on the cheap model, at no credits. Code, not the model, locates each
+quoted sentence, resolves names against entries and their aliases, and files a `draft_entity`
+proposal for a name nothing goes by. An untouched sentence keeps its claims, a removed one
+takes them with it, and with generation off no model is called. Marking unread entries,
+the chips and drawing a read edge differently are _planned_.
 
 **Predicate and its characteristics.** A predicate keeps a key, a label per locale and
 an inverse label, and adds characteristics the rules read: domain and range kinds
@@ -272,7 +278,7 @@ cannot see (§5.2).
 - **"The reading is wrong"** on a claim that was read from the GM's own text retracts it, writes a reading
   correction and dismisses the flag.
 
-**How canon changes** (_planned_ as a whole; only the re-import, propagation and
+**How canon changes** (_planned_ as a whole; only the re-import, reading, propagation and
 import rows exist today). Every path into canon is one of these, and nothing else:
 
 | Path                                        | What lands                                                  | Needs an accept    |

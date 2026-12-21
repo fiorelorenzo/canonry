@@ -13,6 +13,7 @@
  * worker finish a job a crashed one only claimed.
  */
 import { and, desc, eq, inArray, sql, type Db } from '@canonry/db';
+import type { ReadEntryResult } from '@canonry/copilot';
 import { canonSaveJob, type CanonSaveJobStatus } from '@canonry/db/schema';
 import type { Locale } from '@canonry/lang';
 
@@ -93,6 +94,11 @@ export type IndexOutcome =
 	| { status: 'no-embedding-model' }
 	| { status: 'error'; errorName: string; message: string };
 
+/** LOR-1299: what the reading pass did with a save's body. `no-change` also stands for a job that
+ * is not a human save (an index-only schedule reads nothing). */
+export type ReadingOutcome =
+	ReadEntryResult | { status: 'error'; errorName: string; message: string };
+
 export interface CanonSaveJobResult {
 	universeId: string;
 	entityId: string;
@@ -102,6 +108,7 @@ export interface CanonSaveJobResult {
 	propagation: EngineOutcome;
 	audit: EngineOutcome;
 	index: IndexOutcome;
+	reading: ReadingOutcome;
 }
 
 /** Inserts a new pending job, or - if one is still pending for this (universe, entity) -
@@ -331,7 +338,12 @@ export async function claimNextCanonSaveJob(
 export async function completeCanonSaveJob(
 	db: Db,
 	id: string,
-	outcome: { propagation: EngineOutcome; audit: EngineOutcome; index: IndexOutcome }
+	outcome: {
+		propagation: EngineOutcome;
+		audit: EngineOutcome;
+		index: IndexOutcome;
+		reading: ReadingOutcome;
+	}
 ): Promise<void> {
 	await db
 		.update(canonSaveJob)
@@ -340,6 +352,7 @@ export async function completeCanonSaveJob(
 			propagationOutcome: outcome.propagation,
 			auditOutcome: outcome.audit,
 			indexOutcome: outcome.index,
+			readingOutcome: outcome.reading,
 			finishedAt: sql`now()`,
 			updatedAt: new Date()
 		})
@@ -383,7 +396,11 @@ function toResult(row: CanonSaveJobRow): CanonSaveJobResult {
 		finishedAt: row.finishedAt ?? row.updatedAt,
 		propagation: outcomeOrDeadLetter(row.propagationOutcome as EngineOutcome | null, row),
 		audit: outcomeOrDeadLetter(row.auditOutcome as EngineOutcome | null, row),
-		index: indexOutcomeOrDeadLetter(row.indexOutcome as IndexOutcome | null, row)
+		index: indexOutcomeOrDeadLetter(row.indexOutcome as IndexOutcome | null, row),
+		// Null on a `done` row is one finished before the reading pass existed.
+		reading:
+			(row.readingOutcome as ReadingOutcome | null) ??
+			(row.status === 'failed' ? deadLetterFallback(row) : { status: 'no-change' })
 	};
 }
 

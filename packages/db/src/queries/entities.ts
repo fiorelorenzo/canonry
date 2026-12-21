@@ -39,7 +39,7 @@ export interface EntityLanguageState {
 	languageSource: LanguageSource;
 }
 
-function slugifyEntityName(name: string): string {
+export function slugifyEntityName(name: string): string {
 	const base = name
 		.normalize('NFKD')
 		.replace(/\p{Diacritic}/gu, '')

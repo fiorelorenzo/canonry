@@ -115,7 +115,8 @@ function devMockTextStream(text: string): ReadableStream {
  * What this covers, stated exactly, because the version before this one claimed the
  * Loremaster and reached everything except its main surface (#700).
  *
- * `doGenerate` answers the two `cheap` calls `planPropagation` and `runAudit` make, by
+ * `doGenerate` answers the `cheap` reading call of `readEntry` with nothing read (LOR-1299: a
+ * mock cannot read), the two `cheap` calls `planPropagation` and `runAudit` make, by
  * sniffing the prompt for which one it is and reading the real candidate ids back out of it
  * (the technique `packages/copilot/src/propagate.test.ts`'s own `dynamicRankingModel` uses),
  * and the `premium` structured calls in both shapes they come in: `{ summary, after }` for
@@ -250,6 +251,14 @@ function devMockModel(purpose: string): LanguageModel {
 					content: [{ type: 'text', text: JSON.stringify(object) }],
 					finishReason: { unified: 'stop', raw: undefined },
 					usage: devMockUsage(120, 60),
+					warnings: []
+				};
+			}
+			if (promptText.includes('The sentences to read:')) {
+				return {
+					content: [{ type: 'text', text: JSON.stringify({ claims: [], names: [] }) }],
+					finishReason: { unified: 'stop', raw: undefined },
+					usage: devMockUsage(200, 10),
 					warnings: []
 				};
 			}

@@ -40,6 +40,20 @@ export { runRetrievalEval } from './retrieval/runner.js';
 export { retrievalCorpora, valdoriaReachRetrieval } from './retrieval/corpus/index.js';
 
 export type {
+	DetectedReading,
+	EvalReading,
+	ReadingCase,
+	ReadingCaseScore,
+	ReadingDetector,
+	ReadingEntity,
+	ReadingEntityKind,
+	ReadingReport,
+	ReadingWorld
+} from './reading/types.js';
+export { runReadingEval } from './reading/runner.js';
+export { readingWorlds, valdoriaReachReading } from './reading/corpus/index.js';
+
+export type {
 	ClaimFormVerdict,
 	ConstraintCase,
 	ConstraintCaseKind,

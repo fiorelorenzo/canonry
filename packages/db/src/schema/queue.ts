@@ -85,6 +85,9 @@ export const canonSaveJob = pgTable(
 		// `$lib/server/jobs/store.ts`), recorded independently so an embedding failure never
 		// hides whether propagation or audit actually ran, and vice versa.
 		indexOutcome: jsonb('index_outcome'),
+		// LOR-1299: the reading pass (`ReadingOutcome`), recorded on its own for the same reason.
+		// Null for a row finished before this column existed.
+		readingOutcome: jsonb('reading_outcome'),
 		startedAt: timestamp('started_at', { withTimezone: true }),
 		finishedAt: timestamp('finished_at', { withTimezone: true }),
 		createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

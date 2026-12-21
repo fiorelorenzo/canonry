@@ -12,7 +12,7 @@ import {
 	auditFlagOutcomes,
 	closeDb,
 	createProposalPlan,
-	isReadingCorrected,
+	correctedTriples,
 	lockDerivation,
 	markReadingWrong,
 	ReadingCorrectionError,
@@ -579,25 +579,16 @@ describe('constraint flags (LOR-1306)', () => {
 				flagProposalId: w.flag.id
 			});
 			expect(correction!.sentenceHash).toMatch(/^[0-9a-f]{32}$/);
-			// The seam the reading pass asks before it writes the same claim again.
-			expect(
-				await isReadingCorrected(db, {
+			// What the reading pass holds a new reading against before it writes a claim.
+			expect(await correctedTriples(db, w.aldric.id)).toEqual([
+				{
 					entityId: w.aldric.id,
 					subjectEntityId: w.aldric.id,
-					predicateId: predicate.located_in!,
+					predicateId: predicate.located_in,
 					objectEntityId: w.b.id,
 					objectLiteral: null
-				})
-			).toBe(true);
-			expect(
-				await isReadingCorrected(db, {
-					entityId: w.aldric.id,
-					subjectEntityId: w.aldric.id,
-					predicateId: predicate.located_in!,
-					objectEntityId: w.a.id,
-					objectLiteral: null
-				})
-			).toBe(false);
+				}
+			]);
 		});
 
 		it('refuses a claim that was not read, a claim that is not the flag\u2019s, and a flag already answered', async () => {

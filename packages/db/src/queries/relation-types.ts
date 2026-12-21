@@ -471,6 +471,8 @@ export async function mergeRelationTypes(
 					from: claim.subjectEntityId,
 					to: claim.objectEntityId,
 					source: claim.sourceKind,
+					revisionId: claim.sourceRevisionId,
+					spanStart: claim.spanStart,
 					validFrom: claim.validFrom,
 					validTo: claim.validTo,
 					status: claim.status
@@ -482,6 +484,8 @@ export async function mergeRelationTypes(
 					from: claim.subjectEntityId,
 					to: claim.objectEntityId,
 					source: claim.sourceKind,
+					revisionId: claim.sourceRevisionId,
+					spanStart: claim.spanStart,
 					validFrom: claim.validFrom,
 					validTo: claim.validTo
 				})
@@ -505,13 +509,17 @@ export async function mergeRelationTypes(
 		// claim on the losing type is never traded away for an AI's on the surviving one.
 		const losingRows = losingAll.filter((r) => r.status === 'active');
 		const inactiveIds = losingAll.filter((r) => r.status !== 'active').map((r) => r.id);
+		// A reading's source is its sentence, so two sentences that say one edge both move.
 		const keyOf = (r: {
 			from: string;
 			to: string | null;
 			source: string;
+			revisionId: string | null;
+			spanStart: number | null;
 			validFrom: number | null;
 			validTo: number | null;
-		}) => `${r.from}:${r.to}:${r.source}:${r.validFrom ?? ''}:${r.validTo ?? ''}`;
+		}) =>
+			`${r.from}:${r.to}:${r.source}:${r.source === 'reading' ? `${r.revisionId}:${r.spanStart}` : ''}:${r.validFrom ?? ''}:${r.validTo ?? ''}`;
 		const survivingKeys = new Set(survivingRows.map(keyOf));
 		const duplicateIds = losingRows.filter((r) => survivingKeys.has(keyOf(r))).map((r) => r.id);
 		const movableIds = losingRows.filter((r) => !survivingKeys.has(keyOf(r))).map((r) => r.id);
