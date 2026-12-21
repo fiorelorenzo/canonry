@@ -171,7 +171,7 @@
 		{
 			"id": "deploy-test-env",
 			"run": "scripts/deploy/test-deploy-env.sh",
-			"when": ["scripts/deploy/test-deploy-env.sh", ".env.example", "docker/deploy/compose.deploy.yml"],
+			"when": ["scripts/deploy/test-deploy-env.sh", "scripts/deploy/lib.sh", ".env.example", "docker/deploy/**", "apps/landing/docker/deploy/**"],
 			"why": "issues #247, #250: every credential .env.example documents has to reach the deployed web container"
 		},
 		{

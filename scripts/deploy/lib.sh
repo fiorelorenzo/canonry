@@ -58,6 +58,14 @@ validate_database_url() {
 	PY
 }
 
+# validate_origin SECRETS_FILE - refuses a secrets file whose ORIGIN is missing or empty
+# (LOR-1388). Both apps exit at startup without it, so this turns a health-gate timeout into
+# a readable refusal before anything is touched. The last assignment wins, as compose reads it.
+validate_origin() {
+	origin=$(grep '^ORIGIN=' "$1" | tail -n1 | cut -d= -f2- | tr -d '"'"'"' \t\r' || true)
+	[ -n "$origin" ] || die "ORIGIN is not set in $1 -- set it to the public URL the stack is served at, e.g. ORIGIN=https://canonry.example.com"
+}
+
 # --- atomic symlink flip ------------------------------------------------
 # `ln -sfn` alone is not atomic: with an existing destination GNU coreutils
 # unlinks it and then creates the new link as two separate syscalls, leaving

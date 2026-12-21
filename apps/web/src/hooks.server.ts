@@ -1,5 +1,5 @@
 import type { Cookies, RequestEvent } from '@sveltejs/kit';
-import type { Handle } from '@sveltejs/kit/hooks';
+import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
 import type { BetterAuthOptions } from 'better-auth';
 
 /**
@@ -43,6 +43,7 @@ import type { BetterAuthOptions } from 'better-auth';
  */
 import { building } from '$app/env';
 import { auth } from '#lib/server/auth.ts';
+import { requireProductionOrigin } from '#lib/server/require-origin.ts';
 import { startCanonSaveJobWorker } from '#lib/server/jobs/index.ts';
 import { db } from '#lib/server/db.ts';
 import { LOCALE_COOKIE } from '#lib/i18n/index.ts';
@@ -57,6 +58,11 @@ import { isMailTransportConfigured } from '#lib/server/mail/transport.ts';
 import { guardMailSendingRequest, mailSendingAuthPaths } from '#lib/server/mail/send-guard.ts';
 
 if (!building) startCanonSaveJobWorker();
+
+/** Runs as the built server starts, before it listens, so a throw here ends the process. */
+export const init: ServerInit = () => {
+	if (!building) requireProductionOrigin(process.env);
+};
 
 /** The slice of a `RequestEvent` locale negotiation actually needs - narrow on purpose,
  * so a test can build one of these without a real SvelteKit request. */
