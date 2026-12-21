@@ -716,6 +716,10 @@ export const en: Messages = {
 			derivedBadge: 'derived',
 			derivedNote:
 				'Worked out from other relations, not written by anyone. It holds only where every relation it stands on holds, and goes if one of them goes.',
+			readBadge: 'read',
+			readNote: 'Read from the text of an entry. You did not set it as a relation.',
+			readToggle: 'From the text',
+			readToggleFor: (relation) => `From the text: ${relation}`,
 			chainToggle: 'How it follows',
 			chainToggleFor: (relation) => `How it follows: ${relation}`,
 			chainStated: (sourceKind) =>
@@ -737,6 +741,8 @@ export const en: Messages = {
 		},
 
 		facts: {
+			readBadge: 'read',
+			readNote: 'Read from the text of an entry. You did not set it as a fact.',
 			empty: 'No facts extracted yet.',
 			explanation:
 				"Facts come from an entry's own prose, pulled out by extraction that hasn't run for this entry yet."
@@ -1227,6 +1233,7 @@ export const en: Messages = {
 			instructionOnly: 'Your request in Ask, not a canon link',
 			close: 'Close',
 			reasonRelation: (path, hops) => `relation ${path}, ${hops}-hop`,
+			reasonRelationRead: 'through a relation read from the text',
 			reasonMention: (direction, matchedText) => `${direction} mention ("${matchedText}")`,
 			reasonEmbedding: 'similar wording only, no graph link',
 			reasonInstruction: 'what you asked for in Ask, drafted from it',
@@ -1645,6 +1652,7 @@ export const en: Messages = {
 			declaredPlace: 'the declared place',
 			hopsFromPlace: (hops) => `${hops} hop${hops === 1 ? '' : 's'} from the declared place`,
 			pendingProposal: 'pending proposal',
+			readRelation: 'read',
 			warmBriefAt: (relativeTime) => `warm brief · ${relativeTime}`,
 			staleSince: (relativeTime) => `stale since ${relativeTime}, refreshes next trigger`,
 			notWarmedThisSession: 'not warmed this session',
@@ -1971,6 +1979,7 @@ export const en: Messages = {
 				activityRelation: (fromName, label, toName) => `${fromName} ${label} ${toName}`,
 				activityWork: (workName, nodeTitle) => `${nodeTitle} \u00b7 ${workName}`,
 				authorAi: 'accepted from the Loremaster',
+				readFromText: 'read from the text',
 				browseEntries: 'Browse every entry'
 			},
 			entries: {

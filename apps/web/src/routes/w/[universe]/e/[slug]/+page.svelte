@@ -106,9 +106,7 @@
 		activeFact = activeFact?.id === fact.id ? null : fact;
 	}
 
-	let highlightSpan = $derived<FactSpan | null>(
-		activeFact ? { start: activeFact.spanStart, end: activeFact.spanEnd } : null
-	);
+	let highlightSpan = $derived<FactSpan | null>(activeFact?.span ?? null);
 
 	// #148: computed once so both the inline (`md`+) and the mobile-sheet copy of
 	// `EntrySections` below pass the identical object rather than two literals drifting.

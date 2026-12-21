@@ -11,7 +11,7 @@
 import { and, eq, isNotNull, ne, type Db } from '@canonry/db';
 import { claim, entity, entityKind, relationType } from '@canonry/db/schema';
 import { aliasTexts } from '@canonry/lang';
-import type { CandidateGraph } from './candidates.js';
+import type { CandidateGraph, GraphRelationEdge } from './candidates.js';
 
 export async function loadCandidateGraph(db: Db, universeId: string): Promise<CandidateGraph> {
 	const [entityRows, relationRows] = await Promise.all([
@@ -34,7 +34,8 @@ export async function loadCandidateGraph(db: Db, universeId: string): Promise<Ca
 				// Decision L1, #195: identity, not the display word - candidates.ts and
 				// everything downstream of it (propagate.ts, reject-signal.ts) compares this
 				// against other keys, never against a label a translated UI might show.
-				key: relationType.key
+				key: relationType.key,
+				sourceKind: claim.sourceKind
 			})
 			.from(claim)
 			.innerJoin(relationType, eq(relationType.id, claim.predicateId))
@@ -51,15 +52,18 @@ export async function loadCandidateGraph(db: Db, universeId: string): Promise<Ca
 	]);
 
 	// Two sources for one edge are one edge to the graph the candidates are scored on: a
-	// duplicate would count the same neighbour twice.
-	const seen = new Set<string>();
-	const relations = relationRows.flatMap((row) => {
-		if (row.toId === null) return [];
+	// duplicate would count the same neighbour twice. It is a read one (LOR-1299) only when
+	// nobody asserted it, and asserted edges come first so a path takes one where it can.
+	const edges = new Map<string, GraphRelationEdge>();
+	for (const row of relationRows) {
+		if (row.toId === null) continue;
 		const identity = `${row.key}|${row.fromId}|${row.toId}`;
-		if (seen.has(identity)) return [];
-		seen.add(identity);
-		return [{ fromId: row.fromId, toId: row.toId, key: row.key }];
-	});
+		const read = row.sourceKind === 'reading';
+		const known = edges.get(identity);
+		if (known) known.read &&= read;
+		else edges.set(identity, { fromId: row.fromId, toId: row.toId, key: row.key, read });
+	}
+	const relations = [...edges.values()].sort((a, b) => Number(a.read) - Number(b.read));
 
 	return {
 		// A candidate is found by the names it goes by; which language each is in changes nothing here.

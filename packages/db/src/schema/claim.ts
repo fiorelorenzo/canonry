@@ -100,13 +100,17 @@ export const claim = pgTable(
 		// again from session 8" is two rows of one source (B12 and B19). An open side is compared
 		// as the widest value it could be, so two open-ended claims are one. A literal is compared
 		// by its text (a statement can be longer than a btree entry allows), and by its span too,
-		// so two sentences in one entry that say the same thing are two claims.
+		// so two sentences in one entry that say the same thing are two claims. For a reading the
+		// source is the sentence (LOR-1299), whatever its object: two sentences that say the same
+		// edge are two claims, so removing one leaves the other.
 		uniqueIndex('claim_entity_active_key')
 			.on(
 				t.predicateId,
 				t.subjectEntityId,
 				t.objectEntityId,
 				t.sourceKind,
+				sql`coalesce(case when ${t.sourceKind} = 'reading' then ${t.sourceRevisionId} end, '00000000-0000-0000-0000-000000000000'::uuid)`,
+				sql`coalesce(case when ${t.sourceKind} = 'reading' then ${t.spanStart} end, -1)`,
 				sql`coalesce(${t.validFrom}, 0)`,
 				sql`coalesce(${t.validTo}, 2147483647)`
 			)

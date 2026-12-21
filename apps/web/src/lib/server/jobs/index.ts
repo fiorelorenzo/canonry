@@ -21,6 +21,7 @@ export {
 	type EngineOutcome,
 	type EntityIndexJobInput,
 	type IndexOutcome,
+	type ReadingOutcome,
 	type UniverseIndexBackfillRow
 } from './canon-save.js';
 

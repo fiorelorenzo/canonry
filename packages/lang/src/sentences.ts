@@ -10,7 +10,7 @@
 import { functionWords } from './function-words.js';
 import type { Locale } from './locale.js';
 import { stripMentionSyntax } from './mentions.js';
-import { splitSecretBlocks } from './secret-blocks.js';
+import { splitSecretBlocks, type SourceSegment } from './secret-blocks.js';
 
 const HEADING_RE = /^#{1,6}\s+/;
 // Splits a paragraph after sentence-ending punctuation, but only where the next sentence
@@ -82,6 +82,37 @@ export function fenceSafeSentences(body: string): string[] {
 		sentences.push(...splitIntoSentences(segment.text));
 	}
 	return sentences;
+}
+
+/** A sentence of a body with where it sits in it, and the fence it is inside. */
+export interface SentenceSpan {
+	/** `body.slice(start, end)`, exactly as it is written. */
+	text: string;
+	start: number;
+	end: number;
+	block: SourceSegment['kind'];
+}
+
+/** `fenceSafeSentences` with offsets into `body`, in reading order. The reading pass
+ * (LOR-1299) anchors a claim to one of these, and a sentence is the unit it compares between
+ * two versions of an entry. A heading is a unit of its own. */
+export function sentenceSpans(body: string): SentenceSpan[] {
+	const spans: SentenceSpan[] = [];
+	for (const segment of splitSecretBlocks(body)) {
+		let cursor = segment.start;
+		for (const sentence of splitIntoSentences(segment.text)) {
+			const found = locateSpan(body, sentence, cursor);
+			if (!found) continue;
+			spans.push({ ...found, text: body.slice(found.start, found.end), block: segment.kind });
+			cursor = found.end;
+		}
+	}
+	return spans;
+}
+
+/** What makes two sentences the same sentence: their words, whatever the wrapping. */
+export function sentenceKey(sentence: string): string {
+	return sentence.replace(/\s+/g, ' ').trim();
 }
 
 /** A word's own apostrophes, and the two of them that carry no meaning worth a separate

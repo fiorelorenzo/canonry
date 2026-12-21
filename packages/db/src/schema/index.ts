@@ -14,6 +14,7 @@ export * from './prices.js';
 export * from './proposal.js';
 export * from './proposal-origin.js';
 export * from './reading-correction.js';
+export * from './entry-reading.js';
 export * from './work.js';
 export * from './players.js';
 export * from './table.js';

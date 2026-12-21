@@ -143,6 +143,13 @@ export const NO_CANON_EVIDENCE_NOTE: Record<Locale, string> = {
  * generated deterministically, no model call, same reasoning as `EMPTY_PLAN_SUMMARY`
  * above for why that still needs a locale. `proposal.locale` records which one this was
  * written in, exactly like every other row this package writes speech into. */
+/** LOR-1299: a draft filed because a saved entry names something no entry goes by. Fixed words
+ * about a fact, not model output. */
+export const READING_DRAFT_RATIONALE: Record<Locale, (name: string, entry: string) => string> = {
+	en: (name, entry) => `"${entry}" names "${name}", which has no entry.`,
+	it: (name, entry) => `"${entry}" nomina "${name}", che non ha una voce.`
+};
+
 export const IMPORT_RATIONALE_EXTRACTED: Record<Locale, (path: string) => string> = {
 	en: (path) => `Extracted from "${path}" as a new entity.`,
 	it: (path) => `Estratto da "${path}" come nuova voce.`

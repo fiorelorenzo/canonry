@@ -24,9 +24,9 @@ import { universe } from './universe.js';
 // something else. `sentence_hash` is the sentence it was written against, kept only to say which
 // one the GM meant; nothing compares it.
 //
-// This card writes corrections (`markReadingWrong`, `queries/reading-corrections.ts`), from a
-// flag that stands on a reading. Reading them is the reading pass's job (LOR-1299): it must not
-// write a claim whose entry and triple are here (`isReadingCorrected`, `correctedTriples`).
+// `markReadingWrong` (`queries/reading-corrections.ts`) writes one from a flag that stands on a
+// reading, and the reading pass (`queries/readings.ts`) never writes a claim whose entry and triple
+// are here.
 export const readingCorrection = pgTable(
 	'reading_correction',
 	{

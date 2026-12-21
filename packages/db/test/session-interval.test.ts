@@ -196,6 +196,98 @@ describe('claim intervals and session ordinals', () => {
 		});
 	});
 
+	describe('a session whose own entry was read (LOR-1299)', () => {
+		/** Sessions at 1, 6 and 10, and a claim read from the entry of the one at 6, from that
+		 * session, as the reading pass writes it. */
+		async function readWorld() {
+			const w = await world(3);
+			await setSessionOrdinal(db, { universeId: w.u.id, entityId: w.sessions[2]!.id, ordinal: 10 });
+			await setSessionOrdinal(db, { universeId: w.u.id, entityId: w.sessions[1]!.id, ordinal: 6 });
+			const readFrom = async (
+				sessionId: string,
+				extra: Partial<typeof claim.$inferInsert>,
+				object = w.watch.id
+			) => {
+				const [saved] = await db
+					.insert(revision)
+					.values({
+						universeId: w.u.id,
+						entityId: sessionId,
+						authorKind: 'human',
+						name: 'Session',
+						body: 'Aldric joined the Watch.'
+					})
+					.returning();
+				return w.say(
+					{
+						sourceKind: 'reading',
+						sourceRevisionId: saved!.id,
+						spanStart: 0,
+						spanEnd: 24,
+						...extra
+					},
+					w.aldric.id,
+					object
+				);
+			};
+			const interval = async (id: string) => {
+				const [row] = await db.select().from(claim).where(eq(claim.id, id));
+				return [row!.validFrom, row!.validTo];
+			};
+			const move = (index: number, ordinal: number) =>
+				setSessionOrdinal(db, {
+					universeId: w.u.id,
+					entityId: w.sessions[index]!.id,
+					ordinal
+				});
+			return { ...w, readFrom, interval, move };
+		}
+
+		it('takes its own claims with it, and no `validTo` set elsewhere is crossed for it', async () => {
+			const w = await readWorld();
+			const read = await w.readFrom(w.sessions[1]!.id, { validFrom: 6, validTo: 10 });
+
+			await w.move(1, 4);
+			expect(await w.interval(read.id)).toEqual([4, 10]);
+
+			// Past session 10, where the GM said it ends.
+			const err = await w.move(1, 12).catch((e: unknown) => e);
+			expect(err).toBeInstanceOf(SessionOrdinalClaimBoundsError);
+			expect((err as SessionOrdinalClaimBoundsError).claims).toMatchObject([
+				{ id: read.id, read: true, validFrom: null, validTo: 10 }
+			]);
+			expect(await w.interval(read.id), 'nothing moved').toEqual([4, 10]);
+			expect((await sessionsForUniverse(db, w.u.id)).map((s) => s.ordinal)).toEqual([1, 4, 10]);
+		});
+
+		it('is moved past another read session, whose claims stay at their own number', async () => {
+			const w = await readWorld();
+			const [elsewhere] = await db
+				.insert(entity)
+				.values({
+					universeId: w.u.id,
+					kindId: SHIPPED_ENTITY_KIND_ID.faction,
+					name: 'The Ledger',
+					slug: unique('ledger')
+				})
+				.returning();
+			const first = await w.readFrom(w.sessions[0]!.id, { validFrom: 1 }, elsewhere!.id);
+			const second = await w.readFrom(w.sessions[1]!.id, { validFrom: 6 });
+
+			await w.move(0, 8);
+			expect(await w.interval(first.id)).toEqual([8, null]);
+			expect(await w.interval(second.id)).toEqual([6, null]);
+		});
+
+		it('is still stopped by a bound somebody set, on a session’s claim or not', async () => {
+			const w = await readWorld();
+			await w.readFrom(w.sessions[1]!.id, { validFrom: 6 });
+			const stated = await w.say({ validFrom: 8 });
+			const err = await w.move(1, 9).catch((e: unknown) => e);
+			expect((err as SessionOrdinalClaimBoundsError).claims.map((c) => c.id)).toEqual([stated.id]);
+		});
+	});
+
 	describe('changing an ordinal (B20)', () => {
 		it('refuses a number another session has, and says whose', async () => {
 			const { u, sessions } = await world(3);
@@ -252,6 +344,7 @@ describe('claim intervals and session ordinals', () => {
 					subject: { slug: expect.any(String), name: 'Aldric' },
 					object: { slug: expect.any(String), name: 'The Watch' },
 					text: null,
+					read: false,
 					validFrom: null,
 					validTo: 4,
 					validLabel: null

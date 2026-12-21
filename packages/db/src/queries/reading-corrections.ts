@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { isRuleFlagEvidence } from '@canonry/canon';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import { claim, type ClaimLiteral } from '../schema/claim.js';
 import { proposal } from '../schema/proposal.js';
@@ -16,10 +16,9 @@ import { lockDerivation, refreshDerivedClaims } from './derived-claims.js';
 // claims, so what stood on the claim is retracted with it and every flag over the entries it joined
 // is brought up to date.
 //
-// The readings themselves arrive with LOR-1299. Until they do, the only claims whose source is
-// `reading` are the sentences that migrated into `statement` claims and whatever a test writes;
-// this works on any claim of that source, and that is the whole of what it needs. The seam is
-// `isReadingCorrected` and `correctedTriples`: the reading pass asks before it writes.
+// This works on any claim of source `reading`: what the reading pass writes (`readings.ts`) and
+// the sentences that migrated into `statement` claims. The pass holds every reading against
+// `correctedTriples` before it writes a claim.
 
 export type ReadingCorrectionRefusal =
 	'flagNotFound' | 'flagNotOpen' | 'claimNotInFlag' | 'claimNotFound' | 'notAReading';
@@ -136,10 +135,28 @@ export async function markReadingWrong(db: Db, input: MarkReadingWrongInput): Pr
 				decidedBy: input.decidedBy ?? null
 			})
 			.where(eq(proposal.id, flag.id));
+		// Every sentence of that entry that was read into the same triple goes with it.
 		await tx
 			.update(claim)
 			.set({ status: 'retracted', updatedAt: new Date() })
-			.where(eq(claim.id, row.id));
+			.where(
+				and(
+					eq(claim.status, 'active'),
+					eq(claim.sourceKind, 'reading'),
+					inArray(
+						claim.sourceRevisionId,
+						tx
+							.select({ id: revision.id })
+							.from(revision)
+							.where(eq(revision.entityId, source.entityId))
+					),
+					eq(claim.subjectEntityId, row.subjectEntityId),
+					eq(claim.predicateId, row.predicateId),
+					row.objectEntityId === null
+						? sql`${claim.objectLiteral} -> 'value' = ${JSON.stringify(row.objectLiteral?.value)}::text::jsonb`
+						: eq(claim.objectEntityId, row.objectEntityId)
+				)
+			);
 		await refreshDerivedClaims(tx, input.universeId, {
 			entityIds: row.objectEntityId
 				? [row.subjectEntityId, row.objectEntityId]
@@ -157,35 +174,9 @@ export interface ReadingTriple {
 	objectLiteral: ClaimLiteral | null;
 }
 
-/** Whether the GM told a reading of `entityId`'s text that it was wrong about this triple. The
- * reading pass asks this before it writes a claim: a corrected triple is not written again, while
- * the entry's text still says it (a sentence edited into another triple lapses the correction). */
-export async function isReadingCorrected(
-	db: Pick<Db, 'select'>,
-	triple: ReadingTriple
-): Promise<boolean> {
-	const [found] = await db
-		.select({ id: readingCorrection.id })
-		.from(readingCorrection)
-		.where(
-			and(
-				eq(readingCorrection.entityId, triple.entityId),
-				eq(readingCorrection.subjectEntityId, triple.subjectEntityId),
-				eq(readingCorrection.predicateId, triple.predicateId),
-				triple.objectEntityId === null
-					? isNull(readingCorrection.objectEntityId)
-					: eq(readingCorrection.objectEntityId, triple.objectEntityId),
-				triple.objectLiteral === null
-					? isNull(readingCorrection.objectLiteral)
-					: sql`md5(${readingCorrection.objectLiteral}::text) = md5(${JSON.stringify(triple.objectLiteral)}::jsonb::text)`
-			)
-		)
-		.limit(1);
-	return found !== undefined;
-}
-
 /** Every triple the GM corrected in one entry's text, for the reading pass to hold a whole reading
- * against at once. */
+ * against at once: a corrected triple is not written again while the entry's text still says it (a
+ * sentence edited into another triple lapses the correction). */
 export async function correctedTriples(
 	db: Pick<Db, 'select'>,
 	entityId: string

@@ -13,6 +13,7 @@
  * worker finish a job a crashed one only claimed.
  */
 import { and, desc, eq, inArray, sql, type Db } from '@canonry/db';
+import type { ReadEntryResult } from '@canonry/copilot';
 import { canonSaveJob, type CanonSaveJobStatus } from '@canonry/db/schema';
 import type { Locale } from '@canonry/lang';
 
@@ -46,9 +47,10 @@ export interface CanonSaveJobInput {
  * entity created by an import accept means the accept path has to reach the worker, so that
  * exact guarantee cannot survive as written, and the replacement has to be as hard to get
  * wrong. This type is it: an accept route imports `scheduleEntityIndexJob` and this shape,
- * which has no `oldBody`, no `newBody` and no `triggerRevisionId`, so there is no diff for
- * it to name and therefore nothing for propagation or audit to run on. It cannot request
- * them, rather than being trusted not to.
+ * which has no `oldBody` and no `newBody`, so there is no diff for it to name and therefore
+ * nothing for propagation or audit to run on. It cannot request them, rather than being
+ * trusted not to. It may ask for the reading pass (`readRevisionId`), which reads the GM's own
+ * entry and proposes nothing from a diff.
  */
 export interface EntityIndexJobInput {
 	universeId: string;
@@ -60,6 +62,9 @@ export interface EntityIndexJobInput {
 	 * nullable in practice for new rows and because a job that is later reported in a UI
 	 * should read in the language of whoever caused it. */
 	locale: Locale;
+	/** LOR-1299: the entry's own saved revision, when this schedule should also read the entry
+	 * again: a draft the GM confirmed gave a name it mentions an entry. */
+	readRevisionId?: string;
 }
 
 export type EngineOutcome =
@@ -93,6 +98,11 @@ export type IndexOutcome =
 	| { status: 'no-embedding-model' }
 	| { status: 'error'; errorName: string; message: string };
 
+/** LOR-1299: what the reading pass did with a save's body. `no-change` also stands for a job that
+ * is not a human save (an index-only schedule reads nothing). */
+export type ReadingOutcome =
+	ReadEntryResult | { status: 'error'; errorName: string; message: string };
+
 export interface CanonSaveJobResult {
 	universeId: string;
 	entityId: string;
@@ -102,6 +112,7 @@ export interface CanonSaveJobResult {
 	propagation: EngineOutcome;
 	audit: EngineOutcome;
 	index: IndexOutcome;
+	reading: ReadingOutcome;
 }
 
 /** Inserts a new pending job, or - if one is still pending for this (universe, entity) -
@@ -186,7 +197,7 @@ export async function scheduleEntityIndexJobRow(
 			userId: input.userId,
 			oldBody: '',
 			newBody: '',
-			triggerRevisionId: null,
+			triggerRevisionId: input.readRevisionId ?? null,
 			locale: input.locale,
 			runAfter
 		})
@@ -195,6 +206,7 @@ export async function scheduleEntityIndexJobRow(
 			targetWhere: sql`${canonSaveJob.status} = 'pending'`,
 			set: {
 				entityName: input.entityName,
+				triggerRevisionId: sql`coalesce(${canonSaveJob.triggerRevisionId}, excluded.trigger_revision_id)`,
 				locale: input.locale,
 				runAfter,
 				updatedAt: new Date()
@@ -331,7 +343,12 @@ export async function claimNextCanonSaveJob(
 export async function completeCanonSaveJob(
 	db: Db,
 	id: string,
-	outcome: { propagation: EngineOutcome; audit: EngineOutcome; index: IndexOutcome }
+	outcome: {
+		propagation: EngineOutcome;
+		audit: EngineOutcome;
+		index: IndexOutcome;
+		reading: ReadingOutcome;
+	}
 ): Promise<void> {
 	await db
 		.update(canonSaveJob)
@@ -340,6 +357,7 @@ export async function completeCanonSaveJob(
 			propagationOutcome: outcome.propagation,
 			auditOutcome: outcome.audit,
 			indexOutcome: outcome.index,
+			readingOutcome: outcome.reading,
 			finishedAt: sql`now()`,
 			updatedAt: new Date()
 		})
@@ -383,7 +401,11 @@ function toResult(row: CanonSaveJobRow): CanonSaveJobResult {
 		finishedAt: row.finishedAt ?? row.updatedAt,
 		propagation: outcomeOrDeadLetter(row.propagationOutcome as EngineOutcome | null, row),
 		audit: outcomeOrDeadLetter(row.auditOutcome as EngineOutcome | null, row),
-		index: indexOutcomeOrDeadLetter(row.indexOutcome as IndexOutcome | null, row)
+		index: indexOutcomeOrDeadLetter(row.indexOutcome as IndexOutcome | null, row),
+		// Null on a `done` row is one finished before the reading pass existed.
+		reading:
+			(row.readingOutcome as ReadingOutcome | null) ??
+			(row.status === 'failed' ? deadLetterFallback(row) : { status: 'no-change' })
 	};
 }
 

@@ -19,7 +19,7 @@ export interface PinCard {
 	type: EntityKindKey;
 	slug: string;
 	hopDistance: number;
-	via: { relationLabel: string; entityName: string } | null;
+	via: { relationLabel: string; entityName: string; read: boolean } | null;
 	warm: BriefStatus;
 	/** #529: a pin whose entity has a pending (undecided) proposal against it - the board's
 	 * "who is here" row and the deck both say so rather than leaving it silent. */

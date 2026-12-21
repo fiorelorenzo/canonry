@@ -312,7 +312,8 @@ describe('warm queries', () => {
 			expect(byId.get(watch.id)?.via).toEqual({
 				relationLabel: 'contains',
 				entityId: place.id,
-				entityName: 'Valdoria'
+				entityName: 'Valdoria',
+				read: false
 			});
 			expect(byId.get(captain.id)?.hopDistance).toBe(2);
 			expect(byId.get(captain.id)?.via?.entityId).toBe(watch.id);

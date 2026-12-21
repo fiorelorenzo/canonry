@@ -39,6 +39,7 @@ import { clearModelCache, resolveModel } from '@canonry/ai';
 import type { GatewayWrapper, ModelFactory } from '@canonry/copilot';
 import {
 	canonSaveJob,
+	claim,
 	entity,
 	modelCall,
 	modelConfig,
@@ -68,6 +69,7 @@ import {
 } from '@canonry/vector';
 import {
 	createCanonSaveJobQueue,
+	scheduleIndexAfterAccept,
 	type CanonSaveJobQueue,
 	type CanonSaveJobQueueOptions,
 	type EngineOutcome,
@@ -487,6 +489,171 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 		const revisions = await db.select().from(revision).where(eq(revision.entityId, cairnmouth.id));
 		expect(revisions).toHaveLength(1);
 		expect(revisions[0]?.authorKind).toBe('human');
+	});
+
+	it('reads the saved entry into claims when the job comes from a human save (LOR-1299)', async () => {
+		const { owner, world } = await fixture();
+		const [watch] = await db
+			.insert(entity)
+			.values({
+				universeId: world.id,
+				kindId: SHIPPED_ENTITY_KIND_ID.faction,
+				name: 'The Valdoria Watch',
+				slug: unique('watch')
+			})
+			.returning();
+		const [aldric] = await db
+			.insert(entity)
+			.values({
+				universeId: world.id,
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
+				name: 'Aldric Vane',
+				slug: unique('aldric'),
+				body: 'He joined the Valdoria Watch.'
+			})
+			.returning();
+		if (!watch || !aldric) throw new Error('entity insert returned no row');
+		const [saved] = await db
+			.insert(revision)
+			.values({
+				universeId: world.id,
+				entityId: aldric.id,
+				authorKind: 'human',
+				authorUserId: owner.id,
+				name: aldric.name,
+				body: aldric.body
+			})
+			.returning();
+		const reader = new MockLanguageModelV4({
+			provider: 'test',
+			modelId: 'test-cheap',
+			doGenerate: async (options) => {
+				const reading = JSON.stringify(options.prompt).includes('The sentences to read:');
+				const object = reading
+					? {
+							claims: [
+								{
+									sentence: 1,
+									quote: 'joined the Valdoria Watch',
+									subject: '@self',
+									predicate: 'member_of',
+									object: 'the Valdoria Watch'
+								}
+							],
+							names: []
+						}
+					: { summary: 'Nothing else.', candidates: [], disagree: false, topic: '' };
+				return {
+					content: [{ type: 'text', text: JSON.stringify(object) }],
+					finishReason: { unified: 'stop', raw: undefined },
+					usage: usage(80, 40),
+					warnings: []
+				};
+			}
+		}) as unknown as LanguageModel;
+
+		const queue = testQueue({}, reader);
+		queue.schedule({
+			universeId: world.id,
+			entityId: aldric.id,
+			entityName: aldric.name,
+			userId: owner.id,
+			oldBody: '',
+			newBody: aldric.body,
+			triggerRevisionId: saved!.id,
+			locale: 'en'
+		});
+		await queue.waitForIdle();
+		await queue.stop();
+
+		const job = (await queue.recentJobs()).find((j) => j.entityId === aldric.id);
+		expect(job?.reading).toMatchObject({ status: 'applied', added: 1 });
+		const read = await db.select().from(claim).where(eq(claim.universeId, world.id));
+		expect(read).toMatchObject([
+			{
+				subjectEntityId: aldric.id,
+				objectEntityId: watch.id,
+				sourceKind: 'reading',
+				sourceRevisionId: saved!.id,
+				spanStart: 0,
+				spanEnd: aldric.body.length
+			}
+		]);
+
+		// The index-only schedule an accept makes reads again when it names a saved revision.
+		const again = testQueue({}, reader);
+		again.scheduleIndexOnly({
+			universeId: world.id,
+			entityId: aldric.id,
+			entityName: aldric.name,
+			userId: owner.id,
+			locale: 'en',
+			readRevisionId: saved!.id
+		});
+		await again.waitForIdle();
+		await again.stop();
+		const second = (await again.recentJobs()).filter((j) => j.entityId === aldric.id).at(-1);
+		expect(second?.reading).toMatchObject({ status: 'applied', added: 0 });
+		expect(second?.propagation.status).toBe('no-change');
+	});
+
+	it('has the entry that named a draft read again when the draft is accepted (LOR-1299)', async () => {
+		const { owner, world } = await fixture();
+		const [source] = await db
+			.insert(entity)
+			.values({
+				universeId: world.id,
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
+				name: 'Iselde Wrenn',
+				slug: unique('iselde'),
+				body: 'She appointed Bryn Oswald.'
+			})
+			.returning();
+		const [saved] = await db
+			.insert(revision)
+			.values({
+				universeId: world.id,
+				entityId: source!.id,
+				authorKind: 'human',
+				authorUserId: owner.id,
+				name: source!.name,
+				body: source!.body
+			})
+			.returning();
+		const [draft] = await db
+			.insert(proposal)
+			.values({
+				universeId: world.id,
+				trigger: 'save',
+				kind: 'draft_entity',
+				patch: {
+					type: 'character',
+					name: 'Bryn Oswald',
+					slug: unique('bryn'),
+					aliases: [],
+					body: source!.body
+				},
+				rationale: 'r',
+				evidence: [
+					{
+						kind: 'entry_quote',
+						entityId: source!.id,
+						entityName: source!.name,
+						quote: source!.body
+					}
+				]
+			})
+			.returning();
+		const accepted = await acceptProposal(db, { proposalId: draft!.id, decidedBy: owner.id });
+
+		const scheduled: { entityId: string; readRevisionId?: string }[] = [];
+		await scheduleIndexAfterAccept(db, accepted, { userId: owner.id, locale: 'en' }, (input) =>
+			scheduled.push(input)
+		);
+		expect(scheduled.map((job) => [job.entityId === source!.id, job.readRevisionId])).toEqual([
+			[false, undefined],
+			[true, saved!.id]
+		]);
 	});
 
 	it('does not run either engine, and spends nothing, when a universe has generation switched off (guardrail 4)', async () => {

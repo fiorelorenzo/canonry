@@ -3,9 +3,22 @@
 // path that turns a proposal's outcome into a change lives here, in one transaction each,
 // never split across a caller and this file.
 import { and, eq, desc, inArray, isNull, or, sql } from 'drizzle-orm';
-import { mergeAliasTexts, normalizeAliases, readAliases, type EntityAlias } from '@canonry/lang';
+import {
+	entriesNamed,
+	mergeAliasTexts,
+	normalizeAliases,
+	readAliases,
+	type EntityAlias
+} from '@canonry/lang';
 import type { Db } from '../client.js';
-import { languageFromAcceptedPatch } from './entities.js';
+import { languageFromAcceptedPatch, uniqueEntitySlug } from './entities.js';
+import {
+	forgetSentencesNaming,
+	isReadingDraft,
+	readableNames,
+	readingDraftSource,
+	restoreReadings
+} from './readings.js';
 import { entity } from '../schema/entity.js';
 import { entityKind, entityKindAdmitted } from '../schema/entity-kind.js';
 import { validateClaim, type ClaimViolation } from '../schema/claim-rules.js';
@@ -1107,7 +1120,11 @@ async function writeProposedClaim(
  * same name. That unique violation used to reach the caller as a raw `DrizzleQueryError`
  * with the whole INSERT statement in its message - a GM would see a 500. It is caught
  * here instead: `foldCreateProposalOntoExistingSlug` treats the entity that won the race
- * as this proposal's real target and applies its patch to that entity as an update. */
+ * as this proposal's real target and applies its patch to that entity as an update.
+ *
+ * LOR-1299: that fold is only for an entry that holds nothing but accepted text. A create never
+ * writes over an entry a person made or wrote in: it gets a slug of its own beside it, and a
+ * reading's draft, which asked for no more than the name, stands for the entry that goes by it. */
 export async function acceptProposal(db: Db, input: AcceptProposalInput): Promise<ProposalRow> {
 	try {
 		return await acceptProposalTx(db, input);
@@ -1123,8 +1140,23 @@ export async function acceptProposal(db: Db, input: AcceptProposalInput): Promis
 			'constraint_name' in cause &&
 			cause.constraint_name === 'entity_universe_slug_key';
 		if (!isSlugCollision) throw err;
-		return foldCreateProposalOntoExistingSlug(db, input);
+		// No fold when the entry that took the slug is not one to write over: the insert is tried
+		// again, and now sees it.
+		return (await foldCreateProposalOntoExistingSlug(db, input)) ?? acceptProposalTx(db, input);
 	}
+}
+
+/** Whether every revision of an entry is an accepted proposal's, and there is one: nothing in it
+ * was typed by a person. */
+async function holdsOnlyAcceptedText(
+	tx: Pick<Db, 'selectDistinct'>,
+	entityId: string
+): Promise<boolean> {
+	const rows = await tx
+		.selectDistinct({ authorKind: revision.authorKind })
+		.from(revision)
+		.where(eq(revision.entityId, entityId));
+	return rows.length === 1 && rows[0]!.authorKind === 'ai_accepted';
 }
 
 async function acceptProposalTx(db: Db, input: AcceptProposalInput): Promise<ProposalRow> {
@@ -1146,8 +1178,16 @@ async function acceptProposalTx(db: Db, input: AcceptProposalInput): Promise<Pro
 		}
 
 		let appliedRevisionId: string | null = null;
+		/** The entry a reading's draft turned out to be about, which the accept writes nothing into. */
+		let standsFor: string | undefined;
+		if (isReadingDraft(existing)) {
+			const { name } = readEntityCreatePatch(existing.patch);
+			standsFor = entriesNamed(await readableNames(tx, existing.universeId), name)[0]?.id;
+		}
 
-		if (existing.kind === 'update') {
+		if (standsFor) {
+			await resolveRelationEndpoints(tx, existing.id, standsFor);
+		} else if (existing.kind === 'update') {
 			if (!existing.targetEntityId) {
 				throw new Error(`proposal "${existing.id}" is kind 'update' with no target entity`);
 			}
@@ -1192,13 +1232,20 @@ async function acceptProposalTx(db: Db, input: AcceptProposalInput): Promise<Pro
 					throw err;
 				}
 			);
+			const [holder] = await tx
+				.select({ id: entity.id })
+				.from(entity)
+				.where(and(eq(entity.universeId, existing.universeId), eq(entity.slug, patch.slug)))
+				.limit(1);
+			const beside =
+				holder && (isReadingDraft(existing) || !(await holdsOnlyAcceptedText(tx, holder.id)));
 			const [createdEntity] = await tx
 				.insert(entity)
 				.values({
 					universeId: existing.universeId,
 					kindId,
 					name: patch.name,
-					slug: patch.slug,
+					slug: beside ? await uniqueEntitySlug(tx, existing.universeId, patch.name) : patch.slug,
 					aliases: normalizeAliases(patch.aliases, patch.name),
 					body: patch.body,
 					language: createdLanguage.language,
@@ -1430,7 +1477,8 @@ async function acceptProposalTx(db: Db, input: AcceptProposalInput): Promise<Pro
 				outcome: 'accepted',
 				decidedAt: new Date(),
 				decidedBy: input.decidedBy ?? null,
-				appliedRevisionId
+				appliedRevisionId,
+				...(standsFor ? { targetEntityId: standsFor } : {})
 			})
 			.where(eq(proposal.id, existing.id))
 			.returning();
@@ -1454,7 +1502,7 @@ async function acceptProposalTx(db: Db, input: AcceptProposalInput): Promise<Pro
 async function foldCreateProposalOntoExistingSlug(
 	db: Db,
 	input: AcceptProposalInput
-): Promise<ProposalRow> {
+): Promise<ProposalRow | null> {
 	return db.transaction(async (tx) => {
 		const [existing] = await tx
 			.select()
@@ -1480,6 +1528,7 @@ async function foldCreateProposalOntoExistingSlug(
 			.where(and(eq(entity.universeId, existing.universeId), eq(entity.slug, patch.slug)))
 			.limit(1);
 		if (!target) throw new EntitySlugCollisionUnresolvedError(existing.id, patch.slug);
+		if (isReadingDraft(existing) || !(await holdsOnlyAcceptedText(tx, target.id))) return null;
 
 		const appliedRevisionId = await writeEntityUpdateRevision(tx, {
 			universeId: existing.universeId,
@@ -1627,8 +1676,10 @@ export interface UndoAcceptedProposalInput {
  * the `ai_accepted` one (found via `historyFor`'s ordering - the accepted revision itself
  * carries no `parentRevisionId` to read that from directly) and deletes that revision; for
  * `create`/`draft_entity`, deletes the entity the accept created outright, cascading its
- * one revision; for `relation`, deletes the claim it wrote. Always flips the proposal back to
- * `pending` with its decision cleared, so it re-enters the queue exactly where it left it. */
+ * one revision, and one that landed on an entry already there (a fold, restored like an
+ * `update`; a reading's draft that wrote nothing) never deletes it; for `relation`, deletes the
+ * claim it wrote. Always flips the proposal back to `pending` with its decision cleared, so it
+ * re-enters the queue exactly where it left it. */
 export async function undoAcceptedProposal(
 	db: Db,
 	input: UndoAcceptedProposalInput
@@ -1644,21 +1695,22 @@ export async function undoAcceptedProposal(
 		if (existing.outcome !== 'accepted') {
 			throw new ProposalNotAcceptedError(input.proposalId, existing.outcome);
 		}
-		// LOR-1236: an undo that deletes claims (the claim it wrote, or an entry with its claims)
-		// takes the derivation lock before the first delete.
-		if (
-			existing.kind === 'create' ||
-			existing.kind === 'draft_entity' ||
-			existing.kind === 'relation' ||
-			existing.kind === 'value_claim'
-		) {
-			await lockDerivation(tx, existing.universeId);
-		}
+		// LOR-1236: an undo moves or deletes claims (the claim it wrote, an entry with its claims,
+		// the readings of the text it puts back), so it takes the derivation lock before the first
+		// write.
+		await lockDerivation(tx, existing.universeId);
 
-		if (existing.kind === 'update') {
+		const isCreate = existing.kind === 'create' || existing.kind === 'draft_entity';
+		// An entry that was there before this accept: it is never deleted by undoing it.
+		const landedOn = isCreate ? existing.targetEntityId : null;
+		if (landedOn) await unresolveRelationEndpoints(tx, existing.id);
+
+		if (landedOn && !existing.appliedRevisionId) {
+			// The accept wrote nothing into canon.
+		} else if (existing.kind === 'update' || landedOn) {
 			if (!existing.targetEntityId || !existing.appliedRevisionId) {
 				throw new Error(
-					`accepted 'update' proposal "${existing.id}" is missing its target entity or applied revision`
+					`accepted '${existing.kind}' proposal "${existing.id}" is missing its target entity or applied revision`
 				);
 			}
 			const history = await tx
@@ -1679,7 +1731,16 @@ export async function undoAcceptedProposal(
 					updatedAt: new Date()
 				})
 				.where(eq(entity.id, existing.targetEntityId));
+			// Before the delete, which would take the claims read from the accepted revision.
+			const revived = await restoreReadings(tx, {
+				universeId: existing.universeId,
+				entityId: existing.targetEntityId,
+				revisionId: restoreTo.id,
+				body: restoreTo.body,
+				since: existing.decidedAt!
+			});
 			await tx.delete(revision).where(eq(revision.id, existing.appliedRevisionId));
+			await refreshDerivedClaims(tx, existing.universeId, { entityIds: revived });
 		} else if (existing.kind === 'create' || existing.kind === 'draft_entity') {
 			if (!existing.appliedRevisionId) {
 				throw new Error(
@@ -1703,6 +1764,12 @@ export async function undoAcceptedProposal(
 				// that stood on one of them; what the entries it joined can still derive is derived
 				// again once it is gone.
 				const neighbours = await entityNeighbourIds(tx, createdRevision.entityId);
+				// What other entries said about it is read again if it comes back (LOR-1299).
+				await forgetSentencesNaming(
+					tx,
+					createdRevision.entityId,
+					isReadingDraft(existing) ? readingDraftSource(existing) : null
+				);
 				await tx.delete(entity).where(eq(entity.id, createdRevision.entityId));
 				await refreshDerivedClaims(tx, existing.universeId, { entityIds: neighbours });
 			}
@@ -1754,7 +1821,13 @@ export async function undoAcceptedProposal(
 
 		const [updated] = await tx
 			.update(proposal)
-			.set({ outcome: 'pending', decidedAt: null, decidedBy: null, appliedRevisionId: null })
+			.set({
+				outcome: 'pending',
+				decidedAt: null,
+				decidedBy: null,
+				appliedRevisionId: null,
+				...(isCreate ? { targetEntityId: null } : {})
+			})
 			.where(eq(proposal.id, existing.id))
 			.returning();
 		if (!updated) throw new Error('undoAcceptedProposal: update returned no row');
