@@ -1,4 +1,4 @@
-import type { Handle } from '@sveltejs/kit/hooks';
+import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
 
 /**
  * This app has no auth and no per-user settings, so every request goes through two
@@ -9,8 +9,15 @@ import type { Handle } from '@sveltejs/kit/hooks';
  * `Accept-Language`, no cookie - the same reasoning that file's own doc comment gives
  * for why this page can't be negotiated the way the product app's chrome is).
  */
+import { building } from '$app/env';
+import { requireProductionOrigin } from '#lib/server/require-origin.ts';
 import { localeFromPathname } from '#lib/i18n.ts';
 import { parseThemePreference, THEME_COOKIE, themeAttribute } from '#lib/theme.ts';
+
+/** Runs as the built server starts, before it listens, so a throw here ends the process. */
+export const init: ServerInit = () => {
+	if (!building) requireProductionOrigin(process.env);
+};
 
 export const handle: Handle = async ({ event, resolve }) => {
 	const preference = parseThemePreference(event.cookies.get(THEME_COOKIE));

@@ -83,6 +83,27 @@ for name in $passed; do
 	fi
 done
 
+# LOR-1388: both apps refuse to start in production without ORIGIN. release.sh refuses a
+# secrets file that lacks it, and each stack's template and compose file have to carry it.
+# shellcheck source=scripts/deploy/lib.sh
+. "$here/lib.sh"
+secrets="$(mktemp)"
+trap 'rm -f "$secrets"' EXIT
+for content in '' 'ORIGIN=' 'ORIGIN=""' $'ORIGIN=https://canonry.test\nORIGIN='; do
+	printf '%s\n' "$content" >"$secrets"
+	if (validate_origin "$secrets") 2>/dev/null; then
+		printf 'FAIL validate_origin accepted a secrets file holding %q\n' "$content"
+		fail=1
+	fi
+done
+for dir in "$repo_root/docker/deploy" "$repo_root/apps/landing/docker/deploy"; do
+	if ! (validate_origin "$dir/secrets.env.example") ||
+		! grep -qE '^[[:space:]]+ORIGIN: \$\{ORIGIN\}$' "$dir/compose.deploy.yml"; then
+		printf 'FAIL %s does not carry ORIGIN from its secrets template to the container\n' "$dir"
+		fail=1
+	fi
+done
+
 if [ "$fail" -ne 0 ]; then
 	printf '\nThe deployed environment does not carry everything .env.example promises.\n' >&2
 	exit 1
