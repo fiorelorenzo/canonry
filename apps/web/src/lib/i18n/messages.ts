@@ -144,6 +144,8 @@ export interface Messages {
 	shell: {
 		/** The visually-hidden "skip to content" link every page starts with. */
 		skipToContent: string;
+		/** The loader's status text while the next page is being fetched. */
+		routeLoading: string;
 		signedInAs: (name: string) => string;
 		notSignedIn: string;
 		signIn: string;

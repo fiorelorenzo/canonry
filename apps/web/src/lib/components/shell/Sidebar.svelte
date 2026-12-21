@@ -138,9 +138,9 @@
 	aria-label={mode === 'universe' ? t.sidebar.navAriaLabel : shellT.sidebar.accountNavAriaLabel}
 >
 	<div class="border-b border-line p-3">
-		<div class="mb-2 flex items-center gap-1.5 text-ink">
-			<Mark size={14} />
-			<span class="text-meta font-semibold tracking-wide text-ink-2">Canonry</span>
+		<div class="mb-2 flex items-center gap-2 text-ink">
+			<Mark size={21} />
+			<span class="font-display text-title font-semibold">Canonry</span>
 		</div>
 
 		<UniverseSwitcher {current} {universes} {locale} />

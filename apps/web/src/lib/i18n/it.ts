@@ -39,6 +39,7 @@ export const it: Messages = {
 	},
 	shell: {
 		skipToContent: 'Vai al contenuto',
+		routeLoading: 'Carico la pagina',
 		signedInAs: (name) => `Accesso effettuato come ${name}`,
 		notSignedIn: 'Nessun accesso effettuato',
 		signIn: 'Accedi',
