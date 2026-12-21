@@ -118,7 +118,7 @@ export FAKE_DOCKER_LOG="$docker_log"
 stack_base="$work/base"
 mkdir -p "$stack_base/shared"
 export FAKE_BASE="$stack_base"
-printf 'DATABASE_URL=postgres://canonry:canonry@localhost:5432/canonry\n' >"$stack_base/shared/secrets.env"
+printf 'DATABASE_URL=postgres://canonry:canonry@localhost:5432/canonry\nORIGIN=https://canonry.test\n' >"$stack_base/shared/secrets.env"
 
 compose_src="$work/compose.yml"
 printf 'services: {}\n' >"$compose_src"

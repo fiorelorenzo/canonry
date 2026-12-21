@@ -63,6 +63,20 @@ docker build -f docker/Dockerfile \
 # MAIL_FROM are throwaway values that never send anything (no route exercised below sends a
 # mail): they are here so the /healthz check below can see the image report a configured mail
 # transport, which is what the prodbox health gate refuses a release for (#277).
+# LOR-1388: the same image without ORIGIN has to exit non-zero and say why. `timeout` is what
+# ends the check if it serves instead.
+echo "booting without ORIGIN"
+if refused=$(timeout 60 docker run --rm --name "$CONTAINER_NAME-no-origin" --network host \
+	-e DATABASE_URL="postgres://$PGUSER:$PGPASSWORD@$PGHOST:$PGPORT/$PGDATABASE" \
+	-e BETTER_AUTH_SECRET=ci-boot-check-secret-not-used-for-anything \
+	-e PORT="$WEB_PORT" \
+	canonry-web:ci 2>&1) || ! grep -q 'ORIGIN is not set' <<<"$refused"; then
+	docker rm -f "$CONTAINER_NAME-no-origin" >/dev/null 2>&1 || true
+	echo "::error::a production container without ORIGIN did not refuse to start"
+	printf '%s\n' "$refused"
+	exit 1
+fi
+
 docker run -d --name "$CONTAINER_NAME" \
 	--network host \
 	-e DATABASE_URL="postgres://$PGUSER:$PGPASSWORD@$PGHOST:$PGPORT/$PGDATABASE" \
