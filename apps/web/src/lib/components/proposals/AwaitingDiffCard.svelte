@@ -13,6 +13,7 @@
 	import { resolve } from '$app/paths';
 	import { messages, numberFormat, type Locale } from '#lib/i18n/index.ts';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
+	import { ProposalFrame } from '#lib/components/ui/proposal-frame/index.ts';
 
 	let {
 		candidate,
@@ -48,8 +49,8 @@
 	let creditsFormat = $derived(numberFormat(locale, { maximumFractionDigits: 4 }));
 </script>
 
-<div class="border-t border-line pt-4" data-proposal-id={candidate.id}>
-	<p class="mb-2 font-mono text-meta text-ink-2 uppercase">{t.review.awaitingDiff.kicker}</p>
+<ProposalFrame decided={false} data-proposal-id={candidate.id}>
+	<p class="mb-2 text-meta font-semibold text-ink-2">{t.review.awaitingDiff.kicker}</p>
 	<svelte:element this={`h${headingLevel}`} class="font-serif text-title text-ink">
 		{t.review.awaitingDiff.body(title)}
 	</svelte:element>
@@ -75,4 +76,4 @@
 			</InlineLink>
 		{/if}
 	</p>
-</div>
+</ProposalFrame>

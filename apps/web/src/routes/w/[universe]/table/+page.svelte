@@ -12,6 +12,7 @@
 	 * them. E3 = C's two-tier dock is rejected outright: every action here fires in the
 	 * one tap that starts it, never a second tap through an overflow first.
 	 */
+	import { Toast } from '#lib/components/ui/toast/index.ts';
 	import { untrack } from 'svelte';
 	import { refreshAll } from '$app/navigation';
 	import AmbientPlayer from '#lib/components/audio/AmbientPlayer.svelte';
@@ -342,12 +343,7 @@
 		{/if}
 
 		{#if toast}
-			<div
-				class="animate-in rounded-md border border-line-2 bg-panel-2 px-3 py-2 text-body text-ink-2 duration-change ease-arrive fade-in-0 slide-in-from-top-1"
-				role="status"
-			>
-				{toast}
-			</div>
+			<Toast>{toast}</Toast>
 		{/if}
 
 		{#if showDeclareForm}

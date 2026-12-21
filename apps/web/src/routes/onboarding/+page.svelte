@@ -9,6 +9,7 @@
 	 * this is the shell's first screen, not a settings-adjacent form - no chrome of its
 	 * own, Shell's root layout frames it.
 	 */
+	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import { enhance } from '$app/forms';
 	import { messages } from '#lib/i18n/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -38,7 +39,7 @@
 <Page width="working" title={t.heading} description={t.description}>
 	<div class="flex flex-col gap-6">
 		{#if form?.error}
-			<p class="rounded-md bg-danger-bg px-3 py-2 text-body text-danger">{form.error}</p>
+			<Notice tone="danger">{form.error}</Notice>
 		{/if}
 
 		<form

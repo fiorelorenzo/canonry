@@ -14,6 +14,7 @@
 	 * so the newly-mounted queue always starts from real, current database state rather
 	 * than whatever was true when this page first loaded.
 	 */
+	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import { refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { messages } from '#lib/i18n/index.ts';
@@ -158,9 +159,9 @@
 			</div>
 		{:else if issueNote}
 			{#if data.job.status === 'failed'}
-				<p class="mb-4 rounded-md bg-danger-bg px-4 py-3 text-body text-danger">
+				<Notice tone="danger" class="mb-4">
 					{issueNote}
-				</p>
+				</Notice>
 			{:else}
 				<p class="mb-4 rounded-md border border-line bg-panel-2 px-4 py-3 text-body text-muted">
 					{issueNote}

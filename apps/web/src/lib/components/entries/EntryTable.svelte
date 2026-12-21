@@ -236,7 +236,7 @@
 					</td>
 
 					<td class="w-32 px-2 py-2 align-middle sm:w-auto sm:px-3">
-						<Badge variant="secondary" class="font-mono uppercase">
+						<Badge>
 							{kinds().label(row.type, filtersT.typeLabel)}
 						</Badge>
 					</td>

@@ -137,12 +137,11 @@
 											type="submit"
 											variant="secondary"
 											size="sm"
-											disabled={dismissing[claim.claimId]}
+											busy={dismissing[claim.claimId]}
+											busyLabel={t.entry.audit.readingWrongWorking}
 											title={t.entry.audit.readingWrongHint}
 										>
-											{dismissing[claim.claimId]
-												? t.entry.audit.readingWrongWorking
-												: t.entry.audit.readingWrong}
+											{t.entry.audit.readingWrong}
 										</Button>
 									</form>
 									{#if refusals[claim.claimId]}
@@ -171,8 +170,14 @@
 							}}
 						>
 							<input type="hidden" name="proposalId" value={flag.id} />
-							<Button type="submit" variant="secondary" size="sm" disabled={dismissing[flag.id]}>
-								{dismissing[flag.id] ? t.entry.audit.dismissing : t.entry.audit.dismiss}
+							<Button
+								type="submit"
+								variant="secondary"
+								size="sm"
+								busy={dismissing[flag.id]}
+								busyLabel={t.entry.audit.dismissing}
+							>
+								{t.entry.audit.dismiss}
 							</Button>
 						</form>
 						<span class="text-ink-2">{t.entry.audit.openEntries}</span>
@@ -219,8 +224,14 @@
 							}}
 						>
 							<input type="hidden" name="proposalId" value={flag.id} />
-							<Button type="submit" variant="secondary" size="sm" disabled={dismissing[flag.id]}>
-								{dismissing[flag.id] ? t.entry.audit.dismissing : t.entry.audit.dismiss}
+							<Button
+								type="submit"
+								variant="secondary"
+								size="sm"
+								busy={dismissing[flag.id]}
+								busyLabel={t.entry.audit.dismissing}
+							>
+								{t.entry.audit.dismiss}
 							</Button>
 						</form>
 						<span class="text-ink-2">{t.entry.audit.openBoth}</span>

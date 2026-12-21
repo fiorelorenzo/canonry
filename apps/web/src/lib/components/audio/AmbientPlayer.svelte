@@ -251,8 +251,8 @@
 		<p class="text-meta text-muted">
 			{t.layerSummary(pack?.layerCount ?? 0, pack?.stale ?? false)}
 		</p>
-		<Button type="button" class="mt-2" onclick={start} disabled={loading}>
-			{loading ? t.starting : t.play}
+		<Button type="button" class="mt-2" onclick={start} busy={loading} busyLabel={t.starting}>
+			{t.play}
 		</Button>
 	{:else}
 		{#if contextState === 'suspended'}

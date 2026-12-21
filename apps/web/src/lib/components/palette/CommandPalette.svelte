@@ -302,7 +302,7 @@
 						{t.akaHint(aliasLabel({ text: hit.matchedAlias, language: hit.matchedAliasLanguage }))}
 					</span>
 				{/if}
-				<Badge variant="secondary" class="ml-auto shrink-0 font-mono uppercase">
+				<Badge class="ml-auto shrink-0">
 					{kinds().label(hit.type, messages(locale).universe.index.filters.typeLabel)}
 				</Badge>
 			</Command.LinkItem>

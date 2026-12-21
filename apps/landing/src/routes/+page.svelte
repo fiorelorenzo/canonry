@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { PRIMARY_BUTTON } from '#lib/button.ts';
 	import { resolve } from '$app/paths';
 	import PropagationDemo from '#lib/components/PropagationDemo.svelte';
 	import { APP_SAMPLE_WORLD_URL, APP_SIGN_UP_URL } from '#lib/app.ts';
@@ -88,11 +89,7 @@
 				</InlineLink>
 			</p>
 		</div>
-		<a
-			href={APP_SIGN_UP_URL}
-			rel="external"
-			class="shrink-0 rounded-md bg-primary px-4 py-2 text-body font-medium text-primary-foreground hover:bg-primary-hover"
-		>
+		<a href={APP_SIGN_UP_URL} rel="external" class="{PRIMARY_BUTTON} shrink-0">
 			Create your account
 		</a>
 	</section>

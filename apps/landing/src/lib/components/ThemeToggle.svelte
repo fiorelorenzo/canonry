@@ -17,6 +17,7 @@
 	 * as every other piece of chrome on this site.
 	 */
 	import { page } from '$app/state';
+	import { SMALL_OUTLINE_BUTTON } from '#lib/button.ts';
 	import { localeFromPathname, type Locale } from '#lib/i18n.ts';
 
 	let locale = $derived(localeFromPathname(page.url.pathname));
@@ -25,17 +26,20 @@
 		en: { light: 'Light mode', dark: 'Dark mode' },
 		it: { light: 'Modalità chiara', dark: 'Modalità scura' }
 	};
-
-	const BUTTON =
-		'rounded-md border border-line-2 px-3 py-1.5 text-meta text-ink-2 hover:bg-panel-2';
 </script>
 
 <form method="POST" action="/theme">
 	<input type="hidden" name="redirectTo" value={page.url.pathname} />
-	<button type="submit" name="theme" value="dark" class="{BUTTON} dark:hidden">
-		{LABEL[locale].dark}
-	</button>
-	<button type="submit" name="theme" value="light" class="{BUTTON} hidden dark:inline-block">
-		{LABEL[locale].light}
-	</button>
+	<!-- The wrappers say which one shows: the button class sets its own `display`,
+	     which a `hidden` beside it would lose to. -->
+	<span class="contents dark:hidden">
+		<button type="submit" name="theme" value="dark" class="{SMALL_OUTLINE_BUTTON} text-meta">
+			{LABEL[locale].dark}
+		</button>
+	</span>
+	<span class="hidden dark:contents">
+		<button type="submit" name="theme" value="light" class="{SMALL_OUTLINE_BUTTON} text-meta">
+			{LABEL[locale].light}
+		</button>
+	</span>
 </form>

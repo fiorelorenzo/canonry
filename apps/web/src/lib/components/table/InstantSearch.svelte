@@ -90,7 +90,7 @@
 			{#if loading}
 				<span>{t.searching}</span>
 			{:else if lane}
-				<Badge variant="secondary" class="font-mono">
+				<Badge>
 					{t.laneStatus(lane === 'instant' ? t.instantLane : t.fastLane, elapsedMs ?? 0)}
 				</Badge>
 			{/if}

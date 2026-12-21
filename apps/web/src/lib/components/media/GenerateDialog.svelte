@@ -132,7 +132,7 @@
 				</p>
 			{:else}
 				<div
-					class="mt-3 flex items-center gap-2 rounded-full border border-dashed border-line-2 bg-panel-2 px-3 py-1.5 text-meta text-ink-2"
+					class="mt-3 flex items-center gap-2 rounded-full bg-panel-2 px-3 py-1.5 text-meta text-ink-2"
 				>
 					<span class="flex-1">
 						{t.entry.media.styleLabel(styleModifier)}

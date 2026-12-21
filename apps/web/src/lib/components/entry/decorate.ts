@@ -39,9 +39,7 @@ function decorateInline(text: string, targets: MentionTarget[]): string {
 		} else if (mention) {
 			const name = mention.slice(2, -2).trim();
 			const resolved = resolveMentionName(name, targets);
-			const cls = resolved
-				? 'text-ink line-name'
-				: 'text-danger border-b border-dashed border-line-2';
+			const cls = resolved ? 'text-ink line-name' : 'mention-unresolved';
 			out += `<span class="${cls}">${escapeHtml(mention)}</span>`;
 		} else if (image) {
 			// Same treatment as a link (below): image markdown is still just a link's
