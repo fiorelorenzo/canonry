@@ -152,7 +152,7 @@ export interface ArchiveLimits {
  * render-path caps reuse `media-store.ts`'s own stored-image limits exactly - a page
  * rendered out of a PDF and an image stored from an export are the same failure mode. */
 export const DEFAULT_ARCHIVE_LIMITS: ArchiveLimits = {
-	maxArchiveBytes: 200 * 1024 * 1024,
+	maxArchiveBytes: 100 * 1024 * 1024,
 	maxEntries: 10_000,
 	maxEntryUncompressedBytes: 200 * 1024 * 1024,
 	maxTotalUncompressedBytes: 500 * 1024 * 1024,

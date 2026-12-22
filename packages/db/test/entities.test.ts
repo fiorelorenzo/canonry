@@ -115,6 +115,21 @@ describe('saveEntityBody, setEntityLanguage, resetEntityLanguageToDetected (issu
 		return row;
 	}
 
+	it('saves over a body stored with Windows line ends from a page that read it', async () => {
+		const { owner, world, row } = await seedEntity({ body: 'One.\r\nTwo.' });
+		await saveEntityBody(db, {
+			universeId: world.id,
+			entityId: row.id,
+			entityName: row.name,
+			entityAliases: row.aliases,
+			authorUserId: owner.id,
+			body: 'One.\nTwo.\nThree.',
+			expectedBody: 'One.\nTwo.',
+			current: { language: row.language, languageSource: row.languageSource }
+		});
+		expect((await reload(row.id)).body).toBe('One.\nTwo.\nThree.');
+	});
+
 	it('detection sets the column on a real save', async () => {
 		const { owner, world, row } = await seedEntity();
 		expect(row.language).toBeNull();

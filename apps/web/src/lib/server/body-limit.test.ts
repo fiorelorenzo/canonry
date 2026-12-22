@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs';
 import type { RequestEvent } from '@sveltejs/kit';
 import { DEFAULT_ARCHIVE_LIMITS } from '@canonry/import';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { MAX_IMAGE_UPLOAD_BYTES, MAX_IMPORT_UPLOAD_BYTES } from '#lib/upload-limits.ts';
 import {
 	DEFAULT_BODY_LIMIT_BYTES,
 	MULTIPART_OVERHEAD_BYTES,
+	UPLOAD_IDLE_MS,
 	withinBodyLimit
 } from './body-limit.ts';
 
@@ -108,7 +109,7 @@ describe('withinBodyLimit (LOR-1702)', () => {
 
 	it('lets a signed-in upload through on the three upload routes', async () => {
 		for (const [routeId, search] of [
-			['/onboarding/import', '?universe=w&/upload'],
+			['/onboarding', '?universe=w&/upload'],
 			['/w/[universe]/import', '?/upload'],
 			['/w/[universe]/e/[slug]/media/upload', '']
 		]) {
@@ -126,6 +127,30 @@ describe('withinBodyLimit (LOR-1702)', () => {
 		const otherAction = post('/w/[universe]/import', streamed(MB), { search: '?/start' });
 		expect(await outcome(signedOut)).toBe(413);
 		expect(await outcome(otherAction)).toBe(413);
+	});
+
+	it('takes the first screen’s upload, a first import over 512 KB included', async () => {
+		const event = post('/onboarding', streamed(2 * MB), { search: '?/upload' });
+		expect(await outcome(event)).toEqual({ read: 2 * MB });
+	});
+
+	it('goes by the action SvelteKit runs, the first key that starts with a slash', async () => {
+		const event = post('/w/[universe]/import', streamed(MB), { search: '?/start&/upload' });
+		expect(await outcome(event)).toBe(413);
+	});
+
+	it('gives up a large body that stops arriving, and frees its place', async () => {
+		vi.useFakeTimers();
+		try {
+			const silent = new ReadableStream<Uint8Array>({ pull: () => new Promise(() => {}) });
+			const event = post('/w/[universe]/e/[slug]/media/upload', silent, { user: 'quiet' });
+			const result = outcome(event);
+			await vi.advanceTimersByTimeAsync(UPLOAD_IDLE_MS + 1);
+			expect(await result).toBe(408);
+		} finally {
+			vi.useRealTimers();
+		}
+		expect(await admitted('quiet')).toBe(true);
 	});
 
 	it('holds an image upload to its own cap', async () => {
@@ -146,7 +171,7 @@ describe('withinBodyLimit (LOR-1702)', () => {
 		expect(refusal.status).toBe(413);
 		expect(await refusal.json()).toEqual({
 			type: 'error',
-			error: { message: expect.stringContaining('200 MB') }
+			error: { message: expect.stringContaining('100 MB') }
 		});
 	});
 

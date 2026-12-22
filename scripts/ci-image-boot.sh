@@ -178,7 +178,7 @@ expect_status() {
 }
 
 large=(-F 'file=@/tmp/ci-image-boot-large')
-upload="$base/onboarding/import?universe=no-such-world&/upload"
+upload="$base/onboarding?universe=no-such-world&/upload"
 expect_status 413 "signed out, 600 KB to an ordinary route" "${large[@]}" "$base/auth/sign-in"
 expect_status 413 "signed out, 600 KB with no Content-Length" \
 	-H 'Transfer-Encoding: chunked' "${large[@]}" "$base/auth/sign-in"
@@ -190,7 +190,7 @@ expect_status 200 "signing up" -c /tmp/ci-image-boot-cookies -H 'content-type: a
 signed_in=(-b /tmp/ci-image-boot-cookies)
 expect_status 413 "signed in, 600 KB to an ordinary route" \
 	"${signed_in[@]}" "${large[@]}" "$base/settings/account"
-# The action reads the form before it looks the world up, so a 404 means all 600 KB arrived.
+# Refused by size it would answer 413: a 404 means the guard let 600 KB through to the action.
 expect_status 404 "signed in, 600 KB to an upload route" "${signed_in[@]}" "${large[@]}" "$upload"
 
 # A route can answer 500 from a caught error, and it can also log an uncaught rejection while

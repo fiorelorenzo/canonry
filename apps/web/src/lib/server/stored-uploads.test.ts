@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, rm, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -44,7 +44,7 @@ afterAll(async () => {
 async function stored(ageDays: number, ...jobs: Array<[ImportJobStatus, number | null]>) {
 	const id = randomUUID();
 	const when = new Date(Date.now() - ageDays * DAY_MS);
-	for (const suffix of ['upload', 'name']) {
+	for (const suffix of ['upload', 'name', 'owner']) {
 		const file = path.join(env.IMPORT_ROOT, `${id}.${suffix}`);
 		await writeFile(file, 'x');
 		await utimes(file, when, when);
@@ -88,9 +88,18 @@ describe('sweepStoredUploads (LOR-1702)', () => {
 		];
 		await writeFile(path.join(env.IMPORT_ROOT, 'notes.txt'), 'not an upload');
 
-		expect(await sweepStoredUploads(db)).toBe(gone.length * 2);
+		expect(await sweepStoredUploads(db)).toBe(gone.length * 3);
 
 		expect(await idsOnDisk()).toEqual(new Set([...kept, 'notes']));
+	});
+
+	it('goes on past a file that vanished after the listing', async () => {
+		// A link to nothing is listed and cannot be looked at, as a file just removed.
+		await symlink('/nowhere', path.join(env.IMPORT_ROOT, `${randomUUID()}.upload`));
+		const old = await stored(30);
+
+		expect(await sweepStoredUploads(db)).toBe(3);
+		expect(await idsOnDisk()).not.toContain(old);
 	});
 
 	it('does nothing before the first upload has created the folder', async () => {

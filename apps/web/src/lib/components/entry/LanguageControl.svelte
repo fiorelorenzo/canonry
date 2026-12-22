@@ -120,7 +120,7 @@
 	}}
 >
 	<div class="flex flex-wrap items-center gap-1.5 text-meta text-ink-2">
-		<span id={labelId} class="font-mono text-meta tracking-wide text-muted uppercase">
+		<span id={labelId} class="text-muted">
 			{t.entry.language.label}
 		</span>
 		<div data-js-only>

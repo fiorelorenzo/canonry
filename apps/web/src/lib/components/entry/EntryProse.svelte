@@ -38,8 +38,16 @@
 
 	let html = $derived(
 		highlightSpan
-			? renderMarkdownWithHighlight(body, universeSlug, mentionTargets, highlightSpan, surface)
-			: renderMarkdown(body, universeSlug, mentionTargets, surface)
+			? renderMarkdownWithHighlight(
+					body,
+					universeSlug,
+					mentionTargets,
+					highlightSpan,
+					surface,
+					null,
+					locale
+				)
+			: renderMarkdown(body, universeSlug, mentionTargets, surface, null, locale)
 	);
 
 	// The mention preview's positioning context (#364), which is why the wrapper below is

@@ -8,9 +8,11 @@ export const RAIL_COOKIE = 'canonry_rail';
 
 export type RailChoice = 'open' | 'closed';
 
-/** The routes that want the width: writing, and playing on a tablet. */
+/** The routes that want the width: writing, and playing on a tablet. An entry is read and written
+ * on one page (RD9), so its rail starts closed in both states and starting to write never moves
+ * the text. */
 const CLOSED_FIRST: ReadonlySet<string> = new Set([
-	'/w/[universe]/e/[slug]/edit',
+	'/w/[universe]/e/[slug]',
 	'/w/[universe]/works/[work]/[node]',
 	'/w/[universe]/table'
 ]);

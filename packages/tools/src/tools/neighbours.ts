@@ -1,4 +1,4 @@
-import { and, inArray, isNotNull, or } from '@canonry/db';
+import { and, entriesNotReadYet, inArray, isNotNull, or } from '@canonry/db';
 import { claim, relationType } from '@canonry/db/schema';
 import { z } from 'zod';
 import { collectClaims } from '../queries/claims.js';
@@ -14,6 +14,7 @@ import {
 	type EntryRef,
 	type Predicate
 } from '../schemas.js';
+import { audienceOf } from '../context.js';
 import { defineTool, ToolError } from '../tool.js';
 
 const MAX_HOPS = 3;
@@ -94,7 +95,14 @@ export const neighbours = defineTool({
 	}),
 	outputSchema: z.object({
 		root: EntryRefSchema,
-		nodes: z.array(z.object({ entry: EntryRefSchema, distance: z.number().int().min(1) })),
+		nodes: z.array(
+			z.object({
+				entry: EntryRefSchema,
+				distance: z.number().int().min(1),
+				/** LOR-1303, for the GM: its own text is not all read into claims yet. */
+				notReadYet: z.boolean().optional()
+			})
+		),
 		edges: z.array(Edge),
 		hasMore: z.boolean()
 	}),
@@ -168,9 +176,18 @@ export const neighbours = defineTool({
 			frontier = next;
 		}
 
+		const waiting =
+			audienceOf(ctx.caller) === 'gm'
+				? await entriesNotReadYet(
+						ctx.db,
+						nodes.map((node) => node.entry.id)
+					)
+				: new Set<string>();
 		return {
 			root: entryRef(root),
-			nodes,
+			nodes: nodes.map((node) =>
+				waiting.has(node.entry.id) ? { ...node, notReadYet: true } : node
+			),
 			edges: [...edges.values()].map((edge) => ({
 				...edge,
 				derived: edge.claims.every((c) => c.evidence.sourceKind === 'derived')

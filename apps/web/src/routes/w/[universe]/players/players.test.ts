@@ -465,6 +465,41 @@ describe('/w/[universe]/players (issue R11, round thirteen)', () => {
 		expect(await older()).toEqual([]);
 	});
 
+	it('keeps an entry to the GM and allows it again, for those who may write (LOR-1679)', async () => {
+		const [seen] = await db
+			.select({ id: entity.id, visibility: entity.visibility })
+			.from(revelation)
+			.innerJoin(universe, eq(universe.id, revelation.universeId))
+			.innerJoin(entity, eq(entity.id, revelation.entityId))
+			.where(and(eq(universe.slug, universeSlug), eq(revelation.kind, 'entity')))
+			.limit(1);
+		const post = async (userId: string, visibility: string) => {
+			const form = new FormData();
+			form.set('entityId', seen!.id);
+			form.set('visibility', visibility);
+			return actions.setVisibility!({
+				params: { universe: universeSlug },
+				locals: { user: { id: userId }, locale: 'en' },
+				request: new Request('http://test.invalid', { method: 'POST', body: form })
+			} as unknown as Parameters<NonNullable<typeof actions.setVisibility>>[0]);
+		};
+		const stored = async () =>
+			(
+				await db
+					.select({ visibility: entity.visibility })
+					.from(entity)
+					.where(eq(entity.id, seen!.id))
+			)[0]!.visibility;
+
+		expect(await statusOf(post(viewerId, 'gm_only') as Promise<unknown>)).toBe(403);
+		expect(await post(ownerId, 'everyone')).toMatchObject({ status: 400 });
+		expect(await stored()).toBe('revealable');
+		expect(await post(ownerId, 'gm_only')).toEqual({ visibility: 'gm_only' });
+		expect(await stored()).toBe('gm_only');
+		await post(ownerId, 'revealable');
+		expect(await stored()).toBe('revealable');
+	});
+
 	it('refuses a non-member the same 404 as any other /w/ route', async () => {
 		expect(await statusOf(loadAs(outsiderId))).toBe(404);
 	});

@@ -110,6 +110,8 @@ import {
 	recentCanonSaveJobRows,
 	scheduleCanonSaveJobRow,
 	scheduleEntityIndexJobRow,
+	scheduleReadingPassRows,
+	type ReadingPassInput,
 	statusesFor,
 	type CanonSaveJobRow
 } from './store.js';
@@ -149,6 +151,7 @@ export type {
 } from './store.js';
 
 export type { UniverseIndexBackfillRow } from './backfill-store.js';
+export type { ReadingPassInput };
 
 interface EngineRunInput {
 	db: Db;
@@ -544,6 +547,9 @@ export interface CanonSaveJobQueue {
 	 * accept and the entries list's "New entry" call, neither of which may run propagation or
 	 * audit - see `EntityIndexJobInput` on why the shape rather than a flag is the guard. */
 	scheduleIndexOnly(input: EntityIndexJobInput): void;
+	/** LOR-1303: queues the reading of every entry that waits, staggered like a backfill and
+	 * claimed after every other due job. What switching generation on calls. */
+	scheduleReadingPass(input: ReadingPassInput): void;
 	/**
 	 * Issue #709: runs the backfill sweep once, now, and answers which universes it enqueued.
 	 *
@@ -649,6 +655,16 @@ export function createCanonSaveJobQueue(options: CanonSaveJobQueueOptions): Cano
 			// answer in the default language.
 			locale: toLocale(row.locale) ?? DEFAULT_LOCALE
 		};
+		// LOR-1303: a job of the reading pass reads and does nothing else.
+		if (row.readingOnly) {
+			await completeCanonSaveJob(conn, row.id, {
+				propagation: { status: 'no-change' },
+				audit: { status: 'no-change' },
+				index: { status: 'no-change' },
+				reading: await runReadingEngine(input)
+			});
+			return;
+		}
 		const [propagation, audit, index, reading] = await Promise.all([
 			runPropagationEngine(input),
 			runAuditEngine(input),
@@ -1081,6 +1097,29 @@ export function createCanonSaveJobQueue(options: CanonSaveJobQueueOptions): Cano
 				input.entityId
 			);
 		},
+		scheduleReadingPass(input) {
+			const settled = scheduleReadingPassRows(conn, input, {
+				batch: DEFAULT_BACKFILL_SCHEDULE_BATCH,
+				staggerMs: backfillStaggerMs
+			})
+				.then((ids) => {
+					for (const id of ids) tracked.add(id);
+				})
+				.catch((err) => {
+					console.error(
+						JSON.stringify({
+							event: 'canon_save_reading_pass_schedule_failed',
+							universeId: input.universeId,
+							entries: input.entries.length,
+							message: err instanceof Error ? err.message : String(err)
+						})
+					);
+				});
+			pendingSchedules.add(settled);
+			void settled.finally(() => {
+				pendingSchedules.delete(settled);
+			});
+		},
 		sweepIndexBackfills,
 		async waitForBackfillIdle(universeId, timeoutMs = 10_000) {
 			const start = Date.now();
@@ -1198,6 +1237,12 @@ export function scheduleCanonSaveJob(input: CanonSaveJobInput): void {
  */
 export function scheduleEntityIndexJob(input: EntityIndexJobInput): void {
 	getProductionQueue().scheduleIndexOnly(input);
+}
+
+/** LOR-1303: the reading pass of `CanonSaveJobQueue.scheduleReadingPass`, on this process's
+ * queue. */
+export function scheduleReadingPass(input: ReadingPassInput): void {
+	getProductionQueue().scheduleReadingPass(input);
 }
 
 /**

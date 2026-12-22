@@ -1,6 +1,6 @@
 /**
  * Where an uploaded import sits on disk, and when it goes (LOR-1702). `storeUpload` writes
- * `<id>.upload` and `<id>.name` here; a job points at the first, and nothing else does.
+ * `<id>.upload`, `<id>.name` and `<id>.owner` here; a job points at the first, and nothing else does.
  */
 import { readdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
@@ -21,7 +21,7 @@ export const UNCLAIMED_UPLOAD_KEPT_MS = DAY_MS;
 export const ENDED_JOB_UPLOAD_KEPT_MS = 7 * DAY_MS;
 
 const STORED_FILE =
-	/^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.(upload|name)$/;
+	/^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.(upload|name|owner)$/;
 
 /** Deletes the stored uploads no job needs any more, and answers how many files went. */
 export async function sweepStoredUploads(db: Db): Promise<number> {
@@ -47,8 +47,12 @@ export async function sweepStoredUploads(db: Db): Promise<number> {
 	for (const { name, id } of stored) {
 		if (inUse.has(id)) continue;
 		const file = path.join(root, name);
-		const age = now - (await stat(file)).mtimeMs;
-		if (age < UNCLAIMED_UPLOAD_KEPT_MS) continue;
+		// Gone since the listing, to another sweep or a deleted world: nothing to do with it.
+		const found = await stat(file).catch((err: NodeJS.ErrnoException) => {
+			if (err.code === 'ENOENT') return null;
+			throw err;
+		});
+		if (!found || now - found.mtimeMs < UNCLAIMED_UPLOAD_KEPT_MS) continue;
 		await rm(file, { force: true });
 		deleted += 1;
 	}

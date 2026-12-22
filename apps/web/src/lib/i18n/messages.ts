@@ -1,4 +1,5 @@
 import type { OutcomeNoteOffenderReason, UnreadableUploadFormat } from '@canonry/import';
+import type { UniverseKind } from '@canonry/db/schema';
 
 /** `detectSource`'s (`#lib/server/onboarding.ts`) per-request detection detail, issue
  * #263: composed server-side but never stored, so it travels as data rather than as an
@@ -281,9 +282,6 @@ export interface Messages {
 			sendLabel: string;
 			/** #416, S11: dialog placement only now - the docked composer's Enter and
 			 * send control do this job without a row to click. */
-			askHeading: string;
-			askAction: (question: string) => string;
-			askHint: string;
 			entriesHeading: string;
 			noEntryMatches: (query: string) => string;
 			loadingMessage: string;
@@ -296,6 +294,13 @@ export interface Messages {
 			footerMove: string;
 			footerOpen: string;
 			footerClose: string;
+			/** The group for what the typed words can do, and its two rows, each followed by them. */
+			typedHeading: string;
+			createEntry: string;
+			askAbout: string;
+			askQuestion: string;
+			goHeading: string;
+			close: string;
 		};
 
 		/** Issue #285 (decision O3), amended by decisions R5 and R6 (round thirteen, #381):
@@ -557,17 +562,23 @@ export interface Messages {
 	};
 
 	auth: {
+		/** What an account form says under a field. */
+		fields: {
+			emailRequired: string;
+			emailInvalid: string;
+			passwordRequired: string;
+			nameRequired: string;
+			passwordRule: (min: number) => string;
+			passwordMissing: (count: number) => string;
+			passwordMet: (min: number) => string;
+			passwordTooShort: (min: number) => string;
+			passwordTooLong: (max: number) => string;
+		};
 		signIn: {
 			title: string;
 			subtitle: string;
 			emailLabel: string;
 			passwordLabel: string;
-			/** #262: both fields empty or missing, which the browser's own `required` catches
-			 * client-side and the form action has to catch again server-side. */
-			credentialsRequired: string;
-			/** #262: the fallback when Better Auth rejected the sign-in without a message of
-			 * its own. Better Auth's message is request-time text from a library and is shown
-			 * as-is when there is one. */
 			signInFailed: string;
 			submit: string;
 			submitting: string;
@@ -575,6 +586,7 @@ export interface Messages {
 			signUpLink: string;
 			orDivider: string;
 			continueWith: (provider: string) => string;
+			providerFailed: (provider: string) => string;
 			forgotPasswordLink: string;
 		};
 		signUp: {
@@ -583,28 +595,23 @@ export interface Messages {
 			nameLabel: string;
 			emailLabel: string;
 			passwordLabel: string;
-			/** #262: same pair as `signIn`'s, on the form that creates the account. */
-			fieldsRequired: string;
+			emailTaken: string;
 			signUpFailed: string;
 			submit: string;
 			submitting: string;
 			haveAccount: string;
 			signInLink: string;
-			orDivider: string;
-			continueWith: (provider: string) => string;
 		};
-		/** #151: the request-a-reset screen linked from `signIn.forgotPasswordLink`, and the
-		 * screen the mail's link lands on. Both follow the same reading room shell as
-		 * sign-in/sign-up (I2, #139) rather than inventing a second visual language for two
-		 * screens that exist only because a password was forgotten. */
 		forgotPassword: {
 			title: string;
 			subtitle: string;
 			emailLabel: string;
-			emailRequired: string;
 			submit: string;
 			submitting: string;
+			sentTitle: string;
 			success: string;
+			notArriving: string;
+			askAgain: string;
 			sendFailed: string;
 			backToSignIn: string;
 		};
@@ -613,88 +620,54 @@ export interface Messages {
 			subtitle: string;
 			newPasswordLabel: string;
 			confirmPasswordLabel: string;
-			/** #262: the form action's own check, for a POST that arrived with an empty field
-			 * whatever the browser thought. */
-			passwordRequired: string;
+			confirmRequired: string;
 			submit: string;
 			submitting: string;
 			passwordMismatch: string;
+			failed: string;
+			expiredTitle: string;
 			invalidToken: string;
 			requestNewLink: string;
+			doneTitle: string;
 			success: string;
 			signInLink: string;
 		};
-		/** Issue #154: where Better Auth's `/delete-user/callback` redirects after the
-		 * emailed link actually deletes the account - the account no longer exists by
-		 * the time this page renders, so it carries no form and no session check. */
-		accountDeleted: {
-			title: string;
-			subtitle: string;
-			body: string;
-			homeLink: string;
-		};
-		/** LOR-1246: the consent page an MCP client's authorization request lands on after
-		 * sign-in (`/auth/consent`). Same reading room shell as the pages around it. What the
-		 * GM is asked is who is asking (as a claim, never a verification), what they may do
-		 * (the three scopes), and which universes they reach; guardrail 5's disclosure, that
-		 * what an assistant reads goes to its provider, is on the page. */
+		signOut: { title: string; heading: string; body: string };
+		accountDeleted: { title: string; body: string; homeLink: string };
 		consent: {
 			title: string;
 			subtitle: string;
 			asks: (clientName: string) => string;
-			/** What the client's own name is worth: the host of its metadata document is the
-			 * one part of its identity the client could not choose freely. */
 			claim: (host: string) => string;
 			redirectNote: (target: string) => string;
 			scopesLegend: string;
-			scopes: { 'canon:read': string; 'canon:propose': string; 'session:submit': string };
+			scopes: Record<
+				'canon:read' | 'canon:propose' | 'session:submit',
+				{ title: string; detail: string }
+			>;
 			universesLegend: string;
 			universesHint: string;
 			noUniverses: string;
+			cannotHeading: string;
+			cannot: readonly string[];
 			disclosure: string;
 			privacyLink: string;
 			allow: string;
 			deny: string;
-			/** Shown in place of the form when the request cannot be approved. */
-			problems: {
-				expired: string;
-				notMcp: string;
-				noScopes: string;
-			};
-			/** A choice the form action refused. */
-			errors: {
-				noUniverse: string;
-				noScope: string;
-				scopeNotAsked: string;
-				notYours: string;
-			};
+			expiredTitle: string;
+			nothingTitle: string;
+			problems: { expired: string; notMcp: string; noScopes: string };
+			errors: { noUniverse: string; noScope: string; scopeNotAsked: string; notYours: string };
 		};
-		/** The compact switcher on the sign-in/sign-up pages (there is no account yet to
-		 * hold a preference, so it sets the cookie instead - SPEC.md §17). Lives in the
-		 * footer rule on both pages (I2, #139), not the top right. */
-		languageSwitcher: {
+		languageSwitcher: { label: string };
+		footer: { whatCanonryIs: string; docs: string; privacy: string };
+		/** The picture beside the account forms on a wide screen. */
+		picture: {
 			label: string;
-		};
-		/** The auth pages' own footer rule (I2, #139): everything secondary that used to
-		 * compete with the wordmark - the language switcher plus these three links. */
-		footer: {
-			whatCanonryIs: string;
-			docs: string;
-			privacy: string;
-		};
-		/** Sign-up's right pane (I2 = B, #139): the product's one trick drawn static on the
-		 * sample world (docs/ux/SAMPLE-WORLD.md) - a changed sentence and the proposal it
-		 * produced, marked as waiting. No accept control, guardrail 1 and 7 both apply to
-		 * every word here since it is marketing copy that happens to live inside the app. */
-		argument: {
-			intro: string;
-			aldricSentence: string;
-			watchLeadPrefix: string;
-			watchBefore: string;
-			watchAfter: string;
-			waitingBadge: string;
-			evidence: string;
-			disclaimer: string;
+			canonCaption: string;
+			assistantCaption: string;
+			inCanon: string;
+			proposed: string;
 		};
 	};
 
@@ -731,6 +704,7 @@ export interface Messages {
 	 * file guessing the whole surface. */
 	players: {
 		wikiLabel: string;
+		backToDiary: string;
 		notDiscovered: string;
 		revealed: string;
 		indexTitle: string;
@@ -757,15 +731,14 @@ export interface Messages {
 	 * from the visitor's own browser rather than from the account behind it (`resolveLocale`,
 	 * hooks.server.ts, same exception `/p/` already carries).
 	 *
-	 * Five keys, because a profile shows the display name, the handle and the published
+	 * Four keys, because a profile shows the display name, the handle and the published
 	 * worlds and nothing else: the name and the world names are canon, never touched by this
-	 * catalogue, and the handle is a URL segment rather than prose. What is left is the label
-	 * on the surface, the heading over the list, one meta line per world, and the two
+	 * catalogue, and the handle is a URL segment rather than prose. What is left is the
+	 * heading over the list, one meta line per world, and the two
 	 * sentences a profile with nothing published needs - which at launch is most of them, and
 	 * is the state this page has to be good at rather than tolerate.
 	 */
 	profile: {
-		eyebrow: string;
 		worldsHeading: string;
 		/** How much of a world a stranger can read, and when it last grew. Both numbers are
 		 * already public on that world's own diary page; neither is derived from anything a
@@ -817,8 +790,47 @@ export interface Messages {
 	 * audit flags, revision history, the mention menu, the formatting toolbar. */
 	entry: {
 		page: {
-			editLink: string;
 			aliasesLabel: (aliases: string) => string;
+			/** LOR-1594: the one page an entry is read, written and decided on. */
+			write: string;
+			cancel: string;
+			saved: string;
+			backToGm: string;
+			discarded: string;
+			undo: string;
+			unsaved: string;
+			resume: string;
+			discard: string;
+			changedElsewhere: string;
+			allLinks: (count: number) => string;
+			otherNames: string;
+			players: string;
+			seeAsPlayers: string;
+			whatWasRead: string;
+			toDecide: (count: number) => string;
+		};
+		/** LOR-1594 (RD8, RD9): the pane beside an entry, about what a change touches. */
+		review: {
+			regionLabel: string;
+			reading: string;
+			touches: (count: number) => string;
+			hint: string;
+			draft: (count: number, credits: number) => string;
+			drafting: string;
+			drop: (name: string) => string;
+			sentenceChanged: (entryName: string) => string;
+			sentenceMentions: (entryName: string) => string;
+			nothing: string;
+			failed: string;
+			stillReading: string;
+			cannotDraft: string;
+			outOfCredits: string;
+			cannotDrop: string;
+			newName: (name: string, kind: string) => string;
+			createEntry: string;
+			notAnEntry: string;
+			created: (name: string) => string;
+			openIt: string;
 		};
 		/** LOR-1232: `AliasEditor.svelte`, the GM's names-and-languages list on the entry page.
 		 * The language of an alias is shown as its own token (`en`, `it`), which is not
@@ -856,6 +868,17 @@ export interface Messages {
 		 * the one-line sentence under the control - present, and the same single line, in both
 		 * states, saying which view is showing, so nothing reflows when it changes. */
 		/** LOR-1583: an entry whose players still read the version of an earlier reveal. */
+		/** `EntryVisibilityControl.svelte` (LOR-1679): whether the entry can ever be revealed. */
+		visibility: {
+			revealable: string;
+			revealed: string;
+			kept: string;
+			keptRevealed: string;
+			keep: string;
+			allow: string;
+			giveBack: string;
+			failed: string;
+		};
 		older: {
 			title: string;
 			/** The entry has no page: players were only told things about it. */
@@ -894,6 +917,7 @@ export interface Messages {
 			 * screen-reader user hears in its place - it has to say both halves of the same
 			 * fact C1's mark used to get backwards: something is waiting, and where to go read
 			 * it, never who wrote it. */
+			noEntryNamed: (name: string) => string;
 			changeBarLabel: string;
 		};
 		language: {
@@ -970,6 +994,8 @@ export interface Messages {
 			empty: string;
 			genericFailure: string;
 			aiOff: string;
+			/** LOR-1303: something saved here has not been read into claims. */
+			notReadYet: string;
 		};
 		/** O2 (#284): the entry aside, five collapsible sections rather than the tab strip
 		 * whose fifth label used to hang off a 256px column in Italian. `sectionsAriaLabel`
@@ -991,11 +1017,6 @@ export interface Messages {
 			 * so it moves behind this trigger into a bottom sheet instead of stacking
 			 * under the prose uninvited - "reachable rather than cropped", not a second
 			 * copy of the panel. It carries the same five sections with the same labels. */
-			mobile: {
-				trigger: string;
-				closeLabel: string;
-				description: string;
-			};
 		};
 		relations: {
 			empty: string;
@@ -1247,9 +1268,9 @@ export interface Messages {
 			};
 		};
 		editor: {
-			breadcrumbEdit: string;
-			heading: (entityName: string) => string;
 			save: string;
+			/** Save with the most it can spend (RD9). */
+			saveFor: (credits: number) => string;
 			saving: string;
 			bodyAriaLabel: string;
 			/** Round twelve, Q4: the write/preview switch over the editor box, plus what
@@ -1611,8 +1632,15 @@ export interface Messages {
 			headingSettled: string;
 			/** "2 of 3", shown only when the region holds more than one. */
 			position: (index: number, total: number) => string;
+			/** Said aloud after a decision, with the card now in view. */
+			announced: (
+				decision: 'accept' | 'reject' | 'undo',
+				name: string,
+				position: number,
+				total: number,
+				shown: string
+			) => string;
 			/** Confirms an accept landed in canon, where the reader is already looking. */
-			acceptedNote: string;
 			failed: (message: string) => string;
 			/** Pending on this entry with no drafted text yet, so C3's checklist on the plan
 			 * is where the decision to spend on a diff still belongs. */
@@ -1683,6 +1711,7 @@ export interface Messages {
 			refresh: string;
 			statusNote: {
 				stoppedAtCeiling: (note: string | null) => string;
+				switchedOff: (note: string | null) => string;
 				cancelled: (note: string | null) => string;
 				failed: (note: string | null) => string;
 			};
@@ -1737,6 +1766,9 @@ export interface Messages {
 			noDocuments: string;
 			unchanged: (documents: number) => string;
 			stoppedNoOffender: (documents: number, proposals: number) => string;
+			generationOff: (documents: number, proposals: number) => string;
+			embeds: (path: string, count: number) => string;
+			tooLong: (path: string, count: number) => string;
 			offenderReason: Record<
 				Exclude<OutcomeNoteOffenderReason, 'model_call_failed' | 'loop_guard' | 'other'>,
 				string
@@ -1756,26 +1788,38 @@ export interface Messages {
 		start: {
 			headTitle: string;
 			heading: string;
-			description: string;
+			headingFor: (worldName: string) => string;
+			intro: string;
+			sentenceLabel: string;
+			sentencePlaceholder: string;
+			sentenceHint: string;
+			example: string;
 			nameLabel: string;
-			namePlaceholder: string;
-			importCard: { heading: string; description: string; cta: string };
-			emptyCard: { heading: string; description: string; cta: string };
-			preindexedCard: {
-				heading: (baseName: string) => string;
-				genericHeading: string;
-				description: string;
+			kindLabel: string;
+			firstEntry: (name: string) => string;
+			namesNote: string;
+			open: string;
+			openExisting: (worldName: string) => string;
+			opening: string;
+			notesHeading: string;
+			afterImport: string;
+			empty: string;
+			/** The name a world gets when the GM gives none. */
+			defaultName: (userName: string) => string;
+			preindexed: {
 				cta: (baseName: string) => string;
+				description: string;
 				notConfigured: string;
 			};
-			creating: string;
-			errors: { nameRequired: string };
+			errors: { nameRequired: string; sentenceRequired: string };
 		};
 		upload: {
 			headTitle: (universeName: string) => string;
 			heading: string;
 			description: string;
 			noLiveModelNotice: string;
+			turnOn: string;
+			rulesOnly: string;
 			uploadButton: string;
 			uploading: string;
 			confirm: {
@@ -1794,15 +1838,15 @@ export interface Messages {
 				checking: string;
 			};
 			estimate: {
-				heading: string;
-				summary: (fileName: string, playbookLabel: string) => string;
 				sizeLabel: string;
 				documentCount: (count: number) => string;
 				timeLabel: string;
 				estimatedMinutes: (minutes: number) => string;
 				costLabel: string;
 				estimatedCredits: (credits: number) => string;
-				startButton: string;
+				startFor: (credits: string) => string;
+				startFree: string;
+				consent: string;
 				starting: string;
 			};
 			errors: {
@@ -1811,8 +1855,11 @@ export interface Messages {
 				chooseFile: string;
 				tooLarge: (maxMegabytes: number) => string;
 				unreadableFile: (fileName: string, message: string) => string;
+				serverBusy: string;
+				importsBusy: string;
 				lostUpload: string;
 				needsLiveModel: (playbookLabel: string) => string;
+				generationOff: (label: string) => string;
 				noDocumentsFound: string;
 				/** Issue #591: an upload whose bytes are a format no reader in this codebase
 				 * can turn into documents. Refused in the upload action, before a job exists
@@ -1850,26 +1897,47 @@ export interface Messages {
 		};
 		job: {
 			headTitle: (universeName: string) => string;
-			firstAcceptHeading: string;
-			firstAcceptMessage: (seconds: number) => string;
 			headingRunning: string;
 			headingTerminal: {
 				finished: string;
 				stoppedAtCeiling: string;
+				switchedOff: string;
 				cancelled: string;
 				failed: string;
 			};
 			statusWord: Record<
-				'queued' | 'running' | 'finished' | 'stopped_at_ceiling' | 'cancelled' | 'failed',
+				| 'queued'
+				| 'running'
+				| 'finished'
+				| 'stopped_at_ceiling'
+				| 'switched_off'
+				| 'cancelled'
+				| 'failed',
 				string
 			>;
-			statusLine: (proposalsEmitted: number, documentCount: number, statusWord: string) => string;
+			lost: string;
+			reload: string;
+			processed: (done: number, total: number) => string;
+			reading: string;
+			progressLabel: string;
+			cancel: string;
+			cancelAsk: string;
+			cancelConfirm: string;
+			keepGoing: string;
+			resumeFor: (credits: string) => string;
+			resumeFree: string;
+			resuming: string;
+			startAgain: string;
+			startAgainHint: string;
 			reviewNow: (count: number) => string;
 			goToUniverse: (universeName: string) => string;
 			errors: {
+				generationOff: string;
+				notResumable: string;
+				fileGone: string;
+				noCredits: string;
 				jobNotFound: string;
 				signInRequired: string;
-				proposalGone: string;
 			};
 		};
 		liveFeed: {
@@ -1888,9 +1956,8 @@ export interface Messages {
 				string
 			>;
 			untitledProposal: string;
-			accept: string;
-			accepting: string;
 			accepted: string;
+			from: (path: string) => string;
 			outcome: { rejected: string; superseded: string };
 		};
 		/** Issue R11 (round thirteen, DECISIONS.md): the door for a world that already
@@ -1907,7 +1974,7 @@ export interface Messages {
 			jobsHeading: string;
 			jobsEmpty: string;
 			proposals: (count: number) => string;
-			reviewLink: string;
+			openLink: string;
 			viewerNotice: string;
 		};
 	};
@@ -1982,6 +2049,11 @@ export interface Messages {
 		place: {
 			heading: string;
 			nearby: string;
+		};
+
+		/** The scene the table was opened from. */
+		scene: {
+			heading: string;
 		};
 
 		/** The quick actions' names, reused in the toast and the arrivals that name them. */
@@ -2099,6 +2171,7 @@ export interface Messages {
 			nameLocationBeforeCreating: string;
 			unknownActionKind: (kind: string) => string;
 			noSessionDeclared: string;
+			placeKept: string;
 			noteEmpty: string;
 			pickNoteTarget: string;
 			entryNotFound: string;
@@ -2153,10 +2226,7 @@ export interface Messages {
 			missingBody: string;
 		};
 		index: {
-			title: string;
-			description: string;
 			empty: string;
-			emptyAction: string;
 			createHeading: string;
 			nameLabel: string;
 			typeLabel: string;
@@ -2167,9 +2237,7 @@ export interface Messages {
 		};
 		tree: {
 			ariaLabel: string;
-			emptyHeading: (workName: string) => string;
 			emptyHint: string;
-			pickNodeHint: string;
 			titleLabel: string;
 			kindLabel: string;
 			addNodeButton: string;
@@ -2192,6 +2260,47 @@ export interface Messages {
 			changedAt: (when: string) => string;
 			usesHint: string;
 		};
+	};
+	/** The Campaign page and the scene's "bring to the table" (LOR-1599). */
+	campaign: {
+		title: string;
+		play: string;
+		newWork: string;
+		worksLabel: string;
+		/** The session a "bring to the table" would declare. */
+		next: (name: string) => string;
+		running: (name: string) => string;
+		allPlayed: string;
+		noSessions: string;
+		newSession: string;
+		/** The name a new session starts with; the GM renames it like any entry. */
+		sessionName: (number: number) => string;
+		lastPlace: (place: string) => string;
+		/** Before the name of the scene the last played evening was opened from. */
+		restartFrom: string;
+		pending: (count: number) => string;
+		backToTable: string;
+		sessions: string;
+		playedOn: (date: string) => string;
+		played: string;
+		notPlayed: string;
+		nothingWritten: string;
+		write: string;
+		began: string;
+		ended: string;
+		revealed: string;
+		nothingChanged: string;
+		more: (count: number) => string;
+		earlier: (count: number) => string;
+		/** After a line the machine read from a sentence. */
+		read: string;
+		bring: string;
+		where: string;
+		pickPlace: string;
+		whichSession: string;
+		declaresNoSession: string;
+		bringFailed: string;
+		noPlaces: string;
 	};
 
 	/** Issue #121's sweep: the universe index, the sidebar's universe switcher, creating
@@ -2218,6 +2327,11 @@ export interface Messages {
 			primaryNavAriaLabel: string;
 		};
 		switcher: {
+			/** The title of the switcher's panel. */
+			heading: string;
+			closeLabel: string;
+			/** A world's kind, as a reader names it: never the stored value. */
+			kind: Record<UniverseKind, string>;
 			switchAriaLabel: string;
 			derivedBadge: string;
 			derivedFrom: (baseUniverseName: string) => string;
@@ -2298,6 +2412,7 @@ export interface Messages {
 				openSession: string;
 				openTable: string;
 				emptyHeading: string;
+				startWorld: string;
 				writeFirst: string;
 				write: string;
 				bringIn: string;
@@ -2636,6 +2751,8 @@ export interface Messages {
 				resumeWriting: string;
 				resumingWriting: string;
 				offNotice: (universeName: string) => string;
+				/** LOR-1303: what resuming reads, and its price for each batch of 40 sentences. */
+				waiting: (entries: number, credits: number) => string;
 			};
 			/** Decision C3 amendment (docs/design/DECISIONS.md "Round nine"): the per-universe
 			 * propagation cap, in the same visual language as `aiToggle` above it. Issue
@@ -3081,6 +3198,13 @@ export interface Messages {
 
 	/** Issue #121's sweep: the /admin subtree (text/image model tables, metrics, pricing). */
 	admin: {
+		tabs: {
+			label: string;
+			indexing: string;
+			metrics: string;
+			models: string;
+			pricing: string;
+		};
 		/** Shared fallback for a row with no attribution recorded - a proposal's
 		 * modelId, a price change's changedBy - reused across the models and metrics
 		 * and pricing tables rather than repeated per table. */
@@ -3356,16 +3480,18 @@ export interface Messages {
 	 * a fixed suffix so each locale can order the source name and "import guide" however
 	 * reads naturally, not just concatenate a shared suffix. */
 	docs: {
+		/** The bar a signed-out reader of the guides and the privacy page gets. */
+		header: { label: string; guides: string; privacy: string; signIn: string };
 		hub: {
 			browserTitle: string;
 			title: string;
 			intro: string;
-			importHeading: string;
-			importIntro: string;
-			importLink: string;
-			languagesHeading: string;
-			languagesIntro: string;
-			languagesLink: string;
+			importTitle: string;
+			importText: string;
+			languagesTitle: string;
+			languagesText: string;
+			privacyTitle: string;
+			privacyText: string;
 		};
 		importIndex: {
 			title: string;
@@ -3403,11 +3529,13 @@ export interface Messages {
 	 * `searchAction` opens the same command palette every other route reaches with
 	 * mod+K (`palette-state.svelte.ts`), signed-in only. */
 	errorPage: {
+		code: (status: number) => string;
 		notFoundHeading: string;
 		notFoundBody: string;
 		serverErrorHeading: string;
 		serverErrorBody: string;
 		requestTooLarge: string;
+		uploadStalled: string;
 		uploadBusy: string;
 		worldHomeAction: string;
 		entriesAction: string;

@@ -12,13 +12,17 @@ import {
 	MAX_IMPORT_UPLOAD_BYTES,
 	MAX_IMPORT_UPLOAD_MB
 } from '#lib/upload-limits.ts';
+import { LARGE_BYTES, takeLargeSlot } from './large-work.ts';
 
 /** adapter-node's own default, which is what every route had before this. */
-export const DEFAULT_BODY_LIMIT_BYTES = 512 * 1024;
+export const DEFAULT_BODY_LIMIT_BYTES = LARGE_BYTES;
+/** How long a large body may bring nothing before it is given up: a silent one would hold its
+ * place for as long as the server lets a request take. */
+export const UPLOAD_IDLE_MS = 30_000;
 /** Room for the multipart boundaries, headers and the form's other fields. */
 export const MULTIPART_OVERHEAD_BYTES = 1024 * 1024;
 
-const IMPORT_ROUTES = new Set(['/onboarding/import', '/w/[universe]/import']);
+const IMPORT_ROUTES = new Set(['/onboarding', '/w/[universe]/import']);
 const IMAGE_ROUTE = '/w/[universe]/e/[slug]/media/upload';
 
 /** The raised limit of an upload route, for a signed-in caller only. */
@@ -26,8 +30,10 @@ function uploadRoute(event: RequestEvent): { bytes: number; refusal: string } | 
 	if (!event.locals.user) return null;
 	const t = messages(event.locals.locale);
 	const id = event.route.id;
-	// Only the `?/upload` action of an import page carries the file.
-	if (id !== null && IMPORT_ROUTES.has(id) && event.url.searchParams.has('/upload')) {
+	// Only the `?/upload` action of an import page carries the file, and the action SvelteKit
+	// runs is the first key that starts with a slash.
+	const action = [...event.url.searchParams.keys()].find((key) => key.startsWith('/'));
+	if (id !== null && IMPORT_ROUTES.has(id) && action === '/upload') {
 		return {
 			bytes: MAX_IMPORT_UPLOAD_BYTES,
 			refusal: t.import.upload.errors.tooLarge(MAX_IMPORT_UPLOAD_MB)
@@ -80,10 +86,27 @@ function countWithin(body: ReadableStream<Uint8Array>, limit: number, message: s
 	);
 }
 
-/** A large body stays in memory while it is worked on, so only a few may be at once. */
-export const MAX_LARGE_BODIES = 2;
-/** The accounts with one in flight: one each. */
-const uploading = new Set<string>();
+/** `body`, given up when a large one brings nothing for `UPLOAD_IDLE_MS`. The wait is timed
+ * only while somebody is reading. */
+function whileArriving(body: ReadableStream<Uint8Array>, message: string) {
+	const reader = body.getReader();
+	return new ReadableStream<Uint8Array>({
+		async pull(controller) {
+			let timer: NodeJS.Timeout | undefined;
+			const silent = new Promise<'silent'>((resolve) => {
+				timer = setTimeout(() => resolve('silent'), UPLOAD_IDLE_MS);
+			});
+			const next = await Promise.race([reader.read(), silent]).finally(() => clearTimeout(timer));
+			if (next === 'silent') {
+				void reader.cancel().catch(() => {});
+				error(408, message);
+			}
+			if (next.done) return controller.close();
+			controller.enqueue(next.value);
+		},
+		cancel: (reason) => reader.cancel(reason)
+	});
+}
 
 function replaceBody(event: RequestEvent, body: BodyInit): void {
 	const { request } = event;
@@ -125,20 +148,18 @@ export async function withinBodyLimit(
 
 	// One that declares no length may be large, so it counts as large.
 	const large = declared === null || Number(declared) > DEFAULT_BODY_LIMIT_BYTES;
-	const account = event.locals.user!.id;
-	if (large && (uploading.size >= MAX_LARGE_BODIES || uploading.has(account))) {
-		return refuse(event, 429, t.uploadBusy);
-	}
-	replaceBody(event, countWithin(request.body, limit, message));
-	if (!large) return serve();
+	const release = large ? takeLargeSlot(event.locals.user!.id) : null;
+	if (large && !release) return refuse(event, 429, t.uploadBusy);
+	const counted = countWithin(request.body, limit, message);
+	replaceBody(event, large ? whileArriving(counted, t.uploadStalled) : counted);
+	if (!release) return serve();
 
 	// Held until the answer exists, not until the body has arrived: the work on it is what
 	// costs memory. A client that goes away, or is timed out, errors the body, which ends
 	// `serve` too.
-	uploading.add(account);
 	try {
 		return await serve();
 	} finally {
-		uploading.delete(account);
+		release();
 	}
 }
