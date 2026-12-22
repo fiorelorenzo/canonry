@@ -55,10 +55,7 @@ export const it: Messages = {
 		reading: 'Sto leggendo il tuo canone.',
 		readingSave: 'Sto leggendo cosa tocca il tuo salvataggio.',
 		drafting: 'Sto scrivendo.',
-		waiting: (count) =>
-			count === 1
-				? '1 proposta ti aspetta.'
-				: `${numberFormat('it').format(count)} proposte ti aspettano.`,
+		waiting: (count) => (count === 1 ? 'Una proposta in attesa.' : 'Proposte in attesa.'),
 		done: 'Proposta accettata.',
 		sorry: 'La richiesta non è riuscita.',
 		asleep: 'In questo mondo la generazione è spenta.',
@@ -269,6 +266,12 @@ export const it: Messages = {
 				return form === 'one' ? `${n} credito` : `${n} crediti`;
 			},
 			plansHeading: 'Piani',
+			planCeiling: (free, credits, tablePrep) => {
+				const n = (value: number) => value.toLocaleString('it', { useGrouping: 'always' });
+				return free
+					? `${n(credits)} crediti inclusi ogni mese, di cui ${n(tablePrep)} per la preparazione al tavolo. Leggere, cercare e trovare le frasi di una risposta è sempre gratis.`
+					: `${n(credits)} crediti inclusi a ogni periodo, di cui ${n(tablePrep)} per la preparazione al tavolo. Finiti quelli, non si genera più fino al periodo dopo o a una ricarica.`;
+			},
 			perMonth: '/mese',
 			currentPlanBadge: 'Piano attuale',
 			switchTo: (planName) => `Passa a ${planName}`,
@@ -1393,7 +1396,7 @@ export const it: Messages = {
 				audit: 'un controllo',
 				import: "un'importazione",
 				table: 'la modalità tavolo',
-				manual: 'un predicato che hai scritto'
+				manual: 'un tipo di legame che hai scritto'
 			};
 			return labels[trigger] ?? trigger;
 		},
@@ -1558,7 +1561,8 @@ export const it: Messages = {
 			newType: (label, inverseLabel, cardinality) =>
 				`Crea "${label}" / "${inverseLabel}", ${cardinality}`,
 			newAdmits: (pairs) => `Ammetterebbe ${pairs}.`,
-			writtenByYou: 'Questo predicato lo hai scritto tu. Non è nel catalogo finché non lo accetti.',
+			writtenByYou:
+				'Questo tipo di legame lo hai scritto tu. Non è nel catalogo finché non lo accetti.',
 			yourReason: 'Il tuo motivo',
 			waitingCount: (count) => {
 				const form = pluralRules('it').select(count);
@@ -1654,11 +1658,11 @@ export const it: Messages = {
 			undoChangedSince:
 				'La voce è stata modificata dopo quell’accettazione, quindi annullare cancellerebbe anche la modifica. Non è stato annullato nulla.',
 			predicateInvalid:
-				'Questo predicato non è più compatibile con il catalogo (un tipo che nomina è cambiato). Non è stato aggiunto nulla: riscrivilo.',
+				'Questo tipo di legame non è più compatibile con il catalogo (un tipo che nomina è cambiato). Non è stato aggiunto nulla: riscrivilo.',
 			predicateLabelTaken:
-				'Nel frattempo l\u2019universo ha ottenuto un predicato con questa etichetta. Non è stato aggiunto nulla: riscrivilo con un\u2019altra etichetta.',
+				'Nel frattempo l\u2019universo ha ottenuto un tipo di legame con questa etichetta. Non è stato aggiunto nulla: riscrivilo con un\u2019altra etichetta.',
 			predicateInverseGone:
-				"Il predicato di cui questo doveva essere l'inverso non c'è più o nel frattempo ha già un inverso. Non è stato aggiunto nulla: riscrivilo."
+				"Il tipo di legame di cui questo doveva essere l'inverso non c'è più o nel frattempo ha già un inverso. Non è stato aggiunto nulla: riscrivilo."
 		}
 	},
 
@@ -2341,7 +2345,6 @@ export const it: Messages = {
 	},
 	campaign: {
 		title: 'Campagna',
-		play: 'Gioca',
 		newWork: 'Nuova opera',
 		worksLabel: 'Opere',
 		next: (name) => `Prossima: ${name}`,
@@ -2742,7 +2745,7 @@ export const it: Messages = {
 				deleteNotFound: 'Questa conversazione non esiste più.'
 			},
 			history: {
-				headTitle: (universeName) => `Conversazioni: ${universeName}`,
+				headTitle: (universeName) => `Loremaster: ${universeName}`,
 				note: 'Il Loremaster conserva automaticamente ogni domanda e risposta, come una tua nota raggruppata per conversazione. Nulla qui entra a fare parte di una voce senza una proposta che accetti, i giocatori non la vedono, e una conversazione resta finché non la elimini.',
 				noteLabel: 'Come vengono gestite le tue domande',
 				searchPlaceholder: 'Cerca cosa hai chiesto…',
@@ -3178,7 +3181,8 @@ export const it: Messages = {
 				submit: 'Amplia',
 				noChangeError: 'Seleziona almeno un tipo di entità da aggiungere.',
 				notOwnedError: 'Solo un tipo creato da questo universo può essere ampliato.',
-				literalRangeError: 'Un predicato che contiene un valore non ha un codominio da ampliare.'
+				literalRangeError:
+					'Un tipo di legame che contiene un valore non ha un codominio da ampliare.'
 			},
 			fork: {
 				trigger: 'Aggiungi la tua versione',
@@ -3242,7 +3246,7 @@ export const it: Messages = {
 				}
 			},
 			predicate: {
-				newTrigger: 'Nuovo predicato',
+				newTrigger: 'Nuovo tipo di legame',
 				traitsColumn: 'Caratteristiche',
 				traitsLabel: (label) => `Caratteristiche di ${label}`,
 				noTraits: 'Nessuna',
@@ -3273,13 +3277,13 @@ export const it: Messages = {
 					const base = `Contiene ${valueTypeLabel} per ${from}`;
 					return cardinality ? `${base}, ${cardinality}.` : `${base}.`;
 				},
-				dialogTitle: 'Proponi un predicato',
+				dialogTitle: 'Proponi un tipo di legame',
 				dialogDescription:
-					'Un predicato è un tipo di relazione con delle caratteristiche. Va prima tra le tue proposte ed entra nel catalogo quando lo accetti. Le caratteristiche vengono registrate e controllate qui; per ora nulla ragiona su di esse.',
+					'Un tipo di legame può avere delle caratteristiche. Va prima tra le tue proposte ed entra nel catalogo quando lo accetti. Le caratteristiche vengono registrate e controllate qui; per ora nulla ragiona su di esse.',
 				labelField: 'Etichetta',
 				inverseLabelField: 'Etichetta inversa',
 				inverseLabelSameHint:
-					'Un predicato simmetrico si legge uguale nei due sensi, quindi tiene la sua etichetta.',
+					'Un tipo di legame simmetrico si legge uguale nei due sensi, quindi tiene la sua etichetta.',
 				cardinalityField: 'Quanti',
 				objectHeading: 'A cosa punta',
 				objectEntity: 'Un\u2019altra voce',
@@ -3291,10 +3295,10 @@ export const it: Messages = {
 				rangeHint: 'Stessa regola del dominio.',
 				rangeLiteralNone: 'Un valore non ha un codominio di tipi.',
 				traitsHeading: 'Caratteristiche',
-				inverseField: 'Predicato inverso',
+				inverseField: 'Tipo di legame inverso',
 				inverseNone: "Nessuno, l'etichetta inversa è solo una formulazione",
-				inverseSymmetricNote: 'Un predicato simmetrico è il proprio inverso.',
-				whyField: 'Perché questo predicato',
+				inverseSymmetricNote: 'Un tipo di legame simmetrico è il proprio inverso.',
+				whyField: 'Perché questo tipo di legame',
 				whyHint: 'Compare nella proposta, come prova.',
 				submit: 'Proponi',
 				proposedNotice: (label) =>
@@ -3305,31 +3309,31 @@ export const it: Messages = {
 					rangeEmpty: 'Scegli almeno un tipo a cui può puntare.',
 					unknownKind: 'Un tipo scelto non esiste in questo universo.',
 					literalNeedsValueType: 'Scegli il tipo di valore.',
-					entityHasValueType: 'Un predicato che punta a una voce non ha un tipo di valore.',
+					entityHasValueType: 'Un tipo di legame che punta a una voce non ha un tipo di valore.',
 					literalHasRange: 'Un valore non ha un codominio di tipi.',
 					literalCardinality:
 						'Un valore è tenuto da un soggetto o da più soggetti, non il contrario.',
 					literalSymmetric: 'Un valore non può essere simmetrico.',
 					literalTransitive: 'Un valore non può essere transitivo.',
 					literalInverse: 'Un valore non ha un inverso.',
-					symmetricInverseOther: 'Un predicato simmetrico è il proprio inverso, non un altro.',
-					symmetricCardinality: 'Un predicato simmetrico è uno a uno o molti a molti.',
-					symmetricEnds: 'Un predicato simmetrico ha gli stessi tipi ai due capi.',
-					functionalCardinality: 'Un predicato funzionale è uno a uno o molti a uno.',
+					symmetricInverseOther: 'Un tipo di legame simmetrico è il proprio inverso, non un altro.',
+					symmetricCardinality: 'Un tipo di legame simmetrico è uno a uno o molti a molti.',
+					symmetricEnds: 'Un tipo di legame simmetrico ha gli stessi tipi ai due capi.',
+					functionalCardinality: 'Un tipo di legame funzionale è uno a uno o molti a uno.',
 					transitiveEnds:
-						'Un predicato transitivo ha bisogno di un tipo presente sia nel dominio sia nel codominio.',
+						'Un tipo di legame transitivo ha bisogno di un tipo presente sia nel dominio sia nel codominio.',
 					inverseEnds:
-						'Un inverso scambia i due capi: il suo dominio è il codominio di questo predicato e il suo codominio è il dominio.',
+						'Un inverso scambia i due capi: il suo dominio è il codominio di questo tipo di legame e il suo codominio è il dominio.',
 					inverseCardinality:
 						'Un inverso inverte la cardinalità: uno a molti diventa molti a uno, le altre due restano uguali.'
 				},
 				labelRequiredError: "L'etichetta non può essere vuota.",
 				inverseLabelRequiredError: "L'etichetta inversa non può essere vuota.",
-				conflictError: 'Questo universo ha già un predicato con questa etichetta.',
-				pendingError: 'Una proposta per un predicato con questa etichetta è già in attesa.',
+				conflictError: 'Questo universo ha già un tipo di legame con questa etichetta.',
+				pendingError: 'Una proposta per un tipo di legame con questa etichetta è già in attesa.',
 				inverseUnavailableError:
-					'Quel predicato non si può abbinare: deve essere proprio di questo universo, puntare a una voce e non avere ancora un inverso.',
-				whyRequiredError: 'Di\u2019 perché serve questo predicato.',
+					'Quel tipo di legame non si può abbinare: deve essere proprio di questo universo, puntare a una voce e non avere ancora un inverso.',
+				whyRequiredError: 'Di\u2019 perché serve questo tipo di legame.',
 				notAllowedError: 'Questa combinazione di caratteristiche non è ammessa.'
 			}
 		},

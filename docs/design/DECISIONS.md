@@ -3283,3 +3283,16 @@ Decided by the agent that built LOR-1682 where the card was silent. Not a decisi
 | ID   | Question                                | Answer                                                                                                                                                                                                               |
 | ---- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | B456 | Which wins, the account or the browser? | **The account's choice, once it has one; until then the browser's cookie, and then the page's own default.** Toggling writes both. A toggle that cannot reach the server is kept by the cookie on that browser only. |
+
+## Builder's call (LOR-1725), December 2026, not yet confirmed by Lorenzo
+
+Decided by the agent that built LOR-1725, the last look over the whole product. Not a decision of Lorenzo's until he says so; moving a row means editing it and saying so on LOR-1725.
+
+| ID   | Question                                                | Answer                                                                                                                                                                                                  |
+| ---- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| B450 | Where is the number of things waiting?                  | **Once per screen.** Beside Da decidere in the navigation, except on the home, the queue and Campagna, which say it themselves. The Loremaster's sentence says that proposals wait, without the number. |
+| B451 | Which control takes the GM from Campagna to the table?  | **The card's**, which carries the place and the session. The header's second button is gone.                                                                                                            |
+| B452 | What is the Loremaster's full page called?              | **Loremaster**, on both addresses. “Chiedi di <mondo>” is the heading of a conversation not yet started.                                                                                                |
+| B453 | How does a mention read in a difference or a quote?     | **As the name**, without its brackets. Restoring and accepting still write the text as stored.                                                                                                          |
+| B454 | What does a plan say about a key of the GM's own?       | **Nothing: the note above the plans does**, since what a key covers depends on the operator's switch (LOR-1695).                                                                                        |
+| B455 | Are the staff pages' price labels and notes in Italian? | **Yes, from a file beside the page**; an operation added later reads in English until it has an entry there.                                                                                            |
