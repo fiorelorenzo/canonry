@@ -173,7 +173,13 @@ async function ownSentences(
 
 /** What a reading of this entry reads now. Null for an entry that is gone, or whose body no
  * revision holds (nothing was ever saved into it). */
-export async function readingTarget(db: Db, entityId: string): Promise<ReadingTarget | null> {
+/** What a reading needs to know about the entry it reads in, saved or not. */
+export type ReadingSubject = Pick<
+	ReadingTarget,
+	'universeId' | 'entityId' | 'entityName' | 'aliases' | 'kind' | 'body' | 'language'
+>;
+
+export async function readingSubject(db: Db, entityId: string): Promise<ReadingSubject | null> {
 	const [row] = await db
 		.select({
 			universeId: entity.universeId,
@@ -187,6 +193,11 @@ export async function readingTarget(db: Db, entityId: string): Promise<ReadingTa
 		.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
 		.where(eq(entity.id, entityId))
 		.limit(1);
+	return row ? { ...row, entityId } : null;
+}
+
+export async function readingTarget(db: Db, entityId: string): Promise<ReadingTarget | null> {
+	const row = await readingSubject(db, entityId);
 	if (!row) return null;
 	const [latest] = await db
 		.select({ id: revision.id })
@@ -205,7 +216,7 @@ export async function readingTarget(db: Db, entityId: string): Promise<ReadingTa
 		.where(eq(entryReading.entityId, entityId))
 		.limit(1);
 	const own = await ownSentences(db, row.universeId, entityId, latest.id, row.body);
-	return { ...row, entityId, revisionId: latest.id, own, read: read ?? null };
+	return { ...row, revisionId: latest.id, own, read: read ?? null };
 }
 
 /** One claim a model read and code checked: the sentence by where it starts in the body. */
@@ -1106,6 +1117,76 @@ async function fileDrafts(
 	}
 	for (const batch of batches(rows)) await tx.insert(proposal).values(batch);
 	return rows.length;
+}
+
+/**
+ * LOR-1257: the draft for one name the GM confirmed in a chip, for the caller to accept with that
+ * same click: the one a reading already asked about, with the kind picked, or a new one with the
+ * sentence the name is in. Nothing is made until it is accepted.
+ */
+export async function draftNamedEntry(
+	db: Db,
+	input: {
+		universeId: string;
+		/** The entry being written, and the sentence of it that names the new one. */
+		entityId: string;
+		entityName: string;
+		sentence: string;
+		name: string;
+		kind: EntityKindKey;
+		rationale: string;
+		locale: 'en' | 'it';
+	}
+): Promise<string> {
+	const { universeId, name, kind } = input;
+	return db.transaction(async (tx) => {
+		await lockDerivation(tx, universeId);
+		const asked = and(
+			eq(proposal.universeId, universeId),
+			eq(proposal.kind, 'draft_entity'),
+			eq(proposal.trigger, 'save'),
+			isNull(proposal.planId),
+			eq(proposal.outcome, 'pending'),
+			sql`lower(${proposal.patch} ->> 'name') = lower(${name})`
+		);
+		const [pending] = await tx
+			.update(proposal)
+			.set({ patch: sql`jsonb_set(${proposal.patch}, '{type}', to_jsonb(${kind}::text))` })
+			.where(asked)
+			.returning({ id: proposal.id });
+		if (pending) return pending.id;
+
+		const root = slugifyEntityName(name);
+		const held = await tx
+			.select({ slug: entity.slug })
+			.from(entity)
+			.where(eq(entity.universeId, universeId));
+		const slugs = new Set(held.map((row) => row.slug));
+		let slug = root;
+		for (let n = 2; slugs.has(slug); n++) slug = `${root}-${n}`;
+		const [row] = await tx
+			.insert(proposal)
+			.values({
+				universeId,
+				trigger: 'save',
+				kind: 'draft_entity',
+				origin: 'gm',
+				authorKind: 'human',
+				patch: { type: kind, name, slug, aliases: [], body: input.sentence },
+				rationale: input.rationale,
+				evidence: [
+					{
+						kind: 'entry_quote',
+						entityId: input.entityId,
+						entityName: input.entityName,
+						quote: input.sentence
+					}
+				],
+				locale: input.locale
+			})
+			.returning({ id: proposal.id });
+		return row!.id;
+	});
 }
 
 /** Which of these entries have something of the GM's that nothing has read yet. */

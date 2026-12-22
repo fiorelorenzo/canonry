@@ -1398,6 +1398,16 @@ export interface Messages {
 				count: (n: number) => string;
 			};
 		};
+		pause: {
+			heading: string;
+			newName: (name: string) => string;
+			kind: string;
+			ended: (name: string, status: string, session: number) => string;
+			quoted: string;
+			unquoted: string;
+			wouldRead: string;
+			failed: string;
+		};
 		editor: {
 			save: string;
 			/** Save with the most it can spend (RD9). */
