@@ -8,6 +8,10 @@ import {
 	mergeAliasTexts,
 	normalizeAliases,
 	readAliases,
+	removeMentionSentences,
+	resolveMentionName,
+	unlinkMentions,
+	type MentionMatch,
 	type EntityAlias
 } from '@canonry/lang';
 import type { Db } from '../client.js';
@@ -305,7 +309,7 @@ async function perCandidateCredits(tx: Queryable, trigger: ProposalTrigger): Pro
  * Clamped at zero rather than allowed negative: a plan whose stored estimate was already
  * lower than its candidates are worth (every plan written before this issue) walks down to
  * zero and stops, instead of turning into a negative number no reader knows how to show. */
-async function shiftPlanEstimate(
+export async function shiftPlanEstimate(
 	tx: Queryable,
 	planId: string,
 	openCandidateDelta: -1 | 1
@@ -946,14 +950,53 @@ interface RevisionAuthor {
 }
 
 /** Who wrote the text an accept applies: the GM's own when a parser read it from their notes,
- * with no model (B199), and accepted AI text otherwise. */
+ * with no model (B199), or when the proposal is theirs (LOR-1319), and accepted AI text
+ * otherwise. */
 function acceptedAuthor(
-	modelId: string | null,
+	proposed: { modelId: string | null; authorKind: AuthorKind },
 	decidedBy: string | null | undefined
 ): RevisionAuthor {
-	return modelId === PARSED_IMPORT_MODEL_ID
+	return proposed.modelId === PARSED_IMPORT_MODEL_ID || proposed.authorKind === 'human'
 		? { authorKind: 'human', authorUserId: decidedBy ?? null }
 		: { authorKind: 'ai_accepted', authorUserId: null };
+}
+
+/** What a proposal about the mentions of a deleted entry holds (LOR-1319). `after` is the text
+ * with the name kept plain; the sentences are the ones shown, and the only ones that can go. */
+export interface MentionPatch {
+	summary: string;
+	before: string;
+	after: string;
+	mention: {
+		deletedName: string;
+		/** The written names, lower case, that resolved to the deleted entry. */
+		written: string[];
+		/** `sentenceKey`s of the sentences that mentioned it. */
+		sentences: string[];
+	};
+}
+
+/** The mention part of an `update` patch, or null for any other proposal. */
+export function readMentionPatch(patch: unknown): MentionPatch['mention'] | null {
+	const mention = (patch as Partial<MentionPatch> | null)?.mention;
+	return mention && Array.isArray(mention.written) && Array.isArray(mention.sentences)
+		? mention
+		: null;
+}
+
+/** Whether a written name is still one of the deleted entry's: one that names an entry again is
+ * a mention of that entry, and nothing touches it. */
+export async function deletedMentionMatch(
+	db: Pick<Db, 'select'>,
+	universeId: string,
+	mention: MentionPatch['mention']
+): Promise<MentionMatch> {
+	const targets = await db
+		.select({ name: entity.name, slug: entity.slug, aliases: entity.aliases })
+		.from(entity)
+		.where(eq(entity.universeId, universeId));
+	const written = new Set(mention.written);
+	return (name) => written.has(name.toLowerCase()) && !resolveMentionName(name, targets);
 }
 
 /** Shared by a real `update`-kind accept and the slug-collision fallback below: locks
@@ -970,6 +1013,7 @@ async function writeEntityUpdateRevision(
 			name: string;
 			aliases: EntityAlias[];
 			body: string;
+			language: string | null;
 			updatedAt: Date;
 		}) => Promise<DraftText & { language: string | undefined }>;
 	}
@@ -1022,6 +1066,9 @@ async function writeEntityUpdateRevision(
 export interface AcceptProposalInput {
 	proposalId: string;
 	decidedBy?: string | null;
+	/** For a proposal about the mentions of a deleted entry: remove the sentences shown, rather
+	 * than keep the name as plain text. */
+	removeSentences?: boolean;
 }
 
 /** What a proposed claim says about when, as its patch carries it (LOR-1313; `{}` for every
@@ -1202,7 +1249,7 @@ async function acceptProposalTx(db: Db, input: AcceptProposalInput): Promise<Pro
 		}
 
 		let appliedRevisionId: string | null = null;
-		const author = acceptedAuthor(existing.modelId, input.decidedBy);
+		const author = acceptedAuthor(existing, input.decidedBy);
 		/** The entry a reading's draft turned out to be about, which the accept writes nothing into. */
 		let standsFor: string | undefined;
 		if (isReadingDraft(existing)) {
@@ -1216,13 +1263,24 @@ async function acceptProposalTx(db: Db, input: AcceptProposalInput): Promise<Pro
 			if (!existing.targetEntityId) {
 				throw new Error(`proposal "${existing.id}" is kind 'update' with no target entity`);
 			}
-			const patch = readEntityUpdatePatch(existing.patch);
+			const mention = readMentionPatch(existing.patch);
 			appliedRevisionId = await writeEntityUpdateRevision(tx, {
 				universeId: existing.universeId,
 				entityId: existing.targetEntityId,
 				proposalId: existing.id,
 				author,
 				resolve: async (current) => {
+					if (mention) {
+						// Computed from what the entry says now, so nothing written since is lost.
+						const match = await deletedMentionMatch(tx, existing.universeId, mention);
+						const body = input.removeSentences
+							? removeMentionSentences(current.body, match, new Set(mention.sentences))
+							: unlinkMentions(current.body, match);
+						if (body === current.body) throw new ProposalStaleError(existing.id, current.body);
+						const { name, aliases, language } = current;
+						return { name, aliases, body, language: language ?? undefined };
+					}
+					const patch = readEntityUpdatePatch(existing.patch);
 					const base = await draftBase(tx, existing, current);
 					const next = base && applyDraft(base, patch, current);
 					if (!next) throw new ProposalStaleError(existing.id, current.body);
@@ -1546,7 +1604,7 @@ async function foldCreateProposalOntoExistingSlug(
 			universeId: existing.universeId,
 			entityId: target.id,
 			proposalId: existing.id,
-			author: acceptedAuthor(existing.modelId, input.decidedBy),
+			author: acceptedAuthor(existing, input.decidedBy),
 			resolve: async (current) => ({
 				name: current.name,
 				aliases: mergeAliasTexts(

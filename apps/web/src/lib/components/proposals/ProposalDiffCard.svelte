@@ -99,6 +99,8 @@
 		/** LOR-1313, guardrail 2: `proposal.origin`, who produced this ('loremaster', 'import',
 		 * 'session', 'mcp:<client name>', 'gm'). */
 		origin: string;
+		/** A change to the mentions of a deleted entry (LOR-1319): the card asks which of two. */
+		mention?: { deletedName: string; sentences: string[]; linked: boolean } | null;
 		/** What the entry says now, when it has moved on from what a pending update was drafted
 		 * against: accepting is off. */
 		currentText: string | null;
@@ -129,6 +131,7 @@
 		onRejectReason,
 		onUndo,
 		onWidenAndAccept,
+		onRemoveSentences,
 		keys,
 		sentence
 
@@ -160,6 +163,8 @@
 		onRejectReason?: (reason: string) => void;
 		onUndo?: () => void;
 		onWidenAndAccept?: () => void;
+		/** The second accept of a change to a deleted entry's mentions; `onAccept` keeps the name. */
+		onRemoveSentences?: () => void;
 		/** The keys that accept and reject this card, shown on its buttons. Only the card a
 		 * keyboard queue is pointed at has them. */
 		keys?: { accept: string; reject: string };
@@ -300,7 +305,9 @@
 				</svelte:element>
 			{/if}
 			<p class="mt-0.5 flex flex-wrap items-center gap-2 text-meta text-muted">
-				<Badge>{t.diffCard.kindLabel(candidate.kind)}</Badge>
+				<Badge>
+					{candidate.mention ? t.diffCard.mention.badge : t.diffCard.kindLabel(candidate.kind)}
+				</Badge>
 				{#if originLabel}
 					<!-- LOR-1313, guardrail 2 over MCP: who wrote this is the first thing a GM reads
 					     about a proposal, so it sits beside the kind and not in the evidence. The client
@@ -359,7 +366,25 @@
 		</ul>
 	{/if}
 
-	{#if candidate.relationVocab}
+	{#if candidate.mention}
+		{@const mention = candidate.mention}
+		<div class="mb-3 max-w-measure text-body text-ink-2" data-mention>
+			{#if candidate.outcome === 'pending' && !mention.linked && mention.sentences.length === 0}
+				<p>{t.diffCard.mention.gone(mention.deletedName)}</p>
+			{:else}
+				<p class="mb-2">{t.diffCard.mention.intro(mention.deletedName)}</p>
+				<!-- Guardrail 3: the sentences a removal would take, in the open. -->
+				{#each mention.sentences as quote (quote)}
+					<div class="mb-2">
+						<EvidenceQuote {quote}>{t.diffCard.mention.cite(title)}</EvidenceQuote>
+					</div>
+				{/each}
+				{#if candidate.outcome === 'pending'}
+					<p>{t.diffCard.mention.choice(mention.sentences.length)}</p>
+				{/if}
+			{/if}
+		</div>
+	{:else if candidate.relationVocab}
 		{@const vocab = candidate.relationVocab}
 		<div class="mb-3 max-w-measure text-body text-ink-2">
 			<svelte:element
@@ -666,7 +691,26 @@
 			<EvidenceQuote quote={sentence.quote}>{sentence.cite}</EvidenceQuote>
 		</div>
 	{/if}
-	{#if candidate.outcome === 'pending' && (candidate.waitingOnEntries.length > 0 || candidate.currentText !== null) && onReject}
+	{#if candidate.mention && candidate.outcome === 'pending'}
+		{#if onAccept && onReject}
+			{@const mention = candidate.mention}
+			<div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+				{#if mention.linked}
+					<Button class="h-11 sm:h-10" hint={keys?.accept} onclick={onAccept}>
+						{t.diffCard.mention.keep}
+					</Button>
+				{/if}
+				{#if mention.sentences.length > 0}
+					<Button variant="secondary" class="h-11 sm:h-10" onclick={onRemoveSentences}>
+						{t.diffCard.mention.remove(mention.sentences.length)}
+					</Button>
+				{/if}
+				<Button variant="ghost" class="h-11 sm:h-10" hint={keys?.reject} onclick={onReject}>
+					{t.diffCard.mention.leave}
+				</Button>
+			</div>
+		{/if}
+	{:else if candidate.outcome === 'pending' && (candidate.waitingOnEntries.length > 0 || candidate.currentText !== null) && onReject}
 		<Button variant="secondary" class="h-11 sm:h-10" hint={keys?.reject} onclick={onReject}>
 			{t.diffCard.reject}
 		</Button>

@@ -52,6 +52,7 @@ import type { RequestHandler } from './$types';
 
 const ACTIONS = [
 	'accept',
+	'removeSentences',
 	'widenAndAccept',
 	'reject',
 	'reason',
@@ -135,8 +136,10 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	const row = asUuid(proposalId) ? await getProposal(conn, proposalId) : null;
 	if (!row || row.universeId !== universeId) error(404, t.proposals.errors.proposalNotFound);
 
-	const accept = async () => {
-		const accepted = await acceptAnyProposalForUniverse(conn, universeId, proposalId, userId);
+	const accept = async (removeSentences = false) => {
+		const accepted = await acceptAnyProposalForUniverse(conn, universeId, proposalId, userId, {
+			removeSentences
+		});
 		// Issue #703: keep the index in step with a body this accept just rewrote. Index
 		// engine only, so an accepted AI write still never triggers propagation.
 		await scheduleIndexAfterAccept(conn, accepted, { userId, locale: locals.locale });
@@ -147,6 +150,8 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 		switch (body.action) {
 			case 'accept':
 				return await accept();
+			case 'removeSentences':
+				return await accept(true);
 			case 'widenAndAccept': {
 				// The widening comes from the admission check, never from the request: the plain
 				// accept is tried first and its refusal says what the GM was shown (guardrail 1).

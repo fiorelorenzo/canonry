@@ -12,11 +12,18 @@
  * is packages/db/schema or packages/db/migrations territory - it is application-shaped
  * read composition over already-exported tables and operators.
  */
-import { aliasTexts, untaggedAliases } from '@canonry/lang';
+import {
+	aliasTexts,
+	mentionSentences,
+	stripMentionSyntax,
+	unlinkMentions,
+	untaggedAliases
+} from '@canonry/lang';
 import {
 	and,
 	desc,
 	eq,
+	sql,
 	inArray,
 	acceptProposal,
 	acceptRelationTypeProposal,
@@ -40,6 +47,9 @@ import {
 	ProposalStaleError,
 	applyDraft,
 	draftBase,
+	deletedMentionMatch,
+	readMentionPatch,
+	type MentionPatch,
 	readEntityUpdatePatch,
 	type DraftText,
 	entitiesWithKindByIds,
@@ -108,19 +118,17 @@ export {
 };
 
 /** Issue #164: an entity delete has to remove its own-canon lore points too, or a stale
- * chunk keeps answering Ask questions about canon that no longer exists. The only entity
- * delete this product has today is this one - undoing an accepted `create`/`draft_entity`
- * proposal (C6's "few-seconds fat-finger undo") - reached from the decision
- * endpoint, which
- * imports `undoAcceptedProposal` from this module rather than `@canonry/db` directly, so
- * wrapping it once here covers it.
+ * chunk keeps answering Ask questions about canon that no longer exists. Entries go two ways:
+ * `deleteEntry` (LOR-1319, `entry-deletion.ts`) and undoing an accepted `create`/`draft_entity`
+ * proposal (C6's "few-seconds fat-finger undo"), reached from the decision endpoint, which
+ * imports `undoAcceptedProposal` from this module rather than `@canonry/db` directly.
  *
  * `entityDeletedByUndo` reads which entity (if any) is about to disappear *before* the
  * undo runs, because `@canonry/db`'s raw `undoAcceptedProposal` clears the evidence
  * (`appliedRevisionId`) this needs to find it. Best-effort and never blocking: a Qdrant
  * hiccup or a not-yet-configured embedding model must not turn a successful undo into a
  * failed one, so the cleanup is logged and swallowed, never rethrown. */
-async function cleanupEntityIndexAfterDelete(
+export async function cleanupEntityIndexAfterDelete(
 	db: Db,
 	universeId: string,
 	entityId: string
@@ -191,7 +199,9 @@ export async function acceptAnyProposalForUniverse(
 	db: Db,
 	universeId: string,
 	proposalId: string,
-	userId: string
+	userId: string,
+	/** For the mentions of a deleted entry (LOR-1319): which of the two changes. */
+	choice: Pick<AcceptProposalInput, 'removeSentences'> = {}
 ): Promise<ProposalRow> {
 	const row = await getProposal(db, proposalId);
 	if (!row || row.universeId !== universeId) throw new ProposalNotFoundError(proposalId);
@@ -216,7 +226,7 @@ export async function acceptAnyProposalForUniverse(
 			});
 		}
 	}
-	return acceptProposal(db, { proposalId, decidedBy: userId });
+	return acceptProposal(db, { proposalId, decidedBy: userId, ...choice });
 }
 
 // ---------------------------------------------------------------------------
@@ -289,6 +299,16 @@ export interface RelationVocabCandidate {
 	relations: RelationVocabWaitingRelation[];
 }
 
+/** What a card says of a change to the mentions of a deleted entry (LOR-1319). */
+export interface MentionView {
+	/** The deleted entry's name. */
+	deletedName: string;
+	/** The sentences a removal would take, as they read. */
+	sentences: string[];
+	/** Whether the entry still writes the name as a link, so keeping it plain changes something. */
+	linked: boolean;
+}
+
 export interface ProposalCandidate {
 	proposal: ProposalRow;
 	/** The entry this candidate updates, or the relation's "from" side. Null for a
@@ -312,6 +332,8 @@ export interface ProposalCandidate {
 	 * would do to the entry as it reads now. Null for every other row, and for a draft nothing
 	 * says the basis of, on an entry touched since. */
 	draftBase: DraftBase | null;
+	/** LOR-1319: set for a change to the mentions of a deleted entry. */
+	mention: MentionView | null;
 	/** Derived entry type for D4's filter chips: the target's real type for `update`, the
 	 * patch's declared type for `create`/`draft_entity`, `'relation'` for a relation,
 	 * `'relation_type'` for the three vocabulary kinds (`proposals.filterBuckets.relation_type`).
@@ -404,10 +426,15 @@ export async function resolveCandidates(db: Db, rows: ProposalRow[]): Promise<Pr
 	const endpointNameById = new Map(endpointRows.map((row) => [row.id, patchName(row.patch)]));
 
 	const bases = new Map<string, DraftBase | null>();
+	const mentions = new Map<string, MentionView>();
 	for (const row of rows) {
-		if (row.kind !== 'update' || row.outcome !== 'pending') continue;
+		if (row.kind !== 'update') continue;
 		const target = row.targetEntityId ? entityById.get(row.targetEntityId) : undefined;
-		if (target) bases.set(row.id, await draftBase(db, row, target));
+		const mention = readMentionPatch(row.patch);
+		if (mention) mentions.set(row.id, await mentionView(db, row, mention, target?.body ?? ''));
+		else if (target && row.outcome === 'pending') {
+			bases.set(row.id, await draftBase(db, row, target));
+		}
 	}
 
 	return rows.map((row) => {
@@ -460,9 +487,33 @@ export async function resolveCandidates(db: Db, rows: ProposalRow[]): Promise<Pr
 			relationType: relationTypeSummary,
 			relationVocab,
 			draftBase: bases.get(row.id) ?? null,
+			mention: mentions.get(row.id) ?? null,
 			filterType
 		};
 	});
+}
+
+/** While it waits, the sentences shown are those listed that the entry still holds: the ones an
+ * accept would take. Once decided, the ones that were listed. */
+async function mentionView(
+	db: Db,
+	row: ProposalRow,
+	mention: MentionPatch['mention'],
+	body: string
+): Promise<MentionView> {
+	const { deletedName } = mention;
+	if (row.outcome !== 'pending') {
+		return { deletedName, sentences: mention.sentences.map(stripMentionSyntax), linked: false };
+	}
+	const match = await deletedMentionMatch(db, row.universeId, mention);
+	const listed = new Set(mention.sentences);
+	return {
+		deletedName,
+		sentences: mentionSentences(body, match)
+			.filter((sentence) => listed.has(sentence))
+			.map(stripMentionSyntax),
+		linked: unlinkMentions(body, match) !== body
+	};
 }
 
 /** Resolves one vocabulary patch's own data against the already-batched entity/
@@ -708,6 +759,9 @@ export interface DiffCandidate {
 	/** LOR-1313, guardrail 2: who produced the proposal (`proposal.origin`): 'loremaster',
 	 * 'import', 'session', 'mcp:<client name>', or 'gm' for a predicate the GM typed. */
 	origin: string;
+	/** LOR-1319: this change is about the mentions of a deleted entry, and the card asks which of
+	 * two computed changes to make. Null for every other proposal. */
+	mention: MentionView | null;
 	/** LOR-1689: set when the entry has moved on from what a pending `update` was drafted against,
 	 * in a passage it rewrites: what the entry says now. Accepting is refused, so the card shows
 	 * this beside the draft and withholds Accept. Null otherwise. */
@@ -781,7 +835,7 @@ export function enrichCandidate(candidate: ProposalCandidate): DiffCandidate {
 	const p = candidate.proposal;
 	let diff: ProseDiff = EMPTY_PROSE_DIFF;
 	let awaitingDiff = false;
-	if (p.kind === 'update' || p.kind === 'create' || p.kind === 'draft_entity') {
+	if (!candidate.mention && ['update', 'create', 'draft_entity'].includes(p.kind)) {
 		// C3 only gates a live decision: an already-decided (accepted/rejected) row with a
 		// stray empty patch - unreachable via `ProposalQueue`'s own accept/reject, which
 		// only ever appears once `generatePlanDiffs` has run, but possible from an older or
@@ -803,7 +857,13 @@ export function enrichCandidate(candidate: ProposalCandidate): DiffCandidate {
 	}
 	let currentText: string | null = null;
 	let names: DiffCandidate['names'] = null;
-	if (p.kind === 'update' && p.outcome === 'pending' && !awaitingDiff && candidate.targetEntity) {
+	if (
+		p.kind === 'update' &&
+		p.outcome === 'pending' &&
+		!awaitingDiff &&
+		!candidate.mention &&
+		candidate.targetEntity
+	) {
 		// What an accept would write, against what the entry says now.
 		const next = draftAfterAccept(candidate);
 		if (next === null) currentText = candidate.targetEntity.body;
@@ -870,6 +930,7 @@ export function enrichCandidate(candidate: ProposalCandidate): DiffCandidate {
 		evidenceCaveat: caveat,
 		relationVocab,
 		origin: authoredOrigin(p.origin, p.modelId),
+		mention: candidate.mention,
 		currentText,
 		names,
 		...claimFromPatch(p.kind, p.patch),
@@ -912,7 +973,10 @@ export async function pendingUpdateProposalsForEntity(
 				eq(proposal.universeId, universeId),
 				eq(proposal.targetEntityId, entityId),
 				eq(proposal.kind, 'update'),
-				eq(proposal.outcome, 'pending')
+				eq(proposal.outcome, 'pending'),
+				// The mentions of a deleted entry are the GM's to settle (LOR-1319): nothing in the
+				// text is marked as the Loremaster's.
+				sql`${proposal.patch} -> 'mention' is null`
 			)
 		)
 		.orderBy(desc(proposal.createdAt));

@@ -30,6 +30,7 @@ function mcpClient(origin: string): string | null {
 
 function cardOf(row: WaitingRow): QueueItem['card'] {
 	if (row.kind === 'flag') return 'flag';
+	if (row.deletedName !== null) return 'mention';
 	// Only a save's candidates are drafted on request: anything else is decided as it is.
 	const undrafted =
 		row.trigger === 'save' &&
@@ -115,6 +116,13 @@ function sourceOf(row: WaitingRow): { key: string; category: QueueCategory; sour
 		};
 	}
 	if (row.kind === 'flag') return { key: 'flags', category: 'flag', source: { type: 'flags' } };
+	if (row.deletedName !== null) {
+		return {
+			key: `deleted:${row.deletedName}`,
+			category: 'edit',
+			source: { type: 'deletion', name: row.deletedName }
+		};
+	}
 	if (row.importJobId) {
 		return {
 			key: `import:${row.importJobId}`,

@@ -835,6 +835,23 @@ export interface Messages {
 	/** Issue #121's sweep: the entry page and its editor - relations, facts, media,
 	 * audit flags, revision history, the mention menu, the formatting toolbar. */
 	entry: {
+		/** The page that confirms deleting one entry (LOR-1319). */
+		deletion: {
+			link: string;
+			title: (name: string) => string;
+			goes: string;
+			history: string;
+			claims: (count: number) => string;
+			pictures: (count: number) => string;
+			players: string;
+			noMentions: string;
+			mentions: (count: number) => string;
+			copyFirst: string;
+			confirm: (name: string) => string;
+			deleting: string;
+			cancel: string;
+			importRunning: string;
+		};
 		page: {
 			aliasesLabel: (aliases: string) => string;
 			/** LOR-1594: the one page an entry is read, written and decided on. */
@@ -1433,6 +1450,9 @@ export interface Messages {
 			/** Group headings: where the rows under them come from. */
 			fromEdit: (entryName: string | null) => string;
 			flagsGroup: string;
+			fromDeletion: (name: string) => string;
+			/** A line of the list asking about a deleted entry's mentions (LOR-1319). */
+			mentions: string;
 			fromImport: (playbook: string, when: string) => string;
 			fromAssistant: (client: string) => string;
 			/** A plan no save and no import made (a question in Ask, a completion), around the
@@ -1482,6 +1502,17 @@ export interface Messages {
 			removedLabel: string;
 			addedLabel: string;
 			changedLabel: string;
+			/** The card of a deleted entry's mentions (LOR-1319). */
+			mention: {
+				badge: string;
+				intro: (name: string) => string;
+				cite: (entryName: string) => string;
+				choice: (count: number) => string;
+				gone: (name: string) => string;
+				keep: string;
+				remove: (count: number) => string;
+				leave: string;
+			};
 			/** Raw `proposal_kind` enum value ('create'/'update'/'relation'/'draft_entity'/'flag'). */
 			kindLabel: (kind: string) => string;
 			/** LOR-1313, guardrail 2: who produced a proposal, as the card's origin line says it.

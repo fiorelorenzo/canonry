@@ -70,10 +70,11 @@
 		{ key: 'u', label: t.queue.keyboardUndo }
 	]);
 
-	type Row = DiffCandidateView & { title: string | null };
+	type Row = DiffCandidateView & { title: string | null; card: 'change' | 'mention' };
 	const rowOf = (candidate: DiffCandidateView): Row => ({
 		...candidate,
-		title: candidate.targetName
+		title: candidate.targetName,
+		card: candidate.mention ? 'mention' : 'change'
 	});
 
 	let region = $state<HTMLElement | null>(null);
@@ -105,7 +106,9 @@
 			decisions.rows = decisions.rows.map((row) => (row.id === id ? { ...row, notAdmitted } : row));
 		},
 		decided: (action, row) => {
-			if (action === 'accept' || action === 'widenAndAccept') onDecided?.('accept', row);
+			if (action === 'accept' || action === 'widenAndAccept' || action === 'removeSentences') {
+				onDecided?.('accept', row);
+			}
 			else if (action === 'reject' || action === 'undo') onDecided?.(action, row);
 		}
 	});

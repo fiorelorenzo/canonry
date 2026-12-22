@@ -81,6 +81,7 @@ import {
 	createGatewayEmbedder,
 	heuristicExtractor,
 	indexEntity,
+	deleteEntityLoreChunks,
 	resolveOwnCanonCollection,
 	unindexedEntities,
 	type EmbeddingModelFactory
@@ -392,6 +393,14 @@ async function runIndexEngine(
 				vectorSize
 			}
 		);
+		// Deleted while it was being embedded (LOR-1319): what was just written goes again.
+		if (!(await entityIndexTargetById(input.db, input.entityId))) {
+			await deleteEntityLoreChunks(
+				{ vectorClient: deps.vectorClient },
+				{ collectionName, universeId: input.universeId, dataSourceId, entityId: input.entityId }
+			);
+			return { status: 'no-change' };
+		}
 		return {
 			status: 'ok',
 			chunkCount: result.chunkCount,
