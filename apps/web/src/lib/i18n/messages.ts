@@ -461,6 +461,14 @@ export interface Messages {
 			toggleSignInRequired: string;
 			removeSignInRequired: string;
 			unknownProvider: string;
+			/** LOR-1695: what a call that failed on the GM's key says, `status` null when it was
+			 * not served on that key. */
+			callFailed: (provider: string, status: number | null) => string;
+			/** Under a key whose last call failed. */
+			failedOn: (date: string, status: number | null) => string;
+			/** The shell's notice while a key's last call failed. */
+			failureNotice: (providers: string) => string;
+			failureNoticeLink: string;
 		};
 
 		/** Issue #143 (I6 = B): the Account pane, the settings leaf that did not exist

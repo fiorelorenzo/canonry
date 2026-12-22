@@ -274,10 +274,10 @@ export const it: Messages = {
 			infoPara1After: '.',
 			infoPara2Bold: 'Cosa cambia:',
 			infoPara2After:
-				' una chiamata instradata sulla tua chiave smette di consumare la quota inclusa o la preparazione al tavolo, e si applicano i limiti del tuo provider invece dei nostri.',
+				' scrittura, lettura, immagini e suoni sulla tua chiave smettono di consumare la quota inclusa o la preparazione al tavolo, e si applicano i limiti del tuo provider invece dei nostri. Ricerca e indicizzazione restano sulla nostra e restano gratuite. Se la tua chiave non funziona, la richiesta fallisce, ti viene detto e non ti viene addebitato nulla.',
 			infoPara3Bold: 'Cosa non cambia:',
 			infoPara3After:
-				" l'instradamento dei modelli resta invariato (la stessa suddivisione modello economico per i candidati, premium per i diff funziona sulla tua chiave esattamente come sulla nostra), la chiamata passa comunque dal nostro gateway quindi log e conteggio dei costi restano uniformi, e i contenuti generati portano comunque la stessa marcatura di autore e le stesse regole sulla privacy, indipendentemente da quale chiave l'ha pagata.",
+				" l'instradamento dei modelli resta invariato (la stessa suddivisione modello economico per i candidati, premium per i diff funziona sulla tua chiave esattamente come sulla nostra), le chiamate di testo passano comunque dal nostro gateway quindi log e conteggio dei costi restano uniformi (immagini e suoni vanno direttamente ai loro provider), e i contenuti generati portano comunque la stessa marcatura di autore e le stesse regole sulla privacy, indipendentemente da quale chiave li ha pagati.",
 			infoPara3Link: 'Informativa completa',
 			signInLink: 'Accedi',
 			signInPrompt: 'per configurare una chiave.',
@@ -308,7 +308,17 @@ export const it: Messages = {
 			addSaveFailedFallback: 'Non è stato possibile salvare questa chiave.',
 			toggleSignInRequired: 'Accedi per modificare una chiave.',
 			removeSignInRequired: 'Accedi per rimuovere una chiave.',
-			unknownProvider: 'Provider sconosciuto.'
+			unknownProvider: 'Provider sconosciuto.',
+			callFailed: (provider, status) =>
+				status === null
+					? `La tua chiave ${provider} non è stata accettata. Non ti è stato addebitato nulla: controllala in Chiavi API.`
+					: `Una chiamata con la tua chiave ${provider} è fallita (HTTP ${status}). Non ti è stato addebitato nulla.`,
+			failedOn: (date, status) =>
+				status === null
+					? `La chiamata del ${date} non è stata accettata con questa chiave. Non ti è stato addebitato nulla.`
+					: `La chiamata del ${date} è fallita (HTTP ${status}). Non ti è stato addebitato nulla.`,
+			failureNotice: (providers) => `L'ultima chiamata con la tua chiave ${providers} è fallita.`,
+			failureNoticeLink: 'Controlla le chiavi'
 		},
 
 		account: {
@@ -2411,7 +2421,7 @@ export const it: Messages = {
 			propagationCap: {
 				heading: 'Limite di propagazione',
 				description: (universeName) =>
-					`Quante voci può proporre il piano di un salvataggio per ${universeName}. Ogni voce per cui il copilota scrive una differenza costa un credito, quindi alzare questo valore significa accettare di spendere di più a ogni salvataggio.`,
+					`Quante voci può proporre il piano di un salvataggio per ${universeName}. Ogni voce per cui il copilota scrive una differenza costa un credito, a meno che non la faccia girare la tua chiave, quindi alzare questo valore significa accettare di spendere di più a ogni salvataggio.`,
 				capLabel: 'Limite',
 				noLimitLabel: 'Nessun limite',
 				save: 'Salva',
@@ -2424,7 +2434,7 @@ export const it: Messages = {
 					};
 				},
 				noLimitNotice:
-					'Nessun limite: il piano di un salvataggio può includere ogni candidato collegato a ciò che è cambiato, per quanti siano, e ogni differenza che completi durante la revisione costa comunque un credito. Nulla viene scritto senza la tua conferma.',
+					'Nessun limite: il piano di un salvataggio può includere ogni candidato collegato a ciò che è cambiato, per quanti siano, e ogni differenza che completi durante la revisione costa comunque un credito, o nessuno con la tua chiave. Nulla viene scritto senza la tua conferma.',
 				invalidCapError: 'Inserisci un numero maggiore o uguale a 1, oppure disattiva il limite.'
 			},
 			imageStyle: {

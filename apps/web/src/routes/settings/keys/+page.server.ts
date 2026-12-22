@@ -30,7 +30,9 @@ export const load: PageServerLoad = async ({ locals }) => {
 			lastFour: key.lastFour,
 			active: key.active,
 			createdAt: key.createdAt,
-			lastUsedAt: key.lastUsedAt
+			lastUsedAt: key.lastUsedAt,
+			failedAt: key.failedAt,
+			failedStatus: key.failedStatus
 		}))
 	};
 };

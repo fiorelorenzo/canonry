@@ -6,8 +6,8 @@
  */
 import { error, fail } from '@sveltejs/kit';
 import { messages } from '#lib/i18n/index.ts';
+import { ownKeyMessage, priceShown, providerFor } from '#lib/server/own-key.ts';
 import {
-	priceOf,
 	RelationTypeInvalidError,
 	RelationTypeInverseUnavailableError,
 	RelationTypeLabelConflictError,
@@ -47,7 +47,7 @@ async function loadPlan(locals: App.Locals, universeSlug: string, planId: string
 }
 
 export const load: PageServerLoad = async ({ params, locals }) => {
-	const { conn, access, detail } = await loadPlan(locals, params.universe, params.plan);
+	const { conn, access, detail, userId } = await loadPlan(locals, params.universe, params.plan);
 
 	// Issue #489: `propagate.diff` prices per candidate (docs/design/DECISIONS.md G11), so a
 	// propagation plan shows the reconciling count x price = total, plus the plan-level
@@ -70,13 +70,17 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		line.kind === 'perDiff'
 			? await (async () => {
 					const [diffPrice, planPrice] = await Promise.all([
-						priceOf(conn, 'propagate.diff'),
-						priceOf(conn, 'propagate.plan')
+						providerFor(conn, 'premium').then((provider) =>
+							priceShown(conn, userId, 'propagate.diff', provider)
+						),
+						providerFor(conn, 'cheap').then((provider) =>
+							priceShown(conn, userId, 'propagate.plan', provider)
+						)
 					]);
 					return {
 						kind: 'perDiff' as const,
-						diffPriceCredits: diffPrice.credits,
-						alreadySpentCredits: planPrice.credits
+						diffPriceCredits: diffPrice,
+						alreadySpentCredits: planPrice
 					};
 				})()
 			: line.kind === 'spent'
@@ -171,6 +175,8 @@ export const actions: Actions = {
 				gateway: identityGateway
 			});
 		} catch (err) {
+			const keyFailed = ownKeyMessage(locals.locale, err);
+			if (keyFailed) return fail(502, { error: keyFailed });
 			if (err instanceof MissingGatewayEnvError || err instanceof AiDisabledError) {
 				return fail(503, {
 					error: `Cannot generate diffs: ${err.message}`

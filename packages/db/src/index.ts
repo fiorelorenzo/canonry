@@ -267,6 +267,8 @@ export {
 	listByoKeys,
 	upsertByoKey,
 	activeByoKeySecret,
+	markByoKeyFailed,
+	clearByoKeyFailure,
 	touchByoKeyUsage,
 	setByoKeyActive,
 	deleteByoKey,

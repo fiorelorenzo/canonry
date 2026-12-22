@@ -133,7 +133,14 @@ import {
 	IMPORT_RATIONALE_RELATION
 } from '@canonry/copilot';
 import type { Locale } from '@canonry/lang';
-import { chargeFor, recordCall } from '@canonry/ai';
+import {
+	chargeFor,
+	recordCall,
+	hasOwnKey,
+	runForAccount,
+	resolveModel,
+	ModelNotConfiguredError
+} from '@canonry/ai';
 import { aliasLanguagesFromFrontmatter, tagAliasesFromSource } from './alias-tags.js';
 import type {
 	DocumentStatus,
@@ -222,6 +229,23 @@ export interface AdmitAndCreateImportJobResult {
 	queuePosition: number;
 }
 
+/** The credits an import estimate costs `userId`: none when each model an import can use has
+ * their own key (LOR-1695). */
+export async function importCredits(db: Db, userId: string, estimated: number): Promise<number> {
+	for (const purpose of ['cheap', 'premium', 'multimodal'] as const) {
+		let provider: string;
+		try {
+			provider = (await resolveModel(db, purpose)).provider;
+		} catch (err) {
+			// A purpose with no model configured is never called.
+			if (err instanceof ModelNotConfiguredError) continue;
+			throw err;
+		}
+		if (!(await hasOwnKey(db, userId, provider))) return estimated;
+	}
+	return 0;
+}
+
 /**
  * The full admission decision: quota (jobs, documents, currency) checked first, since a
  * job that will never be allowed to run should never occupy a queue slot; then the
@@ -242,7 +266,10 @@ export async function admitAndCreateImportJob(
 			quota,
 			usage,
 			availableCredits: balance.totalCredits,
-			estimate: input.estimate
+			estimate: {
+				...input.estimate,
+				estimatedCredits: await importCredits(db, input.createdBy, input.estimate.estimatedCredits)
+			}
 		});
 		if (!check.allowed) throw new ImportQuotaExceededError(check.reason);
 	}
@@ -682,6 +709,9 @@ export class ImportJobRunner {
 		};
 
 		const timeoutHandle = setTimeout(() => params.driver.cancel(params.dbJobId), params.timeoutMs);
+		/** LOR-1695: the documents a call of ran on the GM's key, and those one ran on ours. */
+		const ownKeyDocuments = new Set<string>();
+		const platformDocuments = new Set<string>();
 		const buffers = new Map<string, DocumentBuffer>();
 		const sourcePathByDocument = new Map(documentsToRun.map((doc) => [doc.id, doc.sourcePath]));
 		const partialLossByDocument = new Map<string, number>();
@@ -693,27 +723,33 @@ export class ImportJobRunner {
 		let sawFailed = false;
 
 		try {
-			const stream = params.driver.startJob(job);
-			for await (const event of stream) {
-				await handleEvent(event, {
-					params,
-					checkpoint,
-					buffers,
-					documentPriceCredits: documentPrice.credits,
-					contentHashByDocument,
-					sourcePathByDocument,
-					partialLossByDocument,
-					skippedImagesByDocument,
-					lastModelCallIdByDocument,
-					onDocumentSettled: (outcome) => {
-						outcomes.push(outcome);
-						proposalsEmitted += outcome.proposalsCreated;
-						if (outcome.status === 'stopped_at_ceiling') sawStoppedAtCeiling = true;
-						if (outcome.status === 'cancelled') sawCancelled = true;
-						if (outcome.status === 'failed') sawFailed = true;
-					}
-				});
-			}
+			// Every model call of the run is billed to this account, so each takes the GM's key for
+			// its provider (LOR-1695).
+			await runForAccount(db, params.userId, new Set(), async () => {
+				const stream = params.driver.startJob(job);
+				for await (const event of stream) {
+					await handleEvent(event, {
+						params,
+						checkpoint,
+						buffers,
+						documentPriceCredits: documentPrice.credits,
+						contentHashByDocument,
+						sourcePathByDocument,
+						partialLossByDocument,
+						skippedImagesByDocument,
+						lastModelCallIdByDocument,
+						ownKeyDocuments,
+						platformDocuments,
+						onDocumentSettled: (outcome) => {
+							outcomes.push(outcome);
+							proposalsEmitted += outcome.proposalsCreated;
+							if (outcome.status === 'stopped_at_ceiling') sawStoppedAtCeiling = true;
+							if (outcome.status === 'cancelled') sawCancelled = true;
+							if (outcome.status === 'failed') sawFailed = true;
+						}
+					});
+				}
+			});
 		} finally {
 			clearTimeout(timeoutHandle);
 		}
@@ -805,6 +841,9 @@ interface HandleEventContext {
 	 * `spendCredits` charge points at a real row from this document's own run instead of
 	 * leaving `credit_transaction.model_call_id` null. */
 	lastModelCallIdByDocument: Map<string, string>;
+	/** LOR-1695: a document is free when every call of it ran on the GM's own key. */
+	ownKeyDocuments: Set<string>;
+	platformDocuments: Set<string>;
 	onDocumentSettled: (outcome: DocumentOutcome) => void;
 }
 
@@ -857,6 +896,9 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 			requestId: null
 		});
 		ctx.lastModelCallIdByDocument.set(event.documentId, modelCallId);
+		const { userId, db } = ctx.params;
+		const own = userId !== null && (await hasOwnKey(db, userId, event.provider));
+		(own ? ctx.ownKeyDocuments : ctx.platformDocuments).add(event.documentId);
 		return;
 	}
 
@@ -894,7 +936,9 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 		relationDrops = materialized.relationDrops;
 		truncatedPools = materialized.truncatedPools;
 		narrowedPools = materialized.narrowedPools;
-		if (proposalsCreated > 0 && ctx.params.userId) {
+		const onOwnKey =
+			ctx.ownKeyDocuments.has(event.documentId) && !ctx.platformDocuments.has(event.documentId);
+		if (proposalsCreated > 0 && ctx.params.userId && !onOwnKey) {
 			await spendCredits(ctx.params.db, {
 				userId: ctx.params.userId,
 				universeId: ctx.params.universeId,

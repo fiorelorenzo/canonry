@@ -10,7 +10,7 @@
  * dropping entries. Nothing calls `generatePlanDiffs` automatically - decision C3 exists
  * precisely so a GM can drop candidates for free between the two.
  */
-import { chargeFor, resolveModel } from '@canonry/ai';
+import { resolveModel, priceForUser } from '@canonry/ai';
 import { eq, type Db } from '@canonry/db';
 import { entity, universe } from '@canonry/db/schema';
 import { canonLanguageFor, type Locale } from '@canonry/lang';
@@ -183,7 +183,12 @@ export async function planPropagation(
 	// of its response; only what it kept a rationale for reaches the plan.
 	const survivors = capped.filter((c) => rationaleById.has(c.entityId));
 
-	const diffPrice = await chargeFor(input.db, 'propagate.diff');
+	const diffPrice = await priceForUser(
+		input.db,
+		input.userId,
+		'propagate.diff',
+		(await resolveModel(input.db, 'premium')).provider
+	);
 	// Issue #508: what the surviving candidates are worth at `propagate.diff`'s price, and
 	// only that. `writePlanRationale`'s own `propagate.plan` charge used to be added in here
 	// too, which made one column a sum of money already spent and money not yet spent: it

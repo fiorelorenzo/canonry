@@ -275,10 +275,10 @@ export const en: Messages = {
 			infoPara1After: '.',
 			infoPara2Bold: 'What changes:',
 			infoPara2After:
-				" a call routed on your key stops drawing on your included quota or your table prep, and your own provider's rate limits apply instead of ours.",
+				" writing, reading, images and sound on your key stop drawing on your included quota or your table prep, and your own provider's rate limits apply instead of ours. Search and indexing stay on ours and stay free. If your key fails, the request fails, you are told, and you are not charged.",
 			infoPara3Bold: 'What does not:',
 			infoPara3After:
-				' model routing is unchanged (the same cheap-model-for-candidates, premium-for-diffs split runs on your key exactly as on ours), the call still goes through our gateway so logging and cost accounting stay uniform, and generated content still carries the same authorship marking and the same privacy rules regardless of whose key paid for it.',
+				' model routing is unchanged (the same cheap-model-for-candidates, premium-for-diffs split runs on your key exactly as on ours), text calls still go through our gateway so logging and cost accounting stay uniform (images and sound go to their providers directly), and generated content still carries the same authorship marking and the same privacy rules regardless of whose key paid for it.',
 			infoPara3Link: 'Full policy',
 			signInLink: 'Sign in',
 			signInPrompt: 'to configure a key.',
@@ -309,7 +309,17 @@ export const en: Messages = {
 			addSaveFailedFallback: 'Could not save that key.',
 			toggleSignInRequired: 'Sign in to change a key.',
 			removeSignInRequired: 'Sign in to remove a key.',
-			unknownProvider: 'Unknown provider.'
+			unknownProvider: 'Unknown provider.',
+			callFailed: (provider, status) =>
+				status === null
+					? `Your ${provider} key was not accepted. Nothing was charged to you: check it in API keys.`
+					: `A call with your ${provider} key failed (HTTP ${status}). Nothing was charged to you.`,
+			failedOn: (date, status) =>
+				status === null
+					? `The call on ${date} was not accepted on this key. Nothing was charged to you.`
+					: `The call on ${date} failed (HTTP ${status}). Nothing was charged to you.`,
+			failureNotice: (providers) => `The last call with your ${providers} key failed.`,
+			failureNoticeLink: 'Check your keys'
 		},
 
 		account: {
@@ -2339,7 +2349,7 @@ export const en: Messages = {
 			propagationCap: {
 				heading: 'Propagation cap',
 				description: (universeName) =>
-					`How many entries a save's plan may propose for ${universeName}. Every entry the copilot drafts a diff for costs a credit, so raising this is agreeing to spend more each time you save.`,
+					`How many entries a save's plan may propose for ${universeName}. Every entry the copilot drafts a diff for costs a credit, unless your own key runs it, so raising this is agreeing to spend more each time you save.`,
 				capLabel: 'Cap',
 				noLimitLabel: 'No limit',
 				save: 'Save',
@@ -2352,7 +2362,7 @@ export const en: Messages = {
 					};
 				},
 				noLimitNotice:
-					'No limit: a save\u2019s plan may surface every candidate connected to what changed, however many that is, and each diff you complete during review still costs one credit. Nothing drafts without you confirming it first.',
+					'No limit: a save\u2019s plan may surface every candidate connected to what changed, however many that is, and each diff you complete during review still costs one credit, or none on your own key. Nothing drafts without you confirming it first.',
 				invalidCapError: 'Enter a number of 1 or more, or turn the limit off.'
 			},
 			imageStyle: {

@@ -16,13 +16,13 @@
  */
 import { error, fail } from '@sveltejs/kit';
 import {
-	priceOf,
 	RelationTypeInvalidError,
 	RelationTypeInverseUnavailableError,
 	RelationTypeLabelConflictError,
 	universeAccessBySlug
 } from '@canonry/db';
 import { messages } from '#lib/i18n/index.ts';
+import { priceShown, providerFor } from '#lib/server/own-key.ts';
 import { db } from '#lib/server/db.ts';
 import { scheduleIndexAfterAccept } from '#lib/server/jobs/index.ts';
 import {
@@ -66,12 +66,14 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		// disagreed - the warm cache's own NPC draft (`packages/warm/src/store.ts`) writes
 		// exactly that row. See `planlessCandidatesForInbox`'s own comment.
 		planlessCandidatesForInbox(conn, access.universe.id),
-		priceOf(conn, 'propagate.diff')
+		providerFor(conn, 'premium').then((provider) =>
+			priceShown(conn, locals.user!.id, 'propagate.diff', provider)
+		)
 	]);
 
 	return {
 		universe: { slug: access.universe.slug, name: access.universe.name },
-		diffPriceCredits: diffPrice.credits,
+		diffPriceCredits: diffPrice,
 		planGroups: planGroups.map((g) => ({
 			id: g.plan.id,
 			trigger: g.plan.trigger,

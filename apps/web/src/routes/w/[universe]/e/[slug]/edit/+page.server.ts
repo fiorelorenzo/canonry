@@ -5,7 +5,6 @@ import {
 	gmMentionTargets,
 	historyFor,
 	mediaAssetsForEntity,
-	priceOf,
 	resetEntityLanguageToDetected,
 	saveEntityBody,
 	setEntityLanguage,
@@ -18,6 +17,7 @@ import {
 } from '@canonry/db';
 import { ImageModelNotConfiguredError, resolveImageModel } from '@canonry/media';
 import { isLocale, messages, toLocale } from '#lib/i18n/index.ts';
+import { priceShown } from '#lib/server/own-key.ts';
 import { db } from '#lib/server/db.ts';
 import { scheduleCanonSaveJob } from '#lib/server/jobs/index.ts';
 import { normalizeMentions } from '#lib/markdown.ts';
@@ -88,7 +88,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		// already showed one, which stopped being true the moment the body asked for `scene`
 		// instead of borrowing `portrait`. The Images tab prices portraits and variants and
 		// says nothing about a scene, so this is the only surface that can.
-		priceOf(conn, 'image.scene'),
+		priceShown(conn, locals.user!.id, 'image.scene', 'replicate'),
 		sceneModel(conn)
 	]);
 
@@ -133,7 +133,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 				credits: asset.credits,
 				createdAt: asset.createdAt
 			})),
-			scene: { price: scenePrice.credits, model: sceneModelSummary }
+			scene: { price: scenePrice, model: sceneModelSummary }
 		}
 	};
 };
