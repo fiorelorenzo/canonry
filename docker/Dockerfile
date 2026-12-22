@@ -102,6 +102,7 @@ ENV BODY_SIZE_LIMIT=101M
 
 COPY --from=deploy --chown=canonry:canonry /deploy/node_modules ./node_modules
 COPY --from=build --chown=canonry:canonry /app/apps/web/build ./build
+COPY --from=build --chown=canonry:canonry /app/apps/web/server ./server
 COPY --from=build --chown=canonry:canonry /app/apps/web/package.json ./package.json
 
 # Migration entrypoint (compose.deploy.yml's `migrate` service runs
@@ -128,4 +129,6 @@ COPY --from=deploy --chown=canonry:canonry /deploy-db/node_modules ./migrate/nod
 RUN mkdir -p /data/imports /data/media && chown -R canonry:canonry /data
 USER canonry
 EXPOSE 5196
-CMD ["node", "build/index.js"]
+# Not build/index.js: the entry that gives an accepted upload longer than five minutes to
+# arrive (LOR-1706).
+CMD ["node", "server/index.js"]

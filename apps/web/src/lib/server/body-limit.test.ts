@@ -6,6 +6,7 @@ import { MAX_IMAGE_UPLOAD_BYTES, MAX_IMPORT_UPLOAD_BYTES } from '#lib/upload-lim
 import {
 	DEFAULT_BODY_LIMIT_BYTES,
 	MULTIPART_OVERHEAD_BYTES,
+	UPLOAD_DEADLINE_MS,
 	UPLOAD_IDLE_MS,
 	withinBodyLimit
 } from './body-limit.ts';
@@ -132,6 +133,25 @@ describe('withinBodyLimit (LOR-1702)', () => {
 	it('takes the first screen’s upload, a first import over 512 KB included', async () => {
 		const event = post('/onboarding', streamed(2 * MB), { search: '?/upload' });
 		expect(await outcome(event)).toEqual({ read: 2 * MB });
+	});
+
+	it('gives longer to arrive to an upload it accepted, and to nothing else', async () => {
+		const extended = async (routeId: string, options: Parameters<typeof post>[2]) => {
+			const extendDeadline = vi.fn();
+			const event = post(routeId, streamed(MB), options);
+			Object.assign(event, { platform: { req: { extendDeadline } } });
+			await outcome(event);
+			return extendDeadline.mock.calls;
+		};
+
+		expect(await extended('/onboarding', { search: '?/upload' })).toEqual([[UPLOAD_DEADLINE_MS]]);
+		expect(await extended('/onboarding', { search: '?/upload', signedIn: false })).toEqual([]);
+		expect(await extended('/onboarding', { search: '?/start' })).toEqual([]);
+		expect(await extended('/auth/sign-in', {})).toEqual([]);
+
+		const busy = held('busy');
+		expect(await extended('/onboarding', { search: '?/upload', user: 'busy' })).toEqual([]);
+		await busy.finish();
 	});
 
 	it('goes by the action SvelteKit runs, the first key that starts with a slash', async () => {

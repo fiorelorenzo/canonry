@@ -13,12 +13,15 @@ import {
 	MAX_IMPORT_UPLOAD_MB
 } from '#lib/upload-limits.ts';
 import { LARGE_BYTES, takeLargeSlot } from './large-work.ts';
+import type { TimedRequest } from '../../../server/deadline.js';
 
 /** adapter-node's own default, which is what every route had before this. */
 export const DEFAULT_BODY_LIMIT_BYTES = LARGE_BYTES;
 /** How long a large body may bring nothing before it is given up: a silent one would hold its
  * place for as long as the server lets a request take. */
 export const UPLOAD_IDLE_MS = 30_000;
+/** How long an accepted upload has to arrive: 100 MB at about half a megabit a second. */
+export const UPLOAD_DEADLINE_MS = 30 * 60_000;
 /** Room for the multipart boundaries, headers and the form's other fields. */
 export const MULTIPART_OVERHEAD_BYTES = 1024 * 1024;
 
@@ -156,6 +159,11 @@ export async function withinBodyLimit(
 	const large = arrivesLarge(request);
 	const release = large ? takeLargeSlot(event.locals.user!.id) : null;
 	if (large && !release) return refuse(event, 429, t.uploadBusy);
+	// Only an upload that was accepted gets longer than any other request to arrive (LOR-1706).
+	// `platform` is adapter-node's, and absent under `vite dev`.
+	if (release) {
+		(event.platform?.req as TimedRequest | undefined)?.extendDeadline?.(UPLOAD_DEADLINE_MS);
+	}
 	const counted = countWithin(request.body, limit, message);
 	replaceBody(event, large ? whileArriving(counted, t.uploadStalled) : counted);
 	if (!release) return serve();
