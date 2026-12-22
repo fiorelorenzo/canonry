@@ -82,6 +82,47 @@ export async function lockDerivation(db: Pick<Db, 'execute'>, universeId: string
 	);
 }
 
+/** The predicates the rules read: those whose object is an entry and that have a rule. */
+export async function rulePredicates(
+	db: Pick<Db, 'select'>,
+	universeId: string
+): Promise<RulePredicate[]> {
+	const rows = await db
+		.select()
+		.from(relationType)
+		.where(
+			and(
+				or(isNull(relationType.universeId), eq(relationType.universeId, universeId)),
+				eq(relationType.objectKind, 'entity'),
+				or(
+					eq(relationType.symmetric, true),
+					eq(relationType.transitive, true),
+					isNotNull(relationType.inverseOf)
+				)
+			)
+		);
+	return rows.map((row) => ({
+		id: row.id,
+		inverseOf: row.inverseOf,
+		symmetric: row.symmetric,
+		transitive: row.transitive,
+		allowedFrom: row.allowedFrom,
+		allowedTo: row.allowedTo
+	}));
+}
+
+/** The universe's kind hierarchy, which a predicate's domain and range are read against. */
+export async function kindIndex(db: Pick<Db, 'select'>, universeId: string) {
+	const rows = await entityKindsForUniverse(db, universeId);
+	const keyById = new Map(rows.map((row) => [row.id, row.key]));
+	return buildEntityKindIndex(
+		rows.map((row) => ({
+			key: row.key,
+			parentKey: row.parentId ? (keyById.get(row.parentId) ?? null) : null
+		}))
+	);
+}
+
 /**
  * Brings the derived claims around `entityIds` (or, without them, in the whole universe) to what
  * the rules derive from the claims there now. Incremental by region: the connected part of the
@@ -108,28 +149,7 @@ export async function refreshDerivedClaims(
 		// has taken it before its first write (`lockDerivation`); this is for the one that did not.
 		await lockDerivation(tx, universeId);
 
-		const predicateRows = await tx
-			.select()
-			.from(relationType)
-			.where(
-				and(
-					or(isNull(relationType.universeId), eq(relationType.universeId, universeId)),
-					eq(relationType.objectKind, 'entity'),
-					or(
-						eq(relationType.symmetric, true),
-						eq(relationType.transitive, true),
-						isNotNull(relationType.inverseOf)
-					)
-				)
-			);
-		const predicates: RulePredicate[] = predicateRows.map((row) => ({
-			id: row.id,
-			inverseOf: row.inverseOf,
-			symmetric: row.symmetric,
-			transitive: row.transitive,
-			allowedFrom: row.allowedFrom,
-			allowedTo: row.allowedTo
-		}));
+		const predicates = await rulePredicates(tx, universeId);
 
 		const subjectEntity = alias(entity, 'derive_subject');
 		const objectEntity = alias(entity, 'derive_object');
@@ -181,14 +201,7 @@ export async function refreshDerivedClaims(
 			});
 		}
 
-		const kindRows = predicates.length === 0 ? [] : await entityKindsForUniverse(tx, universeId);
-		const keyById = new Map(kindRows.map((row) => [row.id, row.key]));
-		const kinds = buildEntityKindIndex(
-			kindRows.map((row) => ({
-				key: row.key,
-				parentKey: row.parentId ? (keyById.get(row.parentId) ?? null) : null
-			}))
-		);
+		const kinds = await kindIndex(tx, universeId);
 
 		const result = derive({
 			predicates,

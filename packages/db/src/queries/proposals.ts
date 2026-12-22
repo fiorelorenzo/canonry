@@ -1052,7 +1052,7 @@ export interface AcceptProposalInput {
  * proposal written before a tool could ask for one: no interval, the claim holds "as far as the
  * canon says"). Read loosely and judged by `validateClaimInterval` below, because a patch is
  * jsonb that outlives the code that wrote it. */
-function readClaimTiming(patch: unknown): {
+export function readClaimTiming(patch: unknown): {
 	validFrom: number | null;
 	validTo: number | null;
 	validLabel: string | null;

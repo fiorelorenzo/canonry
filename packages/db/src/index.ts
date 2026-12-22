@@ -13,10 +13,20 @@ export {
 	ClaimNotFoundError,
 	ClaimDerivedError,
 	type ClaimWithSource,
-	type ClaimAtSession,
+	type WorldClaim,
 	type ClaimIntervalInput,
 	type EntityFact
 } from './queries/claims.js';
+export {
+	claimsBetween,
+	predicateWords,
+	proposedLinks,
+	storedLinks,
+	type LinkClaim,
+	type PredicateWords,
+	type ProposedLink,
+	type StoredLink
+} from './queries/world-map.js';
 export {
 	sessionsForUniverse,
 	sessionOrdinalOf,

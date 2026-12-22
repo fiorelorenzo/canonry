@@ -24,7 +24,7 @@
 	import { formatShortcut, SHORTCUTS } from '#lib/keys.ts';
 	import { cn } from '#lib/utils/cn.ts';
 	import { ACCOUNT_NAV_ICONS, NAV_ICONS } from './nav-icons.ts';
-	import { ACCOUNT_NAV_ITEMS, NAV_GROUPS, SETTINGS_ITEM, type NavId } from './nav.ts';
+	import { ACCOUNT_NAV_ITEMS, NAV_GROUPS, SETTINGS_ITEM, placeHref, type NavId } from './nav.ts';
 	import QuotaAlert from './QuotaAlert.svelte';
 	import RailTip from './RailTip.svelte';
 	import ShellUserRow from './ShellUserRow.svelte';
@@ -208,7 +208,7 @@
 							{#each group.items as item (item.id)}
 								<li>
 									{@render place(
-										resolve(item.href(universeSlug)),
+										resolve(placeHref(item, universeSlug, page)),
 										NAV_ICONS[item.id],
 										t.nav[item.id],
 										counts[item.id],
