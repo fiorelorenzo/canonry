@@ -839,6 +839,7 @@ export interface Messages {
 			 * screen-reader user hears in its place - it has to say both halves of the same
 			 * fact C1's mark used to get backwards: something is waiting, and where to go read
 			 * it, never who wrote it. */
+			noEntryNamed: (name: string) => string;
 			changeBarLabel: string;
 		};
 		language: {

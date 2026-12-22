@@ -679,6 +679,7 @@ export const en: Messages = {
 			viewAriaLabel: 'GM or players view',
 			gmViewDescription: 'GM view: secrets and GM notes are visible.',
 			playerPreviewActive: 'Player preview: this is what the party sees.',
+			noEntryNamed: (name) => `No entry named “${name}” yet`,
 			changeBarLabel: 'A proposal is waiting on this passage. Open it to review.'
 		},
 

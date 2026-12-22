@@ -683,6 +683,7 @@ export const it: Messages = {
 			viewAriaLabel: 'Vista GM o giocatori',
 			gmViewDescription: 'Vista GM: segreti e note del master visibili.',
 			playerPreviewActive: 'Anteprima giocatori: quello che vede il tavolo.',
+			noEntryNamed: (name) => `Nessuna voce si chiama ancora «${name}»`,
 			changeBarLabel: 'Una proposta \u00e8 in attesa su questo passaggio. Aprila per la revisione.'
 		},
 

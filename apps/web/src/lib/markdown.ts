@@ -18,6 +18,7 @@
 import MarkdownIt from 'markdown-it';
 import type { Env, Token } from 'markdown-it';
 import { stripMentionSyntax, stripSecretsForPlayers, type EntityAlias } from '@canonry/lang';
+import { messages, type Locale } from '#lib/i18n/index.ts';
 
 /** Re-exported from `@canonry/lang` (#545): `packages/copilot`'s Ask needed the same
  * strip for its AI-off answer, which cannot import from `apps/web`, so the definition
@@ -51,6 +52,8 @@ interface MentionEnv extends Env {
 	/** The language of the entry the text is in, when the caller knows it: only a tie-breaker
 	 * between two entries that both go by a name (`resolveMentionName`). */
 	language?: string | null;
+	/** The interface's language, for the few words the renderer writes itself. */
+	locale?: Locale;
 }
 
 /** Case-insensitive match against an entity's canonical name or any of its aliases, in
@@ -145,7 +148,7 @@ md.renderer.rules.mention = (tokens: Token[], idx: number, _options, env) => {
 	// confirmed canon. Where the GM reads it leads to writing that entry (LOR-1597), and where
 	// the GM is writing it is plain text. On the public surface it is never a link: a target excluded from `targets` - gm_only - resolves exactly
 	// the same way, with no differential signal that it exists (#159, guardrail 6).
-	const title = `title="No entry named &ldquo;${label}&rdquo; yet"`;
+	const title = `title="${messages(mentionEnv.locale ?? 'en').entry.prose.noEntryNamed(label)}"`;
 	if (mentionEnv.surface !== 'gm') {
 		return `<span class="mention mention-unresolved" ${title}>${label}</span>`;
 	}
@@ -291,9 +294,16 @@ export function renderMarkdown(
 	universeSlug: string,
 	targets: MentionTarget[],
 	surface: MentionSurface,
-	language?: string | null
+	language?: string | null,
+	locale?: Locale
 ): string {
-	return md.render(source, { universeSlug, targets, surface, language } satisfies MentionEnv);
+	return md.render(source, {
+		universeSlug,
+		targets,
+		surface,
+		language,
+		locale
+	} satisfies MentionEnv);
 }
 
 /** Inline-only render, no block wrapper. Used for the highlight splice below and anywhere
@@ -303,9 +313,16 @@ export function renderMarkdownInline(
 	universeSlug: string,
 	targets: MentionTarget[],
 	surface: MentionSurface,
-	language?: string | null
+	language?: string | null,
+	locale?: Locale
 ): string {
-	return md.renderInline(source, { universeSlug, targets, surface, language } satisfies MentionEnv);
+	return md.renderInline(source, {
+		universeSlug,
+		targets,
+		surface,
+		language,
+		locale
+	} satisfies MentionEnv);
 }
 
 /** A fact's span into the body that produced it (`packages/db`'s `claimWithSource`, #17, a fact being a claim since LOR-1233). */
@@ -340,9 +357,10 @@ export function renderMarkdownWithHighlight(
 	targets: MentionTarget[],
 	span: FactSpan,
 	surface: MentionSurface,
-	language?: string | null
+	language?: string | null,
+	locale?: Locale
 ): string {
-	const env: MentionEnv = { universeSlug, targets, surface, language };
+	const env: MentionEnv = { universeSlug, targets, surface, language, locale };
 	const tokens = md.parse(source, env);
 	const lineStarts = computeLineStarts(source);
 
@@ -367,9 +385,9 @@ export function renderMarkdownWithHighlight(
 		const closeTag = md.renderer.renderToken(tokens, i + 2, md.options);
 		const highlightedBlock =
 			openTag +
-			renderMarkdownInline(before, universeSlug, targets, surface, language) +
-			`<mark class="factspan highlight-selected">${renderMarkdownInline(mid, universeSlug, targets, surface, language)}</mark>` +
-			renderMarkdownInline(after, universeSlug, targets, surface, language) +
+			renderMarkdownInline(before, universeSlug, targets, surface, language, locale) +
+			`<mark class="factspan highlight-selected">${renderMarkdownInline(mid, universeSlug, targets, surface, language, locale)}</mark>` +
+			renderMarkdownInline(after, universeSlug, targets, surface, language, locale) +
 			closeTag;
 
 		const beforeHtml = md.renderer.render(tokens.slice(0, i), md.options, env);
@@ -377,7 +395,7 @@ export function renderMarkdownWithHighlight(
 		return beforeHtml + highlightedBlock + afterHtml;
 	}
 
-	return renderMarkdown(source, universeSlug, targets, surface, language);
+	return renderMarkdown(source, universeSlug, targets, surface, language, locale);
 }
 
 /**
