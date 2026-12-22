@@ -28,6 +28,7 @@
 	import { kindFromWriting } from '#lib/components/entries/kind-signal.ts';
 	import { newEntryName } from './name.ts';
 	import { mayRequestSave } from './may-save.ts';
+	import { mayLeave } from './may-leave.ts';
 	import type { PageProps, Snapshot } from './$types';
 
 	interface Check {
@@ -131,10 +132,19 @@
 	}
 
 	// Typed text is in this page and nowhere else until it is saved.
+	const offeredHref = $derived(
+		existing ? resolve(`w/${data.current.slug}/e/${existing.slug}`) : null
+	);
 	beforeNavigate((navigation) => {
-		if (saving || (typed === newEntryName(data.initialName) && !body.trim())) return;
+		const free = mayLeave({
+			unsaved: typed !== newEntryName(data.initialName) || body.trim() !== '',
+			saving,
+			willUnload: navigation.willUnload,
+			to: navigation.to?.url.pathname ?? null,
+			offered: offeredHref
+		});
 		// Closing or reloading the tab takes the browser's own question.
-		if (navigation.willUnload || !confirm(t.leaveAsk)) navigation.cancel();
+		if (!free && (navigation.willUnload || !confirm(t.leaveAsk))) navigation.cancel();
 	});
 
 	function choose(kind: string) {
@@ -231,7 +241,7 @@
 				size="sm"
 				variant="secondary"
 				class="mt-2"
-				href={resolve(`w/${data.current.slug}/e/${existing.slug}`)}
+				href={offeredHref}
 			>
 				{t.openExisting(existing.name)}
 			</Button>

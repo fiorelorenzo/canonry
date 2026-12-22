@@ -2146,11 +2146,11 @@ export const en: Messages = {
 				needsName: 'Give it a name to save.',
 				needsKind: 'Confirm the kind to save.',
 				exists: (name) => `${name} already exists.`,
-				existsHint: 'Write in that entry instead. What you typed here stays if you come back.',
+				existsHint: 'Write in that entry instead. Go back with your browser and what you typed here is still there.',
 				openExisting: (name) => `Open ${name}`,
 				draftPending:
 					'The Loremaster also proposes this name in To decide. Saving here leaves that proposal open.',
-				leaveAsk: 'Leave without saving? What you typed here will be lost.',
+				leaveAsk: 'Leave without saving? What you typed here is not saved.',
 				playersNote: 'The players do not see it until you reveal it.',
 				save: 'Save',
 				saving: 'Saving\u2026',

@@ -2213,11 +2213,11 @@ export const it: Messages = {
 				needsName: 'Dalle un nome per salvare.',
 				needsKind: 'Conferma il tipo per salvare.',
 				exists: (name) => `${name} esiste già.`,
-				existsHint: 'Scrivi in quella voce. Quello che hai scritto qui resta, se torni indietro.',
+				existsHint: 'Scrivi in quella voce. Torna indietro col browser e ritrovi quello che hai scritto qui.',
 				openExisting: (name) => `Apri ${name}`,
 				draftPending:
 					'Il Loremaster propone questo nome anche in Da decidere. Salvando qui la proposta resta aperta.',
-				leaveAsk: 'Uscire senza salvare? Quello che hai scritto qui va perso.',
+				leaveAsk: 'Uscire senza salvare? Quello che hai scritto qui non è salvato.',
 				playersNote: 'I giocatori non la vedono finché non la riveli.',
 				save: 'Salva',
 				saving: 'Salvataggio\u2026',
