@@ -729,6 +729,32 @@ export const en: Messages = {
 	},
 
 	entry: {
+		deletion: {
+			link: 'Delete entry',
+			title: (name) => `Delete ${name}?`,
+			goes: 'These go with it, and nothing brings them back:',
+			history: 'its text and its history',
+			claims: (count) => (count === 1 ? '1 relation or fact' : `${count} relations and facts`),
+			pictures: (count) => (count === 1 ? '1 picture' : `${count} pictures`),
+			players: 'what players have seen of it',
+			scenes: (count) =>
+				count === 1 ? 'its place in 1 campaign scene' : `its place in ${count} campaign scenes`,
+			session: (ordinal) =>
+				`It is session ${ordinal} of the table. Relations and facts that begin or end there keep that number.`,
+			latestSession: (ordinal) =>
+				`It is session ${ordinal}, the latest players have heard of. Their clock stays there: nothing that had ended by then comes back to them.`,
+			noMentions: 'No other entry mentions it.',
+			mentions: (count) =>
+				count === 1
+					? '1 entry mentions it. It gets a question under To decide: keep the name as plain text, or remove the sentence. That entry stays as it is until you answer.'
+					: `${count} entries mention it. Each gets a question under To decide: keep the name as plain text, or remove the sentence. Those entries stay as they are until you answer.`,
+			copyFirst: 'Keep a copy first.',
+			confirm: (name) => `Delete ${name}`,
+			deleting: 'Deleting',
+			cancel: 'Keep it',
+			importRunning:
+				'An import is running in this world and may be proposing changes to this entry. Wait for it to finish, or stop it, then delete.'
+		},
 		page: {
 			aliasesLabel: (aliases) => `also: ${aliases}`,
 			write: 'Write',
@@ -1301,6 +1327,8 @@ export const en: Messages = {
 			fromEdit: (entryName) =>
 				entryName ? `From your edit to ${entryName}` : 'From one of your edits',
 			flagsGroup: 'Do not add up',
+			fromDeletion: (name) => `After deleting ${name}`,
+			mentions: 'a mention to settle',
 			fromImport: (playbook, when) => `From a ${playbook} import, ${when}`,
 			fromAssistant: (client) => `From ${client}`,
 			fromPlan: (provenance) => `After ${provenance}`,
@@ -1339,6 +1367,20 @@ export const en: Messages = {
 			removedLabel: 'Removed:',
 			addedLabel: 'Added:',
 			changedLabel: 'Reworded:',
+			mention: {
+				badge: 'mention',
+				intro: (name) => `This entry mentions ${name}, which you deleted.`,
+				cite: (entryName) => `In ${entryName}`,
+				choice: (count) =>
+					count === 1
+						? 'Keeping the name leaves the words as they are, with no link. Removing takes the sentence above out of the entry.'
+						: 'Keeping the name leaves the words as they are, with no link. Removing takes the sentences above out of the entry.',
+				shared: (other) => `${other} also goes by that name: left as it is, the link leads there.`,
+				gone: (name) => `This entry no longer mentions ${name}.`,
+				keep: 'Keep the name',
+				remove: (count) => (count === 1 ? 'Remove the sentence' : 'Remove the sentences'),
+				leave: 'Leave it'
+			},
 			kindLabel: (kind) => {
 				const labels: Record<string, string> = {
 					create: 'new',

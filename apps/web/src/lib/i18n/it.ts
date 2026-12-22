@@ -732,6 +732,34 @@ export const it: Messages = {
 	},
 
 	entry: {
+		deletion: {
+			link: 'Elimina voce',
+			title: (name) => `Eliminare ${name}?`,
+			goes: 'Insieme alla voce se ne vanno, senza ritorno:',
+			history: 'il testo e la cronologia',
+			claims: (count) => (count === 1 ? '1 relazione o fatto' : `${count} relazioni e fatti`),
+			pictures: (count) => (count === 1 ? '1 immagine' : `${count} immagini`),
+			players: 'quello che i giocatori ne hanno visto',
+			scenes: (count) =>
+				count === 1
+					? 'il suo posto in 1 scena della campagna'
+					: `il suo posto in ${count} scene della campagna`,
+			session: (ordinal) =>
+				`È la sessione ${ordinal} del tavolo. Relazioni e fatti che iniziano o finiscono lì tengono quel numero.`,
+			latestSession: (ordinal) =>
+				`È la sessione ${ordinal}, l\u2019ultima di cui i giocatori hanno saputo. Per loro il tempo resta lì: quello che a quel punto era già finito non ricompare.`,
+			noMentions: 'Nessuna altra voce la cita.',
+			mentions: (count) =>
+				count === 1
+					? '1 voce la cita. Troverai una domanda in Da decidere: tenere il nome come testo semplice o rimuovere la frase. Quella voce resta com\u2019è finché non rispondi.'
+					: `${count} voci la citano. Per ognuna troverai una domanda in Da decidere: tenere il nome come testo semplice o rimuovere la frase. Quelle voci restano come sono finché non rispondi.`,
+			copyFirst: 'Prima tienine una copia.',
+			confirm: (name) => `Elimina ${name}`,
+			deleting: 'Eliminazione in corso',
+			cancel: 'Tienila',
+			importRunning:
+				'In questo mondo è in corso un\u2019importazione che potrebbe proporre modifiche a questa voce. Aspetta che finisca, oppure fermala, poi elimina.'
+		},
 		page: {
 			aliasesLabel: (aliases) => `anche: ${aliases}`,
 			write: 'Scrivi',
@@ -1328,6 +1356,8 @@ export const it: Messages = {
 					? `Dalla tua modifica ${/^[aA\u00e0\u00c0]/.test(entryName) ? 'ad' : 'a'} ${entryName}`
 					: 'Da una tua modifica',
 			flagsGroup: 'Non torna',
+			fromDeletion: (name) => `Dopo aver eliminato ${name}`,
+			mentions: 'una menzione da sistemare',
 			fromImport: (playbook, when) => `Dall\u2019importazione ${playbook}, ${when}`,
 			fromAssistant: (client) => `Da ${client}`,
 			fromPlan: (provenance) => `Dopo ${provenance}`,
@@ -1367,6 +1397,21 @@ export const it: Messages = {
 			removedLabel: 'Rimosso:',
 			addedLabel: 'Aggiunto:',
 			changedLabel: 'Riscritto:',
+			mention: {
+				badge: 'menzione',
+				intro: (name) => `Questa voce cita ${name}, che hai eliminato.`,
+				cite: (entryName) => `In ${entryName}`,
+				choice: (count) =>
+					count === 1
+						? 'Se tieni il nome il testo resta uguale, senza link. Se rimuovi, togli dalla voce la frase qui sopra.'
+						: 'Se tieni il nome il testo resta uguale, senza link. Se rimuovi, togli dalla voce le frasi qui sopra.',
+				shared: (other) =>
+					`Anche ${other} si chiama così: se lasci così, il collegamento porta lì.`,
+				gone: (name) => `Questa voce non cita più ${name}.`,
+				keep: 'Tieni il nome',
+				remove: (count) => (count === 1 ? 'Rimuovi la frase' : 'Rimuovi le frasi'),
+				leave: 'Lascia così'
+			},
 			kindLabel: (kind) => {
 				const labels: Record<string, string> = {
 					create: 'nuovo',

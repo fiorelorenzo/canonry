@@ -262,6 +262,9 @@ export {
 	RelationTypeNotAdmittedError,
 	RelationEndpointNotAcceptedError,
 	RELATION_ENDPOINT_REJECTED,
+	readMentionPatch,
+	deletedMentionMatch,
+	type MentionPatch,
 	type ProposalRow,
 	type ProposalPlanRow,
 	type CreateProposalPlanCandidate,
@@ -275,6 +278,14 @@ export {
 	type UndoAcceptedProposalInput,
 	type EntityCreatePatchShape
 } from './queries/proposals.js';
+export {
+	deleteEntry,
+	entryDeletionImpact,
+	EntryDeletionBlockedError,
+	ENTRY_DELETED,
+	type DeletedEntry,
+	type EntryDeletionImpact
+} from './queries/entry-deletion.js';
 export {
 	applyDraft,
 	draftBase,
