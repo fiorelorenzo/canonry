@@ -75,7 +75,14 @@ import {
 	type EngineOutcome,
 	type IndexOutcome
 } from './canon-save.js';
-import { entitiesSkippedForNoEmbeddingModel, scheduleEntityIndexJobRow } from './store.js';
+import {
+	claimNextCanonSaveJob,
+	completeCanonSaveJob,
+	entitiesSkippedForNoEmbeddingModel,
+	scheduleCanonSaveJobRow,
+	scheduleEntityIndexJobRow,
+	scheduleReadingPassRows
+} from './store.js';
 import {
 	completeIndexBackfill,
 	EMBEDDING_MODEL_CHANGED_REASON,
@@ -3846,4 +3853,171 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 			await dropCollection(vector, collectionName).catch(() => undefined);
 		}
 	}, 60_000);
+
+	/** A universe with `count` empty entries, and the rows a reading pass queues for them. */
+	async function readingPassFixture(count: number) {
+		const { owner, world } = await fixture();
+		const entries = await db
+			.insert(entity)
+			.values(
+				Array.from({ length: count }, (_, i) => ({
+					universeId: world.id,
+					kindId: SHIPPED_ENTITY_KIND_ID.character,
+					name: `Waiting ${i}`,
+					slug: unique('waiting'),
+					body: 'Old body.'
+				}))
+			)
+			.returning();
+		const revisions = await db
+			.insert(revision)
+			.values(
+				entries.map((row) => ({
+					universeId: world.id,
+					entityId: row.id,
+					authorKind: 'human' as const,
+					authorUserId: owner.id,
+					name: row.name,
+					aliases: [],
+					body: row.body
+				}))
+			)
+			.returning();
+		const pass = {
+			universeId: world.id,
+			userId: owner.id,
+			locale: 'en' as const,
+			entries: entries.map((row, i) => ({
+				entityId: row.id,
+				entityName: row.name,
+				revisionId: revisions[i]!.id
+			}))
+		};
+		const save = (at: number, debounceMs: number) =>
+			scheduleCanonSaveJobRow(
+				db,
+				{
+					universeId: world.id,
+					entityId: entries[at]!.id,
+					entityName: entries[at]!.name,
+					userId: owner.id,
+					oldBody: 'Old body.',
+					newBody: 'New body.',
+					triggerRevisionId: revisions[at]!.id,
+					locale: 'en'
+				},
+				debounceMs
+			);
+		const rows = () => db.select().from(canonSaveJob).where(eq(canonSaveJob.universeId, world.id));
+		/** The next job of this universe a worker would take, or null. */
+		const claim = async () => {
+			for (;;) {
+				const row = await claimNextCanonSaveJob(db, {
+					leaseHolder: 'reading-pass-test',
+					leaseMs: 60_000,
+					maxAttempts: 5
+				});
+				if (!row || row.universeId === world.id) return row;
+			}
+		};
+		const clear = () => db.delete(canonSaveJob).where(eq(canonSaveJob.universeId, world.id));
+		return { owner, world, entries, pass, save, rows, claim, clear };
+	}
+
+	it('keeps what a save replaced when it lands on a queued reading (LOR-1303)', async () => {
+		const f = await readingPassFixture(1);
+		await scheduleEntityIndexJobRow(
+			db,
+			{
+				universeId: f.world.id,
+				entityId: f.entries[0]!.id,
+				entityName: f.entries[0]!.name,
+				userId: f.owner.id,
+				locale: 'en',
+				readRevisionId: f.pass.entries[0]!.revisionId
+			},
+			600_000
+		);
+		await f.save(0, 600_000);
+		const [row] = await f.rows();
+		expect([row!.oldBody, row!.newBody, row!.readingOnly]).toEqual([
+			'Old body.',
+			'New body.',
+			false
+		]);
+		await f.clear();
+	});
+
+	it('staggers the reading pass and takes every other due job before it (LOR-1303)', async () => {
+		const f = await readingPassFixture(3);
+		await f.save(2, 600_000);
+		const before = Date.now();
+		await scheduleReadingPassRows(db, f.pass, { batch: 2, staggerMs: 600_000 });
+		// A second press adds nothing, and the pending save keeps its own time and bodies.
+		await scheduleReadingPassRows(db, f.pass, { batch: 2, staggerMs: 600_000 });
+		const byEntry = new Map((await f.rows()).map((row) => [row.entityId, row]));
+		expect(byEntry.size).toBe(3);
+		const [first, second, saved] = f.entries.map((e) => byEntry.get(e.id)!);
+		expect([first!.readingOnly, second!.readingOnly, saved!.readingOnly]).toEqual([
+			true,
+			true,
+			false
+		]);
+		expect(second!.runAfter).toEqual(first!.runAfter);
+		expect(saved!.newBody).toBe('New body.');
+		expect(saved!.runAfter.getTime()).toBeGreaterThanOrEqual(before + 500_000);
+
+		// Due in the past: both pass rows would go first by `run_after` alone.
+		await db
+			.update(canonSaveJob)
+			.set({ runAfter: new Date(Date.now() - 60_000) })
+			.where(and(eq(canonSaveJob.universeId, f.world.id), eq(canonSaveJob.readingOnly, true)));
+		await db
+			.update(canonSaveJob)
+			.set({ runAfter: new Date(Date.now() - 1000) })
+			.where(eq(canonSaveJob.id, saved!.id));
+		expect((await f.claim())?.id).toBe(saved!.id);
+		await f.clear();
+
+		const later = await readingPassFixture(3);
+		await scheduleReadingPassRows(db, later.pass, { batch: 2, staggerMs: 600_000 });
+		const staggered = new Map((await later.rows()).map((row) => [row.entityId, row]));
+		const [a, , c] = later.entries.map((e) => staggered.get(e.id)!);
+		expect(c!.runAfter.getTime() - a!.runAfter.getTime()).toBe(600_000);
+		await later.clear();
+	});
+
+	it('does not read an entry from the pass while a job of it is running (LOR-1303)', async () => {
+		const f = await readingPassFixture(1);
+		await f.save(0, 0);
+		const running = (await f.claim())!;
+		await scheduleReadingPassRows(db, f.pass, { batch: 2, staggerMs: 600_000 });
+		expect(await f.claim()).toBeNull();
+		await completeCanonSaveJob(db, running.id, {
+			propagation: { status: 'no-change' },
+			audit: { status: 'no-change' },
+			index: { status: 'no-change' },
+			reading: { status: 'no-change' }
+		});
+		expect((await f.claim())?.readingOnly).toBe(true);
+		await f.clear();
+	});
+
+	it('only reads on a job of the reading pass, and indexes nothing (LOR-1303)', async () => {
+		const f = await readingPassFixture(1);
+		const queue = testQueue();
+		try {
+			queue.scheduleReadingPass(f.pass);
+			await queue.waitForIdle();
+			const [row] = await f.rows();
+			expect([row!.indexOutcome, row!.propagationOutcome, row!.auditOutcome]).toEqual([
+				{ status: 'no-change' },
+				{ status: 'no-change' },
+				{ status: 'no-change' }
+			]);
+			expect(row!.readingOutcome).not.toEqual({ status: 'no-change' });
+		} finally {
+			await queue.stop();
+		}
+	});
 });

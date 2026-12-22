@@ -2898,6 +2898,22 @@ Decided by the agent that fixed LOR-1689 where the card was silent. Not a decisi
 | B251 | A drafted new entry whose name an accepted entry has since? | **It lands beside it unless the two say the same or the entry is empty** (narrows issue #160's fold, which wrote the second draft over the first).                                                                                                                                                                                                                            |
 | B252 | Undo after the entry was edited again?                      | **Refused, saying why.** Undo never takes a later edit with it, and never deletes a created entry that has been written in since.                                                                                                                                                                                                                                             |
 
+## Builder's call (LOR-1301), December 2026, not yet confirmed by Lorenzo
+
+| #    | Question | Answer |
+| ---- | -------- | ------ |
+| B210 | What does a reading correction cover, and when does it lapse? (B94, B126) | **The triple, for as long as a sentence that said it is in the entry.** It covers the sentences that were read into the triple when the GM said it was wrong, and afterwards only a sentence that replaced a covered one and is read as saying it, a typo fix for one; a new sentence beside a covered one is held back but not covered. When no covered sentence is left it lapses, and the sentences it had held back are read again. It does not lapse while words nothing has read, the GM's or an accepted proposal's, still name both ends, while anything the GM wrote in the entry is unread (generation off, a failed call), or while the sentence that replaced a covered one has a name that no entry, or more than one, goes by. There is no way for a GM to take a correction back; that surface comes with LOR-1276. |
+| B211 | Is a lapsed correction gone? | **No.** It holds again wherever one of its sentences stands word for word, so an undone accept or a sentence typed back does not bring back a reading the GM refused. Kept in `reading_correction.sentence_hash` as the list of hashes and the word `lapsed`, with no migration. |
+
+
+## Builder's call (LOR-1303), December 2026, not yet confirmed by Lorenzo
+
+| #    | Question | Answer |
+| ---- | -------- | ------ |
+| B212 | When is an entry "not read yet"? | **While a sentence the GM wrote in it has been read by nothing: saved with generation off, or the reading call failed.** `entry_reading.waiting` (migration 0013), written by the reading writer and cleared by the first run that reads everything. It shows as one line on the entry and as `notReadYet` on the nodes of `neighbours`, for the GM only. |
+| B213 | What does switching writing back on do? | **Queues one reading per waiting entry, readings only: nothing is propagated, audited or re-indexed** (`canon_save_job.reading_only`, migration 0013). The jobs come due in steps, as the index backfill's do, and a worker takes them after every other due job and not while a job of the same entry is running. The switch says beforehand how many entries it will read and at what price (`reading.extract`, 0 credits, per call of 40 sentences). |
+| B214 | What about entries saved with generation off before the column existed? | **The migration marks them from the queue's own record**: an entry whose last recorded reading outcome was `ai-disabled`. One never run through a save job since LOR-1299 has no record and is read at its next save. |
+
 ## Builder's call (LOR-1599), December 2026, not yet confirmed by Lorenzo
 
 | ID   | Question                                | Answer                                                                                                                                                                                                                                                                                                                                                                                       |

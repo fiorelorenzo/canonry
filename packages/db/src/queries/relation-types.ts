@@ -28,10 +28,10 @@ import type { AuthorKind, RelationCardinality } from '../schema/enums.js';
 import type { EntityKindKey } from '../schema/entity-kind.js';
 import { widenPredicateEnds } from '../schema/predicate.js';
 import { claim } from '../schema/claim.js';
-import { readingCorrection } from '../schema/reading-correction.js';
 import { entity } from '../schema/entity.js';
 import { relationType, relationTypeLabel } from '../schema/relation.js';
 import { lockDerivation, refreshDerivedClaims } from './derived-claims.js';
+import { moveReadingCorrections } from './reading-corrections.js';
 import { noteClaimSuccessor } from './revealed.js';
 
 export type RelationTypeRow = typeof relationType.$inferSelect;
@@ -572,23 +572,7 @@ export async function mergeRelationTypes(
 				.where(inArray(claim.id, inactiveIds));
 		}
 
-		// LOR-1299: what the GM told a reading it got wrong is keyed by predicate too, and has to
-		// follow, or the reading would be written again. One already said of the surviving type
-		// stands for both.
-		await tx.execute(sql`
-			delete from ${readingCorrection} f
-			where f.predicate_id = ${fromType.id}::uuid and exists (
-				select 1 from ${readingCorrection} i
-				where i.predicate_id = ${intoType.id}::uuid and i.entity_id = f.entity_id
-					and i.subject_entity_id = f.subject_entity_id
-					and i.object_entity_id is not distinct from f.object_entity_id
-					and i.object_literal is not distinct from f.object_literal
-			)
-		`);
-		await tx
-			.update(readingCorrection)
-			.set({ predicateId: intoType.id })
-			.where(eq(readingCorrection.predicateId, fromType.id));
+		await moveReadingCorrections(tx, fromType.id, intoType.id);
 
 		await tx.delete(relationType).where(eq(relationType.id, fromType.id));
 		await refreshDerivedClaims(tx, universeId);

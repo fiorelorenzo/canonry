@@ -1,5 +1,5 @@
 {
-  "id": "8ca02efb-a8c1-4c40-b120-682367f34d9a",
+  "id": "4bb8fae2-2354-45f9-bf59-a4383d94377e",
   "prevId": "5131bedf-144a-4191-ba0c-380db4912874",
   "version": "7",
   "dialect": "postgresql",
@@ -3305,6 +3305,13 @@
           "primaryKey": false,
           "notNull": true
         },
+        "waiting": {
+          "name": "waiting",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "read_at": {
           "name": "read_at",
           "type": "timestamp with time zone",
@@ -4335,12 +4342,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "work_node_id": {
-          "name": "work_node_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "moment": {
           "name": "moment",
           "type": "text",
@@ -4441,19 +4442,6 @@
           "tableTo": "entity",
           "columnsFrom": [
             "session_entity_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "session_context_work_node_id_work_node_id_fk": {
-          "name": "session_context_work_node_id_work_node_id_fk",
-          "tableFrom": "session_context",
-          "tableTo": "work_node",
-          "columnsFrom": [
-            "work_node_id"
           ],
           "columnsTo": [
             "id"
@@ -6273,6 +6261,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "reading_only": {
+          "name": "reading_only",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "status": {
           "name": "status",

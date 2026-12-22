@@ -312,6 +312,9 @@
 					     comment has the rest of this decision. -->
 							<LoremasterFace face="asleep" sentence={t.entry.complete.aiOff} size={22} />
 						{/if}
+						{#if data.notReadYet}
+							<span data-not-read-yet>{t.entry.complete.notReadYet}</span>
+						{/if}
 					</div>
 					<!-- U4 (#452): the view control sits on the title's row, so the sentence that says
 			     which view this is stays here, one line (see `EntryProseWithSecrets.svelte`'s
