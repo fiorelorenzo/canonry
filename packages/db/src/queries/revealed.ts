@@ -117,11 +117,25 @@ export async function currentEntryVersions(
 				}))
 		])
 	);
+	const copied = new Map(
+		(
+			await db
+				.select({ entityId: revealedEntry.entityId, links: revealedEntry.links })
+				.from(revealedEntry)
+				.where(inArray(revealedEntry.entityId, [...entityIds]))
+		).map((copy) => [copy.entityId, copy.links])
+	);
 	for (const { id, language, coverAssetId, kindId, kindOwner, kindAuthored, ...row } of rows) {
 		const known = byUniverse.get(row.universeId) ?? [];
 		const links: RevealedLink[] = mentionNames(row.body).flatMap((written) => {
 			const target = resolveMentionName(written, known, language);
-			return target ? [{ written, entityId: target.id, kind: target.kind }] : [];
+			if (target) return [{ written, entityId: target.id, kind: target.kind }];
+			// Nothing goes by it now, after a rename say: it keeps pointing where the copy points,
+			// while that entry is still one players may be led to (B165).
+			const was = copied
+				.get(id)
+				?.find((link) => link.written.toLowerCase() === written.toLowerCase());
+			return was && known.some((entry) => entry.id === was.entityId) ? [{ ...was, written }] : [];
 		});
 		const imageIds = images.filter((image) => image.entityId === id).map((image) => image.id);
 		versions.set(id, {
@@ -709,7 +723,8 @@ async function driftStates(
 						.select({ id: entity.id, name: entity.name, seen: revealedEntry.name })
 						.from(entity)
 						.leftJoin(revealedEntry, eq(revealedEntry.entityId, entity.id))
-						.where(inArray(entity.id, linkedIds))
+						// A GM-only target leads players nowhere already, so losing it is no change.
+						.where(and(inArray(entity.id, linkedIds), publiclyVisible(entity.visibility)))
 				).map((row) => [row.id, row.seen ?? row.name])
 			: []
 	);
@@ -783,7 +798,7 @@ async function driftStates(
 			text,
 			facts,
 			relations,
-			// A link to an entry deleted since leads nowhere already.
+			// A link to an entry deleted or made GM-only since leads nowhere already.
 			links: version.links
 				.filter((link) => written.has(link.written) && linked.has(link.entityId))
 				.map((link) => ({

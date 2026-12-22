@@ -828,6 +828,28 @@ describe('what players keep reading after a reveal (LOR-1583)', () => {
 			]);
 		});
 
+		it('keeps a link to an entry renamed without its old name, and says nothing of it', async () => {
+			const w = await world();
+			await db.update(entity).set({ name: 'The Burnt Rat' }).where(eq(entity.id, w.rat.id));
+			expect(await drift(w)).toBeUndefined();
+
+			await save(w.aldric, `${FIRST} He keeps the gate.`);
+			expect(await revealNew(w)).toBe('revealed');
+
+			expect((await page(w, w.aldric)).mentionTargets).toContainEqual({
+				name: 'The Gilded Rat',
+				slug: w.rat.slug,
+				aliases: []
+			});
+		});
+
+		it('does not announce as a loss a link whose target is GM-only now', async () => {
+			const w = await world();
+			await db.update(entity).set({ visibility: 'gm_only' }).where(eq(entity.id, w.rat.id));
+
+			expect(await drift(w)).toBeUndefined();
+		});
+
 		it('takes the session before it deletes a copy, so a renumber cannot deadlock it', async () => {
 			const u = await insertHomebrewUniverse(db);
 			const night = await make(u.id, 'session', 'The sixth night');
