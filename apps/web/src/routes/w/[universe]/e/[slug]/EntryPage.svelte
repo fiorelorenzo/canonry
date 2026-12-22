@@ -14,6 +14,7 @@
 	import { enhance } from '$app/forms';
 	import { goto, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import { page } from '$app/state';
 	import { matchesShortcut, formatShortcut, SHORTCUTS } from '#lib/keys.ts';
 	import { messages } from '#lib/i18n/index.ts';
@@ -593,6 +594,13 @@
 						locale={data.locale}
 						sessions={data.sessions}
 					/>
+					{#if data.canWrite}
+						<p class="border-t border-line pt-4 text-meta">
+							<InlineLink href={resolve(`w/${data.universe.slug}/e/${data.entity.slug}/delete`)}>
+								{t.entry.deletion.link}
+							</InlineLink>
+						</p>
+					{/if}
 				{/if}
 			</div>
 		</div>

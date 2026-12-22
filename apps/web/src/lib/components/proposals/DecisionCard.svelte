@@ -168,6 +168,7 @@
 					onReject={decides ? () => void decisions.decide('reject') : undefined}
 					onRejectReason={(reason) => void decisions.pickReason(reason)}
 					onUndo={decides ? () => void decisions.decide('undo') : undefined}
+					onRemoveSentences={decides ? () => void decisions.decide('removeSentences') : undefined}
 					onWidenAndAccept={decides ? () => void decisions.decide('widenAndAccept') : undefined}
 				/>
 			{/if}

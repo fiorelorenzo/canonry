@@ -85,11 +85,13 @@
 
 	function settledItem(id: string, card: DecisionCardData): Row {
 		const outcome = card.type === 'change' ? card.candidate.outcome : card.outcome;
+		const changeCard =
+			card.type === 'change' && card.candidate.mention ? 'mention' : ('change' as const);
 		return {
 			id,
 			group: 'settled',
 			category: card.type === 'flag' ? 'flag' : 'edit',
-			card: card.type === 'change' ? 'change' : card.type,
+			card: card.type === 'change' ? changeCard : card.type,
 			kind: card.type === 'change' ? card.candidate.kind : 'flag',
 			title:
 				card.type === 'change'
@@ -340,6 +342,8 @@
 				return tq.fromEdit(source.entryName);
 			case 'flags':
 				return tq.flagsGroup;
+			case 'deletion':
+				return tq.fromDeletion(source.name);
 			case 'import':
 				return tq.fromImport(
 					source.playbook,
@@ -357,6 +361,7 @@
 	function subtitle(row: Row): string {
 		if (row.card === 'flag') return tq.twoSentences;
 		if (row.card === 'name') return tq.newName;
+		if (row.card === 'mention') return tq.mentions;
 		if (row.card === 'undrafted') return tq.toPrepare;
 		return t.diffCard.kindLabel(row.kind);
 	}
