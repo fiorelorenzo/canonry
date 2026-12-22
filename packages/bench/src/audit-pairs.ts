@@ -25,11 +25,12 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { closeDb, createDb, type Db } from '@canonry/db';
+import { closeDb, createDb, eq, type Db } from '@canonry/db';
+import { entity } from '@canonry/db/schema';
 import {
 	AUDIT_PAIR_CAP,
 	findCandidatePairs,
-	loadCandidateGraph,
+	loadNeighbourhood,
 	type CandidateGraph,
 	type FactChange,
 	type GraphEntity
@@ -117,14 +118,21 @@ function sampledSentences(sentences: string[], perEntry: number): string[] {
 	return sentences.filter((_, index) => index % step === 0);
 }
 
-function measure(world: string, graph: CandidateGraph, perEntry: number): WorldPairReport {
+/** `graphFor` gives the graph an edit of one entry with these sentences is searched in. */
+async function measure(
+	world: string,
+	entries: GraphEntity[],
+	graphFor: (edited: GraphEntity, sentences: string[]) => Promise<CandidateGraph>,
+	perEntry: number
+): Promise<WorldPairReport> {
 	const perSentence: number[] = [];
 	const wholeEntry: number[] = [];
 	let sentences = 0;
 
-	for (const edited of graph.entities) {
+	for (const edited of entries) {
 		const bodySentences = splitIntoSentences(edited.body);
 		sentences += bodySentences.length;
+		const graph = await graphFor(edited, bodySentences);
 		for (const sentence of sampledSentences(bodySentences, perEntry)) {
 			perSentence.push(uncappedPairs(graph, edited, [{ kind: 'added', statement: sentence }]));
 		}
@@ -139,7 +147,7 @@ function measure(world: string, graph: CandidateGraph, perEntry: number): WorldP
 
 	return {
 		world,
-		entities: graph.entities.length,
+		entities: entries.length,
 		sentences,
 		perSentenceEdit: distribution(perSentence),
 		wholeEntryEdit: distribution(wholeEntry)
@@ -195,10 +203,19 @@ async function main(): Promise<void> {
 	try {
 		const fixture = await benchFixture(db);
 		await seedWorld(db, fixture.universeId, worldV1);
+		const ids = await db
+			.select({ id: entity.id })
+			.from(entity)
+			.where(eq(entity.universeId, fixture.universeId));
+		const entries: GraphEntity[] = [];
+		for (const { id } of ids) {
+			entries.push((await loadNeighbourhood(db, fixture.universeId, id)).entities[0]!);
+		}
 		worlds.push(
-			measure(
+			await measure(
 				'Valdoria Reach (bench canon)',
-				await loadCandidateGraph(db, fixture.universeId),
+				entries,
+				(edited, sentences) => loadNeighbourhood(db, fixture.universeId, edited.id, sentences),
 				perEntry
 			)
 		);
@@ -207,7 +224,10 @@ async function main(): Promise<void> {
 	}
 
 	if (vaultDir !== undefined) {
-		worlds.push(measure('Valdris (community vault)', vaultGraph(vaultDir), perEntry));
+		const vault = vaultGraph(vaultDir);
+		worlds.push(
+			await measure('Valdris (community vault)', vault.entities, async () => vault, perEntry)
+		);
 	}
 
 	const report: AuditPairsReport = {

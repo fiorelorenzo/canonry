@@ -8,15 +8,16 @@
  * `inventedClaims` list is therefore not a style note, it is the pass or fail.
  *
  * The setup is deliberately deterministic on everything except the premium call. The
- * candidate pool and its evidence come from `loadCandidateGraph` plus `buildCandidatePool`
+ * candidate pool and its evidence come from `loadNeighbourhood` plus `buildCandidatePool`
  * against the seeded corpus world, exactly as production builds them, and the plan
  * rationale is a fixed string rather than a cheap-model output, so two premium candidates
  * see byte-identical input. Benching a premium model on top of a cheap model's varying
  * plan would measure the pair.
  */
+import { splitIntoSentences } from '@canonry/lang';
 import {
 	buildCandidatePool,
-	loadCandidateGraph,
+	loadNeighbourhood,
 	scoreCandidates,
 	semanticDiff,
 	writeEntityDiff,
@@ -55,10 +56,15 @@ export const diffTask: BenchTask = {
 		if (!edit || !targetSlug) throw new Error(`no diff case ${caseId}`);
 
 		const fixture = await benchFixture(ctx.db);
-		const graph = await loadCandidateGraph(ctx.db, fixture.universeId);
 		const ids = await idsForSlugs(ctx.db, fixture.universeId, [edit.editedEntitySlug, targetSlug]);
+		const near = (slug: string, fresh: string[] = []) =>
+			loadNeighbourhood(ctx.db, fixture.universeId, ids.get(slug)!, fresh);
+		const graph = await near(edit.editedEntitySlug, splitIntoSentences(edit.newBody));
 		const edited = graph.entities.find((e) => e.id === ids.get(edit.editedEntitySlug));
-		const targetEntity = graph.entities.find((e) => e.id === ids.get(targetSlug));
+		// A target the edit does not reach is still judged, on its own text and no evidence.
+		const targetEntity =
+			graph.entities.find((e) => e.id === ids.get(targetSlug)) ??
+			(await near(targetSlug)).entities[0];
 		if (!edited) throw new Error(`diff case ${caseId}: no entity ${edit.editedEntitySlug}`);
 		if (!targetEntity) throw new Error(`diff case ${caseId}: no entity ${targetSlug}`);
 

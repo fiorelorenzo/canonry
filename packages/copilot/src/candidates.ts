@@ -15,7 +15,7 @@
  * Graph hops alone would miss him entirely.
  */
 import { fenceSafeSentences, withoutArticle } from '@canonry/lang';
-import type { FactChange } from './diff.js';
+import { freshStatements, type FactChange } from './diff.js';
 
 export interface GraphEntity {
 	id: string;
@@ -308,9 +308,7 @@ export function buildCandidatePool(
 	}
 
 	// 2. Forward mention: who does the edit's new/changed text name?
-	const freshSentences = diff
-		.filter((change) => change.kind === 'added' || change.kind === 'changed')
-		.map((change) => change.statement);
+	const freshSentences = freshStatements(diff);
 	const othersPool = graph.entities.filter((entity) => entity.id !== editedEntityId);
 	for (const sentence of freshSentences) {
 		for (const { entity, matchedText } of mentionsIn(sentence, othersPool)) {
