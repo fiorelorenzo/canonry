@@ -14,11 +14,7 @@ const PROVIDER_LABEL: Record<string, string> = {
 	anthropic: 'Anthropic',
 	google: 'Google',
 	groq: 'Groq',
-	mistral: 'Mistral',
-	xai: 'xAI',
-	alibaba: 'Alibaba',
-	replicate: 'Replicate',
-	elevenlabs: 'ElevenLabs'
+	mistral: 'Mistral'
 };
 
 export function providerLabel(provider: string): string {

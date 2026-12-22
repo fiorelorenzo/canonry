@@ -32,8 +32,6 @@ async function ownerUserIdOf(db: Db, universeId: string): Promise<string> {
 export function createDbWarmBudgetPort(db: Db): WarmBudgetPort {
 	return {
 		async allow(input) {
-			// A draft on the GM's own key spends no budget (LOR-1695), so none is needed.
-			if (input.credits === 0) return true;
 			const userId = await ownerUserIdOf(db, input.universeId);
 			const balance = await getBalance(db, userId);
 			return warmSpendAllowed({
@@ -44,7 +42,6 @@ export function createDbWarmBudgetPort(db: Db): WarmBudgetPort {
 			});
 		},
 		async spend(input) {
-			if (input.credits === 0) return true;
 			const userId = await ownerUserIdOf(db, input.universeId);
 			try {
 				await spendWarmBudget(db, {

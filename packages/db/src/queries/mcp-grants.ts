@@ -8,11 +8,16 @@
 // editor or a viewer cannot give that consent for somebody else's world. The same rule is
 // applied when a grant is written and again each time one is read, so an owner who is
 // demoted, or a universe that changes hands, stops being reachable without anybody cleaning up.
-import { and, eq, inArray, sql } from 'drizzle-orm';
+//
+// LOR-1250: a universe also has its own switch (`universe.assistants_allowed`, off until the
+// owner turns it on). No grant is written while it is off, and the grants a world already had
+// are kept but carry the flag, so the reader refuses them until it is on again.
+import { and, eq, inArray, max, sql } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import { isMcpScope, type McpScope } from '../mcp-scopes.js';
 import { user } from '../schema/auth.js';
 import {
+	mcpCall,
 	mcpGrant,
 	oauthAccessToken,
 	oauthClient,
@@ -23,7 +28,7 @@ import { universe, universeMember } from '../schema/universe.js';
 
 export class McpGrantError extends Error {
 	constructor(
-		readonly code: 'no_universe' | 'no_scope' | 'unknown_scope' | 'not_owner',
+		readonly code: 'no_universe' | 'no_scope' | 'unknown_scope' | 'not_owner' | 'assistants_off',
 		message: string
 	) {
 		super(message);
@@ -35,22 +40,31 @@ export interface GrantableUniverse {
 	id: string;
 	slug: string;
 	name: string;
+	/** The world's own switch: an assistant can only be connected while it is on. */
+	assistantsAllowed: boolean;
 }
 
 /** The universes `userId` owns: the recorded owner, or a `universe_member` row with the
- * owner role (the same two readings `universeAccessBySlug` gives "owner"). By name. */
+ * owner role (the same two readings `universeAccessBySlug` gives "owner"). By name. Those with
+ * assistants switched off are included, so the consent page can say why it cannot offer them. */
 export async function universesGrantableToAssistants(
 	db: Db,
 	userId: string
 ): Promise<GrantableUniverse[]> {
 	return db
-		.select({ id: universe.id, slug: universe.slug, name: universe.name })
+		.select({
+			id: universe.id,
+			slug: universe.slug,
+			name: universe.name,
+			assistantsAllowed: universe.assistantsAllowed
+		})
 		.from(universe)
 		.where(ownedBy(db, userId))
 		.orderBy(universe.name);
 }
 
-function ownedBy(db: Pick<Db, 'select'>, userId: string) {
+/** `userId` is one user, or the column naming a user in the row being read. */
+function ownedBy(db: Pick<Db, 'select'>, userId: string | typeof mcpGrant.userId) {
 	return sql`(${universe.ownerUserId} = ${userId} or ${universe.id} in (${db
 		.select({ id: universeMember.universeId })
 		.from(universeMember)
@@ -72,8 +86,8 @@ export interface ReplaceMcpGrantsInput {
  * user restating the whole choice (the consent page always starts from nothing ticked), and
  * a grant that survived being left out of it would be an access nobody can see any more.
  *
- * Refuses an empty selection, a scope that is not in `MCP_SCOPES` and a universe the user
- * does not own, and writes nothing in any of those cases.
+ * Refuses an empty selection, a scope that is not in `MCP_SCOPES`, a universe the user does
+ * not own and one with assistants switched off, and writes nothing in any of those cases.
  */
 export async function replaceMcpGrants(db: Db, input: ReplaceMcpGrantsInput): Promise<void> {
 	const universeIds = [...new Set(input.universeIds)];
@@ -87,13 +101,16 @@ export async function replaceMcpGrants(db: Db, input: ReplaceMcpGrantsInput): Pr
 
 	await db.transaction(async (tx) => {
 		const owned = await tx
-			.select({ id: universe.id })
+			.select({ id: universe.id, assistantsAllowed: universe.assistantsAllowed })
 			.from(universe)
 			.where(and(inArray(universe.id, universeIds), ownedBy(tx, input.userId)));
-		const ownedIds = new Set(owned.map((row) => row.id));
-		const notOwned = universeIds.find((id) => !ownedIds.has(id));
+		const allowed = new Map(owned.map((row) => [row.id, row.assistantsAllowed]));
+		const notOwned = universeIds.find((id) => !allowed.has(id));
 		if (notOwned)
 			throw new McpGrantError('not_owner', `universe ${notOwned} is not yours to connect`);
+		const off = universeIds.find((id) => !allowed.get(id));
+		if (off)
+			throw new McpGrantError('assistants_off', `universe ${off} has assistants switched off`);
 
 		await tx
 			.delete(mcpGrant)
@@ -114,11 +131,14 @@ export interface LiveMcpGrant {
 	slug: string;
 	name: string;
 	scopes: McpScope[];
+	/** False while the world's switch is off: the grant stands, and every call on it is refused. */
+	assistantsAllowed: boolean;
 }
 
 /**
- * What `clientId` can reach on behalf of `userId` right now: the grant rows that still
- * point at a universe the user owns, with the scopes recorded on each. A row whose
+ * What `clientId` is connected to on behalf of `userId` right now: the grant rows that still
+ * point at a universe the user owns, with the scopes recorded on each and whether that
+ * world lets assistants in. A row whose
  * universe is no longer theirs is not returned, and this read does not delete it. When none
  * of a client's rows is live, `resolveMcpPrincipal` calls `revokeMcpGrants`, which deletes all
  * the user's rows for that client along with the stored consent (what lets Better Auth skip
@@ -134,7 +154,8 @@ export async function liveMcpGrants(
 			universeId: mcpGrant.universeId,
 			slug: universe.slug,
 			name: universe.name,
-			scopes: mcpGrant.scopes
+			scopes: mcpGrant.scopes,
+			assistantsAllowed: universe.assistantsAllowed
 		})
 		.from(mcpGrant)
 		.innerJoin(universe, eq(universe.id, mcpGrant.universeId))
@@ -152,31 +173,55 @@ export async function liveMcpGrants(
 export interface ConnectedAssistant {
 	clientId: string;
 	clientName: string | null;
+	/** The owner who connected it: a world can have more than one. */
+	userId: string;
+	userName: string;
 	universeId: string;
 	scopes: McpScope[];
 	connectedAt: Date;
+	/** The last tool call it made that reached this world, or null when none has. */
+	lastCallAt: Date | null;
 }
 
 /**
- * Every assistant connected to one universe, for the settings screen LOR-1250 builds: one
- * indexed read on `mcp_grant_universe_idx`. Not wired to a screen here; it is the reason the
- * table has one row per universe rather than one per consent.
+ * Every assistant connected to one universe, oldest first, for the world's settings: one row per
+ * (owner, client), which is why the table has one row per universe rather than one per consent.
+ * A grant whose user no longer owns the world reaches nothing and is not listed.
  */
 export async function assistantsConnectedToUniverse(
 	db: Db,
 	universeId: string
 ): Promise<ConnectedAssistant[]> {
+	const lastCall = db
+		.select({
+			userId: mcpCall.userId,
+			clientId: mcpCall.clientId,
+			at: max(mcpCall.createdAt).as('at')
+		})
+		.from(mcpCall)
+		.where(eq(mcpCall.universeId, universeId))
+		.groupBy(mcpCall.userId, mcpCall.clientId)
+		.as('last_call');
 	const rows = await db
 		.select({
 			clientId: mcpGrant.clientId,
 			clientName: oauthClient.name,
+			userId: mcpGrant.userId,
+			userName: user.name,
 			universeId: mcpGrant.universeId,
 			scopes: mcpGrant.scopes,
-			connectedAt: mcpGrant.createdAt
+			connectedAt: mcpGrant.createdAt,
+			lastCallAt: lastCall.at
 		})
 		.from(mcpGrant)
+		.innerJoin(universe, eq(universe.id, mcpGrant.universeId))
+		.innerJoin(user, eq(user.id, mcpGrant.userId))
 		.innerJoin(oauthClient, eq(oauthClient.clientId, mcpGrant.clientId))
-		.where(eq(mcpGrant.universeId, universeId))
+		.leftJoin(
+			lastCall,
+			and(eq(lastCall.userId, mcpGrant.userId), eq(lastCall.clientId, mcpGrant.clientId))
+		)
+		.where(and(eq(mcpGrant.universeId, universeId), ownedBy(db, mcpGrant.userId)))
 		.orderBy(mcpGrant.createdAt);
 	return rows.map((row) => ({ ...row, scopes: row.scopes.filter(isMcpScope) }));
 }

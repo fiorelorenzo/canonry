@@ -1,6 +1,6 @@
 /**
  * Server-side glue for /settings/keys (#90): wires @canonry/ai's byo-key.ts (encryption,
- * decryption) to this
+ * decryption, the resolveByoKey seam a real model call will use once one exists) to this
  * app's own env access and db() singleton, so the route file stays a thin SvelteKit
  * load/actions shape - the same role #lib/server/media.ts plays for image generation.
  */
@@ -11,9 +11,10 @@ import { db } from '../db.js';
 
 export type { ByoKeyRow };
 
-/** Every provider a call of this product can go to on a user's key: the ones composition.ts
- * routes text through, then images and sound, which go to their providers directly. */
-export const BYO_KEY_PROVIDERS: readonly string[] = [...KNOWN_PROVIDERS, 'replicate', 'elevenlabs'];
+/** Every provider composition.ts can actually route a call through - offering a provider
+ * outside this set would be a control with no effect, since createLanguageModel would
+ * throw UnknownProviderError the moment it tried to use the key. */
+export const BYO_KEY_PROVIDERS: readonly string[] = KNOWN_PROVIDERS;
 
 export function isByoKeyProvider(value: string): boolean {
 	return BYO_KEY_PROVIDERS.includes(value);

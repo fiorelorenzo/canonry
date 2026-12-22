@@ -14,7 +14,7 @@
  * mention evidence, never to a model's unsupported invention.
  */
 import { generateObject } from 'ai';
-import { withQuota, priceForUser } from '@canonry/ai';
+import { chargeFor, withQuota } from '@canonry/ai';
 import { z } from 'zod';
 import type { Db } from '@canonry/db';
 import type { Locale } from '@canonry/lang';
@@ -122,7 +122,7 @@ export async function writePlanRationale(input: WritePlanRationaleInput): Promis
 				})
 			}
 		),
-		priceForUser(input.db, input.userId, 'propagate.plan', input.model.resolved.provider)
+		chargeFor(input.db, 'propagate.plan')
 	]);
 
 	const rationaleById = new Map(result.object.candidates.map((c) => [c.entityId, c.rationale]));

@@ -289,7 +289,7 @@
 			? 'mb-6 flex h-10 items-center justify-between gap-2'
 			: 'flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-t-lg border border-b-0 border-line-2 bg-panel-2 p-1.5'}
 	>
-		<div class={inPlace ? 'min-w-0 overflow-x-auto' : undefined}>
+		<div class={inPlace ? 'relative min-w-0 overflow-x-auto' : undefined}>
 			<FormattingToolbar
 				onCommand={runCommand}
 				{locale}

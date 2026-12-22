@@ -56,7 +56,7 @@ const CONTAINING_BLOCK = /\b(?:relative|absolute|fixed|sticky)\b/;
 /** #725: the action that puts an overflowing scroll container in the tab order. */
 const KEYBOARD_SCROLLABLE = /\buse:keyboardScrollable\b/;
 
-/** The two horizontal scrollers that do not need it, with the reason, because "it has
+/** The horizontal scrollers that do not need it, with the reason, because "it has
  * focusable content" is not by itself a reason: measured on `/admin/pricing` at 390, all
  * 24, 36 and 3 focusables of its three tables sit in the first column and 476px of a 649px
  * table could not be reached by tabbing. What earns an exception is children that are
@@ -66,7 +66,13 @@ const KEYBOARD_SCROLLABLE = /\buse:keyboardScrollable\b/;
  * these files is not silently exempt too. */
 const SPANNED_BY_FOCUSABLE_CHILDREN: ReadonlyArray<{ file: string; tag: string }> = [
 	// An `<a>` per filter, in both of the list's filter rows.
-	{ file: 'lib/components/entries/EntryFilters.svelte', tag: 'div' }
+	{ file: 'lib/components/entries/EntryFilters.svelte', tag: 'div' },
+	// Below 1024px the settings sections are a row of links, one per section, all the way along.
+	{ file: 'lib/components/settings/SettingsRail.svelte', tag: 'nav' },
+	// A button per format, all the way along.
+	{ file: 'lib/components/entry/MarkdownEditor.svelte', tag: 'div' },
+	// An `<a>` per link of the entry, or a sentence with its buttons after it.
+	{ file: 'routes/w/[universe]/e/[slug]/EntryPage.svelte', tag: 'div' }
 ];
 
 /** Every `.svelte`/`.ts` file under `apps/web/src`, relative to it. */

@@ -12,7 +12,7 @@
  * neighbourhood, which is already loaded for propagation and needs no Qdrant collection to
  * exist.
  */
-import { resolveModel, withQuota, priceForUser } from '@canonry/ai';
+import { chargeFor, resolveModel, withQuota } from '@canonry/ai';
 import type { Db } from '@canonry/db';
 import {
 	createProposalPlan,
@@ -217,7 +217,7 @@ export async function completeEntry(input: CompleteEntryInput): Promise<Complete
 				})
 			}
 		),
-		priceForUser(input.db, input.userId, 'entry.complete', premiumModel.resolved.provider)
+		chargeFor(input.db, 'entry.complete')
 	]);
 
 	const { plan, proposals } = await createProposalPlan(input.db, {

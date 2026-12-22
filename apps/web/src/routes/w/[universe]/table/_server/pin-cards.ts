@@ -22,12 +22,15 @@ import {
 	eq,
 	inArray,
 	latestArtifact,
+	or,
+	sql,
+	waitingProposalIds,
 	type Db,
 	type PinnedNeighbor,
 	type WarmArtifactRow,
 	entriesRevealedInPart
 } from '@canonry/db';
-import { authoredOrigin, entity } from '@canonry/db/schema';
+import { authoredOrigin, entity, proposal } from '@canonry/db/schema';
 import { knowledgeFor, type KnowledgeOptions } from './pin-knowledge.ts';
 import type { BriefStatus, PinCard } from '#lib/components/table/types.ts';
 
@@ -71,30 +74,47 @@ export async function revealedAmong(db: Db, entityIds: readonly string[]): Promi
 	return new Set(rows.map((row) => row.id));
 }
 
-/** Who a pin's undecided proposals are waiting from. A rule's flag is not a proposal to
- * decide here, so it does not count. */
+/** What waits on each pin, from the queue's own set (`waitingProposalIds`), so a pin and the
+ * list never disagree. Something of the Loremaster's shows over a note of the GM's, and either
+ * over two sentences a rule found that do not add up, which no one proposed. */
 async function pendingByEntity(
 	db: Db,
 	universeId: string,
 	entityIds: string[]
-): Promise<Map<string, 'loremaster' | 'gm'>> {
-	const waiting = new Map<string, 'loremaster' | 'gm'>();
+): Promise<Map<string, NonNullable<PinCard['pending']>>> {
+	const waiting = new Map<string, NonNullable<PinCard['pending']>>();
 	if (entityIds.length === 0) return waiting;
-	const rows = await db.query.proposal.findMany({
-		where: (proposal, { and, eq, inArray, ne }) =>
+	const rows = await db
+		.select({
+			targetEntityId: proposal.targetEntityId,
+			relatedEntityId: proposal.relatedEntityId,
+			trigger: proposal.trigger,
+			origin: proposal.origin,
+			modelId: proposal.modelId
+		})
+		.from(proposal)
+		.where(
 			and(
-				eq(proposal.universeId, universeId),
-				eq(proposal.outcome, 'pending'),
-				ne(proposal.trigger, 'rules'),
-				inArray(proposal.targetEntityId, entityIds)
-			),
-		columns: { targetEntityId: true, origin: true, modelId: true }
-	});
+				sql`${proposal.id} in (${waitingProposalIds(universeId)})`,
+				or(
+					inArray(proposal.targetEntityId, entityIds),
+					inArray(proposal.relatedEntityId, entityIds)
+				)
+			)
+		);
+	const rank = { rules: 0, gm: 1, loremaster: 2 };
 	for (const row of rows) {
-		if (row.targetEntityId === null) continue;
-		const gm = authoredOrigin(row.origin, row.modelId) === 'gm';
-		if (!gm) waiting.set(row.targetEntityId, 'loremaster');
-		else if (!waiting.has(row.targetEntityId)) waiting.set(row.targetEntityId, 'gm');
+		const from =
+			row.trigger === 'rules'
+				? 'rules'
+				: authoredOrigin(row.origin, row.modelId) === 'gm'
+					? 'gm'
+					: 'loremaster';
+		for (const id of [row.targetEntityId, row.relatedEntityId]) {
+			if (id === null) continue;
+			const held = waiting.get(id);
+			if (held === undefined || rank[from] > rank[held]) waiting.set(id, from);
+		}
 	}
 	return waiting;
 }

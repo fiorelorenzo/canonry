@@ -1157,7 +1157,8 @@ function htmlParagraphs(html: string): string {
  * ArchiveSourceReader.read() already ran that real extraction before this ever sees the
  * content) and, since issue #305 widened what a generic upload enumerates, the flattened
  * text of an HTML page and the raw text of anything else readable. One entity per
- * document: the name is a `#` heading that opens the note, or else the file's name, and the body
+ * document: the name is a `#` heading that opens the note and is its only one (several are a
+ * template's sections), or else the file's name, and the body
  * is the whole note as written, without the frontmatter and that heading, with Obsidian's
  * syntax turned into the product's (`parsed-note.ts`). Nothing is summarised and no relation is
  * proposed: a parser declares only what the file declares (B198). */
@@ -1181,7 +1182,9 @@ function extractFreeTextDocument(
 	const note = parsed.text;
 	if (!note) return { entities: [], relations: [], leftOut };
 	const lines = note.split('\n');
-	const heading = /^#\s+(.+)$/.exec(lines[0]!)?.[1];
+	const heading = lines.slice(1).some((line) => /^#\s/.test(line))
+		? undefined
+		: /^#\s+(.+)$/.exec(lines[0]!)?.[1];
 	// Any extension, not only `.md`/`.txt`: since issue #305 a generic upload's document
 	// can be a `.html`, `.csv` or `.rtf` file, and "people.csv" is a worse name for the
 	// entity than "people". A stripped extension has to start with a letter and stay
@@ -1623,7 +1626,7 @@ export async function resumePlan(database: Db, job: ImportJobRow) {
 // Reading back a running (or finished) job's live feed for the onboarding page's polling
 // endpoint, and accepting the one proposal D7's own mock shows inline on the "first
 // accept" screen. The full multi-proposal queue (D4, keyboard C6) is ReviewSurfaces'
-// /w/[universe]/import/[job]/review, linked to rather than rebuilt here.
+// /w/[universe]/proposals?import=, linked to rather than rebuilt here.
 // ---------------------------------------------------------------------------------------
 
 export type ImportJobRow = typeof importJob.$inferSelect;

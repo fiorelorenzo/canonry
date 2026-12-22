@@ -78,7 +78,7 @@ export const it: Messages = {
 			accountNavAriaLabel: 'Navigazione account',
 			accountNav: {
 				universes: 'Universi',
-				settings: 'Impostazioni',
+				account: 'Account',
 				docs: 'Documentazione'
 			},
 			setupWarning: (count) =>
@@ -148,9 +148,6 @@ export const it: Messages = {
 			placeholder: 'Vai a una voce, esegui un comando o fai una domanda…',
 			askPlaceholder: 'Chiedi di questo universo…',
 			sendLabel: 'Invia',
-			askHeading: 'Chiedi',
-			askAction: (question) => `Chiedi "${question}"`,
-			askHint: 'Apre Chiedi',
 			entriesHeading: 'Voci',
 			noEntryMatches: (query) => `Nessuna voce corrisponde a "${query}".`,
 			loadingMessage: 'Ricerca in corso…',
@@ -162,7 +159,13 @@ export const it: Messages = {
 			accountSettingsAction: 'Account',
 			footerMove: 'Sposta',
 			footerOpen: 'Apri',
-			footerClose: 'Chiudi'
+			footerClose: 'Chiudi',
+			typedHeading: 'Con quello che hai scritto',
+			createEntry: 'Crea la voce',
+			askAbout: 'Chiedi al Loremaster di',
+			askQuestion: 'Chiedi al Loremaster:',
+			goHeading: 'Vai a',
+			close: 'Chiudi'
 		},
 		// Issue #285 (decisione O3): la cornice non porta il colore del copilota, quindi il
 		// nome e il glifo sono le sole cose che dicono che questo è il copilota. "Loremaster"
@@ -293,10 +296,10 @@ export const it: Messages = {
 			infoPara1After: '.',
 			infoPara2Bold: 'Cosa cambia:',
 			infoPara2After:
-				' scrittura, lettura, immagini e suoni sulla tua chiave smettono di consumare la quota inclusa o la preparazione al tavolo, e si applicano i limiti del tuo provider invece dei nostri. Ricerca e indicizzazione restano sulla nostra e restano gratuite. Se la tua chiave non funziona, la richiesta fallisce, ti viene detto e non ti viene addebitato nulla.',
+				' una chiamata instradata sulla tua chiave smette di consumare la quota inclusa o la preparazione al tavolo, e si applicano i limiti del tuo provider invece dei nostri.',
 			infoPara3Bold: 'Cosa non cambia:',
 			infoPara3After:
-				" l'instradamento dei modelli resta invariato (la stessa suddivisione modello economico per i candidati, premium per i diff funziona sulla tua chiave esattamente come sulla nostra), le chiamate di testo passano comunque dal nostro gateway quindi log e conteggio dei costi restano uniformi (immagini e suoni vanno direttamente ai loro provider), e i contenuti generati portano comunque la stessa marcatura di autore e le stesse regole sulla privacy, indipendentemente da quale chiave li ha pagati.",
+				" l'instradamento dei modelli resta invariato (la stessa suddivisione modello economico per i candidati, premium per i diff funziona sulla tua chiave esattamente come sulla nostra), la chiamata passa comunque dal nostro gateway quindi log e conteggio dei costi restano uniformi, e i contenuti generati portano comunque la stessa marcatura di autore e le stesse regole sulla privacy, indipendentemente da quale chiave l'ha pagata.",
 			infoPara3Link: 'Informativa completa',
 			signInLink: 'Accedi',
 			signInPrompt: 'per configurare una chiave.',
@@ -327,17 +330,7 @@ export const it: Messages = {
 			addSaveFailedFallback: 'Non è stato possibile salvare questa chiave.',
 			toggleSignInRequired: 'Accedi per modificare una chiave.',
 			removeSignInRequired: 'Accedi per rimuovere una chiave.',
-			unknownProvider: 'Provider sconosciuto.',
-			callFailed: (provider, status) =>
-				status === null
-					? `La tua chiave ${provider} non è stata accettata. Non ti è stato addebitato nulla: controllala in Chiavi API.`
-					: `Una chiamata con la tua chiave ${provider} è fallita (HTTP ${status}). Non ti è stato addebitato nulla.`,
-			failedOn: (date, status) =>
-				status === null
-					? `La chiamata del ${date} non è stata accettata con questa chiave. Non ti è stato addebitato nulla.`
-					: `La chiamata del ${date} è fallita (HTTP ${status}). Non ti è stato addebitato nulla.`,
-			failureNotice: (providers) => `L'ultima chiamata con la tua chiave ${providers} è fallita.`,
-			failureNoticeLink: 'Controlla le chiavi'
+			unknownProvider: 'Provider sconosciuto.'
 		},
 
 		account: {
@@ -563,8 +556,14 @@ export const it: Messages = {
 				noScope: 'Seleziona almeno una cosa che può fare.',
 				scopeNotAsked:
 					'Questo permesso non faceva parte della richiesta. Torna al tuo assistente e collegalo di nuovo.',
-				notYours: 'Puoi collegare un assistente solo a un mondo che possiedi.'
-			}
+				notYours: 'Puoi collegare un assistente solo a un mondo che possiedi.',
+				assistantsOff:
+					'In un mondo che hai selezionato gli assistenti sono spenti. Prima accendili nelle sue Impostazioni.'
+			},
+			assistantsOff:
+				'In questo mondo gli assistenti sono spenti. Accendili nelle sue Impostazioni, in Assistenti collegati, poi ricollega l’assistente.',
+			disconnectNote:
+				'Puoi scollegarlo quando vuoi dalle Impostazioni del mondo, in Assistenti collegati.'
 		},
 		languageSwitcher: {
 			label: 'Lingua dell’interfaccia'
@@ -610,6 +609,7 @@ export const it: Messages = {
 
 	players: {
 		wikiLabel: 'Wiki dei giocatori',
+		backToDiary: 'Torna al diario',
 		notDiscovered: 'Non ancora scoperto',
 		revealed: 'Rivelato',
 		indexTitle: 'Il diario di campagna',
@@ -627,7 +627,6 @@ export const it: Messages = {
 	},
 
 	profile: {
-		eyebrow: 'Profilo',
 		worldsHeading: 'Mondi pubblicati',
 		worldMeta: (readableEntries, lastPublished) => {
 			const n = numberFormat('it', { maximumFractionDigits: 0, useGrouping: 'always' }).format(
@@ -989,12 +988,12 @@ export const it: Messages = {
 		},
 
 		audit: {
+			title: (sides) => (sides === 2 ? 'Queste due frasi non tornano' : 'Queste frasi non tornano'),
+			dismiss: 'Va bene cos\u00ec',
+			left: 'Lasciata cos\u00ec',
+			open: (entryName) => `Apri ${entryName}`,
 			empty: 'Nessuna segnalazione su questa voce al momento.',
 			disclaimer: 'Da controllare, non necessariamente sbagliato.',
-			dismiss: 'Ignora',
-			dismissing: 'Ignorando\u2026',
-			openBoth: 'Apri entrambe le voci:',
-			openEntries: 'Apri le voci:',
 			toCheck: (count) => (count === 1 ? '1 da controllare' : `${count} da controllare`),
 			ruleKicker: 'Da una regola',
 			ruleNote: 'Segnalata da una regola sulle affermazioni, senza alcun modello.',
@@ -1240,24 +1239,7 @@ export const it: Messages = {
 	},
 
 	proposals: {
-		title: 'Proposte',
-
-		inbox: {
-			empty: 'Niente in sospeso. Modifica una voce per avviare una propagazione.',
-			from: (provenance) => `Dopo ${provenance}`,
-			entriesLabel: (total) => {
-				const form = pluralRules('it').select(total);
-				return `${total} ${form === 'one' ? 'voce' : 'voci'}`;
-			},
-			pendingLabel: (count) => `${count} in sospeso`,
-			importFrom: (playbook) => `Dopo un\u2019importazione ${playbook}`,
-			planless: 'Abbozzata preparando il tavolo',
-			importSummary: (total, pending) => {
-				const form = pluralRules('it').select(total);
-				return `${total} ${form === 'one' ? 'proposta' : 'proposte'}: ${pending} in sospeso`;
-			},
-			openImportReview: "Apri la revisione dell'importazione"
-		},
+		title: 'Da decidere',
 
 		provenance: (trigger, entityName) => {
 			// Una chiamata di strumento legge il trigger prima del nome della voce, come Chiedi
@@ -1285,89 +1267,45 @@ export const it: Messages = {
 			return labels[trigger] ?? trigger;
 		},
 
-		plan: {
-			crumbCurrent: 'Piano',
-			heading: (provenance) => `Piano \u00b7 da ${provenance}`
-		},
-
-		checklist: {
-			keptSuffix: (total, cap) => {
-				const form = pluralRules('it').select(total);
-				const word = form === 'one' ? 'mantenuto' : 'mantenuti';
-				const capPart = cap === null ? 'nessun limite' : `limite ${cap}`;
-				return ` su ${total} ${word} \u00b7 ${capPart}`;
-			},
-			spentCredits: {
-				audit: (credits) => {
-					const form = pluralRules('it').select(credits);
-					return {
-						prefix: '',
-						suffix:
-							form === 'one'
-								? ' credito già speso per la segnalazione ancora aperta'
-								: ' crediti già spesi per le segnalazioni ancora aperte'
-					};
-				},
-				complete: (credits) => {
-					const form = pluralRules('it').select(credits);
-					return {
-						prefix: '',
-						suffix:
-							form === 'one'
-								? ' credito già speso per questo completamento'
-								: ' crediti già spesi per questo completamento'
-					};
-				},
-				ask: (credits) => {
-					const form = pluralRules('it').select(credits);
-					return {
-						prefix: '',
-						suffix:
-							form === 'one'
-								? ' credito già speso per questa bozza'
-								: ' crediti già spesi per questa bozza'
-					};
-				}
-			},
-			chargedElsewhere: {
-				table: 'Questa azione rapida ha già speso i suoi crediti.',
-				import: 'Questa importazione ha già speso i suoi crediti, uno per documento.'
-			},
-			toGenerate: (count, perDiffCreditsFormatted) => ({
-				prefix: `${count} \u00d7 ${perDiffCreditsFormatted} cr = `,
-				suffix: ' cr da generare'
-			}),
-			alreadySpent: () => ({
-				prefix: 'Già spesi: ',
-				suffix: ' cr su questo piano'
-			}),
-			drop: 'Scarta',
-			empty: 'Non è rimasto nulla in questo piano.',
-			generating: 'Generazione in corso\u2026',
-			generateDiffs: (count) => `Genera differenze (${count})`,
-			creditsUnit: 'cr'
-		},
-
 		queue: {
-			empty: "Non c'è più nulla da revisionare.",
-			filterShown: (typeLabel) => `(solo ${typeLabel})`,
-			// Issue #584: the count is what these agree with, and the noun behind them is
-			// "proposte", which this queue fixes: it counts nothing else, ever. So the
-			// feminine is safe here in a way it is not one line down.
-			acceptedSuffix: (count) =>
-				pluralRules('it').select(count) === 'one' ? ' accettata' : ' accettate',
-			rejectedSuffix: (count) =>
-				pluralRules('it').select(count) === 'one' ? ' rifiutata' : ' rifiutate',
-			supersededSuffix: (count) =>
-				pluralRules('it').select(count) === 'one' ? ' scartata' : ' scartate',
-			// Issue #584: "Accettato" was a participle doing a heading's work, agreeing with
-			// an entity name whose gender the catalogue cannot know, and disagreeing with the
-			// "la voce" fallback the same string chose. It agrees with "proposta" now, which
-			// is in the sentence, so any name is safe and the fallback needs no noun at all.
+			left: (count) =>
+				count === 1
+					? 'Una cosa sola. Resta qui finch\u00e9 non la decidi.'
+					: `${count} cose, una alla volta. Quello che non decidi resta qui.`,
+			empty: 'Qui arriva quello che una tua modifica tocca nelle altre voci.',
+			emptyAction: 'Scrivi una voce',
+			done: 'Hai deciso tutto',
+			doneHint: 'La prossima volta che cambi una voce, trovi qui quello che tocca.',
+			home: 'Torna alla panoramica',
+			filterLabel: 'Mostra',
+			all: 'Tutto',
+			edits: 'Modifiche',
+			flags: 'Non torna',
+			imports: 'Import',
+			assistants: 'Assistenti',
+			fromEdit: (entryName) =>
+				entryName
+					? `Dalla tua modifica ${/^[aA\u00e0\u00c0]/.test(entryName) ? 'ad' : 'a'} ${entryName}`
+					: 'Da una tua modifica',
+			flagsGroup: 'Non torna',
+			fromImport: (playbook, when) => `Dall\u2019importazione ${playbook}, ${when}`,
+			fromAssistant: (client) => `Da ${client}`,
+			fromPlan: (provenance) => `Dopo ${provenance}`,
+			fromTable: 'Abbozzate preparando il tavolo',
+			toPrepare: 'da preparare',
+			twoSentences: 'due frasi',
+			newName: 'un nome senza voce',
+			noText:
+				'Il testo non \u00e8 ancora scritto. Prepararlo costa crediti; toglierla non scrive nulla.',
+			drop: 'Togli',
+			importDone: 'Di questa importazione non aspetta più niente.',
+			back: 'Torna alla lista',
+			listLabel: 'Cose che aspettano una decisione',
+			cardLabel: 'La decisione in vista',
+			loading: 'Apro la scheda',
+			more: (count) => `Mostra altre ${count}`,
 			acceptedToast: (entityName) =>
 				entityName ? `Proposta accettata: ${entityName}` : 'Proposta accettata',
-			acceptFailedToast: 'Non è stato possibile registrare la decisione.',
-			undoFailedToast: "Impossibile annullare: non c'è nulla da ripristinare.",
 			undo: 'Annulla',
 			keyboardNext: 'successiva',
 			keyboardPrevious: 'precedente',
@@ -1413,6 +1351,9 @@ export const it: Messages = {
 				};
 				return labels[origin] ?? `Da ${origin}`;
 			},
+			renamed: (from, to) => `Nuovo nome: ${to} (ora ${from})`,
+			namesAdded: (names) => `Altri nomi aggiunti: ${names}`,
+			namesRemoved: (names) => `Altri nomi tolti: ${names}`,
 			movedOn:
 				'La voce è cambiata dopo questa bozza, in un passaggio che la bozza riscrive, quindi non si può accettare: cancellerebbe la tua modifica. Rifiutala, oppure fai la modifica nella voce.',
 			currentText: 'La voce ora dice',
@@ -1433,7 +1374,6 @@ export const it: Messages = {
 			waitingOnEntries: (names) =>
 				`Accetta prima ${names}, poi questo collegamento potrà essere accettato`,
 			supersededEndpoint: 'Scartato: una voce necessaria a questo collegamento è stata rifiutata',
-			supersededEndpointShort: 'scartata \u00b7 voce rifiutata',
 			notAdmittedNotice: (typeLabel, fromLabel, toLabel) =>
 				`Questo collegamento richiede che "${typeLabel}" ammetta ${fromLabel} verso ${toLabel}.`,
 			notAdmittedWidenButton: 'Consentilo e accetta',
@@ -1538,7 +1478,13 @@ export const it: Messages = {
 			headingSettled: 'Nessuna proposta in attesa qui',
 			position: (index, total) => `${index} di ${total}`,
 			announced: (decision, name, position, total, shown) => {
-				const done = { accept: 'Accettata', reject: 'Scartata', undo: 'Annullata' }[decision];
+				const done = {
+					accept: 'Accettata',
+					reject: 'Scartata',
+					undo: 'Annullata',
+					leave: 'Lasciata cos\u00ec',
+					drop: 'Tolta'
+				}[decision];
 				return `${done}: ${name}. Ora ${position} di ${total}: ${shown}.`;
 			},
 			failed: (message) => `Non è stato possibile registrare la decisione: ${message}`,
@@ -1546,30 +1492,10 @@ export const it: Messages = {
 				count === 1
 					? '1 candidata su questa voce non ha ancora una bozza.'
 					: `${count} candidate su questa voce non hanno ancora una bozza.`,
-			awaitingDiffLink: 'apri il piano'
-		},
-
-		review: {
-			awaitingDiff: {
-				kicker: 'In attesa della differenza',
-				body: (entryName) => entryName,
-				noDiffYet: 'Nessun testo ancora scritto, quindi non c\u2019è nulla da accettare.',
-				reasonLabel: 'Il motivo del copilota:',
-				cost: (credits) => {
-					const form = pluralRules('it').select(credits);
-					return {
-						prefix: 'Generare questa differenza costerebbe ',
-						suffix: form === 'one' ? ' credito.' : ' crediti.'
-					};
-				},
-				planLink: 'Apri il piano',
-				backToEntry: 'Torna alla voce'
-			}
+			awaitingDiffLink: 'guardale in Da decidere'
 		},
 
 		errors: {
-			noDiffsToGenerate:
-				'Questo piano non ha una voce modificata, quindi non ci sono differenze di propagazione da generare.',
 			proposalNotFound: 'Questa proposta non esiste in questo universo.',
 			unknownAction: 'Decisione non riconosciuta.',
 			viewerCannotDecide: 'Chi ha accesso in sola lettura non può decidere una proposta.',
@@ -1590,13 +1516,8 @@ export const it: Messages = {
 
 	import: {
 		review: {
-			headTitle: (universeName) => `Revisione import · ${universeName}`,
-			breadcrumbProposals: 'Proposte',
-			breadcrumbCurrent: 'Revisione import',
-			heading: (playbook) => `Revisione import · ${playbook}`,
 			stillImporting: (count) =>
 				`Importazione in corso — ${count} ${count === 1 ? 'proposta' : 'proposte'} finora.`,
-			refresh: 'Aggiorna',
 			statusNote: {
 				stoppedAtCeiling: (note) =>
 					note
@@ -1606,11 +1527,6 @@ export const it: Messages = {
 				cancelled: (note) => (note ? `Import annullato: ${note}` : 'Import annullato.'),
 				failed: (note) => (note ? `Import non riuscito: ${note}` : 'Import non riuscito.')
 			},
-			emptyRunning: 'Niente da rivedere ancora.',
-			emptyRunningExplanation:
-				"Le proposte appariranno qui man mano che l'importazione elabora i documenti.",
-			emptyDone: 'Niente da rivedere — questo import non ha prodotto proposte.',
-			filtering: 'Filtro in corso…',
 			documentsProgress: (settled, total) =>
 				`${settled} di ${total} document${total === 1 ? 'o' : 'i'} elaborat${total === 1 ? 'o' : 'i'}`,
 			missing: {
@@ -1622,13 +1538,6 @@ export const it: Messages = {
 					'Esistevano dopo un import precedente di questa fonte ma non sono state trovate questa volta. Non è stato cancellato nulla — apri ciascuna e decidi cosa significa.'
 			},
 			errors: {
-				universeNotFound: (slug) => `Nessun universo di nome "${slug}"`,
-				jobNotFound: (jobId, universeName) => `Nessun import "${jobId}" in ${universeName}`,
-				missingProposalId: 'ID proposta mancante.',
-				proposalNotFound: (proposalId) => `Nessuna proposta "${proposalId}" in questo import.`,
-				missingProposalOrReason: 'ID proposta o motivo mancante.',
-				proposalNotRejected: 'Quella proposta non è stata rifiutata.',
-				missingFilterType: 'Tipo di filtro mancante.',
 				relationEndpointNotAccepted:
 					"Questo collegamento nomina una voce che l'import sta ancora proponendo. Accetta prima quella voce.",
 				notAdmitted: (typeLabel, fromLabel, toLabel) =>
@@ -1990,7 +1899,8 @@ export const it: Messages = {
 			cancel: 'Annulla',
 			note: (name) => `Nota su ${name}`,
 			proposalWaiting: 'Proposta in attesa',
-			noteWaiting: 'La tua nota è in attesa'
+			noteWaiting: 'La tua nota è in attesa',
+			doesNotAddUp: 'Non torna'
 		},
 
 		place: {
@@ -2273,6 +2183,9 @@ export const it: Messages = {
 		},
 
 		switcher: {
+			heading: 'I tuoi universi',
+			closeLabel: 'Chiudi',
+			kind: { homebrew: 'Originale', derived: 'Derivato' },
 			switchAriaLabel: 'Cambia universo',
 			derivedBadge: 'derivato',
 			derivedFrom: (baseUniverseName) => `derivato da ${baseUniverseName}`,
@@ -2634,11 +2547,64 @@ export const it: Messages = {
 			sections: {
 				general: 'Generale e lingue',
 				loremaster: 'Loremaster',
+				assistants: 'Assistenti collegati',
 				media: 'Immagini e suoni',
 				export: 'Esporta',
 				delete: 'Elimina il mondo'
 			},
+			assistants: {
+				description: 'Usa Claude, ChatGPT o un altro assistente che parla MCP sul tuo mondo.',
+				writingStopped:
+					'In questo mondo la scrittura è ferma: gli assistenti possono leggerlo, e Canonry rifiuta le loro proposte.',
+				resumeWriting: 'Riprendila in Loremaster',
+				switchLabel: (universeName) => `Assistenti su ${universeName}`,
+				on: 'Accesi. Solo chi possiede questo mondo può collegarne uno.',
+				off: 'Spenti. Canonry rifiuta ogni chiamata di un assistente su questo mondo, anche da quelli già collegati. Accendili e tornano a funzionare.',
+				turnOn: 'Accendi',
+				turnOff: 'Spegni',
+				ownerOnly: 'Solo chi possiede questo mondo può gestire gli assistenti collegati.',
+				addressLabel: 'Indirizzo da dare all’assistente',
+				addressHint: 'L’assistente ti rimanda qui per accedere e scegliere mondi e permessi.',
+				copy: 'Copia',
+				copied: 'Copiato',
+				connectedHeading: 'Chi è collegato',
+				refusedWhileOff:
+					'Assistenti spenti: Canonry rifiuta ogni loro chiamata finché non li accendi.',
+				none: 'Nessun assistente è collegato a questo mondo.',
+				noneWhileOff:
+					'Nessun assistente è collegato a questo mondo. Accendi l’interruttore prima di collegarne uno.',
+				connectedBy: (person) => `Collegato da ${person}`,
+				connectedOn: (date) => `Data di collegamento: ${date}`,
+				lastCall: (date) => `Ultima chiamata: ${date}`,
+				noCall: 'Nessuna chiamata finora',
+				scopes: {
+					'canon:read': 'Leggere',
+					'canon:propose': 'Suggerire',
+					'session:submit': 'Inviare trascrizioni'
+				},
+				revoke: 'Revoca',
+				revokeNamed: (client) => `Revoca ${client}`,
+				revokeConfirm: (client, universeName) =>
+					`Dalla prossima chiamata ${client} non raggiunge più ${universeName}. Per riaverlo va ricollegato.`,
+				revokeYes: (client) => `Sì, revoca ${client}`,
+				keep: 'Annulla',
+				records: (calls, proposals) =>
+					`Di ogni chiamata Canonry conserva strumento, mondo, ora, durata ed esito, mai il testo letto o inviato. Un collegamento può fare ${calls} richieste e ${proposals} proposte al minuto.`,
+				canHeading: 'Un assistente collegato può',
+				can: [
+					'Leggere tutto quello che c’è nei mondi che spunti: voci, segreti, note del GM, proposte in attesa e segnalazioni',
+					'Suggerire modifiche e voci nuove, che aspettano te col suo nome'
+				],
+				cannotHeading: 'Non può',
+				cannot: [
+					'Accettare al posto tuo o scrivere nel tuo canone',
+					'Rivelare o pubblicare qualcosa ai giocatori'
+				]
+			},
 			general: {
+				assistantsStopped:
+					'In questo mondo gli assistenti collegati sono spenti: ogni chiamata di quelli collegati viene rifiutata.',
+				manageAssistants: 'Assistenti collegati',
 				worldLabel: 'Nome del mondo',
 				rename: 'Rinomina',
 				renaming: 'Rinomino…',
@@ -2706,7 +2672,7 @@ export const it: Messages = {
 			aiToggle: {
 				heading: 'Scrittura del Loremaster',
 				description: (universeName) =>
-					`Disattiva nuove proposte, immagini, Chiedi e il precalcolo per ${universeName}. Ricerca e suggerimenti di menzione continuano a leggere questo universo, e non costano nulla.`,
+					`Disattiva nuove proposte, anche quelle degli assistenti collegati, immagini, Chiedi e il precalcolo per ${universeName}. Ricerca e suggerimenti di menzione continuano a leggere questo universo, e non costano nulla.`,
 				stopWriting: 'Ferma la scrittura',
 				stoppingWriting: 'Interruzione della scrittura…',
 				resumeWriting: 'Riprendi la scrittura',
@@ -2719,7 +2685,7 @@ export const it: Messages = {
 			propagationCap: {
 				heading: 'Limite di propagazione',
 				description: (universeName) =>
-					`Quante voci può proporre il piano di un salvataggio per ${universeName}. Ogni voce per cui il copilota scrive una differenza costa un credito, a meno che non la faccia girare la tua chiave, quindi alzare questo valore significa accettare di spendere di più a ogni salvataggio.`,
+					`Quante voci può proporre il piano di un salvataggio per ${universeName}. Ogni voce per cui il copilota scrive una differenza costa un credito, quindi alzare questo valore significa accettare di spendere di più a ogni salvataggio.`,
 				capLabel: 'Limite',
 				noLimitLabel: 'Nessun limite',
 				save: 'Salva',
@@ -2732,7 +2698,7 @@ export const it: Messages = {
 					};
 				},
 				noLimitNotice:
-					'Nessun limite: il piano di un salvataggio può includere ogni candidato collegato a ciò che è cambiato, per quanti siano, e ogni differenza che completi durante la revisione costa comunque un credito, o nessuno con la tua chiave. Nulla viene scritto senza la tua conferma.',
+					'Nessun limite: il piano di un salvataggio può includere ogni candidato collegato a ciò che è cambiato, per quanti siano, e ogni differenza che completi durante la revisione costa comunque un credito. Nulla viene scritto senza la tua conferma.',
 				invalidCapError: 'Inserisci un numero maggiore o uguale a 1, oppure disattiva il limite.'
 			},
 			imageStyle: {
@@ -2804,7 +2770,7 @@ export const it: Messages = {
 				sourceUrlRequiredError: 'Alla pagina sorgente serve un url.',
 				alreadySupersededError: 'Questa pagina è già stata soppiantata.',
 				missingIdError: 'Id della sostituzione mancante.'
-			},
+			}
 		},
 		// LOR-1230: il catalogo dei tipi di voce, `/w/[universe]/kinds`, accanto a quello delle
 		// relazioni.
@@ -3173,6 +3139,13 @@ export const it: Messages = {
 	},
 
 	admin: {
+		tabs: {
+			label: 'Amministrazione',
+			indexing: 'Indicizzazione',
+			metrics: 'Metriche',
+			models: 'Modelli',
+			pricing: 'Prezzi'
+		},
 		unattributed: 'non attribuito',
 		save: 'Salva',
 		saving: 'Salvataggio…',
@@ -3417,19 +3390,18 @@ export const it: Messages = {
 	},
 
 	docs: {
+		header: { label: 'Guide', guides: 'Guide', privacy: 'Privacy', signIn: 'Accedi' },
 		hub: {
 			browserTitle: 'Documentazione',
 			title: 'Guide',
 			intro:
 				'Guide pratiche per portare un mondo dentro Canonry, e tutto ciò che ha bisogno di istruzioni concrete invece di materiale di riferimento tecnico.',
-			importHeading: "Guide all'importazione",
-			importIntro:
-				'Una pagina per ciascuna fonte, con i passaggi di esportazione da seguire prima di caricare qualsiasi cosa: Obsidian, Kanka, World Anvil, OneNote, PDF, DOCX, e il percorso generico per tutto il resto.',
-			importLink: "Leggi le guide all'importazione",
-			languagesHeading: 'Lingue',
-			languagesIntro:
-				"Cosa traduce l'interfaccia, cosa il tuo canone mantiene nella propria lingua, e perché Canonry non tradurrà automaticamente un mondo che hai già scritto.",
-			languagesLink: 'Leggi cosa viene tradotto, e cosa no'
+			importTitle: 'Portare dentro i tuoi appunti',
+			importText: 'Cosa esportare da dove vive oggi il tuo mondo, fonte per fonte.',
+			languagesTitle: 'Lingue',
+			languagesText: 'Cosa traduce Canonry, e cosa resta nella lingua in cui l\u2019hai scritto.',
+			privacyTitle: 'Privacy',
+			privacyText: 'Chi legge le parole della tua campagna, e cosa è pubblico.'
 		},
 		importIndex: {
 			title: "Guide all'importazione",
@@ -3447,6 +3419,7 @@ export const it: Messages = {
 		}
 	},
 	errorPage: {
+		code: (status) => `Errore ${status}`,
 		notFoundHeading: 'Pagina non trovata',
 		notFoundBody:
 			"Non c'è nulla a questo indirizzo. Potrebbe essere stato spostato, oppure il link è sbagliato.",

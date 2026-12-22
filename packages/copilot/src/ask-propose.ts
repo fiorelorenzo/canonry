@@ -37,7 +37,7 @@
  */
 import { generateObject } from 'ai';
 import { z } from 'zod';
-import { resolveModel, withQuota, priceForUser } from '@canonry/ai';
+import { chargeFor, resolveModel, withQuota } from '@canonry/ai';
 import {
 	and,
 	createProposalPlan,
@@ -385,7 +385,7 @@ async function draftNewEntity(
 				})
 			}
 		),
-		priceForUser(ctx.db, ctx.userId, 'entry.complete', premiumModel.resolved.provider)
+		chargeFor(ctx.db, 'entry.complete')
 	]);
 
 	const draftedName = result.object.name.trim().length > 0 ? result.object.name : name;
@@ -443,12 +443,9 @@ async function draftNewEntity(
 		modelId: premiumModel.resolved.modelId,
 		credits: price.credits
 	});
-	// Plan starts `status: 'ready'` (C3's pre-diff checklist); this proposal's diff
-	// already exists, so the plan is spent the moment it is written - otherwise the plan
-	// detail route renders `PlanChecklist` (a "generate diffs" button over a candidate
-	// that already has one) instead of the accept/reject queue the GM actually needs. The
-	// existing table quick-actions/notes proposals share this same gap; see this issue's
-	// report.
+	// A plan starts `status: 'ready'` (nothing drafted yet); this proposal's draft already
+	// exists, so the plan is spent the moment it is written. The table's quick-actions and
+	// notes proposals share this gap; see this issue's report.
 	await setProposalPlanStatus(ctx.db, plan.id, 'spent');
 
 	return {
@@ -534,7 +531,7 @@ async function draftEntityUpdate(
 				})
 			}
 		),
-		priceForUser(ctx.db, ctx.userId, 'propagate.diff', premiumModel.resolved.provider)
+		chargeFor(ctx.db, 'propagate.diff')
 	]);
 
 	// Same two gates as the create path, over the entry this edit targets and the body it

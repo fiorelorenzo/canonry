@@ -1,9 +1,11 @@
 <script lang="ts">
-	/** The docs hub (#110). Two categories: import guides, and issue #131's "what we
-	 * translate" page. Issue #121's sweep localizes this index's own chrome (the
-	 * `docs.hub` catalogue namespace); the page the second link points at was already
-	 * bilingual under its own `docsLanguages` namespace (issue #131). */
+	/** The docs hub (#110): the import guides, issue #131's "what we translate" page and the
+	 * privacy page. */
+	import FolderInputIcon from '@lucide/svelte/icons/folder-input';
+	import LanguagesIcon from '@lucide/svelte/icons/languages';
+	import ShieldIcon from '@lucide/svelte/icons/shield';
 	import { resolve } from '$app/paths';
+	import DocLinks from '#lib/components/docs/DocLinks.svelte';
 	import DocPage from '#lib/components/docs/DocPage.svelte';
 	import { messages } from '#lib/i18n/index.ts';
 	import type { PageData } from './$types';
@@ -16,22 +18,28 @@
 	<title>{t.hub.browserTitle}: Canonry</title>
 </svelte:head>
 
-<DocPage title={t.hub.title}>
-	<p>
-		{t.hub.intro}
-	</p>
-
-	<h2>{t.hub.importHeading}</h2>
-	<p>{t.hub.importIntro}</p>
-
-	<p>
-		<a href={resolve('docs/import')}>{t.hub.importLink}</a>
-	</p>
-
-	<h2>{t.hub.languagesHeading}</h2>
-	<p>{t.hub.languagesIntro}</p>
-
-	<p>
-		<a href={resolve('docs/languages')}>{t.hub.languagesLink}</a>
-	</p>
+<DocPage title={t.hub.title} plain>
+	<p class="mb-6 max-w-measure font-serif text-prose text-ink-2">{t.hub.intro}</p>
+	<DocLinks
+		links={[
+			{
+				href: resolve('docs/import'),
+				title: t.hub.importTitle,
+				text: t.hub.importText,
+				icon: FolderInputIcon
+			},
+			{
+				href: resolve('docs/languages'),
+				title: t.hub.languagesTitle,
+				text: t.hub.languagesText,
+				icon: LanguagesIcon
+			},
+			{
+				href: resolve('privacy'),
+				title: t.hub.privacyTitle,
+				text: t.hub.privacyText,
+				icon: ShieldIcon
+			}
+		]}
+	/>
 </DocPage>

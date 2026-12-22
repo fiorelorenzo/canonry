@@ -90,6 +90,7 @@ import {
 	checkImportQuota,
 	createImportJob,
 	createProposalPlan,
+	parsedTextFor,
 	findEntityBySourceRef,
 	universeGenerationOn,
 	entitiesByAliasIdentity,
@@ -132,17 +133,11 @@ import {
 	IMPORT_RATIONALE_EXTRACTED,
 	IMPORT_RATIONALE_AMBIGUOUS,
 	IMPORT_RATIONALE_MATCHED,
+	IMPORT_RATIONALE_CONFLICT,
 	IMPORT_RATIONALE_RELATION
 } from '@canonry/copilot';
 import type { Locale } from '@canonry/lang';
-import {
-	chargeFor,
-	recordCall,
-	hasOwnKey,
-	runForAccount,
-	resolveModel,
-	ModelNotConfiguredError
-} from '@canonry/ai';
+import { chargeFor, recordCall } from '@canonry/ai';
 import { aliasLanguagesFromFrontmatter, tagAliasesFromSource } from './alias-tags.js';
 import type {
 	DocumentStatus,
@@ -158,6 +153,8 @@ import type { LoadedPlaybook } from './playbook.js';
 import type { SourceReader } from './sources.js';
 import type { ImageStore } from './images.js';
 import {
+	findIdentityCollision,
+	normalizeForMatching,
 	oneLineSummary,
 	resolveMatch,
 	type IdentityCandidate,
@@ -226,23 +223,6 @@ export interface AdmitAndCreateImportJobResult {
 	queuePosition: number;
 }
 
-/** The credits an import estimate costs `userId`: none when each model an import can use has
- * their own key (LOR-1695). */
-export async function importCredits(db: Db, userId: string, estimated: number): Promise<number> {
-	for (const purpose of ['cheap', 'premium', 'multimodal'] as const) {
-		let provider: string;
-		try {
-			provider = (await resolveModel(db, purpose)).provider;
-		} catch (err) {
-			// A purpose with no model configured is never called.
-			if (err instanceof ModelNotConfiguredError) continue;
-			throw err;
-		}
-		if (!(await hasOwnKey(db, userId, provider))) return estimated;
-	}
-	return 0;
-}
-
 /**
  * The full admission decision: quota (jobs, documents, currency) checked first, since a
  * job that will never be allowed to run should never occupy a queue slot; then the
@@ -263,10 +243,7 @@ export async function admitAndCreateImportJob(
 			quota,
 			usage,
 			availableCredits: balance.totalCredits,
-			estimate: {
-				...input.estimate,
-				estimatedCredits: await importCredits(db, input.createdBy, input.estimate.estimatedCredits)
-			}
+			estimate: input.estimate
 		});
 		if (!check.allowed) throw new ImportQuotaExceededError(check.reason);
 	}
@@ -648,7 +625,7 @@ export class ImportJobRunner {
 		const documentsToRun: JobDocument[] = [];
 		const contentHashByDocument = new Map<string, string>();
 		// Files a parser read and that have not changed since: a model may find more in them, but
-		// what they say about an entry they already made is left alone (SPEC §6.4).
+		// what they say about the entry they already made is left alone (SPEC §6.4).
 		const unchangedSinceParsed = new Set<string>();
 		for (const doc of params.documents) {
 			const recorded = checkpoint.documents[doc.id]?.status;
@@ -736,9 +713,6 @@ export class ImportJobRunner {
 		};
 
 		const timeoutHandle = setTimeout(() => params.driver.cancel(params.dbJobId), params.timeoutMs);
-		/** LOR-1695: the documents a call of ran on the GM's key, and those one ran on ours. */
-		const ownKeyDocuments = new Set<string>();
-		const platformDocuments = new Set<string>();
 		const buffers = new Map<string, DocumentBuffer>();
 		const sourcePathByDocument = new Map(documentsToRun.map((doc) => [doc.id, doc.sourcePath]));
 		const partialLossByDocument = new Map<string, number>();
@@ -756,40 +730,34 @@ export class ImportJobRunner {
 		let switchedOff = await switchedOffNow();
 
 		try {
-			// Every model call of the run is billed to this account, so each takes the GM's key for
-			// its provider (LOR-1695).
-			await runForAccount(db, params.userId, new Set(), async () => {
-				const stream = switchedOff ? [] : params.driver.startJob(job);
-				for await (const event of stream) {
-					switchedOff = await switchedOffNow();
-					// A call already made is still paid for and recorded.
-					if (switchedOff && event.type !== 'usage') break;
-					await handleEvent(event, {
-						params,
-						checkpoint,
-						buffers,
-						documentPriceCredits: documentPrice.credits,
-						contentHashByDocument,
-						sourcePathByDocument,
-						partialLossByDocument,
-						skippedImagesByDocument,
-						lastModelCallIdByDocument,
-						ownKeyDocuments,
-						platformDocuments,
-						unchangedSinceParsed,
-						leftOut,
-						onDocumentSettled: (outcome) => {
-							outcomes.push(outcome);
-							proposalsEmitted += outcome.proposalsCreated;
-							if (outcome.status === 'stopped_at_ceiling') sawStoppedAtCeiling = true;
-							if (outcome.status === 'cancelled') sawCancelled = true;
-							if (outcome.status === 'failed') sawFailed = true;
-						}
-					});
-					if (switchedOff) break;
-				}
-				if (switchedOff) params.driver.cancel(params.dbJobId);
-			});
+			const stream = switchedOff ? [] : params.driver.startJob(job);
+			for await (const event of stream) {
+				switchedOff = await switchedOffNow();
+				// A call already made is still paid for and recorded.
+				if (switchedOff && event.type !== 'usage') break;
+				await handleEvent(event, {
+					params,
+					checkpoint,
+					buffers,
+					documentPriceCredits: documentPrice.credits,
+					contentHashByDocument,
+					sourcePathByDocument,
+					partialLossByDocument,
+					skippedImagesByDocument,
+					lastModelCallIdByDocument,
+					unchangedSinceParsed,
+					leftOut,
+					onDocumentSettled: (outcome) => {
+						outcomes.push(outcome);
+						proposalsEmitted += outcome.proposalsCreated;
+						if (outcome.status === 'stopped_at_ceiling') sawStoppedAtCeiling = true;
+						if (outcome.status === 'cancelled') sawCancelled = true;
+						if (outcome.status === 'failed') sawFailed = true;
+					}
+				});
+				if (switchedOff) break;
+			}
+			if (switchedOff) params.driver.cancel(params.dbJobId);
 		} finally {
 			clearTimeout(timeoutHandle);
 		}
@@ -896,9 +864,6 @@ interface HandleEventContext {
 	 * `spendCredits` charge points at a real row from this document's own run instead of
 	 * leaving `credit_transaction.model_call_id` null. */
 	lastModelCallIdByDocument: Map<string, string>;
-	/** LOR-1695: a document is free when every call of it ran on the GM's own key. */
-	ownKeyDocuments: Set<string>;
-	platformDocuments: Set<string>;
 	onDocumentSettled: (outcome: DocumentOutcome) => void;
 }
 
@@ -951,9 +916,6 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 			requestId: null
 		});
 		ctx.lastModelCallIdByDocument.set(event.documentId, modelCallId);
-		const { userId, db } = ctx.params;
-		const own = userId !== null && (await hasOwnKey(db, userId, event.provider));
-		(own ? ctx.ownKeyDocuments : ctx.platformDocuments).add(event.documentId);
 		return;
 	}
 
@@ -997,9 +959,7 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 		relationDrops = materialized.relationDrops;
 		truncatedPools = materialized.truncatedPools;
 		narrowedPools = materialized.narrowedPools;
-		const onOwnKey =
-			ctx.ownKeyDocuments.has(event.documentId) && !ctx.platformDocuments.has(event.documentId);
-		if (proposalsCreated > 0 && ctx.params.userId && !onOwnKey) {
+		if (proposalsCreated > 0 && ctx.params.userId) {
 			await spendCredits(ctx.params.db, {
 				userId: ctx.params.userId,
 				universeId: ctx.params.universeId,
@@ -1407,9 +1367,10 @@ function newDeclineLedger(): DeclineLedger {
  *    still recover but only if it reads the document;
  *  - every declined sighting resolved onto an already-existing entity, and onto exactly
  *    **one** of them. This is the condition that is not obvious. `entity_source_ref` is
- *    unique on `(source_system, external_id)`, so one document path can hold one row and
- *    that row names one entity, and `findEntityBySourceRef` is §6.4 step 1: `resolveMatch`
- *    returns `exact` on it without looking at the name. A path pointing at whichever of
+ *    unique on `(universe_id, source_system, external_id)`, so one path holds one row in a
+ *    world, that row names one entity, and `findEntityBySourceRef` is §6.4 step 1: for a file
+ *    that names one thing, `resolveMatch` returns `exact` on it without looking at the name.
+ *    A path pointing at whichever of
  *    three cross-linked entries happened to be first would therefore make the next import
  *    propose an update to the wrong entity, which is the false merge §6.4 weights heaviest.
  *    At size 1 the row is exactly the one an accepted update from this document would have
@@ -1418,8 +1379,7 @@ function newDeclineLedger(): DeclineLedger {
  * A document with no sighting at all (`job_finish` with outcome `skipped` - an empty note,
  * a template) never reaches this function, because `handleEvent` only calls it when the
  * document buffered something. That case leaks the same way and cannot be fixed here:
- * `entity_source_ref.entity_id` is `NOT NULL`, the table has no `universe_id` of its own
- * (every read scopes through the entity join), and there is no entity to point at. It needs
+ * `entity_source_ref.entity_id` is `NOT NULL` and there is no entity to point at. It needs
  * a document-level row, which is a migration, and it is written up on issue #573 rather
  * than guessed at here.
  */
@@ -1519,9 +1479,14 @@ async function materializeDocumentProposals(
 	const proposedEntities = [...buffer.entities.values()];
 	const identitySlugs = proposedEntities.map((payload) => slugify(payload.name));
 	const identityNames = proposedEntities.flatMap((payload) => [payload.name, ...payload.aliases]);
+	// A parser reads each note as one entry with its whole text, so nothing it reads folds into a
+	// pending create: folding keeps the names alone, and the second note's text would be lost.
+	const parsing = params.reading === 'rules';
 	const [existingIdentities, pendingIdentities] = await Promise.all([
 		entitiesByIdentity(db, params.universeId, identitySlugs, identityNames),
-		pendingEntityProposalsByIdentity(db, params.dbJobId, identitySlugs, identityNames)
+		parsing
+			? []
+			: pendingEntityProposalsByIdentity(db, params.dbJobId, identitySlugs, identityNames)
 	]);
 	const identityCandidates: IdentityCandidate[] = [
 		...existingIdentities,
@@ -1541,17 +1506,33 @@ async function materializeDocumentProposals(
 
 	for (const [localId, payload] of buffer.entities) {
 		localIdToType.set(localId, payload.type);
-		const exact = await findEntityBySourceRef(
+		const byPath = await findEntityBySourceRef(
 			db,
 			params.universeId,
 			params.sourceSystem,
 			payload.sourceRef.path
 		);
+		/** The body the parser last proposed for this file into the entry its record is on. */
+		const recordedText = byPath
+			? await parsedTextFor(db, byPath.entityId, payload.sourceRef.path)
+			: null;
+		const exact =
+			byPath &&
+			isRecordedEntry(payload, byPath, {
+				parsedFromFile: recordedText !== null,
+				parsing,
+				siblings: proposedEntities,
+				namesakes: existingIdentities,
+				unchangedSinceParsed,
+				source: sourceTexts.get(payload.sourceRef.path)
+			})
+				? byPath
+				: null;
 		const [candidatePool, pendingPool]: [MatchCandidatePool, MatchCandidatePool] = exact
 			? [EMPTY_POOL, EMPTY_POOL]
 			: await Promise.all([
 					candidateEntitiesForMatching(db, params.universeId, payload.type),
-					pendingEntityProposalsForJob(db, params.dbJobId, payload.type)
+					parsing ? EMPTY_POOL : pendingEntityProposalsForJob(db, params.dbJobId, payload.type)
 				]);
 		// LOR-1232 (B52): the entries that already go by this name in this document's language.
 		// Skipped when an external id decided it, and empty when the document's language is not
@@ -1659,7 +1640,7 @@ async function materializeDocumentProposals(
 			localIdToEntityId.set(localId, decision.candidateId);
 			// The parser already proposed this file's whole text and name; reading it again with a
 			// model proposes nothing over either (SPEC §6.4: unchanged at the source).
-			if (unchangedSinceParsed && decision.outcome === 'exact') {
+			if (unchangedSinceParsed && decision.candidateId === byPath?.entityId) {
 				declined.ontoEntityIds.add(decision.candidateId);
 				continue;
 			}
@@ -1678,7 +1659,26 @@ async function materializeDocumentProposals(
 			const target = (await entityUpdateTargetsByIds(db, [decision.candidateId])).get(
 				decision.candidateId
 			);
-			const bodyVerdict = bodyWriteVerdict(target?.body ?? '', payload.summary);
+			// A parser's text is the whole note, not a model's summary of it, so for a file it has
+			// read into this entry before, what the file says now is what gets proposed (SPEC §6.4).
+			const currentBody = target?.body ?? '';
+			const parsedBefore = !parsing
+				? null
+				: decision.candidateId === byPath?.entityId
+					? recordedText
+					: await parsedTextFor(db, decision.candidateId, payload.sourceRef.path);
+			const fromParsedFile =
+				parsing && (parsedBefore !== null || byPath?.entityId === decision.candidateId);
+			const loses = bodyWriteVerdict(currentBody, payload.summary).loses;
+			// Unchanged at the source, the entry is left alone, whatever it says by now.
+			const writesBody = fromParsedFile
+				? payload.summary !== parsedBefore && payload.summary !== currentBody
+				: !loses;
+			// Changed at the source and edited here: both, side by side, for the GM to choose.
+			const conflict =
+				fromParsedFile &&
+				writesBody &&
+				(parsedBefore === null ? loses : currentBody !== parsedBefore);
 			// LOR-1232: a sighting that matched on an alias is the same entry under another of its
 			// names, so the entry keeps the name it has: the update must not rename an English
 			// entry after its Italian alias, and must not drop the aliases the document does not
@@ -1700,7 +1700,7 @@ async function materializeDocumentProposals(
 					currentAliases: target?.aliases ?? [],
 					proposedName: patchName,
 					proposedAliases: aliases,
-					writesBody: !bodyVerdict.loses
+					writesBody
 				})
 			) {
 				declined.ontoEntityIds.add(decision.candidateId);
@@ -1711,7 +1711,9 @@ async function materializeDocumentProposals(
 				candidate: {
 					kind: 'update',
 					targetEntityId: decision.candidateId,
-					rationale: IMPORT_RATIONALE_MATCHED[locale](payload.sourceRef.path),
+					rationale: (conflict ? IMPORT_RATIONALE_CONFLICT : IMPORT_RATIONALE_MATCHED)[locale](
+						payload.sourceRef.path
+					),
 					evidence: matchEvidence(
 						documentId,
 						payload,
@@ -1735,7 +1737,7 @@ async function materializeDocumentProposals(
 					// it: `acceptProposal` writes `body: patch.after ?? current.body`, so an
 					// absent `after` is exactly "leave the body alone" and needs no new
 					// vocabulary on the accept side.
-					...(bodyVerdict.loses ? {} : { after: payload.summary }),
+					...(writesBody ? { after: payload.summary } : {}),
 					language: payload.language
 				}
 			});
@@ -1999,6 +2001,48 @@ async function materializeDocumentProposals(
  * run, which is what makes an accept store the text as the GM's (B199). */
 function proposalModelId(params: RunImportJobParams): string {
 	return params.reading === 'rules' ? PARSED_IMPORT_MODEL_ID : params.playbook.id;
+}
+
+/** Whether a sighting from a file is the entry the file's record is on (SPEC §6.4's external id).
+ * A file can name several things, and the record is on whichever was accepted first, so the path
+ * alone only says so for a file read as one thing that nothing else in the world is called. */
+function isRecordedEntry(
+	payload: EntityProposalPayload,
+	entry: { entityId: string; name: string; aliases: string[] },
+	file: {
+		siblings: EntityProposalPayload[];
+		namesakes: IdentityCandidate[];
+		unchangedSinceParsed: boolean;
+		source: string | undefined;
+		parsedFromFile: boolean;
+		parsing: boolean;
+	}
+): boolean {
+	const own = new Set([entry.name, ...entry.aliases].map(normalizeForMatching));
+	const namesEntry = (sighting: EntityProposalPayload) =>
+		own.has(normalizeForMatching(sighting.name));
+	if (namesEntry(payload)) return true;
+	// The file's name, or the heading that opens it: the entry may have been renamed since.
+	const stem = payload.sourceRef.path
+		.split('/')
+		.pop()!
+		.replace(/\.[A-Za-z][A-Za-z0-9]{0,7}$/, '');
+	const heading = /^#\s+(.+)$/m.exec(file.source ?? '')?.[1] ?? '';
+	const namesFile = [stem, heading]
+		.map(normalizeForMatching)
+		.includes(normalizeForMatching(payload.name));
+	// An entry the parser wrote from this file is the file, whoever else now has its old name. A
+	// model can name somebody else in it, so its one sighting has to carry the file's name.
+	if (file.parsedFromFile && (namesFile || (file.parsing && file.siblings.length === 1))) {
+		return true;
+	}
+	const namesake = findIdentityCollision(
+		{ name: payload.name, slug: slugify(payload.name) },
+		file.namesakes.filter((other) => other.id !== entry.entityId)
+	);
+	if (namesake || file.siblings.some(namesEntry)) return false;
+	if (file.siblings.length === 1 && !file.unchangedSinceParsed) return true;
+	return namesFile;
 }
 
 function isEmptyPatchTarget(patch: unknown): boolean {

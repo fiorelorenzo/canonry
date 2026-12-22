@@ -23,7 +23,7 @@
  * `acceptProposal` refuses it outright with `ProposalCannotBeAcceptedError`); the only
  * decision it can register is `rejectProposal` ("Dismiss").
  */
-import { resolveModel, withQuota, priceForUser } from '@canonry/ai';
+import { chargeFor, resolveModel, withQuota } from '@canonry/ai';
 import type { Db } from '@canonry/db';
 import { createProposalPlan } from '@canonry/db';
 import type { ProposalPlanRow, ProposalRow } from '@canonry/db';
@@ -426,12 +426,7 @@ export async function runAudit(input: RunAuditInput): Promise<RunAuditResult> {
 		input.modelFactory,
 		input.gateway
 	);
-	const price = await priceForUser(
-		input.db,
-		input.userId,
-		'audit.flag',
-		cheapModel.resolved.provider
-	);
+	const price = await chargeFor(input.db, 'audit.flag');
 
 	const survivors: Array<{ pair: CandidatePair; topic: string }> = [];
 	for (let i = 0; i < pairs.length; i++) {

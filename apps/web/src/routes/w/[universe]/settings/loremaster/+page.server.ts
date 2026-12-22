@@ -7,6 +7,7 @@ import {
 	eq,
 	listNarrationStylePresets,
 	NarrationStylePresetNotFoundError,
+	priceOf,
 	readingsWaiting,
 	selectUniverseNarrationStylePreset,
 	upsertUniverseNarrationStyle
@@ -15,7 +16,6 @@ import { narrationStyle, universe } from '@canonry/db/schema';
 import { messages } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
 import { scheduleReadingPass } from '#lib/server/jobs/index.ts';
-import { priceShown, providerFor } from '#lib/server/own-key.ts';
 import { requireMember, requireWriter } from '../access.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -38,12 +38,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		// LOR-1303: what switching writing back on will read, and what that costs, said beside
 		// the switch before it is pressed.
 		notReadYet: world.aiEnabled ? 0 : (await readingsWaiting(conn, world.id)).length,
-		readingCredits: await priceShown(
-			conn,
-			locals.user!.id,
-			'reading.extract',
-			await providerFor(conn, 'cheap')
-		),
+		readingCredits: Number((await priceOf(conn, 'reading.extract')).credits),
 		propagationCap: world.propagationCap,
 		narrationStylePresets,
 		currentNarrationStyleId: world.narrationStyleId,

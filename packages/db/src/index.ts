@@ -197,6 +197,12 @@ export {
 	type EntityNeighbours
 } from './queries/entities.js';
 export {
+	waitingCount,
+	waitingProposalIds,
+	waitingRows,
+	type WaitingRow
+} from './queries/decision-queue.js';
+export {
 	universeForExport,
 	streamEntitiesForExport,
 	countEntitiesForExport,
@@ -275,8 +281,6 @@ export {
 	listByoKeys,
 	upsertByoKey,
 	activeByoKeySecret,
-	markByoKeyFailed,
-	clearByoKeyFailure,
 	touchByoKeyUsage,
 	setByoKeyActive,
 	deleteByoKey,
@@ -487,6 +491,7 @@ export {
 	type RelationEndpointTypes,
 	foldEntitySightingIntoPendingProposal,
 	recordEntitySourceRef,
+	parsedTextFor,
 	universeGenerationOn,
 	syncMissingEntitySourceRefs,
 	missingEntitySourceRefsForJob,

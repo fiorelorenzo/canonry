@@ -9,7 +9,7 @@
  * G7/E5's live path), so it writes directly through `revealEntityLive`.
  */
 import { randomUUID } from 'node:crypto';
-import { ModelNotConfiguredError, resolveModel } from '@canonry/ai';
+import { chargeFor, ModelNotConfiguredError, resolveModel } from '@canonry/ai';
 import type { GatewayWrapper, ModelFactory } from '@canonry/copilot';
 import {
 	createProposalPlan,
@@ -29,7 +29,6 @@ import {
 } from '@canonry/warm';
 import type { Locale } from '@canonry/lang';
 import { messages } from '#lib/i18n/index.ts';
-import { ownKeyMessage, priceShown } from '#lib/server/own-key.ts';
 import { buildNpcDraftGenerator } from './warm-generator.js';
 
 export interface QuickActionContext {
@@ -167,7 +166,7 @@ export async function fireNpcHere(ctx: QuickActionContext): Promise<NpcHereResul
 		promptVersion: `table-quick-action-npc#${randomUUID()}`,
 		modelId: resolved.modelId,
 		provider: resolved.provider,
-		credits: await priceShown(ctx.db, ctx.userId, 'warm.npc_draft', resolved.provider),
+		credits: (await chargeFor(ctx.db, 'warm.npc_draft')).credits,
 		rationale: t.npcDraftedRationale(ctx.placeName),
 		// Two languages, both correct at once (SPEC.md §17): the label the GM reads follows their
 		// interface, the NPC's prose follows the place it will be written into.
@@ -204,9 +203,7 @@ export async function fireNpcHere(ctx: QuickActionContext): Promise<NpcHereResul
 			unavailableReason: reason
 		};
 	} catch (err) {
-		const reason =
-			ownKeyMessage(ctx.locale, err) ??
-			(err instanceof Error ? `${err.name}: ${err.message}` : String(err));
+		const reason = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
 		return {
 			proposal: await scaffoldNpcProposal(ctx, reason),
 			drafted: 'scaffold',

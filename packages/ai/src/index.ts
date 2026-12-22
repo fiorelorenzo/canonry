@@ -66,16 +66,6 @@ export {
 	type KnownProvider
 } from './composition.js';
 export {
-	OwnKeyError,
-	runForAccount,
-	takeOwnKey,
-	hasOwnKey,
-	priceForUser,
-	refuseOwnKey,
-	ownKeyWorked,
-	ownKeyModel
-} from './own-key.js';
-export {
 	encryptApiKey,
 	decryptApiKey,
 	storeByoKey,

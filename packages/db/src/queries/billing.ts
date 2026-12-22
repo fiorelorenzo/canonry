@@ -2,7 +2,7 @@
 // a user has, what a call spends it on, and the warm cache's own separate line. `billing.ts`
 // (the schema) is the tables; this is the only place that writes to them, mirroring how
 // `usage.ts` in @canonry/ai is the only place that writes `model_call`.
-import { and, eq, isNotNull, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import { byoKey, creditTransaction, userBilling } from '../schema/billing.js';
 import { modelCall } from '../schema/model.js';
@@ -448,8 +448,6 @@ export interface ByoKeyRow {
 	active: boolean;
 	createdAt: Date;
 	lastUsedAt: Date | null;
-	failedAt: Date | null;
-	failedStatus: number | null;
 }
 
 function toByoKeyRow(row: ByoKeyRow & { userId?: string; ciphertext?: string }): ByoKeyRow {
@@ -459,9 +457,7 @@ function toByoKeyRow(row: ByoKeyRow & { userId?: string; ciphertext?: string }):
 		lastFour: row.lastFour,
 		active: row.active,
 		createdAt: row.createdAt,
-		lastUsedAt: row.lastUsedAt,
-		failedAt: row.failedAt,
-		failedStatus: row.failedStatus
+		lastUsedAt: row.lastUsedAt
 	};
 }
 
@@ -476,9 +472,7 @@ export async function listByoKeys(db: Db, userId: string): Promise<ByoKeyRow[]> 
 			lastFour: byoKey.lastFour,
 			active: byoKey.active,
 			createdAt: byoKey.createdAt,
-			lastUsedAt: byoKey.lastUsedAt,
-			failedAt: byoKey.failedAt,
-			failedStatus: byoKey.failedStatus
+			lastUsedAt: byoKey.lastUsedAt
 		})
 		.from(byoKey)
 		.where(eq(byoKey.userId, userId))
@@ -506,13 +500,7 @@ export async function upsertByoKey(
 		})
 		.onConflictDoUpdate({
 			target: [byoKey.userId, byoKey.provider],
-			set: {
-				ciphertext: input.ciphertext,
-				lastFour: input.lastFour,
-				active: true,
-				failedAt: null,
-				failedStatus: null
-			}
+			set: { ciphertext: input.ciphertext, lastFour: input.lastFour, active: true }
 		})
 		.returning();
 	if (!row) throw new Error('upsertByoKey: insert did not return a row');
@@ -541,30 +529,6 @@ export async function activeByoKeySecret(
  * this is never a reason to fail the call that already went out on the user's key. */
 export async function touchByoKeyUsage(db: Db, id: string): Promise<void> {
 	await db.update(byoKey).set({ lastUsedAt: new Date() }).where(eq(byoKey.id, id));
-}
-
-/** LOR-1695: records that a call with the user's key failed, `status` null when it was served on
- * another credential. */
-export async function markByoKeyFailed(
-	db: Db,
-	userId: string,
-	provider: string,
-	status: number | null
-): Promise<void> {
-	await db
-		.update(byoKey)
-		.set({ failedAt: new Date(), failedStatus: status })
-		.where(and(eq(byoKey.userId, userId), eq(byoKey.provider, provider)));
-}
-
-/** The key worked again: its recorded failure is over. Writes nothing when there is none. */
-export async function clearByoKeyFailure(db: Db, userId: string, provider: string): Promise<void> {
-	await db
-		.update(byoKey)
-		.set({ failedAt: null, failedStatus: null })
-		.where(
-			and(eq(byoKey.userId, userId), eq(byoKey.provider, provider), isNotNull(byoKey.failedAt))
-		);
 }
 
 /** The settings page's on/off toggle (#90), kept separate from delete: a user switching

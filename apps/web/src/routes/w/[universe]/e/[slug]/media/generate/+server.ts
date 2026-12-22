@@ -32,7 +32,6 @@ import type { ShippedEntityKind } from '@canonry/db/schema';
 import { stripMentionSyntax } from '#lib/markdown.ts';
 import { COVER_ASPECT_RATIO } from '#lib/components/media/cover-crop.ts';
 import { messages } from '#lib/i18n/index.ts';
-import { ownKeyMessage } from '#lib/server/own-key.ts';
 import {
 	embeddingProviderFor,
 	imageProvider,
@@ -141,8 +140,6 @@ export const POST: RequestHandler = async ({ request, params, locals }) => {
 		if (err instanceof AiDisabledError) {
 			error(409, messages(locals.locale).entry.errors.generationOff);
 		}
-		const keyFailed = ownKeyMessage(locals.locale, err);
-		if (keyFailed) error(502, keyFailed);
 		if (err instanceof InsufficientCreditsError) {
 			error(402, messages(locals.locale).entry.errors.notEnoughCredits);
 		}

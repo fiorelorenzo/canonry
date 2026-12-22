@@ -2,13 +2,11 @@
 	/** Import guides index (#110, SPEC.md §6.6). D1 = C: Canonry detects the source from
 	 * whatever you drop and asks you to confirm, it never makes you pick a source
 	 * first. These guides exist so the file you hand it is the right one to begin
-	 * with, listed in the same order SPEC.md §6.6's table does. Issue #121's sweep
-	 * localizes the chrome (`docs.importIndex`); each `source.label`/`source.summary`
-	 * below comes from `importGuides.ts` and stays English - long-form reference
-	 * content, not interface chrome. */
+	 * with, listed in the same order SPEC.md §6.6's table does. */
 	import { resolve } from '$app/paths';
+	import DocLinks from '#lib/components/docs/DocLinks.svelte';
 	import DocPage from '#lib/components/docs/DocPage.svelte';
-	import { IMPORT_GUIDES } from '#lib/components/docs/importGuides.ts';
+	import { importGuides } from '#lib/components/docs/guidesFor.ts';
 	import { messages } from '#lib/i18n/index.ts';
 	import type { PageData } from './$types';
 
@@ -20,18 +18,14 @@
 	<title>{t.title}: Canonry</title>
 </svelte:head>
 
-<DocPage title={t.title} eyebrow={t.eyebrow}>
-	<p>
-		{t.intro}
-	</p>
-
-	<h2>{t.sourcesHeading}</h2>
-	<ul>
-		{#each IMPORT_GUIDES as source (source.slug)}
-			<li>
-				<a href={resolve(`docs/import/${source.slug}`)}>{source.label}</a>
-				&mdash; {source.summary}
-			</li>
-		{/each}
-	</ul>
+<DocPage title={t.title} eyebrow={t.eyebrow} plain>
+	<p class="mb-8 font-serif text-prose text-ink-2">{t.intro}</p>
+	<h2 class="mb-3 font-display text-head text-ink">{t.sourcesHeading}</h2>
+	<DocLinks
+		links={importGuides(data.locale).map((source) => ({
+			href: resolve(`docs/import/${source.slug}`),
+			title: source.label,
+			text: source.summary
+		}))}
+	/>
 </DocPage>

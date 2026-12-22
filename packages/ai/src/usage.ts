@@ -20,7 +20,6 @@ import type { Db } from '@canonry/db';
 import { modelCall, type ModelCallAgent } from '@canonry/db/schema';
 import type { ModelParams, ResolvedModel } from './models.js';
 import { toEur } from './currency.js';
-import { runForAccount } from './own-key.js';
 import { chargeFor } from './prices.js';
 import { logger as defaultLogger, type Logger } from './logger.js';
 
@@ -208,15 +207,12 @@ export async function withUsage<T>(
 	// Resolved once, ahead of the call: the price is the same regardless of how fn()
 	// turns out, and an unpriced operation should fail before we spend the model call at
 	// all rather than after (SPEC.md §15 - nothing chargeable ships unpriced).
-	const { credits: priceCredits } = await chargeFor(db, meta.operation);
-	// A call on the user's own key (LOR-1695) is free to them.
-	const used = new Set<string>();
+	const { credits } = await chargeFor(db, meta.operation);
 
 	try {
-		const result = await runForAccount(db, meta.userId, used, fn);
+		const result = await fn();
 		const latencyMs = Math.round(performance.now() - startedAt);
 		const usage = normalizeUsage(options.extractUsage(result));
-		const credits = used.has(model.provider) ? 0 : priceCredits;
 		const { costEur } = computeCost(model.params, usage);
 
 		await recordCall(db, {
@@ -254,7 +250,6 @@ export async function withUsage<T>(
 	} catch (error) {
 		const latencyMs = Math.round(performance.now() - startedAt);
 		const usage = normalizeUsage(options.extractUsageOnError?.(error) ?? {});
-		const credits = used.has(model.provider) ? 0 : priceCredits;
 		const { costEur } = computeCost(model.params, usage);
 
 		await recordCall(db, {

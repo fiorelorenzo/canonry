@@ -53,7 +53,8 @@
 	import FactsPanel, { type FactRow } from './FactsPanel.svelte';
 	import EntryMediaPanel from '../media/EntryMediaPanel.svelte';
 	import HistoryPanel, { type RevisionRow } from './HistoryPanel.svelte';
-	import AuditFlagsPanel, { type AuditFlagView } from '../audit/AuditFlagsPanel.svelte';
+	import AuditFlagsPanel from '../audit/AuditFlagsPanel.svelte';
+	import type { FlagView } from '../audit/flag-view.js';
 	import EntryCover from '../media/EntryCover.svelte';
 	import EntryCoverPlaceholder from '../media/EntryCoverPlaceholder.svelte';
 	import MediaGallery, { type MediaGalleryData } from '../media/MediaGallery.svelte';
@@ -141,7 +142,7 @@
 		media: MediaSectionData;
 		cover: 'band' | 'placeholder' | 'none';
 		coverUrl: string | null;
-		audit: AuditFlagView[];
+		audit: FlagView[];
 		revealedIn: {
 			confirmedAt: string | Date;
 			sessionName: string | null;
@@ -395,7 +396,7 @@
 				{:else if section.id === 'history'}
 					<HistoryPanel revisions={history} {universeSlug} {locale} />
 				{:else}
-					<AuditFlagsPanel flags={audit} {universeSlug} {locale} />
+					<AuditFlagsPanel flags={audit} {universeSlug} {locale} canDecide={canWrite} />
 				{/if}
 			</div>
 		</details>

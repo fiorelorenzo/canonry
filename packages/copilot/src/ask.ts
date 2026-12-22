@@ -30,7 +30,7 @@
  * (SPEC.md §5 requires the feature, not that a model invent them), which also keeps them
  * grounded rather than adding a second billed call on top of the answer.
  */
-import { ModelNotConfiguredError, resolveModel, priceForUser, OwnKeyError } from '@canonry/ai';
+import { chargeFor, ModelNotConfiguredError, resolveModel } from '@canonry/ai';
 import { withQuota } from '@canonry/ai';
 import type { Db } from '@canonry/db';
 import { eq, entityBrowserPage, entityCountsByType, weeklyChangeCounts } from '@canonry/db';
@@ -1347,9 +1347,6 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 						else if (part.providerExecuted !== true) {
 							unanswered.set(part.toolCallId, { toolName: part.toolName, input: part.input });
 						}
-					} else if (part.type === 'error' && part.error instanceof OwnKeyError) {
-						// LOR-1695: the GM's key failed partway; say so rather than answer short.
-						throw part.error;
 					} else if (part.type === 'tool-result' || part.type === 'tool-error') {
 						unanswered.delete(part.toolCallId);
 					} else if (part.type === 'finish-step') {
@@ -1382,7 +1379,7 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 				})
 			}
 		),
-		priceForUser(input.db, input.userId, 'ask.answer', premiumModel.resolved.provider)
+		chargeFor(input.db, 'ask.answer')
 	]);
 
 	return {

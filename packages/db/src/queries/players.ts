@@ -851,7 +851,6 @@ export type DiaryRevelation =
 			/** The predicate's key and its authored words, for `relationWord`. */
 			relationKey: string;
 			relationLabel: string;
-			predicateKey: string;
 			read: boolean;
 			from: DiaryRelationParty;
 			to: DiaryRelationParty;
@@ -1026,7 +1025,6 @@ export async function sessionDiscoveries(
 			confirmedAt: row.confirmedAt,
 			relationKey: edge.predicateKey,
 			relationLabel: worded.label,
-			predicateKey: edge.predicateKey,
 			read: edge.sourceKind === 'reading',
 			from: {
 				slug: row.fromSlug,

@@ -225,7 +225,6 @@ export { bandedSimilarity, type BandedSimilarity } from './similarity.js';
 export {
 	ImportJobRunner,
 	estimateImportJob,
-	importCredits,
 	admitAndCreateImportJob,
 	acceptImportProposal,
 	acceptAnyImportProposal,

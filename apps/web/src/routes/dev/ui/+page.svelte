@@ -125,7 +125,7 @@
 	let switchValue = $state<Record<string, boolean>>({ light: false, dark: false });
 	let switchDisabledValue = $state<Record<string, boolean>>({ light: true, dark: true });
 
-	// T5 (round fifteen, #432): one key beside one verb, the shape `ProposalQueue`,
+	// T5 (round fifteen, #432): one key beside one verb, the shape `DecisionQueue`,
 	// `InlineProposalReview` and `CommandPalette`'s footer all use now. Issue #473:
 	// `j`/`k` are `next`/`previous` rather than sharing one verb.
 	const keyHintSample: KeyHintPair[] = [
@@ -204,7 +204,7 @@
 					data-theme={pane.theme}
 					class="mb-10 rounded-lg border border-line bg-paper p-6 text-ink"
 				>
-					<h2 class="mb-4 font-mono text-meta tracking-wide text-muted uppercase">{pane.label}</h2>
+					<h2 class="mb-4 text-meta text-muted">{pane.label}</h2>
 
 					<h3 class="mb-2 text-title font-semibold text-ink">Type (RD2)</h3>
 					<div class="mb-6 rounded-lg border border-line bg-panel p-4">

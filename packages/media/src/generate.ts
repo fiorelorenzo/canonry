@@ -25,7 +25,7 @@
  * `prompt`, and composeRegeneratePrompt (prompt.ts) truncates even that.
  */
 import { randomUUID } from 'node:crypto';
-import { type ResolvedModel, priceForUser } from '@canonry/ai';
+import { chargeFor, type ResolvedModel } from '@canonry/ai';
 import {
 	createMediaAsset,
 	mediaAssetById,
@@ -250,7 +250,7 @@ export async function generateImages(input: GenerateImagesInput): Promise<Genera
 		...(aspectRatio ? { aspectRatio } : {})
 	});
 
-	const price = await priceForUser(input.db, input.userId, operation, model.provider);
+	const price = await chargeFor(input.db, operation);
 	const creditsPerImage = generated.length > 0 ? price.credits / generated.length : 0;
 	const pointId = randomUUID();
 

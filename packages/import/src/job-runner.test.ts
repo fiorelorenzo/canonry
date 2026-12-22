@@ -4,10 +4,9 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MockLanguageModelV4 } from 'ai/test';
-import { randomBytes } from 'node:crypto';
-import { ownKeyModel, storeByoKey } from '@canonry/ai';
 import type { LanguageModel } from 'ai';
 import {
+	and,
 	asc,
 	closeDb,
 	createDb,
@@ -637,85 +636,6 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 			documents: 2,
 			proposals: 4
 		});
-	});
-
-	it('runs on the GM’s own key and charges no credits for the document (LOR-1695)', async () => {
-		await priceFixture();
-		process.env.BYO_KEY_ENCRYPTION_KEY ??= randomBytes(32).toString('base64');
-		const { userId, universeId } = await userAndUniverse();
-		await storeByoKey(db, userId, 'test', 'sk-own-import-0123456789');
-		const playbook = await loadBuiltinPlaybook('generic');
-		const admission = await admitAndCreateImportJob(db, {
-			universeId,
-			createdBy: userId,
-			sourceType: 'obsidian',
-			playbook: playbook.id,
-			playbookVersion: playbook.version,
-			artefactPath: 's3://fixtures/own-key.zip',
-			artefactBytes: 100,
-			artefactSha256: 'y'.repeat(64),
-			documentCount: 1,
-			budgetCredits: 1000,
-			estimate: { documentCount: 1, estimatedMinutes: 1, estimatedCredits: 10 },
-			concurrencyLimit: 5
-		});
-		const before = await getBalance(db, userId);
-		const carried: (string | undefined)[] = [];
-		const steps = [
-			toolCallStep([{ id: 'm1', name: 'source_read', input: { path: 'notes/aldric.md' } }]),
-			entityStep('m2', 'e1', 'Aldric Voss', 'doc-1'),
-			finishStep('m3')
-		];
-		const fake = new MockLanguageModelV4({
-			provider: 'test',
-			modelId: 'test-cheap',
-			doGenerate: async (options) => {
-				const gateway = options.providerOptions?.gateway as
-					{ byok?: { test?: { apiKey: string }[] } } | undefined;
-				carried.push(gateway?.byok?.test?.[0]?.apiKey);
-				return {
-					...steps[carried.length - 1]!,
-					providerMetadata: {
-						gateway: {
-							routing: {
-								modelAttempts: [{ providerAttempts: [{ success: true, credentialType: 'byok' }] }]
-							}
-						}
-					}
-				};
-			}
-		});
-
-		const run = await new ImportJobRunner().run({
-			db,
-			dbJobId: admission.jobId,
-			universeId,
-			sourceSystem: 'obsidian',
-			userId,
-			playbook,
-			documents: [{ id: 'doc-1', sourcePath: 'notes/aldric.md' }],
-			sources: new InMemorySourceReader({
-				files: { 'notes/aldric.md': 'Aldric Voss commands the harbour watch.' }
-			}),
-			images: new InMemoryImageStore(),
-			budget: { maxCredits: 1000 },
-			similarity: () => 0,
-			thresholds: { matchAbove: 0.85, newBelow: 0.5 },
-			embedRelationLabel: stubEmbedRelationLabel,
-			timeoutMs: 30_000,
-			driver: new GatewayDriver({
-				gateway: IDENTITY_GATEWAY,
-				models: fixedModelSelector(ownKeyModel(fake, 'test'))
-			})
-		});
-
-		expect(run.finalStatus).toBe('finished');
-		expect(run.proposalsEmitted).toBe(1);
-		expect(carried).toEqual(Array.from({ length: 3 }, () => 'sk-own-import-0123456789'));
-		expect((await getBalance(db, userId)).totalCredits).toBe(before.totalCredits);
-		expect(
-			await db.select().from(creditTransaction).where(eq(creditTransaction.userId, userId))
-		).toEqual([]);
 	});
 
 	it('stops cleanly at stopped_at_ceiling with its proposals intact, then resumes and finishes the remaining document', async () => {
@@ -2174,11 +2094,16 @@ One document.
 			}
 		}
 
-		async function sourceRefFor(externalId: string) {
+		async function sourceRefFor(universeId: string, externalId: string) {
 			const [row] = await db
 				.select()
 				.from(entitySourceRef)
-				.where(eq(entitySourceRef.externalId, externalId));
+				.where(
+					and(
+						eq(entitySourceRef.universeId, universeId),
+						eq(entitySourceRef.externalId, externalId)
+					)
+				);
 			return row;
 		}
 
@@ -2258,10 +2183,10 @@ One document.
 			expect(run2.finalStatus).toBe('finished');
 			expect(model2.doGenerateCalls).toHaveLength(0);
 
-			const aRow = await sourceRefFor('notes/a.md');
+			const aRow = await sourceRefFor(universeId, 'notes/a.md');
 			expect(aRow?.missingInSource).toBe(false);
 
-			const bRow = await sourceRefFor('notes/b.md');
+			const bRow = await sourceRefFor(universeId, 'notes/b.md');
 			expect(bRow?.missingInSource).toBe(true);
 			expect(bRow?.lastImportJobId).toBe(admission2.jobId);
 
@@ -2341,7 +2266,7 @@ One document.
 				timeoutMs: 30_000,
 				driver: driver2
 			});
-			expect((await sourceRefFor('notes/b.md'))?.missingInSource).toBe(true);
+			expect((await sourceRefFor(universeId, 'notes/b.md'))?.missingInSource).toBe(true);
 
 			// v3: the GM restores it, unchanged.
 			const admission3 = await admitJob(universeId, userId, playbook, 2, '5');
@@ -2369,7 +2294,7 @@ One document.
 			});
 			expect(run3.finalStatus).toBe('finished');
 			expect(model3.doGenerateCalls).toHaveLength(0);
-			expect((await sourceRefFor('notes/b.md'))?.missingInSource).toBe(false);
+			expect((await sourceRefFor(universeId, 'notes/b.md'))?.missingInSource).toBe(false);
 		});
 
 		it('a job that stops at its credit ceiling marks nothing missing, even though a document is absent from its list', async () => {
@@ -2454,7 +2379,7 @@ One document.
 
 			expect(run2.finalStatus).toBe('stopped_at_ceiling');
 			expect(model2.doGenerateCalls).toHaveLength(1);
-			expect((await sourceRefFor('notes/b.md'))?.missingInSource).toBe(false);
+			expect((await sourceRefFor(universeId, 'notes/b.md'))?.missingInSource).toBe(false);
 			expect(await missingEntitySourceRefsForJob(db, admission2.jobId)).toEqual([]);
 		});
 
@@ -2549,7 +2474,7 @@ One document.
 			});
 
 			expect(run2.finalStatus).toBe('cancelled');
-			expect((await sourceRefFor('notes/b.md'))?.missingInSource).toBe(false);
+			expect((await sourceRefFor(universeId, 'notes/b.md'))?.missingInSource).toBe(false);
 			expect(await missingEntitySourceRefsForJob(db, admission2.jobId)).toEqual([]);
 		});
 
@@ -2637,7 +2562,7 @@ One document.
 			});
 
 			expect(run2.finalStatus).toBe('failed');
-			expect((await sourceRefFor('notes/b.md'))?.missingInSource).toBe(false);
+			expect((await sourceRefFor(universeId, 'notes/b.md'))?.missingInSource).toBe(false);
 			expect(await missingEntitySourceRefsForJob(db, admission2.jobId)).toEqual([]);
 		});
 	});

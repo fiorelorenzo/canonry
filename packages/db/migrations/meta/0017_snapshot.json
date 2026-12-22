@@ -1,6 +1,6 @@
 {
-  "id": "98eee5c7-32dd-40a6-b904-e7a385059b52",
-  "prevId": "511878dc-ee48-4e55-ae25-cbb341932745",
+  "id": "7fbf2f27-55f1-4bab-87f9-2671365130a1",
+  "prevId": "8b9ac2f8-a726-4efd-8053-e1352a48929d",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -4034,12 +4034,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "told": {
-          "name": "told",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
         "image_ids": {
           "name": "image_ids",
           "type": "jsonb",
@@ -4065,6 +4059,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "told": {
+          "name": "told",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},
@@ -5457,12 +5457,24 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "universe_id": {
+          "name": "universe_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
         }
       },
       "indexes": {
         "entity_source_ref_external_key": {
           "name": "entity_source_ref_external_key",
           "columns": [
+            {
+              "expression": "universe_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
             {
               "expression": "source_system",
               "isExpression": false,
@@ -5522,6 +5534,19 @@
             "id"
           ],
           "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "entity_source_ref_universe_id_universe_id_fk": {
+          "name": "entity_source_ref_universe_id_universe_id_fk",
+          "tableFrom": "entity_source_ref",
+          "tableTo": "universe",
+          "columnsFrom": [
+            "universe_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },
@@ -5919,18 +5944,6 @@
         "last_used_at": {
           "name": "last_used_at",
           "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "failed_at": {
-          "name": "failed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "failed_status": {
-          "name": "failed_status",
-          "type": "integer",
           "primaryKey": false,
           "notNull": false
         }

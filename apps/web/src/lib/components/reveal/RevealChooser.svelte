@@ -173,7 +173,7 @@
 		<span class="min-w-0 flex-1 text-body text-ink">
 			{label}
 			{#if known !== undefined}
-				<span class="mt-0.5 block text-meta text-muted">{t.known(known)}</span>
+				<span class="mt-0.5 block text-meta text-ink-2">{t.known(known)}</span>
 			{/if}
 		</span>
 	</label>
@@ -232,7 +232,7 @@
 					{/if}
 					{#each parts as part, index (index)}
 						{#if part.kind === 'heading'}
-							<h3 class="mt-4 text-meta font-semibold tracking-wide text-muted uppercase">
+							<h3 class="mt-4 text-meta font-semibold text-ink-2">
 								{said(part.text)}
 							</h3>
 						{:else if part.fence}

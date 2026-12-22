@@ -1,0 +1,118 @@
+<script lang="ts">
+	/**
+	 * LOR-1584, RD15: the one rendering of a flag, in the queue and beside the entry. Both
+	 * sentences are quoted, each with its entry (guardrail 3). The two things to do are leave it,
+	 * or say a reading was wrong; there is no accept, and nothing says which sentence is right
+	 * or that the rest is fine (guardrail 7).
+	 */
+	import { resolve } from '$app/paths';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { InlineLink } from '#lib/components/ui/link/index.ts';
+	import type { FlagView } from './flag-view.js';
+
+	let {
+		flag,
+		universeSlug,
+		locale,
+		outcome = 'pending',
+		busy = false,
+		keys,
+		headingLevel = 3,
+		onLeave,
+		onReadingWrong
+	}: {
+		flag: FlagView;
+		universeSlug: string;
+		locale: Locale;
+		outcome?: string;
+		busy?: boolean;
+		/** The key that leaves it, shown on the button where a keyboard queue points at it. */
+		keys?: { reject: string };
+		headingLevel?: 2 | 3;
+		/** Absent for a viewer, who reads the two sentences and is offered nothing. */
+		onLeave?: () => void;
+		onReadingWrong?: (claimId: string) => void;
+	} = $props();
+
+	let t = $derived(messages(locale).entry.audit);
+	/** Entries the flag is about that no side is headed by. */
+	let others = $derived(
+		flag.entries.filter((entry) => !flag.sides.some((side) => side.entitySlug === entry.slug))
+	);
+</script>
+
+<section
+	class="@container rounded-lg border border-line p-4"
+	data-flag-id={flag.id}
+	data-flag-source={flag.source}
+>
+	{#if flag.source === 'rules'}
+		<Badge variant="warn">{t.ruleKicker}</Badge>
+	{/if}
+	<svelte:element this={`h${headingLevel}`} class="font-serif text-title font-semibold text-ink">
+		{t.title(flag.sides.length)}
+	</svelte:element>
+	<p class="mt-1 text-body text-ink-2">{flag.reason}</p>
+
+	<div class="mt-3 grid grid-cols-1 gap-2 @md:grid-cols-2">
+		{#each flag.sides as side (side.key)}
+			<div class="flex flex-col gap-1.5 rounded-md border border-line bg-panel p-3" data-flag-side>
+				<p class="text-body font-semibold text-ink">{side.entityName}</p>
+				{#if side.line}
+					<p class="text-meta text-ink-2">{side.line}</p>
+				{/if}
+				{#if side.quote !== null}
+					<blockquote class="font-serif text-prose text-ink italic">
+						&ldquo;{side.quote}&rdquo;
+					</blockquote>
+				{/if}
+				{#if side.saidBy}
+					<p class="text-meta text-ink-2">{side.saidBy}</p>
+				{/if}
+				<div class="mt-auto flex flex-wrap items-center gap-x-3 gap-y-2 pt-1">
+					{#if side.entitySlug}
+						<InlineLink href={resolve(`w/${universeSlug}/e/${side.entitySlug}`)}>
+							{t.open(side.entityName)}
+						</InlineLink>
+					{/if}
+					{#if side.readingClaimId !== null && outcome === 'pending' && onReadingWrong}
+						{@const claimId = side.readingClaimId}
+						<Button
+							type="button"
+							variant="secondary"
+							size="sm"
+							disabled={busy}
+							title={t.readingWrongHint}
+							onclick={() => onReadingWrong(claimId)}
+						>
+							{t.readingWrong}
+						</Button>
+					{/if}
+				</div>
+			</div>
+		{/each}
+	</div>
+
+	<p class="mt-3 text-meta text-ink-2">
+		{#if flag.source === 'rules'}{t.ruleNote}{/if}
+		{t.disclaimer}
+	</p>
+	<div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+		{#if outcome === 'pending'}
+			{#if onLeave}
+				<Button type="button" variant="secondary" {busy} hint={keys?.reject} onclick={onLeave}>
+					{t.dismiss}
+				</Button>
+			{/if}
+		{:else}
+			<Badge>{t.left}</Badge>
+		{/if}
+		{#each others as entry (entry.id)}
+			<InlineLink href={resolve(`w/${universeSlug}/e/${entry.slug}`)}>
+				{t.open(entry.name)}
+			</InlineLink>
+		{/each}
+	</div>
+</section>

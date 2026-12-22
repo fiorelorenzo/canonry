@@ -1,5 +1,5 @@
 {
-  "id": "511878dc-ee48-4e55-ae25-cbb341932745",
+  "id": "8b9ac2f8-a726-4efd-8053-e1352a48929d",
   "prevId": "4ec41119-20bc-4352-864a-c1292db0e646",
   "version": "7",
   "dialect": "postgresql",
@@ -4059,6 +4059,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "told": {
+          "name": "told",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},
@@ -5913,18 +5919,6 @@
         "last_used_at": {
           "name": "last_used_at",
           "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "failed_at": {
-          "name": "failed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "failed_status": {
-          "name": "failed_status",
-          "type": "integer",
           "primaryKey": false,
           "notNull": false
         }

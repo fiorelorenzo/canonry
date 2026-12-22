@@ -16,7 +16,6 @@
  */
 import type { EmbeddingModel, LanguageModel } from 'ai';
 import { createGateway, type GatewayCredentials } from './gateway.js';
-import { ownKeyModel } from './own-key.js';
 
 /**
  * Providers this build will construct a model for. The gateway would route many more; this list is
@@ -84,16 +83,18 @@ function slug(provider: string, modelId: string): string {
  * `packages/indexing`'s extraction pass and `packages/warm`'s generators all take a factory of
  * this shape, so wiring production is passing this in and nothing else changes.
  *
- * A user's own provider key is not a parameter. The model sends the key of the account the call
- * is billed to when it has one (`own-key.ts`), so the same object serves a call on our key and
- * one on the user's.
+ * A user's own provider key (issue #90) is **not** a parameter here any more. Vercel takes
+ * bring-your-own-key per request through `providerOptions`, not at construction, so it lives in
+ * `byokProviderOptions` (gateway.ts) and is merged by whoever makes the call. That is a better
+ * fit than the old fourth argument: the same model object can serve a call billed to us and a
+ * call billed to the user, and nothing has to rebuild it.
  */
 export function createLanguageModel(
 	provider: string,
 	modelId: string,
 	credentials?: GatewayCredentials
 ): LanguageModel {
-	return ownKeyModel(createGateway(credentials).languageModel(slug(provider, modelId)), provider);
+	return createGateway(credentials).languageModel(slug(provider, modelId));
 }
 
 /**

@@ -85,7 +85,12 @@
 </p>
 
 {#if view.entity.status === 'gap'}
-	<GapNotice name={view.entity.name} type={view.kind.typeLabel} {locale} />
+	<GapNotice
+		name={view.entity.name}
+		type={view.kind.typeLabel}
+		diary={resolve(`p/${universe.slug}`)}
+		{locale}
+	/>
 {:else}
 	<article lang={view.entity.language ?? undefined}>
 		<EntryProse
