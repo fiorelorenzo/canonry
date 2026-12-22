@@ -18,7 +18,7 @@ import { resolveByoKey } from './byo-key.js';
 import { byokProviderOptions } from './gateway.js';
 import { chargeFor } from './prices.js';
 
-/** A call on the GM's own key failed, or was served on ours instead. Nothing is charged. */
+/** A call on the GM's own key failed, or was served on ours instead. The GM is not charged. */
 export class OwnKeyError extends Error {
 	constructor(
 		readonly provider: string,
@@ -27,8 +27,8 @@ export class OwnKeyError extends Error {
 	) {
 		super(
 			status === null
-				? `Your ${provider} key was not used: check it in your model keys. Nothing was charged.`
-				: `A call with your ${provider} key failed (HTTP ${status}). Nothing was charged.`
+				? `Your ${provider} key was not used: check it in your model keys. Nothing was charged to you.`
+				: `A call with your ${provider} key failed (HTTP ${status}). Nothing was charged to you.`
 		);
 		this.name = 'OwnKeyError';
 	}
