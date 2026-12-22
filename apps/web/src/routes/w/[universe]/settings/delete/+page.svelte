@@ -16,14 +16,17 @@
 	let typed = $state('');
 	let deleting = $state(false);
 
-	const goes = $derived([
-		t.entries(data.contents.entities),
-		t.proposals(data.contents.pendingProposals),
-		t.media(data.contents.media),
-		t.conversations(data.contents.keptAnswers),
-		...(data.contents.revelations > 0 ? [t.players(`/p/${world.slug}`)] : []),
-		t.imports
-	]);
+	// What this world has, and nothing it has none of.
+	const goes = $derived(
+		[
+			data.contents.entities > 0 && t.entries(data.contents.entities),
+			data.contents.pendingProposals > 0 && t.proposals(data.contents.pendingProposals),
+			data.contents.media > 0 && t.media(data.contents.media),
+			data.contents.keptAnswers > 0 && t.conversations(data.contents.keptAnswers),
+			data.contents.revelations > 0 && t.players(`/p/${world.slug}`),
+			t.imports
+		].filter((line) => typeof line === 'string')
+	);
 </script>
 
 <p class="text-body text-ink-2">{t.intro}</p>

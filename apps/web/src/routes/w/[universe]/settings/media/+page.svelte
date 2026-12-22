@@ -62,12 +62,12 @@
 </script>
 
 <section id="setup-image-style">
-<h3 class="text-body font-semibold text-ink">{t.imageStyle.heading}</h3>
-<p class="mt-1 max-w-measure text-body text-ink-2">
-	{t.imageStyle.description(data.current.name)}
-</p>
+	<h3 class="text-body font-semibold text-ink">{t.imageStyle.heading}</h3>
+	<p class="mt-1 max-w-measure text-body text-ink-2">
+		{t.imageStyle.description(data.current.name)}
+	</p>
 
-<!-- Issue #407, decision S2: a grid of cards - example, name, description,
+	<!-- Issue #407, decision S2: a grid of cards - example, name, description,
      selected state - replacing the name-plus-prompt form that asked a GM to
      imagine what a sentence of prompt would do to an image. Picking a preset
      posts `?/selectImageStylePreset`, which only ever points universe.image_style_id
@@ -77,21 +77,21 @@
      its six card labels lay out as direct children of the grid below, sibling to
      the "Custom style" disclosure rather than nesting one form inside another
      (invalid HTML) - the form itself still submits normally either way. -->
-<div class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
-	<form
-		method="POST"
-		action="?/selectImageStylePreset"
-		class="contents"
-		use:enhance={() => {
-			applyingImageStylePreset = true;
-			return async ({ update }) => {
-				await update();
-				applyingImageStylePreset = false;
-			};
-		}}
-	>
-		{#each data.imageStylePresets as preset (preset.id)}
-			<!-- V9 (round seventeen, #501): a radio card is a control, so it earns the
+	<div class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+		<form
+			method="POST"
+			action="?/selectImageStylePreset"
+			class="contents"
+			use:enhance={() => {
+				applyingImageStylePreset = true;
+				return async ({ update }) => {
+					await update();
+					applyingImageStylePreset = false;
+				};
+			}}
+		>
+			{#each data.imageStylePresets as preset (preset.id)}
+				<!-- V9 (round seventeen, #501): a radio card is a control, so it earns the
 				 micro-interaction group's "card that lifts under the pointer". `transition-all`
 				 rather than a narrower `transition-transform`, the same shape `Button.svelte`'s
 				 own press nudge already uses (#147): the border-colour swap on selection and the
@@ -99,105 +99,105 @@
 				 lift back out on pointer-leave too. Transform only, never a shadow - nothing in this app
 				 casts one, and a settings
 				 card on hover is not that. -->
-			<label
-				class="flex cursor-pointer flex-col overflow-hidden rounded-lg border border-line text-left transition-all hover:-translate-y-0.5 has-checked:border-ink has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
-			>
-				<input
-					type="radio"
-					name="presetId"
-					value={preset.id}
-					checked={currentImageStyleId === preset.id}
-					disabled={applyingImageStylePreset}
-					class="sr-only"
-					onchange={(event) => {
-						event.currentTarget.form?.requestSubmit();
-					}}
-				/>
-				<img
-					src={preset.examplePath}
-					alt=""
-					loading="lazy"
-					class="aspect-square w-full object-cover"
-				/>
-				<span class="flex flex-1 flex-col gap-0.5 px-2 py-2">
-					<span class="flex items-center gap-1 text-body font-medium text-ink">
-						{preset.name}
-						{#if currentImageStyleId === preset.id}
-							<AcceptMark class="size-3.5 shrink-0 text-ink" />
-							<span class="sr-only">{t.imageStyle.selectedLabel}</span>
-						{/if}
-					</span>
-					<span class="text-meta text-ink-2">{preset.description}</span>
-				</span>
-			</label>
-		{/each}
-		<noscript>
-			<Button type="submit" variant="secondary" size="sm" class="col-span-full w-fit">
-				{tControls.apply}
-			</Button>
-		</noscript>
-	</form>
-
-	<details
-		class="flex flex-col overflow-hidden rounded-lg border text-left"
-		class:border-ink={isCustomActive}
-		class:border-line={!isCustomActive}
-		bind:open={customOpen}
-	>
-		<summary
-			class="flex cursor-pointer list-none items-center gap-1.5 px-3 py-2.5 text-body font-medium text-ink [&::-webkit-details-marker]:hidden"
-		>
-			<span
-				class="text-meta text-muted transition-transform"
-				class:rotate-90={customOpen}
-				aria-hidden="true"
-			>
-				&#9656;
-			</span>
-			{t.imageStyle.customCard.label}
-			{#if isCustomActive}
-				<AcceptMark class="size-3.5 shrink-0 text-ink" />
-				<span class="sr-only">{t.imageStyle.selectedLabel}</span>
-			{/if}
-		</summary>
-		<div class="border-t border-line px-3 py-3">
-			<p class="text-meta text-ink-2">{t.imageStyle.customCard.hint}</p>
-			<form
-				method="POST"
-				action="?/setImageStyle"
-				class="mt-3 flex flex-col gap-3"
-				use:enhance={() => {
-					savingImageStyle = true;
-					return async ({ update }) => {
-						await update();
-						savingImageStyle = false;
-					};
-				}}
-			>
-				<label class="flex flex-col gap-1 text-body text-ink-2">
-					{t.imageStyle.nameLabel}
-					<Input name="name" value={imageStyleName} required />
-				</label>
-				<label class="flex flex-col gap-1 text-body text-ink-2">
-					{t.imageStyle.promptModifierLabel}
-					<Textarea name="promptModifier" rows={2} value={imageStyleModifier} required />
-				</label>
-				<Button
-					type="submit"
-					variant="secondary"
-					class="w-fit"
-					busy={savingImageStyle}
-					busyLabel={t.imageStyle.saving}
+				<label
+					class="flex cursor-pointer flex-col overflow-hidden rounded-lg border border-line text-left transition-all hover:-translate-y-0.5 has-checked:border-ink has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
 				>
-					{t.imageStyle.save}
+					<input
+						type="radio"
+						name="presetId"
+						value={preset.id}
+						checked={currentImageStyleId === preset.id}
+						disabled={applyingImageStylePreset}
+						class="sr-only"
+						onchange={(event) => {
+							event.currentTarget.form?.requestSubmit();
+						}}
+					/>
+					<img
+						src={preset.examplePath}
+						alt=""
+						loading="lazy"
+						class="aspect-square w-full object-cover"
+					/>
+					<span class="flex flex-1 flex-col gap-0.5 px-2 py-2">
+						<span class="flex items-center gap-1 text-body font-medium text-ink">
+							{preset.name}
+							{#if currentImageStyleId === preset.id}
+								<AcceptMark class="size-3.5 shrink-0 text-ink" />
+								<span class="sr-only">{t.imageStyle.selectedLabel}</span>
+							{/if}
+						</span>
+						<span class="text-meta text-ink-2">{preset.description}</span>
+					</span>
+				</label>
+			{/each}
+			<noscript>
+				<Button type="submit" variant="secondary" size="sm" class="col-span-full w-fit">
+					{tControls.apply}
 				</Button>
-			</form>
-		</div>
-	</details>
-</div>
-{#if imageStyleError}
-	<p class="mt-2 text-body text-danger">{imageStyleError}</p>
-{/if}
+			</noscript>
+		</form>
+
+		<details
+			class="flex flex-col overflow-hidden rounded-lg border text-left"
+			class:border-ink={isCustomActive}
+			class:border-line={!isCustomActive}
+			bind:open={customOpen}
+		>
+			<summary
+				class="flex cursor-pointer list-none items-center gap-1.5 px-3 py-2.5 text-body font-medium text-ink [&::-webkit-details-marker]:hidden"
+			>
+				<span
+					class="text-meta text-muted transition-transform"
+					class:rotate-90={customOpen}
+					aria-hidden="true"
+				>
+					&#9656;
+				</span>
+				{t.imageStyle.customCard.label}
+				{#if isCustomActive}
+					<AcceptMark class="size-3.5 shrink-0 text-ink" />
+					<span class="sr-only">{t.imageStyle.selectedLabel}</span>
+				{/if}
+			</summary>
+			<div class="border-t border-line px-3 py-3">
+				<p class="text-meta text-ink-2">{t.imageStyle.customCard.hint}</p>
+				<form
+					method="POST"
+					action="?/setImageStyle"
+					class="mt-3 flex flex-col gap-3"
+					use:enhance={() => {
+						savingImageStyle = true;
+						return async ({ update }) => {
+							await update();
+							savingImageStyle = false;
+						};
+					}}
+				>
+					<label class="flex flex-col gap-1 text-body text-ink-2">
+						{t.imageStyle.nameLabel}
+						<Input name="name" value={imageStyleName} required />
+					</label>
+					<label class="flex flex-col gap-1 text-body text-ink-2">
+						{t.imageStyle.promptModifierLabel}
+						<Textarea name="promptModifier" rows={2} value={imageStyleModifier} required />
+					</label>
+					<Button
+						type="submit"
+						variant="secondary"
+						class="w-fit"
+						busy={savingImageStyle}
+						busyLabel={t.imageStyle.saving}
+					>
+						{t.imageStyle.save}
+					</Button>
+				</form>
+			</div>
+		</details>
+	</div>
+	{#if imageStyleError}
+		<p class="mt-2 text-body text-danger">{imageStyleError}</p>
+	{/if}
 </section>
 
 <section class="mt-8 border-t border-line pt-4">

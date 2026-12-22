@@ -192,12 +192,7 @@
 						<label class="flex flex-col gap-1 text-body text-ink-2">
 							{t.narration.promptClauseLabel}
 
-							<Textarea
-								name="promptClause"
-								rows={2}
-								value={narrationStylePromptClause}
-								required
-							/>
+							<Textarea name="promptClause" rows={2} value={narrationStylePromptClause} required />
 						</label>
 						<Button
 							type="submit"
@@ -224,10 +219,7 @@
 	     anything is asked, is the primary disclosure). -->
 	<div class="border-t border-line pt-4">
 		<p class="max-w-measure text-body text-ink-2">{t.loremasterConversations.text}</p>
-		<InlineLink
-			href={resolve(`w/${data.current.slug}/ask`)}
-			class="mt-2 inline-block text-body"
-		>
+		<InlineLink href={resolve(`w/${data.current.slug}/ask`)} class="mt-2 inline-block text-body">
 			{t.loremasterConversations.link}
 		</InlineLink>
 	</div>
@@ -312,13 +304,7 @@
 				/>
 			</label>
 			<label class="flex items-center gap-2 text-body text-ink-2">
-				<input
-					type="checkbox"
-					name="noLimit"
-					value="true"
-					bind:checked={noLimit}
-					class="h-4 w-4"
-				/>
+				<input type="checkbox" name="noLimit" value="true" bind:checked={noLimit} class="h-4 w-4" />
 				{t.propagationCap.noLimitLabel}
 			</label>
 			<Button

@@ -65,7 +65,6 @@
 		await refreshAll();
 		await goto(resolve('/'));
 	}
-
 </script>
 
 {#if !data.user}

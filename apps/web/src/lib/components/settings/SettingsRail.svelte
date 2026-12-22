@@ -41,7 +41,7 @@
 
 <nav
 	aria-label={label}
-	class="relative -mx-4 flex gap-1 overflow-x-auto border-b border-line px-4 pb-2 [scrollbar-width:none] lg:sticky lg:top-6 lg:mx-0 lg:w-52 lg:shrink-0 lg:flex-col lg:self-start lg:overflow-visible lg:border-0 lg:p-0"
+	class="relative -mx-4 flex [scrollbar-width:none] gap-1 overflow-x-auto border-b border-line px-4 pb-2 lg:sticky lg:top-6 lg:mx-0 lg:w-52 lg:shrink-0 lg:flex-col lg:self-start lg:overflow-visible lg:border-0 lg:p-0"
 >
 	{#each sections as section, index (section.href)}
 		{@const active = page.url.pathname === section.href}

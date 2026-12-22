@@ -24,52 +24,52 @@
 		{t.signInPrompt}
 	</p>
 {:else}
-<div class="max-w-md">
-	<p class="text-body text-ink-2">{t.deleteIntro}</p>
-	<p class="mt-2 text-body text-ink-2">{t.deleteImpact(data.deletionImpact)}</p>
-	<p class="mt-3 text-body text-ink-2">
-		{t.deleteExportPrompt}
-		<InlineLink href={resolve('settings/export')}>{t.deleteExportLink}</InlineLink>
-	</p>
+	<div class="max-w-md">
+		<p class="text-body text-ink-2">{t.deleteIntro}</p>
+		<p class="mt-2 text-body text-ink-2">{t.deleteImpact(data.deletionImpact)}</p>
+		<p class="mt-3 text-body text-ink-2">
+			{t.deleteExportPrompt}
+			<InlineLink href={resolve('settings/export')}>{t.deleteExportLink}</InlineLink>
+		</p>
 
-	{#if form?.deleteRequested}
-		<p class="mt-4 text-body text-ink-2">{t.deleteRequested}</p>
-	{:else}
-		<form
-			method="POST"
-			action="?/requestDeletion"
-			class="mt-4 flex flex-col gap-3"
-			use:enhance={() => {
-				deleteSending = true;
-				return async ({ update }) => {
-					await update();
-					deleteSending = false;
-				};
-			}}
-		>
-			<div class="flex flex-col gap-1.5">
-				<Label for="delete-password">{t.deletePasswordLabel}</Label>
-				<Input
-					id="delete-password"
-					type="password"
-					name="password"
-					autocomplete="current-password"
-					required
-				/>
-			</div>
-			<Button
-				type="submit"
-				variant="destructive"
-				busy={deleteSending}
-				busyLabel={t.deleteSending}
-				class="w-fit"
+		{#if form?.deleteRequested}
+			<p class="mt-4 text-body text-ink-2">{t.deleteRequested}</p>
+		{:else}
+			<form
+				method="POST"
+				action="?/requestDeletion"
+				class="mt-4 flex flex-col gap-3"
+				use:enhance={() => {
+					deleteSending = true;
+					return async ({ update }) => {
+						await update();
+						deleteSending = false;
+					};
+				}}
 			>
-				{t.deleteButton}
-			</Button>
-			{#if form?.deleteError}
-				<p role="alert" class="text-body text-danger">{form.deleteError}</p>
-			{/if}
-		</form>
-	{/if}
-</div>
+				<div class="flex flex-col gap-1.5">
+					<Label for="delete-password">{t.deletePasswordLabel}</Label>
+					<Input
+						id="delete-password"
+						type="password"
+						name="password"
+						autocomplete="current-password"
+						required
+					/>
+				</div>
+				<Button
+					type="submit"
+					variant="destructive"
+					busy={deleteSending}
+					busyLabel={t.deleteSending}
+					class="w-fit"
+				>
+					{t.deleteButton}
+				</Button>
+				{#if form?.deleteError}
+					<p role="alert" class="text-body text-danger">{form.deleteError}</p>
+				{/if}
+			</form>
+		{/if}
+	</div>
 {/if}
