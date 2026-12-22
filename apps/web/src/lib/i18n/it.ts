@@ -1121,17 +1121,11 @@ export const it: Messages = {
 		errors: {
 			universeNotFound: (slug) => `Nessun universo chiamato "${slug}"`,
 			entryNotFound: (slug, universeName) => `Nessuna voce chiamata "${slug}" in ${universeName}`,
-			viewerCannotEdit: 'I lettori non possono modificare le voci',
 			viewerGmSide: 'Può farlo solo chi gestisce il mondo. Leggilo dalla pagina dei giocatori.',
-			viewerCannotChangeLanguage: 'I lettori non possono cambiare la lingua di una voce',
-			viewerCannotGenerateMedia: 'I lettori non possono generare o allegare media',
 			missingBody: 'Corpo mancante',
 			missingProposalId: 'proposalId mancante',
 			missingLanguageChoice: 'Scelta della lingua mancante',
 			unknownLanguage: (choice) => `Lingua sconosciuta "${choice}"`,
-			viewerCannotChangeInterval: 'I lettori non possono cambiare quando vale una relazione',
-			viewerCannotChangeOrdinal: 'I lettori non possono cambiare il numero di una sessione',
-			viewerCannotChangeAliases: 'I lettori non possono cambiare gli alias di una voce',
 			aliasesInvalid: 'Non \u00e8 stato possibile leggere gli alias',
 			aliasLanguageUnknown: (language) => `Lingua sconosciuta "${language}"`,
 			missingClaims: 'Relazione mancante',
@@ -1495,7 +1489,6 @@ export const it: Messages = {
 				'Questo piano non ha una voce modificata, quindi non ci sono differenze di propagazione da generare.',
 			proposalNotFound: 'Questa proposta non esiste in questo universo.',
 			unknownAction: 'Decisione non riconosciuta.',
-			viewerCannotDecide: 'Chi ha accesso in sola lettura non può decidere una proposta.',
 			missingRejectReason: 'Manca il motivo del rifiuto.',
 			notRejected: 'Questa proposta non è stata rifiutata.',
 			entryMovedOn:
@@ -2057,8 +2050,6 @@ export const it: Messages = {
 			entryNotFound: 'quella voce non esiste in questo universo',
 			gmOnly: (name) => `${name} è riservata al GM, quindi i giocatori non possono vederla`,
 			generationOff: 'in questo mondo il Loremaster è spento',
-			readOnly:
-				'Puoi leggere questo mondo ma non modificarlo, quindi al tavolo puoi solo consultare.',
 			placeMoved:
 				'Il tavolo si è spostato in un altro luogo, quindi non è stato fatto nulla. Controlla dove sei e tocca di nuovo.',
 			noteProposalFailed: 'non è stato possibile creare la proposta della nota',
@@ -2374,8 +2365,7 @@ export const it: Messages = {
 				saving: 'Salvataggio\u2026',
 				cancel: 'Annulla',
 				nameRequiredError: 'Serve un nome.',
-				typeRequiredError: 'Scegli un tipo.',
-				viewerForbiddenError: 'Chi ha solo accesso in lettura non può creare voci.'
+				typeRequiredError: 'Scegli un tipo.'
 			},
 			filters: {
 				all: 'Tutte',
@@ -2568,8 +2558,6 @@ export const it: Messages = {
 			introAfter: ", che valgono per l'intero account e non per un singolo universo.",
 			appearanceLink: 'Aspetto',
 			exportLink: 'Esporta',
-			viewerForbiddenError:
-				'Chi ha accesso in sola visualizzazione non può modificare questa impostazione.',
 			groups: {
 				images: 'Immagini',
 				loremaster: 'Il Loremaster',
@@ -2718,7 +2706,6 @@ export const it: Messages = {
 			emptyOwn: 'Nessun tipo proprio ancora.',
 			emptyOwnExplanation:
 				'Aggiungine uno sotto un tipo di serie, o sotto uno che hai già aggiunto, e compare nella finestra Nuova voce e nel filtro delle voci.',
-			viewerForbiddenError: 'Chi può solo leggere vede il catalogo ma non può modificarlo.',
 			table: {
 				kind: 'Tipo',
 				under: 'Sotto',
@@ -3024,16 +3011,13 @@ export const it: Messages = {
 					'Quel predicato non si può abbinare: deve essere proprio di questo universo, puntare a una voce e non avere ancora un inverso.',
 				whyRequiredError: 'Di\u2019 perché serve questo predicato.',
 				notAllowedError: 'Questa combinazione di caratteristiche non è ammessa.'
-			},
-			viewerForbiddenError:
-				'Chi ha accesso in sola visualizzazione non può modificare il catalogo delle relazioni.'
+			}
 		},
 		players: {
 			headTitle: (universeName) => `Giocatori · ${universeName}`,
 			heading: 'Giocatori',
 			description: 'Cosa ha scoperto il gruppo, e cosa è ancora dietro lo schermo.',
 			olderHeading: 'Versioni vecchie nel wiki dei giocatori',
-			viewerCannotReveal: 'Solo il GM può rivelare.',
 			wikiLinkLabel: 'Il wiki dei giocatori',
 			openWikiLink: 'Apri il wiki dei giocatori',
 			// Issue #791: nome accessibile della pillola dell'indirizzo, dato che l'etichetta

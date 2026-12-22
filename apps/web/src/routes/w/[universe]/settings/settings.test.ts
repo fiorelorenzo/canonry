@@ -8,7 +8,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { closeDb, createDb, eq, isNull, type Db } from '@canonry/db';
-import { imageStyle, universe, universeMember, user } from '@canonry/db/schema';
+import { imageStyle, universe, user } from '@canonry/db/schema';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { UniverseSetupItem } from '#lib/server/universe-setup.ts';
 import { actions, load } from './+page.server.js';
@@ -51,7 +51,7 @@ describe('/w/[universe]/settings actions (issue #378, decision R3)', () => {
 		await closeDb(db);
 	});
 
-	async function fixture(role: 'owner' | 'viewer' = 'owner') {
+	async function fixture() {
 		const owner = await db
 			.insert(user)
 			.values({
@@ -74,26 +74,8 @@ describe('/w/[universe]/settings actions (issue #378, decision R3)', () => {
 			.returning();
 		if (!world) throw new Error('universe insert returned no row');
 
-		let actingUser = ownerRow;
-		if (role === 'viewer') {
-			const viewer = await db
-				.insert(user)
-				.values({
-					id: unique('settings-viewer'),
-					name: 'Settings Viewer',
-					email: `${unique('v')}@canonry.invalid`
-				})
-				.returning();
-			const viewerRow = viewer[0];
-			if (!viewerRow) throw new Error('user insert returned no row');
-			await db
-				.insert(universeMember)
-				.values({ universeId: world.id, userId: viewerRow.id, role: 'viewer' });
-			actingUser = viewerRow;
-		}
-
 		const locals = {
-			user: { id: actingUser.id, name: actingUser.name, email: actingUser.email },
+			user: { id: ownerRow.id, name: ownerRow.name, email: ownerRow.email },
 			locale: 'en'
 		} as App.Locals;
 		return { world, locals };
@@ -163,16 +145,6 @@ describe('/w/[universe]/settings actions (issue #378, decision R3)', () => {
 		expect(row?.imageStyleId).toBeNull();
 	});
 
-	it('a viewer cannot set the image style', async () => {
-		const { world, locals } = await fixture('viewer');
-
-		await expect(
-			actions.setImageStyle(
-				postEvent(world.slug, locals, { name: 'Woodcut', promptModifier: 'monochrome woodcut' })
-			)
-		).rejects.toMatchObject({ status: 403 });
-	});
-
 	// Issue #407, decision S2.
 	it('selectImageStylePreset points the universe at a shipped preset without writing a new row', async () => {
 		const { world, locals } = await fixture();
@@ -207,20 +179,6 @@ describe('/w/[universe]/settings actions (issue #378, decision R3)', () => {
 
 		const [row] = await db.select().from(universe).where(eq(universe.id, world.id));
 		expect(row?.imageStyleId).toBeNull();
-	});
-
-	it('a viewer cannot pick a preset', async () => {
-		const { world, locals } = await fixture('viewer');
-		const [preset] = await db
-			.select({ id: imageStyle.id })
-			.from(imageStyle)
-			.where(isNull(imageStyle.universeId))
-			.limit(1);
-		if (!preset) throw new Error('no seeded preset to test against');
-
-		await expect(
-			actions.selectImageStylePreset(postEvent(world.slug, locals, { presetId: preset.id }))
-		).rejects.toMatchObject({ status: 403 });
 	});
 
 	it('picking a preset does not disturb an existing custom style row, and saving custom afterward never edits the preset', async () => {
@@ -290,16 +248,6 @@ describe('/w/[universe]/settings actions (issue #378, decision R3)', () => {
 
 		const [row] = await db.select().from(universe).where(eq(universe.id, world.id));
 		expect(row?.narrationStyleId).toBeNull();
-	});
-
-	it('a viewer cannot set the Loremaster voice', async () => {
-		const { world, locals } = await fixture('viewer');
-
-		await expect(
-			actions.setNarrationStyle(
-				postEvent(world.slug, locals, { name: 'Custom', promptClause: 'anything' })
-			)
-		).rejects.toMatchObject({ status: 403 });
 	});
 });
 

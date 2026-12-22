@@ -1,6 +1,6 @@
 /**
  * "Use as cover" in the Images section (O2, #284). Sibling of `publish` in every respect:
- * same `loadMediaContext`/`requireWriter` resolution, same request validation, same
+ * same `loadMediaContext` resolution, same request validation, same
  * this-entry-only ownership check, and the same single-writer discipline. This is the only
  * caller of `setEntityCover` in the app, so `entity.cover_asset_id` only ever changes
  * through a GM's own click here.
@@ -21,11 +21,10 @@ import { error } from '@sveltejs/kit';
 import { mediaAssetById, setEntityCover } from '@canonry/db';
 import { messages } from '#lib/i18n/index.ts';
 import type { RequestHandler } from './$types';
-import { loadMediaContext, requireWriter } from '../_context.js';
+import { loadMediaContext } from '../_context.js';
 
 export const POST: RequestHandler = async ({ request, params, locals }) => {
 	const context = await loadMediaContext(locals, params.universe, params.slug);
-	requireWriter(locals, context.role);
 
 	const body: unknown = await request.json();
 	const mediaAssetId =

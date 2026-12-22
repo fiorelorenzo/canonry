@@ -60,7 +60,6 @@ import {
 	computeFilterBuckets,
 	type FilterCandidate
 } from '#lib/components/proposals/importFilter.ts';
-import { requireProposalDecider } from '#lib/server/proposal-gate.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 async function loadJob(locals: App.Locals, universeSlug: string, jobId: string) {
@@ -215,7 +214,6 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 export const actions: Actions = {
 	accept: async ({ request, params, locals }) => {
 		const { conn, access, detail, userId } = await loadJob(locals, params.universe, params.job);
-		requireProposalDecider(access, locals.locale);
 		const t = messages(locals.locale).import.review.errors;
 		const data = await request.formData();
 		const proposalId = data.get('proposalId');
@@ -283,7 +281,6 @@ export const actions: Actions = {
 	 * rather than a 500. */
 	widenAndAccept: async ({ request, params, locals }) => {
 		const { conn, access, detail, userId } = await loadJob(locals, params.universe, params.job);
-		requireProposalDecider(access, locals.locale);
 		const t = messages(locals.locale).import.review.errors;
 		const data = await request.formData();
 		const proposalId = data.get('proposalId');
@@ -345,7 +342,6 @@ export const actions: Actions = {
 
 	reject: async ({ request, params, locals }) => {
 		const { conn, access, userId } = await loadJob(locals, params.universe, params.job);
-		requireProposalDecider(access, locals.locale);
 		const t = messages(locals.locale).import.review.errors;
 		const data = await request.formData();
 		const proposalId = data.get('proposalId');
@@ -368,7 +364,6 @@ export const actions: Actions = {
 
 	setRejectReason: async ({ request, params, locals }) => {
 		const { access } = await loadJob(locals, params.universe, params.job);
-		requireProposalDecider(access, locals.locale);
 		const t = messages(locals.locale).import.review.errors;
 		const data = await request.formData();
 		const proposalId = data.get('proposalId');
@@ -387,7 +382,6 @@ export const actions: Actions = {
 
 	undo: async ({ request, params, locals }) => {
 		const { conn, access } = await loadJob(locals, params.universe, params.job);
-		requireProposalDecider(access, locals.locale);
 		const t = messages(locals.locale).import.review.errors;
 		const data = await request.formData();
 		const proposalId = data.get('proposalId');

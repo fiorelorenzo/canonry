@@ -24,6 +24,6 @@
 	description={t.description(data.universeName)}
 >
 	<div class="mt-8">
-		<KindsCatalogue rows={data.catalogue} {t} canManage={data.canManage} form={form ?? undefined} />
+		<KindsCatalogue rows={data.catalogue} {t} form={form ?? undefined} />
 	</div>
 </Page>

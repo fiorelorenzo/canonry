@@ -9,7 +9,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { and, closeDb, createDb, eq, isNull, type Db } from '@canonry/db';
-import { proposal, relationType, universe, universeMember, user } from '@canonry/db/schema';
+import { proposal, relationType, universe, user } from '@canonry/db/schema';
 import { isActionFailure } from '@sveltejs/kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { propagationGroupsForInbox } from '#lib/server/proposals.ts';
@@ -316,22 +316,6 @@ describe('/w/[universe]/relations: a GM proposes a predicate (LOR-1231)', () => 
 		await propose(fields(label));
 		const again = await propose(fields(label));
 		expect(failureError(again)).toContain('already');
-	});
-
-	it('does not let a viewer propose', async () => {
-		const viewerKey = unique('w1231-viewer');
-		await db
-			.insert(user)
-			.values({ id: viewerKey, name: 'Viewer', email: `${viewerKey}@example.test` });
-		await db.insert(universeMember).values({ universeId, userId: viewerKey, role: 'viewer' });
-		const event = postEvent(fields(unique('nope')));
-		event.locals = { user: { id: viewerKey }, locale: 'en' };
-		await expect(
-			actions.proposeRelationType!(
-				event as Parameters<NonNullable<typeof actions.proposeRelationType>>[0]
-			)
-		).rejects.toMatchObject({ status: 403 });
-		await db.delete(user).where(eq(user.id, viewerKey));
 	});
 
 	it('tells the GM, and writes nothing, when the predicate it was to pair with has gone', async () => {

@@ -142,9 +142,6 @@ export const actions: Actions = {
 		const conn = db();
 		const access = await universeAccessBySlug(conn, params.universe, locals.user.id);
 		if (!access) error(404, `No universe named "${params.universe}"`);
-		if (access.role === 'viewer') {
-			error(403, messages(locals.locale).universe.settings.viewerForbiddenError);
-		}
 
 		const form = await request.formData();
 		const enabled = form.get('enabled') === 'true';
@@ -174,9 +171,6 @@ export const actions: Actions = {
 		const conn = db();
 		const access = await universeAccessBySlug(conn, params.universe, locals.user.id);
 		if (!access) error(404, `No universe named "${params.universe}"`);
-		if (access.role === 'viewer') {
-			error(403, messages(locals.locale).universe.settings.viewerForbiddenError);
-		}
 
 		const tCap = messages(locals.locale).universe.settings.propagationCap;
 		const form = await request.formData();
@@ -206,9 +200,6 @@ export const actions: Actions = {
 		const conn = db();
 		const access = await universeAccessBySlug(conn, params.universe, locals.user.id);
 		if (!access) error(404, `No universe named "${params.universe}"`);
-		if (access.role === 'viewer') {
-			error(403, messages(locals.locale).universe.settings.viewerForbiddenError);
-		}
 
 		const tStyle = messages(locals.locale).universe.settings.imageStyle;
 		const form = await request.formData();
@@ -239,9 +230,6 @@ export const actions: Actions = {
 		const conn = db();
 		const access = await universeAccessBySlug(conn, params.universe, locals.user.id);
 		if (!access) error(404, `No universe named "${params.universe}"`);
-		if (access.role === 'viewer') {
-			error(403, messages(locals.locale).universe.settings.viewerForbiddenError);
-		}
 
 		const tStyle = messages(locals.locale).universe.settings.imageStyle;
 		const form = await request.formData();
@@ -271,9 +259,6 @@ export const actions: Actions = {
 		const conn = db();
 		const access = await universeAccessBySlug(conn, params.universe, locals.user.id);
 		if (!access) error(404, `No universe named "${params.universe}"`);
-		if (access.role === 'viewer') {
-			error(403, messages(locals.locale).universe.settings.viewerForbiddenError);
-		}
 
 		const tNarration = messages(locals.locale).universe.settings.narration;
 		const form = await request.formData();
@@ -304,9 +289,6 @@ export const actions: Actions = {
 		const conn = db();
 		const access = await universeAccessBySlug(conn, params.universe, locals.user.id);
 		if (!access) error(404, `No universe named "${params.universe}"`);
-		if (access.role === 'viewer') {
-			error(403, messages(locals.locale).universe.settings.viewerForbiddenError);
-		}
 
 		const tNarration = messages(locals.locale).universe.settings.narration;
 		const form = await request.formData();
@@ -332,9 +314,6 @@ export const actions: Actions = {
 		const conn = db();
 		const access = await universeAccessBySlug(conn, params.universe, locals.user.id);
 		if (!access) error(404, `No universe named "${params.universe}"`);
-		if (access.role === 'viewer') {
-			error(403, messages(locals.locale).universe.settings.viewerForbiddenError);
-		}
 		const tp = messages(locals.locale).universe.settings.precedence;
 		if (!access.universe.baseUniverseId) {
 			return fail(400, { message: tp.onlyDerivedError });
@@ -392,9 +371,6 @@ export const actions: Actions = {
 		const conn = db();
 		const access = await universeAccessBySlug(conn, params.universe, locals.user.id);
 		if (!access) error(404, `No universe named "${params.universe}"`);
-		if (access.role === 'viewer') {
-			error(403, messages(locals.locale).universe.settings.viewerForbiddenError);
-		}
 
 		const form = await request.formData();
 		const id = form.get('id');

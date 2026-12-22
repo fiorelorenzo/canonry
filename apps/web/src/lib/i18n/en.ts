@@ -1097,17 +1097,11 @@ export const en: Messages = {
 		errors: {
 			universeNotFound: (slug) => `No universe named "${slug}"`,
 			entryNotFound: (slug, universeName) => `No entry named "${slug}" in ${universeName}`,
-			viewerCannotEdit: 'Viewers cannot edit entries',
 			viewerGmSide: 'Only the GM side can do that. Read this world on its players\u2019 page.',
-			viewerCannotChangeLanguage: 'Viewers cannot change an entry\u2019s language',
-			viewerCannotGenerateMedia: 'Viewers cannot generate or attach media',
 			missingBody: 'Missing body',
 			missingProposalId: 'Missing proposalId',
 			missingLanguageChoice: 'Missing language choice',
 			unknownLanguage: (choice) => `Unknown language "${choice}"`,
-			viewerCannotChangeInterval: 'Viewers cannot change when a relation holds',
-			viewerCannotChangeOrdinal: 'Viewers cannot change a session\u2019s number',
-			viewerCannotChangeAliases: 'Viewers cannot change an entry\u2019s aliases',
 			aliasesInvalid: 'The aliases could not be read',
 			aliasLanguageUnknown: (language) => `Unknown language "${language}"`,
 			missingClaims: 'Missing relation',
@@ -1441,7 +1435,6 @@ export const en: Messages = {
 				'This plan has no edited entry, so there are no propagation diffs to generate',
 			proposalNotFound: 'No such proposal in this universe.',
 			unknownAction: 'Unknown decision.',
-			viewerCannotDecide: 'Read-only access cannot decide a proposal.',
 			missingRejectReason: 'That reject reason is missing.',
 			notRejected: 'This proposal is not rejected.',
 			entryMovedOn:
@@ -1995,7 +1988,6 @@ export const en: Messages = {
 			entryNotFound: 'that entry does not exist in this universe',
 			gmOnly: (name) => `${name} is for the GM only, so the players cannot be shown it`,
 			generationOff: 'the Loremaster is off for this world',
-			readOnly: 'You can read this world but not change it, so the table is read-only for you.',
 			placeMoved:
 				'The table has moved to another place, so nothing was done. Check where you are and tap again.',
 			noteProposalFailed: 'could not create the note proposal',
@@ -2305,8 +2297,7 @@ export const en: Messages = {
 				saving: 'Saving\u2026',
 				cancel: 'Cancel',
 				nameRequiredError: 'A name is required.',
-				typeRequiredError: 'Pick a kind.',
-				viewerForbiddenError: 'Viewers cannot create entries.'
+				typeRequiredError: 'Pick a kind.'
 			},
 			filters: {
 				all: 'All',
@@ -2493,7 +2484,6 @@ export const en: Messages = {
 			introAfter: ', which apply to the whole account rather than one universe.',
 			appearanceLink: 'Appearance',
 			exportLink: 'Export',
-			viewerForbiddenError: 'Viewers cannot change this setting.',
 			groups: {
 				images: 'Images',
 				loremaster: 'The Loremaster',
@@ -2641,7 +2631,6 @@ export const en: Messages = {
 			emptyOwn: 'No kinds of its own yet.',
 			emptyOwnExplanation:
 				'Add one under a shipped kind, or under one you already added, and it appears in the New entry dialog and the entries filter.',
-			viewerForbiddenError: 'Viewers can read the catalogue but cannot change it.',
 			table: {
 				kind: 'Kind',
 				under: 'Under',
@@ -2939,15 +2928,13 @@ export const en: Messages = {
 					'That predicate cannot be paired: it has to be one of this universe\u2019s own, point at an entry, and have no inverse yet.',
 				whyRequiredError: 'Say why this predicate is needed.',
 				notAllowedError: 'That combination of characteristics is not allowed.'
-			},
-			viewerForbiddenError: 'Viewers cannot change the relation catalogue.'
+			}
 		},
 		players: {
 			headTitle: (universeName) => `Players · ${universeName}`,
 			heading: 'Players',
 			description: 'What the party has learned, and what is still behind the screen.',
 			olderHeading: 'Older versions on the players’ wiki',
-			viewerCannotReveal: 'Only the GM can reveal.',
 			wikiLinkLabel: "The players' wiki",
 			openWikiLink: "Open the players' wiki",
 			// Issue #791: the address pill's own accessible name, since the visible label is

@@ -32,7 +32,6 @@
 		 * style/price fields above: pick mode's own scene-generate section (#253)
 		 * needs the same answer. */
 		hasImageStyle: boolean;
-		canWrite: boolean;
 		assets: MediaGalleryAsset[];
 		coverAssetId?: string | null;
 		styleModifier?: string | null;
@@ -644,79 +643,77 @@
 									</Badge>
 								{/if}
 							</div>
-							{#if data.canWrite}
-								<div class="flex flex-col gap-1.5 border-t border-line bg-panel-2 px-2 py-1.5">
-									<div class="flex items-center gap-1.5">
-										<Switch
-											id={`gallery-gm-only-${instanceUid}-${asset.id}`}
-											checked={asset.gmOnly}
-											disabled={updatingGmOnlyId === asset.id}
-											aria-label={t.entry.media.publish.ariaLabel}
-											onCheckedChange={(checked) => handleToggleGmOnly(asset, checked)}
-										/>
-										<Label
-											for={`gallery-gm-only-${instanceUid}-${asset.id}`}
-											class="text-meta text-ink-2"
-										>
-											{t.entry.media.publish.label}
-										</Label>
-									</div>
-									<div class="flex flex-wrap gap-1.5">
+							<div class="flex flex-col gap-1.5 border-t border-line bg-panel-2 px-2 py-1.5">
+								<div class="flex items-center gap-1.5">
+									<Switch
+										id={`gallery-gm-only-${instanceUid}-${asset.id}`}
+										checked={asset.gmOnly}
+										disabled={updatingGmOnlyId === asset.id}
+										aria-label={t.entry.media.publish.ariaLabel}
+										onCheckedChange={(checked) => handleToggleGmOnly(asset, checked)}
+									/>
+									<Label
+										for={`gallery-gm-only-${instanceUid}-${asset.id}`}
+										class="text-meta text-ink-2"
+									>
+										{t.entry.media.publish.label}
+									</Label>
+								</div>
+								<div class="flex flex-wrap gap-1.5">
+									<Button
+										type="button"
+										variant="secondary"
+										size="sm"
+										busy={coveringId === asset.id}
+										busyLabel={t.entry.media.cover.saving}
+										onclick={() => handleToggleCover(asset)}
+									>
+										{data.coverAssetId === asset.id
+											? t.entry.media.cover.removeLabel
+											: t.entry.media.cover.useLabel}
+									</Button>
+									{#if asset.generated}
 										<Button
 											type="button"
 											variant="secondary"
 											size="sm"
-											busy={coveringId === asset.id}
-											busyLabel={t.entry.media.cover.saving}
-											onclick={() => handleToggleCover(asset)}
+											disabled={!data.aiEnabled || !data.hasImageStyle}
+											onclick={() => startRefine(asset.id)}
 										>
-											{data.coverAssetId === asset.id
-												? t.entry.media.cover.removeLabel
-												: t.entry.media.cover.useLabel}
+											{t.entry.media.regenerate.trigger}
 										</Button>
-										{#if asset.generated}
-											<Button
-												type="button"
-												variant="secondary"
-												size="sm"
-												disabled={!data.aiEnabled || !data.hasImageStyle}
-												onclick={() => startRefine(asset.id)}
-											>
-												{t.entry.media.regenerate.trigger}
-											</Button>
-											{#if !data.hasImageStyle}
-												{@render noStyleNotice('text-meta text-ink-2')}
-											{/if}
+										{#if !data.hasImageStyle}
+											{@render noStyleNotice('text-meta text-ink-2')}
 										{/if}
+									{/if}
+									<Button
+										type="button"
+										variant="destructive"
+										size="sm"
+										disabled={data.coverAssetId === asset.id}
+										busy={deletingId === asset.id}
+										busyLabel={t.entry.media.delete.deleting}
+										title={data.coverAssetId === asset.id
+											? t.entry.media.delete.refusedCover
+											: undefined}
+										onclick={() => handleDelete(asset)}
+									>
+										{confirmingDeleteId === asset.id
+											? t.entry.media.delete.confirmLabel
+											: t.entry.media.delete.label}
+									</Button>
+									{#if confirmingDeleteId === asset.id}
 										<Button
 											type="button"
-											variant="destructive"
+											variant="secondary"
 											size="sm"
-											disabled={data.coverAssetId === asset.id}
-											busy={deletingId === asset.id}
-											busyLabel={t.entry.media.delete.deleting}
-											title={data.coverAssetId === asset.id
-												? t.entry.media.delete.refusedCover
-												: undefined}
-											onclick={() => handleDelete(asset)}
+											onclick={() => (confirmingDeleteId = null)}
 										>
-											{confirmingDeleteId === asset.id
-												? t.entry.media.delete.confirmLabel
-												: t.entry.media.delete.label}
+											{t.entry.media.cancel}
 										</Button>
-										{#if confirmingDeleteId === asset.id}
-											<Button
-												type="button"
-												variant="secondary"
-												size="sm"
-												onclick={() => (confirmingDeleteId = null)}
-											>
-												{t.entry.media.cancel}
-											</Button>
-										{/if}
-									</div>
+									{/if}
 								</div>
-							{/if}
+							</div>
 						</div>
 					{/each}
 				</div>
@@ -724,107 +721,105 @@
 				<p class="mt-1 text-meta text-muted">{t.entry.media.cover.explanation}</p>
 			{/if}
 
-			{#if data.canWrite}
-				<div class="mt-4 border-t border-line pt-4">
-					<input
-						bind:this={uploadInput}
-						type="file"
-						accept="image/png,image/jpeg,image/webp"
-						class="hidden"
-						onchange={handleUpload}
-					/>
-					<div class="flex flex-wrap gap-2">
+			<div class="mt-4 border-t border-line pt-4">
+				<input
+					bind:this={uploadInput}
+					type="file"
+					accept="image/png,image/jpeg,image/webp"
+					class="hidden"
+					onchange={handleUpload}
+				/>
+				<div class="flex flex-wrap gap-2">
+					<Button
+						type="button"
+						variant="secondary"
+						busy={uploading}
+						busyLabel={t.entry.media.upload.uploading}
+						onclick={() => uploadInput?.click()}
+					>
+						{t.entry.media.upload.button}
+					</Button>
+					{#if !pickMode}
 						<Button
 							type="button"
-							variant="secondary"
-							busy={uploading}
-							busyLabel={t.entry.media.upload.uploading}
-							onclick={() => uploadInput?.click()}
+							disabled={!data.aiEnabled || !data.hasImageStyle}
+							onclick={() => {
+								regenerateSourceId = null;
+								dialogOpen = true;
+							}}
 						>
-							{t.entry.media.upload.button}
+							{t.entry.media.generateButton}
 						</Button>
-						{#if !pickMode}
-							<Button
-								type="button"
-								disabled={!data.aiEnabled || !data.hasImageStyle}
-								onclick={() => {
-									regenerateSourceId = null;
-									dialogOpen = true;
-								}}
-							>
-								{t.entry.media.generateButton}
-							</Button>
-							{#if !data.hasImageStyle}
-								{@render noStyleNotice('text-body text-ink-2')}
-							{/if}
+						{#if !data.hasImageStyle}
+							{@render noStyleNotice('text-body text-ink-2')}
 						{/if}
-					</div>
-
-					{#if pickMode && data.aiEnabled}
-						<h4 class="mt-4 text-body font-semibold text-ink">
-							{t.entry.media.inBody.generateHeading}
-						</h4>
-						{#if candidates.length === 0}
-							{#if scene?.model}
-								<p class="mt-2 text-body text-ink-2">
-									{t.entry.media.inBody.sceneCost(scene.price)}
-								</p>
-								<p class="text-meta text-muted">
-									{scene.model.provider}/{scene.model.modelId}
-								</p>
-							{:else}
-								<p class="mt-2 text-body text-ink-2">{t.entry.media.inBody.sceneNotConfigured}</p>
-							{/if}
-							<div class="mt-2 flex flex-wrap items-center gap-2">
-								<Button
-									type="button"
-									size="sm"
-									disabled={!data.hasImageStyle || !scene?.model}
-									busy={generating}
-									busyLabel={t.entry.media.generating}
-									onclick={generateScene}
-								>
-									{t.entry.media.inBody.generateButton}
-								</Button>
-								{#if !data.hasImageStyle}
-									{@render noStyleNotice('text-meta text-ink-2')}
-								{/if}
-							</div>
-						{/if}
-					{/if}
-
-					{#if !pickMode && styleEditorOpen}
-						<div class="mt-3 rounded-md border border-line bg-panel-2 p-3">
-							<label
-								class="block text-meta font-medium text-ink-2"
-								for={`gallery-style-override-${instanceUid}`}
-							>
-								{t.entry.media.styleOverrideLabel}
-							</label>
-							<Textarea
-								id={`gallery-style-override-${instanceUid}`}
-								bind:value={styleDraft}
-								rows={2}
-								class="mt-1"
-							/>
-							<div class="mt-2 flex gap-2">
-								<Button type="button" size="sm" disabled={savingStyle} onclick={saveStyle}>
-									{t.entry.media.save}
-								</Button>
-
-								<Button
-									type="button"
-									variant="secondary"
-									size="sm"
-									onclick={() => (styleEditorOpen = false)}
-								>
-									{t.entry.media.cancel}
-								</Button>
-							</div>
-						</div>
 					{/if}
 				</div>
-			{/if}
+
+				{#if pickMode && data.aiEnabled}
+					<h4 class="mt-4 text-body font-semibold text-ink">
+						{t.entry.media.inBody.generateHeading}
+					</h4>
+					{#if candidates.length === 0}
+						{#if scene?.model}
+							<p class="mt-2 text-body text-ink-2">
+								{t.entry.media.inBody.sceneCost(scene.price)}
+							</p>
+							<p class="text-meta text-muted">
+								{scene.model.provider}/{scene.model.modelId}
+							</p>
+						{:else}
+							<p class="mt-2 text-body text-ink-2">{t.entry.media.inBody.sceneNotConfigured}</p>
+						{/if}
+						<div class="mt-2 flex flex-wrap items-center gap-2">
+							<Button
+								type="button"
+								size="sm"
+								disabled={!data.hasImageStyle || !scene?.model}
+								busy={generating}
+								busyLabel={t.entry.media.generating}
+								onclick={generateScene}
+							>
+								{t.entry.media.inBody.generateButton}
+							</Button>
+							{#if !data.hasImageStyle}
+								{@render noStyleNotice('text-meta text-ink-2')}
+							{/if}
+						</div>
+					{/if}
+				{/if}
+
+				{#if !pickMode && styleEditorOpen}
+					<div class="mt-3 rounded-md border border-line bg-panel-2 p-3">
+						<label
+							class="block text-meta font-medium text-ink-2"
+							for={`gallery-style-override-${instanceUid}`}
+						>
+							{t.entry.media.styleOverrideLabel}
+						</label>
+						<Textarea
+							id={`gallery-style-override-${instanceUid}`}
+							bind:value={styleDraft}
+							rows={2}
+							class="mt-1"
+						/>
+						<div class="mt-2 flex gap-2">
+							<Button type="button" size="sm" disabled={savingStyle} onclick={saveStyle}>
+								{t.entry.media.save}
+							</Button>
+
+							<Button
+								type="button"
+								variant="secondary"
+								size="sm"
+								onclick={() => (styleEditorOpen = false)}
+							>
+								{t.entry.media.cancel}
+							</Button>
+						</div>
+					</div>
+				{/if}
+			</div>
 
 			<div class="mt-4">
 				<Button type="button" variant="secondary" size="sm" onclick={close}>

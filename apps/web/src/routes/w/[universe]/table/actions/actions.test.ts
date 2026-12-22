@@ -19,7 +19,6 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { subscribeTableStream } from '#lib/server/table-stream.ts';
 import { testDatabaseUrl } from '../../../../../test-database-url.js';
-import { POST as END } from '../end/+server.js';
 import { revealedAmong } from '../_server/pin-cards.js';
 import { fireNpcHere } from '../_server/quick-actions.js';
 import { POST } from './+server.js';
@@ -113,10 +112,12 @@ describe('POST .../table/actions', () => {
 		return POST(event({ kind: 'reveal', placeEntityId, entityId }));
 	}
 
-	async function member(role: 'editor' | 'viewer') {
-		const id = `lor-1600-${role}-${randomUUID()}`;
-		await db.insert(user).values({ id, name: role, email: `${id}@example.test` });
-		await db.insert(universeMember).values({ universeId: universeIds[0]!, userId: id, role });
+	async function editor() {
+		const id = `lor-1600-editor-${randomUUID()}`;
+		await db.insert(user).values({ id, name: 'editor', email: `${id}@example.test` });
+		await db
+			.insert(universeMember)
+			.values({ universeId: universeIds[0]!, userId: id, role: 'editor' });
 		return id;
 	}
 
@@ -145,19 +146,9 @@ describe('POST .../table/actions', () => {
 		expect(await revealed()).toEqual([]);
 	});
 
-	it('lets an editor act and refuses a viewer every write', async () => {
-		const viewer = await member('viewer');
+	it('lets an editor act', async () => {
 		const action = { kind: 'reveal', placeEntityId: ids.Harbor, entityId: ids.Pell };
-		await expect(POST(event(action, viewer))).rejects.toMatchObject({ status: 403 });
-		await expect(END(event({}, viewer) as never)).rejects.toMatchObject({ status: 403 });
-		expect(await revealed()).toEqual([]);
-		const [running] = await db
-			.select({ endedAt: sessionContext.endedAt })
-			.from(sessionContext)
-			.where(eq(sessionContext.universeId, universeIds[0]!));
-		expect(running!.endedAt).toBeNull();
-
-		expect((await POST(event(action, await member('editor')))).status).toBe(200);
+		expect((await POST(event(action, await editor()))).status).toBe(200);
 		await db.delete(revelation).where(eq(revelation.universeId, universeIds[0]!));
 	});
 

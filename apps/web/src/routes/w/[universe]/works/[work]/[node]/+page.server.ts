@@ -85,7 +85,7 @@ async function loadAccessAndNode(
 }
 
 export const load: PageServerLoad = async ({ parent, params }) => {
-	const { current, work, membershipRole } = await parent();
+	const { current, work } = await parent();
 	const conn = db();
 
 	const node = await workNodeById(conn, current.id, params.node);
@@ -113,7 +113,6 @@ export const load: PageServerLoad = async ({ parent, params }) => {
 		ancestors,
 		uses,
 		mentionTargets,
-		canWrite: membershipRole !== 'viewer',
 		table: {
 			places: target.places,
 			placeId: (namedPlace ?? target.lastPlace)?.id ?? null,
@@ -132,7 +131,6 @@ export const actions: Actions = {
 			params.work,
 			params.node
 		);
-		if (access.role === 'viewer') error(403, 'Viewers cannot edit a work');
 
 		const form = await request.formData();
 		const title = form.get('title');
@@ -154,13 +152,12 @@ export const actions: Actions = {
 	},
 
 	addChild: async ({ request, params, locals }) => {
-		const { conn, access, node } = await loadAccessAndNode(
+		const { conn, node } = await loadAccessAndNode(
 			locals,
 			params.universe,
 			params.work,
 			params.node
 		);
-		if (access.role === 'viewer') error(403, 'Viewers cannot edit a work');
 
 		const form = await request.formData();
 		const title = form.get('title');
@@ -191,7 +188,6 @@ export const actions: Actions = {
 			params.work,
 			params.node
 		);
-		if (access.role === 'viewer') error(403, 'Viewers cannot edit a work');
 		await moveWorkNode(conn, access.universe.id, node.id, 'up');
 		return { moved: true };
 	},
@@ -203,7 +199,6 @@ export const actions: Actions = {
 			params.work,
 			params.node
 		);
-		if (access.role === 'viewer') error(403, 'Viewers cannot edit a work');
 		await moveWorkNode(conn, access.universe.id, node.id, 'down');
 		return { moved: true };
 	}

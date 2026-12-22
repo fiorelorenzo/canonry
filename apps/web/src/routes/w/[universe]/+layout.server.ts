@@ -78,10 +78,6 @@ export const load: LayoutServerLoad = async ({ params, locals }) => {
 		setupItems: universeSetupItems({
 			imageStyleId: currentRow.imageStyleId,
 			narrationStyleId: currentRow.narrationStyleId
-		}),
-		// Threaded to the edit action below and to any future write surface under this
-		// subtree, so "may this account save here" is answered once per request rather
-		// than re-derived per page.
-		membershipRole: access.role
+		})
 	};
 };

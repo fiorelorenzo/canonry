@@ -1,29 +1,16 @@
 /**
- * LOR-1387: deciding a proposal is a GM's call. A viewer is refused (403) on every route
- * that accepts, rejects, undoes or annotates one, a GM (editor) still decides, and the
- * review route accepts a vocabulary proposal instead of throwing "unhandled kind".
+ * LOR-1387: a GM (an editor too) decides a proposal, and the review route accepts a vocabulary
+ * proposal instead of throwing "unhandled kind". Who else is turned away is the gate's test
+ * (`../viewer-gate.test.ts`).
  */
 import { randomUUID } from 'node:crypto';
 import { closeDb, createDb, eq, proposeGmRelationType, type Db } from '@canonry/db';
-import {
-	entity,
-	importJob,
-	proposal,
-	proposalPlan,
-	relationType,
-	universe,
-	universeMember,
-	user
-} from '@canonry/db/schema';
+import { entity, proposal, relationType, universe, universeMember, user } from '@canonry/db/schema';
 import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 import { isHttpError } from '@sveltejs/kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { POST as reviewPost } from '../review/[proposal]/+server.js';
 import { actions as inbox } from './+page.server.js';
-import { actions as plan } from './[plan]/+page.server.js';
-import { actions as importReview } from '../import/[job]/review/+page.server.js';
-import { actions as onboarding } from '../../../onboarding/import/[job]/+page.server.js';
-import { actions as entry } from '../e/[slug]/+page.server.js';
 
 const DATABASE_URL =
 	process.env.TEST_DATABASE_URL ??
@@ -43,15 +30,11 @@ async function statusOf(p: unknown): Promise<number> {
 	return 200;
 }
 
-describe('proposal decisions require an owner or GM (LOR-1387)', () => {
+describe('proposal decisions (LOR-1387)', () => {
 	let db: Db;
 	let universeId: string;
 	let slug: string;
 	let entityId: string;
-	let entitySlug: string;
-	let planId: string;
-	let jobId: string;
-	let viewerLocals: App.Locals;
 	let gmLocals: App.Locals;
 	let ownerId: string;
 	let gmId: string;
@@ -110,11 +93,9 @@ describe('proposal decisions require an owner or GM (LOR-1387)', () => {
 		db = createDb(DATABASE_URL, { max: 3 });
 		const owner = await mkUser('gate-owner');
 		const gm = await mkUser('gate-gm');
-		const viewer = await mkUser('gate-viewer');
 		ownerId = owner.id;
 		gmId = gm.id;
 		gmLocals = gm.locals;
-		viewerLocals = viewer.locals;
 		const [world] = await db
 			.insert(universe)
 			.values({
@@ -129,132 +110,26 @@ describe('proposal decisions require an owner or GM (LOR-1387)', () => {
 		slug = world.slug;
 		await db.insert(universeMember).values([
 			{ universeId, userId: owner.id, role: 'owner' },
-			{ universeId, userId: gm.id, role: 'editor' },
-			{ universeId, userId: viewer.id, role: 'viewer' }
+			{ universeId, userId: gm.id, role: 'editor' }
 		]);
-		entitySlug = unique('gate-entry');
 		const [e] = await db
 			.insert(entity)
 			.values({
 				universeId,
 				kindId: SHIPPED_ENTITY_KIND_ID.character,
 				name: 'Gate Subject',
-				slug: entitySlug,
+				slug: unique('gate-entry'),
 				body: 'Old body.'
 			})
 			.returning();
 		if (!e) throw new Error('entity insert');
 		entityId = e.id;
-		const [p] = await db
-			.insert(proposalPlan)
-			.values({ universeId, trigger: 'save', summary: 's', status: 'spent', estimatedCredits: 0 })
-			.returning({ id: proposalPlan.id });
-		const [j] = await db
-			.insert(importJob)
-			.values({
-				universeId,
-				sourceType: 'obsidian',
-				playbook: 'obsidian',
-				playbookVersion: 1,
-				artefactPath: '/tmp/viewer-gate.upload',
-				artefactSha256: 'b'.repeat(64),
-				documentCount: 1,
-				status: 'finished'
-			})
-			.returning({ id: importJob.id });
-		if (!p || !j) throw new Error('fixture insert');
-		planId = p.id;
-		jobId = j.id;
 	});
 
 	afterAll(async () => {
 		await db.delete(universe).where(eq(universe.id, universeId));
 		for (const id of userIds) await db.delete(user).where(eq(user.id, id));
 		await closeDb(db);
-	});
-
-	it('refuses a viewer with 403 on every review-route action, and decides nothing', async () => {
-		const id = await mkProposal();
-		for (const body of [
-			{ action: 'accept' },
-			{ action: 'reject' },
-			{ action: 'reason', reason: 'nope' },
-			{ action: 'undo' }
-		]) {
-			const status = await statusOf(
-				reviewPost({
-					params: { universe: slug, proposal: id },
-					locals: viewerLocals,
-					request: new Request('http://localhost/r', {
-						method: 'POST',
-						headers: { 'content-type': 'application/json' },
-						body: JSON.stringify(body)
-					})
-				} as never)
-			);
-			expect(status).toBe(403);
-		}
-		const [row] = await db.select().from(proposal).where(eq(proposal.id, id));
-		expect(row?.outcome).toBe('pending');
-	});
-
-	it('refuses a viewer with 403 on every inbox, plan, import-review and entry action', async () => {
-		const id = await mkProposal();
-		const fd = () => form(id, { reason: 'x' });
-		const calls: Array<[string, () => unknown]> = [
-			...(['accept', 'reject', 'setRejectReason', 'undo'] as const).map(
-				(k): [string, () => unknown] => [
-					`inbox.${k}`,
-					() =>
-						(inbox as never as Record<string, (e: never) => unknown>)[k]!(
-							ev(viewerLocals, {}, fd())
-						)
-				]
-			),
-			...(['drop', 'generateDiffs', 'accept', 'reject', 'setRejectReason', 'undo'] as const).map(
-				(k): [string, () => unknown] => [
-					`plan.${k}`,
-					() =>
-						(plan as never as Record<string, (e: never) => unknown>)[k]!(
-							ev(viewerLocals, { plan: planId }, fd())
-						)
-				]
-			),
-			...(['accept', 'widenAndAccept', 'reject', 'setRejectReason', 'undo'] as const).map(
-				(k): [string, () => unknown] => [
-					`import.${k}`,
-					() =>
-						(importReview as never as Record<string, (e: never) => unknown>)[k]!(
-							ev(viewerLocals, { job: jobId }, fd())
-						)
-				]
-			),
-			...(['cancel', 'resume'] as const).map((k): [string, () => unknown] => [
-				`onboarding.${k}`,
-				() =>
-					(onboarding as never as Record<string, (e: never) => unknown>)[k]!({
-						params: { job: jobId },
-						locals: viewerLocals
-					} as never)
-			]),
-			[
-				'entry.complete',
-				() =>
-					(entry as never as Record<string, (e: never) => unknown>).complete!(
-						ev(viewerLocals, { slug: entitySlug }, fd())
-					)
-			],
-			[
-				'entry.dismissFlag',
-				() =>
-					(entry as never as Record<string, (e: never) => unknown>).dismissFlag!(
-						ev(viewerLocals, { slug: entitySlug }, fd())
-					)
-			]
-		];
-		for (const [name, call] of calls) expect(await statusOf(call()), name).toBe(403);
-		const [row] = await db.select().from(proposal).where(eq(proposal.id, id));
-		expect(row?.outcome).toBe('pending');
 	});
 
 	it('lets a GM accept from the inbox', async () => {

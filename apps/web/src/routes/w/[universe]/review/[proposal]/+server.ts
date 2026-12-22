@@ -36,7 +36,6 @@ import {
 	UndoNotPossibleError,
 	movedOnRefusal
 } from '#lib/server/proposals.ts';
-import { requireProposalDecider } from '#lib/server/proposal-gate.ts';
 import type { RequestHandler } from './$types';
 
 const ACTIONS = ['accept', 'reject', 'reason', 'undo'] as const;
@@ -64,7 +63,6 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 
 export const POST: RequestHandler = async ({ params, request, locals }) => {
 	const { conn, access, userId, t } = await requireUniverse(locals, params.universe);
-	requireProposalDecider(access, locals.locale);
 
 	const raw: unknown = await request.json().catch(() => null);
 	const body = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;

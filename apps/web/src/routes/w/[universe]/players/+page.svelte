@@ -84,7 +84,6 @@
 							{drift}
 							universeSlug={data.universe.slug}
 							locale={data.locale}
-							canReveal={data.canReveal}
 							named
 						/>
 					{/each}

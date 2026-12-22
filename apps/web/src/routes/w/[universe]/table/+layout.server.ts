@@ -152,7 +152,6 @@ export const load: LayoutServerLoad = async (event) => {
 		universeSlug: access.universe.slug,
 		universeName: access.universe.name,
 		userId: access.userId,
-		role: access.role,
 		streamHead,
 		scene: await sceneRef(conn, context?.workNodeId ?? null),
 		context: context

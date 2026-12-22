@@ -21,13 +21,11 @@
 		drift,
 		universeSlug,
 		locale,
-		canReveal,
 		named = false
 	}: {
 		drift: RevealedDrift;
 		universeSlug: string;
 		locale: Locale;
-		canReveal: boolean;
 		/** Says which entry, for a list of several. */
 		named?: boolean;
 	} = $props();
@@ -168,29 +166,27 @@
 					</p>
 				</details>
 			{/if}
-			{#if canReveal}
-				<form
-					method="POST"
-					action="{resolve(`w/${universeSlug}/players`)}?/revealAgain"
-					use:enhance={() => {
-						pending = true;
-						return async ({ result }) => {
-							failure =
-								result.type === 'success'
-									? null
-									: result.type === 'failure' && result.data?.revealAgain === 'changed'
-										? o.changed
-										: o.failed;
-							await refreshAll();
-							pending = false;
-						};
-					}}
-				>
-					<input type="hidden" name="entityId" value={drift.entityId} />
-					<input type="hidden" name="fingerprint" value={drift.fingerprint} />
-					<Button type="submit" busy={pending}>{o.reveal}</Button>
-				</form>
-			{/if}
+			<form
+				method="POST"
+				action="{resolve(`w/${universeSlug}/players`)}?/revealAgain"
+				use:enhance={() => {
+					pending = true;
+					return async ({ result }) => {
+						failure =
+							result.type === 'success'
+								? null
+								: result.type === 'failure' && result.data?.revealAgain === 'changed'
+									? o.changed
+									: o.failed;
+						await refreshAll();
+						pending = false;
+					};
+				}}
+			>
+				<input type="hidden" name="entityId" value={drift.entityId} />
+				<input type="hidden" name="fingerprint" value={drift.fingerprint} />
+				<Button type="submit" busy={pending}>{o.reveal}</Button>
+			</form>
 		</div>
 	</details>
 	{#if failure}

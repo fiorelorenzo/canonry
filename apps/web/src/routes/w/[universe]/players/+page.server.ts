@@ -15,11 +15,6 @@
  * `/p/[universe]` - it shows the GM the same facts that route would eventually show a
  * player, not that route's own prose.
  *
- * No write action exists on this page: a reveal happens in Table mode (decision E5 = C,
- * "session log confirmed after the table breaks"), never here, so every member sees an
- * identical, read-only page regardless of role - "a viewer sees them read-only" holds
- * trivially, since there is nothing on this page to write.
- *
  * Issue #492: every entry name in the log links somewhere, and `statusBySlug` below is
  * how a row decides whether to also offer the player's own view of that entry - `entities`
  * is `listPublicEntities`'s full, unfiltered result (the same call the "still behind the
@@ -45,7 +40,6 @@ import {
 	revelationLogForUniverse,
 	universeAccessBySlug
 } from '@canonry/db';
-import { messages } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
 import type { PageServerLoad, Actions } from './$types';
 
@@ -176,8 +170,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		universe: { slug: access.universe.slug, name: access.universe.name },
 		log: groupBySession(mappedLog),
 		hidden,
-		older,
-		canReveal: access.role !== 'viewer'
+		older
 	};
 };
 
@@ -192,9 +185,6 @@ async function writableUniverse(
 	const conn = db();
 	const access = await universeAccessBySlug(conn, universeSlug, locals.user.id);
 	if (!access) error(404, `No universe named "${universeSlug}"`);
-	if (access.role === 'viewer') {
-		error(403, messages(locals.locale).universe.players.viewerCannotReveal);
-	}
 	return { conn, universeId: access.universe.id };
 }
 

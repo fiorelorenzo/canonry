@@ -14,7 +14,6 @@ import {
 	universeMember,
 	user
 } from '@canonry/db/schema';
-import { isHttpError } from '@sveltejs/kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { actions, load } from './+page.server.js';
 
@@ -32,7 +31,6 @@ describe('editing an entry’s aliases from the entry page (LOR-1232)', () => {
 	let db: Db;
 	let gm: App.Locals;
 	let italianGm: App.Locals;
-	let viewer: App.Locals;
 	let ids: string[];
 	let universeId: string;
 	let universeSlug: string;
@@ -47,11 +45,9 @@ describe('editing an entry’s aliases from the entry page (LOR-1232)', () => {
 		};
 		const g = await mk('alias-gm', 'en');
 		const i = await mk('alias-gm-it', 'it');
-		const v = await mk('alias-viewer', 'en');
-		ids = [g.id, i.id, v.id];
+		ids = [g.id, i.id];
 		gm = g.locals;
 		italianGm = i.locals;
-		viewer = v.locals;
 		universeSlug = unique('alias-edit');
 		const [uni] = await db
 			.insert(universe)
@@ -60,8 +56,7 @@ describe('editing an entry’s aliases from the entry page (LOR-1232)', () => {
 		universeId = uni!.id;
 		await db.insert(universeMember).values([
 			{ universeId, userId: g.id, role: 'owner' },
-			{ universeId, userId: i.id, role: 'editor' },
-			{ universeId, userId: v.id, role: 'viewer' }
+			{ universeId, userId: i.id, role: 'editor' }
 		]);
 		const [row] = await db
 			.insert(entity)
@@ -97,21 +92,14 @@ describe('editing an entry’s aliases from the entry page (LOR-1232)', () => {
 		return row!.aliases;
 	};
 
-	it('carries the aliases with their languages to the editor, and whether this member may edit them', async () => {
+	it('carries the aliases with their languages to the editor', async () => {
 		const data = (await load({
 			params: { universe: universeSlug, slug: inn.slug },
 			locals: gm
 		} as Parameters<typeof load>[0])) as unknown as {
 			entity: { aliases: unknown; language: string | null };
-			canWrite: boolean;
 		};
 		expect(data.entity.aliases).toEqual([{ text: 'Gilded Rat Tavern', language: 'en' }]);
-		expect(data.canWrite).toBe(true);
-		const asViewer = (await load({
-			params: { universe: universeSlug, slug: inn.slug },
-			locals: viewer
-		} as Parameters<typeof load>[0])) as unknown as { canWrite: boolean };
-		expect(asViewer.canWrite).toBe(false);
 	});
 
 	it('stores the list as the GM set it, an Italian and an English alias, with a revision', async () => {
@@ -180,13 +168,5 @@ describe('editing an entry’s aliases from the entry page (LOR-1232)', () => {
 		const before = await count();
 		await post(gm, [{ text: ' Il Ratto Dorato ', language: 'it' }]);
 		expect(await count()).toBe(before);
-	});
-
-	it('refuses a viewer', async () => {
-		const before = await stored();
-		await expect(post(viewer, [{ text: 'x', language: null }])).rejects.toSatisfy((err) =>
-			isHttpError(err, 403)
-		);
-		expect(await stored()).toEqual(before);
 	});
 });

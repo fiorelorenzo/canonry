@@ -8,8 +8,7 @@
  * media-serving endpoint in this app, not two.
  *
  * Reading is free (SPEC.md §15, H1 in docs/design/DECISIONS.md) - `requireAmbientAccess`
- * checks membership, never role, matching the media byte route's own "no requireWriter
- * here, a viewer may look".
+ * checks membership, matching the media byte route.
  */
 import { error } from '@sveltejs/kit';
 import { and, eq, type Db } from '@canonry/db';

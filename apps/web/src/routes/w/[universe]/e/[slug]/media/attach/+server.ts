@@ -8,11 +8,10 @@ import { error } from '@sveltejs/kit';
 import { attachMediaAsset, mediaAssetById } from '@canonry/db';
 import { messages } from '#lib/i18n/index.ts';
 import type { RequestHandler } from './$types';
-import { loadMediaContext, requireWriter } from '../_context.js';
+import { loadMediaContext } from '../_context.js';
 
 export const POST: RequestHandler = async ({ request, params, locals }) => {
 	const context = await loadMediaContext(locals, params.universe, params.slug);
-	requireWriter(locals, context.role);
 
 	const body: unknown = await request.json();
 	const mediaAssetId =
