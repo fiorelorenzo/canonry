@@ -105,8 +105,9 @@ const en = {
 		text: 'You switch it off world by world. Entries, relations, search, the players’ wiki and the export keep working.',
 		onNote: 'With the AI on you also get drafts, proposals, images and Ask’s answers.',
 		offNote: 'Drafts, proposals, images and Ask’s answers are now stopped.',
-		onLabel: 'Generation on',
-		offLabel: 'The Loremaster sleeps'
+		switchLabel: 'Generation',
+		onState: 'On',
+		offState: 'The Loremaster sleeps'
 	},
 
 	language: {
@@ -236,8 +237,9 @@ const it: typeof en = {
 		text: 'La spegni mondo per mondo. Voci, relazioni, ricerca, wiki dei giocatori ed esportazione continuano.',
 		onNote: 'Con l’AI accesa hai anche bozze, proposte, immagini e le risposte di Chiedi.',
 		offNote: 'Ora bozze, proposte, immagini e le risposte di Chiedi sono ferme.',
-		onLabel: 'Generazione accesa',
-		offLabel: 'Il Loremaster dorme'
+		switchLabel: 'Generazione',
+		onState: 'Accesa',
+		offState: 'Il Loremaster dorme'
 	},
 
 	language: {

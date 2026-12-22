@@ -16,10 +16,14 @@
 	</div>
 	<div class="flex items-center gap-3 self-center">
 		<LoreFace state={on ? 'idle' : 'asleep'} size={44} />
-		<label class="flex cursor-pointer items-center gap-2.5">
-			<input type="checkbox" role="switch" bind:checked={on} />
-			<b>{on ? t.onLabel : t.offLabel}</b>
-		</label>
+		<!-- The switch is always called the same; what it is set to is said beside it. -->
+		<div>
+			<label class="flex cursor-pointer items-center gap-2.5">
+				<input type="checkbox" role="switch" bind:checked={on} />
+				<b>{t.switchLabel}</b>
+			</label>
+			<p class="text-meta text-ink-2">{on ? t.onState : t.offState}</p>
+		</div>
 	</div>
 </div>
 
