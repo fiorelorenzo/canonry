@@ -7,6 +7,7 @@ import { closeDb, createDb, eq, type Db } from '@canonry/db';
 import {
 	claim,
 	entity,
+	proposal,
 	relationType,
 	revelation,
 	sessionContext,
@@ -17,10 +18,7 @@ import {
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { testDatabaseUrl } from '../../../../../test-database-url.js';
-import { actions } from '../+page.server.js';
 import { sessionDiaries, tableTarget, type DiaryLine } from './campaign.js';
-
-process.env.DATABASE_URL ??= testDatabaseUrl();
 
 describe('the campaign', () => {
 	let db: Db;
@@ -53,7 +51,61 @@ describe('the campaign', () => {
 				.returning();
 			ids[name] = made!.id;
 		}
+	});
 
+	afterAll(async () => {
+		await db.delete(universe).where(eq(universe.id, universeId));
+		await closeDb(db);
+	});
+
+	it('starts at the first session and knows no place before any table', async () => {
+		const target = await tableTarget(db, universeId);
+		expect(target.next?.name).toBe('One');
+		expect(target.lastPlace).toBeNull();
+		expect(target.running).toBeNull();
+	});
+
+	const evening = new Date('2026-03-02T20:00:00Z');
+
+	it('keeps a session the table was only opened on, and remembers where it was', async () => {
+		await db.insert(sessionContext).values({
+			universeId,
+			placeEntityId: ids.Inn!,
+			sessionEntityId: ids.One!,
+			startedAt: evening,
+			endedAt: new Date('2026-03-02T23:00:00Z')
+		});
+		const target = await tableTarget(db, universeId);
+		expect(target.next?.name).toBe('One');
+		expect(target.playedOn.size).toBe(0);
+		expect(target.lastPlace?.name).toBe('Inn');
+	});
+
+	it('moves on once something happened in it, and stays on the one being played', async () => {
+		await db.insert(proposal).values({
+			universeId,
+			trigger: 'table',
+			kind: 'draft_entity',
+			patch: {},
+			createdAt: new Date('2026-03-02T21:00:00Z')
+		});
+		const after = await tableTarget(db, universeId);
+		expect(after.next?.name).toBe('Two');
+		expect(after.playedOn.get(ids.One!)).toEqual(evening);
+
+		await db.insert(sessionContext).values({
+			universeId,
+			placeEntityId: ids.Harbor!,
+			sessionEntityId: ids.Three!,
+			startedAt: new Date('2026-03-16T20:00:00Z')
+		});
+		const playing = await tableTarget(db, universeId);
+		expect(playing.next?.name).toBe('Three');
+		expect(playing.running).toEqual({ placeId: ids.Harbor, sessionId: ids.Three });
+		expect(playing.lastPlace?.name).toBe('Harbor');
+	});
+
+	it('writes what began, ended and was discovered under its session', async () => {
 		const [memberOf] = await db
 			.select()
 			.from(relationType)
@@ -69,47 +121,7 @@ describe('the campaign', () => {
 			{ ...membership, objectEntityId: ids.Guild!, validTo: 1 },
 			{ ...membership, objectEntityId: ids.Circle!, validFrom: 2 }
 		]);
-	});
 
-	afterAll(async () => {
-		await db.delete(universe).where(eq(universe.id, universeId));
-		await closeDb(db);
-	});
-
-	it('starts at the first session and knows no place before any table', async () => {
-		const target = await tableTarget(db, universeId);
-		expect(target.next?.name).toBe('One');
-		expect(target.lastPlace).toBeNull();
-		expect(target.running).toBeNull();
-	});
-
-	it('moves on after a session is played, and stays on the one being played', async () => {
-		const evening = new Date('2026-03-02T20:00:00Z');
-		await db.insert(sessionContext).values({
-			universeId,
-			placeEntityId: ids.Inn!,
-			sessionEntityId: ids.One!,
-			startedAt: evening,
-			endedAt: new Date('2026-03-02T23:00:00Z')
-		});
-		const between = await tableTarget(db, universeId);
-		expect(between.next?.name).toBe('Two');
-		expect(between.lastPlace?.name).toBe('Inn');
-		expect(between.playedOn.get(ids.One!)).toEqual(evening);
-
-		await db.insert(sessionContext).values({
-			universeId,
-			placeEntityId: ids.Harbor!,
-			sessionEntityId: ids.Two!,
-			startedAt: new Date('2026-03-16T20:00:00Z')
-		});
-		const playing = await tableTarget(db, universeId);
-		expect(playing.next?.name).toBe('Two');
-		expect(playing.running).toEqual({ placeId: ids.Harbor, sessionId: ids.Two });
-		expect(playing.lastPlace?.name).toBe('Harbor');
-	});
-
-	it('writes what began, ended and was discovered under its session', async () => {
 		await db.insert(revelation).values({
 			universeId,
 			kind: 'entity',
@@ -136,36 +148,5 @@ describe('the campaign', () => {
 		expect(said(diaries.get(ids.One!)!.revealed)).toEqual(['Sennah']);
 		expect(said(diaries.get(ids.Two!)!.began)).toEqual(['Sennah > Circle']);
 		expect(diaries.has(ids.Three!)).toBe(false);
-	});
-
-	it('adds the next numbered session once none is left to play', async () => {
-		// The evening at the second session ends, and the third is played.
-		await db
-			.update(sessionContext)
-			.set({ endedAt: new Date('2026-03-16T23:00:00Z') })
-			.where(eq(sessionContext.universeId, universeId));
-		await db.insert(sessionContext).values({
-			universeId,
-			sessionEntityId: ids.Three!,
-			startedAt: new Date('2026-04-01T20:00:00Z'),
-			endedAt: new Date('2026-04-01T23:00:00Z')
-		});
-		expect((await tableTarget(db, universeId)).next).toBeNull();
-
-		const [owner] = await db
-			.select({ id: universe.ownerUserId, slug: universe.slug })
-			.from(universe)
-			.where(eq(universe.id, universeId));
-		await expect(
-			actions.newSession!({
-				params: { universe: owner!.slug },
-				locals: { user: { id: owner!.id }, locale: 'it' }
-			} as unknown as Parameters<NonNullable<typeof actions.newSession>>[0])
-		).rejects.toMatchObject({ status: 303 });
-
-		expect((await tableTarget(db, universeId)).next).toMatchObject({
-			name: 'Sessione 4',
-			ordinal: 4
-		});
 	});
 });

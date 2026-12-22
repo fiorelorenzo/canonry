@@ -134,11 +134,27 @@ describe('/w/[universe]/entries/new', () => {
 		expect(rows).toHaveLength(1);
 	});
 
+	it('makes a session when the link asks for one, numbered after the last', async () => {
+		const opened = (kind: string) =>
+			load({
+				parent: async () => ({ current: { id: universeId, slug }, membershipRole: 'owner' }),
+				url: new URL(`http://localhost/w/${slug}/entries/new?kind=${kind}`),
+				locals: { user: { id: ownerId }, locale: 'en' }
+			} as never) as Promise<{ initialKind: string | null }>;
+		expect((await opened('session')).initialKind).toBe('session');
+		expect((await opened('weather')).initialKind).toBeNull();
+
+		await createEntity(db, { universeId, type: 'session', name: 'Session 1' });
+		await submit({ name: 'Session 2', type: 'session', body: '' });
+		const [made] = await named('Session 2');
+		expect(made?.sessionOrdinal).toBe(2);
+	});
+
 	it('creates nothing without a name, a kind it has, or the right to write', async () => {
 		for (const [fields, userId] of [
 			[{ name: ' ', type: 'place' }, ownerId],
 			[{ name: 'Nowhere', type: '' }, ownerId],
-			[{ name: 'Nowhere', type: 'session' }, ownerId],
+			[{ name: 'Nowhere', type: 'weather' }, ownerId],
 			[{ name: 'Nowhere', type: 'place' }, viewerId]
 		] as const) {
 			const { result } = await submit(fields, userId);

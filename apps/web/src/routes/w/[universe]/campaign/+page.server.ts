@@ -5,7 +5,6 @@
  */
 import { error, fail, redirect } from '@sveltejs/kit';
 import {
-	createEntity,
 	createWork,
 	createWorkNode,
 	inArray,
@@ -18,7 +17,6 @@ import { entity, type WorkNodeKind, type WorkType } from '@canonry/db/schema';
 import { messages, type Locale } from '#lib/i18n/index.ts';
 import { stripMentionSyntax } from '#lib/markdown.ts';
 import { db } from '#lib/server/db.ts';
-import { scheduleEntityIndexJob } from '#lib/server/jobs/index.ts';
 import { sessionDiaries, tableTarget } from './_server/campaign.js';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -108,32 +106,12 @@ async function writer(locals: App.Locals, universeSlug: string) {
 	const access = await universeAccessBySlug(conn, universeSlug, locals.user.id);
 	if (!access) error(404, `No universe named "${universeSlug}"`);
 	if (access.role === 'viewer') error(403, 'Viewers cannot edit a work');
-	return { conn, access: { ...access, userId: locals.user.id } };
+	return { conn, access };
 }
 
 const errorsFor = (locale: Locale) => messages(locale).works.errors;
 
 export const actions: Actions = {
-	/** A session is an entry, numbered by the database; this is the one place that makes one. */
-	newSession: async ({ params, locals }) => {
-		const { conn, access } = await writer(locals, params.universe);
-		const { sessions } = await tableTarget(conn, access.universe.id);
-		const number = (sessions.at(-1)?.ordinal ?? 0) + 1;
-		const created = await createEntity(conn, {
-			universeId: access.universe.id,
-			type: 'session',
-			name: messages(locals.locale).campaign.sessionName(number)
-		});
-		scheduleEntityIndexJob({
-			universeId: access.universe.id,
-			entityId: created.id,
-			entityName: created.name,
-			userId: access.userId,
-			locale: locals.locale
-		});
-		redirect(303, `/w/${params.universe}/campaign`);
-	},
-
 	create: async ({ request, params, locals }) => {
 		const { conn, access } = await writer(locals, params.universe);
 		const form = await request.formData();

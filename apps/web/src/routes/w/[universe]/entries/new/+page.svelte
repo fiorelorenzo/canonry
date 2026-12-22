@@ -46,8 +46,15 @@
 	// svelte-ignore state_referenced_locally
 	let name = $state(data.initialName);
 	let body = $state('');
-	/** The kind the GM confirmed or picked, which is the only one posted. */
-	let chosen = $state<string | null>(null);
+	/** The kind the GM confirmed or picked, or the link asked for: the only one posted. */
+	// svelte-ignore state_referenced_locally
+	let chosen = $state<string | null>(data.initialKind);
+	// A kind the link asked for stays on offer beside the browsable ones.
+	const offered = $derived.by(() => {
+		const browsable = kinds().browsable();
+		const asked = kinds().views.find((view) => view.key === data.initialKind);
+		return asked && !browsable.includes(asked) ? [...browsable, asked] : browsable;
+	});
 	let picking = $state(false);
 	let check = $state<Check | null>(null);
 	let saving = $state(false);
@@ -151,7 +158,7 @@
 
 {#snippet picker()}
 	<div class="flex flex-wrap gap-2" role="group" aria-label={t.kindHeading}>
-		{#each kinds().browsable() as kind (kind.key)}
+		{#each offered as kind (kind.key)}
 			<Chip
 				selected={chosen === kind.key}
 				aria-pressed={chosen === kind.key}

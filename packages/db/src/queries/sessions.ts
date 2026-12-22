@@ -1,10 +1,11 @@
-import { and, asc, between, eq, gt, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
+import { and, asc, between, eq, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '../client.js';
 import { claim } from '../schema/claim.js';
 import { isSessionOrdinal } from '../schema/claim-interval.js';
 import { entity } from '../schema/entity.js';
 import { revelation, revealedEntry } from '../schema/players.js';
+import { proposal } from '../schema/proposal.js';
 import { relationType } from '../schema/relation.js';
 import { revision } from '../schema/revision.js';
 import { sessionContext } from '../schema/table.js';
@@ -108,48 +109,64 @@ export async function latestRevealedSession(
 	return row?.ordinal ?? null;
 }
 
-/** The session the world's home calls next (LOR-1596): the first on the timeline after the last
- * one the table has used, where used means something was revealed in it, the session itself was
- * revealed, or a table context named it. Null when the table has used none or nothing comes
- * after: a list of sessions on its own does not say which one is next. */
-export async function nextSessionAfterPlayed(
-	db: Db,
-	universeId: string
-): Promise<SessionOrdinalRow | null> {
-	const ofUniverse = and(
-		eq(entity.universeId, universeId),
-		entityKindIsUnder(entity.kindId, 'session'),
-		isNotNull(entity.sessionOrdinal)
-	);
-	const [last] = await db
-		.select({ ordinal: sql<number | null>`max(${entity.sessionOrdinal})` })
+/** The sessions the table has played (LOR-1599): those something happened in. That is a
+ * confirmed revelation in it, or of the session itself; a note or another table action (a
+ * `table` proposal) made while the table ran for it; or a claim somebody dated at its number.
+ * Declaring the table for it is not enough: a GM who opens it for a minute has played
+ * nothing. Readings and derived claims do not count, since prep written in a session's entry is
+ * read as holding from that session.
+ *
+ * Every `table` proposal is a GM's tap at the table: warm prep, which files the same trigger,
+ * is wired to nothing that runs. */
+export async function playedSessionIds(db: Db, universeId: string): Promise<Set<string>> {
+	const rows = await db
+		.select({ id: entity.id })
 		.from(entity)
 		.where(
 			and(
-				ofUniverse,
+				eq(entity.universeId, universeId),
+				entityKindIsUnder(entity.kindId, 'session'),
 				sql`(exists (
 					select 1 from ${revelation} r
 					where r.confirmed_at is not null
 						and (r.session_entity_id = "entity"."id" or (r.kind = 'entity' and r.entity_id = "entity"."id"))
 				) or exists (
-					select 1 from ${sessionContext} c where c.session_entity_id = "entity"."id"
+					select 1 from ${sessionContext} c
+					join ${proposal} p on p.universe_id = c.universe_id and p.trigger = 'table'
+						and p.created_at >= c.started_at and (c.ended_at is null or p.created_at <= c.ended_at)
+					where c.session_entity_id = "entity"."id"
+				) or exists (
+					select 1 from ${claim} k
+					where k.universe_id = "entity"."universe_id" and k.status = 'active'
+						and k.source_kind not in ('reading', 'derived')
+						and "entity"."session_ordinal" in (k.valid_from, k.valid_to)
 				))`
 			)
 		);
-	const played = last?.ordinal;
-	if (played === null || played === undefined) return null;
-	const [next] = await db
-		.select({
-			id: entity.id,
-			slug: entity.slug,
-			name: entity.name,
-			ordinal: entity.sessionOrdinal
-		})
-		.from(entity)
-		.where(and(ofUniverse, gt(entity.sessionOrdinal, played)))
-		.orderBy(asc(entity.sessionOrdinal))
-		.limit(1);
-	return next && next.ordinal !== null ? { ...next, ordinal: next.ordinal } : null;
+	return new Set(rows.map((row) => row.id));
+}
+
+/** The first session on the timeline after the last one played, `null` when none has been
+ * played or none comes after: a list of sessions on its own does not say which one is next
+ * (B184). `sessions` is in table order. */
+export function nextSessionAfter(
+	sessions: readonly SessionOrdinalRow[],
+	played: ReadonlySet<string>
+): SessionOrdinalRow | null {
+	const last = sessions.findLastIndex((session) => played.has(session.id));
+	return last === -1 ? null : (sessions[last + 1] ?? null);
+}
+
+/** The session the world's home and the Campaign page call next (LOR-1596, LOR-1599). */
+export async function nextSessionAfterPlayed(
+	db: Db,
+	universeId: string
+): Promise<SessionOrdinalRow | null> {
+	const [sessions, played] = await Promise.all([
+		sessionsForUniverse(db, universeId),
+		playedSessionIds(db, universeId)
+	]);
+	return nextSessionAfter(sessions, played);
 }
 
 export class SessionNotFoundError extends Error {

@@ -37,7 +37,6 @@
 	);
 
 	let creating = $state(false);
-	let adding = $state(false);
 	let workType = $state('campaign');
 	const typeOptions = $derived(
 		Object.entries(tWorks.types).map(([value, label]) => ({ value, label }))
@@ -176,22 +175,18 @@
 					{/key}
 				{/if}
 				{#if !data.next && data.canWrite}
-					<form
-						method="POST"
-						action="?/newSession"
-						use:enhance={() => {
-							adding = true;
-							return async ({ update }) => {
-								await update();
-								adding = false;
-							};
-						}}
+					<!-- A session is an entry: the new-entry page makes it, named by the number
+					     the database is about to give it. -->
+					<Button
+						variant="secondary"
+						class="h-11 w-fit"
+						href="{resolve(`w/${slug}/entries/new`)}?kind=session&name={encodeURIComponent(
+							t.sessionName((data.sessions[0]?.ordinal ?? 0) + 1)
+						)}"
 					>
-						<Button type="submit" variant="secondary" class="h-11" busy={adding}>
-							<PlusIcon aria-hidden="true" />
-							{t.newSession}
-						</Button>
-					</form>
+						<PlusIcon aria-hidden="true" />
+						{t.newSession}
+					</Button>
 				{/if}
 			</section>
 

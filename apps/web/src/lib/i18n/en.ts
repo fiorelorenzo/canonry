@@ -2171,7 +2171,8 @@ export const en: Messages = {
 						place: 'Place',
 						faction: 'Faction',
 						event: 'Event',
-						item: 'Item'
+						item: 'Item',
+						session: 'Session'
 					};
 					return labels[type] ?? type;
 				}

@@ -2,8 +2,7 @@
  * What the Campaign page and a scene read (LOR-1599): which session the table would play
  * next and where the party last was, and each session's diary of what changed (RD14). All of
  * it is read from what the product already records: session ordinals, declared table
- * contexts, claims' intervals and confirmed revelations. Nothing ties a scene to a session,
- * because no column does.
+ * contexts, claims' intervals and confirmed revelations.
  */
 import {
 	alias,
@@ -14,7 +13,9 @@ import {
 	eq,
 	isNotNull,
 	ne,
+	nextSessionAfter,
 	or,
+	playedSessionIds,
 	sessionsForUniverse,
 	type Db,
 	type SessionOrdinalRow
@@ -32,18 +33,19 @@ export interface TableTarget {
 	/** The table that is running right now, `null` between evenings. */
 	running: { placeId: string | null; sessionId: string | null } | null;
 	/** The session a "bring to the table" declares: the running one, else the first after
-	 * the last one played. `null` when every session has been played, or there is none. */
+	 * the last one played (`nextSessionAfter`, shared with the world's home), else the first
+	 * of all while none has been played. `null` when every one has been, or there is none. */
 	next: SessionOrdinalRow | null;
 	lastPlace: { id: string; name: string } | null;
 	places: Array<{ id: string; name: string }>;
 	sessions: SessionOrdinalRow[];
-	/** When each played session was at the table; `null` for one known to be played only by
-	 * what the players discovered in it. */
+	/** The played sessions (`playedSessionIds`), with when the table was first declared for
+	 * each; `null` for one played without the table. */
 	playedOn: Map<string, Date | null>;
 }
 
 export async function tableTarget(db: Db, universeId: string): Promise<TableTarget> {
-	const [sessions, contexts, revealedIn, places] = await Promise.all([
+	const [sessions, contexts, played, places] = await Promise.all([
 		sessionsForUniverse(db, universeId),
 		db
 			.select({
@@ -55,16 +57,7 @@ export async function tableTarget(db: Db, universeId: string): Promise<TableTarg
 			.from(sessionContext)
 			.where(eq(sessionContext.universeId, universeId))
 			.orderBy(desc(sessionContext.startedAt)),
-		db
-			.selectDistinct({ sessionId: revelation.sessionEntityId })
-			.from(revelation)
-			.where(
-				and(
-					eq(revelation.universeId, universeId),
-					isNotNull(revelation.confirmedAt),
-					isNotNull(revelation.sessionEntityId)
-				)
-			),
+		playedSessionIds(db, universeId),
 		db
 			.select({ id: entity.id, name: entity.name })
 			.from(entity)
@@ -74,21 +67,18 @@ export async function tableTarget(db: Db, universeId: string): Promise<TableTarg
 
 	const running = contexts.find((context) => context.endedAt === null) ?? null;
 
-	const playedOn = new Map<string, Date | null>();
-	for (const row of revealedIn) playedOn.set(row.sessionId!, null);
+	const playedOn = new Map<string, Date | null>([...played].map((id) => [id, null]));
 	// Newest first, so the date left in the map is the first time that session was declared.
 	for (const context of contexts) {
-		if (context.sessionId) playedOn.set(context.sessionId, context.startedAt);
+		if (context.sessionId && played.has(context.sessionId)) {
+			playedOn.set(context.sessionId, context.startedAt);
+		}
 	}
 
-	const lastPlayed = Math.max(
-		0,
-		...sessions.filter((session) => playedOn.has(session.id)).map((session) => session.ordinal)
-	);
 	const next =
 		sessions.find((session) => session.id === running?.sessionId) ??
-		sessions.find((session) => session.ordinal > lastPlayed) ??
-		null;
+		nextSessionAfter(sessions, played) ??
+		(played.size === 0 ? (sessions[0] ?? null) : null);
 
 	const lastPlaceId = contexts.find((context) => context.placeId !== null)?.placeId;
 	return {
