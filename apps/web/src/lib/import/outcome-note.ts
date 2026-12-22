@@ -58,6 +58,10 @@ export function renderOutcomeNote(locale: Locale, raw: string): string | null {
 			break;
 		case 'no_documents':
 			return t.noDocuments;
+		case 'interrupted':
+			return t.interrupted;
+		case 'no_credits':
+			return t.noCredits;
 		case 'unchanged':
 			return t.unchanged(parsed.documents);
 		case 'stopped_no_offender':

@@ -14,7 +14,12 @@
 import { createHash } from 'node:crypto';
 import { eq, type Db } from '@canonry/db';
 import { universe } from '@canonry/db/schema';
-import { ArchiveSourceReader, DEFAULT_ARCHIVE_LIMITS, type SourceReader } from '@canonry/import';
+import {
+	ArchiveSourceReader,
+	createImportJobWithinQuota,
+	DEFAULT_ARCHIVE_LIMITS,
+	type SourceReader
+} from '@canonry/import';
 import {
 	messages,
 	type DetectedDetail,
@@ -22,15 +27,16 @@ import {
 	type Locale
 } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
+import { takeStoredRead, takeUnpackedSlot } from '#lib/server/large-work.ts';
+import { startQueuedImports } from '#lib/server/import-queue.ts';
+import { MAX_IMPORT_UPLOAD_BYTES, MAX_IMPORT_UPLOAD_MB } from '#lib/upload-limits.ts';
 import {
-	admitAndCreateImportJob,
 	deriveJobBudget,
 	detectSource,
 	documentsForPlaybook,
 	estimateAveragesFor,
 	FAKE_DRIVER_SUPPORTED_PLAYBOOKS,
 	hasLiveGatewayCredentials,
-	IMPORT_CONCURRENCY_LIMIT,
 	importPath,
 	ImportQuotaExceededError,
 	KNOWN_PLAYBOOK_IDS,
@@ -38,7 +44,6 @@ import {
 	openStoredUpload,
 	PLAYBOOK_LABELS,
 	refuseUnreadableUpload,
-	startImportRun,
 	storeUpload,
 	tempUploadPath,
 	type KnownPlaybookId
@@ -134,22 +139,43 @@ export interface Importer {
 	generation: boolean;
 }
 
+/** `placeHeld` is whether the request guard already holds this upload's place
+ * (`arrivesLarge`). */
 export async function previewUpload(
 	form: FormData,
-	{ userId, locale, generation }: Importer
+	{ userId, locale, generation, placeHeld = false }: Importer & { placeHeld?: boolean }
 ): Promise<ImportStep> {
 	const t = messages(locale).import.upload.errors;
 	const file = form.get('file');
 	if (!(file instanceof File) || file.size === 0) {
 		return { ok: false, status: 400, error: t.chooseFile };
 	}
+	if (file.size > MAX_IMPORT_UPLOAD_BYTES) {
+		return { ok: false, status: 413, error: t.tooLarge(MAX_IMPORT_UPLOAD_MB) };
+	}
 	const bytes = new Uint8Array(await file.arrayBuffer());
+	// A small file can unpack into a large one, which is what has to fit in memory.
+	const release = placeHeld ? () => {} : takeUnpackedSlot(userId, bytes);
+	if (!release) return busy(locale);
+	try {
+		return await readUpload(file.name, bytes, { userId, locale, generation });
+	} finally {
+		release();
+	}
+}
+
+async function readUpload(
+	fileName: string,
+	bytes: Uint8Array,
+	{ userId, locale, generation }: Importer
+): Promise<ImportStep> {
+	const t = messages(locale).import.upload.errors;
 	let reader: ArchiveSourceReader;
 	try {
-		reader = ArchiveSourceReader.openUpload(bytes, file.name, DEFAULT_ARCHIVE_LIMITS);
+		reader = ArchiveSourceReader.openUpload(bytes, fileName, DEFAULT_ARCHIVE_LIMITS);
 	} catch (err) {
 		const message = err instanceof Error ? err.message : String(err);
-		return { ok: false, status: 400, error: t.unreadableFile(file.name, message) };
+		return { ok: false, status: 400, error: t.unreadableFile(fileName, message) };
 	}
 	// #591: refused before anything is stored, so no path leads from this upload to a job.
 	const refusal = await refuseUnreadableUpload(reader);
@@ -161,12 +187,12 @@ export async function previewUpload(
 		};
 	}
 	const detected = await detectSource(reader);
-	const { tempId } = await storeUpload(bytes, file.name, userId);
+	const { tempId } = await storeUpload(bytes, fileName, userId);
 	return {
 		ok: true,
 		preview: await preview({
 			tempId,
-			fileName: file.name,
+			fileName,
 			fileBytes: bytes.byteLength,
 			playbookId: detected.playbookId,
 			confident: detected.confident,
@@ -190,11 +216,29 @@ function storedUpload(form: FormData) {
 	};
 }
 
-export async function previewAgain(
-	form: FormData,
+export async function previewAgain(form: FormData, importer: Importer): Promise<ImportStep> {
+	const stored = storedUpload(form);
+	const release = stored
+		? await takeStoredRead(importer.userId, tempUploadPath(stored.tempId))
+		: null;
+	if (stored && !release) return busy(importer.locale);
+	try {
+		return await showAgain(stored, importer);
+	} finally {
+		release?.();
+	}
+}
+
+const busy = (locale: Locale) => ({
+	ok: false as const,
+	status: 429,
+	error: messages(locale).import.upload.errors.serverBusy
+});
+
+async function showAgain(
+	stored: ReturnType<typeof storedUpload>,
 	{ userId, locale, generation }: Importer
 ): Promise<ImportStep> {
-	const stored = storedUpload(form);
 	const upload = stored && (await openStoredUpload(stored.tempId, userId));
 	if (!stored || !upload) {
 		return { ok: false, status: 400, error: messages(locale).import.upload.errors.lostUpload };
@@ -223,12 +267,27 @@ export interface ImportTarget {
 	discard?: () => Promise<void>;
 }
 
+type Started = { ok: true; jobId: string } | Extract<ImportStep, { ok: false }>;
+
 export async function startImport(
 	form: FormData,
 	input: Importer & { target: () => Promise<ImportTarget> }
-): Promise<{ ok: true; jobId: string } | Extract<ImportStep, { ok: false }>> {
-	const t = messages(input.locale).import.upload.errors;
+): Promise<Started> {
 	const stored = storedUpload(form);
+	const release = stored ? await takeStoredRead(input.userId, tempUploadPath(stored.tempId)) : null;
+	if (stored && !release) return busy(input.locale);
+	try {
+		return await admitAndStart(stored, input);
+	} finally {
+		release?.();
+	}
+}
+
+async function admitAndStart(
+	stored: ReturnType<typeof storedUpload>,
+	input: Importer & { target: () => Promise<ImportTarget> }
+): Promise<Started> {
+	const t = messages(input.locale).import.upload.errors;
 	const upload = stored && (await openStoredUpload(stored.tempId, input.userId));
 	if (!stored || !upload) return { ok: false, status: 400, error: t.lostUpload };
 	const { tempId, playbookId } = stored;
@@ -255,14 +314,16 @@ export async function startImport(
 
 	const documents = await documentsForPlaybook(playbookId, reader);
 	const playbook = await loadBuiltinPlaybook(playbookId);
-	const { estimate, budgetCredits, timeoutMs } = await estimateFor(playbookId, documents.length);
+	const { estimate, budgetCredits } = await estimateFor(playbookId, documents.length);
 	const target = await input.target();
-
-	let admission;
+	let job;
 	try {
-		admission = await admitAndCreateImportJob(db(), {
+		job = await createImportJobWithinQuota(db(), {
 			universeId: target.universeId,
 			createdBy: input.userId,
+			locale: input.locale,
+			// What `shown` quoted: a parser's import costs nothing and stays one.
+			reading: input.generation ? 'model' : 'rules',
 			sourceType: playbookId,
 			playbook: playbook.id,
 			playbookVersion: playbook.version,
@@ -271,10 +332,10 @@ export async function startImport(
 			artefactSha256: createHash('sha256').update(bytes).digest('hex'),
 			documentCount: documents.length,
 			budgetCredits,
-			estimate: { ...estimate, estimatedCredits: shown.estimatedCredits },
-			concurrencyLimit: IMPORT_CONCURRENCY_LIMIT
+			estimate: { ...estimate, estimatedCredits: shown.estimatedCredits }
 		});
 	} catch (err) {
+		// A refused import leaves nothing behind, the world made for it included.
 		await target.discard?.();
 		if (!(err instanceof ImportQuotaExceededError)) throw err;
 		return refused(
@@ -285,20 +346,7 @@ export async function startImport(
 					: t.refused.insufficientCredits
 		);
 	}
-
-	if (admission.admitted) {
-		startImportRun(db(), {
-			dbJobId: admission.jobId,
-			universeId: target.universeId,
-			sourceSystem: playbookId,
-			userId: input.userId,
-			playbook,
-			documents,
-			artefactPath: tempUploadPath(tempId),
-			budgetCredits,
-			timeoutMs,
-			locale: input.locale
-		});
-	}
-	return { ok: true, jobId: admission.jobId };
+	// Starts it now when there is a place, and leaves it waiting when there is not.
+	await startQueuedImports(db());
+	return { ok: true, jobId: job.id };
 }

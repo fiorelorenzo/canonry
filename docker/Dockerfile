@@ -95,6 +95,10 @@ ENV APP_VERSION=${APP_VERSION} \
 	APP_COMMIT=${APP_COMMIT} \
 	NODE_ENV=production \
 	PORT=5196
+# The largest body the server takes at all: an import of 100 MB and its multipart framing
+# (adapter-node's default is 512 KB). One limit for every route, so `body-limit.ts` holds
+# every route that takes no file to 512 KB (LOR-1702).
+ENV BODY_SIZE_LIMIT=101M
 
 COPY --from=deploy --chown=canonry:canonry /deploy/node_modules ./node_modules
 COPY --from=build --chown=canonry:canonry /app/apps/web/build ./build

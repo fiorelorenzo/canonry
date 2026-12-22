@@ -1,4 +1,6 @@
-import { and, asc, eq, inArray, isNotNull, or, sql, type SQL } from 'drizzle-orm';
+import { derive, type DerivationRule, type StatedClaim } from '@canonry/canon';
+import { and, asc, eq, inArray, isNotNull, ne, or, sql, type SQL } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '../client.js';
 import { claim, type ClaimLiteral } from '../schema/claim.js';
 import {
@@ -7,11 +9,18 @@ import {
 	type ClaimIntervalViolation
 } from '../schema/claim-interval.js';
 import { entity } from '../schema/entity.js';
+import { entityKind } from '../schema/entity-kind.js';
 import type { AuthorKind, ClaimSourceKind, ClaimStatus } from '../schema/enums.js';
 import { relationType } from '../schema/relation.js';
 import { revision } from '../schema/revision.js';
 import { existingSessionOrdinals } from './sessions.js';
-import { claimEndpoints, lockDerivation, refreshDerivedClaims } from './derived-claims.js';
+import {
+	claimEndpoints,
+	kindIndex,
+	lockDerivation,
+	refreshDerivedClaims,
+	rulePredicates
+} from './derived-claims.js';
 
 /** A `where` fragment, the SQL twin of `claimHoldsAt` (`schema/claim-interval.ts`): the claim
  * holds at `session`, both ends inclusive and an open end holding for ever. With no session
@@ -153,44 +162,138 @@ export async function factsForEntity(db: Db, entityId: string): Promise<EntityFa
 	}));
 }
 
-/** A claim as `world_at_session` (LOR-1240) and the table need it: what it says, its interval
- * and where it came from. */
-export interface ClaimAtSession extends ClaimInterval {
+/** A claim of the world as it stood at a session (LOR-1240): what it says, its interval and
+ * where it came from. A derived one is worked out on the read, so its `id` is its `claimKey`
+ * and it names what it stands on. */
+export interface WorldClaim extends ClaimInterval {
 	id: string;
 	subjectEntityId: string;
+	predicateId: string;
 	predicateKey: string;
 	objectEntityId: string | null;
 	objectLiteral: ClaimLiteral | null;
 	sourceKind: ClaimSourceKind;
 	validLabel: string | null;
+	/** The rule that produced it and the ids of the claims it was produced from, one step down;
+	 * null for a claim somebody wrote. */
+	derivation: { rule: DerivationRule; premiseIds: string[] } | null;
 }
 
-/** The active claims of a universe that hold at `session`: the world as the canon says it
- * stood then. The read `world_at_session` is built on; it applies no revelation rule, so it is
- * for the GM and for callers that filter further, never for a player as it is. */
+/**
+ * The world as the canon says it stood at `session`: the active claims somebody wrote that hold
+ * then, and what the rules derive from those alone, so a derived claim never stands on one that
+ * did not hold. It writes nothing. With `null` it is every claim of every session, each derived
+ * one carrying the interval its premises share, which filtered by `claimHoldsAt` is the answer
+ * for any one session.
+ *
+ * It applies no revelation rule: it is for the GM and for callers that filter further, never for
+ * a player as it is.
+ */
 export async function claimsHoldingAt(
 	db: Db,
 	universeId: string,
-	session: number
-): Promise<ClaimAtSession[]> {
-	return db
-		.select({
-			id: claim.id,
-			subjectEntityId: claim.subjectEntityId,
-			predicateKey: relationType.key,
-			objectEntityId: claim.objectEntityId,
-			objectLiteral: claim.objectLiteral,
-			sourceKind: claim.sourceKind,
+	session: number | null
+): Promise<WorldClaim[]> {
+	const subject = alias(entity, 'world_subject');
+	const object = alias(entity, 'world_object');
+	const subjectKind = alias(entityKind, 'world_subject_kind');
+	const objectKind = alias(entityKind, 'world_object_kind');
+	const [rows, predicates, kinds] = await Promise.all([
+		db
+			.select({
+				id: claim.id,
+				subjectEntityId: claim.subjectEntityId,
+				subjectKind: subjectKind.key,
+				predicateId: claim.predicateId,
+				predicateKey: relationType.key,
+				objectEntityId: claim.objectEntityId,
+				objectKind: objectKind.key,
+				objectLiteral: claim.objectLiteral,
+				sourceKind: claim.sourceKind,
+				validFrom: claim.validFrom,
+				validTo: claim.validTo,
+				validLabel: claim.validLabel
+			})
+			.from(claim)
+			.innerJoin(relationType, eq(relationType.id, claim.predicateId))
+			.innerJoin(subject, eq(subject.id, claim.subjectEntityId))
+			.innerJoin(subjectKind, eq(subjectKind.id, subject.kindId))
+			.leftJoin(object, eq(object.id, claim.objectEntityId))
+			.leftJoin(objectKind, eq(objectKind.id, object.kindId))
+			.where(
+				and(
+					eq(claim.universeId, universeId),
+					eq(claim.status, 'active'),
+					ne(claim.sourceKind, 'derived'),
+					claimHoldsAtSql(session)
+				)
+			)
+			.orderBy(asc(claim.createdAt), asc(claim.id)),
+		rulePredicates(db, universeId),
+		kindIndex(db, universeId)
+	]);
+
+	const kindByEntity = new Map<string, string>();
+	const ruled = new Set(predicates.map((predicate) => predicate.id));
+	const premises: StatedClaim[] = [];
+	const world: WorldClaim[] = rows.map(({ subjectKind, objectKind, ...row }) => {
+		if (row.objectEntityId !== null && ruled.has(row.predicateId)) {
+			kindByEntity.set(row.subjectEntityId, subjectKind);
+			kindByEntity.set(row.objectEntityId, objectKind!);
+			premises.push({
+				id: row.id,
+				predicateId: row.predicateId,
+				subjectId: row.subjectEntityId,
+				objectId: row.objectEntityId,
+				validFrom: row.validFrom,
+				validTo: row.validTo
+			});
+		}
+		return { ...row, derivation: null };
+	});
+	if (premises.length === 0) return world;
+
+	// A rule's predicate can have no claim of its own yet: the inverse of one that has.
+	const keys = new Map(
+		(
+			await db
+				.select({ id: relationType.id, key: relationType.key })
+				.from(relationType)
+				.where(
+					inArray(
+						relationType.id,
+						predicates.map((predicate) => predicate.id)
+					)
+				)
+		).map((row) => [row.id, row.key])
+	);
+	const { claims: derived } = derive({
+		predicates,
+		claims: premises,
+		kindOf: (entityId) => kindByEntity.get(entityId),
+		kinds
+	});
+	for (const claim of derived) {
+		world.push({
+			id: claim.key,
+			subjectEntityId: claim.subjectId,
+			predicateId: claim.predicateId,
+			predicateKey: keys.get(claim.predicateId)!,
+			objectEntityId: claim.objectId,
+			objectLiteral: null,
+			sourceKind: 'derived',
 			validFrom: claim.validFrom,
 			validTo: claim.validTo,
-			validLabel: claim.validLabel
-		})
-		.from(claim)
-		.innerJoin(relationType, eq(relationType.id, claim.predicateId))
-		.where(
-			and(eq(claim.universeId, universeId), eq(claim.status, 'active'), claimHoldsAtSql(session))
-		)
-		.orderBy(asc(claim.createdAt), asc(claim.id));
+			validLabel: null,
+			derivation: {
+				rule: claim.rule,
+				premiseIds: claim.premises.map((premise) =>
+					'claimId' in premise ? premise.claimId : premise.key
+				)
+			}
+		});
+	}
+	return world;
 }
 
 /** What a GM can set on a claim's time. A null end is open on that side. */

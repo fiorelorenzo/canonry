@@ -76,6 +76,10 @@
 	</p>
 </div>
 
+<p class="mt-3 text-body">
+	<InlineLink href={resolve('docs/assistants')}>{t.guideLink}</InlineLink>
+</p>
+
 {#if data.writingStopped}
 	<Notice tone="warn" class="mt-4">
 		<p>{t.writingStopped}</p>

@@ -1,20 +1,14 @@
 /**
- * Issue #531, W3 = B (DECISIONS.md "Round eighteen"): one conversation's own record - the
- * same rows `/w/[universe]/ask` renders, filtered to this conversation, deep linkable.
- * The dock's "open in Ask" (`QuickAsk.svelte`) navigates straight here rather than
- * to the bare `/ask` route, carrying `?turn=<keptAnswerId>` so the turn it was opened
- * from starts expanded and scrolled to (`AskAnswerRow.svelte`'s own `highlighted` prop) -
- * resolved server-side here rather than only client-side, so a no-JS visitor still lands
- * on an already-open row rather than a collapsed one they cannot script open.
- *
- * 404s on a wrong id and on somebody else's conversation identically, the same "a probe
- * cannot tell them apart" shape `getKeptConversation` itself documents.
+ * One kept conversation opened at full width, to read or to go on with (LOR-1604).
+ * `?turn=<keptAnswerId>` names the turn to bring into view. 404s on a wrong id and on
+ * somebody else's conversation alike (`getKeptConversation`).
  */
 import { error, fail, redirect } from '@sveltejs/kit';
 import { deleteKeptConversation, getKeptConversation, universeAccessBySlug } from '@canonry/db';
 import { db } from '#lib/server/db.ts';
 import { messages } from '#lib/i18n/index.ts';
 import { toAskConversationView } from '#lib/ask/history.ts';
+import { askRecord } from '#lib/server/ask/record.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ params, url, locals }) => {
@@ -30,14 +24,10 @@ export const load: PageServerLoad = async ({ params, url, locals }) => {
 	});
 	if (!conversation) error(404, `no conversation called "${params.conversationId}"`);
 
-	const confirmingId = url.searchParams.get('confirm');
-
 	return {
 		conversation: toAskConversationView(conversation),
 		highlightTurnId: url.searchParams.get('turn'),
-		confirmingId,
-		confirmingTurnCount:
-			confirmingId === conversation.conversationId ? conversation.turns.length : null
+		...(await askRecord(conn, { universeId: access.universe.id, keptBy: locals.user.id, url }))
 	};
 };
 
@@ -62,7 +52,12 @@ export const actions: Actions = {
 		});
 		if (!removed) return fail(404, { message: t.deleteNotFound });
 
-		// The conversation this page was showing is gone - back to the record as a whole.
-		redirect(303, `/w/${params.universe}/ask`);
+		// Back to the record when the conversation on screen is the one that went.
+		redirect(
+			303,
+			conversationId === params.conversationId
+				? `/w/${params.universe}/ask`
+				: `/w/${params.universe}/ask/${params.conversationId}`
+		);
 	}
 };
