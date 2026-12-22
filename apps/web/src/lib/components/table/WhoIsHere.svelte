@@ -36,7 +36,8 @@
 		canReveal: boolean;
 		/** The entry whose reveal is in flight. */
 		revealing: string | null;
-		onReveal: (entityId: string) => void;
+		/** `confirmed` is the GM's yes to giving the rest of an entry known in part. */
+		onReveal: (entityId: string, confirmed: boolean) => void;
 		onNote: (entityId: string) => void;
 	} = $props();
 
@@ -174,14 +175,16 @@
 					{#if asking === pin.entityId && canReveal}
 						<div use:focusCancel class="mt-2 max-md:scroll-mb-44">
 							<Notice tone="warn" role="alert">
-								<p>{t.confirmReveal(pin.name)}</p>
+								<p>
+									{pin.partial ? t.confirmRevealRest(pin.name) : t.confirmReveal(pin.name)}
+								</p>
 								<div class="mt-2 flex flex-wrap gap-2">
 									<Button
 										type="button"
 										class="h-11"
 										onclick={(event: MouseEvent) => {
 											close(event);
-											onReveal(pin.entityId);
+											onReveal(pin.entityId, pin.partial);
 										}}
 									>
 										{t.confirm}
@@ -203,7 +206,9 @@
 					{#if pin.revealed || pin.pending}
 						<p class="mt-1 flex flex-wrap items-center gap-2">
 							{#if pin.revealed}
-								<Badge variant="info" icon={EyeIcon}>{t.revealed}</Badge>
+								<Badge variant="info" icon={EyeIcon}>
+									{pin.partial ? t.revealedInPart : t.revealed}
+								</Badge>
 							{/if}
 							{#if pin.pending}
 								<a

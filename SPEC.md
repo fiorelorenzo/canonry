@@ -869,7 +869,8 @@ the GM's however the graph was built.
 
 **Players read the version they were last revealed, never the live one** (guardrail 6).
 A reveal copies what it shows: an entry's name, kind and its wording, aliases,
-text, links and pictures, a fact's or a relation's words, interval and sentence. An edit, whoever
+text, links and pictures, a fact's or a relation's words and interval. The sentence a fact or a
+relation was read from is never sent to players. An edit, whoever
 wrote it, reaches players only when the GM reveals the entry again, after seeing what
 changes; until then the entry and the players' page say that players read an older
 version. What is taken back does not wait: a sentence moved into a secret or GM-note

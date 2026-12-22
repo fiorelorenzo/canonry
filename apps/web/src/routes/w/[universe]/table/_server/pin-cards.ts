@@ -27,7 +27,8 @@ import {
 	waitingProposalIds,
 	type Db,
 	type PinnedNeighbor,
-	type WarmArtifactRow
+	type WarmArtifactRow,
+	entriesRevealedInPart
 } from '@canonry/db';
 import { authoredOrigin, entity, proposal } from '@canonry/db/schema';
 import { knowledgeFor, type KnowledgeOptions } from './pin-knowledge.ts';
@@ -129,10 +130,11 @@ export async function pinCardsFor(
 	options: KnowledgeOptions = {}
 ): Promise<PinCard[]> {
 	const ids = pins.map((pin) => pin.entity.id);
-	const [waiting, known, revealed] = await Promise.all([
+	const [waiting, known, revealed, partial] = await Promise.all([
 		pendingByEntity(db, universeId, ids),
 		knowledgeFor(db, universeId, ids, options),
-		revealedAmong(db, ids)
+		revealedAmong(db, ids),
+		entriesRevealedInPart(db, ids)
 	]);
 
 	return Promise.all(
@@ -160,6 +162,7 @@ export async function pinCardsFor(
 				warm: briefStatusFrom(artifact),
 				knows: known.get(pin.entity.id) ?? [],
 				revealed: revealed.has(pin.entity.id),
+				partial: partial.has(pin.entity.id),
 				pending: waiting.get(pin.entity.id) ?? null
 			};
 		})

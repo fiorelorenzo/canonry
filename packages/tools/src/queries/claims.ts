@@ -394,17 +394,21 @@ function toView(
 
 	let excerpt: string | null = null;
 	let span: Evidence['span'] = null;
+	let quoted = false;
 	if (row.spanStart !== null && row.spanEnd !== null && row.sourceBody !== null) {
 		// Guardrail 6 and #306: a span that touches a fence is withheld with the claim.
 		if (audience === 'table' && !isPlayerVisibleSpan(row.sourceBody, row.spanStart, row.spanEnd)) {
 			return null;
 		}
-		// The offsets are into the stored body, which only the GM can read: a non-GM gets the
-		// excerpt and no offset, so nothing invites slicing text they were never given.
-		if (audience === 'gm') span = { start: row.spanStart, end: row.spanEnd };
-		excerpt = stripMentionSyntax(row.sourceBody.slice(row.spanStart, row.spanEnd));
+		quoted = true;
+		// The sentence and its offsets are the GM's: players are never sent the sentence a claim was
+		// read from, which the GM may have left out of what they read (LOR-1601).
+		if (audience === 'gm') {
+			span = { start: row.spanStart, end: row.spanEnd };
+			excerpt = stripMentionSyntax(row.sourceBody.slice(row.spanStart, row.spanEnd));
+		}
 	}
-	const sourceRef = excerpt !== null ? toRef(row.source) : null;
+	const sourceRef = quoted ? toRef(row.source) : null;
 
 	return {
 		id: row.id,
@@ -426,7 +430,7 @@ function toView(
 			sourceKind: row.sourceKind,
 			authorKind: row.authorKind,
 			entry: sourceRef,
-			revisionId: audience === 'gm' && excerpt !== null ? row.sourceRevisionId : null,
+			revisionId: excerpt !== null ? row.sourceRevisionId : null,
 			span,
 			excerpt,
 			proposalId: row.proposalId

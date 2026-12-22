@@ -92,7 +92,11 @@ interface RevealTarget {
 	note?: string;
 }
 
-export type RevealEntityInput = RevealTarget & { entityId: string };
+export type RevealEntityInput = RevealTarget & {
+	entityId: string;
+	/** Refuse, with `EntryRevealedInPartError`, to give the rest of an entry revealed in part. */
+	keepPart?: boolean;
+};
 export type RevealClaimInput = RevealTarget & { claimId: string };
 
 export function toRow(kind: RevelationKind, target: RevealEntityInput | RevealClaimInput) {
@@ -147,7 +151,7 @@ export async function revealEntityLive(db: Db, input: RevealEntityInput): Promis
 			tx,
 			input.sessionEntityId ? [input.entityId, input.sessionEntityId] : [input.entityId]
 		);
-		await ensureEntryVersion(tx, input.entityId);
+		await ensureEntryVersion(tx, input.entityId, input.keepPart);
 		if (input.sessionEntityId) await ensureSessionVersion(tx, input.sessionEntityId);
 		return revealLiveRow(tx, toRow('entity', input), [
 			revelation.entityId,

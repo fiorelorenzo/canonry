@@ -12,6 +12,7 @@ import {
 	redactWithdrawn,
 	resolveMentionName,
 	revealParts,
+	sentenceKey,
 	spanWithdrawn,
 	stripSecretsForPlayers,
 	type EntityAlias
@@ -297,9 +298,14 @@ export function readableKeys(body: string): string[] {
 	);
 }
 
-/** `version` holding only the sentences `keys` names, and the links those still write. */
-export function partOf(version: EntryVersion, keys: ReadonlySet<string>): EntryVersion {
-	const body = composeRevealed(version.body, keys);
+/** `version` holding only the sentences `chosen` names and those the copy `read` holds
+ * (`keptSentences`), and the links those still write. */
+export function partOf(
+	version: EntryVersion,
+	chosen: ReadonlySet<string>,
+	read: string
+): EntryVersion {
+	const body = composeRevealed(version.body, chosen, read);
 	const written = new Set(mentionNames(stripSecretsForPlayers(body)));
 	return { ...version, body, links: version.links.filter((link) => written.has(link.written)) };
 }
@@ -319,11 +325,24 @@ export async function replaceCopy(
 	await dropStaleClaims(tx, version.entityId);
 }
 
-/** A whole reveal copies the entry, and gives the rest of one revealed in part; a copy of the
- * whole entry is left alone (`revealAgain` is what replaces it). Called before the revelation is
+/** A reveal of the whole entry was asked for and the entry is revealed in part: it would publish
+ * what the GM left out, and the caller said to ask first. */
+export class EntryRevealedInPartError extends Error {
+	constructor(readonly entityId: string) {
+		super(`entry ${entityId} is revealed in part`);
+		this.name = 'EntryRevealedInPartError';
+	}
+}
+
+/** A whole reveal copies the entry, and gives the rest of one revealed in part unless `keepPart`,
+ * when it refuses; a copy of the whole entry is left alone (`revealAgain` is what replaces it). Called before the revelation is
  * recorded: a session whose copy was only taken for the diary (`ensureSessionVersion`) is copied
  * afresh when it is revealed itself. */
-export async function ensureEntryVersion(tx: Tx, entityId: string): Promise<void> {
+export async function ensureEntryVersion(
+	tx: Tx,
+	entityId: string,
+	keepPart = false
+): Promise<void> {
 	await holdText(tx, [entityId]);
 	await refuseKept(tx, [entityId]);
 	const [known] = await tx
@@ -336,6 +355,7 @@ export async function ensureEntryVersion(tx: Tx, entityId: string): Promise<void
 			)
 		);
 	if (known && known.told === null) return;
+	if (known && keepPart) throw new EntryRevealedInPartError(entityId);
 	const version = (await currentEntryVersions(tx, [entityId])).get(entityId);
 	if (version) await replaceCopy(tx, { ...version, told: null });
 }
@@ -592,10 +612,9 @@ export interface PlayersLink {
 	name: string;
 }
 
-/** A fact with the sentence players read it from, when it was read from one. */
+/** A fact as players read it: its value. The sentence it was read from is not sent to them. */
 export interface PlayersFact {
 	value: string;
-	sentence: string | null;
 	validFrom: number | null;
 	validTo: number | null;
 }
@@ -894,12 +913,10 @@ async function driftStates(
 					.filter((row) => row.value !== null && row.subjectEntityId === own)
 					.map((row) => ({
 						value: String(row.value!.value),
-						sentence:
-							row.sourceBody === null ? null : row.sourceBody.slice(row.spanStart!, row.spanEnd!),
 						validFrom: row.validFrom,
 						validTo: row.validTo
 					}))
-					.sort((a, b) => `${a.value}|${a.sentence}`.localeCompare(`${b.value}|${b.sentence}`))
+					.sort((a, b) => `${a.value}|${a.validFrom}`.localeCompare(`${b.value}|${b.validFrom}`))
 			: [];
 		const text = stripSecretsForPlayers(version.body);
 		const written = new Set(mentionNames(text));
@@ -959,7 +976,20 @@ async function driftStates(
 		const after = copy
 			? reading(next, [...shownAfter.values()], next.imageIds, true)
 			: reading(claimsOnlyEntry(next), [...shownAfter.values()], [], false);
-		const changed = JSON.stringify(before) !== JSON.stringify(after);
+		// Of an entry revealed in part, the lines around what players read may move without them
+		// being told anything new: only its headings and sentences count.
+		const said = (side: PlayersReading) =>
+			JSON.stringify(
+				partial
+					? {
+							...side,
+							text: revealParts(side.text).map((part) =>
+								part.kind === 'heading' ? `${part.level} ${part.text}` : sentenceKey(part.text)
+							)
+						}
+					: side
+			);
+		const changed = said(before) !== said(after);
 		return {
 			entityId: entry.id,
 			slug: entry.slug,
@@ -988,7 +1018,7 @@ async function driftStates(
 			if (!next) return [];
 			const { revealedAt: _revealedAt, secretsPending: _pending, told, ...version } = copy;
 			// Of an entry revealed in part, only the sentences players read are compared.
-			const theirs = told === null ? next : partOf(next, new Set(readableKeys(copy.body)));
+			const theirs = told === null ? next : partOf(next, new Set(), copy.body);
 			return [
 				state(
 					{ id: copy.entityId, slug, name: currentName },

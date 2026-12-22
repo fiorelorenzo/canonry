@@ -3,6 +3,7 @@ import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
 	closeDb,
+	EntryRevealedInPartError,
 	knownEntries,
 	namesPlayersHaveSeen,
 	publicEntityBySlug,
@@ -14,11 +15,13 @@ import {
 	setEntityVisibility,
 	type Db
 } from '../src/index.js';
+import { noteClaimSuccessor } from '../src/queries/revealed.js';
 import { claim } from '../src/schema/claim.js';
 import { entity } from '../src/schema/entity.js';
 import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
 import { revelation } from '../src/schema/players.js';
 import { relationType } from '../src/schema/relation.js';
+import { revision } from '../src/schema/revision.js';
 import { insertHomebrewUniverse, testDb, unique } from './helpers.js';
 
 const BODY = `Aldric was a captain. He serves [[The Ledger]].
@@ -164,6 +167,105 @@ describe('revealing part of an entry (LOR-1601)', () => {
 			.where(and(eq(revelation.universeId, w.u.id), eq(revelation.entityId, w.aldric.id)));
 		expect(rows).toHaveLength(2);
 		expect(await w.choose(w.two, ['He counts'])).toBe('nothing');
+	});
+
+	it('never adds a copy of a told sentence written later under another heading', async () => {
+		const w = await world();
+		await w.choose(w.one, ['He counts']);
+		await w.save(`${BODY}\n## Ola killed the king\n\nHe counts exits.\n`);
+
+		expect(await revealedDrift(db, w.u.id)).toEqual([]);
+		await w.choose(w.two, ['Aldric']);
+		expect((await w.page()).body).not.toContain('Ola');
+	});
+
+	it('does not call a change of layout around the told sentences an older version', async () => {
+		const w = await world();
+		await w.choose(w.one, ['Aldric', 'He serves']);
+
+		await w.save(BODY.replace('He serves', '\n\nHe frets.\n\nHe serves'));
+
+		expect(await revealedDrift(db, w.u.id)).toEqual([]);
+	});
+
+	it('does not call a reworded sentence of a told fact an older version', async () => {
+		const w = await world();
+		const [rev] = await db
+			.insert(revision)
+			.values({
+				universeId: w.u.id,
+				entityId: w.aldric.id,
+				authorKind: 'human',
+				name: 'Aldric',
+				body: BODY
+			})
+			.returning();
+		const [statement] = await db
+			.select()
+			.from(relationType)
+			.where(eq(relationType.key, 'statement'));
+		const sentence = 'Aldric was a captain.';
+		const [fact] = await db
+			.insert(claim)
+			.values({
+				universeId: w.u.id,
+				subjectEntityId: w.aldric.id,
+				predicateId: statement!.id,
+				objectLiteral: { value: 'A captain' },
+				sourceKind: 'reading',
+				sourceRevisionId: rev!.id,
+				spanStart: 0,
+				spanEnd: sentence.length,
+				authorKind: 'ai_accepted'
+			})
+			.returning();
+		await w.choose(w.one, [], [fact!.id]);
+		await w.choose(w.one, ['He counts']);
+
+		// A reading of the reworded sentence replaces the fact with one that says the same.
+		const reworded = 'Aldric was once a captain.';
+		const body = BODY.replace(sentence, reworded);
+		await w.save(body);
+		const [again] = await db
+			.insert(revision)
+			.values({
+				universeId: w.u.id,
+				entityId: w.aldric.id,
+				authorKind: 'human',
+				name: 'Aldric',
+				body
+			})
+			.returning();
+		await db.update(claim).set({ status: 'retracted' }).where(eq(claim.id, fact!.id));
+		const [next] = await db
+			.insert(claim)
+			.values({
+				universeId: w.u.id,
+				subjectEntityId: w.aldric.id,
+				predicateId: statement!.id,
+				objectLiteral: { value: 'A captain' },
+				sourceKind: 'reading',
+				sourceRevisionId: again!.id,
+				spanStart: 0,
+				spanEnd: reworded.length,
+				authorKind: 'ai_accepted'
+			})
+			.returning();
+		await noteClaimSuccessor(db, fact!.id, next!.id);
+
+		expect(await revealedDrift(db, w.u.id)).toEqual([]);
+	});
+
+	it('leaves a part alone for a reveal that asks before the whole', async () => {
+		const w = await world();
+		await w.choose(w.one, ['He counts']);
+		const tap = { universeId: w.u.id, entityId: w.aldric.id, sessionEntityId: w.two.id };
+
+		await expect(revealEntityLive(db, { ...tap, keepPart: true })).rejects.toBeInstanceOf(
+			EntryRevealedInPartError
+		);
+
+		expect((await w.page()).body).not.toContain('captain');
 	});
 
 	it('counts an entry as whole once every sentence is told', async () => {

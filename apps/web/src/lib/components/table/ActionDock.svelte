@@ -15,6 +15,7 @@
 	import LoremasterFace from '#lib/components/loremaster/LoremasterFace.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 
 	let {
@@ -22,6 +23,7 @@
 		locale,
 		canReveal,
 		revealing,
+		placePartial,
 		npcPending,
 		locationPending,
 		aiOff,
@@ -39,6 +41,8 @@
 		locale: Locale;
 		canReveal: boolean;
 		revealing: boolean;
+		/** The players know part of the place, so a tap asks before giving them the rest. */
+		placePartial: boolean;
 		npcPending: boolean;
 		locationPending: boolean;
 		/** Generation is off in this world: "NPC here" saves an empty card (guardrail 4). */
@@ -52,7 +56,7 @@
 		note: Snippet;
 		onWhoIsThis: () => void;
 		onNpcHere: () => void;
-		onReveal: () => void;
+		onReveal: (confirmed: boolean) => void;
 		/** `false` when it was refused, which keeps the typed name. */
 		onCreateLocation: (label: string) => Promise<boolean>;
 		onToggleNote: () => void;
@@ -60,6 +64,7 @@
 
 	const t = $derived(messages(locale).table);
 
+	let askingPlace = $state(false);
 	let locationOpen = $state(false);
 	let locationLabel = $state('');
 
@@ -70,6 +75,11 @@
 		if (!(await onCreateLocation(label))) return;
 		locationLabel = '';
 		locationOpen = false;
+	}
+
+	/** The question takes the keyboard, on the answer that changes nothing. */
+	function focusCancel(node: HTMLElement) {
+		node.querySelector<HTMLElement>('[data-cancel]')?.focus();
 	}
 
 	/** A form opened by a tap takes the keyboard with it. */
@@ -89,8 +99,36 @@
 		{@render feedback()}
 	</div>
 
-	{#if locationOpen || noteOpen}
+	{#if locationOpen || noteOpen || (askingPlace && placePartial)}
 		<div class="flex max-h-[60vh] flex-col gap-2 overflow-y-auto md:order-last md:max-h-none">
+			{#if askingPlace && placePartial}
+				<div use:focusCancel>
+					<Notice tone="warn" role="alert">
+						<p>{t.who.confirmRevealRest(placeName)}</p>
+						<div class="mt-2 flex flex-wrap gap-2">
+							<Button
+								type="button"
+								class="h-11"
+								onclick={() => {
+									askingPlace = false;
+									onReveal(true);
+								}}
+							>
+								{t.who.confirm}
+							</Button>
+							<Button
+								type="button"
+								variant="secondary"
+								class="h-11"
+								data-cancel
+								onclick={() => (askingPlace = false)}
+							>
+								{t.who.cancel}
+							</Button>
+						</div>
+					</Notice>
+				</div>
+			{/if}
 			{#if locationOpen}
 				<form
 					onsubmit={submitLocation}
@@ -161,7 +199,8 @@
 			class={ACTION}
 			disabled={!canReveal || revealing}
 			aria-busy={revealing || undefined}
-			onclick={onReveal}
+			aria-expanded={placePartial ? askingPlace : undefined}
+			onclick={() => (placePartial ? (askingPlace = !askingPlace) : onReveal(false))}
 		>
 			<EyeIcon aria-hidden="true" />
 			{t.dock.revealPlace}

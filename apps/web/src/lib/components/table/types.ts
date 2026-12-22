@@ -40,6 +40,8 @@ export interface PinCard {
 	knows: PinKnowledge[];
 	/** The players already know this entry. */
 	revealed: boolean;
+	/** They know only part of it, so revealing it asks first. */
+	partial: boolean;
 	/** What waits on this entry: `loremaster` when a model wrote any of it (amber, RD3), else
 	 * `gm` when a note of the GM's waits, else `rules` for two sentences a rule found that do
 	 * not add up, `null` when there is nothing. */
@@ -54,6 +56,7 @@ export interface TableContext {
 	sessionName: string | null;
 	placeSlug: string | null;
 	placeRevealed: boolean;
+	placePartial: boolean;
 	moment: string;
 	situation: string;
 	startedAt: string;

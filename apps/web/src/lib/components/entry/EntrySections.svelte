@@ -327,6 +327,13 @@
 	<div class="border-b border-line p-4">
 		<h2 class="mb-1 text-meta font-semibold text-ink">{t.entry.page.players}</h2>
 		<p class="mb-1 text-body text-ink-2">{revealedInLabel}</p>
+		{#if canChangeVisibility && visibility !== 'gm_only'}
+			<p class="mb-2 text-body">
+				<InlineLink href={resolve(`w/${universeSlug}/players/reveal/${media.entitySlug}`)}>
+					{t.reveal.choose}
+				</InlineLink>
+			</p>
+		{/if}
 		<div class="mb-3">
 			<EntryVisibilityControl
 				{universeSlug}
@@ -337,13 +344,6 @@
 				{locale}
 			/>
 		</div>
-		{#if canChangeVisibility && visibility !== 'gm_only'}
-			<p class="mb-3">
-				<InlineLink href={resolve(`w/${universeSlug}/players/reveal/${media.entitySlug}`)}>
-					{t.reveal.choose}
-				</InlineLink>
-			</p>
-		{/if}
 		<Button type="button" variant="secondary" size="sm" onclick={onPlayersView}>
 			<EyeIcon aria-hidden="true" />
 			{t.entry.page.seeAsPlayers}

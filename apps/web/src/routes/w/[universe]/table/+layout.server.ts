@@ -10,6 +10,7 @@ import {
 	asc,
 	desc,
 	entityKindIsUnder,
+	entriesRevealedInPart,
 	eq,
 	latestArtifact,
 	pinnedNeighbors,
@@ -123,6 +124,9 @@ export const load: LayoutServerLoad = async (event) => {
 	const placeRevealed = context?.placeEntityId
 		? (await revealedAmong(conn, [context.placeEntityId])).has(context.placeEntityId)
 		: false;
+	const placePartial = context?.placeEntityId
+		? (await entriesRevealedInPart(conn, [context.placeEntityId])).size > 0
+		: false;
 
 	// Issue #69: the declared place's most recent ambient pack, if one has ever been
 	// generated for it - summary only (id, description, layer count), never the layers
@@ -162,6 +166,7 @@ export const load: LayoutServerLoad = async (event) => {
 					placeName: placeEntity?.name ?? null,
 					placeSlug: placeEntity?.slug ?? null,
 					placeRevealed,
+					placePartial,
 					sessionEntityId: context.sessionEntityId,
 					sessionName: sessionEntity?.name ?? null,
 					moment: context.moment,
