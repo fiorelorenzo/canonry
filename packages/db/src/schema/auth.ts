@@ -51,6 +51,9 @@ export const user = pgTable(
 		// explicit choice beats that header forever after. A Better Auth additional field, which
 		// is why it lives on this table rather than in a settings table of our own.
 		locale: text('locale'),
+		// LOR-1682: whether the GM left the rail open or closed, so it follows them to another
+		// browser. Null until they choose, and then the browser's cookie and the page decide.
+		railChoice: text('rail_choice'),
 		// Issue #158: the public profile at `/u/<handle>`. Distinct from `name`, which is and
 		// stays a display name - a person is printed by `name` and addressed by `handle`, and
 		// neither is derived from the other.
@@ -79,6 +82,7 @@ export const user = pgTable(
 		updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
 	},
 	(t) => [
+		check('user_rail_choice_known', sql`${t.railChoice} in ('open', 'closed')`),
 		uniqueIndex('user_handle_lower_key').on(sql`lower(${t.handle})`),
 		check(
 			'user_handle_format',

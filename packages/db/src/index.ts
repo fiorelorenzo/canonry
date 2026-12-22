@@ -349,7 +349,12 @@ export {
 	propagationCapForUniverse,
 	type UniverseAccess
 } from './queries/access.js';
-export { accountDeletionImpact, type AccountDeletionImpact } from './queries/account.js';
+export {
+	accountDeletionImpact,
+	railChoiceOf,
+	saveRailChoice,
+	type AccountDeletionImpact
+} from './queries/account.js';
 export {
 	deleteUniverse,
 	renameUniverse,
