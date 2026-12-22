@@ -13,10 +13,20 @@ export {
 	ClaimNotFoundError,
 	ClaimDerivedError,
 	type ClaimWithSource,
-	type ClaimAtSession,
+	type WorldClaim,
 	type ClaimIntervalInput,
 	type EntityFact
 } from './queries/claims.js';
+export {
+	claimsBetween,
+	predicateWords,
+	proposedLinks,
+	storedLinks,
+	type LinkClaim,
+	type PredicateWords,
+	type ProposedLink,
+	type StoredLink
+} from './queries/world-map.js';
 export {
 	sessionsForUniverse,
 	sessionOrdinalOf,
@@ -36,7 +46,12 @@ export {
 	type BlockingClaim,
 	type SessionOrdinalRow
 } from './queries/sessions.js';
-export { relationsFor, type ReadSentence, type RelationView } from './queries/relations.js';
+export {
+	readSentences,
+	relationsFor,
+	type ReadSentence,
+	type RelationView
+} from './queries/relations.js';
 export {
 	refreshDerivedClaims,
 	lockDerivation,
@@ -247,6 +262,9 @@ export {
 	RelationTypeNotAdmittedError,
 	RelationEndpointNotAcceptedError,
 	RELATION_ENDPOINT_REJECTED,
+	readMentionPatch,
+	deletedMentionMatch,
+	type MentionPatch,
 	type ProposalRow,
 	type ProposalPlanRow,
 	type CreateProposalPlanCandidate,
@@ -260,6 +278,14 @@ export {
 	type UndoAcceptedProposalInput,
 	type EntityCreatePatchShape
 } from './queries/proposals.js';
+export {
+	deleteEntry,
+	entryDeletionImpact,
+	EntryDeletionBlockedError,
+	ENTRY_DELETED,
+	type DeletedEntry,
+	type EntryDeletionImpact
+} from './queries/entry-deletion.js';
 export {
 	applyDraft,
 	draftBase,
@@ -478,11 +504,16 @@ export {
 export {
 	createImportJob,
 	getImportJob,
+	importArtefactsInUse,
 	importJobsForUniverse,
 	countRunningImportJobs,
 	queuePositionFor,
 	admitImportJob,
 	resumeImportJob,
+	claimNextImportJob,
+	renewImportLeases,
+	recoverImportJobs,
+	ImportLeaseLostError,
 	updateImportJobCheckpoint,
 	settleImportJob,
 	importUsageForUser,

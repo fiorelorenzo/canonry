@@ -130,7 +130,11 @@ const doneEventSchema = z.object({
 		.nullish()
 		.transform((value) => value ?? undefined)
 });
-const errorEventSchema = z.object({ message: z.string() });
+const errorEventSchema = z.object({
+	message: z.string(),
+	/** Why: the credits ran out, which has a way forward of its own, or anything else. */
+	reason: z.enum(['credits', 'failed']).catch('failed')
+});
 
 export type OwnCanonSource = z.infer<typeof ownCanonSourceSchema>;
 export type IndexedSource = z.infer<typeof indexedSourceSchema>;
@@ -147,7 +151,7 @@ export interface AskStreamHandlers {
 	onDone?: (done: AskDone) => void;
 	/** An `error` SSE event. The message is already in the reader's language: the server
 	 * built it from its own catalogue, so no caller localises it a second time. */
-	onError?: (message: string) => void;
+	onError?: (message: string, reason: 'credits' | 'failed') => void;
 }
 
 /** The request never reached a stream at all (offline, 4xx, 5xx). Distinct from an
@@ -214,7 +218,7 @@ function dispatch(frame: string, handlers: AskStreamHandlers): void {
 		if (parsed.success) handlers.onDone?.(parsed.data);
 	} else if (name === 'error') {
 		const parsed = errorEventSchema.safeParse(raw);
-		if (parsed.success) handlers.onError?.(parsed.data.message);
+		if (parsed.success) handlers.onError?.(parsed.data.message, parsed.data.reason);
 	}
 }
 

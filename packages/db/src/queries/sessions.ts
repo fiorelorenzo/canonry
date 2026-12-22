@@ -91,8 +91,13 @@ export async function latestRevealedSession(
 	universeId: string
 ): Promise<number | null> {
 	// A session is one players were told of as a session: the copy says so, so this reads no kind.
+	// A deleted session leaves its number as a floor (LOR-1319): the clock never goes back.
 	const [row] = await db
-		.select({ ordinal: sql<number | null>`max(${entity.sessionOrdinal})` })
+		.select({
+			ordinal: sql<number | null>`greatest(max(${entity.sessionOrdinal}), (
+				select players_session_floor from universe where id = ${universeId}
+			))`
+		})
 		.from(revealedEntry)
 		.innerJoin(entity, eq(entity.id, revealedEntry.entityId))
 		.where(

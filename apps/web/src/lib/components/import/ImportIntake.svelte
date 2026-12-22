@@ -17,7 +17,9 @@
 	import { Label } from '#lib/components/ui/label/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import PlaybookSelect from '#lib/components/onboarding/PlaybookSelect.svelte';
+	import { MAX_IMPORT_UPLOAD_BYTES, MAX_IMPORT_UPLOAD_MB } from '#lib/upload-limits.ts';
 	import type { ImportPreview } from '#lib/server/import-flow.ts';
+	import { refusalToKeep } from './refusal-to-keep.ts';
 
 	let {
 		locale,
@@ -58,12 +60,25 @@
 		scripted = true;
 	});
 
-	const submit: SubmitFunction = () => {
+	// Why the last request did not go: too large (said before it is sent), or a refusal that
+	// leaves what is on screen as it was.
+	let refusal = $state<string | null>(null);
+
+	const submit: SubmitFunction = ({ formData, cancel }) => {
+		const file = formData.get('file');
+		refusal =
+			file instanceof File && file.size > MAX_IMPORT_UPLOAD_BYTES
+				? t.upload.errors.tooLarge(MAX_IMPORT_UPLOAD_MB)
+				: null;
+		if (refusal) return cancel();
 		submitting = true;
-		return async ({ update }) => {
-			await update({ reset: false });
+		return async ({ result, update }) => {
+			refusal = refusalToKeep(result);
+			if (refusal === null) {
+				await update({ reset: false });
+				dropped = false;
+			}
 			submitting = false;
-			dropped = false;
 		};
 	};
 
@@ -75,10 +90,18 @@
 		fileInputEl.files = files;
 		uploadFormEl?.requestSubmit();
 	}
+
+	/** The catalogue of playbooks is names, except the one that is a phrase. */
+	const labels: Record<string, string> = $derived({
+		...playbookLabels,
+		generic: t.upload.confirm.otherFormat
+	});
 </script>
 
 <div class="grid gap-4">
-	{#if error && !dropped}
+	{#if refusal}
+		<Notice tone="danger" role="alert">{refusal}</Notice>
+	{:else if error && !dropped}
 		<Notice tone="danger" role="alert">{error}</Notice>
 	{/if}
 
@@ -108,6 +131,7 @@
 				<span class="text-title font-semibold text-ink">{t.upload.dropzone.heading}</span>
 				<span class="text-body text-ink-2">{t.upload.dropzone.hint}</span>
 				<span class="max-w-measure text-meta text-ink-2">{t.upload.dropzone.formats}</span>
+				<span class="text-meta text-ink-2">{t.upload.sizeLimit(MAX_IMPORT_UPLOAD_MB)}</span>
 				<input
 					id="import-file"
 					bind:this={fileInputEl}
@@ -144,8 +168,8 @@
 			<div class="grid gap-2 border-t border-line pt-4">
 				<h2 class="font-display text-head text-ink">
 					{shown.confident
-						? t.upload.confirm.detected(playbookLabels[shown.playbookId])
-						: t.upload.confirm.notDetected(playbookLabels[shown.playbookId])}
+						? t.upload.confirm.detected(labels[shown.playbookId])
+						: t.upload.confirm.notDetected(labels[shown.playbookId])}
 				</h2>
 				{#if shown.detail}
 					<p class="text-body text-muted">{t.upload.confirm.detail(shown.detail)}</p>
@@ -188,7 +212,7 @@
 
 			{#if shown.blocked === 'generation_off'}
 				<Notice tone="warn">
-					<p>{t.upload.errors.generationOff(playbookLabels[shown.playbookId])}</p>
+					<p>{t.upload.errors.generationOff(labels[shown.playbookId])}</p>
 					<form method="POST" action="?{query}/turnOn" class="mt-2" use:enhance={submit}>
 						<input type="hidden" name="tempId" value={shown.tempId} />
 						<input type="hidden" name="playbookId" value={shown.playbookId} />
@@ -201,7 +225,7 @@
 				<Notice tone={shown.blocked === 'no_documents' ? 'danger' : 'warn'}>
 					{shown.blocked === 'no_documents'
 						? t.upload.errors.noDocumentsFound
-						: t.upload.errors.needsLiveModel(playbookLabels[shown.playbookId])}
+						: t.upload.errors.needsLiveModel(labels[shown.playbookId])}
 				</Notice>
 			{:else if shown.generationOff}
 				<Notice tone="info">{t.upload.rulesOnly}</Notice>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	/** LOR-1695: whether this deployment uses saved text keys. */
 	let { ownTextKeys }: { ownTextKeys: boolean } = $props();
 </script>
@@ -88,7 +89,11 @@
 	prima che l’interruttore esistesse. Finché è spento, ogni chiamata su quel mondo viene rifiutata.
 	La stessa pagina elenca chi è collegato, con che cosa ciascuno può fare e quando ha chiamato
 	l’ultima volta, e ne scollega uno. Spegnere e scollegare hanno effetto entrambi dalla richiesta
-	successiva dell’assistente. Nessuno dei due si riprende quello che ha già letto.
+	successiva dell’assistente. Nessuno dei due si riprende quello che ha già letto. <a
+		href={resolve('docs/assistants')}
+	>
+		Come collegare Claude o ChatGPT, e come fermarlo
+	</a>.
 </p>
 
 <h2>Posta</h2>

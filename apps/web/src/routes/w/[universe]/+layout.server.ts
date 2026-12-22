@@ -26,6 +26,7 @@ import {
 } from '@canonry/db';
 import { toKindViews } from '#lib/kinds.ts';
 import { db } from '#lib/server/db.ts';
+import { priceShown, providerFor } from '#lib/server/own-key.ts';
 import { canonSaveRunning } from '#lib/server/jobs/store.ts';
 import { universeSetupItems } from '#lib/server/universe-setup.ts';
 import type { UniverseSummary } from '#lib/components/shell/types.ts';
@@ -59,10 +60,14 @@ export const load: LayoutServerLoad = async ({ params, locals }) => {
 	const current = universes.find((universe) => universe.id === currentRow.id);
 	if (!current) error(404, `no universe called "${params.universe}"`);
 
-	const [proposalsPending, kindRows, savePlanRunning] = await Promise.all([
+	const [proposalsPending, kindRows, savePlanRunning, askPrice] = await Promise.all([
 		waitingCount(database, currentRow.id),
 		listEntityKindsForUniverse(database, currentRow.id),
-		canonSaveRunning(database, currentRow.id)
+		canonSaveRunning(database, currentRow.id),
+		// What Ask costs this reader: nothing when their own key answers (LOR-1695).
+		providerFor(database, 'premium').then((provider) =>
+			priceShown(database, locals.user!.id, 'ask.answer', provider)
+		)
 	]);
 
 	return {
@@ -81,6 +86,8 @@ export const load: LayoutServerLoad = async ({ params, locals }) => {
 		}),
 		// An owner or an editor: the gate on `/w/` turns a viewer away (LOR-1661). Settings
 		// lists the owner's own section on it.
-		membershipRole: access.role
+		membershipRole: access.role,
+		// The price the composer states where it spends.
+		askCredits: askPrice
 	};
 };

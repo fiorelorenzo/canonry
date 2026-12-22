@@ -13,21 +13,24 @@ import { getBalance, resumeImportJob } from '@canonry/db';
 import { messages } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
 import { importFeed } from '#lib/server/import-feed.ts';
+import { takeStoredRead } from '#lib/server/large-work.ts';
 import {
 	cancelImportRun,
 	documentsSettled,
-	IMPORT_CONCURRENCY_LIMIT,
 	importPath,
-	loadBuiltinPlaybook,
 	proposalsForImportJob,
-	resumePlan,
-	startImportRun
+	resumeEstimate,
+	resumePlan
 } from '#lib/server/onboarding.ts';
+import { startQueuedImports } from '#lib/server/import-queue.ts';
 import { requireJobAccess } from './job-access.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /** What continuing takes: a price, nothing when rules alone read it, or generation back on. */
-function resumeOffer(plan: Awaited<ReturnType<typeof resumePlan>>, generation: boolean) {
+function resumeOffer(
+	plan: Pick<Awaited<ReturnType<typeof resumePlan>>, 'playbookId' | 'remaining' | 'estimate'>,
+	generation: boolean
+) {
 	const path = importPath(plan.playbookId, generation);
 	return {
 		documents: plan.remaining,
@@ -40,9 +43,8 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	if (!locals.user) redirect(303, '/auth/sign-in');
 	const { job, access } = await requireJobAccess(locals.user.id, params.job, locals.locale);
 	const proposals = await proposalsForImportJob(db(), job.id);
-	// An upload that can no longer be read cannot be continued from.
-	const resume =
-		job.status === 'stopped_at_ceiling' ? await resumePlan(db(), job).catch(() => null) : null;
+	// Counted from the job rather than the upload, so showing the offer reads no file.
+	const resume = job.status === 'stopped_at_ceiling' ? await resumeEstimate(db(), job) : null;
 
 	return {
 		job: {
@@ -54,7 +56,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		},
 		universe: { slug: access.universe.slug, name: access.universe.name },
 		// Guardrail 4: no Loremaster is drawn over a run a parser does.
-		byParser: !access.universe.aiEnabled,
+		byParser: job.reading === 'rules',
 		proposals: await importFeed(job, proposals),
 		resume: resume ? resumeOffer(resume, access.universe.aiEnabled) : null
 	};
@@ -77,27 +79,25 @@ export const actions: Actions = {
 		const { job, access, userId } = await signedInJob(locals, params.job);
 		const t = messages(locals.locale).import.job.errors;
 		if (job.status !== 'stopped_at_ceiling') return fail(409, { error: t.notResumable });
-		const plan = await resumePlan(db(), job).catch(() => null);
+		const release = await takeStoredRead(userId, job.artefactPath);
+		if (!release)
+			return fail(429, { error: messages(locals.locale).import.upload.errors.serverBusy });
+		const plan = await resumePlan(db(), job)
+			.catch(() => null)
+			.finally(release);
 		if (!plan) return fail(409, { error: t.fileGone });
 		const offer = resumeOffer(plan, access.universe.aiEnabled);
 		if (offer.generationOff) return fail(409, { error: t.generationOff });
 		const balance = await getBalance(db(), userId);
 		if (balance.totalCredits < offer.credits) return fail(400, { error: t.noCredits });
-		const playbook = await loadBuiltinPlaybook(plan.playbookId);
-		const { resumed } = await resumeImportJob(db(), job.id, IMPORT_CONCURRENCY_LIMIT);
-		if (!resumed) return fail(409, { error: t.notResumable });
-		startImportRun(db(), {
-			dbJobId: job.id,
-			universeId: access.universe.id,
-			sourceSystem: plan.playbookId,
-			userId,
-			playbook,
-			documents: plan.documents,
-			artefactPath: job.artefactPath,
-			budgetCredits: plan.budgetCredits,
-			timeoutMs: plan.timeoutMs,
-			locale: locals.locale
+		const { resumed } = await resumeImportJob(db(), job.id, {
+			remainingBudgetCredits: plan.budgetCredits,
+			runBy: userId,
+			locale: locals.locale,
+			reading: access.universe.aiEnabled ? 'model' : 'rules'
 		});
+		if (!resumed) return fail(409, { error: t.notResumable });
+		await startQueuedImports(db());
 		return { resumed: true };
 	}
 };

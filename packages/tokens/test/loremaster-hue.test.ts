@@ -23,13 +23,16 @@ const ALLOWED: Record<string, string> = {
 	'web/src/lib/components/ai/aiMarking.ts': 'the dashed line under AI wording (C1)',
 	'web/src/lib/components/auth/LinksPicture.svelte': 'a picture of a proposed link',
 	'web/src/lib/components/brand/Mark.svelte': "the mark's dots, what is proposed (RD4)",
-	'web/src/lib/components/copilot/QuickAsk.svelte': "the Loremaster's own pane and launcher",
+	'web/src/lib/components/copilot/TurnView.svelte': 'what the Loremaster proposes under an answer',
 	'web/src/lib/components/entries/EntryPreview.svelte': 'how many proposals wait on an entry',
 	'web/src/lib/components/entries/EntryTable.svelte': 'the badge of an entry a proposal waits on',
 	'web/src/lib/components/entry/EntryReview.svelte': 'the button that asks it to draft',
 	'web/src/lib/components/loremaster/LoremasterFace.svelte': "the Loremaster's face (RD5)",
+	'web/src/lib/components/map/LineMark.svelte': 'the line of a proposed link (RD3)',
 	'web/src/lib/components/players/EntryProseWithSecrets.svelte': 'a proposal waiting on a block',
-	'web/src/lib/components/proposals/PlanChecklist.svelte': 'the button that asks it to draft',
+	'web/src/lib/components/proposals/DecisionCard.svelte': 'the button that asks it to draft',
+	'web/src/lib/components/proposals/DecisionQueue.svelte': 'the button that asks it to draft',
+	'web/src/lib/components/proposals/ImportJobNotice.svelte': 'the extraction at work',
 	'web/src/lib/components/proposals/ProposalDiffCard.svelte': 'what a proposal would change',
 	'web/src/lib/components/shell/PhoneNav.svelte': 'the count of what is proposed (RD7)',
 	'web/src/lib/components/shell/Sidebar.svelte': 'the count of what is proposed (RD7)',
@@ -40,8 +43,7 @@ const ALLOWED: Record<string, string> = {
 	'web/src/lib/components/ui/kind-symbol/kind-symbol.svelte': 'the symbol of a proposed entry',
 	'web/src/lib/components/ui/proposal-frame/proposal-frame.svelte': 'the frame of a proposal',
 	'web/src/routes/dev/ai-marking/+page.svelte': 'gallery of the AI marks',
-	'web/src/routes/dev/ui/+page.svelte': 'gallery of the line grammar and variants',
-	'web/src/routes/w/[universe]/import/[job]/review/+page.svelte': 'the extraction at work'
+	'web/src/routes/dev/ui/+page.svelte': 'gallery of the line grammar and variants'
 };
 
 const UTILITY =

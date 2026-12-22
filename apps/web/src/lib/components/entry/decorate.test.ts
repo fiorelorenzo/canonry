@@ -38,4 +38,17 @@ describe('decorateMarkdown', () => {
 			'<span class="text-ink line-name">![the Rat](/w/w1/e/rat/media/a1)</span>'
 		);
 	});
+
+	it('draws the name marks where they fall, keeping every character', () => {
+		const source = '## Borin\n> the **Warden** and Borin';
+		const marks = [
+			{ start: 17, end: 23, kind: 'ambiguous' as const },
+			{ start: 30, end: 35, kind: 'unknown' as const }
+		];
+		const html = decorateMarkdown(source, [], marks);
+
+		expect(html).toContain('<span class="name-ambiguous">Warden</span>');
+		expect(html).toContain('<span class="name-unknown">Borin</span>');
+		expect(html.replace(/<[^>]+>/g, '')).toBe(source);
+	});
 });

@@ -21,7 +21,7 @@ import { z } from 'zod';
 import { InMemorySourceReader } from './sources.js';
 import { InMemoryImageStore } from './images.js';
 import { createDocumentRunContext, createImportTools } from './tools.js';
-import { IMPORT_TOOL_NAMES } from './tool-names.js';
+import { IMPORT_TOOL_NAMES } from '@canonry/tools';
 
 function toolInputSchemas(): Record<string, z.ZodType> {
 	const ctx = createDocumentRunContext('job-1', 'doc-1', 'notes.md');

@@ -537,7 +537,7 @@ describe('job_finish/checkpoint no longer take a documentId (issue #166)', () =>
 		const jobFinish = tools.job_finish;
 		expect(jobFinish?.execute).toBeDefined();
 		const result = (await jobFinish?.execute?.(
-			{ outcome: 'completed' },
+			{ outcome: 'completed', summary: '' },
 			{ toolCallId: 't1', messages: [], context: undefined }
 		)) as { ok: boolean };
 

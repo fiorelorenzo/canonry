@@ -67,7 +67,7 @@
 		<dl class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
 			{#each meters as meter (meter.label)}
 				<div>
-					<dt class="text-meta text-muted uppercase">{meter.label}</dt>
+					<dt class="text-meta text-muted">{meter.label}</dt>
 					<dd class="m-0">
 						<span class="font-sans text-head text-ink tabular-nums">
 							{quotaT.ratio(meter.remaining, meter.total)}
@@ -92,7 +92,7 @@
 				</div>
 			{/each}
 			<div>
-				<dt class="text-meta text-muted uppercase">{t.purchased}</dt>
+				<dt class="text-meta text-muted">{t.purchased}</dt>
 				<dd class="m-0 font-sans text-head text-ink tabular-nums">
 					{t.creditsCount(data.balance.purchasedCredits)}
 				</dd>
