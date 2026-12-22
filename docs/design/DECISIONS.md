@@ -3161,3 +3161,11 @@ Decided by the agent that built LOR-1244 where the card was silent. Not a decisi
 | ---- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | B440 | What keeps the import tools away from connected assistants? | **Their scope, `import:job`, is not one a grant can carry**, they are listed apart from the tools an assistant is offered, and the MCP adapter refuses to register one. |
 | B441 | What of an import tool moves to the shared registry?        | **What the model is shown**: name, description, schemas and annotations. What a call does stays in the import package, so the driver seam of SPEC §11.2 is unchanged.   |
+
+## Builder's call (LOR-1252), December 2026, not yet confirmed by Lorenzo
+
+Decided by the agent that built LOR-1252 where the card was silent. Not a decision of Lorenzo's until he says so; moving a row means editing it and saying so on LOR-1252.
+
+| ID   | Question                                                                        | Answer                                                                                                                                                                                                                                 |
+| ---- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| B442 | What shape is the guide to connecting an assistant, and how sure does it sound? | **One page among the guides for both assistants**, with this deployment's address in it. It says which pages of Claude's and OpenAI's the steps and plans were read from and on what date, and claims nothing about having been tried. |
