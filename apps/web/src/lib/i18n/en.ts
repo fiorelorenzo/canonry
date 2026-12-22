@@ -1402,6 +1402,7 @@ export const en: Messages = {
 			close: 'Close',
 			reasonRelation: (path, hops) => `relation ${path}, ${hops}-hop`,
 			reasonRelationRead: 'through a relation read from the text',
+			reasonRelationDerived: 'through a relation a rule worked out',
 			reasonMention: (direction, matchedText) => `${direction} mention ("${matchedText}")`,
 			reasonEmbedding: 'similar wording only, no graph link',
 			reasonInstruction: 'what you asked for in Ask, drafted from it',
