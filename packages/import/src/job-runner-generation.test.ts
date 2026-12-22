@@ -34,12 +34,13 @@ const stubEmbed: Embedder = async (texts) => texts.map(() => [0, 0, 0]);
 
 const FILES: Record<string, string> = {
 	'Characters/Tam.md': '# Tam\n\nTam keeps the toll at Cairnmouth for the Toll Company.\n',
-	'Factions/Toll.md': '# Toll Company\n\nThe Toll Company collects on the marsh road.\n'
+	'Factions/Toll.md': '# Toll Company\n\nThe Toll Company collects on the marsh road.\n',
+	'Vale/Notes.md': '# Notes\n\nThe vale floods every spring.\n',
+	'Khar/Notes.md': '# Notes\n\nKhar trades salt for iron.\n'
 };
-const DOCUMENTS = Object.keys(FILES).map((sourcePath, index) => ({
-	id: `doc-${index + 1}`,
-	sourcePath
-}));
+const documentsFor = (...paths: string[]) =>
+	paths.map((sourcePath, index) => ({ id: `doc-${index + 1}`, sourcePath }));
+const DOCUMENTS = documentsFor('Characters/Tam.md', 'Factions/Toll.md');
 
 function sourceOf(evidence: unknown): { contentHash: string; path: string } {
 	assert(typeof evidence === 'object' && evidence !== null);
@@ -50,9 +51,13 @@ function sourceOf(evidence: unknown): { contentHash: string; path: string } {
 	return { contentHash: evidence.contentHash, path: ref.path };
 }
 
-/** A driver that reads each document as one entry named by its heading, and a relation from the
- * first is a character and the second a faction; `beforeDocument` runs between documents. */
-function scriptedDriver(beforeDocument: (index: number) => Promise<void> = async () => {}) {
+/** A driver that reads each document as one entry named by its heading, the first a character
+ * and the others factions; `beforeDocument` runs between documents, and `alsoNamed` is someone
+ * else the first document is read as naming. */
+function scriptedDriver(
+	beforeDocument: (index: number) => Promise<void> = async () => {},
+	alsoNamed?: string
+) {
 	const state = { handed: [] as string[], cancelled: false };
 	const driver: ImportDriver = {
 		cancel: () => {
@@ -85,6 +90,28 @@ function scriptedDriver(beforeDocument: (index: number) => Promise<void> = async
 							}
 						}
 					};
+					if (index === 0 && alsoNamed) {
+						yield {
+							type: 'proposal',
+							jobId: job.id,
+							documentId: document.id,
+							step: index + 1,
+							proposal: {
+								kind: 'entity',
+								payload: {
+									localId: 'also',
+									type: 'place',
+									name: alsoNamed,
+									aliases: [],
+									summary: body,
+									sourceRef: { documentId: document.id, path: document.sourcePath },
+									evidenceSpan: { start: 0, end: text.length },
+									images: [],
+									language: 'en'
+								}
+							}
+						};
+					}
 					yield {
 						type: 'progress',
 						jobId: job.id,
@@ -313,5 +340,53 @@ describe('the import engine and the generation switch', () => {
 
 		expect(read.state.handed).toEqual(['doc-1']);
 		expect(second.proposals.filter((row) => row.outcome === 'pending')).toEqual([]);
+	});
+
+	it('proposes each of two notes of the same name read by the parser', async () => {
+		const universeId = await makeUniverse(false);
+
+		const { proposals } = await run(
+			universeId,
+			scriptedDriver().driver,
+			{ reading: 'rules' },
+			documentsFor('Vale/Notes.md', 'Khar/Notes.md')
+		);
+
+		expect(proposals.map((row) => row.patch)).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ body: 'The vale floods every spring.' }),
+				expect.objectContaining({ body: 'Khar trades salt for iron.' })
+			])
+		);
+		expect(proposals).toHaveLength(2);
+	});
+
+	it('proposes someone else a model finds in a file a parser read', async () => {
+		const universeId = await makeUniverse(false);
+		const documents = DOCUMENTS.slice(0, 1);
+		const { jobId, proposals } = await run(
+			universeId,
+			scriptedDriver().driver,
+			{ reading: 'rules' },
+			documents
+		);
+		const { contentHash, path } = sourceOf(proposals[0]!.evidence);
+		await acceptImportProposal(db, {
+			proposalId: proposals[0]!.id,
+			decidedBy: userId,
+			sourceSystem: 'obsidian',
+			externalId: path,
+			sourceUrl: null,
+			contentHash,
+			importJobId: jobId
+		});
+		await db.update(universe).set({ aiEnabled: true }).where(eq(universe.id, universeId));
+
+		const read = scriptedDriver(undefined, 'Cairnmouth');
+		const second = await run(universeId, read.driver, {}, documents);
+
+		expect(second.proposals.filter((row) => row.outcome === 'pending')).toMatchObject([
+			{ kind: 'create', patch: { name: 'Cairnmouth' } }
+		]);
 	});
 });

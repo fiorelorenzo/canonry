@@ -2,7 +2,8 @@
  * A note's Obsidian syntax as the product's own, so a parser's proposal never shows players what
  * the note hid from its readers (LOR-1691):
  *
- * - `%% comment %%` is hidden in Obsidian's reading view, so it becomes a `:::gmnote`.
+ * - `%% comment %%` and `<!-- comment -->` are hidden in Obsidian's reading view, so each becomes
+ *   part of a `:::gmnote`.
  * - `[[Target|label]]` shows the label and hides the target. The product has no label syntax, so
  *   the label stays in the text and the link goes into a `:::gmnote` after the paragraph.
  * - An embedded file is left out; an embedded note is linked from a `:::gmnote`.
@@ -14,7 +15,7 @@
 const EMBEDDED_FILE =
 	/\.(png|jpe?g|gif|webp|svg|bmp|avif|tiff?|pdf|mp3|wav|ogg|m4a|flac|mp4|webm|mov)$/i;
 
-const COMMENT = /%%([\s\S]*?)(?:%%|$)/g;
+const COMMENT = /%%([\s\S]*?)(?:%%|$)|<!--([\s\S]*?)(?:-->|$)/g;
 const LINK = /(!?)\[\[([^\]\n]+)\]\]/g;
 const FENCE_OPEN = /^\s*:::(?:secret|gmnote)\s*$/;
 const FENCE_CLOSE = /^\s*:::\s*$/;
@@ -30,8 +31,8 @@ export function readParsedNote(source: string): ParsedNote {
 	const comments: string[] = [];
 	// A comment is taken out before anything else, so its own links and line breaks stay with it.
 	// An unclosed one hides the rest of the note, as it does in Obsidian.
-	const marked = source.replace(COMMENT, (_, inner: string) => {
-		comments.push(inner.trim().replace(/^(\s*):::/gm, '$1\\:::'));
+	const marked = source.replace(COMMENT, (_, percent?: string, html?: string) => {
+		comments.push((percent ?? html!).trim().replace(/^(\s*):::/gm, '$1\\:::'));
 		return `\uE000${comments.length - 1}\uE000`;
 	});
 
@@ -43,8 +44,10 @@ export function readParsedNote(source: string): ParsedNote {
 		out.push(':::gmnote', ...notes, ':::');
 		notes = [];
 	};
+	// One list item each, or Markdown would run them together.
 	const note = (text: string) => {
-		if (text) notes.push(text);
+		const item = `- ${text.replace(/\n(?=.)/g, '\n  ')}`;
+		if (text && !notes.includes(item)) notes.push(item);
 	};
 
 	const links = (line: string, inPlace: boolean) =>
@@ -71,23 +74,24 @@ export function readParsedNote(source: string): ParsedNote {
 		});
 
 	for (const raw of marked.split('\n')) {
-		if (!hidden && FENCE_OPEN.test(raw)) {
-			flush();
-			hidden = true;
-			out.push(raw);
-			continue;
-		}
-		if (hidden && FENCE_CLOSE.test(raw)) {
-			hidden = false;
-			out.push(raw);
-			continue;
-		}
 		const held: string[] = [];
+		const before = notes.length;
 		const line = links(raw, hidden).replace(/\uE000(\d+)\uE000/g, (_, index: string) => {
-			const comment = comments[Number(index)]!;
-			held.push(links(comment, true));
+			held.push(links(comments[Number(index)]!, true));
 			return '';
 		});
+		// A fence is judged as it is written out: a comment or an embed on its line is gone by then,
+		// and whatever that line hid goes inside the block.
+		if ((hidden ? FENCE_CLOSE : FENCE_OPEN).test(line)) {
+			const own = [...notes.splice(before), ...held].filter(Boolean);
+			if (hidden) out.push(...own, line.trim());
+			else {
+				flush();
+				out.push(line.trim(), ...own);
+			}
+			hidden = !hidden;
+			continue;
+		}
 		if (hidden) {
 			out.push([line, ...held].filter(Boolean).join(' '));
 			continue;
