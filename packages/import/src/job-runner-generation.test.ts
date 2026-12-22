@@ -282,4 +282,36 @@ describe('the import engine and the generation switch', () => {
 		await run(universeId, read.driver);
 		expect(read.state.handed).toEqual(['doc-1', 'doc-2']);
 	});
+
+	it('proposes nothing over the text or name of a file unchanged since a parser read it', async () => {
+		const universeId = await makeUniverse(false);
+		const documents = DOCUMENTS.slice(0, 1);
+		const { jobId, proposals } = await run(
+			universeId,
+			scriptedDriver().driver,
+			{ reading: 'rules' },
+			documents
+		);
+		const { contentHash, path } = sourceOf(proposals[0]!.evidence);
+		await acceptImportProposal(db, {
+			proposalId: proposals[0]!.id,
+			decidedBy: userId,
+			sourceSystem: 'obsidian',
+			externalId: path,
+			sourceUrl: null,
+			contentHash,
+			importJobId: jobId
+		});
+		await db
+			.update(entity)
+			.set({ name: 'Tam the Elder', body: 'Edited by the GM since.' })
+			.where(eq(entity.universeId, universeId));
+		await db.update(universe).set({ aiEnabled: true }).where(eq(universe.id, universeId));
+
+		const read = scriptedDriver();
+		const second = await run(universeId, read.driver, {}, documents);
+
+		expect(read.state.handed).toEqual(['doc-1']);
+		expect(second.proposals.filter((row) => row.outcome === 'pending')).toEqual([]);
+	});
 });

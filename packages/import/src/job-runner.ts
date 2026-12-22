@@ -164,12 +164,7 @@ import {
 	pruneForeignAliases,
 	updatePatchAddsNothing
 } from './proposal-guards.js';
-import type {
-	OutcomeNoteLossy,
-	OutcomeNoteOffender,
-	OutcomeNotePayload,
-	OutcomeNoteSkippedImages
-} from './outcome-note.js';
+import type { OutcomeNoteLossy, OutcomeNoteOffender, OutcomeNotePayload } from './outcome-note.js';
 
 // ---------------------------------------------------------------------------
 // Estimate (issue #30: "an estimate before the run covering size, time and cost").
@@ -300,12 +295,10 @@ interface DocumentBuffer {
 type CheckpointDocumentStatus = DocumentStatus | 'skipped_unchanged';
 
 /** Who reads an import's documents: a model, or a parser with no model (B199). */
-export type ImportReading = 'model' | 'rules';
+type ImportReading = 'model' | 'rules';
 
 interface CheckpointShape {
 	documents: Record<string, { status: CheckpointDocumentStatus }>;
-	/** Who is reading, or read last: the status page draws no Loremaster for a parser. */
-	reading?: ImportReading;
 }
 
 function readCheckpoint(value: unknown): CheckpointShape {
@@ -493,21 +486,22 @@ function classifyOffenderDetail(detail: string): Omit<OutcomeNoteOffender, 'path
 	return { reason: 'other', text: detail };
 }
 
-/** Merges the optional suffixes into a payload's JSON string only when there is one -
- * `exactOptionalPropertyTypes` treats a present `lossy: undefined` key differently from
- * an absent one, and `OutcomeNotePayload` wants the latter, so this builds the object up
- * instead of assigning possibly-`undefined` properties. Three call sites below, one per
- * payload kind that carries a suffix. */
-function stringifyWithSuffixes(
-	base: Record<string, unknown>,
-	lossy: OutcomeNoteLossy | undefined,
-	skippedImages: OutcomeNoteSkippedImages | undefined
-): string {
-	return JSON.stringify({
-		...base,
-		...(lossy ? { lossy } : {}),
-		...(skippedImages ? { skippedImages } : {})
-	});
+/** The optional suffixes of an outcome note, only the ones there are: `OutcomeNotePayload` wants
+ * an absent key rather than an `undefined` one (`exactOptionalPropertyTypes`). */
+type OutcomeNoteSuffixes = Pick<
+	OutcomeNotePayload,
+	'lossy' | 'skippedImages' | 'embeds' | 'tooLong'
+>;
+
+/** Something a document holds that a parser did not propose (`left_out`). */
+interface LeftOut {
+	reason: 'embed' | 'too_long';
+	path: string;
+}
+
+function leftOutSuffix(leftOut: LeftOut[], reason: LeftOut['reason']) {
+	const found = leftOut.filter((item) => item.reason === reason);
+	return found[0] ? { path: found[0].path, count: found.length } : null;
 }
 
 /** issue #177, guardrail 7 ("the product says what did not add up, it never
@@ -520,7 +514,10 @@ function buildOutcomeNote(
 	outcomes: DocumentOutcome[],
 	/** The whole job's counts, a resumed one's earlier runs included. */
 	totals: { documents: number; proposals: number },
-	finalStatus: RunImportJobResult['finalStatus']
+	finalStatus: RunImportJobResult['finalStatus'],
+	leftOut: LeftOut[],
+	/** Stopped because the world's generation was switched off under the run. */
+	switchedOff: boolean
 ): string {
 	// issue #212, guardrail 7: a document can lose tool calls to a step's output limit
 	// without ever becoming one of the "unfinished" documents below - the model still
@@ -542,16 +539,23 @@ function buildOutcomeNote(
 	// finishes, so the `finished` branch is exactly the one that has to say so.
 	const skipped = outcomes.flatMap((outcome) => outcome.skippedImages);
 	const [firstSkip] = skipped;
-	const skippedPayload: OutcomeNoteSkippedImages | undefined = firstSkip
-		? { path: firstSkip.path, format: firstSkip.format, count: skipped.length }
-		: undefined;
+	const embeds = leftOutSuffix(leftOut, 'embed');
+	const tooLong = leftOutSuffix(leftOut, 'too_long');
+	const suffixes: OutcomeNoteSuffixes = {
+		...(lossyPayload ? { lossy: lossyPayload } : {}),
+		...(firstSkip
+			? {
+					skippedImages: { path: firstSkip.path, format: firstSkip.format, count: skipped.length }
+				}
+			: {}),
+		...(embeds ? { embeds } : {}),
+		...(tooLong ? { tooLong } : {})
+	};
+	const note = (payload: Record<string, unknown>) => JSON.stringify({ ...payload, ...suffixes });
 
-	if (finalStatus === 'finished') {
-		return stringifyWithSuffixes(
-			{ v: 1, kind: 'finished', ...totals },
-			lossyPayload,
-			skippedPayload
-		);
+	if (finalStatus === 'finished') return note({ v: 1, kind: 'finished', ...totals });
+	if (switchedOff && finalStatus === 'stopped_at_ceiling') {
+		return note({ v: 1, kind: 'generation_off', ...totals });
 	}
 
 	const unfinished = outcomes.filter(
@@ -573,25 +577,17 @@ function buildOutcomeNote(
 		// Every branch that sets finalStatus to something other than 'finished' also
 		// puts at least one entry into unfinished or neverStarted, so this is not
 		// reachable - kept honest rather than silent if that ever stops being true.
-		return stringifyWithSuffixes(
-			{ v: 1, kind: 'stopped_no_offender', ...totals },
-			lossyPayload,
-			skippedPayload
-		);
+		return note({ v: 1, kind: 'stopped_no_offender', ...totals });
 	}
-	return stringifyWithSuffixes(
-		{
-			v: 1,
-			kind: 'offender',
-			offender: {
-				path: first.path,
-				othersCount: rest.length,
-				...classifyOffenderDetail(first.detail)
-			}
-		},
-		lossyPayload,
-		skippedPayload
-	);
+	return note({
+		v: 1,
+		kind: 'offender',
+		offender: {
+			path: first.path,
+			othersCount: rest.length,
+			...classifyOffenderDetail(first.detail)
+		}
+	});
 }
 
 export interface RunImportJobResult {
@@ -618,13 +614,15 @@ export class ImportJobRunner {
 		const jobRow = await getImportJob(db, params.dbJobId);
 		const checkpoint = readCheckpoint(jobRow.checkpoint);
 		const reading = params.reading ?? 'model';
-		checkpoint.reading = reading;
 
 		const outcomes: DocumentOutcome[] = [];
 		// Documents an earlier run of this job finished with: this run has no outcome for them.
 		let settledBefore = 0;
 		const documentsToRun: JobDocument[] = [];
 		const contentHashByDocument = new Map<string, string>();
+		// Files a parser read and that have not changed since: a model may find more in them, but
+		// what they say about an entry they already made is left alone (SPEC §6.4).
+		const unchangedSinceParsed = new Set<string>();
 		for (const doc of params.documents) {
 			const recorded = checkpoint.documents[doc.id]?.status;
 			if (recorded === 'finished' || recorded === 'skipped_unchanged') {
@@ -660,6 +658,9 @@ export class ImportJobRunner {
 				// job's real spend by the documents that did cost something (issue #620).
 				checkpoint.documents[doc.id] = { status: 'skipped_unchanged' };
 				continue;
+			}
+			if (existing?.contentHash === `${PARSED_HASH_PREFIX}${fileHash}`) {
+				unchangedSinceParsed.add(doc.id);
 			}
 			documentsToRun.push(doc);
 		}
@@ -713,6 +714,7 @@ export class ImportJobRunner {
 		const partialLossByDocument = new Map<string, number>();
 		const skippedImagesByDocument = new Map<string, { path: string; format: string }[]>();
 		const lastModelCallIdByDocument = new Map<string, string>();
+		const leftOut: LeftOut[] = [];
 		let proposalsEmitted = 0;
 		let sawStoppedAtCeiling = false;
 		let sawCancelled = false;
@@ -739,6 +741,8 @@ export class ImportJobRunner {
 					partialLossByDocument,
 					skippedImagesByDocument,
 					lastModelCallIdByDocument,
+					unchangedSinceParsed,
+					leftOut,
 					onDocumentSettled: (outcome) => {
 						outcomes.push(outcome);
 						proposalsEmitted += outcome.proposalsCreated;
@@ -774,13 +778,16 @@ export class ImportJobRunner {
 			documents: settledBefore + outcomes.length,
 			proposals: jobRow.proposalsEmitted + proposalsEmitted
 		};
-		const generationNote: OutcomeNotePayload = { v: 1, kind: 'generation_off', ...totals };
 		const settled = await settleImportJob(db, params.dbJobId, {
 			status: finalStatus,
-			outcomeNote:
-				switchedOff && finalStatus === 'stopped_at_ceiling'
-					? JSON.stringify(generationNote)
-					: buildOutcomeNote(documentsToRun, outcomes, totals, finalStatus),
+			outcomeNote: buildOutcomeNote(
+				documentsToRun,
+				outcomes,
+				totals,
+				finalStatus,
+				leftOut,
+				switchedOff
+			),
 			// A resumed run adds to what the earlier one left (the row is 0 on a first run).
 			proposalsEmitted: jobRow.proposalsEmitted + proposalsEmitted
 		});
@@ -839,6 +846,8 @@ interface HandleEventContext {
 	 * (a document can lose calls in more than one step) and read once, at the terminal
 	 * `progress` event, onto that document's `DocumentOutcome.lostToolCallCount`. */
 	partialLossByDocument: Map<string, number>;
+	unchangedSinceParsed: Set<string>;
+	leftOut: LeftOut[];
 	/** issue #623: images this document's run refused on format grounds, keyed by
 	 * documentId, in the order they were skipped - accumulated across every
 	 * `image_skipped` event and read once, at the terminal `progress` event, onto that
@@ -914,6 +923,11 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 		return;
 	}
 
+	if (event.type === 'left_out') {
+		ctx.leftOut.push({ reason: event.reason, path: event.path });
+		return;
+	}
+
 	if (event.type === 'image_skipped') {
 		const skipped = ctx.skippedImagesByDocument.get(event.documentId) ?? [];
 		skipped.push({ path: event.path, format: event.format });
@@ -934,7 +948,8 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 			event.documentId,
 			buffer,
 			ctx.contentHashByDocument.get(event.documentId) ?? '',
-			event.status
+			event.status,
+			ctx.unchangedSinceParsed.has(event.documentId)
 		);
 		proposalsCreated = materialized.proposalsCreated;
 		relationDrops = materialized.relationDrops;
@@ -1408,7 +1423,10 @@ async function materializeDocumentProposals(
 	 * asserting it had nothing more to say; `'stopped_at_ceiling'` is the other status
 	 * that reaches here, and a document cut off mid-run must never earn the source ref
 	 * `declinedDocumentEarnsSourceRef` writes. */
-	documentStatus: DocumentStatus
+	documentStatus: DocumentStatus,
+	/** A file a parser read before and that has not changed: what it says about an entry is
+	 * left alone. */
+	unchangedSinceParsed: boolean
 ): Promise<MaterializeResult> {
 	const { db } = params;
 	const locale: Locale = params.locale ?? 'en';
@@ -1595,6 +1613,12 @@ async function materializeDocumentProposals(
 			// support ("warden of the marsh road east of Cairnmouth") still points at the
 			// right entity. What is dropped is the entity-content proposal, not the sighting.
 			localIdToEntityId.set(localId, decision.candidateId);
+			// The parser already proposed this file's whole text and name; reading it again with a
+			// model proposes nothing over either (SPEC §6.4: unchanged at the source).
+			if (unchangedSinceParsed && decision.outcome === 'exact') {
+				declined.ontoEntityIds.add(decision.candidateId);
+				continue;
+			}
 			if (
 				isBareMention({
 					name: payload.name,

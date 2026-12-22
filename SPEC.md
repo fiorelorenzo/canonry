@@ -183,7 +183,9 @@ source and a status.
   `derived`), `status`, `author_kind`, an evidence span (`source_revision_id`, `span_start`,
   `span_end`) and the `proposal_id` that wrote it. A `proposal` is an AI proposal the GM accepted
   outside an import, an `import` one an import job made; `gm` is always `human` and those two
-  always `ai_accepted`. Two sources for one edge are two active claims, one per `source_kind`;
+  always `ai_accepted`. An import a parser read, with generation off, is the GM's own text: what
+  is accepted from it is a `human` revision, and its relations are `gm` claims that keep their
+  `proposal_id` (LOR-1691). Two sources for one edge are two active claims, one per `source_kind`;
   the same source twice is refused. What a claim must satisfy is its predicate's: the subject's
   kind in the domain, an entry object's kind in the range, a value of the value type, an object
   of the kind the predicate takes, and both entries in the claim's universe. The database refuses
@@ -216,7 +218,7 @@ built on one quotes its sentence and offers "the reading is wrong". **Built (LOR
 reads its new sentences on the cheap model, at no credits. Code, not the model, locates each
 quoted sentence, resolves names against entries and their aliases, and files a `draft_entity`
 proposal for a name nothing goes by. Only sentences the GM wrote are read: one an accepted
-proposal or an import brought in waits until the GM edits it. An untouched sentence keeps
+proposal or an import brought in, a parser's import included, waits until the GM edits it. An untouched sentence keeps
 its claims, a removed one takes them with it, and an edited one keeps them as they were until
 it is read. With generation off no model is called. A claim nobody but a reading made is
 marked as read where it is shown. Marking unread entries and the chips are _planned_.

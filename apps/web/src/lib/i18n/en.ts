@@ -1452,6 +1452,14 @@ export const en: Messages = {
 				`Nothing changed: all ${documents} document${documents === 1 ? '' : 's'} matched what was already imported.`,
 			stoppedNoOffender: (documents, proposals) =>
 				`Stopped before finishing: ${documents} document${documents === 1 ? '' : 's'} settled, ${proposals} proposal${proposals === 1 ? '' : 's'} emitted`,
+			embeds: (path, count) =>
+				count === 1
+					? `1 embedded file was left out, since a parser reads no pictures or sound: ${path}`
+					: `${count} embedded files were left out, since a parser reads no pictures or sound, ${path} among them`,
+			tooLong: (path, count) =>
+				count === 1
+					? `${path} was not proposed: its text is too long for the editor to save`
+					: `${count} texts were not proposed, too long for the editor to save, ${path} among them`,
 			generationOff: (documents, proposals) =>
 				`Generation was switched off, so nothing more was read: ${documents} document${documents === 1 ? '' : 's'} done, ${proposals} proposal${proposals === 1 ? '' : 's'} emitted`,
 			offenderReason: {
@@ -1524,7 +1532,7 @@ export const en: Messages = {
 				'This deployment has no live model configured, so only Obsidian, Kanka and generic-text exports can actually run right now (detection still works for everything).',
 			turnOn: 'Turn generation on',
 			rulesOnly:
-				'Generation is switched off for this world, so a parser reads the files without a model. Each note or record becomes one proposal with its text as written, [[links]] included. Relations are proposed only where a Kanka file lists them between its own records. Note properties, images and the links of web pages are not read.',
+				'Generation is switched off for this world, so a parser reads the files without a model. Each note or record becomes one proposal with its text as written, [[links]] included. Relations are proposed only where a Kanka file lists them between its own records. Note properties, embedded files and the links of web pages are not read. Obsidian comments become notes only you see.',
 			uploadButton: 'Upload',
 			uploading: 'Uploading…',
 			confirm: {

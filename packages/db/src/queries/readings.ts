@@ -119,7 +119,9 @@ export interface ReadingTarget {
 	read: { sentences: string[]; unresolved: UnresolvedName[]; version: number } | null;
 }
 
-/** The readable sentences of `body` that the GM wrote (`gmSentences`). */
+/** The readable sentences of `body` that the GM wrote (`gmSentences`). A revision an accepted
+ * proposal wrote is not the GM's for this, whoever it says wrote it: what a parser read from
+ * their notes is stored as theirs (B199) and still waits until they edit it (B133). */
 async function ownSentences(
 	db: Db,
 	universeId: string,
@@ -129,13 +131,22 @@ async function ownSentences(
 ): Promise<SentenceSpan[]> {
 	const spans = readableSentences(body);
 	const authors = await db
-		.selectDistinct({ authorKind: revision.authorKind })
+		.selectDistinct({
+			authorKind: revision.authorKind,
+			proposed: sql<boolean>`${revision.proposalId} is not null`
+		})
 		.from(revision)
 		.where(eq(revision.entityId, entityId));
-	if (authors.every((row) => row.authorKind === 'human')) return spans;
+	if (authors.every((row) => row.authorKind === 'human' && !row.proposed)) return spans;
 
 	const history = await db
-		.select({ id: revision.id, body: revision.body, authorKind: revision.authorKind })
+		.select({
+			id: revision.id,
+			body: revision.body,
+			authorKind: sql<
+				'human' | 'ai_accepted'
+			>`case when ${revision.proposalId} is null then ${revision.authorKind}::text else 'ai_accepted' end`
+		})
 		.from(revision)
 		.where(eq(revision.entityId, entityId))
 		.orderBy(asc(revision.createdAt));

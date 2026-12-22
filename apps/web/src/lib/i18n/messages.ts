@@ -1703,6 +1703,8 @@ export interface Messages {
 			unchanged: (documents: number) => string;
 			stoppedNoOffender: (documents: number, proposals: number) => string;
 			generationOff: (documents: number, proposals: number) => string;
+			embeds: (path: string, count: number) => string;
+			tooLong: (path: string, count: number) => string;
 			offenderReason: Record<
 				Exclude<OutcomeNoteOffenderReason, 'model_call_failed' | 'loop_guard' | 'other'>,
 				string

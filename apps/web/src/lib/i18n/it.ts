@@ -1507,6 +1507,14 @@ export const it: Messages = {
 					: `Nulla di cambiato: tutti i ${documents} documenti corrispondono a ciò che era già stato importato.`,
 			stoppedNoOffender: (documents, proposals) =>
 				`Interrotto prima della fine: ${documents} ${documents === 1 ? 'documento concluso' : 'documenti conclusi'}, ${proposals} ${proposals === 1 ? 'proposta generata' : 'proposte generate'}`,
+			embeds: (path, count) =>
+				count === 1
+					? `1 file incorporato è stato lasciato fuori, perché un parser non legge immagini né suoni: ${path}`
+					: `${count} file incorporati sono stati lasciati fuori, perché un parser non legge immagini né suoni, tra cui ${path}`,
+			tooLong: (path, count) =>
+				count === 1
+					? `${path} non è stato proposto: il testo è troppo lungo perché l’editor possa salvarlo`
+					: `${count} testi non sono stati proposti, troppo lunghi perché l’editor possa salvarli, tra cui ${path}`,
 			generationOff: (documents, proposals) =>
 				`La generazione è stata disattivata, quindi non è stato letto altro: ${documents} ${documents === 1 ? 'documento concluso' : 'documenti conclusi'}, ${proposals} ${proposals === 1 ? 'proposta generata' : 'proposte generate'}`,
 			offenderReason: {
@@ -1580,7 +1588,7 @@ export const it: Messages = {
 				'Questa installazione non ha un modello live configurato, quindi in questo momento possono davvero partire solo gli import da Obsidian, Kanka e testo generico (il rilevamento funziona comunque per tutto).',
 			turnOn: 'Riattiva la generazione',
 			rulesOnly:
-				'La generazione è spenta per questo mondo, quindi i file li legge un parser, senza modello. Ogni nota o scheda diventa una proposta con il testo com’è scritto, [[collegamenti]] compresi. Le relazioni sono proposte solo dove un file Kanka le elenca tra le sue schede. Le proprietà delle note, le immagini e i link delle pagine web non vengono letti.',
+				'La generazione è spenta per questo mondo, quindi i file li legge un parser, senza modello. Ogni nota o scheda diventa una proposta con il testo com’è scritto, [[collegamenti]] compresi. Le relazioni sono proposte solo dove un file Kanka le elenca tra le sue schede. Le proprietà delle note, i file incorporati e i link delle pagine web non vengono letti. I commenti di Obsidian diventano note che vedi solo tu.',
 			uploadButton: 'Carica',
 			uploading: 'Caricamento…',
 			confirm: {

@@ -11,11 +11,14 @@ import {
 	importJob,
 	modelCall,
 	PARSED_IMPORT_MODEL_ID,
+	proposalPlan,
 	universe,
 	user
 } from '@canonry/db/schema';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, assert, beforeAll, describe, expect, it, vi } from 'vitest';
 import { previewAgain, previewUpload, startImport } from './import-flow.ts';
+import { parseOutcomeNote } from '@canonry/import/outcome-note';
+import { stripSecretsForPlayers } from '@canonry/lang';
 import { load } from '../../routes/onboarding/import/[job]/+page.server.ts';
 import { proposalsForImportJob } from './onboarding.ts';
 import type * as RuntimeEnv from './runtime-env.ts';
@@ -147,7 +150,7 @@ describe('an import into a world with generation off', () => {
 		await vi.waitFor(
 			async () => {
 				const [job] = await db.select().from(importJob).where(eq(importJob.id, started.jobId));
-				expect(job).toMatchObject({ status: 'finished', checkpoint: { reading: 'rules' } });
+				expect(job).toMatchObject({ status: 'finished' });
 			},
 			{ timeout: 20_000, interval: 100 }
 		);
@@ -166,7 +169,7 @@ describe('an import into a world with generation off', () => {
 				modelId: PARSED_IMPORT_MODEL_ID,
 				patch: {
 					name: 'Tam',
-					body: 'Keeps the toll at [[Cairnmouth|the port]].\n\n## Debts\n\n- owes [[The Ashen Ledger]]'
+					body: 'Keeps the toll at the port.\n:::gmnote\nthe port: [[Cairnmouth]]\n:::\n\n## Debts\n\n- owes [[The Ashen Ledger]]'
 				}
 			}
 		]);
@@ -199,5 +202,68 @@ describe('an import into a world with generation off', () => {
 		expect(proposals).toMatchObject([
 			{ patch: { body: 'Bess Quill copies ledgers.\n\nShe never signs them.' } }
 		]);
+	}, 30_000);
+
+	const jobOf = async (planId: string) => {
+		const [row] = await db
+			.select({ outcomeNote: importJob.outcomeNote })
+			.from(importJob)
+			.innerJoin(proposalPlan, eq(proposalPlan.importJobId, importJob.id))
+			.where(eq(proposalPlan.id, planId));
+		return parseOutcomeNote(row!.outcomeNote);
+	};
+
+	it('names an entry by the heading that opens the note, and otherwise by the file', async () => {
+		const note = 'Known as the warden.\n\n## Description\n\nTall, and quiet.';
+		const proposals = await readWithParser('Harrow Blackfen.md', `${note}\n`);
+
+		expect(proposals).toMatchObject([{ patch: { name: 'Harrow Blackfen', body: note } }]);
+	}, 30_000);
+
+	it('hides Obsidian comments and never shows a link’s real name where the note showed another', async () => {
+		const proposals = await readWithParser(
+			'Gate.md',
+			'# Gate\n\nThe [[Lord Vex|masked stranger]] waits. %% he is Vex %%\n\n![[portrait.png]]\n\n%%\nplot: Vex dies\n%%\n'
+		);
+		const { patch, planId } = proposals[0]!;
+		assert(typeof patch === 'object' && patch !== null && 'body' in patch);
+		const { body } = patch;
+		assert(typeof body === 'string');
+
+		const players = stripSecretsForPlayers(body);
+		expect(players).toContain('The masked stranger waits.');
+		expect(players).not.toMatch(/Vex|portrait|%%/);
+		expect(body).toContain('[[Lord Vex]]');
+		expect(body).toContain('he is Vex');
+		expect(body).toContain('plot: Vex dies');
+		expect(body).not.toContain('portrait');
+		expect(await jobOf(planId!)).toMatchObject({
+			embeds: { path: 'portrait.png', count: 1 }
+		});
+	}, 30_000);
+
+	it('refuses a note the editor could not save, and says which', async () => {
+		const long = `# Tome\n\n${'Long. '.repeat(100_000)}\n`;
+		const uploaded = await previewUpload(form({ file: new File([long], 'tome.md') }), importer());
+		if (!uploaded.ok) throw new Error(uploaded.error);
+		const started = await startImport(
+			fields(uploaded.preview.tempId, uploaded.preview.playbookId),
+			{
+				...importer(),
+				target: async () => ({ universeId })
+			}
+		);
+		if (!started.ok) throw new Error(started.error);
+
+		await vi.waitFor(
+			async () => {
+				const [job] = await db.select().from(importJob).where(eq(importJob.id, started.jobId));
+				expect(job).toMatchObject({ status: 'finished', proposalsEmitted: 0 });
+				expect(parseOutcomeNote(job!.outcomeNote)).toMatchObject({
+					tooLong: { path: 'tome.md', count: 1 }
+				});
+			},
+			{ timeout: 20_000, interval: 100 }
+		);
 	}, 30_000);
 });
