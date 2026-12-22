@@ -176,8 +176,25 @@ describe('what the GM paused on (LOR-1317)', () => {
 			'Old news.\n\nWe met Borin at Il Ratto Dorato. Aldric Vane was there.\n\nLater, nothing.';
 		expect(paused(source, source.indexOf('was there'))).toEqual({
 			text: 'We met Borin at Il Ratto Dorato. Aldric Vane was there.',
+			open: 'We met Borin at Il Ratto Dorato. Aldric Vane was there.',
 			names: [{ name: 'Borin', sentence: 'We met Borin at Il Ratto Dorato.' }],
 			entries: ['the-gilded-rat', 'aldric-vane']
+		});
+	});
+
+	// What a model is sent, and what a name may be made from, is judged on the whole text: a
+	// paragraph cut out of a hidden block shows no fence of its own (guardrail 6).
+	it('keeps what a hidden block holds out of what is sent and offered', () => {
+		const inside = 'Open.\n\n:::secret\nFirst.\n\nWe met Borin with Aldric Vane.\n:::';
+		expect(paused(inside, inside.indexOf('Borin'))).toMatchObject({
+			open: '',
+			names: [],
+			entries: ['aldric-vane']
+		});
+		const partly = 'We met Corvin at the gate.\n:::gmnote\nWe met Borin too.\n:::';
+		expect(paused(partly, 3)).toMatchObject({
+			open: 'We met Corvin at the gate.',
+			names: [{ name: 'Corvin', sentence: 'We met Corvin at the gate.' }]
 		});
 	});
 

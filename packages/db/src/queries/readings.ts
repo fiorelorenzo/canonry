@@ -1121,8 +1121,9 @@ async function fileDrafts(
 
 /**
  * LOR-1257: the draft for one name the GM confirmed in a chip, for the caller to accept with that
- * same click: the one a reading already asked about, with the kind picked, or a new one with the
- * sentence the name is in. Nothing is made until it is accepted.
+ * same click. It holds what the chip showed and nothing else: a draft a reading already filed for
+ * the name (from another entry's sentence) is rewritten whole, and becomes the GM's. Nothing is
+ * made until it is accepted.
  */
 export async function draftNamedEntry(
 	db: Db,
@@ -1141,21 +1142,6 @@ export async function draftNamedEntry(
 	const { universeId, name, kind } = input;
 	return db.transaction(async (tx) => {
 		await lockDerivation(tx, universeId);
-		const asked = and(
-			eq(proposal.universeId, universeId),
-			eq(proposal.kind, 'draft_entity'),
-			eq(proposal.trigger, 'save'),
-			isNull(proposal.planId),
-			eq(proposal.outcome, 'pending'),
-			sql`lower(${proposal.patch} ->> 'name') = lower(${name})`
-		);
-		const [pending] = await tx
-			.update(proposal)
-			.set({ patch: sql`jsonb_set(${proposal.patch}, '{type}', to_jsonb(${kind}::text))` })
-			.where(asked)
-			.returning({ id: proposal.id });
-		if (pending) return pending.id;
-
 		const root = slugifyEntityName(name);
 		const held = await tx
 			.select({ slug: entity.slug })
@@ -1164,26 +1150,43 @@ export async function draftNamedEntry(
 		const slugs = new Set(held.map((row) => row.slug));
 		let slug = root;
 		for (let n = 2; slugs.has(slug); n++) slug = `${root}-${n}`;
+		const shown = {
+			origin: 'gm' as const,
+			authorKind: 'human' as const,
+			patch: { type: kind, name, slug, aliases: [], body: input.sentence },
+			rationale: input.rationale,
+			evidence: [
+				{
+					kind: 'entry_quote',
+					entityId: input.entityId,
+					entityName: input.entityName,
+					quote: input.sentence
+				}
+			],
+			locale: input.locale,
+			provider: null,
+			modelId: null
+		};
+
+		const [pending] = await tx
+			.update(proposal)
+			.set(shown)
+			.where(
+				and(
+					eq(proposal.universeId, universeId),
+					eq(proposal.kind, 'draft_entity'),
+					eq(proposal.trigger, 'save'),
+					isNull(proposal.planId),
+					eq(proposal.outcome, 'pending'),
+					sql`lower(${proposal.patch} ->> 'name') = lower(${name})`
+				)
+			)
+			.returning({ id: proposal.id });
+		if (pending) return pending.id;
+
 		const [row] = await tx
 			.insert(proposal)
-			.values({
-				universeId,
-				trigger: 'save',
-				kind: 'draft_entity',
-				origin: 'gm',
-				authorKind: 'human',
-				patch: { type: kind, name, slug, aliases: [], body: input.sentence },
-				rationale: input.rationale,
-				evidence: [
-					{
-						kind: 'entry_quote',
-						entityId: input.entityId,
-						entityName: input.entityName,
-						quote: input.sentence
-					}
-				],
-				locale: input.locale
-			})
+			.values({ universeId, trigger: 'save', kind: 'draft_entity', ...shown })
 			.returning({ id: proposal.id });
 		return row!.id;
 	});

@@ -44,7 +44,8 @@ import {
 	sentenceSpans,
 	stripMentionSyntax,
 	type Locale,
-	type SentenceSpan
+	type SentenceSpan,
+	stripSecretsForPlayers
 } from '@canonry/lang';
 import { generateObject } from 'ai';
 import { z } from 'zod';
@@ -111,7 +112,7 @@ export interface ParagraphReading {
 export async function readParagraph(
 	input: ReadEntryInput & { paragraph: string; signal: AbortSignal }
 ): Promise<ParagraphReading | null> {
-	const { db, paragraph } = input;
+	const { db } = input;
 	const saved = await readingSubject(db, input.entityId);
 	if (!saved || saved.universeId !== input.universeId) return null;
 	try {
@@ -120,6 +121,8 @@ export async function readParagraph(
 		if (err instanceof AiDisabledError) return null;
 		throw err;
 	}
+	// A hidden block is never sent from a pause, neither to be read nor as context.
+	const paragraph = stripSecretsForPlayers(input.paragraph);
 	const sentences = readableSentences(paragraph);
 	if (sentences.length === 0) return null;
 	const target = { ...saved, body: paragraph };

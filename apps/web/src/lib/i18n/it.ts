@@ -1292,6 +1292,7 @@ export const it: Messages = {
 			quoted: 'Dove il canone lo dice',
 			unquoted: 'Registrato senza una frase.',
 			wouldRead: 'Salvando verrebbe letto',
+			announce: (names) => `Accanto al testo: ${names}`,
 			failed: 'Non ha funzionato. Riprova.'
 		},
 		editor: {

@@ -174,8 +174,11 @@ describe('one click on a new name', () => {
 		});
 	});
 
-	it('answers the question a reading already asked, with the kind picked', async () => {
+	// The chip shows the sentence of the entry being written, so that is all the click may accept,
+	// whatever a reading of another entry had drafted for the name.
+	it('takes over a reading’s draft of another entry with exactly what the chip showed', async () => {
 		const { universe, entry } = await world();
+		const other = await entry('Cellar');
 		const gate = await entry('Gate');
 		const [asked] = await db
 			.insert(proposal)
@@ -183,15 +186,40 @@ describe('one click on a new name', () => {
 				universeId: universe.id,
 				trigger: 'save',
 				kind: 'draft_entity',
-				patch: { type: 'place', name: 'Borin', slug: 'borin', aliases: [], body: 'Borin.' },
-				rationale: 'r',
-				evidence: [{ entityId: gate.id, quote: 'Borin.' }]
+				patch: {
+					type: 'place',
+					name: 'Borin',
+					slug: 'borin',
+					aliases: [],
+					body: ':::secret\nBorin poisoned the well.\n:::'
+				},
+				rationale: 'Read in "Cellar".',
+				evidence: [
+					{ kind: 'entry_quote', entityId: other.id, entityName: 'Cellar', quote: 'Borin…' }
+				],
+				locale: 'en',
+				provider: 'test',
+				modelId: 'test/model'
 			})
 			.returning();
 
 		expect(await confirm(universe.id, gate, 'borin')).toBe(asked!.id);
 		const [row] = await db.select().from(proposal).where(eq(proposal.id, asked!.id));
-		expect(row!.patch).toMatchObject({ type: 'character', name: 'Borin' });
+		expect(row).toMatchObject({
+			patch: { type: 'character', name: 'borin', body: 'We met borin at the gate.' },
+			evidence: [{ entityId: gate.id, entityName: 'Gate', quote: 'We met borin at the gate.' }],
+			rationale: 'Named in Gate.',
+			origin: 'gm',
+			authorKind: 'human',
+			provider: null,
+			modelId: null
+		});
+
+		await acceptProposal(db, { proposalId: asked!.id, decidedBy: universe.ownerUserId });
+		const [made] = await db.select().from(entity).where(eq(entity.name, 'borin'));
+		expect(made!.body).toBe('We met borin at the gate.');
+		const [written] = await db.select().from(revision).where(eq(revision.entityId, made!.id));
+		expect(written!.authorKind).toBe('human');
 	});
 
 	it('does not offer again a name the GM said no to', async () => {

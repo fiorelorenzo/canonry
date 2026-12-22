@@ -2,7 +2,7 @@
  * LOR-1317: what the margin says about the paragraph the GM paused on. Answered in lines of JSON
  * as each part is ready: first what needs no model (the entries it names that the rules hold to
  * be over, and the new names the GM has already said no to), then, only with `LIVE_CHIPS` set and
- * generation on, what the cheap model would read in it. Writes nothing; a part that fails is left
+ * generation on, what the cheap model would read in it, at most so often per GM. Writes nothing; a part that fails is left
  * out, and leaving the request cancels the call.
  */
 import { error } from '@sveltejs/kit';
@@ -14,6 +14,7 @@ import { stripMentionSyntax } from '#lib/markdown.ts';
 import { db } from '#lib/server/db.ts';
 import { identityGateway, modelFactory } from '#lib/server/copilot.ts';
 import { env } from '#lib/server/runtime-env.ts';
+import { admitPauseReading } from '#lib/server/pause-limit.ts';
 import { messages } from '#lib/i18n/index.ts';
 import { PARAGRAPH_LIMIT, pauseRequest, type PauseLine } from '#lib/pause.ts';
 import type { RequestHandler } from './$types';
@@ -62,7 +63,12 @@ export const POST: RequestHandler = async ({ params, locals, request }) => {
 					})),
 					rejected: await rejectedNames(conn, world.id, asked.names)
 				});
-				if (env.LIVE_CHIPS === '1' && world.aiEnabled) {
+				if (
+					env.LIVE_CHIPS === '1' &&
+					world.aiEnabled &&
+					asked.paragraph.trim() &&
+					admitPauseReading(userId)
+				) {
 					const reading = await readParagraph({
 						db: conn,
 						userId,

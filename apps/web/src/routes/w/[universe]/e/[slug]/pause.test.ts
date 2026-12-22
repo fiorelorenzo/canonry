@@ -26,7 +26,7 @@ import { POST as pause } from './pause/+server.js';
 import { POST as create } from './pause/entry/+server.js';
 
 const env = vi.hoisted(() => ({ LIVE_CHIPS: undefined as string | undefined }));
-const model = vi.hoisted(() => ({ calls: 0 }));
+const model = vi.hoisted(() => ({ calls: 0, prompt: '' }));
 
 vi.mock('#lib/server/runtime-env.ts', async (actual) => {
 	const real = await actual<typeof RuntimeEnv>();
@@ -40,8 +40,9 @@ vi.mock('#lib/server/copilot.ts', async (original) => ({
 	...(await original<typeof CopilotServer>()),
 	modelFactory: () =>
 		new MockLanguageModelV4({
-			doGenerate: async () => {
+			doGenerate: async (options) => {
 				model.calls += 1;
+				model.prompt = JSON.stringify(options.prompt);
 				return {
 					content: [
 						{
@@ -138,10 +139,10 @@ describe('the paragraph the GM paused on', () => {
 		} as unknown as T;
 	}
 
-	async function paused(): Promise<PauseLine[]> {
+	async function paused(sent = paragraph): Promise<PauseLine[]> {
 		const response = await pause(
 			event<Parameters<typeof pause>[0]>({
-				paragraph,
+				paragraph: sent,
 				entries: ['aldric'],
 				names: ['Borin', 'Corvin']
 			})
@@ -199,6 +200,38 @@ describe('the paragraph the GM paused on', () => {
 			await db.delete(operationPrice).where(eq(operationPrice.operation, 'reading.pause'));
 			clearPriceCache();
 		}
+	});
+
+	async function priced<T>(run: () => Promise<T>): Promise<T> {
+		await db
+			.insert(operationPrice)
+			.values({ operation: 'reading.pause', label: 'test', credits: 0, kind: 'reading' });
+		clearPriceCache();
+		try {
+			return await run();
+		} finally {
+			await db.delete(operationPrice).where(eq(operationPrice.operation, 'reading.pause'));
+			clearPriceCache();
+		}
+	}
+
+	it('never gives the model what a hidden block holds', async () => {
+		env.LIVE_CHIPS = '1';
+		await priced(() => paused(`We met Borin.\n:::secret\nThe well is poisoned.\n:::`));
+		expect(model.prompt).toContain('We met Borin.');
+		expect(model.prompt).not.toContain('poisoned');
+	});
+
+	it('stops asking the model for a GM who pauses too often, and keeps the rest', async () => {
+		env.LIVE_CHIPS = '1';
+		model.calls = 0;
+		const last = await priced(async () => {
+			for (let i = 0; i < 12; i += 1) await paused();
+			return paused();
+		});
+		expect(model.calls).toBeGreaterThan(0);
+		expect(model.calls).toBeLessThanOrEqual(10);
+		expect(last).toEqual([rules]);
 	});
 
 	it('leaves the model out of a world with generation off', async () => {

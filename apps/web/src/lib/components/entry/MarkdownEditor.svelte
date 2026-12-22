@@ -262,15 +262,44 @@
 		settle(area);
 	}
 
-	/** LOR-1257: the link to the entry just made from a name, where it stands in the text. */
-	export function linkName(name: string, sentence: string): void {
+	/** LOR-1257: the link to the entry just made from a name, where it stands in the text.
+	 * Answers whether one was made. */
+	export function linkName(name: string, sentence: string): boolean {
+		const area = textareaEl;
+		if (!area) return false;
+		moveOffsets(area.value);
+		const start = linkableAt(area.value, name, sentence);
+		if (start === null) return false;
+		area.focus({ preventScroll: true });
+		link(area, start, name, area.selectionStart);
+		settle(area);
+		return area.value.startsWith(`[[${name}]]`, start);
+	}
+
+	/** Takes back the links the editor made to `name`, when the entry made from it is undone. */
+	export function unlinkName(name: string): void {
 		const area = textareaEl;
 		if (!area) return;
 		moveOffsets(area.value);
-		const start = linkableAt(area.value, name, sentence);
-		if (start === null) return;
+		let caret = area.selectionStart;
+		const linked = made
+			.filter((l) => l.words === name && area.value.startsWith(`[[${name}]]`, l.start))
+			.sort((a, b) => b.start - a.start);
+		if (linked.length === 0) return;
 		area.focus({ preventScroll: true });
-		link(area, start, name, area.selectionStart);
+		for (const { start } of linked) {
+			writingLink = true;
+			area.setSelectionRange(start, start + name.length + 4);
+			const done = document.execCommand('insertText', false, name);
+			writingLink = false;
+			if (!done) continue;
+			made = made.flatMap((l) =>
+				l.start === start ? [] : [l.start > start ? { ...l, start: l.start - 4 } : l]
+			);
+			refused = refused.map((at) => (at > start ? at - 4 : at));
+			if (caret > start) caret = Math.max(start, caret - 4);
+		}
+		area.setSelectionRange(caret, caret);
 		settle(area);
 	}
 

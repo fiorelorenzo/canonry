@@ -369,18 +369,28 @@ export function pausedAt(
 	const { start, end } = paragraphAt(source, caret);
 	const text = source.slice(start, end);
 	if (!text.trim() || text.length > PARAGRAPH_LIMIT) return null;
-	const sentences = sentenceSpans(text);
+	// Judged on the whole text: a paragraph cut out of a hidden block shows no fence of its own.
+	const open = splitSecretBlocks(source)
+		.filter((segment) => segment.kind === 'body')
+		.map((segment) =>
+			source.slice(Math.max(segment.start, start), Math.max(start, Math.min(segment.end, end)))
+		)
+		.filter((part) => part.trim())
+		.join('\n');
+	const sentences = sentenceSpans(source).filter(
+		(span) => span.block === 'body' && span.start >= start && span.end <= end
+	);
 	const names = new Map<string, string>();
 	for (const mark of marks) {
 		if (mark.kind !== 'unknown' || mark.start < start || mark.end > end) continue;
 		const name = source.slice(mark.start, mark.end);
 		if (names.has(name)) continue;
-		const at = mark.start - start;
-		const sentence = sentences.find((span) => at >= span.start && at < span.end);
+		const sentence = sentences.find((span) => mark.start >= span.start && mark.start < span.end);
 		if (sentence?.text.includes(name)) names.set(name, sentence.text);
 	}
 	return {
 		text,
+		open,
 		names: [...names].map(([name, sentence]) => ({ name, sentence })),
 		entries: namedIn(text, index)
 	};

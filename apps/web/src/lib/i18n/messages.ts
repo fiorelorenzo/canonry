@@ -1408,6 +1408,7 @@ export interface Messages {
 			quoted: string;
 			unquoted: string;
 			wouldRead: string;
+			announce: (names: string) => string;
 			failed: string;
 		};
 		editor: {

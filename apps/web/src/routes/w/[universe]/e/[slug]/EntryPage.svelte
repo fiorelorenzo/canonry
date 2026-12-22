@@ -581,7 +581,9 @@
 						entries={data.mentionTargets}
 						asked={review?.newNames.map((name) => name.name) ?? []}
 						locale={data.locale}
-						onLink={(name, sentence) => editor?.linkName(name, sentence)}
+						onLink={(name, sentence) => editor?.linkName(name, sentence) ?? false}
+						onUnlink={(name) => editor?.unlinkName(name)}
+						onFocusText={() => editor?.focus()}
 					/>
 				{/if}
 

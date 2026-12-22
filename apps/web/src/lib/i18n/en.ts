@@ -1269,6 +1269,7 @@ export const en: Messages = {
 			quoted: 'Where the canon says so',
 			unquoted: 'Recorded without a sentence.',
 			wouldRead: 'Saving would read this',
+			announce: (names) => `Beside the text: ${names}`,
 			failed: 'That did not work. Try again.'
 		},
 		editor: {
