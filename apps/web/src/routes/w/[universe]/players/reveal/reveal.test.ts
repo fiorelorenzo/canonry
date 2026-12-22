@@ -156,7 +156,10 @@ describe('/w/[universe]/players/reveal/[slug] (LOR-1601)', { timeout: 30_000 }, 
 			const response = await POST(
 				event<Parameters<typeof POST>[0]>(
 					userId,
-					new Request('http://test.invalid', { method: 'POST', body: JSON.stringify(choice) })
+					new Request('http://test.invalid', {
+						method: 'POST',
+						body: JSON.stringify({ headings: [], ...choice })
+					})
 				)
 			);
 			return (await response.json()) as RevealPreview;

@@ -27,8 +27,9 @@ const PROPOSAL_REJECT_REASON_LABELS_IT: Record<string, string> = {
 const RELATION_TYPE_CATALOGUE_IT = RELATION_TYPE_CATALOGUE.it;
 
 /** "2 frasi, 1 legame", leaving out what there is none of. */
-function revealedThings(sentences: number, links: number, facts: number): string {
+function revealedThings(sentences: number, links: number, facts: number, headings: number): string {
 	return [
+		headings && `${headings} ${headings === 1 ? 'titolo' : 'titoli'}`,
 		sentences && `${sentences} ${sentences === 1 ? 'frase' : 'frasi'}`,
 		links && `${links} ${links === 1 ? 'legame' : 'legami'}`,
 		facts && `${facts} ${facts === 1 ? 'fatto' : 'fatti'}`
@@ -644,11 +645,13 @@ export const it: Messages = {
 	reveal: {
 		headTitle: (name) => `Rivela ${name}`,
 		title: (name) => `Cosa scoprono di ${name}`,
-		intro: 'Spunta frasi, legami e fatti. Quello che lasci fuori per loro non esiste.',
+		intro:
+			'Spunta frasi, legami e fatti. Un titolo si spunta con la prima frase che spunti sotto, e puoi toglierlo. Quello che lasci fuori per loro non esiste.',
 		session: 'Sessione',
 		noSession: 'Nessuna sessione',
 		sentences: 'Frasi',
 		noSentences: 'Questa voce non ha frasi da scegliere.',
+		heading: 'Titolo',
 		links: 'Legami',
 		facts: 'Fatti',
 		claimsNote:
@@ -667,10 +670,10 @@ export const it: Messages = {
 		preview: 'Come lo leggono',
 		previewWhere: 'Wiki dei giocatori',
 		previewClaims: 'Scoprono anche:',
-		count: (sentences, links, facts) =>
-			sentences + links + facts === 0
+		count: (sentences, links, facts, headings) =>
+			sentences + links + facts + headings === 0
 				? 'Niente da rivelare.'
-				: `${sentences + links + facts === 1 ? 'Diventa visibile' : 'Diventano visibili'}: ${revealedThings(sentences, links, facts)}.`,
+				: `${sentences + links + facts + headings === 1 ? 'Diventa visibile' : 'Diventano visibili'}: ${revealedThings(sentences, links, facts, headings)}.`,
 		immediate: 'Vale subito per chiunque abbia l\u2019indirizzo del wiki.',
 		reveal: 'Rivela al gruppo',
 		revealWhole: 'Rivela tutta la voce',
@@ -687,7 +690,7 @@ export const it: Messages = {
 		left: (sentences, links, facts) =>
 			sentences + links + facts === 0
 				? 'Non resta niente da dire'
-				: `Restano da dire: ${revealedThings(sentences, links, facts)}`,
+				: `Restano da dire: ${revealedThings(sentences, links, facts, 0)}`,
 		chooseShort: 'Scegli',
 		chooseFor: (name) => `Scegli cosa scoprono di ${name}`
 	},

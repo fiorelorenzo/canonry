@@ -23,8 +23,9 @@ const PROPOSAL_REJECT_REASON_LABELS_EN: Record<string, string> = {
 const RELATION_TYPE_CATALOGUE_EN = RELATION_TYPE_CATALOGUE.en;
 
 /** "2 sentences, 1 link", leaving out what there is none of. */
-function revealedThings(sentences: number, links: number, facts: number): string {
+function revealedThings(sentences: number, links: number, facts: number, headings: number): string {
 	return [
+		headings && `${headings} ${headings === 1 ? 'title' : 'titles'}`,
 		sentences && `${sentences} ${sentences === 1 ? 'sentence' : 'sentences'}`,
 		links && `${links} ${links === 1 ? 'link' : 'links'}`,
 		facts && `${facts} ${facts === 1 ? 'fact' : 'facts'}`
@@ -641,11 +642,13 @@ export const en: Messages = {
 	reveal: {
 		headTitle: (name) => `Reveal ${name}`,
 		title: (name) => `What they learn about ${name}`,
-		intro: 'Tick the sentences, links and facts. What you leave out does not exist for them.',
+		intro:
+			'Tick the sentences, links and facts. A title is ticked with the first sentence you tick under it, and you can untick it. What you leave out does not exist for them.',
 		session: 'Session',
 		noSession: 'No session',
 		sentences: 'Sentences',
 		noSentences: 'This entry has no sentence to choose.',
+		heading: 'Title',
 		links: 'Links',
 		facts: 'Facts',
 		claimsNote:
@@ -665,10 +668,10 @@ export const en: Messages = {
 		preview: 'How they read it',
 		previewWhere: 'Players\u2019 wiki',
 		previewClaims: 'They also learn:',
-		count: (sentences, links, facts) =>
-			sentences + links + facts === 0
+		count: (sentences, links, facts, headings) =>
+			sentences + links + facts + headings === 0
 				? 'Nothing to reveal.'
-				: `Becomes visible: ${revealedThings(sentences, links, facts)}.`,
+				: `Becomes visible: ${revealedThings(sentences, links, facts, headings)}.`,
 		immediate: 'Takes effect at once for anyone with the wiki\u2019s address.',
 		reveal: 'Reveal to the party',
 		revealWhole: 'Reveal the whole entry',
@@ -685,7 +688,7 @@ export const en: Messages = {
 		left: (sentences, links, facts) =>
 			sentences + links + facts === 0
 				? 'Nothing left to tell'
-				: `Left to tell: ${revealedThings(sentences, links, facts)}`,
+				: `Left to tell: ${revealedThings(sentences, links, facts, 0)}`,
 		chooseShort: 'Choose',
 		chooseFor: (name) => `Choose what they learn about ${name}`
 	},

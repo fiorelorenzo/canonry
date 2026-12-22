@@ -78,6 +78,7 @@ export {
 // LOR-1601: a copy of only some of an entry's sentences.
 export {
 	composeRevealed,
+	keptHeadings,
 	keptSentences,
 	revealParts,
 	type RevealHeading,

@@ -212,6 +212,7 @@ describe('POST .../table/actions', () => {
 			entityId: ids.Nell!,
 			sessionEntityId: ids.Night!,
 			sentences: ['nell rows.'],
+			headings: [],
 			claimIds: []
 		});
 		const read = async () =>
