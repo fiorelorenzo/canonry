@@ -310,7 +310,9 @@ describe('warm queries', () => {
 
 			expect(byId.get(watch.id)?.hopDistance).toBe(1);
 			expect(byId.get(watch.id)?.via).toEqual({
-				relationLabel: 'contains',
+				key: 'located_in',
+				direction: 'from',
+				label: 'located in',
 				entityId: place.id,
 				entityName: 'Valdoria',
 				read: false

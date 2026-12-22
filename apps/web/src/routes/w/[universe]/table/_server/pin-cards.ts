@@ -86,7 +86,9 @@ export async function pinCardsFor(
 				hopDistance: pin.hopDistance,
 				via: pin.via
 					? {
-							relationLabel: pin.via.relationLabel,
+							key: pin.via.key,
+							direction: pin.via.direction,
+							label: pin.via.label,
 							entityName: pin.via.entityName,
 							read: pin.via.read
 						}

@@ -30,13 +30,17 @@ export const POST: RequestHandler = async (event) => {
 
 	const conn = db();
 	const start = performance.now();
-	const { context, pinned } = await declareContextAndPin(conn, {
-		universeId: access.universe.id,
-		placeEntityId: body.placeEntityId ?? null,
-		sessionEntityId: body.sessionEntityId ?? null,
-		moment: body.moment ?? '',
-		situation: body.situation ?? ''
-	});
+	const { context, pinned } = await declareContextAndPin(
+		conn,
+		{
+			universeId: access.universe.id,
+			placeEntityId: body.placeEntityId ?? null,
+			sessionEntityId: body.sessionEntityId ?? null,
+			moment: body.moment ?? '',
+			situation: body.situation ?? ''
+		},
+		{ locale: event.locals.locale }
+	);
 	const elapsedMs = Math.round((performance.now() - start) * 100) / 100;
 
 	const payload = {
