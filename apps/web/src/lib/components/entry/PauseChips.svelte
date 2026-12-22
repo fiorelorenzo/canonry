@@ -230,23 +230,22 @@
 		if (busy) return;
 		busy = chip.name;
 		failure = null;
-		let undone = false;
 		try {
 			await decideProposal(universeSlug, chip.proposalId, 'undo');
-			undone = true;
 			onUnlink(chip.name);
 			answered.delete(chip.name.toLowerCase());
 			made = made.filter((other) => other.proposalId !== chip.proposalId);
 			names = [...names, chip];
+			busy = null;
+			// Before the page's data is asked for again, so focus never moves under a GM who has
+			// gone back to writing meanwhile.
+			await focusChip(`[data-pause-name="${CSS.escape(chip.name)}"] [data-pause-create]`);
 			void refreshLoremaster(universeSlug);
 			await refreshAll();
 		} catch (err) {
 			failure = err instanceof InlineReviewError ? err.message : t.entry.pause.failed;
 		} finally {
 			busy = null;
-		}
-		if (undone) {
-			await focusChip(`[data-pause-name="${CSS.escape(chip.name)}"] [data-pause-create]`);
 		}
 	}
 </script>
