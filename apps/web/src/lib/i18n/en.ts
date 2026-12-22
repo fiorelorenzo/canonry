@@ -1625,6 +1625,8 @@ export const en: Messages = {
 				cancelled: 'cancelled',
 				failed: 'failed'
 			},
+			lost: 'This page can no longer follow the import. Reload to see where it is.',
+			reload: 'Reload',
 			processed: (done, total) => `${done} of ${total} document${total === 1 ? '' : 's'} read`,
 			reading: 'Reading your notes. You can leave this page: the import goes on.',
 			progressLabel: 'Documents read',

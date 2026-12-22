@@ -503,7 +503,8 @@ function stringifyWithSuffixes(
 function buildOutcomeNote(
 	documentsToRun: JobDocument[],
 	outcomes: DocumentOutcome[],
-	proposalsEmitted: number,
+	/** The whole job's counts, a resumed one's earlier runs included. */
+	totals: { documents: number; proposals: number },
 	finalStatus: RunImportJobResult['finalStatus']
 ): string {
 	// issue #212, guardrail 7: a document can lose tool calls to a step's output limit
@@ -532,7 +533,7 @@ function buildOutcomeNote(
 
 	if (finalStatus === 'finished') {
 		return stringifyWithSuffixes(
-			{ v: 1, kind: 'finished', documents: outcomes.length, proposals: proposalsEmitted },
+			{ v: 1, kind: 'finished', ...totals },
 			lossyPayload,
 			skippedPayload
 		);
@@ -558,12 +559,7 @@ function buildOutcomeNote(
 		// puts at least one entry into unfinished or neverStarted, so this is not
 		// reachable - kept honest rather than silent if that ever stops being true.
 		return stringifyWithSuffixes(
-			{
-				v: 1,
-				kind: 'stopped_no_offender',
-				documents: outcomes.length,
-				proposals: proposalsEmitted
-			},
+			{ v: 1, kind: 'stopped_no_offender', ...totals },
 			lossyPayload,
 			skippedPayload
 		);
@@ -608,11 +604,16 @@ export class ImportJobRunner {
 		const checkpoint = readCheckpoint(jobRow.checkpoint);
 
 		const outcomes: DocumentOutcome[] = [];
+		// Documents an earlier run of this job finished with: this run has no outcome for them.
+		let settledBefore = 0;
 		const documentsToRun: JobDocument[] = [];
 		const contentHashByDocument = new Map<string, string>();
 		for (const doc of params.documents) {
 			const recorded = checkpoint.documents[doc.id]?.status;
-			if (recorded === 'finished' || recorded === 'skipped_unchanged') continue;
+			if (recorded === 'finished' || recorded === 'skipped_unchanged') {
+				settledBefore += 1;
+				continue;
+			}
 
 			const contentHash = await hashOf(params.sources, doc.sourcePath);
 			contentHashByDocument.set(doc.id, contentHash);
@@ -652,13 +653,20 @@ export class ImportJobRunner {
 		});
 
 		if (documentsToRun.length === 0) {
+			const note: OutcomeNotePayload =
+				settledBefore > 0
+					? {
+							v: 1,
+							kind: 'finished',
+							documents: settledBefore + outcomes.length,
+							proposals: jobRow.proposalsEmitted
+						}
+					: outcomes.length > 0
+						? { v: 1, kind: 'unchanged', documents: outcomes.length }
+						: { v: 1, kind: 'no_documents' };
 			const settled = await settleImportJob(db, params.dbJobId, {
 				status: 'finished',
-				outcomeNote: JSON.stringify(
-					outcomes.length > 0
-						? ({ v: 1, kind: 'unchanged', documents: outcomes.length } satisfies OutcomeNotePayload)
-						: ({ v: 1, kind: 'no_documents' } satisfies OutcomeNotePayload)
-				),
+				outcomeNote: JSON.stringify(note),
 				proposalsEmitted: jobRow.proposalsEmitted
 			});
 			await syncMissingAfterSettle(params, settled.job.status, params.dbJobId);
@@ -735,7 +743,15 @@ export class ImportJobRunner {
 					: 'finished';
 		const settled = await settleImportJob(db, params.dbJobId, {
 			status: finalStatus,
-			outcomeNote: buildOutcomeNote(documentsToRun, outcomes, proposalsEmitted, finalStatus),
+			outcomeNote: buildOutcomeNote(
+				documentsToRun,
+				outcomes,
+				{
+					documents: settledBefore + outcomes.length,
+					proposals: jobRow.proposalsEmitted + proposalsEmitted
+				},
+				finalStatus
+			),
 			// A resumed run adds to what the earlier one left (the row is 0 on a first run).
 			proposalsEmitted: jobRow.proposalsEmitted + proposalsEmitted
 		});

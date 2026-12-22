@@ -1681,6 +1681,8 @@ export const it: Messages = {
 				cancelled: 'annullato',
 				failed: 'non riuscito'
 			},
+			lost: 'Questa pagina non riesce più a seguire l’import. Ricarica per vedere a che punto è.',
+			reload: 'Ricarica',
 			processed: (done, total) =>
 				`${done} di ${total} document${total === 1 ? 'o letto' : 'i letti'}`,
 			reading: 'Sto leggendo i tuoi appunti. Puoi lasciare la pagina: l’import continua.',

@@ -1474,12 +1474,15 @@ export async function cancelImportRun(database: Db, jobId: string): Promise<bool
 	return settled;
 }
 
-/** How many of a job's documents have an outcome recorded, read off its checkpoint. */
+/** How many of a job's documents were read, off its checkpoint: not one a ceiling, a cancel
+ * or a failure stopped. */
 export function documentsSettled(checkpoint: unknown): number {
 	const documents = asRecord(asRecord(checkpoint)?.documents);
-	return documents
-		? Object.values(documents).filter((entry) => asRecord(entry)?.status !== 'running').length
-		: 0;
+	if (!documents) return 0;
+	return Object.values(documents).filter((entry) => {
+		const status = asRecord(entry)?.status;
+		return status === 'finished' || status === 'skipped_unchanged';
+	}).length;
 }
 
 /** What is left of a job that stopped at its ceiling: the documents no run has finished, and

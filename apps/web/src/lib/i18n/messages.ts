@@ -1808,6 +1808,8 @@ export interface Messages {
 				'queued' | 'running' | 'finished' | 'stopped_at_ceiling' | 'cancelled' | 'failed',
 				string
 			>;
+			lost: string;
+			reload: string;
 			processed: (done: number, total: number) => string;
 			reading: string;
 			progressLabel: string;

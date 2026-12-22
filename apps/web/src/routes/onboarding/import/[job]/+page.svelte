@@ -11,6 +11,7 @@
 	import { resolve } from '$app/paths';
 	import { messages } from '#lib/i18n/index.ts';
 	import { renderOutcomeNote } from '#lib/import/outcome-note.ts';
+	import { pollNext } from '#lib/components/onboarding/poll.ts';
 	import LiveProposalFeed from '#lib/components/onboarding/LiveProposalFeed.svelte';
 	import LoremasterFace from '#lib/components/loremaster/LoremasterFace.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -32,13 +33,18 @@
 
 	const running = $derived(job.status === 'queued' || job.status === 'running');
 
+	// The server refused the poll (signed out, or the job is gone): nothing left to ask.
+	let lost = $state(false);
 	$effect(() => {
-		if (!running) return;
+		if (!running || lost) return;
 		let stopped = false;
 		const interval = setInterval(async () => {
 			const res = await fetch(resolve(`onboarding/import/${data.job.id}/status`)).catch(() => null);
-			if (!res?.ok || stopped) return;
-			const body = await res.json();
+			if (stopped) return;
+			const next = pollNext(res?.status ?? null);
+			if (next === 'stop') lost = true;
+			if (next !== 'read') return;
+			const body = await res!.json();
 			job = { ...job, ...body.job };
 			proposals = body.proposals;
 		}, 1000);
@@ -63,7 +69,13 @@
 				]
 	);
 
+	// Cancelling swaps the button for its question, and back: the focus goes with it.
 	let confirming = $state(false);
+	let returned = false;
+	const keepGoing = () => {
+		returned = true;
+		confirming = false;
+	};
 	let submitting = $state(false);
 	const submit = () => {
 		submitting = true;
@@ -83,6 +95,14 @@
 	<div class="flex flex-col gap-6">
 		{#if form && 'error' in form && form.error}
 			<Notice tone="danger" role="alert">{form.error}</Notice>
+		{/if}
+		{#if lost}
+			<Notice tone="warn" role="alert">
+				<p>{t.job.lost}</p>
+				<Button variant="secondary" size="sm" class="mt-2" onclick={() => location.reload()}>
+					{t.job.reload}
+				</Button>
+			</Notice>
 		{/if}
 
 		<div class="grid gap-3">
@@ -143,7 +163,7 @@
 		{#if running && data.canWrite}
 			{#if confirming}
 				<Notice tone="warn">
-					<p>{t.job.cancelAsk}</p>
+					<p id="cancel-ask">{t.job.cancelAsk}</p>
 					<form
 						method="POST"
 						action="?/cancel"
@@ -153,13 +173,29 @@
 						<Button type="submit" variant="destructive" size="sm" busy={submitting}>
 							{t.job.cancelConfirm}
 						</Button>
-						<Button type="button" variant="ghost" size="sm" onclick={() => (confirming = false)}>
+						<Button
+							type="button"
+							variant="ghost"
+							size="sm"
+							aria-describedby="cancel-ask"
+							onclick={keepGoing}
+							{@attach (button: HTMLElement) => button.focus()}
+						>
 							{t.job.keepGoing}
 						</Button>
 					</form>
 				</Notice>
 			{:else}
-				<Button variant="ghost" size="sm" class="self-start" onclick={() => (confirming = true)}>
+				<Button
+					variant="ghost"
+					size="sm"
+					class="self-start"
+					onclick={() => (confirming = true)}
+					{@attach (button: HTMLElement) => {
+						if (returned) button.focus();
+						returned = false;
+					}}
+				>
 					{t.job.cancel}
 				</Button>
 			{/if}
