@@ -180,7 +180,7 @@ export const it: Messages = {
 			disclosure:
 				'A ogni domanda qui viene data una risposta, conservata automaticamente come una tua nota raggruppata in una conversazione: non entra a fare parte di una voce senza una proposta che accetti, i giocatori non la vedono, e resta finché non elimini la conversazione. ',
 			disclosureLabel: 'Come vengono gestite le tue domande',
-			openInAsk: 'Apri in Chiedi',
+			openInAsk: 'Apri a tutta larghezza',
 			// R6 (round tredici, #381): tre suggerimenti deterministici, mai da un modello.
 			// `connects` legge il tipo di entità (sei valori), lo stesso schema a una
 			// funzione per catalogo di `entityTypeLabel` più sotto, invece di una chiave
@@ -849,7 +849,7 @@ export const it: Messages = {
 			viewAriaLabel: 'Vista GM o giocatori',
 			gmViewDescription: 'Vista GM: segreti e note del master visibili.',
 			playerPreviewActive: 'Anteprima giocatori: quello che vede il tavolo.',
-			noEntryNamed: (name) => `Nessuna voce si chiama ancora «${name}»`,
+			noEntryNamed: (name) => `Nessuna voce si chiama ancora “${name}”`,
 			playersViewNothing:
 				'Il tavolo non vede nulla di questa voce: nel loro wiki non ha una pagina.',
 			changeBarLabel: 'Una proposta \u00e8 in attesa su questo passaggio. Aprila per la revisione.'
@@ -1290,7 +1290,9 @@ export const it: Messages = {
 			// chiama così (issue #270): una proposta nata da una domanda su Cairnmouth non è
 			// una modifica di Cairnmouth.
 			if (trigger === 'ask') {
-				return entityName ? `una domanda in Chiedi su ${entityName}` : 'una domanda in Chiedi';
+				return entityName
+					? `una domanda al Loremaster su ${entityName}`
+					: 'una domanda al Loremaster';
 			}
 			if (entityName) return `una modifica di ${entityName}`;
 			const labels: Record<string, string> = {
@@ -1471,7 +1473,7 @@ export const it: Messages = {
 		evidence: {
 			button: 'Mostra la fonte',
 			embeddingOnly: 'Solo similarità di embedding',
-			instructionOnly: 'La tua richiesta in Chiedi, non un collegamento nel canone',
+			instructionOnly: 'La tua richiesta al Loremaster, non un collegamento nel canone',
 			close: 'Chiudi',
 			reasonRelation: (path, hops) => {
 				const form = pluralRules('it').select(hops);
@@ -1481,7 +1483,7 @@ export const it: Messages = {
 			reasonMention: (direction, matchedText) =>
 				`menzione ${direction === 'forward' ? 'in avanti' : "all'indietro"} ("${matchedText}")`,
 			reasonEmbedding: 'solo somiglianza testuale, nessun collegamento nel grafo',
-			reasonInstruction: 'quello che hai chiesto in Chiedi, da cui è stata scritta',
+			reasonInstruction: 'quello che hai chiesto al Loremaster, da cui è stata scritta',
 			reasonEntryQuote: (entryName) => `una frase di "${entryName}"`,
 			reasonSourceQuote: (source, verified) =>
 				verified
@@ -1652,7 +1654,7 @@ export const it: Messages = {
 			example: 'Usa la frase di esempio',
 			nameLabel: 'Nome del tuo mondo',
 			kindLabel: 'Tipo della prima voce',
-			firstEntry: (name) => `La prima voce si chiama «${name}».`,
+			firstEntry: (name) => `La prima voce si chiama “${name}”.`,
 			namesNote:
 				'Se il Loremaster la legge, chiede dei nomi nuovi uno alla volta. Nessuno diventa una voce finché non lo dici tu.',
 			open: 'Apri il mondo',
@@ -1688,6 +1690,7 @@ export const it: Messages = {
 			uploadButton: 'Carica',
 			uploading: 'Caricamento…',
 			confirm: {
+				otherFormat: 'Altro formato',
 				uploadedSummary: (fileName, kilobytes) => `${fileName} caricato, ${kilobytes} KB`,
 				detected: (label) => `Rilevato: ${label}`,
 				notDetected: (label) => `Formato non rilevato con sicurezza: ${label}`,
@@ -2241,7 +2244,7 @@ export const it: Messages = {
 		},
 
 		index: {
-			homebrewEyebrow: 'Universo homebrew',
+			homebrewEyebrow: 'Universo originale',
 			derivedEyebrow: 'Universo derivato',
 			derivedNoticeBefore: 'Derivato: legge il proprio canone più il corpus indicizzato di ',
 			derivedNoticeAfter: ', in sola lettura. Il tuo canone vince sempre.',
@@ -2442,6 +2445,43 @@ export const it: Messages = {
 		},
 
 		ask: {
+			failedWithDraftBody:
+				'La risposta non è riuscita. Quello che aveva preparato è qui sotto, in attesa della tua decisione.',
+			answerReady: 'La risposta è pronta.',
+			noCredits: {
+				title: 'I crediti di questo periodo sono finiti',
+				body: (date) =>
+					date
+						? `Il Loremaster riprende a scrivere il ${date}. Leggere e cercare restano gratis.`
+						: 'Leggere e cercare restano gratis.',
+				plans: 'Vedi i piani',
+				search: 'Cerca nel canone'
+			},
+			failedBody:
+				'Non è arrivata nessuna risposta e niente è stato scritto. La domanda è ancora qui.',
+			interruptedBody: 'La risposta si è fermata a metà e non è stata conservata.',
+			retry: 'Riprova',
+			askRest: 'Chiedi il resto',
+			restQuestion: 'Continua da dove si è fermata l’ultima risposta.',
+			off: {
+				title: (world) => `Il Loremaster non scrive in ${world}`,
+				body: 'Puoi ancora chiedere: trovi le frasi del tuo canone, senza una risposta scritta da un modello e senza costi.',
+				resume: 'Riprendi la scrittura',
+				placeholder: 'Cerca nel tuo canone…'
+			},
+			price: (credits) =>
+				credits === 1 ? 'Una risposta costa 1 credito.' : `Una risposta costa ${credits} crediti.`,
+			priceWriting: 'Una voce che scrive si paga a parte.',
+			freeSearch: 'Cercare nel tuo canone non costa niente.',
+			newQuestion: 'Nuova domanda',
+			conversations: 'Conversazioni',
+			hero: {
+				heading: (world) => `Chiedi di ${world}`,
+				body: 'Il Loremaster risponde citando le frasi delle tue voci, e una domanda di seguito continua la stessa conversazione.'
+			},
+			openDecide: 'Apri in Da decidere',
+			proposalLoading: 'Preparo quello che propone…',
+			proposalFailed: 'La proposta non si può mostrare qui.',
 			headTitle: (universeName) => `Chiedi: ${universeName}`,
 			crumb: (universeName) => `Chiedi · ${universeName}`,
 			placeholder: 'Fai una domanda su questo universo…',
@@ -2468,14 +2508,6 @@ export const it: Messages = {
 			sourcesEmpty:
 				'Il tuo canone non risponde ancora a questo: qui sopra c’è conoscenza generale.',
 			deletedEntry: 'Questa voce è stata eliminata nel frattempo.',
-			sourceCount: (count) => {
-				const n = numberFormat('it', {
-					maximumFractionDigits: 0,
-					useGrouping: 'always'
-				}).format(count);
-				const form = pluralRules('it').select(Math.round(count));
-				return form === 'one' ? `${n} fonte` : `${n} fonti`;
-			},
 			close: 'Chiudi',
 			loading: 'Caricamento…',
 			disclosure:
@@ -2487,13 +2519,10 @@ export const it: Messages = {
 				tryAsking: 'Prova a chiedere:'
 			},
 			propose: {
-				badgeCreated: 'Proposta: nuova voce',
-				badgeEdited: 'Proposta: modifica',
 				redirectedToEdit: (entityName) =>
 					`${entityName} esiste già, quindi è diventata una proposta di modifica.`,
 				redirectedToCreate: (entityName) =>
 					`Non esiste ancora una voce chiamata ${entityName}, quindi è diventata una proposta di nuova voce.`,
-				reviewLink: 'Rivedi nelle proposte',
 				failed: (message) =>
 					`Un tentativo di proposta non è riuscito, e non è stato proposto nulla: ${message}`
 			},
@@ -2547,12 +2576,9 @@ export const it: Messages = {
 			},
 			history: {
 				headTitle: (universeName) => `Conversazioni: ${universeName}`,
-				crumb: (universeName) => `Conversazioni · ${universeName}`,
-				heading: 'Conversazioni',
 				note: 'Il Loremaster conserva automaticamente ogni domanda e risposta, come una tua nota raggruppata per conversazione. Nulla qui entra a fare parte di una voce senza una proposta che accetti, i giocatori non la vedono, e una conversazione resta finché non la elimini.',
 				noteLabel: 'Come vengono gestite le tue domande',
 				searchPlaceholder: 'Cerca cosa hai chiesto…',
-				searchClear: 'Cancella ricerca',
 				searchResultCount: (query, count) => {
 					const answers =
 						count === 1 ? '1 risposta corrisponde a' : `${count} risposte corrispondono a`;
@@ -2661,7 +2687,7 @@ export const it: Messages = {
 				contents: (entries, media) =>
 					`${entries} ${entries === 1 ? 'voce' : 'voci'}, ${media} ${media === 1 ? 'immagine o suono' : 'immagini e suoni'}`,
 				typeLabel: 'Tipo di mondo',
-				homebrew: 'Homebrew',
+				homebrew: 'Originale',
 				homebrewHint: 'Lo scrivi tu, senza un mondo di base sotto.',
 				derived: (base) => (base ? `Costruito su ${base}` : 'Costruito su un mondo di base'),
 				derivedHint: 'Il tuo canone vince su quello del mondo di base.',
@@ -3467,6 +3493,7 @@ export const it: Messages = {
 		worldHomeAction: 'Vai alla home del mondo',
 		entriesAction: 'Sfoglia le voci',
 		allUniversesAction: 'Vai ai tuoi universi',
+		homeAction: 'Vai a Canonry',
 		searchAction: 'Cerca',
 		retryAction: 'Riprova'
 	}

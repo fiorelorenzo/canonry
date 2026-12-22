@@ -64,11 +64,11 @@ export function presenceOf(signals: LoremasterSignals, t: Messages['loremaster']
  * failed once it settled with an error. A draft the turn lost is not a failed request: the
  * turn says which one itself. */
 export function askSignals(
-	turn: { asking: boolean; answer: string; askError: string | null } | undefined
+	turn: { asking: boolean; answer: string; failure: object | null } | undefined
 ): Pick<LoremasterSignals, 'work' | 'failed'> {
 	if (!turn) return {};
 	if (turn.asking) return { work: turn.answer.length > 0 ? 'drafting' : 'reading' };
-	return { failed: turn.askError !== null };
+	return { failed: turn.failure !== null };
 }
 
 export interface Held<T> {

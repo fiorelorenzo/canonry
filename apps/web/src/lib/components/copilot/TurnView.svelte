@@ -1,0 +1,159 @@
+<script lang="ts">
+	/**
+	 * One question and what came back: the answer, what it was written from, what it proposes,
+	 * and what went wrong when something did. The pane beside a page and the Ask page at full
+	 * width draw the same one.
+	 */
+	import { resolve } from '$app/paths';
+	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
+	import SearchIcon from '@lucide/svelte/icons/search';
+	import LoremasterFace from '#lib/components/loremaster/LoremasterFace.svelte';
+	import { paletteState } from '#lib/components/palette/palette-state.svelte.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Notice } from '#lib/components/ui/notice/index.ts';
+	import { liveSource, type Turn } from '#lib/ask/turns.ts';
+	import { dateFormat, messages, type Locale } from '#lib/i18n/index.ts';
+	import TurnProposals from './TurnProposals.svelte';
+	import TurnSources from './TurnSources.svelte';
+
+	let {
+		turn,
+		universeSlug,
+		locale,
+		compact,
+		aiEnabled,
+		periodEnd,
+		latest,
+		busy,
+		onRetry,
+		onAskRest,
+		onOpenEntry
+	}: {
+		turn: Turn;
+		universeSlug: string;
+		locale: Locale;
+		/** The pane beside a page, where a question heads its turn more quietly. */
+		compact: boolean;
+		aiEnabled: boolean;
+		periodEnd: Date | null;
+		/** The conversation's last turn, the only one that can be gone on from. */
+		latest: boolean;
+		/** A turn is in flight, so nothing else can be asked. */
+		busy: boolean;
+		onRetry: (turnId: string) => void;
+		onAskRest: () => void;
+		onOpenEntry?: (slug: string) => void;
+	} = $props();
+
+	const t = $derived(messages(locale).universe.ask);
+	const face = $derived(messages(locale).loremaster);
+	const sources = $derived(turn.record ?? turn.sources.map(liveSource));
+	const resumes = $derived(
+		periodEnd ? dateFormat(locale, { dateStyle: 'long' }).format(periodEnd) : null
+	);
+</script>
+
+<article id="turn-{turn.id}" class="grid scroll-mt-(--page-band-h) gap-3">
+	<h2 class={compact ? 'text-title font-semibold text-ink' : 'font-display text-head text-ink'}>
+		{turn.question}
+	</h2>
+
+	{#if turn.asking && turn.answer.length === 0}
+		<LoremasterFace face="reading" sentence={face.reading} size={28} />
+	{/if}
+
+	{#if turn.generated === false && aiEnabled}
+		<Notice tone="info">{t.noLiveModel}</Notice>
+	{/if}
+
+	{#if turn.answer.length > 0}
+		<!-- Not marked as proposed: an answer is not canon and nothing about it is accepted
+		     (#414). `aria-busy` rather than `aria-live`, which would read every word. -->
+		<p class="font-serif text-prose whitespace-pre-wrap text-ink" aria-busy={turn.asking}>
+			{turn.answer}{#if turn.asking}<span
+					aria-hidden="true"
+					class="ml-0.5 inline-block h-4 w-0.5 bg-lore align-middle motion-safe:animate-pulse"
+				></span>{/if}
+		</p>
+	{/if}
+
+	{#if turn.failure?.reason === 'credits'}
+		<div class="grid gap-3 rounded-lg bg-panel-2 p-4">
+			<LoremasterFace face="sorry" sentence={turn.failure.message} size={32} />
+			<p class="text-body text-ink-2">{t.noCredits.body(resumes)}</p>
+			<div class="flex flex-wrap gap-2">
+				<Button href={resolve('settings/billing')} size="sm">{t.noCredits.plans}</Button>
+				<Button
+					type="button"
+					variant="secondary"
+					size="sm"
+					onclick={() => (paletteState.open = true)}
+				>
+					<SearchIcon aria-hidden="true" />{t.noCredits.search}
+				</Button>
+			</div>
+		</div>
+	{:else if turn.failure}
+		<div class="grid gap-3 rounded-lg bg-panel-2 p-4">
+			<LoremasterFace face="sorry" sentence={turn.failure.message} size={32} />
+			<p class="text-body text-ink-2">
+				{turn.proposals.length > 0
+					? t.failedWithDraftBody
+					: turn.answer.length > 0
+						? t.interruptedBody
+						: t.failedBody}
+			</p>
+			<!-- Not where it already proposed something: asking again would drop the cards and
+			     draft, and charge, a second time. -->
+			{#if turn.proposals.length === 0}
+				<div>
+					<Button type="button" size="sm" disabled={busy} onclick={() => onRetry(turn.id)}>
+						<RotateCcwIcon aria-hidden="true" />{t.retry}
+					</Button>
+				</div>
+			{/if}
+		</div>
+	{/if}
+
+	{#if turn.loss}
+		<!-- #678: directly under the sentence it stops short. The second line only when a
+		     proposal really was lost (guardrail 7). -->
+		<Notice tone="warn">
+			{#if turn.loss.truncated}
+				<p>{t.truncated.notice}</p>
+			{/if}
+			{#if turn.loss.lostProposals > 0}
+				<p>{t.truncated.proposalsLost(turn.loss.lostProposals)}</p>
+			{/if}
+			{#if turn.loss.truncated && latest}
+				<Button
+					type="button"
+					variant="secondary"
+					size="sm"
+					class="mt-2"
+					disabled={busy}
+					onclick={onAskRest}
+				>
+					{t.askRest}
+				</Button>
+			{/if}
+		</Notice>
+	{/if}
+
+	{#if turn.proposals.length > 0 || turn.proposalFailures.length > 0}
+		<TurnProposals
+			proposals={turn.proposals}
+			failures={turn.proposalFailures}
+			{universeSlug}
+			{locale}
+		/>
+	{/if}
+
+	{#if !turn.failure || sources.length > 0}
+		<TurnSources {sources} seen={turn.sourcesSeen} {universeSlug} {locale} {onOpenEntry} />
+	{/if}
+
+	{#if turn.keepError}
+		<p class="text-meta text-danger">{turn.keepError}</p>
+	{/if}
+</article>

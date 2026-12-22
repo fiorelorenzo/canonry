@@ -71,6 +71,10 @@ const SELF = 'routes/aria-current-honesty.test.ts';
  * URL, so the sentence is true whenever it is spoken.
  */
 const URL_COMPARED: { file: string; reason: string }[] = [
+	{
+		file: 'lib/components/ask/ConversationList.svelte',
+		reason: 'LOR-1604: page.url.pathname compared against the anchor own href.'
+	},
 	...[
 		'lib/components/admin/AdminTabs.svelte',
 		'lib/components/docs/DocsHeader.svelte',
@@ -189,6 +193,7 @@ describe('aria-current says only what is true (#724)', () => {
 		const files = [...new Set(ALL_USES.map((use) => use.file))].sort();
 		expect(files).toEqual([
 			'lib/components/admin/AdminTabs.svelte',
+			'lib/components/ask/ConversationList.svelte',
 			'lib/components/docs/DocsHeader.svelte',
 			'lib/components/entries/EntryFilters.svelte',
 			'lib/components/entries/EntryTable.svelte',
@@ -204,7 +209,7 @@ describe('aria-current says only what is true (#724)', () => {
 			'routes/docs/import/[source]/+page.svelte',
 			'routes/w/[universe]/campaign/+page.svelte'
 		]);
-		expect(ALL_USES.length).toBe(19);
+		expect(ALL_USES.length).toBe(20);
 	});
 
 	it('reads a value out of every shape the attribute is written in', () => {
