@@ -520,7 +520,13 @@ describe('the import engine and the generation switch', () => {
 		}
 		const read = () => scriptedDriver(undefined, 'Cairnmouth').driver;
 		const first = await run(universeId, read(), {}, documents);
-		await acceptAll(pendingOf(first.proposals), first.jobId);
+		// The file's subject first, so its record starts there whatever order the rows come in.
+		await acceptAll(
+			pendingOf(first.proposals).sort((a) =>
+				(a.patch as { name: string }).name === 'Warden' ? -1 : 1
+			),
+			first.jobId
+		);
 		const entries = await db.select().from(entity).where(eq(entity.universeId, universeId));
 		const idOf = new Map(entries.map((row) => [row.name, row.id]));
 		const holder = () => findEntityBySourceRef(db, universeId, 'obsidian', 'People/Warden.md');
@@ -582,4 +588,28 @@ describe('the import engine and the generation switch', () => {
 			expect(row.targetEntityId).toBe(idOf.get((row.patch as { name: string }).name));
 		}
 	});
+
+	it.each(['rules', 'model'] as const)(
+		'keeps a renamed note on its own entry when another note has its old name, read by %s',
+		async (reading) => {
+			const universeId = await makeUniverse(true);
+			const documents = documentsFor('Places/Inn.md', 'Towns/Inn.md');
+			FILES['Places/Inn.md'] = '# Inn\n\nAn inn by the ford.\n';
+			FILES['Towns/Inn.md'] = '# Inn\n\nAn inn under the lake.\n';
+			const first = await run(universeId, scriptedDriver().driver, { reading: 'rules' }, documents);
+			await acceptAll(first.proposals, first.jobId);
+			const drowned = await findEntityBySourceRef(db, universeId, 'obsidian', 'Towns/Inn.md');
+			await db
+				.update(entity)
+				.set({ name: 'The Drowned Inn', slug: 'the-drowned-inn' })
+				.where(eq(entity.id, drowned!.entityId));
+
+			FILES['Towns/Inn.md'] = '# Inn\n\nAn inn under the lake, with a bell that rings at night.\n';
+			const second = await run(universeId, scriptedDriver().driver, { reading }, documents);
+
+			expect(pendingOf(second.proposals).map((row) => row.targetEntityId)).toEqual([
+				drowned!.entityId
+			]);
+		}
+	);
 });

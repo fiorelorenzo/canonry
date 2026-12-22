@@ -1512,9 +1512,15 @@ async function materializeDocumentProposals(
 			params.sourceSystem,
 			payload.sourceRef.path
 		);
+		/** The body the parser last proposed for this file into the entry its record is on. */
+		const recordedText = byPath
+			? await parsedTextFor(db, byPath.entityId, payload.sourceRef.path)
+			: null;
 		const exact =
 			byPath &&
 			isRecordedEntry(payload, byPath, {
+				parsedFromFile: recordedText !== null,
+				parsing,
 				siblings: proposedEntities,
 				namesakes: existingIdentities,
 				unchangedSinceParsed,
@@ -1656,9 +1662,11 @@ async function materializeDocumentProposals(
 			// A parser's text is the whole note, not a model's summary of it, so for a file it has
 			// read into this entry before, what the file says now is what gets proposed (SPEC §6.4).
 			const currentBody = target?.body ?? '';
-			const parsedBefore = parsing
-				? await parsedTextFor(db, decision.candidateId, payload.sourceRef.path)
-				: null;
+			const parsedBefore = !parsing
+				? null
+				: decision.candidateId === byPath?.entityId
+					? recordedText
+					: await parsedTextFor(db, decision.candidateId, payload.sourceRef.path);
 			const fromParsedFile =
 				parsing && (parsedBefore !== null || byPath?.entityId === decision.candidateId);
 			const loses = bodyWriteVerdict(currentBody, payload.summary).loses;
@@ -2006,25 +2014,35 @@ function isRecordedEntry(
 		namesakes: IdentityCandidate[];
 		unchangedSinceParsed: boolean;
 		source: string | undefined;
+		parsedFromFile: boolean;
+		parsing: boolean;
 	}
 ): boolean {
 	const own = new Set([entry.name, ...entry.aliases].map(normalizeForMatching));
 	const namesEntry = (sighting: EntityProposalPayload) =>
 		own.has(normalizeForMatching(sighting.name));
 	if (namesEntry(payload)) return true;
+	// The file's name, or the heading that opens it: the entry may have been renamed since.
+	const stem = payload.sourceRef.path
+		.split('/')
+		.pop()!
+		.replace(/\.[A-Za-z][A-Za-z0-9]{0,7}$/, '');
+	const heading = /^#\s+(.+)$/m.exec(file.source ?? '')?.[1] ?? '';
+	const namesFile = [stem, heading]
+		.map(normalizeForMatching)
+		.includes(normalizeForMatching(payload.name));
+	// An entry the parser wrote from this file is the file, whoever else now has its old name. A
+	// model can name somebody else in it, so its one sighting has to carry the file's name.
+	if (file.parsedFromFile && (namesFile || (file.parsing && file.siblings.length === 1))) {
+		return true;
+	}
 	const namesake = findIdentityCollision(
 		{ name: payload.name, slug: slugify(payload.name) },
 		file.namesakes.filter((other) => other.id !== entry.entityId)
 	);
 	if (namesake || file.siblings.some(namesEntry)) return false;
 	if (file.siblings.length === 1 && !file.unchangedSinceParsed) return true;
-	// The entry may have been renamed since: the file's name, or the heading that opens it.
-	const stem = payload.sourceRef.path
-		.split('/')
-		.pop()!
-		.replace(/\.[A-Za-z][A-Za-z0-9]{0,7}$/, '');
-	const heading = /^#\s+(.+)$/m.exec(file.source ?? '')?.[1] ?? '';
-	return [stem, heading].map(normalizeForMatching).includes(normalizeForMatching(payload.name));
+	return namesFile;
 }
 
 function isEmptyPatchTarget(patch: unknown): boolean {

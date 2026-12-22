@@ -146,6 +146,23 @@ describe('migrating records of imported files into their worlds', () => {
 					revisionId
 				]
 			);
+			// A later import of the changed file, accepted over the same entry.
+			const laterId = await one(
+				`insert into revision (universe_id, entity_id, author_kind, name) values ($1, $2, 'human', 'Inn')`,
+				[universeId, entityId]
+			);
+			await raw.unsafe(
+				`insert into proposal (universe_id, plan_id, trigger, origin, kind, patch, rationale, evidence,
+				 outcome, decided_at, applied_revision_id)
+				 values ($1, $2, 'import', 'import', 'update', '{}'::jsonb, 'r', $3::text::jsonb,
+				 'accepted', now() + interval '1 day', $4)`,
+				[
+					universeId,
+					planId,
+					JSON.stringify({ sourceRef: { path: 'inn.md' }, contentHash: `later-${slug}` }),
+					laterId
+				]
+			);
 			worlds.push({ universeId, entityId });
 		}
 		// The second world's import moved the one record both paths had.
@@ -167,7 +184,7 @@ describe('migrating records of imported files into their worlds', () => {
 			)
 		).toEqual([
 			{ external_id: 'inn-2.md', entity_id: worlds[0]!.entityId, content_hash: 'h2-first' },
-			{ external_id: 'inn.md', entity_id: worlds[0]!.entityId, content_hash: 'h-first' }
+			{ external_id: 'inn.md', entity_id: worlds[0]!.entityId, content_hash: 'later-first' }
 		]);
 		expect(await raw.unsafe(`select count(*)::int as n from entity_source_ref`)).toEqual([
 			{ n: 4 }
