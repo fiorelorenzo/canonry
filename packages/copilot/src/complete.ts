@@ -28,7 +28,7 @@ import { generateObject } from 'ai';
 import { z } from 'zod';
 import { mentionsIn } from './candidates.js';
 import type { CandidateEvidence, GraphEntity, GraphRelationEdge } from './candidates.js';
-import { loadCandidateGraph } from './db-graph.js';
+import { loadNeighbourhood } from './db-graph.js';
 import { routeModel } from './models.js';
 import type { GatewayWrapper, ModelFactory } from './models.js';
 import { requireAiEnabled } from './propagate.js';
@@ -61,7 +61,7 @@ export interface CompleteEntryResult {
  * #195), same as every other relation evidence path - identity, not the display word. */
 function relationEvidence(entityId: string, relations: GraphRelationEdge[]): CandidateEvidence[] {
 	return relations
-		.filter((r) => r.fromId === entityId || r.toId === entityId)
+		.filter((r) => !r.derived && (r.fromId === entityId || r.toId === entityId))
 		.map((r) => ({ kind: 'relation' as const, hops: 1, path: [r.key] }));
 }
 
@@ -122,7 +122,7 @@ export async function completeEntry(input: CompleteEntryInput): Promise<Complete
 	await requireAiEnabled(input.db, input.universeId);
 
 	const [graph, relationTypes, loremasterVoiceClause] = await Promise.all([
-		loadCandidateGraph(input.db, input.universeId),
+		loadNeighbourhood(input.db, input.universeId, input.entityId),
 		relationTypesForUniverse(input.db, input.universeId),
 		// Issue #378, decision R3, amended by issue #451, decision U2: the resolved
 		// clause of whatever row `universe.narration_style_id` points at, fetched here

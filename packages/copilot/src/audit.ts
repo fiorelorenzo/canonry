@@ -32,8 +32,8 @@ import { generateObject } from 'ai';
 import { z } from 'zod';
 import { mentionsIn } from './candidates.js';
 import type { CandidateGraph, GraphEntity } from './candidates.js';
-import { loadCandidateGraph } from './db-graph.js';
-import { semanticDiff } from './diff.js';
+import { loadNeighbourhood } from './db-graph.js';
+import { freshStatements, semanticDiff } from './diff.js';
 import type { FactChange } from './diff.js';
 import { routeModel } from './models.js';
 import type { GatewayWrapper, ModelFactory, RoutedModel } from './models.js';
@@ -224,9 +224,7 @@ export function findCandidatePairs(
 	const pairs: CandidatePair[] = [];
 
 	// Pass 1, forward: what the edit's new/changed text names.
-	const freshSentences = diff
-		.filter((c) => c.kind === 'added' || c.kind === 'changed')
-		.map((c) => c.statement);
+	const freshSentences = freshStatements(diff);
 	for (const sentence of freshSentences) {
 		if (pairs.length >= cap) break;
 		for (const hit of mentionsIn(sentence, othersPool)) {
@@ -404,7 +402,12 @@ export async function runAudit(input: RunAuditInput): Promise<RunAuditResult> {
 	const diff = semanticDiff(input.oldBody, input.newBody);
 	if (diff.length === 0) return { examined: 0, available: null, plan: null, flags: [] };
 
-	const graph = await loadCandidateGraph(input.db, input.universeId);
+	const graph = await loadNeighbourhood(
+		input.db,
+		input.universeId,
+		input.editedEntityId,
+		freshStatements(diff)
+	);
 	const editedEntity = graph.entities.find((e) => e.id === input.editedEntityId);
 	if (!editedEntity) {
 		throw new Error(`runAudit: unknown edited entity "${input.editedEntityId}"`);

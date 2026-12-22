@@ -18,7 +18,7 @@ import {
 	isNull,
 	listEntityKindsForUniverse,
 	or,
-	readableNames,
+	entriesGoingBy,
 	readingTarget,
 	sentenceHash,
 	type ApplyReadingOutcome,
@@ -117,9 +117,15 @@ async function readOnce(input: ReadEntryInput): Promise<ReadEntryResult> {
 		return kept.status === 'stale' ? kept : { status: 'ai-disabled' };
 	}
 
-	const names = await readableNames(db, target.universeId);
-	const sentences = unreadSentences(target, names);
-	const { result, failure } = await readSentences(input, target, names, sentences).catch(
+	const sentences = unreadSentences(
+		target,
+		await entriesGoingBy(
+			db,
+			target.universeId,
+			(target.read?.unresolved ?? []).map((item) => item.name)
+		)
+	);
+	const { result, failure } = await readSentences(input, target, sentences).catch(
 		(error: unknown): Reading => ({ result: null, failure: { error } })
 	);
 	// What was read before a call failed is kept, so the next read does not pay for it again;
@@ -221,7 +227,6 @@ interface Reading {
 async function readSentences(
 	input: ReadEntryInput,
 	target: ReadingTarget,
-	names: ReadableName[],
 	sentences: SentenceSpan[]
 ): Promise<Reading> {
 	const { db } = input;
@@ -296,6 +301,17 @@ async function readSentences(
 	}
 	if (answers.length === 0) return { result: null, failure };
 
+	// The entries the answers name, and the entry itself: nothing else of the world is read.
+	const written = answers.flatMap(({ answer }) => [
+		...answer.names.map((named) => named.name),
+		...answer.claims.flatMap((read) => [read.subject, read.object])
+	]);
+	const names = await entriesGoingBy(
+		db,
+		target.universeId,
+		written.map((name) => stripMentionSyntax(name).trim()),
+		[target.entityId]
+	);
 	const self = names.find((entry) => entry.id === target.entityId);
 	if (!self) throw new Error(`readEntry: entity ${target.entityId} vanished mid-read`);
 	const claims: ReadingResult['claims'] = [];

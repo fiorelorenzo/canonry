@@ -1589,6 +1589,7 @@ export const it: Messages = {
 				return `relazione ${path}, ${hops} ${form === 'one' ? 'salto' : 'salti'}`;
 			},
 			reasonRelationRead: 'attraverso una relazione letta dal testo',
+			reasonRelationDerived: 'attraverso una relazione ricavata da una regola',
 			reasonMention: (direction, matchedText) =>
 				`menzione ${direction === 'forward' ? 'in avanti' : "all'indietro"} ("${matchedText}")`,
 			reasonEmbedding: 'solo somiglianza testuale, nessun collegamento nel grafo',
