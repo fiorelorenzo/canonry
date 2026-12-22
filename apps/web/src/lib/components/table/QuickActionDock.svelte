@@ -14,6 +14,7 @@
 	 * the parent (which shows the resulting toast) or opens a small inline form first
 	 * (the location's name) rather than ever writing canon directly.
 	 */
+	import { Button } from '#lib/components/ui/button/index.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 
 	let {
@@ -58,29 +59,27 @@
 	}
 </script>
 
-<!-- #147: every control in this bar stays bespoke, sized for a thumb at a lit table
-	(44px minimum), not shadcn's own Button sizing. -->
+<!-- #147: every control in this bar is sized for a thumb at a lit table, 44px high. -->
 <div
 	class="flex flex-wrap items-center gap-2 border-t border-line bg-paper py-3"
 	aria-label={t.quickActionDock.barLabel}
 >
-	<button
-		type="button"
+	<Button
+		class="h-11 min-w-[78px]"
 		onclick={onNpcHere}
-		disabled={npcPending}
-		class="min-h-[44px] min-w-[78px] rounded-md bg-primary px-4 py-2.5 text-body font-medium text-primary-foreground hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
+		busy={npcPending}
+		busyLabel={t.quickActionDock.drafting}
 	>
-		{npcPending ? t.quickActionDock.drafting : t.actionLabels.npcHere}
-	</button>
-	<button
-		type="button"
+		{t.actionLabels.npcHere}
+	</Button>
+	<Button
+		class="h-11 min-w-[78px]"
 		onclick={onMarkRevealed}
 		disabled={!canReveal}
 		title={canReveal ? undefined : t.quickActionDock.markAsRevealedDisabledTitle}
-		class="min-h-[44px] min-w-[78px] rounded-md bg-primary px-4 py-2.5 text-body font-medium text-primary-foreground hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-40"
 	>
 		{t.quickActionDock.markAsRevealed}
-	</button>
+	</Button>
 	{#if locationFormOpen}
 		<form onsubmit={submitLocation} class="flex items-center gap-1.5">
 			<input
@@ -91,38 +90,31 @@
 				aria-label={t.quickActionDock.nameChildLocation}
 				class="min-h-[44px] rounded-md border border-line-2 bg-panel-2 px-2 text-body text-ink"
 			/>
-			<button
+			<Button
 				type="submit"
-				disabled={locationPending}
-				class="min-h-[44px] rounded-md bg-primary px-3 text-body font-medium text-primary-foreground hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
+				class="h-11"
+				busy={locationPending}
+				busyLabel={t.quickActionDock.creating}
 			>
-				{locationPending ? t.quickActionDock.creating : t.quickActionDock.create}
-			</button>
-			<button
-				type="button"
+				{t.quickActionDock.create}
+			</Button>
+			<Button
+				variant="secondary"
+				class="h-11"
 				onclick={() => {
 					locationFormOpen = false;
 					locationLabel = '';
 				}}
-				class="min-h-[44px] rounded-md border border-line-2 px-3 text-body text-ink-2 hover:bg-panel-2"
 			>
 				{t.quickNoteForm.cancel}
-			</button>
+			</Button>
 		</form>
 	{:else}
-		<button
-			type="button"
-			onclick={() => (locationFormOpen = true)}
-			class="min-h-[44px] rounded-md border border-line-2 px-3 text-body text-ink-2 hover:bg-panel-2"
-		>
+		<Button variant="secondary" class="h-11" onclick={() => (locationFormOpen = true)}>
 			{t.actionLabels.createChildLocation}
-		</button>
+		</Button>
 	{/if}
-	<button
-		type="button"
-		onclick={onSearchFocus}
-		class="min-h-[44px] rounded-md border border-line-2 px-3 text-body text-ink-2 hover:bg-panel-2"
-	>
+	<Button variant="secondary" class="h-11" onclick={onSearchFocus}>
 		{tControls.search}
-	</button>
+	</Button>
 </div>

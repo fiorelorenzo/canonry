@@ -141,9 +141,32 @@ export interface Messages {
 			slow: string;
 		};
 	};
+	/** LOR-1591, decision RD5: the sentence beside the Loremaster's face, one per state. The
+	 * face never appears without one. None says anything about the canon being right
+	 * (guardrail 7). */
+	loremaster: {
+		idle: string;
+		listening: string;
+		/** Reading for an answer. */
+		reading: string;
+		/** A save's background plan is running. */
+		readingSave: string;
+		drafting: string;
+		waiting: (count: number) => string;
+		/** After an accept. */
+		done: string;
+		/** A model call failed. */
+		sorry: string;
+		/** Generation is off in this world. */
+		asleep: string;
+		/** Drafting at the table. */
+		table: string;
+	};
 	shell: {
 		/** The visually-hidden "skip to content" link every page starts with. */
 		skipToContent: string;
+		/** The loader's status text while the next page is being fetched. */
+		routeLoading: string;
 		signedInAs: (name: string) => string;
 		notSignedIn: string;
 		signIn: string;
@@ -173,36 +196,27 @@ export interface Messages {
 			 * string here. */
 			setupWarning: (count: number) => string;
 		};
-		/** Issue #150 (F2 = A, H1's spend rule): the shell footer's quota meter
-		 * (QuotaMeter.svelte). Two lines, not one - included quota and warm budget
-		 * are counted separately (SPEC.md §15) and never merge into one number.
-		 * `ratio` formats "remaining / total" once for both lines (G2: tabular
-		 * figures, per-locale grouping) rather than each line writing its own
-		 * template. Guardrail 7 / SPEC.md §15: both totals passed to `ratio` are
-		 * always a real, finite number - this namespace holds no "unlimited"
-		 * string to reach for.
-		 *
-		 * Issue #201: each line is a button (`includedExplainLabel`/`warmExplainLabel`
-		 * is its accessible name) that opens a popover explaining what that budget
-		 * pays for, in product terms - the popover title reuses `includedHeading`/
-		 * `warmHeading` rather than a third copy of the same word. `warmHeading`'s
-		 * value is "Table prep" in English from this issue on: the label only, every
-		 * `warm_*` identifier in schema and code is untouched (same split #119 settled
-		 * for entry types). `renews`/`noRenewalDate` read `ShellQuota.periodEnd`, the
-		 * same `balance.periodEnd` `/settings/billing` already renders - nothing here
-		 * recomputes it. The popover's own link to that page reuses
-		 * `shell.accountMenu.planAndCredits` rather than a fourth string naming the
-		 * same destination. */
+		/** RD7: the rail's own controls. */
+		rail: {
+			/** The search control above the places, which opens the palette. */
+			search: string;
+			collapse: string;
+			expand: string;
+		};
+		/** Issue #150 (F2 = A, H1's spend rule): the two budgets, counted separately
+		 * (SPEC.md §15) and never merged into one number. `/settings/billing` draws their
+		 * meters; the shell only says when one is nearly spent (RD7). `ratio` formats
+		 * "remaining / total" once for both (G2). Guardrail 7: both totals are a real, finite
+		 * number. `warmHeading` is "Table prep" (issue #201): the label only, every `warm_*`
+		 * identifier in schema and code is untouched. The two popover bodies say what each
+		 * budget pays for. */
 		quota: {
 			includedHeading: string;
 			warmHeading: string;
 			ratio: (remaining: number, total: number) => string;
-			includedExplainLabel: string;
 			includedPopoverBody: string;
-			warmExplainLabel: string;
 			warmPopoverBody: string;
-			renews: (date: string) => string;
-			noRenewalDate: string;
+			nearlySpent: (heading: string, ratio: string) => string;
 		};
 		/** Issue #138 (I1 = B): the signed-out door at `/`. The three outbound links
 		 * reuse `auth.footer` (the same bar shape on the auth pages, #139) rather than
@@ -212,22 +226,22 @@ export interface Messages {
 			/** G10's export sentence, one line under the door's two actions. */
 			exportNote: string;
 		};
-		/** Issue #148 (I10 = B): the phone top bar and bottom tabs PhoneNav.svelte
-		 * renders below `md` - the drawer trigger (hamburger + current universe or
-		 * "Canonry"), the palette icon and the account avatar link, plus the
-		 * generalised E4 tab bar for universe mode. Entries/Proposals reuse
-		 * `universe.nav`'s own labels rather than a second copy; `ask` and `more`
-		 * have no existing short label elsewhere to reuse. */
+		/** RD7: the phone's top bar, bottom bar and "More" sheet (PhoneNav.svelte). */
 		phoneNav: {
+			/** Account mode's menu button. */
 			openNavLabel: string;
 			openNavDescription: string;
 			closeNavLabel: string;
 			paletteTriggerLabel: string;
-			accountLabel: string;
+			/** Names the Loremaster button, before the sentence beside its face. */
+			askLabel: string;
 			tabsAriaLabel: string;
-			/** #285 (O3): the third tab is the Loremaster launcher rather than a link to the
-			 * route, so it reads its label from `shell.quickAsk.name`. */
+			/** The bottom bar's first place, shorter than the rail's "Da decidere". */
+			decide: string;
+			/** The centre plus. */
+			write: string;
 			more: string;
+			worldSettings: string;
 		};
 		/** Issue #143 (I6 = B): the account menu that replaces the plain link wave one
 		 * left as a placeholder. `docs`/`privacy` reuse `auth.footer`'s own copy and
@@ -375,9 +389,7 @@ export interface Messages {
 			currentPlan: (planName: string) => string;
 			renews: (date: string) => string;
 			noRenewalDate: string;
-			includedThisPeriod: string;
 			purchased: string;
-			warmBudget: string;
 			/** SPEC.md §17's own example: Italian wants a decimal comma and this is where a
 			 * bare noun would also mispluralise ("1 crediti") if it were not routed through
 			 * `Intl.PluralRules`. */
@@ -843,12 +855,39 @@ export interface Messages {
 		 * are not otherwise announced as a group). `gmViewDescription`/`playerPreviewActive` are
 		 * the one-line sentence under the control - present, and the same single line, in both
 		 * states, saying which view is showing, so nothing reflows when it changes. */
+		/** LOR-1583: an entry whose players still read the version of an earlier reveal. */
+		older: {
+			title: string;
+			/** The entry has no page: players were only told things about it. */
+			titleClaims: string;
+			/** Shown when text was fenced after the reveal and the difference is still open. */
+			fenced: string;
+			see: string;
+			removed: string;
+			added: string;
+			whole: string;
+			reveal: string;
+			changed: string;
+			/** Revealing failed for a reason other than the entry having changed. */
+			failed: string;
+			fact: (value: string, sentence: string) => string;
+			/** Where a `[[Name]]` leads, when it changes; null for leading nowhere. */
+			link: (written: string, from: string | null, to: string | null) => string;
+			name: (from: string, to: string) => string;
+			kind: (from: string, to: string) => string;
+			aliases: (from: string, to: string) => string;
+			pictures: (added: number, removed: number) => string;
+			cover: string;
+			/** The sessions a relation holds in; a null end is open. */
+			sessions: (from: number | null, to: number | null) => string;
+		};
 		prose: {
 			gmView: string;
 			playersView: string;
 			viewAriaLabel: string;
 			gmViewDescription: string;
 			playerPreviewActive: string;
+			playersViewNothing: string;
 			/** V6 = A, #499: the accessible name of the change bar `EntryProseWithSecrets.svelte`
 			 * draws beside a block a pending proposal targets. The bar has no visible text of
 			 * its own (a thin rule in the margin, not a label), so this is what a keyboard or
@@ -906,7 +945,7 @@ export interface Messages {
 			generateAction: string;
 			/** What one cover costs, stated before the click that spends it (G11). */
 			generateHint: (credits: number) => string;
-			/** The sentence beside `ModelRunning`'s spinner (#345): generation is synchronous,
+			/** The sentence beside `ModelRunning`'s face (#345): generation is synchronous,
 			 * so this wait happens inside the click that started it. */
 			generateRunning: string;
 			/** Above the candidate, saying in one line why there is still a button to press. */
@@ -2197,29 +2236,25 @@ export interface Messages {
 	/** Issue #121's sweep: the universe index, the sidebar's universe switcher, creating
 	 * a universe, Ask mode, and a universe's own settings page. */
 	universe: {
-		/** Sidebar.svelte's `NAV_ITEMS` lookup - real translated label per `item.id`,
-		 * `nav.ts`'s own `label` field stays an English id-like fallback/discriminant.
-		 * #788: `home` is the row pinned above the seven, not one of them - the world
-		 * home used to be reachable only through the switcher and the entries page's
-		 * back link, and the back link is gone. */
+		/** RD7: the places of the app, as the rail, the phone and the palette name them. */
 		nav: {
+			decide: string;
 			home: string;
 			entries: string;
-			works: string;
-			proposals: string;
+			campaign: string;
 			table: string;
 			players: string;
-			import: string;
 			settings: string;
+			/** Not a place: bringing notes in, from Voci and the world's settings. */
+			import: string;
+			/** The caption over Panoramica and Voci. */
+			world: string;
+			/** The caption over Campagna, Gioca and Giocatori. */
+			atTable: string;
 		};
 		sidebar: {
 			navAriaLabel: string;
 			primaryNavAriaLabel: string;
-			/** Issue #349 (round eleven P5): the kept-answers link used to live here, above
-			 * `nav.ts`'s `NAV_ITEMS`. It is a row in `ShellUserRow.svelte`'s account menu
-			 * now, still reusing this same `universe.ask.keep.historyLink` string for its
-			 * label; this namespace carries no field of its own for it. */
-			recentHeading: string;
 		};
 		switcher: {
 			switchAriaLabel: string;
@@ -2294,10 +2329,6 @@ export interface Messages {
 			entries: {
 				headTitle: (universeName: string) => string;
 				title: string;
-				/** #795: the entries page's own link to the relation catalogue. */
-				relationCatalogueLink: string;
-				/** LOR-1230: and to the entity kind catalogue, beside it. */
-				kindCatalogueLink: string;
 				columnName: string;
 				columnType: string;
 				columnRelations: string;
@@ -2664,6 +2695,11 @@ export interface Messages {
 				text: string;
 				link: string;
 			};
+			/** RD7: import leaves the rail; this is one of its two doors. */
+			bringIn: {
+				heading: string;
+				description: (universeName: string) => string;
+			};
 			precedence: {
 				heading: string;
 				description: (universeName: string) => string;
@@ -2978,6 +3014,9 @@ export interface Messages {
 			headTitle: (universeName: string) => string;
 			heading: string;
 			description: string;
+			/** LOR-1583: heading of the entries whose players read an older version. */
+			olderHeading: string;
+			viewerCannotReveal: string;
 			wikiLinkLabel: string;
 			openWikiLink: string;
 			/** Issue #791: the address pill's accessible name, since the pill's visible

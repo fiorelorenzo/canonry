@@ -14,9 +14,10 @@ import { splitSecretBlocks, type SourceSegment } from './secret-blocks.js';
 
 const HEADING_RE = /^#{1,6}\s+/;
 // Splits a paragraph after sentence-ending punctuation, but only where the next sentence
-// plausibly starts (capital letter, digit, or a `[[wikilink]]`) - keeps "Mr. Smith" and
-// similar abbreviations from being split mid-name in the fixture-sized bodies this reads.
-const SENTENCE_SPLIT_RE = /(?<=[.!?])\s+(?=[A-Z0-9[])/;
+// plausibly starts (capital letter of any alphabet, digit, or a `[[wikilink]]`) - keeps
+// "Mr. Smith" and similar abbreviations from being split mid-name in the fixture-sized bodies
+// this reads.
+export const SENTENCE_SPLIT_RE = /(?<=[.!?])\s+(?=[\p{Lu}\p{Lt}\p{Nd}[])/u;
 
 function splitParagraphIntoSentences(paragraph: string): string[] {
 	return paragraph

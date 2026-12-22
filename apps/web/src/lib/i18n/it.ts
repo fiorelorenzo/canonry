@@ -37,8 +37,24 @@ export const it: Messages = {
 			slow: 'Una stesura lunga può richiedere un minuto.'
 		}
 	},
+	loremaster: {
+		idle: 'Pronto.',
+		listening: 'Ti ascolto.',
+		reading: 'Sto leggendo il tuo canone.',
+		readingSave: 'Sto leggendo cosa tocca il tuo salvataggio.',
+		drafting: 'Sto scrivendo.',
+		waiting: (count) =>
+			count === 1
+				? '1 proposta ti aspetta.'
+				: `${numberFormat('it').format(count)} proposte ti aspettano.`,
+		done: 'Proposta accettata.',
+		sorry: 'La richiesta non è riuscita.',
+		asleep: 'In questo mondo la generazione è spenta.',
+		table: 'Sto scrivendo per il tavolo.'
+	},
 	shell: {
 		skipToContent: 'Vai al contenuto',
+		routeLoading: 'Carico la pagina',
 		signedInAs: (name) => `Accesso effettuato come ${name}`,
 		notSignedIn: 'Nessun accesso effettuato',
 		signIn: 'Accedi',
@@ -59,6 +75,11 @@ export const it: Messages = {
 					? "Manca ancora un'impostazione da completare"
 					: `Mancano ancora ${count} impostazioni da completare`
 		},
+		rail: {
+			search: 'Cerca o crea',
+			collapse: 'Riduci la barra',
+			expand: 'Apri la barra'
+		},
 		quota: {
 			includedHeading: 'Quota inclusa',
 			// Issue #201: "Preparazione al tavolo" è l'etichetta, non la chiave -
@@ -73,14 +94,11 @@ export const it: Messages = {
 				const fmt = numberFormat('it', { maximumFractionDigits: 0, useGrouping: 'always' });
 				return `${fmt.format(remaining)} / ${fmt.format(total)}`;
 			},
-			includedExplainLabel: 'A cosa serve la quota inclusa',
 			includedPopoverBody:
 				"Paga le voci redatte, i piani di propagazione e i diff, le risposte di Ask, le immagini e l'estrazione di un'importazione. Leggere è gratis: la ricerca, i suggerimenti di menzione e il recupero dietro un Ask non toccano mai questa barra.",
-			warmExplainLabel: 'A cosa serve la preparazione al tavolo',
 			warmPopoverBody:
 				"Le bozze che Canonry prepara prima di una sessione, così la modalità tavolo risponde all'istante. Canonry la spende da sé, senza che nessuno la richieda: per questo ha un limite proprio e non intacca mai la quota inclusa.",
-			renews: (date) => `Si rinnova il ${date}`,
-			noRenewalDate: 'Nessuna data di rinnovo registrata.'
+			nearlySpent: (heading, ratio) => `${heading}: quasi finita, restano ${ratio}`
 		},
 		door: {
 			createAccount: 'Crea un account',
@@ -102,12 +120,15 @@ export const it: Messages = {
 		// non ripetuti qui.
 		phoneNav: {
 			openNavLabel: 'Navigazione e account',
-			openNavDescription: 'Selettore universo, link di navigazione e controlli account.',
-			closeNavLabel: 'Chiudi la navigazione',
+			openNavDescription: 'Gli altri luoghi, il cambio di mondo e il tuo account.',
+			closeNavLabel: 'Chiudi',
 			paletteTriggerLabel: 'Apri la palette dei comandi',
-			accountLabel: 'Account',
+			askLabel: 'Chiedi al Loremaster',
 			tabsAriaLabel: 'Sezioni principali',
-			more: 'Altro'
+			decide: 'Decidi',
+			write: 'Scrivi una voce',
+			more: 'Altro',
+			worldSettings: 'Impostazioni del mondo'
 		},
 		palette: {
 			dialogTitle: 'Palette dei comandi',
@@ -216,9 +237,7 @@ export const it: Messages = {
 			currentPlan: (planName) => `Piano attuale: ${planName}`,
 			renews: (date) => `Si rinnova il ${date}`,
 			noRenewalDate: 'Nessuna data di rinnovo registrata.',
-			includedThisPeriod: 'Incluso in questo periodo',
 			purchased: 'Acquistato (non scade)',
-			warmBudget: 'Preparazione al tavolo',
 			creditsCount: (count) => {
 				const n = numberFormat('it', { maximumFractionDigits: 0, useGrouping: 'always' }).format(
 					count
@@ -625,12 +644,47 @@ export const it: Messages = {
 			gmNoteBlock: 'Nota del GM \u00b7 mai mostrata ai giocatori'
 		},
 
+		older: {
+			title: 'I giocatori leggono ancora una versione precedente di questa voce.',
+			titleClaims:
+				'I giocatori leggono ancora una versione precedente di ciò che hanno saputo su questa voce.',
+			fenced:
+				'Da allora hai nascosto del testo. Una frase riscritta prima di nasconderla può essere ancora in ciò che leggono i giocatori, finché non riveli questa versione.',
+			see: 'Guarda cosa cambia',
+			removed: 'Non leggeranno più',
+			added: 'Leggeranno',
+			whole: 'Tutto il testo che leggeranno',
+			reveal: 'Rivela questa versione',
+			changed: 'La voce è cambiata mentre la guardavi. Ricontrolla le differenze.',
+			failed: 'Non è stato possibile rivelare questa versione. Ricarica la pagina e riprova.',
+			fact: (value, sentence) => `${value} (da «${sentence}»)`,
+			link: (written, from, to) =>
+				from === null
+					? `Il collegamento «${written}» porterà a ${to}.`
+					: to === null
+						? `Il collegamento «${written}» non porterà più a ${from}.`
+						: `Il collegamento «${written}»: ${from} \u2192 ${to}`,
+			name: (from, to) => `Nome: ${from} \u2192 ${to}`,
+			kind: (from, to) => `Tipo: ${from} \u2192 ${to}`,
+			aliases: (from, to) => `Altri nomi: ${from || 'nessuno'} \u2192 ${to || 'nessuno'}`,
+			pictures: (added, removed) => `Immagini: ${added} aggiunte, ${removed} tolte.`,
+			cover: 'Cambia l’immagine di copertina.',
+			sessions: (from, to) =>
+				from === null
+					? `fino alla sessione ${to}`
+					: to === null
+						? `dalla sessione ${from}`
+						: `dalla sessione ${from} alla ${to}`
+		},
+
 		prose: {
 			gmView: 'Vista GM',
 			playersView: 'Vista giocatori',
 			viewAriaLabel: 'Vista GM o giocatori',
 			gmViewDescription: 'Vista GM: segreti e note del master visibili.',
 			playerPreviewActive: 'Anteprima giocatori: quello che vede il tavolo.',
+			playersViewNothing:
+				'Il tavolo non vede nulla di questa voce: nel loro wiki non ha una pagina.',
 			changeBarLabel: 'Una proposta \u00e8 in attesa su questo passaggio. Aprila per la revisione.'
 		},
 
@@ -1968,20 +2022,21 @@ export const it: Messages = {
 
 	universe: {
 		nav: {
-			home: 'Home',
+			decide: 'Da decidere',
+			home: 'Panoramica',
 			entries: 'Voci',
-			works: 'Opere',
-			proposals: 'Proposte',
-			table: 'Tavolo',
+			campaign: 'Campagna',
+			table: 'Gioca',
 			players: 'Giocatori',
-			import: 'Importa',
-			settings: 'Impostazioni'
+			settings: 'Impostazioni',
+			import: 'Porta dentro',
+			world: 'Mondo',
+			atTable: 'Al tavolo'
 		},
 
 		sidebar: {
 			navAriaLabel: 'Navigazione universo',
-			primaryNavAriaLabel: 'Principale',
-			recentHeading: 'Recenti'
+			primaryNavAriaLabel: 'Principale'
 		},
 
 		switcher: {
@@ -2051,8 +2106,6 @@ export const it: Messages = {
 			entries: {
 				headTitle: (universeName) => `Voci: ${universeName}`,
 				title: 'Voci',
-				relationCatalogueLink: 'Catalogo delle relazioni',
-				kindCatalogueLink: 'Tipi di voce',
 				columnName: 'Nome',
 				columnType: 'Tipo',
 				columnRelations: 'Relazioni',
@@ -2356,6 +2409,11 @@ export const it: Messages = {
 			loremasterConversations: {
 				text: 'A ogni domanda fatta nel pannello del Loremaster viene data una risposta, conservata automaticamente e raggruppata per conversazione, finché non la elimini.',
 				link: 'Vedi cosa viene conservato'
+			},
+			bringIn: {
+				heading: 'Porta dentro i tuoi appunti',
+				description: (universeName) =>
+					`Porta in ${universeName} i tuoi appunti e le esportazioni di altri strumenti. Quello che arriva ti aspetta come proposte.`
 			},
 			precedence: {
 				heading: 'Precedenza',
@@ -2734,6 +2792,8 @@ export const it: Messages = {
 			headTitle: (universeName) => `Giocatori · ${universeName}`,
 			heading: 'Giocatori',
 			description: 'Cosa ha scoperto il gruppo, e cosa è ancora dietro lo schermo.',
+			olderHeading: 'Versioni vecchie nel wiki dei giocatori',
+			viewerCannotReveal: 'Solo il GM può rivelare.',
 			wikiLinkLabel: 'Il wiki dei giocatori',
 			openWikiLink: 'Apri il wiki dei giocatori',
 			// Issue #791: nome accessibile della pillola dell'indirizzo, dato che l'etichetta

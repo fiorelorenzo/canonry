@@ -30,10 +30,10 @@
 	 * it. `has-checked:` scopes the same styling to the one label that contains the
 	 * checked input.
 	 *
-	 * G1: every colour is a reading-room token, so the dark palette is this same markup
-	 * under `[data-theme='dark']` rather than a second set of classes. G2: labels
-	 * inherit `--font-sans`, which is the serif stack (@canonry/tokens), and
-	 * `tabular-nums` keeps a segment from resizing when its label is a number.
+	 * G1: every colour is a token, so the dark palette is this same markup under
+	 * `[data-theme='dark']` rather than a second set of classes. `tabular-nums` keeps a
+	 * segment from resizing when its label is a number. The selected segment is ink, and
+	 * its second line inherits that segment's colour rather than taking the muted one.
 	 */
 	import { cn } from '#lib/utils/cn.js';
 
@@ -68,7 +68,7 @@
 	aria-label={ariaLabel}
 	data-slot="segmented"
 	class={cn(
-		'inline-flex flex-wrap items-stretch gap-px rounded-md border border-input bg-input/30 p-px text-body',
+		'inline-flex flex-wrap items-stretch gap-0.5 rounded-lg border-[1.5px] border-line-2 bg-panel p-[3px] text-body',
 		className
 	)}
 >
@@ -76,7 +76,7 @@
 		<label
 			data-slot="segmented-item"
 			data-state={value === option.value ? 'on' : 'off'}
-			class="flex cursor-pointer flex-col justify-center rounded-sm px-2.5 py-1 text-center text-ink-2 tabular-nums transition-colors select-none hover:text-ink has-checked:bg-panel has-checked:text-ink has-focus-visible:ring-3 has-focus-visible:ring-ring/50 has-disabled:cursor-not-allowed has-disabled:opacity-50"
+			class="flex cursor-pointer flex-col justify-center rounded-sm px-3 py-1 text-center font-semibold text-ink-2 tabular-nums transition-colors select-none hover:bg-frame hover:text-ink has-checked:bg-primary has-checked:text-primary-foreground has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus has-disabled:cursor-not-allowed has-disabled:opacity-45"
 		>
 			<input
 				type="radio"
@@ -93,7 +93,7 @@
 			/>
 			{option.label}
 			{#if option.hint}
-				<span class="text-meta text-muted">{option.hint}</span>
+				<span class="text-meta font-normal">{option.hint}</span>
 			{/if}
 		</label>
 	{/each}

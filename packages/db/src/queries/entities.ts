@@ -33,6 +33,7 @@ import { claim } from '../schema/claim.js';
 import { revision } from '../schema/revision.js';
 import type { LanguageSource } from '../schema/enums.js';
 import type { EntityKindKey } from '../schema/entity-kind.js';
+import { withdrawHiddenText } from './revealed.js';
 
 export interface EntityLanguageState {
 	language: Locale | null;
@@ -568,6 +569,7 @@ export async function saveEntityBody(
 				updatedAt: new Date()
 			})
 			.where(eq(entity.id, input.entityId));
+		await withdrawHiddenText(tx, input.entityId, input.body);
 		return { revisionId: rev.id, ...next };
 	});
 }

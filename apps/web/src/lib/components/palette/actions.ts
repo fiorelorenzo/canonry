@@ -13,7 +13,12 @@
  */
 import { resolve } from '$app/paths';
 import { messages, type Locale } from '#lib/i18n/index.ts';
-import { ACCOUNT_NAV_ITEMS, NAV_ITEMS } from '#lib/components/shell/nav.ts';
+import {
+	ACCOUNT_NAV_ITEMS,
+	IMPORT_ITEM,
+	NAV_GROUPS,
+	SETTINGS_ITEM
+} from '#lib/components/shell/nav.ts';
 
 export interface PaletteAction {
 	id: string;
@@ -30,7 +35,8 @@ export function paletteActions(
 	const actions: PaletteAction[] = [];
 
 	if (mode === 'universe' && universeSlug) {
-		for (const item of NAV_ITEMS) {
+		const places = [...NAV_GROUPS.flatMap((group) => group.items), SETTINGS_ITEM, IMPORT_ITEM];
+		for (const item of places) {
 			actions.push({
 				id: `nav-${item.id}`,
 				label: t.universe.nav[item.id],

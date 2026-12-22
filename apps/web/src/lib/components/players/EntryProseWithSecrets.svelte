@@ -39,7 +39,7 @@
 		body,
 		universeSlug,
 		mentionTargets,
-		publicMentionTargets,
+		publicMentionTargets = [],
 		locale,
 		language = null,
 		highlightSpan = null,
@@ -50,7 +50,8 @@
 		body: string;
 		universeSlug: string;
 		mentionTargets: MentionTarget[];
-		publicMentionTargets: MentionTarget[];
+		/** Only for a caller that shows the preview of an unsaved draft (the editor). */
+		publicMentionTargets?: MentionTarget[];
 		locale: Locale;
 		/** The language of the entry the body is in (LOR-1232): decides between two entries that
 		 * both go by one alias, never whether a mention links. */
@@ -227,10 +228,6 @@
 </div>
 
 <style>
-	.entry-prose-secrets :global(.mention-unresolved) {
-		color: var(--color-danger);
-		border-bottom: 1px dashed var(--color-line-2);
-	}
 	.entry-prose-secrets :global(.secret-block),
 	.entry-prose-secrets :global(.gmnote-block) {
 		display: block;

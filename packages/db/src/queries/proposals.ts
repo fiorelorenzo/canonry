@@ -44,6 +44,7 @@ import { proposal, proposalPlan } from '../schema/proposal.js';
 import { claim, type ClaimLiteral } from '../schema/claim.js';
 import { relationType } from '../schema/relation.js';
 import { revision } from '../schema/revision.js';
+import { withdrawHiddenText } from './revealed.js';
 
 export type ProposalRow = typeof proposal.$inferSelect;
 export type ProposalPlanRow = typeof proposalPlan.$inferSelect;
@@ -937,7 +938,7 @@ export function readEntityCreatePatch(patch: unknown): EntityCreatePatchShape {
  * transaction callback param is not literally `Db`, and importing its real type across
  * every query file that needs it is more coupling than a three-method Pick is worth
  * (billing.ts and subscriptions.ts already each keep their own copy of this same alias). */
-type Queryable = Pick<Db, 'select' | 'insert' | 'update' | 'transaction'>;
+type Queryable = Pick<Db, 'select' | 'insert' | 'update' | 'delete' | 'transaction'>;
 
 /** Shared by a real `update`-kind accept and the slug-collision fallback below: locks
  * `entityId`, asks `resolve` to turn its current fields into the next ones, writes the
@@ -998,6 +999,7 @@ async function writeEntityUpdateRevision(
 			updatedAt: new Date()
 		})
 		.where(eq(entity.id, input.entityId));
+	await withdrawHiddenText(tx, input.entityId, next.body);
 	return rev.id;
 }
 
@@ -1740,6 +1742,7 @@ export async function undoAcceptedProposal(
 					updatedAt: new Date()
 				})
 				.where(eq(entity.id, existing.targetEntityId));
+			await withdrawHiddenText(tx, existing.targetEntityId, restoreTo.body);
 			// Before the delete, which would take the claims read from the accepted revision.
 			const revived = await restoreReadings(tx, {
 				universeId: existing.universeId,

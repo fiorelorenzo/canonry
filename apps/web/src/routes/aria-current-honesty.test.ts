@@ -74,16 +74,15 @@ const URL_COMPARED: { file: string; reason: string }[] = [
 	{
 		file: 'lib/components/shell/PhoneNav.svelte',
 		reason:
-			'active = page.url.pathname === tab.href, and tab.href is the anchor href, so the ' +
-			'tab marked current is the route being displayed.'
+			'the bottom bar and the More sheet both compute active = page.url.pathname === href ' +
+			'against the anchor own href, so what is marked current is the route being displayed.'
 	},
 	{
 		file: 'lib/components/shell/Sidebar.svelte',
 		reason:
-			'#732: both navs compute active = page.url.pathname === href against the anchor ' +
-			'own href, one for a universe seven places and one for the account three. An ' +
-			'exact match, so on a descendant route (an entry under Entries) nothing is ' +
-			'marked, which is what the paint already does.'
+			'#732: every item of the rail computes active = page.url.pathname === href against ' +
+			'the anchor own href. An exact match, so on a descendant route (an entry under ' +
+			'Entries) nothing is marked, which is what the paint already does.'
 	},
 	{
 		file: 'lib/components/account/SettingsNav.svelte',
@@ -193,7 +192,7 @@ describe('aria-current says only what is true (#724)', () => {
 			'lib/components/table/TableDeck.svelte',
 			'lib/components/works/WorkTree.svelte'
 		]);
-		expect(ALL_USES.length).toBe(14);
+		expect(ALL_USES.length).toBe(13);
 	});
 
 	it('reads a value out of every shape the attribute is written in', () => {
