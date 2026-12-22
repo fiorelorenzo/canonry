@@ -41,14 +41,15 @@
 }
 
 /* LOR-1254: names drawn under the editor's text. Underlines alone, so the glyphs stay where the
-   textarea over them has its own. */
+   textarea over them has its own, and none of them one of RD3's three lines: wavy as for a name
+   no entry goes by, but in ink since this one is a guess, and double where two entries do. */
 .name-unknown {
-	text-decoration: underline dotted;
+	text-decoration: underline wavy var(--color-muted) 1px;
 	text-underline-offset: 0.2em;
 }
 
 .name-ambiguous {
-	text-decoration: underline wavy var(--color-warn);
+	text-decoration: underline double var(--color-warn);
 	text-underline-offset: 0.2em;
 }
 

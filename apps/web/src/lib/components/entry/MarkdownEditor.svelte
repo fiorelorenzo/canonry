@@ -81,7 +81,14 @@
 	 */
 	import { onMount } from 'svelte';
 	import { decorateMarkdown } from './decorate';
-	import { buildNameIndex, linksAt, nameMarks, shiftOffsets } from './live-links.ts';
+	import {
+		buildNameIndex,
+		linksAt,
+		nameMarks,
+		settleLinks,
+		shiftOffsets,
+		type MadeLink
+	} from './live-links.ts';
 	import FormattingToolbar, { type FormatCommand } from './FormattingToolbar.svelte';
 	import MentionMenu from './MentionMenu.svelte';
 	import MediaGallery from '../media/MediaGallery.svelte';
@@ -192,7 +199,7 @@
 	/** The text as of the last input, the links made in it with where the caret stood, and where
 	 * a link was taken back, which is not made again there. */
 	let typedText: string | null = null;
-	let made: { start: number; words: string; caret: number }[] = [];
+	let made: MadeLink[] = [];
 	let refused: number[] = [];
 	let composing = false;
 	let writingLink = false;
@@ -201,29 +208,25 @@
 		trackCaret();
 		if (writingLink || !textareaEl) return;
 		const text = textareaEl.value;
+		moveOffsets(text);
+		const type = event instanceof InputEvent ? event.inputType : '';
+		const settled = settleLinks(made, text, type === 'historyUndo');
+		made = settled.made;
+		refused.push(...settled.refused);
+		const { caret } = settled;
+		// The browser selects what an undo brought back: typing on would replace the name.
+		if (caret !== null) setTimeout(() => textareaEl?.setSelectionRange(caret, caret));
+		else if (!composing && /^insert(Text|LineBreak|Paragraph)$/.test(type)) linkFinished();
+	}
+
+	/** Carries the places the editor remembers over to `text`. */
+	function moveOffsets(text: string): void {
 		if (typedText !== null) {
 			const shift = shiftOffsets(typedText, text);
 			made = made.map((link) => ({ ...link, start: shift(link.start) }));
 			refused = refused.map(shift);
 		}
 		typedText = text;
-		const type = event instanceof InputEvent ? event.inputType : '';
-		if (type === 'historyUndo') takenBack(text);
-		else if (!composing && /^insert(Text|LineBreak|Paragraph)$/.test(type)) linkFinished();
-	}
-
-	/** An undo that removed a link's brackets: the caret goes back where it was, and the name is
-	 * left as typed from now on. */
-	function takenBack(text: string): void {
-		for (const link of made) {
-			if (text.startsWith(`[[${link.words}]]`, link.start)) continue;
-			made = made.filter((other) => other !== link);
-			if (!text.startsWith(link.words, link.start)) continue;
-			refused.push(link.start);
-			const caret = link.start + link.caret;
-			// The browser selects what an undo brought back: typing on would replace the name.
-			setTimeout(() => textareaEl?.setSelectionRange(caret, caret));
-		}
 	}
 
 	/** Links the names the last character finished, each as an edit of its own, so that one undo
@@ -291,6 +294,7 @@
 	}
 
 	function applyEdit(edit: TextEdit): void {
+		moveOffsets(edit.source);
 		value = edit.source;
 		caret = edit.selectionStart;
 		// `value = ...` above rewrites the textarea's DOM value, which resets its caret to

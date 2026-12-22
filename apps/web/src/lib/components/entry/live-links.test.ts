@@ -1,6 +1,6 @@
 import { resolveMentionName, type MentionTarget } from '@canonry/lang';
 import { describe, expect, it } from 'vitest';
-import { buildNameIndex, linksAt, nameMarks, shiftOffsets } from './live-links.ts';
+import { buildNameIndex, linksAt, nameMarks, settleLinks, shiftOffsets } from './live-links.ts';
 
 const entry = (name: string, ...aliases: string[]): MentionTarget => ({
 	name,
@@ -101,6 +101,14 @@ describe('linking a name as it is typed (LOR-1254)', () => {
 		expect(typed(text)).toEqual([]);
 	});
 
+	it('reads an indented list item as a list item, not as code', () => {
+		expect(typed('- the watch\n    - led by Aldric.')).toEqual(['Aldric']);
+		expect(typed('1. the watch\n\n    Then came Aldric.')).toEqual(['Aldric']);
+		expect(typed('- the watch\n\nProse.\n\n    Aldric came.')).toEqual([]);
+		expect(typed('Prose that goes\n    on to Aldric.')).toEqual(['Aldric']);
+		expect(marks('- ports:\n\t- we saw Borin Stonehand.')).toEqual(['unknown:Borin Stonehand']);
+	});
+
 	it('links again once the block it was in has closed', () => {
 		expect(typed(':::secret\nhidden\n:::\nAldric came.')).toEqual(['Aldric']);
 	});
@@ -113,6 +121,41 @@ describe('marking names (LOR-1254)', () => {
 		).toEqual(['unknown:Borin Stonehand', "unknown:Torre dell'Alba"]);
 		expect(marks('# The Long Road\n- Something happened.\n> And then I slept.')).toEqual([]);
 		expect(marks('see [[Borin]] and `Borin` and http://Borin.test')).toEqual([]);
+	});
+});
+
+describe('keeping track of the links made', () => {
+	const link = { start: 4, words: 'Aldric', caret: 7 };
+
+	it('forgets one whose brackets were removed by hand, and moves no caret, then or later', () => {
+		const removed = settleLinks([link], 'see Aldric now', false);
+		expect(removed).toEqual({ made: [], refused: [4], caret: null });
+		// The next undo, of anything, is not about that link.
+		expect(settleLinks(removed.made, 'see Aldric', true).caret).toBeNull();
+	});
+
+	it('forgets one with a bracket missing', () => {
+		expect(settleLinks([link], 'see [Aldric]] now', false)).toMatchObject({
+			made: [],
+			refused: [4]
+		});
+	});
+
+	it('puts the caret back only when this undo took the brackets', () => {
+		expect(settleLinks([link], 'see [[Aldric]] ', true)).toEqual({
+			made: [link],
+			refused: [],
+			caret: null
+		});
+		expect(settleLinks([link], 'see Aldric ', true)).toEqual({
+			made: [],
+			refused: [4],
+			caret: 11
+		});
+	});
+
+	it('refuses nothing where the whole name went with the brackets', () => {
+		expect(settleLinks([link], 'see ', false)).toEqual({ made: [], refused: [], caret: null });
 	});
 });
 

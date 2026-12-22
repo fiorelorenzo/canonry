@@ -141,10 +141,36 @@ function walk(index: NameIndex, line: string, offset: number, words: Word[], fro
 	return { node, match, stopped: at };
 }
 
+/** The lines of indented code blocks. Indentation is code only after a blank line or more code,
+ * and never under a list, where it is a nested item or an item's next paragraph. */
+function indentedCode(source: string): Range[] {
+	const ranges: Range[] = [];
+	let list = false;
+	let code = false;
+	let blankBefore = true;
+	let offset = 0;
+	for (const line of source.split('\n')) {
+		const start = offset;
+		offset += line.length + 1;
+		if (line.trim() === '') {
+			blankBefore = true;
+			continue;
+		}
+		const indented = /^(?: {4}|\t)/.test(line);
+		code = indented && !list && (blankBefore || code);
+		if (code) ranges.push({ start, end: start + line.length });
+		else if (/^\s*(?:[-*+]|\d+[.)])\s/.test(line)) list = true;
+		// A list ends at a heading, or at text set back to the margin after a blank line.
+		else if (/^#{1,6}\s/.test(line) || (blankBefore && !/^\s/.test(line))) list = false;
+		blankBefore = false;
+	}
+	return ranges;
+}
+
 /** Where nothing is linked or marked: hidden blocks' fences and insides, code, links, mentions
  * and addresses. */
 export function excludedRanges(source: string): Range[] {
-	const ranges: Range[] = [];
+	const ranges: Range[] = indentedCode(source);
 	let shown = 0;
 	for (const segment of splitSecretBlocks(source)) {
 		if (segment.kind !== 'body') continue;
@@ -156,7 +182,6 @@ export function excludedRanges(source: string): Range[] {
 	const patterns = [
 		// Fenced code, closed or still being written, and indented code.
 		/^[ \t]*(```|~~~)[^]*?(?:^[ \t]*\1[^\n]*$|(?![^]))/gm,
-		/^(?: {4}|\t)[^\n]*/gm,
 		// Code spans, the open one included.
 		/`+[^`\n]*(?:`+|$)/gm,
 		// Mentions, the open one included, then Markdown links and images.
@@ -299,6 +324,39 @@ export function nameMarks(source: string, index: NameIndex): NameMark[] {
 
 function isProper(word: string): boolean {
 	return word.length > 1 && CAPITAL.test(word) && !SMALL_WORDS.has(wordKey(word));
+}
+
+/** A link the editor made, and where the caret stood after it, from its start. */
+export interface MadeLink {
+	start: number;
+	words: string;
+	caret: number;
+}
+
+/**
+ * What became of the links after an edit. A link without its brackets is forgotten, and where its
+ * words are still there they are refused from now on. The caret goes back only when this edit is
+ * the undo that took the brackets: a link unmade by hand is left to the GM's own caret.
+ */
+export function settleLinks(
+	made: MadeLink[],
+	text: string,
+	undo: boolean
+): { made: MadeLink[]; refused: number[]; caret: number | null } {
+	const kept: MadeLink[] = [];
+	const refused: number[] = [];
+	let caret: number | null = null;
+	for (const link of made) {
+		if (text.startsWith(`[[${link.words}]]`, link.start)) {
+			kept.push(link);
+			continue;
+		}
+		// With both brackets gone the words are at the start; with some left, up to two after it.
+		if (![0, 1, 2].some((skip) => text.startsWith(link.words, link.start + skip))) continue;
+		refused.push(link.start);
+		if (undo) caret = link.start + link.caret;
+	}
+	return { made: kept, refused, caret };
 }
 
 /** Where offsets into `before` are in `after`, for one edit between the two. An offset inside
