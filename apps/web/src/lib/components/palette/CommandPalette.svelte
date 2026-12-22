@@ -78,8 +78,8 @@
 	 */
 	import { aliasLabel } from '#lib/aliasLabel.ts';
 	import { resolve } from '$app/paths';
+	import MessageCircleQuestionIcon from '@lucide/svelte/icons/message-circle-question-mark';
 	import SendIcon from '@lucide/svelte/icons/send';
-	import LoremasterFace from '#lib/components/loremaster/LoremasterFace.svelte';
 	import * as Command from '#lib/components/ui/command/index.ts';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { KeyHint, type KeyHintPair } from '#lib/components/ui/key-hint/index.ts';
@@ -330,7 +330,8 @@
 			{#if isQuestion && universeSlug}
 				<Command.Group heading={t.askHeading}>
 					<Command.Item value={`ask:${trimmedQuery}`} onSelect={askElsewhere}>
-						<LoremasterFace face="idle" sentence={t.askAction(trimmedQuery)} size={22} />
+						<MessageCircleQuestionIcon aria-hidden="true" />
+						<span class="min-w-0 truncate">{t.askAction(trimmedQuery)}</span>
 						<Command.Shortcut>{t.askHint}</Command.Shortcut>
 					</Command.Item>
 				</Command.Group>
