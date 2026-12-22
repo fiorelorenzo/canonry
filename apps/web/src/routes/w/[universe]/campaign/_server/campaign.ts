@@ -14,6 +14,7 @@ import {
 	isNotNull,
 	ne,
 	firstActiveEvenings,
+	inArray,
 	nextSessionAfter,
 	or,
 	playedSessionIds,
@@ -21,13 +22,16 @@ import {
 	sessionsForUniverse,
 	type Db,
 	type DiaryRevelation,
-	type SessionOrdinalRow
+	type SessionOrdinalRow,
+	readSentences,
+	type ReadSentence
 } from '@canonry/db';
 import {
 	claim,
 	entity,
 	relationType,
 	relationTypeLabel,
+	revelation,
 	sessionContext,
 	work,
 	workNode
@@ -139,8 +143,18 @@ interface Named {
 	slug: string;
 }
 
-/** One line of a session's diary. `read` was read from a sentence by the machine (RD3). */
-export type DiaryLine = { read: boolean; subject: Named } & (
+/** Where in a revision a claim was read from. */
+interface SourceSpan {
+	revisionId: string;
+	spanStart: number;
+	spanEnd: number;
+}
+
+type Nullable<T> = { [K in keyof T]: T[K] | null };
+
+/** One line of a session's diary. `read` was read from a sentence by the machine (RD3); `quote`
+ * is the sentence the claim was read from, null for one written by hand and for an entry. */
+export type DiaryLine = { read: boolean; subject: Named; quote: ReadSentence | null } & (
 	| { kind: 'entry' }
 	| { kind: 'link'; key: string; label: string; object: Named }
 	| { kind: 'fact'; key: string; label: string; value: string }
@@ -161,6 +175,9 @@ const object = alias(entity, 'diary_object');
 const claimColumns = {
 	literal: claim.objectLiteral,
 	sourceKind: claim.sourceKind,
+	revisionId: claim.sourceRevisionId,
+	spanStart: claim.spanStart,
+	spanEnd: claim.spanEnd,
 	key: relationType.key,
 	label: relationType.label,
 	translated: relationTypeLabel.label,
@@ -182,6 +199,7 @@ function lineOf(row: {
 	objectSlug: string | null;
 }): DiaryLine {
 	const marks = {
+		quote: null,
 		read: row.sourceKind === 'reading',
 		subject: { name: row.subjectName!, slug: row.subjectSlug! }
 	};
@@ -198,10 +216,13 @@ function lineOf(row: {
 
 /** One discovery as a diary line: the names and values the players read. */
 function discoveredLine(found: DiaryRevelation): DiaryLine {
-	if (found.kind === 'entity') return { kind: 'entry', read: false, subject: found.entity };
+	if (found.kind === 'entity') {
+		return { kind: 'entry', read: false, quote: null, subject: found.entity };
+	}
 	if (found.kind === 'fact') {
 		return {
 			kind: 'fact',
+			quote: null,
 			read: found.read,
 			subject: found.entity,
 			key: found.predicateKey,
@@ -211,6 +232,7 @@ function discoveredLine(found: DiaryRevelation): DiaryLine {
 	}
 	return {
 		kind: 'link',
+		quote: null,
 		read: found.read,
 		key: found.relationKey,
 		label: found.relationLabel,
@@ -268,15 +290,54 @@ export async function sessionDiaries(
 		)
 	]);
 
+	// Guardrail 3: a change shows the sentence its claim was read from. A discovery names its
+	// revelation, so the claim behind it is read here: the players' own loader never carries it.
+	const revelationIds = [...discovered.values()].flat().map((found) => found.id);
+	const behind =
+		revelationIds.length === 0
+			? []
+			: await db
+					.select({
+						id: revelation.id,
+						revisionId: claim.sourceRevisionId,
+						spanStart: claim.spanStart,
+						spanEnd: claim.spanEnd
+					})
+					.from(revelation)
+					.innerJoin(claim, eq(claim.id, revelation.claimId))
+					.where(inArray(revelation.id, revelationIds));
+
+	const sourced: { line: DiaryLine; span: SourceSpan }[] = [];
+	const quoting = (line: DiaryLine, row: Partial<Nullable<SourceSpan>> | undefined) => {
+		if (row?.revisionId && row.spanStart != null && row.spanEnd != null) {
+			sourced.push({
+				line,
+				span: { revisionId: row.revisionId, spanStart: row.spanStart, spanEnd: row.spanEnd }
+			});
+		}
+		return line;
+	};
+
 	const byOrdinal = new Map(sessions.map((session) => [session.ordinal, session.id]));
 	for (const row of changes) {
 		const from = row.validFrom === null ? undefined : byOrdinal.get(row.validFrom);
 		const to = row.validTo === null ? undefined : byOrdinal.get(row.validTo);
-		if (from) diaryOf(from).began.push(lineOf(row));
-		if (to) diaryOf(to).ended.push(lineOf(row));
+		if (from) diaryOf(from).began.push(quoting(lineOf(row), row));
+		if (to) diaryOf(to).ended.push(quoting(lineOf(row), row));
 	}
+	const spans = new Map(behind.map((row) => [row.id, row]));
 	for (const [sessionId, found] of discovered) {
-		diaryOf(sessionId).revealed.push(...found.map(discoveredLine));
+		diaryOf(sessionId).revealed.push(
+			...found.map((one) => quoting(discoveredLine(one), spans.get(one.id)))
+		);
+	}
+
+	if (sourced.length > 0) {
+		const sentences = await readSentences(
+			db,
+			sourced.map(({ span }) => span)
+		);
+		sourced.forEach(({ line }, index) => (line.quote = sentences[index]!));
 	}
 	return diaries;
 }

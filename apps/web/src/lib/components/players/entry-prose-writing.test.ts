@@ -26,3 +26,11 @@ describe('an unresolved mention', () => {
 		expect(body).toContain('/w/u/entries/new?name=Nowhere');
 	});
 });
+
+describe('the players’ view of a name no entry of theirs goes by', () => {
+	it('is the plain words, with nothing that says a hidden entry may be behind it', () => {
+		const body = render(EntryProseWithSecrets, { props: { ...props, view: 'player' } }).body;
+		expect(body).toContain('<p>He drinks at The Rusty Anchor.</p>');
+		expect(body).not.toContain('mention');
+	});
+});

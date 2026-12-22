@@ -19,7 +19,6 @@ import {
 	ClaimDerivedError,
 	ClaimNotFoundError,
 	resetEntityLanguageToDetected,
-	saveEntityBody,
 	EntityBodyChangedError,
 	setEntityLanguage,
 	setSessionOrdinal,
@@ -37,9 +36,10 @@ import { ImageModelNotConfiguredError, resolveImageModel, resolveStyle } from '@
 import { AiDisabledError, completeEntry, semanticDiff } from '@canonry/copilot';
 import { UnknownProviderError } from '@canonry/ai';
 import { db } from '#lib/server/db.ts';
-import { scheduleCanonSaveJob, scheduleEntityIndexJob } from '#lib/server/jobs/index.ts';
+import { scheduleEntityIndexJob } from '#lib/server/jobs/index.ts';
 import { identityGateway, modelFactory } from '#lib/server/copilot.ts';
-import { normalizeMentions, stripMentionSyntax } from '#lib/markdown.ts';
+import { writeEntryText } from '#lib/server/entry-save.ts';
+import { stripMentionSyntax } from '#lib/markdown.ts';
 import {
 	changedSentencesForEntity,
 	pendingUpdateProposalsForEntity,
@@ -242,7 +242,16 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		},
 		relations,
 		sessions: sessions.map((s) => ({ ordinal: s.ordinal, name: s.name })),
-		history,
+		// The pane says how many versions there are and whose the last one is; the history view
+		// has the rest (LOR-1605).
+		history: {
+			count: history.length,
+			last: history[0] && {
+				at: history[0].createdAt,
+				authorKind: history[0].authorKind,
+				authorName: history[0].authorName ?? history[0].acceptedByName
+			}
+		},
 		facts,
 		media: {
 			assets: mediaAssets.map((asset) => ({
@@ -312,58 +321,25 @@ export const actions: Actions = {
 			return fail(400, { saveError: messages(locals.locale).entry.errors.missingBody });
 		}
 
-		// Browsers submit a form field's newlines as CRLF; every body here uses `\n`. The
-		// mentions are normalised against the entries that exist now (#105 acceptance).
-		const body = normalizeMentions(
-			rawBody.replace(/\r\n/g, '\n'),
-			await gmMentionTargets(conn, world.id),
-			current.language
-		);
 		const history = await historyFor(conn, current.id);
-
-		// One write path for the revision, the body and its language (SPEC.md §17), attributed
-		// to the signed-in account (issue #86).
-		let saved;
 		try {
-			saved = await saveEntityBody(conn, {
-				universeId: world.id,
-				entityId: current.id,
-				entityName: current.name,
-				entityAliases: current.aliases,
-				parentRevisionId: history[0]?.id,
-				authorUserId: userId,
-				body,
-				current: { language: current.language, languageSource: current.languageSource },
-				expectedBody: rawBase.replace(/\r\n/g, '\n')
-			});
+			return {
+				saved: await writeEntryText(conn, {
+					universeId: world.id,
+					entry: current,
+					parentRevisionId: history[0]?.id,
+					body: rawBody,
+					base: rawBase,
+					userId,
+					locale: locals.locale
+				})
+			};
 		} catch (err) {
 			if (err instanceof EntityBodyChangedError) {
 				return fail(409, { conflict: err.currentBody });
 			}
 			throw err;
 		}
-
-		// An entry that was empty and still is has nothing to read, and no job would ever answer
-		// for it.
-		const nothingToRead = current.body === '' && body === '';
-		if (!nothingToRead) {
-			// Scheduled after the commit above, so the job reads a body Postgres has written.
-			scheduleCanonSaveJob({
-				universeId: world.id,
-				entityId: current.id,
-				entityName: current.name,
-				userId,
-				oldBody: current.body,
-				newBody: body,
-				// The worker cannot negotiate a locale from a request that has ended.
-				locale: locals.locale,
-				triggerRevisionId: saved.revisionId
-			});
-		}
-
-		return {
-			saved: { revisionId: saved.revisionId, at: saved.savedAt.getTime(), nothingToRead }
-		};
 	},
 
 	/** LOR-1234 (B20): the session's place on the table's timeline. A number another session has

@@ -14,10 +14,10 @@ import { describe, expect, it } from 'vitest';
 const APPS = fileURLToPath(new URL('../../../apps/', import.meta.url));
 
 const ALLOWED: Record<string, string> = {
-	'landing/src/lib/components/Mark.svelte': "the mark's dots, what is proposed (RD4)",
 	'landing/src/lib/components/DemoChart.svelte': 'the links the demo proposes (RD3)',
 	'landing/src/lib/components/LineSample.svelte': 'the proposed line in the legend (RD3)',
 	'landing/src/lib/components/LoreFace.svelte': "the Loremaster's face (RD5)",
+	'landing/src/lib/components/Mark.svelte': "the mark's dots, what is proposed (RD4)",
 	'landing/src/lib/components/PropagationDemo.svelte': "the demo's proposal diff",
 	'web/src/lib/components/ai/AiMarkedParagraph.svelte': 'the marker on AI wording (C1)',
 	'web/src/lib/components/ai/aiMarking.ts': 'the dashed line under AI wording (C1)',
@@ -29,7 +29,9 @@ const ALLOWED: Record<string, string> = {
 	'web/src/lib/components/entry/EntryReview.svelte': 'the button that asks it to draft',
 	'web/src/lib/components/loremaster/LoremasterFace.svelte': "the Loremaster's face (RD5)",
 	'web/src/lib/components/players/EntryProseWithSecrets.svelte': 'a proposal waiting on a block',
-	'web/src/lib/components/proposals/PlanChecklist.svelte': 'the button that asks it to draft',
+	'web/src/lib/components/proposals/DecisionCard.svelte': 'the button that asks it to draft',
+	'web/src/lib/components/proposals/DecisionQueue.svelte': 'the button that asks it to draft',
+	'web/src/lib/components/proposals/ImportJobNotice.svelte': 'the extraction at work',
 	'web/src/lib/components/proposals/ProposalDiffCard.svelte': 'what a proposal would change',
 	'web/src/lib/components/shell/PhoneNav.svelte': 'the count of what is proposed (RD7)',
 	'web/src/lib/components/shell/Sidebar.svelte': 'the count of what is proposed (RD7)',
@@ -40,8 +42,7 @@ const ALLOWED: Record<string, string> = {
 	'web/src/lib/components/ui/kind-symbol/kind-symbol.svelte': 'the symbol of a proposed entry',
 	'web/src/lib/components/ui/proposal-frame/proposal-frame.svelte': 'the frame of a proposal',
 	'web/src/routes/dev/ai-marking/+page.svelte': 'gallery of the AI marks',
-	'web/src/routes/dev/ui/+page.svelte': 'gallery of the line grammar and variants',
-	'web/src/routes/w/[universe]/import/[job]/review/+page.svelte': 'the extraction at work'
+	'web/src/routes/dev/ui/+page.svelte': 'gallery of the line grammar and variants'
 };
 
 const UTILITY =
