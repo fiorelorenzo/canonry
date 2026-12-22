@@ -44,13 +44,15 @@
 	]}
 >
 	<div class="flex min-w-0 flex-col gap-7 px-5 py-5 sm:px-10">
-		<a
-			href="https://canonry.io"
-			class="inline-flex items-center gap-2.5 self-start text-ink hover:opacity-80"
-		>
-			<Mark size={22} />
-			<span class="font-display text-head">Canonry</span>
-		</a>
+		<header>
+			<a
+				href="https://canonry.io"
+				class="inline-flex items-center gap-2.5 text-ink hover:opacity-80"
+			>
+				<Mark size={22} />
+				<span class="font-display text-head">Canonry</span>
+			</a>
+		</header>
 
 		<main id="main" class="flex flex-1 items-start justify-center pt-2 lg:items-center">
 			<div class="grid w-full max-w-92 gap-4.5">
