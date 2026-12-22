@@ -38,6 +38,12 @@ export interface MentionTarget {
 	aliases: EntityAlias[];
 }
 
+/** A name as mentions compare it: case, composed accents and the typographic apostrophe do not
+ * tell two names apart. */
+export function mentionKey(name: string): string {
+	return name.trim().normalize('NFC').replaceAll('’', "'").toLowerCase();
+}
+
 /** Case-insensitive match against an entity's canonical name or any of its aliases, in
  * whichever language the alias is. Exported so the renderer, the editor's mention menu (#105), a reveal (LOR-1583) and the
  * save-time normaliser resolve exactly the same way; independent
@@ -51,14 +57,14 @@ export function resolveMentionName<T extends MentionTarget>(
 	targets: T[],
 	language?: string | null
 ): T | undefined {
-	const key = name.trim().toLowerCase();
+	const key = mentionKey(name);
 	if (!key) return undefined;
-	const byName = targets.find((target) => target.name.toLowerCase() === key);
+	const byName = targets.find((target) => mentionKey(target.name) === key);
 	if (byName) return byName;
 	let fallback: T | undefined;
 	for (const target of targets) {
 		for (const alias of target.aliases) {
-			if (alias.text.toLowerCase() !== key) continue;
+			if (mentionKey(alias.text) !== key) continue;
 			if (language && alias.language === language) return target;
 			fallback ??= target;
 		}
