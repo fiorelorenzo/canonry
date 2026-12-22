@@ -73,6 +73,15 @@ describe('no route renders the old look', () => {
 		expect([...NOT_YET_MOVED].filter((file) => !FILES.includes(file))).toEqual([]);
 	});
 
+	it('lists no file as unmoved once it has moved', () => {
+		expect(
+			[...NOT_YET_MOVED].filter((file) => {
+				const source = code(file);
+				return !UPPERCASE.test(source) && !HAND_DRAWN_BOX.test(source);
+			})
+		).toEqual([]);
+	});
+
 	it('writes no label in capitals', () => {
 		expect(offenders(UPPERCASE)).toEqual([]);
 	});

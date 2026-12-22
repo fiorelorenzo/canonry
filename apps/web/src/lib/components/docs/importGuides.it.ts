@@ -124,8 +124,8 @@ export const IMPORT_GUIDES_IT: readonly ImportGuide[] = [
 				heading: 'Come lo riconosce',
 				blocks: [
 					p(
-						'Il modello di ogni articolo, persona, insediamento, organizzazione, oggetto e ' +
-							'così via, diventa un tipo di entità; i titoli diventano sezioni; i ' +
+						'Il modello di ogni articolo (persona, insediamento, organizzazione, oggetto e ' +
+							'così via) diventa un tipo di entità; i titoli diventano sezioni; i ' +
 							'collegamenti tra articoli diventano relazioni candidate.'
 					)
 				]
