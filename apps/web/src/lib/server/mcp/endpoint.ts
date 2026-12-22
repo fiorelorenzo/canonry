@@ -407,7 +407,10 @@ class CallTracker {
 		started: number
 	): Promise<McpCall> {
 		const reach = this.principal.universes;
-		const named = universeArg ?? (reach.length === 1 ? reach[0]!.slug : undefined);
+		// Only a connection that holds one world has a default: with a second one switched off, a
+		// call that names none is as ambiguous as before and must not land on the other.
+		const held = reach.length + this.principal.switchedOff.length;
+		const named = universeArg ?? (held === 1 ? reach[0]?.slug : undefined);
 		if (named === undefined && reach.length === 0) {
 			await this.finish(id, started, null, 'refused', 'universe_switched_off');
 			throw new McpRefusal(SWITCHED_OFF_MESSAGE);
@@ -415,8 +418,8 @@ class CallTracker {
 		if (named === undefined) {
 			await this.finish(id, started, null, 'refused', 'universe_required');
 			throw new McpRefusal(
-				`This connection reaches ${reach.length} worlds, so say which one this call is about with ` +
-					`the "universe" argument. Its slugs: ${reach.map((access) => access.slug).join(', ')}.`
+				'This connection holds more than one world, so say which one this call is about with ' +
+					`the "universe" argument. Slugs it reaches: ${reach.map((access) => access.slug).join(', ')}.`
 			);
 		}
 
@@ -448,6 +451,12 @@ class CallTracker {
 			throw new McpRefusal('That universe is not connected to this assistant.');
 		}
 
+		// "Stop writing" takes no new proposals, whoever files them (guardrail 4). Reads go on.
+		if (definition.scope === 'canon:propose' && !membership.universe.aiEnabled) {
+			await this.finish(id, started, null, 'refused', 'writing_switched_off');
+			throw new McpRefusal(WRITING_OFF_MESSAGE);
+		}
+
 		const [preference] = await this.database()
 			.select({ locale: userTable.locale })
 			.from(userTable)
@@ -471,6 +480,10 @@ class CallTracker {
 		};
 	}
 }
+
+const WRITING_OFF_MESSAGE =
+	'Writing is switched off in this world, so it takes no suggestions, from assistants either. ' +
+	'Reading still works. An owner or editor can resume it in the world’s Settings, under Loremaster.';
 
 function outcomeOf(result: McpToolResult): [Exclude<McpCallOutcome, 'in_flight'>, string | null] {
 	switch (result.kind) {

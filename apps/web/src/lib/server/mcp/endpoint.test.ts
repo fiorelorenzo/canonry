@@ -538,9 +538,40 @@ describe('the /mcp endpoint (LOR-1315)', () => {
 			});
 			expect(off.isError).toBe(true);
 			expect(text(off)).toContain('switched off');
-			const on = await client.callTool({ name: 'list_entries', arguments: {} });
+			// The call that names no world is not moved onto the one left: it was ambiguous, and stays so.
+			const unnamed = await client.callTool({ name: 'list_entries', arguments: {} });
+			expect(unnamed.isError).toBe(true);
+			expect(text(unnamed)).toContain(who.second.slug);
+			const on = await client.callTool({
+				name: 'list_entries',
+				arguments: { universe: who.second.slug }
+			});
 			expect(on.isError, text(on)).toBeFalsy();
 			expect(JSON.stringify(on.structuredContent)).toContain('Borin Stoneheart');
+		});
+
+		it('takes no proposal while writing is stopped, and still reads', async () => {
+			const who = await gm();
+			const client = await clientFor(
+				await connect(who, {
+					universes: [who.first.id],
+					scopes: ['canon:read', 'canon:propose']
+				})
+			);
+			await db.update(universe).set({ aiEnabled: false }).where(eq(universe.id, who.first.id));
+
+			const filed = await proposeFerry(client);
+
+			expect(filed.isError).toBe(true);
+			expect(text(filed)).toContain('Writing is switched off');
+			expect(await db.select().from(proposal).where(eq(proposal.universeId, who.first.id))).toEqual(
+				[]
+			);
+			expect((await client.callTool({ name: 'list_entries', arguments: {} })).isError).toBeFalsy();
+			expect((await usage(who.userId)).map((row) => [row.outcome, row.errorCode])).toEqual([
+				['refused', 'writing_switched_off'],
+				['ok', null]
+			]);
 		});
 
 		it('answers 401 to a client whose only world was revoked', async () => {

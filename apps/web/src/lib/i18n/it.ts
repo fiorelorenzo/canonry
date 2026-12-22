@@ -2575,6 +2575,9 @@ export const it: Messages = {
 			},
 			assistants: {
 				description: 'Usa Claude, ChatGPT o un altro assistente che parla MCP sul tuo mondo.',
+				writingStopped:
+					'In questo mondo la scrittura è ferma: gli assistenti possono leggerlo, e Canonry rifiuta le loro proposte.',
+				resumeWriting: 'Riprendila in Loremaster',
 				switchLabel: (universeName) => `Assistenti su ${universeName}`,
 				on: 'Accesi. Solo chi possiede questo mondo può collegarne uno.',
 				off: 'Spenti. Canonry rifiuta ogni chiamata di un assistente su questo mondo, anche da quelli già collegati. Accendili e tornano a funzionare.',
@@ -2620,6 +2623,9 @@ export const it: Messages = {
 				]
 			},
 			general: {
+				assistantsStopped:
+					'In questo mondo gli assistenti collegati sono spenti: ogni chiamata di quelli collegati viene rifiutata.',
+				manageAssistants: 'Assistenti collegati',
 				worldLabel: 'Nome del mondo',
 				rename: 'Rinomina',
 				renaming: 'Rinomino…',
@@ -2687,7 +2693,7 @@ export const it: Messages = {
 			aiToggle: {
 				heading: 'Scrittura del Loremaster',
 				description: (universeName) =>
-					`Disattiva nuove proposte, immagini, Chiedi e il precalcolo per ${universeName}. Ricerca e suggerimenti di menzione continuano a leggere questo universo, e non costano nulla.`,
+					`Disattiva nuove proposte, anche quelle degli assistenti collegati, immagini, Chiedi e il precalcolo per ${universeName}. Ricerca e suggerimenti di menzione continuano a leggere questo universo, e non costano nulla.`,
 				stopWriting: 'Ferma la scrittura',
 				stoppingWriting: 'Interruzione della scrittura…',
 				resumeWriting: 'Riprendi la scrittura',

@@ -2500,6 +2500,9 @@ export const en: Messages = {
 			},
 			assistants: {
 				description: 'Use Claude, ChatGPT or another assistant that speaks MCP on your world.',
+				writingStopped:
+					'Writing is off in this world: assistants can read it, and Canonry refuses their suggestions.',
+				resumeWriting: 'Resume it under Loremaster',
 				switchLabel: (universeName) => `Assistants on ${universeName}`,
 				on: 'On. Only an owner of this world can connect one.',
 				off: 'Off. Canonry refuses every call an assistant makes on this world, from assistants connected before too. Turn it on and they work again.',
@@ -2545,6 +2548,9 @@ export const en: Messages = {
 				]
 			},
 			general: {
+				assistantsStopped:
+					'Connected assistants are off for this world: every call from the ones connected to it is refused.',
+				manageAssistants: 'Connected assistants',
 				worldLabel: 'World name',
 				rename: 'Rename',
 				renaming: 'Renaming…',
@@ -2609,7 +2615,7 @@ export const en: Messages = {
 			aiToggle: {
 				heading: 'Loremaster writing',
 				description: (universeName) =>
-					`Turns off new proposals, images, Ask and warm pre-computation for ${universeName}. Search and mention suggestions keep reading this universe, and cost nothing.`,
+					`Turns off new proposals, those of connected assistants included, images, Ask and warm pre-computation for ${universeName}. Search and mention suggestions keep reading this universe, and cost nothing.`,
 				stopWriting: 'Stop writing',
 				stoppingWriting: 'Stopping writing…',
 				resumeWriting: 'Resume writing',

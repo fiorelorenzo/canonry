@@ -18,6 +18,7 @@ import { isActionFailure, isHttpError } from '@sveltejs/kit';
 import { env } from '#lib/server/runtime-env.ts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { actions, load } from './+page.server.js';
+import { load as generalLoad } from '../+page.server.js';
 
 const CLIENT_ID = `https://settings-${randomUUID()}.test/client.json`;
 
@@ -149,5 +150,46 @@ describe('/w/[universe]/settings/assistants', () => {
 
 		const live = await liveMcpGrants(db, { userId: owner, clientId: CLIENT_ID });
 		expect(live.map((grant) => grant.universeId)).toEqual([other.id]);
+	});
+
+	it('tells the owner on General when connected assistants are switched off', async () => {
+		const owner = await person();
+		const editor = await person();
+		const connected = await world(owner, true);
+		const empty = await world(owner, false);
+		await db
+			.insert(universeMember)
+			.values({ universeId: connected.id, userId: editor, role: 'editor' });
+		await replaceMcpGrants(db, {
+			userId: owner,
+			clientId: CLIENT_ID,
+			universeIds: [connected.id],
+			scopes: ['canon:read']
+		});
+		await db
+			.update(universe)
+			.set({ assistantsAllowed: false })
+			.where(eq(universe.id, connected.id));
+		const stopped = async (slug: string, userId: string) =>
+			(
+				(await generalLoad(event<Parameters<typeof generalLoad>[0]>(slug, userId))) as {
+					assistantsStopped: boolean;
+				}
+			).assistantsStopped;
+
+		expect(await stopped(connected.slug, owner)).toBe(true);
+		expect(await stopped(empty.slug, owner)).toBe(false);
+		// Only an owner can turn them on, so nobody else is told.
+		expect(await stopped(connected.slug, editor)).toBe(false);
+		await db.update(universe).set({ assistantsAllowed: true }).where(eq(universe.id, connected.id));
+		expect(await stopped(connected.slug, owner)).toBe(false);
+	});
+
+	it('says whether writing is stopped, which takes suggestions away', async () => {
+		const owner = await person();
+		const mine = await world(owner, true);
+		await db.update(universe).set({ aiEnabled: false }).where(eq(universe.id, mine.id));
+
+		expect(await load(event<Load>(mine.slug, owner))).toMatchObject({ writingStopped: true });
 	});
 });

@@ -51,8 +51,10 @@ describe('/auth/consent page', () => {
 
 	it.each(['en', 'it'] as const)('cannot tick in %s a world with assistants off', (locale) => {
 		const body = page(locale);
-		expect(body.match(/<input[^>]*value="u1"[^>]*>/)![0]).not.toContain('disabled');
-		expect(body.match(/<input[^>]*value="u2"[^>]*>/)![0]).toContain('disabled');
+		// The attribute, not the `disabled:` class names every checkbox carries.
+		const disabled = /\sdisabled(=""|[\s/>])/;
+		expect(body.match(/<input[^>]*value="u1"[^>]*>/)![0]).not.toMatch(disabled);
+		expect(body.match(/<input[^>]*value="u2"[^>]*>/)![0]).toMatch(disabled);
 		expect(body).toContain(messages(locale).auth.consent.assistantsOff);
 	});
 

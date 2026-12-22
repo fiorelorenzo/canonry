@@ -13,6 +13,7 @@
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
+	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import { Switch } from '#lib/components/ui/switch/index.ts';
 	import { messages } from '#lib/i18n/index.ts';
 	import { dateFormat } from '#lib/i18n/intl.ts';
@@ -74,6 +75,15 @@
 		<InlineLink href={resolve('privacy')}>{consent.privacyLink}</InlineLink>
 	</p>
 </div>
+
+{#if data.writingStopped}
+	<Notice tone="warn" class="mt-4">
+		<p>{t.writingStopped}</p>
+		<InlineLink href={resolve(`w/${data.current.slug}/settings/loremaster`)}>
+			{t.resumeWriting}
+		</InlineLink>
+	</Notice>
+{/if}
 
 {#if data.allowed}
 	<section class="mt-6">

@@ -2746,6 +2746,8 @@ export interface Messages {
 			/** LOR-1250: the world's connected assistants. */
 			assistants: {
 				description: string;
+				writingStopped: string;
+				resumeWriting: string;
 				switchLabel: (universeName: string) => string;
 				on: string;
 				off: string;
@@ -2777,6 +2779,8 @@ export interface Messages {
 				cannot: readonly string[];
 			};
 			general: {
+				assistantsStopped: string;
+				manageAssistants: string;
 				worldLabel: string;
 				rename: string;
 				renaming: string;

@@ -22,6 +22,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	const connected = await assistantsConnectedToUniverse(db(), world.id);
 	return {
 		allowed: world.assistantsAllowed,
+		writingStopped: !world.aiEnabled,
 		address: mcpResource(resolveAuthOrigin(env)),
 		limits: {
 			calls: MCP_RATE_LIMITS.callsPerWindow,
