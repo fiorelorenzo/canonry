@@ -200,7 +200,12 @@
 								</InlineLink>
 								<span class="block text-meta text-muted sm:ml-2 sm:inline">
 									{entry.partial ? reveal.part : reveal.whole} &middot;
-									{reveal.left(entry.left.sentences, entry.left.relations, entry.left.facts)}
+									{reveal.left(
+										entry.left.sentences,
+										entry.left.relations,
+										entry.left.facts,
+										entry.left.headings
+									)}
 								</span>
 							</span>
 							{@render choose(entry)}

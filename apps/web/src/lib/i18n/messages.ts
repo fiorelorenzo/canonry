@@ -803,7 +803,7 @@ export interface Messages {
 		knownHeading: string;
 		whole: string;
 		part: string;
-		left: (sentences: number, links: number, facts: number) => string;
+		left: (sentences: number, links: number, facts: number, headings: number) => string;
 		chooseShort: string;
 		chooseFor: (name: string) => string;
 	};
