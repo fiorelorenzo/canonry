@@ -31,7 +31,7 @@ import { entityKind, SHIPPED_ENTITY_KIND_KEYS } from '../schema/entity-kind.js';
 import { entityKindIsUnder, resolveEntityKindId } from './entity-kinds.js';
 import { claim } from '../schema/claim.js';
 import { revision } from '../schema/revision.js';
-import type { LanguageSource } from '../schema/enums.js';
+import type { EntityVisibility, LanguageSource } from '../schema/enums.js';
 import type { EntityKindKey } from '../schema/entity-kind.js';
 import { withdrawHiddenText } from './revealed.js';
 
@@ -532,6 +532,22 @@ export interface SaveEntityBodyInput {
 
 export interface SaveEntityBodyResult extends EntityLanguageState {
 	revisionId: string;
+}
+
+/** Keeps a whole entry to the GM, or lets it be revealed again (LOR-1679). Keeping it takes it off
+ * every players' page at once, since every players' query reads this column; what was revealed of
+ * it is kept, so allowing it again gives players back exactly what they last read and nothing
+ * since. False when the universe has no such entry. */
+export async function setEntityVisibility(
+	db: Db,
+	input: { universeId: string; entityId: string; visibility: EntityVisibility }
+): Promise<boolean> {
+	const rows = await db
+		.update(entity)
+		.set({ visibility: input.visibility, updatedAt: new Date() })
+		.where(and(eq(entity.id, input.entityId), eq(entity.universeId, input.universeId)))
+		.returning({ id: entity.id });
+	return rows.length > 0;
 }
 
 /**

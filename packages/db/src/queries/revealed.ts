@@ -14,7 +14,7 @@ import {
 	stripSecretsForPlayers,
 	type EntityAlias
 } from '@canonry/lang';
-import { and, asc, eq, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, ne, not, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '../client.js';
 import { claim } from '../schema/claim.js';
@@ -24,7 +24,7 @@ import { mediaAsset } from '../schema/media.js';
 import { revelation, revealedClaim, revealedEntry, type RevealedLink } from '../schema/players.js';
 import { relationType, relationTypeLabel } from '../schema/relation.js';
 import { revision } from '../schema/revision.js';
-import { entityRevealedExists, publiclyVisible } from './visibility.js';
+import { entityRevealedExists, isPubliclyVisible, publiclyVisible } from './visibility.js';
 
 type Tx = Pick<Db, 'select' | 'insert' | 'update' | 'delete'>;
 
@@ -36,6 +36,24 @@ export type ClaimVersion = Omit<
 	typeof revealedClaim.$inferSelect,
 	'revealedAt' | 'secretsPending' | 'successorClaimId'
 >;
+
+/** The GM keeps this entry to themselves (`gm_only`), so it, and nothing about it, can be
+ * revealed: a record made meanwhile would publish it the moment they allowed it again. */
+export class EntryHiddenError extends Error {
+	constructor(readonly entityId: string) {
+		super(`entry ${entityId} is kept to the GM and cannot be revealed`);
+		this.name = 'EntryHiddenError';
+	}
+}
+
+async function refuseKept(tx: Tx, entityIds: readonly string[]): Promise<void> {
+	const [kept] = await tx
+		.select({ id: entity.id })
+		.from(entity)
+		.where(and(inArray(entity.id, [...entityIds]), not(publiclyVisible(entity.visibility))))
+		.limit(1);
+	if (kept) throw new EntryHiddenError(kept.id);
+}
 
 /** A claim whose sentence players cannot be shown: it sits in a secret or GM-note block, or the
  * entry it was read from no longer says it. Revealing it would show them nothing. */
@@ -270,6 +288,7 @@ export async function holdText(tx: Tx, entityIds: readonly string[]): Promise<vo
  * the diary (`ensureSessionVersion`) is copied afresh when it is revealed itself. */
 export async function ensureEntryVersion(tx: Tx, entityId: string): Promise<void> {
 	await holdText(tx, [entityId]);
+	await refuseKept(tx, [entityId]);
 	const [known] = await tx
 		.select({ entityId: revealedEntry.entityId })
 		.from(revealedEntry)
@@ -293,16 +312,26 @@ export async function ensureEntryVersion(tx: Tx, entityId: string): Promise<void
 }
 
 /** The first thing learned in a session puts it in the players' diary, with its name and recap as
- * they read then. No pictures: those are of the session's own page, which this does not reveal. */
+ * they read then. No pictures: those are of the session's own page, which this does not reveal.
+ * Of a session the GM keeps to themselves only the name is taken: players have read none of its
+ * recap, so allowing it later must not hand them one. */
 export async function ensureSessionVersion(tx: Tx, sessionEntityId: string): Promise<void> {
 	await holdText(tx, [sessionEntityId]);
 	const version = (await currentEntryVersions(tx, [sessionEntityId])).get(sessionEntityId);
-	if (version) {
-		await tx
-			.insert(revealedEntry)
-			.values({ ...version, imageIds: [], coverAssetId: null })
-			.onConflictDoNothing();
-	}
+	if (!version) return;
+	const [night] = await tx
+		.select({ visibility: entity.visibility })
+		.from(entity)
+		.where(eq(entity.id, sessionEntityId));
+	await tx
+		.insert(revealedEntry)
+		.values({
+			...version,
+			...(isPubliclyVisible(night!.visibility) ? {} : { body: '', aliases: [], links: [] }),
+			imageIds: [],
+			coverAssetId: null
+		})
+		.onConflictDoNothing();
 }
 
 /** Claims told before their entry had a page that would now put on it what is taken back: one
@@ -383,17 +412,27 @@ async function moveRevelations(tx: Tx, from: string, to: string): Promise<void> 
 /** The same for a claim. Throws `ClaimSentenceHiddenError` when there is nothing they could be
  * shown, so the GM is told rather than left to think they were. */
 export async function ensureClaimVersion(tx: Tx, claimId: string): Promise<void> {
+	const [ends] = await tx
+		.select({
+			subject: claim.subjectEntityId,
+			object: claim.objectEntityId,
+			source: revision.entityId
+		})
+		.from(claim)
+		.leftJoin(revision, eq(revision.id, claim.sourceRevisionId))
+		.where(eq(claim.id, claimId));
+	if (ends) {
+		if (ends.source) await holdText(tx, [ends.source]);
+		await refuseKept(
+			tx,
+			[ends.subject, ends.object, ends.source].filter((id) => id !== null)
+		);
+	}
 	const [known] = await tx
 		.select({ claimId: revealedClaim.claimId })
 		.from(revealedClaim)
 		.where(eq(revealedClaim.claimId, claimId));
 	if (known) return;
-	const [source] = await tx
-		.select({ entityId: revision.entityId })
-		.from(claim)
-		.innerJoin(revision, eq(revision.id, claim.sourceRevisionId))
-		.where(eq(claim.id, claimId));
-	if (source) await holdText(tx, [source.entityId]);
 	const version = (await currentClaimVersions(tx, [claimId])).get(claimId);
 	if (version === 'hidden') throw new ClaimSentenceHiddenError(claimId);
 	if (version) await tx.insert(revealedClaim).values(version).onConflictDoNothing();

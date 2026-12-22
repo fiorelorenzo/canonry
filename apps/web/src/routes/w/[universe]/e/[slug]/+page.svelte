@@ -404,6 +404,9 @@
 
 			<div class="hidden md:block">
 				<EntrySections
+					entityId={data.entity.id}
+					visibility={data.entity.visibility}
+					canChangeVisibility={data.canReveal}
 					universeSlug={data.universe.slug}
 					relations={data.relations}
 					facts={data.facts}
@@ -446,6 +449,9 @@
 				     for one tap, and the placeholder's gallery affordance is reachable from
 				     the band already. -->
 						<EntrySections
+							entityId={data.entity.id}
+							visibility={data.entity.visibility}
+							canChangeVisibility={data.canReveal}
 							id="entry-detail-mobile"
 							universeSlug={data.universe.slug}
 							relations={data.relations}

@@ -83,10 +83,7 @@ describe('a shipped predicate in the Italian interface (LOR-1662)', () => {
 	it('words it in the players diary', async () => {
 		const diary = await loadPlayerDiary(db, world.id, world.slug, 'it');
 		const { body } = render(DiaryPage, {
-			props: {
-				data: { ...diary, universe: world, locale: 'it' } as never,
-				params: { universe: world.slug } as never
-			}
+			props: { data: { ...diary, universe: world, locale: 'it' } as never }
 		});
 
 		expect(words(body)).toMatch(/Aldric .*si trova in .*The Tower/);

@@ -57,6 +57,7 @@ import { revelation, revealedClaim, revealedEntry, type RevealedLink } from '../
 import { relationType, relationTypeLabel } from '../schema/relation.js';
 import {
 	ClaimSentenceHiddenError,
+	EntryHiddenError,
 	ensureClaimVersion,
 	ensureEntryVersion,
 	ensureSessionVersion,
@@ -192,7 +193,7 @@ export async function queueClaimForSessionLog(db: Db, input: RevealClaimInput): 
 /** The GM's one-tap confirmation "before leaving the table" (#82's comment): every row
  * this session queued and never live-tapped becomes visible at once. Returns the rows it
  * confirmed, so a caller can show what just became visible. A claim whose sentence players
- * cannot be shown stays queued. */
+ * cannot be shown, and anything of an entry the GM keeps to themselves, stays queued. */
 export async function confirmSessionLog(
 	db: Db,
 	input: { sessionEntityId: string; confirmedBy?: string | null }
@@ -213,7 +214,9 @@ export async function confirmSessionLog(
 				if (row.entityId) await ensureEntryVersion(tx, row.entityId);
 				else await ensureClaimVersion(tx, row.claimId!);
 			} catch (error) {
-				if (error instanceof ClaimSentenceHiddenError) continue;
+				if (error instanceof ClaimSentenceHiddenError || error instanceof EntryHiddenError) {
+					continue;
+				}
 				throw error;
 			}
 			ready.push(row.id);

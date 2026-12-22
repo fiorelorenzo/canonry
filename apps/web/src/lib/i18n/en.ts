@@ -640,6 +640,17 @@ export const en: Messages = {
 			gmNoteBlock: 'GM note \u00b7 never shown to players'
 		},
 
+		visibility: {
+			revealable: 'Players see nothing of this entry until you reveal it.',
+			revealed: 'Players can read what you revealed of it.',
+			kept: 'Only you can see this entry. It cannot be revealed.',
+			keptRevealed:
+				'Only you can see this entry: it is off the players\u2019 wiki. Give it back and they read at once what they read before, and nothing newer.',
+			keep: 'Keep it to myself',
+			allow: 'Let it be revealed',
+			giveBack: 'Give it back to players',
+			failed: 'This could not be changed. Reload the page and try again.'
+		},
 		older: {
 			title: 'Players still read an older version of this entry.',
 			titleClaims: 'Players still read an older version of what they were told about this entry.',
@@ -1864,6 +1875,7 @@ export const en: Messages = {
 			unknownActionKind: (kind) => `unknown quick action kind "${kind}"`,
 			noSessionDeclared:
 				'mark as revealed needs a declared session - set one when declaring context first',
+			placeKept: 'you keep this place to yourself - let it be revealed from its page first',
 			noteEmpty: 'the note is empty',
 			pickNoteTarget: 'pick which entry this note is about',
 			entryNotFound: 'that entry does not exist in this universe',
