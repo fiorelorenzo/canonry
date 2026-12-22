@@ -63,11 +63,14 @@ export async function knowledgeFor(
 		)
 		.orderBy(asc(relationType.label), asc(claim.createdAt));
 
-	// Two sentences can say one thing (B126), so a line is listed once per entry.
+	// One thing is listed once per entry, however many claims say it: two sentences (B126),
+	// or a stated link and the twin a rule derived from it. Stated rows go first, so the
+	// line that stays is the one somebody said.
+	rows.sort((a, b) => Number(a.sourceKind === 'derived') - Number(b.sourceKind === 'derived'));
 	const seen = new Set<string>();
 	const add = (entityId: string, line: PinKnowledge) => {
-		const about = line.kind === 'fact' ? line.value : line.other;
-		const identity = `${entityId}\n${line.key}\n${line.kind === 'link' && line.direction}\n${about}`;
+		const about = line.kind === 'fact' ? line.value : line.slug;
+		const identity = `${entityId}\n${line.kind}\n${line.label}\n${about}`;
 		if (seen.has(identity)) return;
 		seen.add(identity);
 		const lines = found.get(entityId);

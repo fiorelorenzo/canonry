@@ -1,6 +1,9 @@
 /**
  * LOR-1600: a pin's reveal publishes that entry and not the declared place, never a GM-only
- * one or another world's; and with generation off "NPC here" calls no model (guardrail 4).
+ * one or another world's; an action is refused once the table has moved away from the place
+ * the screen showed; only an owner or an editor writes at the table; an NPC draft quotes
+ * nothing the model never read; and with generation off "NPC here" calls no model
+ * (guardrail 4).
  */
 import { closeDb, createDb, eq, type Db } from '@canonry/db';
 import {
@@ -9,11 +12,15 @@ import {
 	sessionContext,
 	SHIPPED_ENTITY_KIND_ID,
 	universe,
+	universeMember,
 	user
 } from '@canonry/db/schema';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { subscribeTableStream } from '#lib/server/table-stream.ts';
 import { testDatabaseUrl } from '../../../../../test-database-url.js';
+import { POST as END } from '../end/+server.js';
+import { revealedAmong } from '../_server/pin-cards.js';
 import { fireNpcHere } from '../_server/quick-actions.js';
 import { POST } from './+server.js';
 
@@ -73,6 +80,11 @@ describe('POST .../table/actions', () => {
 		await newEntity('Elsewhere', 'character', other.id);
 		await newEntity('Night', 'session');
 
+		await db
+			.update(entity)
+			.set({ body: 'A harbour with a secret nobody drafting from its name knows.' })
+			.where(eq(entity.id, ids.Harbor!));
+
 		await db.insert(sessionContext).values({
 			universeId: universeIds[0]!,
 			placeEntityId: ids.Harbor!,
@@ -85,16 +97,27 @@ describe('POST .../table/actions', () => {
 		await closeDb(db);
 	});
 
-	function reveal(entityId?: string) {
-		return POST({
+	function event(body: unknown, as = userId) {
+		return {
 			request: new Request('http://localhost/w/x/table/actions', {
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ kind: 'reveal', entityId })
+				body: JSON.stringify(body)
 			}),
 			params: { universe: slug },
-			locals: { user: { id: userId }, locale: 'en' }
-		} as Parameters<typeof POST>[0]);
+			locals: { user: { id: as }, locale: 'en' }
+		} as Parameters<typeof POST>[0];
+	}
+
+	function reveal(entityId?: string, placeEntityId: string | undefined = ids.Harbor) {
+		return POST(event({ kind: 'reveal', placeEntityId, entityId }));
+	}
+
+	async function member(role: 'editor' | 'viewer') {
+		const id = `lor-1600-${role}-${randomUUID()}`;
+		await db.insert(user).values({ id, name: role, email: `${id}@example.test` });
+		await db.insert(universeMember).values({ universeId: universeIds[0]!, userId: id, role });
+		return id;
 	}
 
 	async function revealed() {
@@ -111,12 +134,59 @@ describe('POST .../table/actions', () => {
 		expect(await revealed()).toEqual([]);
 	});
 
+	it('refuses an action once the table has moved from the place on screen', async () => {
+		for (const kind of ['reveal', 'npc', 'location'] as const) {
+			for (const placeEntityId of [ids.Pell, undefined]) {
+				await expect(POST(event({ kind, placeEntityId, label: 'Cellar' }))).rejects.toMatchObject({
+					status: 409
+				});
+			}
+		}
+		expect(await revealed()).toEqual([]);
+	});
+
+	it('lets an editor act and refuses a viewer every write', async () => {
+		const viewer = await member('viewer');
+		const action = { kind: 'reveal', placeEntityId: ids.Harbor, entityId: ids.Pell };
+		await expect(POST(event(action, viewer))).rejects.toMatchObject({ status: 403 });
+		await expect(END(event({}, viewer) as never)).rejects.toMatchObject({ status: 403 });
+		expect(await revealed()).toEqual([]);
+		const [running] = await db
+			.select({ endedAt: sessionContext.endedAt })
+			.from(sessionContext)
+			.where(eq(sessionContext.universeId, universeIds[0]!));
+		expect(running!.endedAt).toBeNull();
+
+		expect((await POST(event(action, await member('editor')))).status).toBe(200);
+		await db.delete(revelation).where(eq(revelation.universeId, universeIds[0]!));
+	});
+
+	it('quotes nothing from the place in an NPC draft, since only its name was read', async () => {
+		const drafted = new Promise<Record<string, unknown>>((resolve) => {
+			const { unsubscribe } = subscribeTableStream(universeIds[0]!, null, (streamed) => {
+				if (streamed.type !== 'proposal') return;
+				unsubscribe();
+				resolve((streamed.data as { draft: Record<string, unknown> }).draft);
+			});
+		});
+		await POST(event({ kind: 'npc', placeEntityId: ids.Harbor }));
+		const draft = await drafted;
+		expect(Object.keys(draft).sort()).toEqual(['body', 'name', 'place']);
+		expect(JSON.stringify(draft)).not.toContain('secret');
+	});
+
 	it('publishes the person asked for, and the place only when none is named', async () => {
 		expect((await reveal(ids.Pell)).status).toBe(200);
 		expect(await revealed()).toEqual([ids.Pell]);
 
 		expect((await reveal()).status).toBe(200);
 		expect(await revealed()).toEqual([ids.Harbor, ids.Pell].sort());
+	});
+
+	it('stops saying the players know an entry once it is for the GM only', async () => {
+		expect(await revealedAmong(db, [ids.Pell!])).toEqual(new Set([ids.Pell]));
+		await db.update(entity).set({ visibility: 'gm_only' }).where(eq(entity.id, ids.Pell!));
+		expect(await revealedAmong(db, [ids.Pell!])).toEqual(new Set());
 	});
 
 	it('saves an empty NPC without calling a model when generation is off', async () => {

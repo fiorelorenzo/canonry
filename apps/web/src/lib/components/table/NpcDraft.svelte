@@ -1,9 +1,10 @@
 <script lang="ts">
 	/**
-	 * The NPC "NPC here" asked for, readable where it was asked: the name, the draft and the
-	 * sentence it was drafted from (guardrail 3). It is a proposal, so it is dashed while a
-	 * model wrote it (RD3) and it is decided in the queue, not here (RD8). Without a model it
-	 * is an empty card, and says so.
+	 * The NPC "NPC here" asked for, readable where it was asked: the name, the draft and what
+	 * it was drafted from (guardrail 3), which is the place's name and nothing else, so no
+	 * sentence is quoted. It is a proposal, so it is dashed while a model wrote it (RD3) and
+	 * it is decided in the queue, not here (RD8). Without a model it is an empty card, and
+	 * says so.
 	 */
 	import { resolve } from '$app/paths';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
@@ -33,7 +34,9 @@
 	<Badge variant={scaffold ? 'secondary' : 'lore'}>{scaffold ? t.scaffold : t.draft}</Badge>
 	<h3 class="font-display text-title break-words text-ink">{draft.name}</h3>
 	<p class="font-serif text-prose whitespace-pre-line text-ink">{draft.body}</p>
-	<EvidenceQuote quote={draft.quote}>{t.draftedFrom(draft.place)}</EvidenceQuote>
+	<EvidenceQuote>
+		{scaffold ? t.scaffoldFrom(draft.place) : t.draftedFrom(draft.place)}
+	</EvidenceQuote>
 	<Button variant="secondary" class="h-11" href={resolve(`w/${universeSlug}/proposals`)}>
 		{t.decideLater}
 	</Button>

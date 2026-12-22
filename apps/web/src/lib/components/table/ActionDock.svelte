@@ -53,7 +53,8 @@
 		onWhoIsThis: () => void;
 		onNpcHere: () => void;
 		onReveal: () => void;
-		onCreateLocation: (label: string) => Promise<void>;
+		/** `false` when it was refused, which keeps the typed name. */
+		onCreateLocation: (label: string) => Promise<boolean>;
 		onToggleNote: () => void;
 	} = $props();
 
@@ -66,7 +67,7 @@
 		event.preventDefault();
 		const label = locationLabel.trim();
 		if (!label) return;
-		await onCreateLocation(label);
+		if (!(await onCreateLocation(label))) return;
 		locationLabel = '';
 		locationOpen = false;
 	}

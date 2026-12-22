@@ -19,6 +19,7 @@
 import {
 	and,
 	entityRevealedExists,
+	eq,
 	inArray,
 	latestArtifact,
 	type Db,
@@ -52,13 +53,20 @@ export function briefStatusFrom(artifact: WarmArtifactRow | null): BriefStatus {
 	return { status: 'ready', text: briefTextOf(artifact.payload), stale: artifact.stale };
 }
 
-/** Which of `entityIds` the players already know. */
+/** Which of `entityIds` the players already know. An entry turned GM-only since is out of
+ * their wiki, whatever was revealed before. */
 export async function revealedAmong(db: Db, entityIds: readonly string[]): Promise<Set<string>> {
 	if (entityIds.length === 0) return new Set();
 	const rows = await db
 		.select({ id: entity.id })
 		.from(entity)
-		.where(and(inArray(entity.id, [...entityIds]), entityRevealedExists(entity.id)));
+		.where(
+			and(
+				inArray(entity.id, [...entityIds]),
+				eq(entity.visibility, 'revealable'),
+				entityRevealedExists(entity.id)
+			)
+		);
 	return new Set(rows.map((row) => row.id));
 }
 

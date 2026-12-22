@@ -2,7 +2,7 @@
  * LOR-1600: what a pin knows at the table is its links and facts as they hold at the declared
  * session, read from both ends of a link.
  */
-import { closeDb, createDb, eq, type Db } from '@canonry/db';
+import { closeDb, createDb, eq, refreshDerivedClaims, type Db } from '@canonry/db';
 import {
 	claim,
 	entity,
@@ -88,5 +88,33 @@ describe('knowledgeFor', () => {
 	it('reads a link from its far end too', async () => {
 		expect(await said('Circle', 2)).toEqual(['to Sennah']);
 		expect(await said('Circle', 1)).toEqual([]);
+	});
+
+	it('says a link stated one way once, not again as its derived twin', async () => {
+		const [allyOf] = await db.select().from(relationType).where(eq(relationType.key, 'ally_of'));
+		await db.insert(claim).values({
+			universeId,
+			subjectEntityId: ids.Guild!,
+			predicateId: allyOf!.id,
+			objectEntityId: ids.Circle!,
+			sourceKind: 'gm',
+			authorKind: 'human'
+		});
+		await refreshDerivedClaims(db, universeId, { entityIds: [ids.Guild!, ids.Circle!] });
+		const rows = await db.select().from(claim).where(eq(claim.universeId, universeId));
+		expect(rows.some((row) => row.sourceKind === 'derived')).toBe(true);
+
+		const known = await knowledgeFor(db, universeId, [ids.Guild!, ids.Circle!], {
+			atSession: 2
+		});
+		for (const [name, other] of [
+			['Guild', 'Circle'],
+			['Circle', 'Guild']
+		] as const) {
+			const allies = known
+				.get(ids[name]!)!
+				.filter((line) => line.key === 'ally_of' && line.kind === 'link' && line.other === other);
+			expect(allies).toEqual([expect.objectContaining({ derived: false })]);
+		}
 	});
 });

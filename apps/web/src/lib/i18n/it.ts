@@ -1743,6 +1743,9 @@ export const it: Messages = {
 			revealed: 'I giocatori lo sanno',
 			reveal: (name) => `Rivela ${name} ai giocatori`,
 			revealNeedsSession: 'Dichiara una sessione per rivelare qualcosa ai giocatori.',
+			confirmReveal: (name) => `Rivelare ${name} ai giocatori? Non si può annullare.`,
+			confirm: 'Rivela',
+			cancel: 'Annulla',
 			note: (name) => `Nota su ${name}`,
 			proposalWaiting: 'Proposta in attesa',
 			noteWaiting: 'La tua nota è in attesa'
@@ -1790,6 +1793,7 @@ export const it: Messages = {
 			searchingByMeaning: 'Nessun nome esatto. Cerco per significato…',
 			byName: 'per nome',
 			byMeaning: 'vicino per significato',
+			found: (count) => `${count} ${count === 1 ? 'risultato' : 'risultati'}`,
 			laneStatus: (how, ms) => `${how} · ${ms}ms`,
 			noMatch: (query) => `Nessun risultato per "${query}".`,
 			aka: (alias) => `detto anche ${alias}`
@@ -1834,7 +1838,9 @@ export const it: Messages = {
 			noteSaved: (targetName) => `Nota salvata su ${targetName}`,
 			draft: 'Bozza del Loremaster',
 			scaffold: 'Scheda vuota, senza modello',
-			draftedFrom: (place) => `da ${place}, il luogo dichiarato quando hai premuto PNG qui`,
+			draftedFrom: (place) =>
+				`Scritta a partire dal solo nome ${place}: il Loremaster non ne ha letto il testo.`,
+			scaffoldFrom: (place) => `Compilata dal solo nome ${place}, senza modello.`,
 			decideLater: 'Decidila nella coda'
 		},
 
@@ -1871,6 +1877,10 @@ export const it: Messages = {
 			entryNotFound: 'quella voce non esiste in questo universo',
 			gmOnly: (name) => `${name} è riservata al GM, quindi i giocatori non possono vederla`,
 			generationOff: 'in questo mondo il Loremaster è spento',
+			readOnly:
+				'Puoi leggere questo mondo ma non modificarlo, quindi al tavolo puoi solo consultare.',
+			placeMoved:
+				'Il tavolo si è spostato in un altro luogo, quindi non è stato fatto nulla. Controlla dove sei e tocca di nuovo.',
 			noteProposalFailed: 'non è stato possibile creare la proposta della nota',
 			nothingIndexedYet: 'ancora nulla di indicizzato per questo universo',
 			embeddingFailed: (reason) => `l\u2019embedding della ricerca non è riuscito (${reason})`,

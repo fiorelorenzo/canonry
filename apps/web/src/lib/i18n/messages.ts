@@ -1938,6 +1938,10 @@ export interface Messages {
 			revealed: string;
 			reveal: (name: string) => string;
 			revealNeedsSession: string;
+			/** Asked once before a person or thing is revealed: it cannot be taken back. */
+			confirmReveal: (name: string) => string;
+			confirm: string;
+			cancel: string;
 			note: (name: string) => string;
 			/** A model wrote what is waiting (amber), or only the GM did. */
 			proposalWaiting: string;
@@ -1986,6 +1990,8 @@ export interface Messages {
 			searchingByMeaning: string;
 			byName: string;
 			byMeaning: string;
+			/** Read out, not shown: how many results the list under the field has. */
+			found: (count: number) => string;
 			laneStatus: (how: string, ms: number) => string;
 			noMatch: (query: string) => string;
 			aka: (alias: string) => string;
@@ -2024,7 +2030,9 @@ export interface Messages {
 			noteSaved: (targetName: string) => string;
 			draft: string;
 			scaffold: string;
+			/** What a draft was made from: the place's name, none of its text. */
 			draftedFrom: (place: string) => string;
+			scaffoldFrom: (place: string) => string;
 			decideLater: string;
 		};
 
@@ -2063,6 +2071,10 @@ export interface Messages {
 			entryNotFound: string;
 			gmOnly: (name: string) => string;
 			generationOff: string;
+			/** A viewer's write, refused. */
+			readOnly: string;
+			/** An action pressed on a place the table has since left. */
+			placeMoved: string;
 			noteProposalFailed: string;
 			nothingIndexedYet: string;
 			embeddingFailed: (reason: string) => string;

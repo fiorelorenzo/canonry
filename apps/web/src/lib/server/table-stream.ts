@@ -34,7 +34,9 @@ export interface TableStreamEvent {
 const BACKLOG_LIMIT = 300;
 
 class TableEventBus {
-	private nextId = 1;
+	/** From the clock, so ids keep rising across a restart: a page tells news from history
+	 * by comparing them, and a reconnect replays what came after the last one it saw. */
+	private nextId = Date.now();
 	private readonly backlog: TableStreamEvent[] = [];
 	private readonly listeners = new Set<(event: TableStreamEvent) => void>();
 
@@ -57,7 +59,7 @@ class TableEventBus {
 	}
 
 	/** Strictly after `sinceId` - `0` (the default for a fresh connection) returns the whole
-	 * buffered backlog, since id numbering starts at 1. */
+	 * buffered backlog, since every id is above it. */
 	backlogSince(sinceId: number): TableStreamEvent[] {
 		return this.backlog.filter((event) => event.id > sinceId);
 	}

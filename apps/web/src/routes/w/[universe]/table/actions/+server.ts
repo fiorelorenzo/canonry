@@ -23,18 +23,14 @@ import type { RequestHandler } from './$types';
 interface ActionBody {
 	kind?: 'npc' | 'location' | 'reveal';
 	label?: string;
+	/** The place on the screen the button was pressed on. */
+	placeEntityId?: string;
 	/** Who or what `reveal` publishes; the declared place when absent. */
 	entityId?: string;
 }
 
 function isActionBody(value: unknown): value is ActionBody {
 	return typeof value === 'object' && value !== null;
-}
-
-/** The opening sentence of an entry, as a quote of what a draft was made from. */
-function firstSentence(body: string): string | null {
-	const text = stripMentionSyntax(body).trim().split('\n')[0]!;
-	return text.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? (text || null);
 }
 
 export const POST: RequestHandler = async (event) => {
@@ -48,6 +44,9 @@ export const POST: RequestHandler = async (event) => {
 	if (!context?.placeEntityId) {
 		error(400, t.declareBeforeAction);
 	}
+	// Another device may have moved the party since this screen was drawn, and a reveal
+	// cannot be taken back.
+	if (body.placeEntityId !== context.placeEntityId) error(409, t.placeMoved);
 
 	// `language` and `body` come along because a drafted NPC's prose has to be written in the
 	// place's own language rather than the GM's interface language (SPEC.md §17): the two are
@@ -90,11 +89,11 @@ export const POST: RequestHandler = async (event) => {
 			.then((result) => {
 				const patch = result.proposal.patch as { name?: string; body?: string };
 				publishTableEvent(access.universe.id, 'proposal', {
-					// Guardrail 3: the draft is read at the table with what it was drafted from.
+					// Guardrail 3: the draft is read at the table with what it was drafted
+					// from, which is the place's name and none of its text.
 					draft: {
 						name: patch.name ?? '',
 						body: stripMentionSyntax(patch.body ?? ''),
-						quote: firstSentence(placeBody),
 						place: placeName
 					},
 					proposalId: result.proposal.id,

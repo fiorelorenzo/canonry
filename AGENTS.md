@@ -829,7 +829,9 @@ Follows the shared UI pipeline (`ui-brief-first`, `ui-design-tokens`, `ui-visual
   cookie (`canonry_theme`), which is what a signed-in shot needs when the account has chosen
   one: `uishot --theme dark` sets the media preference, and if the app has a stored choice
   the cookie is what actually decides, so pass both rather than wondering why the pixels
-  came back light.
+  came back light. The
+  table is the exception (LOR-1600): it is dark whatever `uishot --theme` or the account says, and
+  `--cookie canonry_table_theme=light` is what turns it light.
 - **The two darks render the same thing now, and this paragraph said the opposite until
   2026-08-25.** `tokens.css` wires the dark palette twice on purpose (#137), once under
   `[data-theme='dark']` for an explicit choice and once under a `prefers-color-scheme: dark`

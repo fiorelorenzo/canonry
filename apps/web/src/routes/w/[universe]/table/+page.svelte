@@ -114,15 +114,16 @@
 	function handleStreamMessage(message: TableStreamMessage) {
 		const live = message.id > loadedUpTo;
 		if (message.type === 'context') {
-			if (live) pins = (message.data as { pinned: typeof pins }).pinned;
+			// Someone moved the party: the place, the people and the sound all follow.
+			if (live) void refreshAll();
 		} else if (message.type === 'quick-action') {
 			const payload = message.data as {
 				action: 'npc-here' | 'create-child-location';
 				status?: string;
 				reason?: string;
 			};
-			if (payload.status === 'drafting') showToast(t.home.draftingNpc);
-			else if (payload.status === 'failed')
+			if (live && payload.status === 'drafting') showToast(t.home.draftingNpc);
+			else if (live && payload.status === 'failed')
 				showToast(
 					t.home.actionFailed[payload.action === 'npc-here' ? 'npc' : 'location'](
 						payload.reason ?? t.home.unknownReason
@@ -152,6 +153,7 @@
 			arrivals = [{ id: message.id, text }, ...arrivals];
 		} else if (message.type === 'session-ended' && live) {
 			sessionEndedBanner = t.home.sessionEnded(proposalCount);
+			void refreshAll();
 		}
 	}
 
@@ -166,18 +168,28 @@
 		return () => stream.close();
 	});
 
+	/** Every write from this page. A refusal is said in the server's own words, and one that
+	 * means the screen is behind (409) reloads it. `null` when nothing was done. */
+	async function post(path: string, body: unknown, fallback: string): Promise<Response | null> {
+		const response = await fetch(`/w/${data.universeSlug}/table/${path}`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify(body)
+		});
+		if (response.ok) return response;
+		const refused = (await response.json().catch(() => null)) as { message?: string } | null;
+		showToast(refused?.message ?? fallback);
+		if (response.status === 409) await refreshAll();
+		return null;
+	}
+
 	async function declareContext(input: {
 		placeEntityId: string | null;
 		sessionEntityId: string | null;
 	}) {
 		declaringContext = true;
 		try {
-			const response = await fetch(`/w/${data.universeSlug}/table/context`, {
-				method: 'POST',
-				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify(input)
-			});
-			if (!response.ok) return;
+			if (!(await post('context', input, t.home.unknownReason))) return;
 			sessionEndedBanner = null;
 			showDeclareForm = false;
 			showNoteForm = false;
@@ -190,27 +202,27 @@
 	async function fireAction(
 		kind: 'npc' | 'location' | 'reveal',
 		input: { label?: string; entityId?: string } = {}
-	) {
-		if (!context?.placeEntityId) return;
-		const target = input.entityId ?? context.placeEntityId;
+	): Promise<boolean> {
+		if (!context?.placeEntityId) return false;
+		const placeEntityId = context.placeEntityId;
+		const target = input.entityId ?? placeEntityId;
 		if (kind === 'npc') npcPending = true;
 		if (kind === 'location') locationCreating = true;
 		if (kind === 'reveal') revealing = target;
 		try {
-			const response = await fetch(`/w/${data.universeSlug}/table/actions`, {
-				method: 'POST',
-				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ kind, ...input })
-			});
-			if (!response.ok) {
+			const done = await post(
+				'actions',
+				{ kind, placeEntityId, ...input },
+				t.home.actionFailed[kind](t.home.unknownReason)
+			);
+			if (!done) {
 				if (kind === 'npc') npcPending = false;
-				const body = (await response.json().catch(() => null)) as { message?: string } | null;
-				showToast(body?.message ?? t.home.actionFailed[kind](t.home.unknownReason));
-				return;
+				return false;
 			}
 			if (kind === 'location')
 				showToast(t.home.savedAsProposal(t.actionLabels.createChildLocation));
 			if (kind === 'reveal') markRevealed(target);
+			return true;
 		} finally {
 			if (kind === 'location') locationCreating = false;
 			if (kind === 'reveal') revealing = null;
@@ -220,21 +232,16 @@
 	async function submitNote(input: { targetEntityId: string; note: string }) {
 		noteSubmitting = true;
 		try {
-			const response = await fetch(`/w/${data.universeSlug}/table/notes`, {
-				method: 'POST',
-				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify(input)
-			});
+			const saved = await post('notes', input, t.home.noteSaveFailed);
 			showNoteForm = false;
-			if (!response.ok) showToast(t.home.noteSaveFailed);
-			else await refreshAll();
+			if (saved) await refreshAll();
 		} finally {
 			noteSubmitting = false;
 		}
 	}
 
 	async function exitTableMode() {
-		await fetch(`/w/${data.universeSlug}/table/end`, { method: 'POST' });
+		if (!(await post('end', {}, t.home.unknownReason))) return;
 		sessionEndedBanner = t.home.sessionEnded(proposalCount);
 		showNoteForm = false;
 		showDeclareForm = false;

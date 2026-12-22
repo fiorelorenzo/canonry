@@ -111,23 +111,29 @@
 	</div>
 
 	{#if query.trim().length > 0}
-		<div aria-live="polite" class="flex flex-col gap-2">
-			{#if loading}
-				<p class="text-meta text-muted">{t.searching}</p>
-			{:else if byMeaning}
-				{#if aiOff}
-					<p class="text-meta text-muted">{t.searchingByMeaning}</p>
-				{:else}
-					<LoremasterFace face="reading" sentence={t.searchingByMeaning} size={36} />
+		<div class="flex flex-col gap-2">
+			<!-- Only the status is announced, never the results with their excerpts. -->
+			<div aria-live="polite" class="flex flex-col gap-2 empty:hidden">
+				{#if loading}
+					<p class="text-meta text-muted">{t.searching}</p>
+				{:else if byMeaning}
+					{#if aiOff}
+						<p class="text-meta text-muted">{t.searchingByMeaning}</p>
+					{:else}
+						<LoremasterFace face="reading" sentence={t.searchingByMeaning} size={36} />
+					{/if}
+				{:else if lane}
+					<p class="text-meta text-muted">
+						{t.laneStatus(lane === 'instant' ? t.byName : t.byMeaning, elapsedMs ?? 0)}
+						{#if hits.length > 0}
+							<span class="sr-only">{t.found(hits.length)}</span>
+						{/if}
+					</p>
+					{#if hits.length === 0}
+						<p class="text-body text-muted">{fastLaneNote ?? t.noMatch(query)}</p>
+					{/if}
 				{/if}
-			{:else if lane}
-				<p class="text-meta text-muted">
-					{t.laneStatus(lane === 'instant' ? t.byName : t.byMeaning, elapsedMs ?? 0)}
-				</p>
-				{#if hits.length === 0}
-					<p class="text-body text-muted">{fastLaneNote ?? t.noMatch(query)}</p>
-				{/if}
-			{/if}
+			</div>
 
 			{#if hits.length > 0}
 				<ul class="flex flex-col divide-y divide-line rounded-lg border-[1.5px] border-line-2">

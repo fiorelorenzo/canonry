@@ -84,7 +84,7 @@ export interface ProposalSummary {
 	drafted?: 'model' | 'scaffold';
 	unavailableReason?: string | null;
 	/** An NPC draft, read at the table and decided in the queue (RD8). */
-	draft?: { name: string; body: string; quote: string | null; place: string };
+	draft?: { name: string; body: string; place: string };
 }
 
 export interface FastLaneHit {

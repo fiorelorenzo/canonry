@@ -2,8 +2,10 @@
 	/**
 	 * Who is at the declared place: one row per pin with why they are here, their brief in
 	 * full, what the canon says about them (links and facts as they hold at this session) and
-	 * the two things a GM does about a person mid-scene, reveal them and jot a note. One
-	 * layout at every width: a phone reads the same column as a tablet.
+	 * the two things a GM does about a person mid-scene, reveal them and jot a note. A reveal
+	 * here asks once, since the eye sits beside the note and nothing takes a reveal back; the
+	 * declared place stays one tap in the dock (RD11). One layout at every width: a phone
+	 * reads the same column as a tablet.
 	 */
 	import { resolve } from '$app/paths';
 	import EyeIcon from '@lucide/svelte/icons/eye';
@@ -11,6 +13,7 @@
 	import NotebookPenIcon from '@lucide/svelte/icons/notebook-pen';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import { KindSymbol } from '#lib/components/ui/kind-symbol/index.ts';
 	import { relationWord } from '#lib/components/relations/types.ts';
 	import { getKindCatalogue } from '#lib/kinds-context.ts';
@@ -45,15 +48,30 @@
 
 	const SHOWN = 3;
 
+	/** The pin whose reveal is waiting for a yes. */
+	let asking = $state<string | null>(null);
+
+	function reveal(entityId: string) {
+		asking = null;
+		onReveal(entityId);
+	}
+
+	/** The question takes the keyboard, on the answer that changes nothing, and scrolls clear
+	 * of the phone's action bar. */
+	function focusCancel(node: HTMLElement) {
+		node.querySelector<HTMLElement>('[data-cancel]')?.focus({ preventScroll: true });
+		node.scrollIntoView({ block: 'nearest' });
+	}
+
 	/** The link that brought the pin here is already its "why" line. */
 	function saysOf(pin: PinCard): PinKnowledge[] {
 		return pin.knows.filter(
 			(line) =>
 				!(
 					line.kind === 'link' &&
-					line.key === pin.via?.key &&
+					pin.via &&
 					line.other === pin.via.entityName &&
-					line.direction === pin.via.direction
+					relationWord(relationLabels, line) === relationWord(relationLabels, pin.via)
 				)
 		);
 	}
@@ -128,8 +146,9 @@
 								aria-label={t.reveal(pin.name)}
 								title={canReveal ? t.reveal(pin.name) : t.revealNeedsSession}
 								disabled={!canReveal}
+								aria-expanded={asking === pin.entityId}
 								busy={revealing === pin.entityId}
-								onclick={() => onReveal(pin.entityId)}
+								onclick={() => (asking = asking === pin.entityId ? null : pin.entityId)}
 							>
 								<EyeIcon aria-hidden="true" />
 							</Button>
@@ -146,6 +165,28 @@
 							</Button>
 						</div>
 					</div>
+
+					{#if asking === pin.entityId && canReveal}
+						<div use:focusCancel class="mt-2 max-md:scroll-mb-44">
+							<Notice tone="warn" role="alert">
+								<p>{t.confirmReveal(pin.name)}</p>
+								<div class="mt-2 flex flex-wrap gap-2">
+									<Button type="button" class="h-11" onclick={() => reveal(pin.entityId)}>
+										{t.confirm}
+									</Button>
+									<Button
+										type="button"
+										variant="secondary"
+										class="h-11"
+										data-cancel
+										onclick={() => (asking = null)}
+									>
+										{t.cancel}
+									</Button>
+								</div>
+							</Notice>
+						</div>
+					{/if}
 
 					{#if pin.revealed || pin.pending}
 						<p class="mt-1 flex flex-wrap items-center gap-2">

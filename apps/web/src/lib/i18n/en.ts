@@ -1687,6 +1687,9 @@ export const en: Messages = {
 			revealed: 'The players know this',
 			reveal: (name) => `Reveal ${name} to the players`,
 			revealNeedsSession: 'Declare a session to reveal anything to the players.',
+			confirmReveal: (name) => `Reveal ${name} to the players? It stays revealed.`,
+			confirm: 'Reveal',
+			cancel: 'Cancel',
 			note: (name) => `Note about ${name}`,
 			proposalWaiting: 'Proposal waiting',
 			noteWaiting: 'Your note is waiting'
@@ -1735,6 +1738,7 @@ export const en: Messages = {
 			searchingByMeaning: 'No exact name. Searching by meaning…',
 			byName: 'by name',
 			byMeaning: 'close in meaning',
+			found: (count) => `${count} result${count === 1 ? '' : 's'}`,
 			laneStatus: (how, ms) => `${how} · ${ms}ms`,
 			noMatch: (query) => `No match for "${query}".`,
 			aka: (alias) => `aka ${alias}`
@@ -1777,7 +1781,9 @@ export const en: Messages = {
 			noteSaved: (targetName) => `Note saved on ${targetName}`,
 			draft: 'Loremaster draft',
 			scaffold: 'Empty card, no model',
-			draftedFrom: (place) => `from ${place}, the declared place when you pressed NPC here`,
+			draftedFrom: (place) =>
+				`Drafted from the name ${place} alone: the Loremaster did not read its text.`,
+			scaffoldFrom: (place) => `Filled in from the name ${place} alone, with no model.`,
 			decideLater: 'Decide it in the queue'
 		},
 
@@ -1814,6 +1820,9 @@ export const en: Messages = {
 			entryNotFound: 'that entry does not exist in this universe',
 			gmOnly: (name) => `${name} is for the GM only, so the players cannot be shown it`,
 			generationOff: 'the Loremaster is off for this world',
+			readOnly: 'You can read this world but not change it, so the table is read-only for you.',
+			placeMoved:
+				'The table has moved to another place, so nothing was done. Check where you are and tap again.',
 			noteProposalFailed: 'could not create the note proposal',
 			nothingIndexedYet: 'nothing indexed yet for this universe',
 			embeddingFailed: (reason) => `embedding the query failed (${reason})`,
