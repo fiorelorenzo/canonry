@@ -1,7 +1,7 @@
 /**
  * Loads everything the fixed sidebar (A2 = A) needs for every route nested under a
  * universe, Entry's entry and editor routes included: the current universe, every
- * universe for the switcher, and a short Recent list.
+ * universe for the switcher.
  *
  * Issue #86: real ownership and membership gate this now. `universeAccessBySlug`
  * returns null both for a slug that does not exist and for one that exists but this
@@ -17,14 +17,7 @@
  * every universe's.
  */
 import { error } from '@sveltejs/kit';
-import {
-	desc,
-	eq,
-	listEntityKindsForUniverse,
-	universeAccessBySlug,
-	universesForUser
-} from '@canonry/db';
-import { entity, entityKind } from '@canonry/db/schema';
+import { listEntityKindsForUniverse, universeAccessBySlug, universesForUser } from '@canonry/db';
 import { toKindViews } from '#lib/kinds.ts';
 import { db } from '#lib/server/db.ts';
 import { canonSaveRunning } from '#lib/server/jobs/store.ts';
@@ -32,8 +25,6 @@ import { pendingProposalCount } from '#lib/server/proposals.ts';
 import { universeSetupItems } from '#lib/server/universe-setup.ts';
 import type { UniverseSummary } from '#lib/components/shell/types.ts';
 import type { LayoutServerLoad } from './$types';
-
-const SIDEBAR_RECENT_LIMIT = 5;
 
 export const load: LayoutServerLoad = async ({ params, locals }) => {
 	if (!locals.user) error(404, `no universe called "${params.universe}"`);
@@ -67,14 +58,7 @@ export const load: LayoutServerLoad = async ({ params, locals }) => {
 	const current = universes.find((universe) => universe.id === currentRow.id);
 	if (!current) error(404, `no universe called "${params.universe}"`);
 
-	const [recent, proposalsPending, kindRows, savePlanRunning] = await Promise.all([
-		database
-			.select({ id: entity.id, name: entity.name, slug: entity.slug, type: entityKind.key })
-			.from(entity)
-			.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
-			.where(eq(entity.universeId, currentRow.id))
-			.orderBy(desc(entity.updatedAt))
-			.limit(SIDEBAR_RECENT_LIMIT),
+	const [proposalsPending, kindRows, savePlanRunning] = await Promise.all([
 		pendingProposalCount(database, currentRow.id),
 		listEntityKindsForUniverse(database, currentRow.id),
 		canonSaveRunning(database, currentRow.id)
@@ -84,7 +68,6 @@ export const load: LayoutServerLoad = async ({ params, locals }) => {
 		universeSlug: current.slug,
 		current,
 		universes,
-		recent,
 		navCounts: { entries: current.entityCount, proposals: proposalsPending },
 		// LOR-1591: what the Loremaster's face reads on every page of the universe.
 		loremaster: { aiEnabled: currentRow.aiEnabled, savePlanRunning },

@@ -24,6 +24,8 @@ const ALLOWED: Record<string, string> = {
 	'web/src/lib/components/loremaster/LoremasterFace.svelte': "the Loremaster's face (RD5)",
 	'web/src/lib/components/players/EntryProseWithSecrets.svelte': 'a proposal waiting on a block',
 	'web/src/lib/components/proposals/ProposalDiffCard.svelte': 'what a proposal would change',
+	'web/src/lib/components/shell/PhoneNav.svelte': 'the count of what is proposed (RD7)',
+	'web/src/lib/components/shell/Sidebar.svelte': 'the count of what is proposed (RD7)',
 	'web/src/lib/components/table/TableDeck.svelte': 'the pending-proposal badge',
 	'web/src/lib/components/ui/badge/badge.svelte': 'defines the `lore` variant',
 	'web/src/routes/dev/ai-marking/+page.svelte': 'gallery of the AI marks',

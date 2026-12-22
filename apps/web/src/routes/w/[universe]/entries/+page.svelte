@@ -12,6 +12,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { messages } from '#lib/i18n/index.ts';
+	import { IMPORT_ITEM } from '#lib/components/shell/nav.ts';
 	import { Page } from '#lib/components/ui/page/index.ts';
 	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -32,6 +33,7 @@
 
 	const t = $derived(messages(data.locale).universe.index);
 	const entriesT = $derived(t.entries);
+	const navT = $derived(messages(data.locale).universe.nav);
 
 	let newEntryOpen = $state(false);
 
@@ -130,18 +132,14 @@
 
 <Page width="wide" title={entriesT.title}>
 	{#snippet actions()}
-		<!-- #795: the catalogue's visible door on the surface where relations are felt -
-		     quiet, next to the primary action, never competing with it. -->
-
-		<Button variant="ghost" href={resolve(`w/${data.current.slug}/relations`)}>
-			{entriesT.relationCatalogueLink}
+		<!-- RD7 and RD13: import starts here and from the world's settings, which also hold the
+		     two catalogues. On a phone the bottom bar's plus writes the entry. -->
+		<Button variant="secondary" href={resolve(IMPORT_ITEM.href(data.current.slug))}>
+			{navT.import}
 		</Button>
-		<!-- LOR-1230: the entity kind catalogue's door, beside the relation catalogue's. -->
-		<Button variant="ghost" href={resolve(`w/${data.current.slug}/kinds`)}>
-			{entriesT.kindCatalogueLink}
+		<Button class="max-md:hidden" onclick={() => (newEntryOpen = true)}>
+			{t.newEntryAction}
 		</Button>
-
-		<Button onclick={() => (newEntryOpen = true)}>{t.newEntryAction}</Button>
 	{/snippet}
 	{#snippet filters()}
 		<TypeFilterRow

@@ -14,14 +14,30 @@
 	const t = $derived(messages(data.locale).settings.billing);
 	// SPEC.md §17's own example lives on this page: Italian wants a decimal comma and a
 	// different digit grouping, not just translated labels around the same digits.
-	// `useGrouping: 'always'` because the locale default ("auto") only groups it-IT from
-	// 10,000 up under real CLDR data - a warm-budget ratio in the low thousands must
-	// still group consistently with the English rendering at the same magnitude.
-	const creditsFormat = $derived(
-		numberFormat(data.locale, { maximumFractionDigits: 0, useGrouping: 'always' })
-	);
 	const eurFormat = $derived(numberFormat(data.locale, { style: 'currency', currency: 'EUR' }));
 	const periodFormat = $derived(dateFormat(data.locale, { dateStyle: 'medium' }));
+	const quotaT = $derived(messages(data.locale).shell.quota);
+
+	// RD7: the two meters live here; the shell only warns when one is nearly spent. A plan this
+	// deployment stopped selling has no granted figure, so its remaining balance is the total.
+	const meters = $derived(
+		data.signedIn
+			? [
+					{
+						label: quotaT.includedHeading,
+						note: quotaT.includedPopoverBody,
+						remaining: data.balance.subscriptionCredits,
+						total: data.plan?.subscriptionCreditsPerPeriod ?? data.balance.subscriptionCredits
+					},
+					{
+						label: quotaT.warmHeading,
+						note: quotaT.warmPopoverBody,
+						remaining: data.balance.warmBudgetRemaining,
+						total: data.balance.warmBudgetCredits
+					}
+				]
+			: []
+	);
 </script>
 
 <svelte:head>
@@ -53,24 +69,36 @@
 		</p>
 
 		<dl class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
-			<div>
-				<dt class="text-meta text-muted uppercase">{t.includedThisPeriod}</dt>
-				<dd class="font-sans text-head text-ink tabular-nums">
-					{t.creditsCount(data.balance.subscriptionCredits)}
-				</dd>
-			</div>
+			{#each meters as meter (meter.label)}
+				<div>
+					<dt class="text-meta text-muted uppercase">{meter.label}</dt>
+					<dd class="m-0">
+						<span class="font-sans text-head text-ink tabular-nums">
+							{quotaT.ratio(meter.remaining, meter.total)}
+						</span>
+						<div
+							class="my-1 h-1.5 overflow-hidden rounded-full bg-line"
+							role="progressbar"
+							aria-label={meter.label}
+							aria-valuemin={0}
+							aria-valuemax={meter.total}
+							aria-valuenow={Math.max(0, Math.min(meter.remaining, meter.total))}
+						>
+							<div
+								class="h-full rounded-full bg-ink"
+								style:width="{meter.total > 0
+									? Math.min(100, Math.max(0, (meter.remaining / meter.total) * 100))
+									: 0}%"
+							></div>
+						</div>
+						<span class="block text-meta text-ink-2">{meter.note}</span>
+					</dd>
+				</div>
+			{/each}
 			<div>
 				<dt class="text-meta text-muted uppercase">{t.purchased}</dt>
-				<dd class="font-sans text-head text-ink tabular-nums">
+				<dd class="m-0 font-sans text-head text-ink tabular-nums">
 					{t.creditsCount(data.balance.purchasedCredits)}
-				</dd>
-			</div>
-			<div>
-				<dt class="text-meta text-muted uppercase">{t.warmBudget}</dt>
-				<dd class="font-sans text-head text-ink tabular-nums">
-					{creditsFormat.format(data.balance.warmBudgetRemaining)} / {creditsFormat.format(
-						data.balance.warmBudgetCredits
-					)}
 				</dd>
 			</div>
 		</dl>

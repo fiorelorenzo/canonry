@@ -472,7 +472,7 @@ describe('a class: directive never competes with a bare utility (#717)', () => {
 		);
 		// A dozen or so wear one today; the floor is a tripwire on the regex, not a census.
 		expect(carriers.length).toBeGreaterThanOrEqual(8);
-		expect(carriers).toContain('lib/components/shell/Sidebar.svelte');
+		expect(carriers).toContain('lib/components/works/WorkTree.svelte');
 	});
 
 	it('reads the tie in every spelling the attribute can take', () => {

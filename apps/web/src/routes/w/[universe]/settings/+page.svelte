@@ -48,6 +48,7 @@
 	 */
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
+	import { IMPORT_ITEM } from '#lib/components/shell/nav.ts';
 	import LoremasterFace from '#lib/components/loremaster/LoremasterFace.svelte';
 	import { AcceptMark } from '#lib/components/ui/accept-mark/index.ts';
 	import { messages } from '#lib/i18n/index.ts';
@@ -658,6 +659,21 @@
 
 					<Button href={resolve(`w/${data.current.slug}/kinds`)} variant="secondary">
 						{tKinds.manageLink}
+					</Button>
+				</div>
+			</div>
+
+			<div class="border-t border-line pt-4">
+				<div class="flex items-center justify-between gap-4">
+					<div>
+						<h3 class="text-body font-semibold text-ink">{t.bringIn.heading}</h3>
+						<p class="mt-1 max-w-measure text-body text-ink-2">
+							{t.bringIn.description(data.current.name)}
+						</p>
+					</div>
+
+					<Button href={resolve(IMPORT_ITEM.href(data.current.slug))} variant="secondary">
+						{messages(data.locale).universe.nav.import}
 					</Button>
 				</div>
 			</div>

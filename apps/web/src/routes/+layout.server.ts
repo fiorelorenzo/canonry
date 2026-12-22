@@ -50,6 +50,7 @@ import { entityCountsByUniverseIds, universesForUser } from '@canonry/db';
 import { db } from '#lib/server/db.ts';
 import { billingSummaryFor } from '#lib/server/billing/subscription.ts';
 import { parseThemePreference, THEME_COOKIE } from '#lib/theme.ts';
+import { parseRailChoice, RAIL_COOKIE } from '#lib/components/shell/rail.ts';
 import type { ShellQuota, UniverseSummary } from '#lib/components/shell/types.ts';
 import type { LayoutServerLoad } from './$types';
 
@@ -95,6 +96,7 @@ export const load: LayoutServerLoad = async ({ cookies, locals, url }) => {
 
 	return {
 		themePreference: parseThemePreference(cookies.get(THEME_COOKIE)),
+		railChoice: parseRailChoice(cookies.get(RAIL_COOKIE)),
 		user: locals.user
 			? { id: locals.user.id, name: locals.user.name, email: locals.user.email }
 			: null,
