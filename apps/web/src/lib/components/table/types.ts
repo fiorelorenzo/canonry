@@ -13,6 +13,13 @@ import type { EntityKindKey, ProposalKind } from '@canonry/db/schema';
 export type BriefStatus =
 	{ status: 'ready'; text: string | null; stale: boolean } | { status: 'missing' };
 
+/** One thing the canon says about an entry at the table: a link to another entry, or a fact.
+ * `read` was read from a sentence by the machine, `derived` by a rule (guardrail 2, RD3). */
+export type PinKnowledge = { key: string; label: string; read: boolean; derived: boolean } & (
+	| { kind: 'link'; direction: 'from' | 'to'; other: string; slug: string }
+	| { kind: 'fact'; value: string }
+);
+
 export interface PinCard {
 	entityId: string;
 	name: string;
@@ -29,9 +36,13 @@ export interface PinCard {
 		read: boolean;
 	} | null;
 	warm: BriefStatus;
-	/** #529: a pin whose entity has a pending (undecided) proposal against it - the board's
-	 * "who is here" row and the deck both say so rather than leaving it silent. */
-	hasPendingProposal: boolean;
+	/** Its links and facts as they hold at the declared session. */
+	knows: PinKnowledge[];
+	/** The players already know this entry. */
+	revealed: boolean;
+	/** An undecided proposal against this entry: `loremaster` when a model wrote any of them
+	 * (amber, RD3), `gm` when all are the GM's own notes, `null` when there is none. */
+	pending: 'loremaster' | 'gm' | null;
 }
 
 export interface TableContext {
@@ -40,6 +51,8 @@ export interface TableContext {
 	placeName: string | null;
 	sessionEntityId: string | null;
 	sessionName: string | null;
+	placeSlug: string | null;
+	placeRevealed: boolean;
 	moment: string;
 	situation: string;
 	startedAt: string;
@@ -70,6 +83,8 @@ export interface ProposalSummary {
 	via: 'npc-here' | 'create-child-location' | 'quick-note';
 	drafted?: 'model' | 'scaffold';
 	unavailableReason?: string | null;
+	/** An NPC draft, read at the table and decided in the queue (RD8). */
+	draft?: { name: string; body: string; place: string };
 }
 
 export interface FastLaneHit {

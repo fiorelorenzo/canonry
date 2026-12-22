@@ -1,5 +1,5 @@
 {
-  "id": "ba48f16e-9630-4700-bfed-737ac6ef9c0c",
+  "id": "4bb8fae2-2354-45f9-bf59-a4383d94377e",
   "prevId": "5131bedf-144a-4191-ba0c-380db4912874",
   "version": "7",
   "dialect": "postgresql",
@@ -3305,6 +3305,13 @@
           "primaryKey": false,
           "notNull": true
         },
+        "waiting": {
+          "name": "waiting",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "read_at": {
           "name": "read_at",
           "type": "timestamp with time zone",
@@ -4019,12 +4026,6 @@
           "type": "jsonb",
           "primaryKey": false,
           "notNull": true
-        },
-        "told": {
-          "name": "told",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
         },
         "image_ids": {
           "name": "image_ids",
@@ -6260,6 +6261,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "reading_only": {
+          "name": "reading_only",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "status": {
           "name": "status",

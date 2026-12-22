@@ -24,6 +24,7 @@ export {
 	brackwaterMire,
 	thornwickCollege
 } from './propagation/corpus/index.js';
+export { propagationTwins } from './propagation/corpus/twins/index.js';
 
 export type {
 	GoldChunk,
@@ -40,18 +41,22 @@ export { runRetrievalEval } from './retrieval/runner.js';
 export { retrievalCorpora, valdoriaReachRetrieval } from './retrieval/corpus/index.js';
 
 export type {
+	ContradictionScore,
 	DetectedReading,
 	EvalReading,
 	ReadingCase,
 	ReadingCaseScore,
+	ReadingContradiction,
 	ReadingDetector,
 	ReadingEntity,
 	ReadingEntityKind,
+	ReadingLocale,
 	ReadingReport,
+	ReadingTotals,
 	ReadingWorld
 } from './reading/types.js';
-export { runReadingEval } from './reading/runner.js';
-export { readingWorlds, valdoriaReachReading } from './reading/corpus/index.js';
+export { formatReadingReport, runReadingEval } from './reading/runner.js';
+export { readingWorlds } from './reading/corpus/index.js';
 
 export type {
 	ClaimFormVerdict,

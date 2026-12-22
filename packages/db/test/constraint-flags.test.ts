@@ -12,7 +12,7 @@ import {
 	auditFlagOutcomes,
 	closeDb,
 	createProposalPlan,
-	correctedTriples,
+	readingCorrections,
 	lockDerivation,
 	markReadingWrong,
 	ReadingCorrectionError,
@@ -247,7 +247,12 @@ describe('constraint flags (LOR-1306)', () => {
 		await refreshConstraintFlags(db, universeId);
 		expect((await flagsOf(universeId, 'pending')).map((f) => f.id)).toEqual([flag!.id]);
 
-		await rejectProposal(db, { proposalId: flag!.id, reason: null, decidedBy: ownerId });
+		await rejectProposal(db, {
+			universeId: flag!.universeId,
+			proposalId: flag!.id,
+			reason: null,
+			decidedBy: ownerId
+		});
 		await refreshConstraintFlags(db, universeId);
 		await refreshConstraintFlags(db, universeId, { entityIds: [aldric.id] });
 		expect(await flagsOf(universeId, 'pending')).toEqual([]);
@@ -335,7 +340,10 @@ describe('constraint flags (LOR-1306)', () => {
 		);
 		expect([flag!.targetEntityId, flag!.relatedEntityId]).toEqual([aldric.id, watch.id]);
 
-		await undoAcceptedProposal(db, { proposalId: proposals[0]!.id });
+		await undoAcceptedProposal(db, {
+			universeId: proposals[0]!.universeId,
+			proposalId: proposals[0]!.id
+		});
 		expect(await flagsOf(universeId, 'pending')).toEqual([]);
 		expect((await flagsOf(universeId, 'superseded')).map((f) => f.id)).toEqual([flag!.id]);
 	});
@@ -496,7 +504,12 @@ describe('constraint flags (LOR-1306)', () => {
 		await say(universeId, 'located_in', aldric.id, c.id);
 		const flags = await flagsOf(universeId, 'pending');
 		expect(flags).toHaveLength(3);
-		await rejectProposal(db, { proposalId: flags[0]!.id, reason: null, decidedBy: ownerId });
+		await rejectProposal(db, {
+			universeId: flags[0]!.universeId,
+			proposalId: flags[0]!.id,
+			reason: null,
+			decidedBy: ownerId
+		});
 
 		const rows = await ruleFlagOutcomes(db, { universeId, sinceDays: 0 });
 		expect(rows.map((row) => row.outcome).sort()).toEqual(['pending', 'pending', 'rejected']);
@@ -580,8 +593,9 @@ describe('constraint flags (LOR-1306)', () => {
 			});
 			expect(correction!.sentenceHash).toMatch(/^[0-9a-f]{32}$/);
 			// What the reading pass holds a new reading against before it writes a claim.
-			expect(await correctedTriples(db, w.aldric.id)).toEqual([
+			expect(await readingCorrections(db, w.aldric.id)).toMatchObject([
 				{
+					lapsed: false,
 					entityId: w.aldric.id,
 					subjectEntityId: w.aldric.id,
 					predicateId: predicate.located_in,

@@ -134,6 +134,16 @@ export type JobEvent =
 			detail: string;
 	  }
 	| {
+			/** Something a document holds that was not proposed: an embedded file a parser does not
+			 * read, or a text longer than the editor can save. */
+			type: 'left_out';
+			jobId: string;
+			documentId: string;
+			step: number;
+			reason: 'embed' | 'too_long';
+			path: string;
+	  }
+	| {
 			/** issue #623: an image in the export whose format Canonry does not store. The
 			 * document keeps running: a picture it cannot keep is not a reason to abandon the
 			 * text around it. Guardrail 7's habit applies to an image as much as to a

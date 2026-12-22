@@ -21,8 +21,7 @@ import { universe } from './universe.js';
 // entry whose text was read plus the triple the reading produced (subject, predicate, object), so
 // when the GM edits the sentence and the next reading yields the same triple the correction still
 // applies, and when it yields another the correction lapses because the sentence now says
-// something else. `sentence_hash` is the sentence it was written against, kept only to say which
-// one the GM meant; nothing compares it.
+// something else.
 //
 // `markReadingWrong` (`queries/reading-corrections.ts`) writes one from a flag that stands on a
 // reading, and the reading pass (`queries/readings.ts`) never writes a claim whose entry and triple
@@ -46,7 +45,8 @@ export const readingCorrection = pgTable(
 			.references(() => relationType.id),
 		objectEntityId: uuid('object_entity_id').references(() => entity.id, { onDelete: 'cascade' }),
 		objectLiteral: jsonb('object_literal').$type<ClaimLiteral>(),
-		// md5 of the sentence the reading came from, as it was when the GM said it was wrong.
+		// The sentences it covers (LOR-1301): the md5 of each, space separated, and `lapsed` after
+		// them once none is left and nothing says the triple any more.
 		sentenceHash: text('sentence_hash').notNull(),
 		// The flag the GM was looking at, when that is where the correction came from.
 		flagProposalId: uuid('flag_proposal_id').references(() => proposal.id, {

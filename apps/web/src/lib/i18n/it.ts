@@ -217,7 +217,7 @@ export const it: Messages = {
 		appearance: {
 			title: 'Aspetto',
 			description:
-				'Chiaro o scuro per tutto il prodotto: cambia la palette ovunque, modalità tavolo inclusa. Non cambia la dimensione del testo, la densità o altro.',
+				'Chiaro o scuro per tutto il prodotto, tranne il tavolo, che parte scuro e ha il suo interruttore. Non cambia la dimensione del testo, la densità o altro.',
 			light: 'Chiaro',
 			dark: 'Scuro',
 			system: 'Segui il sistema',
@@ -413,66 +413,84 @@ export const it: Messages = {
 	},
 
 	auth: {
+		fields: {
+			emailRequired: 'Inserisci il tuo indirizzo email.',
+			emailInvalid: 'Inserisci un indirizzo email completo.',
+			passwordRequired: 'Inserisci la password.',
+			nameRequired: 'Inserisci il tuo nome.',
+			passwordRule: (min) => `Almeno ${min} caratteri.`,
+			passwordMissing: (count) => (count === 1 ? 'Ne manca 1.' : `Ne mancano ${count}.`),
+			passwordMet: (min) => `Almeno ${min} caratteri: ci siamo`,
+			passwordTooShort: (min) => `La password deve avere almeno ${min} caratteri.`,
+			passwordTooLong: (max) => `La password può avere al massimo ${max} caratteri.`
+		},
 		signIn: {
 			title: 'Accedi',
-			subtitle: 'I tuoi universi, il tuo account, di nessun altro.',
+			subtitle: 'I tuoi mondi, il tuo account, di nessun altro.',
 			emailLabel: 'Email',
 			passwordLabel: 'Password',
-			credentialsRequired: 'Inserisci email e password.',
 			signInFailed: 'Non è stato possibile accedere. Controlla email e password.',
 			submit: 'Accedi',
 			submitting: 'Accesso in corso…',
 			noAccount: 'Non hai ancora un account?',
-			signUpLink: 'Registrati',
+			signUpLink: 'Crea il tuo account',
 			orDivider: 'oppure',
 			continueWith: (provider) => `Continua con ${provider}`,
+			providerFailed: (provider) => `Non è stato possibile continuare con ${provider}. Riprova.`,
 			forgotPasswordLink: 'Password dimenticata?'
 		},
 		signUp: {
-			title: 'Registrati',
-			subtitle: 'Un account, i tuoi universi.',
+			title: 'Crea il tuo account',
+			subtitle: 'Un account, i tuoi mondi.',
 			nameLabel: 'Nome',
 			emailLabel: 'Email',
 			passwordLabel: 'Password',
-			fieldsRequired: 'Inserisci nome, email e password.',
-			signUpFailed: 'Non è stato possibile creare un account.',
-			submit: 'Registrati',
+			emailTaken: 'C’è già un account con questa email.',
+			signUpFailed: 'Non è stato possibile creare un account. Riprova.',
+			submit: 'Crea il tuo account',
 			submitting: 'Creazione account…',
 			haveAccount: 'Hai già un account?',
-			signInLink: 'Accedi',
-			orDivider: 'oppure',
-			continueWith: (provider) => `Continua con ${provider}`
+			signInLink: 'Accedi'
 		},
 		forgotPassword: {
 			title: 'Recupera la password',
-			subtitle: "Ti inviamo un link all'indirizzo del tuo account.",
+			subtitle: 'Ti inviamo un link all’indirizzo del tuo account.',
 			emailLabel: 'Email',
-			emailRequired: "Inserisci l'indirizzo email del tuo account.",
 			submit: 'Invia link di recupero',
 			submitting: 'Invio in corso…',
+			sentTitle: 'Controlla la posta',
 			success:
-				"Se quell'indirizzo ha un account, il link di recupero è in arrivo. Scade tra un'ora.",
+				'Se quell’indirizzo ha un account, il link di recupero è in arrivo. Scade tra un’ora.',
+			notArriving: 'Non arriva? Guarda nella posta indesiderata, poi',
+			askAgain: 'chiedine un altro',
 			sendFailed: 'Non è stato possibile inviare il link. Riprova tra poco.',
-			backToSignIn: "Torna all'accesso"
+			backToSignIn: 'Torna all’accesso'
 		},
 		resetPassword: {
 			title: 'Imposta una nuova password',
 			subtitle: 'Scegli una nuova password per il tuo account.',
 			newPasswordLabel: 'Nuova password',
 			confirmPasswordLabel: 'Conferma password',
-			passwordRequired: 'Inserisci una nuova password e confermala.',
+			confirmRequired: 'Riscrivi la nuova password.',
 			submit: 'Imposta nuova password',
 			submitting: 'Impostazione in corso…',
 			passwordMismatch: 'Le password non corrispondono.',
-			invalidToken: 'Questo link è scaduto o è già stato usato.',
+			failed: 'Non è stato possibile impostare la password. Riprova.',
+			expiredTitle: 'Il link è scaduto',
+			invalidToken: 'Questo link è scaduto o è già stato usato. La tua password non è cambiata.',
 			requestNewLink: 'Richiedi un nuovo link',
-			success: 'Password aggiornata. Accedi con la tua nuova password.',
+			doneTitle: 'Password aggiornata',
+			success: 'Accedi con la tua nuova password.',
 			signInLink: 'Accedi'
+		},
+		signOut: {
+			title: 'Uscita',
+			heading: 'Uscita in corso…',
+			body: 'Tra un attimo torni all’inizio.'
 		},
 		accountDeleted: {
 			title: 'Account eliminato',
-			subtitle: 'Sparito, universi inclusi.',
-			body: "L'account e tutto ci\u00f2 che possedeva sono spariti. Accedere con quelle credenziali non funzioner\u00e0 pi\u00f9.",
+			body: 'L’account e tutto ciò che possedeva sono spariti, mondi inclusi. Accedere con quelle credenziali non funzionerà più.',
 			homeLink: 'Torna a Canonry'
 		},
 		consent: {
@@ -484,20 +502,36 @@ export const it: Messages = {
 			redirectNote: (target) => `Quando scegli, il browser torna a ${target}.`,
 			scopesLegend: 'Cosa può fare',
 			scopes: {
-				'canon:read': 'Leggere le voci, le relazioni e il canone degli universi che scegli.',
-				'canon:propose':
-					'Suggerire modifiche e nuove voci come proposte. Nulla viene scritto finché non lo accetti in Canonry.',
-				'session:submit': 'Inviare la trascrizione di una sessione da trasformare in proposte.'
+				'canon:read': {
+					title: 'Leggere il canone',
+					detail:
+						'Tutto quello che c’è nei mondi che scegli: voci e legami, segreti e note del GM, voci solo GM, proposte che aspettano te e segnalazioni.'
+				},
+				'canon:propose': {
+					title: 'Suggerire modifiche e voci nuove',
+					detail: 'Restano proposte finché non le accetti.'
+				},
+				'session:submit': {
+					title: 'Inviare trascrizioni di sessione',
+					detail: 'Nessuno strumento lo usa ancora: consentirlo oggi non cambia nulla.'
+				}
 			},
-			universesLegend: 'Quali universi',
+			universesLegend: 'Quali mondi',
 			universesHint: 'Non condividi nulla finché non ne selezioni almeno uno.',
 			noUniverses:
-				'Non hai ancora un universo a cui collegare un assistente. Solo il proprietario di un universo può collegarne uno.',
+				'Non hai ancora un mondo a cui collegare un assistente. Solo chi possiede un mondo può collegarne uno.',
+			cannotHeading: 'Cosa non può fare',
+			cannot: [
+				'Scrivere nel tuo canone: quello che suggerisce aspetta che tu lo accetti.',
+				'Raggiungere un mondo che non hai selezionato.'
+			],
 			disclosure:
 				'Quello che l’assistente legge passa al suo fornitore, alle condizioni che hai con quel fornitore e non a quelle di Canonry.',
 			privacyLink: 'Privacy',
 			allow: 'Consenti',
 			deny: 'Nega',
+			expiredTitle: 'Richiesta scaduta',
+			nothingTitle: 'Niente da approvare',
 			problems: {
 				expired:
 					'Questa richiesta è scaduta o è stata modificata lungo il percorso. Torna al tuo assistente e collegalo di nuovo.',
@@ -507,33 +541,29 @@ export const it: Messages = {
 					'Questa richiesta non chiede alcun permesso, quindi qui non c’è nulla da approvare.'
 			},
 			errors: {
-				noUniverse: 'Seleziona almeno un universo.',
+				noUniverse: 'Seleziona almeno un mondo.',
 				noScope: 'Seleziona almeno una cosa che può fare.',
 				scopeNotAsked:
 					'Questo permesso non faceva parte della richiesta. Torna al tuo assistente e collegalo di nuovo.',
-				notYours: 'Puoi collegare un assistente solo a un universo di cui sei proprietario.'
+				notYours: 'Puoi collegare un assistente solo a un mondo che possiedi.'
 			}
 		},
 		languageSwitcher: {
-			label: 'Lingua'
+			label: 'Lingua dell’interfaccia'
 		},
 		footer: {
-			whatCanonryIs: "Cos'è Canonry",
+			whatCanonryIs: 'Cos’è Canonry',
 			docs: 'Documentazione',
 			privacy: 'Privacy'
 		},
-		argument: {
-			intro:
-				'Cambia una voce e Canonry ti dice quali altre ne risentono, prepara ogni aggiornamento e aspetta.',
-			aldricSentence:
-				"Congedato dalla guardia nel disgelo dopo l'Inverno Sabbia, ora risponde al Libro Mastro di Cenere.",
-			watchLeadPrefix: 'La Guardia è comandata da',
-			watchBefore: 'Capitano Aldric Vane',
-			watchAfter: 'un capitano facente funzione, senza nome dal disgelo',
-			waitingBadge: 'ti aspetta',
-			evidence: 'Prova: Aldric Vane, paragrafo 1.',
-			disclaimer:
-				'Niente di quanto sopra è stato applicato. Ogni riga scritta da un modello aspetta la tua approvazione, una voce alla volta.'
+		picture: {
+			label: 'Una voce e le voci a cui è legata, con un legame solo proposto.',
+			canonCaption:
+				'Cambia una voce: Canonry ti mostra quali altre ne risentono e aspetta che tu decida.',
+			assistantCaption:
+				'Un assistente collegato legge i mondi che scegli e può suggerire. Nel canone non scrive: le sue proposte aspettano te.',
+			inCanon: 'Nel canone',
+			proposed: 'Proposto'
 		}
 	},
 
@@ -683,8 +713,52 @@ export const it: Messages = {
 
 	entry: {
 		page: {
-			editLink: 'Modifica',
-			aliasesLabel: (aliases) => `anche: ${aliases}`
+			aliasesLabel: (aliases) => `anche: ${aliases}`,
+			write: 'Scrivi',
+			cancel: 'Annulla',
+			saved: 'Salvata',
+			backToGm: 'Torna alla tua vista',
+			discarded: 'Le modifiche sono state scartate.',
+			undo: 'Annulla',
+			unsaved: 'Testo non salvato',
+			resume: 'Continua',
+			discard: 'Scarta',
+			changedElsewhere:
+				'La voce \u00e8 cambiata dopo che hai iniziato a scrivere. Salvando il tuo testo va sopra; l\u2019altra versione resta nella Cronologia.',
+			allLinks: (count) => (count === 1 ? '1 legame' : `Tutti i ${count} legami`),
+			otherNames: 'Altri nomi',
+			players: 'Giocatori',
+			seeAsPlayers: 'Vedi come loro',
+			whatWasRead: 'Ho letto',
+			toDecide: (count) => `${count} da decidere`
+		},
+
+		review: {
+			regionLabel: 'Cosa tocca una modifica',
+			reading: 'Sto leggendo cosa tocca la modifica',
+			touches: (count) =>
+				count === 1 ? 'La tua modifica tocca 1 voce' : `La tua modifica tocca ${count} voci`,
+			hint: 'Togli quelle che non c\u2019entrano. Non scrivo nulla finch\u00e9 non lo chiedi.',
+			draft: (count, credits) =>
+				`Prepara ${count === 1 ? 'la modifica' : `${count} modifiche`} \u00b7 ${credits} ${credits === 1 ? 'credito' : 'crediti'}`,
+			drafting: 'Preparo le modifiche',
+			drop: (name) => `Togli ${name}`,
+			sentenceChanged: (entryName) => `da ${entryName}, la frase che hai cambiato`,
+			sentenceMentions: (entryName) => `da ${entryName}, dove se ne parla`,
+			nothing: 'Per questa modifica non \u00e8 emersa nessun\u2019altra voce.',
+			failed: 'Non sono riuscito a ricavare cosa tocca questa modifica.',
+			stillReading:
+				'Sta impiegando pi\u00f9 del solito. Ricarica la pagina pi\u00f9 tardi per vedere cosa \u00e8 emerso.',
+			cannotDraft:
+				'Non posso preparare le modifiche: il modello che le scrive non è disponibile. Non è stato addebitato nulla.',
+			outOfCredits:
+				'I crediti sono finiti a metà. Quelle preparate sono qui sotto; le altre restano in elenco.',
+			cannotDrop: 'Non è stato possibile toglierla: nel frattempo è cambiata.',
+			newName: (name, kind) => `Creare una voce per ${name} (${kind})?`,
+			createEntry: 'Crea la voce',
+			notAnEntry: 'No',
+			created: (name) => `${name} ora \u00e8 una voce.`,
+			openIt: 'Aprila'
 		},
 
 		aliases: {
@@ -730,13 +804,12 @@ export const it: Messages = {
 			reveal: 'Rivela questa versione',
 			changed: 'La voce è cambiata mentre la guardavi. Ricontrolla le differenze.',
 			failed: 'Non è stato possibile rivelare questa versione. Ricarica la pagina e riprova.',
-			fact: (value, sentence) => `${value} (da «${sentence}»)`,
 			link: (written, from, to) =>
 				from === null
-					? `Il collegamento «${written}» porterà a ${to}.`
+					? `Il collegamento “${written}” porterà a ${to}.`
 					: to === null
-						? `Il collegamento «${written}» non porterà più a ${from}.`
-						: `Il collegamento «${written}»: ${from} \u2192 ${to}`,
+						? `Il collegamento “${written}” non porterà più a ${from}.`
+						: `Il collegamento “${written}”: ${from} \u2192 ${to}`,
 			name: (from, to) => `Nome: ${from} \u2192 ${to}`,
 			kind: (from, to) => `Tipo: ${from} \u2192 ${to}`,
 			aliases: (from, to) => `Altri nomi: ${from || 'nessuno'} \u2192 ${to || 'nessuno'}`,
@@ -756,6 +829,7 @@ export const it: Messages = {
 			viewAriaLabel: 'Vista GM o giocatori',
 			gmViewDescription: 'Vista GM: segreti e note del master visibili.',
 			playerPreviewActive: 'Anteprima giocatori: quello che vede il tavolo.',
+			noEntryNamed: (name) => `Nessuna voce si chiama ancora «${name}»`,
 			playersViewNothing:
 				'Il tavolo non vede nulla di questa voce: nel loro wiki non ha una pagina.',
 			changeBarLabel: 'Una proposta \u00e8 in attesa su questo passaggio. Aprila per la revisione.'
@@ -807,7 +881,8 @@ export const it: Messages = {
 			running: 'Il Loremaster sta scrivendo una bozza per questa voce',
 			empty: 'Al momento non c\u2019è nulla da completare.',
 			genericFailure: 'Non è stato possibile eseguire il completamento.',
-			aiOff: 'La scrittura è disattivata per questo universo.'
+			aiOff: 'La scrittura è disattivata per questo universo.',
+			notReadYet: 'Non è ancora stata letta.'
 		},
 
 		sections: {
@@ -828,12 +903,7 @@ export const it: Messages = {
 			revealedIn: (sessionName, when) => `Rivelazione al gruppo: ${sessionName} \u00b7 ${when}`,
 			revealedInPart: (sessionName, when) =>
 				`Rivelazione parziale al gruppo: ${sessionName} \u00b7 ${when}`,
-			notRevealed: 'Nessuna rivelazione al gruppo finora',
-			mobile: {
-				trigger: 'Dettagli',
-				closeLabel: 'Chiudi i dettagli',
-				description: 'Relazioni, fatti, immagini, cronologia e verifica per questa voce.'
-			}
+			notRevealed: 'Nessuna rivelazione al gruppo finora'
 		},
 
 		relations: {
@@ -1068,10 +1138,10 @@ export const it: Messages = {
 		},
 
 		editor: {
-			breadcrumbEdit: 'Modifica',
-			heading: (entityName) => `Modifica ${entityName}`,
 			save: 'Salva',
 			saving: 'Salvataggio…',
+			saveFor: (credits) =>
+				`Salva \u00b7 fino a ${credits} ${credits === 1 ? 'credito' : 'crediti'}`,
 			bodyAriaLabel: 'Corpo della voce, markdown',
 			view: {
 				ariaLabel: 'Vista editor',
@@ -1325,8 +1395,9 @@ export const it: Messages = {
 				};
 				return labels[origin] ?? `Da ${origin}`;
 			},
-			staleBase:
-				'La voce è cambiata dopo questa proposta, quindi non si può accettare: riscriverebbe il vecchio testo sopra il tuo. Rifiutala e chiedi di nuovo.',
+			movedOn:
+				'La voce è cambiata dopo questa bozza, in un passaggio che la bozza riscrive, quindi non si può accettare: cancellerebbe la tua modifica. Rifiutala, oppure fai la modifica nella voce.',
+			currentText: 'La voce ora dice',
 			valueClaimValue: (value) => `\u201c${value}\u201d`,
 			entityTypeLabel: (type) => {
 				const labels: Record<string, string> = {
@@ -1443,12 +1514,15 @@ export const it: Messages = {
 		},
 
 		inline: {
-			regionLabel: 'Proposte in attesa su questa voce',
+			regionLabel: 'Proposte che aspettano una tua decisione',
 			heading: (pending) =>
 				pending === 1 ? '1 proposta da rivedere' : `${pending} proposte da rivedere`,
 			headingSettled: 'Nessuna proposta in attesa qui',
 			position: (index, total) => `${index} di ${total}`,
-			acceptedNote: 'Accettata: ora è nel canone qui sopra.',
+			announced: (decision, name, position, total, shown) => {
+				const done = { accept: 'Accettata', reject: 'Scartata', undo: 'Annullata' }[decision];
+				return `${done}: ${name}. Ora ${position} di ${total}: ${shown}.`;
+			},
 			failed: (message) => `Non è stato possibile registrare la decisione: ${message}`,
 			awaitingDiff: (count) =>
 				count === 1
@@ -1483,6 +1557,10 @@ export const it: Messages = {
 			viewerCannotDecide: 'Chi ha accesso in sola lettura non può decidere una proposta.',
 			missingRejectReason: 'Manca il motivo del rifiuto.',
 			notRejected: 'Questa proposta non è stata rifiutata.',
+			entryMovedOn:
+				'La voce è cambiata dopo questa bozza. Non è stato scritto nulla: guarda cosa dice ora.',
+			undoChangedSince:
+				'La voce è stata modificata dopo quell’accettazione, quindi annullare cancellerebbe anche la modifica. Non è stato annullato nulla.',
 			predicateInvalid:
 				'Questo predicato non è più compatibile con il catalogo (un tipo che nomina è cambiato). Non è stato aggiunto nulla: riscrivilo.',
 			predicateLabelTaken:
@@ -1506,6 +1584,7 @@ export const it: Messages = {
 					note
 						? `Import in pausa al tetto di credito: ${note}`
 						: 'Import in pausa al tetto di credito — riavvialo per continuare da dove si era fermato.',
+				switchedOff: (note) => `Import in pausa: ${note}`,
 				cancelled: (note) => (note ? `Import annullato: ${note}` : 'Import annullato.'),
 				failed: (note) => (note ? `Import non riuscito: ${note}` : 'Import non riuscito.')
 			},
@@ -1550,6 +1629,16 @@ export const it: Messages = {
 					: `Nulla di cambiato: tutti i ${documents} documenti corrispondono a ciò che era già stato importato.`,
 			stoppedNoOffender: (documents, proposals) =>
 				`Interrotto prima della fine: ${documents} ${documents === 1 ? 'documento concluso' : 'documenti conclusi'}, ${proposals} ${proposals === 1 ? 'proposta generata' : 'proposte generate'}`,
+			embeds: (path, count) =>
+				count === 1
+					? `1 file incorporato è stato lasciato fuori, perché un parser non legge immagini né suoni: ${path}`
+					: `${count} file incorporati sono stati lasciati fuori, perché un parser non legge immagini né suoni, tra cui ${path}`,
+			tooLong: (path, count) =>
+				count === 1
+					? `${path} non è stato proposto: il testo è troppo lungo perché l’editor possa salvarlo`
+					: `${count} testi non sono stati proposti, troppo lunghi perché l’editor possa salvarli, tra cui ${path}`,
+			generationOff: (documents, proposals) =>
+				`La generazione è stata disattivata, quindi non è stato letto altro: ${documents} ${documents === 1 ? 'documento concluso' : 'documenti conclusi'}, ${proposals} ${proposals === 1 ? 'proposta generata' : 'proposte generate'}`,
 			offenderReason: {
 				step_ceiling: 'ha raggiunto il limite di passi previsto per questo documento',
 				cancelled_before_step: 'annullato prima che questo passo iniziasse',
@@ -1579,33 +1668,37 @@ export const it: Messages = {
 		},
 
 		start: {
-			headTitle: 'Nuovo universo · Canonry',
-			heading: 'Dai un nome al tuo universo',
-			description:
-				'Tutto, in Canonry, vive dentro un universo. Puoi aggiungerne altri più avanti dal selettore di qualsiasi universo.',
-			nameLabel: "Nome dell'universo",
-			namePlaceholder: 'La Landa di Valdoria',
-			importCard: {
-				heading: 'Importa un mondo',
-				description:
-					'Appunti, un export da un wiki o un PDF. Confermerai cosa Canonry ha rilevato prima che parta qualsiasi cosa.',
-				cta: 'Importa il mio mondo'
-			},
-			emptyCard: {
-				heading: 'Parti da zero',
-				description: 'Niente da portare dentro, per ora. Aggiungi le voci a mano dal selettore.',
-				cta: 'Crea vuoto'
-			},
-			preindexedCard: {
-				heading: (baseName) => `Parti da ${baseName}`,
-				genericHeading: 'Deriva da un universo pre-indicizzato',
-				description:
-					'Pre-indicizzato. Il tuo canone vince sempre su di esso, diverge voce per voce.',
+			headTitle: 'Inizia un mondo · Canonry',
+			heading: 'Inizia dal tuo mondo',
+			headingFor: (worldName) => `Le prime parole per ${worldName}`,
+			intro: 'Scrivi una frase, o porta gli appunti che hai già. Il resto viene dopo.',
+			sentenceLabel: 'Una frase sul tuo mondo',
+			sentencePlaceholder: 'Valdoria è un porto franco dove la Guardia non viene pagata.',
+			sentenceHint: 'Resta come l’hai scritta, parola per parola, nella prima voce.',
+			example: 'Usa la frase di esempio',
+			nameLabel: 'Nome del tuo mondo',
+			kindLabel: 'Tipo della prima voce',
+			firstEntry: (name) => `La prima voce si chiama «${name}».`,
+			namesNote:
+				'Se il Loremaster la legge, chiede dei nomi nuovi uno alla volta. Nessuno diventa una voce finché non lo dici tu.',
+			open: 'Apri il mondo',
+			openExisting: (worldName) => `Scrivila in ${worldName}`,
+			opening: 'Apertura…',
+			notesHeading: 'Hai già degli appunti?',
+			afterImport:
+				'Canonry li legge e prepara delle proposte. Nessuna entra nel canone finché non la accetti.',
+			empty: 'Apri un mondo vuoto',
+			defaultName: (userName) => `Il mondo di ${userName}`,
+			preindexed: {
 				cta: (baseName) => `Parti da ${baseName}`,
-				notConfigured: 'Nessun universo pre-indicizzato è configurato su questa installazione.'
+				description:
+					'Già indicizzato. Il tuo canone vince sempre, e te ne allontani una voce alla volta.',
+				notConfigured: 'Su questa installazione non c’è ancora nessun universo pre-indicizzato.'
 			},
-			creating: 'Creazione…',
-			errors: { nameRequired: 'Dai prima un nome al tuo universo.' }
+			errors: {
+				nameRequired: 'Prima dai un nome al tuo mondo.',
+				sentenceRequired: 'Prima scrivi una frase.'
+			}
 		},
 
 		upload: {
@@ -1615,6 +1708,9 @@ export const it: Messages = {
 				'Trascina un export da Obsidian, Kanka, World Anvil o OneNote, oppure un file PDF o DOCX. Canonry indovina la sorgente e ti mostra cosa ha trovato prima che parta qualsiasi cosa.',
 			noLiveModelNotice:
 				'Questa installazione non ha un modello live configurato, quindi in questo momento possono davvero partire solo gli import da Obsidian, Kanka e testo generico (il rilevamento funziona comunque per tutto).',
+			turnOn: 'Riattiva la generazione',
+			rulesOnly:
+				'La generazione è spenta per questo mondo, quindi i file li legge un parser, senza modello. Ogni nota o scheda diventa una proposta con il testo com’è scritto, [[collegamenti]] compresi. Le relazioni sono proposte solo dove un file Kanka le elenca tra le sue schede. Le proprietà delle note, i file incorporati e i link delle pagine web non vengono letti. I commenti di Obsidian diventano note che vedi solo tu.',
 			uploadButton: 'Carica',
 			uploading: 'Caricamento…',
 			confirm: {
@@ -1680,8 +1776,6 @@ export const it: Messages = {
 				checking: 'Verifica…'
 			},
 			estimate: {
-				heading: "Stima dell'import",
-				summary: (fileName, playbookLabel) => `${fileName}, playbook ${playbookLabel}`,
 				sizeLabel: 'Dimensione',
 				documentCount: (count) => `${count} document${count === 1 ? 'o' : 'i'}`,
 				timeLabel: 'Tempo',
@@ -1694,7 +1788,9 @@ export const it: Messages = {
 					const form = pluralRules('it').select(Math.round(credits));
 					return form === 'one' ? `${n} credito` : `${n} crediti`;
 				},
-				startButton: 'Avvia import',
+				startFor: (credits) => `Avvia l’import, circa ${credits}`,
+				startFree: 'Avvia l’import, senza crediti',
+				consent: 'Niente parte e niente viene speso finché non lo premi.',
 				starting: 'Avvio import…'
 			},
 			errors: {
@@ -1705,6 +1801,8 @@ export const it: Messages = {
 				lostUpload: 'Il caricamento si è perso — riprova.',
 				needsLiveModel: (playbookLabel) =>
 					`Avviare un import ${playbookLabel} richiede un modello live, e questa installazione non ha credenziali AI_GATEWAY_* configurate. Gli import da Obsidian, Kanka e testo generico non ne hanno bisogno.`,
+				generationOff: (label) =>
+					`La generazione è spenta per questo mondo, e per leggere ${label} serve un modello.`,
 				noDocumentsFound: 'Questo playbook non ha riconosciuto nessun documento nel file caricato.',
 				unreadableFormat: (format, path) => {
 					const cosa = {
@@ -1739,13 +1837,11 @@ export const it: Messages = {
 
 		job: {
 			headTitle: (universeName) => `Import in corso in ${universeName} · Canonry`,
-			firstAcceptHeading: 'Prima accettazione',
-			firstAcceptMessage: (seconds) =>
-				`Accettata in ${seconds}s dal momento in cui hai avviato questo import.`,
 			headingRunning: 'Importazione del tuo mondo in corso',
 			headingTerminal: {
 				finished: 'Import completato',
 				stoppedAtCeiling: 'Import in pausa al tetto di credito',
+				switchedOff: 'Import in pausa: la generazione è stata disattivata',
 				cancelled: 'Import annullato',
 				failed: 'Import non riuscito'
 			},
@@ -1754,17 +1850,37 @@ export const it: Messages = {
 				running: 'in corso',
 				finished: 'completato',
 				stopped_at_ceiling: 'fermato al tetto',
+				switched_off: 'in pausa, generazione spenta',
 				cancelled: 'annullato',
 				failed: 'non riuscito'
 			},
-			statusLine: (proposalsEmitted, documentCount, statusWord) =>
-				`${proposalsEmitted} ${proposalsEmitted === 1 ? 'proposta' : 'proposte'} finora · ${documentCount} ${documentCount === 1 ? 'documento' : 'documenti'} totali · stato: ${statusWord}`,
+			lost: 'Questa pagina non riesce più a seguire l’import. Ricarica per vedere a che punto è.',
+			reload: 'Ricarica',
+			processed: (done, total) =>
+				`${done} di ${total} document${total === 1 ? 'o letto' : 'i letti'}`,
+			reading: 'Sto leggendo i tuoi appunti. Puoi lasciare la pagina: l’import continua.',
+			progressLabel: 'Documenti letti',
+			cancel: 'Annulla l’import',
+			cancelAsk:
+				'Fermare l’import adesso? Quello che ha già proposto resta da rivedere. Un import annullato non si può riprendere.',
+			cancelConfirm: 'Ferma l’import',
+			keepGoing: 'Lascia andare',
+			resumeFor: (credits) => `Continua, circa ${credits}`,
+			resumeFree: 'Continua, senza crediti',
+			resuming: 'Riprendo…',
+			startAgain: 'Ricomincia l’import',
+			startAgainHint:
+				'Da qui non si può riprendere. Ricominciando, il file viene letto dall’inizio.',
 			reviewNow: (count) => `Rivedi ${count} ora`,
 			goToUniverse: (universeName) => `Vai a ${universeName}`,
 			errors: {
+				generationOff:
+					'La generazione è spenta per questo mondo. Riattivala nelle impostazioni del mondo per continuare questo import.',
+				notResumable: 'Questo import non si può riprendere.',
+				fileGone: 'Il file caricato non si legge più. Ricomincia l’import con quello.',
+				noCredits: 'Non hai abbastanza crediti per continuare questo import.',
 				jobNotFound: 'Nessun import di questo tipo.',
-				signInRequired: 'Accesso richiesto.',
-				proposalGone: 'Quella proposta non fa più parte di questo import.'
+				signInRequired: 'Accesso richiesto.'
 			}
 		},
 
@@ -1783,9 +1899,8 @@ export const it: Messages = {
 				value_claim: 'affermazione'
 			},
 			untitledProposal: 'Proposta senza titolo',
-			accept: 'Accetta',
-			accepting: 'Accettazione…',
 			accepted: 'accettata',
+			from: (path) => `da ${path}`,
 			outcome: { rejected: 'rifiutata', superseded: 'sostituita' }
 		},
 		existing: {
@@ -1793,23 +1908,28 @@ export const it: Messages = {
 			jobsHeading: 'Importazioni precedenti',
 			jobsEmpty: 'Nessuna importazione è stata ancora eseguita in questo mondo.',
 			proposals: (count) => (count === 1 ? '1 proposta' : `${count} proposte`),
-			reviewLink: 'Revisiona',
+			openLink: 'Apri',
 			viewerNotice: "Solo chi ha un ruolo di editor o proprietario può avviare un'importazione."
 		}
 	},
 
 	table: {
-		title: 'Tavolo',
+		title: 'Gioca',
 
-		contextStrip: {
-			modeOn: 'Modalità tavolo: attiva',
-			notStarted:
-				'Modalità tavolo: non avviata. Dichiara dove si trovano i giocatori per iniziare.',
-			pinnedIn: (ms) => `appuntati in ${ms}ms`,
-			change: 'Cambia',
-			exit: 'Esci dalla modalità tavolo',
-			exitTooltip:
-				'Termina la sessione per chiunque sia connesso: il luogo dichiarato viene cancellato e le proposte di oggi restano in coda da revisionare.'
+		theme: {
+			toLight: 'Passa il tavolo al chiaro',
+			toDark: 'Passa il tavolo allo scuro'
+		},
+
+		header: {
+			session: (name) => `${name}, al tavolo`,
+			noSession: 'Nessuna sessione dichiarata',
+			changePlace: 'Cambia luogo',
+			end: 'Chiudi la serata',
+			endWarning:
+				'La serata finisce per chiunque sia collegato. Il luogo si azzera e le proposte di stasera restano in attesa di te.',
+			confirmEnd: 'Chiudi',
+			stay: 'Resta al tavolo'
 		},
 
 		declareContext: {
@@ -1817,9 +1937,8 @@ export const it: Messages = {
 			whereArePlayers: 'Dove si trovano i giocatori?',
 			placePlaceholder: 'Scrivi il nome di un luogo...',
 			placeCandidatesLabel: 'Luoghi candidati',
-			placeTag: 'luogo',
 			noPlaceMatch: (query) => `Nessun luogo corrisponde a "${query}".`,
-			sessionLabel: 'Sessione (necessaria per "segna come rivelato")',
+			sessionLabel: 'Sessione (serve per rivelare)',
 			noSessionOption: 'Nessuna sessione dichiarata',
 			cancel: 'Annulla',
 			declare: 'Dichiara',
@@ -1828,50 +1947,60 @@ export const it: Messages = {
 
 		brief: {
 			missing: 'Ancora nessuna sintesi per questa voce.',
-			mayBeOutdated: 'potrebbe essere obsoleta'
+			mayBeOutdated: 'potrebbe essere superata'
 		},
 
-		pinnedCards: {
+		who: {
+			heading: 'Chi è qui',
+			foundIn: (ms) => `trovati in ${ms}ms`,
 			empty:
-				'Ancora nessuna relazione a due salti dal luogo dichiarato - questo elenco si popola non appena ce n\u2019è una.',
-			listLabel: 'Chi è qui',
+				'Ancora nessuna relazione a due salti dal luogo dichiarato. L\u2019elenco si popola appena ce n\u2019è una.',
 			declaredPlace: 'il luogo dichiarato',
 			hopsFromPlace: (hops) => `a ${hops} ${hops === 1 ? 'salto' : 'salti'} dal luogo dichiarato`,
-			pendingProposal: 'proposta in attesa',
-			readRelation: 'letta',
-			warmBriefAt: (relativeTime) => `sintesi precalcolata · ${relativeTime}`,
-			staleSince: (relativeTime) => `obsoleta da ${relativeTime}, si aggiorna al prossimo innesco`,
-			notWarmedThisSession: 'non precalcolato in questa sessione',
-			justNow: 'proprio ora',
-			minutesAgo: (minutes) => `${minutes} min fa`,
-			hoursAgo: (hours) => `${hours} h fa`
+			read: 'letto',
+			derived: 'dedotto',
+			saysHeading: (name) => `Cosa dice il canone di ${name}`,
+			more: (count) => `${count} in più`,
+			revealed: 'I giocatori lo sanno',
+			reveal: (name) => `Rivela ${name} ai giocatori`,
+			revealNeedsSession: 'Dichiara una sessione per rivelare qualcosa ai giocatori.',
+			confirmReveal: (name) => `Rivelare ${name} ai giocatori? Non si può annullare.`,
+			revealedInPart: 'I giocatori ne conoscono una parte',
+			confirmRevealRest: (name) =>
+				`I giocatori conoscono una parte di ${name}. Se riveli adesso ricevono tutto quello che hai lasciato fuori. Rivelare tutto?`,
+			confirm: 'Rivela',
+			cancel: 'Annulla',
+			note: (name) => `Nota su ${name}`,
+			proposalWaiting: 'Proposta in attesa',
+			noteWaiting: 'La tua nota è in attesa'
 		},
 
-		phoneTabBar: {
-			navLabel: 'Sezioni della modalità tavolo',
-			here: 'Qui',
-			actions: 'Azioni',
-			ask: 'Chiedi',
-			queue: 'Coda'
+		place: {
+			heading: 'Il luogo',
+			nearby: 'Nei dintorni'
+		},
+
+		scene: {
+			heading: 'La scena di stasera'
 		},
 
 		actionLabels: {
-			npcHere: '+ PNG qui',
-			createChildLocation: '+ Luogo',
-			quickNote: 'nota rapida'
+			npcHere: 'PNG qui',
+			createChildLocation: 'Nuovo luogo',
+			quickNote: 'Nota'
 		},
 
-		quickActionDock: {
-			markAsRevealed: 'Segna come rivelato',
-			markAsRevealedDisabledTitle: 'Dichiara una sessione per segnare i luoghi come rivelati',
-			drafting: 'Bozza in corso…',
+		dock: {
 			barLabel: 'Azioni del tavolo',
-			more: 'Altro',
-			nameChildLocation: 'Assegna un nome al luogo figlio',
+			whoIsThis: 'Chi è',
+			revealPlace: 'Rivela il luogo',
+			drafting: 'Bozza in corso…',
+			nameChildLocation: (place) => `Nome di un luogo dentro ${place}`,
 			locationPlaceholder: 'es. La Cantina di Sale',
 			create: 'Crea',
 			creating: 'Creazione…',
-			jotNote: 'Prendi una nota'
+			cancel: 'Annulla',
+			npcWithoutModel: 'Il Loremaster è spento: PNG qui salva una scheda vuota da compilare.'
 		},
 
 		quickNoteForm: {
@@ -1885,20 +2014,21 @@ export const it: Messages = {
 			saveAsProposal: 'Salva come proposta',
 			savingAsProposal: 'Salvataggio come proposta…'
 		},
-
 		instantSearch: {
 			whoIsThis: 'Chi è?',
-			placeholder: 'Scrivi un nome o un alias...',
-			searching: 'ricerca in corso…',
-			instantLane: 'corsia immediata',
-			fastLane: 'corsia veloce',
-			laneStatus: (laneName, ms) => `${laneName} · ${ms}ms`,
-			noMatch: (query) => `Nessuna corrispondenza per "${query}".`,
-			aka: (alias) => `alias ${alias}`
+			placeholder: 'Chi è? Scrivi un nome o un alias',
+			searching: 'ricerca…',
+			searchingByMeaning: 'Nessun nome esatto. Cerco per significato…',
+			byName: 'per nome',
+			byMeaning: 'vicino per significato',
+			found: (count) => `${count} ${count === 1 ? 'risultato' : 'risultati'}`,
+			laneStatus: (how, ms) => `${how} · ${ms}ms`,
+			noMatch: (query) => `Nessun risultato per "${query}".`,
+			aka: (alias) => `detto anche ${alias}`
 		},
 
 		ambientPlayer: {
-			heading: 'Paesaggio sonoro ambientale',
+			heading: 'Atmosfera',
 			moodLabel: 'Atmosfera sonora',
 			moodOff: 'Spenta',
 			showAudioGraph: 'Mostra il grafico audio',
@@ -1930,68 +2060,38 @@ export const it: Messages = {
 			audioGraphAriaLabel: 'Grafico audio'
 		},
 
-		deck: {
-			regionLabel: 'Il mazzo del tavolo',
-			stripLabel: 'Vai a una carta',
-			roleDescription: 'carta',
-			positionOf: (current, total, name) => `${current} di ${total} - ${name}`,
-			placeKind: 'Dove si trova il gruppo',
-			placeBriefEmpty: 'Nessuna sintesi precalcolata per questo luogo, per ora.',
-			placeContextEmpty: 'Nessuna sintesi dei dintorni precalcolata per questo luogo, per ora.',
-			briefMissing: 'Nessuna sintesi precalcolata per questo appuntato, per ora.',
-			briefEmpty: 'La sintesi precalcolata non ha ancora un testo.',
-			briefMayBeOutdated: 'potrebbe non essere aggiornata',
-			pendingProposal: 'Proposta in sospeso',
-			openEntry: 'Apri la voce',
-			revealing: 'Segnalazione in corso…',
-			revealed: 'Rivelato',
-			noteFormLabel: (name) => `Nota su ${name}`
+		arrivals: {
+			heading: 'Arrivato ora',
+			empty: 'Non è ancora arrivato nulla.',
+			noteSaved: (targetName) => `Nota salvata su ${targetName}`,
+			draft: 'Bozza del Loremaster',
+			scaffold: 'Scheda vuota, senza modello',
+			draftedFrom: (place) =>
+				`Scritta a partire dal solo nome ${place}: il Loremaster non ne ha letto il testo.`,
+			scaffoldFrom: (place) => `Compilata dal solo nome ${place}, senza modello.`,
+			decideLater: 'Decidila nella coda'
 		},
 
 		home: {
 			noContextDeclared:
-				'La modalità tavolo appunta i personaggi del luogo dichiarato e lascia che la sessione proceda senza attendere un modello. Qui nulla entra nel canone finché non viene revisionato in seguito.',
+				'Il tavolo tiene sottomano chi è nel luogo dichiarato e risponde senza aspettare un modello. Niente entra nel canone finché non lo decidi.',
 			beginTableMode: 'Dichiara dove si trovano i giocatori',
-			placeHeading: 'Il luogo',
-			nearbyHeading: 'Nei dintorni',
-			hereHeading: 'Chi è qui',
-			noteHeading: 'Una nota rapida',
-			arrivals: {
-				heading: 'Arrivato ora',
-				empty: 'Non è ancora arrivato nulla.',
-				noteSaved: (targetName) => `Nota salvata su ${targetName}`
-			},
 			draftingNpc: 'Bozza del PNG in corso…',
 			actionFailed: {
 				npc: (reason) => `Non è stato possibile creare la bozza del PNG: ${reason}`,
 				location: (reason) => `Non è stato possibile creare il luogo figlio: ${reason}`,
-				reveal: (reason) => `Non è stato possibile segnare il luogo come rivelato: ${reason}`
+				reveal: (reason) => `Non è stato possibile registrare la rivelazione: ${reason}`
 			},
 			unknownReason: 'motivo sconosciuto',
 			savedAsProposal: (via) => `Salvata come proposta (${via})`,
 			savedAsProposalScaffold: (via) =>
-				`Salvata come proposta (${via}, nessun modello - uno scheletro da completare)`,
+				`Salvata come proposta (${via}, nessun modello: una scheda vuota da compilare)`,
 			markedRevealed: (name) => `Rivelazione registrata: ${name}`,
+			revealedOlder: (name) =>
+				`I giocatori conoscono già ${name}, ma leggono una versione precedente. Rivela quella nuova dalla sua pagina.`,
 			noteSaveFailed: 'Impossibile salvare la nota',
 			sessionEnded: (proposalCount) =>
-				`Sessione terminata. ${proposalCount} proposta${proposalCount === 1 ? '' : 'e'} arrivat${proposalCount === 1 ? 'a' : 'e'} mentre giocavate.`,
-			pinnedHeading: 'Appuntati',
-			quickActionsHeading: 'Azioni rapide',
-			askHeading: 'Chiedi',
-			askNotBuilt: 'Chiedi non è ancora disponibile in questa fase.',
-			askOpensFromPalette: (shortcut) =>
-				`Una volta pronto, si aprirà dalla palette dei comandi (${shortcut}).`,
-			proposalsHeading: 'Proposte di questa sessione',
-			proposalsEmpty:
-				'Ancora nulla. Avvia un\u2019azione rapida o prendi una nota per vederne arrivare una qui.',
-			proposalLabel: 'proposta',
-			from: (source) => `da: ${source}`,
-			aiDraftedTooltip:
-				'Il Loremaster ha proposto questo testo - resta in sospeso finché non lo accetti in Proposte.',
-			aiDraftedBadge: 'Bozza del Loremaster',
-			scaffoldBadge: 'scheletro, nessun modello',
-			scaffoldTooltipDefault: 'Nessun modello disponibile per questa bozza.',
-			aiUnavailable: (reason) => `Loremaster non disponibile: ${reason}`
+				`Sessione terminata. ${proposalCount} proposta${proposalCount === 1 ? '' : 'e'} arrivat${proposalCount === 1 ? 'a' : 'e'} mentre giocavate.`
 		},
 
 		server: {
@@ -2003,9 +2103,17 @@ export const it: Messages = {
 			noSessionDeclared:
 				'segnare come rivelato richiede una sessione dichiarata - impostane una dichiarando il contesto',
 			placeKept: 'questo luogo lo tieni solo per te - rendilo prima rivelabile dalla sua pagina',
+			knownInPart: (name) =>
+				`I giocatori conoscono solo una parte di ${name}. Tocca di nuovo rivela per dare loro il resto.`,
 			noteEmpty: 'la nota è vuota',
 			pickNoteTarget: 'scegli a quale voce si riferisce questa nota',
 			entryNotFound: 'quella voce non esiste in questo universo',
+			gmOnly: (name) => `${name} è riservata al GM, quindi i giocatori non possono vederla`,
+			generationOff: 'in questo mondo il Loremaster è spento',
+			readOnly:
+				'Puoi leggere questo mondo ma non modificarlo, quindi al tavolo puoi solo consultare.',
+			placeMoved:
+				'Il tavolo si è spostato in un altro luogo, quindi non è stato fatto nulla. Controlla dove sei e tocca di nuovo.',
 			noteProposalFailed: 'non è stato possibile creare la proposta della nota',
 			nothingIndexedYet: 'ancora nulla di indicizzato per questo universo',
 			embeddingFailed: (reason) => `l\u2019embedding della ricerca non è riuscito (${reason})`,
@@ -2052,11 +2160,7 @@ export const it: Messages = {
 			missingBody: 'Testo mancante'
 		},
 		index: {
-			title: 'Opere',
-			description:
-				"Un'avventura singola, un modulo, una campagna, una storia o un romanzo: un albero ordinato di atti, capitoli, scene e incontri, separato dal canone dell'universo. Quello che succede scrivendo o giocando un'opera torna indietro come proposte, mai come scrittura diretta.",
 			empty: "Nessun'opera ancora.",
-			emptyAction: 'Nuova opera',
 			createHeading: 'Inizia una nuova opera',
 			nameLabel: 'Nome',
 			typeLabel: 'Tipo',
@@ -2067,18 +2171,16 @@ export const it: Messages = {
 		},
 		tree: {
 			ariaLabel: "Albero dell'opera",
-			emptyHeading: (workName) => `Ancora niente in ${workName}`,
 			emptyHint:
 				"Aggiungi il primo nodo - di solito un atto, ma un'avventura singola breve può iniziare direttamente da una scena.",
-			pickNodeHint: "Scegli un nodo dall'albero a sinistra, oppure aggiungine uno alla radice qui.",
 			titleLabel: 'Titolo',
 			kindLabel: 'Tipo',
 			addNodeButton: 'Aggiungi nodo',
 			addingNode: 'Aggiunta…'
 		},
 		node: {
-			moveUp: '↑ Sposta su',
-			moveDown: '↓ Sposta giù',
+			moveUp: 'Sposta su',
+			moveDown: 'Sposta giù',
 			moving: 'Spostamento…',
 			titleSrLabel: 'Titolo',
 			save: 'Salva',
@@ -2088,12 +2190,49 @@ export const it: Messages = {
 			kindLabel: 'Tipo',
 			addNodeButton: 'Aggiungi nodo',
 			addingNode: 'Aggiunta…',
-			usesHeading: 'Riferimenti',
+			usesHeading: 'Voci nominate qui',
 			noUses: 'Nessuna voce citata ancora.',
 			changedAt: (when) => `modificata: ${when}`,
 			usesHint:
 				'Apri una voce per leggere cosa è cambiato: accettare una propagazione avviene lì, oppure in fase di revisione.'
 		}
+	},
+	campaign: {
+		title: 'Campagna',
+		play: 'Gioca',
+		newWork: 'Nuova opera',
+		worksLabel: 'Opere',
+		next: (name) => `Prossima: ${name}`,
+		running: (name) => `Al tavolo ora: ${name}`,
+		allPlayed: 'Tutte le sessioni sono state giocate',
+		noSessions: 'Ancora nessuna sessione.',
+		newSession: 'Nuova sessione',
+		sessionName: (number) => `Sessione ${number}`,
+		lastPlace: (place) => `L’ultima volta il gruppo si trovava qui: ${place}.`,
+		restartFrom: 'Si riparte da',
+		pending: (count) => `${count} da decidere`,
+		backToTable: 'Torna al tavolo',
+		sessions: 'Sessioni',
+		playedOn: (date) => `Giocata il ${date}`,
+		played: 'Giocata',
+		notPlayed: 'Non ancora giocata',
+		nothingWritten: 'Ancora nulla di scritto.',
+		write: 'Scrivi',
+		began: 'Da questa sessione',
+		ended: 'Vale per l’ultima volta in questa sessione',
+		revealed: 'I giocatori hanno scoperto',
+		nothingChanged: 'Nessun cambiamento registrato in questa sessione.',
+		more: (count) => `altre ${count}`,
+		earlier: (count) =>
+			count === 1 ? 'Mostra 1 sessione precedente' : `Mostra ${count} sessioni precedenti`,
+		read: 'letto',
+		bring: 'Porta al tavolo',
+		where: 'Dove si trovano i giocatori?',
+		pickPlace: 'Scegli un luogo',
+		whichSession: 'Quale sessione?',
+		declaresNoSession: 'Senza sessione, al tavolo non si può rivelare nulla.',
+		bringFailed: 'Non è stato possibile portarla al tavolo',
+		noPlaces: 'Ancora nessun luogo in questo mondo.'
 	},
 
 	universe: {
@@ -2164,30 +2303,58 @@ export const it: Messages = {
 				},
 				pulseAxisStart: (weeks) => `${weeks} settimane fa`,
 				pulseAxisEnd: 'ultimi sette giorni',
-				continueHeading: 'Riprendi',
-				continueEmpty: 'Ancora nessun cambiamento.',
-				waitingHeading: 'In attesa di te',
-				waitingEmpty: 'Non c\u2019è niente in attesa.',
-				reviewLink: 'rivedi',
-				reviewAll: (pending) => `Rivedi tutto: ${pending}`,
-				activityHeading: 'Attività recente',
+				waitingCount: (pending) =>
+					pending === 1 ? '1 cosa aspetta te' : `${pending} cose aspettano te`,
+				waitingFromEntry: (pending, entryName) => `${pending} da ${entryName}`,
+				waitingFromImport: (pending) => `${pending} da un\u2019importazione`,
+				waitingFromOther: (pending) => `${pending} da altrove`,
+				decide: 'Decidi',
+				nothingWaiting: 'Non c\u2019è niente in attesa.',
+				changedHeading: 'Cambiato di recente',
 				activityEmpty: 'Qui non è ancora successo niente.',
 				activityRevision: (entityName) => `Riscrittura di ${entityName}`,
 				activityRelation: (fromName, label, toName) => `${fromName} ${label} ${toName}`,
 				activityWork: (workName, nodeTitle) => `${nodeTitle} \u00b7 ${workName}`,
 				authorAi: 'accettato dal Loremaster',
 				readFromText: 'letta dal testo',
-				browseEntries: 'Sfoglia tutte le voci'
+				allEntries: 'Tutte le voci',
+				recentHeading: 'Voci recenti',
+				tableHeading: 'Al tavolo adesso',
+				tableRunning: 'Il tavolo è aperto',
+				tablePlace: (placeName) => `I giocatori sono a ${placeName}`,
+				backToTable: 'Torna al tavolo',
+				nextSessionHeading: 'Prossima sessione',
+				sessionNumber: (ordinal) => `Sessione ${ordinal}`,
+				openSession: 'Apri la sessione',
+				openTable: 'Apri il tavolo',
+				emptyHeading: 'Qui non c\u2019è ancora nessuna voce.',
+				startWorld: 'Parti da una frase o dai tuoi appunti',
+				writeFirst: 'Scrivi una voce',
+				write: 'Scrivi una voce',
+				bringIn: 'Porta dentro'
 			},
 			entries: {
 				headTitle: (universeName) => `Voci: ${universeName}`,
 				title: 'Voci',
+				total: (count) => {
+					const fmt = numberFormat('it', { maximumFractionDigits: 0, useGrouping: 'always' });
+					return count === 1 ? '1 voce' : `${fmt.format(count)} voci`;
+				},
+				write: 'Scrivi una voce',
 				columnName: 'Nome',
-				columnType: 'Tipo',
-				columnRelations: 'Relazioni',
+				columnKind: 'Tipo',
+				columnLinks: 'Legami',
 				columnFacts: 'Fatti',
 				columnChanged: 'Cambiata',
 				sortBy: (column) => `Ordina per ${column}`,
+				sortLabel: 'Ordina',
+				sortOption: {
+					changed: 'Cambiate per ultime',
+					name: 'Nome, dalla A',
+					type: 'Tipo',
+					relations: 'Più legami',
+					facts: 'Più fatti'
+				},
 				tableAriaLabel: 'Voci',
 				moveHint: 'muovi',
 				openHint: 'apri',
@@ -2197,7 +2364,68 @@ export const it: Messages = {
 				},
 				pageOf: (page, pages) => `pagina ${page} di ${pages}`,
 				previousPage: 'Precedente',
-				nextPage: 'Successiva'
+				nextPage: 'Successiva',
+				kindGroupLabel: 'Tipo',
+				stateGroupLabel: 'Mostra solo',
+				waiting: 'Da decidere',
+				noLinks: 'Senza legami',
+				revealed: 'Rivelate',
+				notRevealed: 'Non rivelate',
+				clearFilters: 'Togli i filtri',
+				rowWaiting: 'Da decidere',
+				rowNoLinks: 'Senza legami',
+				rowRevealed: 'Rivelata',
+				preview: {
+					label: 'Anteprima della voce',
+					meta: (kind, when) => `${kind}, cambiata ${when}`,
+					waiting: (count) =>
+						count === 1 ? 'Una proposta aspetta' : `${count} proposte aspettano`,
+					decide: 'Decidi',
+					playersKnow: 'I giocatori la conoscono',
+					playersDont: 'Non rivelata ai giocatori',
+					links: (count) => (count === 1 ? '1 legame' : `${count} legami`),
+					facts: (count) => (count === 1 ? '1 fatto' : `${count} fatti`),
+					moreLinks: (count) => (count === 1 ? 'un altro' : `altri ${count}`),
+					noLinks: 'Nessun legame. Nasce quando il testo nomina un\u2019altra voce.',
+					holdsSecret: 'Contiene anche un segreto che i giocatori non vedono.',
+					holdsNote: 'Contiene anche una nota del GM che i giocatori non vedono.',
+					holdsBoth: 'Contiene anche un segreto e una nota del GM che i giocatori non vedono.',
+					noText: 'Ancora niente di scritto.',
+					open: 'Apri',
+					write: 'Scrivi'
+				}
+			},
+			newEntry: {
+				headTitle: (universeName) => `Nuova voce: ${universeName}`,
+				nameLabel: 'Nome della voce',
+				namePlaceholder: 'Come si chiama?',
+				textLabel: 'Testo della voce',
+				kindHeading: 'Tipo',
+				looksLike: (kind) => `Sembra: ${kind}.`,
+				fromName: 'dal nome che le hai dato',
+				fromText: 'dal tuo testo',
+				fromReading: (entryName) => `letto dal Loremaster in ${entryName}`,
+				confirm: (kind) => `Sì: ${kind}`,
+				pickAnother: 'Scegli un altro tipo',
+				change: 'Cambia',
+				noSignal: 'Niente di quello che hai scritto dice che tipo è. Scegline uno.',
+				chosen: (kind) => `Tipo: ${kind}`,
+				needsName: 'Dalle un nome per salvare.',
+				needsKind: 'Conferma il tipo per salvare.',
+				exists: (name) => `${name} esiste già.`,
+				existsHint:
+					'Scrivi in quella voce. Torna indietro col browser e ritrovi quello che hai scritto qui.',
+				openExisting: (name) => `Apri ${name}`,
+				draftPending:
+					'Il Loremaster propone questo nome anche in Da decidere. Salvando qui la proposta resta aperta.',
+				leaveAsk: 'Uscire senza salvare? Quello che hai scritto qui non è salvato.',
+				playersNote: 'I giocatori non la vedono finché non la riveli.',
+				save: 'Salva',
+				saving: 'Salvataggio\u2026',
+				cancel: 'Annulla',
+				nameRequiredError: 'Serve un nome.',
+				typeRequiredError: 'Scegli un tipo.',
+				viewerForbiddenError: 'Chi ha solo accesso in lettura non può creare voci.'
 			},
 			filters: {
 				all: 'Tutte',
@@ -2207,7 +2435,8 @@ export const it: Messages = {
 						place: 'Luogo',
 						faction: 'Fazione',
 						event: 'Evento',
-						item: 'Oggetto'
+						item: 'Oggetto',
+						session: 'Sessione'
 					};
 					return labels[type] ?? type;
 				}
@@ -2217,12 +2446,6 @@ export const it: Messages = {
 			searchResultCount: (query, count) => {
 				const verb = count === 1 ? '1 voce corrisponde' : `${count} voci corrispondono`;
 				return `${verb} a "${query}".`;
-			},
-			changedAt: (when) => `cambiata ${when}`,
-			continueOverflowHint: (count) => {
-				const form = pluralRules('it').select(count);
-				const noun = form === 'one' ? 'voce' : 'voci';
-				return `${count} ${noun} qui, scorri per vedere il resto`;
 			},
 			emptyColdMessage: 'Ancora niente qui. Comincia con la prima voce.',
 			emptyFilteredMessage: 'Nessuna voce corrisponde a questo filtro.',
@@ -2234,17 +2457,6 @@ export const it: Messages = {
 				daysAgo: (days) => `${days} g fa`,
 				weeksAgo: (weeks) => `${weeks} sett fa`,
 				monthsAgo: (months) => `${months} mesi fa`
-			},
-			newEntryDialog: {
-				title: 'Nuova voce',
-				description: 'Un nome e un tipo bastano per iniziare: il resto si scrive nell\u2019editor.',
-				nameLabel: 'Nome',
-				typeLabel: 'Tipo',
-				submit: 'Crea e apri',
-				cancel: 'Annulla',
-				nameRequiredError: 'Il nome è obbligatorio.',
-				typeRequiredError: 'Scegli un tipo.',
-				viewerForbiddenError: 'I lettori non possono creare voci.'
 			}
 		},
 
@@ -2423,7 +2635,9 @@ export const it: Messages = {
 				resumeWriting: 'Riprendi la scrittura',
 				resumingWriting: 'Ripresa della scrittura…',
 				offNotice: (universeName) =>
-					`La scrittura è disattivata per ${universeName}. Ricerca e suggerimenti di menzione continuano comunque a pesare sulla tua quota inclusa come qualsiasi altra richiesta; semplicemente non costano nulla, attivi o no.`
+					`La scrittura è disattivata per ${universeName}. Ricerca e suggerimenti di menzione continuano comunque a pesare sulla tua quota inclusa come qualsiasi altra richiesta; semplicemente non costano nulla, attivi o no.`,
+				waiting: (entries, credits) =>
+					`${entries === 1 ? '1 voce non è ancora stata letta' : `${entries} voci non sono ancora state lette`}. Riprendendo ${entries === 1 ? 'viene letta' : 'vengono lette'}, ${credits === 0 ? 'senza crediti' : `a ${credits} crediti ogni 40 frasi di ciascuna`}.`
 			},
 			propagationCap: {
 				heading: 'Limite di propagazione',
@@ -2650,7 +2864,7 @@ export const it: Messages = {
 			emptyOwnExplanation:
 				"Un tipo compare qui appena un GM ne aggiunge uno, o accetta una proposta d'importazione che inventa una nuova etichetta.",
 			summary: (inverseLabel, from, to, cardinality) => {
-				const base = `Inversa «${inverseLabel}». Collega ${from} a ${to}`;
+				const base = `Inversa “${inverseLabel}”. Collega ${from} a ${to}`;
 				return cardinality ? `${base}, ${cardinality}.` : `${base}.`;
 			},
 			cardinalityLabel: (value) => {
@@ -2794,7 +3008,7 @@ export const it: Messages = {
 					}
 				},
 				inverseSelf: 'È il proprio inverso',
-				inverseOther: (label) => `Inverso di «${label}»`,
+				inverseOther: (label) => `Inverso di “${label}”`,
 				inverseOtherUnnamed: 'Ha un inverso proprio',
 				literalChip: (valueTypeLabel) => `Contiene ${valueTypeLabel}`,
 				valueType: { text: 'un testo', number: 'un numero', boolean: 'un valore sì/no' },
@@ -2827,7 +3041,7 @@ export const it: Messages = {
 				whyHint: 'Compare nella proposta, come prova.',
 				submit: 'Proponi',
 				proposedNotice: (label) =>
-					`«${label}» è tra le tue proposte. Entra nel catalogo quando lo accetti.`,
+					`“${label}” è tra le tue proposte. Entra nel catalogo quando lo accetti.`,
 				openInbox: 'Apri le proposte',
 				violation: {
 					domainEmpty: 'Scegli almeno un tipo a cui si applica.',

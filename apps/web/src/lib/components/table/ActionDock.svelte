@@ -1,0 +1,197 @@
+<script lang="ts">
+	/**
+	 * The table's quick actions, each one tap from the page: nothing hides behind "More".
+	 * On a phone the bar sticks to the bottom edge, under the thumb, and what a tap opens
+	 * (the note, the new place's name, the toast) opens right above it, so nothing has to be
+	 * scrolled to. From `md` up it sits under the search. "Who is this" is there only on a
+	 * phone: on a wider screen the search field is already in view.
+	 */
+	import EyeIcon from '@lucide/svelte/icons/eye';
+	import MapPinPlusIcon from '@lucide/svelte/icons/map-pin-plus';
+	import NotebookPenIcon from '@lucide/svelte/icons/notebook-pen';
+	import SearchIcon from '@lucide/svelte/icons/search';
+	import UserPlusIcon from '@lucide/svelte/icons/user-plus';
+	import type { Snippet } from 'svelte';
+	import LoremasterFace from '#lib/components/loremaster/LoremasterFace.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
+
+	let {
+		placeName,
+		locale,
+		canReveal,
+		revealing,
+		npcPending,
+		locationPending,
+		aiOff,
+		noteOpen,
+		noteKey,
+		feedback,
+		note,
+		onWhoIsThis,
+		onNpcHere,
+		onReveal,
+		onCreateLocation,
+		onToggleNote
+	}: {
+		placeName: string;
+		locale: Locale;
+		canReveal: boolean;
+		revealing: boolean;
+		npcPending: boolean;
+		locationPending: boolean;
+		/** Generation is off in this world: "NPC here" saves an empty card (guardrail 4). */
+		aiOff: boolean;
+		noteOpen: boolean;
+		/** Changes when the note is asked for another entry, which starts the form again. */
+		noteKey: string | null;
+		/** What just happened, and the Loremaster while it drafts. */
+		feedback: Snippet;
+		/** The note form, open when `noteOpen`. */
+		note: Snippet;
+		onWhoIsThis: () => void;
+		onNpcHere: () => void;
+		onReveal: () => void;
+		/** `false` when it was refused, which keeps the typed name. */
+		onCreateLocation: (label: string) => Promise<boolean>;
+		onToggleNote: () => void;
+	} = $props();
+
+	const t = $derived(messages(locale).table);
+
+	let locationOpen = $state(false);
+	let locationLabel = $state('');
+
+	async function submitLocation(event: SubmitEvent) {
+		event.preventDefault();
+		const label = locationLabel.trim();
+		if (!label) return;
+		if (!(await onCreateLocation(label))) return;
+		locationLabel = '';
+		locationOpen = false;
+	}
+
+	/** A form opened by a tap takes the keyboard with it. */
+	function focusFirst(node: HTMLElement) {
+		(node.querySelector('textarea') ?? node.querySelector('input'))?.focus();
+	}
+
+	// Icon over label on a phone, so five fit a thumb's reach; side by side from `md`.
+	const ACTION =
+		'h-auto min-h-14 w-full flex-col gap-1 px-1 py-1.5 text-meta leading-tight whitespace-normal md:min-h-11 md:flex-row md:gap-2 md:px-4 md:text-body';
+</script>
+
+<div
+	class="sticky -bottom-4 z-10 -mx-4 -mb-4 flex flex-col gap-2 border-t-[1.5px] border-ink bg-paper px-3 py-2 max-md:order-last md:static md:mx-0 md:mb-0 md:border-0 md:p-0"
+>
+	<div class="flex flex-col gap-2 empty:hidden md:order-last">
+		{@render feedback()}
+	</div>
+
+	{#if locationOpen || noteOpen}
+		<div class="flex max-h-[60vh] flex-col gap-2 overflow-y-auto md:order-last md:max-h-none">
+			{#if locationOpen}
+				<form
+					onsubmit={submitLocation}
+					use:focusFirst
+					class="flex flex-col gap-2 rounded-lg border-[1.5px] border-line-2 bg-panel p-3"
+				>
+					<label for="table-location-label" class="text-body font-semibold text-ink">
+						{t.dock.nameChildLocation(placeName)}
+					</label>
+					<Input
+						id="table-location-label"
+						class="h-11"
+						bind:value={locationLabel}
+						placeholder={t.dock.locationPlaceholder}
+						autocomplete="off"
+					/>
+					<div class="flex justify-end gap-2">
+						<Button
+							type="button"
+							variant="secondary"
+							class="h-11"
+							onclick={() => {
+								locationOpen = false;
+								locationLabel = '';
+							}}
+						>
+							{t.dock.cancel}
+						</Button>
+						<Button type="submit" class="h-11" busy={locationPending} busyLabel={t.dock.creating}>
+							{t.dock.create}
+						</Button>
+					</div>
+				</form>
+			{/if}
+			{#if noteOpen}
+				{#key noteKey}
+					<div use:focusFirst>
+						{@render note()}
+					</div>
+				{/key}
+			{/if}
+		</div>
+	{/if}
+
+	<div
+		class="grid grid-cols-5 gap-1.5 md:grid-cols-4 md:gap-2"
+		role="group"
+		aria-label={t.dock.barLabel}
+	>
+		<Button type="button" variant="secondary" class="{ACTION} md:hidden" onclick={onWhoIsThis}>
+			<SearchIcon aria-hidden="true" />
+			{t.dock.whoIsThis}
+		</Button>
+		<!-- No `busy`: its row layout does not fit a phone's tile. -->
+		<Button
+			type="button"
+			class={ACTION}
+			disabled={npcPending}
+			aria-busy={npcPending || undefined}
+			onclick={onNpcHere}
+		>
+			<UserPlusIcon aria-hidden="true" />
+			{npcPending ? t.dock.drafting : t.actionLabels.npcHere}
+		</Button>
+		<Button
+			type="button"
+			variant="secondary"
+			class={ACTION}
+			disabled={!canReveal || revealing}
+			aria-busy={revealing || undefined}
+			onclick={onReveal}
+		>
+			<EyeIcon aria-hidden="true" />
+			{t.dock.revealPlace}
+		</Button>
+		<Button
+			type="button"
+			variant="secondary"
+			class={ACTION}
+			aria-expanded={locationOpen}
+			onclick={() => (locationOpen = !locationOpen)}
+		>
+			<MapPinPlusIcon aria-hidden="true" />
+			{t.actionLabels.createChildLocation}
+		</Button>
+		<Button
+			type="button"
+			variant="secondary"
+			class={ACTION}
+			aria-expanded={noteOpen}
+			onclick={onToggleNote}
+		>
+			<NotebookPenIcon aria-hidden="true" />
+			{t.actionLabels.quickNote}
+		</Button>
+	</div>
+
+	{#if !canReveal}
+		<p class="text-meta text-muted md:order-last">{t.who.revealNeedsSession}</p>
+	{/if}
+	{#if aiOff}
+		<LoremasterFace face="asleep" sentence={t.dock.npcWithoutModel} class="md:order-last" />
+	{/if}
+</div>

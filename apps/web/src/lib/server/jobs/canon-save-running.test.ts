@@ -7,7 +7,12 @@ import { randomUUID } from 'node:crypto';
 import { closeDb, createDb, eq, type Db } from '@canonry/db';
 import { canonSaveJob, entity, SHIPPED_ENTITY_KIND_ID, universe, user } from '@canonry/db/schema';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { canonSaveRunning, scheduleCanonSaveJobRow, scheduleEntityIndexJobRow } from './store.js';
+import {
+	canonSaveRunning,
+	latestSaveJob,
+	scheduleCanonSaveJobRow,
+	scheduleEntityIndexJobRow
+} from './store.js';
 
 const DATABASE_URL =
 	process.env.TEST_DATABASE_URL ??
@@ -93,5 +98,30 @@ describe('canonSaveRunning', () => {
 			.set({ updatedAt: new Date(Date.now() - 11 * 60_000) })
 			.where(eq(canonSaveJob.id, id));
 		expect(await canonSaveRunning(db, universeId)).toBe(false);
+	});
+
+	it('tells what became of one entry’s latest save, never calling a failed plan done', async () => {
+		const latest = () => latestSaveJob(db, universeId, entityId);
+		expect(await latest()).toBeNull();
+		const id = await save();
+		expect(await latest()).toEqual({ revisionId: null, revisionAt: null, state: 'running' });
+
+		const finish = (status: string) =>
+			db
+				.update(canonSaveJob)
+				.set({ status: 'done', propagationOutcome: { status } })
+				.where(eq(canonSaveJob.id, id));
+		await finish('ok');
+		expect((await latest())?.state).toBe('done');
+		await finish('error');
+		expect((await latest())?.state).toBe('failed');
+
+		// A later index-only schedule is not a save, so it does not hide what the save did.
+		await scheduleEntityIndexJobRow(
+			db,
+			{ universeId, entityId, entityName: 'The Gilded Rat', userId, locale: 'en' },
+			LATER
+		);
+		expect((await latest())?.state).toBe('failed');
 	});
 });

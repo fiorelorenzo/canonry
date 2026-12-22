@@ -557,17 +557,23 @@ export interface Messages {
 	};
 
 	auth: {
+		/** What an account form says under a field. */
+		fields: {
+			emailRequired: string;
+			emailInvalid: string;
+			passwordRequired: string;
+			nameRequired: string;
+			passwordRule: (min: number) => string;
+			passwordMissing: (count: number) => string;
+			passwordMet: (min: number) => string;
+			passwordTooShort: (min: number) => string;
+			passwordTooLong: (max: number) => string;
+		};
 		signIn: {
 			title: string;
 			subtitle: string;
 			emailLabel: string;
 			passwordLabel: string;
-			/** #262: both fields empty or missing, which the browser's own `required` catches
-			 * client-side and the form action has to catch again server-side. */
-			credentialsRequired: string;
-			/** #262: the fallback when Better Auth rejected the sign-in without a message of
-			 * its own. Better Auth's message is request-time text from a library and is shown
-			 * as-is when there is one. */
 			signInFailed: string;
 			submit: string;
 			submitting: string;
@@ -575,6 +581,7 @@ export interface Messages {
 			signUpLink: string;
 			orDivider: string;
 			continueWith: (provider: string) => string;
+			providerFailed: (provider: string) => string;
 			forgotPasswordLink: string;
 		};
 		signUp: {
@@ -583,28 +590,23 @@ export interface Messages {
 			nameLabel: string;
 			emailLabel: string;
 			passwordLabel: string;
-			/** #262: same pair as `signIn`'s, on the form that creates the account. */
-			fieldsRequired: string;
+			emailTaken: string;
 			signUpFailed: string;
 			submit: string;
 			submitting: string;
 			haveAccount: string;
 			signInLink: string;
-			orDivider: string;
-			continueWith: (provider: string) => string;
 		};
-		/** #151: the request-a-reset screen linked from `signIn.forgotPasswordLink`, and the
-		 * screen the mail's link lands on. Both follow the same reading room shell as
-		 * sign-in/sign-up (I2, #139) rather than inventing a second visual language for two
-		 * screens that exist only because a password was forgotten. */
 		forgotPassword: {
 			title: string;
 			subtitle: string;
 			emailLabel: string;
-			emailRequired: string;
 			submit: string;
 			submitting: string;
+			sentTitle: string;
 			success: string;
+			notArriving: string;
+			askAgain: string;
 			sendFailed: string;
 			backToSignIn: string;
 		};
@@ -613,88 +615,54 @@ export interface Messages {
 			subtitle: string;
 			newPasswordLabel: string;
 			confirmPasswordLabel: string;
-			/** #262: the form action's own check, for a POST that arrived with an empty field
-			 * whatever the browser thought. */
-			passwordRequired: string;
+			confirmRequired: string;
 			submit: string;
 			submitting: string;
 			passwordMismatch: string;
+			failed: string;
+			expiredTitle: string;
 			invalidToken: string;
 			requestNewLink: string;
+			doneTitle: string;
 			success: string;
 			signInLink: string;
 		};
-		/** Issue #154: where Better Auth's `/delete-user/callback` redirects after the
-		 * emailed link actually deletes the account - the account no longer exists by
-		 * the time this page renders, so it carries no form and no session check. */
-		accountDeleted: {
-			title: string;
-			subtitle: string;
-			body: string;
-			homeLink: string;
-		};
-		/** LOR-1246: the consent page an MCP client's authorization request lands on after
-		 * sign-in (`/auth/consent`). Same reading room shell as the pages around it. What the
-		 * GM is asked is who is asking (as a claim, never a verification), what they may do
-		 * (the three scopes), and which universes they reach; guardrail 5's disclosure, that
-		 * what an assistant reads goes to its provider, is on the page. */
+		signOut: { title: string; heading: string; body: string };
+		accountDeleted: { title: string; body: string; homeLink: string };
 		consent: {
 			title: string;
 			subtitle: string;
 			asks: (clientName: string) => string;
-			/** What the client's own name is worth: the host of its metadata document is the
-			 * one part of its identity the client could not choose freely. */
 			claim: (host: string) => string;
 			redirectNote: (target: string) => string;
 			scopesLegend: string;
-			scopes: { 'canon:read': string; 'canon:propose': string; 'session:submit': string };
+			scopes: Record<
+				'canon:read' | 'canon:propose' | 'session:submit',
+				{ title: string; detail: string }
+			>;
 			universesLegend: string;
 			universesHint: string;
 			noUniverses: string;
+			cannotHeading: string;
+			cannot: readonly string[];
 			disclosure: string;
 			privacyLink: string;
 			allow: string;
 			deny: string;
-			/** Shown in place of the form when the request cannot be approved. */
-			problems: {
-				expired: string;
-				notMcp: string;
-				noScopes: string;
-			};
-			/** A choice the form action refused. */
-			errors: {
-				noUniverse: string;
-				noScope: string;
-				scopeNotAsked: string;
-				notYours: string;
-			};
+			expiredTitle: string;
+			nothingTitle: string;
+			problems: { expired: string; notMcp: string; noScopes: string };
+			errors: { noUniverse: string; noScope: string; scopeNotAsked: string; notYours: string };
 		};
-		/** The compact switcher on the sign-in/sign-up pages (there is no account yet to
-		 * hold a preference, so it sets the cookie instead - SPEC.md §17). Lives in the
-		 * footer rule on both pages (I2, #139), not the top right. */
-		languageSwitcher: {
+		languageSwitcher: { label: string };
+		footer: { whatCanonryIs: string; docs: string; privacy: string };
+		/** The picture beside the account forms on a wide screen. */
+		picture: {
 			label: string;
-		};
-		/** The auth pages' own footer rule (I2, #139): everything secondary that used to
-		 * compete with the wordmark - the language switcher plus these three links. */
-		footer: {
-			whatCanonryIs: string;
-			docs: string;
-			privacy: string;
-		};
-		/** Sign-up's right pane (I2 = B, #139): the product's one trick drawn static on the
-		 * sample world (docs/ux/SAMPLE-WORLD.md) - a changed sentence and the proposal it
-		 * produced, marked as waiting. No accept control, guardrail 1 and 7 both apply to
-		 * every word here since it is marketing copy that happens to live inside the app. */
-		argument: {
-			intro: string;
-			aldricSentence: string;
-			watchLeadPrefix: string;
-			watchBefore: string;
-			watchAfter: string;
-			waitingBadge: string;
-			evidence: string;
-			disclaimer: string;
+			canonCaption: string;
+			assistantCaption: string;
+			inCanon: string;
+			proposed: string;
 		};
 	};
 
@@ -860,8 +828,47 @@ export interface Messages {
 	 * audit flags, revision history, the mention menu, the formatting toolbar. */
 	entry: {
 		page: {
-			editLink: string;
 			aliasesLabel: (aliases: string) => string;
+			/** LOR-1594: the one page an entry is read, written and decided on. */
+			write: string;
+			cancel: string;
+			saved: string;
+			backToGm: string;
+			discarded: string;
+			undo: string;
+			unsaved: string;
+			resume: string;
+			discard: string;
+			changedElsewhere: string;
+			allLinks: (count: number) => string;
+			otherNames: string;
+			players: string;
+			seeAsPlayers: string;
+			whatWasRead: string;
+			toDecide: (count: number) => string;
+		};
+		/** LOR-1594 (RD8, RD9): the pane beside an entry, about what a change touches. */
+		review: {
+			regionLabel: string;
+			reading: string;
+			touches: (count: number) => string;
+			hint: string;
+			draft: (count: number, credits: number) => string;
+			drafting: string;
+			drop: (name: string) => string;
+			sentenceChanged: (entryName: string) => string;
+			sentenceMentions: (entryName: string) => string;
+			nothing: string;
+			failed: string;
+			stillReading: string;
+			cannotDraft: string;
+			outOfCredits: string;
+			cannotDrop: string;
+			newName: (name: string, kind: string) => string;
+			createEntry: string;
+			notAnEntry: string;
+			created: (name: string) => string;
+			openIt: string;
 		};
 		/** LOR-1232: `AliasEditor.svelte`, the GM's names-and-languages list on the entry page.
 		 * The language of an alias is shown as its own token (`en`, `it`), which is not
@@ -924,7 +931,6 @@ export interface Messages {
 			changed: string;
 			/** Revealing failed for a reason other than the entry having changed. */
 			failed: string;
-			fact: (value: string, sentence: string) => string;
 			/** Where a `[[Name]]` leads, when it changes; null for leading nowhere. */
 			link: (written: string, from: string | null, to: string | null) => string;
 			name: (from: string, to: string) => string;
@@ -948,6 +954,7 @@ export interface Messages {
 			 * screen-reader user hears in its place - it has to say both halves of the same
 			 * fact C1's mark used to get backwards: something is waiting, and where to go read
 			 * it, never who wrote it. */
+			noEntryNamed: (name: string) => string;
 			changeBarLabel: string;
 		};
 		language: {
@@ -1024,6 +1031,8 @@ export interface Messages {
 			empty: string;
 			genericFailure: string;
 			aiOff: string;
+			/** LOR-1303: something saved here has not been read into claims. */
+			notReadYet: string;
 		};
 		/** O2 (#284): the entry aside, five collapsible sections rather than the tab strip
 		 * whose fifth label used to hang off a 256px column in Italian. `sectionsAriaLabel`
@@ -1046,11 +1055,6 @@ export interface Messages {
 			 * so it moves behind this trigger into a bottom sheet instead of stacking
 			 * under the prose uninvited - "reachable rather than cropped", not a second
 			 * copy of the panel. It carries the same five sections with the same labels. */
-			mobile: {
-				trigger: string;
-				closeLabel: string;
-				description: string;
-			};
 		};
 		relations: {
 			empty: string;
@@ -1301,9 +1305,9 @@ export interface Messages {
 			};
 		};
 		editor: {
-			breadcrumbEdit: string;
-			heading: (entityName: string) => string;
 			save: string;
+			/** Save with the most it can spend (RD9). */
+			saveFor: (credits: number) => string;
 			saving: string;
 			bodyAriaLabel: string;
 			/** Round twelve, Q4: the write/preview switch over the editor box, plus what
@@ -1514,9 +1518,10 @@ export interface Messages {
 			 * 'mcp:<client name>'). Null for a proposal the GM wrote themselves ('gm'), which has no
 			 * AI to name. The client name is the assistant's own word and is never translated. */
 			originLabel: (origin: string) => string | null;
-			/** LOR-1313: a tool's edit written against a body the entry no longer has; Accept is
-			 * withheld because it would write the old text back over the GM's newer one. */
-			staleBase: string;
+			/** LOR-1689: the entry has changed in a passage the draft rewrites; Accept is withheld
+			 * because it would write over that change. */
+			movedOn: string;
+			currentText: string;
 			/** A value claim's own words: the value the claim says, in quotes. */
 			valueClaimValue: (value: string) => string;
 			/** Raw entity type ('character'/'place'/...) or 'relation'. */
@@ -1664,8 +1669,15 @@ export interface Messages {
 			headingSettled: string;
 			/** "2 of 3", shown only when the region holds more than one. */
 			position: (index: number, total: number) => string;
+			/** Said aloud after a decision, with the card now in view. */
+			announced: (
+				decision: 'accept' | 'reject' | 'undo',
+				name: string,
+				position: number,
+				total: number,
+				shown: string
+			) => string;
 			/** Confirms an accept landed in canon, where the reader is already looking. */
-			acceptedNote: string;
 			failed: (message: string) => string;
 			/** Pending on this entry with no drafted text yet, so C3's checklist on the plan
 			 * is where the decision to spend on a diff still belongs. */
@@ -1716,6 +1728,9 @@ export interface Messages {
 			 * Nothing was written in either case. */
 			predicateInvalid: string;
 			predicateInverseGone: string;
+			/** LOR-1689: an accept or an undo refused because the entry has moved on. */
+			entryMovedOn: string;
+			undoChangedSince: string;
 			/** The label was taken between the proposal and its accept. */
 			predicateLabelTaken: string;
 		};
@@ -1733,6 +1748,7 @@ export interface Messages {
 			refresh: string;
 			statusNote: {
 				stoppedAtCeiling: (note: string | null) => string;
+				switchedOff: (note: string | null) => string;
 				cancelled: (note: string | null) => string;
 				failed: (note: string | null) => string;
 			};
@@ -1787,6 +1803,9 @@ export interface Messages {
 			noDocuments: string;
 			unchanged: (documents: number) => string;
 			stoppedNoOffender: (documents: number, proposals: number) => string;
+			generationOff: (documents: number, proposals: number) => string;
+			embeds: (path: string, count: number) => string;
+			tooLong: (path: string, count: number) => string;
 			offenderReason: Record<
 				Exclude<OutcomeNoteOffenderReason, 'model_call_failed' | 'loop_guard' | 'other'>,
 				string
@@ -1806,26 +1825,38 @@ export interface Messages {
 		start: {
 			headTitle: string;
 			heading: string;
-			description: string;
+			headingFor: (worldName: string) => string;
+			intro: string;
+			sentenceLabel: string;
+			sentencePlaceholder: string;
+			sentenceHint: string;
+			example: string;
 			nameLabel: string;
-			namePlaceholder: string;
-			importCard: { heading: string; description: string; cta: string };
-			emptyCard: { heading: string; description: string; cta: string };
-			preindexedCard: {
-				heading: (baseName: string) => string;
-				genericHeading: string;
-				description: string;
+			kindLabel: string;
+			firstEntry: (name: string) => string;
+			namesNote: string;
+			open: string;
+			openExisting: (worldName: string) => string;
+			opening: string;
+			notesHeading: string;
+			afterImport: string;
+			empty: string;
+			/** The name a world gets when the GM gives none. */
+			defaultName: (userName: string) => string;
+			preindexed: {
 				cta: (baseName: string) => string;
+				description: string;
 				notConfigured: string;
 			};
-			creating: string;
-			errors: { nameRequired: string };
+			errors: { nameRequired: string; sentenceRequired: string };
 		};
 		upload: {
 			headTitle: (universeName: string) => string;
 			heading: string;
 			description: string;
 			noLiveModelNotice: string;
+			turnOn: string;
+			rulesOnly: string;
 			uploadButton: string;
 			uploading: string;
 			confirm: {
@@ -1844,15 +1875,15 @@ export interface Messages {
 				checking: string;
 			};
 			estimate: {
-				heading: string;
-				summary: (fileName: string, playbookLabel: string) => string;
 				sizeLabel: string;
 				documentCount: (count: number) => string;
 				timeLabel: string;
 				estimatedMinutes: (minutes: number) => string;
 				costLabel: string;
 				estimatedCredits: (credits: number) => string;
-				startButton: string;
+				startFor: (credits: string) => string;
+				startFree: string;
+				consent: string;
 				starting: string;
 			};
 			errors: {
@@ -1862,6 +1893,7 @@ export interface Messages {
 				unreadableFile: (fileName: string, message: string) => string;
 				lostUpload: string;
 				needsLiveModel: (playbookLabel: string) => string;
+				generationOff: (label: string) => string;
 				noDocumentsFound: string;
 				/** Issue #591: an upload whose bytes are a format no reader in this codebase
 				 * can turn into documents. Refused in the upload action, before a job exists
@@ -1897,26 +1929,47 @@ export interface Messages {
 		};
 		job: {
 			headTitle: (universeName: string) => string;
-			firstAcceptHeading: string;
-			firstAcceptMessage: (seconds: number) => string;
 			headingRunning: string;
 			headingTerminal: {
 				finished: string;
 				stoppedAtCeiling: string;
+				switchedOff: string;
 				cancelled: string;
 				failed: string;
 			};
 			statusWord: Record<
-				'queued' | 'running' | 'finished' | 'stopped_at_ceiling' | 'cancelled' | 'failed',
+				| 'queued'
+				| 'running'
+				| 'finished'
+				| 'stopped_at_ceiling'
+				| 'switched_off'
+				| 'cancelled'
+				| 'failed',
 				string
 			>;
-			statusLine: (proposalsEmitted: number, documentCount: number, statusWord: string) => string;
+			lost: string;
+			reload: string;
+			processed: (done: number, total: number) => string;
+			reading: string;
+			progressLabel: string;
+			cancel: string;
+			cancelAsk: string;
+			cancelConfirm: string;
+			keepGoing: string;
+			resumeFor: (credits: string) => string;
+			resumeFree: string;
+			resuming: string;
+			startAgain: string;
+			startAgainHint: string;
 			reviewNow: (count: number) => string;
 			goToUniverse: (universeName: string) => string;
 			errors: {
+				generationOff: string;
+				notResumable: string;
+				fileGone: string;
+				noCredits: string;
 				jobNotFound: string;
 				signInRequired: string;
-				proposalGone: string;
 			};
 		};
 		liveFeed: {
@@ -1935,9 +1988,8 @@ export interface Messages {
 				string
 			>;
 			untitledProposal: string;
-			accept: string;
-			accepting: string;
 			accepted: string;
+			from: (path: string) => string;
 			outcome: { rejected: string; superseded: string };
 		};
 		/** Issue R11 (round thirteen, DECISIONS.md): the door for a world that already
@@ -1954,7 +2006,7 @@ export interface Messages {
 			jobsHeading: string;
 			jobsEmpty: string;
 			proposals: (count: number) => string;
-			reviewLink: string;
+			openLink: string;
 			viewerNotice: string;
 		};
 	};
@@ -1962,30 +2014,24 @@ export interface Messages {
 	/** Issue #121's sweep: table mode - the context strip, pinned cards, quick actions,
 	 * quick notes, instant search, the phone tab bar, the ambient audio player. */
 	table: {
-		/** `+layout.svelte`'s browser-tab title and `ContextStrip`'s persistent "mode is
-		 * on" chip - the same word in both, so the tab and the strip never disagree about
-		 * what mode this is. */
+		/** The page's title and the browser tab's. */
 		title: string;
 
-		contextStrip: {
-			/** The active-session chip prefix ("Table mode: on"), shared with
-			 * `+layout.svelte`'s browser-tab title (#792) so the tab and the strip never
-			 * disagree about what mode this is. Only rendered once a place is declared -
-			 * `notStarted` below is the not-started chip's entire content. */
-			modeOn: string;
-			/** #792: the not-started chip. Replaces the old `noPlaceDeclared` fragment and
-			 * the strip's own declare/change toggle - `+page.svelte`'s cold `EmptyState`
-			 * action is now the one control that begins a session, so the strip states
-			 * what table mode is and that it has not started, nothing more. */
-			notStarted: string;
-			pinnedIn: (ms: number) => string;
-			change: string;
-			exit: string;
-			/** #792: the exit button's own `title`. `table/end/+server.ts` closes the
-			 * running `session_context` and broadcasts `session-ended` to every client
-			 * subscribed to this universe's table stream, not only the one that clicked -
-			 * said here so exiting is never a surprise. */
-			exitTooltip: string;
+		/** The table's own light or dark switch: it starts dark whatever the app is set to. */
+		theme: {
+			toLight: string;
+			toDark: string;
+		};
+
+		header: {
+			session: (name: string) => string;
+			noSession: string;
+			changePlace: string;
+			end: string;
+			/** Ending closes the running `session_context` for every connected client. */
+			endWarning: string;
+			confirmEnd: string;
+			stay: string;
 		};
 
 		declareContext: {
@@ -1993,7 +2039,6 @@ export interface Messages {
 			whereArePlayers: string;
 			placePlaceholder: string;
 			placeCandidatesLabel: string;
-			placeTag: string;
 			noPlaceMatch: (query: string) => string;
 			sessionLabel: string;
 			noSessionOption: string;
@@ -2002,59 +2047,67 @@ export interface Messages {
 			declaring: string;
 		};
 
-		/** #529: an artifact that exists, fresh or stale, always carries its text - shared
-		 * copy between the place panel's own brief and every pinned NPC's row, since both
-		 * read `BriefStatus`. */
+		/** An artifact that exists, fresh or stale, always carries its text: the place's own
+		 * brief and every pin's. */
 		brief: {
 			missing: string;
 			mayBeOutdated: string;
 		};
 
-		pinnedCards: {
+		who: {
+			heading: string;
+			foundIn: (ms: number) => string;
 			empty: string;
-			listLabel: string;
 			declaredPlace: string;
 			hopsFromPlace: (hops: number) => string;
-			pendingProposal: string;
-			/** After a pin's edge when it was read from an entry's text (LOR-1299). */
-			readRelation: string;
-			warmBriefAt: (relativeTime: string) => string;
-			staleSince: (relativeTime: string) => string;
-			notWarmedThisSession: string;
-			justNow: string;
-			minutesAgo: (minutes: number) => string;
-			hoursAgo: (hours: number) => string;
+			/** After a line the machine read from a sentence, or a rule derived. */
+			read: string;
+			derived: string;
+			saysHeading: (name: string) => string;
+			more: (count: number) => string;
+			revealed: string;
+			reveal: (name: string) => string;
+			revealNeedsSession: string;
+			/** Asked once before a person or thing is revealed: it cannot be taken back. */
+			confirmReveal: (name: string) => string;
+			revealedInPart: string;
+			confirmRevealRest: (name: string) => string;
+			confirm: string;
+			cancel: string;
+			note: (name: string) => string;
+			/** A model wrote what is waiting (amber), or only the GM did. */
+			proposalWaiting: string;
+			noteWaiting: string;
 		};
 
-		phoneTabBar: {
-			navLabel: string;
-			here: string;
-			actions: string;
-			ask: string;
-			queue: string;
+		place: {
+			heading: string;
+			nearby: string;
 		};
 
-		/** Issue #74's "+ NPC here" / "+ create a child location" labels, reused verbatim
-		 * as the "via" attribution on the toast and the session's own live proposal list
-		 * (`table.home`) - one translated phrase per action, never a second one drifting
-		 * out of sync with the dock's own button. */
+		/** The scene the table was opened from. */
+		scene: {
+			heading: string;
+		};
+
+		/** The quick actions' names, reused in the toast and the arrivals that name them. */
 		actionLabels: {
 			npcHere: string;
 			createChildLocation: string;
 			quickNote: string;
 		};
 
-		quickActionDock: {
-			markAsRevealed: string;
-			markAsRevealedDisabledTitle: string;
-			drafting: string;
+		dock: {
 			barLabel: string;
-			more: string;
-			nameChildLocation: string;
+			whoIsThis: string;
+			revealPlace: string;
+			drafting: string;
+			nameChildLocation: (place: string) => string;
 			locationPlaceholder: string;
 			create: string;
 			creating: string;
-			jotNote: string;
+			cancel: string;
+			npcWithoutModel: string;
 		};
 
 		quickNoteForm: {
@@ -2067,14 +2120,16 @@ export interface Messages {
 			saveAsProposal: string;
 			savingAsProposal: string;
 		};
-
 		instantSearch: {
 			whoIsThis: string;
 			placeholder: string;
 			searching: string;
-			instantLane: string;
-			fastLane: string;
-			laneStatus: (laneName: string, ms: number) => string;
+			searchingByMeaning: string;
+			byName: string;
+			byMeaning: string;
+			/** Read out, not shown: how many results the list under the field has. */
+			found: (count: number) => string;
+			laneStatus: (how: string, ms: number) => string;
 			noMatch: (query: string) => string;
 			aka: (alias: string) => string;
 		};
@@ -2106,60 +2161,23 @@ export interface Messages {
 			audioGraphAriaLabel: string;
 		};
 
-		/** #529 (round eighteen, W1 = B for the phone): `TableDeck.svelte`'s own chrome -
-		 * the position/name announcement, the place card's kind line and empty-brief
-		 * copy, a pin's own missing/empty-brief lines and its stale marker, and the two
-		 * actions (open the entry, mark as revealed) that have no equivalent string
-		 * elsewhere. Everything else the deck says - "Note", the disclaimer, "Mark as
-		 * revealed", why a pin is here - is `quickNoteForm`, `quickActionDock` and
-		 * `pinnedCards` reused outright, since the deck and the board (#529's A) show
-		 * the same content and must say it identically. */
-		deck: {
-			regionLabel: string;
-			stripLabel: string;
-			roleDescription: string;
-			positionOf: (current: number, total: number, name: string) => string;
-			placeKind: string;
-			placeBriefEmpty: string;
-			placeContextEmpty: string;
-			briefMissing: string;
-			briefEmpty: string;
-			briefMayBeOutdated: string;
-			pendingProposal: string;
-			openEntry: string;
-			revealing: string;
-			revealed: string;
-			noteFormLabel: (name: string) => string;
+		arrivals: {
+			heading: string;
+			empty: string;
+			noteSaved: (targetName: string) => string;
+			draft: string;
+			scaffold: string;
+			/** What a draft was made from: the place's name, none of its text. */
+			draftedFrom: (place: string) => string;
+			scaffoldFrom: (place: string) => string;
+			decideLater: string;
 		};
 
-		/** `+page.svelte`'s own chrome: the table-mode home screen around the components
-		 * above - section headings, the empty-context prompt, toasts, and the session's
-		 * own live proposal feed (issue #79). */
 		home: {
-			/** #792: the cold `EmptyState`'s own message - what table mode is, not only
-			 * that nothing is declared yet. */
 			noContextDeclared: string;
-			/** #792: the cold `EmptyState`'s action button, replacing #470's inline
-			 * quick-declare `Combobox` - one control for the one act of beginning a
-			 * session, opening the same `DeclareContext` form `contextStrip.change` opens
-			 * afterward. */
 			beginTableMode: string;
-			placeHeading: string;
-			nearbyHeading: string;
-			hereHeading: string;
-			noteHeading: string;
-			arrivals: {
-				heading: string;
-				empty: string;
-				noteSaved: (targetName: string) => string;
-			};
 			draftingNpc: string;
-			/** Issue #576: one complete sentence per action that can fail, not a label
-			 * plus a shared suffix. The composed shape made the Italian participle agree
-			 * with an interpolated label whose gender the catalogue cannot know ("+ Luogo
-			 * non riuscita"), and no wording fixes that. The three keys are the three
-			 * actions `/table/actions` accepts, so the set is closed and a translator can
-			 * read every sentence it will ever produce. */
+			/** One complete sentence per action that can fail (#576). */
 			actionFailed: {
 				npc: (reason: string) => string;
 				location: (reason: string) => string;
@@ -2169,22 +2187,10 @@ export interface Messages {
 			savedAsProposal: (via: string) => string;
 			savedAsProposalScaffold: (via: string) => string;
 			markedRevealed: (name: string) => string;
+			/** Players knew it already, in the version revealed then: the new one waits (RD11). */
+			revealedOlder: (name: string) => string;
 			noteSaveFailed: string;
 			sessionEnded: (proposalCount: number) => string;
-			pinnedHeading: string;
-			quickActionsHeading: string;
-			askHeading: string;
-			askNotBuilt: string;
-			askOpensFromPalette: (shortcut: string) => string;
-			proposalsHeading: string;
-			proposalsEmpty: string;
-			proposalLabel: string;
-			from: (source: string) => string;
-			aiDraftedTooltip: string;
-			aiDraftedBadge: string;
-			scaffoldBadge: string;
-			scaffoldTooltipDefault: string;
-			aiUnavailable: (reason: string) => string;
 		};
 
 		/** Server-side text for the `/table` request handlers and their `_server/*`
@@ -2200,9 +2206,16 @@ export interface Messages {
 			unknownActionKind: (kind: string) => string;
 			noSessionDeclared: string;
 			placeKept: string;
+			knownInPart: (name: string) => string;
 			noteEmpty: string;
 			pickNoteTarget: string;
 			entryNotFound: string;
+			gmOnly: (name: string) => string;
+			generationOff: string;
+			/** A viewer's write, refused. */
+			readOnly: string;
+			/** An action pressed on a place the table has since left. */
+			placeMoved: string;
 			noteProposalFailed: string;
 			nothingIndexedYet: string;
 			embeddingFailed: (reason: string) => string;
@@ -2248,10 +2261,7 @@ export interface Messages {
 			missingBody: string;
 		};
 		index: {
-			title: string;
-			description: string;
 			empty: string;
-			emptyAction: string;
 			createHeading: string;
 			nameLabel: string;
 			typeLabel: string;
@@ -2262,9 +2272,7 @@ export interface Messages {
 		};
 		tree: {
 			ariaLabel: string;
-			emptyHeading: (workName: string) => string;
 			emptyHint: string;
-			pickNodeHint: string;
 			titleLabel: string;
 			kindLabel: string;
 			addNodeButton: string;
@@ -2287,6 +2295,47 @@ export interface Messages {
 			changedAt: (when: string) => string;
 			usesHint: string;
 		};
+	};
+	/** The Campaign page and the scene's "bring to the table" (LOR-1599). */
+	campaign: {
+		title: string;
+		play: string;
+		newWork: string;
+		worksLabel: string;
+		/** The session a "bring to the table" would declare. */
+		next: (name: string) => string;
+		running: (name: string) => string;
+		allPlayed: string;
+		noSessions: string;
+		newSession: string;
+		/** The name a new session starts with; the GM renames it like any entry. */
+		sessionName: (number: number) => string;
+		lastPlace: (place: string) => string;
+		/** Before the name of the scene the last played evening was opened from. */
+		restartFrom: string;
+		pending: (count: number) => string;
+		backToTable: string;
+		sessions: string;
+		playedOn: (date: string) => string;
+		played: string;
+		notPlayed: string;
+		nothingWritten: string;
+		write: string;
+		began: string;
+		ended: string;
+		revealed: string;
+		nothingChanged: string;
+		more: (count: number) => string;
+		earlier: (count: number) => string;
+		/** After a line the machine read from a sentence. */
+		read: string;
+		bring: string;
+		where: string;
+		pickPlace: string;
+		whichSession: string;
+		declaresNoSession: string;
+		bringFailed: string;
+		noPlaces: string;
 	};
 
 	/** Issue #121's sweep: the universe index, the sidebar's universe switcher, creating
@@ -2338,6 +2387,8 @@ export interface Messages {
 			derivedNoticeBefore: string;
 			derivedNoticeAfter: string;
 			newEntryAction: string;
+			/** `/w/[universe]` (LOR-1596): what waits for the GM, what changed, the next
+			 * session and the recent entries. */
 			home: {
 				/** #348: the masthead's own line. The three figures that used to sit here
 				 * (entries, waiting review, credits spent) were a third copy of the
@@ -2360,17 +2411,17 @@ export interface Messages {
 				 * rather than inventing a second one. */
 				pulseAxisStart: (weeks: number) => string;
 				pulseAxisEnd: string;
-				continueHeading: string;
-				continueEmpty: string;
-				waitingHeading: string;
+				/** How many proposals wait, the same number the rail shows. */
+				waitingCount: (pending: number) => string;
+				/** The parts of that number, by where the proposals came from. */
+				waitingFromEntry: (pending: number, entryName: string) => string;
+				waitingFromImport: (pending: number) => string;
+				waitingFromOther: (pending: number) => string;
+				decide: string;
 				/** Guardrail 7's wording discipline applies to a settled day too: it says
 				 * nothing is waiting, never that the world is consistent. */
-				waitingEmpty: string;
-				/** C2 = A: the row is a pointer into the existing inbox, so the link says
-				 * where it goes and the home never accepts or rejects anything itself. */
-				reviewLink: string;
-				reviewAll: (pending: number) => string;
-				activityHeading: string;
+				nothingWaiting: string;
+				changedHeading: string;
 				activityEmpty: string;
 				activityRevision: (entityName: string) => string;
 				activityRelation: (fromName: string, label: string, toName: string) => string;
@@ -2380,18 +2431,43 @@ export interface Messages {
 				authorAi: string;
 				/** LOR-1299: beside a relation in the feed that was read from an entry's text. */
 				readFromText: string;
-				browseEntries: string;
+				allEntries: string;
+				recentHeading: string;
+				tableHeading: string;
+				tableRunning: string;
+				tablePlace: (placeName: string) => string;
+				backToTable: string;
+				nextSessionHeading: string;
+				sessionNumber: (ordinal: number) => string;
+				openSession: string;
+				openTable: string;
+				emptyHeading: string;
+				startWorld: string;
+				writeFirst: string;
+				write: string;
+				bringIn: string;
 			};
 			entries: {
 				headTitle: (universeName: string) => string;
 				title: string;
+				total: (count: number) => string;
+				write: string;
 				columnName: string;
-				columnType: string;
-				columnRelations: string;
+				columnKind: string;
+				columnLinks: string;
 				columnFacts: string;
 				columnChanged: string;
 				/** The accessible name of a column header's own sort control. */
 				sortBy: (column: string) => string;
+				/** The phone's sort picker, which stands in for the column headers. */
+				sortLabel: string;
+				sortOption: {
+					changed: string;
+					name: string;
+					type: string;
+					relations: string;
+					facts: string;
+				};
 				tableAriaLabel: string;
 				moveHint: string;
 				openHint: string;
@@ -2400,26 +2476,81 @@ export interface Messages {
 				pageOf: (page: number, pages: number) => string;
 				previousPage: string;
 				nextPage: string;
+				kindGroupLabel: string;
+				stateGroupLabel: string;
+				waiting: string;
+				noLinks: string;
+				revealed: string;
+				notRevealed: string;
+				clearFilters: string;
+				rowWaiting: string;
+				rowNoLinks: string;
+				rowRevealed: string;
+				preview: {
+					label: string;
+					meta: (kind: string, when: string) => string;
+					waiting: (count: number) => string;
+					decide: string;
+					playersKnow: string;
+					playersDont: string;
+					links: (count: number) => string;
+					facts: (count: number) => string;
+					moreLinks: (count: number) => string;
+					noLinks: string;
+					/** Said beside an excerpt that leaves such blocks out. */
+					holdsSecret: string;
+					holdsNote: string;
+					holdsBoth: string;
+					noText: string;
+					open: string;
+					write: string;
+				};
+			};
+			/** `/w/[universe]/entries/new` (LOR-1597). */
+			newEntry: {
+				headTitle: (universeName: string) => string;
+				nameLabel: string;
+				namePlaceholder: string;
+				textLabel: string;
+				kindHeading: string;
+				looksLike: (kind: string) => string;
+				fromName: string;
+				fromText: string;
+				fromReading: (entryName: string) => string;
+				confirm: (kind: string) => string;
+				pickAnother: string;
+				change: string;
+				noSignal: string;
+				chosen: (kind: string) => string;
+				needsName: string;
+				needsKind: string;
+				exists: (name: string) => string;
+				existsHint: string;
+				openExisting: (name: string) => string;
+				draftPending: string;
+				/** Asked before leaving a page that holds unsaved text. */
+				leaveAsk: string;
+				playersNote: string;
+				save: string;
+				saving: string;
+				cancel: string;
+				nameRequiredError: string;
+				typeRequiredError: string;
+				viewerForbiddenError: string;
 			};
 			filters: {
 				all: string;
 				/** One of the five browsable types (character/place/faction/event/item) - not
-				 * 'session', which nothing in the product creates through this dialog yet. */
+				 * 'session', which nothing in the product creates through the new entry page. */
 				typeLabel: (type: string) => string;
 			};
 			searchPlaceholder: string;
 			searchClear: string;
 			/** The result line naming the query and how many entries it matched, in the
 			 * reader's language - what makes a search that narrowed the table say so, rather
-			 * than leaving the type chips (deliberately unfiltered by search) as the only
+			 * than leaving the filter counts (deliberately unfiltered by search) as the only
 			 * numbers on screen. */
 			searchResultCount: (query: string, count: number) => string;
-			changedAt: (when: string) => string;
-			/** #486: at narrow widths `ContinueRow` shows two of six cards with nothing
-			 * saying the other four exist. This states the total and that there is more
-			 * to reach by scrolling, shown only below the `sm` breakpoint where the row
-			 * cannot fit more than a couple of cards at once. */
-			continueOverflowHint: (count: number) => string;
 			emptyColdMessage: string;
 			emptyFilteredMessage: string;
 			/** The filtered empty state's search-specific wording: names the query, so an
@@ -2433,17 +2564,6 @@ export interface Messages {
 				daysAgo: (days: number) => string;
 				weeksAgo: (weeks: number) => string;
 				monthsAgo: (months: number) => string;
-			};
-			newEntryDialog: {
-				title: string;
-				description: string;
-				nameLabel: string;
-				typeLabel: string;
-				submit: string;
-				cancel: string;
-				nameRequiredError: string;
-				typeRequiredError: string;
-				viewerForbiddenError: string;
 			};
 		};
 		/** The root `/` page - every universe this account owns or was added to,
@@ -2661,6 +2781,8 @@ export interface Messages {
 				resumeWriting: string;
 				resumingWriting: string;
 				offNotice: (universeName: string) => string;
+				/** LOR-1303: what resuming reads, and its price for each batch of 40 sentences. */
+				waiting: (entries: number, credits: number) => string;
 			};
 			/** Decision C3 amendment (docs/design/DECISIONS.md "Round nine"): the per-universe
 			 * propagation cap, in the same visual language as `aiToggle` above it. Issue

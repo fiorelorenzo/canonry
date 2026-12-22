@@ -39,7 +39,7 @@
 	function href(item: ActivityItem): string {
 		if (item.kind === 'revision') return resolve(`w/${universeSlug}/e/${item.entitySlug}`);
 		if (item.kind === 'relation') return resolve(`w/${universeSlug}/e/${item.fromSlug}`);
-		return resolve(`w/${universeSlug}/works/${item.workSlug}`);
+		return `${resolve(`w/${universeSlug}/campaign`)}?work=${item.workSlug}`;
 	}
 
 	function line(item: ActivityItem): string {

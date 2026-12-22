@@ -7,5 +7,5 @@
 		// (`themeBlock[0].body`), which is the idiom apps/web's own tests were written in.
 		"noUncheckedIndexedAccess": false
 	},
-	"include": ["test/**/*.ts", "vitest.config.ts"]
+	"include": ["src/**/*.ts", "test/**/*.ts", "vitest.config.ts"]
 }

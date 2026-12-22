@@ -12,7 +12,7 @@
  * is packages/db/schema or packages/db/migrations territory - it is application-shaped
  * read composition over already-exported tables and operators.
  */
-import { aliasTexts } from '@canonry/lang';
+import { aliasTexts, untaggedAliases } from '@canonry/lang';
 import {
 	and,
 	desc,
@@ -39,8 +39,13 @@ import {
 	ProposalNotAcceptedError,
 	ProposalHasDiffError,
 	UndoNotPossibleError,
+	ProposalStaleError,
+	applyDraft,
+	draftBase,
+	readEntityUpdatePatch,
 	entitiesWithKindByIds,
 	entityKindIndexForUniverse,
+	type DraftBase,
 	type Db,
 	type EntityWithKind,
 	type ProposalRow,
@@ -62,7 +67,7 @@ import {
 	type ProposalKind,
 	type RelationCardinality,
 	type ShippedEntityKind,
-	VERBATIM_CAPTURE_MODEL_ID
+	authoredOrigin
 } from '@canonry/db/schema';
 import { ModelNotConfiguredError, resolveModel } from '@canonry/ai';
 import { acceptAnyImportProposal, type AcceptImportProposalInput } from '@canonry/import';
@@ -70,6 +75,7 @@ import { semanticDiff } from '@canonry/copilot';
 import { deleteEntityLoreChunks, resolveOwnCanonCollection } from '@canonry/indexing';
 import { vectorClient } from '#lib/server/copilot.ts';
 import { characteristicsOfRow, type PredicateCharacteristics } from '#lib/predicates.ts';
+import { messages, type Locale } from '#lib/i18n/index.ts';
 import {
 	normalizeEvidence,
 	type EvidenceCaveat,
@@ -503,6 +509,10 @@ export interface ProposalCandidate {
 	/** Set only for the three relation-type vocabulary kinds (issue #190, K1) - null
 	 * for everything else, same convention as `relationType` above. */
 	relationVocab: RelationVocabCandidate | null;
+	/** LOR-1689: what a pending `update` was drafted against, so the card can say what an accept
+	 * would do to the entry as it reads now. Null for every other row, and for a draft nothing
+	 * says the basis of, on an entry touched since. */
+	draftBase: DraftBase | null;
 	/** Derived entry type for D4's filter chips: the target's real type for `update`, the
 	 * patch's declared type for `create`/`draft_entity`, `'relation'` for a relation,
 	 * `'relation_type'` for the three vocabulary kinds (`proposals.filterBuckets.relation_type`).
@@ -594,6 +604,13 @@ export async function resolveCandidates(db: Db, rows: ProposalRow[]): Promise<Pr
 		: [];
 	const endpointNameById = new Map(endpointRows.map((row) => [row.id, patchName(row.patch)]));
 
+	const bases = new Map<string, DraftBase | null>();
+	for (const row of rows) {
+		if (row.kind !== 'update' || row.outcome !== 'pending') continue;
+		const target = row.targetEntityId ? entityById.get(row.targetEntityId) : undefined;
+		if (target) bases.set(row.id, await draftBase(db, row, target));
+	}
+
 	return rows.map((row) => {
 		const targetRow = row.targetEntityId ? entityById.get(row.targetEntityId) : undefined;
 		const relatedRow = row.relatedEntityId ? entityById.get(row.relatedEntityId) : undefined;
@@ -643,6 +660,7 @@ export async function resolveCandidates(db: Db, rows: ProposalRow[]): Promise<Pr
 			relatedPendingName,
 			relationType: relationTypeSummary,
 			relationVocab,
+			draftBase: bases.get(row.id) ?? null,
 			filterType
 		};
 	});
@@ -789,6 +807,36 @@ function relationVocabFor(
 // server-side so the client component only ever renders already-resolved data.
 // ---------------------------------------------------------------------------
 
+/** LOR-1689: what an accept or undo route answers when the entry has moved on, in the reader's
+ * language, with what the entry says now where a card can show it. Null for any other error. */
+export function movedOnRefusal(
+	err: unknown,
+	locale: Locale
+): { error: string; movedOn?: { currentText: string }; changedSince?: true } | null {
+	const t = messages(locale).proposals.errors;
+	if (err instanceof ProposalStaleError) {
+		return { error: t.entryMovedOn, movedOn: { currentText: err.currentText } };
+	}
+	if (err instanceof UndoNotPossibleError && err.reason === 'changedSince') {
+		return { error: t.undoChangedSince, changedSince: true };
+	}
+	return null;
+}
+
+/** The entry's body with a pending update applied to it, or null when accepting it would be
+ * refused because the entry has moved on. */
+function bodyAfterAccept(candidate: ProposalCandidate): string | null {
+	const target = candidate.targetEntity!;
+	const next =
+		candidate.draftBase &&
+		applyDraft(candidate.draftBase, readEntityUpdatePatch(candidate.proposal.patch), {
+			name: target.name,
+			aliases: untaggedAliases(target.aliases),
+			body: target.body
+		});
+	return next ? next.body : null;
+}
+
 function readPatchBefore(patch: unknown): string | null {
 	if (typeof patch !== 'object' || patch === null) return null;
 	const value = (patch as Record<string, unknown>).before;
@@ -851,10 +899,10 @@ export interface DiffCandidate {
 	/** LOR-1313, guardrail 2: who produced the proposal (`proposal.origin`): 'loremaster',
 	 * 'import', 'session', 'mcp:<client name>', or 'gm' for a predicate the GM typed. */
 	origin: string;
-	/** LOR-1313: a pending `update` a propose tool filed whose entry has been edited since it was
-	 * written (`patch.before` is no longer its body). Accepting it is refused, because it would write
-	 * the old body back over the newer one, so the card says so and withholds Accept. */
-	staleBase: boolean;
+	/** LOR-1689: set when the entry has moved on from what a pending `update` was drafted against,
+	 * in a passage it rewrites: what the entry says now. Accepting is refused, so the card shows
+	 * this beside the draft and withholds Accept. Null otherwise. */
+	currentText: string | null;
 	/** A `value_claim`'s value, the object of the claim the accept writes; null for any other kind. */
 	valueClaim: { value: string | number | boolean; lang: string | null } | null;
 	/** What a proposed claim (a `relation` or a `value_claim`) says about when, when its patch
@@ -933,6 +981,15 @@ export function enrichCandidate(candidate: ProposalCandidate): DiffCandidate {
 			p.kind === 'update' ? (readPatchBefore(p.patch) ?? candidate.targetEntity?.body ?? '') : '';
 		if (before || after) diff = proseDiff(before, after);
 	}
+	let currentText: string | null = null;
+	if (p.kind === 'update' && p.outcome === 'pending' && !awaitingDiff && candidate.targetEntity) {
+		// What an accept would write, against what the entry says now.
+		const next = bodyAfterAccept(candidate);
+		if (next === null) currentText = candidate.targetEntity.body;
+		else if (next !== candidate.targetEntity.body) {
+			diff = proseDiff(candidate.targetEntity.body, next);
+		} else diff = EMPTY_PROSE_DIFF;
+	}
 	const { views, caveat } = normalizeEvidence(p.trigger, p.evidence);
 
 	const relationVocab: DiffCandidateRelationVocab | null = candidate.relationVocab
@@ -987,15 +1044,8 @@ export function enrichCandidate(candidate: ProposalCandidate): DiffCandidate {
 		evidenceViews: views,
 		evidenceCaveat: caveat,
 		relationVocab,
-		// A table note filed before the writer said so is still the GM's, not the Loremaster's.
-		origin: p.modelId === VERBATIM_CAPTURE_MODEL_ID ? 'gm' : p.origin,
-		staleBase:
-			p.trigger === 'tool' &&
-			p.kind === 'update' &&
-			p.outcome === 'pending' &&
-			candidate.targetEntity !== null &&
-			readPatchBefore(p.patch) !== null &&
-			readPatchBefore(p.patch) !== candidate.targetEntity.body,
+		origin: authoredOrigin(p.origin, p.modelId),
+		currentText,
 		...claimFromPatch(p.kind, p.patch),
 		awaitingDiff,
 		notAdmitted: null
@@ -1166,7 +1216,7 @@ export async function pendingUpdateProposalsForEntity(
 /** Empty `{}` is what `createProposalPlan` writes for a candidate whose diff has not been
  * generated yet, and what `dropCandidateFromPlan`/`recordProposalDiff` in `@canonry/db`
  * already use to tell an undiffed candidate apart from a drafted one. */
-function hasDraftedPatch(patch: unknown): boolean {
+export function hasDraftedPatch(patch: unknown): boolean {
 	if (typeof patch !== 'object' || patch === null || Array.isArray(patch)) return false;
 	const record = patch as Record<string, unknown>;
 	return typeof record.after === 'string' || typeof record.body === 'string';

@@ -17,6 +17,7 @@
  * hand the password to the `Referer` of everything the page then loads, so the load
  * redirects to the same page with those parameters dropped, before anything renders.
  */
+import type { FieldProblems } from '#lib/components/auth/problem.ts';
 import { redirect, type Cookies } from '@sveltejs/kit';
 import { parseSetCookieHeader, toCookieOptions } from 'better-auth/cookies';
 import { signedQueryOf } from './mcp/consent.js';
@@ -87,4 +88,22 @@ export function oauthContinuation(result: unknown): string | null {
 	if (typeof result !== 'object' || result === null) return null;
 	const { redirect: continues, url } = result as { redirect?: unknown; url?: unknown };
 	return continues === true && typeof url === 'string' && url.length > 0 ? url : null;
+}
+
+/** What a refusal from Better Auth is about, or null when its code is not one a field can
+ * carry and the page's own general problem applies. The library's English text is never shown. */
+export function authFieldProblems(code: string | undefined): FieldProblems | null {
+	switch (code) {
+		case 'INVALID_EMAIL':
+			return { email: 'emailInvalid' };
+		case 'USER_ALREADY_EXISTS':
+		case 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL':
+			return { email: 'emailTaken' };
+		case 'PASSWORD_TOO_SHORT':
+			return { password: 'passwordTooShort' };
+		case 'PASSWORD_TOO_LONG':
+			return { password: 'passwordTooLong' };
+		default:
+			return null;
+	}
 }

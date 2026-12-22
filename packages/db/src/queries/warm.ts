@@ -15,6 +15,7 @@ import { claim } from '../schema/claim.js';
 import { relationType, relationTypeLabel } from '../schema/relation.js';
 import { revision } from '../schema/revision.js';
 import { sessionContext, warmArtifact } from '../schema/table.js';
+import { work, workNode } from '../schema/work.js';
 
 export type WarmArtifactRow = typeof warmArtifact.$inferSelect;
 export type SessionContextRow = typeof sessionContext.$inferSelect;
@@ -177,10 +178,20 @@ export async function staleArtifacts(db: Db, universeId: string): Promise<WarmAr
 // session_context
 // ---------------------------------------------------------------------------------------
 
+export class SessionContextEntityError extends Error {
+	constructor(entityId: string) {
+		super(`no entry "${entityId}" in this universe`);
+		this.name = 'SessionContextEntityError';
+	}
+}
+
 export interface DeclareSessionContextInput {
 	universeId: string;
 	placeEntityId?: string | null;
 	sessionEntityId?: string | null;
+	/** The scene the table was opened from. Left out, the running evening keeps its own for
+	 * as long as it stays on the same session. */
+	workNodeId?: string | null;
 	moment?: string;
 	situation?: string;
 }
@@ -190,16 +201,52 @@ export interface DeclareSessionContextInput {
  * is the application half of that guarantee, ending whichever context was running (if any)
  * in the same transaction that starts the new one, so the invariant holds even for the
  * caller that only ever calls `declareSessionContext` and never `endSessionContext`
- * directly. */
+ * directly.
+ *
+ * LOR-1684: the place and the session have to be entries of this universe, because the lane
+ * pins their neighbours and every quick action reads them back from the context. */
 export async function declareSessionContext(
 	db: Db,
 	input: DeclareSessionContextInput
 ): Promise<SessionContextRow> {
 	return db.transaction(async (tx) => {
-		await tx
+		// Every id that is given is checked, whatever its type: these come from a request body.
+		const named = [input.placeEntityId, input.sessionEntityId].filter((id) => id != null);
+		const malformed = named.find((id) => typeof id !== 'string');
+		if (malformed !== undefined) throw new SessionContextEntityError(String(malformed));
+		if (named.length > 0) {
+			const own = await tx
+				.select({ id: entity.id })
+				.from(entity)
+				.where(and(inArray(entity.id, named), eq(entity.universeId, input.universeId)));
+			const foreign = named.find((id) => !own.some((row) => row.id === id));
+			if (foreign) throw new SessionContextEntityError(foreign);
+		}
+
+		const { workNodeId } = input;
+		if (workNodeId != null) {
+			const [own] =
+				typeof workNodeId === 'string'
+					? await tx
+							.select({ id: workNode.id })
+							.from(workNode)
+							.innerJoin(work, eq(work.id, workNode.workId))
+							.where(and(eq(workNode.id, workNodeId), eq(work.universeId, input.universeId)))
+					: [];
+			if (!own) throw new SessionContextEntityError(String(workNodeId));
+		}
+
+		const [ended] = await tx
 			.update(sessionContext)
 			.set({ endedAt: new Date() })
-			.where(and(eq(sessionContext.universeId, input.universeId), isNull(sessionContext.endedAt)));
+			.where(and(eq(sessionContext.universeId, input.universeId), isNull(sessionContext.endedAt)))
+			.returning({
+				workNodeId: sessionContext.workNodeId,
+				sessionEntityId: sessionContext.sessionEntityId
+			});
+		// Another session is another evening's plan.
+		const kept =
+			ended && ended.sessionEntityId === (input.sessionEntityId ?? null) ? ended.workNodeId : null;
 
 		const [row] = await tx
 			.insert(sessionContext)
@@ -207,6 +254,7 @@ export async function declareSessionContext(
 				universeId: input.universeId,
 				placeEntityId: input.placeEntityId ?? null,
 				sessionEntityId: input.sessionEntityId ?? null,
+				workNodeId: workNodeId === undefined ? kept : workNodeId,
 				moment: input.moment ?? '',
 				situation: input.situation ?? ''
 			})

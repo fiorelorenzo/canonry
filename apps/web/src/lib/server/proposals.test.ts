@@ -54,6 +54,7 @@ function candidate(row: ProposalRow): ProposalCandidate {
 		relatedPendingName: null,
 		relationType: null,
 		relationVocab: null,
+		draftBase: null,
 		filterType: 'place'
 	};
 }
@@ -142,6 +143,7 @@ describe('enrichCandidate, for a proposal that updates an entry', () => {
 			relatedPendingName: null,
 			relationType: null,
 			relationVocab: null,
+			draftBase: null,
 			filterType: 'character'
 		});
 		expect(enriched.targetName).toBe('Aldric Vane');
@@ -220,6 +222,7 @@ describe('enrichCandidate, for what a propose tool files (LOR-1313)', () => {
 			relatedPendingName: null,
 			relationType: statement,
 			relationVocab: null,
+			draftBase: null,
 			filterType: 'relation'
 		});
 		expect(enriched).toMatchObject({
@@ -242,6 +245,7 @@ describe('enrichCandidate, for what a propose tool files (LOR-1313)', () => {
 			relatedPendingName: null,
 			relationType: statement,
 			relationVocab: null,
+			draftBase: null,
 			filterType: 'relation'
 		});
 		expect(enriched.timing).toBeNull();
@@ -311,35 +315,35 @@ describe('enrichCandidate, for what a propose tool files (LOR-1313)', () => {
 		);
 	});
 
-	it('marks a pending tool edit stale when the entry has changed since, and nothing else', () => {
-		const target = (body: string) => ({
-			...watch,
-			body
-		});
+	it('shows what an accept would do to the entry as it reads now, whatever wrote the draft', () => {
+		const before = 'The Watch keeps the quays.\n\nIt is forty strong.\n\nThe bell is cracked.';
+		const after = before.replace('the quays', 'the quays and the gates');
 		const edit = (overrides: Partial<ProposalRow>, body: string) =>
 			enrichCandidate({
 				proposal: proposalRow({
 					kind: 'update',
-					trigger: 'tool',
+					trigger: 'ask',
 					targetEntityId: watch.id,
-					patch: {
-						before: 'The Watch keeps the quays.',
-						after: 'The Watch keeps the quays and the bell.'
-					},
+					patch: { before, after },
 					...overrides
 				}),
-				targetEntity: target(body),
+				targetEntity: { ...watch, body },
 				relatedEntity: null,
 				targetPendingName: null,
 				relatedPendingName: null,
 				relationType: null,
 				relationVocab: null,
+				draftBase: { body: before, name: null, aliases: null },
 				filterType: 'faction'
 			});
-		expect(edit({}, 'The Watch keeps the quays.').staleBase).toBe(false);
-		expect(edit({}, 'The Watch keeps the quays. The GM added this.').staleBase).toBe(true);
-		// Only a tool's edit carries the promise, and only while it is pending.
-		expect(edit({ trigger: 'ask' }, 'Edited since.').staleBase).toBe(false);
-		expect(edit({ outcome: 'accepted' }, 'Edited since.').staleBase).toBe(false);
+		const elsewhere = before.replace('cracked', 'recast');
+		expect(edit({}, elsewhere).currentText).toBeNull();
+		// The diff is from the entry as it reads now, so the later sentence is not struck out.
+		const rows = JSON.stringify(edit({}, elsewhere).diff.rows);
+		expect(rows).toContain('gates');
+		expect(rows).not.toContain('cracked');
+		const moved = before.replace('quays.', 'docks.');
+		expect(edit({}, moved).currentText).toBe(moved);
+		expect(edit({ outcome: 'accepted' }, moved).currentText).toBeNull();
 	});
 });

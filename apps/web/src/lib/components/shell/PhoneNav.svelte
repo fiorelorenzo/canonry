@@ -11,8 +11,8 @@
 	 * With no universe selected there is no bottom bar: the top bar's menu opens the sheet
 	 * with the account's places.
 	 *
-	 * AppShell does not mount this under `/w/[universe]/table`, which has its own phone
-	 * chrome (`ContextStrip`, `TableDeck`).
+	 * The table has it too, without the Loremaster button: its own actions sit above the
+	 * bar, and there is no floating Loremaster there to open.
 	 */
 	import MenuIcon from '@lucide/svelte/icons/menu';
 	import MessagesSquareIcon from '@lucide/svelte/icons/messages-square';
@@ -154,7 +154,8 @@
 	>
 		<SearchIcon class="size-5" aria-hidden="true" />
 	</button>
-	{#if inUniverse}
+	<!-- Not at the table, where the floating Loremaster is not mounted to open. -->
+	{#if inUniverse && page.route.id !== '/w/[universe]/table'}
 		<button
 			type="button"
 			onclick={() => (quickAskState.open = true)}
@@ -177,16 +178,15 @@
 	>
 		{@render tab(resolve(`w/${universeSlug}/proposals`), 'decide', t.decide, proposalsPending)}
 		{@render tab(resolve(`w/${universeSlug}/entries`), 'entries', universeT.nav.entries, 0)}
-		<!-- eslint-disable svelte/no-navigation-without-resolve -- a resolve() result plus a query -->
 		<a
-			href={`${resolve(`w/${universeSlug}/entries`)}?new=entry`}
+			href={resolve(`w/${universeSlug}/entries/new`)}
 			aria-label={t.write}
 			class="mx-auto flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground hover:bg-primary-hover"
 		>
 			<PlusIcon class="size-6" aria-hidden="true" />
 		</a>
 		<!-- eslint-enable svelte/no-navigation-without-resolve -->
-		{@render tab(resolve(`w/${universeSlug}/works`), 'campaign', universeT.nav.campaign, 0)}
+		{@render tab(resolve(`w/${universeSlug}/campaign`), 'campaign', universeT.nav.campaign, 0)}
 		<button
 			type="button"
 			onclick={() => (sheetOpen = true)}

@@ -45,7 +45,8 @@
 		highlightSpan = null,
 		markedSentences = new Map<string, MarkedProposalRef>(),
 		view = $bindable<'gm' | 'player'>('gm'),
-		showViewControl = true
+		showViewControl = true,
+		writing = false
 	}: {
 		body: string;
 		universeSlug: string;
@@ -79,7 +80,11 @@
 		 * caller, which must then print the sentence itself. A future lift of this
 		 * control MUST move its sentence along with it, not leave a copy behind. */
 		showViewControl?: boolean;
+		/** This is the editor's preview: a name no entry goes by stays plain (`'draft'`). */
+		writing?: boolean;
 	} = $props();
+
+	const gmSurface = $derived(writing ? 'draft' : 'gm');
 
 	let t = $derived(messages(locale).entry);
 
@@ -102,18 +107,6 @@
 		secret: t.secrets.hiddenBlock,
 		gmnote: t.secrets.gmNoteBlock
 	});
-
-	// V6 = A, #499: where a block's change bar goes. A proposal inside a plan opens that
-	// plan's own review page, the same fallback the "candidates with no draft yet" note
-	// beneath the entry's own review region already uses; a proposal outside any plan
-	// (Ask's own drafted proposal, #53, which never joins one) falls back to the plain
-	// inbox route. Never the diff itself spliced onto this page - that surface is #498's
-	// this round, and the entry page only ever points at it.
-	function changeBarHref(ref: MarkedProposalRef): string {
-		return ref.planId
-			? `/w/${universeSlug}/proposals/${ref.planId}`
-			: `/w/${universeSlug}/proposals`;
-	}
 
 	// The GM view only, never the player preview: highlighting is Facts-panel span
 	// highlighting (B4), which has no meaning once a span's own secret block has been
@@ -141,12 +134,14 @@
 								block.raw,
 								universeSlug,
 								mentionTargets,
-								'gm',
-								language
+								gmSurface,
+								language,
+								locale
 							);
 							const proposal = markedProposalFor(block, markedSentences);
 							return proposal
-								? renderChangeBar(rendered, changeBarHref(proposal), t.prose.changeBarLabel)
+								? // V6 = A, #499: the bar leads to the decision, which is beside this text.
+									renderChangeBar(rendered, '#entry-review', t.prose.changeBarLabel)
 								: rendered;
 						})
 						.join('\n');
@@ -157,10 +152,18 @@
 								universeSlug,
 								mentionTargets,
 								local,
-								'gm',
-								language
+								gmSurface,
+								language,
+								locale
 							)
-						: renderMarkdown(segment.text, universeSlug, mentionTargets, 'gm', language);
+						: renderMarkdown(
+								segment.text,
+								universeSlug,
+								mentionTargets,
+								gmSurface,
+								language,
+								locale
+							);
 				}
 
 				if (segment.kind === 'body') return html;
@@ -182,7 +185,8 @@
 			universeSlug,
 			publicMentionTargets,
 			'public',
-			language
+			language,
+			locale
 		)
 	);
 

@@ -56,11 +56,19 @@ export interface OutcomeNoteSkippedImages {
 	count: number;
 }
 
+/** What a parser left out: embedded files, or texts longer than the editor can save. */
+export interface OutcomeNoteLeftOut {
+	path: string;
+	count: number;
+}
+
 export type OutcomeNotePayload = (
 	| { kind: 'finished'; documents: number; proposals: number }
 	| { kind: 'no_documents' }
 	| { kind: 'unchanged'; documents: number }
 	| { kind: 'stopped_no_offender'; documents: number; proposals: number }
+	/** The world's generation was switched off under a running import. */
+	| { kind: 'generation_off'; documents: number; proposals: number }
 	| { kind: 'offender'; offender: OutcomeNoteOffender }
 ) & {
 	v: 1;
@@ -70,6 +78,8 @@ export type OutcomeNotePayload = (
 	 * was not thinking about stayed silent. */
 	lossy?: OutcomeNoteLossy;
 	skippedImages?: OutcomeNoteSkippedImages;
+	embeds?: OutcomeNoteLeftOut;
+	tooLong?: OutcomeNoteLeftOut;
 };
 
 export type ParsedOutcomeNote = OutcomeNotePayload | { kind: 'legacy'; text: string } | null;

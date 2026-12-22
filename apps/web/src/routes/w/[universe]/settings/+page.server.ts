@@ -40,11 +40,14 @@ import {
 	SupersedeAlreadyExistsError,
 	universeAccessBySlug,
 	upsertUniverseImageStyle,
-	upsertUniverseNarrationStyle
+	upsertUniverseNarrationStyle,
+	priceOf,
+	readingsWaiting
 } from '@canonry/db';
 import { imageStyle, narrationStyle, universe } from '@canonry/db/schema';
 import { messages } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
+import { scheduleReadingPass } from '#lib/server/jobs/index.ts';
 import { universeSetupItems } from '#lib/server/universe-setup.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -105,6 +108,10 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 
 	return {
 		aiEnabled: world.aiEnabled,
+		// LOR-1303: what switching writing back on will read, and what that costs, said beside
+		// the switch before it is pressed.
+		notReadYet: world.aiEnabled ? 0 : (await readingsWaiting(conn, world.id)).length,
+		readingCredits: Number((await priceOf(conn, 'reading.extract')).credits),
 		propagationCap: world.propagationCap,
 		isDerived: world.baseUniverseId !== null,
 		supersedes,
@@ -145,6 +152,20 @@ export const actions: Actions = {
 			.update(universe)
 			.set({ aiEnabled: enabled })
 			.where(eq(universe.id, access.universe.id));
+		// LOR-1303: what was saved while the switch was off is read in one queued pass. Readings
+		// only: nothing is propagated, audited or indexed, and the queue takes them after every
+		// other job.
+		if (enabled) {
+			const entries = await readingsWaiting(conn, access.universe.id);
+			if (entries.length > 0) {
+				scheduleReadingPass({
+					universeId: access.universe.id,
+					userId: locals.user.id,
+					locale: locals.locale,
+					entries
+				});
+			}
+		}
 		return { aiEnabled: enabled };
 	},
 
@@ -332,6 +353,21 @@ export const actions: Actions = {
 		}
 		if (typeof sourceUrl !== 'string' || sourceUrl.trim().length === 0) {
 			return fail(400, { message: tp.sourceUrlRequiredError });
+		}
+
+		// LOR-1684: both ids come from the form, so each has to be one this page offers: an
+		// entry of this world, and a source of its base.
+		const [own, sources] = await Promise.all([
+			conn.query.entity.findFirst({
+				columns: { id: true },
+				where: (entity, { and, eq }) =>
+					and(eq(entity.id, entityId), eq(entity.universeId, access.universe.id))
+			}),
+			listDataSourcesForUniverse(conn, access.universe.baseUniverseId)
+		]);
+		if (!own) return fail(404, { message: tp.pickEntryError });
+		if (!sources.some((source) => source.id === dataSourceId)) {
+			return fail(404, { message: tp.pickSourceError });
 		}
 
 		try {
