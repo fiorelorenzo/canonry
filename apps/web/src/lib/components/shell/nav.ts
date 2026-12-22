@@ -53,16 +53,15 @@ export const IMPORT_ITEM: NavItem = { id: 'import', href: (slug) => `w/${slug}/i
 
 /**
  * Issue #141, I3 = B: the places when no universe is selected. No counts, since none of them
- * are per-universe totals. Settings has no index route of its own, so this points at the
- * appearance leaf.
+ * are per-universe totals. The person's pages are `Account` (RD13); `Settings` is a world's.
  */
 export interface AccountNavItem {
-	id: 'universes' | 'settings' | 'docs';
-	href: '/' | '/settings/appearance' | '/docs';
+	id: 'universes' | 'account' | 'docs';
+	href: '/' | '/settings/account' | '/docs';
 }
 
 export const ACCOUNT_NAV_ITEMS: readonly AccountNavItem[] = [
 	{ id: 'universes', href: '/' },
-	{ id: 'settings', href: '/settings/appearance' },
+	{ id: 'account', href: '/settings/account' },
 	{ id: 'docs', href: '/docs' }
 ];

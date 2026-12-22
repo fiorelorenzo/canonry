@@ -177,19 +177,19 @@ describe('setMediaAssetGmOnly (queries/media.ts, issue #382)', () => {
 		});
 		expect(created.gmOnly).toBe(false);
 
-		const held = await setMediaAssetGmOnly(db, created.id, true);
+		const held = await setMediaAssetGmOnly(db, created.universeId, created.id, true);
 		expect(held.gmOnly).toBe(true);
 		expect(held.path).toBe(created.path);
 		expect(held.mimeType).toBe(created.mimeType);
 		expect(held.entityId).toBe(created.entityId);
 		expect(held.bytes).toBe(created.bytes);
 
-		const released = await setMediaAssetGmOnly(db, created.id, false);
+		const released = await setMediaAssetGmOnly(db, created.universeId, created.id, false);
 		expect(released.gmOnly).toBe(false);
 	});
 
 	it('throws for an id that does not exist, rather than silently doing nothing', async () => {
-		await expect(setMediaAssetGmOnly(db, randomUUID(), true)).rejects.toThrow();
+		await expect(setMediaAssetGmOnly(db, randomUUID(), randomUUID(), true)).rejects.toThrow();
 	});
 });
 
@@ -587,14 +587,14 @@ describe('deleteMediaAsset (queries/media.ts, issue #385)', () => {
 			bytes: 64
 		});
 
-		const deleted = await deleteMediaAsset(db, created.id);
+		const deleted = await deleteMediaAsset(db, created.universeId, created.id);
 		expect(deleted.id).toBe(created.id);
 		expect(deleted.path).toBe(created.path);
 
-		expect(await mediaAssetById(db, created.id)).toBeUndefined();
+		expect(await mediaAssetById(db, created.universeId, created.id)).toBeUndefined();
 	});
 
 	it('throws for an id that does not exist, rather than silently doing nothing', async () => {
-		await expect(deleteMediaAsset(db, randomUUID())).rejects.toThrow();
+		await expect(deleteMediaAsset(db, randomUUID(), randomUUID())).rejects.toThrow();
 	});
 });

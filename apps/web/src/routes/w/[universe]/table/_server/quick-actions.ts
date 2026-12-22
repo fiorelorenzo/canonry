@@ -280,11 +280,13 @@ export class NoSessionDeclaredError extends Error {
 
 /** Decision E5/G7's live path: publishes one entry, the declared place or somebody there, to
  * the players' wiki the moment the GM taps it at the table. Not a proposal - the entry
- * already is canon, this only flips who may see it. */
+ * already is canon, this only flips who may see it. An entry the players know in part needs
+ * `whole`, the GM's yes to giving them the rest (LOR-1601). */
 export async function fireMarkAsRevealed(
 	ctx: QuickActionContext,
 	entityId: string,
-	confirmedBy: string
+	confirmedBy: string,
+	whole = false
 ): Promise<RevelationRow> {
 	if (!ctx.sessionEntityId) {
 		throw new NoSessionDeclaredError(messages(ctx.locale).table.server.noSessionDeclared);
@@ -293,6 +295,7 @@ export async function fireMarkAsRevealed(
 		universeId: ctx.universeId,
 		entityId,
 		sessionEntityId: ctx.sessionEntityId,
-		confirmedBy
+		confirmedBy,
+		keepPart: !whole
 	});
 }

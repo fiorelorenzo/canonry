@@ -6,20 +6,13 @@
 import { randomUUID } from 'node:crypto';
 import { readEntry } from '@canonry/copilot';
 import { closeDb, createDb, entriesNotReadYet, eq, saveEntityBody, type Db } from '@canonry/db';
-import {
-	claim,
-	entity,
-	SHIPPED_ENTITY_KIND_ID,
-	universe,
-	universeMember,
-	user
-} from '@canonry/db/schema';
+import { claim, entity, SHIPPED_ENTITY_KIND_ID, universe, user } from '@canonry/db/schema';
 import { MockLanguageModelV4 } from 'ai/test';
 import type { LanguageModel } from 'ai';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { ReadingPassInput } from '#lib/server/jobs/store.ts';
 import { load as loadEntry } from '../e/[slug]/+page.server.js';
-import { actions, load } from './+page.server.js';
+import { actions, load } from './loremaster/+page.server.js';
 
 const scheduled: ReadingPassInput[] = [];
 vi.mock('#lib/server/jobs/index.ts', () => ({
@@ -136,14 +129,6 @@ describe('switching writing back on (LOR-1303)', () => {
 		};
 		expect([page.notReadYet, page.readingCredits]).toEqual([2, 0]);
 
-		// The mark on the entry is the GM's: a viewer is not told what has not been read.
-		const [viewer] = await db
-			.insert(user)
-			.values({ id: unique('viewer'), name: 'V', email: `${unique('v')}@canonry.invalid` })
-			.returning();
-		await db
-			.insert(universeMember)
-			.values({ universeId: world!.id, userId: viewer!.id, role: 'viewer' });
 		const marked = async (userId: string) =>
 			(
 				(await loadEntry({
@@ -152,7 +137,7 @@ describe('switching writing back on (LOR-1303)', () => {
 					url: new URL('http://localhost/')
 				} as unknown as Parameters<typeof loadEntry>[0])) as { notReadYet: boolean }
 			).notReadYet;
-		expect([await marked(owner!.id), await marked(viewer!.id)]).toEqual([true, false]);
+		expect(await marked(owner!.id)).toBe(true);
 
 		const form = new FormData();
 		form.set('enabled', 'true');

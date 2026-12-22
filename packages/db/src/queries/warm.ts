@@ -238,7 +238,7 @@ export async function declareSessionContext(
 
 		const [ended] = await tx
 			.update(sessionContext)
-			.set({ endedAt: new Date() })
+			.set({ endedAt: sql`now()` })
 			.where(and(eq(sessionContext.universeId, input.universeId), isNull(sessionContext.endedAt)))
 			.returning({
 				workNodeId: sessionContext.workNodeId,
@@ -284,7 +284,7 @@ export async function endSessionContext(
 ): Promise<SessionContextRow | null> {
 	const [row] = await db
 		.update(sessionContext)
-		.set({ endedAt: new Date() })
+		.set({ endedAt: sql`now()` })
 		.where(and(eq(sessionContext.universeId, universeId), isNull(sessionContext.endedAt)))
 		.returning();
 	return row ?? null;

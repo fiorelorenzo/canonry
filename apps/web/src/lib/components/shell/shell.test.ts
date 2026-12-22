@@ -1,8 +1,10 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { paletteActions } from '#lib/components/palette/actions.ts';
+import { messages } from '#lib/i18n/index.ts';
 import { SHORTCUTS } from '#lib/keys.ts';
-import { IMPORT_ITEM, NAV_GROUPS, SETTINGS_ITEM, placeHref } from './nav.ts';
+import { ACCOUNT_NAV_ITEMS, IMPORT_ITEM, NAV_GROUPS, SETTINGS_ITEM, placeHref } from './nav.ts';
 import { nearlySpent } from './quota.ts';
 import { isRailOpen, parseRailChoice, railCookie } from './rail.ts';
 
@@ -33,6 +35,19 @@ describe('the places of the app (RD7)', () => {
 			const path = item.href('x').replace(/^w\/x/, 'w/[universe]');
 			expect(existsSync(`${ROUTES}${path}/+page.svelte`), path).toBe(true);
 		}
+	});
+});
+
+describe('the places without a world', () => {
+	it('calls the person’s pages Account and opens them, once', () => {
+		for (const locale of ['en', 'it'] as const) {
+			const actions = paletteActions('account', null, locale);
+			const hrefs = actions.map((action) => action.href);
+			expect(new Set(hrefs).size).toBe(hrefs.length);
+		}
+		const account = ACCOUNT_NAV_ITEMS.find((item) => item.href === '/settings/account')!;
+		expect(messages('en').shell.sidebar.accountNav[account.id]).toBe('Account');
+		expect(messages('it').shell.sidebar.accountNav[account.id]).toBe('Account');
 	});
 });
 

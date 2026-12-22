@@ -1,0 +1,67 @@
+/** What the queue page holds, as the server sends it. */
+import { resolve } from '$app/paths';
+import type { ImportNoteMatch } from '@canonry/import';
+import type { ProposalKind, ProposalTrigger } from '@canonry/db/schema';
+
+/** The queue's address with something open: one proposal, a plan or an import. */
+export function queueHref(
+	universeSlug: string,
+	open: { item: string } | { plan: string } | { import: string }
+): string {
+	return `${resolve(`w/${universeSlug}/proposals`)}?${new URLSearchParams(open)}`;
+}
+
+export type QueueCategory = 'edit' | 'flag' | 'import' | 'assistant';
+
+/** The order sources are listed in, so a long import never buries the rest. */
+export const SOURCE_ORDER: readonly QueueCategory[] = ['edit', 'flag', 'import', 'assistant'];
+
+export type QueueSource =
+	| { type: 'edit'; entryName: string | null }
+	| { type: 'flags' }
+	| { type: 'import'; playbook: string; createdAt: Date }
+	| { type: 'assistant'; client: string }
+	| { type: 'plan'; trigger: ProposalTrigger; entryName: string | null }
+	| { type: 'other' };
+
+export interface QueueGroup {
+	key: string;
+	category: QueueCategory;
+	source: QueueSource;
+}
+
+/** One line of the list. */
+export interface QueueItem {
+	id: string;
+	group: string;
+	category: QueueCategory;
+	/** `undrafted`: no text written yet, so the decision is to pay for it or drop it. */
+	card: 'change' | 'flag' | 'name' | 'undrafted';
+	kind: ProposalKind;
+	title: string | null;
+	entryKind: string | null;
+	planId: string | null;
+	importJobId: string | null;
+	/** D4's type chip: a shipped kind, `relation` or `relation_type`. */
+	filterType: string;
+	outcome: string;
+}
+
+export interface QueueJob {
+	id: string;
+	playbook: string;
+	status: string;
+	outcomeNote: string;
+	proposalsEmitted: number;
+	documentCount: number;
+	documentsSettled: number;
+	missing: { id: string; name: string; slug: string; type: string }[];
+	/** LOR-1678: the notes that turned out to be entries the world already had. */
+	matched: { path: string; outcome: ImportNoteMatch['outcome']; name: string; slug: string }[];
+}
+
+export interface QueueData {
+	groups: QueueGroup[];
+	items: QueueItem[];
+	jobs: QueueJob[];
+}

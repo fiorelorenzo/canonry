@@ -105,6 +105,8 @@
 				aria-current={active ? 'page' : undefined}
 				class={cn(
 					itemClass,
+					// Closed, a count sits under its icon: beside it, three digits cover the icon.
+					!open && urgent && count ? 'flex-col gap-0.5' : '',
 					active ? 'bg-primary text-primary-foreground' : 'text-ink hover:bg-frame-2'
 				)}
 			>
@@ -117,7 +119,7 @@
 								'animate-in text-meta tabular-nums duration-change ease-arrive fade-in-0',
 								urgent && 'rounded-full bg-lore px-1.5 font-semibold text-on-lore',
 								!urgent && !active && 'text-ink-2',
-								!open && 'absolute top-0 right-0 min-w-4 px-1 text-center'
+								!open && 'min-w-4 px-1 text-center'
 							)}
 						>
 							{count}

@@ -1,9 +1,8 @@
 /**
- * Issue #638: the review screen's own read applies the ordering, against a real Postgres.
+ * Issue #638: the queue's own read applies the ordering, against a real Postgres.
  *
- * `vocab-order.test.ts` pins the ordering itself; this pins that `importJobDetailFor` is
- * where it runs, because that is the read behind `/w/[universe]/import/[job]/review` and
- * behind the inbox's import groups. A correct pure function nobody calls would satisfy
+ * `vocab-order.test.ts` pins the ordering itself; this pins that `decisionQueue` is
+ * where it runs, because that is what lists an import's proposals. A correct pure function nobody calls would satisfy
  * every other test in this change and leave the queue exactly as it was.
  *
  * Fails on 9a8a4f8, which orders by `created_at` alone: there the question emitted first
@@ -13,7 +12,8 @@ import { randomUUID } from 'node:crypto';
 import { closeDb, createDb, eq, type Db } from '@canonry/db';
 import { importJob, proposal, proposalPlan, universe, user } from '@canonry/db/schema';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { importJobDetailFor } from './proposals.js';
+import { decisionCard } from './decision-card.js';
+import { decisionQueue } from './decision-queue.js';
 
 const DATABASE_URL =
 	process.env.TEST_DATABASE_URL ??
@@ -25,7 +25,7 @@ function unique(prefix: string): string {
 	return `${prefix}-${randomUUID().slice(0, 8)}`;
 }
 
-describe("importJobDetailFor orders an import's vocabulary questions (issue #638)", () => {
+describe("the queue orders an import's vocabulary questions (issue #638)", () => {
 	let db: Db;
 	let ownerId: string;
 	let universeId: string;
@@ -143,17 +143,23 @@ describe("importJobDetailFor orders an import's vocabulary questions (issue #638
 		await closeDb(db);
 	});
 
-	it('returns the questions heaviest first, with the entity proposal where it was', async () => {
-		const detail = await importJobDetailFor(db, universeId, jobId);
-		if (!detail) throw new Error('no detail for the job');
+	it('lists the questions heaviest first, with the entity proposal where it was', async () => {
+		const queue = await decisionQueue(db, universeId);
+		const cards = await Promise.all(
+			queue.items.map((item) => decisionCard(db, universeId, item.id, 'en'))
+		);
+		const candidates = cards.map((card) => {
+			if (card?.type !== 'change') throw new Error('an import proposal is a change card');
+			return card.candidate;
+		});
 
-		expect(detail.candidates.map((c) => c.proposal.rationale)).toEqual([
+		expect(candidates.map((c) => c.rationale)).toEqual([
 			'situata in',
 			'Cairnmouth',
 			'protegge',
 			'giura a'
 		]);
 		// And the card reads the same number the ordering used, off the patch it renders.
-		expect(detail.candidates[0]?.relationVocab?.relations).toHaveLength(6);
+		expect(candidates[0]?.relationVocab?.relations).toHaveLength(6);
 	});
 });

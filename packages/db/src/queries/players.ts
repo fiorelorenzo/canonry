@@ -92,10 +92,14 @@ interface RevealTarget {
 	note?: string;
 }
 
-export type RevealEntityInput = RevealTarget & { entityId: string };
+export type RevealEntityInput = RevealTarget & {
+	entityId: string;
+	/** Refuse, with `EntryRevealedInPartError`, to give the rest of an entry revealed in part. */
+	keepPart?: boolean;
+};
 export type RevealClaimInput = RevealTarget & { claimId: string };
 
-function toRow(kind: RevelationKind, target: RevealEntityInput | RevealClaimInput) {
+export function toRow(kind: RevelationKind, target: RevealEntityInput | RevealClaimInput) {
 	return {
 		universeId: target.universeId,
 		kind,
@@ -118,7 +122,7 @@ type WriteRow = ReturnType<typeof toRow>;
  * `confirmed_at` forward from null to now - it never overwrites an earlier confirmation, so
  * calling this twice never changes when the players' wiki says something was learned. Nor what
  * it says: a tap on something they already know leaves their copy alone. */
-async function revealLiveRow(
+export async function revealLiveRow(
 	db: Pick<Db, 'insert'>,
 	row: WriteRow,
 	conflictTarget: PgColumn[]
@@ -147,7 +151,7 @@ export async function revealEntityLive(db: Db, input: RevealEntityInput): Promis
 			tx,
 			input.sessionEntityId ? [input.entityId, input.sessionEntityId] : [input.entityId]
 		);
-		await ensureEntryVersion(tx, input.entityId);
+		await ensureEntryVersion(tx, input.entityId, input.keepPart);
 		if (input.sessionEntityId) await ensureSessionVersion(tx, input.sessionEntityId);
 		return revealLiveRow(tx, toRow('entity', input), [
 			revelation.entityId,
@@ -1397,6 +1401,8 @@ export async function revelationLogForUniverse(
 export interface EntityRevelationRow {
 	confirmedAt: Date;
 	sessionName: string | null;
+	/** Only some of the entry's sentences were revealed. */
+	partial: boolean;
 }
 
 /** Issue #530 (round eighteen, GM half): the one line the GM entry page needs - when this
@@ -1413,8 +1419,13 @@ export async function latestEntityRevelation(
 	entityId: string
 ): Promise<EntityRevelationRow | undefined> {
 	const [row] = await db
-		.select({ confirmedAt: revelation.confirmedAt, sessionName: revelationLogSession.name })
+		.select({
+			confirmedAt: revelation.confirmedAt,
+			sessionName: revelationLogSession.name,
+			partial: sql<boolean>`${revealedEntry.told} is not null`
+		})
 		.from(revelation)
+		.leftJoin(revealedEntry, eq(revealedEntry.entityId, revelation.entityId))
 		.leftJoin(revelationLogSession, eq(revelationLogSession.id, revelation.sessionEntityId))
 		.where(
 			and(
@@ -1427,6 +1438,6 @@ export async function latestEntityRevelation(
 		.limit(1);
 
 	return row?.confirmedAt
-		? { confirmedAt: row.confirmedAt, sessionName: row.sessionName }
+		? { confirmedAt: row.confirmedAt, sessionName: row.sessionName, partial: row.partial }
 		: undefined;
 }

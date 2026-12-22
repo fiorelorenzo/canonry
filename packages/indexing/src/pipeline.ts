@@ -27,6 +27,7 @@ import type { ChunkExtractor } from './extraction.js';
 import type { Embedder } from './embedding.js';
 import { chunkPointId } from './point-id.js';
 import type { WikiClient } from './wiki-client.js';
+import { withWriteRetry } from './write-retry.js';
 
 export interface IndexDataSourcePageDeps {
 	wikiClient: WikiClient;
@@ -133,13 +134,16 @@ async function indexPage(
 	});
 
 	// Stale chunks first, in case this page shrank since the last run and would
-	// otherwise leave orphaned points at indices past the new chunk count.
-	await deleteLorePage(deps.vectorClient, options.collectionName, {
-		universeId: options.universeId,
-		dataSourceId: options.dataSourceId,
-		url: page.url
+	// otherwise leave orphaned points at indices past the new chunk count. Both are safe to
+	// repeat: the delete is by filter and every point id is derived.
+	await withWriteRetry(async () => {
+		await deleteLorePage(deps.vectorClient, options.collectionName, {
+			universeId: options.universeId,
+			dataSourceId: options.dataSourceId,
+			url: page.url
+		});
+		await upsertLoreChunks(deps.vectorClient, options.collectionName, loreChunks);
 	});
-	await upsertLoreChunks(deps.vectorClient, options.collectionName, loreChunks);
 
 	return { title: page.title, url: page.url, skipped: false, chunkCount: loreChunks.length };
 }

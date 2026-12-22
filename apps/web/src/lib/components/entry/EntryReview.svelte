@@ -10,6 +10,7 @@
 	import { resolve } from '$app/paths';
 	import { refreshAll } from '$app/navigation';
 	import { enhance } from '$app/forms';
+	import { queueHref } from '#lib/components/proposals/queue.js';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { speaksFor, watchSave, type SavedMark } from './save-wait.js';
 	import { swallowHeldDecision } from '#lib/components/proposals/decision-keys.js';
@@ -18,12 +19,13 @@
 	import InlineProposalReview from '#lib/components/proposals/InlineProposalReview.svelte';
 	import type { DiffCandidateView } from '#lib/components/proposals/ProposalDiffCard.svelte';
 	import ModelRunning from '#lib/components/copilot/ModelRunning.svelte';
+	import { citedSentence } from '#lib/components/proposals/sentence.js';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { EvidenceQuote } from '#lib/components/ui/evidence-quote/index.ts';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import XIcon from '@lucide/svelte/icons/x';
-	import type { EntryReview, ReviewSentence } from '#lib/server/entry-review.ts';
+	import type { EntryReview } from '#lib/server/entry-review.ts';
 	import type { SaveJob } from '#lib/server/jobs/store.ts';
 
 	let {
@@ -80,22 +82,6 @@
 			gaveUp: () => (gaveUp = true)
 		});
 	});
-
-	function sentence(source: ReviewSentence): { quote: string; cite: string } {
-		return {
-			quote: source.quote,
-			cite:
-				source.from === 'changed'
-					? t.entry.review.sentenceChanged(source.entryName)
-					: t.entry.review.sentenceMentions(source.entryName)
-		};
-	}
-
-	let sentences = $derived(
-		Object.fromEntries(
-			Object.entries(review.sentences).map(([id, source]) => [id, sentence(source)])
-		)
-	);
 
 	// Once there was something to decide, the view stays, so the settled cards and their undo
 	// outlive the reload that drops them from `review`.
@@ -160,7 +146,9 @@
 					<p class="mt-0.5 text-meta text-muted">{t.entry.review.hint}</p>
 				</div>
 
-				{#if aiEnabled}
+				{#if !aiEnabled}
+					<LoremasterFace face="asleep" sentence={t.entry.complete.aiOff} size={22} />
+				{:else}
 					<form
 						method="POST"
 						action="?/draft"
@@ -203,8 +191,6 @@
 							</div>
 						{/if}
 					</form>
-				{:else}
-					<LoremasterFace face="asleep" sentence={t.entry.complete.aiOff} size={22} />
 				{/if}
 
 				{#if failure}
@@ -228,7 +214,7 @@
 									<p class="text-meta text-ink-2">{candidate.rationale}</p>
 								{/if}
 								{#if candidate.sentence}
-									{@const shown = sentence(candidate.sentence)}
+									{@const shown = citedSentence(t, candidate.sentence)}
 									<EvidenceQuote quote={shown.quote}>{shown.cite}</EvidenceQuote>
 								{/if}
 							</div>
@@ -270,7 +256,7 @@
 			<InlineProposalReview
 				bind:this={region}
 				candidates={review.drafted}
-				{sentences}
+				sentences={review.sentences}
 				{universeSlug}
 				{locale}
 				headingLevel={2}
@@ -283,7 +269,7 @@
 				{t.proposals.inline.awaitingDiff(review.awaitingElsewhere.count)}
 				<InlineLink
 					href={review.awaitingElsewhere.planId
-						? resolve(`w/${universeSlug}/proposals/${review.awaitingElsewhere.planId}`)
+						? queueHref(universeSlug, { plan: review.awaitingElsewhere.planId })
 						: resolve(`w/${universeSlug}/proposals`)}
 				>
 					{t.proposals.inline.awaitingDiffLink}
