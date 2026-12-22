@@ -34,8 +34,10 @@ export { resolveMentionName, stripMentionSyntax, type MentionTarget };
  * membership required; `'public'` is `/p/**`, open to anyone with the link. A mention's
  * href depends on this, because a link built for one surface is either a sign-in wall
  * (`'gm'` href shown to a signed-out player) or a route that does not exist on the other
- * (#159, guardrail 6: never a link off a public page into the GM surface). */
-export type MentionSurface = 'gm' | 'public';
+ * (#159, guardrail 6: never a link off a public page into the GM surface). `'draft'` is the GM
+ * surface where text is being written: the same links, except that a name no entry goes by
+ * stays plain, since following it would leave what has not been saved. */
+export type MentionSurface = 'gm' | 'draft' | 'public';
 
 interface MentionEnv extends Env {
 	universeSlug: string;
@@ -106,11 +108,16 @@ md.renderer.rules.mention = (tokens: Token[], idx: number, _options, env) => {
 		// this attribute is the only thing any script reads.
 		return `<a href="${href}" class="mention line-name" data-entry-slug="${slug}">${label}</a>`;
 	}
-	// B2: unresolved stays visibly unresolved rather than a dead link, so nobody reads a
-	// missing entity as if it were confirmed canon. A target excluded from `targets` -
-	// gm_only on the public surface - resolves exactly the same way: no differential
-	// signal that it exists (#159, guardrail 6).
-	return `<span class="mention mention-unresolved" title="No entry named &ldquo;${label}&rdquo; yet">${label}</span>`;
+	// B2: unresolved stays visibly unresolved, so nobody reads a missing entity as if it were
+	// confirmed canon. Where the GM reads it leads to writing that entry (LOR-1597), and where
+	// the GM is writing it is plain text. On the public surface it is never a link: a target excluded from `targets` - gm_only - resolves exactly
+	// the same way, with no differential signal that it exists (#159, guardrail 6).
+	const title = `title="No entry named &ldquo;${label}&rdquo; yet"`;
+	if (mentionEnv.surface !== 'gm') {
+		return `<span class="mention mention-unresolved" ${title}>${label}</span>`;
+	}
+	const newHref = `/w/${md.utils.escapeHtml(mentionEnv.universeSlug)}/entries/new?name=${encodeURIComponent(token.content)}`;
+	return `<a href="${newHref}" class="mention mention-unresolved" ${title}>${label}</a>`;
 };
 
 /**

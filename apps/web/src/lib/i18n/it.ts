@@ -2088,30 +2088,57 @@ export const it: Messages = {
 				},
 				pulseAxisStart: (weeks) => `${weeks} settimane fa`,
 				pulseAxisEnd: 'ultimi sette giorni',
-				continueHeading: 'Riprendi',
-				continueEmpty: 'Ancora nessun cambiamento.',
-				waitingHeading: 'In attesa di te',
-				waitingEmpty: 'Non c\u2019è niente in attesa.',
-				reviewLink: 'rivedi',
-				reviewAll: (pending) => `Rivedi tutto: ${pending}`,
-				activityHeading: 'Attività recente',
+				waitingCount: (pending) =>
+					pending === 1 ? '1 cosa aspetta te' : `${pending} cose aspettano te`,
+				waitingFromEntry: (pending, entryName) => `${pending} da ${entryName}`,
+				waitingFromImport: (pending) => `${pending} da un\u2019importazione`,
+				waitingFromOther: (pending) => `${pending} da altrove`,
+				decide: 'Decidi',
+				nothingWaiting: 'Non c\u2019è niente in attesa.',
+				changedHeading: 'Cambiato di recente',
 				activityEmpty: 'Qui non è ancora successo niente.',
 				activityRevision: (entityName) => `Riscrittura di ${entityName}`,
 				activityRelation: (fromName, label, toName) => `${fromName} ${label} ${toName}`,
 				activityWork: (workName, nodeTitle) => `${nodeTitle} \u00b7 ${workName}`,
 				authorAi: 'accettato dal Loremaster',
 				readFromText: 'letta dal testo',
-				browseEntries: 'Sfoglia tutte le voci'
+				allEntries: 'Tutte le voci',
+				recentHeading: 'Voci recenti',
+				tableHeading: 'Al tavolo adesso',
+				tableRunning: 'Il tavolo è aperto',
+				tablePlace: (placeName) => `I giocatori sono a ${placeName}`,
+				backToTable: 'Torna al tavolo',
+				nextSessionHeading: 'Prossima sessione',
+				sessionNumber: (ordinal) => `Sessione ${ordinal}`,
+				openSession: 'Apri la sessione',
+				openTable: 'Apri il tavolo',
+				emptyHeading: 'Qui non c\u2019è ancora nessuna voce.',
+				writeFirst: 'Scrivi la prima voce',
+				write: 'Scrivi una voce',
+				bringIn: 'Porta dentro'
 			},
 			entries: {
 				headTitle: (universeName) => `Voci: ${universeName}`,
 				title: 'Voci',
+				total: (count) => {
+					const fmt = numberFormat('it', { maximumFractionDigits: 0, useGrouping: 'always' });
+					return count === 1 ? '1 voce' : `${fmt.format(count)} voci`;
+				},
+				write: 'Scrivi una voce',
 				columnName: 'Nome',
-				columnType: 'Tipo',
-				columnRelations: 'Relazioni',
+				columnKind: 'Tipo',
+				columnLinks: 'Legami',
 				columnFacts: 'Fatti',
 				columnChanged: 'Cambiata',
 				sortBy: (column) => `Ordina per ${column}`,
+				sortLabel: 'Ordina',
+				sortOption: {
+					changed: 'Cambiate per ultime',
+					name: 'Nome, dalla A',
+					type: 'Tipo',
+					relations: 'Più legami',
+					facts: 'Più fatti'
+				},
 				tableAriaLabel: 'Voci',
 				moveHint: 'muovi',
 				openHint: 'apri',
@@ -2121,7 +2148,67 @@ export const it: Messages = {
 				},
 				pageOf: (page, pages) => `pagina ${page} di ${pages}`,
 				previousPage: 'Precedente',
-				nextPage: 'Successiva'
+				nextPage: 'Successiva',
+				kindGroupLabel: 'Tipo',
+				stateGroupLabel: 'Mostra solo',
+				waiting: 'Da decidere',
+				noLinks: 'Senza legami',
+				revealed: 'Rivelate',
+				notRevealed: 'Non rivelate',
+				clearFilters: 'Togli i filtri',
+				rowWaiting: 'Da decidere',
+				rowNoLinks: 'Senza legami',
+				rowRevealed: 'Rivelata',
+				preview: {
+					label: 'Anteprima della voce',
+					meta: (kind, when) => `${kind}, cambiata ${when}`,
+					waiting: (count) =>
+						count === 1 ? 'Una proposta aspetta' : `${count} proposte aspettano`,
+					decide: 'Decidi',
+					playersKnow: 'I giocatori la conoscono',
+					playersDont: 'Non rivelata ai giocatori',
+					links: (count) => (count === 1 ? '1 legame' : `${count} legami`),
+					facts: (count) => (count === 1 ? '1 fatto' : `${count} fatti`),
+					moreLinks: (count) => (count === 1 ? 'un altro' : `altri ${count}`),
+					noLinks: 'Nessun legame. Nasce quando il testo nomina un\u2019altra voce.',
+					holdsSecret: 'Contiene anche un segreto che i giocatori non vedono.',
+					holdsNote: 'Contiene anche una nota del GM che i giocatori non vedono.',
+					holdsBoth: 'Contiene anche un segreto e una nota del GM che i giocatori non vedono.',
+					noText: 'Ancora niente di scritto.',
+					open: 'Apri',
+					write: 'Scrivi'
+				}
+			},
+			newEntry: {
+				headTitle: (universeName) => `Nuova voce: ${universeName}`,
+				nameLabel: 'Nome della voce',
+				namePlaceholder: 'Come si chiama?',
+				textLabel: 'Testo della voce',
+				kindHeading: 'Tipo',
+				looksLike: (kind) => `Sembra: ${kind}.`,
+				fromName: 'dal nome che le hai dato',
+				fromText: 'dal tuo testo',
+				fromReading: (entryName) => `letto dal Loremaster in ${entryName}`,
+				confirm: (kind) => `Sì: ${kind}`,
+				pickAnother: 'Scegli un altro tipo',
+				change: 'Cambia',
+				noSignal: 'Niente di quello che hai scritto dice che tipo è. Scegline uno.',
+				chosen: (kind) => `Tipo: ${kind}`,
+				needsName: 'Dalle un nome per salvare.',
+				needsKind: 'Conferma il tipo per salvare.',
+				exists: (name) => `${name} esiste già.`,
+				existsHint: 'Scrivi in quella voce. Quello che hai scritto qui resta, se torni indietro.',
+				openExisting: (name) => `Apri ${name}`,
+				draftPending:
+					'Il Loremaster propone questo nome anche in Da decidere. Salvando qui la proposta resta aperta.',
+				leaveAsk: 'Uscire senza salvare? Quello che hai scritto qui va perso.',
+				playersNote: 'I giocatori non la vedono finché non la riveli.',
+				save: 'Salva',
+				saving: 'Salvataggio\u2026',
+				cancel: 'Annulla',
+				nameRequiredError: 'Serve un nome.',
+				typeRequiredError: 'Scegli un tipo.',
+				viewerForbiddenError: 'Chi ha solo accesso in lettura non può creare voci.'
 			},
 			filters: {
 				all: 'Tutte',
@@ -2142,12 +2229,6 @@ export const it: Messages = {
 				const verb = count === 1 ? '1 voce corrisponde' : `${count} voci corrispondono`;
 				return `${verb} a "${query}".`;
 			},
-			changedAt: (when) => `cambiata ${when}`,
-			continueOverflowHint: (count) => {
-				const form = pluralRules('it').select(count);
-				const noun = form === 'one' ? 'voce' : 'voci';
-				return `${count} ${noun} qui, scorri per vedere il resto`;
-			},
 			emptyColdMessage: 'Ancora niente qui. Comincia con la prima voce.',
 			emptyFilteredMessage: 'Nessuna voce corrisponde a questo filtro.',
 			emptySearchMessage: (query) => `Nessuna voce corrisponde a "${query}".`,
@@ -2158,17 +2239,6 @@ export const it: Messages = {
 				daysAgo: (days) => `${days} g fa`,
 				weeksAgo: (weeks) => `${weeks} sett fa`,
 				monthsAgo: (months) => `${months} mesi fa`
-			},
-			newEntryDialog: {
-				title: 'Nuova voce',
-				description: 'Un nome e un tipo bastano per iniziare: il resto si scrive nell\u2019editor.',
-				nameLabel: 'Nome',
-				typeLabel: 'Tipo',
-				submit: 'Crea e apri',
-				cancel: 'Annulla',
-				nameRequiredError: 'Il nome è obbligatorio.',
-				typeRequiredError: 'Scegli un tipo.',
-				viewerForbiddenError: 'I lettori non possono creare voci.'
 			}
 		},
 

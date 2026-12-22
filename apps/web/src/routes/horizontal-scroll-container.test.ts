@@ -67,8 +67,8 @@ const KEYBOARD_SCROLLABLE = /\buse:keyboardScrollable\b/;
 const SPANNED_BY_FOCUSABLE_CHILDREN: ReadonlyArray<{ file: string; tag: string }> = [
 	// A `<button>` per card, one for the place and one per pin.
 	{ file: 'lib/components/table/TableDeck.svelte', tag: 'nav' },
-	// An `<a>` per entry card.
-	{ file: 'lib/components/entries/ContinueRow.svelte', tag: 'ul' }
+	// An `<a>` per filter, in both of the list's filter rows.
+	{ file: 'lib/components/entries/EntryFilters.svelte', tag: 'div' }
 ];
 
 /** Every `.svelte`/`.ts` file under `apps/web/src`, relative to it. */

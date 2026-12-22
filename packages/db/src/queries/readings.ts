@@ -62,6 +62,37 @@ export function readingDraftSource(row: {
 		: null;
 }
 
+/** What a reading already asked about a name (a pending `draft_entity`): the kind it read and
+ * the sentence, which a new entry by that name shows as where its kind comes from. */
+export async function pendingReadingDraftNamed(
+	db: Db,
+	universeId: string,
+	name: string
+): Promise<{ kind: EntityKindKey; quote: string; entryName: string } | null> {
+	const [row] = await db
+		.select({
+			kind: sql<EntityKindKey | null>`${proposal.patch} ->> 'type'`,
+			quote: sql<string | null>`${proposal.evidence} -> 0 ->> 'quote'`,
+			entryName: sql<string | null>`${proposal.evidence} -> 0 ->> 'entityName'`
+		})
+		.from(proposal)
+		.where(
+			and(
+				eq(proposal.universeId, universeId),
+				eq(proposal.kind, 'draft_entity'),
+				eq(proposal.trigger, 'save'),
+				isNull(proposal.planId),
+				eq(proposal.outcome, 'pending'),
+				sql`lower(${proposal.patch} ->> 'name') = lower(${name})`
+			)
+		)
+		.orderBy(desc(proposal.createdAt))
+		.limit(1);
+	return row?.kind && row.quote && row.entryName
+		? { kind: row.kind, quote: row.quote, entryName: row.entryName }
+		: null;
+}
+
 /** md5 of a sentence's words, what `entry_reading` and a reading correction keep of it. */
 export function sentenceHash(sentence: string): string {
 	return createHash('md5').update(sentenceKey(sentence)).digest('hex');

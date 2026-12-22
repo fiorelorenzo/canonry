@@ -1,4 +1,4 @@
-import { and, asc, between, eq, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
+import { and, asc, between, eq, gt, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '../client.js';
 import { claim } from '../schema/claim.js';
@@ -106,6 +106,50 @@ export async function latestRevealedSession(
 			)
 		);
 	return row?.ordinal ?? null;
+}
+
+/** The session the world's home calls next (LOR-1596): the first on the timeline after the last
+ * one the table has used, where used means something was revealed in it, the session itself was
+ * revealed, or a table context named it. Null when the table has used none or nothing comes
+ * after: a list of sessions on its own does not say which one is next. */
+export async function nextSessionAfterPlayed(
+	db: Db,
+	universeId: string
+): Promise<SessionOrdinalRow | null> {
+	const ofUniverse = and(
+		eq(entity.universeId, universeId),
+		entityKindIsUnder(entity.kindId, 'session'),
+		isNotNull(entity.sessionOrdinal)
+	);
+	const [last] = await db
+		.select({ ordinal: sql<number | null>`max(${entity.sessionOrdinal})` })
+		.from(entity)
+		.where(
+			and(
+				ofUniverse,
+				sql`(exists (
+					select 1 from ${revelation} r
+					where r.confirmed_at is not null
+						and (r.session_entity_id = "entity"."id" or (r.kind = 'entity' and r.entity_id = "entity"."id"))
+				) or exists (
+					select 1 from ${sessionContext} c where c.session_entity_id = "entity"."id"
+				))`
+			)
+		);
+	const played = last?.ordinal;
+	if (played === null || played === undefined) return null;
+	const [next] = await db
+		.select({
+			id: entity.id,
+			slug: entity.slug,
+			name: entity.name,
+			ordinal: entity.sessionOrdinal
+		})
+		.from(entity)
+		.where(and(ofUniverse, gt(entity.sessionOrdinal, played)))
+		.orderBy(asc(entity.sessionOrdinal))
+		.limit(1);
+	return next && next.ordinal !== null ? { ...next, ordinal: next.ordinal } : null;
 }
 
 export class SessionNotFoundError extends Error {
