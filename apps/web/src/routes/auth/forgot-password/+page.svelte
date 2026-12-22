@@ -1,24 +1,46 @@
 <script lang="ts">
 	/**
-	 * `/auth/forgot-password` (#151): the request-a-reset screen, same reading room shell
-	 * as sign-in/sign-up (`AuthShell`, I2, #139) rather than a second visual language for
-	 * a screen that exists only because a password was forgotten. Its `+page.server.ts`
-	 * action, not a client `authClient` call - see that file's own doc comment for why
-	 * the loud-vs-silent-failure distinction only exists on the server.
+	 * `/auth/forgot-password` (#151): ask for a reset link. A server action, since only the
+	 * server can tell "no such account" (answered the same as success, on purpose) from a mail
+	 * that never left.
 	 */
+	import MailCheckIcon from '@lucide/svelte/icons/mail-check';
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
+	import AuthField from '#lib/components/auth/AuthField.svelte';
 	import AuthShell from '#lib/components/auth/AuthShell.svelte';
+	import { focusFirstInvalid } from '#lib/components/auth/first-invalid.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import { Label } from '#lib/components/ui/label/index.ts';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
+	import { Notice } from '#lib/components/ui/notice/index.ts';
+	import {
+		authMessage,
+		type AuthProblem,
+		type FieldProblems
+	} from '#lib/components/auth/problem.ts';
 	import { messages } from '#lib/i18n/index.ts';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
 	const t = $derived(messages(data.locale).auth.forgotPassword);
+	const sent = $derived(page.url.searchParams.has('sent'));
+	const problems = $derived(
+		(form && 'errors' in form ? form.errors : undefined) as FieldProblems | undefined
+	);
+	const errors = $derived({
+		name: authMessage(data.locale, problems?.name),
+		email: authMessage(data.locale, problems?.email),
+		password: authMessage(data.locale, problems?.password),
+		confirmPassword: authMessage(data.locale, problems?.confirmPassword)
+	});
+	const failure = $derived(
+		authMessage(
+			data.locale,
+			(form && 'error' in form ? form.error : undefined) as AuthProblem | undefined
+		)
+	);
 
 	let submitting = $state(false);
 </script>
@@ -27,38 +49,62 @@
 	<title>{t.title}: Canonry</title>
 </svelte:head>
 
-<AuthShell locale={data.locale} title={t.title} subtitle={t.subtitle}>
-	{#if form?.success}
-		<p class="text-body text-ink-2">{t.success}</p>
+{#snippet sentMark()}
+	<span class="grid size-13 place-items-center rounded-full bg-ok-bg text-ok">
+		<MailCheckIcon aria-hidden="true" class="size-7" />
+	</span>
+{/snippet}
+
+<AuthShell
+	locale={data.locale}
+	title={sent ? t.sentTitle : t.title}
+	subtitle={sent ? t.success : t.subtitle}
+	mark={sent ? sentMark : undefined}
+>
+	{#if sent}
+		<Button variant="secondary" class="h-11 w-full" href={resolve('auth/sign-in')}>
+			{t.backToSignIn}
+		</Button>
+		<p class="text-meta text-muted" role="status">
+			{t.notArriving}
+			<InlineLink href={resolve('auth/forgot-password')}>
+				{t.askAgain}
+			</InlineLink>.
+		</p>
 	{:else}
 		<form
-			method="POST"
+			method="post"
 			action="?/requestReset"
-			class="flex flex-col gap-4"
-			use:enhance={() => {
+			class="grid gap-3.5"
+			novalidate
+			use:enhance={({ formElement }) => {
 				submitting = true;
 				return async ({ update }) => {
-					await update();
+					await update({ reset: false });
 					submitting = false;
+					await focusFirstInvalid(formElement);
 				};
 			}}
 		>
-			<div class="flex flex-col gap-1.5">
-				<Label for="email">{t.emailLabel}</Label>
-				<Input id="email" type="email" name="email" autocomplete="email" required />
-			</div>
-
-			<Button type="submit" busy={submitting} busyLabel={t.submitting} class="mt-2 w-full">
+			{#if failure}
+				<Notice tone="danger" role="alert">{failure}</Notice>
+			{/if}
+			<AuthField
+				id="email"
+				name="email"
+				type="email"
+				autocomplete="email"
+				required
+				label={t.emailLabel}
+				value={form && 'email' in form ? form.email : ''}
+				error={errors.email}
+			/>
+			<Button type="submit" busy={submitting} busyLabel={t.submitting} class="h-11 w-full">
 				{t.submit}
 			</Button>
-
-			{#if form?.error}
-				<p role="alert" class="text-body text-danger">{form.error}</p>
-			{/if}
 		</form>
+		<p class="text-center text-body text-ink-2">
+			<InlineLink href={resolve('auth/sign-in')}>{t.backToSignIn}</InlineLink>
+		</p>
 	{/if}
-
-	<p class="mt-4 text-center text-body text-ink-2">
-		<InlineLink href={resolve('auth/sign-in')}>{t.backToSignIn}</InlineLink>
-	</p>
 </AuthShell>

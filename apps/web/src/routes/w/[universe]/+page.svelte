@@ -105,10 +105,12 @@
 	{#if empty}
 		<EmptyState kind="cold" message={homeT.emptyHeading}>
 			{#snippet action()}
-				<div class="flex flex-wrap gap-2">
-					<Button href={newHref}>{homeT.writeFirst}</Button>
-					<Button variant="secondary" href={importHref}>{homeT.bringIn}</Button>
-				</div>
+				{#if data.membershipRole !== 'viewer'}
+					<div class="flex flex-wrap gap-2">
+						<Button href={resolve(`onboarding?universe=${slug}`)}>{homeT.startWorld}</Button>
+						<Button variant="secondary" href={newHref}>{homeT.writeFirst}</Button>
+					</div>
+				{/if}
 			{/snippet}
 		</EmptyState>
 	{:else}

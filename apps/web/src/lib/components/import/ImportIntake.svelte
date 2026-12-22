@@ -1,0 +1,233 @@
+<script lang="ts">
+	/**
+	 * The one way notes come in (LOR-1598), on the first screen and in a world's own import
+	 * page: a drop zone, and once a file is read, one card with what was found, the format it
+	 * is read as, the size, time and cost, and the one button that spends, which says what it
+	 * spends. Nothing runs before that press.
+	 *
+	 * File-first (#790): choosing or dropping a file posts straight to `?/upload`. Without
+	 * scripting the file input and its button are there instead.
+	 */
+	import { onMount, type Snippet } from 'svelte';
+	import { enhance } from '$app/forms';
+	import UploadIcon from '@lucide/svelte/icons/upload';
+	import type { SubmitFunction } from '$app/forms';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import { Notice } from '#lib/components/ui/notice/index.ts';
+	import PlaybookSelect from '#lib/components/onboarding/PlaybookSelect.svelte';
+	import type { ImportPreview } from '#lib/server/import-flow.ts';
+
+	let {
+		locale,
+		preview = null,
+		error = null,
+		uploadAccept,
+		playbookIds,
+		playbookLabels,
+		fakeDriverSupported,
+		query = '',
+		startFields
+	}: {
+		locale: Locale;
+		preview?: ImportPreview | null;
+		error?: string | null;
+		uploadAccept: string;
+		playbookIds: readonly string[];
+		playbookLabels: Record<string, string>;
+		fakeDriverSupported: readonly string[] | null;
+		/** What the page's address carries that an action must keep, ending in `&`. */
+		query?: string;
+		/** Fields the start step needs beside the upload's own, such as the new world's name. */
+		startFields?: Snippet<[ImportPreview]>;
+	} = $props();
+
+	const t = $derived(messages(locale).import);
+
+	// "Choose another file" is local: nothing has reached the database at the preview.
+	let dropped = $state(false);
+	const shown = $derived(dropped ? null : preview);
+
+	let submitting = $state(false);
+	let dragging = $state(false);
+	let uploadFormEl: HTMLFormElement | undefined = $state();
+	let fileInputEl: HTMLInputElement | undefined = $state();
+	let scripted = $state(false);
+	onMount(() => {
+		scripted = true;
+	});
+
+	const submit: SubmitFunction = () => {
+		submitting = true;
+		return async ({ update }) => {
+			await update({ reset: false });
+			submitting = false;
+			dropped = false;
+		};
+	};
+
+	function onDrop(event: DragEvent): void {
+		event.preventDefault();
+		dragging = false;
+		const files = event.dataTransfer?.files;
+		if (!files || files.length === 0 || !fileInputEl) return;
+		fileInputEl.files = files;
+		uploadFormEl?.requestSubmit();
+	}
+</script>
+
+<div class="grid gap-4">
+	{#if error && !dropped}
+		<Notice tone="danger" role="alert">{error}</Notice>
+	{/if}
+
+	{#if !shown}
+		<form
+			method="POST"
+			action="?{query}/upload"
+			enctype="multipart/form-data"
+			bind:this={uploadFormEl}
+			class="grid gap-3"
+			use:enhance={submit}
+		>
+			<label
+				for="import-file"
+				class={[
+					'flex cursor-pointer flex-col items-center gap-2 rounded-lg border-[1.5px] border-dashed px-6 py-10 text-center transition-colors focus-within:border-focus',
+					dragging ? 'border-ink bg-selected' : 'border-line-2 bg-panel hover:border-ink'
+				]}
+				ondragover={(event) => {
+					event.preventDefault();
+					dragging = true;
+				}}
+				ondragleave={() => (dragging = false)}
+				ondrop={onDrop}
+			>
+				<UploadIcon class="size-6 text-muted" aria-hidden="true" />
+				<span class="text-title font-semibold text-ink">{t.upload.dropzone.heading}</span>
+				<span class="text-body text-ink-2">{t.upload.dropzone.hint}</span>
+				<span class="max-w-measure text-meta text-muted">{t.upload.dropzone.formats}</span>
+				<input
+					id="import-file"
+					bind:this={fileInputEl}
+					type="file"
+					name="file"
+					accept={uploadAccept}
+					required
+					aria-label={t.existing.fileInputLabel}
+					class={scripted ? 'sr-only' : 'mx-auto block text-body text-ink-2'}
+					onchange={() => uploadFormEl?.requestSubmit()}
+				/>
+			</label>
+			{#if submitting}
+				<p class="text-meta text-muted" role="status">{t.upload.uploading}</p>
+			{/if}
+			{#if !scripted}
+				<Button type="submit" class="justify-self-start">{t.upload.uploadButton}</Button>
+			{/if}
+		</form>
+		{#if fakeDriverSupported}
+			<p class="text-meta text-muted">{t.upload.noLiveModelNotice}</p>
+		{/if}
+	{:else}
+		<div class="grid gap-4 rounded-lg border-[1.5px] border-line-2 bg-panel p-5">
+			<div class="flex flex-wrap items-center justify-between gap-2">
+				<p class="min-w-0 text-body font-semibold break-words text-ink">
+					{t.upload.confirm.uploadedSummary(shown.fileName, (shown.fileBytes / 1024).toFixed(1))}
+				</p>
+				<Button type="button" variant="ghost" size="sm" onclick={() => (dropped = true)}>
+					{t.upload.preview.cancel}
+				</Button>
+			</div>
+
+			<div class="grid gap-2 border-t border-line pt-4">
+				<h2 class="font-display text-head text-ink">
+					{shown.confident
+						? t.upload.confirm.detected(playbookLabels[shown.playbookId])
+						: t.upload.confirm.notDetected(playbookLabels[shown.playbookId])}
+				</h2>
+				{#if shown.detail}
+					<p class="text-body text-muted">{t.upload.confirm.detail(shown.detail)}</p>
+				{/if}
+				{#each shown.notices as notice (notice)}
+					<Notice tone="warn" data-testid="import-detected-notice">
+						{t.upload.confirm.notice(notice)}
+					</Notice>
+				{/each}
+			</div>
+
+			<form
+				method="POST"
+				action="?{query}/confirm"
+				class="flex flex-wrap items-end gap-3"
+				use:enhance={submit}
+			>
+				<input type="hidden" name="tempId" value={shown.tempId} />
+				<input type="hidden" name="fileName" value={shown.fileName} />
+				<input type="hidden" name="fileBytes" value={shown.fileBytes} />
+				<div class="grid gap-1">
+					<Label for="playbookId">{t.upload.confirm.playbookLabel}</Label>
+					{#key shown.playbookId}
+						<PlaybookSelect playbookId={shown.playbookId} {playbookIds} {playbookLabels} />
+					{/key}
+				</div>
+				<Button type="submit" variant="secondary" size="sm">{t.upload.preview.useFormat}</Button>
+			</form>
+
+			{#if shown.blocked !== 'no_documents'}
+				<dl class="grid border-t border-line text-body">
+					{#each [[t.upload.estimate.sizeLabel, t.upload.estimate.documentCount(shown.documentCount)], [t.upload.estimate.timeLabel, t.upload.estimate.estimatedMinutes(shown.estimatedMinutes)], [t.upload.estimate.costLabel, t.upload.estimate.estimatedCredits(shown.estimatedCredits)]] as [term, value] (term)}
+						<div class="flex justify-between gap-3 border-b border-line py-2">
+							<dt class="text-muted">{term}</dt>
+							<dd class="font-semibold text-ink tabular-nums">{value}</dd>
+						</div>
+					{/each}
+				</dl>
+			{/if}
+
+			{#if shown.blocked === 'generation_off'}
+				<Notice tone="warn">
+					<p>{t.upload.errors.generationOff(playbookLabels[shown.playbookId])}</p>
+					<form method="POST" action="?{query}/turnOn" class="mt-2" use:enhance={submit}>
+						<input type="hidden" name="tempId" value={shown.tempId} />
+						<input type="hidden" name="playbookId" value={shown.playbookId} />
+						<input type="hidden" name="fileName" value={shown.fileName} />
+						<input type="hidden" name="fileBytes" value={shown.fileBytes} />
+						<Button type="submit" variant="secondary" size="sm">{t.upload.turnOn}</Button>
+					</form>
+				</Notice>
+			{:else if shown.blocked && !error}
+				<Notice tone={shown.blocked === 'no_documents' ? 'danger' : 'warn'}>
+					{shown.blocked === 'no_documents'
+						? t.upload.errors.noDocumentsFound
+						: t.upload.errors.needsLiveModel(playbookLabels[shown.playbookId])}
+				</Notice>
+			{:else if shown.generationOff}
+				<Notice tone="info">{t.upload.rulesOnly}</Notice>
+			{/if}
+
+			<form method="POST" action="?{query}/start" class="grid gap-3" use:enhance={submit}>
+				<input type="hidden" name="tempId" value={shown.tempId} />
+				<input type="hidden" name="playbookId" value={shown.playbookId} />
+				<input type="hidden" name="fileName" value={shown.fileName} />
+				<input type="hidden" name="fileBytes" value={shown.fileBytes} />
+				{@render startFields?.(shown)}
+				<Button
+					type="submit"
+					class="justify-self-start"
+					disabled={shown.blocked !== null}
+					busy={submitting}
+					busyLabel={t.upload.estimate.starting}
+				>
+					{shown.estimatedCredits === 0
+						? t.upload.estimate.startFree
+						: t.upload.estimate.startFor(
+								t.upload.estimate.estimatedCredits(shown.estimatedCredits)
+							)}
+				</Button>
+				<p class="text-meta text-muted">{t.upload.estimate.consent}</p>
+			</form>
+		</div>
+	{/if}
+</div>

@@ -135,7 +135,8 @@
 								universeSlug,
 								mentionTargets,
 								gmSurface,
-								language
+								language,
+								locale
 							);
 							const proposal = markedProposalFor(block, markedSentences);
 							return proposal
@@ -152,9 +153,17 @@
 								mentionTargets,
 								local,
 								gmSurface,
-								language
+								language,
+								locale
 							)
-						: renderMarkdown(segment.text, universeSlug, mentionTargets, gmSurface, language);
+						: renderMarkdown(
+								segment.text,
+								universeSlug,
+								mentionTargets,
+								gmSurface,
+								language,
+								locale
+							);
 				}
 
 				if (segment.kind === 'body') return html;
@@ -176,7 +185,8 @@
 			universeSlug,
 			publicMentionTargets,
 			'public',
-			language
+			language,
+			locale
 		)
 	);
 

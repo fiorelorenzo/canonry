@@ -557,17 +557,23 @@ export interface Messages {
 	};
 
 	auth: {
+		/** What an account form says under a field. */
+		fields: {
+			emailRequired: string;
+			emailInvalid: string;
+			passwordRequired: string;
+			nameRequired: string;
+			passwordRule: (min: number) => string;
+			passwordMissing: (count: number) => string;
+			passwordMet: (min: number) => string;
+			passwordTooShort: (min: number) => string;
+			passwordTooLong: (max: number) => string;
+		};
 		signIn: {
 			title: string;
 			subtitle: string;
 			emailLabel: string;
 			passwordLabel: string;
-			/** #262: both fields empty or missing, which the browser's own `required` catches
-			 * client-side and the form action has to catch again server-side. */
-			credentialsRequired: string;
-			/** #262: the fallback when Better Auth rejected the sign-in without a message of
-			 * its own. Better Auth's message is request-time text from a library and is shown
-			 * as-is when there is one. */
 			signInFailed: string;
 			submit: string;
 			submitting: string;
@@ -575,6 +581,7 @@ export interface Messages {
 			signUpLink: string;
 			orDivider: string;
 			continueWith: (provider: string) => string;
+			providerFailed: (provider: string) => string;
 			forgotPasswordLink: string;
 		};
 		signUp: {
@@ -583,28 +590,23 @@ export interface Messages {
 			nameLabel: string;
 			emailLabel: string;
 			passwordLabel: string;
-			/** #262: same pair as `signIn`'s, on the form that creates the account. */
-			fieldsRequired: string;
+			emailTaken: string;
 			signUpFailed: string;
 			submit: string;
 			submitting: string;
 			haveAccount: string;
 			signInLink: string;
-			orDivider: string;
-			continueWith: (provider: string) => string;
 		};
-		/** #151: the request-a-reset screen linked from `signIn.forgotPasswordLink`, and the
-		 * screen the mail's link lands on. Both follow the same reading room shell as
-		 * sign-in/sign-up (I2, #139) rather than inventing a second visual language for two
-		 * screens that exist only because a password was forgotten. */
 		forgotPassword: {
 			title: string;
 			subtitle: string;
 			emailLabel: string;
-			emailRequired: string;
 			submit: string;
 			submitting: string;
+			sentTitle: string;
 			success: string;
+			notArriving: string;
+			askAgain: string;
 			sendFailed: string;
 			backToSignIn: string;
 		};
@@ -613,88 +615,54 @@ export interface Messages {
 			subtitle: string;
 			newPasswordLabel: string;
 			confirmPasswordLabel: string;
-			/** #262: the form action's own check, for a POST that arrived with an empty field
-			 * whatever the browser thought. */
-			passwordRequired: string;
+			confirmRequired: string;
 			submit: string;
 			submitting: string;
 			passwordMismatch: string;
+			failed: string;
+			expiredTitle: string;
 			invalidToken: string;
 			requestNewLink: string;
+			doneTitle: string;
 			success: string;
 			signInLink: string;
 		};
-		/** Issue #154: where Better Auth's `/delete-user/callback` redirects after the
-		 * emailed link actually deletes the account - the account no longer exists by
-		 * the time this page renders, so it carries no form and no session check. */
-		accountDeleted: {
-			title: string;
-			subtitle: string;
-			body: string;
-			homeLink: string;
-		};
-		/** LOR-1246: the consent page an MCP client's authorization request lands on after
-		 * sign-in (`/auth/consent`). Same reading room shell as the pages around it. What the
-		 * GM is asked is who is asking (as a claim, never a verification), what they may do
-		 * (the three scopes), and which universes they reach; guardrail 5's disclosure, that
-		 * what an assistant reads goes to its provider, is on the page. */
+		signOut: { title: string; heading: string; body: string };
+		accountDeleted: { title: string; body: string; homeLink: string };
 		consent: {
 			title: string;
 			subtitle: string;
 			asks: (clientName: string) => string;
-			/** What the client's own name is worth: the host of its metadata document is the
-			 * one part of its identity the client could not choose freely. */
 			claim: (host: string) => string;
 			redirectNote: (target: string) => string;
 			scopesLegend: string;
-			scopes: { 'canon:read': string; 'canon:propose': string; 'session:submit': string };
+			scopes: Record<
+				'canon:read' | 'canon:propose' | 'session:submit',
+				{ title: string; detail: string }
+			>;
 			universesLegend: string;
 			universesHint: string;
 			noUniverses: string;
+			cannotHeading: string;
+			cannot: readonly string[];
 			disclosure: string;
 			privacyLink: string;
 			allow: string;
 			deny: string;
-			/** Shown in place of the form when the request cannot be approved. */
-			problems: {
-				expired: string;
-				notMcp: string;
-				noScopes: string;
-			};
-			/** A choice the form action refused. */
-			errors: {
-				noUniverse: string;
-				noScope: string;
-				scopeNotAsked: string;
-				notYours: string;
-			};
+			expiredTitle: string;
+			nothingTitle: string;
+			problems: { expired: string; notMcp: string; noScopes: string };
+			errors: { noUniverse: string; noScope: string; scopeNotAsked: string; notYours: string };
 		};
-		/** The compact switcher on the sign-in/sign-up pages (there is no account yet to
-		 * hold a preference, so it sets the cookie instead - SPEC.md §17). Lives in the
-		 * footer rule on both pages (I2, #139), not the top right. */
-		languageSwitcher: {
+		languageSwitcher: { label: string };
+		footer: { whatCanonryIs: string; docs: string; privacy: string };
+		/** The picture beside the account forms on a wide screen. */
+		picture: {
 			label: string;
-		};
-		/** The auth pages' own footer rule (I2, #139): everything secondary that used to
-		 * compete with the wordmark - the language switcher plus these three links. */
-		footer: {
-			whatCanonryIs: string;
-			docs: string;
-			privacy: string;
-		};
-		/** Sign-up's right pane (I2 = B, #139): the product's one trick drawn static on the
-		 * sample world (docs/ux/SAMPLE-WORLD.md) - a changed sentence and the proposal it
-		 * produced, marked as waiting. No accept control, guardrail 1 and 7 both apply to
-		 * every word here since it is marketing copy that happens to live inside the app. */
-		argument: {
-			intro: string;
-			aldricSentence: string;
-			watchLeadPrefix: string;
-			watchBefore: string;
-			watchAfter: string;
-			waitingBadge: string;
-			evidence: string;
-			disclaimer: string;
+			canonCaption: string;
+			assistantCaption: string;
+			inCanon: string;
+			proposed: string;
 		};
 	};
 
@@ -944,6 +912,7 @@ export interface Messages {
 			 * screen-reader user hears in its place - it has to say both halves of the same
 			 * fact C1's mark used to get backwards: something is waiting, and where to go read
 			 * it, never who wrote it. */
+			noEntryNamed: (name: string) => string;
 			changeBarLabel: string;
 		};
 		language: {
@@ -1736,6 +1705,7 @@ export interface Messages {
 			refresh: string;
 			statusNote: {
 				stoppedAtCeiling: (note: string | null) => string;
+				switchedOff: (note: string | null) => string;
 				cancelled: (note: string | null) => string;
 				failed: (note: string | null) => string;
 			};
@@ -1790,6 +1760,9 @@ export interface Messages {
 			noDocuments: string;
 			unchanged: (documents: number) => string;
 			stoppedNoOffender: (documents: number, proposals: number) => string;
+			generationOff: (documents: number, proposals: number) => string;
+			embeds: (path: string, count: number) => string;
+			tooLong: (path: string, count: number) => string;
 			offenderReason: Record<
 				Exclude<OutcomeNoteOffenderReason, 'model_call_failed' | 'loop_guard' | 'other'>,
 				string
@@ -1809,26 +1782,38 @@ export interface Messages {
 		start: {
 			headTitle: string;
 			heading: string;
-			description: string;
+			headingFor: (worldName: string) => string;
+			intro: string;
+			sentenceLabel: string;
+			sentencePlaceholder: string;
+			sentenceHint: string;
+			example: string;
 			nameLabel: string;
-			namePlaceholder: string;
-			importCard: { heading: string; description: string; cta: string };
-			emptyCard: { heading: string; description: string; cta: string };
-			preindexedCard: {
-				heading: (baseName: string) => string;
-				genericHeading: string;
-				description: string;
+			kindLabel: string;
+			firstEntry: (name: string) => string;
+			namesNote: string;
+			open: string;
+			openExisting: (worldName: string) => string;
+			opening: string;
+			notesHeading: string;
+			afterImport: string;
+			empty: string;
+			/** The name a world gets when the GM gives none. */
+			defaultName: (userName: string) => string;
+			preindexed: {
 				cta: (baseName: string) => string;
+				description: string;
 				notConfigured: string;
 			};
-			creating: string;
-			errors: { nameRequired: string };
+			errors: { nameRequired: string; sentenceRequired: string };
 		};
 		upload: {
 			headTitle: (universeName: string) => string;
 			heading: string;
 			description: string;
 			noLiveModelNotice: string;
+			turnOn: string;
+			rulesOnly: string;
 			uploadButton: string;
 			uploading: string;
 			confirm: {
@@ -1847,15 +1832,15 @@ export interface Messages {
 				checking: string;
 			};
 			estimate: {
-				heading: string;
-				summary: (fileName: string, playbookLabel: string) => string;
 				sizeLabel: string;
 				documentCount: (count: number) => string;
 				timeLabel: string;
 				estimatedMinutes: (minutes: number) => string;
 				costLabel: string;
 				estimatedCredits: (credits: number) => string;
-				startButton: string;
+				startFor: (credits: string) => string;
+				startFree: string;
+				consent: string;
 				starting: string;
 			};
 			errors: {
@@ -1865,6 +1850,7 @@ export interface Messages {
 				unreadableFile: (fileName: string, message: string) => string;
 				lostUpload: string;
 				needsLiveModel: (playbookLabel: string) => string;
+				generationOff: (label: string) => string;
 				noDocumentsFound: string;
 				/** Issue #591: an upload whose bytes are a format no reader in this codebase
 				 * can turn into documents. Refused in the upload action, before a job exists
@@ -1900,26 +1886,47 @@ export interface Messages {
 		};
 		job: {
 			headTitle: (universeName: string) => string;
-			firstAcceptHeading: string;
-			firstAcceptMessage: (seconds: number) => string;
 			headingRunning: string;
 			headingTerminal: {
 				finished: string;
 				stoppedAtCeiling: string;
+				switchedOff: string;
 				cancelled: string;
 				failed: string;
 			};
 			statusWord: Record<
-				'queued' | 'running' | 'finished' | 'stopped_at_ceiling' | 'cancelled' | 'failed',
+				| 'queued'
+				| 'running'
+				| 'finished'
+				| 'stopped_at_ceiling'
+				| 'switched_off'
+				| 'cancelled'
+				| 'failed',
 				string
 			>;
-			statusLine: (proposalsEmitted: number, documentCount: number, statusWord: string) => string;
+			lost: string;
+			reload: string;
+			processed: (done: number, total: number) => string;
+			reading: string;
+			progressLabel: string;
+			cancel: string;
+			cancelAsk: string;
+			cancelConfirm: string;
+			keepGoing: string;
+			resumeFor: (credits: string) => string;
+			resumeFree: string;
+			resuming: string;
+			startAgain: string;
+			startAgainHint: string;
 			reviewNow: (count: number) => string;
 			goToUniverse: (universeName: string) => string;
 			errors: {
+				generationOff: string;
+				notResumable: string;
+				fileGone: string;
+				noCredits: string;
 				jobNotFound: string;
 				signInRequired: string;
-				proposalGone: string;
 			};
 		};
 		liveFeed: {
@@ -1938,9 +1945,8 @@ export interface Messages {
 				string
 			>;
 			untitledProposal: string;
-			accept: string;
-			accepting: string;
 			accepted: string;
+			from: (path: string) => string;
 			outcome: { rejected: string; superseded: string };
 		};
 		/** Issue R11 (round thirteen, DECISIONS.md): the door for a world that already
@@ -1957,7 +1963,7 @@ export interface Messages {
 			jobsHeading: string;
 			jobsEmpty: string;
 			proposals: (count: number) => string;
-			reviewLink: string;
+			openLink: string;
 			viewerNotice: string;
 		};
 	};
@@ -2349,6 +2355,7 @@ export interface Messages {
 				openSession: string;
 				openTable: string;
 				emptyHeading: string;
+				startWorld: string;
 				writeFirst: string;
 				write: string;
 				bringIn: string;
