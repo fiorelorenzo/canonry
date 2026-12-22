@@ -101,8 +101,15 @@
 			when, how long it took and how it ended, to limit how fast one connection can call and to see
 			how connections are used; the record holds none of the text it read or sent. A call turned
 			away for coming too fast only leaves a line in the server log, and connecting or listing the
-			tools is not recorded. Disconnecting an assistant is not yet possible from the app; it will be
-			from settings once that screen ships, and it will take effect on the assistant's next request.
+			tools is not recorded.
+		</p>
+		<p>
+			Connected assistants are off for every world until its owner turns them on in the world's
+			Settings, under Connected assistants, and that includes assistants connected before the switch
+			existed. While it is off every call on that world is refused. The same page lists who is
+			connected, with what each may do and when it last called, and disconnects one. Switching off
+			and disconnecting both take effect on the assistant's next request. Neither takes back what it
+			has already read.
 		</p>
 
 		<h2>Mail</h2>

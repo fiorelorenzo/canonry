@@ -1,6 +1,6 @@
 {
-  "id": "7bda2a2c-2a36-417b-b074-367dc30c7e6e",
-  "prevId": "cd97697c-bdd7-4156-b9d0-baeb0f01f136",
+  "id": "8b9ac2f8-a726-4efd-8053-e1352a48929d",
+  "prevId": "4ec41119-20bc-4352-864a-c1292db0e646",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -418,6 +418,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": true
+        },
+        "assistants_allowed": {
+          "name": "assistants_allowed",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "propagation_cap": {
           "name": "propagation_cap",
@@ -4052,6 +4059,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "told": {
+          "name": "told",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},
@@ -5395,12 +5408,6 @@
           "notNull": true,
           "default": "gen_random_uuid()"
         },
-        "universe_id": {
-          "name": "universe_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
         "entity_id": {
           "name": "entity_id",
           "type": "uuid",
@@ -5457,12 +5464,6 @@
           "name": "entity_source_ref_external_key",
           "columns": [
             {
-              "expression": "universe_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
               "expression": "source_system",
               "isExpression": false,
               "asc": true,
@@ -5497,19 +5498,6 @@
         }
       },
       "foreignKeys": {
-        "entity_source_ref_universe_id_universe_id_fk": {
-          "name": "entity_source_ref_universe_id_universe_id_fk",
-          "tableFrom": "entity_source_ref",
-          "tableTo": "universe",
-          "columnsFrom": [
-            "universe_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
         "entity_source_ref_entity_id_entity_id_fk": {
           "name": "entity_source_ref_entity_id_entity_id_fk",
           "tableFrom": "entity_source_ref",

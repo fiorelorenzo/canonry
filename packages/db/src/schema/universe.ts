@@ -52,6 +52,9 @@ export const universe = pgTable(
 		// Decision C10 (docs/design/DECISIONS.md): the per-universe AI on/off switch. Guardrail 4
 		// requires that turning this off still leaves a good wiki.
 		aiEnabled: boolean('ai_enabled').notNull().default(true),
+		// LOR-1250: whether assistants connected over MCP may act on this world at all. Off until
+		// the GM turns it on, whatever grants already exist: read on every `/mcp` request.
+		assistantsAllowed: boolean('assistants_allowed').notNull().default(false),
 		// Decision C3 amendment (docs/design/DECISIONS.md "Round nine", SPEC.md §5.1): how many
 		// entries a save's propagation plan may surface, replacing the old hardcoded ~10.
 		// Null means no limit - a real value rather than a sentinel like 0 or 9999, because

@@ -110,8 +110,22 @@
     {
       "idx": 15,
       "version": "7",
+      "when": 1797916595428,
+      "tag": "0015_assistants_allowed",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797917164625,
+      "tag": "0016_revealed_told",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
       "when": 1797930000000,
-      "tag": "0018_source_ref_world",
+      "tag": "0017_source_ref_world",
       "breakpoints": true
     }
   ]
