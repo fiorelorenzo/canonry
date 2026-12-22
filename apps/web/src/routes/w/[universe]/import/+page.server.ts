@@ -36,6 +36,7 @@ import {
 	type DetectedNotice,
 	type Locale
 } from '#lib/i18n/index.ts';
+import { MAX_IMPORT_UPLOAD_BYTES, MAX_IMPORT_UPLOAD_MB } from '#lib/upload-limits.ts';
 import { db } from '#lib/server/db.ts';
 import {
 	admitAndCreateImportJob,
@@ -178,6 +179,9 @@ export const actions: Actions = {
 		const file = data.get('file');
 		if (!(file instanceof File) || file.size === 0) {
 			return fail(400, { stage: 'upload' as const, error: t.chooseFile });
+		}
+		if (file.size > MAX_IMPORT_UPLOAD_BYTES) {
+			return fail(413, { stage: 'upload' as const, error: t.tooLarge(MAX_IMPORT_UPLOAD_MB) });
 		}
 
 		const bytes = new Uint8Array(await file.arrayBuffer());

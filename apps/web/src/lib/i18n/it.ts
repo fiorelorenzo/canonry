@@ -897,7 +897,8 @@ export const it: Messages = {
 				uploading: 'Caricamento in corso\u2026',
 				uploadedBadge: 'Caricata',
 				noFile: 'Scegli un file da caricare.',
-				tooLarge: (maxMegabytes) => `L\u2019immagine supera il limite di ${maxMegabytes}MB.`,
+				tooLarge: (maxMegabytes) => `L\u2019immagine supera il limite di ${maxMegabytes} MB.`,
+				limit: (maxMegabytes) => `PNG, JPEG o WebP, fino a ${maxMegabytes} MB.`,
 				unsupportedType: 'Puoi caricare solo immagini PNG, JPEG o WEBP.',
 				typeMismatch: 'Il tipo dichiarato del file non corrisponde al suo contenuto.',
 				genericUploadFailedWithStatus: (status) => `Caricamento non riuscito (${status})`,
@@ -1631,6 +1632,8 @@ export const it: Messages = {
 				noUniverseGiven: "Nessun universo indicato per l'import.",
 				universeNotFound: (slug) => `Nessun universo di nome "${slug}".`,
 				chooseFile: 'Scegli un file da caricare.',
+				tooLarge: (maxMegabytes) =>
+					`Il file supera il limite di ${maxMegabytes} MB per un’importazione. Dividi l’esportazione o lascia fuori gli allegati più pesanti.`,
 				unreadableFile: (fileName, message) => `Impossibile leggere "${fileName}": ${message}`,
 				lostUpload: 'Il caricamento si è perso — riprova.',
 				needsLiveModel: (playbookLabel) =>
@@ -1655,6 +1658,7 @@ export const it: Messages = {
 					insufficientCredits: 'Import rifiutato: crediti insufficienti per il costo stimato.'
 				}
 			},
+			sizeLimit: (maxMegabytes) => `Fino a ${maxMegabytes} MB.`,
 			dropzone: {
 				heading: 'Trascina qui la tua esportazione',
 				hint: 'oppure fai clic per sfogliare i file',
@@ -3166,6 +3170,7 @@ export const it: Messages = {
 			"Non c'è nulla a questo indirizzo. Potrebbe essere stato spostato, oppure il link è sbagliato.",
 		serverErrorHeading: 'Qualcosa è andato storto',
 		serverErrorBody: 'La pagina non si è caricata. Riprova, oppure torna dove funzionava.',
+		requestTooLarge: 'Questa richiesta è troppo grande.',
 		worldHomeAction: 'Vai alla home del mondo',
 		entriesAction: 'Sfoglia le voci',
 		allUniversesAction: 'Vai ai tuoi universi',

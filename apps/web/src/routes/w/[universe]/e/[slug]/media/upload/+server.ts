@@ -9,7 +9,7 @@
  * `packages/import/src/archive.ts` already takes toward an uploaded file: a mime
  * allowlist, a byte ceiling, and the real bytes sniffed for a magic number rather than
  * the declared content type or the filename trusted. A refused upload stores nothing,
- * neither a file nor a row. `MAX_UPLOAD_BYTES` mirrors
+ * neither a file nor a row. `MAX_IMAGE_UPLOAD_BYTES` mirrors
  * `packages/import/src/media-store.ts`'s `DEFAULT_MEDIA_STORE_LIMITS.maxBytes` (25MB) by
  * value rather than by import - that module is internal to `@canonry/import` and not part
  * of its public `index.ts` surface.
@@ -18,10 +18,9 @@ import { error } from '@sveltejs/kit';
 import { createMediaAsset } from '@canonry/db';
 import { messages } from '#lib/i18n/index.ts';
 import { mediaStorage } from '#lib/server/media.ts';
+import { MAX_IMAGE_UPLOAD_BYTES, MAX_IMAGE_UPLOAD_MB } from '#lib/upload-limits.ts';
 import type { RequestHandler } from './$types';
 import { loadMediaContext, requireWriter } from '../_context.js';
-
-const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 
 type AllowedImageMimeType = 'image/png' | 'image/jpeg' | 'image/webp';
 
@@ -58,8 +57,8 @@ export const POST: RequestHandler = async ({ request, params, locals }) => {
 
 	// `File.size` is known from the multipart part's own length, no need to buffer the
 	// body first - a declared-oversize file is refused before a single byte is read.
-	if (file.size > MAX_UPLOAD_BYTES) {
-		error(413, t.entry.media.upload.tooLarge(Math.floor(MAX_UPLOAD_BYTES / (1024 * 1024))));
+	if (file.size > MAX_IMAGE_UPLOAD_BYTES) {
+		error(413, t.entry.media.upload.tooLarge(MAX_IMAGE_UPLOAD_MB));
 	}
 
 	const bytes = new Uint8Array(await file.arrayBuffer());

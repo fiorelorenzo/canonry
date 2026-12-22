@@ -42,6 +42,7 @@ import type { BetterAuthOptions } from 'better-auth';
  * refusing before the address is looked up is what keeps the enumeration hedge intact.
  */
 import { building } from '$app/env';
+import { holdBodyLimit } from '#lib/server/body-limit.ts';
 import { auth } from '#lib/server/auth.ts';
 import { requireProductionOrigin } from '#lib/server/require-origin.ts';
 import { startCanonSaveJobWorker } from '#lib/server/jobs/index.ts';
@@ -177,6 +178,11 @@ export const handle: Handle = async ({ event, resolve }) => {
 		building
 			? rewrite(event)
 			: svelteKitHandler({ auth: auth(), event, building, resolve: rewrite });
+
+	if (!building) {
+		const refusal = await holdBodyLimit(event);
+		if (refusal) return refusal;
+	}
 
 	if (!building && mailSendingPaths().has(event.url.pathname)) {
 		return guardMailSendingRequest({ configured: isMailTransportConfigured(env), serve });

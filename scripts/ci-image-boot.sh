@@ -158,6 +158,41 @@ if [ "$fail" -ne 0 ]; then
 	exit 1
 fi
 
+# LOR-1702: the image raises adapter-node's one body limit for uploads, and hooks.server.ts
+# holds every other route to 512 KB. Only the built image shows both at once.
+echo "checking request body limits"
+base="http://127.0.0.1:$WEB_PORT"
+head -c $((600 * 1024)) /dev/zero >/tmp/ci-image-boot-large
+
+# expect_status <status> <what> <curl arguments...>
+expect_status() {
+	local want="$1" what="$2" got
+	shift 2
+	got=$(curl -s -o /tmp/ci-image-boot-body.html -w '%{http_code}' -H "Origin: $base" "$@")
+	printf '%-62s %s\n' "$what" "$got"
+	if [ "$got" != "$want" ]; then
+		echo "::error::$what answered $got, expected $want"
+		head -c 400 /tmp/ci-image-boot-body.html
+		exit 1
+	fi
+}
+
+large=(-F 'file=@/tmp/ci-image-boot-large')
+upload="$base/onboarding/import?universe=no-such-world&/upload"
+expect_status 413 "signed out, 600 KB to an ordinary route" "${large[@]}" "$base/auth/sign-in"
+expect_status 413 "signed out, 600 KB with no Content-Length" \
+	-H 'Transfer-Encoding: chunked' "${large[@]}" "$base/auth/sign-in"
+expect_status 413 "signed out, 600 KB to an upload route" "${large[@]}" "$upload"
+
+expect_status 200 "signing up" -c /tmp/ci-image-boot-cookies -H 'content-type: application/json' \
+	-d '{"name":"CI","email":"ci@canonry.invalid","password":"ci-boot-check-password"}' \
+	"$base/api/auth/sign-up/email"
+signed_in=(-b /tmp/ci-image-boot-cookies)
+expect_status 413 "signed in, 600 KB to an ordinary route" \
+	"${signed_in[@]}" "${large[@]}" "$base/settings/account"
+# The action reads the form before it looks the world up, so a 404 means all 600 KB arrived.
+expect_status 404 "signed in, 600 KB to an upload route" "${signed_in[@]}" "${large[@]}" "$upload"
+
 # A route can answer 500 from a caught error, and it can also log an uncaught rejection while
 # answering 200 from a fallback. Both matter, so the log is checked separately from the status
 # codes above.

@@ -879,7 +879,8 @@ export const en: Messages = {
 				uploading: 'Uploading\u2026',
 				uploadedBadge: 'Uploaded',
 				noFile: 'Choose a file to upload.',
-				tooLarge: (maxMegabytes) => `Image is larger than the ${maxMegabytes}MB limit.`,
+				tooLarge: (maxMegabytes) => `Image is larger than the ${maxMegabytes} MB limit.`,
+				limit: (maxMegabytes) => `PNG, JPEG or WebP, up to ${maxMegabytes} MB.`,
 				unsupportedType: 'Only PNG, JPEG or WEBP images can be uploaded.',
 				typeMismatch: 'The file\u2019s declared type does not match its contents.',
 				genericUploadFailedWithStatus: (status) => `Upload failed (${status})`,
@@ -1573,6 +1574,8 @@ export const en: Messages = {
 				noUniverseGiven: 'No universe given to import into.',
 				universeNotFound: (slug) => `No universe called "${slug}".`,
 				chooseFile: 'Choose a file to upload.',
+				tooLarge: (maxMegabytes) =>
+					`This file is over the ${maxMegabytes} MB limit for an import. Split the export, or leave the largest attachments out.`,
 				unreadableFile: (fileName, message) => `Could not read "${fileName}": ${message}`,
 				lostUpload: 'Lost track of the upload — try again.',
 				needsLiveModel: (playbookLabel) =>
@@ -1597,6 +1600,7 @@ export const en: Messages = {
 					insufficientCredits: 'This import was refused: not enough credits for the estimated cost.'
 				}
 			},
+			sizeLimit: (maxMegabytes) => `Up to ${maxMegabytes} MB.`,
 			dropzone: {
 				heading: 'Drop your export here',
 				hint: 'or click to browse your files',
@@ -3085,6 +3089,7 @@ export const en: Messages = {
 		notFoundBody: "There's nothing at this address. It may have moved, or the link was mistyped.",
 		serverErrorHeading: 'Something went wrong',
 		serverErrorBody: "The page didn't load. Try again, or head back to somewhere that works.",
+		requestTooLarge: 'This request is too large.',
 		worldHomeAction: 'Go to world home',
 		entriesAction: 'Browse entries',
 		allUniversesAction: 'Go to your universes',

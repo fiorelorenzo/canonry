@@ -28,6 +28,7 @@
 	import { Page } from '#lib/components/ui/page/index.ts';
 	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
 	import PlaybookSelect from '#lib/components/onboarding/PlaybookSelect.svelte';
+	import { MAX_IMPORT_UPLOAD_BYTES, MAX_IMPORT_UPLOAD_MB } from '#lib/upload-limits.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -45,6 +46,8 @@
 	// one is ever rendered at a time.
 	let submitting = $state(false);
 	let dragging = $state(false);
+	// Checked before anything is sent, so nobody waits for an upload that will be refused.
+	let tooLarge = $state(false);
 	let uploadFormEl: HTMLFormElement | undefined = $state();
 	let fileInputEl: HTMLInputElement | undefined = $state();
 
@@ -92,7 +95,9 @@
 	description={t.upload.description}
 >
 	<div class="flex flex-col gap-8 px-6 py-8">
-		{#if form && 'error' in form && form.error}
+		{#if tooLarge}
+			<Notice tone="danger">{t.upload.errors.tooLarge(MAX_IMPORT_UPLOAD_MB)}</Notice>
+		{:else if form && 'error' in form && form.error}
 			<Notice tone="danger">{form.error}</Notice>
 		{/if}
 
@@ -109,7 +114,10 @@
 						enctype="multipart/form-data"
 						bind:this={uploadFormEl}
 						class="flex flex-col gap-3"
-						use:enhance={() => {
+						use:enhance={({ formData, cancel }) => {
+							const file = formData.get('file');
+							tooLarge = file instanceof File && file.size > MAX_IMPORT_UPLOAD_BYTES;
+							if (tooLarge) return cancel();
 							submitting = true;
 							return async ({ update }) => {
 								await update();
@@ -130,6 +138,7 @@
 							<span class="text-title font-medium text-ink">{t.upload.dropzone.heading}</span>
 							<span class="text-body text-ink-2">{t.upload.dropzone.hint}</span>
 							<span class="max-w-md text-meta text-ink-2">{t.upload.dropzone.formats}</span>
+							<span class="text-meta text-ink-2">{t.upload.sizeLimit(MAX_IMPORT_UPLOAD_MB)}</span>
 						</label>
 
 						<Label class="sr-only" for="import-file">{t.existing.fileInputLabel}</Label>

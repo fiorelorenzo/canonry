@@ -13,6 +13,7 @@
 	import { Label } from '#lib/components/ui/label/index.ts';
 	import { Page } from '#lib/components/ui/page/index.ts';
 	import PlaybookSelect from '#lib/components/onboarding/PlaybookSelect.svelte';
+	import { MAX_IMPORT_UPLOAD_BYTES, MAX_IMPORT_UPLOAD_MB } from '#lib/upload-limits.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -28,6 +29,7 @@
 	// Only one of the three stage forms below is ever rendered at once, so one flag
 	// covers all three.
 	let submitting = $state(false);
+	let tooLarge = $state(false);
 </script>
 
 <svelte:head>
@@ -36,7 +38,9 @@
 
 <Page width="working" eyebrow={data.universe.name} title={t.heading}>
 	<div class="flex flex-col gap-6 px-8 py-16">
-		{#if form && 'error' in form && form.error}
+		{#if tooLarge}
+			<Notice tone="danger">{t.errors.tooLarge(MAX_IMPORT_UPLOAD_MB)}</Notice>
+		{:else if form && 'error' in form && form.error}
 			<Notice tone="danger">{form.error}</Notice>
 		{/if}
 
@@ -55,7 +59,11 @@
 				action="?universe={data.universe.slug}&/upload"
 				enctype="multipart/form-data"
 				class="flex flex-col gap-3"
-				use:enhance={() => {
+				use:enhance={({ formData, cancel }) => {
+					// Checked before anything is sent, so nobody waits for a refused upload.
+					const file = formData.get('file');
+					tooLarge = file instanceof File && file.size > MAX_IMPORT_UPLOAD_BYTES;
+					if (tooLarge) return cancel();
 					submitting = true;
 					return async ({ update }) => {
 						await update();
@@ -74,6 +82,7 @@
 						required
 						class="mx-auto block text-body text-ink-2"
 					/>
+					<p class="mt-3 text-meta text-ink-2">{t.sizeLimit(MAX_IMPORT_UPLOAD_MB)}</p>
 				</div>
 				<Button type="submit" class="self-start" busy={submitting} busyLabel={t.uploading}>
 					{t.uploadButton}

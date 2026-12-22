@@ -78,6 +78,7 @@
 	import { resolve } from '$app/paths';
 	import { refreshAll } from '$app/navigation';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { MAX_IMAGE_UPLOAD_BYTES, MAX_IMAGE_UPLOAD_MB } from '#lib/upload-limits.ts';
 	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Textarea } from '#lib/components/ui/textarea/index.ts';
@@ -316,14 +317,21 @@
 		const chosen = uploadInput?.files?.[0];
 		if (!chosen) return;
 		error = null;
+		if (chosen.size > MAX_IMAGE_UPLOAD_BYTES) {
+			error = t.entry.media.upload.tooLarge(MAX_IMAGE_UPLOAD_MB);
+			if (uploadInput) uploadInput.value = '';
+			return;
+		}
 		uploading = true;
 		try {
 			const body = new FormData();
 			body.set('file', chosen);
 			const res = await fetch(`${base}/upload`, { method: 'POST', body });
 			if (!res.ok) {
-				const text = await res.text();
-				throw new Error(text || t.entry.media.upload.genericUploadFailedWithStatus(res.status));
+				const refused = (await res.json().catch(() => null)) as { message?: string } | null;
+				throw new Error(
+					refused?.message ?? t.entry.media.upload.genericUploadFailedWithStatus(res.status)
+				);
 			}
 			const asset = (await res.json()) as { id: string };
 			await refreshAll();
@@ -745,6 +753,7 @@
 						class="hidden"
 						onchange={handleUpload}
 					/>
+					<p class="mb-2 text-meta text-muted">{t.entry.media.upload.limit(MAX_IMAGE_UPLOAD_MB)}</p>
 					<div class="flex flex-wrap gap-2">
 						<Button
 							type="button"
