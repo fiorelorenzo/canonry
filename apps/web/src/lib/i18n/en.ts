@@ -1173,6 +1173,13 @@ export const en: Messages = {
 			saveFor: (credits) => `Save \u00b7 up to ${credits} ${credits === 1 ? 'credit' : 'credits'}`,
 			saving: 'Saving…',
 			bodyAriaLabel: 'Entry body, markdown',
+			names: {
+				linkAsYouType: 'Link names as you type',
+				linked: (name) => `Linked ${name}. Undo takes the link back.`,
+				sample: 'Name',
+				unknown: 'No entry goes by it yet.',
+				ambiguous: 'Two entries go by it: pick one with [[.'
+			},
 			view: {
 				ariaLabel: 'Editor view',
 				write: 'Write',

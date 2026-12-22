@@ -111,10 +111,13 @@ md.renderer.rules.mention = (tokens: Token[], idx: number, _options, env) => {
 		// this attribute is the only thing any script reads.
 		return `<a href="${href}" class="mention line-name" data-entry-slug="${slug}">${label}</a>`;
 	}
-	// B2: unresolved stays visibly unresolved, so nobody reads a missing entity as if it were
-	// confirmed canon. Where the GM reads it leads to writing that entry (LOR-1597), and where
-	// the GM is writing it is plain text. On the public surface it is never a link: a target excluded from `targets` - gm_only - resolves exactly
-	// the same way, with no differential signal that it exists (#159, guardrail 6).
+	// A player gets the words alone. A target left out of `targets` (GM-only, or not discovered)
+	// resolves here exactly like a name nobody has written up, and a mark would say there may be
+	// an entry behind it (#159, guardrail 6).
+	if (mentionEnv.surface === 'public') return label;
+	// B2: for the GM, unresolved stays visibly unresolved, so nobody reads a missing entity as if
+	// it were confirmed canon. Where the GM reads it leads to writing that entry (LOR-1597), and
+	// where the GM is writing it is plain text.
 	const title = `title="${messages(mentionEnv.locale ?? 'en').entry.prose.noEntryNamed(label)}"`;
 	if (mentionEnv.surface !== 'gm') {
 		return `<span class="mention mention-unresolved" ${title}>${label}</span>`;

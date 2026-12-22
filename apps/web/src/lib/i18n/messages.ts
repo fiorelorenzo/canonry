@@ -1353,6 +1353,13 @@ export interface Messages {
 			saveFor: (credits: number) => string;
 			saving: string;
 			bodyAriaLabel: string;
+			names: {
+				linkAsYouType: string;
+				linked: (name: string) => string;
+				sample: string;
+				unknown: string;
+				ambiguous: string;
+			};
 			/** Round twelve, Q4: the write/preview switch over the editor box, plus what
 			 * the preview side of it is called and what it says with nothing written. */
 			view: {
