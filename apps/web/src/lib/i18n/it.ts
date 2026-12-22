@@ -2057,20 +2057,34 @@ export const it: Messages = {
 				},
 				pulseAxisStart: (weeks) => `${weeks} settimane fa`,
 				pulseAxisEnd: 'ultimi sette giorni',
-				continueHeading: 'Riprendi',
-				continueEmpty: 'Ancora nessun cambiamento.',
-				waitingHeading: 'In attesa di te',
-				waitingEmpty: 'Non c\u2019è niente in attesa.',
-				reviewLink: 'rivedi',
-				reviewAll: (pending) => `Rivedi tutto: ${pending}`,
-				activityHeading: 'Attività recente',
+				waitingCount: (pending) =>
+					pending === 1 ? '1 cosa aspetta te' : `${pending} cose aspettano te`,
+				waitingFromEntry: (pending, entryName) => `${pending} da ${entryName}`,
+				waitingFromImport: (pending) => `${pending} da un\u2019importazione`,
+				waitingFromOther: (pending) => `${pending} da altrove`,
+				decide: 'Decidi',
+				nothingWaiting: 'Non c\u2019è niente in attesa.',
+				changedHeading: 'Cambiato di recente',
 				activityEmpty: 'Qui non è ancora successo niente.',
 				activityRevision: (entityName) => `Riscrittura di ${entityName}`,
 				activityRelation: (fromName, label, toName) => `${fromName} ${label} ${toName}`,
 				activityWork: (workName, nodeTitle) => `${nodeTitle} \u00b7 ${workName}`,
 				authorAi: 'accettato dal Loremaster',
 				readFromText: 'letta dal testo',
-				browseEntries: 'Sfoglia tutte le voci'
+				allEntries: 'Tutte le voci',
+				recentHeading: 'Voci recenti',
+				tableHeading: 'Al tavolo adesso',
+				tableRunning: 'Il tavolo è aperto',
+				tablePlace: (placeName) => `I giocatori sono a ${placeName}`,
+				backToTable: 'Torna al tavolo',
+				nextSessionHeading: 'Prossima sessione',
+				sessionNumber: (ordinal) => `Sessione ${ordinal}`,
+				openSession: 'Apri la sessione',
+				openTable: 'Apri il tavolo',
+				emptyHeading: 'Qui non c\u2019è ancora nessuna voce.',
+				writeFirst: 'Scrivi la prima voce',
+				write: 'Scrivi una voce',
+				bringIn: 'Porta dentro'
 			},
 			entries: {
 				headTitle: (universeName) => `Voci: ${universeName}`,
@@ -2179,12 +2193,6 @@ export const it: Messages = {
 			searchResultCount: (query, count) => {
 				const verb = count === 1 ? '1 voce corrisponde' : `${count} voci corrispondono`;
 				return `${verb} a "${query}".`;
-			},
-			changedAt: (when) => `cambiata ${when}`,
-			continueOverflowHint: (count) => {
-				const form = pluralRules('it').select(count);
-				const noun = form === 'one' ? 'voce' : 'voci';
-				return `${count} ${noun} qui, scorri per vedere il resto`;
 			},
 			emptyColdMessage: 'Ancora niente qui. Comincia con la prima voce.',
 			emptyFilteredMessage: 'Nessuna voce corrisponde a questo filtro.',

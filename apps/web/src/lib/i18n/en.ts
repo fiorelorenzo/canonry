@@ -1991,20 +1991,34 @@ export const en: Messages = {
 				},
 				pulseAxisStart: (weeks) => `${weeks} weeks ago`,
 				pulseAxisEnd: 'last seven days',
-				continueHeading: 'Continue',
-				continueEmpty: 'Nothing changed yet.',
-				waitingHeading: 'Waiting for you',
-				waitingEmpty: 'Nothing is waiting for you.',
-				reviewLink: 'review',
-				reviewAll: (pending) => `Review all ${pending}`,
-				activityHeading: 'Recent activity',
+				waitingCount: (pending) =>
+					pending === 1 ? '1 thing is waiting for you' : `${pending} things are waiting for you`,
+				waitingFromEntry: (pending, entryName) => `${pending} from ${entryName}`,
+				waitingFromImport: (pending) => `${pending} from an import`,
+				waitingFromOther: (pending) => `${pending} from elsewhere`,
+				decide: 'Decide',
+				nothingWaiting: 'Nothing is waiting for you.',
+				changedHeading: 'Changed recently',
 				activityEmpty: 'Nothing has happened here yet.',
 				activityRevision: (entityName) => `${entityName} was rewritten`,
 				activityRelation: (fromName, label, toName) => `${fromName} ${label} ${toName}`,
 				activityWork: (workName, nodeTitle) => `${nodeTitle} \u00b7 ${workName}`,
 				authorAi: 'accepted from the Loremaster',
 				readFromText: 'read from the text',
-				browseEntries: 'Browse every entry'
+				allEntries: 'All entries',
+				recentHeading: 'Recent entries',
+				tableHeading: 'At the table now',
+				tableRunning: 'The table is open',
+				tablePlace: (placeName) => `The players are at ${placeName}`,
+				backToTable: 'Back to the table',
+				nextSessionHeading: 'Next session',
+				sessionNumber: (ordinal) => `Session ${ordinal}`,
+				openSession: 'Open the session',
+				openTable: 'Open the table',
+				emptyHeading: 'This world has no entries yet.',
+				writeFirst: 'Write the first entry',
+				write: 'Write an entry',
+				bringIn: 'Bring in'
 			},
 			entries: {
 				headTitle: (universeName) => `Entries: ${universeName}`,
@@ -2113,12 +2127,6 @@ export const en: Messages = {
 			searchResultCount: (query, count) => {
 				const entries = count === 1 ? '1 entry matches' : `${count} entries match`;
 				return `${entries} "${query}".`;
-			},
-			changedAt: (when) => `changed ${when}`,
-			continueOverflowHint: (count) => {
-				const form = pluralRules('en').select(count);
-				const noun = form === 'one' ? 'entry' : 'entries';
-				return `${count} ${noun} here, swipe to see the rest`;
 			},
 			emptyColdMessage: 'Nothing here yet. Start with your first entry.',
 			emptyFilteredMessage: 'No entries match this filter.',

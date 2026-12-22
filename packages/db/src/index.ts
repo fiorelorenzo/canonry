@@ -22,6 +22,7 @@ export {
 	sessionOrdinalOf,
 	runningTableSession,
 	latestRevealedSession,
+	nextSessionAfterPlayed,
 	setSessionOrdinal,
 	existingSessionOrdinals,
 	SessionNotFoundError,

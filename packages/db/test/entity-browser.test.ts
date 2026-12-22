@@ -7,10 +7,12 @@ import { and, eq, isNull } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
 	closeDb,
+	declareSessionContext,
 	entityBrowserCounts,
 	entityBrowserPage,
 	entityByNameOrAlias,
 	entityNeighbours,
+	nextSessionAfterPlayed,
 	pendingReadingDraftNamed,
 	relationsFor,
 	revealEntityLive,
@@ -467,5 +469,22 @@ describe('entityBrowserPage', () => {
 			quote: 'Tide Market is on the pier.'
 		});
 		expect(await pendingReadingDraftNamed(db, u.id, 'Old Pier')).toBeNull();
+	});
+
+	it('names a next session only after one the table has used', async () => {
+		const u = await insertHomebrewUniverse(db);
+		const session = (name: string) =>
+			insertEntity(u.id, name, { kindId: SHIPPED_ENTITY_KIND_ID.session });
+		const [one, two] = [await session('One'), await session('Two'), await session('Three')];
+		// Three sessions written down and none played: the list does not say which is next.
+		expect(await nextSessionAfterPlayed(db, u.id)).toBeNull();
+		await declareSessionContext(db, { universeId: u.id, sessionEntityId: one!.id });
+		expect((await nextSessionAfterPlayed(db, u.id))?.name).toBe('Two');
+		await revealEntityLive(db, {
+			universeId: u.id,
+			entityId: two!.id,
+			sessionEntityId: two!.id
+		});
+		expect((await nextSessionAfterPlayed(db, u.id))?.name).toBe('Three');
 	});
 });

@@ -2259,6 +2259,8 @@ export interface Messages {
 			derivedNoticeBefore: string;
 			derivedNoticeAfter: string;
 			newEntryAction: string;
+			/** `/w/[universe]` (LOR-1596): what waits for the GM, what changed, the next
+			 * session and the recent entries. */
 			home: {
 				/** #348: the masthead's own line. The three figures that used to sit here
 				 * (entries, waiting review, credits spent) were a third copy of the
@@ -2281,17 +2283,17 @@ export interface Messages {
 				 * rather than inventing a second one. */
 				pulseAxisStart: (weeks: number) => string;
 				pulseAxisEnd: string;
-				continueHeading: string;
-				continueEmpty: string;
-				waitingHeading: string;
+				/** How many proposals wait, the same number the rail shows. */
+				waitingCount: (pending: number) => string;
+				/** The parts of that number, by where the proposals came from. */
+				waitingFromEntry: (pending: number, entryName: string) => string;
+				waitingFromImport: (pending: number) => string;
+				waitingFromOther: (pending: number) => string;
+				decide: string;
 				/** Guardrail 7's wording discipline applies to a settled day too: it says
 				 * nothing is waiting, never that the world is consistent. */
-				waitingEmpty: string;
-				/** C2 = A: the row is a pointer into the existing inbox, so the link says
-				 * where it goes and the home never accepts or rejects anything itself. */
-				reviewLink: string;
-				reviewAll: (pending: number) => string;
-				activityHeading: string;
+				nothingWaiting: string;
+				changedHeading: string;
 				activityEmpty: string;
 				activityRevision: (entityName: string) => string;
 				activityRelation: (fromName: string, label: string, toName: string) => string;
@@ -2301,7 +2303,20 @@ export interface Messages {
 				authorAi: string;
 				/** LOR-1299: beside a relation in the feed that was read from an entry's text. */
 				readFromText: string;
-				browseEntries: string;
+				allEntries: string;
+				recentHeading: string;
+				tableHeading: string;
+				tableRunning: string;
+				tablePlace: (placeName: string) => string;
+				backToTable: string;
+				nextSessionHeading: string;
+				sessionNumber: (ordinal: number) => string;
+				openSession: string;
+				openTable: string;
+				emptyHeading: string;
+				writeFirst: string;
+				write: string;
+				bringIn: string;
 			};
 			entries: {
 				headTitle: (universeName: string) => string;
@@ -2401,12 +2416,6 @@ export interface Messages {
 			 * than leaving the filter counts (deliberately unfiltered by search) as the only
 			 * numbers on screen. */
 			searchResultCount: (query: string, count: number) => string;
-			changedAt: (when: string) => string;
-			/** #486: at narrow widths `ContinueRow` shows two of six cards with nothing
-			 * saying the other four exist. This states the total and that there is more
-			 * to reach by scrolling, shown only below the `sm` breakpoint where the row
-			 * cannot fit more than a couple of cards at once. */
-			continueOverflowHint: (count: number) => string;
 			emptyColdMessage: string;
 			emptyFilteredMessage: string;
 			/** The filtered empty state's search-specific wording: names the query, so an
