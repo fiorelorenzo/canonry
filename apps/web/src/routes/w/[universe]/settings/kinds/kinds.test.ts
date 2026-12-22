@@ -19,8 +19,8 @@ import {
 import { entity, universe, user } from '@canonry/db/schema';
 import { isActionFailure, isRedirect } from '@sveltejs/kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { load as entriesLoad } from '../entries/+page.server.js';
-import { actions as newEntryActions } from '../entries/new/+page.server.js';
+import { load as entriesLoad } from '../../entries/+page.server.js';
+import { actions as newEntryActions } from '../../entries/new/+page.server.js';
 import { KindCatalogue, toKindViews } from '#lib/kinds.ts';
 import { actions as kindActions, load as kindsLoad } from './+page.server.js';
 

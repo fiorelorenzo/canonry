@@ -185,7 +185,7 @@ export interface Messages {
 			accountNavAriaLabel: string;
 			accountNav: {
 				universes: string;
-				settings: string;
+				account: string;
 				docs: string;
 			};
 			/** Issue #379, decision R4 (DECISIONS.md "Round thirteen"): the quiet row
@@ -357,8 +357,16 @@ export interface Messages {
 	};
 
 	settings: {
-		/** Issue #143 (I6 = B): the two-pane settings page's own sub-nav. */
+		/** The list of sections of a settings page, the world's or the account's (RD13). */
 		subNavAriaLabel: string;
+		heading: string;
+		subtitle: (email: string) => string;
+		sections: {
+			profile: string;
+			delete: string;
+			docs: string;
+			privacy: string;
+		};
 
 		appearance: {
 			title: string;
@@ -657,7 +665,16 @@ export interface Messages {
 			expiredTitle: string;
 			nothingTitle: string;
 			problems: { expired: string; notMcp: string; noScopes: string };
-			errors: { noUniverse: string; noScope: string; scopeNotAsked: string; notYours: string };
+			errors: {
+				noUniverse: string;
+				noScope: string;
+				scopeNotAsked: string;
+				notYours: string;
+				assistantsOff: string;
+			};
+			/** Beside a world whose assistants switch is off, which cannot be ticked. */
+			assistantsOff: string;
+			disconnectNote: string;
 		};
 		languageSwitcher: { label: string };
 		footer: { whatCanonryIs: string; docs: string; privacy: string };
@@ -2711,23 +2728,111 @@ export interface Messages {
 			};
 		};
 		settings: {
-			headTitle: (universeName: string) => string;
+			headTitle: (section: string, universeName: string) => string;
 			heading: string;
-			introBefore: (universeName: string) => string;
-			introAnd: string;
-			introAfter: string;
-			appearanceLink: string;
-			exportLink: string;
-			/** Issue #406 (S1, DECISIONS.md "Round fourteen"): originally the two-pane
-			 * page's own rail - the three group names below, in fixed order (Images,
-			 * then the Loremaster, then Canon). Issue #794 (DECISIONS.md "Round
-			 * twenty-one") dropped the rail; `groups` still names the three sections,
-			 * now plain `h2` headings on one scrolling page. */
-			groups: {
-				images: string;
+			subtitle: (universeName: string) => string;
+			sections: {
+				general: string;
 				loremaster: string;
-				canon: string;
+				assistants: string;
+				media: string;
+				export: string;
+				delete: string;
 			};
+			/** LOR-1250: the world's connected assistants. */
+			assistants: {
+				description: string;
+				writingStopped: string;
+				resumeWriting: string;
+				switchLabel: (universeName: string) => string;
+				on: string;
+				off: string;
+				turnOn: string;
+				turnOff: string;
+				ownerOnly: string;
+				addressLabel: string;
+				addressHint: string;
+				copy: string;
+				copied: string;
+				connectedHeading: string;
+				refusedWhileOff: string;
+				none: string;
+				noneWhileOff: string;
+				connectedBy: (person: string) => string;
+				connectedOn: (date: string) => string;
+				lastCall: (date: string) => string;
+				noCall: string;
+				scopes: Record<'canon:read' | 'canon:propose' | 'session:submit', string>;
+				revoke: string;
+				revokeNamed: (client: string) => string;
+				revokeConfirm: (client: string, universeName: string) => string;
+				revokeYes: (client: string) => string;
+				keep: string;
+				records: (calls: number, proposals: number) => string;
+				canHeading: string;
+				can: readonly string[];
+				cannotHeading: string;
+				cannot: readonly string[];
+			};
+			general: {
+				assistantsStopped: string;
+				manageAssistants: string;
+				worldLabel: string;
+				rename: string;
+				renaming: string;
+				renamed: string;
+				nameRequired: string;
+				ownerOnly: string;
+				address: (path: string) => string;
+				contents: (entries: number, media: number) => string;
+				typeLabel: string;
+				homebrew: string;
+				homebrewHint: string;
+				derived: (base: string | null) => string;
+				derivedHint: string;
+				entryLanguageLabel: string;
+				entryLanguage: string;
+				entryLanguageHint: string;
+				translatedLink: string;
+				interfaceLabel: string;
+				interfaceHint: string;
+				changeLanguage: string;
+				themeLabel: string;
+				themeValue: string;
+				openAppearance: string;
+				noVoice: string;
+				chooseVoice: string;
+				noStyle: string;
+				chooseStyle: string;
+			};
+			sounds: {
+				heading: string;
+				text: string;
+				openTable: string;
+			};
+			export: {
+				allWorlds: string;
+				download: (universeName: string) => string;
+			};
+			deletion: {
+				intro: string;
+				goes: (universeName: string) => string;
+				entries: (count: number) => string;
+				proposals: (count: number) => string;
+				media: (count: number) => string;
+				conversations: (count: number) => string;
+				players: (path: string) => string;
+				imports: string;
+				copyFirst: string;
+				exportLink: string;
+				confirmLabel: (universeName: string) => string;
+				button: (universeName: string) => string;
+				deleting: string;
+				mismatch: (universeName: string) => string;
+				ownerOnly: string;
+				derived: (names: string) => string;
+			};
+			viewerForbiddenError: string;
 			/** The small mark a group's own `h2` carries while `universeSetupItems()`
 			 * still has the one item that group owns unset - the rail row's own mark
 			 * before issue #794, moved onto the heading it used to point at. */
@@ -2858,23 +2963,6 @@ export interface Messages {
 				sourceUrlRequiredError: string;
 				alreadySupersededError: string;
 				missingIdError: string;
-			};
-			/** Issue #795 moved the catalogue itself to `/w/[universe]/relations`
-			 * (`universe.relations` below); this is now only the Canon group's own card -
-			 * the count of a universe's own types and the button that links out to it. */
-			relations: {
-				cardHeading: string;
-				cardDescription: (universeName: string) => string;
-				cardCountOwn: (count: number) => string;
-				manageLink: string;
-			};
-			/** LOR-1230: the Canon group's card for the entity kind catalogue, beside the
-			 * relation one. */
-			kinds: {
-				cardHeading: string;
-				cardDescription: (universeName: string) => string;
-				cardCountOwn: (count: number) => string;
-				manageLink: string;
 			};
 		};
 		/** LOR-1230: the entity kind catalogue - every kind of entry a universe can file, the six

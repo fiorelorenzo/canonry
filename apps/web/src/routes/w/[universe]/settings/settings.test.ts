@@ -1,6 +1,6 @@
 /**
  * Issue #378, decision R3: the two new actions this page grew, run against the real
- * exported `actions.setImageStyle`/`actions.setNarrationStyle` (same technique as
+ * exported `media.setImageStyle`/`loremaster.setNarrationStyle` (same technique as
  * `admin/models/params-merge.test.ts` and `review/[proposal]/review.test.ts`) rather than
  * re-deriving what they do, so a route-wiring regression fails here even though
  * `upsertUniverseImageStyle` itself is unit tested directly in `packages/db/test/
@@ -8,10 +8,12 @@
  */
 import { randomUUID } from 'node:crypto';
 import { closeDb, createDb, eq, isNull, type Db } from '@canonry/db';
-import { imageStyle, universe, user } from '@canonry/db/schema';
+import { imageStyle, universe, universeMember, user } from '@canonry/db/schema';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { UniverseSetupItem } from '#lib/server/universe-setup.ts';
-import { actions, load } from './+page.server.js';
+import { load as layoutLoad } from '../+layout.server.js';
+import { actions as loremaster, load as loremasterLoad } from './loremaster/+page.server.js';
+import { actions as media, load as mediaLoad } from './media/+page.server.js';
 
 const DATABASE_URL =
 	process.env.TEST_DATABASE_URL ??
@@ -26,18 +28,15 @@ function unique(prefix: string): string {
 	return `${prefix}-${randomUUID().slice(0, 8)}`;
 }
 
-function postEvent(
-	universeSlug: string,
-	locals: App.Locals,
-	fields: Record<string, string>
-): Parameters<typeof actions.setImageStyle>[0] {
+/** Typed by the action it is handed to: each section has its own event type. */
+function postEvent<T>(universeSlug: string, locals: App.Locals, fields: Record<string, string>): T {
 	const formData = new FormData();
 	for (const [key, value] of Object.entries(fields)) formData.set(key, value);
 	return {
 		params: { universe: universeSlug },
 		locals,
 		request: new Request('http://localhost/w/x/settings', { method: 'POST', body: formData })
-	} as Parameters<typeof actions.setImageStyle>[0];
+	} as unknown as T;
 }
 
 describe('/w/[universe]/settings actions (issue #378, decision R3)', () => {
@@ -51,7 +50,7 @@ describe('/w/[universe]/settings actions (issue #378, decision R3)', () => {
 		await closeDb(db);
 	});
 
-	async function fixture() {
+	async function fixture(role: 'owner' | 'viewer' = 'owner') {
 		const owner = await db
 			.insert(user)
 			.values({
@@ -74,8 +73,26 @@ describe('/w/[universe]/settings actions (issue #378, decision R3)', () => {
 			.returning();
 		if (!world) throw new Error('universe insert returned no row');
 
+		let actingUser = ownerRow;
+		if (role === 'viewer') {
+			const viewer = await db
+				.insert(user)
+				.values({
+					id: unique('settings-viewer'),
+					name: 'Settings Viewer',
+					email: `${unique('v')}@canonry.invalid`
+				})
+				.returning();
+			const viewerRow = viewer[0];
+			if (!viewerRow) throw new Error('user insert returned no row');
+			await db
+				.insert(universeMember)
+				.values({ universeId: world.id, userId: viewerRow.id, role: 'viewer' });
+			actingUser = viewerRow;
+		}
+
 		const locals = {
-			user: { id: ownerRow.id, name: ownerRow.name, email: ownerRow.email },
+			user: { id: actingUser.id, name: actingUser.name, email: actingUser.email },
 			locale: 'en'
 		} as App.Locals;
 		return { world, locals };
@@ -84,7 +101,7 @@ describe('/w/[universe]/settings actions (issue #378, decision R3)', () => {
 	it('setImageStyle inserts one image_style row and points universe.image_style_id at it', async () => {
 		const { world, locals } = await fixture();
 
-		const result = await actions.setImageStyle(
+		const result = await media.setImageStyle(
 			postEvent(world.slug, locals, {
 				name: 'Woodcut',
 				promptModifier: 'monochrome woodcut, heavy crosshatching'
@@ -110,13 +127,13 @@ describe('/w/[universe]/settings actions (issue #378, decision R3)', () => {
 	it('a second save updates the same image_style row in place rather than accumulating a second one', async () => {
 		const { world, locals } = await fixture();
 
-		await actions.setImageStyle(
+		await media.setImageStyle(
 			postEvent(world.slug, locals, { name: 'Woodcut', promptModifier: 'monochrome woodcut' })
 		);
 		const [firstRow] = await db.select().from(universe).where(eq(universe.id, world.id));
 		const firstStyleId = firstRow?.imageStyleId;
 
-		await actions.setImageStyle(
+		await media.setImageStyle(
 			postEvent(world.slug, locals, {
 				name: 'Ink wash',
 				promptModifier: 'loose ink wash, visible brush strokes'
@@ -136,13 +153,23 @@ describe('/w/[universe]/settings actions (issue #378, decision R3)', () => {
 	it('setImageStyle rejects an empty name without writing anything', async () => {
 		const { world, locals } = await fixture();
 
-		const result = await actions.setImageStyle(
+		const result = await media.setImageStyle(
 			postEvent(world.slug, locals, { name: '  ', promptModifier: 'anything' })
 		);
 		expect(result).toMatchObject({ status: 400 });
 
 		const [row] = await db.select().from(universe).where(eq(universe.id, world.id));
 		expect(row?.imageStyleId).toBeNull();
+	});
+
+	it('a viewer cannot set the image style', async () => {
+		const { world, locals } = await fixture('viewer');
+
+		await expect(
+			media.setImageStyle(
+				postEvent(world.slug, locals, { name: 'Woodcut', promptModifier: 'monochrome woodcut' })
+			)
+		).rejects.toMatchObject({ status: 403 });
 	});
 
 	// Issue #407, decision S2.
@@ -155,7 +182,7 @@ describe('/w/[universe]/settings actions (issue #378, decision R3)', () => {
 			.limit(1);
 		if (!preset) throw new Error('no seeded preset to test against');
 
-		const result = await actions.selectImageStylePreset(
+		const result = await media.selectImageStylePreset(
 			postEvent(world.slug, locals, { presetId: preset.id })
 		);
 		expect(result).toMatchObject({ selectedPresetId: preset.id });
@@ -172,7 +199,7 @@ describe('/w/[universe]/settings actions (issue #378, decision R3)', () => {
 	it('selectImageStylePreset rejects an id that is not a real preset', async () => {
 		const { world, locals } = await fixture();
 
-		const result = await actions.selectImageStylePreset(
+		const result = await media.selectImageStylePreset(
 			postEvent(world.slug, locals, { presetId: randomUUID() })
 		);
 		expect(result).toMatchObject({ status: 400 });
@@ -181,9 +208,23 @@ describe('/w/[universe]/settings actions (issue #378, decision R3)', () => {
 		expect(row?.imageStyleId).toBeNull();
 	});
 
+	it('a viewer cannot pick a preset', async () => {
+		const { world, locals } = await fixture('viewer');
+		const [preset] = await db
+			.select({ id: imageStyle.id })
+			.from(imageStyle)
+			.where(isNull(imageStyle.universeId))
+			.limit(1);
+		if (!preset) throw new Error('no seeded preset to test against');
+
+		await expect(
+			media.selectImageStylePreset(postEvent(world.slug, locals, { presetId: preset.id }))
+		).rejects.toMatchObject({ status: 403 });
+	});
+
 	it('picking a preset does not disturb an existing custom style row, and saving custom afterward never edits the preset', async () => {
 		const { world, locals } = await fixture();
-		await actions.setImageStyle(
+		await media.setImageStyle(
 			postEvent(world.slug, locals, { name: 'My Style', promptModifier: 'my own look' })
 		);
 		const [customRow] = await db
@@ -203,7 +244,7 @@ describe('/w/[universe]/settings actions (issue #378, decision R3)', () => {
 			.limit(1);
 		if (!preset) throw new Error('no seeded preset to test against');
 
-		await actions.selectImageStylePreset(postEvent(world.slug, locals, { presetId: preset.id }));
+		await media.selectImageStylePreset(postEvent(world.slug, locals, { presetId: preset.id }));
 
 		// The universe now points at the preset, and the GM's own row survived untouched.
 		const [row] = await db.select().from(universe).where(eq(universe.id, world.id));
@@ -213,7 +254,7 @@ describe('/w/[universe]/settings actions (issue #378, decision R3)', () => {
 
 		// Saving the custom card again switches back to it, and the preset itself is
 		// still exactly what it was.
-		await actions.setImageStyle(
+		await media.setImageStyle(
 			postEvent(world.slug, locals, {
 				name: 'My Style Revised',
 				promptModifier: 'my own look, revised'
@@ -229,7 +270,7 @@ describe('/w/[universe]/settings actions (issue #378, decision R3)', () => {
 		const { world, locals } = await fixture();
 
 		const voice = 'Wry, understated, never more than a sentence at a time.';
-		const result = await actions.setNarrationStyle(
+		const result = await loremaster.setNarrationStyle(
 			postEvent(world.slug, locals, { name: 'Custom', promptClause: voice })
 		);
 		expect(result).toEqual({ narrationStyleName: 'Custom', narrationStylePromptClause: voice });
@@ -241,13 +282,23 @@ describe('/w/[universe]/settings actions (issue #378, decision R3)', () => {
 	it('setNarrationStyle rejects an empty prompt clause without writing anything', async () => {
 		const { world, locals } = await fixture();
 
-		const result = await actions.setNarrationStyle(
+		const result = await loremaster.setNarrationStyle(
 			postEvent(world.slug, locals, { name: 'Custom', promptClause: '  ' })
 		);
 		expect(result).toMatchObject({ status: 400 });
 
 		const [row] = await db.select().from(universe).where(eq(universe.id, world.id));
 		expect(row?.narrationStyleId).toBeNull();
+	});
+
+	it('a viewer cannot set the Loremaster voice', async () => {
+		const { world, locals } = await fixture('viewer');
+
+		await expect(
+			loremaster.setNarrationStyle(
+				postEvent(world.slug, locals, { name: 'Custom', promptClause: 'anything' })
+			)
+		).rejects.toMatchObject({ status: 403 });
 	});
 });
 
@@ -305,7 +356,9 @@ describe('/w/[universe]/settings load: setupItems (issue #379 R4, issue #406 S1)
 		slug: string,
 		locals: App.Locals
 	): Promise<{ setupItems: UniverseSetupItem[] }> {
-		const result = await load({ params: { universe: slug }, locals } as Parameters<typeof load>[0]);
+		const result = await layoutLoad({ params: { universe: slug }, locals } as Parameters<
+			typeof layoutLoad
+		>[0]);
 		return result as { setupItems: UniverseSetupItem[] };
 	}
 
@@ -321,10 +374,10 @@ describe('/w/[universe]/settings load: setupItems (issue #379 R4, issue #406 S1)
 	it('drops an item once its action saves it, in the same load a page after the redirect would run', async () => {
 		const { world, locals } = await fixture();
 
-		await actions.setImageStyle(
+		await media.setImageStyle(
 			postEvent(world.slug, locals, { name: 'Woodcut', promptModifier: 'monochrome woodcut' })
 		);
-		await actions.setNarrationStyle(
+		await loremaster.setNarrationStyle(
 			postEvent(world.slug, locals, { name: 'Custom', promptClause: 'Wry, understated.' })
 		);
 
@@ -383,7 +436,9 @@ describe('/w/[universe]/settings load: image style picker (issue #407, decision 
 		imageStyleName: string;
 		imageStyleModifier: string;
 	}> {
-		const result = await load({ params: { universe: slug }, locals } as Parameters<typeof load>[0]);
+		const result = await mediaLoad({ params: { universe: slug }, locals } as Parameters<
+			typeof mediaLoad
+		>[0]);
 		return result as {
 			imageStylePresets: Array<{ id: string; slug: string; name: string }>;
 			currentImageStyleId: string | null;
@@ -410,7 +465,7 @@ describe('/w/[universe]/settings load: image style picker (issue #407, decision 
 			.limit(1);
 		if (!preset) throw new Error('no seeded preset to test against');
 
-		await actions.selectImageStylePreset(postEvent(world.slug, locals, { presetId: preset.id }));
+		await media.selectImageStylePreset(postEvent(world.slug, locals, { presetId: preset.id }));
 
 		const data = await loadFor(world.slug, locals);
 		expect(data.currentImageStyleId).toBe(preset.id);
@@ -472,7 +527,9 @@ describe('/w/[universe]/settings load: narration style picker (issue #796)', () 
 	): Promise<{
 		narrationStylePresets: Array<{ slug: string; exampleSentence: string }>;
 	}> {
-		const result = await load({ params: { universe: slug }, locals } as Parameters<typeof load>[0]);
+		const result = await loremasterLoad({ params: { universe: slug }, locals } as Parameters<
+			typeof loremasterLoad
+		>[0]);
 		return result as {
 			narrationStylePresets: Array<{ slug: string; exampleSentence: string }>;
 		};

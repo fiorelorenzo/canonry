@@ -126,7 +126,8 @@ describe('the MCP authorization code flow with PKCE and a Client ID Metadata Doc
 				ownerUserId: userId,
 				name: 'Valdoria',
 				slug: `valdoria-${randomUUID()}`,
-				kind: 'homebrew'
+				kind: 'homebrew',
+				assistantsAllowed: true
 			})
 			.returning();
 		const [second] = await db
@@ -135,7 +136,8 @@ describe('the MCP authorization code flow with PKCE and a Client ID Metadata Doc
 				ownerUserId: userId,
 				name: 'Ashmark',
 				slug: `ashmark-${randomUUID()}`,
-				kind: 'homebrew'
+				kind: 'homebrew',
+				assistantsAllowed: true
 			})
 			.returning();
 		return { userId, cookie, first: first!, second: second! };

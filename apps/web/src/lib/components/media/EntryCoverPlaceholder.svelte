@@ -130,7 +130,7 @@
 	<!-- eslint-disable svelte/no-navigation-without-resolve -- settings anchor:
 	     resolve() plus a same-page fragment the rule cannot see through. -->
 	<InlineLink
-		href={`${resolve(`w/${universeSlug}/settings`)}#setup-image-style`}
+		href={`${resolve(`w/${universeSlug}/settings/media`)}#setup-image-style`}
 		class="-mt-1 block text-center text-meta font-medium {variant === 'band' ? 'mb-6' : ''}"
 	>
 		{t.placeholderNoStyleLink}

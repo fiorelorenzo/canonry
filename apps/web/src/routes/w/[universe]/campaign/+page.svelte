@@ -181,6 +181,7 @@
 							sessions={data.sessions.toReversed()}
 							initialSessionId={data.next?.id ?? null}
 							workNodeId={data.restart?.id}
+							workNodeSessionId={data.next?.id ?? null}
 							locale={data.locale}
 						/>
 					{/key}

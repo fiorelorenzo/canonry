@@ -132,7 +132,8 @@ describe('every form that carries a credential posts (issue #262)', () => {
 			'routes/auth/reset-password/+page.svelte',
 			'routes/auth/sign-in/+page.svelte',
 			'routes/auth/sign-up/+page.svelte',
-			'routes/settings/account/+page.svelte'
+			'routes/settings/account/+page.svelte',
+			'routes/settings/delete/+page.svelte'
 		]);
 	});
 
