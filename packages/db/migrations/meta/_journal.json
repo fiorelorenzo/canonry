@@ -134,6 +134,13 @@
       "when": 1797934580566,
       "tag": "0018_players_session_floor",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797940000000,
+      "tag": "0019_import_job_lease",
+      "breakpoints": true
     }
   ]
 }

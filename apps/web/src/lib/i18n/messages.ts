@@ -1246,6 +1246,7 @@ export interface Messages {
 				uploadedBadge: string;
 				noFile: string;
 				tooLarge: (maxMegabytes: number) => string;
+				limit: (maxMegabytes: number) => string;
 				unsupportedType: string;
 				typeMismatch: string;
 				genericUploadFailedWithStatus: (status: number) => string;
@@ -1801,6 +1802,8 @@ export interface Messages {
 		outcomeNote: {
 			finished: (documents: number, proposals: number) => string;
 			noDocuments: string;
+			interrupted: string;
+			noCredits: string;
 			unchanged: (documents: number) => string;
 			stoppedNoOffender: (documents: number, proposals: number) => string;
 			generationOff: (documents: number, proposals: number) => string;
@@ -1891,7 +1894,9 @@ export interface Messages {
 				noUniverseGiven: string;
 				universeNotFound: (slug: string) => string;
 				chooseFile: string;
+				tooLarge: (maxMegabytes: number) => string;
 				unreadableFile: (fileName: string, message: string) => string;
+				serverBusy: string;
 				lostUpload: string;
 				needsLiveModel: (playbookLabel: string) => string;
 				generationOff: (label: string) => string;
@@ -1913,6 +1918,8 @@ export interface Messages {
 			 * surface that replaced the old bare "start an import" button. Onboarding's own
 			 * `/onboarding/import` still opens on the plain `uploadButton` form above and has
 			 * no use for this. */
+			/** Said under the file input, before the upload. */
+			sizeLimit: (maxMegabytes: number) => string;
 			dropzone: {
 				heading: string;
 				hint: string;
@@ -1931,6 +1938,8 @@ export interface Messages {
 		job: {
 			headTitle: (universeName: string) => string;
 			headingRunning: string;
+			headingQueued: string;
+			waiting: string;
 			headingTerminal: {
 				finished: string;
 				stoppedAtCeiling: string;
@@ -3708,6 +3717,9 @@ export interface Messages {
 		notFoundBody: string;
 		serverErrorHeading: string;
 		serverErrorBody: string;
+		requestTooLarge: string;
+		uploadStalled: string;
+		uploadBusy: string;
 		worldHomeAction: string;
 		entriesAction: string;
 		allUniversesAction: string;

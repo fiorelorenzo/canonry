@@ -16,6 +16,7 @@ import { UPLOAD_ACCEPT_ATTRIBUTE } from '@canonry/import';
 import { messages, type Locale } from '#lib/i18n/index.ts';
 import { KindCatalogue, shippedKindViews, toKindViews } from '#lib/kinds.ts';
 import { db } from '#lib/server/db.ts';
+import { arrivesLarge } from '#lib/server/body-limit.ts';
 import {
 	intakeData,
 	previewAgain,
@@ -136,7 +137,8 @@ export const actions: Actions = {
 
 	upload: async ({ request, url, locals }) => {
 		const who = await importer(locals, url);
-		return answer(await previewUpload(await request.formData(), who));
+		const placeHeld = arrivesLarge(request);
+		return answer(await previewUpload(await request.formData(), { ...who, placeHeld }));
 	},
 
 	confirm: async ({ request, url, locals }) => {

@@ -69,6 +69,10 @@ export type OutcomeNotePayload = (
 	| { kind: 'stopped_no_offender'; documents: number; proposals: number }
 	/** The world's generation was switched off under a running import. */
 	| { kind: 'generation_off'; documents: number; proposals: number }
+	/** The run ended without finishing and cannot go on: a restart or an error. */
+	| { kind: 'interrupted' }
+	/** A queued job whose turn came with fewer credits left than it was quoted. */
+	| { kind: 'no_credits' }
 	| { kind: 'offender'; offender: OutcomeNoteOffender }
 ) & {
 	v: 1;

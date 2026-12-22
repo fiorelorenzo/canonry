@@ -1104,7 +1104,8 @@ export const en: Messages = {
 				uploading: 'Uploading\u2026',
 				uploadedBadge: 'Uploaded',
 				noFile: 'Choose a file to upload.',
-				tooLarge: (maxMegabytes) => `Image is larger than the ${maxMegabytes}MB limit.`,
+				tooLarge: (maxMegabytes) => `Image is larger than the ${maxMegabytes} MB limit.`,
+				limit: (maxMegabytes) => `PNG, JPEG or WebP, up to ${maxMegabytes} MB.`,
 				unsupportedType: 'Only PNG, JPEG or WEBP images can be uploaded.',
 				typeMismatch: 'The file\u2019s declared type does not match its contents.',
 				genericUploadFailedWithStatus: (status) => `Upload failed (${status})`,
@@ -1601,6 +1602,10 @@ export const en: Messages = {
 			finished: (documents, proposals) =>
 				`${documents} document${documents === 1 ? '' : 's'} processed, ${proposals} proposal${proposals === 1 ? '' : 's'} emitted`,
 			noDocuments: 'No documents to process.',
+			interrupted:
+				'This import stopped before the end and cannot go on. What it proposed is kept: decide it first, then start the import again, so nothing is proposed twice',
+			noCredits:
+				'Your credits no longer cover this import, so it did not go on. Add credits, then continue it',
 			unchanged: (documents) =>
 				`Nothing changed: all ${documents} document${documents === 1 ? '' : 's'} matched what was already imported.`,
 			stoppedNoOffender: (documents, proposals) =>
@@ -1771,7 +1776,10 @@ export const en: Messages = {
 				noUniverseGiven: 'No universe given to import into.',
 				universeNotFound: (slug) => `No universe called "${slug}".`,
 				chooseFile: 'Choose a file to upload.',
+				tooLarge: (maxMegabytes) =>
+					`This file is over the ${maxMegabytes} MB limit for an import. Split the export, or leave the largest attachments out.`,
 				unreadableFile: (fileName, message) => `Could not read "${fileName}": ${message}`,
+				serverBusy: 'The server is busy with other uploads. Try again in a moment.',
 				lostUpload: 'Lost track of the upload — try again.',
 				needsLiveModel: (playbookLabel) =>
 					`Starting a ${playbookLabel} import needs a live model, and this deployment has no AI_GATEWAY_* credentials configured. Obsidian, Kanka and generic text imports do not need one.`,
@@ -1797,6 +1805,7 @@ export const en: Messages = {
 					insufficientCredits: 'This import was refused: not enough credits for the estimated cost.'
 				}
 			},
+			sizeLimit: (maxMegabytes) => `Up to ${maxMegabytes} MB.`,
 			dropzone: {
 				heading: 'Drop your export here',
 				hint: 'or click to browse your files',
@@ -1812,6 +1821,9 @@ export const en: Messages = {
 		job: {
 			headTitle: (universeName) => `Importing into ${universeName} · Canonry`,
 			headingRunning: 'Importing your world',
+			headingQueued: 'Waiting to start',
+			waiting:
+				'This import is waiting for its turn and starts on its own, after any import of yours already running. You can leave this page.',
 			headingTerminal: {
 				finished: 'Import finished',
 				stoppedAtCeiling: 'Import paused at its credit ceiling',
@@ -3512,6 +3524,9 @@ export const en: Messages = {
 		notFoundBody: "There's nothing at this address. It may have moved, or the link was mistyped.",
 		serverErrorHeading: 'Something went wrong',
 		serverErrorBody: "The page didn't load. Try again, or head back to somewhere that works.",
+		requestTooLarge: 'This request is too large.',
+		uploadStalled: 'The upload stopped arriving. Try again.',
+		uploadBusy: 'Another upload is arriving. Try again in a moment.',
 		worldHomeAction: 'Go to world home',
 		entriesAction: 'Browse entries',
 		allUniversesAction: 'Go to your universes',

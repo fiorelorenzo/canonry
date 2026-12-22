@@ -17,7 +17,9 @@
 	import { Label } from '#lib/components/ui/label/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import PlaybookSelect from '#lib/components/onboarding/PlaybookSelect.svelte';
+	import { MAX_IMPORT_UPLOAD_BYTES, MAX_IMPORT_UPLOAD_MB } from '#lib/upload-limits.ts';
 	import type { ImportPreview } from '#lib/server/import-flow.ts';
+	import { refusalToKeep } from './refusal-to-keep.ts';
 
 	let {
 		locale,
@@ -58,12 +60,25 @@
 		scripted = true;
 	});
 
-	const submit: SubmitFunction = () => {
+	// Why the last request did not go: too large (said before it is sent), or a refusal that
+	// leaves what is on screen as it was.
+	let refusal = $state<string | null>(null);
+
+	const submit: SubmitFunction = ({ formData, cancel }) => {
+		const file = formData.get('file');
+		refusal =
+			file instanceof File && file.size > MAX_IMPORT_UPLOAD_BYTES
+				? t.upload.errors.tooLarge(MAX_IMPORT_UPLOAD_MB)
+				: null;
+		if (refusal) return cancel();
 		submitting = true;
-		return async ({ update }) => {
-			await update({ reset: false });
+		return async ({ result, update }) => {
+			refusal = refusalToKeep(result);
+			if (refusal === null) {
+				await update({ reset: false });
+				dropped = false;
+			}
 			submitting = false;
-			dropped = false;
 		};
 	};
 
@@ -84,7 +99,9 @@
 </script>
 
 <div class="grid gap-4">
-	{#if error && !dropped}
+	{#if refusal}
+		<Notice tone="danger" role="alert">{refusal}</Notice>
+	{:else if error && !dropped}
 		<Notice tone="danger" role="alert">{error}</Notice>
 	{/if}
 
@@ -114,6 +131,7 @@
 				<span class="text-title font-semibold text-ink">{t.upload.dropzone.heading}</span>
 				<span class="text-body text-ink-2">{t.upload.dropzone.hint}</span>
 				<span class="max-w-measure text-meta text-ink-2">{t.upload.dropzone.formats}</span>
+				<span class="text-meta text-ink-2">{t.upload.sizeLimit(MAX_IMPORT_UPLOAD_MB)}</span>
 				<input
 					id="import-file"
 					bind:this={fileInputEl}

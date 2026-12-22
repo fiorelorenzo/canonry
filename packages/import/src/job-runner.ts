@@ -100,6 +100,7 @@ import {
 	foldEntitySightingIntoPendingProposal,
 	getBalance,
 	getImportJob,
+	ImportLeaseLostError,
 	importQuotaForUser,
 	importUsageForUser,
 	isRelationTypeProposalKind,
@@ -224,15 +225,15 @@ export interface AdmitAndCreateImportJobResult {
 }
 
 /**
- * The full admission decision: quota (jobs, documents, currency) checked first, since a
- * job that will never be allowed to run should never occupy a queue slot; then the
- * concurrency-limited queue itself. Throws `ImportQuotaExceededError` before creating any
- * row when quota refuses - a refused job leaves no trace to clean up.
+ * Quota (jobs, documents, currency) checked first, since a job that will never be allowed to
+ * run should never occupy a queue slot; then the job, queued. Throws
+ * `ImportQuotaExceededError` before creating any row when quota refuses - a refused job leaves
+ * no trace to clean up.
  */
-export async function admitAndCreateImportJob(
+export async function createImportJobWithinQuota(
 	db: Db,
-	input: AdmitAndCreateImportJobInput
-): Promise<AdmitAndCreateImportJobResult> {
+	input: CreateImportJobInput & { estimate: ImportEstimate }
+): Promise<ImportJobRow> {
 	if (input.createdBy) {
 		const [quota, usage, balance] = await Promise.all([
 			importQuotaForUser(db, input.createdBy),
@@ -248,7 +249,16 @@ export async function admitAndCreateImportJob(
 		if (!check.allowed) throw new ImportQuotaExceededError(check.reason);
 	}
 
-	const job = await createImportJob(db, input);
+	return createImportJob(db, input);
+}
+
+/** The full admission decision, `createImportJobWithinQuota` and then the concurrency limit,
+ * for a caller that runs the job itself. */
+export async function admitAndCreateImportJob(
+	db: Db,
+	input: AdmitAndCreateImportJobInput
+): Promise<AdmitAndCreateImportJobResult> {
+	const job = await createImportJobWithinQuota(db, input);
 	const admission = await admitImportJob(db, job.id, input.concurrencyLimit);
 	const queuePosition = admission.admitted ? 0 : await queuePositionFor(db, job.id);
 	return { jobId: job.id, admitted: admission.admitted, queuePosition };
@@ -380,6 +390,12 @@ export interface RunImportJobParams {
 	 * Optional and defaulting to `'en'` so a caller with no request-scoped locale (a
 	 * script, a test) still gets a real sentence rather than an unset one. */
 	locale?: Locale;
+	/** The process holding the job's lease (LOR-1714). Nothing is written or settled once the
+	 * job is taken from it, and the run throws `ImportLeaseLostError`. */
+	leaseHolder?: string | null;
+	/** The job was running when its process went away: every document the checkpoint names is
+	 * done with, whatever it ended as. */
+	afterRestart?: boolean;
 	/** `model` (the default) stops at the next step once the world's generation is switched off
 	 * (guardrail 4). `rules` is a parser: it needs no generation, and what it reads is the GM's
 	 * own (B199). */
@@ -640,14 +656,19 @@ export class ImportJobRunner {
 	 * unchanged since the last import of the same source ref is skipped before the driver
 	 * ever sees it. */
 	async run(params: RunImportJobParams): Promise<RunImportJobResult> {
-		const { db } = params;
+		const { db, leaseHolder } = params;
 		const jobRow = await getImportJob(db, params.dbJobId);
+		// Cancelled, or taken from this process, before it got here: nothing is read.
+		if (leaseHolder && (jobRow.status !== 'running' || jobRow.leaseHolder !== leaseHolder)) {
+			throw new ImportLeaseLostError(params.dbJobId);
+		}
 		const checkpoint = readCheckpoint(jobRow.checkpoint);
 		const reading = params.reading ?? 'model';
 
 		const outcomes: DocumentOutcome[] = [];
 		// Documents an earlier run of this job finished with: this run has no outcome for them.
 		let settledBefore = 0;
+		const statusesBefore = new Set<CheckpointDocumentStatus>();
 		const documentsToRun: JobDocument[] = [];
 		const contentHashByDocument = new Map<string, string>();
 		// Files a parser read and that have not changed since: a model may find more in them, but
@@ -655,8 +676,15 @@ export class ImportJobRunner {
 		const unchangedSinceParsed = new Set<string>();
 		for (const doc of params.documents) {
 			const recorded = checkpoint.documents[doc.id]?.status;
-			if (recorded === 'finished' || recorded === 'skipped_unchanged') {
+			// After a restart, a document that stopped short is not read again either: its
+			// proposals and its charge are already written.
+			if (
+				recorded === 'finished' ||
+				recorded === 'skipped_unchanged' ||
+				(params.afterRestart && recorded)
+			) {
 				settledBefore += 1;
+				statusesBefore.add(recorded);
 				continue;
 			}
 
@@ -702,15 +730,27 @@ export class ImportJobRunner {
 			checkpoint,
 			spentCreditsDelta: 0,
 			inputTokensDelta: 0,
-			outputTokensDelta: 0
+			outputTokensDelta: 0,
+			...(leaseHolder ? { leaseHolder } : {})
 		});
 
+		/** How the job ends once every document is settled, counting the earlier runs'. */
+		const statusOf = (seen: ReadonlySet<CheckpointDocumentStatus>, everySettled: boolean) =>
+			seen.has('cancelled')
+				? ('cancelled' as const)
+				: seen.has('failed')
+					? ('failed' as const)
+					: seen.has('stopped_at_ceiling') || !everySettled
+						? ('stopped_at_ceiling' as const)
+						: ('finished' as const);
+
 		if (documentsToRun.length === 0) {
+			const finalStatus = statusOf(statusesBefore, true);
 			const note: OutcomeNotePayload =
 				settledBefore > 0
 					? {
 							v: 1,
-							kind: 'finished',
+							kind: finalStatus === 'finished' ? 'finished' : 'stopped_no_offender',
 							documents: settledBefore + outcomes.length,
 							proposals: jobRow.proposalsEmitted
 						}
@@ -718,9 +758,10 @@ export class ImportJobRunner {
 						? { v: 1, kind: 'unchanged', documents: outcomes.length }
 						: { v: 1, kind: 'no_documents' };
 			const settled = await settleImportJob(db, params.dbJobId, {
-				status: 'finished',
+				status: finalStatus,
 				outcomeNote: JSON.stringify(note),
-				proposalsEmitted: jobRow.proposalsEmitted
+				proposalsEmitted: jobRow.proposalsEmitted,
+				...(leaseHolder ? { leaseHolder } : {})
 			});
 			await syncMissingAfterSettle(params, settled.job.status, params.dbJobId);
 			return {
@@ -750,9 +791,6 @@ export class ImportJobRunner {
 		const lastModelCallIdByDocument = new Map<string, string>();
 		const leftOut: LeftOut[] = [];
 		let proposalsEmitted = 0;
-		let sawStoppedAtCeiling = false;
-		let sawCancelled = false;
-		let sawFailed = false;
 		// Guardrail 4: switched off under a model run, nothing new starts. Asked before the first
 		// call, and before every event, which includes materialising a finished document.
 		const switchedOffNow = async () =>
@@ -780,9 +818,7 @@ export class ImportJobRunner {
 					onDocumentSettled: (outcome) => {
 						outcomes.push(outcome);
 						proposalsEmitted += outcome.proposalsCreated;
-						if (outcome.status === 'stopped_at_ceiling') sawStoppedAtCeiling = true;
-						if (outcome.status === 'cancelled') sawCancelled = true;
-						if (outcome.status === 'failed') sawFailed = true;
+						statusesBefore.add(outcome.status);
 					}
 				});
 				if (switchedOff) break;
@@ -801,13 +837,7 @@ export class ImportJobRunner {
 		const settledDocumentIds = new Set(outcomes.map((outcome) => outcome.documentId));
 		const everyDocumentSettled = documentsToRun.every((doc) => settledDocumentIds.has(doc.id));
 		// Stopped by the switch: paused, so it can be continued, with its own words.
-		const finalStatus: RunImportJobResult['finalStatus'] = sawCancelled
-			? 'cancelled'
-			: sawFailed
-				? 'failed'
-				: sawStoppedAtCeiling || !everyDocumentSettled
-					? 'stopped_at_ceiling'
-					: 'finished';
+		const finalStatus = statusOf(statusesBefore, everyDocumentSettled);
 		const totals = {
 			documents: settledBefore + outcomes.length,
 			proposals: jobRow.proposalsEmitted + proposalsEmitted
@@ -823,7 +853,8 @@ export class ImportJobRunner {
 				switchedOff
 			),
 			// A resumed run adds to what the earlier one left (the row is 0 on a first run).
-			proposalsEmitted: jobRow.proposalsEmitted + proposalsEmitted
+			proposalsEmitted: jobRow.proposalsEmitted + proposalsEmitted,
+			...(leaseHolder ? { leaseHolder } : {})
 		});
 		await syncMissingAfterSettle(params, settled.job.status, params.dbJobId);
 
@@ -920,7 +951,8 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 			checkpoint: ctx.checkpoint,
 			spentCreditsDelta: event.credits,
 			inputTokensDelta: event.inputTokens,
-			outputTokensDelta: event.outputTokens
+			outputTokensDelta: event.outputTokens,
+			...(ctx.params.leaseHolder ? { leaseHolder: ctx.params.leaseHolder } : {})
 		});
 		const modelCallId = await recordCall(ctx.params.db, {
 			userId: ctx.params.userId,
@@ -975,46 +1007,61 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 	let relationDrops = newRelationDropLedger();
 	let truncatedPools = 0;
 	let narrowedPools = 0;
-	let matched: CheckpointDocument['matched'] = [];
-	const buffer = ctx.buffers.get(event.documentId);
-	if (buffer && (event.status === 'finished' || event.status === 'stopped_at_ceiling')) {
+	const { status, documentId } = event;
+	// The checkpoint and the charge of a document, written in the transaction that writes its
+	// proposals, so a run that dies leaves all of them or none and the next one reads the
+	// document once (LOR-1714). The checkpoint goes first: it refuses a job taken from this
+	// process and locks its row.
+	const settle = async (
+		db: Db,
+		proposals: number,
+		matched: NonNullable<CheckpointDocument['matched']>
+	): Promise<void> => {
+		ctx.checkpoint.documents[documentId] = {
+			status,
+			...(matched.length > 0
+				? { path: ctx.sourcePathByDocument.get(documentId) ?? '', matched }
+				: {})
+		};
+		await updateImportJobCheckpoint(db, ctx.params.dbJobId, {
+			checkpoint: ctx.checkpoint,
+			spentCreditsDelta: 0,
+			inputTokensDelta: 0,
+			outputTokensDelta: 0,
+			proposalsEmittedDelta: proposals,
+			...(ctx.params.leaseHolder
+				? { leaseHolder: ctx.params.leaseHolder, onlyWhileRunning: true }
+				: {})
+		});
+		if (proposals > 0 && ctx.params.userId) {
+			await spendCredits(db, {
+				userId: ctx.params.userId,
+				universeId: ctx.params.universeId,
+				operation: 'import.document',
+				credits: ctx.documentPriceCredits,
+				idempotencyKey: `import-document:${ctx.params.dbJobId}:${documentId}`,
+				modelCallId: ctx.lastModelCallIdByDocument.get(documentId) ?? null
+			});
+		}
+	};
+	const buffer = ctx.buffers.get(documentId);
+	if (buffer && (status === 'finished' || status === 'stopped_at_ceiling')) {
 		const materialized = await materializeDocumentProposals(
 			ctx.params,
-			event.documentId,
+			documentId,
 			buffer,
-			ctx.contentHashByDocument.get(event.documentId) ?? '',
-			event.status,
-			ctx.unchangedSinceParsed.has(event.documentId)
+			ctx.contentHashByDocument.get(documentId) ?? '',
+			status,
+			ctx.unchangedSinceParsed.has(documentId),
+			settle
 		);
 		proposalsCreated = materialized.proposalsCreated;
 		relationDrops = materialized.relationDrops;
 		truncatedPools = materialized.truncatedPools;
 		narrowedPools = materialized.narrowedPools;
-		matched = materialized.matched;
-		if (proposalsCreated > 0 && ctx.params.userId) {
-			await spendCredits(ctx.params.db, {
-				userId: ctx.params.userId,
-				universeId: ctx.params.universeId,
-				operation: 'import.document',
-				credits: ctx.documentPriceCredits,
-				idempotencyKey: `import-document:${ctx.params.dbJobId}:${event.documentId}`,
-				modelCallId: ctx.lastModelCallIdByDocument.get(event.documentId) ?? null
-			});
-		}
+	} else {
+		await settle(ctx.params.db, 0, []);
 	}
-
-	ctx.checkpoint.documents[event.documentId] = {
-		status: event.status,
-		...(matched.length > 0
-			? { path: ctx.sourcePathByDocument.get(event.documentId) ?? '', matched }
-			: {})
-	};
-	await updateImportJobCheckpoint(ctx.params.db, ctx.params.dbJobId, {
-		checkpoint: ctx.checkpoint,
-		spentCreditsDelta: 0,
-		inputTokensDelta: 0,
-		outputTokensDelta: 0
-	});
 
 	ctx.onDocumentSettled({
 		documentId: event.documentId,
@@ -1057,8 +1104,6 @@ interface MaterializeResult {
 	relationDrops: RelationDropLedger;
 	truncatedPools: number;
 	narrowedPools: number;
-	/** The entries the world already had that this document is about. */
-	matched: NonNullable<CheckpointDocument['matched']>;
 }
 
 /**
@@ -1472,9 +1517,21 @@ async function materializeDocumentProposals(
 	documentStatus: DocumentStatus,
 	/** A file a parser read before and that has not changed: what it says about an entry is
 	 * left alone. */
-	unchangedSinceParsed: boolean
+	unchangedSinceParsed: boolean,
+	/** Records the document as done, inside the transaction of what is written for it. */
+	settle: (
+		db: Db,
+		proposals: number,
+		matched: NonNullable<CheckpointDocument['matched']>
+	) => Promise<void>
 ): Promise<MaterializeResult> {
 	const { db } = params;
+	const commit = (proposals: number, write: (tx: Db) => Promise<void>) =>
+		db.transaction(async (handle) => {
+			const tx = handle as unknown as Db;
+			await settle(tx, proposals, matchList(matches));
+			await write(tx);
+		});
 	const locale: Locale = params.locale ?? 'en';
 	const localIdToEntityId = new Map<string, string>();
 	// issue #613: the local ids whose entry this job is only *proposing*, and which of the
@@ -1980,9 +2037,6 @@ async function materializeDocumentProposals(
 		...relationCandidates.map((r) => r.candidate)
 	];
 	if (allCandidates.length === 0) {
-		// No candidates means no `candidate`-kind endpoint can exist either (there is nothing
-		// for an index to point at), so the vocabulary queue is safe to drain with no plan.
-		await writeVocabularyProposals(params, vocabularyWaiting, []);
 		// `run()`'s skip looks a ref up by `JobDocument.sourcePath`, so that is the key this
 		// has to write, not the path off a payload's `sourceRef`. They are the same string
 		// today (tools.ts stamps it from the document context and the model cannot pass one),
@@ -1990,61 +2044,62 @@ async function materializeDocumentProposals(
 		// if that ever stops being true. No path, no key the skip could ever match, so no row.
 		const sourcePath = params.documents.find((doc) => doc.id === documentId)?.sourcePath;
 		const [entityId] = [...declined.ontoEntityIds];
-		if (sourcePath && entityId && declinedDocumentEarnsSourceRef(documentStatus, declined)) {
-			await recordEntitySourceRef(db, {
-				entityId,
-				sourceSystem: params.sourceSystem,
-				externalId: sourcePath,
-				sourceUrl: null,
-				contentHash,
-				lastImportJobId: params.dbJobId
-			});
-		}
+		await commit(0, async (tx) => {
+			// No candidates means no `candidate`-kind endpoint can exist either (there is nothing
+			// for an index to point at), so the vocabulary queue is safe to drain with no plan.
+			await writeVocabularyProposals({ ...params, db: tx }, vocabularyWaiting, []);
+			if (sourcePath && entityId && declinedDocumentEarnsSourceRef(documentStatus, declined)) {
+				await recordEntitySourceRef(tx, {
+					entityId,
+					sourceSystem: params.sourceSystem,
+					externalId: sourcePath,
+					sourceUrl: null,
+					contentHash,
+					lastImportJobId: params.dbJobId
+				});
+			}
+		});
 		return {
 			proposalsCreated: 0,
 			relationDrops: declined.relationDrops,
 			truncatedPools,
-			narrowedPools,
-			matched: matchList(matches)
+			narrowedPools
 		};
 	}
 
-	const { proposals } = await createProposalPlan(db, {
-		universeId: params.universeId,
-		trigger: 'import',
-		importJobId: params.dbJobId,
-		summary: `Import: ${resolved.length} entit${resolved.length === 1 ? 'y' : 'ies'}, ${relationCandidates.length} relation(s) from document "${documentId}".`,
-		candidateCap: allCandidates.length,
-		estimatedCredits: 0,
-		candidates: allCandidates,
-		locale
+	const allPatches = [...resolved.map((r) => r.patch), ...relationCandidates.map((r) => r.patch)];
+	await commit(allCandidates.length, async (tx) => {
+		const { proposals } = await createProposalPlan(tx, {
+			universeId: params.universeId,
+			trigger: 'import',
+			importJobId: params.dbJobId,
+			summary: `Import: ${resolved.length} entit${resolved.length === 1 ? 'y' : 'ies'}, ${relationCandidates.length} relation(s) from document "${documentId}".`,
+			candidateCap: allCandidates.length,
+			estimatedCredits: 0,
+			candidates: allCandidates,
+			locale
+		});
+		// One at a time: they share the transaction's one connection.
+		for (const [index, row] of proposals.entries()) {
+			if (isEmptyPatchTarget(allPatches[index])) continue;
+			await recordProposalDiff(tx, {
+				proposalId: row.id,
+				patch: allPatches[index],
+				provider: 'import',
+				modelId: proposalModelId(params),
+				credits: 0
+			});
+		}
+		// Decision K1's queue, now that every `create` in this plan has an id a jsonb patch can
+		// hold onto (issue #613).
+		await writeVocabularyProposals({ ...params, db: tx }, vocabularyWaiting, proposals);
 	});
 
-	const allPatches = [...resolved.map((r) => r.patch), ...relationCandidates.map((r) => r.patch)];
-	await Promise.all(
-		proposals.map((row: ProposalRow, index: number) =>
-			isEmptyPatchTarget(allPatches[index])
-				? Promise.resolve()
-				: recordProposalDiff(db, {
-						proposalId: row.id,
-						patch: allPatches[index],
-						provider: 'import',
-						modelId: proposalModelId(params),
-						credits: 0
-					})
-		)
-	);
-
-	// Decision K1's queue, now that every `create` in this plan has an id a jsonb patch can
-	// hold onto (issue #613).
-	await writeVocabularyProposals(params, vocabularyWaiting, proposals);
-
 	return {
-		proposalsCreated: proposals.length,
+		proposalsCreated: allCandidates.length,
 		relationDrops: declined.relationDrops,
 		truncatedPools,
-		narrowedPools,
-		matched: matchList(matches)
+		narrowedPools
 	};
 }
 
