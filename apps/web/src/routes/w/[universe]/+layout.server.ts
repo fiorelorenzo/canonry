@@ -21,7 +21,8 @@ import {
 	entityCountsByUniverseIds,
 	listEntityKindsForUniverse,
 	universeAccessBySlug,
-	universesForUser
+	universesForUser,
+	priceOf
 } from '@canonry/db';
 import { toKindViews } from '#lib/kinds.ts';
 import { db } from '#lib/server/db.ts';
@@ -59,10 +60,11 @@ export const load: LayoutServerLoad = async ({ params, locals }) => {
 	const current = universes.find((universe) => universe.id === currentRow.id);
 	if (!current) error(404, `no universe called "${params.universe}"`);
 
-	const [proposalsPending, kindRows, savePlanRunning] = await Promise.all([
+	const [proposalsPending, kindRows, savePlanRunning, askPrice] = await Promise.all([
 		pendingProposalCount(database, currentRow.id),
 		listEntityKindsForUniverse(database, currentRow.id),
-		canonSaveRunning(database, currentRow.id)
+		canonSaveRunning(database, currentRow.id),
+		priceOf(database, 'ask.answer')
 	]);
 
 	return {
@@ -82,6 +84,8 @@ export const load: LayoutServerLoad = async ({ params, locals }) => {
 		// Threaded to the edit action below and to any future write surface under this
 		// subtree, so "may this account save here" is answered once per request rather
 		// than re-derived per page.
-		membershipRole: access.role
+		membershipRole: access.role,
+		// The price the composer states where it spends.
+		askCredits: askPrice.credits
 	};
 };

@@ -168,7 +168,7 @@ export const it: Messages = {
 			disclosure:
 				'A ogni domanda qui viene data una risposta, conservata automaticamente come una tua nota raggruppata in una conversazione: non entra a fare parte di una voce senza una proposta che accetti, i giocatori non la vedono, e resta finché non elimini la conversazione. ',
 			disclosureLabel: 'Come vengono gestite le tue domande',
-			openInAsk: 'Apri in Chiedi',
+			openInAsk: 'Apri a tutta larghezza',
 			// R6 (round tredici, #381): tre suggerimenti deterministici, mai da un modello.
 			// `connects` legge il tipo di entità (sei valori), lo stesso schema a una
 			// funzione per catalogo di `entityTypeLabel` più sotto, invece di una chiave
@@ -2404,6 +2404,40 @@ export const it: Messages = {
 		},
 
 		ask: {
+			noCredits: {
+				title: 'I crediti di questo periodo sono finiti',
+				body: (date) =>
+					date
+						? `Il Loremaster riprende a scrivere il ${date}. Leggere e cercare restano gratis.`
+						: 'Leggere e cercare restano gratis.',
+				plans: 'Vedi i piani',
+				search: 'Cerca nel canone'
+			},
+			failedBody:
+				'Non è arrivata nessuna risposta e niente è stato scritto. La domanda è ancora qui.',
+			interruptedBody: 'La risposta si è fermata a metà e non è stata conservata.',
+			retry: 'Riprova',
+			askRest: 'Chiedi il resto',
+			restQuestion: 'Continua da dove si è fermata l’ultima risposta.',
+			off: {
+				title: (world) => `Il Loremaster non scrive in ${world}`,
+				body: 'Puoi ancora chiedere: trovi le frasi del tuo canone, senza una risposta scritta da un modello e senza costi.',
+				resume: 'Riprendi la scrittura',
+				placeholder: 'Cerca nel tuo canone…'
+			},
+			price: (credits) =>
+				credits === 1 ? 'Una risposta costa 1 credito.' : `Una risposta costa ${credits} crediti.`,
+			priceWriting: 'Una voce che scrive si paga a parte.',
+			freeSearch: 'Cercare nel tuo canone non costa niente.',
+			newQuestion: 'Nuova domanda',
+			conversations: 'Conversazioni',
+			hero: {
+				heading: (world) => `Chiedi di ${world}`,
+				body: 'Il Loremaster risponde citando le frasi delle tue voci, e una domanda di seguito continua la stessa conversazione.'
+			},
+			openDecide: 'Apri in Da decidere',
+			proposalLoading: 'Preparo quello che propone…',
+			proposalFailed: 'La proposta non si può mostrare qui.',
 			headTitle: (universeName) => `Chiedi: ${universeName}`,
 			crumb: (universeName) => `Chiedi · ${universeName}`,
 			placeholder: 'Fai una domanda su questo universo…',
@@ -2430,14 +2464,6 @@ export const it: Messages = {
 			sourcesEmpty:
 				'Il tuo canone non risponde ancora a questo: qui sopra c’è conoscenza generale.',
 			deletedEntry: 'Questa voce è stata eliminata nel frattempo.',
-			sourceCount: (count) => {
-				const n = numberFormat('it', {
-					maximumFractionDigits: 0,
-					useGrouping: 'always'
-				}).format(count);
-				const form = pluralRules('it').select(Math.round(count));
-				return form === 'one' ? `${n} fonte` : `${n} fonti`;
-			},
 			close: 'Chiudi',
 			loading: 'Caricamento…',
 			disclosure:
@@ -2449,13 +2475,10 @@ export const it: Messages = {
 				tryAsking: 'Prova a chiedere:'
 			},
 			propose: {
-				badgeCreated: 'Proposta: nuova voce',
-				badgeEdited: 'Proposta: modifica',
 				redirectedToEdit: (entityName) =>
 					`${entityName} esiste già, quindi è diventata una proposta di modifica.`,
 				redirectedToCreate: (entityName) =>
 					`Non esiste ancora una voce chiamata ${entityName}, quindi è diventata una proposta di nuova voce.`,
-				reviewLink: 'Rivedi nelle proposte',
 				failed: (message) =>
 					`Un tentativo di proposta non è riuscito, e non è stato proposto nulla: ${message}`
 			},
@@ -2509,12 +2532,9 @@ export const it: Messages = {
 			},
 			history: {
 				headTitle: (universeName) => `Conversazioni: ${universeName}`,
-				crumb: (universeName) => `Conversazioni · ${universeName}`,
-				heading: 'Conversazioni',
 				note: 'Il Loremaster conserva automaticamente ogni domanda e risposta, come una tua nota raggruppata per conversazione. Nulla qui entra a fare parte di una voce senza una proposta che accetti, i giocatori non la vedono, e una conversazione resta finché non la elimini.',
 				noteLabel: 'Come vengono gestite le tue domande',
 				searchPlaceholder: 'Cerca cosa hai chiesto…',
-				searchClear: 'Cancella ricerca',
 				searchResultCount: (query, count) => {
 					const answers =
 						count === 1 ? '1 risposta corrisponde a' : `${count} risposte corrispondono a`;

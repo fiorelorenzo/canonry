@@ -2540,7 +2540,7 @@ export interface Messages {
 			newUniverse: string;
 		};
 		/** Issue #531, W3 = B (DECISIONS.md "Round eighteen"): reverses U11. The dock asks
-		 * now (`QuickAsk.svelte`, `shell.quickAsk`); this namespace is what a stored answer
+		 * now (`LoremasterPane.svelte`, `shell.quickAsk`); this namespace is what a stored answer
 		 * says wherever it is shown - the per-answer vocabulary (`sourcesNote`,
 		 * `ownCanonLabel`, `propose`, `keep`) shared with the dock, and `history` below,
 		 * this page's own searchable record. `placeholder`/`placeholderFollowUp`/`ask`/
@@ -2551,6 +2551,35 @@ export interface Messages {
 		 * since a shared i18n file never deletes a key a concurrent edit might still be
 		 * touching (said again in the PR body). */
 		ask: {
+			/** The period's credits are used up: its own state, with a way forward. */
+			noCredits: {
+				title: string;
+				body: (date: string | null) => string;
+				plans: string;
+				search: string;
+			};
+			failedBody: string;
+			interruptedBody: string;
+			retry: string;
+			askRest: string;
+			/** Sent as the GM's next question by `askRest`. */
+			restQuestion: string;
+			/** Generation switched off in this world. */
+			off: {
+				title: (world: string) => string;
+				body: string;
+				resume: string;
+				placeholder: string;
+			};
+			price: (credits: number) => string;
+			priceWriting: string;
+			freeSearch: string;
+			newQuestion: string;
+			conversations: string;
+			hero: { heading: (world: string) => string; body: string };
+			openDecide: string;
+			proposalLoading: string;
+			proposalFailed: string;
 			headTitle: (universeName: string) => string;
 			crumb: (universeName: string) => string;
 			placeholder: string;
@@ -2566,7 +2595,7 @@ export interface Messages {
 			noLiveModel: string;
 			/** Issue #531, W3 = B: C8's five detail levels moved from this page's own
 			 * composer to the dock's - the visible label and the `aria-label` on the
-			 * five-level group beside `QuickAsk.svelte`'s composer now. */
+			 * five-level group beside `LoremasterPane.svelte`'s composer now. */
 			detailLevelLabel: string;
 			levels: {
 				'1_line': string;
@@ -2600,9 +2629,6 @@ export interface Messages {
 			 * says so, on the conversation view, rather than dropping the citation and making
 			 * an old answer look less grounded than it was. */
 			deletedEntry: string;
-			/** Issue #531: the record page's own row meta line - "how many sources", beside
-			 * when a turn was asked. */
-			sourceCount: (count: number) => string;
 			/** Issue #531, W3 = B: the record's own G5 side panel - a source click opens this
 			 * rather than navigating, exactly as it always has (G5 is unamended by the
 			 * reversal). */
@@ -2621,11 +2647,8 @@ export interface Messages {
 			/** issue #256: the `entry_propose`/`entry_edit_propose` tools' own reserved
 			 * sub-object (wave i18n contract) - what a pending Ask-drafted proposal chip says. */
 			propose: {
-				badgeCreated: string;
-				badgeEdited: string;
 				redirectedToEdit: (entityName: string) => string;
 				redirectedToCreate: (entityName: string) => string;
-				reviewLink: string;
 				/** issue #256's real-gateway regression: shown independently of whatever the
 				 * model's own answer text says, so a failed drafting call never has to rely on
 				 * the model reporting it honestly. */
@@ -2684,8 +2707,6 @@ export interface Messages {
 			 * `/ask/[conversationId]` reuses every field below scoped to one conversation. */
 			history: {
 				headTitle: (universeName: string) => string;
-				crumb: (universeName: string) => string;
-				heading: string;
 				/** Guardrail 5's disclosure, read once at the top of the page as a single
 				 * standing line - not the boxed two-paragraph card this page used to carry.
 				 * Ends in `keep.noteLinkBefore`/`keep.noteLink`. Issue #797 (round twenty-one):
@@ -2696,7 +2717,6 @@ export interface Messages {
 				/** Issue #797: see `note`'s own comment. */
 				noteLabel: string;
 				searchPlaceholder: string;
-				searchClear: string;
 				/** `kept_answer` already holds the question and the answer as text, so this
 				 * is a free substring match, not a ranked search - counts matching answers
 				 * (rows), not conversations. */

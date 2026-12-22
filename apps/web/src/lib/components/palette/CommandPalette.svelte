@@ -16,7 +16,7 @@
 	 * question row used to link straight to `/ask?q=...`, which answered it inline on
 	 * that page (C8). That page stopped being a composer - the dock is where a GM asks
 	 * now - so selecting the row sets `quickAskState.pendingQuestion` and closes this
-	 * dialog instead; `QuickAsk.svelte`'s own effect is what actually asks it. C8 still
+	 * dialog instead; `LoremasterPane.svelte`'s own effect is what actually asks it. C8 still
 	 * holds: the palette launches the flow, it just launches the panel rather than a
 	 * page.
 	 *
@@ -44,12 +44,12 @@
 	 *   focus ring on the band itself rather than nothing.
 	 * - It calls `onAsk` instead of linking to the route, because O3's whole point is
 	 *   that the answer arrives without leaving the page. Entry rows stay real links;
-	 *   `onNavigate` is the caller's own choice, and QuickAsk does not pass it (R5), so a
+	 *   `onNavigate` is the caller's own choice, and the Loremaster pane does not pass it (R5), so a
 	 *   row navigates like any other link and the panel stays open behind it.
 	 * - Actions, the account-mode universe list and the keyboard footer stay out. mod+K
 	 *   is still the command runner; the panel has its own two exits.
 	 * - `query` is a bindable prop rather than pure internal state (#381, R6), and stays
-	 *   that way after #413 stopped a suggestion chip writing it: QuickAsk still needs to
+	 *   that way after #413 stopped a suggestion chip writing it: the Loremaster pane still needs to
 	 *   clear the box once a turn it started has actually been asked, and only the caller
 	 *   knows when that is. Unbound, as the dialog placement leaves it, it behaves
 	 *   exactly like the local `$state` it replaced.
@@ -71,7 +71,7 @@
 	 * (mod+K, mod+shift+A), not plain list navigation.
 	 *
 	 * mod+shift+A used to be handled here, sending the GM to the Ask route. It moved to
-	 * `QuickAsk.svelte` with #285: the pill prints that chord, so the chord has to open
+	 * `LoremasterPane.svelte` with #285: the pill prints that chord, so the chord has to open
 	 * the pill, and binding it in the component that draws it means it is simply not
 	 * bound on the one surface where the pill hides (table mode) rather than opening a
 	 * panel nobody can see.
@@ -114,6 +114,7 @@
 		query = $bindable(''),
 		onAsk,
 		onNavigate,
+		placeholder,
 		canAsk = true,
 		canCreate = true
 
@@ -121,7 +122,7 @@
 		 * floating panel, which mounts this same input inline. */
 		/** Docked only, bindable: the panel that mounts this clears the box once the
 		 * question it holds has actually been asked (`ask()` below reads `query`,
-		 * QuickAsk's own `ask()` then empties it) - the one thing plain internal state
+		 * the pane's own `ask()` then empties it) - the one thing plain internal state
 		 * could not do. #413 stopped a suggestion chip being what writes it; the
 		 * composer's own Enter and send control are what write it now, exactly as
 		 * before. Unbound (the dialog placement) it behaves exactly as the local
@@ -137,6 +138,8 @@
 		query?: string;
 		onAsk?: (question: string) => void;
 		onNavigate?: () => void;
+		/** Docked only: what the box asks for, when it is not the usual question. */
+		placeholder?: string;
 		/** Dialog only: whether this page has a Loremaster to take a question, and whether
 		 * this account may write an entry. */
 		canAsk?: boolean;
@@ -316,11 +319,8 @@
 	<Command.Input
 		bind:value={query}
 		bind:ref={inputEl}
-		placeholder={docked ? t.askPlaceholder : t.placeholder}
+		placeholder={docked ? (placeholder ?? t.askPlaceholder) : t.placeholder}
 		showSearchIcon={!docked}
-		groupClass={docked
-			? 'rounded-none! border-0! bg-transparent! shadow-none! px-3! py-1.5! dark:bg-transparent!'
-			: undefined}
 		trailing={docked ? sendControl : closeControl}
 		growing={docked}
 	/>

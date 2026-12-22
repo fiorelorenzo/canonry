@@ -163,7 +163,7 @@ export const en: Messages = {
 			disclosure:
 				'Every question here is answered and kept automatically, as your own note grouped into a conversation: it never becomes part of an entry without a proposal you accept, players never see it, and it stays until you delete the conversation. ',
 			disclosureLabel: 'How your questions are handled',
-			openInAsk: 'Open in Ask',
+			openInAsk: 'Open at full width',
 			// R6 (round thirteen, #381): three deterministic suggestions, never from a model.
 			// `connects` reads the six-value entity type, the same one-function-per-catalogue
 			// pattern `entityTypeLabel` uses below rather than a key per type.
@@ -2335,6 +2335,39 @@ export const en: Messages = {
 		},
 
 		ask: {
+			noCredits: {
+				title: 'The credits for this period are used up',
+				body: (date) =>
+					date
+						? `The Loremaster writes again on ${date}. Reading and searching stay free.`
+						: 'Reading and searching stay free.',
+				plans: 'See the plans',
+				search: 'Search the canon'
+			},
+			failedBody: 'No answer arrived and nothing was written. Your question is still here.',
+			interruptedBody: 'The answer stopped part way, and it was not kept.',
+			retry: 'Try again',
+			askRest: 'Ask for the rest',
+			restQuestion: 'Go on from where the last answer stopped.',
+			off: {
+				title: (world) => `The Loremaster does not write in ${world}`,
+				body: 'You can still ask: you get the sentences of your canon, with no answer written by a model and at no cost.',
+				resume: 'Turn writing back on',
+				placeholder: 'Search your canon…'
+			},
+			price: (credits) =>
+				credits === 1 ? 'An answer costs 1 credit.' : `An answer costs ${credits} credits.`,
+			priceWriting: 'An entry it writes is charged on its own.',
+			freeSearch: 'Searching your canon costs nothing.',
+			newQuestion: 'New question',
+			conversations: 'Conversations',
+			hero: {
+				heading: (world) => `Ask about ${world}`,
+				body: 'The Loremaster answers quoting the sentences of your entries, and a follow-up goes on with the same conversation.'
+			},
+			openDecide: 'Open in Decide',
+			proposalLoading: 'Laying out what it proposes…',
+			proposalFailed: 'The proposal could not be shown here.',
 			headTitle: (universeName) => `Ask: ${universeName}`,
 			crumb: (universeName) => `Ask · ${universeName}`,
 			placeholder: 'Ask about this universe…',
@@ -2360,14 +2393,6 @@ export const en: Messages = {
 				'The sentences the answer was written from, quoted from the entries they are in. The Loremaster was given these and nothing else.',
 			sourcesEmpty: "Your canon doesn't answer this yet: the answer above is general knowledge.",
 			deletedEntry: 'This entry has since been deleted.',
-			sourceCount: (count) => {
-				const n = numberFormat('en', {
-					maximumFractionDigits: 0,
-					useGrouping: 'always'
-				}).format(count);
-				const form = pluralRules('en').select(Math.round(count));
-				return form === 'one' ? `${n} source` : `${n} sources`;
-			},
 			close: 'Close',
 			loading: 'Loading…',
 			disclosure:
@@ -2379,13 +2404,10 @@ export const en: Messages = {
 				tryAsking: 'Try asking:'
 			},
 			propose: {
-				badgeCreated: 'Proposed: new entry',
-				badgeEdited: 'Proposed: edit',
 				redirectedToEdit: (entityName) =>
 					`${entityName} already exists, so this became a proposed edit instead.`,
 				redirectedToCreate: (entityName) =>
 					`No entry named ${entityName} exists yet, so this became a proposed new entry instead.`,
-				reviewLink: 'Review in Proposals',
 				failed: (message) => `A proposal attempt failed, and nothing was proposed: ${message}`
 			},
 			truncated: {
@@ -2435,12 +2457,9 @@ export const en: Messages = {
 			},
 			history: {
 				headTitle: (universeName) => `Conversations: ${universeName}`,
-				crumb: (universeName) => `Conversations · ${universeName}`,
-				heading: 'Conversations',
 				note: 'The Loremaster keeps every question and answer automatically, as your own note grouped by conversation. Nothing here becomes part of an entry without a proposal you accept, players never see it, and a conversation stays until you delete it.',
 				noteLabel: 'How your questions are handled',
 				searchPlaceholder: 'Search what you asked…',
-				searchClear: 'Clear search',
 				searchResultCount: (query, count) => {
 					const answers = count === 1 ? '1 answer matches' : `${count} answers match`;
 					return `${answers} "${query}".`;

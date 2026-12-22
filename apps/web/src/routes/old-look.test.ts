@@ -13,16 +13,11 @@ import { describe, expect, it } from 'vitest';
 const SRC = fileURLToPath(new URL('..', import.meta.url));
 
 const NOT_YET_MOVED = new Set([
-	'lib/components/ask/AskAnswerRow.svelte',
-	'lib/components/ask/AskEntryPanel.svelte',
-	'lib/components/copilot/QuickAsk.svelte',
 	'lib/components/kinds/KindsCatalogue.svelte',
 	'lib/components/proposals/ProposalDiffCard.svelte',
 	'lib/components/relations/RelationTypeTable.svelte',
 	'routes/settings/account/+page.svelte',
 	'routes/settings/billing/+page.svelte',
-	'routes/w/[universe]/ask/+page.svelte',
-	'routes/w/[universe]/ask/[conversationId]/+page.svelte',
 	'routes/w/[universe]/import/+page.svelte',
 	'routes/w/[universe]/import/[job]/review/+page.svelte',
 	'routes/w/[universe]/players/+page.svelte',

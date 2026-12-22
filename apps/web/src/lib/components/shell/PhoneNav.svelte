@@ -6,7 +6,7 @@
 	 * `nav.ts`, the world switcher, the settings and the account.
 	 *
 	 * The Loremaster is its face with the sentence that says its state (LOR-1591), and opens
-	 * the panel `QuickAsk.svelte` mounts once for both widths (O3).
+	 * the panel `LoremasterPane.svelte` mounts once for both widths (O3).
 	 *
 	 * With no universe selected there is no bottom bar: the top bar's menu opens the sheet
 	 * with the account's places.
@@ -154,8 +154,8 @@
 	>
 		<SearchIcon class="size-5" aria-hidden="true" />
 	</button>
-	<!-- Not at the table, where the floating Loremaster is not mounted to open. -->
-	{#if inUniverse && page.route.id !== '/w/[universe]/table'}
+	<!-- Not at the table, nor on the Ask pages: neither has a pane to open. -->
+	{#if inUniverse && page.route.id !== '/w/[universe]/table' && !page.route.id?.startsWith('/w/[universe]/ask')}
 		<button
 			type="button"
 			onclick={() => (quickAskState.open = true)}

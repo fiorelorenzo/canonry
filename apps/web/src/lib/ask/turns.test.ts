@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest';
+import { buildHistory, keptSource, liveSource, turnFromKept } from './turns.ts';
+
+const row = {
+	id: 'k1',
+	question: 'Who was Aldric?',
+	answer: 'The captain.',
+	preview: 'The captain.',
+	keptAt: '2026-12-01T10:00:00.000Z',
+	generated: true,
+	loss: null,
+	sources: [
+		{
+			kind: 'own_canon' as const,
+			entity: { name: 'Aldric Vane', slug: 'aldric-vane' },
+			statement: 'He led the [[Valdoria Watch]].'
+		},
+		{ kind: 'own_canon' as const, entity: null, statement: 'Gone.' }
+	]
+};
+
+describe('a source, live or kept', () => {
+	it('reads the same: the sentence without its mention marks, and where it opens', () => {
+		const live = liveSource(
+			{
+				kind: 'own_canon',
+				entityId: 'e1',
+				entityName: 'Aldric Vane',
+				entitySlug: 'aldric-vane',
+				statement: 'He led the [[Valdoria Watch]].'
+			} as never,
+			0
+		);
+		const kept = keptSource(row.sources[0]!, 0);
+		for (const source of [live, kept]) {
+			expect(source.statement).toBe('He led the Valdoria Watch.');
+			expect(source.name).toBe('Aldric Vane');
+			expect(source.slug).toBe('aldric-vane');
+		}
+	});
+
+	it('names no entry for a source whose entry is gone', () => {
+		expect(keptSource(row.sources[1]!, 1)).toMatchObject({ name: null, slug: null });
+	});
+});
+
+describe('a kept turn taken up again', () => {
+	it('is settled, already kept, and still carries its sources', () => {
+		const turn = turnFromKept(row);
+		expect(turn).toMatchObject({ asking: false, keptId: 'k1', answer: 'The captain.' });
+		expect(turn.record).toHaveLength(2);
+	});
+});
+
+describe('what the next question is told of the conversation', () => {
+	const turns = [1, 2, 3, 4].map((n) => ({ question: `q${n}`, answer: n === 4 ? '' : `a${n}` }));
+
+	it('is the last six lines at most, oldest first, without a missing answer', () => {
+		expect(buildHistory(turns).map((entry) => entry.text)).toEqual([
+			'a1',
+			'q2',
+			'a2',
+			'q3',
+			'a3',
+			'q4'
+		]);
+	});
+});

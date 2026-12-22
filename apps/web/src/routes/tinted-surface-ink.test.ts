@@ -220,14 +220,14 @@ describe('a tinted surface takes ink-2, never muted (#562, #711)', () => {
 	it('finds the app it is walking', () => {
 		// A broken walk would make every assertion below pass by finding nothing.
 		expect(ALL.length).toBeGreaterThan(100);
-		expect(ALL).toContain('lib/components/ask/AskAnswerRow.svelte');
+		expect(ALL).toContain('lib/components/ask/ConversationList.svelte');
 	});
 
 	it('finds the tinted surfaces it is meant to be checking', () => {
 		const tinted = ALL.filter((file) => TINT_CLASS.test(markup(file)));
 		// 40-odd files wear one today; the floor is a tripwire on the regex, not a census.
 		expect(tinted.length).toBeGreaterThanOrEqual(20);
-		expect(tinted).toContain('lib/components/ask/AskAnswerRow.svelte');
+		expect(tinted).toContain('lib/components/ask/ConversationList.svelte');
 	});
 
 	it('reads a muted ink that sits on a tint, in every state that can put it there', () => {
@@ -262,7 +262,7 @@ describe('a tinted surface takes ink-2, never muted (#562, #711)', () => {
 
 	it('leaves muted alone on paper and panel, which is where it belongs', () => {
 		// The inverse tripwire: a regex that flagged everything would pass the test above.
-		expect(pairs('lib/components/ask/AskAnswerRow.svelte')).toEqual([]);
+		expect(pairs('lib/components/ask/ConversationList.svelte')).toEqual([]);
 		const untinted = '<div class="bg-panel"><p class="text-muted">x</p></div>';
 		expect(TINT_CLASS.test(untinted)).toBe(false);
 		expect(OPAQUE_BG.test(untinted)).toBe(true);
