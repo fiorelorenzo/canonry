@@ -44,4 +44,4 @@ export {
 	type StoredEvidence
 } from './evidence.js';
 export { corpusHits, lexicalSearch, type LexicalHit } from './search/retrieval.js';
-export { findEntryNamed } from './queries/entries.js';
+export { findEntry, findEntryNamed } from './queries/entries.js';

@@ -134,6 +134,12 @@ export const NO_CANON_EVIDENCE_NOTE: Record<Locale, string> = {
 	it: 'Redatto dalla tua istruzione, non dal canone esistente.'
 };
 
+/** Ask's failure card for a propose call that did not match the tool's input, so it never ran. */
+export const INVALID_PROPOSAL_NOTE: Record<Locale, string> = {
+	en: 'The proposal was not written: the request the Loremaster made was not complete.',
+	it: 'La proposta non è stata scritta: la richiesta del Loremaster non era completa.'
+};
+
 /** issue #263: `job-runner.ts`'s per-proposal `rationale` (the sentence a proposal card
  * shows by default, `packages/import`'s own analogue of `writePlanRationale`'s output) -
  * generated deterministically, no model call, same reasoning as `EMPTY_PLAN_SUMMARY`

@@ -3,7 +3,12 @@ import { z } from 'zod';
 import { audienceOf, type ToolContext } from '../context.js';
 import { evidenceInput, resolveEvidence } from '../evidence.js';
 import { entryRef, findEntry, mayRead, storedBody } from '../queries/entries.js';
-import { ProposalFiledSchema, fileProposal } from '../queries/file-proposal.js';
+import {
+	ProposalFiledSchema,
+	alreadyFiled,
+	fileProposal,
+	pendingEditLike
+} from '../queries/file-proposal.js';
 import { EntryRefSchema, entryReference } from '../schemas.js';
 import { defineTool, ToolError } from '../tool.js';
 
@@ -177,6 +182,8 @@ export const proposeEdit = defineTool({
 			throw new ToolError('invalid_input', `The changes leave "${found.name}" exactly as it is.`);
 		}
 		const evidence = await resolveEvidence(ctx, input.evidence);
+		const waiting = await pendingEditLike(ctx, found.id, after);
+		if (waiting) return { ...alreadyFiled(ctx, waiting, 'update'), entry: entryRef(found) };
 		const filed = await fileProposal(ctx, {
 			kind: 'update',
 			targetEntityId: found.id,

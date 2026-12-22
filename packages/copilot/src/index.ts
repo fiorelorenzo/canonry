@@ -98,6 +98,7 @@ export {
 	type AskHistoryTurn,
 	type AskInput,
 	type AskProposalEvent,
+	type AskProposalFailure,
 	type AskResult,
 	type AskSource,
 	type IndexedSource,

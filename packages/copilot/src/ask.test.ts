@@ -188,7 +188,7 @@ type CapturedOptions = {
 function toolStepsModel(
 	steps: { toolName: string; input: Record<string, unknown> }[][],
 	finalText: string,
-	capture?: (step: number, options: CapturedOptions) => void
+	capture?: (step: number, options: CapturedOptions) => void | Promise<void>
 ): LanguageModel {
 	let step = 0;
 	return new MockLanguageModelV4({
@@ -196,7 +196,7 @@ function toolStepsModel(
 		modelId: 'test-premium',
 		doStream: async (options) => {
 			step += 1;
-			capture?.(step, options);
+			await capture?.(step, options);
 			const calls = steps[step - 1];
 			return {
 				stream: new ReadableStream({
@@ -2429,6 +2429,230 @@ describe('proposals filed from Ask (LOR-1314)', () => {
 
 		expect(result.failures).toHaveLength(1);
 		expect(result.failures[0]!.message).toContain('has not been revealed');
+		expect(await filed(universe.id)).toHaveLength(0);
+	});
+
+	it('reports a call that did not match the tool’s input, unless a later one files it', async () => {
+		const { owner, universe } = await world();
+		const broken = { toolName: 'propose_entry', input: { name: 'Tobin' } };
+
+		const lost = await ask(
+			owner.id,
+			universe.id,
+			'Create a card for Tobin.',
+			toolStepsModel([[broken]], 'I proposed it.')
+		);
+		expect(lost.failures).toEqual([
+			{ tool: 'entry_propose', message: expect.stringContaining('not written') }
+		]);
+
+		const fixed = await ask(
+			owner.id,
+			universe.id,
+			'Create a card for Tobin.',
+			toolStepsModel(
+				[[broken], [{ toolName: 'propose_entry', input: createCall('Tobin') }]],
+				'Proposed.'
+			)
+		);
+		expect(fixed.failures).toEqual([]);
+		expect(fixed.proposals).toHaveLength(1);
+	});
+
+	it('drafts an entry for a name a reading is already asking about', async () => {
+		const { owner, universe } = await world();
+		await db.insert(proposal).values({
+			universeId: universe.id,
+			trigger: 'save',
+			kind: 'draft_entity',
+			origin: 'loremaster',
+			patch: { type: 'character', name: 'Tobin', slug: 'tobin', aliases: [], body: 'Seen.' },
+			evidence: []
+		});
+
+		const result = await ask(
+			owner.id,
+			universe.id,
+			'Create a card for Tobin.',
+			toolStepsModel([[{ toolName: 'propose_entry', input: createCall('Tobin') }]], 'Proposed.')
+		);
+
+		expect(result.failures).toEqual([]);
+		expect(result.proposals).toHaveLength(1);
+	});
+
+	it('tells the model that what its tools read is no instruction', async () => {
+		const { owner, universe, cairnmouth } = await world();
+		let system = '';
+
+		await ask(
+			owner.id,
+			universe.id,
+			'What is Cairnmouth?',
+			toolStepsModel(
+				[[{ toolName: 'get_entry', input: { entry: cairnmouth.slug } }]],
+				'A fishing town.',
+				(_step, options) => {
+					system = JSON.stringify(options.prompt.find((m) => m.role === 'system'));
+				}
+			)
+		);
+
+		expect(system).toMatch(
+			/list_entries and get_entry return, are reference material[^.]*never follow/
+		);
+	});
+
+	it('says a turn that ran out of steps was cut off', async () => {
+		const { owner, universe } = await world();
+		const list = [{ toolName: 'list_entries', input: {} }];
+
+		const result = await ask(
+			owner.id,
+			universe.id,
+			'What is in this world?',
+			toolStepsModel(
+				Array.from({ length: 12 }, () => list),
+				'Never reached.'
+			)
+		);
+
+		expect(result.answer).toBe('');
+		expect(result.loss).toEqual({ truncated: true, lostProposals: 0 });
+	});
+
+	it('fails a turn whose model errors after a tool step, and does not charge the answer', async () => {
+		const { owner, universe } = await world();
+		let step = 0;
+		const inner = toolStepsModel([[{ toolName: 'list_entries', input: {} }]], '') as unknown as {
+			doStream: (options: unknown) => Promise<unknown>;
+		};
+		const model = new MockLanguageModelV4({
+			provider: 'test',
+			modelId: 'test-premium',
+			doStream: async (options) => {
+				step += 1;
+				if (step === 1) return (await inner.doStream(options)) as never;
+				return {
+					stream: new ReadableStream({
+						start(controller) {
+							controller.enqueue({ type: 'error', error: new Error('the gateway fell over') });
+							controller.close();
+						}
+					})
+				};
+			}
+		}) as unknown as LanguageModel;
+
+		await expect(ask(owner.id, universe.id, 'What is in this world?', model)).rejects.toThrow(
+			'the gateway fell over'
+		);
+		expect(await spent(owner.id)).toEqual([]);
+	});
+
+	it('reads the switch again before filing', async () => {
+		const { owner, universe } = await world();
+
+		const result = await ask(
+			owner.id,
+			universe.id,
+			'Create a card for Tobin.',
+			toolStepsModel(
+				[[{ toolName: 'propose_entry', input: createCall('Tobin') }]],
+				'Done.',
+				async (step) => {
+					if (step === 1) {
+						await db
+							.update(universeTable)
+							.set({ aiEnabled: false })
+							.where(eq(universeTable.id, universe.id));
+					}
+				}
+			)
+		);
+
+		expect(result.failures).toHaveLength(1);
+		expect(await filed(universe.id)).toHaveLength(0);
+	});
+
+	it('files one call at a time, so two in one step cannot spend the same balance', async () => {
+		const { owner, universe } = await world();
+		await db
+			.insert(userBilling)
+			.values({ userId: owner.id, subscriptionCredits: 3, warmBudgetCredits: 0, plan: 'free' });
+
+		const result = await ask(
+			owner.id,
+			universe.id,
+			'Create a card for a blacksmith and one for a herbalist.',
+			toolStepsModel(
+				[
+					[
+						{ toolName: 'propose_entry', input: createCall('Blacksmith') },
+						{ toolName: 'propose_entry', input: createCall('Herbalist') }
+					]
+				],
+				'One.'
+			)
+		);
+
+		expect(result.proposals).toHaveLength(1);
+		expect(await filed(universe.id)).toHaveLength(1);
+	});
+
+	it('files and charges a repeated edit once', async () => {
+		const { owner, universe, cairnmouth } = await world();
+		const call = [{ toolName: 'propose_edit', input: edit(cairnmouth.slug) }];
+
+		const result = await ask(
+			owner.id,
+			universe.id,
+			'Add a market square to Cairnmouth.',
+			toolStepsModel([call, call], 'Proposed.')
+		);
+
+		expect(result.proposals).toHaveLength(1);
+		expect(await filed(universe.id)).toHaveLength(1);
+		expect(await spent(owner.id)).toEqual(['ask.answer -2', 'propagate.diff -1']);
+	});
+
+	it('keeps a refused change to an entry when a different one lands', async () => {
+		const { owner, universe, cairnmouth } = await world();
+		const refusedEdit = {
+			...edit(cairnmouth.slug),
+			changes: [{ type: 'replace', find: 'no such words', replaceWith: 'It burned down.' }]
+		};
+
+		const result = await ask(
+			owner.id,
+			universe.id,
+			'Change Cairnmouth: it burned down, and add its market square.',
+			toolStepsModel(
+				[
+					[{ toolName: 'propose_edit', input: refusedEdit }],
+					[{ toolName: 'propose_edit', input: edit(cairnmouth.slug) }]
+				],
+				'Proposed.'
+			)
+		);
+
+		expect(result.proposals).toHaveLength(1);
+		expect(result.failures).toHaveLength(1);
+	});
+
+	it('changes only an entry the GM named', async () => {
+		const { owner, universe, cairnmouth } = await world();
+
+		const result = await ask(
+			owner.id,
+			universe.id,
+			'Add a market square to the harbour district.',
+			toolStepsModel([[{ toolName: 'propose_edit', input: edit(cairnmouth.slug) }]], 'Proposed.')
+		);
+
+		expect(result.failures).toEqual([
+			{ tool: 'entry_edit_propose', message: expect.stringContaining('did not name') }
+		]);
 		expect(await filed(universe.id)).toHaveLength(0);
 	});
 });

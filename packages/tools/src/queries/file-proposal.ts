@@ -119,9 +119,36 @@ async function pendingOf(ctx: ToolContext, kinds: readonly ('draft_entity' | 'cr
 				eq(proposal.universeId, ctx.universe.id),
 				eq(proposal.outcome, 'pending'),
 				eq(proposal.origin, ctx.origin),
-				inArray(proposal.kind, [...kinds])
+				inArray(proposal.kind, [...kinds]),
+				// Ask shares its origin with what a saved entry's reading files (a name with no
+				// entry), which is not a draft the GM asked for.
+				ctx.request ? eq(proposal.trigger, 'ask') : undefined
 			)
 		);
+}
+
+/** The pending change this caller already filed to the same entry with the same result. */
+export async function pendingEditLike(
+	ctx: ToolContext,
+	targetEntityId: string,
+	after: string
+): Promise<string | undefined> {
+	const [row] = await ctx.db
+		.select({ id: proposal.id })
+		.from(proposal)
+		.where(
+			and(
+				eq(proposal.universeId, ctx.universe.id),
+				eq(proposal.outcome, 'pending'),
+				eq(proposal.origin, ctx.origin),
+				eq(proposal.kind, 'update'),
+				eq(proposal.targetEntityId, targetEntityId),
+				sql`${proposal.patch} ->> 'after' = ${after}`,
+				ctx.request ? eq(proposal.trigger, 'ask') : undefined
+			)
+		)
+		.limit(1);
+	return row?.id;
 }
 
 /** The slugs a new entry may not take: those of pending drafts, which are not entries yet and so
