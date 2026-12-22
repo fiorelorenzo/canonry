@@ -17,8 +17,7 @@
  * hand the password to the `Referer` of everything the page then loads, so the load
  * redirects to the same page with those parameters dropped, before anything renders.
  */
-import { PASSWORD_MAX, PASSWORD_MIN } from '#lib/components/auth/password.ts';
-import type { Messages } from '#lib/i18n/messages.ts';
+import type { FieldProblems } from '#lib/components/auth/problem.ts';
 import { redirect, type Cookies } from '@sveltejs/kit';
 import { parseSetCookieHeader, toCookieOptions } from 'better-auth/cookies';
 import { signedQueryOf } from './mcp/consent.js';
@@ -91,25 +90,19 @@ export function oauthContinuation(result: unknown): string | null {
 	return continues === true && typeof url === 'string' && url.length > 0 ? url : null;
 }
 
-export type AuthField = 'name' | 'email' | 'password' | 'confirmPassword';
-export type FieldErrors = Partial<Record<AuthField, string>>;
-
-/**
- * What a refusal from Better Auth says to the person, in their language: a message beside the
- * field it is about, or nothing when the code is not one a field can carry, and the page's own
- * general message applies. The library's English text is never shown.
- */
-export function authFieldErrors(code: string | undefined, t: Messages['auth']): FieldErrors | null {
+/** What a refusal from Better Auth is about, or null when its code is not one a field can
+ * carry and the page's own general problem applies. The library's English text is never shown. */
+export function authFieldProblems(code: string | undefined): FieldProblems | null {
 	switch (code) {
 		case 'INVALID_EMAIL':
-			return { email: t.fields.emailInvalid };
+			return { email: 'emailInvalid' };
 		case 'USER_ALREADY_EXISTS':
 		case 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL':
-			return { email: t.signUp.emailTaken };
+			return { email: 'emailTaken' };
 		case 'PASSWORD_TOO_SHORT':
-			return { password: t.fields.passwordTooShort(PASSWORD_MIN) };
+			return { password: 'passwordTooShort' };
 		case 'PASSWORD_TOO_LONG':
-			return { password: t.fields.passwordTooLong(PASSWORD_MAX) };
+			return { password: 'passwordTooLong' };
 		default:
 			return null;
 	}

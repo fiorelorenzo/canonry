@@ -20,22 +20,13 @@
  * which always posts to `?/setLocale` on whichever page it is on - mirrors
  * sign-in/sign-up/forgot-password's own identical action.
  */
-import { fail } from '@sveltejs/kit';
+import { fail, redirect } from '@sveltejs/kit';
 import { APIError } from 'better-auth/api';
-import {
-	LOCALE_COOKIE,
-	LOCALE_COOKIE_MAX_AGE,
-	messages,
-	parseLocaleChoice
-} from '#lib/i18n/index.ts';
+import { LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE, parseLocaleChoice } from '#lib/i18n/index.ts';
 import { auth } from '#lib/server/auth.ts';
 import { PASSWORD_MIN } from '#lib/components/auth/password.ts';
-import {
-	authFieldErrors,
-	type FieldErrors,
-	formString,
-	refuseCredentialQuery
-} from '#lib/server/auth-forms.ts';
+import type { FieldProblems } from '#lib/components/auth/problem.ts';
+import { authFieldProblems, formString, refuseCredentialQuery } from '#lib/server/auth-forms.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ url }) => {
@@ -43,23 +34,18 @@ export const load: PageServerLoad = ({ url }) => {
 };
 
 export const actions: Actions = {
-	resetPassword: async ({ request, locals }) => {
-		const t = messages(locals.locale).auth;
+	resetPassword: async ({ request }) => {
 		const formData = await request.formData();
 		const token = formString(formData, 'token');
 		const newPassword = formString(formData, 'newPassword');
 		const confirmPassword = formString(formData, 'confirmPassword');
 		if (!token) return fail(400, { expired: true });
 
-		const errors: FieldErrors = {};
-		if (!newPassword) errors.password = t.fields.passwordRequired;
-		else if (newPassword.length < PASSWORD_MIN) {
-			errors.password = t.fields.passwordTooShort(PASSWORD_MIN);
-		}
-		if (!confirmPassword) errors.confirmPassword = t.resetPassword.confirmRequired;
-		else if (confirmPassword !== newPassword) {
-			errors.confirmPassword = t.resetPassword.passwordMismatch;
-		}
+		const errors: FieldProblems = {};
+		if (!newPassword) errors.password = 'passwordRequired';
+		else if (newPassword.length < PASSWORD_MIN) errors.password = 'passwordTooShort';
+		if (!confirmPassword) errors.confirmPassword = 'confirmRequired';
+		else if (confirmPassword !== newPassword) errors.confirmPassword = 'passwordMismatch';
 		if (Object.keys(errors).length > 0) return fail(400, { errors });
 
 		try {
@@ -67,10 +53,11 @@ export const actions: Actions = {
 		} catch (err) {
 			if (!(err instanceof APIError)) throw err;
 			if (err.body?.code === 'INVALID_TOKEN') return fail(400, { expired: true });
-			const refused = authFieldErrors(err.body?.code, t);
-			return fail(400, refused ? { errors: refused } : { error: t.resetPassword.failed });
+			const refused = authFieldProblems(err.body?.code);
+			return fail(400, refused ? { errors: refused } : { error: 'resetFailed' as const });
 		}
-		return { success: true };
+		// The done state is in the address, which also drops the used token from it.
+		redirect(303, '/auth/reset-password?done=1');
 	},
 	setLocale: async ({ request, cookies }) => {
 		const formData = await request.formData();

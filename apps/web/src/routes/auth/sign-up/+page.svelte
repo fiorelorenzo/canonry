@@ -14,14 +14,32 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
+	import {
+		authMessage,
+		type AuthProblem,
+		type FieldProblems
+	} from '#lib/components/auth/problem.ts';
 	import { messages } from '#lib/i18n/index.ts';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
 	const t = $derived(messages(data.locale).auth.signUp);
-	const errors = $derived(form && 'errors' in form ? form.errors : undefined);
-	const failure = $derived(form && 'error' in form ? form.error : undefined);
+	const problems = $derived(
+		(form && 'errors' in form ? form.errors : undefined) as FieldProblems | undefined
+	);
+	const errors = $derived({
+		name: authMessage(data.locale, problems?.name),
+		email: authMessage(data.locale, problems?.email),
+		password: authMessage(data.locale, problems?.password),
+		confirmPassword: authMessage(data.locale, problems?.confirmPassword)
+	});
+	const failure = $derived(
+		authMessage(
+			data.locale,
+			(form && 'error' in form ? form.error : undefined) as AuthProblem | undefined
+		)
+	);
 	const signInHref = $derived(
 		resolve('auth/sign-in') + (data.oauthQuery ? `?${data.oauthQuery}` : '')
 	);
@@ -70,7 +88,7 @@
 			required
 			label={t.nameLabel}
 			value={form && 'name' in form ? form.name : ''}
-			error={errors?.name}
+			error={errors.name}
 		/>
 		<AuthField
 			id="email"
@@ -80,8 +98,8 @@
 			required
 			label={t.emailLabel}
 			value={form && 'email' in form ? form.email : ''}
-			error={errors?.email}
-			hint={errors?.email === t.emailTaken ? signInInstead : undefined}
+			error={errors.email}
+			hint={errors.email === t.emailTaken ? signInInstead : undefined}
 		/>
 		<AuthField
 			id="password"
@@ -92,7 +110,7 @@
 			minlength={PASSWORD_MIN}
 			label={t.passwordLabel}
 			bind:value={password}
-			error={errors?.password}
+			error={errors.password}
 		>
 			{#snippet hint()}
 				<PasswordRule locale={data.locale} value={password} />

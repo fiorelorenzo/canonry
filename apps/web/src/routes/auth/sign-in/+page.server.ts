@@ -18,16 +18,11 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { APIError } from 'better-auth/api';
 import { env } from '#lib/server/runtime-env.ts';
-import {
-	LOCALE_COOKIE,
-	LOCALE_COOKIE_MAX_AGE,
-	messages,
-	parseLocaleChoice
-} from '#lib/i18n/index.ts';
+import { LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE, parseLocaleChoice } from '#lib/i18n/index.ts';
+import type { FieldProblems } from '#lib/components/auth/problem.ts';
 import { auth, buildSocialProviders } from '#lib/server/auth.ts';
 import {
-	authFieldErrors,
-	type FieldErrors,
+	authFieldProblems,
 	formString,
 	forwardAuthCookies,
 	oauthContinuation,
@@ -43,15 +38,13 @@ export const load: PageServerLoad = ({ locals, url }) => {
 };
 
 export const actions: Actions = {
-	signIn: async ({ request, cookies, locals }) => {
-		const t = messages(locals.locale).auth.signIn;
+	signIn: async ({ request, cookies }) => {
 		const formData = await request.formData();
 		const email = formString(formData, 'email').trim();
 		const password = formString(formData, 'password');
-		const fields = messages(locals.locale).auth.fields;
-		const errors: FieldErrors = {
-			...(email ? {} : { email: fields.emailRequired }),
-			...(password ? {} : { password: fields.passwordRequired })
+		const errors: FieldProblems = {
+			...(email ? {} : { email: 'emailRequired' }),
+			...(password ? {} : { password: 'passwordRequired' })
 		};
 		if (!email || !password) return fail(400, { errors, email });
 
@@ -75,8 +68,11 @@ export const actions: Actions = {
 			// The email goes back so the field is not empty on a retry. The password never
 			// does: it is the one value that must not be in a rendered page either.
 			if (err instanceof APIError) {
-				const refused = authFieldErrors(err.body?.code, messages(locals.locale).auth);
-				return fail(400, refused ? { errors: refused, email } : { error: t.signInFailed, email });
+				const refused = authFieldProblems(err.body?.code);
+				return fail(
+					400,
+					refused ? { errors: refused, email } : { error: 'signInFailed' as const, email }
+				);
 			}
 			throw err;
 		}

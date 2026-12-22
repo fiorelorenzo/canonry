@@ -22,6 +22,11 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
+	import {
+		authMessage,
+		type AuthProblem,
+		type FieldProblems
+	} from '#lib/components/auth/problem.ts';
 	import { messages } from '#lib/i18n/index.ts';
 	import type { ActionData, PageData } from './$types';
 
@@ -30,7 +35,7 @@
 	const t = $derived(messages(data.locale).auth.resetPassword);
 	const token = $derived(page.url.searchParams.get('token'));
 	const view = $derived(
-		form && 'success' in form
+		page.url.searchParams.has('done')
 			? 'done'
 			: (form && 'expired' in form) ||
 				  !token ||
@@ -38,8 +43,21 @@
 				? 'expired'
 				: 'form'
 	);
-	const errors = $derived(form && 'errors' in form ? form.errors : undefined);
-	const failure = $derived(form && 'error' in form ? form.error : undefined);
+	const problems = $derived(
+		(form && 'errors' in form ? form.errors : undefined) as FieldProblems | undefined
+	);
+	const errors = $derived({
+		name: authMessage(data.locale, problems?.name),
+		email: authMessage(data.locale, problems?.email),
+		password: authMessage(data.locale, problems?.password),
+		confirmPassword: authMessage(data.locale, problems?.confirmPassword)
+	});
+	const failure = $derived(
+		authMessage(
+			data.locale,
+			(form && 'error' in form ? form.error : undefined) as AuthProblem | undefined
+		)
+	);
 
 	let password = $state('');
 	let submitting = $state(false);
@@ -109,7 +127,7 @@
 				minlength={PASSWORD_MIN}
 				label={t.newPasswordLabel}
 				bind:value={password}
-				error={errors?.password}
+				error={errors.password}
 			>
 				{#snippet hint()}
 					<PasswordRule locale={data.locale} value={password} />
@@ -123,7 +141,7 @@
 				required
 				minlength={PASSWORD_MIN}
 				label={t.confirmPasswordLabel}
-				error={errors?.confirmPassword}
+				error={errors.confirmPassword}
 			/>
 			<Button type="submit" busy={submitting} busyLabel={t.submitting} class="h-11 w-full">
 				{t.submit}

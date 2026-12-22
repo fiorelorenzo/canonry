@@ -20,17 +20,12 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { APIError } from 'better-auth/api';
 import { env } from '#lib/server/runtime-env.ts';
-import {
-	LOCALE_COOKIE,
-	LOCALE_COOKIE_MAX_AGE,
-	messages,
-	parseLocaleChoice
-} from '#lib/i18n/index.ts';
+import { LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE, parseLocaleChoice } from '#lib/i18n/index.ts';
 import { auth, buildSocialProviders } from '#lib/server/auth.ts';
 import { PASSWORD_MIN } from '#lib/components/auth/password.ts';
+import type { FieldProblems } from '#lib/components/auth/problem.ts';
 import {
-	authFieldErrors,
-	type FieldErrors,
+	authFieldProblems,
 	formString,
 	forwardAuthCookies,
 	oauthContinuation,
@@ -46,20 +41,16 @@ export const load: PageServerLoad = ({ locals, url }) => {
 };
 
 export const actions: Actions = {
-	signUp: async ({ request, cookies, locals }) => {
-		const t = messages(locals.locale).auth.signUp;
+	signUp: async ({ request, cookies }) => {
 		const formData = await request.formData();
 		const name = formString(formData, 'name').trim();
 		const email = formString(formData, 'email').trim();
 		const password = formString(formData, 'password');
-		const fields = messages(locals.locale).auth.fields;
-		const errors: FieldErrors = {};
-		if (!name) errors.name = fields.nameRequired;
-		if (!email) errors.email = fields.emailRequired;
-		if (!password) errors.password = fields.passwordRequired;
-		else if (password.length < PASSWORD_MIN) {
-			errors.password = fields.passwordTooShort(PASSWORD_MIN);
-		}
+		const errors: FieldProblems = {};
+		if (!name) errors.name = 'nameRequired';
+		if (!email) errors.email = 'emailRequired';
+		if (!password) errors.password = 'passwordRequired';
+		else if (password.length < PASSWORD_MIN) errors.password = 'passwordTooShort';
 		if (Object.keys(errors).length > 0) return fail(400, { errors, name, email });
 
 		// LOR-1246: set when this visit began as an MCP client's authorization request.
@@ -81,9 +72,9 @@ export const actions: Actions = {
 			// What goes back to the page is the name and the email, never the password, because a
 			// re-render that carries it is one `value=` away from putting it back on the wire.
 			if (err instanceof APIError) {
-				const refused = authFieldErrors(err.body?.code, messages(locals.locale).auth);
+				const refused = authFieldProblems(err.body?.code);
 				return fail(400, {
-					...(refused ? { errors: refused } : { error: t.signUpFailed }),
+					...(refused ? { errors: refused } : { error: 'signUpFailed' as const }),
 					name,
 					email
 				});

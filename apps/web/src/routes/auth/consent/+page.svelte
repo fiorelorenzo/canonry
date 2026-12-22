@@ -48,8 +48,8 @@
 	</span>
 {/snippet}
 
-{#snippet fieldError(message: string)}
-	<p role="alert" class="mt-2 flex items-start gap-1.5 text-meta text-danger">
+{#snippet fieldError(message: string, id?: string)}
+	<p {id} role="alert" class="mt-2 flex items-start gap-1.5 text-meta text-danger">
 		<CircleAlertIcon aria-hidden="true" class="mt-0.5 size-3.5 flex-none" />
 		<span>{message}</span>
 	</p>
@@ -61,6 +61,7 @@
 	subtitle={stale ? undefined : t.subtitle}
 	mark={stale ? staleMark : undefined}
 	side="assistant"
+	switcher={false}
 >
 	{#if !view || !data.oauthQuery}
 		<p role="alert" class="text-body text-ink-2">{t.problems[problem]}</p>
@@ -84,6 +85,8 @@
 							name="scope"
 							value={scope}
 							checked={scopeTicked(scope)}
+							aria-invalid={form?.field === 'scope' ? true : undefined}
+							aria-describedby={form?.field === 'scope' ? 'scope-error' : undefined}
 							class="mt-0.5 size-4 shrink-0"
 						/>
 						<span class="text-body text-ink">
@@ -93,7 +96,7 @@
 					</label>
 				{/each}
 				{#if form?.field === 'scope'}
-					{@render fieldError(form.error)}
+					{@render fieldError(form.error, 'scope-error')}
 				{/if}
 			</fieldset>
 
@@ -107,6 +110,7 @@
 							value={universe.id}
 							checked={universeTicked(universe.id)}
 							aria-invalid={form?.field === 'universe' ? true : undefined}
+							aria-describedby={form?.field === 'universe' ? 'universe-error' : undefined}
 							class="mt-0.5 size-4 shrink-0"
 						/>
 						<span class="min-w-0 text-body break-words text-ink">{universe.name}</span>
@@ -115,7 +119,7 @@
 					<p class="text-body text-ink-2">{t.noUniverses}</p>
 				{/each}
 				{#if form?.field === 'universe'}
-					{@render fieldError(form.error)}
+					{@render fieldError(form.error, 'universe-error')}
 				{:else if view.universes.length > 0}
 					<p class="mt-2 text-meta text-muted">{t.universesHint}</p>
 				{/if}

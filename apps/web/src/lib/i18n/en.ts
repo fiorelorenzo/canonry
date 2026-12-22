@@ -494,7 +494,8 @@ export const en: Messages = {
 			scopes: {
 				'canon:read': {
 					title: 'Read the canon',
-					detail: 'The entries and relations of the worlds you pick.'
+					detail:
+						'Everything in the worlds you pick: entries and their links, secrets and GM notes, GM-only entries, proposals waiting for you and flags.'
 				},
 				'canon:propose': {
 					title: 'Suggest changes and new entries',
@@ -502,7 +503,7 @@ export const en: Messages = {
 				},
 				'session:submit': {
 					title: 'Send session transcripts',
-					detail: 'They are turned into proposals, which wait for you.'
+					detail: 'No tool uses this yet: allowing it changes nothing today.'
 				}
 			},
 			universesLegend: 'Which worlds',

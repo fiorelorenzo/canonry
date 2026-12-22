@@ -497,7 +497,8 @@ export const it: Messages = {
 			scopes: {
 				'canon:read': {
 					title: 'Leggere il canone',
-					detail: 'Voci e relazioni dei mondi che scegli.'
+					detail:
+						'Tutto quello che c’è nei mondi che scegli: voci e legami, segreti e note del GM, voci solo GM, proposte che aspettano te e segnalazioni.'
 				},
 				'canon:propose': {
 					title: 'Suggerire modifiche e voci nuove',
@@ -505,7 +506,7 @@ export const it: Messages = {
 				},
 				'session:submit': {
 					title: 'Inviare trascrizioni di sessione',
-					detail: 'Diventano proposte, che aspettano te.'
+					detail: 'Nessuno strumento lo usa ancora: consentirlo oggi non cambia nulla.'
 				}
 			},
 			universesLegend: 'Quali mondi',
