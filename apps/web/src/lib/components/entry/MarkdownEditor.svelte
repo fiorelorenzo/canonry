@@ -78,12 +78,15 @@
 	 * toggle. A preview that could disagree with the page would be worse than none, and
 	 * the only way to be sure it cannot is for it to be the page's component.
 	 */
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { decorateMarkdown } from './decorate';
+	import type { Paused } from '#lib/pause.ts';
 	import {
 		buildNameIndex,
+		linkableAt,
 		linksAt,
 		nameMarks,
+		pausedAt,
 		settleLinks,
 		shiftOffsets,
 		type MadeLink
@@ -118,7 +121,8 @@
 		imageInsert,
 		preview,
 		inPlace = false,
-		selfSlug = null
+		selfSlug = null,
+		onpause
 	}: {
 		value: string;
 		targets: MentionTarget[];
@@ -134,6 +138,8 @@
 		inPlace?: boolean;
 		/** The entry being written, which its own text does not link to (LOR-1254). */
 		selfSlug?: string | null;
+		/** LOR-1317: told what the GM paused on, and `null` when typing resumes. */
+		onpause?: (paused: Paused | null) => void;
 	} = $props();
 	let t = $derived(messages(locale));
 	// A plain string because that is what `Segmented` binds: it is a group of native
@@ -203,12 +209,26 @@
 	let composing = false;
 	let writingLink = false;
 
+	const PAUSE_MS = 2000;
+	let pauseTimer: ReturnType<typeof setTimeout> | undefined;
+	function waitForPause(): void {
+		if (!onpause) return;
+		clearTimeout(pauseTimer);
+		onpause(null);
+		pauseTimer = setTimeout(() => {
+			if (composing || !textareaEl) return;
+			onpause(pausedAt(textareaEl.value, textareaEl.selectionStart, names, marks));
+		}, PAUSE_MS);
+	}
+	onDestroy(() => clearTimeout(pauseTimer));
+
 	function handleInput(event: Event): void {
 		trackCaret();
 		if (writingLink || !textareaEl) return;
 		const text = textareaEl.value;
 		moveOffsets(text);
 		const type = event instanceof InputEvent ? event.inputType : '';
+		waitForPause();
 		const settled = settleLinks(made, text, type === 'historyUndo');
 		made = settled.made;
 		refused.push(...settled.refused);
@@ -235,25 +255,46 @@
 		if (!linking || !area || area.selectionStart !== area.selectionEnd) return;
 		let caret = area.selectionStart;
 		if (findActiveTrigger(area.value, caret)) return;
-		const links = linksAt(area.value, caret, names, selfSlug);
-		for (const { start, end } of links.reverse()) {
+		for (const { start, end } of linksAt(area.value, caret, names, selfSlug).reverse()) {
 			if (refused.includes(start)) continue;
-			const words = area.value.slice(start, end);
-			writingLink = true;
-			area.setSelectionRange(start, end);
-			// The one way to edit a textarea that keeps the browser's undo. Where it is not
-			// supported nothing is linked.
-			const done = document.execCommand('insertText', false, `[[${words}]]`);
-			writingLink = false;
-			if (done) {
-				made = [...made.map((l) => (l.start > start ? { ...l, start: l.start + 4 } : l))];
-				refused = refused.map((at) => (at > start ? at + 4 : at));
-				made.push({ start, words, caret: caret - start });
-				caret += 4;
-				announced = t.entry.editor.names.linked(words);
-			}
-			area.setSelectionRange(caret, caret);
+			caret = link(area, start, area.value.slice(start, end), caret);
 		}
+		settle(area);
+	}
+
+	/** LOR-1257: the link to the entry just made from a name, where it stands in the text. */
+	export function linkName(name: string, sentence: string): void {
+		const area = textareaEl;
+		if (!area) return;
+		moveOffsets(area.value);
+		const start = linkableAt(area.value, name, sentence);
+		if (start === null) return;
+		area.focus({ preventScroll: true });
+		link(area, start, name, area.selectionStart);
+		settle(area);
+	}
+
+	/** Brackets `words`, at `start`, keeping the caret where it was in the text, and answers where
+	 * that is now. */
+	function link(area: HTMLTextAreaElement, start: number, words: string, caret: number): number {
+		writingLink = true;
+		area.setSelectionRange(start, start + words.length);
+		// The one way to edit a textarea that keeps the browser's undo. Where it is not
+		// supported nothing is linked.
+		const done = document.execCommand('insertText', false, `[[${words}]]`);
+		writingLink = false;
+		if (done) {
+			made = made.map((l) => (l.start > start ? { ...l, start: l.start + 4 } : l));
+			refused = refused.map((at) => (at > start ? at + 4 : at));
+			made.push({ start, words, caret: caret - start });
+			if (caret > start) caret += 4;
+			announced = t.entry.editor.names.linked(words);
+		}
+		area.setSelectionRange(caret, caret);
+		return caret;
+	}
+
+	function settle(area: HTMLTextAreaElement): void {
 		typedText = area.value;
 		value = area.value;
 		trackCaret();
@@ -262,6 +303,7 @@
 	function handleCompositionEnd(): void {
 		composing = false;
 		typedText = textareaEl?.value ?? null;
+		waitForPause();
 		linkFinished();
 	}
 	let trigger = $derived(findActiveTrigger(value, caret));

@@ -26,6 +26,7 @@ import { validateClaimInterval, type ClaimIntervalViolation } from '../schema/cl
 import {
 	defaultProposalOrigin,
 	PARSED_IMPORT_MODEL_ID,
+	TYPED_NAME_MODEL_ID,
 	type ProposalOrigin
 } from '../schema/proposal-origin.js';
 import { existingSessionOrdinals } from './sessions.js';
@@ -975,7 +976,7 @@ function acceptedAuthor(
 	modelId: string | null,
 	decidedBy: string | null | undefined
 ): RevisionAuthor {
-	return modelId === PARSED_IMPORT_MODEL_ID
+	return modelId === PARSED_IMPORT_MODEL_ID || modelId === TYPED_NAME_MODEL_ID
 		? { authorKind: 'human', authorUserId: decidedBy ?? null }
 		: { authorKind: 'ai_accepted', authorUserId: null };
 }

@@ -1136,6 +1136,16 @@ export const en: Messages = {
 			}
 		},
 
+		pause: {
+			heading: 'About what you just wrote',
+			newName: (name) => `${name}: a new entry?`,
+			kind: 'Kind',
+			ended: (name, status, session) => `${name}: ${status}, since session ${session}.`,
+			quoted: 'Where the canon says so',
+			unquoted: 'Recorded without a sentence.',
+			wouldRead: 'Saving would read this',
+			failed: 'That did not work. Try again.'
+		},
 		editor: {
 			save: 'Save',
 			saveFor: (credits) => `Save \u00b7 up to ${credits} ${credits === 1 ? 'credit' : 'credits'}`,

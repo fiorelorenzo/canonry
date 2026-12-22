@@ -71,6 +71,9 @@ export {
 	readingsWaiting,
 	isReadingDraft,
 	readingDraftSource,
+	readingSubject,
+	type ReadingSubject,
+	draftNamedEntry,
 	readingTarget,
 	readableNames,
 	readableSentences,
@@ -83,6 +86,7 @@ export {
 	type ReadingTarget,
 	pendingReadingDraftNamed
 } from './queries/readings.js';
+export { endedEntries, rejectedNames, type EndedEntry } from './queries/pause.js';
 export {
 	relationTypesForUniverse,
 	listRelationTypesForUniverse,

@@ -38,6 +38,8 @@
 	import RevealedVersionNotice from '#lib/components/players/RevealedVersionNotice.svelte';
 	import type { SavedMark } from '#lib/components/entry/save-wait.js';
 	import NewNames from '#lib/components/entry/NewNames.svelte';
+	import PauseChips from '#lib/components/entry/PauseChips.svelte';
+	import type { Paused } from '#lib/pause.ts';
 	import EntrySections, {
 		DEFAULT_SECTIONS_OPEN,
 		type SectionOpenState
@@ -86,6 +88,8 @@
 	let discarded = $state<WritingDraft | null>(null);
 	let discardedTimer: ReturnType<typeof setTimeout> | undefined;
 	let editor = $state<ReturnType<typeof MarkdownEditor> | null>(null);
+	/** LOR-1317: what the GM paused on while writing. */
+	let paused = $state<Paused | null>(null);
 
 	$effect(() => {
 		if (writing) {
@@ -99,6 +103,7 @@
 		} else {
 			untrack(() => {
 				tracking = false;
+				paused = null;
 				const draft = readDraft(localStorage, storageKey());
 				unsaved = draft && draft.body !== data.entity.body ? draft : null;
 			});
@@ -373,6 +378,7 @@
 						bind:value={body}
 						targets={data.mentionTargets}
 						selfSlug={data.entity.slug}
+						onpause={(at) => (paused = at)}
 						locale={data.locale}
 						imageInsert={{
 							universeSlug: data.universe.slug,
@@ -552,6 +558,20 @@
 						entryName={data.entity.name}
 						entries={data.mentionTargets}
 						locale={data.locale}
+					/>
+				{/if}
+
+				{#if writing}
+					<PauseChips
+						{paused}
+						universeSlug={data.universe.slug}
+						entitySlug={data.entity.slug}
+						entryName={data.entity.name}
+						saved={data.entity.body}
+						entries={data.mentionTargets}
+						asked={review?.newNames.map((name) => name.name) ?? []}
+						locale={data.locale}
+						onLink={(name, sentence) => editor?.linkName(name, sentence)}
 					/>
 				{/if}
 

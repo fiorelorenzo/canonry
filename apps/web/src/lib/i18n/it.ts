@@ -1157,6 +1157,16 @@ export const it: Messages = {
 			}
 		},
 
+		pause: {
+			heading: 'Su quello che hai appena scritto',
+			newName: (name) => `${name}: una voce nuova?`,
+			kind: 'Tipo',
+			ended: (name, status, session) => `${name}: ${status}, dalla sessione ${session}.`,
+			quoted: 'Dove il canone lo dice',
+			unquoted: 'Registrato senza una frase.',
+			wouldRead: 'Salvando verrebbe letto',
+			failed: 'Non ha funzionato. Riprova.'
+		},
 		editor: {
 			save: 'Salva',
 			saving: 'Salvataggio…',

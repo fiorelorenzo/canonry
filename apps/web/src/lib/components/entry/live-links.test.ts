@@ -1,6 +1,14 @@
 import { resolveMentionName, type MentionTarget } from '@canonry/lang';
 import { describe, expect, it } from 'vitest';
-import { buildNameIndex, linksAt, nameMarks, settleLinks, shiftOffsets } from './live-links.ts';
+import {
+	buildNameIndex,
+	linkableAt,
+	linksAt,
+	nameMarks,
+	pausedAt,
+	settleLinks,
+	shiftOffsets
+} from './live-links.ts';
 
 const entry = (name: string, ...aliases: string[]): MentionTarget => ({
 	name,
@@ -156,6 +164,33 @@ describe('keeping track of the links made', () => {
 
 	it('refuses nothing where the whole name went with the brackets', () => {
 		expect(settleLinks([link], 'see ', false)).toEqual({ made: [], refused: [], caret: null });
+	});
+});
+
+describe('what the GM paused on (LOR-1317)', () => {
+	const paused = (source: string, caret = source.length) =>
+		pausedAt(source, caret, index, nameMarks(source, index));
+
+	it('is the paragraph the caret is in, its new names with their sentences, and who it names', () => {
+		const source =
+			'Old news.\n\nWe met Borin at Il Ratto Dorato. Aldric Vane was there.\n\nLater, nothing.';
+		expect(paused(source, source.indexOf('was there'))).toEqual({
+			text: 'We met Borin at Il Ratto Dorato. Aldric Vane was there.',
+			names: [{ name: 'Borin', sentence: 'We met Borin at Il Ratto Dorato.' }],
+			entries: ['the-gilded-rat', 'aldric-vane']
+		});
+	});
+
+	it('is nothing on an empty line', () => {
+		expect(paused('Some text.\n\n')).toBeNull();
+	});
+
+	it('finds where a new name can take its link, past one that cannot', () => {
+		const source = 'See `Borin`. We met Borin, not Borinson.';
+		expect(linkableAt(source, 'Borin', 'We met Borin, not Borinson.')).toBe(
+			source.indexOf('Borin,')
+		);
+		expect(linkableAt('[[Borin]] again', 'Borin', 'x')).toBeNull();
 	});
 });
 
