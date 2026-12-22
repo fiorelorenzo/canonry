@@ -20,6 +20,7 @@ export {
 	entriesNamed,
 	bareNameKey,
 	withoutArticle,
+	isDeterminer,
 	hasAlias,
 	mergeAliasTexts,
 	nameKey,

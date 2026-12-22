@@ -65,6 +65,23 @@ describe('loadNeighbourhood', () => {
 		expect(graph.entities.map((e) => e.id)).not.toContain(unrelated);
 	});
 
+	it('finds a name wrapped over two lines, and a short one only as a word of its own', async () => {
+		const universe = await insertHomebrewUniverse(db);
+		const entry = async (name: string, body = '') =>
+			(await insertEntity(db, universe.id, { type: 'faction', name, body })).id;
+		const edited = await entry('Aldric Vane');
+		const short = await entry('Bo');
+		const wrapped = await entry('Wrapped', 'The toll is kept by Aldric\nVane, nobody else.');
+		await entry('Aboard', 'Nothing about anybody, only a boat.');
+		const named = await entry('Named', 'Bo keeps the door.');
+
+		const of = async (id: string) =>
+			(await loadNeighbourhood(db, universe.id, id)).entities.map((e) => e.id).sort();
+
+		expect(await of(edited)).toEqual([edited, wrapped].sort());
+		expect(await of(short)).toEqual([short, named].sort());
+	});
+
 	it('follows a derived claim and says that it is one', async () => {
 		const universe = await insertHomebrewUniverse(db);
 		const [room, tavern, city] = await Promise.all(

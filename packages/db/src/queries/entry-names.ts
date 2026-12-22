@@ -3,7 +3,7 @@
  * the whole world. Each query narrows to a superset in SQL; the caller applies the exact rule
  * (`entriesNamed`, `mentionsIn`) to what comes back.
  */
-import { bareNameKey, type EntityAlias } from '@canonry/lang';
+import { bareNameKey, isDeterminer, nameKey, type EntityAlias } from '@canonry/lang';
 import { and, eq, inArray, ne, or, sql, type AnyColumn, type SQL } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import { entity } from '../schema/entity.js';
@@ -83,18 +83,25 @@ export async function entriesNamedIn(
 	);
 }
 
-const likePattern = (name: string): string => `%${name.replace(/[\\%_]/g, '\\$&')}%`;
+/** A regex that finds `key` as words of its own in a `nameKeySql` text, with the boundaries
+ * `namesEntityIn` uses. */
+const wordsPattern = (key: string): string =>
+	`(^|[^a-z0-9_])${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-z0-9_])`;
 
-/** The ids of the entries whose body writes one of `names`, with or without its article. */
+/** The ids of the entries whose body writes one of `names`, with or without its article, a name
+ * wrapped over two lines included. */
 export async function entriesWriting(
 	db: Pick<Db, 'select'>,
 	universeId: string,
 	names: readonly string[],
 	except: string
 ): Promise<string[]> {
-	const patterns = [...new Set(names.map(bareNameKey).filter((key) => key !== ''))].map(
-		likePattern
-	);
+	// "The The" without its article is an article: it is looked for whole.
+	const keys = names.map((name) => {
+		const bare = bareNameKey(name);
+		return isDeterminer(bare) ? nameKey(name) : bare;
+	});
+	const patterns = [...new Set(keys.filter((key) => key !== ''))].map(wordsPattern);
 	if (patterns.length === 0) return [];
 	const rows = await db
 		.select({ id: entity.id })
@@ -103,7 +110,7 @@ export async function entriesWriting(
 			and(
 				eq(entity.universeId, universeId),
 				ne(entity.id, except),
-				sql`replace(${entity.body}, '’', '''') ilike any(${textList(patterns)})`
+				sql`${nameKeySql(entity.body)} ~ any(${textList(patterns)})`
 			)
 		)
 		.orderBy(entity.id);

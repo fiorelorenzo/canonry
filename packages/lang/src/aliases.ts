@@ -116,6 +116,22 @@ export function mergeAliasTexts(
 
 const LEADING_ARTICLE = /^(?:(?:the|a|an|il|lo|la|i|gli|le|un|uno|una) |(?:l|un)['\u2019])/i;
 
+/** The words that stand where a name's own article did: articles, demonstratives and the Italian
+ * prepositions that take one in ("dal", "dei"). */
+const DETERMINERS: ReadonlySet<string> = new Set(
+	(
+		'the a an this that these those ' +
+		'il lo la i gli le l un uno una ' +
+		'del dello della dei degli delle dell al allo alla ai agli alle all ' +
+		'dal dallo dalla dai dagli dalle dall nel nello nella nei negli nelle nell ' +
+		'sul sullo sulla sui sugli sulle sull col coi questo questa quel quella quei'
+	).split(' ')
+);
+
+export function isDeterminer(word: string): boolean {
+	return DETERMINERS.has(word.toLowerCase());
+}
+
 /** `name` without its leading article, spelled as it was: "Il Registro Cenere" is "Registro
  * Cenere". The name itself when it has none. */
 export function withoutArticle(name: string): string {

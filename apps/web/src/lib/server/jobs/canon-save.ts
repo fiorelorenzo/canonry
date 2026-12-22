@@ -113,6 +113,8 @@ import {
 	claimNextCanonSaveJob,
 	completeCanonSaveJob,
 	recentCanonSaveJobRows,
+	recordCanonSaveOutcome,
+	renewCanonSaveJobLease,
 	scheduleCanonSaveJobRow,
 	scheduleEntityIndexJobRow,
 	scheduleReadingPassRows,
@@ -309,27 +311,54 @@ export function createCanonSaveJobQueue(options: CanonSaveJobQueueOptions): Cano
 			// answer in the default language.
 			locale: toLocale(row.locale) ?? DEFAULT_LOCALE
 		};
-		// LOR-1303: a job of the reading pass reads and does nothing else.
-		if (row.readingOnly) {
-			await completeCanonSaveJob(conn, row.id, {
-				propagation: { status: 'no-change' },
-				audit: { status: 'no-change' },
-				index: { status: 'no-change' },
-				reading: await runReadingEngine(input)
-			});
-			return;
+		// LOR-1318: the lease is renewed for as long as this runs, so a long first reading cannot
+		// hand the row to a second worker that would plan and charge all over again. What a crashed
+		// run had already recorded is not paid for twice either.
+		const holder = row.leaseHolder!;
+		const renew = () => renewCanonSaveJobLease(conn, row.id, holder, leaseMs);
+		const heartbeat = setInterval(
+			() => void renew().catch(() => {}),
+			Math.max(Math.floor(leaseMs / 3), 1)
+		);
+		/** `run`'s answer, or the one an earlier attempt recorded. */
+		async function once<T>(
+			recorded: unknown,
+			column: 'propagationOutcome' | 'auditOutcome' | 'readingOutcome',
+			run: () => Promise<T>
+		): Promise<T> {
+			if (recorded) return recorded as T;
+			const outcome = await run();
+			await recordCanonSaveOutcome(conn, row.id, holder, { [column]: outcome });
+			return outcome;
 		}
-		// LOR-1318: the reading first, so that what the GM has just written is in the graph the
-		// plan and the audit search. Indexing needs nothing of theirs and runs beside them; no
-		// engine ever throws.
-		const indexing = runIndexEngine(input, { vectorClient: qdrant, embeddingModelFactory });
-		const reading = await runReadingEngine(input);
-		const [propagation, audit, index] = await Promise.all([
-			runPropagationEngine(input),
-			runAuditEngine(input),
-			indexing
-		]);
-		await completeCanonSaveJob(conn, row.id, { propagation, audit, index, reading });
+		const read = () => once(row.readingOutcome, 'readingOutcome', () => runReadingEngine(input));
+		try {
+			// LOR-1303: a job of the reading pass reads and does nothing else.
+			if (row.readingOnly) {
+				await completeCanonSaveJob(conn, row.id, {
+					propagation: { status: 'no-change' },
+					audit: { status: 'no-change' },
+					index: { status: 'no-change' },
+					reading: await read()
+				});
+				return;
+			}
+			// LOR-1318: the reading first, so that what the GM has just written is in the graph the
+			// plan and the audit search. Indexing needs nothing of theirs and runs beside them; no
+			// engine ever throws.
+			const indexing = runIndexEngine(input, { vectorClient: qdrant, embeddingModelFactory });
+			const reading = await read();
+			// Another worker's row now: it plans and audits, and completes.
+			if (!(await renew())) return;
+			const [propagation, audit, index] = await Promise.all([
+				once(row.propagationOutcome, 'propagationOutcome', () => runPropagationEngine(input)),
+				once(row.auditOutcome, 'auditOutcome', () => runAuditEngine(input)),
+				indexing
+			]);
+			await completeCanonSaveJob(conn, row.id, { propagation, audit, index, reading });
+		} finally {
+			clearInterval(heartbeat);
+		}
 	}
 
 	const handlers: DurableQueueHandlers<CanonSaveJobRow> = {

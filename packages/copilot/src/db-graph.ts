@@ -10,7 +10,8 @@ import { aliasTexts } from '@canonry/lang';
 import { PREDICATE_WEIGHTS, DEFAULT_PREDICATE_WEIGHT } from './candidates.js';
 import type { CandidateGraph, GraphRelationEdge } from './candidates.js';
 
-/** How many further relations are read of each direct neighbour, heaviest first: enough to reach
+/** How many further relations are read of each direct neighbour, stated ones first and then the
+ * heaviest: enough to reach
  * everything a plan has room for, and a bound on what a neighbour that everything is attached to
  * costs. */
 export const SECOND_HOP_LIMIT = 50;
@@ -41,7 +42,7 @@ async function secondHop(
 		from claim c join relation_type r on r.id = c.predicate_id
 		where c.${sql.raw(end)} = node.id and c.universe_id = ${universeId} and c.status = 'active'
 			and c.object_entity_id is not null and c.${sql.raw(other)} <> ${entityId}
-		order by ${weight} desc, c.id
+		order by c.source_kind = 'derived', ${weight} desc, c.id
 		limit ${SECOND_HOP_LIMIT}
 	)`;
 	const rows = await db.execute(sql`
