@@ -527,7 +527,7 @@
 					/>
 				{/if}
 				<!-- An empty slot is an offer, so on a phone it comes after what there is to read. -->
-				{#if !coverUrl}
+				{#if !coverUrl && !writing}
 					<div class="mt-6 lg:hidden">
 						<EntryCoverPlaceholder
 							universeSlug={data.universe.slug}
