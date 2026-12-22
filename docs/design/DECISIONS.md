@@ -3181,8 +3181,6 @@ Decided by the agent that built LOR-1604 where the card and RD5 and RD7 were sil
 | ---- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | B341 | What does a viewer see of a world? | **Only the players' pages.** Under `/w/` and at the export, a viewer opening a page is sent to `/p`, and anything that writes is refused. One gate decides it from the route, so a new page is covered without its own check, and the export list leaves out the worlds an account only reads. |
 
-
-
 | B277 | Does a title of the entry need a tick? | **Yes.** Players get a title only when it is ticked or they already read it. It starts ticked with the first sentence ticked under it and can be unticked; one over only sentences they know starts unticked, and "reveal again" never publishes it. |
 
 ## Builder's call (LOR-1244), December 2026, not yet confirmed by Lorenzo
@@ -3244,3 +3242,11 @@ Decided by the agent that built LOR-69 where the card was silent. Not a decision
 | ID   | Question                                           | Answer                                                                                                                                                                                                                                                             |
 | ---- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | B443 | When does a phrase say the opposite of a relation? | **When it names an enemy or a rival, or opens with a hostile act**, in English or Italian, and the relation is `ally_of` or `protects` by its words. It is then never matched by likeness and stays a new relation to be asked about. `parent_of` has no opposite. |
+
+## Builder's call (LOR-1682), December 2026, not yet confirmed by Lorenzo
+
+Decided by the agent that built LOR-1682 where the card was silent. Not a decision of Lorenzo's until he says so; moving a row means editing it and saying so on the card.
+
+| ID   | Question                                | Answer                                                                                                                                                                                                               |
+| ---- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| B390 | Which wins, the account or the browser? | **The account's choice, once it has one; until then the browser's cookie, and then the page's own default.** Toggling writes both. A toggle that cannot reach the server is kept by the cookie on that browser only. |

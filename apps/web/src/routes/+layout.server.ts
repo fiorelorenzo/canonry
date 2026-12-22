@@ -46,7 +46,7 @@
  * strip, and the world home now reads this field instead of computing its own; the name
  * stays, because the reason it is distinct from a page-level `quota` has not changed.
  */
-import { entityCountsByUniverseIds, universesForUser } from '@canonry/db';
+import { entityCountsByUniverseIds, railChoiceOf, universesForUser } from '@canonry/db';
 import { db } from '#lib/server/db.ts';
 import { billingSummaryFor } from '#lib/server/billing/subscription.ts';
 import {
@@ -55,19 +55,22 @@ import {
 	TABLE_THEME_COOKIE,
 	THEME_COOKIE
 } from '#lib/theme.ts';
-import { parseRailChoice, RAIL_COOKIE } from '#lib/components/shell/rail.ts';
+import { parseRailChoice, RAIL_COOKIE, type RailChoice } from '#lib/components/shell/rail.ts';
 import type { ShellQuota, UniverseSummary } from '#lib/components/shell/types.ts';
 import type { LayoutServerLoad } from './$types';
 
 export const load: LayoutServerLoad = async ({ cookies, locals, url }) => {
 	let universes: UniverseSummary[] = [];
 	let shellQuota: ShellQuota | null = null;
+	let accountRail: RailChoice | null = null;
 	if (locals.user) {
 		const database = db();
-		const [rows, summary] = await Promise.all([
+		const [rows, summary, rail] = await Promise.all([
 			universesForUser(database, locals.user.id),
-			billingSummaryFor(locals.user.id)
+			billingSummaryFor(locals.user.id),
+			railChoiceOf(database, locals.user.id)
 		]);
+		accountRail = rail;
 		const nameById = new Map(rows.map((row) => [row.id, row.name]));
 		const entityCounts = await entityCountsByUniverseIds(
 			database,
@@ -102,7 +105,8 @@ export const load: LayoutServerLoad = async ({ cookies, locals, url }) => {
 	return {
 		themePreference: parseThemePreference(cookies.get(THEME_COOKIE)),
 		tableTheme: parseTableTheme(cookies.get(TABLE_THEME_COOKIE)),
-		railChoice: parseRailChoice(cookies.get(RAIL_COOKIE)),
+		// The account's choice follows the GM; the cookie is this browser's until they have one.
+		railChoice: accountRail ?? parseRailChoice(cookies.get(RAIL_COOKIE)),
 		user: locals.user
 			? { id: locals.user.id, name: locals.user.name, email: locals.user.email }
 			: null,

@@ -109,6 +109,13 @@
 	function toggleRail() {
 		chosenHere = railOpen ? 'closed' : 'open';
 		document.cookie = railCookie(chosenHere);
+		// The account keeps it too (LOR-1682). `keepalive` lets it arrive though the GM leaves
+		// at once; a failed one leaves the cookie, and the next toggle says it again.
+		void fetch(resolve('settings/rail'), {
+			method: 'POST',
+			body: new URLSearchParams({ choice: chosenHere }),
+			keepalive: true
+		});
 	}
 
 	// Non-null: `rail` is an entry in keys.ts's own SHORTCUTS table.
