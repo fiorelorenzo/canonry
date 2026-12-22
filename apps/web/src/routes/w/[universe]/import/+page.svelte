@@ -50,7 +50,7 @@
 
 		{#if data.jobs.length > 0 || !data.canStart}
 			<div>
-				<h2 class="mb-3 text-meta font-semibold tracking-wide text-muted uppercase">
+				<h2 class="mb-3 text-body font-semibold text-ink">
 					{t.existing.jobsHeading}
 				</h2>
 
@@ -65,7 +65,9 @@
 									class="flex items-center justify-between gap-3 rounded-md border border-line bg-panel px-4 py-3 transition-colors hover:border-line-2"
 								>
 									<div class="min-w-0">
-										<p class="font-medium text-ink">{job.playbookLabel}</p>
+										<p class="font-medium text-ink">
+											{job.generic ? t.upload.confirm.otherFormat : job.playbookLabel}
+										</p>
 										<p class="text-meta text-muted">
 											{t.job.statusWord[job.status]} &middot; {t.upload.estimate.documentCount(
 												job.documentCount

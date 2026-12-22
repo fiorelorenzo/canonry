@@ -85,10 +85,7 @@
 
 		{#if data.older.length > 0}
 			<section aria-labelledby="older-versions">
-				<h2
-					id="older-versions"
-					class="mb-3 text-meta font-semibold tracking-wide text-muted uppercase"
-				>
+				<h2 id="older-versions" class="mb-3 text-body font-semibold text-ink">
 					{t.olderHeading}
 				</h2>
 				<div class="flex flex-col gap-3">
@@ -106,7 +103,7 @@
 		{/if}
 
 		<div bind:this={revealedContainer} class="relative">
-			<h2 class="mb-3 text-meta font-semibold tracking-wide text-muted uppercase">
+			<h2 class="mb-3 text-body font-semibold text-ink">
 				{t.revealedHeading}
 			</h2>
 
@@ -186,10 +183,7 @@
 
 		{#if data.known.length > 0}
 			<section aria-labelledby="known-entries">
-				<h2
-					id="known-entries"
-					class="mb-1 text-meta font-semibold tracking-wide text-muted uppercase"
-				>
+				<h2 id="known-entries" class="mb-1 text-body font-semibold text-ink">
 					{reveal.knownHeading}
 				</h2>
 				<ul class="flex flex-col divide-y divide-line">
@@ -214,7 +208,7 @@
 		{/if}
 
 		<div>
-			<h2 class="mb-1 text-meta font-semibold tracking-wide text-muted uppercase">
+			<h2 class="mb-1 text-body font-semibold text-ink">
 				{t.hiddenHeading}
 			</h2>
 			<p class="mb-3 text-body text-muted">{t.hiddenDescription}</p>
@@ -240,7 +234,7 @@
 									{/if}
 									<span>{entity.name}</span>
 								</span>
-								<span class="text-meta tracking-wide text-muted uppercase">
+								<span class="text-meta text-muted">
 									{kinds().label(entity.type, t.entityTypeLabel)}
 								</span>
 							</a>

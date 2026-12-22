@@ -1785,6 +1785,7 @@ export interface Messages {
 			uploading: string;
 			confirm: {
 				uploadedSummary: (fileName: string, kilobytes: string) => string;
+				otherFormat: string;
 				detected: (label: string) => string;
 				notDetected: (label: string) => string;
 				/** Renders `DetectedDetail` above - the confirm screen's secondary line under
@@ -3590,6 +3591,7 @@ export interface Messages {
 		worldHomeAction: string;
 		entriesAction: string;
 		allUniversesAction: string;
+		homeAction: string;
 		searchAction: string;
 		retryAction: string;
 	};

@@ -1599,6 +1599,7 @@ export const en: Messages = {
 			uploadButton: 'Upload',
 			uploading: 'Uploading…',
 			confirm: {
+				otherFormat: 'Something else',
 				uploadedSummary: (fileName, kilobytes) => `${fileName} uploaded, ${kilobytes} KB`,
 				detected: (label) => `Detected: ${label}`,
 				notDetected: (label) => `Couldn't confidently detect a format: ${label}`,
@@ -3379,6 +3380,7 @@ export const en: Messages = {
 		worldHomeAction: 'Go to world home',
 		entriesAction: 'Browse entries',
 		allUniversesAction: 'Go to your universes',
+		homeAction: 'Go to Canonry',
 		searchAction: 'Search',
 		retryAction: 'Try again'
 	}

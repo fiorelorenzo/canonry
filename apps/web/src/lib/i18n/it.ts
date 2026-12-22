@@ -846,7 +846,7 @@ export const it: Messages = {
 			viewAriaLabel: 'Vista GM o giocatori',
 			gmViewDescription: 'Vista GM: segreti e note del master visibili.',
 			playerPreviewActive: 'Anteprima giocatori: quello che vede il tavolo.',
-			noEntryNamed: (name) => `Nessuna voce si chiama ancora «${name}»`,
+			noEntryNamed: (name) => `Nessuna voce si chiama ancora “${name}”`,
 			playersViewNothing:
 				'Il tavolo non vede nulla di questa voce: nel loro wiki non ha una pagina.',
 			changeBarLabel: 'Una proposta \u00e8 in attesa su questo passaggio. Aprila per la revisione.'
@@ -1607,7 +1607,7 @@ export const it: Messages = {
 			example: 'Usa la frase di esempio',
 			nameLabel: 'Nome del tuo mondo',
 			kindLabel: 'Tipo della prima voce',
-			firstEntry: (name) => `La prima voce si chiama «${name}».`,
+			firstEntry: (name) => `La prima voce si chiama “${name}”.`,
 			namesNote:
 				'Se il Loremaster la legge, chiede dei nomi nuovi uno alla volta. Nessuno diventa una voce finché non lo dici tu.',
 			open: 'Apri il mondo',
@@ -1643,6 +1643,7 @@ export const it: Messages = {
 			uploadButton: 'Carica',
 			uploading: 'Caricamento…',
 			confirm: {
+				otherFormat: 'Altro formato',
 				uploadedSummary: (fileName, kilobytes) => `${fileName} caricato, ${kilobytes} KB`,
 				detected: (label) => `Rilevato: ${label}`,
 				notDetected: (label) => `Formato non rilevato con sicurezza: ${label}`,
@@ -2197,7 +2198,7 @@ export const it: Messages = {
 		},
 
 		index: {
-			homebrewEyebrow: 'Universo homebrew',
+			homebrewEyebrow: 'Universo originale',
 			derivedEyebrow: 'Universo derivato',
 			derivedNoticeBefore: 'Derivato: legge il proprio canone più il corpus indicizzato di ',
 			derivedNoticeAfter: ', in sola lettura. Il tuo canone vince sempre.',
@@ -2641,7 +2642,7 @@ export const it: Messages = {
 				contents: (entries, media) =>
 					`${entries} ${entries === 1 ? 'voce' : 'voci'}, ${media} ${media === 1 ? 'immagine o suono' : 'immagini e suoni'}`,
 				typeLabel: 'Tipo di mondo',
-				homebrew: 'Homebrew',
+				homebrew: 'Originale',
 				homebrewHint: 'Lo scrivi tu, senza un mondo di base sotto.',
 				derived: (base) => (base ? `Costruito su ${base}` : 'Costruito su un mondo di base'),
 				derivedHint: 'Il tuo canone vince su quello del mondo di base.',
@@ -3453,6 +3454,7 @@ export const it: Messages = {
 		worldHomeAction: 'Vai alla home del mondo',
 		entriesAction: 'Sfoglia le voci',
 		allUniversesAction: 'Vai ai tuoi universi',
+		homeAction: 'Vai a Canonry',
 		searchAction: 'Cerca',
 		retryAction: 'Riprova'
 	}
