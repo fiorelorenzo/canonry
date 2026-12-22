@@ -27,12 +27,21 @@ import { resolveModel, withQuota, priceForUser } from '@canonry/ai';
 import type { Db } from '@canonry/db';
 import { createProposalPlan } from '@canonry/db';
 import type { ProposalPlanRow, ProposalRow } from '@canonry/db';
-import { fenceSafeSentences, jaccard, locateSpan, tokenize, type Locale } from '@canonry/lang';
+import {
+	contentTokens,
+	fenceSafeSentences,
+	functionTokens,
+	jaccard,
+	LOCALES,
+	locateSpan,
+	tokenize,
+	type Locale
+} from '@canonry/lang';
 import { generateObject } from 'ai';
 import { z } from 'zod';
 import { mentionsIn } from './candidates.js';
-import type { CandidateGraph, GraphEntity } from './candidates.js';
-import { loadNeighbourhood } from './db-graph.js';
+import { predicateWeight, type CandidateGraph, type GraphEntity } from './candidates.js';
+import { loadClaimPairs, loadNeighbourhood } from './db-graph.js';
 import { freshStatements, semanticDiff } from './diff.js';
 import type { FactChange } from './diff.js';
 import { routeModel } from './models.js';
@@ -190,9 +199,70 @@ function editedSideFor(
 	};
 }
 
+/** Two sentences one claim-graph candidate is made of: what the edit wrote, and another
+ * entry's sentence a claim ties to it (LOR-1307, `loadClaimPairs`). */
+export interface ClaimPair {
+	/** A sentence of the edit. */
+	edited: string;
+	entityId: string;
+	/** A sentence of that entry. */
+	other: string;
+}
+
+const FUNCTION_TOKENS = new Set(LOCALES.flatMap((locale) => [...functionTokens(locale)]));
+
+/** A tie this heavy (who appoints, commands, employs, owns, protects, who is whose kin or
+ * member) is worth a look even when the two entries share no word, as entries written in two
+ * languages do not. */
+const STRONG_TIE = 0.9;
+
+/** The entries a claim somebody stated joins to the edited one, the ones tied by what matters
+ * most first, each with the two sentences that say most of the same words. One that shares no
+ * word with the edit is looked at only when the tie is strong: a place shared with half the
+ * world is not. */
+function neighbourSentences(
+	graph: CandidateGraph,
+	editedId: string,
+	fresh: readonly string[]
+): ClaimPair[] {
+	const weights = new Map<string, number>();
+	for (const edge of graph.relations) {
+		if (edge.derived) continue;
+		const other =
+			edge.fromId === editedId ? edge.toId : edge.toId === editedId ? edge.fromId : null;
+		if (other === null || other === editedId) continue;
+		weights.set(other, Math.max(weights.get(other) ?? 0, predicateWeight(edge.key)));
+	}
+	const written = fresh.map((sentence) => ({
+		sentence,
+		tokens: contentTokens(sentence, FUNCTION_TOKENS)
+	}));
+
+	const found: (ClaimPair & { weight: number; score: number })[] = [];
+	for (const other of graph.entities) {
+		const weight = weights.get(other.id);
+		if (weight === undefined) continue;
+		let best: { edited: string; other: string; score: number } | null = null;
+		for (const sentence of fenceSafeSentences(other.body)) {
+			if (sentence.startsWith('#')) continue;
+			const tokens = contentTokens(sentence, FUNCTION_TOKENS);
+			for (const edit of written) {
+				const score = jaccard(edit.tokens, tokens);
+				if ((score > 0 || weight >= STRONG_TIE) && (!best || score > best.score)) {
+					best = { edited: edit.sentence, other: sentence, score };
+				}
+			}
+		}
+		if (best) found.push({ ...best, entityId: other.id, weight });
+	}
+	return found.sort((a, b) => b.weight - a.weight || b.score - a.score);
+}
+
 /**
- * Candidate pairs from the touched sub-graph, deterministic and mention-driven. Two
- * passes over the same idea from opposite directions:
+ * Candidate pairs from the touched sub-graph, deterministic. The claim graph first (LOR-1307):
+ * the sentences of claims that could disagree and that no rule can judge (`claimPairs`), then the
+ * entries a claim joins to the edited one. Then mentions, which is all there is for a sentence
+ * no claim was made of, from opposite directions:
  *
  * 1. Forward: a sentence the edit itself just added or changed names another entity in
  *    the universe (`mentionsIn`) - that sentence is the edited side's exact evidence, and
@@ -203,7 +273,7 @@ function editedSideFor(
  *    topically similar sentence (against the edit's new body) is the edited side.
  *
  * One pair per candidate entity (the first evidence found for it wins), ordered by which
- * pass found it, capped at `cap` - "at most a handful" is true before any model is asked
+ * step found it, capped at `cap` - "at most a handful" is true before any model is asked
  * anything.
  *
  * Exported for the pair census: `Number.POSITIVE_INFINITY` as `cap` yields everything the
@@ -217,14 +287,30 @@ export function findCandidatePairs(
 	editedEntity: GraphEntity,
 	newBody: string,
 	diff: FactChange[],
-	cap: number
+	cap: number,
+	claimPairs: readonly ClaimPair[] = []
 ): CandidatePair[] {
 	const othersPool = graph.entities.filter((e) => e.id !== editedEntity.id);
 	const seenEntityIds = new Set<string>();
 	const pairs: CandidatePair[] = [];
+	const freshSentences = freshStatements(diff);
+
+	const byId = new Map(othersPool.map((e) => [e.id, e]));
+	for (const candidate of [
+		...claimPairs,
+		...neighbourSentences(graph, editedEntity.id, freshSentences)
+	]) {
+		if (pairs.length >= cap) break;
+		const other = byId.get(candidate.entityId);
+		if (!other || seenEntityIds.has(other.id)) continue;
+		const a = editedSideFor(editedEntity, newBody, candidate.edited);
+		const b = statementFor(other, candidate.other);
+		if (!a || !b) continue;
+		seenEntityIds.add(other.id);
+		pairs.push({ a, b });
+	}
 
 	// Pass 1, forward: what the edit's new/changed text names.
-	const freshSentences = freshStatements(diff);
 	for (const sentence of freshSentences) {
 		if (pairs.length >= cap) break;
 		for (const hit of mentionsIn(sentence, othersPool)) {
@@ -402,11 +488,15 @@ export async function runAudit(input: RunAuditInput): Promise<RunAuditResult> {
 	const diff = semanticDiff(input.oldBody, input.newBody);
 	if (diff.length === 0) return { examined: 0, available: null, plan: null, flags: [] };
 
+	const fresh = freshStatements(diff);
+	// The reading of this save has run already (LOR-1318), so its claims are here to pair.
+	const claimPairs = await loadClaimPairs(input.db, input.universeId, input.editedEntityId, fresh);
 	const graph = await loadNeighbourhood(
 		input.db,
 		input.universeId,
 		input.editedEntityId,
-		freshStatements(diff)
+		fresh,
+		claimPairs.map((pair) => pair.entityId)
 	);
 	const editedEntity = graph.entities.find((e) => e.id === input.editedEntityId);
 	if (!editedEntity) {
@@ -414,13 +504,19 @@ export async function runAudit(input: RunAuditInput): Promise<RunAuditResult> {
 	}
 
 	const cap = input.pairCap ?? AUDIT_PAIR_CAP;
-	const pairs = findCandidatePairs(graph, editedEntity, input.newBody, diff, cap);
+	const pairs = findCandidatePairs(graph, editedEntity, input.newBody, diff, cap, claimPairs);
 	// The census runs after the capped search, so it can never change which pairs get
 	// examined or charged - it only counts what the cap turned away.
 	const available =
 		process.env[PAIR_CENSUS_ENV] === '1'
-			? findCandidatePairs(graph, editedEntity, input.newBody, diff, Number.POSITIVE_INFINITY)
-					.length
+			? findCandidatePairs(
+					graph,
+					editedEntity,
+					input.newBody,
+					diff,
+					Number.POSITIVE_INFINITY,
+					claimPairs
+				).length
 			: null;
 	if (pairs.length === 0) return { examined: 0, available, plan: null, flags: [] };
 

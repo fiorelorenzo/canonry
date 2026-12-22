@@ -6,7 +6,7 @@
  * both name.
  */
 import { closeDb, eq, priceOf, type Db } from '@canonry/db';
-import { modelCall } from '@canonry/db/schema';
+import { claim, modelCall, relationType, revision } from '@canonry/db/schema';
 import { MockLanguageModelV4 } from 'ai/test';
 import type { LanguageModel } from 'ai';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -448,6 +448,87 @@ describe('runAudit (issue #55, SPEC.md §5.2)', () => {
 		expect(ledgerSide.statement).toBe('Captain Vane commands the night watch still.');
 		expect(ledgerSide.statement).not.toContain(':::');
 		expect(ledgerBody.slice(ledgerSide.spanStart, ledgerSide.spanEnd)).toBe(ledgerSide.statement);
+	});
+});
+
+describe('audit candidates from the claim graph (LOR-1307)', () => {
+	let db: Db;
+	beforeAll(async () => {
+		db = openTestDb();
+		try {
+			await insertModelConfig(db, 'cheap');
+		} catch {
+			// Another file already provided one.
+		}
+	});
+	afterAll(async () => {
+		await closeDb(db);
+	});
+
+	it('pairs the two sentences that give one ship two owners, though neither names the other', async () => {
+		const owner = await insertUser(db);
+		const universe = await insertHomebrewUniverse(db, { ownerUserId: owner.id });
+		const ship = await insertEntity(db, universe.id, {
+			type: 'item',
+			name: 'The Brackish Hand',
+			body: 'Officially salt fish.'
+		});
+		const [owns] = await db.select().from(relationType).where(eq(relationType.key, 'owns'));
+		/** A faction whose one sentence says it owns the ship, read into a claim. */
+		const holder = async (name: string, sentence: string) => {
+			const faction = await insertEntity(db, universe.id, {
+				type: 'faction',
+				name,
+				body: sentence
+			});
+			const [saved] = await db
+				.insert(revision)
+				.values({
+					universeId: universe.id,
+					entityId: faction.id,
+					authorKind: 'human',
+					authorUserId: owner.id,
+					name,
+					body: sentence
+				})
+				.returning();
+			await db.insert(claim).values({
+				universeId: universe.id,
+				subjectEntityId: faction.id,
+				predicateId: owns!.id,
+				objectEntityId: ship.id,
+				sourceKind: 'reading',
+				sourceRevisionId: saved!.id,
+				spanStart: 0,
+				spanEnd: sentence.length,
+				authorKind: 'human'
+			});
+			return faction;
+		};
+		const ledger = await holder('The Ashen Ledger', 'The ship has been ours since the thaw.');
+		const cricca = await holder('La Cricca del Molo', 'We hold the papers of that hull.');
+
+		const result = await runAudit({
+			db,
+			userId: owner.id,
+			universeId: universe.id,
+			editedEntityId: cricca.id,
+			oldBody: '',
+			newBody: 'We hold the papers of that hull.',
+			locale: 'en',
+			modelFactory: modelFactoryFor(
+				judgmentModel([{ disagree: true, topic: 'who owns the hull' }])
+			),
+			gateway: IDENTITY_GATEWAY
+		});
+
+		// The claims' own two sentences come first; the ship itself, which the claim ties to the
+		// edited entry, is looked at after them.
+		expect(result.flags[0]!.statements.map((s) => [s.entityId, s.statement])).toEqual([
+			[cricca.id, 'We hold the papers of that hull.'],
+			[ledger.id, 'The ship has been ours since the thaw.']
+		]);
+		expect(result.flags.map((flag) => flag.statements[1].entityId)).toEqual([ledger.id, ship.id]);
 	});
 });
 

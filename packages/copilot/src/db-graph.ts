@@ -4,11 +4,22 @@
  * neighbourhood holds and not what the world does: the entry, its neighbours two relations out,
  * the entries its new text names and the entries whose text names it.
  */
-import { and, eq, entriesNamedIn, entriesWriting, inArray, or, sql, type Db } from '@canonry/db';
-import { claim, entity, entityKind, relationType } from '@canonry/db/schema';
+import {
+	and,
+	eq,
+	entriesNamedIn,
+	entriesWriting,
+	inArray,
+	ne,
+	or,
+	sql,
+	type Db
+} from '@canonry/db';
+import { claim, entity, entityKind, relationType, revision } from '@canonry/db/schema';
 import { aliasTexts } from '@canonry/lang';
 import { PREDICATE_WEIGHTS, DEFAULT_PREDICATE_WEIGHT } from './candidates.js';
 import type { CandidateGraph, GraphRelationEdge } from './candidates.js';
+import type { ClaimPair } from './audit.js';
 
 /** How many further relations are read of each direct neighbour, stated ones first and then the
  * heaviest: enough to reach
@@ -83,12 +94,131 @@ function edgesOf(rows: readonly ClaimEdge[]): GraphRelationEdge[] {
 	);
 }
 
-/** `fresh` is the text an edit added or changed, whose names are looked up. */
+/** How many claims of the edit's own sentences are looked at, and how many of other entries'
+ * beside them. */
+const FRESH_CLAIM_LIMIT = 20;
+const OTHER_CLAIM_LIMIT = 100;
+
+const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
+
+/**
+ * The claims read from what an edit wrote, each beside a claim from another entry's sentence
+ * that it could disagree with and that no rule judges (LOR-1307): the same thing said of the
+ * same object by two subjects, a second object for a predicate that may have several, or the two
+ * same entries tied another way. A second value of a one-valued predicate, and two places of one
+ * entry, are the rules' and are left to them. Claims that never hold in the same session are no
+ * pair. The nearest kind comes first.
+ */
+export async function loadClaimPairs(
+	db: Db,
+	universeId: string,
+	entityId: string,
+	fresh: readonly string[]
+): Promise<ClaimPair[]> {
+	if (fresh.length === 0) return [];
+	const written = new Map(fresh.map((sentence) => [oneLine(sentence), sentence]));
+	const sourced = () =>
+		db
+			.select({
+				subjectId: claim.subjectEntityId,
+				predicateId: claim.predicateId,
+				objectId: claim.objectEntityId,
+				validFrom: claim.validFrom,
+				validTo: claim.validTo,
+				spanStart: claim.spanStart,
+				spanEnd: claim.spanEnd,
+				sourceId: revision.entityId,
+				body: revision.body,
+				key: relationType.key,
+				functional: relationType.functional
+			})
+			.from(claim)
+			.innerJoin(revision, eq(revision.id, claim.sourceRevisionId))
+			.innerJoin(relationType, eq(relationType.id, claim.predicateId));
+	const active = and(eq(claim.universeId, universeId), eq(claim.status, 'active'));
+	const sentenceOf = (row: { body: string; spanStart: number | null; spanEnd: number | null }) =>
+		row.spanStart === null || row.spanEnd === null
+			? ''
+			: row.body.slice(row.spanStart, row.spanEnd);
+
+	const own = (
+		await sourced()
+			.where(and(active, eq(revision.entityId, entityId)))
+			.orderBy(claim.id)
+	)
+		.flatMap((row) => {
+			const sentence = written.get(oneLine(sentenceOf(row)));
+			return sentence === undefined || row.objectId === null
+				? []
+				: [{ ...row, objectId: row.objectId, sentence }];
+		})
+		.slice(0, FRESH_CLAIM_LIMIT);
+	if (own.length === 0) return [];
+
+	const beside = own.flatMap((c) => [
+		and(
+			eq(claim.predicateId, c.predicateId),
+			eq(claim.objectEntityId, c.objectId),
+			ne(claim.subjectEntityId, c.subjectId)
+		),
+		...(c.functional || c.key === 'located_in'
+			? []
+			: [
+					and(
+						eq(claim.predicateId, c.predicateId),
+						eq(claim.subjectEntityId, c.subjectId),
+						ne(claim.objectEntityId, c.objectId)
+					)
+				]),
+		and(
+			ne(claim.predicateId, c.predicateId),
+			or(
+				and(eq(claim.subjectEntityId, c.subjectId), eq(claim.objectEntityId, c.objectId)),
+				and(eq(claim.subjectEntityId, c.objectId), eq(claim.objectEntityId, c.subjectId))
+			)
+		)
+	]);
+	const others = await sourced()
+		.where(and(active, ne(revision.entityId, entityId), or(...beside)))
+		.orderBy(claim.id)
+		.limit(OTHER_CLAIM_LIMIT);
+
+	const pairs: (ClaimPair & { rank: number })[] = [];
+	for (const mine of own) {
+		for (const theirs of others) {
+			const overlap =
+				(mine.validFrom ?? 0) <= (theirs.validTo ?? Number.MAX_SAFE_INTEGER) &&
+				(theirs.validFrom ?? 0) <= (mine.validTo ?? Number.MAX_SAFE_INTEGER);
+			const same = theirs.predicateId === mine.predicateId;
+			const rank = !same
+				? [mine.subjectId, mine.objectId].every(
+						(id) => id === theirs.subjectId || id === theirs.objectId
+					)
+					? 2
+					: null
+				: theirs.objectId === mine.objectId
+					? theirs.subjectId === mine.subjectId
+						? null
+						: 0
+					: theirs.subjectId === mine.subjectId && !mine.functional && mine.key !== 'located_in'
+						? 1
+						: null;
+			const sentence = sentenceOf(theirs);
+			if (!overlap || rank === null || sentence === '') continue;
+			pairs.push({ edited: mine.sentence, entityId: theirs.sourceId, other: sentence, rank });
+		}
+	}
+	return pairs.sort((a, b) => a.rank - b.rank);
+}
+
+/** `fresh` is the text an edit added or changed, whose names are looked up. `also` are entries to
+ * read beside the neighbourhood, such as the sources of `loadClaimPairs`. */
 export async function loadNeighbourhood(
 	db: Db,
 	universeId: string,
 	entityId: string,
-	fresh: readonly string[] = []
+	fresh: readonly string[] = [],
+	also: readonly string[] = []
 ): Promise<CandidateGraph> {
 	const entries = () =>
 		db
@@ -142,7 +272,8 @@ export async function loadNeighbourhood(
 			...neighbours,
 			...further.flatMap((edge) => [edge.fromId, edge.toId]),
 			...named.map((entry) => entry.id),
-			...writing
+			...writing,
+			...also
 		])
 	].filter((id) => id !== entityId);
 	const rows =

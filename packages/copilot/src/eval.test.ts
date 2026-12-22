@@ -20,7 +20,9 @@
  */
 import { describe, expect, it } from 'vitest';
 import { propagationTwins, propagationWorlds, runPropagationEval } from '@canonry/eval';
-import { realCandidateSelector } from './eval-adapter.js';
+import { AUDIT_PAIR_CAP, findCandidatePairs } from './audit.js';
+import { semanticDiff } from './diff.js';
+import { realCandidateSelector, toGraph } from './eval-adapter.js';
 
 const BILINGUAL_CASE_IDS = ['mercanti-buys-ashen-ledger-debt', 'ashen-ledger-undercuts-mercanti'];
 
@@ -184,5 +186,42 @@ describe('the Italian and mixed twins (LOR-1310)', () => {
 				originals
 			);
 		}
+	});
+});
+
+describe('the audit’s candidates over the eval worlds (LOR-1307)', () => {
+	// What can be measured without a model: whether the entries a change conflicts with are among
+	// the pairs the audit would pay to have judged. Whether a pair is a disagreement is the
+	// model's to say. Mentions alone reached 45 of 78 with 6 unwanted, in 60 pairs.
+	it('reaches more of what a change touches, under the same cap', () => {
+		let expected = 0;
+		let reached = 0;
+		let unwanted = 0;
+		let judged = 0;
+		for (const world of [...propagationWorlds, ...propagationTwins]) {
+			const graph = toGraph(world);
+			for (const change of world.cases) {
+				const edited = graph.entities.find((entry) => entry.id === change.editedEntitySlug)!;
+				const diff = semanticDiff(edited.body, change.editedBody);
+				const others = findCandidatePairs(
+					graph,
+					edited,
+					change.editedBody,
+					diff,
+					AUDIT_PAIR_CAP
+				).map((pair) => pair.b.entityId);
+				expected += change.expected.length;
+				reached += change.expected.filter((slug) => others.includes(slug)).length;
+				unwanted += change.mustNotPropose.filter((slug) => others.includes(slug)).length;
+				judged += others.length;
+			}
+		}
+
+		expect({ expected, reached, unwanted, judged }).toEqual({
+			expected: 78,
+			reached: 56,
+			unwanted: 7,
+			judged: 72
+		});
 	});
 });
