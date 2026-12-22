@@ -338,6 +338,9 @@
 						{kinds().label(data.entity.type, t.proposals.diffCard.entityTypeLabel)}
 					</span>
 					<span>{t.entry.prose.gmViewDescription}</span>
+					{#if data.notReadYet && !writing}
+						<span data-not-read-yet>{t.entry.complete.notReadYet}</span>
+					{/if}
 					{#if !data.universe.aiEnabled}
 						<!-- Guardrail 4: the reason is a plain, always-visible sentence. -->
 						<LoremasterFace face="asleep" sentence={t.entry.complete.aiOff} size={22} />
