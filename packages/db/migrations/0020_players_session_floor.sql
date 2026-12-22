@@ -1,0 +1,1 @@
+ALTER TABLE "universe" ADD COLUMN "players_session_floor" integer;

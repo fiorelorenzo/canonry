@@ -737,6 +737,12 @@ export const it: Messages = {
 			claims: (count) => (count === 1 ? '1 relazione o fatto' : `${count} relazioni e fatti`),
 			pictures: (count) => (count === 1 ? '1 immagine' : `${count} immagini`),
 			players: 'quello che i giocatori ne hanno visto',
+			scenes: (count) =>
+				count === 1
+					? 'il suo posto in 1 scena della campagna'
+					: `il suo posto in ${count} scene della campagna`,
+			session: (ordinal) =>
+				`È la sessione ${ordinal} del tavolo. Relazioni e fatti che iniziano o finiscono lì tengono quel numero, e quello che vedono i giocatori non torna a un momento precedente.`,
 			noMentions: 'Nessuna altra voce la cita.',
 			mentions: (count) =>
 				count === 1
@@ -1357,6 +1363,8 @@ export const it: Messages = {
 					count === 1
 						? 'Se tieni il nome il testo resta uguale, senza link. Se rimuovi, togli dalla voce la frase qui sopra.'
 						: 'Se tieni il nome il testo resta uguale, senza link. Se rimuovi, togli dalla voce le frasi qui sopra.',
+				shared: (other) =>
+					`Anche ${other} si chiama così: se lasci così, il collegamento porta lì.`,
 				gone: (name) => `Questa voce non cita più ${name}.`,
 				keep: 'Tieni il nome',
 				remove: (count) => (count === 1 ? 'Rimuovi la frase' : 'Rimuovi le frasi'),

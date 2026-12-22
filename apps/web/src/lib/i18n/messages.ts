@@ -844,6 +844,8 @@ export interface Messages {
 			claims: (count: number) => string;
 			pictures: (count: number) => string;
 			players: string;
+			scenes: (count: number) => string;
+			session: (ordinal: number) => string;
 			noMentions: string;
 			mentions: (count: number) => string;
 			copyFirst: string;
@@ -1507,6 +1509,7 @@ export interface Messages {
 				intro: (name: string) => string;
 				cite: (entryName: string) => string;
 				choice: (count: number) => string;
+				shared: (other: string) => string;
 				gone: (name: string) => string;
 				keep: string;
 				remove: (count: number) => string;

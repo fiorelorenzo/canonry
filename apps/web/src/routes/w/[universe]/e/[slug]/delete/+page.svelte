@@ -21,6 +21,7 @@
 			t.history,
 			data.impact.claims > 0 && t.claims(data.impact.claims),
 			data.impact.pictures > 0 && t.pictures(data.impact.pictures),
+			data.impact.scenes > 0 && t.scenes(data.impact.scenes),
 			data.impact.revealed && t.players
 		].filter((line) => typeof line === 'string')
 	);
@@ -38,6 +39,9 @@
 				<li>{item}</li>
 			{/each}
 		</ul>
+		{#if data.impact.sessionOrdinal !== null}
+			<p class="mt-4 text-body text-ink">{t.session(data.impact.sessionOrdinal)}</p>
+		{/if}
 		<p class="mt-4 text-body text-ink">
 			{data.impact.mentioning === 0 ? t.noMentions : t.mentions(data.impact.mentioning)}
 		</p>

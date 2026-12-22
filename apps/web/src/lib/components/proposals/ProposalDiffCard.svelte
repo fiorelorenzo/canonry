@@ -100,7 +100,12 @@
 		 * 'session', 'mcp:<client name>', 'gm'). */
 		origin: string;
 		/** A change to the mentions of a deleted entry (LOR-1319): the card asks which of two. */
-		mention?: { deletedName: string; sentences: string[]; linked: boolean } | null;
+		mention?: {
+			deletedName: string;
+			sentences: string[];
+			linked: boolean;
+			elsewhere: string | null;
+		} | null;
 		/** What the entry says now, when it has moved on from what a pending update was drafted
 		 * against: accepting is off. */
 		currentText: string | null;
@@ -374,13 +379,16 @@
 			{:else}
 				<p class="mb-2">{t.diffCard.mention.intro(mention.deletedName)}</p>
 				<!-- Guardrail 3: the sentences a removal would take, in the open. -->
-				{#each mention.sentences as quote (quote)}
+				{#each mention.sentences as quote, i (i)}
 					<div class="mb-2">
 						<EvidenceQuote {quote}>{t.diffCard.mention.cite(title)}</EvidenceQuote>
 					</div>
 				{/each}
 				{#if candidate.outcome === 'pending'}
 					<p>{t.diffCard.mention.choice(mention.sentences.length)}</p>
+					{#if mention.elsewhere}
+						<p class="mt-2">{t.diffCard.mention.shared(mention.elsewhere)}</p>
+					{/if}
 				{/if}
 			{/if}
 		</div>

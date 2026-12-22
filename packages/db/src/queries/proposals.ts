@@ -969,8 +969,9 @@ export interface MentionPatch {
 	after: string;
 	mention: {
 		deletedName: string;
-		/** The written names, lower case, that resolved to the deleted entry. */
-		written: string[];
+		/** The written names, lower case, that resolved to the deleted entry, each with the other
+		 * entry it named once that one was gone, when another shares the name. */
+		written: { name: string; elsewhere: string | null }[];
 		/** `sentenceKey`s of the sentences that mentioned it. */
 		sentences: string[];
 	};
@@ -984,19 +985,22 @@ export function readMentionPatch(patch: unknown): MentionPatch['mention'] | null
 		: null;
 }
 
-/** Whether a written name is still one of the deleted entry's: one that names an entry again is
- * a mention of that entry, and nothing touches it. */
+/** Whether a written name still reads as it did when the entry was deleted: one that has since
+ * come to name another entry is a mention of that entry, and nothing touches it. */
 export async function deletedMentionMatch(
 	db: Pick<Db, 'select'>,
 	universeId: string,
 	mention: MentionPatch['mention']
 ): Promise<MentionMatch> {
 	const targets = await db
-		.select({ name: entity.name, slug: entity.slug, aliases: entity.aliases })
+		.select({ id: entity.id, name: entity.name, slug: entity.slug, aliases: entity.aliases })
 		.from(entity)
 		.where(eq(entity.universeId, universeId));
-	const written = new Set(mention.written);
-	return (name) => written.has(name.toLowerCase()) && !resolveMentionName(name, targets);
+	const written = new Map(mention.written.map((item) => [item.name, item.elsewhere]));
+	return (name) => {
+		const elsewhere = written.get(name.toLowerCase());
+		return elsewhere !== undefined && (resolveMentionName(name, targets)?.id ?? null) === elsewhere;
+	};
 }
 
 /** Shared by a real `update`-kind accept and the slug-collision fallback below: locks

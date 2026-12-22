@@ -129,7 +129,8 @@ describe('deleting an entry (LOR-1319)', () => {
 		expect(card?.type === 'change' && card.candidate.mention).toEqual({
 			deletedName: 'Saltmouth',
 			sentences: ['Boats leave Saltmouth at dawn.'],
-			linked: true
+			linked: true,
+			elsewhere: null
 		});
 
 		await decide(idOf('The Heron'), 'removeSentences');
@@ -138,5 +139,21 @@ describe('deleting an entry (LOR-1319)', () => {
 			(await db.select({ body: entity.body }).from(entity).where(eq(entity.id, id)))[0]!.body;
 		expect(await bodyOf(inn.id)).toBe('Rooms by the night.');
 		expect(await bodyOf(road.id)).toBe('It ends at Saltmouth.');
+	});
+
+	it('says on the card when another entry goes by the name', async () => {
+		const stair = await mkEntry('The Stair', '');
+		const cellar = await mkEntry('The Cellar', '');
+		await db
+			.update(entity)
+			.set({ aliases: [{ text: 'The Stair', language: 'en' }] })
+			.where(eq(entity.id, cellar.id));
+		await mkEntry('The Lamp', 'Down [[The Stair]].');
+		await statusOf(actions.delete!(event(gm, stair.slug)));
+
+		const queue = await decisionQueue(db, universeId);
+		const asked = queue.items.find((item) => item.title === 'The Lamp')!;
+		const card = await decisionCard(db, universeId, asked.id, 'en');
+		expect(card?.type === 'change' && card.candidate.mention?.elsewhere).toBe('The Cellar');
 	});
 });

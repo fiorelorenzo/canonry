@@ -15,9 +15,14 @@ import {
 	EntryDeletionBlockedError,
 	ENTRY_DELETED
 } from '../src/queries/entry-deletion.js';
+import { revealEntityLive } from '../src/queries/players.js';
+import { latestRevealedSession } from '../src/queries/sessions.js';
+import { revelation } from '../src/schema/players.js';
+import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
 import {
 	acceptProposal,
 	createProposalPlan,
+	rejectProposal,
 	undoAcceptedProposal
 } from '../src/queries/proposals.js';
 import { claim, claimPremise } from '../src/schema/claim.js';
@@ -28,6 +33,7 @@ import { importJob } from '../src/schema/source.js';
 import { universe } from '../src/schema/universe.js';
 import { seedFixture } from '../src/seed-fixture.js';
 import { TEST_DATABASE_URL } from './env.js';
+import { unique } from './helpers.js';
 
 const MENTION = '[[The Sable Reach]]';
 
@@ -219,6 +225,95 @@ describe('deleting an entry of the sample world', () => {
 		);
 		expect((await bySlug('cairnmouth'))?.id).toBe(place.id);
 		await db.delete(importJob).where(eq(importJob.id, job!.id));
+	});
+
+	const place = async (name: string, body = '', aliases: string[] = []) => {
+		const [row] = await db
+			.insert(entity)
+			.values({
+				universeId,
+				kindId: SHIPPED_ENTITY_KIND_ID.place,
+				name,
+				slug: unique('p'),
+				body,
+				aliases: aliases.map((text) => ({ text, language: 'en' }))
+			})
+			.returning();
+		return row!;
+	};
+
+	it('keeps what was decided on other entries about the entry’s own saves', async () => {
+		const mill = await place('The Mill');
+		const ford = await place('The Ford', 'Shallow.');
+		const [candidate] = (
+			await createProposalPlan(db, {
+				universeId,
+				trigger: 'save',
+				triggerEntityId: mill.id,
+				summary: 'one change',
+				candidateCap: 1,
+				estimatedCredits: 0,
+				status: 'spent',
+				candidates: [
+					{
+						kind: 'update',
+						targetEntityId: ford.id,
+						rationale: 'because',
+						evidence: [],
+						patch: { summary: 'x', before: 'Shallow.', after: 'Deep.' },
+						rank: 0
+					}
+				]
+			})
+		).proposals;
+		await rejectProposal(db, { universeId, proposalId: candidate!.id });
+
+		await deleteEntry(db, { universeId, entityId: mill.id });
+
+		const [kept] = await db.select().from(proposal).where(eq(proposal.id, candidate!.id));
+		expect(kept).toMatchObject({ outcome: 'rejected', targetEntityId: ford.id });
+	});
+
+	it('takes a deleted session’s name from the players and keeps their clock', async () => {
+		const [session] = await db
+			.insert(entity)
+			.values({
+				universeId,
+				kindId: SHIPPED_ENTITY_KIND_ID.session,
+				name: 'The secret night',
+				slug: unique('night')
+			})
+			.returning();
+		const heard = await place('The Weir');
+		await revealEntityLive(db, {
+			universeId,
+			entityId: session!.id,
+			sessionEntityId: session!.id
+		});
+		await revealEntityLive(db, { universeId, entityId: heard.id, sessionEntityId: session!.id });
+		const reached = await latestRevealedSession(db, universeId);
+		expect(reached).toBe(session!.sessionOrdinal);
+
+		await deleteEntry(db, { universeId, entityId: session!.id });
+
+		expect(await latestRevealedSession(db, universeId)).toBe(reached);
+		const names = await db
+			.select({ name: revelation.sessionName })
+			.from(revelation)
+			.where(eq(revelation.entityId, heard.id));
+		expect(names).toEqual([{ name: null }]);
+	});
+
+	it('settles a mention of a name another entry also goes by', async () => {
+		const stair = await place('The Stair');
+		await place('The Cellar', '', ['The Stair']);
+		const inn = await place('The Heron', 'Down [[The Stair]].');
+
+		const deleted = await deleteEntry(db, { universeId, entityId: stair.id });
+		await acceptProposal(db, { proposalId: deleted!.proposalIds[0]! });
+
+		const [after] = await db.select().from(entity).where(eq(entity.id, inn.id));
+		expect(after!.body).toBe('Down The Stair.');
 	});
 
 	it('finds no entry of another universe', async () => {

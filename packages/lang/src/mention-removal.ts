@@ -3,9 +3,10 @@
  * as plain text, or the sentences that mention it go. Both are computed from the text, with no
  * model, so they are exact and free.
  *
- * A sentence never crosses a list item, a quote, a heading, a table row, a fence line or a blank
- * line, so removing one takes nothing that was only next to it. The list or quote marker of a
- * line stays while anything is left on it.
+ * Only listed sentences are cut, with the space that separated them: everything else stays as it
+ * was written. A sentence never crosses a list item, a heading, a table cell, a fence line or a
+ * blank line, so removing one takes nothing that was only next to it, and the lines that make
+ * the structure (fences, rules, a table's rows) are never cut.
  */
 import { sentenceKey, SENTENCE_SPLIT_RE } from './sentences.js';
 
@@ -16,18 +17,24 @@ const MENTION_RE = /\[\[([^\]\n]+)\]\]/g;
 export type MentionMatch = (written: string) => boolean;
 
 const BLANK_RE = /^\s*$/;
-/** A line that is structure and no prose: a fence or a code fence. */
-const FENCE_RE = /^\s*(?::::|```|~~~)/;
+const FENCE_RE = /^\s*:::/;
+const CODE_FENCE_RE = /^\s*(?:```|~~~)/;
+/** A thematic break or a heading's underline: structure that a paragraph does not run into. */
+const RULE_RE = /^\s*(?:([-*_])(?:\s*\1){2,}|=+|-+)\s*$/;
 const HEADING_RE = /^\s*#{1,6}\s+/;
-const TABLE_RE = /^\s*\|/;
-/** The list and quote markers a line opens with, which are not part of its first sentence. */
+/** The row under a table's header. */
+const DELIMITER_RE = /^\s*\|?(?=[^-]*-)[\s:|-]*\|[\s:|-]*$/;
+/** The quote and list markers a line opens with, which are not part of its first sentence. */
 const MARKER_RE = /^\s*(?:(?:>\s*)+)?(?:(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?)?/;
+const QUOTE_RE = /^\s*(?:>\s*)+/;
 
-/** Lines read as one run of prose: `from`..`to` in the body, `content` past the markers. */
+/** Text read as one run of prose: `content`..`end`, on the lines that start at `from`. */
 interface Block {
 	from: number;
-	to: number;
 	content: number;
+	end: number;
+	/** A table cell, which is emptied and never takes its row with it. */
+	cell: boolean;
 }
 
 interface Sentence {
@@ -36,33 +43,79 @@ interface Sentence {
 	text: string;
 }
 
-function blocksOf(body: string): Block[] {
+/** The cells of a table row, between its pipes. */
+function cellsOf(line: string, from: number): Block[] {
+	const pipes = [...line.matchAll(/(?<!\\)\|/g)].map((pipe) => pipe.index);
+	const edges = [-1, ...pipes, line.length];
+	return edges.slice(1).flatMap((to, i) => {
+		const start = edges[i]! + 1;
+		return BLANK_RE.test(line.slice(start, to))
+			? []
+			: [{ from, content: from + start, end: from + to, cell: true }];
+	});
+}
+
+/** The body's blocks, and the body with the markers that sit inside a block blanked out, so a
+ * sentence reads without them at the same offsets. */
+function blocksOf(body: string): { blocks: Block[]; prose: string } {
 	const blocks: Block[] = [];
+	let prose = body;
 	let open: Block | null = null;
+	/** The quote markers of the open block, when it is a quote. */
+	let quote = '';
+	let code = false;
+	let table = false;
 	let at = 0;
-	for (const line of body.split('\n')) {
+	const lines = body.split('\n');
+	for (const [index, line] of lines.entries()) {
 		const from = at;
-		const to = from + line.length;
-		at = to + 1;
-		if (BLANK_RE.test(line) || FENCE_RE.test(line)) {
+		const end = from + line.length;
+		at = end + 1;
+		if (CODE_FENCE_RE.test(line)) code = !code;
+		table =
+			!code &&
+			line.includes('|') &&
+			(table || /^\s*\|/.test(line) || DELIMITER_RE.test(lines[index + 1] ?? ''));
+		if (table) {
+			if (!DELIMITER_RE.test(line)) blocks.push(...cellsOf(line, from));
 			open = null;
 			continue;
 		}
-		const marker = (HEADING_RE.exec(line) ?? MARKER_RE.exec(line))![0];
-		const alone = HEADING_RE.test(line) || TABLE_RE.test(line);
-		if (open && !alone && marker.trim() === '') {
-			open.to = to;
+		if (
+			code ||
+			CODE_FENCE_RE.test(line) ||
+			BLANK_RE.test(line) ||
+			FENCE_RE.test(line) ||
+			RULE_RE.test(line)
+		) {
+			open = null;
 			continue;
 		}
-		const block: Block = { from, to, content: from + marker.length };
+		const heading = HEADING_RE.exec(line);
+		const marker = (heading ?? MARKER_RE.exec(line))![0];
+		const depth = (QUOTE_RE.exec(line)?.[0] ?? '').replace(/\s/g, '');
+		// A line carries on the open block when it brings no marker of its own, or only the quote
+		// marker the block already has.
+		const carries =
+			open !== null &&
+			!heading &&
+			(marker.trim() === '' ||
+				(depth !== '' && depth === quote && marker.replace(/[\s>]/g, '') === ''));
+		if (carries) {
+			prose = prose.slice(0, from) + ' '.repeat(marker.length) + prose.slice(from + marker.length);
+			open!.end = end;
+			continue;
+		}
+		const block: Block = { from, content: from + marker.length, end, cell: false };
 		blocks.push(block);
-		open = alone ? null : block;
+		open = heading ? null : block;
+		quote = depth;
 	}
-	return blocks;
+	return { blocks, prose };
 }
 
-function sentencesIn(body: string, block: Block): Sentence[] {
-	const content = body.slice(block.content, block.to);
+function sentencesIn(prose: string, block: Block): Sentence[] {
+	const content = prose.slice(block.content, block.end);
 	const pieces: { start: number; end: number }[] = [];
 	const splitter = new RegExp(SENTENCE_SPLIT_RE.source, 'gu');
 	let from = 0;
@@ -78,8 +131,7 @@ function sentencesIn(body: string, block: Block): Sentence[] {
 		const raw = content.slice(start, end);
 		const trimmed = raw.trim();
 		if (!trimmed) return [];
-		const lead = raw.length - raw.trimStart().length;
-		const begin = block.content + start + lead;
+		const begin = block.content + start + raw.length - raw.trimStart().length;
 		return [{ start: begin, end: begin + trimmed.length, text: trimmed }];
 	});
 }
@@ -88,13 +140,14 @@ function mentions(text: string, match: MentionMatch): boolean {
 	return [...text.matchAll(MENTION_RE)].some((found) => match(found[1]!.trim()));
 }
 
-/** The sentences that mention a matching name, each by its words (`sentenceKey`), in order. */
+/** Every sentence that mentions a matching name, by its words (`sentenceKey`), in order: one
+ * written twice is listed twice. */
 export function mentionSentences(body: string, match: MentionMatch): string[] {
-	const found = blocksOf(body)
-		.flatMap((block) => sentencesIn(body, block))
+	const { blocks, prose } = blocksOf(body);
+	return blocks
+		.flatMap((block) => sentencesIn(prose, block))
 		.filter((sentence) => mentions(sentence.text, match))
 		.map((sentence) => sentenceKey(sentence.text));
-	return [...new Set(found)];
 }
 
 /** The body with every matching `[[Name]]` written as the plain name. */
@@ -109,32 +162,45 @@ export function removeMentionSentences(
 	match: MentionMatch,
 	only: ReadonlySet<string>
 ): string {
+	const { blocks, prose } = blocksOf(body);
+	/** Spans to take out, in order and apart from one another; `line` takes the whole lines. */
 	const cuts: { from: number; to: number; line: boolean }[] = [];
-	for (const block of blocksOf(body)) {
-		const sentences = sentencesIn(body, block);
-		const gone = sentences.filter(
+	for (const block of blocks) {
+		const sentences = sentencesIn(prose, block);
+		const gone = sentences.map(
 			(sentence) => mentions(sentence.text, match) && only.has(sentenceKey(sentence.text))
 		);
-		if (gone.length === 0) continue;
-		if (gone.length === sentences.length) {
-			cuts.push({ from: block.from, to: block.to, line: true });
+		if (!gone.includes(true)) continue;
+		if (!gone.includes(false)) {
+			cuts.push(
+				block.cell
+					? { from: sentences[0]!.start, to: sentences.at(-1)!.end, line: false }
+					: { from: block.from, to: block.end, line: true }
+			);
 			continue;
 		}
-		for (const sentence of gone) {
-			const next = sentences[sentences.indexOf(sentence) + 1];
-			const previous = sentences[sentences.indexOf(sentence) - 1];
-			// With the space after it, or the space before it when it closes the block.
-			if (next) cuts.push({ from: sentence.start, to: next.start, line: false });
-			else cuts.push({ from: previous!.end, to: sentence.end, line: false });
+		// Sentences in a row go as one span, with the space after them, or the space before them
+		// when they close the block.
+		for (let first = 0; first < sentences.length; first++) {
+			if (!gone[first]) continue;
+			let last = first;
+			while (gone[last + 1]) last += 1;
+			const next = sentences[last + 1];
+			cuts.push(
+				next
+					? { from: sentences[first]!.start, to: next.start, line: false }
+					: { from: sentences[first - 1]!.end, to: sentences[last]!.end, line: false }
+			);
+			first = last;
 		}
 	}
 	let out = body;
 	for (const cut of cuts.reverse()) {
+		let { from, to } = cut;
 		if (!cut.line) {
-			out = out.slice(0, cut.from) + out.slice(Math.min(cut.to, out.length));
+			out = out.slice(0, from) + out.slice(to);
 			continue;
 		}
-		let { from, to } = cut;
 		// The line's own break goes with it, and so does one of two blank lines it leaves.
 		if (out[to] === '\n') to += 1;
 		else if (from > 0) from -= 1;

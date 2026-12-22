@@ -45,6 +45,27 @@ describe('mentions of a deleted entry', () => {
 		expect(removeMentionSentences(body, stj, new Set(mentionSentences(body, stj)))).toBe('Rain.');
 	});
 
+	it('takes a run of sentences as one span, and never what follows it', () => {
+		const body = 'One. [[Vey]] a.  [[Vey]] b.\n:::secret\nThe key.\n:::';
+		expect(removed(body)).toBe('One.\n:::secret\nThe key.\n:::');
+	});
+
+	it('removes a sentence wrapped over two quoted lines whole', () => {
+		expect(removed('> Rain. They sail\n> to [[Vey]] at dawn.\n> Fog.')).toBe('> Rain. Fog.');
+	});
+
+	it('empties a table cell and keeps the table', () => {
+		const table = '| [[Vey]] | Docks |\n| --- | --- |\n| Toll. Paid at [[Vey]]. | Two |';
+		expect(removed(table)).toBe('|  | Docks |\n| --- | --- |\n| Toll. | Two |');
+	});
+
+	it('lists a sentence written twice as often as it would remove it', () => {
+		expect(mentionSentences('At [[Vey]]. Rain. At [[Vey]].', vey)).toEqual([
+			'At [[Vey]].',
+			'At [[Vey]].'
+		]);
+	});
+
 	it('never removes a sentence that was not listed', () => {
 		const shown = new Set(['[[Vey]] is a port.']);
 		expect(removeMentionSentences('[[Vey]] is a port. [[Vey]] floods.', vey, shown)).toBe(

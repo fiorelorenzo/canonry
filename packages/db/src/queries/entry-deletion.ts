@@ -8,13 +8,7 @@
  * not drawn as the Loremaster's and are not in the accept rate.
  */
 import { and, eq, inArray, ne, or, sql } from 'drizzle-orm';
-import {
-	mentionNames,
-	mentionSentences,
-	resolveMentionName,
-	sentenceKey,
-	unlinkMentions
-} from '@canonry/lang';
+import { mentionNames, mentionSentences, resolveMentionName, unlinkMentions } from '@canonry/lang';
 import type { Db } from '../client.js';
 import { claim } from '../schema/claim.js';
 import { entity } from '../schema/entity.js';
@@ -23,10 +17,15 @@ import { proposal, proposalPlan } from '../schema/proposal.js';
 import { revelation } from '../schema/players.js';
 import { revision } from '../schema/revision.js';
 import { importJob } from '../schema/source.js';
+import { universe } from '../schema/universe.js';
+import { workNodeEntity } from '../schema/work.js';
+import { latestRevealedSession } from './sessions.js';
 import { entityNeighbourIds, lockDerivation, refreshDerivedClaims } from './derived-claims.js';
 import { isRelationTypeProposalKind, type RelationTypeVocabPatch } from './import.js';
 import { shiftPlanEstimate, type MentionPatch } from './proposals.js';
 import { forgetSentencesNaming } from './readings.js';
+
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
 export class EntryDeletionBlockedError extends Error {
 	constructor() {
@@ -38,13 +37,22 @@ export class EntryDeletionBlockedError extends Error {
 /** `proposal.reject_reason` of a proposal that had nothing left to decide once the entry went. */
 export const ENTRY_DELETED = 'entry_deleted';
 
-/** Every entry whose text mentions `entityId`, with the written names that resolve to it, read
- * the way the entry page reads them (`resolveMentionName`, in the mentioning entry's language). */
+interface MentioningEntry {
+	id: string;
+	name: string;
+	body: string;
+	/** Each written name that resolves to the entry, lower case, with what it will resolve to
+	 * once the entry is gone: another entry that shares the name, or nothing. */
+	written: MentionPatch['mention']['written'];
+}
+
+/** Every entry whose text mentions `entityId`, read the way the entry page reads a mention
+ * (`resolveMentionName`, in the mentioning entry's language). */
 async function mentioningEntries(
 	db: Pick<Db, 'select'>,
 	universeId: string,
 	entityId: string
-): Promise<{ id: string; name: string; body: string; written: Set<string> }[]> {
+): Promise<MentioningEntry[]> {
 	const rows = await db
 		.select({
 			id: entity.id,
@@ -57,14 +65,26 @@ async function mentioningEntries(
 		.from(entity)
 		.where(eq(entity.universeId, universeId));
 	const targets = rows.map(({ id, name, slug, aliases }) => ({ id, name, slug, aliases }));
+	const others = targets.filter((target) => target.id !== entityId);
 	return rows.flatMap((row) => {
 		if (row.id === entityId) return [];
-		const written = new Set(
+		const written = new Map(
 			mentionNames(row.body)
 				.filter((name) => resolveMentionName(name, targets, row.language)?.id === entityId)
-				.map((name) => name.toLowerCase())
+				.map((name) => [
+					name.toLowerCase(),
+					resolveMentionName(name, others, row.language)?.id ?? null
+				])
 		);
-		return written.size === 0 ? [] : [{ id: row.id, name: row.name, body: row.body, written }];
+		if (written.size === 0) return [];
+		return [
+			{
+				id: row.id,
+				name: row.name,
+				body: row.body,
+				written: [...written].map(([name, elsewhere]) => ({ name, elsewhere }))
+			}
+		];
 	});
 }
 
@@ -74,8 +94,12 @@ export interface EntryDeletionImpact {
 	/** Stated claims about it or read from its text. */
 	claims: number;
 	pictures: number;
+	/** Campaign scenes it is part of. */
+	scenes: number;
 	/** Players have seen it, or something read from it. */
 	revealed: boolean;
+	/** A session's number at the table, null for any other entry. */
+	sessionOrdinal: number | null;
 	importRunning: boolean;
 }
 
@@ -85,25 +109,33 @@ export async function entryDeletionImpact(
 	universeId: string,
 	entityId: string
 ): Promise<EntryDeletionImpact> {
-	const [mentioning, claims, pictures, revealed, importRunning] = await Promise.all([
-		mentioningEntries(db, universeId, entityId),
-		db
-			.select({ id: claim.id })
-			.from(claim)
-			.where(and(ne(claim.sourceKind, 'derived'), claimsOf(entityId))),
-		db.select({ id: mediaAsset.id }).from(mediaAsset).where(eq(mediaAsset.entityId, entityId)),
-		db
-			.select({ id: revelation.id })
-			.from(revelation)
-			.where(eq(revelation.entityId, entityId))
-			.limit(1),
-		runningImport(db, universeId)
-	]);
+	const [mentioning, claims, pictures, scenes, revealed, current, importRunning] =
+		await Promise.all([
+			mentioningEntries(db, universeId, entityId),
+			db
+				.select({ id: claim.id })
+				.from(claim)
+				.where(and(ne(claim.sourceKind, 'derived'), claimsOf(entityId))),
+			db.select({ id: mediaAsset.id }).from(mediaAsset).where(eq(mediaAsset.entityId, entityId)),
+			db
+				.select({ id: workNodeEntity.nodeId })
+				.from(workNodeEntity)
+				.where(eq(workNodeEntity.entityId, entityId)),
+			db
+				.select({ id: revelation.id })
+				.from(revelation)
+				.where(eq(revelation.entityId, entityId))
+				.limit(1),
+			db.select({ ordinal: entity.sessionOrdinal }).from(entity).where(eq(entity.id, entityId)),
+			runningImport(db, universeId)
+		]);
 	return {
 		mentioning: mentioning.length,
 		claims: claims.length,
 		pictures: pictures.length,
+		scenes: scenes.length,
 		revealed: revealed.length > 0,
+		sessionOrdinal: current[0]?.ordinal ?? null,
 		importRunning
 	};
 }
@@ -150,7 +182,7 @@ export async function deleteEntry(
 		// LOR-1236: claims are about to go, so the derivation lock comes before the first write.
 		await lockDerivation(tx, universeId);
 		const [current] = await tx
-			.select({ name: entity.name })
+			.select({ name: entity.name, sessionOrdinal: entity.sessionOrdinal })
 			.from(entity)
 			.where(and(eq(entity.id, entityId), eq(entity.universeId, universeId)))
 			.for('update')
@@ -160,6 +192,7 @@ export async function deleteEntry(
 
 		const mentioning = await mentioningEntries(tx, universeId, entityId);
 		await settleProposalsAbout(tx, universeId, entityId);
+		if (current.sessionOrdinal !== null) await keepSessionClock(tx, universeId, entityId);
 
 		const neighbours = new Set(await entityNeighbourIds(tx, entityId));
 		for (const row of await tx
@@ -199,7 +232,8 @@ export async function deleteEntry(
 						.insert(proposal)
 						.values(
 							mentioning.map((entry) => {
-								const match = (name: string) => entry.written.has(name.toLowerCase());
+								const names = new Set(entry.written.map((item) => item.name));
+								const match = (name: string) => names.has(name.toLowerCase());
 								const sentences = mentionSentences(entry.body, match);
 								const patch: MentionPatch = {
 									summary: '',
@@ -207,8 +241,8 @@ export async function deleteEntry(
 									after: unlinkMentions(entry.body, match),
 									mention: {
 										deletedName: current.name,
-										written: [...entry.written],
-										sentences: sentences.map(sentenceKey)
+										written: entry.written,
+										sentences
 									}
 								};
 								return {
@@ -239,16 +273,29 @@ export async function deleteEntry(
 	});
 }
 
+/** A session goes without a trace players can read: its name leaves what was revealed in it
+ * (LOR-1679 keeps a GM's session unnamed), and the players' clock keeps the time it has reached,
+ * so nothing a later session ended comes back. */
+async function keepSessionClock(tx: Tx, universeId: string, sessionId: string): Promise<void> {
+	const reached = await latestRevealedSession(tx, universeId);
+	if (reached !== null) {
+		await tx
+			.update(universe)
+			.set({ playersSessionFloor: reached })
+			.where(eq(universe.id, universeId));
+	}
+	await tx
+		.update(revelation)
+		.set({ sessionName: null })
+		.where(eq(revelation.sessionEntityId, sessionId));
+}
+
 /**
  * What waited on the entry is superseded, not rejected: the GM decided nothing about it. That is
  * every proposal to change or link it, what its own saves listed and a name read in its text.
  * Every proposal that ever pointed at it lets go, so the record of what was decided stays.
  */
-async function settleProposalsAbout(
-	tx: Parameters<Parameters<Db['transaction']>[0]>[0],
-	universeId: string,
-	entityId: string
-): Promise<void> {
+async function settleProposalsAbout(tx: Tx, universeId: string, entityId: string): Promise<void> {
 	const settled = await tx
 		.update(proposal)
 		.set({ outcome: 'superseded', decidedAt: new Date(), rejectReason: ENTRY_DELETED })
@@ -270,6 +317,12 @@ async function settleProposalsAbout(
 		)
 		.returning({ planId: proposal.planId });
 	for (const { planId } of settled) if (planId) await shiftPlanEstimate(tx, planId, -1);
+	// A plan its save started lets go of it too: deleting the entry would otherwise take the
+	// plan, and every decision recorded on it.
+	await tx
+		.update(proposalPlan)
+		.set({ triggerEntityId: null })
+		.where(eq(proposalPlan.triggerEntityId, entityId));
 
 	await tx
 		.update(proposal)

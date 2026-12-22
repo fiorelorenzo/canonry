@@ -66,6 +66,7 @@ import {
 	type RelationTypeVocabPatch
 } from '@canonry/db';
 import {
+	entity,
 	importJob,
 	proposal,
 	isShippedEntityKind,
@@ -307,6 +308,8 @@ export interface MentionView {
 	sentences: string[];
 	/** Whether the entry still writes the name as a link, so keeping it plain changes something. */
 	linked: boolean;
+	/** Another entry that goes by the name and that the mention reads as, when there is one. */
+	elsewhere: string | null;
 }
 
 export interface ProposalCandidate {
@@ -503,16 +506,22 @@ async function mentionView(
 ): Promise<MentionView> {
 	const { deletedName } = mention;
 	if (row.outcome !== 'pending') {
-		return { deletedName, sentences: mention.sentences.map(stripMentionSyntax), linked: false };
+		const sentences = mention.sentences.map(stripMentionSyntax);
+		return { deletedName, sentences, linked: false, elsewhere: null };
 	}
 	const match = await deletedMentionMatch(db, row.universeId, mention);
+	const otherId = mention.written.find((item) => item.elsewhere !== null)?.elsewhere;
+	const [other] = otherId
+		? await db.select({ name: entity.name }).from(entity).where(eq(entity.id, otherId))
+		: [];
 	const listed = new Set(mention.sentences);
 	return {
 		deletedName,
 		sentences: mentionSentences(body, match)
 			.filter((sentence) => listed.has(sentence))
 			.map(stripMentionSyntax),
-		linked: unlinkMentions(body, match) !== body
+		linked: unlinkMentions(body, match) !== body,
+		elsewhere: other?.name ?? null
 	};
 }
 

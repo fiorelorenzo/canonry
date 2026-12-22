@@ -734,6 +734,10 @@ export const en: Messages = {
 			claims: (count) => (count === 1 ? '1 relation or fact' : `${count} relations and facts`),
 			pictures: (count) => (count === 1 ? '1 picture' : `${count} pictures`),
 			players: 'what players have seen of it',
+			scenes: (count) =>
+				count === 1 ? 'its place in 1 campaign scene' : `its place in ${count} campaign scenes`,
+			session: (ordinal) =>
+				`It is session ${ordinal} of the table. Relations and facts that begin or end there keep that number, and what players see does not go back to an earlier time.`,
 			noMentions: 'No other entry mentions it.',
 			mentions: (count) =>
 				count === 1
@@ -1329,6 +1333,7 @@ export const en: Messages = {
 					count === 1
 						? 'Keeping the name leaves the words as they are, with no link. Removing takes the sentence above out of the entry.'
 						: 'Keeping the name leaves the words as they are, with no link. Removing takes the sentences above out of the entry.',
+				shared: (other) => `${other} also goes by that name: left as it is, the link leads there.`,
 				gone: (name) => `This entry no longer mentions ${name}.`,
 				keep: 'Keep the name',
 				remove: (count) => (count === 1 ? 'Remove the sentence' : 'Remove the sentences'),
