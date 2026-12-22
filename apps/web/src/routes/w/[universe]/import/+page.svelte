@@ -18,10 +18,10 @@
 	 * already submits. SSR output, which is what a reader with scripting off gets,
 	 * carries both.
 	 */
+	import { queueHref } from '#lib/components/proposals/queue.js';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import { onMount } from 'svelte';
 	import { enhance } from '$app/forms';
-	import { resolve } from '$app/paths';
 	import { dateFormat, messages } from '#lib/i18n/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Label } from '#lib/components/ui/label/index.ts';
@@ -293,8 +293,9 @@
 					<ul class="flex flex-col gap-2">
 						{#each data.jobs as job (job.id)}
 							<li>
+								<!-- eslint-disable svelte/no-navigation-without-resolve -- queueHref is a resolve() result plus a query -->
 								<a
-									href={resolve(`w/${data.universe.slug}/import/${job.id}/review`)}
+									href={queueHref(data.universe.slug, { import: job.id })}
 									class="flex items-center justify-between gap-3 rounded-md border border-line bg-panel px-4 py-3 transition-colors hover:border-line-2"
 								>
 									<div class="min-w-0">
@@ -313,6 +314,7 @@
 										{t.existing.reviewLink}
 									</span>
 								</a>
+								<!-- eslint-enable svelte/no-navigation-without-resolve -->
 							</li>
 						{/each}
 					</ul>

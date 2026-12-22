@@ -19,8 +19,8 @@
 	 * of native buttons submitted itself on click; a lone `<select>` does not submit on
 	 * Enter in every browser, so its own `<noscript>` button supplies the explicit
 	 * submit, the same pairing `LanguageControl.svelte` uses.
-	 * `onValueChange` calls `flushSync` before `requestSubmit()`, the same fix
-	 * `ProposalQueue.svelte` already needed: `bind:value` updates `value` immediately,
+	 * `onValueChange` calls `flushSync` before `requestSubmit()`, the fix a `Select` form
+	 * needs: `bind:value` updates `value` immediately,
 	 * but the fallback's hidden input only catches up once Svelte's effect queue runs,
 	 * which a synchronous `requestSubmit()` does not wait for on its own.
 	 *

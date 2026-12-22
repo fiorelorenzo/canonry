@@ -7,6 +7,7 @@
 	 * independent of this tab (issue #26), so a dropped connection just re-reads whatever
 	 * import_job and proposal already hold on the next tick.
 	 */
+	import { queueHref } from '#lib/components/proposals/queue.js';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
@@ -152,7 +153,7 @@
 
 		{#if pendingCount > 0}
 			<Button
-				href={resolve(`w/${data.universe.slug}/import/${job.id}/review`)}
+				href={queueHref(data.universe.slug, { import: job.id })}
 				variant="secondary"
 				class="self-start"
 			>

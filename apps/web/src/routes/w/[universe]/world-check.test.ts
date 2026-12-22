@@ -16,7 +16,6 @@ import {
 import {
 	dataSource,
 	entity,
-	importJob,
 	proposal,
 	proposalPlan,
 	revision,
@@ -30,11 +29,9 @@ import {
 import { isHttpError } from '@sveltejs/kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { actions as entryActions } from './e/[slug]/+page.server.js';
-import { actions as importActions } from './import/[job]/review/+page.server.js';
-import { actions as planActions } from './proposals/[plan]/+page.server.js';
-import { actions as inboxActions } from './proposals/+page.server.js';
+import { actions as queueActions } from './proposals/+page.server.js';
 import { GET as touch } from './e/[slug]/touch/+server.js';
-import { POST as review } from './review/[proposal]/+server.js';
+import { GET as card, POST as review } from './review/[proposal]/+server.js';
 import { actions as settingsActions } from './settings/+page.server.js';
 import { POST as declare } from './table/context/+server.js';
 
@@ -70,8 +67,6 @@ describe('no action of one world reaches another’s (LOR-1684)', () => {
 	let mine: World;
 	let theirs: World;
 	let base: string;
-	let myPlan: string;
-	let myJob: string;
 
 	async function makeWorld(label: string, baseUniverseId?: string): Promise<World> {
 		const userId = unique(`${label}-gm`);
@@ -121,23 +116,6 @@ describe('no action of one world reaches another’s (LOR-1684)', () => {
 		base = owner.id;
 		mine = await makeWorld('mine', base);
 		theirs = await makeWorld('theirs');
-		const [plan] = await db
-			.insert(proposalPlan)
-			.values({ universeId: mine.id, trigger: 'save', summary: 's', status: 'ready' })
-			.returning();
-		myPlan = plan!.id;
-		const [job] = await db
-			.insert(importJob)
-			.values({
-				universeId: mine.id,
-				sourceType: 'obsidian',
-				playbook: 'obsidian',
-				playbookVersion: 1,
-				artefactPath: '/tmp/none',
-				artefactSha256: 'x'
-			})
-			.returning();
-		myJob = job!.id;
 	});
 
 	afterAll(async () => {
@@ -213,36 +191,11 @@ describe('no action of one world reaches another’s (LOR-1684)', () => {
 
 	const form = (fields: Record<string, string>) => new URLSearchParams(fields);
 	const onTheirs = () => ({ slug: theirs.entry.slug });
-	const reason = (proposalId: string) => form({ proposalId, reason: 'wrong' });
 	const id = (proposalId: string) => form({ proposalId });
-	const inbox = (name: keyof typeof inboxActions, body: URLSearchParams) =>
-		inboxActions[name]!(event({}, body));
-	const onPlan = (name: keyof typeof planActions, body: URLSearchParams) =>
-		planActions[name]!(event({ plan: myPlan }, body));
-	const onImport = (name: keyof typeof importActions, body: URLSearchParams) =>
-		importActions[name]!(event({ job: myJob }, body));
 	const onReview = (proposalId: string, body: Record<string, string>) =>
 		review(event({ proposal: proposalId }, JSON.stringify(body)));
 
 	const table: [string, State, (proposalId: string) => unknown][] = [
-		['inbox reject', 'pending', (p) => inbox('reject', id(p))],
-		['inbox reason', 'rejected', (p) => inbox('setRejectReason', reason(p))],
-		['inbox undo', 'accepted', (p) => inbox('undo', id(p))],
-		['inbox accept', 'pending', (p) => inbox('accept', id(p))],
-		['plan drop', 'undrafted', (p) => onPlan('drop', id(p))],
-		['plan reject', 'pending', (p) => onPlan('reject', id(p))],
-		['plan reason', 'rejected', (p) => onPlan('setRejectReason', reason(p))],
-		['plan undo', 'accepted', (p) => onPlan('undo', id(p))],
-		['plan accept', 'pending', (p) => onPlan('accept', id(p))],
-		['import reject', 'pending', (p) => onImport('reject', id(p))],
-		['import reason', 'rejected', (p) => onImport('setRejectReason', reason(p))],
-		['import undo', 'accepted', (p) => onImport('undo', id(p))],
-		['import accept', 'pending', (p) => onImport('accept', id(p))],
-		[
-			'entry dismiss flag',
-			'flag',
-			(p) => entryActions.dismissFlag!(event({ slug: mine.entry.slug }, id(p)))
-		],
 		['entry drop', 'undrafted', (p) => entryActions.drop!(event({ slug: mine.entry.slug }, id(p)))],
 		['entry drop by their slug', 'undrafted', (p) => entryActions.drop!(event(onTheirs(), id(p)))],
 		[
@@ -254,13 +207,33 @@ describe('no action of one world reaches another’s (LOR-1684)', () => {
 		['review accept', 'pending', (p) => onReview(p, { action: 'accept' })],
 		['review reject', 'pending', (p) => onReview(p, { action: 'reject' })],
 		['review reason', 'rejected', (p) => onReview(p, { action: 'reason', reason: 'wrong' })],
-		['review undo', 'accepted', (p) => onReview(p, { action: 'undo' })]
+		['review undo', 'accepted', (p) => onReview(p, { action: 'undo' })],
+		['review drop', 'undrafted', (p) => onReview(p, { action: 'drop' })],
+		['review widen and accept', 'pending', (p) => onReview(p, { action: 'widenAndAccept' })],
+		['review reading wrong', 'flag', (p) => onReview(p, { action: 'readingWrong', claimId: p })],
+		[
+			'review card',
+			'pending',
+			(p) =>
+				card({
+					params: { universe: mine.slug, proposal: p },
+					locals: mine.locals,
+					request: new Request('http://test')
+				} as never)
+		]
 	];
 
 	it.each(table)('%s', async (_name, state, run) => {
 		const proposalId = await theirProposal(state);
 		const before = await snapshot(proposalId);
 		expect(await outcome(() => run(proposalId))).toBeGreaterThanOrEqual(400);
+		expect(await snapshot(proposalId)).toEqual(before);
+	});
+
+	it('drafts nothing for a candidate of another world, however it is named', async () => {
+		const proposalId = await theirProposal('undrafted');
+		const before = await snapshot(proposalId);
+		await queueActions.draft!(event({}, id(proposalId)));
 		expect(await snapshot(proposalId)).toEqual(before);
 	});
 

@@ -349,6 +349,6 @@ export const actions: Actions = {
 			});
 		}
 
-		redirect(303, `/w/${params.universe}/import/${admission.jobId}/review`);
+		redirect(303, `/w/${params.universe}/proposals?import=${admission.jobId}`);
 	}
 };

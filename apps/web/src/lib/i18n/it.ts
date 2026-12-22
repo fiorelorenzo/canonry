@@ -865,12 +865,12 @@ export const it: Messages = {
 		},
 
 		audit: {
+			title: (sides) => (sides === 2 ? 'Queste due frasi non tornano' : 'Queste frasi non tornano'),
+			dismiss: 'Va bene cos\u00ec',
+			left: 'Lasciata cos\u00ec',
+			open: (entryName) => `Apri ${entryName}`,
 			empty: 'Nessuna segnalazione su questa voce al momento.',
 			disclaimer: 'Da controllare, non necessariamente sbagliato.',
-			dismiss: 'Ignora',
-			dismissing: 'Ignorando\u2026',
-			openBoth: 'Apri entrambe le voci:',
-			openEntries: 'Apri le voci:',
 			toCheck: (count) => (count === 1 ? '1 da controllare' : `${count} da controllare`),
 			ruleKicker: 'Da una regola',
 			ruleNote: 'Segnalata da una regola sulle affermazioni, senza alcun modello.',
@@ -1116,24 +1116,7 @@ export const it: Messages = {
 	},
 
 	proposals: {
-		title: 'Proposte',
-
-		inbox: {
-			empty: 'Niente in sospeso. Modifica una voce per avviare una propagazione.',
-			from: (provenance) => `Dopo ${provenance}`,
-			entriesLabel: (total) => {
-				const form = pluralRules('it').select(total);
-				return `${total} ${form === 'one' ? 'voce' : 'voci'}`;
-			},
-			pendingLabel: (count) => `${count} in sospeso`,
-			importFrom: (playbook) => `Dopo un\u2019importazione ${playbook}`,
-			planless: 'Abbozzata preparando il tavolo',
-			importSummary: (total, pending) => {
-				const form = pluralRules('it').select(total);
-				return `${total} ${form === 'one' ? 'proposta' : 'proposte'}: ${pending} in sospeso`;
-			},
-			openImportReview: "Apri la revisione dell'importazione"
-		},
+		title: 'Da decidere',
 
 		provenance: (trigger, entityName) => {
 			// Una chiamata di strumento legge il trigger prima del nome della voce, come Chiedi
@@ -1161,89 +1144,44 @@ export const it: Messages = {
 			return labels[trigger] ?? trigger;
 		},
 
-		plan: {
-			crumbCurrent: 'Piano',
-			heading: (provenance) => `Piano \u00b7 da ${provenance}`
-		},
-
-		checklist: {
-			keptSuffix: (total, cap) => {
-				const form = pluralRules('it').select(total);
-				const word = form === 'one' ? 'mantenuto' : 'mantenuti';
-				const capPart = cap === null ? 'nessun limite' : `limite ${cap}`;
-				return ` su ${total} ${word} \u00b7 ${capPart}`;
-			},
-			spentCredits: {
-				audit: (credits) => {
-					const form = pluralRules('it').select(credits);
-					return {
-						prefix: '',
-						suffix:
-							form === 'one'
-								? ' credito già speso per la segnalazione ancora aperta'
-								: ' crediti già spesi per le segnalazioni ancora aperte'
-					};
-				},
-				complete: (credits) => {
-					const form = pluralRules('it').select(credits);
-					return {
-						prefix: '',
-						suffix:
-							form === 'one'
-								? ' credito già speso per questo completamento'
-								: ' crediti già spesi per questo completamento'
-					};
-				},
-				ask: (credits) => {
-					const form = pluralRules('it').select(credits);
-					return {
-						prefix: '',
-						suffix:
-							form === 'one'
-								? ' credito già speso per questa bozza'
-								: ' crediti già spesi per questa bozza'
-					};
-				}
-			},
-			chargedElsewhere: {
-				table: 'Questa azione rapida ha già speso i suoi crediti.',
-				import: 'Questa importazione ha già speso i suoi crediti, uno per documento.'
-			},
-			toGenerate: (count, perDiffCreditsFormatted) => ({
-				prefix: `${count} \u00d7 ${perDiffCreditsFormatted} cr = `,
-				suffix: ' cr da generare'
-			}),
-			alreadySpent: () => ({
-				prefix: 'Già spesi: ',
-				suffix: ' cr su questo piano'
-			}),
-			drop: 'Scarta',
-			empty: 'Non è rimasto nulla in questo piano.',
-			generating: 'Generazione in corso\u2026',
-			generateDiffs: (count) => `Genera differenze (${count})`,
-			creditsUnit: 'cr'
-		},
-
 		queue: {
-			empty: "Non c'è più nulla da revisionare.",
-			filterShown: (typeLabel) => `(solo ${typeLabel})`,
-			// Issue #584: the count is what these agree with, and the noun behind them is
-			// "proposte", which this queue fixes: it counts nothing else, ever. So the
-			// feminine is safe here in a way it is not one line down.
-			acceptedSuffix: (count) =>
-				pluralRules('it').select(count) === 'one' ? ' accettata' : ' accettate',
-			rejectedSuffix: (count) =>
-				pluralRules('it').select(count) === 'one' ? ' rifiutata' : ' rifiutate',
-			supersededSuffix: (count) =>
-				pluralRules('it').select(count) === 'one' ? ' scartata' : ' scartate',
-			// Issue #584: "Accettato" was a participle doing a heading's work, agreeing with
-			// an entity name whose gender the catalogue cannot know, and disagreeing with the
-			// "la voce" fallback the same string chose. It agrees with "proposta" now, which
-			// is in the sentence, so any name is safe and the fallback needs no noun at all.
+			left: (count) =>
+				count === 1
+					? 'Una cosa sola. Resta qui finch\u00e9 non la decidi.'
+					: `${count} cose, una alla volta. Quello che non decidi resta qui.`,
+			empty: 'Qui arriva quello che una tua modifica tocca nelle altre voci.',
+			emptyAction: 'Scrivi una voce',
+			done: 'Hai deciso tutto',
+			doneHint: 'La prossima volta che cambi una voce, trovi qui quello che tocca.',
+			home: 'Torna alla panoramica',
+			filterLabel: 'Mostra',
+			all: 'Tutto',
+			edits: 'Modifiche',
+			flags: 'Non torna',
+			imports: 'Import',
+			assistants: 'Assistenti',
+			fromEdit: (entryName) =>
+				entryName
+					? `Dalla tua modifica ${/^[aA\u00e0\u00c0]/.test(entryName) ? 'ad' : 'a'} ${entryName}`
+					: 'Da una tua modifica',
+			flagsGroup: 'Non torna',
+			fromImport: (playbook, when) => `Dall\u2019importazione ${playbook}, ${when}`,
+			fromAssistant: (client) => `Da ${client}`,
+			fromPlan: (provenance) => `Dopo ${provenance}`,
+			fromTable: 'Abbozzate preparando il tavolo',
+			toPrepare: 'da preparare',
+			twoSentences: 'due frasi',
+			newName: 'un nome senza voce',
+			noText:
+				'Il testo non \u00e8 ancora scritto. Prepararlo costa crediti; toglierla non scrive nulla.',
+			drop: 'Togli',
+			back: 'Torna alla lista',
+			listLabel: 'Cose che aspettano una decisione',
+			cardLabel: 'La decisione in vista',
+			loading: 'Apro la scheda',
+			more: (count) => `Mostra altre ${count}`,
 			acceptedToast: (entityName) =>
 				entityName ? `Proposta accettata: ${entityName}` : 'Proposta accettata',
-			acceptFailedToast: 'Non è stato possibile registrare la decisione.',
-			undoFailedToast: "Impossibile annullare: non c'è nulla da ripristinare.",
 			undo: 'Annulla',
 			keyboardNext: 'successiva',
 			keyboardPrevious: 'precedente',
@@ -1309,7 +1247,6 @@ export const it: Messages = {
 			waitingOnEntries: (names) =>
 				`Accetta prima ${names}, poi questo collegamento potrà essere accettato`,
 			supersededEndpoint: 'Scartato: una voce necessaria a questo collegamento è stata rifiutata',
-			supersededEndpointShort: 'scartata \u00b7 voce rifiutata',
 			notAdmittedNotice: (typeLabel, fromLabel, toLabel) =>
 				`Questo collegamento richiede che "${typeLabel}" ammetta ${fromLabel} verso ${toLabel}.`,
 			notAdmittedWidenButton: 'Consentilo e accetta',
@@ -1414,7 +1351,13 @@ export const it: Messages = {
 			headingSettled: 'Nessuna proposta in attesa qui',
 			position: (index, total) => `${index} di ${total}`,
 			announced: (decision, name, position, total, shown) => {
-				const done = { accept: 'Accettata', reject: 'Scartata', undo: 'Annullata' }[decision];
+				const done = {
+					accept: 'Accettata',
+					reject: 'Scartata',
+					undo: 'Annullata',
+					leave: 'Lasciata cos\u00ec',
+					drop: 'Tolta'
+				}[decision];
 				return `${done}: ${name}. Ora ${position} di ${total}: ${shown}.`;
 			},
 			failed: (message) => `Non è stato possibile registrare la decisione: ${message}`,
@@ -1422,30 +1365,10 @@ export const it: Messages = {
 				count === 1
 					? '1 candidata su questa voce non ha ancora una bozza.'
 					: `${count} candidate su questa voce non hanno ancora una bozza.`,
-			awaitingDiffLink: 'apri il piano'
-		},
-
-		review: {
-			awaitingDiff: {
-				kicker: 'In attesa della differenza',
-				body: (entryName) => entryName,
-				noDiffYet: 'Nessun testo ancora scritto, quindi non c\u2019è nulla da accettare.',
-				reasonLabel: 'Il motivo del copilota:',
-				cost: (credits) => {
-					const form = pluralRules('it').select(credits);
-					return {
-						prefix: 'Generare questa differenza costerebbe ',
-						suffix: form === 'one' ? ' credito.' : ' crediti.'
-					};
-				},
-				planLink: 'Apri il piano',
-				backToEntry: 'Torna alla voce'
-			}
+			awaitingDiffLink: 'guardale in Da decidere'
 		},
 
 		errors: {
-			noDiffsToGenerate:
-				'Questo piano non ha una voce modificata, quindi non ci sono differenze di propagazione da generare.',
 			proposalNotFound: 'Questa proposta non esiste in questo universo.',
 			unknownAction: 'Decisione non riconosciuta.',
 			viewerCannotDecide: 'Chi ha accesso in sola lettura non può decidere una proposta.',
@@ -1466,13 +1389,8 @@ export const it: Messages = {
 
 	import: {
 		review: {
-			headTitle: (universeName) => `Revisione import · ${universeName}`,
-			breadcrumbProposals: 'Proposte',
-			breadcrumbCurrent: 'Revisione import',
-			heading: (playbook) => `Revisione import · ${playbook}`,
 			stillImporting: (count) =>
 				`Importazione in corso — ${count} ${count === 1 ? 'proposta' : 'proposte'} finora.`,
-			refresh: 'Aggiorna',
 			statusNote: {
 				stoppedAtCeiling: (note) =>
 					note
@@ -1481,11 +1399,6 @@ export const it: Messages = {
 				cancelled: (note) => (note ? `Import annullato: ${note}` : 'Import annullato.'),
 				failed: (note) => (note ? `Import non riuscito: ${note}` : 'Import non riuscito.')
 			},
-			emptyRunning: 'Niente da rivedere ancora.',
-			emptyRunningExplanation:
-				"Le proposte appariranno qui man mano che l'importazione elabora i documenti.",
-			emptyDone: 'Niente da rivedere — questo import non ha prodotto proposte.',
-			filtering: 'Filtro in corso…',
 			documentsProgress: (settled, total) =>
 				`${settled} di ${total} document${total === 1 ? 'o' : 'i'} elaborat${total === 1 ? 'o' : 'i'}`,
 			missing: {
@@ -1497,13 +1410,6 @@ export const it: Messages = {
 					'Esistevano dopo un import precedente di questa fonte ma non sono state trovate questa volta. Non è stato cancellato nulla — apri ciascuna e decidi cosa significa.'
 			},
 			errors: {
-				universeNotFound: (slug) => `Nessun universo di nome "${slug}"`,
-				jobNotFound: (jobId, universeName) => `Nessun import "${jobId}" in ${universeName}`,
-				missingProposalId: 'ID proposta mancante.',
-				proposalNotFound: (proposalId) => `Nessuna proposta "${proposalId}" in questo import.`,
-				missingProposalOrReason: 'ID proposta o motivo mancante.',
-				proposalNotRejected: 'Quella proposta non è stata rifiutata.',
-				missingFilterType: 'Tipo di filtro mancante.',
 				relationEndpointNotAccepted:
 					"Questo collegamento nomina una voce che l'import sta ancora proponendo. Accetta prima quella voce.",
 				notAdmitted: (typeLabel, fromLabel, toLabel) =>

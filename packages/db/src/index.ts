@@ -190,6 +190,12 @@ export {
 	type EntityNeighbours
 } from './queries/entities.js';
 export {
+	waitingCount,
+	waitingProposalIds,
+	waitingRows,
+	type WaitingRow
+} from './queries/decision-queue.js';
+export {
 	universeForExport,
 	streamEntitiesForExport,
 	countEntitiesForExport,

@@ -17,11 +17,15 @@
  * every universe's.
  */
 import { error } from '@sveltejs/kit';
-import { listEntityKindsForUniverse, universeAccessBySlug, universesForUser } from '@canonry/db';
+import {
+	listEntityKindsForUniverse,
+	universeAccessBySlug,
+	universesForUser,
+	waitingCount
+} from '@canonry/db';
 import { toKindViews } from '#lib/kinds.ts';
 import { db } from '#lib/server/db.ts';
 import { canonSaveRunning } from '#lib/server/jobs/store.ts';
-import { pendingProposalCount } from '#lib/server/proposals.ts';
 import { universeSetupItems } from '#lib/server/universe-setup.ts';
 import type { UniverseSummary } from '#lib/components/shell/types.ts';
 import type { LayoutServerLoad } from './$types';
@@ -59,7 +63,7 @@ export const load: LayoutServerLoad = async ({ params, locals }) => {
 	if (!current) error(404, `no universe called "${params.universe}"`);
 
 	const [proposalsPending, kindRows, savePlanRunning] = await Promise.all([
-		pendingProposalCount(database, currentRow.id),
+		waitingCount(database, currentRow.id),
 		listEntityKindsForUniverse(database, currentRow.id),
 		canonSaveRunning(database, currentRow.id)
 	]);

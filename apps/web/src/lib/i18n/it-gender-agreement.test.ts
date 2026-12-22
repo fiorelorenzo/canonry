@@ -10,9 +10,9 @@
  * a position that governs nothing.
  *
  * **A count is not a label, and that distinction is the whole rule.** "1 credito già speso"
- * and "2 crediti già spesi" (`proposals.checklist.spentCredits`, issue #572) put a
- * participle right after an interpolated value and are perfectly correct, because the
- * string chose that participle from the very number it is agreeing with. The bug is only
+ * and "2 crediti già spesi" put a participle right after an interpolated value and are
+ * perfectly correct, because the string chose that participle from the very number it is
+ * agreeing with. The bug is only
  * ever a value the string cannot see: a name or a label decided in another file. So this
  * walk classifies every argument position first, by rendering it twice with two different
  * numbers and asking whether anything but the number itself changed. If the prose moved,
@@ -245,21 +245,6 @@ describe('the Italian catalogue (issue #576)', () => {
 		expect(AGREES_WITH_THE_VALUE.test(`Nota salvata su ${VALUE}`)).toBe(false);
 	});
 
-	test('a count the string can read is not treated as a label', () => {
-		// #572's credits lines are the case this rule exists to let through: the participle
-		// sits right after the number, and it is right, because the same number chose it.
-		const spent = itMessages.proposals.checklist.spentCredits.audit;
-		expect(spent(1).suffix.trim()).toMatch(/^credito gi\u00e0 speso\b/);
-		expect(spent(2).suffix.trim()).toMatch(/^crediti gi\u00e0 spesi\b/);
-		// The count position of each is skipped outright, so neither can ever be read as a
-		// label. `keptSuffix` still contributes a line, because its second argument (the
-		// cap) really is a substitution, and that line has to stay clean on its own.
-		expect(lines.map(([key]) => key)).not.toContain('proposals.checklist.spentCredits.audit');
-		const kept = lines.filter(([key]) => key === 'proposals.checklist.keptSuffix');
-		expect(kept.length).toBe(1);
-		expect(kept.every(([, line]) => !new RegExp(`${VALUE}\\s+mantenut`).test(line))).toBe(true);
-	});
-
 	test('never makes a participle or an adjective agree with an interpolated label', () => {
 		const offenders = lines
 			.filter(([key]) => !(key in REFERENT_IS_FIXED))
@@ -308,13 +293,6 @@ describe('the Italian catalogue (issue #576)', () => {
 		const toast = itMessages.proposals.queue.acceptedToast;
 		expect(toast(VALUE)).toBe(`Proposta accettata: ${VALUE}`);
 		expect(toast(null)).toBe('Proposta accettata');
-		// The counts beside it are the opposite case and stay feminine on purpose: the noun
-		// they agree with is "proposte", which this queue fixes, and the count they agree
-		// with is the one they were handed.
-		expect(itMessages.proposals.queue.acceptedSuffix(1).trim()).toBe('accettata');
-		expect(itMessages.proposals.queue.acceptedSuffix(2).trim()).toBe('accettate');
-		expect(itMessages.proposals.queue.rejectedSuffix(1).trim()).toBe('rifiutata');
-		expect(itMessages.proposals.queue.rejectedSuffix(2).trim()).toBe('rifiutate');
 	});
 
 	test('the entry aside states a revelation as a noun, not as a participle', () => {

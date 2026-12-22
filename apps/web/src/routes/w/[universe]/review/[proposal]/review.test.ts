@@ -125,6 +125,14 @@ describe('/w/[universe]/review/[proposal] (#345)', () => {
 		} as Parameters<typeof POST>[0];
 	}
 
+	function readEvent(proposalId: string, accept = 'application/json') {
+		return {
+			params: { universe: universeSlug, proposal: proposalId },
+			locals,
+			request: new Request('http://localhost/review', { headers: { accept } })
+		} as Parameters<typeof GET>[0];
+	}
+
 	beforeAll(async () => {
 		db = createDb(DATABASE_URL, { max: 3 });
 		const email = `${unique('review')}@canonry.invalid`;
@@ -229,10 +237,7 @@ describe('/w/[universe]/review/[proposal] (#345)', () => {
 		const target = await makeEntry();
 		const proposalId = await makeProposal(target.id);
 
-		const response = await GET({
-			params: { universe: universeSlug, proposal: proposalId },
-			locals
-		} as Parameters<typeof GET>[0]);
+		const response = await GET(readEvent(proposalId));
 		const body: unknown = await response.json();
 		expect(body).toMatchObject({
 			candidate: {
@@ -247,6 +252,16 @@ describe('/w/[universe]/review/[proposal] (#345)', () => {
 		const served = candidateSchema.parse(body);
 		expect(served.candidate.diff.rows.length).toBeGreaterThan(0);
 		expect(served.candidate.diff.regions).toBeGreaterThan(0);
+	});
+
+	it('sends a browser that opens the old page address to the queue with it open', async () => {
+		const proposalId = await makeProposal((await makeEntry()).id);
+		await expect(
+			(async () => GET(readEvent(proposalId, 'text/html,application/xhtml+xml')))()
+		).rejects.toMatchObject({
+			status: 303,
+			location: `/w/${universeSlug}/proposals?item=${proposalId}`
+		});
 	});
 
 	it('answers 404 for a proposal in another universe, whoever asks', async () => {
@@ -363,14 +378,11 @@ describe('/w/[universe]/review/[proposal] (#345)', () => {
 				.returning();
 			const id = row!.id;
 			const read = async () =>
-				(
-					await (
-						await GET({
-							params: { universe: universeSlug, proposal: id },
-							locals
-						} as Parameters<typeof GET>[0])
-					).json()
-				).candidate as { origin: string; outcome: string; evidenceViews: Array<{ quote: string }> };
+				(await (await GET(readEvent(id))).json()).candidate as {
+					origin: string;
+					outcome: string;
+					evidenceViews: Array<{ quote: string }>;
+				};
 
 			expect(await read()).toMatchObject({ origin, outcome: 'pending' });
 			expect((await POST(event(id))).status).toBe(200);

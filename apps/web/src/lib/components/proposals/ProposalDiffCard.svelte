@@ -1,8 +1,7 @@
 <script lang="ts">
 	/**
 	 * #51: one proposal's diff (C4), evidence (C5) and decision (C6, C7). The focused card
-	 * in `ProposalQueue`'s keyboard queue, or a single card wherever a queue of one is all
-	 * that is needed.
+	 * of the queue and of the entry's pane (`DecisionCard`).
 	 */
 	import { resolve } from '$app/paths';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
@@ -58,8 +57,8 @@
 
 	/** Issue #628: `RelationTypeNotAdmittedError`'s own fields, minus `proposalId` (this
 	 * card already has the candidate's own `id`). Null until an accept has actually
-	 * failed this way - the server load always sets it null, `ProposalQueue` is the one
-	 * place that ever populates it, from a failed `?/accept` submit. */
+	 * failed this way - the server load always sets it null, and the refused accept fills it
+	 * in (`Decisions`). */
 	export interface DiffCandidateNotAdmittedView {
 		relationTypeId: string;
 		typeLabel: string;
@@ -128,21 +127,20 @@
 		sentence
 
 		/** True right after this card's own reject fired - C7's chip picker appears here,
-		 * not blocking the queue (see ProposalQueue's handler). */
+		 * not blocking the queue (see `Decisions.decide`). */
 		/** Issue #526: the page around this card decides how deep its own title nests,
 		 * because two callers put it at different depths - `h2` directly under a page's
-		 * own `h1` (the single-proposal route, and a plan/import queue whose one implicit
-		 * group renders no heading of its own), `h3` under the inbox's own group heading
-		 * (`ProposalQueue`, whenever `group.heading` is set). No default: a hardcoded
+		 * own `h1` (the queue's card), `h3` in the entry's pane under its own heading
+		 * No default: a hardcoded
 		 * level was only ever right for whichever caller last touched this file, and #526
 		 * is exactly that drift made visible. */
-		/** Issue #453: all four are absent on the read-only settled-proposal page
-		 * (`review/[proposal]/+page.svelte`), reached from a revision's own history link -
+		/** Issue #453: all four are absent on a proposal settled before
+		 * the queue was opened on it, as a revision's own history link does -
 		 * guardrail 3 wants that proposal's evidence readable there, not a second decision
 		 * surface days after the first one already settled it. Every existing caller
-		 * (`ProposalQueue`, `InlineProposalReview`) still passes all four. */
+		 * (`DecisionCard`) still passes all four. */
 		/** Issue #628: the button that names both effects - widen the type, then accept
-		 * the relation. Only `ProposalQueue` ever wires this: the read-only settled page
+		 * the relation. Only `DecisionCard` wires this: the read-only settled page
 		 * above has no accept to fail in the first place, so it never has a candidate
 		 * carrying `notAdmitted`. */
 	}: {
@@ -617,7 +615,7 @@
 		<!-- Issue #628: #191's admission check runs against the real endpoint types at
 		     accept time, the first moment they are known - propose time (packages/copilot,
 		     packages/import) only ever guesses. This is that check's refusal, reached from
-		     a failed `?/accept` (`ProposalQueue`'s own enhance handler), in the same
+		     a refused accept (`Decisions.decide`), in the same
 		     visual family as the waitingOnEntries notice above: something still has to be
 		     resolved before this link can be accepted, not a red error. -->
 		<Notice class="mb-3">
