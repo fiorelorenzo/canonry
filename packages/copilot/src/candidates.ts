@@ -14,7 +14,7 @@
  * the entity that changed, even though no formal `relation` row connects them at all.
  * Graph hops alone would miss him entirely.
  */
-import { fenceSafeSentences } from '@canonry/lang';
+import { fenceSafeSentences, withoutArticle } from '@canonry/lang';
 import type { FactChange } from './diff.js';
 
 export interface GraphEntity {
@@ -172,15 +172,28 @@ export interface MentionHit {
 }
 
 /** True when `text` names `name`, as a `[[wikilink]]` or as a bare case-insensitive
- * whole-phrase match. The one place that matching rule lives: `mentionsIn` below reads
- * it per entity name and alias, and `ask-propose.ts` reads it to decide whether a
- * retrieved sentence's own entry is actually named by what the GM asked for (issue
- * #270), rather than writing a second, subtly different notion of "names". */
+ * whole-phrase match. A name with a leading article is also named without it ("dal Registro
+ * Cenere" names "Il Registro Cenere", LOR-1711), then only as the name spells the rest and only
+ * when that starts with a capital: "they watch the gate" does not name "The Watch". The one place
+ * that matching rule lives: `mentionsIn` below reads it per entity name and alias, and
+ * `ask-propose.ts` reads it to decide whether a retrieved sentence's own entry is actually named
+ * by what the GM asked for (issue #270). */
 export function namesEntityIn(text: string, name: string): boolean {
+	const written = straight(text);
+	const full = straight(name);
+	if (standsIn(written, full, 'i')) return true;
+	const bare = withoutArticle(full);
+	return bare !== full && /^\p{Lu}/u.test(bare) && standsIn(written, bare, '');
+}
+
+const straight = (text: string): string => text.replace(/\u2019/g, "'");
+
+function standsIn(text: string, name: string, flags: '' | 'i'): boolean {
 	const escaped = escapeRegExp(name);
-	const wikilinkRe = new RegExp(`\\[\\[\\s*${escaped}\\s*\\]\\]`, 'i');
-	const plainRe = new RegExp(`(?:^|[^\\w])${escaped}(?:$|[^\\w])`, 'i');
-	return wikilinkRe.test(text) || plainRe.test(text);
+	return (
+		new RegExp(`\\[\\[\\s*${escaped}\\s*\\]\\]`, flags).test(text) ||
+		new RegExp(`(?:^|[^\\w])${escaped}(?:$|[^\\w])`, flags).test(text)
+	);
 }
 
 /** Every entity from `pool` that `sentence` names, as a `[[wikilink]]` or as a bare

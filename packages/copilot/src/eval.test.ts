@@ -147,9 +147,9 @@ describe('bilingual propagation cases (issue #130, SPEC.md §17): cross-language
 		// Real output from this exact run (issue #130's acceptance: "report the bilingual
 		// numbers next to the English ones"), quoted rather than only asserted on:
 		//
-		//   English-only (9 cases):  meanRecall 0.796  meanFalsePositiveRate 0.162  totalFP 7
+		//   English-only (9 cases):  meanRecall 0.833  meanFalsePositiveRate 0.162  totalFP 7
 		//   Bilingual (2 cases):     meanRecall 1.000  meanFalsePositiveRate 0.500  totalFP 4
-		//   Combined (11 cases):     meanRecall 0.833  meanFalsePositiveRate 0.224  totalFP 11
+		//   Combined (11 cases):     meanRecall 0.864  meanFalsePositiveRate 0.224  totalFP 11
 		//
 		// Cross-language recall is not the weak link the numbers above might suggest - it is
 		// perfect, both directions. The false-positive rate is worse than the English-only
@@ -163,7 +163,7 @@ describe('bilingual propagation cases (issue #130, SPEC.md §17): cross-language
 		// `rationale` fields in valdoria-reach.ts for the per-entity argument.
 		const englishOnly = report.cases.filter((c) => !BILINGUAL_CASE_IDS.includes(c.caseId));
 		expect(mean(bilingual.map((c) => c.recall))).toBe(1);
-		expect(mean(englishOnly.map((c) => c.recall))).toBeCloseTo(0.7962962962962963, 10);
+		expect(mean(englishOnly.map((c) => c.recall))).toBeCloseTo(5 / 6, 10);
 		expect(bilingual.reduce((sum, c) => sum + c.falsePositives.length, 0)).toBe(4);
 	});
 });

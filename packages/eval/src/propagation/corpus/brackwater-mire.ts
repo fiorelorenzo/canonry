@@ -45,6 +45,7 @@ export const brackwaterMire: PropagationWorld = {
 			type: 'faction',
 			slug: 'the-toll-wardens',
 			name: 'The Toll Wardens',
+			aliases: ['the Wardens'],
 			body: 'Licensed by nobody in particular, they collect a toll on the Sunken Road anyway, and have for three generations.'
 		},
 		{
