@@ -1365,9 +1365,10 @@ function newDeclineLedger(): DeclineLedger {
  *    still recover but only if it reads the document;
  *  - every declined sighting resolved onto an already-existing entity, and onto exactly
  *    **one** of them. This is the condition that is not obvious. `entity_source_ref` is
- *    unique on `(universe_id, source_system, external_id)`, so one path holds one row in a world and
- *    that row names one entity, and `findEntityBySourceRef` is §6.4 step 1: `resolveMatch`
- *    returns `exact` on it without looking at the name. A path pointing at whichever of
+ *    unique on `(universe_id, source_system, external_id)`, so one path holds one row in a
+ *    world, that row names one entity, and `findEntityBySourceRef` is §6.4 step 1: for a file
+ *    that names one thing, `resolveMatch` returns `exact` on it without looking at the name.
+ *    A path pointing at whichever of
  *    three cross-linked entries happened to be first would therefore make the next import
  *    propose an update to the wrong entity, which is the false merge §6.4 weights heaviest.
  *    At size 1 the row is exactly the one an accepted update from this document would have
@@ -1509,11 +1510,11 @@ async function materializeDocumentProposals(
 			params.sourceSystem,
 			payload.sourceRef.path
 		);
-		// A file a parser read made one entry. A model also finds others in it, so the path alone
-		// does not say that a sighting is that entry: its name has to.
+		// A file a parser read made one entry, and a file can name several: there the path alone does
+		// not say that a sighting is the entry the file's record is on, so its name has to.
 		const exact =
 			byPath &&
-			(!unchangedSinceParsed ||
+			((!unchangedSinceParsed && buffer.entities.size === 1) ||
 				namesTheNote(payload, byPath, sourceTexts.get(payload.sourceRef.path)))
 				? byPath
 				: null;
@@ -1913,14 +1914,7 @@ async function materializeDocumentProposals(
 		// and reading it from the job's own document list is what keeps them the same string
 		// if that ever stops being true. No path, no key the skip could ever match, so no row.
 		const sourcePath = params.documents.find((doc) => doc.id === documentId)?.sourcePath;
-		// A file a parser read keeps pointing at the entry it made.
-		const [entityId] =
-			unchangedSinceParsed && sourcePath
-				? [
-						(await findEntityBySourceRef(db, params.universeId, params.sourceSystem, sourcePath))
-							?.entityId
-					]
-				: declined.ontoEntityIds;
+		const [entityId] = [...declined.ontoEntityIds];
 		if (sourcePath && entityId && declinedDocumentEarnsSourceRef(documentStatus, declined)) {
 			await recordEntitySourceRef(db, {
 				entityId,

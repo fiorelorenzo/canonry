@@ -1095,7 +1095,9 @@ export interface RecordEntitySourceRefInput {
 }
 
 /** Writes (or refreshes) the row that makes a later re-import of the same document a
- * no-op (SPEC.md §6.4), in the world of `entityId`. `onConflictDoUpdate` on the key only
+ * no-op (SPEC.md §6.4), in the world of `entityId`. A row that is there stays on its entry: a
+ * file names others too, and accepting one of them refreshes what was seen of the file without
+ * handing it the file. `onConflictDoUpdate` on the key only
  * actually de-duplicates when `externalId` is non-null - Postgres treats NULLs as
  * distinct in a unique index, which matches SPEC.md §6.4's own framing: a source with no
  * stable id ("Obsidian file paths change, a PDF has none") never had an exact-match path
@@ -1125,7 +1127,6 @@ export async function recordEntitySourceRef(
 				entitySourceRef.externalId
 			],
 			set: {
-				entityId: input.entityId,
 				sourceUrl: input.sourceUrl,
 				contentHash: input.contentHash,
 				missingInSource: false,

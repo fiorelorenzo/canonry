@@ -4,7 +4,16 @@
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { afterAll, assert, beforeAll, describe, expect, it } from 'vitest';
-import { acceptProposal, and, closeDb, eq, getImportJob, isNull, type Db } from '@canonry/db';
+import {
+	acceptProposal,
+	and,
+	closeDb,
+	eq,
+	findEntityBySourceRef,
+	getImportJob,
+	isNull,
+	type Db
+} from '@canonry/db';
 import {
 	claim,
 	entity,
@@ -444,5 +453,61 @@ describe('the import engine and the generation switch', () => {
 		});
 
 		expect(pending).toEqual([]);
+	});
+
+	const pendingOf = <T extends { outcome: string }>(rows: T[]) =>
+		rows.filter((row) => row.outcome === 'pending');
+
+	/** A file that names its own subject and somebody else: both accepted from a first read, then
+	 * changed at the source and read again. `parsedFirst` reads it with the parser beforehand. */
+	async function twoInOneFile(parsedFirst: boolean) {
+		const universeId = await makeUniverse(true);
+		const documents = documentsFor('People/Warden.md');
+		FILES['People/Warden.md'] = '# Warden\n\nThe Warden keeps the gate at Cairnmouth.\n';
+		if (parsedFirst) {
+			const parsed = await run(
+				universeId,
+				scriptedDriver().driver,
+				{ reading: 'rules' },
+				documents
+			);
+			await acceptAll(parsed.proposals, parsed.jobId);
+		}
+		const read = () => scriptedDriver(undefined, 'Cairnmouth').driver;
+		const first = await run(universeId, read(), {}, documents);
+		await acceptAll(pendingOf(first.proposals), first.jobId);
+		const entries = await db.select().from(entity).where(eq(entity.universeId, universeId));
+		const idOf = new Map(entries.map((row) => [row.name, row.id]));
+		const holder = () => findEntityBySourceRef(db, universeId, 'obsidian', 'People/Warden.md');
+		const again = await run(universeId, scriptedDriver().driver, {}, documents);
+
+		FILES['People/Warden.md'] =
+			'# Warden\n\nThe Warden keeps the gate at Cairnmouth, and the keys of the harbour.\n';
+		const changed = await run(universeId, read(), {}, documents);
+		const seen = new Set(again.proposals.map((row) => row.id));
+		return {
+			idOf,
+			holder: await holder(),
+			skippedAgain: again.result.documents.map((doc) => doc.status),
+			fresh: pendingOf(changed.proposals).filter((row) => !seen.has(row.id))
+		};
+	}
+
+	it.each([
+		['after a parser read it', true],
+		['read by a model from the start', false]
+	])('keeps a file’s record on its own entry, %s', async (_, parsedFirst) => {
+		const { idOf, holder, skippedAgain, fresh } = await twoInOneFile(parsedFirst);
+
+		expect(idOf.size).toBe(2);
+		expect(holder).toMatchObject({ entityId: idOf.get('Warden') });
+		expect(skippedAgain).toEqual(['skipped_unchanged']);
+		// Each sighting is offered over its own entry: nobody is renamed into somebody else.
+		expect(fresh.filter((row) => row.kind === 'create')).toEqual([]);
+		for (const row of fresh) {
+			const name = (row.patch as { name: string }).name;
+			expect(row.targetEntityId).toBe(idOf.get(name));
+		}
+		expect(fresh.map((row) => row.targetEntityId)).toContain(idOf.get('Warden'));
 	});
 });
