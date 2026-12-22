@@ -759,7 +759,10 @@ export async function saveEntityBody(
 				.from(entity)
 				.where(eq(entity.id, input.entityId))
 				.for('update');
-			if (now && now.body !== input.expectedBody && now.body !== input.body) {
+			// A stored body can carry Windows line ends (a tool wrote it) where the page's text
+			// never does.
+			const stored = now?.body.replace(/\r\n/g, '\n');
+			if (now && stored !== input.expectedBody && stored !== input.body) {
 				throw new EntityBodyChangedError(now.body);
 			}
 		}

@@ -171,7 +171,9 @@
 								if (result.type === 'failure') {
 									failure = String(result.data?.draftError ?? '');
 								}
-								await update({ reset: false });
+								// A refusal part-way (credits ran out) leaves the drafts made before it,
+								// which only a reload shows, with the price of what is left.
+								await update({ reset: false, refreshAll: true });
 								drafting = false;
 								await tick();
 								focusDecisions();

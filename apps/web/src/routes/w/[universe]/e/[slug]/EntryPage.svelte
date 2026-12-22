@@ -34,6 +34,7 @@
 	import CompleteEntryControl from '#lib/components/entry/CompleteEntryControl.svelte';
 	import EntryReview from '#lib/components/entry/EntryReview.svelte';
 	import PublicEntryView from '#lib/components/players/PublicEntryView.svelte';
+	import { swallowHeldDecision } from '#lib/components/proposals/decision-keys.js';
 	import RevealedVersionNotice from '#lib/components/players/RevealedVersionNotice.svelte';
 	import type { SavedMark } from '#lib/components/entry/save-wait.js';
 	import NewNames from '#lib/components/entry/NewNames.svelte';
@@ -156,7 +157,9 @@
 	function onWindowKeydown(event: KeyboardEvent): void {
 		if (!writing || !matchesShortcut(event, saveShortcut)) return;
 		event.preventDefault();
-		if (!saving) saveForm?.requestSubmit();
+		// A held key saves once: after a refusal its repeat would confirm an overwrite of text
+		// nobody has read.
+		if (!saving && !event.repeat) saveForm?.requestSubmit();
 	}
 
 	// ------------------------------------------------------------------ pane
@@ -278,6 +281,7 @@
 				busyLabel={t.entry.editor.saving}
 				hint={formatShortcut(saveShortcut)}
 				onclick={() => saveForm?.requestSubmit()}
+				onkeydown={swallowHeldDecision}
 			>
 				{data.savePrice ? t.entry.editor.saveFor(data.savePrice) : t.entry.editor.save}
 			</Button>
@@ -341,7 +345,7 @@
 				</div>
 
 				{#if saveError}
-					<Notice tone="danger" class="mb-4">{saveError}</Notice>
+					<Notice tone="danger" class="mb-4" role="alert">{saveError}</Notice>
 				{/if}
 
 				{#if data.olderVersion}
@@ -357,7 +361,7 @@
 
 				{#if writing}
 					{#if theirs !== null || base !== data.entity.body}
-						<Notice tone="warn" class="mb-4">
+						<Notice tone="warn" class="mb-4" role="alert">
 							<p>{t.entry.page.changedElsewhere}</p>
 							{#if theirs !== null}
 								<p class="mt-2 text-meta font-medium text-muted">

@@ -97,11 +97,16 @@
 	// window survives the `load` that an accept triggers. `untrack` on the read: this effect
 	// writes `items`, and re-reading it reactively would schedule itself forever.
 	$effect(() => {
-		const known = new Set(untrack(() => items).map((item) => item.id));
+		const before = untrack(() => items);
+		const fresh = new Map(candidates.map((candidate) => [candidate.id, candidate]));
+		const known = new Set(before.map((item) => item.id));
 		const arrived = candidates.filter((candidate) => !known.has(candidate.id));
-		if (arrived.length === 0) return;
-		items = [...untrack(() => items), ...arrived.map((c) => ({ ...c }))];
-		currentId = arrived[0]?.id ?? currentId;
+		// A card already here is shown as the load reads it now (a save moves the text under it).
+		items = [
+			...before.map((item) => ({ ...item, ...fresh.get(item.id) })),
+			...arrived.map((c) => ({ ...c }))
+		];
+		if (arrived.length > 0) currentId = arrived[0]!.id;
 	});
 
 	let current = $derived(items.find((item) => item.id === currentId) ?? null);
