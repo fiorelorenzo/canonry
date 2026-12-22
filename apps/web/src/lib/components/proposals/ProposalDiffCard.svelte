@@ -196,22 +196,26 @@
 			candidate.relationLabel
 	);
 
-	/** LOR-1231: a predicate the GM wrote has no waiting relation and no sentence, so the
-	 * rationale is the author's own reason and is shown framed as that, below. */
-	let writtenByGm = $derived(candidate.relationVocab?.characteristics.origin === 'gm');
+	/** No model wrote this: a predicate the GM typed (LOR-1231) or a note they took at the
+	 * table. It is not the Loremaster's, so nothing on the card is dashed amber (RD3). */
+	let writtenByGm = $derived(candidate.origin === 'gm');
 
-	// RD3: a change is dashed amber while it waits, drawn solid once accepted, and keeps no
-	// line once turned down.
+	// RD3: what the Loremaster proposes is dashed amber while it waits, the GM's own is a
+	// plain solid line; either is drawn solid once accepted and keeps no line once turned down.
 	let changeBar = $derived(
 		candidate.outcome === 'pending'
-			? 'border-dashed border-lore-line'
+			? writtenByGm
+				? 'border-line-2'
+				: 'border-dashed border-lore-line'
 			: candidate.outcome === 'accepted'
 				? 'border-ink'
 				: 'border-transparent'
 	);
 	let added = $derived(
 		candidate.outcome === 'pending'
-			? 'line-proposed text-ink'
+			? writtenByGm
+				? 'font-semibold text-ink'
+				: 'line-proposed text-ink'
 			: candidate.outcome === 'accepted'
 				? 'text-ink underline decoration-1 underline-offset-4'
 				: 'text-ink'
@@ -311,7 +315,8 @@
 				{#if candidate.relationLabel && !candidate.relationVocab}
 					<span>{relationLabel}</span>
 				{/if}
-				{#if !writtenByGm}
+				<!-- A GM's own predicate shows its reason below, framed as theirs. -->
+				{#if !(writtenByGm && candidate.relationVocab)}
 					<span>{candidate.rationale}</span>
 				{/if}
 			</p>

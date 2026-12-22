@@ -547,15 +547,10 @@
 							type="submit"
 							variant="secondary"
 							class={aiEnabled ? 'border-line-2 text-ink-2' : 'border-ink bg-selected text-ink'}
-							disabled={settingAiEnabled}
+							busy={settingAiEnabled}
+							busyLabel={aiEnabled ? t.aiToggle.stoppingWriting : t.aiToggle.resumingWriting}
 						>
-							{settingAiEnabled
-								? aiEnabled
-									? t.aiToggle.stoppingWriting
-									: t.aiToggle.resumingWriting
-								: aiEnabled
-									? t.aiToggle.stopWriting
-									: t.aiToggle.resumeWriting}
+							{aiEnabled ? t.aiToggle.stopWriting : t.aiToggle.resumeWriting}
 						</Button>
 					</form>
 				</div>

@@ -74,20 +74,14 @@ export function presenceOf(signals: LoremasterSignals, t: Messages['loremaster']
 }
 
 /** The phases of the latest Ask turn: reading until its first word, then drafting, and
- * failed once it settled with an error. */
+ * failed once it settled with an error. A draft the turn lost is not a failed request: the
+ * turn says which one itself. */
 export function askSignals(
-	turn:
-		| {
-				asking: boolean;
-				answer: string;
-				askError: string | null;
-				proposalFailures: readonly unknown[];
-		  }
-		| undefined
+	turn: { asking: boolean; answer: string; askError: string | null } | undefined
 ): Pick<LoremasterSignals, 'work' | 'failed'> {
 	if (!turn) return {};
 	if (turn.asking) return { work: turn.answer.length > 0 ? 'drafting' : 'reading' };
-	return { failed: turn.askError !== null || turn.proposalFailures.length > 0 };
+	return { failed: turn.askError !== null };
 }
 
 export interface Held<T> {

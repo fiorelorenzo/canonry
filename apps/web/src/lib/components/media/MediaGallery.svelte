@@ -678,16 +678,13 @@
 											type="button"
 											variant="secondary"
 											size="sm"
-											disabled={coveringId === asset.id}
+											busy={coveringId === asset.id}
+											busyLabel={t.entry.media.cover.saving}
 											onclick={() => handleToggleCover(asset)}
 										>
-											{#if coveringId === asset.id}
-												{t.entry.media.cover.saving}
-											{:else}
-												{data.coverAssetId === asset.id
-													? t.entry.media.cover.removeLabel
-													: t.entry.media.cover.useLabel}
-											{/if}
+											{data.coverAssetId === asset.id
+												? t.entry.media.cover.removeLabel
+												: t.entry.media.cover.useLabel}
 										</Button>
 										{#if asset.generated}
 											<Button
@@ -707,19 +704,17 @@
 											type="button"
 											variant="destructive"
 											size="sm"
-											disabled={deletingId === asset.id || data.coverAssetId === asset.id}
+											disabled={data.coverAssetId === asset.id}
+											busy={deletingId === asset.id}
+											busyLabel={t.entry.media.delete.deleting}
 											title={data.coverAssetId === asset.id
 												? t.entry.media.delete.refusedCover
 												: undefined}
 											onclick={() => handleDelete(asset)}
 										>
-											{#if deletingId === asset.id}
-												{t.entry.media.delete.deleting}
-											{:else if confirmingDeleteId === asset.id}
-												{t.entry.media.delete.confirmLabel}
-											{:else}
-												{t.entry.media.delete.label}
-											{/if}
+											{confirmingDeleteId === asset.id
+												? t.entry.media.delete.confirmLabel
+												: t.entry.media.delete.label}
 										</Button>
 										{#if confirmingDeleteId === asset.id}
 											<Button

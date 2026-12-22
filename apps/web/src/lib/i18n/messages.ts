@@ -216,8 +216,6 @@ export interface Messages {
 			ratio: (remaining: number, total: number) => string;
 			includedPopoverBody: string;
 			warmPopoverBody: string;
-			renews: (date: string) => string;
-			noRenewalDate: string;
 			nearlySpent: (heading: string, ratio: string) => string;
 		};
 		/** Issue #138 (I1 = B): the signed-out door at `/`. The three outbound links
@@ -391,9 +389,7 @@ export interface Messages {
 			currentPlan: (planName: string) => string;
 			renews: (date: string) => string;
 			noRenewalDate: string;
-			includedThisPeriod: string;
 			purchased: string;
-			warmBudget: string;
 			/** SPEC.md §17's own example: Italian wants a decimal comma and this is where a
 			 * bare noun would also mispluralise ("1 crediti") if it were not routed through
 			 * `Intl.PluralRules`. */
