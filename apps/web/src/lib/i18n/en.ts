@@ -2658,7 +2658,7 @@ export const en: Messages = {
 				sourceUrlRequiredError: 'The source page needs a url.',
 				alreadySupersededError: 'This page is already superseded.',
 				missingIdError: 'Missing supersede id.'
-			},
+			}
 		},
 		// LOR-1230: the entity kind catalogue, `/w/[universe]/kinds`, beside the relation one.
 		kinds: {

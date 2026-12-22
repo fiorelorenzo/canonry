@@ -2736,7 +2736,7 @@ export const it: Messages = {
 				sourceUrlRequiredError: 'Alla pagina sorgente serve un url.',
 				alreadySupersededError: 'Questa pagina è già stata soppiantata.',
 				missingIdError: 'Id della sostituzione mancante.'
-			},
+			}
 		},
 		// LOR-1230: il catalogo dei tipi di voce, `/w/[universe]/kinds`, accanto a quello delle
 		// relazioni.

@@ -5,17 +5,7 @@
  * read. Read only: the writes are the page's own actions and the review endpoint.
  */
 import { priceShown, providerFor } from '#lib/server/own-key.ts';
-import {
-	and,
-	asc,
-	desc,
-	eq,
-	inArray,
-	isNull,
-	sql,
-	type Db,
-	type ProposalRow
-} from '@canonry/db';
+import { and, asc, desc, eq, inArray, isNull, sql, type Db, type ProposalRow } from '@canonry/db';
 import { proposal, proposalPlan, revision } from '@canonry/db/schema';
 import {
 	AUDIT_PAIR_CAP,

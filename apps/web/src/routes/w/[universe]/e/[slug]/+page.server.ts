@@ -305,7 +305,10 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		review,
 		canWrite: access.role !== 'viewer',
 		// RD9: what a save can spend, on the Save button. Nothing with generation off.
-		savePrice: access.role !== 'viewer' && world.aiEnabled ? await savePriceCeiling(conn, locals.user.id) : 0,
+		savePrice:
+			access.role !== 'viewer' && world.aiEnabled
+				? await savePriceCeiling(conn, locals.user.id)
+				: 0,
 		audit: {
 			flags: auditFlags
 		},
