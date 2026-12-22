@@ -1,4 +1,4 @@
-import { locateSpan, splitIntoSentences, splitSecretBlocks } from '@canonry/lang';
+import { sentenceSpans } from '@canonry/lang';
 
 // Word-overlap search over canon, the layer that needs no model and no index ("reading is free",
 // SPEC.md §5). The tokenizer, the sentence splitter and the overlap measures are
@@ -18,24 +18,13 @@ export interface Sentence {
 
 /**
  * Every sentence of a body with its offsets into that body, so a hit can carry a span. The
- * sentences are Ask's (`splitIntoSentences` per fence segment, headings dropped); a sentence
- * that cannot be located in the body is dropped rather than given a wrong span (guardrail 3).
- * `includeFenced` false skips `:::secret` and `:::gmnote` blocks, whose offsets still count in the
- * body they are cut from: this is what a `table` caller searches, by the same fence parser the
- * players' wiki uses.
+ * sentences are Ask's (`sentenceSpans`, headings dropped), with the line breaks inside one
+ * joined. `includeFenced` false skips `:::secret` and `:::gmnote` blocks, whose offsets still
+ * count in the body they are cut from: this is what a `table` caller searches, by the same fence
+ * parser the players' wiki uses.
  */
 export function bodySentences(body: string, includeFenced: boolean): Sentence[] {
-	const out: Sentence[] = [];
-	for (const segment of splitSecretBlocks(body)) {
-		if (segment.kind !== 'body' && !includeFenced) continue;
-		let cursor = segment.start;
-		for (const text of splitIntoSentences(segment.text)) {
-			if (text.startsWith('#')) continue;
-			const span = locateSpan(body, text, cursor);
-			if (!span) continue;
-			out.push({ text, start: span.start, end: span.end });
-			cursor = span.end;
-		}
-	}
-	return out;
+	return sentenceSpans(body)
+		.filter((span) => (includeFenced || span.block === 'body') && !span.text.startsWith('#'))
+		.map(({ text, start, end }) => ({ text: text.replace(/\s*\r?\n\s*/g, ' '), start, end }));
 }

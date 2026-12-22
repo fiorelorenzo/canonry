@@ -19,13 +19,16 @@ import {
 import { entity } from '@canonry/db/schema';
 import { isAmbientPackPayload } from '#lib/server/ambient-pack.js';
 import { db } from '#lib/server/db.ts';
+import { lastTableEventId } from '#lib/server/table-stream.ts';
 import { requireTableAccess } from './_server/guard.js';
-import { briefStatusFrom, pinCardsFor } from './_server/pin-cards.js';
+import { briefStatusFrom, pinCardsFor, revealedAmong } from './_server/pin-cards.js';
 import type { LayoutServerLoad } from './$types';
 
 export const load: LayoutServerLoad = async (event) => {
 	const access = await requireTableAccess(event);
 	const conn = db();
+	// Read before the queries, so anything published while they run still counts as news.
+	const streamHead = lastTableEventId(access.universe.id);
 
 	const context = await runningSessionContext(conn, access.universe.id);
 
@@ -46,7 +49,10 @@ export const load: LayoutServerLoad = async (event) => {
 
 	// #477: shared with the declare route (`context/+server.ts`) and its SSE broadcast,
 	// so a pin never reaches the client without the `warm` field the card reads.
-	const pinCards = await pinCardsFor(conn, access.universe.id, pins);
+	const pinCards = await pinCardsFor(conn, access.universe.id, pins, {
+		atSession,
+		locale: event.locals.locale
+	});
 
 	// #529: the place panel's own brief - the same warm `brief` artifact a pin reads,
 	// subject to the place's own entity id rather than a neighbor's. `briefStatusFrom` is
@@ -62,8 +68,8 @@ export const load: LayoutServerLoad = async (event) => {
 		: null;
 
 	// #529: the place's own `context_pack` neighbourhood summary - same warm-artifact
-	// vocabulary as `placeBrief` above, just a different `kind`, so the board's "Nearby"
-	// section and `TableDeck`'s own place card (`placeContext` prop) read one status shape.
+	// vocabulary as `placeBrief` above, just a different `kind`, so the "Nearby" text
+	// reads the same status shape.
 	const placeContext = context?.placeEntityId
 		? briefStatusFrom(
 				await latestArtifact(conn, {
@@ -113,6 +119,9 @@ export const load: LayoutServerLoad = async (event) => {
 	const sessionEntity = context?.sessionEntityId
 		? (sessions.find((s) => s.id === context.sessionEntityId) ?? null)
 		: null;
+	const placeRevealed = context?.placeEntityId
+		? (await revealedAmong(conn, [context.placeEntityId])).has(context.placeEntityId)
+		: false;
 
 	// Issue #69: the declared place's most recent ambient pack, if one has ever been
 	// generated for it - summary only (id, description, layer count), never the layers
@@ -143,11 +152,14 @@ export const load: LayoutServerLoad = async (event) => {
 		universeName: access.universe.name,
 		userId: access.userId,
 		role: access.role,
+		streamHead,
 		context: context
 			? {
 					id: context.id,
 					placeEntityId: context.placeEntityId,
 					placeName: placeEntity?.name ?? null,
+					placeSlug: placeEntity?.slug ?? null,
+					placeRevealed,
 					sessionEntityId: context.sessionEntityId,
 					sessionName: sessionEntity?.name ?? null,
 					moment: context.moment,

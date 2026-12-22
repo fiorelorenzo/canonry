@@ -430,6 +430,7 @@ describe('entryPropose / entryEditPropose (issue #256, guardrail 1)', () => {
 		});
 
 		const rejected = await rejectProposal(db, {
+			universeId: result.proposal.universeId,
 			proposalId: result.proposal.id,
 			reason: 'not_useful'
 		});

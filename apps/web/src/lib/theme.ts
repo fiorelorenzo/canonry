@@ -20,6 +20,32 @@ export const THEME_COOKIE = 'canonry_theme';
 
 export type ThemePreference = 'light' | 'dark' | 'system';
 
+/** The table's own choice. A table is played in a dim room, so it is dark until the GM says
+ * otherwise there, whatever the rest of the app is set to. */
+export const TABLE_THEME_COOKIE = 'canonry_table_theme';
+
+export type TableTheme = 'light' | 'dark';
+
+const TABLE_ROUTE = '/w/[universe]/table';
+
+export function parseTableTheme(raw: string | null | undefined): TableTheme {
+	return raw === 'light' ? 'light' : 'dark';
+}
+
+/** The preference that paints `routeId`: the table's own on the table, the app's elsewhere. */
+export function themeFor(
+	routeId: string | null,
+	app: ThemePreference,
+	table: TableTheme
+): ThemePreference {
+	return routeId === TABLE_ROUTE ? table : app;
+}
+
+/** The `document.cookie` assignment that keeps the table's choice for a year. */
+export function tableThemeCookie(theme: TableTheme): string {
+	return `${TABLE_THEME_COOKIE}=${theme}; Path=/; Max-Age=31536000; SameSite=Lax`;
+}
+
 const THEME_PREFERENCES: readonly ThemePreference[] = ['light', 'dark', 'system'];
 
 export function isThemePreference(value: string | null | undefined): value is ThemePreference {

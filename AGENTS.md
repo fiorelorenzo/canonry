@@ -371,7 +371,10 @@ file is a red run either way.
 package; scope with `pnpm --filter @canonry/<pkg> <script>`, because `pnpm test -- <path>`
 does not scope (the root has no vitest config). `check` is `tsc` and `svelte-check`, which
 read the whole graph and are whole-project by nature. A package whose tests need Postgres
-pays the drop-create-migrate cost even for one test file. `gate` on a PR runs a `--filter`-
+pays the drop-create-migrate cost even for one test file. A vitest filter is a substring of the
+path, not a glob: `'src/routes/w/\[universe\]/x.test.ts'` with escaped brackets matches nothing, and
+with other filters on the line the run stays green without it, so name a route test by its file name
+(`vitest run world-home`) and count the files in the summary. `gate` on a PR runs a `--filter`-
 scoped lint, typecheck and test only; `push: main`, `preflight` and a PR that touched the
 lockfile run the unscoped version of all three, plus build. `docker-boot` builds the image
 and requests every major surface: nothing but `preflight`'s own `docker-boot` check and the
@@ -840,7 +843,9 @@ Follows the shared UI pipeline (`ui-brief-first`, `ui-design-tokens`, `ui-visual
   cookie (`canonry_theme`), which is what a signed-in shot needs when the account has chosen
   one: `uishot --theme dark` sets the media preference, and if the app has a stored choice
   the cookie is what actually decides, so pass both rather than wondering why the pixels
-  came back light.
+  came back light. The
+  table is the exception (LOR-1600): it is dark whatever `uishot --theme` or the account says, and
+  `--cookie canonry_table_theme=light` is what turns it light.
 - **The two darks render the same thing now, and this paragraph said the opposite until
   2026-08-25.** `tokens.css` wires the dark palette twice on purpose (#137), once under
   `[data-theme='dark']` for an explicit choice and once under a `prefers-color-scheme: dark`

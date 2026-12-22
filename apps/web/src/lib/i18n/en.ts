@@ -200,7 +200,7 @@ export const en: Messages = {
 		appearance: {
 			title: 'Appearance',
 			description:
-				'This is light or dark for the whole product: it changes the palette everywhere, table mode included. It does not change type size, density or anything else.',
+				'This is light or dark for the whole product, except the table, which starts dark and has its own switch. It does not change type size, density or anything else.',
 			light: 'Light',
 			dark: 'Dark',
 			system: 'Match system',
@@ -1222,8 +1222,9 @@ export const en: Messages = {
 				};
 				return labels[origin] ?? `From ${origin}`;
 			},
-			staleBase:
-				'The entry has changed since this was proposed, so accepting it is refused: it would write the old text back over yours. Reject it and ask again.',
+			movedOn:
+				'The entry has changed since this was drafted, in a passage the draft rewrites, so it cannot be accepted: it would write over your change. Reject it, or make the change in the entry yourself.',
+			currentText: 'The entry now says',
 			valueClaimValue: (value) => `\u201c${value}\u201d`,
 			entityTypeLabel: (type) => {
 				const labels: Record<string, string> = {
@@ -1367,6 +1368,10 @@ export const en: Messages = {
 			viewerCannotDecide: 'Read-only access cannot decide a proposal.',
 			missingRejectReason: 'That reject reason is missing.',
 			notRejected: 'This proposal is not rejected.',
+			entryMovedOn:
+				'The entry has moved on since this was drafted. Nothing was written: see what it says now.',
+			undoChangedSince:
+				'The entry has been changed since that accept, so undo would take the change with it. Nothing was undone.',
 			predicateInvalid:
 				'This predicate no longer fits the catalogue (a kind it names has changed). Nothing was added: write it again.',
 			predicateLabelTaken:
@@ -1677,16 +1682,22 @@ export const en: Messages = {
 	},
 
 	table: {
-		title: 'Table',
+		title: 'Play',
 
-		contextStrip: {
-			modeOn: 'Table mode: on',
-			notStarted: 'Table mode: not started. Declare where the players are to begin.',
-			pinnedIn: (ms) => `pinned in ${ms}ms`,
-			change: 'Change',
-			exit: 'Exit table mode',
-			exitTooltip:
-				'Ends the session for everyone connected: the declared place clears and any proposals from today stay queued to review.'
+		theme: {
+			toLight: 'Make the table light',
+			toDark: 'Make the table dark'
+		},
+
+		header: {
+			session: (name) => `${name}, at the table`,
+			noSession: 'No session declared',
+			changePlace: 'Change place',
+			end: 'End the evening',
+			endWarning:
+				'The evening ends for everyone connected. The place is cleared and tonight\u2019s proposals stay waiting for you.',
+			confirmEnd: 'End it',
+			stay: 'Stay at the table'
 		},
 
 		declareContext: {
@@ -1694,9 +1705,8 @@ export const en: Messages = {
 			whereArePlayers: 'Where are the players?',
 			placePlaceholder: 'Type a place name...',
 			placeCandidatesLabel: 'Place candidates',
-			placeTag: 'place',
 			noPlaceMatch: (query) => `No place matches "${query}".`,
-			sessionLabel: 'Session (needed for "mark as revealed")',
+			sessionLabel: 'Session (needed to reveal)',
 			noSessionOption: 'No session declared',
 			cancel: 'Cancel',
 			declare: 'Declare',
@@ -1708,53 +1718,56 @@ export const en: Messages = {
 			mayBeOutdated: 'may be outdated'
 		},
 
-		pinnedCards: {
+		who: {
+			heading: 'Who is here',
+			foundIn: (ms) => `found in ${ms}ms`,
 			empty:
-				'No relations two hops from the declared place yet - this list fills in once one exists.',
-			listLabel: 'Who is here',
+				'No relations two hops from the declared place yet. This list fills in once one exists.',
 			declaredPlace: 'the declared place',
 			hopsFromPlace: (hops) => `${hops} hop${hops === 1 ? '' : 's'} from the declared place`,
-			pendingProposal: 'pending proposal',
-			readRelation: 'read',
-			warmBriefAt: (relativeTime) => `warm brief · ${relativeTime}`,
-			staleSince: (relativeTime) => `stale since ${relativeTime}, refreshes next trigger`,
-			notWarmedThisSession: 'not warmed this session',
-			justNow: 'just now',
-			minutesAgo: (minutes) => `${minutes}m ago`,
-			hoursAgo: (hours) => `${hours}h ago`
+			read: 'read',
+			derived: 'derived',
+			saysHeading: (name) => `What the canon says about ${name}`,
+			more: (count) => `${count} more`,
+			revealed: 'The players know this',
+			reveal: (name) => `Reveal ${name} to the players`,
+			revealNeedsSession: 'Declare a session to reveal anything to the players.',
+			confirmReveal: (name) => `Reveal ${name} to the players? It stays revealed.`,
+			confirm: 'Reveal',
+			cancel: 'Cancel',
+			note: (name) => `Note about ${name}`,
+			proposalWaiting: 'Proposal waiting',
+			noteWaiting: 'Your note is waiting'
 		},
 
-		phoneTabBar: {
-			navLabel: 'Table mode sections',
-			here: 'Here',
-			actions: 'Actions',
-			ask: 'Ask',
-			queue: 'Queue'
+		place: {
+			heading: 'The place',
+			nearby: 'Nearby'
 		},
 
 		actionLabels: {
-			npcHere: '+ NPC here',
-			createChildLocation: '+ Place',
-			quickNote: 'quick note'
+			npcHere: 'NPC here',
+			createChildLocation: 'New place',
+			quickNote: 'Note'
 		},
 
-		quickActionDock: {
-			markAsRevealed: 'Mark as revealed',
-			markAsRevealedDisabledTitle: 'Declare a session to mark places as revealed',
-			drafting: 'Drafting…',
+		dock: {
 			barLabel: 'Table actions',
-			more: 'More',
-			nameChildLocation: 'Name the child location',
+			whoIsThis: 'Who is this',
+			revealPlace: 'Reveal the place',
+			drafting: 'Drafting…',
+			nameChildLocation: (place) => `Name of a place inside ${place}`,
 			locationPlaceholder: 'e.g. The Salt Cellar',
 			create: 'Create',
 			creating: 'Creating…',
-			jotNote: 'Jot a note'
+			cancel: 'Cancel',
+			npcWithoutModel: 'The Loremaster is off: NPC here saves an empty card for you to fill in.'
 		},
 
 		quickNoteForm: {
 			formLabel: 'Jot a quick note',
 			disclaimer:
-				'Never applied directly - this becomes a pending proposal, reviewed like any other, after the session.',
+				'Never applied directly: it becomes a pending proposal, decided like any other, after the session.',
 			about: 'About',
 			note: 'Note',
 			notePlaceholder: 'e.g. Aldric flinched when I mentioned the ledger',
@@ -1765,17 +1778,19 @@ export const en: Messages = {
 
 		instantSearch: {
 			whoIsThis: 'Who is this?',
-			placeholder: 'Type a name or alias...',
+			placeholder: 'Who is this? Type a name or alias',
 			searching: 'searching…',
-			instantLane: 'instant lane',
-			fastLane: 'fast lane',
-			laneStatus: (laneName, ms) => `${laneName} · ${ms}ms`,
+			searchingByMeaning: 'No exact name. Searching by meaning…',
+			byName: 'by name',
+			byMeaning: 'close in meaning',
+			found: (count) => `${count} result${count === 1 ? '' : 's'}`,
+			laneStatus: (how, ms) => `${how} · ${ms}ms`,
 			noMatch: (query) => `No match for "${query}".`,
 			aka: (alias) => `aka ${alias}`
 		},
 
 		ambientPlayer: {
-			heading: 'Ambient soundscape',
+			heading: 'Atmosphere',
 			moodLabel: 'Ambient mood',
 			moodOff: 'Off',
 			showAudioGraph: 'Show audio graph',
@@ -1805,66 +1820,38 @@ export const en: Messages = {
 			audioGraphAriaLabel: 'Audio graph'
 		},
 
-		deck: {
-			regionLabel: 'Table deck',
-			stripLabel: 'Jump to a card',
-			roleDescription: 'card',
-			positionOf: (current, total, name) => `${current} of ${total} - ${name}`,
-			placeKind: 'Where the party is',
-			placeBriefEmpty: 'No brief warmed for this place yet.',
-			placeContextEmpty: 'No neighbourhood summary warmed for this place yet.',
-			briefMissing: 'No brief warmed for this pin yet.',
-			briefEmpty: 'The warm brief has no text yet.',
-			briefMayBeOutdated: 'may be outdated',
-			pendingProposal: 'Pending proposal',
-			openEntry: 'Open the entry',
-			revealing: 'Marking as revealed…',
-			revealed: 'Revealed',
-			noteFormLabel: (name) => `Note about ${name}`
+		arrivals: {
+			heading: 'Just arrived',
+			empty: 'Nothing has arrived yet.',
+			noteSaved: (targetName) => `Note saved on ${targetName}`,
+			draft: 'Loremaster draft',
+			scaffold: 'Empty card, no model',
+			draftedFrom: (place) =>
+				`Drafted from the name ${place} alone: the Loremaster did not read its text.`,
+			scaffoldFrom: (place) => `Filled in from the name ${place} alone, with no model.`,
+			decideLater: 'Decide it in the queue'
 		},
 
 		home: {
 			noContextDeclared:
-				"Table mode pins the declared place's people and lets the session move without waiting on a model. Nothing here reaches canon until you review it afterward.",
+				"The table pins the declared place's people and answers without waiting on a model. Nothing here reaches canon until you decide it.",
 			beginTableMode: 'Declare where the players are',
-			placeHeading: 'The place',
-			nearbyHeading: 'Nearby',
-			hereHeading: 'Who is here',
-			noteHeading: 'A quick note',
-			arrivals: {
-				heading: 'Arrived now',
-				empty: 'Nothing has arrived yet.',
-				noteSaved: (targetName) => `Note saved on ${targetName}`
-			},
 			draftingNpc: 'Drafting an NPC…',
 			actionFailed: {
 				npc: (reason) => `Could not draft an NPC here: ${reason}`,
 				location: (reason) => `Could not create that child place: ${reason}`,
-				reveal: (reason) => `Could not mark the place as revealed: ${reason}`
+				reveal: (reason) => `Could not mark it as revealed: ${reason}`
 			},
 			unknownReason: 'unknown reason',
 			savedAsProposal: (via) => `Saved as a proposal (${via})`,
 			savedAsProposalScaffold: (via) =>
-				`Saved as a proposal (${via}, no model - a scaffold to fill in)`,
+				`Saved as a proposal (${via}, no model: an empty card to fill in)`,
 			markedRevealed: (name) => `${name} marked as revealed`,
+			revealedOlder: (name) =>
+				`Players know ${name}, but still read an older version. Reveal the new one from its page.`,
 			noteSaveFailed: 'Could not save that note',
 			sessionEnded: (proposalCount) =>
-				`Session ended. ${proposalCount} proposal${proposalCount === 1 ? '' : 's'} arrived while you played.`,
-			pinnedHeading: 'Pinned',
-			quickActionsHeading: 'Quick actions',
-			askHeading: 'Ask',
-			askNotBuilt: 'Ask is not built in this wave.',
-			askOpensFromPalette: (shortcut) =>
-				`Once it ships, it opens from the command palette (${shortcut}).`,
-			proposalsHeading: 'Proposals from this session',
-			proposalsEmpty: 'Nothing yet. Fire a quick action or jot a note to see one land here.',
-			proposalLabel: 'proposal',
-			from: (source) => `from: ${source}`,
-			aiDraftedTooltip: 'A model drafted this - still unapplied until you accept it in Proposals.',
-			aiDraftedBadge: 'AI-drafted',
-			scaffoldBadge: 'scaffold, no model',
-			scaffoldTooltipDefault: 'No model was available for this draft.',
-			aiUnavailable: (reason) => `AI unavailable: ${reason}`
+				`Session ended. ${proposalCount} proposal${proposalCount === 1 ? '' : 's'} arrived while you played.`
 		},
 
 		server: {
@@ -1879,6 +1866,11 @@ export const en: Messages = {
 			noteEmpty: 'the note is empty',
 			pickNoteTarget: 'pick which entry this note is about',
 			entryNotFound: 'that entry does not exist in this universe',
+			gmOnly: (name) => `${name} is for the GM only, so the players cannot be shown it`,
+			generationOff: 'the Loremaster is off for this world',
+			readOnly: 'You can read this world but not change it, so the table is read-only for you.',
+			placeMoved:
+				'The table has moved to another place, so nothing was done. Check where you are and tap again.',
 			noteProposalFailed: 'could not create the note proposal',
 			nothingIndexedYet: 'nothing indexed yet for this universe',
 			embeddingFailed: (reason) => `embedding the query failed (${reason})`,
@@ -2032,31 +2024,57 @@ export const en: Messages = {
 				},
 				pulseAxisStart: (weeks) => `${weeks} weeks ago`,
 				pulseAxisEnd: 'last seven days',
-				continueHeading: 'Continue',
-				continueEmpty: 'Nothing changed yet.',
-				waitingHeading: 'Waiting for you',
-				waitingEmpty: 'Nothing is waiting for you.',
-				reviewLink: 'review',
-				reviewAll: (pending) => `Review all ${pending}`,
-				activityHeading: 'Recent activity',
+				waitingCount: (pending) =>
+					pending === 1 ? '1 thing is waiting for you' : `${pending} things are waiting for you`,
+				waitingFromEntry: (pending, entryName) => `${pending} from ${entryName}`,
+				waitingFromImport: (pending) => `${pending} from an import`,
+				waitingFromOther: (pending) => `${pending} from elsewhere`,
+				decide: 'Decide',
+				nothingWaiting: 'Nothing is waiting for you.',
+				changedHeading: 'Changed recently',
 				activityEmpty: 'Nothing has happened here yet.',
 				activityRevision: (entityName) => `${entityName} was rewritten`,
 				activityRelation: (fromName, label, toName) => `${fromName} ${label} ${toName}`,
 				activityWork: (workName, nodeTitle) => `${nodeTitle} \u00b7 ${workName}`,
 				authorAi: 'accepted from the Loremaster',
 				readFromText: 'read from the text',
-				browseEntries: 'Browse every entry'
+				allEntries: 'All entries',
+				recentHeading: 'Recent entries',
+				tableHeading: 'At the table now',
+				tableRunning: 'The table is open',
+				tablePlace: (placeName) => `The players are at ${placeName}`,
+				backToTable: 'Back to the table',
+				nextSessionHeading: 'Next session',
+				sessionNumber: (ordinal) => `Session ${ordinal}`,
+				openSession: 'Open the session',
+				openTable: 'Open the table',
+				emptyHeading: 'This world has no entries yet.',
+				writeFirst: 'Write the first entry',
+				write: 'Write an entry',
+				bringIn: 'Bring in'
 			},
 			entries: {
 				headTitle: (universeName) => `Entries: ${universeName}`,
 				title: 'Entries',
-				/** #795: the quiet door to the relation catalogue, beside the primary action. */
+				total: (count) => {
+					const fmt = numberFormat('en', { maximumFractionDigits: 0, useGrouping: 'always' });
+					return count === 1 ? '1 entry' : `${fmt.format(count)} entries`;
+				},
+				write: 'Write an entry',
 				columnName: 'Name',
-				columnType: 'Type',
-				columnRelations: 'Relations',
+				columnKind: 'Kind',
+				columnLinks: 'Links',
 				columnFacts: 'Facts',
 				columnChanged: 'Changed',
 				sortBy: (column) => `Sort by ${column}`,
+				sortLabel: 'Sort',
+				sortOption: {
+					changed: 'Last changed first',
+					name: 'Name, from A',
+					type: 'Kind',
+					relations: 'Most links first',
+					facts: 'Most facts first'
+				},
 				tableAriaLabel: 'Entries',
 				moveHint: 'move',
 				openHint: 'open',
@@ -2066,7 +2084,67 @@ export const en: Messages = {
 				},
 				pageOf: (page, pages) => `page ${page} of ${pages}`,
 				previousPage: 'Previous',
-				nextPage: 'Next'
+				nextPage: 'Next',
+				kindGroupLabel: 'Kind',
+				stateGroupLabel: 'Show only',
+				waiting: 'Waiting',
+				noLinks: 'No links',
+				revealed: 'Revealed',
+				notRevealed: 'Not revealed',
+				clearFilters: 'Clear the filters',
+				rowWaiting: 'To decide',
+				rowNoLinks: 'No links',
+				rowRevealed: 'Revealed',
+				preview: {
+					label: 'Preview of the entry',
+					meta: (kind, when) => `${kind}, changed ${when}`,
+					waiting: (count) =>
+						count === 1 ? '1 proposal is waiting' : `${count} proposals are waiting`,
+					decide: 'Decide',
+					playersKnow: 'The players know it',
+					playersDont: 'Not revealed to the players',
+					links: (count) => (count === 1 ? '1 link' : `${count} links`),
+					facts: (count) => (count === 1 ? '1 fact' : `${count} facts`),
+					moreLinks: (count) => `${count} more`,
+					noLinks: 'No links yet. One appears when the text names another entry.',
+					holdsSecret: 'It also holds a secret the players do not see.',
+					holdsNote: 'It also holds a GM note the players do not see.',
+					holdsBoth: 'It also holds a secret and a GM note the players do not see.',
+					noText: 'Nothing written yet.',
+					open: 'Open',
+					write: 'Write'
+				}
+			},
+			newEntry: {
+				headTitle: (universeName) => `New entry: ${universeName}`,
+				nameLabel: 'Name of the entry',
+				namePlaceholder: 'What is it called?',
+				textLabel: 'Text of the entry',
+				kindHeading: 'Kind',
+				looksLike: (kind) => `It reads like: ${kind}.`,
+				fromName: 'from the name you gave it',
+				fromText: 'from your text',
+				fromReading: (entryName) => `read by the Loremaster in ${entryName}`,
+				confirm: (kind) => `Yes: ${kind}`,
+				pickAnother: 'Pick another kind',
+				change: 'Change',
+				noSignal: 'Nothing you wrote says what kind this is. Pick one.',
+				chosen: (kind) => `Kind: ${kind}`,
+				needsName: 'Give it a name to save.',
+				needsKind: 'Confirm the kind to save.',
+				exists: (name) => `${name} already exists.`,
+				existsHint: 'Write in that entry instead. What you typed here stays if you come back.',
+				openExisting: (name) => `Open ${name}`,
+				draftPending:
+					'The Loremaster also proposes this name in To decide. Saving here leaves that proposal open.',
+				leaveAsk: 'Leave without saving? What you typed here will be lost.',
+				playersNote: 'The players do not see it until you reveal it.',
+				save: 'Save',
+				saving: 'Saving\u2026',
+				cancel: 'Cancel',
+				nameRequiredError: 'A name is required.',
+				typeRequiredError: 'Pick a kind.',
+				viewerForbiddenError: 'Viewers cannot create entries.'
 			},
 			filters: {
 				all: 'All',
@@ -2087,12 +2165,6 @@ export const en: Messages = {
 				const entries = count === 1 ? '1 entry matches' : `${count} entries match`;
 				return `${entries} "${query}".`;
 			},
-			changedAt: (when) => `changed ${when}`,
-			continueOverflowHint: (count) => {
-				const form = pluralRules('en').select(count);
-				const noun = form === 'one' ? 'entry' : 'entries';
-				return `${count} ${noun} here, swipe to see the rest`;
-			},
 			emptyColdMessage: 'Nothing here yet. Start with your first entry.',
 			emptyFilteredMessage: 'No entries match this filter.',
 			emptySearchMessage: (query) => `No entries match "${query}".`,
@@ -2103,18 +2175,6 @@ export const en: Messages = {
 				daysAgo: (days) => `${days}d ago`,
 				weeksAgo: (weeks) => `${weeks}w ago`,
 				monthsAgo: (months) => `${months}mo ago`
-			},
-			newEntryDialog: {
-				title: 'New entry',
-				description:
-					'A name and a type is enough to start - everything else is written in the editor.',
-				nameLabel: 'Name',
-				typeLabel: 'Type',
-				submit: 'Create and open',
-				cancel: 'Cancel',
-				nameRequiredError: 'A name is required.',
-				typeRequiredError: 'Pick a type.',
-				viewerForbiddenError: 'Viewers cannot create an entry.'
 			}
 		},
 

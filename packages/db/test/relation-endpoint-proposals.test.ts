@@ -194,7 +194,11 @@ describe('a relation proposal whose endpoint is another proposal (issue #613)', 
 
 	it('rejecting an end settles the relation superseded, with a reason, rather than leaving it pending forever', async () => {
 		const { universeId, link, parent } = await planWithTwoCreatesAndARelation();
-		await rejectProposal(db, { proposalId: parent.id, reason: null });
+		await rejectProposal(db, {
+			universeId: parent.universeId,
+			proposalId: parent.id,
+			reason: null
+		});
 
 		const settled = await getProposal(db, link.id);
 		expect(settled?.outcome, 'never left pending against an entry that is not coming').toBe(
@@ -217,7 +221,7 @@ describe('a relation proposal whose endpoint is another proposal (issue #613)', 
 		await acceptProposal(db, { proposalId: child.id });
 		expect((await getProposal(db, link.id))?.targetEntityId).toBeTruthy();
 
-		await undoAcceptedProposal(db, { proposalId: child.id });
+		await undoAcceptedProposal(db, { universeId: child.universeId, proposalId: child.id });
 
 		const afterUndo = await getProposal(db, link.id);
 		expect(afterUndo, 'the FK cascade did not take it away with the entity').not.toBeNull();
@@ -303,7 +307,7 @@ describe('a relation proposal whose endpoint is another proposal (issue #613)', 
 		});
 		const page = proposals[0];
 		if (!page) throw new Error('plan did not return a proposal');
-		await rejectProposal(db, { proposalId: page.id, reason: null });
+		await rejectProposal(db, { universeId: page.universeId, proposalId: page.id, reason: null });
 
 		const [other] = await db
 			.insert(entity)

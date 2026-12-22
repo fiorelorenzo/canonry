@@ -22,6 +22,7 @@ export {
 	sessionOrdinalOf,
 	runningTableSession,
 	latestRevealedSession,
+	nextSessionAfterPlayed,
 	setSessionOrdinal,
 	existingSessionOrdinals,
 	SessionNotFoundError,
@@ -73,7 +74,8 @@ export {
 	type ReadingClaim,
 	type ReadingDraft,
 	type ReadingResult,
-	type ReadingTarget
+	type ReadingTarget,
+	pendingReadingDraftNamed
 } from './queries/readings.js';
 export {
 	relationTypesForUniverse,
@@ -161,6 +163,10 @@ export {
 	listEntitiesForUniverse,
 	entityCountsByType,
 	entityBrowserPage,
+	entityBrowserCounts,
+	entityNeighbours,
+	entityByNameOrAlias,
+	createEntityUnlessNamed,
 	setEntityCover,
 	type EntityLanguageState,
 	type StoredEntityLanguage,
@@ -177,7 +183,11 @@ export {
 	type EntityBrowserSort,
 	type EntityBrowserPage,
 	type EntityBrowserPageOptions,
-	type EntityBrowserPageRow
+	type EntityBrowserPageRow,
+	type EntityBrowserFilters,
+	type EntityBrowserCounts,
+	type EntityNeighbour,
+	type EntityNeighbours
 } from './queries/entities.js';
 export {
 	universeForExport,
@@ -212,7 +222,7 @@ export {
 	ProposalEntityKindMissingError,
 	ProposalClaimRefusedError,
 	ProposalStaleError,
-	readPatchBefore,
+	readEntityUpdatePatch,
 	ProposalNotFoundError,
 	ProposalPlanNotFoundError,
 	ProposalAlreadyDecidedError,
@@ -237,6 +247,14 @@ export {
 	type UndoAcceptedProposalInput,
 	type EntityCreatePatchShape
 } from './queries/proposals.js';
+export {
+	applyDraft,
+	draftBase,
+	rebaseBody,
+	type DraftBase,
+	type DraftText,
+	type EntityUpdatePatchShape
+} from './queries/draft-base.js';
 export {
 	FREE_PLAN_SUBSCRIPTION_CREDITS,
 	FREE_PLAN_WARM_BUDGET_CREDITS,
@@ -308,6 +326,7 @@ export {
 	recordConsumption,
 	staleArtifacts,
 	declareSessionContext,
+	SessionContextEntityError,
 	runningSessionContext,
 	endSessionContext,
 	pinnedNeighbors,
