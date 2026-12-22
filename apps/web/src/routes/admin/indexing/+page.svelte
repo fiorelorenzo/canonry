@@ -13,6 +13,7 @@
 	 * second trigger for it. The empty state is I8's `cold` for the same reason - there is
 	 * nothing an operator can do to make a catch-up happen, so nothing invites them to try.
 	 */
+	import AdminTabs from '#lib/components/admin/AdminTabs.svelte';
 	import { dateFormat, messages } from '#lib/i18n/index.ts';
 	import ClockIcon from '@lucide/svelte/icons/clock';
 	import { Badge, type BadgeVariant } from '#lib/components/ui/badge/index.ts';
@@ -50,9 +51,13 @@
 </svelte:head>
 
 <Page width="wide" title={t.indexing.title}>
-	<div class="px-8 py-10">
+	{#snippet filters()}
+		<AdminTabs locale={data.locale} />
+	{/snippet}
+
+	<div>
 		<!-- eslint-disable-next-line svelte/no-at-html-tags -- static, hand-written catalogue copy, never user input -->
-		<p class="mt-6 max-w-measure text-body text-ink-2">{@html t.indexing.intro1}</p>
+		<p class="max-w-measure text-body text-ink-2">{@html t.indexing.intro1}</p>
 		<p class="mt-2 max-w-measure text-body text-ink-2">{t.indexing.intro2}</p>
 
 		{#if data.attemptsTotal === 0}
@@ -99,9 +104,7 @@
 				<TableScroll class="mt-4" label={t.indexing.frequency.heading}>
 					<table class="w-full border-collapse text-body">
 						<thead>
-							<tr
-								class="border-b border-line bg-panel-2 text-left text-meta tracking-wide text-muted uppercase"
-							>
+							<tr class="text-left">
 								<th class="px-3 py-2 font-normal">{t.indexing.frequency.window}</th>
 								<th class="px-3 py-2 font-normal">{t.indexing.frequency.deadLetters}</th>
 								<th class="px-3 py-2 font-normal">{t.indexing.frequency.universesAffected}</th>
@@ -146,9 +149,7 @@
 				<TableScroll class="mt-4" label={t.indexing.byUniverse.heading}>
 					<table class="w-full border-collapse text-body">
 						<thead>
-							<tr
-								class="border-b border-line bg-panel-2 text-left text-meta tracking-wide text-muted uppercase"
-							>
+							<tr class="text-left">
 								<th class="px-3 py-2 font-normal">{t.indexing.byUniverse.universe}</th>
 								<th class="px-3 py-2 font-normal">{t.indexing.byUniverse.state}</th>
 								<th class="px-3 py-2 font-normal">{t.indexing.attempts.reason}</th>
@@ -211,9 +212,7 @@
 				<TableScroll class="mt-4" label={t.indexing.attempts.heading}>
 					<table class="w-full border-collapse text-body">
 						<thead>
-							<tr
-								class="border-b border-line bg-panel-2 text-left text-meta tracking-wide text-muted uppercase"
-							>
+							<tr class="text-left">
 								<th class="px-3 py-2 font-normal">{t.indexing.byUniverse.universe}</th>
 								<th class="px-3 py-2 font-normal">{t.indexing.attempts.reason}</th>
 								<th class="px-3 py-2 font-normal">{t.indexing.byUniverse.state}</th>

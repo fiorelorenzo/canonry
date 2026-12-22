@@ -34,12 +34,10 @@
 
 {#if relations.length > 0}
 	<section class="mt-8">
-		<h2 class="text-meta font-semibold tracking-wide text-muted uppercase">
-			{t.players.relationsHeading}
-		</h2>
-		<ul class="mt-2 space-y-2">
+		<h2 class="text-title font-semibold text-ink">{t.players.relationsHeading}</h2>
+		<ul class="mt-1 divide-y divide-line">
 			{#each relations as rel (rel.key + rel.other.id)}
-				<li class="text-body">
+				<li class="py-2.5 text-body">
 					<span class="text-muted">
 						{relationWord(t.relationTypeLabel, rel)}
 					</span>

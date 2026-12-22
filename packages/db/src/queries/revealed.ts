@@ -14,7 +14,7 @@ import {
 	stripSecretsForPlayers,
 	type EntityAlias
 } from '@canonry/lang';
-import { and, asc, eq, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, ne, not, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '../client.js';
 import { claim } from '../schema/claim.js';
@@ -24,7 +24,7 @@ import { mediaAsset } from '../schema/media.js';
 import { revelation, revealedClaim, revealedEntry, type RevealedLink } from '../schema/players.js';
 import { relationType, relationTypeLabel } from '../schema/relation.js';
 import { revision } from '../schema/revision.js';
-import { entityRevealedExists, publiclyVisible } from './visibility.js';
+import { entityRevealedExists, isPubliclyVisible, publiclyVisible } from './visibility.js';
 
 type Tx = Pick<Db, 'select' | 'insert' | 'update' | 'delete'>;
 
@@ -36,6 +36,24 @@ export type ClaimVersion = Omit<
 	typeof revealedClaim.$inferSelect,
 	'revealedAt' | 'secretsPending' | 'successorClaimId'
 >;
+
+/** The GM keeps this entry to themselves (`gm_only`), so it, and nothing about it, can be
+ * revealed: a record made meanwhile would publish it the moment they allowed it again. */
+export class EntryHiddenError extends Error {
+	constructor(readonly entityId: string) {
+		super(`entry ${entityId} is kept to the GM and cannot be revealed`);
+		this.name = 'EntryHiddenError';
+	}
+}
+
+async function refuseKept(tx: Tx, entityIds: readonly string[]): Promise<void> {
+	const [kept] = await tx
+		.select({ id: entity.id })
+		.from(entity)
+		.where(and(inArray(entity.id, [...entityIds]), not(publiclyVisible(entity.visibility))))
+		.limit(1);
+	if (kept) throw new EntryHiddenError(kept.id);
+}
 
 /** A claim whose sentence players cannot be shown: it sits in a secret or GM-note block, or the
  * entry it was read from no longer says it. Revealing it would show them nothing. */
@@ -270,6 +288,7 @@ export async function holdText(tx: Tx, entityIds: readonly string[]): Promise<vo
  * the diary (`ensureSessionVersion`) is copied afresh when it is revealed itself. */
 export async function ensureEntryVersion(tx: Tx, entityId: string): Promise<void> {
 	await holdText(tx, [entityId]);
+	await refuseKept(tx, [entityId]);
 	const [known] = await tx
 		.select({ entityId: revealedEntry.entityId })
 		.from(revealedEntry)
@@ -293,16 +312,26 @@ export async function ensureEntryVersion(tx: Tx, entityId: string): Promise<void
 }
 
 /** The first thing learned in a session puts it in the players' diary, with its name and recap as
- * they read then. No pictures: those are of the session's own page, which this does not reveal. */
+ * they read then. No pictures: those are of the session's own page, which this does not reveal.
+ * Of a session the GM keeps to themselves only the name is taken: players have read none of its
+ * recap, so allowing it later must not hand them one. */
 export async function ensureSessionVersion(tx: Tx, sessionEntityId: string): Promise<void> {
 	await holdText(tx, [sessionEntityId]);
 	const version = (await currentEntryVersions(tx, [sessionEntityId])).get(sessionEntityId);
-	if (version) {
-		await tx
-			.insert(revealedEntry)
-			.values({ ...version, imageIds: [], coverAssetId: null })
-			.onConflictDoNothing();
-	}
+	if (!version) return;
+	const [night] = await tx
+		.select({ visibility: entity.visibility })
+		.from(entity)
+		.where(eq(entity.id, sessionEntityId));
+	await tx
+		.insert(revealedEntry)
+		.values({
+			...version,
+			...(isPubliclyVisible(night!.visibility) ? {} : { body: '', aliases: [], links: [] }),
+			imageIds: [],
+			coverAssetId: null
+		})
+		.onConflictDoNothing();
 }
 
 /** Claims told before their entry had a page that would now put on it what is taken back: one
@@ -383,17 +412,27 @@ async function moveRevelations(tx: Tx, from: string, to: string): Promise<void> 
 /** The same for a claim. Throws `ClaimSentenceHiddenError` when there is nothing they could be
  * shown, so the GM is told rather than left to think they were. */
 export async function ensureClaimVersion(tx: Tx, claimId: string): Promise<void> {
+	const [ends] = await tx
+		.select({
+			subject: claim.subjectEntityId,
+			object: claim.objectEntityId,
+			source: revision.entityId
+		})
+		.from(claim)
+		.leftJoin(revision, eq(revision.id, claim.sourceRevisionId))
+		.where(eq(claim.id, claimId));
+	if (ends) {
+		if (ends.source) await holdText(tx, [ends.source]);
+		await refuseKept(
+			tx,
+			[ends.subject, ends.object, ends.source].filter((id) => id !== null)
+		);
+	}
 	const [known] = await tx
 		.select({ claimId: revealedClaim.claimId })
 		.from(revealedClaim)
 		.where(eq(revealedClaim.claimId, claimId));
 	if (known) return;
-	const [source] = await tx
-		.select({ entityId: revision.entityId })
-		.from(claim)
-		.innerJoin(revision, eq(revision.id, claim.sourceRevisionId))
-		.where(eq(claim.id, claimId));
-	if (source) await holdText(tx, [source.entityId]);
 	const version = (await currentClaimVersions(tx, [claimId])).get(claimId);
 	if (version === 'hidden') throw new ClaimSentenceHiddenError(claimId);
 	if (version) await tx.insert(revealedClaim).values(version).onConflictDoNothing();
@@ -561,9 +600,17 @@ interface DriftState extends RevealedDrift {
 	changed: boolean;
 	/** Null for an entry with no copy, whose claims alone are revealed again. */
 	version: EntryVersion | null;
-	/** The copy each claim players were told about the entry would be replaced with, null for one
-	 * that goes. */
-	claims: { claimId: string; next: ClaimVersion | null }[];
+	/** What a reveal does to the copy of each claim players were told about the entry. */
+	claims: ClaimChange[];
+}
+
+/** The copy is replaced with `next`, or goes; what was learned under `claimId` is then said by
+ * `movedTo`, a claim with no copy yet. `stays` leaves the copy as players last read it. */
+interface ClaimChange {
+	claimId: string;
+	next: ClaimVersion | null;
+	movedTo?: string;
+	stays?: true;
 }
 
 /** An entry with no copy, as both sides of its claims' difference see it. */
@@ -688,6 +735,41 @@ async function driftStates(
 			(copy.successorClaimId ? claims.get(copy.successorClaimId) : undefined);
 		return found === undefined || found === 'hidden' ? null : found;
 	};
+	// Nothing about an entry the GM keeps may be written now (LOR-1679): allowing the entry would
+	// publish it, and neither they nor the players have been shown it.
+	const namedIds = [
+		...new Set(
+			[...claims.values()].flatMap((row) =>
+				row === 'hidden'
+					? []
+					: [row.subjectEntityId, row.objectEntityId, row.sourceEntityId].filter(
+							(id) => id !== null
+						)
+			)
+		)
+	];
+	const keptIds = new Set(
+		namedIds.length
+			? (
+					await db
+						.select({ id: entity.id })
+						.from(entity)
+						.where(and(inArray(entity.id, namedIds), not(publiclyVisible(entity.visibility))))
+				).map((row) => row.id)
+			: []
+	);
+	const isKept = (row: ClaimVersion) =>
+		[row.subjectEntityId, row.objectEntityId, row.sourceEntityId].some(
+			(id) => id !== null && keptIds.has(id)
+		);
+	const change = (copy: (typeof claimCopies)[number]): ClaimChange => {
+		const next = nextOf(copy);
+		if (!next || !isKept(next)) return { claimId: copy.claimId, next };
+		return next.claimId === copy.claimId
+			? { claimId: copy.claimId, next: copy, stays: true }
+			: { claimId: copy.claimId, next: null, movedTo: next.claimId };
+	};
+
 	// The other end of a relation: GM-only is shown to nobody, and a discovered entry goes by the
 	// name players read of it, which revealing this one does not change.
 	const otherIds = [
@@ -823,9 +905,11 @@ async function driftStates(
 		const touches = (row: { subjectEntityId: string; objectEntityId: string | null }) =>
 			row.subjectEntityId === entry.id || row.objectEntityId === entry.id;
 		const own = claimCopies.filter(touches);
-		const replacements = [
-			...own.map((row) => ({ claimId: row.claimId, next: nextOf(row) })),
-			...returning.filter(touches).map((row) => ({ claimId: row.claimId, next: row }))
+		const replacements: ClaimChange[] = [
+			...own.map(change),
+			...returning
+				.filter((row) => touches(row) && !isKept(row))
+				.map((row) => ({ claimId: row.claimId, next: row }))
 		];
 		const shownAfter = new Map(
 			replacements.flatMap((row) => (row.next ? [[row.next.claimId, row.next] as const] : []))
@@ -926,8 +1010,10 @@ export async function revealAgain(
 				.set({ ...state.version, revealedAt: new Date(), secretsPending: false })
 				.where(eq(revealedEntry.entityId, input.entityId));
 		}
-		for (const { claimId, next } of state.claims) {
+		for (const { claimId, next, movedTo, stays } of state.claims) {
+			if (stays) continue;
 			await tx.delete(revealedClaim).where(eq(revealedClaim.claimId, claimId));
+			if (movedTo) await moveRevelations(tx, claimId, movedTo);
 			if (!next) continue;
 			await tx
 				.insert(revealedClaim)

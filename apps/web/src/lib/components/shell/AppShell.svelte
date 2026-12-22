@@ -34,7 +34,10 @@
 	 * separate switch from `isPublicReader`.
 	 */
 	import type { Snippet } from 'svelte';
+	import type { UniverseMemberRole } from '@canonry/db/schema';
+	import { beforeNavigate } from '$app/navigation';
 	import { page } from '$app/state';
+	import { quickAskState } from '#lib/components/copilot/quick-ask-state.svelte.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { pageSignals } from '#lib/components/loremaster/page-signals.ts';
 	import {
@@ -65,6 +68,7 @@
 		universes: UniverseSummary[];
 		current?: UniverseSummary;
 		universeSlug?: string;
+		membershipRole?: UniverseMemberRole;
 		navCounts?: { entries: number; proposals: number };
 		loremaster?: { aiEnabled: boolean; savePlanRunning: boolean };
 		/** Issue #379, decision R4: present only under `/w/[universe]` - `?? []` reads
@@ -118,6 +122,11 @@
 	// The table keeps its bottom corner for its own actions, so the floating Loremaster
 	// stays off it (decision O3).
 	const isTableMode = $derived(page.route.id === '/w/[universe]/table');
+	// A question handed to the Loremaster is for the page it was asked on: one nobody took
+	// must not be sent, and paid for, by the next page that has a Loremaster.
+	beforeNavigate(() => {
+		quickAskState.pendingQuestion = null;
+	});
 
 	/** Issue #438, decision T11, narrowed by round eighteen: the bottom-of-viewport
 	 * exclusion zone `main` reserves is **the launcher's band, never the open panel's**.
@@ -253,6 +262,8 @@
 		universeSlug={data.universeSlug ?? null}
 		universes={data.universes}
 		locale={data.locale}
+		canAsk={!isTableMode}
+		canCreate={data.membershipRole !== 'viewer'}
 	/>
 	<!-- Issue #285 (decision O3): the floating Loremaster, on every signed-in universe
 	     route and nowhere else. Two absences are the decision, not an oversight: account

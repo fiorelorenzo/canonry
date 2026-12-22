@@ -19,7 +19,9 @@
 	 * carries that second sentence.
 	 */
 	import { resolve } from '$app/paths';
+	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import { dateFormat, messages } from '#lib/i18n/index.ts';
+	import { KindSymbol } from '#lib/components/ui/kind-symbol/index.ts';
 	import { Page } from '#lib/components/ui/page/index.ts';
 	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
 	import type { PageData } from './$types';
@@ -35,28 +37,32 @@
 
 <svelte:head><title>{data.profile.name}: Canonry</title></svelte:head>
 
-<Page width="reading" eyebrow={t.eyebrow} title={data.profile.name}>
+<Page width="reading" quiet title={data.profile.name}>
 	{#snippet titleAdornment()}
-		<span class="font-mono text-meta text-muted">/u/{data.profile.handle}</span>
+		<span class="text-meta text-muted">/u/{data.profile.handle}</span>
 	{/snippet}
 
 	{#if data.profile.worlds.length === 0}
 		<EmptyState kind="derived" message={t.emptyMessage} explanation={t.emptyExplanation} />
 	{:else}
-		<h2 class="text-meta font-semibold tracking-wide text-muted uppercase">
-			{t.worldsHeading}
-		</h2>
-		<ul class="mt-2 flex flex-col divide-y divide-line">
+		<h2 class="text-title font-semibold text-ink">{t.worldsHeading}</h2>
+		<ul class="mt-2">
 			{#each data.profile.worlds as world (world.slug)}
-				<li class="py-6 first:pt-2">
-					<h3 class="font-serif text-title font-semibold text-ink">
-						<a href={resolve(`p/${world.slug}`)} class="hover:underline hover:underline-offset-4">
-							{world.name}
-						</a>
-					</h3>
-					<p class="mt-1 text-meta text-muted">
-						{t.worldMeta(world.readableEntries, formatWhen(world.lastPublishedAt))}
-					</p>
+				<li class="border-b border-line">
+					<a href={resolve(`p/${world.slug}`)} class="group flex items-center gap-4 py-5">
+						<KindSymbol kind="place" size="lg" />
+						<span class="min-w-0 flex-1">
+							<span
+								class="block font-display text-head text-ink group-hover:underline group-hover:underline-offset-4"
+							>
+								{world.name}
+							</span>
+							<span class="block text-meta text-muted">
+								{t.worldMeta(world.readableEntries, formatWhen(world.lastPublishedAt))}
+							</span>
+						</span>
+						<ChevronRightIcon class="size-4.5 shrink-0 text-ink-2" aria-hidden="true" />
+					</a>
 				</li>
 			{/each}
 		</ul>

@@ -36,6 +36,7 @@
 	 * its second line inherits that segment's colour rather than taking the muted one.
 	 */
 	import { cn } from '#lib/utils/cn.js';
+	import type { Snippet } from 'svelte';
 
 	let {
 		name,
@@ -46,6 +47,7 @@
 		labelledby,
 		ariaLabel,
 		onchange,
+		leading,
 		class: className
 	}: {
 		name: string;
@@ -55,6 +57,8 @@
 		labelledby?: string;
 		ariaLabel?: string;
 		onchange?: (value: string) => void;
+		/** Drawn before a segment's label, such as a language's flag. */
+		leading?: Snippet<[SegmentedOption]>;
 		class?: string;
 	} = $props();
 </script>
@@ -91,7 +95,14 @@
 				}}
 				class="sr-only"
 			/>
-			{option.label}
+			{#if leading}
+				<span class="inline-flex items-center justify-center gap-2">
+					{@render leading(option)}
+					{option.label}
+				</span>
+			{:else}
+				{option.label}
+			{/if}
 			{#if option.hint}
 				<span class="text-meta font-normal">{option.hint}</span>
 			{/if}

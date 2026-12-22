@@ -190,7 +190,7 @@
 	const keepPromises = new Map<string, Promise<void>>();
 
 	/** The page's own entity, if this route has one: present on an entry route (and its
-	 * `/edit` subroute, which carries the same `entity`), `null` everywhere else. The same
+	 * its writing state), `null` everywhere else. The same
 	 * narrowing the context line always used, unassertive because most routes carry no
 	 * `entity` at all - see `AppShell.svelte`'s own doc comment on why `page.data` stays
 	 * loosely typed. */

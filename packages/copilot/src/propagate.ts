@@ -16,6 +16,7 @@ import { entity, universe } from '@canonry/db/schema';
 import { canonLanguageFor, type Locale } from '@canonry/lang';
 import {
 	createProposalPlan,
+	getProposalPlan,
 	listProposalsForPlan,
 	recordProposalDiff,
 	rejectedProposalsFor,
@@ -238,6 +239,9 @@ export interface GeneratePlanDiffsInput {
 	 * original edit - each diff's `patch.summary` is written in this. */
 	locale: Locale;
 	requestId?: string;
+	/** Draft only these: a button that states a price drafts exactly what it listed. All of the
+	 * plan's undrafted entries when left out. */
+	proposalIds?: ReadonlySet<string>;
 }
 
 export interface GeneratePlanDiffsResult {
@@ -255,7 +259,8 @@ export async function generatePlanDiffs(
 	await requireAiEnabled(input.db, input.universeId);
 
 	const all = await listProposalsForPlan(input.db, input.universeId, input.planId);
-	const undiffed = all.filter((p) => p.outcome === 'pending' && hasNoDiffYet(p.patch));
+	const open = all.filter((p) => p.outcome === 'pending' && hasNoDiffYet(p.patch));
+	const undiffed = input.proposalIds ? open.filter((p) => input.proposalIds!.has(p.id)) : open;
 
 	const premiumModel = routeModel(
 		await resolveModel(input.db, 'premium'),
@@ -319,6 +324,10 @@ export async function generatePlanDiffs(
 		written.push(updated);
 	}
 
-	const plan = await setProposalPlanStatus(input.db, input.planId, 'spent');
+	// A plan with entries left to draft stays open for them.
+	const plan =
+		undiffed.length < open.length
+			? (await getProposalPlan(input.db, input.universeId, input.planId))!
+			: await setProposalPlanStatus(input.db, input.planId, 'spent');
 	return { plan, written };
 }

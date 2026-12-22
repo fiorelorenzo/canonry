@@ -33,9 +33,7 @@
 	role="listbox"
 	aria-label={t.entry.mentionMenu.ariaLabel}
 >
-	<div
-		class="border-b border-line bg-panel-2 px-3 py-1.5 font-mono text-meta tracking-wide text-muted uppercase"
-	>
+	<div class="border-b border-line bg-panel-2 px-3 py-1.5 text-meta text-muted">
 		{matches.length > 0 ? t.entry.mentionMenu.matching(query) : t.entry.mentionMenu.noExactMatch}
 	</div>
 	{#if matches.length === 0}

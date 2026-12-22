@@ -256,10 +256,7 @@
 		{/if}
 		<span class="min-w-0 flex-1">
 			<span class="block font-serif text-title font-semibold text-ink">{data.name}</span>
-			<!-- `text-ink-2` and not `text-muted`: at 10px the muted ink is 4.13:1 on `bg-panel`,
-			     which axe fails and a phone in daylight fails harder. The mono uppercase is what
-			     makes this read as a label, not the lighter colour. -->
-			<span class="mt-0.5 block font-mono text-meta tracking-wide text-ink-2 uppercase">
+			<span class="mt-0.5 block text-meta text-ink-2">
 				{data.typeLabel}
 			</span>
 			{#if data.status === 'gap'}

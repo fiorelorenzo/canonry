@@ -2,7 +2,8 @@
 	/** `/dev/ui`'s row of the nine expressions, both cuts, each with its sentence. */
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import LoremasterFace from './LoremasterFace.svelte';
-	import { FACE_STATES, presenceOf, type LoremasterSignals } from './face.ts';
+	import { FACE_STATES } from '@canonry/tokens/loremaster-face';
+	import { presenceOf, type LoremasterSignals } from './face.ts';
 
 	let { locale }: { locale: Locale } = $props();
 

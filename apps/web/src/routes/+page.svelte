@@ -23,9 +23,10 @@
 	 * universes and exactly one both redirect before this ever renders
 	 * (`+page.server.ts`, issue #140), so this branch only ever draws two or more.
 	 */
+	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import { resolve } from '$app/paths';
 	import AuthShell from '#lib/components/auth/AuthShell.svelte';
-	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import WorldRow from '#lib/components/shell/WorldRow.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Page } from '#lib/components/ui/page/index.ts';
 	import { messages } from '#lib/i18n/index.ts';
@@ -49,29 +50,23 @@
 		<p class="mt-4 text-center text-body text-muted">{t.shell.door.exportNote}</p>
 	</AuthShell>
 {:else}
-	<Page width="wide" title={t.universe.list.heading}>
+	<Page width="working" title={t.universe.list.heading}>
 		{#snippet actions()}
 			<Button href={resolve('onboarding')}>{t.universe.list.newUniverse}</Button>
 		{/snippet}
 
-		<div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+		<ul class="border-t border-line">
 			{#each data.universes as universe (universe.id)}
-				<a
-					href={resolve(`w/${universe.slug}`)}
-					class="rounded-lg border border-line bg-panel p-4 hover:border-ink"
-				>
-					<div class="flex items-center gap-2">
-						<span class="font-semibold text-ink">{universe.name}</span>
-						<Badge>{universe.kind}</Badge>
-					</div>
-					<p class="mt-1 text-body text-ink-2">
-						{#if universe.baseUniverseName}
-							{t.universe.switcher.derivedFrom(universe.baseUniverseName)} &middot;
-						{/if}
-						{t.universe.switcher.entryCount(universe.entityCount)}
-					</p>
-				</a>
+				<li class="border-b border-line">
+					<a
+						href={resolve(`w/${universe.slug}`)}
+						class="flex items-center gap-4 px-2 py-4 hover:bg-panel-2"
+					>
+						<WorldRow {universe} locale={data.locale} />
+						<ChevronRightIcon class="size-4.5 shrink-0 text-ink-2" aria-hidden="true" />
+					</a>
+				</li>
 			{/each}
-		</div>
+		</ul>
 	</Page>
 {/if}

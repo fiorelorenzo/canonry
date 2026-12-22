@@ -28,21 +28,21 @@ describe('the places of the app (RD7)', () => {
 });
 
 describe('the rail', () => {
-	const EDITOR = '/w/[universe]/e/[slug]/edit';
 	const NODE = '/w/[universe]/works/[work]/[node]';
 	const ENTRY = '/w/[universe]/e/[slug]';
+	const LIST = '/w/[universe]/entries';
 
 	it('starts closed on a writing surface and open elsewhere until the GM chooses', () => {
-		expect(isRailOpen(null, EDITOR)).toBe(false);
+		expect(isRailOpen(null, ENTRY)).toBe(false);
 		expect(isRailOpen(null, NODE)).toBe(false);
 		expect(isRailOpen(null, '/w/[universe]/table')).toBe(false);
-		expect(isRailOpen(null, ENTRY)).toBe(true);
+		expect(isRailOpen(null, LIST)).toBe(true);
 		expect(isRailOpen(null, null)).toBe(true);
 	});
 
 	it('holds the choice everywhere once made', () => {
-		expect(isRailOpen('open', EDITOR)).toBe(true);
-		expect(isRailOpen('closed', ENTRY)).toBe(false);
+		expect(isRailOpen('open', ENTRY)).toBe(true);
+		expect(isRailOpen('closed', LIST)).toBe(false);
 	});
 
 	it('reads back what it writes and nothing else', () => {

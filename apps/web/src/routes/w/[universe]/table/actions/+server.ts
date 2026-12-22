@@ -5,7 +5,7 @@
  * except the reveal path which never was canon-writing to begin with) lives in one place.
  */
 import { error } from '@sveltejs/kit';
-import { revealedDrift, runningSessionContext } from '@canonry/db';
+import { EntryHiddenError, revealedDrift, runningSessionContext } from '@canonry/db';
 import { messages } from '#lib/i18n/index.ts';
 import { stripMentionSyntax } from '#lib/markdown.ts';
 import { identityGateway, modelFactory } from '#lib/server/copilot.js';
@@ -162,6 +162,9 @@ export const POST: RequestHandler = async (event) => {
 			return Response.json({ ok: true, revelation });
 		} catch (err) {
 			if (err instanceof NoSessionDeclaredError) error(400, err.message);
+			if (err instanceof EntryHiddenError) {
+				error(400, messages(event.locals.locale).table.server.placeKept);
+			}
 			throw err;
 		}
 	}

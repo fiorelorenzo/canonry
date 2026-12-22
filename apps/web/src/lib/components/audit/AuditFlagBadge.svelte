@@ -8,6 +8,7 @@
 	 * guardrail 7 forbids implying"), so "no badge" and "zero flags" have to look
 	 * different, not the same badge showing "0".
 	 */
+	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 
 	let { count, onOpen, locale }: { count: number; onOpen: () => void; locale: Locale } = $props();
@@ -15,11 +16,7 @@
 </script>
 
 {#if count > 0}
-	<button
-		type="button"
-		onclick={onOpen}
-		class="inline-flex flex-none items-center rounded-full border border-warn bg-warn-bg px-2 py-0.5 font-mono text-meta font-semibold text-warn hover:brightness-95"
-	>
-		{t.entry.audit.toCheck(count)}
+	<button type="button" onclick={onOpen} class="flex-none rounded-full hover:brightness-95">
+		<Badge variant="warn">{t.entry.audit.toCheck(count)}</Badge>
 	</button>
 {/if}

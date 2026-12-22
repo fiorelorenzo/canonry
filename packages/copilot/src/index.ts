@@ -70,6 +70,7 @@ export {
 } from './propagate.js';
 
 export { realCandidateSelector } from './eval-adapter.js';
+export { pipelineReadingDetector } from './reading-eval-adapter.js';
 
 export {
 	runAudit,

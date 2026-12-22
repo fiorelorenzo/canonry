@@ -163,20 +163,19 @@ describe('GET /p/[universe]/media/[id] (#254)', () => {
 	});
 
 	it('stays invisible for a gm_only entity even when its own image is visible - entity visibility outranks the image', async () => {
-		const gmOnly = await makeEntity({
-			visibility: 'gm_only',
-			slug: unique('publish-gate-gm-only')
-		});
-		await revealEntityLive(db, {
-			universeId: universeRow.id,
-			entityId: gmOnly.id,
-			sessionEntityId
-		});
+		const kept = await makeEntity({ slug: unique('publish-gate-gm-only') });
 		const asset = await makeAsset({
-			entityId: gmOnly.id,
+			entityId: kept.id,
 			gmOnly: false,
 			bytes: new Uint8Array([1, 2, 3])
 		});
+		// Revealed with its picture while it was open to players, and kept since.
+		await revealEntityLive(db, {
+			universeId: universeRow.id,
+			entityId: kept.id,
+			sessionEntityId
+		});
+		await db.update(entity).set({ visibility: 'gm_only' }).where(eq(entity.id, kept.id));
 
 		const event = { params: { universe: universeRow.slug, id: asset.id } } as Parameters<
 			typeof GET

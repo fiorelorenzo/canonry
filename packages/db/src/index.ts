@@ -22,7 +22,10 @@ export {
 	sessionOrdinalOf,
 	runningTableSession,
 	latestRevealedSession,
+	nextSessionAfter,
 	nextSessionAfterPlayed,
+	playedSessionIds,
+	firstActiveEvenings,
 	setSessionOrdinal,
 	existingSessionOrdinals,
 	SessionNotFoundError,
@@ -52,22 +55,25 @@ export {
 	type RefreshConstraintFlagsResult
 } from './queries/constraint-flags.js';
 export {
-	correctedTriples,
+	readingCorrections,
+	sentenceHash,
 	markReadingWrong,
 	ReadingCorrectionError,
 	READING_WRONG_REASON,
 	type MarkReadingWrongInput,
 	type ReadingCorrectionRefusal,
+	type ReadingCorrection,
 	type ReadingTriple
 } from './queries/reading-corrections.js';
 export {
 	applyReading,
+	entriesNotReadYet,
+	readingsWaiting,
 	isReadingDraft,
 	readingDraftSource,
 	readingTarget,
 	readableNames,
 	readableSentences,
-	sentenceHash,
 	type ApplyReadingInput,
 	type ApplyReadingOutcome,
 	type ReadableName,
@@ -148,6 +154,8 @@ export {
 export {
 	nextEntityLanguage,
 	saveEntityBody,
+	setEntityVisibility,
+	EntityBodyChangedError,
 	setEntityLanguage,
 	setEntityAliases,
 	resetEntityLanguageToDetected,
@@ -337,6 +345,7 @@ export {
 } from './queries/warm.js';
 export {
 	ClaimSentenceHiddenError,
+	EntryHiddenError,
 	revealAgain,
 	revealedDrift,
 	type PlayersFact,
@@ -365,6 +374,7 @@ export {
 	publicEntityBySlug,
 	publicMediaAssetById,
 	publicSessionDiary,
+	sessionDiscoveries,
 	revelationLogForUniverse,
 	latestEntityRevelation,
 	type RevelationRow,
@@ -447,6 +457,7 @@ export {
 	countRunningImportJobs,
 	queuePositionFor,
 	admitImportJob,
+	resumeImportJob,
 	updateImportJobCheckpoint,
 	settleImportJob,
 	importUsageForUser,
@@ -464,6 +475,7 @@ export {
 	type RelationEndpointTypes,
 	foldEntitySightingIntoPendingProposal,
 	recordEntitySourceRef,
+	universeGenerationOn,
 	syncMissingEntitySourceRefs,
 	missingEntitySourceRefsForJob,
 	acceptImportProposal,
