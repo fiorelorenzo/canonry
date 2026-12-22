@@ -2,8 +2,15 @@ import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import { messages } from '#lib/i18n/index.ts';
 import LoremasterFace from './LoremasterFace.svelte';
-import { FACE_STATES, type FaceState } from '@canonry/tokens/loremaster-face';
-import { askSignals, faceStateOf, holdFace, MIN_HOLD_MS, presenceOf } from './face.ts';
+import {
+	askSignals,
+	FACE_STATES,
+	faceStateOf,
+	holdFace,
+	MIN_HOLD_MS,
+	presenceOf,
+	type FaceState
+} from './face.ts';
 import { pageSignals } from './page-signals.ts';
 
 const turn = { asking: false, answer: '', askError: null, proposalFailures: [] };

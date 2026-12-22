@@ -3,8 +3,21 @@
  * the sentence that says the same thing beside it. Every signal is something the product
  * really has; nothing here reads a clock, so time comes in as an argument.
  */
-import type { FaceState } from '@canonry/tokens/loremaster-face';
 import type { Messages } from '#lib/i18n/messages.ts';
+
+export const FACE_STATES = [
+	'idle',
+	'listening',
+	'reading',
+	'drafting',
+	'waiting',
+	'done',
+	'sorry',
+	'asleep',
+	'table'
+] as const;
+
+export type FaceState = (typeof FACE_STATES)[number];
 
 /** How long a face stays before another may replace it, so a fast stream never flickers. */
 export const MIN_HOLD_MS = 600;

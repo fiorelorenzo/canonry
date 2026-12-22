@@ -1,11 +1,10 @@
-import { and, asc, between, eq, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
+import { and, asc, between, eq, gt, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '../client.js';
 import { claim } from '../schema/claim.js';
 import { isSessionOrdinal } from '../schema/claim-interval.js';
 import { entity } from '../schema/entity.js';
 import { revelation, revealedEntry } from '../schema/players.js';
-import { proposal } from '../schema/proposal.js';
 import { relationType } from '../schema/relation.js';
 import { revision } from '../schema/revision.js';
 import { sessionContext } from '../schema/table.js';
@@ -109,90 +108,48 @@ export async function latestRevealedSession(
 	return row?.ordinal ?? null;
 }
 
-/** A `table` proposal filed while the context `c` ran: a note or a quick action. Every one is
- * a GM's tap at the table: warm prep, which files the same trigger, is wired to nothing that
- * runs. */
-const tableActionDuring = sql`exists (
-	select 1 from ${proposal} p
-	where p.universe_id = c.universe_id and p.trigger = 'table'
-		and p.created_at >= c.started_at and (c.ended_at is null or p.created_at <= c.ended_at)
-)`;
-
-/** The sessions the table has played (LOR-1599): those something happened in. That is a
- * confirmed revelation in it, or of the session itself; a note or another table action made
- * while the table ran for it; or a claim somebody ended at its number. Declaring the table for
- * it is not enough: a GM who opens it for a minute has played nothing. A claim that starts at
- * its number does not count, since "from session 4" is written ahead of session 4, and neither
- * do readings and derived claims, which nobody wrote as such. */
-export async function playedSessionIds(db: Db, universeId: string): Promise<Set<string>> {
-	const rows = await db
-		.select({ id: entity.id })
+/** The session the world's home calls next (LOR-1596): the first on the timeline after the last
+ * one the table has used, where used means something was revealed in it, the session itself was
+ * revealed, or a table context named it. Null when the table has used none or nothing comes
+ * after: a list of sessions on its own does not say which one is next. */
+export async function nextSessionAfterPlayed(
+	db: Db,
+	universeId: string
+): Promise<SessionOrdinalRow | null> {
+	const ofUniverse = and(
+		eq(entity.universeId, universeId),
+		entityKindIsUnder(entity.kindId, 'session'),
+		isNotNull(entity.sessionOrdinal)
+	);
+	const [last] = await db
+		.select({ ordinal: sql<number | null>`max(${entity.sessionOrdinal})` })
 		.from(entity)
 		.where(
 			and(
-				eq(entity.universeId, universeId),
-				entityKindIsUnder(entity.kindId, 'session'),
+				ofUniverse,
 				sql`(exists (
 					select 1 from ${revelation} r
 					where r.confirmed_at is not null
 						and (r.session_entity_id = "entity"."id" or (r.kind = 'entity' and r.entity_id = "entity"."id"))
 				) or exists (
-					select 1 from ${sessionContext} c
-					where c.session_entity_id = "entity"."id" and ${tableActionDuring}
-				) or exists (
-					select 1 from ${claim} k
-					where k.universe_id = "entity"."universe_id" and k.status = 'active'
-						and k.source_kind not in ('reading', 'derived')
-						and k.valid_to = "entity"."session_ordinal"
+					select 1 from ${sessionContext} c where c.session_entity_id = "entity"."id"
 				))`
 			)
 		);
-	return new Set(rows.map((row) => row.id));
-}
-
-/** For each session, when its first evening with something done in it began: a table action or
- * a reveal while the table ran for it. A declaration with nothing done, to check something days
- * ahead, is not the date it was played. A session played without the table is not listed. */
-export async function firstActiveEvenings(db: Db, universeId: string): Promise<Map<string, Date>> {
-	const rows = await db
+	const played = last?.ordinal;
+	if (played === null || played === undefined) return null;
+	const [next] = await db
 		.select({
-			sessionId: sql<string>`c.session_entity_id`,
-			startedAt: sql<string>`min(c.started_at)`
+			id: entity.id,
+			slug: entity.slug,
+			name: entity.name,
+			ordinal: entity.sessionOrdinal
 		})
-		.from(sql`${sessionContext} c`)
-		.where(
-			sql`c.universe_id = ${universeId} and c.session_entity_id is not null and (${tableActionDuring} or exists (
-				select 1 from ${revelation} r
-				where r.session_entity_id = c.session_entity_id and r.confirmed_at is not null
-					and r.created_at >= c.started_at and (c.ended_at is null or r.created_at <= c.ended_at)
-			))`
-		)
-		.groupBy(sql`c.session_entity_id`);
-	// postgres.js decodes a plain column, not an aggregate, which arrives as wire text.
-	return new Map(rows.map((row) => [row.sessionId, new Date(row.startedAt)]));
-}
-
-/** The first session on the timeline after the last one played, `null` when none has been
- * played or none comes after: a list of sessions on its own does not say which one is next
- * (B184). `sessions` is in table order. */
-export function nextSessionAfter(
-	sessions: readonly SessionOrdinalRow[],
-	played: ReadonlySet<string>
-): SessionOrdinalRow | null {
-	const last = sessions.findLastIndex((session) => played.has(session.id));
-	return last === -1 ? null : (sessions[last + 1] ?? null);
-}
-
-/** The session the world's home and the Campaign page call next (LOR-1596, LOR-1599). */
-export async function nextSessionAfterPlayed(
-	db: Db,
-	universeId: string
-): Promise<SessionOrdinalRow | null> {
-	const [sessions, played] = await Promise.all([
-		sessionsForUniverse(db, universeId),
-		playedSessionIds(db, universeId)
-	]);
-	return nextSessionAfter(sessions, played);
+		.from(entity)
+		.where(and(ofUniverse, gt(entity.sessionOrdinal, played)))
+		.orderBy(asc(entity.sessionOrdinal))
+		.limit(1);
+	return next && next.ordinal !== null ? { ...next, ordinal: next.ordinal } : null;
 }
 
 export class SessionNotFoundError extends Error {

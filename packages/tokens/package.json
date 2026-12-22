@@ -4,10 +4,9 @@
 	"version": "0.0.0",
 	"license": "MIT",
 	"type": "module",
-	"description": "Canonry's design tokens as one Tailwind 4 stylesheet, and the Loremaster's face as data, shared by apps/web and apps/landing.",
+	"description": "Canonry's design tokens as one Tailwind 4 stylesheet, shared by apps/web and apps/landing.",
 	"exports": {
-		"./tokens.css": "./src/tokens.css",
-		"./loremaster-face": "./src/loremaster-face.ts"
+		"./tokens.css": "./src/tokens.css"
 	},
 	"scripts": {
 		"check": "tsc -p tsconfig.json --noEmit",

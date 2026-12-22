@@ -8,7 +8,6 @@
 	 */
 	import { untrack } from 'svelte';
 	import { refreshAll } from '$app/navigation';
-	import { resolve } from '$app/paths';
 	import EyeIcon from '@lucide/svelte/icons/eye';
 	import MoonIcon from '@lucide/svelte/icons/moon';
 	import SunIcon from '@lucide/svelte/icons/sun';
@@ -407,25 +406,6 @@
 							{/if}
 						{/if}
 					</section>
-
-					{#if data.scene}
-						<section aria-labelledby="table-scene-heading" class="border-b border-line pb-5">
-							<h2 id="table-scene-heading" class="font-display text-title text-ink">
-								{t.scene.heading}
-							</h2>
-							<a
-								href={resolve(
-									`w/${data.universeSlug}/works/${data.scene.workSlug}/${data.scene.id}`
-								)}
-								class="inline-flex min-h-11 items-center font-serif text-title font-semibold text-ink line-name"
-							>
-								{data.scene.title}
-							</a>
-							{#if data.scene.excerpt}
-								<p class="max-w-measure text-body text-ink-2">{data.scene.excerpt}</p>
-							{/if}
-						</section>
-					{/if}
 
 					<section aria-labelledby="table-here-heading">
 						<div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">

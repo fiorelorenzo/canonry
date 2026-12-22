@@ -10,7 +10,6 @@
  * which is why the same decision held the call to action back until both existed.
  */
 export const APP_SIGN_UP_URL = 'https://app.canonry.io/auth/sign-up';
-export const APP_SIGN_IN_URL = 'https://app.canonry.io/auth/sign-in';
 
 /** Issue #11: this site's own `/privacy` covers only what this property collects (a
  * newsletter signup). Everything about the product itself, accounts, campaign

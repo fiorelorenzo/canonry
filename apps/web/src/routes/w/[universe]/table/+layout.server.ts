@@ -20,7 +20,6 @@ import { entity } from '@canonry/db/schema';
 import { isAmbientPackPayload } from '#lib/server/ambient-pack.js';
 import { db } from '#lib/server/db.ts';
 import { lastTableEventId } from '#lib/server/table-stream.ts';
-import { sceneRef } from '../campaign/_server/campaign.js';
 import { requireTableAccess } from './_server/guard.js';
 import { briefStatusFrom, pinCardsFor, revealedAmong } from './_server/pin-cards.js';
 import type { LayoutServerLoad } from './$types';
@@ -154,7 +153,6 @@ export const load: LayoutServerLoad = async (event) => {
 		userId: access.userId,
 		role: access.role,
 		streamHead,
-		scene: await sceneRef(conn, context?.workNodeId ?? null),
 		context: context
 			? {
 					id: context.id,
