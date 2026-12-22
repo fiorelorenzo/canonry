@@ -36,8 +36,8 @@
 	import type { AskContext } from '#lib/ask/stream.ts';
 	import Composer from './Composer.svelte';
 	import ConversationTurns from './ConversationTurns.svelte';
-	import { ask, retry, startConversation } from './conversation.ts';
-	import { quickAskState } from './quick-ask-state.svelte.ts';
+	import { ask, isAsking, retry } from './conversation.ts';
+	import { quickAskState, startConversation } from './quick-ask-state.svelte.ts';
 	import { quickAskSuggestions } from './quick-ask-suggestions.ts';
 
 	let {
@@ -119,6 +119,11 @@
 	);
 
 	function send(next: string) {
+		// One at a time: what was typed stays in the box until it can be asked.
+		if (isAsking()) {
+			question = next;
+			return;
+		}
 		question = '';
 		void ask(next, asker);
 	}
@@ -191,12 +196,6 @@
 				size={32}
 				class="min-w-0 flex-1"
 			/>
-			<!-- Only what happens to a question is announced, never that the GM is typing one. -->
-			<span class="sr-only" role="status">
-				{presence.face === 'reading' || presence.face === 'drafting' || presence.face === 'sorry'
-					? presence.sentence
-					: ''}
-			</span>
 			<Popover.Root>
 				<Popover.Trigger
 					class="grid size-8 place-items-center rounded-md text-ink hover:bg-panel-2"

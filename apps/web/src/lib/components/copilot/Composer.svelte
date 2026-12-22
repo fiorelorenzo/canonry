@@ -18,6 +18,7 @@
 		aiEnabled,
 		askCredits,
 		compact = false,
+		autofocus = true,
 		question = $bindable(''),
 		onAsk
 	}: {
@@ -28,6 +29,8 @@
 		askCredits: number;
 		/** The pane beside a page, where the levels are a list rather than a row. */
 		compact?: boolean;
+		/** Off on the Ask page, which is there to be read: a phone would open its keyboard. */
+		autofocus?: boolean;
 		question?: string;
 		onAsk: (question: string) => void;
 	} = $props();
@@ -76,6 +79,7 @@
 		{locale}
 		placement="docked"
 		placeholder={aiEnabled ? undefined : t.off.placeholder}
+		{autofocus}
 		bind:query={question}
 		{onAsk}
 	/>

@@ -143,3 +143,14 @@ export function buildHistory(
 	}
 	return entries.slice(-6);
 }
+
+/** The cards under an answer with one decision written into them: the decision component lays
+ * the cards it is given over its own, so a card left as first read would turn undecided. */
+export function withOutcome<Card extends { id: string; outcome: string }>(
+	cards: readonly Card[],
+	action: 'accept' | 'reject' | 'undo',
+	id: string
+): Card[] {
+	const outcome = action === 'undo' ? 'pending' : `${action}ed`;
+	return cards.map((card) => (card.id === id ? { ...card, outcome } : card));
+}

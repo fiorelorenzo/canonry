@@ -10,6 +10,7 @@
 	import type { DiffCandidateView } from '#lib/components/proposals/ProposalDiffCard.svelte';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
+	import { withOutcome } from '#lib/ask/turns.ts';
 	import { fetchCard } from '#lib/proposals/inline.ts';
 	import type { ReviewSentence } from '#lib/server/entry-review.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
@@ -78,7 +79,10 @@
 			{universeSlug}
 			{locale}
 			headingLevel={3}
-			onDecided={() => void refreshAll()}
+			onDecided={(action, decided) => {
+				candidates = withOutcome(candidates, action, decided.id);
+				void refreshAll();
+			}}
 		/>
 	{:else if proposals.length > 0 && !unreadable}
 		<p class="text-meta text-ink-2" role="status">{t.proposalLoading}</p>

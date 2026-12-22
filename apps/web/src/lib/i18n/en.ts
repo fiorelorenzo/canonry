@@ -2344,6 +2344,7 @@ export const en: Messages = {
 		},
 
 		ask: {
+			answerReady: 'The answer is ready.',
 			noCredits: {
 				title: 'The credits for this period are used up',
 				body: (date) =>

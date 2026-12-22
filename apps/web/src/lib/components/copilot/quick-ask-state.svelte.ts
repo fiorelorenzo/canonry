@@ -18,3 +18,48 @@ export const quickAskState = $state({
 	/** Set by the palette's typed question (#531): the pane opens and asks it, and clears it. */
 	pendingQuestion: null as string | null
 });
+
+/** A new conversation: nothing carried over, and its rows group under a new id. */
+export function startConversation(): void {
+	quickAskState.turns = [];
+	quickAskState.conversationId = crypto.randomUUID();
+	quickAskState.detailLevel = 'normal';
+}
+
+/** Whose conversation the state holds, and in which world. Not state: nothing draws it. */
+let scope: { userId: string; universeSlug: string | null } | null = null;
+
+/** The state is one per tab, so it is emptied when the account or the world under it changes:
+ * another world must not be shown this one's answers, nor be sent them as history. A page of
+ * no world, such as the account's, changes nothing. */
+export function scopeConversation(userId: string | null, universeSlug: string | null): void {
+	const changed =
+		scope !== null &&
+		(scope.userId !== userId ||
+			(universeSlug !== null &&
+				scope.universeSlug !== null &&
+				scope.universeSlug !== universeSlug));
+	if (changed) {
+		startConversation();
+		quickAskState.open = false;
+		quickAskState.pendingQuestion = null;
+	}
+	if (userId === null) scope = null;
+	else {
+		const kept = changed ? null : (scope?.universeSlug ?? null);
+		scope = { userId, universeSlug: universeSlug ?? kept };
+	}
+}
+
+/** Conversations the GM deleted here: an answer still on its way is not written back. */
+// eslint-disable-next-line svelte/prefer-svelte-reactivity -- nothing draws it
+const forgotten = new Set<string>();
+
+export function forgetConversation(conversationId: string): void {
+	forgotten.add(conversationId);
+	if (quickAskState.conversationId === conversationId) startConversation();
+}
+
+export function isForgotten(conversationId: string): boolean {
+	return forgotten.has(conversationId);
+}

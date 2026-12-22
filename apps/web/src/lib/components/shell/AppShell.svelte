@@ -37,7 +37,10 @@
 	import type { UniverseMemberRole } from '@canonry/db/schema';
 	import { beforeNavigate } from '$app/navigation';
 	import { page } from '$app/state';
-	import { quickAskState } from '#lib/components/copilot/quick-ask-state.svelte.ts';
+	import {
+		quickAskState,
+		scopeConversation
+	} from '#lib/components/copilot/quick-ask-state.svelte.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { pageSignals } from '#lib/components/loremaster/page-signals.ts';
 	import {
@@ -128,6 +131,10 @@
 	// must not be sent, and paid for, by the next page that has a Loremaster.
 	beforeNavigate(() => {
 		quickAskState.pendingQuestion = null;
+	});
+	// Before anything draws the conversation: it is this account's and this world's only.
+	$effect.pre(() => {
+		scopeConversation(data.user?.id ?? null, data.universeSlug ?? null);
 	});
 
 	// The Ask pages are the conversation already, and the table has its own dock (O3).

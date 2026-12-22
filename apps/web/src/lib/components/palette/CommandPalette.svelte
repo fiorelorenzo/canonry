@@ -115,6 +115,7 @@
 		onAsk,
 		onNavigate,
 		placeholder,
+		autofocus = true,
 		canAsk = true,
 		canCreate = true
 
@@ -140,6 +141,8 @@
 		onNavigate?: () => void;
 		/** Docked only: what the box asks for, when it is not the usual question. */
 		placeholder?: string;
+		/** Docked only: whether the box takes the caret when it appears. */
+		autofocus?: boolean;
 		/** Dialog only: whether this page has a Loremaster to take a question, and whether
 		 * this account may write an entry. */
 		canAsk?: boolean;
@@ -264,7 +267,7 @@
 	});
 
 	$effect(() => {
-		if (docked) inputEl?.focus();
+		if (docked && autofocus) inputEl?.focus();
 	});
 
 	function closePalette() {

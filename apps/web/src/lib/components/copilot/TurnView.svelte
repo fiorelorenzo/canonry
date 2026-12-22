@@ -24,6 +24,7 @@
 		aiEnabled,
 		periodEnd,
 		canDecide,
+		latest,
 		busy,
 		onRetry,
 		onAskRest,
@@ -38,6 +39,8 @@
 		periodEnd: Date | null;
 		/** False for a viewer, who reads a proposal and decides nothing. */
 		canDecide: boolean;
+		/** The conversation's last turn, the only one that can be gone on from. */
+		latest: boolean;
 		/** A turn is in flight, so nothing else can be asked. */
 		busy: boolean;
 		onRetry: (turnId: string) => void;
@@ -99,11 +102,15 @@
 			<p class="text-body text-ink-2">
 				{turn.answer.length > 0 ? t.interruptedBody : t.failedBody}
 			</p>
-			<div>
-				<Button type="button" size="sm" disabled={busy} onclick={() => onRetry(turn.id)}>
-					<RotateCcwIcon aria-hidden="true" />{t.retry}
-				</Button>
-			</div>
+			<!-- Not where it already proposed something: asking again would drop the cards and
+			     draft, and charge, a second time. -->
+			{#if turn.proposals.length === 0}
+				<div>
+					<Button type="button" size="sm" disabled={busy} onclick={() => onRetry(turn.id)}>
+						<RotateCcwIcon aria-hidden="true" />{t.retry}
+					</Button>
+				</div>
+			{/if}
 		</div>
 	{/if}
 
@@ -117,7 +124,7 @@
 			{#if turn.loss.lostProposals > 0}
 				<p>{t.truncated.proposalsLost(turn.loss.lostProposals)}</p>
 			{/if}
-			{#if turn.loss.truncated}
+			{#if turn.loss.truncated && latest}
 				<Button
 					type="button"
 					variant="secondary"

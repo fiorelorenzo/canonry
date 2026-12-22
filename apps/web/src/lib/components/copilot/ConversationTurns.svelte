@@ -42,7 +42,17 @@
 
 	const t = $derived(messages(locale).universe.ask);
 	const busy = $derived(turns.some((turn) => turn.asking));
+	const face = $derived(messages(locale).loremaster);
+	/** What a screen reader hears of a question: that it is being read, and that its answer is
+	 * there. A kept turn says nothing, and a failure announces itself. */
+	const announcement = $derived.by(() => {
+		const last = turns.at(-1);
+		if (!last || last.record || last.failure) return '';
+		return last.asking ? face.reading : t.answerReady;
+	});
 </script>
+
+<p class="sr-only" role="status">{announcement}</p>
 
 <div class="grid gap-7">
 	{#if !aiEnabled}
@@ -84,6 +94,7 @@
 				{aiEnabled}
 				{periodEnd}
 				{canDecide}
+				latest={turn === turns.at(-1)}
 				{busy}
 				{onRetry}
 				{onAskRest}

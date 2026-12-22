@@ -18,8 +18,7 @@ const NOT_YET_MOVED = new Set([
 	'routes/settings/account/+page.svelte',
 	'routes/settings/billing/+page.svelte',
 	'routes/w/[universe]/import/+page.svelte',
-	'routes/w/[universe]/players/+page.svelte',
-	'routes/w/[universe]/settings/+page.svelte'
+	'routes/w/[universe]/players/+page.svelte'
 ]);
 
 /** A filled button with a border is a control, not a box. */

@@ -2399,6 +2399,7 @@ export const it: Messages = {
 		},
 
 		ask: {
+			answerReady: 'La risposta è pronta.',
 			noCredits: {
 				title: 'I crediti di questo periodo sono finiti',
 				body: (date) =>

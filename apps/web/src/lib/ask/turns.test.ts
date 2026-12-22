@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildHistory, keptSource, liveSource, turnFromKept } from './turns.ts';
+import { buildHistory, keptSource, liveSource, turnFromKept, withOutcome } from './turns.ts';
 
 const row = {
 	id: 'k1',
@@ -63,6 +63,26 @@ describe('what the next question is told of the conversation', () => {
 			'q3',
 			'a3',
 			'q4'
+		]);
+	});
+});
+
+describe('a card decided under its answer', () => {
+	const cards = [
+		{ id: 'p1', outcome: 'pending' },
+		{ id: 'p2', outcome: 'pending' }
+	];
+
+	it('stays decided when another card arrives, and undecided again after an undo', () => {
+		const accepted = withOutcome(cards, 'accept', 'p1');
+		expect(accepted.map((card) => card.outcome)).toEqual(['accepted', 'pending']);
+		expect(withOutcome(accepted, 'reject', 'p2').map((card) => card.outcome)).toEqual([
+			'accepted',
+			'rejected'
+		]);
+		expect(withOutcome(accepted, 'undo', 'p1').map((card) => card.outcome)).toEqual([
+			'pending',
+			'pending'
 		]);
 	});
 });

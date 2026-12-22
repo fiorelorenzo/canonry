@@ -10,8 +10,11 @@
 	import { page } from '$app/state';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import TrashIcon from '@lucide/svelte/icons/trash-2';
-	import { startConversation } from '#lib/components/copilot/conversation.ts';
-	import { quickAskState } from '#lib/components/copilot/quick-ask-state.svelte.ts';
+	import {
+		forgetConversation,
+		quickAskState,
+		startConversation
+	} from '#lib/components/copilot/quick-ask-state.svelte.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import type { AskConversationView } from '#lib/ask/history.ts';
@@ -155,11 +158,8 @@
 							class="grid gap-2 px-2.5 pb-2.5"
 							use:enhance={() => {
 								return async ({ result, update }) => {
-									if (
-										result.type === 'redirect' &&
-										quickAskState.conversationId === conversation.conversationId
-									) {
-										startConversation();
+									if (result.type === 'redirect') {
+										forgetConversation(conversation.conversationId);
 									}
 									await update();
 								};

@@ -6,7 +6,7 @@ import { page } from '$app/state';
 import { keepAnswer, streamAsk, type AskContext } from '#lib/ask/stream.ts';
 import { buildHistory, newTurn, type Turn } from '#lib/ask/turns.ts';
 import { refreshLoremaster } from '#lib/components/loremaster/signals.svelte.ts';
-import { quickAskState } from './quick-ask-state.svelte.ts';
+import { isForgotten, quickAskState } from './quick-ask-state.svelte.ts';
 
 export interface Asker {
 	universeSlug: string;
@@ -15,13 +15,6 @@ export interface Asker {
 	/** Shown when the request never reached the stream. */
 	failedMessage: string;
 	keepFailedMessage: string;
-}
-
-/** A new conversation: nothing carried over, and its rows group under a new id. */
-export function startConversation(): void {
-	quickAskState.turns = [];
-	quickAskState.conversationId = crypto.randomUUID();
-	quickAskState.detailLevel = 'normal';
 }
 
 /** Takes up a conversation read back from the record, to go on with it. */
@@ -40,15 +33,10 @@ export async function ask(question: string, asker: Asker): Promise<void> {
 	// One turn in flight at a time: a second would race the first's own fields.
 	if (q.length === 0 || isAsking()) return;
 	const history = buildHistory(quickAskState.turns);
-	const id = crypto.randomUUID();
-	quickAskState.turns.push(newTurn(id, q, quickAskState.detailLevel));
-	// Read back through the state each time: the pushed object is proxied, and a turn gone
-	// with its conversation must not be written to.
-	const live = () => quickAskState.turns.find((turn) => turn.id === id);
-	const update = (change: (turn: Turn) => void) => {
-		const turn = live();
-		if (turn) change(turn);
-	};
+	quickAskState.turns.push(newTurn(crypto.randomUUID(), q, quickAskState.detailLevel));
+	// The pushed object is proxied, so it is read back once. The answer is written to it, and
+	// kept, even if the GM leaves the conversation before it ends: it was asked and paid for.
+	const turn = quickAskState.turns.at(-1)!;
 	const conversationId = quickAskState.conversationId;
 	try {
 		await streamAsk(
@@ -60,36 +48,31 @@ export async function ask(question: string, asker: Asker): Promise<void> {
 				context: asker.context
 			},
 			{
-				onSources: (sources) =>
-					update((turn) => {
-						turn.sources = sources;
-						turn.sourcesSeen = true;
-					}),
-				onToken: (delta) => update((turn) => (turn.answer += delta)),
-				onProposal: (proposal) =>
-					update((turn) => (turn.proposals = [...turn.proposals, proposal])),
+				onSources: (sources) => {
+					turn.sources = sources;
+					turn.sourcesSeen = true;
+				},
+				onToken: (delta) => (turn.answer += delta),
+				onProposal: (proposal) => (turn.proposals = [...turn.proposals, proposal]),
 				onProposalFailure: (failure) =>
-					update((turn) => (turn.proposalFailures = [...turn.proposalFailures, failure])),
-				onDone: (done) =>
-					update((turn) => {
-						turn.generated = done.generated;
-						turn.loss = done.loss;
-						turn.lossId = done.turnId;
-					}),
-				onError: (message, reason) => update((turn) => (turn.failure = { reason, message }))
+					(turn.proposalFailures = [...turn.proposalFailures, failure]),
+				onDone: (done) => {
+					turn.generated = done.generated;
+					turn.loss = done.loss;
+					turn.lossId = done.turnId;
+				},
+				onError: (message, reason) => (turn.failure = { reason, message })
 			}
 		);
 	} catch {
-		update((turn) => (turn.failure = { reason: 'failed', message: asker.failedMessage }));
+		turn.failure = { reason: 'failed', message: asker.failedMessage };
 	} finally {
-		update((turn) => (turn.asking = false));
+		turn.asking = false;
 	}
-	const settled = live();
-	if (!settled) return;
 	// A turn that drafted a proposal changed what waits, and no page load says so.
-	if (settled.proposals.length > 0) void refreshLoremaster(asker.universeSlug);
+	if (turn.proposals.length > 0) void refreshLoremaster(asker.universeSlug);
 	// Fire and forget (#437): a slow or failed write holds nothing up.
-	void keep(settled, conversationId, asker);
+	if (!isForgotten(conversationId)) void keep(turn, conversationId, asker);
 }
 
 /** Asks a turn that failed again, in its place. */

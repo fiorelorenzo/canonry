@@ -13,6 +13,7 @@
 	import {
 		ask,
 		continueConversation,
+		isAsking,
 		retry,
 		type Asker
 	} from '#lib/components/copilot/conversation.ts';
@@ -91,6 +92,12 @@
 	}
 
 	function send(next: string) {
+		// One at a time, and before the conversation on screen is taken up: what was typed
+		// stays in the box, and the answer on its way stays where it is.
+		if (isAsking()) {
+			question = next;
+			return;
+		}
 		question = '';
 		takeUp();
 		void ask(next, asker);
@@ -186,6 +193,7 @@
 					{locale}
 					{aiEnabled}
 					{askCredits}
+					autofocus={false}
 					bind:question
 					onAsk={send}
 				/>

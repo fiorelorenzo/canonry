@@ -2518,6 +2518,7 @@ export interface Messages {
 		 * since a shared i18n file never deletes a key a concurrent edit might still be
 		 * touching (said again in the PR body). */
 		ask: {
+			answerReady: string;
 			/** The period's credits are used up: its own state, with a way forward. */
 			noCredits: {
 				title: string;
