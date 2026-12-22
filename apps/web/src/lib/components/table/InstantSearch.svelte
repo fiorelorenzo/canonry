@@ -1,21 +1,32 @@
 <script lang="ts">
 	/**
-	 * Issue #75: "who is this" while a player waits. Every keystroke fetches
-	 * `/table/search`, which answers from the instant lane (indexed name/alias query) and
-	 * only reaches for the fast lane (Qdrant) when the exact match misses - the response
-	 * says which lane answered and how long it took, rendered here rather than hidden,
-	 * because #75's acceptance is a number to quote, not a claim.
+	 * "Who is this" while a player waits (#75). Every keystroke asks the instant lane, an
+	 * indexed name and alias query, and shows its answer at once. Only when that finds nothing
+	 * does a second request search by meaning, which calls an embedding model: it says so
+	 * while it runs and nothing else on the page waits for it. Which lane answered, and how
+	 * long it took, is written under the field.
 	 */
-	import { aliasLabel } from '#lib/aliasLabel.ts';
 	import { resolve } from '$app/paths';
+	import SearchIcon from '@lucide/svelte/icons/search';
+	import { aliasLabel } from '#lib/aliasLabel.ts';
+	import LoremasterFace from '#lib/components/loremaster/LoremasterFace.svelte';
 	import { Input } from '#lib/components/ui/input/index.ts';
-	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { KindSymbol } from '#lib/components/ui/kind-symbol/index.ts';
 	import type { EntitySearchHit } from '@canonry/db';
 	import { getKindCatalogue } from '#lib/kinds-context.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import type { SearchHit } from './types';
 
-	let { universeSlug, locale }: { universeSlug: string; locale: Locale } = $props();
+	let {
+		universeSlug,
+		locale,
+		aiOff
+	}: {
+		universeSlug: string;
+		locale: Locale;
+		/** Generation is off: the search still runs, without the Loremaster's face on it. */
+		aiOff: boolean;
+	} = $props();
 
 	const t = $derived(messages(locale).table.instantSearch);
 	const kinds = getKindCatalogue();
@@ -27,41 +38,51 @@
 	let elapsedMs = $state<number | null>(null);
 	let fastLaneNote = $state<string | null>(null);
 	let loading = $state(false);
+	let byMeaning = $state(false);
 	let requestSeq = 0;
+
+	interface SearchResponse {
+		lane: 'instant' | 'fast';
+		hits: EntitySearchHit[] | SearchHit[];
+		elapsedMs: number;
+		unavailableReason?: string;
+	}
+
+	async function ask(q: string, which: 'instant' | 'fast'): Promise<SearchResponse | null> {
+		const response = await fetch(
+			`/w/${universeSlug}/table/search?q=${encodeURIComponent(q)}&lane=${which}`
+		);
+		return response.ok ? ((await response.json()) as SearchResponse) : null;
+	}
+
+	function show(body: SearchResponse) {
+		lane = body.lane;
+		hits = body.hits;
+		elapsedMs = body.elapsedMs;
+		fastLaneNote = body.unavailableReason ?? null;
+	}
 
 	async function runSearch(q: string) {
 		const seq = ++requestSeq;
+		byMeaning = false;
 		if (q.trim().length === 0) {
 			hits = [];
 			lane = null;
-			elapsedMs = null;
-			fastLaneNote = null;
+			loading = false;
 			return;
 		}
 		loading = true;
-		const start = performance.now();
-		const response = await fetch(`/w/${universeSlug}/table/search?q=${encodeURIComponent(q)}`);
-		const clientElapsedMs = Math.round((performance.now() - start) * 100) / 100;
+		const instant = await ask(q, 'instant');
 		if (seq !== requestSeq) return; // a later keystroke's response already landed
 		loading = false;
-		if (!response.ok) return;
-		const body = (await response.json()) as {
-			lane: 'instant' | 'fast';
-			hits: EntitySearchHit[];
-			elapsedMs?: number;
-			instantElapsedMs?: number;
-			fastElapsedMs?: number;
-			unavailableReason?: string;
-		};
-		lane = body.lane;
-		hits = body.hits ?? [];
-
-		elapsedMs =
-			body.lane === 'instant'
-				? (body.elapsedMs ?? clientElapsedMs)
-				: (body.fastElapsedMs ?? clientElapsedMs);
-
-		fastLaneNote = body.unavailableReason ?? null;
+		if (!instant) return;
+		show(instant);
+		if (instant.hits.length > 0) return;
+		byMeaning = true;
+		const fast = await ask(q, 'fast');
+		if (seq !== requestSeq) return;
+		byMeaning = false;
+		if (fast) show(fast);
 	}
 
 	let debounceHandle: ReturnType<typeof setTimeout> | undefined;
@@ -71,67 +92,90 @@
 	}
 </script>
 
-<div class="flex flex-col gap-2">
-	<label for="table-instant-search" class="font-mono text-meta tracking-wide text-muted uppercase">
-		{t.whoIsThis}
-	</label>
-	<Input
-		id="table-instant-search"
-		type="text"
-		bind:value={query}
-		oninput={onInput}
-		placeholder={t.placeholder}
-		class="bg-panel-2"
-		autocomplete="off"
-	/>
+<div class="flex flex-col gap-2" role="search">
+	<label for="table-instant-search" class="sr-only">{t.whoIsThis}</label>
+	<div class="relative">
+		<SearchIcon
+			aria-hidden="true"
+			class="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-muted"
+		/>
+		<Input
+			id="table-instant-search"
+			type="search"
+			bind:value={query}
+			oninput={onInput}
+			placeholder={t.placeholder}
+			class="h-14 scroll-mt-4 pl-11 text-title"
+			autocomplete="off"
+		/>
+	</div>
 
 	{#if query.trim().length > 0}
-		<div class="flex items-center gap-2 text-meta text-muted">
-			{#if loading}
-				<span>{t.searching}</span>
-			{:else if lane}
-				<Badge>
-					{t.laneStatus(lane === 'instant' ? t.instantLane : t.fastLane, elapsedMs ?? 0)}
-				</Badge>
+		<div class="flex flex-col gap-2">
+			<!-- Only the status is announced, never the results with their excerpts. -->
+			<div aria-live="polite" class="flex flex-col gap-2 empty:hidden">
+				{#if loading}
+					<p class="text-meta text-muted">{t.searching}</p>
+				{:else if byMeaning}
+					{#if aiOff}
+						<p class="text-meta text-muted">{t.searchingByMeaning}</p>
+					{:else}
+						<LoremasterFace face="reading" sentence={t.searchingByMeaning} size={36} />
+					{/if}
+				{:else if lane}
+					<p class="text-meta text-muted">
+						{t.laneStatus(lane === 'instant' ? t.byName : t.byMeaning, elapsedMs ?? 0)}
+						{#if hits.length > 0}
+							<span class="sr-only">{t.found(hits.length)}</span>
+						{/if}
+					</p>
+					{#if hits.length === 0}
+						<p class="text-body text-muted">{fastLaneNote ?? t.noMatch(query)}</p>
+					{/if}
+				{/if}
+			</div>
+
+			{#if hits.length > 0}
+				<ul class="flex flex-col divide-y divide-line rounded-lg border-[1.5px] border-line-2">
+					{#each hits as hit ('id' in hit ? hit.id : hit.url)}
+						<li
+							class="flex items-start gap-3 bg-panel px-3 py-2 first:rounded-t-lg last:rounded-b-lg"
+						>
+							{#if 'id' in hit}
+								<KindSymbol kind={kinds().root(hit.type)} size="sm" class="mt-2.5" />
+								<div class="min-w-0 flex-1">
+									<a
+										href={resolve(`w/${universeSlug}/e/${hit.slug}`)}
+										class="inline-flex min-h-11 items-center font-serif text-title font-semibold text-ink underline-offset-4 hover:underline"
+									>
+										{hit.name}
+									</a>
+									<span class="ml-1.5 text-meta text-muted">
+										{kinds().label(hit.type, kindWord)}
+										{#if hit.matchedAlias}
+											&middot; {t.aka(
+												aliasLabel({
+													text: hit.matchedAlias,
+													language: hit.matchedAliasLanguage
+												})
+											)}
+										{/if}
+									</span>
+									{#if hit.excerpt}
+										<p class="text-body text-ink-2">{hit.excerpt}</p>
+									{/if}
+								</div>
+							{:else}
+								<div class="min-w-0 flex-1 py-2">
+									<span class="font-semibold text-ink">{hit.title}</span>
+									<span class="ml-1.5 text-meta text-muted">{hit.breadcrumb}</span>
+									<p class="text-body text-ink-2">{hit.excerpt}</p>
+								</div>
+							{/if}
+						</li>
+					{/each}
+				</ul>
 			{/if}
 		</div>
-
-		{#if !loading && hits.length === 0}
-			<p class="text-body text-muted">
-				{fastLaneNote ?? t.noMatch(query)}
-			</p>
-		{:else}
-			<ul class="flex flex-col gap-1.5">
-				{#each hits as hit ('id' in hit ? hit.id : hit.url)}
-					{#if 'id' in hit}
-						<li class="rounded-md border border-line bg-panel p-2.5 text-body">
-							<a
-								href={resolve(`w/${universeSlug}/e/${hit.slug}`)}
-								class="font-semibold text-ink hover:underline"
-							>
-								{hit.name}
-							</a>
-							<span class="ml-1.5 text-meta text-muted">{kinds().label(hit.type, kindWord)}</span>
-							{#if hit.matchedAlias}
-								<span class="ml-1.5 text-meta text-muted">
-									{t.aka(
-										aliasLabel({ text: hit.matchedAlias, language: hit.matchedAliasLanguage })
-									)}
-								</span>
-							{/if}
-							{#if hit.excerpt}
-								<p class="mt-1 text-meta text-ink-2">{hit.excerpt}</p>
-							{/if}
-						</li>
-					{:else}
-						<li class="rounded-md border border-line bg-panel p-2.5 text-body">
-							<span class="font-semibold text-ink">{hit.title}</span>
-							<span class="ml-1.5 text-meta text-muted">{hit.breadcrumb}</span>
-							<p class="mt-1 text-meta text-ink-2">{hit.excerpt}</p>
-						</li>
-					{/if}
-				{/each}
-			</ul>
-		{/if}
 	{/if}
 </div>

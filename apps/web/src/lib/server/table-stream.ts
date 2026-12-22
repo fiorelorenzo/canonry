@@ -34,9 +34,15 @@ export interface TableStreamEvent {
 const BACKLOG_LIMIT = 300;
 
 class TableEventBus {
-	private nextId = 1;
+	/** From the clock, so ids keep rising across a restart: a page tells news from history
+	 * by comparing them, and a reconnect replays what came after the last one it saw. */
+	private nextId = Date.now();
 	private readonly backlog: TableStreamEvent[] = [];
 	private readonly listeners = new Set<(event: TableStreamEvent) => void>();
+
+	get lastId(): number {
+		return this.nextId - 1;
+	}
 
 	publish(type: TableStreamEventType, data: unknown): TableStreamEvent {
 		const event: TableStreamEvent = {
@@ -53,7 +59,7 @@ class TableEventBus {
 	}
 
 	/** Strictly after `sinceId` - `0` (the default for a fresh connection) returns the whole
-	 * buffered backlog, since id numbering starts at 1. */
+	 * buffered backlog, since every id is above it. */
 	backlogSince(sinceId: number): TableStreamEvent[] {
 		return this.backlog.filter((event) => event.id > sinceId);
 	}
@@ -84,6 +90,12 @@ export function publishTableEvent(
 	data: unknown
 ): TableStreamEvent {
 	return busFor(universeId).publish(type, data);
+}
+
+/** The id of the latest event, `0` before the first. A page load reflects everything up to
+ * here, so what the backlog replays at or below it is history, not news. */
+export function lastTableEventId(universeId: string): number {
+	return buses.get(universeId)?.lastId ?? 0;
 }
 
 export interface TableStreamSubscription {

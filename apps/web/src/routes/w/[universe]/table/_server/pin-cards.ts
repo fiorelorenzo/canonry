@@ -1,8 +1,8 @@
 /**
  * #477: the one place that turns `pinnedNeighbors`'s `PinnedNeighbor[]` (nested `entity`,
  * no warm status - that query has no idea what a "brief" artifact is) into the
- * `PinCard[]` shape `PinnedCards.svelte` and `TableDeck.svelte` actually read (flat
- * `entityId`/`name`/`type`/`slug`, plus `warm` and `hasPendingProposal`). `+layout.server.ts`
+ * `PinCard[]` shape `WhoIsHere.svelte` reads (flat
+ * `entityId`/`name`/`type`/`slug`, plus `warm`, `knows`, `revealed` and `pending`). `+layout.server.ts`
  * had this right for the initial page load; `context/+server.ts`'s declare route built its
  * own `pinned` mapping by hand and never added the `warm` field, so a pin declared over that
  * route - and the identical object it broadcasts over SSE as the `context` event's `pinned` -
@@ -16,7 +16,18 @@
  * that has never generated anything to show. `+layout.server.ts` reuses it for the declared
  * place's own brief, so the place panel and every pin row agree on one vocabulary.
  */
-import { latestArtifact, type Db, type PinnedNeighbor, type WarmArtifactRow } from '@canonry/db';
+import {
+	and,
+	entityRevealedExists,
+	eq,
+	inArray,
+	latestArtifact,
+	type Db,
+	type PinnedNeighbor,
+	type WarmArtifactRow
+} from '@canonry/db';
+import { authoredOrigin, entity } from '@canonry/db/schema';
+import { knowledgeFor, type KnowledgeOptions } from './pin-knowledge.ts';
 import type { BriefStatus, PinCard } from '#lib/components/table/types.ts';
 
 /** `warm_artifact.payload` is opaque jsonb (@canonry/db never interprets it) - `'text' in
@@ -42,34 +53,67 @@ export function briefStatusFrom(artifact: WarmArtifactRow | null): BriefStatus {
 	return { status: 'ready', text: briefTextOf(artifact.payload), stale: artifact.stale };
 }
 
+/** Which of `entityIds` the players already know. An entry turned GM-only since is out of
+ * their wiki, whatever was revealed before. */
+export async function revealedAmong(db: Db, entityIds: readonly string[]): Promise<Set<string>> {
+	if (entityIds.length === 0) return new Set();
+	const rows = await db
+		.select({ id: entity.id })
+		.from(entity)
+		.where(
+			and(
+				inArray(entity.id, [...entityIds]),
+				eq(entity.visibility, 'revealable'),
+				entityRevealedExists(entity.id)
+			)
+		);
+	return new Set(rows.map((row) => row.id));
+}
+
+/** Who a pin's undecided proposals are waiting from. A rule's flag is not a proposal to
+ * decide here, so it does not count. */
+async function pendingByEntity(
+	db: Db,
+	universeId: string,
+	entityIds: string[]
+): Promise<Map<string, 'loremaster' | 'gm'>> {
+	const waiting = new Map<string, 'loremaster' | 'gm'>();
+	if (entityIds.length === 0) return waiting;
+	const rows = await db.query.proposal.findMany({
+		where: (proposal, { and, eq, inArray, ne }) =>
+			and(
+				eq(proposal.universeId, universeId),
+				eq(proposal.outcome, 'pending'),
+				ne(proposal.trigger, 'rules'),
+				inArray(proposal.targetEntityId, entityIds)
+			),
+		columns: { targetEntityId: true, origin: true, modelId: true }
+	});
+	for (const row of rows) {
+		if (row.targetEntityId === null) continue;
+		const gm = authoredOrigin(row.origin, row.modelId) === 'gm';
+		if (!gm) waiting.set(row.targetEntityId, 'loremaster');
+		else if (!waiting.has(row.targetEntityId)) waiting.set(row.targetEntityId, 'gm');
+	}
+	return waiting;
+}
+
 /** One warm-status lookup per pin, all indexed on (universe_id, kind, subject_entity_id) -
  * still well inside the instant lane even at a dozen pins, and each is a read of whatever
- * #77's triggers have already computed, never a generation of its own. The pending-proposal
- * check is one indexed query (`proposal_universe_outcome_idx`) over every pin at once rather
- * than one round trip per pin. */
+ * #77's triggers have already computed, never a generation of its own. What is known, what
+ * is revealed and what is waiting are one query each over every pin at once. */
 export async function pinCardsFor(
 	db: Db,
 	universeId: string,
-	pins: PinnedNeighbor[]
+	pins: PinnedNeighbor[],
+	options: KnowledgeOptions = {}
 ): Promise<PinCard[]> {
-	const pendingRows =
-		pins.length === 0
-			? []
-			: await db.query.proposal.findMany({
-					where: (proposal, { and, eq, inArray }) =>
-						and(
-							eq(proposal.universeId, universeId),
-							eq(proposal.outcome, 'pending'),
-							inArray(
-								proposal.targetEntityId,
-								pins.map((pin) => pin.entity.id)
-							)
-						),
-					columns: { targetEntityId: true }
-				});
-	const pendingTargetIds = new Set(
-		pendingRows.map((row) => row.targetEntityId).filter((id): id is string => id !== null)
-	);
+	const ids = pins.map((pin) => pin.entity.id);
+	const [waiting, known, revealed] = await Promise.all([
+		pendingByEntity(db, universeId, ids),
+		knowledgeFor(db, universeId, ids, options),
+		revealedAmong(db, ids)
+	]);
 
 	return Promise.all(
 		pins.map(async (pin) => {
@@ -94,7 +138,9 @@ export async function pinCardsFor(
 						}
 					: null,
 				warm: briefStatusFrom(artifact),
-				hasPendingProposal: pendingTargetIds.has(pin.entity.id)
+				knows: known.get(pin.entity.id) ?? [],
+				revealed: revealed.has(pin.entity.id),
+				pending: waiting.get(pin.entity.id) ?? null
 			};
 		})
 	);

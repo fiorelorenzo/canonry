@@ -50,6 +50,7 @@
 		filters,
 		titleAdornment,
 		headingLevel = 1,
+		sticky = true,
 		height = $bindable(0)
 	}: {
 		width: PageWidth;
@@ -60,6 +61,9 @@
 		filters?: Snippet;
 		titleAdornment?: Snippet;
 		headingLevel?: 1 | 2 | 3 | 4 | 5 | 6;
+		/** `false` lets the band scroll away with the page: the table, where the height of
+		 * a phone belongs to what is being played. */
+		sticky?: boolean;
 		/** #789: the band's own rendered height, measured. `Page` republishes it as a
 		 * CSS variable on the body wrapper so an element inside the body can stick
 		 * against `main`'s scrollport exactly at the band's lower edge (the entries
@@ -103,7 +107,10 @@
 <header
 	data-page-band
 	bind:offsetHeight={height}
-	class="sticky top-0 z-10 -mx-4 mb-6 border-b border-line bg-paper px-4 pt-4 pb-6 md:-mx-8 md:mb-8 md:px-8 md:pt-8 md:pb-8"
+	class={[
+		'-mx-4 mb-6 border-b border-line bg-paper px-4 pt-4 pb-6 md:-mx-8 md:mb-8 md:px-8 md:pt-8 md:pb-8',
+		sticky && 'sticky top-0 z-10'
+	]}
 >
 	<div class={PAGE_WIDTH_CLASS[width]}>{@render content()}</div>
 </header>
