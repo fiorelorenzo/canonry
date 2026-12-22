@@ -43,8 +43,10 @@
 	);
 </script>
 
+<!-- Focusable so the mark on its sentence can bring the reader here (LOR-1276). -->
 <section
-	class="@container rounded-lg border border-line p-4"
+	tabindex="-1"
+	class="@container scroll-mt-40 rounded-lg border border-line p-4 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 	data-flag-id={flag.id}
 	data-flag-source={flag.source}
 >

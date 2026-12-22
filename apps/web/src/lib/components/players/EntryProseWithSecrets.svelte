@@ -33,6 +33,14 @@
 		type MarkedProposalRef
 	} from '#lib/components/ai/entryMarking.ts';
 	import MentionPreview from '#lib/components/entry/MentionPreview.svelte';
+	import {
+		drawMarks,
+		flaggedSentences,
+		insertMarks,
+		type FlagOnSentence
+	} from '#lib/components/audit/flag-marks.ts';
+	import type { FlagView } from '#lib/components/audit/flag-view.js';
+	import { queueHref } from '#lib/components/proposals/queue.js';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 
 	let {
@@ -46,7 +54,10 @@
 		markedSentences = new Map<string, MarkedProposalRef>(),
 		view = $bindable<'gm' | 'player'>('gm'),
 		showViewControl = true,
-		writing = false
+		writing = false,
+		flags = [],
+		entrySlug = '',
+		onFlag
 	}: {
 		body: string;
 		universeSlug: string;
@@ -82,6 +93,13 @@
 		showViewControl?: boolean;
 		/** This is the editor's preview: a name no entry goes by stays plain (`'draft'`). */
 		writing?: boolean;
+		/** LOR-1276: the open flags beside the entry `entrySlug`, whose sentences the GM view
+		 * marks. A player view never draws them. */
+		flags?: FlagView[];
+		entrySlug?: string;
+		/** A mark was followed: true when the flag's card is on this page and was shown, false to
+		 * let the link go to `Da decidere`. */
+		onFlag?: (id: string) => boolean;
 	} = $props();
 
 	const gmSurface = $derived(writing ? 'draft' : 'gm');
@@ -108,6 +126,22 @@
 		gmnote: t.secrets.gmNoteBlock
 	});
 
+	const marks = $derived(flaggedSentences(body, entrySlug, flags));
+
+	const escapeAttr = (value: string) =>
+		value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+
+	/** One link per flag after its sentence, to the card with both sentences. Its icon is the two
+	 * side by side, in ink: a rule's, never the Loremaster's amber (RD3). */
+	function flagLink(flag: FlagOnSentence, n: number, total: number): string {
+		const words = t.audit.mark;
+		const said =
+			flag.against.kind === 'entry' ? words.entry(flag.against.name) : words[flag.against.kind];
+		const label = escapeAttr(total > 1 ? words.numbered(said, n, total) : said);
+		const href = escapeAttr(queueHref(universeSlug, { item: flag.id }));
+		return `<a href="${href}" class="flag-mark ml-0.5 inline-flex size-6 items-center justify-center rounded-sm align-text-bottom text-ink-2 hover:bg-panel hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none" data-flag="${escapeAttr(flag.id)}" aria-label="${label}" title="${label}"><svg aria-hidden="true" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 3v18"/></svg></a>`;
+	}
+
 	// The GM view only, never the player preview: highlighting is Facts-panel span
 	// highlighting (B4), which has no meaning once a span's own secret block has been
 	// stripped for players. `highlightSpan` is an offset into the *original* `body`, so it
@@ -121,14 +155,18 @@
 	let gmHtml = $derived(
 		splitSecretBlocks(body)
 			.map((segment) => {
+				const { text, shift } = insertMarks(segment.text, marks, segment.start);
 				const local =
 					highlightSpan && highlightSpan.start >= segment.start && highlightSpan.end <= segment.end
-						? { start: highlightSpan.start - segment.start, end: highlightSpan.end - segment.start }
+						? {
+								start: shift(highlightSpan.start - segment.start),
+								end: shift(highlightSpan.end - segment.start)
+							}
 						: null;
 
 				let html: string;
 				if (!local && segment.kind === 'body' && markedSentences.size > 0) {
-					html = splitBodyIntoBlocks(segment.text)
+					html = splitBodyIntoBlocks(text)
 						.map((block) => {
 							const rendered = renderMarkdown(
 								block.raw,
@@ -148,7 +186,7 @@
 				} else {
 					html = local
 						? renderMarkdownWithHighlight(
-								segment.text,
+								text,
 								universeSlug,
 								mentionTargets,
 								local,
@@ -156,14 +194,7 @@
 								language,
 								locale
 							)
-						: renderMarkdown(
-								segment.text,
-								universeSlug,
-								mentionTargets,
-								gmSurface,
-								language,
-								locale
-							);
+						: renderMarkdown(text, universeSlug, mentionTargets, gmSurface, language, locale);
 				}
 
 				if (segment.kind === 'body') return html;
@@ -171,6 +202,7 @@
 			})
 			.join('\n')
 	);
+	let shownGmHtml = $derived(marks.length > 0 ? drawMarks(gmHtml, marks, flagLink) : gmHtml);
 
 	// The public surface, deliberately: this preview's whole point is showing exactly what
 	// the real `/p/**` render produces (this file's own header comment), which means the
@@ -196,6 +228,19 @@
 	// checking the preview sees the same excerpt, and the same withheld `gm_only` entry, a
 	// player would. Anything less and the toggle would stop being a preview of the real thing.
 	let container = $state<HTMLElement | null>(null);
+
+	// The marks are part of the rendered HTML, so their clicks are caught on the box around it.
+	$effect(() => {
+		const box = container;
+		if (!box) return;
+		const follow = (event: MouseEvent) => {
+			const link = (event.target as Element).closest<HTMLElement>('a.flag-mark');
+			if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+			if (onFlag?.(link.dataset.flag!)) event.preventDefault();
+		};
+		box.addEventListener('click', follow);
+		return () => box.removeEventListener('click', follow);
+	});
 </script>
 
 {#if showViewControl}
@@ -227,7 +272,7 @@
 	     content, so nothing user-authored reaches the DOM as markup. The directive has to be
 	     the comment's last line to apply, which is why this is not one multi-line comment. -->
 	<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-	{@html playerPreview ? playerHtml : gmHtml}
+	{@html playerPreview ? playerHtml : shownGmHtml}
 	<MentionPreview {container} {universeSlug} surface={playerPreview ? 'public' : 'gm'} {locale} />
 </div>
 

@@ -79,7 +79,7 @@
 	 * the only way to be sure it cannot is for it to be the page's component.
 	 */
 	import { onDestroy, onMount } from 'svelte';
-	import { decorateMarkdown } from './decorate';
+	import { decorateMarkdown, underlineMarkdown } from './decorate';
 	import type { Paused } from '#lib/pause.ts';
 	import {
 		buildNameIndex,
@@ -122,7 +122,8 @@
 		preview,
 		inPlace = false,
 		selfSlug = null,
-		onpause
+		onpause,
+		underline
 	}: {
 		value: string;
 		targets: MentionTarget[];
@@ -140,6 +141,10 @@
 		selfSlug?: string | null;
 		/** LOR-1317: told what the GM paused on, and `null` when typing resumes. */
 		onpause?: (paused: Paused | null) => void;
+		/** LOR-1276: the ranges of the text to draw on a dotted line, asked again as it changes,
+		 * so a sentence loses its mark the moment it says something else. Only a line: the way to
+		 * the two sentences is in the reading view. */
+		underline?: (text: string) => readonly { start: number; end: number }[];
 	} = $props();
 	let t = $derived(messages(locale));
 	// A plain string because that is what `Segmented` binds: it is a group of native
@@ -185,6 +190,8 @@
 	const names = $derived(buildNameIndex(targets));
 	const marks = $derived(nameMarks(value, names));
 	let decorated = $derived(decorateMarkdown(value, targets, marks));
+	let underlined = $derived(underlineMarkdown(value, underline?.(value) ?? []));
+	let underlineEl: HTMLDivElement | undefined = $state();
 	const hasMark = (kind: 'unknown' | 'ambiguous') => marks.some((mark) => mark.kind === kind);
 
 	// LOR-1254 (B400): whether a finished name is linked as it is typed. The GM's own text is
@@ -420,6 +427,7 @@
 		if (backdropEl && textareaEl) {
 			backdropEl.scrollTop = textareaEl.scrollTop;
 			backdropEl.scrollLeft = textareaEl.scrollLeft;
+			if (underlineEl) underlineEl.scrollTop = textareaEl.scrollTop;
 		}
 	}
 
@@ -502,6 +510,20 @@
 			showPreview && 'hidden'
 		]}
 	>
+		{#if underlined}
+			<!-- The same text in the same box, seen only for the lines under it. -->
+			<div
+				bind:this={underlineEl}
+				class={[
+					editorBoxClasses,
+					'pointer-events-none absolute inset-0 overflow-hidden text-transparent select-none'
+				]}
+				aria-hidden="true"
+			>
+				<!-- eslint-disable-next-line svelte/no-at-html-tags -- decorate.ts escapes raw text -->
+				{@html underlined}
+			</div>
+		{/if}
 		<div
 			bind:this={backdropEl}
 			class={[

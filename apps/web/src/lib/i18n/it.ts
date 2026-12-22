@@ -1129,6 +1129,12 @@ export const it: Messages = {
 			readingWrong: 'La lettura \u00e8 sbagliata',
 			readingWrongWorking: 'Correggo\u2026',
 			readingWrongHint: 'Toglie questa lettura e ricorda che era sbagliata.',
+			mark: {
+				entry: (name) => `Non torna con una frase di ${name}. Guardale insieme.`,
+				here: 'Non torna con un\u2019altra frase di questa voce. Guardale insieme.',
+				itself: 'Due cose che questa frase dice non tornano. Guardale.',
+				numbered: (label, n, total) => `${label} (${n} di ${total})`
+			},
 			readingCorrectionRefused: 'Questa affermazione non si pu\u00f2 correggere da qui.'
 		},
 

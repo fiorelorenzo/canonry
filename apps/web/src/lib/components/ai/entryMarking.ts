@@ -17,6 +17,7 @@
  */
 
 import { SENTENCE_SPLIT_RE } from '@canonry/lang';
+import { MARK_ENDS } from '#lib/components/audit/flag-marks.ts';
 
 const HEADING_RE = /^#{1,6}\s+/;
 function splitParagraphIntoSentences(paragraph: string): string[] {
@@ -49,7 +50,7 @@ export function splitBodyIntoBlocks(body: string): EntryBlock[] {
 		if (rawLines.length === 0) return;
 		const raw = rawLines.join('\n');
 		const normalized = rawLines
-			.map((line) => line.trim())
+			.map((line) => line.replace(MARK_ENDS, '').trim())
 			.join(' ')
 			.trim();
 		blocks.push({ raw, sentences: normalized ? splitParagraphIntoSentences(normalized) : [] });
@@ -64,7 +65,7 @@ export function splitBodyIntoBlocks(body: string): EntryBlock[] {
 		}
 		if (HEADING_RE.test(line)) {
 			flush();
-			blocks.push({ raw: line, sentences: [line] });
+			blocks.push({ raw: line, sentences: [line.replace(MARK_ENDS, '')] });
 			continue;
 		}
 		rawLines.push(rawLine);

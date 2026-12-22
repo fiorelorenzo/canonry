@@ -3314,3 +3314,15 @@ Decided by the agent that built LOR-1725, the last look over the whole product. 
 | B453 | How does a mention read in a difference or a quote?     | **As the name**, without its brackets. Restoring and accepting still write the text as stored.                                                                                                          |
 | B454 | What does a plan say about a key of the GM's own?       | **Nothing: the note above the plans does**, since what a key covers depends on the operator's switch (LOR-1695).                                                                                        |
 | B455 | Are the staff pages' price labels and notes in Italian? | **Yes, from a file beside the page**; an operation added later reads in English until it has an entry there.                                                                                            |
+
+## Builder's call (LOR-1276), December 2026, not yet confirmed by Lorenzo
+
+Decided by the agent that built LOR-1276 where the card and RD15 were silent. Not a decision of Lorenzo's until he says so; moving a row means editing it and saying so on LOR-1276.
+
+| ID   | Question                         | Answer                                                                                                                                                                                                       |
+| ---- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| B480 | Which flags mark a sentence?     | **Every pending flag beside the entry, a rule's or the audit's.** The sentence sits on a dotted line and each flag adds one link after it, an ink icon of two panels side by side, never amber.              |
+| B481 | When does a mark go?             | **As soon as the sentence says something else.** The whole sentence has to be in the text word for word; mentions, line breaks and its list marker are not words. A sentence that only moved keeps its mark. |
+| B482 | Where does the link lead?        | **To the flag's card in the entry's pane, which opens, takes the focus and shows from its title.** Its address is the card in `Da decidere`, for a new tab or where the pane has no card.                    |
+| B483 | What does the writing view show? | **The dotted line alone, gone as soon as the sentence changes.** A textarea holds no link; the pane's cards are hidden while writing. The players' preview and `/p` show neither line nor link.              |
+| B484 | What does the link say?          | **What the sentence does not add up with: another entry by name, another sentence here, or two things it says itself.** Two flags on one sentence are numbered. Neither side is called wrong.                |

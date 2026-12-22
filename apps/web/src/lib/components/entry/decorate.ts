@@ -154,3 +154,19 @@ export function decorateMarkdown(
 		})
 		.join('\n');
 }
+
+/** `source` again with `ranges`, in order and apart, on a dotted line (RD3: a rule's), or nothing
+ * when there is none to draw. It lies behind the backdrop, character for character. */
+export function underlineMarkdown(
+	source: string,
+	ranges: readonly { start: number; end: number }[]
+): string {
+	if (ranges.length === 0) return '';
+	let out = '';
+	let last = 0;
+	for (const { start, end } of ranges) {
+		out += `${escapeHtml(source.slice(last, start))}<span class="line-derived" data-flagged>${escapeHtml(source.slice(start, end))}</span>`;
+		last = end;
+	}
+	return out + escapeHtml(source.slice(last));
+}

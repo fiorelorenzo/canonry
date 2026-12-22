@@ -32,6 +32,7 @@
 	import ModelRunning from '#lib/components/copilot/ModelRunning.svelte';
 	import EntryProseWithSecrets from '#lib/components/players/EntryProseWithSecrets.svelte';
 	import AuditFlagBadge from '#lib/components/audit/AuditFlagBadge.svelte';
+	import { flaggedSentences } from '#lib/components/audit/flag-marks.ts';
 	import CompleteEntryControl from '#lib/components/entry/CompleteEntryControl.svelte';
 	import EntryReview from '#lib/components/entry/EntryReview.svelte';
 	import PublicEntryView from '#lib/components/players/PublicEntryView.svelte';
@@ -194,6 +195,22 @@
 		document
 			.getElementById(`entry-detail-${id}`)
 			?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+	}
+
+	/** LOR-1276: the mark on a sentence leads to its flag's card in the pane. False when the
+	 * card is not there, and the link then goes to `Da decidere`. */
+	function showFlag(id: string): boolean {
+		const card = document.querySelector<HTMLElement>(
+			`#entry-detail-audit [data-flag-id="${CSS.escape(id)}"]`
+		);
+		if (!card) return false;
+		sectionsOpen.audit = true;
+		void tick().then(() => {
+			card.focus({ preventScroll: true });
+			// From its title down: a card with two quotes is taller than a phone.
+			card.scrollIntoView({ block: 'start' });
+		});
+		return true;
 	}
 
 	/** The links the GM wrote first; a derived one is dotted (RD3) and a read one says so (B130). */
@@ -378,6 +395,7 @@
 						targets={data.mentionTargets}
 						selfSlug={data.entity.slug}
 						onpause={(at) => (paused = at)}
+						underline={(text) => flaggedSentences(text, data.entity.slug, data.audit.flags)}
 						locale={data.locale}
 						imageInsert={{
 							universeSlug: data.universe.slug,
@@ -524,6 +542,9 @@
 							])
 						)}
 						showViewControl={false}
+						flags={data.audit.flags}
+						entrySlug={data.entity.slug}
+						onFlag={showFlag}
 					/>
 				{/if}
 				<!-- An empty slot is an offer, so on a phone it comes after what there is to read. -->
