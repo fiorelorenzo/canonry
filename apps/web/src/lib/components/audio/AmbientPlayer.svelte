@@ -18,6 +18,7 @@
 	import { onDestroy, onMount } from 'svelte';
 	import Volume2Icon from '@lucide/svelte/icons/volume-2';
 	import VolumeXIcon from '@lucide/svelte/icons/volume-x';
+	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { keyboardScrollable } from '#lib/utils/keyboard-scrollable.js';
@@ -367,8 +368,6 @@
 	{/if}
 
 	{#if error}
-		<p class="mt-2 rounded-md border border-danger bg-danger-bg px-3 py-2 text-body text-danger">
-			{error}
-		</p>
+		<Notice tone="danger" class="mt-2" role="alert">{error}</Notice>
 	{/if}
 </div>

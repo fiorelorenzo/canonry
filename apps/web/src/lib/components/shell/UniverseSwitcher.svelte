@@ -18,23 +18,26 @@
 	 * so `true`, "the current item within a set", is what the row means on every route.
 	 * Four other places in this app already spell it that way for the same shape.
 	 *
-	 * Issue #141, I3 = B: `current` is nullable now - the same component serves the
-	 * shell's account mode, with no universe selected. Universe mode is unchanged
-	 * (the list, nothing else); account mode's trigger reads "All universes" and its
-	 * panel adds two rows below the list, "All universes" and "New universe", that
-	 * universe mode never shows.
+	 * Issue #141, I3 = B: `current` is nullable - the same component serves the shell's
+	 * account mode, with no universe selected: its trigger reads "All universes" and its
+	 * panel offers that list too. A new universe is offered from both (LOR-1607).
 	 *
 	 * RD7: the trigger carries the mark, the world's name and how many entries it has; on
 	 * the closed rail (`compact`) it is the mark alone, named by a tooltip, and the panel
 	 * opens beside the rail.
 	 */
+	import CheckIcon from '@lucide/svelte/icons/check';
 	import ChevronsUpDownIcon from '@lucide/svelte/icons/chevrons-up-down';
+	import PlusIcon from '@lucide/svelte/icons/plus';
+	import XIcon from '@lucide/svelte/icons/x';
 	import { resolve } from '$app/paths';
 	import Mark from '#lib/components/brand/Mark.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { isDismissKey } from '#lib/keys.ts';
 	import { cn } from '#lib/utils/cn.ts';
 	import RailTip from './RailTip.svelte';
+	import WorldRow from './WorldRow.svelte';
 	import type { UniverseSummary } from './types';
 
 	let {
@@ -117,85 +120,60 @@
 			bind:this={panelEl}
 			id={panelId}
 			class={cn(
-				'absolute z-30 max-h-96 overflow-y-auto rounded-lg bg-panel float-edge',
-				compact ? 'top-0 left-full ml-3 w-64' : 'right-0 left-0 mt-1'
+				'absolute z-30 max-h-96 overflow-y-auto rounded-lg bg-panel p-2 float-edge',
+				compact ? 'top-0 left-full ml-3 w-72' : 'right-0 left-0 mt-1'
 			)}
 		>
+			<div class="flex items-center justify-between gap-2 py-0.5 pr-0.5 pl-2">
+				<p class="text-title font-semibold text-ink">{t.heading}</p>
+				<button
+					type="button"
+					class="grid size-8 place-items-center rounded-md text-ink hover:bg-panel-2"
+					aria-label={t.closeLabel}
+					onclick={close}
+				>
+					<XIcon class="size-4" aria-hidden="true" />
+				</button>
+			</div>
 			<nav aria-label={t.switchAriaLabel}>
-				<ul class="flex flex-col">
+				<ul class="mt-1 flex flex-col gap-0.5">
 					{#each universes as universe (universe.id)}
-						<li class="border-b border-line last:border-b-0">
-							<!-- #720, A1: these two paint the same property and specificity decides it, not the
-							     order they are written in. `.hover\:bg-panel-2:hover` is (0,2,0) against
-							     `.bg-selected`'s (0,1,0), so while both could sit on one row the hover rule won
-							     whenever it applied, and the row that says "you are here" lost the thing that
-							     says it exactly while the pointer was on it: `rgb(243, 231, 213)` resting and
-							     `rgb(249, 244, 234)` hovered, identical under the pointer on every computed
-							     property to a hovered row that is not current. So they are exclusive branches of
-							     one ternary now. The current row wears `bg-selected` in every pointer state and
-							     never carries `hover:bg-panel-2` at all, every other row keeps its hover
-							     unchanged, and hover says nothing on the current row because `cursor: pointer` is
-							     already there and the reader is already on it. Exclusivity is the mechanism and
-							     `cn` is not, which is the difference from #717: tailwind-merge deliberately keeps
-							     a variant and a bare utility apart, so `cn('bg-panel-2', 'hover:bg-selected')`
-							     returns both and the browser still picks. The dot below was not already the
-							     answer either: it encodes `kind`, so it is byte-identical on this row and on
-							     every other homebrew one.
-							     `routes/class-directive-conflict.test.ts` holds the inventory of this shape, and
-							     with this row exclusive it is empty. -->
+						<li>
+							<!-- #720, A1: the current row and the hover paint the same property, so they are
+							     exclusive branches of one ternary: the row that says "you are here" keeps
+							     saying it with the pointer on it. `routes/class-directive-conflict.test.ts`
+							     holds the inventory of this shape. -->
 							<a
 								href={resolve(`w/${universe.slug}`)}
 								class={cn(
-									'flex items-start gap-2 px-3 py-2',
+									'flex items-center gap-3 rounded-md px-2 py-2',
 									universe.id === current?.id ? 'bg-selected' : 'hover:bg-panel-2'
 								)}
 								aria-current={universe.id === current?.id ? 'true' : undefined}
 								onclick={close}
 							>
-								<span
-									aria-hidden="true"
-									class={universe.kind === 'derived'
-										? 'mt-1 h-2 w-2 shrink-0 rounded-full border-2 border-ink'
-										: 'mt-1 h-2 w-2 shrink-0 rounded-sm bg-ink'}
-								></span>
-								<span class="min-w-0">
-									<span class="block truncate text-body font-medium text-ink">{universe.name}</span>
-									<!-- The row takes `bg-selected` when it is the universe you are in, so this
-									     line has to clear AA on a tinted surface: `text-ink-2` (#562), not muted. -->
-									<span class="block text-meta text-ink-2">
-										{universe.kind}
-										{#if universe.baseUniverseName}
-											&middot; {t.derivedFrom(universe.baseUniverseName)}
-										{/if}
-										&middot; {t.entryCount(universe.entityCount)}
-									</span>
-								</span>
+								<WorldRow {universe} {locale} />
+								{#if universe.id === current?.id}
+									<CheckIcon class="size-4 shrink-0 text-ink" aria-hidden="true" />
+								{/if}
 							</a>
 						</li>
 					{/each}
 				</ul>
-				{#if !current}
-					<ul class="flex flex-col border-t border-line-2">
-						<li>
-							<a
-								href={resolve('/')}
-								class="block px-3 py-2 text-body font-medium text-ink hover:bg-panel-2"
-								onclick={close}
-							>
-								{t.allUniverses}
-							</a>
-						</li>
-						<li>
-							<a
-								href={resolve('onboarding')}
-								class="block px-3 py-2 text-body font-medium text-ink hover:bg-panel-2 hover:underline"
-								onclick={close}
-							>
-								{t.newUniverse}
-							</a>
-						</li>
-					</ul>
-				{/if}
+				<div class="mt-2 grid gap-1 border-t border-line pt-2">
+					<Button href={resolve('onboarding')} variant="secondary" onclick={close}>
+						<PlusIcon aria-hidden="true" />{t.newUniverse}
+					</Button>
+					{#if !current}
+						<a
+							href={resolve('/')}
+							class="rounded-md px-2 py-2 text-body font-medium text-ink hover:bg-panel-2"
+							onclick={close}
+						>
+							{t.allUniverses}
+						</a>
+					{/if}
+				</div>
 			</nav>
 		</div>
 	{/if}

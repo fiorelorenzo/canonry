@@ -40,6 +40,7 @@
 		titleAdornment,
 		bodyClass,
 		sticky,
+		quiet,
 		children
 	}: {
 		width: PageWidth;
@@ -53,6 +54,8 @@
 		bodyClass?: string;
 		/** See `PageBand`. */
 		sticky?: boolean;
+		/** See `PageBand`. */
+		quiet?: boolean;
 		children: Snippet;
 	} = $props();
 
@@ -71,6 +74,7 @@
 	{filters}
 	{titleAdornment}
 	{sticky}
+	{quiet}
 	bind:height={bandHeight}
 />
 

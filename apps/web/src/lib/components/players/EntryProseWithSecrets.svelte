@@ -249,9 +249,7 @@
 	}
 	.entry-prose-secrets :global(.block-tag) {
 		display: block;
-		font: 600 10px/1 var(--font-mono);
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
+		font: 600 var(--text-meta)/1.3 var(--font-sans);
 		margin-bottom: 5px;
 	}
 	.entry-prose-secrets :global(.secret-block .block-tag) {

@@ -204,7 +204,7 @@
 					data-theme={pane.theme}
 					class="mb-10 rounded-lg border border-line bg-paper p-6 text-ink"
 				>
-					<h2 class="mb-4 font-mono text-meta tracking-wide text-muted uppercase">{pane.label}</h2>
+					<h2 class="mb-4 text-meta text-muted">{pane.label}</h2>
 
 					<h3 class="mb-2 text-title font-semibold text-ink">Type (RD2)</h3>
 					<div class="mb-6 rounded-lg border border-line bg-panel p-4">

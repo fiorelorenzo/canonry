@@ -130,7 +130,7 @@
 				data-theme={pane.theme}
 				class="mb-10 rounded-lg border border-line bg-paper p-6 text-ink"
 			>
-				<h2 class="mb-4 font-mono text-meta tracking-wide text-muted uppercase">{pane.label}</h2>
+				<h2 class="mb-4 text-meta text-muted">{pane.label}</h2>
 
 				<h3 class="mb-1 text-title font-semibold text-ink">
 					C1's mark - AI wording nobody has accepted
@@ -139,19 +139,19 @@
 					The diff, and the dock's drafted proposals. Never the entry's own prose.
 				</p>
 
-				<h4 class="mb-2 text-meta font-semibold text-ink-2 uppercase">One sentence proposed</h4>
+				<h4 class="mb-2 text-meta font-semibold text-ink-2">One sentence proposed</h4>
 				<div class="mb-6 rounded border border-line bg-panel p-4">
 					<AiMarkedParagraph segments={oneSentence} />
 				</div>
 
-				<h4 class="mb-2 text-meta font-semibold text-ink-2 uppercase">
+				<h4 class="mb-2 text-meta font-semibold text-ink-2">
 					Mixed: written and proposed in one paragraph
 				</h4>
 				<div class="mb-6 rounded border border-line bg-panel p-4">
 					<AiMarkedParagraph segments={mixed} />
 				</div>
 
-				<h4 class="mb-2 text-meta font-semibold text-ink-2 uppercase">
+				<h4 class="mb-2 text-meta font-semibold text-ink-2">
 					Worst case: four sentences proposed in one paragraph
 				</h4>
 				<div class="mb-8 rounded border border-line bg-panel p-4">
