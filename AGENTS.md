@@ -672,7 +672,9 @@ files `propose_claim` and finds it in the signed-in inbox (`/w/<slug>/proposals`
 `RESOLVE` and `CLIENT_PORT`, so a worktree uses its own loopback address and callback port. It is not Claude or ChatGPT:
 whether a real custom connector completes the flow and lists the tools is a check only the owner can make. Two traps from
 building it. The signed-in GM has to be an `owner` in `universe_member` (or `owner_user_id`) of the universe, which the
-demo recipe's `INSERT ... ON CONFLICT` does, or the consent page offers no universe to tick. And a pinned
+demo recipe's `INSERT ... ON CONFLICT` does, or the consent page offers no universe to tick. The universe also has to
+have connected assistants on (Settings, Connected assistants, or `update universe set assistants_allowed = true`):
+off is the default, and the consent page then shows it disabled. And a pinned
 `expect(migrations).toHaveLength(n)` in an older migration test fails every time a migration is added: use
 `toBeGreaterThanOrEqual(n)`, as `migration-proposal-origin.test.ts` does.
 

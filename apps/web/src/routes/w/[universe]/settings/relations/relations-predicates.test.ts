@@ -14,7 +14,7 @@ import { isActionFailure, isHttpError } from '@sveltejs/kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { decisionCard } from '#lib/server/decision-card.ts';
 import { decisionQueue } from '#lib/server/decision-queue.ts';
-import { POST as decide } from '../review/[proposal]/+server.js';
+import { POST as decide } from '../../review/[proposal]/+server.js';
 import { actions, load } from './+page.server.js';
 
 const DATABASE_URL =

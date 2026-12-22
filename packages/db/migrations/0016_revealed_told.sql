@@ -1,0 +1,1 @@
+ALTER TABLE "revealed_entry" ADD COLUMN "told" jsonb;

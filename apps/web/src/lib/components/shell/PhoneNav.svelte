@@ -251,8 +251,8 @@
 							)}
 						{/each}
 					{/if}
-					{@render row(resolve('settings/account'), UserIcon, shellT.accountMenu.account, null)}
 					{#if inUniverse}
+						{@render row(resolve('settings/account'), UserIcon, shellT.accountMenu.account, null)}
 						{@render row(
 							resolve('docs'),
 							ACCOUNT_NAV_ICONS.docs,

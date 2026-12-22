@@ -33,7 +33,7 @@ import { POST } from './+server.js';
 // Issue #648: the route the shipped refusal points at is a different route's action, and
 // the last case below walks the whole of it, so this file drives both. #795 moved that
 // route from `settings/relations` to `relations`.
-import { actions as relationsActions } from '../../relations/+page.server.js';
+import { actions as relationsActions } from '../../settings/relations/+page.server.js';
 import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 
 const DATABASE_URL =

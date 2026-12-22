@@ -1,0 +1,67 @@
+/**
+ * `/settings/delete` (#154): what deleting the account destroys, counted before its control is
+ * usable, since `universe.owner_user_id` cascades. `requestDeletion` is a server action because
+ * only the server can tell a confirmation mail that failed to send from one that left
+ * (`deleteAccountSendOutcome`); it sends the password on the same `/delete-user` call Better Auth
+ * verifies before mailing, so a hijacked session with neither password nor inbox gets neither
+ * step (#277 for the preflight and the answer that is no oracle).
+ */
+import { fail } from '@sveltejs/kit';
+import { APIError } from 'better-auth/api';
+import { accountDeletionImpact, type AccountDeletionImpact } from '@canonry/db';
+import { messages } from '#lib/i18n/index.ts';
+import { auth } from '#lib/server/auth.ts';
+import { db } from '#lib/server/db.ts';
+import { deleteAccountSendOutcome } from '#lib/server/mail/delete-account.ts';
+import { isMailTransportConfigured } from '#lib/server/mail/transport.ts';
+import { env } from '#lib/server/runtime-env.ts';
+import type { Actions, PageServerLoad } from './$types';
+
+const NOTHING_TO_DESTROY: AccountDeletionImpact = {
+	universes: 0,
+	entities: 0,
+	revisions: 0,
+	proposals: 0,
+	images: 0
+};
+
+export const load: PageServerLoad = async ({ locals }) => ({
+	deletionImpact: locals.user
+		? await accountDeletionImpact(db(), locals.user.id)
+		: NOTHING_TO_DESTROY
+});
+
+export const actions: Actions = {
+	requestDeletion: async ({ request, locals }) => {
+		if (!locals.user) return fail(401);
+		const t = messages(locals.locale).settings.account;
+		const formData = await request.formData();
+		const password = formData.get('password');
+		if (typeof password !== 'string' || password.length === 0) {
+			return fail(400, { deleteError: t.deletePasswordRequired });
+		}
+
+		if (!isMailTransportConfigured(env)) {
+			return fail(503, { deleteError: t.deleteSendFailed });
+		}
+
+		const outcome = { failed: false };
+		try {
+			await deleteAccountSendOutcome.run(outcome, () =>
+				auth().api.deleteUser({
+					headers: request.headers,
+					body: { password, callbackURL: '/auth/account-deleted' }
+				})
+			);
+		} catch (err) {
+			if (err instanceof APIError) {
+				return fail(400, { deleteError: t.deleteWrongPassword });
+			}
+			throw err;
+		}
+		if (outcome.failed) {
+			return fail(503, { deleteError: t.deleteSendFailed });
+		}
+		return { deleteRequested: true };
+	}
+};

@@ -19,6 +19,7 @@
 		sessions,
 		initialSessionId,
 		workNodeId,
+		workNodeSessionId,
 		locale
 	}: {
 		universeSlug: string;
@@ -30,6 +31,8 @@
 		initialSessionId: string | null;
 		/** The scene the table is opened from, which it shows as tonight's. */
 		workNodeId?: string;
+		/** When the scene belongs to one session: it goes only if that one is chosen. */
+		workNodeSessionId?: string | null;
 		locale: Locale;
 	} = $props();
 
@@ -60,7 +63,10 @@
 			body: JSON.stringify({
 				placeEntityId: placeId,
 				sessionEntityId: sessionId || null,
-				workNodeId
+				workNodeId:
+					workNodeSessionId === undefined || sessionId === workNodeSessionId
+						? workNodeId
+						: undefined
 			})
 		}).catch(() => null);
 		if (response?.ok) {

@@ -4,7 +4,16 @@
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { afterAll, assert, beforeAll, describe, expect, it } from 'vitest';
-import { acceptProposal, and, closeDb, eq, getImportJob, isNull, type Db } from '@canonry/db';
+import {
+	acceptProposal,
+	and,
+	closeDb,
+	eq,
+	findEntityBySourceRef,
+	getImportJob,
+	isNull,
+	type Db
+} from '@canonry/db';
 import {
 	claim,
 	entity,
@@ -389,4 +398,218 @@ describe('the import engine and the generation switch', () => {
 			{ kind: 'create', patch: { name: 'Cairnmouth' } }
 		]);
 	});
+
+	const acceptAll = async (rows: (typeof proposalTable.$inferSelect)[], jobId: string) => {
+		for (const row of rows) {
+			const { contentHash, path } = sourceOf(row.evidence);
+			await acceptImportProposal(db, {
+				proposalId: row.id,
+				decidedBy: userId,
+				sourceSystem: 'obsidian',
+				externalId: path,
+				sourceUrl: null,
+				contentHash,
+				importJobId: jobId
+			});
+		}
+	};
+
+	/** A note with a hidden line, read by the parser and accepted, then edited at the source so
+	 * that the hidden line is gone. */
+	async function parsedThenEditedAtSource(between: (universeId: string) => Promise<void>) {
+		const universeId = await makeUniverse(false);
+		const documents = documentsFor('Places/Gate.md');
+		FILES['Places/Gate.md'] = '# Gate\n\nThe gate.\n:::gmnote\n- he is Vex\n:::\n';
+		const first = await run(universeId, scriptedDriver().driver, { reading: 'rules' }, documents);
+		await acceptAll(first.proposals, first.jobId);
+		await between(universeId);
+
+		FILES['Places/Gate.md'] = '# Gate\n\nThe gate is old.\n\nIt has been shut for years.\n';
+		const second = await run(universeId, scriptedDriver().driver, { reading: 'rules' }, documents);
+		return second.proposals.filter((row) => row.outcome === 'pending');
+	}
+
+	it('offers a parser’s whole new text over its own, a hidden line removed included', async () => {
+		const pending = await parsedThenEditedAtSource(async () => {});
+
+		expect(pending).toMatchObject([
+			{ kind: 'update', patch: { after: 'The gate is old.\n\nIt has been shut for years.' } }
+		]);
+	});
+
+	/** The GM adds a line to the world's one entry. */
+	async function editedByGm(universeId: string) {
+		const [row] = await db.select().from(entity).where(eq(entity.universeId, universeId));
+		const body = `${row!.body}\n\nAdded by the GM.`;
+		await db.update(entity).set({ body }).where(eq(entity.id, row!.id));
+		await db.insert(revision).values({
+			universeId,
+			entityId: row!.id,
+			authorKind: 'human',
+			authorUserId: userId,
+			name: row!.name,
+			body
+		});
+	}
+
+	const conflict = {
+		kind: 'update',
+		rationale: expect.stringContaining('changed, and so did this entry'),
+		patch: { after: 'The gate is old.\n\nIt has been shut for years.' }
+	};
+
+	it('raises a conflict when the file changed and the GM had edited the entry', async () => {
+		const pending = await parsedThenEditedAtSource(editedByGm);
+
+		expect(pending).toMatchObject([conflict]);
+	});
+
+	it('still calls it a conflict after an update accepted over the GM’s edit', async () => {
+		// The accept merges the edit and the parser's change, under the parser's mark.
+		const pending = await parsedThenEditedAtSource(async (universeId) => {
+			const documents = documentsFor('Places/Gate.md');
+			FILES['Places/Gate.md'] = '# Gate\n\nThe black gate.\n:::gmnote\n- he is Vex\n:::\n';
+			const update = await run(
+				universeId,
+				scriptedDriver().driver,
+				{ reading: 'rules' },
+				documents
+			);
+			await editedByGm(universeId);
+			await acceptAll(pendingOf(update.proposals), update.jobId);
+			const [row] = await db.select().from(entity).where(eq(entity.universeId, universeId));
+			expect(row!.body).toContain('Added by the GM.');
+		});
+
+		expect(pending).toMatchObject([conflict]);
+	});
+
+	it('leaves an edited text alone when only the note’s name changed at the source', async () => {
+		const universeId = await makeUniverse(false);
+		const documents = documentsFor('Places/Gate.md');
+		FILES['Places/Gate.md'] = '# Gate\n\nThe gate.\n';
+		const first = await run(universeId, scriptedDriver().driver, { reading: 'rules' }, documents);
+		await acceptAll(first.proposals, first.jobId);
+		await editedByGm(universeId);
+
+		FILES['Places/Gate.md'] = '# Gate House\n\nThe gate.\n';
+		const second = await run(universeId, scriptedDriver().driver, { reading: 'rules' }, documents);
+
+		const pending = pendingOf(second.proposals);
+		expect(pending).toMatchObject([{ kind: 'update', patch: { name: 'Gate House' } }]);
+		expect(pending[0]!.patch).not.toHaveProperty('after');
+	});
+
+	const pendingOf = <T extends { outcome: string }>(rows: T[]) =>
+		rows.filter((row) => row.outcome === 'pending');
+
+	/** A file that names its own subject and somebody else: both accepted from a first read, then
+	 * changed at the source and read again. `parsedFirst` reads it with the parser beforehand. */
+	async function twoInOneFile(parsedFirst: boolean) {
+		const universeId = await makeUniverse(true);
+		const documents = documentsFor('People/Warden.md');
+		FILES['People/Warden.md'] = '# Warden\n\nThe Warden keeps the gate at Cairnmouth.\n';
+		if (parsedFirst) {
+			const parsed = await run(
+				universeId,
+				scriptedDriver().driver,
+				{ reading: 'rules' },
+				documents
+			);
+			await acceptAll(parsed.proposals, parsed.jobId);
+		}
+		const read = () => scriptedDriver(undefined, 'Cairnmouth').driver;
+		const first = await run(universeId, read(), {}, documents);
+		// The file's subject first, so its record starts there whatever order the rows come in.
+		await acceptAll(
+			pendingOf(first.proposals).sort((a) =>
+				(a.patch as { name: string }).name === 'Warden' ? -1 : 1
+			),
+			first.jobId
+		);
+		const entries = await db.select().from(entity).where(eq(entity.universeId, universeId));
+		const idOf = new Map(entries.map((row) => [row.name, row.id]));
+		const holder = () => findEntityBySourceRef(db, universeId, 'obsidian', 'People/Warden.md');
+		const again = await run(universeId, scriptedDriver().driver, {}, documents);
+
+		FILES['People/Warden.md'] =
+			'# Warden\n\nThe Warden keeps the gate at Cairnmouth, and the keys of the harbour.\n';
+		const changed = await run(universeId, read(), {}, documents);
+		const seen = new Set(again.proposals.map((row) => row.id));
+		return {
+			idOf,
+			holder: await holder(),
+			skippedAgain: again.result.documents.map((doc) => doc.status),
+			fresh: pendingOf(changed.proposals).filter((row) => !seen.has(row.id))
+		};
+	}
+
+	it.each([
+		['after a parser read it', true],
+		['read by a model from the start', false]
+	])('keeps a file’s record on its own entry, %s', async (_, parsedFirst) => {
+		const { idOf, holder, skippedAgain, fresh } = await twoInOneFile(parsedFirst);
+
+		expect(idOf.size).toBe(2);
+		expect(holder).toMatchObject({ entityId: idOf.get('Warden') });
+		expect(skippedAgain).toEqual(['skipped_unchanged']);
+		// Each sighting is offered over its own entry: nobody is renamed into somebody else.
+		expect(fresh.filter((row) => row.kind === 'create')).toEqual([]);
+		for (const row of fresh) {
+			const name = (row.patch as { name: string }).name;
+			expect(row.targetEntityId).toBe(idOf.get(name));
+		}
+		expect(fresh.map((row) => row.targetEntityId)).toContain(idOf.get('Warden'));
+	});
+
+	it.each([
+		['a file that still names both', true],
+		['a later read that finds the subject alone', false]
+	])('never renames another entry into the file’s subject, in %s', async (_, both) => {
+		const universeId = await makeUniverse(true);
+		const documents = documentsFor('Places/Gate.md');
+		FILES['Places/Gate.md'] = '# Gate\n\nMira keeps the Gate by night.\n';
+		const first = await run(universeId, scriptedDriver(undefined, 'Mira').driver, {}, documents);
+		// Mira first, so the file's record is on her and not on the file's own subject.
+		const byName = (name: string) =>
+			first.proposals.filter((row) => (row.patch as { name: string }).name === name);
+		await acceptAll(byName('Mira'), first.jobId);
+		await acceptAll(byName('Gate'), first.jobId);
+
+		FILES['Places/Gate.md'] = '# Gate\n\nMira keeps the Gate by night, and by day.\n';
+		const read = scriptedDriver(undefined, both ? 'Mira' : undefined);
+		const second = await run(universeId, read.driver, {}, documents);
+
+		const entries = await db.select().from(entity).where(eq(entity.universeId, universeId));
+		const idOf = new Map(entries.map((row) => [row.name, row.id]));
+		const pending = pendingOf(second.proposals);
+		expect(pending.length).toBeGreaterThan(0);
+		for (const row of pending) {
+			expect(row.targetEntityId).toBe(idOf.get((row.patch as { name: string }).name));
+		}
+	});
+
+	it.each(['rules', 'model'] as const)(
+		'keeps a renamed note on its own entry when another note has its old name, read by %s',
+		async (reading) => {
+			const universeId = await makeUniverse(true);
+			const documents = documentsFor('Places/Inn.md', 'Towns/Inn.md');
+			FILES['Places/Inn.md'] = '# Inn\n\nAn inn by the ford.\n';
+			FILES['Towns/Inn.md'] = '# Inn\n\nAn inn under the lake.\n';
+			const first = await run(universeId, scriptedDriver().driver, { reading: 'rules' }, documents);
+			await acceptAll(first.proposals, first.jobId);
+			const drowned = await findEntityBySourceRef(db, universeId, 'obsidian', 'Towns/Inn.md');
+			await db
+				.update(entity)
+				.set({ name: 'The Drowned Inn', slug: 'the-drowned-inn' })
+				.where(eq(entity.id, drowned!.entityId));
+
+			FILES['Towns/Inn.md'] = '# Inn\n\nAn inn under the lake, with a bell that rings at night.\n';
+			const second = await run(universeId, scriptedDriver().driver, { reading }, documents);
+
+			expect(pendingOf(second.proposals).map((row) => row.targetEntityId)).toEqual([
+				drowned!.entityId
+			]);
+		}
+	);
 });

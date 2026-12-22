@@ -221,11 +221,17 @@ export async function submitConsent(args: {
 		throw new ConsentRequestError('no_universe', 'Choose at least one universe.');
 	}
 
-	const grantable = new Set(
-		(await universesGrantableToAssistants(args.db, args.userId)).map((u) => u.id)
+	const grantable = new Map(
+		(await universesGrantableToAssistants(args.db, args.userId)).map((u) => [
+			u.id,
+			u.assistantsAllowed
+		])
 	);
 	if (!args.choice.universeIds.every((id) => grantable.has(id))) {
 		throw new McpGrantError('not_owner', 'a chosen universe is not yours to connect');
+	}
+	if (!args.choice.universeIds.every((id) => grantable.get(id))) {
+		throw new McpGrantError('assistants_off', 'a chosen universe has assistants switched off');
 	}
 
 	const accepted = await args.auth.api.oauth2Consent({
