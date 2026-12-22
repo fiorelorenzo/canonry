@@ -1,0 +1,46 @@
+/**
+ * Reading precision and flag recall per language (LOR-1310), on the nine reading worlds of
+ * `@canonry/eval`: the three sample worlds in English, in Italian and written in both.
+ *
+ *   DATABASE_URL=... AI_GATEWAY_API_KEY=... pnpm --filter @canonry/bench reading-locales
+ *
+ * It runs the product's own reading pass with the `cheap` model of that database's
+ * `model_config`, one call for each of the cases, and the rules over what was read. Only a real
+ * model can say these numbers: with a scripted one, `packages/copilot`'s reading eval holds what
+ * the code does with an answer, and nothing about what a model answers.
+ */
+import { createLanguageModel } from '@canonry/ai';
+import { pipelineReadingDetector } from '@canonry/copilot';
+import { closeDb, createDb } from '@canonry/db';
+import { formatReadingReport, readingWorlds, runReadingEval } from '@canonry/eval';
+import { loadEnv, requireEnv } from './env.js';
+import { benchFixture } from './fixture.js';
+
+loadEnv();
+requireEnv('AI_GATEWAY_API_KEY');
+const db = createDb(requireEnv('DATABASE_URL'));
+try {
+	const { userId } = await benchFixture(db);
+	const report = await runReadingEval(
+		readingWorlds,
+		pipelineReadingDetector({
+			db,
+			userId,
+			modelFactory: () => (resolved) => createLanguageModel(resolved.provider, resolved.modelId),
+			gateway: (model) => model
+		})
+	);
+	console.log(formatReadingReport(report));
+	for (const c of report.cases) {
+		if (c.missed.length + c.extra.length + c.draftsMissed.length + c.draftsExtra.length === 0) {
+			continue;
+		}
+		console.log(`\n${c.worldId}/${c.caseId}`);
+		for (const r of c.missed) console.log(`  missed ${r.subject} ${r.predicate} ${r.object}`);
+		for (const r of c.extra) console.log(`  extra  ${r.subject} ${r.predicate} ${r.object}`);
+		for (const name of c.draftsMissed) console.log(`  missed new name ${name}`);
+		for (const name of c.draftsExtra) console.log(`  extra  new name ${name}`);
+	}
+} finally {
+	await closeDb(db);
+}
