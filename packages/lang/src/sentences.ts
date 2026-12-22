@@ -93,18 +93,28 @@ export interface SentenceSpan {
 	block: SourceSegment['kind'];
 }
 
+const SPACE_RE = /\s/;
+
 /** `fenceSafeSentences` with offsets into `body`, in reading order. The reading pass
  * (LOR-1299) anchors a claim to one of these, and a sentence is the unit it compares between
- * two versions of an entry. A heading is a unit of its own. */
+ * two versions of an entry. A heading is a unit of its own.
+ *
+ * The units of a segment are its words in order with only space between one and the next, a
+ * line break included, so each one is walked to from where the last ended. Searching the body
+ * for a unit's text instead finds a later copy of a hard-wrapped one first and loses every
+ * sentence between the two. */
 export function sentenceSpans(body: string): SentenceSpan[] {
 	const spans: SentenceSpan[] = [];
 	for (const segment of splitSecretBlocks(body)) {
-		let cursor = segment.start;
+		let at = segment.start;
 		for (const sentence of splitIntoSentences(segment.text)) {
-			const found = locateSpan(body, sentence, cursor);
-			if (!found) continue;
-			spans.push({ ...found, text: body.slice(found.start, found.end), block: segment.kind });
-			cursor = found.end;
+			let start = -1;
+			for (const word of sentence.split(/\s+/)) {
+				while (SPACE_RE.test(body[at]!)) at++;
+				if (start < 0) start = at;
+				at += word.length;
+			}
+			spans.push({ start, end: at, text: body.slice(start, at), block: segment.kind });
 		}
 	}
 	return spans;
