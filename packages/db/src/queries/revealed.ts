@@ -299,13 +299,15 @@ export function readableKeys(body: string): string[] {
 }
 
 /** `version` holding only the sentences `chosen` names and those the copy `read` holds
- * (`keptSentences`), and the links those still write. */
+ * (`keptSentences`), under the headings `headings` names or that copy has (`keptHeadings`), and
+ * the links the text still writes. */
 export function partOf(
 	version: EntryVersion,
 	chosen: ReadonlySet<string>,
-	read: string
+	read: string,
+	headings: ReadonlySet<string> = new Set()
 ): EntryVersion {
-	const body = composeRevealed(version.body, chosen, read);
+	const body = composeRevealed(version.body, chosen, read, headings);
 	const written = new Set(mentionNames(stripSecretsForPlayers(body)));
 	return { ...version, body, links: version.links.filter((link) => written.has(link.written)) };
 }

@@ -772,6 +772,8 @@ export interface Messages {
 		noSession: string;
 		sentences: string;
 		noSentences: string;
+		/** Says that a row of the list is a title of the entry, not a sentence of it. */
+		heading: string;
 		links: string;
 		facts: string;
 		claimsNote: string;
@@ -786,7 +788,7 @@ export interface Messages {
 		preview: string;
 		previewWhere: string;
 		previewClaims: string;
-		count: (sentences: number, links: number, facts: number) => string;
+		count: (sentences: number, links: number, facts: number, headings: number) => string;
 		immediate: string;
 		reveal: string;
 		revealWhole: string;
