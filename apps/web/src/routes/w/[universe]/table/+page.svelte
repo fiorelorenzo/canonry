@@ -146,9 +146,11 @@
 				...arrivals
 			];
 		} else if (message.type === 'reveal') {
-			const payload = message.data as { entityId: string; name: string };
+			const payload = message.data as { entityId: string; name: string; older?: boolean };
 			markRevealed(payload.entityId);
-			const text = t.home.markedRevealed(payload.name);
+			const text = payload.older
+				? t.home.revealedOlder(payload.name)
+				: t.home.markedRevealed(payload.name);
 			if (live) showToast(text);
 			arrivals = [{ id: message.id, text }, ...arrivals];
 		} else if (message.type === 'session-ended' && live) {

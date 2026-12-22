@@ -5,8 +5,16 @@
  * side is told neither of a derived claim nor of its chain, because nothing derived is ever
  * revealed.
  */
-import { and, closeDb, eq, refreshDerivedClaims, type Db } from '@canonry/db';
-import { SHIPPED_ENTITY_KIND_ID, claim, entity, entityKind, revelation } from '@canonry/db/schema';
+import {
+	and,
+	closeDb,
+	eq,
+	refreshDerivedClaims,
+	revealClaimLive,
+	revealEntityLive,
+	type Db
+} from '@canonry/db';
+import { SHIPPED_ENTITY_KIND_ID, claim, entity, entityKind } from '@canonry/db/schema';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { toAiSdkTools } from './adapters/ai-sdk.js';
 import type { ToolContext } from './context.js';
@@ -150,24 +158,12 @@ describe('a derived claim, read by the GM', () => {
 
 describe('a derived claim, never told to a table caller', () => {
 	it('is absent from every read, with the claims it stands on revealed', async () => {
-		await db.insert(revelation).values(
-			Object.values(states).map((claimId) => ({
-				universeId: world.universeId,
-				kind: 'claim' as const,
-				claimId,
-				confirmedAt: new Date(),
-				note: ''
-			}))
-		);
-		await db.insert(revelation).values(
-			[ids.Inn, ids.Quarter, ids.Harbour, ids.Coast].map((entityId) => ({
-				universeId: world.universeId,
-				kind: 'entity' as const,
-				entityId,
-				confirmedAt: new Date(),
-				note: ''
-			}))
-		);
+		for (const claimId of Object.values(states)) {
+			await revealClaimLive(db, { universeId: world.universeId, claimId });
+		}
+		for (const entityId of [ids.Inn, ids.Quarter, ids.Harbour, ids.Coast]) {
+			await revealEntityLive(db, { universeId: world.universeId, entityId: entityId! });
+		}
 		const claims = await call(table(), 'entity_claims', { entry: ids.Inn, direction: 'out' });
 		expect(claims.claims.map((c: any) => c.object.entry.name)).toEqual(['Quarter']);
 		expect(claims.claims.every((c: any) => !c.derived && c.chain === null)).toBe(true);

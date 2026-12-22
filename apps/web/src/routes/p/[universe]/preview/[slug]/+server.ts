@@ -36,8 +36,7 @@ import { error } from '@sveltejs/kit';
 import { db } from '#lib/server/db.ts';
 import { mentionPreviewExcerpt } from '#lib/markdown.ts';
 import type { MentionPreviewData } from '#lib/mentionPreview.ts';
-import { kindDisplay } from '#lib/server/kinds.ts';
-import { loadPublicEntity, loadPublicUniverse } from '#lib/server/players.ts';
+import { loadPublicEntity, loadPublicUniverse, playersKind } from '#lib/server/players.ts';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async ({ params, locals }) => {
@@ -45,14 +44,20 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 	const universe = await loadPublicUniverse(conn, params.universe);
 	if (!universe) error(404, `No entry named "${params.slug}"`);
 
-	const found = await loadPublicEntity(conn, universe.id, universe.slug, params.slug);
+	const found = await loadPublicEntity(
+		conn,
+		universe.id,
+		universe.slug,
+		params.slug,
+		locals.locale
+	);
 	if (!found) error(404, `No entry named "${params.slug}"`);
 
 	const { entity } = found;
 	if (entity.status === 'gap') {
 		return Response.json({
 			name: entity.name,
-			...(await kindDisplay(conn, universe.id, entity.type, locals.locale)),
+			...playersKind(entity, locals.locale),
 			status: 'gap',
 			excerpt: ''
 		} satisfies MentionPreviewData);
@@ -60,7 +65,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 
 	return Response.json({
 		name: entity.name,
-		...(await kindDisplay(conn, universe.id, entity.type, locals.locale)),
+		...playersKind(entity, locals.locale),
 		status: 'full',
 		excerpt: mentionPreviewExcerpt(entity.body),
 		coverId: entity.coverImageId ?? undefined

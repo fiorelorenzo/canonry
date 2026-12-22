@@ -149,6 +149,7 @@ export const actions: Actions = {
 		if (typeof proposalId !== 'string') return fail(400, { error: 'Missing proposalId' });
 		try {
 			const rejected = await rejectProposal(conn, {
+				universeId: access.universe.id,
 				proposalId,
 				reason: null,
 				decidedBy: userId
@@ -171,7 +172,11 @@ export const actions: Actions = {
 		if (typeof proposalId !== 'string' || typeof reason !== 'string') {
 			return fail(400, { error: 'Missing proposalId or reason' });
 		}
-		const updated = await setRejectReason(db(), proposalId, reason);
+		const updated = await setRejectReason(db(), {
+			universeId: access.universe.id,
+			proposalId,
+			reason
+		});
 		if (!updated) return fail(409, { error: 'Proposal is not rejected' });
 		return { id: updated.id, reason: updated.rejectReason };
 	},
@@ -183,9 +188,13 @@ export const actions: Actions = {
 		const proposalId = data.get('proposalId');
 		if (typeof proposalId !== 'string') return fail(400, { error: 'Missing proposalId' });
 		try {
-			const undone = await undoAcceptedProposal(conn, { proposalId });
+			const undone = await undoAcceptedProposal(conn, {
+				universeId: access.universe.id,
+				proposalId
+			});
 			return { id: undone.id };
 		} catch (err) {
+			if (err instanceof ProposalNotFoundError) return fail(404, { error: err.message });
 			if (err instanceof ProposalNotAcceptedError || err instanceof UndoNotPossibleError) {
 				return fail(409, { error: err.message });
 			}

@@ -206,7 +206,7 @@ describe('a shipped relation type that fails admission at accept time (issue #64
 
 		// And the undo still finds it: the accept recorded which type it wrote with, so the
 		// delete matches on the fork rather than on the row the proposal originally named.
-		await undoAcceptedProposal(db, { proposalId: link.id });
+		await undoAcceptedProposal(db, { universeId: link.universeId, proposalId: link.id });
 		const afterUndo = await db.select().from(claim).where(eq(claim.universeId, u.id));
 		expect(afterUndo).toHaveLength(0);
 	});

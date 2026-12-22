@@ -5,7 +5,7 @@
  * except the reveal path which never was canon-writing to begin with) lives in one place.
  */
 import { error } from '@sveltejs/kit';
-import { runningSessionContext } from '@canonry/db';
+import { revealedDrift, runningSessionContext } from '@canonry/db';
 import { messages } from '#lib/i18n/index.ts';
 import { stripMentionSyntax } from '#lib/markdown.ts';
 import { identityGateway, modelFactory } from '#lib/server/copilot.js';
@@ -151,7 +151,9 @@ export const POST: RequestHandler = async (event) => {
 			publishTableEvent(access.universe.id, 'reveal', {
 				entityId: target.id,
 				name: target.name,
-				confirmedAt: revelation.confirmedAt?.toISOString() ?? null
+				confirmedAt: revelation.confirmedAt?.toISOString() ?? null,
+				// Told before and edited since: a tap leaves players on the copy they had (RD11).
+				older: (await revealedDrift(conn, access.universe.id, target.id)).length > 0
 			});
 			return Response.json({ ok: true, revelation });
 		} catch (err) {
