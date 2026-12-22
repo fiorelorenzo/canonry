@@ -1,6 +1,6 @@
 <!--
-	LOR-1601: the GM ticks the sentences, links and facts of one entry that players should learn,
-	beside what they will read. The preview is the server's own reveal, rolled back, drawn with the
+	LOR-1601: the GM ticks the titles, sentences, links and facts of one entry that players should
+	learn, beside what they will read. The preview is the server's own reveal, rolled back, drawn with the
 	component `/p` draws with, so it cannot show one thing and publish another. It posts to the
 	route that owns `action`, so any page can hold it.
 -->
@@ -37,6 +37,9 @@
 
 	const sentences = new SvelteSet<string>();
 	const claims = new SvelteSet<string>();
+	/** Titles the GM ticked, and ones they unticked: either beats what their sentences say. */
+	const titlesOn = new SvelteSet<string>();
+	const titlesOff = new SvelteSet<string>();
 	// svelte-ignore state_referenced_locally
 	let sessionId = $state(offer.sessionId ?? '');
 	// svelte-ignore state_referenced_locally
@@ -49,9 +52,6 @@
 
 	const viewId = $props.id();
 	let base = $derived(resolve(`w/${universe.slug}/players/reveal/${offer.entity.slug}`));
-	let choice = $derived(
-		JSON.stringify({ sessionId, sentences: [...sentences], claimIds: [...claims] })
-	);
 	let links = $derived(offer.claims.filter((claim) => claim.kind === 'relation'));
 	let facts = $derived(offer.claims.filter((claim) => claim.kind === 'fact'));
 	let parts = $derived(
@@ -60,9 +60,69 @@
 	let gmNotes = $derived(
 		offer.parts.filter((part) => part.kind === 'sentence' && part.fence === 'gmnote').length
 	);
+	/** For each title: whether a sentence under it is ticked, whether they read one, and whether
+	 * there is none for them to read. */
+	let under = $derived.by(() => {
+		const found: Record<string, { ticked: boolean; read: boolean; bare: boolean }> = {};
+		const above: { level: number; key: string; bare: boolean }[] = [];
+		const close = (level: number) => {
+			while (above.length && above.at(-1)!.level >= level) {
+				const heading = above.pop()!;
+				found[heading.key]!.bare ||= heading.bare;
+			}
+		};
+		for (const part of parts) {
+			if (part.kind === 'heading') {
+				close(part.level);
+				above.push({ level: part.level, key: part.key, bare: true });
+				found[part.key] ??= { ticked: false, read: false, bare: false };
+			} else if (part.fence === null) {
+				for (const heading of above) {
+					heading.bare = false;
+					found[heading.key]!.ticked ||= sentences.has(part.key);
+					found[heading.key]!.read ||= part.known;
+				}
+			}
+		}
+		close(0);
+		return found;
+	});
+	/** A title goes with the first sentence ticked under it; one over only what they already read
+	 * is never ticked for the GM, since that would tell them something new on its own. */
+	const titleTicked = (key: string) =>
+		!titlesOff.has(key) && (titlesOn.has(key) || under[key]!.ticked);
+	// A bare title alone is not something to reveal of an entry players have no page of.
+	const canTitle = (key: string) =>
+		under[key]!.ticked ||
+		under[key]!.read ||
+		(under[key]!.bare && (offer.revealed !== 'none' || sentences.size > 0));
+	let titles = $derived([
+		...new Set(
+			parts.flatMap((part) =>
+				part.kind === 'heading' && !part.known && canTitle(part.key) && titleTicked(part.key)
+					? [part.key]
+					: []
+			)
+		)
+	]);
+	let choice = $derived(
+		JSON.stringify({
+			sessionId,
+			sentences: [...sentences],
+			headings: titles,
+			claimIds: [...claims]
+		})
+	);
 	let hasSentences = $derived(parts.some((part) => part.kind === 'sentence'));
 	let tickedLinks = $derived(links.filter((claim) => claims.has(claim.claimId)).length);
 	let tickedFacts = $derived(claims.size - tickedLinks);
+
+	const clear = () => {
+		sentences.clear();
+		claims.clear();
+		titlesOn.clear();
+		titlesOff.clear();
+	};
 
 	$effect(() => {
 		const body = choice;
@@ -83,8 +143,7 @@
 				waiting = false;
 			} else if (response?.status === 409) {
 				failure = t.changed;
-				sentences.clear();
-				claims.clear();
+				clear();
 				await refreshAll();
 			} else {
 				failure = t.previewFailed;
@@ -102,8 +161,7 @@
 		return async ({ result }) => {
 			if (result.type === 'success') {
 				revealed = true;
-				sentences.clear();
-				claims.clear();
+				clear();
 			} else {
 				failure =
 					result.type === 'failure' && result.data?.outcome === 'changed' ? t.changed : t.failed;
@@ -116,6 +174,13 @@
 	const toggle = (set: SvelteSet<string>, value: string) => {
 		revealed = false;
 		if (!set.delete(value)) set.add(value);
+	};
+
+	const toggleTitle = (key: string) => {
+		const [from, to] = titleTicked(key) ? [titlesOn, titlesOff] : [titlesOff, titlesOn];
+		revealed = false;
+		from.delete(key);
+		to.add(key);
 	};
 
 	/** A sentence as a reader meets it: no link syntax, and a picture said to be one. */
@@ -154,26 +219,35 @@
 	known: string | null | undefined,
 	change: () => void,
 	name: string,
-	value: string
+	value: string,
+	title?: boolean,
+	held?: boolean
 )}
-	<label class="flex items-start gap-3 border-b border-line px-2 py-3 has-checked:bg-selected">
+	<label
+		class={[
+			'flex items-start gap-3 border-b border-line px-2 py-3 has-checked:bg-selected',
+			title && 'mt-4'
+		]}
+	>
 		<input
 			type="checkbox"
 			class="mt-1 size-4 shrink-0 accent-ink"
 			{name}
 			{value}
 			checked={known !== undefined || ticked}
-			disabled={known !== undefined}
+			disabled={known !== undefined || held}
 			onchange={change}
 			onkeydown={(event) => {
 				// Enter would submit the form, which publishes: a row is ticked with Space.
 				if (event.key === 'Enter') event.preventDefault();
 			}}
 		/>
-		<span class="min-w-0 flex-1 text-body text-ink">
+		<span class={['min-w-0 flex-1 text-body text-ink', title && 'font-semibold']}>
 			{label}
 			{#if known !== undefined}
-				<span class="mt-0.5 block text-meta text-ink-2">{t.known(known)}</span>
+				<span class="mt-0.5 block text-meta font-normal text-ink-2">{t.known(known)}</span>
+			{:else if title}
+				<span class="mt-0.5 block text-meta font-normal text-ink-2">{t.heading}</span>
 			{/if}
 		</span>
 	</label>
@@ -232,9 +306,16 @@
 					{/if}
 					{#each parts as part, index (index)}
 						{#if part.kind === 'heading'}
-							<h3 class="mt-4 text-meta font-semibold text-ink-2">
-								{said(part.text)}
-							</h3>
+							{@render row(
+								said(part.text),
+								canTitle(part.key) && titleTicked(part.key),
+								part.known ? null : undefined,
+								() => toggleTitle(part.key),
+								'heading',
+								part.key,
+								true,
+								!canTitle(part.key)
+							)}
 						{:else if part.fence}
 							<div class="flex items-start gap-3 border-b border-line bg-panel-2 px-2 py-3">
 								<LockIcon aria-hidden="true" class="mt-1 size-4 shrink-0 text-muted" />
@@ -341,14 +422,14 @@
 					{/if}
 					<div>
 						<p class="text-body font-semibold text-ink" role="status">
-							{t.count(sentences.size, tickedLinks, tickedFacts)}
+							{t.count(sentences.size, tickedLinks, tickedFacts, titles.length)}
 						</p>
 						<p class="text-meta text-muted">{t.immediate}</p>
 					</div>
 					<Button
 						type="submit"
 						busy={pending}
-						disabled={waiting || sentences.size + claims.size === 0}
+						disabled={waiting || sentences.size + claims.size + titles.length === 0}
 					>
 						{t.reveal}
 					</Button>

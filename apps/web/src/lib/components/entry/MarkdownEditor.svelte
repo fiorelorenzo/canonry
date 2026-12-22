@@ -20,7 +20,7 @@
 	/** What the editor's own image button needs to open `MediaGallery.svelte` in pick
 	 * mode (issue #253, #385) - the works/node editor mounts this component with no
 	 * entity behind it, so the toolbar's image button stays hidden there instead of
-	 * opening a picker with nothing to place. `entityName`/`entityType`/`canWrite` are
+	 * opening a picker with nothing to place. `entityName`/`entityType` are
 	 * threaded through from the edit route's own `load` rather than re-derived, so a
 	 * pick-mode gallery and a full-mode one never disagree about what an entry can and
 	 * cannot do. */
@@ -29,7 +29,6 @@
 		entitySlug: string;
 		entityName: string;
 		entityType: string;
-		canWrite: boolean;
 		assets: MediaGalleryData['assets'];
 		aiEnabled: boolean;
 		/** Issue #408, decision S3: threaded straight through into the pick-mode
@@ -429,7 +428,6 @@
 				entitySlug: imageInsert.entitySlug,
 				entityName: imageInsert.entityName,
 				entityType: imageInsert.entityType,
-				canWrite: imageInsert.canWrite,
 				assets: imageInsert.assets,
 				aiEnabled: imageInsert.aiEnabled,
 				hasImageStyle: imageInsert.hasImageStyle

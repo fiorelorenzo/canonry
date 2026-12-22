@@ -126,7 +126,7 @@ describe('a vocabulary question is ranked by what it unblocks (issue #638)', () 
 		expect(first.created).toBe(true);
 		// One relation is waiting the moment the question exists, so the queue has something
 		// true to order by even before a second document sees the same label.
-		expect((await getProposal(db, first.proposalId))?.rank).toBe(1);
+		expect((await getProposal(db, universeId, first.proposalId))?.rank).toBe(1);
 
 		for (let i = 1; i < 3; i++) {
 			const again = await proposeRelationTypeVocabulary(db, {
@@ -140,13 +140,13 @@ describe('a vocabulary question is ranked by what it unblocks (issue #638)', () 
 			// Same question, so it folds rather than asking twice (#190's own shape).
 			expect(again.created).toBe(false);
 			expect(again.proposalId).toBe(first.proposalId);
-			const row = await getProposal(db, first.proposalId);
+			const row = await getProposal(db, universeId, first.proposalId);
 			expect(row?.rank).toBe(i + 1);
 		}
 
 		// And the rank is the count, not a counter of its own: it always equals what the
 		// card reads off the patch, which is what the queue's ordering claims to mean.
-		const row = await getProposal(db, first.proposalId);
+		const row = await getProposal(db, universeId, first.proposalId);
 		const patch = row?.patch as RelationTypeVocabPatch;
 		expect(patch.relations).toHaveLength(3);
 		expect(row?.rank).toBe(patch.relations.length);
@@ -177,7 +177,7 @@ describe('a vocabulary question is ranked by what it unblocks (issue #638)', () 
 				modelId: 'onenote'
 			});
 			expect(created.created).toBe(true);
-			const row = await getProposal(db, created.proposalId);
+			const row = await getProposal(db, universeId, created.proposalId);
 			ranks.push(row?.rank ?? -1);
 		}
 		expect(ranks).toEqual([1, 1, 1, 1]);
@@ -208,7 +208,7 @@ describe('a vocabulary question is ranked by what it unblocks (issue #638)', () 
 			provider: 'import',
 			modelId: 'onenote'
 		});
-		expect((await getProposal(db, reuse.proposalId))?.rank).toBe(1);
+		expect((await getProposal(db, universeId, reuse.proposalId))?.rank).toBe(1);
 
 		const widen = await proposeRelationTypeVocabulary(db, {
 			universeId,
@@ -239,6 +239,6 @@ describe('a vocabulary question is ranked by what it unblocks (issue #638)', () 
 			modelId: 'onenote'
 		});
 		expect(widenAgain.proposalId).toBe(widen.proposalId);
-		expect((await getProposal(db, widen.proposalId))?.rank).toBe(2);
+		expect((await getProposal(db, universeId, widen.proposalId))?.rank).toBe(2);
 	});
 });

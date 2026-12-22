@@ -34,6 +34,8 @@ import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
 
 describe('a vocabulary question is one question per normalised label (issue #669)', () => {
 	let db: Db;
+	/** The world `ask` wrote into. */
+	let asked: string;
 
 	beforeAll(() => {
 		db = testDb();
@@ -95,6 +97,7 @@ describe('a vocabulary question is one question per normalised label (issue #669
 	/** Asks each label once against a fresh job and returns the proposal ids, in order. */
 	async function ask(labels: string[]): Promise<string[]> {
 		const { universeId, jobId, from, to } = await setup();
+		asked = universeId;
 		const ids: string[] = [];
 		for (const label of labels) {
 			const result = await proposeRelationTypeVocabulary(db, {
@@ -122,7 +125,7 @@ describe('a vocabulary question is one question per normalised label (issue #669
 		const [first, second] = await ask(['fondata da', 'fondato da']);
 
 		expect(second).toBe(first);
-		const row = await getProposal(db, first!);
+		const row = await getProposal(db, asked, first!);
 		const patch = row?.patch as RelationTypeVocabPatch;
 		// Both relations are waiting on the one question, which is what the GM answers once.
 		expect(patch.relations).toHaveLength(2);
@@ -133,7 +136,7 @@ describe('a vocabulary question is one question per normalised label (issue #669
 		// Guardrail 1: the question a GM reads is words a model proposed, never a string this
 		// normaliser invented. `fondato da` is a real label; `fondat da` would not be.
 		const [first] = await ask(['fondata da', 'fondato da']);
-		const patch = (await getProposal(db, first!))?.patch as RelationTypeVocabPatch;
+		const patch = (await getProposal(db, asked, first!))?.patch as RelationTypeVocabPatch;
 		if (patch.kind !== 'relation_type_new') throw new Error('unreachable');
 		expect(patch.label).toBe('fondata da');
 	});
@@ -145,7 +148,7 @@ describe('a vocabulary question is one question per normalised label (issue #669
 		const ids = await ask(['situata in', 'situato in', 'situato nel', 'situato nella']);
 
 		expect(new Set(ids).size).toBe(1);
-		expect((await getProposal(db, ids[0]!))?.rank).toBe(4);
+		expect((await getProposal(db, asked, ids[0]!))?.rank).toBe(4);
 	});
 
 	it('asks twice when two labels differ by more than agreement or an article', async () => {
@@ -172,7 +175,7 @@ describe('a vocabulary question is one question per normalised label (issue #669
 		const ids = await ask(['è sindaco di', 'sindaco di']);
 
 		expect(new Set(ids).size).toBe(1);
-		const row = await getProposal(db, ids[0]!);
+		const row = await getProposal(db, asked, ids[0]!);
 		expect(row?.rank).toBe(2);
 		// Guardrail 1 again: the question a GM reads is the label a model wrote, copula included.
 		const patch = row?.patch as RelationTypeVocabPatch;

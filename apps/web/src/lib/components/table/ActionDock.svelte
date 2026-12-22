@@ -19,6 +19,7 @@
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 
 	let {
+		placeId,
 		placeName,
 		locale,
 		canReveal,
@@ -37,6 +38,7 @@
 		onCreateLocation,
 		onToggleNote
 	}: {
+		placeId: string | null;
 		placeName: string;
 		locale: Locale;
 		canReveal: boolean;
@@ -64,7 +66,12 @@
 
 	const t = $derived(messages(locale).table);
 
-	let askingPlace = $state(false);
+	// The question names one place: when the party moves, it starts unasked again.
+	const askedAbout = $derived(placeId);
+	let askingPlace = $derived.by(() => {
+		void askedAbout;
+		return false;
+	});
 	let locationOpen = $state(false);
 	let locationLabel = $state('');
 

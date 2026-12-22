@@ -13,6 +13,7 @@ export const POST: RequestHandler = async ({ request, params, locals }) => {
 			? choiceFrom(context, {
 					sessionId: body.sessionId,
 					sentences: 'sentences' in body ? body.sentences : null,
+					headings: 'headings' in body ? body.headings : null,
 					claimIds: 'claimIds' in body ? body.claimIds : null
 				})
 			: null;

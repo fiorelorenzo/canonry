@@ -14,7 +14,7 @@
  * index: writing both siblings' final positions in one statement each would collide with
  * whichever one the transaction touches second.
  */
-import { and, asc, desc, eq, isNull, notInArray } from 'drizzle-orm';
+import { and, asc, desc, eq, getTableColumns, inArray, isNull, notInArray } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import type { WorkNodeKind, WorkStatus, WorkType } from '../schema/enums.js';
 import type { EntityKindKey } from '../schema/entity-kind.js';
@@ -183,8 +183,17 @@ export async function createWorkNode(db: Db, input: CreateWorkNodeInput): Promis
 	});
 }
 
-export async function workNodeById(db: Db, nodeId: string): Promise<WorkNodeRow | null> {
-	const row = await db.query.workNode.findFirst({ where: (row, { eq }) => eq(row.id, nodeId) });
+/** A node is in a world through its work. */
+export async function workNodeById(
+	db: Db,
+	universeId: string,
+	nodeId: string
+): Promise<WorkNodeRow | null> {
+	const [row] = await db
+		.select(getTableColumns(workNode))
+		.from(workNode)
+		.innerJoin(work, eq(work.id, workNode.workId))
+		.where(and(eq(workNode.id, nodeId), eq(work.universeId, universeId)));
 	return row ?? null;
 }
 
@@ -224,13 +233,22 @@ export interface UpdateWorkNodeInput {
 
 export async function updateWorkNode(
 	db: Db,
+	universeId: string,
 	nodeId: string,
 	input: UpdateWorkNodeInput
 ): Promise<WorkNodeRow> {
 	const [row] = await db
 		.update(workNode)
 		.set({ ...input, updatedAt: new Date() })
-		.where(eq(workNode.id, nodeId))
+		.where(
+			and(
+				eq(workNode.id, nodeId),
+				inArray(
+					workNode.workId,
+					db.select({ id: work.id }).from(work).where(eq(work.universeId, universeId))
+				)
+			)
+		)
 		.returning();
 	if (!row) throw new Error(`updateWorkNode: no work_node with id "${nodeId}"`);
 	return row;
@@ -244,11 +262,22 @@ export async function updateWorkNode(
  * mention that was already linked a no-op rather than a duplicate-key error. */
 export async function setWorkNodeEntities(
 	db: Db,
+	universeId: string,
 	nodeId: string,
 	entityIds: string[]
 ): Promise<void> {
-	const uniqueIds = [...new Set(entityIds)];
+	if (!(await workNodeById(db, universeId, nodeId))) {
+		throw new Error(`setWorkNodeEntities: no work_node with id "${nodeId}" in this universe`);
+	}
 	await db.transaction(async (tx) => {
+		const uniqueIds = entityIds.length
+			? (
+					await tx
+						.select({ id: entity.id })
+						.from(entity)
+						.where(and(inArray(entity.id, entityIds), eq(entity.universeId, universeId)))
+				).map((row) => row.id)
+			: [];
 		if (uniqueIds.length > 0) {
 			await tx
 				.delete(workNodeEntity)
@@ -346,10 +375,11 @@ export interface MoveWorkNodeResult {
  * deferred constraint. */
 export async function moveWorkNode(
 	db: Db,
+	universeId: string,
 	nodeId: string,
 	direction: MoveWorkNodeDirection
 ): Promise<MoveWorkNodeResult> {
-	const node = await workNodeById(db, nodeId);
+	const node = await workNodeById(db, universeId, nodeId);
 	if (!node) throw new Error(`moveWorkNode: no work_node with id "${nodeId}"`);
 
 	const siblingFilter =

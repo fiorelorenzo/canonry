@@ -8,11 +8,10 @@ import { error } from '@sveltejs/kit';
 import { attachMediaAsset, mediaAssetById } from '@canonry/db';
 import { messages } from '#lib/i18n/index.ts';
 import type { RequestHandler } from './$types';
-import { loadMediaContext, requireWriter } from '../_context.js';
+import { loadMediaContext } from '../_context.js';
 
 export const POST: RequestHandler = async ({ request, params, locals }) => {
 	const context = await loadMediaContext(locals, params.universe, params.slug);
-	requireWriter(locals, context.role);
 
 	const body: unknown = await request.json();
 	const mediaAssetId =
@@ -22,13 +21,18 @@ export const POST: RequestHandler = async ({ request, params, locals }) => {
 	if (typeof mediaAssetId !== 'string')
 		error(400, messages(locals.locale).entry.errors.mediaAssetIdMustBeString);
 
-	const existing = await mediaAssetById(context.conn, mediaAssetId);
-	if (!existing || existing.universeId !== context.universe.id) {
+	const existing = await mediaAssetById(context.conn, context.universe.id, mediaAssetId);
+	if (!existing) {
 		error(404, messages(locals.locale).entry.errors.noSuchGeneratedImage);
 	}
 
 	try {
-		const attached = await attachMediaAsset(context.conn, mediaAssetId, context.entity.id);
+		const attached = await attachMediaAsset(
+			context.conn,
+			context.universe.id,
+			mediaAssetId,
+			context.entity.id
+		);
 		return Response.json({ id: attached.id, entityId: attached.entityId });
 	} catch {
 		error(409, messages(locals.locale).entry.errors.alreadyAttached);

@@ -772,6 +772,8 @@ export interface Messages {
 		noSession: string;
 		sentences: string;
 		noSentences: string;
+		/** Says that a row of the list is a title of the entry, not a sentence of it. */
+		heading: string;
 		links: string;
 		facts: string;
 		claimsNote: string;
@@ -786,7 +788,7 @@ export interface Messages {
 		preview: string;
 		previewWhere: string;
 		previewClaims: string;
-		count: (sentences: number, links: number, facts: number) => string;
+		count: (sentences: number, links: number, facts: number, headings: number) => string;
 		immediate: string;
 		reveal: string;
 		revealWhole: string;
@@ -801,7 +803,7 @@ export interface Messages {
 		knownHeading: string;
 		whole: string;
 		part: string;
-		left: (sentences: number, links: number, facts: number) => string;
+		left: (sentences: number, links: number, facts: number, headings: number) => string;
 		chooseShort: string;
 		chooseFor: (name: string) => string;
 	};
@@ -1365,16 +1367,11 @@ export interface Messages {
 		errors: {
 			universeNotFound: (slug: string) => string;
 			entryNotFound: (slug: string, universeName: string) => string;
-			viewerCannotEdit: string;
-			viewerCannotChangeLanguage: string;
-			viewerCannotGenerateMedia: string;
+			viewerGmSide: string;
 			missingBody: string;
 			missingProposalId: string;
 			missingLanguageChoice: string;
 			unknownLanguage: (choice: string) => string;
-			viewerCannotChangeInterval: string;
-			viewerCannotChangeOrdinal: string;
-			viewerCannotChangeAliases: string;
 			aliasesInvalid: string;
 			aliasLanguageUnknown: (language: string) => string;
 			missingClaims: string;
@@ -1661,7 +1658,6 @@ export interface Messages {
 			/** `/w/[universe]/review/[proposal]`, issue #345. */
 			proposalNotFound: string;
 			unknownAction: string;
-			viewerCannotDecide: string;
 			missingRejectReason: string;
 			notRejected: string;
 			/** LOR-1231: accepting a predicate the world has moved under since it was proposed.
@@ -1696,6 +1692,11 @@ export interface Messages {
 			missing: {
 				heading: (count: number) => string;
 				explanation: string;
+			};
+			/** LOR-1678: the notes that are entries the world already had. */
+			matched: {
+				heading: (count: number) => string;
+				outcome: { unchanged: string; nothing_new: string; update: string };
 			};
 			errors: {
 				/** Issue #613: the accept a relation refuses while an entry it names is still
@@ -2138,8 +2139,6 @@ export interface Messages {
 			entryNotFound: string;
 			gmOnly: (name: string) => string;
 			generationOff: string;
-			/** A viewer's write, refused. */
-			readOnly: string;
 			/** An action pressed on a place the table has since left. */
 			placeMoved: string;
 			noteProposalFailed: string;
@@ -2467,7 +2466,6 @@ export interface Messages {
 				cancel: string;
 				nameRequiredError: string;
 				typeRequiredError: string;
-				viewerForbiddenError: string;
 			};
 			filters: {
 				all: string;
@@ -2786,7 +2784,6 @@ export interface Messages {
 				ownerOnly: string;
 				derived: (names: string) => string;
 			};
-			viewerForbiddenError: string;
 			/** The small mark a group's own `h2` carries while `universeSetupItems()`
 			 * still has the one item that group owns unset - the rail row's own mark
 			 * before issue #794, moved onto the heading it used to point at. */
@@ -2849,7 +2846,7 @@ export interface Messages {
 				nameRequiredError: string;
 				promptModifierRequiredError: string;
 				/** A preset pick that failed server-side - an invalid id or a permission
-				 * refusal already worded by viewerForbiddenError, so this only ever covers
+				 * refusal already worded, so this only ever covers
 				 * the generic case. */
 				pickError: string;
 			};
@@ -2935,7 +2932,6 @@ export interface Messages {
 			ownDescription: string;
 			emptyOwn: string;
 			emptyOwnExplanation: string;
-			viewerForbiddenError: string;
 			table: {
 				kind: string;
 				/** The column that says which kind a row sits under. */
@@ -3182,7 +3178,6 @@ export interface Messages {
 				whyRequiredError: string;
 				notAllowedError: string;
 			};
-			viewerForbiddenError: string;
 		};
 		/** Issue R11 (round thirteen, DECISIONS.md): the GM's side of `players.*` above -
 		 * what the party has learned and when (a `revelation` row, kept by session), and
@@ -3195,7 +3190,6 @@ export interface Messages {
 			description: string;
 			/** LOR-1583: heading of the entries whose players read an older version. */
 			olderHeading: string;
-			viewerCannotReveal: string;
 			wikiLinkLabel: string;
 			openWikiLink: string;
 			/** Issue #791: the address pill's accessible name, since the pill's visible

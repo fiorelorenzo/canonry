@@ -56,12 +56,10 @@
 	let {
 		language,
 		languageSource,
-		canWrite,
 		locale
 	}: {
 		language: Locale | null;
 		languageSource: LanguageSource;
-		canWrite: boolean;
 		locale: Locale;
 	} = $props();
 	let t = $derived(messages(locale));
@@ -132,12 +130,7 @@
 					formEl?.requestSubmit();
 				}}
 			>
-				<Select.Trigger
-					size="sm"
-					aria-labelledby={labelId}
-					disabled={!canWrite || submitting}
-					class="text-meta"
-				>
+				<Select.Trigger size="sm" aria-labelledby={labelId} disabled={submitting} class="text-meta">
 					{choiceLabel}
 				</Select.Trigger>
 				<Select.Content>
@@ -147,18 +140,12 @@
 				</Select.Content>
 			</Select.Root>
 		</div>
-		<NativeFallback
-			name="language"
-			value={choice}
-			{options}
-			disabled={!canWrite}
-			label={t.entry.language.label}
-		/>
+		<NativeFallback name="language" value={choice} {options} label={t.entry.language.label} />
 		<!-- The one submit trigger that is not `onValueChange` above. Parsed as inert text
 		     whenever scripting is on, so the enhanced path never shows a button the GM
 		     would have to press. -->
 		<noscript>
-			<Button type="submit" variant="secondary" size="sm" disabled={!canWrite}>
+			<Button type="submit" variant="secondary" size="sm">
 				{t.controls.apply}
 			</Button>
 		</noscript>

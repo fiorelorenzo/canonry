@@ -79,9 +79,8 @@ export const load: LayoutServerLoad = async ({ params, locals }) => {
 			imageStyleId: currentRow.imageStyleId,
 			narrationStyleId: currentRow.narrationStyleId
 		}),
-		// Threaded to the edit action below and to any future write surface under this
-		// subtree, so "may this account save here" is answered once per request rather
-		// than re-derived per page.
+		// An owner or an editor: the gate on `/w/` turns a viewer away (LOR-1661). Settings
+		// lists the owner's own section on it.
 		membershipRole: access.role
 	};
 };

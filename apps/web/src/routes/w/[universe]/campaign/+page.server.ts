@@ -31,7 +31,7 @@ function isWorkNodeKind(value: FormDataEntryValue | null): value is WorkNodeKind
 }
 
 export const load: PageServerLoad = async ({ parent, url, locals }) => {
-	const { current, membershipRole } = await parent();
+	const { current } = await parent();
 	const conn = db();
 	const [works, target] = await Promise.all([
 		listWorksForUniverse(conn, current.id),
@@ -72,7 +72,6 @@ export const load: PageServerLoad = async ({ parent, url, locals }) => {
 			summary: selected.summary
 		},
 		tree,
-		canWrite: membershipRole !== 'viewer',
 		running: target.running,
 		next: target.next,
 		lastPlace: target.lastPlace,
@@ -89,12 +88,11 @@ export const load: PageServerLoad = async ({ parent, url, locals }) => {
 	};
 };
 
-async function writer(locals: App.Locals, universeSlug: string) {
+async function requireMembership(locals: App.Locals, universeSlug: string) {
 	if (!locals.user) error(404, `No universe named "${universeSlug}"`);
 	const conn = db();
 	const access = await universeAccessBySlug(conn, universeSlug, locals.user.id);
 	if (!access) error(404, `No universe named "${universeSlug}"`);
-	if (access.role === 'viewer') error(403, 'Viewers cannot edit a work');
 	return { conn, access };
 }
 
@@ -102,7 +100,7 @@ const errorsFor = (locale: Locale) => messages(locale).works.errors;
 
 export const actions: Actions = {
 	create: async ({ request, params, locals }) => {
-		const { conn, access } = await writer(locals, params.universe);
+		const { conn, access } = await requireMembership(locals, params.universe);
 		const form = await request.formData();
 		const name = form.get('name');
 		const type = form.get('type');
@@ -125,7 +123,7 @@ export const actions: Actions = {
 	},
 
 	createNode: async ({ request, params, locals }) => {
-		const { conn, access } = await writer(locals, params.universe);
+		const { conn, access } = await requireMembership(locals, params.universe);
 		const form = await request.formData();
 		const slug = form.get('work');
 		const work = typeof slug === 'string' ? await workBySlug(conn, access.universe.id, slug) : null;

@@ -30,12 +30,8 @@
 		validLabel: string | null;
 	}
 
-	let {
-		ordinal,
-		canWrite,
-		locale,
-		universeSlug
-	}: { ordinal: number; canWrite: boolean; locale: Locale; universeSlug: string } = $props();
+	let { ordinal, locale, universeSlug }: { ordinal: number; locale: Locale; universeSlug: string } =
+		$props();
 	let t = $derived(messages(locale).entry.sessionOrdinal);
 	let tRelations = $derived(messages(locale).entry.relations);
 	let blockers = $state<Blocker[]>([]);
@@ -91,11 +87,11 @@
 			step="1"
 			inputmode="numeric"
 			bind:value
-			disabled={!canWrite || submitting}
+			disabled={submitting}
 			class="h-8 w-20 text-meta"
 			aria-describedby="{inputId}-hint"
 		/>
-		<Button type="submit" variant="secondary" size="sm" disabled={!canWrite || submitting}>
+		<Button type="submit" variant="secondary" size="sm" disabled={submitting}>
 			{t.apply}
 		</Button>
 		{#if saved}

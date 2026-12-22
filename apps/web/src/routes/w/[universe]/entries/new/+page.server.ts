@@ -26,11 +26,8 @@ function creatable(kinds: KindCatalogue, key: string): boolean {
 }
 
 export const load: PageServerLoad = async ({ parent, url, locals }) => {
-	const { current, membershipRole } = await parent();
+	const { current } = await parent();
 	if (!locals.user) error(404, `no universe called "${current.slug}"`);
-	if (membershipRole === 'viewer') {
-		error(403, messages(locals.locale).universe.index.newEntry.viewerForbiddenError);
-	}
 	const asked = url.searchParams.get('kind');
 	const kinds = asked ? await kindCatalogueFor(db(), current.id, locals.locale) : null;
 	return {
@@ -49,7 +46,6 @@ export const actions: Actions = {
 		const world = access.universe;
 
 		const t = messages(locals.locale).universe.index.newEntry;
-		if (access.role === 'viewer') return fail(403, { message: t.viewerForbiddenError });
 
 		const form = await request.formData();
 		const name = newEntryName(form.get('name'));

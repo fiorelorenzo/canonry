@@ -42,7 +42,6 @@
 		draftPrice = 0,
 		drafting = false,
 		onDraft,
-		canDecide = true,
 		aiEnabled = true
 	}: {
 		decisions: Decisions<Row>;
@@ -55,8 +54,6 @@
 		draftPrice?: number;
 		drafting?: boolean;
 		onDraft?: (id: string) => void;
-		/** False for a viewer: the card is read, with nothing to press. */
-		canDecide?: boolean;
 		/** False where writing is switched off: nothing is drafted. */
 		aiEnabled?: boolean;
 	} = $props();
@@ -66,7 +63,7 @@
 	/** Buttons only where the card is the current one and still open. */
 	let open = $derived(row?.outcome === 'pending');
 	/** Where there is something to press at all: undo too is a decision. */
-	let decides = $derived(canDecide && !row?.settled);
+	let decides = $derived(!row?.settled);
 	const KEYS = { accept: 'A', reject: 'S' };
 
 	// What is on screen, so a card that has only just appeared is not decided unread. The same

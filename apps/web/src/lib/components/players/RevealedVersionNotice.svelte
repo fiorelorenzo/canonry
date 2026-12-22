@@ -22,13 +22,11 @@
 		drift,
 		universeSlug,
 		locale,
-		canReveal,
 		named = false
 	}: {
 		drift: RevealedDrift;
 		universeSlug: string;
 		locale: Locale;
-		canReveal: boolean;
 		/** Says which entry, for a list of several. */
 		named?: boolean;
 	} = $props();
@@ -116,7 +114,7 @@
 		{drift.claimsOnly ? o.titleClaims : o.title}
 	</p>
 	<!-- Revealed in part: revealing this version adds no sentence, so choosing is its own page. -->
-	{#if drift.partial && canReveal}
+	{#if drift.partial}
 		<p class="mt-1">
 			<InlineLink href={resolve(`w/${universeSlug}/players/reveal/${drift.slug}`)}>
 				{t.reveal.choose}
@@ -172,29 +170,27 @@
 					</p>
 				</details>
 			{/if}
-			{#if canReveal}
-				<form
-					method="POST"
-					action="{resolve(`w/${universeSlug}/players`)}?/revealAgain"
-					use:enhance={() => {
-						pending = true;
-						return async ({ result }) => {
-							failure =
-								result.type === 'success'
-									? null
-									: result.type === 'failure' && result.data?.revealAgain === 'changed'
-										? o.changed
-										: o.failed;
-							await refreshAll();
-							pending = false;
-						};
-					}}
-				>
-					<input type="hidden" name="entityId" value={drift.entityId} />
-					<input type="hidden" name="fingerprint" value={drift.fingerprint} />
-					<Button type="submit" busy={pending}>{o.reveal}</Button>
-				</form>
-			{/if}
+			<form
+				method="POST"
+				action="{resolve(`w/${universeSlug}/players`)}?/revealAgain"
+				use:enhance={() => {
+					pending = true;
+					return async ({ result }) => {
+						failure =
+							result.type === 'success'
+								? null
+								: result.type === 'failure' && result.data?.revealAgain === 'changed'
+									? o.changed
+									: o.failed;
+						await refreshAll();
+						pending = false;
+					};
+				}}
+			>
+				<input type="hidden" name="entityId" value={drift.entityId} />
+				<input type="hidden" name="fingerprint" value={drift.fingerprint} />
+				<Button type="submit" busy={pending}>{o.reveal}</Button>
+			</form>
 		</div>
 	</details>
 	{#if failure}
