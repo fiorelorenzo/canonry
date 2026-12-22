@@ -5,7 +5,15 @@
  * load/actions shape - the same role #lib/server/media.ts plays for image generation.
  */
 import { env } from '#lib/server/runtime-env.ts';
-import { storeByoKey, KNOWN_PROVIDERS } from '@canonry/ai';
+import {
+	checkOwnKey,
+	KNOWN_PROVIDERS,
+	MissingGatewayEnvError,
+	storeByoKey,
+	textKeysPaused,
+	type OwnKeyCheck
+} from '@canonry/ai';
+import { modelFactory } from '#lib/server/copilot.ts';
 import { deleteByoKey, listByoKeys, setByoKeyActive, type ByoKeyRow } from '@canonry/db';
 import { db } from '../db.js';
 
@@ -32,6 +40,21 @@ export async function addOrReplaceKey(
 	plaintext: string
 ): Promise<ByoKeyRow> {
 	return storeByoKey(db(), userId, provider, plaintext, env);
+}
+
+/** LOR-1695: the one small call that finds out whether a text key works. Null when there is
+ * nothing to check. */
+export async function checkKey(userId: string, provider: string): Promise<OwnKeyCheck | null> {
+	try {
+		return await checkOwnKey(db(), userId, provider, modelFactory);
+	} catch (err) {
+		if (err instanceof MissingGatewayEnvError) return 'failed';
+		throw err;
+	}
+}
+
+export async function refusalsPaused(userId: string): Promise<boolean> {
+	return textKeysPaused(db(), userId);
 }
 
 export async function setKeyActive(

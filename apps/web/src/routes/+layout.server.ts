@@ -46,6 +46,7 @@
  * strip, and the world home now reads this field instead of computing its own; the name
  * stays, because the reason it is distinct from a page-level `quota` has not changed.
  */
+import { isTextKeyProvider, ownTextKeysEnabled } from '@canonry/ai';
 import { entityCountsByUniverseIds, universesForUser, listByoKeys } from '@canonry/db';
 import { db } from '#lib/server/db.ts';
 import { billingSummaryFor } from '#lib/server/billing/subscription.ts';
@@ -71,7 +72,10 @@ export const load: LayoutServerLoad = async ({ cookies, locals, url }) => {
 			billingSummaryFor(locals.user.id),
 			listByoKeys(database, locals.user.id)
 		]);
-		failedKeys = keys.filter((key) => key.active && key.failedAt).map((key) => key.provider);
+		failedKeys = keys
+			.filter((key) => key.active && key.failedAt)
+			.filter((key) => ownTextKeysEnabled() || !isTextKeyProvider(key.provider))
+			.map((key) => key.provider);
 		const nameById = new Map(rows.map((row) => [row.id, row.name]));
 		const entityCounts = await entityCountsByUniverseIds(
 			database,

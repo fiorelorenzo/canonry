@@ -21,6 +21,7 @@ import { modelCall, type ModelCallAgent } from '@canonry/db/schema';
 import type { ModelParams, ResolvedModel } from './models.js';
 import { toEur } from './currency.js';
 import { runForAccount } from './own-key.js';
+import { refusedUsage } from './own-key-error.js';
 import { chargeFor } from './prices.js';
 import { logger as defaultLogger, type Logger } from './logger.js';
 
@@ -253,7 +254,7 @@ export async function withUsage<T>(
 		return result;
 	} catch (error) {
 		const latencyMs = Math.round(performance.now() - startedAt);
-		const usage = normalizeUsage(options.extractUsageOnError?.(error) ?? {});
+		const usage = normalizeUsage(options.extractUsageOnError?.(error) ?? refusedUsage(error));
 		const credits = used.has(model.provider) ? 0 : priceCredits;
 		const { costEur } = computeCost(model.params, usage);
 

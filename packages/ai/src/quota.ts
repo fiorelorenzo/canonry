@@ -24,6 +24,7 @@ import {
 import type { WarmArtifactKind } from '@canonry/db/schema';
 import { logger as defaultLogger } from './logger.js';
 import { hasOwnKey, runForAccount } from './own-key.js';
+import { refusedUsage } from './own-key-error.js';
 import type { ResolvedModel } from './models.js';
 import { chargeFor } from './prices.js';
 import {
@@ -165,7 +166,7 @@ export async function withQuota<T>(
 		return result;
 	} catch (error) {
 		const latencyMs = Math.round(performance.now() - startedAt);
-		const usage = normalizeUsage(options.extractUsageOnError?.(error) ?? {});
+		const usage = normalizeUsage(options.extractUsageOnError?.(error) ?? refusedUsage(error));
 		const { costEur } = computeCost(model.params, usage);
 
 		// credits: 0 - a failed call is recorded for the margin question but never

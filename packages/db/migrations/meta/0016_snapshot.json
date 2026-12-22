@@ -1,5 +1,5 @@
 {
-  "id": "511878dc-ee48-4e55-ae25-cbb341932745",
+  "id": "3bb0f40a-89b9-4048-86d3-a1744a152683",
   "prevId": "4ec41119-20bc-4352-864a-c1292db0e646",
   "version": "7",
   "dialect": "postgresql",
@@ -5927,6 +5927,24 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": false
+        },
+        "verified_at": {
+          "name": "verified_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "retry_after": {
+          "name": "retry_after",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "checking_until": {
+          "name": "checking_until",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -5956,6 +5974,81 @@
         "byo_key_user_id_user_id_fk": {
           "name": "byo_key_user_id_user_id_fk",
           "tableFrom": "byo_key",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.byo_key_refusal": {
+      "name": "byo_key_refusal",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "provider": {
+          "name": "provider",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "byo_key_refusal_user_idx": {
+          "name": "byo_key_refusal_user_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "byo_key_refusal_user_id_user_id_fk": {
+          "name": "byo_key_refusal_user_id_user_id_fk",
+          "tableFrom": "byo_key_refusal",
           "tableTo": "user",
           "columnsFrom": [
             "user_id"

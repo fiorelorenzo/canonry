@@ -1099,9 +1099,11 @@ be measured on every prompt or model change, and the **import-to-first-value clo
 ## 15. Pricing shape
 
 Included quota with routing between cheap and premium models. BYO-key stays
-available for users who want it, never as the default: every generation call billed
-to an account goes out on that account's key for its provider, spends no credits,
-and fails out loud when the key does. No opaque credits — the
+available for users who want it, never as the default: a generation call billed to an
+account goes out on that account's key for its provider, spends no credits, and fails
+out loud when the key does. A text key is used only where the operator has switched
+text keys on, because the gateway retries a failed key on Canonry's own account. No
+opaque credits — the
 single most common complaint about Sudowrite (`02`) — and never the word
 "unlimited": an AI-heavy user costs $0.66–3.53/month in tokens (`06`), which is
 coverable, but only with routing and a stated ceiling. **Warming** (§8.1) has a

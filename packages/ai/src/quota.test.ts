@@ -255,14 +255,15 @@ describe('withQuota against real Postgres', () => {
 		const before = await getBalance(db, userId);
 
 		process.env.BYO_KEY_ENCRYPTION_KEY = randomBytes(32).toString('base64');
-		await storeByoKey(db, userId, RESOLVED_MODEL.provider, 'sk-own-quota-test-key');
+		// An image or sound provider: its key is used whatever `BYO_TEXT_KEYS` says.
+		await storeByoKey(db, userId, 'replicate', 'sk-own-quota-test-key');
 
 		const result = await withQuota(
 			db,
-			RESOLVED_MODEL,
+			{ ...RESOLVED_MODEL, provider: 'replicate' },
 			{ userId, universeId: null, agent: 'propagate', operation: BYO_OPERATION },
 			async () => {
-				expect(await takeOwnKey(RESOLVED_MODEL.provider)).toBe('sk-own-quota-test-key');
+				expect((await takeOwnKey('replicate'))?.apiKey).toBe('sk-own-quota-test-key');
 				return { text: 'paid for directly', usage: { inputTokens: 200, outputTokens: 80 } };
 			},
 			{

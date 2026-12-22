@@ -208,6 +208,9 @@ function finishStep(id: string) {
 	return toolCallStep([{ id, name: 'job_finish', input: { outcome: 'completed', summary: '' } }]);
 }
 
+// LOR-1695: read once, so set before any test asks.
+process.env.BYO_TEXT_KEYS = 'on';
+
 describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 	let db: Db;
 
@@ -639,7 +642,11 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 		});
 	});
 
-	it('runs on the GM’s own key and charges no credits for the document (LOR-1695)', async () => {
+	it.each([
+		{ through: 'the key', sends: true },
+		// As when a key is saved or switched on while a call that went out as ours is running.
+		{ through: 'our credentials although a key is saved', sends: false }
+	])('charges a document only if its calls did not run on $through (LOR-1695)', async (run_) => {
 		await priceFixture();
 		process.env.BYO_KEY_ENCRYPTION_KEY ??= randomBytes(32).toString('base64');
 		const { userId, universeId } = await userAndUniverse();
@@ -705,17 +712,19 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 			timeoutMs: 30_000,
 			driver: new GatewayDriver({
 				gateway: IDENTITY_GATEWAY,
-				models: fixedModelSelector(ownKeyModel(fake, 'test'))
+				models: fixedModelSelector(run_.sends ? ownKeyModel(fake, 'test') : fake)
 			})
 		});
 
 		expect(run.finalStatus).toBe('finished');
 		expect(run.proposalsEmitted).toBe(1);
-		expect(carried).toEqual(Array.from({ length: 3 }, () => 'sk-own-import-0123456789'));
-		expect((await getBalance(db, userId)).totalCredits).toBe(before.totalCredits);
+		const key = run_.sends ? 'sk-own-import-0123456789' : undefined;
+		expect(carried).toEqual([key, key, key]);
+		const charged = before.totalCredits - (await getBalance(db, userId)).totalCredits;
+		expect(charged > 0).toBe(!run_.sends);
 		expect(
 			await db.select().from(creditTransaction).where(eq(creditTransaction.userId, userId))
-		).toEqual([]);
+		).toHaveLength(run_.sends ? 0 : 1);
 	});
 
 	it('stops cleanly at stopped_at_ceiling with its proposals intact, then resumes and finishes the remaining document', async () => {

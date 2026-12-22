@@ -264,6 +264,8 @@ export const en: Messages = {
 			switchTo: (planName) => `Switch to ${planName}`,
 			ownKeyNote:
 				'Calls that run on a provider key of your own draw no credits. A call whose key fails is not charged.',
+			ownKeyNoteOff:
+				'Image and sound calls on your own Replicate or ElevenLabs key draw no credits. Text calls draw on your credits even with a key saved.',
 			ownKeyLink: 'API keys',
 			redirecting: 'Redirecting…'
 		},
@@ -289,10 +291,14 @@ export const en: Messages = {
 			infoPara1After: '.',
 			infoPara2Bold: 'What changes:',
 			infoPara2After:
-				" writing, reading, images and sound that we send to a provider you saved a key for go out on it and draw nothing from your included quota or your table prep, and that provider's rate limits apply. A key for a provider we do not currently use sits unused. Search and indexing stay on ours and stay free. If your key fails, the request fails, you are told, and you are not charged. For text, our gateway may first retry on Canonry's account with the same provider; we treat that as a failure too.",
+				" writing, reading, images and sound that we send to a provider you saved a key for go out on it and draw nothing from your included quota or your table prep, and that provider's rate limits apply. A key for a provider we do not currently use sits unused. Search and indexing stay on ours and stay free. A text key is checked with one small call when you save it. If a call on your key fails, you are told and you are not charged. A text key that was refused, or that our gateway had to replace with ours, is not used again until you replace or test it, and three such calls in a day pause your text keys.",
+			infoPara2Off:
+				' images and sound on a Replicate or ElevenLabs key of yours go out on it and draw nothing from your included quota or your table prep. Canonry does not use a text key yet: text calls still go out on our credentials and draw on your quota, whether the key is switched on or not.',
 			infoPara3Bold: 'What does not:',
 			infoPara3After:
 				" a saved key does not change which model we pick for a job; text calls still go through our gateway, which receives your key with each request (images and sound go to their providers directly); and what players can see follows the same rules whoever paid. The provider handles your key's requests under your account's terms.",
+			infoPara3Off:
+				' search, indexing and every text call work as before. A saved key is kept encrypted, only its last four characters are ever shown again, and you can delete it.',
 			infoPara3Link: 'Full policy',
 			signInLink: 'Sign in',
 			signInPrompt: 'to configure a key.',
@@ -324,16 +330,59 @@ export const en: Messages = {
 			toggleSignInRequired: 'Sign in to change a key.',
 			removeSignInRequired: 'Sign in to remove a key.',
 			unknownProvider: 'Unknown provider.',
-			callFailed: (provider, status) =>
-				status === null
-					? `Your ${provider} key was not accepted. Nothing was charged to you: check it in API keys.`
-					: `A call with your ${provider} key failed (HTTP ${status}). Nothing was charged to you.`,
+			callFailed: (provider, reason, status) => {
+				switch (reason) {
+					case 'rejected':
+						return `A call with your ${provider} key failed (HTTP ${status}). Nothing was charged to you: check it in API keys.`;
+					case 'ours':
+						return `Your ${provider} key was not accepted. Nothing was charged to you: check it in API keys.`;
+					case 'unconfirmed':
+						return `Canonry could not confirm whose key served this call, and your ${provider} account may have billed it. You were charged no credits. Switch the key off in API keys to run on credits.`;
+					case 'quarantined':
+						return `Your ${provider} key is not used since a call on it failed. Replace it, test it or switch it off in API keys.`;
+					case 'held':
+						return `A call on your ${provider} key could not be confirmed, so the key is waiting a few minutes. Switch it off in API keys to run on credits.`;
+					case 'busy':
+						return `Your ${provider} key is still being checked by another call. Try again in a moment.`;
+					case 'paused':
+						return `Too many calls on your keys were refused in the last day, so text keys are paused. Switch the ${provider} key off in API keys to run on credits.`;
+				}
+			},
 			failedOn: (date, status) =>
 				status === null
 					? `The call on ${date} was not accepted on this key. Nothing was charged to you.`
 					: `The call on ${date} failed (HTTP ${status}). Nothing was charged to you.`,
 			failureNotice: (providers) => `The last call with your ${providers} key failed.`,
-			failureNoticeLink: 'Check your keys'
+			failureNoticeLink: 'Check your keys',
+			textKeyUnused: 'Not used yet: text calls go out on our credentials and draw on your quota.',
+			keyVerified: 'Checked: the last confirmed call ran on this key.',
+			keyUnverified:
+				'Not checked yet: the next call is held back until the gateway confirms it ran on this key.',
+			keyHeld: (until) =>
+				`A call could not be confirmed, and your provider may have billed it. Nothing is sent with this key before ${until}. Switch it off to run on credits.`,
+			keysPaused:
+				'Three calls were refused in the last day, so your text keys are paused. Switch a key off to run on credits.',
+			testKey: 'Test key',
+			testing: 'Testing…',
+			checkResult: (check) => {
+				switch (check) {
+					case 'verified':
+						return 'The key works.';
+					case 'rejected':
+					case 'ours':
+						return 'The key was not accepted, so it is not used until you replace or test it.';
+					case 'unconfirmed':
+						return 'Canonry could not confirm whose key served the test call, and your provider may have billed it. Switch the key off to run on credits.';
+					case 'paused':
+						return 'Too many calls were refused in the last day: the key was not tested.';
+					case 'busy':
+						return 'Another call is checking this key. Try again in a moment.';
+					case 'unrouted':
+						return 'We route no job to this provider now, so the key is kept and not used.';
+					case 'failed':
+						return 'The test call failed for a reason that says nothing about the key. Try again later.';
+				}
+			}
 		},
 
 		account: {

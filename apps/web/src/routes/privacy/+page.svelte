@@ -30,7 +30,7 @@
 
 <DocPage title={t.title}>
 	{#if data.locale === 'it'}
-		<PrivacyIt />
+		<PrivacyIt ownTextKeys={data.ownTextKeys} />
 	{:else}
 		<p>
 			Canonry uses AI in a few places: answering questions about your canon, reading what you save,
@@ -217,38 +217,64 @@
 		</p>
 
 		<h2>Bring your own key</h2>
-		<p>
-			Settings lets you save a key of your own for OpenAI, Anthropic, Google, Groq, Mistral, xAI,
-			Alibaba, Replicate or ElevenLabs. While a key is switched on, the work we send to that
-			provider for you (answers, drafts, reading, checks, imports, images and sound) goes out on it:
-			text through Vercel AI Gateway, which receives your key with each request and passes it on,
-			images and sound directly to Replicate and ElevenLabs. Those calls draw no credits, and the
-			provider receives them as requests from your account, so its terms with you decide what it
-			does with them. A key is used only when we route a job to its provider (see “Text” above): a
-			key for a provider we do not currently use sits unused.
-		</p>
-		<p>
-			The key follows your account. What you start in somebody else’s world goes out on your key,
-			and what another member starts in yours goes out on theirs if they have one, and on ours if
-			they do not. Work that finishes after you leave the page, such as reading an entry you saved
-			or an import, uses the key of whoever started it. Indexing your canon and searching it always
-			go out on our credentials and cost you no credits, as does every job sent to a provider you
-			have saved no key for.
-		</p>
-		<p>
-			If your key fails (revoked, out of funds, rate limited), the request fails, you are told, and
-			you are not charged. We never choose to run it on ours instead. Vercel’s gateway can, though,
-			retry a failed text key on Canonry’s own account with the same provider before we hear of the
-			failure. When its report shows that, or does not say whose key served the call, we treat the
-			request as failed: your text has then reached that provider under our account rather than
-			yours, and any cost is ours. Images and sound have no such retry.
-		</p>
-		<p>
-			We keep the key encrypted and only ever show its last four characters, together with whether
-			it is switched on, when you added it, when it was last used and, after a failure that concerns
-			the key, the time and the HTTP status. The key never goes into our logs or an error message.
-			Deleting it on the API keys page removes all of that.
-		</p>
+		{#if data.ownTextKeys}
+			<p>
+				Settings lets you save a key of your own for OpenAI, Anthropic, Google, Groq, Mistral, xAI,
+				Alibaba, Replicate or ElevenLabs. While a key is switched on, the work we send to that
+				provider for you (answers, drafts, reading, checks, imports, images and sound) goes out on
+				it: text through Vercel AI Gateway, which receives your key with each request and passes it
+				on, images and sound directly to Replicate and ElevenLabs. Those calls draw no credits, and
+				the provider receives them as requests from your account, so its terms with you decide what
+				it does with them. A key is used only when we route a job to its provider (see “Text”
+				above): a key for a provider we do not currently use sits unused.
+			</p>
+			<p>
+				The key follows your account. What you start in somebody else’s world goes out on your key,
+				and what another member starts in yours goes out on theirs if they have one, and on ours if
+				they do not. Work that finishes after you leave the page, such as reading an entry you saved
+				or an import, uses the key of whoever started it. Indexing your canon and searching it
+				always go out on our credentials and cost you no credits, as does every job sent to a
+				provider you have saved no key for.
+			</p>
+			<p>
+				If a call on your key fails, you are told and you are not charged, and we never choose to
+				run it on ours instead. Vercel’s gateway can, though, retry a failed text key on Canonry’s
+				own account with the same provider, and says so only afterwards. So we check a new text key
+				with one small call when you save it, and until a call on a key is confirmed we send one at
+				a time and hold the answer back until the gateway says whose key served it. A key that was
+				refused, or that the gateway replaced with ours, is not used again until you replace or test
+				it, and three such calls in a day pause your text keys. If the gateway does not say whose
+				key served a call, you get no answer, your provider may have billed it, and the key waits
+				fifteen minutes. In those cases your text may have reached that provider under our account
+				rather than yours, and any cost of that is ours. Once a key is confirmed, answers appear as
+				they are written, so a key that stops working can let the answers already under way reach
+				you before we stop it. Images and sound have no such retry.
+			</p>
+			<p>
+				We keep the key encrypted and only ever show its last four characters, together with whether
+				it is switched on, when you added it, when it was last used and confirmed and, after a
+				failure, the time and the HTTP status. We also keep the time and provider of each refused
+				call, to count them. The key never goes into our logs or an error message. Deleting it on
+				the API keys page removes the key and what we stored about it; the count of refused calls
+				stays with your account.
+			</p>
+		{:else}
+			<p>
+				Settings lets you save a key of your own for OpenAI, Anthropic, Google, Groq, Mistral, xAI
+				or Alibaba. Canonry does not use it yet: every text call still goes out on our credentials
+				and draws on your quota, whether the key is switched on or not.
+			</p>
+			<p>
+				You can also save a Replicate or ElevenLabs key, and that one is used: while it is switched
+				on, the images or sound we generate for you go out on it directly, draw no credits and are
+				handled by the provider under its terms with you. If it fails, the request fails, you are
+				told and you are not charged.
+			</p>
+			<p>
+				A saved key is kept encrypted, only its last four characters are ever shown again, and you
+				can delete it.
+			</p>
+		{/if}
 
 		<h2>Where this is going</h2>
 		<p>

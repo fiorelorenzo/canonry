@@ -133,6 +133,7 @@ describe('the copilot on the key of who is billed (LOR-1695)', () => {
 
 	beforeAll(async () => {
 		process.env.BYO_KEY_ENCRYPTION_KEY ??= randomBytes(32).toString('base64');
+		process.env.BYO_TEXT_KEYS = 'on';
 		db = openTestDb();
 		for (const purpose of ['cheap', 'premium'] as const) {
 			try {

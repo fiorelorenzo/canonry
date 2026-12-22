@@ -110,7 +110,30 @@ export const byoKey = pgTable(
 		 * replaced. Where a failure in the background is seen. */
 		failedAt: timestamp('failed_at', { withTimezone: true }),
 		/** The HTTP status of that failure; null when the call was served on another credential. */
-		failedStatus: integer('failed_status')
+		failedStatus: integer('failed_status'),
+		/** When a call was last confirmed to have run on this key. Null until one is, and again
+		 * after a failure: while it is null one call at a time goes out, and its answer is held
+		 * back until the confirmation. */
+		verifiedAt: timestamp('verified_at', { withTimezone: true }),
+		/** Nothing is sent with the key before this: a call could not be confirmed. */
+		retryAfter: timestamp('retry_after', { withTimezone: true }),
+		/** The one unconfirmed call in flight holds the key until this at the latest. */
+		checkingUntil: timestamp('checking_until', { withTimezone: true })
 	},
 	(t) => [uniqueIndex('byo_key_user_provider_key').on(t.userId, t.provider)]
+);
+
+/** LOR-1695: each refused own-key call of an account. It stands apart from `byo_key` because
+ * replacing or deleting a key must not reset the count that stops a run of refused calls. */
+export const byoKeyRefusal = pgTable(
+	'byo_key_refusal',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		provider: text('provider').notNull(),
+		createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+	},
+	(t) => [index('byo_key_refusal_user_idx').on(t.userId, t.createdAt)]
 );

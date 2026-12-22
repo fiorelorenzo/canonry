@@ -35,9 +35,7 @@ import {
 	type ModelParams,
 	hasOwnKey,
 	runForAccount,
-	takeOwnKey,
-	ownKeyWorked,
-	refuseOwnKey
+	takeOwnKey
 } from '@canonry/ai';
 import { previewCharge, recordAndCharge, type Db } from '@canonry/db';
 import { ProviderLimiter } from '../concurrency.js';
@@ -499,12 +497,12 @@ export class ElevenLabsAudioProvider implements AudioProvider {
 			modelId: ELEVENLABS_MODEL_ID,
 			modelParams,
 			fn: async () => {
-				const ownToken = await takeOwnKey(ELEVENLABS_PROVIDER);
+				const own = await takeOwnKey(ELEVENLABS_PROVIDER);
 				return this.deps.limiter
 					.run('elevenlabs', () =>
 						generateSound({
 							baseUrl: this.deps.baseUrl ?? ELEVENLABS_API_BASE_URL,
-							token: ownToken ?? this.deps.elevenLabsApiToken,
+							token: own?.apiKey ?? this.deps.elevenLabsApiToken,
 							prompt: input.prompt,
 							loop: input.loop,
 							throttleBaseDelayMs:
@@ -512,13 +510,13 @@ export class ElevenLabsAudioProvider implements AudioProvider {
 						})
 					)
 					.then(async (sound) => {
-						if (ownToken !== null) await ownKeyWorked(ELEVENLABS_PROVIDER);
+						await own?.worked();
 						return sound;
 					})
 					.catch(async (error) => {
-						const status = ownToken === null ? null : ownKeyStatus(error);
-						if (status === null) throw error;
-						throw await refuseOwnKey(ELEVENLABS_PROVIDER, status);
+						const status = own === null ? null : ownKeyStatus(error);
+						if (own === null || status === null) throw error;
+						throw await own.failed(status);
 					});
 			}
 		});

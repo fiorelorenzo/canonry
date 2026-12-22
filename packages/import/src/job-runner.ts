@@ -951,9 +951,7 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 			requestId: null
 		});
 		ctx.lastModelCallIdByDocument.set(event.documentId, modelCallId);
-		const { userId, db } = ctx.params;
-		const own = userId !== null && (await hasOwnKey(db, userId, event.provider));
-		(own ? ctx.ownKeyDocuments : ctx.platformDocuments).add(event.documentId);
+		(event.ownKey ? ctx.ownKeyDocuments : ctx.platformDocuments).add(event.documentId);
 		return;
 	}
 

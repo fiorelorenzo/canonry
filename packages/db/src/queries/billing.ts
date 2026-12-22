@@ -2,9 +2,9 @@
 // a user has, what a call spends it on, and the warm cache's own separate line. `billing.ts`
 // (the schema) is the tables; this is the only place that writes to them, mirroring how
 // `usage.ts` in @canonry/ai is the only place that writes `model_call`.
-import { and, eq, isNotNull, sql } from 'drizzle-orm';
+import { and, count, eq, gt, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import type { Db } from '../client.js';
-import { byoKey, creditTransaction, userBilling } from '../schema/billing.js';
+import { byoKey, byoKeyRefusal, creditTransaction, userBilling } from '../schema/billing.js';
 import { modelCall } from '../schema/model.js';
 import type { ModelCallAgent, WarmArtifactKind } from '../schema/enums.js';
 
@@ -450,40 +450,32 @@ export interface ByoKeyRow {
 	lastUsedAt: Date | null;
 	failedAt: Date | null;
 	failedStatus: number | null;
+	verifiedAt: Date | null;
+	retryAfter: Date | null;
 }
 
-function toByoKeyRow(row: ByoKeyRow & { userId?: string; ciphertext?: string }): ByoKeyRow {
-	return {
-		id: row.id,
-		provider: row.provider,
-		lastFour: row.lastFour,
-		active: row.active,
-		createdAt: row.createdAt,
-		lastUsedAt: row.lastUsedAt,
-		failedAt: row.failedAt,
-		failedStatus: row.failedStatus
-	};
-}
+const BYO_KEY_ROW = {
+	id: byoKey.id,
+	provider: byoKey.provider,
+	lastFour: byoKey.lastFour,
+	active: byoKey.active,
+	createdAt: byoKey.createdAt,
+	lastUsedAt: byoKey.lastUsedAt,
+	failedAt: byoKey.failedAt,
+	failedStatus: byoKey.failedStatus,
+	verifiedAt: byoKey.verifiedAt,
+	retryAfter: byoKey.retryAfter
+};
 
 /** Every provider a user has ever configured, active or not - the settings page (#90)
  * lists both so turning a key back off and on again is visible history, not a silent
  * toggle. Never selects `ciphertext`. */
 export async function listByoKeys(db: Db, userId: string): Promise<ByoKeyRow[]> {
-	const rows = await db
-		.select({
-			id: byoKey.id,
-			provider: byoKey.provider,
-			lastFour: byoKey.lastFour,
-			active: byoKey.active,
-			createdAt: byoKey.createdAt,
-			lastUsedAt: byoKey.lastUsedAt,
-			failedAt: byoKey.failedAt,
-			failedStatus: byoKey.failedStatus
-		})
+	return db
+		.select(BYO_KEY_ROW)
 		.from(byoKey)
 		.where(eq(byoKey.userId, userId))
 		.orderBy(byoKey.provider);
-	return rows.map(toByoKeyRow);
 }
 
 /** Stores a new key or replaces the existing one for this user+provider (the table's own
@@ -511,29 +503,146 @@ export async function upsertByoKey(
 				lastFour: input.lastFour,
 				active: true,
 				failedAt: null,
-				failedStatus: null
+				failedStatus: null,
+				verifiedAt: null,
+				retryAfter: null,
+				checkingUntil: null
 			}
 		})
-		.returning();
+		.returning(BYO_KEY_ROW);
 	if (!row) throw new Error('upsertByoKey: insert did not return a row');
-	return toByoKeyRow(row);
+	return row;
+}
+
+/** One stored key as a call takes it: the row and the ciphertext it had, which together say
+ * which key a verdict belongs to. A call still running on a replaced key writes nothing. */
+export interface ByoKeyVersion {
+	id: string;
+	ciphertext: string;
+}
+
+export interface ByoKeySecret extends ByoKeyVersion {
+	failedAt: Date | null;
+	verifiedAt: Date | null;
+	retryAfter: Date | null;
 }
 
 /** The one function allowed to read `ciphertext` back out of the table - internal to the
- * decrypt path (@canonry/ai's `resolveByoKey`), never called from a settings-page loader.
- * Null means no active key for this user+provider, which a caller treats exactly like
- * "never configured": fall back to platform routing and full pricing. */
+ * decrypt path (@canonry/ai), never called from a settings-page loader. Null means no active
+ * key for this user+provider, which a caller treats exactly like "never configured": fall back
+ * to platform routing and full pricing. */
 export async function activeByoKeySecret(
 	db: Db,
 	userId: string,
 	provider: string
-): Promise<{ id: string; ciphertext: string } | null> {
+): Promise<ByoKeySecret | null> {
 	const [row] = await db
-		.select({ id: byoKey.id, ciphertext: byoKey.ciphertext })
+		.select({
+			id: byoKey.id,
+			ciphertext: byoKey.ciphertext,
+			failedAt: byoKey.failedAt,
+			verifiedAt: byoKey.verifiedAt,
+			retryAfter: byoKey.retryAfter
+		})
 		.from(byoKey)
 		.where(and(eq(byoKey.userId, userId), eq(byoKey.provider, provider), eq(byoKey.active, true)))
 		.limit(1);
 	return row ?? null;
+}
+
+const sameKey = (key: ByoKeyVersion) =>
+	and(eq(byoKey.id, key.id), eq(byoKey.ciphertext, key.ciphertext));
+
+/** LOR-1695: takes the single slot of an unconfirmed key, or false when another call has it or
+ * the key is no longer to be sent. `reopen` is a GM testing the key: what stopped it is cleared
+ * in the same write. */
+export async function claimByoKeyCheck(
+	db: Db,
+	key: ByoKeyVersion,
+	until: Date,
+	options: { reopen?: boolean } = {}
+): Promise<boolean> {
+	const now = new Date();
+	const rows = await db
+		.update(byoKey)
+		.set(
+			options.reopen
+				? {
+						checkingUntil: until,
+						failedAt: null,
+						failedStatus: null,
+						verifiedAt: null,
+						retryAfter: null
+					}
+				: { checkingUntil: until }
+		)
+		.where(
+			and(
+				sameKey(key),
+				or(isNull(byoKey.checkingUntil), lt(byoKey.checkingUntil, now)),
+				options.reopen
+					? undefined
+					: and(isNull(byoKey.failedAt), or(isNull(byoKey.retryAfter), lt(byoKey.retryAfter, now)))
+			)
+		)
+		.returning({ id: byoKey.id });
+	return rows.length > 0;
+}
+
+/** The call ended without saying anything about the key: the slot is free again. */
+export async function releaseByoKeyCheck(db: Db, key: ByoKeyVersion): Promise<void> {
+	await db
+		.update(byoKey)
+		.set({ checkingUntil: null })
+		.where(and(sameKey(key), isNotNull(byoKey.checkingUntil)));
+}
+
+/** A call ran on this key: it is confirmed, and whatever was held against it is over. */
+export async function markByoKeyVerified(db: Db, key: ByoKeyVersion): Promise<void> {
+	await db
+		.update(byoKey)
+		.set({
+			verifiedAt: new Date(),
+			failedAt: null,
+			failedStatus: null,
+			retryAfter: null,
+			checkingUntil: null
+		})
+		.where(sameKey(key));
+}
+
+/** LOR-1695: a call with this key failed, `status` null when it was served on another
+ * credential. A text key is then not sent again until it is replaced or tested. */
+export async function markByoKeyFailed(
+	db: Db,
+	key: ByoKeyVersion,
+	status: number | null
+): Promise<void> {
+	await db
+		.update(byoKey)
+		.set({ failedAt: new Date(), failedStatus: status, verifiedAt: null, checkingUntil: null })
+		.where(sameKey(key));
+}
+
+/** A call could not be confirmed either way: nothing is held against the key, and nothing is
+ * sent with it before `retryAfter`. */
+export async function holdByoKey(db: Db, key: ByoKeyVersion, retryAfter: Date): Promise<void> {
+	await db
+		.update(byoKey)
+		.set({ retryAfter, verifiedAt: null, checkingUntil: null })
+		.where(sameKey(key));
+}
+
+export async function addByoKeyRefusal(db: Db, userId: string, provider: string): Promise<void> {
+	await db.insert(byoKeyRefusal).values({ userId, provider });
+}
+
+export async function countByoKeyRefusals(db: Db, userId: string, since: Date): Promise<number> {
+	const [row] = await db
+		.select({ refusals: count() })
+		.from(byoKeyRefusal)
+		.where(and(eq(byoKeyRefusal.userId, userId), gt(byoKeyRefusal.createdAt, since)));
+	return row!.refusals;
 }
 
 /** Records that a key was actually used for a call - the settings page's "last used"
@@ -541,30 +650,6 @@ export async function activeByoKeySecret(
  * this is never a reason to fail the call that already went out on the user's key. */
 export async function touchByoKeyUsage(db: Db, id: string): Promise<void> {
 	await db.update(byoKey).set({ lastUsedAt: new Date() }).where(eq(byoKey.id, id));
-}
-
-/** LOR-1695: records that a call with the user's key failed, `status` null when it was served on
- * another credential. */
-export async function markByoKeyFailed(
-	db: Db,
-	userId: string,
-	provider: string,
-	status: number | null
-): Promise<void> {
-	await db
-		.update(byoKey)
-		.set({ failedAt: new Date(), failedStatus: status })
-		.where(and(eq(byoKey.userId, userId), eq(byoKey.provider, provider)));
-}
-
-/** The key worked again: its recorded failure is over. Writes nothing when there is none. */
-export async function clearByoKeyFailure(db: Db, userId: string, provider: string): Promise<void> {
-	await db
-		.update(byoKey)
-		.set({ failedAt: null, failedStatus: null })
-		.where(
-			and(eq(byoKey.userId, userId), eq(byoKey.provider, provider), isNotNull(byoKey.failedAt))
-		);
 }
 
 /** The settings page's on/off toggle (#90), kept separate from delete: a user switching

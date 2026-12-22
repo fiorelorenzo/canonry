@@ -37,5 +37,6 @@ export async function priceShown(
 /** The sentence a GM reads when a call on their key failed, or null for any other error. */
 export function ownKeyMessage(locale: Locale, err: unknown): string | null {
 	if (!(err instanceof OwnKeyError)) return null;
-	return messages(locale).settings.keys.callFailed(providerLabel(err.provider), err.status);
+	const { provider, reason, status } = err;
+	return messages(locale).settings.keys.callFailed(providerLabel(provider), reason, status);
 }

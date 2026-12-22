@@ -262,6 +262,8 @@ export const it: Messages = {
 			switchTo: (planName) => `Passa a ${planName}`,
 			ownKeyNote:
 				'Le chiamate che partono con una tua chiave non consumano crediti. Se la chiave non funziona, la chiamata non viene addebitata.',
+			ownKeyNoteOff:
+				'Le chiamate per immagini e suoni con una tua chiave Replicate o ElevenLabs non consumano crediti. Le chiamate di testo consumano crediti anche con una chiave salvata.',
 			ownKeyLink: 'Chiavi API',
 			redirecting: 'Reindirizzamento…'
 		},
@@ -288,10 +290,14 @@ export const it: Messages = {
 			infoPara1After: '.',
 			infoPara2Bold: 'Cosa cambia:',
 			infoPara2After:
-				" scrittura, lettura, immagini e suoni che mandiamo a un fornitore per cui hai salvato una chiave partono con quella e non consumano la quota inclusa né la preparazione al tavolo, e valgono i limiti di quel fornitore. La chiave di un fornitore che oggi non usiamo resta inutilizzata. Ricerca e indicizzazione restano sulla nostra e restano gratuite. Se la tua chiave non funziona, la richiesta fallisce, ti viene detto e non ti viene addebitato nulla. Per il testo, il nostro gateway può prima riprovare con l'account di Canonry presso lo stesso fornitore; anche questo per noi è un fallimento.",
+				' scrittura, lettura, immagini e suoni che mandiamo a un fornitore per cui hai salvato una chiave partono con quella e non consumano la quota inclusa né la preparazione al tavolo, e valgono i limiti di quel fornitore. La chiave di un fornitore che oggi non usiamo resta inutilizzata. Ricerca e indicizzazione restano sulla nostra e restano gratuite. Una chiave di testo viene controllata con una piccola chiamata quando la salvi. Se una chiamata sulla tua chiave non riesce, ti viene detto e non ti viene addebitata. Una chiave di testo rifiutata, o che il nostro gateway ha dovuto sostituire con la nostra, non viene più usata finché non la sostituisci o la provi, e tre chiamate così in un giorno mettono in pausa le tue chiavi di testo.',
+			infoPara2Off:
+				' immagini e suoni con una tua chiave Replicate o ElevenLabs partono con quella e non consumano la quota inclusa né la preparazione al tavolo. Canonry non usa ancora le chiavi di testo: le chiamate di testo partono con le nostre credenziali e attingono alla tua quota, che la chiave sia attivata o no.',
 			infoPara3Bold: 'Cosa non cambia:',
 			infoPara3After:
 				' una chiave salvata non cambia il modello che scegliamo per un lavoro; le chiamate di testo passano comunque dal nostro gateway, che riceve la tua chiave a ogni richiesta (immagini e suoni vanno direttamente ai loro fornitori); e ciò che i giocatori possono vedere segue le stesse regole, chiunque abbia pagato. Il fornitore tratta le richieste fatte con la tua chiave secondo le condizioni del tuo account.',
+			infoPara3Off:
+				' ricerca, indicizzazione e tutte le chiamate di testo funzionano come prima. Una chiave salvata è conservata cifrata, se ne mostrano di nuovo solo gli ultimi quattro caratteri e puoi eliminarla.',
 			infoPara3Link: 'Informativa completa',
 			signInLink: 'Accedi',
 			signInPrompt: 'per configurare una chiave.',
@@ -323,16 +329,60 @@ export const it: Messages = {
 			toggleSignInRequired: 'Accedi per modificare una chiave.',
 			removeSignInRequired: 'Accedi per rimuovere una chiave.',
 			unknownProvider: 'Provider sconosciuto.',
-			callFailed: (provider, status) =>
-				status === null
-					? `La tua chiave ${provider} non è stata accettata. Non ti è stato addebitato nulla: controllala in Chiavi API.`
-					: `Una chiamata con la tua chiave ${provider} è fallita (HTTP ${status}). Non ti è stato addebitato nulla.`,
+			callFailed: (provider, reason, status) => {
+				switch (reason) {
+					case 'rejected':
+						return `Una chiamata con la tua chiave ${provider} non è riuscita (HTTP ${status}). Non ti è stato addebitato nulla: controlla la chiave in Chiavi API.`;
+					case 'ours':
+						return `La tua chiave ${provider} non è stata accettata. Non ti è stato addebitato nulla: controllala in Chiavi API.`;
+					case 'unconfirmed':
+						return `Canonry non ha potuto confermare con quale chiave è stata eseguita la chiamata, e il tuo account ${provider} potrebbe averla fatturata. Non ti sono stati addebitati crediti. Disattiva la chiave in Chiavi API per usare i crediti.`;
+					case 'quarantined':
+						return `La tua chiave ${provider} non viene usata da quando una chiamata non è riuscita. Sostituiscila, provala o disattivala in Chiavi API.`;
+					case 'held':
+						return `Non è stato possibile confermare una chiamata sulla tua chiave ${provider}, quindi la chiave aspetta qualche minuto. Disattivala in Chiavi API per usare i crediti.`;
+					case 'busy':
+						return `Un'altra chiamata sta ancora controllando la tua chiave ${provider}. Riprova tra un momento.`;
+					case 'paused':
+						return `Nell'ultimo giorno sono state rifiutate troppe chiamate sulle tue chiavi, quindi le chiavi di testo sono in pausa. Disattiva la chiave ${provider} in Chiavi API per usare i crediti.`;
+				}
+			},
 			failedOn: (date, status) =>
 				status === null
 					? `La chiamata del ${date} non è stata accettata con questa chiave. Non ti è stato addebitato nulla.`
 					: `La chiamata del ${date} è fallita (HTTP ${status}). Non ti è stato addebitato nulla.`,
 			failureNotice: (providers) => `L'ultima chiamata con la tua chiave ${providers} è fallita.`,
-			failureNoticeLink: 'Controlla le chiavi'
+			failureNoticeLink: 'Controlla le chiavi',
+			textKeyUnused:
+				'Non ancora usata: le chiamate di testo partono con le nostre credenziali e attingono alla tua quota.',
+			keyVerified: "Controllata: l'ultima chiamata confermata è passata da questa chiave.",
+			keyUnverified:
+				'Non ancora controllata: la prossima risposta aspetta che il gateway confermi che è passata da questa chiave.',
+			keyHeld: (until) =>
+				`Non è stato possibile confermare una chiamata, e il tuo fornitore potrebbe averla fatturata. Con questa chiave non parte nulla prima del ${until}. Disattivala per usare i crediti.`,
+			keysPaused:
+				"Nell'ultimo giorno sono state rifiutate tre chiamate, quindi le tue chiavi di testo sono in pausa. Disattiva una chiave per usare i crediti.",
+			testKey: 'Prova la chiave',
+			testing: 'Prova in corso…',
+			checkResult: (check) => {
+				switch (check) {
+					case 'verified':
+						return 'La chiave funziona.';
+					case 'rejected':
+					case 'ours':
+						return 'La chiave non è stata accettata, quindi non viene usata finché non la sostituisci o la provi.';
+					case 'unconfirmed':
+						return 'Canonry non ha potuto confermare con quale chiave è stata eseguita la prova, e il tuo fornitore potrebbe averla fatturata. Disattiva la chiave per usare i crediti.';
+					case 'paused':
+						return "Nell'ultimo giorno sono state rifiutate troppe chiamate: la chiave non è stata provata.";
+					case 'busy':
+						return "Un'altra chiamata sta controllando questa chiave. Riprova tra un momento.";
+					case 'unrouted':
+						return 'Oggi non mandiamo nessun lavoro a questo fornitore, quindi la chiave resta salvata e non viene usata.';
+					case 'failed':
+						return 'La chiamata di prova non è riuscita per un motivo che non riguarda la chiave. Riprova più tardi.';
+				}
+			}
 		},
 
 		account: {

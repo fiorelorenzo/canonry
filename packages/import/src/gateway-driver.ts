@@ -35,7 +35,7 @@ import {
 	type ToolResultPart,
 	type ToolSet
 } from 'ai';
-import { computeCost, type ModelParams } from '@canonry/ai';
+import { computeCost, type ModelParams, OwnKeyError } from '@canonry/ai';
 import { detectLanguage, type Locale } from '@canonry/lang';
 import type {
 	DocumentStatus,
@@ -266,6 +266,8 @@ interface StepOutcome {
 	 * and a job is charged what the provider charged rather than 53% more. */
 	cachedInputTokens: number;
 	cacheWriteInputTokens: number;
+	/** LOR-1695: the call ran on the GM's own provider key. */
+	ownKey: boolean;
 	toolCalls: Array<{ toolName: string; invalid: boolean }>;
 }
 
@@ -448,6 +450,7 @@ async function callStep(
 		outputTokens: result.usage.outputTokens ?? 0,
 		cachedInputTokens: result.usage.inputTokenDetails?.cacheReadTokens ?? 0,
 		cacheWriteInputTokens: result.usage.inputTokenDetails?.cacheWriteTokens ?? 0,
+		ownKey: result.providerMetadata?.canonry?.ownKey === true,
 		toolCalls: calls.map((call) => ({ toolName: call.toolName, invalid: call.invalid }))
 	};
 }
@@ -727,6 +730,28 @@ async function* runDocument(params: RunDocumentParams): AsyncGenerator<JobEvent>
 					latencyMs: Date.now() - startedAt,
 					errorName
 				});
+				// A refused own-key call may have run on Canonry's account: its cost is recorded.
+				if (error instanceof OwnKeyError && error.usage) {
+					const { costEur, credits } = computeCost(resolved.params, {
+						...error.usage,
+						embeddingTokens: 0,
+						images: 0
+					});
+					yield {
+						type: 'usage',
+						jobId,
+						documentId: document.id,
+						step,
+						purpose,
+						provider: resolved.provider,
+						modelId: resolved.modelId,
+						...error.usage,
+						credits,
+						costEur,
+						ownKey: false,
+						latencyMs: Date.now() - startedAt
+					};
+				}
 				yield progressEvent(ctx, step, 'failed', `model call failed: ${errorName}`);
 				return;
 			}
@@ -794,6 +819,7 @@ async function* runDocument(params: RunDocumentParams): AsyncGenerator<JobEvent>
 				outputTokens: outcome.outputTokens,
 				credits,
 				costEur,
+				ownKey: outcome.ownKey,
 				latencyMs
 			};
 

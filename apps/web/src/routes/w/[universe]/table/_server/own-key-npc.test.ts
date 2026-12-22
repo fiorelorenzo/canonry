@@ -26,6 +26,7 @@ describe('the NPC quick action on the GM\u2019s own key', () => {
 
 	beforeAll(async () => {
 		process.env.BYO_KEY_ENCRYPTION_KEY ??= randomBytes(32).toString('base64');
+		process.env.BYO_TEXT_KEYS = 'on';
 		db = createDb(DATABASE_URL, { max: 1 });
 		try {
 			await db.insert(modelConfig).values({

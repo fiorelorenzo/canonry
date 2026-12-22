@@ -1,3 +1,8 @@
+<script lang="ts">
+	/** LOR-1695: whether this deployment uses saved text keys. */
+	let { ownTextKeys }: { ownTextKeys: boolean } = $props();
+</script>
+
 <!--
 	The Italian of `routes/privacy/+page.svelte`, paragraph by paragraph and sentence by
 	sentence: the same claims, none added and none left out. A change to what one promises is
@@ -197,40 +202,67 @@
 </p>
 
 <h2>Usare la tua chiave</h2>
-<p>
-	Dalle Impostazioni puoi salvare una tua chiave di OpenAI, Anthropic, Google, Groq, Mistral, xAI,
-	Alibaba, Replicate o ElevenLabs. Finché una chiave è attiva, il lavoro che mandiamo a quel
-	fornitore per te (risposte, bozze, letture, controlli, importazioni, immagini e suoni) parte con
-	quella: il testo passa da Vercel AI Gateway, che riceve la tua chiave a ogni richiesta e la
-	inoltra, mentre immagini e suoni vanno direttamente a Replicate ed ElevenLabs. Queste chiamate non
-	consumano crediti, e il fornitore le riceve come richieste del tuo account, quindi sono le sue
-	condizioni con te a decidere che cosa ne fa. Una chiave viene usata solo quando instradiamo un
-	lavoro verso il suo fornitore (vedi “Testo” qui sopra): quella di un fornitore che oggi non usiamo
-	resta inutilizzata.
-</p>
-<p>
-	La chiave segue il tuo account. Quello che avvii nel mondo di qualcun altro parte con la tua
-	chiave, e quello che un altro membro avvia nel tuo parte con la sua, se ne ha una, altrimenti con
-	la nostra. Il lavoro che finisce dopo che hai lasciato la pagina, come la lettura di una voce che
-	hai salvato o un’importazione, usa la chiave di chi l’ha avviato. L’indicizzazione e la ricerca
-	nel tuo canone partono sempre con le nostre credenziali e non ti costano crediti, e così ogni
-	lavoro mandato a un fornitore per cui non hai salvato una chiave.
-</p>
-<p>
-	Se la tua chiave non funziona (revocata, senza credito, oltre i limiti), la richiesta fallisce, ti
-	viene detto e non ti viene addebitato nulla. Non scegliamo mai di eseguirla con la nostra al suo
-	posto. Il gateway di Vercel può però riprovare una chiave di testo fallita con l’account di
-	Canonry, presso lo stesso fornitore, prima che noi sappiamo del fallimento. Quando il suo
-	resoconto lo mostra, o non dice quale chiave ha servito la chiamata, consideriamo la richiesta
-	fallita: in quel caso il tuo testo è arrivato al fornitore con il nostro account e non con il tuo,
-	e l’eventuale costo è nostro. Per immagini e suoni non esiste un secondo tentativo di questo tipo.
-</p>
-<p>
-	Conserviamo la chiave cifrata e ne mostriamo solo gli ultimi quattro caratteri, insieme a se è
-	attiva, a quando l’hai aggiunta, a quando è stata usata l’ultima volta e, dopo un errore che
-	riguarda la chiave, all’ora e allo stato HTTP. La chiave non finisce mai nei nostri log né in un
-	messaggio di errore. Eliminarla dalla pagina Chiavi API cancella tutto questo.
-</p>
+{#if ownTextKeys}
+	<p>
+		Dalle Impostazioni puoi salvare una tua chiave di OpenAI, Anthropic, Google, Groq, Mistral, xAI,
+		Alibaba, Replicate o ElevenLabs. Finché una chiave è attiva, il lavoro che mandiamo a quel
+		fornitore per te (risposte, bozze, letture, controlli, importazioni, immagini e suoni) parte con
+		quella: il testo passa da Vercel AI Gateway, che riceve la tua chiave a ogni richiesta e la
+		inoltra, mentre immagini e suoni vanno direttamente a Replicate ed ElevenLabs. Queste chiamate
+		non consumano crediti, e il fornitore le riceve come richieste del tuo account, quindi sono le
+		sue condizioni con te a decidere che cosa ne fa. Una chiave viene usata solo quando instradiamo
+		un lavoro verso il suo fornitore (vedi “Testo” qui sopra): quella di un fornitore che oggi non
+		usiamo resta inutilizzata.
+	</p>
+	<p>
+		La chiave segue il tuo account. Quello che avvii nel mondo di qualcun altro parte con la tua
+		chiave, e quello che un altro membro avvia nel tuo parte con la sua, se ne ha una, altrimenti
+		con la nostra. Il lavoro che finisce dopo che hai lasciato la pagina, come la lettura di una
+		voce che hai salvato o un’importazione, usa la chiave di chi l’ha avviato. L’indicizzazione e la
+		ricerca nel tuo canone partono sempre con le nostre credenziali e non ti costano crediti, e così
+		ogni lavoro mandato a un fornitore per cui non hai salvato una chiave.
+	</p>
+	<p>
+		Se una chiamata sulla tua chiave non riesce, ti viene detto e non ti viene addebitata, e non
+		scegliamo mai di eseguirla con la nostra al suo posto. Il gateway di Vercel può però riprovare
+		una chiave di testo fallita con l’account di Canonry, presso lo stesso fornitore, e lo dice solo
+		dopo. Per questo controlliamo ogni nuova chiave di testo con una piccola chiamata quando la
+		salvi, e finché una chiamata su una chiave non è confermata ne mandiamo una alla volta e
+		tratteniamo la risposta finché il gateway non dice quale chiave l’ha servita. Una chiave
+		rifiutata, o che il gateway ha sostituito con la nostra, non viene più usata finché non la
+		sostituisci o la provi, e tre chiamate così in un giorno mettono in pausa le tue chiavi di
+		testo. Se il gateway non dice quale chiave ha servito una chiamata, non ricevi risposta, il tuo
+		fornitore potrebbe averla fatturata e la chiave aspetta quindici minuti. In questi casi il tuo
+		testo può essere arrivato al fornitore con il nostro account e non con il tuo, e l’eventuale
+		costo è nostro. Una volta confermata la chiave, le risposte compaiono mentre vengono scritte,
+		quindi una chiave che smette di funzionare può lasciarti arrivare le risposte già in corso prima
+		che la fermiamo. Per immagini e suoni non esiste un secondo tentativo di questo tipo.
+	</p>
+	<p>
+		Conserviamo la chiave cifrata e ne mostriamo solo gli ultimi quattro caratteri, insieme a se è
+		attiva, a quando l’hai aggiunta, a quando è stata usata e confermata l’ultima volta e, dopo un
+		errore, all’ora e allo stato HTTP. Conserviamo anche l’ora e il fornitore di ogni chiamata
+		rifiutata, per contarle. La chiave non finisce mai nei nostri log né in un messaggio di errore.
+		Eliminarla dalla pagina Chiavi API cancella la chiave e ciò che avevamo salvato su di lei; il
+		conteggio delle chiamate rifiutate resta sul tuo account.
+	</p>
+{:else}
+	<p>
+		Dalle Impostazioni puoi salvare una tua chiave di OpenAI, Anthropic, Google, Groq, Mistral, xAI
+		o Alibaba. Canonry non la usa ancora: ogni chiamata di testo parte ancora con le nostre
+		credenziali e attinge alla tua quota, che la chiave sia attivata o no.
+	</p>
+	<p>
+		Puoi salvare anche una chiave Replicate o ElevenLabs, e quella viene usata: finché è attiva, le
+		immagini o i suoni che generiamo per te partono direttamente con quella, non consumano crediti e
+		il fornitore li tratta secondo le sue condizioni con te. Se non funziona, la richiesta fallisce,
+		ti viene detto e non ti viene addebitato nulla.
+	</p>
+	<p>
+		Una chiave salvata è conservata cifrata, se ne mostrano di nuovo solo gli ultimi quattro
+		caratteri e puoi eliminarla.
+	</p>
+{/if}
 
 <h2>Dove si va</h2>
 <p>
