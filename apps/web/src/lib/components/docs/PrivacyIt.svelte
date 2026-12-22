@@ -4,29 +4,41 @@
 	a change to both.
 -->
 <p>
-	Canonry usa l’AI in alcuni punti: rispondere alle domande sul tuo canone, preparare aggiornamenti
-	quando qualcosa cambia, generare immagini, generare suoni d’ambiente e leggere i tuoi file durante
-	un’importazione. Questa pagina dice chiaramente quale azienda vede i contenuti della tua campagna
-	per ciascuna di queste cose, che cosa non promettiamo ancora e che cosa a quei contenuti non
-	succede mai. Risponde anche all’altra domanda di privacy che questo prodotto solleva, che non ha
-	niente a che fare con un modello: che cosa il prodotto stesso mostra a persone che non sono te.
+	Canonry usa l’AI in alcuni punti: rispondere alle domande sul tuo canone, leggere quello che
+	salvi, preparare aggiornamenti quando qualcosa cambia, generare immagini, generare suoni
+	d’ambiente e leggere i tuoi file durante un’importazione. Questa pagina dice chiaramente quale
+	azienda vede i contenuti della tua campagna per ciascuna di queste cose, che cosa non promettiamo
+	ancora e che cosa a quei contenuti non succede mai. Risponde anche all’altra domanda di privacy
+	che questo prodotto solleva, che non ha niente a che fare con un modello: che cosa il prodotto
+	stesso mostra a persone che non sono te.
 </p>
 
 <h2>Testo</h2>
 <p>
 	Ogni chiamata di testo, il Loremaster che risponde a una domanda, un diff di propagazione, una
-	voce in bozza, un documento letto durante un’importazione, esce attraverso
+	voce in bozza, la lettura di una voce che hai salvato, un documento letto durante un’importazione,
+	esce attraverso
 	<strong>Vercel AI Gateway</strong>, che la instrada al fornitore di modelli configurato per quel
-	tipo di lavoro: al momento Google, Anthropic, OpenAI, Groq o Mistral, scelto lavoro per lavoro dal
-	nostro database. Vercel è lo strato di instradamento che trasporta la richiesta e si occupa di log
-	e conteggio dei costi; il fornitore del modello dall’altra parte è l’azienda che effettivamente
-	legge ed elabora il tuo testo. Un modello economico fa l’estrazione di massa, un modello più forte
-	è riservato a ciò che un playbook segna come difficile, e un modello multimodale guarda una pagina
-	solo quando una pagina va davvero guardata. Quell’instradamento può cambiare da un pannello di
+	tipo di lavoro: oggi Google (Gemini) per leggere e smistare, e OpenAI (GPT) per le risposte e le
+	bozze, scelti lavoro per lavoro dal nostro database. Vercel è lo strato di instradamento che
+	trasporta la richiesta e si occupa di log e conteggio dei costi; il fornitore del modello
+	dall’altra parte è l’azienda che effettivamente legge ed elabora il tuo testo. Un modello
+	economico legge e smista, uno più forte scrive le risposte e le bozze e si occupa di ciò che un
+	playbook di importazione segna come difficile, e un modello multimodale guarda una pagina solo
+	quando una pagina va davvero guardata. Quell’instradamento può cambiare da un pannello di
 	amministrazione senza un rilascio, quindi questa pagina nomina entrambi gli strati, il gateway e
 	il fornitore a cui punta al momento, invece di fissare qui il nome di un’azienda: quale fornitore
-	stia dietro a ogni singola chiamata è una riga nel nostro database (visibile nel pannello modelli
-	dell’amministrazione), non una promessa fissata in questo paragrafo.
+	stia dietro a ogni tipo di chiamata è una riga nel nostro database, non una promessa fissata in
+	questo paragrafo. Quella tabella la vede solo il nostro staff; nell’app vedi il nome di un modello
+	accanto alla generazione di immagini, e da nessuna parte per il testo.
+</p>
+<p>
+	Con la scrittura accesa per un universo, salvare una voce manda fuori del testo senza che tu
+	chieda niente. La voce e le voci collegate vanno al modello economico, che ricava che cosa tocca
+	la tua modifica e cerca che cosa non torna, e le frasi della voce che niente ha ancora letto vanno
+	a lui per leggerne le relazioni e i fatti che affermano. Niente di questo cambia il testo di una
+	voce. Con la scrittura spenta non viene mandato niente di tutto questo; la ricerca sì, come
+	descritto più sotto.
 </p>
 
 <h2>Immagini</h2>
@@ -175,31 +187,22 @@
 	database sotto il tuo account, e anche ogni immagine o suono che generi o importi è conservato lì,
 	non solo collegato. Lo stesso vale per ogni domanda che fai al Loremaster e per la risposta che
 	dà, ora conservate automaticamente, raggruppate per conversazione, finché non le elimini - le
-	conversazioni con il Loremaster di un universo sono l’archivio consultabile con la ricerca in
-	<code>/ask</code>, con un comando per eliminare ogni conversazione lì. È un appunto nel nostro
-	database esattamente come una voce, mai inviato altrove se non attraverso la stessa chiamata al
-	gateway che ha risposto alla domanda. Replicate ed ElevenLabs, chiamati direttamente per immagini
-	e suoni, stanno del tutto fuori da questo controllo del gateway - per ora non abbiamo da nessuno
-	dei due una garanzia dichiarata di non addestramento, e questa pagina lo dirà chiaramente il
-	giorno in cui ci sarà, invece di presumerla.
+	conversazioni con il Loremaster di un universo sono l’archivio, con la sua ricerca, nella pagina
+	Conversazioni di quell’universo, all’indirizzo <code>/w/&lt;universo&gt;/ask</code>, con un
+	comando per eliminare ogni conversazione lì. È un appunto nel nostro database esattamente come una
+	voce, mai inviato altrove se non attraverso la stessa chiamata al gateway che ha risposto alla
+	domanda. Replicate ed ElevenLabs, chiamati direttamente per immagini e suoni, stanno del tutto
+	fuori da questo controllo del gateway - per ora non abbiamo da nessuno dei due una garanzia
+	dichiarata di non addestramento, e questa pagina lo dirà chiaramente il giorno in cui ci sarà,
+	invece di presumerla.
 </p>
 
 <h2>Usare la tua chiave</h2>
 <p>
-	Puoi usare una tua chiave di un fornitore di modelli di testo al posto della nostra, funzione
-	spenta in partenza, dalle Impostazioni. Attivandola, le chiamate a quel fornitore smettono di
-	attingere alla tua quota, e valgono i limiti del tuo fornitore invece dei nostri. Non cambia quale
-	modello viene scelto per quale lavoro, e non salta il gateway, quindi i log e il conteggio dei
-	costi restano gli stessi in entrambi i casi.
-</p>
-<p>
-	Una cosa da sapere prima di contarci per controllare i costi: se la tua chiave non funziona,
-	perché scaduta, revocata o limitata, il gateway non rifiuta semplicemente la chiamata. Riprova in
-	silenzio con le nostre credenziali, quindi la chiamata passa lo stesso e tu ottieni comunque una
-	risposta, ma quella particolare chiamata è addebitata a noi, non alla tua chiave. Non vedrai un
-	errore per questo; il costo lo vedremo noi. Oggi vale solo per i fornitori di modelli di testo
-	(OpenAI, Anthropic, Google, Groq, Mistral) - Replicate ed ElevenLabs non offrono ancora la
-	possibilità di usare una tua chiave.
+	Dalle Impostazioni puoi salvare una tua chiave di OpenAI, Anthropic, Google, Groq, Mistral, xAI o
+	Alibaba. Canonry non la usa ancora: ogni chiamata esce ancora con le nostre credenziali e attinge
+	alla tua quota, che la chiave sia attivata o no. Una chiave salvata è conservata cifrata, se ne
+	mostrano di nuovo solo gli ultimi quattro caratteri e puoi eliminarla.
 </p>
 
 <h2>Dove si va</h2>
