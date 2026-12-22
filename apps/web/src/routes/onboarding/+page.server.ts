@@ -21,6 +21,7 @@ import {
 	previewAgain,
 	previewUpload,
 	startImport,
+	turnGenerationOn,
 	type ImportStep
 } from '#lib/server/import-flow.ts';
 import { createWrittenEntry } from '#lib/server/new-entry.ts';
@@ -60,6 +61,12 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		...intakeData()
 	};
 };
+
+/** Who is importing here: a world not made yet has generation on. */
+async function importer(locals: App.Locals, url: URL) {
+	const { userId, world } = await signedIn(locals, url);
+	return { world, userId, locale: locals.locale, generation: world?.aiEnabled ?? true };
+}
 
 const answer = (step: ImportStep) =>
 	step.ok ? step.preview : fail(step.status, { ...step.preview, error: step.error });
@@ -128,13 +135,19 @@ export const actions: Actions = {
 	},
 
 	upload: async ({ request, url, locals }) => {
-		const { userId } = await signedIn(locals, url);
-		return answer(await previewUpload(await request.formData(), { userId, locale: locals.locale }));
+		const who = await importer(locals, url);
+		return answer(await previewUpload(await request.formData(), who));
 	},
 
 	confirm: async ({ request, url, locals }) => {
-		const { userId } = await signedIn(locals, url);
-		return answer(await previewAgain(await request.formData(), { userId, locale: locals.locale }));
+		const who = await importer(locals, url);
+		return answer(await previewAgain(await request.formData(), who));
+	},
+
+	turnOn: async ({ request, url, locals }) => {
+		const who = await importer(locals, url);
+		if (who.world) await turnGenerationOn(db(), who.world.id);
+		return answer(await previewAgain(await request.formData(), { ...who, generation: true }));
 	},
 
 	start: async ({ request, url, locals }) => {
@@ -144,6 +157,7 @@ export const actions: Actions = {
 		const started = await startImport(form, {
 			userId,
 			locale: locals.locale,
+			generation: world?.aiEnabled ?? true,
 			target: async () => {
 				if (world) return { universeId: world.id };
 				const created = await createOnboardingUniverse(db(), { userId, name, kind: 'homebrew' });

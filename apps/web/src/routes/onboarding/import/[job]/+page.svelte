@@ -134,6 +134,10 @@
 			{/if}
 		</div>
 
+		{#if data.resume?.generationOff && job.status === 'stopped_at_ceiling'}
+			<Notice tone="warn">{t.job.errors.generationOff}</Notice>
+		{/if}
+
 		<div class="flex flex-wrap items-center gap-3">
 			{#if pending > 0}
 				<Button
@@ -143,10 +147,12 @@
 					{t.job.reviewNow(pending)}
 				</Button>
 			{/if}
-			{#if data.canWrite && data.resume && job.status === 'stopped_at_ceiling'}
+			{#if data.canWrite && data.resume && !data.resume.generationOff && job.status === 'stopped_at_ceiling'}
 				<form method="POST" action="?/resume" use:enhance={submit}>
 					<Button type="submit" busy={submitting} busyLabel={t.job.resuming}>
-						{t.job.resumeFor(t.upload.estimate.estimatedCredits(data.resume.credits))}
+						{data.resume.credits === 0
+							? t.job.resumeFree
+							: t.job.resumeFor(t.upload.estimate.estimatedCredits(data.resume.credits))}
 					</Button>
 				</form>
 			{/if}

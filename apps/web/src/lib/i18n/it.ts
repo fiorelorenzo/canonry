@@ -1544,6 +1544,9 @@ export const it: Messages = {
 				'Trascina un export da Obsidian, Kanka, World Anvil o OneNote, oppure un file PDF o DOCX. Canonry indovina la sorgente e ti mostra cosa ha trovato prima che parta qualsiasi cosa.',
 			noLiveModelNotice:
 				'Questa installazione non ha un modello live configurato, quindi in questo momento possono davvero partire solo gli import da Obsidian, Kanka e testo generico (il rilevamento funziona comunque per tutto).',
+			turnOn: 'Riattiva la generazione',
+			rulesOnly:
+				'La generazione è spenta per questo mondo, quindi i file li legge un parser, senza modello: nomi e testi come sono scritti, e i collegamenti che l’export dichiara.',
 			uploadButton: 'Carica',
 			uploading: 'Caricamento…',
 			confirm: {
@@ -1622,6 +1625,7 @@ export const it: Messages = {
 					return form === 'one' ? `${n} credito` : `${n} crediti`;
 				},
 				startFor: (credits) => `Avvia l’import, circa ${credits}`,
+				startFree: 'Avvia l’import, senza crediti',
 				consent: 'Niente parte e niente viene speso finché non lo premi.',
 				starting: 'Avvio import…'
 			},
@@ -1633,6 +1637,8 @@ export const it: Messages = {
 				lostUpload: 'Il caricamento si è perso — riprova.',
 				needsLiveModel: (playbookLabel) =>
 					`Avviare un import ${playbookLabel} richiede un modello live, e questa installazione non ha credenziali AI_GATEWAY_* configurate. Gli import da Obsidian, Kanka e testo generico non ne hanno bisogno.`,
+				generationOff: (label) =>
+					`La generazione è spenta per questo mondo, e per leggere ${label} serve un modello.`,
 				noDocumentsFound: 'Questo playbook non ha riconosciuto nessun documento nel file caricato.',
 				unreadableFormat: (format, path) => {
 					const cosa = {
@@ -1694,6 +1700,7 @@ export const it: Messages = {
 			cancelConfirm: 'Ferma l’import',
 			keepGoing: 'Lascia andare',
 			resumeFor: (credits) => `Continua, circa ${credits}`,
+			resumeFree: 'Continua, senza crediti',
 			resuming: 'Riprendo…',
 			startAgain: 'Ricomincia l’import',
 			startAgainHint:
@@ -1701,6 +1708,8 @@ export const it: Messages = {
 			reviewNow: (count) => `Rivedi ${count} ora`,
 			goToUniverse: (universeName) => `Vai a ${universeName}`,
 			errors: {
+				generationOff:
+					'La generazione è spenta per questo mondo. Riattivala nelle impostazioni del mondo per continuare questo import.',
 				notResumable: 'Questo import non si può riprendere.',
 				fileGone: 'Il file caricato non si legge più. Ricomincia l’import con quello.',
 				noCredits: 'Non hai abbastanza crediti per continuare questo import.',

@@ -1727,6 +1727,8 @@ export interface Messages {
 			heading: string;
 			description: string;
 			noLiveModelNotice: string;
+			turnOn: string;
+			rulesOnly: string;
 			uploadButton: string;
 			uploading: string;
 			confirm: {
@@ -1752,6 +1754,7 @@ export interface Messages {
 				costLabel: string;
 				estimatedCredits: (credits: number) => string;
 				startFor: (credits: string) => string;
+				startFree: string;
 				consent: string;
 				starting: string;
 			};
@@ -1762,6 +1765,7 @@ export interface Messages {
 				unreadableFile: (fileName: string, message: string) => string;
 				lostUpload: string;
 				needsLiveModel: (playbookLabel: string) => string;
+				generationOff: (label: string) => string;
 				noDocumentsFound: string;
 				/** Issue #591: an upload whose bytes are a format no reader in this codebase
 				 * can turn into documents. Refused in the upload action, before a job exists
@@ -1818,12 +1822,14 @@ export interface Messages {
 			cancelConfirm: string;
 			keepGoing: string;
 			resumeFor: (credits: string) => string;
+			resumeFree: string;
 			resuming: string;
 			startAgain: string;
 			startAgainHint: string;
 			reviewNow: (count: number) => string;
 			goToUniverse: (universeName: string) => string;
 			errors: {
+				generationOff: string;
 				notResumable: string;
 				fileGone: string;
 				noCredits: string;

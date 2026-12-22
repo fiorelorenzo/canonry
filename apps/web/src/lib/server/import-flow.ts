@@ -12,6 +12,8 @@
  * Which driver runs stays behind `#lib/server/onboarding.ts` and `packages/import`.
  */
 import { createHash } from 'node:crypto';
+import { eq, type Db } from '@canonry/db';
+import { universe } from '@canonry/db/schema';
 import { ArchiveSourceReader, DEFAULT_ARCHIVE_LIMITS, type SourceReader } from '@canonry/import';
 import {
 	messages,
@@ -29,6 +31,7 @@ import {
 	FAKE_DRIVER_SUPPORTED_PLAYBOOKS,
 	hasLiveGatewayCredentials,
 	IMPORT_CONCURRENCY_LIMIT,
+	importPath,
 	ImportQuotaExceededError,
 	KNOWN_PLAYBOOK_IDS,
 	loadBuiltinPlaybook,
@@ -42,7 +45,7 @@ import {
 } from '#lib/server/onboarding.ts';
 
 /** Why "Start import" cannot be pressed. */
-export type PreviewBlockedReason = 'no_documents' | 'needs_live_model';
+export type PreviewBlockedReason = 'no_documents' | 'needs_live_model' | 'generation_off';
 
 export interface ImportPreview {
 	stage: 'preview';
@@ -56,6 +59,8 @@ export interface ImportPreview {
 	documentCount: number;
 	estimatedMinutes: number;
 	estimatedCredits: number;
+	/** The world has generation switched off: what can be read is read by rules alone. */
+	generationOff: boolean;
 	blocked: PreviewBlockedReason | null;
 	error?: string;
 }
@@ -91,11 +96,12 @@ async function preview(input: {
 	detail: DetectedDetail | null;
 	notices: DetectedNotice[];
 	reader: SourceReader;
+	generation: boolean;
 }): Promise<ImportPreview> {
 	const documents = await documentsForPlaybook(input.playbookId, input.reader);
 	const { estimate } = await estimateFor(input.playbookId, documents.length);
-	const needsModel =
-		!hasLiveGatewayCredentials() && !FAKE_DRIVER_SUPPORTED_PLAYBOOKS.has(input.playbookId);
+	const path = importPath(input.playbookId, input.generation);
+	const byRules = path === 'rules';
 	return {
 		stage: 'preview',
 		tempId: input.tempId,
@@ -106,21 +112,31 @@ async function preview(input: {
 		detail: input.detail,
 		notices: input.notices,
 		documentCount: documents.length,
-		estimatedMinutes: estimate.estimatedMinutes,
-		estimatedCredits: estimate.estimatedCredits,
-		blocked: documents.length === 0 ? 'no_documents' : needsModel ? 'needs_live_model' : null
+		estimatedMinutes: byRules ? 1 : estimate.estimatedMinutes,
+		estimatedCredits: byRules ? 0 : estimate.estimatedCredits,
+		generationOff: !input.generation,
+		blocked:
+			documents.length === 0
+				? 'no_documents'
+				: path === 'needs_model'
+					? 'needs_live_model'
+					: path === 'generation_off'
+						? 'generation_off'
+						: null
 	};
 }
 
-/** Who is importing, in which language. */
+/** Who is importing, in which language, and whether the world they import into has
+ * generation on (a world not made yet has). */
 export interface Importer {
 	userId: string;
 	locale: Locale;
+	generation: boolean;
 }
 
 export async function previewUpload(
 	form: FormData,
-	{ userId, locale }: Importer
+	{ userId, locale, generation }: Importer
 ): Promise<ImportStep> {
 	const t = messages(locale).import.upload.errors;
 	const file = form.get('file');
@@ -156,7 +172,8 @@ export async function previewUpload(
 			confident: detected.confident,
 			detail: detected.detail,
 			notices: detected.notices,
-			reader
+			reader,
+			generation
 		})
 	};
 }
@@ -175,7 +192,7 @@ function storedUpload(form: FormData) {
 
 export async function previewAgain(
 	form: FormData,
-	{ userId, locale }: Importer
+	{ userId, locale, generation }: Importer
 ): Promise<ImportStep> {
 	const stored = storedUpload(form);
 	const upload = stored && (await openStoredUpload(stored.tempId, userId));
@@ -189,9 +206,15 @@ export async function previewAgain(
 			confident: true,
 			detail: null,
 			notices: [],
-			reader: upload.reader
+			reader: upload.reader,
+			generation
 		})
 	};
+}
+
+/** Switches a world's generation on, which the caller has checked the account may do. */
+export async function turnGenerationOn(database: Db, universeId: string): Promise<void> {
+	await database.update(universe).set({ aiEnabled: true }).where(eq(universe.id, universeId));
 }
 
 /** The world an import goes to, and how to take back one that was made only for it. */
@@ -210,13 +233,23 @@ export async function startImport(
 	if (!stored || !upload) return { ok: false, status: 400, error: t.lostUpload };
 	const { tempId, playbookId } = stored;
 	const { bytes, reader } = upload;
-	const shown = await preview({ ...stored, confident: true, detail: null, notices: [], reader });
+	const shown = await preview({
+		...stored,
+		confident: true,
+		detail: null,
+		notices: [],
+		reader,
+		generation: input.generation
+	});
 	const refused = (error: string) => ({ ok: false as const, status: 400, error, preview: shown });
 	if (shown.blocked) {
+		const label = PLAYBOOK_LABELS[playbookId];
 		return refused(
 			shown.blocked === 'no_documents'
 				? t.noDocumentsFound
-				: t.needsLiveModel(PLAYBOOK_LABELS[playbookId])
+				: shown.blocked === 'generation_off'
+					? t.generationOff(label)
+					: t.needsLiveModel(label)
 		);
 	}
 
@@ -238,7 +271,7 @@ export async function startImport(
 			artefactSha256: createHash('sha256').update(bytes).digest('hex'),
 			documentCount: documents.length,
 			budgetCredits,
-			estimate,
+			estimate: { ...estimate, estimatedCredits: shown.estimatedCredits },
 			concurrencyLimit: IMPORT_CONCURRENCY_LIMIT
 		});
 	} catch (err) {

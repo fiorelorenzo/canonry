@@ -17,6 +17,7 @@ import {
 	cancelImportRun,
 	documentsSettled,
 	IMPORT_CONCURRENCY_LIMIT,
+	importPath,
 	loadBuiltinPlaybook,
 	proposalsForImportJob,
 	resumePlan,
@@ -24,6 +25,16 @@ import {
 } from '#lib/server/onboarding.ts';
 import { requireJobAccess } from './job-access.ts';
 import type { Actions, PageServerLoad } from './$types';
+
+/** What continuing takes: a price, nothing when rules alone read it, or generation back on. */
+function resumeOffer(plan: Awaited<ReturnType<typeof resumePlan>>, generation: boolean) {
+	const path = importPath(plan.playbookId, generation);
+	return {
+		documents: plan.remaining,
+		credits: path === 'rules' ? 0 : plan.estimate.estimatedCredits,
+		generationOff: path === 'generation_off'
+	};
+}
 
 export const load: PageServerLoad = async ({ params, locals }) => {
 	if (!locals.user) redirect(303, '/auth/sign-in');
@@ -44,9 +55,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		universe: { slug: access.universe.slug, name: access.universe.name },
 		canWrite: access.role !== 'viewer',
 		proposals: await importFeed(job, proposals),
-		resume: resume
-			? { documents: resume.remaining, credits: resume.estimate.estimatedCredits }
-			: null
+		resume: resume ? resumeOffer(resume, access.universe.aiEnabled) : null
 	};
 };
 
@@ -72,10 +81,10 @@ export const actions: Actions = {
 		if (job.status !== 'stopped_at_ceiling') return fail(409, { error: t.notResumable });
 		const plan = await resumePlan(db(), job).catch(() => null);
 		if (!plan) return fail(409, { error: t.fileGone });
+		const offer = resumeOffer(plan, access.universe.aiEnabled);
+		if (offer.generationOff) return fail(409, { error: t.generationOff });
 		const balance = await getBalance(db(), userId);
-		if (balance.totalCredits < plan.estimate.estimatedCredits) {
-			return fail(400, { error: t.noCredits });
-		}
+		if (balance.totalCredits < offer.credits) return fail(400, { error: t.noCredits });
 		const playbook = await loadBuiltinPlaybook(plan.playbookId);
 		const { resumed } = await resumeImportJob(db(), job.id, IMPORT_CONCURRENCY_LIMIT);
 		if (!resumed) return fail(409, { error: t.notResumable });

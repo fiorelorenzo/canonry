@@ -1490,6 +1490,9 @@ export const en: Messages = {
 				'Drop an export from Obsidian, Kanka, World Anvil or OneNote, or a PDF or DOCX file. Canonry guesses the source and shows you what it found before anything runs.',
 			noLiveModelNotice:
 				'This deployment has no live model configured, so only Obsidian, Kanka and generic-text exports can actually run right now (detection still works for everything).',
+			turnOn: 'Turn generation on',
+			rulesOnly:
+				'Generation is switched off for this world, so a parser reads the files without a model: names and text as written, and the links the export declares.',
 			uploadButton: 'Upload',
 			uploading: 'Uploading…',
 			confirm: {
@@ -1566,6 +1569,7 @@ export const en: Messages = {
 					return form === 'one' ? `${n} credit` : `${n} credits`;
 				},
 				startFor: (credits) => `Start the import, about ${credits}`,
+				startFree: 'Start the import, no credits',
 				consent: 'Nothing runs and nothing is spent until you press it.',
 				starting: 'Starting import…'
 			},
@@ -1577,6 +1581,8 @@ export const en: Messages = {
 				lostUpload: 'Lost track of the upload — try again.',
 				needsLiveModel: (playbookLabel) =>
 					`Starting a ${playbookLabel} import needs a live model, and this deployment has no AI_GATEWAY_* credentials configured. Obsidian, Kanka and generic text imports do not need one.`,
+				generationOff: (label) =>
+					`Generation is switched off for this world, and reading ${label} needs a model.`,
 				noDocumentsFound: 'No documents this playbook recognises were found in the upload.',
 				unreadableFormat: (format, path) => {
 					const what = {
@@ -1637,6 +1643,7 @@ export const en: Messages = {
 			cancelConfirm: 'Stop the import',
 			keepGoing: 'Keep going',
 			resumeFor: (credits) => `Continue, about ${credits}`,
+			resumeFree: 'Continue, no credits',
 			resuming: 'Continuing…',
 			startAgain: 'Start the import again',
 			startAgainHint:
@@ -1644,6 +1651,8 @@ export const en: Messages = {
 			reviewNow: (count) => `Review ${count} now`,
 			goToUniverse: (universeName) => `Go to ${universeName}`,
 			errors: {
+				generationOff:
+					'Generation is switched off for this world. Turn it on in the world’s settings to continue this import.',
 				notResumable: 'This import cannot be continued.',
 				fileGone: 'The uploaded file is no longer readable. Start the import again with it.',
 				noCredits: 'You do not have enough credits to continue this import.',

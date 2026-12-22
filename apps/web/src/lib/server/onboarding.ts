@@ -303,10 +303,9 @@ export const PLAYBOOK_LABELS: Record<KnownPlaybookId, string> = {
 	generic: 'Something else'
 };
 
-/** Which playbooks DeterministicExtractionDriver can actually run without a live model -
- * see that class's own doc comment. Gates the "start import" action so a GM who picks
- * World Anvil, OneNote, PDF or DOCX on this deployment sees why, rather than a run that silently
- * produces zero proposals. */
+/** Which playbooks DeterministicExtractionDriver can run without a model - see that class's
+ * own doc comment. These go on when a world's generation is off; the others say so, and on a
+ * deployment with no model they say that, rather than running to zero proposals. */
 export const FAKE_DRIVER_SUPPORTED_PLAYBOOKS: ReadonlySet<KnownPlaybookId> = new Set([
 	'obsidian',
 	'kanka',
@@ -752,9 +751,30 @@ export function hasLiveGatewayCredentials(): boolean {
 	return Boolean(env.AI_GATEWAY_API_KEY);
 }
 
+/** How a playbook can be read for a world (guardrail 4): by the configured model, by rules
+ * alone, or not at all. With generation off no model reads anything; with it on and no model
+ * configured, the parser stands in as before. */
+export function importPath(
+	playbookId: KnownPlaybookId,
+	generation: boolean
+): 'model' | 'rules' | 'needs_model' | 'generation_off' {
+	const parsable = FAKE_DRIVER_SUPPORTED_PLAYBOOKS.has(playbookId);
+	if (!generation) return parsable ? 'rules' : 'generation_off';
+	return hasLiveGatewayCredentials() || parsable ? 'model' : 'needs_model';
+}
+
+async function universeGeneration(database: Db, universeId: string): Promise<boolean> {
+	const [row] = await database
+		.select({ aiEnabled: universe.aiEnabled })
+		.from(universe)
+		.where(eq(universe.id, universeId))
+		.limit(1);
+	return row?.aiEnabled ?? false;
+}
+
 export function resolveImportDriver(database: Db): { driver: ImportDriver; isFake: boolean } {
 	if (!hasLiveGatewayCredentials()) {
-		return { driver: new DeterministicExtractionDriver(), isFake: true };
+		return { driver: new DeterministicExtractionDriver(FAKE_STEP_DELAY_MS), isFake: true };
 	}
 	// `runtime-env.ts`'s `env` is already typed as NodeJS.ProcessEnv, the shape
 	// readGatewayCredentials reads field-by-field, so it goes in as is.
@@ -1280,10 +1300,15 @@ async function extractDeterministic(
 export class DeterministicExtractionDriver implements ImportDriver {
 	private readonly cancelled = new Set<string>();
 
+	/** `stepDelayMs` paces the documents where this stands in for a model, so the live feed has
+	 * something to watch; a parser asked for by name runs as fast as it can. */
+	constructor(private readonly stepDelayMs = 0) {}
+
 	startJob(job: DriverImportJob) {
 		const jobId = job.id;
 		const cancelled = this.cancelled;
 		const playbookId = job.playbook.id;
+		const stepDelayMs = this.stepDelayMs;
 
 		async function* generate(): AsyncGenerator<JobEvent> {
 			let step = 0;
@@ -1302,7 +1327,7 @@ export class DeterministicExtractionDriver implements ImportDriver {
 				};
 
 				const { promise: paused, resolve: unpause } = Promise.withResolvers<void>();
-				setTimeout(unpause, FAKE_STEP_DELAY_MS);
+				setTimeout(unpause, stepDelayMs);
 				await paused;
 				if (cancelled.has(jobId)) return;
 
@@ -1356,7 +1381,7 @@ export class DeterministicExtractionDriver implements ImportDriver {
 					outputTokens: 0,
 					credits: 0,
 					costEur: 0,
-					latencyMs: FAKE_STEP_DELAY_MS
+					latencyMs: stepDelayMs
 				};
 
 				step += 1;
@@ -1433,10 +1458,30 @@ export function startImportRun(database: Db, input: StartImportRunInput): void {
 	void (async () => {
 		try {
 			const sources = await openArtefact(input.artefactPath);
-			const { driver } = resolveImportDriver(database);
+			// Read here, the one place a run starts, so no caller can start a model on a world
+			// that has switched generation off.
+			const generation = await universeGeneration(database, input.universeId);
+			const playbookId = input.playbook.id as KnownPlaybookId;
+			if (importPath(playbookId, generation) === 'generation_off') {
+				await settleImportJob(database, input.dbJobId, {
+					status: 'failed',
+					outcomeNote: '',
+					proposalsEmitted: 0
+				});
+				return;
+			}
 			const similarityContext = { userId: input.userId, universeId: input.universeId };
-			const { similarity, thresholds } = await resolveImportSimilarity(database, similarityContext);
-			const embedRelationLabel = await resolveRelationLabelEmbedder(database, similarityContext);
+			const { driver, similarity, thresholds, embedRelationLabel } = generation
+				? {
+						driver: resolveImportDriver(database).driver,
+						...(await resolveImportSimilarity(database, similarityContext)),
+						embedRelationLabel: await resolveRelationLabelEmbedder(database, similarityContext)
+					}
+				: {
+						driver: new DeterministicExtractionDriver(),
+						...bandedSimilarity(null),
+						embedRelationLabel: noSemanticRungEmbedder()
+					};
 			const runner = new ImportJobRunner();
 			const params: RunImportJobParams = {
 				db: database,
@@ -1444,7 +1489,8 @@ export function startImportRun(database: Db, input: StartImportRunInput): void {
 				dbJobId: input.dbJobId,
 				universeId: input.universeId,
 				sourceSystem: input.sourceSystem,
-				userId: input.userId,
+				// Reading by rules costs nothing, so there is nobody to charge.
+				userId: generation ? input.userId : null,
 				playbook: input.playbook,
 				documents: input.documents,
 				sources,

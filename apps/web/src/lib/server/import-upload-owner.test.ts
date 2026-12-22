@@ -25,20 +25,26 @@ describe('an uploaded file', () => {
 	it('can be read again only by who uploaded it', async () => {
 		const uploaded = await previewUpload(
 			form({ file: new File(['# Mill Row\n\nA street of mills.\n'], 'mill-row.md') }),
-			{ userId: owner, locale: 'en' }
+			{ userId: owner, locale: 'en', generation: true }
 		);
 		if (!uploaded.ok) throw new Error(uploaded.error);
 		const { tempId, playbookId } = uploaded.preview;
 		const again = form({ tempId, playbookId, fileName: 'mill-row.md', fileBytes: '1' });
 
-		expect((await previewAgain(again, { userId: owner, locale: 'en' })).ok).toBe(true);
-		expect(await previewAgain(again, { userId: other, locale: 'en' })).toMatchObject({
+		expect((await previewAgain(again, { userId: owner, locale: 'en', generation: true })).ok).toBe(
+			true
+		);
+		expect(
+			await previewAgain(again, { userId: other, locale: 'en', generation: true })
+		).toMatchObject({
 			ok: false,
 			status: 400
 		});
 
 		const target = vi.fn(async () => ({ universeId: randomUUID() }));
-		expect(await startImport(again, { userId: other, locale: 'en', target })).toMatchObject({
+		expect(
+			await startImport(again, { userId: other, locale: 'en', generation: true, target })
+		).toMatchObject({
 			ok: false,
 			status: 400
 		});
@@ -47,7 +53,9 @@ describe('an uploaded file', () => {
 
 	it('is named by its id alone, never by a path', async () => {
 		const traversal = form({ tempId: '../../../etc/passwd', playbookId: 'generic' });
-		expect(await previewAgain(traversal, { userId: owner, locale: 'en' })).toMatchObject({
+		expect(
+			await previewAgain(traversal, { userId: owner, locale: 'en', generation: true })
+		).toMatchObject({
 			ok: false,
 			status: 400
 		});

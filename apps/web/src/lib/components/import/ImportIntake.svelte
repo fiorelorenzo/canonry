@@ -186,12 +186,25 @@
 				</dl>
 			{/if}
 
-			{#if shown.blocked && !error}
+			{#if shown.blocked === 'generation_off'}
+				<Notice tone="warn">
+					<p>{t.upload.errors.generationOff(playbookLabels[shown.playbookId])}</p>
+					<form method="POST" action="?{query}/turnOn" class="mt-2" use:enhance={submit}>
+						<input type="hidden" name="tempId" value={shown.tempId} />
+						<input type="hidden" name="playbookId" value={shown.playbookId} />
+						<input type="hidden" name="fileName" value={shown.fileName} />
+						<input type="hidden" name="fileBytes" value={shown.fileBytes} />
+						<Button type="submit" variant="secondary" size="sm">{t.upload.turnOn}</Button>
+					</form>
+				</Notice>
+			{:else if shown.blocked && !error}
 				<Notice tone={shown.blocked === 'no_documents' ? 'danger' : 'warn'}>
 					{shown.blocked === 'no_documents'
 						? t.upload.errors.noDocumentsFound
 						: t.upload.errors.needsLiveModel(playbookLabels[shown.playbookId])}
 				</Notice>
+			{:else if shown.generationOff}
+				<Notice tone="info">{t.upload.rulesOnly}</Notice>
 			{/if}
 
 			<form method="POST" action="?{query}/start" class="grid gap-3" use:enhance={submit}>
@@ -207,7 +220,11 @@
 					busy={submitting}
 					busyLabel={t.upload.estimate.starting}
 				>
-					{t.upload.estimate.startFor(t.upload.estimate.estimatedCredits(shown.estimatedCredits))}
+					{shown.estimatedCredits === 0
+						? t.upload.estimate.startFree
+						: t.upload.estimate.startFor(
+								t.upload.estimate.estimatedCredits(shown.estimatedCredits)
+							)}
 				</Button>
 				<p class="text-meta text-muted">{t.upload.estimate.consent}</p>
 			</form>

@@ -17,6 +17,7 @@ import {
 	previewAgain,
 	previewUpload,
 	startImport,
+	turnGenerationOn,
 	type ImportStep
 } from '#lib/server/import-flow.ts';
 import { PLAYBOOK_LABELS } from '#lib/server/onboarding.ts';
@@ -64,33 +65,41 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	};
 };
 
+/** The importer for a world the account may write in. */
+async function importer(locals: App.Locals, slug: string) {
+	const { universe: world } = await writer(locals.user?.id, slug, locals.locale);
+	return {
+		world,
+		userId: locals.user!.id,
+		locale: locals.locale,
+		generation: world.aiEnabled
+	};
+}
+
 export const actions: Actions = {
 	upload: async ({ request, params, locals }) => {
-		await writer(locals.user?.id, params.universe, locals.locale);
-		return answer(
-			await previewUpload(await request.formData(), {
-				userId: locals.user!.id,
-				locale: locals.locale
-			})
-		);
+		const who = await importer(locals, params.universe);
+		return answer(await previewUpload(await request.formData(), who));
 	},
 
 	confirm: async ({ request, params, locals }) => {
-		await writer(locals.user?.id, params.universe, locals.locale);
-		return answer(
-			await previewAgain(await request.formData(), {
-				userId: locals.user!.id,
-				locale: locals.locale
-			})
-		);
+		const who = await importer(locals, params.universe);
+		return answer(await previewAgain(await request.formData(), who));
+	},
+
+	/** The offer beside a format that needs a model: turn generation on, and show the same
+	 * upload again. */
+	turnOn: async ({ request, params, locals }) => {
+		const who = await importer(locals, params.universe);
+		await turnGenerationOn(db(), who.world.id);
+		return answer(await previewAgain(await request.formData(), { ...who, generation: true }));
 	},
 
 	start: async ({ request, params, locals }) => {
-		const access = await writer(locals.user?.id, params.universe, locals.locale);
+		const who = await importer(locals, params.universe);
 		const started = await startImport(await request.formData(), {
-			userId: locals.user!.id,
-			locale: locals.locale,
-			target: async () => ({ universeId: access.universe.id })
+			...who,
+			target: async () => ({ universeId: who.world.id })
 		});
 		if (!started.ok) return fail(started.status, { ...started.preview, error: started.error });
 		redirect(303, `/onboarding/import/${started.jobId}`);
