@@ -32,10 +32,16 @@
 	let {
 		title,
 		eyebrow,
+		lead,
+		plain = false,
 		children
 	}: {
 		title: string;
 		eyebrow?: string;
+		/** What sits between the title and the text, such as the list of sources. */
+		lead?: Snippet;
+		/** The body is not prose (a list of places), so it takes no prose styles. */
+		plain?: boolean;
 		children: Snippet;
 	} = $props();
 </script>
@@ -45,11 +51,16 @@
 	id={page.data.user ? undefined : 'main'}
 	class={page.data.user ? undefined : 'px-4 md:px-8'}
 >
-	<Page width="reading" {eyebrow} {title}>
-		<div
-			class="docs-prose mt-6 font-serif text-prose text-ink-2 [&_a]:text-ink [&_a]:line-name [&_a]:hover:bg-selected [&_h2]:mt-8 [&_h2]:mb-3 [&_h2]:font-display [&_h2]:text-head [&_h2]:text-ink [&_h3]:mt-6 [&_h3]:mb-2 [&_h3]:text-title [&_h3]:font-semibold [&_h3]:text-ink [&_li]:mb-1 [&_ol]:mb-4 [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:mb-4 [&_strong]:font-semibold [&_strong]:text-ink [&_ul]:mb-4 [&_ul]:list-disc [&_ul]:pl-6"
-		>
+	<Page width="reading" quiet {eyebrow} {title}>
+		{@render lead?.()}
+		{#if plain}
 			{@render children()}
-		</div>
+		{:else}
+			<div
+				class="docs-prose font-serif text-prose text-ink-2 [&_a]:text-ink [&_a]:line-name [&_a]:hover:bg-selected [&_h2]:mt-8 [&_h2]:mb-3 [&_h2]:font-display [&_h2]:text-head [&_h2]:text-ink [&_h3]:mt-6 [&_h3]:mb-2 [&_h3]:text-title [&_h3]:font-semibold [&_h3]:text-ink [&_li]:mb-1 [&_ol]:mb-4 [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:mb-4 [&_strong]:font-semibold [&_strong]:text-ink [&_ul]:mb-4 [&_ul]:list-disc [&_ul]:pl-6"
+			>
+				{@render children()}
+			</div>
+		{/if}
 	</Page>
 </svelte:element>

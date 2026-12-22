@@ -14,7 +14,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { OFFERED_UPLOAD_EXTENSIONS, WITHHELD_UPLOAD_EXTENSIONS } from '@canonry/import';
-import { IMPORT_GUIDES } from '#lib/components/docs/importGuides.js';
+import { importGuides } from '#lib/components/docs/guidesFor.js';
 
 /** Tokens that look like an extension and are not one. `.obsidian` is a folder inside a
  * vault, which is what the Obsidian guide keys detection on, and it can never be handed to
@@ -24,8 +24,8 @@ const NOT_AN_EXTENSION = ['.obsidian'];
 
 /** Every word of every guide, flattened. Lists are included: an instruction is as likely
  * to name a format in a numbered step as in a paragraph. */
-function guideText(slug: string): string {
-	const guide = IMPORT_GUIDES.find((candidate) => candidate.slug === slug);
+function guideText(slug: string, locale: 'en' | 'it' = 'en'): string {
+	const guide = importGuides(locale).find((candidate) => candidate.slug === slug);
 	if (!guide) throw new Error(`there is no import guide called ${slug}`);
 	return [
 		guide.summary,
@@ -42,15 +42,30 @@ function extensionsNamedIn(text: string): string[] {
 }
 
 describe('the import guides and the file picker name the same formats (issue #615)', () => {
-	for (const guide of IMPORT_GUIDES) {
-		it(`${guide.slug}: every extension it names is either offered or refused on purpose`, () => {
-			const unaccounted = extensionsNamedIn(guideText(guide.slug)).filter(
-				(extension) =>
-					!(extension in OFFERED_UPLOAD_EXTENSIONS) && !(extension in WITHHELD_UPLOAD_EXTENSIONS)
-			);
-			expect(unaccounted).toEqual([]);
-		});
+	for (const locale of ['en', 'it'] as const) {
+		for (const guide of importGuides(locale)) {
+			it(`${locale} ${guide.slug}: every extension it names is offered or refused on purpose`, () => {
+				const unaccounted = extensionsNamedIn(guideText(guide.slug, locale)).filter(
+					(extension) =>
+						!(extension in OFFERED_UPLOAD_EXTENSIONS) && !(extension in WITHHELD_UPLOAD_EXTENSIONS)
+				);
+				expect(unaccounted).toEqual([]);
+			});
+		}
 	}
+
+	it('both languages guide the same sources, with the same shape', () => {
+		const shape = (locale: 'en' | 'it') =>
+			importGuides(locale).map((guide) => [
+				guide.slug,
+				guide.sections.map((section) =>
+					section.blocks.map((block) =>
+						block.kind === 'list' ? `list:${block.items.length}` : block.kind
+					)
+				)
+			]);
+		expect(shape('it')).toEqual(shape('en'));
+	});
 
 	it('the OneNote guide leads with the two exports the picker offers (issues #603, #612)', () => {
 		// The specific pairing that broke: these two are the whole reason #612 exists, and a
@@ -75,10 +90,12 @@ describe('the import guides and the file picker name the same formats (issue #61
 		// a folder, and both are true of the source. What an `<input type="file">` accepts is
 		// one file, so a guide that says to point Canonry at a folder is describing an upload
 		// nobody can perform. Both said exactly that until this issue.
-		for (const guide of IMPORT_GUIDES) {
-			expect(guideText(guide.slug).toLowerCase()).not.toMatch(
-				/(point canonry at|upload) the folder\b/
-			);
+		for (const locale of ['en', 'it'] as const) {
+			for (const guide of importGuides(locale)) {
+				expect(guideText(guide.slug, locale).toLowerCase()).not.toMatch(
+					/(point canonry at|upload) the folder\b|carica la cartella\b/
+				);
+			}
 		}
 	});
 });

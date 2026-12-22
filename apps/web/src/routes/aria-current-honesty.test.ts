@@ -71,6 +71,14 @@ const SELF = 'routes/aria-current-honesty.test.ts';
  * URL, so the sentence is true whenever it is spoken.
  */
 const URL_COMPARED: { file: string; reason: string }[] = [
+	...[
+		'lib/components/admin/AdminTabs.svelte',
+		'lib/components/docs/DocsHeader.svelte',
+		'routes/docs/import/[source]/+page.svelte'
+	].map((file) => ({
+		file,
+		reason: 'LOR-1607: page.url.pathname compared against the anchor own href.'
+	})),
 	{
 		file: 'lib/components/shell/PhoneNav.svelte',
 		reason:
@@ -182,6 +190,8 @@ describe('aria-current says only what is true (#724)', () => {
 		const files = [...new Set(ALL_USES.map((use) => use.file))].sort();
 		expect(files).toEqual([
 			'lib/components/account/SettingsNav.svelte',
+			'lib/components/admin/AdminTabs.svelte',
+			'lib/components/docs/DocsHeader.svelte',
 			'lib/components/entries/EntryFilters.svelte',
 			'lib/components/entries/EntryTable.svelte',
 			'lib/components/proposals/InlineProposalReview.svelte',
@@ -191,9 +201,10 @@ describe('aria-current says only what is true (#724)', () => {
 			'lib/components/shell/Sidebar.svelte',
 			'lib/components/shell/UniverseSwitcher.svelte',
 			'lib/components/works/WorkTree.svelte',
+			'routes/docs/import/[source]/+page.svelte',
 			'routes/w/[universe]/campaign/+page.svelte'
 		]);
-		expect(ALL_USES.length).toBe(14);
+		expect(ALL_USES.length).toBe(17);
 	});
 
 	it('reads a value out of every shape the attribute is written in', () => {
