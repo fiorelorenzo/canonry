@@ -32,12 +32,12 @@
 	 */
 	import type { Snippet } from 'svelte';
 	import { page } from '$app/state';
-	import type { Locale } from '#lib/i18n/index.ts';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { isPublicReaderPath } from '#lib/publicSurface.ts';
 	import CommandPalette from '../palette/CommandPalette.svelte';
 	import QuickAsk from '../copilot/QuickAsk.svelte';
 	import PhoneNav from './PhoneNav.svelte';
-	import NavProgressBar from './NavProgressBar.svelte';
+	import RouteLoader from './RouteLoader.svelte';
 	import Sidebar from './Sidebar.svelte';
 	import { shellLayoutState } from './shell-layout-state.svelte';
 	import type { RecentEntity, ShellQuota, UniverseSetupItem, UniverseSummary } from './types';
@@ -199,7 +199,7 @@
 				class="relative mb-[var(--dock-reserve,0px)] min-w-0 flex-1 overflow-y-auto px-4 pb-4 md:px-8 md:pb-8"
 				style:--dock-reserve="{dockReserve}px"
 			>
-				<NavProgressBar />
+				<RouteLoader label={messages(data.locale).shell.routeLoading} />
 				{@render children()}
 			</main>
 		</div>

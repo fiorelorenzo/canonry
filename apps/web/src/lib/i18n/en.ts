@@ -35,6 +35,7 @@ export const en: Messages = {
 	},
 	shell: {
 		skipToContent: 'Skip to content',
+		routeLoading: 'Loading the page',
 		signedInAs: (name) => `Signed in as ${name}`,
 		notSignedIn: 'Not signed in',
 		signIn: 'Sign in',
