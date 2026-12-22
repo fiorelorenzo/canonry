@@ -439,7 +439,7 @@
 		<!-- eslint-disable svelte/no-navigation-without-resolve -- settings anchor:
 			     resolve() plus a same-page fragment the rule cannot see through. -->
 		<InlineLink
-			href={`${resolve(`w/${data.universeSlug}/settings`)}#setup-image-style`}
+			href={`${resolve(`w/${data.universeSlug}/settings/media`)}#setup-image-style`}
 			class="font-medium"
 		>
 			{t.entry.media.noStyle.link}

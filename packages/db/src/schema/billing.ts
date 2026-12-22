@@ -105,7 +105,12 @@ export const byoKey = pgTable(
 		lastFour: text('last_four').notNull(),
 		active: boolean('active').notNull().default(true),
 		createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-		lastUsedAt: timestamp('last_used_at', { withTimezone: true })
+		lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+		/** LOR-1695: when the last call with this key failed, until one works again or the key is
+		 * replaced. Where a failure in the background is seen. */
+		failedAt: timestamp('failed_at', { withTimezone: true }),
+		/** The HTTP status of that failure; null when the call was served on another credential. */
+		failedStatus: integer('failed_status')
 	},
 	(t) => [uniqueIndex('byo_key_user_provider_key').on(t.userId, t.provider)]
 );

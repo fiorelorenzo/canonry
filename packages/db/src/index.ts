@@ -275,6 +275,8 @@ export {
 	listByoKeys,
 	upsertByoKey,
 	activeByoKeySecret,
+	markByoKeyFailed,
+	clearByoKeyFailure,
 	touchByoKeyUsage,
 	setByoKeyActive,
 	deleteByoKey,
@@ -305,6 +307,15 @@ export {
 	type UniverseAccess
 } from './queries/access.js';
 export { accountDeletionImpact, type AccountDeletionImpact } from './queries/account.js';
+export {
+	deleteUniverse,
+	renameUniverse,
+	universeContents,
+	UniverseHasDerivedWorldsError,
+	worldsDerivedFrom,
+	type DeletedUniverse,
+	type UniverseContents
+} from './queries/universe-lifecycle.js';
 export {
 	HANDLE_MAX_LENGTH,
 	HANDLE_MIN_LENGTH,

@@ -1,5 +1,5 @@
 {
-  "id": "dfa7e118-965a-4260-85bb-56a0bdb07c80",
+  "id": "4ec41119-20bc-4352-864a-c1292db0e646",
   "prevId": "cd97697c-bdd7-4156-b9d0-baeb0f01f136",
   "version": "7",
   "dialect": "postgresql",
@@ -418,6 +418,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": true
+        },
+        "assistants_allowed": {
+          "name": "assistants_allowed",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "propagation_cap": {
           "name": "propagation_cap",
@@ -4026,12 +4033,6 @@
           "type": "jsonb",
           "primaryKey": false,
           "notNull": true
-        },
-        "told": {
-          "name": "told",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
         },
         "image_ids": {
           "name": "image_ids",

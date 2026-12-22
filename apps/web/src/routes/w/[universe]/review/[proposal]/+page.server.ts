@@ -24,8 +24,9 @@
  * count, which `planPropagation` never computed that way to begin with.
  */
 import { error } from '@sveltejs/kit';
-import { priceOf, universeAccessBySlug } from '@canonry/db';
+import { universeAccessBySlug } from '@canonry/db';
 import { messages } from '#lib/i18n/index.ts';
+import { priceShown, providerFor } from '#lib/server/own-key.ts';
 import { db } from '#lib/server/db.ts';
 import { reviewableProposalById } from '#lib/server/proposals.ts';
 import type { PageServerLoad } from './$types';
@@ -41,7 +42,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	if (!candidate) error(404, t.proposals.errors.proposalNotFound);
 
 	const diffPriceCredits = candidate.awaitingDiff
-		? (await priceOf(conn, 'propagate.diff')).credits
+		? await priceShown(conn, locals.user!.id, 'propagate.diff', await providerFor(conn, 'premium'))
 		: null;
 
 	return {

@@ -6,7 +6,6 @@ import {
 	latestEntityRevelation,
 	revealedDrift,
 	mediaAssetsForEntity,
-	priceOf,
 	factsForEntity,
 	relationsFor,
 	sessionsForUniverse,
@@ -35,6 +34,7 @@ import {
 } from '@canonry/db';
 import { renderClaimLine, renderFlagReason, renderSource } from '@canonry/canon';
 import { isLocale, messages, toLocale } from '#lib/i18n/index.ts';
+import { ownKeyMessage, priceShown, providerFor } from '#lib/server/own-key.ts';
 import { ALIAS_LANGUAGE_PATTERN, type EntityAlias } from '@canonry/lang';
 import { ImageModelNotConfiguredError, resolveImageModel, resolveStyle } from '@canonry/media';
 import { AiDisabledError, completeEntry, generatePlanDiffs, semanticDiff } from '@canonry/copilot';
@@ -145,20 +145,21 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		historyFor(conn, current.id),
 		mediaAssetsForEntity(conn, current.id),
 		resolveStyle(conn, current.id),
-		priceOf(conn, 'image.portrait'),
-		priceOf(conn, 'image.variants'),
-		// Round fifteen T1 (#428): the complete control's tooltip now states its own cost
-		// (G11), the same way `cover.generateHint` already does next to its button - so this
-		// loader fetches the same seeded `entry.complete` row `+page.server.ts`'s own
-		// `complete` action already charges (`chargeFor`, `@canonry/ai`).
-		priceOf(conn, 'entry.complete'),
+		priceShown(conn, locals.user.id, 'image.portrait', 'replicate'),
+		priceShown(conn, locals.user.id, 'image.variants', 'replicate'),
+		// Round fifteen T1 (#428): the complete control's tooltip states its own cost (G11), the
+		// same way `cover.generateHint` does next to its button: what the `complete` action will
+		// charge this user for `entry.complete`, which is nothing on their own key.
+		providerFor(conn, 'premium').then((provider) =>
+			priceShown(conn, locals.user!.id, 'entry.complete', provider)
+		),
 		modelSummary(conn, 'portrait'),
 		modelSummary(conn, 'variants'),
 		pendingUpdateProposalsForEntity(conn, world.id, current.id),
 		// LOR-1594: the pane's change review, for whoever may decide it.
-		access.role === 'viewer' ? null : entryReview(conn, world.id, current),
+		access.role === 'viewer' ? null : entryReview(conn, world.id, current, locals.user.id),
 		// #258: the picker the editor opens in place prices a scene image.
-		priceOf(conn, 'image.scene'),
+		priceShown(conn, locals.user!.id, 'image.scene', 'replicate'),
 		modelSummary(conn, 'scene'),
 		openAuditFlagsForEntity(conn, world.id, current.id),
 		// Issue #530 (round eighteen, GM half): "which session was this revealed in, and
@@ -304,7 +305,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		review,
 		canWrite: access.role !== 'viewer',
 		// RD9: what a save can spend, on the Save button. Nothing with generation off.
-		savePrice: access.role !== 'viewer' && world.aiEnabled ? await savePriceCeiling(conn) : 0,
+		savePrice: access.role !== 'viewer' && world.aiEnabled ? await savePriceCeiling(conn, locals.user.id) : 0,
 		audit: {
 			flags: auditFlags
 		},
@@ -312,7 +313,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		// spends it (G11), the same shape `media.generate.portrait.price` already gives
 		// `EntryCoverPlaceholder`/`MediaGallery`'s own generate buttons.
 		complete: {
-			price: completePrice.credits
+			price: completePrice
 		},
 		relations,
 		sessions: sessions.map((s) => ({ ordinal: s.ordinal, name: s.name })),
@@ -328,10 +329,10 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 				createdAt: asset.createdAt
 			})),
 			style,
-			scene: { price: scenePrice.credits, model: sceneModel },
+			scene: { price: scenePrice, model: sceneModel },
 			generate: {
-				portrait: { price: portraitPrice.credits, model: portraitModel },
-				variants: { price: variantsPrice.credits, model: variantsModel }
+				portrait: { price: portraitPrice, model: portraitModel },
+				variants: { price: variantsPrice, model: variantsModel }
 			}
 		}
 	};
@@ -590,7 +591,10 @@ export const actions: Actions = {
 				});
 			}
 		} catch (err) {
-			if (err instanceof AiDisabledError) {
+			const keyFailed = ownKeyMessage(locals.locale, err);
+			if (keyFailed) {
+				failed = fail(502, { draftError: keyFailed });
+			} else if (err instanceof AiDisabledError) {
 				failed = fail(403, { draftError: t.entry.complete.aiOff });
 			} else if (err instanceof InsufficientCreditsError) {
 				failed = fail(402, { draftError: t.entry.review.outOfCredits });
@@ -805,6 +809,8 @@ export const actions: Actions = {
 			if (err instanceof AiDisabledError) {
 				return fail(403, { completeError: messages(locals.locale).entry.complete.aiOff });
 			}
+			const keyFailed = ownKeyMessage(locals.locale, err);
+			if (keyFailed) return fail(502, { completeError: keyFailed });
 			if (err instanceof UnknownProviderError) {
 				return fail(503, {
 					completeError: messages(locals.locale).entry.errors.completeCannotRun(err.message)

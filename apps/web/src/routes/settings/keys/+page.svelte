@@ -19,7 +19,7 @@
 
 	let t = $derived(messages(data.locale).settings.keys);
 
-	// Provider names (OpenAI, Anthropic, Google, Groq, Mistral) are proper nouns and stay out
+	// Provider names (OpenAI, Anthropic and the rest) are proper nouns and stay out
 	// of the catalogue. Shared with #290's keep control and kept-answer history, so the same
 	// company is named the same way on every surface that discloses it.
 
@@ -42,10 +42,6 @@
 			: undefined;
 	}
 </script>
-
-<svelte:head>
-	<title>{t.title}: Canonry</title>
-</svelte:head>
 
 <!-- F3 = C's contextual sentence, in its B home (`docs/design/DECISIONS.md`: "C for
      the sentence itself... every one-liner links to B, the settings panel"). Says plainly
@@ -109,6 +105,12 @@
 							{/if}
 						</span>
 					</div>
+
+					{#if key.failedAt}
+						<p class="mt-2 text-meta text-danger" data-key-failed>
+							{t.failedOn(keyDateFormat.format(new Date(key.failedAt)), key.failedStatus)}
+						</p>
+					{/if}
 
 					<div class="mt-3 flex flex-wrap gap-2">
 						<form

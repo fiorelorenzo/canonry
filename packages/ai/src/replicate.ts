@@ -20,6 +20,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Db } from '@canonry/db';
 import type { ResolvedModel } from './models.js';
+import { ownKeyWorked, refuseOwnKey, takeOwnKey } from './own-key.js';
 import { withQuota } from './quota.js';
 import type { Logger } from './logger.js';
 import type { ModelCallAgent } from './usage.js';
@@ -265,7 +266,17 @@ export async function generateImage(params: GenerateImageInput): Promise<Replica
 			...(params.idempotencyKey ? { idempotencyKey: params.idempotencyKey } : {})
 		},
 		async () => {
-			const json = await submitPrediction(endpoint, params.replicateApiToken, params.input);
+			// The GM's own Replicate token when they saved one (LOR-1695).
+			const ownToken = await takeOwnKey('replicate');
+			const token = ownToken ?? params.replicateApiToken;
+			const json = await submitPrediction(endpoint, token, params.input).catch(async (error) => {
+				if (ownToken === null) throw error;
+				if (error instanceof ReplicateRequestError) {
+					throw await refuseOwnKey('replicate', error.status);
+				}
+				if (error instanceof ReplicateThrottledError) throw await refuseOwnKey('replicate', 429);
+				throw error;
+			});
 			if (!isReplicatePrediction(json)) {
 				throw new Error('Replicate response did not look like a prediction');
 			}
@@ -280,7 +291,7 @@ export async function generateImage(params: GenerateImageInput): Promise<Replica
 				await sleep(POLL_INTERVAL_MS);
 				const poll = await fetch(
 					`${params.baseUrl ?? REPLICATE_API_BASE_URL}/predictions/${prediction.id}`,
-					{ headers: { authorization: `Bearer ${params.replicateApiToken}` } }
+					{ headers: { authorization: `Bearer ${token}` } }
 				);
 				if (!poll.ok) {
 					const bodyText = await poll.text();
@@ -295,6 +306,7 @@ export async function generateImage(params: GenerateImageInput): Promise<Replica
 			if (prediction.status !== 'succeeded') {
 				throw new ReplicatePredictionFailedError(prediction.id, prediction.status);
 			}
+			if (ownToken !== null) await ownKeyWorked('replicate');
 			return prediction;
 		},
 		{

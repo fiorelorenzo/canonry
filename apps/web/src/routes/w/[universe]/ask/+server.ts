@@ -19,6 +19,7 @@ import {
 } from '@canonry/copilot';
 import { z } from 'zod';
 import { messages } from '#lib/i18n/index.ts';
+import { ownKeyMessage } from '#lib/server/own-key.ts';
 import { db } from '#lib/server/db.ts';
 import {
 	identityGateway,
@@ -175,7 +176,8 @@ export const POST: RequestHandler = async ({ request, params, locals }) => {
 			} catch (err) {
 				send(controller, 'error', {
 					message:
-						err instanceof Error ? err.message : messages(locals.locale).universe.ask.askFailed
+						ownKeyMessage(locals.locale, err) ??
+						(err instanceof Error ? err.message : messages(locals.locale).universe.ask.askFailed)
 				});
 			} finally {
 				controller.close();

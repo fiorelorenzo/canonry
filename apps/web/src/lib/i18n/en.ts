@@ -207,6 +207,14 @@ export const en: Messages = {
 
 	settings: {
 		subNavAriaLabel: 'Settings sections',
+		heading: 'Account',
+		subtitle: (email) => `For ${email}, in every world.`,
+		sections: {
+			profile: 'Profile and sign-in',
+			delete: 'Delete account',
+			docs: 'Guide',
+			privacy: 'Privacy'
+		},
 
 		appearance: {
 			title: 'Appearance',
@@ -286,10 +294,10 @@ export const en: Messages = {
 			infoPara1After: '.',
 			infoPara2Bold: 'What changes:',
 			infoPara2After:
-				" a call routed on your key stops drawing on your included quota or your table prep, and your own provider's rate limits apply instead of ours.",
+				" writing, reading, images and sound on your key stop drawing on your included quota or your table prep, and your own provider's rate limits apply instead of ours. Search and indexing stay on ours and stay free. If your key fails, the request fails, you are told, and you are not charged.",
 			infoPara3Bold: 'What does not:',
 			infoPara3After:
-				' model routing is unchanged (the same cheap-model-for-candidates, premium-for-diffs split runs on your key exactly as on ours), the call still goes through our gateway so logging and cost accounting stay uniform, and generated content still carries the same authorship marking and the same privacy rules regardless of whose key paid for it.',
+				' model routing is unchanged (the same cheap-model-for-candidates, premium-for-diffs split runs on your key exactly as on ours), text calls still go through our gateway so logging and cost accounting stay uniform (images and sound go to their providers directly), and generated content still carries the same authorship marking and the same privacy rules regardless of whose key paid for it.',
 			infoPara3Link: 'Full policy',
 			signInLink: 'Sign in',
 			signInPrompt: 'to configure a key.',
@@ -320,7 +328,17 @@ export const en: Messages = {
 			addSaveFailedFallback: 'Could not save that key.',
 			toggleSignInRequired: 'Sign in to change a key.',
 			removeSignInRequired: 'Sign in to remove a key.',
-			unknownProvider: 'Unknown provider.'
+			unknownProvider: 'Unknown provider.',
+			callFailed: (provider, status) =>
+				status === null
+					? `Your ${provider} key was not accepted. Nothing was charged to you: check it in API keys.`
+					: `A call with your ${provider} key failed (HTTP ${status}). Nothing was charged to you.`,
+			failedOn: (date, status) =>
+				status === null
+					? `The call on ${date} was not accepted on this key. Nothing was charged to you.`
+					: `The call on ${date} failed (HTTP ${status}). Nothing was charged to you.`,
+			failureNotice: (providers) => `The last call with your ${providers} key failed.`,
+			failureNoticeLink: 'Check your keys'
 		},
 
 		account: {
@@ -2536,20 +2554,77 @@ export const en: Messages = {
 		},
 
 		settings: {
-			headTitle: (universeName) => `Settings: ${universeName}`,
+			headTitle: (section, universeName) => `${section}: ${universeName}`,
 			heading: 'Settings',
-			introBefore: (universeName) =>
-				`Universe settings for ${universeName}. The colour theme and the account's export live in `,
-			introAnd: ' and ',
-			introAfter: ', which apply to the whole account rather than one universe.',
-			appearanceLink: 'Appearance',
-			exportLink: 'Export',
-			viewerForbiddenError: 'Viewers cannot change this setting.',
-			groups: {
-				images: 'Images',
-				loremaster: 'The Loremaster',
-				canon: 'Canon'
+			subtitle: (universeName) => `They apply to ${universeName}.`,
+			sections: {
+				general: 'General and languages',
+				loremaster: 'Loremaster',
+				media: 'Images and sounds',
+				export: 'Export',
+				delete: 'Delete this world'
 			},
+			general: {
+				worldLabel: 'World name',
+				rename: 'Rename',
+				renaming: 'Renaming…',
+				renamed: 'Renamed.',
+				nameRequired: 'Give the world a name.',
+				ownerOnly: 'Only the owner can rename this world.',
+				address: (path) => `Renaming keeps the address, ${path}, and the players’ link with it.`,
+				contents: (entries, media) =>
+					`${entries} ${entries === 1 ? 'entry' : 'entries'}, ${media} ${media === 1 ? 'image or sound' : 'images and sounds'}`,
+				typeLabel: 'Kind of world',
+				homebrew: 'Homebrew',
+				homebrewHint: 'You write it, with no base world under it.',
+				derived: (base) => (base ? `Built on ${base}` : 'Built on a base world'),
+				derivedHint: 'Your canon wins over the base world’s.',
+				entryLanguageLabel: 'Language of the entries',
+				entryLanguage: 'Detected entry by entry, when you save',
+				entryLanguageHint:
+					'You can correct it on the entry. Canonry does not translate what you wrote.',
+				translatedLink: 'What gets translated',
+				interfaceLabel: 'Interface language',
+				interfaceHint: 'It belongs to your account, the same in every world.',
+				changeLanguage: 'Change language',
+				themeLabel: 'Theme',
+				themeValue: 'Light, dark or like your device',
+				openAppearance: 'Open Appearance',
+				noVoice: 'The Loremaster has no voice for this world yet.',
+				chooseVoice: 'Choose the voice',
+				noStyle: 'Images have no style for this world yet.',
+				chooseStyle: 'Choose the style'
+			},
+			sounds: {
+				heading: 'Sounds',
+				text: 'Ambient sound starts from the table, place by place. A sound already made is reused.',
+				openTable: 'Open the table'
+			},
+			export: {
+				allWorlds: 'All your worlds',
+				download: (universeName) => `Download ${universeName}`
+			},
+			deletion: {
+				intro: 'This cannot be undone. Your account and your other worlds stay.',
+				goes: (universeName) => `These go with ${universeName}:`,
+				entries: (count) => `${count} ${count === 1 ? 'entry' : 'entries'}, with their history`,
+				proposals: (count) => `${count} ${count === 1 ? 'proposal' : 'proposals'} still to decide`,
+				media: (count) => `${count} ${count === 1 ? 'image or sound' : 'images and sounds'}`,
+				conversations: (count) =>
+					`${count} kept ${count === 1 ? 'answer' : 'answers'} from the Loremaster`,
+				players: (path) => `The players’ pages at ${path}`,
+				imports: 'Running imports, which stop, and the files you uploaded',
+				copyFirst: 'Keep a copy first.',
+				exportLink: 'Export',
+				confirmLabel: (universeName) => `Type ${universeName} to confirm`,
+				button: (universeName) => `Delete ${universeName}`,
+				deleting: 'Deleting…',
+				mismatch: (universeName) => `Type the world’s name, ${universeName}, exactly.`,
+				ownerOnly: 'Only the account that owns this world can delete it.',
+				derived: (names) =>
+					`Other worlds are built on this one, so it cannot be deleted while they exist: ${names}.`
+			},
+			viewerForbiddenError: 'Viewers cannot change this setting.',
 			unsetMark: 'Unset',
 			aiToggle: {
 				heading: 'Loremaster writing',
@@ -2567,7 +2642,7 @@ export const en: Messages = {
 			propagationCap: {
 				heading: 'Propagation cap',
 				description: (universeName) =>
-					`How many entries a save's plan may propose for ${universeName}. Every entry the copilot drafts a diff for costs a credit, so raising this is agreeing to spend more each time you save.`,
+					`How many entries a save's plan may propose for ${universeName}. Every entry the copilot drafts a diff for costs a credit, unless your own key runs it, so raising this is agreeing to spend more each time you save.`,
 				capLabel: 'Cap',
 				noLimitLabel: 'No limit',
 				save: 'Save',
@@ -2580,7 +2655,7 @@ export const en: Messages = {
 					};
 				},
 				noLimitNotice:
-					'No limit: a save\u2019s plan may surface every candidate connected to what changed, however many that is, and each diff you complete during review still costs one credit. Nothing drafts without you confirming it first.',
+					'No limit: a save\u2019s plan may surface every candidate connected to what changed, however many that is, and each diff you complete during review still costs one credit, or none on your own key. Nothing drafts without you confirming it first.',
 				invalidCapError: 'Enter a number of 1 or more, or turn the limit off.'
 			},
 			imageStyle: {
@@ -2653,28 +2728,6 @@ export const en: Messages = {
 				alreadySupersededError: 'This page is already superseded.',
 				missingIdError: 'Missing supersede id.'
 			},
-			relations: {
-				cardHeading: 'Relation catalogue',
-				cardDescription: (universeName) =>
-					`Every relation type ${universeName} can use, the shipped catalogue and its own, with how many relations use each one.`,
-				cardCountOwn: (count) => {
-					const form = pluralRules('en').select(count);
-					if (count === 0) return 'No types of its own yet.';
-					return `${count} ${form === 'one' ? 'type' : 'types'} of its own.`;
-				},
-				manageLink: 'Manage relation types'
-			},
-			kinds: {
-				cardHeading: 'Entry kinds',
-				cardDescription: (universeName) =>
-					`Every kind of entry ${universeName} can file: the six Canonry ships and the kinds you add under them.`,
-				cardCountOwn: (count) => {
-					const form = pluralRules('en').select(count);
-					if (count === 0) return 'No kinds of its own yet.';
-					return `${count} ${form === 'one' ? 'kind' : 'kinds'} of its own.`;
-				},
-				manageLink: 'Manage entry kinds'
-			}
 		},
 		// LOR-1230: the entity kind catalogue, `/w/[universe]/kinds`, beside the relation one.
 		kinds: {
@@ -2768,8 +2821,8 @@ export const en: Messages = {
 		// here now.
 		relations: {
 			close: 'Close',
-			headTitle: (universeName) => `Relation catalogue: ${universeName}`,
-			title: 'Relation catalogue',
+			headTitle: (universeName) => `Link types: ${universeName}`,
+			title: 'Link types',
 			description: (universeName) =>
 				`Every relation type ${universeName} can use: the shipped catalogue every world starts with, and this universe's own. Rename, widen or translate your own, merge two into one; the shipped catalogue stays a migration's to change.`,
 			shippedHeading: 'Shipped catalogue',

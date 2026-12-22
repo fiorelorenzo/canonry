@@ -19,7 +19,7 @@ import type { LanguageModel } from 'ai';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { ReadingPassInput } from '#lib/server/jobs/store.ts';
 import { load as loadEntry } from '../e/[slug]/+page.server.js';
-import { actions, load } from './+page.server.js';
+import { actions, load } from './loremaster/+page.server.js';
 
 const scheduled: ReadingPassInput[] = [];
 vi.mock('#lib/server/jobs/index.ts', () => ({

@@ -6,7 +6,7 @@
  * the plan (issue #50) only ever pays for the diffs actually written.
  */
 import { generateObject } from 'ai';
-import { chargeFor, withQuota } from '@canonry/ai';
+import { withQuota, priceForUser } from '@canonry/ai';
 import { z } from 'zod';
 import { relationTypesForUniverse, type Db } from '@canonry/db';
 import type { Locale } from '@canonry/lang';
@@ -141,7 +141,7 @@ export async function writeEntityDiff(input: WriteEntityDiffInput): Promise<Writ
 				})
 			}
 		),
-		chargeFor(input.db, 'propagate.diff')
+		priceForUser(input.db, input.userId, 'propagate.diff', input.model.resolved.provider)
 	]);
 
 	return {

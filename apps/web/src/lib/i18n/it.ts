@@ -213,6 +213,14 @@ export const it: Messages = {
 
 	settings: {
 		subNavAriaLabel: 'Sezioni delle impostazioni',
+		heading: 'Account',
+		subtitle: (email) => `Per ${email}, in tutti i mondi.`,
+		sections: {
+			profile: 'Profilo e accesso',
+			delete: 'Elimina account',
+			docs: 'Guida',
+			privacy: 'Privacy'
+		},
 
 		appearance: {
 			title: 'Aspetto',
@@ -285,10 +293,10 @@ export const it: Messages = {
 			infoPara1After: '.',
 			infoPara2Bold: 'Cosa cambia:',
 			infoPara2After:
-				' una chiamata instradata sulla tua chiave smette di consumare la quota inclusa o la preparazione al tavolo, e si applicano i limiti del tuo provider invece dei nostri.',
+				' scrittura, lettura, immagini e suoni sulla tua chiave smettono di consumare la quota inclusa o la preparazione al tavolo, e si applicano i limiti del tuo provider invece dei nostri. Ricerca e indicizzazione restano sulla nostra e restano gratuite. Se la tua chiave non funziona, la richiesta fallisce, ti viene detto e non ti viene addebitato nulla.',
 			infoPara3Bold: 'Cosa non cambia:',
 			infoPara3After:
-				" l'instradamento dei modelli resta invariato (la stessa suddivisione modello economico per i candidati, premium per i diff funziona sulla tua chiave esattamente come sulla nostra), la chiamata passa comunque dal nostro gateway quindi log e conteggio dei costi restano uniformi, e i contenuti generati portano comunque la stessa marcatura di autore e le stesse regole sulla privacy, indipendentemente da quale chiave l'ha pagata.",
+				" l'instradamento dei modelli resta invariato (la stessa suddivisione modello economico per i candidati, premium per i diff funziona sulla tua chiave esattamente come sulla nostra), le chiamate di testo passano comunque dal nostro gateway quindi log e conteggio dei costi restano uniformi (immagini e suoni vanno direttamente ai loro provider), e i contenuti generati portano comunque la stessa marcatura di autore e le stesse regole sulla privacy, indipendentemente da quale chiave li ha pagati.",
 			infoPara3Link: 'Informativa completa',
 			signInLink: 'Accedi',
 			signInPrompt: 'per configurare una chiave.',
@@ -319,7 +327,17 @@ export const it: Messages = {
 			addSaveFailedFallback: 'Non è stato possibile salvare questa chiave.',
 			toggleSignInRequired: 'Accedi per modificare una chiave.',
 			removeSignInRequired: 'Accedi per rimuovere una chiave.',
-			unknownProvider: 'Provider sconosciuto.'
+			unknownProvider: 'Provider sconosciuto.',
+			callFailed: (provider, status) =>
+				status === null
+					? `La tua chiave ${provider} non è stata accettata. Non ti è stato addebitato nulla: controllala in Chiavi API.`
+					: `Una chiamata con la tua chiave ${provider} è fallita (HTTP ${status}). Non ti è stato addebitato nulla.`,
+			failedOn: (date, status) =>
+				status === null
+					? `La chiamata del ${date} non è stata accettata con questa chiave. Non ti è stato addebitato nulla.`
+					: `La chiamata del ${date} è fallita (HTTP ${status}). Non ti è stato addebitato nulla.`,
+			failureNotice: (providers) => `L'ultima chiamata con la tua chiave ${providers} è fallita.`,
+			failureNoticeLink: 'Controlla le chiavi'
 		},
 
 		account: {
@@ -2610,21 +2628,80 @@ export const it: Messages = {
 		},
 
 		settings: {
-			headTitle: (universeName) => `Impostazioni: ${universeName}`,
+			headTitle: (section, universeName) => `${section}: ${universeName}`,
 			heading: 'Impostazioni',
-			introBefore: (universeName) =>
-				`Impostazioni dell'universo per ${universeName}. Il tema dei colori e l'esportazione dell'account si trovano in `,
-			introAnd: ' e ',
-			introAfter: ", che valgono per l'intero account e non per un singolo universo.",
-			appearanceLink: 'Aspetto',
-			exportLink: 'Esporta',
+			subtitle: (universeName) => `Valgono per ${universeName}.`,
+			sections: {
+				general: 'Generale e lingue',
+				loremaster: 'Loremaster',
+				media: 'Immagini e suoni',
+				export: 'Esporta',
+				delete: 'Elimina il mondo'
+			},
+			general: {
+				worldLabel: 'Nome del mondo',
+				rename: 'Rinomina',
+				renaming: 'Rinomino…',
+				renamed: 'Rinominato.',
+				nameRequired: 'Dai un nome al mondo.',
+				ownerOnly: 'Solo il proprietario può rinominare questo mondo.',
+				address: (path) =>
+					`Rinominarlo lascia l’indirizzo, ${path}, e con lui il link dei giocatori.`,
+				contents: (entries, media) =>
+					`${entries} ${entries === 1 ? 'voce' : 'voci'}, ${media} ${media === 1 ? 'immagine o suono' : 'immagini e suoni'}`,
+				typeLabel: 'Tipo di mondo',
+				homebrew: 'Homebrew',
+				homebrewHint: 'Lo scrivi tu, senza un mondo di base sotto.',
+				derived: (base) => (base ? `Costruito su ${base}` : 'Costruito su un mondo di base'),
+				derivedHint: 'Il tuo canone vince su quello del mondo di base.',
+				entryLanguageLabel: 'Lingua delle voci',
+				entryLanguage: 'Rilevata voce per voce, al salvataggio',
+				entryLanguageHint:
+					'Puoi correggerla nella voce. Canonry non traduce quello che hai scritto.',
+				translatedLink: 'Cosa viene tradotto',
+				interfaceLabel: 'Lingua dell’interfaccia',
+				interfaceHint: 'È del tuo account, uguale in tutti i mondi.',
+				changeLanguage: 'Cambia lingua',
+				themeLabel: 'Tema',
+				themeValue: 'Chiaro, scuro o come il dispositivo',
+				openAppearance: 'Apri Aspetto',
+				noVoice: 'Il Loremaster non ha ancora una voce per questo mondo.',
+				chooseVoice: 'Scegli la voce',
+				noStyle: 'Le immagini non hanno ancora uno stile per questo mondo.',
+				chooseStyle: 'Scegli lo stile'
+			},
+			sounds: {
+				heading: 'Suoni',
+				text: 'Il suono d’ambiente si avvia dal tavolo, luogo per luogo. Un suono già fatto si riusa.',
+				openTable: 'Apri il tavolo'
+			},
+			export: {
+				allWorlds: 'Tutti i tuoi mondi',
+				download: (universeName) => `Scarica ${universeName}`
+			},
+			deletion: {
+				intro: 'Non si può annullare. Il tuo account e gli altri mondi restano.',
+				goes: (universeName) => `Spariscono con ${universeName}:`,
+				entries: (count) => `${count} ${count === 1 ? 'voce' : 'voci'}, con la loro storia`,
+				proposals: (count) =>
+					`${count} ${count === 1 ? 'proposta ancora' : 'proposte ancora'} da decidere`,
+				media: (count) => `${count} ${count === 1 ? 'immagine o suono' : 'immagini e suoni'}`,
+				conversations: (count) =>
+					`${count} ${count === 1 ? 'risposta conservata' : 'risposte conservate'} del Loremaster`,
+				players: (path) => `Le pagine dei giocatori a ${path}`,
+				imports: 'Gli import in corso, che si fermano, e i file che hai caricato',
+				copyFirst: 'Prima tienine una copia.',
+				exportLink: 'Esporta',
+				confirmLabel: (universeName) => `Scrivi ${universeName} per confermare`,
+				button: (universeName) => `Elimina ${universeName}`,
+				deleting: 'Elimino…',
+				mismatch: (universeName) => `Scrivi il nome del mondo, ${universeName}, esattamente.`,
+				ownerOnly: 'Solo l’account che possiede questo mondo può eliminarlo.',
+				derived: (names) =>
+					`Altri mondi sono costruiti su questo, quindi non si può eliminare finché esistono: ${names}.`
+			},
 			viewerForbiddenError:
 				'Chi ha accesso in sola visualizzazione non può modificare questa impostazione.',
-			groups: {
-				images: 'Immagini',
-				loremaster: 'Il Loremaster',
-				canon: 'Canone'
-			},
 			unsetMark: 'Da impostare',
 			aiToggle: {
 				heading: 'Scrittura del Loremaster',
@@ -2642,7 +2719,7 @@ export const it: Messages = {
 			propagationCap: {
 				heading: 'Limite di propagazione',
 				description: (universeName) =>
-					`Quante voci può proporre il piano di un salvataggio per ${universeName}. Ogni voce per cui il copilota scrive una differenza costa un credito, quindi alzare questo valore significa accettare di spendere di più a ogni salvataggio.`,
+					`Quante voci può proporre il piano di un salvataggio per ${universeName}. Ogni voce per cui il copilota scrive una differenza costa un credito, a meno che non la faccia girare la tua chiave, quindi alzare questo valore significa accettare di spendere di più a ogni salvataggio.`,
 				capLabel: 'Limite',
 				noLimitLabel: 'Nessun limite',
 				save: 'Salva',
@@ -2655,7 +2732,7 @@ export const it: Messages = {
 					};
 				},
 				noLimitNotice:
-					'Nessun limite: il piano di un salvataggio può includere ogni candidato collegato a ciò che è cambiato, per quanti siano, e ogni differenza che completi durante la revisione costa comunque un credito. Nulla viene scritto senza la tua conferma.',
+					'Nessun limite: il piano di un salvataggio può includere ogni candidato collegato a ciò che è cambiato, per quanti siano, e ogni differenza che completi durante la revisione costa comunque un credito, o nessuno con la tua chiave. Nulla viene scritto senza la tua conferma.',
 				invalidCapError: 'Inserisci un numero maggiore o uguale a 1, oppure disattiva il limite.'
 			},
 			imageStyle: {
@@ -2728,28 +2805,6 @@ export const it: Messages = {
 				alreadySupersededError: 'Questa pagina è già stata soppiantata.',
 				missingIdError: 'Id della sostituzione mancante.'
 			},
-			relations: {
-				cardHeading: 'Catalogo delle relazioni',
-				cardDescription: (universeName) =>
-					`Ogni tipo di relazione che ${universeName} può usare, quelli di serie e i propri, con quante relazioni usa ciascuno.`,
-				cardCountOwn: (count) => {
-					const form = pluralRules('it').select(count);
-					if (count === 0) return 'Nessun tipo proprio ancora.';
-					return `${count} ${form === 'one' ? 'tipo proprio' : 'tipi propri'}.`;
-				},
-				manageLink: 'Gestisci i tipi di relazione'
-			},
-			kinds: {
-				cardHeading: 'Tipi di voce',
-				cardDescription: (universeName) =>
-					`Ogni tipo di voce che ${universeName} può usare: i sei di Canonry e quelli che aggiungi sotto di essi.`,
-				cardCountOwn: (count) => {
-					const form = pluralRules('it').select(count);
-					if (count === 0) return 'Nessun tipo proprio ancora.';
-					return `${count} ${form === 'one' ? 'tipo proprio' : 'tipi propri'}.`;
-				},
-				manageLink: 'Gestisci i tipi di voce'
-			}
 		},
 		// LOR-1230: il catalogo dei tipi di voce, `/w/[universe]/kinds`, accanto a quello delle
 		// relazioni.
@@ -2850,8 +2905,8 @@ export const it: Messages = {
 		// Canone; tutto ciò che la pagina e le sue finestre leggono è qui adesso.
 		relations: {
 			close: 'Chiudi',
-			headTitle: (universeName) => `Catalogo delle relazioni: ${universeName}`,
-			title: 'Catalogo delle relazioni',
+			headTitle: (universeName) => `Tipi di legame: ${universeName}`,
+			title: 'Tipi di legame',
 			description: (universeName) =>
 				`Ogni tipo di relazione che ${universeName} può usare: il catalogo di serie con cui parte ogni mondo, e quello proprio di questo universo. Rinomina, amplia o traduci i tuoi, unisci due tipi in uno; quelli di serie restano cosa di una migrazione.`,
 			shippedHeading: 'Catalogo di serie',
