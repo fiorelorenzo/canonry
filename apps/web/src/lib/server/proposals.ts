@@ -61,7 +61,8 @@ import {
 	type EntityKindKey,
 	type ProposalKind,
 	type RelationCardinality,
-	type ShippedEntityKind
+	type ShippedEntityKind,
+	authoredOrigin
 } from '@canonry/db/schema';
 import { ModelNotConfiguredError, resolveModel } from '@canonry/ai';
 import { acceptAnyImportProposal, type AcceptImportProposalInput } from '@canonry/import';
@@ -986,7 +987,7 @@ export function enrichCandidate(candidate: ProposalCandidate): DiffCandidate {
 		evidenceViews: views,
 		evidenceCaveat: caveat,
 		relationVocab,
-		origin: p.origin,
+		origin: authoredOrigin(p.origin, p.modelId),
 		staleBase:
 			p.trigger === 'tool' &&
 			p.kind === 'update' &&

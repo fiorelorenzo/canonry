@@ -36,6 +36,12 @@
 	import type { Snippet } from 'svelte';
 	import { page } from '$app/state';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { pageSignals } from '#lib/components/loremaster/page-signals.ts';
+	import {
+		forgetCounts,
+		loremasterSignals,
+		watchSavePlan
+	} from '#lib/components/loremaster/signals.svelte.ts';
 	import { matchesShortcut, SHORTCUTS } from '#lib/keys.ts';
 	import { isPublicReaderPath } from '#lib/publicSurface.ts';
 	import CommandPalette from '../palette/CommandPalette.svelte';
@@ -60,6 +66,7 @@
 		current?: UniverseSummary;
 		universeSlug?: string;
 		navCounts?: { entries: number; proposals: number };
+		loremaster?: { aiEnabled: boolean; savePlanRunning: boolean };
 		/** Issue #379, decision R4: present only under `/w/[universe]` - `?? []` reads
 		 * the same as an empty universe layout, and Sidebar/PhoneNav both already treat
 		 * an empty list as "nothing to warn about". */
@@ -70,8 +77,22 @@
 	}
 
 	const data = $derived(page.data as ShellPageData);
+
 	const isPublicReader = $derived(isPublicReaderPath(page.route.id ?? ''));
 	const isConsent = $derived(page.route.id === '/auth/consent');
+
+	// One count of what waits, for the rail, the phone's bar and the Loremaster's face.
+	const pending = $derived(pageSignals(data, loremasterSignals.counts).pending);
+
+	// What was read between page loads is older than freshly loaded data, and a save's plan is
+	// watched until it ends. Both are deriveds so that a navigation alone re-runs nothing.
+	const universeSlug = $derived(data.universeSlug);
+	const loadedLoremaster = $derived(data.loremaster);
+	$effect(() => {
+		forgetCounts();
+		if (!universeSlug || !loadedLoremaster?.savePlanRunning) return;
+		return watchSavePlan(universeSlug);
+	});
 
 	// The root layout does not reload on a client navigation, so a choice made here is kept
 	// here as well as in the cookie the next full load reads.
@@ -87,16 +108,15 @@
 	const railShortcut = SHORTCUTS.find((shortcut) => shortcut.id === 'rail')!;
 
 	function onWindowKeydown(event: KeyboardEvent) {
-		if (!data.user || !matchesShortcut(event, railShortcut)) return;
+		// No rail, no chord: the public pages and the consent step keep the browser's.
+		if (!data.user || isPublicReader || isConsent) return;
+		if (!matchesShortcut(event, railShortcut)) return;
 		event.preventDefault();
 		toggleRail();
 	}
 
-	// Issue #148 (I10 = B): `/w/[universe]/table` already carries its own phone-shaped
-	// top strip (`ContextStrip`) and, below 640px, `TableDeck` (#529, round eighteen) in
-	// place of the whole board - mounting PhoneNav there too would stack a second top bar
-	// on a 390px screen, exactly the "two navigation patterns at once" this issue rules
-	// out. Every other signed-in route gets PhoneNav; this one keeps what it has.
+	// The table keeps its bottom corner for its own actions, so the floating Loremaster
+	// stays off it (decision O3).
 	const isTableMode = $derived(page.route.id === '/w/[universe]/table');
 
 	/** Issue #438, decision T11, narrowed by round eighteen: the bottom-of-viewport
@@ -135,26 +155,24 @@
 			current={data.current ?? null}
 			universes={data.universes}
 			entryCount={data.navCounts?.entries ?? 0}
-			proposalsPending={data.navCounts?.proposals ?? 0}
+			proposalsPending={pending}
 			setupItems={data.setupItems ?? []}
 			locale={data.locale}
 			user={data.user}
 			quota={data.shellQuota}
 		/>
 		<div class="flex min-w-0 flex-1 flex-col">
-			{#if !isTableMode}
-				<PhoneNav
-					mode={data.current ? 'universe' : 'account'}
-					universeSlug={data.universeSlug ?? null}
-					current={data.current ?? null}
-					universes={data.universes}
-					proposalsPending={data.navCounts?.proposals ?? 0}
-					setupItems={data.setupItems ?? []}
-					locale={data.locale}
-					user={data.user}
-					quota={data.shellQuota}
-				/>
-			{/if}
+			<PhoneNav
+				mode={data.current ? 'universe' : 'account'}
+				universeSlug={data.universeSlug ?? null}
+				current={data.current ?? null}
+				universes={data.universes}
+				proposalsPending={pending}
+				setupItems={data.setupItems ?? []}
+				locale={data.locale}
+				user={data.user}
+				quota={data.shellQuota}
+			/>
 			<!-- Issue #438, decision T11, and issue #488 which finished it: the reserve
 			     used to be `padding-bottom` on this scroll container, which only lengthens
 			     the *content* that overflows, so it protected the very end of the document
@@ -238,10 +256,9 @@
 	/>
 	<!-- Issue #285 (decision O3): the floating Loremaster, on every signed-in universe
 	     route and nowhere else. Two absences are the decision, not an oversight: account
-	     mode has no universe to ask about, and table mode is left alone because E3 = C's
-	     two-tier dock already owns that corner (the same reason PhoneNav is skipped
-	     there). Below `md` the pill hides itself and PhoneNav's third tab is the
-	     launcher. -->
+	     mode has no universe to ask about, and table mode is left alone because its own
+	     actions own that corner. Below `md` the pill hides itself and PhoneNav's face is
+	     the launcher. -->
 	{#if data.current && data.universeSlug && !isTableMode}
 		<div class="contents" style:--rail-width={railOpen ? '14.75rem' : '4rem'}>
 			<QuickAsk

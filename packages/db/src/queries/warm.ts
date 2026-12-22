@@ -177,6 +177,13 @@ export async function staleArtifacts(db: Db, universeId: string): Promise<WarmAr
 // session_context
 // ---------------------------------------------------------------------------------------
 
+export class SessionContextEntityError extends Error {
+	constructor(entityId: string) {
+		super(`no entry "${entityId}" in this universe`);
+		this.name = 'SessionContextEntityError';
+	}
+}
+
 export interface DeclareSessionContextInput {
 	universeId: string;
 	placeEntityId?: string | null;
@@ -190,12 +197,28 @@ export interface DeclareSessionContextInput {
  * is the application half of that guarantee, ending whichever context was running (if any)
  * in the same transaction that starts the new one, so the invariant holds even for the
  * caller that only ever calls `declareSessionContext` and never `endSessionContext`
- * directly. */
+ * directly.
+ *
+ * LOR-1684: the place and the session have to be entries of this universe, because the lane
+ * pins their neighbours and every quick action reads them back from the context. */
 export async function declareSessionContext(
 	db: Db,
 	input: DeclareSessionContextInput
 ): Promise<SessionContextRow> {
 	return db.transaction(async (tx) => {
+		// Every id that is given is checked, whatever its type: these come from a request body.
+		const named = [input.placeEntityId, input.sessionEntityId].filter((id) => id != null);
+		const malformed = named.find((id) => typeof id !== 'string');
+		if (malformed !== undefined) throw new SessionContextEntityError(String(malformed));
+		if (named.length > 0) {
+			const own = await tx
+				.select({ id: entity.id })
+				.from(entity)
+				.where(and(inArray(entity.id, named), eq(entity.universeId, input.universeId)));
+			const foreign = named.find((id) => !own.some((row) => row.id === id));
+			if (foreign) throw new SessionContextEntityError(foreign);
+		}
+
 		await tx
 			.update(sessionContext)
 			.set({ endedAt: new Date() })

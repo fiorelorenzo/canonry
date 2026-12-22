@@ -44,6 +44,7 @@ import { proposal, proposalPlan } from '../schema/proposal.js';
 import { claim, type ClaimLiteral } from '../schema/claim.js';
 import { relationType } from '../schema/relation.js';
 import { revision } from '../schema/revision.js';
+import { withdrawHiddenText } from './revealed.js';
 
 export type ProposalRow = typeof proposal.$inferSelect;
 export type ProposalPlanRow = typeof proposalPlan.$inferSelect;
@@ -741,13 +742,14 @@ export interface DropCandidateResult {
  * admin repricing either one unmasked it. */
 export async function dropCandidateFromPlan(
 	db: Db,
-	proposalId: string
+	input: { universeId: string; proposalId: string }
 ): Promise<DropCandidateResult> {
+	const { universeId, proposalId } = input;
 	return db.transaction(async (tx) => {
 		const [existing] = await tx
 			.select()
 			.from(proposal)
-			.where(eq(proposal.id, proposalId))
+			.where(and(eq(proposal.id, proposalId), eq(proposal.universeId, universeId)))
 			.for('update')
 			.limit(1);
 		if (!existing) throw new ProposalNotFoundError(proposalId);
@@ -936,7 +938,7 @@ export function readEntityCreatePatch(patch: unknown): EntityCreatePatchShape {
  * transaction callback param is not literally `Db`, and importing its real type across
  * every query file that needs it is more coupling than a three-method Pick is worth
  * (billing.ts and subscriptions.ts already each keep their own copy of this same alias). */
-type Queryable = Pick<Db, 'select' | 'insert' | 'update' | 'transaction'>;
+type Queryable = Pick<Db, 'select' | 'insert' | 'update' | 'delete' | 'transaction'>;
 
 /** Shared by a real `update`-kind accept and the slug-collision fallback below: locks
  * `entityId`, asks `resolve` to turn its current fields into the next ones, writes the
@@ -997,6 +999,7 @@ async function writeEntityUpdateRevision(
 			updatedAt: new Date()
 		})
 		.where(eq(entity.id, input.entityId));
+	await withdrawHiddenText(tx, input.entityId, next.body);
 	return rev.id;
 }
 
@@ -1572,6 +1575,8 @@ async function foldCreateProposalOntoExistingSlug(
 }
 
 export interface RejectProposalInput {
+	/** LOR-1684: the world the caller is acting in. A proposal of another one is not found. */
+	universeId: string;
 	proposalId: string;
 	/** decision C7: "skipping is a valid outcome" - reason is optional, never required. */
 	reason?: string | null;
@@ -1587,7 +1592,7 @@ export async function rejectProposal(db: Db, input: RejectProposalInput): Promis
 		const [existing] = await tx
 			.select()
 			.from(proposal)
-			.where(eq(proposal.id, input.proposalId))
+			.where(and(eq(proposal.id, input.proposalId), eq(proposal.universeId, input.universeId)))
 			.for('update')
 			.limit(1);
 		if (!existing) throw new ProposalNotFoundError(input.proposalId);
@@ -1633,13 +1638,18 @@ export async function rejectProposal(db: Db, input: RejectProposalInput): Promis
  * stale toast the GM is slow to click. */
 export async function setRejectReason(
 	db: Db,
-	proposalId: string,
-	reason: string
+	input: { universeId: string; proposalId: string; reason: string }
 ): Promise<ProposalRow | null> {
 	const [updated] = await db
 		.update(proposal)
-		.set({ rejectReason: reason })
-		.where(and(eq(proposal.id, proposalId), eq(proposal.outcome, 'rejected')))
+		.set({ rejectReason: input.reason })
+		.where(
+			and(
+				eq(proposal.id, input.proposalId),
+				eq(proposal.universeId, input.universeId),
+				eq(proposal.outcome, 'rejected')
+			)
+		)
 		.returning();
 	return updated ?? null;
 }
@@ -1666,6 +1676,7 @@ export class UndoNotPossibleError extends Error {
 }
 
 export interface UndoAcceptedProposalInput {
+	universeId: string;
 	proposalId: string;
 }
 
@@ -1688,7 +1699,7 @@ export async function undoAcceptedProposal(
 		const [existing] = await tx
 			.select()
 			.from(proposal)
-			.where(eq(proposal.id, input.proposalId))
+			.where(and(eq(proposal.id, input.proposalId), eq(proposal.universeId, input.universeId)))
 			.for('update')
 			.limit(1);
 		if (!existing) throw new ProposalNotFoundError(input.proposalId);
@@ -1731,6 +1742,7 @@ export async function undoAcceptedProposal(
 					updatedAt: new Date()
 				})
 				.where(eq(entity.id, existing.targetEntityId));
+			await withdrawHiddenText(tx, existing.targetEntityId, restoreTo.body);
 			// Before the delete, which would take the claims read from the accepted revision.
 			const revived = await restoreReadings(tx, {
 				universeId: existing.universeId,

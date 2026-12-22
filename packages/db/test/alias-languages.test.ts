@@ -11,7 +11,7 @@ import {
 	createProposalPlan,
 	entitiesByAliasIdentity,
 	gmMentionTargets,
-	publicMentionTargets,
+	publicEntityBySlug,
 	recordProposalDiff,
 	revealEntityLive,
 	searchEntitiesByNameOrAlias,
@@ -249,35 +249,26 @@ describe('aliases with a language', () => {
 	});
 
 	describe('the players mention targets', () => {
-		it('carry the aliases of an entry the players have discovered and none of one they have not', async () => {
+		it('link a discovered entry by its aliases and one they have not found by its name only', async () => {
 			const u = await insertHomebrewUniverse(db);
-			const [session] = await db
-				.insert(entity)
-				.values({
-					universeId: u.id,
-					kindId: SHIPPED_ENTITY_KIND_ID.session,
-					name: 'Session 1',
-					slug: unique('session')
-				})
-				.returning();
 			const found = await inn(u.id, [{ text: 'Il Ratto Dorato', language: 'it' }]);
 			const hidden = await inn(u.id, [{ text: 'La Taverna Segreta', language: 'it' }], {
 				name: 'The Hidden Rat'
 			});
-			await revealEntityLive(db, {
-				universeId: u.id,
-				entityId: found.id,
-				sessionEntityId: session!.id
+			const map = await inn(u.id, [], {
+				name: 'The Map',
+				body: 'From [[Il Ratto Dorato]] to [[The Hidden Rat]], past [[La Taverna Segreta]].'
 			});
+			await revealEntityLive(db, { universeId: u.id, entityId: found.id });
+			await revealEntityLive(db, { universeId: u.id, entityId: map.id });
 
-			const targets = await publicMentionTargets(db, u.id);
+			const page = await publicEntityBySlug(db, u.id, map.slug);
+			if (page?.status !== 'full') throw new Error('expected a full entity');
 
-			expect(targets.find((t) => t.slug === found.slug)?.aliases).toEqual([
-				{ text: 'Il Ratto Dorato', language: 'it' }
+			expect(page.mentionTargets).toEqual([
+				{ name: 'Il Ratto Dorato', slug: found.slug, aliases: [] },
+				{ name: 'The Hidden Rat', slug: hidden.slug, aliases: [] }
 			]);
-			// Its name is a mention target (E7), its alias is not the players' to read.
-			expect(targets.find((t) => t.slug === hidden.slug)?.aliases).toEqual([]);
-			expect(JSON.stringify(targets)).not.toContain('La Taverna Segreta');
 
 			// The GM's own list says which entries are discovered, for the player-view preview.
 			const gm = await gmMentionTargets(db, u.id);

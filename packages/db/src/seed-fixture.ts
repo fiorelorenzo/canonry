@@ -489,7 +489,7 @@ export async function seedFixture(
 		sessionEntityId: sessionId
 	});
 
-	// Issue #543: the demo world's own context_pack, so table mode's board and TableDeck
+	// Issue #543: the demo world's own context_pack, so the table's place panel
 	// never show an empty "Nearby" panel on a fresh seed. Payload shape (`{ text }`) is
 	// confirmed, not invented: `canonry_w529_demo`, the round eighteen board rebuild's own
 	// demo database, already held a real `context_pack` row shaped exactly like this, the

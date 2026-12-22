@@ -45,8 +45,8 @@ export const it: Messages = {
 		drafting: 'Sto scrivendo.',
 		waiting: (count) =>
 			count === 1
-				? '1 proposta aspetta te.'
-				: `${numberFormat('it').format(count)} proposte aspettano te.`,
+				? '1 proposta ti aspetta.'
+				: `${numberFormat('it').format(count)} proposte ti aspettano.`,
 		done: 'Proposta accettata.',
 		sorry: 'La richiesta non è riuscita.',
 		asleep: 'In questo mondo la generazione è spenta.',
@@ -98,9 +98,7 @@ export const it: Messages = {
 				"Paga le voci redatte, i piani di propagazione e i diff, le risposte di Ask, le immagini e l'estrazione di un'importazione. Leggere è gratis: la ricerca, i suggerimenti di menzione e il recupero dietro un Ask non toccano mai questa barra.",
 			warmPopoverBody:
 				"Le bozze che Canonry prepara prima di una sessione, così la modalità tavolo risponde all'istante. Canonry la spende da sé, senza che nessuno la richieda: per questo ha un limite proprio e non intacca mai la quota inclusa.",
-			renews: (date) => `Si rinnova il ${date}`,
-			noRenewalDate: 'Nessuna data di rinnovo registrata.',
-			nearlySpent: (heading, ratio) => `${heading}: quasi finito, restano ${ratio}`
+			nearlySpent: (heading, ratio) => `${heading}: quasi finita, restano ${ratio}`
 		},
 		door: {
 			createAccount: 'Crea un account',
@@ -208,7 +206,7 @@ export const it: Messages = {
 		appearance: {
 			title: 'Aspetto',
 			description:
-				'Chiaro o scuro per tutto il prodotto: cambia la palette ovunque, modalità tavolo inclusa. Non cambia la dimensione del testo, la densità o altro.',
+				'Chiaro o scuro per tutto il prodotto, tranne il tavolo, che parte scuro e ha il suo interruttore. Non cambia la dimensione del testo, la densità o altro.',
 			light: 'Chiaro',
 			dark: 'Scuro',
 			system: 'Segui il sistema',
@@ -239,9 +237,7 @@ export const it: Messages = {
 			currentPlan: (planName) => `Piano attuale: ${planName}`,
 			renews: (date) => `Si rinnova il ${date}`,
 			noRenewalDate: 'Nessuna data di rinnovo registrata.',
-			includedThisPeriod: 'Incluso in questo periodo',
 			purchased: 'Acquistato (non scade)',
-			warmBudget: 'Preparazione al tavolo',
 			creditsCount: (count) => {
 				const n = numberFormat('it', { maximumFractionDigits: 0, useGrouping: 'always' }).format(
 					count
@@ -678,6 +674,39 @@ export const it: Messages = {
 			gmNoteBlock: 'Nota del GM \u00b7 mai mostrata ai giocatori'
 		},
 
+		older: {
+			title: 'I giocatori leggono ancora una versione precedente di questa voce.',
+			titleClaims:
+				'I giocatori leggono ancora una versione precedente di ciò che hanno saputo su questa voce.',
+			fenced:
+				'Da allora hai nascosto del testo. Una frase riscritta prima di nasconderla può essere ancora in ciò che leggono i giocatori, finché non riveli questa versione.',
+			see: 'Guarda cosa cambia',
+			removed: 'Non leggeranno più',
+			added: 'Leggeranno',
+			whole: 'Tutto il testo che leggeranno',
+			reveal: 'Rivela questa versione',
+			changed: 'La voce è cambiata mentre la guardavi. Ricontrolla le differenze.',
+			failed: 'Non è stato possibile rivelare questa versione. Ricarica la pagina e riprova.',
+			fact: (value, sentence) => `${value} (da «${sentence}»)`,
+			link: (written, from, to) =>
+				from === null
+					? `Il collegamento «${written}» porterà a ${to}.`
+					: to === null
+						? `Il collegamento «${written}» non porterà più a ${from}.`
+						: `Il collegamento «${written}»: ${from} \u2192 ${to}`,
+			name: (from, to) => `Nome: ${from} \u2192 ${to}`,
+			kind: (from, to) => `Tipo: ${from} \u2192 ${to}`,
+			aliases: (from, to) => `Altri nomi: ${from || 'nessuno'} \u2192 ${to || 'nessuno'}`,
+			pictures: (added, removed) => `Immagini: ${added} aggiunte, ${removed} tolte.`,
+			cover: 'Cambia l’immagine di copertina.',
+			sessions: (from, to) =>
+				from === null
+					? `fino alla sessione ${to}`
+					: to === null
+						? `dalla sessione ${from}`
+						: `dalla sessione ${from} alla ${to}`
+		},
+
 		prose: {
 			gmView: 'Vista GM',
 			playersView: 'Vista giocatori',
@@ -685,6 +714,8 @@ export const it: Messages = {
 			gmViewDescription: 'Vista GM: segreti e note del master visibili.',
 			playerPreviewActive: 'Anteprima giocatori: quello che vede il tavolo.',
 			noEntryNamed: (name) => `Nessuna voce si chiama ancora «${name}»`,
+			playersViewNothing:
+				'Il tavolo non vede nulla di questa voce: nel loro wiki non ha una pagina.',
 			changeBarLabel: 'Una proposta \u00e8 in attesa su questo passaggio. Aprila per la revisione.'
 		},
 
@@ -1748,17 +1779,22 @@ export const it: Messages = {
 	},
 
 	table: {
-		title: 'Tavolo',
+		title: 'Gioca',
 
-		contextStrip: {
-			modeOn: 'Modalità tavolo: attiva',
-			notStarted:
-				'Modalità tavolo: non avviata. Dichiara dove si trovano i giocatori per iniziare.',
-			pinnedIn: (ms) => `appuntati in ${ms}ms`,
-			change: 'Cambia',
-			exit: 'Esci dalla modalità tavolo',
-			exitTooltip:
-				'Termina la sessione per chiunque sia connesso: il luogo dichiarato viene cancellato e le proposte di oggi restano in coda da revisionare.'
+		theme: {
+			toLight: 'Passa il tavolo al chiaro',
+			toDark: 'Passa il tavolo allo scuro'
+		},
+
+		header: {
+			session: (name) => `${name}, al tavolo`,
+			noSession: 'Nessuna sessione dichiarata',
+			changePlace: 'Cambia luogo',
+			end: 'Chiudi la serata',
+			endWarning:
+				'La serata finisce per chiunque sia collegato. Il luogo si azzera e le proposte di stasera restano in attesa di te.',
+			confirmEnd: 'Chiudi',
+			stay: 'Resta al tavolo'
 		},
 
 		declareContext: {
@@ -1766,9 +1802,8 @@ export const it: Messages = {
 			whereArePlayers: 'Dove si trovano i giocatori?',
 			placePlaceholder: 'Scrivi il nome di un luogo...',
 			placeCandidatesLabel: 'Luoghi candidati',
-			placeTag: 'luogo',
 			noPlaceMatch: (query) => `Nessun luogo corrisponde a "${query}".`,
-			sessionLabel: 'Sessione (necessaria per "segna come rivelato")',
+			sessionLabel: 'Sessione (serve per rivelare)',
 			noSessionOption: 'Nessuna sessione dichiarata',
 			cancel: 'Annulla',
 			declare: 'Dichiara',
@@ -1777,50 +1812,53 @@ export const it: Messages = {
 
 		brief: {
 			missing: 'Ancora nessuna sintesi per questa voce.',
-			mayBeOutdated: 'potrebbe essere obsoleta'
+			mayBeOutdated: 'potrebbe essere superata'
 		},
 
-		pinnedCards: {
+		who: {
+			heading: 'Chi è qui',
+			foundIn: (ms) => `trovati in ${ms}ms`,
 			empty:
-				'Ancora nessuna relazione a due salti dal luogo dichiarato - questo elenco si popola non appena ce n\u2019è una.',
-			listLabel: 'Chi è qui',
+				'Ancora nessuna relazione a due salti dal luogo dichiarato. L\u2019elenco si popola appena ce n\u2019è una.',
 			declaredPlace: 'il luogo dichiarato',
 			hopsFromPlace: (hops) => `a ${hops} ${hops === 1 ? 'salto' : 'salti'} dal luogo dichiarato`,
-			pendingProposal: 'proposta in attesa',
-			readRelation: 'letta',
-			warmBriefAt: (relativeTime) => `sintesi precalcolata · ${relativeTime}`,
-			staleSince: (relativeTime) => `obsoleta da ${relativeTime}, si aggiorna al prossimo innesco`,
-			notWarmedThisSession: 'non precalcolato in questa sessione',
-			justNow: 'proprio ora',
-			minutesAgo: (minutes) => `${minutes} min fa`,
-			hoursAgo: (hours) => `${hours} h fa`
+			read: 'letto',
+			derived: 'dedotto',
+			saysHeading: (name) => `Cosa dice il canone di ${name}`,
+			more: (count) => `${count} in più`,
+			revealed: 'I giocatori lo sanno',
+			reveal: (name) => `Rivela ${name} ai giocatori`,
+			revealNeedsSession: 'Dichiara una sessione per rivelare qualcosa ai giocatori.',
+			confirmReveal: (name) => `Rivelare ${name} ai giocatori? Non si può annullare.`,
+			confirm: 'Rivela',
+			cancel: 'Annulla',
+			note: (name) => `Nota su ${name}`,
+			proposalWaiting: 'Proposta in attesa',
+			noteWaiting: 'La tua nota è in attesa'
 		},
 
-		phoneTabBar: {
-			navLabel: 'Sezioni della modalità tavolo',
-			here: 'Qui',
-			actions: 'Azioni',
-			ask: 'Chiedi',
-			queue: 'Coda'
+		place: {
+			heading: 'Il luogo',
+			nearby: 'Nei dintorni'
 		},
 
 		actionLabels: {
-			npcHere: '+ PNG qui',
-			createChildLocation: '+ Luogo',
-			quickNote: 'nota rapida'
+			npcHere: 'PNG qui',
+			createChildLocation: 'Nuovo luogo',
+			quickNote: 'Nota'
 		},
 
-		quickActionDock: {
-			markAsRevealed: 'Segna come rivelato',
-			markAsRevealedDisabledTitle: 'Dichiara una sessione per segnare i luoghi come rivelati',
-			drafting: 'Bozza in corso…',
+		dock: {
 			barLabel: 'Azioni del tavolo',
-			more: 'Altro',
-			nameChildLocation: 'Assegna un nome al luogo figlio',
+			whoIsThis: 'Chi è',
+			revealPlace: 'Rivela il luogo',
+			drafting: 'Bozza in corso…',
+			nameChildLocation: (place) => `Nome di un luogo dentro ${place}`,
 			locationPlaceholder: 'es. La Cantina di Sale',
 			create: 'Crea',
 			creating: 'Creazione…',
-			jotNote: 'Prendi una nota'
+			cancel: 'Annulla',
+			npcWithoutModel: 'Il Loremaster è spento: PNG qui salva una scheda vuota da compilare.'
 		},
 
 		quickNoteForm: {
@@ -1834,20 +1872,21 @@ export const it: Messages = {
 			saveAsProposal: 'Salva come proposta',
 			savingAsProposal: 'Salvataggio come proposta…'
 		},
-
 		instantSearch: {
 			whoIsThis: 'Chi è?',
-			placeholder: 'Scrivi un nome o un alias...',
-			searching: 'ricerca in corso…',
-			instantLane: 'corsia immediata',
-			fastLane: 'corsia veloce',
-			laneStatus: (laneName, ms) => `${laneName} · ${ms}ms`,
-			noMatch: (query) => `Nessuna corrispondenza per "${query}".`,
-			aka: (alias) => `alias ${alias}`
+			placeholder: 'Chi è? Scrivi un nome o un alias',
+			searching: 'ricerca…',
+			searchingByMeaning: 'Nessun nome esatto. Cerco per significato…',
+			byName: 'per nome',
+			byMeaning: 'vicino per significato',
+			found: (count) => `${count} ${count === 1 ? 'risultato' : 'risultati'}`,
+			laneStatus: (how, ms) => `${how} · ${ms}ms`,
+			noMatch: (query) => `Nessun risultato per "${query}".`,
+			aka: (alias) => `detto anche ${alias}`
 		},
 
 		ambientPlayer: {
-			heading: 'Paesaggio sonoro ambientale',
+			heading: 'Atmosfera',
 			moodLabel: 'Atmosfera sonora',
 			moodOff: 'Spenta',
 			showAudioGraph: 'Mostra il grafico audio',
@@ -1879,68 +1918,38 @@ export const it: Messages = {
 			audioGraphAriaLabel: 'Grafico audio'
 		},
 
-		deck: {
-			regionLabel: 'Il mazzo del tavolo',
-			stripLabel: 'Vai a una carta',
-			roleDescription: 'carta',
-			positionOf: (current, total, name) => `${current} di ${total} - ${name}`,
-			placeKind: 'Dove si trova il gruppo',
-			placeBriefEmpty: 'Nessuna sintesi precalcolata per questo luogo, per ora.',
-			placeContextEmpty: 'Nessuna sintesi dei dintorni precalcolata per questo luogo, per ora.',
-			briefMissing: 'Nessuna sintesi precalcolata per questo appuntato, per ora.',
-			briefEmpty: 'La sintesi precalcolata non ha ancora un testo.',
-			briefMayBeOutdated: 'potrebbe non essere aggiornata',
-			pendingProposal: 'Proposta in sospeso',
-			openEntry: 'Apri la voce',
-			revealing: 'Segnalazione in corso…',
-			revealed: 'Rivelato',
-			noteFormLabel: (name) => `Nota su ${name}`
+		arrivals: {
+			heading: 'Arrivato ora',
+			empty: 'Non è ancora arrivato nulla.',
+			noteSaved: (targetName) => `Nota salvata su ${targetName}`,
+			draft: 'Bozza del Loremaster',
+			scaffold: 'Scheda vuota, senza modello',
+			draftedFrom: (place) =>
+				`Scritta a partire dal solo nome ${place}: il Loremaster non ne ha letto il testo.`,
+			scaffoldFrom: (place) => `Compilata dal solo nome ${place}, senza modello.`,
+			decideLater: 'Decidila nella coda'
 		},
 
 		home: {
 			noContextDeclared:
-				'La modalità tavolo appunta i personaggi del luogo dichiarato e lascia che la sessione proceda senza attendere un modello. Qui nulla entra nel canone finché non viene revisionato in seguito.',
+				'Il tavolo tiene sottomano chi è nel luogo dichiarato e risponde senza aspettare un modello. Niente entra nel canone finché non lo decidi.',
 			beginTableMode: 'Dichiara dove si trovano i giocatori',
-			placeHeading: 'Il luogo',
-			nearbyHeading: 'Nei dintorni',
-			hereHeading: 'Chi è qui',
-			noteHeading: 'Una nota rapida',
-			arrivals: {
-				heading: 'Arrivato ora',
-				empty: 'Non è ancora arrivato nulla.',
-				noteSaved: (targetName) => `Nota salvata su ${targetName}`
-			},
 			draftingNpc: 'Bozza del PNG in corso…',
 			actionFailed: {
 				npc: (reason) => `Non è stato possibile creare la bozza del PNG: ${reason}`,
 				location: (reason) => `Non è stato possibile creare il luogo figlio: ${reason}`,
-				reveal: (reason) => `Non è stato possibile segnare il luogo come rivelato: ${reason}`
+				reveal: (reason) => `Non è stato possibile registrare la rivelazione: ${reason}`
 			},
 			unknownReason: 'motivo sconosciuto',
 			savedAsProposal: (via) => `Salvata come proposta (${via})`,
 			savedAsProposalScaffold: (via) =>
-				`Salvata come proposta (${via}, nessun modello - uno scheletro da completare)`,
+				`Salvata come proposta (${via}, nessun modello: una scheda vuota da compilare)`,
 			markedRevealed: (name) => `Rivelazione registrata: ${name}`,
+			revealedOlder: (name) =>
+				`I giocatori conoscono già ${name}, ma leggono una versione precedente. Rivela quella nuova dalla sua pagina.`,
 			noteSaveFailed: 'Impossibile salvare la nota',
 			sessionEnded: (proposalCount) =>
-				`Sessione terminata. ${proposalCount} proposta${proposalCount === 1 ? '' : 'e'} arrivat${proposalCount === 1 ? 'a' : 'e'} mentre giocavate.`,
-			pinnedHeading: 'Appuntati',
-			quickActionsHeading: 'Azioni rapide',
-			askHeading: 'Chiedi',
-			askNotBuilt: 'Chiedi non è ancora disponibile in questa fase.',
-			askOpensFromPalette: (shortcut) =>
-				`Una volta pronto, si aprirà dalla palette dei comandi (${shortcut}).`,
-			proposalsHeading: 'Proposte di questa sessione',
-			proposalsEmpty:
-				'Ancora nulla. Avvia un\u2019azione rapida o prendi una nota per vederne arrivare una qui.',
-			proposalLabel: 'proposta',
-			from: (source) => `da: ${source}`,
-			aiDraftedTooltip:
-				'Il Loremaster ha proposto questo testo - resta in sospeso finché non lo accetti in Proposte.',
-			aiDraftedBadge: 'Bozza del Loremaster',
-			scaffoldBadge: 'scheletro, nessun modello',
-			scaffoldTooltipDefault: 'Nessun modello disponibile per questa bozza.',
-			aiUnavailable: (reason) => `Loremaster non disponibile: ${reason}`
+				`Sessione terminata. ${proposalCount} proposta${proposalCount === 1 ? '' : 'e'} arrivat${proposalCount === 1 ? 'a' : 'e'} mentre giocavate.`
 		},
 
 		server: {
@@ -1954,6 +1963,12 @@ export const it: Messages = {
 			noteEmpty: 'la nota è vuota',
 			pickNoteTarget: 'scegli a quale voce si riferisce questa nota',
 			entryNotFound: 'quella voce non esiste in questo universo',
+			gmOnly: (name) => `${name} è riservata al GM, quindi i giocatori non possono vederla`,
+			generationOff: 'in questo mondo il Loremaster è spento',
+			readOnly:
+				'Puoi leggere questo mondo ma non modificarlo, quindi al tavolo puoi solo consultare.',
+			placeMoved:
+				'Il tavolo si è spostato in un altro luogo, quindi non è stato fatto nulla. Controlla dove sei e tocca di nuovo.',
 			noteProposalFailed: 'non è stato possibile creare la proposta della nota',
 			nothingIndexedYet: 'ancora nulla di indicizzato per questo universo',
 			embeddingFailed: (reason) => `l\u2019embedding della ricerca non è riuscito (${reason})`,
@@ -2222,7 +2237,8 @@ export const it: Messages = {
 				needsName: 'Dalle un nome per salvare.',
 				needsKind: 'Conferma il tipo per salvare.',
 				exists: (name) => `${name} esiste già.`,
-				existsHint: 'Scrivi in quella voce. Torna indietro col browser e ritrovi quello che hai scritto qui.',
+				existsHint:
+					'Scrivi in quella voce. Torna indietro col browser e ritrovi quello che hai scritto qui.',
 				openExisting: (name) => `Apri ${name}`,
 				draftPending:
 					'Il Loremaster propone questo nome anche in Da decidere. Salvando qui la proposta resta aperta.',
@@ -2887,6 +2903,8 @@ export const it: Messages = {
 			headTitle: (universeName) => `Giocatori · ${universeName}`,
 			heading: 'Giocatori',
 			description: 'Cosa ha scoperto il gruppo, e cosa è ancora dietro lo schermo.',
+			olderHeading: 'Versioni vecchie nel wiki dei giocatori',
+			viewerCannotReveal: 'Solo il GM può rivelare.',
 			wikiLinkLabel: 'Il wiki dei giocatori',
 			openWikiLink: 'Apri il wiki dei giocatori',
 			// Issue #791: nome accessibile della pillola dell'indirizzo, dato che l'etichetta

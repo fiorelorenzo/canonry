@@ -13,6 +13,8 @@ import {
 	mergeRelationTypes,
 	publicEntityBySlug,
 	publicSessionDiary,
+	revealAgain,
+	revealedDrift,
 	recordProposalDiff,
 	rejectProposal,
 	relationsFor,
@@ -440,7 +442,7 @@ describe('readEntry (LOR-1299)', () => {
 		]);
 
 		// Undoing puts the proposal back and leaves the GM's entry where it is.
-		await undoAcceptedProposal(db, { proposalId: draft!.id });
+		await undoAcceptedProposal(db, { universeId: draft!.universeId, proposalId: draft!.id });
 		expect(await entries()).toHaveLength(before);
 	});
 
@@ -524,7 +526,7 @@ describe('readEntry (LOR-1299)', () => {
 			'She appointed Aldric Vane. The thaw came early.'
 		);
 		await w.read('Iselde Wrenn', scripted({}));
-		await undoAcceptedProposal(db, { proposalId: added });
+		await undoAcceptedProposal(db, { universeId: w.universe.id, proposalId: added });
 		expect(await state()).toEqual(KEPT);
 		expect((await w.claims()).map((c) => c.sentence)).toEqual(['She appointed Aldric Vane.']);
 
@@ -532,7 +534,7 @@ describe('readEntry (LOR-1299)', () => {
 		const rewrote = await acceptUpdate(w.universe.id, w.id['Iselde Wrenn']!, 'Nobody was named.');
 		await w.read('Iselde Wrenn', scripted({}));
 		expect((await state()).status).toBe('retracted');
-		await undoAcceptedProposal(db, { proposalId: rewrote });
+		await undoAcceptedProposal(db, { universeId: w.universe.id, proposalId: rewrote });
 		expect(await state()).toEqual(KEPT);
 	});
 
@@ -730,7 +732,12 @@ describe('readEntry (LOR-1299)', () => {
 		expect(seen).toEqual([['She keeps the keys.']]);
 	});
 
-	it('withholds a revealed relation from the players\u2019 entry and diary pages while its edited sentence is unread', async () => {
+	async function revealNewVersion(universeId: string, entityId: string): Promise<void> {
+		const [shown] = await revealedDrift(db, universeId, entityId);
+		await revealAgain(db, { universeId, entityId, fingerprint: shown!.fingerprint });
+	}
+
+	it('keeps a revealed relation on the players\u2019 pages until the edited entry is revealed again', async () => {
 		const w = await world(CAST);
 		await w.save('Iselde Wrenn', 'She appointed Aldric Vane.');
 		await w.read('Iselde Wrenn', scripted({ claims: [appointedAldric] }));
@@ -754,10 +761,14 @@ describe('readEntry (LOR-1299)', () => {
 		await w.save('Iselde Wrenn', 'She never appointed Aldric Vane.');
 		await expect(w.read('Iselde Wrenn', failing)).rejects.toThrow('gateway down');
 		expect(await w.claims()).toHaveLength(1);
+		// The players go on reading what they were told (LOR-1583); revealing the entry again drops
+		// a claim whose sentence it no longer says, read or not.
+		expect(await shown()).toEqual({ entry: 1, diary: 1 });
+		await revealNewVersion(w.universe.id, w.id['Iselde Wrenn']!);
 		expect(await shown()).toEqual({ entry: 0, diary: 0 });
 	});
 
-	it('withholds a revealed value from the diary while its edited sentence is unread', async () => {
+	it('keeps a revealed value in the diary until the edited entry is revealed again', async () => {
 		const w = await world(CAST);
 		await w.save('Aldric Vane', 'Aldric Vane is dead.');
 		await w.read(
@@ -780,6 +791,8 @@ describe('readEntry (LOR-1299)', () => {
 
 		await w.save('Aldric Vane', 'Aldric Vane is not dead.');
 		await expect(w.read('Aldric Vane', failing)).rejects.toThrow('gateway down');
+		expect(await facts()).toBe(1);
+		await revealNewVersion(w.universe.id, w.id['Aldric Vane']!);
 		expect(await facts()).toBe(0);
 	});
 
@@ -935,7 +948,7 @@ describe('readEntry (LOR-1299)', () => {
 			return (await w.claims()).map((c) => c.says);
 		};
 		expect(await acceptAndRead()).toEqual(['Iselde Wrenn appointed Bryn Oswald']);
-		await undoAcceptedProposal(db, { proposalId: draft!.id });
+		await undoAcceptedProposal(db, { universeId: draft!.universeId, proposalId: draft!.id });
 		expect(await w.claims()).toEqual([]);
 		expect(await acceptAndRead()).toEqual(['Iselde Wrenn appointed Bryn Oswald']);
 	});
@@ -1037,7 +1050,11 @@ describe('readEntry (LOR-1299)', () => {
 			body: ':::secret\nShe was born in Brackwater.\n:::'
 		});
 
-		await rejectProposal(db, { proposalId: draft!.id, decidedBy: w.universe.ownerUserId });
+		await rejectProposal(db, {
+			universeId: draft!.universeId,
+			proposalId: draft!.id,
+			decidedBy: w.universe.ownerUserId
+		});
 		await w.save('Aldric Vane', 'He left Brackwater.');
 		await w.read('Aldric Vane', scripted(said));
 		expect(await w.proposals()).toHaveLength(1);

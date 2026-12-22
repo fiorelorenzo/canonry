@@ -11,8 +11,8 @@
 	 * With no universe selected there is no bottom bar: the top bar's menu opens the sheet
 	 * with the account's places.
 	 *
-	 * AppShell does not mount this under `/w/[universe]/table`, which has its own phone
-	 * chrome (`ContextStrip`, `TableDeck`).
+	 * The table has it too, without the Loremaster button: its own actions sit above the
+	 * bar, and there is no floating Loremaster there to open.
 	 */
 	import MenuIcon from '@lucide/svelte/icons/menu';
 	import MessagesSquareIcon from '@lucide/svelte/icons/messages-square';
@@ -154,7 +154,8 @@
 	>
 		<SearchIcon class="size-5" aria-hidden="true" />
 	</button>
-	{#if inUniverse}
+	<!-- Not at the table, where the floating Loremaster is not mounted to open. -->
+	{#if inUniverse && page.route.id !== '/w/[universe]/table'}
 		<button
 			type="button"
 			onclick={() => (quickAskState.open = true)}

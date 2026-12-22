@@ -17,6 +17,7 @@
 	 * The whole surface is behind a client-side toggle, so there is no `<noscript>`
 	 * fallback here and nothing for one to post to.
 	 */
+	import { untrack } from 'svelte';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { Combobox } from '#lib/components/ui/combobox/index.ts';
 	import { Textarea } from '#lib/components/ui/textarea/index.ts';
@@ -25,12 +26,16 @@
 
 	let {
 		targets,
+		initialTargetId = null,
 		locale,
 		pending = false,
 		onSubmit,
 		onCancel
 	}: {
 		targets: EntityRef[];
+		/** The entry the note button was pressed on; the first target otherwise. Read once:
+		 * the parent remounts the form to start it on another. */
+		initialTargetId?: string | null;
 		locale: Locale;
 		/** #497 (V11): true while the parent's own `fetch` to `/table/notes` is in
 		 * flight. */
@@ -46,7 +51,9 @@
 		targets.map((target) => ({ value: target.id, label: target.name }))
 	);
 
-	let targetEntityId = $state<string | null>(targets[0]?.id ?? null);
+	let targetEntityId = $state<string | null>(
+		untrack(() => initialTargetId ?? targets[0]?.id ?? null)
+	);
 	let note = $state('');
 
 	function submit(event: SubmitEvent) {
@@ -60,14 +67,14 @@
 
 <form
 	onsubmit={submit}
-	class="flex flex-col gap-2.5 rounded-lg border border-line-2 bg-panel-2 p-3"
+	class="flex flex-col gap-2.5 rounded-lg border-[1.5px] border-line-2 bg-panel p-3"
 	aria-label={t.formLabel}
 >
 	<p class="text-meta text-muted">
 		{t.disclaimer}
 	</p>
 	<div class="flex flex-col gap-1">
-		<label for="table-note-target" class="font-mono text-meta tracking-wide text-muted uppercase">
+		<label for="table-note-target" class="text-body font-semibold text-ink">
 			{t.about}
 		</label>
 		<Combobox
@@ -80,16 +87,22 @@
 		/>
 	</div>
 	<div class="flex flex-col gap-1">
-		<label for="table-note-text" class="font-mono text-meta tracking-wide text-muted uppercase">
+		<label for="table-note-text" class="text-body font-semibold text-ink">
 			{t.note}
 		</label>
 		<Textarea id="table-note-text" bind:value={note} rows={3} placeholder={t.notePlaceholder} />
 	</div>
 	<div class="flex justify-end gap-2">
-		<Button type="button" variant="secondary" onclick={onCancel}>
+		<Button type="button" variant="secondary" class="h-11" onclick={onCancel}>
 			{t.cancel}
 		</Button>
-		<Button type="submit" disabled={!targetEntityId} busy={pending} busyLabel={t.savingAsProposal}>
+		<Button
+			type="submit"
+			class="h-11"
+			disabled={!targetEntityId}
+			busy={pending}
+			busyLabel={t.savingAsProposal}
+		>
 			{t.saveAsProposal}
 		</Button>
 	</div>

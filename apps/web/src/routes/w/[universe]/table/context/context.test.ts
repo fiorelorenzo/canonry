@@ -1,7 +1,7 @@
 /**
  * #477: `POST .../table/context` (issue #73/#72's declare route) built its own `pinned`
  * mapping by hand and left the `warm` field off every entry - the shape
- * `PinnedCards.svelte` needs and `+layout.server.ts`'s own initial load already got
+ * `WhoIsHere.svelte` needs and `+layout.server.ts`'s own initial load already got
  * right. Declaring a place is exactly the moment this route's own JSON response (and the
  * identical object it broadcasts as the SSE `context` event's `pinned`, same payload,
  * same call) reaches the client, so a pin with no `warm` field there is the "Cannot read
@@ -13,6 +13,9 @@
  * #529 extends the same test with the two things that changed on this shape: a stale
  * artifact still has to carry its text (it used to be discarded once `stale` flipped),
  * and a pin whose entity carries a pending proposal has to say so.
+ *
+ * LOR-1600 adds whose proposal it is (a note the GM wrote is not the Loremaster's, rows filed
+ * before `origin` said so included) and that a rule's flag is nobody's.
  */
 import { randomUUID } from 'node:crypto';
 import { closeDb, createDb, eq, type Db } from '@canonry/db';
@@ -23,7 +26,8 @@ import {
 	relationType,
 	universe,
 	user,
-	warmArtifact
+	warmArtifact,
+	VERBATIM_CAPTURE_MODEL_ID
 } from '@canonry/db/schema';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { POST } from './+server.js';
@@ -171,16 +175,28 @@ describe('POST .../table/context: every declared pin carries a warm status (#477
 			}
 		]);
 
-		// A pending proposal against the warm neighbor only - the other two pins must
-		// read `hasPendingProposal: false`.
-		await db.insert(proposal).values({
+		// A model's proposal and a note against the warm neighbor, an old note alone against
+		// the stale one (its row carries the `loremaster` default, the model id says who wrote
+		// it) and only a rule's flag against the cold one.
+		const pending = {
 			universeId,
 			trigger: 'table',
 			kind: 'update',
-			targetEntityId: warmNeighborId,
 			patch: {},
 			outcome: 'pending'
-		});
+		} as const;
+		await db.insert(proposal).values([
+			{ ...pending, targetEntityId: warmNeighborId, modelId: VERBATIM_CAPTURE_MODEL_ID },
+			{ ...pending, targetEntityId: warmNeighborId, modelId: 'anthropic/some-model' },
+			{ ...pending, targetEntityId: staleNeighborId, modelId: VERBATIM_CAPTURE_MODEL_ID },
+			{
+				...pending,
+				kind: 'flag',
+				trigger: 'rules',
+				flagKey: `one-place:${coldNeighborId}`,
+				targetEntityId: coldNeighborId
+			}
+		]);
 	});
 
 	afterAll(async () => {
@@ -209,17 +225,20 @@ describe('POST .../table/context: every declared pin carries a warm status (#477
 				entityId: string;
 				name: string;
 				warm?: { status: string; text?: string | null; stale?: boolean };
-				hasPendingProposal?: boolean;
+				pending?: string | null;
+				revealed?: boolean;
+				knows?: Array<{ kind: string; key: string }>;
 			}>;
 		};
 
 		expect(body.pinned).toHaveLength(3);
 		for (const pin of body.pinned) {
-			// The exact read `PinnedCards.svelte` does (`pin.warm.status`) - `warm` missing
+			// The exact read `WhoIsHere.svelte` does (`pin.warm.status`) - `warm` missing
 			// here is precisely the pre-fix "Cannot read properties of undefined" crash.
 			expect(pin.warm).toBeDefined();
 			expect(['ready', 'missing']).toContain(pin.warm?.status);
-			expect(typeof pin.hasPendingProposal).toBe('boolean');
+			expect(pin.revealed).toBe(false);
+			expect(pin.knows).toEqual([expect.objectContaining({ kind: 'link', other: 'Cairnmouth' })]);
 		}
 
 		const warm = body.pinned.find((pin) => pin.entityId === warmNeighborId);
@@ -227,14 +246,14 @@ describe('POST .../table/context: every declared pin carries a warm status (#477
 		const cold = body.pinned.find((pin) => pin.entityId === coldNeighborId);
 
 		expect(warm?.warm).toEqual({ status: 'ready', text: 'A brief.', stale: false });
-		expect(warm?.hasPendingProposal).toBe(true);
+		expect(warm?.pending).toBe('loremaster');
 
 		// #529's own finding: a stale artifact still carries its text rather than
 		// discarding it the moment its fingerprint drifts.
 		expect(stale?.warm).toEqual({ status: 'ready', text: 'A stale brief.', stale: true });
-		expect(stale?.hasPendingProposal).toBe(false);
+		expect(stale?.pending).toBe('gm');
 
 		expect(cold?.warm).toEqual({ status: 'missing' });
-		expect(cold?.hasPendingProposal).toBe(false);
+		expect(cold?.pending).toBeNull();
 	});
 });

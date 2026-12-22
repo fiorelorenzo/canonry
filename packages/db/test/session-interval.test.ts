@@ -40,7 +40,6 @@ import { claim } from '../src/schema/claim.js';
 import { claimHoldsAt, claimPhaseAt, validateClaimInterval } from '../src/schema/claim-interval.js';
 import { entity } from '../src/schema/entity.js';
 import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
-import { revelation } from '../src/schema/players.js';
 import { relationType } from '../src/schema/relation.js';
 import { revision } from '../src/schema/revision.js';
 import {
@@ -670,6 +669,10 @@ describe('claim intervals and session ordinals', () => {
 				claimId: future.id,
 				sessionEntityId: w.sessions[0]!.id
 			});
+			await db
+				.update(entity)
+				.set({ body: 'Aldric leads the watch.' })
+				.where(eq(entity.id, w.aldric.id));
 			const [rev] = await db
 				.insert(revision)
 				.values({
@@ -722,21 +725,11 @@ describe('claim intervals and session ordinals', () => {
 		it('applies no interval when nothing was revealed in a session', async () => {
 			const w = await world(3);
 			const ended = await w.say({ validTo: 1 });
-			// Revealed with no session to attribute it to, which the schema allows.
-			await db.insert(revelation).values([
-				...[w.aldric, w.watch].map((e) => ({
-					universeId: w.u.id,
-					kind: 'entity' as const,
-					entityId: e.id,
-					confirmedAt: new Date()
-				})),
-				{
-					universeId: w.u.id,
-					kind: 'claim' as const,
-					claimId: ended.id,
-					confirmedAt: new Date()
-				}
-			]);
+			// Revealed with no session to attribute it to.
+			for (const e of [w.aldric, w.watch]) {
+				await revealEntityLive(db, { universeId: w.u.id, entityId: e.id });
+			}
+			await revealClaimLive(db, { universeId: w.u.id, claimId: ended.id });
 			expect(await latestRevealedSession(db, w.u.id)).toBeNull();
 			const page = await publicEntityBySlug(db, w.u.id, w.aldric.slug, 'en');
 			if (page?.status !== 'full') throw new Error('aldric is revealed');
