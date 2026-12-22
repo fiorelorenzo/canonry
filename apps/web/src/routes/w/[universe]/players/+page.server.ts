@@ -39,6 +39,8 @@ import {
 	listPublicEntities,
 	revealAgain,
 	revealedDrift,
+	setEntityVisibility,
+	type Db,
 	pinnedNeighbors,
 	revelationLogForUniverse,
 	universeAccessBySlug
@@ -60,6 +62,7 @@ type LogItem =
 			id: string;
 			kind: 'relation';
 			confirmedAt: Date;
+			relationKey: string;
 			relationLabel: string;
 			from: RevealedRef;
 			to: RevealedRef;
@@ -129,6 +132,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 						confirmedAt: entry.confirmedAt,
 						sessionId: entry.sessionId,
 						sessionName: entry.sessionName,
+						relationKey: entry.relationKey,
 						relationLabel: entry.relationLabel,
 						from: revealedRef(entry.from),
 						to: revealedRef(entry.to)
@@ -179,29 +183,54 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** The universe a posted action writes to, for someone who may write it. */
+async function writableUniverse(
+	universeSlug: string,
+	locals: App.Locals
+): Promise<{ conn: Db; universeId: string }> {
+	if (!locals.user) error(404, `No universe named "${universeSlug}"`);
+	const conn = db();
+	const access = await universeAccessBySlug(conn, universeSlug, locals.user.id);
+	if (!access) error(404, `No universe named "${universeSlug}"`);
+	if (access.role === 'viewer') {
+		error(403, messages(locals.locale).universe.players.viewerCannotReveal);
+	}
+	return { conn, universeId: access.universe.id };
+}
+
 export const actions: Actions = {
 	/** LOR-1583: the GM reveals an entry again, from this page or from the entry's own. The
 	 * posted fingerprint names the version they were shown, and anything else is refused. */
 	revealAgain: async ({ request, params, locals }) => {
-		if (!locals.user) error(404, `No universe named "${params.universe}"`);
-		const conn = db();
-		const access = await universeAccessBySlug(conn, params.universe, locals.user.id);
-		if (!access) error(404, `No universe named "${params.universe}"`);
-		if (access.role === 'viewer') {
-			error(403, messages(locals.locale).universe.players.viewerCannotReveal);
-		}
+		const { conn, universeId } = await writableUniverse(params.universe, locals);
 		const data = await request.formData();
 		const entityId = data.get('entityId');
 		const fingerprint = data.get('fingerprint');
 		if (typeof entityId !== 'string' || !UUID.test(entityId) || typeof fingerprint !== 'string') {
 			return fail(400, { revealAgain: 'changed' as const });
 		}
-		const outcome = await revealAgain(conn, {
-			universeId: access.universe.id,
-			entityId,
-			fingerprint
-		});
+		const outcome = await revealAgain(conn, { universeId, entityId, fingerprint });
 		if (outcome !== 'revealed') return fail(409, { revealAgain: outcome });
 		return { revealAgain: outcome };
+	},
+
+	/** LOR-1679: keeps an entry to the GM, or lets it be revealed again, from the entry's page
+	 * (`EntryVisibilityControl.svelte`). */
+	setVisibility: async ({ request, params, locals }) => {
+		const { conn, universeId } = await writableUniverse(params.universe, locals);
+		const data = await request.formData();
+		const entityId = data.get('entityId');
+		const visibility = data.get('visibility');
+		if (
+			typeof entityId !== 'string' ||
+			!UUID.test(entityId) ||
+			(visibility !== 'gm_only' && visibility !== 'revealable')
+		) {
+			return fail(400, { visibility: null });
+		}
+		if (!(await setEntityVisibility(conn, { universeId, entityId, visibility }))) {
+			error(404, 'No such entry');
+		}
+		return { visibility };
 	}
 };

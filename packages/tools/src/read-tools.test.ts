@@ -282,7 +282,13 @@ describe('what a non-GM cannot learn from how they ask', () => {
 				authorKind: 'human'
 			})
 			.returning({ id: claim.id });
-		await revealClaimLive(db, { universeId: other.universeId, claimId: hidden!.id });
+		// A record of a reveal whose subject is GM-only, which a reveal refuses to make now.
+		await db.insert(revelation).values({
+			universeId: other.universeId,
+			kind: 'claim',
+			claimId: hidden!.id,
+			confirmedAt: new Date()
+		});
 		const probe = { entry: other.e.aldric, predicate: 'nope' };
 		const viewerErr = await refusal(call(contextFor(other, 'viewer'), 'entity_claims', probe));
 		expect(viewerErr.code).toBe('invalid_input');

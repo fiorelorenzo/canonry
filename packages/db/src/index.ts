@@ -151,6 +151,8 @@ export {
 export {
 	nextEntityLanguage,
 	saveEntityBody,
+	setEntityVisibility,
+	EntityBodyChangedError,
 	setEntityLanguage,
 	setEntityAliases,
 	resetEntityLanguageToDetected,
@@ -340,6 +342,7 @@ export {
 } from './queries/warm.js';
 export {
 	ClaimSentenceHiddenError,
+	EntryHiddenError,
 	revealAgain,
 	revealedDrift,
 	type PlayersFact,
