@@ -250,6 +250,23 @@ describe('the map of links (LOR-1273)', () => {
 		});
 	});
 
+	it('does not list as new a link that was already there undated', async () => {
+		const u = await world();
+		await u.add('Session 1', 'session');
+		await u.add('Session 2', 'session');
+		const inn = await u.add('Inn', 'place', 'The inn is in the harbour.');
+		const harbour = await u.add('Harbour', 'place');
+		// Written with no date, then said again by a session log, read from session 2.
+		await u.say(inn.id, 'part_of', harbour.id);
+		await u.read(inn, 'part_of', harbour.id, 'The inn is in the harbour.', { validFrom: 2 });
+
+		const map = await linkMap(db, u.id, { center: 'inn', whole: false, locale: 'en' });
+		expect(map.links.map((l) => [l.style, l.from, l.to, l.read])).toEqual([
+			['written', null, null, false]
+		]);
+		expect(map.dated).toEqual([]);
+	});
+
 	it('draws and counts one link once, however many claims say it', async () => {
 		const u = await world();
 		await u.add('Session 1', 'session');

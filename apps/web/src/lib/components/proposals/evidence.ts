@@ -18,7 +18,7 @@
 import { stripMentionSyntax } from '@canonry/lang';
 
 export type EvidenceReason =
-	| { kind: 'relation'; path: string[]; hops: number; read?: boolean }
+	| { kind: 'relation'; path: string[]; hops: number; read?: boolean; derived?: boolean }
 	| { kind: 'mention'; direction: 'forward' | 'reverse'; matchedText: string }
 	| { kind: 'embedding' }
 	| { kind: 'instruction' }
@@ -46,6 +46,8 @@ interface RelationEvidenceShape {
 	path: string[];
 	/** The path takes an edge that was read from an entry's text (LOR-1299). */
 	read?: boolean;
+	/** The path takes an edge a rule worked out (LOR-1318). */
+	derived?: boolean;
 }
 
 interface MentionEvidenceShape {
@@ -116,7 +118,8 @@ function viewForCandidateEvidence(evidence: CandidateEvidenceShape): EvidenceVie
 					kind: 'relation',
 					path: evidence.path,
 					hops: evidence.hops,
-					...(evidence.read ? { read: true } : {})
+					...(evidence.read ? { read: true } : {}),
+					...(evidence.derived ? { derived: true } : {})
 				}
 			};
 		case 'mention':

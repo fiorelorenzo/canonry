@@ -54,9 +54,11 @@ const COUNTED_BY_PAGE = new Set([
 ]);
 
 /** What the rail and the phone's bar put beside `decide`: one count per screen, so nothing
- * where the page already says it. */
-export function navPending(routeId: string | null, pending: number): number {
-	return routeId && COUNTED_BY_PAGE.has(routeId) ? 0 : pending;
+ * where the page already says it. A page that was loaded with nothing waiting says nothing, so
+ * what arrived since is counted here; the queue counts for itself as it goes. */
+export function navPending(routeId: string | null, pending: number, loaded: number): number {
+	if (!routeId || !COUNTED_BY_PAGE.has(routeId)) return pending;
+	return routeId === '/w/[universe]/proposals' || loaded > 0 ? 0 : pending;
 }
 
 export const SETTINGS_ITEM: NavItem = { id: 'settings', href: (slug) => `w/${slug}/settings` };

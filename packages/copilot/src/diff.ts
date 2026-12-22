@@ -123,3 +123,9 @@ export function semanticDiff(oldBody: string, newBody: string): FactChange[] {
 
 	return changes;
 }
+
+/** The text an edit added or changed, as it reads now. */
+export const freshStatements = (diff: readonly FactChange[]): string[] =>
+	diff
+		.filter((change) => change.kind === 'added' || change.kind === 'changed')
+		.map((change) => change.statement);

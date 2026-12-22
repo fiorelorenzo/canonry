@@ -1,20 +1,27 @@
 /**
  * Server-side glue for /settings/keys (#90): wires @canonry/ai's byo-key.ts (encryption,
- * decryption, the resolveByoKey seam a real model call will use once one exists) to this
+ * decryption) to this
  * app's own env access and db() singleton, so the route file stays a thin SvelteKit
  * load/actions shape - the same role #lib/server/media.ts plays for image generation.
  */
 import { env } from '#lib/server/runtime-env.ts';
-import { storeByoKey, KNOWN_PROVIDERS } from '@canonry/ai';
+import {
+	checkOwnKey,
+	KNOWN_PROVIDERS,
+	MissingGatewayEnvError,
+	storeByoKey,
+	textKeysPaused,
+	type OwnKeyCheck
+} from '@canonry/ai';
+import { modelFactory } from '#lib/server/copilot.ts';
 import { deleteByoKey, listByoKeys, setByoKeyActive, type ByoKeyRow } from '@canonry/db';
 import { db } from '../db.js';
 
 export type { ByoKeyRow };
 
-/** Every provider composition.ts can actually route a call through - offering a provider
- * outside this set would be a control with no effect, since createLanguageModel would
- * throw UnknownProviderError the moment it tried to use the key. */
-export const BYO_KEY_PROVIDERS: readonly string[] = KNOWN_PROVIDERS;
+/** Every provider a call of this product can go to on a user's key: the ones composition.ts
+ * routes text through, then images and sound, which go to their providers directly. */
+export const BYO_KEY_PROVIDERS: readonly string[] = [...KNOWN_PROVIDERS, 'replicate', 'elevenlabs'];
 
 export function isByoKeyProvider(value: string): boolean {
 	return BYO_KEY_PROVIDERS.includes(value);
@@ -33,6 +40,21 @@ export async function addOrReplaceKey(
 	plaintext: string
 ): Promise<ByoKeyRow> {
 	return storeByoKey(db(), userId, provider, plaintext, env);
+}
+
+/** LOR-1695: the one small call that finds out whether a text key works. Null when there is
+ * nothing to check. */
+export async function checkKey(userId: string, provider: string): Promise<OwnKeyCheck | null> {
+	try {
+		return await checkOwnKey(db(), userId, provider, modelFactory);
+	} catch (err) {
+		if (err instanceof MissingGatewayEnvError) return 'failed';
+		throw err;
+	}
+}
+
+export async function refusalsPaused(userId: string): Promise<boolean> {
+	return textKeysPaused(db(), userId);
 }
 
 export async function setKeyActive(

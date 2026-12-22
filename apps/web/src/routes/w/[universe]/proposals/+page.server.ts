@@ -6,7 +6,8 @@
  * `?item=` opens one proposal, `?plan=` a plan's first, `?import=` an import's.
  */
 import { error, fail } from '@sveltejs/kit';
-import { priceOf, universeAccessBySlug } from '@canonry/db';
+import { universeAccessBySlug } from '@canonry/db';
+import { priceShown, providerFor } from '#lib/server/own-key.ts';
 import { db } from '#lib/server/db.ts';
 import { decisionCard } from '#lib/server/decision-card.ts';
 import { decisionQueue } from '#lib/server/decision-queue.ts';
@@ -32,7 +33,9 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 
 	const [queue, draftPrice] = await Promise.all([
 		decisionQueue(conn, access.universe.id, { importJobId: openImportId }),
-		priceOf(conn, 'propagate.diff')
+		providerFor(conn, 'premium').then((provider) =>
+			priceShown(conn, locals.user!.id, 'propagate.diff', provider)
+		)
 	]);
 	const openId =
 		item ??
@@ -48,7 +51,7 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 	return {
 		universe: { slug: access.universe.slug, name: access.universe.name },
 		queue,
-		draftPrice: draftPrice.credits,
+		draftPrice,
 		openId: openCard && openId ? openId : null,
 		openCard,
 		openImportId: queue.jobs.some((job) => job.id === openImportId) ? openImportId : null,

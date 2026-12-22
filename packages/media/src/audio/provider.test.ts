@@ -4,11 +4,13 @@
  * provider) - the real ElevenLabs API itself is never reached here; see this package's
  * report for the live call this same request shape was verified against.
  */
+import { randomBytes } from 'node:crypto';
 import http from 'node:http';
+import { inspect } from 'node:util';
 import type { AddressInfo } from 'node:net';
-import { computeCost, type ModelParams } from '@canonry/ai';
+import { computeCost, storeByoKey, type ModelParams } from '@canonry/ai';
 import { closeDb, eq, inArray, type Db } from '@canonry/db';
-import { modelCall, user, userBilling } from '@canonry/db/schema';
+import { byoKey, modelCall, user, userBilling } from '@canonry/db/schema';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ProviderLimiter } from '../concurrency.js';
 import {
@@ -233,6 +235,42 @@ describe('ElevenLabsAudioProvider (#68, against a local HTTP stub)', () => {
 		// multiplies by a real, measured zero (see the dedicated test below for proof this
 		// is computeCost and not a hardcoded literal).
 		expect(rows[0]?.costEur).toBe(0);
+	});
+
+	it('sends the GM’s own ElevenLabs key and charges nothing (LOR-1695)', async () => {
+		process.env.BYO_KEY_ENCRYPTION_KEY ??= randomBytes(32).toString('base64');
+		const userId = TEST_USER_IDS[0]!;
+		await storeByoKey(db, userId, ELEVENLABS_PROVIDER, 'xi-own-0123456789');
+		const request = {
+			prompt: 'gentle rain falling on leaves',
+			loop: true,
+			userId,
+			universeId: null,
+			operation: TEST_OPERATION
+		};
+		const before = await db.select().from(modelCall).where(eq(modelCall.userId, userId));
+
+		await providerFor().generate(request);
+		expect(requests.at(-1)!.headers['xi-api-key']).toBe('xi-own-0123456789');
+
+		respond = (_req, res) => {
+			res.statusCode = 401;
+			res.end('{"detail":"invalid key xi-own-0123456789"}');
+		};
+		const error = await providerFor()
+			.generate(request)
+			.then(
+				() => null,
+				(err: unknown) => err
+			);
+		expect(error).toMatchObject({ name: 'OwnKeyError', status: 401 });
+		expect(inspect(error, { depth: 10 })).not.toContain('xi-own-0123456789');
+		// Refused on the GM's key is not retried on ours.
+		expect(requests).toHaveLength(2);
+
+		const rows = await db.select().from(modelCall).where(eq(modelCall.userId, userId));
+		expect(rows.slice(before.length).map((row) => row.credits)).toEqual([0, 0]);
+		await db.delete(byoKey).where(eq(byoKey.userId, userId));
 	});
 
 	it('records a row and rethrows on a non-2xx response, without charging', async () => {

@@ -28,7 +28,15 @@
  * driftable model of ElevenLabs' own pricing living in this codebase.
  */
 import { setTimeout as sleep } from 'node:timers/promises';
-import { chargeFor, computeCost, type ModelCallAgent, type ModelParams } from '@canonry/ai';
+import {
+	chargeFor,
+	computeCost,
+	type ModelCallAgent,
+	type ModelParams,
+	hasOwnKey,
+	runForAccount,
+	takeOwnKey
+} from '@canonry/ai';
 import { previewCharge, recordAndCharge, type Db } from '@canonry/db';
 import { ProviderLimiter } from '../concurrency.js';
 
@@ -281,8 +289,12 @@ async function chargeAndRecordLayer<T>(params: {
 	modelParams: ModelParams;
 	fn: () => Promise<{ output: T; providerCredits: number }>;
 }): Promise<T> {
-	const { credits } = await chargeFor(params.db, params.operation);
-	await previewCharge(params.db, params.userId, credits);
+	const { credits: priceCredits } = await chargeFor(params.db, params.operation);
+	// A layer drawn on the GM's own key (LOR-1695) is free to them.
+	if (!(await hasOwnKey(params.db, params.userId, params.provider))) {
+		await previewCharge(params.db, params.userId, priceCredits);
+	}
+	const used = new Set<string>();
 
 	const startedAt = performance.now();
 	const baseRecord = {
@@ -299,7 +311,12 @@ async function chargeAndRecordLayer<T>(params: {
 	};
 
 	try {
-		const { output, providerCredits } = await params.fn();
+		const { output, providerCredits } = await runForAccount(
+			params.db,
+			params.userId,
+			used,
+			params.fn
+		);
 		const { costEur } = computeCost(params.modelParams, {
 			inputTokens: 0,
 			outputTokens: 0,
@@ -309,7 +326,7 @@ async function chargeAndRecordLayer<T>(params: {
 		});
 		await recordAndCharge(params.db, {
 			...baseRecord,
-			credits,
+			credits: used.has(params.provider) ? 0 : priceCredits,
 			costEur,
 			providerCredits,
 			latencyMs: Math.round(performance.now() - startedAt)
@@ -457,6 +474,14 @@ async function generateSound(params: {
  * three seconds and the alternative is a GM watching a layer fail for a reason that has
  * nothing to do with their prompt.
  */
+/** The HTTP status of an ElevenLabs refusal that is about the key's account, or null. */
+function ownKeyStatus(error: unknown): number | null {
+	if (error instanceof ElevenLabsRequestError) return error.status;
+	if (error instanceof ElevenLabsQuotaExceededError) return 402;
+	if (error instanceof ElevenLabsThrottledError) return 429;
+	return null;
+}
+
 export class ElevenLabsAudioProvider implements AudioProvider {
 	constructor(private readonly deps: ElevenLabsAudioProviderDeps) {}
 
@@ -471,16 +496,29 @@ export class ElevenLabsAudioProvider implements AudioProvider {
 			provider: ELEVENLABS_PROVIDER,
 			modelId: ELEVENLABS_MODEL_ID,
 			modelParams,
-			fn: () =>
-				this.deps.limiter.run('elevenlabs', () =>
-					generateSound({
-						baseUrl: this.deps.baseUrl ?? ELEVENLABS_API_BASE_URL,
-						token: this.deps.elevenLabsApiToken,
-						prompt: input.prompt,
-						loop: input.loop,
-						throttleBaseDelayMs: this.deps.throttleBaseDelayMs ?? ELEVENLABS_THROTTLE_BASE_DELAY_MS
+			fn: async () => {
+				const own = await takeOwnKey(ELEVENLABS_PROVIDER);
+				return this.deps.limiter
+					.run('elevenlabs', () =>
+						generateSound({
+							baseUrl: this.deps.baseUrl ?? ELEVENLABS_API_BASE_URL,
+							token: own?.apiKey ?? this.deps.elevenLabsApiToken,
+							prompt: input.prompt,
+							loop: input.loop,
+							throttleBaseDelayMs:
+								this.deps.throttleBaseDelayMs ?? ELEVENLABS_THROTTLE_BASE_DELAY_MS
+						})
+					)
+					.then(async (sound) => {
+						await own?.worked();
+						return sound;
 					})
-				)
+					.catch(async (error) => {
+						const status = own === null ? null : ownKeyStatus(error);
+						if (own === null || status === null) throw error;
+						throw await own.failed(status);
+					});
+			}
 		});
 	}
 }

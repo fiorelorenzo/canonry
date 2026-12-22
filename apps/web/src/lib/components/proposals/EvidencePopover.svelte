@@ -64,9 +64,12 @@
 	function reasonText(reason: EvidenceReason): string {
 		switch (reason.kind) {
 			case 'relation':
-				return reason.read
-					? `${t.reasonRelation(reason.path.join(' \u2192 '), reason.hops)} \u00b7 ${t.reasonRelationRead}`
-					: t.reasonRelation(reason.path.join(' \u2192 '), reason.hops);
+				// Guardrail 2: a relation read or worked out says so.
+				return [
+					t.reasonRelation(reason.path.join(' \u2192 '), reason.hops),
+					...(reason.read ? [t.reasonRelationRead] : []),
+					...(reason.derived ? [t.reasonRelationDerived] : [])
+				].join(' \u00b7 ');
 			case 'mention':
 				return t.reasonMention(reason.direction, reason.matchedText);
 			case 'embedding':

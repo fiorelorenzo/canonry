@@ -19,10 +19,10 @@ import { languageFromAcceptedPatch, uniqueEntitySlug } from './entities.js';
 import {
 	forgetSentencesNaming,
 	isReadingDraft,
-	readableNames,
 	readingDraftSource,
 	restoreReadings
 } from './readings.js';
+import { entriesGoingBy } from './entry-names.js';
 import { entity } from '../schema/entity.js';
 import { entityKind, entityKindAdmitted } from '../schema/entity-kind.js';
 import { validateClaim, type ClaimViolation } from '../schema/claim-rules.js';
@@ -1288,7 +1288,7 @@ async function acceptProposalTx(db: Db, input: AcceptProposalInput): Promise<Pro
 		let standsFor: string | undefined;
 		if (isReadingDraft(existing)) {
 			const { name } = readEntityCreatePatch(existing.patch);
-			standsFor = entriesNamed(await readableNames(tx, existing.universeId), name)[0]?.id;
+			standsFor = entriesNamed(await entriesGoingBy(tx, existing.universeId, [name]), name)[0]?.id;
 		}
 
 		if (standsFor) {
