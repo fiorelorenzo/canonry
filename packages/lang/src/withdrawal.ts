@@ -2,7 +2,6 @@
 // GM reveals again. One edit does not wait: a sentence the GM has since put in a secret or GM-note
 // block is being taken back, so it leaves the copy at once.
 import { stripMentionSyntax } from './mentions.js';
-import { stripSecretsForPlayers } from './secret-blocks.js';
 import { contentTokens, functionTokens, sentenceKey, sentenceSpans } from './sentences.js';
 
 const FUNCTION_WORDS = new Set([...functionTokens('en'), ...functionTokens('it')]);
@@ -42,27 +41,67 @@ function saysTheSame(a: string, b: string): boolean {
 	return shared >= Math.min(2, shorter) && shared * 2 >= shorter;
 }
 
+const fencedKeys = (text: string): string[] =>
+	unitsOf(text)
+		.filter((unit) => unit.fenced)
+		.map((unit) => keyOf(unit.text));
+
+/** The sentences `live` keeps in a secret or GM-note block that `revealed` did not. */
+export function newlyFenced(revealed: string, live: string): string[] {
+	const already = new Set(fencedKeys(revealed));
+	return fencedKeys(live).filter((key) => !already.has(key));
+}
+
 /**
  * For a text revealed as `revealed` whose entry now reads `live`: whether a sentence of it has
- * been fenced off since. True when the sentence can no longer be read in `live` outside a fence
- * and a fenced sentence `revealed` did not already fence says it. A sentence the GM only reworded
- * or deleted is an ordinary edit, and waits.
+ * been fenced off since. True when `live` no longer says that sentence, whole, outside a fence and
+ * a sentence newly fenced says it. A sentence the GM only reworded or deleted is an ordinary edit,
+ * and waits; so does one reworded before it was fenced, which nothing here can recognise.
  */
-export function withdrawnFrom(revealed: string, live: string): (sentence: string) => boolean {
-	const fencedIn = (text: string) =>
-		unitsOf(text)
-			.filter((unit) => unit.fenced)
-			.map((unit) => keyOf(unit.text));
-	const already = new Set(fencedIn(revealed));
-	const fenced = fencedIn(live).filter((key) => !already.has(key));
+function withdrawnFrom(revealed: string, live: string): (sentence: string) => boolean {
+	const fenced = newlyFenced(revealed, live);
 	if (fenced.length === 0) return () => false;
-	const readable = unitsOf(stripSecretsForPlayers(live))
-		.map((unit) => keyOf(unit.text))
-		.join(' ');
+	const readable = new Set(
+		unitsOf(live)
+			.filter((unit) => !unit.fenced)
+			.map((unit) => keyOf(unit.text))
+	);
 	return (sentence) => {
 		const key = keyOf(sentence);
-		return !readable.includes(key) && fenced.some((hidden) => saysTheSame(key, hidden));
+		return !readable.has(key) && fenced.some((hidden) => saysTheSame(key, hidden));
 	};
+}
+
+/** Whether a sentence of `revealed` that `[start, end)` touches has been fenced off since. */
+export function spanWithdrawn(revealed: string, start: number, end: number, live: string): boolean {
+	const withdrawn = withdrawnFrom(revealed, live);
+	return unitsOf(revealed).some(
+		(unit) => unit.start < end && unit.end > start && withdrawn(unit.text)
+	);
+}
+
+/** Where `was.slice(start, end)` stands in `now`, in the same whole sentences and outside every
+ * fence, or null. A sentence that only contains its words is not it. */
+export function locateVisibleSentence(
+	was: string,
+	start: number,
+	end: number,
+	now: string
+): { start: number; end: number } | null {
+	const said = unitsOf(was).filter((unit) => unit.start < end && unit.end > start);
+	if (said.length === 0 || said.some((unit) => unit.fenced)) return null;
+	const keys = said.map((unit) => keyOf(unit.text));
+	const sentence = was.slice(start, end);
+	const units = unitsOf(now);
+	for (let first = 0; first + keys.length <= units.length; first++) {
+		const run = units.slice(first, first + keys.length);
+		if (run.some((unit, i) => unit.fenced || keyOf(unit.text) !== keys[i])) continue;
+		const at = now.indexOf(sentence, run[0]!.start);
+		if (at >= 0 && at + sentence.length <= run.at(-1)!.end) {
+			return { start: at, end: at + sentence.length };
+		}
+	}
+	return null;
 }
 
 /** `revealed` without the sentences `withdrawnFrom` says the GM has taken back. */

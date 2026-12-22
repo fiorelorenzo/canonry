@@ -13,14 +13,20 @@ import {
 	revealEntityLive,
 	type Db
 } from '@canonry/db';
-import { claim, entity, entityKind, relationType } from '@canonry/db/schema';
+import {
+	SHIPPED_ENTITY_KIND_ID,
+	claim,
+	entity,
+	entityKind,
+	relationType
+} from '@canonry/db/schema';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { toAiSdkTools } from './adapters/ai-sdk.js';
 import type { Caller, ToolContext } from './context.js';
 import { READ_TOOLS } from './registry.js';
 import { ToolError } from './tool.js';
 import { openTestDb } from './test-db.js';
-import { SECRET_SENTENCE, contextFor, seedWorld, type World } from './test-fixtures.js';
+import { SECRET_SENTENCE, contextFor, seedWorld, type World, unique } from './test-fixtures.js';
 
 let db: Db;
 let world: World;
@@ -777,5 +783,38 @@ describe('who may ask', () => {
 			seen[role] = result.entries.length;
 		}
 		expect(seen).toEqual({ owner: 8, editor: 8, viewer: 5 });
+	});
+});
+
+describe('what a player is told an undiscovered entry is called', () => {
+	it('is the name they have read, on every tool that names it (LOR-1583)', async () => {
+		const other = await seedWorld(db);
+		const make = async (name: string, body: string) => {
+			const [row] = await db
+				.insert(entity)
+				.values({
+					universeId: other.universeId,
+					kindId: SHIPPED_ENTITY_KIND_ID.place,
+					name,
+					slug: unique('e'),
+					body
+				})
+				.returning();
+			return row!.id;
+		};
+		const cellar = await make('The Salt Cellar', 'Below.');
+		const stair = await make('The Stair', 'The stair goes down to [[The Salt Cellar]].');
+		await revealEntityLive(db, { universeId: other.universeId, entityId: stair });
+		await db.update(entity).set({ name: 'The Smuggling Vault' }).where(eq(entity.id, cellar));
+		const player = () => contextFor(other, 'viewer');
+
+		expect(await call(player(), 'get_entry', { entry: cellar })).toMatchObject({
+			status: 'gap',
+			entry: { name: 'The Salt Cellar' }
+		});
+		const listed = await call(player(), 'list_entries', { nameContains: 'cellar' });
+		expect(listed.entries.map((e: { name: string }) => e.name)).toEqual(['The Salt Cellar']);
+		const probed = await call(player(), 'list_entries', { nameContains: 'smuggling' });
+		expect(probed.entries).toEqual([]);
 	});
 });

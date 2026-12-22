@@ -1,14 +1,17 @@
 /**
  * LOR-1583: players read the version of an entry they were last revealed, never the live one. A
  * test that compares words cannot say a query never reads a column, so this one takes the right
- * away: every `/p` read runs as a Postgres role that may not select an entry's live text or
- * aliases, or a claim, a revision or a predicate at all. A `/p` query that reaches for any of
- * them fails here with "permission denied".
+ * away: every `/p` read runs as a Postgres role that may not select an entry's live name, text,
+ * aliases or kind, or the kind catalogue, a claim, a revision or a predicate at all. A `/p` query
+ * that reaches for any of them fails here with "permission denied". The one exception is the gap
+ * page of an entry nothing they read names, which is its own name by design (E7) and is not
+ * visited here.
  */
 import { randomUUID } from 'node:crypto';
 import {
 	closeDb,
 	createDb,
+	createEntityKind,
 	eq,
 	publicMediaAssetById,
 	revealClaimLive,
@@ -21,6 +24,7 @@ import {
 	entity,
 	mediaAsset,
 	relationType,
+	revision,
 	SHIPPED_ENTITY_KIND_ID,
 	universe,
 	user
@@ -71,7 +75,12 @@ describe('players wiki: no read of the live entry (LOR-1583)', () => {
 			return row!;
 		};
 		const session = await make('session', 'Session 1', 'They met the captain.');
-		aldric = await make('character', 'Aldric', 'He drinks in [[The Cellar]].');
+		aldric = await make('character', 'Aldric', 'He drinks in [[The Cellar]]. He is a sworn man.');
+		const oath = await createEntityKind(admin, world.id, {
+			label: 'Oathsworn',
+			parentKey: 'character'
+		});
+		await admin.update(entity).set({ kindId: oath.id }).where(eq(entity.id, aldric.id));
 		cellar = await make('place', 'The Cellar', 'Below.');
 		const inn = await make('place', 'The Gilded Rat', 'An inn.');
 		const [picture] = await admin
@@ -101,17 +110,47 @@ describe('players wiki: no read of the live entry (LOR-1583)', () => {
 				authorKind: 'human'
 			})
 			.returning();
+		const [rev] = await admin
+			.insert(revision)
+			.values({
+				universeId: world.id,
+				entityId: aldric.id,
+				authorKind: 'human',
+				name: 'Aldric',
+				body: 'He drinks in [[The Cellar]]. He is a sworn man.'
+			})
+			.returning();
+		const [statement] = await admin
+			.select()
+			.from(relationType)
+			.where(eq(relationType.key, 'statement'));
+		const [fact] = await admin
+			.insert(claim)
+			.values({
+				universeId: world.id,
+				subjectEntityId: aldric.id,
+				predicateId: statement!.id,
+				objectLiteral: { value: 'sworn' },
+				sourceKind: 'reading',
+				sourceRevisionId: rev!.id,
+				spanStart: 29,
+				spanEnd: 47,
+				authorKind: 'human'
+			})
+			.returning();
 		const reveal = { universeId: world.id, sessionEntityId: session.id };
 		for (const id of [aldric.id, inn.id, session.id]) {
 			await revealEntityLive(admin, { ...reveal, entityId: id });
 		}
-		await revealClaimLive(admin, { ...reveal, claimId: link!.id });
+		for (const id of [link!.id, fact!.id]) {
+			await revealClaimLive(admin, { ...reveal, claimId: id });
+		}
 
 		for (const statement of [
 			`create role "${ROLE}" nologin`,
 			`grant usage on schema public to "${ROLE}"`,
 			`grant select on all tables in schema public to "${ROLE}"`,
-			`revoke select on entity, claim, revision, relation_type, relation_type_label from "${ROLE}"`
+			`revoke select on entity, entity_kind, entity_kind_label, claim, revision, relation_type, relation_type_label from "${ROLE}"`
 		]) {
 			await admin.execute(sql.raw(statement));
 		}
@@ -119,7 +158,7 @@ describe('players wiki: no read of the live entry (LOR-1583)', () => {
 		const columns = await admin.execute<{ name: string }>(
 			sql`select column_name as name from information_schema.columns
 				where table_schema = 'public' and table_name = 'entity'
-				and column_name not in ('body', 'aliases', 'cover_asset_id')`
+				and column_name not in ('name', 'body', 'aliases', 'cover_asset_id', 'kind_id', 'language')`
 		);
 		await admin.execute(
 			sql.raw(
@@ -140,10 +179,12 @@ describe('players wiki: no read of the live entry (LOR-1583)', () => {
 		await closeDb(admin);
 	});
 
-	it('the role really is refused the live text', async () => {
-		await expect(
-			players.select({ body: entity.body }).from(entity).where(eq(entity.id, aldric.id))
-		).rejects.toMatchObject({ cause: { message: expect.stringContaining('permission denied') } });
+	it('the role really is refused the live entry', async () => {
+		for (const column of [entity.body, entity.name, entity.kindId]) {
+			await expect(
+				players.select({ column }).from(entity).where(eq(entity.id, aldric.id))
+			).rejects.toMatchObject({ cause: { message: expect.stringContaining('permission denied') } });
+		}
 	});
 
 	it('reads the diary, an entry, a gap and a picture without it', async () => {
@@ -152,12 +193,18 @@ describe('players wiki: no read of the live entry (LOR-1583)', () => {
 
 		const diary = await loadPlayerDiary(players, world.id, world.slug, 'en');
 		expect(diary.sessions[0]!.body).toContain('They met the captain.');
+		// Every kind of thing learned that night, so every query behind the diary has run.
+		expect(new Set(diary.sessions[0]!.revelations.map((r) => r.kind))).toEqual(
+			new Set(['entity', 'fact', 'relation'])
+		);
 
 		const page = await loadPublicEntryPage(players, world.id, world.slug, aldric.slug, 'en');
 		if (page?.entity.status !== 'full') throw new Error('expected a full entry');
 		expect(page.entity.body).toContain('He drinks in');
 		expect(page.entity.relations).toHaveLength(1);
+		expect(page.entity.facts).toHaveLength(1);
 		expect(page.entity.images).toHaveLength(1);
+		expect(page.kind).toEqual({ typeLabel: 'Oathsworn', coverKind: 'character' });
 
 		const gap = await loadPublicEntryPage(players, world.id, world.slug, cellar.slug, 'en');
 		expect(gap?.entity).toMatchObject({ status: 'gap', name: 'The Cellar' });

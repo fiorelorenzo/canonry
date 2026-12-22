@@ -44,18 +44,37 @@
 		});
 	}
 
+	/** What is said, with the sessions it holds in when it holds only in some. */
+	function held(said: string, from: number | null, to: number | null): string {
+		return from === null && to === null ? said : `${said} (${o.sessions(from, to)})`;
+	}
+
 	function lines(reading: PlayersReading): string[] {
 		return [
 			...sentenceSpans(reading.text).map((span) => stripMentionSyntax(sentenceKey(span.text))),
-			...reading.facts.map((fact) => stripMentionSyntax(fact)),
-			...reading.relations.map((relation) => {
-				const said = `${relationWord(t.relationTypeLabel, relation)} ${relation.otherName}`;
-				return relation.validFrom === null && relation.validTo === null
-					? said
-					: `${said} (${o.sessions(relation.validFrom, relation.validTo)})`;
-			})
+			...reading.facts.map((fact) => {
+				const value = stripMentionSyntax(fact.value);
+				const said =
+					fact.sentence === null
+						? value
+						: o.fact(value, stripMentionSyntax(sentenceKey(fact.sentence)));
+				return held(said, fact.validFrom, fact.validTo);
+			}),
+			...reading.relations.map((relation) =>
+				held(
+					`${relationWord(t.relationTypeLabel, relation)} ${relation.otherName}`,
+					relation.validFrom,
+					relation.validTo
+				)
+			)
 		];
 	}
+
+	/** The kind as the players read it in that version. */
+	const kindWord = (reading: PlayersReading) =>
+		reading.kindTranslations[locale] ??
+		reading.kindLabel ??
+		kinds().label(reading.kindKey, t.proposals.diffCard.entityTypeLabel);
 
 	let removed = $derived(missing(lines(drift.before), lines(drift.after)));
 	let added = $derived(missing(lines(drift.after), lines(drift.before)));
@@ -63,11 +82,8 @@
 		const { before, after } = drift;
 		const changes: string[] = [];
 		if (before.name !== after.name) changes.push(o.name(before.name, after.name));
-		if (before.kindKey !== after.kindKey) {
-			const words = t.proposals.diffCard.entityTypeLabel;
-			changes.push(
-				o.kind(kinds().label(before.kindKey, words), kinds().label(after.kindKey, words))
-			);
+		if (before.kindKey !== after.kindKey || kindWord(before) !== kindWord(after)) {
+			changes.push(o.kind(kindWord(before), kindWord(after)));
 		}
 		if (before.aliases.join() !== after.aliases.join()) {
 			changes.push(o.aliases(before.aliases.join(', '), after.aliases.join(', ')));
@@ -79,7 +95,7 @@
 		return changes;
 	});
 
-	let failed = $state(false);
+	let failure = $state<string | null>(null);
 	let pending = $state(false);
 </script>
 
@@ -88,8 +104,11 @@
 		{#if named}
 			<a class="underline" href={resolve(`w/${universeSlug}/e/${drift.slug}`)}>{drift.name}</a>:
 		{/if}
-		{o.title}
+		{drift.claimsOnly ? o.titleClaims : o.title}
 	</p>
+	{#if drift.fencedSince}
+		<p class="mt-1 text-meta text-ink">{o.fenced}</p>
+	{/if}
 	<details class="mt-1">
 		<summary
 			class="cursor-pointer text-meta text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
@@ -143,7 +162,12 @@
 					use:enhance={() => {
 						pending = true;
 						return async ({ result }) => {
-							failed = result.type !== 'success';
+							failure =
+								result.type === 'success'
+									? null
+									: result.type === 'failure' && result.data?.revealAgain === 'changed'
+										? o.changed
+										: o.failed;
 							await refreshAll();
 							pending = false;
 						};
@@ -156,7 +180,7 @@
 			{/if}
 		</div>
 	</details>
-	{#if failed}
-		<p class="mt-2 text-meta text-danger" role="alert">{o.changed}</p>
+	{#if failure}
+		<p class="mt-2 text-meta text-danger" role="alert">{failure}</p>
 	{/if}
 </section>

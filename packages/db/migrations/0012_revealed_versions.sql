@@ -33,6 +33,8 @@ CREATE TABLE "revealed_entry" (
 	"aliases" jsonb NOT NULL,
 	"kind_key" text NOT NULL,
 	"root_kind_key" text NOT NULL,
+	"kind_label" text,
+	"kind_translations" jsonb NOT NULL,
 	"body" text NOT NULL,
 	"links" jsonb NOT NULL,
 	"image_ids" jsonb NOT NULL,
@@ -74,8 +76,11 @@ UPDATE "revelation" r SET "session_name" = s."name" FROM "entity" s WHERE s."id"
 -- Every entry the players have discovered, and every session their diary shows because something
 -- was revealed in it: the diary prints its recap today. A session of the second sort gets no
 -- pictures, which the players' image route never served for it.
-INSERT INTO "revealed_entry" ("entity_id", "universe_id", "name", "aliases", "kind_key", "root_kind_key", "body", "links", "image_ids", "cover_asset_id")
-SELECT e."id", e."universe_id", e."name", e."aliases", k."key", entity_kind_root_key(e."kind_id"), e."body",
+INSERT INTO "revealed_entry" ("entity_id", "universe_id", "name", "aliases", "kind_key", "root_kind_key", "kind_label", "kind_translations", "body", "links", "image_ids", "cover_asset_id")
+SELECT e."id", e."universe_id", e."name", e."aliases", k."key", entity_kind_root_key(e."kind_id"),
+	CASE WHEN k."universe_id" IS NOT NULL THEN k."label" END,
+	coalesce((SELECT jsonb_object_agg(l."locale", l."label") FROM "entity_kind_label" l WHERE l."entity_kind_id" = k."id"), '{}'::jsonb),
+	e."body",
 	coalesce((
 		SELECT jsonb_agg(jsonb_build_object('written', w."written", 'entityId', t."id", 'kind', entity_kind_root_key(t."kind_id")))
 		FROM (SELECT DISTINCT btrim(m[1]) AS "written" FROM regexp_matches(e."body", '\[\[([^\]\n]+)\]\]', 'g') AS m) w

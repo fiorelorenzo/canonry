@@ -25,8 +25,8 @@ import {
 } from '@canonry/db';
 import type { EntityVisibility, ShippedEntityKind } from '@canonry/db/schema';
 import { detectLanguage, stripSecretsForPlayers, type Locale } from '@canonry/lang';
+import { messages } from '#lib/i18n/index.ts';
 import { matchImageToken } from '#lib/markdown.ts';
-import { kindDisplay } from '#lib/server/kinds.ts';
 
 export interface PublicUniverse {
 	id: string;
@@ -223,9 +223,27 @@ async function resolvePublicBodyImages(
 	return result;
 }
 
+export interface PlayersKind {
+	typeLabel: string;
+	coverKind: ShippedEntityKind;
+}
+
 export interface PublicEntryPage extends PublicEntityPageData {
 	/** The entry's kind in the reader's language, and the shipped kind it renders as. */
-	kind: { typeLabel: string; coverKind: ShippedEntityKind };
+	kind: PlayersKind;
+}
+
+/** The word for the kind of an entry on the players' wiki and the shipped kind it renders as,
+ * both as revealed: no players' page reads the live catalogue (LOR-1583), and sending one the
+ * whole catalogue would name kinds no published entry uses (LOR-1230). A gap is only ever a
+ * shipped kind. */
+export function playersKind(entity: PublicEntityView, locale: Locale): PlayersKind {
+	const words = messages(locale).proposals.diffCard.entityTypeLabel;
+	const coverKind = entity.status === 'full' ? entity.rootKind : (entity.type as ShippedEntityKind);
+	return {
+		typeLabel: (entity.status === 'full' && entity.kindLabel) || words(coverKind),
+		coverKind
+	};
 }
 
 /** An entry as `/p/<universe>/<entry>` shows it. The route's `load` and the GM's "Players view"
@@ -239,11 +257,7 @@ export async function loadPublicEntryPage(
 	locale: Locale
 ): Promise<PublicEntryPage | undefined> {
 	const result = await loadPublicEntity(db, universeId, universeSlug, entitySlug, locale);
-	if (!result) return undefined;
-	// The entry's kind in the reader's language, and the shipped kind it renders as. A players'
-	// wiki has no universe layout to hold the catalogue, and sending it the whole catalogue would
-	// name kinds no published entry uses (LOR-1230).
-	return { ...result, kind: await kindDisplay(db, universeId, result.entity.type, locale) };
+	return result && { ...result, kind: playersKind(result.entity, locale) };
 }
 
 /** #83's detail page and #85's leak test both call this. `entity.body` on the returned

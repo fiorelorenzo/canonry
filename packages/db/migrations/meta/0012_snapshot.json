@@ -3996,6 +3996,18 @@
           "primaryKey": false,
           "notNull": true
         },
+        "kind_label": {
+          "name": "kind_label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "kind_translations": {
+          "name": "kind_translations",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
         "body": {
           "name": "body",
           "type": "text",

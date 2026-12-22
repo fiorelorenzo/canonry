@@ -865,14 +865,16 @@ players by itself, only what a revelation reaches does, and the GM's secrets sta
 the GM's however the graph was built.
 
 **Players read the version they were last revealed, never the live one** (guardrail 6).
-A reveal copies what it shows: an entry's name, kind, aliases, text, links and
-pictures, a fact's or a relation's words, interval and sentence. An edit, whoever
+A reveal copies what it shows: an entry's name, kind and its wording, aliases,
+text, links and pictures, a fact's or a relation's words, interval and sentence. An edit, whoever
 wrote it, reaches players only when the GM reveals the entry again, after seeing what
 changes; until then the entry and the players' page say that players read an older
 version. What is taken back does not wait: a sentence moved into a secret or GM-note
 block, an entry made GM-only, a picture hidden, and anything deleted leave the wiki at
-once. Nothing else reaches players without a reveal. No query behind `/p` reads an
-entry's live text.
+once. A sentence reworded past recognising before it was hidden is not guessed at, and
+the GM is told it may still be read. Nothing else reaches players without a reveal,
+renumbering a session included. No query behind `/p` reads an entry's live text, name
+or kind, except the name of an entry nothing players read has named.
 
 Players writing into the wiki is explicitly **not** in v1. The data model does not
 have to change to add it later.

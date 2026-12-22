@@ -627,12 +627,18 @@ export const it: Messages = {
 
 		older: {
 			title: 'I giocatori leggono ancora una versione precedente di questa voce.',
+			titleClaims:
+				'I giocatori leggono ancora una versione precedente di ciò che hanno saputo su questa voce.',
+			fenced:
+				'Da allora hai nascosto del testo. Una frase riscritta prima di nasconderla può essere ancora in ciò che leggono i giocatori, finché non riveli questa versione.',
 			see: 'Guarda cosa cambia',
 			removed: 'Non leggeranno più',
 			added: 'Leggeranno',
 			whole: 'Tutto il testo che leggeranno',
 			reveal: 'Rivela questa versione',
 			changed: 'La voce è cambiata mentre la guardavi. Ricontrolla le differenze.',
+			failed: 'Non è stato possibile rivelare questa versione. Ricarica la pagina e riprova.',
+			fact: (value, sentence) => `${value} (da «${sentence}»)`,
 			name: (from, to) => `Nome: ${from} \u2192 ${to}`,
 			kind: (from, to) => `Tipo: ${from} \u2192 ${to}`,
 			aliases: (from, to) => `Altri nomi: ${from || 'nessuno'} \u2192 ${to || 'nessuno'}`,

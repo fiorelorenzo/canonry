@@ -12,6 +12,7 @@ import {
 import { entity, entityKind, revealedEntry } from '@canonry/db/schema';
 import { z } from 'zod';
 import { audienceOf } from '../context.js';
+import { seenByPlayers } from '../queries/entries.js';
 import { requireKnownKind } from '../queries/vocabulary.js';
 import { EntryRefSchema, pageInput } from '../schemas.js';
 import { defineTool } from '../tool.js';
@@ -66,10 +67,15 @@ export const listEntries = defineTool({
 		const audience = audienceOf(ctx.caller);
 		const gm = audience === 'gm';
 		const revealed = entityRevealedExists(entity.id);
-		// A non-GM knows a discovered entry by what it was last revealed as (LOR-1583).
-		const name = gm
-			? sql<string>`${entity.name}`
-			: sql<string>`coalesce(${revealedEntry.name}, ${entity.name})`;
+		// A non-GM knows a discovered entry by what it was last revealed as, and an undiscovered one
+		// by what they have read of it (LOR-1583).
+		const seen = gm ? undefined : await seenByPlayers(ctx);
+		const name = seen
+			? sql<string>`coalesce(${revealedEntry.name}, ${seen.name}, ${entity.name})`
+			: sql<string>`${entity.name}`;
+		const rootKind = seen
+			? sql<string>`coalesce(${seen.type}, entity_kind_root_key(${entity.kindId}))`
+			: sql<string>`entity_kind_root_key(${entity.kindId})`;
 		const aliases = gm ? entity.aliases : revealedEntry.aliases;
 		const conditions: SQL[] = [eq(entity.universeId, ctx.universe.id)];
 		if (!gm) {
@@ -92,7 +98,7 @@ export const listEntries = defineTool({
 							where k.key = ${revealedEntry.kindKey}
 								and (k.universe_id is null or k.universe_id = ${ctx.universe.id})
 								and ${entityKindIsUnder(sql`k.id`, input.kind)}
-						) else entity_kind_root_key(${entity.kindId}) = ${input.kind} end)`
+						) else ${rootKind} = ${input.kind} end)`
 			);
 		}
 		if (input.nameContains) {
@@ -115,7 +121,7 @@ export const listEntries = defineTool({
 				kind: gm
 					? sql<string>`${entityKind.key}`
 					: sql<string>`coalesce(${revealedEntry.kindKey}, ${entityKind.key})`,
-				rootKind: sql<string>`entity_kind_root_key(${entity.kindId})`,
+				rootKind,
 				revealed
 			})
 			.from(entity)

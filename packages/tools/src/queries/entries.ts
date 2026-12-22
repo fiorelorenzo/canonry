@@ -3,8 +3,10 @@ import {
 	entityRevealedExists,
 	eq,
 	getTableColumns,
+	namesPlayersHaveSeen,
 	not,
 	or,
+	playersGapOf,
 	publiclyVisible,
 	sql,
 	type SQL,
@@ -55,40 +57,56 @@ export function mayRead(ctx: ToolContext, entry: Pick<ReadableEntry, 'revealed'>
  * One entry of the caller's universe by slug or id, or undefined. Never reaches into another
  * universe, and for a non-GM never reaches a `gm_only` entry (undefined, exactly as for one that
  * does not exist). A non-GM gets a discovered entry as it was last revealed to the players, never
- * as it reads now, and an undiscovered one with its `body` and `aliases` already emptied, so a
- * tool that forgets to check `mayRead` still cannot leak them.
+ * as it reads now, and an undiscovered one as the name they have read of it, with its `body` and
+ * `aliases` empty, so a tool that forgets to check `mayRead` still cannot leak them.
  */
 export async function findEntry(
 	ctx: ToolContext,
 	reference: string
 ): Promise<ReadableEntry | undefined> {
-	const audience = audienceOf(ctx.caller);
 	const lookup = UUID.test(reference) ? eq(entity.id, reference) : eq(entity.slug, reference);
-	const conditions: SQL[] = [eq(entity.universeId, ctx.universe.id), lookup];
-	if (audience === 'table') conditions.push(publiclyVisible(entity.visibility));
+	return audienceOf(ctx.caller) === 'gm' ? liveEntry(ctx, lookup) : playersEntry(ctx, lookup);
+}
 
+async function liveEntry(ctx: ToolContext, lookup: SQL): Promise<ReadableEntry | undefined> {
 	const [row] = await ctx.db
 		.select({
 			id: entity.id,
 			slug: entity.slug,
 			name: entity.name,
 			kind: entityKind.key,
-			rootKind: sql<string>`entity_kind_root_key(${entity.kindId})`,
 			aliases: entity.aliases,
 			body: entity.body,
 			language: entity.language,
+			visibility: entity.visibility,
+			updatedAt: entity.updatedAt,
+			revealed: entityRevealedExists(entity.id)
+		})
+		.from(entity)
+		.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
+		.where(and(eq(entity.universeId, ctx.universe.id), lookup))
+		.limit(1);
+	return row;
+}
+
+/** `findEntry` for a caller outside the GM side. It reads the copy and never the entry's live
+ * name, text, aliases or kind (LOR-1583). */
+async function playersEntry(ctx: ToolContext, lookup: SQL): Promise<ReadableEntry | undefined> {
+	const [row] = await ctx.db
+		.select({
+			id: entity.id,
+			slug: entity.slug,
 			visibility: entity.visibility,
 			updatedAt: entity.updatedAt,
 			revealed: entityRevealedExists(entity.id),
 			copy: getTableColumns(revealedEntry)
 		})
 		.from(entity)
-		.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
 		.leftJoin(
 			revealedEntry,
 			and(eq(revealedEntry.entityId, entity.id), not(revealedEntry.secretsPending))
 		)
-		.where(and(...conditions))
+		.where(and(eq(entity.universeId, ctx.universe.id), lookup, publiclyVisible(entity.visibility)))
 		.limit(1);
 	if (!row) return undefined;
 
@@ -98,16 +116,13 @@ export async function findEntry(
 		visibility: row.visibility,
 		revealed: row.revealed
 	};
-	if (audience === 'gm') {
-		const { name, kind, aliases, body, language, updatedAt } = row;
-		return { ...found, name, kind, aliases, body, language, updatedAt };
-	}
 	const copy = row.revealed ? row.copy : null;
 	if (!copy) {
+		const gap = await playersGapOf(ctx.db, ctx.universe.id, row.id);
 		return {
 			...found,
-			name: row.name,
-			kind: row.rootKind,
+			name: gap.name,
+			kind: gap.type,
 			aliases: [],
 			body: '',
 			language: null,
@@ -127,12 +142,24 @@ export async function findEntry(
 	};
 }
 
+/** What players have read of the entries they have not discovered, as a column of an entry query:
+ * null where nothing they read names it. */
+export async function seenByPlayers(
+	ctx: ToolContext
+): Promise<{ name: SQL<string | null>; type: SQL<string | null> }> {
+	const seen = await namesPlayersHaveSeen(ctx.db, ctx.universe.id);
+	const json = JSON.stringify(Object.fromEntries(seen));
+	const read = (field: 'name' | 'type') =>
+		sql<string | null>`(${json}::text::jsonb -> "entity"."id"::text ->> ${field}::text)`;
+	return { name: read('name'), type: read('type') };
+}
+
 /**
  * The entry of the caller's universe that already goes by `name`: its name, case-insensitively, or
  * one of its aliases. For a non-GM only what they could name anyway: a `gm_only` entry is never a
  * match (a clash with one would say it exists), a discovered one matches by the names it was
- * revealed with, and an undiscovered entry by its name only, never by a hidden alias, as
- * `nameContains` does (decision B36).
+ * revealed with, and an undiscovered entry by the name they have read of it only, never by a
+ * hidden alias, as `nameContains` does (decision B36).
  */
 export async function findEntryNamed(
 	ctx: ToolContext,
@@ -140,23 +167,28 @@ export async function findEntryNamed(
 ): Promise<ReadableEntry | undefined> {
 	const lowered = name.trim().toLowerCase();
 	if (lowered === '') return undefined;
-	const byName = sql`lower(${entity.name}) = ${lowered}`;
 	const aliasMatch = (aliases: SQLWrapper) =>
 		sql`exists (select 1 from jsonb_array_elements(${aliases}) as a where lower(a ->> 'text') = ${lowered})`;
-	const match =
-		audienceOf(ctx.caller) === 'gm'
-			? or(byName, aliasMatch(entity.aliases))
-			: and(
-					publiclyVisible(entity.visibility),
-					or(
-						and(not(entityRevealedExists(entity.id)), byName),
-						sql`exists (
-							select 1 from ${revealedEntry}
-							where ${revealedEntry.entityId} = ${entity.id}
-								and (lower(${revealedEntry.name}) = ${lowered} or ${aliasMatch(revealedEntry.aliases)})
-						)`
-					)
-				);
+	let match;
+	if (audienceOf(ctx.caller) === 'gm') {
+		match = or(sql`lower(${entity.name}) = ${lowered}`, aliasMatch(entity.aliases));
+	} else {
+		const seen = await seenByPlayers(ctx);
+		match = and(
+			publiclyVisible(entity.visibility),
+			or(
+				and(
+					not(entityRevealedExists(entity.id)),
+					sql`lower(coalesce(${seen.name}, ${entity.name})) = ${lowered}`
+				),
+				sql`exists (
+					select 1 from ${revealedEntry}
+					where ${revealedEntry.entityId} = ${entity.id}
+						and (lower(${revealedEntry.name}) = ${lowered} or ${aliasMatch(revealedEntry.aliases)})
+				)`
+			)
+		);
+	}
 	const [row] = await ctx.db
 		.select({ id: entity.id })
 		.from(entity)

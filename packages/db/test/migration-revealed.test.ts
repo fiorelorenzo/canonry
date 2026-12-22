@@ -87,6 +87,12 @@ describe('migrating a world players already read into revealed versions', () => 
 		const session = await entry('session', 'Session 1', 'session-1', 'They met at the gate.');
 		const aldric = await entry('character', 'Aldric', 'aldric', BODY);
 		const rat = await entry('place', 'The Gilded Rat', 'rat', 'An inn.');
+		const tavern = await id(
+			`insert into entity_kind (universe_id, parent_id, label)
+			 values ($1, (select id from entity_kind where key = 'place' and universe_id is null), 'Tavern') returning id`,
+			[universeId]
+		);
+		await raw.unsafe(`update entity set kind_id = $1 where id = $2`, [tavern, rat]);
 		const picture = await id(
 			`insert into media_asset (universe_id, entity_id, kind, path, mime_type)
 			 values ($1, $2, 'image', '/media/a.png', 'image/png') returning id`,
@@ -147,6 +153,9 @@ describe('migrating a world players already read into revealed versions', () => 
 			['keeps the gate', KEPT]
 		]);
 		expect(page.relations.map((row) => row.other.name)).toEqual(['The Gilded Rat']);
+		const inn = await publicEntityBySlug(db, universeId, 'rat');
+		if (inn?.status !== 'full') throw new Error('the inn was revealed');
+		expect([inn.kindLabel, inn.rootKind]).toEqual(['Tavern', 'place']);
 		const [night] = await publicSessionDiary(db, universeId);
 		expect([night!.name, night!.body]).toEqual(['Session 1', 'They met at the gate.']);
 		// Nothing was edited, so there is nothing for the GM to reveal again.

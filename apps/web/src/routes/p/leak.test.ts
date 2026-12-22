@@ -33,6 +33,7 @@ import {
 	eq,
 	createEntity,
 	createEntityKind,
+	renameEntityKind,
 	revealEntityLive,
 	revealAgain,
 	revealClaimLive,
@@ -852,7 +853,7 @@ describe('players wiki: leak test (#85)', () => {
 
 	it("a GM's own kind is shown only once its entry is revealed: a gap, in page data and preview alike, carries the shipped kind (LOR-1230, guardrail 6)", async () => {
 		const SECRET_KIND_LABEL = 'Lich Lord of the Black Vault';
-		await createEntityKind(db, universeRow.id, {
+		const lich = await createEntityKind(db, universeRow.id, {
 			label: SECRET_KIND_LABEL,
 			parentKey: 'character'
 		});
@@ -903,5 +904,10 @@ describe('players wiki: leak test (#85)', () => {
 			coverKind: string;
 		};
 		expect(fullPreview).toMatchObject({ typeLabel: SECRET_KIND_LABEL, coverKind: 'character' });
+
+		// Renaming the kind is an edit like any other (LOR-1583): players read the old word.
+		await renameEntityKind(db, universeRow.id, lich.id, 'Thrall of the Black Vault');
+		expect((await loadPage(shown.slug)).kind.typeLabel).toBe(SECRET_KIND_LABEL);
+		expect(await (await requestPreview(shown.slug)).text()).not.toContain('Thrall');
 	});
 });

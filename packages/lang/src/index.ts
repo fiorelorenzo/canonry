@@ -75,7 +75,12 @@ export {
 	stripMentionSyntax,
 	type MentionTarget
 } from './mentions.js';
-export { redactWithdrawn, withdrawnFrom } from './withdrawal.js';
+export {
+	locateVisibleSentence,
+	newlyFenced,
+	redactWithdrawn,
+	spanWithdrawn
+} from './withdrawal.js';
 // LOR-1311: the tokenizer, the sentence splitter and the overlap measures Ask, the audit and the
 // read tools of `@canonry/tools` share, moved here from `packages/copilot`.
 export {
@@ -85,6 +90,7 @@ export {
 	jaccard,
 	locateSpan,
 	quotedSentenceFromChunk,
+	SENTENCE_SPLIT_RE,
 	sentenceKey,
 	sentenceSpans,
 	sharedWithQuestion,

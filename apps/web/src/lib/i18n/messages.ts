@@ -846,12 +846,19 @@ export interface Messages {
 		/** LOR-1583: an entry whose players still read the version of an earlier reveal. */
 		older: {
 			title: string;
+			/** The entry has no page: players were only told things about it. */
+			titleClaims: string;
+			/** Shown when text was fenced after the reveal and the difference is still open. */
+			fenced: string;
 			see: string;
 			removed: string;
 			added: string;
 			whole: string;
 			reveal: string;
 			changed: string;
+			/** Revealing failed for a reason other than the entry having changed. */
+			failed: string;
+			fact: (value: string, sentence: string) => string;
 			name: (from: string, to: string) => string;
 			kind: (from: string, to: string) => string;
 			aliases: (from: string, to: string) => string;

@@ -623,12 +623,17 @@ export const en: Messages = {
 
 		older: {
 			title: 'Players still read an older version of this entry.',
+			titleClaims: 'Players still read an older version of what they were told about this entry.',
+			fenced:
+				'You have hidden text since. A sentence you reworded before hiding it may still be in what players read, until you reveal this version.',
 			see: 'See what changes',
 			removed: 'They will no longer read',
 			added: 'They will now read',
 			whole: 'The whole text they will read',
 			reveal: 'Reveal this version',
 			changed: 'The entry changed while you were looking. Check the difference again.',
+			failed: 'This version could not be revealed. Reload the page and try again.',
+			fact: (value, sentence) => `${value} (from \u201c${sentence}\u201d)`,
 			name: (from, to) => `Name: ${from} \u2192 ${to}`,
 			kind: (from, to) => `Kind: ${from} \u2192 ${to}`,
 			aliases: (from, to) => `Aliases: ${from || 'none'} \u2192 ${to || 'none'}`,

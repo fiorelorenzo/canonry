@@ -34,6 +34,7 @@ import {
 	isNotNull,
 	isNull,
 	lte,
+	ne,
 	not,
 	or,
 	sql,
@@ -46,6 +47,7 @@ import type { Db } from '../client.js';
 import { entity } from '../schema/entity.js';
 import { entityKind } from '../schema/entity-kind.js';
 import { entityKindIsUnder } from './entity-kinds.js';
+import type { ShippedEntityKind } from '../schema/entity-kind.js';
 import type { EntityVisibility, MediaKind, RevelationKind } from '../schema/enums.js';
 import type { EntityKindKey } from '../schema/entity-kind.js';
 import { claim } from '../schema/claim.js';
@@ -59,9 +61,9 @@ import {
 	ensureEntryVersion,
 	ensureSessionVersion
 } from './revealed.js';
-import { isPubliclyVisible, publiclyVisible } from './visibility.js';
+import { entityRevealedExists, isPubliclyVisible, publiclyVisible } from './visibility.js';
 
-export { isPubliclyVisible, publiclyVisible };
+export { entityRevealedExists, isPubliclyVisible, publiclyVisible };
 
 // -----------------------------------------------------------------------------------------
 // Write: marking something revealed
@@ -227,14 +229,6 @@ export interface PublicMentionTarget {
 	/** Empty on the players' wiki, whose links are resolved when the text is revealed; the GM's
 	 * preview list below carries a discovered entry's (LOR-1232, B54). */
 	aliases: EntityAlias[];
-}
-
-/** "The players have discovered this entry": a confirmed `entity` revelation exists. */
-export function entityRevealedExists(entityId: SQLWrapper): SQL<boolean> {
-	return sql<boolean>`exists (
-		select 1 from ${revelation} rv
-		where rv.entity_id = ${entityId} and rv.kind = 'entity' and rv.confirmed_at is not null
-	)`;
 }
 
 /** The same for a claim: a confirmed `claim` revelation exists. */
@@ -407,6 +401,10 @@ export interface PublicFullEntity {
 	id: string;
 	name: string;
 	type: EntityKindKey;
+	/** The shipped kind it renders as, and its own kind's word in the reader's language (null for
+	 * a shipped one), both as revealed. */
+	rootKind: ShippedEntityKind;
+	kindLabel: string | null;
 	slug: string;
 	aliases: EntityAlias[];
 	/** What the `[[Name]]`s of `body` link to. */
@@ -432,6 +430,7 @@ export interface PublicFullEntity {
 export type PublicEntity = PublicFullEntity | PublicGapEntity;
 
 const otherEntity = alias(entity, 'players_other_entity');
+const claimSubject = alias(entity, 'players_claim_subject');
 const otherCopy = alias(revealedEntry, 'players_other_copy');
 const sessionCopy = alias(revealedEntry, 'players_session_copy');
 const claimSourceEntity = alias(entity, 'players_claim_source');
@@ -476,17 +475,30 @@ function sentenceOf(row: {
 	);
 }
 
-/** E7's gap page: the name and shipped kind the players have been shown for an entry they have
- * not discovered, from the newest revealed text that links to it or revealed claim that names it,
- * so renaming it tells them nothing. When nothing they read names it, E7's own page: the entry's
- * name and shipped kind. */
-async function gapOf(db: Db, universeId: string, entityId: string): Promise<PublicGapEntity> {
+/** What players call an entry they have not discovered, and the shipped kind they take it for. */
+export interface SeenEntry {
+	name: string;
+	type: string;
+}
+
+/** The names players have read, by entry id (one entry, or every entry of the universe): from
+ * the newest revealed text that links to it or revealed claim that names it, and for a session in
+ * their diary from its copy. Renaming an entry tells them nothing. An entry nothing they read
+ * names is absent. */
+export async function namesPlayersHaveSeen(
+	db: Pick<Db, 'select'>,
+	universeId: string,
+	entityId?: string
+): Promise<Map<string, SeenEntry>> {
+	const seen = new Map<string, SeenEntry & { at: Date }>();
+	const note = (id: string, entry: SeenEntry & { at: Date }) => {
+		if (entityId !== undefined && id !== entityId) return;
+		const known = seen.get(id);
+		if (!known || entry.at > known.at) seen.set(id, entry);
+	};
+
 	const linking = await db
-		.select({
-			body: revealedEntry.body,
-			links: revealedEntry.links,
-			at: revealedEntry.revealedAt
-		})
+		.select({ body: revealedEntry.body, links: revealedEntry.links, at: revealedEntry.revealedAt })
 		.from(revealedEntry)
 		.innerJoin(entity, eq(entity.id, revealedEntry.entityId))
 		.where(
@@ -494,43 +506,73 @@ async function gapOf(db: Db, universeId: string, entityId: string): Promise<Publ
 				eq(revealedEntry.universeId, universeId),
 				not(revealedEntry.secretsPending),
 				publiclyVisible(entity.visibility),
-				sql`${revealedEntry.links} @> ${JSON.stringify([{ entityId }])}::text::jsonb`
+				entityId === undefined
+					? undefined
+					: sql`${revealedEntry.links} @> ${JSON.stringify([{ entityId }])}::text::jsonb`
 			)
-		)
-		.orderBy(desc(revealedEntry.revealedAt));
-	let named: { name: string; type: string; at: Date } | undefined;
+		);
 	for (const row of linking) {
 		const shown = new Set(mentionNames(stripSecretsForPlayers(row.body)));
-		const link = row.links.find((one) => one.entityId === entityId && shown.has(one.written));
-		if (!link) continue;
-		named = { name: link.written, type: link.kind, at: row.at };
-		break;
+		for (const link of row.links) {
+			if (shown.has(link.written)) {
+				note(link.entityId, { name: link.written, type: link.kind, at: row.at });
+			}
+		}
 	}
-	const [claimed] = await db
+
+	const claimed = await db
 		.select(getTableColumns(revealedClaim))
 		.from(revealedClaim)
-		.innerJoin(
-			otherEntity,
-			sql`${otherEntity.id} = case when ${revealedClaim.subjectEntityId} = ${entityId} then ${revealedClaim.objectEntityId} else ${revealedClaim.subjectEntityId} end`
-		)
+		.innerJoin(otherEntity, eq(otherEntity.id, revealedClaim.objectEntityId))
+		.innerJoin(claimSubject, eq(claimSubject.id, revealedClaim.subjectEntityId))
 		.where(
 			and(
+				eq(revealedClaim.universeId, universeId),
 				not(revealedClaim.secretsPending),
 				publiclyVisible(otherEntity.visibility),
-				or(eq(revealedClaim.subjectEntityId, entityId), eq(revealedClaim.objectEntityId, entityId))
+				publiclyVisible(claimSubject.visibility),
+				entityId === undefined
+					? undefined
+					: or(
+							eq(revealedClaim.subjectEntityId, entityId),
+							eq(revealedClaim.objectEntityId, entityId)
+						)
 			)
-		)
-		.orderBy(desc(revealedClaim.revealedAt))
-		.limit(1);
-	if (claimed && (!named || claimed.revealedAt > named.at) && sentenceOf(claimed) !== false) {
-		const isSubject = claimed.subjectEntityId === entityId;
-		named = {
-			name: isSubject ? claimed.subjectName : claimed.objectName!,
-			type: isSubject ? claimed.subjectKind : claimed.objectKind!,
-			at: claimed.revealedAt
-		};
+		);
+	for (const row of claimed) {
+		if (sentenceOf(row) === false) continue;
+		const at = row.revealedAt;
+		note(row.subjectEntityId, { name: row.subjectName, type: row.subjectKind, at });
+		note(row.objectEntityId!, { name: row.objectName!, type: row.objectKind!, at });
 	}
-	if (named) return { status: 'gap', name: named.name, type: named.type };
+
+	// The diary names a session by its copy, whatever else names it.
+	const nights = await db
+		.select({ id: revealedEntry.entityId, name: revealedEntry.name, at: revealedEntry.revealedAt })
+		.from(revealedEntry)
+		.where(
+			and(
+				eq(revealedEntry.universeId, universeId),
+				eq(revealedEntry.rootKindKey, 'session'),
+				not(revealedEntry.secretsPending),
+				entityId === undefined ? undefined : eq(revealedEntry.entityId, entityId)
+			)
+		);
+	for (const night of nights)
+		seen.set(night.id, { name: night.name, type: 'session', at: night.at });
+
+	return seen;
+}
+
+/** E7's gap page: the name and kind the players have been shown for an entry they have not
+ * discovered. Only when nothing they read names it is it the entry's own. */
+export async function playersGapOf(
+	db: Pick<Db, 'select'>,
+	universeId: string,
+	entityId: string
+): Promise<PublicGapEntity> {
+	const seen = (await namesPlayersHaveSeen(db, universeId, entityId)).get(entityId);
+	if (seen) return { status: 'gap', name: seen.name, type: seen.type };
 	const [unheard] = await db
 		.select({ name: entity.name, type: sql<string>`entity_kind_root_key(${entity.kindId})` })
 		.from(entity)
@@ -541,7 +583,7 @@ async function gapOf(db: Db, universeId: string, entityId: string): Promise<Publ
 /** #83 acceptance and #85's contract: an entity that does not exist, or exists as `gm_only`,
  * returns undefined - a caller renders both identically (a plain 404), so neither response
  * distinguishes "never existed" from "exists but is the GM's". An entity that carries no
- * confirmed 'entity' revelation returns E7's gap shape (`gapOf`): name and type, nothing else -
+ * confirmed 'entity' revelation returns E7's gap shape (`playersGapOf`): name and type, nothing else -
  * no id, no aliases, no body, no facts, no relations, no images. Everything a discovered entry
  * returns is its copy (this file's own doc). */
 export async function publicEntityBySlug(
@@ -580,7 +622,7 @@ export async function publicEntityBySlug(
 		.orderBy(desc(revelation.confirmedAt))
 		.limit(1);
 	const copy = revealRow?.confirmedAt ? await copyOf(db, row.id) : undefined;
-	if (!revealRow?.confirmedAt || !copy) return gapOf(db, universeId, row.id);
+	if (!revealRow?.confirmedAt || !copy) return playersGapOf(db, universeId, row.id);
 
 	// LOR-1234 (B22, B23): every claim below is held against the latest session the table has
 	// revealed something in. With nothing revealed in any session there is nothing to hold an
@@ -677,6 +719,8 @@ export async function publicEntityBySlug(
 		id: row.id,
 		name: copy.name,
 		type: copy.kindKey,
+		rootKind: copy.rootKindKey as ShippedEntityKind,
+		kindLabel: (locale && copy.kindTranslations[locale]) || copy.kindLabel,
 		slug: row.slug,
 		aliases: copy.aliases,
 		body: copy.body,
@@ -821,13 +865,15 @@ export async function publicSessionDiary(
 ): Promise<PublicDiarySession[]> {
 	const locale = opts?.locale;
 
+	// The kind as revealed: a session is one the players were told of as a session.
 	const sessions = await db
 		.select({ id: entity.id, slug: entity.slug })
-		.from(entity)
+		.from(revealedEntry)
+		.innerJoin(entity, eq(entity.id, revealedEntry.entityId))
 		.where(
 			and(
-				eq(entity.universeId, universeId),
-				entityKindIsUnder(entity.kindId, 'session'),
+				eq(revealedEntry.universeId, universeId),
+				eq(revealedEntry.rootKindKey, 'session'),
 				publiclyVisible(entity.visibility)
 			)
 		);
@@ -908,7 +954,7 @@ export async function publicSessionDiary(
 				isNotNull(revelation.confirmedAt),
 				inArray(revelation.sessionEntityId, sessionIds),
 				publiclyVisible(diaryEntityRef.visibility),
-				not(entityKindIsUnder(diaryEntityRef.kindId, 'session'))
+				ne(diaryCopy.rootKindKey, 'session')
 			)
 		);
 

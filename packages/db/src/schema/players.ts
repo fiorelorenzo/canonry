@@ -96,6 +96,10 @@ export const revealedEntry = pgTable('revealed_entry', {
 	// Keys, not foreign keys: deleting a kind must not wait on what players have read.
 	kindKey: text('kind_key').notNull(),
 	rootKindKey: text('root_kind_key').notNull(),
+	/** A universe's own kind as it was worded then, null for a shipped one, whose words are the
+	 * interface's, with its readings per locale. */
+	kindLabel: text('kind_label'),
+	kindTranslations: jsonb('kind_translations').$type<Record<string, string>>().notNull(),
 	/** The stored markdown, fences included, stripped on the way to a player. */
 	body: text('body').notNull(),
 	links: jsonb('links').$type<RevealedLink[]>().notNull(),

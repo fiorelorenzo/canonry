@@ -7,7 +7,16 @@
  * Postgres, same convention as `e/[slug]/cover-gate.test.ts`.
  */
 import { randomUUID } from 'node:crypto';
-import { closeDb, createDb, type Db, and, isNull, eq, revealEntityLive } from '@canonry/db';
+import {
+	closeDb,
+	createDb,
+	type Db,
+	and,
+	isNull,
+	eq,
+	revealClaimLive,
+	revealEntityLive
+} from '@canonry/db';
 import {
 	entity,
 	relationType,
@@ -232,22 +241,19 @@ describe('/w/[universe]/players (issue R11, round thirteen)', () => {
 			entityId: revealed.id,
 			sessionEntityId: session.id
 		});
-		await db.insert(revelation).values([
-			{
-				universeId: uni.id,
-				kind: 'claim',
-				claimId: rel.id,
-				sessionEntityId: session.id,
-				confirmedAt: new Date()
-			},
-			{
-				universeId: uni.id,
-				kind: 'claim',
-				claimId: factRow.id,
-				sessionEntityId: session.id,
-				confirmedAt: new Date()
-			}
-		]);
+		await revealClaimLive(db, {
+			universeId: uni.id,
+			claimId: rel.id,
+			sessionEntityId: session.id
+		});
+		// Its sentence is not in the entry, which a reveal refuses: a record from before that rule.
+		await db.insert(revelation).values({
+			universeId: uni.id,
+			kind: 'claim',
+			claimId: factRow.id,
+			sessionEntityId: session.id,
+			confirmedAt: new Date()
+		});
 		// `other` and `hidden` stay revealable with no confirmed 'entity' revelation of
 		// their own - both belong in "still behind the screen"; `gmOnly` must appear in
 		// neither list, the same guard `listPublicEntities` already enforces.
