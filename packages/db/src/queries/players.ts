@@ -445,6 +445,7 @@ const otherEntity = alias(entity, 'players_other_entity');
 const claimSubject = alias(entity, 'players_claim_subject');
 const otherCopy = alias(revealedEntry, 'players_other_copy');
 const sessionCopy = alias(revealedEntry, 'players_session_copy');
+const sessionNight = alias(entity, 'players_session_night');
 const claimSourceEntity = alias(entity, 'players_claim_source');
 
 /** An entry's copy, unless a change to its text has not been checked for new fences. */
@@ -620,10 +621,15 @@ export async function publicEntityBySlug(
 	const [revealRow] = await db
 		.select({
 			confirmedAt: revelation.confirmedAt,
-			sessionName: sql<string | null>`coalesce(${sessionCopy.name}, ${revelation.sessionName})`
+			// A session the GM keeps is named nowhere, as the diary leaves it out (LOR-1679).
+			sessionName: sql<string | null>`case
+				when ${sessionNight.id} is null or ${publiclyVisible(sessionNight.visibility)}
+				then coalesce(${sessionCopy.name}, ${revelation.sessionName})
+			end`
 		})
 		.from(revelation)
 		.leftJoin(sessionCopy, eq(sessionCopy.entityId, revelation.sessionEntityId))
+		.leftJoin(sessionNight, eq(sessionNight.id, revelation.sessionEntityId))
 		.where(
 			and(
 				eq(revelation.entityId, row.id),

@@ -600,9 +600,17 @@ interface DriftState extends RevealedDrift {
 	changed: boolean;
 	/** Null for an entry with no copy, whose claims alone are revealed again. */
 	version: EntryVersion | null;
-	/** The copy each claim players were told about the entry would be replaced with, null for one
-	 * that goes. */
-	claims: { claimId: string; next: ClaimVersion | null }[];
+	/** What a reveal does to the copy of each claim players were told about the entry. */
+	claims: ClaimChange[];
+}
+
+/** The copy is replaced with `next`, or goes; what was learned under `claimId` is then said by
+ * `movedTo`, a claim with no copy yet. `stays` leaves the copy as players last read it. */
+interface ClaimChange {
+	claimId: string;
+	next: ClaimVersion | null;
+	movedTo?: string;
+	stays?: true;
 }
 
 /** An entry with no copy, as both sides of its claims' difference see it. */
@@ -727,6 +735,41 @@ async function driftStates(
 			(copy.successorClaimId ? claims.get(copy.successorClaimId) : undefined);
 		return found === undefined || found === 'hidden' ? null : found;
 	};
+	// Nothing about an entry the GM keeps may be written now (LOR-1679): allowing the entry would
+	// publish it, and neither they nor the players have been shown it.
+	const namedIds = [
+		...new Set(
+			[...claims.values()].flatMap((row) =>
+				row === 'hidden'
+					? []
+					: [row.subjectEntityId, row.objectEntityId, row.sourceEntityId].filter(
+							(id) => id !== null
+						)
+			)
+		)
+	];
+	const keptIds = new Set(
+		namedIds.length
+			? (
+					await db
+						.select({ id: entity.id })
+						.from(entity)
+						.where(and(inArray(entity.id, namedIds), not(publiclyVisible(entity.visibility))))
+				).map((row) => row.id)
+			: []
+	);
+	const isKept = (row: ClaimVersion) =>
+		[row.subjectEntityId, row.objectEntityId, row.sourceEntityId].some(
+			(id) => id !== null && keptIds.has(id)
+		);
+	const change = (copy: (typeof claimCopies)[number]): ClaimChange => {
+		const next = nextOf(copy);
+		if (!next || !isKept(next)) return { claimId: copy.claimId, next };
+		return next.claimId === copy.claimId
+			? { claimId: copy.claimId, next: copy, stays: true }
+			: { claimId: copy.claimId, next: null, movedTo: next.claimId };
+	};
+
 	// The other end of a relation: GM-only is shown to nobody, and a discovered entry goes by the
 	// name players read of it, which revealing this one does not change.
 	const otherIds = [
@@ -862,9 +905,11 @@ async function driftStates(
 		const touches = (row: { subjectEntityId: string; objectEntityId: string | null }) =>
 			row.subjectEntityId === entry.id || row.objectEntityId === entry.id;
 		const own = claimCopies.filter(touches);
-		const replacements = [
-			...own.map((row) => ({ claimId: row.claimId, next: nextOf(row) })),
-			...returning.filter(touches).map((row) => ({ claimId: row.claimId, next: row }))
+		const replacements: ClaimChange[] = [
+			...own.map(change),
+			...returning
+				.filter((row) => touches(row) && !isKept(row))
+				.map((row) => ({ claimId: row.claimId, next: row }))
 		];
 		const shownAfter = new Map(
 			replacements.flatMap((row) => (row.next ? [[row.next.claimId, row.next] as const] : []))
@@ -965,8 +1010,10 @@ export async function revealAgain(
 				.set({ ...state.version, revealedAt: new Date(), secretsPending: false })
 				.where(eq(revealedEntry.entityId, input.entityId));
 		}
-		for (const { claimId, next } of state.claims) {
+		for (const { claimId, next, movedTo, stays } of state.claims) {
+			if (stays) continue;
 			await tx.delete(revealedClaim).where(eq(revealedClaim.claimId, claimId));
+			if (movedTo) await moveRevelations(tx, claimId, movedTo);
 			if (!next) continue;
 			await tx
 				.insert(revealedClaim)
