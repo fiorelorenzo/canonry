@@ -2901,6 +2901,7 @@ Decided by the agent that rewrote the landing where the card, RD12, RD13 and the
 | B244 | Which language do the link pages speak? | **The confirmation page follows the language the row was signed up in, header and footer included.** There is no "already confirmed" page: a second click confirms again, and telling the two apart would change the server. |
 | B245 | What is the share image? | **The wordmark and the home headline, one per language** (`og.png`, `og-it.png`). |
 | B246 | Is there an error page? | **Yes, the drawn "Page not found", and a short one for any other error.** |
+| B247 | What does pricing list? | **Only what runs today: no own key, no material prepared before play and no ambient layer until the product does them.** |
 
 ## Builder's call (LOR-1689), December 2026, not yet confirmed by Lorenzo
 

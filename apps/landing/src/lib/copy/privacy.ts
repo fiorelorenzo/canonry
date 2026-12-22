@@ -1,6 +1,8 @@
 /**
- * The privacy page, held to `migrations/0001` to `0003`, `#lib/consent.ts` and
- * `#lib/server/waitlist.ts`: if one of those changes, this changes with it.
+ * The privacy page, held to `migrations/0001` to `0003`, `#lib/consent.ts`,
+ * `#lib/server/waitlist.ts`, `newsletter-optin.ts`, the theme cookie of
+ * `routes/theme/+server.ts` and the retention of `scripts/deploy/backup-postgres.sh`: if one
+ * of those changes, this changes with it.
  */
 import type { Locale } from '#lib/i18n.ts';
 
@@ -12,15 +14,17 @@ const en = {
 	tocLabel: 'On this page',
 	stored: {
 		heading: 'What we keep',
-		intro: 'Your address, plus four things about the moment you gave it, in the same database row:',
+		intro: 'Your address, and with it, in the same database row:',
 		items: [
+			'the date you subscribed',
 			'the exact sentence you saw next to the button, in the language you saw it',
 			'which of the two languages it was',
 			'what you agreed to, at the moment you told us',
-			'the moment you clicked the confirmation link, empty until you do'
+			'the random code your confirmation link carries',
+			'the moment you clicked that link, empty until you do'
 		],
 		older:
-			'Rows collected under the earlier, narrower promise (one email, when Canonry launched) hold two more things: the moment that email was sent, so it cannot go out twice, and the moment you accepted the newsletter from it, if you did. The sending is recorded on the row, not on your address, and deletion removes everything together.'
+			'Rows collected under the earlier, narrower promise (one email, when Canonry launched) can hold more: the moment that email was sent, or why it was not, with a record of the attempt, so that it cannot go out twice, and the moment you accepted the newsletter from it, if you did. Deleting the row removes all of it.'
 	},
 	who: {
 		heading: 'Who sees it',
@@ -33,14 +37,21 @@ const en = {
 		heading: 'What it is for',
 		paragraphs: [
 			'Occasional emails about what is new in Canonry: that is the whole promise next to the button today, and it is what we record as the scope of your consent.',
-			'This form used to promise something narrower: a single email, at launch. If you subscribed before that changed, your row was not silently rewritten to say you agreed to more. The only thing that changes it is you, subscribing again, and at that point you first see the current text of this page.'
+			'Subscribing again with an address that is already confirmed changes nothing and sends nothing. If the address is still waiting for its confirmation, its row takes the sentence you have just seen and we send the link again.',
+			'This form used to promise something narrower: a single email, at launch. Rows collected then were not silently rewritten to say they agreed to more, and typing the address here again does not change them. What moves one to the newsletter is following the newsletter link in the launch email.'
 		]
 	},
 	removal: {
 		heading: 'How to be removed',
 		before: 'Write to ',
 		after:
-			' from the address you subscribed with and we delete the row. There is no automatic unsubscribe link on this site yet: an email is the whole process, and it removes address, consent and confirmation state together, because they are the same row.'
+			' from the address you subscribed with and we delete the row. There is no automatic unsubscribe link on this site yet: an email is the whole process, and it removes address, consent and confirmation state together, because they are the same row. The nightly backups of the database keep a copy for about 14 days, then it is gone from those too.'
+	},
+	cookie: {
+		heading: 'The one cookie',
+		before: 'This site sets a cookie only if you press the light or dark button: ',
+		name: 'canonry_theme',
+		after: ' remembers that choice for a year. There is no analytics and no advertising cookie.'
 	},
 	product: {
 		before:
@@ -58,16 +69,17 @@ const it: typeof en = {
 	tocLabel: 'In questa pagina',
 	stored: {
 		heading: 'Cosa conserviamo',
-		intro:
-			'Il tuo indirizzo, più quattro cose sul momento in cui l’hai dato, nella stessa riga del database:',
+		intro: 'Il tuo indirizzo e, insieme, nella stessa riga del database:',
 		items: [
+			'la data in cui ti sei iscritto',
 			'la frase esatta che hai visto accanto al pulsante, nella lingua in cui l’hai vista',
 			'quale delle due lingue fosse',
 			'a cosa hai aderito, nel momento in cui ce l’hai detto',
-			'il momento in cui hai cliccato il link di conferma, vuoto finché non lo fai'
+			'il codice casuale che porta il tuo link di conferma',
+			'il momento in cui hai cliccato quel link, vuoto finché non lo fai'
 		],
 		older:
-			'Le righe raccolte con la promessa precedente, più stretta (una sola email, al lancio di Canonry), hanno due cose in più: il momento in cui quella email è stata inviata, così non può partire due volte, e il momento in cui hai accettato la newsletter da lì, se l’hai fatto. L’invio è registrato sulla riga, non sul tuo indirizzo, e la cancellazione cancella tutto insieme.'
+			'Le righe raccolte con la promessa precedente, più stretta (una sola email, al lancio di Canonry), possono avere altro: il momento in cui quella email è stata inviata, o perché non lo è stata, con la traccia del tentativo, così non può partire due volte, e il momento in cui hai accettato la newsletter da lì, se l’hai fatto. Cancellare la riga toglie tutto questo.'
 	},
 	who: {
 		heading: 'Chi lo vede',
@@ -80,14 +92,21 @@ const it: typeof en = {
 		heading: 'A cosa serve',
 		paragraphs: [
 			'Email occasionali sulle novità di Canonry: è tutta la promessa accanto al pulsante oggi, ed è quello che registriamo come ambito del consenso.',
-			'Questo modulo prometteva prima una cosa più stretta: una sola email, al lancio. Se ti sei iscritto prima, la tua riga non è stata riscritta in silenzio per dire che hai accettato di più. L’unica cosa che la cambia sei tu, iscrivendoti di nuovo, e a quel punto vedi prima il testo attuale di questa pagina.'
+			'Iscriverti di nuovo con un indirizzo già confermato non cambia niente e non invia niente. Se l’indirizzo aspetta ancora la conferma, la sua riga prende la frase che hai appena visto e ti rimandiamo il link.',
+			'Questo modulo prometteva prima una cosa più stretta: una sola email, al lancio. Le righe raccolte allora non sono state riscritte in silenzio per dire che hanno accettato di più, e riscrivere qui l’indirizzo non le cambia. A portarne una nella newsletter è il link alla newsletter nella email del lancio, se lo segui.'
 		]
 	},
 	removal: {
 		heading: 'Come farti cancellare',
 		before: 'Scrivi a ',
 		after:
-			' con l’indirizzo con cui ti sei iscritto e cancelliamo la riga. Non c’è ancora un link di cancellazione automatica su questo sito: una email è tutto il processo, e rimuove indirizzo, consenso e stato di conferma insieme, perché sono la stessa riga.'
+			' con l’indirizzo con cui ti sei iscritto e cancelliamo la riga. Non c’è ancora un link di cancellazione automatica su questo sito: una email è tutto il processo, e rimuove indirizzo, consenso e stato di conferma insieme, perché sono la stessa riga. I backup notturni del database ne tengono una copia per circa 14 giorni, poi sparisce anche da lì.'
+	},
+	cookie: {
+		heading: 'L’unico cookie',
+		before: 'Questo sito mette un cookie solo se premi il pulsante del tema chiaro o scuro: ',
+		name: 'canonry_theme',
+		after: ' ricorda la scelta per un anno. Non ci sono cookie di statistiche né di pubblicità.'
 	},
 	product: {
 		before:

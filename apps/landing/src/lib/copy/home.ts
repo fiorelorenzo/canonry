@@ -20,7 +20,7 @@ const en = {
 
 	rules: {
 		heading: 'It only writes what you accept',
-		lead: 'What the Loremaster writes arrives as a proposal, with the sentence it comes from. What it reads in a sentence of yours is marked as read. There is no button that accepts everything.',
+		lead: 'What the Loremaster writes arrives as a proposal, and none of it is canon until you accept it. What it reads in a sentence of yours is marked as read. There is no button that accepts everything.',
 		solid: {
 			name: 'Solid line',
 			text: 'It is in the canon: you wrote it, you accepted it, or it was read from a sentence of yours.'
@@ -83,7 +83,7 @@ const en = {
 
 	table: {
 		heading: 'At the table it answers without making you wait',
-		lead: 'You say where the players are and who is there is in front of you. You search a name or a nickname. A note jotted on the fly becomes a proposal to review later: it does not enter the canon on its own.',
+		lead: 'You say where the players are and who is there is in front of you. You search for a name or a nickname. A note jotted on the fly becomes a proposal to review later: it does not enter the canon on its own.',
 		npcNote:
 			'“NPC here” drafts a character of the place. With the AI off it gives you an empty card to fill in.',
 		place: 'The Gilded Rat',
@@ -91,9 +91,11 @@ const en = {
 		whoLabel: 'Who is this?',
 		whoPlaceholder: 'Type a name or an alias',
 		people: [
-			{ name: 'Mother Sennah', what: 'runs the inn, was a field surgeon' },
-			{ name: 'Aldric Vane', what: 'former captain, drinks on credit' }
+			{ name: 'Mother Sennah', alias: 'the surgeon', what: 'runs the inn' },
+			{ name: 'Aldric Vane', alias: 'the captain', what: 'drinks on credit' }
 		],
+		aka: (alias: string) => `alias: ${alias}`,
+		found: (count: number) => (count === 1 ? '1 match' : `${count} matches`),
 		nobody: 'No match.',
 		actions: ['NPC here', 'New place', 'Note']
 	},
@@ -101,11 +103,10 @@ const en = {
 	ai: {
 		heading: 'Switch the AI off, the wiki stays',
 		text: 'You switch it off world by world. Entries, relations, search, the players’ wiki and the export keep working.',
-		onNote: 'With the AI on you also get drafts, proposals, images and the answers of Ask.',
-		offNote: 'Drafts, proposals, images and the answers of Ask are now stopped.',
+		onNote: 'With the AI on you also get drafts, proposals, images and Ask’s answers.',
+		offNote: 'Drafts, proposals, images and Ask’s answers are now stopped.',
 		onLabel: 'Generation on',
-		offLabel: 'The Loremaster sleeps',
-		switchLabel: 'Generation'
+		offLabel: 'The Loremaster sleeps'
 	},
 
 	language: {
@@ -147,7 +148,7 @@ const it: typeof en = {
 
 	rules: {
 		heading: 'Scrive solo quello che accetti',
-		lead: 'Quello che il Loremaster scrive arriva come proposta, con la frase da cui nasce. Quello che legge in una tua frase è segnato come letto. Non c’è un pulsante per accettare tutto.',
+		lead: 'Quello che il Loremaster scrive arriva come proposta, e niente di quel testo è canone finché non lo accetti. Quello che legge in una tua frase è segnato come letto. Non c’è un pulsante per accettare tutto.',
 		solid: {
 			name: 'Linea piena',
 			text: 'È nel canone: l’hai scritto tu, l’hai accettato, o è stato letto in una tua frase.'
@@ -221,9 +222,11 @@ const it: typeof en = {
 		whoLabel: 'Chi è?',
 		whoPlaceholder: 'Scrivi un nome o un alias',
 		people: [
-			{ name: 'Mother Sennah', what: 'tiene la locanda, era chirurga da campo' },
-			{ name: 'Aldric Vane', what: 'ex capitano, beve a credito' }
+			{ name: 'Mother Sennah', alias: 'la chirurga', what: 'tiene la locanda' },
+			{ name: 'Aldric Vane', alias: 'il capitano', what: 'beve a credito' }
 		],
+		aka: (alias: string) => `alias: ${alias}`,
+		found: (count: number) => (count === 1 ? '1 risultato' : `${count} risultati`),
 		nobody: 'Nessuna corrispondenza.',
 		actions: ['PNG qui', 'Nuovo luogo', 'Nota']
 	},
@@ -234,8 +237,7 @@ const it: typeof en = {
 		onNote: 'Con l’AI accesa hai anche bozze, proposte, immagini e le risposte di Chiedi.',
 		offNote: 'Ora bozze, proposte, immagini e le risposte di Chiedi sono ferme.',
 		onLabel: 'Generazione accesa',
-		offLabel: 'Il Loremaster dorme',
-		switchLabel: 'Generazione'
+		offLabel: 'Il Loremaster dorme'
 	},
 
 	language: {

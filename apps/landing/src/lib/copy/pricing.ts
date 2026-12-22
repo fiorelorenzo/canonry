@@ -14,7 +14,7 @@ const en = {
 	title: 'Pricing: Canonry',
 	description: "What costs credits, what doesn't, and why there is no number on this page yet.",
 	heading: 'Pricing',
-	lead: 'Reading is free, generating is paid. The shape is decided; the real number is not, so you find no made up placeholder here.',
+	lead: 'Reading is free, generating is paid. The shape is decided; the real number is not, so you find no made-up placeholder here.',
 	columns: ['What', 'How much', 'How it works'],
 	rows: [
 		{
@@ -22,14 +22,14 @@ const en = {
 			badge: 'Free',
 			icon: 'check',
 			tone: 'ok',
-			how: 'Embeddings, semantic search, mention suggestions and the retrieval behind the answers of Ask do not draw on your quota, even with generation off. Searching your own canon should never feel expensive.'
+			how: 'Embeddings, semantic search, mention suggestions and the retrieval behind Ask’s answers do not draw on your quota, even with generation off. Searching your own canon should never feel expensive.'
 		},
 		{
 			what: 'Generating',
 			badge: 'In credits',
 			icon: 'coins',
 			tone: 'info',
-			how: 'A drafted entry, a propagation proposal, an answer from Ask, an image, an ambient layer, the extraction of an import. A call that costs zero is still recorded in full.'
+			how: 'A drafted entry, a propagation proposal, an answer from Ask, an image, the extraction of an import. A call that costs zero is still recorded in full.'
 		},
 		{
 			what: 'Ceiling of the included plan',
@@ -37,20 +37,6 @@ const en = {
 			icon: 'clock',
 			tone: 'warn',
 			how: 'A fixed number of credits a month, real and published, never “unlimited” and never a limit that slows you down without telling you. We will publish it before asking you to pay, in plain figures.'
-		},
-		{
-			what: 'Material prepared before play',
-			badge: 'Separate line',
-			icon: 'wallet',
-			tone: 'plain',
-			how: 'Summaries, drafts and portraits prepared before a session spend credits while nobody is watching, so they draw on a line of their own that you can see.'
-		},
-		{
-			what: 'Your own key',
-			badge: 'If you want it',
-			icon: 'key-round',
-			tone: 'plain',
-			how: 'You use the key of your own model provider instead of the included quota. It is never the default.'
 		},
 		{
 			what: 'The price of every operation',
@@ -83,7 +69,7 @@ const it: typeof en = {
 			badge: 'In crediti',
 			icon: 'coins',
 			tone: 'info',
-			how: 'Una voce redatta, una proposta di propagazione, una risposta di Chiedi, un’immagine, un livello ambientale, l’estrazione di un’importazione. Una chiamata a costo zero viene comunque registrata per intero.'
+			how: 'Una voce redatta, una proposta di propagazione, una risposta di Chiedi, un’immagine, l’estrazione di un’importazione. Una chiamata a costo zero viene comunque registrata per intero.'
 		},
 		{
 			what: 'Tetto del piano incluso',
@@ -91,20 +77,6 @@ const it: typeof en = {
 			icon: 'clock',
 			tone: 'warn',
 			how: 'Un numero fisso di crediti al mese, vero e pubblicato, mai “illimitato” e mai un limite che ti rallenta senza dirtelo. Lo pubblicheremo prima di chiederti di pagare, in cifre chiare.'
-		},
-		{
-			what: 'Materiale preparato prima di giocare',
-			badge: 'Voce separata',
-			icon: 'wallet',
-			tone: 'plain',
-			how: 'Sintesi, bozze e ritratti preparati prima di una sessione consumano crediti mentre nessuno guarda, quindi attingono da una voce a parte, visibile.'
-		},
-		{
-			what: 'La tua chiave',
-			badge: 'Se la vuoi',
-			icon: 'key-round',
-			tone: 'plain',
-			how: 'Usi la chiave del tuo provider di modelli al posto della quota inclusa. Non è mai l’impostazione predefinita.'
 		},
 		{
 			what: 'Il prezzo di ogni operazione',

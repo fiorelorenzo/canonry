@@ -13,7 +13,8 @@
 		['stored', t.stored.heading],
 		['who', t.who.heading],
 		['use', t.use.heading],
-		['removal', t.removal.heading]
+		['removal', t.removal.heading],
+		['cookie', t.cookie.heading]
 	]);
 
 	const HEADING = 'mt-12 mb-2.5 scroll-mt-4 font-display text-head';
@@ -60,6 +61,9 @@
 				privacy@canonry.io
 			</InlineLink>{t.removal.after}
 		</p>
+
+		<h2 id="cookie" class={HEADING}>{t.cookie.heading}</h2>
+		<p>{t.cookie.before}<code>{t.cookie.name}</code>{t.cookie.after}</p>
 
 		<div class="mt-12 flex gap-3 rounded-lg bg-info-bg p-4">
 			<Icon name="info" class="mt-0.5 text-info" />

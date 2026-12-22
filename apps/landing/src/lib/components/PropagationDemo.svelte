@@ -192,16 +192,19 @@
 				</div>
 				<p class="font-serif text-prose">
 					{#each proposal.diff as part, i (i)}
+						<!-- What changes is said to a screen reader only while it waits: once decided,
+						     it hears the sentence as it now stands. -->
 						{#if part.change === 'removed'}
-							<span class="sr-only">{t.removed}&#32;</span><span
+							{#if !decision}<span class="sr-only">&#32;{t.removed}&#32;</span>{/if}<span
 								class={decision === 'reject' ? '' : 'text-muted line-through decoration-[1.5px]'}
+								aria-hidden={decision === 'accept' ? 'true' : undefined}
 							>
 								{part.text}
 							</span>
 						{:else if part.change === 'proposed'}
 							{#if decision !== 'reject'}
-								<span class="sr-only">{t.added}&#32;</span><span
-									class={decision === 'accept' ? 'underline underline-offset-4' : 'line-proposed'}
+								{#if !decision}<span class="sr-only">&#32;{t.added}&#32;</span>{/if}<span
+									class={decision ? 'underline underline-offset-4' : 'line-proposed'}
 								>
 									{part.text}
 								</span>

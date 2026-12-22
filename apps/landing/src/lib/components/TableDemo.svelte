@@ -9,11 +9,12 @@
 	let { t }: { t: HomeCopy['table'] } = $props();
 
 	let query = $state('');
-	let people = $derived(
-		t.people.filter((person) =>
-			`${person.name} ${person.what}`.toLowerCase().includes(query.trim().toLowerCase())
-		)
-	);
+	let people = $derived.by(() => {
+		const wanted = query.trim().toLowerCase();
+		return t.people.filter((person) =>
+			[person.name, person.alias].some((name) => name.toLowerCase().includes(wanted))
+		);
+	});
 </script>
 
 <div class="grid gap-4 rounded-lg border border-line bg-panel p-5">
@@ -38,7 +39,11 @@
 			class="min-h-11 rounded-md border-[1.5px] border-line-2 bg-panel px-3 text-body transition-colors placeholder:text-muted hover:border-ink-2 focus-visible:border-focus focus-visible:outline-offset-0"
 		/>
 	</label>
-	<ul class="min-h-32" aria-live="polite">
+	<!-- The count is what is announced: the list itself would be read out on every keystroke. -->
+	<p class="sr-only" aria-live="polite">
+		{query.trim() === '' ? '' : people.length ? t.found(people.length) : t.nobody}
+	</p>
+	<ul class="min-h-32">
 		{#each people as person (person.name)}
 			<li class="flex items-center gap-3 border-b border-line py-2.5">
 				<span
@@ -48,7 +53,7 @@
 				</span>
 				<span class="min-w-0">
 					<b class="block">{person.name}</b>
-					<span class="block text-meta text-ink-2">{person.what}</span>
+					<span class="block text-meta text-ink-2">{person.what} · {t.aka(person.alias)}</span>
 				</span>
 			</li>
 		{:else}

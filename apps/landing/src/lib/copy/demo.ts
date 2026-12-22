@@ -66,7 +66,7 @@ const enVariants: Variant[] = [
 		label: 'He is dismissed',
 		sentence:
 			'Dismissed from the watch in the thaw after the Sable Winter, he now answers to the Ashen Ledger.',
-		quote: 'he now answers to the Ashen Ledger',
+		quote: 'Dismissed from the watch in the thaw after the Sable Winter',
 		touched: ['gilded', 'watch', 'ledger', 'iselde', 'valdoria', 'sennah', 'scene'],
 		proposals: [
 			{
@@ -90,8 +90,8 @@ const enVariants: Variant[] = [
 			{
 				key: 'iselde',
 				diff: [
-					{ text: 'She appointed Aldric Vane captain ' },
-					{ text: 'and later dismissed him.', change: 'proposed' }
+					{ text: 'She appointed Aldric Vane captain' },
+					{ text: ', and he has since been dismissed from the watch.', change: 'proposed' }
 				]
 			}
 		]
@@ -141,7 +141,7 @@ const itVariants: Variant[] = [
 		label: 'Viene congedato',
 		sentence:
 			'Congedato dalla guardia nel disgelo dopo il Sable Winter, ora risponde all’Ashen Ledger.',
-		quote: 'ora risponde all’Ashen Ledger',
+		quote: 'Congedato dalla guardia nel disgelo dopo il Sable Winter',
 		touched: enVariants[1]!.touched,
 		proposals: [
 			{
@@ -165,8 +165,8 @@ const itVariants: Variant[] = [
 			{
 				key: 'iselde',
 				diff: [
-					{ text: 'Ha nominato Aldric Vane capitano ' },
-					{ text: 'e poi lo ha congedato.', change: 'proposed' }
+					{ text: 'Ha nominato Aldric Vane capitano' },
+					{ text: ', e da allora lui è stato congedato dalla guardia.', change: 'proposed' }
 				]
 			}
 		]
@@ -265,7 +265,7 @@ const it: typeof en = {
 			: `I legami di Aldric Vane, tutti nel canone: ${linked}.`,
 	legendCanon: 'Nel canone',
 	legendProposed: 'Proposto',
-	idleHead: 'Aspetto te.',
+	idleHead: 'Ti aspetto.',
 	idleText: 'Scegli cosa succede ad Aldric e ti mostro quali voci ne risentono.',
 	touches: (count: number) => `La modifica tocca ${count} voci.`,
 	oneByOne: 'Decidi tu, una alla volta.',
@@ -277,7 +277,7 @@ const it: typeof en = {
 	acceptedText: (name: string) => `${name} ora è nel canone, con la frase da cui viene.`,
 	rejectedHead: 'Lasciata com’era.',
 	rejectedText: (name: string) => `Di ${name} non cambia niente.`,
-	undoneHead: 'Aspetto te.',
+	undoneHead: 'Ti aspetto.',
 	undoneText: 'Accetta, scarta, oppure lascia tutto com’è.',
 	position: (at: number, of: number) => `${at} di ${of}`,
 	removed: 'Rimosso:',

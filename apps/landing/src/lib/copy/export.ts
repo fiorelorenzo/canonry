@@ -13,7 +13,12 @@ const en = {
 		{ strong: 'The wikilinks', rest: ' between entries' },
 		{ strong: 'A README', rest: ' with the name of the world and the date' }
 	],
-	excludes: ['The proposals you have not accepted stay out', 'Images are not in the zip'],
+	excludes: [
+		'Relations and facts are not in the zip: only what is written in the entries',
+		'What you have revealed to players is not in the zip',
+		'Images are not in the zip',
+		'The proposals you have not accepted stay out'
+	],
 	flat: 'It is flat: no folders split by type.',
 	lockInHeading: 'No lock-in',
 	lockIn: {
@@ -39,7 +44,12 @@ const it: typeof en = {
 		{ strong: 'I wikilink', rest: ' tra le voci' },
 		{ strong: 'Un README', rest: ' con il nome del mondo e la data' }
 	],
-	excludes: ['Le proposte che non hai accettato restano fuori', 'Le immagini non sono nello zip'],
+	excludes: [
+		'Relazioni e fatti non sono nello zip: c’è quello che è scritto nelle voci',
+		'Quello che hai rivelato ai giocatori non è nello zip',
+		'Le immagini non sono nello zip',
+		'Le proposte che non hai accettato restano fuori'
+	],
 	flat: 'È piatto: nessuna cartella divisa per tipo.',
 	lockInHeading: 'Niente lock-in',
 	lockIn: {
