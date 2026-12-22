@@ -1461,22 +1461,31 @@ export class DeterministicExtractionDriver implements ImportDriver {
 // resumable, but two concurrent calls on the same job would race the same DB rows).
 // ---------------------------------------------------------------------------------------
 
+interface ImportRun {
+	userId: string;
+	cancelled: boolean;
+	stop?: () => void;
+}
+
 /** The runs this process holds, each with what stops it once it has a driver. */
-const runningJobs = new Map<string, { cancelled: boolean; stop?: () => void }>();
+const runningJobs = new Map<string, ImportRun>();
 
-/** A run keeps its unzipped upload until it ends, so only this many go at once (LOR-1702).
- * Nothing starts a queued job later, so one more is refused rather than queued. */
+/** A run keeps its unzipped upload until it ends, so only this many go at once, and one per
+ * account (LOR-1702). Nothing starts a queued job later, so one more is refused rather than
+ * queued. */
 export const MAX_RUNNING_IMPORTS = 2;
-let reservedRuns = 0;
+const reservedRuns = new Set<string>();
 
-/** A place for one more run, held until `startImportRun` has taken it over: the release to
- * call then, or on giving up. Null when there is none. */
-export function reserveImportRun(): (() => void) | null {
-	if (runningJobs.size + reservedRuns >= MAX_RUNNING_IMPORTS) return null;
-	reservedRuns += 1;
+/** A place for one more run of `account`, held until `startImportRun` has taken it over: the
+ * release to call then, or on giving up. Null when there is none. */
+export function reserveImportRun(account: string): (() => void) | null {
+	if (runningJobs.size + reservedRuns.size >= MAX_RUNNING_IMPORTS) return null;
+	if (reservedRuns.has(account)) return null;
+	for (const run of runningJobs.values()) if (run.userId === account) return null;
+	reservedRuns.add(account);
 	let held = true;
 	return () => {
-		if (held) reservedRuns -= 1;
+		if (held) reservedRuns.delete(account);
 		held = false;
 	};
 }
@@ -1515,7 +1524,7 @@ export async function openArtefact(artefactPath: string): Promise<ArchiveSourceR
 
 export function startImportRun(database: Db, input: StartImportRunInput): void {
 	if (runningJobs.has(input.dbJobId)) return;
-	const run: { cancelled: boolean; stop?: () => void } = { cancelled: false };
+	const run: ImportRun = { userId: input.userId, cancelled: false };
 	runningJobs.set(input.dbJobId, run);
 
 	void (async () => {

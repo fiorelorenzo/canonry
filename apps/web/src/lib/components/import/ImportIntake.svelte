@@ -19,6 +19,7 @@
 	import PlaybookSelect from '#lib/components/onboarding/PlaybookSelect.svelte';
 	import { MAX_IMPORT_UPLOAD_BYTES, MAX_IMPORT_UPLOAD_MB } from '#lib/upload-limits.ts';
 	import type { ImportPreview } from '#lib/server/import-flow.ts';
+	import { refusalToKeep } from './refusal-to-keep.ts';
 
 	let {
 		locale,
@@ -59,8 +60,8 @@
 		scripted = true;
 	});
 
-	// Why the last file did not go: too large (said before it is sent), or the server's refusal
-	// of the upload itself, which answers before any action runs.
+	// Why the last request did not go: too large (said before it is sent), or a refusal that
+	// leaves what is on screen as it was.
 	let refusal = $state<string | null>(null);
 
 	const submit: SubmitFunction = ({ formData, cancel }) => {
@@ -72,10 +73,8 @@
 		if (refusal) return cancel();
 		submitting = true;
 		return async ({ result, update }) => {
-			// Kept on the form, rather than the error page.
-			if (result.type === 'error' && [408, 413, 429].includes(result.status ?? 0)) {
-				refusal = result.error.message;
-			} else {
+			refusal = refusalToKeep(result);
+			if (refusal === null) {
 				await update({ reset: false });
 				dropped = false;
 			}

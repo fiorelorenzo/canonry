@@ -1683,7 +1683,7 @@ export const en: Messages = {
 				unreadableFile: (fileName, message) => `Could not read "${fileName}": ${message}`,
 				serverBusy: 'The server is busy with other uploads. Try again in a moment.',
 				importsBusy:
-					'Two imports are running, as many as go at once. Try again when one has finished.',
+					'An import of yours is still running, or the server is running as many as it takes at once. Try again when one has finished.',
 				lostUpload: 'Lost track of the upload — try again.',
 				needsLiveModel: (playbookLabel) =>
 					`Starting a ${playbookLabel} import needs a live model, and this deployment has no AI_GATEWAY_* credentials configured. Obsidian, Kanka and generic text imports do not need one.`,

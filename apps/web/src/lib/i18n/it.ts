@@ -1743,7 +1743,7 @@ export const it: Messages = {
 				unreadableFile: (fileName, message) => `Impossibile leggere "${fileName}": ${message}`,
 				serverBusy: 'Il server è occupato con altri caricamenti. Riprova tra un momento.',
 				importsBusy:
-					'Sono in corso due importazioni, il massimo alla volta. Riprova quando una è finita.',
+					'Una tua importazione è ancora in corso, oppure il server ne sta già eseguendo il massimo. Riprova quando una è finita.',
 				lostUpload: 'Il caricamento si è perso — riprova.',
 				needsLiveModel: (playbookLabel) =>
 					`Avviare un import ${playbookLabel} richiede un modello live, e questa installazione non ha credenziali AI_GATEWAY_* configurate. Gli import da Obsidian, Kanka e testo generico non ne hanno bisogno.`,

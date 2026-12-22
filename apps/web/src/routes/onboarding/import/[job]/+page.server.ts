@@ -98,7 +98,7 @@ export const actions: Actions = {
 		const balance = await getBalance(db(), userId);
 		if (balance.totalCredits < offer.credits) return fail(400, { error: t.noCredits });
 		const playbook = await loadBuiltinPlaybook(plan.playbookId);
-		const releaseRun = reserveImportRun();
+		const releaseRun = reserveImportRun(userId);
 		if (!releaseRun) {
 			return fail(429, { error: messages(locals.locale).import.upload.errors.importsBusy });
 		}

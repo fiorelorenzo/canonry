@@ -296,7 +296,7 @@ async function admitAndStart(
 	const playbook = await loadBuiltinPlaybook(playbookId);
 	const { estimate, budgetCredits, timeoutMs } = await estimateFor(playbookId, documents.length);
 	// Before the world is made for it: a refused import leaves nothing behind.
-	const releaseRun = reserveImportRun();
+	const releaseRun = reserveImportRun(input.userId);
 	if (!releaseRun) return { ok: false, status: 429, error: t.importsBusy, preview: shown };
 	try {
 		return await runImport(await input.target());
