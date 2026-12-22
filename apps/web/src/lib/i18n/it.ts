@@ -2634,6 +2634,7 @@ export const it: Messages = {
 				turnOn: 'Accendi',
 				turnOff: 'Spegni',
 				ownerOnly: 'Solo chi possiede questo mondo può gestire gli assistenti collegati.',
+				guideLink: 'Come collegare Claude o ChatGPT',
 				addressLabel: 'Indirizzo da dare all’assistente',
 				addressHint: 'L’assistente ti rimanda qui per accedere e scegliere mondi e permessi.',
 				copy: 'Copia',
@@ -3463,6 +3464,9 @@ export const it: Messages = {
 				'Guide pratiche per portare un mondo dentro Canonry, e tutto ciò che ha bisogno di istruzioni concrete invece di materiale di riferimento tecnico.',
 			importTitle: 'Portare dentro i tuoi appunti',
 			importText: 'Cosa esportare da dove vive oggi il tuo mondo, fonte per fonte.',
+			assistantsTitle: 'Collegare un assistente',
+			assistantsText:
+				'Usa Claude o ChatGPT su un mondo che possiedi: i passi, i permessi, come fermarlo.',
 			languagesTitle: 'Lingue',
 			languagesText: 'Cosa traduce Canonry, e cosa resta nella lingua in cui l\u2019hai scritto.',
 			privacyTitle: 'Privacy',

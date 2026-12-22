@@ -2573,6 +2573,7 @@ export const en: Messages = {
 				turnOn: 'Turn on',
 				turnOff: 'Turn off',
 				ownerOnly: 'Only an owner of this world can manage connected assistants.',
+				guideLink: 'How to connect Claude or ChatGPT',
 				addressLabel: 'Address to give your assistant',
 				addressHint:
 					'The assistant sends you back here to sign in and choose worlds and permissions.',
@@ -3393,6 +3394,9 @@ export const en: Messages = {
 				'Practical guides for getting a world into Canonry and anything else that needs plain instructions rather than dense reference material.',
 			importTitle: 'Bring in your notes',
 			importText: 'What to export from where your world lives today, source by source.',
+			assistantsTitle: 'Connect an assistant',
+			assistantsText:
+				'Use Claude or ChatGPT on a world you own: the steps, the permissions, how to stop it.',
 			languagesTitle: 'Languages',
 			languagesText: 'What Canonry translates, and what stays in the language you wrote it in.',
 			privacyTitle: 'Privacy',
