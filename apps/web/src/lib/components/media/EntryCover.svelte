@@ -25,9 +25,8 @@
 	 * narrowly, for somebody who can write to the world only, and
 	 * `EntryCoverPlaceholder.svelte` is where that lives. The split is the point: this file
 	 * still takes a `src: string` and still has no "absent" branch to get wrong, the
-	 * placeholder is a separate mount behind `coverSlot`, and the players' wiki imports this
-	 * one alone. O2's reason for the refusal survives inside P6 rather than being overruled
-	 * by it: a reader who cannot write is shown no slot at all.
+	 * placeholder is a separate component, and the players' wiki imports this one alone, so a
+	 * player is shown no slot at all.
 	 *
 	 * `src` arrives already resolved, so this component knows nothing about which surface it
 	 * is on and cannot second-guess who may see the picture. Guardrail 6 lives in the two

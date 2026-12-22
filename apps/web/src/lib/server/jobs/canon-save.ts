@@ -34,8 +34,7 @@
  * written", and `docs/ux/c3-propagation-plan.html`'s own "Rejected outright" section named (in git history at c84c8f8)
  * the alternative by hand: "generate every diff first, let the GM delete what they do not
  * want after ... burns the premium model's writes on entries nobody asked to see." The
- * plan detail route (`w/[universe]/proposals/[plan]/+page.server.ts`'s `generateDiffs`
- * action) is already the one explicit, priced, human-triggered step that turns a plan's
+ * queue's draft action (`w/[universe]/proposals/+page.server.ts`, and the entry page's own) is already the one explicit, priced, human-triggered step that turns a plan's
  * checklist into diffs. This job produces exactly the readable, droppable checklist
  * SPEC.md §5.1 step 3 describes - `planPropagation` alone - and stops there, on purpose,
  * so that already-built step still means something: reusing it here instead of also
@@ -45,7 +44,7 @@
  * Recursion guard: the only callers of `scheduleCanonSaveJob` are routes that write a
  * `revision` with `author_kind: 'human'`. An accepted AI proposal writes its own revision
  * with `author_kind: 'ai_accepted'` through `acceptProposal` (`@canonry/db`) - a function
- * this file never calls, on a route (`proposals/[plan]/+page.server.ts`'s `accept` action)
+ * this file never calls, on a route (`review/[proposal]/+server.ts`)
  * that never imports this module. So an accept can never re-trigger propagation on itself.
  *
  * Issue #703 made the import accept route import this module after all, to index the entity
@@ -1207,7 +1206,7 @@ export function scheduleCanonSaveJob(input: CanonSaveJobInput): void {
  * Issue #703: the same durable row, for the index engine alone.
  *
  * Called by the two paths that create or rewrite an entity without a human-authored
- * `revision` behind it: an import proposal's accept (`import/[job]/review`) and the entries
+ * `revision` behind it: an import proposal's accept (`review/[proposal]`) and the entries
  * list's "New entry" (`entries/+page.server.ts`). Before this, neither was ever indexed -
  * the accept deliberately, because scheduling a save's job off an accepted AI write is what
  * the recursion guard forbids, and the entries-list create incidentally, because it writes no

@@ -1,11 +1,10 @@
 /**
  * `GET` serves one stored file's bytes for an `<img src>` (media_asset.path is a
  * storage-root-relative path, never a public URL - see packages/db/src/schema/media.ts's
- * own comment). Reading is free (SPEC.md §15) - no requireWriter here, a viewer may look.
+ * own comment). Reading is free (SPEC.md §15).
  *
  * `DELETE` (issue #385, decision R10): the delete the three old media surfaces never had
  * a place to put, because none of them owned "every action on the image it applies to".
- * Same `loadMediaContext`/`requireWriter` gate as every other write in this route tree.
  * Removes the row and the stored file through `mediaStorage()`, refused with a reason the
  * gallery can show while the image is still the entry's cover or is still referenced in
  * its body - a body pointing at a missing image is worse than a cover somebody has to
@@ -24,13 +23,13 @@ import { messages } from '#lib/i18n/index.ts';
 import { imageUrlsIn } from '#lib/markdown.ts';
 import { mediaStorage } from '#lib/server/media.ts';
 import type { RequestHandler } from './$types';
-import { loadMediaContext, requireWriter } from '../_context.js';
+import { loadMediaContext } from '../_context.js';
 
 export const GET: RequestHandler = async ({ params, locals }) => {
 	const context = await loadMediaContext(locals, params.universe, params.slug);
 
-	const asset = await mediaAssetById(context.conn, params.id);
-	if (!asset || asset.universeId !== context.universe.id) {
+	const asset = await mediaAssetById(context.conn, context.universe.id, params.id);
+	if (!asset) {
 		error(404, messages(locals.locale).entry.errors.noSuchImage);
 	}
 
@@ -62,7 +61,6 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 
 export const DELETE: RequestHandler = async ({ params, locals }) => {
 	const context = await loadMediaContext(locals, params.universe, params.slug);
-	requireWriter(locals, context.role);
 	const t = messages(locals.locale);
 
 	// Only this entry's own attached assets - the same ownership discipline `cover`,
@@ -70,7 +68,7 @@ export const DELETE: RequestHandler = async ({ params, locals }) => {
 	// must not be able to name a stray id belonging to someone else's entry or universe,
 	// and an unattached candidate (guardrail 1: not yet accepted) is not this route's
 	// business either - discarding one is a client-side no-op, nothing was ever attached.
-	const asset = await mediaAssetById(context.conn, params.id);
+	const asset = await mediaAssetById(context.conn, context.universe.id, params.id);
 	if (!asset || asset.entityId !== context.entity.id) {
 		error(404, t.entry.errors.noSuchImage);
 	}
@@ -84,6 +82,6 @@ export const DELETE: RequestHandler = async ({ params, locals }) => {
 	}
 
 	await mediaStorage().delete(asset.path);
-	await deleteMediaAsset(context.conn, asset.id);
+	await deleteMediaAsset(context.conn, context.universe.id, asset.id);
 	return Response.json({ id: asset.id });
 };

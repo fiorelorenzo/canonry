@@ -38,8 +38,8 @@
 	 * `<select>` inside `<noscript>` and the trigger is marked `data-js-only`, the same
 	 * split `works/[work]/+page.svelte` uses; `Select.Root` carries no `name` of its own,
 	 * so the fallback is the only value carrier in either mode. `onValueChange` calls
-	 * `flushSync` before `requestSubmit()` for the same reason `ProposalQueue.svelte`
-	 * does: `bind:value` updates `choice` immediately, but `NativeFallback`'s hidden
+	 * `flushSync` before `requestSubmit()`, because
+	 * `bind:value` updates `choice` immediately, but `NativeFallback`'s hidden
 	 * input only reflects it once Svelte's own effect queue runs, which `requestSubmit()`
 	 * does not wait for on its own - without the flush the request carries the value
 	 * from before the click. The `<noscript>` button supplies the submit that scripting
@@ -56,12 +56,10 @@
 	let {
 		language,
 		languageSource,
-		canWrite,
 		locale
 	}: {
 		language: Locale | null;
 		languageSource: LanguageSource;
-		canWrite: boolean;
 		locale: Locale;
 	} = $props();
 	let t = $derived(messages(locale));
@@ -132,12 +130,7 @@
 					formEl?.requestSubmit();
 				}}
 			>
-				<Select.Trigger
-					size="sm"
-					aria-labelledby={labelId}
-					disabled={!canWrite || submitting}
-					class="text-meta"
-				>
+				<Select.Trigger size="sm" aria-labelledby={labelId} disabled={submitting} class="text-meta">
 					{choiceLabel}
 				</Select.Trigger>
 				<Select.Content>
@@ -147,18 +140,12 @@
 				</Select.Content>
 			</Select.Root>
 		</div>
-		<NativeFallback
-			name="language"
-			value={choice}
-			{options}
-			disabled={!canWrite}
-			label={t.entry.language.label}
-		/>
+		<NativeFallback name="language" value={choice} {options} label={t.entry.language.label} />
 		<!-- The one submit trigger that is not `onValueChange` above. Parsed as inert text
 		     whenever scripting is on, so the enhanced path never shows a button the GM
 		     would have to press. -->
 		<noscript>
-			<Button type="submit" variant="secondary" size="sm" disabled={!canWrite}>
+			<Button type="submit" variant="secondary" size="sm">
 				{t.controls.apply}
 			</Button>
 		</noscript>

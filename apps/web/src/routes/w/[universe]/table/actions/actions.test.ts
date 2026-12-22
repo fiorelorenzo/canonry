@@ -5,9 +5,10 @@
  * nothing the model never read; and with generation off "NPC here" calls no model
  * (guardrail 4).
  */
-import { closeDb, createDb, eq, type Db } from '@canonry/db';
+import { closeDb, createDb, entriesRevealedInPart, eq, revealChosen, type Db } from '@canonry/db';
 import {
 	entity,
+	revealedEntry,
 	revelation,
 	sessionContext,
 	SHIPPED_ENTITY_KIND_ID,
@@ -19,7 +20,6 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { subscribeTableStream } from '#lib/server/table-stream.ts';
 import { testDatabaseUrl } from '../../../../../test-database-url.js';
-import { POST as END } from '../end/+server.js';
 import { revealedAmong } from '../_server/pin-cards.js';
 import { fireNpcHere } from '../_server/quick-actions.js';
 import { POST } from './+server.js';
@@ -113,10 +113,12 @@ describe('POST .../table/actions', () => {
 		return POST(event({ kind: 'reveal', placeEntityId, entityId }));
 	}
 
-	async function member(role: 'editor' | 'viewer') {
-		const id = `lor-1600-${role}-${randomUUID()}`;
-		await db.insert(user).values({ id, name: role, email: `${id}@example.test` });
-		await db.insert(universeMember).values({ universeId: universeIds[0]!, userId: id, role });
+	async function editor() {
+		const id = `lor-1600-editor-${randomUUID()}`;
+		await db.insert(user).values({ id, name: 'editor', email: `${id}@example.test` });
+		await db
+			.insert(universeMember)
+			.values({ universeId: universeIds[0]!, userId: id, role: 'editor' });
 		return id;
 	}
 
@@ -145,19 +147,9 @@ describe('POST .../table/actions', () => {
 		expect(await revealed()).toEqual([]);
 	});
 
-	it('lets an editor act and refuses a viewer every write', async () => {
-		const viewer = await member('viewer');
+	it('lets an editor act', async () => {
 		const action = { kind: 'reveal', placeEntityId: ids.Harbor, entityId: ids.Pell };
-		await expect(POST(event(action, viewer))).rejects.toMatchObject({ status: 403 });
-		await expect(END(event({}, viewer) as never)).rejects.toMatchObject({ status: 403 });
-		expect(await revealed()).toEqual([]);
-		const [running] = await db
-			.select({ endedAt: sessionContext.endedAt })
-			.from(sessionContext)
-			.where(eq(sessionContext.universeId, universeIds[0]!));
-		expect(running!.endedAt).toBeNull();
-
-		expect((await POST(event(action, await member('editor')))).status).toBe(200);
+		expect((await POST(event(action, await editor()))).status).toBe(200);
 		await db.delete(revelation).where(eq(revelation.universeId, universeIds[0]!));
 	});
 
@@ -210,6 +202,40 @@ describe('POST .../table/actions', () => {
 		expect(await revealedAmong(db, [ids.Pell!])).toEqual(new Set([ids.Pell]));
 		await db.update(entity).set({ visibility: 'gm_only' }).where(eq(entity.id, ids.Pell!));
 		expect(await revealedAmong(db, [ids.Pell!])).toEqual(new Set());
+	});
+
+	it('asks before a tap gives the rest of an entry the players know in part (LOR-1601)', async () => {
+		await newEntity('Nell', 'character');
+		await db.update(entity).set({ body: 'Nell rows. Nell lies.' }).where(eq(entity.id, ids.Nell!));
+		await revealChosen(db, {
+			universeId: universeIds[0]!,
+			entityId: ids.Nell!,
+			sessionEntityId: ids.Night!,
+			sentences: ['nell rows.'],
+			headings: [],
+			claimIds: []
+		});
+		const read = async () =>
+			(
+				await db
+					.select({ body: revealedEntry.body })
+					.from(revealedEntry)
+					.where(eq(revealedEntry.entityId, ids.Nell!))
+			)[0]!.body;
+
+		await expect(reveal(ids.Nell)).rejects.toMatchObject({ status: 409 });
+		expect(await entriesRevealedInPart(db, [ids.Nell!])).toEqual(new Set([ids.Nell]));
+		expect(await read()).toBe('Nell rows.');
+
+		const agreed = {
+			kind: 'reveal',
+			placeEntityId: ids.Harbor,
+			entityId: ids.Nell,
+			confirmed: true
+		};
+		expect((await POST(event(agreed))).status).toBe(200);
+		expect(await read()).toBe('Nell rows. Nell lies.');
+		expect(await entriesRevealedInPart(db, [ids.Nell!])).toEqual(new Set());
 	});
 
 	it('saves an empty NPC without calling a model when generation is off', async () => {

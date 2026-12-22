@@ -92,13 +92,13 @@ describe('/w/[universe]/review/[proposal] (#345)', () => {
 
 	async function makeProposal(
 		entityId: string,
-		overrides: { universeId?: string; patch?: unknown } = {}
+		overrides: { universeId?: string; patch?: unknown; trigger?: 'save' | 'complete' } = {}
 	): Promise<string> {
 		const [row] = await db
 			.insert(proposal)
 			.values({
 				universeId: overrides.universeId ?? universeId,
-				trigger: 'complete',
+				trigger: overrides.trigger ?? 'complete',
 				kind: 'update',
 				targetEntityId: entityId,
 				patch: overrides.patch ?? { summary: 'adds the payroll line', after: AFTER_BODY },
@@ -123,6 +123,14 @@ describe('/w/[universe]/review/[proposal] (#345)', () => {
 				body: JSON.stringify(body ?? { action: 'accept' })
 			})
 		} as Parameters<typeof POST>[0];
+	}
+
+	function readEvent(proposalId: string, accept = 'application/json') {
+		return {
+			params: { universe: universeSlug, proposal: proposalId },
+			locals,
+			request: new Request('http://localhost/review', { headers: { accept } })
+		} as Parameters<typeof GET>[0];
 	}
 
 	beforeAll(async () => {
@@ -229,10 +237,7 @@ describe('/w/[universe]/review/[proposal] (#345)', () => {
 		const target = await makeEntry();
 		const proposalId = await makeProposal(target.id);
 
-		const response = await GET({
-			params: { universe: universeSlug, proposal: proposalId },
-			locals
-		} as Parameters<typeof GET>[0]);
+		const response = await GET(readEvent(proposalId));
 		const body: unknown = await response.json();
 		expect(body).toMatchObject({
 			candidate: {
@@ -247,6 +252,16 @@ describe('/w/[universe]/review/[proposal] (#345)', () => {
 		const served = candidateSchema.parse(body);
 		expect(served.candidate.diff.rows.length).toBeGreaterThan(0);
 		expect(served.candidate.diff.regions).toBeGreaterThan(0);
+	});
+
+	it('sends a browser that opens the old page address to the queue with it open', async () => {
+		const proposalId = await makeProposal((await makeEntry()).id);
+		await expect(
+			(async () => GET(readEvent(proposalId, 'text/html,application/xhtml+xml')))()
+		).rejects.toMatchObject({
+			status: 303,
+			location: `/w/${universeSlug}/proposals?item=${proposalId}`
+		});
 	});
 
 	it('answers 404 for a proposal in another universe, whoever asks', async () => {
@@ -289,46 +304,13 @@ describe('/w/[universe]/review/[proposal] (#345)', () => {
 		expect(row?.outcome).toBe('pending');
 	});
 
-	it('refuses a viewer, who may read the entry but not decide its proposals', async () => {
-		const target = await makeEntry();
-		const proposalId = await makeProposal(target.id);
-		const [viewer] = await db
-			.insert(user)
-			.values({
-				id: unique('review-viewer'),
-				name: 'Review Viewer',
-				email: `${unique('viewer')}@canonry.invalid`
-			})
-			.returning();
-		if (!viewer) throw new Error('user insert returned no row');
-		await db.insert(universeMember).values({ universeId, userId: viewer.id, role: 'viewer' });
-
-		const viewerEvent = {
-			params: { universe: universeSlug, proposal: proposalId },
-			locals: {
-				user: { id: viewer.id, name: viewer.name, email: viewer.email },
-				locale: 'en'
-			} as App.Locals,
-			request: new Request('http://localhost/review', {
-				method: 'POST',
-				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ action: 'accept' })
-			})
-		} as Parameters<typeof POST>[0];
-
-		expect(await statusOf(POST(viewerEvent))).toBe(403);
-		const [row] = await db.select().from(proposal).where(eq(proposal.id, proposalId));
-		expect(row?.outcome).toBe('pending');
-		await db.delete(user).where(eq(user.id, viewer.id));
-	});
-
 	// The other half of the same guardrail, one layer down: what the entry page is even
 	// allowed to put in front of a GM. A propagation candidate exists before its diff does,
 	// and an Accept button over an empty diff is an accept of something nobody could read.
 	it('keeps an undrafted candidate out of the region and counts it against the plan instead', async () => {
 		const target = await makeEntry();
 		const drafted = await makeProposal(target.id);
-		const undrafted = await makeProposal(target.id, { patch: {} });
+		const undrafted = await makeProposal(target.id, { patch: {}, trigger: 'save' });
 
 		const review = await reviewableProposalsForEntity(db, universeId, target.id);
 		expect(review.reviewable.map((candidate) => candidate.id)).toEqual([drafted]);
@@ -363,14 +345,11 @@ describe('/w/[universe]/review/[proposal] (#345)', () => {
 				.returning();
 			const id = row!.id;
 			const read = async () =>
-				(
-					await (
-						await GET({
-							params: { universe: universeSlug, proposal: id },
-							locals
-						} as Parameters<typeof GET>[0])
-					).json()
-				).candidate as { origin: string; outcome: string; evidenceViews: Array<{ quote: string }> };
+				(await (await GET(readEvent(id))).json()).candidate as {
+					origin: string;
+					outcome: string;
+					evidenceViews: Array<{ quote: string }>;
+				};
 
 			expect(await read()).toMatchObject({ origin, outcome: 'pending' });
 			expect((await POST(event(id))).status).toBe(200);

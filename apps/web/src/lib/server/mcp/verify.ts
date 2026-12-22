@@ -54,9 +54,17 @@ export interface McpPrincipal {
 	clientId: string;
 	/** The scopes the token carries, whichever universes they apply to. */
 	scopes: McpScope[];
-	/** Every universe this client reaches for this user right now. Never empty. */
+	/** Every universe this client reaches for this user right now. Empty when every world it is
+	 * connected to has assistants switched off. */
 	universes: McpUniverseAccess[];
+	/** The worlds it is connected to whose switch is off: no call on them runs. */
+	switchedOff: McpUniverseAccess[];
 }
+
+/** What an assistant is told when a call names a world whose switch is off. */
+export const SWITCHED_OFF_MESSAGE =
+	'Connected assistants are switched off for that world. The game master can turn them on in ' +
+	'Canonry, in the world’s Settings, under Connected assistants.';
 
 /** The claims of a verified access token this module reads. */
 export interface McpTokenClaims {
@@ -87,11 +95,13 @@ export async function resolveMcpPrincipal(
 
 	const granted = await liveMcpGrants(db, { userId: claims.sub, clientId: claims.azp });
 	const universes: McpUniverseAccess[] = [];
-	for (const grant of granted) {
+	const switchedOff: McpUniverseAccess[] = [];
+	for (const { assistantsAllowed, ...grant } of granted) {
 		const scopes = grant.scopes.filter((scope) => tokenScopes.includes(scope));
-		if (scopes.length > 0) universes.push({ ...grant, scopes });
+		if (scopes.length === 0) continue;
+		(assistantsAllowed ? universes : switchedOff).push({ ...grant, scopes });
 	}
-	if (universes.length === 0) {
+	if (universes.length === 0 && switchedOff.length === 0) {
 		// Nothing is granted any more: the universe was deleted, changed hands, or the grants
 		// were never written. Better Auth would still wave this user and client through its
 		// authorize endpoint on the stored consent, handing back a code that resolves to nothing
@@ -109,12 +119,12 @@ export async function resolveMcpPrincipal(
 		return null;
 	}
 
-	return { user: person, clientId: claims.azp, scopes: tokenScopes, universes };
+	return { user: person, clientId: claims.azp, scopes: tokenScopes, universes, switchedOff };
 }
 
 export class McpAccessError extends Error {
 	constructor(
-		readonly code: 'universe_not_granted' | 'scope_not_granted',
+		readonly code: 'universe_not_granted' | 'scope_not_granted' | 'universe_switched_off',
 		message: string
 	) {
 		super(message);
@@ -126,14 +136,15 @@ export class McpAccessError extends Error {
  * The access a principal has to one universe, named by id or slug, for one scope; throws
  * `McpAccessError` when it has none. `universe_not_granted` is the same answer whether the
  * universe does not exist, belongs to somebody else or was never connected, so a probing
- * assistant learns nothing about worlds it was not handed.
+ * assistant learns nothing about worlds it was not handed. `universe_switched_off` is only
+ * said about a world it was handed.
  */
 export function requireUniverseScope(
 	principal: McpPrincipal,
 	universe: string,
 	scope: McpScope
 ): McpUniverseAccess {
-	const access = principal.universes.find(
+	const access = [...principal.universes, ...principal.switchedOff].find(
 		(candidate) => candidate.universeId === universe || candidate.slug === universe
 	);
 	if (!access) {
@@ -141,6 +152,9 @@ export function requireUniverseScope(
 			'universe_not_granted',
 			'That universe is not connected to this assistant.'
 		);
+	}
+	if (principal.switchedOff.includes(access)) {
+		throw new McpAccessError('universe_switched_off', SWITCHED_OFF_MESSAGE);
 	}
 	if (!access.scopes.includes(scope)) {
 		throw new McpAccessError(

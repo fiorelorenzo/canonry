@@ -18,3 +18,13 @@ export function swallowHeldDecision(
 	event.preventDefault();
 	return true;
 }
+
+/** The same for a pointer: the second press of a double click or double tap lands on the card
+ * that has just taken the first one's place, so it is stopped before it reaches a button. */
+export function swallowRepeatClick(
+	event: Pick<MouseEvent, 'detail' | 'preventDefault' | 'stopPropagation'>
+): void {
+	if (event.detail <= 1) return;
+	event.preventDefault();
+	event.stopPropagation();
+}

@@ -36,7 +36,6 @@
 		relationTypeLabel,
 		locale,
 		shipped,
-		canManage = false,
 		onRename,
 		onWiden,
 		onTranslate,
@@ -52,7 +51,6 @@
 		relationTypeLabel: Messages['relationTypeLabel'];
 		locale: Locale;
 		shipped: boolean;
-		canManage?: boolean;
 		onRename?: (row: RelationTypeCatalogueRow) => void;
 		onWiden?: (row: RelationTypeCatalogueRow) => void;
 		onTranslate?: (row: RelationTypeCatalogueRow) => void;
@@ -105,9 +103,7 @@
 					<th class="px-3 py-2 font-normal">{t.table.label}</th>
 					<th class="px-3 py-2 font-normal">{t.predicate.traitsColumn}</th>
 					<th class="px-3 py-2 text-right font-normal">{t.table.uses}</th>
-					{#if canManage}
-						<th class="px-3 py-2 font-normal"><span class="sr-only">{t.table.actions}</span></th>
-					{/if}
+					<th class="px-3 py-2 font-normal"><span class="sr-only">{t.table.actions}</span></th>
 				</tr>
 			</thead>
 			<tbody class="divide-y divide-line">
@@ -129,21 +125,19 @@
 							/>
 						</td>
 						<td class="px-3 py-2 text-right text-ink-2 tabular-nums">{row.usageCount}</td>
-						{#if canManage}
-							<td class="px-3 py-2 text-right">
-								{#if onFork}
-									<Button
-										type="button"
-										variant="link"
-										size="sm"
-										class="h-auto p-0 text-meta"
-										onclick={() => onFork?.(row)}
-									>
-										{t.fork.trigger}
-									</Button>
-								{/if}
-							</td>
-						{/if}
+						<td class="px-3 py-2 text-right">
+							{#if onFork}
+								<Button
+									type="button"
+									variant="link"
+									size="sm"
+									class="h-auto p-0 text-meta"
+									onclick={() => onFork?.(row)}
+								>
+									{t.fork.trigger}
+								</Button>
+							{/if}
+						</td>
 					</tr>
 				{/each}
 			</tbody>
@@ -159,9 +153,7 @@
 					<th class="px-3 py-2 font-normal">{t.table.label}</th>
 					<th class="px-3 py-2 font-normal">{t.predicate.traitsColumn}</th>
 					<th class="px-3 py-2 text-right font-normal">{t.table.uses}</th>
-					{#if canManage}
-						<th class="px-3 py-2 font-normal"><span class="sr-only">{t.table.actions}</span></th>
-					{/if}
+					<th class="px-3 py-2 font-normal"><span class="sr-only">{t.table.actions}</span></th>
 				</tr>
 			</thead>
 			<tbody class="divide-y divide-line">
@@ -183,48 +175,46 @@
 							/>
 						</td>
 						<td class="px-3 py-3 text-right align-top text-ink-2 tabular-nums">{row.usageCount}</td>
-						{#if canManage}
-							<td class="px-3 py-3 align-top">
-								<div class="flex flex-wrap justify-end gap-3">
-									<Button
-										type="button"
-										variant="link"
-										size="sm"
-										class="h-auto p-0 text-meta"
-										onclick={() => onRename?.(row)}
-									>
-										{t.rename.trigger}
-									</Button>
-									<Button
-										type="button"
-										variant="link"
-										size="sm"
-										class="h-auto p-0 text-meta"
-										onclick={() => onWiden?.(row)}
-									>
-										{t.widen.trigger}
-									</Button>
-									<Button
-										type="button"
-										variant="link"
-										size="sm"
-										class="h-auto p-0 text-meta"
-										onclick={() => onTranslate?.(row)}
-									>
-										{t.translate.trigger}
-									</Button>
-									<Button
-										type="button"
-										variant="link"
-										size="sm"
-										class="h-auto p-0 text-meta"
-										onclick={() => onMerge?.()}
-									>
-										{t.merge.trigger}
-									</Button>
-								</div>
-							</td>
-						{/if}
+						<td class="px-3 py-3 align-top">
+							<div class="flex flex-wrap justify-end gap-3">
+								<Button
+									type="button"
+									variant="link"
+									size="sm"
+									class="h-auto p-0 text-meta"
+									onclick={() => onRename?.(row)}
+								>
+									{t.rename.trigger}
+								</Button>
+								<Button
+									type="button"
+									variant="link"
+									size="sm"
+									class="h-auto p-0 text-meta"
+									onclick={() => onWiden?.(row)}
+								>
+									{t.widen.trigger}
+								</Button>
+								<Button
+									type="button"
+									variant="link"
+									size="sm"
+									class="h-auto p-0 text-meta"
+									onclick={() => onTranslate?.(row)}
+								>
+									{t.translate.trigger}
+								</Button>
+								<Button
+									type="button"
+									variant="link"
+									size="sm"
+									class="h-auto p-0 text-meta"
+									onclick={() => onMerge?.()}
+								>
+									{t.merge.trigger}
+								</Button>
+							</div>
+						</td>
 					</tr>
 				{/each}
 			</tbody>

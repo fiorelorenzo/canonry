@@ -3,8 +3,6 @@
 	 * LOR-1230: the whole entity kind catalogue - a universe's own kinds, then the six
 	 * Canonry ships, the shipped half structurally read-only (adding to the six is a
 	 * migration, not a setting) the way `RelationCatalogue` treats the shipped ten.
-	 * `canManage` mirrors that page's gate: a viewer sees both lists and their counts and no
-	 * action ever renders for them.
 	 *
 	 * Each row says which kind it sits under, because that is the one fact a kind has that a
 	 * relation type does not: an entry of this kind draws, filters and counts as the kind
@@ -23,12 +21,10 @@
 	let {
 		rows,
 		t,
-		canManage,
 		form
 	}: {
 		rows: KindRowView[];
 		t: Messages['universe']['kinds'];
-		canManage: boolean;
 		form?: KindCatalogueFormResult | undefined;
 	} = $props();
 
@@ -68,7 +64,7 @@
 					<th class="px-3 py-2 font-normal">{t.table.kind}</th>
 					<th class="px-3 py-2 font-normal">{t.table.under}</th>
 					<th class="px-3 py-2 text-right font-normal">{t.table.uses}</th>
-					{#if canManage && editable}
+					{#if editable}
 						<th class="px-3 py-2 font-normal"><span class="sr-only">{t.table.actions}</span></th>
 					{/if}
 				</tr>
@@ -90,7 +86,7 @@
 						<td class="px-3 py-2 text-right align-top text-ink-2 tabular-nums">
 							{row.usageCount}
 						</td>
-						{#if canManage && editable}
+						{#if editable}
 							<td class="px-3 py-2 align-top">
 								<div class="flex flex-wrap justify-end gap-3">
 									<Button
@@ -119,9 +115,7 @@
 				<h2 class="font-display text-head text-ink">{t.ownHeading}</h2>
 				<p class="mt-1 max-w-measure text-body text-ink-2">{t.ownDescription}</p>
 			</div>
-			{#if canManage}
-				<Button type="button" onclick={() => (addOpen = true)}>{t.add.trigger}</Button>
-			{/if}
+			<Button type="button" onclick={() => (addOpen = true)}>{t.add.trigger}</Button>
 		</div>
 
 		{#if own.length === 0}
@@ -140,9 +134,7 @@
 	</section>
 </div>
 
-{#if canManage}
-	<AddKindDialog bind:open={addOpen} {t} form={addForm} />
-{/if}
+<AddKindDialog bind:open={addOpen} {t} form={addForm} />
 {#if editTarget}
 	<EditKindDialog row={editTarget} {t} form={editForm} onClose={() => (editTarget = null)} />
 {/if}

@@ -88,23 +88,19 @@ function firstRenderedTag(markup: string): string | null {
  * the band. Layouts that only ever pass `{@render children()}` through unchanged
  * (`w/[universe]/+layout.svelte`, `works/[work]/+layout.svelte`, `table/+layout.svelte`)
  * are not listed - the page underneath is where the band actually renders, and that
- * page is listed instead. `settings/+layout.svelte` *is* listed: it is the one place
- * V1 hoists the band above a shared rail (see that file's own doc comment on why). */
+ * page is listed instead. Both settings layouts *are* listed: each is the one place
+ * V1 hoists the band above the shared rail (see that file's own doc comment on why). */
 const SHELL_ROUTES = [
 	'./w/[universe]/+page.svelte',
 	'./w/[universe]/entries/+page.svelte',
 	// The route keys this component by entry, so it is the file that draws the page.
 	'./w/[universe]/e/[slug]/EntryPage.svelte',
 	'./w/[universe]/proposals/+page.svelte',
-	'./w/[universe]/proposals/[plan]/+page.svelte',
-	'./w/[universe]/review/[proposal]/+page.svelte',
 	'./w/[universe]/import/+page.svelte',
-	'./w/[universe]/import/[job]/review/+page.svelte',
 	'./w/[universe]/players/+page.svelte',
 	'./w/[universe]/ask/+page.svelte',
 	'./w/[universe]/ask/[conversationId]/+page.svelte',
-	'./w/[universe]/settings/+page.svelte',
-	'./w/[universe]/relations/+page.svelte',
+	'./w/[universe]/settings/+layout.svelte',
 	'./w/[universe]/campaign/+page.svelte',
 	'./w/[universe]/works/[work]/[node]/+page.svelte',
 	'./w/[universe]/table/+page.svelte',
