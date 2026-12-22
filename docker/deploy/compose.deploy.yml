@@ -74,6 +74,8 @@ services:
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
       STAFF_EMAILS: ${STAFF_EMAILS}
+      # LOR-1317: off unless a stack's secrets file sets `1`.
+      LIVE_CHIPS: ${LIVE_CHIPS:-}
       # Issue #247's password reset and #250's account deletion both send mail, and both
       # shipped without these two ever being added here, so on every deployed stack the
       # reset endpoint answered 200 with "check your email" while the send threw

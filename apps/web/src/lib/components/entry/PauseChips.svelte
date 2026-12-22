@@ -7,6 +7,7 @@
 	 * Nothing here writes canon without its own click.
 	 */
 	import { untrack } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 	import { resolve } from '$app/paths';
 	import { refreshAll } from '$app/navigation';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
@@ -71,7 +72,7 @@
 	let busy = $state<string | null>(null);
 	let failure = $state<string | null>(null);
 	/** Names answered here, which a later pause does not offer again. */
-	const answered = new Set<string>();
+	const answered = new SvelteSet<string>();
 
 	const known = (name: string) =>
 		answered.has(name.toLowerCase()) ||
