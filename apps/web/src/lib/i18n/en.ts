@@ -33,6 +33,21 @@ export const en: Messages = {
 			slow: 'A long draft can take a minute.'
 		}
 	},
+	loremaster: {
+		idle: 'Ready.',
+		listening: 'Listening.',
+		reading: 'Reading your canon.',
+		readingSave: 'Reading what your save touches.',
+		drafting: 'Writing.',
+		waiting: (count) =>
+			count === 1
+				? '1 proposal waits for you.'
+				: `${numberFormat('en').format(count)} proposals wait for you.`,
+		done: 'Accepted.',
+		sorry: 'The request failed.',
+		asleep: 'Generation is off in this world.',
+		table: 'Writing for the table.'
+	},
 	shell: {
 		skipToContent: 'Skip to content',
 		routeLoading: 'Loading the page',

@@ -37,6 +37,21 @@ export const it: Messages = {
 			slow: 'Una stesura lunga può richiedere un minuto.'
 		}
 	},
+	loremaster: {
+		idle: 'Pronto.',
+		listening: 'Ti ascolto.',
+		reading: 'Sto leggendo il tuo canone.',
+		readingSave: 'Sto leggendo cosa tocca il tuo salvataggio.',
+		drafting: 'Sto scrivendo.',
+		waiting: (count) =>
+			count === 1
+				? '1 proposta aspetta te.'
+				: `${numberFormat('it').format(count)} proposte aspettano te.`,
+		done: 'Proposta accettata.',
+		sorry: 'La richiesta non è riuscita.',
+		asleep: 'In questo mondo la generazione è spenta.',
+		table: 'Sto scrivendo per il tavolo.'
+	},
 	shell: {
 		skipToContent: 'Vai al contenuto',
 		routeLoading: 'Carico la pagina',

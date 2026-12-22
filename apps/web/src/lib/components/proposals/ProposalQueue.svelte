@@ -1,4 +1,5 @@
 <script lang="ts" module>
+	import { noteAccept, refreshLoremaster } from '#lib/components/loremaster/signals.svelte.ts';
 	import type { DiffCandidateNotAdmittedView, DiffCandidateView } from './ProposalDiffCard.svelte';
 
 	/** The server's `DiffCandidate` carries two fields `ProposalDiffCard` itself never
@@ -292,6 +293,7 @@
 				const id = result.data.id as string;
 				const item = items.find((c) => c.id === id);
 				if (item) item.outcome = 'accepted';
+				noteAccept(universeSlug);
 				showToast(t.acceptedToast(item?.targetName ?? null), id);
 				currentId = nextPendingAfter(id);
 			} else if (result.type === 'failure') {
@@ -334,6 +336,7 @@
 				const id = result.data.id as string;
 				const item = items.find((c) => c.id === id);
 				if (item) item.outcome = 'accepted';
+				noteAccept(universeSlug);
 				showToast(t.acceptedToast(item?.targetName ?? null), id);
 				currentId = nextPendingAfter(id);
 			} else if (result.type === 'failure') {
@@ -356,6 +359,7 @@
 				const id = result.data.id as string;
 				const item = items.find((c) => c.id === id);
 				if (item) item.outcome = 'rejected';
+				void refreshLoremaster(universeSlug);
 				rejectChipsFor = id;
 				clearTimeout(toastTimer);
 				toast = null;
@@ -399,6 +403,7 @@
 				const id = result.data.id as string;
 				const item = items.find((c) => c.id === id);
 				if (item) item.outcome = 'pending';
+				void refreshLoremaster(universeSlug);
 				toast = null;
 				currentId = id;
 			} else if (result.type === 'failure') {

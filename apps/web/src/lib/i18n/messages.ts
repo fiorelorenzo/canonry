@@ -141,6 +141,27 @@ export interface Messages {
 			slow: string;
 		};
 	};
+	/** LOR-1591, decision RD5: the sentence beside the Loremaster's face, one per state. The
+	 * face never appears without one. None says anything about the canon being right
+	 * (guardrail 7). */
+	loremaster: {
+		idle: string;
+		listening: string;
+		/** Reading for an answer. */
+		reading: string;
+		/** A save's background plan is running. */
+		readingSave: string;
+		drafting: string;
+		waiting: (count: number) => string;
+		/** After an accept. */
+		done: string;
+		/** A model call failed. */
+		sorry: string;
+		/** Generation is off in this world. */
+		asleep: string;
+		/** Drafting at the table. */
+		table: string;
+	};
 	shell: {
 		/** The visually-hidden "skip to content" link every page starts with. */
 		skipToContent: string;
@@ -908,7 +929,7 @@ export interface Messages {
 			generateAction: string;
 			/** What one cover costs, stated before the click that spends it (G11). */
 			generateHint: (credits: number) => string;
-			/** The sentence beside `ModelRunning`'s spinner (#345): generation is synchronous,
+			/** The sentence beside `ModelRunning`'s face (#345): generation is synchronous,
 			 * so this wait happens inside the click that started it. */
 			generateRunning: string;
 			/** Above the candidate, saying in one line why there is still a button to press. */

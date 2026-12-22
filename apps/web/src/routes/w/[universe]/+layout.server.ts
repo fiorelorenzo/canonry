@@ -27,6 +27,7 @@ import {
 import { entity, entityKind } from '@canonry/db/schema';
 import { toKindViews } from '#lib/kinds.ts';
 import { db } from '#lib/server/db.ts';
+import { canonSaveRunning } from '#lib/server/jobs/store.ts';
 import { pendingProposalCount } from '#lib/server/proposals.ts';
 import { universeSetupItems } from '#lib/server/universe-setup.ts';
 import type { UniverseSummary } from '#lib/components/shell/types.ts';
@@ -66,7 +67,7 @@ export const load: LayoutServerLoad = async ({ params, locals }) => {
 	const current = universes.find((universe) => universe.id === currentRow.id);
 	if (!current) error(404, `no universe called "${params.universe}"`);
 
-	const [recent, proposalsPending, kindRows] = await Promise.all([
+	const [recent, proposalsPending, kindRows, savePlanRunning] = await Promise.all([
 		database
 			.select({ id: entity.id, name: entity.name, slug: entity.slug, type: entityKind.key })
 			.from(entity)
@@ -75,7 +76,8 @@ export const load: LayoutServerLoad = async ({ params, locals }) => {
 			.orderBy(desc(entity.updatedAt))
 			.limit(SIDEBAR_RECENT_LIMIT),
 		pendingProposalCount(database, currentRow.id),
-		listEntityKindsForUniverse(database, currentRow.id)
+		listEntityKindsForUniverse(database, currentRow.id),
+		canonSaveRunning(database, currentRow.id)
 	]);
 
 	return {
@@ -84,6 +86,8 @@ export const load: LayoutServerLoad = async ({ params, locals }) => {
 		universes,
 		recent,
 		navCounts: { entries: current.entityCount, proposals: proposalsPending },
+		// LOR-1591: what the Loremaster's face reads on every page of the universe.
+		loremaster: { aiEnabled: currentRow.aiEnabled, savePlanRunning },
 		// LOR-1230: the universe's entity kinds, shipped and its own. The root layout turns
 		// these into the catalogue every component reads (`#lib/kinds-context.ts`).
 		kinds: toKindViews(kindRows),
