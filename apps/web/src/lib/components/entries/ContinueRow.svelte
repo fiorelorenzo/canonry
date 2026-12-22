@@ -76,7 +76,7 @@
 				</div>
 				<div class="flex min-w-0 flex-col gap-1.5 border-t border-line p-3">
 					<span class="truncate font-serif text-title font-semibold text-ink">{entry.name}</span>
-					<Badge variant="secondary" class="self-start font-mono uppercase">
+					<Badge class="self-start">
 						{kinds().label(entry.type, t.filters.typeLabel)}
 					</Badge>
 					<p class="line-clamp-2 min-h-9 text-meta text-muted">{entry.excerpt}</p>

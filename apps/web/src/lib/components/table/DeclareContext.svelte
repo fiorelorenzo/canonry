@@ -140,8 +140,8 @@
 		<Button type="button" variant="secondary" onclick={onCancel}>
 			{t.cancel}
 		</Button>
-		<Button type="submit" disabled={!selectedPlaceId || pending}>
-			{pending ? t.declaring : t.declare}
+		<Button type="submit" disabled={!selectedPlaceId} busy={pending} busyLabel={t.declaring}>
+			{t.declare}
 		</Button>
 	</div>
 </form>

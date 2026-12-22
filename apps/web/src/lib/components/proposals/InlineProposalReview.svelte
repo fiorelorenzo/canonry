@@ -28,6 +28,7 @@
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { KeyHint, type KeyHintPair } from '#lib/components/ui/key-hint/index.ts';
 	import ProposalDiffCard, { type DiffCandidateView } from './ProposalDiffCard.svelte';
+	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import RejectChips from './RejectChips.svelte';
 	import { decideProposal, InlineReviewError } from '#lib/proposals/inline.ts';
 
@@ -227,6 +228,7 @@
 			candidate={current}
 			{universeSlug}
 			showRejectChips={false}
+			keys={{ accept: 'A', reject: 'R' }}
 			{locale}
 			{headingLevel}
 			onAccept={() => void decide('accept')}
@@ -247,8 +249,6 @@
 	{/if}
 
 	{#if failure}
-		<p class="mt-2 mb-0 rounded-md bg-danger-bg px-2 py-1 text-meta text-danger">
-			{t.inline.failed(failure)}
-		</p>
+		<Notice tone="danger" class="mt-2">{t.inline.failed(failure)}</Notice>
 	{/if}
 </section>

@@ -7,6 +7,7 @@
 	 * independent of this tab (issue #26), so a dropped connection just re-reads whatever
 	 * import_job and proposal already hold on the next tick.
 	 */
+	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { messages } from '#lib/i18n/index.ts';
@@ -127,7 +128,7 @@
 >
 	<div class="flex flex-col gap-6 px-8 py-16">
 		{#if form && 'error' in form && form.error}
-			<p class="rounded-md bg-danger-bg px-3 py-2 text-body text-danger">{form.error}</p>
+			<Notice tone="danger">{form.error}</Notice>
 		{/if}
 
 		{#if acceptedProposal && elapsedToAcceptSeconds !== null}

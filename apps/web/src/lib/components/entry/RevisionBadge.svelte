@@ -13,7 +13,7 @@
 </script>
 
 {#if kind === 'human'}
-	<Badge variant="secondary" class="font-mono">{t.entry.history.revisionHuman}</Badge>
+	<Badge>{t.entry.history.revisionHuman}</Badge>
 {:else}
-	<Badge variant="ok" class="font-mono">{t.entry.history.revisionAiAccepted}</Badge>
+	<Badge variant="ok">{t.entry.history.revisionAiAccepted}</Badge>
 {/if}

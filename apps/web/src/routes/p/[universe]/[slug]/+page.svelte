@@ -69,7 +69,7 @@
 	{/if}
 
 	<p class="mb-6 flex flex-wrap items-center gap-2 text-body text-muted">
-		<Badge variant="secondary" class="font-mono">{data.kind.typeLabel}</Badge>
+		<Badge>{data.kind.typeLabel}</Badge>
 		{#if data.entity.status === 'full'}
 			<span>
 				{t.players.revealed}{data.entity.revealedInSession

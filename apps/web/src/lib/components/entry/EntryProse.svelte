@@ -58,10 +58,6 @@
 </div>
 
 <style>
-	.entry-prose :global(.mention-unresolved) {
-		color: var(--color-danger);
-		border-bottom: 1px dashed var(--color-line-2);
-	}
 	/* A fact span is evidence, "the sentence in question": the markup carries
 	   `highlight-selected`, and only the browser's own mark colours are reset here. */
 	.entry-prose :global(mark.factspan) {

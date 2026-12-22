@@ -62,7 +62,7 @@
 				>
 					<div class="flex items-center gap-2">
 						<span class="font-semibold text-ink">{universe.name}</span>
-						<Badge variant="secondary" class="uppercase">{universe.kind}</Badge>
+						<Badge>{universe.kind}</Badge>
 					</div>
 					<p class="mt-1 text-body text-ink-2">
 						{#if universe.baseUniverseName}

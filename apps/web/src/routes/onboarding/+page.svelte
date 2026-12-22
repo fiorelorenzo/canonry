@@ -9,6 +9,7 @@
 	 * this is the shell's first screen, not a settings-adjacent form - no chrome of its
 	 * own, Shell's root layout frames it.
 	 */
+	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import { enhance } from '$app/forms';
 	import { messages } from '#lib/i18n/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -38,7 +39,7 @@
 <Page width="working" title={t.heading} description={t.description}>
 	<div class="flex flex-col gap-6">
 		{#if form?.error}
-			<p class="rounded-md bg-danger-bg px-3 py-2 text-body text-danger">{form.error}</p>
+			<Notice tone="danger">{form.error}</Notice>
 		{/if}
 
 		<form
@@ -83,9 +84,11 @@
 						type="submit"
 						formaction="?/import"
 						class="mt-1 self-start"
-						disabled={submittingKind !== null}
+						disabled={submittingKind !== null && submittingKind !== 'import'}
+						busy={submittingKind === 'import'}
+						busyLabel={t.creating}
 					>
-						{submittingKind === 'import' ? t.creating : t.importCard.cta}
+						{t.importCard.cta}
 					</Button>
 				</li>
 
@@ -97,9 +100,11 @@
 						formaction="?/empty"
 						variant="secondary"
 						class="mt-1 self-start"
-						disabled={submittingKind !== null}
+						disabled={submittingKind !== null && submittingKind !== 'empty'}
+						busy={submittingKind === 'empty'}
+						busyLabel={t.creating}
 					>
-						{submittingKind === 'empty' ? t.creating : t.emptyCard.cta}
+						{t.emptyCard.cta}
 					</Button>
 				</li>
 
@@ -114,11 +119,11 @@
 							formaction="?/preindexed"
 							variant="secondary"
 							class="mt-1 self-start"
-							disabled={submittingKind !== null}
+							disabled={submittingKind !== null && submittingKind !== 'preindexed'}
+							busy={submittingKind === 'preindexed'}
+							busyLabel={t.creating}
 						>
-							{submittingKind === 'preindexed'
-								? t.creating
-								: t.preindexedCard.cta(data.preIndexedBase.name)}
+							{t.preindexedCard.cta(data.preIndexedBase.name)}
 						</Button>
 					{:else}
 						<h2 class="text-title font-semibold text-ink">
