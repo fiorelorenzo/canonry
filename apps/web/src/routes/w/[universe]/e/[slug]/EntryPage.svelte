@@ -614,13 +614,11 @@
 						locale={data.locale}
 						sessions={data.sessions}
 					/>
-					{#if data.canWrite}
-						<p class="border-t border-line pt-4 text-meta">
-							<InlineLink href={resolve(`w/${data.universe.slug}/e/${data.entity.slug}/delete`)}>
-								{t.entry.deletion.link}
-							</InlineLink>
-						</p>
-					{/if}
+					<p class="border-t border-line pt-4 text-meta">
+						<InlineLink href={resolve(`w/${data.universe.slug}/e/${data.entity.slug}/delete`)}>
+							{t.entry.deletion.link}
+						</InlineLink>
+					</p>
 				{/if}
 			</div>
 		</div>
