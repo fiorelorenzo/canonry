@@ -1,6 +1,6 @@
 // LOR-1601, SPEC.md §10: what a GM can reveal of one entry, sentence by sentence, link by link and
 // fact by fact, what they chose, and how much of each revealed entry is left to tell.
-import { revealParts, type RevealHeading, type RevealSentence } from '@canonry/lang';
+import { keptSentences, revealParts, type RevealHeading, type RevealSentence } from '@canonry/lang';
 import { and, asc, eq, inArray, isNotNull, ne, not, or, sql } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import { claim } from '../schema/claim.js';
@@ -194,16 +194,16 @@ export async function revealOffer(
 	const session = sessions.find((s) => s.ordinal === running) ?? sessions.at(-1);
 
 	const copy = await readCopy(db, entityId);
-	const read = new Set(copy ? readableKeys(copy.body) : []);
+	const read = copy ? keptSentences(row.body, new Set(), copy.body) : new Set<number>();
 	const first = copy ? await firstReveal(db, entityId) : undefined;
 	const sessionNames = new Map(sessions.map((s) => [s.id, s.name]));
 	const since = (key: string): string | null => {
 		const id = copy?.told?.[key];
 		return (id ? sessionNames.get(id) : first?.sessionName) ?? null;
 	};
-	const parts: RevealOfferPart[] = revealParts(row.body).map((part) => {
+	const parts: RevealOfferPart[] = revealParts(row.body).map((part, at) => {
 		if (part.kind === 'heading') return part;
-		const known = part.fence === null && read.has(part.key);
+		const known = read.has(at);
 		return { ...part, known, since: known ? since(part.key) : null };
 	});
 
@@ -284,11 +284,12 @@ export async function revealChosen(db: Db, input: RevealChosenInput): Promise<Re
 		if (!offer) return 'changed';
 		if (sessionEntityId && !offer.sessions.some((s) => s.id === sessionEntityId)) return 'changed';
 
-		const sentences = new Map(
-			offer.parts.flatMap((part) =>
-				part.kind === 'sentence' && part.fence === null ? [[part.key, part.known] as const] : []
-			)
-		);
+		// A sentence written twice is known only when players have every copy of it.
+		const sentences = new Map<string, boolean>();
+		for (const part of offer.parts) {
+			if (part.kind !== 'sentence' || part.fence !== null) continue;
+			sentences.set(part.key, part.known && (sentences.get(part.key) ?? true));
+		}
 		const claims = new Map(offer.claims.map((c) => [c.claimId, c.known]));
 		if (
 			input.sentences.some((key) => !sentences.has(key)) ||
@@ -308,23 +309,21 @@ export async function revealChosen(db: Db, input: RevealChosenInput): Promise<Re
 		if (chosen.size > 0) {
 			const live = (await currentEntryVersions(tx, [entityId])).get(entityId)!;
 			const copy = await readCopy(tx, entityId);
-			const keys = readableKeys(live.body);
-			const keep = new Set([...chosen, ...(copy ? readableKeys(copy.body) : [])]);
-			const whole = keys.every((key) => keep.has(key));
+			const part = partOf(live, chosen, copy?.body ?? '');
+			const held = readableKeys(part.body);
+			const whole = held.length === readableKeys(live.body).length;
 			const first = copy?.told === null ? await firstReveal(tx, entityId) : undefined;
 			const told = whole
 				? null
 				: Object.fromEntries(
-						keys
-							.filter((key) => keep.has(key))
-							.map((key) => [
-								key,
-								chosen.has(key)
-									? sessionEntityId
-									: (copy?.told?.[key] ?? first?.sessionEntityId ?? null)
-							])
+						held.map((key) => [
+							key,
+							chosen.has(key)
+								? sessionEntityId
+								: (copy?.told?.[key] ?? first?.sessionEntityId ?? null)
+						])
 					);
-			await replaceCopy(tx, { ...(whole ? live : partOf(live, keep)), told });
+			await replaceCopy(tx, { ...(whole ? live : part), told });
 			if (sessionEntityId) await ensureSessionVersion(tx, sessionEntityId);
 			await revealLiveRow(tx, toRow('entity', { ...target, entityId }), [
 				revelation.entityId,
@@ -386,12 +385,11 @@ export async function knownEntries(db: Db, universeId: string): Promise<KnownEnt
 	const untold = tellable.filter((c) => !told.has(c.claimId));
 
 	return rows.map(({ body, read, told: partial, ...row }) => {
-		const known = new Set(readableKeys(read));
 		return {
 			...row,
 			partial: partial !== null,
 			left: {
-				sentences: readableKeys(body).filter((key) => !known.has(key)).length,
+				sentences: readableKeys(body).length - keptSentences(body, new Set(), read).size,
 				relations: untold.filter(
 					(c) =>
 						c.objectEntityId !== null &&
@@ -402,4 +400,25 @@ export async function knownEntries(db: Db, universeId: string): Promise<KnownEnt
 			}
 		};
 	});
+}
+
+/** Which of these entries players know only in part, so a reveal of the whole would give more. */
+export async function entriesRevealedInPart(
+	db: Pick<Db, 'select'>,
+	entityIds: readonly string[]
+): Promise<Set<string>> {
+	if (entityIds.length === 0) return new Set();
+	const rows = await db
+		.select({ id: entity.id })
+		.from(revealedEntry)
+		.innerJoin(entity, eq(entity.id, revealedEntry.entityId))
+		.where(
+			and(
+				inArray(entity.id, [...entityIds]),
+				isNotNull(revealedEntry.told),
+				publiclyVisible(entity.visibility),
+				entityRevealedExists(sql`"entity"."id"`)
+			)
+		);
+	return new Set(rows.map((row) => row.id));
 }

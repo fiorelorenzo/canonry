@@ -55,14 +55,9 @@
 	function lines(reading: PlayersReading): string[] {
 		return [
 			...sentenceSpans(reading.text).map((span) => stripMentionSyntax(sentenceKey(span.text))),
-			...reading.facts.map((fact) => {
-				const value = stripMentionSyntax(fact.value);
-				const said =
-					fact.sentence === null
-						? value
-						: o.fact(value, stripMentionSyntax(sentenceKey(fact.sentence)));
-				return held(said, fact.validFrom, fact.validTo);
-			}),
+			...reading.facts.map((fact) =>
+				held(stripMentionSyntax(fact.value), fact.validFrom, fact.validTo)
+			),
 			...reading.relations.map((relation) =>
 				held(
 					`${relationWord(t.relationTypeLabel, relation)} ${relation.otherName}`,

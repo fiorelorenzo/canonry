@@ -122,17 +122,57 @@ export function revealParts(body: string): (RevealHeading | RevealSentence)[] {
 	});
 }
 
-/** `body` with only the sentences `keys` names outside its fences. The fenced blocks stay, as they
- * stay in a whole copy: players are never shown them, and they are how a later withdrawal knows
- * what was already hidden. */
-export function composeRevealed(body: string, keys: ReadonlySet<string>): string {
+/** The sentences outside every fence, each with where it is in `revealParts(body)` and the
+ * heading it stands under. */
+function underHeadings(body: string): { at: number; key: string; heading: string | null }[] {
+	let heading: string | null = null;
+	return revealParts(body).flatMap((part, at) => {
+		if (part.kind === 'heading') heading = part.text;
+		return part.kind === 'sentence' && part.fence === null ? [{ at, key: part.key, heading }] : [];
+	});
+}
+
+/** Which of `revealParts(body)` a copy holds: every sentence outside a fence whose key `chosen`
+ * names, and each sentence the copy `read` holds, as many times as it holds it, under the same
+ * heading when it can. A sentence written again elsewhere was never chosen there. */
+export function keptSentences(
+	body: string,
+	chosen: ReadonlySet<string>,
+	read = ''
+): ReadonlySet<number> {
+	const live = underHeadings(body);
+	const kept = new Set(live.filter((s) => chosen.has(s.key)).map((s) => s.at));
+	let unmatched = underHeadings(read);
+	for (const sameHeading of [true, false]) {
+		unmatched = unmatched.filter((told) => {
+			const found = live.find(
+				(s) => !kept.has(s.at) && s.key === told.key && (!sameHeading || s.heading === told.heading)
+			);
+			if (found) kept.add(found.at);
+			return !found;
+		});
+	}
+	return kept;
+}
+
+/** `body` with only the sentences `keptSentences` names outside its fences. The fenced blocks
+ * stay, as they stay in a whole copy: players are never shown them, and they are how a later
+ * withdrawal knows what was already hidden. */
+export function composeRevealed(body: string, chosen: ReadonlySet<string>, read = ''): string {
+	const keep = keptSentences(body, chosen, read);
 	const blocks = blocksOf(body);
+	/** Where the next part stands in `revealParts(body)`. */
+	let at = 0;
 	const kept = blocks.map((block) => {
-		if (block.kind === 'fence') return `:::${block.fence}\n${block.text}\n:::`;
+		if (block.kind === 'heading') at++;
 		if (block.kind === 'heading' || block.kind === 'rule') return null;
-		const chosen = sentencesOf(block).filter((text) => keys.has(keyOf(text)));
-		if (chosen.length === 0) return null;
-		return block.kind === 'whole' ? chosen[0]! : block.prefix + chosen.join(' ');
+		const sentences = sentencesOf(block);
+		const first = at;
+		at += sentences.length;
+		if (block.kind === 'fence') return `:::${block.fence}\n${block.text}\n:::`;
+		const held = sentences.filter((_, i) => keep.has(first + i));
+		if (held.length === 0) return null;
+		return block.kind === 'whole' ? held[0]! : block.prefix + held.join(' ');
 	});
 
 	/** Whether a chosen sentence stands under the heading at `at`, before a heading as high. */

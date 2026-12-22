@@ -99,6 +99,21 @@ describe('a copy of some sentences (LOR-1601)', () => {
 		).toEqual([...chosen]);
 	});
 
+	it('keeps a sentence as many times as the copy read holds it, under the same heading first', () => {
+		const copy = composeRevealed(
+			'## Rumours\n\nHe was at the docks.\n\nHe sails.',
+			new Set(['he was at the docks.'])
+		);
+		const later =
+			'## Ola killed the king\n\nHe was at the docks.\n\n## Rumours\n\nHe was at the docks.';
+
+		expect(composeRevealed(later, new Set(), copy)).toBe('## Rumours\n\nHe was at the docks.');
+		// Moved, the one sentence goes with its new heading: that is an edit the GM sees.
+		expect(composeRevealed('## Docks\n\nHe was at the docks.', new Set(), copy)).toBe(
+			'## Docks\n\nHe was at the docks.'
+		);
+	});
+
 	it('takes a table or a code block whole', () => {
 		const body = 'Intro.\n\n| a | b |\n| - | - |\n| 1. One | 2 |\n\n```\nx. Y.\n```';
 		expect(sentences(body).map((sentence) => sentence.text)).toEqual([

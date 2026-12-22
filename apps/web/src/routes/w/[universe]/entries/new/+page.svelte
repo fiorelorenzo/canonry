@@ -244,12 +244,7 @@
 		<Notice tone="warn" class="mt-4" role="status">
 			<p class="font-semibold">{t.exists(existing.name)}</p>
 			<p class="text-meta">{t.existsHint}</p>
-			<Button
-				size="sm"
-				variant="secondary"
-				class="mt-2"
-				href={offeredHref}
-			>
+			<Button size="sm" variant="secondary" class="mt-2" href={offeredHref}>
 				{t.openExisting(existing.name)}
 			</Button>
 		</Notice>
