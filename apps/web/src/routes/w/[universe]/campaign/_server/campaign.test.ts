@@ -22,7 +22,8 @@ import {
 	SHIPPED_ENTITY_KIND_ID,
 	universe,
 	user,
-	workNode
+	workNode,
+	revision
 } from '@canonry/db/schema';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -207,5 +208,67 @@ describe('the campaign', () => {
 
 		await db.update(entity).set({ visibility: 'gm_only' }).where(eq(entity.id, ids.Sennah!));
 		expect(await revealed()).toEqual([]);
+	});
+
+	it('gives each change the sentence it was read from, and none to one written by hand (LOR-1274)', async () => {
+		const sentence = 'Nell rows for the [[Guild]].';
+		const [nell] = await db
+			.insert(entity)
+			.values({
+				universeId,
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
+				name: 'Nell',
+				slug: randomUUID(),
+				body: `${sentence} She is young.`
+			})
+			.returning();
+		const [written] = await db
+			.insert(revision)
+			.values({
+				universeId,
+				entityId: nell!.id,
+				authorKind: 'human',
+				authorUserId: ownerId,
+				name: 'Nell',
+				aliases: [],
+				body: nell!.body
+			})
+			.returning();
+		const [memberOf] = await db
+			.select()
+			.from(relationType)
+			.where(eq(relationType.key, 'member_of'));
+		const [read] = await db
+			.insert(claim)
+			.values({
+				universeId,
+				subjectEntityId: nell!.id,
+				predicateId: memberOf!.id,
+				objectEntityId: ids.Guild!,
+				sourceKind: 'reading',
+				sourceRevisionId: written!.id,
+				spanStart: 0,
+				spanEnd: sentence.length,
+				authorKind: 'ai_accepted',
+				validFrom: 3
+			})
+			.returning();
+		await revealClaimLive(db, {
+			universeId,
+			claimId: read!.id,
+			sessionEntityId: ids.Three!,
+			confirmedBy: ownerId
+		});
+
+		const target = await tableTarget(db, universeId);
+		const diaries = await sessionDiaries(db, universeId, target.sessions, 'en');
+
+		const quoted = {
+			text: 'Nell rows for the Guild.',
+			entry: expect.objectContaining({ name: 'Nell', slug: nell!.slug })
+		};
+		expect(diaries.get(ids.Three!)!.began.map((line) => line.quote)).toEqual([quoted]);
+		expect(diaries.get(ids.Three!)!.revealed.map((line) => line.quote)).toEqual([quoted]);
+		expect(diaries.get(ids.One!)!.ended.map((line) => line.quote)).toEqual([null]);
 	});
 });

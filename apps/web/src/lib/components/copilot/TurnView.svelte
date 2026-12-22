@@ -23,7 +23,6 @@
 		compact,
 		aiEnabled,
 		periodEnd,
-		canDecide,
 		latest,
 		busy,
 		onRetry,
@@ -37,8 +36,6 @@
 		compact: boolean;
 		aiEnabled: boolean;
 		periodEnd: Date | null;
-		/** False for a viewer, who reads a proposal and decides nothing. */
-		canDecide: boolean;
 		/** The conversation's last turn, the only one that can be gone on from. */
 		latest: boolean;
 		/** A turn is in flight, so nothing else can be asked. */
@@ -149,7 +146,6 @@
 			failures={turn.proposalFailures}
 			{universeSlug}
 			{locale}
-			{canDecide}
 		/>
 	{/if}
 

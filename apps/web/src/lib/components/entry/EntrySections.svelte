@@ -35,9 +35,7 @@
 	 * copy of the data; `open` is bindable so that badge can open this section from the
 	 * title row.
 	 *
-	 * Round fourteen S5 (#410): the entry's cover sits at the top. `cover` and `coverUrl`
-	 * carry the page's own `coverSlot()`/`resolve()` answers rather than being re-derived
-	 * here, so the gate (`canWrite`) still lives in exactly one place.
+	 * Round fourteen S5 (#410): the entry's cover sits at the top, or the slot for one.
 	 *
 	 * LOR-1594: this is the lower part of the entry's pane, mounted once: beside the text from
 	 * `lg` up and under it on a narrower screen, where the cover is the band above the title instead. It
@@ -48,11 +46,10 @@
 	import { refreshAll } from '$app/navigation';
 	import { dateFormat, messages, type Locale } from '#lib/i18n/index.ts';
 	import type { RelationView } from '@canonry/db';
-	import type { EntityVisibility, ShippedEntityKind } from '@canonry/db/schema';
+	import type { AuthorKind, EntityVisibility, ShippedEntityKind } from '@canonry/db/schema';
 	import RelationsPanel from './RelationsPanel.svelte';
 	import FactsPanel, { type FactRow } from './FactsPanel.svelte';
 	import EntryMediaPanel from '../media/EntryMediaPanel.svelte';
-	import HistoryPanel, { type RevisionRow } from './HistoryPanel.svelte';
 	import AuditFlagsPanel from '../audit/AuditFlagsPanel.svelte';
 	import type { FlagView } from '../audit/flag-view.js';
 	import EntryCover from '../media/EntryCover.svelte';
@@ -64,6 +61,7 @@
 	import type { EntityAlias } from '@canonry/lang';
 	import EyeIcon from '@lucide/svelte/icons/eye';
 	import { Button } from '#lib/components/ui/button/index.ts';
+	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 	import ImageUpIcon from '@lucide/svelte/icons/image-up';
@@ -87,7 +85,6 @@
 		 * which threads it to `MediaGallery.svelte` - the actual generate-control gating
 		 * lives there. */
 		hasImageStyle: boolean;
-		canWrite: boolean;
 		assets: MediaAssetView[];
 		coverAssetId: string | null;
 		styleModifier: string | null;
@@ -104,7 +101,6 @@
 	let {
 		universeSlug,
 		aliases,
-		canWrite,
 		onPlayersView,
 		relations,
 		facts,
@@ -112,35 +108,32 @@
 		activeFactId,
 		onFactToggle,
 		media,
-		cover,
 		coverUrl,
 		audit,
 		revealedIn,
 		entityId,
 		visibility,
-		canChangeVisibility = false,
 		locale,
 		sessions = [],
 		open = $bindable({ ...DEFAULT_SECTIONS_OPEN })
 
-		/** Round fourteen S5 (#410): `coverSlot()`'s own answer, resolved once by the
-		 * caller so this component's `canWrite` gate cannot drift from `media`'s. */
 		/** Issue #530 (round eighteen, GM half): the entry page's own `revealedIn` -
 		 * `latestEntityRevelation`'s answer, passed straight through. `null` for an
 		 * entity nothing has confirmed an 'entity' revelation for yet. */
 	}: {
 		universeSlug: string;
 		aliases: EntityAlias[];
-		/** Whether this reader may change the entry (not a viewer). */
-		canWrite: boolean;
 		onPlayersView: () => void;
 		relations: RelationView[];
 		facts: FactRow[];
-		history: RevisionRow[];
+		/** How many versions the entry has and the last of them; the history view has the rest. */
+		history: {
+			count: number;
+			last: { at: Date; authorKind: AuthorKind; authorName: string | null } | undefined;
+		};
 		activeFactId: string | null;
 		onFactToggle: (fact: FactRow) => void;
 		media: MediaSectionData;
-		cover: 'band' | 'placeholder' | 'none';
 		coverUrl: string | null;
 		audit: FlagView[];
 		revealedIn: {
@@ -151,7 +144,6 @@
 		} | null;
 		entityId: string;
 		visibility: EntityVisibility;
-		canChangeVisibility?: boolean;
 		locale: Locale;
 		/** LOR-1234: the universe's sessions, which the relations panel's interval form offers. */
 		sessions?: { ordinal: number; name: string }[];
@@ -159,8 +151,7 @@
 	} = $props();
 	let t = $derived(messages(locale));
 
-	// Issue #530: the same string/date split `HistoryPanel.svelte` already uses for a
-	// revision's own timestamp - `confirmedAt` crosses the server/client boundary as a
+	// Issue #530: `confirmedAt` crosses the server/client boundary as a
 	// `Date` (SvelteKit's devalue), but this component takes `string | Date` so a caller
 	// serializing through a plain fetch stays valid too.
 	function asDate(value: string | Date): Date {
@@ -184,7 +175,7 @@
 		},
 		{ id: 'facts', label: t.entry.sections.facts, count: facts.length },
 		{ id: 'images', label: t.entry.sections.images, count: media.assets.length },
-		{ id: 'history', label: t.entry.sections.history, count: history.length },
+		{ id: 'history', label: t.entry.sections.history, count: history.count },
 		{ id: 'audit', label: t.entry.sections.audit, count: audit.length }
 	]);
 
@@ -251,10 +242,8 @@
 		opens (full mode, "use as cover" one action among its five); Remove posts the exact
 		body that gallery's own "Remove as cover" button already sends, directly, since
 		there is nothing to pick for an unset. Neither is a new write path (see
-		`removeCover` above). Gated on `media.canWrite`: `coverSlot` returns `'band'` for a
-		reader too - seeing a published cover is not gated, only changing it is, so this
-		overlay is the one thing here that has to ask again rather than inherit the branch. -->
-	{#if cover === 'band' && coverUrl}
+		`removeCover` above). -->
+	{#if coverUrl}
 		<div class="border-b border-line p-4 max-lg:hidden">
 			<div class="cover-actions relative">
 				<EntryCover
@@ -263,47 +252,45 @@
 					entityType={media.entityType}
 					variant="aside"
 				/>
-				{#if media.canWrite}
-					<Tooltip.Provider delayDuration={400}>
-						<div class="cover-actions-overlay absolute top-2 right-2 flex gap-1 transition-opacity">
-							<Tooltip.Root>
-								<Tooltip.Trigger onclick={() => (coverGalleryOpen = true)}>
-									{#snippet child({ props })}
-										<Button
-											{...props}
-											type="button"
-											variant="secondary"
-											size="icon"
-											class="size-8 bg-panel"
-											aria-label={t.entry.media.cover.replaceLabel}
-										>
-											<ImageUpIcon aria-hidden="true" />
-										</Button>
-									{/snippet}
-								</Tooltip.Trigger>
-								<Tooltip.Content>{t.entry.media.cover.replaceLabel}</Tooltip.Content>
-							</Tooltip.Root>
-							<Tooltip.Root>
-								<Tooltip.Trigger onclick={() => void removeCover()}>
-									{#snippet child({ props })}
-										<Button
-											{...props}
-											type="button"
-											variant="secondary"
-											size="icon"
-											class="size-8 bg-panel"
-											disabled={removingCover}
-											aria-label={t.entry.media.cover.removeLabel}
-										>
-											<ImageOffIcon aria-hidden="true" />
-										</Button>
-									{/snippet}
-								</Tooltip.Trigger>
-								<Tooltip.Content>{t.entry.media.cover.removeLabel}</Tooltip.Content>
-							</Tooltip.Root>
-						</div>
-					</Tooltip.Provider>
-				{/if}
+				<Tooltip.Provider delayDuration={400}>
+					<div class="cover-actions-overlay absolute top-2 right-2 flex gap-1 transition-opacity">
+						<Tooltip.Root>
+							<Tooltip.Trigger onclick={() => (coverGalleryOpen = true)}>
+								{#snippet child({ props })}
+									<Button
+										{...props}
+										type="button"
+										variant="secondary"
+										size="icon"
+										class="size-8 bg-panel"
+										aria-label={t.entry.media.cover.replaceLabel}
+									>
+										<ImageUpIcon aria-hidden="true" />
+									</Button>
+								{/snippet}
+							</Tooltip.Trigger>
+							<Tooltip.Content>{t.entry.media.cover.replaceLabel}</Tooltip.Content>
+						</Tooltip.Root>
+						<Tooltip.Root>
+							<Tooltip.Trigger onclick={() => void removeCover()}>
+								{#snippet child({ props })}
+									<Button
+										{...props}
+										type="button"
+										variant="secondary"
+										size="icon"
+										class="size-8 bg-panel"
+										disabled={removingCover}
+										aria-label={t.entry.media.cover.removeLabel}
+									>
+										<ImageOffIcon aria-hidden="true" />
+									</Button>
+								{/snippet}
+							</Tooltip.Trigger>
+							<Tooltip.Content>{t.entry.media.cover.removeLabel}</Tooltip.Content>
+						</Tooltip.Root>
+					</div>
+				</Tooltip.Provider>
 			</div>
 			{#if coverError}
 				<p class="mt-2 text-meta text-danger">{coverError}</p>
@@ -311,7 +298,7 @@
 		</div>
 
 		<MediaGallery bind:open={coverGalleryOpen} data={coverGalleryData} {locale} />
-	{:else if cover === 'placeholder'}
+	{:else}
 		<div class="border-b border-line p-4 max-lg:hidden">
 			<EntryCoverPlaceholder {universeSlug} {...media} {locale} variant="aside" />
 		</div>
@@ -319,7 +306,7 @@
 
 	<div class="border-b border-line p-4">
 		<h2 class="mb-1 text-meta font-semibold text-ink">{t.entry.page.otherNames}</h2>
-		<AliasEditor {aliases} {canWrite} {locale} />
+		<AliasEditor {aliases} {locale} />
 	</div>
 
 	<!-- Issue #530 (round eighteen, GM half): the entry's own "learned in" line, and the way to
@@ -327,7 +314,7 @@
 	<div class="border-b border-line p-4">
 		<h2 class="mb-1 text-meta font-semibold text-ink">{t.entry.page.players}</h2>
 		<p class="mb-1 text-body text-ink-2">{revealedInLabel}</p>
-		{#if canChangeVisibility && visibility !== 'gm_only'}
+		{#if visibility !== 'gm_only'}
 			<p class="mb-2 text-body">
 				<InlineLink href={resolve(`w/${universeSlug}/players/reveal/${media.entitySlug}`)}>
 					{t.reveal.choose}
@@ -340,7 +327,6 @@
 				{entityId}
 				{visibility}
 				revealed={revealedIn !== null}
-				canChange={canChangeVisibility}
 				{locale}
 			/>
 		</div>
@@ -371,7 +357,7 @@
 			</summary>
 			<div class="px-4 pb-4">
 				{#if section.id === 'relations'}
-					<RelationsPanel {relations} {universeSlug} {locale} {sessions} {canWrite} />
+					<RelationsPanel {relations} {universeSlug} {locale} {sessions} />
 				{:else if section.id === 'facts'}
 					<FactsPanel {universeSlug} {facts} {activeFactId} onToggle={onFactToggle} {locale} />
 				{:else if section.id === 'images'}
@@ -382,7 +368,6 @@
 						entitySlug={media.entitySlug}
 						entityName={media.entityName}
 						entityType={media.entityType}
-						canWrite={media.canWrite}
 						assets={media.assets}
 						coverAssetId={media.coverAssetId}
 						styleModifier={media.styleModifier}
@@ -394,9 +379,28 @@
 						{locale}
 					/>
 				{:else if section.id === 'history'}
-					<HistoryPanel revisions={history} {universeSlug} {locale} />
+					{#if history.last}
+						<p class="mb-1 text-body text-ink-2">
+							{t.entry.history.summary(
+								history.count,
+								history.last.authorName,
+								dateFormat(locale, { dateStyle: 'long', timeStyle: 'short' }).format(
+									history.last.at
+								)
+							)}
+						</p>
+						<InlineLink href={resolve(`w/${universeSlug}/e/${media.entitySlug}/history`)}>
+							{t.entry.history.open}
+						</InlineLink>
+					{:else}
+						<EmptyState
+							kind="derived"
+							message={t.entry.history.empty}
+							explanation={t.entry.history.explanation}
+						/>
+					{/if}
 				{:else}
-					<AuditFlagsPanel flags={audit} {universeSlug} {locale} canDecide={canWrite} />
+					<AuditFlagsPanel flags={audit} {universeSlug} {locale} />
 				{/if}
 			</div>
 		</details>

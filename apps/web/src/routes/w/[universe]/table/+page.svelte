@@ -341,6 +341,7 @@
 			<InstantSearch universeSlug={data.universeSlug} locale={data.locale} {aiOff} />
 
 			<ActionDock
+				placeId={context.placeEntityId}
 				placeName={context.placeName ?? ''}
 				locale={data.locale}
 				canReveal={context.sessionEntityId !== null}

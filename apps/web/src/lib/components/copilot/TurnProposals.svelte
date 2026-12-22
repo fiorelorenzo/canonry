@@ -20,15 +20,12 @@
 		proposals,
 		failures,
 		universeSlug,
-		locale,
-		canDecide
+		locale
 	}: {
 		proposals: AskProposalEvent[];
 		failures: AskProposalFailure[];
 		universeSlug: string;
 		locale: Locale;
-		/** False for a viewer: the card is read, with nothing to press. */
-		canDecide: boolean;
 	} = $props();
 
 	const t = $derived(messages(locale).universe.ask);
@@ -75,7 +72,6 @@
 		<InlineProposalReview
 			{candidates}
 			{sentences}
-			{canDecide}
 			{universeSlug}
 			{locale}
 			headingLevel={3}

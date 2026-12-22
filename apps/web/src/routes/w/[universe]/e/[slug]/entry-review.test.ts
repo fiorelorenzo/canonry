@@ -1,7 +1,7 @@
 /**
  * LOR-1594: the pane beside an entry, through the route it posts to. What the entry's own saves
  * touch is listed with its sentence, drafted only from the draft action and only for this
- * entry's candidates, and dropped only within them; a viewer gets none of it.
+ * entry's candidates, and dropped only within them.
  */
 import { randomUUID } from 'node:crypto';
 import { InsufficientCreditsError } from '@canonry/ai';
@@ -19,7 +19,6 @@ import {
 	universeMember,
 	user
 } from '@canonry/db/schema';
-import { isHttpError } from '@sveltejs/kit';
 import type * as Copilot from '#lib/server/copilot.ts';
 import type { EntryReview } from '#lib/server/entry-review.ts';
 import type * as JobStore from '#lib/server/jobs/store.ts';
@@ -75,20 +74,10 @@ const unique = (prefix: string) => `${prefix}-${randomUUID().slice(0, 8)}`;
 
 type Loaded = { review: EntryReview | null; savePrice: number };
 const loaded = async (event: Parameters<typeof load>[0]) => (await load(event)) as Loaded;
-/** An action's refusal, whether it throws or rejects. */
-const refusal = async (run: () => unknown) => {
-	try {
-		await run();
-		return null;
-	} catch (err) {
-		return isHttpError(err) ? err.status : err;
-	}
-};
 
 describe('the pane about change beside an entry (LOR-1594)', () => {
 	let db: Db;
 	let gm: App.Locals;
-	let viewer: App.Locals;
 	let ids: string[];
 	let universeId: string;
 	let universeSlug: string;
@@ -108,20 +97,15 @@ describe('the pane about change beside an entry (LOR-1594)', () => {
 			return { id, locals: { user: { id }, locale: 'en' } as App.Locals };
 		};
 		const g = await mk('pane-gm');
-		const v = await mk('pane-viewer');
-		ids = [g.id, v.id];
+		ids = [g.id];
 		gm = g.locals;
-		viewer = v.locals;
 		universeSlug = unique('pane');
 		const [uni] = await db
 			.insert(universe)
 			.values({ ownerUserId: g.id, name: 'Pane', slug: universeSlug, kind: 'homebrew' })
 			.returning();
 		universeId = uni!.id;
-		await db.insert(universeMember).values([
-			{ universeId, userId: g.id, role: 'owner' },
-			{ universeId, userId: v.id, role: 'viewer' }
-		]);
+		await db.insert(universeMember).values([{ universeId, userId: g.id, role: 'owner' }]);
 
 		for (const [name, body] of [
 			['Aldric', 'Aldric was discharged.'],
@@ -268,14 +252,6 @@ describe('the pane about change beside an entry (LOR-1594)', () => {
 		]);
 	});
 
-	it('gives a viewer no review, and refuses them a drop and a draft', async () => {
-		expect((await loaded(event(viewer))).review).toBeNull();
-		for (const act of [actions.drop!, actions.draft!]) {
-			expect(await refusal(() => act(event(viewer, { proposalId: proposals.ledger! })))).toBe(403);
-		}
-		expect(await exists('ledger')).toBe(true);
-	});
-
 	it('drops only a candidate of this entry’s own saves', async () => {
 		const refused = (await actions.drop!(event(gm, { proposalId: proposals.elsewhere! }))) as {
 			status: number;
@@ -309,7 +285,6 @@ describe('the pane about change beside an entry (LOR-1594)', () => {
 			AUDIT_PAIR_CAP * (await price('audit.flag'));
 		expect(ceiling).toBeGreaterThan(0);
 		expect((await loaded(event(gm))).savePrice).toBe(ceiling);
-		expect((await loaded(event(viewer))).savePrice).toBe(0);
 
 		await db.update(universe).set({ aiEnabled: false }).where(eq(universe.id, universeId));
 		expect((await loaded(event(gm))).savePrice).toBe(0);
@@ -471,9 +446,5 @@ describe('the pane about change beside an entry (LOR-1594)', () => {
 			['base', '']
 		])) as { saved: { nothingToRead: boolean } };
 		expect(answer.saved.nothingToRead).toBe(true);
-	});
-
-	it('refuses a viewer’s save', async () => {
-		expect(await refusal(() => actions.save!(event(viewer, { body: 'x' })))).toBe(403);
 	});
 });

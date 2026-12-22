@@ -2,7 +2,7 @@
 // real once accounts exist, so "every universe on this server" becomes "yours, or one
 // you were added to". Read-only - nothing here writes a universe_member row, that is a
 // future invite flow's job, not auth's.
-import { and, count, eq, inArray } from 'drizzle-orm';
+import { and, count, eq, inArray, ne } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import { entity } from '../schema/entity.js';
 import type { UniverseMemberRole } from '../schema/enums.js';
@@ -41,17 +41,21 @@ export async function universeAccessBySlug(
 
 /** Every universe `userId` may see: owned, or a row in universe_member. Powers the root
  * universe list and the sidebar switcher, replacing "every universe on this server"
- * (issue #86). Ordered by name, same as the pre-auth listing it replaces. */
+ * (issue #86). Ordered by name, same as the pre-auth listing it replaces. `asGm` leaves out
+ * the ones `userId` only reads, as a viewer (LOR-1661). */
 export async function universesForUser(
 	db: Db,
-	userId: string
+	userId: string,
+	{ asGm = false }: { asGm?: boolean } = {}
 ): Promise<Array<typeof universe.$inferSelect>> {
 	const owned = await db.select().from(universe).where(eq(universe.ownerUserId, userId));
 	const memberOf = await db
 		.select({ universe })
 		.from(universeMember)
 		.innerJoin(universe, eq(universe.id, universeMember.universeId))
-		.where(eq(universeMember.userId, userId));
+		.where(
+			and(eq(universeMember.userId, userId), asGm ? ne(universeMember.role, 'viewer') : undefined)
+		);
 
 	const byId = new Map(owned.map((row) => [row.id, row]));
 	for (const { universe: row } of memberOf) byId.set(row.id, row);

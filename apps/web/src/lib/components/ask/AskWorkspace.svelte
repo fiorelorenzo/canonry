@@ -34,7 +34,6 @@
 		aiEnabled,
 		askCredits,
 		periodEnd,
-		canDecide,
 		record,
 		opened,
 		highlightTurnId = null,
@@ -47,7 +46,6 @@
 		aiEnabled: boolean;
 		askCredits: number;
 		periodEnd: Date | null;
-		canDecide: boolean;
 		record: {
 			query: string;
 			matchedCount: number;
@@ -173,7 +171,6 @@
 				{locale}
 				{aiEnabled}
 				{periodEnd}
-				{canDecide}
 				{suggestions}
 				onSuggestion={send}
 				onRetry={(id) => {

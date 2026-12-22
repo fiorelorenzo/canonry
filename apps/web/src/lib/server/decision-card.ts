@@ -33,8 +33,8 @@ export async function decisionCard(
 	proposalId: string,
 	locale: Locale
 ): Promise<DecisionCardData | null> {
-	const row = await getProposal(db, proposalId);
-	if (!row || row.universeId !== universeId) return null;
+	const row = await getProposal(db, universeId, proposalId);
+	if (!row) return null;
 
 	if (row.kind === 'flag') {
 		const flag = await flagById(db, universeId, proposalId);

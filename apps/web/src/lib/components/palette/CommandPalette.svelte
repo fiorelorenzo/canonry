@@ -116,8 +116,7 @@
 		onNavigate,
 		placeholder,
 		autofocus = true,
-		canAsk = true,
-		canCreate = true
+		canAsk = true
 
 		/** 'dialog' (default): A3's own overlay, opened by mod+K. 'docked': #285's
 		 * floating panel, which mounts this same input inline. */
@@ -143,10 +142,8 @@
 		placeholder?: string;
 		/** Docked only: whether the box takes the caret when it appears. */
 		autofocus?: boolean;
-		/** Dialog only: whether this page has a Loremaster to take a question, and whether
-		 * this account may write an entry. */
+		/** Dialog only: whether this page has a Loremaster to take a question. */
 		canAsk?: boolean;
-		canCreate?: boolean;
 	} = $props();
 
 	const t = $derived(messages(locale).shell.palette);
@@ -232,8 +229,7 @@
 			query: trimmedQuery,
 			isQuestion,
 			pending: searching,
-			canAsk,
-			canCreate
+			canAsk
 		})
 	);
 

@@ -94,14 +94,12 @@
 						{:else if one.played}
 							<p class="flex flex-wrap items-center gap-x-2 text-body text-muted">
 								{t.nothingWritten}
-								{#if data.canWrite}
-									<a
-										href={resolve(`w/${slug}/e/${one.slug}/edit`)}
-										class="inline-flex min-h-11 items-center font-medium text-ink underline underline-offset-4"
-									>
-										{t.write}
-									</a>
-								{/if}
+								<a
+									href={resolve(`w/${slug}/e/${one.slug}/edit`)}
+									class="inline-flex min-h-11 items-center font-medium text-ink underline underline-offset-4"
+								>
+									{t.write}
+								</a>
 							</p>
 						{/if}
 						{#if one.diary}
@@ -174,7 +172,7 @@
 						<DicesIcon aria-hidden="true" />
 						{t.backToTable}
 					</Button>
-				{:else if data.canWrite}
+				{:else}
 					{#key `${data.lastPlace?.id} ${data.next?.id}`}
 						<BringToTable
 							universeSlug={slug}
@@ -188,7 +186,7 @@
 						/>
 					{/key}
 				{/if}
-				{#if !data.next && data.canWrite}
+				{#if !data.next}
 					<!-- A session is an entry: the new-entry page makes it, named by the number
 					     the database is about to give it. -->
 					<Button
@@ -272,79 +270,75 @@
 							locale={data.locale}
 						/>
 					{/if}
-					{#if data.canWrite}
-						<details open={data.tree.length === 0 || form?.form === 'node'}>
-							<summary class="flex min-h-11 cursor-pointer items-center gap-2 text-body text-ink">
-								<PlusIcon aria-hidden="true" class="size-4" />
-								{tWorks.tree.addNodeButton}
-							</summary>
-							<NodeForm
-								action="?/createNode"
-								work={data.selected.slug}
-								message={form?.form === 'node' ? form.message : undefined}
-								locale={data.locale}
-							/>
-						</details>
-					{/if}
+					<details open={data.tree.length === 0 || form?.form === 'node'}>
+						<summary class="flex min-h-11 cursor-pointer items-center gap-2 text-body text-ink">
+							<PlusIcon aria-hidden="true" class="size-4" />
+							{tWorks.tree.addNodeButton}
+						</summary>
+						<NodeForm
+							action="?/createNode"
+							work={data.selected.slug}
+							message={form?.form === 'node' ? form.message : undefined}
+							locale={data.locale}
+						/>
+					</details>
 				</div>
 			{:else}
 				<p class="text-body text-muted">{tWorks.index.empty}</p>
 			{/if}
 
-			{#if data.canWrite}
-				<details
-					class="border-t border-line pt-1"
-					open={data.works.length === 0 || form?.form === 'work'}
+			<details
+				class="border-t border-line pt-1"
+				open={data.works.length === 0 || form?.form === 'work'}
+			>
+				<summary class="flex min-h-11 cursor-pointer items-center gap-2 text-body text-ink">
+					<PlusIcon aria-hidden="true" class="size-4" />
+					{t.newWork}
+				</summary>
+				<form
+					method="POST"
+					action="?/create"
+					class="flex flex-col gap-3 pt-2"
+					use:enhance={() => {
+						creating = true;
+						return async ({ update }) => {
+							await update();
+							creating = false;
+						};
+					}}
 				>
-					<summary class="flex min-h-11 cursor-pointer items-center gap-2 text-body text-ink">
-						<PlusIcon aria-hidden="true" class="size-4" />
-						{t.newWork}
-					</summary>
-					<form
-						method="POST"
-						action="?/create"
-						class="flex flex-col gap-3 pt-2"
-						use:enhance={() => {
-							creating = true;
-							return async ({ update }) => {
-								await update();
-								creating = false;
-							};
-						}}
+					<label class="flex flex-col gap-1 text-body text-ink-2">
+						{tWorks.index.nameLabel}
+						<Input name="name" class="h-11" required />
+					</label>
+					<div class="flex flex-col gap-1 text-body text-ink-2">
+						<span id="work-create-type-label">{tWorks.index.typeLabel}</span>
+						<Segmented
+							name="type"
+							bind:value={workType}
+							options={typeOptions}
+							labelledby="work-create-type-label"
+							class="w-fit flex-wrap"
+						/>
+					</div>
+					<label class="flex flex-col gap-1 text-body text-ink-2">
+						{tWorks.index.summaryLabel}
+						<span class="text-muted">{tWorks.index.summaryOptional}</span>
+						<Textarea name="summary" rows={2} />
+					</label>
+					{#if form?.form === 'work'}
+						<p class="text-body text-danger">{form.message}</p>
+					{/if}
+					<Button
+						type="submit"
+						class="h-11 w-fit"
+						busy={creating}
+						busyLabel={tWorks.index.creating}
 					>
-						<label class="flex flex-col gap-1 text-body text-ink-2">
-							{tWorks.index.nameLabel}
-							<Input name="name" class="h-11" required />
-						</label>
-						<div class="flex flex-col gap-1 text-body text-ink-2">
-							<span id="work-create-type-label">{tWorks.index.typeLabel}</span>
-							<Segmented
-								name="type"
-								bind:value={workType}
-								options={typeOptions}
-								labelledby="work-create-type-label"
-								class="w-fit flex-wrap"
-							/>
-						</div>
-						<label class="flex flex-col gap-1 text-body text-ink-2">
-							{tWorks.index.summaryLabel}
-							<span class="text-muted">{tWorks.index.summaryOptional}</span>
-							<Textarea name="summary" rows={2} />
-						</label>
-						{#if form?.form === 'work'}
-							<p class="text-body text-danger">{form.message}</p>
-						{/if}
-						<Button
-							type="submit"
-							class="h-11 w-fit"
-							busy={creating}
-							busyLabel={tWorks.index.creating}
-						>
-							{tWorks.index.createButton}
-						</Button>
-					</form>
-				</details>
-			{/if}
+						{tWorks.index.createButton}
+					</Button>
+				</form>
+			</details>
 		</aside>
 	</div>
 </Page>

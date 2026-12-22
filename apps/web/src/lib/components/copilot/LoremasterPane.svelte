@@ -47,8 +47,7 @@
 		locale,
 		aiEnabled,
 		askCredits,
-		periodEnd,
-		canDecide
+		periodEnd
 	}: {
 		universeSlug: string;
 		universeName: string;
@@ -57,7 +56,6 @@
 		aiEnabled: boolean;
 		askCredits: number;
 		periodEnd: Date | null;
-		canDecide: boolean;
 	} = $props();
 
 	const t = $derived(messages(locale).shell.quickAsk);
@@ -271,7 +269,6 @@
 				compact
 				{aiEnabled}
 				{periodEnd}
-				{canDecide}
 				{suggestions}
 				onSuggestion={send}
 				onRetry={(id) => retry(id, asker)}

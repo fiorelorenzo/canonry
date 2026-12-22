@@ -15,8 +15,7 @@ export async function revealContext(
 	const conn = db();
 	const access = await universeAccessBySlug(conn, params.universe, locals.user!.id);
 	if (!access) missing();
-	const { universe, role } = access!;
-	if (role === 'viewer') error(403, t.universe.players.viewerCannotReveal);
+	const { universe } = access!;
 	const entry = await entityWithKindBySlug(conn, universe.id, params.slug);
 	if (!entry) error(404, t.entry.errors.entryNotFound(params.slug, universe.name));
 	const place: RevealPlace = { universeSlug: universe.slug, entitySlug: entry!.slug };
@@ -30,18 +29,18 @@ const strings = (value: unknown): value is string[] =>
 /** The choice a request names, or null when it is malformed. An empty session is none. */
 export function choiceFrom(
 	context: { universe: { id: string }; entry: { id: string }; userId: string },
-	choice: { sessionId: unknown; sentences: unknown; claimIds: unknown }
+	choice: { sessionId: unknown; sentences: unknown; headings: unknown; claimIds: unknown }
 ): RevealChosenInput | null {
-	const { sessionId, sentences, claimIds } = choice;
+	const { sessionId, sentences, headings, claimIds } = choice;
 	if (typeof sessionId !== 'string' || (sessionId !== '' && !UUID.test(sessionId))) return null;
-	if (!strings(sentences) || !strings(claimIds) || !claimIds.every((id) => UUID.test(id))) {
-		return null;
-	}
+	if (!strings(sentences) || !strings(headings)) return null;
+	if (!strings(claimIds) || !claimIds.every((id) => UUID.test(id))) return null;
 	return {
 		universeId: context.universe.id,
 		entityId: context.entry.id,
 		sessionEntityId: sessionId || null,
 		sentences,
+		headings,
 		claimIds,
 		confirmedBy: context.userId
 	};

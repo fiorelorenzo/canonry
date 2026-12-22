@@ -2,14 +2,10 @@
  * Issue R11, round thirteen (docs/design/DECISIONS.md): `/w/[universe]/import`, the door for
  * a world that already exists, and the list of what was imported into it. The import itself is
  * `#lib/server/import-flow.ts`, the same one the first screen uses (LOR-1598).
- *
- * Role: any member may load this page - a viewer sees the job list read-only. Starting a job
- * is an editor or owner action, guarded in every action below.
  */
 import { error, fail, redirect } from '@sveltejs/kit';
 import { importJobsForUniverse, universeAccessBySlug, type UniverseAccess } from '@canonry/db';
 import { UPLOAD_ACCEPT_ATTRIBUTE } from '@canonry/import';
-import { messages, type Locale } from '#lib/i18n/index.ts';
 import { stoppedBySwitch } from '#lib/import/outcome-note.ts';
 import { db } from '#lib/server/db.ts';
 import {
@@ -34,12 +30,6 @@ async function requireMembership(
 	return access;
 }
 
-async function writer(userId: string | undefined, slug: string, locale: Locale) {
-	const access = await requireMembership(userId, slug);
-	if (access.role === 'viewer') error(403, messages(locale).import.existing.viewerNotice);
-	return access;
-}
-
 const answer = (step: ImportStep) =>
 	step.ok ? step.preview : fail(step.status, { ...step.preview, error: step.error });
 
@@ -49,7 +39,6 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 
 	return {
 		universe: { slug: access.universe.slug, name: access.universe.name },
-		canStart: access.role !== 'viewer',
 		uploadAccept: UPLOAD_ACCEPT_ATTRIBUTE,
 		...intakeData(),
 		jobs: jobs.map((job) => ({
@@ -69,7 +58,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 
 /** The importer for a world the account may write in. */
 async function importer(locals: App.Locals, slug: string) {
-	const { universe: world } = await writer(locals.user?.id, slug, locals.locale);
+	const { universe: world } = await requireMembership(locals.user?.id, slug);
 	return {
 		world,
 		userId: locals.user!.id,

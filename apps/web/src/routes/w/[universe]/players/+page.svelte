@@ -94,7 +94,6 @@
 							{drift}
 							universeSlug={data.universe.slug}
 							locale={data.locale}
-							canReveal={data.canReveal}
 							named
 						/>
 					{/each}
@@ -195,12 +194,15 @@
 								</InlineLink>
 								<span class="block text-meta text-muted sm:ml-2 sm:inline">
 									{entry.partial ? reveal.part : reveal.whole} &middot;
-									{reveal.left(entry.left.sentences, entry.left.relations, entry.left.facts)}
+									{reveal.left(
+										entry.left.sentences,
+										entry.left.relations,
+										entry.left.facts,
+										entry.left.headings
+									)}
 								</span>
 							</span>
-							{#if data.canReveal}
-								{@render choose(entry)}
-							{/if}
+							{@render choose(entry)}
 						</li>
 					{/each}
 				</ul>
@@ -238,9 +240,7 @@
 									{kinds().label(entity.type, t.entityTypeLabel)}
 								</span>
 							</a>
-							{#if data.canReveal}
-								{@render choose(entity)}
-							{/if}
+							{@render choose(entity)}
 						</li>
 					{/each}
 				</ul>

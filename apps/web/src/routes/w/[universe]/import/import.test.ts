@@ -1,7 +1,7 @@
 /**
  * Issue R11, round thirteen: `/w/[universe]/import`, the door for a world that already
  * exists. Proof that the index reads this universe's real `import_job` rows (not only
- * that the page renders), that a viewer sees the same list read-only, and that a
+ * that the page renders), and that a
  * non-member gets the same 404 as every other `/w/` route - the check nobody ran, per
  * the issue's own "How to verify". Same real-Postgres, real-handler convention as
  * `players/players.test.ts` next door and `admin/models/aspect-ratio-guard.test.ts`.
@@ -10,7 +10,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { closeDb, createDb, eq, type Db } from '@canonry/db';
-import { importJob, universe, universeMember, user } from '@canonry/db/schema';
+import { importJob, universe, user } from '@canonry/db/schema';
 import { isHttpError, isRedirect } from '@sveltejs/kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { actions, load } from './+page.server.js';
@@ -38,7 +38,6 @@ async function statusOf(promise: Promise<unknown>): Promise<number> {
 describe('/w/[universe]/import (issue R11, round thirteen)', () => {
 	let db: Db;
 	let ownerId: string;
-	let viewerId: string;
 	let outsiderId: string;
 	let universeSlug: string;
 
@@ -46,19 +45,16 @@ describe('/w/[universe]/import (issue R11, round thirteen)', () => {
 		db = createDb(DATABASE_URL, { max: 3 });
 
 		const ownerKey = unique('import-owner');
-		const viewerKey = unique('import-viewer');
 		const outsiderKey = unique('import-outsider');
-		const [owner, viewer, outsider] = await db
+		const [owner, outsider] = await db
 			.insert(user)
 			.values([
 				{ id: ownerKey, name: 'Import Owner', email: `${ownerKey}@example.test` },
-				{ id: viewerKey, name: 'Import Viewer', email: `${viewerKey}@example.test` },
 				{ id: outsiderKey, name: 'Import Outsider', email: `${outsiderKey}@example.test` }
 			])
 			.returning({ id: user.id });
-		if (!owner || !viewer || !outsider) throw new Error('user insert did not return three rows');
+		if (!owner || !outsider) throw new Error('user insert did not return two rows');
 		ownerId = owner.id;
-		viewerId = viewer.id;
 		outsiderId = outsider.id;
 
 		const [uni] = await db
@@ -72,10 +68,6 @@ describe('/w/[universe]/import (issue R11, round thirteen)', () => {
 			.returning({ id: universe.id, slug: universe.slug });
 		if (!uni) throw new Error('universe insert did not return a row');
 		universeSlug = uni.slug;
-
-		await db
-			.insert(universeMember)
-			.values({ universeId: uni.id, userId: viewerId, role: 'viewer' });
 
 		// A finished job this universe has already run - `importJobsForUniverse`'s own
 		// row, inserted directly rather than through a real upload so this file never has
@@ -105,9 +97,8 @@ describe('/w/[universe]/import (issue R11, round thirteen)', () => {
 		} as Parameters<typeof load>[0]);
 	}
 
-	it("lists a universe's past jobs with a resolved playbook label, for a member who can start another", async () => {
+	it("lists a universe's past jobs with a resolved playbook label, for a member", async () => {
 		const data = (await loadAs(ownerId)) as {
-			canStart: boolean;
 			jobs: Array<{
 				playbookLabel: string;
 				status: string;
@@ -115,7 +106,6 @@ describe('/w/[universe]/import (issue R11, round thirteen)', () => {
 				proposalsEmitted: number;
 			}>;
 		};
-		expect(data.canStart).toBe(true);
 		expect(data.jobs).toHaveLength(1);
 		expect(data.jobs[0]?.status).toBe('finished');
 		expect(data.jobs[0]?.documentCount).toBe(3);
@@ -124,26 +114,8 @@ describe('/w/[universe]/import (issue R11, round thirteen)', () => {
 		expect(data.jobs[0]?.playbookLabel).not.toBe('kanka');
 	});
 
-	it('shows a viewer the same jobs read-only, with no way to start another', async () => {
-		const data = (await loadAs(viewerId)) as { canStart: boolean; jobs: unknown[] };
-		expect(data.canStart).toBe(false);
-		expect(data.jobs).toHaveLength(1);
-	});
-
 	it('refuses a non-member the same 404 as any other /w/ route', async () => {
 		expect(await statusOf(loadAs(outsiderId))).toBe(404);
-	});
-
-	it("refuses a viewer's attempt to start an import", async () => {
-		const formData = new FormData();
-		formData.set('file', new File([], 'empty.zip'));
-		const event = {
-			request: new Request('http://localhost/w/x/import', { method: 'POST', body: formData }),
-			params: { universe: universeSlug },
-			locals: { user: { id: viewerId }, locale: 'en' }
-		} as Parameters<typeof actions.upload>[0];
-
-		expect(await statusOf(Promise.resolve(actions.upload(event)))).toBe(403);
 	});
 });
 
@@ -180,7 +152,7 @@ describe('the file-first upload -> preview -> start flow (issue #790)', () => {
 
 		// packages/import's own kanka fixture (test/fixtures/kanka/campaign-export.zip) -
 		// a real export, so this proves the merged action against real archive bytes
-		// rather than an empty File the way the viewer-refusal test above uses.
+		// rather than an empty File.
 		const fixturePath = fileURLToPath(
 			new URL(
 				'../../../../../../../packages/import/test/fixtures/kanka/campaign-export.zip',

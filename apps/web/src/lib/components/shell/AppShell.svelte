@@ -34,7 +34,6 @@
 	 * separate switch from `isPublicReader`.
 	 */
 	import type { Snippet } from 'svelte';
-	import type { UniverseMemberRole } from '@canonry/db/schema';
 	import { beforeNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import {
@@ -71,7 +70,6 @@
 		universes: UniverseSummary[];
 		current?: UniverseSummary;
 		universeSlug?: string;
-		membershipRole?: UniverseMemberRole;
 		/** What one answer costs, under `/w/[universe]` (LOR-1604). */
 		askCredits?: number;
 		navCounts?: { entries: number; proposals: number };
@@ -263,7 +261,6 @@
 					aiEnabled={data.loremaster?.aiEnabled ?? true}
 					askCredits={data.askCredits ?? 0}
 					periodEnd={data.shellQuota?.periodEnd ?? null}
-					canDecide={data.membershipRole !== 'viewer'}
 				/>
 			</div>
 		{/if}
@@ -274,6 +271,5 @@
 		universes={data.universes}
 		locale={data.locale}
 		canAsk={!isTableMode}
-		canCreate={data.membershipRole !== 'viewer'}
 	/>
 {/if}
