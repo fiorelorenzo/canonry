@@ -33,8 +33,10 @@ pnpm test    # vitest
 pnpm build
 ```
 
-Output goes to `build/`, an `adapter-node` app: `node build/index.js` runs
-it directly, reading configuration from environment variables (below).
+Output goes to `build/`, an `adapter-node` app. `node server/index.js` runs it
+as production does, reading configuration from environment variables (below):
+adapter-node's server, with an accepted upload given 30 minutes to arrive
+instead of Node's five.
 
 ## `/healthz`
 

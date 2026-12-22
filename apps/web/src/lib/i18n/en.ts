@@ -1680,9 +1680,9 @@ export const en: Messages = {
 				`${documents} document${documents === 1 ? '' : 's'} processed, ${proposals} proposal${proposals === 1 ? '' : 's'} emitted`,
 			noDocuments: 'No documents to process.',
 			interrupted:
-				'This import stopped before the end and cannot go on. What it proposed is kept: decide it first, then start the import again, so nothing is proposed twice',
+				'This import stopped before the end. What it proposed is kept: decide it before you start the import again, so nothing is proposed twice.',
 			noCredits:
-				'Your credits no longer cover this import, so it did not go on. Add credits, then continue it',
+				'Your credits no longer cover this import, so it did not go on. Add credits, then continue it.',
 			unchanged: (documents) =>
 				`Nothing changed: all ${documents} document${documents === 1 ? '' : 's'} matched what was already imported.`,
 			stoppedNoOffender: (documents, proposals) =>
@@ -1900,7 +1900,7 @@ export const en: Messages = {
 			headingRunning: 'Importing your world',
 			headingQueued: 'Waiting to start',
 			waiting:
-				'This import is waiting for its turn and starts on its own, after any import of yours already running. You can leave this page.',
+				'This import is waiting for its turn and starts on its own when there is a place: one of yours runs at a time. You can leave this page.',
 			headingTerminal: {
 				finished: 'Import finished',
 				stoppedAtCeiling: 'Import paused at its credit ceiling',
@@ -1918,6 +1918,13 @@ export const en: Messages = {
 				failed: 'failed'
 			},
 			lost: 'This page can no longer follow the import. Reload to see where it is.',
+			unreachable: 'The server is not answering. This page catches up when it is back.',
+			interrupted: {
+				resumes:
+					'The import was interrupted and carries on by itself, usually within a few minutes. What it has already proposed is kept.',
+				stops:
+					'The import has been interrupted too often and is about to be stopped. What it has already proposed is kept.'
+			},
 			reload: 'Reload',
 			processed: (done, total) => `${done} of ${total} document${total === 1 ? '' : 's'} read`,
 			reading: 'Reading your notes. You can leave this page: the import goes on.',

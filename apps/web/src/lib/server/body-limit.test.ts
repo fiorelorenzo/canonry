@@ -6,9 +6,13 @@ import { MAX_IMAGE_UPLOAD_BYTES, MAX_IMPORT_UPLOAD_BYTES } from '#lib/upload-lim
 import {
 	DEFAULT_BODY_LIMIT_BYTES,
 	MULTIPART_OVERHEAD_BYTES,
+	UPLOAD_DEADLINE_MS,
 	UPLOAD_IDLE_MS,
+	UPLOAD_MIN_BYTES_PER_SECOND,
+	UPLOAD_RATE_GRACE_MS,
 	withinBodyLimit
 } from './body-limit.ts';
+import { REQUEST_DEADLINE_MS } from '../../../server/deadline.js';
 
 const MB = 1024 * 1024;
 
@@ -134,9 +138,72 @@ describe('withinBodyLimit (LOR-1702)', () => {
 		expect(await outcome(event)).toEqual({ read: 2 * MB });
 	});
 
+	it('gives longer to arrive to an upload it accepted, and to nothing else', async () => {
+		const extended = async (routeId: string, options: Parameters<typeof post>[2]) => {
+			const extendDeadline = vi.fn();
+			const event = post(routeId, streamed(MB), options);
+			Object.assign(event, { platform: { req: { extendDeadline, complete: true } } });
+			await outcome(event);
+			return extendDeadline.mock.calls;
+		};
+
+		expect(await extended('/onboarding', { search: '?/upload' })).toEqual([[UPLOAD_DEADLINE_MS]]);
+		expect(await extended('/onboarding', { search: '?/upload', signedIn: false })).toEqual([]);
+		expect(await extended('/onboarding', { search: '?/start' })).toEqual([]);
+		expect(await extended('/auth/sign-in', {})).toEqual([]);
+
+		const busy = held('busy');
+		expect(await extended('/onboarding', { search: '?/upload', user: 'busy' })).toEqual([]);
+		await busy.finish();
+	});
+
 	it('goes by the action SvelteKit runs, the first key that starts with a slash', async () => {
 		const event = post('/w/[universe]/import', streamed(MB), { search: '?/start&/upload' });
 		expect(await outcome(event)).toBe(413);
+	});
+
+	it('takes the longer deadline back when the body is still on its way at the end', async () => {
+		const extendDeadline = vi.fn();
+		const event = post('/w/[universe]/import', streamed(MB), { search: '?/upload', user: 'v' });
+		Object.assign(event, { platform: { req: { extendDeadline, complete: false } } });
+		// A route that refuses without reading the body.
+		await withinBodyLimit(event, () => new Response(null, { status: 403 }));
+		expect(extendDeadline.mock.calls).toEqual([[UPLOAD_DEADLINE_MS], [REQUEST_DEADLINE_MS]]);
+	});
+
+	/** A large upload bringing `bytes` every `everyMs`, `total` in all. */
+	function paced(user: string, bytes: number, everyMs: number, total: number) {
+		let sent = 0;
+		const body = new ReadableStream<Uint8Array>({
+			async pull(controller) {
+				if (sent >= total) return controller.close();
+				const { promise, resolve } = Promise.withResolvers<void>();
+				setTimeout(resolve, everyMs);
+				await promise;
+				sent += bytes;
+				controller.enqueue(new Uint8Array(bytes));
+			}
+		});
+		return outcome(post('/w/[universe]/e/[slug]/media/upload', body, { user }));
+	}
+
+	it('gives up a large body that trickles, however steadily, and keeps a slow one', async () => {
+		vi.useFakeTimers();
+		try {
+			const trickle = paced('trickle', 1, UPLOAD_IDLE_MS - 1000, 100);
+			await vi.advanceTimersByTimeAsync(3 * UPLOAD_RATE_GRACE_MS);
+			expect(await trickle).toBe(408);
+
+			// Twice the floor, for longer than the grace.
+			const bytes = 2 * UPLOAD_MIN_BYTES_PER_SECOND;
+			const total = (bytes * (2 * UPLOAD_RATE_GRACE_MS)) / 1000;
+			const slow = paced('slow', bytes, 1000, total);
+			await vi.advanceTimersByTimeAsync(3 * UPLOAD_RATE_GRACE_MS);
+			expect(await slow).toEqual({ read: total });
+		} finally {
+			vi.useRealTimers();
+		}
+		expect(await admitted('trickle')).toBe(true);
 	});
 
 	it('gives up a large body that stops arriving, and frees its place', async () => {
