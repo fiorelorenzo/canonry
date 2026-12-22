@@ -18,10 +18,17 @@
  * extends each one's input with the argument, takes it out again and hands the tool the rest.
  * When the connection reaches exactly one universe the argument is optional and defaults to it.
  */
+import { isMcpScope } from '@canonry/db';
 import { McpServer, type CallToolResult } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import type { ToolContext } from '../context.js';
-import { invokeTool, ToolError, type AnyToolDefinition, type ToolErrorCode } from '../tool.js';
+import {
+	invokeTool,
+	ToolError,
+	type AnyToolDefinition,
+	type McpToolDefinition,
+	type ToolErrorCode
+} from '../tool.js';
 
 /** The name of the argument every tool call carries to say which universe it is about. */
 export const UNIVERSE_ARGUMENT = 'universe';
@@ -47,7 +54,7 @@ export interface McpCall {
  * ones included.
  */
 export type McpCallGate = (
-	definition: AnyToolDefinition,
+	definition: McpToolDefinition,
 	universe: string | undefined
 ) => Promise<McpCall>;
 
@@ -94,13 +101,17 @@ function failure(message: string): CallToolResult {
  * detail is in the server log; a message built from a thrown error could carry canon text. */
 export const MCP_INTERNAL_MESSAGE = 'Canonry could not complete this call. Try again later.';
 
-/** Registers `definitions` on `server`, each behind `gate`. */
+/** Registers `definitions` on `server`, each behind `gate`. A definition under a scope no grant
+ * can carry (the import loop's) is refused, however it got here. */
 export function registerMcpTools(
 	server: McpServer,
-	definitions: readonly AnyToolDefinition[],
+	definitions: readonly McpToolDefinition[],
 	gate: McpCallGate
 ): void {
 	for (const definition of definitions) {
+		if (!isMcpScope(definition.scope)) {
+			throw new Error(`tool "${definition.name}" is not one an assistant can be offered`);
+		}
 		server.registerTool(
 			definition.name,
 			{

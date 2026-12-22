@@ -20,7 +20,7 @@
 import type { LoadedPlaybook } from './playbook.js';
 import type { SourceReader } from './sources.js';
 import type { ImageStore } from './images.js';
-import type { ImportEntityKind } from './tools.js';
+import type { ImportEntityKind } from '@canonry/tools';
 import type { Locale } from '@canonry/lang';
 
 /** One document, the unit of work SPEC.md §6.1 requires: "never the whole world, so
