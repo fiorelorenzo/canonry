@@ -486,6 +486,17 @@ case in the same file so a refusal cannot be vacuous. And `expectConstraintViola
 takes the _promise_ (`expectConstraintViolation(db.insert(...), 'name')`), not a function returning one: a function
 is awaited as a value, never throws, and the helper reports "the insert succeeded".
 
+**Players read a copy (LOR-1583).** `/p`, its previews and a table caller of the read tools read
+`revealed_entry` and `revealed_claim`, never the live entry, and
+`packages/db/src/queries/revealed.ts` is their only writer. So anything new on a players' page has
+to be copied at the reveal: `apps/web/src/routes/p/live-reads.test.ts` and
+`packages/tools/src/live-reads.test.ts` run those reads as a Postgres role that may not select the
+live columns or the kind, claim or predicate tables, and a query that reaches for one fails there.
+And every writer of an entry's body calls `withdrawHiddenText` in its transaction. A raw
+`update entity set body = ...` that leaves a fence in it (a demo or a test edit) does not, so the
+`entity_body_secrets_pending` trigger hides the copy and the players' page reads as undiscovered,
+which looks like a lost reveal and is the guard working.
+
 **The chain starts at `0000_baseline` (LOR-1224).** The first 58 migrations (0000 to 0057) were
 squashed into one file that holds the schema and the seed rows they left behind, and the next
 one generated is `0001`. A database that recorded the old chain cannot take it: `runMigrations`

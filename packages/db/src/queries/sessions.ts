@@ -4,12 +4,13 @@ import type { Db } from '../client.js';
 import { claim } from '../schema/claim.js';
 import { isSessionOrdinal } from '../schema/claim-interval.js';
 import { entity } from '../schema/entity.js';
-import { revelation } from '../schema/players.js';
+import { revelation, revealedEntry } from '../schema/players.js';
 import { relationType } from '../schema/relation.js';
 import { revision } from '../schema/revision.js';
 import { sessionContext } from '../schema/table.js';
 import { lockDerivation, refreshDerivedClaims } from './derived-claims.js';
 import { entityKindIsUnder } from './entity-kinds.js';
+import { keepRevealedIntervals } from './revealed.js';
 
 // LOR-1234 (decisions B18 to B22): the session ordinal, the time axis of a claim. A session
 // is an entry whose kind is `session` or under it, and `entity.session_ordinal` is its place
@@ -84,18 +85,23 @@ export async function runningTableSession(db: Db, universeId: string): Promise<n
  *
  * Only the number leaves this function's callers: a session the GM kept to themselves
  * (`gm_only`) still moves the table forward, and nothing here names it. */
-export async function latestRevealedSession(db: Db, universeId: string): Promise<number | null> {
+export async function latestRevealedSession(
+	db: Pick<Db, 'select'>,
+	universeId: string
+): Promise<number | null> {
+	// A session is one players were told of as a session: the copy says so, so this reads no kind.
 	const [row] = await db
 		.select({ ordinal: sql<number | null>`max(${entity.sessionOrdinal})` })
-		.from(entity)
+		.from(revealedEntry)
+		.innerJoin(entity, eq(entity.id, revealedEntry.entityId))
 		.where(
 			and(
-				eq(entity.universeId, universeId),
-				entityKindIsUnder(entity.kindId, 'session'),
+				eq(revealedEntry.universeId, universeId),
+				eq(revealedEntry.rootKindKey, 'session'),
 				sql`exists (
 					select 1 from ${revelation} r
 					where r.confirmed_at is not null
-						and (r.session_entity_id = ${entity.id} or (r.kind = 'entity' and r.entity_id = ${entity.id}))
+						and (r.session_entity_id = "entity"."id" or (r.kind = 'entity' and r.entity_id = "entity"."id"))
 				)`
 			)
 		);
@@ -373,7 +379,14 @@ export async function setSessionOrdinal(
 				blocking.claims
 			);
 		}
+		const before = await latestRevealedSession(tx, universeId);
 		await tx.update(entity).set({ sessionOrdinal: ordinal }).where(eq(entity.id, entityId));
+		await keepRevealedIntervals(
+			tx,
+			universeId,
+			{ from: current.ordinal, to: ordinal },
+			{ before, after: await latestRevealedSession(tx, universeId) }
+		);
 		if (followingIds.length > 0) {
 			await tx.execute(sql`
 				update ${claim} set valid_from = e.session_ordinal, updated_at = now()

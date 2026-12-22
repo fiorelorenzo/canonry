@@ -5,31 +5,27 @@
  * return shape - rather than re-deriving it against a duplicated query.
  *
  * `stripSecretsForPlayers` (decision E6) runs here, once, on the way out of
- * `publicEntityBySlug`'s raw `entity.body`: this is the only place in the request path a
- * secret or GM-note fence is ever removed from an entry's prose for a player. It comes from
- * `@canonry/lang`, which since #306 owns the single definition of what those fences hide, so
- * the quoted evidence `publicEntityBySlug` withholds one layer down and the prose stripped
- * here can never disagree about where a secret starts.
+ * `publicEntityBySlug`'s raw markdown, which is the copy taken at the last reveal (LOR-1583):
+ * this is the only place in the request path a secret or GM-note fence is ever removed from an
+ * entry's prose for a player. It comes from `@canonry/lang`, which since #306 owns the single
+ * definition of what those fences hide, so the quoted evidence withheld one layer down and the
+ * prose stripped here can never disagree about where a secret starts.
  */
 import {
 	isPubliclyVisible,
 	publicEntityBySlug,
 	publicMediaAssetById,
-	publicMentionTargets,
 	publicSessionDiary,
 	universeForExport,
 	type Db,
 	type DiaryRevelation,
 	type PublicFullEntity,
-	type PublicGapEntity
+	type PublicGapEntity,
+	type PublicMentionTarget
 } from '@canonry/db';
-import type { EntityVisibility } from '@canonry/db/schema';
-import {
-	detectLanguage,
-	stripSecretsForPlayers,
-	type EntityAlias,
-	type Locale
-} from '@canonry/lang';
+import type { EntityVisibility, ShippedEntityKind } from '@canonry/db/schema';
+import { detectLanguage, stripSecretsForPlayers, type Locale } from '@canonry/lang';
+import { messages } from '#lib/i18n/index.ts';
 import { matchImageToken } from '#lib/markdown.ts';
 
 export interface PublicUniverse {
@@ -81,10 +77,15 @@ export async function loadPlayerDiary(
 	universeSlug: string,
 	locale?: Locale
 ): Promise<PlayerDiaryData> {
-	const [rawSessions, mentionTargets] = await Promise.all([
-		publicSessionDiary(db, universeId, { locale }),
-		publicMentionTargets(db, universeId)
-	]);
+	const rawSessions = await publicSessionDiary(db, universeId, { locale });
+	// One list for the page; a name two recaps wrote for different entries resolves to the
+	// newer session's, which comes first.
+	const mentionTargets = new Map<string, PublicMentionTarget>();
+	for (const session of rawSessions) {
+		for (const target of session.mentionTargets) {
+			if (!mentionTargets.has(target.name)) mentionTargets.set(target.name, target);
+		}
+	}
 
 	const sessions = await Promise.all(
 		rawSessions.map(async (session) => {
@@ -104,22 +105,16 @@ export async function loadPlayerDiary(
 		})
 	);
 
-	return { sessions, mentionTargets };
+	return { sessions, mentionTargets: [...mentionTargets.values()] };
 }
 
-export interface PublicMentionTarget {
-	name: string;
-	slug: string;
-	aliases: EntityAlias[];
-}
+export type { PublicMentionTarget };
 
-/** #220: the GM route's own mention-target query (`/w/[universe]/e/[slug]/+page.server.ts`)
- * already fetches every entity in the universe to resolve `[[Name]]` mentions against
- * (#105/#15), so it costs nothing to carry `visibility` along too. `EntryProseWithSecrets
- * .svelte`'s player preview needs exactly what `publicMentionTargets` above would return
- * for the same universe - this filters the one already-fetched list down to that, with
- * `isPubliclyVisible` (the predicate `publicMentionTargets`'s own WHERE clause is built
- * from) deciding, not a second copy of the `gm_only` rule. Runs here, server-side, in the
+/** #220: the editor already fetches every entity in the universe to resolve `[[Name]]`
+ * mentions against (#105/#15), so it costs nothing to carry `visibility` along too. Its
+ * preview of an unsaved draft needs the list a reveal would link against - this filters the
+ * one already-fetched list down to that, with `isPubliclyVisible` (the predicate the players'
+ * queries are built from) deciding, not a second copy of the `gm_only` rule. Runs here, server-side, in the
  * same `load` that already ran the one query: no second round trip, and this module (under
  * `#lib/server/`) never ships to the client, so `@canonry/db`'s runtime - the `postgres`
  * driver included - never has to either. */
@@ -129,9 +124,8 @@ export interface GmMentionTarget extends PublicMentionTarget {
 	revealed: boolean;
 }
 
-/** The players' mention targets out of the GM's list: what `publicMentionTargets` returns for
- * the same universe, aliases included. An undiscovered entry's name is a target (E7) and its
- * aliases are not (LOR-1232, B55), so the preview shows what `/p/**` would. */
+/** The mention targets out of the GM's list that a reveal would link: an undiscovered entry by
+ * its name (E7) and not by its aliases (LOR-1232, B55). */
 export function publicMentionTargetsFrom(targets: GmMentionTarget[]): PublicMentionTarget[] {
 	return targets
 		.filter((target) => isPubliclyVisible(target.visibility))
@@ -156,7 +150,8 @@ export function publicMentionTargetsFrom(targets: GmMentionTarget[]): PublicMent
  * no body to detect from, and guessing one from nothing would itself be a leak of whether
  * undiscovered content exists in some particular language.
  */
-export type PublicEntityView = (PublicFullEntity & { language: Locale | null }) | PublicGapEntity;
+export type PublicEntityView =
+	(Omit<PublicFullEntity, 'mentionTargets'> & { language: Locale | null }) | PublicGapEntity;
 
 export interface PublicEntityPageData {
 	entity: PublicEntityView;
@@ -228,6 +223,43 @@ async function resolvePublicBodyImages(
 	return result;
 }
 
+export interface PlayersKind {
+	typeLabel: string;
+	coverKind: ShippedEntityKind;
+}
+
+export interface PublicEntryPage extends PublicEntityPageData {
+	/** The entry's kind in the reader's language, and the shipped kind it renders as. */
+	kind: PlayersKind;
+}
+
+/** The word for the kind of an entry on the players' wiki and the shipped kind it renders as,
+ * both as revealed: no players' page reads the live catalogue (LOR-1583), and sending one the
+ * whole catalogue would name kinds no published entry uses (LOR-1230). A gap is only ever a
+ * shipped kind. */
+export function playersKind(entity: PublicEntityView, locale: Locale): PlayersKind {
+	const words = messages(locale).proposals.diffCard.entityTypeLabel;
+	const coverKind = entity.status === 'full' ? entity.rootKind : (entity.type as ShippedEntityKind);
+	return {
+		typeLabel: (entity.status === 'full' && entity.kindLabel) || words(coverKind),
+		coverKind
+	};
+}
+
+/** An entry as `/p/<universe>/<entry>` shows it. The route's `load` and the GM's "Players view"
+ * of the entry both call this and draw it with `PublicEntryView.svelte`, so the preview is the
+ * page itself (LOR-1581). */
+export async function loadPublicEntryPage(
+	db: Db,
+	universeId: string,
+	universeSlug: string,
+	entitySlug: string,
+	locale: Locale
+): Promise<PublicEntryPage | undefined> {
+	const result = await loadPublicEntity(db, universeId, universeSlug, entitySlug, locale);
+	return result && { ...result, kind: playersKind(result.entity, locale) };
+}
+
 /** #83's detail page and #85's leak test both call this. `entity.body` on the returned
  * value, when `entity.status === 'full'`, has already been through
  * `stripSecretsForPlayers` - a secret or GM-note block is not merely styled invisible, its
@@ -249,11 +281,11 @@ export async function loadPublicEntity(
 		return { entity: found, mentionTargets: [] };
 	}
 
-	const mentionTargets = await publicMentionTargets(db, universeId);
-	const strippedBody = stripSecretsForPlayers(found.body);
+	const { mentionTargets, ...entity } = found;
+	const strippedBody = stripSecretsForPlayers(entity.body);
 	const body = await resolvePublicBodyImages(db, universeId, universeSlug, strippedBody);
 	return {
-		entity: { ...found, body, language: detectLanguage(body) },
+		entity: { ...entity, body, language: detectLanguage(body) },
 		mentionTargets
 	};
 }

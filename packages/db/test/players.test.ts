@@ -6,10 +6,10 @@ import {
 	listPublicEntities,
 	publicEntityBySlug,
 	publicMediaAssetById,
-	publicMentionTargets,
 	queueEntityForSessionLog,
 	revealEntityLive,
 	revealClaimLive,
+	ClaimSentenceHiddenError,
 	revelationLogForUniverse,
 	setEntityCover,
 	setMediaAssetGmOnly,
@@ -275,33 +275,6 @@ describe('players', () => {
 		});
 	});
 
-	describe('publicMentionTargets', () => {
-		it('never includes a gm_only entity', async () => {
-			const { u, aldric, ledger } = await worldFixture();
-			const targets = await publicMentionTargets(db, u.id);
-			expect(targets.map((t) => t.slug)).toContain(aldric.slug);
-			expect(targets.map((t) => t.slug)).not.toContain(ledger.slug);
-		});
-
-		// #220's root cause: the GM route's own mention-target query used to decide
-		// "is this public" on its own, independently of this one. Proving this query's
-		// result equals `isPubliclyVisible` applied to every entity in the universe is what
-		// lets the GM route reuse that exported predicate instead of a second copy of the
-		// `gm_only` rule - see `apps/web/src/lib/components/players/playerPreview.ts`.
-		it('agrees with isPubliclyVisible for every entity in the universe', async () => {
-			const { u } = await worldFixture();
-			const all = await db.query.entity.findMany({
-				where: (row, { eq }) => eq(row.universeId, u.id)
-			});
-			const expectedSlugs = all
-				.filter((row) => isPubliclyVisible(row.visibility))
-				.map((row) => row.slug)
-				.sort();
-			const targets = await publicMentionTargets(db, u.id);
-			expect(targets.map((t) => t.slug).sort()).toEqual(expectedSlugs);
-		});
-	});
-
 	describe('publicEntityBySlug', () => {
 		it('returns undefined for a slug that does not exist', async () => {
 			const { u } = await worldFixture();
@@ -459,13 +432,8 @@ describe('players', () => {
 			expect(translatedLocale.relations[0]?.label).toBe('fa da mentore');
 		});
 
-		it('an image appears once attached and its entry is revealed, and stays out if marked gm_only (#382)', async () => {
+		it('a picture attached when the entry is revealed appears, and stays out if marked gm_only (#382)', async () => {
 			const { u, session, aldric } = await worldFixture();
-			await revealEntityLive(db, {
-				universeId: u.id,
-				entityId: aldric.id,
-				sessionEntityId: session.id
-			});
 			await db.insert(mediaAsset).values([
 				{
 					universeId: u.id,
@@ -487,6 +455,11 @@ describe('players', () => {
 					// gmOnly stays at its default false - attaching it above is the accept.
 				}
 			]);
+			await revealEntityLive(db, {
+				universeId: u.id,
+				entityId: aldric.id,
+				sessionEntityId: session.id
+			});
 
 			const result = await publicEntityBySlug(db, u.id, aldric.slug);
 			if (result?.status !== 'full') throw new Error('expected a full entity');
@@ -497,11 +470,6 @@ describe('players', () => {
 
 		it('carries a cover unless the GM marks it gm_only (O2, #284; #382)', async () => {
 			const { u, session, aldric } = await worldFixture();
-			await revealEntityLive(db, {
-				universeId: u.id,
-				entityId: aldric.id,
-				sessionEntityId: session.id
-			});
 			const [portrait] = await db
 				.insert(mediaAsset)
 				.values({
@@ -510,12 +478,17 @@ describe('players', () => {
 					kind: 'image',
 					path: '/media/cover-gate-portrait.png',
 					mimeType: 'image/png',
-					generated: true,
-					gmOnly: true
+					generated: true
 				})
 				.returning();
 			if (!portrait) throw new Error('fixture setup failed');
 			await setEntityCover(db, { entityId: aldric.id, mediaAssetId: portrait.id });
+			await revealEntityLive(db, {
+				universeId: u.id,
+				entityId: aldric.id,
+				sessionEntityId: session.id
+			});
+			await setMediaAssetGmOnly(db, portrait.id, true);
 
 			// Guardrail 6 has no exception for images, and a cover is not a special case of a
 			// visible one: setting it shows it to the GM and to nobody else while gm_only holds.
@@ -539,11 +512,6 @@ describe('players', () => {
 
 		it('carries no cover when the entity has none, visible images notwithstanding (O2, #284)', async () => {
 			const { u, session, aldric } = await worldFixture();
-			await revealEntityLive(db, {
-				universeId: u.id,
-				entityId: aldric.id,
-				sessionEntityId: session.id
-			});
 			await db.insert(mediaAsset).values({
 				universeId: u.id,
 				entityId: aldric.id,
@@ -551,6 +519,11 @@ describe('players', () => {
 				path: '/media/no-cover-portrait.png',
 				mimeType: 'image/png',
 				generated: true
+			});
+			await revealEntityLive(db, {
+				universeId: u.id,
+				entityId: aldric.id,
+				sessionEntityId: session.id
 			});
 
 			// A visible picture is a gallery entry, never a cover by promotion: nothing but
@@ -639,10 +612,22 @@ describe('players', () => {
 				entityId: ledger.id,
 				sessionEntityId: session.id
 			});
-			await revealClaimLive(db, { universeId: u.id, claimId: row.id, sessionEntityId: session.id });
+			const refused = await revealClaimLive(db, {
+				universeId: u.id,
+				claimId: row.id,
+				sessionEntityId: session.id
+			}).then(
+				() => false,
+				(error: unknown) => {
+					if (error instanceof ClaimSentenceHiddenError) return true;
+					throw error;
+				}
+			);
 
 			const result = await publicEntityBySlug(db, u.id, ledger.slug);
 			if (result?.status !== 'full') throw new Error('expected a full entity');
+			// A fenced sentence is refused at the reveal, so the GM is told, and only that one.
+			expect(refused).toBe(result.facts.length === 0);
 			return result;
 		}
 
@@ -693,11 +678,6 @@ describe('players', () => {
 	describe('publicMediaAssetById (#254, #382)', () => {
 		it('walks every gm_only transition: invisible while held back, visible once released, invisible again once held back', async () => {
 			const { u, session, aldric } = await worldFixture();
-			await revealEntityLive(db, {
-				universeId: u.id,
-				entityId: aldric.id,
-				sessionEntityId: session.id
-			});
 			const [asset] = await db
 				.insert(mediaAsset)
 				.values({
@@ -706,11 +686,16 @@ describe('players', () => {
 					kind: 'image',
 					path: '/media/publish-gate-portrait.png',
 					mimeType: 'image/png',
-					generated: true,
-					gmOnly: true
+					generated: true
 				})
 				.returning();
 			if (!asset) throw new Error('fixture setup failed');
+			await revealEntityLive(db, {
+				universeId: u.id,
+				entityId: aldric.id,
+				sessionEntityId: session.id
+			});
+			await setMediaAssetGmOnly(db, asset.id, true);
 
 			expect(await publicMediaAssetById(db, u.id, asset.id)).toBeUndefined();
 

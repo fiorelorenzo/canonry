@@ -15,6 +15,7 @@
 	 * prompt carries the source asset's own already-resolved style forward - both give
 	 * way to a thumbnail of what is being refined and the instruction field itself.
 	 */
+	import { Button } from '#lib/components/ui/button/index.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { Dialog, DialogContent, DialogTitle } from '#lib/components/ui/dialog/index.ts';
 	import { Textarea } from '#lib/components/ui/textarea/index.ts';
@@ -200,30 +201,21 @@
 			{/if}
 
 			<div class="mt-4 flex gap-2">
-				<button
-					type="button"
-					class="rounded-md bg-primary px-3 py-1.5 text-body font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50"
-					disabled={busy ||
-						(regenerateSource
-							? !portraitModel || instruction.trim().length === 0
-							: feature === 'portrait'
-								? !portraitModel
-								: !variantsModel)}
+				<Button
+					{busy}
+					busyLabel={regenerateSource
+						? t.entry.media.regenerate.regenerating
+						: t.entry.media.generating}
+					disabled={regenerateSource
+						? !portraitModel || instruction.trim().length === 0
+						: feature === 'portrait'
+							? !portraitModel
+							: !variantsModel}
 					onclick={() => onGenerate(feature, regenerateSource ? instruction.trim() : undefined)}
 				>
-					{#if regenerateSource}
-						{busy ? t.entry.media.regenerate.regenerating : t.entry.media.regenerate.action}
-					{:else}
-						{busy ? t.entry.media.generating : t.entry.media.generateAction}
-					{/if}
-				</button>
-				<button
-					type="button"
-					class="rounded-md border border-line-2 px-3 py-1.5 text-body text-ink-2 hover:bg-panel-2"
-					onclick={close}
-				>
-					{t.entry.media.cancel}
-				</button>
+					{regenerateSource ? t.entry.media.regenerate.action : t.entry.media.generateAction}
+				</Button>
+				<Button variant="secondary" onclick={close}>{t.entry.media.cancel}</Button>
 			</div>
 		</div>
 	</DialogContent>

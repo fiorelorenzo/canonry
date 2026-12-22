@@ -84,9 +84,11 @@
 						type="submit"
 						formaction="?/import"
 						class="mt-1 self-start"
-						disabled={submittingKind !== null}
+						disabled={submittingKind !== null && submittingKind !== 'import'}
+						busy={submittingKind === 'import'}
+						busyLabel={t.creating}
 					>
-						{submittingKind === 'import' ? t.creating : t.importCard.cta}
+						{t.importCard.cta}
 					</Button>
 				</li>
 
@@ -98,9 +100,11 @@
 						formaction="?/empty"
 						variant="secondary"
 						class="mt-1 self-start"
-						disabled={submittingKind !== null}
+						disabled={submittingKind !== null && submittingKind !== 'empty'}
+						busy={submittingKind === 'empty'}
+						busyLabel={t.creating}
 					>
-						{submittingKind === 'empty' ? t.creating : t.emptyCard.cta}
+						{t.emptyCard.cta}
 					</Button>
 				</li>
 
@@ -115,11 +119,11 @@
 							formaction="?/preindexed"
 							variant="secondary"
 							class="mt-1 self-start"
-							disabled={submittingKind !== null}
+							disabled={submittingKind !== null && submittingKind !== 'preindexed'}
+							busy={submittingKind === 'preindexed'}
+							busyLabel={t.creating}
 						>
-							{submittingKind === 'preindexed'
-								? t.creating
-								: t.preindexedCard.cta(data.preIndexedBase.name)}
+							{t.preindexedCard.cta(data.preIndexedBase.name)}
 						</Button>
 					{:else}
 						<h2 class="text-title font-semibold text-ink">

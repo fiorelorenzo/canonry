@@ -216,8 +216,6 @@ export interface Messages {
 			ratio: (remaining: number, total: number) => string;
 			includedPopoverBody: string;
 			warmPopoverBody: string;
-			renews: (date: string) => string;
-			noRenewalDate: string;
 			nearlySpent: (heading: string, ratio: string) => string;
 		};
 		/** Issue #138 (I1 = B): the signed-out door at `/`. The three outbound links
@@ -391,9 +389,7 @@ export interface Messages {
 			currentPlan: (planName: string) => string;
 			renews: (date: string) => string;
 			noRenewalDate: string;
-			includedThisPeriod: string;
 			purchased: string;
-			warmBudget: string;
 			/** SPEC.md §17's own example: Italian wants a decimal comma and this is where a
 			 * bare noun would also mispluralise ("1 crediti") if it were not routed through
 			 * `Intl.PluralRules`. */
@@ -859,12 +855,39 @@ export interface Messages {
 		 * are not otherwise announced as a group). `gmViewDescription`/`playerPreviewActive` are
 		 * the one-line sentence under the control - present, and the same single line, in both
 		 * states, saying which view is showing, so nothing reflows when it changes. */
+		/** LOR-1583: an entry whose players still read the version of an earlier reveal. */
+		older: {
+			title: string;
+			/** The entry has no page: players were only told things about it. */
+			titleClaims: string;
+			/** Shown when text was fenced after the reveal and the difference is still open. */
+			fenced: string;
+			see: string;
+			removed: string;
+			added: string;
+			whole: string;
+			reveal: string;
+			changed: string;
+			/** Revealing failed for a reason other than the entry having changed. */
+			failed: string;
+			fact: (value: string, sentence: string) => string;
+			/** Where a `[[Name]]` leads, when it changes; null for leading nowhere. */
+			link: (written: string, from: string | null, to: string | null) => string;
+			name: (from: string, to: string) => string;
+			kind: (from: string, to: string) => string;
+			aliases: (from: string, to: string) => string;
+			pictures: (added: number, removed: number) => string;
+			cover: string;
+			/** The sessions a relation holds in; a null end is open. */
+			sessions: (from: number | null, to: number | null) => string;
+		};
 		prose: {
 			gmView: string;
 			playersView: string;
 			viewAriaLabel: string;
 			gmViewDescription: string;
 			playerPreviewActive: string;
+			playersViewNothing: string;
 			/** V6 = A, #499: the accessible name of the change bar `EntryProseWithSecrets.svelte`
 			 * draws beside a block a pending proposal targets. The bar has no visible text of
 			 * its own (a thin rule in the margin, not a label), so this is what a keyboard or
@@ -3061,6 +3084,9 @@ export interface Messages {
 			headTitle: (universeName: string) => string;
 			heading: string;
 			description: string;
+			/** LOR-1583: heading of the entries whose players read an older version. */
+			olderHeading: string;
+			viewerCannotReveal: string;
 			wikiLinkLabel: string;
 			openWikiLink: string;
 			/** Issue #791: the address pill's accessible name, since the pill's visible

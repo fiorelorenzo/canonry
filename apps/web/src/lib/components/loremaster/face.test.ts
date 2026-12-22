@@ -24,10 +24,13 @@ describe('faceStateOf', () => {
 		expect(at({ ...turn, answer: 'The Watch.' }, 2)).toBe('waiting');
 	});
 
-	it('is sorry after a turn that errored or lost its draft', () => {
-		const lost = { ...turn, proposalFailures: [{}] };
+	it('is sorry after a turn that errored', () => {
 		expect(faceStateOf({ ...askSignals({ ...turn, askError: 'no' }), pending: 3 })).toBe('sorry');
-		expect(faceStateOf(askSignals(lost))).toBe('sorry');
+	});
+
+	it('is not sorry over an answer that arrived, whatever draft it lost', () => {
+		const lost = { ...turn, answer: 'The Watch.', proposalFailures: [{}] };
+		expect(faceStateOf(askSignals(lost))).toBe('idle');
 	});
 
 	it('lets an accept and the GM typing come before an older failure', () => {
@@ -62,17 +65,26 @@ describe('faceStateOf', () => {
 
 describe('pageSignals', () => {
 	const data = {
+		universeSlug: 'a',
 		loremaster: { aiEnabled: true, savePlanRunning: true },
 		navCounts: { proposals: 1 }
 	};
 
 	it('takes the counts read since the page loaded over the loaded ones', () => {
-		expect(pageSignals(data, { savePlanRunning: false, pending: 5 })).toEqual({
+		expect(pageSignals(data, { universeSlug: 'a', savePlanRunning: false, pending: 5 })).toEqual({
 			aiOff: false,
 			savePlan: false,
 			pending: 5
 		});
 		expect(pageSignals(data, null)).toEqual({ aiOff: false, savePlan: true, pending: 1 });
+	});
+
+	it('takes no counts read for another universe', () => {
+		expect(pageSignals(data, { universeSlug: 'b', savePlanRunning: false, pending: 5 })).toEqual({
+			aiOff: false,
+			savePlan: true,
+			pending: 1
+		});
 	});
 
 	it('calls AI off only when the world says so', () => {

@@ -91,8 +91,6 @@ export const en: Messages = {
 				"Pays for drafted entries, propagation plans and diffs, Ask answers, images, and an import's extraction. Reading is free: search, mention suggestions, and the retrieval behind an Ask never move this bar.",
 			warmPopoverBody:
 				'The drafts Canonry prepares before a session so table mode can answer instantly. Canonry spends this on its own, without anyone asking, which is why it has its own limit and never draws on included quota.',
-			renews: (date) => `Renews ${date}`,
-			noRenewalDate: 'No renewal date on record yet.',
 			nearlySpent: (heading, ratio) => `${heading} nearly spent: ${ratio} left`
 		},
 		door: {
@@ -233,9 +231,7 @@ export const en: Messages = {
 			currentPlan: (planName) => `Current plan: ${planName}`,
 			renews: (date) => `Renews ${date}`,
 			noRenewalDate: 'No renewal date on record yet.',
-			includedThisPeriod: 'Included this period',
 			purchased: 'Purchased (never expires)',
-			warmBudget: 'Table prep',
 			// `maximumFractionDigits: 0`: `subscription_credits` is a NUMERIC(_,4) column
 			// (partial credits accrue from metered usage), but nobody reads "160.4672
 			// credits" as a quota - the original pre-catalogue code rounded to whole
@@ -644,12 +640,45 @@ export const en: Messages = {
 			gmNoteBlock: 'GM note \u00b7 never shown to players'
 		},
 
+		older: {
+			title: 'Players still read an older version of this entry.',
+			titleClaims: 'Players still read an older version of what they were told about this entry.',
+			fenced:
+				'You have hidden text since. A sentence you reworded before hiding it may still be in what players read, until you reveal this version.',
+			see: 'See what changes',
+			removed: 'They will no longer read',
+			added: 'They will now read',
+			whole: 'The whole text they will read',
+			reveal: 'Reveal this version',
+			changed: 'The entry changed while you were looking. Check the difference again.',
+			failed: 'This version could not be revealed. Reload the page and try again.',
+			fact: (value, sentence) => `${value} (from \u201c${sentence}\u201d)`,
+			link: (written, from, to) =>
+				from === null
+					? `The link \u201c${written}\u201d will lead to ${to}.`
+					: to === null
+						? `The link \u201c${written}\u201d will no longer lead to ${from}.`
+						: `The link \u201c${written}\u201d: ${from} \u2192 ${to}`,
+			name: (from, to) => `Name: ${from} \u2192 ${to}`,
+			kind: (from, to) => `Kind: ${from} \u2192 ${to}`,
+			aliases: (from, to) => `Aliases: ${from || 'none'} \u2192 ${to || 'none'}`,
+			pictures: (added, removed) => `Pictures: ${added} added, ${removed} removed.`,
+			cover: 'The cover picture changes.',
+			sessions: (from, to) =>
+				from === null
+					? `until session ${to}`
+					: to === null
+						? `from session ${from}`
+						: `sessions ${from} to ${to}`
+		},
+
 		prose: {
 			gmView: 'GM view',
 			playersView: 'Players view',
 			viewAriaLabel: 'GM or players view',
 			gmViewDescription: 'GM view: secrets and GM notes are visible.',
 			playerPreviewActive: 'Player preview: this is what the party sees.',
+			playersViewNothing: 'The party sees nothing of this entry: it has no page on their wiki.',
 			changeBarLabel: 'A proposal is waiting on this passage. Open it to review.'
 		},
 
@@ -2748,6 +2777,8 @@ export const en: Messages = {
 			headTitle: (universeName) => `Players · ${universeName}`,
 			heading: 'Players',
 			description: 'What the party has learned, and what is still behind the screen.',
+			olderHeading: 'Older versions on the players’ wiki',
+			viewerCannotReveal: 'Only the GM can reveal.',
 			wikiLinkLabel: "The players' wiki",
 			openWikiLink: "Open the players' wiki",
 			// Issue #791: the address pill's own accessible name, since the visible label is
