@@ -35,6 +35,7 @@ describe('the rail', () => {
 	it('starts closed on a writing surface and open elsewhere until the GM chooses', () => {
 		expect(isRailOpen(null, ENTRY)).toBe(false);
 		expect(isRailOpen(null, NODE)).toBe(false);
+		expect(isRailOpen(null, '/w/[universe]/table')).toBe(false);
 		expect(isRailOpen(null, LIST)).toBe(true);
 		expect(isRailOpen(null, null)).toBe(true);
 	});

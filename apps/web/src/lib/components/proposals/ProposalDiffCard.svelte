@@ -598,10 +598,15 @@
 		     an entry still waiting) keeps this from being a button that fails. Reject stays. -->
 		<Notice class="mb-3">
 			<p>{t.diffCard.movedOn}</p>
-			<p class="mt-2 text-meta font-medium text-muted">{t.diffCard.currentText}</p>
-			<p class="max-h-48 overflow-y-auto whitespace-pre-wrap text-ink" data-current-text>
-				{candidate.currentText}
-			</p>
+			<!-- Folded rather than scrolled: a scroll box here would need a name and a tab stop. -->
+			<details class="mt-2">
+				<summary class="cursor-pointer text-meta font-medium text-ink-2">
+					{t.diffCard.currentText}
+				</summary>
+				<p class="mt-1 font-serif whitespace-pre-wrap" data-current-text>
+					{candidate.currentText}
+				</p>
+			</details>
 		</Notice>
 	{/if}
 
@@ -641,7 +646,6 @@
 			<EvidenceQuote quote={sentence.quote}>{sentence.cite}</EvidenceQuote>
 		</div>
 	{/if}
-
 	{#if candidate.outcome === 'pending' && (candidate.waitingOnEntries.length > 0 || candidate.currentText !== null) && onReject}
 		<Button variant="secondary" class="h-11 sm:h-10" hint={keys?.reject} onclick={onReject}>
 			{t.diffCard.reject}

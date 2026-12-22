@@ -80,6 +80,7 @@ import {
 	completeIndexBackfill,
 	EMBEDDING_MODEL_CHANGED_REASON,
 	enqueueBackfillsForEmbeddingModelChange,
+	enqueueDueIndexBackfills,
 	enqueueRetriesForDeadLetteredBackfills,
 	observeIndexJobs,
 	requeueIndexBackfill,
@@ -3049,6 +3050,81 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 	function retry(baseCooldownMs: number, maxCooldownMs = 7 * 24 * HOUR_MS) {
 		return enqueueRetriesForDeadLetteredBackfills(db, { baseCooldownMs, maxCooldownMs });
 	}
+
+	/** Runs `sweep` while a delete of `worldId` is open, and commits the delete once the sweep
+	 * is waiting on the universe's row: the sweep has read the world and not yet written. */
+	async function deletedMidSweep<T>(worldId: string, sweep: () => Promise<T>): Promise<T> {
+		const deleter = createDb(DATABASE_URL, { max: 1 });
+		const watcher = createDb(DATABASE_URL, { max: 1 });
+		try {
+			let commit!: () => void;
+			const held = new Promise<void>((resolve) => (commit = resolve));
+			let deleted!: () => void;
+			const gone = new Promise<void>((resolve) => (deleted = resolve));
+			const deletion = deleter.transaction(async (tx) => {
+				await tx.delete(universe).where(eq(universe.id, worldId));
+				deleted();
+				await held;
+			});
+			await gone;
+			const swept = sweep();
+			// Settled or not, the delete has to commit for anything to end.
+			swept.catch(() => {});
+			await vi.waitFor(
+				async () => {
+					const [row] = await watcher.execute<{ n: number }>(sql`
+						select count(*)::int as n from pg_stat_activity
+						where datname = current_database() and wait_event_type = 'Lock'
+							and query like '%universe_index_backfill%'
+					`);
+					expect(row!.n).toBeGreaterThan(0);
+				},
+				{ timeout: 5_000, interval: 20 }
+			);
+			commit();
+			await deletion;
+			return await swept;
+		} finally {
+			await closeDb(deleter);
+			await closeDb(watcher);
+		}
+	}
+
+	it('skips a universe deleted while the sweep was enqueuing its retry (LOR-1373)', async () => {
+		const { world } = await fixture();
+		await deadLetteredBackfill(world.id, { requestedMs: 3 * HOUR_MS, finishedMs: 2 * HOUR_MS });
+
+		await expect(deletedMidSweep(world.id, () => retry(HOUR_MS))).resolves.not.toContain(world.id);
+	});
+
+	it('skips a universe deleted while the sweep was enqueuing what it skipped (LOR-1373)', async () => {
+		const { owner, world } = await fixture();
+		const [entry] = await db
+			.insert(entity)
+			.values({
+				universeId: world.id,
+				kindId: SHIPPED_ENTITY_KIND_ID.place,
+				name: 'Cairnmouth',
+				slug: unique('cairn')
+			})
+			.returning();
+		await db.insert(canonSaveJob).values({
+			universeId: world.id,
+			entityId: entry!.id,
+			entityName: entry!.name,
+			userId: owner.id,
+			oldBody: '',
+			newBody: '',
+			locale: 'en',
+			status: 'done',
+			finishedAt: new Date(),
+			indexOutcome: { status: 'no-embedding-model' }
+		});
+
+		await expect(
+			deletedMidSweep(world.id, () => enqueueDueIndexBackfills(db))
+		).resolves.not.toContain(world.id);
+	});
 
 	it('gives a dead-lettered backfill another go once its cooldown is up (issue #761)', async () => {
 		// Before this, a universe that gave up had no way back that was not a hand-written

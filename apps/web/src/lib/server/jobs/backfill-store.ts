@@ -277,6 +277,12 @@ export const EMBEDDING_MODEL_CHANGED_REASON = 'embedding-model-changed';
  * is wanted. Without the watermark the same historical skips would re-enqueue a backfill
  * every sweep, forever.
  *
+ * **`for key share of u`, here and in the two writes below** (LOR-1373). The statement reads a
+ * universe and then writes a row that points at it, and a delete that commits in between raises
+ * 23503 on the foreign key, which fails the whole insert and with it the sweep tick. Taking the
+ * lock the foreign key would take anyway, at the read, makes the statement wait for the delete
+ * and leave that universe out.
+ *
  * `on conflict do nothing` is the concurrency answer rather than a check-then-insert: the
  * partial unique index on `(universe_id) where status in ('pending','claimed')` means two
  * replicas sweeping in the same instant produce one row, and a universe whose previous
@@ -288,14 +294,16 @@ export const EMBEDDING_MODEL_CHANGED_REASON = 'embedding-model-changed';
 export async function enqueueDueIndexBackfills(db: Db): Promise<string[]> {
 	const rows = await db.execute<{ universe_id: string }>(sql`
 		insert into ${universeIndexBackfill} (universe_id, reason)
-		select j.universe_id, ${NO_EMBEDDING_MODEL_REASON}
-		from ${canonSaveJob} j
-		where j.index_outcome->>'status' = ${NO_EMBEDDING_MODEL_REASON}
-			and j.finished_at > coalesce(
-				(select max(b.requested_at) from ${universeIndexBackfill} b
-					where b.universe_id = j.universe_id),
-				'-infinity'::timestamptz)
-		group by j.universe_id
+		select u.id, ${NO_EMBEDDING_MODEL_REASON}
+		from ${universe} u
+		where u.id in (
+			select j.universe_id from ${canonSaveJob} j
+			where j.index_outcome->>'status' = ${NO_EMBEDDING_MODEL_REASON}
+				and j.finished_at > coalesce(
+					(select max(b.requested_at) from ${universeIndexBackfill} b
+						where b.universe_id = j.universe_id),
+					'-infinity'::timestamptz))
+		for key share of u
 		on conflict do nothing
 		returning universe_id
 	`);
@@ -357,7 +365,7 @@ export async function enqueueRetriesForDeadLetteredBackfills(
 	const maxSeconds = opts.maxCooldownMs / 1000;
 	const rows = await db.execute<{ universe_id: string }>(sql`
 		insert into ${universeIndexBackfill} (universe_id, reason)
-		select e.universe_id, ${RETRY_AFTER_DEAD_LETTER_REASON}
+		select u.id, ${RETRY_AFTER_DEAD_LETTER_REASON}
 		from (
 			select distinct on (b.universe_id)
 				b.universe_id,
@@ -373,11 +381,13 @@ export async function enqueueRetriesForDeadLetteredBackfills(
 			from ${universeIndexBackfill} b
 			order by b.universe_id, b.requested_at desc
 		) e
+		join ${universe} u on u.id = e.universe_id
 		where e.status = 'failed'
 			and e.finished_at is not null
 			and e.finished_at + make_interval(secs => least(
 				${baseSeconds}::double precision * power(2, e.episode_failures - 1),
 				${maxSeconds}::double precision)) <= now()
+		for key share of u
 		on conflict do nothing
 		returning universe_id
 	`);
@@ -441,18 +451,12 @@ export async function enqueueRetriesForDeadLetteredBackfills(
  * A bench run swapping models per arm would enqueue catch-ups nothing there drains, which costs
  * inert rows and nothing else.
  *
- * **`for key share of u`, and it is not decoration.** This is a fan-out, and a fan-out over a set
- * read a moment ago is exposed to the set shrinking under it: the statement's snapshot includes a
- * universe, a concurrent transaction deletes that universe and commits, and then
- * `universe_index_backfill_universe_id_universe_id_fk` fires and raises 23503, which takes down
- * the *whole* insert rather than the one row. Found by a real run rather than reasoned about,
- * once in five runs of the web suite. `for key share` is exactly the lock the foreign key
- * trigger takes anyway, taken one step earlier so the delete cannot commit inside the window; it
- * is the weakest row lock there is, shared between readers, and it blocks nothing but a delete of
- * a universe this statement is in the middle of enqueuing for. It is deliberately not the same
- * answer as #774's, because this is a statement that must write *all* its rows or none for one
- * global event, where the fan-out over entities is a statement whose whole point is that one
- * row's death costs one row.
+ * **`for key share of u`** as in the writes above, and here it was found by a real run rather
+ * than reasoned about, once in five runs of the web suite. It is the weakest row lock there is,
+ * shared between readers, and it blocks nothing but a delete of a universe this statement is in
+ * the middle of enqueuing for. It is deliberately not the same answer as #774's, because this is
+ * a statement that must write *all* its rows or none for one global event, where the fan-out
+ * over entities is a statement whose whole point is that one row's death costs one row.
  */
 export async function enqueueBackfillsForEmbeddingModelChange(db: Db): Promise<string[]> {
 	const rows = await db.execute<{ universe_id: string }>(sql`

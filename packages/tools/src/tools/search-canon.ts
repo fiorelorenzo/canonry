@@ -3,11 +3,11 @@ import {
 	entityRevealedExists,
 	eq,
 	getDataSource,
+	not,
 	publiclyVisible,
-	type DataSourceRow,
-	type SQL
+	type DataSourceRow
 } from '@canonry/db';
-import { entity, entityKind } from '@canonry/db/schema';
+import { entity, entityKind, revealedEntry } from '@canonry/db/schema';
 import { ModelNotConfiguredError, resolveModel } from '@canonry/ai';
 import { DEFAULT_THRESHOLD, DEFAULT_TOP_K, retrieveForUniverse } from '@canonry/indexing';
 import {
@@ -75,22 +75,39 @@ async function lexicalHits(ctx: ToolContext, query: string): Promise<Lexical[]> 
 	if (queryTokens.size === 0) return [];
 	const required = Math.min(MIN_SHARED_CONTENT_WORDS, queryTokens.size);
 
-	const conditions: SQL[] = [eq(entity.universeId, ctx.universe.id)];
-	if (audience === 'table') {
-		conditions.push(publiclyVisible(entity.visibility), entityRevealedExists(entity.id));
-	}
-	const rows = await ctx.db
-		.select({
-			id: entity.id,
-			slug: entity.slug,
-			name: entity.name,
-			kind: entityKind.key,
-			aliases: entity.aliases,
-			body: entity.body
-		})
-		.from(entity)
-		.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
-		.where(and(...conditions));
+	const columns = { id: entity.id, slug: entity.slug };
+	// A non-GM searches what the players were last revealed (LOR-1583), never the text as it is.
+	const rows =
+		audience === 'gm'
+			? await ctx.db
+					.select({
+						...columns,
+						name: entity.name,
+						kind: entityKind.key,
+						aliases: entity.aliases,
+						body: entity.body
+					})
+					.from(entity)
+					.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
+					.where(eq(entity.universeId, ctx.universe.id))
+			: await ctx.db
+					.select({
+						...columns,
+						name: revealedEntry.name,
+						kind: revealedEntry.kindKey,
+						aliases: revealedEntry.aliases,
+						body: revealedEntry.body
+					})
+					.from(entity)
+					.innerJoin(revealedEntry, eq(revealedEntry.entityId, entity.id))
+					.where(
+						and(
+							eq(entity.universeId, ctx.universe.id),
+							publiclyVisible(entity.visibility),
+							entityRevealedExists(entity.id),
+							not(revealedEntry.secretsPending)
+						)
+					);
 
 	const hits: Lexical[] = [];
 	for (const row of rows) {

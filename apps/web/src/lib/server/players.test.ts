@@ -335,7 +335,6 @@ describe('loadPublicEntity body image resolution (#254)', () => {
 			})
 			.returning({ id: entity.id });
 		if (!row) throw new Error('entity insert did not return a row');
-		await revealEntityLive(db, { universeId, entityId: row.id, sessionEntityId });
 
 		const [visible] = await db
 			.insert(mediaAsset)
@@ -362,7 +361,6 @@ describe('loadPublicEntity body image resolution (#254)', () => {
 			})
 			.returning({ id: mediaAsset.id });
 		if (!heldBack) throw new Error('media asset insert did not return a row');
-		await setMediaAssetGmOnly(db, heldBack.id, true);
 
 		const body =
 			`Before the image.\n\n` +
@@ -370,6 +368,9 @@ describe('loadPublicEntity body image resolution (#254)', () => {
 			`![the gm-only one](/w/${universeSlug}/e/${entrySlug}/media/${heldBack.id})\n\n` +
 			`After the image.`;
 		await db.update(entity).set({ body }).where(eq(entity.id, row.id));
+		await revealEntityLive(db, { universeId, entityId: row.id, sessionEntityId });
+		// Held back after the reveal: it leaves the page at once.
+		await setMediaAssetGmOnly(db, heldBack.id, true);
 
 		const result = await loadPublicEntity(db, universeId, universeSlug, entrySlug);
 		if (!result || result.entity.status !== 'full') throw new Error('expected a full entity');

@@ -136,16 +136,16 @@ describe('GET /p/[universe]/media/[id] (#254)', () => {
 		return row;
 	}
 
-	it('is invisible while gm_only, visible once released, and invisible again once held back', async () => {
+	it('is invisible while gm_only, visible again once released, and at once either way', async () => {
 		const revealed = await makeEntity();
+		const bytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+		const asset = await makeAsset({ entityId: revealed.id, gmOnly: false, bytes });
 		await revealEntityLive(db, {
 			universeId: universeRow.id,
 			entityId: revealed.id,
 			sessionEntityId
 		});
-
-		const bytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
-		const asset = await makeAsset({ entityId: revealed.id, gmOnly: true, bytes });
+		await setMediaAssetGmOnly(db, asset.id, true);
 		const event = { params: { universe: universeRow.slug, id: asset.id } } as Parameters<
 			typeof GET
 		>[0];

@@ -5,7 +5,8 @@
 	import { messages } from '#lib/i18n/index.ts';
 	import { KindCatalogue, kindViewsFromPageData } from '#lib/kinds.ts';
 	import { setKindCatalogue } from '#lib/kinds-context.ts';
-	import { applyThemePreferenceToDocument } from '#lib/theme.ts';
+	import { shellLayoutState } from '#lib/components/shell/shell-layout-state.svelte.ts';
+	import { applyThemePreferenceToDocument, themeFor } from '#lib/theme.ts';
 	import type { Snippet } from 'svelte';
 	import type { LayoutData } from './$types';
 
@@ -36,8 +37,13 @@
 	// client-side navigation, until a full document load. Here rather than in that form's
 	// own callback so any future path that changes the preference repaints too, exactly as
 	// the locale effect above already covers both of its two submitters.
+	// The table paints itself with its own choice (LOR-1600), so a navigation in or out of
+	// it repaints too.
 	$effect(() => {
-		applyThemePreferenceToDocument(document, data.themePreference);
+		applyThemePreferenceToDocument(
+			document,
+			themeFor(page.route.id, data.themePreference, shellLayoutState.tableTheme ?? data.tableTheme)
+		);
 	});
 
 	// The spec's own TL;DR sentence (SPEC.md §1), not marketing copy: guardrail 7 means

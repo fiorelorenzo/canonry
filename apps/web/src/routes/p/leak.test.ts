@@ -33,12 +33,16 @@ import {
 	eq,
 	createEntity,
 	createEntityKind,
+	renameEntityKind,
 	revealEntityLive,
+	revealAgain,
 	revealClaimLive,
+	revealedDrift,
 	setEntityCover,
 	type Db,
 	and,
-	isNull
+	isNull,
+	ClaimSentenceHiddenError
 } from '@canonry/db';
 import {
 	entity,
@@ -473,11 +477,14 @@ describe('players wiki: leak test (#85)', () => {
 			sessionEntityId: session.id
 		});
 		for (const factId of fencedFactIds) {
-			await revealClaimLive(db, {
-				universeId: uni.id,
-				claimId: factId,
-				sessionEntityId: session.id
-			});
+			// The reveal is refused; nothing is copied for the players to read.
+			await expect(
+				revealClaimLive(db, {
+					universeId: uni.id,
+					claimId: factId,
+					sessionEntityId: session.id
+				})
+			).rejects.toBeInstanceOf(ClaimSentenceHiddenError);
 		}
 		await revealEntityLive(db, {
 			universeId: uni.id,
@@ -762,6 +769,13 @@ describe('players wiki: leak test (#85)', () => {
 		if (!unattached) throw new Error('media asset insert did not return a row');
 		const attached = await attachMediaAsset(db, unattached.id, revealedEntity.id);
 		await setEntityCover(db, { entityId: revealedEntity.id, mediaAssetId: attached.id });
+		// Added since the reveal, so the players get it when the GM reveals the entry again.
+		const [shown] = await revealedDrift(db, universeRow.id, revealedEntity.id);
+		await revealAgain(db, {
+			universeId: universeRow.id,
+			entityId: revealedEntity.id,
+			fingerprint: shown!.fingerprint
+		});
 
 		const payload = (await (
 			await requestPreview(revealedEntity.slug)
@@ -818,6 +832,13 @@ describe('players wiki: leak test (#85)', () => {
 		const attached = await attachMediaAsset(db, unattached.id, revealedEntity.id);
 		expect(attached.gmOnly).toBe(true);
 		await setEntityCover(db, { entityId: revealedEntity.id, mediaAssetId: attached.id });
+		// Even revealed again with it as the cover.
+		const [shown] = await revealedDrift(db, universeRow.id, revealedEntity.id);
+		await revealAgain(db, {
+			universeId: universeRow.id,
+			entityId: revealedEntity.id,
+			fingerprint: shown!.fingerprint
+		});
 
 		const payload = (await (
 			await requestPreview(revealedEntity.slug)
@@ -832,7 +853,7 @@ describe('players wiki: leak test (#85)', () => {
 
 	it("a GM's own kind is shown only once its entry is revealed: a gap, in page data and preview alike, carries the shipped kind (LOR-1230, guardrail 6)", async () => {
 		const SECRET_KIND_LABEL = 'Lich Lord of the Black Vault';
-		await createEntityKind(db, universeRow.id, {
+		const lich = await createEntityKind(db, universeRow.id, {
 			label: SECRET_KIND_LABEL,
 			parentKey: 'character'
 		});
@@ -883,5 +904,10 @@ describe('players wiki: leak test (#85)', () => {
 			coverKind: string;
 		};
 		expect(fullPreview).toMatchObject({ typeLabel: SECRET_KIND_LABEL, coverKind: 'character' });
+
+		// Renaming the kind is an edit like any other (LOR-1583): players read the old word.
+		await renameEntityKind(db, universeRow.id, lich.id, 'Thrall of the Black Vault');
+		expect((await loadPage(shown.slug)).kind.typeLabel).toBe(SECRET_KIND_LABEL);
+		expect(await (await requestPreview(shown.slug)).text()).not.toContain('Thrall');
 	});
 });

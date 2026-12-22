@@ -33,6 +33,8 @@
 	import AuditFlagBadge from '#lib/components/audit/AuditFlagBadge.svelte';
 	import CompleteEntryControl from '#lib/components/entry/CompleteEntryControl.svelte';
 	import EntryReview from '#lib/components/entry/EntryReview.svelte';
+	import PublicEntryView from '#lib/components/players/PublicEntryView.svelte';
+	import RevealedVersionNotice from '#lib/components/players/RevealedVersionNotice.svelte';
 	import type { SavedMark } from '#lib/components/entry/save-wait.js';
 	import NewNames from '#lib/components/entry/NewNames.svelte';
 	import EntrySections, {
@@ -236,7 +238,13 @@
 
 <svelte:head><title>{data.entity.name} &middot; {data.universe.name}</title></svelte:head>
 
-<Page width="working" title={data.entity.name}>
+<!-- LOR-1581: the "Players view" is what `/p` shows of this entry and nothing else, under the
+     name the players know it by. No proposal, marking or GM control is drawn there; only the
+     way back. -->
+<Page
+	width="working"
+	title={view === 'player' ? (data.playersView?.entity.name ?? data.entity.name) : data.entity.name}
+>
 	{#snippet titleAdornment()}
 		{#if view === 'gm'}
 			<AuditFlagBadge
@@ -300,18 +308,11 @@
 
 	{#if view === 'player'}
 		<p class="mb-6 border-b border-line pb-3 text-meta text-muted">
-			{t.entry.prose.playerPreviewActive}
+			{data.playersView ? t.entry.prose.playerPreviewActive : t.entry.prose.playersViewNothing}
 		</p>
-		<EntryProseWithSecrets
-			body={data.entity.body}
-			universeSlug={data.universe.slug}
-			mentionTargets={data.mentionTargets}
-			publicMentionTargets={data.publicMentionTargets}
-			locale={data.locale}
-			language={data.entity.language}
-			view="player"
-			showViewControl={false}
-		/>
+		{#if data.playersView}
+			<PublicEntryView universe={data.universe} view={data.playersView} locale={data.locale} />
+		{/if}
 	{:else}
 		<div class="lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-8">
 			<article class="entry-article min-w-0">
@@ -341,6 +342,17 @@
 
 				{#if saveError}
 					<Notice tone="danger" class="mb-4">{saveError}</Notice>
+				{/if}
+
+				{#if data.olderVersion}
+					<div class="mb-4">
+						<RevealedVersionNotice
+							drift={data.olderVersion}
+							universeSlug={data.universe.slug}
+							locale={data.locale}
+							canReveal={data.canReveal}
+						/>
+					</div>
 				{/if}
 
 				{#if writing}
