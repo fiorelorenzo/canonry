@@ -1,5 +1,6 @@
 <script lang="ts">
 	import CircleSlashIcon from '@lucide/svelte/icons/circle-slash';
+	import type { OwnKeyCheck } from '@canonry/ai';
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
@@ -16,10 +17,11 @@
 	let togglePending = $state<Record<string, boolean>>({});
 	let removePending = $state<Record<string, boolean>>({});
 	let addPending = $state<Record<string, boolean>>({});
+	let testPending = $state<Record<string, boolean>>({});
 
 	let t = $derived(messages(data.locale).settings.keys);
 
-	// Provider names (OpenAI, Anthropic, Google, Groq, Mistral) are proper nouns and stay out
+	// Provider names (OpenAI, Anthropic and the rest) are proper nouns and stay out
 	// of the catalogue. Shared with #290's keep control and kept-answer history, so the same
 	// company is named the same way on every surface that discloses it.
 
@@ -51,10 +53,14 @@
 		{t.infoPara1Before}<strong class="text-ink">{t.infoPara1Bold}</strong>{t.infoPara1After}
 	</p>
 	<p class="mt-3 mb-0">
-		<strong class="text-ink">{t.infoPara2Bold}</strong>{t.infoPara2After}
+		<strong class="text-ink">{t.infoPara2Bold}</strong>{data.ownTextKeys
+			? t.infoPara2After
+			: t.infoPara2Off}
 	</p>
 	<p class="mt-2 mb-0">
-		<strong class="text-ink">{t.infoPara3Bold}</strong>{t.infoPara3After}
+		<strong class="text-ink">{t.infoPara3Bold}</strong>{data.ownTextKeys
+			? t.infoPara3After
+			: t.infoPara3Off}
 		<InlineLink href={resolve('privacy')}>{t.infoPara3Link}</InlineLink>.
 	</p>
 </div>
@@ -74,6 +80,9 @@
 				: undefined}
 			{@const lastFourHere = forThisProvider
 				? (fieldOf(forThisProvider, 'lastFour') as string | undefined)
+				: undefined}
+			{@const checkHere = forThisProvider
+				? (fieldOf(forThisProvider, 'check') as OwnKeyCheck | null | undefined)
 				: undefined}
 			<section class="rounded-lg border border-line bg-panel p-4">
 				<div class="flex flex-wrap items-center justify-between gap-2">
@@ -106,7 +115,49 @@
 						</span>
 					</div>
 
+					{#if key.text && !data.ownTextKeys}
+						<p class="mt-2 text-meta text-ink-2">{t.textKeyUnused}</p>
+					{:else if key.failedAt}
+						<p class="mt-2 text-meta text-danger" data-key-failed>
+							{t.failedOn(keyDateFormat.format(new Date(key.failedAt)), key.failedStatus)}
+						</p>
+					{:else if key.text && data.paused}
+						<p class="mt-2 text-meta text-danger" data-key-paused>{t.keysPaused}</p>
+					{:else if key.heldUntil}
+						<p class="mt-2 text-meta text-danger" data-key-held>
+							{t.keyHeld(keyDateFormat.format(new Date(key.heldUntil)))}
+						</p>
+					{:else if key.text}
+						<p class="mt-2 text-meta text-ink-2">
+							{key.verifiedAt ? t.keyVerified : t.keyUnverified}
+						</p>
+					{/if}
+
 					<div class="mt-3 flex flex-wrap gap-2">
+						{#if key.text && key.active && data.ownTextKeys}
+							<form
+								method="POST"
+								action="?/test"
+								use:enhance={() => {
+									testPending = { ...testPending, [provider]: true };
+									return async ({ update }) => {
+										await update();
+										testPending = { ...testPending, [provider]: false };
+									};
+								}}
+							>
+								<input type="hidden" name="provider" value={provider} />
+								<Button
+									type="submit"
+									variant="secondary"
+									size="sm"
+									busy={testPending[provider]}
+									busyLabel={t.testing}
+								>
+									{t.testKey}
+								</Button>
+							</form>
+						{/if}
 						<form
 							method="POST"
 							action="?/toggle"
@@ -192,6 +243,11 @@
 				{:else if lastFourHere}
 					<p class="mt-2 text-meta text-ok">
 						{t.savedConfirmation(lastFourHere)}
+					</p>
+				{/if}
+				{#if checkHere}
+					<p class="mt-1 text-meta {checkHere === 'verified' ? 'text-ok' : 'text-danger'}">
+						{t.checkResult(checkHere)}
 					</p>
 				{/if}
 			</section>

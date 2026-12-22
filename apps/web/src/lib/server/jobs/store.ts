@@ -450,6 +450,47 @@ export async function claimNextCanonSaveJob(
  * between two clocks. Neither skew direction is catastrophic and both are avoidable for the
  * price of one word, which is cheaper than the paragraph explaining why they were tolerable.
  * `updated_at` stays a JS date: nothing compares it to anything. */
+/** LOR-1318: a job whose engines take longer than a lease keeps it by renewing, so no other
+ * worker reclaims a run that is still going. False when the job is no longer this holder's. */
+export async function renewCanonSaveJobLease(
+	db: Db,
+	id: string,
+	leaseHolder: string,
+	leaseMs: number
+): Promise<boolean> {
+	const renewed = await db
+		.update(canonSaveJob)
+		.set({ leaseExpiresAt: new Date(Date.now() + leaseMs), updatedAt: new Date() })
+		.where(heldBy(id, leaseHolder))
+		.returning({ id: canonSaveJob.id });
+	return renewed.length > 0;
+}
+
+/** What one paid engine answered, written as it finishes: a run reclaimed after a crash takes it
+ * from here instead of calling the model, and charging, again. */
+export async function recordCanonSaveOutcome(
+	db: Db,
+	id: string,
+	leaseHolder: string,
+	outcome: Partial<{
+		propagationOutcome: EngineOutcome;
+		auditOutcome: EngineOutcome;
+		readingOutcome: ReadingOutcome;
+	}>
+): Promise<void> {
+	await db
+		.update(canonSaveJob)
+		.set({ ...outcome, updatedAt: new Date() })
+		.where(heldBy(id, leaseHolder));
+}
+
+const heldBy = (id: string, leaseHolder: string) =>
+	and(
+		eq(canonSaveJob.id, id),
+		eq(canonSaveJob.status, 'claimed'),
+		eq(canonSaveJob.leaseHolder, leaseHolder)
+	);
+
 export async function completeCanonSaveJob(
 	db: Db,
 	id: string,

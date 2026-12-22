@@ -21,7 +21,7 @@ export {
 	type RelationEvidence
 } from './candidates.js';
 
-export { loadCandidateGraph } from './db-graph.js';
+export { loadNeighbourhood } from './db-graph.js';
 
 export {
 	effectiveCap,

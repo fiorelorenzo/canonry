@@ -1224,6 +1224,30 @@ describe('readEntry (LOR-1299)', () => {
 		expect((await w.claims()).map((c) => c.sentence)).toEqual([second]);
 	});
 
+	it('does not adopt what was said while a correction had lapsed (LOR-1301)', async () => {
+		const w = await world(CAST);
+		const first = 'She appointed Aldric Vane.';
+		const later = 'In spring she appointed Aldric Vane once more, over the council.';
+		const spring = { ...appointedAldric, quote: 'In spring she appointed' };
+		await w.save('Iselde Wrenn', first);
+		await w.read('Iselde Wrenn', scripted({ claims: [appointedAldric] }));
+		await refuseAppointment(w, first);
+		await w.save('Iselde Wrenn', 'Nobody was named.');
+		await w.read('Iselde Wrenn', scripted({}));
+		await w.save('Iselde Wrenn', later);
+		await w.read('Iselde Wrenn', scripted({ claims: [spring] }));
+
+		// The refused sentence typed back holds the answer again, over the later one too.
+		await w.save('Iselde Wrenn', `${first} ${later}`);
+		await w.read('Iselde Wrenn', scripted({ claims: [appointedAldric] }));
+		expect(await w.claims()).toEqual([]);
+
+		// Deleting it lifts the answer again: the later sentence was never part of it.
+		await w.save('Iselde Wrenn', later);
+		await w.read('Iselde Wrenn', scripted({ claims: [spring] }));
+		expect((await w.claims()).map((c) => c.sentence)).toEqual([later]);
+	});
+
 	it('does not ask again for a name the GM turned down, and keeps a secret\u2019s fence on the draft', async () => {
 		const w = await world(CAST);
 		const said = { names: [{ name: 'Brackwater', kind: 'place' }] };

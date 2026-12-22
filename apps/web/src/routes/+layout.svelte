@@ -1,7 +1,9 @@
 <script lang="ts">
 	import './layout.css';
 	import AppShell from '#lib/components/shell/AppShell.svelte';
+	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { providerLabel } from '#lib/providers.ts';
 	import { messages } from '#lib/i18n/index.ts';
 	import { KindCatalogue, kindViewsFromPageData } from '#lib/kinds.ts';
 	import { setKindCatalogue } from '#lib/kinds-context.ts';
@@ -78,5 +80,11 @@
 	{t.shell.skipToContent}
 </a>
 <AppShell>
+	{#if data.failedKeys.length > 0}
+		<p role="status" class="border-b border-line bg-panel-2 px-4 py-2 text-meta text-danger">
+			{t.settings.keys.failureNotice(data.failedKeys.map(providerLabel).join(', '))}
+			<a class="underline" href={resolve('settings/keys')}>{t.settings.keys.failureNoticeLink}</a>
+		</p>
+	{/if}
 	{@render children()}
 </AppShell>

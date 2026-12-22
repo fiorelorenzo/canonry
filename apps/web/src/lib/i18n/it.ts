@@ -272,6 +272,11 @@ export const it: Messages = {
 			perMonth: '/mese',
 			currentPlanBadge: 'Piano attuale',
 			switchTo: (planName) => `Passa a ${planName}`,
+			ownKeyNote:
+				'Le chiamate che partono con una tua chiave non consumano crediti. Se la chiave non funziona, la chiamata non viene addebitata.',
+			ownKeyNoteOff:
+				'Le chiamate per immagini e suoni con una tua chiave Replicate o ElevenLabs non consumano crediti. Le chiamate di testo consumano crediti anche con una chiave salvata.',
+			ownKeyLink: 'Chiavi API',
 			redirecting: 'Reindirizzamento…'
 		},
 
@@ -291,16 +296,19 @@ export const it: Messages = {
 
 		keys: {
 			title: 'Chiavi API',
-			infoPara1Before:
-				'Usa la tua chiave per collegare il tuo account presso il provider invece del nostro. ',
+			infoPara1Before: 'Salva una tua chiave per uno dei fornitori qui sotto. ',
 			infoPara1Bold: 'Disattivata di default, per ogni provider, finché non ne aggiungi una',
 			infoPara1After: '.',
 			infoPara2Bold: 'Cosa cambia:',
 			infoPara2After:
-				' una chiamata instradata sulla tua chiave smette di consumare la quota inclusa o la preparazione al tavolo, e si applicano i limiti del tuo provider invece dei nostri.',
+				' scrittura, lettura, immagini e suoni che mandiamo a un fornitore per cui hai salvato una chiave partono con quella e non consumano la quota inclusa né la preparazione al tavolo, e valgono i limiti di quel fornitore. La chiave di un fornitore che oggi non usiamo resta inutilizzata. Ricerca e indicizzazione restano sulla nostra e restano gratuite. Una chiave di testo viene controllata con una piccola chiamata quando la salvi. Se una chiamata sulla tua chiave non riesce, ti viene detto e non ti viene addebitata. Una chiave di testo rifiutata, o che il nostro gateway ha dovuto sostituire con la nostra, non viene più usata finché non la sostituisci o la provi, e tre chiamate così in un giorno mettono in pausa le tue chiavi di testo.',
+			infoPara2Off:
+				' immagini e suoni con una tua chiave Replicate o ElevenLabs partono con quella e non consumano la quota inclusa né la preparazione al tavolo. Canonry non usa ancora le chiavi di testo: le chiamate di testo partono con le nostre credenziali e attingono alla tua quota, che la chiave sia attivata o no.',
 			infoPara3Bold: 'Cosa non cambia:',
 			infoPara3After:
-				" l'instradamento dei modelli resta invariato (la stessa suddivisione modello economico per i candidati, premium per i diff funziona sulla tua chiave esattamente come sulla nostra), la chiamata passa comunque dal nostro gateway quindi log e conteggio dei costi restano uniformi, e i contenuti generati portano comunque la stessa marcatura di autore e le stesse regole sulla privacy, indipendentemente da quale chiave l'ha pagata.",
+				' una chiave salvata non cambia il modello che scegliamo per un lavoro; le chiamate di testo passano comunque dal nostro gateway, che riceve la tua chiave a ogni richiesta (immagini e suoni vanno direttamente ai loro fornitori); e ciò che i giocatori possono vedere segue le stesse regole, chiunque abbia pagato. Il fornitore tratta le richieste fatte con la tua chiave secondo le condizioni del tuo account.',
+			infoPara3Off:
+				' ricerca, indicizzazione e tutte le chiamate di testo funzionano come prima. Una chiave salvata è conservata cifrata, se ne mostrano di nuovo solo gli ultimi quattro caratteri e puoi eliminarla.',
 			infoPara3Link: 'Informativa completa',
 			signInLink: 'Accedi',
 			signInPrompt: 'per configurare una chiave.',
@@ -331,7 +339,61 @@ export const it: Messages = {
 			addSaveFailedFallback: 'Non è stato possibile salvare questa chiave.',
 			toggleSignInRequired: 'Accedi per modificare una chiave.',
 			removeSignInRequired: 'Accedi per rimuovere una chiave.',
-			unknownProvider: 'Provider sconosciuto.'
+			unknownProvider: 'Provider sconosciuto.',
+			callFailed: (provider, reason, status) => {
+				switch (reason) {
+					case 'rejected':
+						return `Una chiamata con la tua chiave ${provider} non è riuscita (HTTP ${status}). Non ti è stato addebitato nulla: controlla la chiave in Chiavi API.`;
+					case 'ours':
+						return `La tua chiave ${provider} non è stata accettata. Non ti è stato addebitato nulla: controllala in Chiavi API.`;
+					case 'unconfirmed':
+						return `Canonry non ha potuto confermare con quale chiave è stata eseguita la chiamata, e il tuo account ${provider} potrebbe averla fatturata. Non ti sono stati addebitati crediti. Disattiva la chiave in Chiavi API per usare i crediti.`;
+					case 'quarantined':
+						return `La tua chiave ${provider} non viene usata da quando una chiamata non è riuscita. Sostituiscila, provala o disattivala in Chiavi API.`;
+					case 'held':
+						return `Non è stato possibile confermare una chiamata sulla tua chiave ${provider}, quindi la chiave aspetta qualche minuto. Disattivala in Chiavi API per usare i crediti.`;
+					case 'busy':
+						return `Un'altra chiamata sta ancora controllando la tua chiave ${provider}. Riprova tra un momento.`;
+					case 'paused':
+						return `Nell'ultimo giorno sono state rifiutate troppe chiamate sulle tue chiavi, quindi le chiavi di testo sono in pausa. Disattiva la chiave ${provider} in Chiavi API per usare i crediti.`;
+				}
+			},
+			failedOn: (date, status) =>
+				status === null
+					? `La chiamata del ${date} non è stata accettata con questa chiave. Non ti è stato addebitato nulla.`
+					: `La chiamata del ${date} è fallita (HTTP ${status}). Non ti è stato addebitato nulla.`,
+			failureNotice: (providers) => `L'ultima chiamata con la tua chiave ${providers} è fallita.`,
+			failureNoticeLink: 'Controlla le chiavi',
+			textKeyUnused:
+				'Non ancora usata: le chiamate di testo partono con le nostre credenziali e attingono alla tua quota.',
+			keyVerified: "Controllata: l'ultima chiamata confermata è passata da questa chiave.",
+			keyUnverified:
+				'Non ancora controllata: la prossima risposta aspetta che il gateway confermi che è passata da questa chiave.',
+			keyHeld: (until) =>
+				`Non è stato possibile confermare una chiamata, e il tuo fornitore potrebbe averla fatturata. Con questa chiave non parte nulla prima del ${until}. Disattivala per usare i crediti.`,
+			keysPaused:
+				"Nell'ultimo giorno sono state rifiutate tre chiamate, quindi le tue chiavi di testo sono in pausa. Disattiva una chiave per usare i crediti.",
+			testKey: 'Prova la chiave',
+			testing: 'Prova in corso…',
+			checkResult: (check) => {
+				switch (check) {
+					case 'verified':
+						return 'La chiave funziona.';
+					case 'rejected':
+					case 'ours':
+						return 'La chiave non è stata accettata, quindi non viene usata finché non la sostituisci o la provi.';
+					case 'unconfirmed':
+						return 'Canonry non ha potuto confermare con quale chiave è stata eseguita la prova, e il tuo fornitore potrebbe averla fatturata. Disattiva la chiave per usare i crediti.';
+					case 'paused':
+						return "Nell'ultimo giorno sono state rifiutate troppe chiamate: la chiave non è stata provata.";
+					case 'busy':
+						return "Un'altra chiamata sta controllando questa chiave. Riprova tra un momento.";
+					case 'unrouted':
+						return 'Oggi non mandiamo nessun lavoro a questo fornitore, quindi la chiave resta salvata e non viene usata.';
+					case 'failed':
+						return 'La chiamata di prova non è riuscita per un motivo che non riguarda la chiave. Riprova più tardi.';
+				}
+			}
 		},
 
 		account: {
@@ -1527,6 +1589,7 @@ export const it: Messages = {
 				return `relazione ${path}, ${hops} ${form === 'one' ? 'salto' : 'salti'}`;
 			},
 			reasonRelationRead: 'attraverso una relazione letta dal testo',
+			reasonRelationDerived: 'attraverso una relazione ricavata da una regola',
 			reasonMention: (direction, matchedText) =>
 				`menzione ${direction === 'forward' ? 'in avanti' : "all'indietro"} ("${matchedText}")`,
 			reasonEmbedding: 'solo somiglianza testuale, nessun collegamento nel grafo',
@@ -2858,8 +2921,8 @@ export const it: Messages = {
 			},
 			propagationCap: {
 				heading: 'Limite di propagazione',
-				description: (universeName) =>
-					`Quante voci può proporre il piano di un salvataggio per ${universeName}. Ogni voce per cui il copilota scrive una differenza costa un credito, quindi alzare questo valore significa accettare di spendere di più a ogni salvataggio.`,
+				description: (universeName, ownTextKeys) =>
+					`Quante voci può proporre il piano di un salvataggio per ${universeName}. Ogni voce per cui il copilota scrive una differenza costa un credito${ownTextKeys ? ', a meno che non la faccia girare la tua chiave' : ''}, quindi alzare questo valore significa accettare di spendere di più a ogni salvataggio.`,
 				capLabel: 'Limite',
 				noLimitLabel: 'Nessun limite',
 				save: 'Salva',
@@ -2872,7 +2935,7 @@ export const it: Messages = {
 					};
 				},
 				noLimitNotice:
-					'Nessun limite: il piano di un salvataggio può includere ogni candidato collegato a ciò che è cambiato, per quanti siano, e ogni differenza che completi durante la revisione costa comunque un credito. Nulla viene scritto senza la tua conferma.',
+					'Nessun limite: il piano di un salvataggio può includere ogni candidato collegato a ciò che è cambiato, per quanti siano, e ogni differenza che completi durante la revisione costa comunque un credito, o nessuno con la tua chiave. Nulla viene scritto senza la tua conferma.',
 				invalidCapError: 'Inserisci un numero maggiore o uguale a 1, oppure disattiva il limite.'
 			},
 			imageStyle: {

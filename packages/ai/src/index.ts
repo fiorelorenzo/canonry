@@ -66,6 +66,19 @@ export {
 	type KnownProvider
 } from './composition.js';
 export {
+	OwnKeyError,
+	runForAccount,
+	takeOwnKey,
+	hasOwnKey,
+	priceForUser,
+	ownKeyModel,
+	type OwnKey,
+	type OwnKeyReason
+} from './own-key.js';
+export { textKeysPaused, REFUSAL_BUDGET } from './own-key-state.js';
+export { checkOwnKey, type OwnKeyCheck } from './own-key-check.js';
+export { isTextKeyProvider, ownTextKeysEnabled } from './text-keys.js';
+export {
 	encryptApiKey,
 	decryptApiKey,
 	storeByoKey,

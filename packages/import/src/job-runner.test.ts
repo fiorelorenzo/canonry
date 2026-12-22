@@ -4,6 +4,8 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MockLanguageModelV4 } from 'ai/test';
+import { randomBytes } from 'node:crypto';
+import { ownKeyModel, storeByoKey } from '@canonry/ai';
 import type { LanguageModel } from 'ai';
 import {
 	and,
@@ -208,6 +210,9 @@ function patchBody(patch: unknown): string | undefined {
 function finishStep(id: string) {
 	return toolCallStep([{ id, name: 'job_finish', input: { outcome: 'completed', summary: '' } }]);
 }
+
+// LOR-1695: read once, so set before any test asks.
+process.env.BYO_TEXT_KEYS = 'on';
 
 describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 	let db: Db;
@@ -831,6 +836,91 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 			documents: 2,
 			proposals: 4
 		});
+	});
+
+	it.each([
+		{ through: 'the key', sends: true },
+		// As when a key is saved or switched on while a call that went out as ours is running.
+		{ through: 'our credentials although a key is saved', sends: false }
+	])('charges a document only if its calls did not run on $through (LOR-1695)', async (run_) => {
+		await priceFixture();
+		process.env.BYO_KEY_ENCRYPTION_KEY ??= randomBytes(32).toString('base64');
+		const { userId, universeId } = await userAndUniverse();
+		await storeByoKey(db, userId, 'test', 'sk-own-import-0123456789');
+		const playbook = await loadBuiltinPlaybook('generic');
+		const admission = await admitAndCreateImportJob(db, {
+			universeId,
+			createdBy: userId,
+			sourceType: 'obsidian',
+			playbook: playbook.id,
+			playbookVersion: playbook.version,
+			artefactPath: 's3://fixtures/own-key.zip',
+			artefactBytes: 100,
+			artefactSha256: 'y'.repeat(64),
+			documentCount: 1,
+			budgetCredits: 1000,
+			estimate: { documentCount: 1, estimatedMinutes: 1, estimatedCredits: 10 },
+			concurrencyLimit: 5
+		});
+		const before = await getBalance(db, userId);
+		const carried: (string | undefined)[] = [];
+		const steps = [
+			toolCallStep([{ id: 'm1', name: 'source_read', input: { path: 'notes/aldric.md' } }]),
+			entityStep('m2', 'e1', 'Aldric Voss', 'doc-1'),
+			finishStep('m3')
+		];
+		const fake = new MockLanguageModelV4({
+			provider: 'test',
+			modelId: 'test-cheap',
+			doGenerate: async (options) => {
+				const gateway = options.providerOptions?.gateway as
+					{ byok?: { test?: { apiKey: string }[] } } | undefined;
+				carried.push(gateway?.byok?.test?.[0]?.apiKey);
+				return {
+					...steps[carried.length - 1]!,
+					providerMetadata: {
+						gateway: {
+							routing: {
+								modelAttempts: [{ providerAttempts: [{ success: true, credentialType: 'byok' }] }]
+							}
+						}
+					}
+				};
+			}
+		});
+
+		const run = await new ImportJobRunner().run({
+			db,
+			dbJobId: admission.jobId,
+			universeId,
+			sourceSystem: 'obsidian',
+			userId,
+			playbook,
+			documents: [{ id: 'doc-1', sourcePath: 'notes/aldric.md' }],
+			sources: new InMemorySourceReader({
+				files: { 'notes/aldric.md': 'Aldric Voss commands the harbour watch.' }
+			}),
+			images: new InMemoryImageStore(),
+			budget: { maxCredits: 1000 },
+			similarity: () => 0,
+			thresholds: { matchAbove: 0.85, newBelow: 0.5 },
+			embedRelationLabel: stubEmbedRelationLabel,
+			timeoutMs: 30_000,
+			driver: new GatewayDriver({
+				gateway: IDENTITY_GATEWAY,
+				models: fixedModelSelector(run_.sends ? ownKeyModel(fake, 'test') : fake)
+			})
+		});
+
+		expect(run.finalStatus).toBe('finished');
+		expect(run.proposalsEmitted).toBe(1);
+		const key = run_.sends ? 'sk-own-import-0123456789' : undefined;
+		expect(carried).toEqual([key, key, key]);
+		const charged = before.totalCredits - (await getBalance(db, userId)).totalCredits;
+		expect(charged > 0).toBe(!run_.sends);
+		expect(
+			await db.select().from(creditTransaction).where(eq(creditTransaction.userId, userId))
+		).toHaveLength(run_.sends ? 0 : 1);
 	});
 
 	it('stops cleanly at stopped_at_ceiling with its proposals intact, then resumes and finishes the remaining document', async () => {

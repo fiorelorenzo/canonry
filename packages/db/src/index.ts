@@ -87,17 +87,21 @@ export {
 	isReadingDraft,
 	readingDraftSource,
 	readingTarget,
-	readableNames,
 	readableSentences,
 	type ApplyReadingInput,
 	type ApplyReadingOutcome,
-	type ReadableName,
 	type ReadingClaim,
 	type ReadingDraft,
 	type ReadingResult,
 	type ReadingTarget,
 	pendingReadingDraftNamed
 } from './queries/readings.js';
+export {
+	entriesGoingBy,
+	entriesNamedIn,
+	entriesWriting,
+	type ReadableName
+} from './queries/entry-names.js';
 export {
 	relationTypesForUniverse,
 	listRelationTypesForUniverse,
@@ -307,6 +311,13 @@ export {
 	listByoKeys,
 	upsertByoKey,
 	activeByoKeySecret,
+	claimByoKeyCheck,
+	releaseByoKeyCheck,
+	markByoKeyVerified,
+	markByoKeyFailed,
+	holdByoKey,
+	addByoKeyRefusal,
+	countByoKeyRefusals,
 	touchByoKeyUsage,
 	setByoKeyActive,
 	deleteByoKey,
@@ -314,6 +325,8 @@ export {
 	WarmBudgetExhaustedError,
 	type Balance,
 	type ByoKeyRow,
+	type ByoKeySecret,
+	type ByoKeyVersion,
 	type ChargeInput,
 	type ChargeResult,
 	type SpendCreditsInput,

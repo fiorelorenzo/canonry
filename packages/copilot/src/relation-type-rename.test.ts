@@ -12,7 +12,7 @@
  */
 import { describe, expect, it, beforeAll, afterAll } from 'vitest';
 import { closeDb, relationsFor, renameRelationType, type Db } from '@canonry/db';
-import { loadCandidateGraph } from './db-graph.js';
+import { loadNeighbourhood } from './db-graph.js';
 import { buildCandidatePool, graphNeighbors } from './candidates.js';
 import { rejectPenaltyFor, type RejectionRecord } from './reject-signal.js';
 import {
@@ -52,7 +52,7 @@ describe('renaming a relation type does not orphan it from its own history (#195
 
 		// Recorded before the rename: a candidate's evidence path (candidates.ts's
 		// RelationEvidence.path) and a rejection history entry both carry rt.key.
-		const graphBefore = await loadCandidateGraph(db, universe.id);
+		const graphBefore = await loadNeighbourhood(db, universe.id, general.id);
 		expect(graphNeighbors(graphBefore, general.id, 1).get(soldier.id)?.path).toEqual([rt.key]);
 
 		const priorRejection: RejectionRecord = {
@@ -92,7 +92,7 @@ describe('renaming a relation type does not orphan it from its own history (#195
 		// 2. Its evidence still resolves to it: a graph loaded fresh after the rename
 		// produces the exact same key for the exact same edge - a candidate found today
 		// carries the identity a candidate found yesterday would have too.
-		const graphAfter = await loadCandidateGraph(db, universe.id);
+		const graphAfter = await loadNeighbourhood(db, universe.id, general.id);
 		expect(graphNeighbors(graphAfter, general.id, 1).get(soldier.id)?.path).toEqual([rt.key]);
 
 		// 3. Its rejection history still resolves to it: a rejection recorded under the old
