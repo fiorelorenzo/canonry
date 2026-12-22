@@ -1,7 +1,7 @@
 /**
  * Issue R11, round thirteen: `/w/[universe]/import`, the door for a world that already
  * exists. Proof that the index reads this universe's real `import_job` rows (not only
- * that the page renders), that a viewer sees the same list read-only, and that a
+ * that the page renders), and that a
  * non-member gets the same 404 as every other `/w/` route - the check nobody ran, per
  * the issue's own "How to verify". Same real-Postgres, real-handler convention as
  * `players/players.test.ts` next door and `admin/models/aspect-ratio-guard.test.ts`.

@@ -79,7 +79,8 @@ export const load: LayoutServerLoad = async ({ params, locals }) => {
 			imageStyleId: currentRow.imageStyleId,
 			narrationStyleId: currentRow.narrationStyleId
 		}),
-		// The settings rail shows the connected assistants section to the owner only.
+		// An owner or an editor: the gate on `/w/` turns a viewer away (LOR-1661). Settings
+		// lists the owner's own section on it.
 		membershipRole: access.role
 	};
 };

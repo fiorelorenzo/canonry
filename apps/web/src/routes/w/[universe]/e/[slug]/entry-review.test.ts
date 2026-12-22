@@ -1,7 +1,7 @@
 /**
  * LOR-1594: the pane beside an entry, through the route it posts to. What the entry's own saves
  * touch is listed with its sentence, drafted only from the draft action and only for this
- * entry's candidates, and dropped only within them; a viewer gets none of it.
+ * entry's candidates, and dropped only within them.
  */
 import { randomUUID } from 'node:crypto';
 import { InsufficientCreditsError } from '@canonry/ai';

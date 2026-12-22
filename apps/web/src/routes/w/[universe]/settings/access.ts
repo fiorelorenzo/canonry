@@ -1,5 +1,5 @@
-/** Who may open and change the world's settings (LOR-1603): a member. A viewer never gets here,
- * the gate over `/w/` turns it away (LOR-1661). */
+/** The world behind a settings request and this account's role in it (LOR-1603). A viewer never
+ * gets here: the gate on `/w/` turns them away (LOR-1661). */
 import { error } from '@sveltejs/kit';
 import { universeAccessBySlug, type UniverseAccess } from '@canonry/db';
 import { db } from '#lib/server/db.ts';

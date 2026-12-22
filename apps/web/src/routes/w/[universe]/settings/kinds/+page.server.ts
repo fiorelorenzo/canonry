@@ -30,7 +30,7 @@ import {
 	type Db,
 	type UniverseAccess
 } from '@canonry/db';
-import { LOCALES, messages, } from '#lib/i18n/index.ts';
+import { LOCALES, messages } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
 import { universeSetupItems } from '#lib/server/universe-setup.ts';
 import type { Actions, PageServerLoad } from './$types';

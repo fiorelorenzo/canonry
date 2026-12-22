@@ -50,7 +50,7 @@ import type {
 } from '@canonry/db/schema';
 import { kindCatalogueFor } from '#lib/server/kinds.ts';
 import type { KindCatalogue } from '#lib/kinds.ts';
-import { LOCALES, messages, } from '#lib/i18n/index.ts';
+import { LOCALES, messages } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
 import { universeSetupItems } from '#lib/server/universe-setup.ts';
 import type { Actions, PageServerLoad } from './$types';
