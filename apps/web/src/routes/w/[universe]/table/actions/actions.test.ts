@@ -183,6 +183,29 @@ describe('POST .../table/actions', () => {
 		expect(await revealed()).toEqual([ids.Harbor, ids.Pell].sort());
 	});
 
+	it('says when players know an entry in an older version, which a tap does not change', async () => {
+		const told = () =>
+			new Promise<{ older: boolean }>((resolve) => {
+				const { unsubscribe } = subscribeTableStream(universeIds[0]!, null, (streamed) => {
+					if (streamed.type !== 'reveal') return;
+					unsubscribe();
+					resolve(streamed.data as { older: boolean });
+				});
+			});
+		let streamed = told();
+		await reveal(ids.Pell);
+		expect((await streamed).older).toBe(false);
+
+		await db
+			.update(entity)
+			.set({ body: 'Pell now owes the harbour.' })
+			.where(eq(entity.id, ids.Pell!));
+		streamed = told();
+		await reveal(ids.Pell);
+		expect((await streamed).older).toBe(true);
+		await db.update(entity).set({ body: '' }).where(eq(entity.id, ids.Pell!));
+	});
+
 	it('stops saying the players know an entry once it is for the GM only', async () => {
 		expect(await revealedAmong(db, [ids.Pell!])).toEqual(new Set([ids.Pell]));
 		await db.update(entity).set({ visibility: 'gm_only' }).where(eq(entity.id, ids.Pell!));

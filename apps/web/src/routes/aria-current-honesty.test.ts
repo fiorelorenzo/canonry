@@ -182,7 +182,8 @@ describe('aria-current says only what is true (#724)', () => {
 		const files = [...new Set(ALL_USES.map((use) => use.file))].sort();
 		expect(files).toEqual([
 			'lib/components/account/SettingsNav.svelte',
-			'lib/components/entries/TypeFilterRow.svelte',
+			'lib/components/entries/EntryFilters.svelte',
+			'lib/components/entries/EntryTable.svelte',
 			'lib/components/proposals/InlineProposalReview.svelte',
 			'lib/components/proposals/TypeFilterChips.svelte',
 			'lib/components/shell/PhoneNav.svelte',
@@ -192,7 +193,7 @@ describe('aria-current says only what is true (#724)', () => {
 			'lib/components/works/WorkTree.svelte',
 			'routes/w/[universe]/campaign/+page.svelte'
 		]);
-		expect(ALL_USES.length).toBe(12);
+		expect(ALL_USES.length).toBe(14);
 	});
 
 	it('reads a value out of every shape the attribute is written in', () => {
@@ -241,16 +242,16 @@ describe('aria-current says only what is true (#724)', () => {
 	});
 
 	it('marks the active entries chip as the current filter and not the current page', () => {
-		// The subject of #731, and the reason `FILED` is empty. Both chips (All, and one per
-		// browsable type) belong to a set of filters; the paginator beside them is the set of
+		// The subject of #731, and the reason `FILED` is empty. Every chip (All, one per
+		// browsable type, one per state) belongs to a set of filters; the paginator beside them is the set of
 		// pages. `browseQuery` resets `page` on every chip href, so on
 		// /entries?type=character&page=2 the old `page` pointed at page 1 of the same filter,
 		// which is a different page inside exactly the set the value is defined over. Measured
 		// out of the AT-SPI tree, 34 characters over two pages.
 		const chips = ALL_USES.filter(
-			(use) => use.file === 'lib/components/entries/TypeFilterRow.svelte'
+			(use) => use.file === 'lib/components/entries/EntryFilters.svelte'
 		);
-		expect(chips.map((use) => use.values)).toEqual([['true'], ['true']]);
+		expect(chips.map((use) => use.values)).toEqual([['true'], ['true'], ['true']]);
 	});
 });
 

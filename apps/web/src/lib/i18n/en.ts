@@ -91,8 +91,6 @@ export const en: Messages = {
 				"Pays for drafted entries, propagation plans and diffs, Ask answers, images, and an import's extraction. Reading is free: search, mention suggestions, and the retrieval behind an Ask never move this bar.",
 			warmPopoverBody:
 				'The drafts Canonry prepares before a session so table mode can answer instantly. Canonry spends this on its own, without anyone asking, which is why it has its own limit and never draws on included quota.',
-			renews: (date) => `Renews ${date}`,
-			noRenewalDate: 'No renewal date on record yet.',
 			nearlySpent: (heading, ratio) => `${heading} nearly spent: ${ratio} left`
 		},
 		door: {
@@ -233,9 +231,7 @@ export const en: Messages = {
 			currentPlan: (planName) => `Current plan: ${planName}`,
 			renews: (date) => `Renews ${date}`,
 			noRenewalDate: 'No renewal date on record yet.',
-			includedThisPeriod: 'Included this period',
 			purchased: 'Purchased (never expires)',
-			warmBudget: 'Table prep',
 			// `maximumFractionDigits: 0`: `subscription_credits` is a NUMERIC(_,4) column
 			// (partial credits accrue from metered usage), but nobody reads "160.4672
 			// credits" as a quota - the original pre-catalogue code rounded to whole
@@ -644,12 +640,45 @@ export const en: Messages = {
 			gmNoteBlock: 'GM note \u00b7 never shown to players'
 		},
 
+		older: {
+			title: 'Players still read an older version of this entry.',
+			titleClaims: 'Players still read an older version of what they were told about this entry.',
+			fenced:
+				'You have hidden text since. A sentence you reworded before hiding it may still be in what players read, until you reveal this version.',
+			see: 'See what changes',
+			removed: 'They will no longer read',
+			added: 'They will now read',
+			whole: 'The whole text they will read',
+			reveal: 'Reveal this version',
+			changed: 'The entry changed while you were looking. Check the difference again.',
+			failed: 'This version could not be revealed. Reload the page and try again.',
+			fact: (value, sentence) => `${value} (from \u201c${sentence}\u201d)`,
+			link: (written, from, to) =>
+				from === null
+					? `The link \u201c${written}\u201d will lead to ${to}.`
+					: to === null
+						? `The link \u201c${written}\u201d will no longer lead to ${from}.`
+						: `The link \u201c${written}\u201d: ${from} \u2192 ${to}`,
+			name: (from, to) => `Name: ${from} \u2192 ${to}`,
+			kind: (from, to) => `Kind: ${from} \u2192 ${to}`,
+			aliases: (from, to) => `Aliases: ${from || 'none'} \u2192 ${to || 'none'}`,
+			pictures: (added, removed) => `Pictures: ${added} added, ${removed} removed.`,
+			cover: 'The cover picture changes.',
+			sessions: (from, to) =>
+				from === null
+					? `until session ${to}`
+					: to === null
+						? `from session ${from}`
+						: `sessions ${from} to ${to}`
+		},
+
 		prose: {
 			gmView: 'GM view',
 			playersView: 'Players view',
 			viewAriaLabel: 'GM or players view',
 			gmViewDescription: 'GM view: secrets and GM notes are visible.',
 			playerPreviewActive: 'Player preview: this is what the party sees.',
+			playersViewNothing: 'The party sees nothing of this entry: it has no page on their wiki.',
 			changeBarLabel: 'A proposal is waiting on this passage. Open it to review.'
 		},
 
@@ -1182,8 +1211,9 @@ export const en: Messages = {
 				};
 				return labels[origin] ?? `From ${origin}`;
 			},
-			staleBase:
-				'The entry has changed since this was proposed, so accepting it is refused: it would write the old text back over yours. Reject it and ask again.',
+			movedOn:
+				'The entry has changed since this was drafted, in a passage the draft rewrites, so it cannot be accepted: it would write over your change. Reject it, or make the change in the entry yourself.',
+			currentText: 'The entry now says',
 			valueClaimValue: (value) => `\u201c${value}\u201d`,
 			entityTypeLabel: (type) => {
 				const labels: Record<string, string> = {
@@ -1327,6 +1357,10 @@ export const en: Messages = {
 			viewerCannotDecide: 'Read-only access cannot decide a proposal.',
 			missingRejectReason: 'That reject reason is missing.',
 			notRejected: 'This proposal is not rejected.',
+			entryMovedOn:
+				'The entry has moved on since this was drafted. Nothing was written: see what it says now.',
+			undoChangedSince:
+				'The entry has been changed since that accept, so undo would take the change with it. Nothing was undone.',
 			predicateInvalid:
 				'This predicate no longer fits the catalogue (a kind it names has changed). Nothing was added: write it again.',
 			predicateLabelTaken:
@@ -1802,6 +1836,8 @@ export const en: Messages = {
 			savedAsProposalScaffold: (via) =>
 				`Saved as a proposal (${via}, no model: an empty card to fill in)`,
 			markedRevealed: (name) => `${name} marked as revealed`,
+			revealedOlder: (name) =>
+				`Players know ${name}, but still read an older version. Reveal the new one from its page.`,
 			noteSaveFailed: 'Could not save that note',
 			sessionEnded: (proposalCount) =>
 				`Session ended. ${proposalCount} proposal${proposalCount === 1 ? '' : 's'} arrived while you played.`
@@ -2005,31 +2041,57 @@ export const en: Messages = {
 				},
 				pulseAxisStart: (weeks) => `${weeks} weeks ago`,
 				pulseAxisEnd: 'last seven days',
-				continueHeading: 'Continue',
-				continueEmpty: 'Nothing changed yet.',
-				waitingHeading: 'Waiting for you',
-				waitingEmpty: 'Nothing is waiting for you.',
-				reviewLink: 'review',
-				reviewAll: (pending) => `Review all ${pending}`,
-				activityHeading: 'Recent activity',
+				waitingCount: (pending) =>
+					pending === 1 ? '1 thing is waiting for you' : `${pending} things are waiting for you`,
+				waitingFromEntry: (pending, entryName) => `${pending} from ${entryName}`,
+				waitingFromImport: (pending) => `${pending} from an import`,
+				waitingFromOther: (pending) => `${pending} from elsewhere`,
+				decide: 'Decide',
+				nothingWaiting: 'Nothing is waiting for you.',
+				changedHeading: 'Changed recently',
 				activityEmpty: 'Nothing has happened here yet.',
 				activityRevision: (entityName) => `${entityName} was rewritten`,
 				activityRelation: (fromName, label, toName) => `${fromName} ${label} ${toName}`,
 				activityWork: (workName, nodeTitle) => `${nodeTitle} \u00b7 ${workName}`,
 				authorAi: 'accepted from the Loremaster',
 				readFromText: 'read from the text',
-				browseEntries: 'Browse every entry'
+				allEntries: 'All entries',
+				recentHeading: 'Recent entries',
+				tableHeading: 'At the table now',
+				tableRunning: 'The table is open',
+				tablePlace: (placeName) => `The players are at ${placeName}`,
+				backToTable: 'Back to the table',
+				nextSessionHeading: 'Next session',
+				sessionNumber: (ordinal) => `Session ${ordinal}`,
+				openSession: 'Open the session',
+				openTable: 'Open the table',
+				emptyHeading: 'This world has no entries yet.',
+				writeFirst: 'Write the first entry',
+				write: 'Write an entry',
+				bringIn: 'Bring in'
 			},
 			entries: {
 				headTitle: (universeName) => `Entries: ${universeName}`,
 				title: 'Entries',
-				/** #795: the quiet door to the relation catalogue, beside the primary action. */
+				total: (count) => {
+					const fmt = numberFormat('en', { maximumFractionDigits: 0, useGrouping: 'always' });
+					return count === 1 ? '1 entry' : `${fmt.format(count)} entries`;
+				},
+				write: 'Write an entry',
 				columnName: 'Name',
-				columnType: 'Type',
-				columnRelations: 'Relations',
+				columnKind: 'Kind',
+				columnLinks: 'Links',
 				columnFacts: 'Facts',
 				columnChanged: 'Changed',
 				sortBy: (column) => `Sort by ${column}`,
+				sortLabel: 'Sort',
+				sortOption: {
+					changed: 'Last changed first',
+					name: 'Name, from A',
+					type: 'Kind',
+					relations: 'Most links first',
+					facts: 'Most facts first'
+				},
 				tableAriaLabel: 'Entries',
 				moveHint: 'move',
 				openHint: 'open',
@@ -2039,7 +2101,67 @@ export const en: Messages = {
 				},
 				pageOf: (page, pages) => `page ${page} of ${pages}`,
 				previousPage: 'Previous',
-				nextPage: 'Next'
+				nextPage: 'Next',
+				kindGroupLabel: 'Kind',
+				stateGroupLabel: 'Show only',
+				waiting: 'Waiting',
+				noLinks: 'No links',
+				revealed: 'Revealed',
+				notRevealed: 'Not revealed',
+				clearFilters: 'Clear the filters',
+				rowWaiting: 'To decide',
+				rowNoLinks: 'No links',
+				rowRevealed: 'Revealed',
+				preview: {
+					label: 'Preview of the entry',
+					meta: (kind, when) => `${kind}, changed ${when}`,
+					waiting: (count) =>
+						count === 1 ? '1 proposal is waiting' : `${count} proposals are waiting`,
+					decide: 'Decide',
+					playersKnow: 'The players know it',
+					playersDont: 'Not revealed to the players',
+					links: (count) => (count === 1 ? '1 link' : `${count} links`),
+					facts: (count) => (count === 1 ? '1 fact' : `${count} facts`),
+					moreLinks: (count) => `${count} more`,
+					noLinks: 'No links yet. One appears when the text names another entry.',
+					holdsSecret: 'It also holds a secret the players do not see.',
+					holdsNote: 'It also holds a GM note the players do not see.',
+					holdsBoth: 'It also holds a secret and a GM note the players do not see.',
+					noText: 'Nothing written yet.',
+					open: 'Open',
+					write: 'Write'
+				}
+			},
+			newEntry: {
+				headTitle: (universeName) => `New entry: ${universeName}`,
+				nameLabel: 'Name of the entry',
+				namePlaceholder: 'What is it called?',
+				textLabel: 'Text of the entry',
+				kindHeading: 'Kind',
+				looksLike: (kind) => `It reads like: ${kind}.`,
+				fromName: 'from the name you gave it',
+				fromText: 'from your text',
+				fromReading: (entryName) => `read by the Loremaster in ${entryName}`,
+				confirm: (kind) => `Yes: ${kind}`,
+				pickAnother: 'Pick another kind',
+				change: 'Change',
+				noSignal: 'Nothing you wrote says what kind this is. Pick one.',
+				chosen: (kind) => `Kind: ${kind}`,
+				needsName: 'Give it a name to save.',
+				needsKind: 'Confirm the kind to save.',
+				exists: (name) => `${name} already exists.`,
+				existsHint: 'Write in that entry instead. What you typed here stays if you come back.',
+				openExisting: (name) => `Open ${name}`,
+				draftPending:
+					'The Loremaster also proposes this name in To decide. Saving here leaves that proposal open.',
+				leaveAsk: 'Leave without saving? What you typed here will be lost.',
+				playersNote: 'The players do not see it until you reveal it.',
+				save: 'Save',
+				saving: 'Saving\u2026',
+				cancel: 'Cancel',
+				nameRequiredError: 'A name is required.',
+				typeRequiredError: 'Pick a kind.',
+				viewerForbiddenError: 'Viewers cannot create entries.'
 			},
 			filters: {
 				all: 'All',
@@ -2060,12 +2182,6 @@ export const en: Messages = {
 				const entries = count === 1 ? '1 entry matches' : `${count} entries match`;
 				return `${entries} "${query}".`;
 			},
-			changedAt: (when) => `changed ${when}`,
-			continueOverflowHint: (count) => {
-				const form = pluralRules('en').select(count);
-				const noun = form === 'one' ? 'entry' : 'entries';
-				return `${count} ${noun} here, swipe to see the rest`;
-			},
 			emptyColdMessage: 'Nothing here yet. Start with your first entry.',
 			emptyFilteredMessage: 'No entries match this filter.',
 			emptySearchMessage: (query) => `No entries match "${query}".`,
@@ -2076,18 +2192,6 @@ export const en: Messages = {
 				daysAgo: (days) => `${days}d ago`,
 				weeksAgo: (weeks) => `${weeks}w ago`,
 				monthsAgo: (months) => `${months}mo ago`
-			},
-			newEntryDialog: {
-				title: 'New entry',
-				description:
-					'A name and a type is enough to start - everything else is written in the editor.',
-				nameLabel: 'Name',
-				typeLabel: 'Type',
-				submit: 'Create and open',
-				cancel: 'Cancel',
-				nameRequiredError: 'A name is required.',
-				typeRequiredError: 'Pick a type.',
-				viewerForbiddenError: 'Viewers cannot create an entry.'
 			}
 		},
 
@@ -2694,6 +2798,8 @@ export const en: Messages = {
 			headTitle: (universeName) => `Players · ${universeName}`,
 			heading: 'Players',
 			description: 'What the party has learned, and what is still behind the screen.',
+			olderHeading: 'Older versions on the players’ wiki',
+			viewerCannotReveal: 'Only the GM can reveal.',
 			wikiLinkLabel: "The players' wiki",
 			openWikiLink: "Open the players' wiki",
 			// Issue #791: the address pill's own accessible name, since the visible label is

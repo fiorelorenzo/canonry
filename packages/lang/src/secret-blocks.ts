@@ -69,9 +69,11 @@ const CLOSE_FENCE = /^:::\s*$/;
  */
 export function splitSecretBlocks(source: string): SourceSegment[] {
 	const lines = source.split('\n');
-	const lineStarts = [0];
-	for (let i = 0; i < source.length; i++) {
-		if (source[i] === '\n') lineStarts.push(i + 1);
+	const lineStarts: number[] = [];
+	let at = 0;
+	for (const line of lines) {
+		lineStarts.push(at);
+		at += line.length + 1;
 	}
 	// Exclusive end of `lines[lineIndex]` (just before its trailing '\n', or the end of
 	// the source for the last line, which has none).
@@ -169,12 +171,4 @@ export function isPlayerVisibleSpan(source: string, spanStart: number, spanEnd: 
 	return splitSecretBlocks(source).some(
 		(segment) => segment.kind === 'body' && spanStart >= segment.start && spanEnd <= segment.end
 	);
-}
-
-/** Whether `sentence` still stands in `source`, the entry's body now, where a player may read
- * it. A claim read from a sentence the GM has edited since, and nothing has read again, is not
- * published on the old words (LOR-1299). */
-export function isStillPlayerVisible(source: string, sentence: string): boolean {
-	const at = source.indexOf(sentence);
-	return at >= 0 && isPlayerVisibleSpan(source, at, at + sentence.length);
 }

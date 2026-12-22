@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { splitIntoSentences, tokenize } from './sentences.js';
+import {
+	fenceSafeSentences,
+	sentenceKey,
+	sentenceSpans,
+	splitIntoSentences,
+	tokenize
+} from './sentences.js';
 
 describe('splitIntoSentences', () => {
 	it('splits a paragraph into sentences and keeps a heading as its own unit', () => {
@@ -59,5 +65,42 @@ describe('tokenize (issue #577: possessives and plain forms share a bucket)', ()
 		// and lands on `it`, which the English function-word list already carries.
 		expect(tokenize("don't")).toEqual(new Set(["don't"]));
 		expect(tokenize("it's")).toEqual(new Set(['it']));
+	});
+});
+
+describe('sentenceSpans', () => {
+	/** The units of a body and where each was found: all of them, in order. */
+	function expectEveryUnit(body: string) {
+		const spans = sentenceSpans(body);
+		expect(spans.map((span) => sentenceKey(span.text))).toEqual(
+			fenceSafeSentences(body).map(sentenceKey)
+		);
+		let end = 0;
+		for (const span of spans) {
+			expect(span.start).toBeGreaterThanOrEqual(end);
+			expect(span.text).toBe(body.slice(span.start, span.end));
+			end = span.end;
+		}
+	}
+
+	it('keeps the sentences between a hard-wrapped one and its later unwrapped copy', () => {
+		const body = 'A b\nc.\n\nX y.\n\nA b c.';
+		expect(sentenceSpans(body).map((span) => span.text)).toEqual(['A b\nc.', 'X y.', 'A b c.']);
+	});
+
+	it('gives every unit of any body a span, in order', () => {
+		// Few words and many line breaks, so that the same sentence comes round wrapped and not.
+		const pieces = ['A', 'b', 'c.', 'X', 'y!', '[[A b]]', '# H', '1.', ':::secret', ':::', 'Mr.'];
+		const gaps = [' ', ' ', ' ', '\n', '\n\n', '  ', '\t', '\r\n', '\u00a0'];
+		let seed = 1;
+		const pick = <T>(list: T[]): T => {
+			seed = (seed * 48271) % 2147483647;
+			return list[seed % list.length]!;
+		};
+		for (let run = 0; run < 2000; run++) {
+			let body = '';
+			for (let n = run % 40; n >= 0; n--) body += pick(pieces) + pick(gaps);
+			expectEveryUnit(body);
+		}
 	});
 });

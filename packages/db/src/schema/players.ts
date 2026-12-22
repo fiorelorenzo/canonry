@@ -8,11 +8,22 @@
 // the session log confirmed after the table breaks, with a live tap during play, and
 // decision E7 chose to render an undiscovered entry as an honest gap page.
 import { sql } from 'drizzle-orm';
-import { check, index, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import {
+	boolean,
+	check,
+	index,
+	integer,
+	jsonb,
+	pgTable,
+	text,
+	timestamp,
+	uniqueIndex,
+	uuid
+} from 'drizzle-orm/pg-core';
+import type { EntityAlias } from '@canonry/lang';
 import { user } from './auth.js';
 import { entity } from './entity.js';
-import { revelationKindEnum } from './enums.js';
-import { claim } from './claim.js';
+import { authorKindEnum, claimSourceKindEnum, revelationKindEnum } from './enums.js';
 import { universe } from './universe.js';
 
 export const revelation = pgTable(
@@ -28,7 +39,9 @@ export const revelation = pgTable(
 		// revelation of a fact or of a relation is a revelation of a claim, and keeps pointing at
 		// the same id it pointed at before (the claim took the fact's or the relation's id).
 		entityId: uuid('entity_id').references(() => entity.id, { onDelete: 'cascade' }),
-		claimId: uuid('claim_id').references(() => claim.id, { onDelete: 'cascade' }),
+		// No foreign key (LOR-1583): what the players were told outlives the claim, which an edit
+		// can delete long before the GM reveals again.
+		claimId: uuid('claim_id'),
 		// Which session it came up in. A session is an entity of type 'session' (SPEC.md
 		// §4.2 lists session among the six types), so this points at the entity table
 		// rather than inventing a parallel notion of a session.
@@ -39,6 +52,9 @@ export const revelation = pgTable(
 		// confirmed afterwards. This records which path a row came from, because the
 		// difference matters when a GM asks why the party knows something.
 		confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
+		// The session's name when this was revealed in it: what the diary calls a session whose
+		// own entry was never revealed.
+		sessionName: text('session_name'),
 		confirmedBy: text('confirmed_by').references(() => user.id, { onDelete: 'set null' }),
 		note: text('note').notNull().default(''),
 		createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
@@ -51,5 +67,98 @@ export const revelation = pgTable(
 		uniqueIndex('revelation_claim_session_key').on(t.claimId, t.sessionEntityId),
 		check('revelation_entity_kind', sql`(${t.kind} = 'entity') = (${t.entityId} is not null)`),
 		check('revelation_claim_kind', sql`(${t.kind} = 'claim') = (${t.claimId} is not null)`)
+	]
+);
+
+/** A `[[Name]]` of a revealed text and the entry it named when it was revealed, with that entry's
+ * shipped kind, which is all the players' wiki says of one they have not discovered. */
+export interface RevealedLink {
+	written: string;
+	entityId: string;
+	kind: string;
+}
+
+/**
+ * LOR-1583: an entry as its players read it, copied at the reveal and replaced only when the GM
+ * reveals it again. The players' wiki takes every word from here, never from `entity`. The one
+ * write that needs no reveal takes text away: a sentence the GM has since fenced off
+ * (`withdrawHiddenText`).
+ */
+export const revealedEntry = pgTable('revealed_entry', {
+	entityId: uuid('entity_id')
+		.primaryKey()
+		.references(() => entity.id, { onDelete: 'cascade' }),
+	universeId: uuid('universe_id')
+		.notNull()
+		.references(() => universe.id, { onDelete: 'cascade' }),
+	name: text('name').notNull(),
+	aliases: jsonb('aliases').$type<EntityAlias[]>().notNull(),
+	// Keys, not foreign keys: deleting a kind must not wait on what players have read.
+	kindKey: text('kind_key').notNull(),
+	rootKindKey: text('root_kind_key').notNull(),
+	/** A universe's own kind as it was worded then, null for a shipped one, whose words are the
+	 * interface's, with its readings per locale. */
+	kindLabel: text('kind_label'),
+	kindTranslations: jsonb('kind_translations').$type<Record<string, string>>().notNull(),
+	/** The stored markdown, fences included, stripped on the way to a player. */
+	body: text('body').notNull(),
+	links: jsonb('links').$type<RevealedLink[]>().notNull(),
+	imageIds: jsonb('image_ids').$type<string[]>().notNull(),
+	coverAssetId: uuid('cover_asset_id'),
+	revealedAt: timestamp('revealed_at', { withTimezone: true }).notNull().defaultNow(),
+	/** Set by a database trigger when the entry's body changes while it holds a fence, cleared by
+	 * `withdrawHiddenText`: a writer of bodies that skips it hides the copy instead of leaving
+	 * text the GM has fenced off on the wiki. */
+	secretsPending: boolean('secrets_pending').notNull().default(false)
+});
+
+/**
+ * LOR-1583: a claim as its players read it, one fact or relation. `claimId` is no foreign key,
+ * for the reason `revelation.claim_id` is none.
+ */
+export const revealedClaim = pgTable(
+	'revealed_claim',
+	{
+		claimId: uuid('claim_id').primaryKey(),
+		/** The claim a reading wrote for this one's edited sentence, which revealing again reads. */
+		successorClaimId: uuid('successor_claim_id'),
+		universeId: uuid('universe_id')
+			.notNull()
+			.references(() => universe.id, { onDelete: 'cascade' }),
+		subjectEntityId: uuid('subject_entity_id')
+			.notNull()
+			.references(() => entity.id, { onDelete: 'cascade' }),
+		objectEntityId: uuid('object_entity_id').references(() => entity.id, { onDelete: 'cascade' }),
+		/** The two names and shipped kinds as revealed, used for an entry nobody has discovered. */
+		subjectName: text('subject_name').notNull(),
+		objectName: text('object_name'),
+		subjectKind: text('subject_kind').notNull(),
+		objectKind: text('object_kind'),
+		sourceKind: claimSourceKindEnum('source_kind').notNull(),
+		authorKind: authorKindEnum('author_kind').notNull(),
+		predicateKey: text('predicate_key').notNull(),
+		/** A shipped predicate is worded from the catalogue in the reader's language. */
+		predicateShipped: boolean('predicate_shipped').notNull(),
+		label: text('label').notNull(),
+		inverseLabel: text('inverse_label').notNull(),
+		translations: jsonb('translations')
+			.$type<Record<string, { label: string; inverseLabel: string }>>()
+			.notNull(),
+		value: jsonb('value').$type<{ value: string | number | boolean; lang?: string }>(),
+		validFrom: integer('valid_from'),
+		validTo: integer('valid_to'),
+		/** The entry whose sentence the claim was read from, with that entry's text then and where
+		 * the sentence sits in it. Null for a claim with no sentence. */
+		sourceEntityId: uuid('source_entity_id').references(() => entity.id, { onDelete: 'cascade' }),
+		sourceBody: text('source_body'),
+		spanStart: integer('span_start'),
+		spanEnd: integer('span_end'),
+		revealedAt: timestamp('revealed_at', { withTimezone: true }).notNull().defaultNow(),
+		secretsPending: boolean('secrets_pending').notNull().default(false)
+	},
+	(t) => [
+		index('revealed_claim_subject_idx').on(t.subjectEntityId),
+		index('revealed_claim_object_idx').on(t.objectEntityId),
+		index('revealed_claim_source_idx').on(t.sourceEntityId)
 	]
 );

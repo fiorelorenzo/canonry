@@ -36,6 +36,12 @@
 	import type { Snippet } from 'svelte';
 	import { page } from '$app/state';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { pageSignals } from '#lib/components/loremaster/page-signals.ts';
+	import {
+		forgetCounts,
+		loremasterSignals,
+		watchSavePlan
+	} from '#lib/components/loremaster/signals.svelte.ts';
 	import { matchesShortcut, SHORTCUTS } from '#lib/keys.ts';
 	import { isPublicReaderPath } from '#lib/publicSurface.ts';
 	import CommandPalette from '../palette/CommandPalette.svelte';
@@ -60,6 +66,7 @@
 		current?: UniverseSummary;
 		universeSlug?: string;
 		navCounts?: { entries: number; proposals: number };
+		loremaster?: { aiEnabled: boolean; savePlanRunning: boolean };
 		/** Issue #379, decision R4: present only under `/w/[universe]` - `?? []` reads
 		 * the same as an empty universe layout, and Sidebar/PhoneNav both already treat
 		 * an empty list as "nothing to warn about". */
@@ -73,6 +80,19 @@
 
 	const isPublicReader = $derived(isPublicReaderPath(page.route.id ?? ''));
 	const isConsent = $derived(page.route.id === '/auth/consent');
+
+	// One count of what waits, for the rail, the phone's bar and the Loremaster's face.
+	const pending = $derived(pageSignals(data, loremasterSignals.counts).pending);
+
+	// What was read between page loads is older than freshly loaded data, and a save's plan is
+	// watched until it ends. Both are deriveds so that a navigation alone re-runs nothing.
+	const universeSlug = $derived(data.universeSlug);
+	const loadedLoremaster = $derived(data.loremaster);
+	$effect(() => {
+		forgetCounts();
+		if (!universeSlug || !loadedLoremaster?.savePlanRunning) return;
+		return watchSavePlan(universeSlug);
+	});
 
 	// The root layout does not reload on a client navigation, so a choice made here is kept
 	// here as well as in the cookie the next full load reads.
@@ -88,7 +108,9 @@
 	const railShortcut = SHORTCUTS.find((shortcut) => shortcut.id === 'rail')!;
 
 	function onWindowKeydown(event: KeyboardEvent) {
-		if (!data.user || !matchesShortcut(event, railShortcut)) return;
+		// No rail, no chord: the public pages and the consent step keep the browser's.
+		if (!data.user || isPublicReader || isConsent) return;
+		if (!matchesShortcut(event, railShortcut)) return;
 		event.preventDefault();
 		toggleRail();
 	}
@@ -133,7 +155,7 @@
 			current={data.current ?? null}
 			universes={data.universes}
 			entryCount={data.navCounts?.entries ?? 0}
-			proposalsPending={data.navCounts?.proposals ?? 0}
+			proposalsPending={pending}
 			setupItems={data.setupItems ?? []}
 			locale={data.locale}
 			user={data.user}
@@ -145,7 +167,7 @@
 				universeSlug={data.universeSlug ?? null}
 				current={data.current ?? null}
 				universes={data.universes}
-				proposalsPending={data.navCounts?.proposals ?? 0}
+				proposalsPending={pending}
 				setupItems={data.setupItems ?? []}
 				locale={data.locale}
 				user={data.user}

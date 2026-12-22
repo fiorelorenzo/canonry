@@ -3,16 +3,17 @@ import {
 	and,
 	asc,
 	claimHoldsAtSql,
-	claimRevealedExists,
 	derivationChains,
 	entityRevealedExists,
 	eq,
 	latestRevealedSession,
+	not,
 	or,
 	publiclyVisible,
 	sql,
 	type DerivationChain,
-	type SQL
+	type SQL,
+	type SQLWrapper
 } from '@canonry/db';
 import {
 	claim,
@@ -20,14 +21,11 @@ import {
 	entityKind,
 	relationType,
 	relationTypeLabel,
+	revealedClaim,
+	revealedEntry,
 	revision
 } from '@canonry/db/schema';
-import {
-	isPlayerVisibleSpan,
-	isStillPlayerVisible,
-	RELATION_TYPE_CATALOGUE,
-	stripMentionSyntax
-} from '@canonry/lang';
+import { isPlayerVisibleSpan, RELATION_TYPE_CATALOGUE, stripMentionSyntax } from '@canonry/lang';
 import { audienceOf, type Audience, type ToolContext } from '../context.js';
 import type { ClaimView, EntryRef, Evidence, Predicate } from '../schemas.js';
 
@@ -50,6 +48,16 @@ const object = entityAlias('tool_object');
 const objectKind = kindAlias('tool_object_kind');
 const sourceEntity = entityAlias('tool_source_entity');
 const sourceEntityKind = kindAlias('tool_source_kind');
+
+function copyAlias(name: string): typeof revealedEntry {
+	return alias(revealedEntry, name) as unknown as typeof revealedEntry;
+}
+const subjectCopy = copyAlias('tool_subject_copy');
+const objectCopy = copyAlias('tool_object_copy');
+const sourceCopy = copyAlias('tool_source_copy');
+// Named as the claim table is, so that a caller's conditions on `claim`'s ends
+// (`claimTouches`, `ClaimQuery.where`) read the players' copy of a claim unchanged.
+const playersClaim = alias(revealedClaim, 'claim') as unknown as typeof revealedClaim;
 
 function refColumns(
 	table: typeof entity,
@@ -111,23 +119,124 @@ function predicateOf(row: PredicateRow, locale: ToolContext['locale']): Predicat
 	};
 }
 
-/** SQL conditions a non-GM's claims must satisfy before the JS pass checks the fences. */
-function tableConditions(): SQL[] {
-	return [
-		publiclyVisible(subject.visibility),
-		sql`(${object.id} is null or ${publiclyVisible(object.visibility)})`,
-		// The claim has to be revealed itself, not only its endpoints.
-		claimRevealedExists(claim.id),
-		// Somebody on the page has to be discovered: a claim between two undiscovered entries
-		// is on neither entry's page.
-		sql`(${entityRevealedExists(subject.id)} or (${object.id} is not null and ${entityRevealedExists(object.id)}))`,
-		// A claim about a value is a fact on the players' wiki only with the sentence it came
-		// from (B16): without one there is nothing to check against a fence.
-		sql`(${claim.objectEntityId} is not null or ${claim.sourceRevisionId} is not null)`,
-		// The sentence it quotes must be in an entry the players can read: not GM-only, and
-		// discovered. A claim whose evidence has to be withheld is withheld with it.
-		sql`(${sourceEntity.id} is null or (${publiclyVisible(sourceEntity.visibility)} and ${entityRevealedExists(sourceEntity.id)}))`
-	];
+type PlayersClaimRow = Pick<
+	RawClaimRow,
+	| 'id'
+	| 'objectLiteral'
+	| 'sourceKind'
+	| 'authorKind'
+	| 'spanStart'
+	| 'spanEnd'
+	| 'sourceBody'
+	| 'subject'
+	| 'object'
+	| 'source'
+> & { predicate: Omit<PredicateRow, 'universeId'> & { shipped: boolean } };
+
+/**
+ * A non-GM's claims: the players' copies (LOR-1583), never the claim table, so an edit or a
+ * retraction reaches them when the GM reveals again and not before. A claim is only copied once
+ * it is revealed; here it also has to be on a page they can read.
+ */
+async function playersRows(
+	ctx: ToolContext,
+	where: SQL | undefined,
+	currentSession: number | null,
+	limit: number,
+	offset: number
+): Promise<RawClaimRow[]> {
+	const ref = (
+		table: typeof entity,
+		copy: typeof revealedEntry,
+		name: SQLWrapper,
+		rootKind: SQLWrapper
+	) => ({
+		id: sql<string | null>`${table.id}`,
+		slug: sql<string | null>`${table.slug}`,
+		name: sql<
+			string | null
+		>`case when ${table.id} is null then null else coalesce(${copy.name}, ${name}) end`,
+		kind: sql<
+			string | null
+		>`case when ${table.id} is null then null else coalesce(${copy.kindKey}, ${rootKind}) end`,
+		rootKind: sql<string | null>`${rootKind}`,
+		revealed: sql<
+			boolean | null
+		>`case when ${table.id} is null then null else ${entityRevealedExists(table.id)} end`
+	});
+	const shown = (copy: typeof revealedEntry, table: typeof entity) =>
+		and(eq(copy.entityId, table.id), not(copy.secretsPending));
+	const rows: PlayersClaimRow[] = await ctx.db
+		.select({
+			id: playersClaim.claimId,
+			objectLiteral: playersClaim.value,
+			sourceKind: playersClaim.sourceKind,
+			authorKind: playersClaim.authorKind,
+			spanStart: playersClaim.spanStart,
+			spanEnd: playersClaim.spanEnd,
+			sourceBody: playersClaim.sourceBody,
+			predicate: {
+				key: playersClaim.predicateKey,
+				label: playersClaim.label,
+				inverseLabel: playersClaim.inverseLabel,
+				shipped: playersClaim.predicateShipped,
+				translatedLabel: sql<
+					string | null
+				>`${playersClaim.translations} -> ${ctx.locale} ->> 'label'`,
+				translatedInverse: sql<
+					string | null
+				>`${playersClaim.translations} -> ${ctx.locale} ->> 'inverseLabel'`
+			},
+			subject: ref(subject, subjectCopy, playersClaim.subjectName, playersClaim.subjectKind),
+			object: ref(object, objectCopy, playersClaim.objectName, playersClaim.objectKind),
+			source: ref(sourceEntity, sourceCopy, sourceCopy.name, sourceCopy.rootKindKey)
+		})
+		.from(playersClaim)
+		.innerJoin(
+			sql`lateral (select ${playersClaim.predicateKey} as key) as relation_type`,
+			sql`true`
+		)
+		.innerJoin(subject, eq(subject.id, playersClaim.subjectEntityId))
+		.leftJoin(object, eq(object.id, playersClaim.objectEntityId))
+		.leftJoin(sourceEntity, eq(sourceEntity.id, playersClaim.sourceEntityId))
+		.leftJoin(subjectCopy, shown(subjectCopy, subject))
+		.leftJoin(objectCopy, shown(objectCopy, object))
+		.leftJoin(sourceCopy, shown(sourceCopy, sourceEntity))
+		.where(
+			and(
+				eq(playersClaim.universeId, ctx.universe.id),
+				not(playersClaim.secretsPending),
+				publiclyVisible(subject.visibility),
+				sql`(${object.id} is null or ${publiclyVisible(object.visibility)})`,
+				// Somebody on the page has to be discovered: a claim between two undiscovered
+				// entries is on neither entry's page.
+				sql`(${entityRevealedExists(subject.id)} or (${object.id} is not null and ${entityRevealedExists(object.id)}))`,
+				// A claim about a value is a fact on the players' wiki only with the sentence it came
+				// from (B16), and the entry holding the sentence has to be one they can read.
+				sql`(${playersClaim.objectEntityId} is not null or ${playersClaim.sourceBody} is not null)`,
+				sql`(${sourceEntity.id} is null or (${publiclyVisible(sourceEntity.visibility)} and ${entityRevealedExists(sourceEntity.id)} and ${sourceCopy.entityId} is not null))`,
+				// The players' wiki leaves out a claim that has ended or not begun at the table's
+				// current session (B23).
+				currentSession === null
+					? undefined
+					: sql`((${playersClaim.validFrom} is null or ${playersClaim.validFrom} <= ${currentSession})
+							and (${playersClaim.validTo} is null or ${playersClaim.validTo} >= ${currentSession}))`,
+				where
+			)
+		)
+		.orderBy(asc(playersClaim.revealedAt), asc(playersClaim.claimId))
+		.limit(limit)
+		.offset(offset);
+	return rows.map(({ predicate: { shipped, ...predicate }, ...row }) => ({
+		...row,
+		predicate: { ...predicate, universeId: shipped ? null : ctx.universe.id },
+		// Never told to a non-GM (B23): intervals, revision ids and proposals are the GM's.
+		sourceRevisionId: null,
+		proposalId: null,
+		validFrom: null,
+		validTo: null,
+		validLabel: null
+	}));
 }
 
 const BATCH = 200;
@@ -157,15 +266,11 @@ export interface ClaimPage {
  */
 export async function collectClaims(ctx: ToolContext, query: ClaimQuery): Promise<ClaimPage> {
 	const audience = audienceOf(ctx.caller);
-	// The players' wiki leaves a claim out when it has ended or not begun at the table's current
-	// session (B23): they are never told an interval, so the claim is simply absent. The GM sees
-	// every interval as stored.
 	const currentSession =
 		audience === 'table' ? await latestRevealedSession(ctx.db, ctx.universe.id) : null;
 	const where = and(
 		eq(claim.universeId, ctx.universe.id),
 		eq(claim.status, 'active'),
-		...(audience === 'table' ? [...tableConditions(), claimHoldsAtSql(currentSession)] : []),
 		query.holdsAt !== undefined ? claimHoldsAtSql(query.holdsAt) : undefined,
 		query.where
 	);
@@ -177,64 +282,66 @@ export async function collectClaims(ctx: ToolContext, query: ClaimQuery): Promis
 	const seen: ClaimView[] = [];
 
 	for (;;) {
-		const rows = await ctx.db
-			.select({
-				id: claim.id,
-				objectLiteral: claim.objectLiteral,
-				sourceKind: claim.sourceKind,
-				authorKind: claim.authorKind,
-				sourceRevisionId: claim.sourceRevisionId,
-				spanStart: claim.spanStart,
-				spanEnd: claim.spanEnd,
-				proposalId: claim.proposalId,
-				validFrom: claim.validFrom,
-				validTo: claim.validTo,
-				validLabel: claim.validLabel,
-				predicate: {
-					key: relationType.key,
-					label: relationType.label,
-					inverseLabel: relationType.inverseLabel,
-					universeId: relationType.universeId,
-					translatedLabel: relationTypeLabel.label,
-					translatedInverse: relationTypeLabel.inverseLabel
-				},
-				subject: refColumns(subject, subjectKind, audience),
-				object: refColumns(object, objectKind, audience),
-				sourceBody: revision.body,
-				entryBody: sourceEntity.body,
-				source: refColumns(sourceEntity, sourceEntityKind, audience)
-			})
-			.from(claim)
-			.innerJoin(relationType, eq(relationType.id, claim.predicateId))
-			.leftJoin(
-				relationTypeLabel,
-				and(
-					eq(relationTypeLabel.relationTypeId, relationType.id),
-					eq(relationTypeLabel.locale, ctx.locale)
-				)
-			)
-			.innerJoin(subject, eq(subject.id, claim.subjectEntityId))
-			.innerJoin(subjectKind, eq(subjectKind.id, subject.kindId))
-			.leftJoin(object, eq(object.id, claim.objectEntityId))
-			.leftJoin(objectKind, eq(objectKind.id, object.kindId))
-			.leftJoin(revision, eq(revision.id, claim.sourceRevisionId))
-			.leftJoin(sourceEntity, eq(sourceEntity.id, revision.entityId))
-			.leftJoin(sourceEntityKind, eq(sourceEntityKind.id, sourceEntity.kindId))
-			.where(where)
-			.orderBy(asc(claim.createdAt), asc(claim.id))
-			.limit(batchSize)
-			.offset(rawOffset);
+		const rows =
+			audience === 'table'
+				? await playersRows(ctx, query.where, currentSession, batchSize, rawOffset)
+				: ((await ctx.db
+						.select({
+							id: claim.id,
+							objectLiteral: claim.objectLiteral,
+							sourceKind: claim.sourceKind,
+							authorKind: claim.authorKind,
+							sourceRevisionId: claim.sourceRevisionId,
+							spanStart: claim.spanStart,
+							spanEnd: claim.spanEnd,
+							proposalId: claim.proposalId,
+							validFrom: claim.validFrom,
+							validTo: claim.validTo,
+							validLabel: claim.validLabel,
+							predicate: {
+								key: relationType.key,
+								label: relationType.label,
+								inverseLabel: relationType.inverseLabel,
+								universeId: relationType.universeId,
+								translatedLabel: relationTypeLabel.label,
+								translatedInverse: relationTypeLabel.inverseLabel
+							},
+							subject: refColumns(subject, subjectKind, audience),
+							object: refColumns(object, objectKind, audience),
+							sourceBody: revision.body,
+							source: refColumns(sourceEntity, sourceEntityKind, audience)
+						})
+						.from(claim)
+						.innerJoin(relationType, eq(relationType.id, claim.predicateId))
+						.leftJoin(
+							relationTypeLabel,
+							and(
+								eq(relationTypeLabel.relationTypeId, relationType.id),
+								eq(relationTypeLabel.locale, ctx.locale)
+							)
+						)
+						.innerJoin(subject, eq(subject.id, claim.subjectEntityId))
+						.innerJoin(subjectKind, eq(subjectKind.id, subject.kindId))
+						.leftJoin(object, eq(object.id, claim.objectEntityId))
+						.leftJoin(objectKind, eq(objectKind.id, object.kindId))
+						.leftJoin(revision, eq(revision.id, claim.sourceRevisionId))
+						.leftJoin(sourceEntity, eq(sourceEntity.id, revision.entityId))
+						.leftJoin(sourceEntityKind, eq(sourceEntityKind.id, sourceEntity.kindId))
+						.where(where)
+						.orderBy(asc(claim.createdAt), asc(claim.id))
+						.limit(batchSize)
+						.offset(rawOffset)) as RawClaimRow[]);
 
 		// A chain names the entries it passes through, so it is the GM's alone; a table caller
 		// never meets a derived claim (nothing derived is ever revealed) and is given none.
 		const derivedIds: string[] = [];
 		if (audience === 'gm') {
-			for (const row of rows as RawClaimRow[]) {
+			for (const row of rows) {
 				if (row.sourceKind === 'derived') derivedIds.push(row.id);
 			}
 		}
 		const chains = await derivationChains(ctx.db, derivedIds, ctx.locale);
-		for (const row of rows as RawClaimRow[]) {
+		for (const row of rows) {
 			const view = toView(row, audience, ctx.locale, chains.get(row.id) ?? null);
 			if (view) seen.push(view);
 		}
@@ -272,7 +379,6 @@ interface RawClaimRow {
 	subject: RawRef;
 	object: RawRef;
 	sourceBody: string | null;
-	entryBody: string | null;
 	source: RawRef;
 }
 
@@ -290,16 +396,8 @@ function toView(
 	let span: Evidence['span'] = null;
 	if (row.spanStart !== null && row.spanEnd !== null && row.sourceBody !== null) {
 		// Guardrail 6 and #306: a span that touches a fence is withheld with the claim.
-		if (audience === 'table') {
-			if (!isPlayerVisibleSpan(row.sourceBody, row.spanStart, row.spanEnd)) return null;
-			// A reading is shown only while the entry still says its sentence (LOR-1299).
-			const sentence = row.sourceBody.slice(row.spanStart, row.spanEnd);
-			if (
-				row.predicate.key !== 'statement' &&
-				!isStillPlayerVisible(row.entryBody ?? '', sentence)
-			) {
-				return null;
-			}
+		if (audience === 'table' && !isPlayerVisibleSpan(row.sourceBody, row.spanStart, row.spanEnd)) {
+			return null;
 		}
 		// The offsets are into the stored body, which only the GM can read: a non-GM gets the
 		// excerpt and no offset, so nothing invites slicing text they were never given.

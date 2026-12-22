@@ -178,9 +178,8 @@
 	>
 		{@render tab(resolve(`w/${universeSlug}/proposals`), 'decide', t.decide, proposalsPending)}
 		{@render tab(resolve(`w/${universeSlug}/entries`), 'entries', universeT.nav.entries, 0)}
-		<!-- eslint-disable svelte/no-navigation-without-resolve -- a resolve() result plus a query -->
 		<a
-			href={`${resolve(`w/${universeSlug}/entries`)}?new=entry`}
+			href={resolve(`w/${universeSlug}/entries/new`)}
 			aria-label={t.write}
 			class="mx-auto flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground hover:bg-primary-hover"
 		>
