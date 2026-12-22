@@ -163,7 +163,7 @@ describe('bilingual propagation cases (issue #130, SPEC.md §17): cross-language
 		// `rationale` fields in valdoria-reach.ts for the per-entity argument.
 		const englishOnly = report.cases.filter((c) => !BILINGUAL_CASE_IDS.includes(c.caseId));
 		expect(mean(bilingual.map((c) => c.recall))).toBe(1);
-		expect(mean(englishOnly.map((c) => c.recall))).toBeCloseTo(0.7962962962962963, 10);
+		expect(mean(englishOnly.map((c) => c.recall))).toBeCloseTo(0.7962962963, 10);
 		expect(bilingual.reduce((sum, c) => sum + c.falsePositives.length, 0)).toBe(4);
 	});
 });

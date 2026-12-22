@@ -31,7 +31,7 @@ export const brackwaterMireItalian = twinOf(brackwaterMire, {
 		},
 		'the-toll-wardens': {
 			name: 'I Custodi del Pedaggio',
-			aliases: ['Custodi del Pedaggio', 'i Custodi'],
+			aliases: ['Custodi del Pedaggio'],
 			body: WARDENS_IT
 		},
 		'the-drowned-chart': {

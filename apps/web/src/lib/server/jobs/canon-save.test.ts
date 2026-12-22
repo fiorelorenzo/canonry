@@ -1031,6 +1031,91 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 		expect(rows, 'reclaiming never duplicates the row').toHaveLength(1);
 	});
 
+	/** An entry another one names, so that a save of it plans and audits something. */
+	async function namedEntry(universeId: string) {
+		const name = unique('Lease Target');
+		const [edited, other] = await db
+			.insert(entity)
+			.values(
+				[
+					{ name, body: 'A' },
+					{ name: unique('Mentioner'), body: `${name} keeps the watch.` }
+				].map((entry) => ({
+					...entry,
+					universeId,
+					kindId: SHIPPED_ENTITY_KIND_ID.character,
+					slug: unique('lease'),
+					aliases: []
+				}))
+			)
+			.returning();
+		if (!edited || !other) throw new Error('entity insert returned no row');
+		return edited;
+	}
+
+	it('keeps the lease of a run that takes longer than it, so nobody plans it twice (LOR-1318)', async () => {
+		const { owner, world } = await fixture();
+		const edited = await namedEntry(world.id);
+		const slow = combinedCheapModel(900);
+		const first = testQueue({ leaseMs: 300 }, slow);
+		const second = testQueue({ leaseMs: 300 }, slow);
+
+		first.schedule({
+			universeId: world.id,
+			entityId: edited.id,
+			entityName: edited.name,
+			userId: owner.id,
+			oldBody: 'A',
+			newBody: 'The second freeze came.',
+			triggerRevisionId: null,
+			locale: 'en' as const
+		});
+		await first.waitForIdle(15_000);
+		await first.stop();
+		await second.stop();
+
+		const rows = await db.select().from(canonSaveJob).where(eq(canonSaveJob.entityId, edited.id));
+		expect(rows.map((row) => [row.status, row.attemptCount])).toEqual([['done', 1]]);
+	}, 30_000);
+
+	it('takes what a crashed run had recorded instead of planning and charging again (LOR-1318)', async () => {
+		const { owner, world } = await fixture();
+		const edited = await namedEntry(world.id);
+		const recorded = { status: 'ok' as const, planId: randomUUID() };
+		const [stuck] = await db
+			.insert(canonSaveJob)
+			.values({
+				universeId: world.id,
+				entityId: edited.id,
+				entityName: edited.name,
+				userId: owner.id,
+				oldBody: 'A',
+				newBody: 'The second freeze came.',
+				triggerRevisionId: null,
+				locale: 'en' as const,
+				runAfter: new Date(Date.now() - 2000),
+				status: 'claimed',
+				leaseHolder: 'dead-worker-after-planning',
+				leaseExpiresAt: new Date(Date.now() - 500),
+				attemptCount: 1,
+				startedAt: new Date(Date.now() - 2000),
+				propagationOutcome: recorded
+			})
+			.returning();
+
+		const queue = testQueue({ leaseMs: 60_000 });
+		const done = await waitForRow(db, stuck!.id, (r) => r.status === 'done', 10_000);
+		await queue.stop();
+
+		expect(done.propagationOutcome).toEqual(recorded);
+		expect(done.auditOutcome).not.toBeNull();
+		const plans = await db
+			.select({ id: proposalPlan.id })
+			.from(proposalPlan)
+			.where(and(eq(proposalPlan.universeId, world.id), eq(proposalPlan.trigger, 'save')));
+		expect(plans).toEqual([]);
+	}, 20_000);
+
 	it('dead-letters a job as failed once its attempt cap is exhausted, instead of reclaiming it forever', async () => {
 		const { owner, world } = await fixture();
 		const [edited] = await db

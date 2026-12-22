@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { buildCandidatePool, type CandidateEvidence, type CandidateGraph } from './candidates.js';
+import {
+	buildCandidatePool,
+	namesEntityIn,
+	type CandidateEvidence,
+	type CandidateGraph
+} from './candidates.js';
 import { semanticDiff } from './diff.js';
 
 // A trimmed slice of packages/eval's valdoria-reach world, just enough to exercise every
@@ -184,5 +189,24 @@ describe('buildCandidatePool', () => {
 
 	it('throws for an edited entity id that is not in the graph', () => {
 		expect(() => buildCandidatePool(GRAPH, 'does-not-exist', [])).toThrow();
+	});
+});
+
+describe('a name written without its article (LOR-1711)', () => {
+	it.each([
+		['Il Registro Cenere', 'I debiti passano dal Registro Cenere.'],
+		['I Custodi', 'Conosce la strada meglio dei Custodi.'],
+		['The Watch', 'He left the Watch in spring.'],
+		["L'Aquila", "Partì dall’Aquila all'alba."]
+	])('%s is named by "%s"', (name, sentence) => {
+		expect(namesEntityIn(sentence, name)).toBe(true);
+	});
+
+	it.each([
+		['The Watch', 'Watch your step.'],
+		['The Watch', 'They watch the gate.'],
+		['The The', 'The road is closed.']
+	])('%s is not named by "%s"', (name, sentence) => {
+		expect(namesEntityIn(sentence, name)).toBe(false);
 	});
 });

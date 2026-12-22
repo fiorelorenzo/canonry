@@ -26,9 +26,9 @@ import {
 } from '@canonry/db';
 import type { CandidateEvidence, EmbeddingMatch } from './candidates.js';
 import { buildCandidatePool } from './candidates.js';
-import { loadCandidateGraph } from './db-graph.js';
+import { loadNeighbourhood } from './db-graph.js';
 import type { FactChange } from './diff.js';
-import { semanticDiff } from './diff.js';
+import { freshStatements, semanticDiff } from './diff.js';
 import { writeEntityDiff } from './diffs.js';
 import type { GatewayWrapper, ModelFactory } from './models.js';
 import { routeModel } from './models.js';
@@ -133,7 +133,12 @@ export async function planPropagation(
 	const diff = semanticDiff(input.oldBody, input.newBody);
 	if (diff.length === 0) return null;
 
-	const graph = await loadCandidateGraph(input.db, input.universeId);
+	const graph = await loadNeighbourhood(
+		input.db,
+		input.universeId,
+		input.editedEntityId,
+		freshStatements(diff)
+	);
 	const pool = buildCandidatePool(graph, input.editedEntityId, diff, {
 		...(input.embeddingMatches !== undefined ? { embeddingMatches: input.embeddingMatches } : {})
 	});

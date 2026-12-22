@@ -1672,6 +1672,7 @@ export interface Messages {
 			reasonRelation: (path: string, hops: number) => string;
 			/** Added to `reasonRelation` when the path takes an edge read from the text. */
 			reasonRelationRead: string;
+			reasonRelationDerived: string;
 			reasonMention: (direction: 'forward' | 'reverse', matchedText: string) => string;
 			reasonEmbedding: string;
 			reasonInstruction: string;
