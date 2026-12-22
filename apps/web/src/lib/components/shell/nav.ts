@@ -46,6 +46,19 @@ export function placeHref(
 	return item.id === 'map' && entry ? `${href}?entry=${encodeURIComponent(entry)}` : href;
 }
 
+/** The pages that say how many things wait, each in its own words. */
+const COUNTED_BY_PAGE = new Set([
+	'/w/[universe]',
+	'/w/[universe]/proposals',
+	'/w/[universe]/campaign'
+]);
+
+/** What the rail and the phone's bar put beside `decide`: one count per screen, so nothing
+ * where the page already says it. */
+export function navPending(routeId: string | null, pending: number): number {
+	return routeId && COUNTED_BY_PAGE.has(routeId) ? 0 : pending;
+}
+
 export const SETTINGS_ITEM: NavItem = { id: 'settings', href: (slug) => `w/${slug}/settings` };
 
 /** Not a place of its own: bringing notes in starts from Voci and the world's settings. */

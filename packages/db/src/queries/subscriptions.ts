@@ -42,9 +42,6 @@ export interface SubscriptionPlan {
 	priceEurPerMonth: number;
 	subscriptionCreditsPerPeriod: number;
 	warmBudgetCreditsPerPeriod: number;
-	/** One sentence, safe to render verbatim next to the plan on the settings page:
-	 * states the ceiling in real numbers, never claims "unlimited" (SPEC.md §15). */
-	ceiling: string;
 }
 
 export const SUBSCRIPTION_PLANS: readonly SubscriptionPlan[] = [
@@ -53,26 +50,21 @@ export const SUBSCRIPTION_PLANS: readonly SubscriptionPlan[] = [
 		name: 'Free',
 		priceEurPerMonth: 0,
 		subscriptionCreditsPerPeriod: FREE_PLAN_SUBSCRIPTION_CREDITS,
-		warmBudgetCreditsPerPeriod: FREE_PLAN_WARM_BUDGET_CREDITS,
-		ceiling: `${FREE_PLAN_SUBSCRIPTION_CREDITS} credits included every month, ${FREE_PLAN_WARM_BUDGET_CREDITS} of them reserved for background warming. Reading, search and Ask's retrieval are always free and never touch this.`
+		warmBudgetCreditsPerPeriod: FREE_PLAN_WARM_BUDGET_CREDITS
 	},
 	{
 		id: 'plus',
 		name: 'Plus',
 		priceEurPerMonth: 9,
 		subscriptionCreditsPerPeriod: 5000,
-		warmBudgetCreditsPerPeriod: 600,
-		ceiling:
-			'5,000 credits included every period, 600 of them reserved for background warming. Generation stops when they run out until the next period, a purchased top-up, or your own key - it never quietly keeps going.'
+		warmBudgetCreditsPerPeriod: 600
 	},
 	{
 		id: 'pro',
 		name: 'Pro',
 		priceEurPerMonth: 29,
 		subscriptionCreditsPerPeriod: 20000,
-		warmBudgetCreditsPerPeriod: 2400,
-		ceiling:
-			'20,000 credits included every period, 2,400 of them reserved for background warming. Generation stops when they run out until the next period, a purchased top-up, or your own key - it never quietly keeps going.'
+		warmBudgetCreditsPerPeriod: 2400
 	}
 ] as const;
 

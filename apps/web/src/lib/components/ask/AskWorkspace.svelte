@@ -164,6 +164,10 @@
 
 	<div class="flex min-w-0 flex-1 flex-col">
 		<div class={[PAGE_WIDTH_CLASS.reading, 'flex-1']}>
+			{#if !opened && turns.length === 0}
+				<h2 class="font-display text-head text-ink">{t.hero.heading(universeName)}</h2>
+				<p class="mt-1 mb-4 max-w-measure text-body text-ink-2">{t.hero.body}</p>
+			{/if}
 			<ConversationTurns
 				{turns}
 				{universeSlug}

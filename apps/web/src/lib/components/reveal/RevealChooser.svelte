@@ -5,6 +5,8 @@
 	route that owns `action`, so any page can hold it.
 -->
 <script lang="ts">
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import NativeFallback from '#lib/components/ui/native-fallback/native-fallback.svelte';
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -42,6 +44,13 @@
 	const titlesOff = new SvelteSet<string>();
 	// svelte-ignore state_referenced_locally
 	let sessionId = $state(offer.sessionId ?? '');
+	const sessionOptions = $derived([
+		{ value: '', label: t.noSession },
+		...offer.sessions.map((session) => ({ value: session.id, label: session.name }))
+	]);
+	const sessionLabel = $derived(
+		sessionOptions.find((option) => option.value === sessionId)?.label ?? t.noSession
+	);
 	// svelte-ignore state_referenced_locally
 	let preview = $state(initial);
 	/** The preview on screen is not yet the one of what is ticked. */
@@ -270,19 +279,29 @@
 		>
 			<div class="flex min-w-0 flex-col gap-6">
 				<div class="flex flex-wrap items-center justify-between gap-3">
-					<label class="flex items-center gap-2 text-body text-ink">
-						<span class="font-semibold">{t.session}</span>
-						<select
+					<div class="flex items-center gap-2 text-body text-ink">
+						<label for="{viewId}-session" class="font-semibold">{t.session}</label>
+						<div data-js-only>
+							<Select.Root type="single" bind:value={sessionId}>
+								<Select.Trigger id="{viewId}-session" class="min-w-40">
+									{sessionLabel}
+								</Select.Trigger>
+								<Select.Content>
+									{#each sessionOptions as option (option.value)}
+										<Select.Item value={option.value} label={option.label}>
+											{option.label}
+										</Select.Item>
+									{/each}
+								</Select.Content>
+							</Select.Root>
+						</div>
+						<NativeFallback
 							name="sessionId"
-							bind:value={sessionId}
-							class="min-h-10 min-w-0 rounded-md border-[1.5px] border-line-2 bg-field px-2"
-						>
-							<option value="">{t.noSession}</option>
-							{#each offer.sessions as session (session.id)}
-								<option value={session.id}>{session.name}</option>
-							{/each}
-						</select>
-					</label>
+							value={sessionId}
+							options={sessionOptions}
+							label={t.session}
+						/>
+					</div>
 					<Button type="submit" variant="secondary" form="{viewId}-whole" busy={pending}>
 						{t.revealWhole}
 					</Button>
