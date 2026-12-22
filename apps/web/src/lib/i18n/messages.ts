@@ -2120,10 +2120,7 @@ export interface Messages {
 			missingBody: string;
 		};
 		index: {
-			title: string;
-			description: string;
 			empty: string;
-			emptyAction: string;
 			createHeading: string;
 			nameLabel: string;
 			typeLabel: string;
@@ -2134,9 +2131,7 @@ export interface Messages {
 		};
 		tree: {
 			ariaLabel: string;
-			emptyHeading: (workName: string) => string;
 			emptyHint: string;
-			pickNodeHint: string;
 			titleLabel: string;
 			kindLabel: string;
 			addNodeButton: string;
@@ -2159,6 +2154,45 @@ export interface Messages {
 			changedAt: (when: string) => string;
 			usesHint: string;
 		};
+	};
+	/** The Campaign page and the scene's "bring to the table" (LOR-1599). */
+	campaign: {
+		title: string;
+		play: string;
+		newWork: string;
+		worksLabel: string;
+		/** The session a "bring to the table" would declare. */
+		next: (name: string) => string;
+		running: (name: string) => string;
+		allPlayed: string;
+		noSessions: string;
+		newSession: string;
+		/** The name a new session starts with; the GM renames it like any entry. */
+		sessionName: (number: number) => string;
+		lastPlace: (place: string) => string;
+		pending: (count: number) => string;
+		backToTable: string;
+		sessions: string;
+		playedOn: (date: string) => string;
+		played: string;
+		notPlayed: string;
+		nothingWritten: string;
+		write: string;
+		began: string;
+		ended: string;
+		revealed: string;
+		nothingChanged: string;
+		more: (count: number) => string;
+		earlier: (count: number) => string;
+		/** After a line the machine read from a sentence. */
+		read: string;
+		bring: string;
+		where: string;
+		pickPlace: string;
+		declares: (session: string) => string;
+		declaresNoSession: string;
+		bringFailed: string;
+		noPlaces: string;
 	};
 
 	/** Issue #121's sweep: the universe index, the sidebar's universe switcher, creating

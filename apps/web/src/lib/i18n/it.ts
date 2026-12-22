@@ -1927,11 +1927,7 @@ export const it: Messages = {
 			missingBody: 'Testo mancante'
 		},
 		index: {
-			title: 'Opere',
-			description:
-				"Un'avventura singola, un modulo, una campagna, una storia o un romanzo: un albero ordinato di atti, capitoli, scene e incontri, separato dal canone dell'universo. Quello che succede scrivendo o giocando un'opera torna indietro come proposte, mai come scrittura diretta.",
 			empty: "Nessun'opera ancora.",
-			emptyAction: 'Nuova opera',
 			createHeading: 'Inizia una nuova opera',
 			nameLabel: 'Nome',
 			typeLabel: 'Tipo',
@@ -1942,18 +1938,16 @@ export const it: Messages = {
 		},
 		tree: {
 			ariaLabel: "Albero dell'opera",
-			emptyHeading: (workName) => `Ancora niente in ${workName}`,
 			emptyHint:
 				"Aggiungi il primo nodo - di solito un atto, ma un'avventura singola breve può iniziare direttamente da una scena.",
-			pickNodeHint: "Scegli un nodo dall'albero a sinistra, oppure aggiungine uno alla radice qui.",
 			titleLabel: 'Titolo',
 			kindLabel: 'Tipo',
 			addNodeButton: 'Aggiungi nodo',
 			addingNode: 'Aggiunta…'
 		},
 		node: {
-			moveUp: '↑ Sposta su',
-			moveDown: '↓ Sposta giù',
+			moveUp: 'Sposta su',
+			moveDown: 'Sposta giù',
 			moving: 'Spostamento…',
 			titleSrLabel: 'Titolo',
 			save: 'Salva',
@@ -1963,12 +1957,48 @@ export const it: Messages = {
 			kindLabel: 'Tipo',
 			addNodeButton: 'Aggiungi nodo',
 			addingNode: 'Aggiunta…',
-			usesHeading: 'Riferimenti',
+			usesHeading: 'Voci nominate qui',
 			noUses: 'Nessuna voce citata ancora.',
 			changedAt: (when) => `modificata: ${when}`,
 			usesHint:
 				'Apri una voce per leggere cosa è cambiato: accettare una propagazione avviene lì, oppure in fase di revisione.'
 		}
+	},
+	campaign: {
+		title: 'Campagna',
+		play: 'Gioca',
+		newWork: 'Nuova opera',
+		worksLabel: 'Opere',
+		next: (name) => `Prossima: ${name}`,
+		running: (name) => `Al tavolo ora: ${name}`,
+		allPlayed: 'Tutte le sessioni sono state giocate',
+		noSessions: 'Ancora nessuna sessione.',
+		newSession: 'Nuova sessione',
+		sessionName: (number) => `Sessione ${number}`,
+		lastPlace: (place) => `L’ultima volta il gruppo si trovava qui: ${place}.`,
+		pending: (count) => `${count} da decidere`,
+		backToTable: 'Torna al tavolo',
+		sessions: 'Sessioni',
+		playedOn: (date) => `Giocata il ${date}`,
+		played: 'Giocata',
+		notPlayed: 'Non ancora giocata',
+		nothingWritten: 'Ancora nulla di scritto.',
+		write: 'Scrivi',
+		began: 'Da questa sessione',
+		ended: 'Vale per l’ultima volta in questa sessione',
+		revealed: 'I giocatori hanno scoperto',
+		nothingChanged: 'Nessun cambiamento registrato in questa sessione.',
+		more: (count) => `altre ${count}`,
+		earlier: (count) =>
+			count === 1 ? 'Mostra 1 sessione precedente' : `Mostra ${count} sessioni precedenti`,
+		read: 'letto',
+		bring: 'Porta al tavolo',
+		where: 'Dove si trovano i giocatori?',
+		pickPlace: 'Scegli un luogo',
+		declares: (session) => `Apre il tavolo lì, per ${session}.`,
+		declaresNoSession: 'Apre il tavolo lì senza sessione, quindi non si può rivelare nulla.',
+		bringFailed: 'Non è stato possibile portarla al tavolo',
+		noPlaces: 'Ancora nessun luogo in questo mondo.'
 	},
 
 	universe: {
