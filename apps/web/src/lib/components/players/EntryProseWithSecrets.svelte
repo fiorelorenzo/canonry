@@ -45,7 +45,8 @@
 		highlightSpan = null,
 		markedSentences = new Map<string, MarkedProposalRef>(),
 		view = $bindable<'gm' | 'player'>('gm'),
-		showViewControl = true
+		showViewControl = true,
+		writing = false
 	}: {
 		body: string;
 		universeSlug: string;
@@ -78,7 +79,11 @@
 		 * caller, which must then print the sentence itself. A future lift of this
 		 * control MUST move its sentence along with it, not leave a copy behind. */
 		showViewControl?: boolean;
+		/** This is the editor's preview: a name no entry goes by stays plain (`'draft'`). */
+		writing?: boolean;
 	} = $props();
+
+	const gmSurface = $derived(writing ? 'draft' : 'gm');
 
 	let t = $derived(messages(locale).entry);
 
@@ -128,7 +133,7 @@
 								block.raw,
 								universeSlug,
 								mentionTargets,
-								'gm',
+								gmSurface,
 								language
 							);
 							const proposal = markedProposalFor(block, markedSentences);
@@ -145,10 +150,10 @@
 								universeSlug,
 								mentionTargets,
 								local,
-								'gm',
+								gmSurface,
 								language
 							)
-						: renderMarkdown(segment.text, universeSlug, mentionTargets, 'gm', language);
+						: renderMarkdown(segment.text, universeSlug, mentionTargets, gmSurface, language);
 				}
 
 				if (segment.kind === 'body') return html;

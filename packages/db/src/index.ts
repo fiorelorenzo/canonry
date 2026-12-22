@@ -22,6 +22,7 @@ export {
 	sessionOrdinalOf,
 	runningTableSession,
 	latestRevealedSession,
+	nextSessionAfterPlayed,
 	setSessionOrdinal,
 	existingSessionOrdinals,
 	SessionNotFoundError,
@@ -73,7 +74,8 @@ export {
 	type ReadingClaim,
 	type ReadingDraft,
 	type ReadingResult,
-	type ReadingTarget
+	type ReadingTarget,
+	pendingReadingDraftNamed
 } from './queries/readings.js';
 export {
 	relationTypesForUniverse,
@@ -160,6 +162,10 @@ export {
 	listEntitiesForUniverse,
 	entityCountsByType,
 	entityBrowserPage,
+	entityBrowserCounts,
+	entityNeighbours,
+	entityByNameOrAlias,
+	createEntityUnlessNamed,
 	setEntityCover,
 	type EntityLanguageState,
 	type StoredEntityLanguage,
@@ -176,7 +182,11 @@ export {
 	type EntityBrowserSort,
 	type EntityBrowserPage,
 	type EntityBrowserPageOptions,
-	type EntityBrowserPageRow
+	type EntityBrowserPageRow,
+	type EntityBrowserFilters,
+	type EntityBrowserCounts,
+	type EntityNeighbour,
+	type EntityNeighbours
 } from './queries/entities.js';
 export {
 	universeForExport,

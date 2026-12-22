@@ -3,7 +3,7 @@
  * kind under an existing one, and the entries of that kind are created, listed and filtered
  * the way a shipped kind's are. The db layer's own tests (`packages/db/test/entity-kinds
  * .test.ts`) pin the catalogue; what is pinned here is the three seams a GM actually
- * touches: the kinds page's action, the New entry dialog's action, and the entries
+ * touches: the kinds page's action, the new entry page's action, and the entries
  * browser's filter chips and counts.
  */
 import { randomUUID } from 'node:crypto';
@@ -19,7 +19,8 @@ import {
 import { entity, universe, user } from '@canonry/db/schema';
 import { isActionFailure, isRedirect } from '@sveltejs/kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { actions as entryActions, load as entriesLoad } from '../entries/+page.server.js';
+import { load as entriesLoad } from '../entries/+page.server.js';
+import { actions as newEntryActions } from '../entries/new/+page.server.js';
 import { KindCatalogue, toKindViews } from '#lib/kinds.ts';
 import { actions as kindActions, load as kindsLoad } from './+page.server.js';
 
@@ -111,9 +112,9 @@ describe('/w/[universe]/kinds: a GM adds a kind under an existing one', () => {
 			labels: { it: 'Taverna' }
 		});
 
-		// The New entry dialog's action accepts the new kind, and refuses a key nobody has.
-		const bad = await entryActions.createEntry!(
-			post('entries', [
+		// The new entry page's action accepts the new kind, and refuses a key nobody has.
+		const bad = await newEntryActions.default!(
+			post('entries/new', [
 				['name', 'Nowhere'],
 				['type', 'dragon']
 			]) as never
@@ -121,8 +122,8 @@ describe('/w/[universe]/kinds: a GM adds a kind under an existing one', () => {
 		expect(isActionFailure(bad)).toBe(true);
 		let redirected: unknown;
 		try {
-			await entryActions.createEntry!(
-				post('entries', [
+			await newEntryActions.default!(
+				post('entries/new', [
 					['name', 'The Gilded Rat'],
 					['type', 'tavern']
 				]) as never
@@ -133,8 +134,8 @@ describe('/w/[universe]/kinds: a GM adds a kind under an existing one', () => {
 		expect(isRedirect(redirected)).toBe(true);
 		// Creating an entry redirects to its editor, which is how the action reports success.
 		await Promise.resolve(
-			entryActions.createEntry!(
-				post('entries', [
+			newEntryActions.default!(
+				post('entries/new', [
 					['name', 'Valdoria'],
 					['type', 'place']
 				]) as never
@@ -161,11 +162,11 @@ describe('/w/[universe]/kinds: a GM adds a kind under an existing one', () => {
 			} as never) as Promise<{
 				rows: { name: string; type: string }[];
 				counts: Record<string, number>;
-				totalCount: number;
+				filterCounts: { total: number };
 			}>;
 
 		const all = await run('');
-		expect(all.totalCount).toBe(2);
+		expect(all.filterCounts.total).toBe(2);
 		// The shipped kind's chip counts the kind below it; the kind's own chip counts only itself.
 		expect(all.counts).toMatchObject({ place: 2, tavern: 1, character: 0 });
 

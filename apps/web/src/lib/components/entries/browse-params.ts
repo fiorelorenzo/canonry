@@ -24,6 +24,12 @@ export interface BrowseParams {
 	 * kind below it. */
 	type: EntityKindKey | null;
 	query: string;
+	/** `yes`: entries the players know. `no`: the rest. Null: both. */
+	revealed: 'yes' | 'no' | null;
+	/** Only entries a proposal waits on. */
+	waiting: boolean;
+	/** Only entries linked to no other. */
+	unlinked: boolean;
 	sort: EntityBrowserSort;
 	direction: 'asc' | 'desc';
 	/** 1-based, as the footer says it. Never below 1; the upper bound needs the total, so
@@ -87,10 +93,14 @@ export function parseBrowseParams(params: URLSearchParams, kinds: KindCatalogue)
 	const sortParam = params.get('sort');
 	const sort = SORTS.find((candidate) => candidate === sortParam) ?? DEFAULT_SORT;
 	const dirParam = params.get('dir');
+	const revealedParam = params.get('revealed');
 	const pageParam = Number.parseInt(params.get('page') ?? '', 10);
 	return {
 		type: kinds.isBrowsable(typeParam) ? typeParam : null,
 		query: params.get('q')?.trim() ?? '',
+		revealed: revealedParam === 'yes' || revealedParam === 'no' ? revealedParam : null,
+		waiting: params.get('waiting') === '1',
+		unlinked: params.get('unlinked') === '1',
 		sort,
 		direction: dirParam === 'asc' || dirParam === 'desc' ? dirParam : defaultDirectionFor(sort),
 		page: Number.isFinite(pageParam) && pageParam > 1 ? pageParam : 1
@@ -127,14 +137,14 @@ export function pageWindow(total: number, page: number, pageSize = PAGE_SIZE): P
 /** The query string for one variation on the current view. A column header passes a sort, a
  * pager passes a page, and both keep whatever filter and search are already active - which is
  * what "filter chips and a query string still compose" means in practice. */
-export function browseQuery(
-	current: BrowseParams,
-	changes: Partial<Pick<BrowseParams, 'sort' | 'direction' | 'page' | 'type' | 'query'>>
-): string {
+export function browseQuery(current: BrowseParams, changes: Partial<BrowseParams>): string {
 	const next = { ...current, ...changes };
 	const params = new URLSearchParams();
 	if (next.type) params.set('type', next.type);
 	if (next.query) params.set('q', next.query);
+	if (next.revealed) params.set('revealed', next.revealed);
+	if (next.waiting) params.set('waiting', '1');
+	if (next.unlinked) params.set('unlinked', '1');
 	// Only when it differs from what the loader would pick anyway, so the common URL stays
 	// `/entries` rather than `/entries?sort=changed&dir=desc&page=1`.
 	if (next.sort !== DEFAULT_SORT) params.set('sort', next.sort);
@@ -143,3 +153,20 @@ export function browseQuery(
 	const qs = params.toString();
 	return qs ? `?${qs}` : '';
 }
+
+/** Whether anything narrows the list, a search included. */
+export function isFiltered(params: BrowseParams): boolean {
+	return Boolean(
+		params.type || params.query || params.revealed || params.waiting || params.unlinked
+	);
+}
+
+/** The view with every filter and the search gone, its order kept. */
+export const NO_FILTERS = {
+	type: null,
+	query: '',
+	revealed: null,
+	waiting: false,
+	unlinked: false,
+	page: 1
+} satisfies Partial<BrowseParams>;

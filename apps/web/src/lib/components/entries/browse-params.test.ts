@@ -9,6 +9,8 @@ import { KindCatalogue, shippedKindViews } from '#lib/kinds.ts';
 import {
 	ariaSortFor,
 	browseQuery,
+	isFiltered,
+	NO_FILTERS,
 	nextDirectionFor,
 	pageWindow,
 	parseBrowseParams,
@@ -48,6 +50,9 @@ describe('parseBrowseParams', () => {
 		expect(parse('')).toEqual({
 			type: null,
 			query: '',
+			revealed: null,
+			waiting: false,
+			unlinked: false,
 			sort: 'changed',
 			direction: 'desc',
 			page: 1
@@ -58,6 +63,9 @@ describe('parseBrowseParams', () => {
 		expect(parse('type=place&q=+rat+&sort=relations&dir=asc&page=3')).toEqual({
 			type: 'place',
 			query: 'rat',
+			revealed: null,
+			waiting: false,
+			unlinked: false,
 			sort: 'relations',
 			direction: 'asc',
 			page: 3
@@ -77,6 +85,9 @@ describe('parseBrowseParams', () => {
 		expect(parse('type=session&sort=body&dir=sideways&page=0')).toEqual({
 			type: null,
 			query: '',
+			revealed: null,
+			waiting: false,
+			unlinked: false,
 			sort: 'changed',
 			direction: 'desc',
 			page: 1
@@ -118,6 +129,9 @@ describe('browseQuery', () => {
 	const current: BrowseParams = {
 		type: 'place',
 		query: 'rat',
+		revealed: null,
+		waiting: false,
+		unlinked: false,
 		sort: 'relations',
 		direction: 'asc',
 		page: 4
@@ -146,10 +160,37 @@ describe('browseQuery', () => {
 	});
 });
 
+describe('the state filters live in the address (LOR-1597)', () => {
+	it('round trips every one of them beside the kind and the order', () => {
+		const address = '?type=place&revealed=no&waiting=1&unlinked=1&sort=name';
+		const params = parse(address.slice(1));
+		expect(params).toMatchObject({ revealed: 'no', waiting: true, unlinked: true });
+		expect(browseQuery(params, {})).toBe(address);
+	});
+
+	it('ignores values it does not know', () => {
+		expect(parse('revealed=maybe&waiting=yes&unlinked=0')).toMatchObject({
+			revealed: null,
+			waiting: false,
+			unlinked: false
+		});
+	});
+
+	it('clears every filter and the search, keeping the order', () => {
+		const params = parse('type=place&q=rat&revealed=yes&waiting=1&unlinked=1&sort=name&page=2');
+		expect(isFiltered(params)).toBe(true);
+		expect(browseQuery(params, NO_FILTERS)).toBe('?sort=name');
+		expect(isFiltered(parse('sort=name&page=2'))).toBe(false);
+	});
+});
+
 describe('a column header names the order it is in, and the one clicking it produces (#750)', () => {
 	const sortedByNameAsc: BrowseParams = {
 		type: null,
 		query: '',
+		revealed: null,
+		waiting: false,
+		unlinked: false,
 		sort: 'name',
 		direction: 'asc',
 		page: 1
