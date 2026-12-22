@@ -155,7 +155,7 @@ describe('a relation proposal whose endpoint is another proposal (issue #613)', 
 		const { universeId, link, parent, child } = await planWithTwoCreatesAndARelation();
 
 		await acceptProposal(db, { proposalId: parent.id });
-		const halfway = await getProposal(db, link.id);
+		const halfway = await getProposal(db, link.universeId, link.id);
 		expect(halfway?.relatedEntityId, 'the accepted end resolved onto its new entity').toBeTruthy();
 		expect(halfway?.targetEntityId, 'the other end has not moved').toBeNull();
 		expect(halfway?.outcome, 'and the relation is still a pending decision').toBe('pending');
@@ -200,7 +200,7 @@ describe('a relation proposal whose endpoint is another proposal (issue #613)', 
 			reason: null
 		});
 
-		const settled = await getProposal(db, link.id);
+		const settled = await getProposal(db, link.universeId, link.id);
 		expect(settled?.outcome, 'never left pending against an entry that is not coming').toBe(
 			'superseded'
 		);
@@ -219,11 +219,11 @@ describe('a relation proposal whose endpoint is another proposal (issue #613)', 
 		const { link, parent, child } = await planWithTwoCreatesAndARelation();
 		await acceptProposal(db, { proposalId: parent.id });
 		await acceptProposal(db, { proposalId: child.id });
-		expect((await getProposal(db, link.id))?.targetEntityId).toBeTruthy();
+		expect((await getProposal(db, link.universeId, link.id))?.targetEntityId).toBeTruthy();
 
 		await undoAcceptedProposal(db, { universeId: child.universeId, proposalId: child.id });
 
-		const afterUndo = await getProposal(db, link.id);
+		const afterUndo = await getProposal(db, link.universeId, link.id);
 		expect(afterUndo, 'the FK cascade did not take it away with the entity').not.toBeNull();
 		expect(afterUndo?.outcome).toBe('pending');
 		expect(afterUndo?.targetEntityId, 'that end is waiting again').toBeNull();

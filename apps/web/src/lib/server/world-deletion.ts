@@ -6,7 +6,13 @@
  */
 import { rm } from 'node:fs/promises';
 import path from 'node:path';
-import { deleteUniverse, importJobsForUniverse, type Db } from '@canonry/db';
+import {
+	deleteUniverse,
+	importJobsForUniverse,
+	UniverseHasDerivedWorldsError,
+	worldsDerivedFrom,
+	type Db
+} from '@canonry/db';
 import { readMediaRoot } from '@canonry/media';
 import { deletePoints, dropCollection, type QdrantClient } from '@canonry/vector';
 import { vectorClient } from '#lib/server/copilot.ts';
@@ -28,6 +34,10 @@ async function deleteVectors(client: QdrantClient, universeId: string): Promise<
 }
 
 export async function deleteWorld(database: Db, universeId: string): Promise<void> {
+	// Refused before anything is stopped: a deletion that will not happen cancels no import.
+	if ((await worldsDerivedFrom(database, universeId)).length > 0) {
+		throw new UniverseHasDerivedWorldsError(universeId);
+	}
 	for (const job of await importJobsForUniverse(database, universeId)) {
 		if (job.status === 'queued' || job.status === 'running') {
 			await cancelImportRun(database, job.id);

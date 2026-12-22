@@ -80,9 +80,15 @@
 	finita, per limitare la velocità a cui una connessione può chiamare e per vedere come vengono
 	usate le connessioni; il registro non contiene niente del testo che ha letto o inviato. Una
 	chiamata respinta perché troppo ravvicinata lascia solo una riga nel log del server, e il
-	collegamento o l’elenco degli strumenti non vengono registrati. Scollegare un assistente dall’app
-	non è ancora possibile; lo sarà dalle impostazioni quando quella schermata sarà pubblicata, e avrà
-	effetto dalla richiesta successiva dell’assistente.
+	collegamento o l’elenco degli strumenti non vengono registrati.
+</p>
+<p>
+	Gli assistenti collegati sono spenti in ogni mondo finché il suo proprietario non li accende nelle
+	Impostazioni del mondo, in Assistenti collegati, e questo vale anche per gli assistenti collegati
+	prima che l’interruttore esistesse. Finché è spento, ogni chiamata su quel mondo viene rifiutata.
+	La stessa pagina elenca chi è collegato, con che cosa ciascuno può fare e quando ha chiamato
+	l’ultima volta, e ne scollega uno. Spegnere e scollegare hanno effetto entrambi dalla richiesta
+	successiva dell’assistente. Nessuno dei due si riprende quello che ha già letto.
 </p>
 
 <h2>Posta</h2>

@@ -185,7 +185,9 @@ export async function generateImages(input: GenerateImagesInput): Promise<Genera
 	const [modelRow, style, priorAsset] = await Promise.all([
 		resolveImageModelRow(input.db, input.feature),
 		resolveStyle(input.db, input.entity.id),
-		input.fromAssetId ? mediaAssetById(input.db, input.fromAssetId) : Promise.resolve(undefined)
+		input.fromAssetId
+			? mediaAssetById(input.db, input.universeId, input.fromAssetId)
+			: Promise.resolve(undefined)
 	]);
 	const model = imageModelFromRow(modelRow);
 	const modelParams = readImageModelParams(modelRow.params);
@@ -196,7 +198,7 @@ export async function generateImages(input: GenerateImagesInput): Promise<Genera
 	const aspectRatio = input.aspectRatio ?? modelParams.aspectRatio;
 
 	if (input.fromAssetId) {
-		if (!priorAsset || priorAsset.universeId !== input.universeId) {
+		if (!priorAsset) {
 			throw new MediaAssetNotOwnedError(input.fromAssetId, input.universeId);
 		}
 		if (!priorAsset.prompt) throw new MediaAssetHasNoPromptError(input.fromAssetId);

@@ -14,6 +14,7 @@ import {
 import { claim } from '../src/schema/claim.js';
 import { entity } from '../src/schema/entity.js';
 import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
+import { proposal } from '../src/schema/proposal.js';
 import { relationType } from '../src/schema/relation.js';
 import { importJob } from '../src/schema/source.js';
 import { universe } from '../src/schema/universe.js';
@@ -104,6 +105,27 @@ describe('a world’s name and its end', () => {
 		expect(await db.select().from(claim).where(eq(claim.universeId, gone.id))).toEqual([]);
 		expect(await db.select().from(entity).where(eq(entity.universeId, kept.id))).toHaveLength(2);
 		expect(await db.select().from(claim).where(eq(claim.universeId, kept.id))).toHaveLength(1);
+	});
+
+	it('counts what is still to decide, which a rule flag is not', async () => {
+		const u = await insertHomebrewUniverse(db);
+		const [tam] = await db
+			.insert(entity)
+			.values({
+				universeId: u.id,
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
+				name: 'Tam',
+				slug: unique('slug'),
+				body: 'Tam'
+			})
+			.returning();
+		const pending = { universeId: u.id, targetEntityId: tam!.id, patch: {} };
+		await db.insert(proposal).values([
+			{ ...pending, trigger: 'save', kind: 'update' },
+			{ ...pending, trigger: 'rules', kind: 'flag', flagKey: 'k' }
+		]);
+
+		expect(await universeContents(db, u.id)).toMatchObject({ pendingProposals: 1 });
 	});
 
 	it('refuses while another world is derived from it', async () => {

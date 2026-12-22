@@ -12,11 +12,12 @@ import {
 	upsertUniverseNarrationStyle
 } from '@canonry/db';
 import { narrationStyle, universe } from '@canonry/db/schema';
+import { ownTextKeysEnabled } from '@canonry/ai';
 import { messages } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
 import { scheduleReadingPass } from '#lib/server/jobs/index.ts';
 import { priceShown, providerFor } from '#lib/server/own-key.ts';
-import { requireMember, requireWriter } from '../access.ts';
+import { requireMember } from '../access.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ params, locals }) => {
@@ -35,6 +36,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	]);
 	return {
 		aiEnabled: world.aiEnabled,
+		ownTextKeys: ownTextKeysEnabled(),
 		// LOR-1303: what switching writing back on will read, and what that costs, said beside
 		// the switch before it is pressed.
 		notReadYet: world.aiEnabled ? 0 : (await readingsWaiting(conn, world.id)).length,
@@ -54,7 +56,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 
 export const actions: Actions = {
 	setAiEnabled: async ({ request, params, locals }) => {
-		const access = await requireWriter(params, locals);
+		const access = await requireMember(params, locals);
 		const conn = db();
 
 		const form = await request.formData();
@@ -81,7 +83,7 @@ export const actions: Actions = {
 	},
 
 	setPropagationCap: async ({ request, params, locals }) => {
-		const access = await requireWriter(params, locals);
+		const access = await requireMember(params, locals);
 		const conn = db();
 
 		const tCap = messages(locals.locale).universe.settings.propagationCap;
@@ -109,7 +111,7 @@ export const actions: Actions = {
 	// (setNarrationStyle below) is the only action that ever writes to narration_style.
 	// Choosing a voice spends nothing.
 	selectNarrationStylePreset: async ({ request, params, locals }) => {
-		const access = await requireWriter(params, locals);
+		const access = await requireMember(params, locals);
 		const conn = db();
 
 		const tNarration = messages(locals.locale).universe.settings.narration;
@@ -137,7 +139,7 @@ export const actions: Actions = {
 	// old `setLoremasterVoice` action - `universe.loremaster_description` is gone, moved
 	// into this same table by migration 0050.
 	setNarrationStyle: async ({ request, params, locals }) => {
-		const access = await requireWriter(params, locals);
+		const access = await requireMember(params, locals);
 		const conn = db();
 
 		const tNarration = messages(locals.locale).universe.settings.narration;

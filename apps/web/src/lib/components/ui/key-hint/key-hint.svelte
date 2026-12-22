@@ -15,7 +15,7 @@
 	 * row of pairs. Three call sites each drew a keyboard hint their own way -
 	 * `InlineProposalReview` printed five bare `kbd`s and then one joined phrase
 	 * ("muovi, accetta, rifiuta, annulla"), asking the reader to zip two lists together;
-	 * `ProposalQueue` drew a near-identical version; `CommandPalette`'s footer used no
+	 * the queue drew a near-identical version; `CommandPalette`'s footer used no
 	 * `kbd` at all. This is the one shape all three use now.
 	 *
 	 * G3 = B stays: whether a key is bare or carries a modifier is the caller's decision

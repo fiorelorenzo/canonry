@@ -9,4 +9,4 @@
 	const t = $derived(messages(data.locale).universe.kinds);
 </script>
 
-<KindsCatalogue rows={data.catalogue} {t} canManage={data.canManage} form={form ?? undefined} />
+<KindsCatalogue rows={data.catalogue} {t} form={form ?? undefined} />

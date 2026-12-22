@@ -3,7 +3,7 @@
  * `propagate.diff` - used to fall straight through `enrichCandidate`'s diff branch as a
  * full-body removal (`before` = the target entity's live body, `after` = ''), which this
  * route then painted as every sentence struck through with no Accept, no Reject and no
- * explanation. This is the regression guard on the real `load`, against a real Postgres:
+ * explanation. This is the regression guard on the queue's `load`, against a real Postgres:
  * a candidate with no drafted patch comes back `awaitingDiff`, carrying the plan's own
  * per-diff price rather than a struck-through diff, and a candidate that already has one
  * is untouched.
@@ -20,7 +20,9 @@ import {
 	user
 } from '@canonry/db/schema';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { load } from './+page.server.js';
+import type { QueueData } from '#lib/components/proposals/queue.js';
+import type { DecisionCardData } from '#lib/server/decision-card.ts';
+import { load } from '../../proposals/+page.server.js';
 import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 
 const DATABASE_URL =
@@ -38,7 +40,7 @@ function unique(prefix: string): string {
 
 const ENTRY_BODY = 'She keeps the vigil at the ossuary and speaks for the dead.';
 
-describe('the review page (#468): a candidate awaiting its diff never reads as a deletion', () => {
+describe('the queue (#468): a candidate awaiting its diff never reads as a deletion', () => {
 	let db: Db;
 	let ownerId: string;
 	let universeSlug: string;
@@ -163,32 +165,32 @@ describe('the review page (#468): a candidate awaiting its diff never reads as a
 		await closeDb(db);
 	});
 
-	/** `load`'s declared return is `void | PageData`, because SvelteKit lets a load redirect
-	 * or throw instead of returning, so the awaited value needs narrowing before any
-	 * property read: `svelte-check` rejects `data.candidate` on that union even though this
-	 * route always returns. Asserted here, once, rather than at every call site.
-	 */
-	async function loadReview(proposalId: string) {
-		const data = await load({
-			params: { universe: universeSlug, proposal: proposalId },
+	/** The queue opened on one proposal, as its address does. */
+	async function openOn(proposalId: string) {
+		return (await load({
+			params: { universe: universeSlug },
+			url: new URL(`http://localhost/w/${universeSlug}/proposals?item=${proposalId}`),
 			locals: { user: { id: ownerId }, locale: 'en' }
-		} as Parameters<typeof load>[0]);
-		if (!data) throw new Error('the review load returned nothing');
-		return data;
+		} as Parameters<typeof load>[0])) as unknown as {
+			queue: QueueData;
+			openCard: DecisionCardData | null;
+			draftPrice: number;
+		};
 	}
 
-	it('flags patch = {} as awaitingDiff, carrying the plan link and the real per-diff price', async () => {
-		const data = await loadReview(awaitingProposalId);
-		expect(data.candidate.awaitingDiff).toBe(true);
-		expect(data.candidate.outcome).toBe('pending');
-		expect(data.candidate.planId).toBe(planId);
-		expect(data.diffPriceCredits).toBe(1);
+	it('lists patch = {} as waiting to be drafted, with the price of one draft', async () => {
+		const data = await openOn(awaitingProposalId);
+		expect(data.queue.items.find((item) => item.id === awaitingProposalId)?.card).toBe('undrafted');
+		if (data.openCard?.type !== 'change') throw new Error('expected a change card');
+		expect(data.openCard.candidate.awaitingDiff).toBe(true);
+		expect(data.draftPrice).toBe(1);
 	});
 
-	it('never marks a candidate awaitingDiff once its diff has been written', async () => {
-		const data = await loadReview(draftedProposalId);
-		expect(data.candidate.awaitingDiff).toBe(false);
-		expect(data.candidate.diff.rows.length).toBeGreaterThan(0);
-		expect(data.diffPriceCredits).toBeNull();
+	it('never marks a candidate as waiting once its diff has been written', async () => {
+		const data = await openOn(draftedProposalId);
+		expect(data.queue.items.find((item) => item.id === draftedProposalId)?.card).toBe('change');
+		if (data.openCard?.type !== 'change') throw new Error('expected a change card');
+		expect(data.openCard.candidate.awaitingDiff).toBe(false);
+		expect(data.openCard.candidate.diff.rows.length).toBeGreaterThan(0);
 	});
 });

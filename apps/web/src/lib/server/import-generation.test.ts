@@ -169,7 +169,7 @@ describe('an import into a world with generation off', () => {
 				modelId: PARSED_IMPORT_MODEL_ID,
 				patch: {
 					name: 'Tam',
-					body: 'Keeps the toll at the port.\n:::gmnote\nthe port: [[Cairnmouth]]\n:::\n\n## Debts\n\n- owes [[The Ashen Ledger]]'
+					body: 'Keeps the toll at the port.\n:::gmnote\n- the port: [[Cairnmouth]]\n:::\n\n## Debts\n\n- owes [[The Ashen Ledger]]'
 				}
 			}
 		]);
@@ -218,6 +218,11 @@ describe('an import into a world with generation off', () => {
 		const proposals = await readWithParser('Harrow Blackfen.md', `${note}\n`);
 
 		expect(proposals).toMatchObject([{ patch: { name: 'Harrow Blackfen', body: note } }]);
+
+		// A template's section heading is not the entry's name: the note has another like it.
+		const sections = '# Description\n\nSalt flats.\n\n# History\n\nOnce a sea.';
+		const templated = await readWithParser('Khar Flats.md', `${sections}\n`);
+		expect(templated).toMatchObject([{ patch: { name: 'Khar Flats', body: sections } }]);
 	}, 30_000);
 
 	it('hides Obsidian comments and never shows a link’s real name where the note showed another', async () => {

@@ -1,17 +1,22 @@
 /**
  * LOR-1306: the entry page's flag list reads the flags the rules raise over claims beside the
  * model audit's (one list, one badge), a rule flag carries the names and slugs of every entry it
- * names so its links are current, and the proposal inbox neither counts nor renders it: a rule's
- * flag is a question about two claims with no change to decide, shown on the entry and listed by
- * `open_flags`, so the inbox's count and its cards still agree.
+ * names so its links are current, and the queue lists and counts it like any other flag (RD8).
  */
 import { randomUUID } from 'node:crypto';
-import { closeDb, createDb, eq, lockDerivation, refreshDerivedClaims, type Db } from '@canonry/db';
+import {
+	closeDb,
+	createDb,
+	eq,
+	lockDerivation,
+	refreshDerivedClaims,
+	waitingCount,
+	type Db
+} from '@canonry/db';
 import {
 	SHIPPED_ENTITY_KIND_ID,
 	claim,
 	entity,
-	proposal,
 	relationType,
 	universe,
 	universeMember,
@@ -20,12 +25,7 @@ import {
 import { and, isNull } from '@canonry/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openAuditFlagsForEntity } from './auditFlags';
-import {
-	importGroupsForInbox,
-	pendingProposalCount,
-	planlessCandidatesForInbox,
-	propagationGroupsForInbox
-} from './proposals';
+import { decisionQueue } from './decision-queue';
 
 const DATABASE_URL =
 	process.env.TEST_DATABASE_URL ??
@@ -113,15 +113,11 @@ describe('rule flags on the entry page and in the inbox (LOR-1306)', () => {
 		expect(await openAuditFlagsForEntity(db, universeId, ids['Valdoria']!)).toEqual([]);
 	});
 
-	it('is not in the inbox, whose count and cards still agree', async () => {
-		const [pending] = await db
-			.select({ id: proposal.id })
-			.from(proposal)
-			.where(and(eq(proposal.universeId, universeId), eq(proposal.trigger, 'rules')));
-		expect(pending).toBeDefined();
-		expect(await pendingProposalCount(db, universeId)).toBe(0);
-		expect(await planlessCandidatesForInbox(db, universeId)).toEqual([]);
-		expect(await propagationGroupsForInbox(db, universeId)).toEqual([]);
-		expect(await importGroupsForInbox(db, universeId)).toEqual([]);
+	it('waits in the queue under what does not add up, and is counted there', async () => {
+		const queue = await decisionQueue(db, universeId);
+		expect(queue.items.map((item) => [item.card, item.category, item.group])).toEqual([
+			['flag', 'flag', 'flags']
+		]);
+		expect(await waitingCount(db, universeId)).toBe(1);
 	});
 });

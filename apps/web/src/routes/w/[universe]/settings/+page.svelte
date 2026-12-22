@@ -38,6 +38,15 @@
 	</Notice>
 {/if}
 
+{#if data.assistantsStopped}
+	<Notice tone="warn" class="mb-4">
+		<p>{t.assistantsStopped}</p>
+		<InlineLink href={resolve(`w/${world.slug}/settings/assistants`)}>
+			{t.manageAssistants}
+		</InlineLink>
+	</Notice>
+{/if}
+
 <dl class="divide-y divide-line border-y border-line">
 	<div class={row}>
 		<dt class={label}>{t.worldLabel}</dt>

@@ -41,18 +41,21 @@
 
 <nav
 	aria-label={label}
-	class="relative -mx-4 flex [scrollbar-width:none] gap-1 overflow-x-auto border-b border-line px-4 pb-2 lg:sticky lg:top-6 lg:mx-0 lg:w-52 lg:shrink-0 lg:flex-col lg:self-start lg:overflow-visible lg:border-0 lg:p-0"
+	class="relative -mx-4 flex [scrollbar-width:none] gap-1 overflow-x-auto border-b border-line px-4 pt-1 pb-2 lg:sticky lg:top-6 lg:mx-0 lg:w-52 lg:shrink-0 lg:flex-col lg:self-start lg:overflow-visible lg:border-0 lg:p-0"
 >
 	{#each sections as section, index (section.href)}
 		{@const active = page.url.pathname === section.href}
 		{#if section.apart && !sections[index - 1]?.apart}
 			<hr class="my-1.5 hidden border-line lg:block" />
 		{/if}
+		<!-- eslint-disable svelte/no-navigation-without-resolve -- both layouts that list the sections
+		     build each `href` with `resolve()` -->
 		<a
 			href={section.href}
 			class={cn(
-				'flex min-h-10 shrink-0 items-center gap-2.5 rounded-md px-2.5 py-1.5 text-body whitespace-nowrap hover:bg-panel-2',
-				active ? 'bg-selected font-semibold text-ink' : 'text-ink-2',
+				'flex min-h-10 shrink-0 items-center gap-2.5 rounded-md px-2.5 py-1.5 text-body whitespace-nowrap',
+				// The hover ground belongs to the other sections, so it never paints over the one read.
+				active ? 'bg-selected font-semibold text-ink' : 'text-ink-2 hover:bg-panel-2',
 				section.danger && 'text-danger'
 			)}
 			aria-current={active ? 'page' : undefined}
@@ -65,5 +68,6 @@
 				<span class="sr-only">{todoLabel}</span>
 			{/if}
 		</a>
+		<!-- eslint-enable svelte/no-navigation-without-resolve -->
 	{/each}
 </nav>

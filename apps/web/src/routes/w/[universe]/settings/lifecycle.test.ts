@@ -2,11 +2,12 @@
 import { randomUUID } from 'node:crypto';
 import { access, mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { closeDb, createDb, eq, type Db } from '@canonry/db';
-import { universe, universeMember, user } from '@canonry/db/schema';
+import { closeDb, createDb, eq, UniverseHasDerivedWorldsError, type Db } from '@canonry/db';
+import { importJob, universe, universeMember, user } from '@canonry/db/schema';
 import { readMediaRoot } from '@canonry/media';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { env } from '#lib/server/runtime-env.ts';
+import { deleteWorld } from '#lib/server/world-deletion.ts';
 import { actions as general } from './+page.server.js';
 import { actions as deletion } from './delete/+page.server.js';
 
@@ -127,5 +128,36 @@ describe('renaming and deleting a world from its settings', () => {
 			status: 409
 		});
 		expect(await rowOf(base.id)).toBeDefined();
+	});
+
+	it('leaves the imports of a world it will not delete running', async () => {
+		const owner = await person();
+		const base = await world(owner, 'Base');
+		await db.insert(universe).values({
+			ownerUserId: owner,
+			name: 'On top',
+			slug: unique('life-world'),
+			kind: 'derived',
+			baseUniverseId: base.id
+		});
+		const [job] = await db
+			.insert(importJob)
+			.values({
+				universeId: base.id,
+				createdBy: owner,
+				sourceType: 'generic',
+				playbook: 'generic',
+				playbookVersion: 1,
+				artefactPath: unique('/imports/running'),
+				artefactSha256: unique('sha'),
+				status: 'running'
+			})
+			.returning();
+
+		// The page's own check is earlier: this is the derived world that appears after it.
+		await expect(deleteWorld(db, base.id)).rejects.toThrow(UniverseHasDerivedWorldsError);
+
+		const [after] = await db.select().from(importJob).where(eq(importJob.id, job!.id));
+		expect(after?.status).toBe('running');
 	});
 });

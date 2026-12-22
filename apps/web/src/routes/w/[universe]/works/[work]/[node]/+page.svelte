@@ -57,57 +57,53 @@
 	bodyClass="flex flex-col gap-8 pb-8 xl:grid xl:grid-cols-[minmax(0,1fr)_18rem] xl:grid-rows-[auto_1fr] xl:items-start"
 >
 	{#snippet actions()}
-		{#if data.canWrite}
-			{#each MOVES as move (move.action)}
-				<form
-					method="POST"
-					action={move.action}
-					use:enhance={() => {
-						moving = true;
-						return async ({ update }) => {
-							// The other fields keep what was typed: only the order changed.
-							await update({ reset: false });
-							moving = false;
-						};
-					}}
+		{#each MOVES as move (move.action)}
+			<form
+				method="POST"
+				action={move.action}
+				use:enhance={() => {
+					moving = true;
+					return async ({ update }) => {
+						// The other fields keep what was typed: only the order changed.
+						await update({ reset: false });
+						moving = false;
+					};
+				}}
+			>
+				<Button
+					type="submit"
+					variant="secondary"
+					size="icon"
+					class="size-11"
+					aria-label={t.node[move.label]}
+					title={t.node[move.label]}
+					disabled={moving}
 				>
-					<Button
-						type="submit"
-						variant="secondary"
-						size="icon"
-						class="size-11"
-						aria-label={t.node[move.label]}
-						title={t.node[move.label]}
-						disabled={moving}
-					>
-						<move.icon aria-hidden="true" />
-					</Button>
-				</form>
-			{/each}
-			<Button type="submit" form="scene-form" class="h-11" busy={saving} busyLabel={t.node.saving}>
-				{t.node.save}
-			</Button>
-		{/if}
+					<move.icon aria-hidden="true" />
+				</Button>
+			</form>
+		{/each}
+		<Button type="submit" form="scene-form" class="h-11" busy={saving} busyLabel={t.node.saving}>
+			{t.node.save}
+		</Button>
 	{/snippet}
 
-	{#if data.canWrite}
-		<section
-			class="rounded-lg border-[1.5px] border-ink bg-panel p-4 xl:col-start-2 xl:row-start-1"
-			aria-label={all.campaign.bring}
-		>
-			{#key data.node.id}
-				<BringToTable
-					universeSlug={slug}
-					places={data.table.places}
-					initialPlaceId={data.table.placeId}
-					sessions={data.table.sessions}
-					initialSessionId={data.table.sessionId}
-					workNodeId={data.node.id}
-					locale={data.locale}
-				/>
-			{/key}
-		</section>
-	{/if}
+	<section
+		class="rounded-lg border-[1.5px] border-ink bg-panel p-4 xl:col-start-2 xl:row-start-1"
+		aria-label={all.campaign.bring}
+	>
+		{#key data.node.id}
+			<BringToTable
+				universeSlug={slug}
+				places={data.table.places}
+				initialPlaceId={data.table.placeId}
+				sessions={data.table.sessions}
+				initialSessionId={data.table.sessionId}
+				workNodeId={data.node.id}
+				locale={data.locale}
+			/>
+		{/key}
+	</section>
 
 	<article class="min-w-0 xl:col-start-1 xl:row-span-2 xl:row-start-1">
 		<p class="mb-2 flex flex-wrap items-center gap-x-1.5 text-meta text-muted">
@@ -149,7 +145,6 @@
 					name="title"
 					bind:value={title}
 					required
-					readonly={!data.canWrite}
 					class="min-h-11 w-full border-0 border-b border-line-2 bg-transparent px-0 py-1 font-display text-head text-ink outline-none focus:border-focus"
 				/>
 			</label>
@@ -160,21 +155,19 @@
 			{/if}
 		</form>
 
-		{#if data.canWrite}
-			<details class="mt-6 border-t border-line pt-2" open={!!form && 'form' in form}>
-				<summary class="flex min-h-11 cursor-pointer items-center gap-2 text-body text-ink">
-					<PlusIcon aria-hidden="true" class="size-4" />
-					{t.node.addChildSummary(data.node.title)}
-				</summary>
-				<div class="max-w-measure pt-2">
-					<NodeForm
-						action="?/addChild"
-						message={form && 'form' in form ? form.message : undefined}
-						locale={data.locale}
-					/>
-				</div>
-			</details>
-		{/if}
+		<details class="mt-6 border-t border-line pt-2" open={!!form && 'form' in form}>
+			<summary class="flex min-h-11 cursor-pointer items-center gap-2 text-body text-ink">
+				<PlusIcon aria-hidden="true" class="size-4" />
+				{t.node.addChildSummary(data.node.title)}
+			</summary>
+			<div class="max-w-measure pt-2">
+				<NodeForm
+					action="?/addChild"
+					message={form && 'form' in form ? form.message : undefined}
+					locale={data.locale}
+				/>
+			</div>
+		</details>
 	</article>
 
 	<section aria-labelledby="scene-uses-heading" class="xl:col-start-2 xl:row-start-2">

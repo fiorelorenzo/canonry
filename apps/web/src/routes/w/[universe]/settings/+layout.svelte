@@ -10,6 +10,7 @@
 	import DownloadIcon from '@lucide/svelte/icons/download';
 	import ImageIcon from '@lucide/svelte/icons/image';
 	import LayersIcon from '@lucide/svelte/icons/layers';
+	import PlugIcon from '@lucide/svelte/icons/plug';
 	import ShapesIcon from '@lucide/svelte/icons/shapes';
 	import SlidersIcon from '@lucide/svelte/icons/sliders-horizontal';
 	import TrashIcon from '@lucide/svelte/icons/trash-2';
@@ -57,6 +58,16 @@
 				icon: LoremasterIcon,
 				todo: unset('loremasterVoice')
 			},
+			...(data.membershipRole === 'owner'
+				? [
+						{
+							route: '/assistants',
+							label: t.sections.assistants,
+							description: t.assistants.description,
+							icon: PlugIcon
+						}
+					]
+				: []),
 			{ route: '/media', label: t.sections.media, icon: ImageIcon, todo: unset('imageStyle') },
 			...(world.kind === 'derived'
 				? [

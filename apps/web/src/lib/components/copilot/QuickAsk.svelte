@@ -84,6 +84,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { queueHref } from '#lib/components/proposals/queue.js';
 	import { getKindCatalogue } from '#lib/kinds-context.ts';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import XIcon from '@lucide/svelte/icons/x';
@@ -713,12 +714,14 @@
 										</span>
 										<b class="text-ink">{proposal.entityName}</b>
 										{#if proposal.planId}
+											<!-- eslint-disable svelte/no-navigation-without-resolve -- queueHref is a resolve() result plus a query -->
 											<a
-												href={resolve(`w/${universeSlug}/proposals/${proposal.planId}`)}
+												href={queueHref(universeSlug, { plan: proposal.planId })}
 												class="mt-1 block text-meta text-ink-2 underline"
 											>
 												{askT.propose.reviewLink}
 											</a>
+											<!-- eslint-enable svelte/no-navigation-without-resolve -->
 										{/if}
 									</div>
 								{/each}

@@ -8,6 +8,7 @@ import { randomBytes } from 'node:crypto';
 import { ownKeyModel, storeByoKey } from '@canonry/ai';
 import type { LanguageModel } from 'ai';
 import {
+	and,
 	asc,
 	closeDb,
 	createDb,
@@ -2183,11 +2184,16 @@ One document.
 			}
 		}
 
-		async function sourceRefFor(externalId: string) {
+		async function sourceRefFor(universeId: string, externalId: string) {
 			const [row] = await db
 				.select()
 				.from(entitySourceRef)
-				.where(eq(entitySourceRef.externalId, externalId));
+				.where(
+					and(
+						eq(entitySourceRef.universeId, universeId),
+						eq(entitySourceRef.externalId, externalId)
+					)
+				);
 			return row;
 		}
 
@@ -2267,10 +2273,10 @@ One document.
 			expect(run2.finalStatus).toBe('finished');
 			expect(model2.doGenerateCalls).toHaveLength(0);
 
-			const aRow = await sourceRefFor('notes/a.md');
+			const aRow = await sourceRefFor(universeId, 'notes/a.md');
 			expect(aRow?.missingInSource).toBe(false);
 
-			const bRow = await sourceRefFor('notes/b.md');
+			const bRow = await sourceRefFor(universeId, 'notes/b.md');
 			expect(bRow?.missingInSource).toBe(true);
 			expect(bRow?.lastImportJobId).toBe(admission2.jobId);
 
@@ -2350,7 +2356,7 @@ One document.
 				timeoutMs: 30_000,
 				driver: driver2
 			});
-			expect((await sourceRefFor('notes/b.md'))?.missingInSource).toBe(true);
+			expect((await sourceRefFor(universeId, 'notes/b.md'))?.missingInSource).toBe(true);
 
 			// v3: the GM restores it, unchanged.
 			const admission3 = await admitJob(universeId, userId, playbook, 2, '5');
@@ -2378,7 +2384,7 @@ One document.
 			});
 			expect(run3.finalStatus).toBe('finished');
 			expect(model3.doGenerateCalls).toHaveLength(0);
-			expect((await sourceRefFor('notes/b.md'))?.missingInSource).toBe(false);
+			expect((await sourceRefFor(universeId, 'notes/b.md'))?.missingInSource).toBe(false);
 		});
 
 		it('a job that stops at its credit ceiling marks nothing missing, even though a document is absent from its list', async () => {
@@ -2463,7 +2469,7 @@ One document.
 
 			expect(run2.finalStatus).toBe('stopped_at_ceiling');
 			expect(model2.doGenerateCalls).toHaveLength(1);
-			expect((await sourceRefFor('notes/b.md'))?.missingInSource).toBe(false);
+			expect((await sourceRefFor(universeId, 'notes/b.md'))?.missingInSource).toBe(false);
 			expect(await missingEntitySourceRefsForJob(db, admission2.jobId)).toEqual([]);
 		});
 
@@ -2558,7 +2564,7 @@ One document.
 			});
 
 			expect(run2.finalStatus).toBe('cancelled');
-			expect((await sourceRefFor('notes/b.md'))?.missingInSource).toBe(false);
+			expect((await sourceRefFor(universeId, 'notes/b.md'))?.missingInSource).toBe(false);
 			expect(await missingEntitySourceRefsForJob(db, admission2.jobId)).toEqual([]);
 		});
 
@@ -2646,7 +2652,7 @@ One document.
 			});
 
 			expect(run2.finalStatus).toBe('failed');
-			expect((await sourceRefFor('notes/b.md'))?.missingInSource).toBe(false);
+			expect((await sourceRefFor(universeId, 'notes/b.md'))?.missingInSource).toBe(false);
 			expect(await missingEntitySourceRefsForJob(db, admission2.jobId)).toEqual([]);
 		});
 	});

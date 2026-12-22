@@ -17,7 +17,7 @@
  * Fails on 9a8a4f8, where the function does not exist and the read is `created_at` alone.
  */
 import { describe, expect, it } from 'vitest';
-import { orderVocabularyQuestions } from './proposals.js';
+import { orderVocabularyQuestions } from './decision-queue.js';
 import type { ProposalRow } from './proposals.js';
 
 let clock = 0;

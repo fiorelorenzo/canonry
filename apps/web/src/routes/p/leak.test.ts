@@ -617,11 +617,11 @@ describe('players wiki: leak test (#85)', () => {
 
 		// All three fenced facts carry a confirmed revelation, so the only thing keeping them
 		// off this page is the span filter. Withheld whole: no id to key a list item off, no
-		// statement, no excerpt.
+		// statement. The sentence of a fact that is shown is not sent either (LOR-1601).
 		const served = result.entity.facts.map((f) => f.id);
 		for (const factId of fencedFactIds) expect(served).not.toContain(factId);
 		expect(result.entity.facts).toHaveLength(1);
-		expect(result.entity.facts[0]?.sourceExcerpt).toBe('A merchant');
+		expect(result.entity.facts[0]).not.toHaveProperty('sourceExcerpt');
 
 		// The payload, which is what SvelteKit serialises into the HTML: neither the fenced
 		// sentences nor the markers themselves, in an excerpt or in a statement.
@@ -652,7 +652,12 @@ describe('players wiki: leak test (#85)', () => {
 			.returning();
 		if (!unattached) throw new Error('media asset insert did not return a row');
 
-		const attached = await attachMediaAsset(db, unattached.id, undiscoveredEntity.id);
+		const attached = await attachMediaAsset(
+			db,
+			unattached.universeId,
+			unattached.id,
+			undiscoveredEntity.id
+		);
 		expect(attached.gmOnly).toBe(false);
 
 		const layoutData = await loadUniverseLayout();
@@ -687,7 +692,12 @@ describe('players wiki: leak test (#85)', () => {
 			.returning();
 		if (!unattached) throw new Error('media asset insert did not return a row');
 
-		const attached = await attachMediaAsset(db, unattached.id, revealedEntity.id);
+		const attached = await attachMediaAsset(
+			db,
+			unattached.universeId,
+			unattached.id,
+			revealedEntity.id
+		);
 		expect(attached.gmOnly).toBe(true);
 
 		const layoutData = await loadUniverseLayout();
@@ -770,7 +780,12 @@ describe('players wiki: leak test (#85)', () => {
 			})
 			.returning();
 		if (!unattached) throw new Error('media asset insert did not return a row');
-		const attached = await attachMediaAsset(db, unattached.id, revealedEntity.id);
+		const attached = await attachMediaAsset(
+			db,
+			unattached.universeId,
+			unattached.id,
+			revealedEntity.id
+		);
 		await setEntityCover(db, { entityId: revealedEntity.id, mediaAssetId: attached.id });
 		// Added since the reveal, so the players get it when the GM reveals the entry again.
 		const [shown] = await revealedDrift(db, universeRow.id, revealedEntity.id);
@@ -800,7 +815,12 @@ describe('players wiki: leak test (#85)', () => {
 			})
 			.returning();
 		if (!unattached) throw new Error('media asset insert did not return a row');
-		const attached = await attachMediaAsset(db, unattached.id, undiscoveredEntity.id);
+		const attached = await attachMediaAsset(
+			db,
+			unattached.universeId,
+			unattached.id,
+			undiscoveredEntity.id
+		);
 		await setEntityCover(db, { entityId: undiscoveredEntity.id, mediaAssetId: attached.id });
 
 		const response = await requestPreview(undiscoveredEntity.slug);
@@ -832,7 +852,12 @@ describe('players wiki: leak test (#85)', () => {
 			})
 			.returning();
 		if (!unattached) throw new Error('media asset insert did not return a row');
-		const attached = await attachMediaAsset(db, unattached.id, revealedEntity.id);
+		const attached = await attachMediaAsset(
+			db,
+			unattached.universeId,
+			unattached.id,
+			revealedEntity.id
+		);
 		expect(attached.gmOnly).toBe(true);
 		await setEntityCover(db, { entityId: revealedEntity.id, mediaAssetId: attached.id });
 		// Even revealed again with it as the cover.

@@ -77,7 +77,6 @@ async function fileExists(relativePath: string): Promise<boolean> {
 describe('DELETE .../media/[id] (#385)', () => {
 	let db: Db;
 	let ownerId: string;
-	let viewerId: string;
 	let universeId: string;
 	let universeSlug: string;
 	let entityId: string;
@@ -94,11 +93,6 @@ describe('DELETE .../media/[id] (#385)', () => {
 			.insert(user)
 			.values({ id: ownerId, name: 'Delete Test Owner', email: `${ownerId}@example.test` });
 
-		viewerId = unique('media-delete-test-viewer');
-		await db
-			.insert(user)
-			.values({ id: viewerId, name: 'Delete Test Viewer', email: `${viewerId}@example.test` });
-
 		universeSlug = unique('media-delete-test-universe');
 		const [uni] = await db
 			.insert(universe)
@@ -112,10 +106,7 @@ describe('DELETE .../media/[id] (#385)', () => {
 		if (!uni) throw new Error('universe insert did not return a row');
 		universeId = uni.id;
 
-		await db.insert(universeMember).values([
-			{ universeId, userId: ownerId, role: 'owner' },
-			{ universeId, userId: viewerId, role: 'viewer' }
-		]);
+		await db.insert(universeMember).values([{ universeId, userId: ownerId, role: 'owner' }]);
 
 		entitySlug = unique('delete-test-entity');
 		const [ent] = await db
@@ -147,7 +138,6 @@ describe('DELETE .../media/[id] (#385)', () => {
 	afterAll(async () => {
 		await db.delete(universe).where(eq(universe.id, universeId));
 		await db.delete(user).where(eq(user.id, ownerId));
-		await db.delete(user).where(eq(user.id, viewerId));
 		await closeDb(db);
 	});
 
@@ -169,15 +159,6 @@ describe('DELETE .../media/[id] (#385)', () => {
 		if (!isHttpError(caught)) throw new Error(`expected an HttpError with status ${status}`);
 		expect(caught.status).toBe(status);
 	}
-
-	it('requires the writer role', async () => {
-		await expectRefusal(plainAssetId, viewerId, 403);
-
-		// Nothing moved: the row and the file are both still there.
-		const [row] = await db.select().from(mediaAsset).where(eq(mediaAsset.id, plainAssetId));
-		expect(row).toBeDefined();
-		expect(await fileExists(row!.path)).toBe(true);
-	});
 
 	it("refuses to delete the entry's cover, and proves cover_asset_id never dangles", async () => {
 		await expectRefusal(coverAssetId, ownerId, 409);

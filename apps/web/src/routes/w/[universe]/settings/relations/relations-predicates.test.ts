@@ -9,11 +9,12 @@
  */
 import { randomUUID } from 'node:crypto';
 import { and, closeDb, createDb, eq, isNull, type Db } from '@canonry/db';
-import { proposal, relationType, universe, universeMember, user } from '@canonry/db/schema';
-import { isActionFailure } from '@sveltejs/kit';
+import { proposal, relationType, universe, user } from '@canonry/db/schema';
+import { isActionFailure, isHttpError } from '@sveltejs/kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { propagationGroupsForInbox } from '#lib/server/proposals.ts';
-import { actions as inboxActions } from '../../proposals/+page.server.js';
+import { decisionCard } from '#lib/server/decision-card.ts';
+import { decisionQueue } from '#lib/server/decision-queue.ts';
+import { POST as decide } from '../../review/[proposal]/+server.js';
 import { actions, load } from './+page.server.js';
 
 const DATABASE_URL =
@@ -111,6 +112,25 @@ describe('/w/[universe]/relations: a GM proposes a predicate (LOR-1231)', () => 
 		throw new Error('expected an ActionFailure carrying an error');
 	}
 
+	/** The accept the card posts: the status it answered, with the refusal's words. */
+	async function accept(proposalId: string): Promise<{ status: number; message?: string }> {
+		try {
+			const response = await decide({
+				request: new Request('http://localhost/', {
+					method: 'POST',
+					headers: { 'content-type': 'application/json' },
+					body: JSON.stringify({ action: 'accept' })
+				}),
+				params: { universe: universeSlug, proposal: proposalId },
+				locals: { user: { id: ownerId }, locale: 'en' }
+			} as unknown as Parameters<typeof decide>[0]);
+			return { status: response.status };
+		} catch (err) {
+			if (isHttpError(err)) return { status: err.status, message: err.body.message };
+			throw err;
+		}
+	}
+
 	async function catalogue() {
 		const data = (await load({
 			params: { universe: universeSlug },
@@ -123,10 +143,14 @@ describe('/w/[universe]/relations: a GM proposes a predicate (LOR-1231)', () => 
 	}
 
 	async function pendingFor(label: string) {
-		const groups = await propagationGroupsForInbox(db, universeId);
-		return groups
-			.flatMap((group) => group.candidates)
-			.find((candidate) => candidate.relationVocab?.label === label);
+		const { items } = await decisionQueue(db, universeId);
+		for (const item of items) {
+			const card = await decisionCard(db, universeId, item.id, 'en');
+			if (card?.type === 'change' && card.candidate.relationVocab?.label === label) {
+				return card.candidate;
+			}
+		}
+		return undefined;
 	}
 
 	it('lists the shipped catalogue with its characteristics', async () => {
@@ -154,7 +178,8 @@ describe('/w/[universe]/relations: a GM proposes a predicate (LOR-1231)', () => 
 
 		// The card says what is being asked, who wrote it and why: guardrail 3's half.
 		const candidate = await pendingFor(label);
-		expect(candidate?.proposal).toMatchObject({
+		const [asked] = await db.select().from(proposal).where(eq(proposal.id, candidate!.id));
+		expect(asked).toMatchObject({
 			trigger: 'manual',
 			authorKind: 'human',
 			outcome: 'pending',
@@ -175,19 +200,7 @@ describe('/w/[universe]/relations: a GM proposes a predicate (LOR-1231)', () => 
 			relations: []
 		});
 
-		const accepted = await inboxActions.accept!({
-			request: new Request('http://localhost/', {
-				method: 'POST',
-				body: (() => {
-					const form = new FormData();
-					form.set('proposalId', candidate!.proposal.id);
-					return form;
-				})()
-			}),
-			params: { universe: universeSlug },
-			locals: { user: { id: ownerId }, locale: 'en' }
-		} as Parameters<NonNullable<typeof inboxActions.accept>>[0]);
-		expect(isActionFailure(accepted)).toBe(false);
+		expect(await accept(candidate!.id)).toEqual({ status: 200 });
 
 		const created = (await catalogue()).find((row) => row.label === label);
 		expect(created).toMatchObject({
@@ -199,7 +212,7 @@ describe('/w/[universe]/relations: a GM proposes a predicate (LOR-1231)', () => 
 			symmetric: false,
 			objectKind: 'entity'
 		});
-		const [row] = await db.select().from(proposal).where(eq(proposal.id, candidate!.proposal.id));
+		const [row] = await db.select().from(proposal).where(eq(proposal.id, candidate!.id));
 		expect(row?.outcome).toBe('accepted');
 	});
 
@@ -283,15 +296,9 @@ describe('/w/[universe]/relations: a GM proposes a predicate (LOR-1231)', () => 
 			objectKind: 'literal',
 			valueType: 'text'
 		});
-		const form = new FormData();
-		form.set('proposalId', candidate!.proposal.id);
-		const result = await inboxActions.accept!({
-			request: new Request('http://localhost/', { method: 'POST', body: form }),
-			params: { universe: universeSlug },
-			locals: { user: { id: ownerId }, locale: 'en' }
-		} as Parameters<NonNullable<typeof inboxActions.accept>>[0]);
-		expect(isActionFailure(result) && result.status).toBe(409);
-		expect(failureError(result)).toContain('Nothing was added');
+		const result = await accept(candidate!.id);
+		expect(result.status).toBe(409);
+		expect(result.message).toContain('Nothing was added');
 	});
 
 	it('refuses a contradiction with its reasons in the reader\u2019s language, and writes nothing', async () => {
@@ -318,22 +325,6 @@ describe('/w/[universe]/relations: a GM proposes a predicate (LOR-1231)', () => 
 		expect(failureError(again)).toContain('already');
 	});
 
-	it('does not let a viewer propose', async () => {
-		const viewerKey = unique('w1231-viewer');
-		await db
-			.insert(user)
-			.values({ id: viewerKey, name: 'Viewer', email: `${viewerKey}@example.test` });
-		await db.insert(universeMember).values({ universeId, userId: viewerKey, role: 'viewer' });
-		const event = postEvent(fields(unique('nope')));
-		event.locals = { user: { id: viewerKey }, locale: 'en' };
-		await expect(
-			actions.proposeRelationType!(
-				event as Parameters<NonNullable<typeof actions.proposeRelationType>>[0]
-			)
-		).rejects.toMatchObject({ status: 403 });
-		await db.delete(user).where(eq(user.id, viewerKey));
-	});
-
 	it('tells the GM, and writes nothing, when the predicate it was to pair with has gone', async () => {
 		const [partner] = await db
 			.insert(relationType)
@@ -357,16 +348,10 @@ describe('/w/[universe]/relations: a GM proposes a predicate (LOR-1231)', () => 
 		const candidate = await pendingFor(label);
 		await db.delete(relationType).where(eq(relationType.id, partner!.id));
 
-		const form = new FormData();
-		form.set('proposalId', candidate!.proposal.id);
-		const result = await inboxActions.accept!({
-			request: new Request('http://localhost/', { method: 'POST', body: form }),
-			params: { universe: universeSlug },
-			locals: { user: { id: ownerId }, locale: 'en' }
-		} as Parameters<NonNullable<typeof inboxActions.accept>>[0]);
-		expect(isActionFailure(result)).toBe(true);
-		expect(failureError(result)).toMatch(/inverse/);
-		const [still] = await db.select().from(proposal).where(eq(proposal.id, candidate!.proposal.id));
+		const result = await accept(candidate!.id);
+		expect(result.status).toBe(409);
+		expect(result.message).toMatch(/inverse/);
+		const [still] = await db.select().from(proposal).where(eq(proposal.id, candidate!.id));
 		expect(still?.outcome).toBe('pending');
 		const made = await db
 			.select({ id: relationType.id })

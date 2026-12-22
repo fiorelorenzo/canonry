@@ -8,11 +8,10 @@
  * media-serving endpoint in this app, not two.
  *
  * Reading is free (SPEC.md §15, H1 in docs/design/DECISIONS.md) - `requireAmbientAccess`
- * checks membership, never role, matching the media byte route's own "no requireWriter
- * here, a viewer may look".
+ * checks membership, matching the media byte route.
  */
 import { error } from '@sveltejs/kit';
-import { eq, type Db } from '@canonry/db';
+import { and, eq, type Db } from '@canonry/db';
 import { entity, warmArtifact } from '@canonry/db/schema';
 import { isAmbientPackPayload } from '#lib/server/ambient-pack.ts';
 import { db } from '#lib/server/db.ts';
@@ -35,14 +34,18 @@ interface LayerView {
 	mimeType: string;
 }
 
-async function placeSlugFor(conn: Db, subjectEntityId: string | null): Promise<string> {
+async function placeSlugFor(
+	conn: Db,
+	universeId: string,
+	subjectEntityId: string | null
+): Promise<string> {
 	if (!subjectEntityId) {
 		error(500, 'This ambient pack has no subject place, so no media URL can be built for it');
 	}
 	const [row] = await conn
 		.select({ slug: entity.slug })
 		.from(entity)
-		.where(eq(entity.id, subjectEntityId))
+		.where(and(eq(entity.id, subjectEntityId), eq(entity.universeId, universeId)))
 		.limit(1);
 	if (!row) error(500, 'This ambient pack points at a place that no longer exists');
 	return row.slug;
@@ -55,10 +58,12 @@ export const GET: RequestHandler = async (event) => {
 	const [artifact] = await conn
 		.select()
 		.from(warmArtifact)
-		.where(eq(warmArtifact.id, event.params.id))
+		.where(
+			and(eq(warmArtifact.id, event.params.id), eq(warmArtifact.universeId, access.universe.id))
+		)
 		.limit(1);
 
-	if (!artifact || artifact.universeId !== access.universe.id || artifact.kind !== 'ambient_pack') {
+	if (!artifact || artifact.kind !== 'ambient_pack') {
 		error(404, 'No such ambient pack in this universe');
 	}
 	const payload = artifact.payload;
@@ -66,7 +71,7 @@ export const GET: RequestHandler = async (event) => {
 		error(500, 'This ambient pack was stored in an unrecognised shape');
 	}
 
-	const placeSlug = await placeSlugFor(conn, artifact.subjectEntityId);
+	const placeSlug = await placeSlugFor(conn, access.universe.id, artifact.subjectEntityId);
 	const base = `/w/${event.params.universe}/e/${placeSlug}/media`;
 
 	const layers: LayerView[] = payload.layers.map((layer) => ({

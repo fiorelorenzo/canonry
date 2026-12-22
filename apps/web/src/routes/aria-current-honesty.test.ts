@@ -192,6 +192,7 @@ describe('aria-current says only what is true (#724)', () => {
 			'lib/components/docs/DocsHeader.svelte',
 			'lib/components/entries/EntryFilters.svelte',
 			'lib/components/entries/EntryTable.svelte',
+			'lib/components/proposals/DecisionQueue.svelte',
 			'lib/components/proposals/InlineProposalReview.svelte',
 			'lib/components/proposals/TypeFilterChips.svelte',
 			'lib/components/settings/SettingsRail.svelte',
@@ -203,7 +204,7 @@ describe('aria-current says only what is true (#724)', () => {
 			'routes/docs/import/[source]/+page.svelte',
 			'routes/w/[universe]/campaign/+page.svelte'
 		]);
-		expect(ALL_USES.length).toBe(17);
+		expect(ALL_USES.length).toBe(19);
 	});
 
 	it('reads a value out of every shape the attribute is written in', () => {

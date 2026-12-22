@@ -212,7 +212,7 @@ function discoveredLine(found: DiaryRevelation): DiaryLine {
 	return {
 		kind: 'link',
 		read: found.read,
-		key: found.predicateKey,
+		key: found.relationKey,
 		label: found.relationLabel,
 		subject: { name: found.from.name, slug: found.from.slug },
 		object: { name: found.to.name, slug: found.to.slug }

@@ -5,8 +5,8 @@
  */
 import { randomUUID } from 'node:crypto';
 import { closeDb, createDb, createEntity, eq, type Db } from '@canonry/db';
-import { canonSaveJob, entity, revision, universe, universeMember, user } from '@canonry/db/schema';
-import { isActionFailure, isHttpError, isRedirect } from '@sveltejs/kit';
+import { canonSaveJob, entity, revision, universe, user } from '@canonry/db/schema';
+import { isActionFailure, isRedirect } from '@sveltejs/kit';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { actions, load } from './+page.server.js';
 import { GET } from './check/+server.js';
@@ -20,30 +20,25 @@ process.env.DATABASE_URL ??= DATABASE_URL;
 describe('/w/[universe]/entries/new', () => {
 	let db: Db;
 	let ownerId: string;
-	let viewerId: string;
 	let universeId: string;
 	let slug: string;
 
 	beforeAll(async () => {
 		db = createDb(DATABASE_URL, { max: 3 });
 		ownerId = `new-${randomUUID().slice(0, 8)}`;
-		viewerId = `new-viewer-${randomUUID().slice(0, 8)}`;
-		for (const id of [ownerId, viewerId]) {
-			await db.insert(user).values({ id, name: id, email: `${id}@example.test` });
-		}
+		await db.insert(user).values({ id: ownerId, name: ownerId, email: `${ownerId}@example.test` });
 		slug = `new-${randomUUID().slice(0, 8)}`;
 		const [row] = await db
 			.insert(universe)
 			.values({ ownerUserId: ownerId, name: 'New Entries', slug, kind: 'homebrew' })
 			.returning();
 		universeId = row!.id;
-		await db.insert(universeMember).values({ universeId, userId: viewerId, role: 'viewer' });
 		await createEntity(db, { universeId, type: 'place', name: 'Valdoria' });
 	});
 
 	afterAll(async () => {
 		await db.delete(universe).where(eq(universe.id, universeId));
-		for (const id of [ownerId, viewerId]) await db.delete(user).where(eq(user.id, id));
+		await db.delete(user).where(eq(user.id, ownerId));
 		await closeDb(db);
 	});
 
@@ -137,7 +132,7 @@ describe('/w/[universe]/entries/new', () => {
 	it('makes a session when the link asks for one, numbered after the last', async () => {
 		const opened = (kind: string) =>
 			load({
-				parent: async () => ({ current: { id: universeId, slug }, membershipRole: 'owner' }),
+				parent: async () => ({ current: { id: universeId, slug } }),
 				url: new URL(`http://localhost/w/${slug}/entries/new?kind=${kind}`),
 				locals: { user: { id: ownerId }, locale: 'en' }
 			} as never) as Promise<{ initialKind: string | null }>;
@@ -150,33 +145,15 @@ describe('/w/[universe]/entries/new', () => {
 		expect(made?.sessionOrdinal).toBe(2);
 	});
 
-	it('creates nothing without a name, a kind it has, or the right to write', async () => {
+	it('creates nothing without a name or a kind it has', async () => {
 		for (const [fields, userId] of [
 			[{ name: ' ', type: 'place' }, ownerId],
 			[{ name: 'Nowhere', type: '' }, ownerId],
-			[{ name: 'Nowhere', type: 'weather' }, ownerId],
-			[{ name: 'Nowhere', type: 'place' }, viewerId]
+			[{ name: 'Nowhere', type: 'weather' }, ownerId]
 		] as const) {
 			const { result } = await submit(fields, userId);
 			expect(isActionFailure(result)).toBe(true);
 		}
 		expect(await named('Nowhere')).toEqual([]);
-
-		const refused = await Promise.resolve()
-			.then(() =>
-				load({
-					parent: async () => ({
-						current: { id: universeId, slug },
-						membershipRole: 'viewer'
-					}),
-					url: new URL(`http://localhost/w/${slug}/entries/new`),
-					locals: { user: { id: viewerId }, locale: 'en' }
-				} as never)
-			)
-			.then(
-				() => null,
-				(err: unknown) => err
-			);
-		expect(isHttpError(refused, 403)).toBe(true);
 	});
 });

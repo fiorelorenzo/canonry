@@ -30,10 +30,17 @@ export interface UniverseContents {
 export async function universeContents(db: Db, universeId: string): Promise<UniverseContents> {
 	const [entities, pendingProposals, media, keptAnswers, revelations] = await Promise.all([
 		db.select({ total: count() }).from(entity).where(eq(entity.universeId, universeId)),
+		// A rule flag is not in the inbox, so it is not something still to decide.
 		db
 			.select({ total: count() })
 			.from(proposal)
-			.where(and(eq(proposal.universeId, universeId), eq(proposal.outcome, 'pending'))),
+			.where(
+				and(
+					eq(proposal.universeId, universeId),
+					eq(proposal.outcome, 'pending'),
+					ne(proposal.trigger, 'rules')
+				)
+			),
 		db.select({ total: count() }).from(mediaAsset).where(eq(mediaAsset.universeId, universeId)),
 		db.select({ total: count() }).from(keptAnswer).where(eq(keptAnswer.universeId, universeId)),
 		db.select({ total: count() }).from(revelation).where(eq(revelation.universeId, universeId))

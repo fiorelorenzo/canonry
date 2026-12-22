@@ -3,7 +3,7 @@
  * and where its languages are set. Renaming keeps the address, which players hold (B260).
  */
 import { fail } from '@sveltejs/kit';
-import { renameUniverse, universeContents } from '@canonry/db';
+import { assistantsConnectedToUniverse, renameUniverse, universeContents } from '@canonry/db';
 import { messages } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
 import { requireMember } from './access.ts';
@@ -12,7 +12,13 @@ import type { Actions, PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ params, locals }) => {
 	const { universe: world, role } = await requireMember(params, locals);
 	const { entities, media } = await universeContents(db(), world.id);
-	return { canRename: role === 'owner', entities, media };
+	// Connections made before the switch existed, or before it was turned off, are refused: an
+	// owner is told here, since only an owner can turn them on (LOR-1250).
+	const assistantsStopped =
+		role === 'owner' &&
+		!world.assistantsAllowed &&
+		(await assistantsConnectedToUniverse(db(), world.id)).length > 0;
+	return { canRename: role === 'owner', entities, media, assistantsStopped };
 };
 
 export const actions: Actions = {
