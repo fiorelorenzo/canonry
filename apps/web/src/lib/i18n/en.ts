@@ -621,8 +621,47 @@ export const en: Messages = {
 
 	entry: {
 		page: {
-			editLink: 'Edit',
-			aliasesLabel: (aliases) => `also: ${aliases}`
+			aliasesLabel: (aliases) => `also: ${aliases}`,
+			write: 'Write',
+			cancel: 'Cancel',
+			saved: 'Saved',
+			backToGm: 'Back to your view',
+			discarded: 'Your changes were discarded.',
+			undo: 'Undo',
+			unsaved: 'Unsaved writing',
+			resume: 'Continue',
+			discard: 'Discard',
+			changedElsewhere:
+				'The entry changed after you started writing. Saving puts your text on top; the other version stays in History.',
+			allLinks: (count) => (count === 1 ? '1 link' : `All ${count} links`),
+			otherNames: 'Other names',
+			players: 'Players',
+			seeAsPlayers: 'See it as they do',
+			whatWasRead: 'What was read',
+			toDecide: (count) => `${count} to decide`
+		},
+
+		review: {
+			regionLabel: 'What a change touches',
+			reading: 'Reading what the change touches',
+			touches: (count) =>
+				count === 1 ? 'Your change touches 1 entry' : `Your change touches ${count} entries`,
+			hint: 'Drop the ones that do not matter. Nothing is written until you ask.',
+			draft: (count, credits) =>
+				`Draft ${count === 1 ? 'the change' : `${count} changes`} \u00b7 ${credits} ${credits === 1 ? 'credit' : 'credits'}`,
+			drafting: 'Drafting the changes',
+			drop: (name) => `Drop ${name}`,
+			sentenceChanged: (entryName) => `from ${entryName}, the sentence you changed`,
+			sentenceMentions: (entryName) => `from ${entryName}, where it is mentioned`,
+			nothing: 'No other entry came up for this change.',
+			failed: 'What this change touches could not be worked out.',
+			stillReading: 'This is taking longer than usual. Reload the page later to see what came up.',
+			cannotDraft: (message) => `The changes cannot be drafted: ${message}`,
+			newName: (name, kind) => `Is ${name} a new entry (${kind})?`,
+			createEntry: 'Create the entry',
+			notAnEntry: 'No',
+			created: (name) => `${name} is now an entry.`,
+			openIt: 'Open it'
 		},
 
 		aliases: {
@@ -708,12 +747,7 @@ export const en: Messages = {
 			history: 'History',
 			audit: 'Audit',
 			revealedIn: (sessionName, when) => `Revealed to the party in ${sessionName} \u00b7 ${when}`,
-			notRevealed: 'Not yet revealed to the party',
-			mobile: {
-				trigger: 'Details',
-				closeLabel: 'Close details',
-				description: 'Relations, facts, images, history and audit for this entry.'
-			}
+			notRevealed: 'Not yet revealed to the party'
 		},
 
 		relations: {
@@ -942,8 +976,6 @@ export const en: Messages = {
 		},
 
 		editor: {
-			breadcrumbEdit: 'Edit',
-			heading: (entityName) => `Edit ${entityName}`,
 			save: 'Save',
 			saving: 'Saving…',
 			bodyAriaLabel: 'Entry body, markdown',
@@ -1287,12 +1319,11 @@ export const en: Messages = {
 		},
 
 		inline: {
-			regionLabel: 'Proposals waiting on this entry',
+			regionLabel: 'Proposals waiting for your decision',
 			heading: (pending) =>
 				pending === 1 ? '1 proposal to review' : `${pending} proposals to review`,
 			headingSettled: 'Nothing waiting here',
 			position: (index, total) => `${index} of ${total}`,
-			acceptedNote: 'Accepted, and it is canon above.',
 			failed: (message) => `That decision did not go through: ${message}`,
 			awaitingDiff: (count) =>
 				count === 1

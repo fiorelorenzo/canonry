@@ -4,7 +4,7 @@
 	 * today." The smallest honest flow the issue names - a name and a type, then straight
 	 * to the real editor - so this dialog writes nothing beyond `createEntity`
 	 * (`@canonry/db`): no body, no revision, no `scheduleCanonSaveJob`. The editor's own
-	 * first save (`e/[slug]/edit/+page.server.ts`) is guardrail 2's one write path for a
+	 * first save (`e/[slug]/+page.server.ts`) is guardrail 2's one write path for a
 	 * body actually landing in canon; this dialog only ever gets a GM to that door.
 	 *
 	 * `open` is bindable rather than owning a trigger itself, because two separate

@@ -821,8 +821,45 @@ export interface Messages {
 	 * audit flags, revision history, the mention menu, the formatting toolbar. */
 	entry: {
 		page: {
-			editLink: string;
 			aliasesLabel: (aliases: string) => string;
+			/** LOR-1594: the one page an entry is read, written and decided on. */
+			write: string;
+			cancel: string;
+			saved: string;
+			backToGm: string;
+			discarded: string;
+			undo: string;
+			unsaved: string;
+			resume: string;
+			discard: string;
+			changedElsewhere: string;
+			allLinks: (count: number) => string;
+			otherNames: string;
+			players: string;
+			seeAsPlayers: string;
+			whatWasRead: string;
+			toDecide: (count: number) => string;
+		};
+		/** LOR-1594 (RD8, RD9): the pane beside an entry, about what a change touches. */
+		review: {
+			regionLabel: string;
+			reading: string;
+			touches: (count: number) => string;
+			hint: string;
+			draft: (count: number, credits: number) => string;
+			drafting: string;
+			drop: (name: string) => string;
+			sentenceChanged: (entryName: string) => string;
+			sentenceMentions: (entryName: string) => string;
+			nothing: string;
+			failed: string;
+			stillReading: string;
+			cannotDraft: (message: string) => string;
+			newName: (name: string, kind: string) => string;
+			createEntry: string;
+			notAnEntry: string;
+			created: (name: string) => string;
+			openIt: string;
 		};
 		/** LOR-1232: `AliasEditor.svelte`, the GM's names-and-languages list on the entry page.
 		 * The language of an alias is shown as its own token (`en`, `it`), which is not
@@ -968,11 +1005,6 @@ export interface Messages {
 			 * so it moves behind this trigger into a bottom sheet instead of stacking
 			 * under the prose uninvited - "reachable rather than cropped", not a second
 			 * copy of the panel. It carries the same five sections with the same labels. */
-			mobile: {
-				trigger: string;
-				closeLabel: string;
-				description: string;
-			};
 		};
 		relations: {
 			empty: string;
@@ -1223,8 +1255,6 @@ export interface Messages {
 			};
 		};
 		editor: {
-			breadcrumbEdit: string;
-			heading: (entityName: string) => string;
 			save: string;
 			saving: string;
 			bodyAriaLabel: string;
@@ -1587,7 +1617,6 @@ export interface Messages {
 			/** "2 of 3", shown only when the region holds more than one. */
 			position: (index: number, total: number) => string;
 			/** Confirms an accept landed in canon, where the reader is already looking. */
-			acceptedNote: string;
 			failed: (message: string) => string;
 			/** Pending on this entry with no drafted text yet, so C3's checklist on the plan
 			 * is where the decision to spend on a diff still belongs. */

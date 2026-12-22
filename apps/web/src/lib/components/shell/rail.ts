@@ -8,9 +8,10 @@ export const RAIL_COOKIE = 'canonry_rail';
 
 export type RailChoice = 'open' | 'closed';
 
-/** The routes whose whole job is writing. */
+/** The routes where writing happens. An entry is read and written on one page (RD9), so its
+ * rail starts closed in both states and starting to write never moves the text. */
 const WRITING_ROUTES: ReadonlySet<string> = new Set([
-	'/w/[universe]/e/[slug]/edit',
+	'/w/[universe]/e/[slug]',
 	'/w/[universe]/works/[work]/[node]'
 ]);
 

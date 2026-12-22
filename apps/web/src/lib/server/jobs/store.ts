@@ -115,6 +115,49 @@ export interface CanonSaveJobResult {
 	reading: ReadingOutcome;
 }
 
+export interface SaveJob {
+	/** The revision the latest save wrote, so a page knows whether the job it sees is its own. */
+	revisionId: string | null;
+	state: 'running' | 'done' | 'failed';
+}
+
+/** LOR-1594: what became of the latest save of one entry. `failed` covers a job that gave up, a
+ * plan that errored and a row untouched for ten minutes, so a page never says nothing came up
+ * when nothing was looked at. An index-only schedule is not a save. */
+export async function latestSaveJob(
+	db: Db,
+	universeId: string,
+	entityId: string
+): Promise<SaveJob | null> {
+	const [row] = await db
+		.select({
+			revisionId: canonSaveJob.triggerRevisionId,
+			status: canonSaveJob.status,
+			propagation: sql<string | null>`${canonSaveJob.propagationOutcome} ->> 'status'`,
+			stale: sql<boolean>`${canonSaveJob.updatedAt} <= now() - interval '10 minutes'`
+		})
+		.from(canonSaveJob)
+		.where(
+			and(
+				eq(canonSaveJob.universeId, universeId),
+				eq(canonSaveJob.entityId, entityId),
+				sql`(${canonSaveJob.oldBody} <> '' or ${canonSaveJob.newBody} <> '')`
+			)
+		)
+		.orderBy(desc(canonSaveJob.createdAt))
+		.limit(1);
+	if (!row) return null;
+	const state =
+		row.status === 'done'
+			? row.propagation === 'error'
+				? 'failed'
+				: 'done'
+			: row.status === 'failed' || row.stale
+				? 'failed'
+				: 'running';
+	return { revisionId: row.revisionId, state };
+}
+
 /** Inserts a new pending job, or - if one is still pending for this (universe, entity) -
  * merges into it: the earliest `old_body` of the burst is kept (left out of the `DO
  * UPDATE SET` entirely, on purpose), every other field and `run_after` take this call's
