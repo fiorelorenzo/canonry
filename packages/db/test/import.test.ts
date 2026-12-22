@@ -899,7 +899,7 @@ describe('import job lifecycle and matching queries (issues #26, #27, #30, #36)'
 				contentHash: 'hash-doc-2'
 			});
 
-			const row = await getProposal(db, character.id);
+			const row = await getProposal(db, character.universeId, character.id);
 			expect(row?.patch).toMatchObject({ aliases: ['Al', 'Captain Vane'] });
 		});
 
@@ -916,7 +916,7 @@ describe('import job lifecycle and matching queries (issues #26, #27, #30, #36)'
 				contentHash: 'hash-never'
 			});
 
-			const row = await getProposal(db, character.id);
+			const row = await getProposal(db, character.universeId, character.id);
 			expect(row?.outcome).toBe('accepted');
 			expect(row?.patch).toMatchObject({ aliases: [] });
 		});
@@ -933,7 +933,7 @@ describe('import job lifecycle and matching queries (issues #26, #27, #30, #36)'
 				contentHash: 'hash-doc-2'
 			});
 
-			const row = await getProposal(db, character.id);
+			const row = await getProposal(db, character.universeId, character.id);
 			expect(row?.evidence).toMatchObject({
 				foldedSources: [
 					{
@@ -960,7 +960,7 @@ describe('import job lifecycle and matching queries (issues #26, #27, #30, #36)'
 			await fold();
 			await fold();
 
-			const row = await getProposal(db, character.id);
+			const row = await getProposal(db, character.universeId, character.id);
 			const evidence = row?.evidence as { foldedSources?: unknown[] };
 			expect(evidence.foldedSources).toHaveLength(1);
 		});

@@ -254,7 +254,7 @@ export async function generatePlanDiffs(
 ): Promise<GeneratePlanDiffsResult> {
 	await requireAiEnabled(input.db, input.universeId);
 
-	const all = await listProposalsForPlan(input.db, input.planId);
+	const all = await listProposalsForPlan(input.db, input.universeId, input.planId);
 	const undiffed = all.filter((p) => p.outcome === 'pending' && hasNoDiffYet(p.patch));
 
 	const premiumModel = routeModel(

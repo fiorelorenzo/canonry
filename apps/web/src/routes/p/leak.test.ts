@@ -649,7 +649,12 @@ describe('players wiki: leak test (#85)', () => {
 			.returning();
 		if (!unattached) throw new Error('media asset insert did not return a row');
 
-		const attached = await attachMediaAsset(db, unattached.id, undiscoveredEntity.id);
+		const attached = await attachMediaAsset(
+			db,
+			unattached.universeId,
+			unattached.id,
+			undiscoveredEntity.id
+		);
 		expect(attached.gmOnly).toBe(false);
 
 		const layoutData = await loadUniverseLayout();
@@ -684,7 +689,12 @@ describe('players wiki: leak test (#85)', () => {
 			.returning();
 		if (!unattached) throw new Error('media asset insert did not return a row');
 
-		const attached = await attachMediaAsset(db, unattached.id, revealedEntity.id);
+		const attached = await attachMediaAsset(
+			db,
+			unattached.universeId,
+			unattached.id,
+			revealedEntity.id
+		);
 		expect(attached.gmOnly).toBe(true);
 
 		const layoutData = await loadUniverseLayout();
@@ -767,7 +777,12 @@ describe('players wiki: leak test (#85)', () => {
 			})
 			.returning();
 		if (!unattached) throw new Error('media asset insert did not return a row');
-		const attached = await attachMediaAsset(db, unattached.id, revealedEntity.id);
+		const attached = await attachMediaAsset(
+			db,
+			unattached.universeId,
+			unattached.id,
+			revealedEntity.id
+		);
 		await setEntityCover(db, { entityId: revealedEntity.id, mediaAssetId: attached.id });
 		// Added since the reveal, so the players get it when the GM reveals the entry again.
 		const [shown] = await revealedDrift(db, universeRow.id, revealedEntity.id);
@@ -797,7 +812,12 @@ describe('players wiki: leak test (#85)', () => {
 			})
 			.returning();
 		if (!unattached) throw new Error('media asset insert did not return a row');
-		const attached = await attachMediaAsset(db, unattached.id, undiscoveredEntity.id);
+		const attached = await attachMediaAsset(
+			db,
+			unattached.universeId,
+			unattached.id,
+			undiscoveredEntity.id
+		);
 		await setEntityCover(db, { entityId: undiscoveredEntity.id, mediaAssetId: attached.id });
 
 		const response = await requestPreview(undiscoveredEntity.slug);
@@ -829,7 +849,12 @@ describe('players wiki: leak test (#85)', () => {
 			})
 			.returning();
 		if (!unattached) throw new Error('media asset insert did not return a row');
-		const attached = await attachMediaAsset(db, unattached.id, revealedEntity.id);
+		const attached = await attachMediaAsset(
+			db,
+			unattached.universeId,
+			unattached.id,
+			revealedEntity.id
+		);
 		expect(attached.gmOnly).toBe(true);
 		await setEntityCover(db, { entityId: revealedEntity.id, mediaAssetId: attached.id });
 		// Even revealed again with it as the cover.

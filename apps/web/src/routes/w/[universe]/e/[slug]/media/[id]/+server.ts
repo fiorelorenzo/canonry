@@ -29,8 +29,8 @@ import { loadMediaContext, requireWriter } from '../_context.js';
 export const GET: RequestHandler = async ({ params, locals }) => {
 	const context = await loadMediaContext(locals, params.universe, params.slug);
 
-	const asset = await mediaAssetById(context.conn, params.id);
-	if (!asset || asset.universeId !== context.universe.id) {
+	const asset = await mediaAssetById(context.conn, context.universe.id, params.id);
+	if (!asset) {
 		error(404, messages(locals.locale).entry.errors.noSuchImage);
 	}
 
@@ -70,7 +70,7 @@ export const DELETE: RequestHandler = async ({ params, locals }) => {
 	// must not be able to name a stray id belonging to someone else's entry or universe,
 	// and an unattached candidate (guardrail 1: not yet accepted) is not this route's
 	// business either - discarding one is a client-side no-op, nothing was ever attached.
-	const asset = await mediaAssetById(context.conn, params.id);
+	const asset = await mediaAssetById(context.conn, context.universe.id, params.id);
 	if (!asset || asset.entityId !== context.entity.id) {
 		error(404, t.entry.errors.noSuchImage);
 	}
@@ -84,6 +84,6 @@ export const DELETE: RequestHandler = async ({ params, locals }) => {
 	}
 
 	await mediaStorage().delete(asset.path);
-	await deleteMediaAsset(context.conn, asset.id);
+	await deleteMediaAsset(context.conn, context.universe.id, asset.id);
 	return Response.json({ id: asset.id });
 };

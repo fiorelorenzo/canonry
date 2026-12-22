@@ -230,7 +230,7 @@ describe('generateAmbientPack (#68)', () => {
 		// The stored file from the first call is still the one served - reading it back by
 		// its real media_asset path proves the second call reused the real file, not a
 		// re-generated duplicate.
-		const cachedAsset = await mediaAssetById(db, second.layers[0]!.mediaAssetId);
+		const cachedAsset = await mediaAssetById(db, universeId, second.layers[0]!.mediaAssetId);
 		if (!cachedAsset) throw new Error('expected the cached media_asset row to still exist');
 		const bytes = await readFile(path.join(storageRoot, cachedAsset.path));
 		expect(bytes.byteLength).toBeGreaterThan(0);

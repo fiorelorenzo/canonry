@@ -145,20 +145,20 @@ describe('GET /p/[universe]/media/[id] (#254)', () => {
 			entityId: revealed.id,
 			sessionEntityId
 		});
-		await setMediaAssetGmOnly(db, asset.id, true);
+		await setMediaAssetGmOnly(db, universeRow.id, asset.id, true);
 		const event = { params: { universe: universeRow.slug, id: asset.id } } as Parameters<
 			typeof GET
 		>[0];
 
 		expect(await statusOf(GET(event))).toBe(404);
 
-		await setMediaAssetGmOnly(db, asset.id, false);
+		await setMediaAssetGmOnly(db, universeRow.id, asset.id, false);
 		const response = await GET(event);
 		expect(response.status).toBe(200);
 		expect(response.headers.get('content-type')).toBe('image/png');
 		expect(new Uint8Array(await response.arrayBuffer())).toEqual(bytes);
 
-		await setMediaAssetGmOnly(db, asset.id, true);
+		await setMediaAssetGmOnly(db, universeRow.id, asset.id, true);
 		expect(await statusOf(GET(event))).toBe(404);
 	});
 

@@ -30,11 +30,16 @@ export const POST: RequestHandler = async ({ request, params, locals }) => {
 
 	// Only this entry's own attached assets - a GM toggling from one entry's Images tab
 	// must not be able to flip a stray id belonging to someone else's entry or universe.
-	const existing = await mediaAssetById(context.conn, mediaAssetId);
+	const existing = await mediaAssetById(context.conn, context.universe.id, mediaAssetId);
 	if (!existing || existing.entityId !== context.entity.id) {
 		error(404, messages(locals.locale).entry.errors.noSuchImage);
 	}
 
-	const updated = await setMediaAssetGmOnly(context.conn, mediaAssetId, gmOnly);
+	const updated = await setMediaAssetGmOnly(
+		context.conn,
+		context.universe.id,
+		mediaAssetId,
+		gmOnly
+	);
 	return Response.json({ id: updated.id, gmOnly: updated.gmOnly });
 };

@@ -367,7 +367,7 @@ describe('what players keep reading after a reveal (LOR-1583)', () => {
 		expect(await publicMediaAssetById(db, u.id, added.id)).toBeUndefined();
 		const [older] = await revealedDrift(db, u.id, aldric.id);
 		expect(older!.after.imageIds).toEqual([shown.id, added.id]);
-		await setMediaAssetGmOnly(db, shown.id, true);
+		await setMediaAssetGmOnly(db, shown.universeId, shown.id, true);
 		expect(await images()).toEqual([]);
 		expect(await publicMediaAssetById(db, u.id, shown.id)).toBeUndefined();
 	});

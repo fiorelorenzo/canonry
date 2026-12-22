@@ -39,7 +39,7 @@ export const POST: RequestHandler = async ({ request, params, locals }) => {
 		// Only this entry's own attached assets, the same reasoning `publish` states: a GM
 		// setting a cover from one entry's Images section must not be able to name a stray id
 		// belonging to someone else's entry or universe.
-		const existing = await mediaAssetById(context.conn, mediaAssetId);
+		const existing = await mediaAssetById(context.conn, context.universe.id, mediaAssetId);
 		if (!existing || existing.entityId !== context.entity.id) {
 			error(404, messages(locals.locale).entry.errors.noSuchImage);
 		}
