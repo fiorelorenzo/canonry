@@ -6,7 +6,14 @@
  *
  * A link only puts `[[ ]]` around the words the GM typed: it never changes one of them.
  */
-import { functionWords, mentionKey, splitSecretBlocks, type MentionTarget } from '@canonry/lang';
+import {
+	functionWords,
+	mentionKey,
+	sentenceSpans,
+	splitSecretBlocks,
+	type MentionTarget
+} from '@canonry/lang';
+import { PARAGRAPH_LIMIT, type Paused } from '#lib/pause.ts';
 
 interface Ending {
 	slug: string;
@@ -320,6 +327,85 @@ export function nameMarks(source: string, index: NameIndex): NameMark[] {
 		offset += line.length + 1;
 	}
 	return marks;
+}
+
+/** The paragraph around `caret`: the lines up to a blank one on either side. */
+function paragraphAt(source: string, caret: number): Range {
+	let start = 0;
+	for (const gap of source.matchAll(/\n[ \t]*\n/g)) {
+		if (gap.index + gap[0].length <= caret) start = gap.index + gap[0].length;
+		else if (gap.index >= caret) return { start, end: gap.index };
+		else return { start: caret, end: caret };
+	}
+	return { start, end: source.length };
+}
+
+/** The entries `text` names, by name or alias, mentions included. A name two entries go by
+ * names neither. */
+function namedIn(text: string, index: NameIndex): string[] {
+	const slugs = new Set<string>();
+	let offset = 0;
+	for (const line of text.split('\n')) {
+		const words = wordsOf(line, offset);
+		for (let from = 0; from < words.length; from += 1) {
+			const { match } = walk(index, line, offset, words, from);
+			if (!match) continue;
+			if (match.slugs.length === 1) slugs.add(match.slugs[0]!);
+			from = match.to;
+		}
+		offset += line.length + 1;
+	}
+	return [...slugs];
+}
+
+/** What the GM paused on (LOR-1317): the paragraph the caret is in, the new names in it with
+ * their sentences, and the entries it names. Null on an empty line. */
+export function pausedAt(
+	source: string,
+	caret: number,
+	index: NameIndex,
+	marks: NameMark[]
+): Paused | null {
+	const { start, end } = paragraphAt(source, caret);
+	const text = source.slice(start, end);
+	if (!text.trim() || text.length > PARAGRAPH_LIMIT) return null;
+	// Judged on the whole text: a paragraph cut out of a hidden block shows no fence of its own.
+	const open = splitSecretBlocks(source)
+		.filter((segment) => segment.kind === 'body')
+		.map((segment) =>
+			source.slice(Math.max(segment.start, start), Math.max(start, Math.min(segment.end, end)))
+		)
+		.filter((part) => part.trim())
+		.join('\n');
+	const sentences = sentenceSpans(source).filter(
+		(span) => span.block === 'body' && span.start >= start && span.end <= end
+	);
+	const names = new Map<string, string>();
+	for (const mark of marks) {
+		if (mark.kind !== 'unknown' || mark.start < start || mark.end > end) continue;
+		const name = source.slice(mark.start, mark.end);
+		if (names.has(name)) continue;
+		const sentence = sentences.find((span) => mark.start >= span.start && mark.start < span.end);
+		if (sentence?.text.includes(name)) names.set(name, sentence.text);
+	}
+	return {
+		text,
+		open,
+		names: [...names].map(([name, sentence]) => ({ name, sentence })),
+		entries: namedIn(text, index)
+	};
+}
+
+/** Where `name` stands as written and can take a link, looking from `sentence` on. */
+export function linkableAt(source: string, name: string, sentence: string): number | null {
+	const excluded = excludedRanges(source);
+	const from = Math.max(0, source.indexOf(sentence));
+	for (let at = source.indexOf(name, from); at >= 0; at = source.indexOf(name, at + 1)) {
+		const end = at + name.length;
+		if (WORD_CHAR.test(source[at - 1] ?? '') || WORD_CHAR.test(source[end] ?? '')) continue;
+		if (!touches(excluded, at, end) && !joined(source, at, end)) return at;
+	}
+	return null;
 }
 
 function isProper(word: string): boolean {

@@ -86,6 +86,9 @@ export {
 	readingsWaiting,
 	isReadingDraft,
 	readingDraftSource,
+	readingSubject,
+	type ReadingSubject,
+	draftNamedEntry,
 	readingTarget,
 	readableSentences,
 	type ApplyReadingInput,
@@ -96,6 +99,7 @@ export {
 	type ReadingTarget,
 	pendingReadingDraftNamed
 } from './queries/readings.js';
+export { endedEntries, rejectedNames, type EndedEntry } from './queries/pause.js';
 export {
 	entriesGoingBy,
 	entriesNamedIn,

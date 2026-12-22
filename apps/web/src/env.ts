@@ -18,6 +18,7 @@ export const variables = defineEnvVars({
 	CIMD_DEV_ROUTES: { schema: (input) => input },
 	BYO_KEY_ENCRYPTION_KEY: { schema: (input) => input },
 	COPILOT_DEV_MOCK_MODEL: { schema: (input) => input },
+	LIVE_CHIPS: { schema: (input) => input },
 	PRE_INDEXED_BASE_UNIVERSE_SLUG: { schema: (input) => input },
 	IMPORT_ROOT: { schema: (input) => input },
 	MEDIA_ROOT: { schema: (input) => input },
