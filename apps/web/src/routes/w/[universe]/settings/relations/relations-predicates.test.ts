@@ -9,7 +9,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { and, closeDb, createDb, eq, isNull, type Db } from '@canonry/db';
-import { proposal, relationType, universe, universeMember, user } from '@canonry/db/schema';
+import { proposal, relationType, universe, user } from '@canonry/db/schema';
 import { isActionFailure, isHttpError } from '@sveltejs/kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { decisionCard } from '#lib/server/decision-card.ts';

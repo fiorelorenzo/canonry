@@ -124,7 +124,12 @@ describe('the queue page', () => {
 	it('names the notes of an import that are entries of this world already, and never another world’s (LOR-1678)', async () => {
 		const [other] = await db
 			.insert(universe)
-			.values({ ownerUserId: users.gm, name: 'Other', slug: `other-${randomUUID()}`, kind: 'homebrew' })
+			.values({
+				ownerUserId: users.gm,
+				name: 'Other',
+				slug: `other-${randomUUID()}`,
+				kind: 'homebrew'
+			})
 			.returning();
 		const [theirs] = await db
 			.insert(entity)
