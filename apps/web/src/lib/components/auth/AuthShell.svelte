@@ -1,83 +1,88 @@
 <script lang="ts">
 	/**
-	 * The one layout behind both auth pages (I2 = C for sign-in, B for sign-up,
-	 * docs/design/DECISIONS.md#round-four-decided-2026-08-15, issue #139). Sign-in and sign-up are not two
-	 * designs: this is the title page, and sign-up is the same title page with
-	 * `pane` set, which drops back to the title page below 900px. Full paper,
-	 * the mark large and centred and linking to canonry.io, the form at about
-	 * 21rem under it, everything secondary - the locale switcher included - in
-	 * the footer rule at the bottom of the page rather than the top right.
+	 * The one frame behind the account pages (LOR-1606): the form in its own column with the
+	 * brand above and the language and links below, and on a wide screen the picture of an
+	 * entry and its links beside it. `side="none"` is the single centred column of the pages
+	 * that leave; `mark` is a state's icon over the heading.
 	 *
-	 * No page chrome from the root layout applies here: AppShell is a pass-through
-	 * when signed out (confirmed with Shell, #141), so this component is the whole
-	 * frame for these two routes, skip-link target included.
+	 * No page chrome from the root layout applies here: AppShell is a pass-through when signed
+	 * out, so this is the whole frame, skip-link target included.
 	 */
 	import { resolve } from '$app/paths';
+	import type { Snippet } from 'svelte';
 	import Mark from '#lib/components/brand/Mark.svelte';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
-	import type { Snippet } from 'svelte';
-	import ArgumentPane from './ArgumentPane.svelte';
+	import LinksPicture from './LinksPicture.svelte';
 	import LocaleSwitcher from './LocaleSwitcher.svelte';
 
 	let {
 		locale,
 		title,
 		subtitle,
-		pane = false,
+		side = 'canon',
+		switcher = true,
+		mark,
 		children
-
-		/** #474: the sr-only `<h1>` every AuthShell screen needs (`page-has-heading-one`).
-		 * The wordmark below is a link to canonry.io, not a heading, and I2 (#139) chose
-		 * the title page deliberately with no visible screen title to duplicate - this
-		 * carries the same string each page already puts in `<svelte:head><title>`. */
-		/** True only on sign-up: renders the static argument pane at >=900px (I2 = B). */
 	}: {
 		locale: Locale;
 		title: string;
-		subtitle: string;
-		pane?: boolean;
+		subtitle?: string;
+		side?: 'canon' | 'assistant' | 'none';
+		/** Off where the page has no `?/setLocale` action. */
+		switcher?: boolean;
+		mark?: Snippet;
 		children: Snippet;
 	} = $props();
 
-	const t = $derived(messages(locale).auth.footer);
+	const t = $derived(messages(locale).auth);
 </script>
 
-<div class="flex min-h-dvh flex-col bg-paper">
-	<main
-		id="main"
-		class="flex flex-1 flex-col {pane ? 'min-[900px]:flex-row min-[900px]:items-stretch' : ''}"
-	>
-		<div class="flex flex-1 flex-col items-center justify-center gap-6 px-8 py-16">
-			<h1 class="sr-only">{title}</h1>
-			<a
-				href="https://canonry.io"
-				class="flex flex-col items-center gap-2 text-ink hover:opacity-80"
-			>
-				<Mark size={44} />
-				<span class="font-display text-head text-ink">Canonry</span>
-			</a>
-			<p class="max-w-sm text-center text-body text-ink-2">{subtitle}</p>
-			<div class="w-[21rem] max-w-full">
+<div
+	class={[
+		'grid min-h-dvh bg-paper',
+		side !== 'none' && 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]'
+	]}
+>
+	<div class="flex min-w-0 flex-col gap-7 px-5 py-5 sm:px-10">
+		<a
+			href="https://canonry.io"
+			class="inline-flex items-center gap-2.5 self-start text-ink hover:opacity-80"
+		>
+			<Mark size={22} />
+			<span class="font-display text-head">Canonry</span>
+		</a>
+
+		<main id="main" class="flex flex-1 items-start justify-center pt-2 lg:items-center">
+			<div class="grid w-full max-w-92 gap-4.5">
+				{#if mark}
+					{@render mark()}
+				{/if}
+				<div>
+					<h1 class="font-display text-page-title break-words text-ink">{title}</h1>
+					{#if subtitle}
+						<p class="mt-2 text-body text-ink-2">{subtitle}</p>
+					{/if}
+				</div>
 				{@render children()}
 			</div>
-		</div>
+		</main>
 
-		{#if pane}
-			<div
-				class="hidden flex-1 border-line bg-panel-2 px-10 py-16 min-[900px]:block min-[900px]:border-l"
-			>
-				<ArgumentPane {locale} />
-			</div>
-		{/if}
-	</main>
+		<footer class="flex flex-wrap items-center gap-x-4 gap-y-2.5 text-meta text-ink-2">
+			{#if switcher}
+				<LocaleSwitcher {locale} class="mr-auto" />
+			{/if}
+			<a href="https://canonry.io" class="hover:underline">{t.footer.whatCanonryIs}</a>
+			<a href={resolve('docs')} class="hover:underline">{t.footer.docs}</a>
+			<a href={resolve('privacy')} class="hover:underline">{t.footer.privacy}</a>
+		</footer>
+	</div>
 
-	<footer
-		class="flex flex-wrap items-center gap-4 border-t border-line bg-panel-2 px-6 py-3 text-meta text-ink-2"
-	>
-		<LocaleSwitcher {locale} />
-		<span class="flex-1"></span>
-		<a href="https://canonry.io" class="hover:underline">{t.whatCanonryIs}</a>
-		<a href={resolve('docs')} class="hover:underline">{t.docs}</a>
-		<a href={resolve('privacy')} class="hover:underline">{t.privacy}</a>
-	</footer>
+	{#if side !== 'none'}
+		<aside class="hidden content-center justify-items-center bg-frame px-10 py-10 lg:grid">
+			<LinksPicture
+				{locale}
+				caption={side === 'assistant' ? t.picture.assistantCaption : t.picture.canonCaption}
+			/>
+		</aside>
+	{/if}
 </div>

@@ -29,7 +29,13 @@ import {
 	parseLocaleChoice
 } from '#lib/i18n/index.ts';
 import { auth } from '#lib/server/auth.ts';
-import { refuseCredentialQuery } from '#lib/server/auth-forms.ts';
+import { PASSWORD_MIN } from '#lib/components/auth/password.ts';
+import {
+	authFieldErrors,
+	type FieldErrors,
+	formString,
+	refuseCredentialQuery
+} from '#lib/server/auth-forms.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ url }) => {
@@ -38,32 +44,31 @@ export const load: PageServerLoad = ({ url }) => {
 
 export const actions: Actions = {
 	resetPassword: async ({ request, locals }) => {
-		const t = messages(locals.locale).auth.resetPassword;
+		const t = messages(locals.locale).auth;
 		const formData = await request.formData();
-		const token = formData.get('token');
-		const newPassword = formData.get('newPassword');
-		const confirmPassword = formData.get('confirmPassword');
-		if (typeof token !== 'string' || token.length === 0) {
-			return fail(400, { error: t.invalidToken });
+		const token = formString(formData, 'token');
+		const newPassword = formString(formData, 'newPassword');
+		const confirmPassword = formString(formData, 'confirmPassword');
+		if (!token) return fail(400, { expired: true });
+
+		const errors: FieldErrors = {};
+		if (!newPassword) errors.password = t.fields.passwordRequired;
+		else if (newPassword.length < PASSWORD_MIN) {
+			errors.password = t.fields.passwordTooShort(PASSWORD_MIN);
 		}
-		if (
-			typeof newPassword !== 'string' ||
-			newPassword.length === 0 ||
-			typeof confirmPassword !== 'string'
-		) {
-			return fail(400, { error: t.passwordRequired });
+		if (!confirmPassword) errors.confirmPassword = t.resetPassword.confirmRequired;
+		else if (confirmPassword !== newPassword) {
+			errors.confirmPassword = t.resetPassword.passwordMismatch;
 		}
-		if (newPassword !== confirmPassword) {
-			return fail(400, { error: t.passwordMismatch });
-		}
+		if (Object.keys(errors).length > 0) return fail(400, { errors });
 
 		try {
 			await auth().api.resetPassword({ body: { newPassword, token } });
 		} catch (err) {
-			if (err instanceof APIError) {
-				return fail(400, { error: err.message ?? t.invalidToken });
-			}
-			throw err;
+			if (!(err instanceof APIError)) throw err;
+			if (err.body?.code === 'INVALID_TOKEN') return fail(400, { expired: true });
+			const refused = authFieldErrors(err.body?.code, t);
+			return fail(400, refused ? { errors: refused } : { error: t.resetPassword.failed });
 		}
 		return { success: true };
 	},

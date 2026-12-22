@@ -27,7 +27,10 @@ import {
 	parseLocaleChoice
 } from '#lib/i18n/index.ts';
 import { auth, buildSocialProviders } from '#lib/server/auth.ts';
+import { PASSWORD_MIN } from '#lib/components/auth/password.ts';
 import {
+	authFieldErrors,
+	type FieldErrors,
 	formString,
 	forwardAuthCookies,
 	oauthContinuation,
@@ -49,9 +52,15 @@ export const actions: Actions = {
 		const name = formString(formData, 'name').trim();
 		const email = formString(formData, 'email').trim();
 		const password = formString(formData, 'password');
-		if (name.length === 0 || email.length === 0 || password.length === 0) {
-			return fail(400, { error: t.fieldsRequired, name, email });
+		const fields = messages(locals.locale).auth.fields;
+		const errors: FieldErrors = {};
+		if (!name) errors.name = fields.nameRequired;
+		if (!email) errors.email = fields.emailRequired;
+		if (!password) errors.password = fields.passwordRequired;
+		else if (password.length < PASSWORD_MIN) {
+			errors.password = fields.passwordTooShort(PASSWORD_MIN);
 		}
+		if (Object.keys(errors).length > 0) return fail(400, { errors, name, email });
 
 		// LOR-1246: set when this visit began as an MCP client's authorization request.
 		const oauthQuery = formString(formData, 'oauth_query');
@@ -69,14 +78,15 @@ export const actions: Actions = {
 			forwardAuthCookies(headers, cookies);
 			next = oauthContinuation(response) ?? next;
 		} catch (err) {
-			// Better Auth's own message is request-time text from a library, not interface copy
-			// this app authors, so it is shown as-is when there is one - the same call
-			// `/settings/account`'s `requestDeletion` already makes. Never the submitted
-			// values: what goes back to the page below is the name and the email, never the
-			// password, because a re-render that carries it is one `value=` away from putting
-			// it back on the wire.
+			// What goes back to the page is the name and the email, never the password, because a
+			// re-render that carries it is one `value=` away from putting it back on the wire.
 			if (err instanceof APIError) {
-				return fail(400, { error: err.message ?? t.signUpFailed, name, email });
+				const refused = authFieldErrors(err.body?.code, messages(locals.locale).auth);
+				return fail(400, {
+					...(refused ? { errors: refused } : { error: t.signUpFailed }),
+					name,
+					email
+				});
 			}
 			throw err;
 		}

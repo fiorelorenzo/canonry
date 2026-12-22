@@ -1,35 +1,27 @@
 <script lang="ts">
 	/**
-	 * `/auth/reset-password` (#151): where the mail's link lands, `?token=<token>`
-	 * appended by Better Auth's own `/api/auth/reset-password/:token` redirect (see
-	 * `#lib/server/mail/reset-password.ts`'s doc comment for the request-password-reset
-	 * side of this flow). `?error=INVALID_TOKEN` is the same redirect's answer for an
-	 * expired or already-used token - treated the same as no token at all, since there is
-	 * nothing this screen can do with either.
+	 * `/auth/reset-password` (#151): where the mail's link lands, `?token=` appended by Better
+	 * Auth's own redirect; `?error=INVALID_TOKEN` is that redirect's answer for a link that is
+	 * expired or used.
 	 *
-	 * #262: the reset runs through `?/resetPassword` in `+page.server.ts`, not through a
-	 * client `authClient.resetPassword` call. This was `<form onsubmit={submit}>` with no
-	 * `method`, so a submit before hydration was a GET carrying `newPassword` and
-	 * `confirmPassword` in the query string, on the one screen whose entire job is choosing
-	 * a password. `method="post"` closes that with no JavaScript involved. Better Auth's
-	 * real API error still reaches the reader: it arrives in the action as an `APIError` and
-	 * comes back as `form.error`.
-	 *
-	 * The token travels twice, and both are load-bearing. It is a hidden field, so the action
-	 * never depends on the query string surviving the POST, and it is also carried on the
-	 * action URL (`?/resetPassword&token=...`, the same shape `/onboarding/import`'s actions
-	 * already use), so a rejected POST re-renders *this* form with its error rather than the
-	 * "expired link" branch. Without the second one the no-JavaScript path lands on a URL with
-	 * no token, `linkInvalid` turns true, and a plain password mismatch reads as a dead link.
+	 * #262: the reset runs through `?/resetPassword`, so a submit before hydration is a POST.
+	 * The token travels twice and both are load-bearing: a hidden field, so the action does not
+	 * depend on the query surviving the POST, and on the action URL, so a refused POST without
+	 * JavaScript re-renders this form rather than the expired-link state.
 	 */
+	import CheckIcon from '@lucide/svelte/icons/check';
+	import UnlinkIcon from '@lucide/svelte/icons/link-2-off';
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
+	import AuthField from '#lib/components/auth/AuthField.svelte';
 	import AuthShell from '#lib/components/auth/AuthShell.svelte';
+	import { focusFirstInvalid } from '#lib/components/auth/first-invalid.ts';
+	import { PASSWORD_MIN } from '#lib/components/auth/password.ts';
+	import PasswordRule from '#lib/components/auth/PasswordRule.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
-	import { Label } from '#lib/components/ui/label/index.ts';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
+	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import { messages } from '#lib/i18n/index.ts';
 	import type { ActionData, PageData } from './$types';
 
@@ -37,8 +29,19 @@
 
 	const t = $derived(messages(data.locale).auth.resetPassword);
 	const token = $derived(page.url.searchParams.get('token'));
-	const linkInvalid = $derived(!token || page.url.searchParams.get('error') === 'INVALID_TOKEN');
+	const view = $derived(
+		form && 'success' in form
+			? 'done'
+			: (form && 'expired' in form) ||
+				  !token ||
+				  page.url.searchParams.get('error') === 'INVALID_TOKEN'
+				? 'expired'
+				: 'form'
+	);
+	const errors = $derived(form && 'errors' in form ? form.errors : undefined);
+	const failure = $derived(form && 'error' in form ? form.error : undefined);
 
+	let password = $state('');
 	let submitting = $state(false);
 </script>
 
@@ -46,63 +49,85 @@
 	<title>{t.title}: Canonry</title>
 </svelte:head>
 
-<AuthShell locale={data.locale} title={t.title} subtitle={t.subtitle}>
-	{#if form?.success}
-		<p class="text-body text-ink-2">{t.success}</p>
-		<p class="mt-4 text-center text-body text-ink-2">
+{#snippet stateMark()}
+	<span
+		class={[
+			'grid size-13 place-items-center rounded-full',
+			view === 'done' ? 'bg-ok-bg text-ok' : 'bg-danger-bg text-danger'
+		]}
+	>
+		{#if view === 'done'}
+			<CheckIcon aria-hidden="true" class="size-7" />
+		{:else}
+			<UnlinkIcon aria-hidden="true" class="size-7" />
+		{/if}
+	</span>
+{/snippet}
+
+<AuthShell
+	locale={data.locale}
+	title={view === 'done' ? t.doneTitle : view === 'expired' ? t.expiredTitle : t.title}
+	subtitle={view === 'done' ? t.success : view === 'expired' ? t.invalidToken : t.subtitle}
+	mark={view === 'form' ? undefined : stateMark}
+>
+	{#if view === 'done'}
+		<Button class="h-11 w-full" href={resolve('auth/sign-in')}>{t.signInLink}</Button>
+	{:else if view === 'expired'}
+		<Button class="h-11 w-full" href={resolve('auth/forgot-password')}>
+			{t.requestNewLink}
+		</Button>
+		<p class="text-center text-body text-ink-2">
 			<InlineLink href={resolve('auth/sign-in')}>{t.signInLink}</InlineLink>
-		</p>
-	{:else if linkInvalid}
-		<p class="text-body text-danger">{t.invalidToken}</p>
-		<p class="mt-4 text-center text-body text-ink-2">
-			<InlineLink href={resolve('auth/forgot-password')}>{t.requestNewLink}</InlineLink>
 		</p>
 	{:else}
 		<form
 			method="post"
 			action="?/resetPassword&token={token}"
-			class="flex flex-col gap-4"
-			use:enhance={() => {
+			class="grid gap-3.5"
+			novalidate
+			use:enhance={({ formElement }) => {
 				submitting = true;
-				// `reset: false`: a mismatch or a too-short password should not empty both fields.
-				// Neither password is among the values the action sends back.
+				// `reset: false`: a mismatch should not empty both fields. Neither password is
+				// among the values the action sends back.
 				return async ({ update }) => {
 					await update({ reset: false });
 					submitting = false;
+					await focusFirstInvalid(formElement);
 				};
 			}}
 		>
 			<input type="hidden" name="token" value={token} />
-			<div class="flex flex-col gap-1.5">
-				<Label for="new-password">{t.newPasswordLabel}</Label>
-				<Input
-					id="new-password"
-					type="password"
-					name="newPassword"
-					autocomplete="new-password"
-					required
-					minlength={8}
-				/>
-			</div>
-			<div class="flex flex-col gap-1.5">
-				<Label for="confirm-password">{t.confirmPasswordLabel}</Label>
-				<Input
-					id="confirm-password"
-					type="password"
-					name="confirmPassword"
-					autocomplete="new-password"
-					required
-					minlength={8}
-				/>
-			</div>
-
-			<Button type="submit" busy={submitting} busyLabel={t.submitting} class="mt-2 w-full">
+			{#if failure}
+				<Notice tone="danger" role="alert">{failure}</Notice>
+			{/if}
+			<AuthField
+				id="new-password"
+				name="newPassword"
+				type="password"
+				autocomplete="new-password"
+				required
+				minlength={PASSWORD_MIN}
+				label={t.newPasswordLabel}
+				bind:value={password}
+				error={errors?.password}
+			>
+				{#snippet hint()}
+					<PasswordRule locale={data.locale} value={password} />
+				{/snippet}
+			</AuthField>
+			<AuthField
+				id="confirm-password"
+				name="confirmPassword"
+				type="password"
+				autocomplete="new-password"
+				required
+				minlength={PASSWORD_MIN}
+				label={t.confirmPasswordLabel}
+				error={errors?.confirmPassword}
+			/>
+			<Button type="submit" busy={submitting} busyLabel={t.submitting} class="h-11 w-full">
 				{t.submit}
 			</Button>
-
-			{#if form?.error}
-				<p role="alert" class="text-body text-danger">{form.error}</p>
-			{/if}
 		</form>
 	{/if}
 </AuthShell>

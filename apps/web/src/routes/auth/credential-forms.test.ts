@@ -34,10 +34,14 @@ import { isActionFailure, isRedirect, type Cookies } from '@sveltejs/kit';
 import { env } from '#lib/server/runtime-env.ts';
 import { auth } from '#lib/server/auth.ts';
 import { CREDENTIAL_QUERY_PARAMS } from '#lib/server/auth-forms.ts';
+import { messages } from '#lib/i18n/index.ts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { actions as signInActions, load as signInLoad } from './sign-in/+page.server.js';
 import { actions as signUpActions } from './sign-up/+page.server.js';
-import { load as resetPasswordLoad } from './reset-password/+page.server.js';
+import {
+	actions as resetPasswordActions,
+	load as resetPasswordLoad
+} from './reset-password/+page.server.js';
 
 const SRC = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -227,6 +231,55 @@ describe('the no-JavaScript POST really signs somebody up (issue #262)', () => {
 
 		const session = await auth().api.getSession({ headers: sentBack(written) });
 		expect(session?.user.email).toBe(email);
+	});
+
+	it('says what is wrong beside its field, in the interface language', async () => {
+		const answer = async (action: (event: never) => unknown, event: ActionEvent) =>
+			((await action(event as never)) as { data: Record<string, unknown> }).data;
+		const t = messages('it').auth;
+		const italian = (path: string, fields: Record<string, string>) => {
+			const { event } = postEvent(path, fields);
+			event.locals.locale = 'it';
+			return event;
+		};
+
+		const taken = await answer(
+			signUpActions.signUp,
+			italian('/auth/sign-up?/signUp', { name: 'Lorenzo', email, password })
+		);
+		expect(taken.errors).toEqual({ email: t.signUp.emailTaken });
+
+		const short = await answer(
+			signUpActions.signUp,
+			italian('/auth/sign-up?/signUp', { name: 'L', email: 'new@canonry.invalid', password: 'abc' })
+		);
+		expect(short.errors).toEqual({ password: t.fields.passwordTooShort(8) });
+
+		const wrong = await answer(
+			signInActions.signIn,
+			italian('/auth/sign-in?/signIn', { email, password: 'not-the-password' })
+		);
+		expect(wrong.error).toBe(t.signIn.signInFailed);
+
+		const mismatch = await answer(
+			resetPasswordActions.resetPassword,
+			italian('/auth/reset-password?/resetPassword', {
+				token: 'abc',
+				newPassword: 'long enough',
+				confirmPassword: 'long enouhg'
+			})
+		);
+		expect(mismatch.errors).toEqual({ confirmPassword: t.resetPassword.passwordMismatch });
+
+		const stale = await answer(
+			resetPasswordActions.resetPassword,
+			italian('/auth/reset-password?/resetPassword', {
+				token: 'not-a-token',
+				newPassword: 'long enough',
+				confirmPassword: 'long enough'
+			})
+		);
+		expect(stale).toEqual({ expired: true });
 	});
 
 	it('a rejected sign-in sets no cookie and never sends the password back', async () => {

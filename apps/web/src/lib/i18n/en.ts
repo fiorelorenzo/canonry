@@ -404,44 +404,55 @@ export const en: Messages = {
 	},
 
 	auth: {
+		fields: {
+			emailRequired: 'Enter your email address.',
+			emailInvalid: 'Enter a complete email address.',
+			passwordRequired: 'Enter your password.',
+			nameRequired: 'Enter your name.',
+			passwordRule: (min) => `At least ${min} characters.`,
+			passwordMissing: (count) => (count === 1 ? '1 to go.' : `${count} to go.`),
+			passwordMet: (min) => `At least ${min} characters: done`,
+			passwordTooShort: (min) => `The password needs at least ${min} characters.`,
+			passwordTooLong: (max) => `The password can be at most ${max} characters.`
+		},
 		signIn: {
 			title: 'Sign in',
-			subtitle: "Your universes, your account, nobody else's.",
+			subtitle: "Your worlds, your account, nobody else's.",
 			emailLabel: 'Email',
 			passwordLabel: 'Password',
-			credentialsRequired: 'Enter your email and password.',
 			signInFailed: 'Could not sign in. Check the email and the password.',
 			submit: 'Sign in',
 			submitting: 'Signing in…',
 			noAccount: 'No account yet?',
-			signUpLink: 'Sign up',
+			signUpLink: 'Create your account',
 			orDivider: 'or',
 			continueWith: (provider) => `Continue with ${provider}`,
+			providerFailed: (provider) => `Could not continue with ${provider}. Try again.`,
 			forgotPasswordLink: 'Forgotten password?'
 		},
 		signUp: {
-			title: 'Sign up',
-			subtitle: 'One account, your own universes.',
+			title: 'Create your account',
+			subtitle: 'One account, your own worlds.',
 			nameLabel: 'Name',
 			emailLabel: 'Email',
 			passwordLabel: 'Password',
-			fieldsRequired: 'Enter a name, an email and a password.',
-			signUpFailed: 'Could not create an account.',
-			submit: 'Sign up',
+			emailTaken: 'There is already an account with this email.',
+			signUpFailed: 'Could not create an account. Try again.',
+			submit: 'Create your account',
 			submitting: 'Creating account…',
 			haveAccount: 'Already have an account?',
-			signInLink: 'Sign in',
-			orDivider: 'or',
-			continueWith: (provider) => `Continue with ${provider}`
+			signInLink: 'Sign in'
 		},
 		forgotPassword: {
 			title: 'Reset your password',
 			subtitle: "We'll send a link to the address on your account.",
 			emailLabel: 'Email',
-			emailRequired: 'Enter the email address on your account.',
 			submit: 'Send reset link',
 			submitting: 'Sending…',
+			sentTitle: 'Check your mail',
 			success: 'If that address has an account, a reset link is on its way. It expires in an hour.',
+			notArriving: 'Not arriving? Look in your spam folder, then',
+			askAgain: 'ask for another one',
 			sendFailed: 'The reset link could not be sent. Try again in a moment.',
 			backToSignIn: 'Back to sign in'
 		},
@@ -450,19 +461,26 @@ export const en: Messages = {
 			subtitle: 'Choose a new password for your account.',
 			newPasswordLabel: 'New password',
 			confirmPasswordLabel: 'Confirm password',
-			passwordRequired: 'Enter a new password and confirm it.',
+			confirmRequired: 'Type the new password again.',
 			submit: 'Set new password',
 			submitting: 'Setting password…',
 			passwordMismatch: "Passwords don't match.",
-			invalidToken: 'This link has expired or was already used.',
+			failed: 'The password could not be set. Try again.',
+			expiredTitle: 'The link has expired',
+			invalidToken: 'This link has expired or was already used. Your password has not changed.',
 			requestNewLink: 'Request a new link',
-			success: 'Password updated. Sign in with your new password.',
+			doneTitle: 'Password updated',
+			success: 'Sign in with your new password.',
 			signInLink: 'Sign in'
+		},
+		signOut: {
+			title: 'Signing out',
+			heading: 'Signing out…',
+			body: 'In a moment you are back at the start.'
 		},
 		accountDeleted: {
 			title: 'Account deleted',
-			subtitle: 'Gone, universes included.',
-			body: 'The account and everything it owned are gone. Signing in with those credentials will not work any more.',
+			body: 'The account and everything it owned are gone, worlds included. Signing in with those credentials will not work any more.',
 			homeLink: 'Back to Canonry'
 		},
 		consent: {
@@ -474,20 +492,35 @@ export const en: Messages = {
 			redirectNote: (target) => `When you choose, your browser goes back to ${target}.`,
 			scopesLegend: 'What it may do',
 			scopes: {
-				'canon:read': 'Read the entries, relations and canon of the universes you pick.',
-				'canon:propose':
-					'Suggest changes and new entries as proposals. Nothing is written until you accept it in Canonry.',
-				'session:submit': 'Send a session transcript to be turned into proposals.'
+				'canon:read': {
+					title: 'Read the canon',
+					detail: 'The entries and relations of the worlds you pick.'
+				},
+				'canon:propose': {
+					title: 'Suggest changes and new entries',
+					detail: 'They stay proposals until you accept them.'
+				},
+				'session:submit': {
+					title: 'Send session transcripts',
+					detail: 'They are turned into proposals, which wait for you.'
+				}
 			},
-			universesLegend: 'Which universes',
+			universesLegend: 'Which worlds',
 			universesHint: 'Nothing is shared until you tick at least one.',
 			noUniverses:
-				'You do not own a universe an assistant could be connected to yet. Only the owner of a universe can connect one.',
+				'You do not own a world an assistant could be connected to yet. Only the owner of a world can connect one.',
+			cannotHeading: 'What it cannot do',
+			cannot: [
+				'Write in your canon: what it suggests waits for you to accept it.',
+				'Reach a world you have not ticked.'
+			],
 			disclosure:
 				'What the assistant reads goes to its provider, under the terms you have with that provider and not under Canonry’s.',
 			privacyLink: 'Privacy',
 			allow: 'Allow',
 			deny: 'Deny',
+			expiredTitle: 'Request expired',
+			nothingTitle: 'Nothing to approve',
 			problems: {
 				expired:
 					'This request has expired or was changed on the way. Go back to your assistant and connect again.',
@@ -496,33 +529,29 @@ export const en: Messages = {
 				noScopes: 'This request asks for no permission, so there is nothing here to approve.'
 			},
 			errors: {
-				noUniverse: 'Tick at least one universe.',
+				noUniverse: 'Tick at least one world.',
 				noScope: 'Tick at least one thing it may do.',
 				scopeNotAsked:
 					'That permission was not part of the request. Go back to your assistant and connect again.',
-				notYours: 'You can only connect an assistant to a universe you own.'
+				notYours: 'You can only connect an assistant to a world you own.'
 			}
 		},
 		languageSwitcher: {
-			label: 'Language'
+			label: 'Interface language'
 		},
 		footer: {
 			whatCanonryIs: 'What Canonry is',
 			docs: 'Docs',
 			privacy: 'Privacy'
 		},
-		argument: {
-			intro:
-				'Change one entry and Canonry says which others that touches, drafts each update, and waits.',
-			aldricSentence:
-				'Dismissed from the watch in the thaw after the Sable Winter, he now answers to the Ashen Ledger.',
-			watchLeadPrefix: 'The Watch is led by',
-			watchBefore: 'Captain Aldric Vane',
-			watchAfter: 'an acting captain, unnamed since the thaw',
-			waitingBadge: 'waiting for you',
-			evidence: 'Evidence: Aldric Vane, paragraph 1.',
-			disclaimer:
-				'Nothing above was applied. Every line a model writes waits for you to accept it, one entry at a time.'
+		picture: {
+			label: 'One entry and the entries linked to it, one link only proposed.',
+			canonCaption:
+				'Change one entry: Canonry shows you which others it touches and waits for you to decide.',
+			assistantCaption:
+				'A connected assistant reads the worlds you choose and may suggest. It does not write in your canon: its proposals wait for you.',
+			inCanon: 'In canon',
+			proposed: 'Proposed'
 		}
 	},
 

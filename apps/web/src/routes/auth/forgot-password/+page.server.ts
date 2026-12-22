@@ -16,7 +16,9 @@
  * `/api/auth` side.
  */
 import { fail, redirect } from '@sveltejs/kit';
+import { APIError } from 'better-auth/api';
 import { auth } from '#lib/server/auth.ts';
+import { formString } from '#lib/server/auth-forms.ts';
 import { resetSendOutcome } from '#lib/server/mail/reset-password.ts';
 import { isMailTransportConfigured } from '#lib/server/mail/transport.ts';
 import { env } from '#lib/server/runtime-env.ts';
@@ -34,25 +36,29 @@ export const load: PageServerLoad = ({ locals }) => {
 
 export const actions: Actions = {
 	requestReset: async ({ request, locals }) => {
-		const t = messages(locals.locale).auth.forgotPassword;
-		const formData = await request.formData();
-		const email = formData.get('email');
-		if (typeof email !== 'string' || email.trim().length === 0) {
-			return fail(400, { error: t.emailRequired });
+		const t = messages(locals.locale).auth;
+		const email = formString(await request.formData(), 'email').trim();
+		if (!email) {
+			return fail(400, { errors: { email: t.fields.emailRequired }, email });
 		}
 
 		if (!isMailTransportConfigured(env)) {
-			return fail(503, { error: t.sendFailed });
+			return fail(503, { error: t.forgotPassword.sendFailed, email });
 		}
 
 		const outcome = { failed: false };
-		await resetSendOutcome.run(outcome, () =>
-			auth().api.requestPasswordReset({
-				body: { email: email.trim(), redirectTo: '/auth/reset-password' }
-			})
-		);
+		try {
+			await resetSendOutcome.run(outcome, () =>
+				auth().api.requestPasswordReset({
+					body: { email, redirectTo: '/auth/reset-password' }
+				})
+			);
+		} catch (err) {
+			if (!(err instanceof APIError)) throw err;
+			return fail(400, { errors: { email: t.fields.emailInvalid }, email });
+		}
 		if (outcome.failed) {
-			return fail(503, { error: t.sendFailed });
+			return fail(503, { error: t.forgotPassword.sendFailed, email });
 		}
 		return { success: true };
 	},

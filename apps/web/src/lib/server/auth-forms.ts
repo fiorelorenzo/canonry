@@ -17,6 +17,8 @@
  * hand the password to the `Referer` of everything the page then loads, so the load
  * redirects to the same page with those parameters dropped, before anything renders.
  */
+import { PASSWORD_MAX, PASSWORD_MIN } from '#lib/components/auth/password.ts';
+import type { Messages } from '#lib/i18n/messages.ts';
 import { redirect, type Cookies } from '@sveltejs/kit';
 import { parseSetCookieHeader, toCookieOptions } from 'better-auth/cookies';
 import { signedQueryOf } from './mcp/consent.js';
@@ -87,4 +89,28 @@ export function oauthContinuation(result: unknown): string | null {
 	if (typeof result !== 'object' || result === null) return null;
 	const { redirect: continues, url } = result as { redirect?: unknown; url?: unknown };
 	return continues === true && typeof url === 'string' && url.length > 0 ? url : null;
+}
+
+export type AuthField = 'name' | 'email' | 'password' | 'confirmPassword';
+export type FieldErrors = Partial<Record<AuthField, string>>;
+
+/**
+ * What a refusal from Better Auth says to the person, in their language: a message beside the
+ * field it is about, or nothing when the code is not one a field can carry, and the page's own
+ * general message applies. The library's English text is never shown.
+ */
+export function authFieldErrors(code: string | undefined, t: Messages['auth']): FieldErrors | null {
+	switch (code) {
+		case 'INVALID_EMAIL':
+			return { email: t.fields.emailInvalid };
+		case 'USER_ALREADY_EXISTS':
+		case 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL':
+			return { email: t.signUp.emailTaken };
+		case 'PASSWORD_TOO_SHORT':
+			return { password: t.fields.passwordTooShort(PASSWORD_MIN) };
+		case 'PASSWORD_TOO_LONG':
+			return { password: t.fields.passwordTooLong(PASSWORD_MAX) };
+		default:
+			return null;
+	}
 }

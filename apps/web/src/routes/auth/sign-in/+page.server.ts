@@ -26,6 +26,8 @@ import {
 } from '#lib/i18n/index.ts';
 import { auth, buildSocialProviders } from '#lib/server/auth.ts';
 import {
+	authFieldErrors,
+	type FieldErrors,
 	formString,
 	forwardAuthCookies,
 	oauthContinuation,
@@ -46,9 +48,12 @@ export const actions: Actions = {
 		const formData = await request.formData();
 		const email = formString(formData, 'email').trim();
 		const password = formString(formData, 'password');
-		if (email.length === 0 || password.length === 0) {
-			return fail(400, { error: t.credentialsRequired, email });
-		}
+		const fields = messages(locals.locale).auth.fields;
+		const errors: FieldErrors = {
+			...(email ? {} : { email: fields.emailRequired }),
+			...(password ? {} : { password: fields.passwordRequired })
+		};
+		if (!email || !password) return fail(400, { errors, email });
 
 		// LOR-1246: set when this visit began as an MCP client's authorization request.
 		const oauthQuery = formString(formData, 'oauth_query');
@@ -70,7 +75,8 @@ export const actions: Actions = {
 			// The email goes back so the field is not empty on a retry. The password never
 			// does: it is the one value that must not be in a rendered page either.
 			if (err instanceof APIError) {
-				return fail(400, { error: err.message ?? t.signInFailed, email });
+				const refused = authFieldErrors(err.body?.code, messages(locals.locale).auth);
+				return fail(400, refused ? { errors: refused, email } : { error: t.signInFailed, email });
 			}
 			throw err;
 		}

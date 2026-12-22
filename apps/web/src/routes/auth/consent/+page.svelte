@@ -1,22 +1,23 @@
 <script lang="ts">
 	/**
-	 * The consent page (LOR-1246): the smallest page that lets a GM decide what an MCP client
-	 * reaches. It sits in the same `AuthShell` as sign-in, so it is the same title page with
-	 * one more form, not a second visual language (I2, #139). The design choices it makes
-	 * are recorded in `docs/design/DECISIONS.md` as builder's calls, not yet confirmed.
+	 * The consent page (LOR-1246, rebuilt by LOR-1606): which assistant asks, what it may do,
+	 * which worlds it reaches and what it cannot do, in plain words.
 	 *
-	 * Everything the client says about itself is shown as a claim and never as a fact: the
-	 * name is what it calls itself, and the host of its metadata document is the one part of
-	 * its identity it could not choose freely. No logo is fetched or shown, so nothing here
-	 * lets the client learn that the page was opened.
+	 * Everything the client says about itself is shown as a claim and never as a fact: the name
+	 * is what it calls itself, and the host of its metadata document is the one part of its
+	 * identity it could not choose freely. No logo is fetched or shown, so nothing here lets the
+	 * client learn that the page was opened.
 	 *
-	 * Universes start unticked and need at least one: the GM hands a world over, the page does
-	 * not assume it. The scopes start ticked, because they are what the client asked for and the
-	 * GM narrows them.
+	 * Worlds start unticked and need at least one: the GM hands a world over, the page does not
+	 * assume it. The scopes start ticked, because they are what the client asked for and the GM
+	 * narrows them.
 	 *
 	 * No `use:enhance`: the answer is a redirect to the client's own address, and a full
 	 * navigation is what every kind of callback address works with. See `+page.server.ts`.
 	 */
+	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
+	import ClockAlertIcon from '@lucide/svelte/icons/clock-alert';
+	import XIcon from '@lucide/svelte/icons/x';
 	import { resolve } from '$app/paths';
 	import AuthShell from '#lib/components/auth/AuthShell.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -28,9 +29,11 @@
 
 	const t = $derived(messages(data.locale).auth.consent);
 	const view = $derived(data.view);
+	const stale = $derived(!view || !data.oauthQuery);
+	const problem = $derived(data.problem ?? 'expired');
 
-	// A refused submit sends the ticks back; a first visit starts every scope ticked and
-	// every universe unticked.
+	// A refused submit sends the ticks back; a first visit starts every scope ticked and every
+	// world unticked.
 	const universeTicked = (id: string) => form?.universe?.includes(id) ?? false;
 	const scopeTicked = (scope: string) => (form?.scope ? form.scope.includes(scope) : true);
 </script>
@@ -39,73 +42,116 @@
 	<title>{t.title}: Canonry</title>
 </svelte:head>
 
-<AuthShell locale={data.locale} title={t.title} subtitle={t.subtitle}>
+{#snippet staleMark()}
+	<span class="grid size-13 place-items-center rounded-full bg-warn-bg text-warn">
+		<ClockAlertIcon aria-hidden="true" class="size-7" />
+	</span>
+{/snippet}
+
+{#snippet fieldError(message: string)}
+	<p role="alert" class="mt-2 flex items-start gap-1.5 text-meta text-danger">
+		<CircleAlertIcon aria-hidden="true" class="mt-0.5 size-3.5 flex-none" />
+		<span>{message}</span>
+	</p>
+{/snippet}
+
+<AuthShell
+	locale={data.locale}
+	title={stale ? (problem === 'expired' ? t.expiredTitle : t.nothingTitle) : t.title}
+	subtitle={stale ? undefined : t.subtitle}
+	mark={stale ? staleMark : undefined}
+	side="assistant"
+>
 	{#if !view || !data.oauthQuery}
-		<p role="alert" class="text-body text-ink-2">
-			{data.problem ? t.problems[data.problem] : t.problems.expired}
-		</p>
+		<p role="alert" class="text-body text-ink-2">{t.problems[problem]}</p>
 	{:else}
-		<form method="post" action="?/decide" class="flex flex-col gap-5">
+		<div class="grid gap-1 rounded-lg border border-line bg-panel px-4 py-3.5">
+			<p class="text-body font-semibold break-words text-ink">
+				{t.asks(view.client.name ?? view.client.host)}
+			</p>
+			<p class="text-meta break-words text-ink-2">{t.claim(view.client.host)}</p>
+		</div>
+
+		<form method="post" action="?/decide" class="grid gap-4">
 			<input type="hidden" name="oauth_query" value={data.oauthQuery} />
 
-			<div class="flex flex-col gap-1">
-				<p class="font-serif text-title text-ink">{t.asks(view.client.name ?? view.client.host)}</p>
-				<p class="text-meta text-ink-2">{t.claim(view.client.host)}</p>
-			</div>
-
-			<fieldset class="flex flex-col gap-2">
-				<legend class="mb-1 text-body font-medium text-ink">{t.scopesLegend}</legend>
+			<fieldset>
+				<legend class="mb-1 text-body font-semibold text-ink">{t.scopesLegend}</legend>
 				{#each view.request.scopes as scope (scope)}
-					<label class="flex items-start gap-2 text-body text-ink-2">
+					<label class="flex cursor-pointer items-start gap-3 border-b border-line py-2.5">
 						<input
 							type="checkbox"
 							name="scope"
 							value={scope}
 							checked={scopeTicked(scope)}
-							class="mt-1 size-4 shrink-0"
+							class="mt-0.5 size-4 shrink-0"
 						/>
-						<span>{t.scopes[scope]}</span>
+						<span class="text-body text-ink">
+							{t.scopes[scope].title}
+							<span class="block text-meta text-ink-2">{t.scopes[scope].detail}</span>
+						</span>
 					</label>
 				{/each}
+				{#if form?.field === 'scope'}
+					{@render fieldError(form.error)}
+				{/if}
 			</fieldset>
 
-			<fieldset class="flex flex-col gap-2">
-				<legend class="mb-1 text-body font-medium text-ink">{t.universesLegend}</legend>
+			<fieldset>
+				<legend class="mb-1 text-body font-semibold text-ink">{t.universesLegend}</legend>
 				{#each view.universes as universe (universe.id)}
-					<label class="flex items-start gap-2 text-body text-ink-2">
+					<label class="flex cursor-pointer items-start gap-3 border-b border-line py-2.5">
 						<input
 							type="checkbox"
 							name="universe"
 							value={universe.id}
 							checked={universeTicked(universe.id)}
-							class="mt-1 size-4 shrink-0"
+							aria-invalid={form?.field === 'universe' ? true : undefined}
+							class="mt-0.5 size-4 shrink-0"
 						/>
-						<span>{universe.name}</span>
+						<span class="min-w-0 text-body break-words text-ink">{universe.name}</span>
 					</label>
 				{:else}
 					<p class="text-body text-ink-2">{t.noUniverses}</p>
 				{/each}
-				{#if view.universes.length > 0}
-					<p class="text-meta text-ink-2">{t.universesHint}</p>
+				{#if form?.field === 'universe'}
+					{@render fieldError(form.error)}
+				{:else if view.universes.length > 0}
+					<p class="mt-2 text-meta text-muted">{t.universesHint}</p>
 				{/if}
 			</fieldset>
+
+			<div>
+				<h2 class="mb-1 text-body font-semibold text-ink">{t.cannotHeading}</h2>
+				<ul class="grid gap-1">
+					{#each t.cannot as line (line)}
+						<li class="flex items-start gap-2 text-meta text-ink-2">
+							<XIcon aria-hidden="true" class="mt-0.5 size-3.5 flex-none" />
+							<span>{line}</span>
+						</li>
+					{/each}
+				</ul>
+			</div>
 
 			<p class="text-meta text-ink-2">
 				{t.disclosure}
 				<InlineLink href={resolve('privacy')}>{t.privacyLink}</InlineLink>
 			</p>
 
-			{#if form?.error}
-				<p role="alert" class="text-body text-danger">{form.error}</p>
+			{#if form?.error && !form.field}
+				{@render fieldError(form.error)}
 			{/if}
 
-			<div class="flex flex-col gap-2">
-				<Button type="submit" name="decision" value="allow" class="w-full">{t.allow}</Button>
-				<Button type="submit" name="decision" value="deny" variant="secondary" class="w-full">
+			<!-- Allow is first in the markup, so Enter presses it, and drawn on the right. -->
+			<div class="flex flex-row-reverse gap-2.5">
+				<Button type="submit" name="decision" value="allow" class="h-11 flex-1">
+					{t.allow}
+				</Button>
+				<Button type="submit" name="decision" value="deny" variant="secondary" class="h-11 flex-1">
 					{t.deny}
 				</Button>
 			</div>
-			<p class="text-center text-meta text-ink-2">{t.redirectNote(view.redirectTarget)}</p>
+			<p class="text-center text-meta text-muted">{t.redirectNote(view.redirectTarget)}</p>
 		</form>
 	{/if}
 </AuthShell>

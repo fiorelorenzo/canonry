@@ -561,17 +561,23 @@ export interface Messages {
 	};
 
 	auth: {
+		/** What an account form says under a field. */
+		fields: {
+			emailRequired: string;
+			emailInvalid: string;
+			passwordRequired: string;
+			nameRequired: string;
+			passwordRule: (min: number) => string;
+			passwordMissing: (count: number) => string;
+			passwordMet: (min: number) => string;
+			passwordTooShort: (min: number) => string;
+			passwordTooLong: (max: number) => string;
+		};
 		signIn: {
 			title: string;
 			subtitle: string;
 			emailLabel: string;
 			passwordLabel: string;
-			/** #262: both fields empty or missing, which the browser's own `required` catches
-			 * client-side and the form action has to catch again server-side. */
-			credentialsRequired: string;
-			/** #262: the fallback when Better Auth rejected the sign-in without a message of
-			 * its own. Better Auth's message is request-time text from a library and is shown
-			 * as-is when there is one. */
 			signInFailed: string;
 			submit: string;
 			submitting: string;
@@ -579,6 +585,7 @@ export interface Messages {
 			signUpLink: string;
 			orDivider: string;
 			continueWith: (provider: string) => string;
+			providerFailed: (provider: string) => string;
 			forgotPasswordLink: string;
 		};
 		signUp: {
@@ -587,28 +594,23 @@ export interface Messages {
 			nameLabel: string;
 			emailLabel: string;
 			passwordLabel: string;
-			/** #262: same pair as `signIn`'s, on the form that creates the account. */
-			fieldsRequired: string;
+			emailTaken: string;
 			signUpFailed: string;
 			submit: string;
 			submitting: string;
 			haveAccount: string;
 			signInLink: string;
-			orDivider: string;
-			continueWith: (provider: string) => string;
 		};
-		/** #151: the request-a-reset screen linked from `signIn.forgotPasswordLink`, and the
-		 * screen the mail's link lands on. Both follow the same reading room shell as
-		 * sign-in/sign-up (I2, #139) rather than inventing a second visual language for two
-		 * screens that exist only because a password was forgotten. */
 		forgotPassword: {
 			title: string;
 			subtitle: string;
 			emailLabel: string;
-			emailRequired: string;
 			submit: string;
 			submitting: string;
+			sentTitle: string;
 			success: string;
+			notArriving: string;
+			askAgain: string;
 			sendFailed: string;
 			backToSignIn: string;
 		};
@@ -617,88 +619,54 @@ export interface Messages {
 			subtitle: string;
 			newPasswordLabel: string;
 			confirmPasswordLabel: string;
-			/** #262: the form action's own check, for a POST that arrived with an empty field
-			 * whatever the browser thought. */
-			passwordRequired: string;
+			confirmRequired: string;
 			submit: string;
 			submitting: string;
 			passwordMismatch: string;
+			failed: string;
+			expiredTitle: string;
 			invalidToken: string;
 			requestNewLink: string;
+			doneTitle: string;
 			success: string;
 			signInLink: string;
 		};
-		/** Issue #154: where Better Auth's `/delete-user/callback` redirects after the
-		 * emailed link actually deletes the account - the account no longer exists by
-		 * the time this page renders, so it carries no form and no session check. */
-		accountDeleted: {
-			title: string;
-			subtitle: string;
-			body: string;
-			homeLink: string;
-		};
-		/** LOR-1246: the consent page an MCP client's authorization request lands on after
-		 * sign-in (`/auth/consent`). Same reading room shell as the pages around it. What the
-		 * GM is asked is who is asking (as a claim, never a verification), what they may do
-		 * (the three scopes), and which universes they reach; guardrail 5's disclosure, that
-		 * what an assistant reads goes to its provider, is on the page. */
+		signOut: { title: string; heading: string; body: string };
+		accountDeleted: { title: string; body: string; homeLink: string };
 		consent: {
 			title: string;
 			subtitle: string;
 			asks: (clientName: string) => string;
-			/** What the client's own name is worth: the host of its metadata document is the
-			 * one part of its identity the client could not choose freely. */
 			claim: (host: string) => string;
 			redirectNote: (target: string) => string;
 			scopesLegend: string;
-			scopes: { 'canon:read': string; 'canon:propose': string; 'session:submit': string };
+			scopes: Record<
+				'canon:read' | 'canon:propose' | 'session:submit',
+				{ title: string; detail: string }
+			>;
 			universesLegend: string;
 			universesHint: string;
 			noUniverses: string;
+			cannotHeading: string;
+			cannot: readonly string[];
 			disclosure: string;
 			privacyLink: string;
 			allow: string;
 			deny: string;
-			/** Shown in place of the form when the request cannot be approved. */
-			problems: {
-				expired: string;
-				notMcp: string;
-				noScopes: string;
-			};
-			/** A choice the form action refused. */
-			errors: {
-				noUniverse: string;
-				noScope: string;
-				scopeNotAsked: string;
-				notYours: string;
-			};
+			expiredTitle: string;
+			nothingTitle: string;
+			problems: { expired: string; notMcp: string; noScopes: string };
+			errors: { noUniverse: string; noScope: string; scopeNotAsked: string; notYours: string };
 		};
-		/** The compact switcher on the sign-in/sign-up pages (there is no account yet to
-		 * hold a preference, so it sets the cookie instead - SPEC.md §17). Lives in the
-		 * footer rule on both pages (I2, #139), not the top right. */
-		languageSwitcher: {
+		languageSwitcher: { label: string };
+		footer: { whatCanonryIs: string; docs: string; privacy: string };
+		/** The picture beside the account forms on a wide screen. */
+		picture: {
 			label: string;
-		};
-		/** The auth pages' own footer rule (I2, #139): everything secondary that used to
-		 * compete with the wordmark - the language switcher plus these three links. */
-		footer: {
-			whatCanonryIs: string;
-			docs: string;
-			privacy: string;
-		};
-		/** Sign-up's right pane (I2 = B, #139): the product's one trick drawn static on the
-		 * sample world (docs/ux/SAMPLE-WORLD.md) - a changed sentence and the proposal it
-		 * produced, marked as waiting. No accept control, guardrail 1 and 7 both apply to
-		 * every word here since it is marketing copy that happens to live inside the app. */
-		argument: {
-			intro: string;
-			aldricSentence: string;
-			watchLeadPrefix: string;
-			watchBefore: string;
-			watchAfter: string;
-			waitingBadge: string;
-			evidence: string;
-			disclaimer: string;
+			canonCaption: string;
+			assistantCaption: string;
+			inCanon: string;
+			proposed: string;
 		};
 	};
 

@@ -406,66 +406,84 @@ export const it: Messages = {
 	},
 
 	auth: {
+		fields: {
+			emailRequired: 'Inserisci il tuo indirizzo email.',
+			emailInvalid: 'Inserisci un indirizzo email completo.',
+			passwordRequired: 'Inserisci la password.',
+			nameRequired: 'Inserisci il tuo nome.',
+			passwordRule: (min) => `Almeno ${min} caratteri.`,
+			passwordMissing: (count) => (count === 1 ? 'Ne manca 1.' : `Ne mancano ${count}.`),
+			passwordMet: (min) => `Almeno ${min} caratteri: ci siamo`,
+			passwordTooShort: (min) => `La password deve avere almeno ${min} caratteri.`,
+			passwordTooLong: (max) => `La password può avere al massimo ${max} caratteri.`
+		},
 		signIn: {
 			title: 'Accedi',
-			subtitle: 'I tuoi universi, il tuo account, di nessun altro.',
+			subtitle: 'I tuoi mondi, il tuo account, di nessun altro.',
 			emailLabel: 'Email',
 			passwordLabel: 'Password',
-			credentialsRequired: 'Inserisci email e password.',
 			signInFailed: 'Non è stato possibile accedere. Controlla email e password.',
 			submit: 'Accedi',
 			submitting: 'Accesso in corso…',
 			noAccount: 'Non hai ancora un account?',
-			signUpLink: 'Registrati',
+			signUpLink: 'Crea il tuo account',
 			orDivider: 'oppure',
 			continueWith: (provider) => `Continua con ${provider}`,
+			providerFailed: (provider) => `Non è stato possibile continuare con ${provider}. Riprova.`,
 			forgotPasswordLink: 'Password dimenticata?'
 		},
 		signUp: {
-			title: 'Registrati',
-			subtitle: 'Un account, i tuoi universi.',
+			title: 'Crea il tuo account',
+			subtitle: 'Un account, i tuoi mondi.',
 			nameLabel: 'Nome',
 			emailLabel: 'Email',
 			passwordLabel: 'Password',
-			fieldsRequired: 'Inserisci nome, email e password.',
-			signUpFailed: 'Non è stato possibile creare un account.',
-			submit: 'Registrati',
+			emailTaken: 'C’è già un account con questa email.',
+			signUpFailed: 'Non è stato possibile creare un account. Riprova.',
+			submit: 'Crea il tuo account',
 			submitting: 'Creazione account…',
 			haveAccount: 'Hai già un account?',
-			signInLink: 'Accedi',
-			orDivider: 'oppure',
-			continueWith: (provider) => `Continua con ${provider}`
+			signInLink: 'Accedi'
 		},
 		forgotPassword: {
 			title: 'Recupera la password',
-			subtitle: "Ti inviamo un link all'indirizzo del tuo account.",
+			subtitle: 'Ti inviamo un link all’indirizzo del tuo account.',
 			emailLabel: 'Email',
-			emailRequired: "Inserisci l'indirizzo email del tuo account.",
 			submit: 'Invia link di recupero',
 			submitting: 'Invio in corso…',
+			sentTitle: 'Controlla la posta',
 			success:
-				"Se quell'indirizzo ha un account, il link di recupero è in arrivo. Scade tra un'ora.",
+				'Se quell’indirizzo ha un account, il link di recupero è in arrivo. Scade tra un’ora.',
+			notArriving: 'Non arriva? Guarda nella posta indesiderata, poi',
+			askAgain: 'chiedine un altro',
 			sendFailed: 'Non è stato possibile inviare il link. Riprova tra poco.',
-			backToSignIn: "Torna all'accesso"
+			backToSignIn: 'Torna all’accesso'
 		},
 		resetPassword: {
 			title: 'Imposta una nuova password',
 			subtitle: 'Scegli una nuova password per il tuo account.',
 			newPasswordLabel: 'Nuova password',
 			confirmPasswordLabel: 'Conferma password',
-			passwordRequired: 'Inserisci una nuova password e confermala.',
+			confirmRequired: 'Riscrivi la nuova password.',
 			submit: 'Imposta nuova password',
 			submitting: 'Impostazione in corso…',
 			passwordMismatch: 'Le password non corrispondono.',
-			invalidToken: 'Questo link è scaduto o è già stato usato.',
+			failed: 'Non è stato possibile impostare la password. Riprova.',
+			expiredTitle: 'Il link è scaduto',
+			invalidToken: 'Questo link è scaduto o è già stato usato. La tua password non è cambiata.',
 			requestNewLink: 'Richiedi un nuovo link',
-			success: 'Password aggiornata. Accedi con la tua nuova password.',
+			doneTitle: 'Password aggiornata',
+			success: 'Accedi con la tua nuova password.',
 			signInLink: 'Accedi'
+		},
+		signOut: {
+			title: 'Uscita',
+			heading: 'Uscita in corso…',
+			body: 'Tra un attimo torni all’inizio.'
 		},
 		accountDeleted: {
 			title: 'Account eliminato',
-			subtitle: 'Sparito, universi inclusi.',
-			body: "L'account e tutto ci\u00f2 che possedeva sono spariti. Accedere con quelle credenziali non funzioner\u00e0 pi\u00f9.",
+			body: 'L’account e tutto ciò che possedeva sono spariti, mondi inclusi. Accedere con quelle credenziali non funzionerà più.',
 			homeLink: 'Torna a Canonry'
 		},
 		consent: {
@@ -477,20 +495,35 @@ export const it: Messages = {
 			redirectNote: (target) => `Quando scegli, il browser torna a ${target}.`,
 			scopesLegend: 'Cosa può fare',
 			scopes: {
-				'canon:read': 'Leggere le voci, le relazioni e il canone degli universi che scegli.',
-				'canon:propose':
-					'Suggerire modifiche e nuove voci come proposte. Nulla viene scritto finché non lo accetti in Canonry.',
-				'session:submit': 'Inviare la trascrizione di una sessione da trasformare in proposte.'
+				'canon:read': {
+					title: 'Leggere il canone',
+					detail: 'Voci e relazioni dei mondi che scegli.'
+				},
+				'canon:propose': {
+					title: 'Suggerire modifiche e voci nuove',
+					detail: 'Restano proposte finché non le accetti.'
+				},
+				'session:submit': {
+					title: 'Inviare trascrizioni di sessione',
+					detail: 'Diventano proposte, che aspettano te.'
+				}
 			},
-			universesLegend: 'Quali universi',
+			universesLegend: 'Quali mondi',
 			universesHint: 'Non condividi nulla finché non ne selezioni almeno uno.',
 			noUniverses:
-				'Non hai ancora un universo a cui collegare un assistente. Solo il proprietario di un universo può collegarne uno.',
+				'Non hai ancora un mondo a cui collegare un assistente. Solo chi possiede un mondo può collegarne uno.',
+			cannotHeading: 'Cosa non può fare',
+			cannot: [
+				'Scrivere nel tuo canone: quello che suggerisce aspetta che tu lo accetti.',
+				'Raggiungere un mondo che non hai selezionato.'
+			],
 			disclosure:
 				'Quello che l’assistente legge passa al suo fornitore, alle condizioni che hai con quel fornitore e non a quelle di Canonry.',
 			privacyLink: 'Privacy',
 			allow: 'Consenti',
 			deny: 'Nega',
+			expiredTitle: 'Richiesta scaduta',
+			nothingTitle: 'Niente da approvare',
 			problems: {
 				expired:
 					'Questa richiesta è scaduta o è stata modificata lungo il percorso. Torna al tuo assistente e collegalo di nuovo.',
@@ -500,33 +533,29 @@ export const it: Messages = {
 					'Questa richiesta non chiede alcun permesso, quindi qui non c’è nulla da approvare.'
 			},
 			errors: {
-				noUniverse: 'Seleziona almeno un universo.',
+				noUniverse: 'Seleziona almeno un mondo.',
 				noScope: 'Seleziona almeno una cosa che può fare.',
 				scopeNotAsked:
 					'Questo permesso non faceva parte della richiesta. Torna al tuo assistente e collegalo di nuovo.',
-				notYours: 'Puoi collegare un assistente solo a un universo di cui sei proprietario.'
+				notYours: 'Puoi collegare un assistente solo a un mondo che possiedi.'
 			}
 		},
 		languageSwitcher: {
-			label: 'Lingua'
+			label: 'Lingua dell’interfaccia'
 		},
 		footer: {
-			whatCanonryIs: "Cos'è Canonry",
+			whatCanonryIs: 'Cos’è Canonry',
 			docs: 'Documentazione',
 			privacy: 'Privacy'
 		},
-		argument: {
-			intro:
-				'Cambia una voce e Canonry ti dice quali altre ne risentono, prepara ogni aggiornamento e aspetta.',
-			aldricSentence:
-				"Congedato dalla guardia nel disgelo dopo l'Inverno Sabbia, ora risponde al Libro Mastro di Cenere.",
-			watchLeadPrefix: 'La Guardia è comandata da',
-			watchBefore: 'Capitano Aldric Vane',
-			watchAfter: 'un capitano facente funzione, senza nome dal disgelo',
-			waitingBadge: 'ti aspetta',
-			evidence: 'Prova: Aldric Vane, paragrafo 1.',
-			disclaimer:
-				'Niente di quanto sopra è stato applicato. Ogni riga scritta da un modello aspetta la tua approvazione, una voce alla volta.'
+		picture: {
+			label: 'Una voce e le voci a cui è legata, con un legame solo proposto.',
+			canonCaption:
+				'Cambia una voce: Canonry ti mostra quali altre ne risentono e aspetta che tu decida.',
+			assistantCaption:
+				'Un assistente collegato legge i mondi che scegli e può suggerire. Nel canone non scrive: le sue proposte aspettano te.',
+			inCanon: 'Nel canone',
+			proposed: 'Proposto'
 		}
 	},
 
