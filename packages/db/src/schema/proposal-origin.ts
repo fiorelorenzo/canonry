@@ -24,6 +24,10 @@ export type ProposalOrigin = ProposalOriginKind | McpProposalOrigin;
 /** The longest client name an origin carries (`proposal_origin_shape`). */
 export const MAX_MCP_CLIENT_NAME_LENGTH = 100;
 
+/** `proposal.model_id` of a table note: the GM's own words captured at the table, with no
+ * model. Notes written before `origin` said `gm` are recognised by it. */
+export const VERBATIM_CAPTURE_MODEL_ID = 'none (verbatim capture)';
+
 const MCP_PREFIX = 'mcp:';
 
 /** What a client name may not contain, the same set as `proposal_origin_shape`'s regex: C0 and C1
