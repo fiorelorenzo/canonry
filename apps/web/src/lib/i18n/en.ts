@@ -2009,13 +2009,25 @@ export const en: Messages = {
 			entries: {
 				headTitle: (universeName) => `Entries: ${universeName}`,
 				title: 'Entries',
-				/** #795: the quiet door to the relation catalogue, beside the primary action. */
+				total: (count) => {
+					const fmt = numberFormat('en', { maximumFractionDigits: 0, useGrouping: 'always' });
+					return count === 1 ? '1 entry' : `${fmt.format(count)} entries`;
+				},
+				write: 'Write an entry',
 				columnName: 'Name',
-				columnType: 'Type',
-				columnRelations: 'Relations',
+				columnKind: 'Kind',
+				columnLinks: 'Links',
 				columnFacts: 'Facts',
 				columnChanged: 'Changed',
 				sortBy: (column) => `Sort by ${column}`,
+				sortLabel: 'Sort',
+				sortOption: {
+					changed: 'Last changed first',
+					name: 'Name, from A',
+					type: 'Kind',
+					relations: 'Most links first',
+					facts: 'Most facts first'
+				},
 				tableAriaLabel: 'Entries',
 				moveHint: 'move',
 				openHint: 'open',
@@ -2025,7 +2037,63 @@ export const en: Messages = {
 				},
 				pageOf: (page, pages) => `page ${page} of ${pages}`,
 				previousPage: 'Previous',
-				nextPage: 'Next'
+				nextPage: 'Next',
+				kindGroupLabel: 'Kind',
+				stateGroupLabel: 'Show only',
+				waiting: 'Waiting',
+				noLinks: 'No links',
+				revealed: 'Revealed',
+				notRevealed: 'Not revealed',
+				clearFilters: 'Clear the filters',
+				rowWaiting: 'To decide',
+				rowNoLinks: 'No links',
+				rowRevealed: 'Revealed',
+				preview: {
+					label: 'Preview of the entry',
+					meta: (kind, when) => `${kind}, changed ${when}`,
+					waiting: (count) =>
+						count === 1 ? '1 proposal is waiting' : `${count} proposals are waiting`,
+					decide: 'Decide',
+					playersKnow: 'The players know it',
+					playersDont: 'Not revealed to the players',
+					links: (count) => (count === 1 ? '1 link' : `${count} links`),
+					facts: (count) => (count === 1 ? '1 fact' : `${count} facts`),
+					moreLinks: (count) => `${count} more`,
+					noLinks: 'No links yet. One appears when the text names another entry.',
+					noText: 'Nothing written yet.',
+					open: 'Open',
+					write: 'Write'
+				}
+			},
+			newEntry: {
+				headTitle: (universeName) => `New entry: ${universeName}`,
+				nameLabel: 'Name of the entry',
+				namePlaceholder: 'What is it called?',
+				textLabel: 'Text of the entry',
+				kindHeading: 'Kind',
+				looksLike: (kind) => `It reads like: ${kind}.`,
+				fromName: 'from the name you gave it',
+				fromText: 'from your text',
+				fromReading: (entryName) => `read by the Loremaster in ${entryName}`,
+				confirm: (kind) => `Yes: ${kind}`,
+				pickAnother: 'Pick another kind',
+				change: 'Change',
+				noSignal: 'Nothing you wrote says what kind this is. Pick one.',
+				chosen: (kind) => `Kind: ${kind}`,
+				needsName: 'Give it a name to save.',
+				needsKind: 'Confirm the kind to save.',
+				exists: (name) => `${name} already exists.`,
+				existsHint: 'Write in that entry instead. What you typed here stays if you come back.',
+				openExisting: (name) => `Open ${name}`,
+				draftPending:
+					'The Loremaster also proposes this name in To decide. Saving here leaves that proposal open.',
+				playersNote: 'The players do not see it until you reveal it.',
+				save: 'Save',
+				saving: 'Saving\u2026',
+				cancel: 'Cancel',
+				nameRequiredError: 'A name is required.',
+				typeRequiredError: 'Pick a kind.',
+				viewerForbiddenError: 'Viewers cannot create entries.'
 			},
 			filters: {
 				all: 'All',
@@ -2062,18 +2130,6 @@ export const en: Messages = {
 				daysAgo: (days) => `${days}d ago`,
 				weeksAgo: (weeks) => `${weeks}w ago`,
 				monthsAgo: (months) => `${months}mo ago`
-			},
-			newEntryDialog: {
-				title: 'New entry',
-				description:
-					'A name and a type is enough to start - everything else is written in the editor.',
-				nameLabel: 'Name',
-				typeLabel: 'Type',
-				submit: 'Create and open',
-				cancel: 'Cancel',
-				nameRequiredError: 'A name is required.',
-				typeRequiredError: 'Pick a type.',
-				viewerForbiddenError: 'Viewers cannot create an entry.'
 			}
 		},
 

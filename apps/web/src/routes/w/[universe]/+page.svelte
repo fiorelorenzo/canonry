@@ -92,7 +92,7 @@
 					<!-- Creation lives on the browser, with the dialog and the action behind it, so
 				     a cold world is sent to the one place an entry is made rather than growing a
 				     second create path here. -->
-					<Button href={`${entriesHref}?new=entry`}>{t.newEntryAction}</Button>
+					<Button href={`${entriesHref}/new`}>{t.newEntryAction}</Button>
 				{/snippet}
 			</EmptyState>
 		{:else}

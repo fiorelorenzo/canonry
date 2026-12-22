@@ -371,7 +371,10 @@ file is a red run either way.
 package; scope with `pnpm --filter @canonry/<pkg> <script>`, because `pnpm test -- <path>`
 does not scope (the root has no vitest config). `check` is `tsc` and `svelte-check`, which
 read the whole graph and are whole-project by nature. A package whose tests need Postgres
-pays the drop-create-migrate cost even for one test file. `gate` on a PR runs a `--filter`-
+pays the drop-create-migrate cost even for one test file. A vitest filter is a substring of the
+path, not a glob: `'src/routes/w/\[universe\]/x.test.ts'` with escaped brackets matches nothing, and
+with other filters on the line the run stays green without it, so name a route test by its file name
+(`vitest run world-home`) and count the files in the summary. `gate` on a PR runs a `--filter`-
 scoped lint, typecheck and test only; `push: main`, `preflight` and a PR that touched the
 lockfile run the unscoped version of all three, plus build. `docker-boot` builds the image
 and requests every major surface: nothing but `preflight`'s own `docker-boot` check and the

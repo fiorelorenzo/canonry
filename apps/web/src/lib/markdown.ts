@@ -139,11 +139,16 @@ md.renderer.rules.mention = (tokens: Token[], idx: number, _options, env) => {
 		// this attribute is the only thing any script reads.
 		return `<a href="${href}" class="mention line-name" data-entry-slug="${slug}">${label}</a>`;
 	}
-	// B2: unresolved stays visibly unresolved rather than a dead link, so nobody reads a
-	// missing entity as if it were confirmed canon. A target excluded from `targets` -
-	// gm_only on the public surface - resolves exactly the same way: no differential
-	// signal that it exists (#159, guardrail 6).
-	return `<span class="mention mention-unresolved" title="No entry named &ldquo;${label}&rdquo; yet">${label}</span>`;
+	// B2: unresolved stays visibly unresolved, so nobody reads a missing entity as if it were
+	// confirmed canon. For the GM it leads to writing that entry (LOR-1597). On the public
+	// surface it is never a link: a target excluded from `targets` - gm_only - resolves exactly
+	// the same way, with no differential signal that it exists (#159, guardrail 6).
+	const title = `title="No entry named &ldquo;${label}&rdquo; yet"`;
+	if (mentionEnv.surface === 'public') {
+		return `<span class="mention mention-unresolved" ${title}>${label}</span>`;
+	}
+	const newHref = `/w/${md.utils.escapeHtml(mentionEnv.universeSlug)}/entries/new?name=${encodeURIComponent(token.content)}`;
+	return `<a href="${newHref}" class="mention mention-unresolved" ${title}>${label}</a>`;
 };
 
 /**

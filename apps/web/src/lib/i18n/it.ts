@@ -2075,12 +2075,25 @@ export const it: Messages = {
 			entries: {
 				headTitle: (universeName) => `Voci: ${universeName}`,
 				title: 'Voci',
+				total: (count) => {
+					const fmt = numberFormat('it', { maximumFractionDigits: 0, useGrouping: 'always' });
+					return count === 1 ? '1 voce' : `${fmt.format(count)} voci`;
+				},
+				write: 'Scrivi una voce',
 				columnName: 'Nome',
-				columnType: 'Tipo',
-				columnRelations: 'Relazioni',
+				columnKind: 'Tipo',
+				columnLinks: 'Legami',
 				columnFacts: 'Fatti',
 				columnChanged: 'Cambiata',
 				sortBy: (column) => `Ordina per ${column}`,
+				sortLabel: 'Ordina',
+				sortOption: {
+					changed: 'Cambiate per ultime',
+					name: 'Nome, dalla A',
+					type: 'Tipo',
+					relations: 'Più legami',
+					facts: 'Più fatti'
+				},
 				tableAriaLabel: 'Voci',
 				moveHint: 'muovi',
 				openHint: 'apri',
@@ -2090,7 +2103,63 @@ export const it: Messages = {
 				},
 				pageOf: (page, pages) => `pagina ${page} di ${pages}`,
 				previousPage: 'Precedente',
-				nextPage: 'Successiva'
+				nextPage: 'Successiva',
+				kindGroupLabel: 'Tipo',
+				stateGroupLabel: 'Mostra solo',
+				waiting: 'Da decidere',
+				noLinks: 'Senza legami',
+				revealed: 'Rivelate',
+				notRevealed: 'Non rivelate',
+				clearFilters: 'Togli i filtri',
+				rowWaiting: 'Da decidere',
+				rowNoLinks: 'Senza legami',
+				rowRevealed: 'Rivelata',
+				preview: {
+					label: 'Anteprima della voce',
+					meta: (kind, when) => `${kind}, cambiata ${when}`,
+					waiting: (count) =>
+						count === 1 ? 'Una proposta aspetta' : `${count} proposte aspettano`,
+					decide: 'Decidi',
+					playersKnow: 'I giocatori la conoscono',
+					playersDont: 'Non rivelata ai giocatori',
+					links: (count) => (count === 1 ? '1 legame' : `${count} legami`),
+					facts: (count) => (count === 1 ? '1 fatto' : `${count} fatti`),
+					moreLinks: (count) => (count === 1 ? 'un altro' : `altri ${count}`),
+					noLinks: 'Nessun legame. Nasce quando il testo nomina un\u2019altra voce.',
+					noText: 'Ancora niente di scritto.',
+					open: 'Apri',
+					write: 'Scrivi'
+				}
+			},
+			newEntry: {
+				headTitle: (universeName) => `Nuova voce: ${universeName}`,
+				nameLabel: 'Nome della voce',
+				namePlaceholder: 'Come si chiama?',
+				textLabel: 'Testo della voce',
+				kindHeading: 'Tipo',
+				looksLike: (kind) => `Sembra: ${kind}.`,
+				fromName: 'dal nome che le hai dato',
+				fromText: 'dal tuo testo',
+				fromReading: (entryName) => `letto dal Loremaster in ${entryName}`,
+				confirm: (kind) => `Sì: ${kind}`,
+				pickAnother: 'Scegli un altro tipo',
+				change: 'Cambia',
+				noSignal: 'Niente di quello che hai scritto dice che tipo è. Scegline uno.',
+				chosen: (kind) => `Tipo: ${kind}`,
+				needsName: 'Dalle un nome per salvare.',
+				needsKind: 'Conferma il tipo per salvare.',
+				exists: (name) => `${name} esiste già.`,
+				existsHint: 'Scrivi in quella voce. Quello che hai scritto qui resta, se torni indietro.',
+				openExisting: (name) => `Apri ${name}`,
+				draftPending:
+					'Il Loremaster propone questo nome anche in Da decidere. Salvando qui la proposta resta aperta.',
+				playersNote: 'I giocatori non la vedono finché non la riveli.',
+				save: 'Salva',
+				saving: 'Salvataggio\u2026',
+				cancel: 'Annulla',
+				nameRequiredError: 'Serve un nome.',
+				typeRequiredError: 'Scegli un tipo.',
+				viewerForbiddenError: 'Chi ha solo accesso in lettura non può creare voci.'
 			},
 			filters: {
 				all: 'Tutte',
@@ -2127,17 +2196,6 @@ export const it: Messages = {
 				daysAgo: (days) => `${days} g fa`,
 				weeksAgo: (weeks) => `${weeks} sett fa`,
 				monthsAgo: (months) => `${months} mesi fa`
-			},
-			newEntryDialog: {
-				title: 'Nuova voce',
-				description: 'Un nome e un tipo bastano per iniziare: il resto si scrive nell\u2019editor.',
-				nameLabel: 'Nome',
-				typeLabel: 'Tipo',
-				submit: 'Crea e apri',
-				cancel: 'Annulla',
-				nameRequiredError: 'Il nome è obbligatorio.',
-				typeRequiredError: 'Scegli un tipo.',
-				viewerForbiddenError: 'I lettori non possono creare voci.'
 			}
 		},
 
