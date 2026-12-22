@@ -36,7 +36,7 @@ describe('renderMarkdown mentions', () => {
 		);
 	});
 
-	it('renders an unresolved mention as visibly unresolved, never as a dead link', () => {
+	it('renders an unresolved mention visibly unresolved, leading the GM to write it', () => {
 		const html = renderMarkdown(
 			'He drinks at [[The Rusty Anchor]].',
 			'valdoria-reach',
@@ -44,8 +44,20 @@ describe('renderMarkdown mentions', () => {
 			'gm'
 		);
 		expect(html).toContain('class="mention mention-unresolved"');
+		expect(html).toContain('href="/w/valdoria-reach/entries/new?name=The%20Rusty%20Anchor"');
+		expect(html).not.toContain('data-entry-slug');
+		expect(html).toContain('>The Rusty Anchor</a>');
+	});
+
+	it('never links an unresolved mention on the players surface', () => {
+		const html = renderMarkdown(
+			'He drinks at [[The Rusty Anchor]].',
+			'valdoria-reach',
+			TARGETS,
+			'public'
+		);
+		expect(html).toContain('class="mention mention-unresolved"');
 		expect(html).not.toContain('<a');
-		expect(html).toContain('The Rusty Anchor');
 	});
 
 	it('resolves an alias to the entity that owns it, not a separate one', () => {
