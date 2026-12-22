@@ -223,7 +223,7 @@
 							{#if row.revealed}
 								<Badge>{t.rowRevealed}</Badge>
 							{/if}
-							<span class="min-w-0 truncate text-meta text-muted">{row.preview}</span>
+							<span class="min-w-0 truncate text-meta text-ink-2">{row.preview}</span>
 						</span>
 					</td>
 					<td class="px-2 py-2 text-right align-middle text-ink-2 tabular-nums max-sm:hidden">

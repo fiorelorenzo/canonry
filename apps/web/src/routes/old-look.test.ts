@@ -15,20 +15,10 @@ const SRC = fileURLToPath(new URL('..', import.meta.url));
 const NOT_YET_MOVED = new Set([
 	'lib/components/ask/AskAnswerRow.svelte',
 	'lib/components/ask/AskEntryPanel.svelte',
-	'lib/components/auth/LocaleSwitcher.svelte',
 	'lib/components/copilot/QuickAsk.svelte',
-	'lib/components/entry/HistoryPanel.svelte',
-	'lib/components/entry/LanguageControl.svelte',
-	'lib/components/entry/RelationIntervalForm.svelte',
-	'lib/components/entry/SessionOrdinalControl.svelte',
 	'lib/components/kinds/KindsCatalogue.svelte',
-	'lib/components/onboarding/LiveProposalFeed.svelte',
-	'lib/components/players/EntryProseWithSecrets.svelte',
 	'lib/components/proposals/ProposalDiffCard.svelte',
 	'lib/components/relations/RelationTypeTable.svelte',
-	'lib/components/works/WorkTree.svelte',
-	'routes/auth/sign-in/+page.svelte',
-	'routes/auth/sign-up/+page.svelte',
 	'routes/settings/account/+page.svelte',
 	'routes/settings/billing/+page.svelte',
 	'routes/w/[universe]/ask/+page.svelte',
@@ -37,9 +27,7 @@ const NOT_YET_MOVED = new Set([
 	'routes/w/[universe]/import/[job]/review/+page.svelte',
 	'routes/w/[universe]/players/+page.svelte',
 	'routes/w/[universe]/review/[proposal]/+page.svelte',
-	'routes/w/[universe]/settings/+page.svelte',
-	'routes/w/[universe]/works/+page.svelte',
-	'routes/w/[universe]/works/[work]/[node]/+page.svelte'
+	'routes/w/[universe]/settings/+page.svelte'
 ]);
 
 /** A filled button with a border is a control, not a box. */

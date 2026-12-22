@@ -28,6 +28,7 @@
 	import { kindFromWriting } from '#lib/components/entries/kind-signal.ts';
 	import { newEntryName } from './name.ts';
 	import { mayRequestSave } from './may-save.ts';
+	import { mayLeave } from './may-leave.ts';
 	import type { PageProps, Snapshot } from './$types';
 
 	interface Check {
@@ -46,8 +47,15 @@
 	// svelte-ignore state_referenced_locally
 	let name = $state(data.initialName);
 	let body = $state('');
-	/** The kind the GM confirmed or picked, which is the only one posted. */
-	let chosen = $state<string | null>(null);
+	/** The kind the GM confirmed or picked, or the link asked for: the only one posted. */
+	// svelte-ignore state_referenced_locally
+	let chosen = $state<string | null>(data.initialKind);
+	// A kind the link asked for stays on offer beside the browsable ones.
+	const offered = $derived.by(() => {
+		const browsable = kinds().browsable();
+		const asked = kinds().views.find((view) => view.key === data.initialKind);
+		return asked && !browsable.includes(asked) ? [...browsable, asked] : browsable;
+	});
 	let picking = $state(false);
 	let check = $state<Check | null>(null);
 	let saving = $state(false);
@@ -131,10 +139,19 @@
 	}
 
 	// Typed text is in this page and nowhere else until it is saved.
+	const offeredHref = $derived(
+		existing ? resolve(`w/${data.current.slug}/e/${existing.slug}`) : null
+	);
 	beforeNavigate((navigation) => {
-		if (saving || (typed === newEntryName(data.initialName) && !body.trim())) return;
+		const free = mayLeave({
+			unsaved: typed !== newEntryName(data.initialName) || body.trim() !== '',
+			saving,
+			willUnload: navigation.willUnload,
+			to: navigation.to?.url.pathname ?? null,
+			offered: offeredHref
+		});
 		// Closing or reloading the tab takes the browser's own question.
-		if (navigation.willUnload || !confirm(t.leaveAsk)) navigation.cancel();
+		if (!free && (navigation.willUnload || !confirm(t.leaveAsk))) navigation.cancel();
 	});
 
 	function choose(kind: string) {
@@ -151,7 +168,7 @@
 
 {#snippet picker()}
 	<div class="flex flex-wrap gap-2" role="group" aria-label={t.kindHeading}>
-		{#each kinds().browsable() as kind (kind.key)}
+		{#each offered as kind (kind.key)}
 			<Chip
 				selected={chosen === kind.key}
 				aria-pressed={chosen === kind.key}
@@ -227,12 +244,7 @@
 		<Notice tone="warn" class="mt-4" role="status">
 			<p class="font-semibold">{t.exists(existing.name)}</p>
 			<p class="text-meta">{t.existsHint}</p>
-			<Button
-				size="sm"
-				variant="secondary"
-				class="mt-2"
-				href={resolve(`w/${data.current.slug}/e/${existing.slug}`)}
-			>
+			<Button size="sm" variant="secondary" class="mt-2" href={offeredHref}>
 				{t.openExisting(existing.name)}
 			</Button>
 		</Notice>

@@ -659,6 +659,7 @@ export async function observeIndexJobs(db: Db, universeId: string): Promise<Inde
 			coalesce(array_agg(distinct entity_id), '{}') as in_flight
 		from ${canonSaveJob}
 		where universe_id = ${universeId}::uuid and status in ('pending', 'claimed')
+			and not reading_only
 	`);
 	// The aggregate makes the row certain, so this is a type-level total rather than a case:
 	// `-infinity` is the observation that excludes nothing and therefore schedules most, which
@@ -680,8 +681,9 @@ export async function observeIndexJobs(db: Db, universeId: string): Promise<Inde
  * here: a backfill row staggered four hundred seconds out would push a GM's pending save four
  * hundred seconds out with it, and that save's propagation is the one thing this table exists
  * to deliver on time. A pending row for this entity already indexes it - the worker runs the
- * index engine for every job, not only for one that asked - so doing nothing is both the safe
- * answer and the correct one.
+ * index engine for every job but a reading pass's (LOR-1303, which the clauses below leave
+ * out) - so doing nothing is both the safe answer and the correct one. A pending reading-pass
+ * row still holds the entry's one pending slot, and the verification pass comes back for it.
  *
  * **The conflict clause alone does not say that, though, which is issue #737.**
  * `canon_save_job_pending_key` is unique on `(universe_id, entity_id)` *where status =
@@ -853,10 +855,12 @@ export async function scheduleBackfillIndexJobRows(
 					where inflight.universe_id = v.universe_id
 						and inflight.entity_id = v.entity_id
 						and inflight.status in ('pending', 'claimed')
+						and not inflight.reading_only
 				)
 				and not exists (
 					select 1 from ${canonSaveJob} settled
 					where settled.status = 'done'
+						and not settled.reading_only
 						and settled.finished_at > ${observation.observedAt}::timestamptz
 						and settled.universe_id = v.universe_id
 						and settled.entity_id = v.entity_id

@@ -15,6 +15,7 @@
 // follow-up land as a fresh pending row the moment the current one flips to `claimed`.
 import { sql } from 'drizzle-orm';
 import {
+	boolean,
 	index,
 	integer,
 	jsonb,
@@ -70,6 +71,9 @@ export const canonSaveJob = pgTable(
 		// row written before this column, which the runner reads as English.
 		locale: text('locale'),
 		runAfter: timestamp('run_after', { withTimezone: true }).notNull().defaultNow(),
+		/** LOR-1303: a job of the reading pass that switching generation on queues. It reads the
+		 * entry and runs no other engine, and is claimed after every other due job. */
+		readingOnly: boolean('reading_only').notNull().default(false),
 		status: canonSaveJobStatusEnum('status').notNull().default('pending'),
 		leaseHolder: text('lease_holder'),
 		leaseExpiresAt: timestamp('lease_expires_at', { withTimezone: true }),
