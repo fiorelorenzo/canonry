@@ -1147,6 +1147,70 @@ describe('readEntry (LOR-1299)', () => {
 		expect(await w.claims()).toEqual([]);
 	});
 
+	it('keeps a correction while words nothing has read still name it (LOR-1301)', async () => {
+		const w = await world(CAST);
+		const says = scripted({ claims: [appointedAldric] });
+		await w.save('Iselde Wrenn', 'She appointed Aldric Vane.');
+		await w.read('Iselde Wrenn', says);
+		await refuseAppointment(w, 'She appointed Aldric Vane.');
+
+		// An accepted proposal rewords the sentence: nothing reads what the AI wrote.
+		await acceptUpdate(w.universe.id, w.id['Iselde Wrenn']!, 'She appointed Aldric Vane, at last.');
+		await w.read('Iselde Wrenn', says);
+		expect(await w.claims()).toEqual([]);
+
+		// The GM touches it, so now it is theirs and it is read.
+		await w.save('Iselde Wrenn', 'She appointed Aldric Vane, at long last.');
+		await w.read('Iselde Wrenn', says);
+		expect(await w.claims()).toEqual([]);
+	});
+
+	it('keeps a correction while the rewritten sentence has a name nothing resolves', async () => {
+		const w = await world(CAST);
+		const appointed = { ...APPOINTS, object: 'Captain Vane' };
+		const says = scripted({ claims: [appointed] });
+		await w.save('Iselde Wrenn', 'She appointed Captain Vane.');
+		await w.read('Iselde Wrenn', says);
+		await refuseAppointment(w, 'She appointed Captain Vane.');
+
+		// A second entry goes by the same name, so nobody can say who the sentence means.
+		const other = await insertEntity(db, w.universe.id, {
+			type: 'character',
+			name: 'Old Vane',
+			aliases: ['Captain Vane']
+		});
+		await w.save('Iselde Wrenn', 'She appointed Captain Vane at last.');
+		await w.read('Iselde Wrenn', says);
+		await db.delete(entity).where(eq(entity.id, other.id));
+		await w.read('Iselde Wrenn', says);
+		expect(await w.claims()).toEqual([]);
+	});
+
+	it('covers only what replaced a covered sentence, and reads the others once it lapses', async () => {
+		const w = await world(CAST);
+		const first = 'She appointed Aldric Vane.';
+		const second = 'In spring she appointed Aldric Vane once more, over the council.';
+		const spring = { ...appointedAldric, quote: 'In spring she appointed' };
+		await w.save('Iselde Wrenn', first);
+		await w.read('Iselde Wrenn', scripted({ claims: [appointedAldric] }));
+		await refuseAppointment(w, first);
+
+		// While the refused sentence stands, the triple is not written from any sentence.
+		await w.save('Iselde Wrenn', `${first} ${second}`);
+		await w.read('Iselde Wrenn', scripted({ claims: [spring] }));
+		expect(await w.claims()).toEqual([]);
+		const [held] = await readingCorrections(db, w.id['Iselde Wrenn']!);
+		expect(held!.sentences).toEqual([sentenceHash(first)]);
+
+		// Deleting it lifts the answer, and the other sentence is read again.
+		await w.save('Iselde Wrenn', second);
+		expect(await w.read('Iselde Wrenn', scripted({ claims: [spring] }))).toMatchObject({
+			status: 'applied',
+			added: 1
+		});
+		expect((await w.claims()).map((c) => c.sentence)).toEqual([second]);
+	});
+
 	it('does not ask again for a name the GM turned down, and keeps a secret\u2019s fence on the draft', async () => {
 		const w = await world(CAST);
 		const said = { names: [{ name: 'Brackwater', kind: 'place' }] };
@@ -1174,7 +1238,7 @@ describe('readEntry (LOR-1299)', () => {
 			subjectEntityId: read!.subjectEntityId,
 			predicateId: read!.predicateId,
 			objectEntityId: read!.objectEntityId,
-			sentenceHash: 'x'
+			sentenceHash: sentenceHash('She appointed Aldric Vane.')
 		});
 
 		await w.save('Iselde Wrenn', 'She appointed Aldric Vane long ago.');

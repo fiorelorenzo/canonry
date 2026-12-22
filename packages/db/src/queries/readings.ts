@@ -223,6 +223,8 @@ export type ApplyReadingOutcome =
 			/** Claims not written because the GM had said that reading was wrong. */
 			corrected: number;
 			drafts: number;
+			/** A correction lapsed over sentences already read: reading again writes their claims. */
+			reread?: boolean;
 	  };
 
 interface Triple {
@@ -297,6 +299,53 @@ function wordsOf(text: string): Set<string> {
 	const found = new Set<string>();
 	for (const part of words.segment(nameKey(text))) if (part.isWordLike) found.add(part.segment);
 	return found;
+}
+
+/** Whether `sentence` has one of the names or words of each of `ends`. */
+function saysEach(sentence: string, ends: readonly string[][]): boolean {
+	const key = nameKey(sentence);
+	return ends.every((end) => end.some((name) => key.includes(nameKey(name))));
+}
+
+/** The text an entry's revisions held, newest first, read once and only when a correction asks. */
+function correctionHistory(tx: Pick<Db, 'select'>, entityId: string) {
+	let bodies: { body: string }[] | undefined;
+	return {
+		/** The sentences of `spans` that replaced a covered sentence gone from the body: ones its
+		 * revision did not hold, edited from it as `editedInto` judges. */
+		async replacements(
+			covered: readonly string[],
+			inBody: ReadonlySet<string>,
+			spans: readonly SentenceSpan[],
+			ends: readonly string[][]
+		): Promise<SentenceSpan[]> {
+			const missing = new Set(covered.filter((hash) => !inBody.has(hash)));
+			if (missing.size === 0) return [];
+			bodies ??= await tx
+				.select({ body: revision.body })
+				.from(revision)
+				.where(eq(revision.entityId, entityId))
+				.orderBy(desc(revision.createdAt));
+			const found = new Set<SentenceSpan>();
+			for (const { body } of bodies) {
+				const old = sentenceSpans(body);
+				const hashed = old.map((span) => [span, sentenceHashes([span])] as const);
+				const had = new Set(old.map((span) => sentenceKey(span.text)));
+				for (const [was, hashes] of hashed) {
+					const hash = [...hashes].find((h) => missing.has(h));
+					if (hash === undefined) continue;
+					missing.delete(hash);
+					for (const span of spans) {
+						if (!had.has(sentenceKey(span.text)) && editedInto(was.text, [span], ends)) {
+							found.add(span);
+						}
+					}
+				}
+				if (missing.size === 0) break;
+			}
+			return [...found];
+		}
+	};
 }
 
 /** Whether a sentence that is gone was edited rather than removed: one of `candidates` holds most
@@ -420,20 +469,6 @@ export async function applyReading(db: Db, input: ApplyReadingInput): Promise<Ap
 		const spanAt = new Map(spans.map((span) => [span.start, span]));
 
 		const { predicates, tripleKey } = await tripleKeys(tx, universeId);
-		// By triple, the corrections that hold over this body, and the sentences of it that this
-		// run sees saying that triple.
-		const inBody = sentenceHashes(spans);
-		const corrections = new Map<string, { row: ReadingCorrection; said: string[] }[]>();
-		for (const row of await readingCorrections(tx, entityId)) {
-			if (!correctionHolds(row, inBody)) continue;
-			const key = tripleKey(row);
-			(corrections.get(key) ?? corrections.set(key, []).get(key)!).push({ row, said: [] });
-		}
-		const covers = (key: string, sentence: SentenceSpan): void => {
-			for (const held of corrections.get(key)!) held.said.push(sentenceHash(sentence.text));
-		};
-		const existing = await claimsOfEntry(tx, entityId, eq(claim.status, 'active'));
-		const place = sentencePlacer(target.body);
 
 		// The sentences of this body that nothing has read once this run is done: an edited sentence
 		// among them keeps the claims of the one it was.
@@ -442,8 +477,88 @@ export async function applyReading(db: Db, input: ApplyReadingInput): Promise<Ap
 		const unread = spans.filter(
 			(span) => !given.has(span.start) && !readBefore.has(sentenceHash(span.text))
 		);
+		const existing = await claimsOfEntry(tx, entityId, eq(claim.status, 'active'));
+		const place = sentencePlacer(target.body);
 		const own = new Set(target.own.map((span) => span.start));
+		// What of the GM's nothing has read: the entry waits for it (LOR-1303).
+		let waiting = unread.some((span) => own.has(span.start));
+		let entryNames: ReadableName[] | undefined;
 		let namesOf: Map<string, string[]> | undefined;
+		const loadNames = async (): Promise<void> => {
+			if (namesOf) return;
+			entryNames = await readableNames(tx, universeId);
+			namesOf = new Map(
+				entryNames.map((entry) => [
+					entry.id,
+					[entry.name, ...entry.aliases.map((alias) => alias.text)]
+				])
+			);
+		};
+		/** The names or words each side of a claim goes by. */
+		const endsOf = (row: Triple): string[][] => [
+			namesOf!.get(row.subjectEntityId) ?? [],
+			row.objectEntityId === null
+				? [String(row.objectLiteral!.value)]
+				: (namesOf!.get(row.objectEntityId) ?? [])
+		];
+
+		// LOR-1301: by triple, the corrections that hold over this reading. One holds while a
+		// sentence it covers is in the body. Once none is, it lapses only if nothing can still be
+		// saying it: no unread words name both ends, nothing the GM wrote is unread, and no
+		// sentence that replaced a covered one says it or names what nothing resolves yet.
+		const inBody = sentenceHashes(spans);
+		const corrections = new Map<string, { row: ReadingCorrection; adopted: string[] }[]>();
+		const lapsed: ReadingCorrection[] = [];
+		const history = correctionHistory(tx, entityId);
+		/** Sentences to read again because what kept their claim out has lapsed. */
+		const reread = new Set<string>();
+		for (const row of await readingCorrections(tx, entityId)) {
+			if (!correctionHolds(row, inBody)) continue;
+			const key = tripleKey(row);
+			const present = row.sentences.some((hash) => inBody.has(hash));
+			const said = new Set(
+				(result?.claims ?? [])
+					.filter((claimed) => tripleKey(claimed) === key)
+					.map((claimed) => claimed.sentenceStart)
+			);
+			// The sentences that replaced a covered one, when that can matter.
+			let replacements: SentenceSpan[] = [];
+			if (!present || said.size > 0) {
+				await loadNames();
+				replacements = await history.replacements(row.sentences, inBody, spans, endsOf(row));
+			}
+			const adopted = replacements
+				.filter((span) => said.has(span.start))
+				.map((span) => sentenceHash(span.text));
+			if (!present && adopted.length === 0 && result !== null && !waiting) {
+				await loadNames();
+				// The entry itself is meant without being named.
+				const others = endsOf(row).filter(
+					(_, side) => (side === 0 ? row.subjectEntityId : row.objectEntityId) !== entityId
+				);
+				const namesBoth = (span: SentenceSpan) => saysEach(span.text, others);
+				const unresolved = replacements.some((span) =>
+					[
+						...result.unresolved.filter((item) => item.sentenceStart === span.start),
+						...(read?.unresolved ?? []).filter((item) => item.sentence === sentenceHash(span.text))
+					].some((item) => entriesNamed(entryNames!, item.name).length !== 1)
+				);
+				if (
+					!unread.some(namesBoth) &&
+					!unresolved &&
+					!existing.some((c) => tripleKey(c) === key && place(c))
+				) {
+					lapsed.push(row);
+					for (const span of spans) {
+						if (own.has(span.start) && !given.has(span.start) && namesBoth(span)) {
+							reread.add(sentenceHash(span.text));
+						}
+					}
+					continue;
+				}
+			}
+			(corrections.get(key) ?? corrections.set(key, []).get(key)!).push({ row, adopted });
+		}
 		const awaiting = (row: (typeof existing)[number]): boolean => {
 			const old = sentenceSpans(row.sourceBody);
 			const was = old.find((span) => row.spanStart! >= span.start && row.spanStart! < span.end);
@@ -458,12 +573,7 @@ export async function applyReading(db: Db, input: ApplyReadingInput): Promise<Ap
 						!had.has(sentenceKey(span.text)) &&
 						(own.has(span.start) || span.text.includes(was.text))
 				),
-				[
-					namesOf!.get(row.subjectEntityId) ?? [],
-					row.objectEntityId === null
-						? [String(row.objectLiteral!.value)]
-						: (namesOf!.get(row.objectEntityId) ?? [])
-				]
+				endsOf(row)
 			);
 		};
 
@@ -477,7 +587,12 @@ export async function applyReading(db: Db, input: ApplyReadingInput): Promise<Ap
 			const key = tripleKey(row);
 			if (corrections.has(key)) {
 				retracted.push(row);
-				if (at) covers(key, spanAt.get(at.sentence)!);
+				// A claim read before the correction applied to it, after a merge say: it said it too.
+				if (at) {
+					for (const held of corrections.get(key)!) {
+						held.adopted.push(sentenceHash(spanAt.get(at.sentence)!.text));
+					}
+				}
 			} else if (!at) {
 				if (predicates.get(row.predicateId)?.key !== 'statement') gone.push(row);
 			} else {
@@ -501,7 +616,6 @@ export async function applyReading(db: Db, input: ApplyReadingInput): Promise<Ap
 			const key = tripleKey(claimed);
 			if (corrections.has(key)) {
 				corrected++;
-				covers(key, span);
 				continue;
 			}
 			const identity = `${span.start}|${key}`;
@@ -542,28 +656,16 @@ export async function applyReading(db: Db, input: ApplyReadingInput): Promise<Ap
 		}
 		const movedIds = new Set(moved.map((row) => row.id));
 		const lost = gone.filter((row) => !movedIds.has(row.id));
-		if (lost.length > 0) {
-			namesOf = new Map(
-				(await readableNames(tx, universeId)).map((entry) => [
-					entry.id,
-					[entry.name, ...entry.aliases.map((alias) => alias.text)]
-				])
-			);
-		}
+		if (lost.length > 0) await loadNames();
 		retracted.push(...lost.filter((row) => !awaiting(row)));
 
-		// What of the GM's nothing has read: the entry waits for it (LOR-1303).
-		const waiting = unread.some((span) => own.has(span.start));
-		// A correction none of whose sentences is left lapses, once nothing of the GM's is still
-		// unread that could be saying it again (LOR-1301).
-		const unsure = result === null || waiting;
-		for (const { row, said } of [...corrections.values()].flat()) {
-			const lapses = !unsure && said.length === 0 && !row.sentences.some((h) => inBody.has(h));
-			const added = said.filter((hash) => !row.sentences.includes(hash));
-			if (lapses !== row.lapsed || added.length > 0) {
-				await setCorrection(tx, row.id, [...row.sentences, ...added], lapses);
+		for (const { row, adopted } of [...corrections.values()].flat()) {
+			const added = adopted.filter((hash) => !row.sentences.includes(hash));
+			if (row.lapsed || added.length > 0) {
+				await setCorrection(tx, row.id, [...row.sentences, ...added], false);
 			}
 		}
+		for (const row of lapsed) await setCorrection(tx, row.id, row.sentences, true);
 
 		// Retract, then move, then add: each step frees what the next one takes in the unique index.
 		for (const batch of batches(retracted)) {
@@ -604,18 +706,19 @@ export async function applyReading(db: Db, input: ApplyReadingInput): Promise<Ap
 			for (const hash of read?.sentences ?? []) before.set(hash, (before.get(hash) ?? 0) + 1);
 			const sentences: string[] = [];
 			const present = new Set<string>();
-			const reread = new Set<string>();
+			const givenHashes = new Set<string>();
 			for (const span of spans) {
 				const hash = sentenceHash(span.text);
 				present.add(hash);
 				const left = before.get(hash) ?? 0;
 				if (left > 0) before.set(hash, left - 1);
-				if (given.has(span.start)) reread.add(hash);
-				if (left > 0 || given.has(span.start)) sentences.push(hash);
+				if (given.has(span.start)) givenHashes.add(hash);
+				if (reread.has(hash)) waiting = true;
+				else if (left > 0 || given.has(span.start)) sentences.push(hash);
 			}
 			const unresolved = new Map<string, UnresolvedName>();
 			for (const item of read?.unresolved ?? []) {
-				if (present.has(item.sentence) && !reread.has(item.sentence)) {
+				if (present.has(item.sentence) && !givenHashes.has(item.sentence)) {
 					unresolved.set(`${item.sentence}|${item.name}`, item);
 				}
 			}
@@ -654,7 +757,8 @@ export async function applyReading(db: Db, input: ApplyReadingInput): Promise<Ap
 			added: added.length,
 			retracted: retracted.length,
 			corrected,
-			drafts
+			drafts,
+			...(reread.size > 0 ? { reread: true } : {})
 		};
 	});
 }
