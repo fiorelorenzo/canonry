@@ -38,8 +38,7 @@
 		universeSlug,
 		locale,
 		headingLevel,
-		onDecided,
-		canDecide = true
+		onDecided
 	}: {
 		/** Already enriched server-side, exactly as the queue receives them, in the order to
 		 * decide them. */
@@ -55,8 +54,6 @@
 		 * accepted `update` changes the prose above this region, so the page re-runs its own
 		 * load rather than this component patching canon text it does not own. */
 		onDecided?: (action: 'accept' | 'reject' | 'undo', candidate: DiffCandidateView) => void;
-		/** False for a viewer: the cards are read, with nothing to press. */
-		canDecide?: boolean;
 	} = $props();
 
 	let t = $derived(messages(locale).proposals);
@@ -96,7 +93,6 @@
 	const decisions = new Decisions<Row>(candidates.map(rowOf), {
 		universeSlug: () => universeSlug,
 		locale: () => locale,
-		readable: () => canDecide,
 		focus: focusRegion,
 		movedOn: (id, currentText) => {
 			decisions.rows = decisions.rows.map((row) => (row.id === id ? { ...row, currentText } : row));
@@ -143,9 +139,7 @@
 				</span>
 			{/if}
 		</span>
-		{#if canDecide}
-			<KeyHint pairs={keyPairs} />
-		{/if}
+		<KeyHint pairs={keyPairs} />
 	</div>
 
 	{#if decisions.rows.length > 1}
@@ -176,6 +170,5 @@
 		{universeSlug}
 		{locale}
 		{headingLevel}
-		{canDecide}
 	/>
 </section>

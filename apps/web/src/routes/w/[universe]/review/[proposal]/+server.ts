@@ -46,7 +46,6 @@ import {
 	UndoNotPossibleError,
 	movedOnRefusal
 } from '#lib/server/proposals.ts';
-import { requireProposalDecider } from '#lib/server/proposal-gate.ts';
 import { asUuid } from '#lib/server/uuid.ts';
 import type { RequestHandler } from './$types';
 
@@ -122,7 +121,6 @@ async function notAdmittedRefusal(
 
 export const POST: RequestHandler = async ({ params, request, locals }) => {
 	const { conn, access, userId, t } = await requireUniverse(locals, params.universe);
-	requireProposalDecider(access, locals.locale);
 	const universeId = access.universe.id;
 	const proposalId = params.proposal;
 
@@ -132,8 +130,8 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 
 	// Universe-scoped before anything is written: `acceptProposal` takes an id and would
 	// happily apply a proposal belonging to a universe this session cannot see.
-	const row = asUuid(proposalId) ? await getProposal(conn, proposalId) : null;
-	if (!row || row.universeId !== universeId) error(404, t.proposals.errors.proposalNotFound);
+	const row = asUuid(proposalId) ? await getProposal(conn, universeId, proposalId) : null;
+	if (!row) error(404, t.proposals.errors.proposalNotFound);
 
 	const accept = async () => {
 		const accepted = await acceptAnyProposalForUniverse(conn, universeId, proposalId, userId);

@@ -23,7 +23,6 @@ import {
 	revelation,
 	revision,
 	universe,
-	universeMember,
 	user,
 	claim
 } from '@canonry/db/schema';
@@ -95,7 +94,6 @@ async function insertFacts(
 describe('/w/[universe]/players (issue R11, round thirteen)', () => {
 	let db: Db;
 	let ownerId: string;
-	let viewerId: string;
 	let outsiderId: string;
 	let universeSlug: string;
 
@@ -103,19 +101,16 @@ describe('/w/[universe]/players (issue R11, round thirteen)', () => {
 		db = createDb(DATABASE_URL, { max: 3 });
 
 		const ownerKey = unique('players-owner');
-		const viewerKey = unique('players-viewer');
 		const outsiderKey = unique('players-outsider');
-		const [owner, viewer, outsider] = await db
+		const [owner, outsider] = await db
 			.insert(user)
 			.values([
 				{ id: ownerKey, name: 'Players Owner', email: `${ownerKey}@example.test` },
-				{ id: viewerKey, name: 'Players Viewer', email: `${viewerKey}@example.test` },
 				{ id: outsiderKey, name: 'Players Outsider', email: `${outsiderKey}@example.test` }
 			])
 			.returning({ id: user.id });
-		if (!owner || !viewer || !outsider) throw new Error('user insert did not return three rows');
+		if (!owner || !outsider) throw new Error('user insert did not return two rows');
 		ownerId = owner.id;
-		viewerId = viewer.id;
 		outsiderId = outsider.id;
 
 		const [uni] = await db
@@ -129,13 +124,6 @@ describe('/w/[universe]/players (issue R11, round thirteen)', () => {
 			.returning({ id: universe.id, slug: universe.slug });
 		if (!uni) throw new Error('universe insert did not return a row');
 		universeSlug = uni.slug;
-
-		// A viewer, not the outsider below: 'viewer' is a real member, who this route's
-		// own doc comment says sees an identical read-only page - not the 404 a
-		// non-member gets.
-		await db
-			.insert(universeMember)
-			.values({ universeId: uni.id, userId: viewerId, role: 'viewer' });
 
 		const [session, revealed, hidden, gmOnly, other] = await db
 			.insert(entity)
@@ -420,17 +408,7 @@ describe('/w/[universe]/players (issue R11, round thirteen)', () => {
 		expect(data.log[0].key).not.toBe(data.log[1].key);
 	});
 
-	it('shows a viewer the identical read-only page, not a 404', async () => {
-		const data = (await loadAs(viewerId)) as {
-			log: Array<{ items: unknown[] }>;
-			hidden: unknown[];
-		};
-		expect(data.log).toHaveLength(1);
-		expect(data.log[0].items).toHaveLength(3);
-		expect(data.hidden.length).toBeGreaterThan(0);
-	});
-
-	it('lists an entry edited since its reveal, and reveals it again for the GM only (LOR-1583)', async () => {
+	it('lists an entry edited since its reveal, and reveals it again (LOR-1583)', async () => {
 		type Data = { older: Array<{ entityId: string; fingerprint: string }> };
 		const older = async () => ((await loadAs(ownerId)) as Data).older;
 		expect(await older()).toEqual([]);
@@ -458,14 +436,13 @@ describe('/w/[universe]/players (issue R11, round thirteen)', () => {
 			} as unknown as Parameters<NonNullable<typeof actions.revealAgain>>[0];
 			return actions.revealAgain!(event);
 		};
-		expect(await statusOf(post(viewerId, shown!.fingerprint) as Promise<unknown>)).toBe(403);
 		expect(await post(ownerId, 'an older look')).toMatchObject({ status: 409 });
 		expect(await older()).toHaveLength(1);
 		expect(await post(ownerId, shown!.fingerprint)).toEqual({ revealAgain: 'revealed' });
 		expect(await older()).toEqual([]);
 	});
 
-	it('keeps an entry to the GM and allows it again, for those who may write (LOR-1679)', async () => {
+	it('keeps an entry to the GM and allows it again (LOR-1679)', async () => {
 		const [seen] = await db
 			.select({ id: entity.id, visibility: entity.visibility })
 			.from(revelation)
@@ -491,7 +468,6 @@ describe('/w/[universe]/players (issue R11, round thirteen)', () => {
 					.where(eq(entity.id, seen!.id))
 			)[0]!.visibility;
 
-		expect(await statusOf(post(viewerId, 'gm_only') as Promise<unknown>)).toBe(403);
 		expect(await post(ownerId, 'everyone')).toMatchObject({ status: 400 });
 		expect(await stored()).toBe('revealable');
 		expect(await post(ownerId, 'gm_only')).toEqual({ visibility: 'gm_only' });

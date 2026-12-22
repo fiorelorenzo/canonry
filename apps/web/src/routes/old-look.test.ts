@@ -23,8 +23,7 @@ const NOT_YET_MOVED = new Set([
 	'routes/w/[universe]/ask/+page.svelte',
 	'routes/w/[universe]/ask/[conversationId]/+page.svelte',
 	'routes/w/[universe]/import/+page.svelte',
-	'routes/w/[universe]/players/+page.svelte',
-	'routes/w/[universe]/settings/+page.svelte'
+	'routes/w/[universe]/players/+page.svelte'
 ]);
 
 /** A filled button with a border is a control, not a box. */

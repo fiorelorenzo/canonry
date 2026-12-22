@@ -82,16 +82,32 @@ describe('revealing part of an entry (LOR-1601)', () => {
 			.returning();
 
 		const offer = async () => (await revealOffer(db, u.id, aldric.id))!;
-		/** Reveals the sentences of the entry that start as given. */
-		const choose = async (session: { id: string }, starts: string[], claimIds: string[] = []) => {
-			const parts = (await offer()).parts.filter((part) => part.kind === 'sentence');
+		/** Reveals the sentences of the entry that start as given, and, as the chooser ticks them,
+		 * the headings above them; or the headings named. */
+		const choose = async (
+			session: { id: string },
+			starts: string[],
+			claimIds: string[] = [],
+			titles?: string[]
+		) => {
+			const above: { level: number; key: string }[] = [];
+			const sentences = new Set<string>();
+			const headings = new Set<string>();
+			for (const part of (await offer()).parts) {
+				if (part.kind === 'heading') {
+					while (above.length && above.at(-1)!.level >= part.level) above.pop();
+					above.push(part);
+				} else if (starts.some((start) => part.text.startsWith(start))) {
+					sentences.add(part.key);
+					for (const heading of above) headings.add(heading.key);
+				}
+			}
 			return revealChosen(db, {
 				universeId: u.id,
 				entityId: aldric.id,
 				sessionEntityId: session.id,
-				sentences: parts
-					.filter((part) => starts.some((start) => part.text.startsWith(start)))
-					.map((part) => part.key),
+				sentences: [...sentences],
+				headings: titles ?? [...headings],
 				claimIds
 			});
 		};
@@ -177,6 +193,40 @@ describe('revealing part of an entry (LOR-1601)', () => {
 		expect(await revealedDrift(db, w.u.id)).toEqual([]);
 		await w.choose(w.two, ['Aldric']);
 		expect((await w.page()).body).not.toContain('Ola');
+	});
+
+	it('publishes a heading only when the GM ticks it, and never by revealing again', async () => {
+		const w = await world();
+		await w.choose(w.one, ['He counts'], [], []);
+		expect((await w.page()).body).toContain('He counts exits.');
+		expect((await w.page()).body).not.toContain('Habits');
+
+		await w.choose(w.one, [], [], ['habits']);
+		expect((await w.page()).body).toContain('## Habits\n\nHe counts exits.');
+
+		await w.save(BODY.replace('## Habits', '## Habits of a traitor'));
+		const [drift] = await revealedDrift(db, w.u.id);
+		expect(drift!.after.text).not.toContain('traitor');
+		await revealAgain(db, {
+			universeId: w.u.id,
+			entityId: w.aldric.id,
+			fingerprint: drift!.fingerprint
+		});
+		expect((await w.page()).body).not.toContain('traitor');
+		expect((await w.offer()).parts).toContainEqual(
+			expect.objectContaining({ kind: 'heading', key: 'habits of a traitor', known: false })
+		);
+
+		await w.choose(w.two, [], [], ['habits of a traitor']);
+		expect((await w.page()).body).toContain('## Habits of a traitor\n\nHe counts exits.');
+	});
+
+	it('gives no page to a heading ticked alone', async () => {
+		const w = await world();
+
+		expect(await w.choose(w.one, [], [], ['habits'])).toBe('nothing');
+
+		expect(await publicEntityBySlug(db, w.u.id, w.aldric.slug)).toMatchObject({ status: 'gap' });
 	});
 
 	it('does not call a change of layout around the told sentences an older version', async () => {
@@ -294,6 +344,7 @@ describe('revealing part of an entry (LOR-1601)', () => {
 			entityId: w.aldric.id,
 			sessionEntityId: w.one.id,
 			sentences: [] as string[],
+			headings: [] as string[],
 			claimIds: [] as string[]
 		};
 		if (hidden?.kind !== 'sentence') throw new Error('the secret is offered as a locked sentence');

@@ -59,7 +59,11 @@ export const POST: RequestHandler = async (event) => {
 	// place's own language rather than the GM's interface language (SPEC.md §17): the two are
 	// decided here, once, where the request already knows both.
 	const placeRow = await conn.query.entity.findFirst({
-		where: (entity, { eq }) => eq(entity.id, context.placeEntityId as string),
+		where: (entity, { and, eq }) =>
+			and(
+				eq(entity.id, context.placeEntityId as string),
+				eq(entity.universeId, access.universe.id)
+			),
 		columns: { name: true, language: true, body: true }
 	});
 	const placeName = placeRow?.name ?? 'this place';

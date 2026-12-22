@@ -355,22 +355,31 @@ export async function createMediaAsset(
  * moving a picture between entries. This is the accept guardrail 6 asks for: an image
  * with no entry can never reach players, so attaching it is the human review, not a
  * second publish click. */
+/** The row `id` of this world, and no other's. */
+const inWorld = (universeId: string, id: string) =>
+	and(eq(mediaAsset.id, id), eq(mediaAsset.universeId, universeId));
+
 export async function attachMediaAsset(
 	db: Db,
+	universeId: string,
 	id: string,
 	entityId: string
 ): Promise<MediaAssetRow> {
 	const [updated] = await db
 		.update(mediaAsset)
 		.set({ entityId })
-		.where(and(eq(mediaAsset.id, id), isNull(mediaAsset.entityId)))
+		.where(and(inWorld(universeId, id), isNull(mediaAsset.entityId)))
 		.returning();
 	if (!updated) throw new Error(`attachMediaAsset: no unattached media_asset row "${id}"`);
 	return updated;
 }
 
-export async function mediaAssetById(db: Db, id: string): Promise<MediaAssetRow | undefined> {
-	const rows = await db.select().from(mediaAsset).where(eq(mediaAsset.id, id)).limit(1);
+export async function mediaAssetById(
+	db: Db,
+	universeId: string,
+	id: string
+): Promise<MediaAssetRow | undefined> {
+	const rows = await db.select().from(mediaAsset).where(inWorld(universeId, id)).limit(1);
 	return rows[0];
 }
 
@@ -393,13 +402,14 @@ export async function mediaAssetsByIds(db: Db, ids: readonly string[]): Promise<
  * deliberate act in reverse, not a special case. */
 export async function setMediaAssetGmOnly(
 	db: Db,
+	universeId: string,
 	id: string,
 	gmOnly: boolean
 ): Promise<MediaAssetRow> {
 	const [updated] = await db
 		.update(mediaAsset)
 		.set({ gmOnly })
-		.where(eq(mediaAsset.id, id))
+		.where(inWorld(universeId, id))
 		.returning();
 	if (!updated) throw new Error(`setMediaAssetGmOnly: no media_asset row "${id}"`);
 	return updated;
@@ -412,8 +422,12 @@ export async function setMediaAssetGmOnly(
  * entry's body still points at it. This module only reads and writes Postgres, same
  * as every other function here - it does not re-check what the route already checked.
  */
-export async function deleteMediaAsset(db: Db, id: string): Promise<MediaAssetRow> {
-	const [deleted] = await db.delete(mediaAsset).where(eq(mediaAsset.id, id)).returning();
+export async function deleteMediaAsset(
+	db: Db,
+	universeId: string,
+	id: string
+): Promise<MediaAssetRow> {
+	const [deleted] = await db.delete(mediaAsset).where(inWorld(universeId, id)).returning();
 	if (!deleted) throw new Error(`deleteMediaAsset: no media_asset row "${id}"`);
 	return deleted;
 }

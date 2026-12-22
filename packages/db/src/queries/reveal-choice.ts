@@ -1,6 +1,12 @@
 // LOR-1601, SPEC.md §10: what a GM can reveal of one entry, sentence by sentence, link by link and
 // fact by fact, what they chose, and how much of each revealed entry is left to tell.
-import { keptSentences, revealParts, type RevealHeading, type RevealSentence } from '@canonry/lang';
+import {
+	keptHeadings,
+	keptSentences,
+	revealParts,
+	type RevealHeading,
+	type RevealSentence
+} from '@canonry/lang';
 import { and, asc, eq, inArray, isNotNull, ne, not, or, sql } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import { claim } from '../schema/claim.js';
@@ -24,7 +30,8 @@ import { entityRevealedExists, isPubliclyVisible, publiclyVisible } from './visi
 
 /** A sentence of the entry, and whether players already read it and since which session. */
 export type RevealOfferPart =
-	RevealHeading | (RevealSentence & { known: boolean; since: string | null });
+	| (RevealHeading & { known: boolean })
+	| (RevealSentence & { known: boolean; since: string | null });
 
 export interface RevealOfferClaim {
 	claimId: string;
@@ -195,6 +202,7 @@ export async function revealOffer(
 
 	const copy = await readCopy(db, entityId);
 	const read = copy ? keptSentences(row.body, new Set(), copy.body) : new Set<number>();
+	const titles = copy ? keptHeadings(row.body, new Set(), copy.body) : new Set<number>();
 	const first = copy ? await firstReveal(db, entityId) : undefined;
 	const sessionNames = new Map(sessions.map((s) => [s.id, s.name]));
 	const since = (key: string): string | null => {
@@ -202,7 +210,7 @@ export async function revealOffer(
 		return (id ? sessionNames.get(id) : first?.sessionName) ?? null;
 	};
 	const parts: RevealOfferPart[] = revealParts(row.body).map((part, at) => {
-		if (part.kind === 'heading') return part;
+		if (part.kind === 'heading') return { ...part, known: titles.has(at) };
 		const known = read.has(at);
 		return { ...part, known, since: known ? since(part.key) : null };
 	});
@@ -265,6 +273,8 @@ export interface RevealChosenInput {
 	sessionEntityId: string | null;
 	/** `revealParts` keys of sentences outside every fence. */
 	sentences: string[];
+	/** `revealParts` keys of headings: players get one only when it is named here. */
+	headings: string[];
 	claimIds: string[];
 	confirmedBy?: string | null;
 }
@@ -273,8 +283,9 @@ export interface RevealChosenInput {
  * when players already had all of it. */
 export type RevealChosenOutcome = 'revealed' | 'changed' | 'nothing';
 
-/** Reveals what the GM chose. The entry gets a page only when a sentence of it is chosen: its copy
- * then holds those and the ones players already read that it still says, never one left out. */
+/** Reveals what the GM chose. The entry gets a page only when a sentence or a heading of it is
+ * chosen: its copy then holds those and the ones players already read that it still says, never one
+ * left out. */
 export async function revealChosen(db: Db, input: RevealChosenInput): Promise<RevealChosenOutcome> {
 	const { universeId, entityId, sessionEntityId } = input;
 	return db.transaction(async (tx) => {
@@ -290,45 +301,58 @@ export async function revealChosen(db: Db, input: RevealChosenInput): Promise<Re
 			if (part.kind !== 'sentence' || part.fence !== null) continue;
 			sentences.set(part.key, part.known && (sentences.get(part.key) ?? true));
 		}
+		const headings = new Map<string, boolean>();
+		for (const part of offer.parts) {
+			if (part.kind !== 'heading') continue;
+			headings.set(part.key, part.known && (headings.get(part.key) ?? true));
+		}
 		const claims = new Map(offer.claims.map((c) => [c.claimId, c.known]));
 		if (
 			input.sentences.some((key) => !sentences.has(key)) ||
+			input.headings.some((key) => !headings.has(key)) ||
 			input.claimIds.some((id) => !claims.has(id))
 		) {
 			return 'changed';
 		}
 		const chosen = new Set(input.sentences.filter((key) => !sentences.get(key)));
+		const titles = new Set(input.headings.filter((key) => !headings.get(key)));
 		const chosenClaims = [...new Set(input.claimIds.filter((id) => !claims.get(id)))];
-		if (chosen.size === 0 && chosenClaims.length === 0) return 'nothing';
+		if (chosen.size === 0 && titles.size === 0 && chosenClaims.length === 0) return 'nothing';
 
 		const target = {
 			universeId,
 			sessionEntityId,
 			confirmedBy: input.confirmedBy ?? null
 		};
-		if (chosen.size > 0) {
+		if (chosen.size > 0 || titles.size > 0) {
 			const live = (await currentEntryVersions(tx, [entityId])).get(entityId)!;
 			const copy = await readCopy(tx, entityId);
-			const part = partOf(live, chosen, copy?.body ?? '');
-			const held = readableKeys(part.body);
-			const whole = held.length === readableKeys(live.body).length;
-			const first = copy?.told === null ? await firstReveal(tx, entityId) : undefined;
-			const told = whole
-				? null
-				: Object.fromEntries(
-						held.map((key) => [
-							key,
-							chosen.has(key)
-								? sessionEntityId
-								: (copy?.told?.[key] ?? first?.sessionEntityId ?? null)
-						])
-					);
-			await replaceCopy(tx, { ...(whole ? live : part), told });
-			if (sessionEntityId) await ensureSessionVersion(tx, sessionEntityId);
-			await revealLiveRow(tx, toRow('entity', { ...target, entityId }), [
-				revelation.entityId,
-				revelation.sessionEntityId
-			]);
+			const part = partOf(live, chosen, copy?.body ?? '', titles);
+			// A ticked heading that would stand over nothing they read gives no page and changes none.
+			if (chosen.size > 0 || (copy && part.body !== copy.body)) {
+				const held = readableKeys(part.body);
+				// Whole only when no sentence and no heading of it is left to tell.
+				const whole = revealParts(part.body).length === revealParts(live.body).length;
+				const first = copy?.told === null ? await firstReveal(tx, entityId) : undefined;
+				const told = whole
+					? null
+					: Object.fromEntries(
+							held.map((key) => [
+								key,
+								chosen.has(key)
+									? sessionEntityId
+									: (copy?.told?.[key] ?? first?.sessionEntityId ?? null)
+							])
+						);
+				await replaceCopy(tx, { ...(whole ? live : part), told });
+				if (sessionEntityId) await ensureSessionVersion(tx, sessionEntityId);
+				await revealLiveRow(tx, toRow('entity', { ...target, entityId }), [
+					revelation.entityId,
+					revelation.sessionEntityId
+				]);
+			} else if (chosenClaims.length === 0) {
+				return 'nothing';
+			}
 		}
 		for (const claimId of chosenClaims) {
 			await revealClaimLive(tx as unknown as Db, { ...target, claimId });

@@ -12,11 +12,10 @@ import { eq } from '@canonry/db';
 import { entity } from '@canonry/db/schema';
 import { messages } from '#lib/i18n/index.ts';
 import type { RequestHandler } from './$types';
-import { loadMediaContext, requireWriter } from '../_context.js';
+import { loadMediaContext } from '../_context.js';
 
 export const POST: RequestHandler = async ({ request, params, locals }) => {
 	const context = await loadMediaContext(locals, params.universe, params.slug);
-	requireWriter(locals, context.role);
 
 	const body: unknown = await request.json();
 	const modifier =
@@ -34,7 +33,6 @@ export const POST: RequestHandler = async ({ request, params, locals }) => {
 /** Clears the override back to null, so the entry inherits the universe style again. */
 export const DELETE: RequestHandler = async ({ params, locals }) => {
 	const context = await loadMediaContext(locals, params.universe, params.slug);
-	requireWriter(locals, context.role);
 
 	await context.conn
 		.update(entity)

@@ -2,7 +2,7 @@
  * LOR-1234: the GM's two edits of time, through the routes they post to. An entry's relations
  * panel sets when a relationship holds (`?/setInterval` on the entry page), and the writing state of a
  * session sets its place on the table's timeline (`?/setOrdinal`). Each refusal is said in the
- * GM's language and writes nothing, a viewer is refused whole, and the entry page's loader
+ * GM's language and writes nothing, and the entry page's loader
  * carries the interval and the sessions the form offers.
  */
 import { randomUUID } from 'node:crypto';
@@ -16,7 +16,6 @@ import {
 	universeMember,
 	user
 } from '@canonry/db/schema';
-import { isHttpError } from '@sveltejs/kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { actions as entryActions, load as entryLoad } from './+page.server.js';
 
@@ -33,9 +32,7 @@ type Failure = { status: number; data: { intervalError?: string; ordinalError?: 
 describe('editing time from the entry page and the session editor (LOR-1234)', () => {
 	let db: Db;
 	let gm: App.Locals;
-	let viewer: App.Locals;
 	let gmId: string;
-	let viewerId: string;
 	let universeId: string;
 	let universeSlug: string;
 	let aldric: { id: string; slug: string };
@@ -52,21 +49,15 @@ describe('editing time from the entry page and the session editor (LOR-1234)', (
 			return { id, locals: { user: { id }, locale: 'en' } as App.Locals };
 		};
 		const g = await mk('interval-gm');
-		const v = await mk('interval-viewer');
 		gmId = g.id;
-		viewerId = v.id;
 		gm = g.locals;
-		viewer = v.locals;
 		universeSlug = unique('interval-edit');
 		const [uni] = await db
 			.insert(universe)
 			.values({ ownerUserId: gmId, name: 'Interval Edit', slug: universeSlug, kind: 'homebrew' })
 			.returning();
 		universeId = uni!.id;
-		await db.insert(universeMember).values([
-			{ universeId, userId: gmId, role: 'owner' },
-			{ universeId, userId: viewerId, role: 'viewer' }
-		]);
+		await db.insert(universeMember).values([{ universeId, userId: gmId, role: 'owner' }]);
 		sessions = [];
 		for (let i = 1; i <= 6; i += 1) {
 			const [row] = await db
@@ -138,7 +129,7 @@ describe('editing time from the entry page and the session editor (LOR-1234)', (
 
 	afterAll(async () => {
 		await db.delete(universe).where(eq(universe.id, universeId));
-		for (const id of [gmId, viewerId]) await db.delete(user).where(eq(user.id, id));
+		await db.delete(user).where(eq(user.id, gmId));
 		await closeDb(db);
 	});
 
@@ -177,7 +168,6 @@ describe('editing time from the entry page and the session editor (LOR-1234)', (
 		} as Parameters<typeof entryLoad>[0])) as unknown as {
 			relations: Array<{ claimIds: string[]; validFrom: number | null; validTo: number | null }>;
 			sessions: Array<{ ordinal: number; name: string }>;
-			canWrite: boolean;
 		};
 		expect(data.relations).toHaveLength(1);
 		expect(data.relations[0]).toMatchObject({
@@ -186,12 +176,6 @@ describe('editing time from the entry page and the session editor (LOR-1234)', (
 			validTo: null
 		});
 		expect(data.sessions.map((s) => s.ordinal)).toEqual([1, 2, 3, 4, 5, 6]);
-		expect(data.canWrite).toBe(true);
-		const asViewer = (await entryLoad({
-			params: { universe: universeSlug, slug: aldric.slug },
-			locals: viewer
-		} as Parameters<typeof entryLoad>[0])) as unknown as { canWrite: boolean };
-		expect(asViewer.canWrite).toBe(false);
 	});
 
 	it('lets a GM end a relationship at session 5, with the date as the world says it', async () => {
@@ -273,17 +257,6 @@ describe('editing time from the entry page and the session editor (LOR-1234)', (
 		expect(notHis.status).toBe(404);
 		expect(await stored(otherClaimId)).toMatchObject({ validFrom: null, validTo: null });
 		expect(await stored(claimId)).toMatchObject({ validFrom: null, validTo: null });
-	});
-
-	it('refuses a viewer outright', async () => {
-		const err = await setInterval(viewer, [
-			['claimId', claimId],
-			['validTo', '2']
-		]).catch((e: unknown) => e);
-		expect(isHttpError(err) && err.status).toBe(403);
-		expect(await stored(claimId)).toMatchObject({ validTo: null });
-		const ordinalErr = await setOrdinal(viewer, sessions[0]!.slug, '9').catch((e: unknown) => e);
-		expect(isHttpError(ordinalErr) && ordinalErr.status).toBe(403);
 	});
 
 	it('lets the editor of a session move it, unless a number is taken or a relation would change', async () => {

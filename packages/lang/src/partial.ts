@@ -1,7 +1,8 @@
 // LOR-1601: the GM reveals an entry sentence by sentence, so a player's copy may hold only some of
 // them. A sentence is what `splitIntoSentences` says one is, cut at list items and quoted
 // paragraphs; a table or a code block is taken whole. A copy keeps the chosen sentences where they
-// stood, never reordered, and no heading that would stand over nothing.
+// stood, never reordered. A heading is something players are told too: a copy has one only when it
+// was chosen or they already read it, and never over nothing.
 import { stripMentionSyntax } from './mentions.js';
 import { splitSecretBlocks, type SecretBlockKind } from './secret-blocks.js';
 import { sentenceKey, splitIntoSentences } from './sentences.js';
@@ -9,6 +10,8 @@ import { sentenceKey, splitIntoSentences } from './sentences.js';
 export interface RevealHeading {
 	kind: 'heading';
 	level: number;
+	/** Names the heading by its words, as a sentence's key does. */
+	key: string;
 	text: string;
 }
 
@@ -115,7 +118,8 @@ const sentencesOf = (block: Block): string[] => {
 export function revealParts(body: string): (RevealHeading | RevealSentence)[] {
 	return blocksOf(body).flatMap((block): (RevealHeading | RevealSentence)[] => {
 		if (block.kind === 'heading') {
-			return [{ kind: 'heading', level: block.level, text: block.line.replace(/^#+[ \t]+/, '') }];
+			const text = block.line.replace(/^#+[ \t]+/, '');
+			return [{ kind: 'heading', level: block.level, key: keyOf(text), text }];
 		}
 		const fence = block.kind === 'fence' ? block.fence : null;
 		return sentencesOf(block).map((text) => ({ kind: 'sentence', key: keyOf(text), text, fence }));
@@ -155,16 +159,44 @@ export function keptSentences(
 	return kept;
 }
 
-/** `body` with only the sentences `keptSentences` names outside its fences. The fenced blocks
- * stay, as they stay in a whole copy: players are never shown them, and they are how a later
- * withdrawal knows what was already hidden. */
-export function composeRevealed(body: string, chosen: ReadonlySet<string>, read = ''): string {
+/** Which of `revealParts(body)` are headings a copy may hold: each whose key `chosen` names, and
+ * each heading the copy `read` holds, as many times as it holds it. */
+export function keptHeadings(
+	body: string,
+	chosen: ReadonlySet<string>,
+	read = ''
+): ReadonlySet<number> {
+	const told = new Map<string, number>();
+	for (const part of revealParts(read)) {
+		if (part.kind === 'heading') told.set(part.key, (told.get(part.key) ?? 0) + 1);
+	}
+	const kept = new Set<number>();
+	revealParts(body).forEach((part, at) => {
+		if (part.kind !== 'heading') return;
+		const left = told.get(part.key) ?? 0;
+		if (left > 0) told.set(part.key, left - 1);
+		if (left > 0 || chosen.has(part.key)) kept.add(at);
+	});
+	return kept;
+}
+
+/** `body` with only the sentences `keptSentences` names outside its fences, under the headings
+ * `keptHeadings` names. The fenced blocks stay, as they stay in a whole copy: players are never
+ * shown them, and they are how a later withdrawal knows what was already hidden. */
+export function composeRevealed(
+	body: string,
+	chosen: ReadonlySet<string>,
+	read = '',
+	headings: ReadonlySet<string> = new Set()
+): string {
 	const keep = keptSentences(body, chosen, read);
+	const titles = keptHeadings(body, headings, read);
 	const blocks = blocksOf(body);
 	/** Where the next part stands in `revealParts(body)`. */
 	let at = 0;
-	const kept = blocks.map((block) => {
-		if (block.kind === 'heading') at++;
+	const titled = new Set<number>();
+	const kept = blocks.map((block, i) => {
+		if (block.kind === 'heading' && titles.has(at++)) titled.add(i);
 		if (block.kind === 'heading' || block.kind === 'rule') return null;
 		const sentences = sentencesOf(block);
 		const first = at;
@@ -196,7 +228,12 @@ export function composeRevealed(body: string, chosen: ReadonlySet<string>, read 
 			rule = block.text;
 			continue;
 		}
-		const text = block.kind === 'heading' ? (heads(i, block.level) ? block.line : null) : kept[i]!;
+		const text =
+			block.kind === 'heading'
+				? titled.has(i) && heads(i, block.level)
+					? block.line
+					: null
+				: kept[i]!;
 		if (text === null) continue;
 		if (last !== null) {
 			const tight = !gap && block.kind === last && (last === 'item' || last === 'quote');

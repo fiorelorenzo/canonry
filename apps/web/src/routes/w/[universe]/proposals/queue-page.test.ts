@@ -1,11 +1,12 @@
 /**
  * The queue's page against a real Postgres (LOR-1595): an update with no text is decided as it
- * is, an address that names nothing opens the list, and a viewer is offered nothing.
+ * is, an address that names nothing opens the list, and an import says which notes were entries.
  */
 import { randomUUID } from 'node:crypto';
 import { closeDb, createDb, eq, type Db } from '@canonry/db';
 import {
 	entity,
+	importJob,
 	proposal,
 	proposalPlan,
 	SHIPPED_ENTITY_KIND_ID,
@@ -16,8 +17,7 @@ import {
 import { isHttpError } from '@sveltejs/kit';
 import { render } from 'svelte/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import DecisionCard from '#lib/components/proposals/DecisionCard.svelte';
-import { Decisions, type DecisionRow } from '#lib/components/proposals/decisions.svelte.ts';
+import ImportJobNotice from '#lib/components/proposals/ImportJobNotice.svelte';
 import type { QueueData } from '#lib/components/proposals/queue.js';
 import type { DecisionCardData } from '#lib/server/decision-card.ts';
 import { testDatabaseUrl } from '../../../../test-database-url.js';
@@ -31,7 +31,6 @@ interface Loaded {
 	openId: string | null;
 	openCard: DecisionCardData | null;
 	openImportId: string | null;
-	canDecide: boolean;
 }
 
 describe('the queue page', () => {
@@ -40,26 +39,19 @@ describe('the queue page', () => {
 	let slug: string;
 	let entryId: string;
 	let renameId: string;
-	const users: Record<'gm' | 'viewer', string> = { gm: '', viewer: '' };
+	const users = { gm: '' };
 
 	beforeAll(async () => {
 		db = createDb(testDatabaseUrl(), { max: 2 });
-		for (const role of ['gm', 'viewer'] as const) {
-			users[role] = `queue-${role}-${randomUUID()}`;
-			await db
-				.insert(user)
-				.values({ id: users[role], name: role, email: `${users[role]}@example.test` });
-		}
+		users.gm = `queue-gm-${randomUUID()}`;
+		await db.insert(user).values({ id: users.gm, name: 'gm', email: `${users.gm}@example.test` });
 		slug = `queue-${randomUUID()}`;
 		const [world] = await db
 			.insert(universe)
 			.values({ ownerUserId: users.gm, name: 'Queue', slug, kind: 'homebrew' })
 			.returning();
 		universeId = world!.id;
-		await db.insert(universeMember).values([
-			{ universeId, userId: users.gm, role: 'owner' },
-			{ universeId, userId: users.viewer, role: 'viewer' }
-		]);
+		await db.insert(universeMember).values({ universeId, userId: users.gm, role: 'owner' });
 		const [entry] = await db
 			.insert(entity)
 			.values({
@@ -104,11 +96,11 @@ describe('the queue page', () => {
 		await closeDb(db);
 	});
 
-	const open = async (query: string, userId = users.gm) =>
+	const open = async (query: string) =>
 		(await load({
 			params: { universe: slug },
 			url: new URL(`http://localhost/w/${slug}/proposals${query}`),
-			locals: { user: { id: userId }, locale: 'en' }
+			locals: { user: { id: users.gm }, locale: 'en' }
 		} as Parameters<typeof load>[0])) as unknown as Loaded;
 
 	it('opens the list for an address whose ids are not ids', async () => {
@@ -129,23 +121,66 @@ describe('the queue page', () => {
 		).rejects.toSatisfy((err) => isHttpError(err, 404));
 	});
 
-	it('reads a viewer the card with nothing to press', async () => {
-		const data = await open('', users.viewer);
-		expect(data.canDecide).toBe(false);
-		if (data.openCard?.type !== 'change') throw new Error('expected a change card');
-		const rows: DecisionRow[] = [{ id: renameId, title: 'r', outcome: 'pending', card: 'change' }];
-		const props = {
-			decisions: new Decisions(rows, { universeSlug: () => slug, locale: () => 'en' }),
-			card: data.openCard,
-			universeSlug: slug,
-			locale: 'en' as const,
-			headingLevel: 2 as const
-		};
-		// The same card for a GM has both buttons, or their absence would prove nothing.
-		expect(render(DecisionCard, { props }).body).toMatch(/Accept[\s\S]*Reject/);
-		const read = render(DecisionCard, { props: { ...props, canDecide: false } }).body;
-		expect(read).toContain('New name: Il Ratto Dorato');
-		expect(read).not.toMatch(/Accept|Reject/);
+	it('names the notes of an import that are entries of this world already, and never another world’s (LOR-1678)', async () => {
+		const [other] = await db
+			.insert(universe)
+			.values({
+				ownerUserId: users.gm,
+				name: 'Other',
+				slug: `other-${randomUUID()}`,
+				kind: 'homebrew'
+			})
+			.returning();
+		const [theirs] = await db
+			.insert(entity)
+			.values({
+				universeId: other!.id,
+				kindId: SHIPPED_ENTITY_KIND_ID.place,
+				name: 'Elsewhere',
+				slug: `elsewhere-${randomUUID()}`
+			})
+			.returning();
+		const [job] = await db
+			.insert(importJob)
+			.values({
+				universeId,
+				sourceType: 'obsidian',
+				playbook: 'obsidian',
+				playbookVersion: 1,
+				artefactPath: '/tmp/queue-page.upload',
+				artefactSha256: 'c'.repeat(64),
+				documentCount: 2,
+				status: 'finished',
+				checkpoint: {
+					documents: {
+						a: {
+							status: 'skipped_unchanged',
+							path: 'Places/Rat.md',
+							matched: [{ entityId: entryId, outcome: 'unchanged' }]
+						},
+						b: {
+							status: 'finished',
+							path: 'Places/Elsewhere.md',
+							matched: [{ entityId: theirs!.id, outcome: 'update' }]
+						}
+					}
+				}
+			})
+			.returning();
+
+		// An import that proposed nothing: the notes are all there is to read about it.
+		const data = await open(`?import=${job!.id}`);
+		const [shown] = data.queue.jobs.filter((found) => found.id === job!.id);
+		expect(shown!.matched).toMatchObject([
+			{ path: 'Places/Rat.md', name: 'The Gilded Rat', outcome: 'unchanged' }
+		]);
+		const body = render(ImportJobNotice, {
+			props: { job: shown!, universeSlug: slug, locale: 'en', alone: true }
+		}).body;
+		expect(body).toMatch(/<details[^>]* open/);
+		expect(body).toContain('Places/Rat.md');
+		await db.delete(importJob).where(eq(importJob.id, job!.id));
+		await db.delete(universe).where(eq(universe.id, other!.id));
 	});
 
 	it('decides an update that only renames, showing the names before it', async () => {

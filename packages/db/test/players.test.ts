@@ -493,7 +493,7 @@ describe('players', () => {
 				entityId: aldric.id,
 				sessionEntityId: session.id
 			});
-			await setMediaAssetGmOnly(db, portrait.id, true);
+			await setMediaAssetGmOnly(db, portrait.universeId, portrait.id, true);
 
 			// Guardrail 6 has no exception for images, and a cover is not a special case of a
 			// visible one: setting it shows it to the GM and to nobody else while gm_only holds.
@@ -502,14 +502,14 @@ describe('players', () => {
 			expect(whileHeldBack.coverImageId).toBeNull();
 			expect(JSON.stringify(whileHeldBack)).not.toContain(portrait.id);
 
-			await setMediaAssetGmOnly(db, portrait.id, false);
+			await setMediaAssetGmOnly(db, portrait.universeId, portrait.id, false);
 			const afterRelease = await publicEntityBySlug(db, u.id, aldric.slug);
 			if (afterRelease?.status !== 'full') throw new Error('expected a full entity');
 			expect(afterRelease.coverImageId).toBe(portrait.id);
 
 			// And back: marking it gm_only again is the same deliberate act in reverse, so
 			// the band goes away again rather than surviving on the cover column alone.
-			await setMediaAssetGmOnly(db, portrait.id, true);
+			await setMediaAssetGmOnly(db, portrait.universeId, portrait.id, true);
 			const afterHeldAgain = await publicEntityBySlug(db, u.id, aldric.slug);
 			if (afterHeldAgain?.status !== 'full') throw new Error('expected a full entity');
 			expect(afterHeldAgain.coverImageId).toBeNull();
@@ -700,17 +700,17 @@ describe('players', () => {
 				entityId: aldric.id,
 				sessionEntityId: session.id
 			});
-			await setMediaAssetGmOnly(db, asset.id, true);
+			await setMediaAssetGmOnly(db, asset.universeId, asset.id, true);
 
 			expect(await publicMediaAssetById(db, u.id, asset.id)).toBeUndefined();
 
-			await setMediaAssetGmOnly(db, asset.id, false);
+			await setMediaAssetGmOnly(db, asset.universeId, asset.id, false);
 			expect(await publicMediaAssetById(db, u.id, asset.id)).toEqual({
 				path: '/media/publish-gate-portrait.png',
 				mimeType: 'image/png'
 			});
 
-			await setMediaAssetGmOnly(db, asset.id, true);
+			await setMediaAssetGmOnly(db, asset.universeId, asset.id, true);
 			expect(await publicMediaAssetById(db, u.id, asset.id)).toBeUndefined();
 		});
 

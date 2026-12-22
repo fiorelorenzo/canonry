@@ -12,6 +12,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	const nothing = choiceFrom(context, {
 		sessionId: offer.sessionId ?? '',
 		sentences: [],
+		headings: [],
 		claimIds: []
 	})!;
 	// A kept entry has no page for players, so there is nothing to preview.
@@ -29,6 +30,7 @@ export const actions: Actions = {
 		const choice = choiceFrom(context, {
 			sessionId: data.get('sessionId'),
 			sentences: data.getAll('sentence'),
+			headings: data.getAll('heading'),
 			claimIds: data.getAll('claim')
 		});
 		const fingerprint = data.get('fingerprint');
