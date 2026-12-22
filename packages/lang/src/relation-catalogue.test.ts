@@ -13,6 +13,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	normalizeRelationLabel,
+	opposesRelationType,
 	RELATION_TYPE_CATALOGUE,
 	relationTypeMatchCandidates
 } from './relation-catalogue.js';
@@ -452,5 +453,82 @@ describe('the shipped catalogue is unmoved by the morphology rules (issues #669,
 				expect(hit, `${key}: ${candidate.label}`).toBe(true);
 			}
 		}
+	});
+});
+
+describe('a phrase that says the opposite of a relation (LOR-69)', () => {
+	const shipped = (key: string) => ({
+		key,
+		...RELATION_TYPE_CATALOGUE.en[key]!,
+		universeId: null
+	});
+
+	it.each([
+		'combatte contro',
+		'è nemico di',
+		'acerrimo nemico di',
+		'rivale di',
+		'in guerra con',
+		'attaccato da',
+		'minaccia',
+		'dà la caccia a',
+		'ha ucciso',
+		'distrutta da',
+		'odia',
+		'enemy of',
+		'sworn enemy of',
+		'arch-rival of',
+		'fights against',
+		'is at war with',
+		'hunted by',
+		'betrayed by',
+		'is a sworn enemy of',
+		'è un acerrimo nemico di',
+		'an old rival of',
+		'has been attacked by',
+		'è stato attaccato da',
+		'viene attaccato da',
+		'sta combattendo contro',
+		'wars with',
+		'wages war on'
+	])('refuses friendship and protection to "%s"', (label) => {
+		expect(opposesRelationType(label, shipped('ally_of'))).toBe(true);
+		expect(opposesRelationType(label, shipped('protects'))).toBe(true);
+		expect(opposesRelationType(label, shipped('member_of'))).toBe(false);
+		expect(opposesRelationType(label, shipped('parent_of'))).toBe(false);
+	});
+
+	it.each([
+		'alleato di',
+		'combatte al fianco di',
+		'combatte per',
+		'protegge',
+		'protegge dalla minaccia di',
+		'difende contro',
+		'cacciatore di',
+		'venera',
+		'allied against',
+		'protects against',
+		'friend of',
+		'guards',
+		'lotta per',
+		'hunts with',
+		'hunts alongside',
+		'cacciato con',
+		'kills for',
+		'ha ucciso per',
+		'against enemies',
+		'no enemy of',
+		'protects from enemies'
+	])('leaves "%s" to be matched as before', (label) => {
+		expect(opposesRelationType(label, shipped('ally_of'))).toBe(false);
+		expect(opposesRelationType(label, shipped('protects'))).toBe(false);
+	});
+
+	it('knows a friendly relation by its words, so a world’s own copy is refused too', () => {
+		const own = { key: 'x', label: 'alleato di', inverseLabel: 'alleato di', universeId: 'u' };
+		expect(opposesRelationType('combatte contro', own)).toBe(true);
+		const other = { key: 'y', label: 'nemico di', inverseLabel: 'nemico di', universeId: 'u' };
+		expect(opposesRelationType('combatte contro', other)).toBe(false);
 	});
 });

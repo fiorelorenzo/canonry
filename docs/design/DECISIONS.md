@@ -3181,6 +3181,10 @@ Decided by the agent that built LOR-1604 where the card and RD5 and RD7 were sil
 | ---- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | B341 | What does a viewer see of a world? | **Only the players' pages.** Under `/w/` and at the export, a viewer opening a page is sent to `/p`, and anything that writes is refused. One gate decides it from the route, so a new page is covered without its own check, and the export list leaves out the worlds an account only reads. |
 
+
+
+| B277 | Does a title of the entry need a tick? | **Yes.** Players get a title only when it is ticked or they already read it. It starts ticked with the first sentence ticked under it and can be unticked; one over only sentences they know starts unticked, and "reveal again" never publishes it. |
+
 ## Builder's call (LOR-1244), December 2026, not yet confirmed by Lorenzo
 
 Decided by the agent that built LOR-1244 where the card was silent. Not a decision of Lorenzo's until he says so; moving a row means editing it and saying so on LOR-1244.
@@ -3232,3 +3236,11 @@ Decided by the agent that built LOR-1319 where the card and the design were sile
 | B424 | What about work in flight and assistants over MCP? | **A save being read for the deleted entry goes with it, and points it indexes afterwards are removed.** An assistant asking for the entry is told there is none, and what it had proposed about it is superseded.                                                                                                                                                       | Nothing written about a deleted entry outlives it.                           |
 | B425 | What happens when the deleted entry is a session?  | **It goes like any entry, but it leaves no name behind and the players' clock does not go back**: what was revealed in it keeps no session name, and the furthest session players had reached stays the time they read at.                                                                                                                                              | Deleting a session never brings back for players what a later one had ended. |
 | B426 | What is removed with a sentence?                   | **That sentence and the space that separated it, nothing else**: a quote's sentence over two lines goes whole, a table cell is emptied and its row stays, fences and rules are never cut.                                                                                                                                                                               | Removing a mention changes no text the card did not show.                    |
+
+## Builder's call (LOR-69), December 2026, not yet confirmed by Lorenzo
+
+Decided by the agent that built LOR-69 where the card was silent. Not a decision of Lorenzo's until he says so; moving a row means editing it and saying so on LOR-69.
+
+| ID   | Question                                           | Answer                                                                                                                                                                                                                                                             |
+| ---- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| B443 | When does a phrase say the opposite of a relation? | **When it names an enemy or a rival, or opens with a hostile act**, in English or Italian, and the relation is `ally_of` or `protects` by its words. It is then never matched by likeness and stays a new relation to be asked about. `parent_of` has no opposite. |

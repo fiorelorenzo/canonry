@@ -48,6 +48,7 @@ export {
 	localizedRelationLabel,
 	preferredRelationTypeByKey,
 	normalizeRelationLabel,
+	opposesRelationType,
 	type RelationTypeCatalogueEntry,
 	type RelationTypeIdentity
 } from './relation-catalogue.js';

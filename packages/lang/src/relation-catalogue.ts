@@ -451,3 +451,81 @@ function stemWord(word: string, next: string): string {
 	if (word.length > 3 && word.endsWith('s') && !word.endsWith('ss')) return word.slice(0, -1);
 	return word;
 }
+
+/** The shipped relations a hostile phrase is the opposite of (LOR-69). `parent_of` has none:
+ * what reads the other way round is its own inverse label. */
+const FRIENDLY_KEYS = ['ally_of', 'protects'];
+
+/** Copulas and auxiliaries, any number of them: "has been", "è stato", "sta". */
+const AUXILIARIES =
+	'(?:(?:is|are|was|were|has|have|had|been|being|è|sono|era|ha|hanno|si|stato|stata|stati|viene|vengono|sta|stanno) )*';
+
+/** A person or side hostile to another, named: first, or after an article and one word ("is a
+ * sworn enemy of"). The word is not a negation or a preposition, so "against enemies" is not
+ * one. */
+const HOSTILE_NOUN = new RegExp(
+	`^${AUXILIARIES}(?:(?:a|an|the|il|lo|la|l|i|gli|le|un|uno|una) )?` +
+		'(?:(?!(?:no|not|non|against|from|contro|da|dal|dai|dagli) )\\S+ )?' +
+		'(?:enemy|enemies|foe|foes|rival|rivals|adversary|adversaries|nemic[oa]|nemici|nemiche|rivale|rivali|avversari[oa]?|avversarie)(?: |$)'
+);
+
+/** A hostile act, where the phrase opens with it, so that "protects from the threat of" is not
+ * one, and not done with or for somebody, which is a companion or a servant ("hunts with",
+ * "kills for"). English and Italian, the two shipped languages. */
+const HOSTILE_VERB = new RegExp(
+	`^${AUXILIARIES}(?:` +
+		[
+			'(?:fights?|fighting|fought) against',
+			'at war with',
+			'wars (?:with|on|against)',
+			'wages war (?:on|against)',
+			'hostile',
+			'opposes',
+			'opposed (?:to|by)',
+			'(?:attacks|attacked|threatens|threatened|hunts|hunted|kills|killed)',
+			'(?:destroys|destroyed|harms|harmed|persecutes|persecuted)',
+			'(?:besieges|besieged|betrays|betrayed|hates|hated)',
+			'(?:combatte|combattono|combattendo|combattut[oaie]|lotta) contro',
+			'in (?:guerra|lotta) con(?:tro)?',
+			'oppone',
+			'ostil[ei]',
+			'(?:attacca|attaccano|attaccat[oaie]|minaccia|minacciano|minacciat[oaie])',
+			'(?:dà|da) la caccia',
+			'(?:a caccia di|cacciat[oaie])',
+			'(?:uccide|ucciso|uccisa|uccisi|uccise|distrugge|distrutt[oaie])',
+			'(?:perseguita|perseguitat[oaie]|assedia|assediat[oaie])',
+			'(?:aggredisce|aggredit[oaie]|tradisce|tradit[oaie]|odia|odiat[oaie])'
+		].join('|') +
+		')(?! (?:with|alongside|for|con|per|insieme)(?: |$))(?: |$)'
+);
+
+/** `label` as the two patterns read it: the words, lower case, however they are joined. */
+const wordsOf = (label: string): string =>
+	label
+		.toLowerCase()
+		.replace(/[’'_-]+/g, ' ')
+		.replace(/\s+/g, ' ')
+		.trim();
+
+const friendlyLabels = new Set(
+	LOCALES.flatMap((locale) =>
+		FRIENDLY_KEYS.flatMap((key) => {
+			const { label, inverseLabel } = RELATION_TYPE_CATALOGUE[locale][key]!;
+			return [normalizeRelationLabel(label), normalizeRelationLabel(inverseLabel)];
+		})
+	)
+);
+
+/**
+ * Whether `label` says the opposite of `type`, so that the two are never one relation however
+ * alike an embedding model finds them: "combatte contro" is closer to "alleato di" than to
+ * anything else shipped. A type is friendly by its words, so a universe's own copy of a shipped
+ * one is refused too.
+ */
+export function opposesRelationType(label: string, type: RelationTypeIdentity): boolean {
+	const words = wordsOf(label);
+	if (!HOSTILE_NOUN.test(words) && !HOSTILE_VERB.test(words)) return false;
+	return relationTypeMatchCandidates(type).some((candidate) =>
+		friendlyLabels.has(normalizeRelationLabel(candidate.label))
+	);
+}

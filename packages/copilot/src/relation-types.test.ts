@@ -419,5 +419,40 @@ describe('cross-locale matching (#197)', () => {
 		expect(resolution.type.universeId).toBe(universeId); // the universe's own row won the tie
 	});
 });
+describe('a label that says the opposite of a type (LOR-69)', () => {
+	let db: ReturnType<typeof openTestDb>;
+	beforeAll(() => {
+		db = openTestDb();
+	});
+	afterAll(async () => {
+		await closeDb(db);
+	});
+
+	it('never merges hostility onto friendship or protection, however close the vectors are', async () => {
+		const { id: universeId } = await insertHomebrewUniverse(db);
+		await insertRelationType(db, universeId, { label: 'ally of', inverseLabel: 'ally of' });
+		// The worst a model can do: "combatte contro" reads exactly like the friendly labels.
+		const friendly = ['ally of', 'alleato di', 'protects', 'protegge', 'combatte contro'].map(
+			normalizeRelationLabel
+		);
+		const embed: Embedder = async (texts) =>
+			texts.map((text) => (friendly.includes(text) ? [1, 0] : [0, 1]));
+
+		const resolution = await resolveRelationType(
+			{ db, embed },
+			{
+				universeId,
+				label: 'combatte contro',
+				inverseLabel: 'combattuto da',
+				cardinality: 'many_to_many',
+				fromType: 'character',
+				toType: 'character'
+			}
+		);
+
+		expect(resolution).toMatchObject({ kind: 'new-proposed', label: 'combatte contro' });
+	});
+});
+
 // `normalizeRelationLabel`'s own cases moved to `packages/lang/src/relation-catalogue.test.ts`
 // with the function itself (#669). What stays here is the rung that uses it, above.
