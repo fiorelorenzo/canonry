@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { isRuleFlagEvidence } from '@canonry/canon';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { sentenceKey, sentenceSpans, type SentenceSpan } from '@canonry/lang';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import { claim, type ClaimLiteral } from '../schema/claim.js';
 import { proposal } from '../schema/proposal.js';
@@ -17,8 +18,13 @@ import { lockDerivation, refreshDerivedClaims } from './derived-claims.js';
 // is brought up to date.
 //
 // This works on any claim of source `reading`: what the reading pass writes (`readings.ts`) and
-// the sentences that migrated into `statement` claims. The pass holds every reading against
-// `correctedTriples` before it writes a claim.
+// the sentences that migrated into `statement` claims. The pass holds every reading against the
+// entry's corrections before it writes a claim.
+//
+// LOR-1301: a correction covers the sentences that said the triple, and a later one that says it
+// in their place, a typo fixed for one. Once none of them is in the entry and the new text has
+// been read without saying it again, the correction lapses: the sentence says something else
+// now. A lapsed correction holds again only where one of its sentences stands word for word.
 
 export type ReadingCorrectionRefusal =
 	'flagNotFound' | 'flagNotOpen' | 'claimNotInFlag' | 'claimNotFound' | 'notAReading';
@@ -34,6 +40,14 @@ export class ReadingCorrectionError extends Error {
 		this.name = 'ReadingCorrectionError';
 	}
 }
+
+/** md5 of a sentence's words, what `entry_reading` and a reading correction keep of it. */
+export function sentenceHash(sentence: string): string {
+	return createHash('md5').update(sentenceKey(sentence)).digest('hex');
+}
+
+/** In `reading_correction.sentence_hash`, after the hashes, on a correction that has lapsed. */
+const LAPSED = 'lapsed';
 
 /** The reject reason a flag carries when it was answered by telling a reading it was wrong. */
 export const READING_WRONG_REASON = 'reading_wrong';
@@ -101,28 +115,12 @@ export async function markReadingWrong(db: Db, input: MarkReadingWrongInput): Pr
 		}
 
 		const [source] = await tx
-			.select({ entityId: revision.entityId, body: revision.body })
+			.select({ entityId: revision.entityId })
 			.from(revision)
 			.where(eq(revision.id, row.sourceRevisionId))
 			.limit(1);
 		if (!source)
 			throw new ReadingCorrectionError('claimNotFound', 'That claim is no longer there.');
-		const sentence = source.body.slice(row.spanStart ?? 0, row.spanEnd ?? 0);
-
-		await tx
-			.insert(readingCorrection)
-			.values({
-				universeId: input.universeId,
-				entityId: source.entityId,
-				subjectEntityId: row.subjectEntityId,
-				predicateId: row.predicateId,
-				objectEntityId: row.objectEntityId,
-				objectLiteral: row.objectLiteral,
-				sentenceHash: createHash('md5').update(sentence).digest('hex'),
-				flagProposalId: flag.id,
-				createdBy: input.decidedBy ?? null
-			})
-			.onConflictDoNothing();
 
 		// Answered before the claim goes, so that the run below, which settles every flag that no
 		// longer applies, finds this one decided and leaves it as the GM's answer.
@@ -136,7 +134,7 @@ export async function markReadingWrong(db: Db, input: MarkReadingWrongInput): Pr
 			})
 			.where(eq(proposal.id, flag.id));
 		// Every sentence of that entry that was read into the same triple goes with it.
-		await tx
+		const retracted = await tx
 			.update(claim)
 			.set({ status: 'retracted', updatedAt: new Date() })
 			.where(
@@ -156,7 +154,60 @@ export async function markReadingWrong(db: Db, input: MarkReadingWrongInput): Pr
 						? sql`${claim.objectLiteral} -> 'value' = ${JSON.stringify(row.objectLiteral?.value)}::text::jsonb`
 						: eq(claim.objectEntityId, row.objectEntityId)
 				)
+			)
+			.returning({ revisionId: claim.sourceRevisionId, spanStart: claim.spanStart });
+		const bodies = new Map(
+			(
+				await tx
+					.select({ id: revision.id, body: revision.body })
+					.from(revision)
+					.where(inArray(revision.id, [...new Set(retracted.map((r) => r.revisionId!))]))
+			).map((r) => [r.id, sentenceSpans(r.body)])
+		);
+		const sentences = retracted.flatMap((r) => {
+			const span = bodies
+				.get(r.revisionId!)!
+				.find((s) => r.spanStart! >= s.start && r.spanStart! < s.end);
+			return span ? [sentenceHash(span.text)] : [];
+		});
+
+		const [known] = await tx
+			.select({ id: readingCorrection.id, sentenceHash: readingCorrection.sentenceHash })
+			.from(readingCorrection)
+			.where(
+				and(
+					eq(readingCorrection.entityId, source.entityId),
+					eq(readingCorrection.subjectEntityId, row.subjectEntityId),
+					eq(readingCorrection.predicateId, row.predicateId),
+					row.objectEntityId === null
+						? isNull(readingCorrection.objectEntityId)
+						: eq(readingCorrection.objectEntityId, row.objectEntityId),
+					row.objectLiteral === null
+						? isNull(readingCorrection.objectLiteral)
+						: sql`${readingCorrection.objectLiteral} = ${JSON.stringify(row.objectLiteral)}::text::jsonb`
+				)
+			)
+			.limit(1);
+		if (known) {
+			await setCorrection(
+				tx,
+				known.id,
+				[...parseSentences(known.sentenceHash).sentences, ...sentences],
+				false
 			);
+		} else {
+			await tx.insert(readingCorrection).values({
+				universeId: input.universeId,
+				entityId: source.entityId,
+				subjectEntityId: row.subjectEntityId,
+				predicateId: row.predicateId,
+				objectEntityId: row.objectEntityId,
+				objectLiteral: row.objectLiteral,
+				sentenceHash: formatSentences(sentences, false),
+				flagProposalId: flag.id,
+				createdBy: input.decidedBy ?? null
+			});
+		}
 		await refreshDerivedClaims(tx, input.universeId, {
 			entityIds: row.objectEntityId
 				? [row.subjectEntityId, row.objectEntityId]
@@ -174,21 +225,107 @@ export interface ReadingTriple {
 	objectLiteral: ClaimLiteral | null;
 }
 
-/** Every triple the GM corrected in one entry's text, for the reading pass to hold a whole reading
- * against at once: a corrected triple is not written again while the entry's text still says it (a
- * sentence edited into another triple lapses the correction). */
-export async function correctedTriples(
+function parseSentences(stored: string): { sentences: string[]; lapsed: boolean } {
+	const tokens = stored.split(' ');
+	return {
+		sentences: tokens.filter((token) => token !== LAPSED),
+		lapsed: tokens.includes(LAPSED)
+	};
+}
+
+function formatSentences(sentences: readonly string[], lapsed: boolean): string {
+	return [...new Set(sentences), ...(lapsed ? [LAPSED] : [])].join(' ');
+}
+
+export interface ReadingCorrection extends ReadingTriple {
+	id: string;
+	/** Hashes of the sentences it covers. */
+	sentences: string[];
+	lapsed: boolean;
+}
+
+/** Every correction of one entry's text, lapsed ones included, for the reading pass to hold a
+ * whole reading against at once. */
+export async function readingCorrections(
 	db: Pick<Db, 'select'>,
 	entityId: string
-): Promise<ReadingTriple[]> {
-	return db
+): Promise<ReadingCorrection[]> {
+	const rows = await db
 		.select({
+			id: readingCorrection.id,
 			entityId: readingCorrection.entityId,
 			subjectEntityId: readingCorrection.subjectEntityId,
 			predicateId: readingCorrection.predicateId,
 			objectEntityId: readingCorrection.objectEntityId,
-			objectLiteral: readingCorrection.objectLiteral
+			objectLiteral: readingCorrection.objectLiteral,
+			sentenceHash: readingCorrection.sentenceHash
 		})
 		.from(readingCorrection)
 		.where(eq(readingCorrection.entityId, entityId));
+	return rows.map(({ sentenceHash: stored, ...row }) => ({ ...row, ...parseSentences(stored) }));
+}
+
+/** What a body's sentences are known by. A correction written before LOR-1301 hashed its
+ * sentence as it stood, so a body says both. */
+export function sentenceHashes(spans: readonly SentenceSpan[]): Set<string> {
+	return new Set(
+		spans.flatMap((span) => [
+			sentenceHash(span.text),
+			createHash('md5').update(span.text).digest('hex')
+		])
+	);
+}
+
+/** Whether a correction holds over an entry whose sentences are `body` (`sentenceHashes`). */
+export function correctionHolds(correction: ReadingCorrection, body: ReadonlySet<string>): boolean {
+	return !correction.lapsed || correction.sentences.some((hash) => body.has(hash));
+}
+
+/** Writes what a correction covers now, and whether it has lapsed. */
+export async function setCorrection(
+	tx: Pick<Db, 'update'>,
+	id: string,
+	sentences: readonly string[],
+	lapsed: boolean
+): Promise<void> {
+	await tx
+		.update(readingCorrection)
+		.set({ sentenceHash: formatSentences(sentences, lapsed) })
+		.where(eq(readingCorrection.id, id));
+}
+
+/**
+ * LOR-1299: what the GM told a reading it got wrong is keyed by predicate, and follows a merge of
+ * predicates, or the reading would be written again. One already said of the surviving type
+ * stands for both, covering what either covered.
+ */
+export async function moveReadingCorrections(
+	tx: Pick<Db, 'select' | 'update' | 'delete'>,
+	fromPredicateId: string,
+	intoPredicateId: string
+): Promise<void> {
+	const rows = await tx
+		.select()
+		.from(readingCorrection)
+		.where(inArray(readingCorrection.predicateId, [fromPredicateId, intoPredicateId]));
+	const keyOf = (r: (typeof rows)[number]) =>
+		`${r.entityId}|${r.subjectEntityId}|${r.objectEntityId}|${JSON.stringify(r.objectLiteral)}`;
+	const surviving = new Map(
+		rows.filter((r) => r.predicateId === intoPredicateId).map((r) => [keyOf(r), r])
+	);
+	for (const row of rows) {
+		if (row.predicateId !== fromPredicateId) continue;
+		const stays = surviving.get(keyOf(row));
+		if (!stays) {
+			await tx
+				.update(readingCorrection)
+				.set({ predicateId: intoPredicateId })
+				.where(eq(readingCorrection.id, row.id));
+			continue;
+		}
+		const a = parseSentences(stays.sentenceHash);
+		const b = parseSentences(row.sentenceHash);
+		await setCorrection(tx, stays.id, [...a.sentences, ...b.sentences], a.lapsed && b.lapsed);
+		await tx.delete(readingCorrection).where(eq(readingCorrection.id, row.id));
+	}
 }

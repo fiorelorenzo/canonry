@@ -163,9 +163,9 @@ export async function latestSaveJob(
 }
 
 /** Inserts a new pending job, or - if one is still pending for this (universe, entity) -
- * merges into it: the earliest `old_body` of the burst is kept (left out of the `DO
- * UPDATE SET` entirely, on purpose), every other field and `run_after` take this call's
- * value. Once a run starts, the row is no longer `pending`, so the next call for the same
+ * merges into it: the earliest `old_body` of the burst is kept, every other field and
+ * `run_after` take this call's value. A pending row with no bodies at all is not a save (an
+ * index or reading job), so it has no baseline to keep and takes this call's (LOR-1303). Once a run starts, the row is no longer `pending`, so the next call for the same
  * key inserts a fresh row rather than merging into the one now running - the durable
  * equivalent of the old queue's "exactly one follow-up" rule, without a settle step: the
  * caller's own `oldBody` already reflects the entity's real body, which no run ever
@@ -198,7 +198,9 @@ export async function scheduleCanonSaveJobRow(
 			set: {
 				entityName: input.entityName,
 				userId: input.userId,
+				oldBody: sql`case when ${canonSaveJob.oldBody} = '' and ${canonSaveJob.newBody} = '' then excluded.old_body else ${canonSaveJob.oldBody} end`,
 				newBody: input.newBody,
+				readingOnly: false,
 				triggerRevisionId: input.triggerRevisionId,
 				// A burst that crosses a locale switch takes the latest save's language, which is the
 				// one the GM is reading right now.
@@ -254,6 +256,8 @@ export async function scheduleEntityIndexJobRow(
 			set: {
 				entityName: input.entityName,
 				triggerRevisionId: sql`coalesce(${canonSaveJob.triggerRevisionId}, excluded.trigger_revision_id)`,
+				// A pending reading-pass row has to index too now.
+				readingOnly: false,
 				locale: input.locale,
 				runAfter,
 				updatedAt: new Date()
@@ -262,6 +266,58 @@ export async function scheduleEntityIndexJobRow(
 		.returning({ id: canonSaveJob.id });
 	if (!row) throw new Error('scheduleEntityIndexJobRow: upsert returned no row');
 	return row.id;
+}
+
+/** Entries of one universe the reading pass queues a job for (LOR-1303). */
+export interface ReadingPassInput {
+	universeId: string;
+	userId: string;
+	locale: Locale;
+	entries: readonly { entityId: string; entityName: string; revisionId: string }[];
+}
+
+const READING_PASS_INSERT_BATCH = 1000;
+
+/**
+ * LOR-1303: one `reading_only` row per entry, due in steps of `batch` entries every
+ * `staggerMs`, as the index backfill staggers its own. An entry that already has a pending job
+ * keeps it as it is and only gains the revision to read, so a second press adds nothing and a
+ * pending save is never put off. Returns the rows' ids.
+ */
+export async function scheduleReadingPassRows(
+	db: Db,
+	input: ReadingPassInput,
+	stagger: { batch: number; staggerMs: number }
+): Promise<string[]> {
+	const now = Date.now();
+	const rows = input.entries.map((entry, i) => ({
+		universeId: input.universeId,
+		entityId: entry.entityId,
+		entityName: entry.entityName,
+		userId: input.userId,
+		oldBody: '',
+		newBody: '',
+		triggerRevisionId: entry.revisionId,
+		locale: input.locale,
+		readingOnly: true,
+		runAfter: new Date(now + Math.floor(i / stagger.batch) * stagger.staggerMs)
+	}));
+	const ids: string[] = [];
+	for (let at = 0; at < rows.length; at += READING_PASS_INSERT_BATCH) {
+		const written = await db
+			.insert(canonSaveJob)
+			.values(rows.slice(at, at + READING_PASS_INSERT_BATCH))
+			.onConflictDoUpdate({
+				target: [canonSaveJob.universeId, canonSaveJob.entityId],
+				targetWhere: sql`${canonSaveJob.status} = 'pending'`,
+				set: {
+					triggerRevisionId: sql`coalesce(${canonSaveJob.triggerRevisionId}, excluded.trigger_revision_id)`
+				}
+			})
+			.returning({ id: canonSaveJob.id });
+		ids.push(...written.map((row) => row.id));
+	}
+	return ids;
 }
 
 /**
@@ -353,10 +409,17 @@ export async function claimNextCanonSaveJob(
 		.select({ id: canonSaveJob.id })
 		.from(canonSaveJob)
 		.where(
-			sql`(${canonSaveJob.status} = 'pending' and ${canonSaveJob.runAfter} <= ${now.toISOString()})
+			sql`(${canonSaveJob.status} = 'pending' and ${canonSaveJob.runAfter} <= ${now.toISOString()}
+					and not (${canonSaveJob.readingOnly} and exists (
+						select 1 from canon_save_job busy
+						where busy.status = 'claimed' and busy.lease_expires_at > ${now.toISOString()}
+							and busy.universe_id = ${canonSaveJob.universeId}
+							and busy.entity_id = ${canonSaveJob.entityId}
+					)))
 				or (${canonSaveJob.status} = 'claimed' and ${canonSaveJob.leaseExpiresAt} <= ${now.toISOString()})`
 		)
-		.orderBy(canonSaveJob.runAfter)
+		// LOR-1303: the reading pass is a catch-up, so whatever else is due goes first.
+		.orderBy(canonSaveJob.readingOnly, canonSaveJob.runAfter)
 		.limit(1)
 		.for('update', { skipLocked: true });
 
