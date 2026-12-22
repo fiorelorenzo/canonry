@@ -42,6 +42,7 @@ import type { ChunkExtractor } from './extraction.js';
 import type { Embedder } from './embedding.js';
 import { chunkPointId, entityPointId } from './point-id.js';
 import { embeddingDimensionsFor } from './models.js';
+import { withWriteRetry } from './write-retry.js';
 
 /** The synthetic `url` an entity's chunks are stored and looked up under - `LoreChunkPayload.url`
  * has no other meaning for an entity than "which entity", and Qdrant only accepts an integer or a
@@ -210,17 +211,20 @@ export async function indexEntity(
 				}
 			: null;
 
-	await deleteLorePage(deps.vectorClient, options.collectionName, {
-		universeId: options.universeId,
-		dataSourceId: options.dataSourceId,
-		url,
-		pointKind: 'body'
+	// Both halves are safe to repeat: the delete is by filter and every point id is derived.
+	await withWriteRetry(async () => {
+		await deleteLorePage(deps.vectorClient, options.collectionName, {
+			universeId: options.universeId,
+			dataSourceId: options.dataSourceId,
+			url,
+			pointKind: 'body'
+		});
+		await upsertLoreChunks(
+			deps.vectorClient,
+			options.collectionName,
+			entityPoint ? [...loreChunks, entityPoint] : loreChunks
+		);
 	});
-	await upsertLoreChunks(
-		deps.vectorClient,
-		options.collectionName,
-		entityPoint ? [...loreChunks, entityPoint] : loreChunks
-	);
 
 	return { chunkCount: loreChunks.length, entityPointWritten: entityPoint !== null };
 }
