@@ -91,7 +91,16 @@
 	import { matchesShortcut, SHORTCUTS } from '#lib/keys.ts';
 	import type { EntitySearchHit } from '@canonry/db';
 	import type { UniverseSummary } from '#lib/components/shell/types.ts';
+	import { tick, untrack } from 'svelte';
 	import { filterActions, paletteActions } from './actions';
+	import {
+		ASK_ROW,
+		CREATE_ROW,
+		actionRowValue,
+		entryRowValue,
+		selectedRow,
+		typedRows
+	} from './rows';
 	import { looksLikeQuestion } from './question';
 	import { paletteState } from './palette-state.svelte';
 	import { quickAskState } from '#lib/components/copilot/quick-ask-state.svelte.ts';
@@ -104,7 +113,9 @@
 		placement = 'dialog',
 		query = $bindable(''),
 		onAsk,
-		onNavigate
+		onNavigate,
+		canAsk = true,
+		canCreate = true
 
 		/** 'dialog' (default): A3's own overlay, opened by mod+K. 'docked': #285's
 		 * floating panel, which mounts this same input inline. */
@@ -126,6 +137,10 @@
 		query?: string;
 		onAsk?: (question: string) => void;
 		onNavigate?: () => void;
+		/** Dialog only: whether this page has a Loremaster to take a question, and whether
+		 * this account may write an entry. */
+		canAsk?: boolean;
+		canCreate?: boolean;
 	} = $props();
 
 	const t = $derived(messages(locale).shell.palette);
@@ -160,6 +175,13 @@
 	const trimmedQuery = $derived(query.trim());
 	const isQuestion = $derived(looksLikeQuestion(query));
 	const actions = $derived(filterActions(paletteActions(mode, universeSlug, locale), query));
+	/** As the list shows them: what does something, then where one goes. */
+	const actionGroups = $derived(
+		(['act', 'go'] as const).map((group) => ({
+			group,
+			rows: actions.filter((action) => action.group === group)
+		}))
+	);
 	const showResults = $derived(
 		docked ? trimmedQuery.length > 0 && trimmedQuery !== askedQuery : true
 	);
@@ -170,23 +192,14 @@
 		return universes.filter((universe) => universe.name.toLowerCase().includes(q));
 	});
 
-	async function runEntitySearch(slug: string, q: string) {
-		const seq = ++requestSeq;
-		if (q.length === 0) {
-			entityHits = [];
-			searching = false;
-			return;
-		}
-		searching = true;
-		const response = await fetch(`/w/${slug}/palette-search?q=${encodeURIComponent(q)}`);
-		if (seq !== requestSeq) return; // a later keystroke's response already landed
+	async function runEntitySearch(slug: string, q: string, seq: number) {
+		const response = await fetch(`/w/${slug}/palette-search?q=${encodeURIComponent(q)}`).catch(
+			() => null
+		);
+		const body = response?.ok ? ((await response.json()) as { hits: EntitySearchHit[] }) : null;
+		if (seq !== requestSeq) return; // a later keystroke's search is the one that counts
 		searching = false;
-		if (!response.ok) {
-			entityHits = [];
-			return;
-		}
-		const body = (await response.json()) as { hits: EntitySearchHit[] };
-		entityHits = body.hits;
+		entityHits = body?.hits ?? [];
 	}
 
 	let debounceHandle: ReturnType<typeof setTimeout> | undefined;
@@ -195,12 +208,42 @@
 		const q = trimmedQuery;
 		// Docked, with the list folded away behind an answer, there is nothing to search
 		// for: the hits would be fetched and never drawn.
-		if (!slug || !showResults) {
-			entityHits = [];
-			return;
-		}
 		clearTimeout(debounceHandle);
-		debounceHandle = setTimeout(() => runEntitySearch(slug, q), 120);
+		const seq = ++requestSeq;
+		// Pending from the keystroke, not from the request: the rows of the words before are
+		// gone at once, so nothing stale can be run while the new ones are on their way.
+		entityHits = [];
+		// A local, not `searching`: reading that back would run this again when the answer lands.
+		const search = !!slug && showResults && q.length > 0;
+		searching = search;
+		if (!slug || !search) return;
+		debounceHandle = setTimeout(() => runEntitySearch(slug, q, seq), 120);
+	});
+
+	const rows = $derived(
+		typedRows({
+			mode,
+			query: trimmedQuery,
+			isQuestion,
+			pending: searching,
+			canAsk,
+			canCreate
+		})
+	);
+
+	/** The highlighted row. Set when the results change and left alone otherwise, so the
+	 * arrows still move it. */
+	let selection = $state('');
+	$effect(() => {
+		if (docked || mode !== 'universe' || trimmedQuery === '') return;
+		const next = selectedRow({
+			rows,
+			isQuestion,
+			hits: entityHits,
+			actions: actionGroups.flatMap(({ rows: shown }) => shown)
+		});
+		// After the rows are in the list, which would otherwise keep what it had.
+		void tick().then(() => untrack(() => (selection = next)));
 	});
 
 	// Reopening starts from a blank box rather than showing whatever the last search
@@ -211,6 +254,7 @@
 	$effect(() => {
 		if (docked || paletteState.open) return;
 		query = '';
+		selection = '';
 		entityHits = [];
 		searching = false;
 		requestSeq += 1;
@@ -283,7 +327,15 @@
 {/snippet}
 
 {#snippet closeControl()}
-	<Button variant="ghost" size="sm" onclick={closePalette} aria-label={t.closeLabel}>
+	<!-- Its own Enter: the list's root would otherwise cancel the button's click and run
+	     the highlighted row instead. -->
+	<Button
+		variant="ghost"
+		size="sm"
+		onclick={closePalette}
+		onkeydown={(event: KeyboardEvent) => event.key === 'Enter' && event.stopPropagation()}
+		aria-label={t.closeLabel}
+	>
 		{t.close}
 		<kbd class="rounded-sm border border-line-2 px-1 font-mono text-meta text-ink-2">Esc</kbd>
 	</Button>
@@ -305,8 +357,9 @@
 <!-- What the typed words can do: ask about them, or start an entry by that name. -->
 {#snippet typed()}
 	<Command.Group heading={t.typedHeading}>
-		{#if !isQuestion}
+		{#if rows.create}
 			<Command.LinkItem
+				value={CREATE_ROW}
 				href={`${resolve(`w/${universeSlug}/entries/new`)}?name=${encodeURIComponent(trimmedQuery)}`}
 				onSelect={rowSelected}
 			>
@@ -314,19 +367,25 @@
 				<span class="min-w-0 truncate">{t.createEntry} <b>{trimmedQuery}</b></span>
 			</Command.LinkItem>
 		{/if}
-		<Command.Item value={`ask:${trimmedQuery}`} onSelect={askElsewhere}>
-			<MessageCircleQuestionIcon aria-hidden="true" />
-			<span class="min-w-0 truncate">
-				{isQuestion ? t.askQuestion : t.askAbout} <b>{trimmedQuery}</b>
-			</span>
-		</Command.Item>
+		{#if rows.ask}
+			<Command.Item value={ASK_ROW} onSelect={askElsewhere}>
+				<MessageCircleQuestionIcon aria-hidden="true" />
+				<span class="min-w-0 truncate">
+					{isQuestion ? t.askQuestion : t.askAbout} <b>{trimmedQuery}</b>
+				</span>
+			</Command.Item>
+		{/if}
 	</Command.Group>
 {/snippet}
 
 {#snippet results()}
 	{#if mode === 'universe' && universeSlug}
 		{#snippet entryRow(hit: EntitySearchHit)}
-			<Command.LinkItem href={resolve(`w/${universeSlug}/e/${hit.slug}`)} onSelect={rowSelected}>
+			<Command.LinkItem
+				value={entryRowValue(hit.id)}
+				href={resolve(`w/${universeSlug}/e/${hit.slug}`)}
+				onSelect={rowSelected}
+			>
 				<KindSymbol kind={kinds().root(hit.type)} size="sm" />
 				<span class="min-w-0 truncate font-semibold">{hit.name}</span>
 				{#if hit.matchedAlias}
@@ -358,7 +417,7 @@
 				{/if}
 			{/if}
 		{:else}
-			{#if isQuestion}
+			{#if isQuestion && rows.ask}
 				{@render typed()}
 			{/if}
 
@@ -376,7 +435,7 @@
 				</Command.Group>
 			{/if}
 
-			{#if !isQuestion && trimmedQuery.length > 0}
+			{#if !isQuestion && (rows.create || rows.ask)}
 				{@render typed()}
 			{/if}
 		{/if}
@@ -397,12 +456,15 @@
 			</Command.Group>
 		{/if}
 
-		{#each [['act', t.actionsHeading], ['go', t.goHeading]] as const as [group, heading] (group)}
-			{@const rows = actions.filter((action) => action.group === group)}
-			{#if rows.length > 0}
-				<Command.Group {heading}>
-					{#each rows as action (action.id)}
-						<Command.LinkItem href={action.href} onSelect={rowSelected}>
+		{#each actionGroups as { group, rows: shown } (group)}
+			{#if shown.length > 0}
+				<Command.Group heading={group === 'act' ? t.actionsHeading : t.goHeading}>
+					{#each shown as action (action.id)}
+						<Command.LinkItem
+							value={actionRowValue(action.id)}
+							href={action.href}
+							onSelect={rowSelected}
+						>
 							<action.icon aria-hidden="true" />
 							<span class="min-w-0 truncate">{action.label}</span>
 						</Command.LinkItem>
@@ -439,6 +501,7 @@
 {:else}
 	<Command.Dialog
 		bind:open={paletteState.open}
+		bind:value={selection}
 		title={t.dialogTitle}
 		description={t.dialogDescription}
 		closeLabel={t.closeLabel}
