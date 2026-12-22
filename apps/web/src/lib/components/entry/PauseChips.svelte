@@ -244,7 +244,6 @@
 			await refreshAll();
 		} catch (err) {
 			failure = err instanceof InlineReviewError ? err.message : t.entry.pause.failed;
-		} finally {
 			busy = null;
 		}
 	}
