@@ -47,7 +47,7 @@ import {
 import { imageStyle, narrationStyle, universe } from '@canonry/db/schema';
 import { messages } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
-import { scheduleEntityIndexJob } from '#lib/server/jobs/index.ts';
+import { scheduleReadingPass } from '#lib/server/jobs/index.ts';
 import { universeSetupItems } from '#lib/server/universe-setup.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -153,16 +153,16 @@ export const actions: Actions = {
 			.set({ aiEnabled: enabled })
 			.where(eq(universe.id, access.universe.id));
 		// LOR-1303: what was saved while the switch was off is read in one queued pass. Readings
-		// only: the jobs carry no bodies, so nothing is propagated or audited.
+		// only: nothing is propagated, audited or indexed, and the queue takes them after every
+		// other job.
 		if (enabled) {
-			for (const entry of await readingsWaiting(conn, access.universe.id)) {
-				scheduleEntityIndexJob({
+			const entries = await readingsWaiting(conn, access.universe.id);
+			if (entries.length > 0) {
+				scheduleReadingPass({
 					universeId: access.universe.id,
-					entityId: entry.entityId,
-					entityName: entry.entityName,
 					userId: locals.user.id,
 					locale: locals.locale,
-					readRevisionId: entry.revisionId
+					entries
 				});
 			}
 		}

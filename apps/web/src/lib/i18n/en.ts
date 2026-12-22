@@ -2226,7 +2226,7 @@ export const en: Messages = {
 				offNotice: (universeName) =>
 					`Writing is off for ${universeName}. Search and mention suggestions still spend from your included quota like any other request; they simply cost nothing, on or off.`,
 				waiting: (entries, credits) =>
-					`${entries === 1 ? '1 entry saved while writing was off is' : `${entries} entries saved while writing was off are`} not read yet. Resuming reads ${entries === 1 ? 'it' : 'them'}, ${credits === 0 ? 'at no credits' : `at ${credits} credits for every 40 sentences of each`}.`
+					`${entries === 1 ? '1 entry has' : `${entries} entries have`} not been read yet. Resuming reads ${entries === 1 ? 'it' : 'them'}, ${credits === 0 ? 'at no credits' : `at ${credits} credits for every 40 sentences of each`}.`
 			},
 			propagationCap: {
 				heading: 'Propagation cap',

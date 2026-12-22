@@ -236,8 +236,9 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 			// already loads for the endpoint, never redefined as a second query.
 			hasImageStyle: world.imageStyleId !== null
 		},
-		// LOR-1303: something here was saved while nothing could read it.
-		notReadYet: (await entriesNotReadYet(conn, [current.id])).has(current.id),
+		// LOR-1303: something here has not been read into claims, said to the GM side only.
+		notReadYet:
+			access.role !== 'viewer' && (await entriesNotReadYet(conn, [current.id])).has(current.id),
 		entity: {
 			id: current.id,
 			type: current.type,
