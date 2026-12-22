@@ -720,6 +720,37 @@ describe('the /mcp endpoint (LOR-1315)', () => {
 			expect(rows.map((row) => row.outcome)).toEqual(Array.from({ length: 5 }, () => 'tool_error'));
 		});
 
+		it('records a call whose client went away as cancelled (LOR-1683)', async () => {
+			const who = await gm();
+			const token = await connect(who, { universes: [who.first.id], scopes: ['canon:read'] });
+			const gone = new AbortController();
+			const answer = endpoint()(
+				new Request(RESOURCE, {
+					method: 'POST',
+					signal: gone.signal,
+					headers: {
+						'content-type': 'application/json',
+						accept: 'application/json, text/event-stream',
+						authorization: `Bearer ${token}`
+					},
+					body: JSON.stringify({
+						jsonrpc: '2.0',
+						id: 1,
+						method: 'tools/call',
+						params: { name: 'list_entries', arguments: {} }
+					})
+				})
+			);
+			gone.abort();
+			await answer.catch(() => undefined);
+
+			await vi.waitFor(async () =>
+				expect((await usage(who.userId)).map((row) => [row.outcome, row.errorCode])).toEqual([
+					['tool_error', 'cancelled']
+				])
+			);
+		});
+
 		it('refuses a batch that holds a tool call, so none runs uncounted', async () => {
 			const who = await gm();
 			const token = await connect(who, { universes: [who.first.id], scopes: ['canon:read'] });

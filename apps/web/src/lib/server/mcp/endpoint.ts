@@ -189,7 +189,7 @@ export function createMcpEndpoint(
 
 	/** Hands an authenticated request to the SDK, admitting a `tools/call` first. */
 	async function serve(request: Request, principal: McpPrincipal): Promise<Response> {
-		const calls = new CallTracker(database, limits, principal, retrieval);
+		const calls = new CallTracker(database, limits, principal, request.signal, retrieval);
 		// The body is read here so that admission does not depend on the SDK accepting the call.
 		const body: unknown =
 			request.method === 'POST'
@@ -278,6 +278,8 @@ class CallTracker {
 		private readonly database: () => Db,
 		private readonly limits: McpRateLimits,
 		readonly principal: McpPrincipal,
+		/** Aborted when the client goes away before it has its answer. */
+		private readonly gone: AbortSignal,
 		private readonly retrieval: (userId: string, universeId: string) => ToolRetrieval | null
 	) {}
 
@@ -341,9 +343,10 @@ class CallTracker {
 		else await this.finish(id, started, null, 'tool_error', 'invalid_input');
 	}
 
-	/** Ends an admitted call. A failure to write is logged and never reaches the caller: it must not
-	 * turn a call that already did its work (a proposal filed) into an error the client would
-	 * retry. */
+	/** Ends an admitted call. One whose client has gone is recorded as cancelled, whatever the tool
+	 * did meanwhile: its answer reached nobody. A failure to write is logged and never reaches the
+	 * caller: it must not turn a call that already did its work (a proposal filed) into an error
+	 * the client would retry. */
 	private async finish(
 		id: string,
 		started: number,
@@ -354,8 +357,9 @@ class CallTracker {
 		try {
 			await finishMcpCall(this.database(), id, {
 				universeId,
-				outcome,
-				errorCode,
+				...(this.gone.aborted
+					? { outcome: 'tool_error', errorCode: 'cancelled' }
+					: { outcome, errorCode }),
 				durationMs: performance.now() - started
 			});
 		} catch (error) {
