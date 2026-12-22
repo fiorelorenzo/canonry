@@ -14,6 +14,7 @@
 	import { enhance } from '$app/forms';
 	import { goto, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import { page } from '$app/state';
 	import { matchesShortcut, formatShortcut, SHORTCUTS } from '#lib/keys.ts';
 	import { messages } from '#lib/i18n/index.ts';
@@ -200,6 +201,10 @@
 		[...data.relations].sort((a, b) => Number(a.derived) - Number(b.derived)).slice(0, 3)
 	);
 
+	const mapHref = $derived(
+		resolve(`w/${data.universe.slug}/map?entry=${encodeURIComponent(data.entity.slug)}`)
+	);
+
 	/** RD9: what a reading made of this entry's own sentences. */
 	let readLines = $derived([
 		...data.relations
@@ -320,12 +325,6 @@
 				<div class="lg:hidden">
 					{#if coverUrl}
 						<EntryCover src={coverUrl} alt={data.entity.name} entityType={coverKind} />
-					{:else}
-						<EntryCoverPlaceholder
-							universeSlug={data.universe.slug}
-							{...mediaSectionData}
-							locale={data.locale}
-						/>
 					{/if}
 				</div>
 
@@ -507,6 +506,7 @@
 									{t.entry.page.allLinks(data.relations.length)}
 								</Chip>
 							{/if}
+							<Chip class="shrink-0" href={mapHref}>{t.entry.page.openInMap}</Chip>
 						{/if}
 					</div>
 					<EntryProseWithSecrets
@@ -525,6 +525,16 @@
 						)}
 						showViewControl={false}
 					/>
+				{/if}
+				<!-- An empty slot is an offer, so on a phone it comes after what there is to read. -->
+				{#if !coverUrl}
+					<div class="mt-6 lg:hidden">
+						<EntryCoverPlaceholder
+							universeSlug={data.universe.slug}
+							{...mediaSectionData}
+							locale={data.locale}
+						/>
+					</div>
 				{/if}
 			</article>
 
@@ -604,6 +614,13 @@
 						locale={data.locale}
 						sessions={data.sessions}
 					/>
+					{#if data.canWrite}
+						<p class="border-t border-line pt-4 text-meta">
+							<InlineLink href={resolve(`w/${data.universe.slug}/e/${data.entity.slug}/delete`)}>
+								{t.entry.deletion.link}
+							</InlineLink>
+						</p>
+					{/if}
 				{/if}
 			</div>
 		</div>

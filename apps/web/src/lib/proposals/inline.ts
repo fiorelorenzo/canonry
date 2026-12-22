@@ -14,7 +14,15 @@ import type { DiffCandidateNotAdmittedView } from '#lib/components/proposals/Pro
 import type { DecisionCardData } from '#lib/server/decision-card.ts';
 
 export type InlineDecision =
-	'accept' | 'widenAndAccept' | 'reject' | 'reason' | 'undo' | 'readingWrong' | 'drop';
+	| 'accept'
+	/** The other accept of a change to a deleted entry's mentions (LOR-1319). */
+	| 'removeSentences'
+	| 'widenAndAccept'
+	| 'reject'
+	| 'reason'
+	| 'undo'
+	| 'readingWrong'
+	| 'drop';
 
 export class InlineReviewError extends Error {
 	constructor(

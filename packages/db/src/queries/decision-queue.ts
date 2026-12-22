@@ -81,6 +81,8 @@ export async function waitingRows(db: Db, universeId: string) {
 			patchName: sql<string | null>`${proposal.patch} ->> 'name'`,
 			patchType: sql<string | null>`${proposal.patch} ->> 'type'`,
 			patchLabel: sql<string | null>`${proposal.patch} ->> 'label'`,
+			// The deleted entry whose mentions this one asks about (LOR-1319).
+			deletedName: sql<string | null>`${proposal.patch} -> 'mention' ->> 'deletedName'`,
 			relationKey: relationType.key,
 			relationLabel: relationType.label,
 			drafted: sql<boolean>`not ${undrafted('"proposal"')}`,

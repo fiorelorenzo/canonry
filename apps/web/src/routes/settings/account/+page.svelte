@@ -179,7 +179,7 @@
 
 		{#if currentHandle}
 			<div class="mt-4 flex flex-col gap-1.5">
-				<p class="text-meta tracking-wide text-muted uppercase">{t.handleUrlLabel}</p>
+				<p class="text-meta text-muted">{t.handleUrlLabel}</p>
 				<p class="text-body">
 					<InlineLink href={`/u/${currentHandle}`}>/u/{currentHandle}</InlineLink>
 				</p>

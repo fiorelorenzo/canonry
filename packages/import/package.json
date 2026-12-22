@@ -20,6 +20,7 @@
 		"@canonry/copilot": "workspace:*",
 		"@canonry/db": "workspace:*",
 		"@canonry/lang": "workspace:*",
+		"@canonry/tools": "workspace:*",
 		"ai": "^7.1.5",
 		"fflate": "^0.8.4",
 		"mammoth": "^1.13.1",

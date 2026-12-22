@@ -72,6 +72,9 @@ export const universe = pgTable(
 		// stored value, because a migration cannot tell a default nobody chose from a cap
 		// a GM set on purpose.
 		propagationCap: integer('propagation_cap'),
+		// LOR-1319: the furthest the players' clock had reached when a session was deleted, so
+		// deleting one never brings back what a later one had ended (`latestRevealedSession`).
+		playersSessionFloor: integer('players_session_floor'),
 		createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 		updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
 	},

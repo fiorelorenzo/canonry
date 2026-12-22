@@ -15,7 +15,6 @@ import type { EntityKindKey } from '../schema/entity-kind.js';
 import { entityKind } from '../schema/entity-kind.js';
 import { entryReading, type UnresolvedName } from '../schema/entry-reading.js';
 import { proposal } from '../schema/proposal.js';
-import { TYPED_NAME_MODEL_ID } from '../schema/proposal-origin.js';
 import { relationType } from '../schema/relation.js';
 import { revision } from '../schema/revision.js';
 import { gmSentences } from './authorship.js';
@@ -1166,7 +1165,6 @@ export async function draftNamedEntry(
 				kind: 'draft_entity',
 				origin: 'gm',
 				authorKind: 'human',
-				modelId: TYPED_NAME_MODEL_ID,
 				patch: { type: kind, name, slug, aliases: [], body: input.sentence },
 				rationale: input.rationale,
 				evidence: [

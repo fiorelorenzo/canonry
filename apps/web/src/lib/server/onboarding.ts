@@ -22,11 +22,12 @@
  * packages/db/src/queries/metrics.ts's importsToFirstAcceptedProposal already reads them.
  */
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { env } from '#lib/server/runtime-env.ts';
 import { readParsedNote } from '#lib/server/parsed-note.ts';
+import { importRoot } from '#lib/server/stored-uploads.ts';
 
 import {
 	admitAndCreateImportJob,
@@ -53,7 +54,6 @@ import {
 	type ImportModelPurpose,
 	type JobDocument,
 	type JobEvent,
-	type LoadedPlaybook,
 	type ModelSelector,
 	type RelationProposalPayload,
 	type RunImportJobParams,
@@ -73,7 +73,8 @@ import {
 } from '@canonry/ai';
 import { detectLanguage, stripMentionSyntax, type Locale } from '@canonry/lang';
 import type { DetectedDetail, DetectedNotice } from '#lib/i18n/index.ts';
-import { eq, settleImportJob, type Db } from '@canonry/db';
+import type { OutcomeNotePayload } from '@canonry/import/outcome-note';
+import { eq, ImportLeaseLostError, settleImportJob, type Db } from '@canonry/db';
 import { importJob, proposal, proposalPlan, universe } from '@canonry/db/schema';
 import type { ShippedEntityKind } from '@canonry/db/schema';
 
@@ -83,13 +84,6 @@ export {
 	admitAndCreateImportJob,
 	ImportQuotaExceededError
 };
-
-// SPEC.md §6.7: "a global concurrency limit" - generous rather than realistic, because no
-// queue promoter exists yet anywhere in this codebase (a queued-but-not-admitted job would
-// simply sit at 'queued' forever with nothing to advance it later). Shared by every route
-// that admits a job through this module (onboarding's own `/onboarding/import` and issue
-// R11's `/w/[universe]/import`), so the two never drift to two different limits.
-export const IMPORT_CONCURRENCY_LIMIT = 20;
 
 // ---------------------------------------------------------------------------------------
 // Universe creation (issue #108's other half: there is no creation UI anywhere yet).
@@ -198,15 +192,8 @@ export async function findPreIndexedBaseUniverse(database: Db): Promise<Universe
 }
 
 // ---------------------------------------------------------------------------------------
-// Uploaded artefact storage. Mirrors packages/media's readMediaRoot convention: a
-// documented env override, a default under the process cwd's .data/ directory.
+// Uploaded artefact storage, under `importRoot()` (`stored-uploads.ts`, which also deletes it).
 // ---------------------------------------------------------------------------------------
-
-function importRoot(): string {
-	return env.IMPORT_ROOT && env.IMPORT_ROOT.length > 0
-		? env.IMPORT_ROOT
-		: path.join(process.cwd(), '.data', 'imports');
-}
 
 export interface StoredUpload {
 	tempId: string;
@@ -270,9 +257,13 @@ export async function storeUpload(
 	return { tempId, bytes: bytes.byteLength };
 }
 
+/** A file's bytes as the readers want them, a `Uint8Array` over the buffer it was read into:
+ * copying it would double what a large upload holds. */
+const bytesOf = (file: Buffer) => new Uint8Array(file.buffer, file.byteOffset, file.byteLength);
+
 /** Re-opens a stored upload for the account that made it, the same way the upload action
- * opened it, name included. Null for an id that is not one, an upload that is gone, and
- * somebody else's alike: the answer says nothing about which.
+ * opened it, name included. Null for an id that is not one, an upload that is gone or swept
+ * (LOR-1702), and somebody else's alike: the answer says nothing about which.
  * A stored upload with no name file beside it opens under a dull name rather than failing,
  * which for an archive changes nothing, since the name is only used for a single document. */
 export async function openStoredUpload(
@@ -282,7 +273,12 @@ export async function openStoredUpload(
 	if (!UPLOAD_ID.test(tempId)) return null;
 	const owner = await readFile(tempUploadOwnerPath(tempId), 'utf8').catch(() => null);
 	if (owner !== ownerId) return null;
-	const bytes = new Uint8Array(await readFile(tempUploadPath(tempId)));
+	const stored = await readFile(tempUploadPath(tempId)).catch((err: NodeJS.ErrnoException) => {
+		if (err.code === 'ENOENT') return null;
+		throw err;
+	});
+	if (!stored) return null;
+	const bytes = bytesOf(stored);
 	const fileName = await readFile(tempUploadNamePath(tempId), 'utf8').catch(() => 'upload');
 	return { bytes, reader: ArchiveSourceReader.openUpload(bytes, fileName, DEFAULT_ARCHIVE_LIMITS) };
 }
@@ -1461,31 +1457,44 @@ export class DeterministicExtractionDriver implements ImportDriver {
 }
 
 // ---------------------------------------------------------------------------------------
-// Kicking the job off. Issue #26: "a job has its own timeout independent of whatever HTTP
-// request or browser tab started it" - so this fires ImportJobRunner.run() without
-// awaiting it, and the running-jobs guard below stops a page revisit from starting the
-// same job twice while the first run is still in flight (ImportJobRunner.run is itself
-// resumable, but two concurrent calls on the same job would race the same DB rows).
+// Running a job. Issue #26: "a job has its own timeout independent of whatever HTTP
+// request or browser tab started it" - so nothing waits for ImportJobRunner.run(), and the
+// running-jobs map stops one job being run twice by this process. `import-queue.ts` decides
+// which job runs and when; only it calls `startImportRun` in the product.
 // ---------------------------------------------------------------------------------------
 
-/** The runs this process holds, each with what stops it once it has a driver. */
-const runningJobs = new Map<string, { cancelled: boolean; stop?: () => void }>();
-
-export interface StartImportRunInput {
-	dbJobId: string;
-	universeId: string;
-	sourceSystem: KnownPlaybookId;
+interface ImportRun {
 	userId: string;
-	playbook: LoadedPlaybook;
-	documents: JobDocument[];
-	artefactPath: string;
-	budgetCredits: number;
-	/** Both job limits come from `deriveJobBudget` together, so the timeout cannot drift
-	 * below what the estimate the GM agreed to implies. It used to be a flat five minutes
-	 * here, one minute past what a fourteen-document job was quoted, which cancelled it
-	 * mid-step with its proposals already emitted. */
-	timeoutMs: number;
-	locale?: Locale;
+	cancelled: boolean;
+	stop?: () => void;
+}
+
+/** The runs this process holds, each with what stops it once it has a driver. */
+const runningJobs = new Map<string, ImportRun>();
+
+/** A run keeps its unzipped upload until it ends, so only this many go at once (LOR-1702).
+ * The queue holds one more until a place is free, and keeps one account to one running job. */
+export const MAX_RUNNING_IMPORTS = 2;
+let reservedRuns = 0;
+
+/** A place for one more run, held until `startImportRun` has taken it over: the release to
+ * call then, or on giving up. Null when there is none. */
+export function reserveImportRun(): (() => void) | null {
+	if (runningJobs.size + reservedRuns >= MAX_RUNNING_IMPORTS) return null;
+	reservedRuns += 1;
+	let held = true;
+	return () => {
+		if (held) reservedRuns -= 1;
+		held = false;
+	};
+}
+
+/** The jobs this process is running, and the accounts they run for. */
+export function runningImports(): { jobIds: string[]; accounts: string[] } {
+	return {
+		jobIds: [...runningJobs.keys()],
+		accounts: [...runningJobs.values()].map((run) => run.userId)
+	};
 }
 
 /** Loads the artefact back off disk into a fresh `ArchiveSourceReader` (issue #591:
@@ -1496,80 +1505,129 @@ export interface StartImportRunInput {
  * existed opens under a dull name, which only matters for a single-document upload and
  * none of those could be started before this change anyway. */
 export async function openArtefact(artefactPath: string): Promise<ArchiveSourceReader> {
-	const bytes = new Uint8Array(await readFile(artefactPath));
+	const bytes = bytesOf(await readFile(artefactPath));
 	const fileName = await readFile(artefactPath.replace(/\.upload$/, '.name'), 'utf8').catch(
 		() => 'upload'
 	);
 	return ArchiveSourceReader.openUpload(bytes, fileName, DEFAULT_ARCHIVE_LIMITS);
 }
 
-export function startImportRun(database: Db, input: StartImportRunInput): void {
-	if (runningJobs.has(input.dbJobId)) return;
-	const run: { cancelled: boolean; stop?: () => void } = { cancelled: false };
-	runningJobs.set(input.dbJobId, run);
+/** Ends a job that could not be run to the end: what it proposed stays to be decided. */
+export function settleInterrupted(database: Db, job: ImportJobRow) {
+	return settleStopped(database, job, 'failed', { v: 1, kind: 'interrupted' });
+}
 
-	void (async () => {
-		try {
-			const sources = await openArtefact(input.artefactPath);
-			// Read here, the one place a run starts, so no caller can start a model on a world
-			// that has switched generation off.
-			const generation = await universeGeneration(database, input.universeId);
-			const playbookId = input.playbook.id as KnownPlaybookId;
-			if (importPath(playbookId, generation) === 'generation_off') {
-				await settleImportJob(database, input.dbJobId, {
-					status: 'failed',
-					outcomeNote: '',
-					proposalsEmitted: 0
-				});
-				return;
-			}
-			const similarityContext = { userId: input.userId, universeId: input.universeId };
-			const { driver, similarity, thresholds, embedRelationLabel } = generation
-				? {
-						driver: resolveImportDriver(database).driver,
-						...(await resolveImportSimilarity(database, similarityContext)),
-						embedRelationLabel: await resolveRelationLabelEmbedder(database, similarityContext)
-					}
-				: {
-						driver: new DeterministicExtractionDriver(),
-						...bandedSimilarity(null),
-						embedRelationLabel: noSemanticRungEmbedder()
-					};
-			const runner = new ImportJobRunner();
-			const params: RunImportJobParams = {
-				db: database,
-				driver,
-				dbJobId: input.dbJobId,
-				universeId: input.universeId,
-				sourceSystem: input.sourceSystem,
-				// Reading by rules costs nothing, so there is nobody to charge.
-				userId: generation ? input.userId : null,
-				playbook: input.playbook,
-				documents: input.documents,
-				sources,
-				images: new InMemoryImageStore(),
-				reading: generation ? 'model' : 'rules',
-				budget: { maxCredits: input.budgetCredits },
-				similarity,
-				thresholds,
-				// Issue #629: the real embedding model when this process has a credential, and a
-				// rung that cannot fire when it does not. `resolveRelationLabelEmbedder` above
-				// carries the account of why the old unconditional `hashingEmbedder` was worse
-				// than either.
-				embedRelationLabel,
-				timeoutMs: input.timeoutMs,
-				locale: input.locale
-			};
-			// Cancelled while the sources and models were being resolved: nothing starts.
-			if (run.cancelled) return;
-			run.stop = () => runner.cancel(driver, input.dbJobId);
-			await runner.run(params);
-		} catch (err) {
-			console.error(`onboarding import job ${input.dbJobId} failed to run:`, err);
-		} finally {
-			runningJobs.delete(input.dbJobId);
+/** A settle of the queue's or a run's own, which a job taken from this process refuses. */
+export async function settleStopped(
+	database: Db,
+	job: ImportJobRow,
+	status: 'failed' | 'stopped_at_ceiling',
+	note: OutcomeNotePayload
+): Promise<void> {
+	const proposals = await proposalsForImportJob(database, job.id);
+	await settleImportJob(database, job.id, {
+		status,
+		outcomeNote: JSON.stringify(note),
+		proposalsEmitted: proposals.length,
+		...(job.leaseHolder ? { leaseHolder: job.leaseHolder } : {})
+	});
+}
+
+/**
+ * Runs a job that is `running` under this process's lease, from its row: what its documents
+ * are, what is left of its budget and its time. Settles when the run has ended, however it
+ * ended, and never rejects.
+ */
+export async function startImportRun(database: Db, job: ImportJobRow): Promise<void> {
+	const userId = job.runBy;
+	if (runningJobs.has(job.id) || !userId) return;
+	// Registered before the first await, so its place is taken as soon as this returns.
+	const run: ImportRun = { userId, cancelled: false };
+	runningJobs.set(job.id, run);
+
+	try {
+		const playbookId = job.sourceType as KnownPlaybookId;
+		// The job is read as it was quoted: a parser's stays free and local whatever the world
+		// has switched on since.
+		const byModel = job.reading !== 'rules';
+		// Read here, the one place a run starts, so no caller can start a model on a world
+		// that has switched generation off.
+		if (byModel && !(await universeGeneration(database, job.universeId))) {
+			await settleStopped(database, job, 'stopped_at_ceiling', {
+				v: 1,
+				kind: 'generation_off',
+				documents: documentsSettled(job.checkpoint),
+				proposals: job.proposalsEmitted
+			});
+			return;
 		}
-	})();
+		const sources = await openArtefact(job.artefactPath);
+		const documents = await documentsForPlaybook(playbookId, sources);
+		// Both job limits come from `deriveJobBudget` together, so the timeout cannot drift
+		// below what the estimate the GM agreed to implies. It used to be a flat five minutes
+		// here, one minute past what a fourteen-document job was quoted, which cancelled it
+		// mid-step with its proposals already emitted.
+		const { timeoutMs } = deriveJobBudget(
+			await estimateAveragesFor(database, playbookId),
+			Math.max(0, documents.length - documentsSettled(job.checkpoint))
+		);
+		const similarityContext = { userId, universeId: job.universeId };
+		const { driver, similarity, thresholds, embedRelationLabel } = byModel
+			? {
+					driver: resolveImportDriver(database).driver,
+					...(await resolveImportSimilarity(database, similarityContext)),
+					embedRelationLabel: await resolveRelationLabelEmbedder(database, similarityContext)
+				}
+			: {
+					driver: new DeterministicExtractionDriver(),
+					...bandedSimilarity(null),
+					embedRelationLabel: noSemanticRungEmbedder()
+				};
+		const runner = new ImportJobRunner();
+		const params: RunImportJobParams = {
+			db: database,
+			driver,
+			dbJobId: job.id,
+			universeId: job.universeId,
+			sourceSystem: playbookId,
+			// Reading by rules costs nothing, so there is nobody to charge.
+			userId: byModel ? userId : null,
+			playbook: await loadBuiltinPlaybook(playbookId),
+			documents,
+			sources,
+			images: new InMemoryImageStore(),
+			reading: byModel ? 'model' : 'rules',
+			// The ceiling is the job's, so what an earlier run of it spent counts against it.
+			budget: { maxCredits: job.budgetCredits - job.spentCredits },
+			similarity,
+			thresholds,
+			// Issue #629: the real embedding model when this process has a credential, and a
+			// rung that cannot fire when it does not. `resolveRelationLabelEmbedder` above
+			// carries the account of why the old unconditional `hashingEmbedder` was worse
+			// than either.
+			embedRelationLabel,
+			timeoutMs,
+			locale: (job.locale ?? 'en') as Locale,
+			leaseHolder: job.leaseHolder,
+			afterRestart: job.restarts > 0
+		};
+		// Cancelled while the sources and models were being resolved: nothing starts.
+		if (run.cancelled) return;
+		run.stop = () => runner.cancel(driver, job.id);
+		await runner.run(params);
+	} catch (err) {
+		if (err instanceof ImportLeaseLostError) {
+			console.warn(`import job ${job.id} was taken from this process, which stops running it`);
+		} else {
+			console.error(`import job ${job.id} failed to run:`, err);
+			// Left `running`, its lease expires and the sweep restarts it.
+			await settleInterrupted(database, job).catch((settleErr) => {
+				console.error(`import job ${job.id} could not be settled:`, settleErr);
+			});
+		}
+	} finally {
+		runningJobs.delete(job.id);
+	}
 }
 
 /** Stops an import: the job is settled as cancelled first, which is what holds (a run that
@@ -1585,8 +1643,8 @@ export async function cancelImportRun(database: Db, jobId: string): Promise<bool
 	const run = runningJobs.get(jobId);
 	if (run) {
 		run.cancelled = true;
+		// The run keeps its place until it has ended: its upload is in memory until then.
 		run.stop?.();
-		runningJobs.delete(jobId);
 	}
 	return settled;
 }
@@ -1602,8 +1660,18 @@ export function documentsSettled(checkpoint: unknown): number {
 	}).length;
 }
 
-/** What is left of a job that stopped at its ceiling: the documents no run has finished, and
- * the budget for them, estimated the way a new import is. */
+/** What continuing a stopped job would cost, or null when its upload is gone. */
+export async function resumeEstimate(database: Db, job: ImportJobRow) {
+	const stored = await stat(job.artefactPath).catch(() => null);
+	if (!stored) return null;
+	const playbookId = job.sourceType as KnownPlaybookId;
+	const remaining = Math.max(0, job.documentCount - documentsSettled(job.checkpoint));
+	const averages = await estimateAveragesFor(database, playbookId);
+	return { playbookId, remaining, ...deriveJobBudget(averages, remaining) };
+}
+
+/** What is left of a job that stopped at its ceiling: how many documents no run has finished,
+ * and the budget for them, estimated the way a new import is. Reads the upload. */
 export async function resumePlan(database: Db, job: ImportJobRow) {
 	const playbookId = job.sourceType as KnownPlaybookId;
 	const reader = await openArtefact(job.artefactPath);
@@ -1616,7 +1684,6 @@ export async function resumePlan(database: Db, job: ImportJobRow) {
 	const averages = await estimateAveragesFor(database, playbookId);
 	return {
 		playbookId,
-		documents,
 		remaining: left.length,
 		...deriveJobBudget(averages, left.length)
 	};

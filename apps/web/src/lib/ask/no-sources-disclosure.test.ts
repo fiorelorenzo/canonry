@@ -35,9 +35,8 @@
  * hoisted out of its branch, where it would then be painted over an answer that cited
  * nothing.
  *
- * The dock's own no-sources branch is `{:else if turn.sourcesSeen}` rather than a bare
- * `{:else}`, which is deliberate and not asserted here: mid-stream, before the `sources`
- * event has arrived, the turn does not yet know whether it cited anything, and "nothing to
+ * The no-sources branch is `{:else if seen}` rather than a bare `{:else}`, which is
+ * deliberate and not asserted here: mid-stream, before the `sources` event has arrived, the turn does not yet know whether it cited anything, and "nothing to
  * cite" must not be claimed before that is known. `runAsk` calls `onSources` unconditionally
  * (`packages/copilot/src/ask.ts`), empty list included, so a settled turn always has it.
  */
@@ -48,10 +47,9 @@ import { en } from '#lib/i18n/en.js';
 import { it as itMessages } from '#lib/i18n/it.js';
 import type { Messages } from '#lib/i18n/messages.js';
 
-/** The two surfaces that paint a turn: the dock's panel and the notebook's row. */
+/** What paints the sources of a turn, in the pane and on the Ask page alike. */
 const SURFACES = {
-	'QuickAsk.svelte': '../components/copilot/QuickAsk.svelte',
-	'AskAnswerRow.svelte': '../components/ask/AskAnswerRow.svelte'
+	'TurnSources.svelte': '../components/copilot/TurnSources.svelte'
 } as const;
 
 /**

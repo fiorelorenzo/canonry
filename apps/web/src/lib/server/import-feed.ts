@@ -6,6 +6,7 @@
  */
 import { plainPreview } from '#lib/components/entries/plain-preview.ts';
 import type { ProposalSummary } from '#lib/components/onboarding/proposalView.ts';
+import { takeStoredRead } from '#lib/server/large-work.ts';
 import { openArtefact, type ImportJobRow, type ProposalRow } from '#lib/server/onboarding.ts';
 
 const QUOTE_LENGTH = 220;
@@ -37,7 +38,13 @@ export async function importFeed(
 	job: ImportJobRow,
 	proposals: ProposalRow[]
 ): Promise<ProposalSummary[]> {
-	const unread = proposals.filter((row) => !quotes.has(row.id));
+	let unread = proposals.filter((row) => !quotes.has(row.id));
+	// Reading the upload takes a place like any read of it; without one the passages wait for
+	// the next time the page asks.
+	const release = unread.length
+		? await takeStoredRead(job.createdBy ?? job.id, job.artefactPath)
+		: null;
+	if (!release) unread = [];
 	if (unread.length > 0) {
 		if (quotes.size > KEPT) quotes.clear();
 		// An upload that is gone, or a file that is not in it any more, leaves the path alone.
@@ -59,6 +66,7 @@ export async function importFeed(
 			quotes.set(row.id, { quote: readable || null, path: span?.path ?? null });
 		}
 	}
+	release?.();
 	return proposals.map((row) => ({
 		id: row.id,
 		kind: row.kind,

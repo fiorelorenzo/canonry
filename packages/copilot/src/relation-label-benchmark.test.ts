@@ -20,7 +20,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { hashingEmbedder } from '@canonry/indexing';
-import { RELATION_TYPE_CATALOGUE } from '@canonry/lang';
+import { opposesRelationType, RELATION_TYPE_CATALOGUE } from '@canonry/lang';
 import {
 	classifyRelationLabelPair,
 	relationLabelCandidates,
@@ -189,7 +189,17 @@ describe('runRelationLabelBenchmark (issue #637)', () => {
 		});
 		expect(report.pairCount).toBe(corpus.pairs.length);
 
-		const distinct = corpus.pairs.filter((pair) => pair.verdict === 'distinct').length;
+		// A pair that says the opposite of its type is refused whatever it scores (LOR-69), so a
+		// scorer that likes everything cannot merge it.
+		const refused = corpus.pairs.filter((pair) =>
+			opposesRelationType(pair.proposedLabel, shippedRelationTypeIdentity(pair.catalogueKey))
+		);
+		expect(refused.map((pair) => pair.proposedLabel)).toEqual(
+			expect.arrayContaining(['combatte contro', 'nemico di', 'enemy of', 'minaccia'])
+		);
+		expect(refused.filter((pair) => pair.verdict !== 'distinct')).toEqual([]);
+		const distinct =
+			corpus.pairs.filter((pair) => pair.verdict === 'distinct').length - refused.length;
 		const same = corpus.pairs.filter((pair) => pair.verdict === 'same').length;
 		const inverse = corpus.pairs.filter((pair) => pair.verdict === 'inverse').length;
 
@@ -220,7 +230,7 @@ describe('runRelationLabelBenchmark (issue #637)', () => {
 			pairs: [
 				{
 					id: 'a-distinct',
-					proposedLabel: 'nemico di',
+					proposedLabel: 'fratello di',
 					catalogueKey: 'ally_of',
 					verdict: 'distinct',
 					rungOne: false,
@@ -281,7 +291,9 @@ describe('runRelationLabelBenchmark (issue #637)', () => {
 	it('reports the pairs behind every count, so a reviewer reads names and not only a number', async () => {
 		const report = await runRelationLabelBenchmark(corpus, () => 1, { thresholds: [0.5] });
 		const score = report.whole.scores[0];
-		expect(score?.falseMergeIds).toContain('n629-combatte-contro-vs-ally-of');
+		expect(score?.falseMergeIds).toContain('n629-fondata-da-vs-appointed');
+		// Liked by the scorer as much as any pair, and still not merged (LOR-69).
+		expect(score?.falseMergeIds).not.toContain('n629-combatte-contro-vs-ally-of');
 		expect(score?.directionErrorIds).toContain('n629-lavora-per-vs-employs');
 		expect(score?.falseMergeIds.length).toBe(score?.falseMerges);
 		expect(score?.directionErrorIds.length).toBe(score?.directionErrors);

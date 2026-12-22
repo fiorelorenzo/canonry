@@ -451,3 +451,69 @@ function stemWord(word: string, next: string): string {
 	if (word.length > 3 && word.endsWith('s') && !word.endsWith('ss')) return word.slice(0, -1);
 	return word;
 }
+
+/** The shipped relations a hostile phrase is the opposite of (LOR-69). `parent_of` has none:
+ * what reads the other way round is its own inverse label. */
+const FRIENDLY_KEYS = ['ally_of', 'protects'];
+
+/** A person or side hostile to another, named: first or after one word ("sworn enemy of"). */
+const HOSTILE_NOUN =
+	/^(?:(?:is|are|was|were|è|sono|era) )?(?:\S+ )?(?:enemy|enemies|foe|foes|rival|rivals|adversary|adversaries|nemic[oa]|nemici|nemiche|rivale|rivali|avversari[oa]?|avversarie)(?: |$)/;
+
+/** A hostile act, where the phrase opens with it, so that "protects from the threat of" is not
+ * one. English and Italian, the two shipped languages. */
+const HOSTILE_VERB = new RegExp(
+	'^(?:(?:is|are|was|were|has|have|è|sono|era|ha|hanno|si) )?(?:' +
+		[
+			'(?:fights?|fighting|fought) against',
+			'at war with',
+			'hostile',
+			'opposes',
+			'opposed (?:to|by)',
+			'(?:attacks|attacked|threatens|threatened|hunts|hunted|kills|killed)',
+			'(?:destroys|destroyed|harms|harmed|persecutes|persecuted)',
+			'(?:besieges|besieged|betrays|betrayed|hates|hated)',
+			'(?:combatte|combattono|combattut[oaie]|lotta) contro',
+			'in (?:guerra|lotta) con(?:tro)?',
+			'oppone',
+			'ostil[ei]',
+			'(?:attacca|attaccano|attaccat[oaie]|minaccia|minacciano|minacciat[oaie])',
+			'(?:dà|da) la caccia',
+			'(?:a caccia di|cacciat[oaie])',
+			'(?:uccide|ucciso|uccisa|uccisi|uccise|distrugge|distrutt[oaie])',
+			'(?:perseguita|perseguitat[oaie]|assedia|assediat[oaie])',
+			'(?:aggredisce|aggredit[oaie]|tradisce|tradit[oaie]|odia|odiat[oaie])'
+		].join('|') +
+		')(?: |$)'
+);
+
+/** `label` as the two patterns read it: the words, lower case, however they are joined. */
+const wordsOf = (label: string): string =>
+	label
+		.toLowerCase()
+		.replace(/[’'_-]+/g, ' ')
+		.replace(/\s+/g, ' ')
+		.trim();
+
+const friendlyLabels = new Set(
+	LOCALES.flatMap((locale) =>
+		FRIENDLY_KEYS.flatMap((key) => {
+			const { label, inverseLabel } = RELATION_TYPE_CATALOGUE[locale][key]!;
+			return [normalizeRelationLabel(label), normalizeRelationLabel(inverseLabel)];
+		})
+	)
+);
+
+/**
+ * Whether `label` says the opposite of `type`, so that the two are never one relation however
+ * alike an embedding model finds them: "combatte contro" is closer to "alleato di" than to
+ * anything else shipped. A type is friendly by its words, so a universe's own copy of a shipped
+ * one is refused too.
+ */
+export function opposesRelationType(label: string, type: RelationTypeIdentity): boolean {
+	const words = wordsOf(label);
+	if (!HOSTILE_NOUN.test(words) && !HOSTILE_VERB.test(words)) return false;
+	return relationTypeMatchCandidates(type).some((candidate) =>
+		friendlyLabels.has(normalizeRelationLabel(candidate.label))
+	);
+}

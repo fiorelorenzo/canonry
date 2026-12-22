@@ -18,7 +18,7 @@ export interface DecisionRow {
 	outcome: string;
 	/** `flag` has no accept and no undo; rejecting it is leaving it be. `undrafted` has neither
 	 * accept nor reject, only drop. */
-	card?: 'change' | 'flag' | 'name' | 'undrafted';
+	card?: 'change' | 'mention' | 'flag' | 'name' | 'undrafted';
 	/** Decided before this page was opened: its card is read, with nothing to press. */
 	settled?: boolean;
 }
@@ -162,8 +162,9 @@ export class Decisions<Row extends DecisionRow> {
 		const card = current.card ?? 'change';
 		if (action === 'drop') return card === 'undrafted' ? current : null;
 		if (action === 'accept' || action === 'widenAndAccept') {
-			return card === 'change' || card === 'name' ? current : null;
+			return card === 'change' || card === 'name' || card === 'mention' ? current : null;
 		}
+		if (action === 'removeSentences') return card === 'mention' ? current : null;
 		if (action === 'reject') return card === 'undrafted' ? null : current;
 		return current;
 	}
@@ -179,7 +180,7 @@ export class Decisions<Row extends DecisionRow> {
 			const outcome =
 				action === 'undo'
 					? 'pending'
-					: action === 'accept' || action === 'widenAndAccept'
+					: action === 'accept' || action === 'widenAndAccept' || action === 'removeSentences'
 						? 'accepted'
 						: 'rejected';
 			this.rows = this.rows.map((row) => (row.id === target.id ? { ...row, outcome } : row));
