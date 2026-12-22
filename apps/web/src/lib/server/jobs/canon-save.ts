@@ -270,7 +270,8 @@ export function createCanonSaveJobQueue(options: CanonSaveJobQueueOptions): Cano
 		sweepIntervalMs: options.backfillSweepIntervalMs ?? DEFAULT_BACKFILL_SWEEP_INTERVAL_MS,
 		verifyDelayMs: options.backfillVerifyDelayMs ?? DEFAULT_BACKFILL_VERIFY_DELAY_MS,
 		retryCooldownMs: options.backfillRetryCooldownMs ?? DEFAULT_BACKFILL_RETRY_COOLDOWN_MS,
-		retryCooldownMaxMs: options.backfillRetryCooldownMaxMs ?? DEFAULT_BACKFILL_RETRY_COOLDOWN_MAX_MS,
+		retryCooldownMaxMs:
+			options.backfillRetryCooldownMaxMs ?? DEFAULT_BACKFILL_RETRY_COOLDOWN_MAX_MS,
 		...(options.tendImports ? { tendImports: options.tendImports } : {}),
 		...(options.sweepStoredUploads ? { sweepStoredUploads: options.sweepStoredUploads } : {})
 	});
