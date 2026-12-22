@@ -91,7 +91,11 @@
 	 * is never ticked for the GM, since that would tell them something new on its own. */
 	const titleTicked = (key: string) =>
 		!titlesOff.has(key) && (titlesOn.has(key) || under[key]!.ticked);
-	const canTitle = (key: string) => under[key]!.ticked || under[key]!.read || under[key]!.bare;
+	// A bare title alone is not something to reveal of an entry players have no page of.
+	const canTitle = (key: string) =>
+		under[key]!.ticked ||
+		under[key]!.read ||
+		(under[key]!.bare && (offer.revealed !== 'none' || sentences.size > 0));
 	let titles = $derived([
 		...new Set(
 			parts.flatMap((part) =>
