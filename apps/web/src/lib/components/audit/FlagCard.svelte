@@ -37,21 +37,29 @@
 	} = $props();
 
 	let t = $derived(messages(locale).entry.audit);
+	const titleId = $props.id();
 	/** Entries the flag is about that no side is headed by. */
 	let others = $derived(
 		flag.entries.filter((entry) => !flag.sides.some((side) => side.entitySlug === entry.slug))
 	);
 </script>
 
+<!-- Focusable so the mark on its sentence can bring the reader here (LOR-1276). -->
 <section
-	class="@container rounded-lg border border-line p-4"
+	tabindex="-1"
+	aria-labelledby={titleId}
+	class="@container scroll-mt-40 rounded-lg border border-line p-4 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 	data-flag-id={flag.id}
 	data-flag-source={flag.source}
 >
 	{#if flag.source === 'rules'}
 		<Badge variant="warn">{t.ruleKicker}</Badge>
 	{/if}
-	<svelte:element this={`h${headingLevel}`} class="font-serif text-title font-semibold text-ink">
+	<svelte:element
+		this={`h${headingLevel}`}
+		id={titleId}
+		class="font-serif text-title font-semibold text-ink"
+	>
 		{t.title(flag.sides.length)}
 	</svelte:element>
 	<p class="mt-1 text-body text-ink-2">{flag.reason}</p>

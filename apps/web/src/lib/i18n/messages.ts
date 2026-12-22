@@ -1228,6 +1228,15 @@ export interface Messages {
 			readingWrong: string;
 			readingWrongWorking: string;
 			readingWrongHint: string;
+			/** LOR-1276: the link after a marked sentence of an entry, by what it does not add up
+			 * with. */
+			mark: {
+				entry: (name: string) => string;
+				here: string;
+				record: (name: string) => string;
+				itself: string;
+				numbered: (label: string, n: number, total: number) => string;
+			};
 			readingCorrectionRefused: string;
 		};
 		media: {

@@ -1111,6 +1111,13 @@ export const en: Messages = {
 			readingWrong: 'The reading is wrong',
 			readingWrongWorking: 'Correcting\u2026',
 			readingWrongHint: 'Removes this reading and remembers that it was wrong.',
+			mark: {
+				entry: (name) => `Does not add up with a sentence in ${name}. See both.`,
+				here: 'Does not add up with another sentence here. See both.',
+				record: (name) => `Does not add up with what is recorded about ${name}. See both.`,
+				itself: 'Two things this sentence says do not add up. See them.',
+				numbered: (label, n, total) => `${label} (${n} of ${total})`
+			},
 			readingCorrectionRefused: 'This claim cannot be corrected from here.'
 		},
 
