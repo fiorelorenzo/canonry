@@ -171,11 +171,13 @@ function rowsForBlock(block: Op[]): ProseDiffRow[] {
 	const added = block.filter((op) => op.kind === 'added').map((op) => op.text);
 
 	const scored: Array<{ removedIdx: number; addedIdx: number; score: number }> = [];
+	// Once each: a long rewrite pairs every removal with every addition.
+	const addedTokens = added.map((next) => tokenize(next));
 	removed.forEach((previous, removedIdx) => {
 		const previousTokens = tokenize(previous);
 		added.forEach((next, addedIdx) => {
 			if (isHeading(previous) !== isHeading(next)) return;
-			const score = jaccard(previousTokens, tokenize(next));
+			const score = jaccard(previousTokens, addedTokens[addedIdx]!);
 			if (score >= PAIR_SIMILARITY_THRESHOLD) scored.push({ removedIdx, addedIdx, score });
 		});
 	});

@@ -33,7 +33,7 @@ import { claim } from '../schema/claim.js';
 import { revelation } from '../schema/players.js';
 import { proposal } from '../schema/proposal.js';
 import { revision } from '../schema/revision.js';
-import type { EntityVisibility, LanguageSource } from '../schema/enums.js';
+import type { AuthorKind, EntityVisibility, LanguageSource } from '../schema/enums.js';
 import type { EntityKindKey } from '../schema/entity-kind.js';
 import { withdrawHiddenText } from './revealed.js';
 
@@ -727,6 +727,11 @@ export interface SaveEntityBodyInput {
 	/** The text the writing started from. Given, a save over anything else is refused
 	 * (`EntityBodyChangedError`), checked under the row's lock. */
 	expectedBody?: string;
+	/** Who wrote the words being saved: `ai_accepted` when a version of accepted AI text is
+	 * brought back, so it stays marked (guardrail 2). */
+	authorKind?: AuthorKind;
+	/** Given, the entry's other names change with its text (a version brought back). */
+	aliases?: EntityAlias[];
 }
 
 export interface SaveEntityBodyResult extends EntityLanguageState {
@@ -760,7 +765,7 @@ export async function setEntityVisibility(
 }
 
 /**
- * The one write path for a human edit to an entry's body: a `revision` row and the
+ * The one write path for a GM's change to an entry's body: a `revision` row and the
  * entity's own body move together (issue #86, guardrail 2), and `entity.language` is
  * recomputed in the same transaction so nothing ever reads a committed entity whose
  * language disagrees with the body that produced it.
@@ -790,10 +795,10 @@ export async function saveEntityBody(
 				universeId: input.universeId,
 				entityId: input.entityId,
 				parentRevisionId: input.parentRevisionId,
-				authorKind: 'human',
+				authorKind: input.authorKind ?? 'human',
 				authorUserId: input.authorUserId,
 				name: input.entityName,
-				aliases: input.entityAliases,
+				aliases: input.aliases ?? input.entityAliases,
 				body: input.body
 			})
 			.returning({ id: revision.id, createdAt: revision.createdAt });
@@ -802,6 +807,7 @@ export async function saveEntityBody(
 			.update(entity)
 			.set({
 				body: input.body,
+				...(input.aliases && { aliases: input.aliases }),
 				language: next.language,
 				languageSource: next.languageSource,
 				updatedAt: new Date()
