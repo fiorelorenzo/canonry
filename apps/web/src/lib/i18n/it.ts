@@ -1725,9 +1725,9 @@ export const it: Messages = {
 				`${documents} ${documents === 1 ? 'documento elaborato' : 'documenti elaborati'}, ${proposals} ${proposals === 1 ? 'proposta generata' : 'proposte generate'}`,
 			noDocuments: 'Nessun documento da elaborare.',
 			interrupted:
-				'L’importazione si è fermata prima della fine e non può continuare. Quello che ha proposto resta: decidilo prima, poi riavvia l’importazione, così niente viene proposto due volte',
+				'L’importazione si è fermata prima della fine. Quello che ha proposto resta: decidilo prima di riavviarla, così niente viene proposto due volte.',
 			noCredits:
-				'I tuoi crediti non bastano più per questa importazione, che quindi non è andata avanti. Aggiungi crediti, poi continuala',
+				'I tuoi crediti non bastano più per questa importazione, che quindi non è andata avanti. Aggiungi crediti, poi continuala.',
 			unchanged: (documents) =>
 				documents === 1
 					? "Nulla di cambiato: l'unico documento corrisponde a ciò che era già stato importato."
@@ -1950,7 +1950,7 @@ export const it: Messages = {
 			headingRunning: 'Importazione del tuo mondo in corso',
 			headingQueued: 'In attesa di partire',
 			waiting:
-				'Questa importazione aspetta il suo turno e parte da sola, dopo quelle tue già in corso. Puoi lasciare la pagina.',
+				'Questa importazione aspetta il suo turno e parte da sola quando c’è posto: ne gira una tua alla volta. Puoi lasciare la pagina.',
 			headingTerminal: {
 				finished: 'Import completato',
 				stoppedAtCeiling: 'Import in pausa al tetto di credito',
@@ -1968,6 +1968,13 @@ export const it: Messages = {
 				failed: 'non riuscito'
 			},
 			lost: 'Questa pagina non riesce più a seguire l’import. Ricarica per vedere a che punto è.',
+			unreachable: 'Il server non risponde. La pagina si aggiorna quando torna.',
+			interrupted: {
+				resumes:
+					'L’import si è interrotto e riprende da solo, di solito entro pochi minuti. Quello che ha già proposto resta.',
+				stops:
+					'L’import si è interrotto troppe volte e sta per essere fermato. Quello che ha già proposto resta.'
+			},
 			reload: 'Ricarica',
 			processed: (done, total) =>
 				`${done} di ${total} document${total === 1 ? 'o letto' : 'i letti'}`,
