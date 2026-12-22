@@ -3,6 +3,8 @@
  * it, so a long import costs one query to list, whatever its length.
  */
 import {
+	eq,
+	and,
 	entityKindIndexForUniverse,
 	inArray,
 	isRelationTypeProposalKind,
@@ -12,8 +14,8 @@ import {
 	type ProposalRow,
 	type WaitingRow
 } from '@canonry/db';
-import { importJob, isShippedEntityKind, type ProposalKind } from '@canonry/db/schema';
-import { importJobDocumentsSettled } from '@canonry/import';
+import { entity, importJob, isShippedEntityKind, type ProposalKind } from '@canonry/db/schema';
+import { importJobDocumentsSettled, importJobMatches } from '@canonry/import';
 import {
 	SOURCE_ORDER,
 	type QueueCategory,
@@ -169,6 +171,34 @@ function filterTypeOf(
 	return rootKey(entryKind ?? 'character');
 }
 
+/** LOR-1678: a skipped note, or one with nothing to add, raises no proposal, so without this the
+ * GM cannot tell it was read. */
+async function matchedNotes(
+	db: Db,
+	universeId: string,
+	checkpoint: unknown
+): Promise<QueueJob['matched']> {
+	const matches = importJobMatches(checkpoint);
+	if (matches.length === 0) return [];
+	const rows = await db
+		.select({ id: entity.id, name: entity.name, slug: entity.slug })
+		.from(entity)
+		.where(
+			and(
+				eq(entity.universeId, universeId),
+				inArray(
+					entity.id,
+					matches.map((match) => match.entityId)
+				)
+			)
+		);
+	const byId = new Map(rows.map((row) => [row.id, row]));
+	return matches.flatMap(({ path, outcome, entityId }) => {
+		const entry = byId.get(entityId);
+		return entry ? [{ path, outcome, name: entry.name, slug: entry.slug }] : [];
+	});
+}
+
 async function jobsFor(db: Db, universeId: string, ids: string[]): Promise<QueueJob[]> {
 	if (ids.length === 0) return [];
 	const jobs = await db.select().from(importJob).where(inArray(importJob.id, ids));
@@ -189,7 +219,8 @@ async function jobsFor(db: Db, universeId: string, ids: string[]): Promise<Queue
 					name: ref.name,
 					slug: ref.slug,
 					type: ref.type
-				}))
+				})),
+				matched: await matchedNotes(db, universeId, job.checkpoint)
 			}))
 	);
 }

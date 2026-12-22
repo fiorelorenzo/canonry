@@ -8,7 +8,7 @@
  * model's output landing unreviewed, and nothing here is a model's output. The queries
  * in `packages/db/src/queries/relation-types.ts` enforce the shipped-catalogue-is-
  * read-only rule structurally (every mutation filters on `universe_id = universeId`, so
- * a shipped row can never match), so this file's job is just role-gating and turning a
+ * a shipped row can never match), so this file's job is just turning a
  * thrown error into a `fail()` a dialog can show.
  *
  * `translateRelationType` (#198) is the same kind of write as the three above it, one
@@ -50,22 +50,18 @@ import type {
 } from '@canonry/db/schema';
 import { kindCatalogueFor } from '#lib/server/kinds.ts';
 import type { KindCatalogue } from '#lib/kinds.ts';
-import { LOCALES, messages, type Locale } from '#lib/i18n/index.ts';
+import { LOCALES, messages, } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
 import { universeSetupItems } from '#lib/server/universe-setup.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-async function requireManager(
+async function requireMembership(
 	conn: Db,
 	universe: string,
-	userId: string,
-	locale: Locale
+	userId: string
 ): Promise<UniverseAccess> {
 	const access = await universeAccessBySlug(conn, universe, userId);
 	if (!access) error(404, `No universe named "${universe}"`);
-	if (access.role === 'viewer') {
-		error(403, messages(locale).universe.relations.viewerForbiddenError);
-	}
 	return access;
 }
 
@@ -103,7 +99,6 @@ export const load: PageServerLoad = async ({ params, url, locals }) => {
 	return {
 		universeSlug: access.universe.slug,
 		universeName: access.universe.name,
-		canManage: access.role !== 'viewer',
 		setupItems: universeSetupItems(access.universe),
 		types,
 		...forkFromUrl(url, await kindCatalogueFor(conn, access.universe.id, locals.locale))
@@ -137,7 +132,7 @@ export const actions: Actions = {
 	proposeRelationType: async ({ request, params, locals }) => {
 		if (!locals.user) error(404, `No universe named "${params.universe}"`);
 		const conn = db();
-		const access = await requireManager(conn, params.universe, locals.user.id, locals.locale);
+		const access = await requireMembership(conn, params.universe, locals.user.id);
 		const t = messages(locals.locale).universe.relations;
 
 		const form = await request.formData();
@@ -196,7 +191,7 @@ export const actions: Actions = {
 	renameRelationType: async ({ request, params, locals }) => {
 		if (!locals.user) error(404, `No universe named "${params.universe}"`);
 		const conn = db();
-		const access = await requireManager(conn, params.universe, locals.user.id, locals.locale);
+		const access = await requireMembership(conn, params.universe, locals.user.id);
 		const t = messages(locals.locale).universe.relations;
 
 		const form = await request.formData();
@@ -239,7 +234,7 @@ export const actions: Actions = {
 	widenRelationType: async ({ request, params, locals }) => {
 		if (!locals.user) error(404, `No universe named "${params.universe}"`);
 		const conn = db();
-		const access = await requireManager(conn, params.universe, locals.user.id, locals.locale);
+		const access = await requireMembership(conn, params.universe, locals.user.id);
 		const t = messages(locals.locale).universe.relations;
 
 		const form = await request.formData();
@@ -288,7 +283,7 @@ export const actions: Actions = {
 	forkShippedRelationType: async ({ request, params, locals }) => {
 		if (!locals.user) error(404, `No universe named "${params.universe}"`);
 		const conn = db();
-		const access = await requireManager(conn, params.universe, locals.user.id, locals.locale);
+		const access = await requireMembership(conn, params.universe, locals.user.id);
 		const t = messages(locals.locale).universe.relations;
 
 		const form = await request.formData();
@@ -332,7 +327,7 @@ export const actions: Actions = {
 	mergeRelationTypes: async ({ request, params, locals }) => {
 		if (!locals.user) error(404, `No universe named "${params.universe}"`);
 		const conn = db();
-		const access = await requireManager(conn, params.universe, locals.user.id, locals.locale);
+		const access = await requireMembership(conn, params.universe, locals.user.id);
 		const t = messages(locals.locale).universe.relations;
 
 		const form = await request.formData();
@@ -383,7 +378,7 @@ export const actions: Actions = {
 	translateRelationType: async ({ request, params, locals }) => {
 		if (!locals.user) error(404, `No universe named "${params.universe}"`);
 		const conn = db();
-		const access = await requireManager(conn, params.universe, locals.user.id, locals.locale);
+		const access = await requireMembership(conn, params.universe, locals.user.id);
 		const t = messages(locals.locale).universe.relations;
 
 		const form = await request.formData();

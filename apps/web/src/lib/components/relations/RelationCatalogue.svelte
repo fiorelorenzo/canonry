@@ -3,9 +3,7 @@
 	 * #192: the whole relation catalogue - a universe's own types and the shipped ten,
 	 * the shipped half structurally read-only (SPEC.md §4.2, K1's "the shipped
 	 * catalogue is read-only from here" - editing one of the ten is a migration, not a
-	 * setting). `canManage` mirrors the settings page's own `viewerForbiddenError` guard:
-	 * a viewer sees both lists and their counts but no action ever renders for them,
-	 * matching how the AI-toggle and precedence sections already gate their own controls.
+	 * setting).
 	 *
 	 * Issue #450 (U1, DECISIONS.md "Round sixteen"): a universe's own types render first
 	 * and get the room - `RelationTypeTable` draws them as one spacious row each rather
@@ -43,7 +41,6 @@
 		t,
 		relationTypeLabel,
 		locale,
-		canManage,
 		form,
 		forkTypeId = null,
 		forkAddFrom = [],
@@ -54,7 +51,6 @@
 		t: Messages['universe']['relations'];
 		relationTypeLabel: Messages['relationTypeLabel'];
 		locale: Locale;
-		canManage: boolean;
 		form?: RelationCatalogueFormResult | undefined;
 		/** Issue #648: the review queue's shipped-refusal notice links here with the type it
 		 * refused and the pair it needs, so the GM lands on the question rather than on the
@@ -76,7 +72,7 @@
 	 * pre-fills the open the link asked for. */
 	let deepLinkConsumed = $state(false);
 	$effect(() => {
-		if (deepLinkConsumed || !forkTypeId || !canManage) return;
+		if (deepLinkConsumed || !forkTypeId) return;
 		deepLinkConsumed = true;
 		forkTarget = types.find((row) => row.id === forkTypeId && row.universeId === null) ?? null;
 	});
@@ -131,11 +127,9 @@
 				<h2 class="font-display text-head text-ink">{t.ownHeading}</h2>
 				<p class="mt-1 max-w-measure text-body text-ink-2">{t.ownDescription}</p>
 			</div>
-			{#if canManage}
-				<Button type="button" variant="secondary" size="sm" onclick={() => (proposeOpen = true)}>
-					{t.predicate.newTrigger}
-				</Button>
-			{/if}
+			<Button type="button" variant="secondary" size="sm" onclick={() => (proposeOpen = true)}>
+				{t.predicate.newTrigger}
+			</Button>
 		</div>
 
 		{#if own.length === 0}
@@ -149,7 +143,6 @@
 				{relationTypeLabel}
 				{locale}
 				shipped={false}
-				{canManage}
 				onRename={(row) => (renameTarget = row)}
 				onWiden={(row) => (widenTarget = row)}
 				onTranslate={(row) => (translateTarget = row)}
@@ -167,7 +160,6 @@
 			{relationTypeLabel}
 			{locale}
 			shipped={true}
-			{canManage}
 			onFork={(row) => (forkTarget = row)}
 		/>
 	</section>
@@ -215,7 +207,7 @@
 		onClose={() => (translateTarget = null)}
 	/>
 {/if}
-{#if canManage && proposeOpen}
+{#if proposeOpen}
 	<NewPredicateDialog
 		{t}
 		{own}
@@ -225,14 +217,12 @@
 		onClose={() => (proposeOpen = false)}
 	/>
 {/if}
-{#if canManage}
-	<MergeRelationTypesDialog
-		bind:open={mergeOpen}
-		{own}
-		allTypes={types}
-		{t}
-		{relationTypeLabel}
-		{locale}
-		form={mergeForm}
-	/>
-{/if}
+<MergeRelationTypesDialog
+	bind:open={mergeOpen}
+	{own}
+	allTypes={types}
+	{t}
+	{relationTypeLabel}
+	{locale}
+	form={mergeForm}
+/>

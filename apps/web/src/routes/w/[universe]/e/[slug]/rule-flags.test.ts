@@ -45,7 +45,6 @@ describe('rule flags on the entry page (LOR-1306)', () => {
 	let universeSlug: string;
 	let universeId: string;
 	let gmId: string;
-	let viewerId: string;
 	const ids: Record<string, string> = {};
 	const slugs: Record<string, string> = {};
 	const claimIds: Record<string, string> = {};
@@ -58,20 +57,14 @@ describe('rule flags on the entry page (LOR-1306)', () => {
 	beforeAll(async () => {
 		db = createDb(DATABASE_URL, { max: 3 });
 		gmId = unique('flag-gm');
-		viewerId = unique('flag-viewer');
-		for (const id of [gmId, viewerId]) {
-			await db.insert(user).values({ id, name: id, email: `${id}@example.test` });
-		}
+		await db.insert(user).values({ id: gmId, name: gmId, email: `${gmId}@example.test` });
 		universeSlug = unique('rule-flags');
 		const [uni] = await db
 			.insert(universe)
 			.values({ ownerUserId: gmId, name: 'Flags', slug: universeSlug, kind: 'homebrew' })
 			.returning({ id: universe.id });
 		universeId = uni!.id;
-		await db.insert(universeMember).values([
-			{ universeId, userId: gmId, role: 'owner' },
-			{ universeId, userId: viewerId, role: 'viewer' }
-		]);
+		await db.insert(universeMember).values([{ universeId, userId: gmId, role: 'owner' }]);
 		for (const [name, kind] of [
 			['Aldric Vane', 'character'],
 			['Valdoria', 'place'],
@@ -139,7 +132,7 @@ describe('rule flags on the entry page (LOR-1306)', () => {
 
 	afterAll(async () => {
 		await db.delete(universe).where(eq(universe.id, universeId));
-		for (const id of [gmId, viewerId]) await db.delete(user).where(eq(user.id, id));
+		await db.delete(user).where(eq(user.id, gmId));
 		await closeDb(db);
 	});
 
@@ -208,8 +201,7 @@ describe('rule flags on the entry page (LOR-1306)', () => {
 		expect(still!.outcome).toBe('pending');
 	});
 
-	it('refuses a viewer whole, and a request with no claim with a 400', async () => {
-		expect(await post(local(viewerId), { claimId: claimIds.read! })).toMatchObject({ status: 403 });
+	it('answers a request with no claim with a 400', async () => {
 		expect(await post(local(gmId), {})).toMatchObject({ status: 400 });
 	});
 

@@ -15,8 +15,7 @@ export async function revealContext(
 	const conn = db();
 	const access = await universeAccessBySlug(conn, params.universe, locals.user!.id);
 	if (!access) missing();
-	const { universe, role } = access!;
-	if (role === 'viewer') error(403, t.universe.players.viewerCannotReveal);
+	const { universe } = access!;
 	const entry = await entityWithKindBySlug(conn, universe.id, params.slug);
 	if (!entry) error(404, t.entry.errors.entryNotFound(params.slug, universe.name));
 	const place: RevealPlace = { universeSlug: universe.slug, entitySlug: entry!.slug };

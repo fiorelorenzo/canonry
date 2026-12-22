@@ -27,15 +27,13 @@ export function typedRows(input: {
 	pending: boolean;
 	/** There is a Loremaster on this page to take a question. */
 	canAsk: boolean;
-	/** This account may write an entry here. */
-	canCreate: boolean;
 }): TypedRows {
 	const offered = input.mode === 'universe' && input.query !== '';
 	// A question is one whatever the search finds; anything else waits for the search, so a
 	// quick Enter cannot create a second entry under a name that already exists.
 	const settled = input.isQuestion || !input.pending;
 	return {
-		create: offered && !input.isQuestion && !input.pending && input.canCreate,
+		create: offered && !input.isQuestion && !input.pending,
 		ask: offered && settled && input.canAsk
 	};
 }

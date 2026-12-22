@@ -39,7 +39,7 @@ import {
 	similarityDeps
 } from '#lib/server/media.ts';
 import type { RequestHandler } from './$types';
-import { loadMediaContext, requireWriter } from '../_context.js';
+import { loadMediaContext } from '../_context.js';
 
 /** Every value of `image_feature` is a real, configured feature since #258 seeded `scene`,
  * so this guard is now the enum and not a subset of it. It stays a guard rather than a cast:
@@ -70,7 +70,6 @@ function coverAspectRatioFor(
 
 export const POST: RequestHandler = async ({ request, params, locals }) => {
 	const context = await loadMediaContext(locals, params.universe, params.slug);
-	requireWriter(locals, context.role);
 
 	// Issue #408, decision S3: pickStyle() (packages/media/src/style.ts) falls through to
 	// null when the universe has no image_style row, and generateImages would charge for a

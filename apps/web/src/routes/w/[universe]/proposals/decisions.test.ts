@@ -1,26 +1,15 @@
 /**
- * LOR-1387: deciding a proposal is a GM's call. A viewer is refused (403) on every route
- * that accepts, rejects, undoes or annotates one, a GM (editor) still decides, and the
- * review route accepts a vocabulary proposal instead of throwing "unhandled kind".
+ * LOR-1387: a GM (an editor too) decides a proposal, and the review route accepts a vocabulary
+ * proposal instead of throwing "unhandled kind". Who else is turned away is the gate's test
+ * (`../viewer-gate.test.ts`).
  */
 import { randomUUID } from 'node:crypto';
 import { closeDb, createDb, eq, proposeGmRelationType, type Db } from '@canonry/db';
-import {
-	entity,
-	importJob,
-	proposal,
-	relationType,
-	universe,
-	universeMember,
-	user
-} from '@canonry/db/schema';
+import { entity, proposal, relationType, universe, universeMember, user } from '@canonry/db/schema';
 import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 import { isHttpError } from '@sveltejs/kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { POST as reviewPost } from '../review/[proposal]/+server.js';
-import { actions as queue } from './+page.server.js';
-import { actions as onboarding } from '../../../onboarding/import/[job]/+page.server.js';
-import { actions as entry } from '../e/[slug]/+page.server.js';
 
 const DATABASE_URL =
 	process.env.TEST_DATABASE_URL ??
@@ -40,14 +29,11 @@ async function statusOf(p: unknown): Promise<number> {
 	return 200;
 }
 
-describe('proposal decisions require an owner or GM (LOR-1387)', () => {
+describe('proposal decisions (LOR-1387)', () => {
 	let db: Db;
 	let universeId: string;
 	let slug: string;
 	let entityId: string;
-	let entitySlug: string;
-	let jobId: string;
-	let viewerLocals: App.Locals;
 	let gmLocals: App.Locals;
 	let ownerId: string;
 	let gmId: string;
@@ -87,30 +73,13 @@ describe('proposal decisions require an owner or GM (LOR-1387)', () => {
 		return row.id;
 	}
 
-	function form(proposalId: string, extra: Record<string, string> = {}) {
-		const fd = new FormData();
-		fd.set('proposalId', proposalId);
-		for (const [k, v] of Object.entries(extra)) fd.set(k, v);
-		return fd;
-	}
-
-	function ev(locals: App.Locals, params: Record<string, string>, fd: FormData) {
-		return {
-			params: { universe: slug, ...params },
-			locals,
-			request: new Request('http://localhost/x', { method: 'POST', body: fd })
-		} as never;
-	}
-
 	beforeAll(async () => {
 		db = createDb(DATABASE_URL, { max: 3 });
 		const owner = await mkUser('gate-owner');
 		const gm = await mkUser('gate-gm');
-		const viewer = await mkUser('gate-viewer');
 		ownerId = owner.id;
 		gmId = gm.id;
 		gmLocals = gm.locals;
-		viewerLocals = viewer.locals;
 		const [world] = await db
 			.insert(universe)
 			.values({
@@ -125,37 +94,20 @@ describe('proposal decisions require an owner or GM (LOR-1387)', () => {
 		slug = world.slug;
 		await db.insert(universeMember).values([
 			{ universeId, userId: owner.id, role: 'owner' },
-			{ universeId, userId: gm.id, role: 'editor' },
-			{ universeId, userId: viewer.id, role: 'viewer' }
+			{ universeId, userId: gm.id, role: 'editor' }
 		]);
-		entitySlug = unique('gate-entry');
 		const [e] = await db
 			.insert(entity)
 			.values({
 				universeId,
 				kindId: SHIPPED_ENTITY_KIND_ID.character,
 				name: 'Gate Subject',
-				slug: entitySlug,
+				slug: unique('gate-entry'),
 				body: 'Old body.'
 			})
 			.returning();
 		if (!e) throw new Error('entity insert');
 		entityId = e.id;
-		const [j] = await db
-			.insert(importJob)
-			.values({
-				universeId,
-				sourceType: 'obsidian',
-				playbook: 'obsidian',
-				playbookVersion: 1,
-				artefactPath: '/tmp/viewer-gate.upload',
-				artefactSha256: 'b'.repeat(64),
-				documentCount: 1,
-				status: 'finished'
-			})
-			.returning({ id: importJob.id });
-		if (!j) throw new Error('fixture insert');
-		jobId = j.id;
 	});
 
 	afterAll(async () => {
@@ -164,67 +116,7 @@ describe('proposal decisions require an owner or GM (LOR-1387)', () => {
 		await closeDb(db);
 	});
 
-	it('refuses a viewer with 403 on every review-route action, and decides nothing', async () => {
-		const id = await mkProposal();
-		for (const body of [
-			{ action: 'accept' },
-			{ action: 'reject' },
-			{ action: 'reason', reason: 'nope' },
-			{ action: 'undo' },
-			{ action: 'widenAndAccept' },
-			{ action: 'readingWrong', claimId: id },
-			{ action: 'drop' }
-		]) {
-			const status = await statusOf(
-				reviewPost({
-					params: { universe: slug, proposal: id },
-					locals: viewerLocals,
-					request: new Request('http://localhost/r', {
-						method: 'POST',
-						headers: { 'content-type': 'application/json' },
-						body: JSON.stringify(body)
-					})
-				} as never)
-			);
-			expect(status).toBe(403);
-		}
-		const [row] = await db.select().from(proposal).where(eq(proposal.id, id));
-		expect(row?.outcome).toBe('pending');
-	});
-
-	it('refuses a viewer with 403 on the queue, onboarding and entry actions', async () => {
-		const id = await mkProposal();
-		const fd = () => form(id, { reason: 'x' });
-		const calls: Array<[string, () => unknown]> = [
-			[
-				'queue.draft',
-				() =>
-					(queue as never as Record<string, (e: never) => unknown>).draft!(
-						ev(viewerLocals, {}, fd())
-					)
-			],
-			...(['cancel', 'resume'] as const).map((k): [string, () => unknown] => [
-				`onboarding.${k}`,
-				() =>
-					(onboarding as never as Record<string, (e: never) => unknown>)[k]!({
-						params: { job: jobId },
-						locals: viewerLocals
-					} as never)
-			]),
-			[
-				'entry.complete',
-				() =>
-					(entry as never as Record<string, (e: never) => unknown>).complete!(
-						ev(viewerLocals, { slug: entitySlug }, fd())
-					)
-			]
-		];
-		for (const [name, call] of calls) expect(await statusOf(call()), name).toBe(403);
-		const [row] = await db.select().from(proposal).where(eq(proposal.id, id));
-		expect(row?.outcome).toBe('pending');
-	});
-
-	it('lets a GM accept', async () => {
+	it('lets an editor accept, and keeps who decided', async () => {
 		const id = await mkProposal();
 		const res = await reviewPost({
 			params: { universe: slug, proposal: id },

@@ -193,15 +193,15 @@ export async function acceptAnyProposalForUniverse(
 	proposalId: string,
 	userId: string
 ): Promise<ProposalRow> {
-	const row = await getProposal(db, proposalId);
-	if (!row || row.universeId !== universeId) throw new ProposalNotFoundError(proposalId);
+	const row = await getProposal(db, universeId, proposalId);
+	if (!row) throw new ProposalNotFoundError(proposalId);
 	// A vocabulary proposal has one accept whatever wrote it: an import's question, or a
 	// predicate a GM wrote on the relations page (LOR-1231), which has no import job at all.
 	if (isRelationTypeProposalKind(row.kind)) {
 		const accepted = await acceptRelationTypeProposal(db, { proposalId, decidedBy: userId });
 		return accepted.proposal;
 	}
-	const plan = row.planId ? await getProposalPlan(db, row.planId) : null;
+	const plan = row.planId ? await getProposalPlan(db, universeId, row.planId) : null;
 	if (plan?.importJobId) {
 		const [job] = await db
 			.select()

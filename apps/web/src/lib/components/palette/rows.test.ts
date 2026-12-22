@@ -13,8 +13,7 @@ const typed = {
 	query: 'Aldric',
 	isQuestion: false,
 	pending: false,
-	canAsk: true,
-	canCreate: true
+	canAsk: true
 } as const;
 
 const HIT = { id: 'e1' };
@@ -35,10 +34,6 @@ describe('what the palette offers for the words typed', () => {
 	it('offers no question where there is no Loremaster to take it', () => {
 		expect(typedRows({ ...typed, canAsk: false }).ask).toBe(false);
 		expect(typedRows({ ...typed, canAsk: false, isQuestion: true }).ask).toBe(false);
-	});
-
-	it('offers no new entry to somebody who cannot write one', () => {
-		expect(typedRows({ ...typed, canCreate: false }).create).toBe(false);
 	});
 
 	it('offers neither with nothing typed or with no universe', () => {

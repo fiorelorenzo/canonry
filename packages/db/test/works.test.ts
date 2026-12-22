@@ -200,7 +200,7 @@ describe('work and work_node queries', () => {
 			body: ''
 		});
 
-		const updated = await updateWorkNode(db, scene.id, {
+		const updated = await updateWorkNode(db, universe.id, scene.id, {
 			title: 'A drink with the ex-captain',
 			body: 'The party finds [[Aldric Vane]] at his corner table.'
 		});
@@ -226,18 +226,18 @@ describe('work and work_node queries', () => {
 		const rat = await insertEntity(universe.id, 'The Gilded Rat');
 		const sennah = await insertEntity(universe.id, 'Mother Sennah');
 
-		await setWorkNodeEntities(db, scene.id, [aldric.id, rat.id]);
+		await setWorkNodeEntities(db, universe.id, scene.id, [aldric.id, rat.id]);
 		let uses = await usesForNode(db, scene.id);
 		expect(uses.map((u) => u.entityId).sort()).toEqual([aldric.id, rat.id].sort());
 
 		// Drop the rat, add Sennah: aldric survives the diff, rat is removed, sennah is added.
-		await setWorkNodeEntities(db, scene.id, [aldric.id, sennah.id]);
+		await setWorkNodeEntities(db, universe.id, scene.id, [aldric.id, sennah.id]);
 		uses = await usesForNode(db, scene.id);
 		expect(uses.map((u) => u.entityId).sort()).toEqual([aldric.id, sennah.id].sort());
 
 		// Re-applying the same set is a no-op, not a duplicate-key error.
 		await expect(
-			setWorkNodeEntities(db, scene.id, [aldric.id, sennah.id])
+			setWorkNodeEntities(db, universe.id, scene.id, [aldric.id, sennah.id])
 		).resolves.toBeUndefined();
 	});
 
@@ -256,7 +256,7 @@ describe('work and work_node queries', () => {
 		});
 		const aldric = await insertEntity(universe.id, 'Aldric Vane');
 		const stale = await insertEntity(universe.id, 'The Gilded Rat');
-		await setWorkNodeEntities(db, scene.id, [aldric.id, stale.id]);
+		await setWorkNodeEntities(db, universe.id, scene.id, [aldric.id, stale.id]);
 
 		// Aldric changes after the scene's own updated_at; the tavern's own updated_at is
 		// backdated to before the scene was last saved, since it was inserted after the
@@ -301,8 +301,8 @@ describe('work and work_node queries', () => {
 			title: 'B'
 		});
 		const aldric = await insertEntity(universe.id, 'Aldric Vane');
-		await setWorkNodeEntities(db, sceneA.id, [aldric.id]);
-		await setWorkNodeEntities(db, sceneB.id, [aldric.id]);
+		await setWorkNodeEntities(db, universe.id, sceneA.id, [aldric.id]);
+		await setWorkNodeEntities(db, universe.id, sceneB.id, [aldric.id]);
 
 		const rows = await scenesUsingEntity(db, aldric.id);
 		expect(rows.map((r) => r.nodeId).sort()).toEqual([sceneA.id, sceneB.id].sort());
@@ -328,11 +328,11 @@ describe('work and work_node queries', () => {
 			title: 'Scene 2'
 		});
 
-		const result = await moveWorkNode(db, second.id, 'up');
+		const result = await moveWorkNode(db, universe.id, second.id, 'up');
 		expect(result.moved).toBe(true);
 
-		const reloadedFirst = await workNodeById(db, first.id);
-		const reloadedSecond = await workNodeById(db, second.id);
+		const reloadedFirst = await workNodeById(db, universe.id, first.id);
+		const reloadedSecond = await workNodeById(db, universe.id, second.id);
 		expect(reloadedSecond?.position).toBe(0);
 		expect(reloadedFirst?.position).toBe(1);
 
@@ -366,11 +366,11 @@ describe('work and work_node queries', () => {
 			title: 'Scene 2'
 		});
 
-		expect((await moveWorkNode(db, first.id, 'up')).moved).toBe(false);
-		expect((await moveWorkNode(db, second.id, 'down')).moved).toBe(false);
+		expect((await moveWorkNode(db, universe.id, first.id, 'up')).moved).toBe(false);
+		expect((await moveWorkNode(db, universe.id, second.id, 'down')).moved).toBe(false);
 
-		const reloadedFirst = await workNodeById(db, first.id);
-		const reloadedSecond = await workNodeById(db, second.id);
+		const reloadedFirst = await workNodeById(db, universe.id, first.id);
+		const reloadedSecond = await workNodeById(db, universe.id, second.id);
 		expect(reloadedFirst?.position).toBe(0);
 		expect(reloadedSecond?.position).toBe(1);
 	});

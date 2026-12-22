@@ -16,14 +16,11 @@
 	let {
 		flags,
 		universeSlug,
-		locale,
-		canDecide
+		locale
 	}: {
 		flags: FlagView[];
 		universeSlug: string;
 		locale: Locale;
-		/** False for a viewer: the sentences are read, with nothing to press. */
-		canDecide: boolean;
 	} = $props();
 	let t = $derived(messages(locale));
 
@@ -64,10 +61,8 @@
 					{universeSlug}
 					{locale}
 					busy={decisions.busy && decisions.currentId === flag.id}
-					onLeave={canDecide ? () => act(flag.id, 'reject') : undefined}
-					onReadingWrong={canDecide
-						? (claimId) => act(flag.id, 'readingWrong', claimId)
-						: undefined}
+					onLeave={() => act(flag.id, 'reject')}
+					onReadingWrong={(claimId) => act(flag.id, 'readingWrong', claimId)}
 				/>
 				{#if decisions.failure && decisions.currentId === flag.id}
 					<Notice tone="danger" class="mt-2" role="alert">
