@@ -6,6 +6,7 @@
 	 * before five other waves start importing these components at real call sites.
 	 */
 	import { page } from '$app/state';
+	import LoremasterGallery from '#lib/components/loremaster/LoremasterGallery.svelte';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.ts';
@@ -783,6 +784,8 @@
 							{/key}
 						</div>
 					</div>
+
+					<LoremasterGallery locale={page.data.locale} />
 				</section>
 			{/each}
 		</Page>

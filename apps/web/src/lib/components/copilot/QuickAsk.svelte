@@ -87,6 +87,13 @@
 	import { getKindCatalogue } from '#lib/kinds-context.ts';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import XIcon from '@lucide/svelte/icons/x';
+	import LoremasterFace from '#lib/components/loremaster/LoremasterFace.svelte';
+	import { askSignals, presenceOf } from '#lib/components/loremaster/face.ts';
+	import { pageSignals } from '#lib/components/loremaster/page-signals.ts';
+	import {
+		loremasterSignals,
+		refreshLoremaster
+	} from '#lib/components/loremaster/signals.svelte.ts';
 	import InfoIcon from '@lucide/svelte/icons/info';
 	import CommandPalette from '#lib/components/palette/CommandPalette.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -215,6 +222,21 @@
 		pageEntity
 			? { kind: 'entry', name: pageEntity.name, entityType: pageEntity.type }
 			: { kind: 'world', name: universeName }
+	);
+
+	/** LOR-1591: the face in the launcher and in the panel's header. Only this surface knows
+	 * the GM is typing; the rest is what every page of the universe knows. */
+	const presence = $derived(
+		presenceOf(
+			{
+				...pageSignals(page.data, loremasterSignals.counts),
+				work: loremasterSignals.running > 0 ? 'drafting' : null,
+				...askSignals(quickAskState.turns.at(-1)),
+				accepted: loremasterSignals.accepted,
+				listening: quickAskState.open && composerQuestion.trim().length > 0
+			},
+			messages(locale).loremaster
+		)
 	);
 
 	/** R6: three deterministic chips, picked from the route and the entity type, never
@@ -377,6 +399,8 @@
 		// (`keep()`'s own guard) against a turn with nothing to keep, exactly as the old
 		// manual button was.
 		const settled = liveTurn();
+		// A turn that drafted a proposal changed what waits, and no page load says so.
+		if (settled && settled.proposals.length > 0) void refreshLoremaster(universeSlug);
 		if (settled) keepPromises.set(turnId, keep(settled, askedDetailLevel));
 	}
 
@@ -502,12 +526,17 @@
 	     surface the reader just opened is the one case where covering is the expected
 	     behaviour. `AppShell.svelte`'s own comment carries the full reasoning. -->
 	<section
-		class="fixed inset-x-2 bottom-16 z-30 flex max-h-[70vh] animate-in flex-col overflow-hidden rounded-xl bg-panel float-edge duration-panel ease-arrive fade-in-0 slide-in-from-bottom-2 md:inset-x-auto md:right-auto md:bottom-6 md:left-1/2 md:w-[calc(var(--container-measure)+1.5rem)] md:-translate-x-1/2"
+		class="fixed inset-x-2 bottom-16 z-30 flex max-h-[70vh] animate-in flex-col overflow-hidden rounded-xl bg-panel float-edge duration-panel ease-arrive fade-in-0 slide-in-from-bottom-2 md:inset-x-auto md:right-auto md:bottom-6 md:left-[calc(50%+var(--rail-width,0px)/2)] md:w-[min(var(--container-measure)+1.5rem,100%-var(--rail-width,0px)-2rem)] md:-translate-x-1/2"
 		aria-label={t.name}
 	>
 		<div class="flex items-center gap-2 border-b border-line px-3 py-2">
-			<span aria-hidden="true" class="text-lore">✦</span>
-			<b class="text-body text-ink">{t.name}</b>
+			<LoremasterFace face={presence.face} sentence={presence.sentence} name={t.name} />
+			<!-- Only what happens to a question is announced, never that the GM is typing one. -->
+			<span class="sr-only" role="status">
+				{presence.face === 'reading' || presence.face === 'drafting' || presence.face === 'sorry'
+					? presence.sentence
+					: ''}
+			</span>
 			<!-- Issue #797 (round twenty-one): T10's standing disclosure line becomes this
 			     info button, opening a popover carrying the same text - guardrail 5 stays
 			     satisfied (the full text is one click away, never gone) and the panel gets a
@@ -834,7 +863,8 @@
 		onclick={open}
 		aria-expanded={false}
 		aria-label={t.openLabel}
-		class="fixed bottom-6 left-1/2 z-30 hidden w-[calc(var(--container-measure)+1.5rem)] -translate-x-1/2 flex-col items-stretch gap-0.5 rounded-xl bg-panel px-4 py-2.5 text-left float-edge hover:bg-panel-2 focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none md:flex"
+		aria-describedby="quick-ask-launcher-state"
+		class="fixed bottom-6 left-[calc(50%+var(--rail-width,0px)/2)] z-30 hidden w-[min(var(--container-measure)+1.5rem,100%-var(--rail-width,0px)-2rem)] -translate-x-1/2 items-center gap-3 rounded-xl bg-panel px-4 py-2.5 text-left float-edge hover:bg-panel-2 focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none md:flex"
 		use:measureDockElement={(h) => {
 			// A zero here is either the `md` breakpoint hiding this launcher or its own
 			// teardown as the panel opens; neither is a reason to forget what the band was,
@@ -845,12 +875,17 @@
 			shellLayoutState.dockHeight = h;
 		}}
 	>
-		<span class="flex items-center gap-2">
-			<span aria-hidden="true" class="size-1.5 rounded-full bg-lore"></span>
-			<span class="text-body font-semibold text-ink">{t.name}</span>
-			<span class="ml-auto font-mono text-meta text-muted">{formatShortcut(askShortcut)}</span>
-		</span>
-		<span class="text-meta text-ink-2">{t.launcherHint}</span>
+		<LoremasterFace
+			face={presence.face}
+			sentence={presence.face === 'idle'
+				? `${presence.sentence} ${t.launcherHint}`
+				: presence.sentence}
+			name={t.name}
+			size={32}
+			sentenceId="quick-ask-launcher-state"
+			class="flex-1"
+		/>
+		<span class="self-start font-mono text-meta text-muted">{formatShortcut(askShortcut)}</span>
 	</button>
 {/if}
 
@@ -859,8 +894,8 @@
 	 * own reduced-motion rule already stops outright for `.animate-spin`/`.animate-ping`/
 	 * `.animate-bounce` - `animate-pulse` sits outside that shared list today because
 	 * nothing used it as a "the reader is being made to wait" signal before this cursor,
-	 * so nothing needed it stopped. `ModelRunning.svelte`'s own spinner is the precedent
-	 * for scoping a stop rule to the one component that needs it rather than widening the
+	 * so nothing needed it stopped. The stop rule is scoped to
+	 * the one component that needs it rather than widening the
 	 * shared list for every future `animate-pulse` caller, some of which may not represent
 	 * a wait at all. The bar becomes static, which is correct: something still has to say
 	 * the answer is unfinished once it stops pulsing. */

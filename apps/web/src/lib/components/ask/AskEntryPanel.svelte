@@ -11,6 +11,7 @@
 	 * Same shape `AskConversation.svelte` used before the reversal: a `border-l`
 	 * column, never a floating card (V3), no shadow, wearing the theme's own paper.
 	 */
+	import Loader from '#lib/components/brand/Loader.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 
 	let {
@@ -30,7 +31,7 @@
 
 <aside class="w-full flex-none border-t border-line bg-panel p-6 md:w-80 md:border-t-0 md:border-l">
 	{#if loading}
-		<p class="text-body text-muted">{loadingLabel}</p>
+		<Loader label={loadingLabel} size={28} />
 	{:else if entry}
 		<div class="flex items-start justify-between gap-2">
 			<div class="min-w-0">

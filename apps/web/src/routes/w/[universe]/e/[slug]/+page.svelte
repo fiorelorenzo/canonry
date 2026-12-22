@@ -27,6 +27,7 @@
 	import { refreshAll } from '$app/navigation';
 	import { messages } from '#lib/i18n/index.ts';
 	import { getKindCatalogue } from '#lib/kinds-context.ts';
+	import LoremasterFace from '#lib/components/loremaster/LoremasterFace.svelte';
 	import { Page } from '#lib/components/ui/page/index.ts';
 	import EntryProseWithSecrets from '#lib/components/players/EntryProseWithSecrets.svelte';
 	import EntrySections, {
@@ -287,7 +288,7 @@
 					     living only in the complete icon's own tooltip, which needs a hover or
 					     focus nobody is required to give it - CompleteEntryControl.svelte's own
 					     comment has the rest of this decision. -->
-						<span>{t.entry.complete.aiOff}</span>
+						<LoremasterFace face="asleep" sentence={t.entry.complete.aiOff} size={22} />
 					{/if}
 				</div>
 				<!-- U4 (#452): this used to be its own bordered row under the title, holding

@@ -638,10 +638,9 @@
 	 *    as well. `transition-colors` and `transition-[color,box-shadow]` are untouched.
 	 *
 	 * A loop has no end state to make instant, so it stops outright; `animate-pulse` is
-	 * not in that list because it runs on opacity alone. apps/web's ModelRunning.svelte
-	 * spinner keeps its own rule because it also has to put its arc back to a plain
-	 * ring. There is no in-product setting: a vestibular preference is set once per
-	 * machine. */
+	 * not in that list because it runs on opacity alone. The mark's loader and the
+	 * Loremaster's face loop only under `no-preference`, in their own components. There is
+	 * no in-product setting: a vestibular preference is set once per machine. */
 	@media (prefers-reduced-motion: reduce) {
 		:root {
 			--transition-duration-panel: 1ms;

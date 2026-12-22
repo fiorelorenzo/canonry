@@ -11,9 +11,10 @@
 	 * are the children; every status tone brings its icon with it, so a call site cannot
 	 * drop it by accident. `secondary` is a label that is not a status (a kind, an
 	 * author, a count) and has an icon only when the caller gives one. `lore` is what
-	 * belongs to the Loremaster and nothing else (RD3). */
+	 * belongs to the Loremaster and nothing else, and carries the dashed line with its
+	 * colour (RD3). */
 	export const badgeVariants = tv({
-		base: 'gap-1 rounded-full px-2.5 py-0.5 text-meta font-semibold [&>svg]:size-3.5 inline-flex w-fit shrink-0 items-center justify-center overflow-hidden whitespace-nowrap [&>svg]:pointer-events-none [&>svg]:shrink-0',
+		base: 'gap-1 rounded-full border-[1.5px] border-transparent px-2.5 py-0.5 text-meta font-semibold [&>svg]:size-3.5 inline-flex w-fit shrink-0 items-center justify-center overflow-hidden whitespace-nowrap [&>svg]:pointer-events-none [&>svg]:shrink-0',
 		variants: {
 			variant: {
 				secondary: 'bg-panel-2 text-ink-2',
@@ -21,7 +22,7 @@
 				warn: 'bg-warn-bg text-warn',
 				danger: 'bg-danger-bg text-danger',
 				info: 'bg-info-bg text-info',
-				lore: 'bg-lore-bg text-lore'
+				lore: 'border-dashed border-lore-line bg-lore-bg text-lore'
 			}
 		},
 		defaultVariants: {

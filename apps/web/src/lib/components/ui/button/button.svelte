@@ -54,7 +54,7 @@
 
 	/* The mark's own small cut, traced while the action runs. Spread rather than
 	 * spelled so the button does not restate the mark's prop list. */
-	const BUSY_MARK = { size: 16, tone: 'current', live: true };
+	const BUSY_MARK = { size: 16, tone: 'current', live: true } as const;
 </script>
 
 <script lang="ts">
