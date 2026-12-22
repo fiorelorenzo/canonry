@@ -10,9 +10,11 @@ import {
 	eq,
 	factsForEntity,
 	markReadingWrong,
+	sentenceHash,
 	mergeRelationTypes,
 	publicEntityBySlug,
 	publicSessionDiary,
+	readingCorrections,
 	recordProposalDiff,
 	rejectProposal,
 	relationsFor,
@@ -232,6 +234,22 @@ async function dateAndReveal(universeId: string) {
 }
 
 const KEPT = { status: 'active', validLabel: 'the thaw', revelations: 1 };
+
+/** The GM says the reading of `sentence`, that Iselde appointed Aldric, was wrong. */
+async function refuseAppointment(
+	w: { universe: { id: string }; id: Record<string, string> },
+	sentence: string
+) {
+	const [appointed] = await db.select().from(relationType).where(eq(relationType.key, 'appointed'));
+	await db.insert(readingCorrection).values({
+		universeId: w.universe.id,
+		entityId: w.id['Iselde Wrenn']!,
+		subjectEntityId: w.id['Iselde Wrenn']!,
+		predicateId: appointed!.id,
+		objectEntityId: w.id['Aldric Vane']!,
+		sentenceHash: sentenceHash(sentence)
+	});
+}
 
 const failing = new MockLanguageModelV4({
 	provider: 'test',
@@ -854,6 +872,10 @@ describe('readEntry (LOR-1299)', () => {
 			claimId: atRat!.id
 		});
 		expect((await w.claims()).map((c) => c.says)).toEqual(['Aldric Vane located_in Cairnmouth']);
+		const [covered] = await readingCorrections(db, w.id['Aldric Vane']!);
+		expect(covered!.sentences.sort()).toEqual(
+			['He is at The Gilded Rat.', 'He is still at The Gilded Rat.'].map(sentenceHash).sort()
+		);
 	});
 
 	it('merges a predicate with read claims and corrections, keeping both sentences and the correction', async () => {
@@ -898,6 +920,14 @@ describe('readEntry (LOR-1299)', () => {
 			objectEntityId: w.id['Mother Sennah']!,
 			sentenceHash: 'x'
 		});
+		await db.insert(readingCorrection).values({
+			universeId: w.universe.id,
+			entityId: w.id['Iselde Wrenn']!,
+			subjectEntityId: w.id['Iselde Wrenn']!,
+			predicateId: teaches.id,
+			objectEntityId: w.id['Mother Sennah']!,
+			sentenceHash: 'y'
+		});
 
 		await mergeRelationTypes(db, w.universe.id, {
 			fromTypeId: mentors.id,
@@ -907,11 +937,11 @@ describe('readEntry (LOR-1299)', () => {
 			`Iselde Wrenn ${teaches.key} Aldric Vane`,
 			`Iselde Wrenn ${teaches.key} Aldric Vane`
 		]);
-		const [correction] = await db
+		const corrections = await db
 			.select()
 			.from(readingCorrection)
 			.where(eq(readingCorrection.universeId, w.universe.id));
-		expect(correction!.predicateId).toBe(teaches.id);
+		expect(corrections.map((c) => [c.predicateId, c.sentenceHash])).toEqual([[teaches.id, 'y x']]);
 	});
 
 	it('reads the sentence again when a confirmed draft is undone and accepted again', async () => {
@@ -1025,6 +1055,96 @@ describe('readEntry (LOR-1299)', () => {
 				'Line 45 is here.'
 			]
 		]);
+	});
+
+	it('keeps a correction through a typo fix and lapses it when the sentence says something else (LOR-1301)', async () => {
+		const w = await world(CAST);
+		const says = scripted({ claims: [appointedAldric] });
+		await w.save('Iselde Wrenn', 'She appointed Aldric Vane.');
+		await w.read('Iselde Wrenn', says);
+		await refuseAppointment(w, 'She appointed Aldric Vane.');
+
+		await w.save('Iselde Wrenn', 'She appointed Aldric Vane at last.');
+		await w.read('Iselde Wrenn', says);
+		expect(await w.claims()).toEqual([]);
+
+		await w.save('Iselde Wrenn', 'She dismissed Aldric Vane at last.');
+		await w.read('Iselde Wrenn', scripted({}));
+
+		// A later sentence that does say it is read: the answer was about the old one.
+		await w.save(
+			'Iselde Wrenn',
+			'She dismissed Aldric Vane at last. In spring she appointed Aldric Vane again.'
+		);
+		await w.read(
+			'Iselde Wrenn',
+			scripted({ claims: [{ ...appointedAldric, quote: 'In spring she appointed' }] })
+		);
+		expect((await w.claims()).map((c) => c.says)).toEqual(['Iselde Wrenn appointed Aldric Vane']);
+	});
+
+	it('holds a lapsed correction again where its sentence stands word for word', async () => {
+		const w = await world(CAST);
+		const says = scripted({ claims: [appointedAldric] });
+		await w.save('Iselde Wrenn', 'She appointed Aldric Vane.');
+		await w.read('Iselde Wrenn', says);
+		await refuseAppointment(w, 'She appointed Aldric Vane.');
+		await w.save('Iselde Wrenn', 'Nobody was named.');
+		await w.read('Iselde Wrenn', scripted({}));
+
+		await w.save('Iselde Wrenn', 'She appointed Aldric Vane.');
+		await w.read('Iselde Wrenn', says);
+		expect(await w.claims()).toEqual([]);
+		// In force again, so a typo fix keeps it.
+		await w.save('Iselde Wrenn', 'She appointed Aldric Vane at last.');
+		await w.read('Iselde Wrenn', says);
+		expect(await w.claims()).toEqual([]);
+	});
+
+	it('does not lapse a correction while the new sentence is unread', async () => {
+		const w = await world(CAST);
+		const says = scripted({ claims: [appointedAldric] });
+		await w.save('Iselde Wrenn', 'She appointed Aldric Vane.');
+		await w.read('Iselde Wrenn', says);
+		await refuseAppointment(w, 'She appointed Aldric Vane.');
+
+		await w.save('Iselde Wrenn', 'She appointed Aldric Vane at last.');
+		await expect(w.read('Iselde Wrenn', failing)).rejects.toThrow('gateway down');
+		await db
+			.update(universeTable)
+			.set({ aiEnabled: false })
+			.where(eq(universeTable.id, w.universe.id));
+		await w.read('Iselde Wrenn', says);
+		await db
+			.update(universeTable)
+			.set({ aiEnabled: true })
+			.where(eq(universeTable.id, w.universe.id));
+		await w.read('Iselde Wrenn', says);
+		expect(await w.claims()).toEqual([]);
+	});
+
+	it('keeps a correction while one of the sentences that say it is left', async () => {
+		const w = await world(CAST);
+		const second = { ...APPOINTS, quote: 'over all of them', object: 'Captain Vane' };
+		const both = 'She appointed Aldric Vane. She appointed Captain Vane over all of them.';
+		await w.save('Iselde Wrenn', both);
+		await w.read(
+			'Iselde Wrenn',
+			scripted({
+				claims: [{ ...appointedAldric, quote: 'She appointed Aldric Vane.' }, second]
+			})
+		);
+		await refuseAppointment(w, 'She appointed Aldric Vane.');
+		// The run that retracts the second sentence's claim records that it says it too.
+		await w.save('Iselde Wrenn', `${both} It rained.`);
+		await w.read('Iselde Wrenn', scripted({}));
+		expect(await w.claims()).toEqual([]);
+
+		await w.save('Iselde Wrenn', 'She appointed Captain Vane over all of them. It rained.');
+		await w.read('Iselde Wrenn', scripted({}));
+		await w.save('Iselde Wrenn', 'She appointed Captain Vane over all of them, it is said.');
+		await w.read('Iselde Wrenn', scripted({ claims: [second] }));
+		expect(await w.claims()).toEqual([]);
 	});
 
 	it('does not ask again for a name the GM turned down, and keeps a secret\u2019s fence on the draft', async () => {

@@ -12,7 +12,7 @@ import {
 	auditFlagOutcomes,
 	closeDb,
 	createProposalPlan,
-	correctedTriples,
+	readingCorrections,
 	lockDerivation,
 	markReadingWrong,
 	ReadingCorrectionError,
@@ -580,8 +580,9 @@ describe('constraint flags (LOR-1306)', () => {
 			});
 			expect(correction!.sentenceHash).toMatch(/^[0-9a-f]{32}$/);
 			// What the reading pass holds a new reading against before it writes a claim.
-			expect(await correctedTriples(db, w.aldric.id)).toEqual([
+			expect(await readingCorrections(db, w.aldric.id)).toMatchObject([
 				{
+					lapsed: false,
 					entityId: w.aldric.id,
 					subjectEntityId: w.aldric.id,
 					predicateId: predicate.located_in,

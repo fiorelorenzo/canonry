@@ -51,12 +51,14 @@ export {
 	type RefreshConstraintFlagsResult
 } from './queries/constraint-flags.js';
 export {
-	correctedTriples,
+	readingCorrections,
+	sentenceHash,
 	markReadingWrong,
 	ReadingCorrectionError,
 	READING_WRONG_REASON,
 	type MarkReadingWrongInput,
 	type ReadingCorrectionRefusal,
+	type ReadingCorrection,
 	type ReadingTriple
 } from './queries/reading-corrections.js';
 export {
@@ -66,7 +68,6 @@ export {
 	readingTarget,
 	readableNames,
 	readableSentences,
-	sentenceHash,
 	type ApplyReadingInput,
 	type ApplyReadingOutcome,
 	type ReadableName,

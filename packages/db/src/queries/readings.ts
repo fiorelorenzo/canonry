@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import {
 	entriesNamed,
 	nameKey,
@@ -20,7 +19,14 @@ import { revision } from '../schema/revision.js';
 import { gmSentences } from './authorship.js';
 import { lockDerivation, refreshDerivedClaims } from './derived-claims.js';
 import { slugifyEntityName } from './entities.js';
-import { correctedTriples } from './reading-corrections.js';
+import {
+	correctionHolds,
+	readingCorrections,
+	sentenceHash,
+	sentenceHashes,
+	setCorrection,
+	type ReadingCorrection
+} from './reading-corrections.js';
 
 // LOR-1299, design "Readings, and why they need no accept": the one writer of `reading` claims.
 // A reading writes no prose and adds nothing the GM did not say, so it needs no accept, and what
@@ -60,11 +66,6 @@ export function readingDraftSource(row: {
 	return typeof first === 'object' && first !== null && 'entityId' in first && 'quote' in first
 		? { entityId: String(first.entityId), quote: String(first.quote) }
 		: null;
-}
-
-/** md5 of a sentence's words, what `entry_reading` and a reading correction keep of it. */
-export function sentenceHash(sentence: string): string {
-	return createHash('md5').update(sentenceKey(sentence)).digest('hex');
 }
 
 /** The sentences of a body the reading pass reads: every one but the headings. */
@@ -419,7 +420,18 @@ export async function applyReading(db: Db, input: ApplyReadingInput): Promise<Ap
 		const spanAt = new Map(spans.map((span) => [span.start, span]));
 
 		const { predicates, tripleKey } = await tripleKeys(tx, universeId);
-		const corrections = new Set((await correctedTriples(tx, entityId)).map(tripleKey));
+		// By triple, the corrections that hold over this body, and the sentences of it that this
+		// run sees saying that triple.
+		const inBody = sentenceHashes(spans);
+		const corrections = new Map<string, { row: ReadingCorrection; said: string[] }[]>();
+		for (const row of await readingCorrections(tx, entityId)) {
+			if (!correctionHolds(row, inBody)) continue;
+			const key = tripleKey(row);
+			(corrections.get(key) ?? corrections.set(key, []).get(key)!).push({ row, said: [] });
+		}
+		const covers = (key: string, sentence: SentenceSpan): void => {
+			for (const held of corrections.get(key)!) held.said.push(sentenceHash(sentence.text));
+		};
 		const existing = await claimsOfEntry(tx, entityId, eq(claim.status, 'active'));
 		const place = sentencePlacer(target.body);
 
@@ -463,8 +475,10 @@ export async function applyReading(db: Db, input: ApplyReadingInput): Promise<Ap
 		for (const row of existing) {
 			const at = place(row);
 			const key = tripleKey(row);
-			if (corrections.has(key)) retracted.push(row);
-			else if (!at) {
+			if (corrections.has(key)) {
+				retracted.push(row);
+				if (at) covers(key, spanAt.get(at.sentence)!);
+			} else if (!at) {
 				if (predicates.get(row.predicateId)?.key !== 'statement') gone.push(row);
 			} else {
 				standing.add(`${at.sentence}|${key}`);
@@ -487,6 +501,7 @@ export async function applyReading(db: Db, input: ApplyReadingInput): Promise<Ap
 			const key = tripleKey(claimed);
 			if (corrections.has(key)) {
 				corrected++;
+				covers(key, span);
 				continue;
 			}
 			const identity = `${span.start}|${key}`;
@@ -536,6 +551,17 @@ export async function applyReading(db: Db, input: ApplyReadingInput): Promise<Ap
 			);
 		}
 		retracted.push(...lost.filter((row) => !awaiting(row)));
+
+		// A correction none of whose sentences is left lapses, once nothing of the GM's is still
+		// unread that could be saying it again (LOR-1301).
+		const waiting = result === null || unread.some((span) => own.has(span.start));
+		for (const { row, said } of [...corrections.values()].flat()) {
+			const lapses = !waiting && said.length === 0 && !row.sentences.some((h) => inBody.has(h));
+			const added = said.filter((hash) => !row.sentences.includes(hash));
+			if (lapses !== row.lapsed || added.length > 0) {
+				await setCorrection(tx, row.id, [...row.sentences, ...added], lapses);
+			}
+		}
 
 		// Retract, then move, then add: each step frees what the next one takes in the unique index.
 		for (const batch of batches(retracted)) {
@@ -652,7 +678,12 @@ export async function restoreReadings(
 	);
 	if (rows.length === 0) return [];
 	const { tripleKey } = await tripleKeys(tx, universeId);
-	const corrections = new Set((await correctedTriples(tx, entityId)).map(tripleKey));
+	const inBody = sentenceHashes(readableSentences(input.body));
+	const corrections = new Set(
+		(await readingCorrections(tx, entityId))
+			.filter((row) => correctionHolds(row, inBody))
+			.map(tripleKey)
+	);
 	const place = sentencePlacer(input.body);
 
 	const standing = new Set<string>();
