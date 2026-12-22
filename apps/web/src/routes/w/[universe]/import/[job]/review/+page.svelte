@@ -20,7 +20,7 @@
 	import { messages } from '#lib/i18n/index.ts';
 	import Loader from '#lib/components/brand/Loader.svelte';
 	import { Page } from '#lib/components/ui/page/index.ts';
-	import { renderOutcomeNote } from '#lib/import/outcome-note.ts';
+	import { renderOutcomeNote, stoppedBySwitch } from '#lib/import/outcome-note.ts';
 	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
@@ -68,7 +68,9 @@
 	let renderedOutcomeNote = $derived(renderOutcomeNote(data.locale, data.job.outcomeNote));
 	let issueNote = $derived(
 		data.job.status === 'stopped_at_ceiling'
-			? t.statusNote.stoppedAtCeiling(renderedOutcomeNote)
+			? stoppedBySwitch(data.job.outcomeNote)
+				? t.statusNote.switchedOff(renderedOutcomeNote)
+				: t.statusNote.stoppedAtCeiling(renderedOutcomeNote)
 			: data.job.status === 'cancelled'
 				? t.statusNote.cancelled(renderedOutcomeNote)
 				: data.job.status === 'failed'

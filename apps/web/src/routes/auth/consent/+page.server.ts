@@ -102,11 +102,14 @@ export const actions: Actions = {
 							: err.code === 'scope_not_requested'
 								? t.errors.scopeNotAsked
 								: t.problems.expired;
-				return fail(400, { error: message, ...kept });
+				const field =
+					err.code === 'no_universe' ? 'universe' : err.code === 'no_scope_chosen' ? 'scope' : null;
+				return fail(400, { error: message, field, ...kept });
 			}
 			if (err instanceof McpGrantError) {
 				return fail(400, {
 					error: err.code === 'not_owner' ? t.errors.notYours : t.errors.scopeNotAsked,
+					field: null,
 					...kept
 				});
 			}

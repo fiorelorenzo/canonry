@@ -19,7 +19,7 @@
  * whole reason this harness exists.
  */
 import { describe, expect, it } from 'vitest';
-import { propagationWorlds, runPropagationEval } from '@canonry/eval';
+import { propagationTwins, propagationWorlds, runPropagationEval } from '@canonry/eval';
 import { realCandidateSelector } from './eval-adapter.js';
 
 const BILINGUAL_CASE_IDS = ['mercanti-buys-ashen-ledger-debt', 'ashen-ledger-undercuts-mercanti'];
@@ -165,5 +165,24 @@ describe('bilingual propagation cases (issue #130, SPEC.md §17): cross-language
 		expect(mean(bilingual.map((c) => c.recall))).toBe(1);
 		expect(mean(englishOnly.map((c) => c.recall))).toBeCloseTo(0.7962962962962963, 10);
 		expect(bilingual.reduce((sum, c) => sum + c.falsePositives.length, 0)).toBe(4);
+	});
+});
+
+describe('the Italian and mixed twins (LOR-1310)', () => {
+	// The deterministic layer reads links and the graph, which the twins share with their
+	// originals: a language must not change who is a candidate. What a model makes of the words is
+	// the bench's to measure.
+	it('reach the same candidates, in the same order, as the worlds they are twins of', async () => {
+		const selected = async (worlds: typeof propagationWorlds) =>
+			(await runPropagationEval(worlds, realCandidateSelector(), { cap: 10 })).cases.map((c) => [
+				c.caseId,
+				c.selected
+			]);
+		const originals = await selected(propagationWorlds);
+		for (const language of ['it', 'mixed']) {
+			expect(await selected(propagationTwins.filter((w) => w.id.endsWith(`-${language}`)))).toEqual(
+				originals
+			);
+		}
 	});
 });

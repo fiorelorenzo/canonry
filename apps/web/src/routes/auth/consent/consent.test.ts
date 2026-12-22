@@ -310,7 +310,7 @@ describe('/auth/consent (LOR-1246)', () => {
 		if (!isActionFailure(noUniverse)) return;
 		expect(noUniverse.status).toBe(400);
 		expect(noUniverse.data).toMatchObject({
-			error: 'Tick at least one universe.',
+			error: 'Tick at least one world.',
 			scope: ['canon:read']
 		});
 
@@ -338,7 +338,7 @@ describe('/auth/consent (LOR-1246)', () => {
 			})
 		);
 		expect(isActionFailure(outcome) && outcome.data).toMatchObject({
-			error: 'You can only connect an assistant to a universe you own.'
+			error: 'You can only connect an assistant to a world you own.'
 		});
 		expect(await liveMcpGrants(db, { userId: stranger.userId, clientId: CLIENT_ID })).toEqual([]);
 	});

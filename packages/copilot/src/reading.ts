@@ -79,6 +79,21 @@ export type ReadEntryResult =
 type Predicate = typeof relationType.$inferSelect;
 
 export async function readEntry(input: ReadEntryInput): Promise<ReadEntryResult> {
+	const first = await readCurrent(input);
+	if (first.status !== 'applied' || !first.reread) return first;
+	// A correction lapsed (LOR-1301): the sentences it had kept out are read again now.
+	const again = await readCurrent(input);
+	if (again.status !== 'applied') return again;
+	return {
+		status: 'applied',
+		added: first.added + again.added,
+		retracted: first.retracted + again.retracted,
+		corrected: first.corrected + again.corrected,
+		drafts: first.drafts + again.drafts
+	};
+}
+
+async function readCurrent(input: ReadEntryInput): Promise<ReadEntryResult> {
 	// An entry that moved while the model read is read again as it is now: another job of the
 	// same entry, say, which left this one's sentence unread.
 	let outcome = await readOnce(input);
@@ -97,8 +112,9 @@ async function readOnce(input: ReadEntryInput): Promise<ReadEntryResult> {
 		await requireAiEnabled(db, input.universeId);
 	} catch (err) {
 		if (!(err instanceof AiDisabledError)) throw err;
-		await applyReading(db, { target, result: null, locale });
-		return { status: 'ai-disabled' };
+		// Stale is read again, or the sentence it moved to would not be marked as waiting.
+		const kept = await applyReading(db, { target, result: null, locale });
+		return kept.status === 'stale' ? kept : { status: 'ai-disabled' };
 	}
 
 	const names = await readableNames(db, target.universeId);

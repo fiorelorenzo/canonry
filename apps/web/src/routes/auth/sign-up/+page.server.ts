@@ -20,14 +20,12 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { APIError } from 'better-auth/api';
 import { env } from '#lib/server/runtime-env.ts';
-import {
-	LOCALE_COOKIE,
-	LOCALE_COOKIE_MAX_AGE,
-	messages,
-	parseLocaleChoice
-} from '#lib/i18n/index.ts';
+import { LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE, parseLocaleChoice } from '#lib/i18n/index.ts';
 import { auth, buildSocialProviders } from '#lib/server/auth.ts';
+import { PASSWORD_MIN } from '#lib/components/auth/password.ts';
+import type { FieldProblems } from '#lib/components/auth/problem.ts';
 import {
+	authFieldProblems,
 	formString,
 	forwardAuthCookies,
 	oauthContinuation,
@@ -43,15 +41,17 @@ export const load: PageServerLoad = ({ locals, url }) => {
 };
 
 export const actions: Actions = {
-	signUp: async ({ request, cookies, locals }) => {
-		const t = messages(locals.locale).auth.signUp;
+	signUp: async ({ request, cookies }) => {
 		const formData = await request.formData();
 		const name = formString(formData, 'name').trim();
 		const email = formString(formData, 'email').trim();
 		const password = formString(formData, 'password');
-		if (name.length === 0 || email.length === 0 || password.length === 0) {
-			return fail(400, { error: t.fieldsRequired, name, email });
-		}
+		const errors: FieldProblems = {};
+		if (!name) errors.name = 'nameRequired';
+		if (!email) errors.email = 'emailRequired';
+		if (!password) errors.password = 'passwordRequired';
+		else if (password.length < PASSWORD_MIN) errors.password = 'passwordTooShort';
+		if (Object.keys(errors).length > 0) return fail(400, { errors, name, email });
 
 		// LOR-1246: set when this visit began as an MCP client's authorization request.
 		const oauthQuery = formString(formData, 'oauth_query');
@@ -69,14 +69,15 @@ export const actions: Actions = {
 			forwardAuthCookies(headers, cookies);
 			next = oauthContinuation(response) ?? next;
 		} catch (err) {
-			// Better Auth's own message is request-time text from a library, not interface copy
-			// this app authors, so it is shown as-is when there is one - the same call
-			// `/settings/account`'s `requestDeletion` already makes. Never the submitted
-			// values: what goes back to the page below is the name and the email, never the
-			// password, because a re-render that carries it is one `value=` away from putting
-			// it back on the wire.
+			// What goes back to the page is the name and the email, never the password, because a
+			// re-render that carries it is one `value=` away from putting it back on the wire.
 			if (err instanceof APIError) {
-				return fail(400, { error: err.message ?? t.signUpFailed, name, email });
+				const refused = authFieldProblems(err.body?.code);
+				return fail(400, {
+					...(refused ? { errors: refused } : { error: 'signUpFailed' as const }),
+					name,
+					email
+				});
 			}
 			throw err;
 		}

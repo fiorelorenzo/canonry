@@ -1,0 +1,2 @@
+ALTER TABLE "session_context" ADD COLUMN "work_node_id" uuid;--> statement-breakpoint
+ALTER TABLE "session_context" ADD CONSTRAINT "session_context_work_node_id_work_node_id_fk" FOREIGN KEY ("work_node_id") REFERENCES "public"."work_node"("id") ON DELETE set null ON UPDATE no action;

@@ -17,6 +17,7 @@ import {
 import { entity } from './entity.js';
 import { warmArtifactKindEnum } from './enums.js';
 import { universe } from './universe.js';
+import { workNode } from './work.js';
 
 // The anchor for everything table mode does: what §8 reads to decide what to pin and what
 // to warm next, and what a revelation created during play attaches to.
@@ -35,6 +36,9 @@ export const sessionContext = pgTable(
 		sessionEntityId: uuid('session_entity_id').references(() => entity.id, {
 			onDelete: 'set null'
 		}),
+		// The scene the table was opened from (LOR-1599): tonight's scene while it runs, and
+		// where the next evening restarts once it was played.
+		workNodeId: uuid('work_node_id').references(() => workNode.id, { onDelete: 'set null' }),
 		moment: text('moment').notNull().default(''),
 		situation: text('situation').notNull().default(''),
 		startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
