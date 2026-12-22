@@ -938,6 +938,7 @@ describe('relation-type vocabulary proposals, then idempotency (decision K1, iss
 		const vocabProposal = vocabRows[0]!;
 
 		const rejected = await rejectProposal(db, {
+			universeId: vocabProposal.universeId,
 			proposalId: vocabProposal.id,
 			reason: null,
 			decidedBy: userId

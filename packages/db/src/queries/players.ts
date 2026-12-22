@@ -1,45 +1,39 @@
 /**
  * SPEC.md §4.4 and §10, decisions E5 = C and E7 = C. Two halves:
  *
- * Write: `revealEntityLive` / `queueEntityForSessionLog` / `confirmSessionLog` (and their
- * claim siblings; LOR-1233 folded fact and relation into claim) are the two paths issue #82's own comment names - "the live tap
- * actually publish for what the GM taps during play, plus a one-tap confirmation from the
- * phone before leaving the table for the remainder" - both landing in the one `revelation`
- * table, `confirmed_at` recording which path a row took. A row with `confirmed_at` null is
- * a queued candidate: it exists (the table did bring it up) but has not been confirmed into
- * the players' wiki yet, which is G7's answer to the timing problem the issue comment raises
- * - "live for what the GM taps, the log for everything else" is exactly the `confirmed_at
- * is not null` predicate every read below filters on.
+ * Write: `revealEntityLive` / `queueEntityForSessionLog` / `confirmSessionLog` (and their claim
+ * siblings) are the live tap at the table and the session log confirmed afterwards, both landing
+ * in `revelation`; a row with `confirmed_at` null is a queued candidate nobody can read. The first
+ * confirmed reveal of an entry or claim also copies it (`revealed.ts`, LOR-1583).
  *
- * Read: `listPublicEntities` / `publicEntityBySlug` are the players' wiki itself - a join
- * on `revelation`, never a per-entry flag (SPEC.md §4.4), with `entity.visibility =
- * 'gm_only'` excluded unconditionally as a second, independent guard so a bug that ever
- * managed to write a revelation row for a gm_only entity still could not surface it
- * (guardrail 6, defense in depth). An entity that exists and is revealable but carries no
- * confirmed 'entity' revelation renders as E7's gap page: name and type only, nothing else,
- * which is why `publicEntityBySlug` returns a `PublicGapEntity` rather than a partially
- * filled `PublicFullEntity` with fields hidden by the caller.
+ * Read: `publicEntityBySlug` / `publicSessionDiary` are the players' wiki. **Every word they
+ * return comes from the copies**, `revealed_entry` and `revealed_claim`: an edit to an entry the
+ * players know reaches them only when the GM reveals it again. The live tables are read for what
+ * only ever takes away (`entity.visibility`, an image's `gm_only`, a deletion) and for identity
+ * (the slug, whether an entry is a session, a session's number).
  *
- * Secrets (#84) are half this file's concern, and the halves split where the data does.
- * `entity.body` here is the raw stored markdown, fences and all: stripping prose for players
- * is `apps/web/src/lib/server/players.ts`'s job, one layer up, because that is where the one
- * body a page renders passes through. A fact's `sourceExcerpt` cannot wait for that layer.
- * Its offsets index the body of `claim.source_revision_id`, a string no caller of this
- * function ever sees, so a caller has nothing to filter against and every caller would have
- * to remember to. #306: this file drops any revealed fact whose span is not wholly inside a
- * player-visible part of that source body, using `@canonry/lang`'s `isPlayerVisibleSpan` -
- * the same parser `stripSecretsForPlayers` runs on, so there is one definition of what a
- * fence hides rather than two that can drift.
+ * Secrets (#84): the copy's body is raw stored markdown, fences and all, and stripping it for
+ * players is `apps/web/src/lib/server/players.ts`'s job, one layer up. A claim's sentence cannot
+ * wait for that layer, so this file checks it against the text it was copied from with
+ * `@canonry/lang`'s `isPlayerVisibleSpan`, the parser `stripSecretsForPlayers` runs on.
  */
-import { isPlayerVisibleSpan, isStillPlayerVisible, type EntityAlias } from '@canonry/lang';
+import {
+	isPlayerVisibleSpan,
+	mentionNames,
+	stripSecretsForPlayers,
+	type EntityAlias
+} from '@canonry/lang';
 import {
 	and,
 	asc,
 	desc,
 	eq,
 	getTableColumns,
+	gte,
 	inArray,
 	isNotNull,
+	isNull,
+	lte,
 	ne,
 	not,
 	or,
@@ -53,15 +47,24 @@ import type { Db } from '../client.js';
 import { entity } from '../schema/entity.js';
 import { entityKind } from '../schema/entity-kind.js';
 import { entityKindIsUnder } from './entity-kinds.js';
+import type { ShippedEntityKind } from '../schema/entity-kind.js';
 import type { EntityVisibility, MediaKind, RevelationKind } from '../schema/enums.js';
 import type { EntityKindKey } from '../schema/entity-kind.js';
 import { claim } from '../schema/claim.js';
-import { claimHoldsAtSql } from './claims.js';
 import { latestRevealedSession } from './sessions.js';
 import { mediaAsset } from '../schema/media.js';
-import { revelation } from '../schema/players.js';
+import { revelation, revealedClaim, revealedEntry, type RevealedLink } from '../schema/players.js';
 import { relationType, relationTypeLabel } from '../schema/relation.js';
-import { revision } from '../schema/revision.js';
+import {
+	ClaimSentenceHiddenError,
+	ensureClaimVersion,
+	ensureEntryVersion,
+	ensureSessionVersion,
+	holdText
+} from './revealed.js';
+import { entityRevealedExists, isPubliclyVisible, publiclyVisible } from './visibility.js';
+
+export { entityRevealedExists, isPubliclyVisible, publiclyVisible };
 
 // -----------------------------------------------------------------------------------------
 // Write: marking something revealed
@@ -82,7 +85,8 @@ export interface RevelationRow {
 
 interface RevealTarget {
 	universeId: string;
-	sessionEntityId: string;
+	/** The session it was learned in, when there is one. */
+	sessionEntityId?: string | null;
 	confirmedBy?: string | null;
 	note?: string;
 }
@@ -90,35 +94,31 @@ interface RevealTarget {
 export type RevealEntityInput = RevealTarget & { entityId: string };
 export type RevealClaimInput = RevealTarget & { claimId: string };
 
-interface WriteRow {
-	universeId: string;
-	kind: RevelationKind;
-	entityId: string | null;
-	claimId: string | null;
-	sessionEntityId: string;
-	confirmedBy: string | null;
-	note: string;
-}
-
-function toRow(kind: RevelationKind, target: RevealEntityInput | RevealClaimInput): WriteRow {
+function toRow(kind: RevelationKind, target: RevealEntityInput | RevealClaimInput) {
 	return {
 		universeId: target.universeId,
 		kind,
 		entityId: 'entityId' in target ? target.entityId : null,
 		claimId: 'claimId' in target ? target.claimId : null,
-		sessionEntityId: target.sessionEntityId,
+		sessionEntityId: target.sessionEntityId ?? null,
+		sessionName: sql<
+			string | null
+		>`(select "name" from "entity" where "id" = ${target.sessionEntityId ?? null}::uuid)`,
 		confirmedBy: target.confirmedBy ?? null,
 		note: target.note ?? ''
 	};
 }
 
+type WriteRow = ReturnType<typeof toRow>;
+
 /** Decision E5's live path: a one-tap flag during play that publishes to the players' wiki
  * immediately. Idempotent per the unique index on (target, session): a second live tap in
  * the same session, or live-tapping a row the session log already queued, only ever moves
  * `confirmed_at` forward from null to now - it never overwrites an earlier confirmation, so
- * calling this twice never changes when the players' wiki says something was learned. */
+ * calling this twice never changes when the players' wiki says something was learned. Nor what
+ * it says: a tap on something they already know leaves their copy alone. */
 async function revealLiveRow(
-	db: Db,
+	db: Pick<Db, 'insert'>,
 	row: WriteRow,
 	conflictTarget: PgColumn[]
 ): Promise<RevelationRow> {
@@ -139,16 +139,34 @@ async function revealLiveRow(
 }
 
 export async function revealEntityLive(db: Db, input: RevealEntityInput): Promise<RevelationRow> {
-	return revealLiveRow(db, toRow('entity', input), [
-		revelation.entityId,
-		revelation.sessionEntityId
-	]);
+	return db.transaction(async (tx) => {
+		// The entry and the session together, in id order, before a copy is written or deleted: a
+		// renumber holds the session while it rewrites copies.
+		await holdText(
+			tx,
+			input.sessionEntityId ? [input.entityId, input.sessionEntityId] : [input.entityId]
+		);
+		await ensureEntryVersion(tx, input.entityId);
+		if (input.sessionEntityId) await ensureSessionVersion(tx, input.sessionEntityId);
+		return revealLiveRow(tx, toRow('entity', input), [
+			revelation.entityId,
+			revelation.sessionEntityId
+		]);
+	});
 }
 
 /** A fact or a relation, both of which are claims. What a player then reads it as is the
- * claim's own object: an entry is a relation, a value is a fact. */
+ * claim's own object: an entry is a relation, a value is a fact. Throws
+ * `ClaimSentenceHiddenError` for one whose sentence they cannot be shown. */
 export async function revealClaimLive(db: Db, input: RevealClaimInput): Promise<RevelationRow> {
-	return revealLiveRow(db, toRow('claim', input), [revelation.claimId, revelation.sessionEntityId]);
+	return db.transaction(async (tx) => {
+		await ensureClaimVersion(tx, input.claimId);
+		if (input.sessionEntityId) await ensureSessionVersion(tx, input.sessionEntityId);
+		return revealLiveRow(tx, toRow('claim', input), [
+			revelation.claimId,
+			revelation.sessionEntityId
+		]);
+	});
 }
 
 /** Decision E5's log path: something came up at the table without a live tap, queued as a
@@ -173,21 +191,41 @@ export async function queueClaimForSessionLog(db: Db, input: RevealClaimInput): 
 
 /** The GM's one-tap confirmation "before leaving the table" (#82's comment): every row
  * this session queued and never live-tapped becomes visible at once. Returns the rows it
- * confirmed, so a caller can show what just became visible. */
+ * confirmed, so a caller can show what just became visible. A claim whose sentence players
+ * cannot be shown stays queued. */
 export async function confirmSessionLog(
 	db: Db,
 	input: { sessionEntityId: string; confirmedBy?: string | null }
 ): Promise<RevelationRow[]> {
-	return db
-		.update(revelation)
-		.set({ confirmedAt: new Date(), confirmedBy: input.confirmedBy ?? null })
-		.where(
-			and(
-				eq(revelation.sessionEntityId, input.sessionEntityId),
-				sql`${revelation.confirmedAt} is null`
+	return db.transaction(async (tx) => {
+		const queued = await tx
+			.select()
+			.from(revelation)
+			.where(
+				and(eq(revelation.sessionEntityId, input.sessionEntityId), isNull(revelation.confirmedAt))
 			)
-		)
-		.returning();
+			.for('update');
+		// The session before any copy of an entry is deleted, as in `revealEntityLive`.
+		await holdText(tx, [input.sessionEntityId]);
+		const ready: string[] = [];
+		for (const row of queued) {
+			try {
+				if (row.entityId) await ensureEntryVersion(tx, row.entityId);
+				else await ensureClaimVersion(tx, row.claimId!);
+			} catch (error) {
+				if (error instanceof ClaimSentenceHiddenError) continue;
+				throw error;
+			}
+			ready.push(row.id);
+		}
+		if (ready.length === 0) return [];
+		await ensureSessionVersion(tx, input.sessionEntityId);
+		return tx
+			.update(revelation)
+			.set({ confirmedAt: new Date(), confirmedBy: input.confirmedBy ?? null })
+			.where(inArray(revelation.id, ready))
+			.returning();
+	});
 }
 
 // -----------------------------------------------------------------------------------------
@@ -197,38 +235,9 @@ export async function confirmSessionLog(
 export interface PublicMentionTarget {
 	name: string;
 	slug: string;
-	/** Empty for an entry the players have not discovered (LOR-1232, B54): an alias is a name
-	 * the GM may have kept for the plot, and the page data ships this list to every player. */
+	/** Empty on the players' wiki, whose links are resolved when the text is revealed; the GM's
+	 * preview list below carries a discovered entry's (LOR-1232, B54). */
 	aliases: EntityAlias[];
-}
-
-/** The one definition of "is this entity's mention public". `publicMentionTargets`'s own
- * WHERE clause below is built from this constant rather than a second `'gm_only'` literal,
- * and `apps/web`'s `EntryProseWithSecrets.svelte` (#220, via `publicMentionTargetsFrom` in
- * `apps/web/src/lib/components/players/playerPreview.ts`) filters the GM route's own
- * unfiltered mention-target list through this same exported function before rendering its
- * player preview. One predicate instead of two rules that happen to agree today: a third
- * `entity_visibility` value would need this file to change once, not the GM route's query
- * and this query independently and hopefully in step. */
-const GM_ONLY_VISIBILITY = 'gm_only' satisfies EntityVisibility;
-
-export function isPubliclyVisible(visibility: EntityVisibility): boolean {
-	return visibility !== GM_ONLY_VISIBILITY;
-}
-
-/** The SQL form of `isPubliclyVisible`, for any entry column: the one place a query says "not
- * `gm_only`". Used by every players' query below and by `@canonry/tools`, so a read that must
- * keep GM-only entries from a non-GM cannot restate the literal and drift from this file. */
-export function publiclyVisible(visibility: PgColumn): SQL<unknown> {
-	return ne(visibility, GM_ONLY_VISIBILITY);
-}
-
-/** "The players have discovered this entry": a confirmed `entity` revelation exists. */
-export function entityRevealedExists(entityId: SQLWrapper): SQL<boolean> {
-	return sql<boolean>`exists (
-		select 1 from ${revelation} rv
-		where rv.entity_id = ${entityId} and rv.kind = 'entity' and rv.confirmed_at is not null
-	)`;
 }
 
 /** The same for a claim: a confirmed `claim` revelation exists. */
@@ -239,29 +248,38 @@ export function claimRevealedExists(claimId: SQLWrapper): SQL<boolean> {
 	)`;
 }
 
-/** Every mention target a player-facing render is allowed to resolve against: every
- * `revealable` entity, gap or full alike (E7: a mention inside revealed prose is always a
- * real link, whether its destination fills in or not). `gm_only` entities are never in this
- * list, so a mention of one resolves exactly like a name nothing owns - unresolved, no
- * differential signal that it exists at all. */
-export async function publicMentionTargets(
+/** The links of revealed texts that a player-facing render may draw: each `[[Name]]` the text
+ * still shows, to the entry it named when it was revealed. A name written only inside a fence is
+ * not listed, since the list ships with the page, and an entry that is now GM-only or deleted is
+ * not either, so its mention renders like a name nothing owns. */
+async function mentionTargetsOf(
 	db: Db,
-	universeId: string
+	texts: readonly { body: string; links: RevealedLink[] }[]
 ): Promise<PublicMentionTarget[]> {
-	return db
-		.select({
-			name: entity.name,
-			slug: entity.slug,
-			// Aliases only for an entry the players have discovered: the name of an undiscovered
-			// one is already in this list (E7), its aliases are not theirs to read yet.
-			aliases: sql<
-				EntityAlias[]
-			>`case when ${entityRevealedExists(entity.id)} then ${entity.aliases} else '[]'::jsonb end`.mapWith(
-				entity.aliases
-			)
-		})
-		.from(entity)
-		.where(and(eq(entity.universeId, universeId), publiclyVisible(entity.visibility)));
+	const shown = texts.flatMap(({ body, links }) => {
+		const names = new Set(mentionNames(stripSecretsForPlayers(body)));
+		return links.filter((link) => names.has(link.written));
+	});
+	if (shown.length === 0) return [];
+	const slugs = new Map(
+		(
+			await db
+				.select({ id: entity.id, slug: entity.slug })
+				.from(entity)
+				.where(
+					and(
+						inArray(entity.id, [...new Set(shown.map((link) => link.entityId))]),
+						publiclyVisible(entity.visibility)
+					)
+				)
+		).map((row) => [row.id, row.slug])
+	);
+	const targets = new Map<string, PublicMentionTarget>();
+	for (const link of shown) {
+		const slug = slugs.get(link.entityId);
+		if (slug) targets.set(link.written, { name: link.written, slug, aliases: [] });
+	}
+	return [...targets.values()];
 }
 
 /** What the GM route needs to resolve `[[Name]]` mentions and to preview the players' view of
@@ -297,7 +315,7 @@ export interface RevealedEntityListItem {
 	revealedAt: Date | null;
 }
 
-/** The players' wiki index: every `revealable` entity in the universe, `gm_only` excluded
+/** For the GM's players page, not a player: every `revealable` entity in the universe, `gm_only` excluded
  * entirely (not even as a name), each carrying whether it has a confirmed 'entity'
  * revelation. E7's gap page is reachable by browsing this list, not only by following a
  * mention out of already-revealed prose (see the E7 artifact's own cost note on option C).
@@ -375,10 +393,8 @@ export interface PublicRelationRow {
 	 * off `label`. */
 	key: string;
 	/** Perspective-resolved display word: the authored text, or #198's saved translation
-	 * for the locale `publicEntityBySlug` was called with, when one exists - see this
-	 * file's own comment on that function. The shipped ten still repaint from the i18n
-	 * bundle by `key` regardless (#196); this field only carries the final word for a
-	 * universe's own type. */
+	 * for the locale `publicEntityBySlug` was called with, when one had been saved at the
+	 * reveal. The shipped ten still repaint from the i18n bundle by `key` regardless (#196). */
 	label: string;
 	direction: 'from' | 'to';
 	other: { id: string; name: string; type: EntityKindKey; slug: string; status: 'full' | 'gap' };
@@ -394,8 +410,14 @@ export interface PublicFullEntity {
 	id: string;
 	name: string;
 	type: EntityKindKey;
+	/** The shipped kind it renders as, and its own kind's word in the reader's language (null for
+	 * a shipped one), both as revealed. */
+	rootKind: ShippedEntityKind;
+	kindLabel: string | null;
 	slug: string;
 	aliases: EntityAlias[];
+	/** What the `[[Name]]`s of `body` link to. */
+	mentionTargets: PublicMentionTarget[];
 	/** Raw stored markdown, secret and GM-note fences included - #83's caller in apps/web is
 	 * responsible for running this through `@canonry/lang`'s `stripSecretsForPlayers` before
 	 * it ever reaches a page's data. See this file's module doc. */
@@ -417,31 +439,162 @@ export interface PublicFullEntity {
 export type PublicEntity = PublicFullEntity | PublicGapEntity;
 
 const otherEntity = alias(entity, 'players_other_entity');
-const otherEntityKind = alias(entityKind, 'players_other_entity_kind');
-const sessionEntity = alias(entity, 'players_session_entity');
+const claimSubject = alias(entity, 'players_claim_subject');
+const otherCopy = alias(revealedEntry, 'players_other_copy');
+const sessionCopy = alias(revealedEntry, 'players_session_copy');
 const claimSourceEntity = alias(entity, 'players_claim_source');
 
-/** A relation read from a sentence (LOR-1299) is shown while the entry still says it, as a fact
- * is. One with no text behind it (asserted or accepted) has nothing to check. */
-function edgeStillSaid(row: {
+/** An entry's copy, unless a change to its text has not been checked for new fences. */
+async function copyOf(db: Db, entityId: string) {
+	const [copy] = await db
+		.select()
+		.from(revealedEntry)
+		.where(and(eq(revealedEntry.entityId, entityId), not(revealedEntry.secretsPending)));
+	return copy;
+}
+
+/** A revealed claim a player may be shown at `session`: checked for fences, read from an entry
+ * that is not GM-only now, and holding then (LOR-1234: an end is part of what the GM has not
+ * necessarily told the players, so a claim outside its interval is not shown at all). Joined with
+ * `claimSourceEntity` on the claim's source. */
+function claimShownAt(session: number | null): SQL {
+	return and(
+		not(revealedClaim.secretsPending),
+		or(isNull(revealedClaim.sourceEntityId), publiclyVisible(claimSourceEntity.visibility)),
+		session === null
+			? undefined
+			: and(
+					or(isNull(revealedClaim.validFrom), lte(revealedClaim.validFrom, session)),
+					or(isNull(revealedClaim.validTo), gte(revealedClaim.validTo, session))
+				)
+	)!;
+}
+
+/** The sentence a claim was read from, `null` for a claim without one and `false` for one whose
+ * sentence a fence covers. */
+function sentenceOf(row: {
 	sourceBody: string | null;
 	spanStart: number | null;
 	spanEnd: number | null;
-	entryBody: string | null;
-}): boolean {
-	if (row.sourceBody === null) return true;
-	return isStillPlayerVisible(
-		row.entryBody ?? '',
+}): string | null | false {
+	if (row.sourceBody === null) return null;
+	return (
+		isPlayerVisibleSpan(row.sourceBody, row.spanStart!, row.spanEnd!) &&
 		row.sourceBody.slice(row.spanStart!, row.spanEnd!)
 	);
 }
 
-/** #83 acceptance and #85's contract: an entity that does not exist, or exists as
- * `gm_only`, returns undefined - a caller renders both identically (a plain 404), so
- * neither response distinguishes "never existed" from "exists but is the GM's". An entity
- * that exists and is revealable but carries no confirmed 'entity' revelation returns E7's
- * sparse gap shape: name and type, nothing else - no id, no aliases, no body, no facts, no
- * relations, no images, matching the E7 artifact's own lock-in list precisely. */
+/** What players call an entry they have not discovered, and the shipped kind they take it for. */
+export interface SeenEntry {
+	name: string;
+	type: string;
+}
+
+/** The names players have read, by entry id (one entry, or every entry of the universe): from
+ * the newest revealed text that links to it or revealed claim that names it, and for a session in
+ * their diary from its copy. Renaming an entry tells them nothing. An entry nothing they read
+ * names is absent. */
+export async function namesPlayersHaveSeen(
+	db: Pick<Db, 'select'>,
+	universeId: string,
+	entityId?: string
+): Promise<Map<string, SeenEntry>> {
+	const seen = new Map<string, SeenEntry & { at: Date }>();
+	const note = (id: string, entry: SeenEntry & { at: Date }) => {
+		if (entityId !== undefined && id !== entityId) return;
+		const known = seen.get(id);
+		if (!known || entry.at > known.at) seen.set(id, entry);
+	};
+
+	const linking = await db
+		.select({ body: revealedEntry.body, links: revealedEntry.links, at: revealedEntry.revealedAt })
+		.from(revealedEntry)
+		.innerJoin(entity, eq(entity.id, revealedEntry.entityId))
+		.where(
+			and(
+				eq(revealedEntry.universeId, universeId),
+				not(revealedEntry.secretsPending),
+				publiclyVisible(entity.visibility),
+				entityId === undefined
+					? undefined
+					: sql`${revealedEntry.links} @> ${JSON.stringify([{ entityId }])}::text::jsonb`
+			)
+		);
+	for (const row of linking) {
+		const shown = new Set(mentionNames(stripSecretsForPlayers(row.body)));
+		for (const link of row.links) {
+			if (shown.has(link.written)) {
+				note(link.entityId, { name: link.written, type: link.kind, at: row.at });
+			}
+		}
+	}
+
+	const claimed = await db
+		.select(getTableColumns(revealedClaim))
+		.from(revealedClaim)
+		.innerJoin(otherEntity, eq(otherEntity.id, revealedClaim.objectEntityId))
+		.innerJoin(claimSubject, eq(claimSubject.id, revealedClaim.subjectEntityId))
+		.where(
+			and(
+				eq(revealedClaim.universeId, universeId),
+				not(revealedClaim.secretsPending),
+				publiclyVisible(otherEntity.visibility),
+				publiclyVisible(claimSubject.visibility),
+				entityId === undefined
+					? undefined
+					: or(
+							eq(revealedClaim.subjectEntityId, entityId),
+							eq(revealedClaim.objectEntityId, entityId)
+						)
+			)
+		);
+	for (const row of claimed) {
+		if (sentenceOf(row) === false) continue;
+		const at = row.revealedAt;
+		note(row.subjectEntityId, { name: row.subjectName, type: row.subjectKind, at });
+		note(row.objectEntityId!, { name: row.objectName!, type: row.objectKind!, at });
+	}
+
+	// The diary names a session by its copy, whatever else names it.
+	const nights = await db
+		.select({ id: revealedEntry.entityId, name: revealedEntry.name, at: revealedEntry.revealedAt })
+		.from(revealedEntry)
+		.where(
+			and(
+				eq(revealedEntry.universeId, universeId),
+				eq(revealedEntry.rootKindKey, 'session'),
+				not(revealedEntry.secretsPending),
+				entityId === undefined ? undefined : eq(revealedEntry.entityId, entityId)
+			)
+		);
+	for (const night of nights)
+		seen.set(night.id, { name: night.name, type: 'session', at: night.at });
+
+	return seen;
+}
+
+/** E7's gap page: the name and kind the players have been shown for an entry they have not
+ * discovered. Only when nothing they read names it is it the entry's own. */
+export async function playersGapOf(
+	db: Pick<Db, 'select'>,
+	universeId: string,
+	entityId: string
+): Promise<PublicGapEntity> {
+	const seen = (await namesPlayersHaveSeen(db, universeId, entityId)).get(entityId);
+	if (seen) return { status: 'gap', name: seen.name, type: seen.type };
+	const [unheard] = await db
+		.select({ name: entity.name, type: sql<string>`entity_kind_root_key(${entity.kindId})` })
+		.from(entity)
+		.where(eq(entity.id, entityId));
+	return { status: 'gap', name: unheard!.name, type: unheard!.type };
+}
+
+/** #83 acceptance and #85's contract: an entity that does not exist, or exists as `gm_only`,
+ * returns undefined - a caller renders both identically (a plain 404), so neither response
+ * distinguishes "never existed" from "exists but is the GM's". An entity that carries no
+ * confirmed 'entity' revelation returns E7's gap shape (`playersGapOf`): name and type, nothing else -
+ * no id, no aliases, no body, no facts, no relations, no images. Everything a discovered entry
+ * returns is its copy (this file's own doc). */
 export async function publicEntityBySlug(
 	db: Db,
 	universeId: string,
@@ -449,13 +602,8 @@ export async function publicEntityBySlug(
 	locale?: string
 ): Promise<PublicEntity | undefined> {
 	const [row] = await db
-		.select({
-			...getTableColumns(entity),
-			type: entityKind.key,
-			rootType: sql<string>`entity_kind_root_key(${entity.kindId})`
-		})
+		.select({ id: entity.id, slug: entity.slug })
 		.from(entity)
-		.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
 		.where(
 			and(
 				eq(entity.universeId, universeId),
@@ -467,9 +615,12 @@ export async function publicEntityBySlug(
 	if (!row) return undefined;
 
 	const [revealRow] = await db
-		.select({ confirmedAt: revelation.confirmedAt, sessionName: sessionEntity.name })
+		.select({
+			confirmedAt: revelation.confirmedAt,
+			sessionName: sql<string | null>`coalesce(${sessionCopy.name}, ${revelation.sessionName})`
+		})
 		.from(revelation)
-		.leftJoin(sessionEntity, eq(sessionEntity.id, revelation.sessionEntityId))
+		.leftJoin(sessionCopy, eq(sessionCopy.entityId, revelation.sessionEntityId))
 		.where(
 			and(
 				eq(revelation.entityId, row.id),
@@ -479,209 +630,115 @@ export async function publicEntityBySlug(
 		)
 		.orderBy(desc(revelation.confirmedAt))
 		.limit(1);
+	const copy = revealRow?.confirmedAt ? await copyOf(db, row.id) : undefined;
+	if (!revealRow?.confirmedAt || !copy) return playersGapOf(db, universeId, row.id);
 
-	if (!revealRow?.confirmedAt) {
-		// Guardrail 6: the gap page names the shipped kind only; a GM's own kind is revealed
-		// with the entry, not before it.
-		return { status: 'gap', name: row.name, type: row.rootType };
-	}
+	// LOR-1234 (B22, B23): every claim below is held against the latest session the table has
+	// revealed something in. With nothing revealed in any session there is nothing to hold an
+	// interval against, and none is applied.
+	const shown = claimShownAt(await latestRevealedSession(db, universeId));
 
-	// LOR-1234 (B22, B23): a claim that ended at session 5 is not current at 6, and one that
-	// starts at 7 is not current at 3, so every claim below is held against the latest session
-	// the table has revealed something in. A claim outside its interval is not shown at all, not
-	// as history either: an end is part of what the GM has not necessarily told the players,
-	// and the diary keeps the session the claim was learned in. With nothing revealed in any
-	// session there is nothing to hold an interval against, and none is applied.
-	const currentSession = await latestRevealedSession(db, universeId);
-
-	// The source body comes back whole rather than as a `substring()`, because the excerpt is
-	// only safe to cut once something has parsed that body for fences (this file's own doc,
-	// #306), and there is one parser for that, in JS. It costs the body of each revealed
-	// fact's source revision per read, which is a handful of rows and a few kilobytes each on
-	// the widest entry the fixture has. Slicing in JS also lines the excerpt up with how the
-	// spans were produced: `packages/copilot` writes them with `String.prototype.indexOf` on
-	// a JS string, so they count UTF-16 code units, while `substring()` counts characters -
-	// the two disagree by one per astral character (an emoji in a body) before any fence is
-	// involved.
 	const factRows = await db
+		.select(getTableColumns(revealedClaim))
+		.from(revealedClaim)
+		.leftJoin(claimSourceEntity, eq(claimSourceEntity.id, revealedClaim.sourceEntityId))
+		.where(and(eq(revealedClaim.subjectEntityId, row.id), isNotNull(revealedClaim.value), shown))
+		.orderBy(asc(revealedClaim.spanStart), asc(revealedClaim.claimId));
+	const facts: PublicFactRow[] = factRows.flatMap((fact) => {
+		// Guardrail 3 and #306: a fact is shown with the sentence it came from or not at all.
+		const sentence = sentenceOf(fact);
+		if (!sentence) return [];
+		return [
+			{
+				id: fact.claimId,
+				statement: String(fact.value!.value),
+				spanStart: fact.spanStart!,
+				spanEnd: fact.spanEnd!,
+				sourceExcerpt: sentence
+			}
+		];
+	});
+
+	const edgeRows = await db
 		.select({
-			id: claim.id,
-			literal: claim.objectLiteral,
-			spanStart: claim.spanStart,
-			spanEnd: claim.spanEnd,
-			sourceBody: revision.body,
-			predicate: relationType.key,
-			entryBody: claimSourceEntity.body
+			edge: getTableColumns(revealedClaim),
+			other: { id: otherEntity.id, slug: otherEntity.slug },
+			copy: { name: otherCopy.name, kindKey: otherCopy.kindKey },
+			discovered: entityRevealedExists(otherEntity.id)
 		})
-		.from(claim)
-		.innerJoin(revision, eq(revision.id, claim.sourceRevisionId))
-		.innerJoin(relationType, eq(relationType.id, claim.predicateId))
-		.innerJoin(claimSourceEntity, eq(claimSourceEntity.id, revision.entityId))
+		.from(revealedClaim)
 		.innerJoin(
-			revelation,
-			and(
-				eq(revelation.claimId, claim.id),
-				eq(revelation.kind, 'claim'),
-				isNotNull(revelation.confirmedAt)
-			)
+			otherEntity,
+			sql`${otherEntity.id} = case when ${revealedClaim.subjectEntityId} = ${row.id} then ${revealedClaim.objectEntityId} else ${revealedClaim.subjectEntityId} end`
 		)
+		.leftJoin(otherCopy, and(eq(otherCopy.entityId, otherEntity.id), not(otherCopy.secretsPending)))
+		.leftJoin(claimSourceEntity, eq(claimSourceEntity.id, revealedClaim.sourceEntityId))
 		.where(
 			and(
-				eq(claim.subjectEntityId, row.id),
-				eq(claim.status, 'active'),
-				isNotNull(claim.objectLiteral),
-				claimHoldsAtSql(currentSession)
+				isNotNull(revealedClaim.objectEntityId),
+				or(eq(revealedClaim.subjectEntityId, row.id), eq(revealedClaim.objectEntityId, row.id)),
+				publiclyVisible(otherEntity.visibility),
+				shown
 			)
 		)
-		.orderBy(asc(claim.spanStart));
-
-	// Guardrail 6: withheld here, not by the caller. `sourceBody` never leaves this function,
-	// so no shape a route serialises can carry a fenced sentence even by accident.
-	const facts: PublicFactRow[] = [];
-	for (const factRow of factRows) {
-		// A claim revealed in two sessions joins twice; it is one fact.
-		if (facts.some((known) => known.id === factRow.id)) continue;
-		const spanStart = factRow.spanStart ?? 0;
-		const spanEnd = factRow.spanEnd ?? 0;
-		if (!isPlayerVisibleSpan(factRow.sourceBody, spanStart, spanEnd)) continue;
-		// A migrated fact keeps the sentence it was written from; a reading is shown only while
-		// the entry still says its sentence.
-		if (
-			factRow.predicate !== 'statement' &&
-			!isStillPlayerVisible(factRow.entryBody, factRow.sourceBody.slice(spanStart, spanEnd))
-		) {
-			continue;
-		}
-		facts.push({
-			id: factRow.id,
-			statement: String(factRow.literal?.value ?? ''),
-			spanStart,
-			spanEnd,
-			sourceExcerpt: factRow.sourceBody.slice(spanStart, spanEnd)
+		.orderBy(asc(revealedClaim.revealedAt), asc(revealedClaim.claimId));
+	// Two revealed claims that say the same edge (two sources) are one relationship to a player.
+	const relations = new Map<string, PublicRelationRow>();
+	for (const { edge, other, copy: otherRead, discovered } of edgeRows) {
+		if (sentenceOf(edge) === false) continue;
+		const direction = edge.subjectEntityId === row.id ? 'from' : 'to';
+		const identity = `${edge.predicateKey}|${direction}|${other.id}`;
+		if (relations.has(identity)) continue;
+		const worded = (locale === undefined ? undefined : edge.translations[locale]) ?? edge;
+		const full = discovered && otherRead !== null;
+		relations.set(identity, {
+			key: edge.predicateKey,
+			label: direction === 'from' ? worded.label : worded.inverseLabel,
+			direction,
+			other: {
+				id: other.id,
+				slug: other.slug,
+				name: otherRead?.name ?? (direction === 'from' ? edge.objectName! : edge.subjectName),
+				// Guardrail 6: an undiscovered neighbour carries its shipped kind only.
+				type: full ? otherRead.kindKey : direction === 'from' ? edge.objectKind! : edge.subjectKind,
+				status: full ? 'full' : 'gap'
+			}
 		});
 	}
 
-	const otherRevealedAt = sql<Date | null>`(
-		select max(inner_rev.confirmed_at) from revelation inner_rev
-		where inner_rev.entity_id = ${otherEntity.id}
-			and inner_rev.kind = 'entity'
-			and inner_rev.confirmed_at is not null
-	)`;
-	const ownLabel = sql`case when ${claim.subjectEntityId} = ${row.id} then ${relationType.label} else ${relationType.inverseLabel} end`;
-	const translatedLabel = sql`case when ${claim.subjectEntityId} = ${row.id} then ${relationTypeLabel.label} else ${relationTypeLabel.inverseLabel} end`;
-	const relationLabel =
-		locale === undefined
-			? sql<string>`${ownLabel}`
-			: sql<string>`coalesce(${translatedLabel}, ${ownLabel})`;
-	let relationQuery = db
-		.select({
-			key: relationType.key,
-			label: relationLabel,
-			direction: sql<
-				'from' | 'to'
-			>`case when ${claim.subjectEntityId} = ${row.id} then 'from' else 'to' end`,
-			other: {
-				id: otherEntity.id,
-				name: otherEntity.name,
-				type: otherEntityKind.key,
-				rootType: sql<string>`entity_kind_root_key(${otherEntity.kindId})`,
-				slug: otherEntity.slug
-			},
-			otherRevealedAt,
-			sourceBody: revision.body,
-			spanStart: claim.spanStart,
-			spanEnd: claim.spanEnd,
-			entryBody: claimSourceEntity.body
-		})
-		.from(claim)
-		.innerJoin(relationType, eq(relationType.id, claim.predicateId))
-		.leftJoin(revision, eq(revision.id, claim.sourceRevisionId))
-		.leftJoin(claimSourceEntity, eq(claimSourceEntity.id, revision.entityId))
-		.innerJoin(
-			revelation,
-			and(
-				eq(revelation.claimId, claim.id),
-				eq(revelation.kind, 'claim'),
-				isNotNull(revelation.confirmedAt)
-			)
-		)
-		.innerJoin(
-			otherEntity,
-			sql`${otherEntity.id} = case when ${claim.subjectEntityId} = ${row.id} then ${claim.objectEntityId} else ${claim.subjectEntityId} end`
-		)
-		.innerJoin(otherEntityKind, eq(otherEntityKind.id, otherEntity.kindId))
-		.$dynamic();
-	if (locale !== undefined) {
-		relationQuery = relationQuery.leftJoin(
-			relationTypeLabel,
-			and(
-				eq(relationTypeLabel.relationTypeId, relationType.id),
-				eq(relationTypeLabel.locale, locale)
-			)
-		);
-	}
-	const relationRowsAll = await relationQuery
-		.where(
-			and(
-				eq(claim.status, 'active'),
-				isNotNull(claim.objectEntityId),
-				or(eq(claim.subjectEntityId, row.id), eq(claim.objectEntityId, row.id)),
-				publiclyVisible(otherEntity.visibility),
-				claimHoldsAtSql(currentSession)
-			)
-		)
-		.orderBy(asc(otherEntity.name));
-	// Two revealed claims that say the same edge (two sources, or one claim revealed in two
-	// sessions) are one relationship to a player.
-	const seenRelations = new Set<string>();
-	const relationRows = relationRowsAll.filter(edgeStillSaid).filter((r) => {
-		const identity = `${r.key}|${r.direction}|${r.other.id}`;
-		if (seenRelations.has(identity)) return false;
-		seenRelations.add(identity);
-		return true;
-	});
-
-	const imageRows = await db
-		.select({ id: mediaAsset.id, kind: mediaAsset.kind })
-		.from(mediaAsset)
-		.where(and(eq(mediaAsset.entityId, row.id), eq(mediaAsset.gmOnly, false)));
-
-	// O2 (#284): resolved against the visible rows just fetched rather than by a second
-	// query on `cover_asset_id`, so the cover cannot pass a weaker gate than the gallery
-	// does - it is a cover only if it is already one of the pictures this player may see
-	// (guardrail 6). `kind === 'image'` because an audio asset has no business in an
-	// `<img>`, the same local filter `PublicImages` applies.
-	const cover =
-		row.coverAssetId === null
-			? null
-			: (imageRows.find((image) => image.id === row.coverAssetId && image.kind === 'image') ??
-				null);
+	// A picture hidden or deleted since the reveal is gone at once; one added since waits.
+	const images = copy.imageIds.length
+		? await db
+				.select({ id: mediaAsset.id, kind: mediaAsset.kind })
+				.from(mediaAsset)
+				.where(
+					and(
+						inArray(mediaAsset.id, copy.imageIds),
+						eq(mediaAsset.entityId, row.id),
+						eq(mediaAsset.gmOnly, false)
+					)
+				)
+				.orderBy(asc(mediaAsset.createdAt), asc(mediaAsset.id))
+		: [];
+	// O2 (#284): a cover only if it is already one of the pictures this player may see.
+	const cover = images.find((image) => image.id === copy.coverAssetId && image.kind === 'image');
 
 	return {
 		status: 'full',
 		id: row.id,
-		name: row.name,
-		type: row.type,
+		name: copy.name,
+		type: copy.kindKey,
+		rootKind: copy.rootKindKey as ShippedEntityKind,
+		kindLabel: (locale && copy.kindTranslations[locale]) || copy.kindLabel,
 		slug: row.slug,
-		aliases: row.aliases,
-		body: row.body,
+		aliases: copy.aliases,
+		body: copy.body,
+		mentionTargets: await mentionTargetsOf(db, [copy]),
 		revealedAt: revealRow.confirmedAt,
-		revealedInSession: revealRow.sessionName ?? null,
+		revealedInSession: revealRow.sessionName,
 		facts,
-		relations: relationRows.map((r) => ({
-			key: r.key,
-			label: r.label,
-			direction: r.direction,
-			other: {
-				id: r.other.id,
-				name: r.other.name,
-				slug: r.other.slug,
-				// Guardrail 6, as above: an undiscovered neighbour carries its shipped kind only.
-				type: r.otherRevealedAt ? r.other.type : r.other.rootType,
-				status: r.otherRevealedAt ? 'full' : 'gap'
-			}
-		})),
-		images: imageRows,
+		relations: [...relations.values()].sort((a, b) => a.other.name.localeCompare(b.other.name)),
+		images,
 		coverImageId: cover?.id ?? null
 	};
 }
@@ -692,18 +749,10 @@ export interface PublicMediaAssetRow {
 }
 
 /** #254's `GET /p/[universe]/media/[id]` route gate, and its own body-image resolver in
- * `apps/web/src/lib/server/players.ts`. Deliberately built as the same two steps
- * `publicEntityBySlug` above already takes for its own entity - first the row joined
- * against `entity.visibility != 'gm_only'`, then a confirmed `'entity'` revelation check
- * - plus one more leg, the image's own `gm_only`, since #382 keeps that one exception
- * standing beside "attaching is the accept": a GM can still hold a single picture back
- * from an otherwise-visible entry. The inner join against `entity` on `entity_id` is what
- * makes an unattached image (`entity_id` null) fail this query structurally, not by
- * convention - there is no separate "attached" leg to check once the join itself
- * requires it. Undefined for any leg failing: wrong universe, unattached, the image
- * marked `gm_only`, a `gm_only` entity, or an unrevealed entity - a caller renders all of
- * those identically, the same "nothing here" `publicEntityBySlug`'s own doc comment
- * describes for its entity lookup. */
+ * `apps/web/src/lib/server/players.ts`: the picture is one the entry had when it was last
+ * revealed (LOR-1583), it is not `gm_only` now, neither is its entry, and the entry carries a
+ * confirmed revelation. An unattached image fails the join structurally. Undefined for any leg
+ * failing, which a caller renders identically. */
 export async function publicMediaAssetById(
 	db: Db,
 	universeId: string,
@@ -713,34 +762,22 @@ export async function publicMediaAssetById(
 		.select({
 			path: mediaAsset.path,
 			mimeType: mediaAsset.mimeType,
-			entityId: mediaAsset.entityId
+			revealed: revealedEntry.imageIds
 		})
 		.from(mediaAsset)
 		.innerJoin(entity, eq(entity.id, mediaAsset.entityId))
+		.innerJoin(revealedEntry, eq(revealedEntry.entityId, entity.id))
 		.where(
 			and(
 				eq(mediaAsset.id, id),
 				eq(mediaAsset.universeId, universeId),
 				eq(mediaAsset.gmOnly, false),
-				publiclyVisible(entity.visibility)
+				publiclyVisible(entity.visibility),
+				entityRevealedExists(entity.id)
 			)
 		)
 		.limit(1);
-	if (!row) return undefined;
-
-	const [revealRow] = await db
-		.select({ confirmedAt: revelation.confirmedAt })
-		.from(revelation)
-		.where(
-			and(
-				eq(revelation.entityId, row.entityId!),
-				eq(revelation.kind, 'entity'),
-				isNotNull(revelation.confirmedAt)
-			)
-		)
-		.limit(1);
-	if (!revealRow?.confirmedAt) return undefined;
-
+	if (!row || !row.revealed.includes(id)) return undefined;
 	return { path: row.path, mimeType: row.mimeType };
 }
 
@@ -796,11 +833,10 @@ export interface PublicDiarySession {
 	id: string;
 	slug: string;
 	name: string;
-	/** Raw stored markdown, `:::secret`/`:::gmnote` fences included - the same contract as
-	 * `PublicFullEntity.body`: `apps/web/src/lib/server/players.ts` runs it through
-	 * `stripSecretsForPlayers` before it ever reaches a page's data. See this file's module
-	 * doc; a session's body is canon prose and gets no second filter. */
+	/** The recap as revealed, empty when the session's own entry never was. Raw stored markdown,
+	 * fences included - the same contract as `PublicFullEntity.body`. */
 	body: string;
+	mentionTargets: PublicMentionTarget[];
 	/** The earliest confirmed reveal touching this session: its own `'entity'` revelation
 	 * when the GM tapped the session itself (identical to any other entry), or - the
 	 * seeded world's own state, where session-1 was never separately revealed even though
@@ -814,6 +850,9 @@ export interface PublicDiarySession {
 }
 
 const diaryEntityRef = alias(entity, 'diary_entity_ref');
+const diaryCopy = alias(revealedEntry, 'diary_copy');
+const diaryFromCopy = alias(revealedEntry, 'diary_from_copy');
+const diaryToCopy = alias(revealedEntry, 'diary_to_copy');
 const diaryFactEntity = alias(entity, 'diary_fact_entity');
 const diaryRelFrom = alias(entity, 'diary_rel_from');
 const diaryRelTo = alias(entity, 'diary_rel_to');
@@ -835,24 +874,28 @@ export async function publicSessionDiary(
 ): Promise<PublicDiarySession[]> {
 	const locale = opts?.locale;
 
+	// The kind as revealed: a session is one the players were told of as a session.
 	const sessions = await db
-		.select({
-			id: entity.id,
-			slug: entity.slug,
-			name: entity.name,
-			body: entity.body,
-			coverAssetId: entity.coverAssetId
-		})
-		.from(entity)
+		.select({ id: entity.id, slug: entity.slug })
+		.from(revealedEntry)
+		.innerJoin(entity, eq(entity.id, revealedEntry.entityId))
 		.where(
 			and(
-				eq(entity.universeId, universeId),
-				entityKindIsUnder(entity.kindId, 'session'),
+				eq(revealedEntry.universeId, universeId),
+				eq(revealedEntry.rootKindKey, 'session'),
 				publiclyVisible(entity.visibility)
 			)
 		);
 	if (sessions.length === 0) return [];
 	const sessionIds = sessions.map((row) => row.id);
+	const copies = new Map(
+		(
+			await db
+				.select()
+				.from(revealedEntry)
+				.where(and(inArray(revealedEntry.entityId, sessionIds), not(revealedEntry.secretsPending)))
+		).map((row) => [row.entityId, row])
+	);
 
 	const selfRevealRows = await db
 		.select({
@@ -878,16 +921,41 @@ export async function publicSessionDiary(
 		])
 	);
 
+	// What the session was called when the first thing was revealed in it, for one whose own
+	// entry never was.
+	const seenNames = new Map(
+		(
+			await db
+				.selectDistinctOn([revelation.sessionEntityId], {
+					sessionId: revelation.sessionEntityId,
+					name: revelation.sessionName
+				})
+				.from(revelation)
+				.where(
+					and(
+						inArray(revelation.sessionEntityId, sessionIds),
+						isNotNull(revelation.confirmedAt),
+						isNotNull(revelation.sessionName)
+					)
+				)
+				.orderBy(revelation.sessionEntityId, asc(revelation.confirmedAt))
+		).map((row) => [row.sessionId, row.name])
+	);
+
 	const entityChildRows = await db
 		.select({
 			id: revelation.id,
 			sessionId: revelation.sessionEntityId,
 			confirmedAt: revelation.confirmedAt,
 			slug: diaryEntityRef.slug,
-			name: diaryEntityRef.name
+			name: diaryCopy.name
 		})
 		.from(revelation)
 		.innerJoin(diaryEntityRef, eq(diaryEntityRef.id, revelation.entityId))
+		.innerJoin(
+			diaryCopy,
+			and(eq(diaryCopy.entityId, diaryEntityRef.id), not(diaryCopy.secretsPending))
+		)
 		.where(
 			and(
 				eq(revelation.universeId, universeId),
@@ -895,143 +963,83 @@ export async function publicSessionDiary(
 				isNotNull(revelation.confirmedAt),
 				inArray(revelation.sessionEntityId, sessionIds),
 				publiclyVisible(diaryEntityRef.visibility),
-				not(entityKindIsUnder(diaryEntityRef.kindId, 'session'))
+				ne(diaryCopy.rootKindKey, 'session')
 			)
 		);
 
-	// #306: a revealed fact whose evidence span reaches into a `:::secret`/`:::gmnote`
-	// fence in its source revision is dropped whole, statement included - the same
-	// `isPlayerVisibleSpan` filter `publicEntityBySlug` runs, on the same raw source body,
-	// so there is one definition of what a fence hides rather than two that can drift.
-	// The subject-revealed gate is a second, independent condition: `exists(...)` rather
-	// than a join, so a subject revealed under more than one session container (the
-	// schema allows it) can never duplicate this row.
-	const factChildRowsRaw = await db
+	// A fact needs its subject discovered: without that the diary would name an entry the party
+	// has not found. A claim's revelation never implies its subject's.
+	const factChildRows = await db
 		.select({
 			id: revelation.id,
 			sessionId: revelation.sessionEntityId,
 			confirmedAt: revelation.confirmedAt,
-			literal: claim.objectLiteral,
-			spanStart: claim.spanStart,
-			spanEnd: claim.spanEnd,
-			sourceBody: revision.body,
-			predicate: relationType.key,
-			entryBody: claimSourceEntity.body,
-			slug: diaryFactEntity.slug,
-			name: diaryFactEntity.name
+			fact: getTableColumns(revealedClaim),
+			slug: diaryEntityRef.slug,
+			name: diaryCopy.name
 		})
 		.from(revelation)
-		.innerJoin(claim, eq(claim.id, revelation.claimId))
-		.innerJoin(revision, eq(revision.id, claim.sourceRevisionId))
-		.innerJoin(relationType, eq(relationType.id, claim.predicateId))
-		.innerJoin(claimSourceEntity, eq(claimSourceEntity.id, revision.entityId))
-		.innerJoin(diaryFactEntity, eq(diaryFactEntity.id, claim.subjectEntityId))
+		.innerJoin(revealedClaim, eq(revealedClaim.claimId, revelation.claimId))
+		.innerJoin(diaryEntityRef, eq(diaryEntityRef.id, revealedClaim.subjectEntityId))
+		.innerJoin(
+			diaryCopy,
+			and(eq(diaryCopy.entityId, diaryEntityRef.id), not(diaryCopy.secretsPending))
+		)
+		.leftJoin(claimSourceEntity, eq(claimSourceEntity.id, revealedClaim.sourceEntityId))
 		.where(
 			and(
 				eq(revelation.universeId, universeId),
 				eq(revelation.kind, 'claim'),
-				eq(claim.status, 'active'),
-				isNotNull(claim.objectLiteral),
+				isNotNull(revealedClaim.value),
 				isNotNull(revelation.confirmedAt),
 				inArray(revelation.sessionEntityId, sessionIds),
-				publiclyVisible(diaryFactEntity.visibility),
-				sql`exists (
-					select 1 from ${revelation} as diary_fact_subject_reveal
-					where diary_fact_subject_reveal.entity_id = ${diaryFactEntity.id}
-						and diary_fact_subject_reveal.kind = 'entity'
-						and diary_fact_subject_reveal.confirmed_at is not null
-				)`
+				publiclyVisible(diaryEntityRef.visibility),
+				entityRevealedExists(diaryEntityRef.id),
+				claimShownAt(null)
 			)
 		);
-	// Withheld here, not by the caller (same guarantee `publicEntityBySlug` gives): a
-	// fenced sentence never leaves this function, so `sourceBody` is never carried into
-	// `factChildRows` below.
-	const factChildRows = factChildRowsRaw.filter((row) => {
-		const spanStart = row.spanStart ?? 0;
-		const spanEnd = row.spanEnd ?? 0;
-		return (
-			isPlayerVisibleSpan(row.sourceBody, spanStart, spanEnd) &&
-			(row.predicate === 'statement' ||
-				isStillPlayerVisible(row.entryBody, row.sourceBody.slice(spanStart, spanEnd)))
-		);
-	});
 
-	const relationLabel =
-		locale === undefined
-			? sql<string>`${relationType.label}`
-			: sql<string>`coalesce(${relationTypeLabel.label}, ${relationType.label})`;
-	// Mirrors `publicEntityBySlug`'s own `otherRevealedAt`: whether a party has its own
-	// confirmed `'entity'` revelation, independent of this relation's - a relation being
-	// revealed does not itself reveal either party (E7).
-	const fromRevealedAt = sql<Date | null>`(
-		select max(diary_rel_from_reveal.confirmed_at) from ${revelation} as diary_rel_from_reveal
-		where diary_rel_from_reveal.entity_id = ${diaryRelFrom.id}
-			and diary_rel_from_reveal.kind = 'entity'
-			and diary_rel_from_reveal.confirmed_at is not null
-	)`;
-	const toRevealedAt = sql<Date | null>`(
-		select max(diary_rel_to_reveal.confirmed_at) from ${revelation} as diary_rel_to_reveal
-		where diary_rel_to_reveal.entity_id = ${diaryRelTo.id}
-			and diary_rel_to_reveal.kind = 'entity'
-			and diary_rel_to_reveal.confirmed_at is not null
-	)`;
-	let relationQuery = db
+	// Either party of a relation can still be a gap (a revealed relation does not reveal them).
+	const relationChildRows = await db
 		.select({
 			id: revelation.id,
 			sessionId: revelation.sessionEntityId,
 			confirmedAt: revelation.confirmedAt,
+			edge: getTableColumns(revealedClaim),
 			fromSlug: diaryRelFrom.slug,
-			fromName: diaryRelFrom.name,
-			fromRevealedAt,
+			fromName: diaryFromCopy.name,
+			fromDiscovered: entityRevealedExists(diaryRelFrom.id),
 			toSlug: diaryRelTo.slug,
-			toName: diaryRelTo.name,
-			toRevealedAt,
-			relationLabel,
-			sourceBody: revision.body,
-			spanStart: claim.spanStart,
-			spanEnd: claim.spanEnd,
-			entryBody: claimSourceEntity.body
+			toName: diaryToCopy.name,
+			toDiscovered: entityRevealedExists(diaryRelTo.id)
 		})
 		.from(revelation)
-		.innerJoin(claim, eq(claim.id, revelation.claimId))
-		.innerJoin(relationType, eq(relationType.id, claim.predicateId))
-		.innerJoin(diaryRelFrom, eq(diaryRelFrom.id, claim.subjectEntityId))
-		.innerJoin(diaryRelTo, eq(diaryRelTo.id, claim.objectEntityId))
-		.leftJoin(revision, eq(revision.id, claim.sourceRevisionId))
-		.leftJoin(claimSourceEntity, eq(claimSourceEntity.id, revision.entityId))
-		.$dynamic();
-	if (locale !== undefined) {
-		relationQuery = relationQuery.leftJoin(
-			relationTypeLabel,
+		.innerJoin(revealedClaim, eq(revealedClaim.claimId, revelation.claimId))
+		.innerJoin(diaryRelFrom, eq(diaryRelFrom.id, revealedClaim.subjectEntityId))
+		.innerJoin(diaryRelTo, eq(diaryRelTo.id, revealedClaim.objectEntityId))
+		.leftJoin(diaryFromCopy, eq(diaryFromCopy.entityId, diaryRelFrom.id))
+		.leftJoin(diaryToCopy, eq(diaryToCopy.entityId, diaryRelTo.id))
+		.leftJoin(claimSourceEntity, eq(claimSourceEntity.id, revealedClaim.sourceEntityId))
+		.where(
 			and(
-				eq(relationTypeLabel.relationTypeId, relationType.id),
-				eq(relationTypeLabel.locale, locale)
+				eq(revelation.universeId, universeId),
+				eq(revelation.kind, 'claim'),
+				isNotNull(revelation.confirmedAt),
+				inArray(revelation.sessionEntityId, sessionIds),
+				publiclyVisible(diaryRelFrom.visibility),
+				publiclyVisible(diaryRelTo.visibility),
+				claimShownAt(null)
 			)
 		);
-	}
-	const relationChildRows = await relationQuery.where(
-		and(
-			eq(revelation.universeId, universeId),
-			eq(revelation.kind, 'claim'),
-			eq(claim.status, 'active'),
-			isNotNull(claim.objectEntityId),
-			isNotNull(revelation.confirmedAt),
-			inArray(revelation.sessionEntityId, sessionIds),
-			publiclyVisible(diaryRelFrom.visibility),
-			publiclyVisible(diaryRelTo.visibility)
-		)
-	);
 
-	const imageRows = await db
-		.select({ id: mediaAsset.id, kind: mediaAsset.kind, entityId: mediaAsset.entityId })
-		.from(mediaAsset)
-		.where(and(inArray(mediaAsset.entityId, sessionIds), eq(mediaAsset.gmOnly, false)));
-	const imagesBySession = new Map<string, PublicImageRow[]>();
-	for (const row of imageRows) {
-		const list = imagesBySession.get(row.entityId!) ?? [];
-		list.push({ id: row.id, kind: row.kind });
-		imagesBySession.set(row.entityId!, list);
-	}
+	const imageIds = [...copies.values()].flatMap((copy) => copy.imageIds);
+	const imageRows = imageIds.length
+		? await db
+				.select({ id: mediaAsset.id, kind: mediaAsset.kind, entityId: mediaAsset.entityId })
+				.from(mediaAsset)
+				.where(and(inArray(mediaAsset.id, imageIds), eq(mediaAsset.gmOnly, false)))
+				.orderBy(asc(mediaAsset.createdAt), asc(mediaAsset.id))
+		: [];
 
 	const revelationsBySession = new Map<string, DiaryRevelation[]>();
 	const earliestChildAtBySession = new Map<string, Date>();
@@ -1054,24 +1062,34 @@ export async function publicSessionDiary(
 		});
 	}
 	for (const row of factChildRows) {
-		if (!row.confirmedAt) continue;
+		if (!row.confirmedAt || !sentenceOf(row.fact)) continue;
 		noteChild(row.sessionId, row.confirmedAt, {
 			id: row.id,
 			kind: 'fact',
 			confirmedAt: row.confirmedAt,
-			label: String(row.literal?.value ?? ''),
+			label: String(row.fact.value!.value),
 			entity: { slug: row.slug, name: row.name }
 		});
 	}
 	for (const row of relationChildRows) {
-		if (!row.confirmedAt || !edgeStillSaid(row)) continue;
+		const { edge } = row;
+		if (!row.confirmedAt || sentenceOf(edge) === false) continue;
+		const worded = (locale === undefined ? undefined : edge.translations[locale]) ?? edge;
 		noteChild(row.sessionId, row.confirmedAt, {
 			id: row.id,
 			kind: 'relation',
 			confirmedAt: row.confirmedAt,
-			relationLabel: row.relationLabel,
-			from: { slug: row.fromSlug, name: row.fromName, status: row.fromRevealedAt ? 'full' : 'gap' },
-			to: { slug: row.toSlug, name: row.toName, status: row.toRevealedAt ? 'full' : 'gap' }
+			relationLabel: worded.label,
+			from: {
+				slug: row.fromSlug,
+				name: row.fromName ?? edge.subjectName,
+				status: row.fromDiscovered && row.fromName !== null ? 'full' : 'gap'
+			},
+			to: {
+				slug: row.toSlug,
+				name: row.toName ?? edge.objectName!,
+				status: row.toDiscovered && row.toName !== null ? 'full' : 'gap'
+			}
 		});
 	}
 
@@ -1080,11 +1098,13 @@ export async function publicSessionDiary(
 		const revealedAt = selfRevealedAtBySession.get(row.id) ?? earliestChildAtBySession.get(row.id);
 		if (!revealedAt) continue; // E7: unrevealed, does not appear at all.
 
-		const images = imagesBySession.get(row.id) ?? [];
-		const cover =
-			row.coverAssetId === null
-				? null
-				: (images.find((image) => image.id === row.coverAssetId && image.kind === 'image') ?? null);
+		const copy = copies.get(row.id);
+		const name = copy?.name ?? seenNames.get(row.id);
+		if (!name) continue;
+		const images = imageRows
+			.filter((image) => image.entityId === row.id)
+			.map((image) => ({ id: image.id, kind: image.kind }));
+		const cover = images.find((image) => image.id === copy?.coverAssetId && image.kind === 'image');
 		const revelations = (revelationsBySession.get(row.id) ?? []).sort(
 			(a, b) => a.confirmedAt.getTime() - b.confirmedAt.getTime()
 		);
@@ -1092,8 +1112,9 @@ export async function publicSessionDiary(
 		result.push({
 			id: row.id,
 			slug: row.slug,
-			name: row.name,
-			body: row.body,
+			name,
+			body: copy?.body ?? '',
+			mentionTargets: copy ? await mentionTargetsOf(db, [copy]) : [],
 			revealedAt,
 			images,
 			coverImageId: cover?.id ?? null,

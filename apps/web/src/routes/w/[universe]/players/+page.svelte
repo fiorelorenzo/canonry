@@ -32,6 +32,7 @@
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Page } from '#lib/components/ui/page/index.ts';
+	import RevealedVersionNotice from '#lib/components/players/RevealedVersionNotice.svelte';
 	import WikiAddressRow from '#lib/components/players/WikiAddressRow.svelte';
 	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
 	import MentionPreview from '#lib/components/entry/MentionPreview.svelte';
@@ -67,6 +68,28 @@
 <Page width="working" eyebrow={data.universe.name} title={t.heading} description={t.description}>
 	<div class="flex flex-col gap-8 px-6 py-8">
 		<WikiAddressRow universeSlug={data.universe.slug} locale={data.locale} />
+
+		{#if data.older.length > 0}
+			<section aria-labelledby="older-versions">
+				<h2
+					id="older-versions"
+					class="mb-3 text-meta font-semibold tracking-wide text-muted uppercase"
+				>
+					{t.olderHeading}
+				</h2>
+				<div class="flex flex-col gap-3">
+					{#each data.older as drift (drift.entityId)}
+						<RevealedVersionNotice
+							{drift}
+							universeSlug={data.universe.slug}
+							locale={data.locale}
+							canReveal={data.canReveal}
+							named
+						/>
+					{/each}
+				</div>
+			</section>
+		{/if}
 
 		<div bind:this={revealedContainer} class="relative">
 			<h2 class="mb-3 text-meta font-semibold tracking-wide text-muted uppercase">

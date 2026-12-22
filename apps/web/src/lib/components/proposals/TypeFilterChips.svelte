@@ -18,8 +18,8 @@
 	 * argument).
 	 *
 	 * #732: the selected chip is `aria-current="true"`, which is the value the repo already
-	 * spells for an in-place button that marks the current one of a set (`TableDeck.svelte`
-	 * twice, `ShellUserRow.svelte` for the chosen locale). Not `"page"`, since nothing here
+	 * spells for an in-place button that marks the current one of a set
+	 * (`ShellUserRow.svelte` for the chosen locale). Not `"page"`, since nothing here
 	 * navigates: filtering is client state and the URL never changes, so #731's sibling
 	 * question about pages does not arise. And not `aria-pressed`, which says "this button
 	 * is pressed" and understates a single-select row where exactly one chip is current.

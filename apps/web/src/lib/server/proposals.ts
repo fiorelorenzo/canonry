@@ -62,7 +62,7 @@ import {
 	type ProposalKind,
 	type RelationCardinality,
 	type ShippedEntityKind,
-	VERBATIM_CAPTURE_MODEL_ID
+	authoredOrigin
 } from '@canonry/db/schema';
 import { ModelNotConfiguredError, resolveModel } from '@canonry/ai';
 import { acceptAnyImportProposal, type AcceptImportProposalInput } from '@canonry/import';
@@ -987,8 +987,7 @@ export function enrichCandidate(candidate: ProposalCandidate): DiffCandidate {
 		evidenceViews: views,
 		evidenceCaveat: caveat,
 		relationVocab,
-		// A table note filed before the writer said so is still the GM's, not the Loremaster's.
-		origin: p.modelId === VERBATIM_CAPTURE_MODEL_ID ? 'gm' : p.origin,
+		origin: authoredOrigin(p.origin, p.modelId),
 		staleBase:
 			p.trigger === 'tool' &&
 			p.kind === 'update' &&

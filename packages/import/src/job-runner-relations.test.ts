@@ -395,7 +395,11 @@ describe('a first import of a page hierarchy: both ends of every relation are ne
 		const link = proposals.find((p) => p.kind === 'relation')!;
 		const creates = proposals.filter((p) => p.kind === 'create');
 
-		await rejectProposal(db, { proposalId: creates[0]!.id, reason: null });
+		await rejectProposal(db, {
+			universeId: creates[0]!.universeId,
+			proposalId: creates[0]!.id,
+			reason: null
+		});
 
 		const [settled] = await db.select().from(proposalTable).where(eq(proposalTable.id, link.id));
 		expect(settled?.outcome).toBe('superseded');

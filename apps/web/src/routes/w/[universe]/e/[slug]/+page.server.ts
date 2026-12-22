@@ -4,6 +4,7 @@ import {
 	gmMentionTargets,
 	historyFor,
 	latestEntityRevelation,
+	revealedDrift,
 	mediaAssetsForEntity,
 	priceOf,
 	factsForEntity,
@@ -40,7 +41,7 @@ import {
 	rejectProposal
 } from '#lib/server/proposals.ts';
 import { openAuditFlagsForEntity } from '#lib/server/auditFlags.ts';
-import { publicMentionTargetsFrom } from '#lib/server/players.ts';
+import { loadPublicEntryPage } from '#lib/server/players.ts';
 import type { AuditFlagView } from '#lib/components/audit/AuditFlagsPanel.svelte';
 import { requireProposalDecider } from '#lib/server/proposal-gate.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -72,10 +73,6 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 
 	// Mention resolution needs every entity's name and aliases, not just this one - a body
 	// full of `[[Other Entity]]` has to resolve against the whole universe (#105/#15).
-	// `visibility` rides along too (#220): `publicMentionTargetsFrom` below filters this
-	// same list down to what `publicMentionTargets` (`@canonry/db`) would return, so
-	// `EntryProseWithSecrets.svelte`'s player preview matches the real `/p/` route with no
-	// second query on toggle - one fetch here serves both surfaces.
 	const universeEntities = await gmMentionTargets(conn, world.id);
 
 	// LOR-1233: a fact is a claim whose object is a value, read with the sentence it came from.
@@ -114,7 +111,9 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		review,
 		openFlags,
 		revealedIn,
-		sessions
+		sessions,
+		playersView,
+		olderVersions
 	] = await Promise.all([
 		relationsFor(conn, current.id, locals.locale),
 		historyFor(conn, current.id),
@@ -144,7 +143,11 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		latestEntityRevelation(conn, current.id),
 		// LOR-1234: the sessions an interval can start or end at, in table order, for the
 		// relations panel's form.
-		sessionsForUniverse(conn, world.id)
+		sessionsForUniverse(conn, world.id),
+		// LOR-1581: the "Players view" is `/p`'s own page, loaded by `/p`'s own loader.
+		loadPublicEntryPage(conn, world.id, world.slug, current.slug, locals.locale),
+		// LOR-1583: set when the players still read the version of an earlier reveal.
+		revealedDrift(conn, world.id, current.id)
 	]);
 
 	// V6 = A, #499: which of the entry's own sentences a pending proposal would replace or
@@ -260,7 +263,9 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 			revealedIn: revealedIn ?? null
 		},
 		mentionTargets: universeEntities,
-		publicMentionTargets: publicMentionTargetsFrom(universeEntities),
+		playersView: playersView ?? null,
+		olderVersion: olderVersions[0] ?? null,
+		canReveal: access.role !== 'viewer',
 		proposals: {
 			markedSentences,
 			// #345: what the region renders, and what stays a link because it has no text yet.
@@ -428,14 +433,19 @@ export const actions: Actions = {
 	},
 
 	dismissFlag: async ({ request, params, locals }) => {
-		const { conn, userId, role } = await requireAccess(locals, params.universe);
+		const { conn, world, userId, role } = await requireAccess(locals, params.universe);
 		requireProposalDecider({ role }, locals.locale);
 		const data = await request.formData();
 		const proposalId = data.get('proposalId');
 		if (typeof proposalId !== 'string')
 			return fail(400, { error: messages(locals.locale).entry.errors.missingProposalId });
 		try {
-			const rejected = await rejectProposal(conn, { proposalId, reason: null, decidedBy: userId });
+			const rejected = await rejectProposal(conn, {
+				universeId: world.id,
+				proposalId,
+				reason: null,
+				decidedBy: userId
+			});
 			return { id: rejected.id };
 		} catch (err) {
 			if (err instanceof ProposalNotFoundError || err instanceof ProposalAlreadyDecidedError) {
@@ -496,6 +506,7 @@ export const actions: Actions = {
 			const patch = result.proposal.patch as { before: string; after: string };
 			if (semanticDiff(patch.before, patch.after).length === 0) {
 				await rejectProposal(conn, {
+					universeId: world.id,
 					proposalId: result.proposal.id,
 					reason: null,
 					decidedBy: userId

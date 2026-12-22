@@ -90,6 +90,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			}
 			case 'reject': {
 				const rejected = await rejectProposal(conn, {
+					universeId: access.universe.id,
 					proposalId: params.proposal,
 					reason: null,
 					decidedBy: userId
@@ -101,12 +102,19 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 				if (typeof reason !== 'string' || reason.length === 0) {
 					error(400, t.proposals.errors.missingRejectReason);
 				}
-				const updated = await setRejectReason(conn, params.proposal, reason);
+				const updated = await setRejectReason(conn, {
+					universeId: access.universe.id,
+					proposalId: params.proposal,
+					reason
+				});
 				if (!updated) error(409, t.proposals.errors.notRejected);
 				return Response.json({ id: updated.id, reason: updated.rejectReason });
 			}
 			case 'undo': {
-				const undone = await undoAcceptedProposal(conn, { proposalId: params.proposal });
+				const undone = await undoAcceptedProposal(conn, {
+					universeId: access.universe.id,
+					proposalId: params.proposal
+				});
 				return Response.json({ id: undone.id, outcome: undone.outcome });
 			}
 		}

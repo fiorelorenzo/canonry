@@ -146,6 +146,7 @@ describe('table mode holds the pins to the declared session (LOR-1234)', () => {
 
 	async function reload() {
 		const data = (await layoutLoad({
+			request: new Request('http://localhost/w/x/table'),
 			params: { universe: universeSlug },
 			locals: { user: { id: userId }, locale: 'en' }
 		} as Parameters<typeof layoutLoad>[0])) as { pins: Array<{ entityId: string }> };
