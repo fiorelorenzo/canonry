@@ -6,6 +6,8 @@
  * source, and a shared shape keeps that difference reviewable as prose rather than
  * as seven copies of the same markup drifting apart.
  *
+ * The Italian is `importGuides.it.ts`, sentence for sentence (LOR-1607).
+ *
  * D1 = C, detect then confirm (docs/design/DECISIONS.md): Canonry never makes a GM pick
  * a source before uploading, it guesses from what was uploaded and asks for
  * confirmation. Every "what it recognises" section below is written to match that
@@ -30,11 +32,11 @@ export interface ImportGuide {
 	sections: GuideSection[];
 }
 
-function p(text: string): GuideBlock {
+export function p(text: string): GuideBlock {
 	return { kind: 'p', text };
 }
 
-function warn(text: string): GuideBlock {
+export function warn(text: string): GuideBlock {
 	return { kind: 'callout', tone: 'warn', text };
 }
 

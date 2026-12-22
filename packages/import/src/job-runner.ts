@@ -151,6 +151,7 @@ import type { LoadedPlaybook } from './playbook.js';
 import type { SourceReader } from './sources.js';
 import type { ImageStore } from './images.js';
 import {
+	normalizeForMatching,
 	oneLineSummary,
 	resolveMatch,
 	type IdentityCandidate,
@@ -621,7 +622,7 @@ export class ImportJobRunner {
 		const documentsToRun: JobDocument[] = [];
 		const contentHashByDocument = new Map<string, string>();
 		// Files a parser read and that have not changed since: a model may find more in them, but
-		// what they say about an entry they already made is left alone (SPEC §6.4).
+		// what they say about the entry they already made is left alone (SPEC §6.4).
 		const unchangedSinceParsed = new Set<string>();
 		for (const doc of params.documents) {
 			const recorded = checkpoint.documents[doc.id]?.status;
@@ -1475,9 +1476,14 @@ async function materializeDocumentProposals(
 	const proposedEntities = [...buffer.entities.values()];
 	const identitySlugs = proposedEntities.map((payload) => slugify(payload.name));
 	const identityNames = proposedEntities.flatMap((payload) => [payload.name, ...payload.aliases]);
+	// A parser reads each note as one entry with its whole text, so nothing it reads folds into a
+	// pending create: folding keeps the names alone, and the second note's text would be lost.
+	const parsing = params.reading === 'rules';
 	const [existingIdentities, pendingIdentities] = await Promise.all([
 		entitiesByIdentity(db, params.universeId, identitySlugs, identityNames),
-		pendingEntityProposalsByIdentity(db, params.dbJobId, identitySlugs, identityNames)
+		parsing
+			? []
+			: pendingEntityProposalsByIdentity(db, params.dbJobId, identitySlugs, identityNames)
 	]);
 	const identityCandidates: IdentityCandidate[] = [
 		...existingIdentities,
@@ -1497,17 +1503,25 @@ async function materializeDocumentProposals(
 
 	for (const [localId, payload] of buffer.entities) {
 		localIdToType.set(localId, payload.type);
-		const exact = await findEntityBySourceRef(
+		const byPath = await findEntityBySourceRef(
 			db,
 			params.universeId,
 			params.sourceSystem,
 			payload.sourceRef.path
 		);
+		// A file a parser read made one entry. A model also finds others in it, so the path alone
+		// does not say that a sighting is that entry: its name has to.
+		const exact =
+			byPath &&
+			(!unchangedSinceParsed ||
+				namesTheNote(payload, byPath, sourceTexts.get(payload.sourceRef.path)))
+				? byPath
+				: null;
 		const [candidatePool, pendingPool]: [MatchCandidatePool, MatchCandidatePool] = exact
 			? [EMPTY_POOL, EMPTY_POOL]
 			: await Promise.all([
 					candidateEntitiesForMatching(db, params.universeId, payload.type),
-					pendingEntityProposalsForJob(db, params.dbJobId, payload.type)
+					parsing ? EMPTY_POOL : pendingEntityProposalsForJob(db, params.dbJobId, payload.type)
 				]);
 		// LOR-1232 (B52): the entries that already go by this name in this document's language.
 		// Skipped when an external id decided it, and empty when the document's language is not
@@ -1615,7 +1629,7 @@ async function materializeDocumentProposals(
 			localIdToEntityId.set(localId, decision.candidateId);
 			// The parser already proposed this file's whole text and name; reading it again with a
 			// model proposes nothing over either (SPEC §6.4: unchanged at the source).
-			if (unchangedSinceParsed && decision.outcome === 'exact') {
+			if (unchangedSinceParsed && decision.candidateId === byPath?.entityId) {
 				declined.ontoEntityIds.add(decision.candidateId);
 				continue;
 			}
@@ -1894,7 +1908,14 @@ async function materializeDocumentProposals(
 		// and reading it from the job's own document list is what keeps them the same string
 		// if that ever stops being true. No path, no key the skip could ever match, so no row.
 		const sourcePath = params.documents.find((doc) => doc.id === documentId)?.sourcePath;
-		const [entityId] = [...declined.ontoEntityIds];
+		// A file a parser read keeps pointing at the entry it made.
+		const [entityId] =
+			unchangedSinceParsed && sourcePath
+				? [
+						(await findEntityBySourceRef(db, params.universeId, params.sourceSystem, sourcePath))
+							?.entityId
+					]
+				: declined.ontoEntityIds;
 		if (sourcePath && entityId && declinedDocumentEarnsSourceRef(documentStatus, declined)) {
 			await recordEntitySourceRef(db, {
 				entityId,
@@ -1955,6 +1976,22 @@ async function materializeDocumentProposals(
  * run, which is what makes an accept store the text as the GM's (B199). */
 function proposalModelId(params: RunImportJobParams): string {
 	return params.reading === 'rules' ? PARSED_IMPORT_MODEL_ID : params.playbook.id;
+}
+
+/** Whether a sighting is called what a parser would have called the whole file: the entry's own
+ * names, the file's, or the heading that opens it (the entry may have been renamed since). */
+function namesTheNote(
+	payload: EntityProposalPayload,
+	entry: { name: string; aliases: string[] },
+	source: string | undefined
+): boolean {
+	const stem = payload.sourceRef.path
+		.split('/')
+		.pop()!
+		.replace(/\.[A-Za-z][A-Za-z0-9]{0,7}$/, '');
+	const heading = /^#\s+(.+)$/m.exec(source ?? '')?.[1] ?? '';
+	const own = new Set([entry.name, ...entry.aliases, stem, heading].map(normalizeForMatching));
+	return own.has(normalizeForMatching(payload.name));
 }
 
 function isEmptyPatchTarget(patch: unknown): boolean {

@@ -132,9 +132,6 @@ export const en: Messages = {
 			placeholder: 'Jump to an entry, run a command, or ask a question…',
 			askPlaceholder: 'Ask about this universe…',
 			sendLabel: 'Send',
-			askHeading: 'Ask',
-			askAction: (question) => `Ask "${question}"`,
-			askHint: 'Opens Ask',
 			entriesHeading: 'Entries',
 			noEntryMatches: (query) => `No entries match "${query}".`,
 			loadingMessage: 'Searching…',
@@ -146,7 +143,13 @@ export const en: Messages = {
 			accountSettingsAction: 'Account',
 			footerMove: 'Move',
 			footerOpen: 'Open',
-			footerClose: 'Close'
+			footerClose: 'Close',
+			typedHeading: 'With what you typed',
+			createEntry: 'Create the entry',
+			askAbout: 'Ask the Loremaster about',
+			askQuestion: 'Ask the Loremaster:',
+			goHeading: 'Go to',
+			close: 'Close'
 		},
 		// Issue #285 (decision O3): the chrome carries none of the copilot's hue, so the name
 		// and the glyph are the only things saying this is the copilot. "Loremaster" is a
@@ -591,6 +594,7 @@ export const en: Messages = {
 
 	players: {
 		wikiLabel: "Players' wiki",
+		backToDiary: 'Back to the diary',
 		notDiscovered: 'Not yet discovered',
 		revealed: 'Revealed',
 		indexTitle: 'The campaign diary',
@@ -609,7 +613,6 @@ export const en: Messages = {
 	},
 
 	profile: {
-		eyebrow: 'Profile',
 		worldsHeading: 'Published worlds',
 		worldMeta: (readableEntries, lastPublished) => {
 			const n = numberFormat('en', { maximumFractionDigits: 0, useGrouping: 'always' }).format(
@@ -2135,6 +2138,9 @@ export const en: Messages = {
 		},
 
 		switcher: {
+			heading: 'Your universes',
+			closeLabel: 'Close',
+			kind: { homebrew: 'Homebrew', derived: 'Derived' },
 			switchAriaLabel: 'Switch universe',
 			derivedBadge: 'derived',
 			derivedFrom: (baseUniverseName) => `derived from ${baseUniverseName}`,
@@ -3060,6 +3066,13 @@ export const en: Messages = {
 	},
 
 	admin: {
+		tabs: {
+			label: 'Administration',
+			indexing: 'Indexing',
+			metrics: 'Metrics',
+			models: 'Models',
+			pricing: 'Prices'
+		},
 		unattributed: 'unattributed',
 		save: 'Save',
 		saving: 'Saving…',
@@ -3306,19 +3319,18 @@ export const en: Messages = {
 	},
 
 	docs: {
+		header: { label: 'Guides', guides: 'Guides', privacy: 'Privacy', signIn: 'Sign in' },
 		hub: {
 			browserTitle: 'Docs',
 			title: 'Guides',
 			intro:
 				'Practical guides for getting a world into Canonry and anything else that needs plain instructions rather than dense reference material.',
-			importHeading: 'Import guides',
-			importIntro:
-				'One page per source, with the export steps to follow before you upload anything: Obsidian, Kanka, World Anvil, OneNote, PDF, DOCX, and the generic path for anything else.',
-			importLink: 'Read the import guides',
-			languagesHeading: 'Languages',
-			languagesIntro:
-				'What the interface translates, what your canon keeps in its own language, and why Canonry will not machine-translate a world you already wrote.',
-			languagesLink: "Read what's translated, and what isn't"
+			importTitle: 'Bring in your notes',
+			importText: 'What to export from where your world lives today, source by source.',
+			languagesTitle: 'Languages',
+			languagesText: 'What Canonry translates, and what stays in the language you wrote it in.',
+			privacyTitle: 'Privacy',
+			privacyText: 'Who reads your campaign\u2019s words, and what is public.'
 		},
 		importIndex: {
 			title: 'Import guides',
@@ -3336,6 +3348,7 @@ export const en: Messages = {
 		}
 	},
 	errorPage: {
+		code: (status) => `Error ${status}`,
 		notFoundHeading: 'Page not found',
 		notFoundBody: "There's nothing at this address. It may have moved, or the link was mistyped.",
 		serverErrorHeading: 'Something went wrong',

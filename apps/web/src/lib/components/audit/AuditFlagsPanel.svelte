@@ -21,6 +21,7 @@
 	import { stripMentionSyntax } from '#lib/markdown.ts';
 	import { readingRefusal } from './readingWrong.ts';
 	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
+	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
 
@@ -83,13 +84,11 @@
 		{#each flags as flag (flag.id)}
 			{#if flag.kind === 'rules'}
 				<li
-					class="rounded-md border border-warn bg-warn-bg p-3"
+					class="rounded-lg border border-line p-3"
 					data-flag-source="rules"
 					data-flag-id={flag.id}
 				>
-					<p class="font-mono text-meta font-semibold tracking-wide text-ink-2 uppercase">
-						{t.entry.audit.ruleKicker}
-					</p>
+					<Badge variant="warn">{t.entry.audit.ruleKicker}</Badge>
 					<p class="mt-1 text-body text-ink-2">{flag.reason}</p>
 					<!-- One column: the aside is narrow, and a claim line is long. -->
 					<div class="mt-2 grid grid-cols-1 gap-2">
@@ -102,12 +101,12 @@
 										&ldquo;{stripMentionSyntax(claim.quote.text)}&rdquo;
 									</p>
 									{#if claim.quote.entitySlug}
-										<a
+										<InlineLink
 											href={resolve(`w/${universeSlug}/e/${claim.quote.entitySlug}`)}
-											class="mt-0.5 block font-mono text-meta tracking-wide text-ink-2 uppercase hover:text-ink hover:underline"
+											class="mt-0.5 inline-block"
 										>
 											{claim.quote.entityName}
-										</a>
+										</InlineLink>
 									{/if}
 								{/if}
 								{#if claim.isReading}
@@ -193,17 +192,14 @@
 					</div>
 				</li>
 			{:else}
-				<li class="rounded-md border border-warn bg-warn-bg p-3">
+				<li class="rounded-lg border border-line p-3">
 					<p class="text-body text-ink-2">{flag.rationale}</p>
 					<div class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
 						{#each flag.statements as statement (statement.entityId)}
 							<div class="rounded-md border border-line bg-panel p-2 text-meta">
-								<a
-									href={resolve(`w/${universeSlug}/e/${statement.entitySlug}`)}
-									class="block font-mono text-meta font-semibold tracking-wide text-muted uppercase hover:text-ink hover:underline"
-								>
+								<InlineLink href={resolve(`w/${universeSlug}/e/${statement.entitySlug}`)}>
 									{statement.entityName}
-								</a>
+								</InlineLink>
 								<p class="mt-1 font-serif text-ink-2 italic">
 									&ldquo;{stripMentionSyntax(statement.statement)}&rdquo;
 								</p>

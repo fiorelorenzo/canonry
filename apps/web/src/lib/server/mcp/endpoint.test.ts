@@ -44,7 +44,7 @@ import { createMcpEndpoint } from './endpoint.js';
 const ORIGIN = 'https://canonry.test';
 const ISSUER = `${ORIGIN}/api/auth`;
 const RESOURCE = mcpResource(ORIGIN);
-const CLIENT_ID = 'https://assistant.test/client.json';
+const CLIENT_ID = 'https://endpoint-assistant.test/client.json';
 const CLIENT_NAME = 'Test Assistant';
 /** A name nobody would put in a usage row: it stands for canon text in the "no canon text" check. */
 const CANON_SECRET = 'Zephyrine Quillfeather';
