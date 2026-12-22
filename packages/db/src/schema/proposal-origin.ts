@@ -25,8 +25,19 @@ export type ProposalOrigin = ProposalOriginKind | McpProposalOrigin;
 export const MAX_MCP_CLIENT_NAME_LENGTH = 100;
 
 /** `proposal.model_id` of a table note: the GM's own words captured at the table, with no
- * model. Notes written before `origin` said `gm` are recognised by it. */
+ * model. */
 export const VERBATIM_CAPTURE_MODEL_ID = 'none (verbatim capture)';
+
+/** `proposal.model_id` of what a table action fills in from a template: the empty NPC and the
+ * new place, where no model ran either. */
+export const SCAFFOLD_MODEL_ID = 'none (deterministic scaffold)';
+
+/** The origin a screen shows. A proposal no model wrote is the GM's whatever its row says:
+ * rows written before their writer said `gm` carry the `loremaster` default, and they are
+ * recognised by the model id (guardrail 2, RD3). */
+export function authoredOrigin(origin: string, modelId: string | null): string {
+	return modelId === VERBATIM_CAPTURE_MODEL_ID || modelId === SCAFFOLD_MODEL_ID ? 'gm' : origin;
+}
 
 const MCP_PREFIX = 'mcp:';
 

@@ -149,7 +149,7 @@ describe('proposed claims (LOR-1313)', () => {
 			status: 'active'
 		});
 
-		await undoAcceptedProposal(db, { proposalId: pending.id });
+		await undoAcceptedProposal(db, { universeId: pending.universeId, proposalId: pending.id });
 		expect(await claimsOf(pending.id)).toEqual([]);
 		const [back] = await db.select().from(proposal).where(eq(proposal.id, pending.id));
 		expect(back?.outcome).toBe('pending');

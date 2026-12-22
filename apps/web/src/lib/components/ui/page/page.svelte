@@ -39,6 +39,7 @@
 		filters,
 		titleAdornment,
 		bodyClass,
+		sticky,
 		children
 	}: {
 		width: PageWidth;
@@ -50,6 +51,8 @@
 		titleAdornment?: Snippet;
 		/** Layout classes the body wrapper needs (a height or flex chain), never a width. */
 		bodyClass?: string;
+		/** See `PageBand`. */
+		sticky?: boolean;
 		children: Snippet;
 	} = $props();
 
@@ -67,6 +70,7 @@
 	{actions}
 	{filters}
 	{titleAdornment}
+	{sticky}
 	bind:height={bandHeight}
 />
 
