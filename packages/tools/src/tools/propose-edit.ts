@@ -83,20 +83,23 @@ function applyChanges(
 		if (gm && found.length === 0) {
 			throw new ToolError(
 				'invalid_input',
-				`Change ${index + 1}: the text to replace is not in "${entry.name}". Copy it exactly from get_entry, including [[mentions]] and line breaks.`
+				`Change ${index + 1}: the text to replace is not in "${entry.name}". Copy it exactly from get_entry, including [[mentions]] and line breaks.`,
+				{ reason: 'passage', name: entry.name }
 			);
 		}
 		if (gm && found.length > 1) {
 			throw new ToolError(
 				'invalid_input',
-				`Change ${index + 1}: the text to replace appears ${found.length} times in "${entry.name}". Quote a longer passage so it appears once.`
+				`Change ${index + 1}: the text to replace appears ${found.length} times in "${entry.name}". Quote a longer passage so it appears once.`,
+				{ reason: 'passage', name: entry.name }
 			);
 		}
 		const start = found[0];
 		if (found.length !== 1 || start === undefined) {
 			throw new ToolError(
 				'invalid_input',
-				`Change ${index + 1}: the text to replace must appear exactly once in what you can read of "${entry.name}". Quote a longer passage, copied exactly from get_entry.`
+				`Change ${index + 1}: the text to replace must appear exactly once in what you can read of "${entry.name}". Quote a longer passage, copied exactly from get_entry.`,
+				{ reason: 'passage', name: entry.name }
 			);
 		}
 		edits.push({ start, end: start + change.find.length, text: change.replaceWith });
@@ -107,7 +110,8 @@ function applyChanges(
 		if (previous && edit.start < previous.end) {
 			throw new ToolError(
 				'invalid_input',
-				'Two changes replace overlapping text. Merge them into one.'
+				'Two changes replace overlapping text. Merge them into one.',
+				{ reason: 'passage', name: entry.name }
 			);
 		}
 	}
@@ -124,7 +128,8 @@ function applyChanges(
 		if (!gm && !stripSecretsForPlayers(after).includes(text)) {
 			throw new ToolError(
 				'invalid_input',
-				`The text cannot be appended to "${entry.name}" as it stands. Replace a passage you can read instead.`
+				`The text cannot be appended to "${entry.name}" as it stands. Replace a passage you can read instead.`,
+				{ reason: 'passage', name: entry.name }
 			);
 		}
 	}
@@ -169,17 +174,25 @@ export const proposeEdit = defineTool({
 	scope: 'canon:propose',
 	async run(ctx, input) {
 		const found = await findEntry(ctx, input.entry);
-		if (!found) throw new ToolError('not_found', `No entry "${input.entry}" in this world.`);
+		if (!found) {
+			throw new ToolError('not_found', `No entry "${input.entry}" in this world.`, {
+				reason: 'no_entry',
+				name: input.entry
+			});
+		}
 		if (!mayRead(ctx, found)) {
 			throw new ToolError(
 				'forbidden',
-				`"${found.name}" has not been revealed to the table, so a change to it cannot be proposed.`
+				`"${found.name}" has not been revealed to the table, so a change to it cannot be proposed.`,
+				{ reason: 'hidden_entry', name: found.name }
 			);
 		}
 		const stored = await storedBody(ctx, found.id);
 		const after = applyChanges(ctx, found, stored, input.changes);
 		if (after === stored) {
-			throw new ToolError('invalid_input', `The changes leave "${found.name}" exactly as it is.`);
+			throw new ToolError('invalid_input', `The changes leave "${found.name}" exactly as it is.`, {
+				reason: 'unchanged'
+			});
 		}
 		const evidence = await resolveEvidence(ctx, input.evidence);
 		const waiting = await pendingEditLike(ctx, found.id, after);

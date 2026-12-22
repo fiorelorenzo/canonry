@@ -77,6 +77,9 @@ export interface ToolRequest {
 	cites(entryName: string, draft: string): boolean;
 	/** What the person is charged for the proposal, recorded on its plan. The host charges it. */
 	credits: number;
+	/** Called before a proposal is written, and not for one already waiting: a host refuses here
+	 * what it cannot charge. */
+	beforeFiling?(): Promise<void>;
 }
 
 /**

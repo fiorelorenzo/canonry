@@ -33,6 +33,7 @@
  * through a wrapper function, since a `Record<Locale, T>` already is the lookup.
  */
 import { LOCALE_NAMES, type Locale } from '@canonry/lang';
+import type { Refusal } from '@canonry/tools';
 
 /** SPEC.md §17 rule two. Every model call in this package that produces speech addressed
  * to the reader appends this to its system prompt. */
@@ -132,6 +133,51 @@ export const AUDIT_DISAGREEMENT_BARE: Record<Locale, (a: string, b: string) => s
 export const NO_CANON_EVIDENCE_NOTE: Record<Locale, string> = {
 	en: 'Drafted from your own instruction, not from existing canon.',
 	it: 'Redatto dalla tua istruzione, non dal canone esistente.'
+};
+
+/** Ask's failure card for a refused propose call, in the GM's words (`Refusal`, `@canonry/tools`).
+ * Each continues "nothing was proposed:". */
+export const REFUSAL_NOTE: Record<Locale, (refusal: Refusal) => string> = {
+	en: (refusal) => {
+		switch (refusal.reason) {
+			case 'name_taken':
+				return `an entry already goes by \u201c${refusal.name}\u201d.`;
+			case 'draft_waiting':
+				return `a new entry named \u201c${refusal.name}\u201d is already waiting for your decision.`;
+			case 'passage':
+				return `the change could not be placed in the text of \u201c${refusal.name}\u201d.`;
+			case 'no_entry':
+				return `this world has no entry \u201c${refusal.name}\u201d.`;
+			case 'hidden_entry':
+				return `\u201c${refusal.name}\u201d has not been revealed to the table yet.`;
+			case 'unchanged':
+				return 'the entry already reads that way.';
+			case 'evidence':
+				return 'the sentence cited to support it is not in the world.';
+			case 'kind':
+				return 'this world has no such kind of entry.';
+		}
+	},
+	it: (refusal) => {
+		switch (refusal.reason) {
+			case 'name_taken':
+				return `c\u2019è già una voce che si chiama «${refusal.name}».`;
+			case 'draft_waiting':
+				return `una nuova voce «${refusal.name}» aspetta già una tua decisione.`;
+			case 'passage':
+				return `non è stato possibile collocare la modifica nel testo di «${refusal.name}».`;
+			case 'no_entry':
+				return `in questo mondo non c\u2019è una voce «${refusal.name}».`;
+			case 'hidden_entry':
+				return `«${refusal.name}» non è ancora stata rivelata al tavolo.`;
+			case 'unchanged':
+				return 'la voce si legge già così.';
+			case 'evidence':
+				return 'la frase citata a sostegno non si trova nel mondo.';
+			case 'kind':
+				return 'in questo mondo non esiste quel tipo di voce.';
+		}
+	}
 };
 
 /** Ask's failure card for a propose call that did not match the tool's input, so it never ran. */

@@ -11,6 +11,7 @@ export {
 	type ToolAnnotations,
 	type ToolDefinition,
 	type ToolErrorCode,
+	type Refusal,
 	type ToolScope
 } from './tool.js';
 export {

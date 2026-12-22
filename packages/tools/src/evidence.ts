@@ -98,7 +98,9 @@ function longEnough(quote: string): boolean {
 }
 
 function refuse(index: number, message: string): ToolError {
-	return new ToolError('invalid_input', `Evidence ${index + 1}: ${message}`);
+	return new ToolError('invalid_input', `Evidence ${index + 1}: ${message}`, {
+		reason: 'evidence'
+	});
 }
 
 /** Resolves every evidence item against the world, or throws on the first that fails. The one

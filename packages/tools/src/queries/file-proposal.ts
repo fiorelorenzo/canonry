@@ -69,6 +69,7 @@ export async function fileProposal(
 			`The call's origin ${JSON.stringify(ctx.origin)} cannot be recorded on a proposal.`
 		);
 	}
+	await request?.beforeFiling?.();
 	const { proposals } = await createProposalPlan(ctx.db, {
 		universeId: ctx.universe.id,
 		trigger: request ? 'ask' : 'tool',

@@ -88,6 +88,7 @@ import {
 	TELL_ME_MORE,
 	canonInstruction,
 	INVALID_PROPOSAL_NOTE,
+	REFUSAL_NOTE,
 	loremasterVoiceInstruction,
 	speechInstruction
 } from './speech.js';
@@ -441,11 +442,14 @@ const ENTRY_NOT_NAMED: Record<Locale, (name: string) => string> = {
 	it: (name) => `il tuo messaggio non nomina ${name}. Di\u2019 quale voce cambiare.`
 };
 
-/** Why a proposal could not be drafted, as the GM is told it. The credits' own error names the
- * account, so it is said in words of ours. */
+/** Why a proposal could not be drafted, as the GM is told it: a refusal in their language (the
+ * tool's own message is the model's), and the credits without the account their error names. */
 export function proposalFailureMessage(err: unknown, locale: Locale): string {
 	if (err instanceof InsufficientCreditsError) return NO_CREDITS_TO_DRAFT[locale](err.required);
 	if (err instanceof EntryNotNamed) return ENTRY_NOT_NAMED[locale](err.entryName);
+	if (err instanceof ToolError && err.code !== 'internal') {
+		return err.refusal ? REFUSAL_NOTE[locale](err.refusal) : INVALID_PROPOSAL_NOTE[locale];
+	}
 	return err instanceof Error ? err.message : String(err);
 }
 
@@ -463,14 +467,23 @@ function sameChange(refused: AskEdit, retry: AskEdit, locale: Locale): boolean {
 	if (refused.type === 'replace' && retry.type === 'replace' && refused.find === retry.find) {
 		return true;
 	}
+	const functionWords = functionTokens(locale);
+	const rewords = (was: string, is: string): boolean =>
+		is.includes(was) ||
+		jaccard(contentTokens(was, functionWords), contentTokens(is, functionWords)) >=
+			REWORDED_OVERLAP;
 	const was = writtenBy(refused);
 	const is = writtenBy(retry);
-	if (was === '') return is === '';
-	const functionWords = functionTokens(locale);
-	return (
-		is.includes(was) ||
-		jaccard(contentTokens(was, functionWords), contentTokens(is, functionWords)) >= REWORDED_OVERLAP
-	);
+	// A deletion writes nothing: only what it takes out tells one from another.
+	if (was === '') {
+		return (
+			is === '' &&
+			refused.type === 'replace' &&
+			retry.type === 'replace' &&
+			rewords(refused.find, retry.find)
+		);
+	}
+	return rewords(was, is);
 }
 
 /** issue #439 (T12): the most recent GM turn in `history`, if any - the one turn whose
@@ -1077,42 +1090,52 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 							operation,
 							premiumModel.resolved.provider
 						);
-						// The answer is charged after the model is done: its price stays in the balance.
-						if (credits > 0) {
-							await previewCharge(input.db, input.userId, credits + (await answerPrice).credits);
-						}
-						const output = await file({ ...toolContext, request: { ...request, credits } });
+						// Set only when something new is written: a repeat lands on the proposal already
+						// waiting, which needs no credits and is not priced again.
+						let writes = false;
+						const beforeFiling = async (): Promise<void> => {
+							// The answer is charged after the model is done: its price stays in the balance.
+							if (credits > 0) {
+								await previewCharge(input.db, input.userId, credits + (await answerPrice).credits);
+							}
+							writes = true;
+						};
+						const output = await file({
+							...toolContext,
+							request: { ...request, credits, beforeFiling }
+						});
 						// The proposal is written: nothing from here on may report it as not created.
 						let row: FiledRow | null = null;
-						try {
-							await spendCredits(input.db, {
-								userId: input.userId,
-								universeId: input.universeId,
-								operation,
-								credits,
-								// A call repeated, in this turn or a later one, lands on the same proposal.
-								idempotencyKey: `ask-proposal:${output.proposalId}`
-							});
-							const [stored] = await input.db
-								.select({ patch: proposal.patch })
-								.from(proposal)
-								.where(eq(proposal.id, output.proposalId));
-							if (!stored) throw new Error(`runAsk: proposal "${output.proposalId}" vanished`);
-							// The draft is the answering model's: the card and the accept rate name it,
-							// and the credits are what it was charged at.
-							row = await recordProposalDiff(input.db, {
-								proposalId: output.proposalId,
-								patch: stored.patch,
-								provider: premiumModel.resolved.provider,
-								modelId: premiumModel.resolved.modelId,
-								credits
-							});
-						} catch (err) {
-							console.error(`ask: proposal ${output.proposalId} is filed, not priced:`, err);
-							row = await getProposal(input.db, input.universeId, output.proposalId).catch(
-								() => null
-							);
+						if (writes) {
+							try {
+								await spendCredits(input.db, {
+									userId: input.userId,
+									universeId: input.universeId,
+									operation,
+									credits,
+									idempotencyKey: `ask-proposal:${output.proposalId}`
+								});
+								const [stored] = await input.db
+									.select({ patch: proposal.patch })
+									.from(proposal)
+									.where(eq(proposal.id, output.proposalId));
+								if (!stored) throw new Error(`runAsk: proposal "${output.proposalId}" vanished`);
+								// The draft is the answering model's: the card and the accept rate name it,
+								// and the credits are what it was charged at.
+								row = await recordProposalDiff(input.db, {
+									proposalId: output.proposalId,
+									patch: stored.patch,
+									provider: premiumModel.resolved.provider,
+									modelId: premiumModel.resolved.modelId,
+									credits
+								});
+							} catch (err) {
+								console.error(`ask: proposal ${output.proposalId} is filed, not priced:`, err);
+							}
 						}
+						row ??= await getProposal(input.db, input.universeId, output.proposalId).catch(
+							() => null
+						);
 						return {
 							output,
 							row: row ?? {

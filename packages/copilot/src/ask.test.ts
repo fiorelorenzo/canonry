@@ -782,7 +782,7 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 		expect(proposalEvents).toHaveLength(0);
 
 		// The failure reached the caller through both channels the surface can use.
-		const refusal = 'Evidence 1: no entry "no-such-entry" in this world.';
+		const refusal = 'the sentence cited to support it is not in the world.';
 		expect(result.failures).toEqual([{ tool: 'entry_propose', message: refusal }]);
 		expect(failureEvents).toEqual([{ tool: 'entry_propose', message: refusal }]);
 
@@ -2173,14 +2173,20 @@ describe('proposals filed from Ask (LOR-1314)', () => {
 		return { owner, universe, cairnmouth };
 	}
 
-	const ask = (userId: string, universeId: string, question: string, model: LanguageModel) =>
+	const ask = (
+		userId: string,
+		universeId: string,
+		question: string,
+		model: LanguageModel,
+		locale: 'en' | 'it' = 'en'
+	) =>
 		runAsk({
 			db,
 			userId,
 			universeId,
 			question,
 			detailLevel: 'normal',
-			locale: 'en',
+			locale,
 			vectorClient,
 			embedder: hashingEmbedder,
 			modelFactory: modelFactoryFor(model),
@@ -2676,6 +2682,80 @@ describe('proposals filed from Ask (LOR-1314)', () => {
 			{ tool: 'entry_edit_propose', message: expect.stringContaining('does not name Cairnmouth') }
 		]);
 		expect(await filed(universe.id)).toHaveLength(0);
+	});
+
+	it('keeps a refused deletion when a different passage is deleted', async () => {
+		const { owner, universe, cairnmouth } = await world();
+		const remove = (find: string) => ({
+			...edit(cairnmouth.slug),
+			changes: [{ type: 'replace', find, replaceWith: '' }]
+		});
+
+		const result = await ask(
+			owner.id,
+			universe.id,
+			'Remove the lighthouse and the stilts from Cairnmouth.',
+			toolStepsModel(
+				[
+					[{ toolName: 'propose_edit', input: remove('Its lighthouse burns all night.') }],
+					[{ toolName: 'propose_edit', input: remove(' built on stilts over the tide flats') }]
+				],
+				'Proposed.'
+			)
+		);
+
+		expect(result.proposals).toHaveLength(1);
+		expect(result.failures).toHaveLength(1);
+	});
+
+	it('tells an Italian GM every refusal in Italian', async () => {
+		const { owner, universe, cairnmouth } = await world();
+		const unchanged = {
+			...edit(cairnmouth.slug),
+			changes: [{ type: 'replace', find: 'fishing town', replaceWith: 'fishing town' }]
+		};
+
+		const result = await ask(
+			owner.id,
+			universe.id,
+			'Cambia Cairnmouth.',
+			toolStepsModel(
+				[
+					[{ toolName: 'propose_edit', input: unchanged }],
+					[{ toolName: 'propose_edit', input: edit('no-such-entry') }],
+					[{ toolName: 'propose_entry', input: refusedCreateCall('Tobin') }]
+				],
+				'Fatto.'
+			),
+			'it'
+		);
+
+		expect(result.failures.map((failure) => failure.message)).toEqual([
+			'la voce si legge già così.',
+			'in questo mondo non c\u2019è una voce «no-such-entry».',
+			'la frase citata a sostegno non si trova nel mondo.'
+		]);
+	});
+
+	it('answers a repeat with the proposal already waiting, even with no credits for another', async () => {
+		const { owner, universe, cairnmouth } = await world();
+		// Two answers and one edit.
+		await db
+			.insert(userBilling)
+			.values({ userId: owner.id, subscriptionCredits: 5, warmBudgetCredits: 0, plan: 'free' });
+		const model = () =>
+			toolStepsModel([[{ toolName: 'propose_edit', input: edit(cairnmouth.slug) }]], 'Proposed.');
+		const question = 'Add a market square to Cairnmouth.';
+
+		const first = await ask(owner.id, universe.id, question, model());
+		const again = await ask(owner.id, universe.id, question, model());
+
+		expect(again.failures).toEqual([]);
+		expect(again.proposals.map((p) => p.proposalId)).toEqual(
+			first.proposals.map((p) => p.proposalId)
+		);
+		expect(await filed(universe.id)).toHaveLength(1);
+		expect(await spent(owner.id)).toEqual(['ask.answer -2', 'ask.answer -2', 'propagate.diff -1']);
 	});
 
 	it('clears a refused change when the model rewords it on retry', async () => {
