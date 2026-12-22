@@ -35,6 +35,8 @@
 
 	// The server refused the poll (signed out, or the job is gone): nothing left to ask.
 	let lost = $state(false);
+	// Polls in a row with no answer: a restart, which the page waits out.
+	let unanswered = $state(0);
 	$effect(() => {
 		if (!running || lost) return;
 		let stopped = false;
@@ -43,6 +45,7 @@
 			if (stopped) return;
 			const next = pollNext(res?.status ?? null);
 			if (next === 'stop') lost = true;
+			unanswered = next === 'retry' ? unanswered + 1 : 0;
 			if (next !== 'read') return;
 			const body = await res!.json();
 			job = { ...job, ...body.job };
@@ -110,8 +113,12 @@
 		{/if}
 
 		<div class="grid gap-3">
-			{#if job.status === 'queued'}
+			{#if running && unanswered >= 3}
+				<p class="text-body text-ink-2" role="status">{t.job.unreachable}</p>
+			{:else if job.status === 'queued'}
 				<p class="text-body text-ink-2" role="status">{t.job.waiting}</p>
+			{:else if running && job.stalled}
+				<p class="text-body text-ink-2" role="status">{t.job.stalled}</p>
 			{:else if running && data.byParser}
 				<p class="text-body text-ink-2" role="status">{t.job.reading}</p>
 			{:else if running}

@@ -1999,6 +1999,8 @@ export interface Messages {
 				string
 			>;
 			lost: string;
+			unreachable: string;
+			stalled: string;
 			reload: string;
 			processed: (done: number, total: number) => string;
 			reading: string;

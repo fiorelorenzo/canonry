@@ -26,7 +26,7 @@ import { ImportJobRunner, type RunImportJobParams } from '@canonry/import';
 import postgres from 'postgres';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startImport } from './import-flow.ts';
-import { startQueuedImports, tendImportQueue, IMPORT_LEASE_MS } from './import-queue.ts';
+import { isStalled, startQueuedImports, tendImportQueue, IMPORT_LEASE_MS } from './import-queue.ts';
 import { cancelImportRun, runningImports, storeUpload } from './onboarding.ts';
 import { testDatabaseUrl } from '../../test-database-url.ts';
 
@@ -317,6 +317,17 @@ describe('an import a restart left running', () => {
 		expect(row).toMatchObject({ status: 'running', restarts: 1 });
 		expect(row.leaseHolder).not.toBe('gone');
 		expect(runs.get(job.id)!.params.afterRestart).toBe(true);
+	});
+
+	it('is called interrupted once a heartbeat is missed, and not while it is renewed', async () => {
+		const job = await queued(await account(), {
+			status: 'running',
+			leaseHolder: 'gone',
+			leaseExpiresAt: new Date(Date.now() + IMPORT_LEASE_MS - 30_000)
+		});
+		expect(isStalled(job)).toBe(false);
+		expect(isStalled({ ...job, leaseExpiresAt: new Date(Date.now() + 30_000) })).toBe(true);
+		expect(isStalled({ ...job, status: 'queued' })).toBe(false);
 	});
 
 	it('is left to its process while the lease lasts', async () => {

@@ -31,6 +31,19 @@ const HOLDER = randomUUID();
 export const IMPORT_LEASE_MS = 3 * 60_000;
 /** A job a restart found running this many times may be what brings the process down. */
 export const MAX_IMPORT_RESTARTS = 3;
+/** Longer than the gap between two of the sweep's ticks, with room for a slow one. */
+const HEARTBEAT_OVERDUE_MS = 80_000;
+
+/** Whether a `running` job looks left behind: not run here, and its lease not renewed for
+ * longer than a live process takes. The page says so while the lease runs out. */
+export function isStalled(job: ImportJobRow): boolean {
+	return (
+		job.status === 'running' &&
+		job.leaseExpiresAt !== null &&
+		job.leaseExpiresAt.getTime() - Date.now() < IMPORT_LEASE_MS - HEARTBEAT_OVERDUE_MS &&
+		!runningImports().jobIds.includes(job.id)
+	);
+}
 
 /** Whether a queued job can still be paid for and read, ending it in words when it cannot. */
 async function mayStart(database: Db, job: ImportJobRow): Promise<boolean> {
