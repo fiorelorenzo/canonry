@@ -38,14 +38,29 @@ describe('gmSentences', () => {
 		).toEqual(['He ruled [[Aldo]].']);
 	});
 
-	it('gives the GM a sentence written again after it was taken out', () => {
+	it('keeps a sentence the proposal\u2019s when a version that had it is brought back', () => {
 		expect(
 			own([
 				{ id: '1', body: 'Kept.', authorKind: 'human' },
 				{ id: '2', body: 'Kept. The AI\u2019s.', authorKind: 'ai_accepted' },
-				{ id: '3', body: 'Kept.', authorKind: 'human' },
-				{ id: '4', body: 'Kept. The AI\u2019s.', authorKind: 'human' }
+				// A save around it, the version that is later restored.
+				{ id: '3', body: 'Kept now. The AI\u2019s.', authorKind: 'human' },
+				{ id: '4', body: 'Kept now.', authorKind: 'human' },
+				{ id: '5', body: 'Kept now. The AI\u2019s.', authorKind: 'human' }
 			])
-		).toEqual(['Kept.', 'The AI\u2019s.']);
+		).toEqual(['Kept now.']);
+	});
+
+	it('gives the GM back their own sentence, even in a version an accept wrote', () => {
+		const rows: AuthoredRevision[] = [
+			{ id: '1', body: 'Kept. Mine.', authorKind: 'human' },
+			{ id: '2', body: 'Kept.', authorKind: 'human' }
+		];
+		for (const authorKind of ['human', 'ai_accepted'] as const) {
+			expect(own([...rows, { id: '3', body: 'Kept. Mine.', authorKind }])).toEqual([
+				'Kept.',
+				'Mine.'
+			]);
+		}
 	});
 });

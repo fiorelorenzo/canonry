@@ -1008,6 +1008,10 @@ export const it: Messages = {
 			seeChangesOf: (n) => `Vedi cosa cambia nella versione ${n}`,
 			restore: 'Ripristina',
 			restoreOf: (n) => `Ripristina la versione ${n}`,
+			restoreFor: (credits) =>
+				`Ripristina \u00b7 fino a ${credits} ${credits === 1 ? 'credito' : 'crediti'}`,
+			opensSecret:
+				'Ripristinandola torna in chiaro un testo che ora tieni segreto. Controllalo prima di rivelare la voce.',
 			restoreNote:
 				'Il ripristino scrive quel testo come nuova versione. Nessuna versione viene rimossa, la voce tiene il suo nome e i giocatori leggono quello che leggevano finch\u00e9 non lo riveli di nuovo.',
 			restored: (version, as) => `La versione ${version} \u00e8 tornata, come versione ${as}.`,

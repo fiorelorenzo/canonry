@@ -991,6 +991,10 @@ export const en: Messages = {
 			seeChangesOf: (n) => `See what changed in version ${n}`,
 			restore: 'Restore',
 			restoreOf: (n) => `Restore version ${n}`,
+			restoreFor: (credits) =>
+				`Restore \u00b7 up to ${credits} ${credits === 1 ? 'credit' : 'credits'}`,
+			opensSecret:
+				'Restoring this puts text you now keep secret back in the open. Check it before you reveal the entry.',
 			restoreNote:
 				'Restoring writes that text as a new version. No version is removed, the entry keeps its name, and players keep what they read until you reveal it again.',
 			restored: (version, as) => `Version ${version} is back, as version ${as}.`,

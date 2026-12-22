@@ -10,12 +10,13 @@ import {
 	historyFor,
 	universeAccessBySlug
 } from '@canonry/db';
-import { normalizeAliases, type EntityAlias } from '@canonry/lang';
+import { normalizeAliases, opensFenced, type EntityAlias } from '@canonry/lang';
 import { proseDiff } from '#lib/components/proposals/proseDiff.ts';
 import { messages } from '#lib/i18n/index.ts';
 import { stripMentionSyntax } from '#lib/markdown.ts';
 import { db } from '#lib/server/db.ts';
 import { writeEntryText } from '#lib/server/entry-save.ts';
+import { savePriceCeiling } from '#lib/server/entry-review.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 async function loadHistory(locals: App.Locals, params: { universe: string; slug: string }) {
@@ -42,7 +43,7 @@ const words = (version: { body: string; aliases: EntityAlias[] }): string =>
 const names = (aliases: EntityAlias[]): string => aliases.map((alias) => alias.text).join(', ');
 
 export const load: PageServerLoad = async ({ params, url, locals }) => {
-	const { world, entry, history } = await loadHistory(locals, params);
+	const { conn, world, entry, history } = await loadHistory(locals, params);
 	const count = history.length;
 	const numbered = history.map((row, index) => ({ ...row, n: count - index }));
 
@@ -55,6 +56,18 @@ export const load: PageServerLoad = async ({ params, url, locals }) => {
 	const at = (n: number) => numbered[count - n]!;
 
 	const current = words(entry);
+	// Each version's words are written out once, and matched from the oldest up: at each, the two
+	// nearest older versions that read the same are enough to skip the one just before.
+	const said = history.map(words);
+	const sameAs = new Array<number | null>(count).fill(null);
+	const older = new Map<string, number[]>();
+	for (let index = count - 1; index >= 0; index--) {
+		const nearest = older.get(said[index]!) ?? [];
+		const found = nearest.find((at) => at > index + 1);
+		if (found !== undefined) sameAs[index] = count - found;
+		older.set(said[index]!, [index, ...nearest.slice(0, 1)]);
+	}
+
 	return {
 		universe: { slug: world.slug, name: world.name },
 		entry: { name: entry.name, slug: entry.slug },
@@ -68,10 +81,14 @@ export const load: PageServerLoad = async ({ params, url, locals }) => {
 			proposalId: row.proposalId,
 			// An older version it reads the same as, the one just before aside: it was brought
 			// back, or an edit returned to it.
-			sameAs: numbered.slice(index + 2).find((older) => words(older) === words(row))?.n ?? null,
+			sameAs: sameAs[index]!,
 			/** Reads as the entry does now, so there is nothing to restore. */
-			isCurrent: words(row) === current
+			isCurrent: said[index] === current,
+			/** Bringing it back would put a sentence the GM now keeps secret in the open. */
+			opensSecret: opensFenced(entry.body, row.body)
 		})),
+		// RD9: a restore is read like a save. Nothing with generation off.
+		savePrice: world.aiEnabled ? await savePriceCeiling(conn) : 0,
 		// Whether the entry's newest version is what the page was drawn from.
 		latest: history[0]?.id ?? null,
 		compare:
@@ -100,6 +117,7 @@ export const actions: Actions = {
 		if (index < 0) return fail(400, { changed: true });
 		if (history[0]!.id !== data.get('latest')) return fail(409, { changed: true });
 		const source = history[index]!;
+		if (words(source) === words(entry)) return fail(400, { changed: true });
 		try {
 			await writeEntryText(conn, {
 				universeId: world.id,

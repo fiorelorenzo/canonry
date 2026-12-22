@@ -149,4 +149,30 @@ describe('the history of an entry (LOR-1605)', () => {
 		expect(await restore(randomUUID(), page.latest!)).toMatchObject({ status: 400 });
 		expect(await stored()).toEqual(before);
 	});
+
+	it('refuses to restore the version the entry already reads as', async () => {
+		const page = await open();
+		const current = page.versions.find((v) => v.isCurrent)!;
+		const before = await stored();
+
+		expect(await restore(current.id, page.latest!)).toMatchObject({ status: 400 });
+		expect(await stored()).toEqual(before);
+	});
+
+	it('says which versions would put a secret back in the open, and what a restore can spend', async () => {
+		const page = await open();
+		expect(page.versions.map((v) => v.opensSecret)).not.toContain(true);
+		expect(page.savePrice).toBeGreaterThan(0);
+
+		await db
+			.update(entity)
+			.set({ body: `:::secret\n${FIRST}\n:::` })
+			.where(eq(entity.id, entry.id));
+		const fenced = await open();
+		expect(fenced.versions.find((v) => v.n === 1)!.opensSecret).toBe(true);
+		expect(fenced.versions.find((v) => v.n === 3)!.opensSecret).toBe(false);
+
+		await db.update(universe).set({ aiEnabled: false }).where(eq(universe.id, universeId));
+		expect((await open()).savePrice).toBe(0);
+	});
 });

@@ -1144,6 +1144,10 @@ export interface Messages {
 			seeChangesOf: (n: number) => string;
 			restore: string;
 			restoreOf: (n: number) => string;
+			/** RD9: the button with what a restore can spend. */
+			restoreFor: (credits: number) => string;
+			/** By a version that would unfence a sentence the entry keeps secret. */
+			opensSecret: string;
 			restoreNote: string;
 			restored: (version: number, as: number) => string;
 			/** The entry changed after the page was drawn, so nothing was restored. */

@@ -86,6 +86,7 @@ export {
 export {
 	locateVisibleSentence,
 	newlyFenced,
+	opensFenced,
 	redactWithdrawn,
 	spanWithdrawn
 } from './withdrawal.js';

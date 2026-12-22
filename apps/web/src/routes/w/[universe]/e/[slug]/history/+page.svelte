@@ -116,6 +116,9 @@
 							{#if version.sameAs !== null}
 								<p class="text-meta text-muted">{t.sameAs(version.sameAs)}</p>
 							{/if}
+							{#if version.opensSecret}
+								<p class="text-meta font-medium text-ink">{t.opensSecret}</p>
+							{/if}
 							{#if version.proposalId}
 								<InlineLink
 									href={resolve(`w/${data.universe.slug}/review/${version.proposalId}`)}
@@ -155,9 +158,11 @@
 											class="min-h-11"
 											busy={restoring === version.id}
 											disabled={restoring !== null}
-											aria-label={t.restoreOf(version.n)}
+											aria-label={data.savePrice
+												? `${t.restoreFor(data.savePrice)}, ${t.version(version.n)}`
+												: t.restoreOf(version.n)}
 										>
-											{t.restore}
+											{data.savePrice ? t.restoreFor(data.savePrice) : t.restore}
 										</Button>
 									</form>
 								{/if}
