@@ -43,11 +43,13 @@
 	const t = $derived(messages(locale).universe.ask);
 	const busy = $derived(turns.some((turn) => turn.asking));
 	const face = $derived(messages(locale).loremaster);
-	/** What a screen reader hears of a question: that it is being read, and that its answer is
-	 * there. A kept turn says nothing, and a failure announces itself. */
+	/** What a screen reader hears of a question: that it is being read, that its answer is
+	 * there, or why it is not. One region that stays, since a region that arrives with its
+	 * words in it is often not read. A kept turn says nothing. */
 	const announcement = $derived.by(() => {
 		const last = turns.at(-1);
-		if (!last || last.record || last.failure) return '';
+		if (!last || last.record) return '';
+		if (last.failure) return last.failure.message;
 		return last.asking ? face.reading : t.answerReady;
 	});
 </script>

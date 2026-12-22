@@ -6,7 +6,7 @@ import { page } from '$app/state';
 import { keepAnswer, streamAsk, type AskContext } from '#lib/ask/stream.ts';
 import { buildHistory, newTurn, type Turn } from '#lib/ask/turns.ts';
 import { refreshLoremaster } from '#lib/components/loremaster/signals.svelte.ts';
-import { isForgotten, quickAskState } from './quick-ask-state.svelte.ts';
+import { currentAccount, isForgotten, quickAskState } from './quick-ask-state.svelte.ts';
 
 export interface Asker {
 	universeSlug: string;
@@ -38,6 +38,8 @@ export async function ask(question: string, asker: Asker): Promise<void> {
 	// kept, even if the GM leaves the conversation before it ends: it was asked and paid for.
 	const turn = quickAskState.turns.at(-1)!;
 	const conversationId = quickAskState.conversationId;
+	// Whoever is signed in when the answer ends may not be who asked: it is theirs or nobody's.
+	const account = currentAccount();
 	try {
 		await streamAsk(
 			{
@@ -72,7 +74,9 @@ export async function ask(question: string, asker: Asker): Promise<void> {
 	// A turn that drafted a proposal changed what waits, and no page load says so.
 	if (turn.proposals.length > 0) void refreshLoremaster(asker.universeSlug);
 	// Fire and forget (#437): a slow or failed write holds nothing up.
-	if (!isForgotten(conversationId)) void keep(turn, conversationId, asker);
+	if (!isForgotten(conversationId) && currentAccount() === account) {
+		void keep(turn, conversationId, asker);
+	}
 }
 
 /** Asks a turn that failed again, in its place. */

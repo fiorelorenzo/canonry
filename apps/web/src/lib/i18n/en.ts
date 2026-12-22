@@ -2344,6 +2344,8 @@ export const en: Messages = {
 		},
 
 		ask: {
+			failedWithDraftBody:
+				'The answer failed. What it had drafted is below, waiting for your decision.',
 			answerReady: 'The answer is ready.',
 			noCredits: {
 				title: 'The credits for this period are used up',

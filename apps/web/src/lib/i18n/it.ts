@@ -2399,6 +2399,8 @@ export const it: Messages = {
 		},
 
 		ask: {
+			failedWithDraftBody:
+				'La risposta non è riuscita. Quello che aveva preparato è qui sotto, in attesa della tua decisione.',
 			answerReady: 'La risposta è pronta.',
 			noCredits: {
 				title: 'I crediti di questo periodo sono finiti',

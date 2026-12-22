@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ask } from './conversation.ts';
-import { forgetConversation, quickAskState, startConversation } from './quick-ask-state.svelte.ts';
+import {
+	forgetConversation,
+	quickAskState,
+	scopeConversation,
+	startConversation
+} from './quick-ask-state.svelte.ts';
 
 vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/w/valdoria') } }));
 vi.mock('#lib/components/loremaster/signals.svelte.ts', () => ({
@@ -58,5 +63,17 @@ describe('an answer still on its way when the conversation is left', () => {
 		finish();
 		await answering;
 		expect(kept).toEqual([]);
+	});
+
+	it('is not kept once the account it was asked by has gone', async () => {
+		const { kept, finish } = server();
+		scopeConversation('gm', 'valdoria');
+		const answering = ask('Who was Aldric?', asker);
+		scopeConversation(null, null);
+		scopeConversation('other', 'valdoria');
+		finish();
+		await answering;
+		expect(kept).toEqual([]);
+		scopeConversation(null, null);
 	});
 });

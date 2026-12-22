@@ -82,7 +82,7 @@
 
 	{#if turn.failure?.reason === 'credits'}
 		<div class="grid gap-3 rounded-lg bg-panel-2 p-4">
-			<LoremasterFace face="sorry" sentence={turn.failure.message} size={32} announce />
+			<LoremasterFace face="sorry" sentence={turn.failure.message} size={32} />
 			<p class="text-body text-ink-2">{t.noCredits.body(resumes)}</p>
 			<div class="flex flex-wrap gap-2">
 				<Button href={resolve('settings/billing')} size="sm">{t.noCredits.plans}</Button>
@@ -98,9 +98,13 @@
 		</div>
 	{:else if turn.failure}
 		<div class="grid gap-3 rounded-lg bg-panel-2 p-4">
-			<LoremasterFace face="sorry" sentence={turn.failure.message} size={32} announce />
+			<LoremasterFace face="sorry" sentence={turn.failure.message} size={32} />
 			<p class="text-body text-ink-2">
-				{turn.answer.length > 0 ? t.interruptedBody : t.failedBody}
+				{turn.proposals.length > 0
+					? t.failedWithDraftBody
+					: turn.answer.length > 0
+						? t.interruptedBody
+						: t.failedBody}
 			</p>
 			<!-- Not where it already proposed something: asking again would drop the cards and
 			     draft, and charge, a second time. -->
