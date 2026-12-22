@@ -3,8 +3,17 @@
  * `toAiSdkTools`, so every call crosses the adapter's schema parsing. `search_canon` has its own
  * file because it needs Qdrant and a `model_config` row.
  */
-import { and, closeDb, eq, type Db } from '@canonry/db';
-import { claim, entity, entityKind, relationType, revelation } from '@canonry/db/schema';
+import {
+	and,
+	closeDb,
+	eq,
+	revealAgain,
+	revealClaimLive,
+	revealedDrift,
+	revealEntityLive,
+	type Db
+} from '@canonry/db';
+import { claim, entity, entityKind, relationType } from '@canonry/db/schema';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { toAiSdkTools } from './adapters/ai-sdk.js';
 import type { Caller, ToolContext } from './context.js';
@@ -225,12 +234,7 @@ describe('what a non-GM cannot learn from how they ask', () => {
 				kindId: tavern!.id
 			})
 			.returning({ id: entity.id });
-		await db.insert(revelation).values({
-			universeId: other.universeId,
-			kind: 'entity',
-			entityId: open!.id,
-			confirmedAt: new Date()
-		});
+		await revealEntityLive(db, { universeId: other.universeId, entityId: open!.id });
 		// "tavern" is now a kind the viewer can see, on one entry; the undiscovered Gilded Rat is
 		// a tavern too and must not turn up under it.
 		const result = await call(contextFor(other, 'viewer'), 'list_entries', { kind: 'tavern' });
@@ -270,12 +274,7 @@ describe('what a non-GM cannot learn from how they ask', () => {
 				authorKind: 'human'
 			})
 			.returning({ id: claim.id });
-		await db.insert(revelation).values({
-			universeId: other.universeId,
-			kind: 'claim',
-			claimId: hidden!.id,
-			confirmedAt: new Date()
-		});
+		await revealClaimLive(db, { universeId: other.universeId, claimId: hidden!.id });
 		const probe = { entry: other.e.aldric, predicate: 'nope' };
 		const viewerErr = await refusal(call(contextFor(other, 'viewer'), 'entity_claims', probe));
 		expect(viewerErr.code).toBe('invalid_input');
@@ -453,20 +452,28 @@ describe('entity_claims', () => {
 		expect(JSON.stringify(result)).not.toContain('heir');
 	});
 
-	it('withholds from a viewer a claim whose sentence the entry no longer says', async () => {
-		const where = eq(entity.id, world.e.aldric);
-		const [before] = await db.select({ body: entity.body }).from(entity).where(where);
+	it('goes on showing a viewer what was revealed until the entry is revealed again', async () => {
+		// Its own world, since it edits the entry.
+		const other = await seedWorld(db);
 		const read = async () =>
-			(await call(viewer(), 'entity_claims', { entry: world.e.aldric })).claims.map(
-				(c: { id: string }) => c.id
-			);
-		expect(await read()).toContain(world.c.member);
-		await db.update(entity).set({ body: 'Rewritten since it was read.' }).where(where);
-		try {
-			expect(await read()).not.toContain(world.c.member);
-		} finally {
-			await db.update(entity).set({ body: before!.body }).where(where);
-		}
+			(
+				await call(contextFor(other, 'viewer'), 'entity_claims', { entry: other.e.aldric })
+			).claims.map((c: { id: string }) => c.id);
+		await db
+			.update(entity)
+			.set({ body: 'Rewritten since it was read.' })
+			.where(eq(entity.id, other.e.aldric));
+		expect(await read()).toContain(other.c.member);
+		expect(
+			await call(contextFor(other, 'viewer'), 'get_entry', { entry: other.e.aldric })
+		).not.toHaveProperty('entry.body', 'Rewritten since it was read.');
+		const [shown] = await revealedDrift(db, other.universeId, other.e.aldric);
+		await revealAgain(db, {
+			universeId: other.universeId,
+			entityId: other.e.aldric,
+			fingerprint: shown!.fingerprint
+		});
+		expect(await read()).not.toContain(other.c.member);
 	});
 
 	it('pages a viewer through what survives the fence check, not through what was withheld', async () => {
@@ -647,17 +654,19 @@ describe('time for a non-GM', () => {
 	it("leaves out a claim that has ended at the table's current session, and never tells an interval", async () => {
 		// Its own world: its second session is revealed, so the table is at session 2.
 		const other = await seedWorld(db);
-		await db.insert(revelation).values({
-			universeId: other.universeId,
-			kind: 'entity',
-			entityId: other.e.session4,
-			confirmedAt: new Date()
-		});
+		await revealEntityLive(db, { universeId: other.universeId, entityId: other.e.session4 });
 		await db.update(claim).set({ validTo: 1 }).where(eq(claim.id, other.c.located));
 		await db
 			.update(claim)
 			.set({ validFrom: 1, validLabel: 'the third winter' })
 			.where(eq(claim.id, other.c.member));
+		// The players read the interval as it was revealed, so the Watch is revealed again.
+		const [shown] = await revealedDrift(db, other.universeId, other.e.watch);
+		await revealAgain(db, {
+			universeId: other.universeId,
+			entityId: other.e.watch,
+			fingerprint: shown!.fingerprint
+		});
 
 		const forViewer = await call(contextFor(other, 'viewer'), 'entity_claims', {
 			entry: other.e.watch

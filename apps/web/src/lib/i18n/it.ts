@@ -625,13 +625,35 @@ export const it: Messages = {
 			gmNoteBlock: 'Nota del GM \u00b7 mai mostrata ai giocatori'
 		},
 
+		older: {
+			title: 'I giocatori leggono ancora una versione precedente di questa voce.',
+			see: 'Guarda cosa cambia',
+			removed: 'Non leggeranno più',
+			added: 'Leggeranno',
+			whole: 'Tutto il testo che leggeranno',
+			reveal: 'Rivela questa versione',
+			changed: 'La voce è cambiata mentre la guardavi. Ricontrolla le differenze.',
+			name: (from, to) => `Nome: ${from} \u2192 ${to}`,
+			kind: (from, to) => `Tipo: ${from} \u2192 ${to}`,
+			aliases: (from, to) => `Altri nomi: ${from || 'nessuno'} \u2192 ${to || 'nessuno'}`,
+			pictures: (added, removed) => `Immagini: ${added} aggiunte, ${removed} tolte.`,
+			cover: 'Cambia l’immagine di copertina.',
+			sessions: (from, to) =>
+				from === null
+					? `fino alla sessione ${to}`
+					: to === null
+						? `dalla sessione ${from}`
+						: `dalla sessione ${from} alla ${to}`
+		},
+
 		prose: {
 			gmView: 'Vista GM',
 			playersView: 'Vista giocatori',
 			viewAriaLabel: 'Vista GM o giocatori',
 			gmViewDescription: 'Vista GM: segreti e note del master visibili.',
 			playerPreviewActive: 'Anteprima giocatori: quello che vede il tavolo.',
-			playersViewNothing: 'Il tavolo non vede nulla di questa voce: nel loro wiki non ha una pagina.',
+			playersViewNothing:
+				'Il tavolo non vede nulla di questa voce: nel loro wiki non ha una pagina.',
 			changeBarLabel: 'Una proposta \u00e8 in attesa su questo passaggio. Aprila per la revisione.'
 		},
 
@@ -2735,6 +2757,8 @@ export const it: Messages = {
 			headTitle: (universeName) => `Giocatori · ${universeName}`,
 			heading: 'Giocatori',
 			description: 'Cosa ha scoperto il gruppo, e cosa è ancora dietro lo schermo.',
+			olderHeading: 'Versioni vecchie nel wiki dei giocatori',
+			viewerCannotReveal: 'Solo il GM può rivelare.',
 			wikiLinkLabel: 'Il wiki dei giocatori',
 			openWikiLink: 'Apri il wiki dei giocatori',
 			// Issue #791: nome accessibile della pillola dell'indirizzo, dato che l'etichetta

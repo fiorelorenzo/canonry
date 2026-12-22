@@ -17,23 +17,18 @@
  */
 import MarkdownIt from 'markdown-it';
 import type { Env, Token } from 'markdown-it';
-import { stripMentionSyntax, stripSecretsForPlayers, type EntityAlias } from '@canonry/lang';
+import {
+	resolveMentionName,
+	stripMentionSyntax,
+	stripSecretsForPlayers,
+	type MentionTarget
+} from '@canonry/lang';
 
 /** Re-exported from `@canonry/lang` (#545): `packages/copilot`'s Ask needed the same
  * strip for its AI-off answer, which cannot import from `apps/web`, so the definition
  * moved there and this file keeps its own many existing `stripMentionSyntax` imports
  * working unchanged. See that module's own doc for the full reasoning. */
-export { stripMentionSyntax };
-
-/** The slice of an entity a mention needs to resolve and link to it. Deliberately not the
- * full entity row: this travels into `env` on every render call. */
-export interface MentionTarget {
-	name: string;
-	slug: string;
-	/** Every other name the entry goes by, each with the language it is in (LOR-1232). A
-	 * mention resolves by any of them, whichever language the text that names it is in. */
-	aliases: EntityAlias[];
-}
+export { resolveMentionName, stripMentionSyntax, type MentionTarget };
 
 /** Which route tree a render call is for. `'gm'` is `/w/**`, session and universe
  * membership required; `'public'` is `/p/**`, open to anyone with the link. A mention's
@@ -49,34 +44,6 @@ interface MentionEnv extends Env {
 	/** The language of the entry the text is in, when the caller knows it: only a tie-breaker
 	 * between two entries that both go by a name (`resolveMentionName`). */
 	language?: string | null;
-}
-
-/** Case-insensitive match against an entity's canonical name or any of its aliases, in
- * whichever language the alias is. Exported so the editor's mention menu (#105) and the
- * save-time normaliser resolve exactly the same way the renderer does; three independent
- * implementations of "does this name mean this entity" is how they'd quietly disagree.
- *
- * LOR-1232 (B51): a canonical name beats an alias of another entry. When two entries both
- * go by the text as an alias, the one whose alias is in `language` (the language of the
- * entry the mention is written in) wins, and otherwise the first listed does, as before. */
-export function resolveMentionName(
-	name: string,
-	targets: MentionTarget[],
-	language?: string | null
-): MentionTarget | undefined {
-	const key = name.trim().toLowerCase();
-	if (!key) return undefined;
-	const byName = targets.find((target) => target.name.toLowerCase() === key);
-	if (byName) return byName;
-	let fallback: MentionTarget | undefined;
-	for (const target of targets) {
-		for (const alias of target.aliases) {
-			if (alias.text.toLowerCase() !== key) continue;
-			if (language && alias.language === language) return target;
-			fallback ??= target;
-		}
-	}
-	return fallback;
 }
 
 // One markdown-it instance for the process. Rules are registered once at module load;

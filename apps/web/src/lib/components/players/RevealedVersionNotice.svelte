@@ -1,0 +1,162 @@
+<!--
+	LOR-1583: an edit to an entry its players know waits for the GM to reveal it again. This says
+	so, shows the difference between what they read and what they would, and only inside that
+	disclosure offers the one action that publishes it. The action carries the fingerprint of the
+	version drawn here, so nothing edited after the GM looked can go out.
+-->
+<script lang="ts">
+	import { enhance } from '$app/forms';
+	import { refreshAll } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import { sentenceKey, sentenceSpans, stripMentionSyntax } from '@canonry/lang';
+	import type { PlayersReading, RevealedDrift } from '@canonry/db';
+	import { relationWord } from '#lib/components/relations/types.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { getKindCatalogue } from '#lib/kinds-context.ts';
+
+	let {
+		drift,
+		universeSlug,
+		locale,
+		canReveal,
+		named = false
+	}: {
+		drift: RevealedDrift;
+		universeSlug: string;
+		locale: Locale;
+		canReveal: boolean;
+		/** Says which entry, for a list of several. */
+		named?: boolean;
+	} = $props();
+
+	let t = $derived(messages(locale));
+	let o = $derived(t.entry.older);
+	const kinds = getKindCatalogue();
+
+	/** The items of `of` that `without` does not hold, counting repeats. */
+	function missing(of: string[], without: string[]): string[] {
+		const left = [...without];
+		return of.filter((item) => {
+			const at = left.indexOf(item);
+			if (at >= 0) left.splice(at, 1);
+			return at < 0;
+		});
+	}
+
+	function lines(reading: PlayersReading): string[] {
+		return [
+			...sentenceSpans(reading.text).map((span) => stripMentionSyntax(sentenceKey(span.text))),
+			...reading.facts.map((fact) => stripMentionSyntax(fact)),
+			...reading.relations.map((relation) => {
+				const said = `${relationWord(t.relationTypeLabel, relation)} ${relation.otherName}`;
+				return relation.validFrom === null && relation.validTo === null
+					? said
+					: `${said} (${o.sessions(relation.validFrom, relation.validTo)})`;
+			})
+		];
+	}
+
+	let removed = $derived(missing(lines(drift.before), lines(drift.after)));
+	let added = $derived(missing(lines(drift.after), lines(drift.before)));
+	let others = $derived.by(() => {
+		const { before, after } = drift;
+		const changes: string[] = [];
+		if (before.name !== after.name) changes.push(o.name(before.name, after.name));
+		if (before.kindKey !== after.kindKey) {
+			const words = t.proposals.diffCard.entityTypeLabel;
+			changes.push(
+				o.kind(kinds().label(before.kindKey, words), kinds().label(after.kindKey, words))
+			);
+		}
+		if (before.aliases.join() !== after.aliases.join()) {
+			changes.push(o.aliases(before.aliases.join(', '), after.aliases.join(', ')));
+		}
+		const gained = missing(after.imageIds, before.imageIds).length;
+		const lost = missing(before.imageIds, after.imageIds).length;
+		if (gained > 0 || lost > 0) changes.push(o.pictures(gained, lost));
+		if (before.coverAssetId !== after.coverAssetId) changes.push(o.cover);
+		return changes;
+	});
+
+	let failed = $state(false);
+	let pending = $state(false);
+</script>
+
+<section class="rounded-lg border border-line-2 bg-panel-2 p-3 text-body text-ink-2">
+	<p class="font-medium text-ink">
+		{#if named}
+			<a class="underline" href={resolve(`w/${universeSlug}/e/${drift.slug}`)}>{drift.name}</a>:
+		{/if}
+		{o.title}
+	</p>
+	<details class="mt-1">
+		<summary
+			class="cursor-pointer text-meta text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+		>
+			{o.see}
+		</summary>
+		<div class="mt-2 flex flex-col gap-3">
+			{#if others.length > 0}
+				<ul>
+					{#each others as change (change)}
+						<li>{change}</li>
+					{/each}
+				</ul>
+			{/if}
+			{#if removed.length > 0}
+				<div>
+					<p class="text-meta font-semibold text-muted">{o.removed}</p>
+					<ul class="list-disc pl-5">
+						{#each removed as line, index (index)}
+							<li><del>{line}</del></li>
+						{/each}
+					</ul>
+				</div>
+			{/if}
+			{#if added.length > 0}
+				<div>
+					<p class="text-meta font-semibold text-muted">{o.added}</p>
+					<ul class="list-disc pl-5">
+						{#each added as line, index (index)}
+							<li><ins class="no-underline">{line}</ins></li>
+						{/each}
+					</ul>
+				</div>
+			{/if}
+			{#if drift.before.text !== drift.after.text}
+				<details>
+					<summary
+						class="cursor-pointer text-meta focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+					>
+						{o.whole}
+					</summary>
+					<p class="mt-2 max-w-measure font-serif whitespace-pre-wrap">
+						{stripMentionSyntax(drift.after.text.replace(/^#{1,6}[ \t]+/gm, ''))}
+					</p>
+				</details>
+			{/if}
+			{#if canReveal}
+				<form
+					method="POST"
+					action="{resolve(`w/${universeSlug}/players`)}?/revealAgain"
+					use:enhance={() => {
+						pending = true;
+						return async ({ result }) => {
+							failed = result.type !== 'success';
+							await refreshAll();
+							pending = false;
+						};
+					}}
+				>
+					<input type="hidden" name="entityId" value={drift.entityId} />
+					<input type="hidden" name="fingerprint" value={drift.fingerprint} />
+					<Button type="submit" disabled={pending}>{o.reveal}</Button>
+				</form>
+			{/if}
+		</div>
+	</details>
+	{#if failed}
+		<p class="mt-2 text-meta text-danger" role="alert">{o.changed}</p>
+	{/if}
+</section>

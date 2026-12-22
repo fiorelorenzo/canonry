@@ -1,6 +1,17 @@
-import { and, entityRevealedExists, eq, or, publiclyVisible, sql, type SQL } from '@canonry/db';
-import { entity, entityKind } from '@canonry/db/schema';
-import { stripSecretsForPlayers, type EntityAlias } from '@canonry/lang';
+import {
+	and,
+	entityRevealedExists,
+	eq,
+	getTableColumns,
+	not,
+	or,
+	publiclyVisible,
+	sql,
+	type SQL,
+	type SQLWrapper
+} from '@canonry/db';
+import { entity, entityKind, revealedEntry } from '@canonry/db/schema';
+import { detectLanguage, stripSecretsForPlayers, type EntityAlias } from '@canonry/lang';
 import { audienceOf, type ToolContext } from '../context.js';
 import type { EntryRef } from '../schemas.js';
 
@@ -17,8 +28,9 @@ export interface ReadableEntry {
 	/** Each alias with its language (LOR-1232), or none for a non-GM looking at an entry the players
 	 * have not discovered. */
 	aliases: EntityAlias[];
-	/** The body this caller may read: a non-GM's has its secret and GM-note blocks removed, so
-	 * character offsets into it are not offsets into the stored body. */
+	/** The body this caller may read. A non-GM's is the one the players were last revealed
+	 * (LOR-1583), with its secret and GM-note blocks removed, so character offsets into it are not
+	 * offsets into the stored body. Name, aliases and kind are the revealed ones too. */
 	body: string;
 	language: string | null;
 	visibility: 'gm_only' | 'revealable';
@@ -42,8 +54,9 @@ export function mayRead(ctx: ToolContext, entry: Pick<ReadableEntry, 'revealed'>
 /**
  * One entry of the caller's universe by slug or id, or undefined. Never reaches into another
  * universe, and for a non-GM never reaches a `gm_only` entry (undefined, exactly as for one that
- * does not exist). A non-GM gets an undiscovered entry back with its `body` and `aliases` already
- * emptied, so a tool that forgets to check `mayRead` still cannot leak them.
+ * does not exist). A non-GM gets a discovered entry as it was last revealed to the players, never
+ * as it reads now, and an undiscovered one with its `body` and `aliases` already emptied, so a
+ * tool that forgets to check `mayRead` still cannot leak them.
  */
 export async function findEntry(
 	ctx: ToolContext,
@@ -66,35 +79,60 @@ export async function findEntry(
 			language: entity.language,
 			visibility: entity.visibility,
 			updatedAt: entity.updatedAt,
-			revealed: entityRevealedExists(entity.id)
+			revealed: entityRevealedExists(entity.id),
+			copy: getTableColumns(revealedEntry)
 		})
 		.from(entity)
 		.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
+		.leftJoin(
+			revealedEntry,
+			and(eq(revealedEntry.entityId, entity.id), not(revealedEntry.secretsPending))
+		)
 		.where(and(...conditions))
 		.limit(1);
 	if (!row) return undefined;
 
-	const visible = audience === 'gm' || row.revealed;
-	return {
+	const found = {
 		id: row.id,
 		slug: row.slug,
-		name: row.name,
-		kind: visible ? row.kind : row.rootKind,
-		aliases: visible ? row.aliases : [],
-		// `@canonry/lang`'s parser is the one definition of what a fence hides (guardrail 6).
-		body: !visible ? '' : audience === 'gm' ? row.body : stripSecretsForPlayers(row.body),
-		language: visible ? row.language : null,
 		visibility: row.visibility,
-		updatedAt: row.updatedAt,
 		revealed: row.revealed
+	};
+	if (audience === 'gm') {
+		const { name, kind, aliases, body, language, updatedAt } = row;
+		return { ...found, name, kind, aliases, body, language, updatedAt };
+	}
+	const copy = row.revealed ? row.copy : null;
+	if (!copy) {
+		return {
+			...found,
+			name: row.name,
+			kind: row.rootKind,
+			aliases: [],
+			body: '',
+			language: null,
+			updatedAt: row.updatedAt
+		};
+	}
+	// `@canonry/lang`'s parser is the one definition of what a fence hides (guardrail 6).
+	const body = stripSecretsForPlayers(copy.body);
+	return {
+		...found,
+		name: copy.name,
+		kind: copy.kindKey,
+		aliases: copy.aliases,
+		body,
+		language: detectLanguage(body),
+		updatedAt: copy.revealedAt
 	};
 }
 
 /**
  * The entry of the caller's universe that already goes by `name`: its name, case-insensitively, or
  * one of its aliases. For a non-GM only what they could name anyway: a `gm_only` entry is never a
- * match (a clash with one would say it exists), and an undiscovered entry matches by its name only,
- * never by a hidden alias, as `nameContains` does (decision B36).
+ * match (a clash with one would say it exists), a discovered one matches by the names it was
+ * revealed with, and an undiscovered entry by its name only, never by a hidden alias, as
+ * `nameContains` does (decision B36).
  */
 export async function findEntryNamed(
 	ctx: ToolContext,
@@ -103,13 +141,21 @@ export async function findEntryNamed(
 	const lowered = name.trim().toLowerCase();
 	if (lowered === '') return undefined;
 	const byName = sql`lower(${entity.name}) = ${lowered}`;
-	const byAlias = sql`exists (select 1 from jsonb_array_elements(${entity.aliases}) as a where lower(a ->> 'text') = ${lowered})`;
+	const aliasMatch = (aliases: SQLWrapper) =>
+		sql`exists (select 1 from jsonb_array_elements(${aliases}) as a where lower(a ->> 'text') = ${lowered})`;
 	const match =
 		audienceOf(ctx.caller) === 'gm'
-			? or(byName, byAlias)
+			? or(byName, aliasMatch(entity.aliases))
 			: and(
 					publiclyVisible(entity.visibility),
-					or(byName, and(entityRevealedExists(entity.id), byAlias))
+					or(
+						and(not(entityRevealedExists(entity.id)), byName),
+						sql`exists (
+							select 1 from ${revealedEntry}
+							where ${revealedEntry.entityId} = ${entity.id}
+								and (lower(${revealedEntry.name}) = ${lowered} or ${aliasMatch(revealedEntry.aliases)})
+						)`
+					)
 				);
 	const [row] = await ctx.db
 		.select({ id: entity.id })

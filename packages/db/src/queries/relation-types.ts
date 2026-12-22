@@ -32,6 +32,7 @@ import { readingCorrection } from '../schema/reading-correction.js';
 import { entity } from '../schema/entity.js';
 import { relationType, relationTypeLabel } from '../schema/relation.js';
 import { lockDerivation, refreshDerivedClaims } from './derived-claims.js';
+import { noteClaimSuccessor } from './revealed.js';
 
 export type RelationTypeRow = typeof relationType.$inferSelect;
 
@@ -482,6 +483,7 @@ export async function mergeRelationTypes(
 				.where(and(eq(claim.predicateId, fromType.id), eq(claim.universeId, universeId))),
 			tx
 				.select({
+					id: claim.id,
 					from: claim.subjectEntityId,
 					to: claim.objectEntityId,
 					source: claim.sourceKind,
@@ -521,8 +523,12 @@ export async function mergeRelationTypes(
 			validTo: number | null;
 		}) =>
 			`${r.from}:${r.to}:${r.source}:${r.source === 'reading' ? `${r.revisionId}:${r.spanStart}` : ''}:${r.validFrom ?? ''}:${r.validTo ?? ''}`;
-		const survivingKeys = new Set(survivingRows.map(keyOf));
+		const survivingKeys = new Map(survivingRows.map((r) => [keyOf(r), r.id]));
 		const duplicateIds = losingRows.filter((r) => survivingKeys.has(keyOf(r))).map((r) => r.id);
+		// LOR-1583: players told the dropped one read the surviving one at the next reveal.
+		for (const row of losingRows.filter((r) => survivingKeys.has(keyOf(r)))) {
+			await noteClaimSuccessor(tx, row.id, survivingKeys.get(keyOf(row))!);
+		}
 		const movableIds = losingRows.filter((r) => !survivingKeys.has(keyOf(r))).map((r) => r.id);
 
 		// What moves, active or not, has to satisfy the surviving type like any claim

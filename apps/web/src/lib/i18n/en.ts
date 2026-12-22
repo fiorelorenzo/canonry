@@ -621,6 +621,27 @@ export const en: Messages = {
 			gmNoteBlock: 'GM note \u00b7 never shown to players'
 		},
 
+		older: {
+			title: 'Players still read an older version of this entry.',
+			see: 'See what changes',
+			removed: 'They will no longer read',
+			added: 'They will now read',
+			whole: 'The whole text they will read',
+			reveal: 'Reveal this version',
+			changed: 'The entry changed while you were looking. Check the difference again.',
+			name: (from, to) => `Name: ${from} \u2192 ${to}`,
+			kind: (from, to) => `Kind: ${from} \u2192 ${to}`,
+			aliases: (from, to) => `Aliases: ${from || 'none'} \u2192 ${to || 'none'}`,
+			pictures: (added, removed) => `Pictures: ${added} added, ${removed} removed.`,
+			cover: 'The cover picture changes.',
+			sessions: (from, to) =>
+				from === null
+					? `until session ${to}`
+					: to === null
+						? `from session ${from}`
+						: `sessions ${from} to ${to}`
+		},
+
 		prose: {
 			gmView: 'GM view',
 			playersView: 'Players view',
@@ -2654,6 +2675,8 @@ export const en: Messages = {
 			headTitle: (universeName) => `Players · ${universeName}`,
 			heading: 'Players',
 			description: 'What the party has learned, and what is still behind the screen.',
+			olderHeading: 'Older versions on the players’ wiki',
+			viewerCannotReveal: 'Only the GM can reveal.',
 			wikiLinkLabel: "The players' wiki",
 			openWikiLink: "Open the players' wiki",
 			// Issue #791: the address pill's own accessible name, since the visible label is

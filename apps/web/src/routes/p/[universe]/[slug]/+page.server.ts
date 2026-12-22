@@ -23,4 +23,3 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 	if (!result) error(404, `No entry named "${params.slug}"`);
 	return result;
 };
-};

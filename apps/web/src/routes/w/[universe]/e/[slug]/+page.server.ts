@@ -4,6 +4,7 @@ import {
 	gmMentionTargets,
 	historyFor,
 	latestEntityRevelation,
+	revealedDrift,
 	mediaAssetsForEntity,
 	priceOf,
 	factsForEntity,
@@ -111,7 +112,8 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		openFlags,
 		revealedIn,
 		sessions,
-		playersView
+		playersView,
+		olderVersions
 	] = await Promise.all([
 		relationsFor(conn, current.id, locals.locale),
 		historyFor(conn, current.id),
@@ -143,7 +145,9 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		// relations panel's form.
 		sessionsForUniverse(conn, world.id),
 		// LOR-1581: the "Players view" is `/p`'s own page, loaded by `/p`'s own loader.
-		loadPublicEntryPage(conn, world.id, world.slug, current.slug, locals.locale)
+		loadPublicEntryPage(conn, world.id, world.slug, current.slug, locals.locale),
+		// LOR-1583: set when the players still read the version of an earlier reveal.
+		revealedDrift(conn, world.id, current.id)
 	]);
 
 	// V6 = A, #499: which of the entry's own sentences a pending proposal would replace or
@@ -260,6 +264,8 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		},
 		mentionTargets: universeEntities,
 		playersView: playersView ?? null,
+		olderVersion: olderVersions[0] ?? null,
+		canReveal: access.role !== 'viewer',
 		proposals: {
 			markedSentences,
 			// #345: what the region renders, and what stays a link because it has no text yet.

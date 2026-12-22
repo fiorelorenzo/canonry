@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
 	entriesNamed,
 	nameKey,
@@ -20,6 +20,7 @@ import { revision } from '../schema/revision.js';
 import { lockDerivation, refreshDerivedClaims } from './derived-claims.js';
 import { slugifyEntityName } from './entities.js';
 import { correctedTriples } from './reading-corrections.js';
+import { noteClaimSuccessor } from './revealed.js';
 
 // LOR-1299, design "Readings, and why they need no accept": the one writer of `reading` claims.
 // A reading writes no prose and adds nothing the GM did not say, so it needs no accept, and what
@@ -622,6 +623,25 @@ export async function applyReading(db: Db, input: ApplyReadingInput): Promise<Ap
 		}
 		retracted.push(...lost.filter((row) => !awaiting(row)));
 
+		// LOR-1583: a player who was told one of the retracted claims gets its replacement when the
+		// GM reveals again. The replacement is the claim this run writes for the same subject and
+		// predicate, when that leaves no doubt; the GM sees it before it reaches anybody.
+		const successions: { claimId: string; successorId: string }[] = [];
+		for (const row of retracted) {
+			const alike = inserts.filter(
+				(next) =>
+					next.id === undefined &&
+					next.predicateId === row.predicateId &&
+					next.subjectEntityId === row.subjectEntityId &&
+					(next.objectEntityId == null) === (row.objectEntityId === null)
+			);
+			const same = alike.find((next) => tripleKey(next as Triple) === tripleKey(row));
+			const next = same ?? (alike.length === 1 ? alike[0] : undefined);
+			if (!next) continue;
+			next.id = randomUUID();
+			successions.push({ claimId: row.id, successorId: next.id });
+		}
+
 		// Retract, then move, then add: each step frees what the next one takes in the unique index.
 		for (const batch of batches(retracted)) {
 			await tx
@@ -654,6 +674,10 @@ export async function applyReading(db: Db, input: ApplyReadingInput): Promise<Ap
 					objectEntityId: claim.objectEntityId
 				}))
 			);
+		}
+
+		for (const { claimId, successorId } of successions) {
+			await noteClaimSuccessor(tx, claimId, successorId);
 		}
 
 		if (result || read) {

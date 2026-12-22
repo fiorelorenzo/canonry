@@ -4,11 +4,12 @@ import {
 	entityKindIsUnder,
 	entityRevealedExists,
 	eq,
+	not,
 	publiclyVisible,
 	sql,
 	type SQL
 } from '@canonry/db';
-import { entity, entityKind } from '@canonry/db/schema';
+import { entity, entityKind, revealedEntry } from '@canonry/db/schema';
 import { z } from 'zod';
 import { audienceOf } from '../context.js';
 import { requireKnownKind } from '../queries/vocabulary.js';
@@ -65,6 +66,11 @@ export const listEntries = defineTool({
 		const audience = audienceOf(ctx.caller);
 		const gm = audience === 'gm';
 		const revealed = entityRevealedExists(entity.id);
+		// A non-GM knows a discovered entry by what it was last revealed as (LOR-1583).
+		const name = gm
+			? sql<string>`${entity.name}`
+			: sql<string>`coalesce(${revealedEntry.name}, ${entity.name})`;
+		const aliases = gm ? entity.aliases : revealedEntry.aliases;
 		const conditions: SQL[] = [eq(entity.universeId, ctx.universe.id)];
 		if (!gm) {
 			// `listPublicEntities`' rules: never a GM-only entry, and a session is when things were
@@ -81,18 +87,23 @@ export const listEntries = defineTool({
 			conditions.push(
 				gm
 					? entityKindIsUnder(entity.kindId, input.kind)
-					: sql`(case when ${revealed} then ${entityKindIsUnder(entity.kindId, input.kind)} else entity_kind_root_key(${entity.kindId}) = ${input.kind} end)`
+					: sql`(case when ${revealed} then exists (
+							select 1 from ${entityKind} as k
+							where k.key = ${revealedEntry.kindKey}
+								and (k.universe_id is null or k.universe_id = ${ctx.universe.id})
+								and ${entityKindIsUnder(sql`k.id`, input.kind)}
+						) else entity_kind_root_key(${entity.kindId}) = ${input.kind} end)`
 			);
 		}
 		if (input.nameContains) {
 			const pattern = likePattern(input.nameContains);
 			// Aliases are revealed with the entry too: a non-GM matches an undiscovered entry by
 			// its name alone.
-			const aliasMatch = sql`exists (select 1 from jsonb_array_elements(${entity.aliases}) a where a ->> 'text' ilike ${pattern})`;
+			const aliasMatch = sql`exists (select 1 from jsonb_array_elements(${aliases}) a where a ->> 'text' ilike ${pattern})`;
 			conditions.push(
 				gm
-					? sql`(${entity.name} ilike ${pattern} or ${aliasMatch})`
-					: sql`(${entity.name} ilike ${pattern} or (${revealed} and ${aliasMatch}))`
+					? sql`(${name} ilike ${pattern} or ${aliasMatch})`
+					: sql`(${name} ilike ${pattern} or (${revealed} and ${aliasMatch}))`
 			);
 		}
 
@@ -100,15 +111,21 @@ export const listEntries = defineTool({
 			.select({
 				id: entity.id,
 				slug: entity.slug,
-				name: entity.name,
-				kind: entityKind.key,
+				name,
+				kind: gm
+					? sql<string>`${entityKind.key}`
+					: sql<string>`coalesce(${revealedEntry.kindKey}, ${entityKind.key})`,
 				rootKind: sql<string>`entity_kind_root_key(${entity.kindId})`,
 				revealed
 			})
 			.from(entity)
 			.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
+			.leftJoin(
+				revealedEntry,
+				and(eq(revealedEntry.entityId, entity.id), not(revealedEntry.secretsPending))
+			)
 			.where(and(...conditions))
-			.orderBy(sql`lower(${entity.name})`, asc(entity.id))
+			.orderBy(sql`lower(${name})`, asc(entity.id))
 			.limit(input.limit + 1)
 			.offset(input.offset);
 

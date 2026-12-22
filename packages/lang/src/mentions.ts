@@ -1,3 +1,5 @@
+import type { EntityAlias } from './aliases.js';
+
 /**
  * `[[Name]]` mention syntax (#105): the display-time counterpart to this package's fence
  * definition (`secret-blocks.ts`). Strips a `[[Name]]` mention down to its bare name for a
@@ -17,4 +19,49 @@
  */
 export function stripMentionSyntax(text: string): string {
 	return text.replace(/\[\[([^\]\n]+)\]\]/g, '$1');
+}
+
+/** Every name a text mentions with `[[Name]]`, trimmed, each once. */
+export function mentionNames(text: string): string[] {
+	return [
+		...new Set([...text.matchAll(/\[\[([^\]\n]+)\]\]/g)].map((match) => match[1]!.trim()))
+	].filter((name) => name.length > 0);
+}
+
+/** The slice of an entity a mention needs to resolve and link to it. Deliberately not the
+ * full entity row: this travels into `env` on every render call. */
+export interface MentionTarget {
+	name: string;
+	slug: string;
+	/** Every other name the entry goes by, each with the language it is in (LOR-1232). A
+	 * mention resolves by any of them, whichever language the text that names it is in. */
+	aliases: EntityAlias[];
+}
+
+/** Case-insensitive match against an entity's canonical name or any of its aliases, in
+ * whichever language the alias is. Exported so the renderer, the editor's mention menu (#105), a reveal (LOR-1583) and the
+ * save-time normaliser resolve exactly the same way; independent
+ * implementations of "does this name mean this entity" is how they'd quietly disagree.
+ *
+ * LOR-1232 (B51): a canonical name beats an alias of another entry. When two entries both
+ * go by the text as an alias, the one whose alias is in `language` (the language of the
+ * entry the mention is written in) wins, and otherwise the first listed does, as before. */
+export function resolveMentionName<T extends MentionTarget>(
+	name: string,
+	targets: T[],
+	language?: string | null
+): T | undefined {
+	const key = name.trim().toLowerCase();
+	if (!key) return undefined;
+	const byName = targets.find((target) => target.name.toLowerCase() === key);
+	if (byName) return byName;
+	let fallback: T | undefined;
+	for (const target of targets) {
+		for (const alias of target.aliases) {
+			if (alias.text.toLowerCase() !== key) continue;
+			if (language && alias.language === language) return target;
+			fallback ??= target;
+		}
+	}
+	return fallback;
 }

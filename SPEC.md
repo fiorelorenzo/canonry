@@ -348,7 +348,8 @@ accept rate — the metric that decides whether this product works (§14). It is
 query, not a later addition.
 
 `revelation` is what drives the players' wiki (§10): the filter is a join, not a
-per-entry flag someone has to remember to flip.
+per-entry flag someone has to remember to flip. `revealed_entry` and `revealed_claim`
+hold what was revealed: the copy of an entry and of a claim that players read.
 
 ### 4.5 Warm artifacts
 
@@ -859,9 +860,19 @@ private — which is the standard to match rather than reinvent (`01`). The new 
 is tying reveals to what actually happened in session instead of per-entry manual
 curation.
 
-_Planned, with claims:_ claims follow the same filter: a reading, a derived claim or a flag never shows to
+Claims follow the same filter: a reading, a derived claim or a flag never shows to
 players by itself, only what a revelation reaches does, and the GM's secrets stay
 the GM's however the graph was built.
+
+**Players read the version they were last revealed, never the live one** (guardrail 6).
+A reveal copies what it shows: an entry's name, kind, aliases, text, links and
+pictures, a fact's or a relation's words, interval and sentence. An edit, whoever
+wrote it, reaches players only when the GM reveals the entry again, after seeing what
+changes; until then the entry and the players' page say that players read an older
+version. What is taken back does not wait: a sentence moved into a secret or GM-note
+block, an entry made GM-only, a picture hidden, and anything deleted leave the wiki at
+once. Nothing else reaches players without a reveal. No query behind `/p` reads an
+entry's live text.
 
 Players writing into the wiki is explicitly **not** in v1. The data model does not
 have to change to add it later.

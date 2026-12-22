@@ -843,6 +843,23 @@ export interface Messages {
 		 * are not otherwise announced as a group). `gmViewDescription`/`playerPreviewActive` are
 		 * the one-line sentence under the control - present, and the same single line, in both
 		 * states, saying which view is showing, so nothing reflows when it changes. */
+		/** LOR-1583: an entry whose players still read the version of an earlier reveal. */
+		older: {
+			title: string;
+			see: string;
+			removed: string;
+			added: string;
+			whole: string;
+			reveal: string;
+			changed: string;
+			name: (from: string, to: string) => string;
+			kind: (from: string, to: string) => string;
+			aliases: (from: string, to: string) => string;
+			pictures: (added: number, removed: number) => string;
+			cover: string;
+			/** The sessions a relation holds in; a null end is open. */
+			sessions: (from: number | null, to: number | null) => string;
+		};
 		prose: {
 			gmView: string;
 			playersView: string;
@@ -2979,6 +2996,9 @@ export interface Messages {
 			headTitle: (universeName: string) => string;
 			heading: string;
 			description: string;
+			/** LOR-1583: heading of the entries whose players read an older version. */
+			olderHeading: string;
+			viewerCannotReveal: string;
 			wikiLinkLabel: string;
 			openWikiLink: string;
 			/** Issue #791: the address pill's accessible name, since the pill's visible

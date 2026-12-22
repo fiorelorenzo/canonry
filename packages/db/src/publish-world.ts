@@ -33,6 +33,7 @@ import { and, eq, inArray, isNotNull } from 'drizzle-orm';
 import { closeDb, createDb, type Db } from './client.js';
 import { entityKindIsUnder } from './queries/entity-kinds.js';
 import { isPubliclyVisible, revealClaimLive, revealEntityLive } from './queries/players.js';
+import { ClaimSentenceHiddenError } from './queries/revealed.js';
 import { user } from './schema/auth.js';
 import { entity } from './schema/entity.js';
 import { revelation } from './schema/players.js';
@@ -310,6 +311,7 @@ export async function publishWorld(
 				)
 		);
 
+	let hidden = 0;
 	if (!options.dryRun) {
 		const note = options.note ?? '';
 		for (const { slug, session } of toReveal) {
@@ -326,12 +328,18 @@ export async function publishWorld(
 		for (const row of relationsToReveal) {
 			const sessionEntityId = bySlug.get(row.session)?.id;
 			if (!sessionEntityId) throw new PublicationPlanError('plan resolution lost');
-			await revealClaimLive(db, {
-				universeId: world.id,
-				claimId: row.id,
-				sessionEntityId,
-				note
-			});
+			try {
+				await revealClaimLive(db, {
+					universeId: world.id,
+					claimId: row.id,
+					sessionEntityId,
+					note
+				});
+			} catch (error) {
+				// Its sentence is in a fence, or the entry no longer says it: players stay without it.
+				if (!(error instanceof ClaimSentenceHiddenError)) throw error;
+				hidden += 1;
+			}
 		}
 	}
 
@@ -339,7 +347,7 @@ export async function publishWorld(
 		universeId: world.id,
 		published: toReveal.map(({ slug }) => slug),
 		alreadyPublic,
-		relations: relationsToReveal.length,
+		relations: relationsToReveal.length - hidden,
 		gaps: rows
 			.filter((row) => isPubliclyVisible(row.visibility) && !sessionBySlug.has(row.slug))
 			.map((row) => row.slug)

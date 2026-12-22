@@ -1,0 +1,423 @@
+/**
+ * LOR-1583, SPEC.md §10: the players read the version of an entry they were last revealed. Every
+ * case here changes the world after a reveal and reads the players' wiki again.
+ */
+import { and, eq, isNull } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+	acceptProposal,
+	applyReading,
+	closeDb,
+	confirmSessionLog,
+	publicEntityBySlug,
+	publicMediaAssetById,
+	publicSessionDiary,
+	queueEntityForSessionLog,
+	readingTarget,
+	revealAgain,
+	revealClaimLive,
+	revealedDrift,
+	revealEntityLive,
+	saveEntityBody,
+	setMediaAssetGmOnly,
+	undoAcceptedProposal,
+	ClaimSentenceHiddenError,
+	type Db,
+	type PublicDiarySession,
+	type PublicFullEntity
+} from '../src/index.js';
+import { claim } from '../src/schema/claim.js';
+import { entity } from '../src/schema/entity.js';
+import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
+import { mediaAsset } from '../src/schema/media.js';
+import { proposal } from '../src/schema/proposal.js';
+import { relationType } from '../src/schema/relation.js';
+import { insertHomebrewUniverse, insertUser, testDb, unique } from './helpers.js';
+
+const FIRST =
+	'Aldric was dismissed from the watch. He drinks at [[The Gilded Rat]] near [[The Cellar]].';
+const SECOND =
+	'Aldric was promoted in the watch. He drinks at [[The Black Swan]] near [[The Cellar]].';
+
+describe('what players keep reading after a reveal (LOR-1583)', () => {
+	let db: Db;
+	let authorId: string;
+
+	beforeAll(async () => {
+		db = testDb();
+		authorId = (await insertUser(db)).id;
+	});
+
+	afterAll(async () => {
+		await closeDb(db);
+	});
+
+	async function make(
+		universeId: string,
+		kind: keyof typeof SHIPPED_ENTITY_KIND_ID,
+		name: string,
+		body = ''
+	) {
+		const [row] = await db
+			.insert(entity)
+			.values({ universeId, kindId: SHIPPED_ENTITY_KIND_ID[kind], name, slug: unique('e'), body })
+			.returning();
+		return row!;
+	}
+
+	async function predicate(key: string) {
+		const [row] = await db
+			.select()
+			.from(relationType)
+			.where(and(eq(relationType.key, key), isNull(relationType.universeId)));
+		return row!;
+	}
+
+	async function save(row: typeof entity.$inferSelect, body: string) {
+		const [current] = await db.select().from(entity).where(eq(entity.id, row.id));
+		await saveEntityBody(db, {
+			universeId: row.universeId,
+			entityId: row.id,
+			entityName: current!.name,
+			entityAliases: current!.aliases,
+			authorUserId: authorId,
+			body,
+			current: current!
+		});
+	}
+
+	/** Reads `body`'s sentences as a model would: what it says of status and of where he drinks. */
+	async function read(
+		aldric: typeof entity.$inferSelect,
+		status: string,
+		place: typeof entity.$inferSelect
+	) {
+		const target = (await readingTarget(db, aldric.id))!;
+		const [first, second] = target.own;
+		const outcome = await applyReading(db, {
+			target,
+			locale: 'en',
+			result: {
+				sentenceStarts: target.own.map((span) => span.start),
+				claims: [
+					{
+						sentenceStart: first!.start,
+						subjectEntityId: aldric.id,
+						predicateId: (await predicate('status')).id,
+						objectEntityId: null,
+						objectLiteral: { value: status }
+					},
+					{
+						sentenceStart: second!.start,
+						subjectEntityId: aldric.id,
+						predicateId: (await predicate('located_in')).id,
+						objectEntityId: place.id,
+						objectLiteral: null
+					}
+				],
+				drafts: [],
+				unresolved: [],
+				model: null
+			}
+		});
+		expect(outcome.status).toBe('applied');
+	}
+
+	type Row = typeof entity.$inferSelect;
+	interface World {
+		u: { id: string };
+		session: Row;
+		aldric: Row;
+		rat: Row;
+		cellar: Row;
+		swan: Row;
+		claims: (typeof claim.$inferSelect)[];
+	}
+
+	/** Aldric, his text read into a fact and a relation, everything revealed in session 1 but the
+	 * cellar and the swan. */
+	async function world(): Promise<World> {
+		const u = await insertHomebrewUniverse(db);
+		const session = await make(u.id, 'session', 'Session 1', 'They met the captain.');
+		const aldric = await make(u.id, 'character', 'Aldric');
+		const rat = await make(u.id, 'place', 'The Gilded Rat', 'An inn.');
+		const cellar = await make(u.id, 'place', 'The Cellar', 'Below.');
+		const swan = await make(u.id, 'place', 'The Black Swan', 'A tavern.');
+		await save(aldric, FIRST);
+		await read(aldric, 'dismissed', rat);
+		const claims = await db
+			.select()
+			.from(claim)
+			.where(and(eq(claim.universeId, u.id), eq(claim.status, 'active')));
+		const reveal = { universeId: u.id, sessionEntityId: session.id };
+		await revealEntityLive(db, { ...reveal, entityId: aldric.id });
+		await revealEntityLive(db, { ...reveal, entityId: rat.id });
+		for (const row of claims) await revealClaimLive(db, { ...reveal, claimId: row.id });
+		return { u, session, aldric, rat, cellar, swan, claims };
+	}
+
+	async function page(w: World, row: { slug: string }): Promise<PublicFullEntity> {
+		const found = await publicEntityBySlug(db, w.u.id, row.slug);
+		if (found?.status !== 'full') throw new Error(`${row.slug} is not a full page`);
+		return found;
+	}
+
+	/** Everything the players can read of the world. */
+	async function playersRead(
+		w: World
+	): Promise<{ aldric: PublicFullEntity; diary: PublicDiarySession[] }> {
+		return {
+			aldric: await page(w, w.aldric),
+			diary: await publicSessionDiary(db, w.u.id)
+		};
+	}
+
+	const drift = async (w: World, row: { id: string } = w.aldric) =>
+		(await revealedDrift(db, w.u.id, row.id))[0];
+
+	async function revealNew(w: World, row: { id: string } = w.aldric) {
+		const shown = await drift(w, row);
+		return revealAgain(db, {
+			universeId: w.u.id,
+			entityId: row.id,
+			fingerprint: shown!.fingerprint
+		});
+	}
+
+	it('holds an edited text, relation and fact until the entry is revealed again', async () => {
+		const w = await world();
+		const before = await playersRead(w);
+		expect(before.aldric.facts.map((f) => f.statement)).toEqual(['dismissed']);
+		expect(before.aldric.relations.map((r) => r.other.name)).toEqual(['The Gilded Rat']);
+		expect(await drift(w)).toBeUndefined();
+
+		await save(w.aldric, SECOND);
+		await read(w.aldric, 'promoted', w.swan);
+
+		expect(await playersRead(w)).toEqual(before);
+		const shown = (await drift(w))!;
+		expect(shown.before.text).toBe(FIRST);
+		expect(shown.after.text).toBe(SECOND);
+		expect([shown.before.facts, shown.after.facts]).toEqual([['dismissed'], ['promoted']]);
+		expect(shown.after.relations.map((r) => r.otherName)).toEqual(['The Black Swan']);
+
+		expect(await revealNew(w)).toBe('revealed');
+
+		const after = await playersRead(w);
+		expect(after.aldric.body).toBe(SECOND);
+		expect(after.aldric.facts.map((f) => f.statement)).toEqual(['promoted']);
+		expect(after.aldric.relations.map((r) => r.other.name)).toEqual(['The Black Swan']);
+		// What was learned in session 1 is still learned there, in its new words.
+		expect(after.diary[0]!.revelations.map((r) => r.kind).sort()).toEqual([
+			'entity',
+			'entity',
+			'fact',
+			'relation'
+		]);
+		expect(await drift(w)).toBeUndefined();
+	});
+
+	it('publishes only the version the GM was shown', async () => {
+		const w = await world();
+		await save(w.aldric, SECOND);
+		const shown = (await drift(w))!;
+		await save(w.aldric, `${SECOND} He sold the gate key.`);
+		expect(
+			await revealAgain(db, {
+				universeId: w.u.id,
+				entityId: w.aldric.id,
+				fingerprint: shown.fingerprint
+			})
+		).toBe('changed');
+		expect((await page(w, w.aldric)).body).toBe(FIRST);
+	});
+
+	it('does not take a second tap at the table, or a session log, for a reveal of an edit', async () => {
+		const w = await world();
+		const later = await make(w.u.id, 'session', 'Session 2');
+		await save(w.aldric, SECOND);
+		const reveal = { universeId: w.u.id, sessionEntityId: later.id, entityId: w.aldric.id };
+		await queueEntityForSessionLog(db, reveal);
+		await confirmSessionLog(db, { sessionEntityId: later.id });
+		await revealEntityLive(db, reveal);
+		expect((await page(w, w.aldric)).body).toBe(FIRST);
+	});
+
+	it('shows a renamed entry, and a renamed entry it links to, by the names it was revealed with', async () => {
+		const w = await world();
+		const before = await playersRead(w);
+		for (const [row, name] of [
+			[w.aldric, 'Aldric the Traitor'],
+			[w.rat, 'The Drowned Rat'],
+			[w.cellar, 'The Smuggling Cellar']
+		] as const) {
+			await db.update(entity).set({ name }).where(eq(entity.id, row.id));
+		}
+		expect(await playersRead(w)).toEqual(before);
+		// Links go on pointing where they did, under the words the text uses.
+		expect(before.aldric.mentionTargets).toEqual([
+			{ name: 'The Gilded Rat', slug: w.rat.slug, aliases: [] },
+			{ name: 'The Cellar', slug: w.cellar.slug, aliases: [] }
+		]);
+		// An entry nobody has discovered is named as the players have seen it named.
+		expect(await publicEntityBySlug(db, w.u.id, w.cellar.slug)).toEqual({
+			status: 'gap',
+			name: 'The Cellar',
+			type: 'place'
+		});
+		expect((await drift(w))!.after.name).toBe('Aldric the Traitor');
+		expect((await drift(w, w.rat))!.after.name).toBe('The Drowned Rat');
+	});
+
+	it.each(['secret', 'gmnote'])(
+		'withdraws a sentence moved into a %s block at once, and only that one',
+		async (fence) => {
+			const w = await world();
+			const moved = `He drinks at [[The Gilded Rat]] near [[The Cellar]].\n\n:::${fence}\nThe watch dismissed Aldric.\n:::`;
+			await save(w.aldric, moved);
+
+			const now = await playersRead(w);
+			expect(now.aldric.body).toBe('He drinks at [[The Gilded Rat]] near [[The Cellar]].');
+			expect(now.aldric.facts).toEqual([]);
+			expect(JSON.stringify(now)).not.toContain('dismissed');
+			// Taking the fence away again is an edit like any other: it waits for a reveal.
+			await save(w.aldric, FIRST);
+			expect((await page(w, w.aldric)).body).not.toContain('dismissed');
+		}
+	);
+
+	it('hides the whole copy rather than leave fenced text when a write skips the withdrawal', async () => {
+		const w = await world();
+		await db
+			.update(entity)
+			.set({ body: `:::secret\n${FIRST}\n:::` })
+			.where(eq(entity.id, w.aldric.id));
+		const found = await publicEntityBySlug(db, w.u.id, w.aldric.slug);
+		expect(found?.status).toBe('gap');
+		expect(JSON.stringify([found, await publicSessionDiary(db, w.u.id)])).not.toContain(
+			'dismissed'
+		);
+	});
+
+	it('refuses to reveal a claim whose sentence players cannot read', async () => {
+		const w = await world();
+		const [fact] = w.claims.filter((row) => row.objectLiteral !== null);
+		const u = await world();
+		await save(u.aldric, `:::secret\n${FIRST}\n:::`);
+		const [hidden] = await db
+			.select()
+			.from(claim)
+			.where(and(eq(claim.universeId, u.u.id), eq(claim.id, fact!.id)));
+		expect(hidden).toBeUndefined();
+		const [own] = u.claims.filter((row) => row.objectLiteral !== null);
+		// Withdrawn with the sentence; revealing it again is refused and says so.
+		await expect(
+			revealClaimLive(db, { universeId: u.u.id, claimId: own!.id })
+		).rejects.toBeInstanceOf(ClaimSentenceHiddenError);
+	});
+
+	it('drops a deleted entry from every page, and a GM-only one at once', async () => {
+		for (const withdraw of [
+			(id: string) => db.delete(entity).where(eq(entity.id, id)),
+			(id: string) => db.update(entity).set({ visibility: 'gm_only' }).where(eq(entity.id, id))
+		]) {
+			const w = await world();
+			await withdraw(w.rat.id);
+			const now = await playersRead(w);
+			expect(await publicEntityBySlug(db, w.u.id, w.rat.slug)).toBeUndefined();
+			expect(now.aldric.relations).toEqual([]);
+			expect(now.aldric.mentionTargets.map((t) => t.slug)).toEqual([w.cellar.slug]);
+			expect(now.diary[0]!.revelations.map((r) => r.kind).sort()).toEqual(['entity', 'fact']);
+		}
+	});
+
+	it('holds a new picture until the next reveal, and drops a hidden one at once', async () => {
+		const u = await insertHomebrewUniverse(db);
+		const aldric = await make(u.id, 'character', 'Aldric', 'A captain.');
+		const attach = async () => {
+			const [row] = await db
+				.insert(mediaAsset)
+				.values({
+					universeId: u.id,
+					entityId: aldric.id,
+					kind: 'image',
+					path: `/media/${unique('p')}.png`,
+					mimeType: 'image/png',
+					generated: true
+				})
+				.returning();
+			return row!;
+		};
+		const shown = await attach();
+		await revealEntityLive(db, { universeId: u.id, entityId: aldric.id });
+		const added = await attach();
+		const images = async () => {
+			const found = await publicEntityBySlug(db, u.id, aldric.slug);
+			return found?.status === 'full' ? found.images.map((image) => image.id) : [];
+		};
+		expect(await images()).toEqual([shown.id]);
+		expect(await publicMediaAssetById(db, u.id, added.id)).toBeUndefined();
+		const [older] = await revealedDrift(db, u.id, aldric.id);
+		expect(older!.after.imageIds).toEqual([shown.id, added.id]);
+		await setMediaAssetGmOnly(db, shown.id, true);
+		expect(await images()).toEqual([]);
+		expect(await publicMediaAssetById(db, u.id, shown.id)).toBeUndefined();
+	});
+
+	it('keeps a session recap and name as the diary first showed them', async () => {
+		const w = await world();
+		const diary = async () => {
+			const [first] = await publicSessionDiary(db, w.u.id);
+			return [first!.name, first!.body];
+		};
+		expect(await diary()).toEqual(['Session 1', 'They met the captain.']);
+		await db.update(entity).set({ name: 'The Betrayal' }).where(eq(entity.id, w.session.id));
+		await save(w.session, 'They caught the captain lying.');
+		await revealEntityLive(db, {
+			universeId: w.u.id,
+			sessionEntityId: w.session.id,
+			entityId: w.cellar.id
+		});
+		expect(await diary()).toEqual(['Session 1', 'They met the captain.']);
+		// Being in the diary does not make the session's own page something they have discovered.
+		expect((await publicEntityBySlug(db, w.u.id, w.session.slug))?.status).toBe('gap');
+		expect(await revealNew(w, w.session)).toBe('revealed');
+		expect(await diary()).toEqual(['The Betrayal', 'They caught the captain lying.']);
+	});
+
+	it('keeps the revealed version through an accept and through its undo', async () => {
+		const w = await world();
+		const accept = async (after: string) => {
+			const [row] = await db
+				.insert(proposal)
+				.values({
+					universeId: w.u.id,
+					trigger: 'ask',
+					kind: 'update',
+					targetEntityId: w.aldric.id,
+					patch: { summary: 's', after },
+					rationale: 'r',
+					evidence: {},
+					outcome: 'pending'
+				})
+				.returning();
+			await acceptProposal(db, { proposalId: row!.id });
+			return row!.id;
+		};
+		const id = await accept(SECOND);
+		expect((await page(w, w.aldric)).body).toBe(FIRST);
+		expect(await revealNew(w)).toBe('revealed');
+		await undoAcceptedProposal(db, { proposalId: id });
+		// The players were told the accepted text, and undoing it is one more edit.
+		expect((await page(w, w.aldric)).body).toBe(SECOND);
+		expect((await drift(w))!.after.text).toBe(FIRST);
+
+		// An accepted text that fences a sentence withdraws it like the GM's own save.
+		await accept(
+			`He drinks at [[The Black Swan]] near [[The Cellar]].\n:::secret\nAldric was promoted in the watch.\n:::`
+		);
+		expect((await page(w, w.aldric)).body).toBe(
+			'He drinks at [[The Black Swan]] near [[The Cellar]].'
+		);
+	});
+});

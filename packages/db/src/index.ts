@@ -317,12 +317,20 @@ export {
 	type PinnedNeighbor
 } from './queries/warm.js';
 export {
+	ClaimSentenceHiddenError,
+	revealAgain,
+	revealedDrift,
+	type PlayersReading,
+	type PlayersRelation,
+	type RevealAgainOutcome,
+	type RevealedDrift
+} from './queries/revealed.js';
+export {
 	revealEntityLive,
 	revealClaimLive,
 	queueEntityForSessionLog,
 	queueClaimForSessionLog,
 	confirmSessionLog,
-	publicMentionTargets,
 	gmMentionTargets,
 	type GmMentionTargetRow,
 	isPubliclyVisible,
@@ -572,10 +580,12 @@ export {
 	count,
 	desc,
 	eq,
+	getTableColumns,
 	inArray,
 	isNotNull,
 	isNull,
 	ne,
+	not,
 	or,
 	sql,
 	type SQL,
