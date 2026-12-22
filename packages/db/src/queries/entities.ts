@@ -27,6 +27,7 @@ import {
 import type { Db } from '../client.js';
 import { entity } from '../schema/entity.js';
 import { entityKind, SHIPPED_ENTITY_KIND_KEYS } from '../schema/entity-kind.js';
+import { waitingProposalIds } from './decision-queue.js';
 import { entityKindIsUnder, resolveEntityKindId } from './entity-kinds.js';
 import { claim } from '../schema/claim.js';
 import { revelation } from '../schema/players.js';
@@ -369,19 +370,20 @@ const ORDER_BY: Record<EntityBrowserSort, { asc: string; desc: string }> = {
  */
 function browserSets(universeId: string): SQL {
 	const stated = sql`c.universe_id = ${universeId} and c.status = 'active' and c.source_kind <> 'derived'`;
-	const pending = sql`p.universe_id = ${universeId} and p.outcome = 'pending' and p.trigger <> 'rules'`;
 	return sql`with
 		revealed as (
 			select distinct rv.entity_id as id from ${revelation} rv
 			where rv.universe_id = ${universeId} and rv.kind = 'entity' and rv.confirmed_at is not null
 		),
+		undecided as (
+			select p.id, p.target_entity_id, p.related_entity_id from ${proposal} p
+			where p.id in (${waitingProposalIds(universeId)})
+		),
 		waiting as (
 			select id, count(*) as n from (
-				select p.target_entity_id as id, p.id as proposal_id from ${proposal} p
-				where ${pending} and p.target_entity_id is not null
+				select target_entity_id as id, id as proposal_id from undecided where target_entity_id is not null
 				union
-				select p.related_entity_id, p.id from ${proposal} p
-				where ${pending} and p.related_entity_id is not null
+				select related_entity_id, id from undecided where related_entity_id is not null
 			) named group by id
 		),
 		links as (

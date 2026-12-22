@@ -19,8 +19,18 @@
  */
 import { and, desc, eq, inArray, or, type Db, type ProposalRow } from '@canonry/db';
 import { entity, proposal } from '@canonry/db/schema';
-import { isRuleFlagEvidence, withLiveNames, type RuleFlagEvidence } from '@canonry/canon';
+import {
+	isRuleFlagEvidence,
+	renderClaimLine,
+	renderFlagReason,
+	renderSource,
+	withLiveNames,
+	type RuleFlagEvidence
+} from '@canonry/canon';
 import type { AuditFlagStatement } from '@canonry/copilot';
+import type { FlagView } from '#lib/components/audit/flag-view.js';
+import type { Locale } from '#lib/i18n/index.ts';
+import { stripMentionSyntax } from '#lib/markdown.ts';
 
 export interface AuditFlagEntityRef {
 	id: string;
@@ -76,6 +86,30 @@ export async function openAuditFlagsForEntity(
 		)
 		.orderBy(desc(proposal.createdAt));
 
+	return resolveFlags(db, rows);
+}
+
+/** The flag with this id in this universe, decided or not, or null. */
+export async function flagById(
+	db: Db,
+	universeId: string,
+	proposalId: string
+): Promise<OpenFlag | null> {
+	const rows = await db
+		.select()
+		.from(proposal)
+		.where(
+			and(
+				eq(proposal.universeId, universeId),
+				eq(proposal.id, proposalId),
+				eq(proposal.kind, 'flag')
+			)
+		);
+	const [flag] = await resolveFlags(db, rows);
+	return flag ?? null;
+}
+
+async function resolveFlags(db: Db, rows: ProposalRow[]): Promise<OpenFlag[]> {
 	if (rows.length === 0) return [];
 
 	const otherIds = new Set<string>();
@@ -119,4 +153,57 @@ export async function openAuditFlagsForEntity(
 			entities: [a, b]
 		};
 	});
+}
+
+/** A flag as every surface shows it, with its words written in the reader's language. A quote is
+ * read as prose, so mention syntax comes off; the stored span is what anchors the evidence. */
+export function flagView(flag: OpenFlag, locale: Locale): FlagView {
+	if (flag.kind === 'audit') {
+		return {
+			id: flag.proposal.id,
+			source: 'audit',
+			reason: flag.proposal.rationale,
+			sides: flag.statements.map((statement, index) => ({
+				key: `${index}`,
+				entityName: flag.entities[index]!.name,
+				entitySlug: flag.entities[index]!.slug,
+				quote: stripMentionSyntax(statement.statement),
+				line: null,
+				saidBy: null,
+				readingClaimId: null
+			})),
+			entries: flag.entities.map((entry) => ({ id: entry.id, name: entry.name, slug: entry.slug }))
+		};
+	}
+	// LOR-1306: the words are written from what the flag stored (guardrail 7's vocabulary check
+	// holds every template).
+	const entries = new Map<string, AuditFlagEntityRef>();
+	const note = (id: string) => {
+		const found = flag.entities.get(id);
+		if (found) entries.set(id, found);
+	};
+	note(flag.evidence.subject.id);
+	for (const claim of flag.evidence.claims) {
+		if (claim.quote) note(claim.quote.entityId);
+		if ('entity' in claim.object) note(claim.object.entity.id);
+	}
+	return {
+		id: flag.proposal.id,
+		source: 'rules',
+		reason: renderFlagReason(flag.evidence, locale),
+		sides: flag.evidence.claims.map((claim) => {
+			const entityId = claim.quote?.entityId ?? claim.subject.id;
+			const entry = flag.entities.get(entityId);
+			return {
+				key: claim.claimId,
+				entityName: entry?.name ?? claim.quote?.entityName ?? claim.subject.name,
+				entitySlug: entry?.slug ?? null,
+				quote: claim.quote ? stripMentionSyntax(claim.quote.text) : null,
+				line: renderClaimLine(claim, locale),
+				saidBy: renderSource(claim.sourceKind, locale),
+				readingClaimId: claim.sourceKind === 'reading' ? claim.claimId : null
+			};
+		}),
+		entries: [...entries.values()]
+	};
 }

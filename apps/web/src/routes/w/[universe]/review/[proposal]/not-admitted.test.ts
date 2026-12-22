@@ -5,7 +5,7 @@
  * first moment the real pair is knowable, and propose time (packages/copilot,
  * packages/import) can only ever guess. What #628 fixes is what happened when that
  * check refused: `accept` used to answer with nothing a GM could act on. This is the
- * regression guard on the two actions that replace that dead end - `accept` returning
+ * regression guard on the two decisions that replace that dead end - `accept` returning
  * the refusal as data instead of a bare failure, and `widenAndAccept` turning the GM's
  * consent into the widen plus the write, in one call.
  *
@@ -13,7 +13,7 @@
  * the real "to" entity's type, and a pending `relation` proposal between two real
  * entities naming it - the shape `resolveRelationEndpoints`/#191's own check reads,
  * built directly rather than through a real import run, same as
- * `review/[proposal]/awaiting-diff.test.ts` builds its own proposal rows by hand.
+ * `awaiting-diff.test.ts` builds its own proposal rows by hand.
  */
 import { randomUUID } from 'node:crypto';
 import { and, closeDb, createDb, eq, isNull, type Db } from '@canonry/db';
@@ -27,13 +27,13 @@ import {
 	universe,
 	user
 } from '@canonry/db/schema';
-import { isActionFailure } from '@sveltejs/kit';
+import { isActionFailure, isHttpError } from '@sveltejs/kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { actions } from './+page.server.js';
+import { POST } from './+server.js';
 // Issue #648: the route the shipped refusal points at is a different route's action, and
 // the last case below walks the whole of it, so this file drives both. #795 moved that
 // route from `settings/relations` to `relations`.
-import { actions as relationsActions } from '../../../settings/relations/+page.server.js';
+import { actions as relationsActions } from '../../settings/relations/+page.server.js';
 import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 
 const DATABASE_URL =
@@ -52,7 +52,6 @@ function unique(prefix: string): string {
 interface NotAdmittedFailureData {
 	error: string;
 	notAdmitted: {
-		proposalId: string;
 		relationTypeId: string;
 		typeLabel: string;
 		typeKey: string;
@@ -64,28 +63,15 @@ interface NotAdmittedFailureData {
 	};
 }
 
-/** Same reason `admin/models/aspect-ratio-guard.test.ts`'s own `failureError` reads
- * this way: `actions.accept`'s inferred return type is a union of its success shape
- * and every `fail()` call's own `ActionFailure`, and `isActionFailure` always narrows
- * `.data` to `ActionFailure<undefined>` regardless of what was actually passed to
- * `fail()`, so it is useful as a boolean check but not for reading the payload back.
- * The failure's status and data are read by checking for them at runtime instead. */
+/** The refusal a decision answered with, or a failure of the test when it succeeded. */
 function actionFailure(result: unknown): { status: number; data: NotAdmittedFailureData } {
-	if (
-		result &&
-		typeof result === 'object' &&
-		'status' in result &&
-		typeof result.status === 'number' &&
-		'data' in result &&
-		result.data &&
-		typeof result.data === 'object'
-	) {
-		return { status: result.status, data: result.data as NotAdmittedFailureData };
+	if (result && typeof result === 'object' && 'status' in result && 'data' in result) {
+		return result as { status: number; data: NotAdmittedFailureData };
 	}
-	throw new Error('expected an ActionFailure');
+	throw new Error('expected a refusal');
 }
 
-describe('/w/[universe]/import/[job]/review actions (#628): the accept-time admission refusal has a route forward', () => {
+describe('deciding an import link the type does not admit (#628)', () => {
 	let db: Db;
 	let ownerId: string;
 	let universeId: string;
@@ -314,17 +300,33 @@ describe('/w/[universe]/import/[job]/review actions (#628): the accept-time admi
 		await closeDb(db);
 	});
 
-	function postEvent(fields: Record<string, string>) {
-		const formData = new FormData();
-		for (const [key, value] of Object.entries(fields)) formData.set(key, value);
-		return {
-			request: new Request(`http://localhost/w/${universeSlug}/import/${jobId}/review`, {
-				method: 'POST',
-				body: formData
-			}),
-			params: { universe: universeSlug, job: jobId },
-			locals: { user: { id: ownerId }, locale: 'en' }
-		};
+	/** One decision on the endpoint: what it answered, a refusal's status and body included. */
+	async function act(
+		proposalId: string,
+		action: 'accept' | 'widenAndAccept',
+		extra: { locale?: 'en' | 'it'; body?: Record<string, string> } = {}
+	): Promise<unknown> {
+		try {
+			const response = await POST({
+				request: new Request('http://localhost/r', {
+					method: 'POST',
+					headers: { 'content-type': 'application/json' },
+					body: JSON.stringify({ action, ...extra.body })
+				}),
+				params: { universe: universeSlug, proposal: proposalId },
+				locals: { user: { id: ownerId }, locale: extra.locale ?? 'en' }
+			} as unknown as Parameters<typeof POST>[0]);
+			const answered = (await response.json()) as Record<string, unknown>;
+			return response.ok
+				? { id: answered.id }
+				: {
+						status: response.status,
+						data: { error: answered.message, notAdmitted: answered.notAdmitted }
+					};
+		} catch (err) {
+			if (isHttpError(err)) return { status: err.status, data: { error: err.body.message } };
+			throw err;
+		}
 	}
 
 	/** The same shape one route over: `relations`'s actions take only the universe
@@ -343,16 +345,13 @@ describe('/w/[universe]/import/[job]/review actions (#628): the accept-time admi
 	}
 
 	it('refuses an accept the real endpoint pair is not admitted for, 409 with the widen it would take', async () => {
-		const result = await actions.accept(
-			postEvent({ proposalId: notAdmittedProposalId }) as Parameters<typeof actions.accept>[0]
-		);
+		const result = await act(notAdmittedProposalId, 'accept');
 
-		expect(isActionFailure(result)).toBe(true);
+		expect(actionFailure(result).status).toBe(409);
 		const failure = actionFailure(result);
 		expect(failure.status).toBe(409);
 		expect(failure.data).toMatchObject({
 			notAdmitted: {
-				proposalId: notAdmittedProposalId,
 				relationTypeId: notAdmittedTypeId,
 				typeLabel: notAdmittedTypeLabel,
 				fromType: 'character',
@@ -377,11 +376,9 @@ describe('/w/[universe]/import/[job]/review actions (#628): the accept-time admi
 	it("widenAndAccept widens the type's allowed_to and then writes the relation, in one call", async () => {
 		// Only the proposal id is posted. Which widening this takes is the server's own
 		// business, read back off the admission check, so there is nothing here to name it.
-		const result = await actions.widenAndAccept(
-			postEvent({ proposalId: widenProposalId }) as Parameters<typeof actions.widenAndAccept>[0]
-		);
+		const result = await act(widenProposalId, 'widenAndAccept');
 
-		expect(isActionFailure(result)).toBe(false);
+		expect(result).not.toHaveProperty('status');
 		expect(result).toEqual({ id: widenProposalId });
 
 		const [widened] = await db
@@ -416,16 +413,11 @@ describe('/w/[universe]/import/[job]/review actions (#628): the accept-time admi
 		// widening cannot be the caller's to name. A hand-built post asking for `session` on
 		// both ends must not get it, even though the click that legitimately follows this
 		// refusal does widen the type.
-		const result = await actions.widenAndAccept(
-			postEvent({
-				proposalId: notAdmittedProposalId,
-				relationTypeId: notAdmittedTypeId,
-				addFrom: 'session',
-				addTo: 'session'
-			}) as Parameters<typeof actions.widenAndAccept>[0]
-		);
+		const result = await act(notAdmittedProposalId, 'widenAndAccept', {
+			body: { relationTypeId: notAdmittedTypeId, addFrom: 'session', addTo: 'session' }
+		});
 
-		expect(isActionFailure(result)).toBe(false);
+		expect(result).not.toHaveProperty('status');
 		const [widened] = await db
 			.select({ allowedFrom: relationType.allowedFrom, allowedTo: relationType.allowedTo })
 			.from(relationType)
@@ -437,11 +429,9 @@ describe('/w/[universe]/import/[job]/review actions (#628): the accept-time admi
 	});
 
 	it('refuses a shipped type as shipped, so the card shows the route instead of a widen button (#648)', async () => {
-		const result = await actions.accept(
-			postEvent({ proposalId: shippedProposalId }) as Parameters<typeof actions.accept>[0]
-		);
+		const result = await act(shippedProposalId, 'accept');
 
-		expect(isActionFailure(result)).toBe(true);
+		expect(actionFailure(result).status).toBe(409);
 		const failure = actionFailure(result);
 		expect(failure.status).toBe(409);
 		// `shipped: true` is what hides the widen-and-accept button and renders the link to
@@ -449,7 +439,6 @@ describe('/w/[universe]/import/[job]/review actions (#628): the accept-time admi
 		// offering the button at all would be offering a click that fails.
 		expect(failure.data).toMatchObject({
 			notAdmitted: {
-				proposalId: shippedProposalId,
 				relationTypeId: shippedTypeId,
 				typeLabel: 'member of',
 				fromType: 'faction',
@@ -472,10 +461,7 @@ describe('/w/[universe]/import/[job]/review actions (#628): the accept-time admi
 		// Italian prose, two lines under a card heading that correctly said "membro di". The
 		// shipped ten's words come from the bundle keyed on `relation_type.key` everywhere
 		// else (#196, decision L1), and this sentence is not an exception.
-		const result = await actions.accept({
-			...postEvent({ proposalId: shippedProposalId }),
-			locals: { user: { id: ownerId }, locale: 'it' }
-		} as Parameters<typeof actions.accept>[0]);
+		const result = await act(shippedProposalId, 'accept', { locale: 'it' });
 
 		const failure = actionFailure(result);
 		expect(failure.data.error).toContain('membro di');
@@ -489,11 +475,9 @@ describe('/w/[universe]/import/[job]/review actions (#628): the accept-time admi
 		// request path. It must not reach `widenRelationType` at all: that would answer
 		// `RelationTypeNotOwnedError`, a different and less useful thing to show than the
 		// refusal the GM can actually act on.
-		const result = await actions.widenAndAccept(
-			postEvent({ proposalId: shippedProposalId }) as Parameters<typeof actions.widenAndAccept>[0]
-		);
+		const result = await act(shippedProposalId, 'widenAndAccept');
 
-		expect(isActionFailure(result)).toBe(true);
+		expect(actionFailure(result).status).toBe(409);
 		const failure = actionFailure(result);
 		expect(failure.data.notAdmitted).toMatchObject({
 			shipped: true,
@@ -510,7 +494,7 @@ describe('/w/[universe]/import/[job]/review actions (#628): the accept-time admi
 	});
 
 	it('accepts the same link once the GM has their own version of the shipped type (#648)', async () => {
-		// The route the refusal points at, end to end through the two real actions: the
+		// The route the refusal points at, end to end through the two real routes: the
 		// relations route's fork, then the accept that failed before it.
 		const forked = await relationsActions.forkShippedRelationType(
 			relationsPostEvent({
@@ -528,10 +512,8 @@ describe('/w/[universe]/import/[job]/review actions (#628): the accept-time admi
 			.limit(1);
 		if (!fork) throw new Error('the fork was not created');
 
-		const result = await actions.accept(
-			postEvent({ proposalId: shippedProposalId }) as Parameters<typeof actions.accept>[0]
-		);
-		expect(isActionFailure(result)).toBe(false);
+		const result = await act(shippedProposalId, 'accept');
+		expect(result).not.toHaveProperty('status');
 
 		const written = await db
 			.select()

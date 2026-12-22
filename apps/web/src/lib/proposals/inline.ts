@@ -10,16 +10,21 @@
  * shape exists to make impossible to reach for.
  */
 import { z } from 'zod';
-import type { DiffCandidateView } from '#lib/components/proposals/ProposalDiffCard.svelte';
+import type { DiffCandidateNotAdmittedView } from '#lib/components/proposals/ProposalDiffCard.svelte';
+import type { DecisionCardData } from '#lib/server/decision-card.ts';
 
-export type InlineDecision = 'accept' | 'reject' | 'reason' | 'undo';
+export type InlineDecision =
+	'accept' | 'widenAndAccept' | 'reject' | 'reason' | 'undo' | 'readingWrong' | 'drop';
 
 export class InlineReviewError extends Error {
 	constructor(
 		message: string,
 		/** LOR-1689: set when the accept was refused because the entry has moved on: what it says
 		 * now, for the card to show. */
-		readonly movedOn: { currentText: string } | null = null
+		readonly movedOn: { currentText: string } | null = null,
+		/** Issue #628: set when the predicate refused this pair of ends, with what widening it
+		 * would take. */
+		readonly notAdmitted: DiffCandidateNotAdmittedView | null = null
 	) {
 		super(message);
 		this.name = 'InlineReviewError';
@@ -31,18 +36,18 @@ export class InlineReviewError extends Error {
  * line rather than rendering a blank error. */
 const failureSchema = z.object({
 	message: z.string().min(1),
-	movedOn: z.object({ currentText: z.string() }).optional()
+	movedOn: z.object({ currentText: z.string() }).optional(),
+	notAdmitted: z.unknown().optional()
 });
-
-/** The candidate itself is not re-validated here: it is the same object
- * `#lib/server/proposals.ts` built for the queue, serialized straight out of this app's
- * own endpoint, and `ProposalDiffCard` is the one place its shape is described. */
-const candidateSchema = z.object({ candidate: z.unknown() });
 
 async function failure(response: Response): Promise<InlineReviewError> {
 	const parsed = failureSchema.safeParse(await response.json().catch(() => null));
 	return parsed.success
-		? new InlineReviewError(parsed.data.message, parsed.data.movedOn ?? null)
+		? new InlineReviewError(
+				parsed.data.message,
+				parsed.data.movedOn ?? null,
+				(parsed.data.notAdmitted as DiffCandidateNotAdmittedView | undefined) ?? null
+			)
 		: new InlineReviewError(`${response.status} ${response.statusText}`);
 }
 
@@ -50,28 +55,29 @@ function reviewUrl(universeSlug: string, proposalId: string): string {
 	return `/w/${encodeURIComponent(universeSlug)}/review/${encodeURIComponent(proposalId)}`;
 }
 
-export async function fetchCandidate(
+/** The card of one proposal. The shape is the server's own (`#lib/server/decision-card.ts`),
+ * serialised straight out of this app, so it is not validated a second time. */
+export async function fetchCard(
 	universeSlug: string,
 	proposalId: string
-): Promise<DiffCandidateView> {
+): Promise<DecisionCardData> {
 	const response = await fetch(reviewUrl(universeSlug, proposalId), {
 		headers: { accept: 'application/json' }
 	});
 	if (!response.ok) throw await failure(response);
-	const { candidate } = candidateSchema.parse(await response.json());
-	return candidate as DiffCandidateView;
+	return (await response.json()) as DecisionCardData;
 }
 
 export async function decideProposal(
 	universeSlug: string,
 	proposalId: string,
 	action: InlineDecision,
-	reason?: string
+	extra: { reason?: string; claimId?: string } = {}
 ): Promise<void> {
 	const response = await fetch(reviewUrl(universeSlug, proposalId), {
 		method: 'POST',
 		headers: { 'content-type': 'application/json' },
-		body: JSON.stringify(reason === undefined ? { action } : { action, reason })
+		body: JSON.stringify({ action, ...extra })
 	});
 	if (!response.ok) throw await failure(response);
 }

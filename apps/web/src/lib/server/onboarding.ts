@@ -1626,7 +1626,7 @@ export async function resumePlan(database: Db, job: ImportJobRow) {
 // Reading back a running (or finished) job's live feed for the onboarding page's polling
 // endpoint, and accepting the one proposal D7's own mock shows inline on the "first
 // accept" screen. The full multi-proposal queue (D4, keyboard C6) is ReviewSurfaces'
-// /w/[universe]/import/[job]/review, linked to rather than rebuilt here.
+// /w/[universe]/proposals?import=, linked to rather than rebuilt here.
 // ---------------------------------------------------------------------------------------
 
 export type ImportJobRow = typeof importJob.$inferSelect;
