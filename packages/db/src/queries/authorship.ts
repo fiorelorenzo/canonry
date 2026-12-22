@@ -61,14 +61,22 @@ function groupBy(sentences: Authored[], of: (words: Words) => string): Map<strin
 function attribute(now: Authored[], previous: Authored[], byGm: boolean): void {
 	// The unchanged ones first, so that a new twin of a sentence cannot take its author.
 	const same = groupBy(previous, (words) => words.key);
+	const taken = new Set<Authored>();
 	const changed = now.filter((sentence) => {
 		const was = same.get(sentence.words.key)?.shift();
-		if (was) sentence.gm = was.gm;
+		if (was) {
+			sentence.gm = was.gm;
+			taken.add(was);
+		}
 		return !was;
 	});
 	if (changed.length === 0) return;
 
-	const left = groupBy([...same.values()].flat(), (words) => words.shape);
+	// In the order they stood, so that of two that fit the earlier one is taken first.
+	const left = groupBy(
+		previous.filter((sentence) => !taken.has(sentence)),
+		(words) => words.shape
+	);
 	const open = new Set(changed);
 	const carry = (answer: 'yes' | 'unsure', gm: (was: Authored) => boolean) => {
 		for (const sentence of open) {
