@@ -2938,3 +2938,10 @@ Decided by the agent that built LOR-1679 where the card was silent. Not a decisi
 | B212 | When is an entry "not read yet"? | **While a sentence the GM wrote in it has been read by nothing: saved with generation off, or the reading call failed.** `entry_reading.waiting` (migration 0013), written by the reading writer and cleared by the first run that reads everything. It shows as one line on the entry and as `notReadYet` on the nodes of `neighbours`, for the GM only. |
 | B213 | What does switching writing back on do? | **Queues one reading per waiting entry, readings only: nothing is propagated, audited or re-indexed** (`canon_save_job.reading_only`, migration 0013). The jobs come due in steps, as the index backfill's do, and a worker takes them after every other due job and not while a job of the same entry is running. The switch says beforehand how many entries it will read and at what price (`reading.extract`, 0 credits, per call of 40 sentences). |
 | B214 | What about entries saved with generation off before the column existed? | **The migration marks them from the queue's own record**: an entry whose last recorded reading outcome was `ai-disabled`. One never run through a save job since LOR-1299 has no record and is read at its next save. |
+
+## Builder's call (LOR-1310), December 2026, not yet confirmed by Lorenzo
+
+| #    | Question | Answer |
+| ---- | -------- | ------ |
+| B215 | What is flag recall per language? | **What the rules raise over the claims the reading took from that world's text**, against the flags the corpus expects, contradictions that must raise nothing included. The rules alone would give the same number in every language. |
+| B216 | What is a mixed world? | **English names and prose with Italian in the same sentences and entries, read by a GM whose interface is Italian.** A third language stays a new set of worlds, not a new runner. |

@@ -14,7 +14,8 @@
 		"test": "vitest run"
 	},
 	"dependencies": {
-		"@canonry/canon": "workspace:*"
+		"@canonry/canon": "workspace:*",
+		"@canonry/lang": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "^26",
