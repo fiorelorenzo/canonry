@@ -3146,8 +3146,6 @@ Decided by the agent that built LOR-1605 where the card was silent. Not a decisi
 | ---- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | B341 | What does a viewer see of a world? | **Only the players' pages.** Under `/w/` and at the export, a viewer opening a page is sent to `/p`, and anything that writes is refused. One gate decides it from the route, so a new page is covered without its own check, and the export list leaves out the worlds an account only reads. |
 
-
-
 | B277 | Does a title of the entry need a tick? | **Yes.** Players get a title only when it is ticked or they already read it. It starts ticked with the first sentence ticked under it and can be unticked; one over only sentences they know starts unticked, and "reveal again" never publishes it. |
 
 ## Builder's call (LOR-1244), December 2026, not yet confirmed by Lorenzo
@@ -3158,3 +3156,11 @@ Decided by the agent that built LOR-1244 where the card was silent. Not a decisi
 | ---- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | B440 | What keeps the import tools away from connected assistants? | **Their scope, `import:job`, is not one a grant can carry**, they are listed apart from the tools an assistant is offered, and the MCP adapter refuses to register one. |
 | B441 | What of an import tool moves to the shared registry?        | **What the model is shown**: name, description, schemas and annotations. What a call does stays in the import package, so the driver seam of SPEC §11.2 is unchanged.   |
+
+## Builder's call (LOR-69), December 2026, not yet confirmed by Lorenzo
+
+Decided by the agent that built LOR-69 where the card was silent. Not a decision of Lorenzo's until he says so; moving a row means editing it and saying so on LOR-69.
+
+| ID   | Question                                           | Answer                                                                                                                                                                                                                                                             |
+| ---- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| B443 | When does a phrase say the opposite of a relation? | **When it names an enemy or a rival, or opens with a hostile act**, in English or Italian, and the relation is `ally_of` or `protects` by its words. It is then never matched by likeness and stays a new relation to be asked about. `parent_of` has no opposite. |

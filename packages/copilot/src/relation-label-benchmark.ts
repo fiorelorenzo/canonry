@@ -49,6 +49,7 @@
  */
 import {
 	normalizeRelationLabel,
+	opposesRelationType,
 	RELATION_TYPE_CATALOGUE,
 	relationTypeMatchCandidates,
 	type RelationTypeIdentity
@@ -117,6 +118,9 @@ export interface RelationLabelPairScore {
 	direction: 'forward' | 'inverse';
 	/** Which of the type's labels won, so a reviewer reads why a score is what it is. */
 	matchedLabel: string;
+	/** The label says the opposite of the type, so production never merges the two whatever
+	 * they score (LOR-69). */
+	refused: boolean;
 }
 
 /** What the rung does to one pair at one threshold. `correct-split` is the silent majority
@@ -273,7 +277,8 @@ export async function scoreRelationLabelPair(
 		pair,
 		similarity: best.similarity,
 		direction: best.direction,
-		matchedLabel: best.label
+		matchedLabel: best.label,
+		refused: opposesRelationType(pair.proposedLabel, shippedRelationTypeIdentity(pair.catalogueKey))
 	};
 }
 
@@ -283,7 +288,7 @@ export function classifyRelationLabelPair(
 	scored: RelationLabelPairScore,
 	threshold: number
 ): RelationLabelOutcome {
-	const merged = scored.similarity >= threshold;
+	const merged = !scored.refused && scored.similarity >= threshold;
 	// `distinct` has no direction a correct merge could take, which is what makes it the
 	// only verdict whose two outcomes are "merged at all" and "did not".
 	if (scored.pair.verdict === 'distinct') return merged ? 'false-merge' : 'correct-split';

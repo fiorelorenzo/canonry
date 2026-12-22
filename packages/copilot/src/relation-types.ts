@@ -74,7 +74,11 @@ import {
 	type EntityKindKey,
 	type RelationCardinality
 } from '@canonry/db/schema';
-import { normalizeRelationLabel, relationTypeMatchCandidates } from '@canonry/lang';
+import {
+	normalizeRelationLabel,
+	opposesRelationType,
+	relationTypeMatchCandidates
+} from '@canonry/lang';
 
 export type RelationTypeResolution = {
 	/** True when the proposed label matched the chosen type's *inverse* label, so the
@@ -549,8 +553,10 @@ export async function resolveRelationType(
 		}
 	}
 
-	// Rung 2: semantic match over the residue - every candidate, since rung 1 found none.
-	const best = await bestSemanticMatch(deps.embed, input.label, ordered);
+	// Rung 2: semantic match over the residue - every candidate rung 1 did not find, except one
+	// the label says the opposite of (LOR-69): no similarity makes enmity a friendship.
+	const mergeable = ordered.filter((type) => !opposesRelationType(input.label, type));
+	const best = await bestSemanticMatch(deps.embed, input.label, mergeable);
 	if (best && best.similarity >= SEMANTIC_REUSE_THRESHOLD) {
 		const admission = checkAdmission(best.type, input.fromType, input.toType, kinds);
 		const why =
