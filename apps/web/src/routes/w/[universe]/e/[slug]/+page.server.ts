@@ -64,7 +64,7 @@ import {
 	undraftedByTarget
 } from '#lib/server/entry-review.ts';
 import { openAuditFlagsForEntity } from '#lib/server/auditFlags.ts';
-import { loadPublicEntryPage } from '#lib/server/players.ts';
+import { loadPublicEntryPage, publicMentionTargetsFrom } from '#lib/server/players.ts';
 import type { AuditFlagView } from '#lib/components/audit/AuditFlagsPanel.svelte';
 import { requireProposalDecider } from '#lib/server/proposal-gate.ts';
 import type { Actions, PageServerLoad } from './$types';
