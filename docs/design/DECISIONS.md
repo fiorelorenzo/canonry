@@ -3249,4 +3249,4 @@ Decided by the agent that built LOR-1682 where the card was silent. Not a decisi
 
 | ID   | Question                                | Answer                                                                                                                                                                                                               |
 | ---- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| B390 | Which wins, the account or the browser? | **The account's choice, once it has one; until then the browser's cookie, and then the page's own default.** Toggling writes both. A toggle that cannot reach the server is kept by the cookie on that browser only. |
+| B456 | Which wins, the account or the browser? | **The account's choice, once it has one; until then the browser's cookie, and then the page's own default.** Toggling writes both. A toggle that cannot reach the server is kept by the cookie on that browser only. |
