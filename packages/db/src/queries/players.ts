@@ -59,7 +59,8 @@ import {
 	ClaimSentenceHiddenError,
 	ensureClaimVersion,
 	ensureEntryVersion,
-	ensureSessionVersion
+	ensureSessionVersion,
+	holdText
 } from './revealed.js';
 import { entityRevealedExists, isPubliclyVisible, publiclyVisible } from './visibility.js';
 
@@ -139,6 +140,12 @@ async function revealLiveRow(
 
 export async function revealEntityLive(db: Db, input: RevealEntityInput): Promise<RevelationRow> {
 	return db.transaction(async (tx) => {
+		// The entry and the session together, in id order, before a copy is written or deleted: a
+		// renumber holds the session while it rewrites copies.
+		await holdText(
+			tx,
+			input.sessionEntityId ? [input.entityId, input.sessionEntityId] : [input.entityId]
+		);
 		await ensureEntryVersion(tx, input.entityId);
 		if (input.sessionEntityId) await ensureSessionVersion(tx, input.sessionEntityId);
 		return revealLiveRow(tx, toRow('entity', input), [
@@ -198,6 +205,8 @@ export async function confirmSessionLog(
 				and(eq(revelation.sessionEntityId, input.sessionEntityId), isNull(revelation.confirmedAt))
 			)
 			.for('update');
+		// The session before any copy of an entry is deleted, as in `revealEntityLive`.
+		await holdText(tx, [input.sessionEntityId]);
 		const ready: string[] = [];
 		for (const row of queued) {
 			try {

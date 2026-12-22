@@ -485,6 +485,68 @@ describe('what players keep reading after a reveal (LOR-1583)', () => {
 			.flatMap((night) => night.revelations)
 			.filter((row) => row.kind === 'relation').length;
 
+	/** Runs `first` until it writes the row named, holds it there while `second` runs into it or
+	 * finishes, then lets both end. */
+	async function whileHeld(
+		at: { table: string; column: string; id: string; event: 'insert' | 'delete' },
+		first: (db: Db) => Promise<unknown>,
+		second: (db: Db) => Promise<unknown>
+	): Promise<void> {
+		const key = Math.floor(Math.random() * 1_000_000_000);
+		const hold = `write_hold_${key}`;
+		const row = at.event === 'insert' ? 'new' : 'old';
+		await db.execute(
+			sql.raw(`create function ${hold}() returns trigger language plpgsql as
+				$$ begin perform pg_advisory_xact_lock(${key}); return ${row}; end $$`)
+		);
+		await db.execute(
+			sql.raw(`create trigger ${hold} before ${at.event} on ${at.table} for each row
+				when (${row}.${at.column} = '${at.id}') execute function ${hold}()`)
+		);
+		const holder = createDb(TEST_DATABASE_URL, { max: 1 });
+		const one = createDb(TEST_DATABASE_URL, { max: 1 });
+		const two = createDb(TEST_DATABASE_URL, { max: 1 });
+		const until = async (done: () => Promise<boolean>) => {
+			for (let i = 0; i < 500; i++) {
+				if (await done()) return;
+				await new Promise((resolve) => setTimeout(resolve, 20));
+			}
+			throw new Error('the race was never set up');
+		};
+		try {
+			await holder.execute(sql`select pg_advisory_lock(${key})`);
+			const running = first(one);
+			await until(async () => {
+				const waiting = await db.execute(
+					sql`select 1 from pg_locks where locktype = 'advisory' and objid = ${key} and not granted`
+				);
+				return waiting.length > 0;
+			});
+			const [{ pid }] = await two.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`);
+			let settled = false;
+			const other = second(two).finally(() => {
+				settled = true;
+			});
+			// Held until it is seen to wait on the first, or to have finished without it.
+			const watched = Promise.allSettled([running, other]);
+			await until(async () => {
+				if (settled) return true;
+				const blocked = await db.execute(
+					sql`select 1 from pg_stat_activity where pid = ${pid} and wait_event_type = 'Lock'`
+				);
+				return blocked.length > 0;
+			});
+			await holder.execute(sql`select pg_advisory_unlock(${key})`);
+			for (const outcome of await watched) {
+				if (outcome.status === 'rejected') throw outcome.reason;
+			}
+		} finally {
+			await Promise.all([closeDb(holder), closeDb(one), closeDb(two)]);
+			await db.execute(sql.raw(`drop trigger ${hold} on ${at.table}`));
+			await db.execute(sql.raw(`drop function ${hold}()`));
+		}
+	}
+
 	describe('what the independent review found', () => {
 		it.each([
 			['He is the heir.', 'She thinks he is the heir.'],
@@ -533,73 +595,28 @@ describe('what players keep reading after a reveal (LOR-1583)', () => {
 					await revealEntityLive(db, { universeId: u.id, entityId: entry.id });
 				}
 
-				// Holds the reveal between reading the text and writing its copy of it.
-				const key = Math.floor(Math.random() * 1_000_000_000);
-				const hold = `reveal_hold_${key}`;
 				const [table, column, id] =
 					kind === 'entry'
-						? ['revealed_entry', 'entity_id', entry.id]
-						: ['revealed_claim', 'claim_id', fact.id];
-				await db.execute(
-					sql.raw(`create function ${hold}() returns trigger language plpgsql as
-						$$ begin perform pg_advisory_xact_lock(${key}); return new; end $$`)
-				);
-				await db.execute(
-					sql.raw(`create trigger ${hold} before insert on ${table} for each row
-						when (new.${column} = '${id}') execute function ${hold}()`)
-				);
-				const holder = createDb(TEST_DATABASE_URL, { max: 1 });
-				const revealer = createDb(TEST_DATABASE_URL, { max: 1 });
-				const writer = createDb(TEST_DATABASE_URL, { max: 1 });
-				const until = async (done: () => Promise<boolean>) => {
-					for (let i = 0; i < 500; i++) {
-						if (await done()) return;
-						await new Promise((resolve) => setTimeout(resolve, 20));
-					}
-					throw new Error('the race was never set up');
-				};
-				try {
-					await holder.execute(sql`select pg_advisory_lock(${key})`);
-					const revealing =
+						? (['revealed_entry', 'entity_id', entry.id] as const)
+						: (['revealed_claim', 'claim_id', fact.id] as const);
+				const [current] = await db.select().from(entity).where(eq(entity.id, entry.id));
+				await whileHeld(
+					{ table, column, id, event: 'insert' },
+					(revealer) =>
 						kind === 'entry'
 							? revealEntityLive(revealer, { universeId: u.id, entityId: entry.id })
-							: revealClaimLive(revealer, { universeId: u.id, claimId: fact.id });
-					await until(async () => {
-						const waiting = await db.execute(
-							sql`select 1 from pg_locks where locktype = 'advisory' and objid = ${key} and not granted`
-						);
-						return waiting.length > 0;
-					});
-					const [{ pid }] = await writer.execute<{ pid: number }>(
-						sql`select pg_backend_pid() as pid`
-					);
-					let saved = false;
-					const [current] = await db.select().from(entity).where(eq(entity.id, entry.id));
-					const saving = saveEntityBody(writer, {
-						universeId: u.id,
-						entityId: entry.id,
-						entityName: entry.name,
-						entityAliases: [],
-						authorUserId: authorId,
-						body: `:::secret\n${hidden}\n:::\n\nHe left town.`,
-						current: current!
-					}).then(() => {
-						saved = true;
-					});
-					await until(async () => {
-						if (saved) return true;
-						const blocked = await db.execute(
-							sql`select 1 from pg_stat_activity where pid = ${pid} and wait_event_type = 'Lock'`
-						);
-						return blocked.length > 0;
-					});
-					await holder.execute(sql`select pg_advisory_unlock(${key})`);
-					await Promise.all([revealing, saving]);
-				} finally {
-					await Promise.all([closeDb(holder), closeDb(revealer), closeDb(writer)]);
-					await db.execute(sql.raw(`drop trigger ${hold} on ${table}`));
-					await db.execute(sql.raw(`drop function ${hold}()`));
-				}
+							: revealClaimLive(revealer, { universeId: u.id, claimId: fact.id }),
+					(writer) =>
+						saveEntityBody(writer, {
+							universeId: u.id,
+							entityId: entry.id,
+							entityName: entry.name,
+							entityAliases: [],
+							authorUserId: authorId,
+							body: `:::secret\n${hidden}\n:::\n\nHe left town.`,
+							current: current!
+						})
+				);
 
 				const found = await publicEntityBySlug(db, u.id, entry.slug);
 				expect(JSON.stringify(found)).not.toContain('killed');
@@ -752,6 +769,88 @@ describe('what players keep reading after a reveal (LOR-1583)', () => {
 			expect(await revealNew(w)).toBe('revealed');
 
 			expect((await page(w, w.aldric)).facts.map((f) => f.statement)).toEqual(['dismissed']);
+		});
+
+		it('leaves what players read of another entry alone when a first reveal meets a reworded sentence', async () => {
+			const u = await world();
+			const inn = await make(u.u.id, 'place', 'The Inn');
+			const guest = await make(u.u.id, 'character', 'Guest');
+			await save(guest, 'Guest sleeps at the inn.');
+			const [rev] = await db.select().from(revision).where(eq(revision.entityId, guest.id));
+			const stays = await put(guest, inn, {
+				sourceKind: 'reading',
+				sourceRevisionId: rev!.id,
+				spanStart: 0,
+				spanEnd: 24
+			});
+			const night = { universeId: u.u.id, sessionEntityId: u.session.id };
+			await revealEntityLive(db, { ...night, entityId: inn.id });
+			await revealClaimLive(db, { ...night, claimId: stays.id });
+			await save(guest, 'Guest now sleeps at the old inn.');
+			const before = [await relationsOf(u.u.id, inn), await diaryRelations(u.u.id)];
+
+			await revealEntityLive(db, { ...night, entityId: guest.id });
+
+			expect([await relationsOf(u.u.id, inn), await diaryRelations(u.u.id)]).toEqual(before);
+			expect(before[0]).toEqual([guest.slug]);
+		});
+
+		it('drops on a first reveal a claim since read into a secret sentence', async () => {
+			const u = await insertHomebrewUniverse(db);
+			const a = await make(u.id, 'character', 'The Tower');
+			const b = await make(u.id, 'place', 'The Hill');
+			const link = await put(a, b);
+			await revealClaimLive(db, { universeId: u.id, claimId: link.id });
+			await save(a, ':::secret\nThe Tower stands on The Hill.\n:::');
+			const [rev] = await db.select().from(revision).where(eq(revision.entityId, a.id));
+			await db
+				.update(claim)
+				.set({ sourceKind: 'reading', sourceRevisionId: rev!.id, spanStart: 11, spanEnd: 40 })
+				.where(eq(claim.id, link.id));
+
+			await revealEntityLive(db, { universeId: u.id, entityId: a.id });
+
+			expect(await relationsOf(u.id, a)).toEqual([]);
+		});
+
+		it('shows a link that now leads to another entry', async () => {
+			const w = await world();
+			await db.update(entity).set({ name: 'The Burnt Rat' }).where(eq(entity.id, w.rat.id));
+			const other = await make(w.u.id, 'place', 'The Gilded Rat', 'A new inn.');
+
+			const shown = (await drift(w))!;
+
+			const leads = (links: { written: string; entityId: string }[]) =>
+				links.filter((link) => link.written === 'The Gilded Rat').map((link) => link.entityId);
+			expect([leads(shown.before.links), leads(shown.after.links)]).toEqual([
+				[w.rat.id],
+				[other.id]
+			]);
+		});
+
+		it('takes the session before it deletes a copy, so a renumber cannot deadlock it', async () => {
+			const u = await insertHomebrewUniverse(db);
+			const night = await make(u.id, 'session', 'The sixth night');
+			const a = await make(u.id, 'character', 'The Tower');
+			const b = await make(u.id, 'place', 'The Hill');
+			await setSessionOrdinal(db, { universeId: u.id, entityId: night.id, ordinal: 6 });
+			const link = await put(a, b, { validFrom: 6 });
+			await revealClaimLive(db, { universeId: u.id, claimId: link.id });
+			await db.update(claim).set({ status: 'retracted' }).where(eq(claim.id, link.id));
+
+			await whileHeld(
+				{ table: 'revealed_claim', column: 'claim_id', id: link.id, event: 'delete' },
+				(revealer) =>
+					revealEntityLive(revealer, {
+						universeId: u.id,
+						entityId: a.id,
+						sessionEntityId: night.id
+					}),
+				(renumber) =>
+					setSessionOrdinal(renumber, { universeId: u.id, entityId: night.id, ordinal: 4 })
+			);
+
+			expect(await relationsOf(u.id, a)).toEqual([]);
 		});
 
 		it('lists no picture for a session nobody has revealed', async () => {

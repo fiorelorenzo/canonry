@@ -639,6 +639,12 @@ export const it: Messages = {
 			changed: 'La voce è cambiata mentre la guardavi. Ricontrolla le differenze.',
 			failed: 'Non è stato possibile rivelare questa versione. Ricarica la pagina e riprova.',
 			fact: (value, sentence) => `${value} (da «${sentence}»)`,
+			link: (written, from, to) =>
+				from === null
+					? `Il collegamento «${written}» porterà a ${to}.`
+					: to === null
+						? `Il collegamento «${written}» non porterà più a ${from}.`
+						: `Il collegamento «${written}»: ${from} \u2192 ${to}`,
 			name: (from, to) => `Nome: ${from} \u2192 ${to}`,
 			kind: (from, to) => `Tipo: ${from} \u2192 ${to}`,
 			aliases: (from, to) => `Altri nomi: ${from || 'nessuno'} \u2192 ${to || 'nessuno'}`,

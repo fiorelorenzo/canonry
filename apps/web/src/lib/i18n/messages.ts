@@ -859,6 +859,8 @@ export interface Messages {
 			/** Revealing failed for a reason other than the entry having changed. */
 			failed: string;
 			fact: (value: string, sentence: string) => string;
+			/** Where a `[[Name]]` leads, when it changes; null for leading nowhere. */
+			link: (written: string, from: string | null, to: string | null) => string;
 			name: (from: string, to: string) => string;
 			kind: (from: string, to: string) => string;
 			aliases: (from: string, to: string) => string;

@@ -8,7 +8,7 @@
 	import { enhance } from '$app/forms';
 	import { refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { sentenceKey, sentenceSpans, stripMentionSyntax } from '@canonry/lang';
+	import { mentionNames, sentenceKey, sentenceSpans, stripMentionSyntax } from '@canonry/lang';
 	import type { PlayersReading, RevealedDrift } from '@canonry/db';
 	import { relationWord } from '#lib/components/relations/types.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -92,6 +92,16 @@
 		const lost = missing(before.imageIds, after.imageIds).length;
 		if (gained > 0 || lost > 0) changes.push(o.pictures(gained, lost));
 		if (before.coverAssetId !== after.coverAssetId) changes.push(o.cover);
+		// A name both texts show that leads somewhere else now. One only one text shows is already
+		// in the lines that come and go.
+		const stillWritten = new Set(mentionNames(before.text));
+		for (const written of mentionNames(after.text)) {
+			if (!stillWritten.has(written)) continue;
+			const was = before.links.find((link) => link.written === written);
+			const now = after.links.find((link) => link.written === written);
+			if (was?.entityId === now?.entityId) continue;
+			changes.push(o.link(written, was?.name ?? null, now?.name ?? null));
+		}
 		return changes;
 	});
 

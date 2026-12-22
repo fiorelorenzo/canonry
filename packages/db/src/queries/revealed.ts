@@ -241,7 +241,7 @@ export async function currentClaimVersions(
 
 /** Holds these entries' text until the transaction ends: a save waits, so a copy is never of a
  * text that a save has since fenced off and already looked for copies of. */
-async function holdText(tx: Tx, entityIds: readonly string[]): Promise<void> {
+export async function holdText(tx: Tx, entityIds: readonly string[]): Promise<void> {
 	if (entityIds.length === 0) return;
 	await tx
 		.select({ id: entity.id })
@@ -291,8 +291,10 @@ export async function ensureSessionVersion(tx: Tx, sessionEntityId: string): Pro
 	}
 }
 
-/** Claims told before their entry had a page, which would now put on it what is no longer so.
- * The copy goes; a claim a reading wrote in its place is offered by the difference, not shown. */
+/** Claims told before their entry had a page that would now put on it what is taken back: one
+ * since retracted or deleted, and one now read from a sentence in a fence. A sentence only
+ * reworded changes nothing players read until the GM reveals again. The copy goes; a claim a
+ * reading wrote in a retracted one's place is offered by the difference, not shown. */
 async function dropStaleClaims(tx: Tx, entityId: string): Promise<void> {
 	const copies = await tx
 		.select({ claimId: revealedClaim.claimId, successorId: revealedClaim.successorClaimId })
@@ -300,15 +302,33 @@ async function dropStaleClaims(tx: Tx, entityId: string): Promise<void> {
 		.where(
 			or(eq(revealedClaim.subjectEntityId, entityId), eq(revealedClaim.objectEntityId, entityId))
 		);
-	const current = await currentClaimVersions(
-		tx,
-		copies.flatMap((row) => (row.successorId ? [row.claimId, row.successorId] : [row.claimId]))
+	const ids = copies.flatMap((row) =>
+		row.successorId ? [row.claimId, row.successorId] : [row.claimId]
+	);
+	if (ids.length === 0) return;
+	const rows = await tx
+		.select({
+			id: claim.id,
+			body: revision.body,
+			start: claim.spanStart,
+			end: claim.spanEnd
+		})
+		.from(claim)
+		.leftJoin(revision, eq(revision.id, claim.sourceRevisionId))
+		.where(
+			and(inArray(claim.id, ids), eq(claim.status, 'active'), ne(claim.sourceKind, 'derived'))
+		);
+	/** Every claim that is still one, and whether its sentence is out of every fence. */
+	const open = new Map(
+		rows.map((row) => [
+			row.id,
+			row.body === null || isPlayerVisibleSpan(row.body, row.start!, row.end!)
+		])
 	);
 	for (const { claimId, successorId } of copies) {
-		const found = current.get(claimId);
-		if (found !== undefined && found !== 'hidden') continue;
+		if (open.get(claimId)) continue;
 		await tx.delete(revealedClaim).where(eq(revealedClaim.claimId, claimId));
-		if (successorId && found === undefined && current.has(successorId)) {
+		if (successorId && !open.has(claimId) && open.has(successorId)) {
 			await moveRevelations(tx, claimId, successorId);
 		}
 	}
@@ -477,8 +497,17 @@ export interface PlayersReading {
 	text: string;
 	facts: PlayersFact[];
 	relations: PlayersRelation[];
+	/** Where each `[[Name]]` the text shows leads. */
+	links: PlayersLink[];
 	imageIds: string[];
 	coverAssetId: string | null;
+}
+
+export interface PlayersLink {
+	written: string;
+	entityId: string;
+	/** What that entry goes by. */
+	name: string;
 }
 
 /** A fact with the sentence players read it from, when it was read from one. */
@@ -665,6 +694,25 @@ async function driftStates(
 				).map((row) => [row.id, row])
 			: []
 	);
+	// Where the texts' links lead, then and now.
+	const linkedIds = [
+		...new Set(
+			[...copies.map((row) => row.copy), ...current.values()].flatMap((version) =>
+				version.links.map((link) => link.entityId)
+			)
+		)
+	];
+	const linked = new Map(
+		linkedIds.length
+			? (
+					await db
+						.select({ id: entity.id, name: entity.name, seen: revealedEntry.name })
+						.from(entity)
+						.leftJoin(revealedEntry, eq(revealedEntry.entityId, entity.id))
+						.where(inArray(entity.id, linkedIds))
+				).map((row) => [row.id, row.seen ?? row.name])
+			: []
+	);
 	// The text of the entries a claim was read from, as it is now, to see what has been fenced.
 	const sourceIds = [
 		...new Set(claimCopies.flatMap((row) => (row.sourceEntityId ? [row.sourceEntityId] : [])))
@@ -724,15 +772,26 @@ async function driftStates(
 					}))
 					.sort((a, b) => `${a.value}|${a.sentence}`.localeCompare(`${b.value}|${b.sentence}`))
 			: [];
+		const text = stripSecretsForPlayers(version.body);
+		const written = new Set(mentionNames(text));
 		return {
 			name: version.name,
 			aliases: version.aliases.map((alias: EntityAlias) => alias.text),
 			kindKey: version.kindKey,
 			kindLabel: version.kindLabel,
 			kindTranslations: version.kindTranslations,
-			text: stripSecretsForPlayers(version.body),
+			text,
 			facts,
 			relations,
+			// A link to an entry deleted since leads nowhere already.
+			links: version.links
+				.filter((link) => written.has(link.written) && linked.has(link.entityId))
+				.map((link) => ({
+					written: link.written,
+					entityId: link.entityId,
+					name: linked.get(link.entityId)!
+				}))
+				.sort((a, b) => a.written.localeCompare(b.written)),
 			imageIds,
 			coverAssetId:
 				version.coverAssetId !== null && imageIds.includes(version.coverAssetId)
@@ -783,9 +842,7 @@ async function driftStates(
 				),
 			before,
 			after,
-			fingerprint: createHash('sha256')
-				.update(JSON.stringify([after, next.links]))
-				.digest('hex'),
+			fingerprint: createHash('sha256').update(JSON.stringify(after)).digest('hex'),
 			changed,
 			version: copy ? next : null,
 			claims: replacements

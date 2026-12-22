@@ -634,6 +634,12 @@ export const en: Messages = {
 			changed: 'The entry changed while you were looking. Check the difference again.',
 			failed: 'This version could not be revealed. Reload the page and try again.',
 			fact: (value, sentence) => `${value} (from \u201c${sentence}\u201d)`,
+			link: (written, from, to) =>
+				from === null
+					? `The link \u201c${written}\u201d will lead to ${to}.`
+					: to === null
+						? `The link \u201c${written}\u201d will no longer lead to ${from}.`
+						: `The link \u201c${written}\u201d: ${from} \u2192 ${to}`,
 			name: (from, to) => `Name: ${from} \u2192 ${to}`,
 			kind: (from, to) => `Kind: ${from} \u2192 ${to}`,
 			aliases: (from, to) => `Aliases: ${from || 'none'} \u2192 ${to || 'none'}`,

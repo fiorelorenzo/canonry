@@ -321,6 +321,7 @@ export {
 	revealAgain,
 	revealedDrift,
 	type PlayersFact,
+	type PlayersLink,
 	type PlayersReading,
 	type PlayersRelation,
 	type RevealAgainOutcome,
