@@ -1,8 +1,8 @@
 /**
  * LOR-1232: the GM sets each alias of an entry and the language it is in, from the entry page
  * (`?/setAliases`). A language is a token the editor offers (an interface locale) or none; what
- * the GM could not have picked is refused whole in the GM's language and writes nothing, a viewer
- * is refused, and the entry page's loader carries the list the editor starts from.
+ * the GM could not have picked is refused whole in the GM's language and writes nothing, and the
+ * entry page's loader carries the list the editor starts from.
  */
 import { randomUUID } from 'node:crypto';
 import { closeDb, createDb, eq, type Db } from '@canonry/db';

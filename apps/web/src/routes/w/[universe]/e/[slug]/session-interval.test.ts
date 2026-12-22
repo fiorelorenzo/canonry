@@ -2,7 +2,7 @@
  * LOR-1234: the GM's two edits of time, through the routes they post to. An entry's relations
  * panel sets when a relationship holds (`?/setInterval` on the entry page), and the writing state of a
  * session sets its place on the table's timeline (`?/setOrdinal`). Each refusal is said in the
- * GM's language and writes nothing, a viewer is refused whole, and the entry page's loader
+ * GM's language and writes nothing, and the entry page's loader
  * carries the interval and the sessions the form offers.
  */
 import { randomUUID } from 'node:crypto';

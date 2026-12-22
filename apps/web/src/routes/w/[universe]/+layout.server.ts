@@ -78,6 +78,9 @@ export const load: LayoutServerLoad = async ({ params, locals }) => {
 		setupItems: universeSetupItems({
 			imageStyleId: currentRow.imageStyleId,
 			narrationStyleId: currentRow.narrationStyleId
-		})
+		}),
+		// An owner or an editor: the gate on `/w/` turns a viewer away (LOR-1661). Settings
+		// lists the owner's own section on it.
+		membershipRole: access.role
 	};
 };

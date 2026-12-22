@@ -2613,7 +2613,6 @@ export const en: Messages = {
 				derived: (names) =>
 					`Other worlds are built on this one, so it cannot be deleted while they exist: ${names}.`
 			},
-			viewerForbiddenError: 'Viewers cannot change this setting.',
 			unsetMark: 'Unset',
 			aiToggle: {
 				heading: 'Loremaster writing',

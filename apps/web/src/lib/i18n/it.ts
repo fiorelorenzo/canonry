@@ -2689,8 +2689,6 @@ export const it: Messages = {
 				derived: (names) =>
 					`Altri mondi sono costruiti su questo, quindi non si può eliminare finché esistono: ${names}.`
 			},
-			viewerForbiddenError:
-				'Chi ha accesso in sola visualizzazione non può modificare questa impostazione.',
 			unsetMark: 'Da impostare',
 			aiToggle: {
 				heading: 'Scrittura del Loremaster',

@@ -2832,7 +2832,6 @@ export interface Messages {
 				ownerOnly: string;
 				derived: (names: string) => string;
 			};
-			viewerForbiddenError: string;
 			/** The small mark a group's own `h2` carries while `universeSetupItems()`
 			 * still has the one item that group owns unset - the rail row's own mark
 			 * before issue #794, moved onto the heading it used to point at. */
