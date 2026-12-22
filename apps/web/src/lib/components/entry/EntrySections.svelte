@@ -48,11 +48,10 @@
 	import { refreshAll } from '$app/navigation';
 	import { dateFormat, messages, type Locale } from '#lib/i18n/index.ts';
 	import type { RelationView } from '@canonry/db';
-	import type { EntityVisibility, ShippedEntityKind } from '@canonry/db/schema';
+	import type { AuthorKind, EntityVisibility, ShippedEntityKind } from '@canonry/db/schema';
 	import RelationsPanel from './RelationsPanel.svelte';
 	import FactsPanel, { type FactRow } from './FactsPanel.svelte';
 	import EntryMediaPanel from '../media/EntryMediaPanel.svelte';
-	import HistoryPanel, { type RevisionRow } from './HistoryPanel.svelte';
 	import AuditFlagsPanel from '../audit/AuditFlagsPanel.svelte';
 	import type { FlagView } from '../audit/flag-view.js';
 	import EntryCover from '../media/EntryCover.svelte';
@@ -64,6 +63,7 @@
 	import type { EntityAlias } from '@canonry/lang';
 	import EyeIcon from '@lucide/svelte/icons/eye';
 	import { Button } from '#lib/components/ui/button/index.ts';
+	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 	import ImageUpIcon from '@lucide/svelte/icons/image-up';
@@ -136,7 +136,11 @@
 		onPlayersView: () => void;
 		relations: RelationView[];
 		facts: FactRow[];
-		history: RevisionRow[];
+		/** How many versions the entry has and the last of them; the history view has the rest. */
+		history: {
+			count: number;
+			last: { at: Date; authorKind: AuthorKind; authorName: string | null } | undefined;
+		};
 		activeFactId: string | null;
 		onFactToggle: (fact: FactRow) => void;
 		media: MediaSectionData;
@@ -159,8 +163,7 @@
 	} = $props();
 	let t = $derived(messages(locale));
 
-	// Issue #530: the same string/date split `HistoryPanel.svelte` already uses for a
-	// revision's own timestamp - `confirmedAt` crosses the server/client boundary as a
+	// Issue #530: `confirmedAt` crosses the server/client boundary as a
 	// `Date` (SvelteKit's devalue), but this component takes `string | Date` so a caller
 	// serializing through a plain fetch stays valid too.
 	function asDate(value: string | Date): Date {
@@ -184,7 +187,7 @@
 		},
 		{ id: 'facts', label: t.entry.sections.facts, count: facts.length },
 		{ id: 'images', label: t.entry.sections.images, count: media.assets.length },
-		{ id: 'history', label: t.entry.sections.history, count: history.length },
+		{ id: 'history', label: t.entry.sections.history, count: history.count },
 		{ id: 'audit', label: t.entry.sections.audit, count: audit.length }
 	]);
 
@@ -394,7 +397,26 @@
 						{locale}
 					/>
 				{:else if section.id === 'history'}
-					<HistoryPanel revisions={history} {universeSlug} {locale} />
+					{#if history.last}
+						<p class="mb-1 text-body text-ink-2">
+							{t.entry.history.summary(
+								history.count,
+								history.last.authorName,
+								dateFormat(locale, { dateStyle: 'long', timeStyle: 'short' }).format(
+									history.last.at
+								)
+							)}
+						</p>
+						<InlineLink href={resolve(`w/${universeSlug}/e/${media.entitySlug}/history`)}>
+							{t.entry.history.open}
+						</InlineLink>
+					{:else}
+						<EmptyState
+							kind="derived"
+							message={t.entry.history.empty}
+							explanation={t.entry.history.explanation}
+						/>
+					{/if}
 				{:else}
 					<AuditFlagsPanel flags={audit} {universeSlug} {locale} canDecide={canWrite} />
 				{/if}

@@ -984,7 +984,35 @@ export const it: Messages = {
 				'Una revisione compare quando una modifica a questa voce viene salvata e accettata.',
 			revisionHuman: 'umano',
 			revisionAiAccepted: 'IA \u00b7 accettata',
-			proposalLink: 'Vedi la proposta'
+			proposalLink: 'Vedi la proposta',
+			summary: (count, who, when) =>
+				`${count === 1 ? '1 versione' : `${count} versioni`}, l\u2019ultima ${who ? `di ${who}` : 'da una proposta'}, ${when}.`,
+			open: 'Apri la storia',
+			title: (entryName) => `Storia di ${entryName}`,
+			back: 'Torna alla voce',
+			versionsHeading: 'Versioni',
+			version: (n) => `Versione ${n}`,
+			current: 'attuale',
+			restoredBy: (name) => `ripristinata da ${name}`,
+			acceptedBy: (name) => `accettata da ${name}`,
+			sameAs: (n) => `Stesso testo della versione ${n}`,
+			compareHeading: 'Cosa cambia tra due versioni',
+			from: 'Da',
+			to: 'A',
+			compare: 'Confronta',
+			identical: 'Il testo \u00e8 uguale in entrambe.',
+			renamed: (from, to) => `Nome: ${from}, poi ${to}.`,
+			otherNames: (from, to) => `Altri nomi: ${from}, poi ${to}.`,
+			none: 'nessuno',
+			seeChanges: 'Vedi cosa cambia',
+			seeChangesOf: (n) => `Vedi cosa cambia nella versione ${n}`,
+			restore: 'Ripristina',
+			restoreOf: (n) => `Ripristina la versione ${n}`,
+			restoreNote:
+				'Il ripristino scrive quel testo come nuova versione. Nessuna versione viene rimossa, la voce tiene il suo nome e i giocatori leggono quello che leggevano finch\u00e9 non lo riveli di nuovo.',
+			restored: (version, as) => `La versione ${version} \u00e8 tornata, come versione ${as}.`,
+			changed:
+				'La voce \u00e8 cambiata mentre guardavi. Ricontrolla le versioni prima di ripristinare.'
 		},
 
 		audit: {

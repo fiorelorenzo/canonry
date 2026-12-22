@@ -967,7 +967,35 @@ export const en: Messages = {
 			explanation: 'A revision appears once an edit to this entry is saved and accepted.',
 			revisionHuman: 'human',
 			revisionAiAccepted: 'ai \u00b7 accepted',
-			proposalLink: 'View the proposal'
+			proposalLink: 'View the proposal',
+			summary: (count, who, when) =>
+				`${count === 1 ? '1 version' : `${count} versions`}, the last ${who ? `by ${who}` : 'from a proposal'}, ${when}.`,
+			open: 'Open the history',
+			title: (entryName) => `History of ${entryName}`,
+			back: 'Back to the entry',
+			versionsHeading: 'Versions',
+			version: (n) => `Version ${n}`,
+			current: 'current',
+			restoredBy: (name) => `brought back by ${name}`,
+			acceptedBy: (name) => `accepted by ${name}`,
+			sameAs: (n) => `Same text as version ${n}`,
+			compareHeading: 'What changed between two versions',
+			from: 'From',
+			to: 'To',
+			compare: 'Compare',
+			identical: 'The text reads the same in both.',
+			renamed: (from, to) => `Name: ${from}, then ${to}.`,
+			otherNames: (from, to) => `Other names: ${from}, then ${to}.`,
+			none: 'none',
+			seeChanges: 'See what changed',
+			seeChangesOf: (n) => `See what changed in version ${n}`,
+			restore: 'Restore',
+			restoreOf: (n) => `Restore version ${n}`,
+			restoreNote:
+				'Restoring writes that text as a new version. No version is removed, the entry keeps its name, and players keep what they read until you reveal it again.',
+			restored: (version, as) => `Version ${version} is back, as version ${as}.`,
+			changed:
+				'The entry changed while you were looking. Look at the versions again before restoring.'
 		},
 
 		audit: {

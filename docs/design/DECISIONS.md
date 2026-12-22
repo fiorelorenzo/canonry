@@ -3101,3 +3101,13 @@ Decided by the agent that built the RD14 list of changes. Not a decision of Lore
 | ID   | Question                                       | Answer                                                                                                                                                                  |
 | ---- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | B390 | Which sentence does a change in Campagna show? | **The one its claim was read from, with the entry it is in.** A claim somebody wrote by hand has none and shows none, and so does a whole entry the players discovered. |
+
+## Builder's call (LOR-1605), December 2026, not yet confirmed by Lorenzo
+
+Decided by the agent that built LOR-1605 where the card was silent. Not a decision of Lorenzo's until he says so; moving a row means editing it and saying so on LOR-1605.
+
+| ID   | Question                                  | Answer                                                                                                                                                                               |
+| ---- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| B391 | Where does the history live?              | **On its own page under the entry.** The entry's pane says how many versions there are and whose the last one is, and opens it. Versions are numbered from the oldest.               |
+| B392 | What does restoring a version bring back? | **Its text and its other names, as a new version**, read and propagated like any save. The entry keeps its current name, and players keep what they read until it is revealed again. |
+| B393 | How is restored accepted text marked?     | **Still as accepted AI text**, with who brought it back. It is not tied to the old proposal again, so undoing that proposal still undoes the version it wrote.                       |
