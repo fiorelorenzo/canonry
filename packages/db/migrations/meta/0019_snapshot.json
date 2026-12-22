@@ -5654,6 +5654,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "reading": {
+          "name": "reading",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "lease_holder": {
           "name": "lease_holder",
           "type": "text",

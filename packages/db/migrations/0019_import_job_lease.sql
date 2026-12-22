@@ -1,5 +1,6 @@
 ALTER TABLE "import_job" ADD COLUMN "locale" text;--> statement-breakpoint
 ALTER TABLE "import_job" ADD COLUMN "run_by" text;--> statement-breakpoint
+ALTER TABLE "import_job" ADD COLUMN "reading" text;--> statement-breakpoint
 ALTER TABLE "import_job" ADD COLUMN "lease_holder" text;--> statement-breakpoint
 ALTER TABLE "import_job" ADD COLUMN "lease_expires_at" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "import_job" ADD COLUMN "restarts" integer DEFAULT 0 NOT NULL;--> statement-breakpoint

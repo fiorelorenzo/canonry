@@ -322,6 +322,8 @@ async function admitAndStart(
 			universeId: target.universeId,
 			createdBy: input.userId,
 			locale: input.locale,
+			// What `shown` quoted: a parser's import costs nothing and stays one.
+			reading: input.generation ? 'model' : 'rules',
 			sourceType: playbookId,
 			playbook: playbook.id,
 			playbookVersion: playbook.version,

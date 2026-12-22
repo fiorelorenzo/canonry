@@ -141,7 +141,8 @@ async function queued(
 		artefactBytes: 30,
 		artefactSha256: 'x',
 		documentCount: 1,
-		budgetCredits: 10
+		budgetCredits: 10,
+		reading: 'rules'
 	});
 	const [row] = await db
 		.update(importJob)
@@ -262,6 +263,47 @@ describe('the import queue', () => {
 		await runs.get(jobs[0]!)!.end();
 		await vi.waitFor(() => expect(started).toContain(jobs[2]));
 		expect(runs.get(jobs[2]!)!.params.locale).toBe('it');
+		expect(rows.map((row) => row.reading)).toEqual(['rules', 'rules', 'rules']);
+	});
+});
+
+describe('a queued job when its turn comes', () => {
+	it('stays a parser’s, and free, when generation was switched on while it waited', async () => {
+		const job = await queued(await account(true));
+
+		await startQueuedImports(db);
+		await start(job);
+		expect(runs.get(job.id)!.params).toMatchObject({ reading: 'rules', userId: null });
+	});
+
+	it('is paused, and not parsed instead, when generation was switched off while it waited', async () => {
+		const job = await queued(await account(false), { reading: 'model' });
+
+		await startQueuedImports(db);
+		await vi.waitFor(async () => expect(await status(job)).toBe('stopped_at_ceiling'));
+		expect(started).toEqual([]);
+		expect(JSON.parse((await getImportJob(db, job.id)).outcomeNote)).toMatchObject({
+			kind: 'generation_off'
+		});
+	});
+
+	it('charges nobody else when whoever continued it is gone', async () => {
+		const job = await queued(await account(true), { reading: 'model', runBy: null });
+
+		await startQueuedImports(db);
+		expect(started).toEqual([]);
+		expect(await status(job)).toBe('failed');
+	});
+
+	it('is failed, not started, when it was queued before the queue existed', async () => {
+		const job = await queued(await account(true), { reading: null, runBy: null });
+
+		await startQueuedImports(db);
+		expect(started).toEqual([]);
+		expect(await getImportJob(db, job.id)).toMatchObject({
+			status: 'failed',
+			outcomeNote: JSON.stringify({ v: 1, kind: 'interrupted' })
+		});
 	});
 });
 
@@ -350,7 +392,8 @@ describe('a job continued from its ceiling', () => {
 		const { resumed, job: row } = await resumeImportJob(db, job.id, {
 			remainingBudgetCredits: 5,
 			runBy: who.userId,
-			locale: 'en'
+			locale: 'en',
+			reading: 'rules'
 		});
 		expect(resumed).toBe(true);
 		expect(row).toMatchObject({ status: 'queued', budgetCredits: 12, restarts: 0 });
@@ -366,7 +409,7 @@ describe('a job continued from its ceiling', () => {
 		await db
 			.insert(userBilling)
 			.values({ userId: who.userId, subscriptionCredits: 0, warmBudgetCredits: 0, plan: 'free' });
-		const job = await queued(who);
+		const job = await queued(who, { reading: 'model' });
 
 		await startQueuedImports(db);
 		expect(started).toEqual([]);

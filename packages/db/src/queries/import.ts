@@ -77,6 +77,8 @@ export interface CreateImportJobInput {
 	createdBy: string | null;
 	/** The language it was asked for in, which a start later than the request still writes in. */
 	locale?: string | null;
+	/** Who reads it, as quoted. The queue starts no job without one. */
+	reading?: 'model' | 'rules';
 	sourceType: string;
 	playbook: string;
 	playbookVersion: number;
@@ -92,7 +94,7 @@ export interface CreateImportJobInput {
 export async function createImportJob(db: Db, input: CreateImportJobInput): Promise<ImportJobRow> {
 	const [row] = await db
 		.insert(importJob)
-		.values({ ...input, status: 'queued' })
+		.values({ ...input, runBy: input.createdBy, status: 'queued' })
 		.returning();
 	if (!row) throw new Error('createImportJob: insert returned no row');
 	return row;
@@ -207,6 +209,8 @@ export interface ResumeImportJobInput {
 	/** Who asked for it to go on, and pays for what it reads now. */
 	runBy: string;
 	locale: string;
+	/** As quoted to them. */
+	reading: 'model' | 'rules';
 }
 
 /** SPEC.md §6.7's "asks whether to continue": puts a job that stopped at its credit ceiling back
@@ -243,6 +247,7 @@ export async function resumeImportJob(
 				budgetCredits: locked.spentCredits + input.remainingBudgetCredits,
 				runBy: input.runBy,
 				locale: input.locale,
+				reading: input.reading,
 				leaseHolder: null,
 				leaseExpiresAt: null,
 				restarts: 0
@@ -258,9 +263,6 @@ export async function resumeImportJob(
 // The queue and the lease (LOR-1714). A queued job is started by whichever process has a place,
 // and a running one is that process's for as long as it renews its lease.
 // ---------------------------------------------------------------------------
-
-/** Whose run a job is: the account it counts against, one running at a time. */
-const jobAccount = sql<string | null>`coalesce(${importJob.runBy}, ${importJob.createdBy})`;
 
 export interface ImportLease {
 	/** The process, not the job. */
@@ -287,10 +289,10 @@ export async function claimNextImportJob(
 				and(
 					eq(importJob.status, 'queued'),
 					input.busyAccounts.length
-						? or(isNull(jobAccount), notInArray(jobAccount, input.busyAccounts))
+						? or(isNull(importJob.runBy), notInArray(importJob.runBy, input.busyAccounts))
 						: undefined,
-					sql`not exists (select 1 from import_job other where other.status = 'running'
-						and coalesce(other.run_by, other.created_by) = ${jobAccount})`
+					sql`not exists (select 1 from import_job other
+						where other.status = 'running' and other.run_by = ${importJob.runBy})`
 				)
 			)
 			.orderBy(asc(importJob.createdAt), asc(importJob.id))
@@ -424,6 +426,9 @@ export interface CheckpointUpdate {
 	/** The process writing, when it holds the job by a lease: a job taken from it since is not
 	 * written, and the call throws `ImportLeaseLostError`. */
 	leaseHolder?: string;
+	/** For a holder about to write proposals and a charge: a job cancelled since is refused the
+	 * same way. The cost of a call already made is recorded without it. */
+	onlyWhileRunning?: boolean;
 }
 
 /** issue #27: "progress is checkpointed per document, so a crash costs one document
@@ -447,12 +452,13 @@ export async function updateImportJobCheckpoint(
 		.where(
 			and(
 				eq(importJob.id, jobId),
-				update.leaseHolder ? eq(importJob.leaseHolder, update.leaseHolder) : undefined
+				update.leaseHolder ? eq(importJob.leaseHolder, update.leaseHolder) : undefined,
+				update.onlyWhileRunning ? eq(importJob.status, 'running') : undefined
 			)
 		)
 		.returning();
 	if (updated) return updated;
-	if (update.leaseHolder) throw new ImportLeaseLostError(jobId);
+	if (update.leaseHolder || update.onlyWhileRunning) throw new ImportLeaseLostError(jobId);
 	throw new ImportJobNotFoundError(jobId);
 }
 

@@ -57,7 +57,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		universe: { slug: access.universe.slug, name: access.universe.name },
 		canWrite: access.role !== 'viewer',
 		// Guardrail 4: no Loremaster is drawn over a run a parser does.
-		byParser: !access.universe.aiEnabled,
+		byParser: job.reading === 'rules',
 		proposals: await importFeed(job, proposals),
 		resume: resume ? resumeOffer(resume, access.universe.aiEnabled) : null
 	};
@@ -97,7 +97,8 @@ export const actions: Actions = {
 		const { resumed } = await resumeImportJob(db(), job.id, {
 			remainingBudgetCredits: plan.budgetCredits,
 			runBy: userId,
-			locale: locals.locale
+			locale: locals.locale,
+			reading: access.universe.aiEnabled ? 'model' : 'rules'
 		});
 		if (!resumed) return fail(409, { error: t.notResumable });
 		await startQueuedImports(db());

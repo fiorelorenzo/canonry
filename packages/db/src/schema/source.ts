@@ -56,9 +56,13 @@ export const importJob = pgTable(
 		outcomeNote: text('outcome_note').notNull().default(''),
 		proposalsEmitted: integer('proposals_emitted').notNull().default(0),
 		// LOR-1714: what a start needs when it happens later than the request that asked for it.
-		// `runBy` is whoever continued a stopped job, and null means `createdBy`.
+		// `runBy` is whose run it is: who created it, or who last continued it. It pays, and null
+		// means that account is gone.
 		locale: text('locale'),
 		runBy: text('run_by').references(() => user.id, { onDelete: 'set null' }),
+		// Who reads the documents, as quoted when the job was queued or continued: a model, or a
+		// parser for nothing. Null on a job from before the queue, which is never started.
+		reading: text('reading').$type<'model' | 'rules'>(),
 		// The process running it and until when it is believed to, renewed while it runs: a
 		// `running` job past this was left behind by a restart.
 		leaseHolder: text('lease_holder'),

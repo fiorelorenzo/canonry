@@ -987,7 +987,9 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 			inputTokensDelta: 0,
 			outputTokensDelta: 0,
 			proposalsEmittedDelta: proposals,
-			...(ctx.params.leaseHolder ? { leaseHolder: ctx.params.leaseHolder } : {})
+			...(ctx.params.leaseHolder
+				? { leaseHolder: ctx.params.leaseHolder, onlyWhileRunning: true }
+				: {})
 		});
 		if (proposals > 0 && ctx.params.userId) {
 			await spendCredits(db, {

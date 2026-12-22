@@ -1529,7 +1529,7 @@ export async function settleStopped(
  * ended, and never rejects.
  */
 export async function startImportRun(database: Db, job: ImportJobRow): Promise<void> {
-	const userId = job.runBy ?? job.createdBy;
+	const userId = job.runBy;
 	if (runningJobs.has(job.id) || !userId) return;
 	// Registered before the first await, so its place is taken as soon as this returns.
 	const run: ImportRun = { userId, cancelled: false };
@@ -1537,10 +1537,12 @@ export async function startImportRun(database: Db, job: ImportJobRow): Promise<v
 
 	try {
 		const playbookId = job.sourceType as KnownPlaybookId;
+		// The job is read as it was quoted: a parser's stays free and local whatever the world
+		// has switched on since.
+		const byModel = job.reading !== 'rules';
 		// Read here, the one place a run starts, so no caller can start a model on a world
 		// that has switched generation off.
-		const generation = await universeGeneration(database, job.universeId);
-		if (importPath(playbookId, generation) === 'generation_off') {
+		if (byModel && !(await universeGeneration(database, job.universeId))) {
 			await settleStopped(database, job, 'stopped_at_ceiling', {
 				v: 1,
 				kind: 'generation_off',
@@ -1560,7 +1562,7 @@ export async function startImportRun(database: Db, job: ImportJobRow): Promise<v
 			Math.max(0, documents.length - documentsSettled(job.checkpoint))
 		);
 		const similarityContext = { userId, universeId: job.universeId };
-		const { driver, similarity, thresholds, embedRelationLabel } = generation
+		const { driver, similarity, thresholds, embedRelationLabel } = byModel
 			? {
 					driver: resolveImportDriver(database).driver,
 					...(await resolveImportSimilarity(database, similarityContext)),
@@ -1579,12 +1581,12 @@ export async function startImportRun(database: Db, job: ImportJobRow): Promise<v
 			universeId: job.universeId,
 			sourceSystem: playbookId,
 			// Reading by rules costs nothing, so there is nobody to charge.
-			userId: generation ? userId : null,
+			userId: byModel ? userId : null,
 			playbook: await loadBuiltinPlaybook(playbookId),
 			documents,
 			sources,
 			images: new InMemoryImageStore(),
-			reading: generation ? 'model' : 'rules',
+			reading: byModel ? 'model' : 'rules',
 			// The ceiling is the job's, so what an earlier run of it spent counts against it.
 			budget: { maxCredits: job.budgetCredits - job.spentCredits },
 			similarity,

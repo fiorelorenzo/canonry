@@ -17,7 +17,6 @@ import {
 } from '@canonry/db';
 import { universe } from '@canonry/db/schema';
 import {
-	importPath,
 	reserveImportRun,
 	resumeEstimate,
 	runningImports,
@@ -35,21 +34,22 @@ export const MAX_IMPORT_RESTARTS = 3;
 
 /** Whether a queued job can still be paid for and read, ending it in words when it cannot. */
 async function mayStart(database: Db, job: ImportJobRow): Promise<boolean> {
-	const account = job.runBy ?? job.createdBy;
-	// The account is gone, and there is nobody left to read this for.
-	if (!account) {
+	// Whose run it was is gone, and nobody else is charged for it. Or it is a job from before
+	// the queue, which nobody is waiting for any more.
+	if (!job.runBy || !job.reading) {
 		await settleInterrupted(database, job);
 		return false;
 	}
+	if (job.reading === 'rules') return true;
 	const [world] = await database
 		.select({ aiEnabled: universe.aiEnabled })
 		.from(universe)
 		.where(eq(universe.id, job.universeId))
 		.limit(1);
-	// The upload is gone, or whatever else: the run finds out and says so.
-	const plan = await resumeEstimate(database, job);
-	if (!world || !plan || importPath(plan.playbookId, world.aiEnabled) !== 'model') return true;
-	const balance = await getBalance(database, account);
+	// Generation switched off, or the upload gone: the run finds out and says so.
+	const plan = world?.aiEnabled ? await resumeEstimate(database, job) : null;
+	if (!plan) return true;
+	const balance = await getBalance(database, job.runBy);
 	if (balance.totalCredits >= plan.estimate.estimatedCredits) return true;
 	await settleStopped(database, job, 'stopped_at_ceiling', { v: 1, kind: 'no_credits' });
 	return false;

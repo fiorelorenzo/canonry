@@ -734,6 +734,23 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 			expect(job.checkpoint).toEqual({ documents: {} });
 		});
 
+		it('writes and charges nothing of the document in flight when the job is cancelled', async () => {
+			const { jobId, params, written } = await leased();
+			const cancelled = driver(async () => {
+				await db
+					.update(importJobTable)
+					.set({ status: 'cancelled' })
+					.where(eq(importJobTable.id, jobId));
+			});
+			await expect(new ImportJobRunner().run({ ...params, driver: cancelled })).rejects.toThrow(
+				ImportLeaseLostError
+			);
+
+			const { proposals, charges } = await written();
+			expect(proposals).toEqual([]);
+			expect(charges).toEqual([]);
+		});
+
 		it('writes and settles nothing once the job is another process’s', async () => {
 			const { jobId, params, written } = await leased();
 			const taken = driver(async () => {
