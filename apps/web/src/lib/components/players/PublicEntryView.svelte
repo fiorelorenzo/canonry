@@ -23,13 +23,18 @@
 	let {
 		universe,
 		view,
-		locale
+		locale,
+		mediaUrl
 	}: {
 		universe: { slug: string; name: string };
 		view: PublicEntryPage;
 		locale: Locale;
+		/** Where a picture is served from, when it is not the players' own route: the GM's preview
+		 * of a reveal shows pictures the route does not serve yet (LOR-1601). */
+		mediaUrl?: (id: string) => string;
 	} = $props();
 	let t = $derived(messages(locale));
+	let urlOf = $derived(mediaUrl ?? ((id: string) => resolve(`p/${universe.slug}/media/${id}`)));
 
 	// O2 (#284): guardrail 6 has no exception for images, and none is made here.
 	// `coverImageId` is already the entity's cover narrowed to the published pictures this
@@ -38,9 +43,7 @@
 	// draws. A `gap` entity carries no images at all, so nothing about an undiscovered
 	// entry leaks through a picture either.
 	let coverImageId = $derived(view.entity.status === 'full' ? view.entity.coverImageId : null);
-	let coverUrl = $derived(
-		coverImageId ? resolve(`p/${universe.slug}/media/${coverImageId}`) : null
-	);
+	let coverUrl = $derived(coverImageId ? urlOf(coverImageId) : null);
 
 	// The cover is one of `images`, so without this it would be drawn twice on one page:
 	// once as the band and again in the gallery below. On the GM's own page it does appear
@@ -94,11 +97,6 @@
 		/>
 		<PublicFactsList facts={view.entity.facts} {locale} />
 		<PublicRelationsList relations={view.entity.relations} universeSlug={universe.slug} {locale} />
-		<PublicImages
-			images={galleryImages}
-			universeSlug={universe.slug}
-			entityName={view.entity.name}
-			{locale}
-		/>
+		<PublicImages images={galleryImages} mediaUrl={urlOf} entityName={view.entity.name} {locale} />
 	</article>
 {/if}

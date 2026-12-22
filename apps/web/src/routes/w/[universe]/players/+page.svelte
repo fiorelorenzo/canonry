@@ -4,8 +4,9 @@
 	 * side of the players' wiki now reads by session, newest first, matching the shape the
 	 * public wiki itself reads in (the campaign diary, W2). `data.log` is already grouped
 	 * server-side (`+page.server.ts`'s `groupBySession`) - this component only renders the
-	 * groups, newest session first, each session's own rows newest first inside it. No
-	 * write action lives here - a reveal happens in Table mode (E5 = C), and an invitation
+	 * groups, newest session first, each session's own rows newest first inside it. An
+	 * entry is revealed in Table mode, or sentence by sentence from the page each "Choose" opens
+	 * (LOR-1601). An invitation
 	 * does not exist anywhere in the product yet, so `invitationsNotice` says that in one
 	 * sentence rather than the page growing a button that writes nothing.
 	 *
@@ -43,6 +44,7 @@
 	let { data }: PageProps = $props();
 
 	let t = $derived(messages(data.locale).universe.players);
+	let reveal = $derived(messages(data.locale).reveal);
 	const kinds = getKindCatalogue();
 
 	function formatWhen(value: string | Date): string {
@@ -68,6 +70,17 @@
 
 <Page width="working" eyebrow={data.universe.name} title={t.heading} description={t.description}>
 	<div class="flex flex-col gap-8 px-6 py-8">
+		{#snippet choose(entry: { slug: string; name: string })}
+			<Button
+				variant="secondary"
+				size="sm"
+				href={resolve(`w/${data.universe.slug}/players/reveal/${entry.slug}`)}
+				aria-label={reveal.chooseFor(entry.name)}
+			>
+				{reveal.chooseShort}
+			</Button>
+		{/snippet}
+
 		<WikiAddressRow universeSlug={data.universe.slug} locale={data.locale} />
 
 		{#if data.older.length > 0}
@@ -171,6 +184,35 @@
 			{/if}
 		</div>
 
+		{#if data.known.length > 0}
+			<section aria-labelledby="known-entries">
+				<h2
+					id="known-entries"
+					class="mb-1 text-meta font-semibold tracking-wide text-muted uppercase"
+				>
+					{reveal.knownHeading}
+				</h2>
+				<ul class="flex flex-col divide-y divide-line">
+					{#each data.known as entry (entry.id)}
+						<li class="flex items-center justify-between gap-3 py-2">
+							<span class="min-w-0 flex-1">
+								<InlineLink href={resolve(`w/${data.universe.slug}/e/${entry.slug}`)}>
+									{entry.name}
+								</InlineLink>
+								<span class="block text-meta text-muted sm:ml-2 sm:inline">
+									{entry.partial ? reveal.part : reveal.whole} &middot;
+									{reveal.left(entry.left.sentences, entry.left.relations, entry.left.facts)}
+								</span>
+							</span>
+							{#if data.canReveal}
+								{@render choose(entry)}
+							{/if}
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
+
 		<div>
 			<h2 class="mb-1 text-meta font-semibold tracking-wide text-muted uppercase">
 				{t.hiddenHeading}
@@ -182,10 +224,10 @@
 			{:else}
 				<ul class="flex flex-col divide-y divide-line">
 					{#each data.hidden as entity (entity.id)}
-						<li>
+						<li class="flex items-center gap-3">
 							<a
 								href={resolve(`w/${data.universe.slug}/e/${entity.slug}`)}
-								class="flex items-center justify-between gap-3 py-2 text-body text-ink-2 transition-colors hover:text-ink"
+								class="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 py-2 text-body text-ink-2 transition-colors hover:text-ink"
 							>
 								<span class="flex items-center gap-2">
 									{#if entity.connected}
@@ -202,6 +244,9 @@
 									{kinds().label(entity.type, t.entityTypeLabel)}
 								</span>
 							</a>
+							{#if data.canReveal}
+								{@render choose(entity)}
+							{/if}
 						</li>
 					{/each}
 				</ul>

@@ -1,5 +1,5 @@
 <!--
-	Only ever fed `PublicFactRow[]` from `publicEntityBySlug` - each already carries its own
+	Only ever fed the facts `loadPublicEntity` serves - each already carries its own
 	confirmed revelation. A fact finer than the entry itself is the point of E5's kind='fact'
 	granularity: the party can know Aldric was dismissed without the rest of his entry.
 
@@ -11,7 +11,8 @@
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { stripMentionSyntax } from '#lib/markdown.ts';
 
-	let { facts, locale }: { facts: PublicFactRow[]; locale: Locale } = $props();
+	let { facts, locale }: { facts: Pick<PublicFactRow, 'id' | 'statement'>[]; locale: Locale } =
+		$props();
 	let t = $derived(messages(locale));
 </script>
 

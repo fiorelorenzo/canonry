@@ -78,6 +78,7 @@
 	import MentionPreview from './MentionPreview.svelte';
 	import EntryVisibilityControl from './EntryVisibilityControl.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
+	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 	import ImageUpIcon from '@lucide/svelte/icons/image-up';
 	import ImageOffIcon from '@lucide/svelte/icons/image-off';
@@ -157,7 +158,12 @@
 		cover: 'band' | 'placeholder' | 'none';
 		coverUrl: string | null;
 		audit: AuditFlagView[];
-		revealedIn: { confirmedAt: string | Date; sessionName: string | null } | null;
+		revealedIn: {
+			confirmedAt: string | Date;
+			sessionName: string | null;
+			/** Only some of its sentences were revealed (LOR-1601). */
+			partial: boolean;
+		} | null;
 		entityId: string;
 		visibility: EntityVisibility;
 		canChangeVisibility?: boolean;
@@ -179,7 +185,7 @@
 	}
 	let revealedInLabel = $derived(
 		revealedIn
-			? t.entry.sections.revealedIn(
+			? (revealedIn.partial ? t.entry.sections.revealedInPart : t.entry.sections.revealedIn)(
 					revealedIn.sessionName ?? t.universe.players.sessionUnknown,
 					dateFormat(locale, { dateStyle: 'medium' }).format(asDate(revealedIn.confirmedAt))
 				)
@@ -358,6 +364,13 @@
 		disclose, it is a single fact either way. -->
 	<div class="border-b border-line p-4 text-body text-ink-2 max-md:pr-12">
 		<p class="mb-1">{revealedInLabel}</p>
+		{#if canChangeVisibility && visibility !== 'gm_only'}
+			<p class="mb-2">
+				<InlineLink href={resolve(`w/${universeSlug}/players/reveal/${media.entitySlug}`)}>
+					{t.reveal.choose}
+				</InlineLink>
+			</p>
+		{/if}
 		<EntryVisibilityControl
 			{universeSlug}
 			{entityId}

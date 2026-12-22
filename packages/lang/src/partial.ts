@@ -1,0 +1,172 @@
+// LOR-1601: the GM reveals an entry sentence by sentence, so a player's copy may hold only some of
+// them. A sentence is what `splitIntoSentences` says one is, cut at list items and quoted
+// paragraphs; a table or a code block is taken whole. A copy keeps the chosen sentences where they
+// stood, never reordered, and no heading that would stand over nothing.
+import { stripMentionSyntax } from './mentions.js';
+import { splitSecretBlocks, type SecretBlockKind } from './secret-blocks.js';
+import { sentenceKey, splitIntoSentences } from './sentences.js';
+
+export interface RevealHeading {
+	kind: 'heading';
+	level: number;
+	text: string;
+}
+
+export interface RevealSentence {
+	kind: 'sentence';
+	/** Names the sentence by its words, so a choice survives an edit elsewhere in the entry. */
+	key: string;
+	/** As it is written, without its list or quote marker. */
+	text: string;
+	/** The secret or GM-note block it sits in: players cannot be given it from there. */
+	fence: SecretBlockKind | null;
+}
+
+type Block =
+	| { kind: 'heading'; blank: boolean; level: number; line: string }
+	| { kind: 'item' | 'quote' | 'paragraph'; blank: boolean; prefix: string; text: string }
+	| { kind: 'whole'; blank: boolean; text: string }
+	| { kind: 'rule'; blank: boolean; text: string }
+	| { kind: 'fence'; blank: boolean; fence: SecretBlockKind; text: string };
+
+const HEADING = /^ {0,3}(#{1,6})[ \t]+(.*)$/;
+const ITEM = /^([ \t]*(?:[-*+]|\d+[.)])[ \t]+)(.*)$/;
+const QUOTE = /^[ \t]*>[ \t]?(.*)$/;
+const CODE = /^[ \t]*(```|~~~)/;
+const RULE = /^ {0,3}([-*_])[ \t]*(?:\1[ \t]*){2,}$/;
+const TABLE = /^[ \t]*\|/;
+
+function blocksOf(body: string): Block[] {
+	const blocks: Block[] = [];
+	for (const segment of splitSecretBlocks(body)) {
+		if (segment.kind !== 'body') {
+			blocks.push({ kind: 'fence', blank: true, fence: segment.kind, text: segment.text });
+			continue;
+		}
+		const lines = segment.text.split('\n').map((line) => line.replace(/\r$/, ''));
+		let blank = true;
+		/** The block a following line may still belong to. */
+		let open: Extract<Block, { prefix: string }> | null = null;
+		const push = <B extends Block>(block: B): B => {
+			blocks.push(block);
+			blank = false;
+			open = null;
+			return block;
+		};
+		for (let i = 0; i < lines.length; i++) {
+			const line = lines[i]!;
+			if (line.trim() === '') {
+				blank = true;
+				open = null;
+				continue;
+			}
+			const fence = CODE.exec(line);
+			const heading = HEADING.exec(line);
+			const item = ITEM.exec(line);
+			const quote = QUOTE.exec(line);
+			if (fence) {
+				let end = i + 1;
+				while (end < lines.length && !lines[end]!.trim().startsWith(fence[1]!)) end++;
+				push({ kind: 'whole', blank, text: lines.slice(i, end + 1).join('\n') });
+				i = end;
+			} else if (heading) {
+				push({ kind: 'heading', blank, level: heading[1]!.length, line: line.trim() });
+			} else if (RULE.test(line)) {
+				push({ kind: 'rule', blank, text: line.trim() });
+			} else if (TABLE.test(line)) {
+				let end = i;
+				while (end + 1 < lines.length && TABLE.test(lines[end + 1]!)) end++;
+				push({ kind: 'whole', blank, text: lines.slice(i, end + 1).join('\n') });
+				i = end;
+			} else if (item) {
+				open = push({ kind: 'item', blank, prefix: item[1]!, text: item[2]!.trim() });
+			} else if (quote) {
+				const said = quote[1]!.trim();
+				const current = open as Extract<Block, { prefix: string }> | null;
+				if (said === '') {
+					blank = true;
+					open = null;
+				} else if (current?.kind === 'quote') {
+					current.text += ` ${said}`;
+				} else {
+					open = push({ kind: 'quote', blank, prefix: '> ', text: said });
+				}
+			} else {
+				const current = open as Extract<Block, { prefix: string }> | null;
+				if (current) current.text += ` ${line.trim()}`;
+				else {
+					const prefix = /^[ \t]*/.exec(line)![0];
+					open = push({ kind: 'paragraph', blank, prefix, text: line.trim() });
+				}
+			}
+		}
+	}
+	return blocks;
+}
+
+const keyOf = (text: string): string => sentenceKey(stripMentionSyntax(text)).toLowerCase();
+
+const sentencesOf = (block: Block): string[] => {
+	if (block.kind === 'heading' || block.kind === 'rule') return [];
+	return block.kind === 'whole' ? [block.text] : splitIntoSentences(block.text);
+};
+
+/** The entry's headings and sentences in reading order, as a GM chooses among them. */
+export function revealParts(body: string): (RevealHeading | RevealSentence)[] {
+	return blocksOf(body).flatMap((block): (RevealHeading | RevealSentence)[] => {
+		if (block.kind === 'heading') {
+			return [{ kind: 'heading', level: block.level, text: block.line.replace(/^#+[ \t]+/, '') }];
+		}
+		const fence = block.kind === 'fence' ? block.fence : null;
+		return sentencesOf(block).map((text) => ({ kind: 'sentence', key: keyOf(text), text, fence }));
+	});
+}
+
+/** `body` with only the sentences `keys` names outside its fences. The fenced blocks stay, as they
+ * stay in a whole copy: players are never shown them, and they are how a later withdrawal knows
+ * what was already hidden. */
+export function composeRevealed(body: string, keys: ReadonlySet<string>): string {
+	const blocks = blocksOf(body);
+	const kept = blocks.map((block) => {
+		if (block.kind === 'fence') return `:::${block.fence}\n${block.text}\n:::`;
+		if (block.kind === 'heading' || block.kind === 'rule') return null;
+		const chosen = sentencesOf(block).filter((text) => keys.has(keyOf(text)));
+		if (chosen.length === 0) return null;
+		return block.kind === 'whole' ? chosen[0]! : block.prefix + chosen.join(' ');
+	});
+
+	/** Whether a chosen sentence stands under the heading at `at`, before a heading as high. */
+	const heads = (at: number, level: number): boolean => {
+		for (let i = at + 1; i < blocks.length; i++) {
+			const block = blocks[i]!;
+			if (block.kind === 'heading' && block.level <= level) return false;
+			if (block.kind !== 'fence' && kept[i] !== null) return true;
+		}
+		return false;
+	};
+
+	let out = '';
+	let last: Block['kind'] | null = null;
+	let gap = false;
+	let rule: string | null = null;
+	for (let i = 0; i < blocks.length; i++) {
+		const block = blocks[i]!;
+		gap ||= block.blank;
+		if (block.kind === 'rule') {
+			rule = block.text;
+			continue;
+		}
+		const text = block.kind === 'heading' ? (heads(i, block.level) ? block.line : null) : kept[i]!;
+		if (text === null) continue;
+		if (last !== null) {
+			const tight = !gap && block.kind === last && (last === 'item' || last === 'quote');
+			out += tight ? '\n' : '\n\n';
+			if (rule !== null) out += `${rule}\n\n`;
+		}
+		out += text;
+		last = block.kind;
+		gap = false;
+		rule = null;
+	}
+	return out;
+}

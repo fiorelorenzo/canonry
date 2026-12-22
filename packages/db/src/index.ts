@@ -621,3 +621,14 @@ export {
 	type McpAdmitted,
 	type McpCallLimits
 } from './queries/mcp-calls.js';
+export {
+	knownEntries,
+	revealChosen,
+	revealOffer,
+	type KnownEntry,
+	type RevealChosenInput,
+	type RevealChosenOutcome,
+	type RevealOffer,
+	type RevealOfferClaim,
+	type RevealOfferPart
+} from './queries/reveal-choice.js';

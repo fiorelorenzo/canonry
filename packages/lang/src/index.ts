@@ -75,6 +75,13 @@ export {
 	stripMentionSyntax,
 	type MentionTarget
 } from './mentions.js';
+// LOR-1601: a copy of only some of an entry's sentences.
+export {
+	composeRevealed,
+	revealParts,
+	type RevealHeading,
+	type RevealSentence
+} from './partial.js';
 export {
 	locateVisibleSentence,
 	newlyFenced,

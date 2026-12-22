@@ -1,16 +1,15 @@
 <script lang="ts">
-	import { resolve } from '$app/paths';
 	import type { PublicImageRow } from '@canonry/db';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 
 	let {
 		images,
-		universeSlug,
+		mediaUrl,
 		entityName,
 		locale
 	}: {
 		images: PublicImageRow[];
-		universeSlug: string;
+		mediaUrl: (id: string) => string;
 		entityName: string;
 		locale: Locale;
 	} = $props();
@@ -40,11 +39,7 @@
 		<div class="mt-2 grid grid-cols-2 gap-2">
 			{#each photos as image (image.id)}
 				<div class="overflow-hidden rounded-md border border-line">
-					<img
-						src={resolve(`p/${universeSlug}/media/${image.id}`)}
-						alt={entityName}
-						class="block h-auto w-full"
-					/>
+					<img src={mediaUrl(image.id)} alt={entityName} class="block h-auto w-full" />
 				</div>
 			{/each}
 		</div>
