@@ -25,16 +25,42 @@ import {
 } from '../src/schema/index.js';
 import { insertHomebrewUniverse, testDb, unique } from './helpers.js';
 
-const BEFORE = 'Aldric leads the watch.\n\nHe drinks at the Gilded Rat.';
+const BEFORE =
+	'Aldric leads the watch.\n\nThe watch is forty strong.\n\nHe drinks at the Gilded Rat.';
 /** The draft rewrites the first paragraph. */
-const AFTER = 'Aldric was discharged.\n\nHe drinks at the Gilded Rat.';
+const AFTER = BEFORE.replace('leads the watch', 'was discharged');
 
 describe('rebaseBody', () => {
 	it('applies the draft where the text around its change is as it was', () => {
 		expect(rebaseBody(BEFORE, AFTER, BEFORE)).toBe(AFTER);
 		expect(rebaseBody(BEFORE, AFTER, BEFORE.replace('the Gilded Rat', 'home'))).toBe(
-			'Aldric was discharged.\n\nHe drinks at home.'
+			AFTER.replace('the Gilded Rat', 'home')
 		);
+		// The paragraph next to the change is its context: blank lines are not.
+		expect(rebaseBody(BEFORE, AFTER, BEFORE.replace('forty', 'fifty'))).toBeNull();
+	});
+
+	it('never lands a change under another heading', () => {
+		const two = '## Aldric\n\nStatus: alive.\n\n## Corvin\n\nStatus: alive.';
+		const dead = two.replace('alive', 'dead');
+		const swapped = '## Corvin\n\nStatus: alive.\n\n## Aldric\n\nStatus: alive.';
+		expect(rebaseBody(two, dead, swapped)).toBeNull();
+		expect(rebaseBody(two, dead, two.replace('## Aldric', '## Aldric the Grey'))).toBeNull();
+		// A section added after the one the draft appends to would take the sentence with it.
+		const one = '## Aldric\n\nHe sails.';
+		expect(rebaseBody(one, `${one}\n\nHe is gone.`, `${one}\n\n## Corvin\n\nHe stays.`)).toBeNull();
+	});
+
+	it('refuses a place that identical lines make ambiguous', () => {
+		const list = 'Aldric\n\nStatus: alive.\n\nCorvin\n\nStatus: alive.';
+		const swapped = 'Corvin\n\nStatus: alive.\n\nAldric\n\nStatus: alive.';
+		expect(rebaseBody(list, list.replace('alive', 'dead'), swapped)).toBeNull();
+		const same = 'x\n\nStatus: alive.\n\nx\n\nStatus: alive.\n\nx';
+		expect(rebaseBody(same, same.replace('alive', 'dead'), `${same}\n\nMore.`)).toBeNull();
+	});
+
+	it('reads an entry stored with Windows line ends as the same text', () => {
+		expect(rebaseBody(BEFORE, AFTER, BEFORE.replaceAll('\n', '\r\n'))).toBe(AFTER);
 	});
 
 	it('refuses a passage that is no longer word for word the same', () => {
@@ -71,6 +97,14 @@ describe('rebaseBody', () => {
 		).toBe(inside.replace('Two.', 'Two changed.').replace('Before.', 'Before, edited.'));
 		// An addition lands after a block the GM appended and left open: refused, not hidden.
 		expect(rebaseBody(open, `${open}\n\nFour.`, `${open}\n\n:::secret\nA secret.`)).toBeNull();
+		// The text has just been hidden: a sentence appended to it must not land in the open.
+		const about = 'He is kind.\n\nHe sails.';
+		const appended = `${about}\n\nHe killed Bo at sea.`;
+		expect(rebaseBody(about, appended, `:::secret\n\n${about}\n\n:::`)).toBeNull();
+		expect(rebaseBody(about, appended, 'He is kind.\n\n:::secret\n\nHe sails.\n\n:::')).toBeNull();
+		// A secret block added after the text hides nothing of what the draft appends to.
+		const after = `${about}\n\n:::secret\n\nA secret.\n\n:::`;
+		expect(rebaseBody(about, appended, after)).toBe(`${after}\n\nHe killed Bo at sea.`);
 	});
 });
 
@@ -161,7 +195,7 @@ describe('accepting a drafted update over a later save', () => {
 			const fits = await draft(beside, { before: BEFORE, after: AFTER }, trigger);
 			await save(beside, BEFORE.replace('the Gilded Rat', 'home'));
 			await accept(fits);
-			expect((await bodyOf(beside)).body).toBe('Aldric was discharged.\n\nHe drinks at home.');
+			expect((await bodyOf(beside)).body).toBe(AFTER.replace('the Gilded Rat', 'home'));
 		}
 	);
 
@@ -177,7 +211,7 @@ describe('accepting a drafted update over a later save', () => {
 		await accept(first);
 		await accept(elsewhere);
 		await expect(accept(same)).rejects.toBeInstanceOf(ProposalStaleError);
-		expect((await bodyOf(id)).body).toBe('Aldric was discharged.\n\nHe drinks at home.');
+		expect((await bodyOf(id)).body).toBe(AFTER.replace('the Gilded Rat', 'home'));
 	});
 
 	it('judges a draft that recorded no text by the revision it was made over', async () => {

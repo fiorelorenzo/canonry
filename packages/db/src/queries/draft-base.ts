@@ -47,6 +47,31 @@ function hunks(base: readonly string[], next: readonly string[]): Hunk[] {
 	return found;
 }
 
+const TEXT = /\S/;
+const HEADING = /^ {0,3}#{1,6}\s/;
+
+/** The nearest line from `at`, walking by `step`, that `wanted` matches; null past either end. */
+function nearest(lines: readonly string[], at: number, step: 1 | -1, wanted = TEXT): string | null {
+	for (let i = at; i >= 0 && i < lines.length; i += step) {
+		if (wanted.test(lines[i]!)) return lines[i]!;
+	}
+	return null;
+}
+
+/** Whether more than one place reads like the one a change is made at: the same lines with text
+ * above and below it, under the same heading. Nothing then says which was meant. */
+function repeats(lines: readonly string[], around: (string | null)[], heading: string | null) {
+	const text = [null, ...lines.filter((line) => TEXT.test(line)), null];
+	let above: string | null = null;
+	let found = 0;
+	for (let at = 0; at + around.length <= text.length; at++) {
+		const line = text[at]!;
+		if (line !== null && HEADING.test(line)) above = line;
+		if (above === heading && around.every((wanted, k) => text[at + k] === wanted)) found++;
+	}
+	return found > 1;
+}
+
 /** The secret or GM-note block a line written before line `at` would fall in, null in open text. */
 function hiddenAt(lines: readonly string[], at: number): string | null {
 	const offset = lines.slice(0, at).reduce((length, line) => length + line.length + 1, 0);
@@ -57,18 +82,22 @@ function hiddenAt(lines: readonly string[], at: number): string | null {
 
 /**
  * `current` with the changes between `before` and `after` made to it, or null when they cannot be
- * made without writing over something: a passage they rewrite, or one next to it, is no longer
- * what `before` had, or the place they write in has moved into or out of a secret block. Two
- * additions at the same place write over nothing, so both stay, the draft's after the entry's.
+ * made without writing over something or in the wrong place: a passage they rewrite, or the lines
+ * with text next to it, is no longer what `before` had; the heading above it is another; several
+ * places read alike; or it has moved into or out of a secret block. Two additions at the same
+ * place write over nothing, so both stay, the draft's after the entry's.
  */
 export function rebaseBody(before: string, after: string, current: string): string | null {
 	if (current === before) return after;
-	const base = before.trimEnd().split('\n');
-	const theirs = current.trimEnd().split('\n');
+	const linesOf = (body: string) => body.trimEnd().split(/\r?\n/);
+	const base = linesOf(before);
+	const theirs = linesOf(current);
 	const changed = hunks(base, theirs);
 	const edits: { at: number; hunk: Hunk }[] = [];
-	for (const hunk of hunks(base, after.trimEnd().split('\n'))) {
+	for (const hunk of hunks(base, linesOf(after))) {
 		let shift = 0;
+		/** Lines the entry has gained at the very place the draft adds at. */
+		let ahead = 0;
 		let already = false;
 		for (const other of changed) {
 			if (hunk.start > other.end || other.start > hunk.end) {
@@ -85,12 +114,26 @@ export function rebaseBody(before: string, after: string, current: string): stri
 			}
 			if (hunk.start !== hunk.end || other.start !== other.end) return null;
 			shift += other.lines.length;
+			ahead += other.lines.length;
 		}
 		if (already) continue;
 		const at = hunk.start + shift;
+		// The place as it was before anything the entry gained there, and as it ends.
+		const from = at - ahead;
+		const to = at + hunk.end - hunk.start;
+		const above = nearest(base, hunk.start - 1, -1);
+		const below = nearest(base, hunk.end, 1);
+		const heading = nearest(base, hunk.start - 1, -1, HEADING);
+		const around = [above, ...base.slice(hunk.start, hunk.end).filter((l) => TEXT.test(l)), below];
 		if (
-			hiddenAt(base, hunk.start) !== hiddenAt(theirs, at) ||
-			hiddenAt(base, hunk.end) !== hiddenAt(theirs, at + hunk.end - hunk.start)
+			nearest(theirs, from - 1, -1) !== above ||
+			nearest(theirs, to, 1) !== below ||
+			nearest(theirs, from - 1, -1, HEADING) !== heading ||
+			nearest(theirs, at - 1, -1, HEADING) !== heading ||
+			hiddenAt(theirs, from) !== hiddenAt(base, hunk.start) ||
+			hiddenAt(theirs, to) !== hiddenAt(base, hunk.end) ||
+			repeats(base, around, heading) ||
+			repeats(theirs, around, heading)
 		) {
 			return null;
 		}
