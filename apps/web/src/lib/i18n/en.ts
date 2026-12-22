@@ -1853,6 +1853,10 @@ export const en: Messages = {
 			nearby: 'Nearby'
 		},
 
+		scene: {
+			heading: 'Tonight’s scene'
+		},
+
 		actionLabels: {
 			npcHere: 'NPC here',
 			createChildLocation: 'New place',
@@ -2023,11 +2027,7 @@ export const en: Messages = {
 			missingBody: 'Missing body'
 		},
 		index: {
-			title: 'Works',
-			description:
-				"A oneshot, a module, a campaign, a story or a novel: an ordered tree of acts, chapters, scenes and encounters, separate from the universe's canon. What happens while writing or playing one flows back as proposals, never as a direct write.",
 			empty: 'No works yet.',
-			emptyAction: 'New work',
 			createHeading: 'Start a new work',
 			nameLabel: 'Name',
 			typeLabel: 'Type',
@@ -2038,18 +2038,16 @@ export const en: Messages = {
 		},
 		tree: {
 			ariaLabel: 'Work tree',
-			emptyHeading: (workName) => `Nothing in ${workName} yet`,
 			emptyHint:
 				'Add the first node - usually an act, but a short oneshot can start straight at a scene.',
-			pickNodeHint: 'Pick a node from the tree on the left, or add another one at the root here.',
 			titleLabel: 'Title',
 			kindLabel: 'Kind',
 			addNodeButton: 'Add node',
 			addingNode: 'Adding…'
 		},
 		node: {
-			moveUp: '↑ Move up',
-			moveDown: '↓ Move down',
+			moveUp: 'Move up',
+			moveDown: 'Move down',
 			moving: 'Moving…',
 			titleSrLabel: 'Title',
 			save: 'Save',
@@ -2059,12 +2057,48 @@ export const en: Messages = {
 			kindLabel: 'Kind',
 			addNodeButton: 'Add node',
 			addingNode: 'Adding…',
-			usesHeading: 'Uses',
+			usesHeading: 'Entries named here',
 			noUses: 'No entries mentioned yet.',
 			changedAt: (when) => `changed ${when}`,
 			usesHint:
 				'Open an entry to read what changed. Accepting a propagation happens there, or in Review.'
 		}
+	},
+	campaign: {
+		title: 'Campaign',
+		play: 'Play',
+		newWork: 'New work',
+		worksLabel: 'Works',
+		next: (name) => `Next: ${name}`,
+		running: (name) => `At the table now: ${name}`,
+		allPlayed: 'Every session has been played',
+		noSessions: 'No session yet.',
+		newSession: 'New session',
+		sessionName: (number) => `Session ${number}`,
+		lastPlace: (place) => `Last time, the party was at ${place}.`,
+		restartFrom: 'We restart from',
+		pending: (count) => `${count} to decide`,
+		backToTable: 'Back to the table',
+		sessions: 'Sessions',
+		playedOn: (date) => `Played ${date}`,
+		played: 'Played',
+		notPlayed: 'Not played yet',
+		nothingWritten: 'Nothing written about it yet.',
+		write: 'Write it',
+		began: 'From this session',
+		ended: 'Last holds in this session',
+		revealed: 'The players discovered',
+		nothingChanged: 'No change recorded for this session.',
+		more: (count) => `${count} more`,
+		earlier: (count) => `Show ${count} earlier session${count === 1 ? '' : 's'}`,
+		read: 'read',
+		bring: 'Bring to the table',
+		where: 'Where are the players?',
+		pickPlace: 'Pick a place',
+		whichSession: 'Which session?',
+		declaresNoSession: 'With no session, nothing can be revealed at the table.',
+		bringFailed: 'Could not bring it to the table',
+		noPlaces: 'No place in this world yet.'
 	},
 
 	universe: {
@@ -2264,7 +2298,8 @@ export const en: Messages = {
 						place: 'Place',
 						faction: 'Faction',
 						event: 'Event',
-						item: 'Item'
+						item: 'Item',
+						session: 'Session'
 					};
 					return labels[type] ?? type;
 				}

@@ -15,6 +15,7 @@ import { claim } from '../schema/claim.js';
 import { relationType, relationTypeLabel } from '../schema/relation.js';
 import { revision } from '../schema/revision.js';
 import { sessionContext, warmArtifact } from '../schema/table.js';
+import { work, workNode } from '../schema/work.js';
 
 export type WarmArtifactRow = typeof warmArtifact.$inferSelect;
 export type SessionContextRow = typeof sessionContext.$inferSelect;
@@ -188,6 +189,9 @@ export interface DeclareSessionContextInput {
 	universeId: string;
 	placeEntityId?: string | null;
 	sessionEntityId?: string | null;
+	/** The scene the table was opened from. Left out, the running evening keeps its own for
+	 * as long as it stays on the same session. */
+	workNodeId?: string | null;
 	moment?: string;
 	situation?: string;
 }
@@ -219,10 +223,30 @@ export async function declareSessionContext(
 			if (foreign) throw new SessionContextEntityError(foreign);
 		}
 
-		await tx
+		const { workNodeId } = input;
+		if (workNodeId != null) {
+			const [own] =
+				typeof workNodeId === 'string'
+					? await tx
+							.select({ id: workNode.id })
+							.from(workNode)
+							.innerJoin(work, eq(work.id, workNode.workId))
+							.where(and(eq(workNode.id, workNodeId), eq(work.universeId, input.universeId)))
+					: [];
+			if (!own) throw new SessionContextEntityError(String(workNodeId));
+		}
+
+		const [ended] = await tx
 			.update(sessionContext)
-			.set({ endedAt: new Date() })
-			.where(and(eq(sessionContext.universeId, input.universeId), isNull(sessionContext.endedAt)));
+			.set({ endedAt: sql`now()` })
+			.where(and(eq(sessionContext.universeId, input.universeId), isNull(sessionContext.endedAt)))
+			.returning({
+				workNodeId: sessionContext.workNodeId,
+				sessionEntityId: sessionContext.sessionEntityId
+			});
+		// Another session is another evening's plan.
+		const kept =
+			ended && ended.sessionEntityId === (input.sessionEntityId ?? null) ? ended.workNodeId : null;
 
 		const [row] = await tx
 			.insert(sessionContext)
@@ -230,6 +254,7 @@ export async function declareSessionContext(
 				universeId: input.universeId,
 				placeEntityId: input.placeEntityId ?? null,
 				sessionEntityId: input.sessionEntityId ?? null,
+				workNodeId: workNodeId === undefined ? kept : workNodeId,
 				moment: input.moment ?? '',
 				situation: input.situation ?? ''
 			})
@@ -259,7 +284,7 @@ export async function endSessionContext(
 ): Promise<SessionContextRow | null> {
 	const [row] = await db
 		.update(sessionContext)
-		.set({ endedAt: new Date() })
+		.set({ endedAt: sql`now()` })
 		.where(and(eq(sessionContext.universeId, universeId), isNull(sessionContext.endedAt)))
 		.returning();
 	return row ?? null;

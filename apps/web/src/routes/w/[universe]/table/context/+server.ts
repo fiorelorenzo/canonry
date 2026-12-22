@@ -17,6 +17,8 @@ import type { RequestHandler } from './$types';
 interface DeclareBody {
 	placeEntityId?: string | null;
 	sessionEntityId?: string | null;
+	/** The scene the table is opened from; left out, the running evening keeps its own. */
+	workNodeId?: string | null;
 	moment?: string;
 	situation?: string;
 }
@@ -38,6 +40,7 @@ export const POST: RequestHandler = async (event) => {
 			universeId: access.universe.id,
 			placeEntityId: body.placeEntityId ?? null,
 			sessionEntityId: body.sessionEntityId ?? null,
+			workNodeId: body.workNodeId,
 			moment: body.moment ?? '',
 			situation: body.situation ?? ''
 		},
