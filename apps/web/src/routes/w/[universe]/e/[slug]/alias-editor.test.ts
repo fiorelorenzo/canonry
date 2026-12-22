@@ -103,15 +103,15 @@ describe('editing an entry’s aliases from the entry page (LOR-1232)', () => {
 			locals: gm
 		} as Parameters<typeof load>[0])) as unknown as {
 			entity: { aliases: unknown; language: string | null };
-			canWriteAliases: boolean;
+			canWrite: boolean;
 		};
 		expect(data.entity.aliases).toEqual([{ text: 'Gilded Rat Tavern', language: 'en' }]);
-		expect(data.canWriteAliases).toBe(true);
+		expect(data.canWrite).toBe(true);
 		const asViewer = (await load({
 			params: { universe: universeSlug, slug: inn.slug },
 			locals: viewer
-		} as Parameters<typeof load>[0])) as unknown as { canWriteAliases: boolean };
-		expect(asViewer.canWriteAliases).toBe(false);
+		} as Parameters<typeof load>[0])) as unknown as { canWrite: boolean };
+		expect(asViewer.canWrite).toBe(false);
 	});
 
 	it('stores the list as the GM set it, an Italian and an English alias, with a revision', async () => {

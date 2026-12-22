@@ -14,7 +14,7 @@
  */
 import { and, desc, eq, inArray, sql, type Db } from '@canonry/db';
 import type { ReadEntryResult } from '@canonry/copilot';
-import { canonSaveJob, type CanonSaveJobStatus } from '@canonry/db/schema';
+import { canonSaveJob, revision, type CanonSaveJobStatus } from '@canonry/db/schema';
 import type { Locale } from '@canonry/lang';
 
 export type CanonSaveJobRow = typeof canonSaveJob.$inferSelect;
@@ -113,6 +113,53 @@ export interface CanonSaveJobResult {
 	audit: EngineOutcome;
 	index: IndexOutcome;
 	reading: ReadingOutcome;
+}
+
+export interface SaveJob {
+	/** The revision the latest save wrote and when (epoch ms), so a page knows whether the job
+	 * it sees speaks for its own save. */
+	revisionId: string | null;
+	revisionAt: number | null;
+	state: 'running' | 'done' | 'failed';
+}
+
+/** LOR-1594: what became of the latest save of one entry. `failed` covers a job that gave up, a
+ * plan that errored and a row untouched for ten minutes, so a page never says nothing came up
+ * when nothing was looked at. An index-only schedule is not a save. */
+export async function latestSaveJob(
+	db: Db,
+	universeId: string,
+	entityId: string
+): Promise<SaveJob | null> {
+	const [row] = await db
+		.select({
+			revisionId: canonSaveJob.triggerRevisionId,
+			revisionAt: revision.createdAt,
+			status: canonSaveJob.status,
+			propagation: sql<string | null>`${canonSaveJob.propagationOutcome} ->> 'status'`,
+			stale: sql<boolean>`${canonSaveJob.updatedAt} <= now() - interval '10 minutes'`
+		})
+		.from(canonSaveJob)
+		.leftJoin(revision, eq(revision.id, canonSaveJob.triggerRevisionId))
+		.where(
+			and(
+				eq(canonSaveJob.universeId, universeId),
+				eq(canonSaveJob.entityId, entityId),
+				sql`(${canonSaveJob.oldBody} <> '' or ${canonSaveJob.newBody} <> '')`
+			)
+		)
+		.orderBy(desc(canonSaveJob.createdAt))
+		.limit(1);
+	if (!row) return null;
+	const state =
+		row.status === 'done'
+			? row.propagation === 'error'
+				? 'failed'
+				: 'done'
+			: row.status === 'failed' || row.stale
+				? 'failed'
+				: 'running';
+	return { revisionId: row.revisionId, revisionAt: row.revisionAt?.getTime() ?? null, state };
 }
 
 /** Inserts a new pending job, or - if one is still pending for this (universe, entity) -

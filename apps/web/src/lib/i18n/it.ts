@@ -621,8 +621,52 @@ export const it: Messages = {
 
 	entry: {
 		page: {
-			editLink: 'Modifica',
-			aliasesLabel: (aliases) => `anche: ${aliases}`
+			aliasesLabel: (aliases) => `anche: ${aliases}`,
+			write: 'Scrivi',
+			cancel: 'Annulla',
+			saved: 'Salvata',
+			backToGm: 'Torna alla tua vista',
+			discarded: 'Le modifiche sono state scartate.',
+			undo: 'Annulla',
+			unsaved: 'Testo non salvato',
+			resume: 'Continua',
+			discard: 'Scarta',
+			changedElsewhere:
+				'La voce \u00e8 cambiata dopo che hai iniziato a scrivere. Salvando il tuo testo va sopra; l\u2019altra versione resta nella Cronologia.',
+			allLinks: (count) => (count === 1 ? '1 legame' : `Tutti i ${count} legami`),
+			otherNames: 'Altri nomi',
+			players: 'Giocatori',
+			seeAsPlayers: 'Vedi come loro',
+			whatWasRead: 'Ho letto',
+			toDecide: (count) => `${count} da decidere`
+		},
+
+		review: {
+			regionLabel: 'Cosa tocca una modifica',
+			reading: 'Sto leggendo cosa tocca la modifica',
+			touches: (count) =>
+				count === 1 ? 'La tua modifica tocca 1 voce' : `La tua modifica tocca ${count} voci`,
+			hint: 'Togli quelle che non c\u2019entrano. Non scrivo nulla finch\u00e9 non lo chiedi.',
+			draft: (count, credits) =>
+				`Prepara ${count === 1 ? 'la modifica' : `${count} modifiche`} \u00b7 ${credits} ${credits === 1 ? 'credito' : 'crediti'}`,
+			drafting: 'Preparo le modifiche',
+			drop: (name) => `Togli ${name}`,
+			sentenceChanged: (entryName) => `da ${entryName}, la frase che hai cambiato`,
+			sentenceMentions: (entryName) => `da ${entryName}, dove se ne parla`,
+			nothing: 'Per questa modifica non \u00e8 emersa nessun\u2019altra voce.',
+			failed: 'Non sono riuscito a ricavare cosa tocca questa modifica.',
+			stillReading:
+				'Sta impiegando pi\u00f9 del solito. Ricarica la pagina pi\u00f9 tardi per vedere cosa \u00e8 emerso.',
+			cannotDraft:
+				'Non posso preparare le modifiche: il modello che le scrive non è disponibile. Non è stato addebitato nulla.',
+			outOfCredits:
+				'I crediti sono finiti a metà. Quelle preparate sono qui sotto; le altre restano in elenco.',
+			cannotDrop: 'Non è stato possibile toglierla: nel frattempo è cambiata.',
+			newName: (name, kind) => `Creare una voce per ${name} (${kind})?`,
+			createEntry: 'Crea la voce',
+			notAnEntry: 'No',
+			created: (name) => `${name} ora \u00e8 una voce.`,
+			openIt: 'Aprila'
 		},
 
 		aliases: {
@@ -764,12 +808,7 @@ export const it: Messages = {
 			// That is also the shape every sibling in this block already has ("Nessuna
 			// relazione registrata finora", "Nessun fatto estratto finora").
 			revealedIn: (sessionName, when) => `Rivelazione al gruppo: ${sessionName} \u00b7 ${when}`,
-			notRevealed: 'Nessuna rivelazione al gruppo finora',
-			mobile: {
-				trigger: 'Dettagli',
-				closeLabel: 'Chiudi i dettagli',
-				description: 'Relazioni, fatti, immagini, cronologia e verifica per questa voce.'
-			}
+			notRevealed: 'Nessuna rivelazione al gruppo finora'
 		},
 
 		relations: {
@@ -1004,10 +1043,10 @@ export const it: Messages = {
 		},
 
 		editor: {
-			breadcrumbEdit: 'Modifica',
-			heading: (entityName) => `Modifica ${entityName}`,
 			save: 'Salva',
 			saving: 'Salvataggio…',
+			saveFor: (credits) =>
+				`Salva \u00b7 fino a ${credits} ${credits === 1 ? 'credito' : 'crediti'}`,
 			bodyAriaLabel: 'Corpo della voce, markdown',
 			view: {
 				ariaLabel: 'Vista editor',
@@ -1380,12 +1419,15 @@ export const it: Messages = {
 		},
 
 		inline: {
-			regionLabel: 'Proposte in attesa su questa voce',
+			regionLabel: 'Proposte che aspettano una tua decisione',
 			heading: (pending) =>
 				pending === 1 ? '1 proposta da rivedere' : `${pending} proposte da rivedere`,
 			headingSettled: 'Nessuna proposta in attesa qui',
 			position: (index, total) => `${index} di ${total}`,
-			acceptedNote: 'Accettata: ora è nel canone qui sopra.',
+			announced: (decision, name, position, total, shown) => {
+				const done = { accept: 'Accettata', reject: 'Scartata', undo: 'Annullata' }[decision];
+				return `${done}: ${name}. Ora ${position} di ${total}: ${shown}.`;
+			},
 			failed: (message) => `Non è stato possibile registrare la decisione: ${message}`,
 			awaitingDiff: (count) =>
 				count === 1

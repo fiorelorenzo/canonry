@@ -93,7 +93,7 @@
 		{/each}
 		<div class="flex flex-wrap items-end gap-3">
 			<div class="flex flex-col gap-1">
-				<span id={fromId} class="font-mono text-meta tracking-wide text-muted uppercase">
+				<span id={fromId} class="text-meta text-muted">
 					{t.intervalFromLabel}
 				</span>
 				<div data-js-only>
@@ -111,7 +111,7 @@
 				<NativeFallback name="validFrom" value={from} {options} label={t.intervalFromLabel} />
 			</div>
 			<div class="flex flex-col gap-1">
-				<span id={untilId} class="font-mono text-meta tracking-wide text-muted uppercase">
+				<span id={untilId} class="text-meta text-muted">
 					{t.intervalUntilLabel}
 				</span>
 				<div data-js-only>
@@ -129,7 +129,7 @@
 				<NativeFallback name="validTo" value={until} {options} label={t.intervalUntilLabel} />
 			</div>
 			<div class="flex min-w-40 flex-1 flex-col gap-1">
-				<label for={dateId} class="font-mono text-meta tracking-wide text-muted uppercase">
+				<label for={dateId} class="text-meta text-muted">
 					{t.intervalDateLabel}
 				</label>
 				<Input

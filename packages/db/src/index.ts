@@ -149,6 +149,7 @@ export {
 	nextEntityLanguage,
 	saveEntityBody,
 	setEntityVisibility,
+	EntityBodyChangedError,
 	setEntityLanguage,
 	setEntityAliases,
 	resetEntityLanguageToDetected,
