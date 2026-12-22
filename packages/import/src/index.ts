@@ -139,6 +139,7 @@ export {
 	ArchiveParseError,
 	ArchiveEntryExtractionError,
 	stripHtmlPresentationNoise,
+	declaredUnpackedBytes,
 	type ArchiveLimits
 } from './archive.js';
 
@@ -223,6 +224,7 @@ export {
 	ImportJobRunner,
 	estimateImportJob,
 	admitAndCreateImportJob,
+	createImportJobWithinQuota,
 	acceptImportProposal,
 	acceptAnyImportProposal,
 	isRelationTypeProposalKind,
