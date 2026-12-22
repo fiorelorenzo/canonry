@@ -51,9 +51,13 @@
 	/** The pin whose reveal is waiting for a yes. */
 	let asking = $state<string | null>(null);
 
-	function reveal(entityId: string) {
+	/** Closing the question hands the keyboard back to the eye that asked it. */
+	function close(event: MouseEvent) {
+		(event.currentTarget as HTMLElement)
+			.closest('li')
+			?.querySelector<HTMLElement>('[data-reveal]')
+			?.focus();
 		asking = null;
-		onReveal(entityId);
 	}
 
 	/** The question takes the keyboard, on the answer that changes nothing, and scrolls clear
@@ -143,6 +147,7 @@
 								variant="secondary"
 								size="icon"
 								class="size-11"
+								data-reveal
 								aria-label={t.reveal(pin.name)}
 								title={canReveal ? t.reveal(pin.name) : t.revealNeedsSession}
 								disabled={!canReveal}
@@ -171,7 +176,14 @@
 							<Notice tone="warn" role="alert">
 								<p>{t.confirmReveal(pin.name)}</p>
 								<div class="mt-2 flex flex-wrap gap-2">
-									<Button type="button" class="h-11" onclick={() => reveal(pin.entityId)}>
+									<Button
+										type="button"
+										class="h-11"
+										onclick={(event: MouseEvent) => {
+											close(event);
+											onReveal(pin.entityId);
+										}}
+									>
 										{t.confirm}
 									</Button>
 									<Button
@@ -179,7 +191,7 @@
 										variant="secondary"
 										class="h-11"
 										data-cancel
-										onclick={() => (asking = null)}
+										onclick={close}
 									>
 										{t.cancel}
 									</Button>
