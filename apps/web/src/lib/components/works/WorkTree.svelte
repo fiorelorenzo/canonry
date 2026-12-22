@@ -1,19 +1,3 @@
-<script lang="ts" module>
-	import BookOpenIcon from '@lucide/svelte/icons/book-open';
-	import ClapperboardIcon from '@lucide/svelte/icons/clapperboard';
-	import LayersIcon from '@lucide/svelte/icons/layers';
-	import SwordsIcon from '@lucide/svelte/icons/swords';
-	import type { WorkNodeKind } from '@canonry/db/schema';
-
-	// The shape says the kind, and the word says it to a screen reader.
-	const ICONS = {
-		act: LayersIcon,
-		chapter: BookOpenIcon,
-		scene: ClapperboardIcon,
-		encounter: SwordsIcon
-	} satisfies Record<WorkNodeKind, unknown>;
-</script>
-
 <script lang="ts">
 	/**
 	 * Decision B5 = A's left pane: the whole tree, one line per node, indented by depth.
@@ -30,6 +14,7 @@
 	 */
 	import { resolve } from '$app/paths';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import type { WorkNodeKind } from '@canonry/db/schema';
 
 	export interface TreeItem {
 		id: string;
@@ -59,19 +44,21 @@
 <nav class="flex flex-col gap-0.5" aria-label={t.works.tree.ariaLabel}>
 	{#each tree as node (node.id)}
 		{@const active = node.id === activeNodeId}
-		{@const Icon = ICONS[node.kind]}
 		<a
 			href={resolve(`w/${universeSlug}/works/${workSlug}/${node.id}`)}
-			style="padding-left: {node.depth * 16 + 8}px"
-			class={[
-				'flex min-h-11 items-center gap-2 rounded-md pr-2 text-body',
-				active ? 'bg-selected font-semibold text-ink' : 'text-ink-2 hover:bg-frame'
-			]}
+			style="padding-left: {node.depth * 12 + 8}px"
+			class="flex items-center gap-1.5 rounded-md py-1 pr-2 text-body"
+			class:bg-panel={active}
+			class:font-semibold={active}
+			class:text-ink={active}
+			class:text-ink-2={!active}
+			class:hover:bg-panel-2={!active}
 			aria-current={active ? 'page' : undefined}
 		>
-			<Icon aria-hidden="true" class="size-4 shrink-0" />
-			<span class="sr-only">{t.works.kinds[node.kind]}</span>
-			<span class="min-w-0 break-words">{node.title}</span>
+			<span class="shrink-0 font-mono text-meta text-muted uppercase">
+				{t.works.kinds[node.kind][0]}
+			</span>
+			<span class="truncate">{node.title}</span>
 		</a>
 	{/each}
 </nav>

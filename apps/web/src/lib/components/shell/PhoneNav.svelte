@@ -185,8 +185,7 @@
 		>
 			<PlusIcon class="size-6" aria-hidden="true" />
 		</a>
-		<!-- eslint-enable svelte/no-navigation-without-resolve -->
-		{@render tab(resolve(`w/${universeSlug}/campaign`), 'campaign', universeT.nav.campaign, 0)}
+		{@render tab(resolve(`w/${universeSlug}/works`), 'campaign', universeT.nav.campaign, 0)}
 		<button
 			type="button"
 			onclick={() => (sheetOpen = true)}

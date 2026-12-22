@@ -1,217 +1,255 @@
 <script lang="ts">
 	/**
-	 * One scene (or act, chapter, encounter): its text, the entries the text names and the
-	 * way to the table (B5 = A, LOR-1599). The entries are read-only, a mark for one that
-	 * changed since the scene was saved and a link: whatever changed is decided on the entry
-	 * or in the queue, never here.
+	 * Decision B5 = A: the scene editor next to its own tree (the layout's left pane) and
+	 * its "Uses" aside. The uses list is read-only - a fresh dot and a link to the entry,
+	 * "nothing more" (B5's own guardrail callout): accepting whatever changed happens on
+	 * the entry itself, never here.
 	 *
-	 * **Without JavaScript** the title, the move buttons and the add-child form keep working.
+	 * Issue #286, decision O4 = B: the add-child form's `kind` is the same shipped
+	 * vocabulary as the tree page's own, so it takes the same Select and the same
+	 * `<noscript>` fallback. **Without JavaScript this form keeps working**: the
+	 * `<details>` around it is native, and `ui/native-fallback` posts the value the
+	 * popover cannot.
 	 */
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
-	import ArrowDownIcon from '@lucide/svelte/icons/arrow-down';
-	import ArrowUpIcon from '@lucide/svelte/icons/arrow-up';
-	import HistoryIcon from '@lucide/svelte/icons/history';
-	import PlusIcon from '@lucide/svelte/icons/plus';
-	import BringToTable from '#lib/components/campaign/BringToTable.svelte';
-	import MarkdownEditor from '#lib/components/entry/MarkdownEditor.svelte';
-	import NodeForm from '#lib/components/works/NodeForm.svelte';
+	import { Page } from '#lib/components/ui/page/index.ts';
+	import { dateFormat, messages } from '#lib/i18n/index.ts';
+	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
-	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
-	import { KindSymbol } from '#lib/components/ui/kind-symbol/index.ts';
-	import { Page } from '#lib/components/ui/page/index.ts';
-	import { getKindCatalogue } from '#lib/kinds-context.ts';
-	import { dateFormat, messages } from '#lib/i18n/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import { NativeFallback } from '#lib/components/ui/native-fallback/index.ts';
+	import MarkdownEditor from '#lib/components/entry/MarkdownEditor.svelte';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
-
-	const all = $derived(messages(data.locale));
-	const t = $derived(all.works);
-	const slug = $derived(data.current.slug);
-	const kinds = getKindCatalogue();
-	const kindWord = $derived(all.proposals.diffCard.entityTypeLabel);
-
+	let t = $derived(messages(data.locale));
 	let moving = $state(false);
 	let saving = $state(false);
+	let addingChild = $state(false);
 
 	// svelte-ignore state_referenced_locally
 	let title = $state(data.node.title);
 	// svelte-ignore state_referenced_locally
 	let body = $state(data.node.body);
 
-	function formatWhen(value: Date): string {
-		return dateFormat(data.locale, { dateStyle: 'medium', timeStyle: 'short' }).format(value);
-	}
+	const kindOptions = $derived(
+		Object.entries(t.works.kinds).map(([value, label]) => ({ value, label }))
+	);
+	let childKind = $state('act');
+	const childKindLabel = $derived(
+		kindOptions.find((option) => option.value === childKind)?.label ?? childKind
+	);
 
-	const MOVES = [
-		{ action: '?/moveUp', icon: ArrowUpIcon, label: 'moveUp' },
-		{ action: '?/moveDown', icon: ArrowDownIcon, label: 'moveDown' }
-	] as const;
+	function formatWhen(value: string | Date): string {
+		const date = typeof value === 'string' ? new Date(value) : value;
+		return dateFormat(data.locale, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+	}
 </script>
 
-<Page
-	width="wide"
-	title={t.kinds[data.node.kind]}
-	bodyClass="flex flex-col gap-8 pb-8 xl:grid xl:grid-cols-[minmax(0,1fr)_18rem] xl:grid-rows-[auto_1fr] xl:items-start"
->
-	{#snippet actions()}
-		{#if data.canWrite}
-			{#each MOVES as move (move.action)}
-				<form
-					method="POST"
-					action={move.action}
-					use:enhance={() => {
-						moving = true;
-						return async ({ update }) => {
-							// The other fields keep what was typed: only the order changed.
-							await update({ reset: false });
-							moving = false;
-						};
-					}}
-				>
-					<Button
-						type="submit"
-						variant="secondary"
-						size="icon"
-						class="size-11"
-						aria-label={t.node[move.label]}
-						title={t.node[move.label]}
-						disabled={moving}
-					>
-						<move.icon aria-hidden="true" />
-					</Button>
-				</form>
-			{/each}
-			<Button type="submit" form="scene-form" class="h-11" busy={saving} busyLabel={t.node.saving}>
-				{t.node.save}
-			</Button>
-		{/if}
-	{/snippet}
-
-	{#if data.canWrite}
-		<section
-			class="rounded-lg border-[1.5px] border-ink bg-panel p-4 xl:col-start-2 xl:row-start-1"
-			aria-label={all.campaign.bring}
-		>
-			{#key data.node.id}
-				<BringToTable
-					universeSlug={slug}
-					places={data.table.places}
-					initialPlaceId={data.table.placeId}
-					sessions={data.table.sessions}
-					initialSessionId={data.table.sessionId}
-					workNodeId={data.node.id}
-					locale={data.locale}
-				/>
-			{/key}
-		</section>
-	{/if}
-
-	<article class="min-w-0 xl:col-start-1 xl:row-span-2 xl:row-start-1">
-		<p class="mb-2 flex flex-wrap items-center gap-x-1.5 text-meta text-muted">
-			<a
-				class="inline-flex min-h-11 items-center underline-offset-4 hover:underline"
-				href="{resolve(`w/${slug}/campaign`)}?work={data.work.slug}"
-			>
-				{all.campaign.title}
+<!-- X1 = A (#598): the width is declared once, here, and `bodyClass` carries the flex row
+     this body is. It used to apply the `max-w-working` token to its own element rather
+     than go through `PageBody`, because the "Uses" aside beside the article is a
+     fixed-width secondary panel the same way `[work]/+layout.svelte`'s tree is, not body
+     content the width system should cap. Same class set as before, one declaration fewer:
+     the band above it now reads the width from the same place. -->
+<Page width="working" title={data.node.title} bodyClass="flex min-w-0">
+	<article class="min-w-0 flex-1 px-6 py-8">
+		<p class="mb-3 text-meta text-muted">
+			<a class="hover:underline" href={resolve(`w/${data.current.slug}/works/${data.work.slug}`)}>
+				{data.work.name}
 			</a>
-			<span aria-hidden="true">/</span>
-			<span>{data.work.name}</span>
+
 			{#each data.ancestors as ancestor (ancestor.id)}
-				<span aria-hidden="true">/</span>
-				<a
-					class="inline-flex min-h-11 items-center underline-offset-4 hover:underline"
-					href={resolve(`w/${slug}/works/${data.work.slug}/${ancestor.id}`)}
-				>
-					{ancestor.title}
-				</a>
+				/ {ancestor.title}
 			{/each}
+			/ <span class="text-ink-2">{data.node.title}</span>
 		</p>
+
+		<div class="mb-4 flex items-center gap-2">
+			<Badge class="bg-selected text-ink">
+				{t.works.kinds[data.node.kind] ?? data.node.kind}
+			</Badge>
+			<form
+				method="POST"
+				action="?/moveUp"
+				use:enhance={() => {
+					moving = true;
+					return async ({ update }) => {
+						await update();
+						moving = false;
+					};
+				}}
+			>
+				<Button
+					type="submit"
+					variant="secondary"
+					size="sm"
+					busy={moving}
+					busyLabel={t.works.node.moving}
+				>
+					{t.works.node.moveUp}
+				</Button>
+			</form>
+			<form
+				method="POST"
+				action="?/moveDown"
+				use:enhance={() => {
+					moving = true;
+					return async ({ update }) => {
+						await update();
+						moving = false;
+					};
+				}}
+			>
+				<Button
+					type="submit"
+					variant="secondary"
+					size="sm"
+					busy={moving}
+					busyLabel={t.works.node.moving}
+				>
+					{t.works.node.moveDown}
+				</Button>
+			</form>
+		</div>
+
 		<form
-			id="scene-form"
 			method="POST"
 			action="?/save"
 			use:enhance={() => {
 				saving = true;
 				return async ({ update }) => {
-					await update({ reset: false });
+					await update();
 					saving = false;
 				};
 			}}
 		>
-			<!-- #147: the title stays a bare input on purpose, it reads as the scene's
-			     heading; shadcn's Input would flatten it into a form field. -->
+			<!-- #147: the title stays a bare input on purpose - it reads as the scene's
+				heading (font-display text-page-title, no border chrome but a focus underline),
+				and shadcn's Input would flatten that into a form field. Its meaning lives
+				in the styling a generic control can't carry. -->
 			<label class="mb-3 block">
-				<span class="sr-only">{t.node.titleSrLabel}</span>
+				<span class="sr-only">{t.works.node.titleSrLabel}</span>
 				<input
 					name="title"
 					bind:value={title}
 					required
-					readonly={!data.canWrite}
-					class="min-h-11 w-full border-0 border-b border-line-2 bg-transparent px-0 py-1 font-display text-head text-ink outline-none focus:border-focus"
+					class="w-full border-0 border-b border-line-2 bg-transparent px-0 py-1 font-display text-page-title text-ink outline-none focus:border-focus"
 				/>
 			</label>
 			<MarkdownEditor bind:value={body} targets={data.mentionTargets} locale={data.locale} />
 			<input type="hidden" name="body" value={body} />
-			{#if form?.message && !('form' in form)}
-				<p class="mt-2 text-body text-danger" role="alert">{form.message}</p>
+			{#if form?.message}
+				<p class="mt-2 text-body text-danger">{form.message}</p>
 			{/if}
+			<div class="mt-4 flex justify-end">
+				<Button type="submit" busy={saving} busyLabel={t.works.node.saving}>
+					{t.works.node.save}
+				</Button>
+			</div>
 		</form>
 
-		{#if data.canWrite}
-			<details class="mt-6 border-t border-line pt-2" open={!!form && 'form' in form}>
-				<summary class="flex min-h-11 cursor-pointer items-center gap-2 text-body text-ink">
-					<PlusIcon aria-hidden="true" class="size-4" />
-					{t.node.addChildSummary(data.node.title)}
-				</summary>
-				<div class="max-w-measure pt-2">
-					<NodeForm
-						action="?/addChild"
-						message={form && 'form' in form ? form.message : undefined}
-						locale={data.locale}
+		<details class="mt-8 border-t border-line pt-4">
+			<summary class="cursor-pointer text-meta font-semibold tracking-wide text-muted uppercase">
+				{t.works.node.addChildSummary(data.node.title)}
+			</summary>
+			<form
+				method="POST"
+				action="?/addChild"
+				class="mt-3 flex max-w-sm flex-col gap-3"
+				use:enhance={() => {
+					addingChild = true;
+					return async ({ update }) => {
+						await update();
+						addingChild = false;
+					};
+				}}
+			>
+				<label class="flex flex-col gap-1 text-body text-ink-2">
+					{t.works.node.titleLabel}
+					<Input name="title" required />
+				</label>
+				<div class="flex flex-col gap-1 text-body text-ink-2">
+					<label for="work-child-kind">{t.works.node.kindLabel}</label>
+					<div data-js-only>
+						<Select.Root type="single" bind:value={childKind}>
+							<Select.Trigger id="work-child-kind" class="w-full">{childKindLabel}</Select.Trigger>
+							<Select.Content>
+								{#each kindOptions as option (option.value)}
+									<Select.Item value={option.value} label={option.label}>
+										{option.label}
+									</Select.Item>
+								{/each}
+							</Select.Content>
+						</Select.Root>
+					</div>
+					<NativeFallback
+						name="kind"
+						value={childKind}
+						options={kindOptions}
+						label={t.works.node.kindLabel}
 					/>
 				</div>
-			</details>
-		{/if}
+				<Button
+					type="submit"
+					variant="secondary"
+					size="sm"
+					busy={addingChild}
+					busyLabel={t.works.node.addingNode}
+				>
+					{t.works.node.addNodeButton}
+				</Button>
+			</form>
+		</details>
 	</article>
 
-	<section aria-labelledby="scene-uses-heading" class="xl:col-start-2 xl:row-start-2">
-		<h2 id="scene-uses-heading" class="mb-2 font-display text-title text-ink">
-			{t.node.usesHeading}
+	<aside class="w-60 flex-none border-l border-line bg-panel-2 p-4">
+		<h2 class="text-meta font-semibold tracking-wide text-muted uppercase">
+			{t.works.node.usesHeading}
 		</h2>
 		{#if data.uses.length === 0}
-			<EmptyState kind="derived" message={t.node.noUses} explanation={t.node.usesHint} />
+			<EmptyState
+				kind="derived"
+				message={t.works.node.noUses}
+				explanation={t.works.node.usesHint}
+			/>
 		{:else}
-			<ul class="flex flex-col divide-y divide-line">
+			<ul class="mt-2 flex flex-col gap-2">
 				{#each data.uses as use (use.entityId)}
-					<li class="flex items-start gap-3 py-2">
-						<KindSymbol
-							kind={kinds().root(use.type)}
-							label={kinds().label(use.type, kindWord)}
-							size="sm"
-							class="mt-2.5"
-						/>
-						<div class="min-w-0">
+					<li
+						class="rounded-md border px-2.5 py-2 text-body"
+						class:border-ink={use.fresh}
+						class:bg-selected={use.fresh}
+						class:border-line={!use.fresh}
+						class:bg-panel={!use.fresh}
+					>
+						<div class="flex items-center gap-1.5">
+							<span
+								class="h-1.5 w-1.5 flex-none rounded-full"
+								class:bg-ink={use.fresh}
+								class:bg-line-2={!use.fresh}
+							></span>
 							<a
-								href={resolve(`w/${slug}/e/${use.slug}`)}
-								class="inline-flex min-h-11 items-center font-serif text-title font-semibold text-ink line-name"
+								href={resolve(`w/${data.current.slug}/e/${use.slug}`)}
+								class="truncate font-medium text-ink hover:underline hover:underline-offset-4"
 							>
 								{use.name}
 							</a>
-							{#if use.fresh}
-								<p>
-									<Badge variant="warn" icon={HistoryIcon}>
-										{t.node.changedAt(formatWhen(use.changedAt))}
-									</Badge>
-								</p>
-							{/if}
 						</div>
+						{#if use.fresh}
+							<p class="mt-1 font-mono text-meta text-ink-2">
+								{t.works.node.changedAt(formatWhen(use.changedAt))}
+							</p>
+						{/if}
 					</li>
 				{/each}
 			</ul>
-			<p class="mt-2 text-meta text-muted">{t.node.usesHint}</p>
+			<p class="mt-3 text-meta text-muted">
+				{t.works.node.usesHint}
+			</p>
 		{/if}
-	</section>
+	</aside>
 </Page>

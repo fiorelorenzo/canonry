@@ -1,25 +1,19 @@
 <script lang="ts">
 	/**
-	 * The Loremaster's face (decision RD5), drawn from the geometry in
-	 * `@canonry/tokens/loremaster-face`.
+	 * The Loremaster's face (decision RD5), "il legame": two entries and the line between
+	 * them, which together make a face. The line follows RD3's legend: solid when it rests
+	 * or has finished, dashed while it proposes, dotted while it reads.
 	 *
 	 * The face never appears alone. This component draws it with the sentence that says the
-	 * state; the drawing is `aria-hidden` and the sentence is the accessible text. It holds each face for a minimum time (`holdFace`), and face
+	 * state; the drawing is `aria-hidden` and the sentence is the accessible text. Under 40px
+	 * it takes a heavier line. It holds each face for a minimum time (`holdFace`), and face
 	 * and sentence change together.
 	 *
 	 * Only the mascot at work loops (RD6); "accepted" and "waiting" move once; under reduced
 	 * motion nothing moves and every expression is still told apart by its drawing.
 	 */
-	import {
-		drawFace,
-		EYE_RADIUS,
-		LID_WIDTH,
-		PUPIL_RADIUS,
-		type FaceEye,
-		type FaceState
-	} from '@canonry/tokens/loremaster-face';
 	import { untrack, type Snippet } from 'svelte';
-	import { holdFace } from './face.ts';
+	import { holdFace, type FaceState } from './face.ts';
 
 	let {
 		face,
@@ -62,27 +56,60 @@
 		return () => clearTimeout(timer);
 	});
 
-	const drawing = $derived(drawFace(held.value.face, size));
+	interface Expression {
+		line: 'solid' | 'dash' | 'dots';
+		/** How far the line bends: a smile down, a frown when negative. */
+		bow: number;
+		look?: [number, number];
+		lift?: number;
+		eyes?: 'happy' | 'closed' | 'wink';
+	}
+
+	const EXPRESSIONS: Record<FaceState, Expression> = {
+		idle: { line: 'solid', bow: 34 },
+		listening: { line: 'solid', bow: 22, look: [-4, 4] },
+		reading: { line: 'dots', bow: 26, look: [3, 3] },
+		drafting: { line: 'dash', bow: 30, look: [4, 4] },
+		waiting: { line: 'dash', bow: 34, look: [2, -4], lift: 9 },
+		done: { line: 'solid', bow: 48, eyes: 'happy' },
+		sorry: { line: 'solid', bow: -16, look: [0, 5] },
+		asleep: { line: 'solid', bow: 5, eyes: 'closed' },
+		table: { line: 'solid', bow: 36, eyes: 'wink', look: [3, 0] }
+	};
+
+	const small = $derived(size < 40);
+	const width = $derived(!small ? 11 : size < 30 ? 15 : 13);
+	const shape = $derived(EXPRESSIONS[held.value.face]);
+	// Dash and gap grow with the stroke, so round caps never close the gaps into a solid line.
+	const dash = $derived(
+		shape.line === 'dash'
+			? [width * 0.6, width * 1.8]
+			: shape.line === 'dots'
+				? [0.1, width * 1.6]
+				: null
+	);
+	const lift = $derived(shape.lift ?? 0);
 </script>
 
-{#snippet eye({ x, y, lid, pupil }: FaceEye)}
-	<circle cx={x} cy={y} r={EYE_RADIUS} fill="var(--body)" />
-	{#if lid === null}
+{#snippet eye(x: number, y: number, kind: 'open' | 'happy' | 'closed')}
+	<circle cx={x} cy={y} r="20" fill="var(--body)" />
+	{#if kind === 'open'}
 		<g class="k-eye" style="transform-origin: {x}px {y}px">
 			<circle
 				class="k-pupil"
-				cx={pupil.x}
-				cy={pupil.y}
-				r={PUPIL_RADIUS}
+				cx={x + (shape.look?.[0] ?? 0)}
+				cy={y + (shape.look?.[1] ?? 0)}
+				r="8.2"
 				fill="var(--color-paper)"
 			/>
 		</g>
 	{:else}
 		<path
-			d={lid}
+			d="M{x - 9} {kind === 'closed' ? y - 1 : y + 3}Q{x} {kind === 'closed' ? y + 9 : y - 11} {x +
+				9} {kind === 'closed' ? y - 1 : y + 3}"
 			fill="none"
 			stroke="var(--color-paper)"
-			stroke-width={LID_WIDTH}
+			stroke-width="5.4"
 			stroke-linecap="round"
 		/>
 	{/if}
@@ -97,25 +124,25 @@
 	<svg
 		class="lore lore-{held.value.face} flex-none overflow-visible"
 		style:--body={held.value.face === 'asleep' ? 'var(--color-line-2)' : 'var(--color-lore-line)'}
-		style:--period={drawing.dash ? -(drawing.dash[0] + drawing.dash[1]) : 0}
-		viewBox={drawing.viewBox}
-		width={drawing.width}
-		height={drawing.height}
+		style:--period={dash ? -(dash[0]! + dash[1]!) : 0}
+		viewBox={small ? '8 12 112 112' : '4 12 120 108'}
+		width={size}
+		height={small ? size : Math.round(size * 0.9)}
 		focusable="false"
 		aria-hidden="true"
 	>
 		<g class="k-bob">
 			<path
 				class="k-line"
-				d={drawing.line}
+				d="M33 60C33 {74 + shape.bow * 1.35} 95 {74 + shape.bow * 1.35} 95 {60 - lift}"
 				fill="none"
 				stroke="var(--body)"
-				stroke-width={drawing.strokeWidth}
+				stroke-width={width}
 				stroke-linecap="round"
-				stroke-dasharray={drawing.dash?.join(' ')}
+				stroke-dasharray={dash ? dash.join(' ') : undefined}
 			/>
-			{@render eye(drawing.eyes[0])}
-			{@render eye(drawing.eyes[1])}
+			{@render eye(33, 46, shape.eyes === 'wink' ? 'open' : (shape.eyes ?? 'open'))}
+			{@render eye(95, 46 - lift, shape.eyes === 'wink' ? 'closed' : (shape.eyes ?? 'open'))}
 		</g>
 	</svg>
 	<span class="min-w-0">

@@ -10,11 +10,3 @@
  *
  * The tokens name `/fonts/*.woff2` (Literata and Inter), which this app serves from
  * `static/fonts`. */
-
-/* The drawing quotes with curly double quotes in both languages, where the browser would
- * give Italian guillemets. */
-@layer base {
-	q {
-		quotes: '\201C' '\201D';
-	}
-}

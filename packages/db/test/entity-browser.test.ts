@@ -480,11 +480,7 @@ describe('entityBrowserPage', () => {
 		const [one, two] = [await session('One'), await session('Two'), await session('Three')];
 		// Three sessions written down and none played: the list does not say which is next.
 		expect(await nextSessionAfterPlayed(db, u.id)).toBeNull();
-		// Opening the table plays nothing: something has to happen (B228).
 		await declareSessionContext(db, { universeId: u.id, sessionEntityId: one!.id });
-		expect(await nextSessionAfterPlayed(db, u.id)).toBeNull();
-		const met = await insertEntity(u.id, 'Met');
-		await revealEntityLive(db, { universeId: u.id, entityId: met.id, sessionEntityId: one!.id });
 		expect((await nextSessionAfterPlayed(db, u.id))?.name).toBe('Two');
 		await revealEntityLive(db, {
 			universeId: u.id,

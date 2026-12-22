@@ -10,7 +10,6 @@ import {
 	createEntity,
 	declareSessionContext,
 	endSessionContext,
-	revealEntityLive,
 	eq,
 	saveEntityBody,
 	type Db
@@ -155,12 +154,6 @@ describe('/w/[universe]: what the world home says', () => {
 		});
 		await createEntity(db, { universeId: row.id, type: 'session', name: 'A drink with Aldric' });
 		await declareSessionContext(db, { universeId: row.id, sessionEntityId: played.id });
-		await revealEntityLive(db, {
-			universeId: row.id,
-			entityId: aldric.id,
-			sessionEntityId: played.id,
-			confirmedBy: ownerId
-		});
 		await endSessionContext(db, row.id);
 
 		const [plan] = await db

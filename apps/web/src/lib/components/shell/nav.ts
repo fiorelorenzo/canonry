@@ -6,7 +6,8 @@
  * The map of links (LOR-1273) is the third place of `world` once its page exists; until
  * then it is not listed, so nothing links to a page that is not there.
  *
- * Deciding is `/proposals`, the campaign is `/campaign`, play is `/table`.
+ * Addresses are the ones the pages already had: deciding is `/proposals`, the campaign is
+ * `/works`, play is `/table`.
  */
 export type NavId =
 	'decide' | 'home' | 'entries' | 'campaign' | 'table' | 'players' | 'settings' | 'import';
@@ -24,7 +25,7 @@ export interface NavGroup {
 const DECIDE: NavItem = { id: 'decide', href: (slug) => `w/${slug}/proposals` };
 const HOME: NavItem = { id: 'home', href: (slug) => `w/${slug}` };
 const ENTRIES: NavItem = { id: 'entries', href: (slug) => `w/${slug}/entries` };
-const CAMPAIGN: NavItem = { id: 'campaign', href: (slug) => `w/${slug}/campaign` };
+const CAMPAIGN: NavItem = { id: 'campaign', href: (slug) => `w/${slug}/works` };
 const TABLE: NavItem = { id: 'table', href: (slug) => `w/${slug}/table` };
 const PLAYERS: NavItem = { id: 'players', href: (slug) => `w/${slug}/players` };
 

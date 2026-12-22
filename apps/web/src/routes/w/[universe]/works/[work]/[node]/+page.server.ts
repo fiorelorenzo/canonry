@@ -23,7 +23,6 @@ import {
 import type { WorkNodeKind } from '@canonry/db/schema';
 import { messages } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
-import { tableTarget } from '../../../campaign/_server/campaign.js';
 import { normalizeMentions, resolveMentionName, type MentionTarget } from '#lib/markdown.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -86,22 +85,17 @@ async function loadAccessAndNode(
 }
 
 export const load: PageServerLoad = async ({ parent, params }) => {
-	const { current, work, membershipRole } = await parent();
+	const { current, work } = await parent();
 	const conn = db();
 
 	const node = await workNodeById(conn, params.node);
 	if (!node || node.workId !== work.id) error(404, 'No such node');
 
-	const [ancestors, uses, mentionTargets, target] = await Promise.all([
+	const [ancestors, uses, mentionTargets] = await Promise.all([
 		ancestorsOf(conn, node.id),
 		usesForNode(conn, node.id),
-		mentionTargetsFor(conn, current.id),
-		tableTarget(conn, current.id)
+		mentionTargetsFor(conn, current.id)
 	]);
-	// The scene names the places it happens in; where it names none, the party is where the
-	// table last left it.
-	const named = new Set(uses.map((use) => use.entityId));
-	const namedPlace = target.places.find((place) => named.has(place.id));
 
 	return {
 		node: {
@@ -113,15 +107,7 @@ export const load: PageServerLoad = async ({ parent, params }) => {
 		},
 		ancestors,
 		uses,
-		mentionTargets,
-		canWrite: membershipRole !== 'viewer',
-		table: {
-			places: target.places,
-			placeId: (namedPlace ?? target.lastPlace)?.id ?? null,
-			sessions: target.sessions,
-			// A running evening keeps its session.
-			sessionId: target.next?.id ?? null
-		}
+		mentionTargets
 	};
 };
 
@@ -167,12 +153,10 @@ export const actions: Actions = {
 		const title = form.get('title');
 		const kind = form.get('kind');
 		if (typeof title !== 'string' || title.trim().length === 0) {
-			const message = messages(locals.locale).works.errors.nodeNeedsTitle;
-			return fail(400, { form: 'child', message });
+			return fail(400, { message: messages(locals.locale).works.errors.nodeNeedsTitle });
 		}
 		if (!isWorkNodeKind(kind)) {
-			const message = messages(locals.locale).works.errors.pickNodeKind;
-			return fail(400, { form: 'child', message });
+			return fail(400, { message: messages(locals.locale).works.errors.pickNodeKind });
 		}
 
 		const child = await createWorkNode(conn, {
