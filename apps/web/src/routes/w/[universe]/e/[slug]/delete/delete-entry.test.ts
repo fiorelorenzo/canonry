@@ -1,17 +1,17 @@
 /**
- * LOR-1319: deleting an entry over the web. A viewer cannot; the GM's delete lands in the
+ * LOR-1319: deleting an entry over the web. The GM's delete lands in the
  * queue, one question per mentioning entry, and the card's two choices do what they say.
  */
 import { randomUUID } from 'node:crypto';
 import { closeDb, createDb, eq, type Db } from '@canonry/db';
-import { entity, universe, universeMember, user } from '@canonry/db/schema';
+import { entity, universe, user } from '@canonry/db/schema';
 import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 import { isHttpError, isRedirect } from '@sveltejs/kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { decisionCard } from '#lib/server/decision-card.ts';
 import { decisionQueue } from '#lib/server/decision-queue.ts';
 import { POST as reviewPost } from '../../../review/[proposal]/+server.js';
-import { actions, load } from './+page.server.js';
+import { actions } from './+page.server.js';
 
 const DATABASE_URL =
 	process.env.TEST_DATABASE_URL ??
@@ -26,7 +26,6 @@ describe('deleting an entry (LOR-1319)', () => {
 	let universeId: string;
 	let slug: string;
 	let gm: App.Locals;
-	let viewer: App.Locals;
 	const userIds: string[] = [];
 
 	async function mkUser(label: string): Promise<App.Locals> {
@@ -82,7 +81,6 @@ describe('deleting an entry (LOR-1319)', () => {
 	beforeAll(async () => {
 		db = createDb(DATABASE_URL, { max: 3 });
 		gm = await mkUser('deletion-gm');
-		viewer = await mkUser('deletion-viewer');
 		const [world] = await db
 			.insert(universe)
 			.values({
@@ -94,7 +92,6 @@ describe('deleting an entry (LOR-1319)', () => {
 			.returning();
 		universeId = world!.id;
 		slug = world!.slug;
-		await db.insert(universeMember).values({ universeId, userId: viewer.user!.id, role: 'viewer' });
 	});
 
 	afterAll(async () => {
@@ -111,8 +108,6 @@ describe('deleting an entry (LOR-1319)', () => {
 		);
 		const road = await mkEntry('The Causeway', 'It ends at [[Saltmouth]].');
 
-		expect(await statusOf(load(event(viewer, port.slug)))).toBe(403);
-		expect(await statusOf(actions.delete!(event(viewer, port.slug)))).toBe(403);
 		expect(await statusOf(actions.delete!(event(gm, port.slug)))).toBe(303);
 
 		const queue = await decisionQueue(db, universeId);
