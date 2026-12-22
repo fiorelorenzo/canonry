@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
 	entriesNamed,
+	mentionNames,
 	nameKey,
 	sentenceKey,
 	sentenceSpans,
@@ -19,6 +20,7 @@ import { relationType } from '../schema/relation.js';
 import { revision } from '../schema/revision.js';
 import { gmSentences } from './authorship.js';
 import { lockDerivation, refreshDerivedClaims } from './derived-claims.js';
+import { entriesGoingBy, nameKeySql, textList, type ReadableName } from './entry-names.js';
 import { slugifyEntityName } from './entities.js';
 import {
 	correctionHolds,
@@ -152,7 +154,11 @@ async function ownSentences(
 		.from(revision)
 		.where(eq(revision.entityId, entityId))
 		.orderBy(asc(revision.createdAt));
-	const names = await readableNames(db, universeId);
+	const names = await entriesGoingBy(
+		db,
+		universeId,
+		history.flatMap((row) => mentionNames(row.body))
+	);
 	const named = new Map<string, string | null>();
 	return gmSentences(history, revisionId, spans, (written) => {
 		let found = named.get(written);
@@ -200,25 +206,6 @@ export async function readingTarget(db: Db, entityId: string): Promise<ReadingTa
 		.limit(1);
 	const own = await ownSentences(db, row.universeId, entityId, latest.id, row.body);
 	return { ...row, entityId, revisionId: latest.id, own, read: read ?? null };
-}
-
-export interface ReadableName {
-	id: string;
-	name: string;
-	aliases: EntityAlias[];
-	kind: EntityKindKey;
-}
-
-/** Every entry of a universe by the names it goes by, which is what a mention resolves against. */
-export async function readableNames(
-	db: Pick<Db, 'select'>,
-	universeId: string
-): Promise<ReadableName[]> {
-	return db
-		.select({ id: entity.id, name: entity.name, aliases: entity.aliases, kind: entityKind.key })
-		.from(entity)
-		.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
-		.where(eq(entity.universeId, universeId));
 }
 
 /** One claim a model read and code checked: the sentence by where it starts in the body. */
@@ -393,17 +380,15 @@ function endsOf(
 	return ends;
 }
 
-async function namesById(
-	tx: Pick<Db, 'select'>,
-	universeId: string
-): Promise<Map<string, string[]>> {
-	return new Map(
-		(await readableNames(tx, universeId)).map((entry) => [
-			entry.id,
-			[entry.name, ...entry.aliases.map((alias) => alias.text)]
-		])
+/** By id, the names each of these entries goes by. */
+const namesBy = (entries: ReadableName[]): Map<string, string[]> =>
+	new Map(
+		entries.map((entry) => [entry.id, [entry.name, ...entry.aliases.map((alias) => alias.text)]])
 	);
-}
+
+/** The entries a claim is about. */
+const endIds = (row: { subjectEntityId: string; objectEntityId: string | null }): string[] =>
+	row.objectEntityId === null ? [row.subjectEntityId] : [row.subjectEntityId, row.objectEntityId];
 
 const words = new Intl.Segmenter(undefined, { granularity: 'word' });
 
@@ -594,17 +579,20 @@ export async function applyReading(db: Db, input: ApplyReadingInput): Promise<Ap
 		const own = new Set(target.own.map((span) => span.start));
 		// What of the GM's nothing has read: the entry waits for it (LOR-1303).
 		let waiting = unread.some((span) => own.has(span.start));
+		const correctionRows = await readingCorrections(tx, entityId);
 		let entryNames: ReadableName[] | undefined;
 		let namesOf: Map<string, string[]> | undefined;
 		const loadNames = async (): Promise<void> => {
 			if (entryNames) return;
-			entryNames = await readableNames(tx, universeId);
-			namesOf = new Map(
-				entryNames.map((entry) => [
-					entry.id,
-					[entry.name, ...entry.aliases.map((alias) => alias.text)]
-				])
+			// Only what this run can ask about: the ends of the claims in play and the names a
+			// sentence left unresolved.
+			entryNames = await entriesGoingBy(
+				tx,
+				universeId,
+				[...(result?.unresolved ?? []), ...(read?.unresolved ?? [])].map((item) => item.name),
+				[entityId, ...[...existing, ...correctionRows, ...(result?.claims ?? [])].flatMap(endIds)]
 			);
+			namesOf = namesBy(entryNames);
 		};
 		/** The names or words each side of a claim goes by, the entry's own included. */
 		const bothEnds = (row: Triple): string[][] => [
@@ -624,7 +612,7 @@ export async function applyReading(db: Db, input: ApplyReadingInput): Promise<Ap
 		const history = correctionHistory(tx, entityId);
 		/** Sentences to read again because what kept their claim out has lapsed. */
 		const reread = new Set<string>();
-		for (const row of await readingCorrections(tx, entityId)) {
+		for (const row of correctionRows) {
 			if (!correctionHolds(row, inBody)) continue;
 			const key = tripleKey(row);
 			const present = row.sentences.some((hash) => inBody.has(hash));
@@ -949,7 +937,7 @@ export async function restoreReadings(
 	for (const row of rows) {
 		let at = place(row);
 		if (at && 'remaining' in at) {
-			namesOf ??= await namesById(tx, universeId);
+			namesOf ??= namesBy(await entriesGoingBy(tx, universeId, [], rows.flatMap(endIds)));
 			const excerpt = row.sourceBody.slice(row.spanStart!, row.spanEnd!);
 			at = stillSaying(at.remaining, excerpt, endsOf(row, entityId, namesOf));
 		}
@@ -1047,7 +1035,17 @@ async function fileDrafts(
 	model: ReadingResult['model']
 ): Promise<number> {
 	const { universeId, entityId, entityName } = input.target;
-	const entries = await readableNames(tx, universeId);
+	if (drafts.length === 0) return 0;
+	const entries = await entriesGoingBy(
+		tx,
+		universeId,
+		drafts.map((draft) => draft.name)
+	);
+	// Only the proposals and slugs a new draft could collide with.
+	const roots = drafts.map((draft) => slugifyEntityName(draft.name));
+	const under = textList(roots.map((root) => `${root}-%`));
+	const clashes = (slug: SQL) =>
+		sql`(${slug} = any(${textList(roots)}) or ${slug} like any(${under}))`;
 	const proposed = await tx
 		.select({
 			name: sql<string | null>`${proposal.patch} ->> 'name'`,
@@ -1058,7 +1056,13 @@ async function fileDrafts(
 			and(
 				eq(proposal.universeId, universeId),
 				inArray(proposal.kind, ['create', 'draft_entity']),
-				inArray(proposal.outcome, ['pending', 'rejected'])
+				inArray(proposal.outcome, ['pending', 'rejected']),
+				or(
+					sql`${nameKeySql(sql`(${proposal.patch} ->> 'name')`)} = any(${textList(
+						drafts.map((draft) => nameKey(draft.name))
+					)})`,
+					clashes(sql`(${proposal.patch} ->> 'slug')`)
+				)
 			)
 		);
 	const asked = new Set(proposed.flatMap((row) => (row.name ? [nameKey(row.name)] : [])));
@@ -1066,7 +1070,7 @@ async function fileDrafts(
 	const held = await tx
 		.select({ slug: entity.slug })
 		.from(entity)
-		.where(eq(entity.universeId, universeId));
+		.where(and(eq(entity.universeId, universeId), clashes(sql`${entity.slug}`)));
 	for (const row of held) slugs.add(row.slug);
 
 	const rows: (typeof proposal.$inferInsert)[] = [];

@@ -18,6 +18,8 @@ export {
 	aliasLanguageOf,
 	aliasTexts,
 	entriesNamed,
+	bareNameKey,
+	withoutArticle,
 	hasAlias,
 	mergeAliasTexts,
 	nameKey,

@@ -9,7 +9,19 @@ import {
 	type RulePredicate,
 	type StatedClaim
 } from '@canonry/canon';
-import { and, asc, eq, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
+import {
+	and,
+	asc,
+	eq,
+	inArray,
+	isNotNull,
+	isNull,
+	ne,
+	or,
+	sql,
+	type AnyColumn,
+	type SQL
+} from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '../client.js';
 import { claim, claimPremise } from '../schema/claim.js';
@@ -80,6 +92,39 @@ export async function lockDerivation(db: Pick<Db, 'execute'>, universeId: string
 	await db.execute(
 		sql`select pg_advisory_xact_lock(hashtextextended(${'canonry:derive:' + universeId}::text, 0))`
 	);
+}
+
+/** True where `column` is joined to one of `ids` by a chain of the stated claims a rule reads,
+ * walked either way. Derived claims only join claims that share an entry, so a run over this
+ * region derives what a run over the whole world would for it (`@canonry/canon`'s `derive`). */
+function connectedTo(
+	column: AnyColumn,
+	universeId: string,
+	ids: readonly string[],
+	predicateIds: readonly string[]
+): SQL {
+	const list = (values: readonly string[]) =>
+		sql`array[${sql.join(
+			values.map((value) => sql`${value}`),
+			sql`, `
+		)}]::uuid[]`;
+	const joined = (from: SQL, to: SQL) => sql`
+		select ${to} as id from claim as edge
+		where ${from} = region.id and edge.object_entity_id is not null
+			and edge.universe_id = ${universeId} and edge.status = 'active'
+			and edge.source_kind <> 'derived' and edge.predicate_id = any(${list(predicateIds)})`;
+	return sql`${column} in (
+		with recursive region(id) as (
+			select unnest(${list(ids)})
+			union
+			select next.id from region cross join lateral (
+				${joined(sql`edge.subject_entity_id`, sql`edge.object_entity_id`)}
+				union all
+				${joined(sql`edge.object_entity_id`, sql`edge.subject_entity_id`)}
+			) as next
+		)
+		select id from region
+	)`;
 }
 
 /**
@@ -162,7 +207,16 @@ export async function refreshDerivedClaims(
 								inArray(
 									claim.predicateId,
 									predicates.map((p) => p.id)
-								)
+								),
+								// A save reads the chains its entries are on, not the world (LOR-1318).
+								scope && scope.entityIds.length <= REGION_IN_LIST_LIMIT
+									? connectedTo(
+											claim.subjectEntityId,
+											universeId,
+											scope.entityIds,
+											predicates.map((p) => p.id)
+										)
+									: undefined
 							)
 						);
 		const kindByEntity = new Map<string, string>();

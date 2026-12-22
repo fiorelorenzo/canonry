@@ -1,0 +1,111 @@
+/**
+ * LOR-1318: the entries a text is about, found by the database so that a save reads those and not
+ * the whole world. Each query narrows to a superset in SQL; the caller applies the exact rule
+ * (`entriesNamed`, `mentionsIn`) to what comes back.
+ */
+import { bareNameKey, type EntityAlias } from '@canonry/lang';
+import { and, eq, inArray, ne, or, sql, type AnyColumn, type SQL } from 'drizzle-orm';
+import type { Db } from '../client.js';
+import { entity } from '../schema/entity.js';
+import { entityKind } from '../schema/entity-kind.js';
+import type { EntityKindKey } from '../schema/entity-kind.js';
+
+export interface ReadableName {
+	id: string;
+	name: string;
+	aliases: EntityAlias[];
+	kind: EntityKindKey;
+}
+
+/** `nameKey` as SQL: one apostrophe, single spaces, lower case. */
+export const nameKeySql = (text: SQL | AnyColumn): SQL =>
+	sql`lower(btrim(regexp_replace(replace(${text}, '’', ''''), '\\s+', ' ', 'g')))`;
+
+/** `bareNameKey` as SQL. */
+const bareKeyOf = (text: SQL | AnyColumn): SQL =>
+	sql`regexp_replace(${nameKeySql(text)}, '^((the|a|an|il|lo|la|i|gli|le|un|uno|una) |(l|un)'')', '')`;
+
+export const textList = (values: readonly string[]): SQL =>
+	sql`array[${sql.join(
+		values.map((value) => sql`${value}`),
+		sql`, `
+	)}]::text[]`;
+
+/** True for an entry when its name or one of its aliases passes `test`. */
+const anyName = (test: (name: SQL) => SQL): SQL =>
+	sql`(${test(sql`${entity.name}`)} or exists (
+		select 1 from jsonb_array_elements(${entity.aliases}) as a(alias)
+		where ${test(sql`(a.alias ->> 'text')`)}
+	))`;
+
+const readable = (db: Pick<Db, 'select'>, universeId: string, where: SQL) =>
+	db
+		.select({ id: entity.id, name: entity.name, aliases: entity.aliases, kind: entityKind.key })
+		.from(entity)
+		.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
+		.where(and(eq(entity.universeId, universeId), where))
+		.orderBy(entity.id);
+
+/** The entries `mentions` can name, and the ones listed by id: what `entriesNamed` over the whole
+ * universe would see for those mentions. */
+export async function entriesGoingBy(
+	db: Pick<Db, 'select'>,
+	universeId: string,
+	mentions: readonly string[],
+	ids: readonly string[] = []
+): Promise<ReadableName[]> {
+	const bares = [...new Set(mentions.map(bareNameKey).filter((key) => key !== ''))];
+	const byName =
+		bares.length > 0
+			? anyName((name) => sql`${bareKeyOf(name)} = any(${textList(bares)})`)
+			: undefined;
+	const byId = ids.length > 0 ? inArray(entity.id, [...ids]) : undefined;
+	const where = or(byName, byId);
+	return where ? readable(db, universeId, where) : [];
+}
+
+/** The entries whose name or alias stands somewhere in one of `texts`, with or without its
+ * article. */
+export async function entriesNamedIn(
+	db: Pick<Db, 'select'>,
+	universeId: string,
+	texts: readonly string[]
+): Promise<ReadableName[]> {
+	if (texts.length === 0) return [];
+	const text = texts.join('\n');
+	return readable(
+		db,
+		universeId,
+		anyName(
+			(name) =>
+				sql`(${bareKeyOf(name)} <> '' and position(${bareKeyOf(name)} in ${nameKeySql(sql`${text}`)}) > 0)`
+		)
+	);
+}
+
+const likePattern = (name: string): string => `%${name.replace(/[\\%_]/g, '\\$&')}%`;
+
+/** The ids of the entries whose body writes one of `names`, with or without its article. */
+export async function entriesWriting(
+	db: Pick<Db, 'select'>,
+	universeId: string,
+	names: readonly string[],
+	except: string
+): Promise<string[]> {
+	const patterns = [...new Set(names.map(bareNameKey).filter((key) => key !== ''))].map(
+		likePattern
+	);
+	if (patterns.length === 0) return [];
+	const rows = await db
+		.select({ id: entity.id })
+		.from(entity)
+		.where(
+			and(
+				eq(entity.universeId, universeId),
+				ne(entity.id, except),
+				sql`replace(${entity.body}, '’', '''') ilike any(${textList(patterns)})`
+			)
+		)
+		.orderBy(entity.id);
+	return rows.map((row) => row.id);
+}

@@ -72,17 +72,21 @@ export {
 	isReadingDraft,
 	readingDraftSource,
 	readingTarget,
-	readableNames,
 	readableSentences,
 	type ApplyReadingInput,
 	type ApplyReadingOutcome,
-	type ReadableName,
 	type ReadingClaim,
 	type ReadingDraft,
 	type ReadingResult,
 	type ReadingTarget,
 	pendingReadingDraftNamed
 } from './queries/readings.js';
+export {
+	entriesGoingBy,
+	entriesNamedIn,
+	entriesWriting,
+	type ReadableName
+} from './queries/entry-names.js';
 export {
 	relationTypesForUniverse,
 	listRelationTypesForUniverse,

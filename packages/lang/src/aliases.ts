@@ -114,7 +114,18 @@ export function mergeAliasTexts(
 	);
 }
 
-const LEADING_ARTICLE = /^(?:(?:the|a|an|il|lo|la|i|gli|le|un|uno|una) |(?:l|un)')/;
+const LEADING_ARTICLE = /^(?:(?:the|a|an|il|lo|la|i|gli|le|un|uno|una) |(?:l|un)['\u2019])/i;
+
+/** `name` without its leading article, spelled as it was: "Il Registro Cenere" is "Registro
+ * Cenere". The name itself when it has none. */
+export function withoutArticle(name: string): string {
+	return name.replace(LEADING_ARTICLE, '');
+}
+
+/** `nameKey` without its leading article: what two spellings of one name compare equal on. */
+export function bareNameKey(name: string): string {
+	return withoutArticle(nameKey(name));
+}
 
 /** A name as it is compared when it is found inside prose (LOR-1299): no `[[ ]]`, one kind of
  * apostrophe, case and spacing aside. */
@@ -136,8 +147,8 @@ export function entriesNamed<T extends { name: string; aliases: readonly EntityA
 		);
 	const exact = named((name) => nameKey(name) === key);
 	if (exact.length > 0) return exact;
-	const bare = key.replace(LEADING_ARTICLE, '');
-	return named((name) => nameKey(name).replace(LEADING_ARTICLE, '') === bare);
+	const bare = withoutArticle(key);
+	return named((name) => bareNameKey(name) === bare);
 }
 
 /** Whether `query` is one of the aliases' texts (case-insensitive). */
