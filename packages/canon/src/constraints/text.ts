@@ -36,8 +36,6 @@ export interface FlagStrings {
 	claimLine: string;
 	/** Between the kinds a predicate takes. */
 	listSeparator: string;
-	/** Opens and closes a quoted label. */
-	quotes: [string, string];
 }
 
 export const FLAG_STRINGS: Record<FlagLocale, FlagStrings> = {
@@ -73,8 +71,7 @@ export const FLAG_STRINGS: Record<FlagLocale, FlagStrings> = {
 			session: 'Taken from a played session'
 		},
 		claimLine: '{subject} {predicate} {object} {when}',
-		listSeparator: ', ',
-		quotes: ['\u201c', '\u201d']
+		listSeparator: ', '
 	},
 	it: {
 		reason: {
@@ -109,8 +106,7 @@ export const FLAG_STRINGS: Record<FlagLocale, FlagStrings> = {
 			session: 'Preso da una sessione giocata'
 		},
 		claimLine: '{subject} {predicate} {object} {when}',
-		listSeparator: ', ',
-		quotes: ['\u00ab', '\u00bb']
+		listSeparator: ', '
 	}
 };
 
@@ -124,9 +120,9 @@ export function fill(template: string, values: Record<string, string>): string {
 		.trim();
 }
 
-function quoted(label: string, locale: FlagLocale): string {
-	const [open, close] = FLAG_STRINGS[locale].quotes;
-	return `${open}${label}${close}`;
+/** A quoted label, marked the same way in both languages. */
+function quoted(label: string): string {
+	return `\u201c${label}\u201d`;
 }
 
 /** A span of sessions as it follows a verb: "from session 3", "until session 5", "from session 3 to
@@ -152,7 +148,7 @@ function objectOf(claim: FlagClaimEvidence): string {
 export function renderClaimLine(claim: FlagClaimEvidence, locale: FlagLocale): string {
 	return fill(FLAG_STRINGS[locale].claimLine, {
 		subject: claim.subject.name,
-		predicate: quoted(claim.predicate.label, locale),
+		predicate: quoted(claim.predicate.label),
 		object: objectOf(claim),
 		when: renderWhen(claim, locale)
 	});
@@ -168,7 +164,7 @@ export function renderFlagReason(evidence: RuleFlagEvidence, locale: FlagLocale)
 	const strings = FLAG_STRINGS[locale];
 	const [first, second] = evidence.claims;
 	const subject = evidence.subject.name;
-	const predicate = first ? quoted(first.predicate.label, locale) : '';
+	const predicate = first ? quoted(first.predicate.label) : '';
 	switch (evidence.rule) {
 		case 'functional_overlap':
 		case 'two_places':
@@ -183,7 +179,7 @@ export function renderFlagReason(evidence: RuleFlagEvidence, locale: FlagLocale)
 			const ending = first;
 			return fill(strings.reason.acts_after_end, {
 				subject,
-				ending: quoted(evidence.ending ?? (ending ? objectOf(ending) : ''), locale),
+				ending: quoted(evidence.ending ?? (ending ? objectOf(ending) : '')),
 				from: ending ? fill(strings.when.from, { n: String(ending.validFrom ?? '') }) : '',
 				claim: second ? renderClaimLine({ ...second, validFrom: null, validTo: null }, locale) : '',
 				at: second ? fill(strings.when.inSession, { n: String(second.validFrom ?? '') }) : ''

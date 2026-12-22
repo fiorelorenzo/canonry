@@ -621,8 +621,52 @@ export const it: Messages = {
 
 	entry: {
 		page: {
-			editLink: 'Modifica',
-			aliasesLabel: (aliases) => `anche: ${aliases}`
+			aliasesLabel: (aliases) => `anche: ${aliases}`,
+			write: 'Scrivi',
+			cancel: 'Annulla',
+			saved: 'Salvata',
+			backToGm: 'Torna alla tua vista',
+			discarded: 'Le modifiche sono state scartate.',
+			undo: 'Annulla',
+			unsaved: 'Testo non salvato',
+			resume: 'Continua',
+			discard: 'Scarta',
+			changedElsewhere:
+				'La voce \u00e8 cambiata dopo che hai iniziato a scrivere. Salvando il tuo testo va sopra; l\u2019altra versione resta nella Cronologia.',
+			allLinks: (count) => (count === 1 ? '1 legame' : `Tutti i ${count} legami`),
+			otherNames: 'Altri nomi',
+			players: 'Giocatori',
+			seeAsPlayers: 'Vedi come loro',
+			whatWasRead: 'Ho letto',
+			toDecide: (count) => `${count} da decidere`
+		},
+
+		review: {
+			regionLabel: 'Cosa tocca una modifica',
+			reading: 'Sto leggendo cosa tocca la modifica',
+			touches: (count) =>
+				count === 1 ? 'La tua modifica tocca 1 voce' : `La tua modifica tocca ${count} voci`,
+			hint: 'Togli quelle che non c\u2019entrano. Non scrivo nulla finch\u00e9 non lo chiedi.',
+			draft: (count, credits) =>
+				`Prepara ${count === 1 ? 'la modifica' : `${count} modifiche`} \u00b7 ${credits} ${credits === 1 ? 'credito' : 'crediti'}`,
+			drafting: 'Preparo le modifiche',
+			drop: (name) => `Togli ${name}`,
+			sentenceChanged: (entryName) => `da ${entryName}, la frase che hai cambiato`,
+			sentenceMentions: (entryName) => `da ${entryName}, dove se ne parla`,
+			nothing: 'Per questa modifica non \u00e8 emersa nessun\u2019altra voce.',
+			failed: 'Non sono riuscito a ricavare cosa tocca questa modifica.',
+			stillReading:
+				'Sta impiegando pi\u00f9 del solito. Ricarica la pagina pi\u00f9 tardi per vedere cosa \u00e8 emerso.',
+			cannotDraft:
+				'Non posso preparare le modifiche: il modello che le scrive non è disponibile. Non è stato addebitato nulla.',
+			outOfCredits:
+				'I crediti sono finiti a metà. Quelle preparate sono qui sotto; le altre restano in elenco.',
+			cannotDrop: 'Non è stato possibile toglierla: nel frattempo è cambiata.',
+			newName: (name, kind) => `Creare una voce per ${name} (${kind})?`,
+			createEntry: 'Crea la voce',
+			notAnEntry: 'No',
+			created: (name) => `${name} ora \u00e8 una voce.`,
+			openIt: 'Aprila'
 		},
 
 		aliases: {
@@ -640,10 +684,21 @@ export const it: Messages = {
 		},
 
 		secrets: {
-			hiddenBlock: 'Nascosto \u00b7 si sblocca alla rivelazione',
+			hiddenBlock: 'Segreto \u00b7 resta nascosto anche quando riveli la voce',
 			gmNoteBlock: 'Nota del GM \u00b7 mai mostrata ai giocatori'
 		},
 
+		visibility: {
+			revealable: 'I giocatori non vedono nulla di questa voce finché non la riveli.',
+			revealed: 'I giocatori possono leggere quello che ne hai rivelato.',
+			kept: 'Questa voce la vedi solo tu. Non si può rivelare.',
+			keptRevealed:
+				'Questa voce la vedi solo tu: non è più nel wiki dei giocatori. Se la restituisci, rileggono subito ciò che leggevano prima, e nulla di più recente.',
+			keep: 'Tienila solo per me',
+			allow: 'Rendila rivelabile',
+			giveBack: 'Restituiscila ai giocatori',
+			failed: 'Non è stato possibile cambiarlo. Ricarica la pagina e riprova.'
+		},
 		older: {
 			title: 'I giocatori leggono ancora una versione precedente di questa voce.',
 			titleClaims:
@@ -657,13 +712,13 @@ export const it: Messages = {
 			reveal: 'Rivela questa versione',
 			changed: 'La voce è cambiata mentre la guardavi. Ricontrolla le differenze.',
 			failed: 'Non è stato possibile rivelare questa versione. Ricarica la pagina e riprova.',
-			fact: (value, sentence) => `${value} (da «${sentence}»)`,
+			fact: (value, sentence) => `${value} (da “${sentence}”)`,
 			link: (written, from, to) =>
 				from === null
-					? `Il collegamento «${written}» porterà a ${to}.`
+					? `Il collegamento “${written}” porterà a ${to}.`
 					: to === null
-						? `Il collegamento «${written}» non porterà più a ${from}.`
-						: `Il collegamento «${written}»: ${from} \u2192 ${to}`,
+						? `Il collegamento “${written}” non porterà più a ${from}.`
+						: `Il collegamento “${written}”: ${from} \u2192 ${to}`,
 			name: (from, to) => `Nome: ${from} \u2192 ${to}`,
 			kind: (from, to) => `Tipo: ${from} \u2192 ${to}`,
 			aliases: (from, to) => `Altri nomi: ${from || 'nessuno'} \u2192 ${to || 'nessuno'}`,
@@ -734,7 +789,8 @@ export const it: Messages = {
 			running: 'Il Loremaster sta scrivendo una bozza per questa voce',
 			empty: 'Al momento non c\u2019è nulla da completare.',
 			genericFailure: 'Non è stato possibile eseguire il completamento.',
-			aiOff: 'La scrittura è disattivata per questo universo.'
+			aiOff: 'La scrittura è disattivata per questo universo.',
+			notReadYet: 'Non è ancora stata letta.'
 		},
 
 		sections: {
@@ -753,12 +809,7 @@ export const it: Messages = {
 			// That is also the shape every sibling in this block already has ("Nessuna
 			// relazione registrata finora", "Nessun fatto estratto finora").
 			revealedIn: (sessionName, when) => `Rivelazione al gruppo: ${sessionName} \u00b7 ${when}`,
-			notRevealed: 'Nessuna rivelazione al gruppo finora',
-			mobile: {
-				trigger: 'Dettagli',
-				closeLabel: 'Chiudi i dettagli',
-				description: 'Relazioni, fatti, immagini, cronologia e verifica per questa voce.'
-			}
+			notRevealed: 'Nessuna rivelazione al gruppo finora'
 		},
 
 		relations: {
@@ -993,10 +1044,10 @@ export const it: Messages = {
 		},
 
 		editor: {
-			breadcrumbEdit: 'Modifica',
-			heading: (entityName) => `Modifica ${entityName}`,
 			save: 'Salva',
 			saving: 'Salvataggio…',
+			saveFor: (credits) =>
+				`Salva \u00b7 fino a ${credits} ${credits === 1 ? 'credito' : 'crediti'}`,
 			bodyAriaLabel: 'Corpo della voce, markdown',
 			view: {
 				ariaLabel: 'Vista editor',
@@ -1369,12 +1420,15 @@ export const it: Messages = {
 		},
 
 		inline: {
-			regionLabel: 'Proposte in attesa su questa voce',
+			regionLabel: 'Proposte che aspettano una tua decisione',
 			heading: (pending) =>
 				pending === 1 ? '1 proposta da rivedere' : `${pending} proposte da rivedere`,
 			headingSettled: 'Nessuna proposta in attesa qui',
 			position: (index, total) => `${index} di ${total}`,
-			acceptedNote: 'Accettata: ora è nel canone qui sopra.',
+			announced: (decision, name, position, total, shown) => {
+				const done = { accept: 'Accettata', reject: 'Scartata', undo: 'Annullata' }[decision];
+				return `${done}: ${name}. Ora ${position} di ${total}: ${shown}.`;
+			},
 			failed: (message) => `Non è stato possibile registrare la decisione: ${message}`,
 			awaitingDiff: (count) =>
 				count === 1
@@ -1910,6 +1964,7 @@ export const it: Messages = {
 			unknownActionKind: (kind) => `tipo di azione rapida sconosciuto "${kind}"`,
 			noSessionDeclared:
 				'segnare come rivelato richiede una sessione dichiarata - impostane una dichiarando il contesto',
+			placeKept: 'questo luogo lo tieni solo per te - rendilo prima rivelabile dalla sua pagina',
 			noteEmpty: 'la nota è vuota',
 			pickNoteTarget: 'scegli a quale voce si riferisce questa nota',
 			entryNotFound: 'quella voce non esiste in questo universo',
@@ -2406,7 +2461,9 @@ export const it: Messages = {
 				resumeWriting: 'Riprendi la scrittura',
 				resumingWriting: 'Ripresa della scrittura…',
 				offNotice: (universeName) =>
-					`La scrittura è disattivata per ${universeName}. Ricerca e suggerimenti di menzione continuano comunque a pesare sulla tua quota inclusa come qualsiasi altra richiesta; semplicemente non costano nulla, attivi o no.`
+					`La scrittura è disattivata per ${universeName}. Ricerca e suggerimenti di menzione continuano comunque a pesare sulla tua quota inclusa come qualsiasi altra richiesta; semplicemente non costano nulla, attivi o no.`,
+				waiting: (entries, credits) =>
+					`${entries === 1 ? '1 voce non è ancora stata letta' : `${entries} voci non sono ancora state lette`}. Riprendendo ${entries === 1 ? 'viene letta' : 'vengono lette'}, ${credits === 0 ? 'senza crediti' : `a ${credits} crediti ogni 40 frasi di ciascuna`}.`
 			},
 			propagationCap: {
 				heading: 'Limite di propagazione',
@@ -2633,7 +2690,7 @@ export const it: Messages = {
 			emptyOwnExplanation:
 				"Un tipo compare qui appena un GM ne aggiunge uno, o accetta una proposta d'importazione che inventa una nuova etichetta.",
 			summary: (inverseLabel, from, to, cardinality) => {
-				const base = `Inversa «${inverseLabel}». Collega ${from} a ${to}`;
+				const base = `Inversa “${inverseLabel}”. Collega ${from} a ${to}`;
 				return cardinality ? `${base}, ${cardinality}.` : `${base}.`;
 			},
 			cardinalityLabel: (value) => {
@@ -2777,7 +2834,7 @@ export const it: Messages = {
 					}
 				},
 				inverseSelf: 'È il proprio inverso',
-				inverseOther: (label) => `Inverso di «${label}»`,
+				inverseOther: (label) => `Inverso di “${label}”`,
 				inverseOtherUnnamed: 'Ha un inverso proprio',
 				literalChip: (valueTypeLabel) => `Contiene ${valueTypeLabel}`,
 				valueType: { text: 'un testo', number: 'un numero', boolean: 'un valore sì/no' },
@@ -2810,7 +2867,7 @@ export const it: Messages = {
 				whyHint: 'Compare nella proposta, come prova.',
 				submit: 'Proponi',
 				proposedNotice: (label) =>
-					`«${label}» è tra le tue proposte. Entra nel catalogo quando lo accetti.`,
+					`“${label}” è tra le tue proposte. Entra nel catalogo quando lo accetti.`,
 				openInbox: 'Apri le proposte',
 				violation: {
 					domainEmpty: 'Scegli almeno un tipo a cui si applica.',

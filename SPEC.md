@@ -207,10 +207,11 @@ exception to guardrail 1 (§3), and only that. It applies without an accept beca
 it adds nothing the GM did not say; it is therefore bounded exactly as §3 states:
 span shown, corrections respected, no entity created, no entry text touched, nothing
 reaches players without a revelation. A **reading correction** is keyed to the entry
-plus the triple the reading produced (subject, predicate, object), with the sentence
-hash kept only for display: if the GM edits the sentence and the new reading yields
-the same triple, the correction still applies; if it yields another triple, the
-correction lapses, because the sentence now says something else. A reading is not a
+plus the triple the reading produced (subject, predicate, object), and covers the
+sentences that said it: if the GM edits one and the new reading yields the same triple,
+the correction still applies; once none of them says it any more, the correction
+lapses, because the text now says something else, and it holds again only where one of
+those sentences stands word for word. A reading is not a
 verdict on the text: it can be wrong, which is why the GM can reject it and why a flag
 built on one quotes its sentence and offers "the reading is wrong". **Built (LOR-1299):** saving an entry
 reads its new sentences on the cheap model, at no credits. Code, not the model, locates each

@@ -817,8 +817,47 @@ export interface Messages {
 	 * audit flags, revision history, the mention menu, the formatting toolbar. */
 	entry: {
 		page: {
-			editLink: string;
 			aliasesLabel: (aliases: string) => string;
+			/** LOR-1594: the one page an entry is read, written and decided on. */
+			write: string;
+			cancel: string;
+			saved: string;
+			backToGm: string;
+			discarded: string;
+			undo: string;
+			unsaved: string;
+			resume: string;
+			discard: string;
+			changedElsewhere: string;
+			allLinks: (count: number) => string;
+			otherNames: string;
+			players: string;
+			seeAsPlayers: string;
+			whatWasRead: string;
+			toDecide: (count: number) => string;
+		};
+		/** LOR-1594 (RD8, RD9): the pane beside an entry, about what a change touches. */
+		review: {
+			regionLabel: string;
+			reading: string;
+			touches: (count: number) => string;
+			hint: string;
+			draft: (count: number, credits: number) => string;
+			drafting: string;
+			drop: (name: string) => string;
+			sentenceChanged: (entryName: string) => string;
+			sentenceMentions: (entryName: string) => string;
+			nothing: string;
+			failed: string;
+			stillReading: string;
+			cannotDraft: string;
+			outOfCredits: string;
+			cannotDrop: string;
+			newName: (name: string, kind: string) => string;
+			createEntry: string;
+			notAnEntry: string;
+			created: (name: string) => string;
+			openIt: string;
 		};
 		/** LOR-1232: `AliasEditor.svelte`, the GM's names-and-languages list on the entry page.
 		 * The language of an alias is shown as its own token (`en`, `it`), which is not
@@ -856,6 +895,17 @@ export interface Messages {
 		 * the one-line sentence under the control - present, and the same single line, in both
 		 * states, saying which view is showing, so nothing reflows when it changes. */
 		/** LOR-1583: an entry whose players still read the version of an earlier reveal. */
+		/** `EntryVisibilityControl.svelte` (LOR-1679): whether the entry can ever be revealed. */
+		visibility: {
+			revealable: string;
+			revealed: string;
+			kept: string;
+			keptRevealed: string;
+			keep: string;
+			allow: string;
+			giveBack: string;
+			failed: string;
+		};
 		older: {
 			title: string;
 			/** The entry has no page: players were only told things about it. */
@@ -970,6 +1020,8 @@ export interface Messages {
 			empty: string;
 			genericFailure: string;
 			aiOff: string;
+			/** LOR-1303: something saved here has not been read into claims. */
+			notReadYet: string;
 		};
 		/** O2 (#284): the entry aside, five collapsible sections rather than the tab strip
 		 * whose fifth label used to hang off a 256px column in Italian. `sectionsAriaLabel`
@@ -991,11 +1043,6 @@ export interface Messages {
 			 * so it moves behind this trigger into a bottom sheet instead of stacking
 			 * under the prose uninvited - "reachable rather than cropped", not a second
 			 * copy of the panel. It carries the same five sections with the same labels. */
-			mobile: {
-				trigger: string;
-				closeLabel: string;
-				description: string;
-			};
 		};
 		relations: {
 			empty: string;
@@ -1246,9 +1293,9 @@ export interface Messages {
 			};
 		};
 		editor: {
-			breadcrumbEdit: string;
-			heading: (entityName: string) => string;
 			save: string;
+			/** Save with the most it can spend (RD9). */
+			saveFor: (credits: number) => string;
 			saving: string;
 			bodyAriaLabel: string;
 			/** Round twelve, Q4: the write/preview switch over the editor box, plus what
@@ -1610,8 +1657,15 @@ export interface Messages {
 			headingSettled: string;
 			/** "2 of 3", shown only when the region holds more than one. */
 			position: (index: number, total: number) => string;
+			/** Said aloud after a decision, with the card now in view. */
+			announced: (
+				decision: 'accept' | 'reject' | 'undo',
+				name: string,
+				position: number,
+				total: number,
+				shown: string
+			) => string;
 			/** Confirms an accept landed in canon, where the reader is already looking. */
-			acceptedNote: string;
 			failed: (message: string) => string;
 			/** Pending on this entry with no drafted text yet, so C3's checklist on the plan
 			 * is where the decision to spend on a diff still belongs. */
@@ -2095,6 +2149,7 @@ export interface Messages {
 			nameLocationBeforeCreating: string;
 			unknownActionKind: (kind: string) => string;
 			noSessionDeclared: string;
+			placeKept: string;
 			noteEmpty: string;
 			pickNoteTarget: string;
 			entryNotFound: string;
@@ -2632,6 +2687,8 @@ export interface Messages {
 				resumeWriting: string;
 				resumingWriting: string;
 				offNotice: (universeName: string) => string;
+				/** LOR-1303: what resuming reads, and its price for each batch of 40 sentences. */
+				waiting: (entries: number, credits: number) => string;
 			};
 			/** Decision C3 amendment (docs/design/DECISIONS.md "Round nine"): the per-universe
 			 * propagation cap, in the same visual language as `aiToggle` above it. Issue

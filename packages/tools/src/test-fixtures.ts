@@ -5,6 +5,7 @@ import {
 	and,
 	ClaimSentenceHiddenError,
 	createEntityKind,
+	EntryHiddenError,
 	eq,
 	isNull,
 	revealClaimLive,
@@ -128,8 +129,10 @@ async function reveal(db: Db, universeId: string, what: { entityId?: string; cla
 	try {
 		await revealClaimLive(db, { universeId, claimId: what.claimId! });
 	} catch (error) {
-		if (!(error instanceof ClaimSentenceHiddenError)) throw error;
-		// The record of a reveal whose sentence sits in a fence: the reads have to withhold it
+		if (!(error instanceof ClaimSentenceHiddenError || error instanceof EntryHiddenError)) {
+			throw error;
+		}
+		// The record of a reveal whose sentence sits in a fence, or of a GM-only entry: the reads have to withhold it
 		// whatever wrote the row.
 		await db.insert(revelation).values({
 			universeId,

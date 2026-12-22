@@ -26,6 +26,7 @@
 	import EntryProse from '#lib/components/entry/EntryProse.svelte';
 	import EntryCover from '#lib/components/media/EntryCover.svelte';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
+	import { relationWord } from '#lib/components/relations/types.ts';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -86,7 +87,11 @@
 											{#if rev.from.status === 'gap'}
 												<span class="text-meta text-muted">({t.players.notDiscovered})</span>
 											{/if}
-											{rev.relationLabel}
+											{relationWord(t.relationTypeLabel, {
+												key: rev.relationKey,
+												direction: 'from',
+												label: rev.relationLabel
+											})}
 											<InlineLink href={resolve(`p/${data.universe.slug}/${rev.to.slug}`)}>
 												{rev.to.name}
 											</InlineLink>
