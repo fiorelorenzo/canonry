@@ -69,9 +69,11 @@ const CLOSE_FENCE = /^:::\s*$/;
  */
 export function splitSecretBlocks(source: string): SourceSegment[] {
 	const lines = source.split('\n');
-	const lineStarts = [0];
-	for (let i = 0; i < source.length; i++) {
-		if (source[i] === '\n') lineStarts.push(i + 1);
+	const lineStarts: number[] = [];
+	let at = 0;
+	for (const line of lines) {
+		lineStarts.push(at);
+		at += line.length + 1;
 	}
 	// Exclusive end of `lines[lineIndex]` (just before its trailing '\n', or the end of
 	// the source for the last line, which has none).
