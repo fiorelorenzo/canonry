@@ -51,7 +51,7 @@ describe('renderMarkdown mentions', () => {
 
 	it('says in the interface language that no entry goes by the name', () => {
 		const html = renderMarkdown('[[Nobody]]', 'valdoria-reach', TARGETS, 'draft', null, 'it');
-		expect(html).toContain('title="Nessuna voce si chiama ancora «Nobody»"');
+		expect(html).toContain('title="Nessuna voce si chiama ancora “Nobody”"');
 	});
 
 	// A mark on a name would tell a player that an entry is hidden behind it (guardrail 6).
