@@ -3189,10 +3189,6 @@ Decided by the agent that built LOR-1604 where the card and RD5 and RD7 were sil
 | ---- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | B341 | What does a viewer see of a world? | **Only the players' pages.** Under `/w/` and at the export, a viewer opening a page is sent to `/p`, and anything that writes is refused. One gate decides it from the route, so a new page is covered without its own check, and the export list leaves out the worlds an account only reads. |
 
-
-
-| B277 | Does a title of the entry need a tick? | **Yes.** Players get a title only when it is ticked or they already read it. It starts ticked with the first sentence ticked under it and can be unticked; one over only sentences they know starts unticked, and "reveal again" never publishes it. |
-
 ## Builder's call (LOR-1244), December 2026, not yet confirmed by Lorenzo
 
 Decided by the agent that built LOR-1244 where the card was silent. Not a decision of Lorenzo's until he says so; moving a row means editing it and saying so on LOR-1244.
