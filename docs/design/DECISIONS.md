@@ -3093,33 +3093,11 @@ Decided by the agent that built LOR-1250 where the card and the design were sile
 
 ## Builder's call (LOR-1602), December 2026, not yet confirmed by Lorenzo
 
-| ID   | Question                            | Answer                                                                                                                                                                                                                                                                                                                                        | Rule it creates                                                 |
-| ---- | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| B260 | What does renaming a world change?  | **The name, never the address: `/w/<slug>` and the players' `/p/<slug>` keep working, and the page says so. Only an owner may rename.**                                                                                                                                                                                                       | A world's slug is given once.                                   |
-| B261 | Who deletes a world, and what goes? | **Only the account that owns it, after typing its name, and not while another world is built on it. Its entries, history, proposals, links, kept answers, revelations and assistants' grants go by cascade, running imports are stopped, and its media, uploads and vectors are removed. Usage and billing records stay, without the world.** | Deleting one world touches nothing of another.                  |
-| B262 | Where do kinds and links live?      | **Under the world's settings, as Entry kinds and Link types; the old `/kinds` and `/relations` addresses redirect there, query and all.**                                                                                                                                                                                                     | A catalogue has one home.                                       |
-| B263 | What is in the account's list?      | **Profile and sign-in, Appearance, Language, Billing, API keys, Export, Delete account on its own, and then the Guide and Privacy apart. The world's list has Precedence only in a derived world.**                                                                                                                                           | Deleting is never at the foot of a page that does other things. |
-
 ## Builder's call (LOR-1695), December 2026, not yet confirmed by Lorenzo
-
-| ID   | Question                                               | Answer                                                                                                                           |
-| ---- | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
-| B290 | Does the public profile's bar carry the mark?          | **No, the name in words.** The mark's dots are amber, and these pages carry nothing of the Loremaster's.                         |
-| B291 | Does the profile show initials in a circle, as drawn?  | **No.** The product has no avatars anywhere a stranger reads (issue #158).                                                       |
-| B292 | How is the page of something not yet discovered boxed? | **A solid rule, not the drawn dashed one.** A dashed line means proposed (RD3), and nothing here is. It links back to the diary. |
-| B293 | What prints?                                           | **The page alone, in the light palette whatever the screen wears.**                                                              |
 
 ## Builder's call (LOR-1607), December 2026, not yet confirmed by Lorenzo
 
 Decided by the agent that built LOR-1607 where the card and the RD rows were silent or the drawing crossed them. Not a decision of Lorenzo's until he says so; moving a row means editing it and saying so on LOR-1607.
-
-| ID   | Question                                                               | Answer                                                                                                                                        |
-| ---- | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| B294 | Do the guides, privacy and staff pages leave the app's rail, as drawn? | **No.** A signed-in reader keeps the shell; a signed-out one gets a small bar with the mark, Guides, Privacy and Sign in.                     |
-| B295 | What is a `homebrew` world called?                                     | **“Homebrew” in English, “Originale” in Italian**; `derived` is “derived from”, naming the world it reads. The product keeps saying universe. |
-| B296 | Is the palette full screen on a phone, as drawn?                       | **No, it stays a dialog.** The row that asks the Loremaster wears a plain icon: the face is only beside a sentence about its state (RD5).     |
-| B297 | Where is the list of import sources on a guide?                        | **A row above the text at every width.** The drawn side column and the button that starts an import are not added.                            |
-| B298 | What are OneNote's menus called in Italian?                            | **The Italian Office names, with the English one beside the first.**                                                                          |
 
 ## Builder's call (LOR-1254), December 2026, not yet confirmed by Lorenzo
 
@@ -3210,8 +3188,6 @@ Decided by the agent that built LOR-1604 where the card and RD5 and RD7 were sil
 | ID   | Question                           | Answer                                                                                                                                                                                                                                                                                         |
 | ---- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | B341 | What does a viewer see of a world? | **Only the players' pages.** Under `/w/` and at the export, a viewer opening a page is sent to `/p`, and anything that writes is refused. One gate decides it from the route, so a new page is covered without its own check, and the export list leaves out the worlds an account only reads. |
-
-| B277 | Does a title of the entry need a tick? | **Yes.** Players get a title only when it is ticked or they already read it. It starts ticked with the first sentence ticked under it and can be unticked; one over only sentences they know starts unticked, and "reveal again" never publishes it. |
 
 ## Builder's call (LOR-1244), December 2026, not yet confirmed by Lorenzo
 
