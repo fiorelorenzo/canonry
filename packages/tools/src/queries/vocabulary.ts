@@ -14,7 +14,8 @@ import {
 	claim,
 	entity,
 	entityKind,
-	relationType
+	relationType,
+	revealedEntry
 } from '@canonry/db/schema';
 import { audienceOf, type ToolContext } from '../context.js';
 import { collectClaims } from './claims.js';
@@ -35,9 +36,9 @@ export async function validKindKeys(ctx: ToolContext): Promise<string[]> {
 		return (await entityKindsForUniverse(ctx.db, ctx.universe.id)).map((row) => row.key).sort();
 	}
 	const rows = await ctx.db
-		.selectDistinct({ key: entityKind.key })
+		.selectDistinct({ key: revealedEntry.kindKey })
 		.from(entity)
-		.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
+		.innerJoin(revealedEntry, eq(revealedEntry.entityId, entity.id))
 		.where(
 			and(
 				eq(entity.universeId, ctx.universe.id),

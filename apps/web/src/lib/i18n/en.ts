@@ -640,12 +640,45 @@ export const en: Messages = {
 			gmNoteBlock: 'GM note \u00b7 never shown to players'
 		},
 
+		older: {
+			title: 'Players still read an older version of this entry.',
+			titleClaims: 'Players still read an older version of what they were told about this entry.',
+			fenced:
+				'You have hidden text since. A sentence you reworded before hiding it may still be in what players read, until you reveal this version.',
+			see: 'See what changes',
+			removed: 'They will no longer read',
+			added: 'They will now read',
+			whole: 'The whole text they will read',
+			reveal: 'Reveal this version',
+			changed: 'The entry changed while you were looking. Check the difference again.',
+			failed: 'This version could not be revealed. Reload the page and try again.',
+			fact: (value, sentence) => `${value} (from \u201c${sentence}\u201d)`,
+			link: (written, from, to) =>
+				from === null
+					? `The link \u201c${written}\u201d will lead to ${to}.`
+					: to === null
+						? `The link \u201c${written}\u201d will no longer lead to ${from}.`
+						: `The link \u201c${written}\u201d: ${from} \u2192 ${to}`,
+			name: (from, to) => `Name: ${from} \u2192 ${to}`,
+			kind: (from, to) => `Kind: ${from} \u2192 ${to}`,
+			aliases: (from, to) => `Aliases: ${from || 'none'} \u2192 ${to || 'none'}`,
+			pictures: (added, removed) => `Pictures: ${added} added, ${removed} removed.`,
+			cover: 'The cover picture changes.',
+			sessions: (from, to) =>
+				from === null
+					? `until session ${to}`
+					: to === null
+						? `from session ${from}`
+						: `sessions ${from} to ${to}`
+		},
+
 		prose: {
 			gmView: 'GM view',
 			playersView: 'Players view',
 			viewAriaLabel: 'GM or players view',
 			gmViewDescription: 'GM view: secrets and GM notes are visible.',
 			playerPreviewActive: 'Player preview: this is what the party sees.',
+			playersViewNothing: 'The party sees nothing of this entry: it has no page on their wiki.',
 			changeBarLabel: 'A proposal is waiting on this passage. Open it to review.'
 		},
 
@@ -2676,6 +2709,8 @@ export const en: Messages = {
 			headTitle: (universeName) => `Players · ${universeName}`,
 			heading: 'Players',
 			description: 'What the party has learned, and what is still behind the screen.',
+			olderHeading: 'Older versions on the players’ wiki',
+			viewerCannotReveal: 'Only the GM can reveal.',
 			wikiLinkLabel: "The players' wiki",
 			openWikiLink: "Open the players' wiki",
 			// Issue #791: the address pill's own accessible name, since the visible label is

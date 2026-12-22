@@ -13,6 +13,8 @@ import {
 	mergeRelationTypes,
 	publicEntityBySlug,
 	publicSessionDiary,
+	revealAgain,
+	revealedDrift,
 	recordProposalDiff,
 	rejectProposal,
 	relationsFor,
@@ -730,7 +732,12 @@ describe('readEntry (LOR-1299)', () => {
 		expect(seen).toEqual([['She keeps the keys.']]);
 	});
 
-	it('withholds a revealed relation from the players\u2019 entry and diary pages while its edited sentence is unread', async () => {
+	async function revealNewVersion(universeId: string, entityId: string): Promise<void> {
+		const [shown] = await revealedDrift(db, universeId, entityId);
+		await revealAgain(db, { universeId, entityId, fingerprint: shown!.fingerprint });
+	}
+
+	it('keeps a revealed relation on the players\u2019 pages until the edited entry is revealed again', async () => {
 		const w = await world(CAST);
 		await w.save('Iselde Wrenn', 'She appointed Aldric Vane.');
 		await w.read('Iselde Wrenn', scripted({ claims: [appointedAldric] }));
@@ -754,10 +761,14 @@ describe('readEntry (LOR-1299)', () => {
 		await w.save('Iselde Wrenn', 'She never appointed Aldric Vane.');
 		await expect(w.read('Iselde Wrenn', failing)).rejects.toThrow('gateway down');
 		expect(await w.claims()).toHaveLength(1);
+		// The players go on reading what they were told (LOR-1583); revealing the entry again drops
+		// a claim whose sentence it no longer says, read or not.
+		expect(await shown()).toEqual({ entry: 1, diary: 1 });
+		await revealNewVersion(w.universe.id, w.id['Iselde Wrenn']!);
 		expect(await shown()).toEqual({ entry: 0, diary: 0 });
 	});
 
-	it('withholds a revealed value from the diary while its edited sentence is unread', async () => {
+	it('keeps a revealed value in the diary until the edited entry is revealed again', async () => {
 		const w = await world(CAST);
 		await w.save('Aldric Vane', 'Aldric Vane is dead.');
 		await w.read(
@@ -780,6 +791,8 @@ describe('readEntry (LOR-1299)', () => {
 
 		await w.save('Aldric Vane', 'Aldric Vane is not dead.');
 		await expect(w.read('Aldric Vane', failing)).rejects.toThrow('gateway down');
+		expect(await facts()).toBe(1);
+		await revealNewVersion(w.universe.id, w.id['Aldric Vane']!);
 		expect(await facts()).toBe(0);
 	});
 

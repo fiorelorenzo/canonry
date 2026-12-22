@@ -1,7 +1,16 @@
 /** Fixture builders for this package's integration tests. Not a *.test.ts file, so vitest never
  * runs it as a suite. Everything goes through the real tables; nothing is mocked. */
 import { randomUUID } from 'node:crypto';
-import { and, createEntityKind, eq, isNull, type Db } from '@canonry/db';
+import {
+	and,
+	ClaimSentenceHiddenError,
+	createEntityKind,
+	eq,
+	isNull,
+	revealClaimLive,
+	revealEntityLive,
+	type Db
+} from '@canonry/db';
 import {
 	SHIPPED_ENTITY_KIND_ID,
 	claim,
@@ -112,14 +121,23 @@ async function insertEntry(
 }
 
 async function reveal(db: Db, universeId: string, what: { entityId?: string; claimId?: string }) {
-	await db.insert(revelation).values({
-		universeId,
-		kind: what.entityId ? 'entity' : 'claim',
-		entityId: what.entityId ?? null,
-		claimId: what.claimId ?? null,
-		confirmedAt: new Date(),
-		note: ''
-	});
+	if (what.entityId) {
+		await revealEntityLive(db, { universeId, entityId: what.entityId });
+		return;
+	}
+	try {
+		await revealClaimLive(db, { universeId, claimId: what.claimId! });
+	} catch (error) {
+		if (!(error instanceof ClaimSentenceHiddenError)) throw error;
+		// The record of a reveal whose sentence sits in a fence: the reads have to withhold it
+		// whatever wrote the row.
+		await db.insert(revelation).values({
+			universeId,
+			kind: 'claim',
+			claimId: what.claimId!,
+			confirmedAt: new Date()
+		});
+	}
 }
 
 function spanOf(body: string, text: string): { spanStart: number; spanEnd: number } {

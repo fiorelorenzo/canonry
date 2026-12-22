@@ -20,6 +20,7 @@ import {
 	eq,
 	ProposalClaimRefusedError,
 	ProposalStaleError,
+	revealEntityLive,
 	sessionsForUniverse,
 	sql,
 	type Db
@@ -30,7 +31,6 @@ import {
 	entity,
 	proposal,
 	relationType,
-	revelation,
 	revision
 } from '@canonry/db/schema';
 import { mcpOrigin } from '@canonry/db/schema';
@@ -1067,13 +1067,7 @@ async function revealedEntry(name: string, body: string): Promise<string> {
 			body
 		})
 		.returning({ id: entity.id });
-	await db.insert(revelation).values({
-		universeId: world.universeId,
-		kind: 'entity',
-		entityId: row!.id,
-		confirmedAt: new Date(),
-		note: ''
-	});
+	await revealEntityLive(db, { universeId: world.universeId, entityId: row!.id });
 	return row!.id;
 }
 
