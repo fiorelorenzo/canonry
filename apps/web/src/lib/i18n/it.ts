@@ -668,13 +668,13 @@ export const it: Messages = {
 			reveal: 'Rivela questa versione',
 			changed: 'La voce è cambiata mentre la guardavi. Ricontrolla le differenze.',
 			failed: 'Non è stato possibile rivelare questa versione. Ricarica la pagina e riprova.',
-			fact: (value, sentence) => `${value} (da «${sentence}»)`,
+			fact: (value, sentence) => `${value} (da “${sentence}”)`,
 			link: (written, from, to) =>
 				from === null
-					? `Il collegamento «${written}» porterà a ${to}.`
+					? `Il collegamento “${written}” porterà a ${to}.`
 					: to === null
-						? `Il collegamento «${written}» non porterà più a ${from}.`
-						: `Il collegamento «${written}»: ${from} \u2192 ${to}`,
+						? `Il collegamento “${written}” non porterà più a ${from}.`
+						: `Il collegamento “${written}”: ${from} \u2192 ${to}`,
 			name: (from, to) => `Nome: ${from} \u2192 ${to}`,
 			kind: (from, to) => `Tipo: ${from} \u2192 ${to}`,
 			aliases: (from, to) => `Altri nomi: ${from || 'nessuno'} \u2192 ${to || 'nessuno'}`,
@@ -2645,7 +2645,7 @@ export const it: Messages = {
 			emptyOwnExplanation:
 				"Un tipo compare qui appena un GM ne aggiunge uno, o accetta una proposta d'importazione che inventa una nuova etichetta.",
 			summary: (inverseLabel, from, to, cardinality) => {
-				const base = `Inversa «${inverseLabel}». Collega ${from} a ${to}`;
+				const base = `Inversa “${inverseLabel}”. Collega ${from} a ${to}`;
 				return cardinality ? `${base}, ${cardinality}.` : `${base}.`;
 			},
 			cardinalityLabel: (value) => {
@@ -2789,7 +2789,7 @@ export const it: Messages = {
 					}
 				},
 				inverseSelf: 'È il proprio inverso',
-				inverseOther: (label) => `Inverso di «${label}»`,
+				inverseOther: (label) => `Inverso di “${label}”`,
 				inverseOtherUnnamed: 'Ha un inverso proprio',
 				literalChip: (valueTypeLabel) => `Contiene ${valueTypeLabel}`,
 				valueType: { text: 'un testo', number: 'un numero', boolean: 'un valore sì/no' },
@@ -2822,7 +2822,7 @@ export const it: Messages = {
 				whyHint: 'Compare nella proposta, come prova.',
 				submit: 'Proponi',
 				proposedNotice: (label) =>
-					`«${label}» è tra le tue proposte. Entra nel catalogo quando lo accetti.`,
+					`“${label}” è tra le tue proposte. Entra nel catalogo quando lo accetti.`,
 				openInbox: 'Apri le proposte',
 				violation: {
 					domainEmpty: 'Scegli almeno un tipo a cui si applica.',
