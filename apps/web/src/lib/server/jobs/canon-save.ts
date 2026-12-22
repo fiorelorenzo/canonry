@@ -26,7 +26,8 @@
  * that calls a model checks guardrail 4 itself (`requireAiEnabled` in `planPropagation`,
  * `runAudit` and `readEntry` of `@canonry/copilot`, so "no spend while AI is off" holds without
  * this file re-checking it - re-checking it here would just be a second place for that rule to
- * drift from the first). The reading pass (LOR-1299) runs only for a job a human save scheduled,
+ * drift from the first). The reading comes before the plan and the audit (LOR-1318), which search
+ * the graph it has just written. The reading pass (LOR-1299) runs only for a job a human save scheduled,
  * and writes `reading` claims and `draft_entity` proposals, never an entry.
  *
  * What this file deliberately does NOT call: `generatePlanDiffs`. Decision C3
@@ -318,11 +319,15 @@ export function createCanonSaveJobQueue(options: CanonSaveJobQueueOptions): Cano
 			});
 			return;
 		}
-		const [propagation, audit, index, reading] = await Promise.all([
+		// LOR-1318: the reading first, so that what the GM has just written is in the graph the
+		// plan and the audit search. Indexing needs nothing of theirs and runs beside them; no
+		// engine ever throws.
+		const indexing = runIndexEngine(input, { vectorClient: qdrant, embeddingModelFactory });
+		const reading = await runReadingEngine(input);
+		const [propagation, audit, index] = await Promise.all([
 			runPropagationEngine(input),
 			runAuditEngine(input),
-			runIndexEngine(input, { vectorClient: qdrant, embeddingModelFactory }),
-			runReadingEngine(input)
+			indexing
 		]);
 		await completeCanonSaveJob(conn, row.id, { propagation, audit, index, reading });
 	}
