@@ -999,6 +999,8 @@ export const it: Messages = {
 		editor: {
 			save: 'Salva',
 			saving: 'Salvataggio…',
+			saveFor: (credits) =>
+				`Salva \u00b7 fino a ${credits} ${credits === 1 ? 'credito' : 'crediti'}`,
 			bodyAriaLabel: 'Corpo della voce, markdown',
 			view: {
 				ariaLabel: 'Vista editor',

@@ -14,7 +14,7 @@
  */
 import { and, desc, eq, inArray, sql, type Db } from '@canonry/db';
 import type { ReadEntryResult } from '@canonry/copilot';
-import { canonSaveJob, type CanonSaveJobStatus } from '@canonry/db/schema';
+import { canonSaveJob, revision, type CanonSaveJobStatus } from '@canonry/db/schema';
 import type { Locale } from '@canonry/lang';
 
 export type CanonSaveJobRow = typeof canonSaveJob.$inferSelect;
@@ -116,8 +116,10 @@ export interface CanonSaveJobResult {
 }
 
 export interface SaveJob {
-	/** The revision the latest save wrote, so a page knows whether the job it sees is its own. */
+	/** The revision the latest save wrote and when (epoch ms), so a page knows whether the job
+	 * it sees speaks for its own save. */
 	revisionId: string | null;
+	revisionAt: number | null;
 	state: 'running' | 'done' | 'failed';
 }
 
@@ -132,11 +134,13 @@ export async function latestSaveJob(
 	const [row] = await db
 		.select({
 			revisionId: canonSaveJob.triggerRevisionId,
+			revisionAt: revision.createdAt,
 			status: canonSaveJob.status,
 			propagation: sql<string | null>`${canonSaveJob.propagationOutcome} ->> 'status'`,
 			stale: sql<boolean>`${canonSaveJob.updatedAt} <= now() - interval '10 minutes'`
 		})
 		.from(canonSaveJob)
+		.leftJoin(revision, eq(revision.id, canonSaveJob.triggerRevisionId))
 		.where(
 			and(
 				eq(canonSaveJob.universeId, universeId),
@@ -155,7 +159,7 @@ export async function latestSaveJob(
 			: row.status === 'failed' || row.stale
 				? 'failed'
 				: 'running';
-	return { revisionId: row.revisionId, state };
+	return { revisionId: row.revisionId, revisionAt: row.revisionAt?.getTime() ?? null, state };
 }
 
 /** Inserts a new pending job, or - if one is still pending for this (universe, entity) -

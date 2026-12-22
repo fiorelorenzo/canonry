@@ -80,7 +80,7 @@
 	}}
 >
 	<div class="flex flex-wrap items-center gap-1.5 text-meta text-ink-2">
-		<label for={inputId} class="font-mono text-meta tracking-wide text-muted uppercase">
+		<label for={inputId} class="text-muted">
 			{t.label}
 		</label>
 		<Input

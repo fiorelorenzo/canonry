@@ -104,7 +104,7 @@ describe('canonSaveRunning', () => {
 		const latest = () => latestSaveJob(db, universeId, entityId);
 		expect(await latest()).toBeNull();
 		const id = await save();
-		expect(await latest()).toEqual({ revisionId: null, state: 'running' });
+		expect(await latest()).toEqual({ revisionId: null, revisionAt: null, state: 'running' });
 
 		const finish = (status: string) =>
 			db

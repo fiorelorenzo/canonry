@@ -11,6 +11,7 @@
 	import { refreshAll } from '$app/navigation';
 	import { enhance } from '$app/forms';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { speaksFor, watchSave, type SavedMark } from './save-wait.js';
 	import { refreshLoremaster } from '#lib/components/loremaster/signals.svelte.ts';
 	import LoremasterFace from '#lib/components/loremaster/LoremasterFace.svelte';
 	import InlineProposalReview from '#lib/components/proposals/InlineProposalReview.svelte';
@@ -29,7 +30,7 @@
 		universeSlug,
 		entitySlug,
 		aiEnabled,
-		savedRevision,
+		saved,
 		locale,
 		onThisEntryChanged
 	}: {
@@ -37,8 +38,8 @@
 		universeSlug: string;
 		entitySlug: string;
 		aiEnabled: boolean;
-		/** The revision the GM's last save on this page wrote, or null before one. */
-		savedRevision: string | null;
+		/** The GM's last save on this page, or null before one. */
+		saved: SavedMark | null;
 		locale: Locale;
 		/** A decision changed this entry's own text. */
 		onThisEntryChanged: () => void;
@@ -47,46 +48,34 @@
 	let t = $derived(messages(locale));
 
 	// The background read of the save. `review.job` is what the page loaded; `polled` is what
-	// came in since, and either counts only when it is the job of the save being waited for.
+	// came in since, and either counts only when it speaks for the save being waited for.
 	let polled = $state<SaveJob | null>(null);
 	let gaveUp = $state(false);
 	let job = $derived(
-		[polled, review.job].find(
-			(candidate) => candidate && (savedRevision === null || candidate.revisionId === savedRevision)
-		) ?? null
+		[polled, review.job].find((candidate) => candidate && speaksFor(candidate, saved)) ?? null
 	);
 	let waiting = $derived(
-		aiEnabled &&
-			(savedRevision === null ? job?.state === 'running' : !job || job.state === 'running')
+		aiEnabled && (saved === null ? job?.state === 'running' : !job || job.state === 'running')
 	);
 
 	$effect(() => {
 		if (!waiting) return;
-		const wanted = savedRevision;
 		const url = resolve(`w/${universeSlug}/e/${entitySlug}/touch`);
-		let stopped = false;
-		let timer: ReturnType<typeof setTimeout>;
-		let tries = 0;
 		gaveUp = false;
-		const ask = async () => {
-			const response = await fetch(url).catch(() => null);
-			const found = response?.ok ? ((await response.json()) as { job: SaveJob | null }).job : null;
-			if (stopped) return;
-			if (found && (wanted === null || found.revisionId === wanted) && found.state !== 'running') {
+		return watchSave({
+			saved,
+			read: async () => {
+				const response = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+				return response.ok ? ((await response.json()) as { job: SaveJob | null }).job : null;
+			},
+			settle: async (found) => {
 				// The load carries what the job found, so it is read before the wait ends.
 				await refreshAll();
 				polled = found;
 				void refreshLoremaster(universeSlug);
-				return;
-			}
-			if (++tries === 90) gaveUp = true;
-			else timer = setTimeout(ask, tries < 30 ? 1000 : 4000);
-		};
-		timer = setTimeout(ask, 1000);
-		return () => {
-			stopped = true;
-			clearTimeout(timer);
-		};
+			},
+			gaveUp: () => (gaveUp = true)
+		});
 	});
 
 	function sentence(source: ReviewSentence): { quote: string; cite: string } {
@@ -123,12 +112,9 @@
 	let failure = $state<string | null>(null);
 
 	let nothing = $derived(
-		savedRevision !== null &&
-			job?.state === 'done' &&
-			review.undrafted.length === 0 &&
-			!decisionsShown
+		saved !== null && job?.state === 'done' && review.undrafted.length === 0 && !decisionsShown
 	);
-	let failed = $derived(savedRevision !== null && job?.state === 'failed');
+	let failed = $derived(saved !== null && job?.state === 'failed');
 
 	function onDecided(action: 'accept' | 'reject' | 'undo', candidate: DiffCandidateView): void {
 		if (action !== 'reject' && candidate.targetSlug === entitySlug) onThisEntryChanged();
@@ -136,7 +122,7 @@
 
 	// A new save clears what the previous one reported.
 	$effect(() => {
-		if (savedRevision === null) return;
+		if (saved === null) return;
 		untrack(() => (failure = null));
 	});
 </script>
@@ -223,7 +209,9 @@
 										{candidate.name}
 									{/if}
 								</p>
-								<p class="text-meta text-ink-2">{candidate.rationale}</p>
+								{#if candidate.rationale}
+									<p class="text-meta text-ink-2">{candidate.rationale}</p>
+								{/if}
 								{#if candidate.sentence}
 									{@const shown = sentence(candidate.sentence)}
 									<EvidenceQuote quote={shown.quote}>{shown.cite}</EvidenceQuote>

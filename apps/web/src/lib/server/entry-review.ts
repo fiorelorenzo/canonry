@@ -17,7 +17,12 @@ import {
 	type ProposalRow
 } from '@canonry/db';
 import { proposal, proposalPlan, revision } from '@canonry/db/schema';
-import { semanticDiff, type CandidateEvidence, type FactChange } from '@canonry/copilot';
+import {
+	AUDIT_PAIR_CAP,
+	semanticDiff,
+	type CandidateEvidence,
+	type FactChange
+} from '@canonry/copilot';
 import { stripMentionSyntax } from '#lib/markdown.ts';
 import { latestSaveJob, type SaveJob } from '#lib/server/jobs/store.ts';
 import {
@@ -184,16 +189,31 @@ async function newNamesFor(db: Db, universeId: string, entityId: string): Promis
 	});
 }
 
+/** RD9: the most one save can spend at the current prices, which is what the Save button says.
+ * A save is read once (`reading.extract`), planned once (`propagate.plan`) and audited one
+ * statement pair at a time, up to `AUDIT_PAIR_CAP`. Indexing is priced per chunk at nothing and
+ * is not part of it. */
+export async function savePriceCeiling(db: Db): Promise<number> {
+	const [reading, plan, audit] = await Promise.all([
+		priceOf(db, 'reading.extract'),
+		priceOf(db, 'propagate.plan'),
+		priceOf(db, 'audit.flag')
+	]);
+	return reading.credits + plan.credits + AUDIT_PAIR_CAP * audit.credits;
+}
+
 export async function entryReview(
 	db: Db,
 	universeId: string,
 	entry: { id: string; name: string }
 ): Promise<EntryReview> {
-	const [rows, incoming, newNames, job, price] = await Promise.all([
+	// The job is read before anything it writes: a job seen as done then has its plan in what is
+	// read next, where reading both at once could answer "done" with nothing to show for it.
+	const job = await latestSaveJob(db, universeId, entry.id);
+	const [rows, incoming, newNames, price] = await Promise.all([
 		savePlanCandidates(db, universeId, entry.id),
 		reviewableProposalsForEntity(db, universeId, entry.id),
 		newNamesFor(db, universeId, entry.id),
-		latestSaveJob(db, universeId, entry.id),
 		priceOf(db, 'propagate.diff')
 	]);
 

@@ -531,6 +531,7 @@ export interface SaveEntityBodyInput {
 
 export interface SaveEntityBodyResult extends EntityLanguageState {
 	revisionId: string;
+	savedAt: Date;
 }
 
 /**
@@ -557,7 +558,7 @@ export async function saveEntityBody(
 				aliases: input.entityAliases,
 				body: input.body
 			})
-			.returning({ id: revision.id });
+			.returning({ id: revision.id, createdAt: revision.createdAt });
 		if (!rev) throw new Error('revision insert returned no row');
 		await tx
 			.update(entity)
@@ -568,7 +569,7 @@ export async function saveEntityBody(
 				updatedAt: new Date()
 			})
 			.where(eq(entity.id, input.entityId));
-		return { revisionId: rev.id, ...next };
+		return { revisionId: rev.id, savedAt: rev.createdAt, ...next };
 	});
 }
 

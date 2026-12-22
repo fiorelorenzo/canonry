@@ -4,8 +4,10 @@
  * entry's candidates, and dropped only within them; a viewer gets none of it.
  */
 import { randomUUID } from 'node:crypto';
-import { closeDb, createDb, eq, type Db } from '@canonry/db';
+import { AUDIT_PAIR_CAP } from '@canonry/copilot';
+import { closeDb, createDb, eq, priceOf, type Db } from '@canonry/db';
 import {
+	canonSaveJob,
 	entity,
 	operationPrice,
 	proposal,
@@ -17,14 +19,17 @@ import {
 	user
 } from '@canonry/db/schema';
 import { isHttpError } from '@sveltejs/kit';
+import type * as Copilot from '#lib/server/copilot.ts';
 import type { EntryReview } from '#lib/server/entry-review.ts';
+import type * as JobStore from '#lib/server/jobs/store.ts';
 import { MockLanguageModelV4 } from 'ai/test';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { actions, load } from './+page.server.js';
 
 const prompts = vi.hoisted(() => [] as string[]);
 
 vi.mock('#lib/server/copilot.ts', async (original) => ({
-	...(await original<typeof import('#lib/server/copilot.ts')>()),
+	...(await original<typeof Copilot>()),
 	modelFactory: () =>
 		new MockLanguageModelV4({
 			doGenerate: async (options) => {
@@ -42,7 +47,19 @@ vi.mock('#lib/server/copilot.ts', async (original) => ({
 		})
 }));
 
-const { actions, load } = await import('./+page.server.js');
+/** Runs right before the load reads the save job, as a job finishing at that moment would. */
+const atJobRead = vi.hoisted(() => ({ run: null as null | (() => Promise<void>) }));
+
+vi.mock('#lib/server/jobs/store.ts', async (original) => {
+	const real = await original<typeof JobStore>();
+	return {
+		...real,
+		latestSaveJob: async (...args: Parameters<typeof real.latestSaveJob>) => {
+			await atJobRead.run?.();
+			return real.latestSaveJob(...args);
+		}
+	};
+});
 
 const DATABASE_URL =
 	process.env.TEST_DATABASE_URL ??
@@ -52,7 +69,7 @@ process.env.DATABASE_URL ??= DATABASE_URL;
 
 const unique = (prefix: string) => `${prefix}-${randomUUID().slice(0, 8)}`;
 
-type Loaded = { review: EntryReview | null };
+type Loaded = { review: EntryReview | null; savePrice: number };
 const loaded = async (event: Parameters<typeof load>[0]) => (await load(event)) as Loaded;
 /** An action's refusal, whether it throws or rejects. */
 const refusal = async (run: () => unknown) => {
@@ -106,7 +123,8 @@ describe('the pane about change beside an entry (LOR-1594)', () => {
 			['Aldric', 'Aldric was discharged.'],
 			['Rat', 'Aldric drinks here.'],
 			['Watch', 'A watch.'],
-			['Ledger', 'A bank.']
+			['Ledger', 'A bank.'],
+			['Salt', 'A salt pan.']
 		] as const) {
 			const slug = unique(name.toLowerCase());
 			const [row] = await db
@@ -276,6 +294,81 @@ describe('the pane about change beside an entry (LOR-1594)', () => {
 		expect(await patchOf('watch')).toMatchObject({ after: 'A lost watch.' });
 		expect(prompts).toHaveLength(1);
 		expect(prompts[0]).toContain('added: Aldric was discharged.');
+	});
+
+	it('shows on Save the most a save can spend, and nothing with generation off', async () => {
+		const price = async (operation: 'reading.extract' | 'propagate.plan' | 'audit.flag') =>
+			(await priceOf(db, operation)).credits;
+		const ceiling =
+			(await price('reading.extract')) +
+			(await price('propagate.plan')) +
+			AUDIT_PAIR_CAP * (await price('audit.flag'));
+		expect(ceiling).toBeGreaterThan(0);
+		expect((await loaded(event(gm))).savePrice).toBe(ceiling);
+		expect((await loaded(event(viewer))).savePrice).toBe(0);
+
+		await db.update(universe).set({ aiEnabled: false }).where(eq(universe.id, universeId));
+		expect((await loaded(event(gm))).savePrice).toBe(0);
+		await db.update(universe).set({ aiEnabled: true }).where(eq(universe.id, universeId));
+	});
+
+	it('never answers that a save was read without what the read found', async () => {
+		const [saved] = await db
+			.insert(revision)
+			.values({
+				universeId,
+				entityId: entries.Aldric!,
+				authorKind: 'human',
+				name: 'Aldric',
+				aliases: [],
+				body: 'Aldric left.'
+			})
+			.returning();
+		// The job finishes, its plan first, while the load is under way.
+		atJobRead.run = async () => {
+			atJobRead.run = null;
+			const [plan] = await db
+				.insert(proposalPlan)
+				.values({
+					universeId,
+					trigger: 'save',
+					triggerEntityId: entries.Aldric,
+					triggerRevisionId: saved!.id,
+					summary: 's',
+					status: 'ready'
+				})
+				.returning();
+			await db.insert(proposal).values({
+				universeId,
+				planId: plan!.id,
+				trigger: 'save',
+				kind: 'update',
+				targetEntityId: entries.Salt,
+				patch: {},
+				rationale: 'because salt',
+				evidence: [],
+				outcome: 'pending'
+			});
+			await db.insert(canonSaveJob).values({
+				universeId,
+				entityId: entries.Aldric!,
+				entityName: 'Aldric',
+				userId: ids[0]!,
+				oldBody: 'Aldric was discharged.',
+				newBody: 'Aldric left.',
+				triggerRevisionId: saved!.id,
+				locale: 'en',
+				status: 'done',
+				runAfter: new Date()
+			});
+		};
+		const { review } = await loaded(event(gm));
+		expect(review!.job).toEqual({
+			revisionId: saved!.id,
+			revisionAt: saved!.createdAt.getTime(),
+			state: 'done'
+		});
+		expect(review!.undrafted.map((c) => c.rationale)).toContain('because salt');
 	});
 
 	it('refuses a viewer’s save', async () => {

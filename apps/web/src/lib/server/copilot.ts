@@ -272,9 +272,14 @@ function devMockModel(purpose: string): LanguageModel {
 				};
 			}
 			const ids = Array.from(new Set(Array.from(promptText.matchAll(UUID_RE)).map((m) => m[0])));
+			// In the language the prompt asks for, and saying it is made up: an English line here
+			// reads as the product's own reason on an Italian page.
+			const reason = /locale \\*"it/.test(promptText)
+				? 'Motivo di prova del modello finto.'
+				: 'Test reason from the mock model.';
 			const object = {
 				summary: `This change touches ${ids.length} entries.`,
-				candidates: ids.map((id) => ({ entityId: id, rationale: 'Because it is affected.' }))
+				candidates: ids.map((id) => ({ entityId: id, rationale: reason }))
 			};
 			return {
 				content: [{ type: 'text', text: JSON.stringify(object) }],

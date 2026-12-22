@@ -33,6 +33,7 @@
 	import AuditFlagBadge from '#lib/components/audit/AuditFlagBadge.svelte';
 	import CompleteEntryControl from '#lib/components/entry/CompleteEntryControl.svelte';
 	import EntryReview from '#lib/components/entry/EntryReview.svelte';
+	import type { SavedMark } from '#lib/components/entry/save-wait.js';
 	import NewNames from '#lib/components/entry/NewNames.svelte';
 	import EntrySections, {
 		DEFAULT_SECTIONS_OPEN,
@@ -135,7 +136,7 @@
 
 	let saving = $state(false);
 	let saveError = $state<string | null>(null);
-	let savedRevision = $state<string | null>(null);
+	let saved = $state<SavedMark | null>(null);
 	let saveForm = $state<HTMLFormElement | null>(null);
 
 	const saveShortcut = SHORTCUTS.find((shortcut) => shortcut.id === 'save')!;
@@ -258,10 +259,10 @@
 				hint={formatShortcut(saveShortcut)}
 				onclick={() => saveForm?.requestSubmit()}
 			>
-				{t.entry.editor.save}
+				{data.savePrice ? t.entry.editor.saveFor(data.savePrice) : t.entry.editor.save}
 			</Button>
 		{:else}
-			{#if savedRevision}
+			{#if saved}
 				<Badge variant="ok">{t.entry.page.saved}</Badge>
 			{/if}
 			{#if pendingCount > 0}
@@ -365,11 +366,11 @@
 							saveError = null;
 							return async ({ result, update }) => {
 								if (result.type === 'success' && result.data?.saved) {
-									const { revisionId } = result.data.saved as { revisionId: string };
+									const mark = result.data.saved as SavedMark;
 									tracking = false;
 									clearDraft(localStorage, storageKey());
 									await update({ reset: false });
-									savedRevision = revisionId;
+									saved = mark;
 									await leaveWriting();
 									void refreshLoremaster(data.universe.slug);
 								} else if (result.type === 'failure') {
@@ -494,7 +495,7 @@
 							universeSlug={data.universe.slug}
 							entitySlug={data.entity.slug}
 							aiEnabled={data.universe.aiEnabled}
-							{savedRevision}
+							{saved}
 							locale={data.locale}
 							onThisEntryChanged={() => void refreshAll()}
 						/>
@@ -508,7 +509,7 @@
 					/>
 				{/if}
 
-				{#if (writing || savedRevision) && readLines.length > 0}
+				{#if (writing || saved) && readLines.length > 0}
 					<div class="space-y-1 text-meta text-muted" data-what-was-read>
 						<h2 class="font-semibold text-ink-2">{t.entry.page.whatWasRead}</h2>
 						{#each readLines as line, i (i)}

@@ -1256,6 +1256,8 @@ export interface Messages {
 		};
 		editor: {
 			save: string;
+			/** Save with the most it can spend (RD9). */
+			saveFor: (credits: number) => string;
 			saving: string;
 			bodyAriaLabel: string;
 			/** Round twelve, Q4: the write/preview switch over the editor box, plus what

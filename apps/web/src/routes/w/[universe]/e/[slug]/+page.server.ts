@@ -50,6 +50,7 @@ import {
 } from '#lib/server/proposals.ts';
 import {
 	entryReview,
+	savePriceCeiling,
 	savedChanges,
 	savePlanCandidates,
 	undraftedByTarget
@@ -283,6 +284,8 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		markedSentences,
 		review,
 		canWrite: access.role !== 'viewer',
+		// RD9: what a save can spend, on the Save button. Nothing with generation off.
+		savePrice: access.role !== 'viewer' && world.aiEnabled ? await savePriceCeiling(conn) : 0,
 		audit: {
 			flags: auditFlags
 		},
@@ -404,7 +407,7 @@ export const actions: Actions = {
 			triggerRevisionId: saved.revisionId
 		});
 
-		return { saved: { revisionId: saved.revisionId } };
+		return { saved: { revisionId: saved.revisionId, at: saved.savedAt.getTime() } };
 	},
 
 	/** LOR-1234 (B20): the session's place on the table's timeline. A number another session has
