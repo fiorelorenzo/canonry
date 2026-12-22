@@ -30,7 +30,14 @@
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { cn } from '#lib/utils/cn.ts';
 	import { ACCOUNT_NAV_ICONS, NAV_ICONS } from './nav-icons.ts';
-	import { ACCOUNT_NAV_ITEMS, IMPORT_ITEM, NAV_GROUPS, SETTINGS_ITEM, type NavId } from './nav.ts';
+	import {
+		ACCOUNT_NAV_ITEMS,
+		IMPORT_ITEM,
+		NAV_GROUPS,
+		SETTINGS_ITEM,
+		placeHref,
+		type NavId
+	} from './nav.ts';
 	import QuotaAlert from './QuotaAlert.svelte';
 	import { measureDockElement, shellLayoutState } from './shell-layout-state.svelte';
 	import { signOut } from './sign-out.ts';
@@ -216,7 +223,7 @@
 					<ul class="flex flex-col gap-0.5">
 						{#each rest as item (item.id)}
 							{@render row(
-								resolve(item.href(universeSlug)),
+								resolve(placeHref(item, universeSlug, page)),
 								NAV_ICONS[item.id],
 								universeT.nav[item.id],
 								null

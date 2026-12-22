@@ -28,6 +28,7 @@ const ALLOWED: Record<string, string> = {
 	'web/src/lib/components/entries/EntryTable.svelte': 'the badge of an entry a proposal waits on',
 	'web/src/lib/components/entry/EntryReview.svelte': 'the button that asks it to draft',
 	'web/src/lib/components/loremaster/LoremasterFace.svelte': "the Loremaster's face (RD5)",
+	'web/src/lib/components/map/LineMark.svelte': 'the line of a proposed link (RD3)',
 	'web/src/lib/components/players/EntryProseWithSecrets.svelte': 'a proposal waiting on a block',
 	'web/src/lib/components/proposals/DecisionCard.svelte': 'the button that asks it to draft',
 	'web/src/lib/components/proposals/DecisionQueue.svelte': 'the button that asks it to draft',

@@ -743,6 +743,7 @@ export const en: Messages = {
 			changedElsewhere:
 				'The entry changed after you started writing. Saving puts your text on top; the other version stays in History.',
 			allLinks: (count) => (count === 1 ? '1 link' : `All ${count} links`),
+			openInMap: 'On the map',
 			otherNames: 'Other names',
 			players: 'Players',
 			seeAsPlayers: 'See it as they do',
@@ -2123,6 +2124,51 @@ export const en: Messages = {
 				'Open an entry to read what changed. Accepting a propagation happens there, or in Review.'
 		}
 	},
+	map: {
+		headTitle: (universeName) => `Map of links, ${universeName}`,
+		title: 'Map of links',
+		description:
+			'Solid lines are what you wrote, dashed ones wait for you, dotted ones are worked out by a rule.',
+		style: { written: 'Written', proposed: 'Proposed', derived: 'Worked out by a rule' },
+		legendRead: 'Read from your text',
+		read: 'read',
+		canvasLabel:
+			'Map of links. Arrow keys move it, plus and minus zoom, 0 goes back to the centre. The same links are in the list.',
+		zoomIn: 'Zoom in',
+		zoomOut: 'Zoom out',
+		recentre: 'Back to the centre',
+		whole: 'Whole world',
+		partial: (shown, total) => `Showing ${shown} of ${total} entries, those around the centre.`,
+		viewLabel: 'View',
+		viewMap: 'Map',
+		viewList: 'List',
+		find: 'Centre the map on an entry',
+		noResults: 'No entry by that name.',
+		openEntry: 'Open the entry',
+		centreHere: 'Centre the map here',
+		links: (count) => (count === 1 ? '1 link' : `${count} links`),
+		noLinksHere: 'No links here.',
+		why: 'Why this line',
+		whyFor: (link) => `Why this line: ${link}`,
+		back: 'Back to the links',
+		between: (a, b) => `Between ${a} and ${b}`,
+		asserted: 'You added this link, with no sentence behind it.',
+		noSentence: 'No sentence was kept for this link.',
+		decide: 'Decide it',
+		loading: 'Loading',
+		failed: 'It did not load.',
+		retry: 'Try again',
+		empty: 'Nothing to draw yet',
+		emptyExplanation: 'Entries appear here as you write them, joined as you link them.',
+		sessionAt: (ordinal, name) => `At session ${ordinal}: ${name}`,
+		changed: (from, to, count) =>
+			count === 0
+				? `From session ${from} to session ${to} no link changed.`
+				: `From session ${from} to session ${to}, ${count === 1 ? '1 link changed' : `${count} links changed`}.`,
+		appeared: 'Appeared',
+		disappeared: 'Disappeared',
+		more: (count) => `${count} more`
+	},
 	campaign: {
 		title: 'Campaign',
 		play: 'Play',
@@ -2166,6 +2212,7 @@ export const en: Messages = {
 			decide: 'To decide',
 			home: 'Overview',
 			entries: 'Entries',
+			map: 'Map of links',
 			campaign: 'Campaign',
 			table: 'Play',
 			players: 'Players',

@@ -746,6 +746,7 @@ export const it: Messages = {
 			changedElsewhere:
 				'La voce \u00e8 cambiata dopo che hai iniziato a scrivere. Salvando il tuo testo va sopra; l\u2019altra versione resta nella Cronologia.',
 			allLinks: (count) => (count === 1 ? '1 legame' : `Tutti i ${count} legami`),
+			openInMap: 'Sulla mappa',
 			otherNames: 'Altri nomi',
 			players: 'Giocatori',
 			seeAsPlayers: 'Vedi come loro',
@@ -2173,6 +2174,51 @@ export const it: Messages = {
 				'Apri una voce per leggere cosa è cambiato: accettare una propagazione avviene lì, oppure in fase di revisione.'
 		}
 	},
+	map: {
+		headTitle: (universeName) => `Mappa dei legami, ${universeName}`,
+		title: 'Mappa dei legami',
+		description:
+			'Linea continua per ciò che hai scritto, tratteggio per ciò che aspetta te, punti per ciò che è dedotto da una regola.',
+		style: { written: 'Scritto', proposed: 'Proposto', derived: 'Dedotto da una regola' },
+		legendRead: 'Letto dal tuo testo',
+		read: 'letto',
+		canvasLabel:
+			'Mappa dei legami. Le frecce la spostano, più e meno cambiano lo zoom, 0 torna al centro. Gli stessi legami sono nell’elenco.',
+		zoomIn: 'Ingrandisci',
+		zoomOut: 'Rimpicciolisci',
+		recentre: 'Torna al centro',
+		whole: 'Tutto il mondo',
+		partial: (shown, total) => `Mostrate ${shown} voci su ${total}, quelle intorno al centro.`,
+		viewLabel: 'Vista',
+		viewMap: 'Mappa',
+		viewList: 'Elenco',
+		find: 'Centra la mappa su una voce',
+		noResults: 'Nessuna voce con questo nome.',
+		openEntry: 'Apri la voce',
+		centreHere: 'Centra qui la mappa',
+		links: (count) => (count === 1 ? '1 legame' : `${count} legami`),
+		noLinksHere: 'Qui non ci sono legami.',
+		why: 'Da dove viene',
+		whyFor: (link) => `Da dove viene: ${link}`,
+		back: 'Torna ai legami',
+		between: (a, b) => `Tra ${a} e ${b}`,
+		asserted: 'Questo legame l’hai aggiunto tu, senza una frase.',
+		noSentence: 'Per questo legame non è rimasta una frase.',
+		decide: 'Decidi',
+		loading: 'Caricamento',
+		failed: 'Non si è caricato.',
+		retry: 'Riprova',
+		empty: 'Ancora niente da disegnare',
+		emptyExplanation: 'Le voci compaiono qui man mano che le scrivi, unite quando le colleghi.',
+		sessionAt: (ordinal, name) => `Alla sessione ${ordinal}: ${name}`,
+		changed: (from, to, count) =>
+			count === 0
+				? `Dalla sessione ${from} alla ${to} non cambia nessun legame.`
+				: `Dalla sessione ${from} alla ${to} ${count === 1 ? 'cambia 1 legame' : `cambiano ${count} legami`}.`,
+		appeared: 'Comparsi',
+		disappeared: 'Spariti',
+		more: (count) => `altri ${count}`
+	},
 	campaign: {
 		title: 'Campagna',
 		play: 'Gioca',
@@ -2217,6 +2263,7 @@ export const it: Messages = {
 			decide: 'Da decidere',
 			home: 'Panoramica',
 			entries: 'Voci',
+			map: 'Mappa dei legami',
 			campaign: 'Campagna',
 			table: 'Gioca',
 			players: 'Giocatori',
