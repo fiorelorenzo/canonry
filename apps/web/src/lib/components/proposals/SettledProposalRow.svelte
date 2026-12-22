@@ -11,6 +11,7 @@
 	 */
 	import { resolve } from '$app/paths';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import CircleSlashIcon from '@lucide/svelte/icons/circle-slash';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 
 	let {
@@ -76,7 +77,7 @@
 	</div>
 	<div class="flex flex-none items-center gap-2">
 		{#if candidate.outcome === 'accepted'}
-			<Badge variant="ok" class="font-mono">{t.accepted}</Badge>
+			<Badge variant="ok">{t.accepted}</Badge>
 			{#if onUndo}
 				<button
 					type="button"
@@ -93,15 +94,13 @@
 			     it is the one distinction `proposal_outcome`'s own comment says must stay
 			     visible, since counting an undecided proposal as a rejection is what poisons
 			     the accept rate. No danger treatment either, for the same reason. -->
-			<span class="rounded-full bg-panel-2 px-2 py-0.5 font-mono text-meta text-ink-2">
-				{t.supersededEndpointShort}
-			</span>
+			<Badge icon={CircleSlashIcon}>{t.supersededEndpointShort}</Badge>
 		{:else}
-			<span class="rounded-full bg-danger-bg px-2 py-0.5 font-mono text-meta text-danger">
+			<Badge variant="danger">
 				{t.rejected}{candidate.rejectReason
 					? ` \u00b7 ${t.rejectReasonLabel(candidate.rejectReason)}`
 					: ''}
-			</span>
+			</Badge>
 		{/if}
 	</div>
 </div>

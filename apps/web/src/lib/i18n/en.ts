@@ -33,8 +33,24 @@ export const en: Messages = {
 			slow: 'A long draft can take a minute.'
 		}
 	},
+	loremaster: {
+		idle: 'Ready.',
+		listening: 'Listening.',
+		reading: 'Reading your canon.',
+		readingSave: 'Reading what your save touches.',
+		drafting: 'Writing.',
+		waiting: (count) =>
+			count === 1
+				? '1 proposal waits for you.'
+				: `${numberFormat('en').format(count)} proposals wait for you.`,
+		done: 'Accepted.',
+		sorry: 'The request failed.',
+		asleep: 'Generation is off in this world.',
+		table: 'Writing for the table.'
+	},
 	shell: {
 		skipToContent: 'Skip to content',
+		routeLoading: 'Loading the page',
 		signedInAs: (name) => `Signed in as ${name}`,
 		notSignedIn: 'Not signed in',
 		signIn: 'Sign in',
@@ -53,6 +69,11 @@ export const en: Messages = {
 			setupWarning: (count) =>
 				count === 1 ? '1 setting left to finish' : `${count} settings left to finish`
 		},
+		rail: {
+			search: 'Search or create',
+			collapse: 'Collapse sidebar',
+			expand: 'Open sidebar'
+		},
 		quota: {
 			includedHeading: 'Included quota',
 			// Issue #201: "Table prep" is the label, not the key - `warm_budget_credits`,
@@ -66,14 +87,11 @@ export const en: Messages = {
 				const fmt = numberFormat('en', { maximumFractionDigits: 0, useGrouping: 'always' });
 				return `${fmt.format(remaining)} / ${fmt.format(total)}`;
 			},
-			includedExplainLabel: 'What included quota pays for',
 			includedPopoverBody:
 				"Pays for drafted entries, propagation plans and diffs, Ask answers, images, and an import's extraction. Reading is free: search, mention suggestions, and the retrieval behind an Ask never move this bar.",
-			warmExplainLabel: 'What table prep pays for',
 			warmPopoverBody:
 				'The drafts Canonry prepares before a session so table mode can answer instantly. Canonry spends this on its own, without anyone asking, which is why it has its own limit and never draws on included quota.',
-			renews: (date) => `Renews ${date}`,
-			noRenewalDate: 'No renewal date on record yet.'
+			nearlySpent: (heading, ratio) => `${heading} nearly spent: ${ratio} left`
 		},
 		door: {
 			createAccount: 'Create an account',
@@ -85,12 +103,15 @@ export const en: Messages = {
 		// not repeated here.
 		phoneNav: {
 			openNavLabel: 'Navigation and account',
-			openNavDescription: 'Universe switcher, navigation links and account controls.',
-			closeNavLabel: 'Close navigation',
+			openNavDescription: 'The other places, the world switcher and your account.',
+			closeNavLabel: 'Close',
 			paletteTriggerLabel: 'Open the command palette',
-			accountLabel: 'Account',
+			askLabel: 'Ask the Loremaster',
 			tabsAriaLabel: 'Primary sections',
-			more: 'More'
+			decide: 'Decide',
+			write: 'Write an entry',
+			more: 'More',
+			worldSettings: 'World settings'
 		},
 		/** Issue #143 (I6 = B): "Model keys" and "Plan and credits" are the menu's own
 		 * wording (the issue body names the six rows separately from the settings
@@ -210,9 +231,7 @@ export const en: Messages = {
 			currentPlan: (planName) => `Current plan: ${planName}`,
 			renews: (date) => `Renews ${date}`,
 			noRenewalDate: 'No renewal date on record yet.',
-			includedThisPeriod: 'Included this period',
 			purchased: 'Purchased (never expires)',
-			warmBudget: 'Table prep',
 			// `maximumFractionDigits: 0`: `subscription_credits` is a NUMERIC(_,4) column
 			// (partial credits accrue from metered usage), but nobody reads "160.4672
 			// credits" as a quota - the original pre-catalogue code rounded to whole
@@ -1938,20 +1957,21 @@ export const en: Messages = {
 
 	universe: {
 		nav: {
-			home: 'Home',
+			decide: 'To decide',
+			home: 'Overview',
 			entries: 'Entries',
-			works: 'Works',
-			proposals: 'Proposals',
-			table: 'Table',
+			campaign: 'Campaign',
+			table: 'Play',
 			players: 'Players',
-			import: 'Import',
-			settings: 'Settings'
+			settings: 'Settings',
+			import: 'Bring in',
+			world: 'World',
+			atTable: 'At the table'
 		},
 
 		sidebar: {
 			navAriaLabel: 'Universe navigation',
-			primaryNavAriaLabel: 'Primary',
-			recentHeading: 'Recent'
+			primaryNavAriaLabel: 'Primary'
 		},
 
 		switcher: {
@@ -2019,8 +2039,6 @@ export const en: Messages = {
 				headTitle: (universeName) => `Entries: ${universeName}`,
 				title: 'Entries',
 				/** #795: the quiet door to the relation catalogue, beside the primary action. */
-				relationCatalogueLink: 'Relation catalogue',
-				kindCatalogueLink: 'Entry kinds',
 				columnName: 'Name',
 				columnType: 'Type',
 				columnRelations: 'Relations',
@@ -2318,6 +2336,11 @@ export const en: Messages = {
 			loremasterConversations: {
 				text: 'Every question asked in the Loremaster panel is answered and kept automatically, grouped by conversation, until you delete it.',
 				link: 'See what is kept'
+			},
+			bringIn: {
+				heading: 'Bring notes in',
+				description: (universeName) =>
+					`Bring your notes and other tools' exports into ${universeName}. What arrives waits for you as proposals.`
 			},
 			precedence: {
 				heading: 'Precedence',

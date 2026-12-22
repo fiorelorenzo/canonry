@@ -228,10 +228,6 @@
 </div>
 
 <style>
-	.entry-prose-secrets :global(.mention-unresolved) {
-		color: var(--color-danger);
-		border-bottom: 1px dashed var(--color-line-2);
-	}
 	.entry-prose-secrets :global(.secret-block),
 	.entry-prose-secrets :global(.gmnote-block) {
 		display: block;

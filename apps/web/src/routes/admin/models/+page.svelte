@@ -165,8 +165,8 @@
 											class="w-64 font-mono text-meta {errorHere ? 'border-danger' : ''}"
 										/>
 									</div>
-									<Button type="submit" size="sm" disabled={saving[row.purpose]}>
-										{saving[row.purpose] ? t.saving : t.save}
+									<Button type="submit" size="sm" busy={saving[row.purpose]} busyLabel={t.saving}>
+										{t.save}
 									</Button>
 									{#if errorHere}
 										<p class="w-full text-meta text-danger">{errorHere}</p>
@@ -302,8 +302,8 @@
 											invalid={!!errorHere}
 										/>
 									</div>
-									<Button type="submit" size="sm" disabled={saving[model.feature]}>
-										{saving[model.feature] ? t.saving : t.save}
+									<Button type="submit" size="sm" busy={saving[model.feature]} busyLabel={t.saving}>
+										{t.save}
 									</Button>
 									{#if errorHere}
 										<p class="w-full text-meta text-danger">{errorHere}</p>

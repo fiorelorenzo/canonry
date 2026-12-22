@@ -18,30 +18,30 @@
 	 * It reads as one of this menu's own occasional destinations instead now, which is
 	 * what "goes with the account's own surfaces" means concretely.
 	 *
-	 * `quota` arrives as a prop, same as `QuotaMeter.svelte`'s sibling in the footer -
-	 * Sidebar.svelte already threads it down from `AppShell`'s `page.data.shellQuota`,
-	 * so this reads it the same way rather than re-deriving it from `page.data` a
-	 * second time. `themePreference` has no such prop yet, so it is read straight off
+	 * `quota` arrives as a prop: Sidebar.svelte threads it down from `AppShell`'s
+	 * `page.data.shellQuota`, so this reads it the same way rather than re-deriving it from
+	 * `page.data` a second time. `themePreference` has no such prop yet, so it is read straight off
 	 * `page.data` here, the same reasoning `AppShell.svelte`'s own doc comment gives for
 	 * reading it directly rather than threading one more prop through Sidebar for a
 	 * value already resolved once in `routes/+layout.server.ts`.
 	 */
-	import { goto, refreshAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { enhance } from '$app/forms';
-	import { authClient } from '#lib/auth-client.ts';
 	import { LOCALE_NAMES, LOCALES, messages, type Locale } from '#lib/i18n/index.ts';
 	import type { ThemePreference } from '#lib/theme.ts';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import { cn } from '#lib/utils/cn.js';
+	import RailTip from './RailTip.svelte';
+	import { signOut } from './sign-out.ts';
 	import type { ShellQuota } from './types';
 
 	let {
 		user,
 		locale,
 		quota,
-		universeSlug
+		universeSlug,
+		compact = false
 
 		/** Null in account mode (no universe selected): the kept-answers row below is
 		 * universe-scoped (#290's `ask/kept` table has no account-wide view) and simply
@@ -52,6 +52,8 @@
 		locale: Locale;
 		quota: ShellQuota | null;
 		universeSlug: string | null;
+		/** The closed rail: the initials alone, named by a tooltip. */
+		compact?: boolean;
 	} = $props();
 
 	const t = $derived(messages(locale).shell);
@@ -85,13 +87,20 @@
 	let signingOut = $state(false);
 	let switchingLocale = $state(false);
 
-	async function signOut() {
+	async function onSignOut() {
 		signingOut = true;
-		await authClient.signOut();
-		await refreshAll();
+		await signOut();
 		signingOut = false;
-		await goto(resolve('/'));
 	}
+
+	const initials = $derived(
+		user.name
+			.split(/\s+/)
+			.filter(Boolean)
+			.slice(0, 2)
+			.map((part) => part[0]?.toUpperCase() ?? '')
+			.join('') || '?'
+	);
 
 	// #144 (I5 = B): a real `<form>` posting to the same `/settings/language` action the
 	// settings page itself uses, so the account preference (not only a cookie) is what
@@ -121,12 +130,30 @@
 ></form>
 
 <DropdownMenu.Root bind:open={menuOpen}>
-	<DropdownMenu.Trigger
-		class="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-body hover:bg-panel-2"
-	>
-		<span class="min-w-0 flex-1 truncate font-medium text-ink">{user.name}</span>
-		<span aria-hidden="true" class="shrink-0 text-muted">{menuOpen ? '▴' : '▾'}</span>
-	</DropdownMenu.Trigger>
+	<RailTip label={user.name} disabled={!compact || menuOpen}>
+		{#snippet control(props)}
+			<DropdownMenu.Trigger
+				{...props}
+				class={cn(
+					'flex min-h-9 w-full items-center gap-3 rounded-md py-1.5 text-left text-body hover:bg-frame-2',
+					compact ? 'justify-center' : 'px-2.5'
+				)}
+			>
+				<span
+					aria-hidden="true"
+					class="flex size-6 flex-none items-center justify-center rounded-full bg-selected text-meta font-semibold text-ink"
+				>
+					{initials}
+				</span>
+				<span class={compact ? 'sr-only' : 'min-w-0 flex-1 truncate font-medium text-ink'}>
+					{user.name}
+				</span>
+				{#if !compact}
+					<span aria-hidden="true" class="shrink-0 text-ink-2">{menuOpen ? '▴' : '▾'}</span>
+				{/if}
+			</DropdownMenu.Trigger>
+		{/snippet}
+	</RailTip>
 	<DropdownMenu.Content align="start" class="w-64">
 		<DropdownMenu.Label>
 			<span class="block truncate text-body font-semibold text-ink">{user.name}</span>
@@ -225,7 +252,7 @@
 
 		<DropdownMenu.Separator />
 
-		<DropdownMenu.Item variant="destructive" disabled={signingOut} onSelect={() => signOut()}>
+		<DropdownMenu.Item variant="destructive" disabled={signingOut} onSelect={() => onSignOut()}>
 			{signingOut ? t.signingOut : t.signOut}
 		</DropdownMenu.Item>
 	</DropdownMenu.Content>

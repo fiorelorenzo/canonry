@@ -69,7 +69,7 @@
 {/if}
 
 <p class="mb-6 flex flex-wrap items-center gap-2 text-body text-muted">
-	<Badge variant="secondary" class="font-mono">{view.kind.typeLabel}</Badge>
+	<Badge>{view.kind.typeLabel}</Badge>
 	{#if view.entity.status === 'full'}
 		<span>
 			{t.players.revealed}{view.entity.revealedInSession
@@ -93,11 +93,7 @@
 			{locale}
 		/>
 		<PublicFactsList facts={view.entity.facts} {locale} />
-		<PublicRelationsList
-			relations={view.entity.relations}
-			universeSlug={universe.slug}
-			{locale}
-		/>
+		<PublicRelationsList relations={view.entity.relations} universeSlug={universe.slug} {locale} />
 		<PublicImages
 			images={galleryImages}
 			universeSlug={universe.slug}

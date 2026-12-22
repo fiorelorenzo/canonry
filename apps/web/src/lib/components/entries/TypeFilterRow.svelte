@@ -33,6 +33,8 @@
 	 */
 	import { resolve } from '$app/paths';
 	import type { EntityKindKey } from '@canonry/db/schema';
+	import { Chip } from '#lib/components/ui/chip/index.ts';
+	import { KindSymbol } from '#lib/components/ui/kind-symbol/index.ts';
 	import type { Messages } from '#lib/i18n/index.ts';
 	import { getKindCatalogue } from '#lib/kinds-context.ts';
 	import { browseQuery, type BrowseParams } from './browse-params';
@@ -59,34 +61,27 @@
 <div class="flex flex-wrap items-center gap-2" role="group" aria-label={t.all}>
 	<!-- eslint-disable svelte/no-navigation-without-resolve -- every href is `base`, a
 	     resolve() result, plus a query string, which the rule cannot see through. -->
-	<a
+	<Chip
 		href={`${base}${browseQuery(params, { type: null, page: 1 })}`}
-		class="rounded-full border px-3 py-1 font-mono text-meta tabular-nums"
-		class:border-ink={params.type === null}
-		class:bg-ink={params.type === null}
-		class:text-panel={params.type === null}
-		class:border-line-2={params.type !== null}
-		class:text-ink-2={params.type !== null}
+		selected={params.type === null}
 		aria-current={params.type === null ? 'true' : undefined}
 	>
 		{t.all}
 		{totalCount}
-	</a>
+	</Chip>
 	{#each kinds().browsable() as kind (kind.key)}
 		{@const type = kind.key}
-		<a
+		<Chip
 			href={`${base}${browseQuery(params, { type, page: 1 })}`}
-			class="rounded-full border px-3 py-1 font-mono text-meta tabular-nums"
-			class:border-ink={params.type === type}
-			class:bg-ink={params.type === type}
-			class:text-panel={params.type === type}
-			class:border-line-2={params.type !== type}
-			class:text-ink-2={params.type !== type}
+			selected={params.type === type}
 			aria-current={params.type === type ? 'true' : undefined}
 		>
+			{#snippet leading()}
+				<KindSymbol kind={kind.rootKey} size="sm" />
+			{/snippet}
 			{kinds().label(type, t.typeLabel)}
 			{counts[type] ?? 0}
-		</a>
+		</Chip>
 	{/each}
 	<!-- eslint-enable svelte/no-navigation-without-resolve -->
 </div>

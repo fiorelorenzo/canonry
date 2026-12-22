@@ -14,6 +14,7 @@
 	 * nothing an operator can do to make a catch-up happen, so nothing invites them to try.
 	 */
 	import { dateFormat, messages } from '#lib/i18n/index.ts';
+	import ClockIcon from '@lucide/svelte/icons/clock';
 	import { Badge, type BadgeVariant } from '#lib/components/ui/badge/index.ts';
 	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
 	import { Page } from '#lib/components/ui/page/index.ts';
@@ -27,14 +28,16 @@
 	const t = $derived(messages(data.locale).admin);
 	const stamp = $derived(dateFormat(data.locale, { dateStyle: 'medium', timeStyle: 'short' }));
 
-	/** Gave up is the one state worth colouring, and `destructive` is the palette's own pale
-	 * surface plus saturated text rather than a shout. `done` gets `ok` because a catch-up that
-	 * finished is the good outcome; queued and running are furniture. */
+	/** Gave up is `danger`, a catch-up that finished is `ok` and a running one `info`; a
+	 * queued one is a neutral label with a clock. */
 	const STATUS_VARIANT: Record<UniverseIndexBackfillStatus, BadgeVariant> = {
 		pending: 'secondary',
-		claimed: 'default',
+		claimed: 'info',
 		done: 'ok',
-		failed: 'destructive'
+		failed: 'danger'
+	};
+	const STATUS_ICON: Partial<Record<UniverseIndexBackfillStatus, typeof ClockIcon>> = {
+		pending: ClockIcon
 	};
 
 	function reasonLabel(attempt: BackfillAttemptView): string {
@@ -162,7 +165,10 @@
 								<tr class="bg-panel">
 									<td class="px-3 py-2 text-ink">{row.universeName}</td>
 									<td class="px-3 py-2">
-										<Badge variant={STATUS_VARIANT[row.latest.status]}>
+										<Badge
+											variant={STATUS_VARIANT[row.latest.status]}
+											icon={STATUS_ICON[row.latest.status]}
+										>
 											{t.indexing.statusLabel[row.latest.status]}
 										</Badge>
 									</td>
@@ -224,7 +230,10 @@
 									<td class="px-3 py-2 text-ink">{attempt.universeName}</td>
 									<td class="px-3 py-2 text-ink-2">{reasonLabel(attempt)}</td>
 									<td class="px-3 py-2">
-										<Badge variant={STATUS_VARIANT[attempt.status]}>
+										<Badge
+											variant={STATUS_VARIANT[attempt.status]}
+											icon={STATUS_ICON[attempt.status]}
+										>
 											{t.indexing.statusLabel[attempt.status]}
 										</Badge>
 									</td>

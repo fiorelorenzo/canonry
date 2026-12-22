@@ -12,6 +12,8 @@
 	import type { PlayersReading, RevealedDrift } from '@canonry/db';
 	import { relationWord } from '#lib/components/relations/types.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Notice } from '#lib/components/ui/notice/index.ts';
+	import { ProposalFrame } from '#lib/components/ui/proposal-frame/index.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { getKindCatalogue } from '#lib/kinds-context.ts';
 
@@ -109,7 +111,8 @@
 	let pending = $state(false);
 </script>
 
-<section class="rounded-lg border border-line-2 bg-panel-2 p-3 text-body text-ink-2">
+<!-- The GM's own edit waiting on the GM: a plain line, since amber is the Loremaster's (B147). -->
+<ProposalFrame decided={false} byGm class="text-body text-ink-2">
 	<p class="font-medium text-ink">
 		{#if named}
 			<a class="underline" href={resolve(`w/${universeSlug}/e/${drift.slug}`)}>{drift.name}</a>:
@@ -117,7 +120,7 @@
 		{drift.claimsOnly ? o.titleClaims : o.title}
 	</p>
 	{#if drift.fencedSince}
-		<p class="mt-1 text-meta text-ink">{o.fenced}</p>
+		<Notice tone="warn" class="mt-2">{o.fenced}</Notice>
 	{/if}
 	<details class="mt-1">
 		<summary
@@ -185,12 +188,12 @@
 				>
 					<input type="hidden" name="entityId" value={drift.entityId} />
 					<input type="hidden" name="fingerprint" value={drift.fingerprint} />
-					<Button type="submit" disabled={pending}>{o.reveal}</Button>
+					<Button type="submit" busy={pending}>{o.reveal}</Button>
 				</form>
 			{/if}
 		</div>
 	</details>
 	{#if failure}
-		<p class="mt-2 text-meta text-danger" role="alert">{failure}</p>
+		<Notice tone="danger" class="mt-2" role="alert">{failure}</Notice>
 	{/if}
-</section>
+</ProposalFrame>

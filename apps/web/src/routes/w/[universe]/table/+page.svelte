@@ -12,8 +12,12 @@
 	 * them. E3 = C's two-tier dock is rejected outright: every action here fires in the
 	 * one tap that starts it, never a second tap through an overflow first.
 	 */
+	import { Toast } from '#lib/components/ui/toast/index.ts';
 	import { untrack } from 'svelte';
 	import { refreshAll } from '$app/navigation';
+	import LoremasterFace from '#lib/components/loremaster/LoremasterFace.svelte';
+	import { presenceOf } from '#lib/components/loremaster/face.ts';
+	import { pageSignals } from '#lib/components/loremaster/page-signals.ts';
 	import AmbientPlayer from '#lib/components/audio/AmbientPlayer.svelte';
 	import ContextStrip from '#lib/components/table/ContextStrip.svelte';
 	import { Page } from '#lib/components/ui/page/index.ts';
@@ -342,12 +346,7 @@
 		{/if}
 
 		{#if toast}
-			<div
-				class="animate-in rounded-md border border-line-2 bg-panel-2 px-3 py-2 text-body text-ink-2 duration-change ease-arrive fade-in-0 slide-in-from-top-1"
-				role="status"
-			>
-				{toast}
-			</div>
+			<Toast>{toast}</Toast>
 		{/if}
 
 		{#if showDeclareForm}
@@ -390,6 +389,16 @@
 				onCreateLocation={(label) => fireAction('location', label)}
 				onSearchFocus={focusSearch}
 			/>
+			{#if npcPending}
+				<!-- LOR-1591: the Loremaster at the table, drafting the NPC just asked for. -->
+				<LoremasterFace
+					{...presenceOf(
+						{ ...pageSignals(data, null), table: true },
+						messages(data.locale).loremaster
+					)}
+					size={36}
+				/>
+			{/if}
 			<!-- The mixer as it already ships (#69, SPEC 8): a master volume plus per-layer mute
 			     and volume, persisted per device and keyed by user id, which is why it needs
 			     `userId`. An earlier pass of this rebuild replaced the whole thing with one mood

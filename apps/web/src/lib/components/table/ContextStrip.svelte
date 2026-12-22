@@ -42,7 +42,7 @@
 			<span class="text-muted">, {context.sessionName}</span>
 		{/if}
 		{#if pinnedElapsedMs !== null}
-			<Badge variant="secondary" class="font-mono text-muted">
+			<Badge>
 				{t.pinnedIn(pinnedElapsedMs)}
 			</Badge>
 		{/if}

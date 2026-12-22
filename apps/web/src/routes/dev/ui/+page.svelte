@@ -6,6 +6,9 @@
 	 * before five other waves start importing these components at real call sites.
 	 */
 	import { page } from '$app/state';
+	import LoremasterGallery from '#lib/components/loremaster/LoremasterGallery.svelte';
+	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
+	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { Label } from '#lib/components/ui/label/index.ts';
@@ -28,6 +31,14 @@
 	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
 	import { KeyHint, type KeyHintPair } from '#lib/components/ui/key-hint/index.ts';
 	import { AcceptMark } from '#lib/components/ui/accept-mark/index.ts';
+	import { Tabs } from '#lib/components/ui/tabs/index.ts';
+	import { Chip } from '#lib/components/ui/chip/index.ts';
+	import { KindSymbol } from '#lib/components/ui/kind-symbol/index.ts';
+	import { Notice } from '#lib/components/ui/notice/index.ts';
+	import { EvidenceQuote } from '#lib/components/ui/evidence-quote/index.ts';
+	import { ProposalFrame } from '#lib/components/ui/proposal-frame/index.ts';
+	import { Toast } from '#lib/components/ui/toast/index.ts';
+	import { TableScroll } from '#lib/components/ui/table/index.ts';
 
 	const panes = [
 		{ theme: 'light', label: 'Light palette' },
@@ -43,9 +54,36 @@
 	// data-theme, so wave one's call sites don't need this.
 	const inline = { disabled: true };
 
-	const buttonVariantList = ['default', 'secondary', 'ghost', 'link', 'destructive'] as const;
-	const buttonSizeList = ['sm', 'default', 'lg', 'icon'] as const;
-	const badgeVariantList = ['default', 'secondary', 'destructive', 'ok', 'lore'] as const;
+	const buttonSamples = [
+		{ variant: 'default', label: 'Save' },
+		{ variant: 'secondary', label: 'Discard' },
+		{ variant: 'ghost', label: 'Rewrite' },
+		{ variant: 'destructive', label: 'Delete the world' },
+		{ variant: 'lore', label: 'Draft with the Loremaster' },
+		{ variant: 'link', label: 'Read more' }
+	] as const;
+	const badgeSamples = [
+		{ variant: 'secondary', label: 'Character' },
+		{ variant: 'ok', label: 'Saved' },
+		{ variant: 'warn', label: 'Does not add up' },
+		{ variant: 'danger', label: 'Import stopped' },
+		{ variant: 'info', label: 'Players know it' },
+		{ variant: 'lore', label: 'Touches 6 entries' }
+	] as const;
+	const kindSamples = [
+		{ kind: 'character', label: 'Character' },
+		{ kind: 'place', label: 'Place' },
+		{ kind: 'faction', label: 'Faction' },
+		{ kind: 'event', label: 'Event' },
+		{ kind: 'item', label: 'Item' },
+		{ kind: 'session', label: 'Session' }
+	] as const;
+	const noticeSamples = [
+		{ tone: 'info', text: 'You can export the whole world as Markdown at any time.' },
+		{ tone: 'ok', text: '214 notes imported.' },
+		{ tone: 'warn', text: '12 credits left until 1 January.' },
+		{ tone: 'danger', text: 'The import stopped at note 96. Resume from there.' }
+	] as const;
 	const selectSampleTypes = ['character', 'place', 'faction'] as const;
 
 	let commandPaletteOpen = $state<Record<string, boolean>>({ light: false, dark: false });
@@ -73,6 +111,10 @@
 		{ value: 'valdoria-watch', label: 'The Valdoria Watch', hint: 'faction' },
 		{ value: 'sable-winter', label: 'The Sable Winter', hint: 'event' }
 	];
+	let busy = $state<Record<string, boolean>>({ light: false, dark: false });
+	let tabValue = $state<Record<string, string>>({ light: 'links', dark: 'links' });
+	let chipValue = $state<Record<string, string>>({ light: 'all', dark: 'all' });
+
 	let segmentedValue = $state<Record<string, string>>({ light: 'auto', dark: 'auto' });
 	let comboboxValue = $state<Record<string, string | null>>({ light: null, dark: null });
 
@@ -184,7 +226,9 @@
 							Canon: <span class="line-name">The Gilded Rat</span>. Proposed:
 							<span class="line-proposed">is captain of the watch again</span>. Derived:
 							<span class="line-derived">is an ally of the Ledger</span>. Selected:
-							<span class="highlight-selected">the sentence in question</span>.
+							<span class="highlight-selected">the sentence in question</span>. A name no entry goes
+							by:
+							<span class="mention mention-unresolved">Tide Market</span>.
 						</p>
 					</div>
 
@@ -194,23 +238,89 @@
 					</div>
 
 					<h3 class="mb-2 text-title font-semibold text-ink">Button</h3>
-					<div
-						class="mb-6 flex flex-wrap items-center gap-3 rounded border border-line bg-panel p-4"
-					>
-						{#each buttonVariantList as variant (variant)}
-							{#each buttonSizeList as size (size)}
-								<Button {variant} {size}>{size === 'icon' ? '+' : variant}</Button>
+					<div class="mb-6 flex flex-col gap-3 rounded border border-line bg-panel p-4">
+						<div class="flex flex-wrap items-center gap-3">
+							{#each buttonSamples as sample (sample.variant)}
+								<Button variant={sample.variant}>{sample.label}</Button>
 							{/each}
-						{/each}
+						</div>
+						<div class="flex flex-wrap items-center gap-3">
+							{#each buttonSamples as sample (sample.variant)}
+								<Button variant={sample.variant} size="sm">{sample.label}</Button>
+							{/each}
+							<Button variant="secondary" size="icon" aria-label="More">
+								<EllipsisIcon />
+							</Button>
+							<Button variant="ghost" size="icon" aria-label="Add"><PlusIcon /></Button>
+						</div>
+						<div class="flex flex-wrap items-center gap-3">
+							<Button disabled>Disabled</Button>
+							<Button variant="secondary" disabled>Disabled outline</Button>
+							<Button hint="A">Accept</Button>
+							<Button variant="secondary" hint="R">Reject</Button>
+							<Button busy={busy[pane.theme]} busyLabel="Saving">Save the entry</Button>
+							<Button variant="secondary" busy={busy[pane.theme]}>Export the world</Button>
+							<Button
+								variant="ghost"
+								size="sm"
+								onclick={() => (busy[pane.theme] = !busy[pane.theme])}
+							>
+								{busy[pane.theme] ? 'Stop' : 'Show busy'}
+							</Button>
+						</div>
+						<div class="flex flex-wrap items-center gap-3">
+							<Button busy busyLabel="Saving">Save the entry</Button>
+							<Button variant="secondary" busy>Export the world</Button>
+						</div>
 					</div>
 
-					<h3 class="mb-2 text-title font-semibold text-ink">Badge</h3>
+					<h3 class="mb-2 text-title font-semibold text-ink">
+						Badge: status is colour, icon and words
+					</h3>
 					<div
 						class="mb-6 flex flex-wrap items-center gap-2 rounded border border-line bg-panel p-4"
 					>
-						{#each badgeVariantList as variant (variant)}
-							<Badge {variant}>{variant}</Badge>
+						{#each badgeSamples as sample (sample.variant)}
+							<Badge variant={sample.variant}>{sample.label}</Badge>
 						{/each}
+					</div>
+
+					<h3 class="mb-2 text-title font-semibold text-ink">Chip</h3>
+					<div
+						class="mb-6 flex flex-wrap items-center gap-2 rounded border border-line bg-panel p-4"
+					>
+						{#each ['all', 'characters'] as value (value)}
+							<Chip
+								selected={chipValue[pane.theme] === value}
+								onclick={() => (chipValue[pane.theme] = value)}
+							>
+								{value}
+							</Chip>
+						{/each}
+						<Chip href="#main">
+							{#snippet leading()}<KindSymbol kind="place" size="sm" />{/snippet}
+							The Gilded Rat
+						</Chip>
+						<Chip proposed>
+							{#snippet leading()}<KindSymbol kind="place" size="sm" proposed />{/snippet}
+							Tide Market, proposed
+						</Chip>
+						<Chip>Read only</Chip>
+					</div>
+
+					<h3 class="mb-2 text-title font-semibold text-ink">
+						Kind symbol: the shape says the kind
+					</h3>
+					<div
+						class="mb-6 flex flex-wrap items-center gap-4 rounded border border-line bg-panel p-4"
+					>
+						{#each kindSamples as sample (sample.kind)}
+							<KindSymbol kind={sample.kind} label={sample.label} size="lg" />
+						{/each}
+						<KindSymbol kind="character" label="Character, you are here" size="lg" here />
+						<KindSymbol kind="place" label="Proposed place" size="lg" proposed />
+						<KindSymbol kind="faction" label="Faction" />
+						<KindSymbol kind="faction" label="Faction" size="sm" />
 					</div>
 
 					<h3 class="mb-2 text-title font-semibold text-ink">Inline link (#551)</h3>
@@ -247,6 +357,19 @@
 							<Label for="gallery-note-{pane.theme}">Note</Label>
 							<Textarea id="gallery-note-{pane.theme}" placeholder="A sentence or two." />
 						</div>
+						<div class="flex flex-col gap-1.5">
+							<Label for="gallery-email-{pane.theme}">Email</Label>
+							<Input
+								id="gallery-email-{pane.theme}"
+								value="lorenzo@"
+								aria-invalid="true"
+								aria-describedby="gallery-email-error-{pane.theme}"
+							/>
+							<p id="gallery-email-error-{pane.theme}" class="text-meta font-medium text-danger">
+								The part after the at sign is missing.
+							</p>
+						</div>
+						<Input placeholder="Disabled" disabled aria-label="Disabled field" />
 					</div>
 
 					<h3 class="mb-2 text-title font-semibold text-ink">Select</h3>
@@ -256,7 +379,7 @@
 							name="gallery-entity-type"
 							bind:value={selectValue[pane.theme]}
 						>
-							<Select.Trigger id="gallery-select-{pane.theme}" class="w-48">
+							<Select.Trigger id="gallery-select-{pane.theme}" aria-label="Entry type" class="w-48">
 								{selectValue[pane.theme]}
 							</Select.Trigger>
 							<Select.Content portalProps={inline}>
@@ -317,6 +440,115 @@
 							/>
 							<Label for="gallery-switch-disabled-on-{pane.theme}">Disabled, on</Label>
 						</div>
+					</div>
+
+					<h3 class="mb-2 text-title font-semibold text-ink">Checkbox and radio</h3>
+					<div
+						class="mb-6 flex flex-wrap items-center gap-6 rounded border border-line bg-panel p-4"
+					>
+						<label class="flex items-center gap-2">
+							<input type="checkbox" checked />
+							Include images
+						</label>
+						<label class="flex items-center gap-2">
+							<input type="checkbox" />
+							Include audio
+						</label>
+						<label class="flex items-center gap-2">
+							<input type="checkbox" checked disabled />
+							Disabled
+						</label>
+						<fieldset class="flex flex-wrap items-center gap-4">
+							<legend class="sr-only">Reach of the change</legend>
+							<label class="flex items-center gap-2">
+								<input type="radio" name="gallery-reach-{pane.theme}" checked />
+								This entry only
+							</label>
+							<label class="flex items-center gap-2">
+								<input type="radio" name="gallery-reach-{pane.theme}" />
+								The whole world
+							</label>
+						</fieldset>
+					</div>
+
+					<h3 class="mb-2 text-title font-semibold text-ink">Tabs</h3>
+					<div class="mb-6 rounded border border-line bg-panel p-4">
+						<Tabs
+							bind:value={tabValue[pane.theme]}
+							ariaLabel="About this entry"
+							tabs={[
+								{ value: 'links', label: 'Links' },
+								{ value: 'history', label: 'History' },
+								{ value: 'images', label: 'Images' }
+							]}
+						>
+							{#snippet panel(value)}
+								<p class="text-body text-ink-2">Panel of the {value} tab.</p>
+							{/snippet}
+						</Tabs>
+					</div>
+
+					<h3 class="mb-2 text-title font-semibold text-ink">Table: a ruled ledger</h3>
+					<TableScroll class="mb-6" label="Sessions, {pane.label}">
+						<table class="w-full border-collapse text-body">
+							<thead>
+								<tr>
+									<th class="px-3 py-2 text-left">Session</th>
+									<th class="px-3 py-2 text-right">Entries</th>
+									<th class="px-3 py-2 text-right">Revealed</th>
+								</tr>
+							</thead>
+							<tbody>
+								{#each [[7, 12, 4], [6, 9, 11], [5, 14, 6]] as [session, entries, revealed] (session)}
+									<tr>
+										<td class="px-3 py-3">Session {session}</td>
+										<td class="px-3 py-3 text-right">{entries}</td>
+										<td class="px-3 py-3 text-right">{revealed}</td>
+									</tr>
+								{/each}
+							</tbody>
+						</table>
+					</TableScroll>
+
+					<h3 class="mb-2 text-title font-semibold text-ink">Notice</h3>
+					<div class="mb-6 flex flex-col gap-2 rounded border border-line bg-panel p-4">
+						{#each noticeSamples as sample (sample.tone)}
+							<Notice tone={sample.tone}>{sample.text}</Notice>
+						{/each}
+					</div>
+
+					<h3 class="mb-2 text-title font-semibold text-ink">Toast</h3>
+					<div class="mb-6 flex flex-col items-start gap-2 rounded border border-line bg-panel p-4">
+						<Toast>Entry saved.</Toast>
+						<Toast action={{ label: 'Undo', onclick: () => {} }}>Proposal accepted.</Toast>
+					</div>
+
+					<h3 class="mb-2 text-title font-semibold text-ink">Evidence quote</h3>
+					<div class="mb-6 rounded border border-line bg-panel p-4">
+						<EvidenceQuote quote="Dismissed from the Valdoria Watch">
+							from Aldric Vane
+						</EvidenceQuote>
+					</div>
+
+					<h3 class="mb-2 text-title font-semibold text-ink">Proposal card frame</h3>
+					<div class="mb-6 flex flex-col gap-3 rounded border border-line bg-panel p-4">
+						<ProposalFrame decided={false}>
+							<p class="font-serif text-prose text-ink">
+								Aldric drinks there <span class="line-proposed">on credit</span>.
+							</p>
+							<p class="mt-2 text-meta text-muted">Waiting on you: dashed, amber.</p>
+						</ProposalFrame>
+						<ProposalFrame decided={false} byGm>
+							<p class="text-body text-ink">A predicate you wrote: keeps watch over.</p>
+							<p class="mt-2 text-meta text-muted">Waiting on you, written by you: solid.</p>
+						</ProposalFrame>
+						<ProposalFrame decided>
+							<p class="font-serif text-prose text-ink">
+								Aldric drinks there
+								<span class="underline decoration-1 underline-offset-4">on credit</span>.
+							</p>
+							<div class="mt-2"><Badge variant="ok">Accepted</Badge></div>
+						</ProposalFrame>
 					</div>
 
 					<h3 class="mb-2 text-title font-semibold text-ink">Separator</h3>
@@ -485,7 +717,7 @@
 							explanation="Relations are inferred from the entry's own text (B3)."
 						>
 							{#snippet action()}
-								<Button variant="link">Open the editor</Button>
+								<Button variant="secondary">Open the editor</Button>
 							{/snippet}
 						</EmptyState>
 					</div>
@@ -552,6 +784,8 @@
 							{/key}
 						</div>
 					</div>
+
+					<LoremasterGallery locale={page.data.locale} />
 				</section>
 			{/each}
 		</Page>

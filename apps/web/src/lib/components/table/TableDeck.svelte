@@ -26,6 +26,7 @@
 	 * taken at the table - it is never applied directly, and every surface that takes
 	 * one says so in the same words.
 	 */
+	import { Button } from '#lib/components/ui/button/index.ts';
 	import { page } from '$app/state';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { resolve } from '$app/paths';
@@ -293,33 +294,31 @@
 					<p class="mt-2 text-meta text-muted">{pinReason(pin)}</p>
 
 					<div class="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3">
-						<button
-							type="button"
+						<Button
+							variant="secondary"
+							class="h-11"
 							onclick={() => (noteOpen ? cancelNote() : openNote())}
 							aria-expanded={noteOpen}
-							class="min-h-[44px] rounded-md border border-line-2 px-3 text-body text-ink-2 hover:bg-panel-2"
 						>
 							{tNote.note}
-						</button>
-						<button
-							type="button"
+						</Button>
+						<Button
+							class="h-11"
 							onclick={() => markRevealed(pin.entityId)}
-							disabled={!canReveal || revealPending === pin.entityId || revealed.has(pin.entityId)}
+							disabled={!canReveal || revealed.has(pin.entityId)}
+							busy={revealPending === pin.entityId}
+							busyLabel={t.revealing}
 							title={canReveal ? undefined : tDock.markAsRevealedDisabledTitle}
-							class="min-h-[44px] rounded-md bg-primary px-4 text-body font-medium text-primary-foreground hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-40"
 						>
-							{revealed.has(pin.entityId)
-								? t.revealed
-								: revealPending === pin.entityId
-									? t.revealing
-									: tDock.markAsRevealed}
-						</button>
-						<a
+							{revealed.has(pin.entityId) ? t.revealed : tDock.markAsRevealed}
+						</Button>
+						<Button
+							variant="secondary"
+							class="h-11"
 							href={resolve(`w/${universeSlug}/e/${pin.slug}`)}
-							class="inline-flex min-h-[44px] items-center rounded-md border border-line-2 px-3 text-body text-ink-2 hover:bg-panel-2"
 						>
 							{t.openEntry}
-						</a>
+						</Button>
 					</div>
 
 					{#if noteOpen}
@@ -339,20 +338,15 @@
 								aria-label={tNote.note}
 							/>
 							<div class="flex justify-end gap-2">
-								<button
-									type="button"
-									onclick={cancelNote}
-									class="rounded-md border border-line-2 px-3 py-1.5 text-body text-ink-2 hover:bg-panel-2"
-								>
-									{tNote.cancel}
-								</button>
-								<button
+								<Button variant="secondary" onclick={cancelNote}>{tNote.cancel}</Button>
+								<Button
 									type="submit"
-									disabled={!noteText.trim() || notePending}
-									class="rounded-md bg-primary px-3 py-1.5 text-body font-medium text-primary-foreground hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
+									disabled={!noteText.trim()}
+									busy={notePending}
+									busyLabel={tNote.savingAsProposal}
 								>
-									{notePending ? tNote.savingAsProposal : tNote.saveAsProposal}
-								</button>
+									{tNote.saveAsProposal}
+								</Button>
 							</div>
 						</form>
 					{/if}
