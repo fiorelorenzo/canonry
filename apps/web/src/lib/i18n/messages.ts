@@ -2704,6 +2704,8 @@ export interface Messages {
 				ownerOnly: string;
 				addressLabel: string;
 				addressHint: string;
+				/** The link to the guide for Claude and ChatGPT (LOR-1252). */
+				guideLink: string;
 				copy: string;
 				copied: string;
 				connectedHeading: string;
@@ -3513,6 +3515,8 @@ export interface Messages {
 			intro: string;
 			importTitle: string;
 			importText: string;
+			assistantsTitle: string;
+			assistantsText: string;
 			languagesTitle: string;
 			languagesText: string;
 			privacyTitle: string;

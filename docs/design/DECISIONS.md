@@ -3106,3 +3106,11 @@ Decided by the agent that built LOR-1601 where the card and RD11 were silent. No
 | ID   | Question                           | Answer                                                                                                                                                                                                                                                                                         |
 | ---- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | B341 | What does a viewer see of a world? | **Only the players' pages.** Under `/w/` and at the export, a viewer opening a page is sent to `/p`, and anything that writes is refused. One gate decides it from the route, so a new page is covered without its own check, and the export list leaves out the worlds an account only reads. |
+
+## Builder's call (LOR-1252), December 2026, not yet confirmed by Lorenzo
+
+Decided by the agent that built LOR-1252 where the card was silent. Not a decision of Lorenzo's until he says so; moving a row means editing it and saying so on LOR-1252.
+
+| ID   | Question                                                                        | Answer                                                                                                                                                                                                                                 |
+| ---- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| B442 | What shape is the guide to connecting an assistant, and how sure does it sound? | **One page among the guides for both assistants**, with this deployment's address in it. It says which pages of Claude's and OpenAI's the steps and plans were read from and on what date, and claims nothing about having been tried. |
