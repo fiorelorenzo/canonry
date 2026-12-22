@@ -23,8 +23,9 @@ const PROPOSAL_REJECT_REASON_LABELS_EN: Record<string, string> = {
 const RELATION_TYPE_CATALOGUE_EN = RELATION_TYPE_CATALOGUE.en;
 
 /** "2 sentences, 1 link", leaving out what there is none of. */
-function revealedThings(sentences: number, links: number, facts: number): string {
+function revealedThings(sentences: number, links: number, facts: number, headings: number): string {
 	return [
+		headings && `${headings} ${headings === 1 ? 'title' : 'titles'}`,
 		sentences && `${sentences} ${sentences === 1 ? 'sentence' : 'sentences'}`,
 		links && `${links} ${links === 1 ? 'link' : 'links'}`,
 		facts && `${facts} ${facts === 1 ? 'fact' : 'facts'}`
@@ -174,7 +175,7 @@ export const en: Messages = {
 			disclosure:
 				'Every question here is answered and kept automatically, as your own note grouped into a conversation: it never becomes part of an entry without a proposal you accept, players never see it, and it stays until you delete the conversation. ',
 			disclosureLabel: 'How your questions are handled',
-			openInAsk: 'Open in Ask',
+			openInAsk: 'Open at full width',
 			// R6 (round thirteen, #381): three deterministic suggestions, never from a model.
 			// `connects` reads the six-value entity type, the same one-function-per-catalogue
 			// pattern `entityTypeLabel` uses below rather than a key per type.
@@ -641,11 +642,13 @@ export const en: Messages = {
 	reveal: {
 		headTitle: (name) => `Reveal ${name}`,
 		title: (name) => `What they learn about ${name}`,
-		intro: 'Tick the sentences, links and facts. What you leave out does not exist for them.',
+		intro:
+			'Tick the sentences, links and facts. A title is ticked with the first sentence you tick under it, and you can untick it. What you leave out does not exist for them.',
 		session: 'Session',
 		noSession: 'No session',
 		sentences: 'Sentences',
 		noSentences: 'This entry has no sentence to choose.',
+		heading: 'Title',
 		links: 'Links',
 		facts: 'Facts',
 		claimsNote:
@@ -665,10 +668,10 @@ export const en: Messages = {
 		preview: 'How they read it',
 		previewWhere: 'Players\u2019 wiki',
 		previewClaims: 'They also learn:',
-		count: (sentences, links, facts) =>
-			sentences + links + facts === 0
+		count: (sentences, links, facts, headings) =>
+			sentences + links + facts + headings === 0
 				? 'Nothing to reveal.'
-				: `Becomes visible: ${revealedThings(sentences, links, facts)}.`,
+				: `Becomes visible: ${revealedThings(sentences, links, facts, headings)}.`,
 		immediate: 'Takes effect at once for anyone with the wiki\u2019s address.',
 		reveal: 'Reveal to the party',
 		revealWhole: 'Reveal the whole entry',
@@ -682,10 +685,10 @@ export const en: Messages = {
 		knownHeading: 'Entries they know',
 		whole: 'Whole',
 		part: 'In part',
-		left: (sentences, links, facts) =>
-			sentences + links + facts === 0
+		left: (sentences, links, facts, headings) =>
+			sentences + links + facts + headings === 0
 				? 'Nothing left to tell'
-				: `Left to tell: ${revealedThings(sentences, links, facts)}`,
+				: `Left to tell: ${revealedThings(sentences, links, facts, headings)}`,
 		chooseShort: 'Choose',
 		chooseFor: (name) => `Choose what they learn about ${name}`
 	},
@@ -766,6 +769,7 @@ export const en: Messages = {
 			changedElsewhere:
 				'The entry changed after you started writing. Saving puts your text on top; the other version stays in History.',
 			allLinks: (count) => (count === 1 ? '1 link' : `All ${count} links`),
+			openInMap: 'On the map',
 			otherNames: 'Other names',
 			players: 'Players',
 			seeAsPlayers: 'See it as they do',
@@ -993,7 +997,39 @@ export const en: Messages = {
 			explanation: 'A revision appears once an edit to this entry is saved and accepted.',
 			revisionHuman: 'human',
 			revisionAiAccepted: 'ai \u00b7 accepted',
-			proposalLink: 'View the proposal'
+			proposalLink: 'View the proposal',
+			summary: (count, who, when) =>
+				`${count === 1 ? '1 version' : `${count} versions`}, the last ${who ? `by ${who}` : 'from a proposal'}, ${when}.`,
+			open: 'Open the history',
+			title: (entryName) => `History of ${entryName}`,
+			back: 'Back to the entry',
+			versionsHeading: 'Versions',
+			version: (n) => `Version ${n}`,
+			current: 'current',
+			restoredBy: (name) => `brought back by ${name}`,
+			acceptedBy: (name) => `accepted by ${name}`,
+			sameAs: (n) => `Same text as version ${n}`,
+			compareHeading: 'What changed between two versions',
+			from: 'From',
+			to: 'To',
+			compare: 'Compare',
+			identical: 'The text reads the same in both.',
+			renamed: (from, to) => `Name: ${from}, then ${to}.`,
+			otherNames: (from, to) => `Other names: ${from}, then ${to}.`,
+			none: 'none',
+			seeChanges: 'See what changed',
+			seeChangesOf: (n) => `See what changed in version ${n}`,
+			restore: 'Restore',
+			restoreOf: (n) => `Restore version ${n}`,
+			restoreFor: (credits) =>
+				`Restore \u00b7 up to ${credits} ${credits === 1 ? 'credit' : 'credits'}`,
+			opensSecret:
+				'Restoring this puts text you now keep secret back in the open. Check it before you reveal the entry.',
+			restoreNote:
+				'Restoring writes that text as a new version. No version is removed, the entry keeps its name, and players keep what they read until you reveal it again.',
+			restored: (version, as) => `Version ${version} is back, as version ${as}.`,
+			changed:
+				'The entry changed while you were looking. Look at the versions again before restoring.'
 		},
 
 		audit: {
@@ -1164,6 +1200,13 @@ export const en: Messages = {
 			saveFor: (credits) => `Save \u00b7 up to ${credits} ${credits === 1 ? 'credit' : 'credits'}`,
 			saving: 'Saving…',
 			bodyAriaLabel: 'Entry body, markdown',
+			names: {
+				linkAsYouType: 'Link names as you type',
+				linked: (name) => `Linked ${name}. Undo takes the link back.`,
+				sample: 'Name',
+				unknown: 'No entry goes by it yet.',
+				ambiguous: 'Two entries go by it: pick one with [[.'
+			},
 			view: {
 				ariaLabel: 'Editor view',
 				write: 'Write',
@@ -1202,16 +1245,11 @@ export const en: Messages = {
 		errors: {
 			universeNotFound: (slug) => `No universe named "${slug}"`,
 			entryNotFound: (slug, universeName) => `No entry named "${slug}" in ${universeName}`,
-			viewerCannotEdit: 'Viewers cannot edit entries',
-			viewerCannotChangeLanguage: 'Viewers cannot change an entry\u2019s language',
-			viewerCannotGenerateMedia: 'Viewers cannot generate or attach media',
+			viewerGmSide: 'Only the GM side can do that. Read this world on its players\u2019 page.',
 			missingBody: 'Missing body',
 			missingProposalId: 'Missing proposalId',
 			missingLanguageChoice: 'Missing language choice',
 			unknownLanguage: (choice) => `Unknown language "${choice}"`,
-			viewerCannotChangeInterval: 'Viewers cannot change when a relation holds',
-			viewerCannotChangeOrdinal: 'Viewers cannot change a session\u2019s number',
-			viewerCannotChangeAliases: 'Viewers cannot change an entry\u2019s aliases',
 			aliasesInvalid: 'The aliases could not be read',
 			aliasLanguageUnknown: (language) => `Unknown language "${language}"`,
 			missingClaims: 'Missing relation',
@@ -1254,7 +1292,9 @@ export const en: Messages = {
 			// proposal about Cairnmouth is not an edit to Cairnmouth, and saying "editing
 			// Cairnmouth" would credit the GM with a change they never made.
 			if (trigger === 'ask') {
-				return entityName ? `a question in Ask about ${entityName}` : 'a question in Ask';
+				return entityName
+					? `a question to the Loremaster about ${entityName}`
+					: 'a question to the Loremaster';
 			}
 			if (entityName) return `an edit to ${entityName}`;
 			const labels: Record<string, string> = {
@@ -1439,13 +1479,13 @@ export const en: Messages = {
 		evidence: {
 			button: 'Show source',
 			embeddingOnly: 'Embedding similarity only',
-			instructionOnly: 'Your request in Ask, not a canon link',
+			instructionOnly: 'What you asked the Loremaster, not a canon link',
 			close: 'Close',
 			reasonRelation: (path, hops) => `relation ${path}, ${hops}-hop`,
 			reasonRelationRead: 'through a relation read from the text',
 			reasonMention: (direction, matchedText) => `${direction} mention ("${matchedText}")`,
 			reasonEmbedding: 'similar wording only, no graph link',
-			reasonInstruction: 'what you asked for in Ask, drafted from it',
+			reasonInstruction: 'what you asked the Loremaster, drafted from it',
 			reasonEntryQuote: (entryName) => `a sentence of "${entryName}"`,
 			reasonSourceQuote: (source, verified) =>
 				verified
@@ -1499,7 +1539,6 @@ export const en: Messages = {
 		errors: {
 			proposalNotFound: 'No such proposal in this universe.',
 			unknownAction: 'Unknown decision.',
-			viewerCannotDecide: 'Read-only access cannot decide a proposal.',
 			missingRejectReason: 'That reject reason is missing.',
 			notRejected: 'This proposal is not rejected.',
 			entryMovedOn:
@@ -1530,6 +1569,17 @@ export const en: Messages = {
 			},
 			documentsProgress: (settled, total) =>
 				`${settled} of ${total} document${total === 1 ? '' : 's'} processed`,
+			matched: {
+				heading: (count) =>
+					count === 1
+						? '1 note matched an entry you already have'
+						: `${count} notes matched entries you already have`,
+				outcome: {
+					unchanged: 'unchanged since the last import',
+					nothing_new: 'nothing new to add',
+					update: 'an update was proposed'
+				}
+			},
 			missing: {
 				heading: (count) =>
 					count === 1
@@ -1639,6 +1689,7 @@ export const en: Messages = {
 			uploadButton: 'Upload',
 			uploading: 'Uploading…',
 			confirm: {
+				otherFormat: 'Something else',
 				uploadedSummary: (fileName, kilobytes) => `${fileName} uploaded, ${kilobytes} KB`,
 				detected: (label) => `Detected: ${label}`,
 				notDetected: (label) => `Couldn't confidently detect a format: ${label}`,
@@ -2032,7 +2083,6 @@ export const en: Messages = {
 			entryNotFound: 'that entry does not exist in this universe',
 			gmOnly: (name) => `${name} is for the GM only, so the players cannot be shown it`,
 			generationOff: 'the Loremaster is off for this world',
-			readOnly: 'You can read this world but not change it, so the table is read-only for you.',
 			placeMoved:
 				'The table has moved to another place, so nothing was done. Check where you are and tap again.',
 			noteProposalFailed: 'could not create the note proposal',
@@ -2116,6 +2166,51 @@ export const en: Messages = {
 				'Open an entry to read what changed. Accepting a propagation happens there, or in Review.'
 		}
 	},
+	map: {
+		headTitle: (universeName) => `Map of links, ${universeName}`,
+		title: 'Map of links',
+		description:
+			'Solid lines are what you wrote, dashed ones wait for you, dotted ones are worked out by a rule.',
+		style: { written: 'Written', proposed: 'Proposed', derived: 'Worked out by a rule' },
+		legendRead: 'Read from your text',
+		read: 'read',
+		canvasLabel:
+			'Map of links. Arrow keys move it, plus and minus zoom, 0 goes back to the centre. The same links are in the list.',
+		zoomIn: 'Zoom in',
+		zoomOut: 'Zoom out',
+		recentre: 'Back to the centre',
+		whole: 'Whole world',
+		partial: (shown, total) => `Showing ${shown} of ${total} entries, those around the centre.`,
+		viewLabel: 'View',
+		viewMap: 'Map',
+		viewList: 'List',
+		find: 'Centre the map on an entry',
+		noResults: 'No entry by that name.',
+		openEntry: 'Open the entry',
+		centreHere: 'Centre the map here',
+		links: (count) => (count === 1 ? '1 link' : `${count} links`),
+		noLinksHere: 'No links here.',
+		why: 'Why this line',
+		whyFor: (link) => `Why this line: ${link}`,
+		back: 'Back to the links',
+		between: (a, b) => `Between ${a} and ${b}`,
+		asserted: 'You added this link, with no sentence behind it.',
+		noSentence: 'No sentence was kept for this link.',
+		decide: 'Decide it',
+		loading: 'Loading',
+		failed: 'It did not load.',
+		retry: 'Try again',
+		empty: 'Nothing to draw yet',
+		emptyExplanation: 'Entries appear here as you write them, joined as you link them.',
+		sessionAt: (ordinal, name) => `At session ${ordinal}: ${name}`,
+		changed: (from, to, count) =>
+			count === 0
+				? `From session ${from} to session ${to} no link changed.`
+				: `From session ${from} to session ${to}, ${count === 1 ? '1 link changed' : `${count} links changed`}.`,
+		appeared: 'Appeared',
+		disappeared: 'Disappeared',
+		more: (count) => `${count} more`
+	},
 	campaign: {
 		title: 'Campaign',
 		play: 'Play',
@@ -2140,6 +2235,7 @@ export const en: Messages = {
 		began: 'From this session',
 		ended: 'Last holds in this session',
 		revealed: 'The players discovered',
+		quotedFrom: (entryName) => `from ${entryName}`,
 		nothingChanged: 'No change recorded for this session.',
 		more: (count) => `${count} more`,
 		earlier: (count) => `Show ${count} earlier session${count === 1 ? '' : 's'}`,
@@ -2158,6 +2254,7 @@ export const en: Messages = {
 			decide: 'To decide',
 			home: 'Overview',
 			entries: 'Entries',
+			map: 'Map of links',
 			campaign: 'Campaign',
 			table: 'Play',
 			players: 'Players',
@@ -2342,8 +2439,7 @@ export const en: Messages = {
 				saving: 'Saving\u2026',
 				cancel: 'Cancel',
 				nameRequiredError: 'A name is required.',
-				typeRequiredError: 'Pick a kind.',
-				viewerForbiddenError: 'Viewers cannot create entries.'
+				typeRequiredError: 'Pick a kind.'
 			},
 			filters: {
 				all: 'All',
@@ -2384,6 +2480,42 @@ export const en: Messages = {
 		},
 
 		ask: {
+			failedWithDraftBody:
+				'The answer failed. What it had drafted is below, waiting for your decision.',
+			answerReady: 'The answer is ready.',
+			noCredits: {
+				title: 'The credits for this period are used up',
+				body: (date) =>
+					date
+						? `The Loremaster writes again on ${date}. Reading and searching stay free.`
+						: 'Reading and searching stay free.',
+				plans: 'See the plans',
+				search: 'Search the canon'
+			},
+			failedBody: 'No answer arrived and nothing was written. Your question is still here.',
+			interruptedBody: 'The answer stopped part way, and it was not kept.',
+			retry: 'Try again',
+			askRest: 'Ask for the rest',
+			restQuestion: 'Go on from where the last answer stopped.',
+			off: {
+				title: (world) => `The Loremaster does not write in ${world}`,
+				body: 'You can still ask: you get the sentences of your canon, with no answer written by a model and at no cost.',
+				resume: 'Turn writing back on',
+				placeholder: 'Search your canon…'
+			},
+			price: (credits) =>
+				credits === 1 ? 'An answer costs 1 credit.' : `An answer costs ${credits} credits.`,
+			priceWriting: 'An entry it writes is charged on its own.',
+			freeSearch: 'Searching your canon costs nothing.',
+			newQuestion: 'New question',
+			conversations: 'Conversations',
+			hero: {
+				heading: (world) => `Ask about ${world}`,
+				body: 'The Loremaster answers quoting the sentences of your entries, and a follow-up goes on with the same conversation.'
+			},
+			openDecide: 'Open in Decide',
+			proposalLoading: 'Laying out what it proposes…',
+			proposalFailed: 'The proposal could not be shown here.',
 			headTitle: (universeName) => `Ask: ${universeName}`,
 			crumb: (universeName) => `Ask · ${universeName}`,
 			placeholder: 'Ask about this universe…',
@@ -2409,14 +2541,6 @@ export const en: Messages = {
 				'The sentences the answer was written from, quoted from the entries they are in. The Loremaster was given these and nothing else.',
 			sourcesEmpty: "Your canon doesn't answer this yet: the answer above is general knowledge.",
 			deletedEntry: 'This entry has since been deleted.',
-			sourceCount: (count) => {
-				const n = numberFormat('en', {
-					maximumFractionDigits: 0,
-					useGrouping: 'always'
-				}).format(count);
-				const form = pluralRules('en').select(Math.round(count));
-				return form === 'one' ? `${n} source` : `${n} sources`;
-			},
 			close: 'Close',
 			loading: 'Loading…',
 			disclosure:
@@ -2428,13 +2552,10 @@ export const en: Messages = {
 				tryAsking: 'Try asking:'
 			},
 			propose: {
-				badgeCreated: 'Proposed: new entry',
-				badgeEdited: 'Proposed: edit',
 				redirectedToEdit: (entityName) =>
 					`${entityName} already exists, so this became a proposed edit instead.`,
 				redirectedToCreate: (entityName) =>
 					`No entry named ${entityName} exists yet, so this became a proposed new entry instead.`,
-				reviewLink: 'Review in Proposals',
 				failed: (message) => `A proposal attempt failed, and nothing was proposed: ${message}`
 			},
 			truncated: {
@@ -2484,12 +2605,9 @@ export const en: Messages = {
 			},
 			history: {
 				headTitle: (universeName) => `Conversations: ${universeName}`,
-				crumb: (universeName) => `Conversations · ${universeName}`,
-				heading: 'Conversations',
 				note: 'The Loremaster keeps every question and answer automatically, as your own note grouped by conversation. Nothing here becomes part of an entry without a proposal you accept, players never see it, and a conversation stays until you delete it.',
 				noteLabel: 'How your questions are handled',
 				searchPlaceholder: 'Search what you asked…',
-				searchClear: 'Clear search',
 				searchResultCount: (query, count) => {
 					const answers = count === 1 ? '1 answer matches' : `${count} answers match`;
 					return `${answers} "${query}".`;
@@ -2544,6 +2662,7 @@ export const en: Messages = {
 				turnOn: 'Turn on',
 				turnOff: 'Turn off',
 				ownerOnly: 'Only an owner of this world can manage connected assistants.',
+				guideLink: 'How to connect Claude or ChatGPT',
 				addressLabel: 'Address to give your assistant',
 				addressHint:
 					'The assistant sends you back here to sign in and choose worlds and permissions.',
@@ -2645,7 +2764,6 @@ export const en: Messages = {
 				derived: (names) =>
 					`Other worlds are built on this one, so it cannot be deleted while they exist: ${names}.`
 			},
-			viewerForbiddenError: 'Viewers cannot change this setting.',
 			unsetMark: 'Unset',
 			aiToggle: {
 				heading: 'Loremaster writing',
@@ -2766,7 +2884,6 @@ export const en: Messages = {
 			emptyOwn: 'No kinds of its own yet.',
 			emptyOwnExplanation:
 				'Add one under a shipped kind, or under one you already added, and it appears in the New entry dialog and the entries filter.',
-			viewerForbiddenError: 'Viewers can read the catalogue but cannot change it.',
 			table: {
 				kind: 'Kind',
 				under: 'Under',
@@ -3064,15 +3181,13 @@ export const en: Messages = {
 					'That predicate cannot be paired: it has to be one of this universe\u2019s own, point at an entry, and have no inverse yet.',
 				whyRequiredError: 'Say why this predicate is needed.',
 				notAllowedError: 'That combination of characteristics is not allowed.'
-			},
-			viewerForbiddenError: 'Viewers cannot change the relation catalogue.'
+			}
 		},
 		players: {
 			headTitle: (universeName) => `Players · ${universeName}`,
 			heading: 'Players',
 			description: 'What the party has learned, and what is still behind the screen.',
 			olderHeading: 'Older versions on the players’ wiki',
-			viewerCannotReveal: 'Only the GM can reveal.',
 			wikiLinkLabel: "The players' wiki",
 			openWikiLink: "Open the players' wiki",
 			// Issue #791: the address pill's own accessible name, since the visible label is
@@ -3368,6 +3483,9 @@ export const en: Messages = {
 				'Practical guides for getting a world into Canonry and anything else that needs plain instructions rather than dense reference material.',
 			importTitle: 'Bring in your notes',
 			importText: 'What to export from where your world lives today, source by source.',
+			assistantsTitle: 'Connect an assistant',
+			assistantsText:
+				'Use Claude or ChatGPT on a world you own: the steps, the permissions, how to stop it.',
 			languagesTitle: 'Languages',
 			languagesText: 'What Canonry translates, and what stays in the language you wrote it in.',
 			privacyTitle: 'Privacy',
@@ -3397,6 +3515,7 @@ export const en: Messages = {
 		worldHomeAction: 'Go to world home',
 		entriesAction: 'Browse entries',
 		allUniversesAction: 'Go to your universes',
+		homeAction: 'Go to Canonry',
 		searchAction: 'Search',
 		retryAction: 'Try again'
 	}

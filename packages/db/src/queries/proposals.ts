@@ -842,17 +842,41 @@ export async function setProposalPlanStatus(
 	return updated;
 }
 
-export async function listProposalsForPlan(db: Db, planId: string): Promise<ProposalRow[]> {
-	return db.select().from(proposal).where(eq(proposal.planId, planId)).orderBy(proposal.rank);
+export async function listProposalsForPlan(
+	db: Db,
+	universeId: string,
+	planId: string
+): Promise<ProposalRow[]> {
+	return db
+		.select()
+		.from(proposal)
+		.where(and(eq(proposal.planId, planId), eq(proposal.universeId, universeId)))
+		.orderBy(proposal.rank);
 }
 
-export async function getProposalPlan(db: Db, planId: string): Promise<ProposalPlanRow | null> {
-	const rows = await db.select().from(proposalPlan).where(eq(proposalPlan.id, planId)).limit(1);
+export async function getProposalPlan(
+	db: Db,
+	universeId: string,
+	planId: string
+): Promise<ProposalPlanRow | null> {
+	const rows = await db
+		.select()
+		.from(proposalPlan)
+		.where(and(eq(proposalPlan.id, planId), eq(proposalPlan.universeId, universeId)))
+		.limit(1);
 	return rows[0] ?? null;
 }
 
-export async function getProposal(db: Db, proposalId: string): Promise<ProposalRow | null> {
-	const rows = await db.select().from(proposal).where(eq(proposal.id, proposalId)).limit(1);
+export async function getProposal(
+	db: Db,
+	universeId: string,
+	proposalId: string
+): Promise<ProposalRow | null> {
+	const rows = await db
+		.select()
+		.from(proposal)
+		.where(and(eq(proposal.id, proposalId), eq(proposal.universeId, universeId)))
+		.limit(1);
 	return rows[0] ?? null;
 }
 
@@ -1085,7 +1109,7 @@ export interface AcceptProposalInput {
  * proposal written before a tool could ask for one: no interval, the claim holds "as far as the
  * canon says"). Read loosely and judged by `validateClaimInterval` below, because a patch is
  * jsonb that outlives the code that wrote it. */
-function readClaimTiming(patch: unknown): {
+export function readClaimTiming(patch: unknown): {
 	validFrom: number | null;
 	validTo: number | null;
 	validLabel: string | null;

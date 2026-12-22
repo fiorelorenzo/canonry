@@ -28,11 +28,9 @@
 
 	let {
 		aliases,
-		canWrite,
 		locale
 	}: {
 		aliases: EntityAlias[];
-		canWrite: boolean;
 		locale: Locale;
 	} = $props();
 	let t = $derived(messages(locale));
@@ -90,17 +88,15 @@
 		{#if aliases.length > 0}
 			<span>{t.entry.page.aliasesLabel(aliasList(aliases))}</span>
 		{/if}
-		{#if canWrite}
-			<Button type="button" variant="ghost" size="sm" onclick={open}>
-				{#if aliases.length > 0}
-					<PencilIcon aria-hidden="true" />
-					{a.editButton}
-				{:else}
-					<PlusIcon aria-hidden="true" />
-					{a.addButton}
-				{/if}
-			</Button>
-		{/if}
+		<Button type="button" variant="ghost" size="sm" onclick={open}>
+			{#if aliases.length > 0}
+				<PencilIcon aria-hidden="true" />
+				{a.editButton}
+			{:else}
+				<PlusIcon aria-hidden="true" />
+				{a.addButton}
+			{/if}
+		</Button>
 	</span>
 {:else}
 	<!-- A block of its own, so the row of badges and the aliases line above never sit beside it. -->

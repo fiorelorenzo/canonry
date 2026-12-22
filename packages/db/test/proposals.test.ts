@@ -129,7 +129,7 @@ describe('proposals', () => {
 
 			expect(result.plan.estimatedCredits).toBeLessThan(before);
 			expect(result.dropped.id).toBe(proposal.id);
-			expect(await getProposal(db, proposal.id)).toBeNull();
+			expect(await getProposal(db, proposal.universeId, proposal.id)).toBeNull();
 		});
 
 		it('never drops the estimate below zero', async () => {
@@ -691,7 +691,7 @@ describe('proposals', () => {
 			expect(rows).toHaveLength(0);
 
 			// A real error, not a silent drop - the proposal is untouched, still decidable.
-			const stillPending = await getProposal(db, proposal.id);
+			const stillPending = await getProposal(db, proposal.universeId, proposal.id);
 			expect(stillPending?.outcome).toBe('pending');
 		});
 
@@ -1060,7 +1060,7 @@ describe('proposals', () => {
 				reason: 'wrong'
 			});
 			expect(updated).toBeNull();
-			expect((await getProposal(db, proposal.id))?.rejectReason).toBeNull();
+			expect((await getProposal(db, proposal.universeId, proposal.id))?.rejectReason).toBeNull();
 		});
 	});
 
@@ -1107,7 +1107,7 @@ describe('proposals', () => {
 			]
 		});
 		void proposals;
-		const listed = await listProposalsForPlan(db, plan.id);
+		const listed = await listProposalsForPlan(db, plan.universeId, plan.id);
 		expect(listed.map((p) => p.rank)).toEqual([0, 1]);
 	});
 });
@@ -1254,7 +1254,9 @@ describe('issue #508: estimated_credits follows a plan through accept, reject an
 		await draftDiffFor(proposals[0]!.id, target);
 		await acceptProposal(db, { proposalId: proposals[0]!.id });
 
-		expect((await getProposalPlan(db, plan.id))?.estimatedCredits).toBe(DIFF_CREDITS);
+		expect((await getProposalPlan(db, plan.universeId, plan.id))?.estimatedCredits).toBe(
+			DIFF_CREDITS
+		);
 	});
 
 	it('reject: the rejected candidate stops being counted, and a second reject does not count twice', async () => {
@@ -1265,7 +1267,9 @@ describe('issue #508: estimated_credits follows a plan through accept, reject an
 			proposalId: proposals[0]!.id,
 			reason: 'unrelated'
 		});
-		expect((await getProposalPlan(db, plan.id))?.estimatedCredits).toBe(DIFF_CREDITS);
+		expect((await getProposalPlan(db, plan.universeId, plan.id))?.estimatedCredits).toBe(
+			DIFF_CREDITS
+		);
 
 		// `rejectProposal` is idempotent by decision C7 ("never re-ask"), and that early
 		// return is what keeps the price from coming off twice.
@@ -1274,7 +1278,9 @@ describe('issue #508: estimated_credits follows a plan through accept, reject an
 			proposalId: proposals[0]!.id,
 			reason: 'unrelated'
 		});
-		expect((await getProposalPlan(db, plan.id))?.estimatedCredits).toBe(DIFF_CREDITS);
+		expect((await getProposalPlan(db, plan.universeId, plan.id))?.estimatedCredits).toBe(
+			DIFF_CREDITS
+		);
 	});
 
 	it('drop: the dropped candidate comes off at its own price', async () => {
@@ -1286,7 +1292,9 @@ describe('issue #508: estimated_credits follows a plan through accept, reject an
 		});
 
 		expect(result.plan.estimatedCredits).toBe(DIFF_CREDITS);
-		expect((await getProposalPlan(db, plan.id))?.estimatedCredits).toBe(DIFF_CREDITS);
+		expect((await getProposalPlan(db, plan.universeId, plan.id))?.estimatedCredits).toBe(
+			DIFF_CREDITS
+		);
 	});
 
 	it('undo: an undone accept puts the candidate, and its price, back', async () => {
@@ -1310,10 +1318,12 @@ describe('issue #508: estimated_credits follows a plan through accept, reject an
 		});
 
 		await acceptProposal(db, { proposalId: candidate.id });
-		expect((await getProposalPlan(db, plan.id))?.estimatedCredits).toBe(0);
+		expect((await getProposalPlan(db, plan.universeId, plan.id))?.estimatedCredits).toBe(0);
 
 		await undoAcceptedProposal(db, { universeId: candidate.universeId, proposalId: candidate.id });
-		expect((await getProposalPlan(db, plan.id))?.estimatedCredits).toBe(DIFF_CREDITS);
+		expect((await getProposalPlan(db, plan.universeId, plan.id))?.estimatedCredits).toBe(
+			DIFF_CREDITS
+		);
 	});
 
 	it('an audit plan moves by audit.flag price, never by propagate.diff (the coincidence that hid this)', async () => {
@@ -1337,7 +1347,7 @@ describe('issue #508: estimated_credits follows a plan through accept, reject an
 			universeId: proposals[1]!.universeId,
 			proposalId: proposals[1]!.id
 		});
-		expect((await getProposalPlan(db, plan.id))?.estimatedCredits).toBe(0);
+		expect((await getProposalPlan(db, plan.universeId, plan.id))?.estimatedCredits).toBe(0);
 	});
 
 	it('an audit flag carries its own real credits, not zero', async () => {
@@ -1363,7 +1373,7 @@ describe('issue #508: estimated_credits follows a plan through accept, reject an
 			proposalId: proposals[0]!.id
 		});
 
-		expect((await getProposalPlan(db, plan.id))?.estimatedCredits).toBe(5);
+		expect((await getProposalPlan(db, plan.universeId, plan.id))?.estimatedCredits).toBe(5);
 	});
 
 	it('stops at zero rather than going negative on a plan that was already understated', async () => {
@@ -1378,7 +1388,7 @@ describe('issue #508: estimated_credits follows a plan through accept, reject an
 			proposalId: proposals[1]!.id
 		});
 
-		expect((await getProposalPlan(db, plan.id))?.estimatedCredits).toBe(0);
+		expect((await getProposalPlan(db, plan.universeId, plan.id))?.estimatedCredits).toBe(0);
 	});
 
 	it('the shape issue #489 screenshotted: three survivors, two decided, one open', async () => {
@@ -1395,8 +1405,10 @@ describe('issue #508: estimated_credits follows a plan through accept, reject an
 
 		// One candidate left open, so one candidate's worth left on the plan - never the
 		// three-candidate total the column used to keep.
-		expect((await getProposalPlan(db, plan.id))?.estimatedCredits).toBe(DIFF_CREDITS);
-		const open = await listProposalsForPlan(db, plan.id);
+		expect((await getProposalPlan(db, plan.universeId, plan.id))?.estimatedCredits).toBe(
+			DIFF_CREDITS
+		);
+		const open = await listProposalsForPlan(db, plan.universeId, plan.id);
 		expect(open.filter((p) => p.outcome === 'pending')).toHaveLength(1);
 	});
 });

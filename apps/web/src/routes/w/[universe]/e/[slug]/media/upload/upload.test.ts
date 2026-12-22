@@ -211,23 +211,4 @@ describe('POST .../media/upload (#252)', () => {
 		await expectRefusal(undefined, 400);
 		expect(await rowsFor(db, entityId)).toHaveLength(rowsBefore.length);
 	});
-
-	it('requires the writer role', async () => {
-		const viewerId = unique('media-upload-test-viewer');
-		await db
-			.insert(user)
-			.values({ id: viewerId, name: 'Upload Test Viewer', email: `${viewerId}@example.test` });
-		await db.insert(universeMember).values({ universeId, userId: viewerId, role: 'viewer' });
-
-		try {
-			await expectRefusal(
-				new File([pngBytes()], 'portrait.png', { type: 'image/png' }),
-				403,
-				viewerId
-			);
-		} finally {
-			await db.delete(universeMember).where(eq(universeMember.userId, viewerId));
-			await db.delete(user).where(eq(user.id, viewerId));
-		}
-	});
 });

@@ -1,5 +1,6 @@
 /** What the queue page holds, as the server sends it. */
 import { resolve } from '$app/paths';
+import type { ImportNoteMatch } from '@canonry/import';
 import type { ProposalKind, ProposalTrigger } from '@canonry/db/schema';
 
 /** The queue's address with something open: one proposal, a plan or an import. */
@@ -58,6 +59,8 @@ export interface QueueJob {
 	documentCount: number;
 	documentsSettled: number;
 	missing: { id: string; name: string; slug: string; type: string }[];
+	/** LOR-1678: the notes that turned out to be entries the world already had. */
+	matched: { path: string; outcome: ImportNoteMatch['outcome']; name: string; slug: string }[];
 }
 
 export interface QueueData {

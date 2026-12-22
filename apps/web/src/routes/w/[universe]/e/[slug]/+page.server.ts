@@ -19,7 +19,6 @@ import {
 	ClaimDerivedError,
 	ClaimNotFoundError,
 	resetEntityLanguageToDetected,
-	saveEntityBody,
 	EntityBodyChangedError,
 	setEntityLanguage,
 	setSessionOrdinal,
@@ -37,9 +36,10 @@ import { ImageModelNotConfiguredError, resolveImageModel, resolveStyle } from '@
 import { AiDisabledError, completeEntry, semanticDiff } from '@canonry/copilot';
 import { UnknownProviderError } from '@canonry/ai';
 import { db } from '#lib/server/db.ts';
-import { scheduleCanonSaveJob, scheduleEntityIndexJob } from '#lib/server/jobs/index.ts';
+import { scheduleEntityIndexJob } from '#lib/server/jobs/index.ts';
 import { identityGateway, modelFactory } from '#lib/server/copilot.ts';
-import { normalizeMentions, stripMentionSyntax } from '#lib/markdown.ts';
+import { writeEntryText } from '#lib/server/entry-save.ts';
+import { stripMentionSyntax } from '#lib/markdown.ts';
 import {
 	changedSentencesForEntity,
 	pendingUpdateProposalsForEntity,
@@ -57,7 +57,6 @@ import {
 } from '#lib/server/entry-review.ts';
 import { flagView, openAuditFlagsForEntity } from '#lib/server/auditFlags.ts';
 import { loadPublicEntryPage, publicMentionTargetsFrom } from '#lib/server/players.ts';
-import { requireProposalDecider } from '#lib/server/proposal-gate.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /** Null when the feature has no active image_model_config row yet - the dialog then says
@@ -145,8 +144,8 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		modelSummary(conn, 'portrait'),
 		modelSummary(conn, 'variants'),
 		pendingUpdateProposalsForEntity(conn, world.id, current.id),
-		// LOR-1594: the pane's change review, for whoever may decide it.
-		access.role === 'viewer' ? null : entryReview(conn, world.id, current),
+		// LOR-1594: the pane's change review.
+		entryReview(conn, world.id, current),
 		// #258: the picker the editor opens in place prices a scene image.
 		priceOf(conn, 'image.scene'),
 		modelSummary(conn, 'scene'),
@@ -193,9 +192,8 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 			// already loads for the endpoint, never redefined as a second query.
 			hasImageStyle: world.imageStyleId !== null
 		},
-		// LOR-1303: something here has not been read into claims, said to the GM side only.
-		notReadYet:
-			access.role !== 'viewer' && (await entriesNotReadYet(conn, [current.id])).has(current.id),
+		// LOR-1303: something here has not been read into claims.
+		notReadYet: (await entriesNotReadYet(conn, [current.id])).has(current.id),
 		entity: {
 			id: current.id,
 			type: current.type,
@@ -229,12 +227,10 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		publicMentionTargets: publicMentionTargetsFrom(universeEntities),
 		playersView: playersView ?? null,
 		olderVersion: olderVersions[0] ?? null,
-		canReveal: access.role !== 'viewer',
 		markedSentences,
 		review,
-		canWrite: access.role !== 'viewer',
 		// RD9: what a save can spend, on the Save button. Nothing with generation off.
-		savePrice: access.role !== 'viewer' && world.aiEnabled ? await savePriceCeiling(conn) : 0,
+		savePrice: world.aiEnabled ? await savePriceCeiling(conn) : 0,
 		audit: {
 			flags: auditFlags
 		},
@@ -246,7 +242,16 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		},
 		relations,
 		sessions: sessions.map((s) => ({ ordinal: s.ordinal, name: s.name })),
-		history,
+		// The pane says how many versions there are and whose the last one is; the history view
+		// has the rest (LOR-1605).
+		history: {
+			count: history.length,
+			last: history[0] && {
+				at: history[0].createdAt,
+				authorKind: history[0].authorKind,
+				authorName: history[0].authorName ?? history[0].acceptedByName
+			}
+		},
 		facts,
 		media: {
 			assets: mediaAssets.map((asset) => ({
@@ -281,7 +286,7 @@ async function requireAccess(locals: App.Locals, universeSlug: string) {
 	const conn = db();
 	const access = await universeAccessBySlug(conn, universeSlug, locals.user.id);
 	if (!access) error(404, messages(locals.locale).entry.errors.universeNotFound(universeSlug));
-	return { conn, world: access.universe, role: access.role, userId: locals.user.id };
+	return { conn, world: access.universe, userId: locals.user.id };
 }
 
 /** The whole number a select posted, or null for "no limit" (the `open` option, or nothing).
@@ -306,14 +311,7 @@ export const actions: Actions = {
 	 * triggers on save). The page stays where it is (RD9): the answer carries the revision so
 	 * it can tell the read of this save from an older one. */
 	save: async ({ request, params, locals }) => {
-		const { conn, world, current, role, userId } = await loadEntry(
-			locals,
-			params.universe,
-			params.slug
-		);
-		// A viewer can see this page but may not write to it - a 403, not a 404, since
-		// existence is not what is being hidden here.
-		if (role === 'viewer') error(403, messages(locals.locale).entry.errors.viewerCannotEdit);
+		const { conn, world, current, userId } = await loadEntry(locals, params.universe, params.slug);
 
 		const form = await request.formData();
 		const rawBody = form.get('body');
@@ -323,67 +321,33 @@ export const actions: Actions = {
 			return fail(400, { saveError: messages(locals.locale).entry.errors.missingBody });
 		}
 
-		// Browsers submit a form field's newlines as CRLF; every body here uses `\n`. The
-		// mentions are normalised against the entries that exist now (#105 acceptance).
-		const body = normalizeMentions(
-			rawBody.replace(/\r\n/g, '\n'),
-			await gmMentionTargets(conn, world.id),
-			current.language
-		);
 		const history = await historyFor(conn, current.id);
-
-		// One write path for the revision, the body and its language (SPEC.md §17), attributed
-		// to the signed-in account (issue #86).
-		let saved;
 		try {
-			saved = await saveEntityBody(conn, {
-				universeId: world.id,
-				entityId: current.id,
-				entityName: current.name,
-				entityAliases: current.aliases,
-				parentRevisionId: history[0]?.id,
-				authorUserId: userId,
-				body,
-				current: { language: current.language, languageSource: current.languageSource },
-				expectedBody: rawBase.replace(/\r\n/g, '\n')
-			});
+			return {
+				saved: await writeEntryText(conn, {
+					universeId: world.id,
+					entry: current,
+					parentRevisionId: history[0]?.id,
+					body: rawBody,
+					base: rawBase,
+					userId,
+					locale: locals.locale
+				})
+			};
 		} catch (err) {
 			if (err instanceof EntityBodyChangedError) {
 				return fail(409, { conflict: err.currentBody });
 			}
 			throw err;
 		}
-
-		// An entry that was empty and still is has nothing to read, and no job would ever answer
-		// for it.
-		const nothingToRead = current.body === '' && body === '';
-		if (!nothingToRead) {
-			// Scheduled after the commit above, so the job reads a body Postgres has written.
-			scheduleCanonSaveJob({
-				universeId: world.id,
-				entityId: current.id,
-				entityName: current.name,
-				userId,
-				oldBody: current.body,
-				newBody: body,
-				// The worker cannot negotiate a locale from a request that has ended.
-				locale: locals.locale,
-				triggerRevisionId: saved.revisionId
-			});
-		}
-
-		return {
-			saved: { revisionId: saved.revisionId, at: saved.savedAt.getTime(), nothingToRead }
-		};
 	},
 
 	/** LOR-1234 (B20): the session's place on the table's timeline. A number another session has
 	 * is refused and so is one that would take this session across a number a relation's
 	 * interval starts or ends at, each in the GM's language and with nothing changed. */
 	setOrdinal: async ({ request, params, locals }) => {
-		const { conn, world, current, role } = await loadEntry(locals, params.universe, params.slug);
+		const { conn, world, current } = await loadEntry(locals, params.universe, params.slug);
 		const t = messages(locals.locale).entry.errors;
-		if (role === 'viewer') error(403, t.viewerCannotChangeOrdinal);
 
 		const raw = (await request.formData()).get('ordinal');
 		const text = typeof raw === 'string' ? raw.trim() : '';
@@ -429,9 +393,8 @@ export const actions: Actions = {
 	/** SPEC.md §17: the entry's own language. `auto` goes back to detection and runs it now;
 	 * `unsure` is the explicit "not sure / mixed" answer, never re-guessed. */
 	setLanguage: async ({ request, params, locals }) => {
-		const { conn, current, role } = await loadEntry(locals, params.universe, params.slug);
+		const { conn, current } = await loadEntry(locals, params.universe, params.slug);
 		const t = messages(locals.locale).entry.errors;
-		if (role === 'viewer') error(403, t.viewerCannotChangeLanguage);
 
 		const choice = (await request.formData()).get('language');
 		if (typeof choice !== 'string') return fail(400, { languageError: t.missingLanguageChoice });
@@ -449,8 +412,7 @@ export const actions: Actions = {
 	/** C3: a candidate this entry's saves found, dropped before any draft is written. Scoped to
 	 * this entry's own saves, so no other proposal can be dropped from here. */
 	drop: async ({ request, params, locals }) => {
-		const { conn, world, current, role } = await loadEntry(locals, params.universe, params.slug);
-		requireProposalDecider({ role }, locals.locale);
+		const { conn, world, current } = await loadEntry(locals, params.universe, params.slug);
 		const proposalId = (await request.formData()).get('proposalId');
 		const t = messages(locals.locale);
 		const mine = await savePlanCandidates(conn, world.id, current.id);
@@ -474,12 +436,7 @@ export const actions: Actions = {
 
 	/** RD9: drafting starts only here, from the button that carries its price. */
 	draft: async ({ request, params, locals }) => {
-		const { conn, world, current, userId, role } = await loadEntry(
-			locals,
-			params.universe,
-			params.slug
-		);
-		requireProposalDecider({ role }, locals.locale);
+		const { conn, world, current, userId } = await loadEntry(locals, params.universe, params.slug);
 		const refused = await draftForEntry(conn, {
 			universeId: world.id,
 			entry: current,
@@ -495,9 +452,8 @@ export const actions: Actions = {
 	/** LOR-1234: when a relationship holds, set on every claim behind one row of the relations
 	 * panel (several sources can say one edge over one interval, and they move together). */
 	setInterval: async ({ request, params, locals }) => {
-		const { conn, world, role } = await requireAccess(locals, params.universe);
+		const { conn, world } = await requireAccess(locals, params.universe);
 		const t = messages(locals.locale).entry.errors;
-		if (role === 'viewer') error(403, t.viewerCannotChangeInterval);
 		const current = await entityWithKindBySlug(conn, world.id, params.slug);
 		if (!current)
 			error(404, messages(locals.locale).entry.errors.entryNotFound(params.slug, world.name));
@@ -546,9 +502,8 @@ export const actions: Actions = {
 	 * language }` with a language that is an interface locale or null: a token the GM could not
 	 * have picked is a forged post, not a typo to normalise. */
 	setAliases: async ({ request, params, locals }) => {
-		const { conn, world, role, userId } = await requireAccess(locals, params.universe);
+		const { conn, world, userId } = await requireAccess(locals, params.universe);
 		const t = messages(locals.locale).entry.errors;
-		if (role === 'viewer') error(403, t.viewerCannotChangeAliases);
 		const current = await entityWithKindBySlug(conn, world.id, params.slug);
 		if (!current)
 			error(404, messages(locals.locale).entry.errors.entryNotFound(params.slug, world.name));
@@ -593,8 +548,7 @@ export const actions: Actions = {
 	},
 
 	complete: async ({ params, locals }) => {
-		const { conn, world, userId, role } = await requireAccess(locals, params.universe);
-		requireProposalDecider({ role }, locals.locale);
+		const { conn, world, userId } = await requireAccess(locals, params.universe);
 		const current = await entityWithKindBySlug(conn, world.id, params.slug);
 		if (!current)
 			error(404, messages(locals.locale).entry.errors.entryNotFound(params.slug, world.name));

@@ -772,6 +772,8 @@ export interface Messages {
 		noSession: string;
 		sentences: string;
 		noSentences: string;
+		/** Says that a row of the list is a title of the entry, not a sentence of it. */
+		heading: string;
 		links: string;
 		facts: string;
 		claimsNote: string;
@@ -786,7 +788,7 @@ export interface Messages {
 		preview: string;
 		previewWhere: string;
 		previewClaims: string;
-		count: (sentences: number, links: number, facts: number) => string;
+		count: (sentences: number, links: number, facts: number, headings: number) => string;
 		immediate: string;
 		reveal: string;
 		revealWhole: string;
@@ -801,7 +803,7 @@ export interface Messages {
 		knownHeading: string;
 		whole: string;
 		part: string;
-		left: (sentences: number, links: number, facts: number) => string;
+		left: (sentences: number, links: number, facts: number, headings: number) => string;
 		chooseShort: string;
 		chooseFor: (name: string) => string;
 	};
@@ -869,6 +871,8 @@ export interface Messages {
 			discard: string;
 			changedElsewhere: string;
 			allLinks: (count: number) => string;
+			/** The way to the map of links, centred on this entry. */
+			openInMap: string;
 			otherNames: string;
 			players: string;
 			seeAsPlayers: string;
@@ -1141,6 +1145,37 @@ export interface Messages {
 			 * proposal carries to it, so guardrail 3's evidence stays reachable after the
 			 * proposal itself is settled - the queue opens on it read-only. */
 			proposalLink: string;
+			/** The line in the entry's pane: how many versions, and whose the last one is. */
+			summary: (count: number, who: string | null, when: string) => string;
+			open: string;
+			title: (entryName: string) => string;
+			back: string;
+			versionsHeading: string;
+			version: (n: number) => string;
+			current: string;
+			restoredBy: (name: string) => string;
+			acceptedBy: (name: string) => string;
+			sameAs: (n: number) => string;
+			compareHeading: string;
+			from: string;
+			to: string;
+			compare: string;
+			identical: string;
+			renamed: (from: string, to: string) => string;
+			otherNames: (from: string, to: string) => string;
+			none: string;
+			seeChanges: string;
+			seeChangesOf: (n: number) => string;
+			restore: string;
+			restoreOf: (n: number) => string;
+			/** RD9: the button with what a restore can spend. */
+			restoreFor: (credits: number) => string;
+			/** By a version that would unfence a sentence the entry keeps secret. */
+			opensSecret: string;
+			restoreNote: string;
+			restored: (version: number, as: number) => string;
+			/** The entry changed after the page was drawn, so nothing was restored. */
+			changed: string;
 		};
 		audit: {
 			empty: string;
@@ -1340,6 +1375,13 @@ export interface Messages {
 			saveFor: (credits: number) => string;
 			saving: string;
 			bodyAriaLabel: string;
+			names: {
+				linkAsYouType: string;
+				linked: (name: string) => string;
+				sample: string;
+				unknown: string;
+				ambiguous: string;
+			};
 			/** Round twelve, Q4: the write/preview switch over the editor box, plus what
 			 * the preview side of it is called and what it says with nothing written. */
 			view: {
@@ -1385,16 +1427,11 @@ export interface Messages {
 		errors: {
 			universeNotFound: (slug: string) => string;
 			entryNotFound: (slug: string, universeName: string) => string;
-			viewerCannotEdit: string;
-			viewerCannotChangeLanguage: string;
-			viewerCannotGenerateMedia: string;
+			viewerGmSide: string;
 			missingBody: string;
 			missingProposalId: string;
 			missingLanguageChoice: string;
 			unknownLanguage: (choice: string) => string;
-			viewerCannotChangeInterval: string;
-			viewerCannotChangeOrdinal: string;
-			viewerCannotChangeAliases: string;
 			aliasesInvalid: string;
 			aliasLanguageUnknown: (language: string) => string;
 			missingClaims: string;
@@ -1696,7 +1733,6 @@ export interface Messages {
 			/** `/w/[universe]/review/[proposal]`, issue #345. */
 			proposalNotFound: string;
 			unknownAction: string;
-			viewerCannotDecide: string;
 			missingRejectReason: string;
 			notRejected: string;
 			/** LOR-1231: accepting a predicate the world has moved under since it was proposed.
@@ -1731,6 +1767,11 @@ export interface Messages {
 			missing: {
 				heading: (count: number) => string;
 				explanation: string;
+			};
+			/** LOR-1678: the notes that are entries the world already had. */
+			matched: {
+				heading: (count: number) => string;
+				outcome: { unchanged: string; nothing_new: string; update: string };
 			};
 			errors: {
 				/** Issue #613: the accept a relation refuses while an entry it names is still
@@ -1820,6 +1861,7 @@ export interface Messages {
 			uploading: string;
 			confirm: {
 				uploadedSummary: (fileName: string, kilobytes: string) => string;
+				otherFormat: string;
 				detected: (label: string) => string;
 				notDetected: (label: string) => string;
 				/** Renders `DetectedDetail` above - the confirm screen's secondary line under
@@ -2173,8 +2215,6 @@ export interface Messages {
 			entryNotFound: string;
 			gmOnly: (name: string) => string;
 			generationOff: string;
-			/** A viewer's write, refused. */
-			readOnly: string;
 			/** An action pressed on a place the table has since left. */
 			placeMoved: string;
 			noteProposalFailed: string;
@@ -2258,6 +2298,50 @@ export interface Messages {
 		};
 	};
 	/** The Campaign page and the scene's "bring to the table" (LOR-1599). */
+	/** LOR-1273: the map of links. */
+	map: {
+		headTitle: (universeName: string) => string;
+		title: string;
+		description: string;
+		/** RD3's legend, and the heading of each group of links. */
+		style: { written: string; proposed: string; derived: string };
+		legendRead: string;
+		/** After a link that was read from a sentence. */
+		read: string;
+		canvasLabel: string;
+		zoomIn: string;
+		zoomOut: string;
+		recentre: string;
+		whole: string;
+		partial: (shown: number, total: number) => string;
+		viewLabel: string;
+		viewMap: string;
+		viewList: string;
+		find: string;
+		noResults: string;
+		openEntry: string;
+		centreHere: string;
+		links: (count: number) => string;
+		noLinksHere: string;
+		why: string;
+		whyFor: (link: string) => string;
+		back: string;
+		between: (a: string, b: string) => string;
+		asserted: string;
+		noSentence: string;
+		decide: string;
+		loading: string;
+		failed: string;
+		retry: string;
+		empty: string;
+		emptyExplanation: string;
+		/** LOR-1274: the session cursor. */
+		sessionAt: (ordinal: number, name: string) => string;
+		changed: (from: number, to: number, count: number) => string;
+		appeared: string;
+		disappeared: string;
+		more: (count: number) => string;
+	};
 	campaign: {
 		title: string;
 		play: string;
@@ -2285,6 +2369,8 @@ export interface Messages {
 		began: string;
 		ended: string;
 		revealed: string;
+		/** Under a change, the entry its sentence is in. */
+		quotedFrom: (entryName: string) => string;
 		nothingChanged: string;
 		more: (count: number) => string;
 		earlier: (count: number) => string;
@@ -2307,6 +2393,7 @@ export interface Messages {
 			decide: string;
 			home: string;
 			entries: string;
+			map: string;
 			campaign: string;
 			table: string;
 			players: string;
@@ -2502,7 +2589,6 @@ export interface Messages {
 				cancel: string;
 				nameRequiredError: string;
 				typeRequiredError: string;
-				viewerForbiddenError: string;
 			};
 			filters: {
 				all: string;
@@ -2542,7 +2628,7 @@ export interface Messages {
 			newUniverse: string;
 		};
 		/** Issue #531, W3 = B (DECISIONS.md "Round eighteen"): reverses U11. The dock asks
-		 * now (`QuickAsk.svelte`, `shell.quickAsk`); this namespace is what a stored answer
+		 * now (`LoremasterPane.svelte`, `shell.quickAsk`); this namespace is what a stored answer
 		 * says wherever it is shown - the per-answer vocabulary (`sourcesNote`,
 		 * `ownCanonLabel`, `propose`, `keep`) shared with the dock, and `history` below,
 		 * this page's own searchable record. `placeholder`/`placeholderFollowUp`/`ask`/
@@ -2553,6 +2639,37 @@ export interface Messages {
 		 * since a shared i18n file never deletes a key a concurrent edit might still be
 		 * touching (said again in the PR body). */
 		ask: {
+			failedWithDraftBody: string;
+			answerReady: string;
+			/** The period's credits are used up: its own state, with a way forward. */
+			noCredits: {
+				title: string;
+				body: (date: string | null) => string;
+				plans: string;
+				search: string;
+			};
+			failedBody: string;
+			interruptedBody: string;
+			retry: string;
+			askRest: string;
+			/** Sent as the GM's next question by `askRest`. */
+			restQuestion: string;
+			/** Generation switched off in this world. */
+			off: {
+				title: (world: string) => string;
+				body: string;
+				resume: string;
+				placeholder: string;
+			};
+			price: (credits: number) => string;
+			priceWriting: string;
+			freeSearch: string;
+			newQuestion: string;
+			conversations: string;
+			hero: { heading: (world: string) => string; body: string };
+			openDecide: string;
+			proposalLoading: string;
+			proposalFailed: string;
 			headTitle: (universeName: string) => string;
 			crumb: (universeName: string) => string;
 			placeholder: string;
@@ -2568,7 +2685,7 @@ export interface Messages {
 			noLiveModel: string;
 			/** Issue #531, W3 = B: C8's five detail levels moved from this page's own
 			 * composer to the dock's - the visible label and the `aria-label` on the
-			 * five-level group beside `QuickAsk.svelte`'s composer now. */
+			 * five-level group beside `LoremasterPane.svelte`'s composer now. */
 			detailLevelLabel: string;
 			levels: {
 				'1_line': string;
@@ -2602,9 +2719,6 @@ export interface Messages {
 			 * says so, on the conversation view, rather than dropping the citation and making
 			 * an old answer look less grounded than it was. */
 			deletedEntry: string;
-			/** Issue #531: the record page's own row meta line - "how many sources", beside
-			 * when a turn was asked. */
-			sourceCount: (count: number) => string;
 			/** Issue #531, W3 = B: the record's own G5 side panel - a source click opens this
 			 * rather than navigating, exactly as it always has (G5 is unamended by the
 			 * reversal). */
@@ -2623,11 +2737,8 @@ export interface Messages {
 			/** issue #256: the `entry_propose`/`entry_edit_propose` tools' own reserved
 			 * sub-object (wave i18n contract) - what a pending Ask-drafted proposal chip says. */
 			propose: {
-				badgeCreated: string;
-				badgeEdited: string;
 				redirectedToEdit: (entityName: string) => string;
 				redirectedToCreate: (entityName: string) => string;
-				reviewLink: string;
 				/** issue #256's real-gateway regression: shown independently of whatever the
 				 * model's own answer text says, so a failed drafting call never has to rely on
 				 * the model reporting it honestly. */
@@ -2686,8 +2797,6 @@ export interface Messages {
 			 * `/ask/[conversationId]` reuses every field below scoped to one conversation. */
 			history: {
 				headTitle: (universeName: string) => string;
-				crumb: (universeName: string) => string;
-				heading: string;
 				/** Guardrail 5's disclosure, read once at the top of the page as a single
 				 * standing line - not the boxed two-paragraph card this page used to carry.
 				 * Ends in `keep.noteLinkBefore`/`keep.noteLink`. Issue #797 (round twenty-one):
@@ -2698,7 +2807,6 @@ export interface Messages {
 				/** Issue #797: see `note`'s own comment. */
 				noteLabel: string;
 				searchPlaceholder: string;
-				searchClear: string;
 				/** `kept_answer` already holds the question and the answer as text, so this
 				 * is a free substring match, not a ranked search - counts matching answers
 				 * (rows), not conversations. */
@@ -2741,6 +2849,8 @@ export interface Messages {
 				ownerOnly: string;
 				addressLabel: string;
 				addressHint: string;
+				/** The link to the guide for Claude and ChatGPT (LOR-1252). */
+				guideLink: string;
 				copy: string;
 				copied: string;
 				connectedHeading: string;
@@ -2821,7 +2931,6 @@ export interface Messages {
 				ownerOnly: string;
 				derived: (names: string) => string;
 			};
-			viewerForbiddenError: string;
 			/** The small mark a group's own `h2` carries while `universeSetupItems()`
 			 * still has the one item that group owns unset - the rail row's own mark
 			 * before issue #794, moved onto the heading it used to point at. */
@@ -2884,7 +2993,7 @@ export interface Messages {
 				nameRequiredError: string;
 				promptModifierRequiredError: string;
 				/** A preset pick that failed server-side - an invalid id or a permission
-				 * refusal already worded by viewerForbiddenError, so this only ever covers
+				 * refusal already worded, so this only ever covers
 				 * the generic case. */
 				pickError: string;
 			};
@@ -2970,7 +3079,6 @@ export interface Messages {
 			ownDescription: string;
 			emptyOwn: string;
 			emptyOwnExplanation: string;
-			viewerForbiddenError: string;
 			table: {
 				kind: string;
 				/** The column that says which kind a row sits under. */
@@ -3217,7 +3325,6 @@ export interface Messages {
 				whyRequiredError: string;
 				notAllowedError: string;
 			};
-			viewerForbiddenError: string;
 		};
 		/** Issue R11 (round thirteen, DECISIONS.md): the GM's side of `players.*` above -
 		 * what the party has learned and when (a `revelation` row, kept by session), and
@@ -3230,7 +3337,6 @@ export interface Messages {
 			description: string;
 			/** LOR-1583: heading of the entries whose players read an older version. */
 			olderHeading: string;
-			viewerCannotReveal: string;
 			wikiLinkLabel: string;
 			openWikiLink: string;
 			/** Issue #791: the address pill's accessible name, since the pill's visible
@@ -3554,6 +3660,8 @@ export interface Messages {
 			intro: string;
 			importTitle: string;
 			importText: string;
+			assistantsTitle: string;
+			assistantsText: string;
 			languagesTitle: string;
 			languagesText: string;
 			privacyTitle: string;
@@ -3603,6 +3711,7 @@ export interface Messages {
 		worldHomeAction: string;
 		entriesAction: string;
 		allUniversesAction: string;
+		homeAction: string;
 		searchAction: string;
 		retryAction: string;
 	};

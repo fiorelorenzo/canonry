@@ -104,10 +104,14 @@ describe('publicMentionTargetsFrom (#220)', () => {
 			['the-hidden-rat', []]
 		]);
 		expect(JSON.stringify(preview)).not.toContain('La Taverna Segreta');
-		// A mention by that alias is not a link in the preview, as on the public route.
-		expect(
-			renderMarkdown('[[La Taverna Segreta]] and [[Il Ratto Dorato]]', 'u', preview, 'public')
-		).toContain('mention-unresolved');
+		// A mention by that alias is plain words in the preview, as on the public route (LOR-1254).
+		const html = renderMarkdown(
+			'[[La Taverna Segreta]] and [[Il Ratto Dorato]]',
+			'u',
+			preview,
+			'public'
+		);
+		expect(html).toContain('<p>La Taverna Segreta and <a href=');
 	});
 
 	it('keeps a revealable target and drops a gm_only one, agreeing with isPubliclyVisible', () => {
@@ -126,7 +130,7 @@ describe('publicMentionTargetsFrom (#220)', () => {
 	// GM's player preview calls this module's own `publicMentionTargetsFrom` - the same
 	// function `+page.server.ts` calls before `EntryProseWithSecrets.svelte` ever sees the
 	// data - on the unfiltered list. If the two ever disagreed, this fails.
-	it('renders a gm_only mention exactly as the public route does: unresolved, no link', () => {
+	it('renders a gm_only mention exactly as the public route does: plain words, no link', () => {
 		const body = 'He reports to [[Captain Reyes]], who answers to [[The Cinder Cabal]] in secret.';
 		const publicRouteTargets = GM_TARGETS.filter((t) => isPubliclyVisible(t.visibility)).map(
 			({ name, slug, aliases }) => ({ name, slug, aliases })
@@ -140,7 +144,7 @@ describe('publicMentionTargetsFrom (#220)', () => {
 		);
 
 		expect(previewHtml).toBe(publicRouteHtml);
-		expect(previewHtml).toContain('class="mention mention-unresolved"');
+		expect(previewHtml).toContain('who answers to The Cinder Cabal in secret.');
 		expect(previewHtml).not.toContain('/p/valdoria-reach/the-cinder-cabal');
 		expect(previewHtml).toContain(
 			'<a href="/p/valdoria-reach/captain-reyes" class="mention line-name" data-entry-slug="captain-reyes">Captain Reyes</a>'
@@ -370,7 +374,7 @@ describe('loadPublicEntity body image resolution (#254)', () => {
 		await db.update(entity).set({ body }).where(eq(entity.id, row.id));
 		await revealEntityLive(db, { universeId, entityId: row.id, sessionEntityId });
 		// Held back after the reveal: it leaves the page at once.
-		await setMediaAssetGmOnly(db, heldBack.id, true);
+		await setMediaAssetGmOnly(db, universeId, heldBack.id, true);
 
 		const result = await loadPublicEntity(db, universeId, universeSlug, entrySlug);
 		if (!result || result.entity.status !== 'full') throw new Error('expected a full entity');

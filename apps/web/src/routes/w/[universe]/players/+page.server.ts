@@ -16,8 +16,7 @@
  * player, not that route's own prose.
  *
  * What this page writes is an older version revealed again (LOR-1583) and an entry's
- * visibility (LOR-1679); choosing what players learn has its own page (LOR-1601). A viewer
- * reads all of it and writes none.
+ * visibility (LOR-1679); choosing what players learn has its own page (LOR-1601).
  *
  * Issue #492: every entry name in the log links somewhere, and `statusBySlug` below is
  * how a row decides whether to also offer the player's own view of that entry - `entities`
@@ -45,7 +44,6 @@ import {
 	revelationLogForUniverse,
 	universeAccessBySlug
 } from '@canonry/db';
-import { messages } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
 import type { PageServerLoad, Actions } from './$types';
 
@@ -178,8 +176,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		log: groupBySession(mappedLog),
 		hidden,
 		older,
-		known,
-		canReveal: access.role !== 'viewer'
+		known
 	};
 };
 
@@ -194,9 +191,6 @@ async function writableUniverse(
 	const conn = db();
 	const access = await universeAccessBySlug(conn, universeSlug, locals.user.id);
 	if (!access) error(404, `No universe named "${universeSlug}"`);
-	if (access.role === 'viewer') {
-		error(403, messages(locals.locale).universe.players.viewerCannotReveal);
-	}
 	return { conn, universeId: access.universe.id };
 }
 

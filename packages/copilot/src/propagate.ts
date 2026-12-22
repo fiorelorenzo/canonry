@@ -258,7 +258,7 @@ export async function generatePlanDiffs(
 ): Promise<GeneratePlanDiffsResult> {
 	await requireAiEnabled(input.db, input.universeId);
 
-	const all = await listProposalsForPlan(input.db, input.planId);
+	const all = await listProposalsForPlan(input.db, input.universeId, input.planId);
 	const open = all.filter((p) => p.outcome === 'pending' && hasNoDiffYet(p.patch));
 	const undiffed = input.proposalIds ? open.filter((p) => input.proposalIds!.has(p.id)) : open;
 
@@ -327,7 +327,7 @@ export async function generatePlanDiffs(
 	// A plan with entries left to draft stays open for them.
 	const plan =
 		undiffed.length < open.length
-			? (await getProposalPlan(input.db, input.planId))!
+			? (await getProposalPlan(input.db, input.universeId, input.planId))!
 			: await setProposalPlanStatus(input.db, input.planId, 'spent');
 	return { plan, written };
 }

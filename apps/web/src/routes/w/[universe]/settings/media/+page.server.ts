@@ -13,7 +13,7 @@ import {
 import { imageStyle } from '@canonry/db/schema';
 import { messages } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
-import { requireMember, requireWriter } from '../access.ts';
+import { requireMember } from '../access.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ params, locals }) => {
@@ -43,7 +43,7 @@ export const actions: Actions = {
 	// touching the preset row itself - the "Custom style" card's own submit
 	// (setImageStyle below) is the only action that ever writes to image_style.
 	selectImageStylePreset: async ({ request, params, locals }) => {
-		const access = await requireWriter(params, locals);
+		const access = await requireMember(params, locals);
 		const conn = db();
 
 		const tStyle = messages(locals.locale).universe.settings.imageStyle;
@@ -71,7 +71,7 @@ export const actions: Actions = {
 	// cascade (packages/media/src/style.ts) does not change: this only ever writes the
 	// universe half of it.
 	setImageStyle: async ({ request, params, locals }) => {
-		const access = await requireWriter(params, locals);
+		const access = await requireMember(params, locals);
 		const conn = db();
 
 		const tStyle = messages(locals.locale).universe.settings.imageStyle;

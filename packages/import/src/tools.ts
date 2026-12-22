@@ -1,8 +1,9 @@
 /**
- * The tool surface (issue #22, SPEC.md §6.3), wired against the injected `SourceReader`
- * and `ImageStore` halves (issues #25, #40) and a per-document `DocumentRunContext`
- * that `GatewayDriver` drains after every step. Two structural defenses live here
- * rather than in a text filter (issue #33 relies on both):
+ * The loop's half of the tool surface (issue #22, SPEC.md §6.3): the eight tools are defined in
+ * `@canonry/tools` under `import:job` (LOR-1244), and what each call does is here, against the
+ * injected `SourceReader` and `ImageStore` halves (issues #25, #40) and a per-document
+ * `DocumentRunContext` that `GatewayDriver` drains after every step. Two structural defenses live
+ * here and in the definitions rather than in a text filter (issue #33 relies on both):
  *
  * - `job_finish`'s schema has no field for entity or relation counts. The model cannot
  *   report having created four thousand entities because there is nowhere on this tool
@@ -14,126 +15,20 @@
  *   is checked against the job's universe"). A document telling the model to read
  *   another universe has no path to hand these tools that resolves to anything.
  */
-import { tool, type ToolSet } from 'ai';
-import { z } from 'zod';
-import { SHIPPED_ENTITY_KIND_KEYS, isShippedEntityKind } from '@canonry/db/schema';
+import type { ToolSet } from 'ai';
+import {
+	createImportToolDefinitions,
+	type ImportEntityKind,
+	type ImportToolHost,
+	type ImportToolInput,
+	type ImportToolName,
+	type ImportToolOutput
+} from '@canonry/tools';
+import { toAiSdkTools } from '@canonry/tools/ai-sdk';
 import type { Locale } from '@canonry/lang';
 import type { SourceReader } from './sources.js';
 import { UnsupportedImageFormatError, type ImageStore } from './images.js';
 import type { EntityProposalPayload, JobEvent, RelationProposalPayload } from './driver.js';
-
-const SPAN_SCHEMA = z
-	.object({ start: z.number().int().nonnegative(), end: z.number().int().positive() })
-	.strict()
-	.refine((span) => span.end > span.start, {
-		message: 'evidenceSpan.end must be greater than evidenceSpan.start'
-	});
-
-/** The model's one assertion of provenance (issue #186: the same argument #166 made
- * for `job_finish`'s `documentId` - a parameter the loop already knows is a parameter
- * the model can only get wrong). `path` used to live here too, model-typed and
- * unchecked; the loop fills it from `DocumentRunContext.sourcePath` instead, in
- * `proposeEntity`/`proposeRelation` below, so a proposal's evidence always points at
- * the document that actually produced it. */
-const SOURCE_REF_SCHEMA = z.object({ documentId: z.string().min(1) }).strict();
-
-const RELATION_CARDINALITY_SCHEMA = z.enum([
-	'one_to_one',
-	'one_to_many',
-	'many_to_one',
-	'many_to_many'
-]);
-
-// No `.default('')` here: OpenAI's structured-output mode (issue #269) rejects any object
-// schema whose properties are not all listed in `required`, and Zod's `.default()` drops a
-// field out of `required` (Zod puts it back on the client side instead). `path` is required
-// and the model lists the root by passing `''`, the same value the old default supplied.
-const SOURCE_LIST_INPUT = z.object({ path: z.string().max(500) }).strict();
-const SOURCE_READ_INPUT = z.object({ path: z.string().min(1).max(500) }).strict();
-const PAGE_IMAGE_INPUT = z
-	.object({ path: z.string().min(1).max(500), page: z.number().int().positive() })
-	.strict();
-const IMAGE_STORE_INPUT = z.object({ path: z.string().min(1).max(500) }).strict();
-// No `.default([])` on `aliases`/`images` (issue #269, matching #256's `newEntitySchema`):
-// OpenAI's structured-output mode requires every schema property to be listed in `required`,
-// and Zod's `.default()` takes a field out of `required` instead of leaving it there with a
-// client-side fallback. `.default([])` here produced a 400 "'required' is required to be
-// supplied and to be an array including every key in properties. Missing 'aliases'" on every
-// call once a purpose routed to an OpenAI model, wrapped by the AI Gateway as a
-// `GatewayInternalServerError` that names neither the schema nor the field. The model passes
-// `[]` explicitly for "no aliases"/"no images" instead of omitting the key.
-/** One kind of entry the job's universe has: the shipped six and any of the GM's own
- * (`entity_kind`, LOR-1230). The import driver seam stays free of database types, so the
- * runner hands the loop this plain shape and the tool builds its `type` enum from it. */
-export interface ImportEntityKind {
-	key: string;
-	label: string;
-	/** The key of the kind this one sits under; null for a shipped root. */
-	parentKey: string | null;
-}
-
-/** The `entity_propose` input, with `type` limited to the keys of the universe's own
- * catalogue. With no list it is exactly the six shipped kinds, which is what every
- * universe that has not added one reads, byte for byte as before the catalogue was data.
- * A GM's own kind is named in the field's description with the kind it sits under, so the
- * model can prefer "tavern" for a tavern and still falls back on "place". */
-function entityProposeInput(kinds: readonly ImportEntityKind[] | undefined) {
-	const list: readonly ImportEntityKind[] =
-		kinds ?? SHIPPED_ENTITY_KIND_KEYS.map((key) => ({ key, label: key, parentKey: null }));
-	const [first, ...rest] = list.map((kind) => kind.key);
-	if (first === undefined) throw new Error('createImportTools: the universe has no entity kinds');
-	const own = list.filter((kind) => kind.parentKey !== null && !isShippedEntityKind(kind.key));
-	const type = z.enum([first, ...rest]);
-	return z
-		.object({
-			localId: z.string().min(1).max(64),
-			type:
-				own.length === 0
-					? type
-					: type.describe(
-							`The most specific kind that fits. This world also has: ${own
-								.map((kind) => `${kind.key} (${kind.label}, a kind of ${kind.parentKey})`)
-								.join('; ')}.`
-						),
-			name: z.string().min(1).max(200),
-			aliases: z.array(z.string().min(1).max(200)).max(20),
-			summary: z.string().min(1).max(4000),
-			sourceRef: SOURCE_REF_SCHEMA,
-			evidenceSpan: SPAN_SCHEMA,
-			images: z.array(z.string().min(1).max(200)).max(20)
-		})
-		.strict();
-}
-type EntityProposeInput = z.infer<ReturnType<typeof entityProposeInput>>;
-const RELATION_PROPOSE_INPUT = z
-	.object({
-		fromLocalId: z.string().min(1).max(64),
-		toLocalId: z.string().min(1).max(64),
-		label: z.string().min(1).max(200),
-		inverseLabel: z.string().min(1).max(200),
-		cardinality: RELATION_CARDINALITY_SCHEMA,
-		sourceRef: SOURCE_REF_SCHEMA,
-		evidenceSpan: SPAN_SCHEMA
-	})
-	.strict()
-	.refine((r) => r.fromLocalId !== r.toLocalId, {
-		message: 'a relation cannot join an entity to itself'
-	});
-// No `.optional()` on `note`/`summary` either (issue #269, same reason as
-// `ENTITY_PROPOSE_INPUT` above): an optional field is exactly as absent from `required` as a
-// defaulted one, and this repo's whole tool surface is model-facing, not just the two fields
-// #269 was filed against. The model passes `''` for "nothing to say" instead of omitting the
-// key; `checkpointDocument` treats an empty string the same as no note. `job_finish`'s
-// `summary` was already unread by `finishDocument` before this change (the loop computes its
-// own counts, per this file's header comment) and stays that way - only its optionality
-// changes here.
-const CHECKPOINT_INPUT = z.object({ note: z.string().max(500) }).strict();
-const JOB_FINISH_INPUT = z
-	.object({
-		outcome: z.enum(['completed', 'skipped']),
-		summary: z.string().max(1000)
-	})
-	.strict();
 
 /** Per-document mutable state, owned by `GatewayDriver` and read/written by the tools
  * below. Every field a tool needs to enforce a real invariant (dedup, dangling
@@ -281,7 +176,7 @@ function registerToolCall(
  * looping. */
 function guardedExecute<Input, Output>(
 	ctx: DocumentRunContext,
-	toolName: string,
+	toolName: ImportToolName,
 	execute: (input: Input) => Promise<Output>
 ): (input: Input) => Promise<Output | { ok: false; error: string }> {
 	return async (input) => {
@@ -291,56 +186,86 @@ function guardedExecute<Input, Output>(
 	};
 }
 
-/** Builds the eight-tool set for one document's run. `enabled` narrows it to the
- * playbook's declared tool list (playbook.ts); a tool the playbook does not enable is
- * simply absent from the object the model sees, not merely refused at call time. */
+/** What the eight tools do during one document's run. */
+function documentHost(ctx: DocumentRunContext, deps: CreateImportToolsDeps): ImportToolHost {
+	const failed = (cause: unknown) => ({
+		ok: false as const,
+		error: cause instanceof Error ? cause.message : String(cause)
+	});
+	const guarded = <Name extends ImportToolName>(name: Name, run: ImportToolHost[Name]) =>
+		guardedExecute(ctx, name, run);
+
+	return {
+		source_list: guarded('source_list', async (input) => {
+			const entries = await deps.sources.list(input.path);
+			return { ok: true, entries };
+		}),
+		source_read: guarded('source_read', async (input) => {
+			try {
+				return { ok: true, ...(await deps.sources.read(input.path)) };
+			} catch (cause) {
+				return failed(cause);
+			}
+		}),
+		page_image: guarded('page_image', async (input) => {
+			try {
+				return { ok: true, ...(await deps.sources.renderPage(input.path, input.page)) };
+			} catch (cause) {
+				return failed(cause);
+			}
+		}),
+		image_store: guarded('image_store', async (input) => {
+			try {
+				const asset = await deps.sources.readBinary(input.path);
+				const stored = await deps.images.store({
+					sourcePath: input.path,
+					mimeType: asset.mimeType,
+					base64: asset.base64
+				});
+				return { ok: true, assetId: stored.assetId };
+			} catch (cause) {
+				// A refused format is a reportable outcome, not a failure the model should
+				// retry: it will get the same answer for the same bytes. The event is what
+				// makes it reach the GM (#623); the model is told plainly so it moves on and
+				// leaves the image out of the entity's `images` rather than looping on it.
+				if (cause instanceof UnsupportedImageFormatError) {
+					ctx.pending.push({
+						type: 'image_skipped',
+						jobId: ctx.jobId,
+						documentId: ctx.documentId,
+						step: ctx.step,
+						path: cause.sourcePath,
+						format: cause.format
+					});
+				}
+				return failed(cause);
+			}
+		}),
+		entity_propose: guarded('entity_propose', async (input) => proposeEntity(ctx, input)),
+		relation_propose: guarded('relation_propose', async (input) => proposeRelation(ctx, input)),
+		checkpoint: guarded('checkpoint', async (input) => checkpointDocument(ctx, input)),
+		job_finish: guarded('job_finish', async (input) => finishDocument(ctx, input))
+	};
+}
+
+/** Builds the tool set for one document's run. `enabled` narrows it to the playbook's declared
+ * tool list (playbook.ts); a tool the playbook does not enable is simply absent from the object
+ * the model sees, not merely refused at call time. */
 export function createImportTools(
 	ctx: DocumentRunContext,
 	deps: CreateImportToolsDeps,
 	enabled: Set<string>
 ): ToolSet {
-	const all: ToolSet = {
-		source_list: tool({
-			description: "List files under a path in this job's unpacked export.",
-			inputSchema: SOURCE_LIST_INPUT,
-			execute: guardedExecute(ctx, 'source_list', async (input) => {
-				const entries = await deps.sources.list(input.path);
-				return { ok: true as const, entries };
-			})
-		}),
-
-		source_read: tool({
-			description: "Read one file's text by path from this job's unpacked export.",
-			inputSchema: SOURCE_READ_INPUT,
-			execute: guardedExecute(ctx, 'source_read', async (input) => {
-				try {
-					const result = await deps.sources.read(input.path);
-					return { ok: true as const, ...result };
-				} catch (cause) {
-					return {
-						ok: false as const,
-						error: cause instanceof Error ? cause.message : String(cause)
-					};
-				}
-			})
-		}),
-
-		page_image: tool({
-			description:
-				'Render one page of a PDF to an image so a scanned page can be looked at directly.',
-			inputSchema: PAGE_IMAGE_INPUT,
-			execute: guardedExecute(ctx, 'page_image', async (input) => {
-				try {
-					const rendered = await deps.sources.renderPage(input.path, input.page);
-					return { ok: true as const, ...rendered };
-				} catch (cause) {
-					return {
-						ok: false as const,
-						error: cause instanceof Error ? cause.message : String(cause)
-					};
-				}
-			}),
-			toModelOutput: ({ output }) => {
+	const definitions = createImportToolDefinitions(deps.entityKinds);
+	const tools: ToolSet = toAiSdkTools(
+		definitions.filter((definition) => enabled.has(definition.name)),
+		documentHost(ctx, deps)
+	);
+	if (tools.page_image) {
+		// A rendered page reaches the model as a picture, not as base64 in a JSON result.
+		tools.page_image = {
+			...tools.page_image,
+			toModelOutput: ({ output }: { output: ImportToolOutput<'page_image'> }) => {
 				if (!output.ok) return { type: 'json', value: output };
 				return {
 					type: 'content',
@@ -357,75 +282,12 @@ export function createImportTools(
 					]
 				};
 			}
-		}),
-
-		image_store: tool({
-			description: 'Store an image found in the export by path and get back an asset id to attach.',
-			inputSchema: IMAGE_STORE_INPUT,
-			execute: guardedExecute(ctx, 'image_store', async (input) => {
-				try {
-					const asset = await deps.sources.readBinary(input.path);
-					const stored = await deps.images.store({
-						sourcePath: input.path,
-						mimeType: asset.mimeType,
-						base64: asset.base64
-					});
-					return { ok: true as const, assetId: stored.assetId };
-				} catch (cause) {
-					// A refused format is a reportable outcome, not a failure the model should
-					// retry: it will get the same answer for the same bytes. The event is what
-					// makes it reach the GM (#623); the model is told plainly so it moves on and
-					// leaves the image out of the entity's `images` rather than looping on it.
-					if (cause instanceof UnsupportedImageFormatError) {
-						ctx.pending.push({
-							type: 'image_skipped',
-							jobId: ctx.jobId,
-							documentId: ctx.documentId,
-							step: ctx.step,
-							path: cause.sourcePath,
-							format: cause.format
-						});
-						return { ok: false as const, error: cause.message };
-					}
-					return {
-						ok: false as const,
-						error: cause instanceof Error ? cause.message : String(cause)
-					};
-				}
-			})
-		}),
-
-		entity_propose: tool({
-			description:
-				'Emit a candidate entity, with the source reference and evidence span that produced it.',
-			inputSchema: entityProposeInput(deps.entityKinds),
-			execute: guardedExecute(ctx, 'entity_propose', async (input) => proposeEntity(ctx, input))
-		}),
-
-		relation_propose: tool({
-			description:
-				'Emit a candidate relation between two entities already proposed in this document.',
-			inputSchema: RELATION_PROPOSE_INPUT,
-			execute: guardedExecute(ctx, 'relation_propose', async (input) => proposeRelation(ctx, input))
-		}),
-
-		checkpoint: tool({
-			description: 'Record progress on this document so a resumed run does not redo finished work.',
-			inputSchema: CHECKPOINT_INPUT,
-			execute: guardedExecute(ctx, 'checkpoint', async (input) => checkpointDocument(ctx, input))
-		}),
-
-		job_finish: tool({
-			description: 'Close out this document. Counts are computed by the loop, not reported by you.',
-			inputSchema: JOB_FINISH_INPUT,
-			execute: guardedExecute(ctx, 'job_finish', async (input) => finishDocument(ctx, input))
-		})
-	};
-
-	return Object.fromEntries(Object.entries(all).filter(([name]) => enabled.has(name))) as ToolSet;
+		} as ToolSet[string];
+	}
+	return tools;
 }
 
-function proposeEntity(ctx: DocumentRunContext, input: EntityProposeInput) {
+function proposeEntity(ctx: DocumentRunContext, input: ImportToolInput<'entity_propose'>) {
 	if (input.sourceRef.documentId !== ctx.documentId) {
 		return {
 			ok: false as const,
@@ -461,7 +323,7 @@ function proposeEntity(ctx: DocumentRunContext, input: EntityProposeInput) {
 	return { ok: true as const, localId: input.localId };
 }
 
-function proposeRelation(ctx: DocumentRunContext, input: z.infer<typeof RELATION_PROPOSE_INPUT>) {
+function proposeRelation(ctx: DocumentRunContext, input: ImportToolInput<'relation_propose'>) {
 	if (input.sourceRef.documentId !== ctx.documentId) {
 		return {
 			ok: false as const,
@@ -500,7 +362,7 @@ function proposeRelation(ctx: DocumentRunContext, input: z.infer<typeof RELATION
 	return { ok: true as const };
 }
 
-function checkpointDocument(ctx: DocumentRunContext, input: z.infer<typeof CHECKPOINT_INPUT>) {
+function checkpointDocument(ctx: DocumentRunContext, input: ImportToolInput<'checkpoint'>) {
 	ctx.pending.push({
 		type: 'progress',
 		jobId: ctx.jobId,
@@ -514,7 +376,7 @@ function checkpointDocument(ctx: DocumentRunContext, input: z.infer<typeof CHECK
 	return { ok: true as const };
 }
 
-function finishDocument(ctx: DocumentRunContext, input: z.infer<typeof JOB_FINISH_INPUT>) {
+function finishDocument(ctx: DocumentRunContext, input: ImportToolInput<'job_finish'>) {
 	ctx.finished = true;
 	ctx.finishOutcome = input.outcome;
 	ctx.pending.push({

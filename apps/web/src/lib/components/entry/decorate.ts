@@ -13,7 +13,9 @@
  * decorate them while typing. `markdown.ts` remains the one authority on what the text
  * actually means once saved.
  */
-import { resolveMentionName, type MentionTarget } from '../../markdown';
+import { mentionKey } from '@canonry/lang';
+import type { MentionTarget } from '../../markdown';
+import type { NameMark } from './live-links.ts';
 
 // Only `&` and `<` are structurally significant in HTML text content; a bare `>` renders
 // identically escaped or not, and leaving it alone keeps this a true identity map onto the
@@ -25,20 +27,65 @@ function escapeHtml(text: string): string {
 const INLINE_RE =
 	/(\*\*[^*\n]+\*\*)|(\*[^*\n]+\*)|(\[\[[^\]\n]+\]\])|(!\[[^\]\n]*\]\([^)\n]*\))|(\[[^\]\n]+\]\([^)\n]*\))/g;
 
-function decorateInline(text: string, targets: MentionTarget[]): string {
+/** Every name a set of targets resolves, kept with it: drawing happens on every keystroke, and
+ * looking each mention up among thousands of entries would not keep up. */
+const knownNames = new WeakMap<MentionTarget[], Set<string>>();
+
+function known(targets: MentionTarget[]): Set<string> {
+	let names = knownNames.get(targets);
+	if (!names) {
+		names = new Set(
+			targets.flatMap((target) => [
+				mentionKey(target.name),
+				...target.aliases.map((alias) => mentionKey(alias.text))
+			])
+		);
+		knownNames.set(targets, names);
+	}
+	return names;
+}
+
+/** `text`, which starts at `from` in the source, escaped and with the marks that fall in it.
+ * `marks` are in order and do not overlap; a mark cut by some other decoration is drawn in
+ * the part that holds it. */
+function marked(text: string, from: number, marks: NameMark[]): string {
+	// The first mark that ends after `from`: there can be many, and this runs for every run of text.
+	let low = 0;
+	let high = marks.length;
+	while (low < high) {
+		const middle = (low + high) >> 1;
+		if (marks[middle]!.end <= from) low = middle + 1;
+		else high = middle;
+	}
+	let out = '';
+	let last = 0;
+	for (let i = low; i < marks.length && marks[i]!.start < from + text.length; i += 1) {
+		const start = Math.max(last, marks[i]!.start - from);
+		const end = Math.min(text.length, marks[i]!.end - from);
+		out += `${escapeHtml(text.slice(last, start))}<span class="name-${marks[i]!.kind}">${escapeHtml(text.slice(start, end))}</span>`;
+		last = end;
+	}
+	return out + escapeHtml(text.slice(last));
+}
+
+function decorateInline(
+	text: string,
+	targets: MentionTarget[],
+	from: number,
+	marks: NameMark[]
+): string {
 	let out = '';
 	let last = 0;
 	for (const match of text.matchAll(INLINE_RE)) {
 		const [whole, bold, italic, mention, image, link] = match;
 		const index = match.index ?? 0;
-		out += escapeHtml(text.slice(last, index));
+		out += marked(text.slice(last, index), from + last, marks);
 		if (bold) {
-			out += `<span class="font-bold text-ink">${escapeHtml(bold)}</span>`;
+			out += `<span class="font-bold text-ink">${marked(bold, from + index, marks)}</span>`;
 		} else if (italic) {
-			out += `<span class="italic text-ink">${escapeHtml(italic)}</span>`;
+			out += `<span class="italic text-ink">${marked(italic, from + index, marks)}</span>`;
 		} else if (mention) {
-			const name = mention.slice(2, -2).trim();
-			const resolved = resolveMentionName(name, targets);
+			const resolved = known(targets).has(mentionKey(mention.slice(2, -2)));
 			const cls = resolved ? 'text-ink line-name' : 'mention-unresolved';
 			out += `<span class="${cls}">${escapeHtml(mention)}</span>`;
 		} else if (image) {
@@ -52,42 +99,58 @@ function decorateInline(text: string, targets: MentionTarget[]): string {
 		}
 		last = index + whole.length;
 	}
-	out += escapeHtml(text.slice(last));
-	return out;
+	return out + marked(text.slice(last), from + last, marks);
 }
 
 const HEADING_RE = /^(#{1,6})(\s+)(.*)$/;
 const QUOTE_RE = /^(>\s?)(.*)$/;
 const LIST_RE = /^([-*+]\s)(.*)$/;
 
-function decorateLine(line: string, targets: MentionTarget[]): string {
+function decorateLine(
+	line: string,
+	targets: MentionTarget[],
+	from: number,
+	marks: NameMark[]
+): string {
+	/** The rest of the line after a marker of `marker` characters. */
+	const after = (marker: number) =>
+		decorateInline(line.slice(marker), targets, from + marker, marks);
 	const heading = HEADING_RE.exec(line);
 	if (heading) {
-		const [, hashes, space, rest] = heading;
+		const [, hashes, space] = heading;
 		return (
 			`<span class="font-semibold text-muted">${escapeHtml(hashes)}</span>` +
 			escapeHtml(space) +
-			`<span class="font-semibold text-ink">${decorateInline(rest, targets)}</span>`
+			`<span class="font-semibold text-ink">${after(hashes.length + space.length)}</span>`
 		);
 	}
 	const quote = QUOTE_RE.exec(line);
 	if (quote) {
-		const [, marker, rest] = quote;
-		return `<span class="italic text-muted">${escapeHtml(marker)}${decorateInline(rest, targets)}</span>`;
+		const [, marker] = quote;
+		return `<span class="italic text-muted">${escapeHtml(marker)}${after(marker.length)}</span>`;
 	}
 	const list = LIST_RE.exec(line);
 	if (list) {
-		const [, marker, rest] = list;
-		return `<span class="text-muted">${escapeHtml(marker)}</span>${decorateInline(rest, targets)}`;
+		const [, marker] = list;
+		return `<span class="text-muted">${escapeHtml(marker)}</span>${after(marker.length)}`;
 	}
-	return decorateInline(line, targets);
+	return decorateInline(line, targets, from, marks);
 }
 
 /** Decorates every line of `source`. The output, with tags stripped, is `source` again -
  * verified in `decorate.test.ts` - which is what keeps it safe to lay behind the textarea. */
-export function decorateMarkdown(source: string, targets: MentionTarget[]): string {
+export function decorateMarkdown(
+	source: string,
+	targets: MentionTarget[],
+	marks: NameMark[] = []
+): string {
+	let from = 0;
 	return source
 		.split('\n')
-		.map((line) => decorateLine(line, targets))
+		.map((line) => {
+			const html = decorateLine(line, targets, from, marks);
+			from += line.length + 1;
+			return html;
+		})
 		.join('\n');
 }

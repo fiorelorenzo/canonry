@@ -1,25 +1,13 @@
 /**
- * Issue #531, W3 = B (DECISIONS.md "Round eighteen"): reverses U11. The dock is where a
- * GM asks now (`QuickAsk.svelte`); this page is the searchable record of what was asked
- * and what came back - a search field over `kept_answer.question`/`.answer` (a free
- * substring match, `listKeptConversations`'s own `query` param), one row per answer
- * grouped by conversation past one turn, and a delete that names what it removes.
- *
- * `/ask/kept` used to be a second list of this same data (issue #437/#455); it now
- * redirects here (`kept/+page.server.ts`) rather than rendering anything of its own.
- * `/ask/[conversationId]` reuses the same `listKeptConversations`/`AskConversationGroup`
- * shape, scoped to one conversation - see that route's own `+page.server.ts`.
+ * The Loremaster at full width (LOR-1604): the conversation in progress, with the record of
+ * every kept one beside it (#531), searchable and deletable. `/ask/[conversationId]` is one
+ * of them opened; `/ask/kept` redirects here.
  */
 import { error, fail, redirect } from '@sveltejs/kit';
-import {
-	deleteKeptConversation,
-	getKeptConversation,
-	listKeptConversations,
-	universeAccessBySlug
-} from '@canonry/db';
+import { deleteKeptConversation, universeAccessBySlug } from '@canonry/db';
 import { db } from '#lib/server/db.ts';
 import { messages } from '#lib/i18n/index.ts';
-import { toAskConversationView } from '#lib/ask/history.ts';
+import { askRecord } from '#lib/server/ask/record.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ params, url, locals }) => {
@@ -28,34 +16,7 @@ export const load: PageServerLoad = async ({ params, url, locals }) => {
 	const access = await universeAccessBySlug(conn, params.universe, locals.user.id);
 	if (!access) error(404, `no universe called "${params.universe}"`);
 
-	const query = url.searchParams.get('q')?.trim() ?? '';
-	const conversations = await listKeptConversations(conn, {
-		universeId: access.universe.id,
-		keptBy: locals.user.id,
-		query: query.length > 0 ? query : undefined
-	});
-
-	// The delete-confirm prompt "says what goes" against the conversation's own true
-	// turn count, not however many rows a live search leaves visible - a second, small
-	// lookup, unfiltered by `query`, only when a confirm is actually showing.
-	const confirmingId = url.searchParams.get('confirm');
-	let confirmingTurnCount: number | null = null;
-	if (confirmingId) {
-		const full = await getKeptConversation(conn, {
-			conversationId: confirmingId,
-			universeId: access.universe.id,
-			keptBy: locals.user.id
-		});
-		confirmingTurnCount = full?.turns.length ?? null;
-	}
-
-	return {
-		query,
-		matchedCount: conversations.reduce((total, c) => total + c.turns.length, 0),
-		conversations: conversations.map(toAskConversationView),
-		confirmingId,
-		confirmingTurnCount
-	};
+	return askRecord(conn, { universeId: access.universe.id, keptBy: locals.user.id, url });
 };
 
 export const actions: Actions = {

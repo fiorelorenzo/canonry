@@ -60,20 +60,16 @@ async function statusOf(promise: Promise<unknown>): Promise<number> {
 describe('/w/[universe]/players/reveal/[slug] (LOR-1601)', { timeout: 30_000 }, () => {
 	let db: Db;
 	const owner = unique('reveal-owner');
-	const viewer = unique('reveal-viewer');
 	const universeIds: string[] = [];
 
 	beforeAll(async () => {
 		db = createDb(DATABASE_URL, { max: 3 });
-		await db
-			.insert(user)
-			.values([owner, viewer].map((id) => ({ id, name: id, email: `${id}@test.invalid` })));
+		await db.insert(user).values({ id: owner, name: owner, email: `${owner}@test.invalid` });
 	});
 
 	afterAll(async () => {
 		for (const id of universeIds) await db.delete(universe).where(eq(universe.id, id));
 		await db.delete(user).where(eq(user.id, owner));
-		await db.delete(user).where(eq(user.id, viewer));
 		await closeDb(db);
 	});
 
@@ -84,10 +80,7 @@ describe('/w/[universe]/players/reveal/[slug] (LOR-1601)', { timeout: 30_000 }, 
 			.values({ ownerUserId: owner, name: 'Reveal', slug, kind: 'homebrew' })
 			.returning();
 		universeIds.push(u!.id);
-		await db.insert(universeMember).values([
-			{ universeId: u!.id, userId: owner, role: 'owner' },
-			{ universeId: u!.id, userId: viewer, role: 'viewer' }
-		]);
+		await db.insert(universeMember).values({ universeId: u!.id, userId: owner, role: 'owner' });
 		const make = async (
 			kind: 'session' | 'character' | 'faction',
 			name: string,
@@ -163,7 +156,10 @@ describe('/w/[universe]/players/reveal/[slug] (LOR-1601)', { timeout: 30_000 }, 
 			const response = await POST(
 				event<Parameters<typeof POST>[0]>(
 					userId,
-					new Request('http://test.invalid', { method: 'POST', body: JSON.stringify(choice) })
+					new Request('http://test.invalid', {
+						method: 'POST',
+						body: JSON.stringify({ headings: [], ...choice })
+					})
 				)
 			);
 			return (await response.json()) as RevealPreview;
@@ -253,14 +249,10 @@ describe('/w/[universe]/players/reveal/[slug] (LOR-1601)', { timeout: 30_000 }, 
 		expect(await w.revelations()).toEqual([]);
 	});
 
-	it('is the GM’s alone, and takes only what it offers', async () => {
+	it('takes only what it offers', async () => {
 		const w = await world();
 		const sentences = await w.keys('He counts');
 		const shown = await w.preview({ sessionId: w.night.id, sentences, claimIds: [] });
-		const post = fields(w.night.id, sentences, [], shown.fingerprint);
-
-		expect(await statusOf(w.act('reveal', post, viewer))).toBe(403);
-		expect(await statusOf(w.act('revealWhole', [['sessionId', w.night.id]], viewer))).toBe(403);
 		const other = await world();
 		expect(
 			await w.act('reveal', fields(w.night.id, sentences, [other.tie.id], shown.fingerprint))

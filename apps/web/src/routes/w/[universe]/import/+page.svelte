@@ -32,25 +32,19 @@
 	description={t.upload.description}
 >
 	<div class="flex flex-col gap-8">
-		{#if data.canStart}
-			<ImportIntake
-				locale={data.locale}
-				preview={form && 'stage' in form && form.stage === 'preview'
-					? (form as ImportPreview)
-					: null}
-				error={form && 'error' in form ? (form.error ?? null) : null}
-				uploadAccept={data.uploadAccept}
-				playbookIds={data.playbookIds}
-				playbookLabels={data.playbookLabels}
-				fakeDriverSupported={data.fakeDriverSupported}
-			/>
-		{:else}
-			<p class="text-body text-ink-2">{t.existing.viewerNotice}</p>
-		{/if}
+		<ImportIntake
+			locale={data.locale}
+			preview={form && 'stage' in form && form.stage === 'preview' ? (form as ImportPreview) : null}
+			error={form && 'error' in form ? (form.error ?? null) : null}
+			uploadAccept={data.uploadAccept}
+			playbookIds={data.playbookIds}
+			playbookLabels={data.playbookLabels}
+			fakeDriverSupported={data.fakeDriverSupported}
+		/>
 
-		{#if data.jobs.length > 0 || !data.canStart}
+		{#if data.jobs.length > 0}
 			<div>
-				<h2 class="mb-3 text-meta font-semibold tracking-wide text-muted uppercase">
+				<h2 class="mb-3 text-body font-semibold text-ink">
 					{t.existing.jobsHeading}
 				</h2>
 
@@ -65,7 +59,9 @@
 									class="flex items-center justify-between gap-3 rounded-md border border-line bg-panel px-4 py-3 transition-colors hover:border-line-2"
 								>
 									<div class="min-w-0">
-										<p class="font-medium text-ink">{job.playbookLabel}</p>
+										<p class="font-medium text-ink">
+											{job.generic ? t.upload.confirm.otherFormat : job.playbookLabel}
+										</p>
 										<p class="text-meta text-muted">
 											{t.job.statusWord[job.status]} &middot; {t.upload.estimate.documentCount(
 												job.documentCount

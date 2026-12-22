@@ -419,7 +419,7 @@ describe('propagation pipeline against the real database', () => {
 			gateway: IDENTITY_GATEWAY
 		});
 
-		const proposals = await listProposalsForPlan(db, plan!.plan.id);
+		const proposals = await listProposalsForPlan(db, plan!.plan.universeId, plan!.plan.id);
 		const keepProposal = proposals.find((p) => p.targetEntityId === keep.id)!;
 		const dropProposal = proposals.find((p) => p.targetEntityId === drop.id)!;
 

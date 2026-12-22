@@ -6,7 +6,9 @@ import { db } from '#lib/server/db.ts';
 import { getImportJobRow, type ImportJobRow } from '#lib/server/onboarding.ts';
 
 /** A job and this account's access to its world. A job of a world the account cannot see and a
- * job that does not exist are the same 404. */
+ * job that does not exist are the same 404, and so is one for a viewer: a job's proposals are the
+ * GM's unaccepted drafts, and these routes are keyed by job, outside the gate on `/w/`
+ * (LOR-1661). */
 export async function requireJobAccess(
 	userId: string,
 	jobId: string,
@@ -22,6 +24,6 @@ export async function requireJobAccess(
 		.where(eq(universe.id, job.universeId))
 		.limit(1);
 	const access = row ? await universeAccessBySlug(db(), row.slug, userId) : null;
-	if (!access) error(404, notFound);
+	if (!access || access.role === 'viewer') error(404, notFound);
 	return { job, access };
 }

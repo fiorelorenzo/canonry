@@ -19,10 +19,12 @@ export function importsOf(source: string): string[] {
 	return [...source.matchAll(IMPORT_SPECIFIER)].map((m) => m[1] ?? m[2] ?? m[3] ?? m[4] ?? '');
 }
 
-/** A transport, and the two packages a tool must not reach back into: the copilot, which will
- * depend on this package, and this package's own adapter entry. */
+/** A transport, and the packages a tool must not reach back into: the copilot, which will depend
+ * on this package, the import driver, which already does (LOR-1244), and this package's own
+ * adapter entry. */
 const TRANSPORT_PACKAGES = [
 	/^@canonry\/copilot/,
+	/^@canonry\/import(\/|$)/,
 	/^@canonry\/tools(\/|$)/,
 	/^ai$/,
 	/^ai\//,
@@ -65,6 +67,7 @@ describe('the transport boundary', () => {
 			adapter: `import { toAiSdkTools } from '../adapters/ai-sdk.js';`,
 			auth: `import { requireMcpAuth } from '@better-auth/mcp';`,
 			copilot: `import { runAsk } from '@canonry/copilot';`,
+			driver: `import type { JobEvent } from '@canonry/import';`,
 			self: `import { toAiSdkTools } from '@canonry/tools/ai-sdk';`
 		};
 		for (const [name, source] of Object.entries(sources)) {

@@ -36,8 +36,12 @@ const choose = (body: string, ...starts: string[]) =>
 			.map((sentence) => sentence.key)
 	);
 
+const headings = (body: string) =>
+	new Set(revealParts(body).flatMap((part) => (part.kind === 'heading' ? [part.key] : [])));
+
+/** The chosen sentences with every title ticked, as the chooser starts them. */
 const read = (body: string, ...starts: string[]) =>
-	stripSecretsForPlayers(composeRevealed(body, choose(body, ...starts)));
+	stripSecretsForPlayers(composeRevealed(body, choose(body, ...starts), '', headings(body)));
 
 describe('a copy of some sentences (LOR-1601)', () => {
 	it('lists sentences in reading order, saying which a fence hides', () => {
@@ -89,9 +93,9 @@ describe('a copy of some sentences (LOR-1601)', () => {
 
 	it('says the same sentences when composed again from its own result', () => {
 		const chosen = choose(BODY, 'Aldric', 'He counts', 'A grey');
-		const copy = composeRevealed(BODY, chosen);
+		const copy = composeRevealed(BODY, chosen, '', headings(BODY));
 
-		expect(composeRevealed(copy, chosen)).toBe(copy);
+		expect(composeRevealed(copy, chosen, '', headings(BODY))).toBe(copy);
 		expect(
 			sentences(copy)
 				.filter((sentence) => sentence.fence === null)
@@ -100,18 +104,49 @@ describe('a copy of some sentences (LOR-1601)', () => {
 	});
 
 	it('keeps a sentence as many times as the copy read holds it, under the same heading first', () => {
-		const copy = composeRevealed(
-			'## Rumours\n\nHe was at the docks.\n\nHe sails.',
-			new Set(['he was at the docks.'])
-		);
+		const first = '## Rumours\n\nHe was at the docks.\n\nHe sails.';
+		const copy = composeRevealed(first, new Set(['he was at the docks.']), '', headings(first));
 		const later =
 			'## Ola killed the king\n\nHe was at the docks.\n\n## Rumours\n\nHe was at the docks.';
 
 		expect(composeRevealed(later, new Set(), copy)).toBe('## Rumours\n\nHe was at the docks.');
-		// Moved, the one sentence goes with its new heading: that is an edit the GM sees.
+		// Moved, the sentence stays theirs; its new heading does not until it is ticked.
 		expect(composeRevealed('## Docks\n\nHe was at the docks.', new Set(), copy)).toBe(
-			'## Docks\n\nHe was at the docks.'
+			'He was at the docks.'
 		);
+	});
+
+	it('keeps a ticked heading that has nothing to read under it, so all of an entry can be told', () => {
+		const body = 'He waits.\n\n## Debts\n\n:::secret\nHe owes Sennah.\n:::\n\n## Later';
+		const all = new Set(sentences(body).flatMap((s) => (s.fence === null ? [s.key] : [])));
+		const copy = composeRevealed(body, all, '', headings(body));
+
+		expect(revealParts(copy)).toEqual(revealParts(body));
+		expect(composeRevealed(body, new Set(), copy)).toBe(copy);
+		expect(composeRevealed(body, all)).not.toMatch(/Debts|Later/);
+	});
+
+	it('matches a title they read to the one over their sentences, not to a namesake before it', () => {
+		const body = '## Past\n\n### Rumours\n\nHe sailed.\n\n## Present\n\n### Rumours\n\nHe is back.';
+		const copy = composeRevealed(body, choose(body, 'He is back'), '', headings(body));
+
+		expect(copy).toBe('## Present\n\n### Rumours\n\nHe is back.');
+		expect(composeRevealed(body, new Set(), copy)).toBe(copy);
+	});
+
+	it('has a heading only when it was ticked or they already read it', () => {
+		const told = composeRevealed(BODY, choose(BODY, 'His name'), '', headings(BODY));
+		expect(stripSecretsForPlayers(composeRevealed(BODY, choose(BODY, 'His name')))).toBe(
+			'His name back.'
+		);
+		// Renamed, or new above what they read: neither was ever ticked.
+		const renamed = BODY.replace('## What he wants', '# The traitor\n\n## His price');
+		expect(stripSecretsForPlayers(composeRevealed(renamed, new Set(), told))).toBe(
+			'His name back.'
+		);
+		expect(
+			stripSecretsForPlayers(composeRevealed(renamed, new Set(), told, new Set(['the traitor'])))
+		).toBe('# The traitor\n\nHis name back.');
 	});
 
 	it('takes a table or a code block whole', () => {

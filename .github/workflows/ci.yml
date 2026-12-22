@@ -216,7 +216,9 @@ jobs:
             exit 0
           fi
           filter=""
-          [ "${{ needs.changes.outputs.app }}" = "true" ] && filter="$filter --filter web"
+          # The tokens' guard tests read apps/web's source (which files may use the Loremaster's
+          # amber), so a change to the app runs them too.
+          [ "${{ needs.changes.outputs.app }}" = "true" ] && filter="$filter --filter web --filter @canonry/tokens"
           # The shared token stylesheet is read by apps/web's own tests (the type scale, the
           # colour list), so a change to it runs those as well as its own.
           [ "${{ needs.changes.outputs.tokens }}" = "true" ] && filter="$filter --filter web --filter @canonry/tokens"
