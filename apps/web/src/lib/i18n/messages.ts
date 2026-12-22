@@ -2250,6 +2250,8 @@ export interface Messages {
 		began: string;
 		ended: string;
 		revealed: string;
+		/** Under a change, the entry its sentence is in. */
+		quotedFrom: (entryName: string) => string;
 		nothingChanged: string;
 		more: (count: number) => string;
 		earlier: (count: number) => string;

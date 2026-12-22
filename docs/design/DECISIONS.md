@@ -3093,3 +3093,11 @@ Decided by the agent that built LOR-1601 where the card and RD11 were silent. No
 | B274 | What does revealing more, or a tap at the table, do?     | **It adds.** Each sentence keeps the session it was first told in. A tap at the table and a queued session log give the whole entry, as does Reveal the whole entry. Once every sentence is told the entry is whole, and what is added later is an older version like any edit (B161).            |
 | B275 | What keeps the preview equal to the wiki?                | **It is the reveal itself, rolled back, read by the players' own loader and drawn by their component.** Revealing is refused when what they would read is no longer what was shown. Revealing the whole entry is one press with no such check, like a tap.                                        |
 | B276 | What does the players page say they know?                | **Each entry they have a page of, whole or in part, with the sentences, links and facts left to tell.** Sessions are not listed. A viewer reads the list and cannot open the choice.                                                                                                              |
+
+## Builder's call (LOR-1274), December 2026, not yet confirmed by Lorenzo
+
+Decided by the agent that built the RD14 list of changes. Not a decision of Lorenzo's until he says so; moving a row means editing it and saying so on LOR-1274.
+
+| ID   | Question                                       | Answer                                                                                                                                                                  |
+| ---- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| B390 | Which sentence does a change in Campagna show? | **The one its claim was read from, with the entry it is in.** A claim somebody wrote by hand has none and shows none, and so does a whole entry the players discovered. |

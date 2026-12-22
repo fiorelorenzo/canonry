@@ -2098,6 +2098,7 @@ export const en: Messages = {
 		began: 'From this session',
 		ended: 'Last holds in this session',
 		revealed: 'The players discovered',
+		quotedFrom: (entryName) => `from ${entryName}`,
 		nothingChanged: 'No change recorded for this session.',
 		more: (count) => `${count} more`,
 		earlier: (count) => `Show ${count} earlier session${count === 1 ? '' : 's'}`,

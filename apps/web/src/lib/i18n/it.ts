@@ -2149,6 +2149,7 @@ export const it: Messages = {
 		began: 'Da questa sessione',
 		ended: 'Vale per l’ultima volta in questa sessione',
 		revealed: 'I giocatori hanno scoperto',
+		quotedFrom: (entryName) => `da ${entryName}`,
 		nothingChanged: 'Nessun cambiamento registrato in questa sessione.',
 		more: (count) => `altre ${count}`,
 		earlier: (count) =>
