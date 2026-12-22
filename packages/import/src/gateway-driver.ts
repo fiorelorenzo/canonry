@@ -48,12 +48,8 @@ import type {
 import type { LoadedPlaybook, ImportModelPurpose } from './playbook.js';
 import type { SourceReader } from './sources.js';
 import type { ImageStore } from './images.js';
-import {
-	createDocumentRunContext,
-	createImportTools,
-	type DocumentRunContext,
-	type ImportEntityKind
-} from './tools.js';
+import { createDocumentRunContext, createImportTools, type DocumentRunContext } from './tools.js';
+import type { ImportEntityKind } from '@canonry/tools';
 import { loopLogger, type LoopLogger } from './logging.js';
 import {
 	profileStep,

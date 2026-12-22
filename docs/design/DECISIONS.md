@@ -3093,6 +3093,7 @@ Decided by the agent that built LOR-1601 where the card and RD11 were silent. No
 | B274 | What does revealing more, or a tap at the table, do?     | **It adds.** Each sentence keeps the session it was first told in. A tap at the table and a queued session log give the whole entry, as does Reveal the whole entry. Once every sentence is told the entry is whole, and what is added later is an older version like any edit (B161).            |
 | B275 | What keeps the preview equal to the wiki?                | **It is the reveal itself, rolled back, read by the players' own loader and drawn by their component.** Revealing is refused when what they would read is no longer what was shown. Revealing the whole entry is one press with no such check, like a tap.                                        |
 | B276 | What does the players page say they know?                | **Each entry they have a page of, whole or in part, with the sentences, links and facts left to tell.** Sessions are not listed. A viewer reads the list and cannot open the choice.                                                                                                              |
+
 ## Builder's call (LOR-1683), December 2026, not yet confirmed by Lorenzo
 
 | ID   | Question                              | Answer                                                                                                                                                                                                                                                           |
@@ -3105,4 +3106,13 @@ Decided by the agent that built LOR-1601 where the card and RD11 were silent. No
 | ---- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | B341 | What does a viewer see of a world? | **Only the players' pages.** Under `/w/` and at the export, a viewer opening a page is sent to `/p`, and anything that writes is refused. One gate decides it from the route, so a new page is covered without its own check, and the export list leaves out the worlds an account only reads. |
 
-| B277 | Does a title of the entry need a tick?                   | **Yes.** Players get a title only when it is ticked or they already read it. It starts ticked with the first sentence ticked under it and can be unticked; one over only sentences they know starts unticked, and "reveal again" never publishes it.                                              |
+| B277 | Does a title of the entry need a tick? | **Yes.** Players get a title only when it is ticked or they already read it. It starts ticked with the first sentence ticked under it and can be unticked; one over only sentences they know starts unticked, and "reveal again" never publishes it. |
+
+## Builder's call (LOR-1244), December 2026, not yet confirmed by Lorenzo
+
+Decided by the agent that built LOR-1244 where the card was silent. Not a decision of Lorenzo's until he says so; moving a row means editing it and saying so on LOR-1244.
+
+| ID   | Question                                                    | Answer                                                                                                                                                                  |
+| ---- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| B440 | What keeps the import tools away from connected assistants? | **Their scope, `import:job`, is not one a grant can carry**, they are listed apart from the tools an assistant is offered, and the MCP adapter refuses to register one. |
+| B441 | What of an import tool moves to the shared registry?        | **What the model is shown**: name, description, schemas and annotations. What a call does stays in the import package, so the driver seam of SPEC §11.2 is unchanged.   |

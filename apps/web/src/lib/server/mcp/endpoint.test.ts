@@ -18,6 +18,7 @@ import {
 	closeDb,
 	createDb,
 	createEntity,
+	MCP_SCOPES,
 	eq,
 	inArray,
 	replaceMcpGrants,
@@ -28,6 +29,7 @@ import {
 import {
 	entity,
 	mcpCall,
+	mcpGrant,
 	oauthClient,
 	proposal,
 	universe,
@@ -40,6 +42,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { mcpResource, type McpRateLimits } from './config.js';
 import { MCP_INTERNAL_MESSAGE } from '@canonry/tools/mcp';
 import { createMcpEndpoint } from './endpoint.js';
+import { IMPORT_TOOL_NAMES } from '@canonry/tools';
 
 const ORIGIN = 'https://canonry.test';
 const ISSUER = `${ORIGIN}/api/auth`;
@@ -307,6 +310,42 @@ describe('the /mcp endpoint (LOR-1315)', () => {
 	});
 
 	describe('which tools it offers', () => {
+		it('never offers or runs an import tool, whatever a grant row or a token says (LOR-1244)', async () => {
+			const who = await gm();
+			const all = [...MCP_SCOPES, 'import:job'];
+			// The writer of grants refuses the scope.
+			await expect(connect(who, { universes: [who.first.id], scopes: all })).rejects.toThrow(
+				'import:job'
+			);
+			// A grant row that holds it anyway, and a signed token that claims it.
+			const token = await connect(
+				who,
+				{ universes: [who.first.id], scopes: [...MCP_SCOPES] },
+				all.join(' ')
+			);
+			await db.update(mcpGrant).set({ scopes: all }).where(eq(mcpGrant.userId, who.userId));
+
+			const client = await clientFor(token);
+			const offered = (await client.listTools()).tools.map((tool) => tool.name);
+			expect(offered).toContain('get_entry');
+			expect(IMPORT_TOOL_NAMES.filter((name) => offered.includes(name))).toEqual([]);
+			for (const name of IMPORT_TOOL_NAMES) {
+				const outcome = await client
+					.callTool({ name, arguments: { path: '' } })
+					.then((result) => result.isError === true)
+					.catch(() => true);
+				expect(outcome, name).toBe(true);
+			}
+
+			// A token with nothing but that scope is no connection at all.
+			const only = await connect(
+				who,
+				{ universes: [who.first.id], scopes: ['canon:read'] },
+				'import:job'
+			);
+			expect((await post(only)).status).toBe(403);
+		});
+
 		it('lists only the tools the granted scopes allow, and says each takes a universe', async () => {
 			const who = await gm();
 			const reader = await clientFor(

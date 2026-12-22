@@ -485,6 +485,9 @@ importers:
       '@canonry/lang':
         specifier: workspace:*
         version: link:../lang
+      '@canonry/tools':
+        specifier: workspace:*
+        version: link:../tools
       ai:
         specifier: ^7.1.5
         version: 7.1.5(zod@4.6.7)
