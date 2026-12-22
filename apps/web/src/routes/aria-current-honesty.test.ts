@@ -190,9 +190,10 @@ describe('aria-current says only what is true (#724)', () => {
 			'lib/components/shell/ShellUserRow.svelte',
 			'lib/components/shell/Sidebar.svelte',
 			'lib/components/shell/UniverseSwitcher.svelte',
-			'lib/components/works/WorkTree.svelte'
+			'lib/components/works/WorkTree.svelte',
+			'routes/w/[universe]/campaign/+page.svelte'
 		]);
-		expect(ALL_USES.length).toBe(13);
+		expect(ALL_USES.length).toBe(14);
 	});
 
 	it('reads a value out of every shape the attribute is written in', () => {

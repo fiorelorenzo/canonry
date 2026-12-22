@@ -22,6 +22,7 @@ import {
 	creditTransaction,
 	entity,
 	entitySourceRef,
+	importJob as importJobTable,
 	modelCall,
 	operationPrice,
 	proposal as proposalTable,
@@ -576,6 +577,68 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 		expect(realCallCostCredits).toBeLessThan(documentPrice.credits);
 	});
 
+	it('counts the documents and proposals of the whole job when an earlier run finished some', async () => {
+		await priceFixture();
+		const { userId, universeId } = await userAndUniverse();
+		const playbook = await loadBuiltinPlaybook('generic');
+		const admission = await admitAndCreateImportJob(db, {
+			universeId,
+			createdBy: userId,
+			sourceType: 'obsidian',
+			playbook: playbook.id,
+			playbookVersion: playbook.version,
+			artefactPath: 's3://fixtures/resumed.zip',
+			artefactBytes: 100,
+			artefactSha256: 'r'.repeat(64),
+			documentCount: 2,
+			budgetCredits: 1000,
+			estimate: { documentCount: 2, estimatedMinutes: 1, estimatedCredits: 20 },
+			concurrencyLimit: 5
+		});
+		// What the first run left: document A done, with three proposals.
+		await db
+			.update(importJobTable)
+			.set({ checkpoint: { documents: { 'doc-a': { status: 'finished' } } }, proposalsEmitted: 3 })
+			.where(eq(importJobTable.id, admission.jobId));
+
+		await new ImportJobRunner().run({
+			db,
+			dbJobId: admission.jobId,
+			universeId,
+			sourceSystem: 'obsidian',
+			userId,
+			playbook,
+			documents: [
+				{ id: 'doc-a', sourcePath: 'notes/a.md' },
+				{ id: 'doc-b', sourcePath: 'notes/b.md' }
+			],
+			sources: new InMemorySourceReader({
+				files: { 'notes/a.md': 'Entity A.', 'notes/b.md': 'Entity B lives here.' }
+			}),
+			images: new InMemoryImageStore(),
+			similarity: () => 0,
+			thresholds: { matchAbove: 0.85, newBelow: 0.5 },
+			embedRelationLabel: stubEmbedRelationLabel,
+			timeoutMs: 30_000,
+			driver: new GatewayDriver({
+				gateway: IDENTITY_GATEWAY,
+				models: fixedModelSelector(
+					scriptedModel([entityStep('b1', 'eb', 'Entity B', 'doc-b'), finishStep('b2')])
+				)
+			}),
+			budget: { maxCredits: 1000 }
+		});
+
+		const job = await getImportJob(db, admission.jobId);
+		expect(job.proposalsEmitted).toBe(4);
+		expect(parseOutcomeNote(job.outcomeNote)).toEqual({
+			v: 1,
+			kind: 'finished',
+			documents: 2,
+			proposals: 4
+		});
+	});
+
 	it('runs on the GM’s own key and charges no credits for the document (LOR-1695)', async () => {
 		await priceFixture();
 		process.env.BYO_KEY_ENCRYPTION_KEY ??= randomBytes(32).toString('base64');
@@ -773,6 +836,13 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 
 		const jobAfterResume = await getImportJob(db, admission.jobId);
 		expect(jobAfterResume.status).toBe('finished');
+		// The note counts the job, not the run that happened to finish it.
+		expect(parseOutcomeNote(jobAfterResume.outcomeNote)).toMatchObject({
+			kind: 'finished',
+			documents: 2,
+			proposals: jobAfterResume.proposalsEmitted
+		});
+		expect(jobAfterResume.proposalsEmitted).toBe(firstRun.proposalsEmitted + 1);
 
 		const allProposals = await db
 			.select()

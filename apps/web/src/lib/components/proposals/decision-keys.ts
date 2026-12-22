@@ -1,0 +1,20 @@
+/**
+ * Guardrail 1 on a held key: one press decides at most one proposal. An auto-repeat would reach
+ * the next card before anybody has read it.
+ */
+const DECIDES = ['a', 'r', 's', 'u'];
+
+/** True, and the event cancelled, for the auto-repeat of a decision key, or of Enter or Space on
+ * a button or link, which would press whatever the focus is on again. Holding `j` or `k` still
+ * moves through the cards. */
+export function swallowHeldDecision(
+	event: Pick<KeyboardEvent, 'repeat' | 'key' | 'target' | 'preventDefault'>
+): boolean {
+	if (!event.repeat) return false;
+	const presses =
+		(event.key === 'Enter' || event.key === ' ') &&
+		Boolean((event.target as Partial<Element> | null)?.closest?.('button, a'));
+	if (!presses && !DECIDES.includes(event.key.toLowerCase())) return false;
+	event.preventDefault();
+	return true;
+}

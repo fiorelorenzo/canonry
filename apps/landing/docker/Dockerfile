@@ -31,8 +31,8 @@ COPY pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm fetch
 
 # ---- build: workspace install filtered to the landing and what it depends on (offline,
-# from the fetched store), then build. @canonry/tokens is a stylesheet package that Vite
-# inlines, so there is nothing to build ahead of the app.
+# from the fetched store), then build. @canonry/tokens is a stylesheet and one TypeScript
+# module that Vite inlines, so there is nothing to build ahead of the app.
 FROM base AS build
 COPY --from=fetch /root/.local/share/pnpm/store /root/.local/share/pnpm/store
 COPY . .

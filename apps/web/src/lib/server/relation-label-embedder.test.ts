@@ -18,7 +18,8 @@
  * gateway: `ImportJobRunner.run` is spied out, so nothing the resolved embedder is handed to
  * ever calls it.
  */
-import { closeDb, createDb, sql, type Db } from '@canonry/db';
+import { closeDb, createDb, eq, sql, type Db } from '@canonry/db';
+import { universe, user } from '@canonry/db/schema';
 import { clearModelCache } from '@canonry/ai';
 import type * as Indexing from '@canonry/indexing';
 import type { GatewayEmbedderDeps } from '@canonry/indexing';
@@ -63,6 +64,9 @@ const DATABASE_URL =
 	'postgres://canonry:canonry@127.0.0.1:55432/canonry';
 
 let db: Db;
+/** A world with generation on, which a run reads before it picks what to read with. */
+let universeId: string;
+const ownerId = `embed-${randomUUID().slice(0, 8)}`;
 
 beforeAll(async () => {
 	// `max: 1`, and the lock, because both assertions below that expect a real gateway embedder
@@ -78,9 +82,17 @@ beforeAll(async () => {
 	// for about 13.5s of its run, and a hook that waits past the timeout fails this whole file
 	// with `Hook timed out in 10000ms` instead of waiting its turn.
 	await db.execute(sql`select pg_advisory_lock(hashtext('model_config'), 0)`);
+	await db.insert(user).values({ id: ownerId, name: 'Embed', email: `${ownerId}@example.test` });
+	const [world] = await db
+		.insert(universe)
+		.values({ ownerUserId: ownerId, name: 'Embed', slug: ownerId, kind: 'homebrew' })
+		.returning();
+	universeId = world!.id;
 }, 120_000);
 
 afterAll(async () => {
+	await db.delete(universe).where(eq(universe.id, universeId));
+	await db.delete(user).where(eq(user.id, ownerId));
 	await db.execute(sql`select pg_advisory_unlock(hashtext('model_config'), 0)`);
 	await closeDb(db);
 });
@@ -148,7 +160,7 @@ async function paramsFromProductionPath(): Promise<RunImportJobParams> {
 	});
 	startImportRun(db, {
 		dbJobId: randomUUID(),
-		universeId: randomUUID(),
+		universeId,
 		sourceSystem: 'generic',
 		userId: 'irrelevant-no-job-runs',
 		playbook: await loadBuiltinPlaybook('generic'),

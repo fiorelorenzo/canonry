@@ -57,6 +57,7 @@ import { revelation, revealedClaim, revealedEntry, type RevealedLink } from '../
 import { relationType, relationTypeLabel } from '../schema/relation.js';
 import {
 	ClaimSentenceHiddenError,
+	EntryHiddenError,
 	ensureClaimVersion,
 	ensureEntryVersion,
 	ensureSessionVersion,
@@ -192,7 +193,7 @@ export async function queueClaimForSessionLog(db: Db, input: RevealClaimInput): 
 /** The GM's one-tap confirmation "before leaving the table" (#82's comment): every row
  * this session queued and never live-tapped becomes visible at once. Returns the rows it
  * confirmed, so a caller can show what just became visible. A claim whose sentence players
- * cannot be shown stays queued. */
+ * cannot be shown, and anything of an entry the GM keeps to themselves, stays queued. */
 export async function confirmSessionLog(
 	db: Db,
 	input: { sessionEntityId: string; confirmedBy?: string | null }
@@ -213,7 +214,9 @@ export async function confirmSessionLog(
 				if (row.entityId) await ensureEntryVersion(tx, row.entityId);
 				else await ensureClaimVersion(tx, row.claimId!);
 			} catch (error) {
-				if (error instanceof ClaimSentenceHiddenError) continue;
+				if (error instanceof ClaimSentenceHiddenError || error instanceof EntryHiddenError) {
+					continue;
+				}
 				throw error;
 			}
 			ready.push(row.id);
@@ -442,6 +445,7 @@ const otherEntity = alias(entity, 'players_other_entity');
 const claimSubject = alias(entity, 'players_claim_subject');
 const otherCopy = alias(revealedEntry, 'players_other_copy');
 const sessionCopy = alias(revealedEntry, 'players_session_copy');
+const sessionNight = alias(entity, 'players_session_night');
 const claimSourceEntity = alias(entity, 'players_claim_source');
 
 /** An entry's copy, unless a change to its text has not been checked for new fences. */
@@ -617,10 +621,15 @@ export async function publicEntityBySlug(
 	const [revealRow] = await db
 		.select({
 			confirmedAt: revelation.confirmedAt,
-			sessionName: sql<string | null>`coalesce(${sessionCopy.name}, ${revelation.sessionName})`
+			// A session the GM keeps is named nowhere, as the diary leaves it out (LOR-1679).
+			sessionName: sql<string | null>`case
+				when ${sessionNight.id} is null or ${publiclyVisible(sessionNight.visibility)}
+				then coalesce(${sessionCopy.name}, ${revelation.sessionName})
+			end`
 		})
 		.from(revelation)
 		.leftJoin(sessionCopy, eq(sessionCopy.entityId, revelation.sessionEntityId))
+		.leftJoin(sessionNight, eq(sessionNight.id, revelation.sessionEntityId))
 		.where(
 			and(
 				eq(revelation.entityId, row.id),
@@ -819,12 +828,27 @@ export interface DiaryRelationParty extends DiaryEntryRef {
  * whose object is an entry. */
 export type DiaryRevelation =
 	| { id: string; kind: 'entity'; confirmedAt: Date; label: string; entity: DiaryEntryRef }
-	| { id: string; kind: 'fact'; confirmedAt: Date; label: string; entity: DiaryEntryRef }
+	| {
+			id: string;
+			kind: 'fact';
+			confirmedAt: Date;
+			/** The value as revealed, and the predicate it is a value of. */
+			label: string;
+			predicateKey: string;
+			predicateLabel: string;
+			/** Read from a sentence by the machine (RD3). */
+			read: boolean;
+			entity: DiaryEntryRef;
+	  }
 	| {
 			id: string;
 			kind: 'relation';
 			confirmedAt: Date;
+			/** The predicate's key and its authored words, for `relationWord`. */
+			relationKey: string;
 			relationLabel: string;
+			predicateKey: string;
+			read: boolean;
 			from: DiaryRelationParty;
 			to: DiaryRelationParty;
 	  };
@@ -857,90 +881,16 @@ const diaryFactEntity = alias(entity, 'diary_fact_entity');
 const diaryRelFrom = alias(entity, 'diary_rel_from');
 const diaryRelTo = alias(entity, 'diary_rel_to');
 
-/** #530's diary: every `'session'`-type entity the party has actually met, newest first,
- * each carrying its own player-visible prose and what was learned inside it. "Met" is a
- * union of two things, both real states #530's acceptance render proves distinct: the
- * session itself carries a confirmed `'entity'` revelation (E5's live tap or the log
- * confirm, run against the session exactly like any other entry), or at least one
- * player-safe revelation names it as the session it happened in - E7's rule applied to a
- * session rather than suspended for one, per this round's own guardrail 6 note. Neither on
- * its own: a session with nothing confirmed anywhere near it does not appear at all, same
- * as an entity nobody has revealed. A `gm_only` session is excluded outright, the same
- * defense-in-depth every other read in this file applies. */
-export async function publicSessionDiary(
+/** What the players discovered in each of `sessionIds`, in the order they did: the copies
+ * they read, under every filter their wiki applies (LOR-1583). The players' session diary and
+ * the GM's Campaign page both read it, so the two cannot disagree about what was found out. */
+export async function sessionDiscoveries(
 	db: Db,
 	universeId: string,
-	opts?: { locale?: string }
-): Promise<PublicDiarySession[]> {
-	const locale = opts?.locale;
-
-	// The kind as revealed: a session is one the players were told of as a session.
-	const sessions = await db
-		.select({ id: entity.id, slug: entity.slug })
-		.from(revealedEntry)
-		.innerJoin(entity, eq(entity.id, revealedEntry.entityId))
-		.where(
-			and(
-				eq(revealedEntry.universeId, universeId),
-				eq(revealedEntry.rootKindKey, 'session'),
-				publiclyVisible(entity.visibility)
-			)
-		);
-	if (sessions.length === 0) return [];
-	const sessionIds = sessions.map((row) => row.id);
-	const copies = new Map(
-		(
-			await db
-				.select()
-				.from(revealedEntry)
-				.where(and(inArray(revealedEntry.entityId, sessionIds), not(revealedEntry.secretsPending)))
-		).map((row) => [row.entityId, row])
-	);
-
-	const selfRevealRows = await db
-		.select({
-			sessionId: revelation.entityId,
-			revealedAt: sql<Date>`min(${revelation.confirmedAt})`
-		})
-		.from(revelation)
-		.where(
-			and(
-				eq(revelation.universeId, universeId),
-				eq(revelation.kind, 'entity'),
-				isNotNull(revelation.confirmedAt),
-				inArray(revelation.entityId, sessionIds)
-			)
-		)
-		.groupBy(revelation.entityId);
-	// See `listPublicEntities`'s own comment: postgres.js only auto-decodes a plain column
-	// reference, not a raw `min(...)` aggregate, which comes back as wire text.
-	const selfRevealedAtBySession = new Map(
-		selfRevealRows.map((row) => [
-			row.sessionId as string,
-			new Date(row.revealedAt as unknown as string)
-		])
-	);
-
-	// What the session was called when the first thing was revealed in it, for one whose own
-	// entry never was.
-	const seenNames = new Map(
-		(
-			await db
-				.selectDistinctOn([revelation.sessionEntityId], {
-					sessionId: revelation.sessionEntityId,
-					name: revelation.sessionName
-				})
-				.from(revelation)
-				.where(
-					and(
-						inArray(revelation.sessionEntityId, sessionIds),
-						isNotNull(revelation.confirmedAt),
-						isNotNull(revelation.sessionName)
-					)
-				)
-				.orderBy(revelation.sessionEntityId, asc(revelation.confirmedAt))
-		).map((row) => [row.sessionId, row.name])
-	);
+	sessionIds: string[],
+	locale?: string
+): Promise<Map<string, DiaryRevelation[]>> {
+	if (sessionIds.length === 0) return new Map();
 
 	const entityChildRows = await db
 		.select({
@@ -1032,24 +982,12 @@ export async function publicSessionDiary(
 			)
 		);
 
-	const imageIds = [...copies.values()].flatMap((copy) => copy.imageIds);
-	const imageRows = imageIds.length
-		? await db
-				.select({ id: mediaAsset.id, kind: mediaAsset.kind, entityId: mediaAsset.entityId })
-				.from(mediaAsset)
-				.where(and(inArray(mediaAsset.id, imageIds), eq(mediaAsset.gmOnly, false)))
-				.orderBy(asc(mediaAsset.createdAt), asc(mediaAsset.id))
-		: [];
-
 	const revelationsBySession = new Map<string, DiaryRevelation[]>();
-	const earliestChildAtBySession = new Map<string, Date>();
 	const noteChild = (sessionId: string | null, at: Date | null, entry: DiaryRevelation) => {
 		if (!sessionId || !at) return;
 		const list = revelationsBySession.get(sessionId) ?? [];
 		list.push(entry);
 		revelationsBySession.set(sessionId, list);
-		const earliest = earliestChildAtBySession.get(sessionId);
-		if (!earliest || at < earliest) earliestChildAtBySession.set(sessionId, at);
 	};
 	for (const row of entityChildRows) {
 		if (!row.confirmedAt) continue;
@@ -1068,6 +1006,9 @@ export async function publicSessionDiary(
 			kind: 'fact',
 			confirmedAt: row.confirmedAt,
 			label: String(row.fact.value!.value),
+			predicateKey: row.fact.predicateKey,
+			predicateLabel: ((locale && row.fact.translations[locale]) || row.fact).label,
+			read: row.fact.sourceKind === 'reading',
 			entity: { slug: row.slug, name: row.name }
 		});
 	}
@@ -1079,7 +1020,10 @@ export async function publicSessionDiary(
 			id: row.id,
 			kind: 'relation',
 			confirmedAt: row.confirmedAt,
+			relationKey: edge.predicateKey,
 			relationLabel: worded.label,
+			predicateKey: edge.predicateKey,
+			read: edge.sourceKind === 'reading',
 			from: {
 				slug: row.fromSlug,
 				name: row.fromName ?? edge.subjectName,
@@ -1093,9 +1037,112 @@ export async function publicSessionDiary(
 		});
 	}
 
+	for (const list of revelationsBySession.values()) {
+		list.sort((a, b) => a.confirmedAt.getTime() - b.confirmedAt.getTime());
+	}
+	return revelationsBySession;
+}
+
+/** #530's diary: every `'session'`-type entity the party has actually met, newest first,
+ * each carrying its own player-visible prose and what was learned inside it. "Met" is a
+ * union of two things, both real states #530's acceptance render proves distinct: the
+ * session itself carries a confirmed `'entity'` revelation (E5's live tap or the log
+ * confirm, run against the session exactly like any other entry), or at least one
+ * player-safe revelation names it as the session it happened in - E7's rule applied to a
+ * session rather than suspended for one, per this round's own guardrail 6 note. Neither on
+ * its own: a session with nothing confirmed anywhere near it does not appear at all, same
+ * as an entity nobody has revealed. A `gm_only` session is excluded outright, the same
+ * defense-in-depth every other read in this file applies. */
+export async function publicSessionDiary(
+	db: Db,
+	universeId: string,
+	opts?: { locale?: string }
+): Promise<PublicDiarySession[]> {
+	const locale = opts?.locale;
+
+	// The kind as revealed: a session is one the players were told of as a session.
+	const sessions = await db
+		.select({ id: entity.id, slug: entity.slug })
+		.from(revealedEntry)
+		.innerJoin(entity, eq(entity.id, revealedEntry.entityId))
+		.where(
+			and(
+				eq(revealedEntry.universeId, universeId),
+				eq(revealedEntry.rootKindKey, 'session'),
+				publiclyVisible(entity.visibility)
+			)
+		);
+	if (sessions.length === 0) return [];
+	const sessionIds = sessions.map((row) => row.id);
+	const copies = new Map(
+		(
+			await db
+				.select()
+				.from(revealedEntry)
+				.where(and(inArray(revealedEntry.entityId, sessionIds), not(revealedEntry.secretsPending)))
+		).map((row) => [row.entityId, row])
+	);
+
+	const selfRevealRows = await db
+		.select({
+			sessionId: revelation.entityId,
+			revealedAt: sql<Date>`min(${revelation.confirmedAt})`
+		})
+		.from(revelation)
+		.where(
+			and(
+				eq(revelation.universeId, universeId),
+				eq(revelation.kind, 'entity'),
+				isNotNull(revelation.confirmedAt),
+				inArray(revelation.entityId, sessionIds)
+			)
+		)
+		.groupBy(revelation.entityId);
+	// See `listPublicEntities`'s own comment: postgres.js only auto-decodes a plain column
+	// reference, not a raw `min(...)` aggregate, which comes back as wire text.
+	const selfRevealedAtBySession = new Map(
+		selfRevealRows.map((row) => [
+			row.sessionId as string,
+			new Date(row.revealedAt as unknown as string)
+		])
+	);
+
+	// What the session was called when the first thing was revealed in it, for one whose own
+	// entry never was.
+	const seenNames = new Map(
+		(
+			await db
+				.selectDistinctOn([revelation.sessionEntityId], {
+					sessionId: revelation.sessionEntityId,
+					name: revelation.sessionName
+				})
+				.from(revelation)
+				.where(
+					and(
+						inArray(revelation.sessionEntityId, sessionIds),
+						isNotNull(revelation.confirmedAt),
+						isNotNull(revelation.sessionName)
+					)
+				)
+				.orderBy(revelation.sessionEntityId, asc(revelation.confirmedAt))
+		).map((row) => [row.sessionId, row.name])
+	);
+
+	const imageIds = [...copies.values()].flatMap((copy) => copy.imageIds);
+	const imageRows = imageIds.length
+		? await db
+				.select({ id: mediaAsset.id, kind: mediaAsset.kind, entityId: mediaAsset.entityId })
+				.from(mediaAsset)
+				.where(and(inArray(mediaAsset.id, imageIds), eq(mediaAsset.gmOnly, false)))
+				.orderBy(asc(mediaAsset.createdAt), asc(mediaAsset.id))
+		: [];
+
+	const discovered = await sessionDiscoveries(db, universeId, sessionIds, locale);
+
 	const result: PublicDiarySession[] = [];
 	for (const row of sessions) {
-		const revealedAt = selfRevealedAtBySession.get(row.id) ?? earliestChildAtBySession.get(row.id);
+		const revelations = discovered.get(row.id) ?? [];
+		const revealedAt = selfRevealedAtBySession.get(row.id) ?? revelations[0]?.confirmedAt;
 		if (!revealedAt) continue; // E7: unrevealed, does not appear at all.
 
 		const copy = copies.get(row.id);
@@ -1105,9 +1152,6 @@ export async function publicSessionDiary(
 			.filter((image) => image.entityId === row.id)
 			.map((image) => ({ id: image.id, kind: image.kind }));
 		const cover = images.find((image) => image.id === copy?.coverAssetId && image.kind === 'image');
-		const revelations = (revelationsBySession.get(row.id) ?? []).sort(
-			(a, b) => a.confirmedAt.getTime() - b.confirmedAt.getTime()
-		);
 
 		result.push({
 			id: row.id,
@@ -1176,7 +1220,8 @@ export type RevelationLogEntry =
 			confirmedAt: Date;
 			sessionId: string | null;
 			sessionName: string | null;
-			label: string;
+			/** The predicate's key and its authored words, for `relationWord`. */
+			relationKey: string;
 			relationLabel: string;
 			from: RevelationLogEntityRef;
 			to: RevelationLogEntityRef;
@@ -1266,6 +1311,7 @@ export async function revelationLogForUniverse(
 			fromSlug: revelationLogFromEntity.slug,
 			toName: revelationLogToEntity.name,
 			toSlug: revelationLogToEntity.slug,
+			relationKey: relationType.key,
 			relationLabel
 		})
 		.from(revelation)
@@ -1337,7 +1383,7 @@ export async function revelationLogForUniverse(
 							confirmedAt: row.confirmedAt,
 							sessionId: row.sessionId,
 							sessionName: row.sessionName,
-							label: `${row.fromName} ${row.relationLabel} ${row.toName}`,
+							relationKey: row.relationKey,
 							relationLabel: row.relationLabel,
 							from: { slug: row.fromSlug, name: row.fromName },
 							to: { slug: row.toSlug, name: row.toName }

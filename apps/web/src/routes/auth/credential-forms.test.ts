@@ -37,7 +37,10 @@ import { CREDENTIAL_QUERY_PARAMS } from '#lib/server/auth-forms.ts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { actions as signInActions, load as signInLoad } from './sign-in/+page.server.js';
 import { actions as signUpActions } from './sign-up/+page.server.js';
-import { load as resetPasswordLoad } from './reset-password/+page.server.js';
+import {
+	actions as resetPasswordActions,
+	load as resetPasswordLoad
+} from './reset-password/+page.server.js';
 
 const SRC = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -227,6 +230,72 @@ describe('the no-JavaScript POST really signs somebody up (issue #262)', () => {
 
 		const session = await auth().api.getSession({ headers: sentBack(written) });
 		expect(session?.user.email).toBe(email);
+	});
+
+	it('says what is wrong beside its field, as a key the page words in its own language', async () => {
+		const answer = async (action: (event: never) => unknown, event: ActionEvent) =>
+			((await action(event as never)) as { data: Record<string, unknown> }).data;
+		const post = (path: string, fields: Record<string, string>) => postEvent(path, fields).event;
+
+		const taken = await answer(
+			signUpActions.signUp,
+			post('/auth/sign-up?/signUp', { name: 'Lorenzo', email, password })
+		);
+		expect(taken.errors).toEqual({ email: 'emailTaken' });
+
+		const short = await answer(
+			signUpActions.signUp,
+			post('/auth/sign-up?/signUp', { name: 'L', email: 'new@canonry.invalid', password: 'abc' })
+		);
+		expect(short.errors).toEqual({ password: 'passwordTooShort' });
+
+		const wrong = await answer(
+			signInActions.signIn,
+			post('/auth/sign-in?/signIn', { email, password: 'not-the-password' })
+		);
+		expect(wrong.error).toBe('signInFailed');
+
+		const mismatch = await answer(
+			resetPasswordActions.resetPassword,
+			post('/auth/reset-password?/resetPassword', {
+				token: 'abc',
+				newPassword: 'long enough',
+				confirmPassword: 'long enouhg'
+			})
+		);
+		expect(mismatch.errors).toEqual({ confirmPassword: 'passwordMismatch' });
+
+		const stale = await answer(
+			resetPasswordActions.resetPassword,
+			post('/auth/reset-password?/resetPassword', {
+				token: 'not-a-token',
+				newPassword: 'long enough',
+				confirmPassword: 'long enough'
+			})
+		);
+		expect(stale).toEqual({ expired: true });
+	});
+
+	it('leaves a reset for an address that says it is done, with the used token gone', async () => {
+		const context = await auth().$context;
+		const account = await context.internalAdapter.findUserByEmail(email);
+		const token = `t${randomUUID()}`;
+		await context.internalAdapter.createVerificationValue({
+			identifier: `reset-password:${token}`,
+			value: account!.user.id,
+			expiresAt: new Date(Date.now() + 60_000)
+		});
+		const { event } = postEvent('/auth/reset-password?/resetPassword', {
+			token,
+			newPassword: password,
+			confirmPassword: password
+		});
+
+		const outcome: unknown = await Promise.resolve(
+			resetPasswordActions.resetPassword(event as never)
+		).catch((err: unknown) => err);
+
+		expect(isRedirect(outcome) && outcome.location).toBe('/auth/reset-password?done=1');
 	});
 
 	it('a rejected sign-in sets no cookie and never sends the password back', async () => {
