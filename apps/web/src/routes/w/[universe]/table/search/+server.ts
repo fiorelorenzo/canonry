@@ -1,9 +1,9 @@
 /**
- * Issue #75: instant lane first, fast lane only when the exact match misses. `?q=` is the
- * query; `?type=` narrows it (the context-declaration control uses this to search places
- * only). The response always says which lane answered, so a "who is this" card can render
- * differently for an instant hit versus a fast-lane one and never claim a vector match is
- * an exact name.
+ * Issue #75: the instant lane and the fast lane, one request each, so an exact match never
+ * waits for the embedding call (LOR-1600). `?q=` is the query, `?type=` narrows it (the
+ * context-declaration control uses this to search places only), `?lane=fast` is the search
+ * by meaning the client asks for when the instant lane found nothing. The response says which
+ * lane answered, so a vector match is never claimed to be an exact name.
  */
 import { instantSearch, fastLaneSearch } from '../_server/search.js';
 import { tableGatewayCredentials, tableVectorClient } from '../_server/deps.js';
@@ -23,17 +23,15 @@ export const GET: RequestHandler = async (event) => {
 	const access = await requireTableAccess(event);
 	const q = event.url.searchParams.get('q') ?? '';
 	const type = parsedType(event.url.searchParams.get('type'));
-
 	const conn = db();
 	const start = performance.now();
-	const instant = await instantSearch(conn, access.universe.id, q, { type });
-	const instantElapsedMs = Math.round((performance.now() - start) * 100) / 100;
+	const elapsed = () => Math.round((performance.now() - start) * 100) / 100;
 
-	if (instant.length > 0 || q.trim().length === 0) {
-		return Response.json({ lane: 'instant', hits: instant, elapsedMs: instantElapsedMs });
+	if (event.url.searchParams.get('lane') !== 'fast' || q.trim().length === 0) {
+		const hits = await instantSearch(conn, access.universe.id, q, { type });
+		return Response.json({ lane: 'instant', hits, elapsedMs: elapsed() });
 	}
 
-	const fastStart = performance.now();
 	const fast = await fastLaneSearch(
 		{
 			db: conn,
@@ -45,7 +43,5 @@ export const GET: RequestHandler = async (event) => {
 		access.universe.id,
 		q
 	);
-	const fastElapsedMs = Math.round((performance.now() - fastStart) * 100) / 100;
-
-	return Response.json({ ...fast, instantElapsedMs, fastElapsedMs });
+	return Response.json({ ...fast, elapsedMs: elapsed() });
 };
