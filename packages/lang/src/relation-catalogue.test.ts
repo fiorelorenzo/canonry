@@ -481,7 +481,16 @@ describe('a phrase that says the opposite of a relation (LOR-69)', () => {
 		'fights against',
 		'is at war with',
 		'hunted by',
-		'betrayed by'
+		'betrayed by',
+		'is a sworn enemy of',
+		'è un acerrimo nemico di',
+		'an old rival of',
+		'has been attacked by',
+		'è stato attaccato da',
+		'viene attaccato da',
+		'sta combattendo contro',
+		'wars with',
+		'wages war on'
 	])('refuses friendship and protection to "%s"', (label) => {
 		expect(opposesRelationType(label, shipped('ally_of'))).toBe(true);
 		expect(opposesRelationType(label, shipped('protects'))).toBe(true);
@@ -502,7 +511,15 @@ describe('a phrase that says the opposite of a relation (LOR-69)', () => {
 		'protects against',
 		'friend of',
 		'guards',
-		'lotta per'
+		'lotta per',
+		'hunts with',
+		'hunts alongside',
+		'cacciato con',
+		'kills for',
+		'ha ucciso per',
+		'against enemies',
+		'no enemy of',
+		'protects from enemies'
 	])('leaves "%s" to be matched as before', (label) => {
 		expect(opposesRelationType(label, shipped('ally_of'))).toBe(false);
 		expect(opposesRelationType(label, shipped('protects'))).toBe(false);
