@@ -302,6 +302,37 @@ describe('publishWorld (#251)', () => {
 		expect(rows).toHaveLength(1);
 	});
 
+	it('leaves out a relation read from a kept entry, and publishes the rest', async () => {
+		const w = await world();
+		const body = 'The Ashen Ledger employs Aldric Vane.';
+		const [rev] = await db
+			.insert(revision)
+			.values({
+				universeId: w.universeId,
+				entityId: w.id('the-drowned-concord'),
+				authorKind: 'human',
+				name: 'The Drowned Concord',
+				body
+			})
+			.returning({ id: revision.id });
+		await db
+			.update(entity)
+			.set({ body })
+			.where(eq(entity.id, w.id('the-drowned-concord')));
+		await db
+			.update(claim)
+			.set({ sourceRevisionId: rev!.id, spanStart: 0, spanEnd: body.length })
+			.where(
+				and(eq(claim.universeId, w.universeId), eq(claim.subjectEntityId, w.id('the-ashen-ledger')))
+			);
+
+		const result = await publishWorld(db, planFor(w.universeSlug));
+
+		expect(result.relations).toBe(0);
+		const aldric = await publicEntityBySlug(db, w.universeId, 'aldric-vane');
+		expect(aldric?.status === 'full' && aldric.relations).toEqual([]);
+	});
+
 	it('never publishes a gm_only entry, and refuses a plan that names one', async () => {
 		const w = await world();
 		await publishWorld(db, planFor(w.universeSlug));
