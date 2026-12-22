@@ -63,6 +63,11 @@
 	 * at the width the writing does, there is one thing on screen at a time, and the
 	 * phone gets the same feature as the desktop instead of a degraded one.
 	 *
+	 * LOR-1594 (RD9) adds `inPlace`, the entry page's own writing state: no box around the
+	 * text, the reading column's measure and type, a toolbar one row high (where the page
+	 * draws the entry's links while reading), and a box that grows with the text, so the page
+	 * keeps the only scrollbar and nothing moves when writing starts.
+	 *
 	 * The write layers are hidden rather than unmounted when the preview shows. Removing
 	 * the textarea from the DOM would throw away the browser's own undo stack and the
 	 * caret with it, so a round trip through the preview would quietly cost the writer
@@ -104,7 +109,7 @@
 		locale,
 		imageInsert,
 		preview,
-		fill = false
+		inPlace = false
 	}: {
 		value: string;
 		targets: MentionTarget[];
@@ -116,28 +121,10 @@
 		/** Round twelve, Q4: present means this editor has a reading surface to agree
 		 * with, and gains the write/preview switch. Absent means write only. */
 		preview?: EditorPreviewContext;
-		/** S7, round fourteen (#412): only the entry route passes this. It turns the
-		 * whole component into a flex column that stretches to its parent's height, so
-		 * the box (write or preview) grows into whatever the toolbar and the rows below
-		 * it leave rather than sitting at `min-h-96`'s floor with paper below. The
-		 * works/node editor has no full-height column to grow into and stays at the
-		 * floor, exactly as before. */
-		fill?: boolean;
+		/** RD9: writing where reading happens, see this component's own comment. */
+		inPlace?: boolean;
 	} = $props();
 	let t = $derived(messages(locale));
-	// Only the two container divs below need this - the writing box (write mode) and
-	// the preview box (preview mode) - so they keep growing to the same available
-	// space and stay the same height as each other (R9, #384) at any viewport.
-	// `min-h-96` (not `min-h-0`) on the wrapper itself: both wrappers already carry
-	// `overflow-hidden`/`overflow-y-auto`, which the flex spec already treats as an
-	// automatic minimum size of 0, so nothing here needs to force that down further.
-	// What it does need is the same 384px floor `editorBoxClasses` puts on the
-	// textarea, so a short viewport can't hand this wrapper less space than its own
-	// child's floor and clip the overflow - the whole page grows past the viewport
-	// and `main`'s own scroll (`AppShell.svelte`) takes it from there, same as any
-	// other page that runs long.
-	let fillClasses = $derived(fill ? 'flex-1 min-h-96' : '');
-
 	// A plain string because that is what `Segmented` binds: it is a group of native
 	// radios, whose value is a string, and narrowing it to a union here would buy nothing
 	// the one comparison below does not already give.
@@ -193,17 +180,19 @@
 		if (trigger) highlightedIndex = 0;
 	});
 
-	// R9, round thirteen (#384): raised from `min-h-64` so a short entry, in write or in
-	// preview, does not move the box under the switch that just changed it - the floor
-	// both modes share. The preview wrapper below caps its own images to match.
-	// `h-full` is S7, round fourteen (#412): when `fill` gives the box div a definite
-	// height (see `fillClasses` above), this lets the textarea and its backdrop reach
-	// it. `min-h-96` still wins as a floor when that height is under 384px, per CSS's
-	// own `max(height, min-height)` rule - and when there is no `fill` ancestor with a
-	// definite height at all (the works/node editor), a percentage height resolves to
-	// `auto`, so nothing here changes for that caller.
-	const editorBoxClasses =
-		'h-full min-h-96 w-full resize-y whitespace-pre-wrap break-words px-4 py-3 font-serif text-prose';
+	// R9, round thirteen (#384): a floor both modes share, so a short entry does not move the
+	// box under the switch that just changed it. In place, the decorated backdrop is in the flow
+	// and gives the box its height, and the textarea covers it.
+	const editorBoxClasses = $derived(
+		inPlace
+			? 'min-h-96 w-full max-w-measure whitespace-pre-wrap break-words font-serif text-prose'
+			: 'h-full min-h-96 w-full resize-y whitespace-pre-wrap break-words px-4 py-3 font-serif text-prose'
+	);
+
+	/** Puts the caret in the text without moving the page. */
+	export function focus(): void {
+		textareaEl?.focus({ preventScroll: true });
+	}
 
 	function applyEdit(edit: TextEdit): void {
 		value = edit.source;
@@ -290,32 +279,24 @@
 	}
 </script>
 
-<!-- T6, round fifteen (#433): this wrapper used to carry `min-h-0` alongside
-     `flex-1`, the usual pairing for a flex item that must be allowed to shrink
-     below its content - but that let a short viewport squeeze it under the
-     toolbar's height plus `editorBoxClasses`' own 384px floor (see `fillClasses`
-     below), and the two children don't clip that overflow (only the box below
-     the toolbar does), so the excess spilled straight onto the Save row after
-     this component instead of the whole page growing past the viewport the way
-     the comment below already says it should. Leaving this wrapper at its
-     default `min-height: auto` restores that: it now refuses to shrink below its
-     own two children's combined floor, so on the same short viewport the box
-     below and `main`'s own scroll (`AppShell.svelte`) take the excess instead of
-     the next row down. -->
-<div class={fill ? 'flex flex-1 flex-col' : undefined}>
+<div>
 	<!-- One bar over the box, holding the formatting toolbar at one end and, where there
-	     is a reading surface to agree with, the write/preview switch at the other. The
-	     chrome lives here rather than in `FormattingToolbar` so both halves sit inside the
-	     same border; it wraps at 390px, where the switch drops under the icons. -->
+	     is a reading surface to agree with, the write/preview switch at the other. In place it
+	     is one row, the icons scrolling sideways on a narrow screen rather than wrapping, so it
+	     stands exactly where the reading view's row of links does. -->
 	<div
-		class="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-t-lg border border-b-0 border-line-2 bg-panel-2 p-1.5"
+		class={inPlace
+			? 'mb-6 flex h-10 items-center justify-between gap-2'
+			: 'flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-t-lg border border-b-0 border-line-2 bg-panel-2 p-1.5'}
 	>
-		<FormattingToolbar
-			onCommand={runCommand}
-			{locale}
-			imageInsertEnabled={!!imageInsert}
-			disabled={showPreview}
-		/>
+		<div class={inPlace ? 'relative min-w-0 overflow-x-auto' : undefined}>
+			<FormattingToolbar
+				onCommand={runCommand}
+				{locale}
+				imageInsertEnabled={!!imageInsert}
+				disabled={showPreview}
+			/>
+		</div>
 		{#if preview && showPreview}
 			<!-- U8, round sixteen (#452): the GM/player view control now draws only while
 			     the preview itself is showing - there is nothing to preview while writing,
@@ -345,16 +326,24 @@
 	</div>
 
 	<div
-		class="{fillClasses} relative overflow-hidden rounded-b-lg border border-line-2 bg-panel"
-		class:hidden={showPreview}
+		class={[
+			'relative',
+			!inPlace && 'overflow-hidden rounded-b-lg border border-line-2 bg-panel',
+			showPreview && 'hidden'
+		]}
 	>
 		<div
 			bind:this={backdropEl}
-			class="{editorBoxClasses} pointer-events-none absolute inset-0 overflow-auto text-ink-2 select-none"
+			class={[
+				editorBoxClasses,
+				'pointer-events-none text-ink-2 select-none',
+				!inPlace && 'absolute inset-0 overflow-auto'
+			]}
 			aria-hidden="true"
 		>
+			<!-- The zero-width space keeps the line a trailing newline opens. -->
 			<!-- eslint-disable-next-line svelte/no-at-html-tags -- decorate.ts escapes raw text -->
-			{@html decorated}
+			{@html decorated}&#8203;
 		</div>
 		<!-- #147: this textarea stays native. Its text is transparent on purpose - the
 			decorated backdrop behind it is the visible surface, and the two are aligned
@@ -363,7 +352,11 @@
 		<textarea
 			bind:this={textareaEl}
 			bind:value
-			class="{editorBoxClasses} relative resize-y bg-transparent text-transparent caret-ink outline-none"
+			class={[
+				editorBoxClasses,
+				'bg-transparent text-transparent caret-ink outline-none',
+				inPlace ? 'absolute inset-0 h-full resize-none overflow-hidden' : 'relative'
+			]}
 			spellcheck="false"
 			aria-label={t.entry.editor.bodyAriaLabel}
 			oninput={trackCaret}
@@ -374,13 +367,15 @@
 	</div>
 
 	{#if !showPreview && menuOpen && trigger}
-		<MentionMenu
-			query={trigger.query}
-			{matches}
-			highlightedIndex={effectiveHighlight}
-			onSelect={selectMention}
-			{locale}
-		/>
+		<div class={inPlace ? 'sticky bottom-2 z-10 max-w-measure' : undefined}>
+			<MentionMenu
+				query={trigger.query}
+				{matches}
+				highlightedIndex={effectiveHighlight}
+				onSelect={selectMention}
+				{locale}
+			/>
+		</div>
 	{/if}
 
 	{#if preview && showPreview}
@@ -390,31 +385,16 @@
 		     chosen width, cannot grow the box past a sane cap here - the real entry page
 		     carries neither rule, only this preview does. `relative` is
 		     `ImageWidthControl`'s positioning context, the same contract
-		     `MentionPreview.svelte` already relies on inside `EntryProseWithSecrets`.
-		     `fillClasses` is S7 (#412): the write box and this box grow to the same
-		     height, and `overflow-y-auto` gives this one its own internal scroll for
-		     content past that height, the same job the write box's native textarea
-		     scrolling already does. -->
+		     `MentionPreview.svelte` already relies on inside `EntryProseWithSecrets`. -->
 		<div
 			bind:this={previewEl}
-			class="{fillClasses} relative min-h-96 rounded-b-lg border border-line-2 bg-panel px-4 py-3 [&_img]:max-h-64 [&_img]:object-contain{fill
-				? ' overflow-y-auto'
-				: ''}"
+			class={[
+				'relative min-h-96 [&_img]:max-h-64 [&_img]:object-contain',
+				!inPlace && 'rounded-b-lg border border-line-2 bg-panel px-4 py-3'
+			]}
 			role="region"
 			aria-label={t.entry.editor.view.previewAriaLabel}
 		>
-			<!-- U4/U8, round sixteen (#452): this component draws the GM/player control
-			     above (the toolbar row), so this component prints the one-line sentence
-			     for it too - `EntryProseWithSecrets.svelte`'s `showViewControl` doc
-			     comment has the rule. It goes here, at the top of this box, rather than
-			     inside `EntryProseWithSecrets` (`showViewControl={false}` below keeps
-			     that component from ever drawing its own copy) - guardrail 5 needs the
-			     sentence once in this surface, not zero and not twice again. -->
-			<p class="mb-3 text-meta text-muted">
-				{proseView === 'player'
-					? t.entry.prose.playerPreviewActive
-					: t.entry.prose.gmViewDescription}
-			</p>
 			{#if value.trim()}
 				<EntryProseWithSecrets
 					writing
@@ -430,6 +410,14 @@
 			{:else}
 				<p class="text-body text-muted">{t.entry.editor.view.previewEmpty}</p>
 			{/if}
+			<!-- U4/U8, round sixteen (#452): this component draws the GM/player control above, so
+			     it prints the one sentence that says which view this is (guardrail 5). Under the
+			     text, so the preview starts where the writing does. -->
+			<p class="mt-3 text-meta text-muted">
+				{proseView === 'player'
+					? t.entry.prose.playerPreviewActive
+					: t.entry.prose.gmViewDescription}
+			</p>
 		</div>
 	{/if}
 

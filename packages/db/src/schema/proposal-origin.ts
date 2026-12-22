@@ -32,11 +32,19 @@ export const VERBATIM_CAPTURE_MODEL_ID = 'none (verbatim capture)';
  * new place, where no model ran either. */
 export const SCAFFOLD_MODEL_ID = 'none (deterministic scaffold)';
 
+/** `proposal.model_id` of an import a parser read, with the world's generation off: the text is
+ * the GM's own notes as written, so what is accepted from it is stored as the GM's (B199). */
+export const PARSED_IMPORT_MODEL_ID = 'none (import parser)';
+
 /** The origin a screen shows. A proposal no model wrote is the GM's whatever its row says:
  * rows written before their writer said `gm` carry the `loremaster` default, and they are
  * recognised by the model id (guardrail 2, RD3). */
 export function authoredOrigin(origin: string, modelId: string | null): string {
-	return modelId === VERBATIM_CAPTURE_MODEL_ID || modelId === SCAFFOLD_MODEL_ID ? 'gm' : origin;
+	return modelId === VERBATIM_CAPTURE_MODEL_ID ||
+		modelId === SCAFFOLD_MODEL_ID ||
+		modelId === PARSED_IMPORT_MODEL_ID
+		? 'gm'
+		: origin;
 }
 
 const MCP_PREFIX = 'mcp:';

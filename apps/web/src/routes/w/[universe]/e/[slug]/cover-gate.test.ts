@@ -144,34 +144,34 @@ describe('the entry loader resolves the gate from a role', () => {
 			params: { universe: universeSlug, slug },
 			locals: { user: { id: userId }, locale: 'en' }
 		} as Parameters<typeof loadEntry>[0])) as {
-			media: { canWrite: boolean };
+			canWrite: boolean;
 			entity: { coverAssetId: string | null };
 		};
 	}
 
 	it('sends an owner of an uncovered entry a placeholder', async () => {
 		const data = await loadAs(ownerId, bareSlug);
-		expect(data.media.canWrite).toBe(true);
-		expect(
-			coverSlot({ coverAssetId: data.entity.coverAssetId, canWrite: data.media.canWrite })
-		).toBe('placeholder');
+		expect(data.canWrite).toBe(true);
+		expect(coverSlot({ coverAssetId: data.entity.coverAssetId, canWrite: data.canWrite })).toBe(
+			'placeholder'
+		);
 	});
 
 	it('sends a viewer of the same entry nothing at all', async () => {
 		const data = await loadAs(viewerId, bareSlug);
-		expect(data.media.canWrite).toBe(false);
-		expect(
-			coverSlot({ coverAssetId: data.entity.coverAssetId, canWrite: data.media.canWrite })
-		).toBe('none');
+		expect(data.canWrite).toBe(false);
+		expect(coverSlot({ coverAssetId: data.entity.coverAssetId, canWrite: data.canWrite })).toBe(
+			'none'
+		);
 	});
 
 	it('sends both of them the band once a cover exists', async () => {
 		for (const userId of [ownerId, viewerId]) {
 			const data = await loadAs(userId, coveredSlug);
 			expect(data.entity.coverAssetId).not.toBeNull();
-			expect(
-				coverSlot({ coverAssetId: data.entity.coverAssetId, canWrite: data.media.canWrite })
-			).toBe('band');
+			expect(coverSlot({ coverAssetId: data.entity.coverAssetId, canWrite: data.canWrite })).toBe(
+				'band'
+			);
 		}
 	});
 });

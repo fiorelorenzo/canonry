@@ -13,6 +13,7 @@
 	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import { ProposalFrame } from '#lib/components/ui/proposal-frame/index.ts';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
+	import { EvidenceQuote } from '#lib/components/ui/evidence-quote/index.ts';
 	import { intervalSummary } from '#lib/components/entry/interval-summary.ts';
 	import EvidencePopover from './EvidencePopover.svelte';
 	import PredicateTraits from '#lib/components/relations/PredicateTraits.svelte';
@@ -123,7 +124,8 @@
 		onRejectReason,
 		onUndo,
 		onWidenAndAccept,
-		keys
+		keys,
+		sentence
 
 		/** True right after this card's own reject fired - C7's chip picker appears here,
 		 * not blocking the queue (see ProposalQueue's handler). */
@@ -157,6 +159,9 @@
 		/** The keys that accept and reject this card, shown on its buttons. Only the card a
 		 * keyboard queue is pointed at has them. */
 		keys?: { accept: string; reject: string };
+		/** LOR-1594 (guardrail 3): the sentence behind the change, shown in the open beside the
+		 * decision, where the caller has one (the entry's own pane). */
+		sentence?: { quote: string; cite: string };
 	} = $props();
 
 	let t = $derived(messages(locale).proposals);
@@ -636,6 +641,11 @@
 		</Notice>
 	{/if}
 
+	{#if sentence}
+		<div class="mb-3">
+			<EvidenceQuote quote={sentence.quote}>{sentence.cite}</EvidenceQuote>
+		</div>
+	{/if}
 	{#if candidate.outcome === 'pending' && (candidate.waitingOnEntries.length > 0 || candidate.currentText !== null) && onReject}
 		<Button variant="secondary" class="h-11 sm:h-10" hint={keys?.reject} onclick={onReject}>
 			{t.diffCard.reject}

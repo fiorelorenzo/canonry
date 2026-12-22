@@ -57,6 +57,7 @@ import { revelation, revealedClaim, revealedEntry, type RevealedLink } from '../
 import { relationType, relationTypeLabel } from '../schema/relation.js';
 import {
 	ClaimSentenceHiddenError,
+	EntryHiddenError,
 	ensureClaimVersion,
 	ensureEntryVersion,
 	ensureSessionVersion,
@@ -192,7 +193,7 @@ export async function queueClaimForSessionLog(db: Db, input: RevealClaimInput): 
 /** The GM's one-tap confirmation "before leaving the table" (#82's comment): every row
  * this session queued and never live-tapped becomes visible at once. Returns the rows it
  * confirmed, so a caller can show what just became visible. A claim whose sentence players
- * cannot be shown stays queued. */
+ * cannot be shown, and anything of an entry the GM keeps to themselves, stays queued. */
 export async function confirmSessionLog(
 	db: Db,
 	input: { sessionEntityId: string; confirmedBy?: string | null }
@@ -213,7 +214,9 @@ export async function confirmSessionLog(
 				if (row.entityId) await ensureEntryVersion(tx, row.entityId);
 				else await ensureClaimVersion(tx, row.claimId!);
 			} catch (error) {
-				if (error instanceof ClaimSentenceHiddenError) continue;
+				if (error instanceof ClaimSentenceHiddenError || error instanceof EntryHiddenError) {
+					continue;
+				}
 				throw error;
 			}
 			ready.push(row.id);
@@ -442,6 +445,7 @@ const otherEntity = alias(entity, 'players_other_entity');
 const claimSubject = alias(entity, 'players_claim_subject');
 const otherCopy = alias(revealedEntry, 'players_other_copy');
 const sessionCopy = alias(revealedEntry, 'players_session_copy');
+const sessionNight = alias(entity, 'players_session_night');
 const claimSourceEntity = alias(entity, 'players_claim_source');
 
 /** An entry's copy, unless a change to its text has not been checked for new fences. */
@@ -617,10 +621,15 @@ export async function publicEntityBySlug(
 	const [revealRow] = await db
 		.select({
 			confirmedAt: revelation.confirmedAt,
-			sessionName: sql<string | null>`coalesce(${sessionCopy.name}, ${revelation.sessionName})`
+			// A session the GM keeps is named nowhere, as the diary leaves it out (LOR-1679).
+			sessionName: sql<string | null>`case
+				when ${sessionNight.id} is null or ${publiclyVisible(sessionNight.visibility)}
+				then coalesce(${sessionCopy.name}, ${revelation.sessionName})
+			end`
 		})
 		.from(revelation)
 		.leftJoin(sessionCopy, eq(sessionCopy.entityId, revelation.sessionEntityId))
+		.leftJoin(sessionNight, eq(sessionNight.id, revelation.sessionEntityId))
 		.where(
 			and(
 				eq(revelation.entityId, row.id),
@@ -835,6 +844,8 @@ export type DiaryRevelation =
 			id: string;
 			kind: 'relation';
 			confirmedAt: Date;
+			/** The predicate's key and its authored words, for `relationWord`. */
+			relationKey: string;
 			relationLabel: string;
 			predicateKey: string;
 			read: boolean;
@@ -1009,6 +1020,7 @@ export async function sessionDiscoveries(
 			id: row.id,
 			kind: 'relation',
 			confirmedAt: row.confirmedAt,
+			relationKey: edge.predicateKey,
 			relationLabel: worded.label,
 			predicateKey: edge.predicateKey,
 			read: edge.sourceKind === 'reading',
@@ -1208,7 +1220,8 @@ export type RevelationLogEntry =
 			confirmedAt: Date;
 			sessionId: string | null;
 			sessionName: string | null;
-			label: string;
+			/** The predicate's key and its authored words, for `relationWord`. */
+			relationKey: string;
 			relationLabel: string;
 			from: RevelationLogEntityRef;
 			to: RevelationLogEntityRef;
@@ -1298,6 +1311,7 @@ export async function revelationLogForUniverse(
 			fromSlug: revelationLogFromEntity.slug,
 			toName: revelationLogToEntity.name,
 			toSlug: revelationLogToEntity.slug,
+			relationKey: relationType.key,
 			relationLabel
 		})
 		.from(revelation)
@@ -1369,7 +1383,7 @@ export async function revelationLogForUniverse(
 							confirmedAt: row.confirmedAt,
 							sessionId: row.sessionId,
 							sessionName: row.sessionName,
-							label: `${row.fromName} ${row.relationLabel} ${row.toName}`,
+							relationKey: row.relationKey,
 							relationLabel: row.relationLabel,
 							from: { slug: row.fromSlug, name: row.fromName },
 							to: { slug: row.toSlug, name: row.toName }

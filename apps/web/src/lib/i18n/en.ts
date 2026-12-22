@@ -400,44 +400,55 @@ export const en: Messages = {
 	},
 
 	auth: {
+		fields: {
+			emailRequired: 'Enter your email address.',
+			emailInvalid: 'Enter a complete email address.',
+			passwordRequired: 'Enter your password.',
+			nameRequired: 'Enter your name.',
+			passwordRule: (min) => `At least ${min} characters.`,
+			passwordMissing: (count) => (count === 1 ? '1 to go.' : `${count} to go.`),
+			passwordMet: (min) => `At least ${min} characters: done`,
+			passwordTooShort: (min) => `The password needs at least ${min} characters.`,
+			passwordTooLong: (max) => `The password can be at most ${max} characters.`
+		},
 		signIn: {
 			title: 'Sign in',
-			subtitle: "Your universes, your account, nobody else's.",
+			subtitle: "Your worlds, your account, nobody else's.",
 			emailLabel: 'Email',
 			passwordLabel: 'Password',
-			credentialsRequired: 'Enter your email and password.',
 			signInFailed: 'Could not sign in. Check the email and the password.',
 			submit: 'Sign in',
 			submitting: 'Signing in…',
 			noAccount: 'No account yet?',
-			signUpLink: 'Sign up',
+			signUpLink: 'Create your account',
 			orDivider: 'or',
 			continueWith: (provider) => `Continue with ${provider}`,
+			providerFailed: (provider) => `Could not continue with ${provider}. Try again.`,
 			forgotPasswordLink: 'Forgotten password?'
 		},
 		signUp: {
-			title: 'Sign up',
-			subtitle: 'One account, your own universes.',
+			title: 'Create your account',
+			subtitle: 'One account, your own worlds.',
 			nameLabel: 'Name',
 			emailLabel: 'Email',
 			passwordLabel: 'Password',
-			fieldsRequired: 'Enter a name, an email and a password.',
-			signUpFailed: 'Could not create an account.',
-			submit: 'Sign up',
+			emailTaken: 'There is already an account with this email.',
+			signUpFailed: 'Could not create an account. Try again.',
+			submit: 'Create your account',
 			submitting: 'Creating account…',
 			haveAccount: 'Already have an account?',
-			signInLink: 'Sign in',
-			orDivider: 'or',
-			continueWith: (provider) => `Continue with ${provider}`
+			signInLink: 'Sign in'
 		},
 		forgotPassword: {
 			title: 'Reset your password',
 			subtitle: "We'll send a link to the address on your account.",
 			emailLabel: 'Email',
-			emailRequired: 'Enter the email address on your account.',
 			submit: 'Send reset link',
 			submitting: 'Sending…',
+			sentTitle: 'Check your mail',
 			success: 'If that address has an account, a reset link is on its way. It expires in an hour.',
+			notArriving: 'Not arriving? Look in your spam folder, then',
+			askAgain: 'ask for another one',
 			sendFailed: 'The reset link could not be sent. Try again in a moment.',
 			backToSignIn: 'Back to sign in'
 		},
@@ -446,19 +457,26 @@ export const en: Messages = {
 			subtitle: 'Choose a new password for your account.',
 			newPasswordLabel: 'New password',
 			confirmPasswordLabel: 'Confirm password',
-			passwordRequired: 'Enter a new password and confirm it.',
+			confirmRequired: 'Type the new password again.',
 			submit: 'Set new password',
 			submitting: 'Setting password…',
 			passwordMismatch: "Passwords don't match.",
-			invalidToken: 'This link has expired or was already used.',
+			failed: 'The password could not be set. Try again.',
+			expiredTitle: 'The link has expired',
+			invalidToken: 'This link has expired or was already used. Your password has not changed.',
 			requestNewLink: 'Request a new link',
-			success: 'Password updated. Sign in with your new password.',
+			doneTitle: 'Password updated',
+			success: 'Sign in with your new password.',
 			signInLink: 'Sign in'
+		},
+		signOut: {
+			title: 'Signing out',
+			heading: 'Signing out…',
+			body: 'In a moment you are back at the start.'
 		},
 		accountDeleted: {
 			title: 'Account deleted',
-			subtitle: 'Gone, universes included.',
-			body: 'The account and everything it owned are gone. Signing in with those credentials will not work any more.',
+			body: 'The account and everything it owned are gone, worlds included. Signing in with those credentials will not work any more.',
 			homeLink: 'Back to Canonry'
 		},
 		consent: {
@@ -470,20 +488,36 @@ export const en: Messages = {
 			redirectNote: (target) => `When you choose, your browser goes back to ${target}.`,
 			scopesLegend: 'What it may do',
 			scopes: {
-				'canon:read': 'Read the entries, relations and canon of the universes you pick.',
-				'canon:propose':
-					'Suggest changes and new entries as proposals. Nothing is written until you accept it in Canonry.',
-				'session:submit': 'Send a session transcript to be turned into proposals.'
+				'canon:read': {
+					title: 'Read the canon',
+					detail:
+						'Everything in the worlds you pick: entries and their links, secrets and GM notes, GM-only entries, proposals waiting for you and flags.'
+				},
+				'canon:propose': {
+					title: 'Suggest changes and new entries',
+					detail: 'They stay proposals until you accept them.'
+				},
+				'session:submit': {
+					title: 'Send session transcripts',
+					detail: 'No tool uses this yet: allowing it changes nothing today.'
+				}
 			},
-			universesLegend: 'Which universes',
+			universesLegend: 'Which worlds',
 			universesHint: 'Nothing is shared until you tick at least one.',
 			noUniverses:
-				'You do not own a universe an assistant could be connected to yet. Only the owner of a universe can connect one.',
+				'You do not own a world an assistant could be connected to yet. Only the owner of a world can connect one.',
+			cannotHeading: 'What it cannot do',
+			cannot: [
+				'Write in your canon: what it suggests waits for you to accept it.',
+				'Reach a world you have not ticked.'
+			],
 			disclosure:
 				'What the assistant reads goes to its provider, under the terms you have with that provider and not under Canonry’s.',
 			privacyLink: 'Privacy',
 			allow: 'Allow',
 			deny: 'Deny',
+			expiredTitle: 'Request expired',
+			nothingTitle: 'Nothing to approve',
 			problems: {
 				expired:
 					'This request has expired or was changed on the way. Go back to your assistant and connect again.',
@@ -492,33 +526,29 @@ export const en: Messages = {
 				noScopes: 'This request asks for no permission, so there is nothing here to approve.'
 			},
 			errors: {
-				noUniverse: 'Tick at least one universe.',
+				noUniverse: 'Tick at least one world.',
 				noScope: 'Tick at least one thing it may do.',
 				scopeNotAsked:
 					'That permission was not part of the request. Go back to your assistant and connect again.',
-				notYours: 'You can only connect an assistant to a universe you own.'
+				notYours: 'You can only connect an assistant to a world you own.'
 			}
 		},
 		languageSwitcher: {
-			label: 'Language'
+			label: 'Interface language'
 		},
 		footer: {
 			whatCanonryIs: 'What Canonry is',
 			docs: 'Docs',
 			privacy: 'Privacy'
 		},
-		argument: {
-			intro:
-				'Change one entry and Canonry says which others that touches, drafts each update, and waits.',
-			aldricSentence:
-				'Dismissed from the watch in the thaw after the Sable Winter, he now answers to the Ashen Ledger.',
-			watchLeadPrefix: 'The Watch is led by',
-			watchBefore: 'Captain Aldric Vane',
-			watchAfter: 'an acting captain, unnamed since the thaw',
-			waitingBadge: 'waiting for you',
-			evidence: 'Evidence: Aldric Vane, paragraph 1.',
-			disclaimer:
-				'Nothing above was applied. Every line a model writes waits for you to accept it, one entry at a time.'
+		picture: {
+			label: 'One entry and the entries linked to it, one link only proposed.',
+			canonCaption:
+				'Change one entry: Canonry shows you which others it touches and waits for you to decide.',
+			assistantCaption:
+				'A connected assistant reads the worlds you choose and may suggest. It does not write in your canon: its proposals wait for you.',
+			inCanon: 'In canon',
+			proposed: 'Proposed'
 		}
 	},
 
@@ -617,8 +647,51 @@ export const en: Messages = {
 
 	entry: {
 		page: {
-			editLink: 'Edit',
-			aliasesLabel: (aliases) => `also: ${aliases}`
+			aliasesLabel: (aliases) => `also: ${aliases}`,
+			write: 'Write',
+			cancel: 'Cancel',
+			saved: 'Saved',
+			backToGm: 'Back to your view',
+			discarded: 'Your changes were discarded.',
+			undo: 'Undo',
+			unsaved: 'Unsaved writing',
+			resume: 'Continue',
+			discard: 'Discard',
+			changedElsewhere:
+				'The entry changed after you started writing. Saving puts your text on top; the other version stays in History.',
+			allLinks: (count) => (count === 1 ? '1 link' : `All ${count} links`),
+			otherNames: 'Other names',
+			players: 'Players',
+			seeAsPlayers: 'See it as they do',
+			whatWasRead: 'What was read',
+			toDecide: (count) => `${count} to decide`
+		},
+
+		review: {
+			regionLabel: 'What a change touches',
+			reading: 'Reading what the change touches',
+			touches: (count) =>
+				count === 1 ? 'Your change touches 1 entry' : `Your change touches ${count} entries`,
+			hint: 'Drop the ones that do not matter. Nothing is written until you ask.',
+			draft: (count, credits) =>
+				`Draft ${count === 1 ? 'the change' : `${count} changes`} \u00b7 ${credits} ${credits === 1 ? 'credit' : 'credits'}`,
+			drafting: 'Drafting the changes',
+			drop: (name) => `Drop ${name}`,
+			sentenceChanged: (entryName) => `from ${entryName}, the sentence you changed`,
+			sentenceMentions: (entryName) => `from ${entryName}, where it is mentioned`,
+			nothing: 'No other entry came up for this change.',
+			failed: 'What this change touches could not be worked out.',
+			stillReading: 'This is taking longer than usual. Reload the page later to see what came up.',
+			cannotDraft:
+				'The changes cannot be drafted: the model that writes them is not available. Nothing was charged.',
+			outOfCredits:
+				'You ran out of credits part way through. What was drafted is below; the rest is still listed.',
+			cannotDrop: 'That one could not be dropped: it has changed in the meantime.',
+			newName: (name, kind) => `Is ${name} a new entry (${kind})?`,
+			createEntry: 'Create the entry',
+			notAnEntry: 'No',
+			created: (name) => `${name} is now an entry.`,
+			openIt: 'Open it'
 		},
 
 		aliases: {
@@ -636,10 +709,21 @@ export const en: Messages = {
 		},
 
 		secrets: {
-			hiddenBlock: 'Hidden \u00b7 unlocks on reveal',
+			hiddenBlock: 'Secret \u00b7 stays hidden when you reveal the entry',
 			gmNoteBlock: 'GM note \u00b7 never shown to players'
 		},
 
+		visibility: {
+			revealable: 'Players see nothing of this entry until you reveal it.',
+			revealed: 'Players can read what you revealed of it.',
+			kept: 'Only you can see this entry. It cannot be revealed.',
+			keptRevealed:
+				'Only you can see this entry: it is off the players\u2019 wiki. Give it back and they read at once what they read before, and nothing newer.',
+			keep: 'Keep it to myself',
+			allow: 'Let it be revealed',
+			giveBack: 'Give it back to players',
+			failed: 'This could not be changed. Reload the page and try again.'
+		},
 		older: {
 			title: 'Players still read an older version of this entry.',
 			titleClaims: 'Players still read an older version of what they were told about this entry.',
@@ -678,6 +762,7 @@ export const en: Messages = {
 			viewAriaLabel: 'GM or players view',
 			gmViewDescription: 'GM view: secrets and GM notes are visible.',
 			playerPreviewActive: 'Player preview: this is what the party sees.',
+			noEntryNamed: (name) => `No entry named “${name}” yet`,
 			playersViewNothing: 'The party sees nothing of this entry: it has no page on their wiki.',
 			changeBarLabel: 'A proposal is waiting on this passage. Open it to review.'
 		},
@@ -738,12 +823,7 @@ export const en: Messages = {
 			history: 'History',
 			audit: 'Audit',
 			revealedIn: (sessionName, when) => `Revealed to the party in ${sessionName} \u00b7 ${when}`,
-			notRevealed: 'Not yet revealed to the party',
-			mobile: {
-				trigger: 'Details',
-				closeLabel: 'Close details',
-				description: 'Relations, facts, images, history and audit for this entry.'
-			}
+			notRevealed: 'Not yet revealed to the party'
 		},
 
 		relations: {
@@ -972,9 +1052,8 @@ export const en: Messages = {
 		},
 
 		editor: {
-			breadcrumbEdit: 'Edit',
-			heading: (entityName) => `Edit ${entityName}`,
 			save: 'Save',
+			saveFor: (credits) => `Save \u00b7 up to ${credits} ${credits === 1 ? 'credit' : 'credits'}`,
 			saving: 'Saving…',
 			bodyAriaLabel: 'Entry body, markdown',
 			view: {
@@ -1318,12 +1397,15 @@ export const en: Messages = {
 		},
 
 		inline: {
-			regionLabel: 'Proposals waiting on this entry',
+			regionLabel: 'Proposals waiting for your decision',
 			heading: (pending) =>
 				pending === 1 ? '1 proposal to review' : `${pending} proposals to review`,
 			headingSettled: 'Nothing waiting here',
 			position: (index, total) => `${index} of ${total}`,
-			acceptedNote: 'Accepted, and it is canon above.',
+			announced: (decision, name, position, total, shown) => {
+				const done = { accept: 'Accepted', reject: 'Rejected', undo: 'Undone' }[decision];
+				return `${done}: ${name}. Now ${position} of ${total}: ${shown}.`;
+			},
 			failed: (message) => `That decision did not go through: ${message}`,
 			awaitingDiff: (count) =>
 				count === 1
@@ -1385,6 +1467,7 @@ export const en: Messages = {
 					note
 						? `Import paused at its credit ceiling: ${note}`
 						: 'Import paused at its credit ceiling — restart it to continue where it left off.',
+				switchedOff: (note) => `Import paused: ${note}`,
 				cancelled: (note) => (note ? `Import cancelled: ${note}` : 'Import cancelled.'),
 				failed: (note) => (note ? `Import failed: ${note}` : 'Import failed.')
 			},
@@ -1426,6 +1509,16 @@ export const en: Messages = {
 				`Nothing changed: all ${documents} document${documents === 1 ? '' : 's'} matched what was already imported.`,
 			stoppedNoOffender: (documents, proposals) =>
 				`Stopped before finishing: ${documents} document${documents === 1 ? '' : 's'} settled, ${proposals} proposal${proposals === 1 ? '' : 's'} emitted`,
+			embeds: (path, count) =>
+				count === 1
+					? `1 embedded file was left out, since a parser reads no pictures or sound: ${path}`
+					: `${count} embedded files were left out, since a parser reads no pictures or sound, ${path} among them`,
+			tooLong: (path, count) =>
+				count === 1
+					? `${path} was not proposed: its text is too long for the editor to save`
+					: `${count} texts were not proposed, too long for the editor to save, ${path} among them`,
+			generationOff: (documents, proposals) =>
+				`Generation was switched off, so nothing more was read: ${documents} document${documents === 1 ? '' : 's'} done, ${proposals} proposal${proposals === 1 ? '' : 's'} emitted`,
 			offenderReason: {
 				step_ceiling: "this document's step ceiling was reached",
 				cancelled_before_step: 'cancelled before this step started',
@@ -1455,32 +1548,36 @@ export const en: Messages = {
 		},
 
 		start: {
-			headTitle: 'New universe · Canonry',
-			heading: 'Name your universe',
-			description:
-				"Everything in Canonry lives inside one. You can add more later from any universe's switcher.",
-			nameLabel: 'Universe name',
-			namePlaceholder: 'Valdoria Reach',
-			importCard: {
-				heading: 'Import a world',
-				description:
-					'Notes, a wiki export, or a PDF. Confirm what Canonry detected before anything runs.',
-				cta: 'Import my world'
-			},
-			emptyCard: {
-				heading: 'Start empty',
-				description: 'Nothing to bring in yet. Add entries by hand from the switcher.',
-				cta: 'Create empty'
-			},
-			preindexedCard: {
-				heading: (baseName) => `Start from ${baseName}`,
-				genericHeading: 'Derive from a pre-indexed universe',
-				description: 'Pre-indexed. Your canon always wins over it, diverge entry by entry.',
+			headTitle: 'Start a world · Canonry',
+			heading: 'Start with your world',
+			headingFor: (worldName) => `First words for ${worldName}`,
+			intro: 'Write one sentence, or bring the notes you already have. The rest comes after.',
+			sentenceLabel: 'One sentence about your world',
+			sentencePlaceholder: 'Valdoria is a free port where the Watch goes unpaid.',
+			sentenceHint: 'It stays as you wrote it, word for word, in the first entry.',
+			example: 'Use the example sentence',
+			nameLabel: 'Name of your world',
+			kindLabel: 'Kind of its first entry',
+			firstEntry: (name) => `The first entry is called “${name}”.`,
+			namesNote:
+				'If the Loremaster reads it, it asks about new names one at a time. None becomes an entry until you say so.',
+			open: 'Open the world',
+			openExisting: (worldName) => `Write it in ${worldName}`,
+			opening: 'Opening…',
+			notesHeading: 'Already have notes?',
+			afterImport:
+				'Canonry reads them and prepares proposals. None enters your canon until you accept it.',
+			empty: 'Open an empty world',
+			defaultName: (userName) => `${userName}’s world`,
+			preindexed: {
 				cta: (baseName) => `Start from ${baseName}`,
+				description: 'Already indexed. Your canon always wins over it, diverge entry by entry.',
 				notConfigured: 'No pre-indexed universe is configured on this deployment yet.'
 			},
-			creating: 'Creating…',
-			errors: { nameRequired: 'Name your universe first.' }
+			errors: {
+				nameRequired: 'Name your world first.',
+				sentenceRequired: 'Write a sentence first.'
+			}
 		},
 
 		upload: {
@@ -1490,6 +1587,9 @@ export const en: Messages = {
 				'Drop an export from Obsidian, Kanka, World Anvil or OneNote, or a PDF or DOCX file. Canonry guesses the source and shows you what it found before anything runs.',
 			noLiveModelNotice:
 				'This deployment has no live model configured, so only Obsidian, Kanka and generic-text exports can actually run right now (detection still works for everything).',
+			turnOn: 'Turn generation on',
+			rulesOnly:
+				'Generation is switched off for this world, so a parser reads the files without a model. Each note or record becomes one proposal with its text as written, [[links]] included. Relations are proposed only where a Kanka file lists them between its own records. Note properties, embedded files and the links of web pages are not read. Obsidian comments become notes only you see.',
 			uploadButton: 'Upload',
 			uploading: 'Uploading…',
 			confirm: {
@@ -1553,8 +1653,6 @@ export const en: Messages = {
 				checking: 'Checking…'
 			},
 			estimate: {
-				heading: 'Import estimate',
-				summary: (fileName, playbookLabel) => `${fileName}, ${playbookLabel} playbook`,
 				sizeLabel: 'Size',
 				documentCount: (count) => `${count} document${count === 1 ? '' : 's'}`,
 				timeLabel: 'Time',
@@ -1567,7 +1665,9 @@ export const en: Messages = {
 					const form = pluralRules('en').select(Math.round(credits));
 					return form === 'one' ? `${n} credit` : `${n} credits`;
 				},
-				startButton: 'Start import',
+				startFor: (credits) => `Start the import, about ${credits}`,
+				startFree: 'Start the import, no credits',
+				consent: 'Nothing runs and nothing is spent until you press it.',
 				starting: 'Starting import…'
 			},
 			errors: {
@@ -1578,6 +1678,8 @@ export const en: Messages = {
 				lostUpload: 'Lost track of the upload — try again.',
 				needsLiveModel: (playbookLabel) =>
 					`Starting a ${playbookLabel} import needs a live model, and this deployment has no AI_GATEWAY_* credentials configured. Obsidian, Kanka and generic text imports do not need one.`,
+				generationOff: (label) =>
+					`Generation is switched off for this world, and reading ${label} needs a model.`,
 				noDocumentsFound: 'No documents this playbook recognises were found in the upload.',
 				unreadableFormat: (format, path) => {
 					const what = {
@@ -1612,13 +1714,11 @@ export const en: Messages = {
 
 		job: {
 			headTitle: (universeName) => `Importing into ${universeName} · Canonry`,
-			firstAcceptHeading: 'First accept',
-			firstAcceptMessage: (seconds) =>
-				`Accepted in ${seconds}s from the moment you started this import.`,
 			headingRunning: 'Importing your world',
 			headingTerminal: {
 				finished: 'Import finished',
 				stoppedAtCeiling: 'Import paused at its credit ceiling',
+				switchedOff: 'Import paused: generation was switched off',
 				cancelled: 'Import cancelled',
 				failed: 'Import failed'
 			},
@@ -1627,17 +1727,36 @@ export const en: Messages = {
 				running: 'running',
 				finished: 'finished',
 				stopped_at_ceiling: 'stopped at ceiling',
+				switched_off: 'paused, generation off',
 				cancelled: 'cancelled',
 				failed: 'failed'
 			},
-			statusLine: (proposalsEmitted, documentCount, statusWord) =>
-				`${proposalsEmitted} proposal${proposalsEmitted === 1 ? '' : 's'} so far · ${documentCount} document${documentCount === 1 ? '' : 's'} total · status: ${statusWord}`,
+			lost: 'This page can no longer follow the import. Reload to see where it is.',
+			reload: 'Reload',
+			processed: (done, total) => `${done} of ${total} document${total === 1 ? '' : 's'} read`,
+			reading: 'Reading your notes. You can leave this page: the import goes on.',
+			progressLabel: 'Documents read',
+			cancel: 'Cancel the import',
+			cancelAsk:
+				'Stop the import now? What it has proposed stays for you to review. A cancelled import cannot be continued.',
+			cancelConfirm: 'Stop the import',
+			keepGoing: 'Keep going',
+			resumeFor: (credits) => `Continue, about ${credits}`,
+			resumeFree: 'Continue, no credits',
+			resuming: 'Continuing…',
+			startAgain: 'Start the import again',
+			startAgainHint:
+				'It cannot be continued from here. Starting it again reads the file from the beginning.',
 			reviewNow: (count) => `Review ${count} now`,
 			goToUniverse: (universeName) => `Go to ${universeName}`,
 			errors: {
+				generationOff:
+					'Generation is switched off for this world. Turn it on in the world’s settings to continue this import.',
+				notResumable: 'This import cannot be continued.',
+				fileGone: 'The uploaded file is no longer readable. Start the import again with it.',
+				noCredits: 'You do not have enough credits to continue this import.',
 				jobNotFound: 'No such import job.',
-				signInRequired: 'Sign in required.',
-				proposalGone: 'That proposal is no longer part of this import.'
+				signInRequired: 'Sign in required.'
 			}
 		},
 
@@ -1656,9 +1775,8 @@ export const en: Messages = {
 				value_claim: 'claim'
 			},
 			untitledProposal: 'Untitled proposal',
-			accept: 'Accept',
-			accepting: 'Accepting…',
 			accepted: 'accepted',
+			from: (path) => `from ${path}`,
 			outcome: { rejected: 'rejected', superseded: 'superseded' }
 		},
 		existing: {
@@ -1666,7 +1784,7 @@ export const en: Messages = {
 			jobsHeading: 'Previous imports',
 			jobsEmpty: 'No import has run in this world yet.',
 			proposals: (count) => (count === 1 ? '1 proposal' : `${count} proposals`),
-			reviewLink: 'Review',
+			openLink: 'Open',
 			viewerNotice: 'Only an editor or owner can start an import.'
 		}
 	},
@@ -1856,6 +1974,7 @@ export const en: Messages = {
 			unknownActionKind: (kind) => `unknown quick action kind "${kind}"`,
 			noSessionDeclared:
 				'mark as revealed needs a declared session - set one when declaring context first',
+			placeKept: 'you keep this place to yourself - let it be revealed from its page first',
 			noteEmpty: 'the note is empty',
 			pickNoteTarget: 'pick which entry this note is about',
 			entryNotFound: 'that entry does not exist in this universe',
@@ -2072,7 +2191,8 @@ export const en: Messages = {
 				openSession: 'Open the session',
 				openTable: 'Open the table',
 				emptyHeading: 'This world has no entries yet.',
-				writeFirst: 'Write the first entry',
+				startWorld: 'Start from a sentence or your notes',
+				writeFirst: 'Write an entry',
 				write: 'Write an entry',
 				bringIn: 'Bring in'
 			},
@@ -2156,11 +2276,12 @@ export const en: Messages = {
 				needsName: 'Give it a name to save.',
 				needsKind: 'Confirm the kind to save.',
 				exists: (name) => `${name} already exists.`,
-				existsHint: 'Write in that entry instead. What you typed here stays if you come back.',
+				existsHint:
+					'Write in that entry instead. Go back with your browser and what you typed here is still there.',
 				openExisting: (name) => `Open ${name}`,
 				draftPending:
 					'The Loremaster also proposes this name in To decide. Saving here leaves that proposal open.',
-				leaveAsk: 'Leave without saving? What you typed here will be lost.',
+				leaveAsk: 'Leave without saving? What you typed here is not saved.',
 				playersNote: 'The players do not see it until you reveal it.',
 				save: 'Save',
 				saving: 'Saving\u2026',
