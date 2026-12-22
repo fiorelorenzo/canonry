@@ -22,7 +22,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MockLanguageModelV4 } from 'ai/test';
 import type { LanguageModel } from 'ai';
-import { closeDb, eq, type Db } from '@canonry/db';
+import { closeDb, eq, getImportJob, type Db } from '@canonry/db';
 import {
 	entity,
 	entitySourceRef,
@@ -41,7 +41,7 @@ import {
 import { loadBuiltinPlaybook } from './playbook.js';
 import { InMemorySourceReader } from './sources.js';
 import { InMemoryImageStore } from './images.js';
-import { admitAndCreateImportJob, ImportJobRunner } from './job-runner.js';
+import { admitAndCreateImportJob, importJobMatches, ImportJobRunner } from './job-runner.js';
 import { EMBEDDING_MATCH_THRESHOLDS } from './matching.js';
 import type { SimilarityFn } from './matching.js';
 import type { Embedder } from '@canonry/copilot';
@@ -50,9 +50,7 @@ import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 // This file drops and creates nothing, for the reason job-runner-guards.test.ts states:
 // `test-global-setup.ts` owns the one database, and a second dropper inside a test file is
 // the collision AGENTS.md describes. Every fixture below gets its own universe and its own
-// document paths, so a shared database is all it needs. The paths matter as much as the
-// universe: `entity_source_ref_external_key` is unique on `(source_system, external_id)`
-// across the whole table, so two tests sharing a path would fight over one row.
+// document paths, so a shared database is all it needs.
 
 const stubEmbedRelationLabel: Embedder = async (texts) => texts.map(() => [0, 0, 0]);
 const IDENTITY_GATEWAY: GatewayWrapper = (model) => model;
@@ -175,6 +173,8 @@ interface RunReport {
 	refsAfterFirst: Array<[string, string]>;
 	refsAfterSecond: Array<[string, string]>;
 	proposalCount: number;
+	/** `(note, entry name, outcome)` that each job's review reports (LOR-1678). */
+	matches: Array<Array<[string, string, string]>>;
 }
 
 describe('issue #573: a document that produced no proposal', () => {
@@ -251,6 +251,7 @@ describe('issue #573: a document that produced no proposal', () => {
 		const playbook = await loadBuiltinPlaybook('obsidian');
 		const documents = [{ id: 'doc-1', sourcePath: fixture.sourcePath }];
 		const model = cyclingModel(fixture.steps);
+		const jobIds: string[] = [];
 		const driver = new GatewayDriver({
 			gateway: IDENTITY_GATEWAY,
 			models: fixedModelSelector(model)
@@ -273,6 +274,7 @@ describe('issue #573: a document that produced no proposal', () => {
 				concurrencyLimit: TEST_CONCURRENCY_LIMIT
 			});
 			expect(admission.admitted).toBe(true);
+			jobIds.push(admission.jobId!);
 			const result = await new ImportJobRunner().run({
 				db,
 				driver,
@@ -302,7 +304,26 @@ describe('issue #573: a document that produced no proposal', () => {
 			.from(proposalTable)
 			.where(eq(proposalTable.universeId, universeId));
 
+		const names = new Map(
+			(await db.select().from(entity).where(eq(entity.universeId, universeId))).map((row) => [
+				row.id,
+				row.name
+			])
+		);
+		const matches = await Promise.all(
+			jobIds.map(async (id) =>
+				importJobMatches((await getImportJob(db, id)).checkpoint).map(
+					(match): [string, string, string] => [
+						match.path,
+						names.get(match.entityId)!,
+						match.outcome
+					]
+				)
+			)
+		);
+
 		return {
+			matches,
 			modelCalls: model.doGenerateCalls.length,
 			firstRunModelCalls,
 			statuses: [firstStatus, secondStatus],
@@ -416,6 +437,11 @@ A merchant bank that lends at knife point and keeps better records than the magi
 		expect(report.firstRunModelCalls).toBe(3);
 		expect(report.modelCalls).toBe(3);
 		expect(report.statuses).toEqual(['finished', 'skipped_unchanged']);
+		// The review names the note and the entry it is, though neither run proposed anything.
+		expect(report.matches).toEqual([
+			[[sourcePath, 'The Ashen Ledger', 'nothing_new']],
+			[[sourcePath, 'The Ashen Ledger', 'unchanged']]
+		]);
 	});
 
 	// -----------------------------------------------------------------------------------
@@ -475,8 +501,8 @@ tags: [template]
 
 		// The known remaining leak, pinned rather than left to be discovered again: an empty
 		// note or a template buffers no sighting, so there is no entity a source ref could
-		// point at, and `entity_source_ref.entity_id` is NOT NULL with no `universe_id` of
-		// its own. Recording this needs a document-level row, which is a migration.
+		// point at, and `entity_source_ref.entity_id` is NOT NULL.
+		// Recording this needs a document-level row, which is a migration.
 		expect(report.statuses).toEqual(['finished', 'finished']);
 		expect(report.firstRunModelCalls).toBe(2);
 		expect(report.modelCalls).toBe(4);

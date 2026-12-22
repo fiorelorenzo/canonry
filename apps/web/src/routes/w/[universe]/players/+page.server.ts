@@ -15,10 +15,8 @@
  * `/p/[universe]` - it shows the GM the same facts that route would eventually show a
  * player, not that route's own prose.
  *
- * No write action exists on this page: a reveal happens in Table mode (decision E5 = C,
- * "session log confirmed after the table breaks"), never here, so every member sees an
- * identical, read-only page regardless of role - "a viewer sees them read-only" holds
- * trivially, since there is nothing on this page to write.
+ * What this page writes is an older version revealed again (LOR-1583) and an entry's
+ * visibility (LOR-1679); choosing what players learn has its own page (LOR-1601).
  *
  * Issue #492: every entry name in the log links somewhere, and `statusBySlug` below is
  * how a row decides whether to also offer the player's own view of that entry - `entities`
@@ -36,6 +34,7 @@
  */
 import { error, fail } from '@sveltejs/kit';
 import {
+	knownEntries,
 	listPublicEntities,
 	revealAgain,
 	revealedDrift,
@@ -45,7 +44,6 @@ import {
 	revelationLogForUniverse,
 	universeAccessBySlug
 } from '@canonry/db';
-import { messages } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
 import type { PageServerLoad, Actions } from './$types';
 
@@ -111,10 +109,11 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	const access = await universeAccessBySlug(conn, params.universe, locals.user.id);
 	if (!access) error(404, `No universe named "${params.universe}"`);
 
-	const [entities, log, older] = await Promise.all([
+	const [entities, log, older, known] = await Promise.all([
 		listPublicEntities(conn, access.universe.id),
 		revelationLogForUniverse(conn, access.universe.id, { locale: locals.locale }),
-		revealedDrift(conn, access.universe.id)
+		revealedDrift(conn, access.universe.id),
+		knownEntries(conn, access.universe.id)
 	]);
 
 	const statusBySlug = new Map(entities.map((item) => [item.slug, item.status]));
@@ -177,7 +176,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		log: groupBySession(mappedLog),
 		hidden,
 		older,
-		canReveal: access.role !== 'viewer'
+		known
 	};
 };
 
@@ -192,9 +191,6 @@ async function writableUniverse(
 	const conn = db();
 	const access = await universeAccessBySlug(conn, universeSlug, locals.user.id);
 	if (!access) error(404, `No universe named "${universeSlug}"`);
-	if (access.role === 'viewer') {
-		error(403, messages(locals.locale).universe.players.viewerCannotReveal);
-	}
 	return { conn, universeId: access.universe.id };
 }
 

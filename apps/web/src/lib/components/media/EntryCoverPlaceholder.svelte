@@ -7,12 +7,9 @@
 	 *
 	 * O2's reason for refusing a placeholder is the reason this file exists as its own
 	 * component rather than as an absent branch inside `EntryCover.svelte`. That reason was
-	 * a reader being shown an invitation they cannot accept, and it survives untouched:
-	 * `coverSlot` in `cover-crop.ts` decides whether this is mounted at all, on data the
-	 * server resolved, and the players' wiki (`/p/<universe>/<slug>`) imports `EntryCover`
-	 * alone, so that surface cannot render this even by mistake. A reader receives no slot
-	 * in their HTML, not a slot hidden with CSS. The gallery is mounted inside this
-	 * component for the same reason: one gate, not two.
+	 * a reader being shown an invitation they cannot accept, and it survives untouched: only the
+	 * GM's entry page mounts this, and the players' wiki (`/p/<universe>/<slug>`) imports
+	 * `EntryCover` alone, so a player is sent no slot, not a slot hidden with CSS.
 	 *
 	 * Three things it borrows from the real band, because the point of a placeholder is that
 	 * the page does not move when a cover arrives:
@@ -56,7 +53,6 @@
 		entityType,
 		aiEnabled,
 		hasImageStyle,
-		canWrite,
 		assets,
 		coverAssetId,
 		styleModifier,
@@ -78,7 +74,6 @@
 		entityType: ShippedEntityKind;
 		aiEnabled: boolean;
 		hasImageStyle: boolean;
-		canWrite: boolean;
 		assets: MediaGalleryData['assets'];
 		coverAssetId: string | null;
 		styleModifier: string | null;
@@ -104,7 +99,6 @@
 		entityType,
 		aiEnabled,
 		hasImageStyle,
-		canWrite,
 		assets,
 		coverAssetId,
 		styleModifier,
@@ -136,7 +130,7 @@
 	<!-- eslint-disable svelte/no-navigation-without-resolve -- settings anchor:
 	     resolve() plus a same-page fragment the rule cannot see through. -->
 	<InlineLink
-		href={`${resolve(`w/${universeSlug}/settings`)}#setup-image-style`}
+		href={`${resolve(`w/${universeSlug}/settings/media`)}#setup-image-style`}
 		class="-mt-1 block text-center text-meta font-medium {variant === 'band' ? 'mb-6' : ''}"
 	>
 		{t.placeholderNoStyleLink}

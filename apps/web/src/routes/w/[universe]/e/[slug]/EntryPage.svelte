@@ -55,7 +55,6 @@
 	} from '#lib/components/entry/writing-draft.ts';
 	import EntryCover from '#lib/components/media/EntryCover.svelte';
 	import EntryCoverPlaceholder from '#lib/components/media/EntryCoverPlaceholder.svelte';
-	import { coverSlot } from '#lib/components/media/cover-crop.ts';
 	import { relationWord } from '#lib/components/relations/types.ts';
 	import type { FactRow } from '#lib/components/entry/FactsPanel.svelte';
 	import type { PageData } from './$types';
@@ -72,7 +71,7 @@
 
 	/** RD11: the entry as the players see it, reached from the pane. */
 	let view = $state<'gm' | 'player'>('gm');
-	let writing = $derived(data.canWrite && view === 'gm' && page.url.searchParams.has('write'));
+	let writing = $derived(view === 'gm' && page.url.searchParams.has('write'));
 
 	const storageKey = () => draftKey((page.data.user as { id: string }).id, data.entity.id);
 
@@ -217,7 +216,6 @@
 		entityType: coverKind,
 		aiEnabled: data.universe.aiEnabled,
 		hasImageStyle: data.universe.hasImageStyle,
-		canWrite: data.canWrite,
 		assets: data.media.assets,
 		coverAssetId: data.entity.coverAssetId,
 		styleModifier: data.media.style.modifier,
@@ -227,11 +225,7 @@
 		portraitModel: data.media.generate.portrait.model,
 		variantsModel: data.media.generate.variants.model
 	});
-	// `coverSlot` owns whether there is a picture, a slot for one or nothing (O2, P6). The URL
-	// is the GM's own media route; `/p/<slug>` resolves its own (guardrail 6).
-	let cover = $derived(
-		coverSlot({ coverAssetId: data.entity.coverAssetId, canWrite: data.canWrite })
-	);
+	// The GM's own media route; `/p/<slug>` resolves its own (guardrail 6).
 	let coverUrl = $derived(
 		data.entity.coverAssetId
 			? resolve(`w/${data.universe.slug}/e/${data.entity.slug}/media/${data.entity.coverAssetId}`)
@@ -294,19 +288,17 @@
 					{t.entry.page.toDecide(pendingCount)}
 				</Button>
 			{/if}
-			{#if data.canWrite}
-				<Tooltip.Provider delayDuration={400}>
-					<CompleteEntryControl
-						aiEnabled={data.universe.aiEnabled}
-						price={data.complete.price}
-						locale={data.locale}
-						bind:running={completing}
-						onMessage={(message) => (completeMessage = message)}
-						onDrafted={() => void onDrafted()}
-					/>
-				</Tooltip.Provider>
-				<Button type="button" onclick={startWriting}>{t.entry.page.write}</Button>
-			{/if}
+			<Tooltip.Provider delayDuration={400}>
+				<CompleteEntryControl
+					aiEnabled={data.universe.aiEnabled}
+					price={data.complete.price}
+					locale={data.locale}
+					bind:running={completing}
+					onMessage={(message) => (completeMessage = message)}
+					onDrafted={() => void onDrafted()}
+				/>
+			</Tooltip.Provider>
+			<Button type="button" onclick={startWriting}>{t.entry.page.write}</Button>
 		{/if}
 	{/snippet}
 
@@ -321,9 +313,9 @@
 		<div class="lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-8">
 			<article class="entry-article min-w-0">
 				<div class="lg:hidden">
-					{#if cover === 'band' && coverUrl}
+					{#if coverUrl}
 						<EntryCover src={coverUrl} alt={data.entity.name} entityType={coverKind} />
-					{:else if cover === 'placeholder'}
+					{:else}
 						<EntryCoverPlaceholder
 							universeSlug={data.universe.slug}
 							{...mediaSectionData}
@@ -357,7 +349,6 @@
 							drift={data.olderVersion}
 							universeSlug={data.universe.slug}
 							locale={data.locale}
-							canReveal={data.canReveal}
 						/>
 					</div>
 				{/if}
@@ -388,7 +379,6 @@
 							entitySlug: data.entity.slug,
 							entityName: data.entity.name,
 							entityType: coverKind,
-							canWrite: data.canWrite,
 							assets: data.media.assets.filter((asset) => asset.mimeType.startsWith('image/')),
 							aiEnabled: data.universe.aiEnabled,
 							hasImageStyle: data.universe.hasImageStyle,
@@ -447,7 +437,6 @@
 						{#if data.entity.sessionOrdinal !== null}
 							<SessionOrdinalControl
 								ordinal={data.entity.sessionOrdinal}
-								canWrite={data.canWrite}
 								locale={data.locale}
 								universeSlug={data.universe.slug}
 							/>
@@ -455,7 +444,6 @@
 						<LanguageControl
 							language={data.entity.language}
 							languageSource={data.entity.languageSource}
-							canWrite={data.canWrite}
 							locale={data.locale}
 						/>
 					</div>
@@ -475,7 +463,7 @@
 							>
 								{t.entry.page.undo}
 							</Button>
-						{:else if unsaved && data.canWrite}
+						{:else if unsaved}
 							<span class="text-meta font-semibold whitespace-nowrap text-warn">
 								{t.entry.page.unsaved}
 							</span>
@@ -580,11 +568,9 @@
 					<EntrySections
 						universeSlug={data.universe.slug}
 						aliases={data.entity.aliases}
-						canWrite={data.canWrite}
 						onPlayersView={() => (view = 'player')}
 						entityId={data.entity.id}
 						visibility={data.entity.visibility}
-						canChangeVisibility={data.canReveal}
 						relations={data.relations}
 						facts={data.facts}
 						history={data.history}
@@ -593,7 +579,6 @@
 						activeFactId={activeFact?.id ?? null}
 						onFactToggle={toggleFact}
 						media={mediaSectionData}
-						{cover}
 						{coverUrl}
 						revealedIn={data.entity.revealedIn}
 						locale={data.locale}

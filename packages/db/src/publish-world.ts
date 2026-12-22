@@ -33,6 +33,7 @@ import { and, eq, inArray, isNotNull } from 'drizzle-orm';
 import { closeDb, createDb, type Db } from './client.js';
 import { entityKindIsUnder } from './queries/entity-kinds.js';
 import { isPubliclyVisible, revealClaimLive, revealEntityLive } from './queries/players.js';
+import { entriesRevealedInPart } from './queries/reveal-choice.js';
 import { ClaimSentenceHiddenError, EntryHiddenError } from './queries/revealed.js';
 import { user } from './schema/auth.js';
 import { entity } from './schema/entity.js';
@@ -247,6 +248,12 @@ export async function publishWorld(
 		.from(revelation)
 		.where(and(eq(revelation.universeId, world.id), isNotNull(revelation.confirmedAt)));
 
+	// Nor what an entry revealed in part leaves out: the GM chose that.
+	const inPart = await entriesRevealedInPart(
+		db,
+		[...sessionBySlug.keys()].map((slug) => bySlug.get(slug)!.id)
+	);
+
 	const alreadyPublic: string[] = [];
 	const toReveal: Array<{ slug: string; session: string }> = [];
 	for (const [slug, session] of sessionBySlug) {
@@ -258,11 +265,13 @@ export async function publishWorld(
 				row.entityId === entityId &&
 				row.sessionEntityId !== plannedSessionId
 		);
-		if (elsewhere) alreadyPublic.push(slug);
+		if (elsewhere || inPart.has(entityId!)) alreadyPublic.push(slug);
 		else toReveal.push({ slug, session });
 	}
 
-	const publishedIds = new Set([...sessionBySlug.keys()].map((slug) => bySlug.get(slug)?.id));
+	const publishedIds = new Set(
+		[...sessionBySlug.keys()].map((slug) => bySlug.get(slug)!.id).filter((id) => !inPart.has(id))
+	);
 
 	// A relation is only ever revealed between two published entries. Attributed to the
 	// later of the two sessions, because that is when the pair was knowable at all.

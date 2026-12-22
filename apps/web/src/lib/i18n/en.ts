@@ -22,6 +22,18 @@ const PROPOSAL_REJECT_REASON_LABELS_EN: Record<string, string> = {
 // has no entry here on purpose - see `Messages.relationTypeLabel`'s doc comment.
 const RELATION_TYPE_CATALOGUE_EN = RELATION_TYPE_CATALOGUE.en;
 
+/** "2 sentences, 1 link", leaving out what there is none of. */
+function revealedThings(sentences: number, links: number, facts: number, headings: number): string {
+	return [
+		headings && `${headings} ${headings === 1 ? 'title' : 'titles'}`,
+		sentences && `${sentences} ${sentences === 1 ? 'sentence' : 'sentences'}`,
+		links && `${links} ${links === 1 ? 'link' : 'links'}`,
+		facts && `${facts} ${facts === 1 ? 'fact' : 'facts'}`
+	]
+		.filter(Boolean)
+		.join(', ');
+}
+
 export const en: Messages = {
 	relationTypeLabel: (key) => RELATION_TYPE_CATALOGUE_EN[key],
 	controls: {
@@ -63,7 +75,7 @@ export const en: Messages = {
 			accountNavAriaLabel: 'Account navigation',
 			accountNav: {
 				universes: 'Universes',
-				settings: 'Settings',
+				account: 'Account',
 				docs: 'Docs'
 			},
 			setupWarning: (count) =>
@@ -199,6 +211,14 @@ export const en: Messages = {
 
 	settings: {
 		subNavAriaLabel: 'Settings sections',
+		heading: 'Account',
+		subtitle: (email) => `For ${email}, in every world.`,
+		sections: {
+			profile: 'Profile and sign-in',
+			delete: 'Delete account',
+			docs: 'Guide',
+			privacy: 'Privacy'
+		},
 
 		appearance: {
 			title: 'Appearance',
@@ -533,8 +553,14 @@ export const en: Messages = {
 				noScope: 'Tick at least one thing it may do.',
 				scopeNotAsked:
 					'That permission was not part of the request. Go back to your assistant and connect again.',
-				notYours: 'You can only connect an assistant to a world you own.'
-			}
+				notYours: 'You can only connect an assistant to a world you own.',
+				assistantsOff:
+					'Assistants are switched off in a world you ticked. Turn them on in its Settings first.'
+			},
+			assistantsOff:
+				'Assistants are switched off in this world. Turn them on in its Settings, under Connected assistants, then connect again.',
+			disconnectNote:
+				'You can disconnect it at any time from the world’s Settings, under Connected assistants.'
 		},
 		languageSwitcher: {
 			label: 'Interface language'
@@ -611,6 +637,60 @@ export const en: Messages = {
 		emptyMessage: 'Nothing to read here yet.',
 		emptyExplanation:
 			'A world reaches this page when the person who writes it reveals its entries at the table, which in Canonry is the only way anything becomes public.'
+	},
+
+	reveal: {
+		headTitle: (name) => `Reveal ${name}`,
+		title: (name) => `What they learn about ${name}`,
+		intro:
+			'Tick the sentences, links and facts. A title is ticked with the first sentence you tick under it, and you can untick it. What you leave out does not exist for them.',
+		session: 'Session',
+		noSession: 'No session',
+		sentences: 'Sentences',
+		noSentences: 'This entry has no sentence to choose.',
+		heading: 'Title',
+		links: 'Links',
+		facts: 'Facts',
+		claimsNote:
+			'Links and facts are chosen on their own: players never get the sentence they were read from.',
+		known: (session) =>
+			session ? `They already know it \u00b7 ${session}` : 'They already know it',
+		secret: 'Secret: it does not reach players. Take it out of the secret block to reveal it.',
+		gmNotes: (count) =>
+			count === 1
+				? '1 GM note is not listed here: it never reaches players.'
+				: `${count} GM notes are not listed here: they never reach players.`,
+		picture: 'Picture',
+		media: 'The cover and the pictures that are not GM only become visible with the sentences.',
+		stale:
+			'They read these, which the entry no longer says. Revealing more takes them off their page:',
+		kept: 'You keep this entry to yourself, so nothing of it can be revealed. Give it back to players from the entry first.',
+		preview: 'How they read it',
+		previewWhere: 'Players\u2019 wiki',
+		previewClaims: 'They also learn:',
+		count: (sentences, links, facts, headings) =>
+			sentences + links + facts + headings === 0
+				? 'Nothing to reveal.'
+				: `Becomes visible: ${revealedThings(sentences, links, facts, headings)}.`,
+		immediate: 'Takes effect at once for anyone with the wiki\u2019s address.',
+		reveal: 'Reveal to the party',
+		revealWhole: 'Reveal the whole entry',
+		done: 'Revealed.',
+		see: 'See how they read it',
+		back: 'Back to players',
+		changed: 'Something changed while you were choosing. Look again at what they will read.',
+		failed: 'That did not go through. Try again.',
+		previewFailed: 'The preview could not be drawn. Reload the page.',
+		choose: 'Choose what they read',
+		knownHeading: 'Entries they know',
+		whole: 'Whole',
+		part: 'In part',
+		left: (sentences, links, facts) =>
+			sentences + links + facts === 0
+				? 'Nothing left to tell'
+				: `Left to tell: ${revealedThings(sentences, links, facts, 0)}`,
+		chooseShort: 'Choose',
+		chooseFor: (name) => `Choose what they learn about ${name}`
 	},
 
 	mentionPreview: {
@@ -739,7 +819,6 @@ export const en: Messages = {
 			reveal: 'Reveal this version',
 			changed: 'The entry changed while you were looking. Check the difference again.',
 			failed: 'This version could not be revealed. Reload the page and try again.',
-			fact: (value, sentence) => `${value} (from \u201c${sentence}\u201d)`,
 			link: (written, from, to) =>
 				from === null
 					? `The link \u201c${written}\u201d will lead to ${to}.`
@@ -826,6 +905,8 @@ export const en: Messages = {
 			history: 'History',
 			audit: 'Audit',
 			revealedIn: (sessionName, when) => `Revealed to the party in ${sessionName} \u00b7 ${when}`,
+			revealedInPart: (sessionName, when) =>
+				`Revealed in part to the party in ${sessionName} \u00b7 ${when}`,
 			notRevealed: 'Not yet revealed to the party'
 		},
 
@@ -893,12 +974,13 @@ export const en: Messages = {
 		},
 
 		audit: {
+			title: (sides) =>
+				sides === 2 ? 'These two sentences do not add up' : 'These sentences do not add up',
+			dismiss: 'Leave it',
+			left: 'Left as it is',
+			open: (entryName) => `Open ${entryName}`,
 			empty: 'No flags on this entry right now.',
 			disclaimer: 'Worth checking, not necessarily wrong.',
-			dismiss: 'Dismiss',
-			dismissing: 'Dismissing\u2026',
-			openBoth: 'Open both entries:',
-			openEntries: 'Open the entries:',
 			toCheck: (count) => (count === 1 ? '1 to check' : `${count} to check`),
 			ruleKicker: 'From a rule',
 			ruleNote: 'Raised by a rule over the claims, with no model involved.',
@@ -1104,16 +1186,11 @@ export const en: Messages = {
 		errors: {
 			universeNotFound: (slug) => `No universe named "${slug}"`,
 			entryNotFound: (slug, universeName) => `No entry named "${slug}" in ${universeName}`,
-			viewerCannotEdit: 'Viewers cannot edit entries',
-			viewerCannotChangeLanguage: 'Viewers cannot change an entry\u2019s language',
-			viewerCannotGenerateMedia: 'Viewers cannot generate or attach media',
+			viewerGmSide: 'Only the GM side can do that. Read this world on its players\u2019 page.',
 			missingBody: 'Missing body',
 			missingProposalId: 'Missing proposalId',
 			missingLanguageChoice: 'Missing language choice',
 			unknownLanguage: (choice) => `Unknown language "${choice}"`,
-			viewerCannotChangeInterval: 'Viewers cannot change when a relation holds',
-			viewerCannotChangeOrdinal: 'Viewers cannot change a session\u2019s number',
-			viewerCannotChangeAliases: 'Viewers cannot change an entry\u2019s aliases',
 			aliasesInvalid: 'The aliases could not be read',
 			aliasLanguageUnknown: (language) => `Unknown language "${language}"`,
 			missingClaims: 'Missing relation',
@@ -1144,24 +1221,7 @@ export const en: Messages = {
 	},
 
 	proposals: {
-		title: 'Proposals',
-
-		inbox: {
-			empty: 'Nothing pending. Edit an entry to start a propagation run.',
-			from: (provenance) => `After ${provenance}`,
-			entriesLabel: (total) => {
-				const form = pluralRules('en').select(total);
-				return `${total} ${form === 'one' ? 'entry' : 'entries'}`;
-			},
-			pendingLabel: (count) => `${count} pending`,
-			importFrom: (playbook) => `After a ${playbook} import`,
-			planless: 'Drafted while preparing the table',
-			importSummary: (total, pending) => {
-				const form = pluralRules('en').select(total);
-				return `${total} ${form === 'one' ? 'proposal' : 'proposals'}: ${pending} pending`;
-			},
-			openImportReview: 'Open import review'
-		},
+		title: 'To decide',
 
 		provenance: (trigger, entityName) => {
 			// A tool call reads the trigger before the entity name for the reason Ask does
@@ -1187,75 +1247,42 @@ export const en: Messages = {
 			return labels[trigger] ?? trigger;
 		},
 
-		plan: {
-			crumbCurrent: 'Plan',
-			heading: (provenance) => `Plan \u00b7 from ${provenance}`
-		},
-
-		checklist: {
-			keptSuffix: (total, cap) =>
-				cap === null ? ` of ${total} kept \u00b7 no cap` : ` of ${total} kept \u00b7 cap ${cap}`,
-			spentCredits: {
-				audit: (credits) => {
-					const form = pluralRules('en').select(credits);
-					return {
-						prefix: '',
-						suffix:
-							form === 'one'
-								? ' credit already spent on the flag still open'
-								: ' credits already spent on the flags still open'
-					};
-				},
-				complete: (credits) => {
-					const form = pluralRules('en').select(credits);
-					return {
-						prefix: '',
-						suffix:
-							form === 'one'
-								? ' credit already spent on this completion'
-								: ' credits already spent on this completion'
-					};
-				},
-				ask: (credits) => {
-					const form = pluralRules('en').select(credits);
-					return {
-						prefix: '',
-						suffix:
-							form === 'one'
-								? ' credit already spent on this draft'
-								: ' credits already spent on this draft'
-					};
-				}
-			},
-			chargedElsewhere: {
-				table: 'This quick action has already spent its credits.',
-				import: 'This import has already spent its credits, one charge per document.'
-			},
-			toGenerate: (count, perDiffCreditsFormatted) => ({
-				prefix: `${count} \u00d7 ${perDiffCreditsFormatted} cr = `,
-				suffix: ' cr to generate'
-			}),
-			alreadySpent: () => ({
-				prefix: 'Already spent: ',
-				suffix: ' cr on this plan'
-			}),
-			drop: 'Drop',
-			empty: 'Nothing left in this plan.',
-			generating: 'Generating\u2026',
-			generateDiffs: (count) => `Generate diffs (${count})`,
-			creditsUnit: 'cr'
-		},
-
 		queue: {
-			empty: 'Nothing left to review.',
-			filterShown: (typeLabel) => `(${typeLabel} shown)`,
-			acceptedSuffix: () => ' accepted',
-			rejectedSuffix: () => ' rejected',
-			supersededSuffix: () => ' dropped',
+			left: (count) =>
+				count === 1
+					? 'One thing. It stays here until you decide it.'
+					: `${count} things, one at a time. What you do not decide stays here.`,
+			empty: 'What your edits touch in other entries arrives here.',
+			emptyAction: 'Write an entry',
+			done: 'Everything is decided',
+			doneHint: 'The next time you change an entry, what it touches shows up here.',
+			home: 'Back to the overview',
+			filterLabel: 'Show',
+			all: 'All',
+			edits: 'Edits',
+			flags: 'Do not add up',
+			imports: 'Import',
+			assistants: 'Assistants',
+			fromEdit: (entryName) =>
+				entryName ? `From your edit to ${entryName}` : 'From one of your edits',
+			flagsGroup: 'Do not add up',
+			fromImport: (playbook, when) => `From a ${playbook} import, ${when}`,
+			fromAssistant: (client) => `From ${client}`,
+			fromPlan: (provenance) => `After ${provenance}`,
+			fromTable: 'Drafted while preparing the table',
+			toPrepare: 'to draft',
+			twoSentences: 'two sentences',
+			newName: 'a name with no entry',
+			noText: 'No wording is written yet. Drafting it costs credits; dropping it writes nothing.',
+			drop: 'Drop',
+			importDone: 'Nothing from this import waits for a decision.',
+			back: 'Back to the list',
+			listLabel: 'What waits for a decision',
+			cardLabel: 'The decision in view',
+			loading: 'Opening the card',
+			more: (count) => `Show ${count} more`,
 			acceptedToast: (entityName) =>
 				entityName ? `Proposal accepted: ${entityName}` : 'Proposal accepted',
-			acceptFailedToast: 'That decision did not go through.',
-			undoFailedToast: 'Could not undo - nothing recorded to restore to.',
 			undo: 'Undo',
 			keyboardNext: 'next',
 			keyboardPrevious: 'previous',
@@ -1301,6 +1328,9 @@ export const en: Messages = {
 				};
 				return labels[origin] ?? `From ${origin}`;
 			},
+			renamed: (from, to) => `New name: ${to} (now ${from})`,
+			namesAdded: (names) => `Other names added: ${names}`,
+			namesRemoved: (names) => `Other names removed: ${names}`,
 			movedOn:
 				'The entry has changed since this was drafted, in a passage the draft rewrites, so it cannot be accepted: it would write over your change. Reject it, or make the change in the entry yourself.',
 			currentText: 'The entry now says',
@@ -1320,7 +1350,6 @@ export const en: Messages = {
 			rejectReasonLabel: (value) => PROPOSAL_REJECT_REASON_LABELS_EN[value] ?? value,
 			waitingOnEntries: (names) => `Accept ${names} first, then this link can be accepted`,
 			supersededEndpoint: 'Dropped: an entry this link needs was rejected',
-			supersededEndpointShort: 'dropped \u00b7 entry rejected',
 			notAdmittedNotice: (typeLabel, fromLabel, toLabel) =>
 				`This link needs "${typeLabel}" to allow ${fromLabel} to ${toLabel}.`,
 			notAdmittedWidenButton: 'Allow it and accept',
@@ -1413,7 +1442,13 @@ export const en: Messages = {
 			headingSettled: 'Nothing waiting here',
 			position: (index, total) => `${index} of ${total}`,
 			announced: (decision, name, position, total, shown) => {
-				const done = { accept: 'Accepted', reject: 'Rejected', undo: 'Undone' }[decision];
+				const done = {
+					accept: 'Accepted',
+					reject: 'Rejected',
+					undo: 'Undone',
+					leave: 'Left as it is',
+					drop: 'Dropped'
+				}[decision];
 				return `${done}: ${name}. Now ${position} of ${total}: ${shown}.`;
 			},
 			failed: (message) => `That decision did not go through: ${message}`,
@@ -1421,33 +1456,12 @@ export const en: Messages = {
 				count === 1
 					? '1 candidate on this entry has no draft yet.'
 					: `${count} candidates on this entry have no draft yet.`,
-			awaitingDiffLink: 'open the plan'
-		},
-
-		review: {
-			awaitingDiff: {
-				kicker: 'Waiting on its diff',
-				body: (entryName) => entryName,
-				noDiffYet: 'No wording written yet, so there is nothing to accept.',
-				reasonLabel: "The copilot's reason:",
-				cost: (credits) => {
-					const form = pluralRules('en').select(credits);
-					return {
-						prefix: 'Generating this diff would cost ',
-						suffix: form === 'one' ? ' credit.' : ' credits.'
-					};
-				},
-				planLink: 'Open the plan',
-				backToEntry: 'Back to the entry'
-			}
+			awaitingDiffLink: 'see them in To decide'
 		},
 
 		errors: {
-			noDiffsToGenerate:
-				'This plan has no edited entry, so there are no propagation diffs to generate',
 			proposalNotFound: 'No such proposal in this universe.',
 			unknownAction: 'Unknown decision.',
-			viewerCannotDecide: 'Read-only access cannot decide a proposal.',
 			missingRejectReason: 'That reject reason is missing.',
 			notRejected: 'This proposal is not rejected.',
 			entryMovedOn:
@@ -1465,13 +1479,8 @@ export const en: Messages = {
 
 	import: {
 		review: {
-			headTitle: (universeName) => `Import review · ${universeName}`,
-			breadcrumbProposals: 'Proposals',
-			breadcrumbCurrent: 'Import review',
-			heading: (playbook) => `Import review · ${playbook}`,
 			stillImporting: (count) =>
 				`Still importing — ${count} proposal${count === 1 ? '' : 's'} so far.`,
-			refresh: 'Refresh',
 			statusNote: {
 				stoppedAtCeiling: (note) =>
 					note
@@ -1481,12 +1490,19 @@ export const en: Messages = {
 				cancelled: (note) => (note ? `Import cancelled: ${note}` : 'Import cancelled.'),
 				failed: (note) => (note ? `Import failed: ${note}` : 'Import failed.')
 			},
-			emptyRunning: 'Nothing to review yet.',
-			emptyRunningExplanation: 'Proposals appear here as the import processes each document.',
-			emptyDone: 'Nothing to review — this import produced no proposals.',
-			filtering: 'Filtering…',
 			documentsProgress: (settled, total) =>
 				`${settled} of ${total} document${total === 1 ? '' : 's'} processed`,
+			matched: {
+				heading: (count) =>
+					count === 1
+						? '1 note matched an entry you already have'
+						: `${count} notes matched entries you already have`,
+				outcome: {
+					unchanged: 'unchanged since the last import',
+					nothing_new: 'nothing new to add',
+					update: 'an update was proposed'
+				}
+			},
 			missing: {
 				heading: (count) =>
 					count === 1
@@ -1496,13 +1512,6 @@ export const en: Messages = {
 					'These existed after an earlier import of this source but were not found this time. Nothing has been deleted — open each one and decide what it means.'
 			},
 			errors: {
-				universeNotFound: (slug) => `No universe named "${slug}"`,
-				jobNotFound: (jobId, universeName) => `No import job "${jobId}" in ${universeName}`,
-				missingProposalId: 'Missing proposal ID.',
-				proposalNotFound: (proposalId) => `No proposal "${proposalId}" in this job.`,
-				missingProposalOrReason: 'Missing proposal ID or reason.',
-				proposalNotRejected: 'That proposal is not rejected.',
-				missingFilterType: 'Missing filter type.',
 				relationEndpointNotAccepted:
 					'This link names an entry the import is still proposing. Accept that entry first.',
 				notAdmitted: (typeLabel, fromLabel, toLabel) =>
@@ -1851,11 +1860,15 @@ export const en: Messages = {
 			reveal: (name) => `Reveal ${name} to the players`,
 			revealNeedsSession: 'Declare a session to reveal anything to the players.',
 			confirmReveal: (name) => `Reveal ${name} to the players? It stays revealed.`,
+			revealedInPart: 'The players know part of this',
+			confirmRevealRest: (name) =>
+				`The players know part of ${name}. Revealing it now gives them everything you left out. Reveal all of it?`,
 			confirm: 'Reveal',
 			cancel: 'Cancel',
 			note: (name) => `Note about ${name}`,
 			proposalWaiting: 'Proposal waiting',
-			noteWaiting: 'Your note is waiting'
+			noteWaiting: 'Your note is waiting',
+			doesNotAddUp: 'Does not add up'
 		},
 
 		place: {
@@ -1985,12 +1998,13 @@ export const en: Messages = {
 			noSessionDeclared:
 				'mark as revealed needs a declared session - set one when declaring context first',
 			placeKept: 'you keep this place to yourself - let it be revealed from its page first',
+			knownInPart: (name) =>
+				`The players know only part of ${name}. Tap reveal again to give them the rest.`,
 			noteEmpty: 'the note is empty',
 			pickNoteTarget: 'pick which entry this note is about',
 			entryNotFound: 'that entry does not exist in this universe',
 			gmOnly: (name) => `${name} is for the GM only, so the players cannot be shown it`,
 			generationOff: 'the Loremaster is off for this world',
-			readOnly: 'You can read this world but not change it, so the table is read-only for you.',
 			placeMoved:
 				'The table has moved to another place, so nothing was done. Check where you are and tap again.',
 			noteProposalFailed: 'could not create the note proposal',
@@ -2300,8 +2314,7 @@ export const en: Messages = {
 				saving: 'Saving\u2026',
 				cancel: 'Cancel',
 				nameRequiredError: 'A name is required.',
-				typeRequiredError: 'Pick a kind.',
-				viewerForbiddenError: 'Viewers cannot create entries.'
+				typeRequiredError: 'Pick a kind.'
 			},
 			filters: {
 				all: 'All',
@@ -2480,25 +2493,134 @@ export const en: Messages = {
 		},
 
 		settings: {
-			headTitle: (universeName) => `Settings: ${universeName}`,
+			headTitle: (section, universeName) => `${section}: ${universeName}`,
 			heading: 'Settings',
-			introBefore: (universeName) =>
-				`Universe settings for ${universeName}. The colour theme and the account's export live in `,
-			introAnd: ' and ',
-			introAfter: ', which apply to the whole account rather than one universe.',
-			appearanceLink: 'Appearance',
-			exportLink: 'Export',
-			viewerForbiddenError: 'Viewers cannot change this setting.',
-			groups: {
-				images: 'Images',
-				loremaster: 'The Loremaster',
-				canon: 'Canon'
+			subtitle: (universeName) => `They apply to ${universeName}.`,
+			sections: {
+				general: 'General and languages',
+				loremaster: 'Loremaster',
+				assistants: 'Connected assistants',
+				media: 'Images and sounds',
+				export: 'Export',
+				delete: 'Delete this world'
+			},
+			assistants: {
+				description: 'Use Claude, ChatGPT or another assistant that speaks MCP on your world.',
+				writingStopped:
+					'Writing is off in this world: assistants can read it, and Canonry refuses their suggestions.',
+				resumeWriting: 'Resume it under Loremaster',
+				switchLabel: (universeName) => `Assistants on ${universeName}`,
+				on: 'On. Only an owner of this world can connect one.',
+				off: 'Off. Canonry refuses every call an assistant makes on this world, from assistants connected before too. Turn it on and they work again.',
+				turnOn: 'Turn on',
+				turnOff: 'Turn off',
+				ownerOnly: 'Only an owner of this world can manage connected assistants.',
+				addressLabel: 'Address to give your assistant',
+				addressHint:
+					'The assistant sends you back here to sign in and choose worlds and permissions.',
+				copy: 'Copy',
+				copied: 'Copied',
+				connectedHeading: 'Who is connected',
+				refusedWhileOff: 'Switched off: every call from these is refused until you turn it on.',
+				none: 'No assistant is connected to this world.',
+				noneWhileOff:
+					'No assistant is connected to this world. Turn the switch on before connecting one.',
+				connectedBy: (person) => `Connected by ${person}`,
+				connectedOn: (date) => `Connected: ${date}`,
+				lastCall: (date) => `Last call: ${date}`,
+				noCall: 'No call yet',
+				scopes: {
+					'canon:read': 'Read',
+					'canon:propose': 'Suggest',
+					'session:submit': 'Send transcripts'
+				},
+				revoke: 'Revoke',
+				revokeNamed: (client) => `Revoke ${client}`,
+				revokeConfirm: (client, universeName) =>
+					`${client} can no longer reach ${universeName} from its next call. To have it back, connect it again.`,
+				revokeYes: (client) => `Yes, revoke ${client}`,
+				keep: 'Cancel',
+				records: (calls, proposals) =>
+					`Of each call Canonry keeps the tool, the world, the time, how long it took and how it ended, never the text read or sent. One connection can make ${calls} calls and ${proposals} proposals a minute.`,
+				canHeading: 'A connected assistant can',
+				can: [
+					'Read everything in the worlds you tick: entries, secrets, GM notes, proposals waiting and flags',
+					'Suggest changes and new entries, which wait for you with its name'
+				],
+				cannotHeading: 'It cannot',
+				cannot: [
+					'Accept on your behalf or write in your canon',
+					'Reveal or publish anything to players'
+				]
+			},
+			general: {
+				assistantsStopped:
+					'Connected assistants are off for this world: every call from the ones connected to it is refused.',
+				manageAssistants: 'Connected assistants',
+				worldLabel: 'World name',
+				rename: 'Rename',
+				renaming: 'Renaming…',
+				renamed: 'Renamed.',
+				nameRequired: 'Give the world a name.',
+				ownerOnly: 'Only the owner can rename this world.',
+				address: (path) => `Renaming keeps the address, ${path}, and the players’ link with it.`,
+				contents: (entries, media) =>
+					`${entries} ${entries === 1 ? 'entry' : 'entries'}, ${media} ${media === 1 ? 'image or sound' : 'images and sounds'}`,
+				typeLabel: 'Kind of world',
+				homebrew: 'Homebrew',
+				homebrewHint: 'You write it, with no base world under it.',
+				derived: (base) => (base ? `Built on ${base}` : 'Built on a base world'),
+				derivedHint: 'Your canon wins over the base world’s.',
+				entryLanguageLabel: 'Language of the entries',
+				entryLanguage: 'Detected entry by entry, when you save',
+				entryLanguageHint:
+					'You can correct it on the entry. Canonry does not translate what you wrote.',
+				translatedLink: 'What gets translated',
+				interfaceLabel: 'Interface language',
+				interfaceHint: 'It belongs to your account, the same in every world.',
+				changeLanguage: 'Change language',
+				themeLabel: 'Theme',
+				themeValue: 'Light, dark or like your device',
+				openAppearance: 'Open Appearance',
+				noVoice: 'The Loremaster has no voice for this world yet.',
+				chooseVoice: 'Choose the voice',
+				noStyle: 'Images have no style for this world yet.',
+				chooseStyle: 'Choose the style'
+			},
+			sounds: {
+				heading: 'Sounds',
+				text: 'Ambient sound starts from the table, place by place. A sound already made is reused.',
+				openTable: 'Open the table'
+			},
+			export: {
+				allWorlds: 'All your worlds',
+				download: (universeName) => `Download ${universeName}`
+			},
+			deletion: {
+				intro: 'This cannot be undone. Your account and your other worlds stay.',
+				goes: (universeName) => `These go with ${universeName}:`,
+				entries: (count) => `${count} ${count === 1 ? 'entry' : 'entries'}, with their history`,
+				proposals: (count) => `${count} ${count === 1 ? 'proposal' : 'proposals'} still to decide`,
+				media: (count) => `${count} ${count === 1 ? 'image or sound' : 'images and sounds'}`,
+				conversations: (count) =>
+					`${count} kept ${count === 1 ? 'answer' : 'answers'} from the Loremaster`,
+				players: (path) => `The players’ pages at ${path}`,
+				imports: 'Running imports, which stop, and the files you uploaded',
+				copyFirst: 'Keep a copy first.',
+				exportLink: 'Export',
+				confirmLabel: (universeName) => `Type ${universeName} to confirm`,
+				button: (universeName) => `Delete ${universeName}`,
+				deleting: 'Deleting…',
+				mismatch: (universeName) => `Type the world’s name, ${universeName}, exactly.`,
+				ownerOnly: 'Only the account that owns this world can delete it.',
+				derived: (names) =>
+					`Other worlds are built on this one, so it cannot be deleted while they exist: ${names}.`
 			},
 			unsetMark: 'Unset',
 			aiToggle: {
 				heading: 'Loremaster writing',
 				description: (universeName) =>
-					`Turns off new proposals, images, Ask and warm pre-computation for ${universeName}. Search and mention suggestions keep reading this universe, and cost nothing.`,
+					`Turns off new proposals, those of connected assistants included, images, Ask and warm pre-computation for ${universeName}. Search and mention suggestions keep reading this universe, and cost nothing.`,
 				stopWriting: 'Stop writing',
 				stoppingWriting: 'Stopping writing…',
 				resumeWriting: 'Resume writing',
@@ -2596,28 +2718,6 @@ export const en: Messages = {
 				sourceUrlRequiredError: 'The source page needs a url.',
 				alreadySupersededError: 'This page is already superseded.',
 				missingIdError: 'Missing supersede id.'
-			},
-			relations: {
-				cardHeading: 'Relation catalogue',
-				cardDescription: (universeName) =>
-					`Every relation type ${universeName} can use, the shipped catalogue and its own, with how many relations use each one.`,
-				cardCountOwn: (count) => {
-					const form = pluralRules('en').select(count);
-					if (count === 0) return 'No types of its own yet.';
-					return `${count} ${form === 'one' ? 'type' : 'types'} of its own.`;
-				},
-				manageLink: 'Manage relation types'
-			},
-			kinds: {
-				cardHeading: 'Entry kinds',
-				cardDescription: (universeName) =>
-					`Every kind of entry ${universeName} can file: the six Canonry ships and the kinds you add under them.`,
-				cardCountOwn: (count) => {
-					const form = pluralRules('en').select(count);
-					if (count === 0) return 'No kinds of its own yet.';
-					return `${count} ${form === 'one' ? 'kind' : 'kinds'} of its own.`;
-				},
-				manageLink: 'Manage entry kinds'
 			}
 		},
 		// LOR-1230: the entity kind catalogue, `/w/[universe]/kinds`, beside the relation one.
@@ -2636,7 +2736,6 @@ export const en: Messages = {
 			emptyOwn: 'No kinds of its own yet.',
 			emptyOwnExplanation:
 				'Add one under a shipped kind, or under one you already added, and it appears in the New entry dialog and the entries filter.',
-			viewerForbiddenError: 'Viewers can read the catalogue but cannot change it.',
 			table: {
 				kind: 'Kind',
 				under: 'Under',
@@ -2712,8 +2811,8 @@ export const en: Messages = {
 		// here now.
 		relations: {
 			close: 'Close',
-			headTitle: (universeName) => `Relation catalogue: ${universeName}`,
-			title: 'Relation catalogue',
+			headTitle: (universeName) => `Link types: ${universeName}`,
+			title: 'Link types',
 			description: (universeName) =>
 				`Every relation type ${universeName} can use: the shipped catalogue every world starts with, and this universe's own. Rename, widen or translate your own, merge two into one; the shipped catalogue stays a migration's to change.`,
 			shippedHeading: 'Shipped catalogue',
@@ -2934,15 +3033,13 @@ export const en: Messages = {
 					'That predicate cannot be paired: it has to be one of this universe\u2019s own, point at an entry, and have no inverse yet.',
 				whyRequiredError: 'Say why this predicate is needed.',
 				notAllowedError: 'That combination of characteristics is not allowed.'
-			},
-			viewerForbiddenError: 'Viewers cannot change the relation catalogue.'
+			}
 		},
 		players: {
 			headTitle: (universeName) => `Players · ${universeName}`,
 			heading: 'Players',
 			description: 'What the party has learned, and what is still behind the screen.',
 			olderHeading: 'Older versions on the players’ wiki',
-			viewerCannotReveal: 'Only the GM can reveal.',
 			wikiLinkLabel: "The players' wiki",
 			openWikiLink: "Open the players' wiki",
 			// Issue #791: the address pill's own accessible name, since the visible label is

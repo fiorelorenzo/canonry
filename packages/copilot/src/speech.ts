@@ -172,6 +172,14 @@ export const IMPORT_RATIONALE_MATCHED: Record<Locale, (path: string) => string> 
 	it: (path) => `Reimportato da "${path}": corrisponde a una voce già esistente.`
 };
 
+/** SPEC.md §6.4's conflict: the file changed and so did the entry, since the last import. */
+export const IMPORT_RATIONALE_CONFLICT: Record<Locale, (path: string) => string> = {
+	en: (path) =>
+		`"${path}" changed, and so did this entry since it was imported. Accepting replaces the entry's text with the file's.`,
+	it: (path) =>
+		`"${path}" è cambiato, e anche questa voce dopo l’importazione. Accettando, il testo del file sostituisce quello della voce.`
+};
+
 /** A relation proposal's rationale - always a re-import in the sense that the relation
  * itself carries no "new vs matched" distinction the way an entity does. */
 export const IMPORT_RATIONALE_RELATION: Record<Locale, (path: string) => string> = {

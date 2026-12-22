@@ -4,7 +4,7 @@
  * issue #62's exclusion list honoured at retrieval.
  */
 import { randomUUID } from 'node:crypto';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
 	closeDb,
 	createDataSource,
@@ -500,5 +500,52 @@ describe('retrieveForUniverse: supersede honoured at retrieval (issue #19)', () 
 			threshold: -1
 		});
 		expect(stillSees.some((hit) => hit.payload.url === waterdeepUrl)).toBe(true);
+	});
+});
+
+describe('indexDataSource when the Qdrant write fails (LOR-1677)', () => {
+	it('writes the vectors it already has, embedding the page once', async () => {
+		const { owner, universe: u } = await insertUniverseWithOwner(db);
+		const source = await createDataSource(db, { universeId: u.id, type: 'wiki', name: 'Wiki' });
+		await recordLicenceReview(db, {
+			dataSourceId: source.id,
+			licence: 'CC BY-SA 3.0',
+			reviewedBy: owner.id
+		});
+		let failures = 1;
+		const flaky = createVectorClient();
+		const upsert = flaky.upsert.bind(flaky);
+		flaky.upsert = async (...args) => {
+			if (failures-- > 0) throw Object.assign(new Error('Qdrant is away'), { status: 503 });
+			return upsert(...args);
+		};
+		const embedder = vi.fn(hashingEmbedder);
+
+		const result = await indexDataSource(
+			{
+				db,
+				vectorClient: flaky,
+				wikiClient: {
+					listPageTitles: async () => ['Page'],
+					getPage: async () => ({
+						title: 'Page',
+						url: 'https://wiki.example.com/Page',
+						wikitext: 'A coastal trading city.',
+						updatedAt: new Date('2026-01-01T00:00:00.000Z')
+					})
+				},
+				extractor: heuristicExtractor,
+				embedder
+			},
+			{
+				dataSourceId: source.id,
+				universeId: u.id,
+				collectionName: scratchCollection(),
+				vectorSize: HASH_VECTOR_SIZE
+			}
+		);
+
+		expect(result.totalChunkCount).toBe(1);
+		expect(embedder).toHaveBeenCalledTimes(1);
 	});
 });
