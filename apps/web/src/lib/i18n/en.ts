@@ -836,7 +836,6 @@ export const en: Messages = {
 			reveal: 'Reveal this version',
 			changed: 'The entry changed while you were looking. Check the difference again.',
 			failed: 'This version could not be revealed. Reload the page and try again.',
-			fact: (value, sentence) => `${value} (from \u201c${sentence}\u201d)`,
 			link: (written, from, to) =>
 				from === null
 					? `The link \u201c${written}\u201d will lead to ${to}.`
@@ -1881,6 +1880,9 @@ export const en: Messages = {
 			reveal: (name) => `Reveal ${name} to the players`,
 			revealNeedsSession: 'Declare a session to reveal anything to the players.',
 			confirmReveal: (name) => `Reveal ${name} to the players? It stays revealed.`,
+			revealedInPart: 'The players know part of this',
+			confirmRevealRest: (name) =>
+				`The players know part of ${name}. Revealing it now gives them everything you left out. Reveal all of it?`,
 			confirm: 'Reveal',
 			cancel: 'Cancel',
 			note: (name) => `Note about ${name}`,
@@ -2016,6 +2018,8 @@ export const en: Messages = {
 			noSessionDeclared:
 				'mark as revealed needs a declared session - set one when declaring context first',
 			placeKept: 'you keep this place to yourself - let it be revealed from its page first',
+			knownInPart: (name) =>
+				`The players know only part of ${name}. Tap reveal again to give them the rest.`,
 			noteEmpty: 'the note is empty',
 			pickNoteTarget: 'pick which entry this note is about',
 			entryNotFound: 'that entry does not exist in this universe',

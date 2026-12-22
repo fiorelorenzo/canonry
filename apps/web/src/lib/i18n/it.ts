@@ -841,7 +841,6 @@ export const it: Messages = {
 			reveal: 'Rivela questa versione',
 			changed: 'La voce è cambiata mentre la guardavi. Ricontrolla le differenze.',
 			failed: 'Non è stato possibile rivelare questa versione. Ricarica la pagina e riprova.',
-			fact: (value, sentence) => `${value} (da “${sentence}”)`,
 			link: (written, from, to) =>
 				from === null
 					? `Il collegamento “${written}” porterà a ${to}.`
@@ -1928,6 +1927,9 @@ export const it: Messages = {
 			reveal: (name) => `Rivela ${name} ai giocatori`,
 			revealNeedsSession: 'Dichiara una sessione per rivelare qualcosa ai giocatori.',
 			confirmReveal: (name) => `Rivelare ${name} ai giocatori? Non si può annullare.`,
+			revealedInPart: 'I giocatori ne conoscono una parte',
+			confirmRevealRest: (name) =>
+				`I giocatori conoscono una parte di ${name}. Se riveli adesso ricevono tutto quello che hai lasciato fuori. Rivelare tutto?`,
 			confirm: 'Rivela',
 			cancel: 'Annulla',
 			note: (name) => `Nota su ${name}`,
@@ -2064,6 +2066,8 @@ export const it: Messages = {
 			noSessionDeclared:
 				'segnare come rivelato richiede una sessione dichiarata - impostane una dichiarando il contesto',
 			placeKept: 'questo luogo lo tieni solo per te - rendilo prima rivelabile dalla sua pagina',
+			knownInPart: (name) =>
+				`I giocatori conoscono solo una parte di ${name}. Tocca di nuovo rivela per dare loro il resto.`,
 			noteEmpty: 'la nota è vuota',
 			pickNoteTarget: 'scegli a quale voce si riferisce questa nota',
 			entryNotFound: 'quella voce non esiste in questo universo',
