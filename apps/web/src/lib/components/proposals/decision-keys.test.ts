@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { swallowHeldDecision } from './decision-keys.js';
+import { swallowHeldDecision, swallowRepeatClick } from './decision-keys.js';
 
 const onButton = { closest: () => ({}) } as unknown as EventTarget;
 const onText = { closest: () => null } as unknown as EventTarget;
@@ -28,5 +28,25 @@ describe('a held decision key', () => {
 		for (const key of ['j', 'k', ' ', 'ArrowDown']) {
 			expect(press(key, true)).toEqual({ swallowed: false, cancelled: false });
 		}
+	});
+});
+
+describe('swallowRepeatClick', () => {
+	const click = (detail: number) => ({
+		detail,
+		preventDefault: vi.fn(),
+		stopPropagation: vi.fn()
+	});
+
+	it('lets one press through and stops the second of a double click or tap', () => {
+		for (const detail of [0, 1]) {
+			const event = click(detail);
+			swallowRepeatClick(event);
+			expect(event.stopPropagation).not.toHaveBeenCalled();
+		}
+		const second = click(2);
+		swallowRepeatClick(second);
+		expect(second.stopPropagation).toHaveBeenCalled();
+		expect(second.preventDefault).toHaveBeenCalled();
 	});
 });

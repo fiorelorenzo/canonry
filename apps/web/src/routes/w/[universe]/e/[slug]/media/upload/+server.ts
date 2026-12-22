@@ -2,7 +2,7 @@
  * #252: a GM's own file - a map, a portrait commission, a photo of a hand-drawn dungeon
  * - has nowhere to go today, which is a hole in a product whose point is that the wiki is
  * good even with the AI switched off (guardrail 4). This is the multipart counterpart of
- * `media/generate`: same writer check, same storage seam, but nothing here ever calls a
+ * `media/generate`: same storage seam, but nothing here ever calls a
  * model, so it charges nothing and writes no `model_call` row.
  *
  * Validation is deterministic and runs before anything is stored, same posture
@@ -20,7 +20,7 @@ import { messages } from '#lib/i18n/index.ts';
 import { mediaStorage } from '#lib/server/media.ts';
 import { MAX_IMAGE_UPLOAD_BYTES, MAX_IMAGE_UPLOAD_MB } from '#lib/upload-limits.ts';
 import type { RequestHandler } from './$types';
-import { loadMediaContext, requireWriter } from '../_context.js';
+import { loadMediaContext } from '../_context.js';
 
 type AllowedImageMimeType = 'image/png' | 'image/jpeg' | 'image/webp';
 
@@ -48,7 +48,6 @@ function sniffImageMimeType(bytes: Uint8Array): AllowedImageMimeType | undefined
 
 export const POST: RequestHandler = async ({ request, params, locals }) => {
 	const context = await loadMediaContext(locals, params.universe, params.slug);
-	requireWriter(locals, context.role);
 	const t = messages(locals.locale);
 
 	const form = await request.formData();

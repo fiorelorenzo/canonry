@@ -41,6 +41,7 @@ import { lockDerivation, refreshDerivedClaims } from './derived-claims.js';
 import { inverseTargetFor, predicateShapeOf, RelationTypeInvalidError } from './predicates.js';
 import { proposal, proposalPlan } from '../schema/proposal.js';
 import { revision } from '../schema/revision.js';
+import { PARSED_IMPORT_MODEL_ID } from '../schema/proposal-origin.js';
 import { entitySourceRef, importJob } from '../schema/source.js';
 import { userBilling } from '../schema/billing.js';
 import { universe } from '../schema/universe.js';
@@ -636,10 +637,8 @@ export async function universeGenerationOn(db: Db, universeId: string): Promise<
 	return row?.aiEnabled ?? false;
 }
 
-/** SPEC.md §6.4 step 1: "external id - exact, free, no model involved." Scoped to
- * `universeId` even though `(sourceSystem, externalId)` is already globally unique
- * (SPEC.md §6.5: "every tool call is checked against the job's universe") - belt and
- * braces against a job somehow being handed another universe's id. */
+/** SPEC.md §6.4 step 1: "external id - exact, free, no model involved." In one world only:
+ * the same path in another world is another record. */
 export async function findEntityBySourceRef(
 	db: Db,
 	universeId: string,
@@ -659,9 +658,9 @@ export async function findEntityBySourceRef(
 		.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
 		.where(
 			and(
+				eq(entitySourceRef.universeId, universeId),
 				eq(entitySourceRef.sourceSystem, sourceSystem),
-				eq(entitySourceRef.externalId, externalId),
-				eq(entity.universeId, universeId)
+				eq(entitySourceRef.externalId, externalId)
 			)
 		)
 		.limit(1);
@@ -1290,6 +1289,30 @@ export async function foldEntitySightingIntoPendingProposal(
 	});
 }
 
+/** The body a parser proposed for this file the last time one of its proposals carrying a body
+ * was accepted on the entry, or null when none was. The entry still saying it means nobody has
+ * edited it; a revision cannot say so, since an accept rebased over an edit, or one that writes a
+ * name alone, holds the GM's words under the parser's mark. */
+export async function parsedTextFor(
+	db: Db,
+	entityId: string,
+	path: string
+): Promise<string | null> {
+	const accepted = await db
+		.select({ patch: proposal.patch, evidence: proposal.evidence })
+		.from(revision)
+		.innerJoin(proposal, eq(proposal.id, revision.proposalId))
+		.where(and(eq(revision.entityId, entityId), eq(proposal.modelId, PARSED_IMPORT_MODEL_ID)))
+		.orderBy(desc(revision.createdAt));
+	for (const row of accepted) {
+		const evidence = row.evidence as { sourceRef?: { path?: string } } | null;
+		const patch = row.patch as { body?: string; after?: string } | null;
+		const text = patch?.after ?? patch?.body;
+		if (evidence?.sourceRef?.path === path && text !== undefined) return text;
+	}
+	return null;
+}
+
 export interface RecordEntitySourceRefInput {
 	entityId: string;
 	sourceSystem: string;
@@ -1300,7 +1323,9 @@ export interface RecordEntitySourceRefInput {
 }
 
 /** Writes (or refreshes) the row that makes a later re-import of the same document a
- * no-op (SPEC.md §6.4). `onConflictDoUpdate` on `(sourceSystem, externalId)` only
+ * no-op (SPEC.md §6.4), in the world of `entityId`. A row that is there stays on its entry: a
+ * file names others too, and accepting one of them refreshes what was seen of the file without
+ * handing it the file. `onConflictDoUpdate` on the key only
  * actually de-duplicates when `externalId` is non-null - Postgres treats NULLs as
  * distinct in a unique index, which matches SPEC.md §6.4's own framing: a source with no
  * stable id ("Obsidian file paths change, a PDF has none") never had an exact-match path
@@ -1309,22 +1334,27 @@ export async function recordEntitySourceRef(
 	db: Db,
 	input: RecordEntitySourceRefInput
 ): Promise<EntitySourceRefRow> {
+	const values = {
+		...input,
+		universeId: sql<string>`(select ${entity.universeId} from ${entity} where ${entity.id} = ${input.entityId})`,
+		lastSeenAt: new Date()
+	};
 	if (input.externalId === null) {
-		const [row] = await db
-			.insert(entitySourceRef)
-			.values({ ...input, lastSeenAt: new Date() })
-			.returning();
+		const [row] = await db.insert(entitySourceRef).values(values).returning();
 		if (!row) throw new Error('recordEntitySourceRef: insert returned no row');
 		return row;
 	}
 
 	const [row] = await db
 		.insert(entitySourceRef)
-		.values({ ...input, lastSeenAt: new Date() })
+		.values(values)
 		.onConflictDoUpdate({
-			target: [entitySourceRef.sourceSystem, entitySourceRef.externalId],
+			target: [
+				entitySourceRef.universeId,
+				entitySourceRef.sourceSystem,
+				entitySourceRef.externalId
+			],
 			set: {
-				entityId: input.entityId,
 				sourceUrl: input.sourceUrl,
 				contentHash: input.contentHash,
 				missingInSource: false,
@@ -1373,9 +1403,6 @@ export async function syncMissingEntitySourceRefs(
 	input: SyncMissingEntitySourceRefsInput
 ): Promise<SyncMissingEntitySourceRefsResult> {
 	return db.transaction(async (tx) => {
-		const universeEntityIds = () =>
-			tx.select({ id: entity.id }).from(entity).where(eq(entity.universeId, input.universeId));
-
 		const markedMissing = await tx
 			.update(entitySourceRef)
 			.set({ missingInSource: true, lastImportJobId: input.importJobId })
@@ -1384,7 +1411,7 @@ export async function syncMissingEntitySourceRefs(
 					eq(entitySourceRef.sourceSystem, input.sourceSystem),
 					isNotNull(entitySourceRef.externalId),
 					eq(entitySourceRef.missingInSource, false),
-					inArray(entitySourceRef.entityId, universeEntityIds()),
+					eq(entitySourceRef.universeId, input.universeId),
 					notInArray(entitySourceRef.externalId, input.touchedExternalIds)
 				)
 			)
@@ -1398,7 +1425,7 @@ export async function syncMissingEntitySourceRefs(
 					eq(entitySourceRef.sourceSystem, input.sourceSystem),
 					isNotNull(entitySourceRef.externalId),
 					eq(entitySourceRef.missingInSource, true),
-					inArray(entitySourceRef.entityId, universeEntityIds()),
+					eq(entitySourceRef.universeId, input.universeId),
 					inArray(entitySourceRef.externalId, input.touchedExternalIds)
 				)
 			)

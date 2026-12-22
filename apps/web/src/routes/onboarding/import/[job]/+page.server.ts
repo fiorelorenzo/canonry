@@ -8,7 +8,7 @@
  *
  * Nothing is decided here: proposals are decided in the queue (RD8).
  */
-import { error, fail, redirect } from '@sveltejs/kit';
+import { fail, redirect } from '@sveltejs/kit';
 import { getBalance, resumeImportJob } from '@canonry/db';
 import { messages } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
@@ -55,7 +55,6 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 			outcomeNote: job.outcomeNote
 		},
 		universe: { slug: access.universe.slug, name: access.universe.name },
-		canWrite: access.role !== 'viewer',
 		// Guardrail 4: no Loremaster is drawn over a run a parser does.
 		byParser: job.reading === 'rules',
 		proposals: await importFeed(job, proposals),
@@ -63,24 +62,21 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	};
 };
 
-async function writer(locals: App.Locals, jobId: string) {
+async function signedInJob(locals: App.Locals, jobId: string) {
 	if (!locals.user) redirect(303, '/auth/sign-in');
 	const found = await requireJobAccess(locals.user.id, jobId, locals.locale);
-	if (found.access.role === 'viewer') {
-		error(403, messages(locals.locale).import.existing.viewerNotice);
-	}
 	return { ...found, userId: locals.user.id };
 }
 
 export const actions: Actions = {
 	cancel: async ({ params, locals }) => {
-		const { job } = await writer(locals, params.job);
+		const { job } = await signedInJob(locals, params.job);
 		await cancelImportRun(db(), job.id);
 		return { cancelled: true };
 	},
 
 	resume: async ({ params, locals }) => {
-		const { job, access, userId } = await writer(locals, params.job);
+		const { job, access, userId } = await signedInJob(locals, params.job);
 		const t = messages(locals.locale).import.job.errors;
 		if (job.status !== 'stopped_at_ceiling') return fail(409, { error: t.notResumable });
 		const release = await takeStoredRead(userId, job.artefactPath);

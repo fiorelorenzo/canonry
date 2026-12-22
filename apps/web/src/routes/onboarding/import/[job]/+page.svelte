@@ -149,13 +149,13 @@
 		<div class="flex flex-wrap items-center gap-3">
 			{#if pending > 0}
 				<Button
-					variant={data.resume && data.canWrite ? 'secondary' : 'default'}
+					variant={data.resume ? 'secondary' : 'default'}
 					href={resolve(`w/${data.universe.slug}/proposals`)}
 				>
 					{t.job.reviewNow(pending)}
 				</Button>
 			{/if}
-			{#if data.canWrite && data.resume && !data.resume.generationOff && job.status === 'stopped_at_ceiling'}
+			{#if data.resume && !data.resume.generationOff && job.status === 'stopped_at_ceiling'}
 				<form method="POST" action="?/resume" use:enhance={submit}>
 					<Button type="submit" busy={submitting} busyLabel={t.job.resuming}>
 						{data.resume.credits === 0
@@ -174,7 +174,7 @@
 			</Button>
 		</div>
 
-		{#if running && data.canWrite}
+		{#if running}
 			{#if confirming}
 				<Notice tone="warn">
 					<p id="cancel-ask">{t.job.cancelAsk}</p>

@@ -19,7 +19,6 @@
 		entityId,
 		visibility,
 		revealed,
-		canChange,
 		locale
 	}: {
 		universeSlug: string;
@@ -27,7 +26,6 @@
 		visibility: EntityVisibility;
 		/** Whether the players have been shown this entry at some point. */
 		revealed: boolean;
-		canChange: boolean;
 		locale: Locale;
 	} = $props();
 
@@ -43,27 +41,25 @@
 
 <div class="text-body text-ink-2">
 	<p>{says}</p>
-	{#if canChange}
-		<form
-			class="mt-2"
-			method="POST"
-			action="{resolve(`w/${universeSlug}/players`)}?/setVisibility"
-			use:enhance={() => {
-				pending = true;
-				return async ({ result }) => {
-					failed = result.type !== 'success';
-					await refreshAll();
-					pending = false;
-				};
-			}}
-		>
-			<input type="hidden" name="entityId" value={entityId} />
-			<input type="hidden" name="visibility" value={kept ? 'revealable' : 'gm_only'} />
-			<Button type="submit" variant="secondary" size="sm" busy={pending}>
-				{kept ? (revealed ? o.giveBack : o.allow) : o.keep}
-			</Button>
-		</form>
-	{/if}
+	<form
+		class="mt-2"
+		method="POST"
+		action="{resolve(`w/${universeSlug}/players`)}?/setVisibility"
+		use:enhance={() => {
+			pending = true;
+			return async ({ result }) => {
+				failed = result.type !== 'success';
+				await refreshAll();
+				pending = false;
+			};
+		}}
+	>
+		<input type="hidden" name="entityId" value={entityId} />
+		<input type="hidden" name="visibility" value={kept ? 'revealable' : 'gm_only'} />
+		<Button type="submit" variant="secondary" size="sm" busy={pending}>
+			{kept ? (revealed ? o.giveBack : o.allow) : o.keep}
+		</Button>
+	</form>
 	{#if failed}
 		<Notice tone="danger" class="mt-2" role="alert">{o.failed}</Notice>
 	{/if}

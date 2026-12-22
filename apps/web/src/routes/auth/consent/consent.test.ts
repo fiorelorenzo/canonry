@@ -12,10 +12,11 @@
  * whose signature does not match is not rendered at all.
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { closeDb, createDb, liveMcpGrants, type Db } from '@canonry/db';
-import { universe } from '@canonry/db/schema';
+import { closeDb, createDb, eq, liveMcpGrants, type Db } from '@canonry/db';
+import { oauthConsent, universe } from '@canonry/db/schema';
 import { APIError } from 'better-auth/api';
 import { isActionFailure, isRedirect, type Cookies } from '@sveltejs/kit';
+import { messages } from '#lib/i18n/index.ts';
 import { env } from '#lib/server/runtime-env.ts';
 import { resolveAuthOrigin } from '#lib/server/mcp/config.ts';
 import { ConsentRequestError, loadConsentView, signedQueryOf } from '#lib/server/mcp/consent.ts';
@@ -95,12 +96,19 @@ describe('/auth/consent (LOR-1246)', () => {
 				ownerUserId: userId,
 				name: 'Valdoria',
 				slug: `v-${randomUUID()}`,
-				kind: 'homebrew'
+				kind: 'homebrew',
+				assistantsAllowed: true
 			})
 			.returning();
 		const [second] = await db
 			.insert(universe)
-			.values({ ownerUserId: userId, name: 'Ashmark', slug: `a-${randomUUID()}`, kind: 'homebrew' })
+			.values({
+				ownerUserId: userId,
+				name: 'Ashmark',
+				slug: `a-${randomUUID()}`,
+				kind: 'homebrew',
+				assistantsAllowed: true
+			})
 			.returning();
 		return { userId, cookie, first: first!, second: second! };
 	}
@@ -322,6 +330,38 @@ describe('/auth/consent (LOR-1246)', () => {
 			universe: [who.first.id]
 		});
 		expect(await liveMcpGrants(db, { userId: who.userId, clientId: CLIENT_ID })).toEqual([]);
+	});
+
+	it('offers a world with assistants switched off as such, and grants nothing for it', async () => {
+		const who = await gm();
+		await db
+			.update(universe)
+			.set({ assistantsAllowed: false })
+			.where(eq(universe.id, who.first.id));
+		const url = await consentUrl(who.cookie);
+
+		const data = (await load(loadEvent(who, url))) as {
+			view: { universes: { id: string; assistantsAllowed: boolean }[] };
+		};
+		expect(Object.fromEntries(data.view.universes.map((u) => [u.id, u.assistantsAllowed]))).toEqual(
+			{ [who.first.id]: false, [who.second.id]: true }
+		);
+
+		const refused = await actions.decide(
+			decideEvent(who, {
+				oauth_query: signedQueryOf(url.search)!,
+				decision: 'allow',
+				universe: [who.first.id, who.second.id],
+				scope: ['canon:read']
+			})
+		);
+		expect(isActionFailure(refused) && refused.data).toMatchObject({
+			error: messages('en').auth.consent.errors.assistantsOff
+		});
+		expect(await liveMcpGrants(db, { userId: who.userId, clientId: CLIENT_ID })).toEqual([]);
+		expect(await db.select().from(oauthConsent).where(eq(oauthConsent.userId, who.userId))).toEqual(
+			[]
+		);
 	});
 
 	it('refuses a universe that belongs to somebody else', async () => {

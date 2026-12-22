@@ -360,6 +360,39 @@ describe('import job lifecycle and matching queries (issues #26, #27, #30, #36)'
 				.where(eq(entitySourceRef.externalId, externalId));
 			expect(rows).toHaveLength(1);
 		});
+
+		it('keeps one record per world for the same path, so neither import moves the other’s', async () => {
+			const externalId = unique('notes/inn.md');
+			const worlds = [await jobFixture(), await jobFixture()];
+			const entries: string[] = [];
+			for (const { universe: u, job } of worlds) {
+				const [row] = await db
+					.insert(entity)
+					.values({
+						universeId: u.id,
+						kindId: SHIPPED_ENTITY_KIND_ID.place,
+						name: 'Inn',
+						slug: unique('inn')
+					})
+					.returning();
+				entries.push(row!.id);
+				await recordEntitySourceRef(db, {
+					entityId: row!.id,
+					sourceSystem: 'obsidian',
+					externalId,
+					sourceUrl: null,
+					contentHash: `hash-of-${u.id}`,
+					lastImportJobId: job.id
+				});
+			}
+
+			for (const [index, { universe: u }] of worlds.entries()) {
+				expect(await findEntityBySourceRef(db, u.id, 'obsidian', externalId)).toMatchObject({
+					entityId: entries[index],
+					contentHash: `hash-of-${u.id}`
+				});
+			}
+		});
 	});
 
 	describe('syncMissingEntitySourceRefs / missingEntitySourceRefsForJob (issue #163, SPEC.md §6.4)', () => {
@@ -899,7 +932,7 @@ describe('import job lifecycle and matching queries (issues #26, #27, #30, #36)'
 				contentHash: 'hash-doc-2'
 			});
 
-			const row = await getProposal(db, character.id);
+			const row = await getProposal(db, character.universeId, character.id);
 			expect(row?.patch).toMatchObject({ aliases: ['Al', 'Captain Vane'] });
 		});
 
@@ -916,7 +949,7 @@ describe('import job lifecycle and matching queries (issues #26, #27, #30, #36)'
 				contentHash: 'hash-never'
 			});
 
-			const row = await getProposal(db, character.id);
+			const row = await getProposal(db, character.universeId, character.id);
 			expect(row?.outcome).toBe('accepted');
 			expect(row?.patch).toMatchObject({ aliases: [] });
 		});
@@ -933,7 +966,7 @@ describe('import job lifecycle and matching queries (issues #26, #27, #30, #36)'
 				contentHash: 'hash-doc-2'
 			});
 
-			const row = await getProposal(db, character.id);
+			const row = await getProposal(db, character.universeId, character.id);
 			expect(row?.evidence).toMatchObject({
 				foldedSources: [
 					{
@@ -960,7 +993,7 @@ describe('import job lifecycle and matching queries (issues #26, #27, #30, #36)'
 			await fold();
 			await fold();
 
-			const row = await getProposal(db, character.id);
+			const row = await getProposal(db, character.universeId, character.id);
 			const evidence = row?.evidence as { foldedSources?: unknown[] };
 			expect(evidence.foldedSources).toHaveLength(1);
 		});

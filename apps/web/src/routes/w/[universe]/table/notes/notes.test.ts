@@ -17,7 +17,7 @@ import { render } from 'svelte/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import ProposalDiffCard from '#lib/components/proposals/ProposalDiffCard.svelte';
-import { reviewableProposalById } from '#lib/server/proposals.ts';
+import { decisionCard } from '#lib/server/decision-card.ts';
 import { POST } from './+server.js';
 
 const DATABASE_URL =
@@ -78,8 +78,9 @@ describe('POST .../table/notes', () => {
 	});
 
 	async function card(): Promise<{ origin: string; html: string }> {
-		const candidate = await reviewableProposalById(db, universeId, proposalId);
-		if (!candidate) throw new Error('the note is not reviewable');
+		const found = await decisionCard(db, universeId, proposalId, 'en');
+		if (found?.type !== 'change') throw new Error('the note is not reviewable');
+		const { candidate } = found;
 		const { body } = render(ProposalDiffCard, {
 			props: { candidate, universeSlug: userId, locale: 'en', headingLevel: 2 }
 		});

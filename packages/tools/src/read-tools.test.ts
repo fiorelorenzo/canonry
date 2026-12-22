@@ -357,7 +357,7 @@ describe('entity_claims', () => {
 		);
 	});
 
-	it('gives a viewer the sentence but not its offsets, and not a value nobody wrote a sentence for', async () => {
+	it('gives a viewer neither the sentence nor its offsets, and not a value nobody wrote a sentence for', async () => {
 		const result = await call(viewer(), 'entity_claims', {
 			entry: world.e.aldric,
 			predicate: 'member_of'
@@ -365,7 +365,8 @@ describe('entity_claims', () => {
 		expect(result.claims[0].evidence).toMatchObject({
 			sourceKind: 'reading',
 			entry: { id: world.e.aldric },
-			excerpt: 'Aldric Vane was dismissed from the Harbour Watch after the Sable Winter.',
+			// The GM may have left the sentence out of what players read (LOR-1601).
+			excerpt: null,
 			span: null,
 			revisionId: null
 		});

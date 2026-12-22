@@ -22,7 +22,7 @@
  * packages/db/src/queries/metrics.ts's importsToFirstAcceptedProposal already reads them.
  */
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, writeFile, stat } from 'node:fs/promises';
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { env } from '#lib/server/runtime-env.ts';
@@ -224,6 +224,16 @@ function tempUploadNamePath(tempId: string): string {
  * id comes back through a form field, so knowing it must not be enough to read the file. */
 function tempUploadOwnerPath(tempId: string): string {
 	return path.join(importRoot(), `${tempId}.owner`);
+}
+
+/** Removes an upload and the files kept beside it. A path outside the upload folder is not one
+ * of ours, and is left alone. */
+export async function removeUpload(artefactPath: string): Promise<void> {
+	if (path.dirname(artefactPath) !== importRoot() || !artefactPath.endsWith('.upload')) return;
+	const base = artefactPath.slice(0, -'.upload'.length);
+	await Promise.all(
+		['.upload', '.name', '.owner'].map((suffix) => rm(`${base}${suffix}`, { force: true }))
+	);
 }
 
 /** An upload id is one of `storeUpload`'s own, so it has to look like one before it names a
@@ -1683,7 +1693,7 @@ export async function resumePlan(database: Db, job: ImportJobRow) {
 // Reading back a running (or finished) job's live feed for the onboarding page's polling
 // endpoint, and accepting the one proposal D7's own mock shows inline on the "first
 // accept" screen. The full multi-proposal queue (D4, keyboard C6) is ReviewSurfaces'
-// /w/[universe]/import/[job]/review, linked to rather than rebuilt here.
+// /w/[universe]/proposals?import=, linked to rather than rebuilt here.
 // ---------------------------------------------------------------------------------------
 
 export type ImportJobRow = typeof importJob.$inferSelect;
