@@ -1,0 +1,212 @@
+<!--
+	The Italian of `routes/privacy/+page.svelte`, paragraph by paragraph and sentence by
+	sentence: the same claims, none added and none left out. A change to what one promises is
+	a change to both.
+-->
+<p>
+	Canonry usa l’AI in alcuni punti: rispondere alle domande sul tuo canone, preparare aggiornamenti
+	quando qualcosa cambia, generare immagini, generare suoni d’ambiente e leggere i tuoi file durante
+	un’importazione. Questa pagina dice chiaramente quale azienda vede i contenuti della tua campagna
+	per ciascuna di queste cose, che cosa non promettiamo ancora e che cosa a quei contenuti non
+	succede mai. Risponde anche all’altra domanda di privacy che questo prodotto solleva, che non ha
+	niente a che fare con un modello: che cosa il prodotto stesso mostra a persone che non sono te.
+</p>
+
+<h2>Testo</h2>
+<p>
+	Ogni chiamata di testo, il Loremaster che risponde a una domanda, un diff di propagazione, una
+	voce in bozza, un documento letto durante un’importazione, esce attraverso
+	<strong>Vercel AI Gateway</strong>, che la instrada al fornitore di modelli configurato per quel
+	tipo di lavoro: al momento Google, Anthropic, OpenAI, Groq o Mistral, scelto lavoro per lavoro dal
+	nostro database. Vercel è lo strato di instradamento che trasporta la richiesta e si occupa di log
+	e conteggio dei costi; il fornitore del modello dall’altra parte è l’azienda che effettivamente
+	legge ed elabora il tuo testo. Un modello economico fa l’estrazione di massa, un modello più forte
+	è riservato a ciò che un playbook segna come difficile, e un modello multimodale guarda una pagina
+	solo quando una pagina va davvero guardata. Quell’instradamento può cambiare da un pannello di
+	amministrazione senza un rilascio, quindi questa pagina nomina entrambi gli strati, il gateway e
+	il fornitore a cui punta al momento, invece di fissare qui il nome di un’azienda: quale fornitore
+	stia dietro a ogni singola chiamata è una riga nel nostro database (visibile nel pannello modelli
+	dell’amministrazione), non una promessa fissata in questo paragrafo.
+</p>
+
+<h2>Immagini</h2>
+<p>
+	Generare un’immagine manda il testo di quella voce e lo stile del tuo universo direttamente a
+	<strong>Replicate</strong> - non attraverso il gateway usato dal testo, perché l’AI Gateway di Vercel
+	non ha una strada verso i modelli di Replicate. L’immagine nasce privata per te: non finisce mai automaticamente
+	nel wiki dei giocatori, resta segnata in modo visibile come generata, e la generazione di immagini si
+	può spegnere del tutto per un universo. Quella connessione a Replicate passa dal nostro account; non
+	c’è ancora un’impostazione per usare una tua chiave Replicate.
+</p>
+
+<h2>Suoni</h2>
+<p>
+	Gli strati di suono d’ambiente e gli effetti singoli sono generati direttamente con
+	<strong>ElevenLabs</strong>, per la stessa ragione per cui le immagini vanno direttamente a
+	Replicate: il gateway di Vercel non ha nemmeno una strada per la generazione di suoni di
+	ElevenLabs. Anche quella connessione passa dal nostro account, e non c’è ancora la possibilità di
+	usare una tua chiave. Uno strato generato viene messo in cache e riusato per descrizioni
+	abbastanza simili, quindi la stessa richiesta non significa per forza ogni volta una nuova
+	chiamata a ElevenLabs. Il suono d’ambiente si può spegnere allo stesso modo della generazione di
+	immagini.
+</p>
+
+<h2>Assistenti collegati</h2>
+<p>
+	Un assistente AI che colleghi a Canonry tramite MCP vede solo gli universi e i permessi che spunti
+	nella pagina di consenso. Quello che legge va al fornitore di quell’assistente, alle condizioni
+	che tu hai con lui. Quando cerca nel tuo canone, il testo della sua richiesta viene trasformato in
+	embedding dal fornitore di embedding che serve anche le tue ricerche; il tuo canone non viene
+	mandato ai fornitori di Canonry perché un assistente l’ha letto. Può solo proporre. Tutto ciò che
+	deposita aspetta nella tua coda di revisione, segnato con il nome dell’assistente, finché non lo
+	accetti. Per ogni chiamata a uno strumento che fa, compresa una rifiutata come non valida, Canonry
+	registra quale strumento, quale universo se ne ha raggiunto uno, quando, quanto è durata e com’è
+	finita, per limitare la velocità a cui una connessione può chiamare e per vedere come vengono
+	usate le connessioni; il registro non contiene niente del testo che ha letto o inviato. Una
+	chiamata respinta perché troppo ravvicinata lascia solo una riga nel log del server, e il
+	collegamento o l’elenco degli strumenti non vengono registrati. Scollegare un assistente dall’app
+	non è ancora possibile; lo sarà dalle impostazioni quando quella schermata sarà pubblicata, e avrà
+	effetto dalla richiesta successiva dell’assistente.
+</p>
+
+<h2>Posta</h2>
+<p>
+	La reimpostazione di una password, la conferma di eliminazione di un account e in futuro una
+	verifica dell’email, un invito a un universo condiviso o un avviso di importazione terminata
+	vengono inviati tramite <strong>Resend</strong>, sul nostro dominio verificato
+	<code>canonry.io</code>. Resend vede l’indirizzo con cui ti registri e la posta che gli chiediamo
+	di consegnare per nostro conto - mai i contenuti del tuo canone, che da questa connessione non
+	passano affatto. La chiave che teniamo per Resend può solo inviare posta su quel dominio; non può
+	leggere il tuo account, la tua casella o la posta di chiunque altro. Se un invio fallisce,
+	registriamo che è fallito e te lo diciamo, invece di mostrare un messaggio che non è andato da
+	nessuna parte.
+</p>
+
+<h2>Che cosa rende pubblico un profilo pubblico</h2>
+<p>
+	Puoi prendere un handle, e un handle ti dà una pagina all’indirizzo <code>/u/&lt;handle&gt;</code>
+	che chiunque su internet può leggere senza un account. Quella pagina mostra tre cose e nessun’altra:
+	il nome visualizzato del tuo account, l’handle stesso e i mondi che hai pubblicato, ciascuno con il
+	collegamento al proprio wiki dei giocatori. Non mostra mai il tuo indirizzo email. Non mostra mai un
+	mondo che hai scritto ma non pubblicato, né il nome né l’indirizzo. Per un mondo che elenca, mostra
+	due conteggi che stanno già sulla pagina pubblica di quel mondo, quante voci un lettore può aprire e
+	quando la più recente è diventata leggibile, e nient’altro.
+</p>
+<p>
+	Niente ti chiede un handle. La registrazione non lo chiede, e nessuna schermata ti spinge a
+	prenderne uno: finché non vai nelle impostazioni dell’account e non ne scegli uno, la pagina non
+	esiste e a quell’indirizzo non c’è niente che qualcuno possa trovare. Togliere l’handle fa sparire
+	di nuovo la pagina e libera l’indirizzo. Cambiarlo sposta la pagina, e niente reindirizza, quindi
+	un handle che hai già condiviso smette di funzionare nel momento in cui lo cambi.
+</p>
+<p>
+	Un mondo arriva su quella pagina nello stesso modo in cui arriva sul wiki dei giocatori, e non c’è
+	una seconda strada: le voci diventano pubbliche quando vengono rivelate al tavolo, una alla volta,
+	da te. Non c’è un pulsante per pubblicare un mondo intero e non ci sarà, perché una pagina che un
+	estraneo può leggere è esattamente la pagina su cui non deve mai comparire niente di non rivisto.
+</p>
+
+<h2>La lettura resta attiva quando la scrittura è spenta</h2>
+<p>
+	L’interruttore per universo ferma la generazione: testo, immagini, suoni, proposte in bozza,
+	preriscaldamento, qualsiasi cosa scriva un modello. Non ferma la lettura. La ricerca nel tuo
+	canone e i suggerimenti di menzione continuano a funzionare con la scrittura spenta, perché niente
+	di questo ti costa qualcosa e un wiki che non sa cercare dentro se stesso non è un buon wiki. Il
+	costo onesto di quella scelta: la ricerca continua a mandare fuori le parti pertinenti del tuo
+	canone per costruire e interrogare il suo indice, che la scrittura sia accesa o no. Spento spegne
+	la generazione. Non significa che non esce niente.
+</p>
+<p>
+	Lo nominiamo con precisione, perché è la parte di questa pagina che più probabilmente leggerà
+	qualcuno che sta decidendo se affidarci una campagna: il modello di embedding è
+	<strong>Qwen3-Embedding-4B</strong>, pesi aperti pubblicati da Alibaba con licenza Apache-2.0, e
+	il gateway di Vercel al momento lo instrada verso <strong>DeepInfra</strong>, che esegue il
+	modello e quindi vede il testo che viene indicizzato. Alibaba pubblica i pesi; non li serve per
+	noi e non vede niente. Abbiamo scelto un modello aperto al posto di quello proprietario con cui
+	eravamo partiti per una ragione che riguarda anche te: siccome i pesi sono pubblici, lo stesso
+	modello può essere eseguito da un’altra azienda, o da noi sul nostro hardware, senza rileggere il
+	tuo canone per ricostruire l’indice. È questo che rende possibile lasciare un fornitore.
+</p>
+
+<h2>Importazioni</h2>
+<p>
+	L’unica connessione in uscita di un’importazione è Vercel AI Gateway. Qualsiasi documento tu le
+	consegni, da qualsiasi fonte, è letto da un modello scelto come per tutto il resto: economico per
+	l’estrazione di massa, un modello più forte per ciò che il playbook segna come difficile,
+	multimodale solo dove una pagina scansionata va davvero guardata. Niente nel processo di
+	importazione parla direttamente con World Anvil, Kanka, Replicate o ElevenLabs. Legge soltanto il
+	file che hai esportato e gli hai consegnato tu.
+</p>
+
+<h2>Che cosa non facciamo</h2>
+<p>
+	Non eseguiamo importazioni o generazioni di produzione su un abbonamento consumer condiviso; una
+	comodità del genere resta in sviluppo, mai per un lavoro vero. I nostri log non registrano mai che
+	cosa c’era nei tuoi file, solo che una chiamata è avvenuta: quale lavoro, quale agente, quanti
+	token. Mai il contenuto, mai una credenziale. Quello che ancora non facciamo è garantire che il
+	fornitore del modello dietro a una chiamata non si addestri sui tuoi prompt - vedi qui sotto “La
+	conservazione, detta onestamente” per che cosa sia esattamente quel vuoto e come si chiude.
+</p>
+
+<h2>La conservazione, detta onestamente</h2>
+<p>
+	Questo è l’unico punto in cui “non lo sappiamo ancora” ha cambiato forma invece di sparire. Quale
+	fornitore e quale piano trasportano testo ed embedding ormai è deciso: Vercel AI Gateway, che
+	instrada verso il fornitore di modelli nominato da un lavoro (vedi “Testo” sopra). Quindi la
+	domanda aperta non è più chi, è quali protezioni attiviamo su quella connessione - e per ora non è
+	attiva nessuna delle due.
+</p>
+<p>
+	Vercel AI Gateway offre due controlli che non abbiamo acceso: <strong>
+		Zero Data Retention
+	</strong>, che cancella un prompt e la sua risposta quando la richiesta si conclude e, come
+	effetto collaterale, impedisce anche al fornitore di addestrarsi su di essi; e un’impostazione più
+	stretta e gratuita di <strong>no-training</strong>, che ferma l’addestramento senza cancellare il
+	log della richiesta. Attivare Zero Data Retention restringerebbe anche i fornitori di modelli che
+	un lavoro può effettivamente raggiungere, perché un fornitore che non ha firmato le condizioni di
+	Vercel a conservazione zero viene escluso in silenzio dall’instradamento, invece di comparire come
+	scelta - quindi è un vero compromesso, non un miglioramento gratuito, e non sta a noi attivarlo in
+	silenzio. Finché uno di quegli interruttori non è acceso, il presupposto onesto è quello che
+	Vercel stessa dichiara per una richiesta non configurata: se la posizione di un fornitore
+	sull’addestramento non è già coperta da uno di questi accordi, presumi che si addestri.
+</p>
+<p>
+	Ciò che non è in discussione, a prescindere da quell’interruttore: le tue voci vivono nel nostro
+	database sotto il tuo account, e anche ogni immagine o suono che generi o importi è conservato lì,
+	non solo collegato. Lo stesso vale per ogni domanda che fai al Loremaster e per la risposta che
+	dà, ora conservate automaticamente, raggruppate per conversazione, finché non le elimini - le
+	conversazioni con il Loremaster di un universo sono l’archivio consultabile con la ricerca in
+	<code>/ask</code>, con un comando per eliminare ogni conversazione lì. È un appunto nel nostro
+	database esattamente come una voce, mai inviato altrove se non attraverso la stessa chiamata al
+	gateway che ha risposto alla domanda. Replicate ed ElevenLabs, chiamati direttamente per immagini
+	e suoni, stanno del tutto fuori da questo controllo del gateway - per ora non abbiamo da nessuno
+	dei due una garanzia dichiarata di non addestramento, e questa pagina lo dirà chiaramente il
+	giorno in cui ci sarà, invece di presumerla.
+</p>
+
+<h2>Usare la tua chiave</h2>
+<p>
+	Puoi usare una tua chiave di un fornitore di modelli di testo al posto della nostra, funzione
+	spenta in partenza, dalle Impostazioni. Attivandola, le chiamate a quel fornitore smettono di
+	attingere alla tua quota, e valgono i limiti del tuo fornitore invece dei nostri. Non cambia quale
+	modello viene scelto per quale lavoro, e non salta il gateway, quindi i log e il conteggio dei
+	costi restano gli stessi in entrambi i casi.
+</p>
+<p>
+	Una cosa da sapere prima di contarci per controllare i costi: se la tua chiave non funziona,
+	perché scaduta, revocata o limitata, il gateway non rifiuta semplicemente la chiamata. Riprova in
+	silenzio con le nostre credenziali, quindi la chiamata passa lo stesso e tu ottieni comunque una
+	risposta, ma quella particolare chiamata è addebitata a noi, non alla tua chiave. Non vedrai un
+	errore per questo; il costo lo vedremo noi. Oggi vale solo per i fornitori di modelli di testo
+	(OpenAI, Anthropic, Google, Groq, Mistral) - Replicate ed ElevenLabs non offrono ancora la
+	possibilità di usare una tua chiave.
+</p>
+
+<h2>Dove si va</h2>
+<p>
+	Vercel AI Gateway, Replicate ed ElevenLabs sono l’assetto di oggi, non quello finale. Quando Spole
+	uscirà, un’importazione potrà girare sulla tua macchina con il tuo agente invece che con il
+	nostro: nessuna nostra credenziale nel giro, niente di tuo che lascia il tuo portatile per quel
+	lavoro. Non è la promessa di una data. È la direzione in cui punta già ogni decisione sulle
+	credenziali in questo prodotto.
+</p>
