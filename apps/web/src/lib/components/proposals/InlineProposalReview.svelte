@@ -108,8 +108,7 @@
 		decided: (action, row) => {
 			if (action === 'accept' || action === 'widenAndAccept' || action === 'removeSentences') {
 				onDecided?.('accept', row);
-			}
-			else if (action === 'reject' || action === 'undo') onDecided?.(action, row);
+			} else if (action === 'reject' || action === 'undo') onDecided?.(action, row);
 		}
 	});
 

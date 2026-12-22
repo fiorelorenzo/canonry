@@ -72,12 +72,7 @@ describe('deleting an entry of the sample world', () => {
 		db
 			.select({ id: entity.id, body: entity.body })
 			.from(entity)
-			.where(
-				and(
-					eq(entity.universeId, universeId),
-					sql`${entity.body} like ${`%${MENTION}%`}`
-				)
-			);
+			.where(and(eq(entity.universeId, universeId), sql`${entity.body} like ${`%${MENTION}%`}`));
 
 	it('leaves no claim behind and asks once per entry that mentions it', async () => {
 		const place = await bySlug('the-sable-reach');
