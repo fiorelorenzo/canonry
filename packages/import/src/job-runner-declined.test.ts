@@ -22,7 +22,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MockLanguageModelV4 } from 'ai/test';
 import type { LanguageModel } from 'ai';
-import { closeDb, eq, type Db } from '@canonry/db';
+import { closeDb, eq, getImportJob, type Db } from '@canonry/db';
 import {
 	entity,
 	entitySourceRef,
@@ -41,7 +41,7 @@ import {
 import { loadBuiltinPlaybook } from './playbook.js';
 import { InMemorySourceReader } from './sources.js';
 import { InMemoryImageStore } from './images.js';
-import { admitAndCreateImportJob, ImportJobRunner } from './job-runner.js';
+import { admitAndCreateImportJob, importJobMatches, ImportJobRunner } from './job-runner.js';
 import { EMBEDDING_MATCH_THRESHOLDS } from './matching.js';
 import type { SimilarityFn } from './matching.js';
 import type { Embedder } from '@canonry/copilot';
@@ -175,6 +175,8 @@ interface RunReport {
 	refsAfterFirst: Array<[string, string]>;
 	refsAfterSecond: Array<[string, string]>;
 	proposalCount: number;
+	/** `(note, entry name, outcome)` that each job's review reports (LOR-1678). */
+	matches: Array<Array<[string, string, string]>>;
 }
 
 describe('issue #573: a document that produced no proposal', () => {
@@ -251,6 +253,7 @@ describe('issue #573: a document that produced no proposal', () => {
 		const playbook = await loadBuiltinPlaybook('obsidian');
 		const documents = [{ id: 'doc-1', sourcePath: fixture.sourcePath }];
 		const model = cyclingModel(fixture.steps);
+		const jobIds: string[] = [];
 		const driver = new GatewayDriver({
 			gateway: IDENTITY_GATEWAY,
 			models: fixedModelSelector(model)
@@ -273,6 +276,7 @@ describe('issue #573: a document that produced no proposal', () => {
 				concurrencyLimit: TEST_CONCURRENCY_LIMIT
 			});
 			expect(admission.admitted).toBe(true);
+			jobIds.push(admission.jobId!);
 			const result = await new ImportJobRunner().run({
 				db,
 				driver,
@@ -302,7 +306,26 @@ describe('issue #573: a document that produced no proposal', () => {
 			.from(proposalTable)
 			.where(eq(proposalTable.universeId, universeId));
 
+		const names = new Map(
+			(await db.select().from(entity).where(eq(entity.universeId, universeId))).map((row) => [
+				row.id,
+				row.name
+			])
+		);
+		const matches = await Promise.all(
+			jobIds.map(async (id) =>
+				importJobMatches((await getImportJob(db, id)).checkpoint).map(
+					(match): [string, string, string] => [
+						match.path,
+						names.get(match.entityId)!,
+						match.outcome
+					]
+				)
+			)
+		);
+
 		return {
+			matches,
 			modelCalls: model.doGenerateCalls.length,
 			firstRunModelCalls,
 			statuses: [firstStatus, secondStatus],
@@ -416,6 +439,11 @@ A merchant bank that lends at knife point and keeps better records than the magi
 		expect(report.firstRunModelCalls).toBe(3);
 		expect(report.modelCalls).toBe(3);
 		expect(report.statuses).toEqual(['finished', 'skipped_unchanged']);
+		// The review names the note and the entry it is, though neither run proposed anything.
+		expect(report.matches).toEqual([
+			[[sourcePath, 'The Ashen Ledger', 'nothing_new']],
+			[[sourcePath, 'The Ashen Ledger', 'unchanged']]
+		]);
 	});
 
 	// -----------------------------------------------------------------------------------

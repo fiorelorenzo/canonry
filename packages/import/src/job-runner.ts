@@ -297,8 +297,34 @@ interface DocumentBuffer {
  * terminal for a resume: neither is re-run when `run` is called again on the same job. */
 type CheckpointDocumentStatus = DocumentStatus | 'skipped_unchanged';
 
+/** What a note that is an entry the world already had came to: skipped as unchanged since the
+ * last import, read and holding nothing to add, or proposing an update to the entry. */
+export type ImportMatchOutcome = 'unchanged' | 'nothing_new' | 'update';
+
+export interface ImportNoteMatch {
+	/** The note, by its path in the source. */
+	path: string;
+	entityId: string;
+	outcome: ImportMatchOutcome;
+}
+
+interface CheckpointDocument {
+	status: CheckpointDocumentStatus;
+	/** Set together, when the note matched entries the world already had (LOR-1678). */
+	path?: string;
+	matched?: Omit<ImportNoteMatch, 'path'>[];
+}
+
 interface CheckpointShape {
-	documents: Record<string, { status: CheckpointDocumentStatus }>;
+	documents: Record<string, CheckpointDocument>;
+}
+
+/** The notes of a job that turned out to be entries the world already had, by path. A note that
+ * only names an entry in passing is not listed. */
+export function importJobMatches(checkpoint: unknown): ImportNoteMatch[] {
+	return Object.values(readCheckpoint(checkpoint).documents)
+		.flatMap(({ path, matched }) => (matched ?? []).map((match) => ({ path: path!, ...match })))
+		.sort((a, b) => a.path.localeCompare(b.path));
 }
 
 function readCheckpoint(value: unknown): CheckpointShape {
@@ -306,7 +332,7 @@ function readCheckpoint(value: unknown): CheckpointShape {
 	const record = value as Record<string, unknown>;
 	const documents = record.documents;
 	if (typeof documents !== 'object' || documents === null) return { documents: {} };
-	return { documents: documents as Record<string, { status: CheckpointDocumentStatus }> };
+	return { documents: documents as Record<string, CheckpointDocument> };
 }
 
 async function hashOf(sources: SourceReader, path: string): Promise<string> {
@@ -639,7 +665,11 @@ export class ImportJobRunner {
 				});
 				// Not `finished`: this document cost nothing, and `estimate.ts` divides a
 				// job's real spend by the documents that did cost something (issue #620).
-				checkpoint.documents[doc.id] = { status: 'skipped_unchanged' };
+				checkpoint.documents[doc.id] = {
+					status: 'skipped_unchanged',
+					path: doc.sourcePath,
+					matched: [{ entityId: existing.entityId, outcome: 'unchanged' }]
+				};
 				continue;
 			}
 			documentsToRun.push(doc);
@@ -881,6 +911,7 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 	let relationDrops = newRelationDropLedger();
 	let truncatedPools = 0;
 	let narrowedPools = 0;
+	let matched: CheckpointDocument['matched'] = [];
 	const buffer = ctx.buffers.get(event.documentId);
 	if (buffer && (event.status === 'finished' || event.status === 'stopped_at_ceiling')) {
 		const materialized = await materializeDocumentProposals(
@@ -894,6 +925,7 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 		relationDrops = materialized.relationDrops;
 		truncatedPools = materialized.truncatedPools;
 		narrowedPools = materialized.narrowedPools;
+		matched = materialized.matched;
 		if (proposalsCreated > 0 && ctx.params.userId) {
 			await spendCredits(ctx.params.db, {
 				userId: ctx.params.userId,
@@ -906,7 +938,12 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 		}
 	}
 
-	ctx.checkpoint.documents[event.documentId] = { status: event.status };
+	ctx.checkpoint.documents[event.documentId] = {
+		status: event.status,
+		...(matched.length > 0
+			? { path: ctx.sourcePathByDocument.get(event.documentId) ?? '', matched }
+			: {})
+	};
 	await updateImportJobCheckpoint(ctx.params.db, ctx.params.dbJobId, {
 		checkpoint: ctx.checkpoint,
 		spentCreditsDelta: 0,
@@ -947,11 +984,16 @@ interface ResolvedEntityCandidate {
 /** What one document's materialisation produced, for the outcome the run reports. The
  * count was the whole return value until issue #613 needed the relation ledger beside
  * it, and the two travel together because they come out of the same pass. */
+const matchList = (matches: Map<string, ImportMatchOutcome>) =>
+	[...matches].map(([entityId, outcome]) => ({ entityId, outcome }));
+
 interface MaterializeResult {
 	proposalsCreated: number;
 	relationDrops: RelationDropLedger;
 	truncatedPools: number;
 	narrowedPools: number;
+	/** The entries the world already had that this document is about. */
+	matched: NonNullable<CheckpointDocument['matched']>;
 }
 
 /**
@@ -1376,6 +1418,9 @@ async function materializeDocumentProposals(
 	const localIdToType = new Map<string, EntityProposalPayload['type']>();
 	const resolved: ResolvedEntityCandidate[] = [];
 	const declined = newDeclineLedger();
+	// LOR-1678: what the review says of each existing entry this document is about. A sighting
+	// that proposes an update says more than one that adds nothing to the same entry.
+	const matches = new Map<string, ImportMatchOutcome>();
 	// issue #627: sightings in this document whose candidate pool came back capped, so the
 	// merge decision that followed was taken against a partial view of the universe or of
 	// the job. Reported rather than acted on: SPEC.md §6.4 weights a false merge far above a
@@ -1590,8 +1635,12 @@ async function materializeDocumentProposals(
 				})
 			) {
 				declined.ontoEntityIds.add(decision.candidateId);
+				if (!matches.has(decision.candidateId)) {
+					matches.set(decision.candidateId, 'nothing_new');
+				}
 				continue;
 			}
+			matches.set(decision.candidateId, 'update');
 			resolved.push({
 				localId,
 				candidate: {
@@ -1839,7 +1888,8 @@ async function materializeDocumentProposals(
 			proposalsCreated: 0,
 			relationDrops: declined.relationDrops,
 			truncatedPools,
-			narrowedPools
+			narrowedPools,
+			matched: matchList(matches)
 		};
 	}
 
@@ -1877,7 +1927,8 @@ async function materializeDocumentProposals(
 		proposalsCreated: proposals.length,
 		relationDrops: declined.relationDrops,
 		truncatedPools,
-		narrowedPools
+		narrowedPools,
+		matched: matchList(matches)
 	};
 }
 

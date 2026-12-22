@@ -1393,6 +1393,17 @@ export const en: Messages = {
 			filtering: 'Filtering…',
 			documentsProgress: (settled, total) =>
 				`${settled} of ${total} document${total === 1 ? '' : 's'} processed`,
+			matched: {
+				heading: (count) =>
+					count === 1
+						? '1 note matched an entry you already have'
+						: `${count} notes matched entries you already have`,
+				outcome: {
+					unchanged: 'unchanged since the last import',
+					nothing_new: 'nothing new to add',
+					update: 'an update is proposed below'
+				}
+			},
 			missing: {
 				heading: (count) =>
 					count === 1

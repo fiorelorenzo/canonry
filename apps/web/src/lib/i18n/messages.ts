@@ -1699,6 +1699,11 @@ export interface Messages {
 				heading: (count: number) => string;
 				explanation: string;
 			};
+			/** LOR-1678: the notes that are entries the world already had. */
+			matched: {
+				heading: (count: number) => string;
+				outcome: { unchanged: string; nothing_new: string; update: string };
+			};
 			errors: {
 				universeNotFound: (slug: string) => string;
 				jobNotFound: (jobId: string, universeName: string) => string;

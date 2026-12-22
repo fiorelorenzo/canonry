@@ -29,7 +29,7 @@ import {
 } from '@canonry/db/schema';
 import { isActionFailure } from '@sveltejs/kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { actions } from './+page.server.js';
+import { actions, load } from './+page.server.js';
 // Issue #648: the route the shipped refusal points at is a different route's action, and
 // the last case below walks the whole of it, so this file drives both. #795 moved that
 // route from `settings/relations` to `relations`.
@@ -341,6 +341,53 @@ describe('/w/[universe]/import/[job]/review actions (#628): the accept-time admi
 			locals: { user: { id: ownerId }, locale: 'en' }
 		};
 	}
+
+	it('names the notes that are entries of this world already, and never another world’s (LOR-1678)', async () => {
+		const [other] = await db
+			.insert(universe)
+			.values({ ownerUserId: ownerId, name: 'Other', slug: unique('other'), kind: 'homebrew' })
+			.returning({ id: universe.id });
+		const [theirs] = await db
+			.insert(entity)
+			.values({
+				universeId: other!.id,
+				kindId: SHIPPED_ENTITY_KIND_ID.place,
+				name: 'Elsewhere',
+				slug: unique('elsewhere')
+			})
+			.returning({ id: entity.id });
+		await db
+			.update(importJob)
+			.set({
+				checkpoint: {
+					documents: {
+						a: {
+							status: 'skipped_unchanged',
+							path: 'People/Mirenna.md',
+							matched: [{ entityId: fromEntityId, outcome: 'unchanged' }]
+						},
+						b: {
+							status: 'finished',
+							path: 'Places/Elsewhere.md',
+							matched: [{ entityId: theirs!.id, outcome: 'update' }]
+						}
+					}
+				}
+			})
+			.where(eq(importJob.id, jobId));
+
+		const data = (await load({
+			params: { universe: universeSlug, job: jobId },
+			locals: { user: { id: ownerId }, locale: 'en' }
+		} as unknown as Parameters<typeof load>[0])) as {
+			matched: { path: string; name: string; outcome: string }[];
+		};
+
+		expect(data.matched).toMatchObject([
+			{ path: 'People/Mirenna.md', name: 'Mirenna', outcome: 'unchanged' }
+		]);
+		await db.delete(universe).where(eq(universe.id, other!.id));
+	});
 
 	it('refuses an accept the real endpoint pair is not admitted for, 409 with the widen it would take', async () => {
 		const result = await actions.accept(

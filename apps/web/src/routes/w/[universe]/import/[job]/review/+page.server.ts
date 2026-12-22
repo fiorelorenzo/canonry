@@ -34,6 +34,7 @@ import {
 import {
 	acceptAnyImportProposal,
 	importJobDocumentsSettled,
+	importJobMatches,
 	type AcceptImportProposalInput
 } from '@canonry/import';
 import { messages, type Locale } from '#lib/i18n/index.ts';
@@ -163,6 +164,31 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		})
 	);
 
+	// LOR-1678: which notes turned out to be entries this world already had. A skipped note, or one
+	// with nothing to add, raises no proposal, so without this the GM cannot tell it was read.
+	const matches = importJobMatches(detail.job.checkpoint);
+	const matchedEntries = new Map(
+		matches.length === 0
+			? []
+			: (
+					await conn.query.entity.findMany({
+						where: (entity, { and, eq, inArray }) =>
+							and(
+								eq(entity.universeId, access.universe.id),
+								inArray(
+									entity.id,
+									matches.map((match) => match.entityId)
+								)
+							),
+						columns: { id: true, name: true, slug: true }
+					})
+				).map((row) => [row.id, row])
+	);
+	const matched = matches.flatMap(({ path, outcome, entityId }) => {
+		const entry = matchedEntries.get(entityId);
+		return entry ? [{ path, outcome, name: entry.name, slug: entry.slug }] : [];
+	});
+
 	return {
 		universe: { slug: access.universe.slug, name: access.universe.name },
 		job: {
@@ -181,7 +207,8 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		candidates: enrichCandidates(detail.candidates),
 		filterTypeById: Object.fromEntries(detail.candidates.map((c) => [c.proposal.id, c.filterType])),
 		buckets: computeFilterBuckets(filterCandidates, locals.locale),
-		missingFromSource
+		missingFromSource,
+		matched
 	};
 };
 

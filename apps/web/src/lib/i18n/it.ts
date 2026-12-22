@@ -1446,6 +1446,17 @@ export const it: Messages = {
 			filtering: 'Filtro in corso…',
 			documentsProgress: (settled, total) =>
 				`${settled} di ${total} document${total === 1 ? 'o' : 'i'} elaborat${total === 1 ? 'o' : 'i'}`,
+			matched: {
+				heading: (count) =>
+					count === 1
+						? '1 nota corrisponde a una voce che hai gi\u00e0'
+						: `${count} note corrispondono a voci che hai gi\u00e0`,
+				outcome: {
+					unchanged: 'invariata dall\u2019ultima importazione',
+					nothing_new: 'niente di nuovo da aggiungere',
+					update: 'un aggiornamento \u00e8 proposto qui sotto'
+				}
+			},
 			missing: {
 				heading: (count) =>
 					count === 1

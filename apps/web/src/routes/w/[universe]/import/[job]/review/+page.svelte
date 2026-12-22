@@ -187,6 +187,31 @@
 			</div>
 		{/if}
 
+		{#if data.matched.length > 0}
+			<details
+				class="mb-4 rounded-md border border-line bg-panel-2 px-4 py-3 text-body text-ink"
+				open={data.matched.length <= 10}
+			>
+				<summary
+					class="cursor-pointer font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+				>
+					{t.matched.heading(data.matched.length)}
+				</summary>
+				<ul class="mt-3 flex flex-col gap-1.5">
+					{#each data.matched as match, index (index)}
+						<li>
+							<span class="wrap-anywhere">{match.path}</span>
+							<span aria-hidden="true">&rarr;</span>
+							<InlineLink href={resolve(`w/${data.universe.slug}/e/${match.slug}`)}>
+								{match.name}
+							</InlineLink>
+							<span class="ml-1 text-meta text-muted">{t.matched.outcome[match.outcome]}</span>
+						</li>
+					{/each}
+				</ul>
+			</details>
+		{/if}
+
 		{#if data.candidates.length === 0}
 			<EmptyState
 				kind={isRunning ? 'derived' : 'settled'}
