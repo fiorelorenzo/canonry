@@ -163,7 +163,9 @@ export const actions: Actions = {
 			});
 		}
 
-		const { reader } = await openStoredUpload(tempId);
+		const stored = await openStoredUpload(tempId);
+		if (!stored) return fail(400, { stage: 'upload' as const, error: t.lostUpload });
+		const { reader } = stored;
 		const documents = await documentsForPlaybook(playbookId, reader);
 		if (documents.length === 0) {
 			return fail(400, {
@@ -200,7 +202,9 @@ export const actions: Actions = {
 		}
 		const playbookId = playbookIdRaw;
 
-		const { bytes, reader } = await openStoredUpload(tempId);
+		const stored = await openStoredUpload(tempId);
+		if (!stored) return fail(400, { stage: 'upload' as const, error: t.lostUpload });
+		const { bytes, reader } = stored;
 		const documents = await documentsForPlaybook(playbookId, reader);
 		const playbook = await loadBuiltinPlaybook(playbookId);
 		const averages = await estimateAveragesFor(db(), playbookId);

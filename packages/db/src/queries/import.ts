@@ -11,9 +11,11 @@ import {
 	count,
 	desc,
 	eq,
+	gt,
 	gte,
 	inArray,
 	isNotNull,
+	isNull,
 	lt,
 	notInArray,
 	or,
@@ -96,6 +98,24 @@ export async function getImportJob(db: Db, jobId: string): Promise<ImportJobRow>
 	const [row] = await db.select().from(importJob).where(eq(importJob.id, jobId)).limit(1);
 	if (!row) throw new ImportJobNotFoundError(jobId);
 	return row;
+}
+
+/**
+ * The stored uploads some job still needs (LOR-1702): one that waits, runs or can be
+ * continued, or one that ended after `endedAfter`.
+ */
+export async function importArtefactsInUse(db: Db, endedAfter: Date): Promise<string[]> {
+	const rows = await db
+		.select({ artefactPath: importJob.artefactPath })
+		.from(importJob)
+		.where(
+			or(
+				inArray(importJob.status, ['queued', 'running', 'stopped_at_ceiling']),
+				isNull(importJob.finishedAt),
+				gt(importJob.finishedAt, endedAfter)
+			)
+		);
+	return rows.map((row) => row.artefactPath);
 }
 
 /** Every import job this universe has run, whatever its status, newest first - issue

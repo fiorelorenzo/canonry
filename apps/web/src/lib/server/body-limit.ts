@@ -42,12 +42,14 @@ function uploadRoute(event: RequestEvent): { bytes: number; refusal: string } | 
 	return null;
 }
 
-function refuse(event: RequestEvent, message: string): Response {
-	// An enhanced form reads an action result, anything else reads SvelteKit's own error.
+function refuse(event: RequestEvent, status: 413 | 429, message: string): Response {
+	// A page read by a person gets the error page, an enhanced form an action result, and
+	// anything else the message.
 	if (event.request.headers.get('x-sveltekit-action') === 'true') {
-		return json({ type: 'error', error: { message } }, { status: 413 });
+		return json({ type: 'error', error: { message } }, { status });
 	}
-	error(413, message);
+	if (event.request.headers.get('accept')?.includes('text/html')) error(status, message);
+	return json({ message }, { status });
 }
 
 /** The whole body, or `null` once it is over `limit`. The rest is discarded by the server. */
@@ -78,25 +80,13 @@ function countWithin(body: ReadableStream<Uint8Array>, limit: number, message: s
 	);
 }
 
-/**
- * Holds `event.request`'s body to its route's limit. Returns the refusal to answer with, or
- * `null` after putting a request whose body is within it in `event.request`'s place.
- */
-export async function holdBodyLimit(event: RequestEvent): Promise<Response | null> {
+/** A large body stays in memory while it is worked on, so only a few may be at once. */
+export const MAX_LARGE_BODIES = 2;
+/** The accounts with one in flight: one each. */
+const uploading = new Set<string>();
+
+function replaceBody(event: RequestEvent, body: BodyInit): void {
 	const { request } = event;
-	if (!request.body) return null;
-
-	const upload = uploadRoute(event);
-	const limit = upload ? upload.bytes + MULTIPART_OVERHEAD_BYTES : DEFAULT_BODY_LIMIT_BYTES;
-	const message = upload?.refusal ?? messages(event.locals.locale).errorPage.requestTooLarge;
-	// The header only ever refuses: it never lets a body through uncounted.
-	if (Number(request.headers.get('content-length')) > limit) return refuse(event, message);
-
-	const body = upload
-		? countWithin(request.body, limit, message)
-		: await readWithin(request.body, limit);
-	if (body === null) return refuse(event, message);
-
 	const held = new Request(request.url, {
 		method: request.method,
 		headers: request.headers,
@@ -106,5 +96,49 @@ export async function holdBodyLimit(event: RequestEvent): Promise<Response | nul
 	} as RequestInit);
 	// `request` is read-only to the type, and the one object every later reader goes through.
 	Object.assign(event, { request: held });
-	return null;
+}
+
+/**
+ * Answers the request with `serve`, its body held to its route's limit, or refuses it.
+ */
+export async function withinBodyLimit(
+	event: RequestEvent,
+	serve: () => Response | Promise<Response>
+): Promise<Response> {
+	const { request } = event;
+	if (!request.body) return serve();
+
+	const upload = uploadRoute(event);
+	const limit = upload ? upload.bytes + MULTIPART_OVERHEAD_BYTES : DEFAULT_BODY_LIMIT_BYTES;
+	const t = messages(event.locals.locale).errorPage;
+	const message = upload?.refusal ?? t.requestTooLarge;
+	// The header only ever refuses: it never lets a body through uncounted.
+	const declared = request.headers.get('content-length');
+	if (Number(declared) > limit) return refuse(event, 413, message);
+
+	if (!upload) {
+		const body = await readWithin(request.body, limit);
+		if (body === null) return refuse(event, 413, message);
+		replaceBody(event, body);
+		return serve();
+	}
+
+	// One that declares no length may be large, so it counts as large.
+	const large = declared === null || Number(declared) > DEFAULT_BODY_LIMIT_BYTES;
+	const account = event.locals.user!.id;
+	if (large && (uploading.size >= MAX_LARGE_BODIES || uploading.has(account))) {
+		return refuse(event, 429, t.uploadBusy);
+	}
+	replaceBody(event, countWithin(request.body, limit, message));
+	if (!large) return serve();
+
+	// Held until the answer exists, not until the body has arrived: the work on it is what
+	// costs memory. A client that goes away, or is timed out, errors the body, which ends
+	// `serve` too.
+	uploading.add(account);
+	try {
+		return await serve();
+	} finally {
+		uploading.delete(account);
+	}
 }

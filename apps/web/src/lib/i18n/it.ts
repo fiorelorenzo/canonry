@@ -3171,6 +3171,7 @@ export const it: Messages = {
 		serverErrorHeading: 'Qualcosa è andato storto',
 		serverErrorBody: 'La pagina non si è caricata. Riprova, oppure torna dove funzionava.',
 		requestTooLarge: 'Questa richiesta è troppo grande.',
+		uploadBusy: 'È in arrivo un altro caricamento. Riprova tra un momento.',
 		worldHomeAction: 'Vai alla home del mondo',
 		entriesAction: 'Sfoglia le voci',
 		allUniversesAction: 'Vai ai tuoi universi',

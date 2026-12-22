@@ -100,6 +100,7 @@ import {
 	type ProposalRow
 } from '@canonry/db';
 import { db } from '#lib/server/db.ts';
+import { sweepStoredUploads } from '#lib/server/stored-uploads.ts';
 import { identityGateway, modelFactory, vectorClient } from '#lib/server/copilot.ts';
 import { DurableJobPoller, type DurableQueueHandlers } from './queue.js';
 import {
@@ -524,6 +525,10 @@ export interface CanonSaveJobQueueOptions extends JobQueueOptions {
 	 * it, and one proving the doubling cannot wait two. */
 	backfillRetryCooldownMs?: number;
 	backfillRetryCooldownMaxMs?: number;
+	/** LOR-1702: run on the sweep's tick, so the process needs no timer of its own for it. The
+	 * production queue alone passes it: it deletes files, and a test's queue has no business
+	 * with the ones on this machine. */
+	sweepStoredUploads?: () => Promise<unknown>;
 }
 
 /** One durable queue's whole public surface: schedule a save, start/stop its worker, and
@@ -988,6 +993,14 @@ export function createCanonSaveJobQueue(options: CanonSaveJobQueueOptions): Cano
 					);
 					return [];
 				});
+				await options.sweepStoredUploads?.().catch((err) => {
+					console.error(
+						JSON.stringify({
+							event: 'stored_upload_sweep_failed',
+							message: err instanceof Error ? err.message : String(err)
+						})
+					);
+				});
 			}
 			return claimNextIndexBackfill(conn, {
 				leaseHolder,
@@ -1133,7 +1146,9 @@ function getProductionQueue(): CanonSaveJobQueue {
 			// default at call time - the same `MissingGatewayEnvError` a real gateway call
 			// throws anywhere else in this codebase when the env var is missing, caught by
 			// `runIndexEngine` like any other embedding failure rather than crashing the worker.
-			embeddingModelFactory: (resolved) => createEmbeddingModel(resolved.provider, resolved.modelId)
+			embeddingModelFactory: (resolved) =>
+				createEmbeddingModel(resolved.provider, resolved.modelId),
+			sweepStoredUploads: () => sweepStoredUploads(db())
 		});
 		productionQueue.start();
 	}

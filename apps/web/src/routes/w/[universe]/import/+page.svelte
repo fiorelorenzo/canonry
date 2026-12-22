@@ -46,8 +46,8 @@
 	// one is ever rendered at a time.
 	let submitting = $state(false);
 	let dragging = $state(false);
-	// Checked before anything is sent, so nobody waits for an upload that will be refused.
-	let tooLarge = $state(false);
+	// Why the last file did not go: too large (said before it is sent) or the server busy.
+	let refusal = $state<string | null>(null);
 	let uploadFormEl: HTMLFormElement | undefined = $state();
 	let fileInputEl: HTMLInputElement | undefined = $state();
 
@@ -95,8 +95,8 @@
 	description={t.upload.description}
 >
 	<div class="flex flex-col gap-8 px-6 py-8">
-		{#if tooLarge}
-			<Notice tone="danger">{t.upload.errors.tooLarge(MAX_IMPORT_UPLOAD_MB)}</Notice>
+		{#if refusal}
+			<Notice tone="danger">{refusal}</Notice>
 		{:else if form && 'error' in form && form.error}
 			<Notice tone="danger">{form.error}</Notice>
 		{/if}
@@ -116,10 +116,20 @@
 						class="flex flex-col gap-3"
 						use:enhance={({ formData, cancel }) => {
 							const file = formData.get('file');
-							tooLarge = file instanceof File && file.size > MAX_IMPORT_UPLOAD_BYTES;
-							if (tooLarge) return cancel();
+							// Checked before anything is sent, so nobody waits for a refused upload.
+							refusal =
+								file instanceof File && file.size > MAX_IMPORT_UPLOAD_BYTES
+									? t.upload.errors.tooLarge(MAX_IMPORT_UPLOAD_MB)
+									: null;
+							if (refusal) return cancel();
 							submitting = true;
-							return async ({ update }) => {
+							return async ({ result, update }) => {
+								// A refusal by size or by load stays on the form, rather than the error page.
+								if (result.type === 'error' && (result.status === 413 || result.status === 429)) {
+									refusal = result.error.message;
+									submitting = false;
+									return;
+								}
 								await update();
 								submitting = false;
 								stageOverride = null;

@@ -3408,6 +3408,7 @@ export interface Messages {
 		serverErrorHeading: string;
 		serverErrorBody: string;
 		requestTooLarge: string;
+		uploadBusy: string;
 		worldHomeAction: string;
 		entriesAction: string;
 		allUniversesAction: string;

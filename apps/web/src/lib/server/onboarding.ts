@@ -26,6 +26,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { env } from '#lib/server/runtime-env.ts';
+import { importRoot } from '#lib/server/stored-uploads.ts';
 
 import {
 	acceptAnyImportProposal as dbAcceptAnyImportProposal,
@@ -196,15 +197,8 @@ export async function findPreIndexedBaseUniverse(database: Db): Promise<Universe
 }
 
 // ---------------------------------------------------------------------------------------
-// Uploaded artefact storage. Mirrors packages/media's readMediaRoot convention: a
-// documented env override, a default under the process cwd's .data/ directory.
+// Uploaded artefact storage, under `importRoot()` (`stored-uploads.ts`, which also deletes it).
 // ---------------------------------------------------------------------------------------
-
-function importRoot(): string {
-	return env.IMPORT_ROOT && env.IMPORT_ROOT.length > 0
-		? env.IMPORT_ROOT
-		: path.join(process.cwd(), '.data', 'imports');
-}
 
 export interface StoredUpload {
 	tempId: string;
@@ -249,11 +243,17 @@ export async function storeUpload(bytes: Uint8Array, fileName: string): Promise<
  * the round trip from detect to start rather than failing to parse as a zip on the second
  * step. A stored upload with no name file beside it is one written before this existed:
  * it opens under a dull name rather than failing, which for an archive changes nothing at
- * all, since the name is only ever used for the single-document case. */
+ * all, since the name is only ever used for the single-document case. `null` when the file
+ * has been swept (LOR-1702). */
 export async function openStoredUpload(
 	tempId: string
-): Promise<{ bytes: Uint8Array; reader: ArchiveSourceReader }> {
-	const bytes = new Uint8Array(await readFile(tempUploadPath(tempId)));
+): Promise<{ bytes: Uint8Array; reader: ArchiveSourceReader } | null> {
+	const stored = await readFile(tempUploadPath(tempId)).catch((err: NodeJS.ErrnoException) => {
+		if (err.code === 'ENOENT') return null;
+		throw err;
+	});
+	if (!stored) return null;
+	const bytes = new Uint8Array(stored);
 	const fileName = await readFile(tempUploadNamePath(tempId), 'utf8').catch(() => 'upload');
 	return { bytes, reader: ArchiveSourceReader.openUpload(bytes, fileName, DEFAULT_ARCHIVE_LIMITS) };
 }

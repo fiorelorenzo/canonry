@@ -236,7 +236,9 @@ export const actions: Actions = {
 			return fail(400, { stage: 'upload' as const, error: t.lostUpload });
 		}
 
-		const { reader } = await openStoredUpload(tempId);
+		const stored = await openStoredUpload(tempId);
+		if (!stored) return fail(400, { stage: 'upload' as const, error: t.lostUpload });
+		const { reader } = stored;
 		return await computePreview({
 			tempId,
 			fileName,
@@ -265,7 +267,9 @@ export const actions: Actions = {
 		}
 		const playbookId = playbookIdRaw;
 
-		const { bytes, reader } = await openStoredUpload(tempId);
+		const stored = await openStoredUpload(tempId);
+		if (!stored) return fail(400, { stage: 'upload' as const, error: t.lostUpload });
+		const { bytes, reader } = stored;
 		const documents = await documentsForPlaybook(playbookId, reader);
 
 		const blocked = previewBlockedReason(playbookId, documents.length);

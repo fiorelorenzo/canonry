@@ -443,6 +443,7 @@ export {
 export {
 	createImportJob,
 	getImportJob,
+	importArtefactsInUse,
 	importJobsForUniverse,
 	countRunningImportJobs,
 	queuePositionFor,

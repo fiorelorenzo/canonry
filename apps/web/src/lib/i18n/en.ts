@@ -3090,6 +3090,7 @@ export const en: Messages = {
 		serverErrorHeading: 'Something went wrong',
 		serverErrorBody: "The page didn't load. Try again, or head back to somewhere that works.",
 		requestTooLarge: 'This request is too large.',
+		uploadBusy: 'Another upload is arriving. Try again in a moment.',
 		worldHomeAction: 'Go to world home',
 		entriesAction: 'Browse entries',
 		allUniversesAction: 'Go to your universes',

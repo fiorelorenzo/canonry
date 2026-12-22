@@ -70,8 +70,10 @@ export const actions: Actions = {
 		const sourcePath = evidenceSourcePath(target.evidence);
 		let contentHash = '';
 		if (sourcePath) {
-			const reader = await openArtefact(job.artefactPath);
+			// The upload is gone a week after its job ended (LOR-1702): the entry is accepted
+			// without the hash a later re-import compares.
 			try {
+				const reader = await openArtefact(job.artefactPath);
 				contentHash = reader.contentHashOf(sourcePath);
 			} catch {
 				contentHash = '';

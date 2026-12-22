@@ -3,7 +3,11 @@ import type { RequestEvent } from '@sveltejs/kit';
 import { DEFAULT_ARCHIVE_LIMITS } from '@canonry/import';
 import { describe, expect, it } from 'vitest';
 import { MAX_IMAGE_UPLOAD_BYTES, MAX_IMPORT_UPLOAD_BYTES } from '#lib/upload-limits.ts';
-import { DEFAULT_BODY_LIMIT_BYTES, MULTIPART_OVERHEAD_BYTES, holdBodyLimit } from './body-limit.ts';
+import {
+	DEFAULT_BODY_LIMIT_BYTES,
+	MULTIPART_OVERHEAD_BYTES,
+	withinBodyLimit
+} from './body-limit.ts';
 
 const MB = 1024 * 1024;
 
@@ -24,13 +28,21 @@ function streamed(bytes: number) {
 function post(
 	routeId: string,
 	body: ReadableStream<Uint8Array>,
-	options: { signedIn?: boolean; search?: string; headers?: Record<string, string> } = {}
+	options: {
+		signedIn?: boolean;
+		user?: string;
+		search?: string;
+		headers?: Record<string, string>;
+	} = {}
 ) {
 	const url = new URL(`http://canonry.invalid/x${options.search ?? ''}`);
 	return {
 		route: { id: routeId },
 		url,
-		locals: { locale: 'en', user: (options.signedIn ?? true) ? { id: 'u1' } : null },
+		locals: {
+			locale: 'en',
+			user: (options.signedIn ?? true) ? { id: options.user ?? 'u1' } : null
+		},
 		request: new Request(url, {
 			method: 'POST',
 			headers: options.headers,
@@ -40,18 +52,36 @@ function post(
 	} as unknown as RequestEvent;
 }
 
-/** The status the caller would see, after reading whatever the guard let through. */
+/** Reads what the guard let through, as a route would. */
+const read = (event: RequestEvent) => async () =>
+	Response.json({ read: (await event.request.arrayBuffer()).byteLength });
+
+/** The status the caller would see, or how much of the body reached the route. */
 async function outcome(event: RequestEvent): Promise<number | { read: number }> {
 	try {
-		const refusal = await holdBodyLimit(event);
-		if (refusal) return refusal.status;
-		return { read: (await event.request.arrayBuffer()).byteLength };
+		const response = await withinBodyLimit(event, read(event));
+		return response.ok ? ((await response.json()) as { read: number }) : response.status;
 	} catch (err) {
 		return (err as { status: number }).status;
 	}
 }
 
-describe('holdBodyLimit (LOR-1702)', () => {
+/** An image upload of 1 MB by `user` whose route does not answer until `finish` is called. */
+function held(user: string) {
+	const { promise, resolve } = Promise.withResolvers<void>();
+	const event = post('/w/[universe]/e/[slug]/media/upload', streamed(MB), { user });
+	const response = withinBodyLimit(event, async () => {
+		await promise;
+		return new Response('done');
+	});
+	return { finish: () => (resolve(), response) };
+}
+
+/** Whether a large upload by `user` is let in now. */
+const admitted = async (user: string) =>
+	(await outcome(post('/w/[universe]/e/[slug]/media/upload', streamed(MB), { user }))) !== 429;
+
+describe('withinBodyLimit (LOR-1702)', () => {
 	it('hands an ordinary route its body, up to 512 KB, unchanged', async () => {
 		const event = post('/auth/sign-in', streamed(DEFAULT_BODY_LIMIT_BYTES), { signedIn: false });
 		expect(await outcome(event)).toEqual({ read: DEFAULT_BODY_LIMIT_BYTES });
@@ -112,9 +142,9 @@ describe('holdBodyLimit (LOR-1702)', () => {
 				'content-length': String(MAX_IMPORT_UPLOAD_BYTES + MULTIPART_OVERHEAD_BYTES + 1)
 			}
 		});
-		const refusal = await holdBodyLimit(event);
-		expect(refusal?.status).toBe(413);
-		expect(await refusal?.json()).toEqual({
+		const refusal = await withinBodyLimit(event, read(event));
+		expect(refusal.status).toBe(413);
+		expect(await refusal.json()).toEqual({
 			type: 'error',
 			error: { message: expect.stringContaining('200 MB') }
 		});
@@ -130,5 +160,65 @@ describe('holdBodyLimit (LOR-1702)', () => {
 		expect(megabytes * MB).toBeGreaterThanOrEqual(
 			MAX_IMPORT_UPLOAD_BYTES + MULTIPART_OVERHEAD_BYTES
 		);
+	});
+});
+
+describe('large uploads in flight (LOR-1702)', () => {
+	it('takes one per account and two in the process, and says so on the refusal', async () => {
+		const first = held('a');
+		expect(await admitted('a')).toBe(false);
+		const second = held('b');
+		const refusal = await withinBodyLimit(
+			post('/w/[universe]/e/[slug]/media/upload', streamed(MB), { user: 'c' }),
+			async () => new Response('not reached')
+		);
+		expect(refusal.status).toBe(429);
+		expect(await refusal.json()).toEqual({
+			message: 'Another upload is arriving. Try again in a moment.'
+		});
+
+		await first.finish();
+		expect(await admitted('c')).toBe(true);
+		await second.finish();
+	});
+
+	it('lets a small upload and an ordinary request through while both places are taken', async () => {
+		const first = held('a');
+		const second = held('b');
+		const small = post('/w/[universe]/e/[slug]/media/upload', streamed(1000), {
+			user: 'c',
+			headers: { 'content-length': '1000' }
+		});
+		expect(await outcome(small)).toEqual({ read: 1000 });
+		expect(await outcome(post('/mcp', streamed(1000), { user: 'a' }))).toEqual({ read: 1000 });
+		await first.finish();
+		await second.finish();
+	});
+
+	it('frees the place of a body refused part way, cut off, or whose route failed', async () => {
+		const tooLarge = post(
+			'/w/[universe]/e/[slug]/media/upload',
+			streamed(MAX_IMAGE_UPLOAD_BYTES + MULTIPART_OVERHEAD_BYTES + 1),
+			{ user: 'a' }
+		);
+		expect(await outcome(tooLarge)).toBe(413);
+		expect(await admitted('a')).toBe(true);
+
+		// What the server does to the body of a client that goes away or is timed out.
+		const cut = post(
+			'/w/[universe]/e/[slug]/media/upload',
+			new ReadableStream<Uint8Array>({
+				start: (controller) => controller.error(new Error('Request closed'))
+			}),
+			{ user: 'a' }
+		);
+		await expect(withinBodyLimit(cut, read(cut))).rejects.toThrow('Request closed');
+		expect(await admitted('a')).toBe(true);
+
+		const failing = post('/w/[universe]/e/[slug]/media/upload', streamed(MB), { user: 'a' });
+		await expect(
+			withinBodyLimit(failing, () => Promise.reject(new Error('the route broke')))
+		).rejects.toThrow('the route broke');
+		expect(await admitted('a')).toBe(true);
 	});
 });
