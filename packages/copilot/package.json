@@ -18,6 +18,7 @@
 		"@canonry/db": "workspace:*",
 		"@canonry/indexing": "workspace:*",
 		"@canonry/lang": "workspace:*",
+		"@canonry/tools": "workspace:*",
 		"@canonry/vector": "workspace:*",
 		"ai": "^7.1.5",
 		"zod": "^4.6.7"

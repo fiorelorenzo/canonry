@@ -133,6 +133,7 @@ export const proposeEntry = defineTool({
 			targetEntityId: null,
 			rationale: input.summary,
 			evidence,
+			draft: `${input.name}\n${input.body}`,
 			patch: {
 				type: input.kind,
 				name: input.name,

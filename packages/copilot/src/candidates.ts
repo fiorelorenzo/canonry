@@ -173,8 +173,8 @@ export interface MentionHit {
 
 /** True when `text` names `name`, as a `[[wikilink]]` or as a bare case-insensitive
  * whole-phrase match. The one place that matching rule lives: `mentionsIn` below reads
- * it per entity name and alias, and `ask-propose.ts` reads it to decide whether a
- * retrieved sentence's own entry is actually named by what the GM asked for (issue
+ * it per entity name and alias, and `ask.ts` reads it to decide whether a
+ * quoted sentence's own entry is actually named by what the GM asked for (issue
  * #270), rather than writing a second, subtly different notion of "names". */
 export function namesEntityIn(text: string, name: string): boolean {
 	const escaped = escapeRegExp(name);

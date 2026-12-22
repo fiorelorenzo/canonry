@@ -68,7 +68,8 @@ is the design tokens as one stylesheet (MIT, shared with `apps/landing`). `packa
 the one tool layer for the Loremaster and MCP (LOR-1311): a tool is a name, schemas, annotations,
 a scope and a transport-free `run(ctx, input)`, and only `src/adapters/` may import the AI SDK
 or an MCP SDK (`boundary.test.ts` fails otherwise). It must not depend on `@canonry/copilot`,
-which will depend on it (LOR-1314). The propose tools (`propose_entry`, `propose_edit`, `propose_claim`, LOR-1313,
+which depends on it: Ask's tools are these (LOR-1314), with no tool defined in `packages/copilot`, and a host that
+charges or announces a call passes its own `run` to `toAiSdkTools`. The propose tools (`propose_entry`, `propose_edit`, `propose_claim`, LOR-1313,
 scope `canon:propose`) file a proposal through `createProposalPlan` and nothing else: they cannot reach `entity`,
 `revision` or `claim`, which `propose-tools.test.ts` holds by comparing the canon tables' write counters across a
 call. They refuse a call without evidence (guardrail 3: an entry's sentence or a quoted source, which has to exist),

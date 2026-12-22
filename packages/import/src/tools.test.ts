@@ -5,7 +5,7 @@
  * the same 400 the AI Gateway wraps as a `GatewayInternalServerError` with zero input
  * tokens and a suspiciously constant latency (`entity_propose`'s `aliases`/`images`, found
  * against the real gateway once the same bug was fixed once already in #256's
- * `newEntitySchema`, `packages/copilot/src/ask-propose.ts`).
+ * `newEntitySchema`, in Ask's former drafting call).
  *
  * This doesn't name `aliases`/`images` and stop there: it converts every tool schema
  * `createImportTools` hands the model to draft-7 JSON Schema (the same conversion

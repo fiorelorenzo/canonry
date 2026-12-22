@@ -15,21 +15,27 @@ import { invokeTool, type AnyToolDefinition } from '../tool.js';
  *
  * `ctx` is bound once per call of `toAiSdkTools`, so build the tools per request: the caller and
  * the universe are part of what a tool is allowed to see.
+ *
+ * A host that does something around a call (charges it, announces it) passes its own `run` under
+ * the tool's name. The model is offered the same description and input schema; what `run` returns
+ * is the host's to shape, so it is not held to the tool's output schema.
  */
 export function toAiSdkTools(
 	definitions: readonly AnyToolDefinition[],
-	ctx: ToolContext
+	ctx: ToolContext,
+	run: Readonly<Record<string, (input: unknown) => Promise<unknown>>> = {}
 ): Record<string, Tool> {
 	const tools: Record<string, Tool> = {};
 	for (const definition of definitions) {
 		if (definition.name in tools) throw new Error(`two tools are named "${definition.name}"`);
+		const own = Object.hasOwn(run, definition.name) ? run[definition.name] : undefined;
 		tools[definition.name] = tool({
 			description: definition.description,
 			inputSchema: definition.inputSchema,
-			outputSchema: definition.outputSchema,
+			...(own ? {} : { outputSchema: definition.outputSchema }),
 			// Not sent to the model; carried onto the tool call so the chat can tell a read from a write.
 			metadata: { scope: definition.scope, ...definition.annotations },
-			execute: (input) => invokeTool(definition, ctx, input)
+			execute: own ?? ((input) => invokeTool(definition, ctx, input))
 		});
 	}
 	return tools;

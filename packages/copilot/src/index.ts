@@ -105,17 +105,6 @@ export {
 	type QueryEmbedder
 } from './ask.js';
 
-export {
-	entryEditPropose,
-	entryPropose,
-	type AskEvidence,
-	type EntryEditProposeInput,
-	type EntryProposeInput,
-	type EvidenceSource,
-	type InstructionEvidence,
-	type ProposeResult
-} from './ask-propose.js';
-
 export { completeEntry, type CompleteEntryInput, type CompleteEntryResult } from './complete.js';
 
 export { readEntry, type ReadEntryInput, type ReadEntryResult } from './reading.js';

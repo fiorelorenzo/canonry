@@ -1,30 +1,10 @@
-import {
-	and,
-	entityRevealedExists,
-	eq,
-	getDataSource,
-	not,
-	publiclyVisible,
-	type DataSourceRow
-} from '@canonry/db';
-import { entity, entityKind, revealedEntry } from '@canonry/db/schema';
-import { ModelNotConfiguredError, resolveModel } from '@canonry/ai';
-import { DEFAULT_THRESHOLD, DEFAULT_TOP_K, retrieveForUniverse } from '@canonry/indexing';
-import {
-	aliasTexts,
-	contentTokens,
-	functionTokens,
-	jaccard,
-	quotedSentenceFromChunk,
-	sharedWithQuestion,
-	stripMentionSyntax
-} from '@canonry/lang';
-import { collectionExists, loreCollectionNameForModel } from '@canonry/vector';
+import { getDataSource, type DataSourceRow } from '@canonry/db';
+import { quotedSentenceFromChunk } from '@canonry/lang';
 import { z } from 'zod';
 import { audienceOf, type ToolContext } from '../context.js';
 import { entryRef, findEntry, type ReadableEntry } from '../queries/entries.js';
-import { EntryRefSchema, type EntryRef } from '../schemas.js';
-import { MIN_SHARED_CONTENT_WORDS, bodySentences } from '../search/text.js';
+import { EntryRefSchema } from '../schemas.js';
+import { corpusHits, lexicalSearch } from '../search/retrieval.js';
 import { defineTool } from '../tool.js';
 
 /** The `url` the indexer gives an entry's own chunks: `canonry://entity/<id>`
@@ -60,115 +40,12 @@ type SearchHit = z.infer<typeof SearchHit>;
 
 type SemanticStatus = 'searched' | 'not_indexed' | 'unavailable';
 
-interface Lexical {
-	entry: EntryRef;
-	statement: string;
-	span: { start: number; end: number };
-	shared: number;
-	score: number;
-}
-
-async function lexicalHits(ctx: ToolContext, query: string): Promise<Lexical[]> {
-	const audience = audienceOf(ctx.caller);
-	const skip = functionTokens(ctx.locale);
-	const queryTokens = contentTokens(query, skip);
-	if (queryTokens.size === 0) return [];
-	const required = Math.min(MIN_SHARED_CONTENT_WORDS, queryTokens.size);
-
-	const columns = { id: entity.id, slug: entity.slug };
-	// A non-GM searches what the players were last revealed (LOR-1583), never the text as it is.
-	const rows =
-		audience === 'gm'
-			? await ctx.db
-					.select({
-						...columns,
-						name: entity.name,
-						kind: entityKind.key,
-						aliases: entity.aliases,
-						body: entity.body
-					})
-					.from(entity)
-					.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
-					.where(eq(entity.universeId, ctx.universe.id))
-			: await ctx.db
-					.select({
-						...columns,
-						name: revealedEntry.name,
-						kind: revealedEntry.kindKey,
-						aliases: revealedEntry.aliases,
-						body: revealedEntry.body
-					})
-					.from(entity)
-					.innerJoin(revealedEntry, eq(revealedEntry.entityId, entity.id))
-					.where(
-						and(
-							eq(entity.universeId, ctx.universe.id),
-							publiclyVisible(entity.visibility),
-							entityRevealedExists(entity.id),
-							not(revealedEntry.secretsPending)
-						)
-					);
-
-	const hits: Lexical[] = [];
-	for (const row of rows) {
-		// The entry's own name and aliases count towards the floor: an entry almost never repeats
-		// its own title in its body, and a sentence inside Aldric Vane's page is about Aldric Vane.
-		const nameTokens = contentTokens([row.name, ...aliasTexts(row.aliases)].join(' '), skip);
-		let best: Lexical | null = null;
-		// A `table` caller never searches inside a secret or GM-note block.
-		for (const sentence of bodySentences(row.body, audience === 'gm')) {
-			const tokens = contentTokens(sentence.text, skip);
-			const shared = sharedWithQuestion(tokens, nameTokens, queryTokens);
-			if (shared < required) continue;
-			const score = jaccard(tokens, queryTokens);
-			if (!best || shared > best.shared || (shared === best.shared && score > best.score)) {
-				best = {
-					entry: entryRef({ id: row.id, slug: row.slug, name: row.name, kind: row.kind }),
-					statement: stripMentionSyntax(sentence.text),
-					span: { start: sentence.start, end: sentence.end },
-					shared,
-					score
-				};
-			}
-		}
-		if (best) hits.push(best);
-	}
-	return hits.sort((a, b) => b.shared - a.shared || b.score - a.score);
-}
-
 async function semanticHits(
 	ctx: ToolContext,
 	query: string
 ): Promise<{ status: SemanticStatus; hits: SearchHit[] }> {
 	if (!ctx.retrieval) return { status: 'unavailable', hits: [] };
-	let model;
-	try {
-		model = await resolveModel(ctx.db, 'embedding');
-	} catch (err) {
-		if (err instanceof ModelNotConfiguredError) return { status: 'not_indexed', hits: [] };
-		throw err;
-	}
-	// SPEC.md §4.1: a derived universe reads its base universe's collection additively, with the
-	// derived universe's own exclusions and supersessions still governing it.
-	const targetUniverseId = ctx.universe.baseUniverseId ?? ctx.universe.id;
-	const collectionName = loreCollectionNameForModel(model, targetUniverseId);
-	if (!(await collectionExists(ctx.retrieval.vectorClient, collectionName))) {
-		return { status: 'not_indexed', hits: [] };
-	}
-	const [queryVector] = await ctx.retrieval.embedder([query]);
-	if (!queryVector) return { status: 'searched', hits: [] };
-
-	const retrieved = await retrieveForUniverse({
-		db: ctx.db,
-		vectorClient: ctx.retrieval.vectorClient,
-		collectionName,
-		universeId: targetUniverseId,
-		policyUniverseId: ctx.universe.id,
-		queryVector,
-		queryText: query,
-		topK: DEFAULT_TOP_K,
-		threshold: DEFAULT_THRESHOLD
-	});
+	const { status, hits: retrieved } = await corpusHits(ctx, ctx.retrieval, query);
 
 	const audience = audienceOf(ctx.caller);
 	const sources = new Map<string, DataSourceRow | null>();
@@ -216,7 +93,7 @@ async function semanticHits(
 			}
 		});
 	}
-	return { status: 'searched', hits };
+	return { status, hits };
 }
 
 export const searchCanon = defineTool({
@@ -251,7 +128,11 @@ export const searchCanon = defineTool({
 	},
 	scope: 'canon:read',
 	async run(ctx, input) {
-		const lexical = await lexicalHits(ctx, input.query);
+		const lexical = await lexicalSearch(
+			ctx.db,
+			{ universeId: ctx.universe.id, locale: ctx.locale, audience: audienceOf(ctx.caller) },
+			input.query
+		);
 		const semantic = await semanticHits(ctx, input.query);
 
 		const results: SearchHit[] = lexical.map((hit) => ({

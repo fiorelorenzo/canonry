@@ -5,9 +5,21 @@
  * a real embedding model, exactly as packages/indexing's own retrieval-eval.test.ts does).
  */
 import { randomUUID } from 'node:crypto';
-import { closeDb, eq, type Db } from '@canonry/db';
-import { dataSource, modelCall, proposal, universe as universeTable } from '@canonry/db/schema';
+import { and, closeDb, eq, type Db } from '@canonry/db';
 import {
+	creditTransaction,
+	dataSource,
+	entity as entityTable,
+	modelCall,
+	proposal,
+	proposalPlan,
+	revision,
+	universe as universeTable,
+	universeMember,
+	userBilling
+} from '@canonry/db/schema';
+import {
+	acceptProposal,
 	createDataSource,
 	listNarrationStylePresets,
 	recordLicenceReview,
@@ -147,190 +159,99 @@ function capturingStreamingModel(
 	}) as unknown as LanguageModel;
 }
 
-/** Streams a tool call on the first step, then plain text on the second - the shape a
- * real multi-step Ask turn takes once a proposal tool fires. `doGenerate` (the nested
- * `generateObject` call `entryPropose`/`entryEditPropose` make internally) always
- * throws, standing in for the real-gateway failure this model reproduces: OpenAI's
- * structured-output mode rejected `ask-propose.ts`'s original `newEntitySchema`
- * (`z.array(z.string()).default([])` on `aliases`), confirmed against the real gateway
- * (gpt-5.4/openai) before that schema was fixed - see this file's own regression test
- * below and `ask-propose.ts`'s comment on `newEntitySchema`. `onSecondStep` captures
- * the prompt the model actually receives for its second step, which is what proves the
- * failed tool call reached the model as an explicit result rather than silence. */
-function toolCallThenTextModel(input: {
-	toolName: 'entry_propose' | 'entry_edit_propose';
-	toolInput: Record<string, unknown>;
-	finalText: string;
-	failureMessage: string;
-	onSecondStep?: (options: {
-		prompt: Array<{ role: string; content: unknown }>;
-		maxOutputTokens?: number;
-	}) => void;
-}): LanguageModel {
+/** A `propose_entry` call with no canon behind it: the GM's own message is its evidence. */
+function createCall(name: string) {
+	return {
+		name,
+		kind: 'character',
+		body: `${name} keeps to the harbour and says little.`,
+		summary: `A card for ${name} drafted from the GM's message.`,
+		evidence: [{ type: 'source', source: 'request', quote: 'What the GM asked for.' }]
+	};
+}
+
+/** A call the tool refuses: it quotes an entry this world does not have. */
+function refusedCreateCall(name: string) {
+	return {
+		...createCall(name),
+		evidence: [{ type: 'entry', entry: 'no-such-entry', quote: 'A sentence nobody wrote.' }]
+	};
+}
+
+type CapturedOptions = {
+	prompt: Array<{ role: string; content: unknown }>;
+	maxOutputTokens?: number;
+};
+
+/** One step per turn of the model: each a list of tool calls, then the answer as the last step.
+ * `capture` sees the options of every step, which is how a test reads what a tool answered. */
+function toolStepsModel(
+	steps: { toolName: string; input: Record<string, unknown> }[][],
+	finalText: string,
+	capture?: (step: number, options: CapturedOptions) => void
+): LanguageModel {
 	let step = 0;
 	return new MockLanguageModelV4({
 		provider: 'test',
 		modelId: 'test-premium',
 		doStream: async (options) => {
 			step += 1;
-			if (step === 1) {
-				return {
-					stream: new ReadableStream({
-						start(controller) {
-							controller.enqueue({ type: 'stream-start', warnings: [] });
-							controller.enqueue({
-								type: 'tool-call',
-								toolCallId: 't1',
-								toolName: input.toolName,
-								input: JSON.stringify(input.toolInput)
-							});
-							controller.enqueue({
-								type: 'finish',
-								finishReason: { unified: 'tool-calls', raw: undefined },
-								usage: usage(80, 20)
-							});
-							controller.close();
+			capture?.(step, options);
+			const calls = steps[step - 1];
+			return {
+				stream: new ReadableStream({
+					start(controller) {
+						controller.enqueue({ type: 'stream-start', warnings: [] });
+						if (calls) {
+							calls.forEach((call, i) =>
+								controller.enqueue({
+									type: 'tool-call',
+									toolCallId: `t${step}-${i}`,
+									toolName: call.toolName,
+									input: JSON.stringify(call.input)
+								})
+							);
+						} else {
+							controller.enqueue({ type: 'text-start', id: 'a' });
+							finalText.split(' ').forEach((word, i) =>
+								controller.enqueue({
+									type: 'text-delta',
+									id: 'a',
+									delta: i === 0 ? word : ` ${word}`
+								})
+							);
+							controller.enqueue({ type: 'text-end', id: 'a' });
 						}
-					})
-				};
-			}
-			input.onSecondStep?.(options);
-			const words = input.finalText.split(' ');
-			return {
-				stream: new ReadableStream({
-					start(controller) {
-						controller.enqueue({ type: 'stream-start', warnings: [] });
-						controller.enqueue({ type: 'text-start', id: '2' });
-						words.forEach((word, i) => {
-							controller.enqueue({
-								type: 'text-delta',
-								id: '2',
-								delta: i === 0 ? word : ` ${word}`
-							});
-						});
-						controller.enqueue({ type: 'text-end', id: '2' });
 						controller.enqueue({
 							type: 'finish',
-							finishReason: { unified: 'stop', raw: undefined },
-							usage: usage(100, 40)
+							finishReason: { unified: calls ? 'tool-calls' : 'stop', raw: undefined },
+							usage: usage(80, 20)
 						});
 						controller.close();
 					}
 				})
 			};
-		},
-		doGenerate: async () => {
-			throw new Error(input.failureMessage);
 		}
 	}) as unknown as LanguageModel;
 }
 
-/** Two creates, each failing its first drafting attempt and succeeding on a model-driven
- * retry - five steps total (propose-fail, propose-retry-ok, per entity, then closing
- * text), one more than the old `stepCountIs(4)` cap could ever reach. `doStream` scripts
- * `runAsk`'s own outer tool-call loop; `doGenerate` scripts the nested `generateObject`
- * call each `entry_propose` execution makes inside `ask-propose.ts`, throwing on the
- * first attempt for each entity (the same failure shape `toolCallThenTextModel` exercises
- * above) and returning a valid draft on the second. */
+/** Two creates, each refused once and put right by the model - five steps (refused, filed, per
+ * entry, then the closing text), one more than the old `stepCountIs(4)` cap could ever reach. */
 function twoCreatesWithRetriesModel(): LanguageModel {
-	let step = 0;
-	let draftCall = 0;
-	const toolStep = (toolCallId: string, name: string) => ({
-		stream: new ReadableStream({
-			start(controller) {
-				controller.enqueue({ type: 'stream-start', warnings: [] });
-				controller.enqueue({
-					type: 'tool-call',
-					toolCallId,
-					toolName: 'entry_propose',
-					input: JSON.stringify({ name, instruction: `Make a card for ${name}.` })
-				});
-				controller.enqueue({
-					type: 'finish',
-					finishReason: { unified: 'tool-calls', raw: undefined },
-					usage: usage(80, 20)
-				});
-				controller.close();
-			}
-		})
-	});
-	return new MockLanguageModelV4({
-		provider: 'test',
-		modelId: 'test-premium',
-		doStream: async () => {
-			step += 1;
-			if (step === 1 || step === 2) return toolStep(`t${step}`, 'Blacksmith');
-			if (step === 3 || step === 4) return toolStep(`t${step}`, 'Herbalist');
-			const text = 'Proposed a blacksmith and a herbalist, both pending review.';
-			return {
-				stream: new ReadableStream({
-					start(controller) {
-						controller.enqueue({ type: 'stream-start', warnings: [] });
-						controller.enqueue({ type: 'text-start', id: '5' });
-						controller.enqueue({ type: 'text-delta', id: '5', delta: text });
-						controller.enqueue({ type: 'text-end', id: '5' });
-						controller.enqueue({
-							type: 'finish',
-							finishReason: { unified: 'stop', raw: undefined },
-							usage: usage(100, 40)
-						});
-						controller.close();
-					}
-				})
-			};
-		},
-		doGenerate: async () => {
-			draftCall += 1;
-			if (draftCall % 2 === 1) throw new Error('synthetic drafting failure');
-			const name = draftCall <= 2 ? 'Blacksmith' : 'Herbalist';
-			return {
-				content: [
-					{
-						type: 'text',
-						text: JSON.stringify({
-							type: 'character',
-							name,
-							aliases: [],
-							body: `${name} works the trade quietly and well.`,
-							summary: `A ${name.toLowerCase()} drafted from the GM's instruction.`,
-							usedSources: []
-						})
-					}
-				],
-				finishReason: { unified: 'stop', raw: undefined },
-				usage: usage(60, 20),
-				warnings: []
-			};
-		}
-	}) as unknown as LanguageModel;
-}
-
-/** The nested `generateObject` result `entryPropose`'s drafting call needs in order to
- * write a real proposal - the same shape `twoCreatesWithRetriesModel` returns on its
- * successful attempts, named once because two builders below want it. */
-function validDraft(name: string) {
-	return {
-		content: [
-			{
-				type: 'text' as const,
-				text: JSON.stringify({
-					type: 'character',
-					name,
-					aliases: [],
-					body: `${name} keeps to the harbour and says little.`,
-					summary: `A card for ${name} drafted from the GM's instruction.`,
-					usedSources: []
-				})
-			}
+	const create = (input: Record<string, unknown>) => [{ toolName: 'propose_entry', input }];
+	return toolStepsModel(
+		[
+			create(refusedCreateCall('Blacksmith')),
+			create(createCall('Blacksmith')),
+			create(refusedCreateCall('Herbalist')),
+			create(createCall('Herbalist'))
 		],
-		finishReason: { unified: 'stop' as const, raw: undefined },
-		usage: usage(60, 20),
-		warnings: []
-	};
+		'Proposed a blacksmith and a herbalist, both pending review.'
+	);
 }
 
 /** issue #678: what truncation looks like on the streaming path - some answer text, one
- * well-formed `entry_propose` call, and `finishReason: 'length'`, all in one step.
+ * well-formed `propose_entry` call, and `finishReason: 'length'`, all in one step.
  *
  * Measured against `ai@7.0.77` before this issue was fixed: zero tool executions, one
  * step, and no error raised at all. `ai@7.0.70` added
@@ -396,19 +317,16 @@ function truncatedToolCallModel(input: {
 						controller.enqueue({
 							type: 'tool-call',
 							toolCallId: 'whole',
-							toolName: 'entry_propose',
-							input: JSON.stringify({
-								name: input.name,
-								instruction: `Make a card for ${input.name}.`
-							})
+							toolName: 'propose_entry',
+							input: JSON.stringify(createCall(input.name))
 						});
 						if (input.withTruncatedCall) {
 							// Cut off before the closing brace, exactly where an output limit leaves it.
 							controller.enqueue({
 								type: 'tool-call',
 								toolCallId: 'cut',
-								toolName: 'entry_propose',
-								input: '{"name":"The Lantern Quarter","instruc'
+								toolName: 'propose_entry',
+								input: '{"name":"The Lantern Quarter","ki'
 							});
 						}
 						controller.enqueue({
@@ -420,8 +338,7 @@ function truncatedToolCallModel(input: {
 					}
 				})
 			};
-		},
-		doGenerate: async () => validDraft(input.name)
+		}
 	}) as unknown as LanguageModel;
 }
 
@@ -830,19 +747,17 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 		expect(fullPrompt).not.toBe(detailedPrompt);
 	});
 
-	it('issue #256 real-gateway regression: a tool-call whose drafting call fails never reads as a completed proposal', async () => {
+	it('issue #256 real-gateway regression: a tool call that files nothing never reads as a completed proposal', async () => {
 		const { owner, universe } = await fixture();
-		let secondStepPrompt: { prompt: Array<{ role: string; content: unknown }> } | undefined;
+		let secondStepPrompt: CapturedOptions | undefined;
 
-		const model = toolCallThenTextModel({
-			toolName: 'entry_propose',
-			toolInput: { name: 'A new blacksmith', instruction: 'Make them gruff but fair.' },
-			finalText: 'placeholder answer',
-			failureMessage: 'synthetic drafting failure',
-			onSecondStep: (options) => {
-				secondStepPrompt = options;
+		const model = toolStepsModel(
+			[[{ toolName: 'propose_entry', input: refusedCreateCall('A new blacksmith') }]],
+			'placeholder answer',
+			(step, options) => {
+				if (step === 2) secondStepPrompt = options;
 			}
-		});
+		);
 
 		const proposalEvents: unknown[] = [];
 		const failureEvents: Array<{ tool: string; message: string }> = [];
@@ -867,23 +782,20 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 		expect(proposalEvents).toHaveLength(0);
 
 		// The failure reached the caller through both channels the surface can use.
-		expect(result.failures).toEqual([
-			{ tool: 'entry_propose', message: 'synthetic drafting failure' }
-		]);
-		expect(failureEvents).toEqual([
-			{ tool: 'entry_propose', message: 'synthetic drafting failure' }
-		]);
+		const refusal = 'Evidence 1: no entry "no-such-entry" in this world.';
+		expect(result.failures).toEqual([{ tool: 'entry_propose', message: refusal }]);
+		expect(failureEvents).toEqual([{ tool: 'entry_propose', message: refusal }]);
 
 		// The model's own second step actually received an explicit, unambiguous failure
 		// result - not silence, and not a raw thrown error it could disregard - which is
 		// what makes it possible for the system prompt's "ok: false" instruction to work.
 		const secondPromptText = JSON.stringify(secondStepPrompt);
 		expect(secondPromptText).toContain('"ok":false');
-		expect(secondPromptText).toContain('synthetic drafting failure');
+		expect(secondPromptText).toContain('no entry');
 		expect(secondPromptText).toContain('Never say you created or proposed anything');
 
 		// Guardrail 1: nothing reached the database - no proposal, and by construction
-		// (ask-propose.ts never calls acceptProposal) no revision either.
+		// (no tool calls acceptProposal) no revision either.
 		const askProposals = await db
 			.select()
 			.from(proposal)
@@ -995,7 +907,7 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 		expect(result.followUps.length).toBeGreaterThan(2);
 	});
 
-	it('stepCountIs(6): two proposals, each needing a model-driven retry after a failed drafting call, both still land - five steps, one more than the old cap of four could reach', async () => {
+	it('two proposals, each needing a model-driven retry after a refusal, both still land - five steps, one more than the old cap of four could reach', async () => {
 		const { owner, universe } = await fixture();
 		const proposalEvents: unknown[] = [];
 
@@ -1026,6 +938,8 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 		// is the direction the settlement below must not break: five steps, two retries and
 		// a malformed nothing, so there is nothing to report and `loss` says so.
 		expect(result.loss).toBeNull();
+		// A refusal the model put right is not a failure to show beside the proposal it became.
+		expect(result.failures).toEqual([]);
 	});
 
 	it('issue #678: a step cut off at a tool-call boundary still proposes what it had already written whole, and the turn says it was cut off', async () => {
@@ -1139,15 +1053,13 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 			vectorClient,
 			embedder: hashingEmbedder,
 			modelFactory: modelFactoryFor(
-				toolCallThenTextModel({
-					toolName: 'entry_propose',
-					toolInput: { name: 'Harbourmaster', instruction: 'The officer who runs the docks.' },
-					finalText: 'I could not draft that one.',
-					failureMessage: 'drafting refused',
-					onSecondStep: (options) => {
-						second = options;
+				toolStepsModel(
+					[[{ toolName: 'propose_entry', input: createCall('Harbourmaster') }]],
+					'I proposed it.',
+					(step, options) => {
+						if (step === 2) second = options;
 					}
-				})
+				)
 			),
 			gateway: IDENTITY_GATEWAY
 		});
@@ -2227,6 +2139,297 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 			expect(quote).toBe('He kept a second ledger of every bribe.');
 			expect(quote).not.toMatch(/\[\[|\]\]|:::/);
 		});
+	});
+});
+
+describe('proposals filed from Ask (LOR-1314)', () => {
+	let db: Db;
+	let vectorClient: QdrantClient;
+
+	beforeAll(async () => {
+		db = openTestDb();
+		vectorClient = createVectorClient();
+		for (const purpose of ['premium', 'embedding'] as const) {
+			try {
+				await insertModelConfig(db, purpose);
+			} catch {
+				/* another file in this run already provided one */
+			}
+		}
+	});
+
+	afterAll(async () => {
+		await closeDb(db);
+	});
+
+	async function world() {
+		const owner = await insertUser(db);
+		const universe = await insertHomebrewUniverse(db, { ownerUserId: owner.id });
+		const cairnmouth = await insertEntity(db, universe.id, {
+			type: 'place',
+			name: 'Cairnmouth',
+			body: 'A fishing town built on stilts over the tide flats.'
+		});
+		return { owner, universe, cairnmouth };
+	}
+
+	const ask = (userId: string, universeId: string, question: string, model: LanguageModel) =>
+		runAsk({
+			db,
+			userId,
+			universeId,
+			question,
+			detailLevel: 'normal',
+			locale: 'en',
+			vectorClient,
+			embedder: hashingEmbedder,
+			modelFactory: modelFactoryFor(model),
+			gateway: IDENTITY_GATEWAY
+		});
+
+	const fromRequest = [{ type: 'source', source: 'request', quote: 'What the GM asked for.' }];
+
+	const edit = (entry: string) => ({
+		entry,
+		changes: [{ type: 'append', text: 'It has a market square.' }],
+		summary: 'Adds the market square.',
+		evidence: fromRequest
+	});
+
+	const filed = (universeId: string) =>
+		db.select().from(proposal).where(eq(proposal.universeId, universeId));
+
+	const spent = async (userId: string) =>
+		(
+			await db
+				.select({ operation: creditTransaction.operation, credits: creditTransaction.credits })
+				.from(creditTransaction)
+				.where(and(eq(creditTransaction.userId, userId), eq(creditTransaction.kind, 'spend')))
+		)
+			.map((row) => `${row.operation} ${row.credits}`)
+			.sort();
+
+	it('files the draft with the GM’s message first, a quoted sentence only when its entry is named, and charges it as before', async () => {
+		const { owner, universe } = await world();
+		const sennah = await insertEntity(db, universe.id, {
+			type: 'character',
+			name: 'Mother Sennah',
+			body: 'Runs the harbour stables and keeps every ledger by hand.'
+		});
+		const merchants = await insertEntity(db, universe.id, {
+			type: 'faction',
+			name: 'Casa dei Mercanti',
+			body: 'Every loan is written twice, once for the debtor and once for the till.'
+		});
+		const question = "Create a card for Mother Sennah's nephew, he runs the stables.";
+
+		const result = await ask(
+			owner.id,
+			universe.id,
+			question,
+			toolStepsModel(
+				[
+					[
+						{
+							toolName: 'propose_entry',
+							input: {
+								...createCall("Sennah's nephew"),
+								evidence: [
+									...fromRequest,
+									{
+										type: 'entry',
+										entry: sennah.slug,
+										quote: 'Runs the harbour stables and keeps every ledger by hand.'
+									},
+									{
+										type: 'entry',
+										entry: merchants.slug,
+										quote: 'Every loan is written twice, once for the debtor and once for the till.'
+									}
+								]
+							}
+						}
+					]
+				],
+				'Proposed, pending your review.'
+			)
+		);
+
+		const [row] = await filed(universe.id);
+		expect(row).toMatchObject({
+			kind: 'draft_entity',
+			outcome: 'pending',
+			trigger: 'ask',
+			origin: 'loremaster',
+			targetEntityId: null,
+			credits: 2,
+			modelId: (await resolveModel(db, 'premium')).modelId
+		});
+		expect(row!.evidence).toEqual([
+			{ kind: 'instruction', instruction: question },
+			{
+				kind: 'entry_quote',
+				entityId: sennah.id,
+				entityName: 'Mother Sennah',
+				quote: 'Runs the harbour stables and keeps every ledger by hand.'
+			}
+		]);
+		expect(result.proposals).toEqual([
+			{
+				proposalId: row!.id,
+				planId: row!.planId,
+				kind: 'draft_entity',
+				redirected: false,
+				entityName: "Sennah's nephew",
+				entitySlug: 'sennah-s-nephew',
+				summary: "A card for Sennah's nephew drafted from the GM's message."
+			}
+		]);
+		const [plan] = await db.select().from(proposalPlan).where(eq(proposalPlan.id, row!.planId!));
+		expect(plan).toMatchObject({
+			trigger: 'ask',
+			status: 'spent',
+			estimatedCredits: 2,
+			triggerEntityId: null
+		});
+		expect(await spent(owner.id)).toEqual(['ask.answer -2', 'entry.complete -2']);
+		// Guardrail 1: nothing is written until the GM accepts it.
+		expect(
+			await db.select().from(revision).where(eq(revision.universeId, universe.id))
+		).toHaveLength(0);
+	});
+
+	it('says so in the rationale when no sentence of canon backs the draft', async () => {
+		const { owner, universe } = await world();
+
+		const result = await ask(
+			owner.id,
+			universe.id,
+			'Create a card for a stable boy.',
+			toolStepsModel(
+				[[{ toolName: 'propose_entry', input: createCall('Tobin') }]],
+				'Proposed, pending your review.'
+			)
+		);
+
+		expect(result.proposals[0]!.summary).toBe(
+			"A card for Tobin drafted from the GM's message. Drafted from your own instruction, not from existing canon."
+		);
+	});
+
+	it('turns a create of an entry that exists into the edit, says so, and accepts as AI text', async () => {
+		const { owner, universe, cairnmouth } = await world();
+
+		const result = await ask(
+			owner.id,
+			universe.id,
+			'Create a card for Cairnmouth with its market square.',
+			toolStepsModel(
+				[
+					[{ toolName: 'propose_entry', input: createCall('Cairnmouth') }],
+					[{ toolName: 'propose_edit', input: edit(cairnmouth.slug) }]
+				],
+				'Cairnmouth exists, so I proposed an edit.'
+			)
+		);
+
+		expect(result.proposals).toHaveLength(1);
+		expect(result.proposals[0]).toMatchObject({
+			kind: 'update',
+			redirected: true,
+			entityName: 'Cairnmouth',
+			entitySlug: cairnmouth.slug
+		});
+		expect(result.failures).toEqual([]);
+		expect(await filed(universe.id)).toHaveLength(1);
+		expect(await spent(owner.id)).toEqual(['ask.answer -2', 'propagate.diff -1']);
+		const [before] = await db.select().from(entityTable).where(eq(entityTable.id, cairnmouth.id));
+		expect(before!.body).toBe(cairnmouth.body);
+
+		const accepted = await acceptProposal(db, {
+			proposalId: result.proposals[0]!.proposalId,
+			decidedBy: owner.id
+		});
+		const [applied] = await db
+			.select()
+			.from(revision)
+			.where(eq(revision.id, accepted.appliedRevisionId!));
+		expect(applied).toMatchObject({
+			authorKind: 'ai_accepted',
+			body: `${cairnmouth.body}\n\nIt has a market square.`
+		});
+	});
+
+	it('turns an edit of an entry that does not exist into a create, never an edit of another', async () => {
+		const { owner, universe } = await world();
+
+		const result = await ask(
+			owner.id,
+			universe.id,
+			'Add to Mother Sennah that she runs the stables.',
+			toolStepsModel(
+				[
+					[{ toolName: 'propose_edit', input: edit('mother-sennah') }],
+					[{ toolName: 'propose_entry', input: createCall('Mother Sennah') }]
+				],
+				'She had no entry, so I proposed one.'
+			)
+		);
+
+		expect(result.proposals).toHaveLength(1);
+		expect(result.proposals[0]).toMatchObject({ kind: 'draft_entity', redirected: true });
+		expect(result.failures).toEqual([]);
+		expect((await filed(universe.id)).map((row) => row.targetEntityId)).toEqual([null]);
+		expect(await spent(owner.id)).toEqual(['ask.answer -2', 'entry.complete -2']);
+	});
+
+	it('files nothing the balance cannot cover, and says so', async () => {
+		const { owner, universe } = await world();
+		// Enough for the answer and one new entry, not for a second.
+		await db
+			.insert(userBilling)
+			.values({ userId: owner.id, subscriptionCredits: 3, warmBudgetCredits: 0, plan: 'free' });
+
+		const result = await ask(
+			owner.id,
+			universe.id,
+			'Create a card for a blacksmith and one for a herbalist.',
+			toolStepsModel(
+				[
+					[{ toolName: 'propose_entry', input: createCall('Blacksmith') }],
+					[{ toolName: 'propose_entry', input: createCall('Herbalist') }]
+				],
+				'Only the blacksmith was proposed.'
+			)
+		);
+
+		expect(result.proposals.map((event) => event.entityName)).toEqual(['Blacksmith']);
+		expect(result.failures).toHaveLength(1);
+		expect(result.failures[0]!.message).toContain('needs 2');
+		expect(await filed(universe.id)).toHaveLength(1);
+		expect(await spent(owner.id)).toEqual(['ask.answer -2', 'entry.complete -2']);
+	});
+
+	it('lets a viewer propose no change to what the players have not discovered', async () => {
+		const { universe, cairnmouth } = await world();
+		const viewer = await insertUser(db);
+		await db
+			.insert(universeMember)
+			.values({ universeId: universe.id, userId: viewer.id, role: 'viewer' });
+
+		const result = await ask(
+			viewer.id,
+			universe.id,
+			'Add a market square to Cairnmouth.',
+			toolStepsModel(
+				[[{ toolName: 'propose_edit', input: edit(cairnmouth.slug) }]],
+				'I could not propose that.'
+			)
+		);
+
+		expect(result.failures).toHaveLength(1);
+		expect(result.failures[0]!.message).toContain('has not been revealed');
+		expect(await filed(universe.id)).toHaveLength(0);
 	});
 });
 

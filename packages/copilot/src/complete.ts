@@ -250,7 +250,7 @@ export async function completeEntry(input: CompleteEntryInput): Promise<Complete
 	});
 
 	// Issue #345: this plan's one diff exists the moment the line above returns, so the plan
-	// is spent, exactly as `draftEntityUpdate` in ask-propose.ts marks its own. Left at
+	// is spent, exactly as a tool-filed plan is written. Left at
 	// `ready` the plan page showed C3's checklist for a candidate that already had its prose,
 	// so reviewing a completion meant clicking "Generate diffs" (advertising a second charge
 	// it would not actually make, since `generatePlanDiffs` skips a candidate that has a

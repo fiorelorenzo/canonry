@@ -119,10 +119,8 @@ function devMockTextStream(text: string): ReadableStream {
  * mock cannot read), the two `cheap` calls `planPropagation` and `runAudit` make, by
  * sniffing the prompt for which one it is and reading the real candidate ids back out of it
  * (the technique `packages/copilot/src/propagate.test.ts`'s own `dynamicRankingModel` uses),
- * and the `premium` structured calls in both shapes they come in: `{ summary, after }` for
- * `diffs.ts`, `complete.ts` and `ask-propose.ts`'s edit drafting, and `newEntitySchema` for
- * its new-entry drafting. `usedSources` is empty on both, since a mock has drawn on nothing;
- * the two schemas that do not declare it drop it. The `cheap` branch also answers
+ * and the `premium` structured call, `{ summary, after }` for `diffs.ts` and `complete.ts`.
+ * The `cheap` branch also answers
  * `warm-generator.ts`'s `npcDraftSchema` (issue #793: the table's "+ NPC here" quick
  * action resolves a `cheap` model and used to build its own `createLanguageModel` call
  * outside this seam entirely, so this env var never reached it before) - see the
@@ -131,9 +129,9 @@ function devMockTextStream(text: string): ReadableStream {
  *
  * `doStream` is Ask. `runAsk` calls `streamText`, so a mock with only a `doGenerate` failed
  * the one surface it was most wanted for. A question that reads like a request to write canon
- * gets a first step that calls `entry_propose`, so the nested `newEntitySchema` drafting call
- * and the real `proposal` write behind it are exercised too, and a second step that answers;
- * anything else gets one streamed answer and no tool call.
+ * gets a first step that calls `propose_entry`, so the real `proposal` write and its charge are
+ * exercised too, and a second step that answers; anything else gets one streamed answer and no
+ * tool call.
  *
  * What it does not cover, and cannot:
  *
@@ -152,8 +150,7 @@ function devMockTextStream(text: string): ReadableStream {
  */
 function devMockModel(purpose: string): LanguageModel {
 	// `routeModel` is called once per Ask turn, so this counts the steps of one loop: the
-	// first may call a tool, the second answers. The nested drafting call `entry_propose`
-	// makes routes again and therefore gets its own instance and its own counter.
+	// first may call a tool, the second answers.
 	let streamStep = 0;
 	return new MockLanguageModelV4({
 		provider: 'dev-mock',
@@ -179,7 +176,7 @@ function devMockModel(purpose: string): LanguageModel {
 							controller.enqueue({
 								type: 'tool-call',
 								toolCallId: 'dev-mock-tool-call',
-								toolName: 'entry_propose',
+								toolName: 'propose_entry',
 								input: JSON.stringify({
 									// Two or more capitalised words in a row, which is the name in "create an
 									// entry for Corvin Ashe": enough that the proposal a GM gets back is about
@@ -188,7 +185,10 @@ function devMockModel(purpose: string): LanguageModel {
 									name:
 										/\b([A-Z][\p{L}']+(?: [A-Z][\p{L}']+)+)/u.exec(question)?.[1] ??
 										'A dev-mock entry',
-									instruction: 'Drafted by the dev mock model, from the question the GM asked.'
+									kind: 'character',
+									body: 'Drafted by the dev mock model. No model call left this process.',
+									summary: 'Drafted by the dev mock model.',
+									evidence: [{ type: 'source', source: 'request', quote: 'What the GM asked for.' }]
 								})
 							});
 							controller.enqueue({
@@ -207,25 +207,10 @@ function devMockModel(purpose: string): LanguageModel {
 			const promptText = JSON.stringify(options.prompt);
 			const wantsAliasesShape = JSON.stringify(options.responseFormat ?? '').includes('"aliases"');
 			if (purpose === 'premium') {
-				// `aliases` is in `newEntitySchema` and in none of the other premium schemas, so
-				// the requested response format is what tells the two shapes apart. The prompt's
-				// own wording is the fallback, for the same reason the cheap branch below reads
-				// the prompt at all: it is the one thing a mock is always handed.
-				const wantsNewEntity = wantsAliasesShape || promptText.includes('brand new wiki entry');
-				const object = wantsNewEntity
-					? {
-							type: 'character',
-							name: /Name: ([^"\\\n]+)/.exec(promptText)?.[1]?.trim() ?? 'A dev-mock entry',
-							aliases: [],
-							body: 'Drafted by the dev mock model. No model call left this process.',
-							summary: 'Drafted by the dev mock model.',
-							usedSources: []
-						}
-					: {
-							summary: 'Drafted by the dev mock model.',
-							after: 'Dev-mock drafted body.',
-							usedSources: []
-						};
+				const object = {
+					summary: 'Drafted by the dev mock model.',
+					after: 'Dev-mock drafted body.'
+				};
 				return {
 					content: [{ type: 'text', text: JSON.stringify(object) }],
 					finishReason: { unified: 'stop', raw: undefined },
@@ -236,11 +221,8 @@ function devMockModel(purpose: string): LanguageModel {
 			if (wantsAliasesShape) {
 				// Issue #793: the table's "+ NPC here" quick action (`quick-actions.ts`'s
 				// `fireNpcHere`) resolves the `cheap` purpose and asks for
-				// `warm-generator.ts`'s `npcDraftSchema` - `name`, `aliases`, `body` - a strict
-				// subset of `newEntitySchema`'s fields above, so the same `"aliases"` signal
-				// picks it out here too, just on the branch this purpose actually resolves to.
-				// Zod strips the extra fields a real object schema does not declare, so this
-				// stays a plain object rather than a second shape to keep in sync.
+				// `warm-generator.ts`'s `npcDraftSchema` - `name`, `aliases`, `body` - which the
+				// requested response format tells apart from the two `cheap` shapes below.
 				const place = /Place: ([^"\\\n.]+)/.exec(promptText)?.[1]?.trim() ?? 'this place';
 				const object = {
 					name: 'A face the dev mock invented',

@@ -182,6 +182,7 @@ export const proposeEdit = defineTool({
 			targetEntityId: found.id,
 			rationale: input.summary,
 			evidence,
+			draft: `${found.name}\n${after}`,
 			patch: { summary: input.summary, before: stored, after }
 		});
 		return { ...filed, entry: entryRef(found) };

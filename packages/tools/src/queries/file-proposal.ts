@@ -31,8 +31,12 @@ export const FILED_NOTE =
  * `revision` or `claim`: guardrail 1 is that this function cannot reach canon, and
  * `propose-tools.test.ts` holds it to that by comparing the canon tables before and after.
  *
- * The plan carries the trigger `tool` and the call's origin. The text was drafted by the caller's own
- * model, outside Canonry, so nothing is priced: `estimatedCredits` is 0.
+ * The plan carries the call's origin and the trigger `tool`. An assistant drafted the text in its
+ * own model, outside Canonry, so nothing is priced: `estimatedCredits` is 0.
+ *
+ * With `ctx.request` (Ask) the plan is an `ask` plan carrying what the person is charged, their
+ * message is the first evidence, a quoted entry sentence stays only if `request.cites` lets it,
+ * and the rationale says so when none is left.
  */
 export async function fileProposal(
 	ctx: ToolContext,
@@ -46,8 +50,19 @@ export async function fileProposal(
 		rationale: string;
 		evidence: readonly StoredEvidence[];
 		patch: unknown;
+		/** The text being proposed, which `ctx.request` weighs a cited sentence against. */
+		draft?: string;
 	}
 ): Promise<z.infer<typeof ProposalFiledSchema>> {
+	const { request } = ctx;
+	let { evidence, rationale } = input;
+	if (request) {
+		const canon = evidence.filter(
+			(item) => item.kind === 'entry_quote' && request.cites(item.entityName, input.draft ?? '')
+		);
+		evidence = [{ kind: 'instruction', instruction: request.text.trim() }, ...canon];
+		if (canon.length === 0) rationale = `${rationale} ${request.uncitedNote}`;
+	}
 	if (!isProposalOrigin(ctx.origin)) {
 		throw new ToolError(
 			'internal',
@@ -56,12 +71,12 @@ export async function fileProposal(
 	}
 	const { proposals } = await createProposalPlan(ctx.db, {
 		universeId: ctx.universe.id,
-		trigger: 'tool',
+		trigger: request ? 'ask' : 'tool',
 		origin: ctx.origin,
 		triggerEntityId: input.targetEntityId,
-		summary: input.rationale,
+		summary: rationale,
 		candidateCap: 1,
-		estimatedCredits: 0,
+		estimatedCredits: request?.credits ?? 0,
 		status: 'spent',
 		locale: ctx.locale,
 		candidates: [
@@ -70,8 +85,8 @@ export async function fileProposal(
 				targetEntityId: input.targetEntityId,
 				relationTypeId: input.relationTypeId ?? null,
 				relatedEntityId: input.relatedEntityId ?? null,
-				rationale: input.rationale,
-				evidence: input.evidence,
+				rationale,
+				evidence,
 				patch: input.patch,
 				rank: 0
 			}

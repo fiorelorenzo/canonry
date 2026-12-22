@@ -29,6 +29,8 @@ import { ToolError } from './tool.js';
 export const EVIDENCE_QUOTE_MIN = 10;
 export const EVIDENCE_QUOTE_MAX = 600;
 export const EVIDENCE_MAX_ITEMS = 5;
+/** What a `source` item names to mean the person's own message (`ToolContext.request`). */
+export const REQUEST_SOURCE = 'request';
 
 const Quote = z
 	.string()
@@ -77,6 +79,7 @@ export const evidenceInput = z
 /** What a proposal stores as its evidence (`proposal.evidence`), read back by the proposal card
  * (`apps/web/.../proposals/evidence.ts`) and by `pending_proposals`. */
 export type StoredEvidence =
+	| { kind: 'instruction'; instruction: string }
 	| { kind: 'entry_quote'; entityId: string; entityName: string; quote: string }
 	| { kind: 'source_quote'; source: string; quote: string; verified: boolean };
 
@@ -106,6 +109,8 @@ export async function resolveEvidence(
 ): Promise<StoredEvidence[]> {
 	const stored: StoredEvidence[] = [];
 	for (const [index, item] of items.entries()) {
+		// The message is stored whole by `fileProposal`, so what was quoted of it is not checked.
+		if (ctx.request && item.type === 'source' && item.source === REQUEST_SOURCE) continue;
 		if (!longEnough(item.quote)) {
 			throw refuse(
 				index,

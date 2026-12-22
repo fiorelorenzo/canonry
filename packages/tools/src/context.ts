@@ -61,6 +61,22 @@ export interface ToolContext {
 	 * Present (even empty) for a pipeline that was handed its sources: a `source` quote must then
 	 * be in one of them. */
 	sources?: readonly ToolSource[] | undefined;
+	/** LOR-1314: set by a host whose call answers a message a person typed (Ask). A proposal then
+	 * stores that message, verbatim, as its first evidence, a `source` item naming
+	 * `REQUEST_SOURCE` stands for it, and its plan is an `ask` plan. */
+	request?: ToolRequest | undefined;
+}
+
+export interface ToolRequest {
+	/** The person's own message. */
+	text: string;
+	/** Added to the rationale when no sentence of an entry backs the proposal (guardrail 3). */
+	uncitedNote: string;
+	/** Whether a sentence quoted from the entry `entryName` may stand as evidence for a proposal
+	 * whose text is `draft`. */
+	cites(entryName: string, draft: string): boolean;
+	/** What the person is charged for the proposal, recorded on its plan. The host charges it. */
+	credits: number;
 }
 
 /**
