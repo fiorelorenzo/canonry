@@ -34,15 +34,18 @@
  * a new aggregate query nobody has written. No new column, no new query: reused exactly as
  * it stands for the instant lane.
  */
-import { error } from '@sveltejs/kit';
+import { error, fail } from '@sveltejs/kit';
 import {
 	listPublicEntities,
+	revealAgain,
+	revealedDrift,
 	pinnedNeighbors,
 	revelationLogForUniverse,
 	universeAccessBySlug
 } from '@canonry/db';
+import { messages } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
-import type { PageServerLoad } from './$types';
+import type { PageServerLoad, Actions } from './$types';
 
 type RevealedRef = { slug: string; name: string; revealed: boolean };
 type LogItem =
@@ -105,9 +108,10 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	const access = await universeAccessBySlug(conn, params.universe, locals.user.id);
 	if (!access) error(404, `No universe named "${params.universe}"`);
 
-	const [entities, log] = await Promise.all([
+	const [entities, log, older] = await Promise.all([
 		listPublicEntities(conn, access.universe.id),
-		revelationLogForUniverse(conn, access.universe.id, { locale: locals.locale })
+		revelationLogForUniverse(conn, access.universe.id, { locale: locals.locale }),
+		revealedDrift(conn, access.universe.id)
 	]);
 
 	const statusBySlug = new Map(entities.map((item) => [item.slug, item.status]));
@@ -167,6 +171,37 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	return {
 		universe: { slug: access.universe.slug, name: access.universe.name },
 		log: groupBySession(mappedLog),
-		hidden
+		hidden,
+		older,
+		canReveal: access.role !== 'viewer'
 	};
+};
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export const actions: Actions = {
+	/** LOR-1583: the GM reveals an entry again, from this page or from the entry's own. The
+	 * posted fingerprint names the version they were shown, and anything else is refused. */
+	revealAgain: async ({ request, params, locals }) => {
+		if (!locals.user) error(404, `No universe named "${params.universe}"`);
+		const conn = db();
+		const access = await universeAccessBySlug(conn, params.universe, locals.user.id);
+		if (!access) error(404, `No universe named "${params.universe}"`);
+		if (access.role === 'viewer') {
+			error(403, messages(locals.locale).universe.players.viewerCannotReveal);
+		}
+		const data = await request.formData();
+		const entityId = data.get('entityId');
+		const fingerprint = data.get('fingerprint');
+		if (typeof entityId !== 'string' || !UUID.test(entityId) || typeof fingerprint !== 'string') {
+			return fail(400, { revealAgain: 'changed' as const });
+		}
+		const outcome = await revealAgain(conn, {
+			universeId: access.universe.id,
+			entityId,
+			fingerprint
+		});
+		if (outcome !== 'revealed') return fail(409, { revealAgain: outcome });
+		return { revealAgain: outcome };
+	}
 };

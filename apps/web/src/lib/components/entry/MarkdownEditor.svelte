@@ -417,6 +417,7 @@
 			</p>
 			{#if value.trim()}
 				<EntryProseWithSecrets
+					writing
 					body={value}
 					universeSlug={preview.universeSlug}
 					mentionTargets={targets}

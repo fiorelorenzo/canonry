@@ -60,7 +60,6 @@ export {
 	splitSecretBlocks,
 	stripSecretsForPlayers,
 	isPlayerVisibleSpan,
-	isStillPlayerVisible,
 	type SecretBlockKind,
 	type BodySegment,
 	type SecretSegment,
@@ -70,7 +69,18 @@ export {
 // `packages/copilot`'s Ask (its AI-off answer quotes canon directly, no component in
 // between) as well as by `apps/web` components. See the module's own doc for why it
 // moved here rather than staying `apps/web`-only.
-export { stripMentionSyntax } from './mentions.js';
+export {
+	mentionNames,
+	resolveMentionName,
+	stripMentionSyntax,
+	type MentionTarget
+} from './mentions.js';
+export {
+	locateVisibleSentence,
+	newlyFenced,
+	redactWithdrawn,
+	spanWithdrawn
+} from './withdrawal.js';
 // LOR-1311: the tokenizer, the sentence splitter and the overlap measures Ask, the audit and the
 // read tools of `@canonry/tools` share, moved here from `packages/copilot`.
 export {
@@ -80,6 +90,7 @@ export {
 	jaccard,
 	locateSpan,
 	quotedSentenceFromChunk,
+	SENTENCE_SPLIT_RE,
 	sentenceKey,
 	sentenceSpans,
 	sharedWithQuestion,

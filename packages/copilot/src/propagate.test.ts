@@ -287,7 +287,10 @@ describe('propagation pipeline against the real database', () => {
 		const diffPrice = (await priceOf(db, 'propagate.diff')).credits;
 		expect(result!.plan.estimatedCredits).toBe(diffPrice);
 
-		const dropped = await dropCandidateFromPlan(db, result!.proposals[0]!.id);
+		const dropped = await dropCandidateFromPlan(db, {
+			universeId: result!.proposals[0]!.universeId,
+			proposalId: result!.proposals[0]!.id
+		});
 
 		expect(dropped.plan.estimatedCredits).toBe(0);
 	});
@@ -425,7 +428,11 @@ describe('propagation pipeline against the real database', () => {
 		const [updatedEntity] = await db.select().from(entity).where(eq(entity.id, keep.id));
 		expect(updatedEntity?.body).toBe(draftedBody);
 
-		const rejected = await rejectProposal(db, { proposalId: dropProposal.id, reason: 'wrong' });
+		const rejected = await rejectProposal(db, {
+			universeId: dropProposal.universeId,
+			proposalId: dropProposal.id,
+			reason: 'wrong'
+		});
 		expect(rejected.outcome).toBe('rejected');
 		expect(rejected.rejectReason).toBe('wrong');
 		const [untouchedEntity] = await db.select().from(entity).where(eq(entity.id, drop.id));
