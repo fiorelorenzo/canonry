@@ -93,7 +93,8 @@ export const proposeEntry = defineTool({
 			throw new ToolError(
 				'invalid_input',
 				`An entry already goes by "${input.name}": "${clash.name}" (${clash.slug}). ` +
-					'Use propose_edit to change it instead of proposing a second one.'
+					'Use propose_edit to change it instead of proposing a second one.',
+				{ reason: 'name_taken', name: input.name }
 			);
 		}
 		const aliasClash = await Promise.all(input.aliases.map((alias) => findEntryNamed(ctx, alias)));
@@ -102,7 +103,8 @@ export const proposeEntry = defineTool({
 			throw new ToolError(
 				'invalid_input',
 				`An entry already goes by "${taken.name}" (${taken.slug}), which is one of the aliases. ` +
-					'Use propose_edit to change it, or drop the alias.'
+					'Use propose_edit to change it, or drop the alias.',
+				{ reason: 'name_taken', name: taken.name }
 			);
 		}
 		const evidence = await resolveEvidence(ctx, input.evidence);
@@ -117,7 +119,8 @@ export const proposeEntry = defineTool({
 			if (!same) {
 				throw new ToolError(
 					'invalid_input',
-					`A proposal for an entry named "${input.name}" from you is already waiting for the GM. Wait for it to be accepted or rejected before proposing another.`
+					`A proposal for an entry named "${input.name}" from you is already waiting for the GM. Wait for it to be accepted or rejected before proposing another.`,
+					{ reason: 'draft_waiting', name: input.name }
 				);
 			}
 			return {
@@ -133,6 +136,7 @@ export const proposeEntry = defineTool({
 			targetEntityId: null,
 			rationale: input.summary,
 			evidence,
+			draft: `${input.name}\n${input.body}`,
 			patch: {
 				type: input.kind,
 				name: input.name,

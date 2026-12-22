@@ -75,7 +75,8 @@ export async function validPredicateKeys(ctx: ToolContext): Promise<string[]> {
 function unknown(what: string, given: string, valid: readonly string[]): ToolError {
 	return new ToolError(
 		'invalid_input',
-		`Unknown ${what} "${given}". Valid ${what} keys: ${valid.join(', ')}.`
+		`Unknown ${what} "${given}". Valid ${what} keys: ${valid.join(', ')}.`,
+		{ reason: 'kind' }
 	);
 }
 

@@ -1,7 +1,7 @@
 /**
  * C5 = B (docs/design/DECISIONS.md): evidence normalised into one small display shape,
  * regardless of which producer wrote it - `packages/copilot`'s `CandidateEvidence[]` for a
- * propagation candidate, its `AskEvidence[]` for one Ask proposed, or `packages/import`'s
+ * propagation candidate, `@canonry/tools`' `StoredEvidence[]` for a tool-filed one (Ask's included), or `packages/import`'s
  * ad hoc match-evidence object for an import candidate. Guardrail 3's "never a bare
  * confidence score" is enforced here: nothing below ever surfaces a raw number on its own,
  * only a plain-word reason a quote can sit beside.
@@ -64,7 +64,7 @@ interface EmbeddingEvidenceShape {
 }
 
 /** issue #270: what an Ask-originated proposal is actually built on - the GM's own message,
- * verbatim (`packages/copilot`'s `InstructionEvidence`). Quoted like any other evidence, so
+ * verbatim (`StoredEvidence`'s `instruction` kind). Quoted like any other evidence, so
  * a reviewer can read the request beside the draft that came out of it. */
 interface InstructionEvidenceShape {
 	kind: 'instruction';

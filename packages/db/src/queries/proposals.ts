@@ -265,7 +265,7 @@ function isEmptyPatch(patch: unknown): boolean {
  * `proposal_trigger` fails to compile until somebody says which operation prices it - the
  * alternative is a new trigger silently getting a zero unit and a column that never moves.
  * The writers charge these same operations by name (`packages/copilot`'s propagate.ts,
- * audit.ts, complete.ts and ask-propose.ts); this map is what keeps the arithmetic on the
+ * audit.ts, complete.ts and ask.ts); this map is what keeps the arithmetic on the
  * column in one place instead of once per caller. */
 const PER_CANDIDATE_OPERATION: Record<ProposalTrigger, string | null> = {
 	save: 'propagate.diff',

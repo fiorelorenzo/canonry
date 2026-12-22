@@ -248,7 +248,7 @@ function unreadSentences(target: ReadingTarget, names: ReadableName[]): Sentence
 }
 
 function readingSchema(predicateKeys: [string, ...string[]], kindKeys: [string, ...string[]]) {
-	// Every property required: structured output refuses an optional one (`ask-propose.ts`).
+	// Every property required: OpenAI's structured output refuses an optional one.
 	return z.object({
 		claims: z.array(
 			z.object({

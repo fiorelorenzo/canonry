@@ -213,8 +213,8 @@ export interface MentionHit {
  * that starts with a capital and is not itself an article ("The The"), and, when it is one word,
  * only after a determiner: "dei Custodi" names "I Custodi", "Watch your step" does not name "The
  * Watch". The one place that matching rule lives: `mentionsIn` below reads it per entity name and
- * alias, and `ask-propose.ts` reads it to decide whether a retrieved sentence's own entry is
- * actually named by what the GM asked for (issue #270). */
+ * alias, and `ask.ts` reads it to decide whether a quoted sentence's own entry is actually
+ * named by what the GM asked for (issue #270). */
 export function namesEntityIn(text: string, name: string): boolean {
 	const written = straight(text);
 	const full = straight(name);

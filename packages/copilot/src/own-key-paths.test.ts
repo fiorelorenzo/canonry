@@ -7,7 +7,7 @@
 import { randomBytes } from 'node:crypto';
 import { ownKeyModel, resolveModel, storeByoKey } from '@canonry/ai';
 import { closeDb, eq, getBalance, saveEntityBody, type Db } from '@canonry/db';
-import { modelCall } from '@canonry/db/schema';
+import { modelCall, universeMember } from '@canonry/db/schema';
 import { MockLanguageModelV4 } from 'ai/test';
 import { createVectorClient } from '@canonry/vector';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -69,6 +69,9 @@ const keyOf = (options: { providerOptions?: unknown }) =>
 		?.gateway?.byok;
 
 let streamStep = 0;
+/** The entry the Ask loop edits, set once it exists. */
+let editedSlug = '';
+const fromRequest = [{ type: 'source', source: 'request', quote: 'What the GM asked for.' }];
 
 const fake = new MockLanguageModelV4({
 	provider: 'test',
@@ -89,11 +92,25 @@ const fake = new MockLanguageModelV4({
 		const step = streamStep++ % 3;
 		const call =
 			step === 0
-				? { toolName: 'entry_propose', input: { name: 'A Nephew', instruction: 'Make him.' } }
+				? {
+						toolName: 'propose_entry',
+						input: {
+							name: 'A Nephew',
+							kind: 'character',
+							body: 'He keeps to the harbour.',
+							summary: 'A nephew for Aldric.',
+							evidence: fromRequest
+						}
+					}
 				: step === 1
 					? {
-							toolName: 'entry_edit_propose',
-							input: { entityName: 'Aldric Vane', instruction: 'He retired.' }
+							toolName: 'propose_edit',
+							input: {
+								entry: editedSlug,
+								changes: [{ type: 'append', text: 'He retired.' }],
+								summary: 'He retired.',
+								evidence: fromRequest
+							}
 						}
 					: null;
 		return {
@@ -152,6 +169,9 @@ describe('the copilot on the key of who is billed (LOR-1695)', () => {
 		const owner = await insertUser(db);
 		const editor = await insertUser(db);
 		const world = await insertHomebrewUniverse(db, { ownerUserId: owner.id });
+		await db
+			.insert(universeMember)
+			.values({ universeId: world.id, userId: editor.id, role: 'editor' });
 		for (const purpose of ['cheap', 'premium'] as const) {
 			await storeByoKey(db, editor.id, (await resolveModel(db, purpose)).provider, OWN);
 		}
@@ -166,6 +186,7 @@ describe('the copilot on the key of who is billed (LOR-1695)', () => {
 			name: 'Cairnmouth',
 			body: 'A fishing town up the coast.'
 		});
+		editedSlug = aldric.slug;
 		const before = await getBalance(db, editor.id);
 		const account = { db, userId: editor.id, universeId: world.id, locale: 'en' as const };
 		const run = { modelFactory: factory, gateway };
@@ -233,10 +254,11 @@ describe('the copilot on the key of who is billed (LOR-1695)', () => {
 				embedder: async (texts) => texts.map(() => Array.from({ length: 8 }, () => 0.1))
 			});
 			expect(answer.credits).toBe(0);
+			expect(answer.failures).toEqual([]);
 			expect(answer.proposals).toHaveLength(2);
 		});
-		// Three Ask steps and the two drafts they asked for.
-		expect(carried.length - asked).toBe(5);
+		// Three Ask steps: the drafts are written inside them.
+		expect(carried.length - asked).toBe(3);
 
 		expect((await getBalance(db, editor.id)).totalCredits).toBe(before.totalCredits);
 		const rows = await db.select().from(modelCall).where(eq(modelCall.userId, editor.id));

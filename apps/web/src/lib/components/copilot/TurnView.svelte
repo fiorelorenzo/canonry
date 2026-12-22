@@ -11,13 +11,14 @@
 	import { paletteState } from '#lib/components/palette/palette-state.svelte.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
-	import { liveSource, type Turn } from '#lib/ask/turns.ts';
+	import { liveSource, type Turn, type TurnCards } from '#lib/ask/turns.ts';
 	import { dateFormat, messages, type Locale } from '#lib/i18n/index.ts';
 	import TurnProposals from './TurnProposals.svelte';
 	import TurnSources from './TurnSources.svelte';
 
 	let {
 		turn,
+		cards,
 		universeSlug,
 		locale,
 		compact,
@@ -30,6 +31,8 @@
 		onOpenEntry
 	}: {
 		turn: Turn;
+		/** Which of the turn's proposals this turn draws, and which a turn above already does. */
+		cards: TurnCards;
 		universeSlug: string;
 		locale: Locale;
 		/** The pane beside a page, where a question heads its turn more quietly. */
@@ -142,7 +145,8 @@
 
 	{#if turn.proposals.length > 0 || turn.proposalFailures.length > 0}
 		<TurnProposals
-			proposals={turn.proposals}
+			proposals={cards.fresh}
+			again={cards.again}
 			failures={turn.proposalFailures}
 			{universeSlug}
 			{locale}

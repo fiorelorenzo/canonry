@@ -6,7 +6,7 @@
 	import { resolve } from '$app/paths';
 	import LoremasterFace from '#lib/components/loremaster/LoremasterFace.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
-	import type { Turn } from '#lib/ask/turns.ts';
+	import { cardsByTurn, type Turn } from '#lib/ask/turns.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import TurnView from './TurnView.svelte';
 
@@ -40,6 +40,7 @@
 
 	const t = $derived(messages(locale).universe.ask);
 	const busy = $derived(turns.some((turn) => turn.asking));
+	const cards = $derived(cardsByTurn(turns));
 	const face = $derived(messages(locale).loremaster);
 	/** What a screen reader hears of a question: that it is being read, that its answer is
 	 * there, or why it is not. One region that stays, since a region that arrives with its
@@ -88,6 +89,7 @@
 		{#each turns as turn (turn.id)}
 			<TurnView
 				{turn}
+				cards={cards.get(turn.id)!}
 				{universeSlug}
 				{locale}
 				{compact}

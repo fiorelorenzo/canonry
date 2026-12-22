@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { buildHistory, keptSource, liveSource, turnFromKept, withOutcome } from './turns.ts';
+import {
+	buildHistory,
+	cardsByTurn,
+	keptSource,
+	liveSource,
+	turnFromKept,
+	withOutcome
+} from './turns.ts';
 
 const row = {
 	id: 'k1',
@@ -64,6 +71,28 @@ describe('what the next question is told of the conversation', () => {
 			'a3',
 			'q4'
 		]);
+	});
+});
+
+describe('a proposal asked for again in a later turn', () => {
+	it('keeps its one card where it first appeared', () => {
+		const proposal = (proposalId: string) => ({
+			proposalId,
+			planId: null,
+			kind: 'update' as const,
+			redirected: false,
+			entityName: 'Cairnmouth',
+			entitySlug: 'cairnmouth',
+			summary: 'x'
+		});
+		const cards = cardsByTurn([
+			{ id: 't1', proposals: [proposal('p1')] },
+			{ id: 't2', proposals: [proposal('p1'), proposal('p2')] }
+		]);
+
+		expect(cards.get('t1')!.fresh.map((p) => p.proposalId)).toEqual(['p1']);
+		expect(cards.get('t2')!.fresh.map((p) => p.proposalId)).toEqual(['p2']);
+		expect(cards.get('t2')!.again.map((p) => p.proposalId)).toEqual(['p1']);
 	});
 });
 

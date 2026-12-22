@@ -33,6 +33,7 @@
  * through a wrapper function, since a `Record<Locale, T>` already is the lookup.
  */
 import { LOCALE_NAMES, type Locale } from '@canonry/lang';
+import type { Refusal } from '@canonry/tools';
 
 /** SPEC.md §17 rule two. Every model call in this package that produces speech addressed
  * to the reader appends this to its system prompt. */
@@ -123,19 +124,66 @@ export const AUDIT_DISAGREEMENT_BARE: Record<Locale, (a: string, b: string) => s
 	it: (a, b) => `${a} e ${b} non sono d'accordo.`
 };
 
-/** issue #270: `ask-propose.ts`'s own honest empty state - guardrail 3 says a proposal
- * shows its evidence, and Ask's own top-k retrieval scored against the whole instruction
- * sentence is not reliable enough to assert as evidence for a drafted create/edit (a
- * generic "Casa dei Mercanti" bookkeeping sentence at similarity 0.10 is not a citation
- * for a stable boy's card). `draftNewEntity`/`draftEntityUpdate` only ever attach a
- * retrieved sentence as evidence when the drafting model itself points at it by number
- * (`usedSources`, validated against what was actually offered); when nothing is pointed
- * at, the honest provenance is the GM's own instruction, and this note says so instead
- * of leaving the evidence field silently empty.
+/** issue #270: Ask's own honest empty state. A proposal filed from Ask carries the GM's own
+ * message as evidence, and a sentence of canon only when the model quoted it and its entry is
+ * named by the request or the draft (a generic bookkeeping sentence is not a citation for a
+ * stable boy's card). When no sentence is left, this note says so in the rationale instead of
+ * leaving a reviewer to guess whether the evidence was simply never filled in.
  */
 export const NO_CANON_EVIDENCE_NOTE: Record<Locale, string> = {
 	en: 'Drafted from your own instruction, not from existing canon.',
 	it: 'Redatto dalla tua istruzione, non dal canone esistente.'
+};
+
+/** Ask's failure card for a refused propose call, in the GM's words (`Refusal`, `@canonry/tools`).
+ * Each continues "nothing was proposed:". */
+export const REFUSAL_NOTE: Record<Locale, (refusal: Refusal) => string> = {
+	en: (refusal) => {
+		switch (refusal.reason) {
+			case 'name_taken':
+				return `an entry already goes by \u201c${refusal.name}\u201d.`;
+			case 'draft_waiting':
+				return `a new entry named \u201c${refusal.name}\u201d is already waiting for your decision.`;
+			case 'passage':
+				return `the change could not be placed in the text of \u201c${refusal.name}\u201d.`;
+			case 'no_entry':
+				return `this world has no entry \u201c${refusal.name}\u201d.`;
+			case 'hidden_entry':
+				return `\u201c${refusal.name}\u201d has not been revealed to the table yet.`;
+			case 'unchanged':
+				return 'the entry already reads that way.';
+			case 'evidence':
+				return 'the sentence cited to support it is not in the world.';
+			case 'kind':
+				return 'this world has no such kind of entry.';
+		}
+	},
+	it: (refusal) => {
+		switch (refusal.reason) {
+			case 'name_taken':
+				return `c\u2019è già una voce che si chiama «${refusal.name}».`;
+			case 'draft_waiting':
+				return `una nuova voce «${refusal.name}» aspetta già una tua decisione.`;
+			case 'passage':
+				return `non è stato possibile collocare la modifica nel testo di «${refusal.name}».`;
+			case 'no_entry':
+				return `in questo mondo non c\u2019è una voce «${refusal.name}».`;
+			case 'hidden_entry':
+				return `«${refusal.name}» non è ancora stata rivelata al tavolo.`;
+			case 'unchanged':
+				return 'la voce si legge già così.';
+			case 'evidence':
+				return 'la frase citata a sostegno non si trova nel mondo.';
+			case 'kind':
+				return 'in questo mondo non esiste quel tipo di voce.';
+		}
+	}
+};
+
+/** Ask's failure card for a propose call that did not match the tool's input, so it never ran. */
+export const INVALID_PROPOSAL_NOTE: Record<Locale, string> = {
+	en: 'The proposal was not written: the request the Loremaster made was not complete.',
+	it: 'La proposta non è stata scritta: la richiesta del Loremaster non era completa.'
 };
 
 /** issue #263: `job-runner.ts`'s per-proposal `rationale` (the sentence a proposal card

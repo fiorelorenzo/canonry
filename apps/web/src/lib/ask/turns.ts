@@ -144,6 +144,30 @@ export function buildHistory(
 	return entries.slice(-6);
 }
 
+/** What one turn proposed that no turn above it had, and what it asked for again. */
+export interface TurnCards {
+	fresh: AskProposalEvent[];
+	again: AskProposalEvent[];
+}
+
+/** A proposal asked for again in a later turn is the one already filed: its one card stays where
+ * it first appeared, so no proposal is decided in two places. */
+export function cardsByTurn(
+	turns: readonly Pick<Turn, 'id' | 'proposals'>[]
+): Map<string, TurnCards> {
+	const shown = new Set<string>();
+	return new Map(
+		turns.map((turn) => {
+			const cards: TurnCards = { fresh: [], again: [] };
+			for (const proposal of turn.proposals) {
+				cards[shown.has(proposal.proposalId) ? 'again' : 'fresh'].push(proposal);
+				shown.add(proposal.proposalId);
+			}
+			return [turn.id, cards];
+		})
+	);
+}
+
 /** The cards under an answer with one decision written into them: the decision component lays
  * the cards it is given over its own, so a card left as first read would turn undecided. */
 export function withOutcome<Card extends { id: string; outcome: string }>(

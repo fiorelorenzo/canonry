@@ -2658,6 +2658,7 @@ export const en: Messages = {
 					`${entityName} already exists, so this became a proposed edit instead.`,
 				redirectedToCreate: (entityName) =>
 					`No entry named ${entityName} exists yet, so this became a proposed new entry instead.`,
+				alreadyAbove: (entityName) => `The proposal for ${entityName} is the one shown above.`,
 				failed: (message) => `A proposal attempt failed, and nothing was proposed: ${message}`
 			},
 			truncated: {

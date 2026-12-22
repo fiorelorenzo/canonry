@@ -2800,6 +2800,8 @@ export interface Messages {
 			propose: {
 				redirectedToEdit: (entityName: string) => string;
 				redirectedToCreate: (entityName: string) => string;
+				/** A proposal asked for again in a later turn (LOR-1314). */
+				alreadyAbove: (entityName: string) => string;
 				/** issue #256's real-gateway regression: shown independently of whatever the
 				 * model's own answer text says, so a failed drafting call never has to rely on
 				 * the model reporting it honestly. */

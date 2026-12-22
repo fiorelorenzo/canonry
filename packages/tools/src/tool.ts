@@ -96,10 +96,20 @@ export function defineTool<
  * the caller may not know exists (see `./context.ts`, "GM-only"). */
 export type ToolErrorCode = 'invalid_input' | 'not_found' | 'forbidden' | 'internal';
 
+/** What a propose tool refused, as data: a host that speaks to a person says it in their words,
+ * in their language. The message is the model's. */
+export type Refusal =
+	| {
+			reason: 'name_taken' | 'draft_waiting' | 'passage' | 'no_entry' | 'hidden_entry';
+			name: string;
+	  }
+	| { reason: 'unchanged' | 'evidence' | 'kind' };
+
 export class ToolError extends Error {
 	constructor(
 		readonly code: ToolErrorCode,
-		message: string
+		message: string,
+		readonly refusal?: Refusal
 	) {
 		super(message);
 		this.name = 'ToolError';

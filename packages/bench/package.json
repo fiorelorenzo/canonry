@@ -26,6 +26,7 @@
 		"loop-cost": "tsx src/loop-cost.ts",
 		"loremaster-e2e": "tsx src/e2e/loremaster.ts",
 		"ask-output": "tsx src/e2e/ask-output.ts",
+		"ask-real-model": "tsx src/ask-real-model.ts",
 		"seed": "tsx src/prepare.ts",
 		"rerender": "tsx src/models/rerender.ts",
 		"retrieval-sweep": "tsx src/retrieval-sweep.ts",

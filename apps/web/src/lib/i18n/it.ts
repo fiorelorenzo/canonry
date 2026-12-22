@@ -2718,6 +2718,8 @@ export const it: Messages = {
 					`${entityName} esiste già, quindi è diventata una proposta di modifica.`,
 				redirectedToCreate: (entityName) =>
 					`Non esiste ancora una voce chiamata ${entityName}, quindi è diventata una proposta di nuova voce.`,
+				alreadyAbove: (entityName) =>
+					`La proposta per ${entityName} è quella già mostrata qui sopra.`,
 				failed: (message) =>
 					`Un tentativo di proposta non è riuscito, e non è stato proposto nulla: ${message}`
 			},

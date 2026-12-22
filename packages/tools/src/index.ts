@@ -11,6 +11,7 @@ export {
 	type ToolAnnotations,
 	type ToolDefinition,
 	type ToolErrorCode,
+	type Refusal,
 	type ToolScope
 } from './tool.js';
 export {
@@ -19,6 +20,7 @@ export {
 	type Caller,
 	type ToolContext,
 	type ToolOrigin,
+	type ToolRequest,
 	type ToolRetrieval,
 	type ToolSource,
 	type ToolUniverse
@@ -48,4 +50,11 @@ export {
 	worldAtSession
 } from './tools/index.js';
 export type { ClaimView, EntryRef, Evidence, Predicate } from './schemas.js';
-export { EvidenceInputSchema, type EvidenceInput, type StoredEvidence } from './evidence.js';
+export {
+	EvidenceInputSchema,
+	REQUEST_SOURCE,
+	type EvidenceInput,
+	type StoredEvidence
+} from './evidence.js';
+export { corpusHits, lexicalSearch, type LexicalHit } from './search/retrieval.js';
+export { findEntry, findEntryNamed } from './queries/entries.js';

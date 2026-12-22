@@ -18,11 +18,14 @@
 
 	let {
 		proposals,
+		again,
 		failures,
 		universeSlug,
 		locale
 	}: {
 		proposals: AskProposalEvent[];
+		/** Asked for again here: their card is under an answer above. */
+		again: AskProposalEvent[];
 		failures: AskProposalFailure[];
 		universeSlug: string;
 		locale: Locale;
@@ -87,6 +90,10 @@
 	{#if unreadable}
 		<Notice tone="warn">{t.proposalFailed}</Notice>
 	{/if}
+
+	{#each again as proposal (proposal.proposalId)}
+		<p class="text-meta text-ink-2">{t.propose.alreadyAbove(proposal.entityName)}</p>
+	{/each}
 
 	{#each failures as failure, i (i)}
 		<Notice tone="danger">{t.propose.failed(failure.message)}</Notice>
