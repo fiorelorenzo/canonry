@@ -171,8 +171,6 @@ async function ownSentences(
 	});
 }
 
-/** What a reading of this entry reads now. Null for an entry that is gone, or whose body no
- * revision holds (nothing was ever saved into it). */
 /** What a reading needs to know about the entry it reads in, saved or not. */
 export type ReadingSubject = Pick<
 	ReadingTarget,
@@ -196,6 +194,8 @@ export async function readingSubject(db: Db, entityId: string): Promise<ReadingS
 	return row ? { ...row, entityId } : null;
 }
 
+/** What a reading of this entry reads now. Null for an entry that is gone, or whose body no
+ * revision holds (nothing was ever saved into it). */
 export async function readingTarget(db: Db, entityId: string): Promise<ReadingTarget | null> {
 	const row = await readingSubject(db, entityId);
 	if (!row) return null;
