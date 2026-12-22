@@ -24,6 +24,8 @@ const ALLOWED: Record<string, string> = {
 	'web/src/lib/components/auth/ArgumentPane.svelte': 'a picture of a proposal diff',
 	'web/src/lib/components/brand/Mark.svelte': "the mark's dots, what is proposed (RD4)",
 	'web/src/lib/components/copilot/QuickAsk.svelte': "the Loremaster's own pane and launcher",
+	'web/src/lib/components/entries/EntryPreview.svelte': 'how many proposals wait on an entry',
+	'web/src/lib/components/entries/EntryTable.svelte': 'the badge of an entry a proposal waits on',
 	'web/src/lib/components/loremaster/LoremasterFace.svelte': "the Loremaster's face (RD5)",
 	'web/src/lib/components/players/EntryProseWithSecrets.svelte': 'a proposal waiting on a block',
 	'web/src/lib/components/proposals/PlanChecklist.svelte': 'the button that asks it to draft',

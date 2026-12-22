@@ -30,7 +30,8 @@ import {
 	ProposalNotFoundError,
 	ProposalAlreadyDecidedError,
 	ProposalNotAcceptedError,
-	UndoNotPossibleError
+	UndoNotPossibleError,
+	movedOnRefusal
 } from '#lib/server/proposals.ts';
 import { requireProposalDecider } from '#lib/server/proposal-gate.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -203,6 +204,8 @@ export const actions: Actions = {
 			await scheduleIndexAfterAccept(db(), accepted, { userId, locale: locals.locale });
 			return { id: accepted.id };
 		} catch (err) {
+			const refusal = movedOnRefusal(err, locals.locale);
+			if (refusal) return fail(409, refusal);
 			if (err instanceof ProposalNotFoundError || err instanceof ProposalAlreadyDecidedError) {
 				return fail(409, { error: err.message });
 			}
@@ -272,6 +275,8 @@ export const actions: Actions = {
 			});
 			return { id: undone.id };
 		} catch (err) {
+			const refusal = movedOnRefusal(err, locals.locale);
+			if (refusal) return fail(409, refusal);
 			if (err instanceof ProposalNotFoundError) return fail(404, { error: err.message });
 			if (err instanceof ProposalNotAcceptedError || err instanceof UndoNotPossibleError) {
 				return fail(409, { error: err.message });

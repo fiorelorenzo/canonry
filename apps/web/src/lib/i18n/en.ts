@@ -1211,8 +1211,9 @@ export const en: Messages = {
 				};
 				return labels[origin] ?? `From ${origin}`;
 			},
-			staleBase:
-				'The entry has changed since this was proposed, so accepting it is refused: it would write the old text back over yours. Reject it and ask again.',
+			movedOn:
+				'The entry has changed since this was drafted, in a passage the draft rewrites, so it cannot be accepted: it would write over your change. Reject it, or make the change in the entry yourself.',
+			currentText: 'The entry now says',
 			valueClaimValue: (value) => `\u201c${value}\u201d`,
 			entityTypeLabel: (type) => {
 				const labels: Record<string, string> = {
@@ -1356,6 +1357,10 @@ export const en: Messages = {
 			viewerCannotDecide: 'Read-only access cannot decide a proposal.',
 			missingRejectReason: 'That reject reason is missing.',
 			notRejected: 'This proposal is not rejected.',
+			entryMovedOn:
+				'The entry has moved on since this was drafted. Nothing was written: see what it says now.',
+			undoChangedSince:
+				'The entry has been changed since that accept, so undo would take the change with it. Nothing was undone.',
 			predicateInvalid:
 				'This predicate no longer fits the catalogue (a kind it names has changed). Nothing was added: write it again.',
 			predicateLabelTaken:

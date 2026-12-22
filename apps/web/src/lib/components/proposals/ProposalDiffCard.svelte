@@ -99,8 +99,9 @@
 		/** LOR-1313, guardrail 2: `proposal.origin`, who produced this ('loremaster', 'import',
 		 * 'session', 'mcp:<client name>', 'gm'). */
 		origin: string;
-		/** A pending update a tool filed against a body the entry no longer has. */
-		staleBase: boolean;
+		/** What the entry says now, when it has moved on from what a pending update was drafted
+		 * against: accepting is off. */
+		currentText: string | null;
 		/** A `value_claim`'s value, the object of the claim an accept writes. */
 		valueClaim: { value: string | number | boolean; lang: string | null } | null;
 		/** What a proposed claim says about when: session ordinals and the in-world date. */
@@ -585,12 +586,23 @@
 		</Notice>
 	{/if}
 
-	{#if candidate.staleBase && candidate.outcome === 'pending'}
-		<!-- LOR-1313: a tool's edit is a whole body written against the one the entry had. The entry
-		     has changed since, and accepting would write the old text back over the GM's own, so the
-		     accept refuses; saying so and withholding Accept (as for an entry still waiting) is what
-		     keeps this from being a button that fails. Reject stays available. -->
-		<Notice class="mb-3">{t.diffCard.staleBase}</Notice>
+	{#if candidate.currentText !== null && candidate.outcome === 'pending'}
+		<!-- LOR-1689: a draft is a whole body written against the one the entry had. The entry has
+		     changed since in a passage the draft rewrites, so accepting would write over it and the
+		     accept refuses; saying so, showing what the entry says now and withholding Accept (as for
+		     an entry still waiting) keeps this from being a button that fails. Reject stays. -->
+		<Notice class="mb-3">
+			<p>{t.diffCard.movedOn}</p>
+			<!-- Folded rather than scrolled: a scroll box here would need a name and a tab stop. -->
+			<details class="mt-2">
+				<summary class="cursor-pointer text-meta font-medium text-ink-2">
+					{t.diffCard.currentText}
+				</summary>
+				<p class="mt-1 font-serif whitespace-pre-wrap" data-current-text>
+					{candidate.currentText}
+				</p>
+			</details>
+		</Notice>
 	{/if}
 
 	{#if candidate.notAdmitted && candidate.outcome === 'pending'}
@@ -624,7 +636,7 @@
 		</Notice>
 	{/if}
 
-	{#if candidate.outcome === 'pending' && (candidate.waitingOnEntries.length > 0 || candidate.staleBase) && onReject}
+	{#if candidate.outcome === 'pending' && (candidate.waitingOnEntries.length > 0 || candidate.currentText !== null) && onReject}
 		<Button variant="secondary" class="h-11 sm:h-10" hint={keys?.reject} onclick={onReject}>
 			{t.diffCard.reject}
 		</Button>
