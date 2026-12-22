@@ -640,7 +640,7 @@ export const it: Messages = {
 		},
 
 		secrets: {
-			hiddenBlock: 'Nascosto \u00b7 si sblocca alla rivelazione',
+			hiddenBlock: 'Segreto \u00b7 resta nascosto anche quando riveli la voce',
 			gmNoteBlock: 'Nota del GM \u00b7 mai mostrata ai giocatori'
 		},
 

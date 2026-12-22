@@ -636,7 +636,7 @@ export const en: Messages = {
 		},
 
 		secrets: {
-			hiddenBlock: 'Hidden \u00b7 unlocks on reveal',
+			hiddenBlock: 'Secret \u00b7 stays hidden when you reveal the entry',
 			gmNoteBlock: 'GM note \u00b7 never shown to players'
 		},
 
