@@ -184,7 +184,7 @@ export interface Messages {
 			accountNavAriaLabel: string;
 			accountNav: {
 				universes: string;
-				settings: string;
+				account: string;
 				docs: string;
 			};
 			/** Issue #379, decision R4 (DECISIONS.md "Round thirteen"): the quiet row

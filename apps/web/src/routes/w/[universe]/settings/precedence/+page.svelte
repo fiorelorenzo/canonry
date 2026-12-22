@@ -90,9 +90,9 @@
 		};
 	}}
 >
-	<h4 class="text-meta font-semibold tracking-wide text-muted uppercase">
+	<h3 class="text-meta font-semibold tracking-wide text-muted uppercase">
 		{t.precedence.declareHeading}
-	</h4>
+	</h3>
 	<div class="flex flex-col gap-1 text-body text-ink-2">
 		<label for="supersede-entity">{t.precedence.entryLabel}</label>
 		<div data-js-only>

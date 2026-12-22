@@ -63,7 +63,7 @@ export const en: Messages = {
 			accountNavAriaLabel: 'Account navigation',
 			accountNav: {
 				universes: 'Universes',
-				settings: 'Settings',
+				account: 'Account',
 				docs: 'Docs'
 			},
 			setupWarning: (count) =>

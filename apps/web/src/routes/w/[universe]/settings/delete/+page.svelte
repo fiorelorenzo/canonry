@@ -1,5 +1,6 @@
 <script lang="ts">
 	/** Deleting this world, and only it: what goes, a copy first, then its name typed. */
+	import { onMount } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -15,6 +16,12 @@
 	const world = $derived(data.current);
 	let typed = $state('');
 	let deleting = $state(false);
+	// The button waits for the typed name only where a script can watch it being typed: without
+	// one it can be pressed, and the server checks the name.
+	let mounted = $state(false);
+	onMount(() => {
+		mounted = true;
+	});
 
 	// What this world has, and nothing it has none of.
 	const goes = $derived(
@@ -78,7 +85,7 @@
 				type="submit"
 				variant="destructive"
 				class="w-fit"
-				disabled={typed.trim() !== world.name}
+				disabled={mounted && typed.trim() !== world.name}
 				busy={deleting}
 				busyLabel={t.deleting}
 			>

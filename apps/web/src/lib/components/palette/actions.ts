@@ -7,9 +7,8 @@
  * Deep-links to the account-wide settings panes are offered in both modes: a GM
  * mid-universe reaching for "language" or "billing" should not have to leave first,
  * and none of these destinations depend on universe context. `ACCOUNT_NAV_ITEMS`'
- * own generic "Settings" entry is skipped in account mode - the six finer panes below
- * already cover the same destination (`/settings/appearance`) under a real label, and
- * showing both would put two rows on the same href.
+ * "Account" entry is skipped in account mode: the panes below already open the same
+ * address (`/settings/account`), and showing both would put two rows on one href.
  */
 import { resolve } from '$app/paths';
 import { messages, type Locale } from '#lib/i18n/index.ts';
@@ -52,7 +51,7 @@ export function paletteActions(
 
 	if (mode === 'account') {
 		for (const item of ACCOUNT_NAV_ITEMS) {
-			if (item.id === 'settings') continue;
+			if (item.id === 'account') continue;
 			actions.push({
 				id: `account-nav-${item.id}`,
 				label: t.shell.sidebar.accountNav[item.id],
