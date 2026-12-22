@@ -174,6 +174,17 @@
 		toastTimer = setTimeout(() => (toast = null), 6000);
 	}
 
+	/** LOR-1689: an accept refused because the entry has moved on: the card says so, beside what
+	 * the entry says now. False for any other failure. */
+	function movedOn(data: Record<string, unknown> | undefined, id: string): boolean {
+		const now = data?.movedOn as { currentText: string } | undefined;
+		const item = items.find((c) => c.id === id);
+		if (!now || !item) return false;
+		item.currentText = now.currentText;
+		currentId = id;
+		return true;
+	}
+
 	/** An "actionable" candidate is pending and already has a diff to decide on - the
 	 * set `j`/`k` land on when auto-advancing after a decision, and the set `a`/`r`
 	 * are allowed to touch. Manual `j`/`k` (a click on nothing, or a keypress) may still
@@ -313,7 +324,7 @@
 						shipped: notAdmitted.shipped
 					};
 					currentId = item.id;
-				} else {
+				} else if (!movedOn(result.data, acceptProposalId)) {
 					showToast(t.acceptFailedToast, null);
 				}
 			}
@@ -336,7 +347,7 @@
 				if (item) item.outcome = 'accepted';
 				showToast(t.acceptedToast(item?.targetName ?? null), id);
 				currentId = nextPendingAfter(id);
-			} else if (result.type === 'failure') {
+			} else if (result.type === 'failure' && !movedOn(result.data, widenAndAcceptProposalId)) {
 				showToast(t.acceptFailedToast, null);
 			}
 		};
@@ -402,7 +413,9 @@
 				toast = null;
 				currentId = id;
 			} else if (result.type === 'failure') {
-				showToast(t.undoFailedToast, null);
+				// LOR-1689: refused because the entry has changed since the accept.
+				const why = result.data?.changedSince ? String(result.data.error) : t.undoFailedToast;
+				showToast(why, null);
 			}
 		};
 	}}

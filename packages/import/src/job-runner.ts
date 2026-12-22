@@ -1608,6 +1608,10 @@ async function materializeDocumentProposals(
 					rank: resolved.length
 				},
 				patch: {
+					// LOR-1689: what this update was drafted against.
+					before: target?.body ?? '',
+					beforeName: target?.name ?? patchName,
+					beforeAliases: target?.aliases ?? [],
 					name: patchName,
 					aliases: tagAliasesFromSource(
 						viaAlias ? [...(target?.aliases ?? []), ...aliases] : aliases,

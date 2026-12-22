@@ -95,8 +95,9 @@
 		/** LOR-1313, guardrail 2: `proposal.origin`, who produced this ('loremaster', 'import',
 		 * 'session', 'mcp:<client name>', 'gm'). */
 		origin: string;
-		/** A pending update a tool filed against a body the entry no longer has. */
-		staleBase: boolean;
+		/** What the entry says now, when it has moved on from what a pending update was drafted
+		 * against: accepting is off. */
+		currentText: string | null;
 		/** A `value_claim`'s value, the object of the claim an accept writes. */
 		valueClaim: { value: string | number | boolean; lang: string | null } | null;
 		/** What a proposed claim says about when: session ordinals and the in-world date. */
@@ -573,14 +574,18 @@
 		</p>
 	{/if}
 
-	{#if candidate.staleBase && candidate.outcome === 'pending'}
-		<!-- LOR-1313: a tool's edit is a whole body written against the one the entry had. The entry
-		     has changed since, and accepting would write the old text back over the GM's own, so the
-		     accept refuses; saying so and withholding Accept (as for an entry still waiting) is what
-		     keeps this from being a button that fails. Reject stays available. -->
-		<p class="mb-3 rounded-md border border-line-2 bg-panel-2 px-3 py-2 text-body text-ink-2">
-			{t.diffCard.staleBase}
-		</p>
+	{#if candidate.currentText !== null && candidate.outcome === 'pending'}
+		<!-- LOR-1689: a draft is a whole body written against the one the entry had. The entry has
+		     changed since in a passage the draft rewrites, so accepting would write over it and the
+		     accept refuses; saying so, showing what the entry says now and withholding Accept (as for
+		     an entry still waiting) keeps this from being a button that fails. Reject stays. -->
+		<div class="mb-3 rounded-md border border-line-2 bg-panel-2 px-3 py-2 text-body text-ink-2">
+			<p>{t.diffCard.movedOn}</p>
+			<p class="mt-2 text-meta font-medium text-muted">{t.diffCard.currentText}</p>
+			<p class="max-h-48 overflow-y-auto whitespace-pre-wrap text-ink" data-current-text>
+				{candidate.currentText}
+			</p>
+		</div>
 	{/if}
 
 	{#if candidate.notAdmitted && candidate.outcome === 'pending'}
@@ -614,7 +619,7 @@
 		</p>
 	{/if}
 
-	{#if candidate.outcome === 'pending' && (candidate.waitingOnEntries.length > 0 || candidate.staleBase) && onReject}
+	{#if candidate.outcome === 'pending' && (candidate.waitingOnEntries.length > 0 || candidate.currentText !== null) && onReject}
 		<button
 			type="button"
 			class="min-h-11 rounded-md border border-line-2 px-3 text-body text-ink-2 hover:bg-panel-2 sm:min-h-0 sm:py-1.5"

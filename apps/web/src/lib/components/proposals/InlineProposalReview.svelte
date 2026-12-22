@@ -128,6 +128,11 @@
 			onDecided?.(action);
 		} catch (err) {
 			failure = err instanceof InlineReviewError ? err.message : String(err);
+			// LOR-1689: the card says the entry has moved on, beside what it says now.
+			if (err instanceof InlineReviewError && err.movedOn) {
+				const item = items.find((candidate) => candidate.id === target.id);
+				if (item) item.currentText = err.movedOn.currentText;
+			}
 		} finally {
 			busy = false;
 		}
