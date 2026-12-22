@@ -440,7 +440,7 @@ describe('readEntry (LOR-1299)', () => {
 		]);
 
 		// Undoing puts the proposal back and leaves the GM's entry where it is.
-		await undoAcceptedProposal(db, { proposalId: draft!.id });
+		await undoAcceptedProposal(db, { universeId: draft!.universeId, proposalId: draft!.id });
 		expect(await entries()).toHaveLength(before);
 	});
 
@@ -524,7 +524,7 @@ describe('readEntry (LOR-1299)', () => {
 			'She appointed Aldric Vane. The thaw came early.'
 		);
 		await w.read('Iselde Wrenn', scripted({}));
-		await undoAcceptedProposal(db, { proposalId: added });
+		await undoAcceptedProposal(db, { universeId: w.universe.id, proposalId: added });
 		expect(await state()).toEqual(KEPT);
 		expect((await w.claims()).map((c) => c.sentence)).toEqual(['She appointed Aldric Vane.']);
 
@@ -532,7 +532,7 @@ describe('readEntry (LOR-1299)', () => {
 		const rewrote = await acceptUpdate(w.universe.id, w.id['Iselde Wrenn']!, 'Nobody was named.');
 		await w.read('Iselde Wrenn', scripted({}));
 		expect((await state()).status).toBe('retracted');
-		await undoAcceptedProposal(db, { proposalId: rewrote });
+		await undoAcceptedProposal(db, { universeId: w.universe.id, proposalId: rewrote });
 		expect(await state()).toEqual(KEPT);
 	});
 
@@ -935,7 +935,7 @@ describe('readEntry (LOR-1299)', () => {
 			return (await w.claims()).map((c) => c.says);
 		};
 		expect(await acceptAndRead()).toEqual(['Iselde Wrenn appointed Bryn Oswald']);
-		await undoAcceptedProposal(db, { proposalId: draft!.id });
+		await undoAcceptedProposal(db, { universeId: draft!.universeId, proposalId: draft!.id });
 		expect(await w.claims()).toEqual([]);
 		expect(await acceptAndRead()).toEqual(['Iselde Wrenn appointed Bryn Oswald']);
 	});
@@ -1037,7 +1037,11 @@ describe('readEntry (LOR-1299)', () => {
 			body: ':::secret\nShe was born in Brackwater.\n:::'
 		});
 
-		await rejectProposal(db, { proposalId: draft!.id, decidedBy: w.universe.ownerUserId });
+		await rejectProposal(db, {
+			universeId: draft!.universeId,
+			proposalId: draft!.id,
+			decidedBy: w.universe.ownerUserId
+		});
 		await w.save('Aldric Vane', 'He left Brackwater.');
 		await w.read('Aldric Vane', scripted(said));
 		expect(await w.proposals()).toHaveLength(1);

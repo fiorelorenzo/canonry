@@ -462,7 +462,10 @@ describe('derived claims (LOR-1236)', () => {
 			const [derived] = await derivedIn(u.id);
 			expect(derived).toMatchObject({ sourceKind: 'derived', authorKind: 'human' });
 
-			await undoAcceptedProposal(db, { proposalId: proposals[0]!.id });
+			await undoAcceptedProposal(db, {
+				universeId: proposals[0]!.universeId,
+				proposalId: proposals[0]!.id
+			});
 			expect(await derivedIn(u.id)).toEqual([]);
 		});
 
