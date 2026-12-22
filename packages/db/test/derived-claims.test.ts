@@ -571,7 +571,11 @@ describe('derived claims (LOR-1236)', () => {
 			const [a, b, c] = [await place(u.id, 'A'), await place(u.id, 'B'), await place(u.id, 'C')];
 			await state(u.id, a.id, partOf.id, b.id);
 			await state(u.id, b.id, partOf.id, c.id);
-			await db.update(claim).set({ status: 'retracted' }).where(eq(claim.sourceKind, 'derived'));
+			// This universe's alone: the database is shared with every other file of the run.
+			await db
+				.update(claim)
+				.set({ status: 'retracted' })
+				.where(and(eq(claim.universeId, u.id), eq(claim.sourceKind, 'derived')));
 			expect(
 				await db
 					.select()
