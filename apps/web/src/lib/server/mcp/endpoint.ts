@@ -37,7 +37,7 @@ import { negotiateLocale } from '@canonry/lang';
 import {
 	ALL_TOOLS,
 	PROPOSE_TOOLS,
-	type AnyToolDefinition,
+	type McpToolDefinition,
 	toolsForScopes,
 	type ToolContext,
 	type ToolRetrieval
@@ -263,7 +263,7 @@ export function createMcpEndpoint(
 }
 
 /** Every scope some universe granted this connection is a scope it is offered tools for. */
-function offeredTools(principal: McpPrincipal): AnyToolDefinition[] {
+function offeredTools(principal: McpPrincipal): McpToolDefinition[] {
 	const connected = [...principal.universes, ...principal.switchedOff];
 	const granted = [...new Set(connected.flatMap((access) => access.scopes))];
 	return toolsForScopes(ALL_TOOLS, granted);
@@ -405,7 +405,7 @@ class CallTracker {
 	};
 
 	private async open(
-		definition: AnyToolDefinition,
+		definition: McpToolDefinition,
 		universeArg: string | undefined,
 		id: string,
 		started: number

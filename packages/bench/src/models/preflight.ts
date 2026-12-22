@@ -7,7 +7,13 @@
  *
  * Run it with `pnpm --filter @canonry/bench models -- --preflight`.
  */
-import { generateObject, generateText, tool } from 'ai';
+import {
+	createDocumentRunContext,
+	createImportTools,
+	InMemoryImageStore,
+	InMemorySourceReader
+} from '@canonry/import';
+import { generateObject, generateText } from 'ai';
 import { z } from 'zod';
 import { benchModelFactory } from './factory.js';
 import { CANDIDATES, JUDGES, splitSlug, type BenchPurpose } from './candidates.js';
@@ -90,13 +96,15 @@ export async function preflight(slugs: string[]): Promise<PreflightRow[]> {
 			const result = await generateText({
 				model,
 				prompt: 'Call source_list with path "" and then stop.',
-				tools: {
-					source_list: tool({
-						description: 'List files in the export',
-						inputSchema: z.object({ path: z.string() }),
-						execute: async () => ({ entries: ['characters.json'] })
-					})
-				},
+				// The import loop's own `source_list`, so the check is made with the schema a job sends.
+				tools: createImportTools(
+					createDocumentRunContext('preflight', 'preflight', 'characters.json'),
+					{
+						sources: new InMemorySourceReader({ files: { 'characters.json': '[]' } }),
+						images: new InMemoryImageStore()
+					},
+					new Set(['source_list'])
+				),
 				maxOutputTokens: 2048
 			});
 			row.toolCall = result.steps.some((step) => step.toolCalls.length > 0);
