@@ -1,4 +1,4 @@
-import type { ActionResult } from '@sveltejs/kit';
+import type { ActionResult } from '$app/forms';
 
 /**
  * The words to show over what is already on screen when an answer is a refusal that applying

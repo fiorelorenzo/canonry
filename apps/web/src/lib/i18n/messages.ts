@@ -1764,6 +1764,8 @@ export interface Messages {
 		outcomeNote: {
 			finished: (documents: number, proposals: number) => string;
 			noDocuments: string;
+			interrupted: string;
+			noCredits: string;
 			unchanged: (documents: number) => string;
 			stoppedNoOffender: (documents: number, proposals: number) => string;
 			generationOff: (documents: number, proposals: number) => string;
@@ -1856,7 +1858,6 @@ export interface Messages {
 				tooLarge: (maxMegabytes: number) => string;
 				unreadableFile: (fileName: string, message: string) => string;
 				serverBusy: string;
-				importsBusy: string;
 				lostUpload: string;
 				needsLiveModel: (playbookLabel: string) => string;
 				generationOff: (label: string) => string;
@@ -1898,6 +1899,8 @@ export interface Messages {
 		job: {
 			headTitle: (universeName: string) => string;
 			headingRunning: string;
+			headingQueued: string;
+			waiting: string;
 			headingTerminal: {
 				finished: string;
 				stoppedAtCeiling: string;

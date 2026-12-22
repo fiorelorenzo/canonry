@@ -55,6 +55,16 @@ export const importJob = pgTable(
 		// Why it stopped, in words a GM can act on, for a failure or a ceiling.
 		outcomeNote: text('outcome_note').notNull().default(''),
 		proposalsEmitted: integer('proposals_emitted').notNull().default(0),
+		// LOR-1714: what a start needs when it happens later than the request that asked for it.
+		// `runBy` is whoever continued a stopped job, and null means `createdBy`.
+		locale: text('locale'),
+		runBy: text('run_by').references(() => user.id, { onDelete: 'set null' }),
+		// The process running it and until when it is believed to, renewed while it runs: a
+		// `running` job past this was left behind by a restart.
+		leaseHolder: text('lease_holder'),
+		leaseExpiresAt: timestamp('lease_expires_at', { withTimezone: true }),
+		// How many times a restart put it back in the queue.
+		restarts: integer('restarts').notNull().default(0),
 		startedAt: timestamp('started_at', { withTimezone: true }),
 		finishedAt: timestamp('finished_at', { withTimezone: true }),
 		createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()

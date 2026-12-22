@@ -8,6 +8,7 @@
 // around that boundary.
 import {
 	and,
+	asc,
 	count,
 	desc,
 	eq,
@@ -74,6 +75,8 @@ export class ImportJobNotFoundError extends Error {
 export interface CreateImportJobInput {
 	universeId: string;
 	createdBy: string | null;
+	/** The language it was asked for in, which a start later than the request still writes in. */
+	locale?: string | null;
 	sourceType: string;
 	playbook: string;
 	playbookVersion: number;
@@ -198,14 +201,22 @@ export async function admitImportJob(
 	});
 }
 
-/** SPEC.md §6.7's "asks whether to continue": moves a job that stopped at its credit ceiling
- * back to `running`, under the same concurrency cap admission applies. Only that status: a
- * finished, cancelled or failed job settles once and stays. `resumed` is false when the job was
- * not resumable or the cap is full, and the row comes back either way. */
+export interface ResumeImportJobInput {
+	/** What the documents left are allowed to cost, on top of what is spent. */
+	remainingBudgetCredits: number;
+	/** Who asked for it to go on, and pays for what it reads now. */
+	runBy: string;
+	locale: string;
+}
+
+/** SPEC.md §6.7's "asks whether to continue": puts a job that stopped at its credit ceiling back
+ * in the queue. Only that status: a finished, cancelled or failed job settles once and stays.
+ * The documents that stopped short are forgotten so the next run reads them again. `resumed` is
+ * false when the job was not resumable, and the row comes back either way. */
 export async function resumeImportJob(
 	db: Db,
 	jobId: string,
-	concurrencyLimit: number
+	input: ResumeImportJobInput
 ): Promise<{ resumed: boolean; job: ImportJobRow }> {
 	return db.transaction(async (tx) => {
 		const [locked] = await tx
@@ -216,19 +227,190 @@ export async function resumeImportJob(
 			.limit(1);
 		if (!locked) throw new ImportJobNotFoundError(jobId);
 		if (locked.status !== 'stopped_at_ceiling') return { resumed: false, job: locked };
-		const [runningRow] = await tx
-			.select({ n: count() })
-			.from(importJob)
-			.where(eq(importJob.status, 'running'));
-		if ((runningRow?.n ?? 0) >= concurrencyLimit) return { resumed: false, job: locked };
+		const checkpoint = locked.checkpoint as {
+			documents?: Record<string, { status: string }>;
+		} | null;
+		const done = Object.entries(checkpoint?.documents ?? {}).filter(
+			([, document]) => document.status === 'finished' || document.status === 'skipped_unchanged'
+		);
 		const [updated] = await tx
 			.update(importJob)
-			.set({ status: 'running', finishedAt: null, outcomeNote: '' })
+			.set({
+				status: 'queued',
+				finishedAt: null,
+				outcomeNote: '',
+				checkpoint: { ...checkpoint, documents: Object.fromEntries(done) },
+				budgetCredits: locked.spentCredits + input.remainingBudgetCredits,
+				runBy: input.runBy,
+				locale: input.locale,
+				leaseHolder: null,
+				leaseExpiresAt: null,
+				restarts: 0
+			})
 			.where(eq(importJob.id, jobId))
 			.returning();
 		if (!updated) throw new Error('resumeImportJob: update returned no row');
 		return { resumed: true, job: updated };
 	});
+}
+
+// ---------------------------------------------------------------------------
+// The queue and the lease (LOR-1714). A queued job is started by whichever process has a place,
+// and a running one is that process's for as long as it renews its lease.
+// ---------------------------------------------------------------------------
+
+/** Whose run a job is: the account it counts against, one running at a time. */
+const jobAccount = sql<string | null>`coalesce(${importJob.runBy}, ${importJob.createdBy})`;
+
+export interface ImportLease {
+	/** The process, not the job. */
+	holder: string;
+	leaseMs: number;
+}
+
+/**
+ * Starts the oldest queued job whose account has none running, and answers it, or null when
+ * there is none. `busyAccounts` are those this process still holds a run for, which a cancelled
+ * job's run does until it has ended. The advisory lock keeps one account to one job across
+ * processes, and `skip locked` leaves a row somebody is cancelling to them.
+ */
+export async function claimNextImportJob(
+	db: Db,
+	input: ImportLease & { busyAccounts: string[] }
+): Promise<ImportJobRow | null> {
+	return db.transaction(async (tx) => {
+		await tx.execute(sql`select pg_advisory_xact_lock(hashtext('import_queue'))`);
+		const [next] = await tx
+			.select()
+			.from(importJob)
+			.where(
+				and(
+					eq(importJob.status, 'queued'),
+					input.busyAccounts.length
+						? or(isNull(jobAccount), notInArray(jobAccount, input.busyAccounts))
+						: undefined,
+					sql`not exists (select 1 from import_job other where other.status = 'running'
+						and coalesce(other.run_by, other.created_by) = ${jobAccount})`
+				)
+			)
+			.orderBy(asc(importJob.createdAt), asc(importJob.id))
+			.limit(1)
+			.for('update', { skipLocked: true });
+		if (!next) return null;
+		const [claimed] = await tx
+			.update(importJob)
+			.set({
+				status: 'running',
+				startedAt: next.startedAt ?? new Date(),
+				leaseHolder: input.holder,
+				leaseExpiresAt: new Date(Date.now() + input.leaseMs)
+			})
+			.where(eq(importJob.id, next.id))
+			.returning();
+		if (!claimed) throw new Error('claimNextImportJob: update returned no row');
+		return claimed;
+	});
+}
+
+/** The heartbeat: keeps the jobs this process is running its own. */
+export async function renewImportLeases(
+	db: Db,
+	input: ImportLease & { jobIds: string[] }
+): Promise<void> {
+	if (input.jobIds.length === 0) return;
+	await db
+		.update(importJob)
+		.set({ leaseExpiresAt: new Date(Date.now() + input.leaseMs) })
+		.where(
+			and(
+				inArray(importJob.id, input.jobIds),
+				eq(importJob.leaseHolder, input.holder),
+				eq(importJob.status, 'running')
+			)
+		);
+}
+
+export interface RecoverImportJobsInput {
+	/** Running in this process, whatever their leases say. */
+	heldHere: string[];
+	/** How long a job with no lease at all is left alone after it started. */
+	leaseMs: number;
+	maxRestarts: number;
+	/** `outcome_note` of a job that cannot go on. */
+	stoppedNote: string;
+}
+
+/**
+ * The `running` jobs nobody runs any more. One goes back in the queue, to read the documents its
+ * checkpoint does not hold, since a document is checkpointed in the transaction that writes its
+ * proposals and its charge. One that started before leases existed has no such guarantee, and
+ * one that has been restarted `maxRestarts` times may be what brings the process down: both end
+ * as failed, keeping what they proposed.
+ */
+export async function recoverImportJobs(
+	db: Db,
+	input: RecoverImportJobsInput
+): Promise<{ requeued: string[]; stopped: string[] }> {
+	return db.transaction(async (tx) => {
+		const now = Date.now();
+		const orphans = await tx
+			.select()
+			.from(importJob)
+			.where(
+				and(
+					eq(importJob.status, 'running'),
+					input.heldHere.length ? notInArray(importJob.id, input.heldHere) : undefined,
+					or(
+						lt(importJob.leaseExpiresAt, new Date(now)),
+						and(
+							isNull(importJob.leaseExpiresAt),
+							or(
+								isNull(importJob.startedAt),
+								lt(importJob.startedAt, new Date(now - input.leaseMs))
+							)
+						)
+					)
+				)
+			)
+			.for('update', { skipLocked: true });
+
+		const requeued: string[] = [];
+		const stopped: string[] = [];
+		for (const job of orphans) {
+			const goesOn = job.leaseHolder !== null && job.restarts < input.maxRestarts;
+			const [emitted] = goesOn
+				? []
+				: await tx
+						.select({ n: count() })
+						.from(proposal)
+						.innerJoin(proposalPlan, eq(proposal.planId, proposalPlan.id))
+						.where(eq(proposalPlan.importJobId, job.id));
+			await tx
+				.update(importJob)
+				.set({
+					leaseHolder: null,
+					leaseExpiresAt: null,
+					...(goesOn
+						? { status: 'queued' as const, restarts: job.restarts + 1 }
+						: {
+								status: 'failed' as const,
+								outcomeNote: input.stoppedNote,
+								proposalsEmitted: emitted?.n ?? 0,
+								finishedAt: new Date()
+							})
+				})
+				.where(eq(importJob.id, job.id));
+			(goesOn ? requeued : stopped).push(job.id);
+		}
+		return { requeued, stopped };
+	});
+}
+
+export class ImportLeaseLostError extends Error {
+	constructor(jobId: string) {
+		super(`import job "${jobId}" is no longer this process's to write`);
+		this.name = 'ImportLeaseLostError';
+	}
 }
 
 export interface CheckpointUpdate {
@@ -238,6 +420,10 @@ export interface CheckpointUpdate {
 	spentCreditsDelta: number;
 	inputTokensDelta: number;
 	outputTokensDelta: number;
+	proposalsEmittedDelta?: number;
+	/** The process writing, when it holds the job by a lease: a job taken from it since is not
+	 * written, and the call throws `ImportLeaseLostError`. */
+	leaseHolder?: string;
 }
 
 /** issue #27: "progress is checkpointed per document, so a crash costs one document
@@ -249,19 +435,25 @@ export async function updateImportJobCheckpoint(
 	jobId: string,
 	update: CheckpointUpdate
 ): Promise<ImportJobRow> {
-	const current = await getImportJob(db, jobId);
 	const [updated] = await db
 		.update(importJob)
 		.set({
 			checkpoint: update.checkpoint,
-			spentCredits: current.spentCredits + update.spentCreditsDelta,
-			inputTokens: current.inputTokens + update.inputTokensDelta,
-			outputTokens: current.outputTokens + update.outputTokensDelta
+			spentCredits: sql`${importJob.spentCredits} + ${update.spentCreditsDelta}`,
+			inputTokens: sql`${importJob.inputTokens} + ${update.inputTokensDelta}`,
+			outputTokens: sql`${importJob.outputTokens} + ${update.outputTokensDelta}`,
+			proposalsEmitted: sql`${importJob.proposalsEmitted} + ${update.proposalsEmittedDelta ?? 0}`
 		})
-		.where(eq(importJob.id, jobId))
+		.where(
+			and(
+				eq(importJob.id, jobId),
+				update.leaseHolder ? eq(importJob.leaseHolder, update.leaseHolder) : undefined
+			)
+		)
 		.returning();
-	if (!updated) throw new ImportJobNotFoundError(jobId);
-	return updated;
+	if (updated) return updated;
+	if (update.leaseHolder) throw new ImportLeaseLostError(jobId);
+	throw new ImportJobNotFoundError(jobId);
 }
 
 // 'stopped_at_ceiling' is deliberately not here: SPEC.md §6.7 makes it resumable ("stops
@@ -276,6 +468,8 @@ export interface SettleImportJobInput {
 	status: 'finished' | 'stopped_at_ceiling' | 'cancelled' | 'failed';
 	outcomeNote: string;
 	proposalsEmitted: number;
+	/** As `CheckpointUpdate.leaseHolder`: a job taken from this process is not settled. */
+	leaseHolder?: string;
 }
 
 export interface SettleResult {
@@ -302,7 +496,10 @@ export async function settleImportJob(
 			.for('update')
 			.limit(1);
 		if (!locked) throw new ImportJobNotFoundError(jobId);
-		if (FINAL_STATUSES.includes(locked.status)) {
+		if (
+			FINAL_STATUSES.includes(locked.status) ||
+			(input.leaseHolder && locked.leaseHolder !== input.leaseHolder)
+		) {
 			return { settled: false, job: locked };
 		}
 

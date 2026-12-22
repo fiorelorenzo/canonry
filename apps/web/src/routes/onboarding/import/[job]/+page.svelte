@@ -60,15 +60,17 @@
 	);
 	const note = $derived(renderOutcomeNote(data.locale, job.outcomeNote));
 	const heading = $derived(
-		running
-			? t.job.headingRunning
-			: t.job.headingTerminal[
-					job.status === 'stopped_at_ceiling'
-						? stoppedBySwitch(job.outcomeNote)
-							? 'switchedOff'
-							: 'stoppedAtCeiling'
-						: (job.status as 'finished' | 'cancelled' | 'failed')
-				]
+		job.status === 'queued'
+			? t.job.headingQueued
+			: job.status === 'running'
+				? t.job.headingRunning
+				: t.job.headingTerminal[
+						job.status === 'stopped_at_ceiling'
+							? stoppedBySwitch(job.outcomeNote)
+								? 'switchedOff'
+								: 'stoppedAtCeiling'
+							: (job.status as 'finished' | 'cancelled' | 'failed')
+					]
 	);
 
 	// Cancelling swaps the button for its question, and back: the focus goes with it.
@@ -108,7 +110,9 @@
 		{/if}
 
 		<div class="grid gap-3">
-			{#if running && data.byParser}
+			{#if job.status === 'queued'}
+				<p class="text-body text-ink-2" role="status">{t.job.waiting}</p>
+			{:else if running && data.byParser}
 				<p class="text-body text-ink-2" role="status">{t.job.reading}</p>
 			{:else if running}
 				<LoremasterFace face="reading" size={40} sentence={t.job.reading} announce />

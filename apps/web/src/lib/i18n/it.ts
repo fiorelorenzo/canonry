@@ -1564,6 +1564,10 @@ export const it: Messages = {
 			finished: (documents, proposals) =>
 				`${documents} ${documents === 1 ? 'documento elaborato' : 'documenti elaborati'}, ${proposals} ${proposals === 1 ? 'proposta generata' : 'proposte generate'}`,
 			noDocuments: 'Nessun documento da elaborare.',
+			interrupted:
+				'L’importazione si è fermata prima della fine e non può continuare. Quello che ha proposto resta: decidilo prima, poi riavvia l’importazione, così niente viene proposto due volte',
+			noCredits:
+				'I tuoi crediti non bastano più per questa importazione, che quindi non è andata avanti. Aggiungi crediti, poi continuala',
 			unchanged: (documents) =>
 				documents === 1
 					? "Nulla di cambiato: l'unico documento corrisponde a ciò che era già stato importato."
@@ -1742,8 +1746,6 @@ export const it: Messages = {
 					`Il file supera il limite di ${maxMegabytes} MB per un’importazione. Dividi l’esportazione o lascia fuori gli allegati più pesanti.`,
 				unreadableFile: (fileName, message) => `Impossibile leggere "${fileName}": ${message}`,
 				serverBusy: 'Il server è occupato con altri caricamenti. Riprova tra un momento.',
-				importsBusy:
-					'Una tua importazione è ancora in corso, oppure il server ne sta già eseguendo il massimo. Riprova quando una è finita.',
 				lostUpload: 'Il caricamento si è perso — riprova.',
 				needsLiveModel: (playbookLabel) =>
 					`Avviare un import ${playbookLabel} richiede un modello live, e questa installazione non ha credenziali AI_GATEWAY_* configurate. Gli import da Obsidian, Kanka e testo generico non ne hanno bisogno.`,
@@ -1785,6 +1787,9 @@ export const it: Messages = {
 		job: {
 			headTitle: (universeName) => `Import in corso in ${universeName} · Canonry`,
 			headingRunning: 'Importazione del tuo mondo in corso',
+			headingQueued: 'In attesa di partire',
+			waiting:
+				'Questa importazione aspetta il suo turno e parte da sola, dopo quelle tue già in corso. Puoi lasciare la pagina.',
 			headingTerminal: {
 				finished: 'Import completato',
 				stoppedAtCeiling: 'Import in pausa al tetto di credito',

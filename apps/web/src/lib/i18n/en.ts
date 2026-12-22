@@ -1509,6 +1509,10 @@ export const en: Messages = {
 			finished: (documents, proposals) =>
 				`${documents} document${documents === 1 ? '' : 's'} processed, ${proposals} proposal${proposals === 1 ? '' : 's'} emitted`,
 			noDocuments: 'No documents to process.',
+			interrupted:
+				'This import stopped before the end and cannot go on. What it proposed is kept: decide it first, then start the import again, so nothing is proposed twice',
+			noCredits:
+				'Your credits no longer cover this import, so it did not go on. Add credits, then continue it',
 			unchanged: (documents) =>
 				`Nothing changed: all ${documents} document${documents === 1 ? '' : 's'} matched what was already imported.`,
 			stoppedNoOffender: (documents, proposals) =>
@@ -1682,8 +1686,6 @@ export const en: Messages = {
 					`This file is over the ${maxMegabytes} MB limit for an import. Split the export, or leave the largest attachments out.`,
 				unreadableFile: (fileName, message) => `Could not read "${fileName}": ${message}`,
 				serverBusy: 'The server is busy with other uploads. Try again in a moment.',
-				importsBusy:
-					'An import of yours is still running, or the server is running as many as it takes at once. Try again when one has finished.',
 				lostUpload: 'Lost track of the upload — try again.',
 				needsLiveModel: (playbookLabel) =>
 					`Starting a ${playbookLabel} import needs a live model, and this deployment has no AI_GATEWAY_* credentials configured. Obsidian, Kanka and generic text imports do not need one.`,
@@ -1725,6 +1727,9 @@ export const en: Messages = {
 		job: {
 			headTitle: (universeName) => `Importing into ${universeName} · Canonry`,
 			headingRunning: 'Importing your world',
+			headingQueued: 'Waiting to start',
+			waiting:
+				'This import is waiting for its turn and starts on its own, after any import of yours already running. You can leave this page.',
 			headingTerminal: {
 				finished: 'Import finished',
 				stoppedAtCeiling: 'Import paused at its credit ceiling',

@@ -18,18 +18,13 @@
  * gateway: `ImportJobRunner.run` is spied out, so nothing the resolved embedder is handed to
  * ever calls it.
  */
-import { closeDb, createDb, eq, sql, type Db } from '@canonry/db';
+import { closeDb, createDb, eq, sql, type Db, type ImportJobRow } from '@canonry/db';
 import { universe, user } from '@canonry/db/schema';
 import { clearModelCache } from '@canonry/ai';
 import type * as Indexing from '@canonry/indexing';
 import type { GatewayEmbedderDeps } from '@canonry/indexing';
 import { hashingEmbedder } from '@canonry/indexing';
-import {
-	ImportJobRunner,
-	loadBuiltinPlaybook,
-	type RunImportJobParams,
-	type RunImportJobResult
-} from '@canonry/import';
+import { ImportJobRunner, type RunImportJobParams, type RunImportJobResult } from '@canonry/import';
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -158,17 +153,20 @@ async function paramsFromProductionPath(): Promise<RunImportJobParams> {
 		};
 		return result;
 	});
-	startImportRun(db, {
-		dbJobId: randomUUID(),
+	void startImportRun(db, {
+		id: randomUUID(),
 		universeId,
-		sourceSystem: 'generic',
-		userId: 'irrelevant-no-job-runs',
-		playbook: await loadBuiltinPlaybook('generic'),
-		documents: [],
+		sourceType: 'generic',
+		createdBy: 'irrelevant-no-job-runs',
+		runBy: null,
+		locale: null,
 		artefactPath: await artefact(),
 		budgetCredits: 1,
-		timeoutMs: 1000
-	});
+		spentCredits: 0,
+		checkpoint: {},
+		restarts: 0,
+		leaseHolder: null
+	} as unknown as ImportJobRow);
 	return captured;
 }
 

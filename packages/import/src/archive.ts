@@ -523,6 +523,23 @@ function dropEmptyTableCells(html: string): string {
 	});
 }
 
+/** What a zip says it holds once unpacked, read off its central directory without inflating
+ * anything. Zero for bytes that are no zip. */
+export function declaredUnpackedBytes(data: Uint8Array): number {
+	let total = 0;
+	try {
+		unzipSync(data, {
+			filter(file: UnzipFileInfo): boolean {
+				total += file.originalSize;
+				return false;
+			}
+		});
+	} catch {
+		// Not a zip, or a broken one: whatever reads it refuses it in its own words.
+	}
+	return total;
+}
+
 /**
  * The real `SourceReader` implementation (issue #25). Fully in-memory by construction:
  * there is no real filesystem write anywhere in this class, so a path-traversal check

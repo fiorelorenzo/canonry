@@ -121,6 +121,13 @@ function replaceBody(event: RequestEvent, body: BodyInit): void {
 	Object.assign(event, { request: held });
 }
 
+/** Whether an upload's request is one the guard takes a place for. One that declares no length
+ * may be large, so it counts as large. */
+export function arrivesLarge(request: Request): boolean {
+	const declared = request.headers.get('content-length');
+	return declared === null || Number(declared) > DEFAULT_BODY_LIMIT_BYTES;
+}
+
 /**
  * Answers the request with `serve`, its body held to its route's limit, or refuses it.
  */
@@ -146,8 +153,7 @@ export async function withinBodyLimit(
 		return serve();
 	}
 
-	// One that declares no length may be large, so it counts as large.
-	const large = declared === null || Number(declared) > DEFAULT_BODY_LIMIT_BYTES;
+	const large = arrivesLarge(request);
 	const release = large ? takeLargeSlot(event.locals.user!.id) : null;
 	if (large && !release) return refuse(event, 429, t.uploadBusy);
 	const counted = countWithin(request.body, limit, message);

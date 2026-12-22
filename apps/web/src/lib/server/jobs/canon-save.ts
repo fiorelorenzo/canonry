@@ -101,6 +101,7 @@ import {
 } from '@canonry/db';
 import { db } from '#lib/server/db.ts';
 import { sweepStoredUploads } from '#lib/server/stored-uploads.ts';
+import { tendImportQueue } from '#lib/server/import-queue.ts';
 import { identityGateway, modelFactory, vectorClient } from '#lib/server/copilot.ts';
 import { DurableJobPoller, type DurableQueueHandlers } from './queue.js';
 import {
@@ -532,6 +533,9 @@ export interface CanonSaveJobQueueOptions extends JobQueueOptions {
 	 * production queue alone passes it: it deletes files, and a test's queue has no business
 	 * with the ones on this machine. */
 	sweepStoredUploads?: () => Promise<unknown>;
+	/** LOR-1714: the import queue's tick, on the same sweep and for the same reason. The
+	 * production queue alone passes it: it starts and ends the jobs of the database. */
+	tendImports?: () => Promise<unknown>;
 }
 
 /** One durable queue's whole public surface: schedule a save, start/stop its worker, and
@@ -1009,6 +1013,14 @@ export function createCanonSaveJobQueue(options: CanonSaveJobQueueOptions): Cano
 					);
 					return [];
 				});
+				await options.tendImports?.().catch((err) => {
+					console.error(
+						JSON.stringify({
+							event: 'import_queue_sweep_failed',
+							message: err instanceof Error ? err.message : String(err)
+						})
+					);
+				});
 				await options.sweepStoredUploads?.().catch((err) => {
 					console.error(
 						JSON.stringify({
@@ -1187,7 +1199,8 @@ function getProductionQueue(): CanonSaveJobQueue {
 			// `runIndexEngine` like any other embedding failure rather than crashing the worker.
 			embeddingModelFactory: (resolved) =>
 				createEmbeddingModel(resolved.provider, resolved.modelId),
-			sweepStoredUploads: () => sweepStoredUploads(db())
+			sweepStoredUploads: () => sweepStoredUploads(db()),
+			tendImports: () => tendImportQueue(db())
 		});
 		productionQueue.start();
 	}

@@ -12,6 +12,7 @@ import {
 	eq,
 	getBalance,
 	getImportJob,
+	ImportLeaseLostError,
 	missingEntitySourceRefsForJob,
 	runMigrations,
 	type Db
@@ -37,6 +38,7 @@ import {
 import { loadBuiltinPlaybook, loadPlaybook, type LoadedPlaybook } from './playbook.js';
 import { InMemorySourceReader } from './sources.js';
 import { InMemoryImageStore } from './images.js';
+import type { ImportDriver, JobEvent } from './driver.js';
 import {
 	acceptImportProposal,
 	admitAndCreateImportJob,
@@ -573,6 +575,182 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 		const realCallCostCredits = calls.reduce((sum, call) => sum + call.costEur, 0) * 100;
 		expect(realCallCostCredits).toBeGreaterThan(0);
 		expect(realCallCostCredits).toBeLessThan(documentPrice.credits);
+	});
+
+	describe('a run that does not get to the end (LOR-1714)', () => {
+		/** A leased job over two one-entity documents, and what a run of it needs. */
+		async function leased() {
+			await priceFixture();
+			const { userId, universeId } = await userAndUniverse();
+			const playbook = await loadBuiltinPlaybook('generic');
+			const admission = await admitAndCreateImportJob(db, {
+				universeId,
+				createdBy: userId,
+				sourceType: 'obsidian',
+				playbook: playbook.id,
+				playbookVersion: playbook.version,
+				artefactPath: 's3://fixtures/leased.zip',
+				artefactBytes: 100,
+				artefactSha256: 'l'.repeat(64),
+				documentCount: 2,
+				budgetCredits: 1000,
+				estimate: { documentCount: 2, estimatedMinutes: 1, estimatedCredits: 20 },
+				concurrencyLimit: 5
+			});
+			await db
+				.update(importJobTable)
+				.set({ leaseHolder: 'first' })
+				.where(eq(importJobTable.id, admission.jobId));
+			const params: Omit<RunImportJobParams, 'driver'> = {
+				db,
+				dbJobId: admission.jobId,
+				universeId,
+				sourceSystem: 'obsidian',
+				userId,
+				playbook,
+				documents: [
+					{ id: 'doc-a', sourcePath: 'notes/a.md' },
+					{ id: 'doc-b', sourcePath: 'notes/b.md' }
+				],
+				sources: new InMemorySourceReader({
+					files: { 'notes/a.md': 'Entity A.', 'notes/b.md': 'Entity B.' }
+				}),
+				images: new InMemoryImageStore(),
+				similarity: () => 0,
+				thresholds: { matchAbove: 0.85, newBelow: 0.5 },
+				embedRelationLabel: stubEmbedRelationLabel,
+				timeoutMs: 30_000,
+				budget: { maxCredits: 1000 },
+				leaseHolder: 'first'
+			};
+			const written = async () => ({
+				proposals: await db
+					.select()
+					.from(proposalTable)
+					.where(eq(proposalTable.universeId, universeId)),
+				charges: await db
+					.select()
+					.from(creditTransaction)
+					.where(eq(creditTransaction.universeId, universeId)),
+				job: await getImportJob(db, admission.jobId)
+			});
+			return { jobId: admission.jobId, params, written };
+		}
+
+		/** Proposes one entity per document, then does `after` before saying it is done. */
+		function driver(
+			after: (documentId: string) => Promise<void> = async () => {},
+			summary = 'Somebody.'
+		): ImportDriver & { read: string[] } {
+			const read: string[] = [];
+			return {
+				read,
+				cancel: () => {},
+				startJob(job) {
+					async function* events(): AsyncGenerator<JobEvent> {
+						for (const [step, document] of job.documents.entries()) {
+							read.push(document.id);
+							yield {
+								type: 'proposal',
+								jobId: job.id,
+								documentId: document.id,
+								step,
+								proposal: {
+									kind: 'entity',
+									payload: {
+										localId: document.id,
+										type: 'character',
+										name: `Entity of ${document.id}`,
+										aliases: [],
+										summary,
+										sourceRef: { documentId: document.id, path: document.sourcePath },
+										evidenceSpan: { start: 0, end: 6 },
+										images: [],
+										language: null
+									}
+								}
+							};
+							await after(document.id);
+							yield {
+								type: 'progress',
+								jobId: job.id,
+								documentId: document.id,
+								step,
+								status: 'finished',
+								entityCount: 1,
+								relationCount: 0,
+								detail: ''
+							};
+						}
+					}
+					return Object.assign(events(), { jobId: job.id });
+				}
+			};
+		}
+
+		it('reads only what was left after a restart, proposing and charging each document once', async () => {
+			const { jobId, params, written } = await leased();
+			const dies = driver(async (documentId) => {
+				if (documentId === 'doc-b') throw new Error('the process went away');
+			});
+			await expect(new ImportJobRunner().run({ ...params, driver: dies })).rejects.toThrow(
+				'the process went away'
+			);
+			expect((await written()).charges).toHaveLength(1);
+
+			await db
+				.update(importJobTable)
+				.set({ leaseHolder: 'second' })
+				.where(eq(importJobTable.id, jobId));
+			const next = driver();
+			await new ImportJobRunner().run({
+				...params,
+				driver: next,
+				leaseHolder: 'second',
+				afterRestart: true
+			});
+
+			expect(next.read).toEqual(['doc-b']);
+			const { proposals, charges, job } = await written();
+			expect(proposals.map((row) => patchName(row.patch)).sort()).toEqual([
+				'Entity of doc-a',
+				'Entity of doc-b'
+			]);
+			expect(charges).toHaveLength(2);
+			expect(job).toMatchObject({ status: 'finished', proposalsEmitted: 2 });
+		});
+
+		it('leaves nothing of a document whose writing fails part of the way', async () => {
+			const { params, written } = await leased();
+			// Postgres takes no NUL in jsonb, so the write of the proposal's text fails after the
+			// proposal row and the charge were written.
+			await expect(
+				new ImportJobRunner().run({ ...params, driver: driver(undefined, 'Some\u0000body.') })
+			).rejects.toThrow();
+
+			const { proposals, charges, job } = await written();
+			expect(proposals).toEqual([]);
+			expect(charges).toEqual([]);
+			expect(job.checkpoint).toEqual({ documents: {} });
+		});
+
+		it('writes and settles nothing once the job is another process’s', async () => {
+			const { jobId, params, written } = await leased();
+			const taken = driver(async () => {
+				await db
+					.update(importJobTable)
+					.set({ leaseHolder: 'second' })
+					.where(eq(importJobTable.id, jobId));
+			});
+			await expect(new ImportJobRunner().run({ ...params, driver: taken })).rejects.toThrow(
+				ImportLeaseLostError
+			);
+
+			const { proposals, charges, job } = await written();
+			expect(proposals).toEqual([]);
+			expect(charges).toEqual([]);
+			expect(job.status).toBe('running');
+		});
 	});
 
 	it('counts the documents and proposals of the whole job when an earlier run finished some', async () => {

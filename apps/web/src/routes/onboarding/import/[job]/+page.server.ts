@@ -17,15 +17,12 @@ import { takeStoredRead } from '#lib/server/large-work.ts';
 import {
 	cancelImportRun,
 	documentsSettled,
-	IMPORT_CONCURRENCY_LIMIT,
 	importPath,
-	loadBuiltinPlaybook,
 	proposalsForImportJob,
-	reserveImportRun,
 	resumeEstimate,
-	resumePlan,
-	startImportRun
+	resumePlan
 } from '#lib/server/onboarding.ts';
+import { startQueuedImports } from '#lib/server/import-queue.ts';
 import { requireJobAccess } from './job-access.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -97,30 +94,13 @@ export const actions: Actions = {
 		if (offer.generationOff) return fail(409, { error: t.generationOff });
 		const balance = await getBalance(db(), userId);
 		if (balance.totalCredits < offer.credits) return fail(400, { error: t.noCredits });
-		const playbook = await loadBuiltinPlaybook(plan.playbookId);
-		const releaseRun = reserveImportRun(userId);
-		if (!releaseRun) {
-			return fail(429, { error: messages(locals.locale).import.upload.errors.importsBusy });
-		}
-		try {
-			const { resumed } = await resumeImportJob(db(), job.id, IMPORT_CONCURRENCY_LIMIT);
-			if (!resumed) return fail(409, { error: t.notResumable });
-			startImportRun(db(), {
-				dbJobId: job.id,
-				universeId: access.universe.id,
-				sourceSystem: plan.playbookId,
-				userId,
-				playbook,
-				documents: plan.documents,
-				artefactPath: job.artefactPath,
-				budgetCredits: plan.budgetCredits,
-				timeoutMs: plan.timeoutMs,
-				locale: locals.locale
-			});
-		} finally {
-			// `startImportRun` has taken the place over by now.
-			releaseRun();
-		}
+		const { resumed } = await resumeImportJob(db(), job.id, {
+			remainingBudgetCredits: plan.budgetCredits,
+			runBy: userId,
+			locale: locals.locale
+		});
+		if (!resumed) return fail(409, { error: t.notResumable });
+		await startQueuedImports(db());
 		return { resumed: true };
 	}
 };
