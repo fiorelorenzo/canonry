@@ -53,8 +53,9 @@
 		<a
 			href={section.href}
 			class={cn(
-				'flex min-h-10 shrink-0 items-center gap-2.5 rounded-md px-2.5 py-1.5 text-body whitespace-nowrap hover:bg-panel-2',
-				active ? 'bg-selected font-semibold text-ink' : 'text-ink-2',
+				'flex min-h-10 shrink-0 items-center gap-2.5 rounded-md px-2.5 py-1.5 text-body whitespace-nowrap',
+				// The hover ground belongs to the other sections, so it never paints over the one read.
+				active ? 'bg-selected font-semibold text-ink' : 'text-ink-2 hover:bg-panel-2',
 				section.danger && 'text-danger'
 			)}
 			aria-current={active ? 'page' : undefined}
