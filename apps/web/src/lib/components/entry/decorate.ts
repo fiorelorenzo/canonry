@@ -40,7 +40,7 @@ function decorateInline(text: string, targets: MentionTarget[]): string {
 			const name = mention.slice(2, -2).trim();
 			const resolved = resolveMentionName(name, targets);
 			const cls = resolved
-				? 'text-accent-ink border-b border-line-2'
+				? 'text-ink line-name'
 				: 'text-danger border-b border-dashed border-line-2';
 			out += `<span class="${cls}">${escapeHtml(mention)}</span>`;
 		} else if (image) {
@@ -48,9 +48,9 @@ function decorateInline(text: string, targets: MentionTarget[]): string {
 			// shape with a leading `!`, and the read view already renders it as an
 			// `<img>` (markdown.ts's default image rule), so the editor only needs the
 			// backdrop to stop looking like broken syntax while it's being typed.
-			out += `<span class="text-accent-ink underline decoration-line-2">${escapeHtml(image)}</span>`;
+			out += `<span class="text-ink line-name">${escapeHtml(image)}</span>`;
 		} else if (link) {
-			out += `<span class="text-accent-ink underline decoration-line-2">${escapeHtml(link)}</span>`;
+			out += `<span class="text-ink line-name">${escapeHtml(link)}</span>`;
 		}
 		last = index + whole.length;
 	}

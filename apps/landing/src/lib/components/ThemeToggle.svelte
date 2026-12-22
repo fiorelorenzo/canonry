@@ -26,7 +26,8 @@
 		it: { light: 'Modalità chiara', dark: 'Modalità scura' }
 	};
 
-	const BUTTON = 'rounded-md border border-line-2 px-3 py-1.5 text-xs text-ink-2 hover:bg-panel-2';
+	const BUTTON =
+		'rounded-md border border-line-2 px-3 py-1.5 text-meta text-ink-2 hover:bg-panel-2';
 </script>
 
 <form method="POST" action="/theme">

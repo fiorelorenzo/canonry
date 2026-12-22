@@ -203,7 +203,7 @@
 	// definite height at all (the works/node editor), a percentage height resolves to
 	// `auto`, so nothing here changes for that caller.
 	const editorBoxClasses =
-		'h-full min-h-96 w-full resize-y whitespace-pre-wrap break-words px-4 py-3 text-body leading-relaxed';
+		'h-full min-h-96 w-full resize-y whitespace-pre-wrap break-words px-4 py-3 font-serif text-prose';
 
 	function applyEdit(edit: TextEdit): void {
 		value = edit.source;
@@ -410,7 +410,7 @@
 			     inside `EntryProseWithSecrets` (`showViewControl={false}` below keeps
 			     that component from ever drawing its own copy) - guardrail 5 needs the
 			     sentence once in this surface, not zero and not twice again. -->
-			<p class="mb-3 text-label text-muted">
+			<p class="mb-3 text-meta text-muted">
 				{proseView === 'player'
 					? t.entry.prose.playerPreviewActive
 					: t.entry.prose.gmViewDescription}

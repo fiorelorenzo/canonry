@@ -56,7 +56,7 @@
 <svelte:head><title>{data.entity.name} &middot; {data.universe.name}</title></svelte:head>
 
 <Page width="reading" title={data.entity.name}>
-	<p class="mb-3 text-label text-muted">
+	<p class="mb-3 text-meta text-muted">
 		<a class="hover:underline" href={resolve(`p/${data.universe.slug}`)}>{data.universe.name}</a>
 
 		<span aria-hidden="true">/</span>
@@ -69,7 +69,7 @@
 	{/if}
 
 	<p class="mb-6 flex flex-wrap items-center gap-2 text-body text-muted">
-		<Badge variant="accent" class="font-mono">{data.kind.typeLabel}</Badge>
+		<Badge variant="secondary" class="font-mono">{data.kind.typeLabel}</Badge>
 		{#if data.entity.status === 'full'}
 			<span>
 				{t.players.revealed}{data.entity.revealedInSession

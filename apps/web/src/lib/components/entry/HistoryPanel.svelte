@@ -109,7 +109,7 @@
 	<div class="space-y-4">
 		{#each groups as group (group.key)}
 			<div>
-				<h4 class="mb-1.5 text-label font-medium tracking-wide text-muted uppercase">
+				<h4 class="mb-1.5 text-meta font-medium tracking-wide text-muted uppercase">
 					{group.label}
 				</h4>
 				<ul class="space-y-2 border-l border-line pl-3">
@@ -125,7 +125,7 @@
 							{#if revision.proposalId}
 								<InlineLink
 									href={resolve(`w/${universeSlug}/review/${revision.proposalId}`)}
-									class="mt-0.5 inline-block text-label"
+									class="mt-0.5 inline-block text-meta"
 								>
 									{t.entry.history.proposalLink}
 								</InlineLink>

@@ -54,12 +54,12 @@
 					<li class="py-3">
 						<a
 							href={resolve(`w/${data.current.slug}/works/${work.slug}`)}
-							class="text-title font-medium text-ink hover:text-accent"
+							class="font-serif text-title font-medium text-ink hover:underline hover:underline-offset-4"
 						>
 							{work.name}
 						</a>
 
-						<span class="ml-2 text-label tracking-wide text-muted uppercase">
+						<span class="ml-2 text-meta tracking-wide text-muted uppercase">
 							{t.works.types[work.type] ?? work.type} · {t.works.statuses[work.status] ??
 								work.status}
 						</span>
@@ -83,7 +83,7 @@
 				};
 			}}
 		>
-			<h2 class="text-label font-semibold tracking-wide text-muted uppercase">
+			<h2 class="text-meta font-semibold tracking-wide text-muted uppercase">
 				{t.works.index.createHeading}
 			</h2>
 			<label class="flex flex-col gap-1 text-body text-ink-2">

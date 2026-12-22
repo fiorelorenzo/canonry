@@ -44,7 +44,7 @@
 	{#each buckets as bucket (bucket.type ?? '__all__')}
 		<button
 			type="button"
-			class="rounded-full border px-3 py-1 font-mono text-label"
+			class="rounded-full border px-3 py-1 font-mono text-meta"
 			class:border-ink={bucket.type === selected}
 			class:bg-ink={bucket.type === selected}
 			class:text-panel={bucket.type === selected}

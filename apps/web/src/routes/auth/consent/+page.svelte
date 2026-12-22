@@ -50,7 +50,7 @@
 
 			<div class="flex flex-col gap-1">
 				<p class="font-serif text-title text-ink">{t.asks(view.client.name ?? view.client.host)}</p>
-				<p class="text-label text-ink-2">{t.claim(view.client.host)}</p>
+				<p class="text-meta text-ink-2">{t.claim(view.client.host)}</p>
 			</div>
 
 			<fieldset class="flex flex-col gap-2">
@@ -86,11 +86,11 @@
 					<p class="text-body text-ink-2">{t.noUniverses}</p>
 				{/each}
 				{#if view.universes.length > 0}
-					<p class="text-label text-ink-2">{t.universesHint}</p>
+					<p class="text-meta text-ink-2">{t.universesHint}</p>
 				{/if}
 			</fieldset>
 
-			<p class="text-label text-ink-2">
+			<p class="text-meta text-ink-2">
 				{t.disclosure}
 				<InlineLink href={resolve('privacy')}>{t.privacyLink}</InlineLink>
 			</p>
@@ -105,7 +105,7 @@
 					{t.deny}
 				</Button>
 			</div>
-			<p class="text-center text-label text-ink-2">{t.redirectNote(view.redirectTarget)}</p>
+			<p class="text-center text-meta text-ink-2">{t.redirectNote(view.redirectTarget)}</p>
 		</form>
 	{/if}
 </AuthShell>

@@ -8,7 +8,7 @@
  * listed here, so an app that starts depending on the package is held to them without
  * anybody editing this file:
  *
- * 1. **The face is served.** `tokens.css` names `/fonts/literata-*.woff2` by absolute URL
+ * 1. **The face is served.** `tokens.css` names `/fonts/*.woff2` by absolute URL
  *    (V10), because apps/web preloads that exact path and a hashed asset URL would make
  *    the preload a wasted fetch. A consumer therefore has to carry the files in its own
  *    `static/fonts`, and a second copy that drifted from the first would be a different
@@ -26,7 +26,14 @@ const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const TOKENS_CSS = readFileSync(`${ROOT}packages/tokens/src/tokens.css`, 'utf-8');
 const STRIP_COMMENTS = /\/\*[\s\S]*?\*\//g;
 
-const FONT_FILES = ['literata-variable.woff2', 'literata-italic-variable.woff2', 'OFL.txt'];
+const FONT_FILES = [
+	'literata-variable.woff2',
+	'literata-italic-variable.woff2',
+	'OFL.txt',
+	'inter-variable.woff2',
+	'inter-italic-variable.woff2',
+	'OFL-inter.txt'
+];
 const IMPORT = '@import "@canonry/tokens/tokens.css"';
 
 /** Every app whose package.json depends on this package, found rather than listed. */
@@ -49,6 +56,8 @@ describe('the apps that import the tokens', () => {
 	it('name the fonts the stylesheet names, and nothing else', () => {
 		const urls = [...TOKENS_CSS.matchAll(/url\('([^']+)'\)/g)].map((m) => m[1]);
 		expect(urls.sort()).toEqual([
+			'/fonts/inter-italic-variable.woff2',
+			'/fonts/inter-variable.woff2',
 			'/fonts/literata-italic-variable.woff2',
 			'/fonts/literata-variable.woff2'
 		]);
@@ -56,7 +65,7 @@ describe('the apps that import the tokens', () => {
 
 	for (const app of consumers) {
 		describe(`apps/${app}`, () => {
-			it('serves Literata and its licence byte for byte as apps/web does', () => {
+			it('serves Literata, Inter and their licences byte for byte as apps/web does', () => {
 				for (const file of FONT_FILES) {
 					const path = `${ROOT}apps/${app}/static/fonts/${file}`;
 					expect(existsSync(path), `${path} exists`).toBe(true);

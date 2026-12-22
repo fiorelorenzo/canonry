@@ -4,8 +4,8 @@
 	 * product must never let a reader confuse - C1's mark ("this wording is AI's, and
 	 * nobody has accepted it yet") and V6's change bar ("this is the GM's own accepted
 	 * canon, and a proposal is waiting to touch it"). They render one above the other in
-	 * both palettes so the difference is never a guess: same paper, same hue
-	 * (`--color-diff-line`), and still two different claims. Proposals do not exist in the
+	 * both palettes so the difference is never a guess: same paper, same amber, and
+	 * still two different claims. Proposals do not exist in the
 	 * database as fixtures (#47), so this renders each component directly against fixture
 	 * text rather than faking a proposal row into a real entry.
 	 */
@@ -130,28 +130,28 @@
 				data-theme={pane.theme}
 				class="mb-10 rounded-lg border border-line bg-paper p-6 text-ink"
 			>
-				<h2 class="mb-4 font-mono text-label tracking-wide text-muted uppercase">{pane.label}</h2>
+				<h2 class="mb-4 font-mono text-meta tracking-wide text-muted uppercase">{pane.label}</h2>
 
 				<h3 class="mb-1 text-title font-semibold text-ink">
 					C1's mark - AI wording nobody has accepted
 				</h3>
-				<p class="mb-3 text-label text-muted">
+				<p class="mb-3 text-meta text-muted">
 					The diff, and the dock's drafted proposals. Never the entry's own prose.
 				</p>
 
-				<h4 class="mb-2 text-label font-semibold text-ink-2 uppercase">One sentence proposed</h4>
+				<h4 class="mb-2 text-meta font-semibold text-ink-2 uppercase">One sentence proposed</h4>
 				<div class="mb-6 rounded border border-line bg-panel p-4">
 					<AiMarkedParagraph segments={oneSentence} />
 				</div>
 
-				<h4 class="mb-2 text-label font-semibold text-ink-2 uppercase">
+				<h4 class="mb-2 text-meta font-semibold text-ink-2 uppercase">
 					Mixed: written and proposed in one paragraph
 				</h4>
 				<div class="mb-6 rounded border border-line bg-panel p-4">
 					<AiMarkedParagraph segments={mixed} />
 				</div>
 
-				<h4 class="mb-2 text-label font-semibold text-ink-2 uppercase">
+				<h4 class="mb-2 text-meta font-semibold text-ink-2 uppercase">
 					Worst case: four sentences proposed in one paragraph
 				</h4>
 				<div class="mb-8 rounded border border-line bg-panel p-4">
@@ -161,7 +161,7 @@
 				<h3 class="mb-1 text-title font-semibold text-ink">
 					V6's change bar - the GM's own canon, with something waiting
 				</h3>
-				<p class="mb-3 text-label text-muted">
+				<p class="mb-3 text-meta text-muted">
 					The entry's own read view. The prose is untouched, mentions and all - only the margin
 					gains a bar, and only beside the paragraph a pending proposal targets.
 				</p>
@@ -189,11 +189,6 @@
 	.entry-prose-secrets-demo :global(p:last-child) {
 		margin-bottom: 0;
 	}
-	.entry-prose-secrets-demo :global(a.mention) {
-		color: var(--color-accent-ink);
-		border-bottom: 1px solid var(--color-line-2);
-		text-decoration: none;
-	}
 	.entry-prose-secrets-demo :global(.ai-change-bar-block) {
 		position: relative;
 		padding-left: 1rem;
@@ -211,15 +206,13 @@
 		left: 0.35rem;
 		top: 0;
 		bottom: 0;
-		width: 3px;
-		border-radius: 2px;
-		background: var(--color-diff-line);
+		border-left: 3px dashed var(--color-lore);
 	}
 	.entry-prose-secrets-demo :global(.ai-change-bar:hover::before) {
-		width: 4px;
+		border-left-width: 4px;
 	}
 	.entry-prose-secrets-demo :global(.ai-change-bar:focus-visible) {
-		outline: 2px solid var(--color-accent);
+		outline: 2px solid var(--color-focus);
 		outline-offset: 2px;
 	}
 </style>

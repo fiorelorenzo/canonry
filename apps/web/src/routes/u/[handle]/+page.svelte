@@ -43,14 +43,16 @@
 	{#if data.profile.worlds.length === 0}
 		<EmptyState kind="derived" message={t.emptyMessage} explanation={t.emptyExplanation} />
 	{:else}
-		<h2 class="text-label font-semibold tracking-wide text-muted uppercase">
+		<h2 class="text-meta font-semibold tracking-wide text-muted uppercase">
 			{t.worldsHeading}
 		</h2>
 		<ul class="mt-2 flex flex-col divide-y divide-line">
 			{#each data.profile.worlds as world (world.slug)}
 				<li class="py-6 first:pt-2">
-					<h3 class="text-title font-semibold text-ink">
-						<a href={resolve(`p/${world.slug}`)} class="hover:text-accent">{world.name}</a>
+					<h3 class="font-serif text-title font-semibold text-ink">
+						<a href={resolve(`p/${world.slug}`)} class="hover:underline hover:underline-offset-4">
+							{world.name}
+						</a>
 					</h3>
 					<p class="mt-1 text-meta text-muted">
 						{t.worldMeta(world.readableEntries, formatWhen(world.lastPublishedAt))}

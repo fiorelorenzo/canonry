@@ -481,7 +481,7 @@
 			{/if}
 
 			{#if pickMode}
-				<h4 class="mt-4 text-label font-semibold tracking-wide text-muted uppercase">
+				<h4 class="mt-4 text-meta font-semibold tracking-wide text-muted uppercase">
 					{t.entry.media.inBody.width.heading}
 				</h4>
 				<Segmented
@@ -495,7 +495,7 @@
 
 			{#if candidates.length > 0}
 				{#if pickMode}
-					<h4 class="mt-4 text-label font-semibold tracking-wide text-muted uppercase">
+					<h4 class="mt-4 text-meta font-semibold tracking-wide text-muted uppercase">
 						{t.entry.media.inBody.generateHeading}
 					</h4>
 					<div class="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4">
@@ -503,7 +503,7 @@
 							<button
 								type="button"
 								class="overflow-hidden rounded-md border-2"
-								class:border-accent={selectedCandidateId === candidate.id}
+								class:border-ink={selectedCandidateId === candidate.id}
 								class:border-transparent={selectedCandidateId !== candidate.id}
 								aria-pressed={selectedCandidateId === candidate.id}
 								aria-label={t.entry.media.inBody.insertThisImage}
@@ -528,7 +528,7 @@
 					</div>
 				{:else}
 					<div class="mt-3 rounded-md border border-line bg-panel-2 p-3">
-						<p class="text-label text-ink-2">
+						<p class="text-meta text-ink-2">
 							{t.entry.media.candidatesSummary(reusedFromCache, candidates.length > 1)}
 						</p>
 						<div class="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4">
@@ -536,7 +536,7 @@
 								<button
 									type="button"
 									class="overflow-hidden rounded-md border-2"
-									class:border-accent={selectedCandidateId === candidate.id}
+									class:border-ink={selectedCandidateId === candidate.id}
 									class:border-transparent={selectedCandidateId !== candidate.id}
 									aria-pressed={selectedCandidateId === candidate.id}
 									onclick={() => (selectedCandidateId = candidate.id)}
@@ -576,7 +576,7 @@
 								{t.entry.media.regenerate.trigger}
 							</Button>
 							{#if !data.hasImageStyle}
-								{@render noStyleNotice('text-label text-ink-2')}
+								{@render noStyleNotice('text-meta text-ink-2')}
 							{/if}
 						</div>
 					</div>
@@ -584,7 +584,7 @@
 			{/if}
 
 			{#if pickMode}
-				<h4 class="mt-4 text-label font-semibold tracking-wide text-muted uppercase">
+				<h4 class="mt-4 text-meta font-semibold tracking-wide text-muted uppercase">
 					{t.entry.media.inBody.existingHeading}
 				</h4>
 				{#if data.assets.length === 0}
@@ -594,14 +594,14 @@
 						{#each data.assets as asset (asset.id)}
 							<button
 								type="button"
-								class="relative overflow-hidden rounded-md border border-line hover:border-accent"
+								class="relative overflow-hidden rounded-md border border-line hover:border-ink"
 								aria-label={t.entry.media.inBody.insertThisImage}
 								onclick={() => pickExisting(asset.id)}
 							>
 								<img src={imageUrl(asset.id)} alt="" class="block h-auto w-full" />
 								{#if asset.generated}
 									<span
-										class="absolute top-1 left-1 rounded-full border border-line bg-panel-2 px-1 py-0.5 text-label font-semibold tracking-wide text-ink-2 uppercase"
+										class="absolute top-1 left-1 rounded-full border border-line bg-panel-2 px-1 py-0.5 text-meta font-semibold tracking-wide text-ink-2 uppercase"
 									>
 										{t.entry.media.generatedBadge}
 									</span>
@@ -626,27 +626,27 @@
 								<img src={imageUrl(asset.id)} alt={data.entityName} class="block h-auto w-full" />
 								{#if asset.generated}
 									<span
-										class="absolute top-1 left-1 rounded-full border border-line bg-panel-2 px-1.5 py-0.5 text-label font-semibold tracking-wide text-ink-2 uppercase"
+										class="absolute top-1 left-1 rounded-full border border-line bg-panel-2 px-1.5 py-0.5 text-meta font-semibold tracking-wide text-ink-2 uppercase"
 									>
 										{t.entry.media.generatedBadge}
 									</span>
 								{:else}
 									<span
-										class="absolute top-1 left-1 rounded-full border border-line bg-panel-2 px-1.5 py-0.5 text-label font-semibold tracking-wide text-ink-2 uppercase"
+										class="absolute top-1 left-1 rounded-full border border-line bg-panel-2 px-1.5 py-0.5 text-meta font-semibold tracking-wide text-ink-2 uppercase"
 									>
 										{t.entry.media.upload.uploadedBadge}
 									</span>
 								{/if}
 								{#if asset.gmOnly}
 									<span
-										class="absolute top-1 right-1 rounded-full border border-warn bg-warn-bg px-1.5 py-0.5 text-label font-semibold tracking-wide text-warn uppercase"
+										class="absolute top-1 right-1 rounded-full border border-warn bg-warn-bg px-1.5 py-0.5 text-meta font-semibold tracking-wide text-warn uppercase"
 									>
 										{t.entry.media.publish.gmOnlyBadge}
 									</span>
 								{/if}
 								{#if data.coverAssetId === asset.id}
 									<span
-										class="absolute bottom-1 left-1 rounded-full border border-line-2 bg-panel px-1.5 py-0.5 text-label font-semibold tracking-wide text-ink uppercase"
+										class="absolute bottom-1 left-1 rounded-full border border-line-2 bg-panel px-1.5 py-0.5 text-meta font-semibold tracking-wide text-ink uppercase"
 									>
 										{t.entry.media.cover.badge}
 									</span>
@@ -664,7 +664,7 @@
 										/>
 										<Label
 											for={`gallery-gm-only-${instanceUid}-${asset.id}`}
-											class="text-label text-ink-2"
+											class="text-meta text-ink-2"
 										>
 											{t.entry.media.publish.label}
 										</Label>
@@ -696,7 +696,7 @@
 												{t.entry.media.regenerate.trigger}
 											</Button>
 											{#if !data.hasImageStyle}
-												{@render noStyleNotice('text-label text-ink-2')}
+												{@render noStyleNotice('text-meta text-ink-2')}
 											{/if}
 										{/if}
 										<Button
@@ -733,8 +733,8 @@
 						</div>
 					{/each}
 				</div>
-				<p class="mt-2 text-label text-muted">{t.entry.media.publish.explanation}</p>
-				<p class="mt-1 text-label text-muted">{t.entry.media.cover.explanation}</p>
+				<p class="mt-2 text-meta text-muted">{t.entry.media.publish.explanation}</p>
+				<p class="mt-1 text-meta text-muted">{t.entry.media.cover.explanation}</p>
 			{/if}
 
 			{#if data.canWrite}
@@ -773,7 +773,7 @@
 					</div>
 
 					{#if pickMode && data.aiEnabled}
-						<h4 class="mt-4 text-label font-semibold tracking-wide text-muted uppercase">
+						<h4 class="mt-4 text-meta font-semibold tracking-wide text-muted uppercase">
 							{t.entry.media.inBody.generateHeading}
 						</h4>
 						{#if candidates.length === 0}
@@ -781,7 +781,7 @@
 								<p class="mt-2 text-body text-ink-2">
 									{t.entry.media.inBody.sceneCost(scene.price)}
 								</p>
-								<p class="text-label text-muted">
+								<p class="text-meta text-muted">
 									{scene.model.provider}/{scene.model.modelId}
 								</p>
 							{:else}
@@ -797,7 +797,7 @@
 									{generating ? t.entry.media.generating : t.entry.media.inBody.generateButton}
 								</Button>
 								{#if !data.hasImageStyle}
-									{@render noStyleNotice('text-label text-ink-2')}
+									{@render noStyleNotice('text-meta text-ink-2')}
 								{/if}
 							</div>
 						{/if}
@@ -806,7 +806,7 @@
 					{#if !pickMode && styleEditorOpen}
 						<div class="mt-3 rounded-md border border-line bg-panel-2 p-3">
 							<label
-								class="block text-label font-medium text-ink-2"
+								class="block text-meta font-medium text-ink-2"
 								for={`gallery-style-override-${instanceUid}`}
 							>
 								{t.entry.media.styleOverrideLabel}

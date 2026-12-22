@@ -334,7 +334,7 @@
 				{/if}
 			</div>
 			{#if coverError}
-				<p class="mt-2 text-label text-danger">{coverError}</p>
+				<p class="mt-2 text-meta text-danger">{coverError}</p>
 			{/if}
 		</div>
 
@@ -358,17 +358,17 @@
 			bind:open={open[section.id]}
 		>
 			<summary
-				class="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-label font-medium text-ink hover:bg-panel focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [&::-webkit-details-marker]:hidden"
+				class="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-meta font-medium text-ink hover:bg-panel focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [&::-webkit-details-marker]:hidden"
 			>
 				<span
-					class="text-label text-muted transition-transform"
+					class="text-meta text-muted transition-transform"
 					class:rotate-90={open[section.id]}
 					aria-hidden="true"
 				>
 					&#9656;
 				</span>
 				<span>{section.label}</span>
-				<span class="ml-auto font-mono text-label text-muted">{section.count}</span>
+				<span class="ml-auto font-mono text-meta text-muted">{section.count}</span>
 			</summary>
 			<div class="px-4 pb-4">
 				{#if section.id === 'relations'}

@@ -82,7 +82,7 @@
 				     has nothing to do with the copilot, so this badge wears the theme's own
 				     panel and line. -->
 				<span
-					class="shrink-0 rounded-full border border-line-2 bg-panel px-1.5 py-0.5 text-label font-semibold tracking-wide text-ink-2 uppercase"
+					class="shrink-0 rounded-full border border-line-2 bg-panel px-1.5 py-0.5 text-meta font-semibold tracking-wide text-ink-2 uppercase"
 				>
 					{t.derivedBadge}
 				</span>
@@ -95,7 +95,7 @@
 		<div
 			bind:this={panelEl}
 			id={panelId}
-			class="absolute right-0 left-0 z-10 mt-1 max-h-96 overflow-y-auto rounded-md border border-line-2 bg-panel shadow-elevated"
+			class="absolute right-0 left-0 z-10 mt-1 max-h-96 overflow-y-auto rounded-lg bg-panel float-edge"
 		>
 			<nav aria-label={t.switchAriaLabel}>
 				<ul class="flex flex-col">
@@ -103,17 +103,17 @@
 						<li class="border-b border-line last:border-b-0">
 							<!-- #720, A1: these two paint the same property and specificity decides it, not the
 							     order they are written in. `.hover\:bg-panel-2:hover` is (0,2,0) against
-							     `.bg-accent-bg`'s (0,1,0), so while both could sit on one row the hover rule won
+							     `.bg-selected`'s (0,1,0), so while both could sit on one row the hover rule won
 							     whenever it applied, and the row that says "you are here" lost the thing that
 							     says it exactly while the pointer was on it: `rgb(243, 231, 213)` resting and
 							     `rgb(249, 244, 234)` hovered, identical under the pointer on every computed
 							     property to a hovered row that is not current. So they are exclusive branches of
-							     one ternary now. The current row wears `bg-accent-bg` in every pointer state and
+							     one ternary now. The current row wears `bg-selected` in every pointer state and
 							     never carries `hover:bg-panel-2` at all, every other row keeps its hover
 							     unchanged, and hover says nothing on the current row because `cursor: pointer` is
 							     already there and the reader is already on it. Exclusivity is the mechanism and
 							     `cn` is not, which is the difference from #717: tailwind-merge deliberately keeps
-							     a variant and a bare utility apart, so `cn('bg-panel-2', 'hover:bg-accent-bg')`
+							     a variant and a bare utility apart, so `cn('bg-panel-2', 'hover:bg-selected')`
 							     returns both and the browser still picks. The dot below was not already the
 							     answer either: it encodes `kind`, so it is byte-identical on this row and on
 							     every other homebrew one.
@@ -123,7 +123,7 @@
 								href={resolve(`w/${universe.slug}`)}
 								class={cn(
 									'flex items-start gap-2 px-3 py-2',
-									universe.id === current?.id ? 'bg-accent-bg' : 'hover:bg-panel-2'
+									universe.id === current?.id ? 'bg-selected' : 'hover:bg-panel-2'
 								)}
 								aria-current={universe.id === current?.id ? 'true' : undefined}
 								onclick={close}
@@ -131,12 +131,12 @@
 								<span
 									aria-hidden="true"
 									class={universe.kind === 'derived'
-										? 'mt-1 h-2 w-2 shrink-0 rounded-full border-2 border-accent'
-										: 'mt-1 h-2 w-2 shrink-0 rounded-sm bg-accent'}
+										? 'mt-1 h-2 w-2 shrink-0 rounded-full border-2 border-ink'
+										: 'mt-1 h-2 w-2 shrink-0 rounded-sm bg-ink'}
 								></span>
 								<span class="min-w-0">
 									<span class="block truncate text-body font-medium text-ink">{universe.name}</span>
-									<!-- The row takes `bg-accent-bg` when it is the universe you are in, so this
+									<!-- The row takes `bg-selected` when it is the universe you are in, so this
 									     line has to clear AA on a tinted surface: `text-ink-2` (#562), not muted. -->
 									<span class="block text-meta text-ink-2">
 										{universe.kind}
@@ -164,7 +164,7 @@
 						<li>
 							<a
 								href={resolve('onboarding')}
-								class="block px-3 py-2 text-body font-medium text-accent hover:bg-panel-2"
+								class="block px-3 py-2 text-body font-medium text-ink hover:bg-panel-2 hover:underline"
 								onclick={close}
 							>
 								{t.newUniverse}

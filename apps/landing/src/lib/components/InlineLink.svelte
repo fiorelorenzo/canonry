@@ -7,10 +7,9 @@
 	 * closed started exactly by writing the same three classes one file at a time. Same classes, same rule, same exceptions.
 	 *
 	 * The underline is always on, never hover-only. Colour alone is not a second cue:
-	 * `--color-accent` sits at 1.31:1 against the surrounding `--color-ink-2` in light
-	 * and 1.19:1 in dark, which is what axe reports as `link-in-text-block` at serious.
-	 * The accent stays for hue, because that is the visual language of the reading room;
-	 * the underline is what carries the information.
+	 * A link is ink, inside ink-2 running text, which is what axe reports as
+	 * `link-in-text-block` without a line: the name underline (`line-name`, RD3) is what
+	 * carries the information.
 	 *
 	 * For a link inside running text: a sentence, a list row's inline mention, a
 	 * one-line call to action. Not for the header lockup, the nav row, the footer row,
@@ -29,10 +28,7 @@
 <a
 	data-slot="inline-link"
 	{href}
-	class={[
-		'text-accent-ink underline decoration-line-2 underline-offset-2 hover:bg-accent-bg',
-		className
-	]}
+	class={['text-ink line-name hover:bg-selected', className]}
 	{...rest}
 >
 	{@render children?.()}

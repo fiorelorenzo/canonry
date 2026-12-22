@@ -58,19 +58,19 @@
 	bind:open
 	id={`turn-${turn.id}`}
 	class="py-3"
-	class:bg-accent-bg={highlighted}
+	class:bg-selected={highlighted}
 >
 	<summary
 		class="flex cursor-pointer list-none items-start gap-2 rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [&::-webkit-details-marker]:hidden"
 	>
-		<!-- #711: `text-ink-2`, not `text-muted`. The row above takes `bg-accent-bg` when it
+		<!-- #711: `text-ink-2`, not `text-muted`. The row above takes `bg-selected` when it
 		     is the turn the dock sent the reader to, and muted is a paper-and-panel ink that
 		     fails AA the moment a surface takes a hue (#562, and the ten measurements next to
 		     the tokens in @canonry/tokens). Unconditional rather than paired with `highlighted`,
 		     because ink-2 is right on panel too and it is what the preview line below already
 		     uses, so the two secondary lines in this summary stop disagreeing. -->
 		<span
-			class="mt-1 shrink-0 text-label text-ink-2 transition-transform"
+			class="mt-1 shrink-0 text-meta text-ink-2 transition-transform"
 			class:rotate-90={open}
 			aria-hidden="true"
 		>
@@ -78,18 +78,18 @@
 		</span>
 		<div class="min-w-0 flex-1">
 			<h2 class="m-0 text-body font-medium text-ink">{turn.question}</h2>
-			<p class="mt-0.5 text-label text-ink-2">
+			<p class="mt-0.5 text-meta text-ink-2">
 				{askedAtLabel(turn.keptAt)} · {t.sourceCount(turn.sources.length)}
 			</p>
 			{#if !open}
-				<p class="mt-1 max-w-measure truncate text-label text-ink-2">{turn.preview}</p>
+				<p class="mt-1 max-w-measure truncate text-meta text-ink-2">{turn.preview}</p>
 			{/if}
 		</div>
 	</summary>
 
 	<div class="mt-3 max-w-measure pl-5">
 		{#if !turn.generated}
-			<p class="mb-2 rounded-md border border-warn-bg bg-warn-bg px-3 py-2 text-label text-warn">
+			<p class="mb-2 rounded-md border border-warn-bg bg-warn-bg px-3 py-2 text-meta text-warn">
 				{t.noLiveModel}
 			</p>
 		{/if}
@@ -106,7 +106,7 @@
 			     see, and the issue's own question about the list row is answered no for that
 			     reason. Guardrail 7: the second line only appears when a proposal really was
 			     lost, and neither line says anything about the ones that survived. -->
-			<div class="mt-2 rounded-md border border-warn-bg bg-warn-bg px-3 py-2 text-label text-warn">
+			<div class="mt-2 rounded-md border border-warn-bg bg-warn-bg px-3 py-2 text-meta text-warn">
 				{#if turn.loss.truncated}
 					<p class="m-0">{t.truncated.notice}</p>
 				{/if}
@@ -127,11 +127,13 @@
 			     one inline-link shape (#551) for the entry underneath it, a tight list rather
 			     than a row of chips. -->
 			<div class="mt-2 border-t border-line pt-1.5">
-				<p class="m-0 text-label text-ink-2">{t.sourcesNote}</p>
+				<p class="m-0 text-meta text-ink-2">{t.sourcesNote}</p>
 				<ul class="mt-1.5 mb-0 flex list-none flex-col gap-1.5 p-0">
 					{#each turn.sources as source, i (source.kind === 'own_canon' ? (source.entity?.slug ?? `deleted-${i}`) : `${source.url}-${i}`)}
-						<li class="min-w-0 border-l-2 border-line-2 pl-2 text-label text-ink-2">
-							<p class="m-0 italic">&ldquo;{stripMentionSyntax(source.statement)}&rdquo;</p>
+						<li class="min-w-0 border-l-2 border-line-2 pl-2 text-meta text-ink-2">
+							<p class="m-0 font-serif italic">
+								&ldquo;{stripMentionSyntax(source.statement)}&rdquo;
+							</p>
 							<p class="m-0 mt-0.5">
 								{#if source.kind === 'own_canon'}
 									{#if source.entity}
@@ -139,12 +141,12 @@
 										<button
 											type="button"
 											onclick={() => onOpenEntry(source.entity!.slug)}
-											class="font-medium text-accent-ink underline decoration-line-2 underline-offset-2 hover:bg-accent-bg"
+											class="font-medium text-ink line-name hover:bg-selected"
 										>
 											{source.entity.name}
 										</button>
 										<!-- #562/#711: `text-ink-2`, not `text-muted` - this whole row sits
-										     inside `class:bg-accent-bg={highlighted}` (the row above, opened via
+										     inside `class:bg-selected={highlighted}` (the row above, opened via
 										     the dock's "open in Ask"), and muted fails contrast the moment that
 										     surface takes the hue. -->
 										<span class="text-ink-2"> · {t.ownCanonLabel}</span>
@@ -157,7 +159,7 @@
 										href={source.url}
 										target="_blank"
 										rel="noreferrer"
-										class="font-medium text-accent-ink underline decoration-line-2 underline-offset-2 hover:bg-accent-bg"
+										class="font-medium text-ink line-name hover:bg-selected"
 									>
 										{source.pageTitle}
 									</a>
@@ -178,7 +180,7 @@
 			     because the record outlives the session that produced it (W3). Issue #797:
 			     compressed to one line - see `t.sourcesEmpty`'s own comment in messages.ts. -->
 			<div class="mt-2 border-t border-line pt-1.5">
-				<p class="m-0 text-label text-ink-2">{t.sourcesEmpty}</p>
+				<p class="m-0 text-meta text-ink-2">{t.sourcesEmpty}</p>
 			</div>
 		{/if}
 	</div>

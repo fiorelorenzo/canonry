@@ -105,9 +105,9 @@
 				role="tab"
 				aria-selected={activeTab === tabId}
 				class={[
-					'rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
+					'rounded-md px-3 py-1.5 text-body font-medium transition-colors',
 					activeTab === tabId
-						? 'bg-accent text-panel'
+						? 'bg-primary text-primary-foreground'
 						: 'border border-line-2 text-ink-2 hover:bg-panel'
 				]}
 				onclick={() => (activeTab = tabId)}
@@ -125,77 +125,67 @@
 		{#if activeTab === 'edit'}
 			<div class="rounded-lg border border-line bg-panel p-4" data-demo-step="edit">
 				<header class="mb-2 flex items-center justify-between gap-3">
-					<h2 class="text-base font-semibold text-ink">{world.edit.entity}</h2>
+					<h2 class="font-serif text-title font-semibold text-ink">{world.edit.entity}</h2>
 					<span
-						class="rounded-full bg-panel-2 px-1.5 py-0.5 font-mono text-xs text-muted uppercase"
+						class="rounded-full bg-panel-2 px-1.5 py-0.5 font-mono text-meta text-muted uppercase"
 					>
 						{world.edit.entityType}
 					</span>
 				</header>
-				<!-- Issue #21: the sentence the GM has just written, marked with P3's change bar
-				     and its wash rather than with a tint meaning "an AI wrote this". This text is
-				     the human's own, so the copilot's hue was saying the opposite of what is true
-				     here even before the product deleted that hue (its round sixteen U10, #454,
-				     and the same reading its round seventeen V6 took of `entryMarking.ts`). The
-				     bar and the wash claim only "this clause changed", which is exactly what the
-				     step is showing. -->
-				<p
-					class="max-w-measure border-l-2 border-diff-line bg-diff-bg py-0.5 pr-2 pl-3 text-sm text-ink"
-				>
-					{world.edit.after}
+				<!-- Issue #21: the sentence the GM has just written is the sentence in question,
+				     so it wears the selection highlight (RD3). It is the human's own text, so no
+				     amber and no dashed line: nothing here is proposed. -->
+				<p class="max-w-measure font-serif text-prose text-ink">
+					<span class="highlight-selected">{world.edit.after}</span>
 				</p>
-				<p class="mt-3 text-xs text-muted">
+				<p class="mt-3 text-meta text-muted">
 					{t.savedNoticeBefore}{t.tabs.plan}{t.savedNoticeAfter}
 				</p>
 			</div>
 		{:else if activeTab === 'plan'}
 			<div class="rounded-lg border border-line bg-panel p-4" data-demo-step="plan">
-				<h2 class="mb-3 text-base font-semibold text-ink">
+				<h2 class="mb-3 text-title font-semibold text-ink">
 					{t.planHeading(world.plan.length)}
 				</h2>
 				<ul class="flex flex-col gap-2">
 					{#each world.plan as row (row.entity)}
-						<li class="flex flex-wrap items-baseline gap-2 text-sm">
+						<li class="flex flex-wrap items-baseline gap-2 text-body">
 							<span class="font-medium text-ink">{row.entity}</span>
 							<span class="text-ink-2">{row.why}</span>
 						</li>
 					{/each}
 				</ul>
-				<p class="mt-3 text-xs text-muted">
+				<p class="mt-3 text-meta text-muted">
 					{t.planFooterBefore}{t.tabs.diff}{t.planFooterAfter}
 				</p>
 			</div>
 		{:else}
 			<div class="rounded-lg border border-line bg-panel p-4" data-demo-step="diff">
 				<header class="mb-2 flex items-start justify-between gap-3">
-					<h2 class="text-base font-semibold text-ink">{world.diff.entity}</h2>
+					<h2 class="font-serif text-title font-semibold text-ink">{world.diff.entity}</h2>
 					<span
-						class="rounded-full bg-panel-2 px-1.5 py-0.5 font-mono text-xs text-muted uppercase"
+						class="rounded-full bg-panel-2 px-1.5 py-0.5 font-mono text-meta text-muted uppercase"
 					>
 						{t.diffBadge(world.diff.position, world.diff.total)}
 					</span>
 				</header>
-				<p class="mb-3 text-xs text-muted">{t.evidenceLabel} {world.diff.evidence}</p>
+				<p class="mb-3 text-meta text-muted">{t.evidenceLabel} {world.diff.evidence}</p>
 				<!-- Issue #21: this is the product's own proposal diff, copied from
-				     `ProposalDiffCard.svelte` in the canonry product repository. Both rows sit in
-				     P3's hue-less pair (the wash plus a change bar), removal is carried by a
-				     strikethrough in --color-diff-line and arrival by weight in --color-ink, and
-				     the copilot's hue is nowhere, because the product deleted it in round sixteen
-				     (U10, its #454). What says "nobody has accepted this yet" is the same thing
-				     that says it in the product: the Accept and Reject below, and the status
-				     beside them. Strike and weight are shape rather than colour, so the two
-				     sr-only labels are what a screen reader gets instead. -->
-				<div class="mb-3 max-w-measure text-sm leading-relaxed">
-					<p class="mb-1.5 border-l-2 border-diff-line bg-diff-bg py-0.5 pr-2 pl-3 text-ink-2">
+				     `ProposalDiffCard.svelte` in apps/web. RD3: what is proposed is dashed amber,
+				     colour and line together; removal is carried by a strikethrough. Strike and
+				     dashes are shape rather than colour, so the two sr-only labels are what a
+				     screen reader gets instead. -->
+				<div class="mb-3 max-w-measure font-serif text-prose">
+					<p class="mb-1.5 border-l-2 border-dashed border-lore-line py-0.5 pr-2 pl-3">
 						<!-- The trailing space is an entity because a mustache holding a string literal
 						     is a lint error, and without it a screen reader runs the label into the
 						     sentence. -->
 						<span class="sr-only">{t.removedLabel}&#32;</span>
-						<span class="line-through decoration-diff-line decoration-2">{world.diff.removed}</span>
+						<span class="text-muted line-through decoration-[1.5px]">{world.diff.removed}</span>
 					</p>
-					<p class="border-l-2 border-diff-line bg-diff-bg py-0.5 pr-2 pl-3">
+					<p class="border-l-2 border-dashed border-lore-line py-0.5 pr-2 pl-3">
 						<span class="sr-only">{t.addedLabel}&#32;</span>
-						<span class="font-semibold text-ink">{world.diff.added}</span>
+						<span class="line-proposed text-ink">{world.diff.added}</span>
 					</p>
 				</div>
 
@@ -203,26 +193,26 @@
 					<div class="flex flex-wrap items-center gap-2">
 						<button
 							type="button"
-							class="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-panel hover:brightness-110"
+							class="rounded-md bg-primary px-3 py-1.5 text-body font-medium text-primary-foreground hover:bg-primary-hover"
 							onclick={() => (outcome = 'accepted')}
 						>
 							{t.accept}
 						</button>
 						<button
 							type="button"
-							class="rounded-md border border-line-2 px-3 py-1.5 text-sm text-ink-2 hover:bg-panel-2"
+							class="rounded-md border border-line-2 px-3 py-1.5 text-body text-ink-2 hover:bg-panel-2"
 							onclick={() => (outcome = 'rejected')}
 						>
 							{t.reject}
 						</button>
-						<span class="text-xs text-muted" data-demo-status>
+						<span class="text-meta text-muted" data-demo-status>
 							{statusText(outcome, t, world.diff.entity)}
 						</span>
 					</div>
 				{:else}
 					<span
 						class={[
-							'inline-block rounded-full px-2 py-0.5 font-mono text-xs',
+							'inline-block rounded-full px-2 py-0.5 font-mono text-meta',
 							outcome === 'accepted' ? 'bg-ok-bg text-ok' : 'bg-danger-bg text-danger'
 						]}
 						data-demo-status

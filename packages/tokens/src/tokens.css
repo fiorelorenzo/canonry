@@ -7,44 +7,34 @@
  *
  * What lives here is what both properties paint with. What stays in an app is what only
  * that app needs: apps/web keeps shadcn-svelte's plumbing (`tw-animate-css`, the
- * `shadcn-svelte/tailwind.css` variants, the radius scale and the border-colour default
- * its components expect), because moving those here would repaint the landing's
- * `rounded-md` and `border` for no design reason.
+ * `shadcn-svelte/tailwind.css` variants and the border-colour default its components
+ * expect), which the landing has no use for.
  *
  * Decisions this file carries, as decided in docs/design/DECISIONS.md of the canonry
- * repository:
+ * repository. Round twenty-two (RD1 to RD15) wins over every earlier row.
  *
- * A1 = B, the reading room: warm paper, burnt umber accent, serif for prose.
- * G2 = C, serif everywhere, with no boundary rule and no exception, which is why
- *          --font-sans below is a serif stack and not a mistake. Mono stays for
- *          identifiers, hashes and code, because those are not prose and a
- *          proportional face makes them harder to compare.
- * G1 = B, dark is a whole-app preference rather than a table-mode skin, so both
- *          palettes are first class and every surface has to hold up in both.
- * C1 = B, unaccepted AI text is a dashed underline plus a numbered margin marker.
- *          Round eleven P1 (#344) gave that mark its own hue; round sixteen U10 (#454)
- *          deleted it after three rounds of the same hue being misused elsewhere, and
- *          the mark now runs on --color-diff-line below, the same value signal the diff
- *          already used.
- * P3 = round eleven (#344), the diff owns a hue-less pair of tokens: --color-diff-bg
- *          moves in lightness within paper's own hue, --color-diff-line carries the
- *          boundary. Round sixteen U10 puts C1's mark on that same --color-diff-line,
- *          since the two never land on one sentence at once.
- * I9 = C (#147), shadcn-svelte is the control layer, so the aliases in @theme map its
- *          vocabulary onto the tokens below once instead of restyling a component at a
- *          time. No raw hex lives outside the `--light-*` and `--dark-*` literals.
- * V3 = B (round seventeen, #495): a type scale named by role rather than by size, one
- *          step up from what shipped before and floored at 12px, and a flat surface
- *          language - a card is a row with a rule above it, and the one authored
- *          --shadow-elevated token below is spent only on what genuinely floats over
- *          the page (popover, dialog, sheet, dropdown, the Loremaster dock).
- * V10 = C (#496): Literata, self-hosted. The @font-face rules below name
- *          `/fonts/literata-variable.woff2` and `/fonts/literata-italic-variable.woff2`,
- *          so an app that imports this file has to serve those two files (and the OFL
- *          text beside them) from its own `static/fonts`; the test in this package
- *          holds each app's copy byte for byte equal to apps/web's.
- * Q6 = A, motion is a system and `prefers-reduced-motion` is honoured once, at the
- *          bottom of the theme layer.
+ * RD1, the manuscript: a near-white warm ground, a warmer frame around it, ink that is
+ *          near black. A primary action is ink.
+ * RD2, Literata where a person reads (--font-serif, --font-display) and Inter wherever
+ *          a person presses, fills in or scans (--font-sans, the body face), on the scale
+ *          in @theme. Mono stays for identifiers, hashes and code.
+ * RD3, what the Loremaster adds is told by a colour and a line, always both. The amber
+ *          --color-lore* set is its alone (test/loremaster-hue.test.ts lists the files
+ *          that may name it), and the line grammar is the utilities at the bottom of
+ *          this file: solid is canon, dashed is proposed, dotted is derived. Because
+ *          amber is taken, selection is leather (--color-selected*).
+ * RD6, five durations, and reduced motion lets nothing travel.
+ * G1 = B, dark is a whole-app preference, so both palettes are first class.
+ * I9 = C (#147), shadcn-svelte is the control layer: its vocabulary is aliased onto the
+ *          tokens below once. No raw hex lives outside the `--light-*` and `--dark-*`
+ *          literals.
+ * No elevation: there are no shadows. A floating surface takes a 1.5px ink border
+ *          (`float-edge`).
+ *
+ * The faces are self-hosted. The @font-face rules below name `/fonts/*.woff2` by
+ * absolute URL, so an app that imports this file has to serve those files (and the OFL
+ * texts beside them) from its own `static/fonts`; the test in this package holds each
+ * app's copy byte for byte equal to apps/web's.
  *
  * The tests next to this file read its text, not a browser, and hold the dark wiring
  * to the rules written down in them. */
@@ -120,20 +110,11 @@
 	}
 }
 
-/* V10 (#496): Literata, self-hosted and variable, replaces the system-dependent serif
- * stack that used to resolve to Palatino on a Mac, Georgia on Windows, DejaVu on Linux and
- * Noto on Android - a different face per platform for a product whose whole visual language
- * (A1) rests on the serif reading room. See DECISIONS.md "V10, and shipping the face we
- * chose". Two files, each a single variable font instanced to the wght range this app
- * actually asks for (400-700: font-normal/medium/semibold/bold, grep the app for
- * font-thin/light/extrabold/black and there are none) and to the opsz axis's own default
- * (12, "text" optical size) rather than left variable, because nothing in the app requests
- * a specific optical size - one variable file per style, not four static ones, per the
- * decision's own instruction. ~38KB roman, ~39KB italic (markdown emphasis and prose
- * `*em*` render through EntryProse/EntryProseWithSecrets/MentionPreview, so italic is a
- * real reading-room need and not UI chrome). OFL-1.1, licence text beside the files at
- * /fonts/OFL.txt. Self-hosted rather than a Google Fonts <link>: a CDN request from a page
- * holding campaign content is exactly what guardrail 5 forbids. */
+/* Literata and Inter, both self-hosted and variable, instanced to the 400-700 range the
+ * apps ask for, latin subset (which covers Italian), one file per style. OFL-1.1, texts
+ * beside the files (/fonts/OFL.txt, /fonts/OFL-inter.txt). Self-hosted rather than a
+ * Google Fonts <link>: a CDN request from a page holding campaign content is exactly
+ * what guardrail 5 forbids. */
 @font-face {
 	font-family: 'Literata';
 	src: url('/fonts/literata-variable.woff2') format('woff2');
@@ -178,145 +159,137 @@
 	line-gap-override: 0%;
 }
 
+@font-face {
+	font-family: 'Inter';
+	src: url('/fonts/inter-variable.woff2') format('woff2');
+	font-weight: 400 700;
+	font-style: normal;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: 'Inter';
+	src: url('/fonts/inter-italic-variable.woff2') format('woff2');
+	font-weight: 400 700;
+	font-style: italic;
+	font-display: swap;
+}
+
+/* The same metric adjustment for Inter, against DejaVu Sans, what `sans-serif` resolves
+ * to on the render host. Computed from the two files: letter-frequency weighted advance
+ * width (0.4703 em against 0.5034 em) gives size-adjust, and Inter's hhea ascent and
+ * descent (0.9688 and 0.2412 em) divided by it give the overrides. */
+@font-face {
+	font-family: 'Inter Fallback';
+	src: local('DejaVu Sans');
+	size-adjust: 93.4392%;
+	ascent-override: 103.677%;
+	descent-override: 25.8147%;
+	line-gap-override: 0%;
+}
+
 @theme {
-	/* G2: this is the body face for everything, prose and chrome alike. Tailwind's
-	 * default sans is replaced rather than supplemented so a component that forgets
-	 * to pick a font still lands on the decided one. */
-	--font-sans:
+	/* Inter is the body face: Tailwind's preflight paints the page in --font-sans, so a
+	 * component that forgets to pick one lands on the face for controls and labels.
+	 * Reading surfaces (entry names, page and section titles, entry prose, quoted
+	 * sentences, diffs) say font-serif or font-display. */
+	--font-sans: 'Inter', 'Inter Fallback', system-ui, sans-serif;
+	--font-serif:
 		'Literata', 'Literata Fallback', 'Iowan Old Style', 'Palatino Linotype', Palatino,
 		'Book Antiqua', Georgia, serif;
-	--font-serif:
+	--font-display:
 		'Literata', 'Literata Fallback', 'Iowan Old Style', 'Palatino Linotype', Palatino,
 		'Book Antiqua', Georgia, serif;
 	--font-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
 
-	/* Type scale (V3, round seventeen, #495): named by role rather than by size,
-	 * because a name is the only thing that stops the next arbitrary `text-` bracket
-	 * value. Sixty-six arbitrary sizes existed before this token block (9px arbitrary
-	 * x3, 10px arbitrary x35, 11px arbitrary x26, 15px arbitrary x2), none of them
-	 * named what they were for. Every role below sits one step above the ad hoc size
-	 * it replaces, and the floor is 12px: nothing in this app goes smaller than that
-	 * again.
+	/* The type scale (RD2), named by role. A size outside it is a violated rule, and
+	 * apps/web's `routes/type-scale.test.ts` is the enforcement.
 	 *
-	 * - --text-label (12px/16px): chips, badges, uppercase micro-headings, hint text,
-	 *   the review queue's keyboard chips. Replaces the 9-11px trio wholesale - the
-	 *   decision named the 11px arbitrary value as this token's anchor, and the
-	 *   9px/10px sites are the same role at an even smaller size, so they land on the
-	 *   same 12px floor rather than a size of their own.
-	 * - --text-meta (13px/18px): a secondary line beside a title - a count, a
-	 *   timestamp, "12 relations, updated 3 days ago". One step up from the 12px
-	 *   (text-xs) these currently borrow.
-	 * - --text-body (16px/24px): prose, editor content, form field text. One step up
-	 *   from the 14-15px (text-sm, and the two hand-tuned 15px arbitrary sites) this
-	 *   replaces.
-	 * - --text-title (18px/26px): a card or section heading - the entry name on a
-	 *   proposal card, a settings pane's own heading, a world-home section heading.
-	 *   One step up from the 14-16px these currently use.
-	 * - --text-page-title (26px/32px): the h1 in the page header (owned by #494).
-	 *   One step up from the 24px (text-2xl) it replaced. After X1 = A (#598) there is
-	 *   exactly one place a page title is rendered, apps/web's `ui/page/page-band.svelte`, so this
-	 *   token has exactly one consumer plus the inline input on a work node that edits
-	 *   the very string the band above it draws.
+	 * - hero (60/62): the landing's title.
+	 * - page-title (34/40): the one h1 of a page.
+	 * - head (22/28): a section heading.
+	 * - title (17/24): an entry name on a row or a card, a card heading.
+	 * - prose (17/29): the text of an entry.
+	 * - body (15/23): controls and running text of the interface.
+	 * - meta (13/19): detail, labels, chips, counts, hints.
 	 *
-	 * #509 shipped these five and migrated the sixty-six bracket sizes; #621 migrated
-	 * Tailwind's default scale, which #509 never touched, and which was still drawing
-	 * 694 sites across 145 files. 675 of those took a token. The default `--text-*`
-	 * namespace is deliberately NOT cleared with `--text-*: initial`, which would make
-	 * the next default size a build error rather than a review catch: sixteen sites
-	 * legitimately still draw off it, and they are three findings rather than sixteen
-	 * awkward cases, that a second markdown heading level, a display figure and a
-	 * wordmark are roles this scale does not name.
-	 * apps/web's `routes/type-scale.test.ts` is the enforcement instead, and it carries those
-	 * sites with a reason each, plus the three doc comments that name a default size in
-	 * prose without drawing it; #649 carries the design question.
-	 */
-	--text-label: 0.75rem;
-	--text-label--line-height: 1rem;
+	 * The three display roles carry their weight and tracking, so a heading needs only
+	 * the size and the face. */
+	--text-hero: 3.75rem;
+	--text-hero--line-height: 3.875rem;
+	--text-hero--letter-spacing: -0.012em;
+	--text-hero--font-weight: 600;
+	--text-page-title: 2.125rem;
+	--text-page-title--line-height: 2.5rem;
+	--text-page-title--letter-spacing: -0.012em;
+	--text-page-title--font-weight: 600;
+	--text-head: 1.375rem;
+	--text-head--line-height: 1.75rem;
+	--text-head--letter-spacing: -0.012em;
+	--text-head--font-weight: 600;
+	--text-title: 1.0625rem;
+	--text-title--line-height: 1.5rem;
+	--text-prose: 1.0625rem;
+	--text-prose--line-height: 1.8125rem;
+	--text-body: 0.9375rem;
+	--text-body--line-height: 1.4375rem;
 	--text-meta: 0.8125rem;
-	--text-meta--line-height: 1.125rem;
-	--text-body: 1rem;
-	--text-body--line-height: 1.5rem;
-	--text-title: 1.125rem;
-	--text-title--line-height: 1.625rem;
-	--text-page-title: 1.625rem;
-	--text-page-title--line-height: 2rem;
+	--text-meta--line-height: 1.1875rem;
 
-	/* Reading room, light. Named by role rather than by hue: a token called
-	 * --color-paper survives a repaint, a token called --color-cream does not. */
+	/* Radii: 7px on a control, 10px on a panel or a floating surface, pills are
+	 * rounded-full. */
+	--radius: 0.4375rem;
+	--radius-sm: 0.3125rem;
+	--radius-md: var(--radius);
+	--radius-lg: 0.625rem;
+	--radius-xl: 0.625rem;
+
+	/* The manuscript, light. Named by role rather than by hue: a token called
+	 * --color-paper survives a repaint, a token called --color-cream does not.
+	 *
+	 * paper is the ground, frame and frame-2 the surround (rail, bars, a pressed item of
+	 * it), panel a surface on the ground, panel-2 a sunk one, field a form control's
+	 * fill. selected and selected-strong are "you are here". The lore set belongs to the
+	 * Loremaster and to nothing else; primary is the ink of an action; focus is the ring.
+	 * Status comes in pairs, ink and fill, and is never told by colour alone.
+	 *
+	 * Text on a tinted fill (selected, lore-bg, the four status fills, frame-2) is ink or
+	 * ink-2, never muted: apps/web's `routes/tinted-surface-ink.test.ts` reads which
+	 * surface each `text-muted` sits on, and `test/contrast.test.ts` here measures the
+	 * pairs. */
 	--color-paper: var(--light-paper);
+	--color-frame: var(--light-frame);
+	--color-frame-2: var(--light-frame-2);
 	--color-panel: var(--light-panel);
 	--color-panel-2: var(--light-panel-2);
-	/* The form-field well (#726). A field's fill used to be `bg-input/30`: an alpha composite
-	 * of --color-line-2 over whichever surface the field happened to sit on, which made the
-	 * pair arithmetic rather than a token. Nothing could name it, apps/web's `tinted-surface-ink.test.ts`
-	 * says in its own doc comment that it cannot see "a background that is not a utility",
-	 * and in dark it composited to #262219, where --color-muted reads 4.30 and fails AA on
-	 * every text field, textarea, select trigger and combobox in the app. It is an opaque
-	 * named surface now, measured in both palettes: --color-muted clears it at 4.78 in light
-	 * and 5.23 in dark. That is deliberately the fix rather than promoting the placeholder to
-	 * --color-ink-2, which would have read 8.73 and made an empty field look like a full one.
-	 * Light reuses --color-panel-2, a visible step off --color-panel (1.08) and already
-	 * measured; dark needs its own value, because --dark-panel-2 sits only 1.05 off
-	 * --dark-panel and a field has to stay legible inside a panel-2 container as well. */
-	--color-field: var(--color-panel-2);
+	--color-field: var(--color-panel);
+	--color-selected: var(--light-selected);
+	--color-selected-strong: var(--light-selected-strong);
 	--color-ink: var(--light-ink);
 	--color-ink-2: var(--light-ink-2);
-	/* #469 (closes #369): darkened on its own hue rather than inverted from --dark-muted -
-	 * same 36.5deg warm hue and ~11% saturation as before, lightness moved from 0.469 to
-	 * 0.410 so every surface it sits on clears the 4.5:1 AA floor for small text: 4.57:1
-	 * against --color-paper, 5.16:1 against --color-panel, 4.78:1 against --color-panel-2
-	 * (measured in the browser, replacing the 3.67/4.13/3.84 the old #857a6a carried). */
 	--color-muted: var(--light-muted);
 	--color-line: var(--light-line);
 	--color-line-2: var(--light-line-2);
-	--color-accent: var(--light-accent);
-	--color-accent-ink: var(--light-accent-ink);
-	--color-accent-bg: var(--light-accent-bg);
-
-	/* The diff's own pair (P3, round eleven #344). Deliberately hue-less: --color-diff-bg
-	 * is paper's hue and paper's chroma at 0.874 lightness instead of 0.953, so "this
-	 * clause changed" is a value signal and nothing else. --color-diff-line is the
-	 * printer's change bar and carries the boundary: 4.05:1 against paper and 3.18:1
-	 * against its own fill in light, 4.28:1 and 3.02:1 in dark.
-	 *
-	 * Round sixteen U10 (#454) deleted the copilot's own hue after three rounds of it
-	 * being misused outside C1's mark (the dock's answer, the proposal card's diff, the
-	 * evidence popover), and moved C1's mark itself, the dashed underline and the
-	 * numbered marker, onto this same token. A shape that means "unaccepted" and a bar
-	 * that means "changed" never land on the same sentence, so one hue-less value
-	 * signal carries both jobs without the two being confusable. */
-	--color-diff-bg: var(--light-diff-bg);
-	--color-diff-line: var(--light-diff-line);
-
+	--color-lore: var(--light-lore);
+	--color-lore-strong: var(--light-lore-strong);
+	--color-lore-bg: var(--light-lore-bg);
+	--color-lore-line: var(--light-lore-line);
+	--color-on-lore: var(--light-on-lore);
+	--color-primary: var(--light-primary);
+	--color-primary-hover: var(--light-primary-hover);
+	--color-primary-foreground: var(--light-primary-foreground);
+	--color-focus: var(--light-focus);
 	--color-ok: var(--light-ok);
 	--color-ok-bg: var(--light-ok-bg);
 	--color-warn: var(--light-warn);
 	--color-warn-bg: var(--light-warn-bg);
 	--color-danger: var(--light-danger);
 	--color-danger-bg: var(--light-danger-bg);
-
-	/* Secondary text on any of the five tinted backgrounds above (`accent-bg`, `diff-bg`,
-	 * `ok-bg`, `warn-bg`, `danger-bg`) is `--color-ink-2`, never `--color-muted`. Measured,
-	 * because it is not obvious: muted fails AA against every one of the five in at least
-	 * one palette and against four of them in both (accent 4.30/3.97, diff 3.59/3.52, ok
-	 * 4.45/3.86, warn 4.54/4.06, danger 4.37/4.39, light/dark). `ink-2` clears it on all
-	 * ten with room (6.70 at worst). Muted is a paper-and-panel ink: it is the right value
-	 * on `--color-paper` and `--color-panel`, and the wrong one the moment a surface takes
-	 * a hue. Two sites shipped the wrong pairing before this was written down, the audit
-	 * panel's disclaimer and the billing page's "/month", and seven more were still
-	 * carrying it three rounds later (#711), six of them only in a state a screenshot does
-	 * not land in: hover, focus-within, an active nav item, an open switcher. Writing the
-	 * rule down did not hold it, so apps/web's `routes/tinted-surface-ink.test.ts` now does, by
-	 * reading which surface each `text-muted` actually sits on.
-	 *
-	 * Those five are the complete list of *tinted* surfaces, not the complete list of
-	 * surfaces muted is wrong on. #726 found a sixth carrying no hue at all, the form-field
-	 * fill, which was an alpha composite and is --color-field above now. Muted stays on that
-	 * one because the surface moved to clear it, so this rule reaches it by measurement
-	 * rather than by naming it. */
+	--color-info: var(--light-info);
+	--color-info-bg: var(--light-info-bg);
 
 	/* Prose measure. Long enough to read, short enough to scan back to the start of
-	 * the next line, which is what the reading room is for. */
+	 * the next line. */
 	--container-measure: 34rem;
 
 	/* V1 (#494, round seventeen): the three widths a route's outer layout picks from.
@@ -324,86 +297,51 @@
 	--container-reading: 44rem;
 	--container-working: 62rem;
 
-	/* I9 = C (DECISIONS.md, #147): shadcn's vocabulary, mapped once onto ours, so a
-	 * component restyle from here on is a token edit and never a per-component one.
-	 * These are aliases, not a second palette - each one resolves through whichever
-	 * value our own token holds in the active palette. None of them touches a hex
-	 * literal, but each one is repeated verbatim (same var() right-hand side, no new
-	 * value) inside [data-theme='dark'] and its prefers-color-scheme fallback below:
-	 * a custom property's inherited value is the ancestor's *computed* value, resolved
-	 * once where it's declared, not re-resolved per descendant - so an alias declared
-	 * only here would stay pointed at the light palette forever, even under
-	 * [data-theme='dark'], unless the same declaration exists again in that scope to
-	 * force its own recomputation there. */
+	/* shadcn's vocabulary, mapped once onto ours. These are aliases, not a second
+	 * palette, and each is repeated verbatim in every palette scope below: a custom
+	 * property's inherited value is the ancestor's computed value, resolved where it is
+	 * declared, so an alias declared only here would stay on the light palette under
+	 * [data-theme='dark'].
+	 *
+	 * --color-primary is a token of its own (above), and --color-muted keeps its meaning
+	 * of quiet text: where a shadcn component wants shadcn's sense of "accent" or "muted
+	 * surface", its file reaches for --color-selected or --color-panel-2. */
 	--color-background: var(--color-paper);
 	--color-foreground: var(--color-ink);
 	--color-card: var(--color-panel);
 	--color-card-foreground: var(--color-ink);
 	--color-popover: var(--color-panel);
 	--color-popover-foreground: var(--color-ink);
-	--color-primary: var(--color-accent);
-	--color-primary-foreground: var(--color-panel);
 	--color-secondary: var(--color-panel-2);
 	--color-secondary-foreground: var(--color-ink);
 	--color-muted-foreground: var(--color-muted);
-	--color-accent-foreground: var(--color-accent-ink);
 	--color-destructive: var(--color-danger);
 	--color-destructive-foreground: var(--color-panel);
 	--color-border: var(--color-line);
 	--color-input: var(--color-line-2);
-	--color-ring: var(--color-accent);
+	--color-ring: var(--color-focus);
 
-	/* Two shadcn names are deliberately missing above: --color-accent and --color-muted
-	 * already meant something before shadcn existed (the brand accent above, and muted
-	 * body text above that), and redeclaring either for shadcn's own sense of "quiet
-	 * interactive surface" would silently repaint every existing bg-accent/text-muted
-	 * in the app - Tailwind generates one utility per property per --color-* name and
-	 * has no way to tell the two callers apart. Where a shadcn component wants shadcn's
-	 * sense of accent or muted, its file reaches for --color-accent-bg/--color-accent-ink
-	 * or --color-panel-2 directly instead of the generic alias; grep apps/web's ui/ directory
-	 * for those names if a restyle ever needs to touch them. */
-
-	/* Elevation (V3, round seventeen, #495): exactly one token, spent only on the
-	 * handful of surfaces that genuinely float above the page rather than sit in it -
-	 * the popover, the dialog, the sheet, the dropdown, the Loremaster dock. Every
-	 * card and panel that used to reach for a raw Tailwind elevation utility (39
-	 * uses, none of them named) went flat instead: a rule above a row, because eleven
-	 * elevated boxes on one screen read as a dashboard and not as paper lying on
-	 * paper.
+	/* Motion (RD6): five durations, named by what happened. Only what changed, because
+	 * somebody acted or something happened, moves.
 	 *
-	 * One light direction - a single downward layer, not the two-layer stacks
-	 * Tailwind's own larger elevation utilities draw - and warmed to the palette's
-	 * own ink rather than Tailwind's neutral grey, via color-mix so no new hex enters
-	 * the file. Dark mode gets its own literal value below (mixed from --dark-paper,
-	 * not --dark-ink) rather than inheriting this expression: --color-ink flips to a
-	 * near-white in dark mode, and a light-coloured cast would glow instead of ground
-	 * the surface - the same reason the shadcn aliases above are repeated per scope
-	 * rather than aliased once. */
-	--shadow-elevated: 0 12px 28px -8px color-mix(in oklab, var(--color-ink) 32%, transparent);
-
-	/* Motion (Q6, round twelve, #367). Two durations, named by what each one is allowed
-	 * to move rather than by how long it lasts, because the name is what decides whether
-	 * a value survives `prefers-reduced-motion` further down:
+	 * - press (120ms): a control answering a pointer or a key, and the default of a bare
+	 *   `transition-*`.
+	 * - change (200ms): a state change, a popover or a row arriving.
+	 * - panel (320ms): a drawer, sheet, dialog or pane.
+	 * - trace (640ms): a line being drawn.
+	 * - spring (460ms, --ease-spring): the mascot and milestones only.
 	 *
-	 * - `duration-fade` is for opacity and colour. It survives reduced motion, because a
-	 *   cross-fade moves nothing: the pixels change value in place.
-	 * - `duration-move` is for position, size and scale. It collapses to 1ms under
-	 *   reduced motion, so the same state change still happens and simply arrives at
-	 *   once.
-	 *
-	 * Two easings, and only two: `--ease-arrive` decelerates, for a thing coming in, and
-	 * `--ease-leave` accelerates, for one going away, because nothing leaving deserves to
-	 * be waited for. Tailwind's own --default-transition-duration is repointed at the
-	 * fade token so a bare `transition-colors` anywhere in the app, including the
-	 * shadcn components' `transition-[color,box-shadow]`, lands on our number rather
-	 * than on the framework's 150ms.
-	 *
-	 * docs/ux/MOTION.md is the whole pattern, and it is four rules long. */
-	--transition-duration-fade: 140ms;
-	--transition-duration-move: 200ms;
+	 * `--ease-arrive` decelerates, for a thing coming in, and `--ease-leave`
+	 * accelerates, for one going away. docs/ux/MOTION.md is the pattern. */
+	--transition-duration-press: 120ms;
+	--transition-duration-change: 200ms;
+	--transition-duration-panel: 320ms;
+	--transition-duration-trace: 640ms;
+	--transition-duration-spring: 460ms;
 	--ease-arrive: cubic-bezier(0.16, 0.84, 0.44, 1);
 	--ease-leave: cubic-bezier(0.4, 0, 1, 1);
-	--default-transition-duration: var(--transition-duration-fade);
+	--ease-spring: linear(0, 0.35 12%, 0.86 28%, 1.09 42%, 1.05 54%, 0.985 72%, 1);
+	--default-transition-duration: var(--transition-duration-press);
 }
 
 /* Dark is the same palette after dark, not a second design language. Applied by an
@@ -420,102 +358,114 @@
 		/* The light literals, here rather than inline in @theme so that @theme and
 		 * [data-theme='light'] below can both read them without restating a hex - the
 		 * same reason the dark values sit here (#137). */
-		--light-paper: #f4efe4;
-		--light-panel: #fffdf7;
-		--light-panel-2: #f9f4ea;
-		--light-ink: #221d16;
-		--light-ink-2: #4c4238;
-		--light-muted: #746b5d;
-		--light-line: #e2d8c6;
-		--light-line-2: #cfc2ab;
-		--light-accent: #7a4a1f;
-		--light-accent-ink: #5c3714;
-		--light-accent-bg: #f3e7d5;
-		--light-diff-bg: #dad5cb;
-		--light-diff-line: #7a7466;
-		--light-ok: #2f6b45;
-		--light-ok-bg: #e6efe1;
-		--light-warn: #8a6510;
-		--light-warn-bg: #f7eed8;
-		--light-danger: #a03a22;
-		--light-danger-bg: #f8e7e0;
+		--light-paper: #fffdf8;
+		--light-frame: #f5eddf;
+		--light-frame-2: #e9dcc6;
+		--light-panel: #fffdf8;
+		--light-panel-2: #fbf5ea;
+		--light-selected: #f3e6cd;
+		--light-selected-strong: #d9bd93;
+		--light-ink: #2a1f16;
+		--light-ink-2: #54463a;
+		--light-muted: #6f5f50;
+		--light-line: #e8dcc9;
+		--light-line-2: #b09a7c;
+		--light-lore: #8a5200;
+		--light-lore-strong: #663c00;
+		--light-lore-bg: #fdeabf;
+		--light-lore-line: #d2952e;
+		--light-on-lore: #ffffff;
+		--light-primary: #2a1f16;
+		--light-primary-hover: #4a392b;
+		--light-primary-foreground: #fffdf8;
+		--light-focus: #2f5a73;
+		--light-ok: #2d6636;
+		--light-ok-bg: #e4f0dc;
+		--light-warn: #963c05;
+		--light-warn-bg: #fde2cc;
+		--light-danger: #a5261d;
+		--light-danger-bg: #fbe2dc;
+		--light-info: #2f5a73;
+		--light-info-bg: #e3edf0;
 
-		--dark-paper: #17140f;
-		--dark-panel: #1e1a14;
-		--dark-panel-2: #191510;
-		/* #726: the form-field well, dark. Its own value rather than --dark-panel-2, which
-		 * sits 1.05 off --dark-panel and would leave a field indistinct inside one of the
-		 * 52 files that already spell bg-panel-2. This clears --dark-muted at 5.23, sits
-		 * 1.11 off --dark-panel and 1.06 off --dark-panel-2, and raises --dark-line-2's
-		 * contrast against the fill it borders from 1.50 to 1.60. */
-		--dark-field: #110e08;
-		--dark-ink: #f1e9db;
-		--dark-ink-2: #cabfae;
-		/* #469: authored independently of light's move above, and already clears AA on
-		 * every dark surface without one - 4.99:1 against --dark-paper, 4.70:1 against
-		 * --dark-panel, 4.93:1 against --dark-panel-2, all >= 4.5:1. */
-		--dark-muted: #8e8474;
-		--dark-line: #2d271e;
-		--dark-line-2: #3d3529;
-		--dark-accent: #d9a94a;
-		--dark-accent-ink: #ebc884;
-		--dark-accent-bg: #33270f;
-		/* Dark paper's own hue and chroma, three lightness steps up. */
-		--dark-diff-bg: #34312b;
-		--dark-diff-line: #81796d;
-		--dark-ok: #7cc78f;
-		--dark-ok-bg: #16301f;
-		--dark-warn: #dcb45f;
-		--dark-warn-bg: #312512;
-		--dark-danger: #e88f70;
-		--dark-danger-bg: #331a13;
+		--dark-paper: #1d1712;
+		--dark-frame: #15100c;
+		--dark-frame-2: #33281f;
+		--dark-panel: #251d17;
+		--dark-panel-2: #18120e;
+		--dark-selected: #4a3520;
+		--dark-selected-strong: #855c2c;
+		--dark-ink: #f6ecdc;
+		--dark-ink-2: #d3c3ae;
+		--dark-muted: #b8a68f;
+		--dark-line: #382c22;
+		--dark-line-2: #6f5b47;
+		--dark-lore: #ffc85c;
+		--dark-lore-strong: #ffdc97;
+		--dark-lore-bg: #3f2d0b;
+		--dark-lore-line: #a87a2a;
+		--dark-on-lore: #2a1f16;
+		--dark-primary: #f6ecdc;
+		--dark-primary-hover: #ffffff;
+		--dark-primary-foreground: #2a1f16;
+		--dark-focus: #9cc8de;
+		--dark-ok: #9bd08f;
+		--dark-ok-bg: #22351c;
+		--dark-warn: #ffab7c;
+		--dark-warn-bg: #46230e;
+		--dark-danger: #ff9d8f;
+		--dark-danger-bg: #461914;
+		--dark-info: #9cc8de;
+		--dark-info-bg: #1d3440;
 	}
 
 	[data-theme='dark'] {
 		--color-paper: var(--dark-paper);
+		--color-frame: var(--dark-frame);
+		--color-frame-2: var(--dark-frame-2);
 		--color-panel: var(--dark-panel);
 		--color-panel-2: var(--dark-panel-2);
-		--color-field: var(--dark-field);
+		--color-field: var(--color-panel);
+		--color-selected: var(--dark-selected);
+		--color-selected-strong: var(--dark-selected-strong);
 		--color-ink: var(--dark-ink);
 		--color-ink-2: var(--dark-ink-2);
 		--color-muted: var(--dark-muted);
 		--color-line: var(--dark-line);
 		--color-line-2: var(--dark-line-2);
-		--color-accent: var(--dark-accent);
-		--color-accent-ink: var(--dark-accent-ink);
-		--color-accent-bg: var(--dark-accent-bg);
-		--color-diff-bg: var(--dark-diff-bg);
-		--color-diff-line: var(--dark-diff-line);
+		--color-lore: var(--dark-lore);
+		--color-lore-strong: var(--dark-lore-strong);
+		--color-lore-bg: var(--dark-lore-bg);
+		--color-lore-line: var(--dark-lore-line);
+		--color-on-lore: var(--dark-on-lore);
+		--color-primary: var(--dark-primary);
+		--color-primary-hover: var(--dark-primary-hover);
+		--color-primary-foreground: var(--dark-primary-foreground);
+		--color-focus: var(--dark-focus);
 		--color-ok: var(--dark-ok);
 		--color-ok-bg: var(--dark-ok-bg);
 		--color-warn: var(--dark-warn);
 		--color-warn-bg: var(--dark-warn-bg);
 		--color-danger: var(--dark-danger);
 		--color-danger-bg: var(--dark-danger-bg);
-		/* V3 (#495): its own literal value, not color-mix(var(--color-ink)) - see
-		 * @theme's --shadow-elevated comment for why. */
-		--shadow-elevated: 0 12px 28px -8px color-mix(in oklab, var(--dark-paper) 70%, transparent);
+		--color-info: var(--dark-info);
+		--color-info-bg: var(--dark-info-bg);
 
-		/* shadcn's aliases, repeated verbatim from @theme above - see that block's own
-		 * doc comment for why a custom property alias has to be redeclared per scope
-		 * rather than just once. */
+		/* shadcn's aliases, repeated verbatim, see @theme's own comment. */
 		--color-background: var(--color-paper);
 		--color-foreground: var(--color-ink);
 		--color-card: var(--color-panel);
 		--color-card-foreground: var(--color-ink);
 		--color-popover: var(--color-panel);
 		--color-popover-foreground: var(--color-ink);
-		--color-primary: var(--color-accent);
-		--color-primary-foreground: var(--color-panel);
 		--color-secondary: var(--color-panel-2);
 		--color-secondary-foreground: var(--color-ink);
 		--color-muted-foreground: var(--color-muted);
-		--color-accent-foreground: var(--color-accent-ink);
 		--color-destructive: var(--color-danger);
 		--color-destructive-foreground: var(--color-panel);
 		--color-border: var(--color-line);
 		--color-input: var(--color-line-2);
-		--color-ring: var(--color-accent);
+		--color-ring: var(--color-focus);
 	}
 
 	/* #728: the light palette needs a scope of its own, and until this it had none.
@@ -540,48 +490,51 @@
 	 * there: two scopes now read the same values and neither restates a hex. */
 	[data-theme='light'] {
 		--color-paper: var(--light-paper);
+		--color-frame: var(--light-frame);
+		--color-frame-2: var(--light-frame-2);
 		--color-panel: var(--light-panel);
 		--color-panel-2: var(--light-panel-2);
-		--color-field: var(--color-panel-2);
+		--color-field: var(--color-panel);
+		--color-selected: var(--light-selected);
+		--color-selected-strong: var(--light-selected-strong);
 		--color-ink: var(--light-ink);
 		--color-ink-2: var(--light-ink-2);
 		--color-muted: var(--light-muted);
 		--color-line: var(--light-line);
 		--color-line-2: var(--light-line-2);
-		--color-accent: var(--light-accent);
-		--color-accent-ink: var(--light-accent-ink);
-		--color-accent-bg: var(--light-accent-bg);
-		--color-diff-bg: var(--light-diff-bg);
-		--color-diff-line: var(--light-diff-line);
+		--color-lore: var(--light-lore);
+		--color-lore-strong: var(--light-lore-strong);
+		--color-lore-bg: var(--light-lore-bg);
+		--color-lore-line: var(--light-lore-line);
+		--color-on-lore: var(--light-on-lore);
+		--color-primary: var(--light-primary);
+		--color-primary-hover: var(--light-primary-hover);
+		--color-primary-foreground: var(--light-primary-foreground);
+		--color-focus: var(--light-focus);
 		--color-ok: var(--light-ok);
 		--color-ok-bg: var(--light-ok-bg);
 		--color-warn: var(--light-warn);
 		--color-warn-bg: var(--light-warn-bg);
 		--color-danger: var(--light-danger);
 		--color-danger-bg: var(--light-danger-bg);
-		/* Light's own elevation, the same value @theme declares. */
-		--shadow-elevated: 0 12px 28px -8px color-mix(in oklab, var(--color-ink) 32%, transparent);
+		--color-info: var(--light-info);
+		--color-info-bg: var(--light-info-bg);
 
-		/* shadcn's aliases, repeated verbatim from @theme above - see that block's own
-		 * doc comment for why a custom property alias has to be redeclared per scope
-		 * rather than just once. */
+		/* shadcn's aliases, repeated verbatim, see @theme's own comment. */
 		--color-background: var(--color-paper);
 		--color-foreground: var(--color-ink);
 		--color-card: var(--color-panel);
 		--color-card-foreground: var(--color-ink);
 		--color-popover: var(--color-panel);
 		--color-popover-foreground: var(--color-ink);
-		--color-primary: var(--color-accent);
-		--color-primary-foreground: var(--color-panel);
 		--color-secondary: var(--color-panel-2);
 		--color-secondary-foreground: var(--color-ink);
 		--color-muted-foreground: var(--color-muted);
-		--color-accent-foreground: var(--color-accent-ink);
 		--color-destructive: var(--color-danger);
 		--color-destructive-foreground: var(--color-panel);
 		--color-border: var(--color-line);
 		--color-input: var(--color-line-2);
-		--color-ring: var(--color-accent);
+		--color-ring: var(--color-focus);
 	}
 
 	/* #137: "Match system" (apps/web's lib/theme.ts) resolves to no data-theme attribute at all, on
@@ -597,84 +550,95 @@
 	@media (prefers-color-scheme: dark) {
 		html:not([data-theme]) {
 			--color-paper: var(--dark-paper);
+			--color-frame: var(--dark-frame);
+			--color-frame-2: var(--dark-frame-2);
 			--color-panel: var(--dark-panel);
 			--color-panel-2: var(--dark-panel-2);
-			--color-field: var(--dark-field);
+			--color-field: var(--color-panel);
+			--color-selected: var(--dark-selected);
+			--color-selected-strong: var(--dark-selected-strong);
 			--color-ink: var(--dark-ink);
 			--color-ink-2: var(--dark-ink-2);
 			--color-muted: var(--dark-muted);
 			--color-line: var(--dark-line);
 			--color-line-2: var(--dark-line-2);
-			--color-accent: var(--dark-accent);
-			--color-accent-ink: var(--dark-accent-ink);
-			--color-accent-bg: var(--dark-accent-bg);
-			--color-diff-bg: var(--dark-diff-bg);
-			--color-diff-line: var(--dark-diff-line);
+			--color-lore: var(--dark-lore);
+			--color-lore-strong: var(--dark-lore-strong);
+			--color-lore-bg: var(--dark-lore-bg);
+			--color-lore-line: var(--dark-lore-line);
+			--color-on-lore: var(--dark-on-lore);
+			--color-primary: var(--dark-primary);
+			--color-primary-hover: var(--dark-primary-hover);
+			--color-primary-foreground: var(--dark-primary-foreground);
+			--color-focus: var(--dark-focus);
 			--color-ok: var(--dark-ok);
 			--color-ok-bg: var(--dark-ok-bg);
 			--color-warn: var(--dark-warn);
 			--color-warn-bg: var(--dark-warn-bg);
 			--color-danger: var(--dark-danger);
 			--color-danger-bg: var(--dark-danger-bg);
-			--shadow-elevated: 0 12px 28px -8px color-mix(in oklab, var(--dark-paper) 70%, transparent);
+			--color-info: var(--dark-info);
+			--color-info-bg: var(--dark-info-bg);
 
-			/* shadcn's aliases, repeated verbatim - see @theme's own doc comment. */
+			/* shadcn's aliases, repeated verbatim, see @theme's own comment. */
 			--color-background: var(--color-paper);
 			--color-foreground: var(--color-ink);
 			--color-card: var(--color-panel);
 			--color-card-foreground: var(--color-ink);
 			--color-popover: var(--color-panel);
 			--color-popover-foreground: var(--color-ink);
-			--color-primary: var(--color-accent);
-			--color-primary-foreground: var(--color-panel);
 			--color-secondary: var(--color-panel-2);
 			--color-secondary-foreground: var(--color-ink);
 			--color-muted-foreground: var(--color-muted);
-			--color-accent-foreground: var(--color-accent-ink);
 			--color-destructive: var(--color-danger);
 			--color-destructive-foreground: var(--color-panel);
 			--color-border: var(--color-line);
 			--color-input: var(--color-line-2);
-			--color-ring: var(--color-accent);
+			--color-ring: var(--color-focus);
 		}
 	}
 
-	/* Reduced motion, and what it means here (Q6, #367).
+	/* A phone has no room for the desktop's display sizes: the same roles, smaller, once. */
+	@media (max-width: 45rem) {
+		:root {
+			--text-hero: 2.375rem;
+			--text-hero--line-height: 2.5625rem;
+			--text-page-title: 1.75rem;
+			--text-page-title--line-height: 2.0625rem;
+			--text-prose: 1rem;
+			--text-prose--line-height: 1.6875rem;
+		}
+	}
+
+	/* Reduced motion (Q6, RD6): every state change still happens and still shows, and
+	 * **nothing travels**. Opacity and colour keep their transition, because a
+	 * cross-fade is a value changing in place. Here, and nothing per component:
 	 *
-	 * It does not mean nothing happens. It means **nothing travels**: every state change
-	 * still happens and still shows, and the ones that would have moved across the
-	 * screen arrive at once instead. Opacity and colour keep their transition, because
-	 * a cross-fade is a value changing in place and is the cheapest honest way to say
-	 * "this is different now" to somebody who asked the system for less movement.
-	 *
-	 * Three things do that, and this is the whole of it. Nothing per component.
-	 *
-	 * 1. The move token collapses. Anything on `duration-move` becomes instant, and
-	 *    1ms rather than 0 on purpose: bits-ui unmounts a popover, dialog or sheet when
-	 *    its exit animation ends, and a zero-length animation is a category some
-	 *    engines and libraries treat as "no animation at all", which is how an overlay
-	 *    gets stranded on screen. 1ms fires the event and is imperceptible.
-	 * 2. tw-animate-css's own offsets go to their no-op values. Its `enter`/`exit`
-	 *    keyframes read one variable per axis (see dist/tw-animate.css), so zeroing the
-	 *    translate, scale, rotate and blur ones leaves the opacity half of the exact
-	 *    same keyframe intact: `animate-in fade-in-0 slide-in-from-bottom-2` becomes a
-	 *    fade with no slide, rather than being switched off. They are declared
-	 *    `inherits: false`, so this has to land on every element and not only on the
-	 *    root, and `!important` is what outranks the utility class that set them.
+	 * 1. The durations that only ever move something (panel, trace, spring) collapse to
+	 *    1ms. 1ms rather than 0: bits-ui unmounts an overlay when its exit animation
+	 *    ends, and a zero-length animation is treated by some engines as none at all,
+	 *    which strands it on screen. press and change also carry colour, so they keep
+	 *    their length and the two rules below take their travel away.
+	 * 2. tw-animate-css's offsets go to their no-op values. Its `enter`/`exit`
+	 *    keyframes read one variable per axis, so zeroing the translate, scale, rotate
+	 *    and blur ones leaves the opacity half of the same keyframe. They are declared
+	 *    `inherits: false`, so this lands on every element, and `!important` outranks the
+	 *    utility that set them.
 	 * 3. Nothing waits. A delay is time during which a reader sees the old state.
+	 * 4. A transition that can move something (`transition`, `transition-all`,
+	 *    `transition-transform`) collapses whole, so a button's colour goes instant here
+	 *    as well. `transition-colors` and `transition-[color,box-shadow]` are untouched.
 	 *
-	 * A loop is the one case with no end state to make instant, so it stops outright.
-	 * `animate-pulse` is deliberately not in that list: it runs on opacity alone.
-	 * apps/web's ModelRunning.svelte spinner keeps its own rule because it also has to put its
-	 * accent-coloured arc back to a plain ring once it stops turning.
-	 *
-	 * There is no in-product setting for this, and that is a decision rather than an
-	 * omission. G1 gave dark one because a reader's room is a fact the OS cannot know;
-	 * a vestibular preference is not, it is set once per machine and meant for every
-	 * app on it. */
+	 * A loop has no end state to make instant, so it stops outright; `animate-pulse` is
+	 * not in that list because it runs on opacity alone. apps/web's ModelRunning.svelte
+	 * spinner keeps its own rule because it also has to put its arc back to a plain
+	 * ring. There is no in-product setting: a vestibular preference is set once per
+	 * machine. */
 	@media (prefers-reduced-motion: reduce) {
 		:root {
-			--transition-duration-move: 1ms;
+			--transition-duration-panel: 1ms;
+			--transition-duration-trace: 1ms;
+			--transition-duration-spring: 1ms;
 		}
 
 		*,
@@ -694,23 +658,10 @@
 			transition-delay: 0ms !important;
 		}
 
-		/* A transition can move something too, and CSS has no selector for "transitions
-		 * transform". The utility that declared it is the handle: `transition`,
-		 * `transition-all` and `transition-transform` are the three in Tailwind's
-		 * vocabulary whose property list carries transform, translate, scale and rotate.
-		 * They collapse whole rather than per property, so a button's colour goes instant
-		 * here as well, which is the permitted half of this rule rather than a compromise.
-		 * `transition-colors` and `transition-[color,box-shadow]`, which is what every
-		 * hover in this app actually uses, are untouched and keep their 140ms.
-		 *
-		 * This is the reason the rule lives here rather than in each component: a
-		 * `transition-transform` chevron in apps/web's EntrySections.svelte and a `transition-all`
-		 * on every button both stop travelling without either file knowing this exists,
-		 * and so does the next one somebody writes. */
 		.transition,
 		.transition-all,
 		.transition-transform {
-			transition-duration: var(--transition-duration-move) !important;
+			transition-duration: 1ms !important;
 		}
 
 		.animate-spin,
@@ -725,9 +676,7 @@
 	html {
 		background-color: var(--color-paper);
 		color: var(--color-ink);
-		/* G2's one obligation: serif figures are proportional by default, so any
-		 * column of numbers would fail to align. Tabular figures everywhere is
-		 * cheaper and more consistent than remembering to ask for them per table. */
+		/* Figures line up in any column of numbers without being asked for per table. */
 		font-variant-numeric: tabular-nums;
 		-webkit-text-size-adjust: 100%;
 	}
@@ -735,6 +684,9 @@
 	body {
 		background-color: var(--color-paper);
 		color: var(--color-ink);
+		/* RD2: running text of the interface is the body role; rem stays 16px. */
+		font-size: var(--text-body);
+		line-height: var(--text-body--line-height);
 	}
 
 	/* Identifiers, hashes, spans and code are compared character by character, which
@@ -747,18 +699,81 @@
 		font-size: 0.9em;
 	}
 
-	/* Native controls draw themselves in the browser's own blue unless told otherwise,
-	 * which reads as a foreign element in a warm palette and, worse, looks identical in
-	 * both themes. One property puts sliders, checkboxes and radios on the palette. */
+	/* Native controls draw themselves in the browser's own blue unless told otherwise. */
 	input[type='range'],
 	input[type='checkbox'],
 	input[type='radio'],
 	progress {
-		accent-color: var(--color-accent);
+		accent-color: var(--color-primary);
 	}
 
 	:focus-visible {
-		outline: 2px solid var(--color-accent);
+		outline: 2px solid var(--color-focus);
 		outline-offset: 2px;
 	}
+}
+
+/* The line grammar (RD3), one legend in text and between entries: a solid line under a
+ * name is canon, dashed is proposed, dotted is derived by a rule. A proposed line is
+ * the Loremaster's amber, so the pair of colour and line is never split. The dashed and
+ * dotted ones are drawn as backgrounds for a dash length a text decoration cannot set,
+ * repeated on every line a phrase wraps onto, and fall back to a decoration in forced
+ * colours, where backgrounds are dropped. */
+@utility line-name {
+	text-decoration-line: underline;
+	text-decoration-style: solid;
+	text-decoration-thickness: 1px;
+	text-decoration-color: var(--color-line-2);
+	text-underline-offset: 4px;
+
+	&:hover {
+		text-decoration-color: currentColor;
+		text-decoration-thickness: 2px;
+	}
+}
+
+@utility line-proposed {
+	background-image: linear-gradient(to right, var(--color-lore) 60%, transparent 0);
+	background-position: 0 100%;
+	background-size: 9px 2px;
+	background-repeat: repeat-x;
+	padding-bottom: 3px;
+	-webkit-box-decoration-break: clone;
+	box-decoration-break: clone;
+
+	@media (forced-colors: active) {
+		text-decoration: underline dashed;
+	}
+}
+
+@utility line-derived {
+	background-image: radial-gradient(circle, var(--color-ink-2) 1px, transparent 1.4px);
+	background-position: 0 100%;
+	background-size: 6px 3px;
+	background-repeat: repeat-x;
+	padding-bottom: 4px;
+	-webkit-box-decoration-break: clone;
+	box-decoration-break: clone;
+
+	@media (forced-colors: active) {
+		text-decoration: underline dotted;
+	}
+}
+
+/* The selection highlight on a run of text: leather, with room either side that does not
+ * move the words. */
+@utility highlight-selected {
+	background-color: var(--color-selected);
+	border-radius: 2px;
+	padding-inline: 3px;
+	margin-inline: -3px;
+	-webkit-box-decoration-break: clone;
+	box-decoration-break: clone;
+}
+
+/* A surface that floats over the page (popover, dialog, sheet, menu, dock): an ink
+ * border and no shadow. */
+@utility float-edge {
+	border: 1.5px solid var(--color-ink);
+	box-shadow: none;
 }

@@ -19,37 +19,10 @@
  * listed one that has since been migrated fails too, which is what keeps the list from
  * rotting into a set of stale excuses.
  *
- * Why the default `--text-*` namespace is not simply cleared in `@theme`, which #621
- * asked about and is the only version of this that needs no test: it cannot be, while
- * `ALLOWED` is non-empty. Every entry below is a site that still needs its default
- * utility to resolve, and the three groups they fall into are all the same finding,
- * that the scale has five roles and these sites want a sixth:
- *
- * - **A second heading level in markdown prose.** `EntryProse`, `EntryProseWithSecrets`
- *   and `DocPage` all draw `[&_h2]:text-xl [&_h3]:text-lg`, 20px over 18px over a 16px
- *   body, and `--text-title` is 18px. Putting both on it collapses two levels into one,
- *   on A1's reading surface, so the reading room keeps the ladder it has.
- * - **A display figure.** An accept rate, a credit balance, a price. It is not a
- *   label, a meta line, a body, a card title or a page title.
- * - **A wordmark.** A lockup is drawn to itself, not to a text role.
- *
- * All three are design questions in V3's own terms, "a size outside the five role
- * tokens is a design question, not a CSS one", so they belong in a decision row rather
- * than in a codemod. #649 carries them.
- *
- * One group that looked like a fourth and was not, because looking is what settled it.
- * `/w/[universe]/settings`, `/admin/metrics` and `/settings/billing` each draw a section
- * heading with card headings inside it, so when the section heading took `--text-title`
- * the card heading under it had nowhere to go, which is the collapse #509 predicted in
- * its own words: "the settings page's h2/h3 hierarchy would collapse if both landed on
- * --text-title". Leaving those nine on `text-sm`/`text-base` was the first answer and it
- * was wrong, and only a screenshot said so: once the body around them became 16px, a
- * 14px card heading was visibly SMALLER than the paragraph it headed, where on main the
- * two had been the same 14px and told apart by weight. So they take `--text-body` with
- * their `font-semibold` intact, a run-in heading at body size under an 18px section
- * heading, which is the shape `AskAnswerRow.svelte` already ships (`text-body
- * font-medium` on an `h2`). Three tokens, no sixth, and the ladder reads 18 / 16-bold /
- * 16 instead of 18 / 14-bold / 16.
+ * RD2 (LOR-1589) set the sizes and added the roles the older list had no name for: a
+ * second prose heading level (`head` over `title`), a display figure (`head`, in the
+ * sans) and the landing's hero. What is left below is prose that names a default
+ * utility without drawing it.
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -90,88 +63,6 @@ const DEFAULT_SIZE = new RegExp(
  * lines and a count is the cheapest way to say "these three and no fourth".
  */
 const ALLOWED: { file: string; util: string; count: number; reason: string }[] = [
-	// A heading level below --text-title: markdown prose, in the reading room and in the
-	// docs. h2/h3 are 20px/18px and --text-title is 18px, so migrating both flattens the
-	// entry's own reading hierarchy to one level. A1 is the surface this product exists
-	// for, so it keeps its ladder until a decision row says otherwise.
-	{
-		file: 'lib/components/entry/EntryProse.svelte',
-		util: 'text-xl',
-		count: 1,
-		reason: 'markdown [&_h2] in the reading room, 20px above the 18px [&_h3] below it'
-	},
-	{
-		file: 'lib/components/entry/EntryProse.svelte',
-		util: 'text-lg',
-		count: 1,
-		reason: 'markdown [&_h3], the second prose heading level --text-title cannot also be'
-	},
-	{
-		file: 'lib/components/players/EntryProseWithSecrets.svelte',
-		util: 'text-xl',
-		count: 1,
-		reason: "the GM's own entry view draws the same prose ladder as EntryProse"
-	},
-	{
-		file: 'lib/components/players/EntryProseWithSecrets.svelte',
-		util: 'text-lg',
-		count: 1,
-		reason: "the GM's own entry view draws the same prose ladder as EntryProse"
-	},
-	{
-		file: 'lib/components/docs/DocPage.svelte',
-		util: 'text-xl',
-		count: 1,
-		reason: 'the docs draw the same prose ladder as EntryProse'
-	},
-	{
-		file: 'lib/components/docs/DocPage.svelte',
-		util: 'text-lg',
-		count: 1,
-		reason: 'the same ladder again, on a level no docs page ships an h3 for yet (#649)'
-	},
-
-	// A display figure. Not one of the five roles, and reading it as --text-title would
-	// make the name lie about what the element is.
-	{
-		file: 'routes/admin/metrics/+page.svelte',
-		util: 'text-2xl',
-		count: 4,
-		reason: 'the accept rate and its three counts, display numbers rather than titles'
-	},
-	{
-		file: 'routes/admin/indexing/+page.svelte',
-		util: 'text-2xl',
-		count: 4,
-		reason: "#768's four figures, the same display numbers the metrics band draws"
-	},
-	{
-		file: 'routes/settings/billing/+page.svelte',
-		util: 'text-lg',
-		count: 3,
-		reason: 'credit balances, tabular figures rather than titles'
-	},
-	{
-		file: 'routes/settings/billing/+page.svelte',
-		util: 'text-2xl',
-		count: 1,
-		reason: 'a plan price, a display figure rather than a page title'
-	},
-
-	// A wordmark.
-	{
-		file: 'lib/components/auth/AuthShell.svelte',
-		util: 'text-2xl',
-		count: 1,
-		reason: 'the Canonry wordmark on the signed-out door, a lockup rather than a text role'
-	},
-	{
-		file: 'lib/components/shell/Sidebar.svelte',
-		util: 'text-xs',
-		count: 1,
-		reason: 'the Canonry wordmark in the rail, a lockup rather than a label'
-	},
-
 	// Named in prose, never drawn. `found()` reads raw source rather than stripping
 	// comments, for the reason its own doc comment gives, so a doc comment that names a
 	// default utility lands here. Each of these three is a record of a measurement, and
@@ -181,7 +72,7 @@ const ALLOWED: { file: string; util: string; count: number; reason: string }[] =
 		file: 'lib/utils/cn.ts',
 		util: 'text-xs',
 		count: 1,
-		reason: 'prose: why tailwind-merge kept text-xs but silently dropped text-label'
+		reason: 'prose: why tailwind-merge kept text-xs but silently dropped text-meta'
 	},
 	{
 		file: 'lib/utils/cn.ts',
@@ -264,7 +155,7 @@ describe('the type scale is spelled in role tokens, or listed with a reason (V3 
 			'file:text-base',
 			'[&_h2]:text-xl'
 		]);
-		expect(hit('class="max-w-xs max-w-sm max-w-2xl text-label"')).toEqual([]);
+		expect(hit('class="max-w-xs max-w-sm max-w-2xl text-meta"')).toEqual([]);
 	});
 
 	it('uses no default Tailwind text size outside the allowlist', () => {
@@ -295,7 +186,7 @@ describe('the type scale is spelled in role tokens, or listed with a reason (V3 
 		// `dev/ui` renders the band inside itself and needed a deeper level (page-band.svelte
 		// says why). What #621 is about is unchanged: the token has to sit on whatever
 		// heading the band resolves to, so this matches the element rather than the tag.
-		expect(src).toMatch(/this=\{`h\$\{headingLevel\}`\}[^>]*class="text-page-title/);
+		expect(src).toMatch(/this=\{`h\$\{headingLevel\}`\}[^>]*class="font-display text-page-title/);
 		// And the default has to stay 1, or every real route silently loses its `<h1>`.
 		expect(src).toMatch(/headingLevel = 1\b/);
 		const consumers = ALL.filter((f) =>
@@ -307,7 +198,7 @@ describe('the type scale is spelled in role tokens, or listed with a reason (V3 
 
 /**
  * The other half of "the scale is applied", and the half that had been quietly false
- * since #509. Spelling `text-label` on an element is not enough: `cn` and
+ * since #509. Spelling `text-meta` on an element is not enough: `cn` and
  * `tailwind-variants` both run the class list through tailwind-merge, whose `text-*`
  * heuristic reads an unrecognised suffix as a COLOUR, so a role token and a colour on
  * one element are treated as one conflict and the token is deleted. `EntryTable`'s
@@ -323,13 +214,13 @@ describe('the scale survives tailwind-merge (#621)', () => {
 		const theme = readFileSync(TOKENS_CSS, 'utf-8');
 		const declared = [...theme.matchAll(/^\s*--text-([\w-]+):/gm)]
 			.map((m) => m[1])
-			.filter((name) => !name.endsWith('--line-height'));
+			.filter((name) => !/--(line-height|letter-spacing|font-weight)$/.test(name));
 		expect([...TYPE_SCALE].sort()).toEqual([...new Set(declared)].sort());
 	});
 
 	it('keeps a role token next to a text colour, and lets two tokens conflict', () => {
-		expect(cn('text-label font-semibold text-muted uppercase').split(' ')).toContain('text-label');
-		expect(cn('text-meta', 'text-accent-ink').split(' ')).toContain('text-meta');
+		expect(cn('text-meta font-semibold text-muted uppercase').split(' ')).toContain('text-meta');
+		expect(cn('text-meta', 'text-ink').split(' ')).toContain('text-meta');
 		// Two sizes on one element is a real conflict, and the later one has to win
 		// rather than both surviving for CSS order to decide.
 		expect(cn('text-sm', 'text-body')).toBe('text-body');
@@ -338,10 +229,10 @@ describe('the scale survives tailwind-merge (#621)', () => {
 		expect(cn('text-ink', 'text-muted')).toBe('text-muted');
 	});
 
-	it('Badge keeps its --text-label through tailwind-variants', () => {
+	it('Badge keeps its --text-meta through tailwind-variants', () => {
 		// tailwind-variants holds its own tailwind-merge instance, so this is a separate
 		// wiring from `cn` and was separately broken.
-		expect(badgeVariants({ variant: 'secondary' }).split(' ')).toContain('text-label');
-		expect(badgeVariants({ variant: 'default' }).split(' ')).toContain('text-label');
+		expect(badgeVariants({ variant: 'secondary' }).split(' ')).toContain('text-meta');
+		expect(badgeVariants({ variant: 'default' }).split(' ')).toContain('text-meta');
 	});
 });

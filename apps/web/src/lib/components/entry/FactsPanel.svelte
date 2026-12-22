@@ -74,11 +74,11 @@
 					aria-expanded={activeFactId === fact.id}
 					onclick={() => onToggle(fact)}
 				>
-					<span class="w-4 flex-none font-mono text-label text-muted">{i + 1}</span>
+					<span class="w-4 flex-none font-mono text-meta text-muted">{i + 1}</span>
 					<span class="min-w-0 break-words text-ink-2">{stripMentionSyntax(fact.statement)}</span>
 					{#if fact.read}
 						<span
-							class="inline-flex h-5 shrink-0 items-center rounded-full border border-dashed border-line-2 px-2 text-label text-ink-2"
+							class="inline-flex h-5 shrink-0 items-center rounded-full border border-line-2 px-2 text-meta text-ink-2"
 							data-read-marker
 							title={t.entry.facts.readNote}
 						>
@@ -88,13 +88,13 @@
 				</button>
 				{#if activeFactId === fact.id}
 					{#if fact.sourceEntry}
-						<p class="mt-2 pl-6 text-label text-muted">
+						<p class="mt-2 pl-6 text-meta text-muted">
 							<InlineLink href={resolve(`w/${universeSlug}/e/${fact.sourceEntry.slug}`)}>
 								{fact.sourceEntry.name}
 							</InlineLink>
 						</p>
 					{/if}
-					<p class="mt-2 pl-6 text-label text-muted italic">
+					<p class="mt-2 pl-6 font-serif text-body text-muted italic">
 						&ldquo;{stripMentionSyntax(fact.sourceExcerpt)}&rdquo;
 					</p>
 				{/if}

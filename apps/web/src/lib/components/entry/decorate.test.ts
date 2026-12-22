@@ -21,7 +21,7 @@ describe('decorateMarkdown', () => {
 	it('decorates a resolved mention distinctly from an unresolved one', () => {
 		const resolved = decorateMarkdown('[[The Ashen Ledger]]', TARGETS);
 		const unresolved = decorateMarkdown('[[Nobody Here]]', TARGETS);
-		expect(resolved).toContain('text-accent-ink');
+		expect(resolved).toContain('line-name');
 		expect(unresolved).toContain('text-danger');
 		expect(unresolved).toContain('border-dashed');
 	});
@@ -35,7 +35,7 @@ describe('decorateMarkdown', () => {
 	it('decorates image markdown like a link, leading ! included', () => {
 		const html = decorateMarkdown('See ![the Rat](/w/w1/e/rat/media/a1) below.', []);
 		expect(html).toContain(
-			'<span class="text-accent-ink underline decoration-line-2">![the Rat](/w/w1/e/rat/media/a1)</span>'
+			'<span class="text-ink line-name">![the Rat](/w/w1/e/rat/media/a1)</span>'
 		);
 	});
 });

@@ -20,11 +20,9 @@
  * because "he was dismissed from the watch" against "he is captain of the watch again"
  * reads as one sentence with two edits and not as two sentences.
  *
- * Colour is P3's, and P3 is why there is no red and green here: the diff moves in
- * lightness (`--color-diff-bg`, `--color-diff-line`) and C1's marking moves in hue, so a
- * sentence can be both changed and unaccepted and read as both. Removal against addition
- * is carried by shape - a strikethrough, and the marking on arriving text - plus a
- * screen-reader label in the card, never by hue.
+ * There is no red and green here: what is proposed is dashed amber (RD3), and removal
+ * against addition is carried by shape - a strikethrough, and the dashed line under
+ * arriving text - plus a screen-reader label in the card, never by hue.
  */
 import { jaccard, splitIntoSentences, tokenize } from '@canonry/lang';
 

@@ -248,7 +248,7 @@
 		<p class="mt-2 text-body text-muted">{t.noPackYet}</p>
 	{:else if !started}
 		<p class="mt-2 text-body text-ink-2">{pack?.description}</p>
-		<p class="text-label text-muted">
+		<p class="text-meta text-muted">
 			{t.layerSummary(pack?.layerCount ?? 0, pack?.stale ?? false)}
 		</p>
 		<Button type="button" class="mt-2" onclick={start} disabled={loading}>
@@ -273,7 +273,7 @@
 		<p class="mt-2 text-body text-ink-2">{currentDescription}</p>
 
 		{#if loadErrors.length > 0}
-			<p class="mt-1 text-label text-danger">
+			<p class="mt-1 text-meta text-danger">
 				{t.layersFailedToLoad(loadErrors.length)}
 			</p>
 		{/if}
@@ -284,7 +284,7 @@
 			chrome would replace, and the mute glyph is a two-state icon, not a label a
 			Button variant expresses. -->
 		<div class="mt-3 flex items-center gap-2">
-			<label class="flex items-center gap-2 text-label text-ink-2" for="ambient-master-volume">
+			<label class="flex items-center gap-2 text-meta text-ink-2" for="ambient-master-volume">
 				{t.master}
 				<input
 					id="ambient-master-volume"
@@ -296,7 +296,7 @@
 					oninput={(e) => setMaster(Number(e.currentTarget.value))}
 				/>
 			</label>
-			<label class="flex items-center gap-1 text-label text-muted" for="ambient-crossfade-seconds">
+			<label class="flex items-center gap-1 text-meta text-muted" for="ambient-crossfade-seconds">
 				{t.crossfade}
 				<input
 					id="ambient-crossfade-seconds"
@@ -315,7 +315,7 @@
 		<ul class="mt-3 flex flex-col gap-1.5" aria-label={t.layersAriaLabel}>
 			{#each activeLayers as layer (layer.id)}
 				{@const layerState = layerVolumes[layer.id] ?? { muted: false, volume: layer.volume }}
-				<li class="flex items-center gap-2 text-label">
+				<li class="flex items-center gap-2 text-meta">
 					<button
 						type="button"
 						class="w-4 flex-none text-center"
@@ -326,7 +326,7 @@
 						{layerState.muted ? '🔇' : '🔊'}
 					</button>
 					<span
-						class="w-16 flex-none rounded-full bg-panel-2 px-2 py-0.5 text-center text-label text-ink-2"
+						class="w-16 flex-none rounded-full bg-panel-2 px-2 py-0.5 text-center text-meta text-ink-2"
 					>
 						{layer.loopType}
 					</span>
@@ -346,7 +346,7 @@
 		{#if showDiagnostics && diagnostics}
 			<pre
 				use:keyboardScrollable={t.audioGraphAriaLabel}
-				class="relative mt-3 overflow-x-auto rounded-md border border-line bg-panel-2 p-2 text-label text-ink-2">{JSON.stringify(
+				class="relative mt-3 overflow-x-auto rounded-md border border-line bg-panel-2 p-2 text-meta text-ink-2">{JSON.stringify(
 					diagnostics,
 					null,
 					2

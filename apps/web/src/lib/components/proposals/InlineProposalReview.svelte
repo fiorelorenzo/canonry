@@ -183,9 +183,9 @@
 	onkeydown={onKeydown}
 	aria-label={t.inline.regionLabel}
 	aria-busy={busy}
-	class="mb-6 border-t border-line pt-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+	class="mb-6 border-t border-line pt-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
 >
-	<div class="mb-2 flex flex-wrap items-baseline justify-between gap-2 text-label text-muted">
+	<div class="mb-2 flex flex-wrap items-baseline justify-between gap-2 text-meta text-muted">
 		<span>
 			{pendingCount > 0 ? t.inline.heading(pendingCount) : t.inline.headingSettled}
 			{#if items.length > 1}
@@ -204,9 +204,9 @@
 			{#each items as item, index (item.id)}
 				<button
 					type="button"
-					class="flex min-h-9 min-w-9 items-center justify-center rounded-md border px-2.5 py-1.5 font-mono text-label"
-					class:border-accent={item.id === currentId}
-					class:bg-accent-bg={item.id === currentId}
+					class="flex min-h-9 min-w-9 items-center justify-center rounded-md border px-2.5 py-1.5 font-mono text-meta"
+					class:border-ink={item.id === currentId}
+					class:bg-selected={item.id === currentId}
 					class:border-line={item.id !== currentId}
 					class:text-ok={item.outcome === 'accepted'}
 					class:text-danger={item.outcome === 'rejected'}
@@ -234,7 +234,7 @@
 	{/if}
 
 	{#if current?.outcome === 'accepted'}
-		<p class="mt-2 mb-0 text-label text-ok">{t.inline.acceptedNote}</p>
+		<p class="mt-2 mb-0 text-meta text-ok">{t.inline.acceptedNote}</p>
 	{/if}
 
 	{#if rejectChipsFor}
@@ -244,7 +244,7 @@
 	{/if}
 
 	{#if failure}
-		<p class="mt-2 mb-0 rounded-md bg-danger-bg px-2 py-1 text-label text-danger">
+		<p class="mt-2 mb-0 rounded-md bg-danger-bg px-2 py-1 text-meta text-danger">
 			{t.inline.failed(failure)}
 		</p>
 	{/if}

@@ -18,7 +18,7 @@
 	 * catalogue this reads from (`shell.quota`) has no "unlimited" string to reach
 	 * for, and neither bar can visually read past 100%.
 	 *
-	 * Colour: `--color-accent` for the included line, `--color-warn` for the warm
+	 * Colour: `--color-ink` for the included line, `--color-warn` for the warm
 	 * line. This was never a copilot surface, and round sixteen U10 (#454) deleted
 	 * the copilot's own hue outright.
 	 *
@@ -57,7 +57,7 @@
 {#snippet popoverFooter()}
 	<p class="text-meta text-muted-foreground">{renewalText}</p>
 
-	<InlineLink href={resolve('settings/billing')} class="text-label">
+	<InlineLink href={resolve('settings/billing')} class="text-meta">
 		{accountMenuT.planAndCredits}
 	</InlineLink>
 {/snippet}
@@ -92,7 +92,7 @@
 			aria-valuenow={Math.max(0, Math.min(quota.includedRemaining, quota.includedTotal))}
 		>
 			<div
-				class="h-full rounded-full bg-accent"
+				class="h-full rounded-full bg-ink"
 				style={`width: ${fraction(quota.includedRemaining, quota.includedTotal) * 100}%`}
 			></div>
 		</div>

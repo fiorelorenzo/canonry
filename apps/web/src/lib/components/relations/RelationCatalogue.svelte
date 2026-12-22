@@ -128,7 +128,7 @@
 	<section>
 		<div class="flex flex-wrap items-start justify-between gap-3">
 			<div>
-				<h2 class="text-title font-semibold text-ink">{t.ownHeading}</h2>
+				<h2 class="font-display text-head text-ink">{t.ownHeading}</h2>
 				<p class="mt-1 max-w-measure text-body text-ink-2">{t.ownDescription}</p>
 			</div>
 			{#if canManage}
@@ -159,7 +159,7 @@
 	</section>
 
 	<section>
-		<h2 class="text-title font-semibold text-ink">{t.shippedHeading}</h2>
+		<h2 class="font-display text-head text-ink">{t.shippedHeading}</h2>
 		<p class="mt-1 max-w-measure text-body text-ink-2">{t.shippedDescription}</p>
 		<RelationTypeTable
 			types={shipped}

@@ -41,7 +41,7 @@
 	{/if}
 
 	<section class="mt-6 rounded-lg border border-line bg-panel p-4">
-		<h2 class="text-title font-semibold text-ink">
+		<h2 class="font-display text-head text-ink">
 			{t.currentPlan(data.plan?.name ?? data.balance.plan)}
 		</h2>
 		<p class="mt-1 text-body text-ink-2">
@@ -54,20 +54,20 @@
 
 		<dl class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
 			<div>
-				<dt class="text-label text-muted uppercase">{t.includedThisPeriod}</dt>
-				<dd class="text-lg font-semibold text-ink tabular-nums">
+				<dt class="text-meta text-muted uppercase">{t.includedThisPeriod}</dt>
+				<dd class="font-sans text-head text-ink tabular-nums">
 					{t.creditsCount(data.balance.subscriptionCredits)}
 				</dd>
 			</div>
 			<div>
-				<dt class="text-label text-muted uppercase">{t.purchased}</dt>
-				<dd class="text-lg font-semibold text-ink tabular-nums">
+				<dt class="text-meta text-muted uppercase">{t.purchased}</dt>
+				<dd class="font-sans text-head text-ink tabular-nums">
 					{t.creditsCount(data.balance.purchasedCredits)}
 				</dd>
 			</div>
 			<div>
-				<dt class="text-label text-muted uppercase">{t.warmBudget}</dt>
-				<dd class="text-lg font-semibold text-ink tabular-nums">
+				<dt class="text-meta text-muted uppercase">{t.warmBudget}</dt>
+				<dd class="font-sans text-head text-ink tabular-nums">
 					{creditsFormat.format(data.balance.warmBudgetRemaining)} / {creditsFormat.format(
 						data.balance.warmBudgetCredits
 					)}
@@ -77,19 +77,19 @@
 	</section>
 
 	<section class="mt-8">
-		<h2 class="text-title font-semibold text-ink">{t.plansHeading}</h2>
+		<h2 class="font-display text-head text-ink">{t.plansHeading}</h2>
 		<div class="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-3">
 			{#each data.plans as plan (plan.id)}
 				{@const current = plan.id === data.balance.plan}
 				<div
 					class="flex flex-col rounded-lg border p-4"
-					class:border-accent={current}
+					class:border-ink={current}
 					class:border-line={!current}
-					class:bg-accent-bg={current}
+					class:bg-selected={current}
 					class:bg-panel={!current}
 				>
 					<h3 class="text-body font-semibold text-ink">{plan.name}</h3>
-					<p class="mt-1 text-2xl font-semibold text-ink">
+					<p class="mt-1 font-sans text-head text-ink">
 						{eurFormat.format(plan.priceEurPerMonth)}<span class="text-body font-normal text-ink-2">
 							{t.perMonth}
 						</span>
@@ -97,7 +97,7 @@
 					<p class="mt-2 flex-1 text-meta text-ink-2">{plan.ceiling}</p>
 
 					{#if current}
-						<span class="mt-4 text-label font-medium text-accent-ink">{t.currentPlanBadge}</span>
+						<span class="mt-4 text-meta font-medium text-ink-2">{t.currentPlanBadge}</span>
 					{:else if plan.id !== 'free'}
 						<form
 							method="POST"

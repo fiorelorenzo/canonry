@@ -57,7 +57,7 @@
      the band above it now reads the width from the same place. -->
 <Page width="working" title={data.node.title} bodyClass="flex min-w-0">
 	<article class="min-w-0 flex-1 px-6 py-8">
-		<p class="mb-3 text-label text-muted">
+		<p class="mb-3 text-meta text-muted">
 			<a class="hover:underline" href={resolve(`w/${data.current.slug}/works/${data.work.slug}`)}>
 				{data.work.name}
 			</a>
@@ -69,7 +69,7 @@
 		</p>
 
 		<div class="mb-4 flex items-center gap-2">
-			<Badge class="bg-accent-bg font-mono text-accent-ink uppercase">
+			<Badge class="bg-selected font-mono text-ink uppercase">
 				{t.works.kinds[data.node.kind] ?? data.node.kind}
 			</Badge>
 			<form
@@ -116,7 +116,7 @@
 			}}
 		>
 			<!-- #147: the title stays a bare input on purpose - it reads as the scene's
-				heading (text-page-title font-semibold, no border chrome but a focus underline),
+				heading (font-display text-page-title, no border chrome but a focus underline),
 				and shadcn's Input would flatten that into a form field. Its meaning lives
 				in the styling a generic control can't carry. -->
 			<label class="mb-3 block">
@@ -125,7 +125,7 @@
 					name="title"
 					bind:value={title}
 					required
-					class="w-full border-0 border-b border-line-2 bg-transparent px-0 py-1 text-page-title font-semibold text-ink outline-none focus:border-accent"
+					class="w-full border-0 border-b border-line-2 bg-transparent px-0 py-1 font-display text-page-title text-ink outline-none focus:border-focus"
 				/>
 			</label>
 			<MarkdownEditor bind:value={body} targets={data.mentionTargets} locale={data.locale} />
@@ -141,7 +141,7 @@
 		</form>
 
 		<details class="mt-8 border-t border-line pt-4">
-			<summary class="cursor-pointer text-label font-semibold tracking-wide text-muted uppercase">
+			<summary class="cursor-pointer text-meta font-semibold tracking-wide text-muted uppercase">
 				{t.works.node.addChildSummary(data.node.title)}
 			</summary>
 			<form
@@ -189,7 +189,7 @@
 	</article>
 
 	<aside class="w-60 flex-none border-l border-line bg-panel-2 p-4">
-		<h2 class="text-label font-semibold tracking-wide text-muted uppercase">
+		<h2 class="text-meta font-semibold tracking-wide text-muted uppercase">
 			{t.works.node.usesHeading}
 		</h2>
 		{#if data.uses.length === 0}
@@ -203,33 +203,33 @@
 				{#each data.uses as use (use.entityId)}
 					<li
 						class="rounded-md border px-2.5 py-2 text-body"
-						class:border-accent={use.fresh}
-						class:bg-accent-bg={use.fresh}
+						class:border-ink={use.fresh}
+						class:bg-selected={use.fresh}
 						class:border-line={!use.fresh}
 						class:bg-panel={!use.fresh}
 					>
 						<div class="flex items-center gap-1.5">
 							<span
 								class="h-1.5 w-1.5 flex-none rounded-full"
-								class:bg-accent={use.fresh}
+								class:bg-ink={use.fresh}
 								class:bg-line-2={!use.fresh}
 							></span>
 							<a
 								href={resolve(`w/${data.current.slug}/e/${use.slug}`)}
-								class="truncate font-medium text-ink hover:text-accent"
+								class="truncate font-medium text-ink hover:underline hover:underline-offset-4"
 							>
 								{use.name}
 							</a>
 						</div>
 						{#if use.fresh}
-							<p class="mt-1 font-mono text-label text-accent-ink">
+							<p class="mt-1 font-mono text-meta text-ink-2">
 								{t.works.node.changedAt(formatWhen(use.changedAt))}
 							</p>
 						{/if}
 					</li>
 				{/each}
 			</ul>
-			<p class="mt-3 text-label text-muted">
+			<p class="mt-3 text-meta text-muted">
 				{t.works.node.usesHint}
 			</p>
 		{/if}

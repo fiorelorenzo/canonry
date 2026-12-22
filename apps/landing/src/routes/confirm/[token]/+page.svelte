@@ -41,8 +41,8 @@
 </svelte:head>
 
 <main id="main" class="mx-auto max-w-sm px-6 pt-16 pb-16 text-center">
-	<h1 class="text-lg font-medium text-ink">{data.ok ? t.title : t.failedTitle}</h1>
-	<p class="mt-2 text-sm {data.ok ? 'text-ink-2' : 'text-danger'}">
+	<h1 class="font-display text-head text-ink">{data.ok ? t.title : t.failedTitle}</h1>
+	<p class="mt-2 text-body {data.ok ? 'text-ink-2' : 'text-danger'}">
 		{data.ok ? t.body : t.failedBody}
 	</p>
 </main>

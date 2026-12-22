@@ -106,7 +106,7 @@
 
 <Page width="working" title={t.heading(data.job.playbook)}>
 	<div class="px-6 py-8">
-		<p class="mb-2 text-label text-muted">
+		<p class="mb-2 text-meta text-muted">
 			<a class="hover:underline" href={resolve(`w/${data.universe.slug}/proposals`)}>
 				{t.breadcrumbProposals}
 			</a>
@@ -118,7 +118,7 @@
 		{#if isRunning}
 			<!-- Round eleven P2 (#344): a job still running is furniture, not a word a model
 		     wrote, so it wears the theme's own panel and line rather than the copilot's
-		     hue, and the refresh control wears the accent because that is what interactive
+		     hue, and the refresh control is underlined ink because that is what interactive
 		     means here. Issue #790 added the bar and the per-document line underneath -
 		     the same "live feed" the proposal queue below already is, one number wider. -->
 			<div
@@ -126,7 +126,7 @@
 			>
 				<div class="flex items-center justify-between gap-3">
 					<span class="flex items-center gap-2">
-						<span class="h-2 w-2 flex-none animate-pulse rounded-full bg-accent" aria-hidden="true"
+						<span class="h-2 w-2 flex-none animate-pulse rounded-full bg-lore" aria-hidden="true"
 						></span>
 						{t.stillImporting(data.job.proposalsEmitted)}
 					</span>
@@ -134,7 +134,7 @@
 						type="button"
 						variant="link"
 						size="sm"
-						class="h-auto p-0 text-accent"
+						class="h-auto p-0 text-ink underline"
 						onclick={refreshNow}
 					>
 						{t.refresh}
@@ -148,11 +148,11 @@
 					aria-valuemax="100"
 				>
 					<div
-						class="h-full rounded-full bg-accent transition-all"
+						class="h-full rounded-full bg-lore transition-all"
 						style="width: {progressPercent}%"
 					></div>
 				</div>
-				<p class="text-label text-muted">
+				<p class="text-meta text-muted">
 					{t.documentsProgress(data.job.documentsSettled, data.job.documentCount)}
 				</p>
 			</div>
@@ -179,7 +179,7 @@
 								{item.name}
 							</InlineLink>
 							<span
-								class="ml-1 rounded-full bg-accent-bg px-1.5 py-0.5 font-mono text-[10px] text-accent-ink uppercase"
+								class="ml-1 rounded-full bg-selected px-1.5 py-0.5 font-mono text-[10px] text-ink uppercase"
 							>
 								{kinds().label(item.type, entityTypeLabel)}
 							</span>

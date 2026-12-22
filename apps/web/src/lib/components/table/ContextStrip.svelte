@@ -57,11 +57,9 @@
 		<Button type="button" variant="secondary" size="sm" onclick={onExit} title={t.exitTooltip}>
 			{t.exit}
 			{#if proposalCount > 0}
-				<!-- Round eleven P2 (#344): the count pill, on the accent's tint, matching the
+				<!-- Round eleven P2 (#344): the count pill, on the selection tint, matching the
 					proposals inbox. -->
-				<span
-					class="ml-1 rounded-full bg-accent-bg px-1.5 py-0.5 font-mono text-label text-accent-ink"
-				>
+				<span class="ml-1 rounded-full bg-selected px-1.5 py-0.5 font-mono text-meta text-ink">
 					{proposalCount}
 				</span>
 			{/if}

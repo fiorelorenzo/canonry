@@ -125,7 +125,7 @@
 		<div class="flex flex-col gap-1.5">
 			<Label for="account-email">{t.emailLabel}</Label>
 			<Input id="account-email" value={data.user.email} readonly disabled />
-			<p class="text-label text-muted">{t.emailNote}</p>
+			<p class="text-meta text-muted">{t.emailNote}</p>
 		</div>
 	</section>
 
@@ -136,9 +136,9 @@
 	     the reader's own language, with `/privacy` carrying the same statement in full - F3 =
 	     C's pattern, the same one the import and generate surfaces use. -->
 	<section class="mt-10 max-w-md">
-		<h2 class="text-title font-semibold text-ink">{t.profileHeading}</h2>
+		<h2 class="font-display text-head text-ink">{t.profileHeading}</h2>
 		<p class="mt-2 text-body text-ink-2">{t.profileDescription}</p>
-		<p class="mt-2 text-label text-muted">
+		<p class="mt-2 text-meta text-muted">
 			{t.profilePrivacyPrompt}
 			<InlineLink href={resolve('privacy')}>{t.profilePrivacyLink}</InlineLink>
 		</p>
@@ -172,7 +172,7 @@
 					required
 					value={data.handle ?? ''}
 				/>
-				<p class="text-label text-muted">{t.handleHint}</p>
+				<p class="text-meta text-muted">{t.handleHint}</p>
 			</div>
 			<div>
 				<Button type="submit" disabled={handleSaving}>
@@ -192,11 +192,11 @@
 
 		{#if currentHandle}
 			<div class="mt-4 flex flex-col gap-1.5">
-				<p class="text-label tracking-wide text-muted uppercase">{t.handleUrlLabel}</p>
+				<p class="text-meta tracking-wide text-muted uppercase">{t.handleUrlLabel}</p>
 				<p class="text-body">
 					<InlineLink href={`/u/${currentHandle}`}>/u/{currentHandle}</InlineLink>
 				</p>
-				<p class="text-label text-muted">{t.handleChangeNote}</p>
+				<p class="text-meta text-muted">{t.handleChangeNote}</p>
 			</div>
 			<form
 				method="post"
@@ -220,7 +220,7 @@
 	</section>
 
 	<section class="mt-10 max-w-md">
-		<h2 class="text-title font-semibold text-ink">{t.passwordHeading}</h2>
+		<h2 class="font-display text-head text-ink">{t.passwordHeading}</h2>
 		<form
 			method="post"
 			action="?/changePassword"
@@ -268,7 +268,7 @@
 	</section>
 
 	<section class="mt-10 max-w-md">
-		<h2 class="text-title font-semibold text-ink">{t.sessionsHeading}</h2>
+		<h2 class="font-display text-head text-ink">{t.sessionsHeading}</h2>
 		<p class="mt-1 text-body text-ink-2">{t.sessionsDescription}</p>
 		<div class="mt-3">
 			<Button variant="secondary" onclick={signOutEverywhere} disabled={signingOutEverywhere}>
@@ -281,7 +281,7 @@
 	</section>
 
 	<section class="mt-10 max-w-md">
-		<h2 class="text-title font-semibold text-danger">{t.deleteHeading}</h2>
+		<h2 class="font-display text-head text-danger">{t.deleteHeading}</h2>
 		<p class="mt-1 text-body text-ink-2">{t.deleteIntro}</p>
 		<p class="mt-2 text-body text-ink-2">{t.deleteImpact(data.deletionImpact)}</p>
 		<p class="mt-3 text-body text-ink-2">

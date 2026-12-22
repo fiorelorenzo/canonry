@@ -59,61 +59,61 @@
 </svelte:head>
 
 <main id="main" class="mx-auto max-w-2xl px-6 pt-6 pb-16">
-	<p class="text-sm text-ink-2">
-		<a href={resolve('/')} class="text-accent hover:underline">&larr; Back</a>
+	<p class="text-body text-ink-2">
+		<a href={resolve('/')} class="text-ink line-name">&larr; Back</a>
 	</p>
-	<h1 class="mt-2 text-2xl font-semibold text-ink">Privacy</h1>
+	<h1 class="mt-2 font-display text-page-title text-ink">Privacy</h1>
 
-	<p class="mt-4 max-w-measure text-sm leading-relaxed text-ink-2">
+	<p class="mt-4 max-w-measure font-serif text-prose text-ink-2">
 		This page collects one thing: the email address you give the newsletter signup. Here is exactly
 		what happens to it.
 	</p>
 
-	<h2 class="mt-8 text-lg font-semibold text-ink">What we store</h2>
-	<p class="mt-2 max-w-measure text-sm leading-relaxed text-ink-2">
+	<h2 class="mt-8 font-display text-head text-ink">What we store</h2>
+	<p class="mt-2 max-w-measure font-serif text-prose text-ink-2">
 		Your address, plus four things about the moment you gave it, in the same database row:
 	</p>
-	<ul class="mt-2 max-w-measure list-disc space-y-1 pl-5 text-sm leading-relaxed text-ink-2">
+	<ul class="mt-2 max-w-measure list-disc space-y-1 pl-5 font-serif text-prose text-ink-2">
 		<li>the exact sentence you saw next to the button, in whichever language you saw it</li>
 		<li>which of the two languages that was</li>
 		<li>what you opted into, at the moment you told us</li>
 		<li>the moment you clicked the confirmation link, blank until you do</li>
 	</ul>
-	<p class="mt-2 max-w-measure text-sm leading-relaxed text-ink-2">
+	<p class="mt-2 max-w-measure font-serif text-prose text-ink-2">
 		Rows collected under the older, narrower promise (one email, when Canonry launched) carry two
 		things more: the moment that one email was sent, so that it can never go out twice, and the
 		moment you accepted the newsletter from it, if you did. The send is recorded against the row,
 		not against your address, and asking to be removed deletes all of it together.
 	</p>
 
-	<h2 class="mt-8 text-lg font-semibold text-ink">Who sees it</h2>
-	<p class="mt-2 max-w-measure text-sm leading-relaxed text-ink-2">
+	<h2 class="mt-8 font-display text-head text-ink">Who sees it</h2>
+	<p class="mt-2 max-w-measure font-serif text-prose text-ink-2">
 		Your signup and its confirmation link both go out through Resend, on our own verified
 		<code>canonry.io</code> domain, using a sending key that belongs to this site alone, not to the product.
 		Resend is the only third party that ever sees your address.
 	</p>
 
-	<h2 class="mt-8 text-lg font-semibold text-ink">What it is for</h2>
-	<p class="mt-2 max-w-measure text-sm leading-relaxed text-ink-2">
+	<h2 class="mt-8 font-display text-head text-ink">What it is for</h2>
+	<p class="mt-2 max-w-measure font-serif text-prose text-ink-2">
 		Occasional email about new Canonry features - that is the whole promise next to the button
 		today, and it is what we record as the scope you agreed to.
 	</p>
-	<p class="mt-2 max-w-measure text-sm leading-relaxed text-ink-2">
+	<p class="mt-2 max-w-measure font-serif text-prose text-ink-2">
 		This form used to promise something narrower: one email, when Canonry launched. If you signed up
 		before it changed, your row was not quietly rewritten to say you agreed to more - it still
 		records that original, narrower promise. What changes what your row says is you signing up again
 		yourself, at which point you see this page's current copy before you do.
 	</p>
 
-	<h2 class="mt-8 text-lg font-semibold text-ink">How to be removed</h2>
-	<p class="mt-2 max-w-measure text-sm leading-relaxed text-ink-2">
+	<h2 class="mt-8 font-display text-head text-ink">How to be removed</h2>
+	<p class="mt-2 max-w-measure font-serif text-prose text-ink-2">
 		Email <InlineLink href="mailto:privacy@canonry.io">privacy@canonry.io</InlineLink>
 		with the address you signed up with and we delete the row. There is no self-service unsubscribe link
 		on this site yet - a request by email is the whole process, and it removes the address, the consent
 		record and the confirmation state together, since they are one row.
 	</p>
 
-	<p class="mt-8 max-w-measure text-sm leading-relaxed text-ink-2">
+	<p class="mt-8 max-w-measure font-serif text-prose text-ink-2">
 		That is the whole of what this page collects. For how the product itself, accounts, campaign
 		content, the AI providers behind it, handles data, see Canonry's own fuller privacy page:
 		<InlineLink href={APP_PRIVACY_URL} rel="external">app.canonry.io/privacy</InlineLink>. It covers
@@ -121,7 +121,7 @@
 		email address in here.
 	</p>
 
-	<p class="mt-8 text-xs text-muted">
+	<p class="mt-8 text-meta text-muted">
 		This describes the newsletter exactly as `migrations/0001_waitlist_signup.sql`,
 		`migrations/0002_waitlist_consent.sql`, `migrations/0003_launch_notification.sql`,
 		`#lib/consent.ts` and `#lib/server/waitlist.ts` define it today. If that changes, this page

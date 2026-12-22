@@ -47,7 +47,7 @@
 			{#each data.sessions as session (session.id)}
 				<li class="py-8 first:pt-0">
 					<p class="text-meta text-muted">{formatWhen(session.revealedAt)}</p>
-					<h2 class="mt-1 text-title font-semibold text-ink">{session.name}</h2>
+					<h2 class="mt-1 font-serif text-title font-semibold text-ink">{session.name}</h2>
 
 					{#if session.coverImageId}
 						<div class="mt-3">
@@ -70,7 +70,7 @@
 					</article>
 
 					<section class="mt-4">
-						<h3 class="text-label font-semibold tracking-wide text-muted uppercase">
+						<h3 class="text-meta font-semibold tracking-wide text-muted uppercase">
 							{t.players.learnedHeading}
 						</h3>
 						{#if session.revelations.length === 0}
