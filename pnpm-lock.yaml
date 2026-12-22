@@ -454,10 +454,10 @@ importers:
       '@canonry/canon':
         specifier: workspace:*
         version: link:../canon
-    devDependencies:
       '@canonry/lang':
         specifier: workspace:*
         version: link:../lang
+    devDependencies:
       '@types/node':
         specifier: ^26
         version: 26.6.12

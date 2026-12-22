@@ -1,17 +1,20 @@
+import { entriesNamed } from '@canonry/lang';
 import { describe, expect, it } from 'vitest';
 import { propagationWorlds } from '../src/propagation/corpus/index.js';
 import { propagationTwins } from '../src/propagation/corpus/twins/index.js';
 import type { PropagationWorld } from '../src/propagation/types.js';
 
-/** The entries a text links, by slug, as the product resolves a `[[mention]]`: a name or an
- * alias, whatever the case. A link to no entry is kept as written. */
+/** The entries a text links, by slug, as a mention resolves: by name or alias, a leading article
+ * aside. A link to no entry is kept as written. */
 function linked(world: PropagationWorld, text: string): string[] {
+	const entries = world.entities.map((e) => ({
+		slug: e.slug,
+		name: e.name,
+		aliases: (e.aliases ?? []).map((alias) => ({ text: alias, language: null }))
+	}));
 	const links = Array.from(text.matchAll(/\[\[([^\]\n]+)\]\]/g), ([, written]) => {
-		const key = written!.toLowerCase();
-		const entry = world.entities.find((e) =>
-			[e.name, ...(e.aliases ?? [])].some((name) => name.toLowerCase() === key)
-		);
-		return entry?.slug ?? written!;
+		const [entry, ...others] = entriesNamed(entries, written!);
+		return entry && others.length === 0 ? entry.slug : written!;
 	});
 	return [...new Set(links)].sort();
 }

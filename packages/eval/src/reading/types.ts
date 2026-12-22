@@ -82,6 +82,8 @@ export interface ReadingCaseScore {
 	extra: EvalReading[];
 	draftsMissed: string[];
 	draftsExtra: string[];
+	/** Why the detector gave no answer. The case is then left out of every count but `failed`. */
+	error?: string;
 }
 
 export interface ContradictionScore {
@@ -95,9 +97,11 @@ export interface ContradictionScore {
 
 /** The counts precision and recall are made of. */
 export interface ReadingTotals {
-	/** Cases read exactly. */
+	/** Cases read exactly, of the cases the detector answered. */
 	passed: number;
 	cases: number;
+	/** Cases the detector failed on, which say nothing about how well it reads. */
+	failed: number;
 	/** Claims read, those of them expected, and claims expected. */
 	read: number;
 	correct: number;
@@ -109,6 +113,7 @@ export interface ReadingTotals {
 
 export interface ReadingReport {
 	cases: ReadingCaseScore[];
+	/** Those whose every case was answered. */
 	contradictions: ContradictionScore[];
 	locales: Record<ReadingLocale, ReadingTotals>;
 	worlds: { id: string; locale: ReadingLocale; totals: ReadingTotals }[];

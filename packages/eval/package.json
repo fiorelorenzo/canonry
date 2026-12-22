@@ -14,10 +14,10 @@
 		"test": "vitest run"
 	},
 	"dependencies": {
-		"@canonry/canon": "workspace:*"
+		"@canonry/canon": "workspace:*",
+		"@canonry/lang": "workspace:*"
 	},
 	"devDependencies": {
-		"@canonry/lang": "workspace:*",
 		"@types/node": "^26",
 		"prettier": "^3.10.2",
 		"typescript": "^7.0.2",

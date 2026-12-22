@@ -172,13 +172,13 @@ export const brackwaterMireItalian: ReadingWorld = {
 		{
 			id: 'toll-keeper',
 			entry: 'ysolt-corr',
-			body: 'Fa parte de [[I Custodi del Pedaggio]]. In tanti anni non ha sbagliato un conto, e i contrabbandieri la odiano per questo.',
+			body: 'Fa parte dei [[Custodi del Pedaggio]]. In tanti anni non ha sbagliato un conto, e i contrabbandieri la odiano per questo.',
 			expect: [
 				reads(
 					'Ysolt Corr',
 					'member_of',
 					'I Custodi del Pedaggio',
-					'Fa parte de [[I Custodi del Pedaggio]].'
+					'Fa parte dei [[Custodi del Pedaggio]].'
 				)
 			],
 			drafts: [],
@@ -187,9 +187,9 @@ export const brackwaterMireItalian: ReadingWorld = {
 		{
 			id: 'captain',
 			entry: 'brant-kessel',
-			body: 'Comanda lui [[La Carta Annegata]]. Si mormora che abbia affogato un Custode, ma nessuno lo ha mai dimostrato.',
+			body: 'Comanda lui la [[Carta Annegata]]. Si mormora che abbia affogato un Custode, ma nessuno lo ha mai dimostrato.',
 			expect: [
-				reads('Brant Kessel', 'commands', 'La Carta Annegata', 'Comanda lui [[La Carta Annegata]].')
+				reads('Brant Kessel', 'commands', 'La Carta Annegata', 'Comanda lui la [[Carta Annegata]].')
 			],
 			drafts: [],
 			rationale: 'A command stated with the subject after the verb, and a rumour.'
@@ -212,13 +212,13 @@ export const brackwaterMireItalian: ReadingWorld = {
 		{
 			id: 'hut',
 			entry: 'taveys-hut',
-			body: "Dall'ultimo mercato [[La Pietra Mastra]] è nascosta qui, sotto le assi del pavimento.",
+			body: "Dall'ultimo mercato la [[Pietra Mastra]] è nascosta qui, sotto le assi del pavimento.",
 			expect: [
 				reads(
 					'La Pietra Mastra',
 					'located_in',
 					'La Capanna di Tavey',
-					"Dall'ultimo mercato [[La Pietra Mastra]] è nascosta qui, sotto le assi del pavimento."
+					"Dall'ultimo mercato la [[Pietra Mastra]] è nascosta qui, sotto le assi del pavimento."
 				)
 			],
 			drafts: [],
@@ -235,7 +235,7 @@ export const brackwaterMireItalian: ReadingWorld = {
 		{
 			id: 'status-second',
 			entry: 'ysolt-corr',
-			body: 'La Vecchia Tavey giura che [[Brant Kessel]] sia ancora vivo, e non è la prima volta che si sbaglia.',
+			body: 'La Vecchia Tavey giura che [[Brant Kessel]] sia ancora vivo, e non sarebbe la prima volta che si sbaglia.',
 			expect: [],
 			drafts: [],
 			rationale: 'A sworn belief in the subjunctive is not a statement.'
@@ -287,13 +287,13 @@ export const brackwaterMireMixed: ReadingWorld = {
 		{
 			id: 'toll-keeper',
 			entry: 'ysolt-corr',
-			body: 'Fa parte di [[The Toll Wardens]] da anni. Never miscounted, not once.',
+			body: 'Fa parte dei [[Toll Wardens]] da anni. Never miscounted, not once.',
 			expect: [
 				reads(
 					'Ysolt Corr',
 					'member_of',
 					'The Toll Wardens',
-					'Fa parte di [[The Toll Wardens]] da anni.'
+					'Fa parte dei [[Toll Wardens]] da anni.'
 				)
 			],
 			drafts: [],
@@ -302,13 +302,13 @@ export const brackwaterMireMixed: ReadingWorld = {
 		{
 			id: 'captain',
 			entry: 'brant-kessel',
-			body: 'He commands [[The Drowned Chart]], e nessuno sulla palude lo discute.',
+			body: 'He commands [[The Drowned Chart]], e nessuno nella palude lo discute.',
 			expect: [
 				reads(
 					'Brant Kessel',
 					'commands',
 					'The Drowned Chart',
-					'He commands [[The Drowned Chart]], e nessuno sulla palude lo discute.'
+					'He commands [[The Drowned Chart]], e nessuno nella palude lo discute.'
 				)
 			],
 			drafts: [],

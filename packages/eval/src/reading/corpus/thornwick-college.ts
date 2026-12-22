@@ -202,7 +202,7 @@ export const thornwickCollegeItalian: ReadingWorld = {
 		{
 			id: 'astrolabe',
 			entry: 'the-cracked-astrolabe',
-			body: 'È custodito nella [[Cripta Sommersa]]. Non funziona a dovere da prima che nascesse chiunque sia vivo oggi.',
+			body: 'È custodito nella [[Cripta Sommersa]]. Nessuno tra i vivi ricorda di averlo visto funzionare a dovere.',
 			expect: [
 				reads(
 					"L'Astrolabio Incrinato",
@@ -217,13 +217,13 @@ export const thornwickCollegeItalian: ReadingWorld = {
 		{
 			id: 'keeper',
 			entry: 'magister-corin-fell',
-			body: "Lo ha nominato [[La Rettrice Wenna Dael]] l'inverno scorso. È il più severo del corpo docente.",
+			body: "Lo ha nominato la [[Rettrice Wenna Dael]] l'inverno scorso. È il più severo del corpo docente.",
 			expect: [
 				reads(
 					'La Rettrice Wenna Dael',
 					'appointed',
 					'Il Magister Corin Fell',
-					"Lo ha nominato [[La Rettrice Wenna Dael]] l'inverno scorso."
+					"Lo ha nominato la [[Rettrice Wenna Dael]] l'inverno scorso."
 				)
 			],
 			drafts: [],
@@ -247,13 +247,13 @@ export const thornwickCollegeItalian: ReadingWorld = {
 		{
 			id: 'college',
 			entry: 'thornwick-college',
-			body: "[[L'Astrolabio Incrinato]] si trova nel [[Collegio di Thornwick]] e non ne è mai uscito.",
+			body: "L'[[Astrolabio Incrinato]] si trova nel [[Collegio di Thornwick]] e non ne è mai uscito.",
 			expect: [
 				reads(
 					"L'Astrolabio Incrinato",
 					'located_in',
 					'Il Collegio di Thornwick',
-					"[[L'Astrolabio Incrinato]] si trova nel [[Collegio di Thornwick]] e non ne è mai uscito."
+					"L'[[Astrolabio Incrinato]] si trova nel [[Collegio di Thornwick]] e non ne è mai uscito."
 				)
 			],
 			drafts: [],
@@ -262,13 +262,13 @@ export const thornwickCollegeItalian: ReadingWorld = {
 		{
 			id: 'tower',
 			entry: 'the-east-tower',
-			body: "Dalla primavera [[L'Astrolabio Incrinato]] è tenuto quassù.",
+			body: "Dalla primavera l'[[Astrolabio Incrinato]] è custodito quassù.",
 			expect: [
 				reads(
 					"L'Astrolabio Incrinato",
 					'located_in',
 					'La Torre Orientale',
-					"Dalla primavera [[L'Astrolabio Incrinato]] è tenuto quassù."
+					"Dalla primavera l'[[Astrolabio Incrinato]] è custodito quassù."
 				)
 			],
 			drafts: [],
@@ -300,13 +300,13 @@ export const thornwickCollegeItalian: ReadingWorld = {
 		{
 			id: 'rival-second',
 			entry: 'thornwick-college',
-			body: '[[Il Collegio di Blackmere]] è fiorente, e ci porta via metà degli iscritti.',
+			body: 'Il [[Collegio di Blackmere]] è più fiorente che mai, e ci porta via metà degli iscritti.',
 			expect: [
 				reads(
 					'Il Collegio di Blackmere',
 					'status',
 					'fiorente',
-					'[[Il Collegio di Blackmere]] è fiorente, e ci porta via metà degli iscritti.'
+					'Il [[Collegio di Blackmere]] è più fiorente che mai, e ci porta via metà degli iscritti.'
 				)
 			],
 			drafts: [],
@@ -344,13 +344,13 @@ export const thornwickCollegeMixed: ReadingWorld = {
 		{
 			id: 'astrolabe',
 			entry: 'the-cracked-astrolabe',
-			body: 'È custodito in [[The Sunken Vault]]. Hasn’t worked properly in living memory.',
+			body: 'È custodito nel [[Sunken Vault]]. Hasn’t worked properly in living memory.',
 			expect: [
 				reads(
 					'The Cracked Astrolabe',
 					'located_in',
 					'The Sunken Vault',
-					'È custodito in [[The Sunken Vault]].'
+					'È custodito nel [[Sunken Vault]].'
 				)
 			],
 			drafts: [],
@@ -389,13 +389,13 @@ export const thornwickCollegeMixed: ReadingWorld = {
 		{
 			id: 'college',
 			entry: 'thornwick-college',
-			body: '[[The Cracked Astrolabe]] si trova a [[Thornwick College]], and has never left it.',
+			body: 'Il [[Cracked Astrolabe]] si trova al [[Thornwick College]], and has never left it.',
 			expect: [
 				reads(
 					'The Cracked Astrolabe',
 					'located_in',
 					'Thornwick College',
-					'[[The Cracked Astrolabe]] si trova a [[Thornwick College]], and has never left it.'
+					'Il [[Cracked Astrolabe]] si trova al [[Thornwick College]], and has never left it.'
 				)
 			],
 			drafts: [],
@@ -404,13 +404,13 @@ export const thornwickCollegeMixed: ReadingWorld = {
 		{
 			id: 'tower',
 			entry: 'the-east-tower',
-			body: 'Dalla primavera [[The Cracked Astrolabe]] is kept up here.',
+			body: 'Dalla primavera il [[Cracked Astrolabe]] is kept up here.',
 			expect: [
 				reads(
 					'The Cracked Astrolabe',
 					'located_in',
 					'The East Tower',
-					'Dalla primavera [[The Cracked Astrolabe]] is kept up here.'
+					'Dalla primavera il [[Cracked Astrolabe]] is kept up here.'
 				)
 			],
 			drafts: [],
@@ -437,13 +437,13 @@ export const thornwickCollegeMixed: ReadingWorld = {
 		{
 			id: 'rival-second',
 			entry: 'thornwick-college',
-			body: '[[Blackmere College]] è sciolto da un pezzo, ma i loro studenti fanno ancora rumore.',
+			body: '[[Blackmere College]] è sciolto da un pezzo, ma i suoi studenti fanno ancora rumore.',
 			expect: [
 				reads(
 					'Blackmere College',
 					'status',
 					'sciolto',
-					'[[Blackmere College]] è sciolto da un pezzo, ma i loro studenti fanno ancora rumore.'
+					'[[Blackmere College]] è sciolto da un pezzo, ma i suoi studenti fanno ancora rumore.'
 				)
 			],
 			drafts: [],

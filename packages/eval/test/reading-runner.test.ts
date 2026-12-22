@@ -109,4 +109,31 @@ describe('runReadingEval', () => {
 		);
 		expect(formatReadingReport(report)).toMatch(/valdoria-reach\s+6\/7/);
 	});
+
+	it('takes a new name with or without its article, as the resolver matches names', async () => {
+		const [world] = readingWorlds;
+		const report = await runReadingEval([world!], ({ entry }) => ({
+			readings: entry.expect,
+			drafts: entry.drafts.map((name) => `the ${name}`)
+		}));
+		expect(world!.cases.some((c) => c.drafts.length > 0)).toBe(true);
+		expect(report.locales.en.passed).toBe(report.locales.en.cases);
+	});
+
+	it('reports a case the detector failed on and scores the rest', async () => {
+		const [world] = readingWorlds;
+		const report = await runReadingEval([world!], ({ entry }) => {
+			if (entry.id === 'status-second') throw new Error('gateway down');
+			return { readings: entry.expect, drafts: entry.drafts };
+		});
+		const totals = report.locales.en;
+		expect([totals.cases, totals.passed, totals.failed]).toEqual([
+			world!.cases.length - 1,
+			world!.cases.length - 1,
+			1
+		]);
+		expect(totals.correct).toBe(totals.expected);
+		expect(report.cases.filter((c) => c.error).map((c) => c.error)).toEqual(['gateway down']);
+		expect(report.contradictions.map((c) => c.id)).not.toContain('hearsay-raises-nothing');
+	});
 });

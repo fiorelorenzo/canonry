@@ -213,7 +213,7 @@ export const valdoriaReachItalian: ReadingWorld = {
 		{
 			id: 'no-ally',
 			entry: 'la-casa-dei-mercanti',
-			body: "Con [[Il Registro Cenere]] non c'è mai stata nessuna alleanza, e non ci sarà.",
+			body: "Con il [[Registro Cenere]] non c'è mai stata alcuna alleanza, e non ci sarà.",
 			expect: [],
 			drafts: [],
 			rationale: 'A denial, as a GM would write it.'
@@ -221,13 +221,13 @@ export const valdoriaReachItalian: ReadingWorld = {
 		{
 			id: 'lodging',
 			entry: 'aldric-vane',
-			body: 'Dorme in una stanza sopra [[Il Ratto Dorato]], che paga quando si ricorda.',
+			body: 'Dorme in una stanza sopra il [[Ratto Dorato]] e la paga quando se ne ricorda.',
 			expect: [
 				reads(
 					'Aldric Vane',
 					'located_in',
 					'Il Ratto Dorato',
-					'Dorme in una stanza sopra [[Il Ratto Dorato]], che paga quando si ricorda.'
+					'Dorme in una stanza sopra il [[Ratto Dorato]] e la paga quando se ne ricorda.'
 				)
 			],
 			drafts: [],
@@ -324,13 +324,13 @@ export const valdoriaReachMixed: ReadingWorld = {
 		{
 			id: 'lodging',
 			entry: 'aldric-vane',
-			body: 'Vive al [[The Gilded Rat]], in the room above the stair.',
+			body: 'Vive al [[Gilded Rat]], in the room above the stair.',
 			expect: [
 				reads(
 					'Aldric Vane',
 					'located_in',
 					'The Gilded Rat',
-					'Vive al [[The Gilded Rat]], in the room above the stair.'
+					'Vive al [[Gilded Rat]], in the room above the stair.'
 				)
 			],
 			drafts: [],

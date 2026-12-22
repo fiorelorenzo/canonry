@@ -32,10 +32,10 @@ try {
 	);
 	console.log(formatReadingReport(report));
 	for (const c of report.cases) {
-		if (c.missed.length + c.extra.length + c.draftsMissed.length + c.draftsExtra.length === 0) {
-			continue;
-		}
+		const wrong = c.missed.length + c.extra.length + c.draftsMissed.length + c.draftsExtra.length;
+		if (wrong === 0 && c.error === undefined) continue;
 		console.log(`\n${c.worldId}/${c.caseId}`);
+		if (c.error !== undefined) console.log(`  failed: ${c.error}`);
 		for (const r of c.missed) console.log(`  missed ${r.subject} ${r.predicate} ${r.object}`);
 		for (const r of c.extra) console.log(`  extra  ${r.subject} ${r.predicate} ${r.object}`);
 		for (const name of c.draftsMissed) console.log(`  missed new name ${name}`);

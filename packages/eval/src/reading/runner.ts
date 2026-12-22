@@ -1,9 +1,11 @@
+import { entriesNamed } from '@canonry/lang';
 import { canonDetector } from '../constraints/detector.js';
 import { labelsMatch } from '../constraints/labels.js';
 import { SHIPPED_CONSTRAINT_PREDICATES } from '../constraints/predicates.js';
 import type { ConstraintClaimSpec, ExpectedFlag } from '../constraints/types.js';
 import type {
 	EvalReading,
+	DetectedReading,
 	ReadingDetector,
 	ReadingReport,
 	ReadingTotals,
@@ -22,9 +24,13 @@ function sameFlag(a: ExpectedFlag, b: ExpectedFlag): boolean {
 	return a.rule === b.rule && a.about === b.about && labelsMatch(a.claims, b.claims);
 }
 
+/** Whether two writings are one name as the resolver matches them, a leading article aside. */
+const sameName = (a: string, b: string) => entriesNamed([{ name: a, aliases: [] }], b).length > 0;
+
 const empty = (): ReadingTotals => ({
 	passed: 0,
 	cases: 0,
+	failed: 0,
 	read: 0,
 	correct: 0,
 	expected: 0,
@@ -81,7 +87,23 @@ export async function runReadingEval(
 		const totals = empty();
 		const readOf = new Map<string, EvalReading[]>();
 		for (const entry of world.cases) {
-			const detected = await detector({ world, entry });
+			let detected: DetectedReading;
+			try {
+				detected = await detector({ world, entry });
+			} catch (err) {
+				totals.failed++;
+				report.cases.push({
+					worldId: world.id,
+					caseId: entry.id,
+					locale: world.locale,
+					missed: [],
+					extra: [],
+					draftsMissed: [],
+					draftsExtra: [],
+					error: err instanceof Error ? err.message : String(err)
+				});
+				continue;
+			}
 			readOf.set(entry.id, detected.readings);
 			const read = new Set(detected.readings.map(key));
 			const expected = new Set(entry.expect.map(key));
@@ -91,8 +113,12 @@ export async function runReadingEval(
 				locale: world.locale,
 				missed: entry.expect.filter((r) => !read.has(key(r))),
 				extra: detected.readings.filter((r) => !expected.has(key(r))),
-				draftsMissed: entry.drafts.filter((name) => !detected.drafts.includes(name)),
-				draftsExtra: detected.drafts.filter((name) => !entry.drafts.includes(name))
+				draftsMissed: entry.drafts.filter(
+					(name) => !detected.drafts.some((said) => sameName(name, said))
+				),
+				draftsExtra: detected.drafts.filter(
+					(said) => !entry.drafts.some((name) => sameName(name, said))
+				)
 			};
 			report.cases.push(score);
 			const wrong =
@@ -107,6 +133,8 @@ export async function runReadingEval(
 			totals.expected += expected.size;
 		}
 		for (const contradiction of world.contradictions) {
+			// Flags over half of what a contradiction needs would score the failed call.
+			if (!contradiction.cases.every((id) => readOf.has(id))) continue;
 			const raised = await flagsOver(
 				world,
 				contradiction.cases.flatMap((id) => readOf.get(id)!)
@@ -136,7 +164,15 @@ const share = (part: number, whole: number) =>
 /** The report as a table: one line per world, then one per language. */
 export function formatReadingReport(report: ReadingReport): string {
 	const rows = [
-		['world', 'cases', 'reading precision', 'reading recall', 'flag recall', 'flags extra'],
+		[
+			'world',
+			'cases',
+			'reading precision',
+			'reading recall',
+			'flag recall',
+			'flags extra',
+			'failed'
+		],
 		...[
 			...report.worlds.map((w) => [w.id, w.totals] as const),
 			...Object.entries(report.locales).map(
@@ -148,7 +184,8 @@ export function formatReadingReport(report: ReadingReport): string {
 			share(t.correct, t.read),
 			share(t.correct, t.expected),
 			share(t.flagsFound, t.flagsExpected),
-			String(t.flagsExtra)
+			String(t.flagsExtra),
+			String(t.failed)
 		])
 	];
 	const widths = rows[0]!.map((_, at) => Math.max(...rows.map((row) => row[at]!.length)));

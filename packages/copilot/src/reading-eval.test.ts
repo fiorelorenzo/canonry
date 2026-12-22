@@ -130,7 +130,9 @@ describe('the reading eval through the pipeline (LOR-1299)', () => {
 		);
 		expect(
 			report.cases.filter(
-				(c) => c.missed.length + c.extra.length + c.draftsMissed.length + c.draftsExtra.length > 0
+				(c) =>
+					c.error !== undefined ||
+					c.missed.length + c.extra.length + c.draftsMissed.length + c.draftsExtra.length > 0
 			)
 		).toEqual([]);
 		expect(report.contradictions.filter((c) => c.missed.length + c.extra.length > 0)).toEqual([]);
