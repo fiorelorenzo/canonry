@@ -73,6 +73,11 @@ export const entitySourceRef = pgTable(
 	'entity_source_ref',
 	{
 		id: uuid('id').primaryKey().defaultRandom(),
+		// The world of `entityId`, repeated here because it is part of the key: two worlds, of
+		// two accounts, import files at the same path.
+		universeId: uuid('universe_id')
+			.notNull()
+			.references(() => universe.id, { onDelete: 'cascade' }),
 		entityId: uuid('entity_id')
 			.notNull()
 			.references(() => entity.id, { onDelete: 'cascade' }),
@@ -91,9 +96,9 @@ export const entitySourceRef = pgTable(
 		lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull().defaultNow()
 	},
 	(t) => [
-		// The exact match of §6.4 step 1. Unique per source system so two systems can both
-		// claim the same entity without colliding.
-		uniqueIndex('entity_source_ref_external_key').on(t.sourceSystem, t.externalId),
+		// The exact match of §6.4 step 1. Unique per world and source system, so two systems can
+		// both claim the same entity and two worlds the same path without colliding.
+		uniqueIndex('entity_source_ref_external_key').on(t.universeId, t.sourceSystem, t.externalId),
 		index('entity_source_ref_entity_idx').on(t.entityId)
 	]
 );
