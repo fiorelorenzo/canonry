@@ -1,6 +1,7 @@
 /**
  * Deleting one entry (LOR-1319): what goes with it, what happens to the entries that mention
- * it, and one button. An owner or an editor may; a viewer may not.
+ * it, and one button. A member who only reads the world is stopped before this route
+ * (`world-gate.ts`).
  */
 import { error, fail, redirect } from '@sveltejs/kit';
 import {
@@ -23,8 +24,6 @@ async function loadEntry(locals: App.Locals, universeSlug: string, entrySlug: st
 	if (!access) error(404, t.universeNotFound(universeSlug));
 	const current = await entityWithKindBySlug(conn, access.universe.id, entrySlug);
 	if (!current) error(404, t.entryNotFound(entrySlug, access.universe.name));
-	// Existence is not what is hidden from a viewer: a 403, as on the entry's own writes.
-	if (access.role === 'viewer') error(403, t.viewerCannotEdit);
 	return { conn, world: access.universe, current };
 }
 
