@@ -34,7 +34,6 @@
 	 * separate switch from `isPublicReader`.
 	 */
 	import type { Snippet } from 'svelte';
-	import type { UniverseMemberRole } from '@canonry/db/schema';
 	import { beforeNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { quickAskState } from '#lib/components/copilot/quick-ask-state.svelte.ts';
@@ -68,7 +67,6 @@
 		universes: UniverseSummary[];
 		current?: UniverseSummary;
 		universeSlug?: string;
-		membershipRole?: UniverseMemberRole;
 		navCounts?: { entries: number; proposals: number };
 		loremaster?: { aiEnabled: boolean; savePlanRunning: boolean };
 		/** Issue #379, decision R4: present only under `/w/[universe]` - `?? []` reads
@@ -263,7 +261,6 @@
 		universes={data.universes}
 		locale={data.locale}
 		canAsk={!isTableMode}
-		canCreate={data.membershipRole !== 'viewer'}
 	/>
 	<!-- Issue #285 (decision O3): the floating Loremaster, on every signed-in universe
 	     route and nowhere else. Two absences are the decision, not an oversight: account

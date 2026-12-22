@@ -103,7 +103,7 @@ async function resolveLayer(
 		loop
 	});
 	if (hit) {
-		const cached = await mediaAssetById(input.db, hit.mediaAssetId);
+		const cached = await mediaAssetById(input.db, input.universeId, hit.mediaAssetId);
 		if (cached) {
 			return {
 				credits: 0,

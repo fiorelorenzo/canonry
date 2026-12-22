@@ -370,7 +370,7 @@ describe('loadPublicEntity body image resolution (#254)', () => {
 		await db.update(entity).set({ body }).where(eq(entity.id, row.id));
 		await revealEntityLive(db, { universeId, entityId: row.id, sessionEntityId });
 		// Held back after the reveal: it leaves the page at once.
-		await setMediaAssetGmOnly(db, heldBack.id, true);
+		await setMediaAssetGmOnly(db, universeId, heldBack.id, true);
 
 		const result = await loadPublicEntity(db, universeId, universeSlug, entrySlug);
 		if (!result || result.entity.status !== 'full') throw new Error('expected a full entity');

@@ -14,7 +14,7 @@ import {
 import { entity } from '@canonry/db/schema';
 import { messages } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
-import { requireMember, requireWriter } from '../access.ts';
+import { requireMember } from '../access.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ params, locals }) => {
@@ -39,7 +39,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 
 export const actions: Actions = {
 	addSupersede: async ({ request, params, locals }) => {
-		const access = await requireWriter(params, locals);
+		const access = await requireMember(params, locals);
 		const conn = db();
 		const tp = messages(locals.locale).universe.settings.precedence;
 		if (!access.universe.baseUniverseId) {
@@ -94,7 +94,7 @@ export const actions: Actions = {
 	},
 
 	removeSupersede: async ({ request, params, locals }) => {
-		const access = await requireWriter(params, locals);
+		const access = await requireMember(params, locals);
 		const conn = db();
 
 		const form = await request.formData();

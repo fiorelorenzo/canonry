@@ -21,7 +21,6 @@
 		entityType,
 		aiEnabled,
 		hasImageStyle,
-		canWrite,
 		assets,
 		coverAssetId,
 		styleModifier,
@@ -41,7 +40,6 @@
 		entityType: string;
 		aiEnabled: boolean;
 		hasImageStyle: boolean;
-		canWrite: boolean;
 		assets: MediaGalleryData['assets'];
 		coverAssetId: string | null;
 		styleModifier: string | null;
@@ -63,7 +61,6 @@
 		entityType,
 		aiEnabled,
 		hasImageStyle,
-		canWrite,
 		assets,
 		coverAssetId,
 		styleModifier,

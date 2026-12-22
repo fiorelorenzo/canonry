@@ -1,7 +1,7 @@
 /**
- * LOR-71: by the time `indexEntity` writes to Qdrant the vectors have been bought from the
- * gateway, and a failure thrown out of it drops them: the next backfill pass embeds the same
- * entry again. So the write gets another go with the vectors still in hand.
+ * LOR-71: by the time `indexEntity` or the wiki crawl writes to Qdrant the vectors have been
+ * bought from the gateway, and a failure thrown out of it drops them: the next pass embeds the
+ * same text again. So the write gets another go with the vectors still in hand.
  *
  * Only for what another attempt can fix, a 5xx or a request that never got an answer. A 4xx is
  * the request being wrong and a client timeout has already waited its full length, so both

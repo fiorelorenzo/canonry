@@ -49,7 +49,6 @@
 		openId,
 		openCard,
 		openImportId,
-		canDecide,
 		aiEnabled
 	}: {
 		data: QueueData;
@@ -62,8 +61,6 @@
 		/** Its card (or the first item's), read with the page. */
 		openCard: DecisionCardData | null;
 		openImportId: string | null;
-		/** False for a viewer, who reads the queue and is offered nothing that would be refused. */
-		canDecide: boolean;
 		/** False where writing is switched off: nothing is drafted, so nothing is priced. */
 		aiEnabled: boolean;
 	} = $props();
@@ -155,7 +152,7 @@
 			order: () => ordered(decisions.rows),
 			// The keys work on the window; on a narrow one the card is hidden behind the list,
 			// and before it has been read there is nothing to have judged.
-			readable: (row) => canDecide && cards.has(row) && detail?.getClientRects().length !== 0,
+			readable: (row) => cards.has(row) && detail?.getClientRects().length !== 0,
 			focus: () => detail?.focus({ preventScroll: true }),
 			movedOn: (id, currentText) => cards.patch(id, (candidate) => ({ ...candidate, currentText })),
 			notAdmitted: (id, notAdmitted) =>
@@ -445,7 +442,7 @@
 	<Notice tone="danger" class="mb-3" role="alert">{draftError}</Notice>
 {/if}
 {#if emptyImport}
-	<ImportJobNotice job={emptyImport} {universeSlug} {locale} />
+	<ImportJobNotice job={emptyImport} {universeSlug} {locale} alone />
 	{#if emptyImport.status !== 'queued' && emptyImport.status !== 'running'}
 		<p class="mb-4 text-body text-ink-2" data-import-done>{tq.importDone}</p>
 	{/if}
@@ -490,7 +487,7 @@
 				{@const toDraft = undrafted(group.key)}
 				<section class="mb-4" data-group={group.key}>
 					<h2 class="mb-1 text-meta font-semibold text-ink-2">{heading(group)}</h2>
-					{#if toDraft.length > 0 && canDecide && aiEnabled}
+					{#if toDraft.length > 0 && aiEnabled}
 						<Button
 							type="button"
 							variant="lore"
@@ -540,9 +537,7 @@
 				>
 					{tq.back}
 				</Button>
-				{#if canDecide}
-					<KeyHint pairs={keyPairs} />
-				{/if}
+				<KeyHint pairs={keyPairs} />
 			</div>
 			{#if job}
 				<ImportJobNotice {job} {universeSlug} {locale} />
@@ -563,7 +558,6 @@
 				headingLevel={2}
 				{draftPrice}
 				{drafting}
-				{canDecide}
 				{aiEnabled}
 				onDraft={(id) => void draft([id])}
 			/>

@@ -35,9 +35,7 @@
 	 * copy of the data; `open` is bindable so that badge can open this section from the
 	 * title row.
 	 *
-	 * Round fourteen S5 (#410): the entry's cover sits at the top. `cover` and `coverUrl`
-	 * carry the page's own `coverSlot()`/`resolve()` answers rather than being re-derived
-	 * here, so the gate (`canWrite`) still lives in exactly one place.
+	 * Round fourteen S5 (#410): the entry's cover sits at the top, or the slot for one.
 	 *
 	 * LOR-1594: this is the lower part of the entry's pane, mounted once: beside the text from
 	 * `lg` up and under it on a narrower screen, where the cover is the band above the title instead. It
@@ -87,7 +85,6 @@
 		 * which threads it to `MediaGallery.svelte` - the actual generate-control gating
 		 * lives there. */
 		hasImageStyle: boolean;
-		canWrite: boolean;
 		assets: MediaAssetView[];
 		coverAssetId: string | null;
 		styleModifier: string | null;
@@ -104,7 +101,6 @@
 	let {
 		universeSlug,
 		aliases,
-		canWrite,
 		onPlayersView,
 		relations,
 		facts,
@@ -112,27 +108,21 @@
 		activeFactId,
 		onFactToggle,
 		media,
-		cover,
 		coverUrl,
 		audit,
 		revealedIn,
 		entityId,
 		visibility,
-		canChangeVisibility = false,
 		locale,
 		sessions = [],
 		open = $bindable({ ...DEFAULT_SECTIONS_OPEN })
 
-		/** Round fourteen S5 (#410): `coverSlot()`'s own answer, resolved once by the
-		 * caller so this component's `canWrite` gate cannot drift from `media`'s. */
 		/** Issue #530 (round eighteen, GM half): the entry page's own `revealedIn` -
 		 * `latestEntityRevelation`'s answer, passed straight through. `null` for an
 		 * entity nothing has confirmed an 'entity' revelation for yet. */
 	}: {
 		universeSlug: string;
 		aliases: EntityAlias[];
-		/** Whether this reader may change the entry (not a viewer). */
-		canWrite: boolean;
 		onPlayersView: () => void;
 		relations: RelationView[];
 		facts: FactRow[];
@@ -140,7 +130,6 @@
 		activeFactId: string | null;
 		onFactToggle: (fact: FactRow) => void;
 		media: MediaSectionData;
-		cover: 'band' | 'placeholder' | 'none';
 		coverUrl: string | null;
 		audit: FlagView[];
 		revealedIn: {
@@ -151,7 +140,6 @@
 		} | null;
 		entityId: string;
 		visibility: EntityVisibility;
-		canChangeVisibility?: boolean;
 		locale: Locale;
 		/** LOR-1234: the universe's sessions, which the relations panel's interval form offers. */
 		sessions?: { ordinal: number; name: string }[];
@@ -251,10 +239,8 @@
 		opens (full mode, "use as cover" one action among its five); Remove posts the exact
 		body that gallery's own "Remove as cover" button already sends, directly, since
 		there is nothing to pick for an unset. Neither is a new write path (see
-		`removeCover` above). Gated on `media.canWrite`: `coverSlot` returns `'band'` for a
-		reader too - seeing a published cover is not gated, only changing it is, so this
-		overlay is the one thing here that has to ask again rather than inherit the branch. -->
-	{#if cover === 'band' && coverUrl}
+		`removeCover` above). -->
+	{#if coverUrl}
 		<div class="border-b border-line p-4 max-lg:hidden">
 			<div class="cover-actions relative">
 				<EntryCover
@@ -263,47 +249,45 @@
 					entityType={media.entityType}
 					variant="aside"
 				/>
-				{#if media.canWrite}
-					<Tooltip.Provider delayDuration={400}>
-						<div class="cover-actions-overlay absolute top-2 right-2 flex gap-1 transition-opacity">
-							<Tooltip.Root>
-								<Tooltip.Trigger onclick={() => (coverGalleryOpen = true)}>
-									{#snippet child({ props })}
-										<Button
-											{...props}
-											type="button"
-											variant="secondary"
-											size="icon"
-											class="size-8 bg-panel"
-											aria-label={t.entry.media.cover.replaceLabel}
-										>
-											<ImageUpIcon aria-hidden="true" />
-										</Button>
-									{/snippet}
-								</Tooltip.Trigger>
-								<Tooltip.Content>{t.entry.media.cover.replaceLabel}</Tooltip.Content>
-							</Tooltip.Root>
-							<Tooltip.Root>
-								<Tooltip.Trigger onclick={() => void removeCover()}>
-									{#snippet child({ props })}
-										<Button
-											{...props}
-											type="button"
-											variant="secondary"
-											size="icon"
-											class="size-8 bg-panel"
-											disabled={removingCover}
-											aria-label={t.entry.media.cover.removeLabel}
-										>
-											<ImageOffIcon aria-hidden="true" />
-										</Button>
-									{/snippet}
-								</Tooltip.Trigger>
-								<Tooltip.Content>{t.entry.media.cover.removeLabel}</Tooltip.Content>
-							</Tooltip.Root>
-						</div>
-					</Tooltip.Provider>
-				{/if}
+				<Tooltip.Provider delayDuration={400}>
+					<div class="cover-actions-overlay absolute top-2 right-2 flex gap-1 transition-opacity">
+						<Tooltip.Root>
+							<Tooltip.Trigger onclick={() => (coverGalleryOpen = true)}>
+								{#snippet child({ props })}
+									<Button
+										{...props}
+										type="button"
+										variant="secondary"
+										size="icon"
+										class="size-8 bg-panel"
+										aria-label={t.entry.media.cover.replaceLabel}
+									>
+										<ImageUpIcon aria-hidden="true" />
+									</Button>
+								{/snippet}
+							</Tooltip.Trigger>
+							<Tooltip.Content>{t.entry.media.cover.replaceLabel}</Tooltip.Content>
+						</Tooltip.Root>
+						<Tooltip.Root>
+							<Tooltip.Trigger onclick={() => void removeCover()}>
+								{#snippet child({ props })}
+									<Button
+										{...props}
+										type="button"
+										variant="secondary"
+										size="icon"
+										class="size-8 bg-panel"
+										disabled={removingCover}
+										aria-label={t.entry.media.cover.removeLabel}
+									>
+										<ImageOffIcon aria-hidden="true" />
+									</Button>
+								{/snippet}
+							</Tooltip.Trigger>
+							<Tooltip.Content>{t.entry.media.cover.removeLabel}</Tooltip.Content>
+						</Tooltip.Root>
+					</div>
+				</Tooltip.Provider>
 			</div>
 			{#if coverError}
 				<p class="mt-2 text-meta text-danger">{coverError}</p>
@@ -311,7 +295,7 @@
 		</div>
 
 		<MediaGallery bind:open={coverGalleryOpen} data={coverGalleryData} {locale} />
-	{:else if cover === 'placeholder'}
+	{:else}
 		<div class="border-b border-line p-4 max-lg:hidden">
 			<EntryCoverPlaceholder {universeSlug} {...media} {locale} variant="aside" />
 		</div>
@@ -319,7 +303,7 @@
 
 	<div class="border-b border-line p-4">
 		<h2 class="mb-1 text-meta font-semibold text-ink">{t.entry.page.otherNames}</h2>
-		<AliasEditor {aliases} {canWrite} {locale} />
+		<AliasEditor {aliases} {locale} />
 	</div>
 
 	<!-- Issue #530 (round eighteen, GM half): the entry's own "learned in" line, and the way to
@@ -327,7 +311,7 @@
 	<div class="border-b border-line p-4">
 		<h2 class="mb-1 text-meta font-semibold text-ink">{t.entry.page.players}</h2>
 		<p class="mb-1 text-body text-ink-2">{revealedInLabel}</p>
-		{#if canChangeVisibility && visibility !== 'gm_only'}
+		{#if visibility !== 'gm_only'}
 			<p class="mb-2 text-body">
 				<InlineLink href={resolve(`w/${universeSlug}/players/reveal/${media.entitySlug}`)}>
 					{t.reveal.choose}
@@ -340,7 +324,6 @@
 				{entityId}
 				{visibility}
 				revealed={revealedIn !== null}
-				canChange={canChangeVisibility}
 				{locale}
 			/>
 		</div>
@@ -371,7 +354,7 @@
 			</summary>
 			<div class="px-4 pb-4">
 				{#if section.id === 'relations'}
-					<RelationsPanel {relations} {universeSlug} {locale} {sessions} {canWrite} />
+					<RelationsPanel {relations} {universeSlug} {locale} {sessions} />
 				{:else if section.id === 'facts'}
 					<FactsPanel {universeSlug} {facts} {activeFactId} onToggle={onFactToggle} {locale} />
 				{:else if section.id === 'images'}
@@ -382,7 +365,6 @@
 						entitySlug={media.entitySlug}
 						entityName={media.entityName}
 						entityType={media.entityType}
-						canWrite={media.canWrite}
 						assets={media.assets}
 						coverAssetId={media.coverAssetId}
 						styleModifier={media.styleModifier}
@@ -396,7 +378,7 @@
 				{:else if section.id === 'history'}
 					<HistoryPanel revisions={history} {universeSlug} {locale} />
 				{:else}
-					<AuditFlagsPanel flags={audit} {universeSlug} {locale} canDecide={canWrite} />
+					<AuditFlagsPanel flags={audit} {universeSlug} {locale} />
 				{/if}
 			</div>
 		</details>

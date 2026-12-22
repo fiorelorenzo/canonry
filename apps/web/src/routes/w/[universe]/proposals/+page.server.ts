@@ -12,7 +12,6 @@ import { decisionCard } from '#lib/server/decision-card.ts';
 import { decisionQueue } from '#lib/server/decision-queue.ts';
 import { draftForEntry, draftRefusal, savedEntriesOf } from '#lib/server/entry-review.ts';
 import { messages } from '#lib/i18n/index.ts';
-import { requireProposalDecider } from '#lib/server/proposal-gate.ts';
 import { asUuid } from '#lib/server/uuid.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -53,7 +52,6 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 		openId: openCard && openId ? openId : null,
 		openCard,
 		openImportId: queue.jobs.some((job) => job.id === openImportId) ? openImportId : null,
-		canDecide: access.role !== 'viewer',
 		aiEnabled: access.universe.aiEnabled,
 		address: `${access.universe.id}:${item}:${planId}:${openImportId}`
 	};
@@ -63,7 +61,6 @@ export const actions: Actions = {
 	/** RD9: drafts exactly the listed candidates, the ones the pressed button priced. */
 	draft: async ({ request, params, locals }) => {
 		const { conn, access, userId } = await loadAccess(locals, params.universe);
-		requireProposalDecider(access, locals.locale);
 		const listed = new Set((await request.formData()).getAll('proposalId').map(String));
 		for (const entry of await savedEntriesOf(conn, access.universe.id, [...listed])) {
 			const refused = await draftForEntry(conn, {

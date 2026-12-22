@@ -62,8 +62,7 @@ function mentionedEntityIds(body: string, targets: UniverseEntityRow[]): string[
 /**
  * Issue #86: re-checked here for the same reason entry edit's action re-checks it - a POST
  * runs before any layout `load`. Also confirms the node actually belongs to the work named
- * in the URL, in this universe: `workNodeById` takes a bare id with no universe scoping of
- * its own, so a stray id from a different universe's work must not resolve here.
+ * in the URL, so a stray id from a different work must not resolve here.
  */
 async function loadAccessAndNode(
 	locals: App.Locals,
@@ -79,17 +78,17 @@ async function loadAccessAndNode(
 	const work = await workBySlug(conn, access.universe.id, workSlug);
 	if (!work) error(404, `No work named "${workSlug}" in ${access.universe.name}`);
 
-	const node = await workNodeById(conn, nodeId);
+	const node = await workNodeById(conn, access.universe.id, nodeId);
 	if (!node || node.workId !== work.id) error(404, 'No such node');
 
 	return { conn, access, work, node };
 }
 
 export const load: PageServerLoad = async ({ parent, params }) => {
-	const { current, work, membershipRole } = await parent();
+	const { current, work } = await parent();
 	const conn = db();
 
-	const node = await workNodeById(conn, params.node);
+	const node = await workNodeById(conn, current.id, params.node);
 	if (!node || node.workId !== work.id) error(404, 'No such node');
 
 	const [ancestors, uses, mentionTargets, target] = await Promise.all([
@@ -114,7 +113,6 @@ export const load: PageServerLoad = async ({ parent, params }) => {
 		ancestors,
 		uses,
 		mentionTargets,
-		canWrite: membershipRole !== 'viewer',
 		table: {
 			places: target.places,
 			placeId: (namedPlace ?? target.lastPlace)?.id ?? null,
@@ -133,7 +131,6 @@ export const actions: Actions = {
 			params.work,
 			params.node
 		);
-		if (access.role === 'viewer') error(403, 'Viewers cannot edit a work');
 
 		const form = await request.formData();
 		const title = form.get('title');
@@ -148,20 +145,19 @@ export const actions: Actions = {
 		const targets = await mentionTargetsFor(conn, access.universe.id);
 		const body = normalizeMentions(rawBody.replace(/\r\n/g, '\n'), targets);
 
-		await updateWorkNode(conn, node.id, { title: title.trim(), body });
-		await setWorkNodeEntities(conn, node.id, mentionedEntityIds(body, targets));
+		await updateWorkNode(conn, access.universe.id, node.id, { title: title.trim(), body });
+		await setWorkNodeEntities(conn, access.universe.id, node.id, mentionedEntityIds(body, targets));
 
 		redirect(303, `/w/${params.universe}/works/${params.work}/${node.id}`);
 	},
 
 	addChild: async ({ request, params, locals }) => {
-		const { conn, access, node } = await loadAccessAndNode(
+		const { conn, node } = await loadAccessAndNode(
 			locals,
 			params.universe,
 			params.work,
 			params.node
 		);
-		if (access.role === 'viewer') error(403, 'Viewers cannot edit a work');
 
 		const form = await request.formData();
 		const title = form.get('title');
@@ -192,8 +188,7 @@ export const actions: Actions = {
 			params.work,
 			params.node
 		);
-		if (access.role === 'viewer') error(403, 'Viewers cannot edit a work');
-		await moveWorkNode(conn, node.id, 'up');
+		await moveWorkNode(conn, access.universe.id, node.id, 'up');
 		return { moved: true };
 	},
 
@@ -204,8 +199,7 @@ export const actions: Actions = {
 			params.work,
 			params.node
 		);
-		if (access.role === 'viewer') error(403, 'Viewers cannot edit a work');
-		await moveWorkNode(conn, node.id, 'down');
+		await moveWorkNode(conn, access.universe.id, node.id, 'down');
 		return { moved: true };
 	}
 };

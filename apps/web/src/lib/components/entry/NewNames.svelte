@@ -24,8 +24,7 @@
 		universeSlug,
 		entryName,
 		entries,
-		locale,
-		canDecide
+		locale
 	}: {
 		names: NewName[];
 		universeSlug: string;
@@ -34,8 +33,6 @@
 		/** Every entry of the world, to link a name once it has become one. */
 		entries: { name: string; slug: string }[];
 		locale: Locale;
-		/** False for a viewer: the names are read, with nothing to press. */
-		canDecide: boolean;
 	} = $props();
 
 	let t = $derived(messages(locale));
@@ -102,9 +99,9 @@
 				slug={entries.find((entry) => entry.name === chip.name)?.slug}
 				busy={busy === chip.id}
 				disabled={busy !== null}
-				onCreate={canDecide ? () => void decide(chip, 'accept') : undefined}
-				onDismiss={canDecide ? () => void decide(chip, 'reject') : undefined}
-				onUndo={canDecide ? () => void decide(chip, 'undo') : undefined}
+				onCreate={() => void decide(chip, 'accept')}
+				onDismiss={() => void decide(chip, 'reject')}
+				onUndo={() => void decide(chip, 'undo')}
 			/>
 		{/each}
 		{#if failure}

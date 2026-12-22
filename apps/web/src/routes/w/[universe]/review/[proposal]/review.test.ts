@@ -304,39 +304,6 @@ describe('/w/[universe]/review/[proposal] (#345)', () => {
 		expect(row?.outcome).toBe('pending');
 	});
 
-	it('refuses a viewer, who may read the entry but not decide its proposals', async () => {
-		const target = await makeEntry();
-		const proposalId = await makeProposal(target.id);
-		const [viewer] = await db
-			.insert(user)
-			.values({
-				id: unique('review-viewer'),
-				name: 'Review Viewer',
-				email: `${unique('viewer')}@canonry.invalid`
-			})
-			.returning();
-		if (!viewer) throw new Error('user insert returned no row');
-		await db.insert(universeMember).values({ universeId, userId: viewer.id, role: 'viewer' });
-
-		const viewerEvent = {
-			params: { universe: universeSlug, proposal: proposalId },
-			locals: {
-				user: { id: viewer.id, name: viewer.name, email: viewer.email },
-				locale: 'en'
-			} as App.Locals,
-			request: new Request('http://localhost/review', {
-				method: 'POST',
-				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ action: 'accept' })
-			})
-		} as Parameters<typeof POST>[0];
-
-		expect(await statusOf(POST(viewerEvent))).toBe(403);
-		const [row] = await db.select().from(proposal).where(eq(proposal.id, proposalId));
-		expect(row?.outcome).toBe('pending');
-		await db.delete(user).where(eq(user.id, viewer.id));
-	});
-
 	// The other half of the same guardrail, one layer down: what the entry page is even
 	// allowed to put in front of a GM. A propagation candidate exists before its diff does,
 	// and an Accept button over an empty diff is an accept of something nobody could read.

@@ -90,7 +90,7 @@
 		};
 	}}
 >
-	<h3 class="text-meta font-semibold tracking-wide text-muted uppercase">
+	<h3 class="text-meta font-semibold text-ink-2">
 		{t.precedence.declareHeading}
 	</h3>
 	<div class="flex flex-col gap-1 text-body text-ink-2">

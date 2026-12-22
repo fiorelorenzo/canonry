@@ -35,14 +35,12 @@
 		relations,
 		universeSlug,
 		locale,
-		sessions = [],
-		canWrite = false
+		sessions = []
 	}: {
 		relations: RelationView[];
 		universeSlug: string;
 		locale: Locale;
 		sessions?: { ordinal: number; name: string }[];
-		canWrite?: boolean;
 	} = $props();
 	let t = $derived(messages(locale));
 	let editing = $state<string | null>(null);
@@ -97,7 +95,7 @@
 							<p class="mt-0.5 text-meta text-muted">{when}</p>
 						{/if}
 					</div>
-					{#if canWrite && !relation.derived}
+					{#if !relation.derived}
 						<Button
 							type="button"
 							variant="ghost"
@@ -139,7 +137,7 @@
 						</ul>
 					</details>
 				{/if}
-				{#if canWrite && !relation.derived && editing === rowId}
+				{#if !relation.derived && editing === rowId}
 					<RelationIntervalForm
 						claimIds={relation.claimIds}
 						validFrom={relation.validFrom}
