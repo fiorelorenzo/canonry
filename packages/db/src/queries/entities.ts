@@ -338,8 +338,9 @@ export interface EntityBrowserPageRow extends EntityBrowserRow {
 	revealed: boolean;
 	/** Pending proposals that name the entry, the rules' flags aside (they are not decided). */
 	waitingCount: number;
-	/** The first stretch of the body as written, for the preview beside the list. */
-	opening: string;
+	/** The whole body as written, for the preview beside the list: what it leaves out has to be
+	 * read from all of it. Only a page's rows carry it. */
+	body: string;
 }
 
 export interface EntityBrowserPage {
@@ -359,9 +360,6 @@ const ORDER_BY: Record<EntityBrowserSort, { asc: string; desc: string }> = {
 	facts: { asc: 'fact_count asc', desc: 'fact_count desc' },
 	changed: { asc: 'e.updated_at asc', desc: 'e.updated_at desc' }
 };
-
-/** How much of a body the preview is cut from. */
-const OPENING_LENGTH = 1200;
 
 /**
  * The per-universe sets the browser's filters, counts and columns read, each one grouped pass
@@ -468,7 +466,7 @@ export async function entityBrowserPage(
 			name: string;
 			type: EntityKindKey;
 			slug: string;
-			opening: string;
+			body: string;
 			// `db.execute`'s raw sql tag skips the query builder's type mapping, so
 			// timestamptz comes back as text and the counts as strings (bigint).
 			updated_at: string;
@@ -480,7 +478,7 @@ export async function entityBrowserPage(
 		}>(sql`
 			${sets}
 			select
-				e.id, e.name, k.key as type, e.slug, left(e.body, ${OPENING_LENGTH}) as opening,
+				e.id, e.name, k.key as type, e.slug, e.body,
 				e.updated_at, e.cover_asset_id,
 				coalesce(links.n, 0) as relation_count,
 				coalesce(facts.n, 0) as fact_count,
@@ -502,8 +500,8 @@ export async function entityBrowserPage(
 			name: row.name,
 			type: row.type,
 			slug: row.slug,
-			excerpt: browserExcerpt(row.opening),
-			opening: row.opening,
+			excerpt: browserExcerpt(row.body),
+			body: row.body,
 			updatedAt: new Date(row.updated_at),
 			coverAssetId: row.cover_asset_id,
 			relationCount: Number(row.relation_count),
@@ -627,6 +625,21 @@ export async function entityByNameOrAlias(
 		limit 1
 	`);
 	return row ?? null;
+}
+
+/** A new entry, unless one already goes by its name. The check and the insert hold a lock on
+ * the universe and the name, so the same name saved twice at once makes one entry. */
+export async function createEntityUnlessNamed(
+	db: Db,
+	input: CreateEntityInput
+): Promise<{ created: EntityRow } | { existing: EntityNeighbour }> {
+	return db.transaction(async (tx) => {
+		await tx.execute(
+			sql`select pg_advisory_xact_lock(hashtext(${input.universeId}), hashtext(lower(${input.name})))`
+		);
+		const existing = await entityByNameOrAlias(tx as unknown as Db, input.universeId, input.name);
+		return existing ? { existing } : { created: await createEntity(tx as unknown as Db, input) };
+	});
 }
 
 /** The filter row's "real counts": entries per kind key, exactly (a tavern counts as a

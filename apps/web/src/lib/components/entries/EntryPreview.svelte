@@ -59,8 +59,17 @@
 
 	{#if row.preview}
 		<p class="font-serif text-body break-words text-ink">{row.preview}</p>
-	{:else}
+	{:else if !row.holds.secret && !row.holds.gmnote}
 		<p class="text-meta text-muted">{t.preview.noText}</p>
+	{/if}
+	{#if row.holds.secret || row.holds.gmnote}
+		<p class="text-meta font-semibold text-ink-2">
+			{row.holds.secret && row.holds.gmnote
+				? t.preview.holdsBoth
+				: row.holds.secret
+					? t.preview.holdsSecret
+					: t.preview.holdsNote}
+		</p>
 	{/if}
 
 	{#if row.linked.length > 0}

@@ -2074,6 +2074,9 @@ export const en: Messages = {
 					facts: (count) => (count === 1 ? '1 fact' : `${count} facts`),
 					moreLinks: (count) => `${count} more`,
 					noLinks: 'No links yet. One appears when the text names another entry.',
+					holdsSecret: 'It also holds a secret the players do not see.',
+					holdsNote: 'It also holds a GM note the players do not see.',
+					holdsBoth: 'It also holds a secret and a GM note the players do not see.',
 					noText: 'Nothing written yet.',
 					open: 'Open',
 					write: 'Write'
@@ -2101,6 +2104,7 @@ export const en: Messages = {
 				openExisting: (name) => `Open ${name}`,
 				draftPending:
 					'The Loremaster also proposes this name in To decide. Saving here leaves that proposal open.',
+				leaveAsk: 'Leave without saving? What you typed here will be lost.',
 				playersNote: 'The players do not see it until you reveal it.',
 				save: 'Save',
 				saving: 'Saving\u2026',

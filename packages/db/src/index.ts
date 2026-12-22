@@ -165,6 +165,7 @@ export {
 	entityBrowserCounts,
 	entityNeighbours,
 	entityByNameOrAlias,
+	createEntityUnlessNamed,
 	setEntityCover,
 	type EntityLanguageState,
 	type StoredEntityLanguage,

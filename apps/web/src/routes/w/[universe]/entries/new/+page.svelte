@@ -12,6 +12,7 @@
 	 * comes back with the page (`snapshot`).
 	 */
 	import { enhance } from '$app/forms';
+	import { beforeNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { messages } from '#lib/i18n/index.ts';
 	import { getKindCatalogue } from '#lib/kinds-context.ts';
@@ -26,6 +27,7 @@
 	import MarkdownEditor from '#lib/components/entry/MarkdownEditor.svelte';
 	import { kindFromWriting } from '#lib/components/entries/kind-signal.ts';
 	import { newEntryName } from './name.ts';
+	import { mayRequestSave } from './may-save.ts';
 	import type { PageProps, Snapshot } from './$types';
 
 	interface Check {
@@ -109,7 +111,15 @@
 
 	const kindLabel = (key: string) => kinds().labelWithParent(key, filtersT.typeLabel);
 	const blocked = $derived(!typed ? t.needsName : !chosen ? t.needsKind : null);
-	const canSave = $derived(blocked === null && !existing);
+	const saveState = $derived({
+		blocked: blocked !== null,
+		existing: Boolean(existing),
+		saving
+	});
+	// The one line that says the kind, which is all a screen reader is told as the GM types.
+	const kindLine = $derived(
+		chosen ? t.chosen(kindLabel(chosen)) : proposal ? t.looksLike(kindLabel(proposal.kind)) : ''
+	);
 
 	const saveShortcut = SHORTCUTS.find((shortcut) => shortcut.id === 'save')!;
 
@@ -117,8 +127,15 @@
 		if (picking && chosen && isDismissKey(event)) picking = false;
 		if (!matchesShortcut(event, saveShortcut)) return;
 		event.preventDefault();
-		if (canSave) formEl?.requestSubmit();
+		if (mayRequestSave(saveState)) formEl?.requestSubmit();
 	}
+
+	// Typed text is in this page and nowhere else until it is saved.
+	beforeNavigate((navigation) => {
+		if (saving || (typed === newEntryName(data.initialName) && !body.trim())) return;
+		// Closing or reloading the tab takes the browser's own question.
+		if (navigation.willUnload || !confirm(t.leaveAsk)) navigation.cancel();
+	});
 
 	function choose(kind: string) {
 		chosen = kind;
@@ -151,7 +168,6 @@
 
 {#snippet evidence()}
 	{#if proposal}
-		<p class="font-semibold">{t.looksLike(kindLabel(proposal.kind))}</p>
 		<EvidenceQuote quote={proposal.quote}>{proposal.source}</EvidenceQuote>
 		<div class="flex flex-wrap gap-2">
 			<Button size="sm" onclick={() => choose(proposal.kind)}>
@@ -171,7 +187,7 @@
 		<Button
 			type="submit"
 			form="new-entry"
-			disabled={!canSave}
+			disabled={blocked !== null || Boolean(existing)}
 			busy={saving}
 			busyLabel={t.saving}
 			hint={formatShortcut(saveShortcut)}
@@ -230,16 +246,20 @@
 			<MarkdownEditor bind:value={body} targets={data.mentionTargets} locale={data.locale} />
 		</div>
 
-		<section class="grid gap-3" aria-live="polite">
+		<section class="grid gap-3">
 			<h2 class="text-meta font-semibold text-muted">{t.kindHeading}</h2>
-			{#if chosen}
-				<div class="flex flex-wrap items-center gap-2">
+			<div class="flex flex-wrap items-center gap-2">
+				{#if chosen}
 					<KindSymbol kind={kinds().root(chosen)} />
-					<p class="font-semibold">{t.chosen(kindLabel(chosen))}</p>
+				{/if}
+				<p class="font-semibold" aria-live="polite">{kindLine}</p>
+				{#if chosen}
 					<Button size="sm" variant="ghost" onclick={() => (picking = !picking)}>
 						{t.change}
 					</Button>
-				</div>
+				{/if}
+			</div>
+			{#if chosen}
 				{#if picking}
 					{@render picker()}
 				{/if}

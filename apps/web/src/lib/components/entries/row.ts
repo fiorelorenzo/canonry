@@ -10,7 +10,10 @@ export interface EntryRow {
 	name: string;
 	type: EntityKindKey;
 	slug: string;
+	/** The entry's opening, without its secret and GM-note blocks. */
 	preview: string;
+	/** Which of those blocks it holds, for the preview to say so in words. */
+	holds: { secret: boolean; gmnote: boolean };
 	updatedAt: Date;
 	relationCount: number;
 	factCount: number;
