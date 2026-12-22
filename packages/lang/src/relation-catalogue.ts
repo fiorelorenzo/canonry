@@ -456,24 +456,36 @@ function stemWord(word: string, next: string): string {
  * what reads the other way round is its own inverse label. */
 const FRIENDLY_KEYS = ['ally_of', 'protects'];
 
-/** A person or side hostile to another, named: first or after one word ("sworn enemy of"). */
-const HOSTILE_NOUN =
-	/^(?:(?:is|are|was|were|è|sono|era) )?(?:\S+ )?(?:enemy|enemies|foe|foes|rival|rivals|adversary|adversaries|nemic[oa]|nemici|nemiche|rivale|rivali|avversari[oa]?|avversarie)(?: |$)/;
+/** Copulas and auxiliaries, any number of them: "has been", "è stato", "sta". */
+const AUXILIARIES =
+	'(?:(?:is|are|was|were|has|have|had|been|being|è|sono|era|ha|hanno|si|stato|stata|stati|viene|vengono|sta|stanno) )*';
+
+/** A person or side hostile to another, named: first, or after an article and one word ("is a
+ * sworn enemy of"). The word is not a negation or a preposition, so "against enemies" is not
+ * one. */
+const HOSTILE_NOUN = new RegExp(
+	`^${AUXILIARIES}(?:(?:a|an|the|il|lo|la|l|i|gli|le|un|uno|una) )?` +
+		'(?:(?!(?:no|not|non|against|from|contro|da|dal|dai|dagli) )\\S+ )?' +
+		'(?:enemy|enemies|foe|foes|rival|rivals|adversary|adversaries|nemic[oa]|nemici|nemiche|rivale|rivali|avversari[oa]?|avversarie)(?: |$)'
+);
 
 /** A hostile act, where the phrase opens with it, so that "protects from the threat of" is not
- * one. English and Italian, the two shipped languages. */
+ * one, and not done with or for somebody, which is a companion or a servant ("hunts with",
+ * "kills for"). English and Italian, the two shipped languages. */
 const HOSTILE_VERB = new RegExp(
-	'^(?:(?:is|are|was|were|has|have|è|sono|era|ha|hanno|si) )?(?:' +
+	`^${AUXILIARIES}(?:` +
 		[
 			'(?:fights?|fighting|fought) against',
 			'at war with',
+			'wars (?:with|on|against)',
+			'wages war (?:on|against)',
 			'hostile',
 			'opposes',
 			'opposed (?:to|by)',
 			'(?:attacks|attacked|threatens|threatened|hunts|hunted|kills|killed)',
 			'(?:destroys|destroyed|harms|harmed|persecutes|persecuted)',
 			'(?:besieges|besieged|betrays|betrayed|hates|hated)',
-			'(?:combatte|combattono|combattut[oaie]|lotta) contro',
+			'(?:combatte|combattono|combattendo|combattut[oaie]|lotta) contro',
 			'in (?:guerra|lotta) con(?:tro)?',
 			'oppone',
 			'ostil[ei]',
@@ -484,7 +496,7 @@ const HOSTILE_VERB = new RegExp(
 			'(?:perseguita|perseguitat[oaie]|assedia|assediat[oaie])',
 			'(?:aggredisce|aggredit[oaie]|tradisce|tradit[oaie]|odia|odiat[oaie])'
 		].join('|') +
-		')(?: |$)'
+		')(?! (?:with|alongside|for|con|per|insieme)(?: |$))(?: |$)'
 );
 
 /** `label` as the two patterns read it: the words, lower case, however they are joined. */
