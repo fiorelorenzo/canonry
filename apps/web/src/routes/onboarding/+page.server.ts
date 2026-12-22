@@ -128,13 +128,13 @@ export const actions: Actions = {
 	},
 
 	upload: async ({ request, url, locals }) => {
-		await signedIn(locals, url);
-		return answer(await previewUpload(await request.formData(), locals.locale));
+		const { userId } = await signedIn(locals, url);
+		return answer(await previewUpload(await request.formData(), { userId, locale: locals.locale }));
 	},
 
 	confirm: async ({ request, url, locals }) => {
-		await signedIn(locals, url);
-		return answer(await previewAgain(await request.formData(), locals.locale));
+		const { userId } = await signedIn(locals, url);
+		return answer(await previewAgain(await request.formData(), { userId, locale: locals.locale }));
 	},
 
 	start: async ({ request, url, locals }) => {

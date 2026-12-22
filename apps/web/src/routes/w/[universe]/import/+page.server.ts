@@ -67,12 +67,22 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 export const actions: Actions = {
 	upload: async ({ request, params, locals }) => {
 		await writer(locals.user?.id, params.universe, locals.locale);
-		return answer(await previewUpload(await request.formData(), locals.locale));
+		return answer(
+			await previewUpload(await request.formData(), {
+				userId: locals.user!.id,
+				locale: locals.locale
+			})
+		);
 	},
 
 	confirm: async ({ request, params, locals }) => {
 		await writer(locals.user?.id, params.universe, locals.locale);
-		return answer(await previewAgain(await request.formData(), locals.locale));
+		return answer(
+			await previewAgain(await request.formData(), {
+				userId: locals.user!.id,
+				locale: locals.locale
+			})
+		);
 	},
 
 	start: async ({ request, params, locals }) => {

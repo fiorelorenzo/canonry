@@ -8,7 +8,7 @@ import { importFeed } from './import-feed.ts';
 import { storeUpload, tempUploadPath, type ImportJobRow, type ProposalRow } from './onboarding.ts';
 
 async function quoteFor(fileName: string, content: string, end: number) {
-	const { tempId } = await storeUpload(new TextEncoder().encode(content), fileName);
+	const { tempId } = await storeUpload(new TextEncoder().encode(content), fileName, 'reader');
 	const [shown] = await importFeed({ artefactPath: tempUploadPath(tempId) } as ImportJobRow, [
 		{
 			id: tempId,

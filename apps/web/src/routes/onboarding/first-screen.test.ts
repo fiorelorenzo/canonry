@@ -148,7 +148,7 @@ describe('the first screen and import progress', () => {
 			.update(userBilling)
 			.set({ subscriptionCredits: 0, purchasedCredits: 0 })
 			.where(eq(userBilling.userId, userId));
-		const { tempId } = await storeUpload(NOTES, 'mill-row.md');
+		const { tempId } = await storeUpload(NOTES, 'mill-row.md', userId);
 
 		const { result } = await run(actions.start, userId, {
 			tempId,
@@ -173,7 +173,7 @@ describe('the first screen and import progress', () => {
 				kind: 'homebrew'
 			})
 			.returning();
-		const { tempId } = await storeUpload(NOTES, 'mill-row.md');
+		const { tempId } = await storeUpload(NOTES, 'mill-row.md', userId);
 		return createImportJob(db, {
 			universeId: world!.id,
 			createdBy: userId,

@@ -232,28 +232,45 @@ function tempUploadNamePath(tempId: string): string {
 	return path.join(importRoot(), `${tempId}.name`);
 }
 
+/** The account an upload belongs to, stored beside its bytes like its name (LOR-1685): the
+ * id comes back through a form field, so knowing it must not be enough to read the file. */
+function tempUploadOwnerPath(tempId: string): string {
+	return path.join(importRoot(), `${tempId}.owner`);
+}
+
+/** An upload id is one of `storeUpload`'s own, so it has to look like one before it names a
+ * file. */
+const UPLOAD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
 /** Stores an uploaded file's raw bytes under a temp name before an import_job row (and
  * therefore a real id) exists - D1's confirm step needs to re-open the same archive after
  * the detect step without asking the GM to upload twice. */
-export async function storeUpload(bytes: Uint8Array, fileName: string): Promise<StoredUpload> {
+export async function storeUpload(
+	bytes: Uint8Array,
+	fileName: string,
+	ownerId: string
+): Promise<StoredUpload> {
 	const root = importRoot();
 	await mkdir(root, { recursive: true });
 	const tempId = randomUUID();
+	await writeFile(tempUploadOwnerPath(tempId), ownerId, 'utf8');
 	await writeFile(tempUploadPath(tempId), bytes);
 	await writeFile(tempUploadNamePath(tempId), fileName, 'utf8');
 	return { tempId, bytes: bytes.byteLength };
 }
 
-/** Re-opens a stored upload the same way the upload action opened it, name included.
- * Every call site that used to pair `readFile(tempUploadPath(...))` with
- * `ArchiveSourceReader.open` goes through here instead, so a single-file upload survives
- * the round trip from detect to start rather than failing to parse as a zip on the second
- * step. A stored upload with no name file beside it is one written before this existed:
- * it opens under a dull name rather than failing, which for an archive changes nothing at
- * all, since the name is only ever used for the single-document case. */
+/** Re-opens a stored upload for the account that made it, the same way the upload action
+ * opened it, name included. Null for an id that is not one, an upload that is gone, and
+ * somebody else's alike: the answer says nothing about which.
+ * A stored upload with no name file beside it opens under a dull name rather than failing,
+ * which for an archive changes nothing, since the name is only used for a single document. */
 export async function openStoredUpload(
-	tempId: string
-): Promise<{ bytes: Uint8Array; reader: ArchiveSourceReader }> {
+	tempId: string,
+	ownerId: string
+): Promise<{ bytes: Uint8Array; reader: ArchiveSourceReader } | null> {
+	if (!UPLOAD_ID.test(tempId)) return null;
+	const owner = await readFile(tempUploadOwnerPath(tempId), 'utf8').catch(() => null);
+	if (owner !== ownerId) return null;
 	const bytes = new Uint8Array(await readFile(tempUploadPath(tempId)));
 	const fileName = await readFile(tempUploadNamePath(tempId), 'utf8').catch(() => 'upload');
 	return { bytes, reader: ArchiveSourceReader.openUpload(bytes, fileName, DEFAULT_ARCHIVE_LIMITS) };

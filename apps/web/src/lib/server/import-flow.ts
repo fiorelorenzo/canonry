@@ -77,10 +77,6 @@ export function intakeData() {
 	};
 }
 
-/** The stored upload's id comes back through a form field, so it has to look like one before
- * it names a file. */
-const UPLOAD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-
 async function estimateFor(playbookId: KnownPlaybookId, documentCount: number) {
 	const averages = await estimateAveragesFor(db(), playbookId);
 	return deriveJobBudget(averages, documentCount);
@@ -116,7 +112,16 @@ async function preview(input: {
 	};
 }
 
-export async function previewUpload(form: FormData, locale: Locale): Promise<ImportStep> {
+/** Who is importing, in which language. */
+export interface Importer {
+	userId: string;
+	locale: Locale;
+}
+
+export async function previewUpload(
+	form: FormData,
+	{ userId, locale }: Importer
+): Promise<ImportStep> {
 	const t = messages(locale).import.upload.errors;
 	const file = form.get('file');
 	if (!(file instanceof File) || file.size === 0) {
@@ -140,7 +145,7 @@ export async function previewUpload(form: FormData, locale: Locale): Promise<Imp
 		};
 	}
 	const detected = await detectSource(reader);
-	const { tempId } = await storeUpload(bytes, file.name);
+	const { tempId } = await storeUpload(bytes, file.name, userId);
 	return {
 		ok: true,
 		preview: await preview({
@@ -159,7 +164,7 @@ export async function previewUpload(form: FormData, locale: Locale): Promise<Imp
 function storedUpload(form: FormData) {
 	const tempId = String(form.get('tempId') ?? '');
 	const playbookId = form.get('playbookId');
-	if (!UPLOAD_ID.test(tempId) || !isKnownPlaybookId(playbookId)) return null;
+	if (!isKnownPlaybookId(playbookId)) return null;
 	return {
 		tempId,
 		playbookId,
@@ -168,15 +173,24 @@ function storedUpload(form: FormData) {
 	};
 }
 
-export async function previewAgain(form: FormData, locale: Locale): Promise<ImportStep> {
+export async function previewAgain(
+	form: FormData,
+	{ userId, locale }: Importer
+): Promise<ImportStep> {
 	const stored = storedUpload(form);
-	if (!stored) {
+	const upload = stored && (await openStoredUpload(stored.tempId, userId));
+	if (!stored || !upload) {
 		return { ok: false, status: 400, error: messages(locale).import.upload.errors.lostUpload };
 	}
-	const { reader } = await openStoredUpload(stored.tempId);
 	return {
 		ok: true,
-		preview: await preview({ ...stored, confident: true, detail: null, notices: [], reader })
+		preview: await preview({
+			...stored,
+			confident: true,
+			detail: null,
+			notices: [],
+			reader: upload.reader
+		})
 	};
 }
 
@@ -188,14 +202,14 @@ export interface ImportTarget {
 
 export async function startImport(
 	form: FormData,
-	input: { userId: string; locale: Locale; target: () => Promise<ImportTarget> }
+	input: Importer & { target: () => Promise<ImportTarget> }
 ): Promise<{ ok: true; jobId: string } | Extract<ImportStep, { ok: false }>> {
 	const t = messages(input.locale).import.upload.errors;
 	const stored = storedUpload(form);
-	if (!stored) return { ok: false, status: 400, error: t.lostUpload };
+	const upload = stored && (await openStoredUpload(stored.tempId, input.userId));
+	if (!stored || !upload) return { ok: false, status: 400, error: t.lostUpload };
 	const { tempId, playbookId } = stored;
-
-	const { bytes, reader } = await openStoredUpload(tempId);
+	const { bytes, reader } = upload;
 	const shown = await preview({ ...stored, confident: true, detail: null, notices: [], reader });
 	const refused = (error: string) => ({ ok: false as const, status: 400, error, preview: shown });
 	if (shown.blocked) {
