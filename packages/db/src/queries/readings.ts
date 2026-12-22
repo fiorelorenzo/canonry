@@ -552,11 +552,13 @@ export async function applyReading(db: Db, input: ApplyReadingInput): Promise<Ap
 		}
 		retracted.push(...lost.filter((row) => !awaiting(row)));
 
+		// What of the GM's nothing has read: the entry waits for it (LOR-1303).
+		const waiting = unread.some((span) => own.has(span.start));
 		// A correction none of whose sentences is left lapses, once nothing of the GM's is still
 		// unread that could be saying it again (LOR-1301).
-		const waiting = result === null || unread.some((span) => own.has(span.start));
+		const unsure = result === null || waiting;
 		for (const { row, said } of [...corrections.values()].flat()) {
-			const lapses = !waiting && said.length === 0 && !row.sentences.some((h) => inBody.has(h));
+			const lapses = !unsure && said.length === 0 && !row.sentences.some((h) => inBody.has(h));
 			const added = said.filter((hash) => !row.sentences.includes(hash));
 			if (lapses !== row.lapsed || added.length > 0) {
 				await setCorrection(tx, row.id, [...row.sentences, ...added], lapses);
@@ -597,7 +599,7 @@ export async function applyReading(db: Db, input: ApplyReadingInput): Promise<Ap
 			);
 		}
 
-		if (result || read) {
+		if (result || read || waiting) {
 			const before = new Map<string, number>();
 			for (const hash of read?.sentences ?? []) before.set(hash, (before.get(hash) ?? 0) + 1);
 			const sentences: string[] = [];
@@ -627,6 +629,7 @@ export async function applyReading(db: Db, input: ApplyReadingInput): Promise<Ap
 				sentences,
 				unresolved: [...unresolved.values()],
 				version: (read?.version ?? 0) + 1,
+				waiting,
 				readAt: new Date()
 			};
 			await tx
@@ -836,4 +839,35 @@ async function fileDrafts(
 	}
 	for (const batch of batches(rows)) await tx.insert(proposal).values(batch);
 	return rows.length;
+}
+
+/** Which of these entries have something of the GM's that nothing has read yet. */
+export async function entriesNotReadYet(
+	db: Pick<Db, 'select'>,
+	entityIds: readonly string[]
+): Promise<Set<string>> {
+	if (entityIds.length === 0) return new Set();
+	const rows = await db
+		.select({ entityId: entryReading.entityId })
+		.from(entryReading)
+		.where(and(inArray(entryReading.entityId, [...entityIds]), entryReading.waiting));
+	return new Set(rows.map((row) => row.entityId));
+}
+
+/** Every entry of a universe that waits to be read, with the revision a job can name to do it. */
+export async function readingsWaiting(
+	db: Pick<Db, 'selectDistinctOn'>,
+	universeId: string
+): Promise<{ entityId: string; entityName: string; revisionId: string }[]> {
+	return db
+		.selectDistinctOn([entryReading.entityId], {
+			entityId: entryReading.entityId,
+			entityName: entity.name,
+			revisionId: revision.id
+		})
+		.from(entryReading)
+		.innerJoin(entity, eq(entity.id, entryReading.entityId))
+		.innerJoin(revision, eq(revision.entityId, entryReading.entityId))
+		.where(and(eq(entryReading.universeId, universeId), entryReading.waiting))
+		.orderBy(entryReading.entityId, desc(revision.createdAt));
 }

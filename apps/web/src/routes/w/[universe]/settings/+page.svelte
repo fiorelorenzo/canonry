@@ -550,6 +550,11 @@
 						</Button>
 					</form>
 				</div>
+				{#if !aiEnabled && data.notReadYet > 0}
+					<p class="mt-3 text-meta text-ink-2" data-not-read-yet>
+						{t.aiToggle.waiting(data.notReadYet, data.readingCredits)}
+					</p>
+				{/if}
 				{#if !aiEnabled}
 					<!-- Round eleven P2 (#344), and guardrail 4 more than P2: the copilot's hue is
 					     the last thing that should announce that the copilot is off. This notice is

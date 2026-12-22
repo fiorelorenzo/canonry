@@ -289,6 +289,9 @@
 					     comment has the rest of this decision. -->
 						<span>{t.entry.complete.aiOff}</span>
 					{/if}
+					{#if data.notReadYet}
+						<span data-not-read-yet>{t.entry.complete.notReadYet}</span>
+					{/if}
 				</div>
 				<!-- U4 (#452): this used to be its own bordered row under the title, holding
 			     both the control and the sentence; the control moved above, onto the

@@ -63,6 +63,8 @@ export {
 } from './queries/reading-corrections.js';
 export {
 	applyReading,
+	entriesNotReadYet,
+	readingsWaiting,
 	isReadingDraft,
 	readingDraftSource,
 	readingTarget,

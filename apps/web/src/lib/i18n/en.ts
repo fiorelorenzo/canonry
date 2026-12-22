@@ -674,7 +674,8 @@ export const en: Messages = {
 			running: 'The Loremaster is drafting this entry',
 			empty: 'Nothing to complete right now.',
 			genericFailure: 'Complete could not run.',
-			aiOff: 'Writing is switched off for this universe.'
+			aiOff: 'Writing is switched off for this universe.',
+			notReadYet: 'Not read yet.'
 		},
 
 		sections: {
@@ -2223,7 +2224,9 @@ export const en: Messages = {
 				resumeWriting: 'Resume writing',
 				resumingWriting: 'Resuming writing…',
 				offNotice: (universeName) =>
-					`Writing is off for ${universeName}. Search and mention suggestions still spend from your included quota like any other request; they simply cost nothing, on or off.`
+					`Writing is off for ${universeName}. Search and mention suggestions still spend from your included quota like any other request; they simply cost nothing, on or off.`,
+				waiting: (entries, credits) =>
+					`${entries === 1 ? '1 entry saved while writing was off is' : `${entries} entries saved while writing was off are`} not read yet. Resuming reads ${entries === 1 ? 'it' : 'them'}, ${credits === 0 ? 'at no credits' : `at ${credits} credits for every 40 sentences of each`}.`
 			},
 			propagationCap: {
 				heading: 'Propagation cap',

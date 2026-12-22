@@ -680,7 +680,8 @@ export const it: Messages = {
 			running: 'Il Loremaster sta scrivendo una bozza per questa voce',
 			empty: 'Al momento non c\u2019è nulla da completare.',
 			genericFailure: 'Non è stato possibile eseguire il completamento.',
-			aiOff: 'La scrittura è disattivata per questo universo.'
+			aiOff: 'La scrittura è disattivata per questo universo.',
+			notReadYet: 'Non ancora letta.'
 		},
 
 		sections: {
@@ -2294,7 +2295,9 @@ export const it: Messages = {
 				resumeWriting: 'Riprendi la scrittura',
 				resumingWriting: 'Ripresa della scrittura…',
 				offNotice: (universeName) =>
-					`La scrittura è disattivata per ${universeName}. Ricerca e suggerimenti di menzione continuano comunque a pesare sulla tua quota inclusa come qualsiasi altra richiesta; semplicemente non costano nulla, attivi o no.`
+					`La scrittura è disattivata per ${universeName}. Ricerca e suggerimenti di menzione continuano comunque a pesare sulla tua quota inclusa come qualsiasi altra richiesta; semplicemente non costano nulla, attivi o no.`,
+				waiting: (entries, credits) =>
+					`${entries === 1 ? '1 voce salvata con la scrittura spenta non è ancora letta' : `${entries} voci salvate con la scrittura spenta non sono ancora lette`}. Riprendendo ${entries === 1 ? 'viene letta' : 'vengono lette'}, ${credits === 0 ? 'senza crediti' : `a ${credits} crediti ogni 40 frasi di ciascuna`}.`
 			},
 			propagationCap: {
 				heading: 'Limite di propagazione',

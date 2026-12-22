@@ -931,6 +931,8 @@ export interface Messages {
 			empty: string;
 			genericFailure: string;
 			aiOff: string;
+			/** LOR-1303: something saved here has not been read into claims. */
+			notReadYet: string;
 		};
 		/** O2 (#284): the entry aside, five collapsible sections rather than the tab strip
 		 * whose fifth label used to hang off a 256px column in Italian. `sectionsAriaLabel`
@@ -2574,6 +2576,8 @@ export interface Messages {
 				resumeWriting: string;
 				resumingWriting: string;
 				offNotice: (universeName: string) => string;
+				/** LOR-1303: what resuming reads, and its price for each batch of 40 sentences. */
+				waiting: (entries: number, credits: number) => string;
 			};
 			/** Decision C3 amendment (docs/design/DECISIONS.md "Round nine"): the per-universe
 			 * propagation cap, in the same visual language as `aiToggle` above it. Issue

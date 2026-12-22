@@ -97,8 +97,9 @@ async function readOnce(input: ReadEntryInput): Promise<ReadEntryResult> {
 		await requireAiEnabled(db, input.universeId);
 	} catch (err) {
 		if (!(err instanceof AiDisabledError)) throw err;
-		await applyReading(db, { target, result: null, locale });
-		return { status: 'ai-disabled' };
+		// Stale is read again, or the sentence it moved to would not be marked as waiting.
+		const kept = await applyReading(db, { target, result: null, locale });
+		return kept.status === 'stale' ? kept : { status: 'ai-disabled' };
 	}
 
 	const names = await readableNames(db, target.universeId);

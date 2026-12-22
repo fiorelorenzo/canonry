@@ -19,7 +19,8 @@ import {
 	ClaimNotFoundError,
 	markReadingWrong,
 	ReadingCorrectionError,
-	type Db
+	type Db,
+	entriesNotReadYet
 } from '@canonry/db';
 import { renderClaimLine, renderFlagReason, renderSource } from '@canonry/canon';
 import { messages } from '#lib/i18n/index.ts';
@@ -235,6 +236,8 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 			// already loads for the endpoint, never redefined as a second query.
 			hasImageStyle: world.imageStyleId !== null
 		},
+		// LOR-1303: something here was saved while nothing could read it.
+		notReadYet: (await entriesNotReadYet(conn, [current.id])).has(current.id),
 		entity: {
 			id: current.id,
 			type: current.type,
