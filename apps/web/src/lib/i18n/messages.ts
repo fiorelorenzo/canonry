@@ -141,9 +141,32 @@ export interface Messages {
 			slow: string;
 		};
 	};
+	/** LOR-1591, decision RD5: the sentence beside the Loremaster's face, one per state. The
+	 * face never appears without one. None says anything about the canon being right
+	 * (guardrail 7). */
+	loremaster: {
+		idle: string;
+		listening: string;
+		/** Reading for an answer. */
+		reading: string;
+		/** A save's background plan is running. */
+		readingSave: string;
+		drafting: string;
+		waiting: (count: number) => string;
+		/** After an accept. */
+		done: string;
+		/** A model call failed. */
+		sorry: string;
+		/** Generation is off in this world. */
+		asleep: string;
+		/** Drafting at the table. */
+		table: string;
+	};
 	shell: {
 		/** The visually-hidden "skip to content" link every page starts with. */
 		skipToContent: string;
+		/** The loader's status text while the next page is being fetched. */
+		routeLoading: string;
 		signedInAs: (name: string) => string;
 		notSignedIn: string;
 		signIn: string;
@@ -173,36 +196,27 @@ export interface Messages {
 			 * string here. */
 			setupWarning: (count: number) => string;
 		};
-		/** Issue #150 (F2 = A, H1's spend rule): the shell footer's quota meter
-		 * (QuotaMeter.svelte). Two lines, not one - included quota and warm budget
-		 * are counted separately (SPEC.md §15) and never merge into one number.
-		 * `ratio` formats "remaining / total" once for both lines (G2: tabular
-		 * figures, per-locale grouping) rather than each line writing its own
-		 * template. Guardrail 7 / SPEC.md §15: both totals passed to `ratio` are
-		 * always a real, finite number - this namespace holds no "unlimited"
-		 * string to reach for.
-		 *
-		 * Issue #201: each line is a button (`includedExplainLabel`/`warmExplainLabel`
-		 * is its accessible name) that opens a popover explaining what that budget
-		 * pays for, in product terms - the popover title reuses `includedHeading`/
-		 * `warmHeading` rather than a third copy of the same word. `warmHeading`'s
-		 * value is "Table prep" in English from this issue on: the label only, every
-		 * `warm_*` identifier in schema and code is untouched (same split #119 settled
-		 * for entry types). `renews`/`noRenewalDate` read `ShellQuota.periodEnd`, the
-		 * same `balance.periodEnd` `/settings/billing` already renders - nothing here
-		 * recomputes it. The popover's own link to that page reuses
-		 * `shell.accountMenu.planAndCredits` rather than a fourth string naming the
-		 * same destination. */
+		/** RD7: the rail's own controls. */
+		rail: {
+			/** The search control above the places, which opens the palette. */
+			search: string;
+			collapse: string;
+			expand: string;
+		};
+		/** Issue #150 (F2 = A, H1's spend rule): the two budgets, counted separately
+		 * (SPEC.md §15) and never merged into one number. `/settings/billing` draws their
+		 * meters; the shell only says when one is nearly spent (RD7). `ratio` formats
+		 * "remaining / total" once for both (G2). Guardrail 7: both totals are a real, finite
+		 * number. `warmHeading` is "Table prep" (issue #201): the label only, every `warm_*`
+		 * identifier in schema and code is untouched. The two popover bodies say what each
+		 * budget pays for. */
 		quota: {
 			includedHeading: string;
 			warmHeading: string;
 			ratio: (remaining: number, total: number) => string;
-			includedExplainLabel: string;
 			includedPopoverBody: string;
-			warmExplainLabel: string;
 			warmPopoverBody: string;
-			renews: (date: string) => string;
-			noRenewalDate: string;
+			nearlySpent: (heading: string, ratio: string) => string;
 		};
 		/** Issue #138 (I1 = B): the signed-out door at `/`. The three outbound links
 		 * reuse `auth.footer` (the same bar shape on the auth pages, #139) rather than
@@ -212,22 +226,22 @@ export interface Messages {
 			/** G10's export sentence, one line under the door's two actions. */
 			exportNote: string;
 		};
-		/** Issue #148 (I10 = B): the phone top bar and bottom tabs PhoneNav.svelte
-		 * renders below `md` - the drawer trigger (hamburger + current universe or
-		 * "Canonry"), the palette icon and the account avatar link, plus the
-		 * generalised E4 tab bar for universe mode. Entries/Proposals reuse
-		 * `universe.nav`'s own labels rather than a second copy; `ask` and `more`
-		 * have no existing short label elsewhere to reuse. */
+		/** RD7: the phone's top bar, bottom bar and "More" sheet (PhoneNav.svelte). */
 		phoneNav: {
+			/** Account mode's menu button. */
 			openNavLabel: string;
 			openNavDescription: string;
 			closeNavLabel: string;
 			paletteTriggerLabel: string;
-			accountLabel: string;
+			/** Names the Loremaster button, before the sentence beside its face. */
+			askLabel: string;
 			tabsAriaLabel: string;
-			/** #285 (O3): the third tab is the Loremaster launcher rather than a link to the
-			 * route, so it reads its label from `shell.quickAsk.name`. */
+			/** The bottom bar's first place, shorter than the rail's "Da decidere". */
+			decide: string;
+			/** The centre plus. */
+			write: string;
 			more: string;
+			worldSettings: string;
 		};
 		/** Issue #143 (I6 = B): the account menu that replaces the plain link wave one
 		 * left as a placeholder. `docs`/`privacy` reuse `auth.footer`'s own copy and
@@ -375,9 +389,7 @@ export interface Messages {
 			currentPlan: (planName: string) => string;
 			renews: (date: string) => string;
 			noRenewalDate: string;
-			includedThisPeriod: string;
 			purchased: string;
-			warmBudget: string;
 			/** SPEC.md §17's own example: Italian wants a decimal comma and this is where a
 			 * bare noun would also mispluralise ("1 crediti") if it were not routed through
 			 * `Intl.PluralRules`. */
@@ -843,12 +855,39 @@ export interface Messages {
 		 * are not otherwise announced as a group). `gmViewDescription`/`playerPreviewActive` are
 		 * the one-line sentence under the control - present, and the same single line, in both
 		 * states, saying which view is showing, so nothing reflows when it changes. */
+		/** LOR-1583: an entry whose players still read the version of an earlier reveal. */
+		older: {
+			title: string;
+			/** The entry has no page: players were only told things about it. */
+			titleClaims: string;
+			/** Shown when text was fenced after the reveal and the difference is still open. */
+			fenced: string;
+			see: string;
+			removed: string;
+			added: string;
+			whole: string;
+			reveal: string;
+			changed: string;
+			/** Revealing failed for a reason other than the entry having changed. */
+			failed: string;
+			fact: (value: string, sentence: string) => string;
+			/** Where a `[[Name]]` leads, when it changes; null for leading nowhere. */
+			link: (written: string, from: string | null, to: string | null) => string;
+			name: (from: string, to: string) => string;
+			kind: (from: string, to: string) => string;
+			aliases: (from: string, to: string) => string;
+			pictures: (added: number, removed: number) => string;
+			cover: string;
+			/** The sessions a relation holds in; a null end is open. */
+			sessions: (from: number | null, to: number | null) => string;
+		};
 		prose: {
 			gmView: string;
 			playersView: string;
 			viewAriaLabel: string;
 			gmViewDescription: string;
 			playerPreviewActive: string;
+			playersViewNothing: string;
 			/** V6 = A, #499: the accessible name of the change bar `EntryProseWithSecrets.svelte`
 			 * draws beside a block a pending proposal targets. The bar has no visible text of
 			 * its own (a thin rule in the margin, not a label), so this is what a keyboard or
@@ -906,7 +945,7 @@ export interface Messages {
 			generateAction: string;
 			/** What one cover costs, stated before the click that spends it (G11). */
 			generateHint: (credits: number) => string;
-			/** The sentence beside `ModelRunning`'s spinner (#345): generation is synchronous,
+			/** The sentence beside `ModelRunning`'s face (#345): generation is synchronous,
 			 * so this wait happens inside the click that started it. */
 			generateRunning: string;
 			/** Above the candidate, saying in one line why there is still a button to press. */
@@ -1872,30 +1911,24 @@ export interface Messages {
 	/** Issue #121's sweep: table mode - the context strip, pinned cards, quick actions,
 	 * quick notes, instant search, the phone tab bar, the ambient audio player. */
 	table: {
-		/** `+layout.svelte`'s browser-tab title and `ContextStrip`'s persistent "mode is
-		 * on" chip - the same word in both, so the tab and the strip never disagree about
-		 * what mode this is. */
+		/** The page's title and the browser tab's. */
 		title: string;
 
-		contextStrip: {
-			/** The active-session chip prefix ("Table mode: on"), shared with
-			 * `+layout.svelte`'s browser-tab title (#792) so the tab and the strip never
-			 * disagree about what mode this is. Only rendered once a place is declared -
-			 * `notStarted` below is the not-started chip's entire content. */
-			modeOn: string;
-			/** #792: the not-started chip. Replaces the old `noPlaceDeclared` fragment and
-			 * the strip's own declare/change toggle - `+page.svelte`'s cold `EmptyState`
-			 * action is now the one control that begins a session, so the strip states
-			 * what table mode is and that it has not started, nothing more. */
-			notStarted: string;
-			pinnedIn: (ms: number) => string;
-			change: string;
-			exit: string;
-			/** #792: the exit button's own `title`. `table/end/+server.ts` closes the
-			 * running `session_context` and broadcasts `session-ended` to every client
-			 * subscribed to this universe's table stream, not only the one that clicked -
-			 * said here so exiting is never a surprise. */
-			exitTooltip: string;
+		/** The table's own light or dark switch: it starts dark whatever the app is set to. */
+		theme: {
+			toLight: string;
+			toDark: string;
+		};
+
+		header: {
+			session: (name: string) => string;
+			noSession: string;
+			changePlace: string;
+			end: string;
+			/** Ending closes the running `session_context` for every connected client. */
+			endWarning: string;
+			confirmEnd: string;
+			stay: string;
 		};
 
 		declareContext: {
@@ -1903,7 +1936,6 @@ export interface Messages {
 			whereArePlayers: string;
 			placePlaceholder: string;
 			placeCandidatesLabel: string;
-			placeTag: string;
 			noPlaceMatch: (query: string) => string;
 			sessionLabel: string;
 			noSessionOption: string;
@@ -1912,59 +1944,60 @@ export interface Messages {
 			declaring: string;
 		};
 
-		/** #529: an artifact that exists, fresh or stale, always carries its text - shared
-		 * copy between the place panel's own brief and every pinned NPC's row, since both
-		 * read `BriefStatus`. */
+		/** An artifact that exists, fresh or stale, always carries its text: the place's own
+		 * brief and every pin's. */
 		brief: {
 			missing: string;
 			mayBeOutdated: string;
 		};
 
-		pinnedCards: {
+		who: {
+			heading: string;
+			foundIn: (ms: number) => string;
 			empty: string;
-			listLabel: string;
 			declaredPlace: string;
 			hopsFromPlace: (hops: number) => string;
-			pendingProposal: string;
-			/** After a pin's edge when it was read from an entry's text (LOR-1299). */
-			readRelation: string;
-			warmBriefAt: (relativeTime: string) => string;
-			staleSince: (relativeTime: string) => string;
-			notWarmedThisSession: string;
-			justNow: string;
-			minutesAgo: (minutes: number) => string;
-			hoursAgo: (hours: number) => string;
+			/** After a line the machine read from a sentence, or a rule derived. */
+			read: string;
+			derived: string;
+			saysHeading: (name: string) => string;
+			more: (count: number) => string;
+			revealed: string;
+			reveal: (name: string) => string;
+			revealNeedsSession: string;
+			/** Asked once before a person or thing is revealed: it cannot be taken back. */
+			confirmReveal: (name: string) => string;
+			confirm: string;
+			cancel: string;
+			note: (name: string) => string;
+			/** A model wrote what is waiting (amber), or only the GM did. */
+			proposalWaiting: string;
+			noteWaiting: string;
 		};
 
-		phoneTabBar: {
-			navLabel: string;
-			here: string;
-			actions: string;
-			ask: string;
-			queue: string;
+		place: {
+			heading: string;
+			nearby: string;
 		};
 
-		/** Issue #74's "+ NPC here" / "+ create a child location" labels, reused verbatim
-		 * as the "via" attribution on the toast and the session's own live proposal list
-		 * (`table.home`) - one translated phrase per action, never a second one drifting
-		 * out of sync with the dock's own button. */
+		/** The quick actions' names, reused in the toast and the arrivals that name them. */
 		actionLabels: {
 			npcHere: string;
 			createChildLocation: string;
 			quickNote: string;
 		};
 
-		quickActionDock: {
-			markAsRevealed: string;
-			markAsRevealedDisabledTitle: string;
-			drafting: string;
+		dock: {
 			barLabel: string;
-			more: string;
-			nameChildLocation: string;
+			whoIsThis: string;
+			revealPlace: string;
+			drafting: string;
+			nameChildLocation: (place: string) => string;
 			locationPlaceholder: string;
 			create: string;
 			creating: string;
-			jotNote: string;
+			cancel: string;
+			npcWithoutModel: string;
 		};
 
 		quickNoteForm: {
@@ -1977,14 +2010,16 @@ export interface Messages {
 			saveAsProposal: string;
 			savingAsProposal: string;
 		};
-
 		instantSearch: {
 			whoIsThis: string;
 			placeholder: string;
 			searching: string;
-			instantLane: string;
-			fastLane: string;
-			laneStatus: (laneName: string, ms: number) => string;
+			searchingByMeaning: string;
+			byName: string;
+			byMeaning: string;
+			/** Read out, not shown: how many results the list under the field has. */
+			found: (count: number) => string;
+			laneStatus: (how: string, ms: number) => string;
 			noMatch: (query: string) => string;
 			aka: (alias: string) => string;
 		};
@@ -2016,60 +2051,23 @@ export interface Messages {
 			audioGraphAriaLabel: string;
 		};
 
-		/** #529 (round eighteen, W1 = B for the phone): `TableDeck.svelte`'s own chrome -
-		 * the position/name announcement, the place card's kind line and empty-brief
-		 * copy, a pin's own missing/empty-brief lines and its stale marker, and the two
-		 * actions (open the entry, mark as revealed) that have no equivalent string
-		 * elsewhere. Everything else the deck says - "Note", the disclaimer, "Mark as
-		 * revealed", why a pin is here - is `quickNoteForm`, `quickActionDock` and
-		 * `pinnedCards` reused outright, since the deck and the board (#529's A) show
-		 * the same content and must say it identically. */
-		deck: {
-			regionLabel: string;
-			stripLabel: string;
-			roleDescription: string;
-			positionOf: (current: number, total: number, name: string) => string;
-			placeKind: string;
-			placeBriefEmpty: string;
-			placeContextEmpty: string;
-			briefMissing: string;
-			briefEmpty: string;
-			briefMayBeOutdated: string;
-			pendingProposal: string;
-			openEntry: string;
-			revealing: string;
-			revealed: string;
-			noteFormLabel: (name: string) => string;
+		arrivals: {
+			heading: string;
+			empty: string;
+			noteSaved: (targetName: string) => string;
+			draft: string;
+			scaffold: string;
+			/** What a draft was made from: the place's name, none of its text. */
+			draftedFrom: (place: string) => string;
+			scaffoldFrom: (place: string) => string;
+			decideLater: string;
 		};
 
-		/** `+page.svelte`'s own chrome: the table-mode home screen around the components
-		 * above - section headings, the empty-context prompt, toasts, and the session's
-		 * own live proposal feed (issue #79). */
 		home: {
-			/** #792: the cold `EmptyState`'s own message - what table mode is, not only
-			 * that nothing is declared yet. */
 			noContextDeclared: string;
-			/** #792: the cold `EmptyState`'s action button, replacing #470's inline
-			 * quick-declare `Combobox` - one control for the one act of beginning a
-			 * session, opening the same `DeclareContext` form `contextStrip.change` opens
-			 * afterward. */
 			beginTableMode: string;
-			placeHeading: string;
-			nearbyHeading: string;
-			hereHeading: string;
-			noteHeading: string;
-			arrivals: {
-				heading: string;
-				empty: string;
-				noteSaved: (targetName: string) => string;
-			};
 			draftingNpc: string;
-			/** Issue #576: one complete sentence per action that can fail, not a label
-			 * plus a shared suffix. The composed shape made the Italian participle agree
-			 * with an interpolated label whose gender the catalogue cannot know ("+ Luogo
-			 * non riuscita"), and no wording fixes that. The three keys are the three
-			 * actions `/table/actions` accepts, so the set is closed and a translator can
-			 * read every sentence it will ever produce. */
+			/** One complete sentence per action that can fail (#576). */
 			actionFailed: {
 				npc: (reason: string) => string;
 				location: (reason: string) => string;
@@ -2079,22 +2077,10 @@ export interface Messages {
 			savedAsProposal: (via: string) => string;
 			savedAsProposalScaffold: (via: string) => string;
 			markedRevealed: (name: string) => string;
+			/** Players knew it already, in the version revealed then: the new one waits (RD11). */
+			revealedOlder: (name: string) => string;
 			noteSaveFailed: string;
 			sessionEnded: (proposalCount: number) => string;
-			pinnedHeading: string;
-			quickActionsHeading: string;
-			askHeading: string;
-			askNotBuilt: string;
-			askOpensFromPalette: (shortcut: string) => string;
-			proposalsHeading: string;
-			proposalsEmpty: string;
-			proposalLabel: string;
-			from: (source: string) => string;
-			aiDraftedTooltip: string;
-			aiDraftedBadge: string;
-			scaffoldBadge: string;
-			scaffoldTooltipDefault: string;
-			aiUnavailable: (reason: string) => string;
 		};
 
 		/** Server-side text for the `/table` request handlers and their `_server/*`
@@ -2112,6 +2098,12 @@ export interface Messages {
 			noteEmpty: string;
 			pickNoteTarget: string;
 			entryNotFound: string;
+			gmOnly: (name: string) => string;
+			generationOff: string;
+			/** A viewer's write, refused. */
+			readOnly: string;
+			/** An action pressed on a place the table has since left. */
+			placeMoved: string;
 			noteProposalFailed: string;
 			nothingIndexedYet: string;
 			embeddingFailed: (reason: string) => string;
@@ -2201,29 +2193,25 @@ export interface Messages {
 	/** Issue #121's sweep: the universe index, the sidebar's universe switcher, creating
 	 * a universe, Ask mode, and a universe's own settings page. */
 	universe: {
-		/** Sidebar.svelte's `NAV_ITEMS` lookup - real translated label per `item.id`,
-		 * `nav.ts`'s own `label` field stays an English id-like fallback/discriminant.
-		 * #788: `home` is the row pinned above the seven, not one of them - the world
-		 * home used to be reachable only through the switcher and the entries page's
-		 * back link, and the back link is gone. */
+		/** RD7: the places of the app, as the rail, the phone and the palette name them. */
 		nav: {
+			decide: string;
 			home: string;
 			entries: string;
-			works: string;
-			proposals: string;
+			campaign: string;
 			table: string;
 			players: string;
-			import: string;
 			settings: string;
+			/** Not a place: bringing notes in, from Voci and the world's settings. */
+			import: string;
+			/** The caption over Panoramica and Voci. */
+			world: string;
+			/** The caption over Campagna, Gioca and Giocatori. */
+			atTable: string;
 		};
 		sidebar: {
 			navAriaLabel: string;
 			primaryNavAriaLabel: string;
-			/** Issue #349 (round eleven P5): the kept-answers link used to live here, above
-			 * `nav.ts`'s `NAV_ITEMS`. It is a row in `ShellUserRow.svelte`'s account menu
-			 * now, still reusing this same `universe.ask.keep.historyLink` string for its
-			 * label; this namespace carries no field of its own for it. */
-			recentHeading: string;
 		};
 		switcher: {
 			switchAriaLabel: string;
@@ -2251,6 +2239,8 @@ export interface Messages {
 			derivedNoticeBefore: string;
 			derivedNoticeAfter: string;
 			newEntryAction: string;
+			/** `/w/[universe]` (LOR-1596): what waits for the GM, what changed, the next
+			 * session and the recent entries. */
 			home: {
 				/** #348: the masthead's own line. The three figures that used to sit here
 				 * (entries, waiting review, credits spent) were a third copy of the
@@ -2273,17 +2263,17 @@ export interface Messages {
 				 * rather than inventing a second one. */
 				pulseAxisStart: (weeks: number) => string;
 				pulseAxisEnd: string;
-				continueHeading: string;
-				continueEmpty: string;
-				waitingHeading: string;
+				/** How many proposals wait, the same number the rail shows. */
+				waitingCount: (pending: number) => string;
+				/** The parts of that number, by where the proposals came from. */
+				waitingFromEntry: (pending: number, entryName: string) => string;
+				waitingFromImport: (pending: number) => string;
+				waitingFromOther: (pending: number) => string;
+				decide: string;
 				/** Guardrail 7's wording discipline applies to a settled day too: it says
 				 * nothing is waiting, never that the world is consistent. */
-				waitingEmpty: string;
-				/** C2 = A: the row is a pointer into the existing inbox, so the link says
-				 * where it goes and the home never accepts or rejects anything itself. */
-				reviewLink: string;
-				reviewAll: (pending: number) => string;
-				activityHeading: string;
+				nothingWaiting: string;
+				changedHeading: string;
 				activityEmpty: string;
 				activityRevision: (entityName: string) => string;
 				activityRelation: (fromName: string, label: string, toName: string) => string;
@@ -2293,22 +2283,42 @@ export interface Messages {
 				authorAi: string;
 				/** LOR-1299: beside a relation in the feed that was read from an entry's text. */
 				readFromText: string;
-				browseEntries: string;
+				allEntries: string;
+				recentHeading: string;
+				tableHeading: string;
+				tableRunning: string;
+				tablePlace: (placeName: string) => string;
+				backToTable: string;
+				nextSessionHeading: string;
+				sessionNumber: (ordinal: number) => string;
+				openSession: string;
+				openTable: string;
+				emptyHeading: string;
+				writeFirst: string;
+				write: string;
+				bringIn: string;
 			};
 			entries: {
 				headTitle: (universeName: string) => string;
 				title: string;
-				/** #795: the entries page's own link to the relation catalogue. */
-				relationCatalogueLink: string;
-				/** LOR-1230: and to the entity kind catalogue, beside it. */
-				kindCatalogueLink: string;
+				total: (count: number) => string;
+				write: string;
 				columnName: string;
-				columnType: string;
-				columnRelations: string;
+				columnKind: string;
+				columnLinks: string;
 				columnFacts: string;
 				columnChanged: string;
 				/** The accessible name of a column header's own sort control. */
 				sortBy: (column: string) => string;
+				/** The phone's sort picker, which stands in for the column headers. */
+				sortLabel: string;
+				sortOption: {
+					changed: string;
+					name: string;
+					type: string;
+					relations: string;
+					facts: string;
+				};
 				tableAriaLabel: string;
 				moveHint: string;
 				openHint: string;
@@ -2317,26 +2327,81 @@ export interface Messages {
 				pageOf: (page: number, pages: number) => string;
 				previousPage: string;
 				nextPage: string;
+				kindGroupLabel: string;
+				stateGroupLabel: string;
+				waiting: string;
+				noLinks: string;
+				revealed: string;
+				notRevealed: string;
+				clearFilters: string;
+				rowWaiting: string;
+				rowNoLinks: string;
+				rowRevealed: string;
+				preview: {
+					label: string;
+					meta: (kind: string, when: string) => string;
+					waiting: (count: number) => string;
+					decide: string;
+					playersKnow: string;
+					playersDont: string;
+					links: (count: number) => string;
+					facts: (count: number) => string;
+					moreLinks: (count: number) => string;
+					noLinks: string;
+					/** Said beside an excerpt that leaves such blocks out. */
+					holdsSecret: string;
+					holdsNote: string;
+					holdsBoth: string;
+					noText: string;
+					open: string;
+					write: string;
+				};
+			};
+			/** `/w/[universe]/entries/new` (LOR-1597). */
+			newEntry: {
+				headTitle: (universeName: string) => string;
+				nameLabel: string;
+				namePlaceholder: string;
+				textLabel: string;
+				kindHeading: string;
+				looksLike: (kind: string) => string;
+				fromName: string;
+				fromText: string;
+				fromReading: (entryName: string) => string;
+				confirm: (kind: string) => string;
+				pickAnother: string;
+				change: string;
+				noSignal: string;
+				chosen: (kind: string) => string;
+				needsName: string;
+				needsKind: string;
+				exists: (name: string) => string;
+				existsHint: string;
+				openExisting: (name: string) => string;
+				draftPending: string;
+				/** Asked before leaving a page that holds unsaved text. */
+				leaveAsk: string;
+				playersNote: string;
+				save: string;
+				saving: string;
+				cancel: string;
+				nameRequiredError: string;
+				typeRequiredError: string;
+				viewerForbiddenError: string;
 			};
 			filters: {
 				all: string;
 				/** One of the five browsable types (character/place/faction/event/item) - not
-				 * 'session', which nothing in the product creates through this dialog yet. */
+				 * 'session', which nothing in the product creates through the new entry page. */
 				typeLabel: (type: string) => string;
 			};
 			searchPlaceholder: string;
 			searchClear: string;
 			/** The result line naming the query and how many entries it matched, in the
 			 * reader's language - what makes a search that narrowed the table say so, rather
-			 * than leaving the type chips (deliberately unfiltered by search) as the only
+			 * than leaving the filter counts (deliberately unfiltered by search) as the only
 			 * numbers on screen. */
 			searchResultCount: (query: string, count: number) => string;
-			changedAt: (when: string) => string;
-			/** #486: at narrow widths `ContinueRow` shows two of six cards with nothing
-			 * saying the other four exist. This states the total and that there is more
-			 * to reach by scrolling, shown only below the `sm` breakpoint where the row
-			 * cannot fit more than a couple of cards at once. */
-			continueOverflowHint: (count: number) => string;
 			emptyColdMessage: string;
 			emptyFilteredMessage: string;
 			/** The filtered empty state's search-specific wording: names the query, so an
@@ -2350,17 +2415,6 @@ export interface Messages {
 				daysAgo: (days: number) => string;
 				weeksAgo: (weeks: number) => string;
 				monthsAgo: (months: number) => string;
-			};
-			newEntryDialog: {
-				title: string;
-				description: string;
-				nameLabel: string;
-				typeLabel: string;
-				submit: string;
-				cancel: string;
-				nameRequiredError: string;
-				typeRequiredError: string;
-				viewerForbiddenError: string;
 			};
 		};
 		/** The root `/` page - every universe this account owns or was added to,
@@ -2667,6 +2721,11 @@ export interface Messages {
 			loremasterConversations: {
 				text: string;
 				link: string;
+			};
+			/** RD7: import leaves the rail; this is one of its two doors. */
+			bringIn: {
+				heading: string;
+				description: (universeName: string) => string;
 			};
 			precedence: {
 				heading: string;
@@ -2982,6 +3041,9 @@ export interface Messages {
 			headTitle: (universeName: string) => string;
 			heading: string;
 			description: string;
+			/** LOR-1583: heading of the entries whose players read an older version. */
+			olderHeading: string;
+			viewerCannotReveal: string;
 			wikiLinkLabel: string;
 			openWikiLink: string;
 			/** Issue #791: the address pill's accessible name, since the pill's visible

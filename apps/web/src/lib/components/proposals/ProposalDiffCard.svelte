@@ -7,7 +7,11 @@
 	import { resolve } from '$app/paths';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { getKindCatalogue } from '#lib/kinds-context.ts';
+	import CircleSlashIcon from '@lucide/svelte/icons/circle-slash';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Notice } from '#lib/components/ui/notice/index.ts';
+	import { ProposalFrame } from '#lib/components/ui/proposal-frame/index.ts';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import { intervalSummary } from '#lib/components/entry/interval-summary.ts';
 	import EvidencePopover from './EvidencePopover.svelte';
@@ -118,7 +122,8 @@
 		onReject,
 		onRejectReason,
 		onUndo,
-		onWidenAndAccept
+		onWidenAndAccept,
+		keys
 
 		/** True right after this card's own reject fired - C7's chip picker appears here,
 		 * not blocking the queue (see ProposalQueue's handler). */
@@ -149,6 +154,9 @@
 		onRejectReason?: (reason: string) => void;
 		onUndo?: () => void;
 		onWidenAndAccept?: () => void;
+		/** The keys that accept and reject this card, shown on its buttons. Only the card a
+		 * keyboard queue is pointed at has them. */
+		keys?: { accept: string; reject: string };
 	} = $props();
 
 	let t = $derived(messages(locale).proposals);
@@ -184,9 +192,30 @@
 			candidate.relationLabel
 	);
 
-	/** LOR-1231: a predicate the GM wrote has no waiting relation and no sentence, so the
-	 * rationale is the author's own reason and is shown framed as that, below. */
-	let writtenByGm = $derived(candidate.relationVocab?.characteristics.origin === 'gm');
+	/** No model wrote this: a predicate the GM typed (LOR-1231) or a note they took at the
+	 * table. It is not the Loremaster's, so nothing on the card is dashed amber (RD3). */
+	let writtenByGm = $derived(candidate.origin === 'gm');
+
+	// RD3: what the Loremaster proposes is dashed amber while it waits, the GM's own is a
+	// plain solid line; either is drawn solid once accepted and keeps no line once turned down.
+	let changeBar = $derived(
+		candidate.outcome === 'pending'
+			? writtenByGm
+				? 'border-line-2'
+				: 'border-dashed border-lore-line'
+			: candidate.outcome === 'accepted'
+				? 'border-ink'
+				: 'border-transparent'
+	);
+	let added = $derived(
+		candidate.outcome === 'pending'
+			? writtenByGm
+				? 'font-semibold text-ink'
+				: 'line-proposed text-ink'
+			: candidate.outcome === 'accepted'
+				? 'text-ink underline decoration-1 underline-offset-4'
+				: 'text-ink'
+	);
 	let predicateT = $derived(messages(locale).universe.relations.predicate);
 	/** LOR-1313: who produced this, said where a GM looks first. Null for the GM's own. */
 	let originLabel = $derived(t.diffCard.originLabel(candidate.origin));
@@ -238,7 +267,11 @@
 	}
 </script>
 
-<div class="border-t border-line pt-4" data-proposal-id={candidate.id}>
+<ProposalFrame
+	decided={candidate.outcome !== 'pending'}
+	byGm={writtenByGm}
+	data-proposal-id={candidate.id}
+>
 	<header class="mb-2 flex items-start justify-between gap-3">
 		<div>
 			{#if candidate.targetSlug}
@@ -258,58 +291,46 @@
 				</svelte:element>
 			{/if}
 			<p class="mt-0.5 flex flex-wrap items-center gap-2 text-meta text-muted">
-				<span class="rounded-full bg-panel-2 px-1.5 py-0.5 font-mono uppercase">
-					{t.diffCard.kindLabel(candidate.kind)}
-				</span>
+				<Badge>{t.diffCard.kindLabel(candidate.kind)}</Badge>
 				{#if originLabel}
 					<!-- LOR-1313, guardrail 2 over MCP: who wrote this is the first thing a GM reads
 					     about a proposal, so it sits beside the kind and not in the evidence. The client
 					     name is the assistant's own word, shown as it gave it. -->
-					<span
-						class="rounded-full border border-line-2 px-1.5 py-0.5 text-meta text-ink-2"
-						data-origin={candidate.origin}
-					>
-						{originLabel}
-					</span>
+					<Badge data-origin={candidate.origin}>{originLabel}</Badge>
 				{/if}
 				{#if candidate.targetType}
-					<Badge variant="secondary" class="font-mono uppercase">
-						{kindLabel(candidate.targetType)}
-					</Badge>
+					<Badge>{kindLabel(candidate.targetType)}</Badge>
 				{/if}
 				{#if candidate.relationVocab && candidate.relationVocab.relations.length > 0}
 					<!-- Issue #638: 102 of a first import's 130 vocabulary questions unblock one
 					     relation and three of them carry 36, so what a GM needs while triaging is
 					     the number, next to the kind rather than only as the heading over the
 					     waiting list further down the card. -->
-					<Badge variant="secondary" class="font-mono">
-						{t.relationVocab.unblocks(candidate.relationVocab.relations.length)}
-					</Badge>
+					<Badge>{t.relationVocab.unblocks(candidate.relationVocab.relations.length)}</Badge>
 				{/if}
 				{#if candidate.relationLabel && !candidate.relationVocab}
 					<span>{relationLabel}</span>
 				{/if}
-				{#if !writtenByGm}
+				<!-- A GM's own predicate shows its reason below, framed as theirs. -->
+				{#if !(writtenByGm && candidate.relationVocab)}
 					<span>{candidate.rationale}</span>
 				{/if}
 			</p>
 		</div>
 		{#if candidate.outcome === 'accepted'}
-			<Badge variant="ok" class="font-mono">{t.diffCard.accepted}</Badge>
+			<Badge variant="ok">{t.diffCard.accepted}</Badge>
 		{:else if candidate.outcome === 'rejected'}
-			<span class="rounded-full bg-danger-bg px-2 py-0.5 font-mono text-meta text-danger">
+			<Badge variant="danger">
 				{t.diffCard.rejected}{candidate.rejectReason
 					? ` \u00b7 ${t.diffCard.rejectReasonLabel(candidate.rejectReason)}`
 					: ''}
-			</span>
+			</Badge>
 		{:else if candidate.outcome === 'superseded' && candidate.rejectReason === 'endpoint_rejected'}
 			<!-- Issue #613: a relation whose entry the GM rejected. It is settled, and it says
 			     so, because the alternative was a row sitting pending forever against an entry
 			     that is never coming. Not the danger treatment: the GM rejected the entry, not
 			     this, and nothing here failed. -->
-			<span class="rounded-full bg-panel-2 px-2 py-0.5 font-mono text-meta text-ink-2">
-				{t.diffCard.supersededEndpoint}
-			</span>
+			<Badge icon={CircleSlashIcon}>{t.diffCard.supersededEndpoint}</Badge>
 		{/if}
 	</header>
 
@@ -333,14 +354,9 @@
 						? t.relationVocab.askWiden
 						: t.relationVocab.askNew}
 			</p>
-			<!-- Round eleven P3 (#344): this box holds what the proposal would change the
-				vocabulary to, so it wears the dashed amber border of anything proposed (neutral when the GM wrote it). -->
-			<div
-				class={[
-					'rounded-lg border-[1.5px] border-dashed px-3 py-2',
-					writtenByGm ? 'border-line-2' : 'border-lore-line'
-				]}
-			>
+			<!-- What the proposal would change the vocabulary to, on the sunk ground: the card's
+				own frame already says it is proposed. -->
+			<div class="rounded-md bg-panel-2 px-3 py-2">
 				{#if vocab.kind === 'relation_type_reuse'}
 					<p class="text-ink">{t.relationVocab.reuseType(vocabLabel, vocabInverseLabel)}</p>
 					{#if vocab.proposedLabel}
@@ -414,8 +430,7 @@
 							<span class="font-semibold text-ink">{relation.fromName ?? '?'}</span>
 							<!-- T4 (round fifteen, #431): the type name is wording the model proposed, but
 							it no longer wears the copilot's hue - the card already says "not accepted"
-							with its kind badge and its Accept/Reject, and a vocabulary question's own
-							dashed box above carries the rest of the claim. -->
+							with its frame and its Accept/Reject. -->
 							<span class="mx-1">{vocabLabel}</span>
 							<span class="font-semibold text-ink">{relation.toName ?? '?'}</span>
 							{#if relation.evidenceViews.length > 0}
@@ -431,12 +446,10 @@
 			</div>
 		{/if}
 	{:else if candidate.kind === 'relation'}
-		<p
-			class="mb-3 rounded-lg border-[1.5px] border-dashed border-lore-line px-3 py-2 text-body text-ink-2"
-		>
+		<p class="mb-3 rounded-md bg-panel-2 px-3 py-2 text-body text-ink-2">
 			<span class="font-semibold text-ink">{candidate.targetName}</span>
 			<!-- T4 (round fifteen, #431): as above, no copilot hue on the relation's own
-				label - the box's dashed amber border already says this is the proposal. -->
+				label - the card's frame already says this is the proposal. -->
 			<span class="mx-1">{relationLabel}</span>
 			<span class="font-semibold text-ink">{candidate.relatedName}</span>
 			{#if when}
@@ -451,12 +464,9 @@
 			{/if}
 		</p>
 	{:else if candidate.kind === 'value_claim'}
-		<!-- LOR-1313: the claim with no second entry: a value. Same box as a relation's, for the
-		     same reason (the Loremaster's own tokens say "this is what would change"), with the value
-		     in quotes because it is the words the claim would say. -->
-		<p
-			class="mb-3 rounded-lg border-[1.5px] border-dashed border-lore-line px-3 py-2 text-body text-ink-2"
-		>
+		<!-- LOR-1313: the claim with no second entry: a value. Same box as a relation's, with
+		     the value in quotes because it is the words the claim would say. -->
+		<p class="mb-3 rounded-md bg-panel-2 px-3 py-2 text-body text-ink-2">
 			<span class="font-semibold text-ink">{candidate.targetName}</span>
 			<span class="mx-1">{relationLabel}</span>
 			{#if candidate.valueClaim}
@@ -483,7 +493,9 @@
 
 		     RD3: what is proposed is dashed amber, colour and line together. A changed row
 		     carries the dashed bar; added words are underlined with the proposed line, removed
-		     words are struck through in --color-muted, and a screen reader is told in words. -->
+		     words are struck through in --color-muted, and a screen reader is told in words.
+		     Once decided the amber goes: an accepted change is drawn solid, a rejected one
+		     carries no line at all. -->
 		<div class="mb-3 max-w-measure font-serif text-prose text-ink-2">
 			{#if candidate.diff.regions > 1}
 				<!-- `text-muted` is 4.13:1 on this card at 11px, so these two labels take
@@ -509,7 +521,7 @@
 					</p>
 				{:else}
 					<p
-						class="mb-1.5 border-l-2 border-dashed border-lore-line py-0.5 pr-2 pl-3"
+						class={['mb-1.5 border-l-2 py-0.5 pr-2 pl-3', changeBar]}
 						class:font-semibold={row.heading}
 					>
 						<!-- Removal and addition are carried by strikethrough and by weight, so the
@@ -530,7 +542,7 @@
 								{row.text}
 							</span>
 						{:else if row.kind === 'added'}
-							<span class="line-proposed text-ink">{row.text}</span>
+							<span class={added}>{row.text}</span>
 						{:else}
 							<!-- The words inside a reworded sentence, in the order it reads: what
 						     leaves is struck where it stood, what arrives is bold, and the words
@@ -546,7 +558,7 @@
 										{s > 0 ? ' ' : ''}{span.text}
 									</span>
 								{:else}
-									<span class="line-proposed text-ink">{s > 0 ? ' ' : ''}{span.text}</span>
+									<span class={added}>{s > 0 ? ' ' : ''}{span.text}</span>
 								{/if}
 							{/each}
 						{/if}
@@ -569,9 +581,9 @@
 		     withholding Accept rather than leaving a button that errors, is what makes the
 		     ordering readable instead of a wall a GM walks into. Reject stays available: a
 		     link the GM does not want is still a decision they can take now. -->
-		<p class="mb-3 rounded-md border border-line-2 bg-panel-2 px-3 py-2 text-body text-ink-2">
+		<Notice class="mb-3">
 			{t.diffCard.waitingOnEntries(candidate.waitingOnEntries.join(', '))}
-		</p>
+		</Notice>
 	{/if}
 
 	{#if candidate.currentText !== null && candidate.outcome === 'pending'}
@@ -579,13 +591,18 @@
 		     changed since in a passage the draft rewrites, so accepting would write over it and the
 		     accept refuses; saying so, showing what the entry says now and withholding Accept (as for
 		     an entry still waiting) keeps this from being a button that fails. Reject stays. -->
-		<div class="mb-3 rounded-md border border-line-2 bg-panel-2 px-3 py-2 text-body text-ink-2">
+		<Notice class="mb-3">
 			<p>{t.diffCard.movedOn}</p>
-			<p class="mt-2 text-meta font-medium text-muted">{t.diffCard.currentText}</p>
-			<p class="max-h-48 overflow-y-auto whitespace-pre-wrap text-ink" data-current-text>
-				{candidate.currentText}
-			</p>
-		</div>
+			<!-- Folded rather than scrolled: a scroll box here would need a name and a tab stop. -->
+			<details class="mt-2">
+				<summary class="cursor-pointer text-meta font-medium text-ink-2">
+					{t.diffCard.currentText}
+				</summary>
+				<p class="mt-1 font-serif whitespace-pre-wrap" data-current-text>
+					{candidate.currentText}
+				</p>
+			</details>
+		</Notice>
 	{/if}
 
 	{#if candidate.notAdmitted && candidate.outcome === 'pending'}
@@ -598,7 +615,7 @@
 		     a failed `?/accept` (`ProposalQueue`'s own enhance handler), in the same
 		     visual family as the waitingOnEntries notice above: something still has to be
 		     resolved before this link can be accepted, not a red error. -->
-		<p class="mb-3 rounded-md border border-line-2 bg-panel-2 px-3 py-2 text-body text-ink-2">
+		<Notice class="mb-3">
 			{t.diffCard.notAdmittedNotice(
 				notAdmittedLabel,
 				kindLabel(notAdmitted.fromType),
@@ -616,50 +633,43 @@
 					{t.diffCard.notAdmittedShippedLink}
 				</InlineLink>
 			{/if}
-		</p>
+		</Notice>
 	{/if}
 
 	{#if candidate.outcome === 'pending' && (candidate.waitingOnEntries.length > 0 || candidate.currentText !== null) && onReject}
-		<button
-			type="button"
-			class="min-h-11 rounded-md border border-line-2 px-3 text-body text-ink-2 hover:bg-panel-2 sm:min-h-0 sm:py-1.5"
-			onclick={onReject}
-		>
+		<Button variant="secondary" class="h-11 sm:h-10" hint={keys?.reject} onclick={onReject}>
 			{t.diffCard.reject}
-		</button>
+		</Button>
 	{:else if candidate.outcome === 'pending' && onAccept && onReject}
 		<!-- Issue #148 (I10 = B): C6's keyboard queue (j/k/a/r/u) doesn't reach a
 		     phone, so below `sm` these are the primary way to decide - full width,
 		     44px minimum, side by side rather than the compact auto-width pair a
 		     mouse gets at `sm` and up. -->
 		<div class="flex gap-2">
-			<button
-				type="button"
-				class="min-h-11 flex-1 rounded-md bg-primary px-3 text-body font-medium text-primary-foreground hover:bg-primary-hover sm:min-h-0 sm:flex-none sm:py-1.5"
-				onclick={onAccept}
-			>
+			<Button class="h-11 flex-1 sm:h-10 sm:flex-none" hint={keys?.accept} onclick={onAccept}>
 				{t.diffCard.accept}
-			</button>
+			</Button>
 			{#if candidate.notAdmitted && !candidate.notAdmitted.shipped && onWidenAndAccept}
 				<!-- Issue #628: the label names both effects it takes - widening the type is
 				     content, and guardrail 1 says the GM has to consent to it explicitly, which
 				     naming it here (rather than widening silently inside a plain "Accept" retry)
 				     is what makes clicking this button that consent. -->
-				<button
-					type="button"
-					class="min-h-11 flex-1 rounded-md border border-line-2 px-3 text-body font-medium text-ink hover:border-ink hover:bg-panel-2 sm:min-h-0 sm:flex-none sm:py-1.5"
+				<Button
+					variant="secondary"
+					class="h-auto min-h-11 flex-1 py-1 whitespace-normal sm:min-h-10 sm:flex-none"
 					onclick={onWidenAndAccept}
 				>
 					{t.diffCard.notAdmittedWidenButton}
-				</button>
+				</Button>
 			{/if}
-			<button
-				type="button"
-				class="min-h-11 flex-1 rounded-md border border-line-2 px-3 text-body text-ink-2 hover:bg-panel-2 sm:min-h-0 sm:flex-none sm:py-1.5"
+			<Button
+				variant="secondary"
+				class="h-11 flex-1 sm:h-10 sm:flex-none"
+				hint={keys?.reject}
 				onclick={onReject}
 			>
 				{t.diffCard.reject}
-			</button>
+			</Button>
 		</div>
 	{:else if candidate.outcome === 'accepted' && onUndo}
 		<button type="button" class="text-meta text-muted underline hover:text-ink-2" onclick={onUndo}>
@@ -672,4 +682,4 @@
 			<RejectChips onPick={onRejectReason} {locale} />
 		</div>
 	{/if}
-</div>
+</ProposalFrame>

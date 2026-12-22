@@ -23,6 +23,7 @@
 	import { resolve } from '$app/paths';
 	import { messages } from '#lib/i18n/index.ts';
 	import { Page } from '#lib/components/ui/page/index.ts';
+	import LoremasterPresence from '#lib/components/loremaster/LoremasterPresence.svelte';
 	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
 	import * as InputGroup from '#lib/components/ui/input-group/index.ts';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
@@ -186,6 +187,7 @@
 
 	<div class="flex flex-col md:flex-row">
 		<div class="min-w-0 flex-1 px-4 py-8 md:px-8">
+			<LoremasterPresence locale={data.locale} />
 			{#if form?.message}
 				<p
 					class="mt-4 rounded-md border border-danger-bg bg-danger-bg px-3 py-2 text-body text-danger"

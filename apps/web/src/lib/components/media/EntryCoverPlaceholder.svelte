@@ -20,7 +20,7 @@
 	 *    is the shape a character's cover will be.
 	 * 2. **The same cap**, a fifth of the first screenful, which that helper also owns.
 	 * 3. **The same box**: rounded, one border, the same margin under it. What differs is
-	 *    that the border is dashed and there is no `<img>` at all - no broken-image glyph, no
+	 *    that the ground is sunk and there is no `<img>` at all - no broken-image glyph, no
 	 *    `alt` text standing in for a picture that was never there, because nothing failed to
 	 *    load.
 	 *
@@ -119,7 +119,7 @@
 <button
 	type="button"
 	onclick={() => (galleryOpen = true)}
-	class="flex flex-col items-center justify-center gap-1 rounded-md border border-dashed border-line-2 bg-panel-2 px-4 text-center text-muted hover:border-ink hover:bg-panel hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+	class="flex flex-col items-center justify-center gap-1 rounded-md border border-line-2 bg-panel-2 px-4 text-center text-muted hover:border-ink hover:bg-panel hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 	class:mb-6={variant === 'band' && hasImageStyle}
 	{style}
 >

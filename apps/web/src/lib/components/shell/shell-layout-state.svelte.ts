@@ -1,3 +1,5 @@
+import type { TableTheme } from '#lib/theme.ts';
+
 /**
  * Issue #438, decision T11: the shell reserves space for every fixed-position chrome
  * element that can sit over the bottom of the page, so `main` can carry the total as
@@ -22,9 +24,15 @@
  * currently rendering that chrome (unmounted, or `hidden` at the current breakpoint) -
  * `measureDockElement` below is what keeps both promises.
  */
-export const shellLayoutState = $state({
+export const shellLayoutState = $state<{
+	phoneNavHeight: number;
+	dockHeight: number;
+	/** The table's theme as chosen since the page loaded; the cookie carries it past that. */
+	tableTheme: TableTheme | null;
+}>({
 	phoneNavHeight: 0,
-	dockHeight: 0
+	dockHeight: 0,
+	tableTheme: null
 });
 
 /**

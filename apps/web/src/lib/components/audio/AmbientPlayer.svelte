@@ -16,6 +16,8 @@
 	 * and touches nothing this component does not already expose through its own state.
 	 */
 	import { onDestroy, onMount } from 'svelte';
+	import Volume2Icon from '@lucide/svelte/icons/volume-2';
+	import VolumeXIcon from '@lucide/svelte/icons/volume-x';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { keyboardScrollable } from '#lib/utils/keyboard-scrollable.js';
@@ -224,7 +226,7 @@
 	});
 </script>
 
-<div class="rounded-lg border border-line bg-panel p-3" data-testid="ambient-player">
+<div class="rounded-lg border-[1.5px] border-line-2 bg-panel p-3" data-testid="ambient-player">
 	<div class="flex items-center justify-between gap-2">
 		<h3 class="text-title font-semibold text-ink">{t.heading}</h3>
 		{#if started}
@@ -232,7 +234,7 @@
 				type="button"
 				variant="link"
 				size="sm"
-				class="h-auto p-0 text-muted hover:text-ink"
+				class="min-h-11 p-0 text-muted hover:text-ink"
 				onclick={() => (showDiagnostics = !showDiagnostics)}
 			>
 				{showDiagnostics ? t.hideAudioGraph : t.showAudioGraph}
@@ -251,8 +253,8 @@
 		<p class="text-meta text-muted">
 			{t.layerSummary(pack?.layerCount ?? 0, pack?.stale ?? false)}
 		</p>
-		<Button type="button" class="mt-2" onclick={start} disabled={loading}>
-			{loading ? t.starting : t.play}
+		<Button type="button" class="mt-2 h-11" onclick={start} busy={loading} busyLabel={t.starting}>
+			{t.play}
 		</Button>
 	{:else}
 		{#if contextState === 'suspended'}
@@ -262,7 +264,7 @@
 					type="button"
 					variant="link"
 					size="sm"
-					class="ml-1 h-auto p-0"
+					class="ml-1 min-h-11 p-0"
 					onclick={resumeAudio}
 				>
 					{t.enableAudio}
@@ -283,11 +285,15 @@
 			carry the browser's own slider track and thumb, which an Input's text-box
 			chrome would replace, and the mute glyph is a two-state icon, not a label a
 			Button variant expresses. -->
-		<div class="mt-3 flex items-center gap-2">
-			<label class="flex items-center gap-2 text-meta text-ink-2" for="ambient-master-volume">
+		<div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1">
+			<label
+				class="flex min-w-0 flex-1 items-center gap-2 text-meta text-ink-2"
+				for="ambient-master-volume"
+			>
 				{t.master}
 				<input
 					id="ambient-master-volume"
+					class="h-11 min-w-0 flex-1 accent-primary"
 					type="range"
 					min="0"
 					max="1"
@@ -304,7 +310,7 @@
 					min="1"
 					max="20"
 					step="0.5"
-					class="w-14 rounded border border-line bg-panel px-1 py-0.5"
+					class="h-11 w-16 rounded-md border-[1.5px] border-line-2 bg-panel px-2 text-ink"
 					value={crossfadeSeconds}
 					oninput={(e) => (crossfadeSeconds = Number(e.currentTarget.value))}
 				/>
@@ -315,23 +321,29 @@
 		<ul class="mt-3 flex flex-col gap-1.5" aria-label={t.layersAriaLabel}>
 			{#each activeLayers as layer (layer.id)}
 				{@const layerState = layerVolumes[layer.id] ?? { muted: false, volume: layer.volume }}
-				<li class="flex items-center gap-2 text-meta">
+				<li class="flex flex-wrap items-center gap-x-2 text-meta">
 					<button
 						type="button"
-						class="w-4 flex-none text-center"
+						class="grid size-11 flex-none cursor-pointer place-items-center rounded-md text-ink hover:bg-frame"
 						aria-pressed={layerState.muted}
 						aria-label={layerState.muted ? t.unmuteLayer(layer.prompt) : t.muteLayer(layer.prompt)}
 						onclick={() => toggleMute(layer.id)}
 					>
-						{layerState.muted ? '🔇' : '🔊'}
+						{#if layerState.muted}
+							<VolumeXIcon aria-hidden="true" class="size-4.5" />
+						{:else}
+							<Volume2Icon aria-hidden="true" class="size-4.5" />
+						{/if}
 					</button>
 					<span
 						class="w-16 flex-none rounded-full bg-panel-2 px-2 py-0.5 text-center text-meta text-ink-2"
 					>
 						{layer.loopType}
 					</span>
-					<span class="flex-1 truncate text-ink-2">{layer.prompt}</span>
+					<span class="min-w-0 flex-1 truncate text-ink-2">{layer.prompt}</span>
 					<input
+						class="h-11 w-full accent-primary"
+						aria-label={layer.prompt}
 						type="range"
 						min="0"
 						max="1"

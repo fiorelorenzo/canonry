@@ -74,16 +74,15 @@ const URL_COMPARED: { file: string; reason: string }[] = [
 	{
 		file: 'lib/components/shell/PhoneNav.svelte',
 		reason:
-			'active = page.url.pathname === tab.href, and tab.href is the anchor href, so the ' +
-			'tab marked current is the route being displayed.'
+			'the bottom bar and the More sheet both compute active = page.url.pathname === href ' +
+			'against the anchor own href, so what is marked current is the route being displayed.'
 	},
 	{
 		file: 'lib/components/shell/Sidebar.svelte',
 		reason:
-			'#732: both navs compute active = page.url.pathname === href against the anchor ' +
-			'own href, one for a universe seven places and one for the account three. An ' +
-			'exact match, so on a descendant route (an entry under Entries) nothing is ' +
-			'marked, which is what the paint already does.'
+			'#732: every item of the rail computes active = page.url.pathname === href against ' +
+			'the anchor own href. An exact match, so on a descendant route (an entry under ' +
+			'Entries) nothing is marked, which is what the paint already does.'
 	},
 	{
 		file: 'lib/components/account/SettingsNav.svelte',
@@ -183,17 +182,17 @@ describe('aria-current says only what is true (#724)', () => {
 		const files = [...new Set(ALL_USES.map((use) => use.file))].sort();
 		expect(files).toEqual([
 			'lib/components/account/SettingsNav.svelte',
-			'lib/components/entries/TypeFilterRow.svelte',
+			'lib/components/entries/EntryFilters.svelte',
+			'lib/components/entries/EntryTable.svelte',
 			'lib/components/proposals/InlineProposalReview.svelte',
 			'lib/components/proposals/TypeFilterChips.svelte',
 			'lib/components/shell/PhoneNav.svelte',
 			'lib/components/shell/ShellUserRow.svelte',
 			'lib/components/shell/Sidebar.svelte',
 			'lib/components/shell/UniverseSwitcher.svelte',
-			'lib/components/table/TableDeck.svelte',
 			'lib/components/works/WorkTree.svelte'
 		]);
-		expect(ALL_USES.length).toBe(14);
+		expect(ALL_USES.length).toBe(13);
 	});
 
 	it('reads a value out of every shape the attribute is written in', () => {
@@ -242,16 +241,16 @@ describe('aria-current says only what is true (#724)', () => {
 	});
 
 	it('marks the active entries chip as the current filter and not the current page', () => {
-		// The subject of #731, and the reason `FILED` is empty. Both chips (All, and one per
-		// browsable type) belong to a set of filters; the paginator beside them is the set of
+		// The subject of #731, and the reason `FILED` is empty. Every chip (All, one per
+		// browsable type, one per state) belongs to a set of filters; the paginator beside them is the set of
 		// pages. `browseQuery` resets `page` on every chip href, so on
 		// /entries?type=character&page=2 the old `page` pointed at page 1 of the same filter,
 		// which is a different page inside exactly the set the value is defined over. Measured
 		// out of the AT-SPI tree, 34 characters over two pages.
 		const chips = ALL_USES.filter(
-			(use) => use.file === 'lib/components/entries/TypeFilterRow.svelte'
+			(use) => use.file === 'lib/components/entries/EntryFilters.svelte'
 		);
-		expect(chips.map((use) => use.values)).toEqual([['true'], ['true']]);
+		expect(chips.map((use) => use.values)).toEqual([['true'], ['true'], ['true']]);
 	});
 });
 

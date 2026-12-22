@@ -6,6 +6,7 @@
 	 * /onboarding/import/[job], reached only after the explicit "Start import" consent
 	 * click below - guardrail 1 extended to spend: no auto-start the instant a file lands.
 	 */
+	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import { enhance } from '$app/forms';
 	import { messages } from '#lib/i18n/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -36,7 +37,7 @@
 <Page width="working" eyebrow={data.universe.name} title={t.heading}>
 	<div class="flex flex-col gap-6 px-8 py-16">
 		{#if form && 'error' in form && form.error}
-			<p class="rounded-md bg-danger-bg px-3 py-2 text-body text-danger">{form.error}</p>
+			<Notice tone="danger">{form.error}</Notice>
 		{/if}
 
 		{#if stage === 'upload'}
@@ -63,7 +64,7 @@
 				}}
 			>
 				<input type="hidden" name="universe" value={data.universe.slug} />
-				<div class="rounded-lg border border-dashed border-line-2 bg-panel-2 p-8 text-center">
+				<div class="rounded-lg border-[1.5px] border-line-2 bg-panel-2 p-8 text-center">
 					<Label class="sr-only" for="import-file">{fileInputLabel}</Label>
 					<input
 						id="import-file"
@@ -74,8 +75,8 @@
 						class="mx-auto block text-body text-ink-2"
 					/>
 				</div>
-				<Button type="submit" class="self-start" disabled={submitting}>
-					{submitting ? t.uploading : t.uploadButton}
+				<Button type="submit" class="self-start" busy={submitting} busyLabel={t.uploading}>
+					{t.uploadButton}
 				</Button>
 			</form>
 		{:else if form && form.stage === 'confirm'}
@@ -128,8 +129,8 @@
 						playbookLabels={data.playbookLabels}
 					/>
 
-					<Button type="submit" class="self-start" disabled={submitting}>
-						{submitting ? t.confirm.checking : t.confirm.continueButton}
+					<Button type="submit" class="self-start" busy={submitting} busyLabel={t.confirm.checking}>
+						{t.confirm.continueButton}
 					</Button>
 				</form>
 			</div>
@@ -168,8 +169,8 @@
 					<input type="hidden" name="playbookId" value={form.playbookId} />
 					<input type="hidden" name="fileName" value={form.fileName} />
 					<input type="hidden" name="fileBytes" value={form.fileBytes} />
-					<Button type="submit" disabled={submitting}>
-						{submitting ? t.estimate.starting : t.estimate.startButton}
+					<Button type="submit" busy={submitting} busyLabel={t.estimate.starting}>
+						{t.estimate.startButton}
 					</Button>
 				</form>
 			</div>

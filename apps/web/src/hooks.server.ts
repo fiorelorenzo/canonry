@@ -48,7 +48,14 @@ import { startCanonSaveJobWorker } from '#lib/server/jobs/index.ts';
 import { db } from '#lib/server/db.ts';
 import { LOCALE_COOKIE } from '#lib/i18n/index.ts';
 import { isPublicReaderPath } from '#lib/publicSurface.ts';
-import { applyThemePreference, parseThemePreference, THEME_COOKIE } from '#lib/theme.ts';
+import {
+	applyThemePreference,
+	parseTableTheme,
+	parseThemePreference,
+	TABLE_THEME_COOKIE,
+	THEME_COOKIE,
+	themeFor
+} from '#lib/theme.ts';
 import { negotiateLocale, type Locale } from '@canonry/lang';
 import { eq } from '@canonry/db';
 import { user as userTable } from '@canonry/db/schema';
@@ -150,7 +157,11 @@ export const handle: Handle = async ({ event, resolve }) => {
 	event.locals.locale = building ? 'en' : await resolveLocale(event);
 
 	const rewrite = (innerEvent: RequestEvent) => {
-		const preference = parseThemePreference(innerEvent.cookies.get(THEME_COOKIE));
+		const preference = themeFor(
+			innerEvent.route.id,
+			parseThemePreference(innerEvent.cookies.get(THEME_COOKIE)),
+			parseTableTheme(innerEvent.cookies.get(TABLE_THEME_COOKIE))
+		);
 		const locale = event.locals.locale;
 
 		return resolve(innerEvent, {

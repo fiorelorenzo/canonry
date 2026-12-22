@@ -39,18 +39,20 @@
 		body,
 		universeSlug,
 		mentionTargets,
-		publicMentionTargets,
+		publicMentionTargets = [],
 		locale,
 		language = null,
 		highlightSpan = null,
 		markedSentences = new Map<string, MarkedProposalRef>(),
 		view = $bindable<'gm' | 'player'>('gm'),
-		showViewControl = true
+		showViewControl = true,
+		writing = false
 	}: {
 		body: string;
 		universeSlug: string;
 		mentionTargets: MentionTarget[];
-		publicMentionTargets: MentionTarget[];
+		/** Only for a caller that shows the preview of an unsaved draft (the editor). */
+		publicMentionTargets?: MentionTarget[];
 		locale: Locale;
 		/** The language of the entry the body is in (LOR-1232): decides between two entries that
 		 * both go by one alias, never whether a mention links. */
@@ -78,7 +80,11 @@
 		 * caller, which must then print the sentence itself. A future lift of this
 		 * control MUST move its sentence along with it, not leave a copy behind. */
 		showViewControl?: boolean;
+		/** This is the editor's preview: a name no entry goes by stays plain (`'draft'`). */
+		writing?: boolean;
 	} = $props();
+
+	const gmSurface = $derived(writing ? 'draft' : 'gm');
 
 	let t = $derived(messages(locale).entry);
 
@@ -140,7 +146,7 @@
 								block.raw,
 								universeSlug,
 								mentionTargets,
-								'gm',
+								gmSurface,
 								language
 							);
 							const proposal = markedProposalFor(block, markedSentences);
@@ -156,10 +162,10 @@
 								universeSlug,
 								mentionTargets,
 								local,
-								'gm',
+								gmSurface,
 								language
 							)
-						: renderMarkdown(segment.text, universeSlug, mentionTargets, 'gm', language);
+						: renderMarkdown(segment.text, universeSlug, mentionTargets, gmSurface, language);
 				}
 
 				if (segment.kind === 'body') return html;
@@ -227,10 +233,6 @@
 </div>
 
 <style>
-	.entry-prose-secrets :global(.mention-unresolved) {
-		color: var(--color-danger);
-		border-bottom: 1px dashed var(--color-line-2);
-	}
 	.entry-prose-secrets :global(.secret-block),
 	.entry-prose-secrets :global(.gmnote-block) {
 		display: block;

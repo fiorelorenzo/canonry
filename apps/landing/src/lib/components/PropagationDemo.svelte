@@ -16,6 +16,7 @@
 	 * reads". `locale` comes from the URL path (`#lib/i18n.ts`), the same source every
 	 * other piece of chrome on this site reads from, so the demo never needs a prop.
 	 */
+	import { OUTLINE_BUTTON, PRIMARY_BUTTON } from '#lib/button.ts';
 	import { page } from '$app/state';
 	import { localeFromPathname, type Locale } from '#lib/i18n.ts';
 	import { SAMPLE_WORLD } from '#lib/sample-world.ts';
@@ -25,6 +26,22 @@
 
 	let activeTab = $state<Tab>('edit');
 	let outcome = $state<Outcome>('pending');
+	// RD3: a change is dashed amber while it waits, drawn solid once accepted, and keeps no
+	// line once turned down.
+	let changeBar = $derived(
+		outcome === 'pending'
+			? 'border-dashed border-lore-line'
+			: outcome === 'accepted'
+				? 'border-ink'
+				: 'border-transparent'
+	);
+	let added = $derived(
+		outcome === 'pending'
+			? 'line-proposed text-ink'
+			: outcome === 'accepted'
+				? 'text-ink underline decoration-1 underline-offset-4'
+				: 'text-ink'
+	);
 
 	let locale = $derived(localeFromPathname(page.url.pathname));
 	let world = $derived(SAMPLE_WORLD[locale]);
@@ -98,17 +115,21 @@
 </script>
 
 <div class="overflow-hidden rounded-xl border border-line-2 bg-panel-2">
-	<div role="tablist" aria-label={t.ariaLabel} class="flex flex-wrap gap-2 p-4 pb-0">
+	<div
+		role="tablist"
+		aria-label={t.ariaLabel}
+		class="flex flex-wrap gap-x-5 border-b border-line px-4 pt-2"
+	>
 		{#each tabs as tabId (tabId)}
 			<button
 				type="button"
 				role="tab"
 				aria-selected={activeTab === tabId}
 				class={[
-					'rounded-md px-3 py-1.5 text-body font-medium transition-colors',
+					'cursor-pointer border-b-[3px] pt-2 pb-2.5 text-body font-semibold whitespace-nowrap transition-colors focus-visible:-outline-offset-2',
 					activeTab === tabId
-						? 'bg-primary text-primary-foreground'
-						: 'border border-line-2 text-ink-2 hover:bg-panel'
+						? 'border-ink text-ink'
+						: 'border-transparent text-ink-2 hover:text-ink'
 				]}
 				onclick={() => (activeTab = tabId)}
 			>
@@ -126,9 +147,7 @@
 			<div class="rounded-lg border border-line bg-panel p-4" data-demo-step="edit">
 				<header class="mb-2 flex items-center justify-between gap-3">
 					<h2 class="font-serif text-title font-semibold text-ink">{world.edit.entity}</h2>
-					<span
-						class="rounded-full bg-panel-2 px-1.5 py-0.5 font-mono text-meta text-muted uppercase"
-					>
+					<span class="rounded-full bg-panel-2 px-2.5 py-0.5 text-meta font-semibold text-ink-2">
 						{world.edit.entityType}
 					</span>
 				</header>
@@ -160,12 +179,17 @@
 				</p>
 			</div>
 		{:else}
-			<div class="rounded-lg border border-line bg-panel p-4" data-demo-step="diff">
+			<!-- The proposal card: dashed amber while it waits, solid ink once decided. -->
+			<div
+				class={[
+					'rounded-lg border-[1.5px] bg-panel p-4',
+					outcome === 'pending' ? 'border-dashed border-lore-line' : 'border-ink'
+				]}
+				data-demo-step="diff"
+			>
 				<header class="mb-2 flex items-start justify-between gap-3">
 					<h2 class="font-serif text-title font-semibold text-ink">{world.diff.entity}</h2>
-					<span
-						class="rounded-full bg-panel-2 px-1.5 py-0.5 font-mono text-meta text-muted uppercase"
-					>
+					<span class="rounded-full bg-panel-2 px-2.5 py-0.5 text-meta font-semibold text-ink-2">
 						{t.diffBadge(world.diff.position, world.diff.total)}
 					</span>
 				</header>
@@ -176,33 +200,25 @@
 				     dashes are shape rather than colour, so the two sr-only labels are what a
 				     screen reader gets instead. -->
 				<div class="mb-3 max-w-measure font-serif text-prose">
-					<p class="mb-1.5 border-l-2 border-dashed border-lore-line py-0.5 pr-2 pl-3">
+					<p class={['mb-1.5 border-l-2 py-0.5 pr-2 pl-3', changeBar]}>
 						<!-- The trailing space is an entity because a mustache holding a string literal
 						     is a lint error, and without it a screen reader runs the label into the
 						     sentence. -->
 						<span class="sr-only">{t.removedLabel}&#32;</span>
 						<span class="text-muted line-through decoration-[1.5px]">{world.diff.removed}</span>
 					</p>
-					<p class="border-l-2 border-dashed border-lore-line py-0.5 pr-2 pl-3">
+					<p class={['border-l-2 py-0.5 pr-2 pl-3', changeBar]}>
 						<span class="sr-only">{t.addedLabel}&#32;</span>
-						<span class="line-proposed text-ink">{world.diff.added}</span>
+						<span class={added}>{world.diff.added}</span>
 					</p>
 				</div>
 
 				{#if outcome === 'pending'}
 					<div class="flex flex-wrap items-center gap-2">
-						<button
-							type="button"
-							class="rounded-md bg-primary px-3 py-1.5 text-body font-medium text-primary-foreground hover:bg-primary-hover"
-							onclick={() => (outcome = 'accepted')}
-						>
+						<button type="button" class={PRIMARY_BUTTON} onclick={() => (outcome = 'accepted')}>
 							{t.accept}
 						</button>
-						<button
-							type="button"
-							class="rounded-md border border-line-2 px-3 py-1.5 text-body text-ink-2 hover:bg-panel-2"
-							onclick={() => (outcome = 'rejected')}
-						>
+						<button type="button" class={OUTLINE_BUTTON} onclick={() => (outcome = 'rejected')}>
 							{t.reject}
 						</button>
 						<span class="text-meta text-muted" data-demo-status>
@@ -212,11 +228,23 @@
 				{:else}
 					<span
 						class={[
-							'inline-block rounded-full px-2 py-0.5 font-mono text-meta',
+							'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-meta font-semibold',
 							outcome === 'accepted' ? 'bg-ok-bg text-ok' : 'bg-danger-bg text-danger'
 						]}
 						data-demo-status
 					>
+						<svg
+							aria-hidden="true"
+							viewBox="0 0 24 24"
+							class="size-3.5 shrink-0"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2.5"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+						>
+							<path d={outcome === 'accepted' ? 'M20 6 9 17l-5-5' : 'M18 6 6 18M6 6l12 12'} />
+						</svg>
 						{statusText(outcome, t, world.diff.entity)}
 					</span>
 				{/if}

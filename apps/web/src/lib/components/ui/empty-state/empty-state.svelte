@@ -32,25 +32,18 @@
 
 {#if kind === 'settled'}
 	<p class="py-8 text-center text-body text-muted">{message}</p>
-{:else if kind === 'derived'}
-	<div class="rounded-lg border border-line bg-panel-2 p-6 text-center">
-		<p class="text-ink-2">{message}</p>
-		{#if explanation}
-			<p class="mt-2 text-body text-muted">{explanation}</p>
-		{/if}
-		{#if action}
-			<div class="mt-3 flex justify-center">
-				{@render action()}
-			</div>
-		{/if}
-	</div>
 {:else}
-	<div class="rounded-lg border border-dashed border-line-2 bg-panel p-8 text-center">
-		<p class="text-ink-2">{message}</p>
-		{#if action}
-			<div class="mt-4 flex justify-center">
-				{@render action()}
-			</div>
+	<div
+		data-slot="empty-state"
+		class={[
+			'grid justify-items-start gap-4 rounded-lg border-[1.5px] p-8',
+			kind === 'derived' ? 'border-line bg-panel-2' : 'border-line-2 bg-panel'
+		]}
+	>
+		<p class="max-w-measure text-title text-ink">{message}</p>
+		{#if kind === 'derived' && explanation}
+			<p class="max-w-measure text-body text-muted">{explanation}</p>
 		{/if}
+		{@render action?.()}
 	</div>
 {/if}

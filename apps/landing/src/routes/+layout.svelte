@@ -99,7 +99,7 @@
      firing on all eight routes and pointing at the wordmark's own span). -->
 <header class="mx-auto flex max-w-3xl items-center justify-between gap-4 px-6 pt-6">
 	<a href={PAGE_PATH[locale].home} class="flex items-center gap-2 text-ink">
-		<Mark size={22} ariaHidden />
+		<Mark size={28} ariaHidden />
 		<span class="font-display text-head">Canonry</span>
 	</a>
 	<!-- Issue #22: `flex-wrap` is what keeps this row inside the viewport in any language.

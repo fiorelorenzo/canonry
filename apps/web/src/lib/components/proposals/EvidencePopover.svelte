@@ -8,11 +8,9 @@
 	 *
 	 * Round sixteen U9 (#454): this popover carried C1's copilot hue behind a trigger that
 	 * said `Prova`, the code's own name for itself rather than what a reader needs.
-	 * Neither survives. The trigger now says what it opens (`t.button`), the quote reads
-	 * as a quote (the app's own blockquote treatment - `border-line-2`, italic, the way
-	 * `EntryProse.svelte` already renders a real one), and the relation or mention behind
-	 * it reads as provenance - small, monospace, set apart from the prose - all on tokens
-	 * that carry no hue at all.
+	 * Neither survives. The trigger now says what it opens (`t.button`), and each source
+	 * is a `ui/evidence-quote`: the words as a quote, the relation or mention behind them
+	 * as provenance.
 	 *
 	 * Round seventeen (#472): the forced-open box floated past `sm` (issue #345 only ever
 	 * fixed the phone width), landing on top of whatever it was meant to explain -
@@ -26,6 +24,8 @@
 	 * and refocuses) - guarded to do nothing while `forceOpen` is true, which stays exactly
 	 * as un-closeable as this comment's first paragraph already says.
 	 */
+	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
+	import { EvidenceQuote } from '#lib/components/ui/evidence-quote/index.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { isDismissKey } from '#lib/keys.ts';
 	import type { EvidenceCaveat, EvidenceReason, EvidenceView } from './evidence';
@@ -123,8 +123,9 @@
 			<span class={popClass}>
 				{#if caveat !== null}
 					<span
-						class="mb-1.5 block rounded-sm bg-warn-bg px-1.5 py-1 font-mono text-meta font-bold tracking-wide text-warn uppercase"
+						class="mb-2 flex items-start gap-1.5 rounded-sm bg-warn-bg px-2 py-1 text-meta font-semibold text-ink"
 					>
+						<TriangleAlertIcon aria-hidden="true" class="mt-0.5 size-3.5 shrink-0 text-warn" />
 						{caveat === 'instructionOnly'
 							? t.instructionOnly
 							: caveat === 'sourceUnchecked'
@@ -134,14 +135,7 @@
 				{/if}
 				{#each views as view, i (i)}
 					<span class="mb-2 block last:mb-0">
-						{#if view.quote}
-							<span
-								class="mb-1 block border-l-2 border-line-2 pl-2 font-serif text-body text-ink-2 italic"
-							>
-								&ldquo;{view.quote}&rdquo;
-							</span>
-						{/if}
-						<span class="block font-mono text-meta text-muted">{reasonText(view.reason)}</span>
+						<EvidenceQuote quote={view.quote}>{reasonText(view.reason)}</EvidenceQuote>
 					</span>
 				{/each}
 				{#if !forceOpen}

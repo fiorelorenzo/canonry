@@ -1,4 +1,5 @@
 <script lang="ts" module>
+	import { noteAccept, refreshLoremaster } from '#lib/components/loremaster/signals.svelte.ts';
 	import type { DiffCandidateNotAdmittedView, DiffCandidateView } from './ProposalDiffCard.svelte';
 
 	/** The server's `DiffCandidate` carries two fields `ProposalDiffCard` itself never
@@ -69,6 +70,7 @@
 	import { resolve } from '$app/paths';
 	import { enhance } from '$app/forms';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { Toast } from '#lib/components/ui/toast/index.ts';
 	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import { KeyHint, type KeyHintPair } from '#lib/components/ui/key-hint/index.ts';
@@ -303,6 +305,7 @@
 				const id = result.data.id as string;
 				const item = items.find((c) => c.id === id);
 				if (item) item.outcome = 'accepted';
+				noteAccept(universeSlug);
 				showToast(t.acceptedToast(item?.targetName ?? null), id);
 				currentId = nextPendingAfter(id);
 			} else if (result.type === 'failure') {
@@ -345,6 +348,7 @@
 				const id = result.data.id as string;
 				const item = items.find((c) => c.id === id);
 				if (item) item.outcome = 'accepted';
+				noteAccept(universeSlug);
 				showToast(t.acceptedToast(item?.targetName ?? null), id);
 				currentId = nextPendingAfter(id);
 			} else if (result.type === 'failure' && !movedOn(result.data, widenAndAcceptProposalId)) {
@@ -367,6 +371,7 @@
 				const id = result.data.id as string;
 				const item = items.find((c) => c.id === id);
 				if (item) item.outcome = 'rejected';
+				void refreshLoremaster(universeSlug);
 				rejectChipsFor = id;
 				clearTimeout(toastTimer);
 				toast = null;
@@ -410,6 +415,7 @@
 				const id = result.data.id as string;
 				const item = items.find((c) => c.id === id);
 				if (item) item.outcome = 'pending';
+				void refreshLoremaster(universeSlug);
 				toast = null;
 				currentId = id;
 			} else if (result.type === 'failure') {
@@ -518,6 +524,7 @@
 										candidate={item}
 										{universeSlug}
 										showRejectChips={rejectChipsFor === item.id}
+										keys={item.id === currentId ? { accept: 'A', reject: 'R' } : undefined}
 										{locale}
 										headingLevel={cardHeadingLevel}
 										onAccept={() => accept(item.id)}
@@ -546,16 +553,13 @@
 	     because `u` has to undo an accept the instant it is pressed and the six-second
 	     timer is what ends the strip, not a fade. -->
 	{#if toast}
-		<div
-			class="qtoast flex animate-in items-center justify-between gap-3 rounded-md bg-ink px-3 py-2 text-meta text-panel duration-change ease-arrive fade-in-0 slide-in-from-bottom-1"
+		<Toast
+			action={toast.undoId
+				? { label: t.undo, onclick: () => undo(toast?.undoId ?? null) }
+				: undefined}
 		>
-			<span>{toast.text}</span>
-			{#if toast.undoId}
-				<button type="button" class="underline" onclick={() => undo(toast?.undoId ?? null)}>
-					{t.undo}
-				</button>
-			{/if}
-		</div>
+			{toast.text}
+		</Toast>
 	{/if}
 
 	{#if rejectChipsFor}

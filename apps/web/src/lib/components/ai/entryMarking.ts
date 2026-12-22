@@ -11,22 +11,14 @@
  * mark exactly where it belongs - the diff itself, and Ask's drafted proposals - and
  * never touches this file again.
  *
- * The block splitting here mirrors `@canonry/lang`'s `splitIntoSentences`
- * deliberately, not by importing it: that split is private to `diff.ts` (only the flat
- * sentence list is exported) and a proposal's `previousStatement` is one of its outputs,
- * so this file has to produce the exact same sentence strings to find them again inside
- * the entity's current body. Duplicated on purpose rather than exported from
- * `packages/copilot` for a UI-only concern: two three-line regexes staying in sync is
- * cheaper than a cross-package dependency for a read-view detail, and both are covered by
- * their own tests, so drift shows up immediately rather than silently.
+ * The block splitting here mirrors `@canonry/lang`'s `splitIntoSentences`, on the same sentence
+ * boundary: a proposal's `previousStatement` is one of that function's outputs, so this file has to
+ * produce the exact same sentence strings to find them again inside the entity's current body.
  */
 
-const HEADING_RE = /^#{1,6}\s+/;
-// Splits after sentence-ending punctuation, only where the next sentence plausibly starts
-// (capital letter, digit, or a `[[wikilink]]`) - see packages/copilot/src/diff.ts's own
-// comment on the identical regex for why (keeps "Mr. Smith" from splitting mid-name).
-const SENTENCE_SPLIT_RE = /(?<=[.!?])\s+(?=[A-Z0-9[])/;
+import { SENTENCE_SPLIT_RE } from '@canonry/lang';
 
+const HEADING_RE = /^#{1,6}\s+/;
 function splitParagraphIntoSentences(paragraph: string): string[] {
 	return paragraph
 		.split(SENTENCE_SPLIT_RE)

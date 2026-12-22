@@ -4,31 +4,27 @@
 	import { cn, type WithElementRef } from '#lib/utils/cn.js';
 	import type { HTMLAnchorAttributes, HTMLButtonAttributes } from 'svelte/elements';
 
-	/* #147: exactly the five variants and four sizes the batch contract names, because
-	 * every later wave imports this literal type. "outline" and "secondary" collapsed
-	 * into one bordered treatment (line-2), and the xs/icon-xs/icon-sm/icon-lg sizes
-	 * the registry ships aren't part of that contract, so they're gone rather than kept
-	 * around unused. Primary hover is its own token (--color-primary-hover), one hover
-	 * mechanism, replacing the four the app had before this (see #147's issue body). */
+	/* The variant names are shadcn's and every call site spells them: `default` is the
+	 * primary ink action, `secondary` the outline, `ghost` the quiet one, `destructive`
+	 * danger. `lore` is an amber outline for asking the Loremaster to do something and
+	 * for nothing else (RD3): never for accepting, saving or navigating. */
 	export const buttonVariants = tv({
-		base: "rounded-md border border-transparent bg-clip-padding text-body font-medium focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 [&_svg:not([class*='size-'])]:size-4 group/button inline-flex shrink-0 items-center justify-center whitespace-nowrap transition-all outline-none select-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+		base: "rounded-md border-[1.5px] border-transparent bg-clip-padding text-body font-semibold group/button inline-flex shrink-0 items-center justify-center whitespace-nowrap transition-all select-none active:not-aria-[haspopup]:scale-[0.98] disabled:pointer-events-none disabled:opacity-45 aria-disabled:pointer-events-none aria-disabled:opacity-45 aria-busy:cursor-progress aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
 		variants: {
 			variant: {
-				default: 'bg-primary text-primary-foreground hover:bg-primary-hover',
+				default:
+					'border-primary bg-primary text-primary-foreground hover:border-primary-hover hover:bg-primary-hover',
 				secondary:
-					'border-input bg-transparent text-foreground hover:bg-panel-2 aria-expanded:bg-panel-2',
-				ghost:
-					'hover:bg-panel-2 hover:text-foreground aria-expanded:bg-panel-2 aria-expanded:text-foreground',
-				destructive:
-					'bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20',
+					'border-line-2 bg-panel text-ink hover:border-ink hover:bg-panel-2 aria-expanded:border-ink aria-expanded:bg-panel-2',
+				ghost: 'text-ink hover:bg-frame aria-expanded:bg-frame',
+				destructive: 'border-danger bg-panel text-danger hover:bg-danger-bg',
+				lore: 'border-lore-line bg-panel text-lore hover:bg-lore-bg',
 				link: 'text-primary underline-offset-4 hover:underline'
 			},
 			size: {
-				default:
-					'h-9 gap-1.5 px-2.5 in-data-[slot=button-group]:rounded-md has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2',
-				sm: 'h-8 gap-1 rounded-[min(var(--radius-md),10px)] px-2.5 in-data-[slot=button-group]:rounded-md has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5',
-				lg: 'h-10 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2',
-				icon: 'size-9'
+				default: 'h-10 gap-2 px-4',
+				sm: 'h-8 gap-1.5 px-3',
+				icon: 'size-10'
 			}
 		},
 		defaultVariants: {
@@ -44,10 +40,26 @@
 		WithElementRef<HTMLAnchorAttributes> & {
 			variant?: ButtonVariant;
 			size?: ButtonSize;
+			/** The action is running. The button keeps the width it had, shows the mark
+			 * in its middle and ignores presses; it stays focusable, so the keyboard is
+			 * not thrown off the control that was just used. Buttons only, not links. */
+			busy?: boolean;
+			/** What is happening, shown beside the mark while busy. Its room is reserved
+			 * from the start, so the width never changes. */
+			busyLabel?: string;
+			/** The key that does the same thing, shown as a keycap (never on a phone,
+			 * which has no keys). The caller owns the key handling. */
+			hint?: string;
 		};
+
+	/* The mark's own small cut, traced while the action runs. Spread rather than
+	 * spelled so the button does not restate the mark's prop list. */
+	const BUSY_MARK = { size: 16, tone: 'current', live: true } as const;
 </script>
 
 <script lang="ts">
+	import Mark from '#lib/components/brand/Mark.svelte';
+
 	let {
 		class: className,
 		variant = 'default',
@@ -56,10 +68,26 @@
 		href = undefined,
 		type = 'button',
 		disabled,
+		busy = false,
+		busyLabel,
+		hint,
+		onclick,
 		children,
 		...restProps
 	}: ButtonProps = $props();
 </script>
+
+{#snippet label()}
+	{@render children?.()}
+	{#if hint}
+		<kbd
+			class="hidden min-w-5 rounded border border-current px-1 text-center font-sans text-meta leading-tight font-medium opacity-75 sm:inline-block"
+			aria-hidden="true"
+		>
+			{hint}
+		</kbd>
+	{/if}
+{/snippet}
 
 <!-- eslint-disable svelte/no-navigation-without-resolve -- this is the generic button, so
      `href` is whatever a caller passed; every call site resolves its own path. -->
@@ -70,11 +98,13 @@
 		class={cn(buttonVariants({ variant, size }), className)}
 		href={disabled ? undefined : href}
 		aria-disabled={disabled}
+		aria-keyshortcuts={hint}
 		role={disabled ? 'link' : undefined}
 		tabindex={disabled ? -1 : undefined}
+		{onclick}
 		{...restProps}
 	>
-		{@render children?.()}
+		{@render label()}
 	</a>
 	<!-- eslint-enable svelte/no-navigation-without-resolve -->
 {:else}
@@ -84,8 +114,33 @@
 		class={cn(buttonVariants({ variant, size }), className)}
 		{type}
 		{disabled}
+		aria-busy={busy || undefined}
+		aria-keyshortcuts={hint}
+		onclick={busy ? (event) => event.preventDefault() : onclick}
 		{...restProps}
 	>
-		{@render children?.()}
+		{#if busy || busyLabel}
+			<!-- Both states share one cell, so the button is as wide as the wider of the
+			     two whichever one shows. Without a busy label the idle one stays in the
+			     accessibility tree and keeps naming the button. -->
+			<span class="grid items-center justify-items-center">
+				<span
+					class={[
+						'col-start-1 row-start-1 inline-flex items-center gap-2',
+						busy && (busyLabel ? 'invisible' : 'opacity-0')
+					]}
+				>
+					{@render label()}
+				</span>
+				<span
+					class={['col-start-1 row-start-1 inline-flex items-center gap-2', !busy && 'invisible']}
+				>
+					<span class="inline-flex" aria-hidden="true"><Mark {...BUSY_MARK} /></span>
+					{busyLabel}
+				</span>
+			</span>
+		{:else}
+			{@render label()}
+		{/if}
 	</button>
 {/if}

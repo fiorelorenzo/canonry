@@ -1,248 +1,289 @@
 <script lang="ts">
 	/**
-	 * Issue #148 (I10 = B): the phone chrome the fixed rail can't carry below `md`.
-	 * Two pieces, both `md:hidden`:
+	 * The shell below `md` (decision RD7), where there is no rail. A top bar with the mark,
+	 * the world, search and the Loremaster; a bottom bar of five places: decide, entries,
+	 * write an entry, campaign and everything else. "More" is a sheet with the rest of
+	 * `nav.ts`, the world switcher, the settings and the account.
 	 *
-	 * - A top bar carrying everything A2's sidebar owned that the rail no longer
-	 *   shows on a narrow screen - the universe switcher (behind a single trigger
-	 *   that opens `Sidebar.svelte` a second time, `variant="drawer"`, inside a
-	 *   `sheet` rather than a hand-rolled drawer per the issue), the palette
-	 *   (`paletteState`, #149) and the account (a link straight to `/settings` -
-	 *   the account menu itself lives in the drawer's footer, same as the rail,
-	 *   so nothing here duplicates it).
-	 * - E4's bottom tabs, generalised: two real destinations (Entries, Proposals
-	 *   with its live count), then the Loremaster launcher, then a "More" tab that
-	 *   opens the same drawer as the top bar's trigger, rather than a second sheet
-	 *   or a fifth destination competing with the drawer for the same job.
-	 *   Universe mode only - account mode's three places already fit the drawer
-	 *   with room to spare, so it gets the top bar alone.
+	 * The Loremaster is its face with the sentence that says its state (LOR-1591), and opens
+	 * the panel `QuickAsk.svelte` mounts once for both widths (O3).
 	 *
-	 * Issue #285 (decision O3): the third tab used to be a link to `/ask`. It is
-	 * the floating Loremaster's launcher now, flipping the same `quickAskState`
-	 * the desktop launcher does, because O3 puts the launcher in this bar below
-	 * `md` rather than drawing a circle over the content. The panel itself is
-	 * `QuickAsk.svelte`, mounted once by AppShell for both breakpoints, so this
-	 * bar owns a trigger and not a second copy of the composer. R6 (round
-	 * thirteen, #381) widens the desktop launcher and moves it to the bottom
-	 * centre; this tab keeps its own shape, one of E4's four equals rather than
-	 * a fifth thing competing with them for width. R5 (same round) means tapping
-	 * `Entries` or `Proposals` while the panel is open no longer closes it - the
-	 * effect that used to do that on any navigation is gone, and this bar's own
-	 * tabs are ordinary links, so nothing here has to know the panel exists.
+	 * With no universe selected there is no bottom bar: the top bar's menu opens the sheet
+	 * with the account's places.
 	 *
-	 * AppShell does not mount this at all under `/w/[universe]/table`: that
-	 * route's own `ContextStrip` (top) and, below 640px, `TableDeck` (#529, round
-	 * eighteen) already give that surface its own phone-shaped chrome, and stacking a
-	 * second top bar on top of them is exactly the "two navigation patterns at once"
-	 * this issue rules out.
-	 *
-	 * Issue #379, decision R4: neither piece has room for the setup-checklist row -
-	 * the top bar is three icon buttons and the bottom bar is icon tabs, and both
-	 * are already full below `md`. Rather than inventing a third placement (the
-	 * decision names exactly two), the row simply rides along inside the drawer:
-	 * `Sidebar.svelte` below is the same component the rail mounts, so opening
-	 * "More"/the menu trigger shows it there for free, one tap from either bar,
-	 * with no separate badge or dot on the trigger itself.
+	 * The table has it too, without the Loremaster button: its own actions sit above the
+	 * bar, and there is no floating Loremaster there to open.
 	 */
+	import MenuIcon from '@lucide/svelte/icons/menu';
+	import MessagesSquareIcon from '@lucide/svelte/icons/messages-square';
+	import PlusIcon from '@lucide/svelte/icons/plus';
+	import SearchIcon from '@lucide/svelte/icons/search';
+	import UserIcon from '@lucide/svelte/icons/user';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { messages, type Locale } from '#lib/i18n/index.ts';
-	import { paletteState } from '#lib/components/palette/palette-state.svelte.ts';
+	import Mark from '#lib/components/brand/Mark.svelte';
 	import { quickAskState } from '#lib/components/copilot/quick-ask-state.svelte.ts';
-	import { measureDockElement, shellLayoutState } from './shell-layout-state.svelte';
+	import LoremasterPresence from '#lib/components/loremaster/LoremasterPresence.svelte';
+	import { paletteState } from '#lib/components/palette/palette-state.svelte.ts';
 	import * as Sheet from '#lib/components/ui/sheet/index.ts';
-	import MenuIcon from '@lucide/svelte/icons/menu';
-	import SearchIcon from '@lucide/svelte/icons/search';
-	import Sidebar from './Sidebar.svelte';
-	import type { RecentEntity, ShellQuota, UniverseSetupItem, UniverseSummary } from './types';
+	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { cn } from '#lib/utils/cn.ts';
+	import { ACCOUNT_NAV_ICONS, NAV_ICONS } from './nav-icons.ts';
+	import { ACCOUNT_NAV_ITEMS, IMPORT_ITEM, NAV_GROUPS, SETTINGS_ITEM, type NavId } from './nav.ts';
+	import QuotaAlert from './QuotaAlert.svelte';
+	import { measureDockElement, shellLayoutState } from './shell-layout-state.svelte';
+	import { signOut } from './sign-out.ts';
+	import UniverseSwitcher from './UniverseSwitcher.svelte';
+	import type { ShellQuota, UniverseSetupItem, UniverseSummary } from './types';
 
 	let {
 		mode,
 		universeSlug,
 		current,
 		universes,
-		recent,
-		entryCount,
 		proposalsPending,
 		setupItems,
 		locale,
 		user,
 		quota
-
-		/** Issue #379, decision R4: threaded straight to the drawer's own `Sidebar`
-		 * mount below - see this file's own doc comment for why nothing else here
-		 * reads it. */
 	}: {
 		mode: 'universe' | 'account';
 		universeSlug: string | null;
 		current: UniverseSummary | null;
 		universes: UniverseSummary[];
-		recent: RecentEntity[];
-		entryCount: number;
 		proposalsPending: number;
 		setupItems: UniverseSetupItem[];
 		locale: Locale;
-		user: { id: string; name: string; email: string };
+		user: { name: string };
 		quota: ShellQuota | null;
 	} = $props();
 
 	const t = $derived(messages(locale).shell.phoneNav);
-	const navT = $derived(messages(locale).universe.nav);
-	const quickAskT = $derived(messages(locale).shell.quickAsk);
+	const shellT = $derived(messages(locale).shell);
+	const universeT = $derived(messages(locale).universe);
 
-	let drawerOpen = $state(false);
+	let sheetOpen = $state(false);
 
-	// Closes the drawer on every navigation (tapping a link inside it, or the
-	// "More" tab reopening it and then a further tap) without the drawer's own
-	// content - Sidebar.svelte, shared with the desktop rail - needing to know a
-	// sheet exists at all.
-	// Reading the pathname inside the condition is what registers the dependency: a bare
-	// `page.url.pathname;` statement did the same thing and reads as dead code to eslint.
+	// Closes the sheet on every navigation. Reading the pathname inside the condition is what
+	// registers the dependency.
 	$effect(() => {
-		if (page.url.pathname) drawerOpen = false;
+		if (page.url.pathname) sheetOpen = false;
 	});
 
-	const initials = $derived(
-		user.name
-			.split(/\s+/)
-			.filter(Boolean)
-			.slice(0, 2)
-			.map((part) => part[0]?.toUpperCase() ?? '')
-			.join('') || '?'
-	);
+	const unsetSetupCount = $derived(setupItems.filter((item) => !item.done).length);
 
-	interface PhoneTab {
-		id: 'entries' | 'proposals';
-		label: string;
-		href: string;
-		badge: number | null;
-	}
+	/** The places the bottom bar has no room for. */
+	const rest = $derived([
+		...NAV_GROUPS.flatMap((group) => group.items).filter(
+			(item) => !['decide', 'entries', 'campaign'].includes(item.id)
+		),
+		IMPORT_ITEM
+	]);
 
-	const tabs = $derived<PhoneTab[]>(
-		universeSlug
-			? [
-					// O1 = C (#283): the same fork the rail's `Entries` item takes - the browser is
-					// `/entries` now and `/w/<slug>` is the world home.
-					{
-						id: 'entries',
-						label: navT.entries,
-						href: resolve(`w/${universeSlug}/entries`),
-						badge: null
-					},
-					{
-						id: 'proposals',
-						label: navT.proposals,
-						href: resolve(`w/${universeSlug}/proposals`),
-						badge: proposalsPending > 0 ? proposalsPending : null
-					}
-				]
-			: []
-	);
+	const inUniverse = $derived(mode === 'universe' && universeSlug !== null);
 </script>
 
-<header class="flex items-center gap-1.5 border-b border-line bg-panel px-2 py-1.5 md:hidden">
-	<Sheet.Root bind:open={drawerOpen}>
-		<Sheet.Trigger
-			class="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-body font-medium text-ink hover:bg-panel-2"
-		>
-			<MenuIcon class="size-5 shrink-0 text-ink-2" aria-hidden="true" />
-			<span class="min-w-0 flex-1 truncate">
-				{mode === 'universe' && current ? current.name : 'Canonry'}
+{#snippet tab(href: string, id: NavId, label: string, count: number)}
+	{@const active = page.url.pathname === href}
+	{@const Icon = NAV_ICONS[id]}
+	<!-- eslint-disable svelte/no-navigation-without-resolve -- every caller passes a resolve() result -->
+	<a
+		{href}
+		aria-current={active ? 'page' : undefined}
+		class={cn(
+			'relative flex min-h-12 flex-col items-center justify-center gap-0.5 text-meta font-semibold',
+			active ? 'text-ink' : 'text-muted'
+		)}
+	>
+		<Icon class="size-5.5" aria-hidden="true" />
+		<span>{label}</span>
+		{#if count > 0}
+			<span
+				class="absolute top-0 left-[calc(50%+0.375rem)] min-w-4 rounded-full bg-lore px-1 text-center text-meta text-on-lore tabular-nums"
+			>
+				{count}
 			</span>
-			<span aria-hidden="true" class="shrink-0 text-meta text-ink-2">&#9662;</span>
-		</Sheet.Trigger>
-		<Sheet.Content side="left" class="w-4/5 max-w-xs gap-0 p-0" closeLabel={t.closeNavLabel}>
-			<Sheet.Title class="sr-only">{t.openNavLabel}</Sheet.Title>
-			<Sheet.Description class="sr-only">{t.openNavDescription}</Sheet.Description>
-			<Sidebar
-				variant="drawer"
-				{mode}
-				{universeSlug}
-				{current}
-				{universes}
-				{recent}
-				{entryCount}
-				{proposalsPending}
-				{setupItems}
-				{locale}
-				{user}
-				{quota}
-			/>
-		</Sheet.Content>
-	</Sheet.Root>
+		{/if}
+	</a>
+	<!-- eslint-enable svelte/no-navigation-without-resolve -->
+{/snippet}
 
+{#snippet row(href: string, Icon: typeof UserIcon, label: string, warning: string | null)}
+	{@const active = page.url.pathname === href}
+	<li>
+		<!-- eslint-disable svelte/no-navigation-without-resolve -- every caller passes a resolve() result -->
+		<a
+			{href}
+			aria-current={active ? 'page' : undefined}
+			class={cn(
+				'flex min-h-11 items-center gap-3 rounded-md px-2.5 text-body font-medium',
+				active ? 'bg-primary text-primary-foreground' : 'text-ink hover:bg-panel-2'
+			)}
+		>
+			<Icon class="size-4.5 flex-none" aria-hidden="true" />
+			<span class="min-w-0 flex-1">{label}</span>
+			{#if warning}
+				<span class="rounded-full bg-warn-bg px-2 text-meta text-warn">{warning}</span>
+			{/if}
+		</a>
+		<!-- eslint-enable svelte/no-navigation-without-resolve -->
+	</li>
+{/snippet}
+
+<header class="flex items-center gap-2 border-b border-line bg-frame px-3 py-1.5 md:hidden">
+	{#if !inUniverse}
+		<button
+			type="button"
+			onclick={() => (sheetOpen = true)}
+			class="flex size-11 shrink-0 items-center justify-center rounded-md text-ink hover:bg-frame-2"
+			aria-label={t.openNavLabel}
+		>
+			<MenuIcon class="size-5" aria-hidden="true" />
+		</button>
+	{/if}
+	<Mark size={26} />
+	<span class="min-w-0 flex-1 truncate text-body font-semibold text-ink">
+		{current?.name ?? 'Canonry'}
+	</span>
 	<button
 		type="button"
 		onclick={() => (paletteState.open = true)}
-		class="flex size-11 shrink-0 items-center justify-center rounded-md text-ink-2 hover:bg-panel-2"
+		class="flex size-11 shrink-0 items-center justify-center rounded-md text-ink hover:bg-frame-2"
 		aria-label={t.paletteTriggerLabel}
 	>
 		<SearchIcon class="size-5" aria-hidden="true" />
 	</button>
-
-	<a
-		href={resolve('settings')}
-		class="flex size-11 shrink-0 items-center justify-center rounded-full bg-selected text-meta font-semibold text-ink hover:brightness-95"
-		aria-label={t.accountLabel}
-	>
-		{initials}
-	</a>
-</header>
-
-{#if mode === 'universe' && universeSlug}
-	<!-- Issue #438, decision T11: publishes its own rendered height (this bar's own,
-	     including its `bottom-0` offset - here that offset is always 0, so this is
-	     simply its height) so `AppShell.svelte`'s `main` can reserve space for it, the
-	     same mechanism QuickAsk's own launcher/panel already use for the same reason. -->
-	<nav
-		class="fixed inset-x-0 bottom-0 z-20 flex border-t border-line bg-panel md:hidden"
-		aria-label={t.tabsAriaLabel}
-		use:measureDockElement={(h) => (shellLayoutState.phoneNavHeight = h)}
-	>
-		{#each tabs as tab (tab.id)}
-			{@const active = page.url.pathname === tab.href}
-			<!-- eslint-disable svelte/no-navigation-without-resolve -- tab.href is already a
-		     resolve() result, built where `tabs` is declared above. -->
-			<a
-				href={tab.href}
-				aria-current={active ? 'page' : undefined}
-				class="flex min-h-[48px] flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-meta"
-				class:text-ink={active}
-				class:font-semibold={active}
-				class:text-ink-2={!active}
-			>
-				<span>{tab.label}</span>
-				{#if tab.badge}
-					<!-- Round eleven P2 (#344): the same count pill the proposals inbox uses, on
-					     the selection tint rather than the Loremaster's amber. A number waiting is not
-					     AI text. -->
-					<span class="rounded-full bg-selected px-1.5 py-0 font-mono text-meta text-ink">
-						{tab.badge}
-					</span>
-				{/if}
-			</a>
-			<!-- eslint-enable svelte/no-navigation-without-resolve -->
-		{/each}
-		<!-- #285: the launcher, in the bar rather than over the content. It carries the
-		     panel's own name and glyph because O3 dropped the copilot's hue from this
-		     chrome, so nothing else here says which tab is the Loremaster. -->
+	<!-- Not at the table, where the floating Loremaster is not mounted to open. -->
+	{#if inUniverse && page.route.id !== '/w/[universe]/table'}
 		<button
 			type="button"
 			onclick={() => (quickAskState.open = true)}
 			aria-expanded={quickAskState.open}
-			class="flex min-h-[48px] flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-meta"
-			class:text-ink={quickAskState.open}
-			class:font-semibold={quickAskState.open}
-			class:text-ink-2={!quickAskState.open}
+			class="flex min-h-11 max-w-36 shrink-0 items-center rounded-md px-1.5 text-left leading-tight hover:bg-frame-2"
 		>
-			<span><span aria-hidden="true">✦</span> {quickAskT.name}</span>
+			<span class="sr-only">{t.askLabel}</span>
+			<LoremasterPresence {locale} size={24} />
 		</button>
+	{/if}
+</header>
+
+{#if inUniverse && universeSlug}
+	<!-- Issue #438, decision T11: publishes its own height so `AppShell.svelte`'s `main`
+	     reserves it. -->
+	<nav
+		class="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 items-center border-t border-line bg-paper px-1 py-1 md:hidden"
+		aria-label={t.tabsAriaLabel}
+		use:measureDockElement={(h) => (shellLayoutState.phoneNavHeight = h)}
+	>
+		{@render tab(resolve(`w/${universeSlug}/proposals`), 'decide', t.decide, proposalsPending)}
+		{@render tab(resolve(`w/${universeSlug}/entries`), 'entries', universeT.nav.entries, 0)}
+		<a
+			href={resolve(`w/${universeSlug}/entries/new`)}
+			aria-label={t.write}
+			class="mx-auto flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground hover:bg-primary-hover"
+		>
+			<PlusIcon class="size-6" aria-hidden="true" />
+		</a>
+		{@render tab(resolve(`w/${universeSlug}/works`), 'campaign', universeT.nav.campaign, 0)}
 		<button
 			type="button"
-			onclick={() => (drawerOpen = true)}
-			class="flex min-h-[48px] flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-meta text-ink-2"
+			onclick={() => (sheetOpen = true)}
+			aria-haspopup="dialog"
+			aria-expanded={sheetOpen}
+			class="flex min-h-12 flex-col items-center justify-center gap-0.5 text-meta font-semibold text-muted"
 		>
+			<MenuIcon class="size-5.5" aria-hidden="true" />
 			<span>{t.more}</span>
 		</button>
 	</nav>
 {/if}
+
+<Sheet.Root bind:open={sheetOpen}>
+	<Sheet.Content
+		side="bottom"
+		class="max-h-[85dvh] gap-0 overflow-y-auto p-3"
+		closeLabel={t.closeNavLabel}
+	>
+		<Sheet.Title class="mb-2 px-2.5 text-title font-semibold text-ink">{t.more}</Sheet.Title>
+		<Sheet.Description class="sr-only">{t.openNavDescription}</Sheet.Description>
+		<Tooltip.Provider>
+			<UniverseSwitcher {current} {universes} {locale} />
+
+			{#if inUniverse && universeSlug}
+				<nav class="mt-2 border-t border-line pt-2" aria-label={universeT.sidebar.navAriaLabel}>
+					<ul class="flex flex-col gap-0.5">
+						{#each rest as item (item.id)}
+							{@render row(
+								resolve(item.href(universeSlug)),
+								NAV_ICONS[item.id],
+								universeT.nav[item.id],
+								null
+							)}
+						{/each}
+					</ul>
+				</nav>
+			{/if}
+
+			<nav class="mt-2 border-t border-line pt-2" aria-label={shellT.sidebar.accountNavAriaLabel}>
+				<ul class="flex flex-col gap-0.5">
+					{#if inUniverse && universeSlug}
+						{@render row(
+							resolve(SETTINGS_ITEM.href(universeSlug)),
+							NAV_ICONS.settings,
+							t.worldSettings,
+							unsetSetupCount > 0 ? shellT.sidebar.setupWarning(unsetSetupCount) : null
+						)}
+						{@render row(
+							resolve(`w/${universeSlug}/ask`),
+							MessagesSquareIcon,
+							universeT.ask.keep.historyLink,
+							null
+						)}
+					{:else}
+						{#each ACCOUNT_NAV_ITEMS as item (item.id)}
+							{@render row(
+								resolve(item.href),
+								ACCOUNT_NAV_ICONS[item.id],
+								shellT.sidebar.accountNav[item.id],
+								null
+							)}
+						{/each}
+					{/if}
+					{@render row(resolve('settings/account'), UserIcon, shellT.accountMenu.account, null)}
+					{#if inUniverse}
+						{@render row(
+							resolve('docs'),
+							ACCOUNT_NAV_ICONS.docs,
+							messages(locale).auth.footer.docs,
+							null
+						)}
+					{/if}
+				</ul>
+			</nav>
+
+			{#if quota && universes.length > 0}
+				<div class="mt-2">
+					<QuotaAlert {quota} {locale} />
+				</div>
+			{/if}
+
+			<div class="mt-2 flex items-center justify-between border-t border-line px-2.5 pt-2">
+				<a
+					href={resolve('privacy')}
+					class="flex min-h-11 items-center text-body text-ink-2 hover:underline"
+				>
+					{messages(locale).auth.footer.privacy}
+				</a>
+				<span class="min-w-0 truncate px-2 text-meta text-muted">{user.name}</span>
+				<button
+					type="button"
+					onclick={() => void signOut()}
+					class="min-h-11 rounded-md border border-line-2 px-3 text-body text-ink hover:bg-panel-2"
+				>
+					{shellT.signOut}
+				</button>
+			</div>
+		</Tooltip.Provider>
+	</Sheet.Content>
+</Sheet.Root>
