@@ -1734,6 +1734,10 @@ export const en: Messages = {
 			nearby: 'Nearby'
 		},
 
+		scene: {
+			heading: 'Tonight’s scene'
+		},
+
 		actionLabels: {
 			npcHere: 'NPC here',
 			createChildLocation: 'New place',
@@ -1952,6 +1956,7 @@ export const en: Messages = {
 		newSession: 'New session',
 		sessionName: (number) => `Session ${number}`,
 		lastPlace: (place) => `Last time, the party was at ${place}.`,
+		restartFrom: 'We restart from',
 		pending: (count) => `${count} to decide`,
 		backToTable: 'Back to the table',
 		sessions: 'Sessions',

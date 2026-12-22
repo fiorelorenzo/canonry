@@ -17,6 +17,7 @@
 		places,
 		initialPlaceId,
 		session,
+		workNodeId,
 		locale
 	}: {
 		universeSlug: string;
@@ -24,6 +25,8 @@
 		/** Read once: the parent remounts this to start it on another place. */
 		initialPlaceId: string | null;
 		session: { id: string; name: string } | null;
+		/** The scene the table is opened from, which it shows as tonight's. */
+		workNodeId?: string;
 		locale: Locale;
 	} = $props();
 
@@ -41,7 +44,11 @@
 		const response = await fetch(`/w/${universeSlug}/table/context`, {
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ placeEntityId: placeId, sessionEntityId: session?.id ?? null })
+			body: JSON.stringify({
+				placeEntityId: placeId,
+				sessionEntityId: session?.id ?? null,
+				workNodeId
+			})
 		});
 		if (response.ok) {
 			await goto(resolve(`w/${universeSlug}/table`));

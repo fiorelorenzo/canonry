@@ -158,6 +158,17 @@
 				{#if data.lastPlace && !data.running}
 					<p class="text-body text-ink-2">{t.lastPlace(data.lastPlace.name)}</p>
 				{/if}
+				{#if data.restart && !data.running}
+					<p class="flex flex-wrap items-center gap-x-1.5 text-body text-ink-2">
+						{t.restartFrom}
+						<a
+							href={resolve(`w/${slug}/works/${data.restart.workSlug}/${data.restart.id}`)}
+							class="inline-flex min-h-11 items-center font-medium text-ink underline underline-offset-4"
+						>
+							{data.restart.title}
+						</a>
+					</p>
+				{/if}
 				{#if data.running}
 					<Button href={resolve(`w/${slug}/table`)} class="h-11 w-fit">
 						<DicesIcon aria-hidden="true" />
@@ -170,6 +181,7 @@
 							places={data.places}
 							initialPlaceId={data.lastPlace?.id ?? null}
 							session={data.next}
+							workNodeId={data.restart?.id}
 							locale={data.locale}
 						/>
 					{/key}

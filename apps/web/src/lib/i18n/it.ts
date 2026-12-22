@@ -1792,6 +1792,10 @@ export const it: Messages = {
 			nearby: 'Nei dintorni'
 		},
 
+		scene: {
+			heading: 'La scena di stasera'
+		},
+
 		actionLabels: {
 			npcHere: 'PNG qui',
 			createChildLocation: 'Nuovo luogo',
@@ -2014,6 +2018,7 @@ export const it: Messages = {
 		newSession: 'Nuova sessione',
 		sessionName: (number) => `Sessione ${number}`,
 		lastPlace: (place) => `L’ultima volta il gruppo si trovava qui: ${place}.`,
+		restartFrom: 'Si riparte da',
 		pending: (count) => `${count} da decidere`,
 		backToTable: 'Torna al tavolo',
 		sessions: 'Sessioni',

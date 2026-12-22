@@ -26,8 +26,11 @@ import {
 	relationType,
 	relationTypeLabel,
 	revelation,
-	sessionContext
+	sessionContext,
+	work,
+	workNode
 } from '@canonry/db/schema';
+import { stripMentionSyntax } from '#lib/markdown.ts';
 
 export interface TableTarget {
 	/** The table that is running right now, `null` between evenings. */
@@ -37,6 +40,8 @@ export interface TableTarget {
 	 * of all while none has been played. `null` when every one has been, or there is none. */
 	next: SessionOrdinalRow | null;
 	lastPlace: { id: string; name: string } | null;
+	/** The scene of the last played evening that was opened from one. */
+	restartNodeId: string | null;
 	places: Array<{ id: string; name: string }>;
 	sessions: SessionOrdinalRow[];
 	/** The played sessions (`playedSessionIds`), with when the table was first declared for
@@ -51,6 +56,7 @@ export async function tableTarget(db: Db, universeId: string): Promise<TableTarg
 			.select({
 				sessionId: sessionContext.sessionEntityId,
 				placeId: sessionContext.placeEntityId,
+				workNodeId: sessionContext.workNodeId,
 				startedAt: sessionContext.startedAt,
 				endedAt: sessionContext.endedAt
 			})
@@ -85,10 +91,47 @@ export async function tableTarget(db: Db, universeId: string): Promise<TableTarg
 		running: running && { placeId: running.placeId, sessionId: running.sessionId },
 		next,
 		lastPlace: places.find((place) => place.id === lastPlaceId) ?? null,
+		restartNodeId:
+			contexts.find(
+				(context) => context.workNodeId && context.sessionId && played.has(context.sessionId)
+			)?.workNodeId ?? null,
 		places,
 		sessions,
 		playedOn
 	};
+}
+
+export interface SceneRef {
+	id: string;
+	title: string;
+	excerpt: string;
+	workSlug: string;
+}
+
+/** A scene as the table and the Campaign page name it. */
+export async function sceneRef(db: Db, nodeId: string | null): Promise<SceneRef | null> {
+	if (!nodeId) return null;
+	const [row] = await db
+		.select({ id: workNode.id, title: workNode.title, body: workNode.body, workSlug: work.slug })
+		.from(workNode)
+		.innerJoin(work, eq(work.id, workNode.workId))
+		.where(eq(workNode.id, nodeId));
+	if (!row) return null;
+	const { body, ...scene } = row;
+	return { ...scene, excerpt: excerptOf(body) };
+}
+
+const EXCERPT_LENGTH = 220;
+
+/** The first paragraph that is prose, cut at a word. */
+export function excerptOf(body: string): string {
+	const paragraph =
+		stripMentionSyntax(body)
+			.split('\n')
+			.map((line) => line.trim())
+			.find((line) => line !== '' && !line.startsWith('#') && !line.startsWith(':::')) ?? '';
+	if (paragraph.length <= EXCERPT_LENGTH) return paragraph;
+	return `${paragraph.slice(0, paragraph.lastIndexOf(' ', EXCERPT_LENGTH))}…`;
 }
 
 interface Named {

@@ -101,6 +101,7 @@
 					places={data.table.places}
 					initialPlaceId={data.table.placeId}
 					session={data.table.session}
+					workNodeId={data.node.id}
 					locale={data.locale}
 				/>
 			{/key}

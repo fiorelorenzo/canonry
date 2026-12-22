@@ -1980,6 +1980,11 @@ export interface Messages {
 			nearby: string;
 		};
 
+		/** The scene the table was opened from. */
+		scene: {
+			heading: string;
+		};
+
 		/** The quick actions' names, reused in the toast and the arrivals that name them. */
 		actionLabels: {
 			npcHere: string;
@@ -2199,6 +2204,8 @@ export interface Messages {
 		/** The name a new session starts with; the GM renames it like any entry. */
 		sessionName: (number: number) => string;
 		lastPlace: (place: string) => string;
+		/** Before the name of the scene the last played evening was opened from. */
+		restartFrom: string;
 		pending: (count: number) => string;
 		backToTable: string;
 		sessions: string;

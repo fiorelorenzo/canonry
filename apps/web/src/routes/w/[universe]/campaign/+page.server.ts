@@ -15,14 +15,12 @@ import {
 } from '@canonry/db';
 import { entity, type WorkNodeKind, type WorkType } from '@canonry/db/schema';
 import { messages, type Locale } from '#lib/i18n/index.ts';
-import { stripMentionSyntax } from '#lib/markdown.ts';
 import { db } from '#lib/server/db.ts';
-import { sessionDiaries, tableTarget } from './_server/campaign.js';
+import { excerptOf, sceneRef, sessionDiaries, tableTarget } from './_server/campaign.js';
 import type { Actions, PageServerLoad } from './$types';
 
 const WORK_TYPES: WorkType[] = ['oneshot', 'module', 'campaign', 'story', 'novel'];
 const WORK_NODE_KINDS: WorkNodeKind[] = ['act', 'chapter', 'scene', 'encounter'];
-const EXCERPT_LENGTH = 220;
 
 function isWorkType(value: FormDataEntryValue | null): value is WorkType {
 	return typeof value === 'string' && (WORK_TYPES as string[]).includes(value);
@@ -30,17 +28,6 @@ function isWorkType(value: FormDataEntryValue | null): value is WorkType {
 
 function isWorkNodeKind(value: FormDataEntryValue | null): value is WorkNodeKind {
 	return typeof value === 'string' && (WORK_NODE_KINDS as string[]).includes(value);
-}
-
-/** The first paragraph that is prose, cut at a word. */
-function excerptOf(body: string): string {
-	const paragraph =
-		stripMentionSyntax(body)
-			.split('\n')
-			.map((line) => line.trim())
-			.find((line) => line !== '' && !line.startsWith('#') && !line.startsWith(':::')) ?? '';
-	if (paragraph.length <= EXCERPT_LENGTH) return paragraph;
-	return `${paragraph.slice(0, paragraph.lastIndexOf(' ', EXCERPT_LENGTH))}…`;
 }
 
 export const load: PageServerLoad = async ({ parent, url, locals }) => {
@@ -57,8 +44,9 @@ export const load: PageServerLoad = async ({ parent, url, locals }) => {
 		works[0] ??
 		null;
 
-	const [tree, diaries, bodies] = await Promise.all([
+	const [tree, restart, diaries, bodies] = await Promise.all([
 		selected ? workNodeTree(conn, selected.id) : [],
+		sceneRef(conn, target.restartNodeId),
 		sessionDiaries(conn, current.id, target.sessions, locals.locale),
 		target.sessions.length === 0
 			? []
@@ -88,6 +76,7 @@ export const load: PageServerLoad = async ({ parent, url, locals }) => {
 		running: target.running,
 		next: target.next,
 		lastPlace: target.lastPlace,
+		restart,
 		places: target.places,
 		// Newest first: what is coming, then what was played.
 		sessions: target.sessions.toReversed().map((session) => ({

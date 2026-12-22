@@ -3,7 +3,7 @@
  * party is where the table was last declared, and a session's diary holds the claims that
  * start or end at its number and what the players discovered in it.
  */
-import { closeDb, createDb, eq, type Db } from '@canonry/db';
+import { closeDb, createDb, createWork, eq, type Db } from '@canonry/db';
 import {
 	claim,
 	entity,
@@ -13,7 +13,8 @@ import {
 	sessionContext,
 	SHIPPED_ENTITY_KIND_ID,
 	universe,
-	user
+	user,
+	workNode
 } from '@canonry/db/schema';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -103,6 +104,29 @@ describe('the campaign', () => {
 		expect(playing.next?.name).toBe('Three');
 		expect(playing.running).toEqual({ placeId: ids.Harbor, sessionId: ids.Three });
 		expect(playing.lastPlace?.name).toBe('Harbor');
+	});
+
+	it('restarts from the scene of the last evening played, not of one only opened', async () => {
+		const work = await createWork(db, { universeId, type: 'campaign', name: 'Debts' });
+		const [played, opened] = await Promise.all(
+			['A drink', 'The knock'].map((title, position) =>
+				db
+					.insert(workNode)
+					.values({ workId: work.id, kind: 'scene', title, position })
+					.returning()
+					.then(([row]) => row!.id)
+			)
+		);
+		await db
+			.update(sessionContext)
+			.set({ workNodeId: played! })
+			.where(eq(sessionContext.sessionEntityId, ids.One!));
+		await db
+			.update(sessionContext)
+			.set({ workNodeId: opened! })
+			.where(eq(sessionContext.sessionEntityId, ids.Three!));
+
+		expect((await tableTarget(db, universeId)).restartNodeId).toBe(played);
 	});
 
 	it('writes what began, ended and was discovered under its session', async () => {
