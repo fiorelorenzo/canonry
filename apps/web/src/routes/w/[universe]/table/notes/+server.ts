@@ -15,6 +15,7 @@ import {
 	runningSessionContext,
 	setProposalPlanStatus
 } from '@canonry/db';
+import { VERBATIM_CAPTURE_MODEL_ID } from '@canonry/db/schema';
 import { dateFormat, messages } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
 import { publishTableEvent } from '#lib/server/table-stream.ts';
@@ -61,6 +62,8 @@ export const POST: RequestHandler = async (event) => {
 	const { plan, proposals } = await createProposalPlan(conn, {
 		universeId: access.universe.id,
 		trigger: 'table',
+		// No model anywhere: the words are the GM's (guardrail 2, `proposal.origin`).
+		origin: 'gm',
 		triggerEntityId: target.id,
 		summary: `A quick table note about ${target.name}`,
 		candidateCap: 1,
@@ -87,7 +90,7 @@ export const POST: RequestHandler = async (event) => {
 		proposalId: created.id,
 		patch: { summary: `Table note: ${note.slice(0, 80)}`, before: target.body, after: afterBody },
 		provider: 'canonry-table',
-		modelId: 'none (verbatim capture)',
+		modelId: VERBATIM_CAPTURE_MODEL_ID,
 		credits: 0
 	});
 	// Issue #345: the note's full `after` text is written above, so this plan has nothing

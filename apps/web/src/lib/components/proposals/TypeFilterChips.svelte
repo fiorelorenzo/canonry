@@ -18,8 +18,8 @@
 	 * argument).
 	 *
 	 * #732: the selected chip is `aria-current="true"`, which is the value the repo already
-	 * spells for an in-place button that marks the current one of a set (`TableDeck.svelte`
-	 * twice, `ShellUserRow.svelte` for the chosen locale). Not `"page"`, since nothing here
+	 * spells for an in-place button that marks the current one of a set
+	 * (`ShellUserRow.svelte` for the chosen locale). Not `"page"`, since nothing here
 	 * navigates: filtering is client state and the URL never changes, so #731's sibling
 	 * question about pages does not arise. And not `aria-pressed`, which says "this button
 	 * is pressed" and understates a single-select row where exactly one chip is current.
@@ -27,6 +27,7 @@
 	 * (`bg-ink` with `text-panel`, the same look as the entries chips) and announced nothing,
 	 * which made it the only filter row in the app whose state was invisible to a reader.
 	 */
+	import { Chip } from '#lib/components/ui/chip/index.ts';
 	import type { FilterBucket } from './importFilter';
 
 	let {
@@ -42,19 +43,13 @@
 
 <div class="flex flex-wrap items-center gap-2">
 	{#each buckets as bucket (bucket.type ?? '__all__')}
-		<button
-			type="button"
-			class="rounded-full border px-3 py-1 font-mono text-meta"
-			class:border-ink={bucket.type === selected}
-			class:bg-ink={bucket.type === selected}
-			class:text-panel={bucket.type === selected}
-			class:border-line-2={bucket.type !== selected}
-			class:text-ink-2={bucket.type !== selected}
+		<Chip
+			selected={bucket.type === selected}
 			aria-current={bucket.type === selected ? 'true' : undefined}
 			onclick={() => onSelect(bucket.type)}
 		>
 			{bucket.label}
 			{bucket.total}
-		</button>
+		</Chip>
 	{/each}
 </div>

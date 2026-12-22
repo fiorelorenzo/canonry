@@ -7,7 +7,16 @@
  * Postgres, same convention as `e/[slug]/cover-gate.test.ts`.
  */
 import { randomUUID } from 'node:crypto';
-import { closeDb, createDb, type Db, and, isNull, eq } from '@canonry/db';
+import {
+	closeDb,
+	createDb,
+	type Db,
+	and,
+	isNull,
+	eq,
+	revealClaimLive,
+	revealEntityLive
+} from '@canonry/db';
 import {
 	entity,
 	relationType,
@@ -20,7 +29,7 @@ import {
 } from '@canonry/db/schema';
 import { isHttpError } from '@sveltejs/kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { load } from './+page.server.js';
+import { actions, load } from './+page.server.js';
 import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 
 const DATABASE_URL =
@@ -227,29 +236,24 @@ describe('/w/[universe]/players (issue R11, round thirteen)', () => {
 		]);
 		if (!factRow) throw new Error('fact insert did not return a row');
 
-		await db.insert(revelation).values([
-			{
-				universeId: uni.id,
-				kind: 'entity',
-				entityId: revealed.id,
-				sessionEntityId: session.id,
-				confirmedAt: new Date()
-			},
-			{
-				universeId: uni.id,
-				kind: 'claim',
-				claimId: rel.id,
-				sessionEntityId: session.id,
-				confirmedAt: new Date()
-			},
-			{
-				universeId: uni.id,
-				kind: 'claim',
-				claimId: factRow.id,
-				sessionEntityId: session.id,
-				confirmedAt: new Date()
-			}
-		]);
+		await revealEntityLive(db, {
+			universeId: uni.id,
+			entityId: revealed.id,
+			sessionEntityId: session.id
+		});
+		await revealClaimLive(db, {
+			universeId: uni.id,
+			claimId: rel.id,
+			sessionEntityId: session.id
+		});
+		// Its sentence is not in the entry, which a reveal refuses: a record from before that rule.
+		await db.insert(revelation).values({
+			universeId: uni.id,
+			kind: 'claim',
+			claimId: factRow.id,
+			sessionEntityId: session.id,
+			confirmedAt: new Date()
+		});
 		// `other` and `hidden` stay revealable with no confirmed 'entity' revelation of
 		// their own - both belong in "still behind the screen"; `gmOnly` must appear in
 		// neither list, the same guard `listPublicEntities` already enforces.
@@ -424,6 +428,41 @@ describe('/w/[universe]/players (issue R11, round thirteen)', () => {
 		expect(data.log).toHaveLength(1);
 		expect(data.log[0].items).toHaveLength(3);
 		expect(data.hidden.length).toBeGreaterThan(0);
+	});
+
+	it('lists an entry edited since its reveal, and reveals it again for the GM only (LOR-1583)', async () => {
+		type Data = { older: Array<{ entityId: string; fingerprint: string }> };
+		const older = async () => ((await loadAs(ownerId)) as Data).older;
+		expect(await older()).toEqual([]);
+		const [seen] = await db
+			.select({ id: revelation.entityId })
+			.from(revelation)
+			.innerJoin(universe, eq(universe.id, revelation.universeId))
+			.where(and(eq(universe.slug, universeSlug), eq(revelation.kind, 'entity')))
+			.limit(1);
+		await db
+			.update(entity)
+			.set({ body: 'Edited after the reveal.' })
+			.where(eq(entity.id, seen!.id!));
+		const [shown] = await older();
+		expect(shown!.entityId).toBe(seen!.id);
+
+		const post = async (userId: string, fingerprint: string) => {
+			const form = new FormData();
+			form.set('entityId', shown!.entityId);
+			form.set('fingerprint', fingerprint);
+			const event = {
+				params: { universe: universeSlug },
+				locals: { user: { id: userId }, locale: 'en' },
+				request: new Request('http://test.invalid', { method: 'POST', body: form })
+			} as unknown as Parameters<NonNullable<typeof actions.revealAgain>>[0];
+			return actions.revealAgain!(event);
+		};
+		expect(await statusOf(post(viewerId, shown!.fingerprint) as Promise<unknown>)).toBe(403);
+		expect(await post(ownerId, 'an older look')).toMatchObject({ status: 409 });
+		expect(await older()).toHaveLength(1);
+		expect(await post(ownerId, shown!.fingerprint)).toEqual({ revealAgain: 'revealed' });
+		expect(await older()).toEqual([]);
 	});
 
 	it('refuses a non-member the same 404 as any other /w/ route', async () => {

@@ -14,6 +14,7 @@
 	import { dateFormat, messages } from '#lib/i18n/index.ts';
 	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
 	import { Page } from '#lib/components/ui/page/index.ts';
+	import LoremasterPresence from '#lib/components/loremaster/LoremasterPresence.svelte';
 	import ProposalQueue, {
 		type ProposalGroupView
 	} from '#lib/components/proposals/ProposalQueue.svelte';
@@ -85,6 +86,13 @@
 
 <Page width="working" title={t.title}>
 	<div class="px-6 py-8">
+		<!-- LOR-1591: large over an empty queue, a header line over a full one. -->
+		<LoremasterPresence
+			locale={data.locale}
+			size={groups.length === 0 ? 96 : 40}
+			layout={groups.length === 0 ? 'stack' : 'row'}
+			class="mb-6"
+		/>
 		{#if groups.length === 0}
 			<EmptyState kind="settled" message={t.inbox.empty} />
 		{:else}

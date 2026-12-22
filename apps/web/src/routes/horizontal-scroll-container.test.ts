@@ -65,10 +65,8 @@ const KEYBOARD_SCROLLABLE = /\buse:keyboardScrollable\b/;
  * strip. Keyed by element as well as by file, so a second scroller added to either of
  * these files is not silently exempt too. */
 const SPANNED_BY_FOCUSABLE_CHILDREN: ReadonlyArray<{ file: string; tag: string }> = [
-	// A `<button>` per card, one for the place and one per pin.
-	{ file: 'lib/components/table/TableDeck.svelte', tag: 'nav' },
-	// An `<a>` per entry card.
-	{ file: 'lib/components/entries/ContinueRow.svelte', tag: 'ul' }
+	// An `<a>` per filter, in both of the list's filter rows.
+	{ file: 'lib/components/entries/EntryFilters.svelte', tag: 'div' }
 ];
 
 /** Every `.svelte`/`.ts` file under `apps/web/src`, relative to it. */
@@ -143,7 +141,7 @@ describe('a horizontal scroll container is a containing block (#652)', () => {
 	it('finds the containers it is meant to be checking', () => {
 		const scrolling = ALL.filter((file) => SCROLLS_X.test(code(file)));
 		expect(scrolling).toContain(TABLE_SCROLL);
-		expect(scrolling.length).toBeGreaterThanOrEqual(4);
+		expect(scrolling.length).toBeGreaterThanOrEqual(3);
 	});
 
 	for (const file of ALL) {
@@ -167,7 +165,7 @@ describe('a horizontal scroll container is reachable from a keyboard (#725)', ()
 		// The same guard against a scanner that silently finds nothing: `openingTags` is
 		// hand-written, so a bug in it would turn every assertion below green.
 		const found = ALL.flatMap((file) => scrollingTags(code(file)).map((el) => ({ file, ...el })));
-		expect(found.length).toBeGreaterThanOrEqual(4);
+		expect(found.length).toBeGreaterThanOrEqual(3);
 		expect(found.map((f) => f.file)).toContain(TABLE_SCROLL);
 		// And that it reads whole tags: the container's own class list arrives through
 		// `cn(...)`, which a `<[^>]*>` match would have truncated.

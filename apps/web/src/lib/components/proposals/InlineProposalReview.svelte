@@ -24,9 +24,11 @@
 	 * users reach the same three keystrokes without a single Tab.
 	 */
 	import { untrack } from 'svelte';
+	import { noteAccept, refreshLoremaster } from '#lib/components/loremaster/signals.svelte.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { KeyHint, type KeyHintPair } from '#lib/components/ui/key-hint/index.ts';
 	import ProposalDiffCard, { type DiffCandidateView } from './ProposalDiffCard.svelte';
+	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import RejectChips from './RejectChips.svelte';
 	import { decideProposal, InlineReviewError } from '#lib/proposals/inline.ts';
 
@@ -125,9 +127,16 @@
 			if (item) item.outcome = action === 'undo' ? 'pending' : `${action}ed`;
 			rejectChipsFor = action === 'reject' ? target.id : null;
 			if (action !== 'undo') currentId = nextPendingAfter(target.id);
+			if (action === 'accept') noteAccept(universeSlug);
+			else void refreshLoremaster(universeSlug);
 			onDecided?.(action);
 		} catch (err) {
 			failure = err instanceof InlineReviewError ? err.message : String(err);
+			// LOR-1689: the card says the entry has moved on, beside what it says now.
+			if (err instanceof InlineReviewError && err.movedOn) {
+				const item = items.find((candidate) => candidate.id === target.id);
+				if (item) item.currentText = err.movedOn.currentText;
+			}
 		} finally {
 			busy = false;
 		}
@@ -224,6 +233,7 @@
 			candidate={current}
 			{universeSlug}
 			showRejectChips={false}
+			keys={{ accept: 'A', reject: 'R' }}
 			{locale}
 			{headingLevel}
 			onAccept={() => void decide('accept')}
@@ -244,8 +254,6 @@
 	{/if}
 
 	{#if failure}
-		<p class="mt-2 mb-0 rounded-md bg-danger-bg px-2 py-1 text-meta text-danger">
-			{t.inline.failed(failure)}
-		</p>
+		<Notice tone="danger" class="mt-2">{t.inline.failed(failure)}</Notice>
 	{/if}
 </section>

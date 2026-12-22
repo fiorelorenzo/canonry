@@ -233,6 +233,6 @@ describe('the scale survives tailwind-merge (#621)', () => {
 		// tailwind-variants holds its own tailwind-merge instance, so this is a separate
 		// wiring from `cn` and was separately broken.
 		expect(badgeVariants({ variant: 'secondary' }).split(' ')).toContain('text-meta');
-		expect(badgeVariants({ variant: 'default' }).split(' ')).toContain('text-meta');
+		expect(badgeVariants({ variant: 'ok' }).split(' ')).toContain('text-meta');
 	});
 });

@@ -22,6 +22,7 @@
 	 * read, because issue #8 records that exact sentence as `waitlist_signup.consent_text`
 	 * - a copy that only lived here could drift from what the database claims was shown.
 	 */
+	import { PRIMARY_BUTTON } from '#lib/button.ts';
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import { CONSENT_COPY } from '#lib/consent.ts';
@@ -104,13 +105,9 @@
 			type="email"
 			required
 			placeholder={t.placeholder}
-			class="min-w-0 flex-1 rounded-md border border-line-2 bg-panel px-3 py-1.5 text-body text-ink placeholder:text-muted"
+			class="h-11 min-w-0 flex-1 rounded-md border-[1.5px] border-line-2 bg-panel px-3 text-body text-ink transition-colors placeholder:text-muted hover:border-ink-2 focus-visible:border-focus focus-visible:outline-offset-0"
 		/>
-		<button
-			type="submit"
-			disabled={submitting}
-			class="rounded-md bg-primary px-3 py-1.5 text-body font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-60"
-		>
+		<button type="submit" disabled={submitting} class="{PRIMARY_BUTTON} h-11">
 			{submitting ? t.joining : t.join}
 		</button>
 	</div>

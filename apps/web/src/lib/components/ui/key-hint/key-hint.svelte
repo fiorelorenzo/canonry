@@ -32,7 +32,11 @@
 <div class={cn('hidden flex-wrap items-center gap-3 text-meta text-muted sm:flex', className)}>
 	{#each pairs as pair, i (i)}
 		<span class="flex items-center gap-1.5">
-			<kbd class="rounded border border-line-2 px-1 font-mono">{pair.key}</kbd>
+			<kbd
+				class="inline-grid min-w-5 place-items-center rounded border border-line-2 bg-panel px-1 font-sans text-meta leading-tight font-medium text-ink-2"
+			>
+				{pair.key}
+			</kbd>
 			{pair.label}
 		</span>
 	{/each}

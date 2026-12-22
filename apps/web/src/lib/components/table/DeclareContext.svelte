@@ -25,6 +25,7 @@
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { Combobox } from '#lib/components/ui/combobox/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
+	import { KindSymbol } from '#lib/components/ui/kind-symbol/index.ts';
 	import type { EntityRef, SessionRef } from './types';
 
 	let {
@@ -82,11 +83,11 @@
 
 <form
 	onsubmit={submit}
-	class="flex flex-col gap-3 rounded-lg border border-line-2 bg-panel-2 p-3"
+	class="flex flex-col gap-3 rounded-lg border-[1.5px] border-line-2 bg-panel p-3"
 	aria-label={t.formLabel}
 >
 	<div class="flex flex-col gap-1">
-		<label for="table-place-query" class="font-mono text-meta tracking-wide text-muted uppercase">
+		<label for="table-place-query" class="text-body font-semibold text-ink">
 			{t.whereArePlayers}
 		</label>
 		<Input
@@ -94,11 +95,11 @@
 			type="text"
 			bind:value={placeQuery}
 			placeholder={t.placePlaceholder}
-			class="font-mono"
+			class="h-11"
 			autocomplete="off"
 		/>
 		<ul
-			class="flex max-h-40 flex-col gap-0.5 overflow-y-auto"
+			class="flex max-h-56 flex-col gap-0.5 overflow-y-auto"
 			role="listbox"
 			aria-label={t.placeCandidatesLabel}
 		>
@@ -110,10 +111,12 @@
 						role="option"
 						aria-selected={selectedPlaceId === place.id}
 						onclick={() => (selectedPlaceId = place.id)}
-						class={`h-auto w-full items-center justify-between rounded-md px-2 py-1 text-left text-body font-normal ${selectedPlaceId === place.id ? 'bg-selected text-ink hover:bg-selected' : ''}`}
+						class={selectedPlaceId === place.id
+							? 'h-auto min-h-11 w-full justify-start gap-2 bg-selected px-2 text-left font-normal whitespace-normal hover:bg-selected'
+							: 'h-auto min-h-11 w-full justify-start gap-2 px-2 text-left font-normal whitespace-normal'}
 					>
-						<span>{place.name}</span>
-						<span class="text-meta text-muted">{t.placeTag}</span>
+						<KindSymbol kind="place" size="sm" />
+						{place.name}
 					</Button>
 				</li>
 			{:else}
@@ -123,7 +126,7 @@
 	</div>
 
 	<div class="flex flex-col gap-1">
-		<label for="table-session" class="font-mono text-meta tracking-wide text-muted uppercase">
+		<label for="table-session" class="text-body font-semibold text-ink">
 			{t.sessionLabel}
 		</label>
 		<Combobox
@@ -137,11 +140,17 @@
 	</div>
 
 	<div class="flex justify-end gap-2">
-		<Button type="button" variant="secondary" onclick={onCancel}>
+		<Button type="button" variant="secondary" class="h-11" onclick={onCancel}>
 			{t.cancel}
 		</Button>
-		<Button type="submit" disabled={!selectedPlaceId || pending}>
-			{pending ? t.declaring : t.declare}
+		<Button
+			type="submit"
+			class="h-11"
+			disabled={!selectedPlaceId}
+			busy={pending}
+			busyLabel={t.declaring}
+		>
+			{t.declare}
 		</Button>
 	</div>
 </form>

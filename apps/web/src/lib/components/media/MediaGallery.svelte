@@ -517,10 +517,12 @@
 						<Button
 							type="button"
 							size="sm"
-							disabled={!selectedCandidateId || inserting}
+							disabled={!selectedCandidateId}
+							busy={inserting}
+							busyLabel={t.entry.media.inserting}
 							onclick={() => selectedCandidateId && useCandidateForPick(selectedCandidateId)}
 						>
-							{inserting ? t.entry.media.inserting : t.entry.media.inBody.useThisOne}
+							{t.entry.media.inBody.useThisOne}
 						</Button>
 						<Button type="button" variant="secondary" size="sm" onclick={discardCandidates}>
 							{t.entry.media.discard}
@@ -553,10 +555,12 @@
 							<Button
 								type="button"
 								size="sm"
-								disabled={!selectedCandidateId || inserting}
+								disabled={!selectedCandidateId}
+								busy={inserting}
+								busyLabel={t.entry.media.inserting}
 								onclick={handleInsert}
 							>
-								{inserting ? t.entry.media.inserting : t.entry.media.insert}
+								{t.entry.media.insert}
 							</Button>
 
 							<Button type="button" variant="secondary" size="sm" onclick={discardCandidates}>
@@ -674,16 +678,13 @@
 											type="button"
 											variant="secondary"
 											size="sm"
-											disabled={coveringId === asset.id}
+											busy={coveringId === asset.id}
+											busyLabel={t.entry.media.cover.saving}
 											onclick={() => handleToggleCover(asset)}
 										>
-											{#if coveringId === asset.id}
-												{t.entry.media.cover.saving}
-											{:else}
-												{data.coverAssetId === asset.id
-													? t.entry.media.cover.removeLabel
-													: t.entry.media.cover.useLabel}
-											{/if}
+											{data.coverAssetId === asset.id
+												? t.entry.media.cover.removeLabel
+												: t.entry.media.cover.useLabel}
 										</Button>
 										{#if asset.generated}
 											<Button
@@ -703,19 +704,17 @@
 											type="button"
 											variant="destructive"
 											size="sm"
-											disabled={deletingId === asset.id || data.coverAssetId === asset.id}
+											disabled={data.coverAssetId === asset.id}
+											busy={deletingId === asset.id}
+											busyLabel={t.entry.media.delete.deleting}
 											title={data.coverAssetId === asset.id
 												? t.entry.media.delete.refusedCover
 												: undefined}
 											onclick={() => handleDelete(asset)}
 										>
-											{#if deletingId === asset.id}
-												{t.entry.media.delete.deleting}
-											{:else if confirmingDeleteId === asset.id}
-												{t.entry.media.delete.confirmLabel}
-											{:else}
-												{t.entry.media.delete.label}
-											{/if}
+											{confirmingDeleteId === asset.id
+												? t.entry.media.delete.confirmLabel
+												: t.entry.media.delete.label}
 										</Button>
 										{#if confirmingDeleteId === asset.id}
 											<Button
@@ -750,10 +749,11 @@
 						<Button
 							type="button"
 							variant="secondary"
-							disabled={uploading}
+							busy={uploading}
+							busyLabel={t.entry.media.upload.uploading}
 							onclick={() => uploadInput?.click()}
 						>
-							{uploading ? t.entry.media.upload.uploading : t.entry.media.upload.button}
+							{t.entry.media.upload.button}
 						</Button>
 						{#if !pickMode}
 							<Button
@@ -791,10 +791,12 @@
 								<Button
 									type="button"
 									size="sm"
-									disabled={generating || !data.hasImageStyle || !scene?.model}
+									disabled={!data.hasImageStyle || !scene?.model}
+									busy={generating}
+									busyLabel={t.entry.media.generating}
 									onclick={generateScene}
 								>
-									{generating ? t.entry.media.generating : t.entry.media.inBody.generateButton}
+									{t.entry.media.inBody.generateButton}
 								</Button>
 								{#if !data.hasImageStyle}
 									{@render noStyleNotice('text-meta text-ink-2')}

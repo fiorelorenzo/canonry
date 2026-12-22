@@ -23,26 +23,42 @@
 	 * (the list, nothing else); account mode's trigger reads "All universes" and its
 	 * panel adds two rows below the list, "All universes" and "New universe", that
 	 * universe mode never shows.
+	 *
+	 * RD7: the trigger carries the mark, the world's name and how many entries it has; on
+	 * the closed rail (`compact`) it is the mark alone, named by a tooltip, and the panel
+	 * opens beside the rail.
 	 */
+	import ChevronsUpDownIcon from '@lucide/svelte/icons/chevrons-up-down';
 	import { resolve } from '$app/paths';
+	import Mark from '#lib/components/brand/Mark.svelte';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { isDismissKey } from '#lib/keys.ts';
 	import { cn } from '#lib/utils/cn.ts';
+	import RailTip from './RailTip.svelte';
 	import type { UniverseSummary } from './types';
 
 	let {
 		current,
 		universes,
-		locale
-	}: { current: UniverseSummary | null; universes: UniverseSummary[]; locale: Locale } = $props();
+		locale,
+		compact = false
+	}: {
+		current: UniverseSummary | null;
+		universes: UniverseSummary[];
+		locale: Locale;
+		compact?: boolean;
+	} = $props();
 
 	const t = $derived(messages(locale).universe.switcher);
+	const name = $derived(current ? current.name : t.allUniverses);
 
 	let open = $state(false);
 	let triggerEl: HTMLButtonElement | undefined = $state();
 	let panelEl: HTMLDivElement | undefined = $state();
 
-	const panelId = 'universe-switcher-panel';
+	// The rail and the phone's sheet can both be mounted.
+	const uid = $props.id();
+	const panelId = `universe-switcher-panel-${uid}`;
 
 	function close(): void {
 		open = false;
@@ -64,38 +80,46 @@
 <svelte:window onkeydown={onWindowKeydown} onpointerdown={onWindowPointerdown} />
 
 <div class="relative">
-	<button
-		bind:this={triggerEl}
-		type="button"
-		class="flex w-full items-center justify-between gap-2 rounded-md border border-line bg-panel-2 px-2.5 py-2 text-left hover:border-line-2"
-		aria-haspopup="true"
-		aria-expanded={open}
-		aria-controls={panelId}
-		onclick={() => (open = !open)}
-	>
-		<span class="flex min-w-0 items-center gap-2">
-			<span class="truncate text-body font-semibold text-ink">
-				{current ? current.name : t.allUniverses}
-			</span>
-			{#if current?.kind === 'derived'}
-				<!-- Round eleven P2 (#344): a derived universe is a player-facing copy, which
-				     has nothing to do with the copilot, so this badge wears the theme's own
-				     panel and line. -->
-				<span
-					class="shrink-0 rounded-full border border-line-2 bg-panel px-1.5 py-0.5 text-meta font-semibold tracking-wide text-ink-2 uppercase"
-				>
-					{t.derivedBadge}
+	<RailTip label={name} disabled={!compact || open}>
+		{#snippet control(props)}
+			<button
+				{...props}
+				bind:this={triggerEl}
+				type="button"
+				class={cn(
+					'flex w-full items-center gap-2.5 rounded-md py-1.5 text-left hover:bg-frame-2',
+					compact ? 'justify-center' : 'px-2'
+				)}
+				aria-haspopup="true"
+				aria-expanded={open}
+				aria-controls={panelId}
+				onclick={() => (open = !open)}
+			>
+				<Mark size={28} />
+				<span class={compact ? 'sr-only' : 'min-w-0 flex-1'}>
+					<span class="block truncate text-body font-semibold text-ink">{name}</span>
+					{#if current}
+						<span class="block truncate text-meta text-ink-2">
+							{t.entryCount(current.entityCount)}{#if current.kind === 'derived'}
+								&middot; {t.derivedBadge}{/if}
+						</span>
+					{/if}
 				</span>
-			{/if}
-		</span>
-		<span aria-hidden="true" class="shrink-0 text-muted">{open ? '▴' : '▾'}</span>
-	</button>
+				{#if !compact}
+					<ChevronsUpDownIcon class="size-4 flex-none text-ink-2" aria-hidden="true" />
+				{/if}
+			</button>
+		{/snippet}
+	</RailTip>
 
 	{#if open}
 		<div
 			bind:this={panelEl}
 			id={panelId}
-			class="absolute right-0 left-0 z-10 mt-1 max-h-96 overflow-y-auto rounded-lg bg-panel float-edge"
+			class={cn(
+				'absolute z-30 max-h-96 overflow-y-auto rounded-lg bg-panel float-edge',
+				compact ? 'top-0 left-full ml-3 w-64' : 'right-0 left-0 mt-1'
+			)}
 		>
 			<nav aria-label={t.switchAriaLabel}>
 				<ul class="flex flex-col">

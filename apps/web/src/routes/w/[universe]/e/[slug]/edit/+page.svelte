@@ -23,6 +23,7 @@
 	 * input below, which reads the same `body` state the editor binds, never by the
 	 * textarea itself.
 	 */
+	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { messages } from '#lib/i18n/index.ts';
@@ -72,9 +73,9 @@
 		/ {t.entry.editor.breadcrumbEdit}
 	</p>
 	{#if form?.message}
-		<p class="mb-4 shrink-0 rounded-md bg-danger-bg px-3 py-2 text-body text-danger">
+		<Notice tone="danger" class="mb-4 shrink-0">
 			{form.message}
-		</p>
+		</Notice>
 	{/if}
 
 	<MarkdownEditor
@@ -114,8 +115,8 @@
 		<input type="hidden" name="body" value={body} />
 
 		<div class="mt-4 flex justify-end">
-			<Button type="submit" disabled={saving}>
-				{saving ? t.entry.editor.saving : t.entry.editor.save}
+			<Button type="submit" busy={saving} busyLabel={t.entry.editor.saving}>
+				{t.entry.editor.save}
 			</Button>
 		</div>
 	</form>

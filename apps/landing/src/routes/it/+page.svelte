@@ -9,6 +9,7 @@
 	 * `NewsletterForm` need no `locale` prop: both read it from the URL path themselves
 	 * (`#lib/i18n.ts`), so this file only supplies the copy that is unique to this page.
 	 */
+	import { PRIMARY_BUTTON } from '#lib/button.ts';
 	import { resolve } from '$app/paths';
 	import PropagationDemo from '#lib/components/PropagationDemo.svelte';
 	import { APP_SAMPLE_WORLD_URL, APP_SIGN_UP_URL } from '#lib/app.ts';
@@ -94,11 +95,7 @@
 				</InlineLink>
 			</p>
 		</div>
-		<a
-			href={APP_SIGN_UP_URL}
-			rel="external"
-			class="shrink-0 rounded-md bg-primary px-4 py-2 text-body font-medium text-primary-foreground hover:bg-primary-hover"
-		>
+		<a href={APP_SIGN_UP_URL} rel="external" class="{PRIMARY_BUTTON} shrink-0">
 			Crea il tuo account
 		</a>
 	</section>

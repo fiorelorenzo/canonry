@@ -69,7 +69,7 @@
 		</p>
 
 		<div class="mb-4 flex items-center gap-2">
-			<Badge class="bg-selected font-mono text-ink uppercase">
+			<Badge class="bg-selected text-ink">
 				{t.works.kinds[data.node.kind] ?? data.node.kind}
 			</Badge>
 			<form
@@ -83,8 +83,14 @@
 					};
 				}}
 			>
-				<Button type="submit" variant="secondary" size="sm" disabled={moving}>
-					{moving ? t.works.node.moving : t.works.node.moveUp}
+				<Button
+					type="submit"
+					variant="secondary"
+					size="sm"
+					busy={moving}
+					busyLabel={t.works.node.moving}
+				>
+					{t.works.node.moveUp}
 				</Button>
 			</form>
 			<form
@@ -98,8 +104,14 @@
 					};
 				}}
 			>
-				<Button type="submit" variant="secondary" size="sm" disabled={moving}>
-					{moving ? t.works.node.moving : t.works.node.moveDown}
+				<Button
+					type="submit"
+					variant="secondary"
+					size="sm"
+					busy={moving}
+					busyLabel={t.works.node.moving}
+				>
+					{t.works.node.moveDown}
 				</Button>
 			</form>
 		</div>
@@ -134,8 +146,8 @@
 				<p class="mt-2 text-body text-danger">{form.message}</p>
 			{/if}
 			<div class="mt-4 flex justify-end">
-				<Button type="submit" disabled={saving}>
-					{saving ? t.works.node.saving : t.works.node.save}
+				<Button type="submit" busy={saving} busyLabel={t.works.node.saving}>
+					{t.works.node.save}
 				</Button>
 			</div>
 		</form>
@@ -181,8 +193,14 @@
 						label={t.works.node.kindLabel}
 					/>
 				</div>
-				<Button type="submit" variant="secondary" size="sm" disabled={addingChild}>
-					{addingChild ? t.works.node.addingNode : t.works.node.addNodeButton}
+				<Button
+					type="submit"
+					variant="secondary"
+					size="sm"
+					busy={addingChild}
+					busyLabel={t.works.node.addingNode}
+				>
+					{t.works.node.addNodeButton}
 				</Button>
 			</form>
 		</details>

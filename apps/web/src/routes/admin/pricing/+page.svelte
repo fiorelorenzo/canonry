@@ -106,8 +106,13 @@
 													aria-invalid={failedHere ? 'true' : undefined}
 													aria-describedby={failedHere ? `${fieldId}-error` : undefined}
 												/>
-												<Button type="submit" size="sm" disabled={saving[price.operation]}>
-													{saving[price.operation] ? t.saving : t.save}
+												<Button
+													type="submit"
+													size="sm"
+													busy={saving[price.operation]}
+													busyLabel={t.saving}
+												>
+													{t.save}
 												</Button>
 											</div>
 											{#if failedHere}

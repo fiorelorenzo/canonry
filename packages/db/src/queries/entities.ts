@@ -9,14 +9,13 @@
  *
  * Issue #145 (I7 = C, "one page, two modes") adds the browser this file never had: a
  * type-scoped, recency-sorted list plus per-type counts for the filter row, and
- * `createEntity` for the browser's "New entry" dialog. `createEntity` deliberately writes
+ * `createEntity` for the new entry page. `createEntity` deliberately writes
  * nothing to `revision` - guardrail 2's one write path (`saveEntityBody`) is what a body
  * actually landing in canon goes through, and a freshly created entity has no body yet.
- * The dialog's whole job is establishing a name, a type and therefore a slug, then handing
- * off to the real editor at `/e/[slug]/edit`, which already calls `saveEntityBody` and
- * `scheduleCanonSaveJob` on its own first save - no second write path invented here.
+ * The new entry page writes the text it was given through `saveEntityBody` right after, so
+ * there is no second write path for a body.
  */
-import { and, count, desc, eq, getTableColumns, inArray, sql } from 'drizzle-orm';
+import { and, count, desc, eq, getTableColumns, inArray, sql, type SQL } from 'drizzle-orm';
 import {
 	aliasTexts,
 	detectLanguage,
@@ -30,9 +29,12 @@ import { entity } from '../schema/entity.js';
 import { entityKind, SHIPPED_ENTITY_KIND_KEYS } from '../schema/entity-kind.js';
 import { entityKindIsUnder, resolveEntityKindId } from './entity-kinds.js';
 import { claim } from '../schema/claim.js';
+import { revelation } from '../schema/players.js';
+import { proposal } from '../schema/proposal.js';
 import { revision } from '../schema/revision.js';
 import type { LanguageSource } from '../schema/enums.js';
 import type { EntityKindKey } from '../schema/entity-kind.js';
+import { withdrawHiddenText } from './revealed.js';
 
 export interface EntityLanguageState {
 	language: Locale | null;
@@ -115,8 +117,7 @@ export async function uniqueEntitySlug(
 	return slug;
 }
 
-/** The browser's "New entry" dialog (I7 = C): the smallest honest write that gets a GM
- * from a name and a type to a slug they can open in the real editor. Mirrors
+/** A new entry's row: a name, a kind and therefore a slug, with no text yet. Mirrors
  * `createWork`'s bounded-suffix slug loop, namespaced the same way `entity`'s own unique
  * index is (`entity_universe_slug_key`), for the same reason: two characters both named
  * "Aldric" is a GM typing the same name twice, not a race worth a bare insert-and-catch. */
@@ -300,12 +301,23 @@ export async function listEntitiesForUniverse(
  * looking at. */
 export type EntityBrowserSort = 'name' | 'type' | 'relations' | 'facts' | 'changed';
 
-export interface EntityBrowserPageOptions {
+/** What narrows the entry browser. Every one of them is in the page's address (LOR-1597). */
+export interface EntityBrowserFilters {
+	/** A kind key: the kind and everything below it. */
 	type?: EntityKindKey;
 	/** Narrows by name, alias or body - unlike `searchEntitiesByNameOrAlias`'s ranked
 	 * name/alias match for the palette (#149), a word only the prose uses still has to
 	 * find its entry here. It filters and never reorders: see `EntityBrowserSort`. */
 	query?: string;
+	/** True: the players have discovered the entry. False: they have not. */
+	revealed?: boolean;
+	/** True: a proposal waits on the GM about this entry. */
+	waiting?: boolean;
+	/** True: nothing the GM said links this entry to another. */
+	unlinked?: boolean;
+}
+
+export interface EntityBrowserPageOptions extends EntityBrowserFilters {
 	/** The reader's locale, which orders kinds of the same shipped root by their name in it.
 	 * Without it they order by the name as authored. */
 	locale?: string;
@@ -323,19 +335,24 @@ export interface EntityBrowserPageRow extends EntityBrowserRow {
 	 * (`relationsFor`'s key: a relationship that held twice is two rows there, so two here). */
 	relationCount: number;
 	factCount: number;
+	/** The players have discovered it: a confirmed revelation, on an entry that is not GM-only. */
+	revealed: boolean;
+	/** Pending proposals that name the entry, the rules' flags aside (they are not decided). */
+	waitingCount: number;
+	/** The whole body as written, for the preview beside the list: what it leaves out has to be
+	 * read from all of it. Only a page's rows carry it. */
+	body: string;
 }
 
 export interface EntityBrowserPage {
 	rows: EntityBrowserPageRow[];
-	/** Rows matching `type` and `query`, ignoring `limit`/`offset` - the denominator the
+	/** Rows matching the filters, ignoring `limit`/`offset` - the denominator the
 	 * table's footer divides into pages. Counted rather than inferred from `rows.length`,
 	 * so an offset past the end still reports the true total instead of zero. */
 	total: number;
 }
 
 const ORDER_BY: Record<EntityBrowserSort, { asc: string; desc: string }> = {
-	// Ordering on the output alias rather than repeating each expression: Postgres allows
-	// it, and the alternative is writing the two count subqueries twice each.
 	name: { asc: 'lower(e.name) asc', desc: 'lower(e.name) desc' },
 	// Replaced by `orderBy` in `entityBrowserPage`: a kind's place in the order depends on its shipped root and
 	// on the reader's locale, neither of which a fixed string can say.
@@ -346,33 +363,84 @@ const ORDER_BY: Record<EntityBrowserSort, { asc: string; desc: string }> = {
 };
 
 /**
+ * The per-universe sets the browser's filters, counts and columns read, each one grouped pass
+ * over the universe's rows, so nothing is looked up per row of a page or per entry of a world.
+ * A set a query does not name is never run.
+ */
+function browserSets(universeId: string): SQL {
+	const stated = sql`c.universe_id = ${universeId} and c.status = 'active' and c.source_kind <> 'derived'`;
+	const pending = sql`p.universe_id = ${universeId} and p.outcome = 'pending' and p.trigger <> 'rules'`;
+	return sql`with
+		revealed as (
+			select distinct rv.entity_id as id from ${revelation} rv
+			where rv.universe_id = ${universeId} and rv.kind = 'entity' and rv.confirmed_at is not null
+		),
+		waiting as (
+			select id, count(*) as n from (
+				select p.target_entity_id as id, p.id as proposal_id from ${proposal} p
+				where ${pending} and p.target_entity_id is not null
+				union
+				select p.related_entity_id, p.id from ${proposal} p
+				where ${pending} and p.related_entity_id is not null
+			) named group by id
+		),
+		links as (
+			select id, count(*) as n from (
+				select c.subject_entity_id as id, c.predicate_id, true as outgoing, c.object_entity_id as other, c.valid_from, c.valid_to
+				from ${claim} c where ${stated} and c.object_entity_id is not null
+				union
+				select c.object_entity_id, c.predicate_id, false, c.subject_entity_id, c.valid_from, c.valid_to
+				from ${claim} c where ${stated} and c.object_entity_id is not null
+			) ends group by id
+		),
+		facts as (
+			select c.subject_entity_id as id, count(*) as n from ${claim} c
+			where ${stated} and c.object_literal is not null and c.span_start is not null
+			group by c.subject_entity_id
+		)`;
+}
+
+const PLAYERS_KNOW = sql`(revealed.id is not null and e.visibility <> 'gm_only')`;
+
+const BROWSER_FROM = sql`from ${entity} e
+	left join revealed on revealed.id = e.id
+	left join waiting on waiting.id = e.id
+	left join links on links.id = e.id`;
+
+function browserWhere(universeId: string, filters: EntityBrowserFilters): SQL {
+	const q = filters.query?.trim() ?? '';
+	const clauses = [sql`e.universe_id = ${universeId}`];
+	if (filters.type) clauses.push(sql`entity_kind_is_under(e.kind_id, ${filters.type})`);
+	if (q) {
+		const like = '%' + q + '%';
+		clauses.push(sql`(
+			e.name ilike ${like}
+			or exists (select 1 from jsonb_array_elements(e.aliases) a where a ->> 'text' ilike ${like})
+			or e.body ilike ${like}
+		)`);
+	}
+	if (filters.revealed === true) clauses.push(PLAYERS_KNOW);
+	if (filters.revealed === false) clauses.push(sql`not ${PLAYERS_KNOW}`);
+	if (filters.waiting) clauses.push(sql`waiting.id is not null`);
+	if (filters.unlinked) clauses.push(sql`links.id is null`);
+	return sql`where ${sql.join(clauses, sql` and `)}`;
+}
+
+/**
  * O1 = C (#283): the entry browser at `/w/<slug>/entries`, with the pagination the flat
  * list never had. The page this replaces took up to 500 rows and drew no pages, which was
  * already wrong for a world bigger than the sample one and becomes a visible lie the moment
  * a footer says "page 1 of 3".
- *
- * The two counts are correlated subqueries rather than joins: a `group by` over a join to
- * a claim's two ends at once multiplies the rows of one by the other before counting, and
- * getting that right needs two separate aggregates anyway. Both read an indexed column
- * (`claim_subject_idx` and `claim_object_entity_idx`).
  */
 export async function entityBrowserPage(
 	db: Db,
 	universeId: string,
-	opts?: EntityBrowserPageOptions
+	opts: EntityBrowserPageOptions = {}
 ): Promise<EntityBrowserPage> {
-	const q = opts?.query?.trim() ?? '';
-	const typeFilter = opts?.type ? sql`and entity_kind_is_under(e.kind_id, ${opts.type})` : sql``;
-	const queryFilter = q
-		? sql`and (
-				e.name ilike ${'%' + q + '%'}
-				or exists (select 1 from jsonb_array_elements(e.aliases) a where a ->> 'text' ilike ${'%' + q + '%'})
-				or e.body ilike ${'%' + q + '%'}
-			)`
-		: sql``;
-	const where = sql`where e.universe_id = ${universeId} ${typeFilter} ${queryFilter}`;
-	const direction = opts?.direction ?? 'desc';
-	const sort = opts?.sort ?? 'changed';
+	const sets = browserSets(universeId);
+	const where = browserWhere(universeId, opts);
+	const direction = opts.direction ?? 'desc';
+	const sort = opts.sort ?? 'changed';
 	// Sorting by type follows the order the product lists its kinds in (character, place,
 	// faction, item, event, session) by each entry's shipped root, a root before the kinds
 	// under it, then by the kind's name in the reader's language.
@@ -386,12 +454,12 @@ export async function entityBrowserPage(
 			? sql`array_position(array[${rootOrder}]::text[], entity_kind_root_key(e.kind_id)) ${dir},
 				(k.parent_id is not null) asc,
 				lower(coalesce(
-					(select l.label from entity_kind_label l where l.entity_kind_id = k.id and l.locale = ${opts?.locale ?? ''}),
+					(select l.label from entity_kind_label l where l.entity_kind_id = k.id and l.locale = ${opts.locale ?? ''}),
 					k.label
 				)) ${dir}`
 			: sql.raw(ORDER_BY[sort][direction]);
-	const limit = opts?.limit ?? 25;
-	const offset = opts?.offset ?? 0;
+	const limit = opts.limit ?? 25;
+	const offset = opts.offset ?? 0;
 
 	const [rows, totals] = await Promise.all([
 		db.execute<{
@@ -406,30 +474,25 @@ export async function entityBrowserPage(
 			cover_asset_id: string | null;
 			relation_count: string;
 			fact_count: string;
+			waiting_count: string;
+			revealed: boolean;
 		}>(sql`
+			${sets}
 			select
-				e.id, e.name, k.key as type, e.slug, e.body, e.updated_at, e.cover_asset_id,
-				(
-					select count(distinct (c.predicate_id, c.subject_entity_id = e.id, case when c.subject_entity_id = e.id then c.object_entity_id else c.subject_entity_id end, c.valid_from, c.valid_to))
-					from ${claim} c
-					where c.status = 'active' and c.object_entity_id is not null and c.source_kind <> 'derived'
-						and (c.subject_entity_id = e.id or c.object_entity_id = e.id)
-				) as relation_count,
-				(
-					select count(*) from ${claim} f
-					where f.subject_entity_id = e.id and f.status = 'active' and f.source_kind <> 'derived'
-						and f.object_literal is not null and f.span_start is not null
-				) as fact_count
-			from ${entity} e
+				e.id, e.name, k.key as type, e.slug, e.body,
+				e.updated_at, e.cover_asset_id,
+				coalesce(links.n, 0) as relation_count,
+				coalesce(facts.n, 0) as fact_count,
+				coalesce(waiting.n, 0) as waiting_count,
+				${PLAYERS_KNOW} as revealed
+			${BROWSER_FROM}
+			left join facts on facts.id = e.id
 			join ${entityKind} k on k.id = e.kind_id
 			${where}
 			order by ${orderBy}, lower(e.name) asc, e.id asc
 			limit ${limit} offset ${offset}
 		`),
-		db.execute<{ total: string }>(sql`
-			select count(*) as total from ${entity} e
-			${where}
-		`)
+		db.execute<{ total: string }>(sql`${sets} select count(*) as total ${BROWSER_FROM} ${where}`)
 	]);
 
 	return {
@@ -439,13 +502,145 @@ export async function entityBrowserPage(
 			type: row.type,
 			slug: row.slug,
 			excerpt: browserExcerpt(row.body),
+			body: row.body,
 			updatedAt: new Date(row.updated_at),
 			coverAssetId: row.cover_asset_id,
 			relationCount: Number(row.relation_count),
-			factCount: Number(row.fact_count)
+			factCount: Number(row.fact_count),
+			waitingCount: Number(row.waiting_count),
+			revealed: row.revealed
 		})),
 		total: Number(totals[0]?.total ?? 0)
 	};
+}
+
+export interface EntityBrowserCounts {
+	total: number;
+	revealed: number;
+	waiting: number;
+	unlinked: number;
+}
+
+/** The number beside each of the browser's filters: the whole world's, whatever else is
+ * filtered, so a filter's count does not move while the GM narrows the list. */
+export async function entityBrowserCounts(
+	db: Db,
+	universeId: string
+): Promise<EntityBrowserCounts> {
+	const [row] = await db.execute<Record<keyof EntityBrowserCounts, string>>(sql`
+		${browserSets(universeId)}
+		select
+			count(*) as total,
+			count(*) filter (where ${PLAYERS_KNOW}) as revealed,
+			count(*) filter (where waiting.id is not null) as waiting,
+			count(*) filter (where links.id is null) as unlinked
+		${BROWSER_FROM}
+		where e.universe_id = ${universeId}
+	`);
+	return {
+		total: Number(row?.total ?? 0),
+		revealed: Number(row?.revealed ?? 0),
+		waiting: Number(row?.waiting ?? 0),
+		unlinked: Number(row?.unlinked ?? 0)
+	};
+}
+
+export interface EntityNeighbour {
+	name: string;
+	slug: string;
+	type: EntityKindKey;
+}
+
+export interface EntityNeighbours {
+	/** The first by name, up to the limit asked for. */
+	entries: EntityNeighbour[];
+	/** How many distinct entries it is linked to. */
+	total: number;
+}
+
+/** The entries each of `entityIds` is linked to by something the GM said, in one query for all
+ * of them: what the preview beside the browser's list shows for every row of a page. */
+export async function entityNeighbours(
+	db: Db,
+	entityIds: string[],
+	limit: number
+): Promise<Map<string, EntityNeighbours>> {
+	const out = new Map<string, EntityNeighbours>();
+	if (entityIds.length === 0) return out;
+	const ids = sql.join(
+		entityIds.map((id) => sql`${id}::uuid`),
+		sql`, `
+	);
+	const stated = sql`c.status = 'active' and c.source_kind <> 'derived' and c.object_entity_id is not null`;
+	const rows = await db.execute<{
+		id: string;
+		name: string;
+		slug: string;
+		type: EntityKindKey;
+		total: string;
+	}>(sql`
+		with ends as (
+			select c.subject_entity_id as id, c.object_entity_id as other from ${claim} c
+			where ${stated} and c.subject_entity_id in (${ids})
+			union
+			select c.object_entity_id, c.subject_entity_id from ${claim} c
+			where ${stated} and c.object_entity_id in (${ids})
+		)
+		select id, name, slug, type, total from (
+			select
+				ends.id, o.name, o.slug, k.key as type,
+				row_number() over (partition by ends.id order by lower(o.name), o.id) as position,
+				count(*) over (partition by ends.id) as total
+			from ends
+			join ${entity} o on o.id = ends.other
+			join ${entityKind} k on k.id = o.kind_id
+		) ranked
+		where position <= ${limit}
+		order by id, position
+	`);
+	for (const row of rows) {
+		let found = out.get(row.id);
+		if (!found) out.set(row.id, (found = { entries: [], total: Number(row.total) }));
+		found.entries.push({ name: row.name, slug: row.slug, type: row.type });
+	}
+	return out;
+}
+
+/** The entry that already goes by `name`, as its name or one of its aliases, whatever the case:
+ * what a new entry is offered instead of becoming a second one. A name wins over an alias. */
+export async function entityByNameOrAlias(
+	db: Db,
+	universeId: string,
+	name: string
+): Promise<EntityNeighbour | null> {
+	const [row] = await db.execute<{ name: string; slug: string; type: EntityKindKey }>(sql`
+		select e.name, e.slug, k.key as type
+		from ${entity} e
+		join ${entityKind} k on k.id = e.kind_id
+		where e.universe_id = ${universeId}
+			and (
+				lower(e.name) = lower(${name})
+				or exists (select 1 from jsonb_array_elements(e.aliases) a where lower(a ->> 'text') = lower(${name}))
+			)
+		order by (lower(e.name) = lower(${name})) desc, e.created_at, e.id
+		limit 1
+	`);
+	return row ?? null;
+}
+
+/** A new entry, unless one already goes by its name. The check and the insert hold a lock on
+ * the universe and the name, so the same name saved twice at once makes one entry. */
+export async function createEntityUnlessNamed(
+	db: Db,
+	input: CreateEntityInput
+): Promise<{ created: EntityRow } | { existing: EntityNeighbour }> {
+	return db.transaction(async (tx) => {
+		await tx.execute(
+			sql`select pg_advisory_xact_lock(hashtext(${input.universeId}), hashtext(lower(${input.name})))`
+		);
+		const existing = await entityByNameOrAlias(tx as unknown as Db, input.universeId, input.name);
+		return existing ? { existing } : { created: await createEntity(tx as unknown as Db, input) };
+	});
 }
 
 /** The filter row's "real counts": entries per kind key, exactly (a tavern counts as a
@@ -568,6 +763,7 @@ export async function saveEntityBody(
 				updatedAt: new Date()
 			})
 			.where(eq(entity.id, input.entityId));
+		await withdrawHiddenText(tx, input.entityId, input.body);
 		return { revisionId: rev.id, ...next };
 	});
 }

@@ -1,15 +1,16 @@
-import { and, asc, between, eq, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
+import { and, asc, between, eq, gt, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '../client.js';
 import { claim } from '../schema/claim.js';
 import { isSessionOrdinal } from '../schema/claim-interval.js';
 import { entity } from '../schema/entity.js';
-import { revelation } from '../schema/players.js';
+import { revelation, revealedEntry } from '../schema/players.js';
 import { relationType } from '../schema/relation.js';
 import { revision } from '../schema/revision.js';
 import { sessionContext } from '../schema/table.js';
 import { lockDerivation, refreshDerivedClaims } from './derived-claims.js';
 import { entityKindIsUnder } from './entity-kinds.js';
+import { keepRevealedIntervals } from './revealed.js';
 
 // LOR-1234 (decisions B18 to B22): the session ordinal, the time axis of a claim. A session
 // is an entry whose kind is `session` or under it, and `entity.session_ordinal` is its place
@@ -84,22 +85,71 @@ export async function runningTableSession(db: Db, universeId: string): Promise<n
  *
  * Only the number leaves this function's callers: a session the GM kept to themselves
  * (`gm_only`) still moves the table forward, and nothing here names it. */
-export async function latestRevealedSession(db: Db, universeId: string): Promise<number | null> {
+export async function latestRevealedSession(
+	db: Pick<Db, 'select'>,
+	universeId: string
+): Promise<number | null> {
+	// A session is one players were told of as a session: the copy says so, so this reads no kind.
 	const [row] = await db
 		.select({ ordinal: sql<number | null>`max(${entity.sessionOrdinal})` })
-		.from(entity)
+		.from(revealedEntry)
+		.innerJoin(entity, eq(entity.id, revealedEntry.entityId))
 		.where(
 			and(
-				eq(entity.universeId, universeId),
-				entityKindIsUnder(entity.kindId, 'session'),
+				eq(revealedEntry.universeId, universeId),
+				eq(revealedEntry.rootKindKey, 'session'),
 				sql`exists (
 					select 1 from ${revelation} r
 					where r.confirmed_at is not null
-						and (r.session_entity_id = ${entity.id} or (r.kind = 'entity' and r.entity_id = ${entity.id}))
+						and (r.session_entity_id = "entity"."id" or (r.kind = 'entity' and r.entity_id = "entity"."id"))
 				)`
 			)
 		);
 	return row?.ordinal ?? null;
+}
+
+/** The session the world's home calls next (LOR-1596): the first on the timeline after the last
+ * one the table has used, where used means something was revealed in it, the session itself was
+ * revealed, or a table context named it. Null when the table has used none or nothing comes
+ * after: a list of sessions on its own does not say which one is next. */
+export async function nextSessionAfterPlayed(
+	db: Db,
+	universeId: string
+): Promise<SessionOrdinalRow | null> {
+	const ofUniverse = and(
+		eq(entity.universeId, universeId),
+		entityKindIsUnder(entity.kindId, 'session'),
+		isNotNull(entity.sessionOrdinal)
+	);
+	const [last] = await db
+		.select({ ordinal: sql<number | null>`max(${entity.sessionOrdinal})` })
+		.from(entity)
+		.where(
+			and(
+				ofUniverse,
+				sql`(exists (
+					select 1 from ${revelation} r
+					where r.confirmed_at is not null
+						and (r.session_entity_id = "entity"."id" or (r.kind = 'entity' and r.entity_id = "entity"."id"))
+				) or exists (
+					select 1 from ${sessionContext} c where c.session_entity_id = "entity"."id"
+				))`
+			)
+		);
+	const played = last?.ordinal;
+	if (played === null || played === undefined) return null;
+	const [next] = await db
+		.select({
+			id: entity.id,
+			slug: entity.slug,
+			name: entity.name,
+			ordinal: entity.sessionOrdinal
+		})
+		.from(entity)
+		.where(and(ofUniverse, gt(entity.sessionOrdinal, played)))
+		.orderBy(asc(entity.sessionOrdinal))
+		.limit(1);
+	return next && next.ordinal !== null ? { ...next, ordinal: next.ordinal } : null;
 }
 
 export class SessionNotFoundError extends Error {
@@ -329,7 +379,14 @@ export async function setSessionOrdinal(
 				blocking.claims
 			);
 		}
+		const before = await latestRevealedSession(tx, universeId);
 		await tx.update(entity).set({ sessionOrdinal: ordinal }).where(eq(entity.id, entityId));
+		await keepRevealedIntervals(
+			tx,
+			universeId,
+			{ from: current.ordinal, to: ordinal },
+			{ before, after: await latestRevealedSession(tx, universeId) }
+		);
 		if (followingIds.length > 0) {
 			await tx.execute(sql`
 				update ${claim} set valid_from = e.session_ordinal, updated_at = now()

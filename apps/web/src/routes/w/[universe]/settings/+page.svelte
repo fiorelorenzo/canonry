@@ -48,6 +48,8 @@
 	 */
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
+	import { IMPORT_ITEM } from '#lib/components/shell/nav.ts';
+	import LoremasterFace from '#lib/components/loremaster/LoremasterFace.svelte';
 	import { AcceptMark } from '#lib/components/ui/accept-mark/index.ts';
 	import { messages } from '#lib/i18n/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -339,8 +341,14 @@
 								{t.imageStyle.promptModifierLabel}
 								<Textarea name="promptModifier" rows={2} value={imageStyleModifier} required />
 							</label>
-							<Button type="submit" variant="secondary" class="w-fit" disabled={savingImageStyle}>
-								{savingImageStyle ? t.imageStyle.saving : t.imageStyle.save}
+							<Button
+								type="submit"
+								variant="secondary"
+								class="w-fit"
+								busy={savingImageStyle}
+								busyLabel={t.imageStyle.saving}
+							>
+								{t.imageStyle.save}
 							</Button>
 						</form>
 					</div>
@@ -486,9 +494,10 @@
 									type="submit"
 									variant="secondary"
 									class="w-fit"
-									disabled={savingNarrationStyle}
+									busy={savingNarrationStyle}
+									busyLabel={t.narration.saving}
 								>
-									{savingNarrationStyle ? t.narration.saving : t.narration.save}
+									{t.narration.save}
 								</Button>
 							</form>
 						</div>
@@ -538,15 +547,10 @@
 							type="submit"
 							variant="secondary"
 							class={aiEnabled ? 'border-line-2 text-ink-2' : 'border-ink bg-selected text-ink'}
-							disabled={settingAiEnabled}
+							busy={settingAiEnabled}
+							busyLabel={aiEnabled ? t.aiToggle.stoppingWriting : t.aiToggle.resumingWriting}
 						>
-							{settingAiEnabled
-								? aiEnabled
-									? t.aiToggle.stoppingWriting
-									: t.aiToggle.resumingWriting
-								: aiEnabled
-									? t.aiToggle.stopWriting
-									: t.aiToggle.resumeWriting}
+							{aiEnabled ? t.aiToggle.stopWriting : t.aiToggle.resumeWriting}
 						</Button>
 					</form>
 				</div>
@@ -554,8 +558,12 @@
 					<!-- Round eleven P2 (#344), and guardrail 4 more than P2: the copilot's hue is
 					     the last thing that should announce that the copilot is off. This notice is
 					     the theme's own panel and line. -->
-					<p class="mt-3 rounded-md border border-line bg-panel-2 px-3 py-2 text-meta text-ink-2">
-						{t.aiToggle.offNotice(data.current.name)}
+					<p class="mt-3 rounded-md border border-line bg-panel-2 px-3 py-2">
+						<LoremasterFace
+							face="asleep"
+							sentence={t.aiToggle.offNotice(data.current.name)}
+							size={36}
+						/>
 					</p>
 				{/if}
 			</div>
@@ -599,8 +607,14 @@
 						/>
 						{t.propagationCap.noLimitLabel}
 					</label>
-					<Button type="submit" variant="secondary" class="w-fit" disabled={savingPropagationCap}>
-						{savingPropagationCap ? t.propagationCap.saving : t.propagationCap.save}
+					<Button
+						type="submit"
+						variant="secondary"
+						class="w-fit"
+						busy={savingPropagationCap}
+						busyLabel={t.propagationCap.saving}
+					>
+						{t.propagationCap.save}
 					</Button>
 					{#if form?.message}
 						<p class="w-full text-body text-danger">{form.message}</p>
@@ -657,6 +671,21 @@
 				</div>
 			</div>
 
+			<div class="border-t border-line pt-4">
+				<div class="flex items-center justify-between gap-4">
+					<div>
+						<h3 class="text-body font-semibold text-ink">{t.bringIn.heading}</h3>
+						<p class="mt-1 max-w-measure text-body text-ink-2">
+							{t.bringIn.description(data.current.name)}
+						</p>
+					</div>
+
+					<Button href={resolve(IMPORT_ITEM.href(data.current.slug))} variant="secondary">
+						{messages(data.locale).universe.nav.import}
+					</Button>
+				</div>
+			</div>
+
 			{#if data.isDerived}
 				<div class="border-t border-line pt-4">
 					<h3 class="text-body font-semibold text-ink">{t.precedence.heading}</h3>
@@ -674,7 +703,7 @@
 										{row.dataSourceName} &middot; {row.sourceUrl}
 									</span>
 
-									<Badge variant="secondary" class="text-muted uppercase">
+									<Badge>
 										{t.precedence.supersededBadge}
 									</Badge>
 
@@ -699,9 +728,10 @@
 											variant="link"
 											size="sm"
 											class="h-auto p-0 text-meta text-muted hover:text-danger"
-											disabled={removingSupersede}
+											busy={removingSupersede}
+											busyLabel={t.precedence.removing}
 										>
-											{removingSupersede ? t.precedence.removing : t.precedence.remove}
+											{t.precedence.remove}
 										</Button>
 									</form>
 								</li>
@@ -775,8 +805,14 @@
 						{#if form?.message}
 							<p class="text-body text-danger">{form.message}</p>
 						{/if}
-						<Button type="submit" variant="secondary" class="w-fit" disabled={addingSupersede}>
-							{addingSupersede ? t.precedence.superseding : t.precedence.submit}
+						<Button
+							type="submit"
+							variant="secondary"
+							class="w-fit"
+							busy={addingSupersede}
+							busyLabel={t.precedence.superseding}
+						>
+							{t.precedence.submit}
 						</Button>
 					</form>
 				</div>

@@ -14,9 +14,11 @@
 	 * so the newly-mounted queue always starts from real, current database state rather
 	 * than whatever was true when this page first loaded.
 	 */
+	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import { refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { messages } from '#lib/i18n/index.ts';
+	import Loader from '#lib/components/brand/Loader.svelte';
 	import { Page } from '#lib/components/ui/page/index.ts';
 	import { renderOutcomeNote } from '#lib/import/outcome-note.ts';
 	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
@@ -125,11 +127,7 @@
 				class="mb-4 flex flex-col gap-2 rounded-md border border-line bg-panel-2 px-4 py-3 text-body text-ink"
 			>
 				<div class="flex items-center justify-between gap-3">
-					<span class="flex items-center gap-2">
-						<span class="h-2 w-2 flex-none animate-pulse rounded-full bg-lore" aria-hidden="true"
-						></span>
-						{t.stillImporting(data.job.proposalsEmitted)}
-					</span>
+					<Loader label={t.stillImporting(data.job.proposalsEmitted)} size={24} />
 					<Button
 						type="button"
 						variant="link"
@@ -158,9 +156,9 @@
 			</div>
 		{:else if issueNote}
 			{#if data.job.status === 'failed'}
-				<p class="mb-4 rounded-md bg-danger-bg px-4 py-3 text-body text-danger">
+				<Notice tone="danger" class="mb-4">
 					{issueNote}
-				</p>
+				</Notice>
 			{:else}
 				<p class="mb-4 rounded-md border border-line bg-panel-2 px-4 py-3 text-body text-muted">
 					{issueNote}

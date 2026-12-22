@@ -136,8 +136,8 @@
 			/>
 		</div>
 
-		<Button type="submit" disabled={submitting} class="mt-2 w-full">
-			{submitting ? t.submitting : t.submit}
+		<Button type="submit" busy={submitting} busyLabel={t.submitting} class="mt-2 w-full">
+			{t.submit}
 		</Button>
 
 		{#if form?.error}
