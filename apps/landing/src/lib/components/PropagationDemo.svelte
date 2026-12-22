@@ -1,253 +1,256 @@
 <script lang="ts">
 	/**
-	 * "The demo as the hero, no copy above it": the whole product pitch is one real,
-	 * clickable sequence over the sample world (the canonry product repository's
-	 * docs/ux/SAMPLE-WORLD.md, via #lib/sample-world.ts), not a description of one.
-	 * Three tabs, freely reorderable, but the diff step's Accept/Reject buttons are
-	 * the only thing that ever changes `outcome` - there is no path through this
-	 * component that reaches a settled state without that explicit click, which is
-	 * guardrail 1 ("propose, never apply") read literally on the one page every
-	 * visitor sees before guardrail 1 is ever explained to them. Nothing here calls
-	 * an API, a model or a database: it is three objects from sample-world.ts and two
-	 * booleans, which is also what makes this page work as a static asset.
-	 *
-	 * Issue #129: the demo's copy - tab labels, headings, statuses, and the sample
-	 * world's own prose - is part of the translation, "the first thing a visitor
-	 * reads". `locale` comes from the URL path (`#lib/i18n.ts`), the same source every
-	 * other piece of chrome on this site reads from, so the demo never needs a prop.
+	 * The product's gesture, on the home page: change a sentence, see what it touches, decide
+	 * each proposal. Accept and Discard are the only things that ever settle one, so there is
+	 * no path to a changed canon without that click (guardrail 1). The data is written in
+	 * advance (`copy/demo.ts`), nothing calls a model, and the page says so. Without script it
+	 * shows its first state: the sentence unchanged and nothing proposed.
 	 */
-	import { OUTLINE_BUTTON, PRIMARY_BUTTON } from '#lib/button.ts';
-	import { page } from '$app/state';
-	import { localeFromPathname, type Locale } from '#lib/i18n.ts';
-	import { SAMPLE_WORLD } from '#lib/sample-world.ts';
+	import { tick } from 'svelte';
+	import { APP_SIGN_UP_URL } from '#lib/app.ts';
+	import { OUTLINE_BUTTON_SMALL, PRIMARY_BUTTON_SMALL, QUIET_BUTTON_SMALL } from '#lib/button.ts';
+	import { DEMO, LINKED, NODES, type NodeKey } from '#lib/copy/demo.ts';
+	import type { Locale } from '#lib/i18n.ts';
+	import Badge from './Badge.svelte';
+	import DemoChart from './DemoChart.svelte';
+	import Icon from './Icon.svelte';
+	import LineSample from './LineSample.svelte';
+	import LoreFace from './LoreFace.svelte';
 
-	type Tab = 'edit' | 'plan' | 'diff';
-	type Outcome = 'pending' | 'accepted' | 'rejected';
+	let { locale }: { locale: Locale } = $props();
+	let t = $derived(DEMO[locale]);
 
-	let activeTab = $state<Tab>('edit');
-	let outcome = $state<Outcome>('pending');
-	// RD3: a change is dashed amber while it waits, drawn solid once accepted, and keeps no
-	// line once turned down.
-	let changeBar = $derived(
-		outcome === 'pending'
-			? 'border-dashed border-lore-line'
-			: outcome === 'accepted'
-				? 'border-ink'
-				: 'border-transparent'
-	);
-	let added = $derived(
-		outcome === 'pending'
-			? 'line-proposed text-ink'
-			: outcome === 'accepted'
-				? 'text-ink underline decoration-1 underline-offset-4'
-				: 'text-ink'
-	);
+	let variant = $state(0);
+	/** Which card is shown: a proposal, or past the last one the rest. */
+	let index = $state(0);
+	let undone = $state(false);
+	let decided = $state<Partial<Record<NodeKey, 'accept' | 'reject'>>>({});
 
-	let locale = $derived(localeFromPathname(page.url.pathname));
-	let world = $derived(SAMPLE_WORLD[locale]);
+	let current = $derived(t.variants[variant]!);
+	let proposal = $derived(current.proposals[index]);
+	let decision = $derived(proposal ? decided[proposal.key] : undefined);
+	let name = $derived(proposal ? t.names[proposal.key] : '');
 
-	interface DemoCopy {
-		ariaLabel: string;
-		tabs: Record<Tab, string>;
-		savedNoticeBefore: string;
-		savedNoticeAfter: string;
-		planHeading: (count: number) => string;
-		planFooterBefore: string;
-		planFooterAfter: string;
-		diffBadge: (position: number, total: number) => string;
-		evidenceLabel: string;
-		removedLabel: string;
-		addedLabel: string;
-		accept: string;
-		reject: string;
-		statusAccepted: (entity: string) => string;
-		statusRejected: string;
-		statusPending: string;
+	let say = $derived.by(() => {
+		if (current.touched.length === 0)
+			return { face: 'idle' as const, head: t.idleHead, text: t.idleText };
+		if (!proposal) return { face: 'idle' as const, head: t.enoughHead, text: t.enoughText };
+		if (decision === 'accept')
+			return { face: 'done' as const, head: t.acceptedHead, text: t.acceptedText(name) };
+		if (decision === 'reject')
+			return { face: 'idle' as const, head: t.rejectedHead, text: t.rejectedText(name) };
+		if (undone) return { face: 'waiting' as const, head: t.undoneHead, text: t.undoneText };
+		if (index > 0) return { face: 'waiting' as const, head: t.nextHead, text: t.nextText };
+		return { face: 'waiting' as const, head: t.touches(current.touched.length), text: t.oneByOne };
+	});
+
+	let chartLabel = $derived.by(() => {
+		const all = [...new Set([...LINKED, ...current.touched])];
+		const proposed = all.filter((key) => current.touched.includes(key) && !decided[key]);
+		const linked = all.filter((key) => !proposed.includes(key) && decided[key] !== 'reject');
+		const list = (keys: NodeKey[]) => keys.map((key) => t.names[key]).join(', ');
+		return t.chartLabel(list(linked), list(proposed));
+	});
+
+	// A button that goes away takes the keyboard's place with it, so focus is handed on to
+	// the next thing to press.
+	let panel: HTMLElement;
+	async function focusStep() {
+		await tick();
+		panel.querySelector<HTMLElement>('[data-next]')?.focus();
 	}
 
-	const COPY: Record<Locale, DemoCopy> = {
-		en: {
-			ariaLabel: 'Propagation demo steps',
-			tabs: { edit: '1. Edit', plan: '2. Plan', diff: '3. Diff & accept' },
-			savedNoticeBefore: 'Saved. Open \u201c',
-			savedNoticeAfter: '\u201d to see what it touches.',
-			planHeading: (count) => `This change touches ${count} entries`,
-			planFooterBefore: 'Cap ~10 entries per plan. Open \u201c',
-			planFooterAfter: '\u201d to review one.',
-			diffBadge: (position, total) => `entry ${position} of ${total}`,
-			evidenceLabel: 'Evidence:',
-			removedLabel: 'Removed:',
-			addedLabel: 'Added:',
-			accept: 'Accept',
-			reject: 'Reject',
-			statusAccepted: (entity) => `Accepted, added to ${entity}'s revision history`,
-			statusRejected: 'Rejected, one-word reason recorded',
-			statusPending: 'Awaiting your review'
-		},
-		it: {
-			ariaLabel: 'Passaggi della demo di propagazione',
-			tabs: { edit: '1. Modifica', plan: '2. Piano', diff: '3. Differenze e conferma' },
-			savedNoticeBefore: 'Salvato. Apri \u00ab',
-			savedNoticeAfter: '\u00bb per vedere cosa tocca.',
-			planHeading: (count) => `Questa modifica tocca ${count} voci`,
-			planFooterBefore: 'Limite di circa 10 voci per piano. Apri \u00ab',
-			planFooterAfter: '\u00bb per rivederne una.',
-			diffBadge: (position, total) => `voce ${position} di ${total}`,
-			evidenceLabel: 'Prova:',
-			removedLabel: 'Rimosso:',
-			addedLabel: 'Aggiunto:',
-			accept: 'Accetta',
-			reject: 'Rifiuta',
-			statusAccepted: (entity) => `Accettato, aggiunto allo storico delle revisioni di ${entity}`,
-			statusRejected: 'Rifiutato, motivo di una parola registrato',
-			statusPending: 'In attesa della tua revisione'
-		}
-	};
-	let t = $derived(COPY[locale]);
+	function pick(next: number) {
+		variant = next;
+		index = 0;
+		undone = false;
+		decided = {};
+	}
 
-	const tabs: Tab[] = ['edit', 'plan', 'diff'];
+	function decide(how: 'accept' | 'reject') {
+		decided[proposal!.key] = how;
+		undone = false;
+		void focusStep();
+	}
 
-	function statusText(o: Outcome, copy: DemoCopy, entity: string): string {
-		if (o === 'accepted') return copy.statusAccepted(entity);
-		if (o === 'rejected') return copy.statusRejected;
-		return copy.statusPending;
+	function undo() {
+		delete decided[proposal!.key];
+		undone = true;
+		void focusStep();
+	}
+
+	function advance() {
+		index += 1;
+		undone = false;
+		void focusStep();
+	}
+
+	let choices: HTMLFieldSetElement;
+	async function restart() {
+		pick(0);
+		await tick();
+		choices.querySelector<HTMLInputElement>('input')?.focus();
 	}
 </script>
 
-<div class="overflow-hidden rounded-xl border border-line-2 bg-panel-2">
-	<div
-		role="tablist"
-		aria-label={t.ariaLabel}
-		class="flex flex-wrap gap-x-5 border-b border-line px-4 pt-2"
-	>
-		{#each tabs as tabId (tabId)}
-			<button
-				type="button"
-				role="tab"
-				aria-selected={activeTab === tabId}
-				class={[
-					'cursor-pointer border-b-[3px] pt-2 pb-2.5 text-body font-semibold whitespace-nowrap transition-colors focus-visible:-outline-offset-2',
-					activeTab === tabId
-						? 'border-ink text-ink'
-						: 'border-transparent text-ink-2 hover:text-ink'
-				]}
-				onclick={() => (activeTab = tabId)}
-			>
-				{t.tabs[tabId]}
-			</button>
-		{/each}
+<div
+	class="grid overflow-hidden rounded-lg bg-panel float-edge md:grid-cols-2 xl:grid-cols-[1fr_1.2fr_1fr]"
+>
+	<div class="grid min-w-0 content-start gap-3.5 p-4 md:p-5">
+		<h2 class="text-title font-semibold">{t.chooseHeading}</h2>
+		<div class="grid gap-3">
+			<div class="flex items-center gap-3">
+				<span
+					class="grid size-9 shrink-0 place-items-center rounded-full border-[1.5px] border-ink bg-selected-strong"
+				>
+					<Icon name="user" size={18} />
+				</span>
+				<div>
+					<p class="font-serif text-title font-semibold">Aldric Vane</p>
+					<p class="text-meta text-ink-2">{t.entryKind}</p>
+				</div>
+			</div>
+			<p class="min-h-36 text-body leading-[1.7] md:min-h-42 xl:min-h-36">
+				<span class="highlight-selected transition-colors duration-change">{current.sentence}</span>
+				{t.rest}
+			</p>
+		</div>
+		<fieldset bind:this={choices}>
+			<legend class="mb-1.5 text-body font-semibold">{t.question}</legend>
+			<div class="grid overflow-hidden rounded-md border-[1.5px] border-line">
+				{#each t.variants as option, i (i)}
+					<label
+						class={[
+							'flex cursor-pointer items-center gap-3 border-b border-line px-3 py-2.5 font-medium last:border-b-0 has-focus-visible:bg-selected',
+							variant === i ? 'bg-selected' : 'hover:bg-panel-2'
+						]}
+					>
+						<input
+							type="radio"
+							name="demo-variant"
+							value={i}
+							checked={variant === i}
+							onchange={() => pick(i)}
+						/>
+						<span>{option.label}</span>
+					</label>
+				{/each}
+			</div>
+		</fieldset>
 	</div>
 
-	<!-- Issue #22: these panel titles are `h2`, not `h3`. The two home pages that render
-	     this demo now open with a real `h1` (the one-line descriptor), and this is the
-	     first level under it, so `h3` here would skip a level and trade one axe finding
-	     for another (`heading-order`). Same classes either way, so the same pixels. -->
-	<div class="p-4">
-		{#if activeTab === 'edit'}
-			<div class="rounded-lg border border-line bg-panel p-4" data-demo-step="edit">
-				<header class="mb-2 flex items-center justify-between gap-3">
-					<h2 class="font-serif text-title font-semibold text-ink">{world.edit.entity}</h2>
-					<span class="rounded-full bg-panel-2 px-2.5 py-0.5 text-meta font-semibold text-ink-2">
-						{world.edit.entityType}
-					</span>
-				</header>
-				<!-- Issue #21: the sentence the GM has just written is the sentence in question,
-				     so it wears the selection highlight (RD3). It is the human's own text, so no
-				     amber and no dashed line: nothing here is proposed. -->
-				<p class="max-w-measure font-serif text-prose text-ink">
-					<span class="highlight-selected">{world.edit.after}</span>
-				</p>
-				<p class="mt-3 text-meta text-muted">
-					{t.savedNoticeBefore}{t.tabs.plan}{t.savedNoticeAfter}
-				</p>
-			</div>
-		{:else if activeTab === 'plan'}
-			<div class="rounded-lg border border-line bg-panel p-4" data-demo-step="plan">
-				<h2 class="mb-3 text-title font-semibold text-ink">
-					{t.planHeading(world.plan.length)}
-				</h2>
-				<ul class="flex flex-col gap-2">
-					{#each world.plan as row (row.entity)}
-						<li class="flex flex-wrap items-baseline gap-2 text-body">
-							<span class="font-medium text-ink">{row.entity}</span>
-							<span class="text-ink-2">{row.why}</span>
-						</li>
-					{/each}
-				</ul>
-				<p class="mt-3 text-meta text-muted">
-					{t.planFooterBefore}{t.tabs.diff}{t.planFooterAfter}
-				</p>
-			</div>
-		{:else}
-			<!-- The proposal card: dashed amber while it waits, solid ink once decided. -->
+	<div
+		class="grid min-w-0 content-start gap-3.5 border-t border-line p-4 md:border-t-0 md:border-l md:p-5"
+	>
+		<h2 class="text-title font-semibold">{t.chartHeading}</h2>
+		{#key variant}
+			<DemoChart names={t.names} touched={current.touched} {decided} label={chartLabel} />
+		{/key}
+		<p class="flex flex-wrap justify-center gap-x-5 gap-y-1.5 text-meta text-ink-2">
+			<span class="inline-flex items-center gap-2"><LineSample kind="canon" />{t.legendCanon}</span>
+			<span class="inline-flex items-center gap-2">
+				<LineSample kind="proposed" />{t.legendProposed}
+			</span>
+		</p>
+	</div>
+
+	<div
+		class="grid min-w-0 content-start gap-3.5 border-t border-line p-4 md:col-span-2 md:p-5 xl:col-span-1 xl:border-t-0 xl:border-l"
+		bind:this={panel}
+	>
+		<h2 class="text-title font-semibold">{t.decideHeading}</h2>
+		<div class="flex items-start gap-3" aria-live="polite" data-demo-say>
+			<LoreFace state={say.face} />
+			<p><b>{say.head}</b> <span class="text-ink-2">{say.text}</span></p>
+		</div>
+
+		{#if proposal}
 			<div
 				class={[
-					'rounded-lg border-[1.5px] bg-panel p-4',
-					outcome === 'pending' ? 'border-dashed border-lore-line' : 'border-ink'
+					'grid gap-3 rounded-lg border-[1.5px] bg-panel p-3.5 transition-colors duration-change',
+					decision === 'accept'
+						? 'border-ink'
+						: decision === 'reject'
+							? 'border-line-2'
+							: 'border-dashed border-lore-line'
 				]}
-				data-demo-step="diff"
+				data-demo-card={proposal.key}
 			>
-				<header class="mb-2 flex items-start justify-between gap-3">
-					<h2 class="font-serif text-title font-semibold text-ink">{world.diff.entity}</h2>
-					<span class="rounded-full bg-panel-2 px-2.5 py-0.5 text-meta font-semibold text-ink-2">
-						{t.diffBadge(world.diff.position, world.diff.total)}
-					</span>
-				</header>
-				<p class="mb-3 text-meta text-muted">{t.evidenceLabel} {world.diff.evidence}</p>
-				<!-- Issue #21: this is the product's own proposal diff, copied from
-				     `ProposalDiffCard.svelte` in apps/web. RD3: what is proposed is dashed amber,
-				     colour and line together; removal is carried by a strikethrough. Strike and
-				     dashes are shape rather than colour, so the two sr-only labels are what a
-				     screen reader gets instead. -->
-				<div class="mb-3 max-w-measure font-serif text-prose">
-					<p class={['mb-1.5 border-l-2 py-0.5 pr-2 pl-3', changeBar]}>
-						<!-- The trailing space is an entity because a mustache holding a string literal
-						     is a lint error, and without it a screen reader runs the label into the
-						     sentence. -->
-						<span class="sr-only">{t.removedLabel}&#32;</span>
-						<span class="text-muted line-through decoration-[1.5px]">{world.diff.removed}</span>
-					</p>
-					<p class={['border-l-2 py-0.5 pr-2 pl-3', changeBar]}>
-						<span class="sr-only">{t.addedLabel}&#32;</span>
-						<span class={added}>{world.diff.added}</span>
-					</p>
-				</div>
-
-				{#if outcome === 'pending'}
-					<div class="flex flex-wrap items-center gap-2">
-						<button type="button" class={PRIMARY_BUTTON} onclick={() => (outcome = 'accepted')}>
-							{t.accept}
-						</button>
-						<button type="button" class={OUTLINE_BUTTON} onclick={() => (outcome = 'rejected')}>
-							{t.reject}
-						</button>
-						<span class="text-meta text-muted" data-demo-status>
-							{statusText(outcome, t, world.diff.entity)}
-						</span>
-					</div>
-				{:else}
+				<div class="flex items-center gap-2.5">
 					<span
 						class={[
-							'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-meta font-semibold',
-							outcome === 'accepted' ? 'bg-ok-bg text-ok' : 'bg-danger-bg text-danger'
+							'grid size-6 shrink-0 place-items-center rounded-full border-[1.5px]',
+							decision ? 'border-ink' : 'border-dashed border-lore text-lore'
 						]}
-						data-demo-status
 					>
-						<svg
-							aria-hidden="true"
-							viewBox="0 0 24 24"
-							class="size-3.5 shrink-0"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="2.5"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-						>
-							<path d={outcome === 'accepted' ? 'M20 6 9 17l-5-5' : 'M18 6 6 18M6 6l12 12'} />
-						</svg>
-						{statusText(outcome, t, world.diff.entity)}
+						<Icon name={NODES[proposal.key].icon} size={13} />
 					</span>
-				{/if}
+					<b class="min-w-0 grow">{name}</b>
+					<span class="text-meta text-ink-2">
+						{t.position(index + 1, current.touched.length)}
+					</span>
+				</div>
+				<p class="font-serif text-prose">
+					{#each proposal.diff as part, i (i)}
+						{#if part.change === 'removed'}
+							<span class="sr-only">{t.removed}&#32;</span><span
+								class={decision === 'reject' ? '' : 'text-muted line-through decoration-[1.5px]'}
+							>
+								{part.text}
+							</span>
+						{:else if part.change === 'proposed'}
+							{#if decision !== 'reject'}
+								<span class="sr-only">{t.added}&#32;</span><span
+									class={decision === 'accept' ? 'underline underline-offset-4' : 'line-proposed'}
+								>
+									{part.text}
+								</span>
+							{/if}
+						{:else}{part.text}{/if}
+					{/each}
+				</p>
+				<div class="grid gap-0.5 border-l-[3px] border-selected-strong pl-3">
+					<q class="font-serif">{current.quote}</q>
+					<cite class="text-meta text-muted not-italic">{t.from}</cite>
+				</div>
+				<div class="flex flex-wrap items-center gap-2">
+					{#if decision}
+						<Badge
+							tone={decision === 'accept' ? 'ok' : 'plain'}
+							icon={decision === 'accept' ? 'check' : 'minus'}
+							label={decision === 'accept' ? t.accepted : t.rejected}
+						/>
+						<button type="button" class={PRIMARY_BUTTON_SMALL} onclick={advance} data-next>
+							{t.next}
+						</button>
+						<button type="button" class={QUIET_BUTTON_SMALL} onclick={undo}>{t.undo}</button>
+					{:else}
+						<button
+							type="button"
+							class={PRIMARY_BUTTON_SMALL}
+							onclick={() => decide('accept')}
+							data-next
+						>
+							{t.accept}
+						</button>
+						<button type="button" class={OUTLINE_BUTTON_SMALL} onclick={() => decide('reject')}>
+							{t.reject}
+						</button>
+					{/if}
+				</div>
+			</div>
+		{:else if current.touched.length}
+			<div class="grid gap-3 rounded-lg border border-line p-3.5">
+				<p><b>{t.remaining(current.touched.length - current.proposals.length)}</b></p>
+				<p class="text-ink-2">{t.remainingText}</p>
+				<div class="flex flex-wrap items-center gap-2">
+					<a href={APP_SIGN_UP_URL} rel="external" class={PRIMARY_BUTTON_SMALL} data-next>
+						{t.signUp}
+					</a>
+					<button type="button" class={QUIET_BUTTON_SMALL} onclick={restart}>
+						<Icon name="rotate-ccw" />{t.restart}
+					</button>
+				</div>
 			</div>
 		{/if}
 	</div>

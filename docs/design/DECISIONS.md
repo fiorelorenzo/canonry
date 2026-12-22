@@ -2887,3 +2887,17 @@ Decided by the agent that built LOR-1597 where the card, RD7 and RD9 were silent
 | B207 | What does generation off change?               | **"NPC here" saves an empty card without calling a model, and says so before the tap.** Searching by meaning still runs, as it only reads.                                                                                                      |
 | B208 | Does ending the evening ask first?             | **Yes, once: it ends for everyone connected.**                                                                                                                                                                                                  |
 | B209 | What happens to old stream events on a reload? | **What the page loaded with is history: it fills "Just arrived", and neither toasts again nor overwrites what the page read.**                                                                                                                  |
+
+## Builder's call (LOR-1331), December 2026, not yet confirmed by Lorenzo
+
+Decided by the agent that rewrote the landing where the card, RD12, RD13 and the approved drawing were silent or said more than the product does. Not a decision of Lorenzo's until he says so; moving a row means editing it and saying so on LOR-1331.
+
+| ID   | Question | Answer |
+| ---- | -------- | ------ |
+| B240 | What happens to a drawn sentence the product does not back? | **It is reworded to what the product does, or left out.** A reading applies without an accept (spec §3), so the page does not say every change arrives as a proposal; the export has no images folder and no entry id; AI is switched off world by world; onboarding asks for a name, not a sentence. |
+| B241 | What does the players demo reveal? | **The whole entry, with the fenced secret staying hidden.** The product has no control that reveals one sentence. |
+| B242 | What does pricing say about the ceiling? | **What the page said before: not decided yet.** The app's billing page already lists plans with credit figures; the landing adds no number until Lorenzo picks one. |
+| B243 | How does the phone menu open? | **A native popover**, so it opens with the keyboard, closes on Escape and works with no script. |
+| B244 | Which language do the link pages speak? | **The confirmation page follows the language the row was signed up in, header and footer included.** There is no "already confirmed" page: a second click confirms again, and telling the two apart would change the server. |
+| B245 | What is the share image? | **The wordmark and the home headline, one per language** (`og.png`, `og-it.png`). |
+| B246 | Is there an error page? | **Yes, the drawn "Page not found", and a short one for any other error.** |
