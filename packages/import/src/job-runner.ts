@@ -1364,7 +1364,7 @@ function newDeclineLedger(): DeclineLedger {
  *    still recover but only if it reads the document;
  *  - every declined sighting resolved onto an already-existing entity, and onto exactly
  *    **one** of them. This is the condition that is not obvious. `entity_source_ref` is
- *    unique on `(source_system, external_id)`, so one document path can hold one row and
+ *    unique on `(universe_id, source_system, external_id)`, so one path holds one row in a world and
  *    that row names one entity, and `findEntityBySourceRef` is §6.4 step 1: `resolveMatch`
  *    returns `exact` on it without looking at the name. A path pointing at whichever of
  *    three cross-linked entries happened to be first would therefore make the next import
@@ -1375,8 +1375,7 @@ function newDeclineLedger(): DeclineLedger {
  * A document with no sighting at all (`job_finish` with outcome `skipped` - an empty note,
  * a template) never reaches this function, because `handleEvent` only calls it when the
  * document buffered something. That case leaks the same way and cannot be fixed here:
- * `entity_source_ref.entity_id` is `NOT NULL`, the table has no `universe_id` of its own
- * (every read scopes through the entity join), and there is no entity to point at. It needs
+ * `entity_source_ref.entity_id` is `NOT NULL` and there is no entity to point at. It needs
  * a document-level row, which is a migration, and it is written up on issue #573 rather
  * than guessed at here.
  */

@@ -413,10 +413,8 @@ export async function universeGenerationOn(db: Db, universeId: string): Promise<
 	return row?.aiEnabled ?? false;
 }
 
-/** SPEC.md §6.4 step 1: "external id - exact, free, no model involved." Scoped to
- * `universeId` even though `(sourceSystem, externalId)` is already globally unique
- * (SPEC.md §6.5: "every tool call is checked against the job's universe") - belt and
- * braces against a job somehow being handed another universe's id. */
+/** SPEC.md §6.4 step 1: "external id - exact, free, no model involved." In one world only:
+ * the same path in another world is another record. */
 export async function findEntityBySourceRef(
 	db: Db,
 	universeId: string,
@@ -436,9 +434,9 @@ export async function findEntityBySourceRef(
 		.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
 		.where(
 			and(
+				eq(entitySourceRef.universeId, universeId),
 				eq(entitySourceRef.sourceSystem, sourceSystem),
-				eq(entitySourceRef.externalId, externalId),
-				eq(entity.universeId, universeId)
+				eq(entitySourceRef.externalId, externalId)
 			)
 		)
 		.limit(1);
@@ -1077,7 +1075,7 @@ export interface RecordEntitySourceRefInput {
 }
 
 /** Writes (or refreshes) the row that makes a later re-import of the same document a
- * no-op (SPEC.md §6.4). `onConflictDoUpdate` on `(sourceSystem, externalId)` only
+ * no-op (SPEC.md §6.4), in the world of `entityId`. `onConflictDoUpdate` on the key only
  * actually de-duplicates when `externalId` is non-null - Postgres treats NULLs as
  * distinct in a unique index, which matches SPEC.md §6.4's own framing: a source with no
  * stable id ("Obsidian file paths change, a PDF has none") never had an exact-match path
@@ -1086,20 +1084,26 @@ export async function recordEntitySourceRef(
 	db: Db,
 	input: RecordEntitySourceRefInput
 ): Promise<EntitySourceRefRow> {
+	const values = {
+		...input,
+		universeId: sql<string>`(select ${entity.universeId} from ${entity} where ${entity.id} = ${input.entityId})`,
+		lastSeenAt: new Date()
+	};
 	if (input.externalId === null) {
-		const [row] = await db
-			.insert(entitySourceRef)
-			.values({ ...input, lastSeenAt: new Date() })
-			.returning();
+		const [row] = await db.insert(entitySourceRef).values(values).returning();
 		if (!row) throw new Error('recordEntitySourceRef: insert returned no row');
 		return row;
 	}
 
 	const [row] = await db
 		.insert(entitySourceRef)
-		.values({ ...input, lastSeenAt: new Date() })
+		.values(values)
 		.onConflictDoUpdate({
-			target: [entitySourceRef.sourceSystem, entitySourceRef.externalId],
+			target: [
+				entitySourceRef.universeId,
+				entitySourceRef.sourceSystem,
+				entitySourceRef.externalId
+			],
 			set: {
 				entityId: input.entityId,
 				sourceUrl: input.sourceUrl,
@@ -1150,9 +1154,6 @@ export async function syncMissingEntitySourceRefs(
 	input: SyncMissingEntitySourceRefsInput
 ): Promise<SyncMissingEntitySourceRefsResult> {
 	return db.transaction(async (tx) => {
-		const universeEntityIds = () =>
-			tx.select({ id: entity.id }).from(entity).where(eq(entity.universeId, input.universeId));
-
 		const markedMissing = await tx
 			.update(entitySourceRef)
 			.set({ missingInSource: true, lastImportJobId: input.importJobId })
@@ -1161,7 +1162,7 @@ export async function syncMissingEntitySourceRefs(
 					eq(entitySourceRef.sourceSystem, input.sourceSystem),
 					isNotNull(entitySourceRef.externalId),
 					eq(entitySourceRef.missingInSource, false),
-					inArray(entitySourceRef.entityId, universeEntityIds()),
+					eq(entitySourceRef.universeId, input.universeId),
 					notInArray(entitySourceRef.externalId, input.touchedExternalIds)
 				)
 			)
@@ -1175,7 +1176,7 @@ export async function syncMissingEntitySourceRefs(
 					eq(entitySourceRef.sourceSystem, input.sourceSystem),
 					isNotNull(entitySourceRef.externalId),
 					eq(entitySourceRef.missingInSource, true),
-					inArray(entitySourceRef.entityId, universeEntityIds()),
+					eq(entitySourceRef.universeId, input.universeId),
 					inArray(entitySourceRef.externalId, input.touchedExternalIds)
 				)
 			)
