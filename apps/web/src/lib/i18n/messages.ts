@@ -2295,6 +2295,12 @@ export interface Messages {
 		retry: string;
 		empty: string;
 		emptyExplanation: string;
+		/** LOR-1274: the session cursor. */
+		sessionAt: (ordinal: number, name: string) => string;
+		changed: (from: number, to: number, count: number) => string;
+		appeared: string;
+		disappeared: string;
+		more: (count: number) => string;
 	};
 	campaign: {
 		title: string;

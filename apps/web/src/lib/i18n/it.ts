@@ -2168,7 +2168,15 @@ export const it: Messages = {
 		failed: 'Non si è caricato.',
 		retry: 'Riprova',
 		empty: 'Ancora niente da disegnare',
-		emptyExplanation: 'Le voci compaiono qui man mano che le scrivi, unite quando le colleghi.'
+		emptyExplanation: 'Le voci compaiono qui man mano che le scrivi, unite quando le colleghi.',
+		sessionAt: (ordinal, name) => `Alla sessione ${ordinal}: ${name}`,
+		changed: (from, to, count) =>
+			count === 0
+				? `Dalla sessione ${from} alla ${to} non cambia nessun legame.`
+				: `Dalla sessione ${from} alla ${to} ${count === 1 ? 'cambia 1 legame' : `cambiano ${count} legami`}.`,
+		appeared: 'Comparsi',
+		disappeared: 'Spariti',
+		more: (count) => `altri ${count}`
 	},
 	campaign: {
 		title: 'Campagna',

@@ -2103,7 +2103,15 @@ export const en: Messages = {
 		failed: 'It did not load.',
 		retry: 'Try again',
 		empty: 'Nothing to draw yet',
-		emptyExplanation: 'Entries appear here as you write them, joined as you link them.'
+		emptyExplanation: 'Entries appear here as you write them, joined as you link them.',
+		sessionAt: (ordinal, name) => `At session ${ordinal}: ${name}`,
+		changed: (from, to, count) =>
+			count === 0
+				? `From session ${from} to session ${to} no link changed.`
+				: `From session ${from} to session ${to}, ${count === 1 ? '1 link changed' : `${count} links changed`}.`,
+		appeared: 'Appeared',
+		disappeared: 'Disappeared',
+		more: (count) => `${count} more`
 	},
 	campaign: {
 		title: 'Campaign',

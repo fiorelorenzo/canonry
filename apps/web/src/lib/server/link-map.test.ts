@@ -106,16 +106,20 @@ describe('the map of links (LOR-1273)', () => {
 		await createProposalPlan(db, {
 			universeId: u.id,
 			trigger: 'audit',
+			summary: '',
+			candidateCap: null,
+			estimatedCredits: 0,
 			candidates: [
 				{
 					kind: 'relation',
 					targetEntityId: watch.id,
 					relationTypeId: await u.predicate('protects'),
 					relatedEntityId: inn.id,
+					rationale: '',
+					rank: 0,
 					evidence: [
 						{ kind: 'entry_quote', entityId: inn.id, entityName: 'Inn', quote: 'Watched.' }
-					],
-					modelId: 'mock'
+					]
 				}
 			]
 		});

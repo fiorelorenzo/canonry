@@ -59,6 +59,8 @@
 	let kept: { image: HTMLCanvasElement; x: number; y: number; zoom: number } | null = null;
 	let gliding = 0;
 	let settle: ReturnType<typeof setTimeout> | undefined;
+	// What the canvas draws from is not reactive state: a change to it asks for a redraw itself.
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity
 	const images = new Map<ShippedEntityKind, HTMLImageElement>();
 	let colours = {
 		ink: '#000',
@@ -82,6 +84,7 @@
 		proposed: MapLink | null;
 	}
 	const lines = $derived.by(() => {
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity
 		const byPair = new Map<string, Line>();
 		for (const link of links) {
 			const key = link.a < link.b ? `${link.a} ${link.b}` : `${link.b} ${link.a}`;
@@ -120,6 +123,7 @@
 				Math.min(ay, by) > height + margin
 			);
 		};
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity
 		const near = new Set<number>();
 		const visible = lines.filter((line) => !off(line.a, line.b));
 		for (const line of lines) {
@@ -421,6 +425,7 @@
 		return best;
 	}
 
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity
 	const pointers = new Map<number, { x: number; y: number }>();
 	let travelled = 0;
 

@@ -11,6 +11,7 @@
 	import type { LineStyle, MapData, MapLink } from '#lib/map/types.ts';
 	import MapCanvas from './MapCanvas.svelte';
 	import MapPanel from './MapPanel.svelte';
+	import SessionCursor from './SessionCursor.svelte';
 	import LineMark from './LineMark.svelte';
 	import LocateIcon from '@lucide/svelte/icons/locate-fixed';
 	import MinusIcon from '@lucide/svelte/icons/minus';
@@ -33,8 +34,22 @@
 	let view = $state('list');
 	let canvas: MapCanvas | undefined = $state();
 
-	/** The world as it stands at its latest session. */
-	const session = $derived(map.sessions.at(-1)?.ordinal ?? null);
+	/** The session shown, as a place in `map.sessions`, and the one the GM came from: at first
+	 * the latest, against the one before it. */
+	const latest = untrack(() => initial.sessions.length - 1);
+	let cursor = $state(latest);
+	let was = $state<number | null>(latest > 0 ? latest - 1 : null);
+	const session = $derived(map.sessions[cursor]?.ordinal ?? null);
+	function moveCursor(next: number) {
+		if (next === cursor) return;
+		was = cursor;
+		cursor = next;
+	}
+	function showEntry(slug: string) {
+		const index = map.nodes.findIndex((node) => node.slug === slug);
+		if (index === -1) return void centreOn(slug);
+		selectNode(index);
+	}
 	const links = $derived(
 		map.links.filter((link) => claimHoldsAt({ validFrom: link.from, validTo: link.to }, session))
 	);
@@ -99,7 +114,7 @@
 	async function centreOn(slug: string) {
 		query = '';
 		hits = null;
-		await goto(`?entry=${encodeURIComponent(slug)}`);
+		await goto(resolve(`w/${universeSlug}/map?entry=${encodeURIComponent(slug)}`));
 	}
 
 	const STYLES: LineStyle[] = ['written', 'proposed', 'derived'];
@@ -140,6 +155,10 @@
 			</ul>
 		</div>
 
+		{#if session !== null}
+			<SessionCursor {map} index={cursor} {was} {locale} onmove={moveCursor} onentry={showEntry} />
+		{/if}
+
 		{#if !map.whole}
 			<p class="flex flex-wrap items-center gap-x-3 text-meta text-muted">
 				{t.partial(map.nodes.length, map.total)}
@@ -160,7 +179,7 @@
 			<div class={['relative min-w-0', view !== 'map' && 'hidden md:block']}>
 				<MapCanvas
 					bind:this={canvas}
-					class="h-[62dvh] w-full bg-paper md:h-[calc(100dvh-var(--page-band-h)-11rem)] md:min-h-[24rem]"
+					class="h-[62dvh] w-full bg-paper md:h-[calc(100dvh-var(--page-band-h)-16rem)] md:min-h-[22rem]"
 					{map}
 					{links}
 					{selected}
