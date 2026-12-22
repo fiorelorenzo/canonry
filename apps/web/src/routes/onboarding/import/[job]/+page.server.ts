@@ -16,6 +16,7 @@ import { importFeed } from '#lib/server/import-feed.ts';
 import {
 	cancelImportRun,
 	documentsSettled,
+	importReading,
 	IMPORT_CONCURRENCY_LIMIT,
 	importPath,
 	loadBuiltinPlaybook,
@@ -54,6 +55,10 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		},
 		universe: { slug: access.universe.slug, name: access.universe.name },
 		canWrite: access.role !== 'viewer',
+		// Guardrail 4: no Loremaster is drawn over a run a parser does.
+		byParser:
+			(importReading(job.checkpoint) ?? (access.universe.aiEnabled ? 'model' : 'rules')) ===
+			'rules',
 		proposals: await importFeed(job, proposals),
 		resume: resume ? resumeOffer(resume, access.universe.aiEnabled) : null
 	};

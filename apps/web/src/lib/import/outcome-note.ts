@@ -39,6 +39,12 @@ function offenderReasonText(
 	}
 }
 
+/** Whether a run was stopped because the world's generation was switched off under it, which the
+ * headings and status words say instead of the credit ceiling. */
+export function stoppedBySwitch(raw: string): boolean {
+	return parseOutcomeNote(raw)?.kind === 'generation_off';
+}
+
 export function renderOutcomeNote(locale: Locale, raw: string): string | null {
 	const parsed = parseOutcomeNote(raw);
 	if (parsed === null) return null;
@@ -56,6 +62,9 @@ export function renderOutcomeNote(locale: Locale, raw: string): string | null {
 			return t.unchanged(parsed.documents);
 		case 'stopped_no_offender':
 			base = t.stoppedNoOffender(parsed.documents, parsed.proposals);
+			break;
+		case 'generation_off':
+			base = t.generationOff(parsed.documents, parsed.proposals);
 			break;
 		case 'offender': {
 			const reasonText = offenderReasonText(t.offenderReason, parsed.offender);

@@ -1647,6 +1647,7 @@ export interface Messages {
 			refresh: string;
 			statusNote: {
 				stoppedAtCeiling: (note: string | null) => string;
+				switchedOff: (note: string | null) => string;
 				cancelled: (note: string | null) => string;
 				failed: (note: string | null) => string;
 			};
@@ -1701,6 +1702,7 @@ export interface Messages {
 			noDocuments: string;
 			unchanged: (documents: number) => string;
 			stoppedNoOffender: (documents: number, proposals: number) => string;
+			generationOff: (documents: number, proposals: number) => string;
 			offenderReason: Record<
 				Exclude<OutcomeNoteOffenderReason, 'model_call_failed' | 'loop_guard' | 'other'>,
 				string
@@ -1828,11 +1830,18 @@ export interface Messages {
 			headingTerminal: {
 				finished: string;
 				stoppedAtCeiling: string;
+				switchedOff: string;
 				cancelled: string;
 				failed: string;
 			};
 			statusWord: Record<
-				'queued' | 'running' | 'finished' | 'stopped_at_ceiling' | 'cancelled' | 'failed',
+				| 'queued'
+				| 'running'
+				| 'finished'
+				| 'stopped_at_ceiling'
+				| 'switched_off'
+				| 'cancelled'
+				| 'failed',
 				string
 			>;
 			lost: string;

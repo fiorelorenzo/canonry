@@ -23,7 +23,11 @@ import { entity } from '../schema/entity.js';
 import { entityKind, entityKindAdmitted } from '../schema/entity-kind.js';
 import { validateClaim, type ClaimViolation } from '../schema/claim-rules.js';
 import { validateClaimInterval, type ClaimIntervalViolation } from '../schema/claim-interval.js';
-import { defaultProposalOrigin, type ProposalOrigin } from '../schema/proposal-origin.js';
+import {
+	defaultProposalOrigin,
+	PARSED_IMPORT_MODEL_ID,
+	type ProposalOrigin
+} from '../schema/proposal-origin.js';
 import { existingSessionOrdinals } from './sessions.js';
 import { refreshConstraintFlags } from './constraint-flags.js';
 import { entityNeighbourIds, lockDerivation, refreshDerivedClaims } from './derived-claims.js';
@@ -33,6 +37,7 @@ import {
 	UnknownEntityKindError
 } from './entity-kinds.js';
 import type {
+	AuthorKind,
 	ProposalKind,
 	ProposalOutcome,
 	ProposalPlanStatus,
@@ -940,6 +945,23 @@ export function readEntityCreatePatch(patch: unknown): EntityCreatePatchShape {
  * (billing.ts and subscriptions.ts already each keep their own copy of this same alias). */
 type Queryable = Pick<Db, 'select' | 'insert' | 'update' | 'delete' | 'transaction'>;
 
+/** How a revision says who wrote it. */
+interface RevisionAuthor {
+	authorKind: AuthorKind;
+	authorUserId: string | null;
+}
+
+/** Who wrote the text an accept applies: the GM's own when a parser read it from their notes,
+ * with no model (B199), and accepted AI text otherwise. */
+function acceptedAuthor(
+	modelId: string | null,
+	decidedBy: string | null | undefined
+): RevisionAuthor {
+	return modelId === PARSED_IMPORT_MODEL_ID
+		? { authorKind: 'human', authorUserId: decidedBy ?? null }
+		: { authorKind: 'ai_accepted', authorUserId: null };
+}
+
 /** Shared by a real `update`-kind accept and the slug-collision fallback below: locks
  * `entityId`, asks `resolve` to turn its current fields into the next ones, writes the
  * revision and applies it to the entity, all inside the caller's own transaction. */
@@ -949,6 +971,7 @@ async function writeEntityUpdateRevision(
 		universeId: string;
 		entityId: string;
 		proposalId: string;
+		author: RevisionAuthor;
 		resolve: (current: {
 			name: string;
 			aliases: EntityAlias[];
@@ -979,7 +1002,7 @@ async function writeEntityUpdateRevision(
 		.values({
 			universeId: input.universeId,
 			entityId: input.entityId,
-			authorKind: 'ai_accepted',
+			...input.author,
 			proposalId: input.proposalId,
 			name: next.name,
 			aliases: next.aliases,
@@ -1041,7 +1064,8 @@ function readClaimLiteral(patch: unknown): ClaimLiteral | null {
 /** The one place an accepted proposal becomes a claim, for a `relation` (an entry object) and a
  * `value_claim` (a value) alike: a claim that names the proposal the GM just accepted, where
  * guardrail 3 reads its evidence, is `import` when an import job wrote the proposal and
- * `proposal` otherwise, and is `ai_accepted` always. Its interval, when the proposal carries one,
+ * `proposal` otherwise, and is `ai_accepted`, except what a parser read in the GM's notes,
+ * which is the GM's own (`gm`, `human`, B199). Its interval, when the proposal carries one,
  * is checked as `setClaimInterval` checks the GM's own (ordinals that hold, in order, naming
  * sessions the universe has), so a tool cannot date a claim to a session that is not there. */
 async function writeProposedClaim(
@@ -1064,6 +1088,7 @@ async function writeProposedClaim(
 			throw new ProposalClaimRefusedError(existing.id, ['sessionMissing']);
 		}
 	}
+	const parsed = existing.modelId === PARSED_IMPORT_MODEL_ID;
 	try {
 		await tx.insert(claim).values({
 			universeId: existing.universeId,
@@ -1071,9 +1096,9 @@ async function writeProposedClaim(
 			predicateId: input.predicateId,
 			objectEntityId: input.objectEntityId,
 			objectLiteral: input.objectLiteral,
-			sourceKind: existing.trigger === 'import' ? 'import' : 'proposal',
+			sourceKind: parsed ? 'gm' : existing.trigger === 'import' ? 'import' : 'proposal',
 			proposalId: existing.id,
-			authorKind: 'ai_accepted',
+			authorKind: parsed ? 'human' : 'ai_accepted',
 			validFrom: timing.validFrom,
 			validTo: timing.validTo,
 			validLabel: timing.validLabel
@@ -1181,6 +1206,7 @@ async function acceptProposalTx(db: Db, input: AcceptProposalInput): Promise<Pro
 		}
 
 		let appliedRevisionId: string | null = null;
+		const author = acceptedAuthor(existing.modelId, input.decidedBy);
 		/** The entry a reading's draft turned out to be about, which the accept writes nothing into. */
 		let standsFor: string | undefined;
 		if (isReadingDraft(existing)) {
@@ -1199,6 +1225,7 @@ async function acceptProposalTx(db: Db, input: AcceptProposalInput): Promise<Pro
 				universeId: existing.universeId,
 				entityId: existing.targetEntityId,
 				proposalId: existing.id,
+				author,
 				resolve: (current) => {
 					// LOR-1313: a propose tool's edit is a whole body written against `before`; if the
 					// entry has moved on, writing `after` would revert the GM's own later edits.
@@ -1262,7 +1289,7 @@ async function acceptProposalTx(db: Db, input: AcceptProposalInput): Promise<Pro
 				.values({
 					universeId: existing.universeId,
 					entityId: createdEntity.id,
-					authorKind: 'ai_accepted',
+					...author,
 					proposalId: existing.id,
 					name: createdEntity.name,
 					aliases: createdEntity.aliases,
@@ -1537,6 +1564,7 @@ async function foldCreateProposalOntoExistingSlug(
 			universeId: existing.universeId,
 			entityId: target.id,
 			proposalId: existing.id,
+			author: acceptedAuthor(existing.modelId, input.decidedBy),
 			resolve: (current) => ({
 				name: patch.name,
 				aliases: mergeAliasTexts(current.aliases, patch.aliases, patch.name),

@@ -38,6 +38,7 @@ import {
 	GatewayDriver,
 	ImportJobRunner,
 	ImportQuotaExceededError,
+	type ImportReading,
 	InMemoryImageStore,
 	isOneNoteHtml,
 	isUnreadableUploadFormat,
@@ -1061,7 +1062,7 @@ function extractKankaDocument(
 		if (entityId) localIdByEntityId.set(entityId, localId);
 
 		const entry = readString(record, 'entry');
-		const summary = entry ? stripHtml(entry) : `${name} appears in this export.`;
+		const summary = (entry && htmlParagraphs(entry)) || `${name} appears in this export.`;
 		entities.push({
 			localId,
 			type: mappedType,
@@ -1120,30 +1121,40 @@ function entityTypeFromPath(sourcePath: string): ShippedEntityKind {
 	return 'character';
 }
 
+/** The paragraphs of an export's HTML field, as Markdown paragraphs, so an accepted entry keeps
+ * the shape the GM wrote. */
+function htmlParagraphs(html: string): string {
+	return htmlToPlainText(html)
+		.split('\n')
+		.map((line) => line.trim())
+		.filter((line) => line.length > 0)
+		.join('\n\n');
+}
+
 /** Markdown, plain text, the already-extracted text of a PDF/DOCX entry (§6.1's
  * "unpack, render PDF pages, extract embedded images" is deterministic code - and
  * ArchiveSourceReader.read() already ran that real extraction before this ever sees the
  * content) and, since issue #305 widened what a generic upload enumerates, the flattened
  * text of an HTML page and the raw text of anything else readable. One entity per
- * document: the heading (or first line) is the name, the first real paragraph is the
- * summary. No relation_propose here - see this module's own doc comment for why that is a
- * deliberately scoped-down simplification, not a bug. */
+ * document: the first heading (or else the file's name) is the name, and the body is the
+ * whole note as written, `[[links]]` included, without the frontmatter and without the
+ * heading when it opens the note. Nothing is summarised and no relation is proposed: a
+ * parser declares only what the file declares (B198). */
 function extractFreeTextDocument(
 	documentId: string,
 	sourcePath: string,
 	content: string
 ): FakeExtraction {
-	const withoutFrontmatter = content.replace(/^---\n[\s\S]*?\n---\n/, '');
+	const withoutFrontmatter = content
+		.replace(/\r\n/g, '\n')
+		.replace(/^---\n[\s\S]*?\n---(\n|$)/, '');
 	// issue #126, SPEC.md §17: same per-document detection the real GatewayDriver runs
 	// (see extractKankaDocument's own comment above).
 	const documentLanguage = detectLanguage(content);
-	const lines = withoutFrontmatter
-		.split('\n')
-		.map((line) => line.trim())
-		.filter((line) => line.length > 0);
-	if (lines.length === 0) return { entities: [], relations: [] };
-
-	const headingLine = lines.find((line) => line.startsWith('#'));
+	const note = withoutFrontmatter.trim();
+	if (!note) return { entities: [], relations: [] };
+	const lines = note.split('\n');
+	const headingIndex = lines.findIndex((line) => /^\s*#{1,6}\s/.test(line));
 	// Any extension, not only `.md`/`.txt`: since issue #305 a generic upload's document
 	// can be a `.html`, `.csv` or `.rtf` file, and "people.csv" is a worse name for the
 	// entity than "people". A stripped extension has to start with a letter and stay
@@ -1154,19 +1165,10 @@ function extractFreeTextDocument(
 			.pop()
 			?.replace(/\.[A-Za-z][A-Za-z0-9]{0,7}$/, '') ?? sourcePath;
 
-	const name = headingLine ? headingLine.replace(/^#+\s*/, '').trim() : filenameStem;
-
-	const summaryLine = lines.find(
-		(line) =>
-			line !== headingLine &&
-			!line.startsWith('#') &&
-			!line.startsWith('![[') &&
-			!/^[A-Za-z ]+::/.test(line)
-	);
-
-	const summary = summaryLine
-		? summaryLine.replace(/\[\[([^\]|]+)(\|[^\]]+)?\]\]/g, '$1')
-		: `${name}, from ${sourcePath}.`;
+	const name = lines[headingIndex]?.replace(/^\s*#+\s*/, '').trim() || filenameStem;
+	// A note that is only its title keeps it: there is nothing else to show.
+	const summary = (headingIndex === 0 ? lines.slice(1).join('\n').trim() : note) || note;
+	const start = Math.max(0, content.indexOf(summary.split('\n', 1)[0]!));
 
 	return {
 		entities: [
@@ -1177,7 +1179,7 @@ function extractFreeTextDocument(
 				aliases: [],
 				summary,
 				sourceRef: { documentId, path: sourcePath },
-				evidenceSpan: { start: 0, end: Math.min(summary.length, 400) },
+				evidenceSpan: { start, end: Math.min(start + summary.length, start + 400) },
 				images: [],
 				language: documentLanguage
 			}
@@ -1495,6 +1497,7 @@ export function startImportRun(database: Db, input: StartImportRunInput): void {
 				documents: input.documents,
 				sources,
 				images: new InMemoryImageStore(),
+				reading: generation ? 'model' : 'rules',
 				budget: { maxCredits: input.budgetCredits },
 				similarity,
 				thresholds,
@@ -1546,6 +1549,12 @@ export function documentsSettled(checkpoint: unknown): number {
 		const status = asRecord(entry)?.status;
 		return status === 'finished' || status === 'skipped_unchanged';
 	}).length;
+}
+
+/** Who reads, or last read, an import job's documents, or null before its first run has said. */
+export function importReading(checkpoint: unknown): ImportReading | null {
+	const reading = asRecord(checkpoint)?.reading;
+	return reading === 'model' || reading === 'rules' ? reading : null;
 }
 
 /** What is left of a job that stopped at its ceiling: the documents no run has finished, and

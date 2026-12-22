@@ -61,6 +61,8 @@ export type OutcomeNotePayload = (
 	| { kind: 'no_documents' }
 	| { kind: 'unchanged'; documents: number }
 	| { kind: 'stopped_no_offender'; documents: number; proposals: number }
+	/** The world's generation was switched off under a running import. */
+	| { kind: 'generation_off'; documents: number; proposals: number }
 	| { kind: 'offender'; offender: OutcomeNoteOffender }
 ) & {
 	v: 1;

@@ -91,6 +91,7 @@ import {
 	createImportJob,
 	createProposalPlan,
 	findEntityBySourceRef,
+	universeGenerationOn,
 	entitiesByAliasIdentity,
 	entitiesByIdentity,
 	entityUpdateTargetsByIds,
@@ -123,6 +124,7 @@ import {
 	type RelationEndpointTypes,
 	type RelationTypeVocabResolutionInput
 } from '@canonry/db';
+import { PARSED_IMPORT_MODEL_ID } from '@canonry/db/schema';
 import {
 	resolveRelationType,
 	type Embedder,
@@ -297,8 +299,13 @@ interface DocumentBuffer {
  * terminal for a resume: neither is re-run when `run` is called again on the same job. */
 type CheckpointDocumentStatus = DocumentStatus | 'skipped_unchanged';
 
+/** Who reads an import's documents: a model, or a parser with no model (B199). */
+export type ImportReading = 'model' | 'rules';
+
 interface CheckpointShape {
 	documents: Record<string, { status: CheckpointDocumentStatus }>;
+	/** Who is reading, or read last: the status page draws no Loremaster for a parser. */
+	reading?: ImportReading;
 }
 
 function readCheckpoint(value: unknown): CheckpointShape {
@@ -308,6 +315,10 @@ function readCheckpoint(value: unknown): CheckpointShape {
 	if (typeof documents !== 'object' || documents === null) return { documents: {} };
 	return { documents: documents as Record<string, { status: CheckpointDocumentStatus }> };
 }
+
+/** What a parser read is remembered as read by rules (B199): a parser re-import skips it, and a
+ * model re-import, which can read more from the same file, does not. */
+const PARSED_HASH_PREFIX = 'parsed:';
 
 async function hashOf(sources: SourceReader, path: string): Promise<string> {
 	const { content } = await sources.read(path);
@@ -346,6 +357,10 @@ export interface RunImportJobParams {
 	 * Optional and defaulting to `'en'` so a caller with no request-scoped locale (a
 	 * script, a test) still gets a real sentence rather than an unset one. */
 	locale?: Locale;
+	/** `model` (the default) stops at the next step once the world's generation is switched off
+	 * (guardrail 4). `rules` is a parser: it needs no generation, and what it reads is the GM's
+	 * own (B199). */
+	reading?: ImportReading;
 }
 
 /**
@@ -602,6 +617,8 @@ export class ImportJobRunner {
 		const { db } = params;
 		const jobRow = await getImportJob(db, params.dbJobId);
 		const checkpoint = readCheckpoint(jobRow.checkpoint);
+		const reading = params.reading ?? 'model';
+		checkpoint.reading = reading;
 
 		const outcomes: DocumentOutcome[] = [];
 		// Documents an earlier run of this job finished with: this run has no outcome for them.
@@ -615,7 +632,8 @@ export class ImportJobRunner {
 				continue;
 			}
 
-			const contentHash = await hashOf(params.sources, doc.sourcePath);
+			const fileHash = await hashOf(params.sources, doc.sourcePath);
+			const contentHash = reading === 'rules' ? `${PARSED_HASH_PREFIX}${fileHash}` : fileHash;
 			contentHashByDocument.set(doc.id, contentHash);
 			const existing = await findEntityBySourceRef(
 				db,
@@ -623,7 +641,7 @@ export class ImportJobRunner {
 				params.sourceSystem,
 				doc.sourcePath
 			);
-			if (existing && existing.contentHash === contentHash) {
+			if (existing && (existing.contentHash === contentHash || existing.contentHash === fileHash)) {
 				outcomes.push({
 					documentId: doc.id,
 					sourcePath: doc.sourcePath,
@@ -699,10 +717,18 @@ export class ImportJobRunner {
 		let sawStoppedAtCeiling = false;
 		let sawCancelled = false;
 		let sawFailed = false;
+		// Guardrail 4: switched off under a model run, nothing new starts. Asked before the first
+		// call, and before every event, which includes materialising a finished document.
+		const switchedOffNow = async () =>
+			reading === 'model' && !(await universeGenerationOn(db, params.universeId));
+		let switchedOff = await switchedOffNow();
 
 		try {
-			const stream = params.driver.startJob(job);
+			const stream = switchedOff ? [] : params.driver.startJob(job);
 			for await (const event of stream) {
+				switchedOff = await switchedOffNow();
+				// A call already made is still paid for and recorded.
+				if (switchedOff && event.type !== 'usage') break;
 				await handleEvent(event, {
 					params,
 					checkpoint,
@@ -721,7 +747,9 @@ export class ImportJobRunner {
 						if (outcome.status === 'failed') sawFailed = true;
 					}
 				});
+				if (switchedOff) break;
 			}
+			if (switchedOff) params.driver.cancel(params.dbJobId);
 		} finally {
 			clearTimeout(timeoutHandle);
 		}
@@ -734,6 +762,7 @@ export class ImportJobRunner {
 		// or failed) is what tells the two apart from a clean finish.
 		const settledDocumentIds = new Set(outcomes.map((outcome) => outcome.documentId));
 		const everyDocumentSettled = documentsToRun.every((doc) => settledDocumentIds.has(doc.id));
+		// Stopped by the switch: paused, so it can be continued, with its own words.
 		const finalStatus: RunImportJobResult['finalStatus'] = sawCancelled
 			? 'cancelled'
 			: sawFailed
@@ -741,17 +770,17 @@ export class ImportJobRunner {
 				: sawStoppedAtCeiling || !everyDocumentSettled
 					? 'stopped_at_ceiling'
 					: 'finished';
+		const totals = {
+			documents: settledBefore + outcomes.length,
+			proposals: jobRow.proposalsEmitted + proposalsEmitted
+		};
+		const generationNote: OutcomeNotePayload = { v: 1, kind: 'generation_off', ...totals };
 		const settled = await settleImportJob(db, params.dbJobId, {
 			status: finalStatus,
-			outcomeNote: buildOutcomeNote(
-				documentsToRun,
-				outcomes,
-				{
-					documents: settledBefore + outcomes.length,
-					proposals: jobRow.proposalsEmitted + proposalsEmitted
-				},
-				finalStatus
-			),
+			outcomeNote:
+				switchedOff && finalStatus === 'stopped_at_ceiling'
+					? JSON.stringify(generationNote)
+					: buildOutcomeNote(documentsToRun, outcomes, totals, finalStatus),
 			// A resumed run adds to what the earlier one left (the row is 0 on a first run).
 			proposalsEmitted: jobRow.proposalsEmitted + proposalsEmitted
 		});
@@ -1106,7 +1135,7 @@ async function writeVocabularyProposals(
 				evidence: item.evidence
 			},
 			provider: 'import',
-			modelId: params.playbook.id
+			modelId: proposalModelId(params)
 		});
 	}
 }
@@ -1876,7 +1905,7 @@ async function materializeDocumentProposals(
 						proposalId: row.id,
 						patch: allPatches[index],
 						provider: 'import',
-						modelId: params.playbook.id,
+						modelId: proposalModelId(params),
 						credits: 0
 					})
 		)
@@ -1892,6 +1921,12 @@ async function materializeDocumentProposals(
 		truncatedPools,
 		narrowedPools
 	};
+}
+
+/** `proposal.model_id` of what this run writes: the playbook it read by, or the mark of a parser
+ * run, which is what makes an accept store the text as the GM's (B199). */
+function proposalModelId(params: RunImportJobParams): string {
+	return params.reading === 'rules' ? PARSED_IMPORT_MODEL_ID : params.playbook.id;
 }
 
 function isEmptyPatchTarget(patch: unknown): boolean {

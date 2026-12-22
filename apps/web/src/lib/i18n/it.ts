@@ -1462,6 +1462,7 @@ export const it: Messages = {
 					note
 						? `Import in pausa al tetto di credito: ${note}`
 						: 'Import in pausa al tetto di credito — riavvialo per continuare da dove si era fermato.',
+				switchedOff: (note) => `Import in pausa: ${note}`,
 				cancelled: (note) => (note ? `Import annullato: ${note}` : 'Import annullato.'),
 				failed: (note) => (note ? `Import non riuscito: ${note}` : 'Import non riuscito.')
 			},
@@ -1506,6 +1507,8 @@ export const it: Messages = {
 					: `Nulla di cambiato: tutti i ${documents} documenti corrispondono a ciò che era già stato importato.`,
 			stoppedNoOffender: (documents, proposals) =>
 				`Interrotto prima della fine: ${documents} ${documents === 1 ? 'documento concluso' : 'documenti conclusi'}, ${proposals} ${proposals === 1 ? 'proposta generata' : 'proposte generate'}`,
+			generationOff: (documents, proposals) =>
+				`La generazione è stata disattivata, quindi non è stato letto altro: ${documents} ${documents === 1 ? 'documento concluso' : 'documenti conclusi'}, ${proposals} ${proposals === 1 ? 'proposta generata' : 'proposte generate'}`,
 			offenderReason: {
 				step_ceiling: 'ha raggiunto il limite di passi previsto per questo documento',
 				cancelled_before_step: 'annullato prima che questo passo iniziasse',
@@ -1577,7 +1580,7 @@ export const it: Messages = {
 				'Questa installazione non ha un modello live configurato, quindi in questo momento possono davvero partire solo gli import da Obsidian, Kanka e testo generico (il rilevamento funziona comunque per tutto).',
 			turnOn: 'Riattiva la generazione',
 			rulesOnly:
-				'La generazione è spenta per questo mondo, quindi i file li legge un parser, senza modello: nomi e testi come sono scritti, e i collegamenti che l’export dichiara.',
+				'La generazione è spenta per questo mondo, quindi i file li legge un parser, senza modello. Ogni nota o scheda diventa una proposta con il testo com’è scritto, [[collegamenti]] compresi. Le relazioni sono proposte solo dove un file Kanka le elenca tra le sue schede. Le proprietà delle note, le immagini e i link delle pagine web non vengono letti.',
 			uploadButton: 'Carica',
 			uploading: 'Caricamento…',
 			confirm: {
@@ -1708,6 +1711,7 @@ export const it: Messages = {
 			headingTerminal: {
 				finished: 'Import completato',
 				stoppedAtCeiling: 'Import in pausa al tetto di credito',
+				switchedOff: 'Import in pausa: la generazione è stata disattivata',
 				cancelled: 'Import annullato',
 				failed: 'Import non riuscito'
 			},
@@ -1716,6 +1720,7 @@ export const it: Messages = {
 				running: 'in corso',
 				finished: 'completato',
 				stopped_at_ceiling: 'fermato al tetto',
+				switched_off: 'in pausa, generazione spenta',
 				cancelled: 'annullato',
 				failed: 'non riuscito'
 			},

@@ -10,6 +10,7 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import { importJobsForUniverse, universeAccessBySlug, type UniverseAccess } from '@canonry/db';
 import { UPLOAD_ACCEPT_ATTRIBUTE } from '@canonry/import';
 import { messages, type Locale } from '#lib/i18n/index.ts';
+import { stoppedBySwitch } from '#lib/import/outcome-note.ts';
 import { db } from '#lib/server/db.ts';
 import {
 	intakeData,
@@ -57,7 +58,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 			playbookLabel: isKnownPlaybookId(job.sourceType)
 				? PLAYBOOK_LABELS[job.sourceType]
 				: job.sourceType,
-			status: job.status,
+			status: stoppedBySwitch(job.outcomeNote) ? ('switched_off' as const) : job.status,
 			documentCount: job.documentCount,
 			proposalsEmitted: job.proposalsEmitted,
 			createdAt: job.createdAt

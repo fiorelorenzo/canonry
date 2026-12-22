@@ -40,6 +40,7 @@ import { proposal, proposalPlan } from '../schema/proposal.js';
 import { revision } from '../schema/revision.js';
 import { entitySourceRef, importJob } from '../schema/source.js';
 import { userBilling } from '../schema/billing.js';
+import { universe } from '../schema/universe.js';
 import { ensureBilling } from './billing.js';
 import {
 	acceptProposal,
@@ -399,6 +400,17 @@ export interface EntitySourceRefMatch {
 	aliases: string[];
 	type: EntityKindKey;
 	contentHash: string;
+}
+
+/** Whether a model may read for this world now (guardrail 4): a running import asks between
+ * steps. A world that is gone reads as off. */
+export async function universeGenerationOn(db: Db, universeId: string): Promise<boolean> {
+	const [row] = await db
+		.select({ aiEnabled: universe.aiEnabled })
+		.from(universe)
+		.where(eq(universe.id, universeId))
+		.limit(1);
+	return row?.aiEnabled ?? false;
 }
 
 /** SPEC.md §6.4 step 1: "external id - exact, free, no model involved." Scoped to
@@ -1818,6 +1830,9 @@ export async function acceptRelationTypeProposal(
 							patch: {},
 							rationale: r.rationale,
 							evidence: r.evidence,
+							// What read the export wrote these too: accepting one says so (B199).
+							provider: existing.provider,
+							modelId: existing.modelId,
 							rank: index,
 							outcome: 'pending' as const
 						}))

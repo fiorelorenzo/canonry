@@ -6,9 +6,18 @@
  */
 import { randomUUID } from 'node:crypto';
 import { closeDb, createDb, eq, getBalance, type Db } from '@canonry/db';
-import { importJob, modelCall, universe, user } from '@canonry/db/schema';
+import {
+	authoredOrigin,
+	importJob,
+	modelCall,
+	PARSED_IMPORT_MODEL_ID,
+	universe,
+	user
+} from '@canonry/db/schema';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { previewAgain, previewUpload, startImport } from './import-flow.ts';
+import { load } from '../../routes/onboarding/import/[job]/+page.server.ts';
+import { proposalsForImportJob } from './onboarding.ts';
 import type * as RuntimeEnv from './runtime-env.ts';
 
 vi.mock('#lib/server/runtime-env.ts', async (actual) => {
@@ -120,5 +129,75 @@ describe('an import into a world with generation off', () => {
 		expect((await getBalance(db, userId)).totalCredits).toBe(before.totalCredits);
 		const calls = await db.select().from(modelCall).where(eq(modelCall.universeId, universeId));
 		expect(calls.every((call) => call.provider === 'deterministic-fake')).toBe(true);
+	}, 30_000);
+
+	async function readWithParser(fileName: string, content: string, playbookId?: string) {
+		const uploaded = await previewUpload(form({ file: new File([content], fileName) }), importer());
+		if (!uploaded.ok) throw new Error(uploaded.error);
+		const started = await startImport(
+			form({
+				tempId: uploaded.preview.tempId,
+				playbookId: playbookId ?? uploaded.preview.playbookId,
+				fileName,
+				fileBytes: String(content.length)
+			}),
+			{ ...importer(), target: async () => ({ universeId }) }
+		);
+		if (!started.ok) throw new Error(started.error);
+		await vi.waitFor(
+			async () => {
+				const [job] = await db.select().from(importJob).where(eq(importJob.id, started.jobId));
+				expect(job).toMatchObject({ status: 'finished', checkpoint: { reading: 'rules' } });
+			},
+			{ timeout: 20_000, interval: 100 }
+		);
+		return proposalsForImportJob(db, started.jobId);
+	}
+
+	it('proposes the whole note, links as written, and no relation the export does not list', async () => {
+		const proposals = await readWithParser(
+			'tam.md',
+			'---\ntags: [npc]\n---\n# Tam\n\nKeeps the toll at [[Cairnmouth|the port]].\n\n## Debts\n\n- owes [[The Ashen Ledger]]\n'
+		);
+
+		expect(proposals).toMatchObject([
+			{
+				kind: 'create',
+				modelId: PARSED_IMPORT_MODEL_ID,
+				patch: {
+					name: 'Tam',
+					body: 'Keeps the toll at [[Cairnmouth|the port]].\n\n## Debts\n\n- owes [[The Ashen Ledger]]'
+				}
+			}
+		]);
+		// The GM's own text while it waits, so it is not drawn as the Loremaster's (RD3).
+		const [waiting] = proposals;
+		expect(authoredOrigin(waiting!.origin, waiting!.modelId)).toBe('gm');
+		// And no Loremaster stands over a run a parser does.
+		const [job] = await db.select().from(importJob).where(eq(importJob.universeId, universeId));
+		const page = await load({
+			params: { job: job!.id },
+			locals: { user: { id: userId }, locale: 'en' }
+		} as unknown as Parameters<typeof load>[0]);
+		expect(page).toMatchObject({ byParser: true });
+	}, 30_000);
+
+	it('keeps the paragraphs of a Kanka entry', async () => {
+		const proposals = await readWithParser(
+			'kanka.json',
+			JSON.stringify([
+				{
+					entity_type: 'character',
+					entity_id: 1,
+					name: 'Bess Quill',
+					entry: '<p>Bess Quill copies ledgers.</p>\n<p>She never signs them.</p>'
+				}
+			]),
+			'kanka'
+		);
+
+		expect(proposals).toMatchObject([
+			{ patch: { body: 'Bess Quill copies ledgers.\n\nShe never signs them.' } }
+		]);
 	}, 30_000);
 });

@@ -10,7 +10,7 @@
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { messages } from '#lib/i18n/index.ts';
-	import { renderOutcomeNote } from '#lib/import/outcome-note.ts';
+	import { renderOutcomeNote, stoppedBySwitch } from '#lib/import/outcome-note.ts';
 	import { pollNext } from '#lib/components/onboarding/poll.ts';
 	import LiveProposalFeed from '#lib/components/onboarding/LiveProposalFeed.svelte';
 	import LoremasterFace from '#lib/components/loremaster/LoremasterFace.svelte';
@@ -64,7 +64,9 @@
 			? t.job.headingRunning
 			: t.job.headingTerminal[
 					job.status === 'stopped_at_ceiling'
-						? 'stoppedAtCeiling'
+						? stoppedBySwitch(job.outcomeNote)
+							? 'switchedOff'
+							: 'stoppedAtCeiling'
 						: (job.status as 'finished' | 'cancelled' | 'failed')
 				]
 	);
@@ -106,7 +108,9 @@
 		{/if}
 
 		<div class="grid gap-3">
-			{#if running}
+			{#if running && data.byParser}
+				<p class="text-body text-ink-2" role="status">{t.job.reading}</p>
+			{:else if running}
 				<LoremasterFace face="reading" size={40} sentence={t.job.reading} announce />
 			{/if}
 			<div
