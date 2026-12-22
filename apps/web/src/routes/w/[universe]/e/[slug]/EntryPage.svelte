@@ -458,7 +458,7 @@
 				{:else}
 					<!-- One row high, like the formatting bar that takes its place, so the text does not
 					     move when writing starts. -->
-					<div class="mb-6 flex h-10 items-center gap-2 overflow-x-auto" data-entry-row>
+					<div class="relative mb-6 flex h-10 items-center gap-2 overflow-x-auto" data-entry-row>
 						{#if discarded}
 							<span class="text-meta whitespace-nowrap text-ink-2" role="status">
 								{t.entry.page.discarded}
@@ -578,6 +578,9 @@
 						aliases={data.entity.aliases}
 						canWrite={data.canWrite}
 						onPlayersView={() => (view = 'player')}
+						entityId={data.entity.id}
+						visibility={data.entity.visibility}
+						canChangeVisibility={data.canReveal}
 						relations={data.relations}
 						facts={data.facts}
 						history={data.history}

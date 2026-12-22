@@ -282,6 +282,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 			// page. Guardrail 6 is not this loader's business - this is the GM's own surface,
 			// and `/p/<slug>` resolves its own cover against visible, revealed assets only.
 			coverAssetId: current.coverAssetId,
+			visibility: current.visibility,
 			updatedAt: current.updatedAt,
 			// Issue #530 (round eighteen, GM half): `latestEntityRevelation`'s own answer,
 			// passed straight through - `null`, not `undefined`, so it survives SvelteKit's

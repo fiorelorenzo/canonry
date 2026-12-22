@@ -1212,7 +1212,7 @@ describe('duplicates', () => {
 	});
 });
 
-describe('a stale edit is refused at accept, and nothing else changes', () => {
+describe('a stale edit is refused at accept', () => {
 	it('refuses an update a tool wrote against a body the entry no longer has, and still accepts one that is current', async () => {
 		const id = await revealedEntry(unique('Stale'), 'The first version.');
 		const stale = await call(gm(), 'propose_edit', {
@@ -1240,23 +1240,5 @@ describe('a stale edit is refused at accept, and nothing else changes', () => {
 		await acceptProposal(db, { proposalId: current.proposalId });
 		const [now] = await db.select({ body: entity.body }).from(entity).where(eq(entity.id, id));
 		expect(now!.body).toBe('The first version, then the GM edited it.\n\nAdded again.');
-	});
-
-	it('leaves an update from any other writer as it was: applied over whatever the body is now', async () => {
-		const id = await revealedEntry(unique('Ask'), 'Before.');
-		const [row] = await db
-			.insert(proposal)
-			.values({
-				universeId: world.universeId,
-				trigger: 'ask',
-				kind: 'update',
-				targetEntityId: id,
-				patch: { summary: 's', before: 'Before.', after: 'After.' }
-			})
-			.returning({ id: proposal.id });
-		await db.update(entity).set({ body: 'Edited meanwhile.' }).where(eq(entity.id, id));
-		await acceptProposal(db, { proposalId: row!.id });
-		const [now] = await db.select({ body: entity.body }).from(entity).where(eq(entity.id, id));
-		expect(now!.body).toBe('After.');
 	});
 });

@@ -895,6 +895,17 @@ export interface Messages {
 		 * the one-line sentence under the control - present, and the same single line, in both
 		 * states, saying which view is showing, so nothing reflows when it changes. */
 		/** LOR-1583: an entry whose players still read the version of an earlier reveal. */
+		/** `EntryVisibilityControl.svelte` (LOR-1679): whether the entry can ever be revealed. */
+		visibility: {
+			revealable: string;
+			revealed: string;
+			kept: string;
+			keptRevealed: string;
+			keep: string;
+			allow: string;
+			giveBack: string;
+			failed: string;
+		};
 		older: {
 			title: string;
 			/** The entry has no page: players were only told things about it. */
@@ -2136,6 +2147,7 @@ export interface Messages {
 			nameLocationBeforeCreating: string;
 			unknownActionKind: (kind: string) => string;
 			noSessionDeclared: string;
+			placeKept: string;
 			noteEmpty: string;
 			pickNoteTarget: string;
 			entryNotFound: string;
