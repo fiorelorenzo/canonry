@@ -4,6 +4,7 @@ import {
 	activeUniverseIds,
 	closeDb,
 	declareSessionContext,
+	SessionContextEntityError,
 	type Db,
 	endSessionContext,
 	findByFingerprint,
@@ -247,6 +248,17 @@ describe('warm queries', () => {
 	});
 
 	describe('session_context', () => {
+		it('refuses an id that is not a string, which a request body can carry past its type', async () => {
+			const u = await insertHomebrewUniverse(db);
+			const foreign = await insertEntity((await insertHomebrewUniverse(db)).id, 'place');
+			await expect(
+				declareSessionContext(db, {
+					universeId: u.id,
+					placeEntityId: [foreign.id] as unknown as string
+				})
+			).rejects.toThrow(SessionContextEntityError);
+		});
+
 		it('declareSessionContext ends the previous running context and starts exactly one new one', async () => {
 			const u = await insertHomebrewUniverse(db);
 			const place = await insertEntity(u.id, 'place');

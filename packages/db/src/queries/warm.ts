@@ -206,9 +206,10 @@ export async function declareSessionContext(
 	input: DeclareSessionContextInput
 ): Promise<SessionContextRow> {
 	return db.transaction(async (tx) => {
-		const named = [input.placeEntityId, input.sessionEntityId].filter(
-			(id) => typeof id === 'string'
-		);
+		// Every id that is given is checked, whatever its type: these come from a request body.
+		const named = [input.placeEntityId, input.sessionEntityId].filter((id) => id != null);
+		const malformed = named.find((id) => typeof id !== 'string');
+		if (malformed !== undefined) throw new SessionContextEntityError(String(malformed));
 		if (named.length > 0) {
 			const own = await tx
 				.select({ id: entity.id })
