@@ -415,7 +415,7 @@ describe('what players keep reading after a reveal (LOR-1583)', () => {
 		const id = await accept(SECOND);
 		expect((await page(w, w.aldric)).body).toBe(FIRST);
 		expect(await revealNew(w)).toBe('revealed');
-		await undoAcceptedProposal(db, { proposalId: id });
+		await undoAcceptedProposal(db, { universeId: w.u.id, proposalId: id });
 		// The players were told the accepted text, and undoing it is one more edit.
 		expect((await page(w, w.aldric)).body).toBe(SECOND);
 		expect((await drift(w))!.after.text).toBe(FIRST);

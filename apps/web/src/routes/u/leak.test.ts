@@ -200,11 +200,14 @@ describe('public profile: leak test (#158)', () => {
 		// Defense in depth, exactly as `../p/leak.test.ts` does it: a revelation row on a
 		// `gm_only` entry, simulating the bug the schema comment says can never be allowed
 		// to matter. It must not raise the count and must not name the entry.
+		// Revealed while it was open to players, and kept since.
+		await db.update(entity).set({ visibility: 'revealable' }).where(eq(entity.id, gmOnly.id));
 		await revealEntityLive(db, {
 			universeId: published.id,
 			entityId: gmOnly.id,
 			sessionEntityId: session.id
 		});
+		await db.update(entity).set({ visibility: 'gm_only' }).where(eq(entity.id, gmOnly.id));
 	});
 
 	afterAll(async () => {

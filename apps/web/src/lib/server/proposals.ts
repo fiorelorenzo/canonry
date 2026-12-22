@@ -1216,7 +1216,7 @@ export async function pendingUpdateProposalsForEntity(
 /** Empty `{}` is what `createProposalPlan` writes for a candidate whose diff has not been
  * generated yet, and what `dropCandidateFromPlan`/`recordProposalDiff` in `@canonry/db`
  * already use to tell an undiffed candidate apart from a drafted one. */
-function hasDraftedPatch(patch: unknown): boolean {
+export function hasDraftedPatch(patch: unknown): boolean {
 	if (typeof patch !== 'object' || patch === null || Array.isArray(patch)) return false;
 	const record = patch as Record<string, unknown>;
 	return typeof record.after === 'string' || typeof record.body === 'string';

@@ -79,12 +79,6 @@ const ALLOWED: { file: string; util: string; count: number; reason: string }[] =
 		util: 'text-sm',
 		count: 1,
 		reason: 'prose: the same paragraph, on what a second font size in one list conflicts with'
-	},
-	{
-		file: 'routes/onboarding/+page.svelte',
-		util: 'text-sm',
-		count: 1,
-		reason: 'prose: the deleted sm:grid-cols-3 card grid, whose problem was 14px in three columns'
 	}
 ];
 

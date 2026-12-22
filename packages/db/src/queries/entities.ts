@@ -32,7 +32,7 @@ import { claim } from '../schema/claim.js';
 import { revelation } from '../schema/players.js';
 import { proposal } from '../schema/proposal.js';
 import { revision } from '../schema/revision.js';
-import type { LanguageSource } from '../schema/enums.js';
+import type { EntityVisibility, LanguageSource } from '../schema/enums.js';
 import type { EntityKindKey } from '../schema/entity-kind.js';
 import { withdrawHiddenText } from './revealed.js';
 
@@ -722,10 +722,39 @@ export interface SaveEntityBodyInput {
 	/** The entity's language state before this save, so detection can refuse to run over a
 	 * human's choice. Callers already have this from the row they loaded to get here. */
 	current: StoredEntityLanguage;
+	/** The text the writing started from. Given, a save over anything else is refused
+	 * (`EntityBodyChangedError`), checked under the row's lock. */
+	expectedBody?: string;
 }
 
 export interface SaveEntityBodyResult extends EntityLanguageState {
 	revisionId: string;
+	savedAt: Date;
+}
+
+/** The entry no longer reads as the writer's text started from, and saving would put theirs over
+ * what is there without their having seen it. `currentBody` is what is there. */
+export class EntityBodyChangedError extends Error {
+	constructor(readonly currentBody: string) {
+		super('the entry has changed since this text was started');
+		this.name = 'EntityBodyChangedError';
+	}
+}
+
+/** Keeps a whole entry to the GM, or lets it be revealed again (LOR-1679). Keeping it takes it off
+ * every players' page at once, since every players' query reads this column; what was revealed of
+ * it is kept, so allowing it again gives players back exactly what they last read and nothing
+ * since. False when the universe has no such entry. */
+export async function setEntityVisibility(
+	db: Db,
+	input: { universeId: string; entityId: string; visibility: EntityVisibility }
+): Promise<boolean> {
+	const rows = await db
+		.update(entity)
+		.set({ visibility: input.visibility, updatedAt: new Date() })
+		.where(and(eq(entity.id, input.entityId), eq(entity.universeId, input.universeId)))
+		.returning({ id: entity.id });
+	return rows.length > 0;
 }
 
 /**
@@ -740,6 +769,19 @@ export async function saveEntityBody(
 ): Promise<SaveEntityBodyResult> {
 	const next = nextEntityLanguage(input.current, input.body);
 	return db.transaction(async (tx) => {
+		if (input.expectedBody !== undefined) {
+			const [now] = await tx
+				.select({ body: entity.body })
+				.from(entity)
+				.where(eq(entity.id, input.entityId))
+				.for('update');
+			// A stored body can carry Windows line ends (a tool wrote it) where the page's text
+			// never does.
+			const stored = now?.body.replace(/\r\n/g, '\n');
+			if (now && stored !== input.expectedBody && stored !== input.body) {
+				throw new EntityBodyChangedError(now.body);
+			}
+		}
 		const [rev] = await tx
 			.insert(revision)
 			.values({
@@ -752,7 +794,7 @@ export async function saveEntityBody(
 				aliases: input.entityAliases,
 				body: input.body
 			})
-			.returning({ id: revision.id });
+			.returning({ id: revision.id, createdAt: revision.createdAt });
 		if (!rev) throw new Error('revision insert returned no row');
 		await tx
 			.update(entity)
@@ -764,7 +806,7 @@ export async function saveEntityBody(
 			})
 			.where(eq(entity.id, input.entityId));
 		await withdrawHiddenText(tx, input.entityId, input.body);
-		return { revisionId: rev.id, ...next };
+		return { revisionId: rev.id, savedAt: rev.createdAt, ...next };
 	});
 }
 
