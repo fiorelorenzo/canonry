@@ -26,7 +26,7 @@ export function assistantGuideIt({
 					},
 					code(address),
 					warn(
-						'Quello che l’assistente legge passa al suo fornitore (Anthropic per Claude, OpenAI per ChatGPT), alle condizioni che hai con lui e non a quelle di Canonry. I loro server chiamano Canonry da internet, quindi un Canonry sul tuo computer o su una rete privata non è raggiungibile.'
+						'Quello che l’assistente legge passa al suo fornitore (Anthropic per Claude, OpenAI per ChatGPT), alle condizioni che hai con lui e non a quelle di Canonry. I loro server chiamano Canonry da internet, sulla porta HTTPS standard, quindi per un Canonry sul tuo computer o su una rete privata serve uno dei loro tunnel (il Secure MCP Tunnel di OpenAI, o l’MCP tunnel di Claude su Enterprise), che questa guida non copre.'
 					)
 				]
 			},
@@ -45,12 +45,12 @@ export function assistantGuideIt({
 							'Scegli “+ Add”, poi “Add custom connector”.',
 							'Incolla l’indirizzo qui sopra, scegli “Continue” e controlla il nome che Claude ha compilato.',
 							'In “Sign-in method” scegli “OAuth”. Se chiede come Claude si identifica, scegli “Claude’s OAuth client (CIMD)”: Canonry non registra i client in automatico (DCR).',
-							'Scegli “Add”. Quando Claude ti manda su Canonry, accedi e rispondi alla pagina descritta più sotto.',
+							'Scegli “Add”. Quando ti manda su Canonry, accedi e rispondi alla pagina descritta più sotto; se non lo fa, apri il connettore e scegli “Connect”.',
 							'In una conversazione apri il pulsante “+” in basso a sinistra, poi “Connectors”, e attiva Canonry.'
 						]
 					},
 					p(
-						'Su Team ed Enterprise, prima un Owner o Primary Owner dell’organizzazione aggiunge il connettore in Organization settings, Connectors: “Add”, poi “Custom” e “Web”, l’indirizzo, “OAuth” e “Add”. Su Enterprise può farlo anche un ruolo personalizzato con “Manage access to Libraries”. Ogni membro lo trova poi nella sua pagina dei connettori e sceglie “Connect”. Canonry lascia comunque approvare l’accesso a un mondo solo a chi lo possiede.'
+						'Su Team ed Enterprise, prima un Owner o Primary Owner dell’organizzazione aggiunge il connettore in Organization settings, Connectors: “Add”, poi “Custom” e “Web”, l’indirizzo, “OAuth” (e “Claude’s OAuth client (CIMD)” se chiede come Claude si identifica) e “Add”. Su Enterprise può farlo anche un ruolo personalizzato con “Manage access to Libraries”. Ogni membro lo trova poi nella sua pagina dei connettori e sceglie “Connect”. Canonry lascia comunque approvare l’accesso a un mondo solo a chi lo possiede.'
 					)
 				]
 			},
@@ -58,7 +58,7 @@ export function assistantGuideIt({
 				heading: 'ChatGPT',
 				blocks: [
 					p(
-						'La pagina di aiuto di OpenAI dice che i server MCP personalizzati sono disponibili su ChatGPT Business, Enterprise ed Edu, solo sul web, non nelle app per telefono. Non elenca i piani Free, Plus e Pro. In un workspace Business possono aggiungerne uno solo admin e owner; in Enterprise ed Edu admin, owner e i membri che loro autorizzano.'
+						'La pagina di aiuto di OpenAI dice che i server MCP personalizzati sono disponibili su ChatGPT Business, Enterprise ed Edu, solo sul web, non nelle app per telefono. Non elenca i piani Free, Plus e Pro. In un workspace Business solo admin e owner possono aggiungerne; in Enterprise ed Edu admin, owner e i membri che loro autorizzano.'
 					),
 					{
 						kind: 'list',

@@ -63,7 +63,7 @@ export function assistantGuide({ address, calls, proposals }: AssistantGuideFact
 					},
 					code(address),
 					warn(
-						'What the assistant reads goes to its provider (Anthropic for Claude, OpenAI for ChatGPT), under the terms you have with them and not under Canonry’s. Their servers call Canonry over the public internet, so a Canonry on your own computer or private network cannot be reached.'
+						'What the assistant reads goes to its provider (Anthropic for Claude, OpenAI for ChatGPT), under the terms you have with them and not under Canonry’s. Their servers call Canonry over the public internet, on the standard HTTPS port, so a Canonry on your own computer or private network needs one of their tunnels (OpenAI’s Secure MCP Tunnel, or Claude’s MCP tunnel on Enterprise), which this guide does not cover.'
 					)
 				]
 			},
@@ -82,12 +82,12 @@ export function assistantGuide({ address, calls, proposals }: AssistantGuideFact
 							'Choose “+ Add”, then “Add custom connector”.',
 							'Paste the address above, choose “Continue” and check the name Claude filled in.',
 							'Under “Sign-in method” choose “OAuth”. If it asks how Claude identifies itself, choose “Claude’s OAuth client (CIMD)”: Canonry does not register clients automatically (DCR).',
-							'Choose “Add”. When Claude sends you to Canonry, sign in and answer the page described below.',
+							'Choose “Add”. When it sends you to Canonry, sign in and answer the page described below; if it does not, open the connector and choose “Connect”.',
 							'In a conversation, open the “+” button at the lower left, then “Connectors”, and switch Canonry on.'
 						]
 					},
 					p(
-						'On Team and Enterprise, an Owner or Primary Owner of the organisation first adds the connector under Organization settings, Connectors: “Add”, then “Custom” and “Web”, the address, “OAuth”, and “Add”. On Enterprise, a custom role with “Manage access to Libraries” can do it too. Each member then finds it on their connectors page and chooses “Connect”. Canonry still only lets the owner of a world approve access to it.'
+						'On Team and Enterprise, an Owner or Primary Owner of the organisation first adds the connector under Organization settings, Connectors: “Add”, then “Custom” and “Web”, the address, “OAuth” (and “Claude’s OAuth client (CIMD)” if asked how Claude identifies itself), and “Add”. On Enterprise, a custom role with “Manage access to Libraries” can do it too. Each member then finds it on their connectors page and chooses “Connect”. Canonry still only lets the owner of a world approve access to it.'
 					)
 				]
 			},
