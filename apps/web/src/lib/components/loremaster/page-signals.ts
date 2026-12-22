@@ -12,7 +12,7 @@ export interface LoremasterPageData {
 export function pageSignals(
 	data: LoremasterPageData,
 	counts: LoremasterCounts | null
-): Pick<LoremasterSignals, 'aiOff' | 'savePlan' | 'pending'> {
+): Required<Pick<LoremasterSignals, 'aiOff' | 'savePlan' | 'pending'>> {
 	const fresh = counts?.universeSlug === data.universeSlug ? counts : null;
 	return {
 		aiOff: data.loremaster?.aiEnabled === false,

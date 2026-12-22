@@ -91,10 +91,8 @@
 	import { askSignals, presenceOf } from '#lib/components/loremaster/face.ts';
 	import { pageSignals } from '#lib/components/loremaster/page-signals.ts';
 	import {
-		forgetCounts,
 		loremasterSignals,
-		refreshLoremaster,
-		watchSavePlan
+		refreshLoremaster
 	} from '#lib/components/loremaster/signals.svelte.ts';
 	import InfoIcon from '@lucide/svelte/icons/info';
 	import CommandPalette from '#lib/components/palette/CommandPalette.svelte';
@@ -240,18 +238,6 @@
 			messages(locale).loremaster
 		)
 	);
-
-	/** A save's plan runs in the background with no request of the page's waiting on it, so
-	 * while one is running the counts are read again until it ends. Fresh load data replaces
-	 * whatever was read before it. */
-	const loadedLoremaster = $derived(
-		page.data.loremaster as { savePlanRunning: boolean } | undefined
-	);
-	$effect(() => {
-		forgetCounts();
-		if (!loadedLoremaster?.savePlanRunning) return;
-		return watchSavePlan(universeSlug);
-	});
 
 	/** R6: three deterministic chips, picked from the route and the entity type, never
 	 * from a model. Hidden once `quickAskState.turns` has anything in it. */
