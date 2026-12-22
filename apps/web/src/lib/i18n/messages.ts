@@ -939,7 +939,6 @@ export interface Messages {
 			changed: string;
 			/** Revealing failed for a reason other than the entry having changed. */
 			failed: string;
-			fact: (value: string, sentence: string) => string;
 			/** Where a `[[Name]]` leads, when it changes; null for leading nowhere. */
 			link: (written: string, from: string | null, to: string | null) => string;
 			name: (from: string, to: string) => string;
@@ -1996,6 +1995,8 @@ export interface Messages {
 			revealNeedsSession: string;
 			/** Asked once before a person or thing is revealed: it cannot be taken back. */
 			confirmReveal: (name: string) => string;
+			revealedInPart: string;
+			confirmRevealRest: (name: string) => string;
 			confirm: string;
 			cancel: string;
 			note: (name: string) => string;
@@ -2132,6 +2133,7 @@ export interface Messages {
 			unknownActionKind: (kind: string) => string;
 			noSessionDeclared: string;
 			placeKept: string;
+			knownInPart: (name: string) => string;
 			noteEmpty: string;
 			pickNoteTarget: string;
 			entryNotFound: string;
