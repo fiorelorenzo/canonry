@@ -49,6 +49,11 @@ describe('renderMarkdown mentions', () => {
 		expect(html).toContain('>The Rusty Anchor</a>');
 	});
 
+	it('says in the interface language that no entry goes by the name', () => {
+		const html = renderMarkdown('[[Nobody]]', 'valdoria-reach', TARGETS, 'public', null, 'it');
+		expect(html).toContain('title="Nessuna voce si chiama ancora «Nobody»"');
+	});
+
 	it('never links an unresolved mention on the players surface', () => {
 		const html = renderMarkdown(
 			'He drinks at [[The Rusty Anchor]].',

@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { messages } from '#lib/i18n/index.ts';
 import NewEntry from './+page.svelte';
 import { mayRequestSave } from './may-save.ts';
+import { mayLeave } from './may-leave.ts';
 
 const t = messages('en').universe.index.newEntry;
 
@@ -17,6 +18,20 @@ describe('mayRequestSave', () => {
 		expect(mayRequestSave({ ...ready, saving: true })).toBe(false);
 		expect(mayRequestSave({ ...ready, blocked: true })).toBe(false);
 		expect(mayRequestSave({ ...ready, existing: true })).toBe(false);
+	});
+});
+
+describe('mayLeave', () => {
+	const offered = '/w/u/e/tide-market';
+
+	it('goes without asking to the entry the page offers, where Back still finds the text', () => {
+		const leaving = { unsaved: true, saving: false, willUnload: false, offered };
+		expect(mayLeave({ ...leaving, to: offered })).toBe(true);
+		expect(mayLeave({ ...leaving, to: '/w/u/entries' })).toBe(false);
+		// Closing or reloading the tab keeps nothing, whatever it was headed for.
+		expect(mayLeave({ ...leaving, to: offered, willUnload: true })).toBe(false);
+		expect(mayLeave({ ...leaving, to: '/w/u/entries', unsaved: false })).toBe(true);
+		expect(mayLeave({ ...leaving, to: '/w/u/e/new-one', saving: true })).toBe(true);
 	});
 });
 

@@ -87,7 +87,7 @@ describe('/w/[universe]: what the world home says', () => {
 		const body = await read(await world('Empty'));
 		expect(body).toContain(t.emptyHeading);
 		expect(body).toContain(t.writeFirst);
-		expect(body).toContain(t.bringIn);
+		expect(body).toMatch(/href="[^"]*onboarding\?universe=/);
 		expect(body).not.toContain(t.nothingWaiting);
 		expect(body).not.toContain(t.changedHeading);
 		expect(body).not.toContain('data-home="session"');

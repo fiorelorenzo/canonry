@@ -18,7 +18,7 @@ const ALLOWED: Record<string, string> = {
 	'landing/src/lib/components/PropagationDemo.svelte': "the demo's proposal diff",
 	'web/src/lib/components/ai/AiMarkedParagraph.svelte': 'the marker on AI wording (C1)',
 	'web/src/lib/components/ai/aiMarking.ts': 'the dashed line under AI wording (C1)',
-	'web/src/lib/components/auth/ArgumentPane.svelte': 'a picture of a proposal diff',
+	'web/src/lib/components/auth/LinksPicture.svelte': 'a picture of a proposed link',
 	'web/src/lib/components/brand/Mark.svelte': "the mark's dots, what is proposed (RD4)",
 	'web/src/lib/components/copilot/QuickAsk.svelte': "the Loremaster's own pane and launcher",
 	'web/src/lib/components/entries/EntryPreview.svelte': 'how many proposals wait on an entry',

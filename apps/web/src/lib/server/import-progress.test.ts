@@ -1,0 +1,30 @@
+/**
+ * LOR-1598: how far an import is, and when its page stops asking. A document a ceiling or a
+ * cancel stopped was not read, and an answer that will not change (signed out, gone) ends the
+ * polling.
+ */
+import { describe, expect, it } from 'vitest';
+import { pollNext } from '#lib/components/onboarding/poll.ts';
+import { documentsSettled } from './onboarding.ts';
+
+describe('documentsSettled', () => {
+	it('counts the documents that were read, not the ones that stopped', () => {
+		const documents = Object.fromEntries(
+			['finished', 'skipped_unchanged', 'running', 'stopped_at_ceiling', 'cancelled', 'failed'].map(
+				(status) => [status, { status }]
+			)
+		);
+		expect(documentsSettled({ documents })).toBe(2);
+		expect(documentsSettled(null)).toBe(0);
+	});
+});
+
+describe('pollNext', () => {
+	it('keeps asking through a network or server failure and stops at a refusal', () => {
+		expect(pollNext(200)).toBe('read');
+		expect(pollNext(null)).toBe('retry');
+		expect(pollNext(502)).toBe('retry');
+		expect(pollNext(401)).toBe('stop');
+		expect(pollNext(404)).toBe('stop');
+	});
+});

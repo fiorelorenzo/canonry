@@ -154,14 +154,12 @@ describe('the advice about OneNote export scope (issue #604)', () => {
 		// a printed notebook carries two notices at once, so a surface that renders one and
 		// drops the rest would silently lose the scope warning behind the structure one, and
 		// `pnpm --filter web test` has no rendered component to assert against.
-		const surfaces = {
-			onboarding: '../../routes/onboarding/import/+page.svelte',
-			universe: '../../routes/w/[universe]/import/+page.svelte'
-		};
-		for (const [name, path] of Object.entries(surfaces)) {
-			const markup = readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf-8');
-			expect(markup, name).toMatch(/\{#each\s+form\.notices\s+as\s+notice/);
-			expect(markup, name).not.toMatch(/\{#if\s+form\.notice\b/);
-		}
+		// Both import screens mount the one intake.
+		const markup = readFileSync(
+			fileURLToPath(new URL('../components/import/ImportIntake.svelte', import.meta.url)),
+			'utf-8'
+		);
+		expect(markup).toMatch(/\{#each\s+shown\.notices\s+as\s+notice/);
+		expect(markup).not.toMatch(/\{#if\s+shown\.notice\b/);
 	});
 });
