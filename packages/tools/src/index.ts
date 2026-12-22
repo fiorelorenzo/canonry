@@ -2,10 +2,12 @@
 // MCP"). Transport-free: the AI SDK adapter is the separate entry `@canonry/tools/ai-sdk`.
 
 export {
+	IMPORT_SCOPE,
 	ToolError,
 	defineTool,
 	invokeTool,
 	type AnyToolDefinition,
+	type McpToolDefinition,
 	type ToolAnnotations,
 	type ToolDefinition,
 	type ToolErrorCode,
@@ -22,7 +24,17 @@ export {
 	type ToolSource,
 	type ToolUniverse
 } from './context.js';
-export { ALL_TOOLS, PROPOSE_TOOLS, READ_TOOLS, toolsForScopes } from './registry.js';
+export { ALL_TOOLS, IMPORT_TOOLS, PROPOSE_TOOLS, READ_TOOLS, toolsForScopes } from './registry.js';
+export {
+	IMPORT_TOOL_NAMES,
+	createImportToolDefinitions,
+	isImportToolName,
+	type ImportEntityKind,
+	type ImportToolHost,
+	type ImportToolInput,
+	type ImportToolName,
+	type ImportToolOutput
+} from './tools/import.js';
 export {
 	entityClaims,
 	getEntry,

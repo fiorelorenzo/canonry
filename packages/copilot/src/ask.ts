@@ -42,6 +42,7 @@ import {
 	entityBrowserPage,
 	entityCountsByType,
 	eq,
+	InsufficientCreditsError,
 	getDataSource,
 	getProposal,
 	listEntityKindsForUniverse,
@@ -395,9 +396,29 @@ function renderHistoryForPrompt(history: AskHistoryTurn[]): string {
  * the oldest, keep the newest n". */
 export function clampAskHistory(history: AskHistoryTurn[] | undefined): AskHistoryTurn[] {
 	if (!history || history.length === 0) return [];
-	return history
-		.slice(-MAX_HISTORY_TURNS)
-		.map((turn) => ({ role: turn.role, text: turn.text.slice(0, MAX_HISTORY_TURN_CHARS) }));
+	const recent = history.slice(-MAX_HISTORY_TURNS);
+	// The latest answer keeps its end rather than its start: asked to go on, the model has to
+	// see where it stopped.
+	const latest = recent.findLastIndex((turn) => turn.role === 'loremaster');
+	return recent.map((turn, index) => ({
+		role: turn.role,
+		text:
+			index === latest
+				? turn.text.slice(-MAX_HISTORY_TURN_CHARS)
+				: turn.text.slice(0, MAX_HISTORY_TURN_CHARS)
+	}));
+}
+
+const NO_CREDITS_TO_DRAFT: Record<Locale, (required: number) => string> = {
+	en: (required) => `there are not enough credits left to draft it, which takes ${required}`,
+	it: (required) => `non restano abbastanza crediti per scriverla, ne servono ${required}`
+};
+
+/** Why a proposal could not be drafted, as the GM and the model are told it. The credits'
+ * own error names the account, so it is said in words of ours. */
+export function proposalFailureMessage(err: unknown, locale: Locale): string {
+	if (err instanceof InsufficientCreditsError) return NO_CREDITS_TO_DRAFT[locale](err.required);
+	return err instanceof Error ? err.message : String(err);
 }
 
 /** issue #439 (T12): the most recent GM turn in `history`, if any - the one turn whose
@@ -1071,7 +1092,7 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 					err: unknown,
 					texts?: string[]
 				) => {
-					const message = err instanceof Error ? err.message : String(err);
+					const message = proposalFailureMessage(err, input.locale);
 					if (err instanceof ToolError && err.code !== 'internal') {
 						refused.push({ tool, message, keys: keys.map(targetKey), texts });
 					} else {

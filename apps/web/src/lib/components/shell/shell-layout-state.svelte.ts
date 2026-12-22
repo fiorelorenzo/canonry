@@ -4,7 +4,7 @@ import type { TableTheme } from '#lib/theme.ts';
  * Issue #438, decision T11: the shell reserves space for every fixed-position chrome
  * element that can sit over the bottom of the page, so `main` can carry the total as
  * padding and nothing real is ever left underneath one. Two publishers today - PhoneNav's
- * bottom tab bar (mobile, universe mode) and QuickAsk's own launcher/panel (closed pill,
+ * bottom tab bar (mobile, universe mode) and the pane's own launcher/panel (closed pill,
  * open panel, whichever the `{#if quickAskState.open}` block currently mounts) - and one
  * reader, `AppShell.svelte`'s `main`.
  *

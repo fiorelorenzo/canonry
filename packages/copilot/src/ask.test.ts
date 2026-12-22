@@ -2405,7 +2405,7 @@ describe('proposals filed from Ask (LOR-1314)', () => {
 
 		expect(result.proposals.map((event) => event.entityName)).toEqual(['Blacksmith']);
 		expect(result.failures).toHaveLength(1);
-		expect(result.failures[0]!.message).toContain('needs 2');
+		expect(result.failures[0]!.message).toContain('takes 2');
 		expect(await filed(universe.id)).toHaveLength(1);
 		expect(await spent(owner.id)).toEqual(['ask.answer -2', 'entry.complete -2']);
 	});

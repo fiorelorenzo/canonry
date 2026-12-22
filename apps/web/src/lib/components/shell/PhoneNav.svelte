@@ -6,7 +6,7 @@
 	 * `nav.ts`, the world switcher, the settings and the account.
 	 *
 	 * The Loremaster is its face with the sentence that says its state (LOR-1591), and opens
-	 * the panel `QuickAsk.svelte` mounts once for both widths (O3).
+	 * the panel `LoremasterPane.svelte` mounts once for both widths (O3).
 	 *
 	 * With no universe selected there is no bottom bar: the top bar's menu opens the sheet
 	 * with the account's places.
@@ -30,7 +30,14 @@
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { cn } from '#lib/utils/cn.ts';
 	import { ACCOUNT_NAV_ICONS, NAV_ICONS } from './nav-icons.ts';
-	import { ACCOUNT_NAV_ITEMS, IMPORT_ITEM, NAV_GROUPS, SETTINGS_ITEM, type NavId } from './nav.ts';
+	import {
+		ACCOUNT_NAV_ITEMS,
+		IMPORT_ITEM,
+		NAV_GROUPS,
+		SETTINGS_ITEM,
+		placeHref,
+		type NavId
+	} from './nav.ts';
 	import QuotaAlert from './QuotaAlert.svelte';
 	import { measureDockElement, shellLayoutState } from './shell-layout-state.svelte';
 	import { signOut } from './sign-out.ts';
@@ -154,8 +161,8 @@
 	>
 		<SearchIcon class="size-5" aria-hidden="true" />
 	</button>
-	<!-- Not at the table, where the floating Loremaster is not mounted to open. -->
-	{#if inUniverse && page.route.id !== '/w/[universe]/table'}
+	<!-- Not at the table, nor on the Ask pages: neither has a pane to open. -->
+	{#if inUniverse && page.route.id !== '/w/[universe]/table' && !page.route.id?.startsWith('/w/[universe]/ask')}
 		<button
 			type="button"
 			onclick={() => (quickAskState.open = true)}
@@ -216,7 +223,7 @@
 					<ul class="flex flex-col gap-0.5">
 						{#each rest as item (item.id)}
 							{@render row(
-								resolve(item.href(universeSlug)),
+								resolve(placeHref(item, universeSlug, page)),
 								NAV_ICONS[item.id],
 								universeT.nav[item.id],
 								null

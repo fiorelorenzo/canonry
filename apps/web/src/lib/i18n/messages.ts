@@ -803,7 +803,7 @@ export interface Messages {
 		knownHeading: string;
 		whole: string;
 		part: string;
-		left: (sentences: number, links: number, facts: number) => string;
+		left: (sentences: number, links: number, facts: number, headings: number) => string;
 		chooseShort: string;
 		chooseFor: (name: string) => string;
 	};
@@ -837,6 +837,26 @@ export interface Messages {
 	/** Issue #121's sweep: the entry page and its editor - relations, facts, media,
 	 * audit flags, revision history, the mention menu, the formatting toolbar. */
 	entry: {
+		/** The page that confirms deleting one entry (LOR-1319). */
+		deletion: {
+			link: string;
+			title: (name: string) => string;
+			goes: string;
+			history: string;
+			claims: (count: number) => string;
+			pictures: (count: number) => string;
+			players: string;
+			scenes: (count: number) => string;
+			session: (ordinal: number) => string;
+			latestSession: (ordinal: number) => string;
+			noMentions: string;
+			mentions: (count: number) => string;
+			copyFirst: string;
+			confirm: (name: string) => string;
+			deleting: string;
+			cancel: string;
+			importRunning: string;
+		};
 		page: {
 			aliasesLabel: (aliases: string) => string;
 			/** LOR-1594: the one page an entry is read, written and decided on. */
@@ -851,6 +871,8 @@ export interface Messages {
 			discard: string;
 			changedElsewhere: string;
 			allLinks: (count: number) => string;
+			/** The way to the map of links, centred on this entry. */
+			openInMap: string;
 			otherNames: string;
 			players: string;
 			seeAsPlayers: string;
@@ -1123,6 +1145,37 @@ export interface Messages {
 			 * proposal carries to it, so guardrail 3's evidence stays reachable after the
 			 * proposal itself is settled - the queue opens on it read-only. */
 			proposalLink: string;
+			/** The line in the entry's pane: how many versions, and whose the last one is. */
+			summary: (count: number, who: string | null, when: string) => string;
+			open: string;
+			title: (entryName: string) => string;
+			back: string;
+			versionsHeading: string;
+			version: (n: number) => string;
+			current: string;
+			restoredBy: (name: string) => string;
+			acceptedBy: (name: string) => string;
+			sameAs: (n: number) => string;
+			compareHeading: string;
+			from: string;
+			to: string;
+			compare: string;
+			identical: string;
+			renamed: (from: string, to: string) => string;
+			otherNames: (from: string, to: string) => string;
+			none: string;
+			seeChanges: string;
+			seeChangesOf: (n: number) => string;
+			restore: string;
+			restoreOf: (n: number) => string;
+			/** RD9: the button with what a restore can spend. */
+			restoreFor: (credits: number) => string;
+			/** By a version that would unfence a sentence the entry keeps secret. */
+			opensSecret: string;
+			restoreNote: string;
+			restored: (version: number, as: number) => string;
+			/** The entry changed after the page was drawn, so nothing was restored. */
+			changed: string;
 		};
 		audit: {
 			empty: string;
@@ -1193,6 +1246,7 @@ export interface Messages {
 				uploadedBadge: string;
 				noFile: string;
 				tooLarge: (maxMegabytes: number) => string;
+				limit: (maxMegabytes: number) => string;
 				unsupportedType: string;
 				typeMismatch: string;
 				genericUploadFailedWithStatus: (status: number) => string;
@@ -1322,6 +1376,13 @@ export interface Messages {
 			saveFor: (credits: number) => string;
 			saving: string;
 			bodyAriaLabel: string;
+			names: {
+				linkAsYouType: string;
+				linked: (name: string) => string;
+				sample: string;
+				unknown: string;
+				ambiguous: string;
+			};
 			/** Round twelve, Q4: the write/preview switch over the editor box, plus what
 			 * the preview side of it is called and what it says with nothing written. */
 			view: {
@@ -1429,6 +1490,9 @@ export interface Messages {
 			/** Group headings: where the rows under them come from. */
 			fromEdit: (entryName: string | null) => string;
 			flagsGroup: string;
+			fromDeletion: (name: string) => string;
+			/** A line of the list asking about a deleted entry's mentions (LOR-1319). */
+			mentions: string;
 			fromImport: (playbook: string, when: string) => string;
 			fromAssistant: (client: string) => string;
 			/** A plan no save and no import made (a question in Ask, a completion), around the
@@ -1478,6 +1542,18 @@ export interface Messages {
 			removedLabel: string;
 			addedLabel: string;
 			changedLabel: string;
+			/** The card of a deleted entry's mentions (LOR-1319). */
+			mention: {
+				badge: string;
+				intro: (name: string) => string;
+				cite: (entryName: string) => string;
+				choice: (count: number) => string;
+				shared: (other: string) => string;
+				gone: (name: string) => string;
+				keep: string;
+				remove: (count: number) => string;
+				leave: string;
+			};
 			/** Raw `proposal_kind` enum value ('create'/'update'/'relation'/'draft_entity'/'flag'). */
 			kindLabel: (kind: string) => string;
 			/** LOR-1313, guardrail 2: who produced a proposal, as the card's origin line says it.
@@ -1726,6 +1802,8 @@ export interface Messages {
 		outcomeNote: {
 			finished: (documents: number, proposals: number) => string;
 			noDocuments: string;
+			interrupted: string;
+			noCredits: string;
 			unchanged: (documents: number) => string;
 			stoppedNoOffender: (documents: number, proposals: number) => string;
 			generationOff: (documents: number, proposals: number) => string;
@@ -1786,6 +1864,7 @@ export interface Messages {
 			uploading: string;
 			confirm: {
 				uploadedSummary: (fileName: string, kilobytes: string) => string;
+				otherFormat: string;
 				detected: (label: string) => string;
 				notDetected: (label: string) => string;
 				/** Renders `DetectedDetail` above - the confirm screen's secondary line under
@@ -1815,7 +1894,9 @@ export interface Messages {
 				noUniverseGiven: string;
 				universeNotFound: (slug: string) => string;
 				chooseFile: string;
+				tooLarge: (maxMegabytes: number) => string;
 				unreadableFile: (fileName: string, message: string) => string;
+				serverBusy: string;
 				lostUpload: string;
 				needsLiveModel: (playbookLabel: string) => string;
 				generationOff: (label: string) => string;
@@ -1837,6 +1918,8 @@ export interface Messages {
 			 * surface that replaced the old bare "start an import" button. Onboarding's own
 			 * `/onboarding/import` still opens on the plain `uploadButton` form above and has
 			 * no use for this. */
+			/** Said under the file input, before the upload. */
+			sizeLimit: (maxMegabytes: number) => string;
 			dropzone: {
 				heading: string;
 				hint: string;
@@ -1855,6 +1938,8 @@ export interface Messages {
 		job: {
 			headTitle: (universeName: string) => string;
 			headingRunning: string;
+			headingQueued: string;
+			waiting: string;
 			headingTerminal: {
 				finished: string;
 				stoppedAtCeiling: string;
@@ -2222,6 +2307,50 @@ export interface Messages {
 		};
 	};
 	/** The Campaign page and the scene's "bring to the table" (LOR-1599). */
+	/** LOR-1273: the map of links. */
+	map: {
+		headTitle: (universeName: string) => string;
+		title: string;
+		description: string;
+		/** RD3's legend, and the heading of each group of links. */
+		style: { written: string; proposed: string; derived: string };
+		legendRead: string;
+		/** After a link that was read from a sentence. */
+		read: string;
+		canvasLabel: string;
+		zoomIn: string;
+		zoomOut: string;
+		recentre: string;
+		whole: string;
+		partial: (shown: number, total: number) => string;
+		viewLabel: string;
+		viewMap: string;
+		viewList: string;
+		find: string;
+		noResults: string;
+		openEntry: string;
+		centreHere: string;
+		links: (count: number) => string;
+		noLinksHere: string;
+		why: string;
+		whyFor: (link: string) => string;
+		back: string;
+		between: (a: string, b: string) => string;
+		asserted: string;
+		noSentence: string;
+		decide: string;
+		loading: string;
+		failed: string;
+		retry: string;
+		empty: string;
+		emptyExplanation: string;
+		/** LOR-1274: the session cursor. */
+		sessionAt: (ordinal: number, name: string) => string;
+		changed: (from: number, to: number, count: number) => string;
+		appeared: string;
+		disappeared: string;
+		more: (count: number) => string;
+	};
 	campaign: {
 		title: string;
 		play: string;
@@ -2249,6 +2378,8 @@ export interface Messages {
 		began: string;
 		ended: string;
 		revealed: string;
+		/** Under a change, the entry its sentence is in. */
+		quotedFrom: (entryName: string) => string;
 		nothingChanged: string;
 		more: (count: number) => string;
 		earlier: (count: number) => string;
@@ -2271,6 +2402,7 @@ export interface Messages {
 			decide: string;
 			home: string;
 			entries: string;
+			map: string;
 			campaign: string;
 			table: string;
 			players: string;
@@ -2505,7 +2637,7 @@ export interface Messages {
 			newUniverse: string;
 		};
 		/** Issue #531, W3 = B (DECISIONS.md "Round eighteen"): reverses U11. The dock asks
-		 * now (`QuickAsk.svelte`, `shell.quickAsk`); this namespace is what a stored answer
+		 * now (`LoremasterPane.svelte`, `shell.quickAsk`); this namespace is what a stored answer
 		 * says wherever it is shown - the per-answer vocabulary (`sourcesNote`,
 		 * `ownCanonLabel`, `propose`, `keep`) shared with the dock, and `history` below,
 		 * this page's own searchable record. `placeholder`/`placeholderFollowUp`/`ask`/
@@ -2516,6 +2648,37 @@ export interface Messages {
 		 * since a shared i18n file never deletes a key a concurrent edit might still be
 		 * touching (said again in the PR body). */
 		ask: {
+			failedWithDraftBody: string;
+			answerReady: string;
+			/** The period's credits are used up: its own state, with a way forward. */
+			noCredits: {
+				title: string;
+				body: (date: string | null) => string;
+				plans: string;
+				search: string;
+			};
+			failedBody: string;
+			interruptedBody: string;
+			retry: string;
+			askRest: string;
+			/** Sent as the GM's next question by `askRest`. */
+			restQuestion: string;
+			/** Generation switched off in this world. */
+			off: {
+				title: (world: string) => string;
+				body: string;
+				resume: string;
+				placeholder: string;
+			};
+			price: (credits: number) => string;
+			priceWriting: string;
+			freeSearch: string;
+			newQuestion: string;
+			conversations: string;
+			hero: { heading: (world: string) => string; body: string };
+			openDecide: string;
+			proposalLoading: string;
+			proposalFailed: string;
 			headTitle: (universeName: string) => string;
 			crumb: (universeName: string) => string;
 			placeholder: string;
@@ -2531,7 +2694,7 @@ export interface Messages {
 			noLiveModel: string;
 			/** Issue #531, W3 = B: C8's five detail levels moved from this page's own
 			 * composer to the dock's - the visible label and the `aria-label` on the
-			 * five-level group beside `QuickAsk.svelte`'s composer now. */
+			 * five-level group beside `LoremasterPane.svelte`'s composer now. */
 			detailLevelLabel: string;
 			levels: {
 				'1_line': string;
@@ -2565,9 +2728,6 @@ export interface Messages {
 			 * says so, on the conversation view, rather than dropping the citation and making
 			 * an old answer look less grounded than it was. */
 			deletedEntry: string;
-			/** Issue #531: the record page's own row meta line - "how many sources", beside
-			 * when a turn was asked. */
-			sourceCount: (count: number) => string;
 			/** Issue #531, W3 = B: the record's own G5 side panel - a source click opens this
 			 * rather than navigating, exactly as it always has (G5 is unamended by the
 			 * reversal). */
@@ -2586,11 +2746,8 @@ export interface Messages {
 			/** issue #256: the `entry_propose`/`entry_edit_propose` tools' own reserved
 			 * sub-object (wave i18n contract) - what a pending Ask-drafted proposal chip says. */
 			propose: {
-				badgeCreated: string;
-				badgeEdited: string;
 				redirectedToEdit: (entityName: string) => string;
 				redirectedToCreate: (entityName: string) => string;
-				reviewLink: string;
 				/** issue #256's real-gateway regression: shown independently of whatever the
 				 * model's own answer text says, so a failed drafting call never has to rely on
 				 * the model reporting it honestly. */
@@ -2649,8 +2806,6 @@ export interface Messages {
 			 * `/ask/[conversationId]` reuses every field below scoped to one conversation. */
 			history: {
 				headTitle: (universeName: string) => string;
-				crumb: (universeName: string) => string;
-				heading: string;
 				/** Guardrail 5's disclosure, read once at the top of the page as a single
 				 * standing line - not the boxed two-paragraph card this page used to carry.
 				 * Ends in `keep.noteLinkBefore`/`keep.noteLink`. Issue #797 (round twenty-one):
@@ -2661,7 +2816,6 @@ export interface Messages {
 				/** Issue #797: see `note`'s own comment. */
 				noteLabel: string;
 				searchPlaceholder: string;
-				searchClear: string;
 				/** `kept_answer` already holds the question and the answer as text, so this
 				 * is a free substring match, not a ranked search - counts matching answers
 				 * (rows), not conversations. */
@@ -2704,6 +2858,8 @@ export interface Messages {
 				ownerOnly: string;
 				addressLabel: string;
 				addressHint: string;
+				/** The link to the guide for Claude and ChatGPT (LOR-1252). */
+				guideLink: string;
 				copy: string;
 				copied: string;
 				connectedHeading: string;
@@ -3513,6 +3669,8 @@ export interface Messages {
 			intro: string;
 			importTitle: string;
 			importText: string;
+			assistantsTitle: string;
+			assistantsText: string;
 			languagesTitle: string;
 			languagesText: string;
 			privacyTitle: string;
@@ -3559,9 +3717,13 @@ export interface Messages {
 		notFoundBody: string;
 		serverErrorHeading: string;
 		serverErrorBody: string;
+		requestTooLarge: string;
+		uploadStalled: string;
+		uploadBusy: string;
 		worldHomeAction: string;
 		entriesAction: string;
 		allUniversesAction: string;
+		homeAction: string;
 		searchAction: string;
 		retryAction: string;
 	};

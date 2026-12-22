@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { paletteActions } from '#lib/components/palette/actions.ts';
 import { messages } from '#lib/i18n/index.ts';
 import { SHORTCUTS } from '#lib/keys.ts';
-import { ACCOUNT_NAV_ITEMS, IMPORT_ITEM, NAV_GROUPS, SETTINGS_ITEM } from './nav.ts';
+import { ACCOUNT_NAV_ITEMS, IMPORT_ITEM, NAV_GROUPS, SETTINGS_ITEM, placeHref } from './nav.ts';
 import { nearlySpent } from './quota.ts';
 import { isRailOpen, parseRailChoice, railCookie } from './rail.ts';
 
@@ -16,9 +16,18 @@ describe('the places of the app (RD7)', () => {
 	it('lists deciding first, then the world, then the table', () => {
 		expect(NAV_GROUPS.map((group) => group.items.map((item) => item.id))).toEqual([
 			['decide'],
-			['home', 'entries'],
+			['home', 'entries', 'map'],
 			['campaign', 'table', 'players']
 		]);
+	});
+
+	it('opens the map on the entry the GM came from', () => {
+		const map = places.find((item) => item.id === 'map')!;
+		const on = (id: string, slug?: string) =>
+			placeHref(map, 'x', { route: { id }, params: slug ? { slug } : {} });
+		expect(on('/w/[universe]/e/[slug]', 'aldric-vane')).toBe('w/x/map?entry=aldric-vane');
+		expect(on('/w/[universe]/e/[slug]/edit', 'aldric-vane')).toBe('w/x/map?entry=aldric-vane');
+		expect(on('/w/[universe]/entries')).toBe('w/x/map');
 	});
 
 	it('links only to pages that exist', () => {

@@ -152,7 +152,7 @@ export interface ArchiveLimits {
  * render-path caps reuse `media-store.ts`'s own stored-image limits exactly - a page
  * rendered out of a PDF and an image stored from an export are the same failure mode. */
 export const DEFAULT_ARCHIVE_LIMITS: ArchiveLimits = {
-	maxArchiveBytes: 200 * 1024 * 1024,
+	maxArchiveBytes: 100 * 1024 * 1024,
 	maxEntries: 10_000,
 	maxEntryUncompressedBytes: 200 * 1024 * 1024,
 	maxTotalUncompressedBytes: 500 * 1024 * 1024,
@@ -521,6 +521,23 @@ function dropEmptyTableCells(html: string): string {
 		}
 		return current;
 	});
+}
+
+/** What a zip says it holds once unpacked, read off its central directory without inflating
+ * anything. Zero for bytes that are no zip. */
+export function declaredUnpackedBytes(data: Uint8Array): number {
+	let total = 0;
+	try {
+		unzipSync(data, {
+			filter(file: UnzipFileInfo): boolean {
+				total += file.originalSize;
+				return false;
+			}
+		});
+	} catch {
+		// Not a zip, or a broken one: whatever reads it refuses it in its own words.
+	}
+	return total;
 }
 
 /**

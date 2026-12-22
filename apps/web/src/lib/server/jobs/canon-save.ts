@@ -81,6 +81,7 @@ import {
 	createGatewayEmbedder,
 	heuristicExtractor,
 	indexEntity,
+	deleteEntityLoreChunks,
 	resolveOwnCanonCollection,
 	unindexedEntities,
 	type EmbeddingModelFactory
@@ -99,6 +100,8 @@ import {
 	type ProposalRow
 } from '@canonry/db';
 import { db } from '#lib/server/db.ts';
+import { sweepStoredUploads } from '#lib/server/stored-uploads.ts';
+import { tendImportQueue } from '#lib/server/import-queue.ts';
 import { identityGateway, modelFactory, vectorClient } from '#lib/server/copilot.ts';
 import { DurableJobPoller, type DurableQueueHandlers } from './queue.js';
 import {
@@ -392,6 +395,14 @@ async function runIndexEngine(
 				vectorSize
 			}
 		);
+		// Deleted while it was being embedded (LOR-1319): what was just written goes again.
+		if (!(await entityIndexTargetById(input.db, input.entityId))) {
+			await deleteEntityLoreChunks(
+				{ vectorClient: deps.vectorClient },
+				{ collectionName, universeId: input.universeId, dataSourceId, entityId: input.entityId }
+			);
+			return { status: 'no-change' };
+		}
 		return {
 			status: 'ok',
 			chunkCount: result.chunkCount,
@@ -526,6 +537,13 @@ export interface CanonSaveJobQueueOptions extends JobQueueOptions {
 	 * it, and one proving the doubling cannot wait two. */
 	backfillRetryCooldownMs?: number;
 	backfillRetryCooldownMaxMs?: number;
+	/** LOR-1702: run on the sweep's tick, so the process needs no timer of its own for it. The
+	 * production queue alone passes it: it deletes files, and a test's queue has no business
+	 * with the ones on this machine. */
+	sweepStoredUploads?: () => Promise<unknown>;
+	/** LOR-1714: the import queue's tick, on the same sweep and for the same reason. The
+	 * production queue alone passes it: it starts and ends the jobs of the database. */
+	tendImports?: () => Promise<unknown>;
 }
 
 /** One durable queue's whole public surface: schedule a save, start/stop its worker, and
@@ -1003,6 +1021,22 @@ export function createCanonSaveJobQueue(options: CanonSaveJobQueueOptions): Cano
 					);
 					return [];
 				});
+				await options.tendImports?.().catch((err) => {
+					console.error(
+						JSON.stringify({
+							event: 'import_queue_sweep_failed',
+							message: err instanceof Error ? err.message : String(err)
+						})
+					);
+				});
+				await options.sweepStoredUploads?.().catch((err) => {
+					console.error(
+						JSON.stringify({
+							event: 'stored_upload_sweep_failed',
+							message: err instanceof Error ? err.message : String(err)
+						})
+					);
+				});
 			}
 			return claimNextIndexBackfill(conn, {
 				leaseHolder,
@@ -1171,7 +1205,10 @@ function getProductionQueue(): CanonSaveJobQueue {
 			// default at call time - the same `MissingGatewayEnvError` a real gateway call
 			// throws anywhere else in this codebase when the env var is missing, caught by
 			// `runIndexEngine` like any other embedding failure rather than crashing the worker.
-			embeddingModelFactory: (resolved) => createEmbeddingModel(resolved.provider, resolved.modelId)
+			embeddingModelFactory: (resolved) =>
+				createEmbeddingModel(resolved.provider, resolved.modelId),
+			sweepStoredUploads: () => sweepStoredUploads(db()),
+			tendImports: () => tendImportQueue(db())
 		});
 		productionQueue.start();
 	}

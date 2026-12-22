@@ -20,9 +20,9 @@ import { invokeTool, type AnyToolDefinition } from '../tool.js';
  * the tool's name. The model is offered the same description and input schema; what `run` returns
  * is the host's to shape, so it is not held to the tool's output schema.
  */
-export function toAiSdkTools(
-	definitions: readonly AnyToolDefinition[],
-	ctx: ToolContext,
+export function toAiSdkTools<TContext = ToolContext>(
+	definitions: readonly AnyToolDefinition<TContext>[],
+	ctx: TContext,
 	run: Readonly<Record<string, (input: unknown) => Promise<unknown>>> = {}
 ): Record<string, Tool> {
 	const tools: Record<string, Tool> = {};

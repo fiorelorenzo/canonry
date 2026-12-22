@@ -50,19 +50,25 @@ describe('renderMarkdown mentions', () => {
 	});
 
 	it('says in the interface language that no entry goes by the name', () => {
-		const html = renderMarkdown('[[Nobody]]', 'valdoria-reach', TARGETS, 'public', null, 'it');
+		const html = renderMarkdown('[[Nobody]]', 'valdoria-reach', TARGETS, 'draft', null, 'it');
 		expect(html).toContain('title="Nessuna voce si chiama ancora «Nobody»"');
 	});
 
-	it('never links an unresolved mention on the players surface', () => {
-		const html = renderMarkdown(
-			'He drinks at [[The Rusty Anchor]].',
-			'valdoria-reach',
-			TARGETS,
-			'public'
+	// A mark on a name would tell a player that an entry is hidden behind it (guardrail 6).
+	it('prints an unresolved mention as plain words on the players surface', () => {
+		const render = (body: string) => renderMarkdown(body, 'valdoria-reach', TARGETS, 'public');
+		expect(render('He drinks at [[The Rusty Anchor]].')).toBe(
+			render('He drinks at The Rusty Anchor.')
 		);
-		expect(html).toContain('class="mention mention-unresolved"');
-		expect(html).not.toContain('<a');
+		expect(
+			renderMarkdownWithHighlight(
+				'He drinks at [[The Rusty Anchor]].',
+				'valdoria-reach',
+				TARGETS,
+				{ start: 0, end: 7 },
+				'public'
+			)
+		).not.toContain('mention');
 	});
 
 	it('resolves an alias to the entity that owns it, not a separate one', () => {
@@ -108,17 +114,14 @@ describe('mention hrefs by surface (#159)', () => {
 		expect(html).not.toContain('/w/valdoria-reach/e/the-ashen-ledger');
 	});
 
-	it('renders a mention of a name outside the public target list as plain unresolved text, no href', () => {
+	it('renders a mention of a name outside the public target list as plain text', () => {
 		const html = renderMarkdown(
 			'The watch never speaks of [[The Umbral Concord]].',
 			'valdoria-reach',
 			TARGETS,
 			'public'
 		);
-		expect(html).toContain('class="mention mention-unresolved"');
-		expect(html).not.toContain('<a');
-		expect(html).not.toContain('href');
-		expect(html).toContain('The Umbral Concord');
+		expect(html).toBe('<p>The watch never speaks of The Umbral Concord.</p>\n');
 	});
 
 	it('still links to the GM route on the gm surface', () => {
