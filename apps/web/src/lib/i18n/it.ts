@@ -1250,8 +1250,9 @@ export const it: Messages = {
 				};
 				return labels[origin] ?? `Da ${origin}`;
 			},
-			staleBase:
-				'La voce è cambiata dopo questa proposta, quindi non si può accettare: riscriverebbe il vecchio testo sopra il tuo. Rifiutala e chiedi di nuovo.',
+			movedOn:
+				'La voce è cambiata dopo questa bozza, in un passaggio che la bozza riscrive, quindi non si può accettare: cancellerebbe la tua modifica. Rifiutala, oppure fai la modifica nella voce.',
+			currentText: 'La voce ora dice',
 			valueClaimValue: (value) => `\u201c${value}\u201d`,
 			entityTypeLabel: (type) => {
 				const labels: Record<string, string> = {
@@ -1407,6 +1408,10 @@ export const it: Messages = {
 			viewerCannotDecide: 'Chi ha accesso in sola lettura non può decidere una proposta.',
 			missingRejectReason: 'Manca il motivo del rifiuto.',
 			notRejected: 'Questa proposta non è stata rifiutata.',
+			entryMovedOn:
+				'La voce è cambiata dopo questa bozza. Non è stato scritto nulla: guarda cosa dice ora.',
+			undoChangedSince:
+				'La voce è stata modificata dopo quell’accettazione, quindi annullare cancellerebbe anche la modifica. Non è stato annullato nulla.',
 			predicateInvalid:
 				'Questo predicato non è più compatibile con il catalogo (un tipo che nomina è cambiato). Non è stato aggiunto nulla: riscrivilo.',
 			predicateLabelTaken:

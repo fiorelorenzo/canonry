@@ -221,7 +221,7 @@ export {
 	ProposalEntityKindMissingError,
 	ProposalClaimRefusedError,
 	ProposalStaleError,
-	readPatchBefore,
+	readEntityUpdatePatch,
 	ProposalNotFoundError,
 	ProposalPlanNotFoundError,
 	ProposalAlreadyDecidedError,
@@ -246,6 +246,14 @@ export {
 	type UndoAcceptedProposalInput,
 	type EntityCreatePatchShape
 } from './queries/proposals.js';
+export {
+	applyDraft,
+	draftBase,
+	rebaseBody,
+	type DraftBase,
+	type DraftText,
+	type EntityUpdatePatchShape
+} from './queries/draft-base.js';
 export {
 	FREE_PLAN_SUBSCRIPTION_CREDITS,
 	FREE_PLAN_WARM_BUDGET_CREDITS,

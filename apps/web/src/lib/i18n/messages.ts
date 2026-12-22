@@ -1464,9 +1464,10 @@ export interface Messages {
 			 * 'mcp:<client name>'). Null for a proposal the GM wrote themselves ('gm'), which has no
 			 * AI to name. The client name is the assistant's own word and is never translated. */
 			originLabel: (origin: string) => string | null;
-			/** LOR-1313: a tool's edit written against a body the entry no longer has; Accept is
-			 * withheld because it would write the old text back over the GM's newer one. */
-			staleBase: string;
+			/** LOR-1689: the entry has changed in a passage the draft rewrites; Accept is withheld
+			 * because it would write over that change. */
+			movedOn: string;
+			currentText: string;
 			/** A value claim's own words: the value the claim says, in quotes. */
 			valueClaimValue: (value: string) => string;
 			/** Raw entity type ('character'/'place'/...) or 'relation'. */
@@ -1665,6 +1666,9 @@ export interface Messages {
 			 * Nothing was written in either case. */
 			predicateInvalid: string;
 			predicateInverseGone: string;
+			/** LOR-1689: an accept or an undo refused because the entry has moved on. */
+			entryMovedOn: string;
+			undoChangedSince: string;
 			/** The label was taken between the proposal and its accept. */
 			predicateLabelTaken: string;
 		};

@@ -15,7 +15,12 @@ import type { DiffCandidateView } from '#lib/components/proposals/ProposalDiffCa
 export type InlineDecision = 'accept' | 'reject' | 'reason' | 'undo';
 
 export class InlineReviewError extends Error {
-	constructor(message: string) {
+	constructor(
+		message: string,
+		/** LOR-1689: set when the accept was refused because the entry has moved on: what it says
+		 * now, for the card to show. */
+		readonly movedOn: { currentText: string } | null = null
+	) {
 		super(message);
 		this.name = 'InlineReviewError';
 	}
@@ -24,16 +29,21 @@ export class InlineReviewError extends Error {
 /** SvelteKit's `error()` answers with `{ message }`, which is the only field this layer
  * shows; anything else (a proxy's HTML, a dropped connection) falls back to the status
  * line rather than rendering a blank error. */
-const failureSchema = z.object({ message: z.string().min(1) });
+const failureSchema = z.object({
+	message: z.string().min(1),
+	movedOn: z.object({ currentText: z.string() }).optional()
+});
 
 /** The candidate itself is not re-validated here: it is the same object
  * `#lib/server/proposals.ts` built for the queue, serialized straight out of this app's
  * own endpoint, and `ProposalDiffCard` is the one place its shape is described. */
 const candidateSchema = z.object({ candidate: z.unknown() });
 
-async function failureMessage(response: Response): Promise<string> {
+async function failure(response: Response): Promise<InlineReviewError> {
 	const parsed = failureSchema.safeParse(await response.json().catch(() => null));
-	return parsed.success ? parsed.data.message : `${response.status} ${response.statusText}`;
+	return parsed.success
+		? new InlineReviewError(parsed.data.message, parsed.data.movedOn ?? null)
+		: new InlineReviewError(`${response.status} ${response.statusText}`);
 }
 
 function reviewUrl(universeSlug: string, proposalId: string): string {
@@ -47,7 +57,7 @@ export async function fetchCandidate(
 	const response = await fetch(reviewUrl(universeSlug, proposalId), {
 		headers: { accept: 'application/json' }
 	});
-	if (!response.ok) throw new InlineReviewError(await failureMessage(response));
+	if (!response.ok) throw await failure(response);
 	const { candidate } = candidateSchema.parse(await response.json());
 	return candidate as DiffCandidateView;
 }
@@ -63,5 +73,5 @@ export async function decideProposal(
 		headers: { 'content-type': 'application/json' },
 		body: JSON.stringify(reason === undefined ? { action } : { action, reason })
 	});
-	if (!response.ok) throw new InlineReviewError(await failureMessage(response));
+	if (!response.ok) throw await failure(response);
 }
