@@ -39,10 +39,28 @@ export function writeDraft(storage: DraftStorage, key: string, draft: WritingDra
 	}
 }
 
-export function clearDraft(storage: DraftStorage, key: string): void {
+/** Removes the draft only while it still holds this tab's text: another tab writing the same entry
+ * keeps its own. */
+export function clearDraft(storage: DraftStorage, key: string, mine: string): void {
+	if (readDraft(storage, key)?.body !== mine) return;
 	try {
 		storage.removeItem(key);
 	} catch {
 		// See readDraft.
 	}
+}
+
+/** What a save that landed leaves behind. Text typed while it was on its way is kept and the
+ * writing goes on from the text now saved (`stay`); otherwise the draft is done with (`leave`). */
+export function settleSave(
+	storage: DraftStorage,
+	key: string,
+	save: { sent: string; current: string; saved: string }
+): 'leave' | 'stay' {
+	if (save.current === save.sent) {
+		clearDraft(storage, key, save.sent);
+		return 'leave';
+	}
+	writeDraft(storage, key, { body: save.current, base: save.saved });
+	return 'stay';
 }

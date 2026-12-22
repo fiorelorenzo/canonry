@@ -7,6 +7,8 @@ import type { SaveJob } from '#lib/server/jobs/store.ts';
 export interface SavedMark {
 	revisionId: string;
 	at: number;
+	/** An empty entry saved empty: no job will ever answer for it. */
+	nothingToRead?: boolean;
 }
 
 /** Whether a job speaks for this save. Its own does, and so does a later revision's: saves close

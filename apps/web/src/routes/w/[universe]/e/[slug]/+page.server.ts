@@ -1,4 +1,4 @@
-import { error, fail } from '@sveltejs/kit';
+import { error, fail, type ActionFailure } from '@sveltejs/kit';
 import {
 	entityWithKindBySlug,
 	gmMentionTargets,
@@ -21,6 +21,7 @@ import {
 	ReadingCorrectionError,
 	resetEntityLanguageToDetected,
 	saveEntityBody,
+	EntityBodyChangedError,
 	setEntityLanguage,
 	setSessionOrdinal,
 	SessionNotFoundError,
@@ -35,7 +36,12 @@ import { isLocale, messages, toLocale } from '#lib/i18n/index.ts';
 import { ALIAS_LANGUAGE_PATTERN, type EntityAlias } from '@canonry/lang';
 import { ImageModelNotConfiguredError, resolveImageModel, resolveStyle } from '@canonry/media';
 import { AiDisabledError, completeEntry, generatePlanDiffs, semanticDiff } from '@canonry/copilot';
-import { MissingGatewayEnvError, ModelNotConfiguredError, UnknownProviderError } from '@canonry/ai';
+import {
+	InsufficientCreditsError,
+	MissingGatewayEnvError,
+	ModelNotConfiguredError,
+	UnknownProviderError
+} from '@canonry/ai';
 import { db } from '#lib/server/db.ts';
 import { scheduleCanonSaveJob, scheduleEntityIndexJob } from '#lib/server/jobs/index.ts';
 import { identityGateway, modelFactory } from '#lib/server/copilot.ts';
@@ -46,7 +52,8 @@ import {
 	pendingUpdateProposalsForEntity,
 	ProposalAlreadyDecidedError,
 	ProposalNotFoundError,
-	rejectProposal
+	rejectProposal,
+	hasDraftedPatch
 } from '#lib/server/proposals.ts';
 import {
 	entryReview,
@@ -367,8 +374,11 @@ export const actions: Actions = {
 		// existence is not what is being hidden here.
 		if (role === 'viewer') error(403, messages(locals.locale).entry.errors.viewerCannotEdit);
 
-		const rawBody = (await request.formData()).get('body');
-		if (typeof rawBody !== 'string') {
+		const form = await request.formData();
+		const rawBody = form.get('body');
+		// What the writing started from, so a save never lands on text its writer has not seen.
+		const rawBase = form.get('base');
+		if (typeof rawBody !== 'string' || typeof rawBase !== 'string') {
 			return fail(400, { saveError: messages(locals.locale).entry.errors.missingBody });
 		}
 
@@ -383,31 +393,47 @@ export const actions: Actions = {
 
 		// One write path for the revision, the body and its language (SPEC.md §17), attributed
 		// to the signed-in account (issue #86).
-		const saved = await saveEntityBody(conn, {
-			universeId: world.id,
-			entityId: current.id,
-			entityName: current.name,
-			entityAliases: current.aliases,
-			parentRevisionId: history[0]?.id,
-			authorUserId: userId,
-			body,
-			current: { language: current.language, languageSource: current.languageSource }
-		});
+		let saved;
+		try {
+			saved = await saveEntityBody(conn, {
+				universeId: world.id,
+				entityId: current.id,
+				entityName: current.name,
+				entityAliases: current.aliases,
+				parentRevisionId: history[0]?.id,
+				authorUserId: userId,
+				body,
+				current: { language: current.language, languageSource: current.languageSource },
+				expectedBody: rawBase.replace(/\r\n/g, '\n')
+			});
+		} catch (err) {
+			if (err instanceof EntityBodyChangedError) {
+				return fail(409, { conflict: err.currentBody });
+			}
+			throw err;
+		}
 
-		// Scheduled after the commit above, so the job reads a body Postgres has written.
-		scheduleCanonSaveJob({
-			universeId: world.id,
-			entityId: current.id,
-			entityName: current.name,
-			userId,
-			oldBody: current.body,
-			newBody: body,
-			// The worker cannot negotiate a locale from a request that has ended.
-			locale: locals.locale,
-			triggerRevisionId: saved.revisionId
-		});
+		// An entry that was empty and still is has nothing to read, and no job would ever answer
+		// for it.
+		const nothingToRead = current.body === '' && body === '';
+		if (!nothingToRead) {
+			// Scheduled after the commit above, so the job reads a body Postgres has written.
+			scheduleCanonSaveJob({
+				universeId: world.id,
+				entityId: current.id,
+				entityName: current.name,
+				userId,
+				oldBody: current.body,
+				newBody: body,
+				// The worker cannot negotiate a locale from a request that has ended.
+				locale: locals.locale,
+				triggerRevisionId: saved.revisionId
+			});
+		}
 
-		return { saved: { revisionId: saved.revisionId, at: saved.savedAt.getTime() } };
+		return {
+			saved: { revisionId: saved.revisionId, at: saved.savedAt.getTime(), nothingToRead }
+		};
 	},
 
 	/** LOR-1234 (B20): the session's place on the table's timeline. A number another session has
@@ -488,7 +514,7 @@ export const actions: Actions = {
 		const t = messages(locals.locale);
 		const mine = await savePlanCandidates(conn, world.id, current.id);
 		const wanted = mine.find((c) => c.row.id === proposalId)?.row;
-		if (!wanted) return fail(404, { dropError: t.proposals.errors.proposalNotFound });
+		if (!wanted) return fail(404, { dropError: t.entry.review.cannotDrop });
 		// The row on screen stands for every undrafted candidate of this entry's saves that
 		// touches the same entry.
 		const ids = undraftedByTarget(mine)
@@ -505,34 +531,34 @@ export const actions: Actions = {
 				err instanceof ProposalAlreadyDecidedError ||
 				err instanceof ProposalHasDiffError
 			) {
-				return fail(409, { dropError: err.message });
+				return fail(409, { dropError: t.entry.review.cannotDrop });
 			}
 			throw err;
 		}
 	},
 
 	/** RD9: drafting starts only here, from the button that carries its price: one draft for each
-	 * entry the page lists, written against the edits that found it. */
-	draft: async ({ params, locals }) => {
+	 * entry the button was pressed for, written against the edits that found it. What has turned
+	 * up since the page listed them is not drafted, and not charged. */
+	draft: async ({ request, params, locals }) => {
 		const { conn, world, current, userId, role } = await loadEntry(
 			locals,
 			params.universe,
 			params.slug
 		);
 		requireProposalDecider({ role }, locals.locale);
-		const groups = undraftedByTarget(await savePlanCandidates(conn, world.id, current.id));
+		const listed = new Set((await request.formData()).getAll('proposalId'));
+		const groups = undraftedByTarget(await savePlanCandidates(conn, world.id, current.id))
+			.map((group) => group.slice(0, group.findIndex((c) => listed.has(c.row.id)) + 1))
+			.filter((group) => group.length > 0);
+		const chosen = new Set(groups.map((group) => group.at(-1)!.row.id));
 		const diff = await savedChanges(
 			conn,
 			groups.flat().map((c) => c.triggerRevisionId)
 		);
-		// An older save's candidate for the same entry is covered by the newest one's draft.
-		for (const group of groups) {
-			for (const older of group.slice(0, -1)) {
-				await dropCandidateFromPlan(conn, { universeId: world.id, proposalId: older.row.id });
-			}
-		}
 		const plans = new Set(groups.flatMap((group) => group.at(-1)!.row.planId ?? []));
 		const t = messages(locals.locale);
+		let failed: ActionFailure<{ draftError: string }> | null = null;
 		try {
 			for (const planId of plans) {
 				await generatePlanDiffs({
@@ -547,23 +573,38 @@ export const actions: Actions = {
 					// drafted prose, which `generatePlanDiffs` reads per candidate (SPEC.md §17).
 					locale: locals.locale,
 					modelFactory,
-					gateway: identityGateway
+					gateway: identityGateway,
+					proposalIds: chosen
 				});
 			}
 		} catch (err) {
 			if (err instanceof AiDisabledError) {
-				return fail(403, { draftError: t.entry.complete.aiOff });
-			}
-			if (
+				failed = fail(403, { draftError: t.entry.complete.aiOff });
+			} else if (err instanceof InsufficientCreditsError) {
+				failed = fail(402, { draftError: t.entry.review.outOfCredits });
+			} else if (
 				err instanceof MissingGatewayEnvError ||
 				err instanceof ModelNotConfiguredError ||
 				err instanceof UnknownProviderError
 			) {
-				return fail(503, { draftError: t.entry.review.cannotDraft(err.message) });
+				console.error(
+					JSON.stringify({ event: 'entry_draft_failed', universeId: world.id, error: err.message })
+				);
+				failed = fail(503, { draftError: t.entry.review.cannotDraft });
+			} else {
+				throw err;
 			}
-			throw err;
 		}
-		return { drafted: true };
+		// An older save's candidate for the same entry is covered by the draft, once there is one.
+		const after = await savePlanCandidates(conn, world.id, current.id);
+		const drafted = new Set(after.filter((c) => hasDraftedPatch(c.row.patch)).map((c) => c.row.id));
+		for (const group of groups) {
+			if (!drafted.has(group.at(-1)!.row.id)) continue;
+			for (const older of group.slice(0, -1)) {
+				await dropCandidateFromPlan(conn, { universeId: world.id, proposalId: older.row.id });
+			}
+		}
+		return failed ?? { drafted: true };
 	},
 
 	/** LOR-1234: when a relationship holds, set on every claim behind one row of the relations

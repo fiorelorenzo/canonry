@@ -850,7 +850,9 @@ export interface Messages {
 			nothing: string;
 			failed: string;
 			stillReading: string;
-			cannotDraft: (message: string) => string;
+			cannotDraft: string;
+			outOfCredits: string;
+			cannotDrop: string;
 			newName: (name: string, kind: string) => string;
 			createEntry: string;
 			notAnEntry: string;
@@ -1615,6 +1617,14 @@ export interface Messages {
 			headingSettled: string;
 			/** "2 of 3", shown only when the region holds more than one. */
 			position: (index: number, total: number) => string;
+			/** Said aloud after a decision, with the card now in view. */
+			announced: (
+				decision: 'accept' | 'reject' | 'undo',
+				name: string,
+				position: number,
+				total: number,
+				shown: string
+			) => string;
 			/** Confirms an accept landed in canon, where the reader is already looking. */
 			failed: (message: string) => string;
 			/** Pending on this entry with no drafted text yet, so C3's checklist on the plan

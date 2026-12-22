@@ -67,6 +67,7 @@
 	 * filter switch) still remounts via its own `{#key}`.
 	 */
 	import { flushSync } from 'svelte';
+	import { swallowHeldDecision } from './decision-keys.js';
 	import { resolve } from '$app/paths';
 	import { enhance } from '$app/forms';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
@@ -273,6 +274,7 @@
 	function onKeydown(event: KeyboardEvent): void {
 		const target = event.target as HTMLElement | null;
 		if (target && ['INPUT', 'TEXTAREA'].includes(target.tagName)) return;
+		if (swallowHeldDecision(event)) return;
 		if (event.key === 'j') {
 			event.preventDefault();
 			move(1);

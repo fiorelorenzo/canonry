@@ -721,11 +721,23 @@ export interface SaveEntityBodyInput {
 	/** The entity's language state before this save, so detection can refuse to run over a
 	 * human's choice. Callers already have this from the row they loaded to get here. */
 	current: StoredEntityLanguage;
+	/** The text the writing started from. Given, a save over anything else is refused
+	 * (`EntityBodyChangedError`), checked under the row's lock. */
+	expectedBody?: string;
 }
 
 export interface SaveEntityBodyResult extends EntityLanguageState {
 	revisionId: string;
 	savedAt: Date;
+}
+
+/** The entry no longer reads as the writer's text started from, and saving would put theirs over
+ * what is there without their having seen it. `currentBody` is what is there. */
+export class EntityBodyChangedError extends Error {
+	constructor(readonly currentBody: string) {
+		super('the entry has changed since this text was started');
+		this.name = 'EntityBodyChangedError';
+	}
 }
 
 /**
@@ -740,6 +752,16 @@ export async function saveEntityBody(
 ): Promise<SaveEntityBodyResult> {
 	const next = nextEntityLanguage(input.current, input.body);
 	return db.transaction(async (tx) => {
+		if (input.expectedBody !== undefined) {
+			const [now] = await tx
+				.select({ body: entity.body })
+				.from(entity)
+				.where(eq(entity.id, input.entityId))
+				.for('update');
+			if (now && now.body !== input.expectedBody && now.body !== input.body) {
+				throw new EntityBodyChangedError(now.body);
+			}
+		}
 		const [rev] = await tx
 			.insert(revision)
 			.values({

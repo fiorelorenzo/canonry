@@ -657,7 +657,11 @@ export const it: Messages = {
 			failed: 'Non sono riuscito a ricavare cosa tocca questa modifica.',
 			stillReading:
 				'Sta impiegando pi\u00f9 del solito. Ricarica la pagina pi\u00f9 tardi per vedere cosa \u00e8 emerso.',
-			cannotDraft: (message) => `Non posso preparare le modifiche: ${message}`,
+			cannotDraft:
+				'Non posso preparare le modifiche: il modello che le scrive non è disponibile. Non è stato addebitato nulla.',
+			outOfCredits:
+				'I crediti sono finiti a metà. Quelle preparate sono qui sotto; le altre restano in elenco.',
+			cannotDrop: 'Non è stato possibile toglierla: nel frattempo è cambiata.',
 			newName: (name, kind) => `Creare una voce per ${name} (${kind})?`,
 			createEntry: 'Crea la voce',
 			notAnEntry: 'No',
@@ -1374,6 +1378,10 @@ export const it: Messages = {
 				pending === 1 ? '1 proposta da rivedere' : `${pending} proposte da rivedere`,
 			headingSettled: 'Nessuna proposta in attesa qui',
 			position: (index, total) => `${index} di ${total}`,
+			announced: (decision, name, position, total, shown) => {
+				const done = { accept: 'Accettata', reject: 'Scartata', undo: 'Annullata' }[decision];
+				return `${done}: ${name}. Ora ${position} di ${total}: ${shown}.`;
+			},
 			failed: (message) => `Non è stato possibile registrare la decisione: ${message}`,
 			awaitingDiff: (count) =>
 				count === 1

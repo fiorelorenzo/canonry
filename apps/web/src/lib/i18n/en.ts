@@ -652,7 +652,11 @@ export const en: Messages = {
 			nothing: 'No other entry came up for this change.',
 			failed: 'What this change touches could not be worked out.',
 			stillReading: 'This is taking longer than usual. Reload the page later to see what came up.',
-			cannotDraft: (message) => `The changes cannot be drafted: ${message}`,
+			cannotDraft:
+				'The changes cannot be drafted: the model that writes them is not available. Nothing was charged.',
+			outOfCredits:
+				'You ran out of credits part way through. What was drafted is below; the rest is still listed.',
+			cannotDrop: 'That one could not be dropped: it has changed in the meantime.',
 			newName: (name, kind) => `Is ${name} a new entry (${kind})?`,
 			createEntry: 'Create the entry',
 			notAnEntry: 'No',
@@ -1322,6 +1326,10 @@ export const en: Messages = {
 				pending === 1 ? '1 proposal to review' : `${pending} proposals to review`,
 			headingSettled: 'Nothing waiting here',
 			position: (index, total) => `${index} of ${total}`,
+			announced: (decision, name, position, total, shown) => {
+				const done = { accept: 'Accepted', reject: 'Rejected', undo: 'Undone' }[decision];
+				return `${done}: ${name}. Now ${position} of ${total}: ${shown}.`;
+			},
 			failed: (message) => `That decision did not go through: ${message}`,
 			awaitingDiff: (count) =>
 				count === 1

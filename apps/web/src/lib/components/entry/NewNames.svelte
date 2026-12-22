@@ -12,6 +12,7 @@
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { getKindCatalogue } from '#lib/kinds-context.ts';
 	import { decideProposal, InlineReviewError } from '#lib/proposals/inline.ts';
+	import { swallowHeldDecision } from '#lib/components/proposals/decision-keys.js';
 	import { noteAccept, refreshLoremaster } from '#lib/components/loremaster/signals.svelte.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { EvidenceQuote } from '#lib/components/ui/evidence-quote/index.ts';
@@ -45,6 +46,7 @@
 	let chips = $state<Chip[]>(names.map((n) => ({ ...n, created: false })));
 	let busy = $state<string | null>(null);
 	let failure = $state<string | null>(null);
+	let list = $state<HTMLElement | null>(null);
 
 	$effect(() => {
 		const known = new Set(untrack(() => chips).map((chip) => chip.id));
@@ -64,6 +66,8 @@
 			if (action === 'accept') noteAccept(universeSlug);
 			else void refreshLoremaster(universeSlug);
 			await refreshAll();
+			// The pressed button went with the question it answered.
+			list?.focus({ preventScroll: true });
 		} catch (err) {
 			failure = err instanceof InlineReviewError ? err.message : String(err);
 		} finally {
@@ -73,7 +77,15 @@
 </script>
 
 {#if chips.length > 0 || failure}
-	<div class="space-y-3" data-new-names>
+	<!-- A held Enter decides one name, not the next one too (guardrail 1). -->
+	<!-- svelte-ignore a11y_no_static_element_interactions -->
+	<div
+		class="space-y-3 outline-none"
+		tabindex="-1"
+		bind:this={list}
+		onkeydown={swallowHeldDecision}
+		data-new-names
+	>
 		{#each chips as chip (chip.id)}
 			{@const slug = entries.find((entry) => entry.name === chip.name)?.slug}
 			<ProposalFrame decided={chip.created} class="space-y-2.5 p-3" data-new-name={chip.name}>

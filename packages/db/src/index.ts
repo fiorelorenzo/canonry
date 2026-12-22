@@ -148,6 +148,7 @@ export {
 export {
 	nextEntityLanguage,
 	saveEntityBody,
+	EntityBodyChangedError,
 	setEntityLanguage,
 	setEntityAliases,
 	resetEntityLanguageToDetected,

@@ -44,6 +44,7 @@
 	import SessionOrdinalControl from '#lib/components/entry/SessionOrdinalControl.svelte';
 	import {
 		clearDraft,
+		settleSave,
 		draftKey,
 		readDraft,
 		writeDraft,
@@ -107,6 +108,7 @@
 
 	function startWriting(): void {
 		discarded = null;
+		theirs = null;
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- `readUrl` is resolved
 		void goto(`${readUrl}?write`, { reset: false });
 	}
@@ -115,12 +117,17 @@
 		return goto(readUrl, { reset: false, replace: true });
 	}
 
-	function cancelWriting(): void {
+	/** Text just thrown away is offered back for a while. */
+	function offerBack(draft: WritingDraft | null): void {
 		clearTimeout(discardedTimer);
-		discarded = body === base ? null : { body, base };
-		if (discarded) discardedTimer = setTimeout(() => (discarded = null), 8000);
+		discarded = draft;
+		if (draft) discardedTimer = setTimeout(() => (discarded = null), 8000);
+	}
+
+	function cancelWriting(): void {
+		offerBack(body === base ? null : { body, base });
 		tracking = false;
-		clearDraft(localStorage, storageKey());
+		clearDraft(localStorage, storageKey(), body);
 		void leaveWriting();
 	}
 
@@ -130,13 +137,17 @@
 	}
 
 	function discardUnsaved(): void {
-		clearDraft(localStorage, storageKey());
+		if (!unsaved) return;
+		offerBack(unsaved);
+		clearDraft(localStorage, storageKey(), unsaved.body);
 		unsaved = null;
 	}
 
 	let saving = $state(false);
 	let saveError = $state<string | null>(null);
 	let saved = $state<SavedMark | null>(null);
+	/** What a refused save found in the entry: the next Save replaces it, knowingly. */
+	let theirs = $state<string | null>(null);
 	let saveForm = $state<HTMLFormElement | null>(null);
 
 	const saveShortcut = SHORTCUTS.find((shortcut) => shortcut.id === 'save')!;
@@ -247,6 +258,7 @@
 				type="button"
 				variant="ghost"
 				class="max-sm:size-10 max-sm:px-0"
+				disabled={saving}
 				onclick={cancelWriting}
 			>
 				<XIcon aria-hidden="true" class="sm:hidden" />
@@ -332,8 +344,18 @@
 				{/if}
 
 				{#if writing}
-					{#if base !== data.entity.body}
-						<Notice tone="warn" class="mb-4">{t.entry.page.changedElsewhere}</Notice>
+					{#if theirs !== null || base !== data.entity.body}
+						<Notice tone="warn" class="mb-4">
+							<p>{t.entry.page.changedElsewhere}</p>
+							{#if theirs !== null}
+								<p class="mt-2 text-meta font-medium text-muted">
+									{t.proposals.diffCard.currentText}
+								</p>
+								<p class="max-h-48 overflow-y-auto whitespace-pre-wrap text-ink" data-current-text>
+									{theirs}
+								</p>
+							{/if}
+						</Notice>
 					{/if}
 					<MarkdownEditor
 						bind:this={editor}
@@ -364,17 +386,32 @@
 						use:enhance={() => {
 							saving = true;
 							saveError = null;
+							const sent = body;
 							return async ({ result, update }) => {
 								if (result.type === 'success' && result.data?.saved) {
 									const mark = result.data.saved as SavedMark;
 									tracking = false;
-									clearDraft(localStorage, storageKey());
 									await update({ reset: false });
 									saved = mark;
-									await leaveWriting();
+									theirs = null;
+									const then = settleSave(localStorage, storageKey(), {
+										sent,
+										current: body,
+										saved: data.entity.body
+									});
+									if (then === 'leave') await leaveWriting();
+									else {
+										base = data.entity.body;
+										tracking = true;
+									}
 									void refreshLoremaster(data.universe.slug);
 								} else if (result.type === 'failure') {
-									saveError = String(result.data?.saveError ?? '');
+									if (typeof result.data?.conflict === 'string') {
+										theirs = result.data.conflict;
+										base = result.data.conflict;
+									} else {
+										saveError = String(result.data?.saveError ?? '');
+									}
 								} else {
 									await update({ reset: false });
 								}
@@ -383,6 +420,7 @@
 						}}
 					>
 						<input type="hidden" name="body" value={body} />
+						<input type="hidden" name="base" value={base} />
 					</form>
 
 					<div class="mt-10 flex flex-col gap-4 border-t border-line pt-4">

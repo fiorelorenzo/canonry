@@ -12,6 +12,7 @@
 	import { enhance } from '$app/forms';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { speaksFor, watchSave, type SavedMark } from './save-wait.js';
+	import { swallowHeldDecision } from '#lib/components/proposals/decision-keys.js';
 	import { refreshLoremaster } from '#lib/components/loremaster/signals.svelte.ts';
 	import LoremasterFace from '#lib/components/loremaster/LoremasterFace.svelte';
 	import InlineProposalReview from '#lib/components/proposals/InlineProposalReview.svelte';
@@ -55,7 +56,9 @@
 		[polled, review.job].find((candidate) => candidate && speaksFor(candidate, saved)) ?? null
 	);
 	let waiting = $derived(
-		aiEnabled && (saved === null ? job?.state === 'running' : !job || job.state === 'running')
+		aiEnabled &&
+			!saved?.nothingToRead &&
+			(saved === null ? job?.state === 'running' : !job || job.state === 'running')
 	);
 
 	$effect(() => {
@@ -109,6 +112,7 @@
 
 	let drafting = $state(false);
 	let dropping = $state<string | null>(null);
+	let touched = $state<HTMLElement | null>(null);
 	let failure = $state<string | null>(null);
 
 	let nothing = $derived(
@@ -128,10 +132,13 @@
 </script>
 
 {#if waiting || review.undrafted.length > 0 || decisionsShown || review.awaitingElsewhere.count > 0 || nothing || failed}
+	<!-- A held Enter presses nothing twice (guardrail 1). -->
+	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 	<section
 		id="entry-review"
 		aria-label={t.entry.review.regionLabel}
 		class="scroll-mt-(--page-band-h) space-y-4"
+		onkeydown={swallowHeldDecision}
 	>
 		{#if waiting}
 			<div class="rounded-lg border border-line bg-panel-2 p-3">
@@ -145,7 +152,7 @@
 		{/if}
 
 		{#if review.undrafted.length > 0}
-			<div class="space-y-3" data-touch-plan>
+			<div class="space-y-3 outline-none" tabindex="-1" bind:this={touched} data-touch-plan>
 				<div>
 					<h2 class="text-title font-semibold text-ink">
 						{t.entry.review.touches(review.undrafted.length)}
@@ -171,11 +178,17 @@
 							};
 						}}
 					>
+						{#each review.undrafted as candidate (candidate.id)}
+							<input type="hidden" name="proposalId" value={candidate.id} />
+						{/each}
+						<!-- Off while a save is being read: the list is about to change, and with it the
+						     price. -->
 						<Button
 							type="submit"
 							variant="lore"
 							busy={drafting}
 							busyLabel={t.entry.review.drafting}
+							disabled={waiting && !gaveUp}
 						>
 							{t.entry.review.draft(
 								review.undrafted.length,
@@ -227,6 +240,8 @@
 										if (result.type === 'failure') failure = String(result.data?.dropError ?? '');
 										await update({ reset: false });
 										dropping = null;
+										// The pressed button went with its row.
+										touched?.focus({ preventScroll: true });
 										void refreshLoremaster(universeSlug);
 									};
 								}}

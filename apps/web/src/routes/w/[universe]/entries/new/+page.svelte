@@ -15,6 +15,7 @@
 	import { beforeNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { messages } from '#lib/i18n/index.ts';
+	import { asksBeforeLeaving } from '#lib/components/entries/leave-guard.js';
 	import { getKindCatalogue } from '#lib/kinds-context.ts';
 	import { formatShortcut, isDismissKey, matchesShortcut, SHORTCUTS } from '#lib/keys.ts';
 	import { Page } from '#lib/components/ui/page/index.ts';
@@ -132,7 +133,13 @@
 
 	// Typed text is in this page and nowhere else until it is saved.
 	beforeNavigate((navigation) => {
-		if (saving || (typed === newEntryName(data.initialName) && !body.trim())) return;
+		const asks = asksBeforeLeaving({
+			typed: typed !== newEntryName(data.initialName) || Boolean(body.trim()),
+			saving,
+			to: navigation.to?.url.pathname ?? null,
+			pointedTo: existing ? resolve(`w/${data.current.slug}/e/${existing.slug}`) : null
+		});
+		if (!asks) return;
 		// Closing or reloading the tab takes the browser's own question.
 		if (navigation.willUnload || !confirm(t.leaveAsk)) navigation.cancel();
 	});

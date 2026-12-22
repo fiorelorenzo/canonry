@@ -4,6 +4,7 @@
  * entry's candidates, and dropped only within them; a viewer gets none of it.
  */
 import { randomUUID } from 'node:crypto';
+import { InsufficientCreditsError } from '@canonry/ai';
 import { AUDIT_PAIR_CAP } from '@canonry/copilot';
 import { closeDb, createDb, eq, priceOf, type Db } from '@canonry/db';
 import {
@@ -27,12 +28,15 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { actions, load } from './+page.server.js';
 
 const prompts = vi.hoisted(() => [] as string[]);
+/** What the model throws instead of answering, when a test sets it. */
+const modelFails = vi.hoisted(() => ({ with: null as Error | null }));
 
 vi.mock('#lib/server/copilot.ts', async (original) => ({
 	...(await original<typeof Copilot>()),
 	modelFactory: () =>
 		new MockLanguageModelV4({
 			doGenerate: async (options) => {
+				if (modelFails.with) throw modelFails.with;
 				prompts.push(JSON.stringify(options.prompt));
 				return {
 					content: [{ type: 'text', text: JSON.stringify({ summary: 'S', after: 'A new body.' }) }],
@@ -285,7 +289,7 @@ describe('the pane about change beside an entry (LOR-1594)', () => {
 	});
 
 	it('drafts one per entry, only this entry’s, against the edit that found them', async () => {
-		await actions.draft!(event(gm));
+		await actions.draft!(event(gm, { proposalId: proposals.ratAgain! }));
 		const patchOf = async (key: string) =>
 			(await db.select().from(proposal).where(eq(proposal.id, proposals[key]!)))[0]!.patch;
 		expect(await patchOf('ratAgain')).toMatchObject({ after: 'A new body.' });
@@ -369,6 +373,104 @@ describe('the pane about change beside an entry (LOR-1594)', () => {
 			state: 'done'
 		});
 		expect(review!.undrafted.map((c) => c.rationale)).toContain('because salt');
+	});
+
+	/** Undrafted candidates of this entry's saves, one per named entry, as a new save lists them. */
+	async function listed(...targets: string[]) {
+		const [plan] = await db
+			.insert(proposalPlan)
+			.values({
+				universeId,
+				trigger: 'save',
+				triggerEntityId: entries.Aldric,
+				summary: 's',
+				status: 'ready'
+			})
+			.returning();
+		const rows = await db
+			.insert(proposal)
+			.values(
+				targets.map((target) => ({
+					universeId,
+					planId: plan!.id,
+					trigger: 'save' as const,
+					kind: 'update' as const,
+					targetEntityId: entries[target],
+					patch: {},
+					rationale: target,
+					evidence: [],
+					outcome: 'pending' as const
+				}))
+			)
+			.returning();
+		return rows.map((row) => row.id);
+	}
+	const patchById = async (id: string) =>
+		(await db.select().from(proposal).where(eq(proposal.id, id)))[0]?.patch;
+	const post = (action: 'draft' | 'drop' | 'save', fields: [string, string][], locals = gm) =>
+		actions[action]!({
+			...event(locals),
+			request: new Request('http://test', {
+				method: 'POST',
+				body: new URLSearchParams(fields)
+			})
+		});
+
+	it('drafts what the button listed, and not what turned up since', async () => {
+		const [watch] = await listed('Watch');
+		const [ledger] = await listed('Ledger');
+		await post('draft', [['proposalId', watch!]]);
+		expect(await patchById(watch!)).toMatchObject({ after: 'A new body.' });
+		expect(await patchById(ledger!)).toEqual({});
+	});
+
+	it('says in the reader’s language that the credits ran out, and drops nothing', async () => {
+		const [older] = await listed('Salt');
+		const [newer] = await listed('Salt');
+		modelFails.with = new InsufficientCreditsError(ids[0]!, 1, 0);
+		const refused = (await post('draft', [['proposalId', newer!]], {
+			...gm,
+			locale: 'it'
+		})) as { status: number; data: { draftError: string } };
+		modelFails.with = null;
+		expect(refused.status).toBe(402);
+		expect(refused.data.draftError).toContain('crediti');
+		expect([await patchById(older!), await patchById(newer!)]).toEqual([{}, {}]);
+	});
+
+	it('answers a refused drop in the reader’s language', async () => {
+		const refused = (await post('drop', [['proposalId', randomUUID()]], {
+			...gm,
+			locale: 'it'
+		})) as { status: number; data: { dropError: string } };
+		expect(refused.data.dropError).toBe(
+			'Non è stato possibile toglierla: nel frattempo è cambiata.'
+		);
+	});
+
+	it('does not save over text the writer has not seen', async () => {
+		const stored = async () =>
+			(await db.select().from(entity).where(eq(entity.id, entries.Aldric!)))[0]!.body;
+		const now = await stored();
+		const refused = (await post('save', [
+			['body', 'Mine.'],
+			['base', 'What I started from.']
+		])) as { status: number; data: { conflict: string } };
+		expect([refused.status, refused.data.conflict, await stored()]).toEqual([409, now, now]);
+		await post('save', [
+			['body', 'Mine.'],
+			['base', refused.data.conflict]
+		]);
+		expect(await stored()).toBe('Mine.');
+	});
+
+	it('does not wait for a read of an empty entry saved empty', async () => {
+		await db.update(entity).set({ body: '' }).where(eq(entity.id, entries.Aldric!));
+		const answer = (await post('save', [
+			['body', ''],
+			['base', '']
+		])) as { saved: { nothingToRead: boolean } };
+		expect(answer.saved.nothingToRead).toBe(true);
 	});
 
 	it('refuses a viewer’s save', async () => {

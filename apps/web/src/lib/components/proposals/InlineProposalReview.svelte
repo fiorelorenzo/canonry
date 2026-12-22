@@ -34,6 +34,7 @@
 	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import RejectChips from './RejectChips.svelte';
 	import { decideProposal, InlineReviewError } from '#lib/proposals/inline.ts';
+	import { swallowHeldDecision } from './decision-keys.js';
 
 	let {
 		candidates,
@@ -88,6 +89,8 @@
 	let busy = $state(false);
 	let failure = $state<string | null>(null);
 	let region = $state<HTMLElement | null>(null);
+	/** What a screen reader hears once a decision has changed the card in view. */
+	let announcement = $state('');
 
 	// New arrivals (a second generation on the same entry, a re-run of the page's load) join
 	// the list; a card already decided in this session keeps the outcome it has, so its undo
@@ -154,11 +157,21 @@
 			if (item) item.outcome = action === 'undo' ? 'pending' : `${action}ed`;
 			rejectChipsFor = action === 'reject' ? target.id : null;
 			currentId = action === 'undo' ? target.id : nextPendingAfter(target.id);
+			announcement = t.inline.announced(
+				action,
+				target.targetName ?? '',
+				currentIndex + 1,
+				items.length,
+				current?.targetName ?? ''
+			);
+			// The button that was pressed is gone with its card. Focus goes to the region, so the
+			// next key press is a decision taken on purpose.
+			await tick();
+			focusRegion();
 			offerUndo(action === 'accept' ? target.id : null);
 			if (action === 'accept') noteAccept(universeSlug);
 			else void refreshLoremaster(universeSlug);
 			onDecided?.(action, target);
-			void reveal();
 		} catch (err) {
 			failure = err instanceof InlineReviewError ? err.message : String(err);
 			// LOR-1689: the card says the entry has moved on, beside what it says now.
@@ -192,6 +205,7 @@
 	function onKeydown(event: KeyboardEvent): void {
 		const target = event.target as HTMLElement | null;
 		if (target && ['INPUT', 'TEXTAREA'].includes(target.tagName)) return;
+		if (swallowHeldDecision(event)) return;
 		let act: () => void;
 		if (matchesShortcut(event, next!)) act = () => move(1);
 		else if (matchesShortcut(event, previous!)) act = () => move(-1);
@@ -255,20 +269,25 @@
 		</div>
 	{/if}
 
+	<p class="sr-only" aria-live="polite" data-announcement>{announcement}</p>
+
 	{#if current}
-		<ProposalDiffCard
-			candidate={current}
-			{universeSlug}
-			showRejectChips={false}
-			keys={{ accept: 'A', reject: 'R' }}
-			sentence={sentences[current.id]}
-			{locale}
-			{headingLevel}
-			onAccept={() => void decide('accept')}
-			onReject={() => void decide('reject')}
-			onRejectReason={(reason) => void pickReason(reason)}
-			onUndo={() => void decide('undo')}
-		/>
+		<!-- One card per proposal: no button survives from one card into the next. -->
+		{#key current.id}
+			<ProposalDiffCard
+				candidate={current}
+				{universeSlug}
+				showRejectChips={false}
+				keys={{ accept: 'A', reject: 'R' }}
+				sentence={sentences[current.id]}
+				{locale}
+				{headingLevel}
+				onAccept={() => void decide('accept')}
+				onReject={() => void decide('reject')}
+				onRejectReason={(reason) => void pickReason(reason)}
+				onUndo={() => void decide('undo')}
+			/>
+		{/key}
 	{/if}
 
 	{#if undoable}
