@@ -1420,32 +1420,36 @@ export const en: Messages = {
 		},
 
 		start: {
-			headTitle: 'New universe · Canonry',
-			heading: 'Name your universe',
-			description:
-				"Everything in Canonry lives inside one. You can add more later from any universe's switcher.",
-			nameLabel: 'Universe name',
-			namePlaceholder: 'Valdoria Reach',
-			importCard: {
-				heading: 'Import a world',
-				description:
-					'Notes, a wiki export, or a PDF. Confirm what Canonry detected before anything runs.',
-				cta: 'Import my world'
-			},
-			emptyCard: {
-				heading: 'Start empty',
-				description: 'Nothing to bring in yet. Add entries by hand from the switcher.',
-				cta: 'Create empty'
-			},
-			preindexedCard: {
-				heading: (baseName) => `Start from ${baseName}`,
-				genericHeading: 'Derive from a pre-indexed universe',
-				description: 'Pre-indexed. Your canon always wins over it, diverge entry by entry.',
+			headTitle: 'Start a world · Canonry',
+			heading: 'Start with your world',
+			headingFor: (worldName) => `First words for ${worldName}`,
+			intro: 'Write one sentence, or bring the notes you already have. The rest comes after.',
+			sentenceLabel: 'One sentence about your world',
+			sentencePlaceholder: 'Valdoria is a free port where the Watch goes unpaid.',
+			sentenceHint: 'It stays as you wrote it, word for word, in the first entry.',
+			example: 'Use the example sentence',
+			nameLabel: 'Name of your world',
+			kindLabel: 'Kind of its first entry',
+			firstEntry: (name) => `The first entry is called “${name}”.`,
+			namesNote:
+				'If the Loremaster reads it, it asks about new names one at a time. None becomes an entry until you say so.',
+			open: 'Open the world',
+			openExisting: (worldName) => `Write it in ${worldName}`,
+			opening: 'Opening…',
+			notesHeading: 'Already have notes?',
+			afterImport:
+				'Canonry reads them and prepares proposals. None enters your canon until you accept it.',
+			empty: 'Open an empty world',
+			defaultName: (userName) => `${userName}’s world`,
+			preindexed: {
 				cta: (baseName) => `Start from ${baseName}`,
+				description: 'Already indexed. Your canon always wins over it, diverge entry by entry.',
 				notConfigured: 'No pre-indexed universe is configured on this deployment yet.'
 			},
-			creating: 'Creating…',
-			errors: { nameRequired: 'Name your universe first.' }
+			errors: {
+				nameRequired: 'Name your world first.',
+				sentenceRequired: 'Write a sentence first.'
+			}
 		},
 
 		upload: {
@@ -1518,8 +1522,6 @@ export const en: Messages = {
 				checking: 'Checking…'
 			},
 			estimate: {
-				heading: 'Import estimate',
-				summary: (fileName, playbookLabel) => `${fileName}, ${playbookLabel} playbook`,
 				sizeLabel: 'Size',
 				documentCount: (count) => `${count} document${count === 1 ? '' : 's'}`,
 				timeLabel: 'Time',
@@ -1532,7 +1534,8 @@ export const en: Messages = {
 					const form = pluralRules('en').select(Math.round(credits));
 					return form === 'one' ? `${n} credit` : `${n} credits`;
 				},
-				startButton: 'Start import',
+				startFor: (credits) => `Start the import, about ${credits}`,
+				consent: 'Nothing runs and nothing is spent until you press it.',
 				starting: 'Starting import…'
 			},
 			errors: {
@@ -1577,9 +1580,6 @@ export const en: Messages = {
 
 		job: {
 			headTitle: (universeName) => `Importing into ${universeName} · Canonry`,
-			firstAcceptHeading: 'First accept',
-			firstAcceptMessage: (seconds) =>
-				`Accepted in ${seconds}s from the moment you started this import.`,
 			headingRunning: 'Importing your world',
 			headingTerminal: {
 				finished: 'Import finished',
@@ -1595,14 +1595,27 @@ export const en: Messages = {
 				cancelled: 'cancelled',
 				failed: 'failed'
 			},
-			statusLine: (proposalsEmitted, documentCount, statusWord) =>
-				`${proposalsEmitted} proposal${proposalsEmitted === 1 ? '' : 's'} so far · ${documentCount} document${documentCount === 1 ? '' : 's'} total · status: ${statusWord}`,
+			processed: (done, total) => `${done} of ${total} document${total === 1 ? '' : 's'} read`,
+			reading: 'Reading your notes. You can leave this page: the import goes on.',
+			progressLabel: 'Documents read',
+			cancel: 'Cancel the import',
+			cancelAsk:
+				'Stop the import now? What it has proposed stays for you to review. A cancelled import cannot be continued.',
+			cancelConfirm: 'Stop the import',
+			keepGoing: 'Keep going',
+			resumeFor: (credits) => `Continue, about ${credits}`,
+			resuming: 'Continuing…',
+			startAgain: 'Start the import again',
+			startAgainHint:
+				'It cannot be continued from here. Starting it again reads the file from the beginning.',
 			reviewNow: (count) => `Review ${count} now`,
 			goToUniverse: (universeName) => `Go to ${universeName}`,
 			errors: {
+				notResumable: 'This import cannot be continued.',
+				fileGone: 'The uploaded file is no longer readable. Start the import again with it.',
+				noCredits: 'You do not have enough credits to continue this import.',
 				jobNotFound: 'No such import job.',
-				signInRequired: 'Sign in required.',
-				proposalGone: 'That proposal is no longer part of this import.'
+				signInRequired: 'Sign in required.'
 			}
 		},
 
@@ -1621,9 +1634,8 @@ export const en: Messages = {
 				value_claim: 'claim'
 			},
 			untitledProposal: 'Untitled proposal',
-			accept: 'Accept',
-			accepting: 'Accepting…',
 			accepted: 'accepted',
+			from: (path) => `from ${path}`,
 			outcome: { rejected: 'rejected', superseded: 'superseded' }
 		},
 		existing: {
@@ -1631,7 +1643,7 @@ export const en: Messages = {
 			jobsHeading: 'Previous imports',
 			jobsEmpty: 'No import has run in this world yet.',
 			proposals: (count) => (count === 1 ? '1 proposal' : `${count} proposals`),
-			reviewLink: 'Review',
+			openLink: 'Open',
 			viewerNotice: 'Only an editor or owner can start an import.'
 		}
 	},
@@ -2016,7 +2028,8 @@ export const en: Messages = {
 				openSession: 'Open the session',
 				openTable: 'Open the table',
 				emptyHeading: 'This world has no entries yet.',
-				writeFirst: 'Write the first entry',
+				startWorld: 'Start from a sentence or your notes',
+				writeFirst: 'Write an entry',
 				write: 'Write an entry',
 				bringIn: 'Bring in'
 			},

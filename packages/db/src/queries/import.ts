@@ -177,6 +177,39 @@ export async function admitImportJob(
 	});
 }
 
+/** SPEC.md §6.7's "asks whether to continue": moves a job that stopped at its credit ceiling
+ * back to `running`, under the same concurrency cap admission applies. Only that status: a
+ * finished, cancelled or failed job settles once and stays. `resumed` is false when the job was
+ * not resumable or the cap is full, and the row comes back either way. */
+export async function resumeImportJob(
+	db: Db,
+	jobId: string,
+	concurrencyLimit: number
+): Promise<{ resumed: boolean; job: ImportJobRow }> {
+	return db.transaction(async (tx) => {
+		const [locked] = await tx
+			.select()
+			.from(importJob)
+			.where(eq(importJob.id, jobId))
+			.for('update')
+			.limit(1);
+		if (!locked) throw new ImportJobNotFoundError(jobId);
+		if (locked.status !== 'stopped_at_ceiling') return { resumed: false, job: locked };
+		const [runningRow] = await tx
+			.select({ n: count() })
+			.from(importJob)
+			.where(eq(importJob.status, 'running'));
+		if ((runningRow?.n ?? 0) >= concurrencyLimit) return { resumed: false, job: locked };
+		const [updated] = await tx
+			.update(importJob)
+			.set({ status: 'running', finishedAt: null, outcomeNote: '' })
+			.where(eq(importJob.id, jobId))
+			.returning();
+		if (!updated) throw new Error('resumeImportJob: update returned no row');
+		return { resumed: true, job: updated };
+	});
+}
+
 export interface CheckpointUpdate {
 	/** Shape is the driver's (driver.ts's `DocumentRunContext`-derived cursor); this
 	 * column does not interpret it, only stores it (source.ts's own schema comment). */

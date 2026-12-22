@@ -1,134 +1,209 @@
 <script lang="ts">
 	/**
-	 * Issue #142, I4 = B ("one creation surface", docs/design/DECISIONS.md): the only place a
-	 * universe gets created now. Name the universe, then pick a start - import (D7's loud
-	 * default, `?/import`, continues at /onboarding/import), start empty (`?/empty`, what
-	 * /w/new used to do under its own URL), or derive from a pre-indexed universe
-	 * (`?/preindexed`, honest about a "not configured" deployment rather than hiding the
-	 * card). Signed-up accounts with zero universes land here straight from `/` (I1), so
-	 * this is the shell's first screen, not a settings-adjacent form - no chrome of its
-	 * own, Shell's root layout frames it.
+	 * The first screen (LOR-1598): one sentence, or the notes. The sentence becomes the first
+	 * entry as written; the name field and the entry's kind are suggested from it and stay the
+	 * GM's to change. Both work without scripting and with generation off.
 	 */
-	import { Notice } from '#lib/components/ui/notice/index.ts';
+	import { onMount, untrack } from 'svelte';
 	import { enhance } from '$app/forms';
+	import type { SubmitFunction } from '$app/forms';
 	import { messages } from '#lib/i18n/index.ts';
+	import { KindCatalogue } from '#lib/kinds.ts';
+	import { kindFromWriting } from '#lib/components/entries/kind-signal.ts';
+	import ImportIntake from '#lib/components/import/ImportIntake.svelte';
+	import { nameFromFile, nameFromSentence } from '#lib/components/onboarding/world-name.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { Label } from '#lib/components/ui/label/index.ts';
+	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import { Page } from '#lib/components/ui/page/index.ts';
+	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import type { ImportPreview } from '#lib/server/import-flow.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 
 	let t = $derived(messages(data.locale).import.start);
+	const kinds = $derived(new KindCatalogue(data.kinds, data.locale));
+	const options = $derived(
+		kinds.browsable().map((view) => ({
+			key: view.key,
+			label: kinds.label(view.key, messages(data.locale).universe.index.filters.typeLabel)
+		}))
+	);
 
-	// svelte-ignore state_referenced_locally
-	let name = $state(form?.name ?? '');
+	let sentence = $state(
+		untrack(() => (form && 'sentence' in form ? String(form.sentence ?? '') : ''))
+	);
+	let typedName = $state<string | null>(
+		untrack(() => (form && 'name' in form ? String(form.name ?? '') : null))
+	);
+	let pickedKind = $state<string | null>(null);
+	const name = $derived(
+		data.world?.name ?? typedName ?? nameFromSentence(sentence) ?? data.defaultName
+	);
+	const kind = $derived(
+		pickedKind ?? kindFromWriting(name, sentence, kinds)?.kind ?? ('place' as const)
+	);
 
-	// One form, three `formaction` buttons - `submitter` (SvelteKit's enhance callback
-	// param) says which one the reader actually pressed, so only that button relabels
-	// itself while all three disable together (a second click cannot fire a different
-	// start while the first is still running).
-	let submittingKind = $state<'import' | 'empty' | 'preindexed' | null>(null);
+	let scripted = $state(false);
+	onMount(() => {
+		scripted = true;
+	});
+	let opening = $state(false);
+	const submit: SubmitFunction = () => {
+		opening = true;
+		return async ({ update }) => {
+			await update({ reset: false });
+			opening = false;
+		};
+	};
+
+	const query = $derived(data.world ? `universe=${data.world.slug}&` : '');
+	// A refused step answers with the preview beside its error, so both shapes carry `stage`.
+	const preview = $derived(
+		form && 'stage' in form && form.stage === 'preview' ? (form as ImportPreview) : null
+	);
+	const importError = $derived(form && 'error' in form ? (form.error ?? null) : null);
 </script>
 
 <svelte:head>
 	<title>{t.headTitle}</title>
 </svelte:head>
 
-<Page width="working" title={t.heading} description={t.description}>
-	<div class="flex flex-col gap-6">
-		{#if form?.error}
-			<Notice tone="danger">{form.error}</Notice>
-		{/if}
-
+<Page
+	width="working"
+	title={data.world ? t.headingFor(data.world.name) : t.heading}
+	description={t.intro}
+>
+	<div class="grid items-start gap-10 lg:grid-cols-2">
 		<form
+			id="first-world"
 			method="POST"
-			class="flex flex-col gap-6"
-			use:enhance={({ submitter }) => {
-				const action = submitter?.getAttribute('formaction');
-				submittingKind =
-					action === '?/import'
-						? 'import'
-						: action === '?/empty'
-							? 'empty'
-							: action === '?/preindexed'
-								? 'preindexed'
-								: null;
-				return async ({ update }) => {
-					await update();
-					submittingKind = null;
-				};
-			}}
+			action="?{query}/open"
+			class="grid gap-4"
+			use:enhance={submit}
 		>
-			<div class="flex max-w-sm flex-col gap-1.5">
-				<Label for="name">{t.nameLabel}</Label>
-				<Input id="name" name="name" bind:value={name} placeholder={t.namePlaceholder} required />
+			{#if form && 'openError' in form && form.openError}
+				<Notice tone="danger" role="alert">{form.openError}</Notice>
+			{/if}
+			<div class="grid gap-1.5">
+				<Label for="sentence">{t.sentenceLabel}</Label>
+				<Textarea
+					id="sentence"
+					name="sentence"
+					rows={3}
+					bind:value={sentence}
+					placeholder={t.sentencePlaceholder}
+					aria-describedby="sentence-hint"
+					class="font-serif text-prose"
+				/>
+				<p id="sentence-hint" class="text-meta text-muted">{t.sentenceHint}</p>
+				{#if scripted && !sentence}
+					<Button
+						type="button"
+						variant="ghost"
+						size="sm"
+						class="-ml-3 justify-self-start"
+						onclick={() => (sentence = t.sentencePlaceholder)}
+					>
+						{t.example}
+					</Button>
+				{/if}
 			</div>
 
-			<!-- V3 = B, and A1's reading room: three starts as rows with a rule between
-			     them, not three bordered cards side by side. The card grid was the last
-			     `sm:grid-cols-3` on a first-run screen, and at 1440 it cost the page
-			     everything: three columns of `text-sm` crammed into the top third of the
-			     viewport, while the same markup read well on a phone because it stacked.
-			     Rows fill the width they are given, so the type can be the type this page
-			     deserves - a `text-title` heading and a `text-body` sentence, the same pair
-			     every pinned row and every entry row uses. The "not configured" start
-			     stays visible rather than being hidden (I4 = B), and as a row it costs one
-			     line instead of a third of the screen. -->
-			<ul class="flex flex-col">
-				<li class="flex flex-col gap-2 border-b border-line py-4 first:pt-0 last:border-b-0">
-					<h2 class="text-title font-semibold text-ink">{t.importCard.heading}</h2>
-					<p class="max-w-measure text-body text-ink-2">{t.importCard.description}</p>
-					<Button
-						type="submit"
-						formaction="?/import"
-						class="mt-1 self-start"
-						disabled={submittingKind !== null}
-					>
-						{submittingKind === 'import' ? t.creating : t.importCard.cta}
-					</Button>
-				</li>
+			{#if !data.world}
+				<div class="grid gap-1.5">
+					<Label for="name">{t.nameLabel}</Label>
+					<Input
+						id="name"
+						name="name"
+						required
+						bind:value={() => name, (value) => (typedName = value)}
+					/>
+				</div>
+			{/if}
 
-				<li class="flex flex-col gap-2 border-b border-line py-4 last:border-b-0">
-					<h2 class="text-title font-semibold text-ink">{t.emptyCard.heading}</h2>
-					<p class="max-w-measure text-body text-ink-2">{t.emptyCard.description}</p>
-					<Button
-						type="submit"
-						formaction="?/empty"
-						variant="secondary"
-						class="mt-1 self-start"
-						disabled={submittingKind !== null}
-					>
-						{submittingKind === 'empty' ? t.creating : t.emptyCard.cta}
-					</Button>
-				</li>
+			<div class="grid gap-1.5">
+				<Label for="kind">{t.kindLabel}</Label>
+				<select
+					id="kind"
+					name="kind"
+					class="h-10 w-full max-w-60 rounded-md border-[1.5px] border-line-2 bg-panel px-3 text-body text-ink hover:border-ink-2 focus-visible:border-focus"
+					bind:value={() => kind, (value) => (pickedKind = value)}
+				>
+					{#each options as option (option.key)}
+						<option value={option.key}>{option.label}</option>
+					{/each}
+				</select>
+			</div>
 
-				<li class="flex flex-col gap-2 border-b border-line py-4 last:border-b-0">
-					{#if data.preIndexedBase}
-						<h2 class="text-title font-semibold text-ink">
-							{t.preindexedCard.heading(data.preIndexedBase.name)}
-						</h2>
-						<p class="max-w-measure text-body text-ink-2">{t.preindexedCard.description}</p>
-						<Button
-							type="submit"
-							formaction="?/preindexed"
-							variant="secondary"
-							class="mt-1 self-start"
-							disabled={submittingKind !== null}
-						>
-							{submittingKind === 'preindexed'
-								? t.creating
-								: t.preindexedCard.cta(data.preIndexedBase.name)}
-						</Button>
-					{:else}
-						<h2 class="text-title font-semibold text-ink">
-							{t.preindexedCard.genericHeading}
-						</h2>
-						<p class="max-w-measure text-body text-muted">{t.preindexedCard.notConfigured}</p>
-					{/if}
-				</li>
-			</ul>
+			{#if name}
+				<p class="text-meta text-ink-2">{t.firstEntry(name)}</p>
+			{/if}
+			<p class="text-meta text-muted">{t.namesNote}</p>
+			<Button type="submit" class="justify-self-start" busy={opening} busyLabel={t.opening}>
+				{data.world ? t.openExisting(data.world.name) : t.open}
+			</Button>
 		</form>
+
+		<section class="grid gap-4 border-t border-line pt-6 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-8">
+			<h2 class="font-display text-head text-ink">{t.notesHeading}</h2>
+			<ImportIntake
+				locale={data.locale}
+				{preview}
+				error={importError}
+				uploadAccept={data.uploadAccept}
+				playbookIds={data.playbookIds}
+				playbookLabels={data.playbookLabels}
+				fakeDriverSupported={data.fakeDriverSupported}
+				{query}
+			>
+				{#snippet startFields(shown)}
+					{#if !data.world}
+						<div class="grid gap-1.5">
+							<Label for="worldName">{t.nameLabel}</Label>
+							<Input
+								id="worldName"
+								name="worldName"
+								required
+								value={typedName ??
+									nameFromSentence(sentence) ??
+									(nameFromFile(shown.fileName) || data.defaultName)}
+							/>
+						</div>
+					{/if}
+				{/snippet}
+			</ImportIntake>
+			<p class="text-meta text-muted">{t.afterImport}</p>
+
+			{#if !data.world}
+				<div class="grid gap-3 border-t border-line pt-4">
+					{#if data.preIndexedBase}
+						<div class="grid gap-1.5">
+							<Button
+								type="submit"
+								form="first-world"
+								formaction="?/preindexed"
+								variant="secondary"
+								class="justify-self-start"
+							>
+								{t.preindexed.cta(data.preIndexedBase.name)}
+							</Button>
+							<p class="text-meta text-muted">{t.preindexed.description}</p>
+						</div>
+					{/if}
+					<Button
+						type="submit"
+						form="first-world"
+						formaction="?/empty"
+						variant="ghost"
+						class="-ml-4 justify-self-start"
+					>
+						{t.empty}
+					</Button>
+				</div>
+			{/if}
+		</section>
 	</div>
 </Page>

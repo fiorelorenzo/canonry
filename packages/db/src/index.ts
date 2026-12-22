@@ -425,6 +425,7 @@ export {
 	countRunningImportJobs,
 	queuePositionFor,
 	admitImportJob,
+	resumeImportJob,
 	updateImportJobCheckpoint,
 	settleImportJob,
 	importUsageForUser,

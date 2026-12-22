@@ -1,6 +1,5 @@
 /**
- * Issue #108. Client-safe read helpers for a proposal row in D2 = B's live feed and D7's
- * "first accept" screen. proposal.patch is jsonb (unknown to drizzle, and empty `{}` for a
+ * Issue #108. Client-safe read helpers for a proposal row in an import's progress feed. proposal.patch is jsonb (unknown to drizzle, and empty `{}` for a
  * relation kind - see packages/import/src/job-runner.ts's own comment on why relation
  * candidates never get a recordProposalDiff call), so every read here is defensive rather
  * than an assertion of a shape nothing here validated.
@@ -21,8 +20,10 @@ export interface ProposalSummary {
 	patch: unknown;
 	rationale: string;
 	outcome: 'pending' | 'accepted' | 'rejected' | 'superseded';
-	decidedAt: string | null;
-	createdAt: string;
+	/** The passage of the source it was read from, when the source has one to quote. */
+	quote: string | null;
+	/** The file in the upload it was read from. */
+	path: string | null;
 }
 
 // Import never produces a 'flag' proposal (that is audit mode's own kind, SPEC.md §5.2) -

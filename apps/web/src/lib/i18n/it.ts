@@ -1473,33 +1473,37 @@ export const it: Messages = {
 		},
 
 		start: {
-			headTitle: 'Nuovo universo · Canonry',
-			heading: 'Dai un nome al tuo universo',
-			description:
-				'Tutto, in Canonry, vive dentro un universo. Puoi aggiungerne altri più avanti dal selettore di qualsiasi universo.',
-			nameLabel: "Nome dell'universo",
-			namePlaceholder: 'La Landa di Valdoria',
-			importCard: {
-				heading: 'Importa un mondo',
-				description:
-					'Appunti, un export da un wiki o un PDF. Confermerai cosa Canonry ha rilevato prima che parta qualsiasi cosa.',
-				cta: 'Importa il mio mondo'
-			},
-			emptyCard: {
-				heading: 'Parti da zero',
-				description: 'Niente da portare dentro, per ora. Aggiungi le voci a mano dal selettore.',
-				cta: 'Crea vuoto'
-			},
-			preindexedCard: {
-				heading: (baseName) => `Parti da ${baseName}`,
-				genericHeading: 'Deriva da un universo pre-indicizzato',
-				description:
-					'Pre-indicizzato. Il tuo canone vince sempre su di esso, diverge voce per voce.',
+			headTitle: 'Inizia un mondo · Canonry',
+			heading: 'Inizia dal tuo mondo',
+			headingFor: (worldName) => `Le prime parole per ${worldName}`,
+			intro: 'Scrivi una frase, o porta gli appunti che hai già. Il resto viene dopo.',
+			sentenceLabel: 'Una frase sul tuo mondo',
+			sentencePlaceholder: 'Valdoria è un porto franco dove la Guardia non viene pagata.',
+			sentenceHint: 'Resta come l’hai scritta, parola per parola, nella prima voce.',
+			example: 'Usa la frase di esempio',
+			nameLabel: 'Nome del tuo mondo',
+			kindLabel: 'Tipo della prima voce',
+			firstEntry: (name) => `La prima voce si chiama «${name}».`,
+			namesNote:
+				'Se il Loremaster la legge, chiede dei nomi nuovi uno alla volta. Nessuno diventa una voce finché non lo dici tu.',
+			open: 'Apri il mondo',
+			openExisting: (worldName) => `Scrivila in ${worldName}`,
+			opening: 'Apertura…',
+			notesHeading: 'Hai già degli appunti?',
+			afterImport:
+				'Canonry li legge e prepara delle proposte. Nessuna entra nel canone finché non la accetti.',
+			empty: 'Apri un mondo vuoto',
+			defaultName: (userName) => `Il mondo di ${userName}`,
+			preindexed: {
 				cta: (baseName) => `Parti da ${baseName}`,
-				notConfigured: 'Nessun universo pre-indicizzato è configurato su questa installazione.'
+				description:
+					'Già indicizzato. Il tuo canone vince sempre, e te ne allontani una voce alla volta.',
+				notConfigured: 'Su questa installazione non c’è ancora nessun universo pre-indicizzato.'
 			},
-			creating: 'Creazione…',
-			errors: { nameRequired: 'Dai prima un nome al tuo universo.' }
+			errors: {
+				nameRequired: 'Prima dai un nome al tuo mondo.',
+				sentenceRequired: 'Prima scrivi una frase.'
+			}
 		},
 
 		upload: {
@@ -1574,8 +1578,6 @@ export const it: Messages = {
 				checking: 'Verifica…'
 			},
 			estimate: {
-				heading: "Stima dell'import",
-				summary: (fileName, playbookLabel) => `${fileName}, playbook ${playbookLabel}`,
 				sizeLabel: 'Dimensione',
 				documentCount: (count) => `${count} document${count === 1 ? 'o' : 'i'}`,
 				timeLabel: 'Tempo',
@@ -1588,7 +1590,8 @@ export const it: Messages = {
 					const form = pluralRules('it').select(Math.round(credits));
 					return form === 'one' ? `${n} credito` : `${n} crediti`;
 				},
-				startButton: 'Avvia import',
+				startFor: (credits) => `Avvia l’import, circa ${credits}`,
+				consent: 'Niente parte e niente viene speso finché non lo premi.',
 				starting: 'Avvio import…'
 			},
 			errors: {
@@ -1633,9 +1636,6 @@ export const it: Messages = {
 
 		job: {
 			headTitle: (universeName) => `Import in corso in ${universeName} · Canonry`,
-			firstAcceptHeading: 'Prima accettazione',
-			firstAcceptMessage: (seconds) =>
-				`Accettata in ${seconds}s dal momento in cui hai avviato questo import.`,
 			headingRunning: 'Importazione del tuo mondo in corso',
 			headingTerminal: {
 				finished: 'Import completato',
@@ -1651,14 +1651,28 @@ export const it: Messages = {
 				cancelled: 'annullato',
 				failed: 'non riuscito'
 			},
-			statusLine: (proposalsEmitted, documentCount, statusWord) =>
-				`${proposalsEmitted} ${proposalsEmitted === 1 ? 'proposta' : 'proposte'} finora · ${documentCount} ${documentCount === 1 ? 'documento' : 'documenti'} totali · stato: ${statusWord}`,
+			processed: (done, total) =>
+				`${done} di ${total} document${total === 1 ? 'o letto' : 'i letti'}`,
+			reading: 'Sto leggendo i tuoi appunti. Puoi lasciare la pagina: l’import continua.',
+			progressLabel: 'Documenti letti',
+			cancel: 'Annulla l’import',
+			cancelAsk:
+				'Fermare l’import adesso? Quello che ha già proposto resta da rivedere. Un import annullato non si può riprendere.',
+			cancelConfirm: 'Ferma l’import',
+			keepGoing: 'Lascia andare',
+			resumeFor: (credits) => `Continua, circa ${credits}`,
+			resuming: 'Riprendo…',
+			startAgain: 'Ricomincia l’import',
+			startAgainHint:
+				'Da qui non si può riprendere. Ricominciando, il file viene letto dall’inizio.',
 			reviewNow: (count) => `Rivedi ${count} ora`,
 			goToUniverse: (universeName) => `Vai a ${universeName}`,
 			errors: {
+				notResumable: 'Questo import non si può riprendere.',
+				fileGone: 'Il file caricato non si legge più. Ricomincia l’import con quello.',
+				noCredits: 'Non hai abbastanza crediti per continuare questo import.',
 				jobNotFound: 'Nessun import di questo tipo.',
-				signInRequired: 'Accesso richiesto.',
-				proposalGone: 'Quella proposta non fa più parte di questo import.'
+				signInRequired: 'Accesso richiesto.'
 			}
 		},
 
@@ -1677,9 +1691,8 @@ export const it: Messages = {
 				value_claim: 'affermazione'
 			},
 			untitledProposal: 'Proposta senza titolo',
-			accept: 'Accetta',
-			accepting: 'Accettazione…',
 			accepted: 'accettata',
+			from: (path) => `da ${path}`,
 			outcome: { rejected: 'rifiutata', superseded: 'sostituita' }
 		},
 		existing: {
@@ -1687,7 +1700,7 @@ export const it: Messages = {
 			jobsHeading: 'Importazioni precedenti',
 			jobsEmpty: 'Nessuna importazione è stata ancora eseguita in questo mondo.',
 			proposals: (count) => (count === 1 ? '1 proposta' : `${count} proposte`),
-			reviewLink: 'Revisiona',
+			openLink: 'Apri',
 			viewerNotice: "Solo chi ha un ruolo di editor o proprietario può avviare un'importazione."
 		}
 	},
@@ -2082,7 +2095,8 @@ export const it: Messages = {
 				openSession: 'Apri la sessione',
 				openTable: 'Apri il tavolo',
 				emptyHeading: 'Qui non c\u2019è ancora nessuna voce.',
-				writeFirst: 'Scrivi la prima voce',
+				startWorld: 'Parti da una frase o dai tuoi appunti',
+				writeFirst: 'Scrivi una voce',
 				write: 'Scrivi una voce',
 				bringIn: 'Porta dentro'
 			},

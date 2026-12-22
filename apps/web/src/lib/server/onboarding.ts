@@ -28,7 +28,6 @@ import path from 'node:path';
 import { env } from '#lib/server/runtime-env.ts';
 
 import {
-	acceptAnyImportProposal as dbAcceptAnyImportProposal,
 	admitAndCreateImportJob,
 	ArchiveSourceReader,
 	bandedSimilarity,
@@ -45,7 +44,6 @@ import {
 	loadBuiltinPlaybook,
 	MATCH_THRESHOLDS,
 	printedNotebookCoversManySections,
-	type AcceptImportProposalInput,
 	type BandedSimilarity,
 	type EntityProposalPayload,
 	type GatewayWrapper,
@@ -59,7 +57,10 @@ import {
 	type RelationProposalPayload,
 	type RunImportJobParams,
 	type SourceReader,
-	type UnreadableUploadFormat
+	type UnreadableUploadFormat,
+	budgetCreditsForEstimate,
+	deriveJobBudget,
+	estimateAveragesForPlaybook as estimateAveragesFor
 } from '@canonry/import';
 import { createGatewayEmbedder, embeddingDimensionsFor, type Embedder } from '@canonry/indexing';
 import {
@@ -71,9 +72,9 @@ import {
 } from '@canonry/ai';
 import { detectLanguage, type Locale } from '@canonry/lang';
 import type { DetectedDetail, DetectedNotice } from '#lib/i18n/index.ts';
-import { eq, type Db } from '@canonry/db';
+import { eq, settleImportJob, type Db } from '@canonry/db';
 import { importJob, proposal, proposalPlan, universe } from '@canonry/db/schema';
-import type { ProposalKind, ShippedEntityKind } from '@canonry/db/schema';
+import type { ShippedEntityKind } from '@canonry/db/schema';
 
 export {
 	loadBuiltinPlaybook,
@@ -716,11 +717,7 @@ export async function documentsForPlaybook(
 // callers here already use.
 // ---------------------------------------------------------------------------------------
 
-export {
-	estimateAveragesForPlaybook as estimateAveragesFor,
-	budgetCreditsForEstimate,
-	deriveJobBudget
-} from '@canonry/import';
+export { estimateAveragesFor, budgetCreditsForEstimate, deriveJobBudget };
 
 // ---------------------------------------------------------------------------------------
 // Driver + similarity selection. Production wiring uses the real GatewayDriver - the
@@ -1376,7 +1373,8 @@ export class DeterministicExtractionDriver implements ImportDriver {
 // resumable, but two concurrent calls on the same job would race the same DB rows).
 // ---------------------------------------------------------------------------------------
 
-const runningJobs = new Set<string>();
+/** The runs this process holds, each with what stops it once it has a driver. */
+const runningJobs = new Map<string, { cancelled: boolean; stop?: () => void }>();
 
 export interface StartImportRunInput {
 	dbJobId: string;
@@ -1412,7 +1410,8 @@ export async function openArtefact(artefactPath: string): Promise<ArchiveSourceR
 
 export function startImportRun(database: Db, input: StartImportRunInput): void {
 	if (runningJobs.has(input.dbJobId)) return;
-	runningJobs.add(input.dbJobId);
+	const run: { cancelled: boolean; stop?: () => void } = { cancelled: false };
+	runningJobs.set(input.dbJobId, run);
 
 	void (async () => {
 		try {
@@ -1444,6 +1443,9 @@ export function startImportRun(database: Db, input: StartImportRunInput): void {
 				timeoutMs: input.timeoutMs,
 				locale: input.locale
 			};
+			// Cancelled while the sources and models were being resolved: nothing starts.
+			if (run.cancelled) return;
+			run.stop = () => runner.cancel(driver, input.dbJobId);
 			await runner.run(params);
 		} catch (err) {
 			console.error(`onboarding import job ${input.dbJobId} failed to run:`, err);
@@ -1451,6 +1453,53 @@ export function startImportRun(database: Db, input: StartImportRunInput): void {
 			runningJobs.delete(input.dbJobId);
 		}
 	})();
+}
+
+/** Stops an import: the job is settled as cancelled first, which is what holds (a run that
+ * finishes afterwards cannot settle it again), and then the run in this process is told to
+ * stop. What was already proposed stays to be decided. False when the job had already ended. */
+export async function cancelImportRun(database: Db, jobId: string): Promise<boolean> {
+	const proposals = await proposalsForImportJob(database, jobId);
+	const { settled } = await settleImportJob(database, jobId, {
+		status: 'cancelled',
+		outcomeNote: '',
+		proposalsEmitted: proposals.length
+	});
+	const run = runningJobs.get(jobId);
+	if (run) {
+		run.cancelled = true;
+		run.stop?.();
+		runningJobs.delete(jobId);
+	}
+	return settled;
+}
+
+/** How many of a job's documents have an outcome recorded, read off its checkpoint. */
+export function documentsSettled(checkpoint: unknown): number {
+	const documents = asRecord(asRecord(checkpoint)?.documents);
+	return documents
+		? Object.values(documents).filter((entry) => asRecord(entry)?.status !== 'running').length
+		: 0;
+}
+
+/** What is left of a job that stopped at its ceiling: the documents no run has finished, and
+ * the budget for them, estimated the way a new import is. */
+export async function resumePlan(database: Db, job: ImportJobRow) {
+	const playbookId = job.sourceType as KnownPlaybookId;
+	const reader = await openArtefact(job.artefactPath);
+	const documents = await documentsForPlaybook(playbookId, reader);
+	const recorded = asRecord(asRecord(job.checkpoint)?.documents) ?? {};
+	const left = documents.filter((document) => {
+		const status = asRecord(recorded[document.id])?.status;
+		return status !== 'finished' && status !== 'skipped_unchanged';
+	});
+	const averages = await estimateAveragesFor(database, playbookId);
+	return {
+		playbookId,
+		documents,
+		remaining: left.length,
+		...deriveJobBudget(averages, left.length)
+	};
 }
 
 // ---------------------------------------------------------------------------------------
@@ -1479,31 +1528,4 @@ export async function proposalsForImportJob(database: Db, jobId: string): Promis
 		.where(eq(proposalPlan.importJobId, jobId))
 		.orderBy(proposal.createdAt);
 	return rows.map((row) => row.proposal);
-}
-
-/** Issue #190: dispatches by kind, same as the full review queue's own accept action -
- * a relation-type vocabulary proposal (never touches entity_source_ref) routes to
- * acceptRelationTypeProposal, everything else keeps going through acceptImportProposal
- * exactly as before. `kind` is read by the caller from the same proposal row it already
- * fetched to find this proposal in the first place (proposalsForImportJob), never
- * re-queried here. */
-export async function acceptOnboardingProposal(
-	database: Db,
-	kind: ProposalKind,
-	input: AcceptImportProposalInput
-): Promise<ProposalRow> {
-	return dbAcceptAnyImportProposal(database, kind, input);
-}
-
-/** proposal.evidence is untrusted-shape jsonb (this file's own writer, matchEvidence in
- * packages/import/src/job-runner.ts, is the only producer, but the column itself carries
- * no schema) - reads the source document's path back out defensively rather than
- * asserting the shape. Used by the accept action to recompute entity_source_ref's
- * content_hash from the real archive bytes, never trusted from the client. */
-export function evidenceSourcePath(evidence: unknown): string | null {
-	if (typeof evidence !== 'object' || evidence === null) return null;
-	const sourceRef = (evidence as Record<string, unknown>).sourceRef;
-	if (typeof sourceRef !== 'object' || sourceRef === null) return null;
-	const path = (sourceRef as Record<string, unknown>).path;
-	return typeof path === 'string' ? path : null;
 }

@@ -659,7 +659,7 @@ export class ImportJobRunner {
 						? ({ v: 1, kind: 'unchanged', documents: outcomes.length } satisfies OutcomeNotePayload)
 						: ({ v: 1, kind: 'no_documents' } satisfies OutcomeNotePayload)
 				),
-				proposalsEmitted: 0
+				proposalsEmitted: jobRow.proposalsEmitted
 			});
 			await syncMissingAfterSettle(params, settled.job.status, params.dbJobId);
 			return {
@@ -736,7 +736,8 @@ export class ImportJobRunner {
 		const settled = await settleImportJob(db, params.dbJobId, {
 			status: finalStatus,
 			outcomeNote: buildOutcomeNote(documentsToRun, outcomes, proposalsEmitted, finalStatus),
-			proposalsEmitted
+			// A resumed run adds to what the earlier one left (the row is 0 on a first run).
+			proposalsEmitted: jobRow.proposalsEmitted + proposalsEmitted
 		});
 		await syncMissingAfterSettle(params, settled.job.status, params.dbJobId);
 

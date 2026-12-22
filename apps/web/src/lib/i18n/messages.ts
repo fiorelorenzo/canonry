@@ -1728,20 +1728,30 @@ export interface Messages {
 		start: {
 			headTitle: string;
 			heading: string;
-			description: string;
+			headingFor: (worldName: string) => string;
+			intro: string;
+			sentenceLabel: string;
+			sentencePlaceholder: string;
+			sentenceHint: string;
+			example: string;
 			nameLabel: string;
-			namePlaceholder: string;
-			importCard: { heading: string; description: string; cta: string };
-			emptyCard: { heading: string; description: string; cta: string };
-			preindexedCard: {
-				heading: (baseName: string) => string;
-				genericHeading: string;
-				description: string;
+			kindLabel: string;
+			firstEntry: (name: string) => string;
+			namesNote: string;
+			open: string;
+			openExisting: (worldName: string) => string;
+			opening: string;
+			notesHeading: string;
+			afterImport: string;
+			empty: string;
+			/** The name a world gets when the GM gives none. */
+			defaultName: (userName: string) => string;
+			preindexed: {
 				cta: (baseName: string) => string;
+				description: string;
 				notConfigured: string;
 			};
-			creating: string;
-			errors: { nameRequired: string };
+			errors: { nameRequired: string; sentenceRequired: string };
 		};
 		upload: {
 			headTitle: (universeName: string) => string;
@@ -1766,15 +1776,14 @@ export interface Messages {
 				checking: string;
 			};
 			estimate: {
-				heading: string;
-				summary: (fileName: string, playbookLabel: string) => string;
 				sizeLabel: string;
 				documentCount: (count: number) => string;
 				timeLabel: string;
 				estimatedMinutes: (minutes: number) => string;
 				costLabel: string;
 				estimatedCredits: (credits: number) => string;
-				startButton: string;
+				startFor: (credits: string) => string;
+				consent: string;
 				starting: string;
 			};
 			errors: {
@@ -1819,8 +1828,6 @@ export interface Messages {
 		};
 		job: {
 			headTitle: (universeName: string) => string;
-			firstAcceptHeading: string;
-			firstAcceptMessage: (seconds: number) => string;
 			headingRunning: string;
 			headingTerminal: {
 				finished: string;
@@ -1832,13 +1839,25 @@ export interface Messages {
 				'queued' | 'running' | 'finished' | 'stopped_at_ceiling' | 'cancelled' | 'failed',
 				string
 			>;
-			statusLine: (proposalsEmitted: number, documentCount: number, statusWord: string) => string;
+			processed: (done: number, total: number) => string;
+			reading: string;
+			progressLabel: string;
+			cancel: string;
+			cancelAsk: string;
+			cancelConfirm: string;
+			keepGoing: string;
+			resumeFor: (credits: string) => string;
+			resuming: string;
+			startAgain: string;
+			startAgainHint: string;
 			reviewNow: (count: number) => string;
 			goToUniverse: (universeName: string) => string;
 			errors: {
+				notResumable: string;
+				fileGone: string;
+				noCredits: string;
 				jobNotFound: string;
 				signInRequired: string;
-				proposalGone: string;
 			};
 		};
 		liveFeed: {
@@ -1857,9 +1876,8 @@ export interface Messages {
 				string
 			>;
 			untitledProposal: string;
-			accept: string;
-			accepting: string;
 			accepted: string;
+			from: (path: string) => string;
 			outcome: { rejected: string; superseded: string };
 		};
 		/** Issue R11 (round thirteen, DECISIONS.md): the door for a world that already
@@ -1876,7 +1894,7 @@ export interface Messages {
 			jobsHeading: string;
 			jobsEmpty: string;
 			proposals: (count: number) => string;
-			reviewLink: string;
+			openLink: string;
 			viewerNotice: string;
 		};
 	};
@@ -2314,6 +2332,7 @@ export interface Messages {
 				openSession: string;
 				openTable: string;
 				emptyHeading: string;
+				startWorld: string;
 				writeFirst: string;
 				write: string;
 				bringIn: string;
