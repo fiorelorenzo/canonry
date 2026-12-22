@@ -2388,7 +2388,7 @@ describe('proposals filed from Ask (LOR-1314)', () => {
 		// Enough for the answer and one new entry, not for a second.
 		await db
 			.insert(userBilling)
-			.values({ userId: owner.id, subscriptionCredits: 3, warmBudgetCredits: 0, plan: 'free' });
+			.values({ userId: owner.id, subscriptionCredits: 5, warmBudgetCredits: 0, plan: 'free' });
 
 		const result = await ask(
 			owner.id,
@@ -2405,9 +2405,31 @@ describe('proposals filed from Ask (LOR-1314)', () => {
 
 		expect(result.proposals.map((event) => event.entityName)).toEqual(['Blacksmith']);
 		expect(result.failures).toHaveLength(1);
-		expect(result.failures[0]!.message).toContain('takes 2');
+		expect(result.failures[0]!.message).toContain('takes 4');
 		expect(await filed(universe.id)).toHaveLength(1);
 		expect(await spent(owner.id)).toEqual(['ask.answer -2', 'entry.complete -2']);
+	});
+
+	it('files nothing that would leave the answer unpaid', async () => {
+		const { owner, universe } = await world();
+		// The answer takes 2 and a new entry 2: together they are more than this.
+		await db
+			.insert(userBilling)
+			.values({ userId: owner.id, subscriptionCredits: 3, warmBudgetCredits: 0, plan: 'free' });
+
+		const result = await ask(
+			owner.id,
+			universe.id,
+			'Create a card for a blacksmith.',
+			toolStepsModel(
+				[[{ toolName: 'propose_entry', input: createCall('Blacksmith') }]],
+				'I could not draft it.'
+			)
+		);
+
+		expect(result.failures).toHaveLength(1);
+		expect(await filed(universe.id)).toHaveLength(0);
+		expect(await spent(owner.id)).toEqual(['ask.answer -2']);
 	});
 
 	it('lets a viewer propose no change to what the players have not discovered', async () => {
@@ -2579,7 +2601,7 @@ describe('proposals filed from Ask (LOR-1314)', () => {
 		const { owner, universe } = await world();
 		await db
 			.insert(userBilling)
-			.values({ userId: owner.id, subscriptionCredits: 3, warmBudgetCredits: 0, plan: 'free' });
+			.values({ userId: owner.id, subscriptionCredits: 5, warmBudgetCredits: 0, plan: 'free' });
 
 		const result = await ask(
 			owner.id,
@@ -2651,9 +2673,35 @@ describe('proposals filed from Ask (LOR-1314)', () => {
 		);
 
 		expect(result.failures).toEqual([
-			{ tool: 'entry_edit_propose', message: expect.stringContaining('did not name') }
+			{ tool: 'entry_edit_propose', message: expect.stringContaining('does not name Cairnmouth') }
 		]);
 		expect(await filed(universe.id)).toHaveLength(0);
+	});
+
+	it('clears a refused change when the model rewords it on retry', async () => {
+		const { owner, universe, cairnmouth } = await world();
+		const refusedEdit = {
+			...edit(cairnmouth.slug),
+			changes: [
+				{ type: 'replace', find: 'no such words', replaceWith: 'There is a market square.' }
+			]
+		};
+
+		const result = await ask(
+			owner.id,
+			universe.id,
+			'Add a market square to Cairnmouth.',
+			toolStepsModel(
+				[
+					[{ toolName: 'propose_edit', input: refusedEdit }],
+					[{ toolName: 'propose_edit', input: edit(cairnmouth.slug) }]
+				],
+				'Proposed.'
+			)
+		);
+
+		expect(result.proposals).toHaveLength(1);
+		expect(result.failures).toEqual([]);
 	});
 });
 

@@ -21,7 +21,7 @@ export {
 	type RelationEvidence
 } from './candidates.js';
 
-export { loadCandidateGraph } from './db-graph.js';
+export { loadNeighbourhood } from './db-graph.js';
 
 export {
 	effectiveCap,
@@ -108,7 +108,14 @@ export {
 
 export { completeEntry, type CompleteEntryInput, type CompleteEntryResult } from './complete.js';
 
-export { readEntry, type ReadEntryInput, type ReadEntryResult } from './reading.js';
+export {
+	readEntry,
+	readParagraph,
+	PARAGRAPH_READING_OPERATION,
+	type ParagraphReading,
+	type ReadEntryInput,
+	type ReadEntryResult
+} from './reading.js';
 
 // `normalizeRelationLabel` is not here: #669 moved it to `@canonry/lang`, beside the catalogue
 // it compares against, because `packages/db`'s vocabulary dedupe key needs the same answer and
@@ -160,6 +167,7 @@ export {
 	IMPORT_RATIONALE_EXTRACTED,
 	IMPORT_RATIONALE_AMBIGUOUS,
 	IMPORT_RATIONALE_MATCHED,
+	TYPED_NAME_RATIONALE,
 	IMPORT_RATIONALE_CONFLICT,
 	IMPORT_RATIONALE_RELATION
 } from './speech.js';

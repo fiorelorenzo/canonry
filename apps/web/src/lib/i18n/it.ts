@@ -55,10 +55,7 @@ export const it: Messages = {
 		reading: 'Sto leggendo il tuo canone.',
 		readingSave: 'Sto leggendo cosa tocca il tuo salvataggio.',
 		drafting: 'Sto scrivendo.',
-		waiting: (count) =>
-			count === 1
-				? '1 proposta ti aspetta.'
-				: `${numberFormat('it').format(count)} proposte ti aspettano.`,
+		waiting: (count) => (count === 1 ? 'Una proposta in attesa.' : 'Proposte in attesa.'),
 		done: 'Proposta accettata.',
 		sorry: 'La richiesta non è riuscita.',
 		asleep: 'In questo mondo la generazione è spenta.',
@@ -269,9 +266,20 @@ export const it: Messages = {
 				return form === 'one' ? `${n} credito` : `${n} crediti`;
 			},
 			plansHeading: 'Piani',
+			planCeiling: (free, credits, tablePrep) => {
+				const n = (value: number) => value.toLocaleString('it', { useGrouping: 'always' });
+				return free
+					? `${n(credits)} crediti inclusi ogni mese, di cui ${n(tablePrep)} per la preparazione al tavolo. Leggere, cercare e trovare le frasi di una risposta è sempre gratis.`
+					: `${n(credits)} crediti inclusi a ogni periodo, di cui ${n(tablePrep)} per la preparazione al tavolo. Finiti quelli, non si genera più fino al periodo dopo o a una ricarica.`;
+			},
 			perMonth: '/mese',
 			currentPlanBadge: 'Piano attuale',
 			switchTo: (planName) => `Passa a ${planName}`,
+			ownKeyNote:
+				'Le chiamate che partono con una tua chiave non consumano crediti. Se la chiave non funziona, la chiamata non viene addebitata.',
+			ownKeyNoteOff:
+				'Le chiamate per immagini e suoni con una tua chiave Replicate o ElevenLabs non consumano crediti. Le chiamate di testo consumano crediti anche con una chiave salvata.',
+			ownKeyLink: 'Chiavi API',
 			redirecting: 'Reindirizzamento…'
 		},
 
@@ -291,16 +299,19 @@ export const it: Messages = {
 
 		keys: {
 			title: 'Chiavi API',
-			infoPara1Before:
-				'Usa la tua chiave per collegare il tuo account presso il provider invece del nostro. ',
+			infoPara1Before: 'Salva una tua chiave per uno dei fornitori qui sotto. ',
 			infoPara1Bold: 'Disattivata di default, per ogni provider, finché non ne aggiungi una',
 			infoPara1After: '.',
 			infoPara2Bold: 'Cosa cambia:',
 			infoPara2After:
-				' una chiamata instradata sulla tua chiave smette di consumare la quota inclusa o la preparazione al tavolo, e si applicano i limiti del tuo provider invece dei nostri.',
+				' scrittura, lettura, immagini e suoni che mandiamo a un fornitore per cui hai salvato una chiave partono con quella e non consumano la quota inclusa né la preparazione al tavolo, e valgono i limiti di quel fornitore. La chiave di un fornitore che oggi non usiamo resta inutilizzata. Ricerca e indicizzazione restano sulla nostra e restano gratuite. Una chiave di testo viene controllata con una piccola chiamata quando la salvi. Se una chiamata sulla tua chiave non riesce, ti viene detto e non ti viene addebitata. Una chiave di testo rifiutata, o che il nostro gateway ha dovuto sostituire con la nostra, non viene più usata finché non la sostituisci o la provi, e tre chiamate così in un giorno mettono in pausa le tue chiavi di testo.',
+			infoPara2Off:
+				' immagini e suoni con una tua chiave Replicate o ElevenLabs partono con quella e non consumano la quota inclusa né la preparazione al tavolo. Canonry non usa ancora le chiavi di testo: le chiamate di testo partono con le nostre credenziali e attingono alla tua quota, che la chiave sia attivata o no.',
 			infoPara3Bold: 'Cosa non cambia:',
 			infoPara3After:
-				" l'instradamento dei modelli resta invariato (la stessa suddivisione modello economico per i candidati, premium per i diff funziona sulla tua chiave esattamente come sulla nostra), la chiamata passa comunque dal nostro gateway quindi log e conteggio dei costi restano uniformi, e i contenuti generati portano comunque la stessa marcatura di autore e le stesse regole sulla privacy, indipendentemente da quale chiave l'ha pagata.",
+				' una chiave salvata non cambia il modello che scegliamo per un lavoro; le chiamate di testo passano comunque dal nostro gateway, che riceve la tua chiave a ogni richiesta (immagini e suoni vanno direttamente ai loro fornitori); e ciò che i giocatori possono vedere segue le stesse regole, chiunque abbia pagato. Il fornitore tratta le richieste fatte con la tua chiave secondo le condizioni del tuo account.',
+			infoPara3Off:
+				' ricerca, indicizzazione e tutte le chiamate di testo funzionano come prima. Una chiave salvata è conservata cifrata, se ne mostrano di nuovo solo gli ultimi quattro caratteri e puoi eliminarla.',
 			infoPara3Link: 'Informativa completa',
 			signInLink: 'Accedi',
 			signInPrompt: 'per configurare una chiave.',
@@ -331,7 +342,61 @@ export const it: Messages = {
 			addSaveFailedFallback: 'Non è stato possibile salvare questa chiave.',
 			toggleSignInRequired: 'Accedi per modificare una chiave.',
 			removeSignInRequired: 'Accedi per rimuovere una chiave.',
-			unknownProvider: 'Provider sconosciuto.'
+			unknownProvider: 'Provider sconosciuto.',
+			callFailed: (provider, reason, status) => {
+				switch (reason) {
+					case 'rejected':
+						return `Una chiamata con la tua chiave ${provider} non è riuscita (HTTP ${status}). Non ti è stato addebitato nulla: controlla la chiave in Chiavi API.`;
+					case 'ours':
+						return `La tua chiave ${provider} non è stata accettata. Non ti è stato addebitato nulla: controllala in Chiavi API.`;
+					case 'unconfirmed':
+						return `Canonry non ha potuto confermare con quale chiave è stata eseguita la chiamata, e il tuo account ${provider} potrebbe averla fatturata. Non ti sono stati addebitati crediti. Disattiva la chiave in Chiavi API per usare i crediti.`;
+					case 'quarantined':
+						return `La tua chiave ${provider} non viene usata da quando una chiamata non è riuscita. Sostituiscila, provala o disattivala in Chiavi API.`;
+					case 'held':
+						return `Non è stato possibile confermare una chiamata sulla tua chiave ${provider}, quindi la chiave aspetta qualche minuto. Disattivala in Chiavi API per usare i crediti.`;
+					case 'busy':
+						return `Un'altra chiamata sta ancora controllando la tua chiave ${provider}. Riprova tra un momento.`;
+					case 'paused':
+						return `Nell'ultimo giorno sono state rifiutate troppe chiamate sulle tue chiavi, quindi le chiavi di testo sono in pausa. Disattiva la chiave ${provider} in Chiavi API per usare i crediti.`;
+				}
+			},
+			failedOn: (date, status) =>
+				status === null
+					? `La chiamata del ${date} non è stata accettata con questa chiave. Non ti è stato addebitato nulla.`
+					: `La chiamata del ${date} è fallita (HTTP ${status}). Non ti è stato addebitato nulla.`,
+			failureNotice: (providers) => `L'ultima chiamata con la tua chiave ${providers} è fallita.`,
+			failureNoticeLink: 'Controlla le chiavi',
+			textKeyUnused:
+				'Non ancora usata: le chiamate di testo partono con le nostre credenziali e attingono alla tua quota.',
+			keyVerified: "Controllata: l'ultima chiamata confermata è passata da questa chiave.",
+			keyUnverified:
+				'Non ancora controllata: la prossima risposta aspetta che il gateway confermi che è passata da questa chiave.',
+			keyHeld: (until) =>
+				`Non è stato possibile confermare una chiamata, e il tuo fornitore potrebbe averla fatturata. Con questa chiave non parte nulla prima del ${until}. Disattivala per usare i crediti.`,
+			keysPaused:
+				"Nell'ultimo giorno sono state rifiutate tre chiamate, quindi le tue chiavi di testo sono in pausa. Disattiva una chiave per usare i crediti.",
+			testKey: 'Prova la chiave',
+			testing: 'Prova in corso…',
+			checkResult: (check) => {
+				switch (check) {
+					case 'verified':
+						return 'La chiave funziona.';
+					case 'rejected':
+					case 'ours':
+						return 'La chiave non è stata accettata, quindi non viene usata finché non la sostituisci o la provi.';
+					case 'unconfirmed':
+						return 'Canonry non ha potuto confermare con quale chiave è stata eseguita la prova, e il tuo fornitore potrebbe averla fatturata. Disattiva la chiave per usare i crediti.';
+					case 'paused':
+						return "Nell'ultimo giorno sono state rifiutate troppe chiamate: la chiave non è stata provata.";
+					case 'busy':
+						return "Un'altra chiamata sta controllando questa chiave. Riprova tra un momento.";
+					case 'unrouted':
+						return 'Oggi non mandiamo nessun lavoro a questo fornitore, quindi la chiave resta salvata e non viene usata.';
+					case 'failed':
+						return 'La chiamata di prova non è riuscita per un motivo che non riguarda la chiave. Riprova più tardi.';
+				}
+			}
 		},
 
 		account: {
@@ -1219,6 +1284,17 @@ export const it: Messages = {
 			}
 		},
 
+		pause: {
+			heading: 'Su quello che hai appena scritto',
+			newName: (name) => `${name}: una voce nuova?`,
+			kind: 'Tipo',
+			ended: (name, status, session) => `${name}: ${status}, dalla sessione ${session}.`,
+			quoted: 'Dove il canone lo dice',
+			unquoted: 'Registrato senza una frase.',
+			wouldRead: 'Salvando verrebbe letto',
+			announce: (names) => `Accanto al testo: ${names}`,
+			failed: 'Non ha funzionato. Riprova.'
+		},
 		editor: {
 			save: 'Salva',
 			saving: 'Salvataggio…',
@@ -1331,7 +1407,7 @@ export const it: Messages = {
 				audit: 'un controllo',
 				import: "un'importazione",
 				table: 'la modalità tavolo',
-				manual: 'un predicato che hai scritto'
+				manual: 'un tipo di legame che hai scritto'
 			};
 			return labels[trigger] ?? trigger;
 		},
@@ -1496,7 +1572,8 @@ export const it: Messages = {
 			newType: (label, inverseLabel, cardinality) =>
 				`Crea "${label}" / "${inverseLabel}", ${cardinality}`,
 			newAdmits: (pairs) => `Ammetterebbe ${pairs}.`,
-			writtenByYou: 'Questo predicato lo hai scritto tu. Non è nel catalogo finché non lo accetti.',
+			writtenByYou:
+				'Questo tipo di legame lo hai scritto tu. Non è nel catalogo finché non lo accetti.',
 			yourReason: 'Il tuo motivo',
 			waitingCount: (count) => {
 				const form = pluralRules('it').select(count);
@@ -1527,6 +1604,7 @@ export const it: Messages = {
 				return `relazione ${path}, ${hops} ${form === 'one' ? 'salto' : 'salti'}`;
 			},
 			reasonRelationRead: 'attraverso una relazione letta dal testo',
+			reasonRelationDerived: 'attraverso una relazione ricavata da una regola',
 			reasonMention: (direction, matchedText) =>
 				`menzione ${direction === 'forward' ? 'in avanti' : "all'indietro"} ("${matchedText}")`,
 			reasonEmbedding: 'solo somiglianza testuale, nessun collegamento nel grafo',
@@ -1591,11 +1669,11 @@ export const it: Messages = {
 			undoChangedSince:
 				'La voce è stata modificata dopo quell’accettazione, quindi annullare cancellerebbe anche la modifica. Non è stato annullato nulla.',
 			predicateInvalid:
-				'Questo predicato non è più compatibile con il catalogo (un tipo che nomina è cambiato). Non è stato aggiunto nulla: riscrivilo.',
+				'Questo tipo di legame non è più compatibile con il catalogo (un tipo che nomina è cambiato). Non è stato aggiunto nulla: riscrivilo.',
 			predicateLabelTaken:
-				'Nel frattempo l\u2019universo ha ottenuto un predicato con questa etichetta. Non è stato aggiunto nulla: riscrivilo con un\u2019altra etichetta.',
+				'Nel frattempo l\u2019universo ha ottenuto un tipo di legame con questa etichetta. Non è stato aggiunto nulla: riscrivilo con un\u2019altra etichetta.',
 			predicateInverseGone:
-				"Il predicato di cui questo doveva essere l'inverso non c'è più o nel frattempo ha già un inverso. Non è stato aggiunto nulla: riscrivilo."
+				"Il tipo di legame di cui questo doveva essere l'inverso non c'è più o nel frattempo ha già un inverso. Non è stato aggiunto nulla: riscrivilo."
 		}
 	},
 
@@ -1647,9 +1725,9 @@ export const it: Messages = {
 				`${documents} ${documents === 1 ? 'documento elaborato' : 'documenti elaborati'}, ${proposals} ${proposals === 1 ? 'proposta generata' : 'proposte generate'}`,
 			noDocuments: 'Nessun documento da elaborare.',
 			interrupted:
-				'L’importazione si è fermata prima della fine e non può continuare. Quello che ha proposto resta: decidilo prima, poi riavvia l’importazione, così niente viene proposto due volte',
+				'L’importazione si è fermata prima della fine. Quello che ha proposto resta: decidilo prima di riavviarla, così niente viene proposto due volte.',
 			noCredits:
-				'I tuoi crediti non bastano più per questa importazione, che quindi non è andata avanti. Aggiungi crediti, poi continuala',
+				'I tuoi crediti non bastano più per questa importazione, che quindi non è andata avanti. Aggiungi crediti, poi continuala.',
 			unchanged: (documents) =>
 				documents === 1
 					? "Nulla di cambiato: l'unico documento corrisponde a ciò che era già stato importato."
@@ -1872,7 +1950,7 @@ export const it: Messages = {
 			headingRunning: 'Importazione del tuo mondo in corso',
 			headingQueued: 'In attesa di partire',
 			waiting:
-				'Questa importazione aspetta il suo turno e parte da sola, dopo quelle tue già in corso. Puoi lasciare la pagina.',
+				'Questa importazione aspetta il suo turno e parte da sola quando c’è posto: ne gira una tua alla volta. Puoi lasciare la pagina.',
 			headingTerminal: {
 				finished: 'Import completato',
 				stoppedAtCeiling: 'Import in pausa al tetto di credito',
@@ -1890,6 +1968,13 @@ export const it: Messages = {
 				failed: 'non riuscito'
 			},
 			lost: 'Questa pagina non riesce più a seguire l’import. Ricarica per vedere a che punto è.',
+			unreachable: 'Il server non risponde. La pagina si aggiorna quando torna.',
+			interrupted: {
+				resumes:
+					'L’import si è interrotto e riprende da solo, di solito entro pochi minuti. Quello che ha già proposto resta.',
+				stops:
+					'L’import si è interrotto troppe volte e sta per essere fermato. Quello che ha già proposto resta.'
+			},
 			reload: 'Ricarica',
 			processed: (done, total) =>
 				`${done} di ${total} document${total === 1 ? 'o letto' : 'i letti'}`,
@@ -2278,7 +2363,6 @@ export const it: Messages = {
 	},
 	campaign: {
 		title: 'Campagna',
-		play: 'Gioca',
 		newWork: 'Nuova opera',
 		worksLabel: 'Opere',
 		next: (name) => `Prossima: ${name}`,
@@ -2627,6 +2711,8 @@ export const it: Messages = {
 					`${entityName} esiste già, quindi è diventata una proposta di modifica.`,
 				redirectedToCreate: (entityName) =>
 					`Non esiste ancora una voce chiamata ${entityName}, quindi è diventata una proposta di nuova voce.`,
+				alreadyAbove: (entityName) =>
+					`La proposta per ${entityName} è quella già mostrata qui sopra.`,
 				failed: (message) =>
 					`Un tentativo di proposta non è riuscito, e non è stato proposto nulla: ${message}`
 			},
@@ -2679,7 +2765,7 @@ export const it: Messages = {
 				deleteNotFound: 'Questa conversazione non esiste più.'
 			},
 			history: {
-				headTitle: (universeName) => `Conversazioni: ${universeName}`,
+				headTitle: (universeName) => `Loremaster: ${universeName}`,
 				note: 'Il Loremaster conserva automaticamente ogni domanda e risposta, come una tua nota raggruppata per conversazione. Nulla qui entra a fare parte di una voce senza una proposta che accetti, i giocatori non la vedono, e una conversazione resta finché non la elimini.',
 				noteLabel: 'Come vengono gestite le tue domande',
 				searchPlaceholder: 'Cerca cosa hai chiesto…',
@@ -2858,8 +2944,8 @@ export const it: Messages = {
 			},
 			propagationCap: {
 				heading: 'Limite di propagazione',
-				description: (universeName) =>
-					`Quante voci può proporre il piano di un salvataggio per ${universeName}. Ogni voce per cui il copilota scrive una differenza costa un credito, quindi alzare questo valore significa accettare di spendere di più a ogni salvataggio.`,
+				description: (universeName, ownTextKeys) =>
+					`Quante voci può proporre il piano di un salvataggio per ${universeName}. Ogni voce per cui il copilota scrive una differenza costa un credito${ownTextKeys ? ', a meno che non la faccia girare la tua chiave' : ''}, quindi alzare questo valore significa accettare di spendere di più a ogni salvataggio.`,
 				capLabel: 'Limite',
 				noLimitLabel: 'Nessun limite',
 				save: 'Salva',
@@ -2872,7 +2958,7 @@ export const it: Messages = {
 					};
 				},
 				noLimitNotice:
-					'Nessun limite: il piano di un salvataggio può includere ogni candidato collegato a ciò che è cambiato, per quanti siano, e ogni differenza che completi durante la revisione costa comunque un credito. Nulla viene scritto senza la tua conferma.',
+					'Nessun limite: il piano di un salvataggio può includere ogni candidato collegato a ciò che è cambiato, per quanti siano, e ogni differenza che completi durante la revisione costa comunque un credito, o nessuno con la tua chiave. Nulla viene scritto senza la tua conferma.',
 				invalidCapError: 'Inserisci un numero maggiore o uguale a 1, oppure disattiva il limite.'
 			},
 			imageStyle: {
@@ -3115,7 +3201,8 @@ export const it: Messages = {
 				submit: 'Amplia',
 				noChangeError: 'Seleziona almeno un tipo di entità da aggiungere.',
 				notOwnedError: 'Solo un tipo creato da questo universo può essere ampliato.',
-				literalRangeError: 'Un predicato che contiene un valore non ha un codominio da ampliare.'
+				literalRangeError:
+					'Un tipo di legame che contiene un valore non ha un codominio da ampliare.'
 			},
 			fork: {
 				trigger: 'Aggiungi la tua versione',
@@ -3179,7 +3266,7 @@ export const it: Messages = {
 				}
 			},
 			predicate: {
-				newTrigger: 'Nuovo predicato',
+				newTrigger: 'Nuovo tipo di legame',
 				traitsColumn: 'Caratteristiche',
 				traitsLabel: (label) => `Caratteristiche di ${label}`,
 				noTraits: 'Nessuna',
@@ -3210,13 +3297,13 @@ export const it: Messages = {
 					const base = `Contiene ${valueTypeLabel} per ${from}`;
 					return cardinality ? `${base}, ${cardinality}.` : `${base}.`;
 				},
-				dialogTitle: 'Proponi un predicato',
+				dialogTitle: 'Proponi un tipo di legame',
 				dialogDescription:
-					'Un predicato è un tipo di relazione con delle caratteristiche. Va prima tra le tue proposte ed entra nel catalogo quando lo accetti. Le caratteristiche vengono registrate e controllate qui; per ora nulla ragiona su di esse.',
+					'Un tipo di legame può avere delle caratteristiche. Va prima tra le tue proposte ed entra nel catalogo quando lo accetti. Le caratteristiche vengono registrate e controllate qui; per ora nulla ragiona su di esse.',
 				labelField: 'Etichetta',
 				inverseLabelField: 'Etichetta inversa',
 				inverseLabelSameHint:
-					'Un predicato simmetrico si legge uguale nei due sensi, quindi tiene la sua etichetta.',
+					'Un tipo di legame simmetrico si legge uguale nei due sensi, quindi tiene la sua etichetta.',
 				cardinalityField: 'Quanti',
 				objectHeading: 'A cosa punta',
 				objectEntity: 'Un\u2019altra voce',
@@ -3228,10 +3315,10 @@ export const it: Messages = {
 				rangeHint: 'Stessa regola del dominio.',
 				rangeLiteralNone: 'Un valore non ha un codominio di tipi.',
 				traitsHeading: 'Caratteristiche',
-				inverseField: 'Predicato inverso',
+				inverseField: 'Tipo di legame inverso',
 				inverseNone: "Nessuno, l'etichetta inversa è solo una formulazione",
-				inverseSymmetricNote: 'Un predicato simmetrico è il proprio inverso.',
-				whyField: 'Perché questo predicato',
+				inverseSymmetricNote: 'Un tipo di legame simmetrico è il proprio inverso.',
+				whyField: 'Perché questo tipo di legame',
 				whyHint: 'Compare nella proposta, come prova.',
 				submit: 'Proponi',
 				proposedNotice: (label) =>
@@ -3242,31 +3329,31 @@ export const it: Messages = {
 					rangeEmpty: 'Scegli almeno un tipo a cui può puntare.',
 					unknownKind: 'Un tipo scelto non esiste in questo universo.',
 					literalNeedsValueType: 'Scegli il tipo di valore.',
-					entityHasValueType: 'Un predicato che punta a una voce non ha un tipo di valore.',
+					entityHasValueType: 'Un tipo di legame che punta a una voce non ha un tipo di valore.',
 					literalHasRange: 'Un valore non ha un codominio di tipi.',
 					literalCardinality:
 						'Un valore è tenuto da un soggetto o da più soggetti, non il contrario.',
 					literalSymmetric: 'Un valore non può essere simmetrico.',
 					literalTransitive: 'Un valore non può essere transitivo.',
 					literalInverse: 'Un valore non ha un inverso.',
-					symmetricInverseOther: 'Un predicato simmetrico è il proprio inverso, non un altro.',
-					symmetricCardinality: 'Un predicato simmetrico è uno a uno o molti a molti.',
-					symmetricEnds: 'Un predicato simmetrico ha gli stessi tipi ai due capi.',
-					functionalCardinality: 'Un predicato funzionale è uno a uno o molti a uno.',
+					symmetricInverseOther: 'Un tipo di legame simmetrico è il proprio inverso, non un altro.',
+					symmetricCardinality: 'Un tipo di legame simmetrico è uno a uno o molti a molti.',
+					symmetricEnds: 'Un tipo di legame simmetrico ha gli stessi tipi ai due capi.',
+					functionalCardinality: 'Un tipo di legame funzionale è uno a uno o molti a uno.',
 					transitiveEnds:
-						'Un predicato transitivo ha bisogno di un tipo presente sia nel dominio sia nel codominio.',
+						'Un tipo di legame transitivo ha bisogno di un tipo presente sia nel dominio sia nel codominio.',
 					inverseEnds:
-						'Un inverso scambia i due capi: il suo dominio è il codominio di questo predicato e il suo codominio è il dominio.',
+						'Un inverso scambia i due capi: il suo dominio è il codominio di questo tipo di legame e il suo codominio è il dominio.',
 					inverseCardinality:
 						'Un inverso inverte la cardinalità: uno a molti diventa molti a uno, le altre due restano uguali.'
 				},
 				labelRequiredError: "L'etichetta non può essere vuota.",
 				inverseLabelRequiredError: "L'etichetta inversa non può essere vuota.",
-				conflictError: 'Questo universo ha già un predicato con questa etichetta.',
-				pendingError: 'Una proposta per un predicato con questa etichetta è già in attesa.',
+				conflictError: 'Questo universo ha già un tipo di legame con questa etichetta.',
+				pendingError: 'Una proposta per un tipo di legame con questa etichetta è già in attesa.',
 				inverseUnavailableError:
-					'Quel predicato non si può abbinare: deve essere proprio di questo universo, puntare a una voce e non avere ancora un inverso.',
-				whyRequiredError: 'Di\u2019 perché serve questo predicato.',
+					'Quel tipo di legame non si può abbinare: deve essere proprio di questo universo, puntare a una voce e non avere ancora un inverso.',
+				whyRequiredError: 'Di\u2019 perché serve questo tipo di legame.',
 				notAllowedError: 'Questa combinazione di caratteristiche non è ammessa.'
 			}
 		},

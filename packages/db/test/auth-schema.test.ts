@@ -107,7 +107,8 @@ const OUR_OWN_COLUMNS: Record<string, Record<string, string>> = {
 		locale:
 			'SPEC.md §17: the interface language is a preference on the account, so it follows the GM to the phone at the table.',
 		handle:
-			'Issues #158 and #251: the public profile at /u/<handle>, opt-in and distinct from `name`.'
+			'Issues #158 and #251: the public profile at /u/<handle>, opt-in and distinct from `name`.',
+		railChoice: 'LOR-1682: the rail open or closed follows the GM to another browser.'
 	},
 	session: {},
 	account: {},

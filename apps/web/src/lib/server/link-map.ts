@@ -85,7 +85,20 @@ export async function linkMap(
 			to: p.validTo
 		});
 	}
-	const edges = [...merged.values()];
+	// A link with no date holds at every session, so a dated copy of it says nothing more and
+	// would be listed as appearing where the line already was.
+	const undated = new Map<string, Edge>();
+	const link = (e: Edge) => `${e.a} ${e.b} ${e.predicateId} ${e.style}`;
+	for (const e of merged.values()) {
+		if (e.from === null && e.to === null) undated.set(link(e), e);
+	}
+	const edges = [...merged.values()].filter((e) => {
+		const whole = undated.get(link(e));
+		if (!whole || whole === e) return true;
+		whole.read &&= e.read;
+		whole.byModel ||= e.byModel;
+		return false;
+	});
 
 	const indexOf = new Map(rows.map((row, index) => [row.id, index]));
 	const pairs = edges.map((e) => [indexOf.get(e.a)!, indexOf.get(e.b)!] as const);

@@ -73,17 +73,13 @@ export function createGateway(
 }
 
 /**
- * Request-scoped bring-your-own-key, for issue #90: the shape a caller merges into
- * `providerOptions` so one call authenticates with a user's own provider credential instead of
- * the gateway's.
+ * Request-scoped bring-your-own-key (issue #90, LOR-1695): merged into `providerOptions` so one
+ * call authenticates with a user's own provider credential.
  *
- * Two things about this are worth knowing before trusting it with somebody's bill. Vercel's own
- * documentation states that when a BYOK credential **fails**, the gateway retries the request
- * with its system credentials, and that usage is billed to our credit balance rather than
- * refused. So a user's expired key does not produce an error the user sees, it produces a cost
- * we absorb, and #90's copy has to say so. And under Zero Data Retention, BYOK keys are skipped
- * by default unless the key is marked ZDR-compliant in the dashboard, because they run under
- * the user's own agreement with the provider rather than ours.
+ * Vercel retries a request whose own credential fails on its own keys, billed to our credits,
+ * unless the team setting "No Fallback to Vercel Keys" is on; no request option turns it off.
+ * `own-key.ts` reads which credential served each call and fails it when it was not the user's.
+ * Under Zero Data Retention, own keys not marked ZDR-compliant are skipped.
  */
 export function byokProviderOptions(
 	provider: string,

@@ -1430,6 +1430,7 @@ export class DeterministicExtractionDriver implements ImportDriver {
 					outputTokens: 0,
 					credits: 0,
 					costEur: 0,
+					ownKey: false,
 					latencyMs: stepDelayMs
 				};
 

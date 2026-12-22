@@ -84,6 +84,23 @@ the checkout is complete, the deploy goes ahead as a forward one. A fetch that
 fails for any other reason, or a missing commit on a shallow checkout, is a
 hard failure.
 
+## Own text keys (`BYO_TEXT_KEYS`)
+
+A GM can save provider keys at `/settings/keys`. Image and sound keys go straight to
+Replicate and ElevenLabs and are always used. A text key goes through Vercel AI Gateway,
+which retries a failed own key on Canonry's account and reports afterwards whose key
+served the call, so text keys are off unless a stack's `secrets.env` sets
+`BYO_TEXT_KEYS=on`. Before setting it:
+
+1. In Vercel, look for the team setting that turns off fallback to Vercel's keys for
+   own-key requests, and turn it on if it is there.
+2. Make one real call with a good key and one with a bad key, and confirm the response's
+   `providerMetadata.gateway.routing` names `credentialType`. Without it every own-key
+   call is refused as unconfirmed.
+
+While on, watch the logs for `own_key_unconfirmed`. Removing the variable and restarting
+puts every call back on credits.
+
 ## One-time setup on prodbox
 
 Everything below happens once per stack. Run as a user with docker access.

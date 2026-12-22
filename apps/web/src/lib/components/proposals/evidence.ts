@@ -15,8 +15,10 @@
  * be its own small lie (issue #270).
  */
 
+import { stripMentionSyntax } from '@canonry/lang';
+
 export type EvidenceReason =
-	| { kind: 'relation'; path: string[]; hops: number; read?: boolean }
+	| { kind: 'relation'; path: string[]; hops: number; read?: boolean; derived?: boolean }
 	| { kind: 'mention'; direction: 'forward' | 'reverse'; matchedText: string }
 	| { kind: 'embedding' }
 	| { kind: 'instruction' }
@@ -44,6 +46,8 @@ interface RelationEvidenceShape {
 	path: string[];
 	/** The path takes an edge that was read from an entry's text (LOR-1299). */
 	read?: boolean;
+	/** The path takes an edge a rule worked out (LOR-1318). */
+	derived?: boolean;
 }
 
 interface MentionEvidenceShape {
@@ -114,12 +118,13 @@ function viewForCandidateEvidence(evidence: CandidateEvidenceShape): EvidenceVie
 					kind: 'relation',
 					path: evidence.path,
 					hops: evidence.hops,
-					...(evidence.read ? { read: true } : {})
+					...(evidence.read ? { read: true } : {}),
+					...(evidence.derived ? { derived: true } : {})
 				}
 			};
 		case 'mention':
 			return {
-				quote: evidence.sourceSentence,
+				quote: stripMentionSyntax(evidence.sourceSentence),
 				reason: {
 					kind: 'mention',
 					direction: evidence.direction,
@@ -127,12 +132,12 @@ function viewForCandidateEvidence(evidence: CandidateEvidenceShape): EvidenceVie
 				}
 			};
 		case 'embedding':
-			return { quote: evidence.sourceSentence, reason: { kind: 'embedding' } };
+			return { quote: stripMentionSyntax(evidence.sourceSentence), reason: { kind: 'embedding' } };
 		case 'instruction':
 			return { quote: evidence.instruction, reason: { kind: 'instruction' } };
 		case 'entry_quote':
 			return {
-				quote: evidence.quote,
+				quote: stripMentionSyntax(evidence.quote),
 				reason: { kind: 'entryQuote', entryName: evidence.entityName }
 			};
 		case 'source_quote':

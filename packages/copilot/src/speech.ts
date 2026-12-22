@@ -152,6 +152,12 @@ export const READING_DRAFT_RATIONALE: Record<Locale, (name: string, entry: strin
 	it: (name, entry) => `"${entry}" nomina "${name}", che non ha una voce.`
 };
 
+/** LOR-1257: why an entry made from a chip was asked for: the GM clicked a name in this one. */
+export const TYPED_NAME_RATIONALE: Record<Locale, (entry: string) => string> = {
+	en: (entry) => `You named it in "${entry}".`,
+	it: (entry) => `L’hai nominata in "${entry}".`
+};
+
 export const IMPORT_RATIONALE_EXTRACTED: Record<Locale, (path: string) => string> = {
 	en: (path) => `Extracted from "${path}" as a new entity.`,
 	it: (path) => `Estratto da "${path}" come nuova voce.`

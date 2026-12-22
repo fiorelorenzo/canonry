@@ -8,7 +8,7 @@
  * against a database that holds somebody's real campaign, which is why it refuses any
  * DATABASE_URL that does not look local unless CANONRY_SEED_FORCE is set.
  */
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { detectLanguage, type EntityAlias } from '@canonry/lang';
 import { closeDb, createDb, type Db } from './client.js';
 import { revealClaimLive, revealEntityLive } from './queries/players.js';
@@ -551,7 +551,34 @@ export async function seedFixture(
 		]);
 	}
 
+	await writeFirstRevisions(db);
 	return { universeId: world.id, entities: inserted.length };
+}
+
+/** LOR-1728: an entry's text as it was first written. The entries above go straight into the
+ * table, and without a revision before it the first accepted update cannot be undone. */
+async function writeFirstRevisions(db: Db): Promise<void> {
+	const rows = await db
+		.select({
+			universeId: entity.universeId,
+			entityId: entity.id,
+			name: entity.name,
+			aliases: entity.aliases,
+			body: entity.body,
+			createdAt: entity.createdAt
+		})
+		.from(entity)
+		.innerJoin(universe, eq(universe.id, entity.universeId))
+		.where(
+			and(
+				eq(universe.ownerUserId, OWNER),
+				sql`not exists (select 1 from ${revision} r where r.entity_id = ${entity.id})`
+			)
+		);
+	if (rows.length === 0) return;
+	await db
+		.insert(revision)
+		.values(rows.map((row) => ({ ...row, authorKind: 'human' as const, authorUserId: OWNER })));
 }
 
 // CLI: `tsx src/seed-fixture.ts`, plus `--sample-world-only` for the one-time bootstrap of

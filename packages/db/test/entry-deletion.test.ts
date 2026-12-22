@@ -22,6 +22,7 @@ import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
 import {
 	acceptProposal,
 	createProposalPlan,
+	recordProposalDiff,
 	rejectProposal,
 	undoAcceptedProposal
 } from '../src/queries/proposals.js';
@@ -79,6 +80,32 @@ describe('deleting an entry of the sample world', () => {
 			.select({ id: entity.id, body: entity.body })
 			.from(entity)
 			.where(and(eq(entity.universeId, universeId), sql`${entity.body} like ${`%${MENTION}%`}`));
+
+	it('starts every entry with a version, so the first accepted update can be undone (LOR-1728)', async () => {
+		const target = await bySlug('iselde-wrenn');
+		const { proposals } = await createProposalPlan(db, {
+			universeId,
+			trigger: 'audit',
+			rationale: 'test',
+			candidateCap: 1,
+			estimatedCredits: 0,
+			candidates: [
+				{ kind: 'update', targetEntityId: target.id, rationale: 'r', evidence: [], rank: 0 }
+			]
+		});
+		const id = proposals[0]!.id;
+		await recordProposalDiff(db, {
+			proposalId: id,
+			patch: { before: target.body, after: 'Rewritten.' },
+			provider: 'test',
+			modelId: 'test',
+			credits: 0
+		});
+		await acceptProposal(db, { proposalId: id });
+		expect((await bySlug('iselde-wrenn')).body).toBe('Rewritten.');
+		await undoAcceptedProposal(db, { universeId, proposalId: id });
+		expect((await bySlug('iselde-wrenn')).body).toBe(target.body);
+	});
 
 	it('leaves no claim behind and asks once per entry that mentions it', async () => {
 		const place = await bySlug('the-sable-reach');

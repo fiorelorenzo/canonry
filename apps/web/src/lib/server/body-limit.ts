@@ -13,12 +13,19 @@ import {
 	MAX_IMPORT_UPLOAD_MB
 } from '#lib/upload-limits.ts';
 import { LARGE_BYTES, takeLargeSlot } from './large-work.ts';
+import { REQUEST_DEADLINE_MS, type TimedRequest } from '../../../server/deadline.js';
 
 /** adapter-node's own default, which is what every route had before this. */
 export const DEFAULT_BODY_LIMIT_BYTES = LARGE_BYTES;
 /** How long a large body may bring nothing before it is given up: a silent one would hold its
  * place for as long as the server lets a request take. */
 export const UPLOAD_IDLE_MS = 30_000;
+/** How long an accepted upload has to arrive: 100 MB at about half a megabit a second. */
+export const UPLOAD_DEADLINE_MS = 30 * 60_000;
+/** What a large body has to average once it has had `UPLOAD_RATE_GRACE_MS`: a byte now and then
+ * would otherwise hold a place for the whole deadline. */
+export const UPLOAD_MIN_BYTES_PER_SECOND = 20 * 1024;
+export const UPLOAD_RATE_GRACE_MS = 60_000;
 /** Room for the multipart boundaries, headers and the form's other fields. */
 export const MULTIPART_OVERHEAD_BYTES = 1024 * 1024;
 
@@ -86,23 +93,37 @@ function countWithin(body: ReadableStream<Uint8Array>, limit: number, message: s
 	);
 }
 
-/** `body`, given up when a large one brings nothing for `UPLOAD_IDLE_MS`. The wait is timed
- * only while somebody is reading. */
+/** `body`, given up when a large one brings nothing for `UPLOAD_IDLE_MS`, or averages too
+ * little since it was first read. The wait is timed only while somebody is reading. */
 function whileArriving(body: ReadableStream<Uint8Array>, message: string) {
 	const reader = body.getReader();
+	const giveUp = (): never => {
+		void reader.cancel().catch(() => {});
+		error(408, message);
+	};
+	let started: number | undefined;
+	let received = 0;
 	return new ReadableStream<Uint8Array>({
 		async pull(controller) {
+			started ??= Date.now();
 			let timer: NodeJS.Timeout | undefined;
 			const silent = new Promise<'silent'>((resolve) => {
 				timer = setTimeout(() => resolve('silent'), UPLOAD_IDLE_MS);
 			});
 			const next = await Promise.race([reader.read(), silent]).finally(() => clearTimeout(timer));
-			if (next === 'silent') {
-				void reader.cancel().catch(() => {});
-				error(408, message);
+			if (next === 'silent') giveUp();
+			else if (next.done) controller.close();
+			else {
+				received += next.value.byteLength;
+				const elapsed = Date.now() - started;
+				if (
+					elapsed > UPLOAD_RATE_GRACE_MS &&
+					received < (elapsed / 1000) * UPLOAD_MIN_BYTES_PER_SECOND
+				) {
+					giveUp();
+				}
+				controller.enqueue(next.value);
 			}
-			if (next.done) return controller.close();
-			controller.enqueue(next.value);
 		},
 		cancel: (reason) => reader.cancel(reason)
 	});
@@ -156,6 +177,10 @@ export async function withinBodyLimit(
 	const large = arrivesLarge(request);
 	const release = large ? takeLargeSlot(event.locals.user!.id) : null;
 	if (large && !release) return refuse(event, 429, t.uploadBusy);
+	// Only an upload that was accepted gets longer than any other request to arrive (LOR-1706).
+	// `platform` is adapter-node's, and absent under `vite dev`.
+	const connection = event.platform?.req as TimedRequest | undefined;
+	if (release) connection?.extendDeadline?.(UPLOAD_DEADLINE_MS);
 	const counted = countWithin(request.body, limit, message);
 	replaceBody(event, large ? whileArriving(counted, t.uploadStalled) : counted);
 	if (!release) return serve();
@@ -167,5 +192,7 @@ export async function withinBodyLimit(
 		return await serve();
 	} finally {
 		release();
+		// Answered without reading the body: the place is gone, and so is the longer deadline.
+		if (connection && !connection.complete) connection.extendDeadline?.(REQUEST_DEADLINE_MS);
 	}
 }

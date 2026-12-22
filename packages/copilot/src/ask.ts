@@ -37,7 +37,7 @@
  * `propagate.diff` for an edit. The sources are still retrieved before the model runs, so what a
  * GM sees cited does not depend on what the model chose to read.
  */
-import { chargeFor, resolveModel, withQuota } from '@canonry/ai';
+import { priceForUser, resolveModel, withQuota } from '@canonry/ai';
 import {
 	entityBrowserPage,
 	entityCountsByType,
@@ -56,7 +56,14 @@ import {
 } from '@canonry/db';
 import { narrationStyle, proposal, universe, type EntityKindKey } from '@canonry/db/schema';
 import type { QdrantClient } from '@canonry/vector';
-import { canonLanguageFor, quotedSentenceFromChunk, type Locale } from '@canonry/lang';
+import {
+	canonLanguageFor,
+	contentTokens,
+	functionTokens,
+	jaccard,
+	quotedSentenceFromChunk,
+	type Locale
+} from '@canonry/lang';
 import {
 	corpusHits,
 	findEntry,
@@ -409,16 +416,61 @@ export function clampAskHistory(history: AskHistoryTurn[] | undefined): AskHisto
 	}));
 }
 
+/** `required` is what the draft and the answer it comes with cost together. */
 const NO_CREDITS_TO_DRAFT: Record<Locale, (required: number) => string> = {
-	en: (required) => `there are not enough credits left to draft it, which takes ${required}`,
-	it: (required) => `non restano abbastanza crediti per scriverla, ne servono ${required}`
+	en: (required) =>
+		`there are not enough credits left to draft it and answer, which takes ${required}`,
+	it: (required) =>
+		`non restano abbastanza crediti per scriverla e rispondere, ne servono ${required}`
 };
 
-/** Why a proposal could not be drafted, as the GM and the model are told it. The credits'
- * own error names the account, so it is said in words of ours. */
+/** Guardrail 6: the model chose an entry the GM did not name. Its message is for the model; the
+ * GM reads `ENTRY_NOT_NAMED`. */
+class EntryNotNamed extends ToolError {
+	constructor(readonly entryName: string) {
+		super(
+			'invalid_input',
+			`The GM did not name "${entryName}". Change only an entry the GM named: ask which entry ` +
+				'they mean, or propose a new one.'
+		);
+	}
+}
+
+const ENTRY_NOT_NAMED: Record<Locale, (name: string) => string> = {
+	en: (name) => `your message does not name ${name}. Say which entry to change.`,
+	it: (name) => `il tuo messaggio non nomina ${name}. Di\u2019 quale voce cambiare.`
+};
+
+/** Why a proposal could not be drafted, as the GM is told it. The credits' own error names the
+ * account, so it is said in words of ours. */
 export function proposalFailureMessage(err: unknown, locale: Locale): string {
 	if (err instanceof InsufficientCreditsError) return NO_CREDITS_TO_DRAFT[locale](err.required);
+	if (err instanceof EntryNotNamed) return ENTRY_NOT_NAMED[locale](err.entryName);
 	return err instanceof Error ? err.message : String(err);
+}
+
+type AskEdit = z.output<typeof proposeEdit.inputSchema>['changes'][number];
+
+/** The share of its words a refused change and its retry have in common, at least. */
+const REWORDED_OVERLAP = 0.5;
+
+const writtenBy = (change: AskEdit): string =>
+	change.type === 'append' ? change.text : change.replaceWith;
+
+/** Whether `retry` is the refused change put again: the same passage replaced, or the same words,
+ * as far as a model rewords a call it makes a second time. */
+function sameChange(refused: AskEdit, retry: AskEdit, locale: Locale): boolean {
+	if (refused.type === 'replace' && retry.type === 'replace' && refused.find === retry.find) {
+		return true;
+	}
+	const was = writtenBy(refused);
+	const is = writtenBy(retry);
+	if (was === '') return is === '';
+	const functionWords = functionTokens(locale);
+	return (
+		is.includes(was) ||
+		jaccard(contentTokens(was, functionWords), contentTokens(is, functionWords)) >= REWORDED_OVERLAP
+	);
 }
 
 /** issue #439 (T12): the most recent GM turn in `history`, if any - the one turn whose
@@ -940,6 +992,13 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 		input.modelFactory,
 		input.gateway
 	);
+	// Read once: what the answer will be charged, which a proposal filed before it leaves aside.
+	const answerPrice = priceForUser(
+		input.db,
+		input.userId,
+		'ask.answer',
+		premiumModel.resolved.provider
+	);
 	const [result, price] = await Promise.all([
 		withQuota(
 			input.db,
@@ -957,13 +1016,13 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 				const proposals: AskProposalEvent[] = [];
 				const failures: AskProposalFailure[] = [];
 				/** Refusals the model may still put right in a later step. `keys` null: the call named
-				 * nothing readable, so any later proposal of the same tool answers it. `texts`: what an
-				 * edit set out to write, which the edit that answers it has to carry. */
+				 * nothing readable, so any later proposal of the same tool answers it. `changes`: what an
+				 * edit set out to do, which the edit that answers it has to carry. */
 				const refused: {
 					tool: AskProposalFailure['tool'];
 					message: string;
 					keys: string[] | null;
-					texts?: string[] | undefined;
+					changes?: AskEdit[] | undefined;
 				}[] = [];
 				const reportFailure = (failure: AskProposalFailure) => {
 					failures.push(failure);
@@ -975,10 +1034,9 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 				const answers = (
 					tool: AskProposalFailure['tool'],
 					names: string[],
-					texts: string[] = []
+					changes: AskEdit[] = []
 				): boolean => {
 					const keys = new Set(names.map(targetKey));
-					const written = texts.join('\n');
 					let redirected = false;
 					for (let i = refused.length - 1; i >= 0; i--) {
 						const entry = refused[i]!;
@@ -986,9 +1044,10 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 							continue;
 						}
 						// Another change to the same entry is not the one that was refused.
-						if (entry.tool === tool && !(entry.texts ?? []).every((t) => written.includes(t))) {
-							continue;
-						}
+						const carried = (entry.changes ?? []).every((was) =>
+							changes.some((is) => sameChange(was, is, input.locale))
+						);
+						if (entry.tool === tool && !carried) continue;
 						if (entry.tool !== tool) redirected = true;
 						refused.splice(i, 1);
 					}
@@ -1012,8 +1071,16 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 				) =>
 					oneAtATime(async () => {
 						await requireAiEnabled(input.db, input.universeId);
-						const { credits } = await chargeFor(input.db, operation);
-						await previewCharge(input.db, input.userId, credits);
+						const { credits } = await priceForUser(
+							input.db,
+							input.userId,
+							operation,
+							premiumModel.resolved.provider
+						);
+						// The answer is charged after the model is done: its price stays in the balance.
+						if (credits > 0) {
+							await previewCharge(input.db, input.userId, credits + (await answerPrice).credits);
+						}
 						const output = await file({ ...toolContext, request: { ...request, credits } });
 						// The proposal is written: nothing from here on may report it as not created.
 						let row: FiledRow | null = null;
@@ -1090,18 +1157,19 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 					tool: AskProposalFailure['tool'],
 					keys: string[],
 					err: unknown,
-					texts?: string[]
+					changes?: AskEdit[]
 				) => {
 					const message = proposalFailureMessage(err, input.locale);
 					if (err instanceof ToolError && err.code !== 'internal') {
-						refused.push({ tool, message, keys: keys.map(targetKey), texts });
+						refused.push({ tool, message, keys: keys.map(targetKey), changes });
 					} else {
 						reportFailure({ tool, message });
 					}
 					return {
 						ok: false as const,
 						error:
-							`This proposal was NOT created: ${message} If you cannot put it right, tell the ` +
+							`This proposal was NOT created: ${err instanceof ToolError ? err.message : message} ` +
+							'If you cannot put it right, tell the ' +
 							'GM the attempt failed and why. Never say you created or proposed anything for ' +
 							'this call.'
 					};
@@ -1128,9 +1196,6 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 					}
 				};
 				const runEditPropose = async (toolInput: z.output<typeof proposeEdit.inputSchema>) => {
-					const texts = toolInput.changes.map((change) =>
-						change.type === 'append' ? change.text : change.replaceWith
-					);
 					try {
 						// Guardrail 6: which entry changes is the GM's choice, never the model's. It is
 						// one they named, the one they are reading, or one the answer before named.
@@ -1141,11 +1206,7 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 								namesEntityIn(namedByGm, name)
 							)
 						) {
-							throw new ToolError(
-								'invalid_input',
-								`The GM did not name "${target.name}". Change only an entry the GM named: ask ` +
-									'which entry they mean, or propose a new one.'
-							);
+							throw new EntryNotNamed(target.name);
 						}
 						const { output, row } = await fileCharged('propagate.diff', toolInput.summary, (ctx) =>
 							invokeTool(proposeEdit, ctx, toolInput)
@@ -1154,12 +1215,12 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 						const redirected = answers(
 							'entry_edit_propose',
 							[toolInput.entry, id, name, slug],
-							texts
+							toolInput.changes
 						);
 						recordProposal(row, output.entry, redirected);
 						return output;
 					} catch (err) {
-						return recordFailure('entry_edit_propose', [toolInput.entry], err, texts);
+						return recordFailure('entry_edit_propose', [toolInput.entry], err, toolInput.changes);
 					}
 				};
 
@@ -1207,8 +1268,8 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 						'one, check its result. If it has "status": "pending", tell the GM what you ' +
 						'proposed and that it is pending review, never that it is already done. If it ' +
 						'has "ok": false, nothing was filed: put the call right if the error says how, ' +
-						'otherwise tell the GM the attempt failed and repeat the "error" field ' +
-						'verbatim; never say you proposed or created anything for that call. ' +
+						'otherwise tell the GM the attempt failed and why, in their language; never say ' +
+						'you proposed or created anything for that call. ' +
 						canonInstruction(canonLanguageFor({ triggerBody: input.question })) +
 						' That language is for the text of a new entry; an edit keeps the language the ' +
 						'entry is written in, and the summary is written to the GM. A new entry takes ' +
@@ -1378,7 +1439,7 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 				})
 			}
 		),
-		chargeFor(input.db, 'ask.answer')
+		answerPrice
 	]);
 
 	return {

@@ -86,18 +86,26 @@ export {
 	readingsWaiting,
 	isReadingDraft,
 	readingDraftSource,
+	readingSubject,
+	type ReadingSubject,
+	draftNamedEntry,
 	readingTarget,
-	readableNames,
 	readableSentences,
 	type ApplyReadingInput,
 	type ApplyReadingOutcome,
-	type ReadableName,
 	type ReadingClaim,
 	type ReadingDraft,
 	type ReadingResult,
 	type ReadingTarget,
 	pendingReadingDraftNamed
 } from './queries/readings.js';
+export { endedEntries, rejectedNames, type EndedEntry } from './queries/pause.js';
+export {
+	entriesGoingBy,
+	entriesNamedIn,
+	entriesWriting,
+	type ReadableName
+} from './queries/entry-names.js';
 export {
 	relationTypesForUniverse,
 	listRelationTypesForUniverse,
@@ -307,6 +315,13 @@ export {
 	listByoKeys,
 	upsertByoKey,
 	activeByoKeySecret,
+	claimByoKeyCheck,
+	releaseByoKeyCheck,
+	markByoKeyVerified,
+	markByoKeyFailed,
+	holdByoKey,
+	addByoKeyRefusal,
+	countByoKeyRefusals,
 	touchByoKeyUsage,
 	setByoKeyActive,
 	deleteByoKey,
@@ -314,6 +329,8 @@ export {
 	WarmBudgetExhaustedError,
 	type Balance,
 	type ByoKeyRow,
+	type ByoKeySecret,
+	type ByoKeyVersion,
 	type ChargeInput,
 	type ChargeResult,
 	type SpendCreditsInput,
@@ -336,7 +353,12 @@ export {
 	propagationCapForUniverse,
 	type UniverseAccess
 } from './queries/access.js';
-export { accountDeletionImpact, type AccountDeletionImpact } from './queries/account.js';
+export {
+	accountDeletionImpact,
+	railChoiceOf,
+	saveRailChoice,
+	type AccountDeletionImpact
+} from './queries/account.js';
 export {
 	deleteUniverse,
 	renameUniverse,

@@ -22,11 +22,11 @@ import {
 	listEntityKindsForUniverse,
 	universeAccessBySlug,
 	universesForUser,
-	priceOf,
 	waitingCount
 } from '@canonry/db';
 import { toKindViews } from '#lib/kinds.ts';
 import { db } from '#lib/server/db.ts';
+import { priceShown, providerFor } from '#lib/server/own-key.ts';
 import { canonSaveRunning } from '#lib/server/jobs/store.ts';
 import { universeSetupItems } from '#lib/server/universe-setup.ts';
 import type { UniverseSummary } from '#lib/components/shell/types.ts';
@@ -64,7 +64,10 @@ export const load: LayoutServerLoad = async ({ params, locals }) => {
 		waitingCount(database, currentRow.id),
 		listEntityKindsForUniverse(database, currentRow.id),
 		canonSaveRunning(database, currentRow.id),
-		priceOf(database, 'ask.answer')
+		// What Ask costs this reader: nothing when their own key answers (LOR-1695).
+		providerFor(database, 'premium').then((provider) =>
+			priceShown(database, locals.user!.id, 'ask.answer', provider)
+		)
 	]);
 
 	return {
@@ -85,6 +88,6 @@ export const load: LayoutServerLoad = async ({ params, locals }) => {
 		// lists the owner's own section on it.
 		membershipRole: access.role,
 		// The price the composer states where it spends.
-		askCredits: askPrice.credits
+		askCredits: askPrice
 	};
 };

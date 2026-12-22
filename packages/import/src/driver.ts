@@ -115,6 +115,9 @@ export type JobEvent =
 			outputTokens: number;
 			credits: number;
 			costEur: number;
+			/** LOR-1695: the call was confirmed to have run on the GM's own provider key, as the
+			 * transport that sent it says. */
+			ownKey: boolean;
 			/** issue #133: real wall-clock time of this model call, threaded straight into
 			 * the `model_call` row job-runner.ts writes for it - the same field every other
 			 * agent's `model_call.latency_ms` already carries. */

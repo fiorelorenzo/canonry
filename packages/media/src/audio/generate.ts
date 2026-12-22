@@ -29,7 +29,7 @@ import {
 	type ParsedAmbientLayer
 } from './layers.js';
 import { ELEVENLABS_MODEL_ID, ELEVENLABS_PROVIDER, type AudioProvider } from './provider.js';
-import { chargeFor } from '@canonry/ai';
+import { priceForUser } from '@canonry/ai';
 import { AMBIENT_SAME_SCENE_THRESHOLD, contentJaccard } from './scene-similarity.js';
 
 export { AMBIENT_SAME_SCENE_THRESHOLD };
@@ -131,7 +131,12 @@ async function resolveLayer(
 	// chargeFor is a cached read (never a spend by itself - the real spend already
 	// happened inside the provider's own withQuota-equivalent), used here only to stamp
 	// the display credits this layer's row carries.
-	const price = await chargeFor(input.db, AMBIENT_LAYER_OPERATION);
+	const price = await priceForUser(
+		input.db,
+		input.userId,
+		AMBIENT_LAYER_OPERATION,
+		ELEVENLABS_PROVIDER
+	);
 	const pointId = randomUUID();
 
 	const asset = await createMediaAsset(input.db, {

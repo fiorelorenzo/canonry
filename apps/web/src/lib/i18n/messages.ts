@@ -394,9 +394,15 @@ export interface Messages {
 			 * `Intl.PluralRules`. */
 			creditsCount: (count: number) => string;
 			plansHeading: string;
+			/** What a plan gives, in real numbers, never "unlimited" (SPEC.md §15). */
+			planCeiling: (free: boolean, credits: number, tablePrep: number) => string;
 			perMonth: string;
 			currentPlanBadge: string;
 			switchTo: (planName: string) => string;
+			/** LOR-1695: what a saved provider key changes about the balance above. */
+			ownKeyNote: string;
+			ownKeyNoteOff: string;
+			ownKeyLink: string;
 			redirecting: string;
 		};
 
@@ -428,8 +434,11 @@ export interface Messages {
 			infoPara1After: string;
 			infoPara2Bold: string;
 			infoPara2After: string;
+			/** LOR-1695: the same two while this deployment does not use text keys. */
+			infoPara2Off: string;
 			infoPara3Bold: string;
 			infoPara3After: string;
+			infoPara3Off: string;
 			infoPara3Link: string;
 			signInLink: string;
 			signInPrompt: string;
@@ -460,6 +469,27 @@ export interface Messages {
 			toggleSignInRequired: string;
 			removeSignInRequired: string;
 			unknownProvider: string;
+			/** LOR-1695: what a call that failed on the GM's key says, `status` null when it was
+			 * not served on that key. */
+			callFailed: (
+				provider: string,
+				reason: import('@canonry/ai').OwnKeyReason,
+				status: number | null
+			) => string;
+			/** Under a key whose last call failed. */
+			failedOn: (date: string, status: number | null) => string;
+			/** The shell's notice while a key's last call failed. */
+			failureNotice: (providers: string) => string;
+			failureNoticeLink: string;
+			/** Under a text key: what has been confirmed about it, and what to do. */
+			textKeyUnused: string;
+			keyVerified: string;
+			keyUnverified: string;
+			keyHeld: (until: string) => string;
+			keysPaused: string;
+			testKey: string;
+			testing: string;
+			checkResult: (check: import('@canonry/ai').OwnKeyCheck) => string;
 		};
 
 		/** Issue #143 (I6 = B): the Account pane, the settings leaf that did not exist
@@ -1370,6 +1400,17 @@ export interface Messages {
 				count: (n: number) => string;
 			};
 		};
+		pause: {
+			heading: string;
+			newName: (name: string) => string;
+			kind: string;
+			ended: (name: string, status: string, session: number) => string;
+			quoted: string;
+			unquoted: string;
+			wouldRead: string;
+			announce: (names: string) => string;
+			failed: string;
+		};
 		editor: {
 			save: string;
 			/** Save with the most it can spend (RD9). */
@@ -1672,6 +1713,7 @@ export interface Messages {
 			reasonRelation: (path: string, hops: number) => string;
 			/** Added to `reasonRelation` when the path takes an edge read from the text. */
 			reasonRelationRead: string;
+			reasonRelationDerived: string;
 			reasonMention: (direction: 'forward' | 'reverse', matchedText: string) => string;
 			reasonEmbedding: string;
 			reasonInstruction: string;
@@ -1958,6 +2000,8 @@ export interface Messages {
 				string
 			>;
 			lost: string;
+			unreachable: string;
+			interrupted: { resumes: string; stops: string };
 			reload: string;
 			processed: (done: number, total: number) => string;
 			reading: string;
@@ -2353,7 +2397,6 @@ export interface Messages {
 	};
 	campaign: {
 		title: string;
-		play: string;
 		newWork: string;
 		worksLabel: string;
 		/** The session a "bring to the table" would declare. */
@@ -2748,6 +2791,8 @@ export interface Messages {
 			propose: {
 				redirectedToEdit: (entityName: string) => string;
 				redirectedToCreate: (entityName: string) => string;
+				/** A proposal asked for again in a later turn (LOR-1314). */
+				alreadyAbove: (entityName: string) => string;
 				/** issue #256's real-gateway regression: shown independently of whatever the
 				 * model's own answer text says, so a failed drafting call never has to rely on
 				 * the model reporting it honestly. */
@@ -2962,7 +3007,7 @@ export interface Messages {
 			 * than reading like a neutral state. */
 			propagationCap: {
 				heading: string;
-				description: (universeName: string) => string;
+				description: (universeName: string, ownTextKeys: boolean) => string;
 				capLabel: string;
 				noLimitLabel: string;
 				save: string;

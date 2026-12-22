@@ -133,8 +133,11 @@ suffix and no `TEST_DATABASE_URL` that suite runs against the **dev** database, 
 place rather than dropped, which is deliberate and also means an unsuffixed run writes where a
 running dev server reads. `packages/bench` and `packages/eval` need none of this: neither has a
 test that touches Postgres. CI sets `TEST_DATABASE_URL` explicitly and keeps one deterministic
-name, and that variable still wins everywhere when it is set. Qdrant needs nothing: each vector
-test creates a scratch collection under a fresh UUID and drops it afterwards.
+name, and that variable still wins everywhere when it is set. Qdrant needs nothing: a vector
+test works on a scratch collection under a fresh UUID and drops it, and the web suite drops the
+collections of the universes it made when it ends. A killed run leaves some:
+`scripts/test-collection-janitor.sh`, which `test-db-janitor.sh` runs, drops a collection whose
+universe has been in no database for a day.
 
 That last part was wrong in this file for a day, and the way it was wrong is worth keeping:
 `apps/web` read only `TEST_DATABASE_URL` and `DATABASE_URL`, so the documented
