@@ -555,6 +555,7 @@
 							{saved}
 							locale={data.locale}
 							onThisEntryChanged={() => void refreshAll()}
+							canDecide={data.canWrite}
 						/>
 					</div>
 					<NewNames
@@ -563,6 +564,7 @@
 						entryName={data.entity.name}
 						entries={data.mentionTargets}
 						locale={data.locale}
+						canDecide={data.canWrite}
 					/>
 				{/if}
 

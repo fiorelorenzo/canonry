@@ -3,7 +3,7 @@
 	 * C7 = A: five fixed chips plus a free-text escape hatch, shown right after a reject -
 	 * "wrong" is a feature the ranker can use directly, and picking one (or skipping
 	 * entirely) never blocks the queue, since the reject already happened before this
-	 * renders (see `ProposalQueue.svelte`'s reject handler).
+	 * renders (see `Decisions.decide`).
 	 *
 	 * `value` is the stable English token `onPick` sends to `?/setRejectReason` and the
 	 * ranker reads back later - never translated, only the visible `label` is (issue

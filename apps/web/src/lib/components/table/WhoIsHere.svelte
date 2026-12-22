@@ -212,8 +212,10 @@
 								>
 									{#if pin.pending === 'loremaster'}
 										<Badge variant="lore">{t.proposalWaiting}</Badge>
-									{:else}
+									{:else if pin.pending === 'gm'}
 										<Badge icon={InboxIcon}>{t.noteWaiting}</Badge>
+									{:else}
+										<Badge variant="warn">{t.doesNotAddUp}</Badge>
 									{/if}
 								</a>
 							{/if}

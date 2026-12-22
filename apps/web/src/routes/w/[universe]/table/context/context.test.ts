@@ -177,7 +177,7 @@ describe('POST .../table/context: every declared pin carries a warm status (#477
 
 		// A model's proposal and a note against the warm neighbor, an old note alone against
 		// the stale one (its row carries the `loremaster` default, the model id says who wrote
-		// it) and only a rule's flag against the cold one.
+		// it) and only a rule's flag against the cold one, which waits in the queue like any other.
 		const pending = {
 			universeId,
 			trigger: 'table',
@@ -254,6 +254,6 @@ describe('POST .../table/context: every declared pin carries a warm status (#477
 		expect(stale?.pending).toBe('gm');
 
 		expect(cold?.warm).toEqual({ status: 'missing' });
-		expect(cold?.pending).toBeNull();
+		expect(cold?.pending).toBe('rules');
 	});
 });

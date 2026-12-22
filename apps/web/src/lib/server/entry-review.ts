@@ -11,19 +11,30 @@ import {
 	eq,
 	inArray,
 	isNull,
+	dropCandidateFromPlan,
 	priceOf,
 	sql,
 	type Db,
 	type ProposalRow
 } from '@canonry/db';
-import { proposal, proposalPlan, revision } from '@canonry/db/schema';
+import { entity, proposal, proposalPlan, revision } from '@canonry/db/schema';
 import {
+	MissingGatewayEnvError,
+	InsufficientCreditsError,
+	ModelNotConfiguredError,
+	UnknownProviderError
+} from '@canonry/ai';
+import {
+	AiDisabledError,
 	AUDIT_PAIR_CAP,
+	generatePlanDiffs,
 	semanticDiff,
 	type CandidateEvidence,
 	type FactChange
 } from '@canonry/copilot';
+import { messages, type Locale } from '#lib/i18n/index.ts';
 import { stripMentionSyntax } from '#lib/markdown.ts';
+import { identityGateway, modelFactory } from '#lib/server/copilot.ts';
 import { latestSaveJob, type SaveJob } from '#lib/server/jobs/store.ts';
 import {
 	enrichCandidates,
@@ -135,7 +146,7 @@ export async function savePlanCandidates(
 				eq(proposalPlan.triggerEntityId, entityId)
 			)
 		)
-		.orderBy(asc(proposalPlan.createdAt), asc(proposal.rank));
+		.orderBy(asc(proposalPlan.createdAt), asc(proposal.rank), asc(proposal.createdAt));
 }
 
 /** The changes of several saves, in the order given, which the drafting step writes each diff
@@ -268,4 +279,155 @@ export async function entryReview(
 		newNames,
 		job
 	};
+}
+
+/** The sentence behind one candidate of a save (guardrail 3), or null for a proposal no save
+ * of an entry made. */
+export async function sentenceForProposal(
+	db: Db,
+	proposalId: string
+): Promise<ReviewSentence | null> {
+	const [found] = await db
+		.select({
+			row: proposal,
+			triggerRevisionId: proposalPlan.triggerRevisionId,
+			editedName: entity.name
+		})
+		.from(proposal)
+		.innerJoin(proposalPlan, eq(proposal.planId, proposalPlan.id))
+		.innerJoin(entity, eq(proposalPlan.triggerEntityId, entity.id))
+		.where(and(eq(proposal.id, proposalId), eq(proposalPlan.trigger, 'save')));
+	if (!found) return null;
+	const [candidate] = await resolveCandidates(db, [found.row]);
+	return sentenceFor(
+		candidate!,
+		await savedChanges(db, [found.triggerRevisionId]),
+		found.editedName
+	);
+}
+
+/** Why drafting stopped. What was drafted before it stays drafted. */
+export type DraftRefusal = 'aiOff' | 'outOfCredits' | 'cannotDraft';
+
+/**
+ * Drafts the listed candidates of one entry's saves and nothing else: the button carried the
+ * price of exactly those. A listed candidate stands for every undrafted one its entry's saves
+ * made for the same other entry, and the older ones go once there is a draft.
+ */
+export async function draftForEntry(
+	db: Db,
+	input: {
+		universeId: string;
+		entry: { id: string; name: string };
+		listed: ReadonlySet<unknown>;
+		userId: string;
+		locale: Locale;
+	}
+): Promise<DraftRefusal | null> {
+	const { universeId, entry, listed, userId, locale } = input;
+	const groups = undraftedByTarget(await savePlanCandidates(db, universeId, entry.id))
+		.map((group) => group.slice(0, group.findIndex((c) => listed.has(c.row.id)) + 1))
+		.filter((group) => group.length > 0);
+	const chosen = new Set(groups.map((group) => group.at(-1)!.row.id));
+	const diff = await savedChanges(
+		db,
+		groups.flat().map((c) => c.triggerRevisionId)
+	);
+	const plans = new Set(groups.flatMap((group) => group.at(-1)!.row.planId ?? []));
+	let refused: DraftRefusal | null = null;
+	try {
+		for (const planId of plans) {
+			await generatePlanDiffs({
+				db,
+				userId,
+				universeId,
+				planId,
+				editedEntityId: entry.id,
+				editedEntityName: entry.name,
+				diff,
+				// The reader's language for each diff's summary; the target entry's own for the
+				// drafted prose, which `generatePlanDiffs` reads per candidate (SPEC.md §17).
+				locale,
+				modelFactory,
+				gateway: identityGateway,
+				proposalIds: chosen
+			});
+		}
+	} catch (err) {
+		if (err instanceof AiDisabledError) refused = 'aiOff';
+		else if (err instanceof InsufficientCreditsError) refused = 'outOfCredits';
+		else if (
+			err instanceof MissingGatewayEnvError ||
+			err instanceof ModelNotConfiguredError ||
+			err instanceof UnknownProviderError
+		) {
+			console.error(
+				JSON.stringify({ event: 'entry_draft_failed', universeId, error: err.message })
+			);
+			refused = 'cannotDraft';
+		} else throw err;
+	}
+	// An older save's candidate for the same entry is covered by the draft, once there is one.
+	const after = await savePlanCandidates(db, universeId, entry.id);
+	const drafted = new Set(after.filter((c) => hasDraftedPatch(c.row.patch)).map((c) => c.row.id));
+	for (const group of groups) {
+		if (!drafted.has(group.at(-1)!.row.id)) continue;
+		for (const older of group.slice(0, -1)) {
+			await dropCandidateFromPlan(db, { universeId, proposalId: older.row.id });
+		}
+	}
+	return refused;
+}
+
+/** The HTTP status and the words each refusal to draft answers with. */
+export function draftRefusal(refused: DraftRefusal, locale: Locale) {
+	const t = messages(locale);
+	const [status, message] = {
+		aiOff: [403, t.entry.complete.aiOff] as const,
+		outOfCredits: [402, t.entry.review.outOfCredits] as const,
+		cannotDraft: [503, t.entry.review.cannotDraft] as const
+	}[refused];
+	return { status, message };
+}
+
+/**
+ * Drops an undrafted candidate. The row on screen stands for every undrafted candidate of its
+ * entry's saves that touches the same entry, so they go together.
+ */
+export async function dropUndrafted(db: Db, universeId: string, proposalId: string): Promise<void> {
+	const [mine] = await db
+		.select({ triggerEntityId: proposalPlan.triggerEntityId, trigger: proposalPlan.trigger })
+		.from(proposal)
+		.innerJoin(proposalPlan, eq(proposal.planId, proposalPlan.id))
+		.where(and(eq(proposal.universeId, universeId), eq(proposal.id, proposalId)));
+	const group =
+		mine?.trigger === 'save' && mine.triggerEntityId
+			? undraftedByTarget(await savePlanCandidates(db, universeId, mine.triggerEntityId)).find(
+					(rows) => rows.some((c) => c.row.id === proposalId)
+				)
+			: undefined;
+	for (const id of group?.map((c) => c.row.id) ?? [proposalId]) {
+		await dropCandidateFromPlan(db, { universeId, proposalId: id });
+	}
+}
+
+/** The entries whose saves made the listed candidates. */
+export async function savedEntriesOf(
+	db: Db,
+	universeId: string,
+	proposalIds: string[]
+): Promise<{ id: string; name: string }[]> {
+	if (proposalIds.length === 0) return [];
+	return db
+		.selectDistinct({ id: entity.id, name: entity.name })
+		.from(proposal)
+		.innerJoin(proposalPlan, eq(proposal.planId, proposalPlan.id))
+		.innerJoin(entity, eq(proposalPlan.triggerEntityId, entity.id))
+		.where(
+			and(
+				eq(proposal.universeId, universeId),
+				eq(proposalPlan.trigger, 'save'),
+				inArray(proposal.id, proposalIds)
+			)
+		);
 }

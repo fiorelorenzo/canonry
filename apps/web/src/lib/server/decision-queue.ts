@@ -1,0 +1,246 @@
+/**
+ * RD8 (LOR-1595): the one list of what waits. Light rows only: a card is read when the GM opens
+ * it, so a long import costs one query to list, whatever its length.
+ */
+import {
+	entityKindIndexForUniverse,
+	inArray,
+	isRelationTypeProposalKind,
+	missingEntitySourceRefsForJob,
+	waitingRows,
+	type Db,
+	type ProposalRow,
+	type WaitingRow
+} from '@canonry/db';
+import { importJob, isShippedEntityKind, type ProposalKind } from '@canonry/db/schema';
+import { importJobDocumentsSettled } from '@canonry/import';
+import {
+	SOURCE_ORDER,
+	type QueueCategory,
+	type QueueData,
+	type QueueGroup,
+	type QueueItem,
+	type QueueJob,
+	type QueueSource
+} from '#lib/components/proposals/queue.js';
+
+function mcpClient(origin: string): string | null {
+	return origin.startsWith('mcp:') ? origin.slice(4) : null;
+}
+
+function cardOf(row: WaitingRow): QueueItem['card'] {
+	if (row.kind === 'flag') return 'flag';
+	// Only a save's candidates are drafted on request: anything else is decided as it is.
+	const undrafted =
+		row.trigger === 'save' &&
+		!row.drafted &&
+		['update', 'create', 'draft_entity'].includes(row.kind);
+	if (!undrafted) return 'change';
+	return row.kind === 'draft_entity' && !row.planId ? 'name' : 'undrafted';
+}
+
+/** Issue #638: the vocabulary questions of one import, ordered by how many relations each
+ * one unblocks, and nothing else moved.
+ *
+ * A first import of the OneNote notebook asks 130 of these, and they are not
+ * interchangeable: three of them carry 36 of the 193 relations waiting on an answer, and
+ * 102 carry one each. Nothing ordered them, so the queue read them by `created_at`, which
+ * is the order the model happened to emit them in, and the question worth 19 relations sat
+ * wherever in the hundred that fell.
+ *
+ * This permutes the vocabulary rows among the positions they already occupy rather than
+ * sorting the whole queue: every `create`, `update` and `relation` candidate stays exactly
+ * where `created_at` put it, and the nth vocabulary question in the list becomes the nth
+ * most valuable one. Sorting the queue outright would have moved 318 entity proposals to
+ * make a point about 130 vocabulary ones, and D4's "one queue with type filters" is what a
+ * GM navigates by; the filter chip for `relation_type` is what gathers these when the GM
+ * wants only them.
+ *
+ * Presentation only, per guardrails 1 and 3: same rows, same count, nothing hidden and no
+ * question answered on the GM's behalf. `rank` carries the count
+ * (`foldRelationIntoPendingRelationTypeProposal`), and `created_at` breaks a tie so two
+ * questions of equal weight keep the order the run produced them in. */
+export function orderVocabularyQuestions<
+	T extends Pick<ProposalRow, 'id' | 'kind' | 'rank' | 'createdAt'>
+>(rows: T[]): T[] {
+	const slots: number[] = [];
+	const questions: T[] = [];
+	for (let i = 0; i < rows.length; i++) {
+		const row = rows[i]!;
+		if (!isRelationTypeProposalKind(row.kind)) continue;
+		slots.push(i);
+		questions.push(row);
+	}
+	if (questions.length < 2) return rows;
+	questions.sort(
+		(a, b) =>
+			b.rank - a.rank || a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : 1)
+	);
+	const ordered = [...rows];
+	for (let i = 0; i < slots.length; i++) ordered[slots[i]!] = questions[i]!;
+	return ordered;
+}
+
+/** An import reads as its documents were read (oldest first), with its vocabulary questions in
+ * order of what they unblock; every other row stays as the query put it. */
+function importsInOrder(rows: WaitingRow[]): WaitingRow[] {
+	const byImport = new Map<string, WaitingRow[]>();
+	for (const row of rows) {
+		if (!row.importJobId) continue;
+		const list = byImport.get(row.importJobId);
+		if (list) list.push(row);
+		else byImport.set(row.importJobId, [row]);
+	}
+	for (const [id, list] of byImport) {
+		list.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : 1));
+		byImport.set(id, orderVocabularyQuestions(list));
+	}
+	const next = new Map<string, number>();
+	return rows.map((row) => {
+		if (!row.importJobId) return row;
+		const at = next.get(row.importJobId) ?? 0;
+		next.set(row.importJobId, at + 1);
+		return byImport.get(row.importJobId)![at]!;
+	});
+}
+
+/** Where a row comes from: the list groups by it, so the GM reads why before what. */
+function sourceOf(row: WaitingRow): { key: string; category: QueueCategory; source: QueueSource } {
+	const client = mcpClient(row.origin);
+	if (client !== null) {
+		return {
+			key: `mcp:${client}`,
+			category: 'assistant',
+			source: { type: 'assistant', client }
+		};
+	}
+	if (row.kind === 'flag') return { key: 'flags', category: 'flag', source: { type: 'flags' } };
+	if (row.importJobId) {
+		return {
+			key: `import:${row.importJobId}`,
+			category: 'import',
+			source: {
+				type: 'import',
+				playbook: row.playbook ?? '',
+				createdAt: row.jobCreatedAt ?? row.createdAt
+			}
+		};
+	}
+	const edited =
+		row.planTrigger === 'save'
+			? { id: row.triggerEntityId, name: row.triggerEntityName }
+			: cardOf(row) === 'name'
+				? { id: row.sourceEntityId, name: row.sourceEntityName }
+				: null;
+	if (edited) {
+		return {
+			key: `edit:${edited.id}`,
+			category: 'edit',
+			source: { type: 'edit', entryName: edited.name }
+		};
+	}
+	if (row.planId && row.planTrigger) {
+		return {
+			key: `plan:${row.planId}`,
+			category: 'edit',
+			source: { type: 'plan', trigger: row.planTrigger, entryName: row.triggerEntityName }
+		};
+	}
+	return { key: 'other', category: 'edit', source: { type: 'other' } };
+}
+
+function titleOf(row: WaitingRow): string | null {
+	if (isRelationTypeProposalKind(row.kind)) return row.patchLabel ?? row.relationLabel;
+	if (row.kind === 'relation') return `${row.targetName ?? '?'} \u2192 ${row.relatedName ?? '?'}`;
+	if (row.kind === 'flag') {
+		return [row.targetName, row.relatedName].filter(Boolean).join(' \u00b7 ') || null;
+	}
+	return row.targetName ?? row.patchName;
+}
+
+/** D4's type of a row: the shipped kind it sits under, or a relation or a predicate. */
+function filterTypeOf(
+	kind: ProposalKind,
+	entryKind: string | null,
+	rootKey: (k: string) => string
+) {
+	if (isRelationTypeProposalKind(kind)) return 'relation_type';
+	if (kind === 'relation' || kind === 'value_claim') return 'relation';
+	return rootKey(entryKind ?? 'character');
+}
+
+async function jobsFor(db: Db, universeId: string, ids: string[]): Promise<QueueJob[]> {
+	if (ids.length === 0) return [];
+	const jobs = await db.select().from(importJob).where(inArray(importJob.id, ids));
+	return Promise.all(
+		jobs
+			.filter((job) => job.universeId === universeId)
+			.map(async (job) => ({
+				id: job.id,
+				playbook: job.playbook,
+				status: job.status,
+				outcomeNote: job.outcomeNote,
+				proposalsEmitted: job.proposalsEmitted,
+				documentCount: job.documentCount,
+				documentsSettled: importJobDocumentsSettled(job.checkpoint),
+				// Issue #163, SPEC.md §6.4: what the source no longer holds, never deleted.
+				missing: (await missingEntitySourceRefsForJob(db, job.id)).map((ref) => ({
+					id: ref.entityId,
+					name: ref.name,
+					slug: ref.slug,
+					type: ref.type
+				}))
+			}))
+	);
+}
+
+/**
+ * Everything that waits, grouped by where it comes from, newest group first. `wanted` names the
+ * import a link points at, which shows its progress even before it has proposed anything.
+ */
+export async function decisionQueue(
+	db: Db,
+	universeId: string,
+	wanted: { importJobId?: string | null } = {}
+): Promise<QueueData> {
+	const [rows, kinds] = await Promise.all([
+		waitingRows(db, universeId),
+		entityKindIndexForUniverse(db, universeId)
+	]);
+	const rootKey = (key: string): string =>
+		kinds.rootKey(key) ?? (isShippedEntityKind(key) ? key : 'character');
+
+	const groups = new Map<string, QueueGroup>();
+	const items = importsInOrder(rows).map((row): QueueItem => {
+		const { key, category, source } = sourceOf(row);
+		if (!groups.has(key)) groups.set(key, { key, category, source });
+		const entryKind = row.targetKind ?? row.patchType;
+		return {
+			id: row.id,
+			group: key,
+			category,
+			card: cardOf(row),
+			kind: row.kind,
+			title: titleOf(row),
+			entryKind,
+			planId: row.planId,
+			importJobId: row.importJobId,
+			filterType: filterTypeOf(row.kind, entryKind, rootKey),
+			outcome: 'pending'
+		};
+	});
+
+	const jobIds = new Set(items.flatMap((item) => item.importJobId ?? []));
+	if (wanted.importJobId) jobIds.add(wanted.importJobId);
+	// Sources in their order, newest first within each (the query's own order).
+	const sorted = [...groups.values()].sort(
+		(a, b) => SOURCE_ORDER.indexOf(a.category) - SOURCE_ORDER.indexOf(b.category)
+	);
+	const place = new Map(sorted.map((group, index) => [group.key, index]));
+	items.sort((a, b) => place.get(a.group)! - place.get(b.group)!);
+	return {
+		groups: sorted,
+		items,
+		jobs: await jobsFor(db, universeId, [...jobIds])
+	};
+}
