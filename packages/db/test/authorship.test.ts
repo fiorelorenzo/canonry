@@ -2,9 +2,10 @@ import { sentenceSpans } from '@canonry/lang';
 import { describe, expect, it } from 'vitest';
 import { gmSentences, type AuthoredRevision } from '../src/queries/authorship.js';
 
-const own = (history: AuthoredRevision[]) => {
+const own = (history: AuthoredRevision[], entries: string[] = []) => {
 	const last = history.at(-1)!;
-	return gmSentences(history, last.id, sentenceSpans(last.body), () => null).map((s) => s.text);
+	const entryNamed = (written: string) => (entries.includes(written) ? written : null);
+	return gmSentences(history, last.id, sentenceSpans(last.body), entryNamed).map((s) => s.text);
 };
 
 describe('gmSentences', () => {
@@ -17,6 +18,24 @@ describe('gmSentences', () => {
 		];
 		expect(own(rows)).toEqual(['The GM wrote this.']);
 		expect(own([...rows, { ...rows[2]!, id: '4' }])).toEqual(['The GM wrote this.']);
+	});
+
+	it('takes the earlier of two sentences left over, so a later twin cannot jump ahead', () => {
+		// Aldo and Bera are entries, Zed is none.
+		expect(
+			own(
+				[
+					{ id: '1', body: 'He ruled [[Aldo]]. He ruled [[Aldo]].', authorKind: 'human' },
+					{
+						id: '2',
+						body: 'He ruled [[Aldo]]. He ruled [[Bera]]. He ruled [[Aldo]].',
+						authorKind: 'ai_accepted'
+					},
+					{ id: '3', body: 'He ruled [[Aldo]]. He ruled [[Zed]].', authorKind: 'human' }
+				],
+				['Aldo', 'Bera']
+			)
+		).toEqual(['He ruled [[Aldo]].']);
 	});
 
 	it('gives the GM a sentence written again after it was taken out', () => {
