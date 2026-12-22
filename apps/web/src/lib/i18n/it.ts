@@ -687,10 +687,10 @@ export const it: Messages = {
 		knownHeading: 'Voci che conoscono',
 		whole: 'Intera',
 		part: 'In parte',
-		left: (sentences, links, facts) =>
-			sentences + links + facts === 0
+		left: (sentences, links, facts, headings) =>
+			sentences + links + facts + headings === 0
 				? 'Non resta niente da dire'
-				: `Restano da dire: ${revealedThings(sentences, links, facts, 0)}`,
+				: `Restano da dire: ${revealedThings(sentences, links, facts, headings)}`,
 		chooseShort: 'Scegli',
 		chooseFor: (name) => `Scegli cosa scoprono di ${name}`
 	},

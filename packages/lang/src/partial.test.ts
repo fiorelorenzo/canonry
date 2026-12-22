@@ -116,6 +116,24 @@ describe('a copy of some sentences (LOR-1601)', () => {
 		);
 	});
 
+	it('keeps a ticked heading that has nothing to read under it, so all of an entry can be told', () => {
+		const body = 'He waits.\n\n## Debts\n\n:::secret\nHe owes Sennah.\n:::\n\n## Later';
+		const all = new Set(sentences(body).flatMap((s) => (s.fence === null ? [s.key] : [])));
+		const copy = composeRevealed(body, all, '', headings(body));
+
+		expect(revealParts(copy)).toEqual(revealParts(body));
+		expect(composeRevealed(body, new Set(), copy)).toBe(copy);
+		expect(composeRevealed(body, all)).not.toMatch(/Debts|Later/);
+	});
+
+	it('matches a title they read to the one over their sentences, not to a namesake before it', () => {
+		const body = '## Past\n\n### Rumours\n\nHe sailed.\n\n## Present\n\n### Rumours\n\nHe is back.';
+		const copy = composeRevealed(body, choose(body, 'He is back'), '', headings(body));
+
+		expect(copy).toBe('## Present\n\n### Rumours\n\nHe is back.');
+		expect(composeRevealed(body, new Set(), copy)).toBe(copy);
+	});
+
 	it('has a heading only when it was ticked or they already read it', () => {
 		const told = composeRevealed(BODY, choose(BODY, 'His name'), '', headings(BODY));
 		expect(stripSecretsForPlayers(composeRevealed(BODY, choose(BODY, 'His name')))).toBe(

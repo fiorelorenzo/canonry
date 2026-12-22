@@ -685,10 +685,10 @@ export const en: Messages = {
 		knownHeading: 'Entries they know',
 		whole: 'Whole',
 		part: 'In part',
-		left: (sentences, links, facts) =>
-			sentences + links + facts === 0
+		left: (sentences, links, facts, headings) =>
+			sentences + links + facts + headings === 0
 				? 'Nothing left to tell'
-				: `Left to tell: ${revealedThings(sentences, links, facts, 0)}`,
+				: `Left to tell: ${revealedThings(sentences, links, facts, headings)}`,
 		chooseShort: 'Choose',
 		chooseFor: (name) => `Choose what they learn about ${name}`
 	},
