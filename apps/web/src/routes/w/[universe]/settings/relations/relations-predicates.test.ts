@@ -13,7 +13,7 @@ import { proposal, relationType, universe, universeMember, user } from '@canonry
 import { isActionFailure } from '@sveltejs/kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { propagationGroupsForInbox } from '#lib/server/proposals.ts';
-import { actions as inboxActions } from '../proposals/+page.server.js';
+import { actions as inboxActions } from '../../proposals/+page.server.js';
 import { actions, load } from './+page.server.js';
 
 const DATABASE_URL =

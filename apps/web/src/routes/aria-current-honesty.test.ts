@@ -85,11 +85,10 @@ const URL_COMPARED: { file: string; reason: string }[] = [
 			'Entries) nothing is marked, which is what the paint already does.'
 	},
 	{
-		file: 'lib/components/account/SettingsNav.svelte',
+		file: 'lib/components/settings/SettingsRail.svelte',
 		reason:
-			'#732: active = page.url.pathname === item.href, and every href is a real route ' +
-			'rather than a same-page anchor, which is what separates this nav from ' +
-			'UniverseSettingsRail below it.'
+			'#732: active = page.url.pathname === section.href, and every href is a real route ' +
+			'rather than a same-page anchor.'
 	},
 	{
 		file: 'lib/components/works/WorkTree.svelte',
@@ -181,11 +180,11 @@ describe('aria-current says only what is true (#724)', () => {
 	it('finds every aria-current in the tree', () => {
 		const files = [...new Set(ALL_USES.map((use) => use.file))].sort();
 		expect(files).toEqual([
-			'lib/components/account/SettingsNav.svelte',
 			'lib/components/entries/EntryFilters.svelte',
 			'lib/components/entries/EntryTable.svelte',
 			'lib/components/proposals/InlineProposalReview.svelte',
 			'lib/components/proposals/TypeFilterChips.svelte',
+			'lib/components/settings/SettingsRail.svelte',
 			'lib/components/shell/PhoneNav.svelte',
 			'lib/components/shell/ShellUserRow.svelte',
 			'lib/components/shell/Sidebar.svelte',

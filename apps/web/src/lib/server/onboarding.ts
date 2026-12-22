@@ -22,7 +22,7 @@
  * packages/db/src/queries/metrics.ts's importsToFirstAcceptedProposal already reads them.
  */
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { env } from '#lib/server/runtime-env.ts';
@@ -237,6 +237,16 @@ function tempUploadNamePath(tempId: string): string {
  * id comes back through a form field, so knowing it must not be enough to read the file. */
 function tempUploadOwnerPath(tempId: string): string {
 	return path.join(importRoot(), `${tempId}.owner`);
+}
+
+/** Removes an upload and the files kept beside it. A path outside the upload folder is not one
+ * of ours, and is left alone. */
+export async function removeUpload(artefactPath: string): Promise<void> {
+	if (path.dirname(artefactPath) !== importRoot() || !artefactPath.endsWith('.upload')) return;
+	const base = artefactPath.slice(0, -'.upload'.length);
+	await Promise.all(
+		['.upload', '.name', '.owner'].map((suffix) => rm(`${base}${suffix}`, { force: true }))
+	);
 }
 
 /** An upload id is one of `storeUpload`'s own, so it has to look like one before it names a

@@ -43,10 +43,6 @@
 	}
 </script>
 
-<svelte:head>
-	<title>{t.title}: Canonry</title>
-</svelte:head>
-
 <!-- F3 = C's contextual sentence, in its B home (`docs/design/DECISIONS.md`: "C for
      the sentence itself... every one-liner links to B, the settings panel"). Says plainly
      what turning a key on changes and what it does not (SPEC.md §15, decision F3). -->

@@ -202,6 +202,14 @@ export const it: Messages = {
 
 	settings: {
 		subNavAriaLabel: 'Sezioni delle impostazioni',
+		heading: 'Account',
+		subtitle: (email) => `Per ${email}, in tutti i mondi.`,
+		sections: {
+			profile: 'Profilo e accesso',
+			delete: 'Elimina account',
+			docs: 'Guida',
+			privacy: 'Privacy'
+		},
 
 		appearance: {
 			title: 'Aspetto',
@@ -2438,21 +2446,80 @@ export const it: Messages = {
 		},
 
 		settings: {
-			headTitle: (universeName) => `Impostazioni: ${universeName}`,
+			headTitle: (section, universeName) => `${section}: ${universeName}`,
 			heading: 'Impostazioni',
-			introBefore: (universeName) =>
-				`Impostazioni dell'universo per ${universeName}. Il tema dei colori e l'esportazione dell'account si trovano in `,
-			introAnd: ' e ',
-			introAfter: ", che valgono per l'intero account e non per un singolo universo.",
-			appearanceLink: 'Aspetto',
-			exportLink: 'Esporta',
+			subtitle: (universeName) => `Valgono per ${universeName}.`,
+			sections: {
+				general: 'Generale e lingue',
+				loremaster: 'Loremaster',
+				media: 'Immagini e suoni',
+				export: 'Esporta',
+				delete: 'Elimina il mondo'
+			},
+			general: {
+				worldLabel: 'Nome del mondo',
+				rename: 'Rinomina',
+				renaming: 'Rinomino…',
+				renamed: 'Rinominato.',
+				nameRequired: 'Dai un nome al mondo.',
+				ownerOnly: 'Solo il proprietario può rinominare questo mondo.',
+				address: (path) =>
+					`Rinominarlo lascia l’indirizzo, ${path}, e con lui il link dei giocatori.`,
+				contents: (entries, media) =>
+					`${entries} ${entries === 1 ? 'voce' : 'voci'}, ${media} ${media === 1 ? 'immagine o suono' : 'immagini e suoni'}`,
+				typeLabel: 'Tipo di mondo',
+				homebrew: 'Homebrew',
+				homebrewHint: 'Lo scrivi tu, senza un mondo di base sotto.',
+				derived: (base) => (base ? `Costruito su ${base}` : 'Costruito su un mondo di base'),
+				derivedHint: 'Il tuo canone vince su quello del mondo di base.',
+				entryLanguageLabel: 'Lingua delle voci',
+				entryLanguage: 'Rilevata voce per voce, al salvataggio',
+				entryLanguageHint:
+					'Puoi correggerla nella voce. Canonry non traduce quello che hai scritto.',
+				translatedLink: 'Cosa viene tradotto',
+				interfaceLabel: 'Lingua dell’interfaccia',
+				interfaceHint: 'È del tuo account, uguale in tutti i mondi.',
+				changeLanguage: 'Cambia lingua',
+				themeLabel: 'Tema',
+				themeValue: 'Chiaro, scuro o come il dispositivo',
+				openAppearance: 'Apri Aspetto',
+				noVoice: 'Il Loremaster non ha ancora una voce per questo mondo.',
+				chooseVoice: 'Scegli la voce',
+				noStyle: 'Le immagini non hanno ancora uno stile per questo mondo.',
+				chooseStyle: 'Scegli lo stile'
+			},
+			sounds: {
+				heading: 'Suoni',
+				text: 'Il suono d’ambiente si avvia dal tavolo, luogo per luogo. Un suono già fatto si riusa.',
+				openTable: 'Apri il tavolo'
+			},
+			export: {
+				allWorlds: 'Tutti i tuoi mondi',
+				download: (universeName) => `Scarica ${universeName}`
+			},
+			deletion: {
+				intro: 'Non si può annullare. Il tuo account e gli altri mondi restano.',
+				goes: (universeName) => `Spariscono con ${universeName}:`,
+				entries: (count) => `${count} ${count === 1 ? 'voce' : 'voci'}, con la loro storia`,
+				proposals: (count) =>
+					`${count} ${count === 1 ? 'proposta ancora' : 'proposte ancora'} da decidere`,
+				media: (count) => `${count} ${count === 1 ? 'immagine o suono' : 'immagini e suoni'}`,
+				conversations: (count) =>
+					`${count} ${count === 1 ? 'risposta conservata' : 'risposte conservate'} del Loremaster`,
+				players: (path) => `Le pagine dei giocatori a ${path}`,
+				imports: 'Gli import in corso, che si fermano, e i file che hai caricato',
+				copyFirst: 'Prima tienine una copia.',
+				exportLink: 'Esporta',
+				confirmLabel: (universeName) => `Scrivi ${universeName} per confermare`,
+				button: (universeName) => `Elimina ${universeName}`,
+				deleting: 'Elimino…',
+				mismatch: (universeName) => `Scrivi il nome del mondo, ${universeName}, esattamente.`,
+				ownerOnly: 'Solo l’account che possiede questo mondo può eliminarlo.',
+				derived: (names) =>
+					`Altri mondi sono costruiti su questo, quindi non si può eliminare finché esistono: ${names}.`
+			},
 			viewerForbiddenError:
 				'Chi ha accesso in sola visualizzazione non può modificare questa impostazione.',
-			groups: {
-				images: 'Immagini',
-				loremaster: 'Il Loremaster',
-				canon: 'Canone'
-			},
 			unsetMark: 'Da impostare',
 			aiToggle: {
 				heading: 'Scrittura del Loremaster',
@@ -2554,28 +2621,6 @@ export const it: Messages = {
 				alreadySupersededError: 'Questa pagina è già stata soppiantata.',
 				missingIdError: 'Id della sostituzione mancante.'
 			},
-			relations: {
-				cardHeading: 'Catalogo delle relazioni',
-				cardDescription: (universeName) =>
-					`Ogni tipo di relazione che ${universeName} può usare, quelli di serie e i propri, con quante relazioni usa ciascuno.`,
-				cardCountOwn: (count) => {
-					const form = pluralRules('it').select(count);
-					if (count === 0) return 'Nessun tipo proprio ancora.';
-					return `${count} ${form === 'one' ? 'tipo proprio' : 'tipi propri'}.`;
-				},
-				manageLink: 'Gestisci i tipi di relazione'
-			},
-			kinds: {
-				cardHeading: 'Tipi di voce',
-				cardDescription: (universeName) =>
-					`Ogni tipo di voce che ${universeName} può usare: i sei di Canonry e quelli che aggiungi sotto di essi.`,
-				cardCountOwn: (count) => {
-					const form = pluralRules('it').select(count);
-					if (count === 0) return 'Nessun tipo proprio ancora.';
-					return `${count} ${form === 'one' ? 'tipo proprio' : 'tipi propri'}.`;
-				},
-				manageLink: 'Gestisci i tipi di voce'
-			}
 		},
 		// LOR-1230: il catalogo dei tipi di voce, `/w/[universe]/kinds`, accanto a quello delle
 		// relazioni.
@@ -2676,8 +2721,8 @@ export const it: Messages = {
 		// Canone; tutto ciò che la pagina e le sue finestre leggono è qui adesso.
 		relations: {
 			close: 'Chiudi',
-			headTitle: (universeName) => `Catalogo delle relazioni: ${universeName}`,
-			title: 'Catalogo delle relazioni',
+			headTitle: (universeName) => `Tipi di legame: ${universeName}`,
+			title: 'Tipi di legame',
 			description: (universeName) =>
 				`Ogni tipo di relazione che ${universeName} può usare: il catalogo di serie con cui parte ogni mondo, e quello proprio di questo universo. Rinomina, amplia o traduci i tuoi, unisci due tipi in uno; quelli di serie restano cosa di una migrazione.`,
 			shippedHeading: 'Catalogo di serie',

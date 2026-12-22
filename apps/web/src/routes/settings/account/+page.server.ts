@@ -1,71 +1,20 @@
 /**
- * `/settings/account` (#154): `load` computes `accountDeletionImpact` (@canonry/db) -
- * the cascade the delete section shows before its control is even usable, since
- * `universe.owner_user_id` is `ON DELETE CASCADE` and issue #154's own acceptance is a
- * GM reading the real numbers, not a generic warning. Zero for a signed-out request,
- * same guard `routes/+layout.server.ts` already uses for `universes`.
- *
- * All three controls here are server actions. `requestDeletion` always was: only the server
- * can tell "the confirmation mail failed to send" apart from "it sent"
- * (`deleteAccountSendOutcome`, `#lib/server/mail/delete-account.ts`'s own doc comment), the
- * same reason `/auth/forgot-password`'s action exists instead of a client
- * `authClient.forgetPassword` call. It also passes the account's current password on the
- * same `/delete-user` call Better Auth verifies before it ever sends the mail - issue #154's
- * own decision that a hijacked session with neither the password nor the inbox should get
- * neither step.
- *
- * #277: same preflight `/auth/forgot-password` now carries. Nothing is deleted until the
- * emailed link is followed, so a confirmation that could never be sent is a dead end this
- * action should refuse before it asks Better Auth to verify a password, rather than
- * answering "verification email sent" over a send that threw. It answers the same 503 with
- * the same body an address with no account gets, so a missing `RESEND_API_KEY` is not an
- * oracle.
- *
- * `saveName` and `changePassword` became actions in #262, which was about the sign-up form
- * putting a password in a query string. These two forms had the same shape (`onsubmit` with
- * no `method`, a client `authClient.updateUser`/`changePassword` call as the only
- * implementation) and leaked nothing only because their inputs happened to carry no `name`
- * attribute, which is one attribute away from the same defect and is not a guard anybody
- * would recognise as one. They post now, so a submit before hydration is a POST that works
- * rather than a GET, and the password fields can carry a `name` like every other field in
- * the app. Neither of them sends mail, so neither carries the preflight above.
+ * `/settings/account`: profile and sign-in. Name, password and public handle are server actions
+ * since #262, so a submit before hydration is a POST that works rather than a GET with a
+ * password in its query string. Sign out everywhere stays on `authClient`: it submits no field.
  */
 import { fail } from '@sveltejs/kit';
 import { APIError } from 'better-auth/api';
-import {
-	accountDeletionImpact,
-	clearUserHandle,
-	handleForUser,
-	setUserHandle,
-	type AccountDeletionImpact
-} from '@canonry/db';
+import { clearUserHandle, handleForUser, setUserHandle } from '@canonry/db';
 import { auth } from '#lib/server/auth.ts';
 import { forwardAuthCookies } from '#lib/server/auth-forms.ts';
 import { db } from '#lib/server/db.ts';
-import { deleteAccountSendOutcome } from '#lib/server/mail/delete-account.ts';
-import { isMailTransportConfigured } from '#lib/server/mail/transport.ts';
-import { env } from '#lib/server/runtime-env.ts';
 import { messages } from '#lib/i18n/index.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-const NOTHING_TO_DESTROY: AccountDeletionImpact = {
-	universes: 0,
-	entities: 0,
-	revisions: 0,
-	proposals: 0,
-	images: 0
-};
-
 export const load: PageServerLoad = async ({ locals }) => {
-	if (!locals.user) return { deletionImpact: NOTHING_TO_DESTROY, handle: null };
-	// Two reads rather than one: `accountDeletionImpact` is five counts across five tables and
-	// `handleForUser` is a single-column primary-key lookup, so running them together costs
-	// the slower of the two rather than their sum.
-	const [deletionImpact, handle] = await Promise.all([
-		accountDeletionImpact(db(), locals.user.id),
-		handleForUser(db(), locals.user.id)
-	]);
-	return { deletionImpact, handle };
+	if (!locals.user) return { handle: null };
+	return { handle: await handleForUser(db(), locals.user.id) };
 };
 
 export const actions: Actions = {
@@ -119,38 +68,6 @@ export const actions: Actions = {
 			throw err;
 		}
 		return { passwordSaved: true };
-	},
-	requestDeletion: async ({ request, locals }) => {
-		if (!locals.user) return fail(401);
-		const t = messages(locals.locale).settings.account;
-		const formData = await request.formData();
-		const password = formData.get('password');
-		if (typeof password !== 'string' || password.length === 0) {
-			return fail(400, { deleteError: t.deletePasswordRequired });
-		}
-
-		if (!isMailTransportConfigured(env)) {
-			return fail(503, { deleteError: t.deleteSendFailed });
-		}
-
-		const outcome = { failed: false };
-		try {
-			await deleteAccountSendOutcome.run(outcome, () =>
-				auth().api.deleteUser({
-					headers: request.headers,
-					body: { password, callbackURL: '/auth/account-deleted' }
-				})
-			);
-		} catch (err) {
-			if (err instanceof APIError) {
-				return fail(400, { deleteError: t.deleteWrongPassword });
-			}
-			throw err;
-		}
-		if (outcome.failed) {
-			return fail(503, { deleteError: t.deleteSendFailed });
-		}
-		return { deleteRequested: true };
 	},
 	/**
 	 * Issue #158: taking, changing or giving up the handle behind `/u/<handle>`. A form

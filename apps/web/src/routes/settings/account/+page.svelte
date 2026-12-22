@@ -1,14 +1,7 @@
 <script lang="ts">
 	/**
-	 * Issue #143 (I6 = B): the Account pane, the settings leaf that did not exist
-	 * before this issue - name, email, password, sign out everywhere, delete account.
-	 *
-	 * Deletion (#154) is a server action, `?/requestDeletion` - only the server can tell
-	 * "the confirmation mail failed to send" apart from "it sent"
-	 * (`#lib/server/mail/delete-account.ts`'s own doc comment), the same reason
-	 * `/auth/forgot-password` uses a form action rather than `authClient.forgetPassword`.
-	 * `data.deletionImpact` (`+page.server.ts`'s `load`) is what makes the count real rather
-	 * than a generic warning.
+	 * Issue #143 (I6 = B): profile and sign-in - name, email, public handle, password, sign out
+	 * everywhere. Deleting the account is its own section, `../delete`.
 	 *
 	 * Name and password are server actions too, since #262. They used to be `onsubmit`
 	 * handlers calling `authClient.updateUser`/`authClient.changePassword`, which meant a
@@ -73,12 +66,7 @@
 		await goto(resolve('/'));
 	}
 
-	let deleteSending = $state(false);
 </script>
-
-<svelte:head>
-	<title>{t.title}: Canonry</title>
-</svelte:head>
 
 {#if !data.user}
 	<p class="mt-6 text-body text-ink-2">
@@ -136,7 +124,7 @@
 	     the reader's own language, with `/privacy` carrying the same statement in full - F3 =
 	     C's pattern, the same one the import and generate surfaces use. -->
 	<section class="mt-10 max-w-md">
-		<h2 class="font-display text-head text-ink">{t.profileHeading}</h2>
+		<h3 class="text-body font-semibold text-ink">{t.profileHeading}</h3>
 		<p class="mt-2 text-body text-ink-2">{t.profileDescription}</p>
 		<p class="mt-2 text-meta text-muted">
 			{t.profilePrivacyPrompt}
@@ -225,7 +213,7 @@
 	</section>
 
 	<section class="mt-10 max-w-md">
-		<h2 class="font-display text-head text-ink">{t.passwordHeading}</h2>
+		<h3 class="text-body font-semibold text-ink">{t.passwordHeading}</h3>
 		<form
 			method="post"
 			action="?/changePassword"
@@ -273,7 +261,7 @@
 	</section>
 
 	<section class="mt-10 max-w-md">
-		<h2 class="font-display text-head text-ink">{t.sessionsHeading}</h2>
+		<h3 class="text-body font-semibold text-ink">{t.sessionsHeading}</h3>
 		<p class="mt-1 text-body text-ink-2">{t.sessionsDescription}</p>
 		<div class="mt-3">
 			<Button
@@ -287,56 +275,6 @@
 		</div>
 		{#if signOutEverywhereError}
 			<p role="alert" class="mt-2 text-body text-danger">{signOutEverywhereError}</p>
-		{/if}
-	</section>
-
-	<section class="mt-10 max-w-md">
-		<h2 class="font-display text-head text-danger">{t.deleteHeading}</h2>
-		<p class="mt-1 text-body text-ink-2">{t.deleteIntro}</p>
-		<p class="mt-2 text-body text-ink-2">{t.deleteImpact(data.deletionImpact)}</p>
-		<p class="mt-3 text-body text-ink-2">
-			{t.deleteExportPrompt}
-			<InlineLink href={resolve('settings/export')}>{t.deleteExportLink}</InlineLink>
-		</p>
-
-		{#if form?.deleteRequested}
-			<p class="mt-4 text-body text-ink-2">{t.deleteRequested}</p>
-		{:else}
-			<form
-				method="POST"
-				action="?/requestDeletion"
-				class="mt-4 flex flex-col gap-3"
-				use:enhance={() => {
-					deleteSending = true;
-					return async ({ update }) => {
-						await update();
-						deleteSending = false;
-					};
-				}}
-			>
-				<div class="flex flex-col gap-1.5">
-					<Label for="delete-password">{t.deletePasswordLabel}</Label>
-					<Input
-						id="delete-password"
-						type="password"
-						name="password"
-						autocomplete="current-password"
-						required
-					/>
-				</div>
-				<Button
-					type="submit"
-					variant="destructive"
-					busy={deleteSending}
-					busyLabel={t.deleteSending}
-					class="w-fit"
-				>
-					{t.deleteButton}
-				</Button>
-				{#if form?.deleteError}
-					<p role="alert" class="text-body text-danger">{form.deleteError}</p>
-				{/if}
-			</form>
 		{/if}
 	</section>
 {/if}

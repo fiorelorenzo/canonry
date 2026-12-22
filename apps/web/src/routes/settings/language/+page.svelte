@@ -2,6 +2,7 @@
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Flag } from '#lib/components/ui/flag/index.ts';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import { LOCALE_NAMES, LOCALES, messages } from '#lib/i18n/index.ts';
 	import type { ActionData, PageData } from './$types';
@@ -20,10 +21,6 @@
 
 	let saved = $state(false);
 </script>
-
-<svelte:head>
-	<title>{t.language.title}: Canonry</title>
-</svelte:head>
 
 <p class="mt-4 max-w-xl text-body text-ink-2">
 	{t.language.learnMorePrompt}
@@ -60,6 +57,7 @@
 						checked={selected === loc}
 						class="accent-primary"
 					/>
+					<Flag locale={loc} />
 					<span class="text-body text-ink">{LOCALE_NAMES[loc]}</span>
 				</label>
 			{/each}
