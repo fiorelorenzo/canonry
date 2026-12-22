@@ -40,6 +40,8 @@ export interface GraphRelationEdge {
 	key: string;
 	/** Read from an entry's text and asserted by nobody (LOR-1299). */
 	read?: boolean;
+	/** Worked out by a rule and stated nowhere (LOR-1236). */
+	derived?: boolean;
 }
 
 /** An in-memory snapshot of one universe's canon graph, small enough to hold in memory
@@ -58,6 +60,8 @@ export interface RelationEvidence {
 	path: string[];
 	/** Set when an edge of the path was read from an entry's text (guardrail 2). */
 	read?: boolean;
+	/** Set when an edge of the path was worked out by a rule (guardrail 2). */
+	derived?: boolean;
 }
 
 export interface MentionEvidence {
@@ -94,12 +98,37 @@ const FORWARD_MENTION_SCORE = 1;
 const REVERSE_MENTION_SCORE = 0.8;
 const EMBEDDING_WEIGHT = 0.6;
 
-function buildAdjacency(
-	relations: GraphRelationEdge[]
-): Map<string, Array<{ toId: string; key: string; read?: boolean }>> {
-	const adjacency = new Map<string, Array<{ toId: string; key: string; read?: boolean }>>();
+/** LOR-1318: how much a neighbour through each shipped predicate is worth, as a share of a
+ * neighbour through a bond between people: how often a change at one end asks for a change at the
+ * other. Being somewhere says least, and is what joins the most entries to a place. A universe's
+ * own predicate is taken as a middling one. */
+export const PREDICATE_WEIGHTS: Readonly<Record<string, number>> = {
+	appointed: 1,
+	commands: 1,
+	employs: 1,
+	member_of: 1,
+	parent_of: 1,
+	owns: 0.9,
+	protects: 0.9,
+	ally_of: 0.8,
+	part_of: 0.6,
+	located_in: 0.5
+};
+export const DEFAULT_PREDICATE_WEIGHT = 0.8;
+
+const weightOf = (key: string): number => PREDICATE_WEIGHTS[key] ?? DEFAULT_PREDICATE_WEIGHT;
+
+interface Step {
+	toId: string;
+	key: string;
+	read: boolean;
+	derived: boolean;
+}
+
+function buildAdjacency(relations: GraphRelationEdge[]): Map<string, Step[]> {
+	const adjacency = new Map<string, Step[]>();
 	const add = (fromId: string, toId: string, rel: GraphRelationEdge): void => {
-		const edge = { toId, key: rel.key, read: rel.read === true };
+		const edge = { toId, key: rel.key, read: rel.read === true, derived: rel.derived === true };
 		const edges = adjacency.get(fromId);
 		if (edges) edges.push(edge);
 		else adjacency.set(fromId, [edge]);
@@ -113,19 +142,21 @@ function buildAdjacency(
 	return adjacency;
 }
 
-/** How an entry is reached: the keys of the edges travelled, and `read` when one of them was read
- * from an entry's text. */
+/** How an entry is reached: the keys of the edges travelled, `read` when one of them was read
+ * from an entry's text, `derived` when a rule worked one out, and the weight of the path, the
+ * product of its predicates'. */
 export interface Neighbor {
 	hops: number;
 	path: string[];
+	weight: number;
 	read?: boolean;
+	derived?: boolean;
 }
 
-/** BFS to `maxHops`, shortest path only: the first time a node is reached fixes its hop
- * count and the key path travelled, exactly as SPEC.md §5.1's "2 hops" is meant to be
- * read (fewest relations away, not every walk of length 2). Exported for `audit.ts`:
- * SPEC.md §5.2's "sub-graph touched by recent edits" is propagation's own impact radius,
- * not a second one audit should compute differently. */
+/** BFS to `maxHops`, fewest relations first: the first hop count that reaches a node is its own,
+ * and of the paths of that length the heaviest is kept, the first listed on a tie. Exported for
+ * `audit.ts`: SPEC.md §5.2's "sub-graph touched by recent edits" is propagation's own impact
+ * radius, not a second one audit should compute differently. */
 export function graphNeighbors(
 	graph: CandidateGraph,
 	startId: string,
@@ -133,23 +164,28 @@ export function graphNeighbors(
 ): Map<string, Neighbor> {
 	const adjacency = buildAdjacency(graph.relations);
 	const visited = new Map<string, Neighbor>();
-	visited.set(startId, { hops: 0, path: [] });
-	let frontier: Array<{ id: string; path: string[]; read: boolean }> = [
-		{ id: startId, path: [], read: false }
-	];
+	visited.set(startId, { hops: 0, path: [], weight: 1 });
+	let frontier: string[] = [startId];
 
 	for (let hop = 1; hop <= maxHops; hop++) {
-		const next: typeof frontier = [];
-		for (const node of frontier) {
-			for (const edge of adjacency.get(node.id) ?? []) {
+		const next = new Map<string, Neighbor>();
+		for (const id of frontier) {
+			const from = visited.get(id)!;
+			for (const edge of adjacency.get(id) ?? []) {
 				if (visited.has(edge.toId)) continue;
-				const path = [...node.path, edge.key];
-				const read = node.read || edge.read === true;
-				visited.set(edge.toId, read ? { hops: hop, path, read } : { hops: hop, path });
-				next.push({ id: edge.toId, path, read });
+				const weight = from.weight * weightOf(edge.key);
+				if ((next.get(edge.toId)?.weight ?? -1) >= weight) continue;
+				next.set(edge.toId, {
+					hops: hop,
+					path: [...from.path, edge.key],
+					weight,
+					...(from.read || edge.read ? { read: true } : {}),
+					...(from.derived || edge.derived ? { derived: true } : {})
+				});
 			}
 		}
-		frontier = next;
+		for (const [id, info] of next) visited.set(id, info);
+		frontier = [...next.keys()];
 	}
 
 	visited.delete(startId);
@@ -265,9 +301,10 @@ export function buildCandidatePool(
 			kind: 'relation',
 			hops: info.hops,
 			path: info.path,
-			...(info.read ? { read: true } : {})
+			...(info.read ? { read: true } : {}),
+			...(info.derived ? { derived: true } : {})
 		});
-		entry.score += RELATION_HOP_SCORE[info.hops] ?? 0;
+		entry.score += (RELATION_HOP_SCORE[info.hops] ?? 0) * info.weight;
 	}
 
 	// 2. Forward mention: who does the edit's new/changed text name?

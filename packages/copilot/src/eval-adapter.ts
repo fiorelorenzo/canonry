@@ -38,12 +38,9 @@ function toGraph(world: PropagationWorld): CandidateGraph {
 		relations: world.relations.map((relation) => ({
 			fromId: relation.from,
 			toId: relation.to,
-			// The eval corpus's own `PropagationRelation.label` (packages/eval) predates
-			// #195 and has no relation_type row behind it to carry a real key - its raw
-			// label text becomes the graph's `key` here, which is fine: this corpus only
-			// ever compares a path entry against another path entry from the same corpus,
-			// never against a real database key.
-			key: relation.label
+			// The corpus writes the shipped predicates by their labels; the key is what the
+			// weights are read by ("located in" is `located_in`).
+			key: relation.label.replaceAll(' ', '_')
 		}))
 	};
 }
