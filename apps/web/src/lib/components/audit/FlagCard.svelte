@@ -31,8 +31,9 @@
 		/** The key that leaves it, shown on the button where a keyboard queue points at it. */
 		keys?: { reject: string };
 		headingLevel?: 2 | 3;
-		onLeave: () => void;
-		onReadingWrong: (claimId: string) => void;
+		/** Absent for a viewer, who reads the two sentences and is offered nothing. */
+		onLeave?: () => void;
+		onReadingWrong?: (claimId: string) => void;
 	} = $props();
 
 	let t = $derived(messages(locale).entry.audit);
@@ -76,7 +77,7 @@
 							{t.open(side.entityName)}
 						</InlineLink>
 					{/if}
-					{#if side.readingClaimId !== null && outcome === 'pending'}
+					{#if side.readingClaimId !== null && outcome === 'pending' && onReadingWrong}
 						{@const claimId = side.readingClaimId}
 						<Button
 							type="button"
@@ -100,9 +101,11 @@
 	</p>
 	<div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
 		{#if outcome === 'pending'}
-			<Button type="button" variant="secondary" {busy} hint={keys?.reject} onclick={onLeave}>
-				{t.dismiss}
-			</Button>
+			{#if onLeave}
+				<Button type="button" variant="secondary" {busy} hint={keys?.reject} onclick={onLeave}>
+					{t.dismiss}
+				</Button>
+			{/if}
 		{:else}
 			<Badge>{t.left}</Badge>
 		{/if}

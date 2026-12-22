@@ -40,9 +40,10 @@
 		busy?: boolean;
 		disabled?: boolean;
 		keys?: { accept: string; reject: string };
-		onCreate: () => void;
-		onDismiss: () => void;
-		onUndo: () => void;
+		/** Absent where there is nothing to press: a viewer, or a name answered before. */
+		onCreate?: () => void;
+		onDismiss?: () => void;
+		onUndo?: () => void;
 	} = $props();
 
 	let t = $derived(messages(locale));
@@ -59,9 +60,11 @@
 				</InlineLink>
 			{/if}
 		</p>
-		<Button type="button" variant="ghost" size="sm" {disabled} onclick={onUndo}>
-			{t.entry.page.undo}
-		</Button>
+		{#if onUndo}
+			<Button type="button" variant="ghost" size="sm" {disabled} onclick={onUndo}>
+				{t.entry.page.undo}
+			</Button>
+		{/if}
 	{:else}
 		<p class="text-body font-semibold text-ink">
 			{t.entry.review.newName(name, kinds().label(kind, t.proposals.diffCard.entityTypeLabel))}
@@ -69,7 +72,7 @@
 		<EvidenceQuote {quote}>
 			{entryName ? t.entry.review.sentenceMentions(entryName) : null}
 		</EvidenceQuote>
-		{#if outcome === 'pending'}
+		{#if outcome === 'pending' && onCreate && onDismiss}
 			<div class="flex flex-wrap gap-2">
 				<Button type="button" size="sm" {busy} hint={keys?.accept} onclick={onCreate}>
 					{t.entry.review.createEntry}

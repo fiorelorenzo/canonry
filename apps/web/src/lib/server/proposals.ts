@@ -41,6 +41,7 @@ import {
 	applyDraft,
 	draftBase,
 	readEntityUpdatePatch,
+	type DraftText,
 	entitiesWithKindByIds,
 	entityKindIndexForUniverse,
 	type DraftBase,
@@ -621,18 +622,28 @@ export function movedOnRefusal(
 	return null;
 }
 
-/** The entry's body with a pending update applied to it, or null when accepting it would be
+/** The entry as accepting a pending update would leave it, or null when that would be
  * refused because the entry has moved on. */
-function bodyAfterAccept(candidate: ProposalCandidate): string | null {
+function draftAfterAccept(candidate: ProposalCandidate): DraftText | null {
 	const target = candidate.targetEntity!;
-	const next =
-		candidate.draftBase &&
-		applyDraft(candidate.draftBase, readEntityUpdatePatch(candidate.proposal.patch), {
-			name: target.name,
-			aliases: untaggedAliases(target.aliases),
-			body: target.body
-		});
-	return next ? next.body : null;
+	if (!candidate.draftBase) return null;
+	return applyDraft(candidate.draftBase, readEntityUpdatePatch(candidate.proposal.patch), {
+		name: target.name,
+		aliases: untaggedAliases(target.aliases),
+		body: target.body
+	});
+}
+
+/** The names an accept would change, so a card shows them before it is taken. */
+function namesChanged(
+	target: { name: string; aliases: string[] },
+	next: DraftText
+): DiffCandidate['names'] {
+	const has = new Set(next.aliases.map((alias) => alias.text));
+	const added = [...has].filter((text) => !target.aliases.includes(text));
+	const removed = target.aliases.filter((text) => !has.has(text));
+	const renamed = next.name === target.name ? null : { from: target.name, to: next.name };
+	return renamed || added.length > 0 || removed.length > 0 ? { renamed, added, removed } : null;
 }
 
 function readPatchBefore(patch: unknown): string | null {
@@ -701,6 +712,13 @@ export interface DiffCandidate {
 	 * in a passage it rewrites: what the entry says now. Accepting is refused, so the card shows
 	 * this beside the draft and withholds Accept. Null otherwise. */
 	currentText: string | null;
+	/** What accepting a pending `update` would call the entry: its new name and the other names
+	 * gained and lost. Null when the names stay as they are. */
+	names: {
+		renamed: { from: string; to: string } | null;
+		added: string[];
+		removed: string[];
+	} | null;
 	/** A `value_claim`'s value, the object of the claim the accept writes; null for any other kind. */
 	valueClaim: { value: string | number | boolean; lang: string | null } | null;
 	/** What a proposed claim (a `relation` or a `value_claim`) says about when, when its patch
@@ -768,25 +786,34 @@ export function enrichCandidate(candidate: ProposalCandidate): DiffCandidate {
 		// stray empty patch - unreachable via `ProposalQueue`'s own accept/reject, which
 		// only ever appears once `generatePlanDiffs` has run, but possible from an older or
 		// hand-seeded row - reads as settled, not as still awaiting anything.
-		awaitingDiff = p.outcome === 'pending' && !hasDraftedPatch(p.patch);
+		awaitingDiff = p.outcome === 'pending' && awaitsDraft(p);
 		// A `create`/`draft_entity` patch keeps its prose in `body`, not in `after`: that is
 		// the field `readEntityCreatePatch` reads in `packages/db`'s `acceptProposal`, so it
 		// is the field this display path has to read too. Without it the queue rendered an
 		// empty diff for every new entry an import proposed, which meant accepting one with
 		// its body never shown.
-		const after = readPatchAfter(p.patch) ?? readPatchBody(p.patch) ?? '';
 		const before =
 			p.kind === 'update' ? (readPatchBefore(p.patch) ?? candidate.targetEntity?.body ?? '') : '';
-		if (before || after) diff = proseDiff(before, after);
+		// An update with no `after` leaves the text alone (an import that only renames).
+		const after =
+			readPatchAfter(p.patch) ??
+			readPatchBody(p.patch) ??
+			(p.kind === 'update' && !awaitingDiff ? before : '');
+		if (before !== after) diff = proseDiff(before, after);
 	}
 	let currentText: string | null = null;
+	let names: DiffCandidate['names'] = null;
 	if (p.kind === 'update' && p.outcome === 'pending' && !awaitingDiff && candidate.targetEntity) {
 		// What an accept would write, against what the entry says now.
-		const next = bodyAfterAccept(candidate);
+		const next = draftAfterAccept(candidate);
 		if (next === null) currentText = candidate.targetEntity.body;
-		else if (next !== candidate.targetEntity.body) {
-			diff = proseDiff(candidate.targetEntity.body, next);
-		} else diff = EMPTY_PROSE_DIFF;
+		else {
+			diff =
+				next.body === candidate.targetEntity.body
+					? EMPTY_PROSE_DIFF
+					: proseDiff(candidate.targetEntity.body, next.body);
+			names = namesChanged(candidate.targetEntity, next);
+		}
 	}
 	const { views, caveat } = normalizeEvidence(p.trigger, p.evidence);
 
@@ -844,6 +871,7 @@ export function enrichCandidate(candidate: ProposalCandidate): DiffCandidate {
 		relationVocab,
 		origin: authoredOrigin(p.origin, p.modelId),
 		currentText,
+		names,
 		...claimFromPatch(p.kind, p.patch),
 		awaitingDiff,
 		notAdmitted: null
@@ -913,6 +941,12 @@ export function hasDraftedPatch(patch: unknown): boolean {
 	return typeof record.after === 'string' || typeof record.body === 'string';
 }
 
+/** A candidate of a save whose text nobody has drafted: the one kind the GM pays to draft. Any
+ * other row with no text (an import's rename, say) is decided as it is. */
+export function awaitsDraft(row: { trigger: string; patch: unknown }): boolean {
+	return row.trigger === 'save' && !hasDraftedPatch(row.patch);
+}
+
 export interface EntityReviewProposals {
 	/** Ready to review in place, focused one at a time, newest last so the one just
 	 * generated is the one the region lands on. */
@@ -940,8 +974,8 @@ export async function reviewableProposalsForEntity(
 		)
 		.orderBy(proposal.createdAt);
 
-	const drafted = rows.filter((row) => hasDraftedPatch(row.patch));
-	const undrafted = rows.filter((row) => !hasDraftedPatch(row.patch));
+	const drafted = rows.filter((row) => !awaitsDraft(row));
+	const undrafted = rows.filter(awaitsDraft);
 	const candidates = await resolveCandidates(db, drafted);
 
 	return {

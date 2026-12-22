@@ -47,6 +47,7 @@ import {
 	movedOnRefusal
 } from '#lib/server/proposals.ts';
 import { requireProposalDecider } from '#lib/server/proposal-gate.ts';
+import { asUuid } from '#lib/server/uuid.ts';
 import type { RequestHandler } from './$types';
 
 const ACTIONS = [
@@ -78,6 +79,7 @@ export const GET: RequestHandler = async ({ params, request, locals }) => {
 		redirect(303, `/w/${params.universe}/proposals?item=${encodeURIComponent(params.proposal)}`);
 	}
 	const { conn, access, t } = await requireUniverse(locals, params.universe);
+	if (!asUuid(params.proposal)) error(404, t.proposals.errors.proposalNotFound);
 	const card = await decisionCard(conn, access.universe.id, params.proposal, locals.locale);
 	if (!card) error(404, t.proposals.errors.proposalNotFound);
 	return Response.json(card);
@@ -130,7 +132,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 
 	// Universe-scoped before anything is written: `acceptProposal` takes an id and would
 	// happily apply a proposal belonging to a universe this session cannot see.
-	const row = await getProposal(conn, proposalId);
+	const row = asUuid(proposalId) ? await getProposal(conn, proposalId) : null;
 	if (!row || row.universeId !== universeId) error(404, t.proposals.errors.proposalNotFound);
 
 	const accept = async () => {
@@ -182,8 +184,8 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 				return Response.json({ id: undone.id, outcome: undone.outcome });
 			}
 			case 'readingWrong': {
-				const claimId = body.claimId;
-				if (typeof claimId !== 'string') error(400, t.proposals.errors.unknownAction);
+				const claimId = asUuid(body.claimId);
+				if (!claimId) error(400, t.proposals.errors.unknownAction);
 				await markReadingWrong(conn, {
 					universeId,
 					flagProposalId: proposalId,

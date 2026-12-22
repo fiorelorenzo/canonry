@@ -25,6 +25,9 @@ export interface DecisionRow {
 
 /** How long an accept stays one click from being taken back. */
 const UNDO_MS = 8000;
+/** How long a card has to be on screen before a key or a button decides it. The next card
+ * appears where the last one was, so a double tap would otherwise decide it unread. */
+export const SETTLE_MS = 400;
 
 export interface DecisionHooks<Row> {
 	universeSlug: () => string;
@@ -56,6 +59,7 @@ export class Decisions<Row extends DecisionRow> {
 	/** The last accept, which `u` and the toast take back after the list has moved on. */
 	undoable = $state<string | null>(null);
 	#undoTimer: ReturnType<typeof setTimeout> | undefined;
+	#arrivedAt: number | null = null;
 	#hooks: DecisionHooks<Row>;
 
 	constructor(rows: Row[], hooks: DecisionHooks<Row>, currentId: string | null = null) {
@@ -101,6 +105,18 @@ export class Decisions<Row extends DecisionRow> {
 		return arrived;
 	}
 
+	/** A load's rows, for a surface that shows what has just arrived: it goes there only when
+	 * nothing in view is waiting to be read. */
+	follow(incoming: Row[]): void {
+		const arrived = this.sync(incoming);
+		if (arrived.length > 0 && this.current?.outcome !== 'pending') this.select(arrived[0]!.id);
+	}
+
+	/** The card in view has just appeared or changed. */
+	arrived(): void {
+		this.#arrivedAt = Date.now();
+	}
+
 	move(delta: 1 | -1): void {
 		const order = this.order;
 		if (order.length === 0) return;
@@ -142,6 +158,7 @@ export class Decisions<Row extends DecisionRow> {
 		if (action === 'undo') return current;
 		if (current.outcome !== 'pending') return null;
 		if (this.#hooks.readable?.(current) === false) return null;
+		if (this.#arrivedAt !== null && Date.now() - this.#arrivedAt < SETTLE_MS) return null;
 		const card = current.card ?? 'change';
 		if (action === 'drop') return card === 'undrafted' ? current : null;
 		if (action === 'accept' || action === 'widenAndAccept') {

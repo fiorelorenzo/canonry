@@ -102,6 +102,12 @@
 		/** What the entry says now, when it has moved on from what a pending update was drafted
 		 * against: accepting is off. */
 		currentText: string | null;
+		/** The new name and the other names an accept would give or take away. */
+		names?: {
+			renamed: { from: string; to: string } | null;
+			added: string[];
+			removed: string[];
+		} | null;
 		/** A `value_claim`'s value, the object of the claim an accept writes. */
 		valueClaim: { value: string | number | boolean; lang: string | null } | null;
 		/** What a proposed claim says about when: session ordinals and the in-world date. */
@@ -336,6 +342,22 @@
 			<Badge icon={CircleSlashIcon}>{t.diffCard.supersededEndpoint}</Badge>
 		{/if}
 	</header>
+
+	{#if candidate.names}
+		<ul class="mb-3 space-y-1 text-body text-ink" data-names>
+			{#if candidate.names.renamed}
+				<li>
+					{t.diffCard.renamed(candidate.names.renamed.from, candidate.names.renamed.to)}
+				</li>
+			{/if}
+			{#if candidate.names.added.length > 0}
+				<li>{t.diffCard.namesAdded(candidate.names.added.join(', '))}</li>
+			{/if}
+			{#if candidate.names.removed.length > 0}
+				<li>{t.diffCard.namesRemoved(candidate.names.removed.join(', '))}</li>
+			{/if}
+		</ul>
+	{/if}
 
 	{#if candidate.relationVocab}
 		{@const vocab = candidate.relationVocab}

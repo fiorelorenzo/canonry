@@ -1192,6 +1192,7 @@ export const en: Messages = {
 			newName: 'a name with no entry',
 			noText: 'No wording is written yet. Drafting it costs credits; dropping it writes nothing.',
 			drop: 'Drop',
+			importDone: 'Nothing from this import waits for a decision.',
 			back: 'Back to the list',
 			listLabel: 'What waits for a decision',
 			cardLabel: 'The decision in view',
@@ -1244,6 +1245,9 @@ export const en: Messages = {
 				};
 				return labels[origin] ?? `From ${origin}`;
 			},
+			renamed: (from, to) => `New name: ${to} (now ${from})`,
+			namesAdded: (names) => `Other names added: ${names}`,
+			namesRemoved: (names) => `Other names removed: ${names}`,
 			movedOn:
 				'The entry has changed since this was drafted, in a passage the draft rewrites, so it cannot be accepted: it would write over your change. Reject it, or make the change in the entry yourself.',
 			currentText: 'The entry now says',

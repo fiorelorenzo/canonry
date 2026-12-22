@@ -30,10 +30,13 @@ function mcpClient(origin: string): string | null {
 
 function cardOf(row: WaitingRow): QueueItem['card'] {
 	if (row.kind === 'flag') return 'flag';
-	if (row.drafted || !['update', 'create', 'draft_entity'].includes(row.kind)) return 'change';
-	return row.kind === 'draft_entity' && row.trigger === 'save' && !row.planId
-		? 'name'
-		: 'undrafted';
+	// Only a save's candidates are drafted on request: anything else is decided as it is.
+	const undrafted =
+		row.trigger === 'save' &&
+		!row.drafted &&
+		['update', 'create', 'draft_entity'].includes(row.kind);
+	if (!undrafted) return 'change';
+	return row.kind === 'draft_entity' && !row.planId ? 'name' : 'undrafted';
 }
 
 /** Issue #638: the vocabulary questions of one import, ordered by how many relations each

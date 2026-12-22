@@ -24,6 +24,8 @@
 				openId={data.openId}
 				openCard={data.openCard}
 				openImportId={data.openImportId}
+				canDecide={data.canDecide}
+				aiEnabled={data.aiEnabled}
 			/>
 		{/key}
 	</div>

@@ -8,7 +8,6 @@
 	 * The keys are bound to the window: the page is nothing but the queue.
 	 */
 	import { tick, untrack } from 'svelte';
-	import { SvelteMap } from 'svelte/reactivity';
 	import { enhance } from '$app/forms';
 	import { refreshAll, replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -27,7 +26,8 @@
 	import Loader from '#lib/components/brand/Loader.svelte';
 	import LoremasterPresence from '#lib/components/loremaster/LoremasterPresence.svelte';
 	import type { DecisionCardData } from '#lib/server/decision-card.ts';
-	import DecisionCard, { type ShownCard } from './DecisionCard.svelte';
+	import { CardCache } from './card-cache.svelte.ts';
+	import DecisionCard from './DecisionCard.svelte';
 	import ImportJobNotice from './ImportJobNotice.svelte';
 	import TypeFilterChips from './TypeFilterChips.svelte';
 	import { computeFilterBuckets } from './importFilter.js';
@@ -48,7 +48,9 @@
 		draftPrice,
 		openId,
 		openCard,
-		openImportId
+		openImportId,
+		canDecide,
+		aiEnabled
 	}: {
 		data: QueueData;
 		universeSlug: string;
@@ -60,6 +62,10 @@
 		/** Its card (or the first item's), read with the page. */
 		openCard: DecisionCardData | null;
 		openImportId: string | null;
+		/** False for a viewer, who reads the queue and is offered nothing that would be refused. */
+		canDecide: boolean;
+		/** False where writing is switched off: nothing is drafted, so nothing is priced. */
+		aiEnabled: boolean;
 	} = $props();
 
 	let t = $derived(messages(locale).proposals);
@@ -106,7 +112,10 @@
 	let filter = $state<QueueCategory | 'all'>('all');
 	let typeFilter = $state<string | null>(null);
 	// svelte-ignore state_referenced_locally
-	if (openImportId) filter = 'import';
+	// An import with nothing left says so over the whole list, instead of an empty filter.
+	if (openImportId && data.items.some((item) => item.importJobId === openImportId)) {
+		filter = 'import';
+	}
 	/** Groups seen since the page opened: a decided row keeps its heading after the reload. */
 	// svelte-ignore state_referenced_locally
 	let groups = $state<QueueGroup[]>(data.groups);
@@ -116,9 +125,7 @@
 	let opened = $state(openId !== null);
 	let detail = $state<HTMLElement | null>(null);
 
-	// The cards already read, by id and by what the row is: a draft changes both.
-	const cards = new SvelteMap<string, ShownCard>();
-	const cardKey = (row: { id: string; card?: string }) => `${row.id}:${row.card}`;
+	const cards = new CardCache((id) => fetchCard(universeSlug, id));
 	let cardError = $state<string | null>(null);
 
 	const ordered = (rows: Row[]): Row[] => {
@@ -148,11 +155,11 @@
 			order: () => ordered(decisions.rows),
 			// The keys work on the window; on a narrow one the card is hidden behind the list,
 			// and before it has been read there is nothing to have judged.
-			readable: (row) => cards.has(cardKey(row)) && detail?.getClientRects().length !== 0,
+			readable: (row) => canDecide && cards.has(row) && detail?.getClientRects().length !== 0,
 			focus: () => detail?.focus({ preventScroll: true }),
-			movedOn: (id, currentText) => patchCard(id, (candidate) => ({ ...candidate, currentText })),
+			movedOn: (id, currentText) => cards.patch(id, (candidate) => ({ ...candidate, currentText })),
 			notAdmitted: (id, notAdmitted) =>
-				patchCard(id, (candidate) => ({ ...candidate, notAdmitted })),
+				cards.patch(id, (candidate) => ({ ...candidate, notAdmitted })),
 			decided: (action) => {
 				// The reading that was wrong rewrites what the world holds, so the list is read again.
 				if (action === 'readingWrong' || action === 'drop') void refreshAll();
@@ -163,20 +170,7 @@
 	// svelte-ignore state_referenced_locally
 	if (initialId && openCard) {
 		const row = decisions.current;
-		if (row) cards.set(cardKey(row), openCard);
-	}
-
-	function patchCard(
-		id: string,
-		patch: (
-			candidate: Extract<ShownCard, { type: 'change' }>['candidate']
-		) => Extract<ShownCard, { type: 'change' }>['candidate']
-	): void {
-		for (const [key, card] of cards) {
-			if (card.type === 'change' && card.candidate.id === id) {
-				cards.set(key, { ...card, candidate: patch(card.candidate) });
-			}
-		}
+		if (row) cards.put(row, openCard);
 	}
 
 	// A reload (a draft, a running import) brings new rows and may have changed any card.
@@ -189,20 +183,14 @@
 			];
 			const kept = decisions.rows.filter((row) => row.settled);
 			decisions.sync([...kept, ...incoming.items]);
-			const current = decisions.current;
-			for (const key of [...cards.keys()]) {
-				if (current && key === cardKey(current) && current.outcome !== 'pending') continue;
-				cards.delete(key);
-			}
-			if (current && openCard && current.id === initialId) cards.set(cardKey(current), openCard);
+			// A reading that fails leaves the card that is there; the decision checks again.
+			void cards.reload(decisions.current, openCard).catch(() => {});
 		});
 	});
 
 	async function read(row: Row): Promise<void> {
-		if (cards.has(cardKey(row))) return;
 		try {
-			const card = await fetchCard(universeSlug, row.id);
-			cards.set(cardKey(row), card);
+			await cards.load(row);
 		} catch (err) {
 			if (decisions.currentId === row.id) {
 				cardError = err instanceof InlineReviewError ? err.message : String(err);
@@ -214,8 +202,7 @@
 	$effect(() => {
 		const current = decisions.current;
 		if (!current) return;
-		const key = cardKey(current);
-		const missing = !cards.has(key);
+		const missing = !cards.has(current);
 		untrack(() => {
 			cardError = null;
 			if (missing) void read(current);
@@ -227,7 +214,7 @@
 	});
 
 	let current = $derived(decisions.current);
-	let card = $derived(current ? (cards.get(cardKey(current)) ?? null) : null);
+	let card = $derived(current ? cards.get(current) : null);
 	let ordering = $derived(ordered(decisions.rows));
 	let left = $derived(
 		decisions.rows.filter((row) => row.outcome === 'pending' && !row.settled).length
@@ -253,8 +240,12 @@
 				)
 			: []
 	);
-	let job = $derived(
-		data.jobs.find((found) => found.id === (current?.importJobId ?? openImportId)) ?? null
+	let job = $derived(data.jobs.find((found) => found.id === current?.importJobId) ?? null);
+	/** The import an address asked for, when nothing of it is listed. */
+	let emptyImport = $derived(
+		decisions.rows.some((row) => row.importJobId === openImportId)
+			? null
+			: (data.jobs.find((found) => found.id === openImportId) ?? null)
 	);
 	let running = $derived(
 		data.jobs.some((found) => found.status === 'queued' || found.status === 'running')
@@ -449,6 +440,17 @@
 	{/each}
 </form>
 
+<!-- Over both columns: a phone shows one of the two at a time. -->
+{#if draftError}
+	<Notice tone="danger" class="mb-3" role="alert">{draftError}</Notice>
+{/if}
+{#if emptyImport}
+	<ImportJobNotice job={emptyImport} {universeSlug} {locale} />
+	{#if emptyImport.status !== 'queued' && emptyImport.status !== 'running'}
+		<p class="mb-4 text-body text-ink-2" data-import-done>{tq.importDone}</p>
+	{/if}
+{/if}
+
 {#if decisions.rows.length === 0 && data.jobs.length === 0}
 	<div class="mx-auto flex max-w-measure flex-col items-center gap-4 py-10 text-center">
 		<LoremasterPresence {locale} size={96} layout="stack" />
@@ -477,9 +479,6 @@
 					<TypeFilterChips {buckets} selected={typeFilter} onSelect={chooseType} />
 				</div>
 			{/if}
-			{#if draftError}
-				<Notice tone="danger" class="mb-3" role="alert">{draftError}</Notice>
-			{/if}
 			{#if settledSection.length > 0}
 				<ul class="mb-4 space-y-1">
 					{#each settledSection as row (row.id)}
@@ -491,7 +490,7 @@
 				{@const toDraft = undrafted(group.key)}
 				<section class="mb-4" data-group={group.key}>
 					<h2 class="mb-1 text-meta font-semibold text-ink-2">{heading(group)}</h2>
-					{#if toDraft.length > 0}
+					{#if toDraft.length > 0 && canDecide && aiEnabled}
 						<Button
 							type="button"
 							variant="lore"
@@ -541,7 +540,9 @@
 				>
 					{tq.back}
 				</Button>
-				<KeyHint pairs={keyPairs} />
+				{#if canDecide}
+					<KeyHint pairs={keyPairs} />
+				{/if}
 			</div>
 			{#if job}
 				<ImportJobNotice {job} {universeSlug} {locale} />
@@ -562,6 +563,8 @@
 				headingLevel={2}
 				{draftPrice}
 				{drafting}
+				{canDecide}
+				{aiEnabled}
 				onDraft={(id) => void draft([id])}
 			/>
 			{#if current && !card}

@@ -11,7 +11,10 @@
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import NameCard from '#lib/components/proposals/NameCard.svelte';
 	import { decideProposal, InlineReviewError } from '#lib/proposals/inline.ts';
-	import { swallowHeldDecision } from '#lib/components/proposals/decision-keys.js';
+	import {
+		swallowHeldDecision,
+		swallowRepeatClick
+	} from '#lib/components/proposals/decision-keys.js';
 	import { noteAccept, refreshLoremaster } from '#lib/components/loremaster/signals.svelte.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import type { NewName } from '#lib/server/entry-review.ts';
@@ -21,7 +24,8 @@
 		universeSlug,
 		entryName,
 		entries,
-		locale
+		locale,
+		canDecide
 	}: {
 		names: NewName[];
 		universeSlug: string;
@@ -30,6 +34,8 @@
 		/** Every entry of the world, to link a name once it has become one. */
 		entries: { name: string; slug: string }[];
 		locale: Locale;
+		/** False for a viewer: the names are read, with nothing to press. */
+		canDecide: boolean;
 	} = $props();
 
 	let t = $derived(messages(locale));
@@ -81,6 +87,7 @@
 		tabindex="-1"
 		bind:this={list}
 		onkeydown={swallowHeldDecision}
+		onclickcapture={swallowRepeatClick}
 		data-new-names
 	>
 		{#each chips as chip (chip.id)}
@@ -95,9 +102,9 @@
 				slug={entries.find((entry) => entry.name === chip.name)?.slug}
 				busy={busy === chip.id}
 				disabled={busy !== null}
-				onCreate={() => void decide(chip, 'accept')}
-				onDismiss={() => void decide(chip, 'reject')}
-				onUndo={() => void decide(chip, 'undo')}
+				onCreate={canDecide ? () => void decide(chip, 'accept') : undefined}
+				onDismiss={canDecide ? () => void decide(chip, 'reject') : undefined}
+				onUndo={canDecide ? () => void decide(chip, 'undo') : undefined}
 			/>
 		{/each}
 		{#if failure}

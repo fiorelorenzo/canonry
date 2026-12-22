@@ -92,13 +92,13 @@ describe('/w/[universe]/review/[proposal] (#345)', () => {
 
 	async function makeProposal(
 		entityId: string,
-		overrides: { universeId?: string; patch?: unknown } = {}
+		overrides: { universeId?: string; patch?: unknown; trigger?: 'save' | 'complete' } = {}
 	): Promise<string> {
 		const [row] = await db
 			.insert(proposal)
 			.values({
 				universeId: overrides.universeId ?? universeId,
-				trigger: 'complete',
+				trigger: overrides.trigger ?? 'complete',
 				kind: 'update',
 				targetEntityId: entityId,
 				patch: overrides.patch ?? { summary: 'adds the payroll line', after: AFTER_BODY },
@@ -343,7 +343,7 @@ describe('/w/[universe]/review/[proposal] (#345)', () => {
 	it('keeps an undrafted candidate out of the region and counts it against the plan instead', async () => {
 		const target = await makeEntry();
 		const drafted = await makeProposal(target.id);
-		const undrafted = await makeProposal(target.id, { patch: {} });
+		const undrafted = await makeProposal(target.id, { patch: {}, trigger: 'save' });
 
 		const review = await reviewableProposalsForEntity(db, universeId, target.id);
 		expect(review.reviewable.map((candidate) => candidate.id)).toEqual([drafted]);

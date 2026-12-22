@@ -8,12 +8,23 @@
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
+	import { swallowRepeatClick } from '#lib/components/proposals/decision-keys.js';
 	import { Decisions } from '#lib/components/proposals/decisions.svelte.ts';
 	import FlagCard from './FlagCard.svelte';
 	import type { FlagView } from './flag-view.js';
 
-	let { flags, universeSlug, locale }: { flags: FlagView[]; universeSlug: string; locale: Locale } =
-		$props();
+	let {
+		flags,
+		universeSlug,
+		locale,
+		canDecide
+	}: {
+		flags: FlagView[];
+		universeSlug: string;
+		locale: Locale;
+		/** False for a viewer: the sentences are read, with nothing to press. */
+		canDecide: boolean;
+	} = $props();
 	let t = $derived(messages(locale));
 
 	const asRows = (list: FlagView[]) =>
@@ -44,7 +55,8 @@
 {#if flags.length === 0}
 	<EmptyState kind="settled" message={t.entry.audit.empty} />
 {:else}
-	<ul class="space-y-3">
+	<!-- A double click on the last flag's button must not reach the one that moves up. -->
+	<ul class="space-y-3" onclickcapture={swallowRepeatClick}>
 		{#each flags as flag (flag.id)}
 			<li>
 				<FlagCard
@@ -52,8 +64,10 @@
 					{universeSlug}
 					{locale}
 					busy={decisions.busy && decisions.currentId === flag.id}
-					onLeave={() => act(flag.id, 'reject')}
-					onReadingWrong={(claimId) => act(flag.id, 'readingWrong', claimId)}
+					onLeave={canDecide ? () => act(flag.id, 'reject') : undefined}
+					onReadingWrong={canDecide
+						? (claimId) => act(flag.id, 'readingWrong', claimId)
+						: undefined}
 				/>
 				{#if decisions.failure && decisions.currentId === flag.id}
 					<Notice tone="danger" class="mt-2" role="alert">

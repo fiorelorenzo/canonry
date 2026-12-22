@@ -383,7 +383,7 @@
 				{:else if section.id === 'history'}
 					<HistoryPanel revisions={history} {universeSlug} {locale} />
 				{:else}
-					<AuditFlagsPanel flags={audit} {universeSlug} {locale} />
+					<AuditFlagsPanel flags={audit} {universeSlug} {locale} canDecide={canWrite} />
 				{/if}
 			</div>
 		</details>

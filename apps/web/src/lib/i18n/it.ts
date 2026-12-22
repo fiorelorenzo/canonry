@@ -1221,6 +1221,7 @@ export const it: Messages = {
 			noText:
 				'Il testo non \u00e8 ancora scritto. Prepararlo costa crediti; toglierla non scrive nulla.',
 			drop: 'Togli',
+			importDone: 'Di questa importazione non aspetta più niente.',
 			back: 'Torna alla lista',
 			listLabel: 'Cose che aspettano una decisione',
 			cardLabel: 'La decisione in vista',
@@ -1273,6 +1274,9 @@ export const it: Messages = {
 				};
 				return labels[origin] ?? `Da ${origin}`;
 			},
+			renamed: (from, to) => `Nuovo nome: ${to} (ora ${from})`,
+			namesAdded: (names) => `Altri nomi aggiunti: ${names}`,
+			namesRemoved: (names) => `Altri nomi tolti: ${names}`,
 			movedOn:
 				'La voce è cambiata dopo questa bozza, in un passaggio che la bozza riscrive, quindi non si può accettare: cancellerebbe la tua modifica. Rifiutala, oppure fai la modifica nella voce.',
 			currentText: 'La voce ora dice',

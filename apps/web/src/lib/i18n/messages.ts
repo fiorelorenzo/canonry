@@ -1386,6 +1386,8 @@ export interface Messages {
 			/** The card of a candidate nobody has drafted yet. */
 			noText: string;
 			drop: string;
+			/** Over the list, for an import an address asked for that has nothing left. */
+			importDone: string;
 			back: string;
 			listLabel: string;
 			cardLabel: string;
@@ -1429,6 +1431,10 @@ export interface Messages {
 			/** LOR-1689: the entry has changed in a passage the draft rewrites; Accept is withheld
 			 * because it would write over that change. */
 			movedOn: string;
+			/** What an accept does to the entry's names, said before it is taken. */
+			renamed: (from: string, to: string) => string;
+			namesAdded: (names: string) => string;
+			namesRemoved: (names: string) => string;
 			currentText: string;
 			/** A value claim's own words: the value the claim says, in quotes. */
 			valueClaimValue: (value: string) => string;

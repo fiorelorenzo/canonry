@@ -13,6 +13,7 @@ import { decisionQueue } from '#lib/server/decision-queue.ts';
 import { draftForEntry, draftRefusal, savedEntriesOf } from '#lib/server/entry-review.ts';
 import { messages } from '#lib/i18n/index.ts';
 import { requireProposalDecider } from '#lib/server/proposal-gate.ts';
+import { asUuid } from '#lib/server/uuid.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 async function loadAccess(locals: App.Locals, universeSlug: string) {
@@ -26,9 +27,9 @@ async function loadAccess(locals: App.Locals, universeSlug: string) {
 
 export const load: PageServerLoad = async ({ params, locals, url }) => {
 	const { conn, access } = await loadAccess(locals, params.universe);
-	const item = url.searchParams.get('item');
-	const planId = url.searchParams.get('plan');
-	const openImportId = url.searchParams.get('import');
+	const item = asUuid(url.searchParams.get('item'));
+	const planId = asUuid(url.searchParams.get('plan'));
+	const openImportId = asUuid(url.searchParams.get('import'));
 
 	const [queue, draftPrice] = await Promise.all([
 		decisionQueue(conn, access.universe.id, { importJobId: openImportId }),
@@ -52,6 +53,8 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 		openId: openCard && openId ? openId : null,
 		openCard,
 		openImportId: queue.jobs.some((job) => job.id === openImportId) ? openImportId : null,
+		canDecide: access.role !== 'viewer',
+		aiEnabled: access.universe.aiEnabled,
 		address: `${access.universe.id}:${item}:${planId}:${openImportId}`
 	};
 };

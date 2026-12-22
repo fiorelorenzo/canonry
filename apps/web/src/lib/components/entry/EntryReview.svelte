@@ -35,7 +35,8 @@
 		aiEnabled,
 		saved,
 		locale,
-		onThisEntryChanged
+		onThisEntryChanged,
+		canDecide
 	}: {
 		review: EntryReview;
 		universeSlug: string;
@@ -46,6 +47,8 @@
 		locale: Locale;
 		/** A decision changed this entry's own text. */
 		onThisEntryChanged: () => void;
+		/** False for a viewer: what waits is read, with nothing to press. */
+		canDecide: boolean;
 	} = $props();
 
 	let t = $derived(messages(locale));
@@ -146,7 +149,9 @@
 					<p class="mt-0.5 text-meta text-muted">{t.entry.review.hint}</p>
 				</div>
 
-				{#if aiEnabled}
+				{#if !aiEnabled}
+					<LoremasterFace face="asleep" sentence={t.entry.complete.aiOff} size={22} />
+				{:else if canDecide}
 					<form
 						method="POST"
 						action="?/draft"
@@ -189,8 +194,6 @@
 							</div>
 						{/if}
 					</form>
-				{:else}
-					<LoremasterFace face="asleep" sentence={t.entry.complete.aiOff} size={22} />
 				{/if}
 
 				{#if failure}
@@ -218,34 +221,36 @@
 									<EvidenceQuote quote={shown.quote}>{shown.cite}</EvidenceQuote>
 								{/if}
 							</div>
-							<form
-								method="POST"
-								action="?/drop"
-								use:enhance={() => {
-									dropping = candidate.id;
-									failure = null;
-									return async ({ result, update }) => {
-										if (result.type === 'failure') failure = String(result.data?.dropError ?? '');
-										await update({ reset: false });
-										dropping = null;
-										// The pressed button went with its row.
-										touched?.focus({ preventScroll: true });
-										void refreshLoremaster(universeSlug);
-									};
-								}}
-							>
-								<input type="hidden" name="proposalId" value={candidate.id} />
-								<Button
-									type="submit"
-									variant="ghost"
-									size="icon"
-									class="size-8"
-									disabled={dropping !== null || drafting}
-									aria-label={t.entry.review.drop(candidate.name)}
+							{#if canDecide}
+								<form
+									method="POST"
+									action="?/drop"
+									use:enhance={() => {
+										dropping = candidate.id;
+										failure = null;
+										return async ({ result, update }) => {
+											if (result.type === 'failure') failure = String(result.data?.dropError ?? '');
+											await update({ reset: false });
+											dropping = null;
+											// The pressed button went with its row.
+											touched?.focus({ preventScroll: true });
+											void refreshLoremaster(universeSlug);
+										};
+									}}
 								>
-									<XIcon aria-hidden="true" />
-								</Button>
-							</form>
+									<input type="hidden" name="proposalId" value={candidate.id} />
+									<Button
+										type="submit"
+										variant="ghost"
+										size="icon"
+										class="size-8"
+										disabled={dropping !== null || drafting}
+										aria-label={t.entry.review.drop(candidate.name)}
+									>
+										<XIcon aria-hidden="true" />
+									</Button>
+								</form>
+							{/if}
 						</li>
 					{/each}
 				</ul>
@@ -261,6 +266,7 @@
 				{locale}
 				headingLevel={2}
 				{onDecided}
+				{canDecide}
 			/>
 		{/if}
 

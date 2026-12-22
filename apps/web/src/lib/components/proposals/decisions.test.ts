@@ -4,7 +4,7 @@
  * cannot be read.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Decisions, type DecisionRow } from './decisions.svelte.ts';
+import { Decisions, SETTLE_MS, type DecisionRow } from './decisions.svelte.ts';
 
 describe('Decisions', () => {
 	const posted: { url: string; action: string }[] = [];
@@ -78,5 +78,37 @@ describe('Decisions', () => {
 		await decisions.decide('undo');
 		await decisions.decide('accept');
 		expect(posted).toEqual([]);
+	});
+
+	it('decides nothing on a card that has only just appeared, and does once it has settled', async () => {
+		vi.useFakeTimers();
+		try {
+			const decisions = controller([row('a', 'change'), row('b', 'change')]);
+			decisions.arrived();
+			await vi.advanceTimersByTimeAsync(SETTLE_MS);
+			await decisions.decide('accept');
+			// The next card takes its place: the second press of a double tap arrives now.
+			decisions.arrived();
+			await decisions.decide('accept');
+			expect(posted.map((request) => request.url)).toEqual(['/w/world/review/a']);
+			await vi.advanceTimersByTimeAsync(SETTLE_MS);
+			await decisions.decide('accept');
+			expect(posted.map((request) => request.url)).toEqual([
+				'/w/world/review/a',
+				'/w/world/review/b'
+			]);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('stays on the card being read when another arrives, and moves once nothing is left', async () => {
+		const decisions = controller([row('a', 'change')]);
+		decisions.follow([row('a', 'change'), row('b', 'change')]);
+		expect(decisions.currentId).toBe('a');
+		await decisions.decide('accept');
+		decisions.select('a');
+		decisions.follow([row('b', 'change'), row('c', 'change')]);
+		expect(decisions.currentId).toBe('c');
 	});
 });
