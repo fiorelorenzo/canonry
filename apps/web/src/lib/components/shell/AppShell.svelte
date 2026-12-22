@@ -36,10 +36,12 @@
 	import type { Snippet } from 'svelte';
 	import { beforeNavigate } from '$app/navigation';
 	import { page } from '$app/state';
+	import { resolve } from '$app/paths';
 	import {
 		quickAskState,
 		scopeConversation
 	} from '#lib/components/copilot/quick-ask-state.svelte.ts';
+	import { navPending } from './nav.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { pageSignals } from '#lib/components/loremaster/page-signals.ts';
 	import {
@@ -90,6 +92,7 @@
 
 	// One count of what waits, for the rail, the phone's bar and the Loremaster's face.
 	const pending = $derived(pageSignals(data, loremasterSignals.counts).pending);
+	const badge = $derived(navPending(page.route.id, pending ?? 0));
 
 	// What was read between page loads is older than freshly loaded data, and a save's plan is
 	// watched until it ends. Both are deriveds so that a navigation alone re-runs nothing.
@@ -109,6 +112,13 @@
 	function toggleRail() {
 		chosenHere = railOpen ? 'closed' : 'open';
 		document.cookie = railCookie(chosenHere);
+		// The account keeps it too (LOR-1682). `keepalive` lets it arrive though the GM leaves
+		// at once; a failed one leaves the cookie, and the next toggle says it again.
+		void fetch(resolve('settings/rail'), {
+			method: 'POST',
+			body: new URLSearchParams({ choice: chosenHere }),
+			keepalive: true
+		});
 	}
 
 	// Non-null: `rail` is an entry in keys.ts's own SHORTCUTS table.
@@ -158,7 +168,7 @@
 			current={data.current ?? null}
 			universes={data.universes}
 			entryCount={data.navCounts?.entries ?? 0}
-			proposalsPending={pending}
+			proposalsPending={badge}
 			setupItems={data.setupItems ?? []}
 			locale={data.locale}
 			user={data.user}
@@ -170,7 +180,7 @@
 				universeSlug={data.universeSlug ?? null}
 				current={data.current ?? null}
 				universes={data.universes}
-				proposalsPending={pending}
+				proposalsPending={badge}
 				setupItems={data.setupItems ?? []}
 				locale={data.locale}
 				user={data.user}

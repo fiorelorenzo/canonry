@@ -24,7 +24,7 @@
  * against addition is carried by shape - a strikethrough, and the dashed line under
  * arriving text - plus a screen-reader label in the card, never by hue.
  */
-import { jaccard, splitIntoSentences, tokenize } from '@canonry/lang';
+import { jaccard, splitIntoSentences, stripMentionSyntax, tokenize } from '@canonry/lang';
 
 /** A word-level run inside a reworded unit, in the order the sentence reads: `kept` words
  * stay, `removed` words are struck, `added` words are the new wording. */
@@ -91,8 +91,9 @@ function isHeading(unit: string): boolean {
 	return HEADING_RE.test(unit);
 }
 
+/** A mention reads as its name: the brackets are how it is stored, not something to review. */
 function displayText(unit: string): string {
-	return unit.replace(HEADING_RE, '');
+	return stripMentionSyntax(unit.replace(HEADING_RE, ''));
 }
 
 interface Op {

@@ -23,6 +23,8 @@ import {
 } from '@canonry/db';
 import type { WarmArtifactKind } from '@canonry/db/schema';
 import { logger as defaultLogger } from './logger.js';
+import { hasOwnKey, runForAccount } from './own-key.js';
+import { refusedUsage } from './own-key-error.js';
 import type { ResolvedModel } from './models.js';
 import { chargeFor } from './prices.js';
 import {
@@ -95,13 +97,6 @@ export interface WithQuotaMeta extends WithUsageMeta {
 	 * once. Threaded straight through to `recordAndCharge` - see its doc comment for
 	 * what happens on a retry and on a race with a concurrent call. */
 	idempotencyKey?: string;
-	/** Issue #90: set when this call is routed through the caller's own provider key
-	 * (see byo-key.ts's `resolveByoKey`) rather than the platform's. The call still gets
-	 * its full model_call row - real tokens, real euro cost, SPEC.md §15's margin
-	 * question still answered - but is charged 0 credits: the user already paid the
-	 * provider directly, so `previewCharge` is skipped too, since a BYO-key call has no
-	 * balance to check against and none to spend. */
-	byoKey?: boolean;
 }
 
 /** The quota-enforced counterpart to `withUsage`: resolves the operation's price, refuses
@@ -109,7 +104,10 @@ export interface WithQuotaMeta extends WithUsageMeta {
  * before expensive work"), then runs `fn()` and records the model_call row together with
  * the balance movement in one atomic write. A call that throws is still recorded in full
  * (real tokens, real euro cost - SPEC.md §15's margin question) but is never charged: the
- * user is not billed for a generation that failed to produce anything. */
+ * user is not billed for a generation that failed to produce anything.
+ *
+ * A call that goes out on the user's own key (`own-key.ts`, LOR-1695) is charged nothing and needs
+ * no balance. Its row still records tokens and the price of the call. */
 export async function withQuota<T>(
 	db: Db,
 	model: ResolvedModel,
@@ -120,14 +118,17 @@ export async function withQuota<T>(
 	const log = options.logger ?? defaultLogger;
 	const requestId = meta.requestId ?? null;
 	const { credits: priceCredits } = await chargeFor(db, meta.operation);
-	const credits = meta.byoKey ? 0 : priceCredits;
-	if (!meta.byoKey) await previewCharge(db, meta.userId, credits);
+	if (!(await hasOwnKey(db, meta.userId, model.provider))) {
+		await previewCharge(db, meta.userId, priceCredits);
+	}
+	const used = new Set<string>();
 
 	const startedAt = performance.now();
 	try {
-		const result = await fn();
+		const result = await runForAccount(db, meta.userId, used, fn);
 		const latencyMs = Math.round(performance.now() - startedAt);
 		const usage = normalizeUsage(options.extractUsage(result));
+		const credits = used.has(model.provider) ? 0 : priceCredits;
 		const { costEur } = computeCost(model.params, usage);
 
 		await recordAndCharge(db, {
@@ -165,7 +166,7 @@ export async function withQuota<T>(
 		return result;
 	} catch (error) {
 		const latencyMs = Math.round(performance.now() - startedAt);
-		const usage = normalizeUsage(options.extractUsageOnError?.(error) ?? {});
+		const usage = normalizeUsage(options.extractUsageOnError?.(error) ?? refusedUsage(error));
 		const { costEur } = computeCost(model.params, usage);
 
 		// credits: 0 - a failed call is recorded for the margin question but never

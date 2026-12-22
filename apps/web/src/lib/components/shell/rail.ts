@@ -1,8 +1,8 @@
 /**
  * The rail's two widths (decision RD7). It is open until the GM says otherwise, except on a
  * writing surface and at the table, where it starts closed; once the GM opens or closes it anywhere, that
- * choice holds everywhere. The choice lives in a cookie so the server renders the right
- * width and nothing flashes.
+ * choice holds everywhere. The choice is kept on the account (LOR-1682) and in a cookie, and
+ * the server renders the right width from either, so nothing flashes.
  */
 export const RAIL_COOKIE = 'canonry_rail';
 

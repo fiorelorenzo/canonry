@@ -51,10 +51,7 @@ export const en: Messages = {
 		reading: 'Reading your canon.',
 		readingSave: 'Reading what your save touches.',
 		drafting: 'Writing.',
-		waiting: (count) =>
-			count === 1
-				? '1 proposal waits for you.'
-				: `${numberFormat('en').format(count)} proposals wait for you.`,
+		waiting: (count) => (count === 1 ? 'A proposal waiting.' : 'Proposals waiting.'),
 		done: 'Accepted.',
 		sorry: 'The request failed.',
 		asleep: 'Generation is off in this world.',
@@ -271,9 +268,20 @@ export const en: Messages = {
 				return form === 'one' ? `${n} credit` : `${n} credits`;
 			},
 			plansHeading: 'Plans',
+			planCeiling: (free, credits, tablePrep) => {
+				const n = (value: number) => value.toLocaleString('en');
+				return free
+					? `${n(credits)} credits included every month, ${n(tablePrep)} of them for table prep. Reading, search and finding what an answer is built on are always free.`
+					: `${n(credits)} credits included every period, ${n(tablePrep)} of them for table prep. When they run out, generating stops until the next period or a top-up. Your own Replicate or ElevenLabs key covers images and sound only.`;
+			},
 			perMonth: '/month',
 			currentPlanBadge: 'Current plan',
 			switchTo: (planName) => `Switch to ${planName}`,
+			ownKeyNote:
+				'Calls that run on a provider key of your own draw no credits. A call whose key fails is not charged.',
+			ownKeyNoteOff:
+				'Image and sound calls on your own Replicate or ElevenLabs key draw no credits. Text calls draw on your credits even with a key saved.',
+			ownKeyLink: 'API keys',
 			redirecting: 'Redirecting…'
 		},
 
@@ -293,15 +301,19 @@ export const en: Messages = {
 
 		keys: {
 			title: 'API keys',
-			infoPara1Before: 'Bring your own key to use your own provider account instead of ours. ',
+			infoPara1Before: 'Save a key of your own for a provider below. ',
 			infoPara1Bold: 'Off by default, for every provider, until you add one',
 			infoPara1After: '.',
 			infoPara2Bold: 'What changes:',
 			infoPara2After:
-				" a call routed on your key stops drawing on your included quota or your table prep, and your own provider's rate limits apply instead of ours.",
+				" writing, reading, images and sound that we send to a provider you saved a key for go out on it and draw nothing from your included quota or your table prep, and that provider's rate limits apply. A key for a provider we do not currently use sits unused. Search and indexing stay on ours and stay free. A text key is checked with one small call when you save it. If a call on your key fails, you are told and you are not charged. A text key that was refused, or that our gateway had to replace with ours, is not used again until you replace or test it, and three such calls in a day pause your text keys.",
+			infoPara2Off:
+				' images and sound on a Replicate or ElevenLabs key of yours go out on it and draw nothing from your included quota or your table prep. Canonry does not use a text key yet: text calls still go out on our credentials and draw on your quota, whether the key is switched on or not.',
 			infoPara3Bold: 'What does not:',
 			infoPara3After:
-				' model routing is unchanged (the same cheap-model-for-candidates, premium-for-diffs split runs on your key exactly as on ours), the call still goes through our gateway so logging and cost accounting stay uniform, and generated content still carries the same authorship marking and the same privacy rules regardless of whose key paid for it.',
+				" a saved key does not change which model we pick for a job; text calls still go through our gateway, which receives your key with each request (images and sound go to their providers directly); and what players can see follows the same rules whoever paid. The provider handles your key's requests under your account's terms.",
+			infoPara3Off:
+				' search, indexing and every text call work as before. A saved key is kept encrypted, only its last four characters are ever shown again, and you can delete it.',
 			infoPara3Link: 'Full policy',
 			signInLink: 'Sign in',
 			signInPrompt: 'to configure a key.',
@@ -332,7 +344,60 @@ export const en: Messages = {
 			addSaveFailedFallback: 'Could not save that key.',
 			toggleSignInRequired: 'Sign in to change a key.',
 			removeSignInRequired: 'Sign in to remove a key.',
-			unknownProvider: 'Unknown provider.'
+			unknownProvider: 'Unknown provider.',
+			callFailed: (provider, reason, status) => {
+				switch (reason) {
+					case 'rejected':
+						return `A call with your ${provider} key failed (HTTP ${status}). Nothing was charged to you: check it in API keys.`;
+					case 'ours':
+						return `Your ${provider} key was not accepted. Nothing was charged to you: check it in API keys.`;
+					case 'unconfirmed':
+						return `Canonry could not confirm whose key served this call, and your ${provider} account may have billed it. You were charged no credits. Switch the key off in API keys to run on credits.`;
+					case 'quarantined':
+						return `Your ${provider} key is not used since a call on it failed. Replace it, test it or switch it off in API keys.`;
+					case 'held':
+						return `A call on your ${provider} key could not be confirmed, so the key is waiting a few minutes. Switch it off in API keys to run on credits.`;
+					case 'busy':
+						return `Your ${provider} key is still being checked by another call. Try again in a moment.`;
+					case 'paused':
+						return `Too many calls on your keys were refused in the last day, so text keys are paused. Switch the ${provider} key off in API keys to run on credits.`;
+				}
+			},
+			failedOn: (date, status) =>
+				status === null
+					? `The call on ${date} was not accepted on this key. Nothing was charged to you.`
+					: `The call on ${date} failed (HTTP ${status}). Nothing was charged to you.`,
+			failureNotice: (providers) => `The last call with your ${providers} key failed.`,
+			failureNoticeLink: 'Check your keys',
+			textKeyUnused: 'Not used yet: text calls go out on our credentials and draw on your quota.',
+			keyVerified: 'Checked: the last confirmed call ran on this key.',
+			keyUnverified:
+				'Not checked yet: the next call is held back until the gateway confirms it ran on this key.',
+			keyHeld: (until) =>
+				`A call could not be confirmed, and your provider may have billed it. Nothing is sent with this key before ${until}. Switch it off to run on credits.`,
+			keysPaused:
+				'Three calls were refused in the last day, so your text keys are paused. Switch a key off to run on credits.',
+			testKey: 'Test key',
+			testing: 'Testing…',
+			checkResult: (check) => {
+				switch (check) {
+					case 'verified':
+						return 'The key works.';
+					case 'rejected':
+					case 'ours':
+						return 'The key was not accepted, so it is not used until you replace or test it.';
+					case 'unconfirmed':
+						return 'Canonry could not confirm whose key served the test call, and your provider may have billed it. Switch the key off to run on credits.';
+					case 'paused':
+						return 'Too many calls were refused in the last day: the key was not tested.';
+					case 'busy':
+						return 'Another call is checking this key. Try again in a moment.';
+					case 'unrouted':
+						return 'We route no job to this provider now, so the key is kept and not used.';
+					case 'failed':
+						return 'The test call failed for a reason that says nothing about the key. Try again later.';
+				}
+			}
 		},
 
 		account: {
@@ -1196,6 +1261,16 @@ export const en: Messages = {
 			}
 		},
 
+		pause: {
+			heading: 'About what you just wrote',
+			newName: (name) => `${name}: a new entry?`,
+			kind: 'Kind',
+			ended: (name, status, session) => `${name}: ${status}, since session ${session}.`,
+			quoted: 'Where the canon says so',
+			unquoted: 'Recorded without a sentence.',
+			wouldRead: 'Saving would read this',
+			failed: 'That did not work. Try again.'
+		},
 		editor: {
 			save: 'Save',
 			saveFor: (credits) => `Save \u00b7 up to ${credits} ${credits === 1 ? 'credit' : 'credits'}`,
@@ -1304,7 +1379,7 @@ export const en: Messages = {
 				audit: 'an audit pass',
 				import: 'an import',
 				table: 'table mode',
-				manual: 'a predicate you wrote'
+				manual: 'a relation type you wrote'
 			};
 			return labels[trigger] ?? trigger;
 		},
@@ -1462,7 +1537,7 @@ export const en: Messages = {
 			newType: (label, inverseLabel, cardinality) =>
 				`Creates "${label}" / "${inverseLabel}", ${cardinality}`,
 			newAdmits: (pairs) => `Would admit ${pairs}.`,
-			writtenByYou: 'You wrote this predicate. It is not in the catalogue until you accept it.',
+			writtenByYou: 'You wrote this relation type. It is not in the catalogue until you accept it.',
 			yourReason: 'Your reason',
 			waitingCount: (count) => `${count} relation${count === 1 ? '' : 's'} waiting on this`,
 			unblocks: (count) => `unblocks ${count} relation${count === 1 ? '' : 's'}`,
@@ -1484,6 +1559,7 @@ export const en: Messages = {
 			close: 'Close',
 			reasonRelation: (path, hops) => `relation ${path}, ${hops}-hop`,
 			reasonRelationRead: 'through a relation read from the text',
+			reasonRelationDerived: 'through a relation a rule worked out',
 			reasonMention: (direction, matchedText) => `${direction} mention ("${matchedText}")`,
 			reasonEmbedding: 'similar wording only, no graph link',
 			reasonInstruction: 'what you asked the Loremaster, drafted from it',
@@ -1547,11 +1623,11 @@ export const en: Messages = {
 			undoChangedSince:
 				'The entry has been changed since that accept, so undo would take the change with it. Nothing was undone.',
 			predicateInvalid:
-				'This predicate no longer fits the catalogue (a kind it names has changed). Nothing was added: write it again.',
+				'This relation type no longer fits the catalogue (a kind it names has changed). Nothing was added: write it again.',
 			predicateLabelTaken:
-				'The universe got a predicate with that label while this was waiting. Nothing was added: write it again under another label.',
+				'The universe got a relation type with that label while this was waiting. Nothing was added: write it again under another label.',
 			predicateInverseGone:
-				'The predicate this one was to be the inverse of has gone or been paired meanwhile. Nothing was added: write it again.'
+				'The relation type this one was to be the inverse of has gone or been paired meanwhile. Nothing was added: write it again.'
 		}
 	},
 
@@ -2225,7 +2301,6 @@ export const en: Messages = {
 	},
 	campaign: {
 		title: 'Campaign',
-		play: 'Play',
 		newWork: 'New work',
 		worksLabel: 'Works',
 		next: (name) => `Next: ${name}`,
@@ -2616,7 +2691,7 @@ export const en: Messages = {
 				deleteNotFound: 'That conversation is already gone.'
 			},
 			history: {
-				headTitle: (universeName) => `Conversations: ${universeName}`,
+				headTitle: (universeName) => `Loremaster: ${universeName}`,
 				note: 'The Loremaster keeps every question and answer automatically, as your own note grouped by conversation. Nothing here becomes part of an entry without a proposal you accept, players never see it, and a conversation stays until you delete it.',
 				noteLabel: 'How your questions are handled',
 				searchPlaceholder: 'Search what you asked…',
@@ -2792,8 +2867,8 @@ export const en: Messages = {
 			},
 			propagationCap: {
 				heading: 'Propagation cap',
-				description: (universeName) =>
-					`How many entries a save's plan may propose for ${universeName}. Every entry the copilot drafts a diff for costs a credit, so raising this is agreeing to spend more each time you save.`,
+				description: (universeName, ownTextKeys) =>
+					`How many entries a save's plan may propose for ${universeName}. Every entry the copilot drafts a diff for costs a credit${ownTextKeys ? ', unless your own key runs it' : ''}, so raising this is agreeing to spend more each time you save.`,
 				capLabel: 'Cap',
 				noLimitLabel: 'No limit',
 				save: 'Save',
@@ -2806,7 +2881,7 @@ export const en: Messages = {
 					};
 				},
 				noLimitNotice:
-					'No limit: a save\u2019s plan may surface every candidate connected to what changed, however many that is, and each diff you complete during review still costs one credit. Nothing drafts without you confirming it first.',
+					'No limit: a save\u2019s plan may surface every candidate connected to what changed, however many that is, and each diff you complete during review still costs one credit, or none on your own key. Nothing drafts without you confirming it first.',
 				invalidCapError: 'Enter a number of 1 or more, or turn the limit off.'
 			},
 			imageStyle: {
@@ -3042,7 +3117,7 @@ export const en: Messages = {
 				submit: 'Widen',
 				noChangeError: 'Check at least one entity type to add.',
 				notOwnedError: 'Only a type this universe created can be widened.',
-				literalRangeError: 'A predicate that holds a value has no range to widen.'
+				literalRangeError: 'A relation type that holds a value has no range to widen.'
 			},
 			fork: {
 				trigger: 'Add your own version',
@@ -3104,7 +3179,7 @@ export const en: Messages = {
 				}
 			},
 			predicate: {
-				newTrigger: 'New predicate',
+				newTrigger: 'New relation type',
 				traitsColumn: 'Characteristics',
 				traitsLabel: (label) => `Characteristics of ${label}`,
 				noTraits: 'None',
@@ -3135,13 +3210,13 @@ export const en: Messages = {
 					const base = `Holds a ${valueTypeLabel} for ${from}`;
 					return cardinality ? `${base}, ${cardinality}.` : `${base}.`;
 				},
-				dialogTitle: 'Propose a predicate',
+				dialogTitle: 'Propose a relation type',
 				dialogDescription:
-					'A predicate is a relation type with characteristics. It goes to your proposals first and joins the catalogue when you accept it. Characteristics are recorded and checked here; nothing reasons over them yet.',
+					'A relation type can have characteristics. It goes to your proposals first and joins the catalogue when you accept it. Characteristics are recorded and checked here; nothing reasons over them yet.',
 				labelField: 'Label',
 				inverseLabelField: 'Inverse label',
 				inverseLabelSameHint:
-					'A symmetric predicate reads the same both ways, so it keeps its label.',
+					'A symmetric relation type reads the same both ways, so it keeps its label.',
 				cardinalityField: 'How many',
 				objectHeading: 'What it points at',
 				objectEntity: 'Another entry',
@@ -3153,10 +3228,10 @@ export const en: Messages = {
 				rangeHint: 'Same rule as the domain.',
 				rangeLiteralNone: 'A value has no range of kinds.',
 				traitsHeading: 'Characteristics',
-				inverseField: 'Inverse predicate',
+				inverseField: 'Inverse relation type',
 				inverseNone: 'None, the inverse label is only wording',
-				inverseSymmetricNote: 'A symmetric predicate is its own inverse.',
-				whyField: 'Why this predicate',
+				inverseSymmetricNote: 'A symmetric relation type is its own inverse.',
+				whyField: 'Why this relation type',
 				whyHint: 'Shown on the proposal, as its evidence.',
 				submit: 'Propose',
 				proposedNotice: (label) =>
@@ -3167,31 +3242,31 @@ export const en: Messages = {
 					rangeEmpty: 'Choose at least one kind it can point at.',
 					unknownKind: 'A chosen kind is not in this universe.',
 					literalNeedsValueType: 'Choose the type of value.',
-					entityHasValueType: 'A predicate that points at an entry has no type of value.',
+					entityHasValueType: 'A relation type that points at an entry has no type of value.',
 					literalHasRange: 'A value has no range of kinds.',
 					literalCardinality:
 						'A value is held by one subject or by several, not the other way round.',
 					literalSymmetric: 'A value cannot be symmetric.',
 					literalTransitive: 'A value cannot be transitive.',
 					literalInverse: 'A value has no inverse.',
-					symmetricInverseOther: 'A symmetric predicate is its own inverse, not another one.',
-					symmetricCardinality: 'A symmetric predicate is one to one or many to many.',
-					symmetricEnds: 'A symmetric predicate has the same kinds at both ends.',
-					functionalCardinality: 'A functional predicate is one to one or many to one.',
+					symmetricInverseOther: 'A symmetric relation type is its own inverse, not another one.',
+					symmetricCardinality: 'A symmetric relation type is one to one or many to many.',
+					symmetricEnds: 'A symmetric relation type has the same kinds at both ends.',
+					functionalCardinality: 'A functional relation type is one to one or many to one.',
 					transitiveEnds:
-						'A transitive predicate needs a kind that is in both its domain and its range.',
+						'A transitive relation type needs a kind that is in both its domain and its range.',
 					inverseEnds:
-						'An inverse swaps the two ends: its domain is this predicate\u2019s range, and its range is this predicate\u2019s domain.',
+						'An inverse swaps the two ends: its domain is this relation type\u2019s range, and its range is this relation type\u2019s domain.',
 					inverseCardinality:
 						'An inverse reverses the cardinality: one to many is many to one, and the other two stay as they are.'
 				},
 				labelRequiredError: 'The label cannot be empty.',
 				inverseLabelRequiredError: 'The inverse label cannot be empty.',
-				conflictError: 'This universe already has a predicate with that label.',
-				pendingError: 'A proposal for a predicate with that label is already waiting.',
+				conflictError: 'This universe already has a relation type with that label.',
+				pendingError: 'A proposal for a relation type with that label is already waiting.',
 				inverseUnavailableError:
-					'That predicate cannot be paired: it has to be one of this universe\u2019s own, point at an entry, and have no inverse yet.',
-				whyRequiredError: 'Say why this predicate is needed.',
+					'That relation type cannot be paired: it has to be one of this universe\u2019s own, point at an entry, and have no inverse yet.',
+				whyRequiredError: 'Say why this relation type is needed.',
 				notAllowedError: 'That combination of characteristics is not allowed.'
 			}
 		},

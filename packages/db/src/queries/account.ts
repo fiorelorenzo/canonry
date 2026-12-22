@@ -11,6 +11,7 @@ import { mediaAsset } from '../schema/media.js';
 import { proposal } from '../schema/proposal.js';
 import { revision } from '../schema/revision.js';
 import { universe } from '../schema/universe.js';
+import { user } from '../schema/auth.js';
 
 export interface AccountDeletionImpact {
 	universes: number;
@@ -63,4 +64,22 @@ export async function accountDeletionImpact(
 		proposals: proposalRows[0]?.total ?? 0,
 		images: imageRows[0]?.total ?? 0
 	};
+}
+
+/** Whether the account left the rail open or closed (LOR-1682), or null before it chose. */
+export async function railChoiceOf(db: Db, userId: string): Promise<'open' | 'closed' | null> {
+	const [row] = await db
+		.select({ railChoice: user.railChoice })
+		.from(user)
+		.where(eq(user.id, userId));
+	// The column's check constraint holds it to the two words.
+	return (row?.railChoice ?? null) as 'open' | 'closed' | null;
+}
+
+export async function saveRailChoice(
+	db: Db,
+	userId: string,
+	choice: 'open' | 'closed'
+): Promise<void> {
+	await db.update(user).set({ railChoice: choice }).where(eq(user.id, userId));
 }

@@ -8,12 +8,12 @@
 	 * File-first (#790): choosing or dropping a file posts straight to `?/upload`. Without
 	 * scripting the file input and its button are there instead.
 	 */
-	import { onMount, type Snippet } from 'svelte';
+	import type { Snippet } from 'svelte';
 	import { enhance } from '$app/forms';
 	import UploadIcon from '@lucide/svelte/icons/upload';
 	import type { SubmitFunction } from '$app/forms';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Button, buttonVariants } from '#lib/components/ui/button/index.ts';
 	import { Label } from '#lib/components/ui/label/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import PlaybookSelect from '#lib/components/onboarding/PlaybookSelect.svelte';
@@ -55,10 +55,6 @@
 	let dragging = $state(false);
 	let uploadFormEl: HTMLFormElement | undefined = $state();
 	let fileInputEl: HTMLInputElement | undefined = $state();
-	let scripted = $state(false);
-	onMount(() => {
-		scripted = true;
-	});
 
 	// Why the last request did not go: too large (said before it is sent), or a refusal that
 	// leaves what is on screen as it was.
@@ -140,16 +136,27 @@
 					accept={uploadAccept}
 					required
 					aria-label={t.existing.fileInputLabel}
-					class={scripted ? 'sr-only' : 'mx-auto block text-body text-ink-2'}
+					class="sr-only text-body text-ink-2"
 					onchange={() => uploadFormEl?.requestSubmit()}
 				/>
 			</label>
 			{#if submitting}
 				<p class="text-meta text-muted" role="status">{t.upload.uploading}</p>
 			{/if}
-			{#if !scripted}
-				<Button type="submit" class="justify-self-start">{t.upload.uploadButton}</Button>
-			{/if}
+			<!-- Without scripting only, and as `noscript` so that it is not there for the instant
+			     before the page takes over either. -->
+			<noscript>
+				<style>
+					#import-file {
+						position: static;
+						width: auto;
+						height: auto;
+						clip-path: none;
+						margin: 0 auto;
+					}
+				</style>
+				<button type="submit" class={buttonVariants()}>{t.upload.uploadButton}</button>
+			</noscript>
 		</form>
 		{#if fakeDriverSupported}
 			<p class="text-meta text-muted">{t.upload.noLiveModelNotice}</p>

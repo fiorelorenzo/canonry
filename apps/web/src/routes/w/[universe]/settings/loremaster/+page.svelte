@@ -277,7 +277,7 @@
 	<div class="border-t border-line pt-4">
 		<h3 class="text-body font-semibold text-ink">{t.propagationCap.heading}</h3>
 		<p class="mt-1 max-w-measure text-body text-ink-2">
-			{t.propagationCap.description(data.current.name)}
+			{t.propagationCap.description(data.current.name, data.ownTextKeys)}
 		</p>
 		<form
 			method="POST"

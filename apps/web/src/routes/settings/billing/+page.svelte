@@ -98,6 +98,10 @@
 				</dd>
 			</div>
 		</dl>
+		<p class="mt-4 text-meta text-ink-2">
+			{data.ownTextKeys ? t.ownKeyNote : t.ownKeyNoteOff}
+			<InlineLink href={resolve('settings/keys')}>{t.ownKeyLink}</InlineLink>
+		</p>
 	</section>
 
 	<section class="mt-8">
@@ -118,7 +122,13 @@
 							{t.perMonth}
 						</span>
 					</p>
-					<p class="mt-2 flex-1 text-meta text-ink-2">{plan.ceiling}</p>
+					<p class="mt-2 flex-1 text-meta text-ink-2">
+						{t.planCeiling(
+							plan.id === 'free',
+							plan.subscriptionCreditsPerPeriod,
+							plan.warmBudgetCreditsPerPeriod
+						)}
+					</p>
 
 					{#if current}
 						<span class="mt-4 text-meta font-medium text-ink-2">{t.currentPlanBadge}</span>

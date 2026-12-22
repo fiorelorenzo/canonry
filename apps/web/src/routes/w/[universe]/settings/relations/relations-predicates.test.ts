@@ -315,7 +315,7 @@ describe('/w/[universe]/relations: a GM proposes a predicate (LOR-1231)', () => 
 
 	it('asks for a reason, which is the proposal\u2019s evidence', async () => {
 		const refusal = await propose(fields(unique('mute'), { why: '   ' }));
-		expect(failureError(refusal)).toBe('Say why this predicate is needed.');
+		expect(failureError(refusal)).toBe('Say why this relation type is needed.');
 	});
 
 	it('refuses a label the universe already has', async () => {

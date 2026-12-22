@@ -18,7 +18,9 @@ import {
 	isNull,
 	listEntityKindsForUniverse,
 	or,
-	readableNames,
+	entriesGoingBy,
+	readableSentences,
+	readingSubject,
 	readingTarget,
 	sentenceHash,
 	type ApplyReadingOutcome,
@@ -26,6 +28,7 @@ import {
 	type ReadableName,
 	type ReadingDraft,
 	type ReadingResult,
+	type ReadingSubject,
 	type ReadingTarget
 } from '@canonry/db';
 import {
@@ -76,6 +79,94 @@ export interface ReadEntryInput {
 export type ReadEntryResult =
 	ApplyReadingOutcome | { status: 'no-change' } | { status: 'ai-disabled' };
 
+/** A call of the reading prompt: of a saved entry, or of a paragraph the GM paused on. */
+type SentenceCall = ReadEntryInput & {
+	/** The priced operation, `reading.extract` for a save. */
+	operation?: string;
+	signal?: AbortSignal;
+};
+
+/** The priced operation of reading a paragraph before it is saved (LOR-1317). It has no price
+ * until one is set (LOR-1323), and an unpriced operation is refused before the model is called. */
+export const PARAGRAPH_READING_OPERATION = 'reading.pause';
+
+/** What reading a paragraph would find, in words, written nowhere. */
+export interface ParagraphReading {
+	claims: {
+		subject: string;
+		predicateKey: string;
+		predicateLabel: string;
+		object: string;
+		/** The sentence it is read in (guardrail 3). */
+		quote: string;
+	}[];
+	names: { name: string; kind: string; quote: string }[];
+}
+
+/**
+ * LOR-1317: reads a paragraph of `entityId` that is not saved yet, with the same prompt and the
+ * same checks a save's reading goes through, and writes nothing but the usage of the call. Null
+ * with generation off (guardrail 4) or when there is nothing to read.
+ */
+export async function readParagraph(
+	input: ReadEntryInput & { paragraph: string; signal: AbortSignal }
+): Promise<ParagraphReading | null> {
+	const { db, paragraph } = input;
+	const saved = await readingSubject(db, input.entityId);
+	if (!saved || saved.universeId !== input.universeId) return null;
+	try {
+		await requireAiEnabled(db, input.universeId);
+	} catch (err) {
+		if (err instanceof AiDisabledError) return null;
+		throw err;
+	}
+	const sentences = readableSentences(paragraph);
+	if (sentences.length === 0) return null;
+	const target = { ...saved, body: paragraph };
+	const { result, failure } = await readSentences(
+		{ ...input, operation: PARAGRAPH_READING_OPERATION },
+		target,
+		sentences
+	);
+	if (failure) throw failure.error;
+	if (!result) return null;
+
+	const predicates = new Map(
+		(
+			await db
+				.select()
+				.from(relationType)
+				.where(or(isNull(relationType.universeId), eq(relationType.universeId, target.universeId)))
+		).map((row) => [row.id, row])
+	);
+	const ends = result.claims.flatMap((claim) =>
+		claim.objectEntityId ? [claim.subjectEntityId, claim.objectEntityId] : [claim.subjectEntityId]
+	);
+	const nameOf = new Map(
+		(await entriesGoingBy(db, target.universeId, [], ends)).map((entry) => [entry.id, entry.name])
+	);
+	const sentenceAt = new Map(sentences.map((span) => [span.start, span.text]));
+	return {
+		claims: result.claims.map((claim) => {
+			const predicate = predicates.get(claim.predicateId)!;
+			return {
+				subject: nameOf.get(claim.subjectEntityId)!,
+				predicateKey: predicate.key,
+				predicateLabel: predicate.label,
+				object: claim.objectEntityId
+					? nameOf.get(claim.objectEntityId)!
+					: String(claim.objectLiteral!.value),
+				quote: sentenceAt.get(claim.sentenceStart)!
+			};
+		}),
+		names: result.drafts.map((draft) => ({
+			name: draft.name,
+			kind: draft.kind,
+			quote: sentenceAt.get(draft.sentenceStart)!
+		}))
+	};
+}
+
 type Predicate = typeof relationType.$inferSelect;
 
 export async function readEntry(input: ReadEntryInput): Promise<ReadEntryResult> {
@@ -117,9 +208,15 @@ async function readOnce(input: ReadEntryInput): Promise<ReadEntryResult> {
 		return kept.status === 'stale' ? kept : { status: 'ai-disabled' };
 	}
 
-	const names = await readableNames(db, target.universeId);
-	const sentences = unreadSentences(target, names);
-	const { result, failure } = await readSentences(input, target, names, sentences).catch(
+	const sentences = unreadSentences(
+		target,
+		await entriesGoingBy(
+			db,
+			target.universeId,
+			(target.read?.unresolved ?? []).map((item) => item.name)
+		)
+	);
+	const { result, failure } = await readSentences(input, target, sentences).catch(
 		(error: unknown): Reading => ({ result: null, failure: { error } })
 	);
 	// What was read before a call failed is kept, so the next read does not pay for it again;
@@ -219,9 +316,8 @@ interface Reading {
 }
 
 async function readSentences(
-	input: ReadEntryInput,
-	target: ReadingTarget,
-	names: ReadableName[],
+	input: SentenceCall,
+	target: ReadingSubject,
 	sentences: SentenceSpan[]
 ): Promise<Reading> {
 	const { db } = input;
@@ -268,7 +364,7 @@ async function readSentences(
 					userId: input.userId,
 					universeId: target.universeId,
 					agent: 'indexing',
-					operation: 'reading.extract',
+					operation: input.operation ?? 'reading.extract',
 					...(input.requestId !== undefined ? { requestId: input.requestId } : {})
 				},
 				() =>
@@ -276,6 +372,7 @@ async function readSentences(
 						model: model.languageModel,
 						schema,
 						system: SYSTEM,
+						...(input.signal ? { abortSignal: input.signal } : {}),
 						prompt:
 							head +
 							`Parts of its text, for context only:\n${contextFor(all, batch)}\n\n` +
@@ -296,6 +393,17 @@ async function readSentences(
 	}
 	if (answers.length === 0) return { result: null, failure };
 
+	// The entries the answers name, and the entry itself: nothing else of the world is read.
+	const written = answers.flatMap(({ answer }) => [
+		...answer.names.map((named) => named.name),
+		...answer.claims.flatMap((read) => [read.subject, read.object])
+	]);
+	const names = await entriesGoingBy(
+		db,
+		target.universeId,
+		written.map((name) => stripMentionSyntax(name).trim()),
+		[target.entityId]
+	);
 	const self = names.find((entry) => entry.id === target.entityId);
 	if (!self) throw new Error(`readEntry: entity ${target.entityId} vanished mid-read`);
 	const claims: ReadingResult['claims'] = [];

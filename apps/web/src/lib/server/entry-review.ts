@@ -4,6 +4,8 @@
  * the names a reading found that no entry goes by, and whether the latest save is still being
  * read. Read only: the writes are the page's own actions and the review endpoint.
  */
+import { OwnKeyError } from '@canonry/ai';
+import { ownKeyMessage, priceShown, providerFor } from '#lib/server/own-key.ts';
 import {
 	and,
 	asc,
@@ -12,7 +14,6 @@ import {
 	inArray,
 	isNull,
 	dropCandidateFromPlan,
-	priceOf,
 	sql,
 	type Db,
 	type ProposalRow
@@ -203,20 +204,23 @@ async function newNamesFor(db: Db, universeId: string, entityId: string): Promis
 /** RD9: the most one save can spend at the current prices, which is what the Save button says.
  * A save is read once (`reading.extract`), planned once (`propagate.plan`) and audited one
  * statement pair at a time, up to `AUDIT_PAIR_CAP`. Indexing is priced per chunk at nothing and
- * is not part of it. */
-export async function savePriceCeiling(db: Db): Promise<number> {
+ * is not part of it. All of it runs on the `cheap` model, so it is nothing on the saver's own key
+ * for it. */
+export async function savePriceCeiling(db: Db, userId: string): Promise<number> {
+	const cheap = await providerFor(db, 'cheap');
 	const [reading, plan, audit] = await Promise.all([
-		priceOf(db, 'reading.extract'),
-		priceOf(db, 'propagate.plan'),
-		priceOf(db, 'audit.flag')
+		priceShown(db, userId, 'reading.extract', cheap),
+		priceShown(db, userId, 'propagate.plan', cheap),
+		priceShown(db, userId, 'audit.flag', cheap)
 	]);
-	return reading.credits + plan.credits + AUDIT_PAIR_CAP * audit.credits;
+	return reading + plan + AUDIT_PAIR_CAP * audit;
 }
 
 export async function entryReview(
 	db: Db,
 	universeId: string,
-	entry: { id: string; name: string }
+	entry: { id: string; name: string },
+	userId: string
 ): Promise<EntryReview> {
 	// The job is read before anything it writes: a job seen as done then has its plan in what is
 	// read next, where reading both at once could answer "done" with nothing to show for it.
@@ -225,7 +229,9 @@ export async function entryReview(
 		savePlanCandidates(db, universeId, entry.id),
 		reviewableProposalsForEntity(db, universeId, entry.id),
 		newNamesFor(db, universeId, entry.id),
-		priceOf(db, 'propagate.diff')
+		providerFor(db, 'premium').then((provider) =>
+			priceShown(db, userId, 'propagate.diff', provider)
+		)
 	]);
 
 	const [candidates, changes] = await Promise.all([
@@ -271,7 +277,7 @@ export async function entryReview(
 	});
 
 	return {
-		price: price.credits,
+		price,
 		undrafted,
 		drafted: [...enrichCandidates(drafted), ...incoming.reviewable],
 		sentences,
@@ -307,7 +313,7 @@ export async function sentenceForProposal(
 }
 
 /** Why drafting stopped. What was drafted before it stays drafted. */
-export type DraftRefusal = 'aiOff' | 'outOfCredits' | 'cannotDraft';
+export type DraftRefusal = 'aiOff' | 'outOfCredits' | 'cannotDraft' | OwnKeyError;
 
 /**
  * Drafts the listed candidates of one entry's saves and nothing else: the button carried the
@@ -354,7 +360,8 @@ export async function draftForEntry(
 			});
 		}
 	} catch (err) {
-		if (err instanceof AiDisabledError) refused = 'aiOff';
+		if (err instanceof OwnKeyError) refused = err;
+		else if (err instanceof AiDisabledError) refused = 'aiOff';
 		else if (err instanceof InsufficientCreditsError) refused = 'outOfCredits';
 		else if (
 			err instanceof MissingGatewayEnvError ||
@@ -381,6 +388,9 @@ export async function draftForEntry(
 
 /** The HTTP status and the words each refusal to draft answers with. */
 export function draftRefusal(refused: DraftRefusal, locale: Locale) {
+	if (refused instanceof OwnKeyError) {
+		return { status: 502, message: ownKeyMessage(locale, refused)! };
+	}
 	const t = messages(locale);
 	const [status, message] = {
 		aiOff: [403, t.entry.complete.aiOff] as const,
