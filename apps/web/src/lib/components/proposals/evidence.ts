@@ -15,6 +15,8 @@
  * be its own small lie (issue #270).
  */
 
+import { stripMentionSyntax } from '@canonry/lang';
+
 export type EvidenceReason =
 	| { kind: 'relation'; path: string[]; hops: number; read?: boolean }
 	| { kind: 'mention'; direction: 'forward' | 'reverse'; matchedText: string }
@@ -119,7 +121,7 @@ function viewForCandidateEvidence(evidence: CandidateEvidenceShape): EvidenceVie
 			};
 		case 'mention':
 			return {
-				quote: evidence.sourceSentence,
+				quote: stripMentionSyntax(evidence.sourceSentence),
 				reason: {
 					kind: 'mention',
 					direction: evidence.direction,
@@ -127,12 +129,12 @@ function viewForCandidateEvidence(evidence: CandidateEvidenceShape): EvidenceVie
 				}
 			};
 		case 'embedding':
-			return { quote: evidence.sourceSentence, reason: { kind: 'embedding' } };
+			return { quote: stripMentionSyntax(evidence.sourceSentence), reason: { kind: 'embedding' } };
 		case 'instruction':
 			return { quote: evidence.instruction, reason: { kind: 'instruction' } };
 		case 'entry_quote':
 			return {
-				quote: evidence.quote,
+				quote: stripMentionSyntax(evidence.quote),
 				reason: { kind: 'entryQuote', entryName: evidence.entityName }
 			};
 		case 'source_quote':

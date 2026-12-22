@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { PRICES_IT } from './prices-it.ts';
 	import AdminTabs from '#lib/components/admin/AdminTabs.svelte';
 	import { enhance } from '$app/forms';
 	import { dateFormat, messages, numberFormat } from '#lib/i18n/index.ts';
@@ -76,8 +77,9 @@
 								{@const failedHere = form?.operation === price.operation && !!form?.error}
 								{@const savedHere = form?.operation === price.operation && !!form?.saved}
 								{@const fieldId = `credits-${price.operation}`}
+								{@const said = data.locale === 'it' ? PRICES_IT[price.operation] : undefined}
 								<tr class="bg-panel align-top">
-									<td class="px-3 py-3 text-ink">{price.label}</td>
+									<td class="px-3 py-3 text-ink">{said?.label ?? price.label}</td>
 									<td class="px-3 py-3">
 										<code class="text-meta text-ink-2">{price.operation}</code>
 									</td>
@@ -96,7 +98,7 @@
 											<input type="hidden" name="operation" value={price.operation} />
 											<div class="flex items-center gap-2">
 												<Label class="sr-only" for={fieldId}>
-													{t.pricing.creditsFor(price.label)}
+													{t.pricing.creditsFor(said?.label ?? price.label)}
 												</Label>
 												<Input
 													id={fieldId}
@@ -125,7 +127,9 @@
 											{/if}
 										</form>
 									</td>
-									<td class="max-w-xs px-3 py-3 text-meta text-ink-2">{price.notes ?? ''}</td>
+									<td class="max-w-xs px-3 py-3 text-meta text-ink-2">
+										{said?.note ?? price.notes ?? ''}
+									</td>
 									<td class="px-3 py-3 text-meta text-ink-2">
 										{#if change}
 											{t.pricing.lastChangeSummary(

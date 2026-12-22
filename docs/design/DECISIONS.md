@@ -3181,8 +3181,6 @@ Decided by the agent that built LOR-1604 where the card and RD5 and RD7 were sil
 | ---- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | B341 | What does a viewer see of a world? | **Only the players' pages.** Under `/w/` and at the export, a viewer opening a page is sent to `/p`, and anything that writes is refused. One gate decides it from the route, so a new page is covered without its own check, and the export list leaves out the worlds an account only reads. |
 
-
-
 | B277 | Does a title of the entry need a tick? | **Yes.** Players get a title only when it is ticked or they already read it. It starts ticked with the first sentence ticked under it and can be unticked; one over only sentences they know starts unticked, and "reveal again" never publishes it. |
 
 ## Builder's call (LOR-1244), December 2026, not yet confirmed by Lorenzo
@@ -3244,3 +3242,16 @@ Decided by the agent that built LOR-69 where the card was silent. Not a decision
 | ID   | Question                                           | Answer                                                                                                                                                                                                                                                             |
 | ---- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | B443 | When does a phrase say the opposite of a relation? | **When it names an enemy or a rival, or opens with a hostile act**, in English or Italian, and the relation is `ally_of` or `protects` by its words. It is then never matched by likeness and stays a new relation to be asked about. `parent_of` has no opposite. |
+
+## Builder's call (LOR-1725), December 2026, not yet confirmed by Lorenzo
+
+Decided by the agent that built LOR-1725, the last look over the whole product. Not a decision of Lorenzo's until he says so; moving a row means editing it and saying so on LOR-1725.
+
+| ID   | Question                                                | Answer                                                                                                                                                                                                  |
+| ---- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| B450 | Where is the number of things waiting?                  | **Once per screen.** Beside Da decidere in the navigation, except on the home, the queue and Campagna, which say it themselves. The Loremaster's sentence says that proposals wait, without the number. |
+| B451 | Which control takes the GM from Campagna to the table?  | **The card's**, which carries the place and the session. The header's second button is gone.                                                                                                            |
+| B452 | What is the Loremaster's full page called?              | **Loremaster**, on both addresses. “Chiedi di <mondo>” is the heading of a conversation not yet started.                                                                                                |
+| B453 | How does a mention read in a difference or a quote?     | **As the name**, without its brackets. Restoring and accepting still write the text as stored.                                                                                                          |
+| B454 | What does a plan say about a key of the GM's own?       | **That it covers images and sound only** (LOR-1695). The sentence is written per language, from the plan's numbers.                                                                                     |
+| B455 | Are the staff pages' price labels and notes in Italian? | **Yes, from a file beside the page**; an operation added later reads in English until it has an entry there.                                                                                            |

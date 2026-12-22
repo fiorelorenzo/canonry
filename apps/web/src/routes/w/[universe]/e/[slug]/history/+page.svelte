@@ -1,5 +1,7 @@
 <script lang="ts">
 	/** LOR-1605: the versions of an entry, the changes between two of them, and bringing one back. */
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import NativeFallback from '#lib/components/ui/native-fallback/native-fallback.svelte';
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import RevisionBadge from '#lib/components/entry/RevisionBadge.svelte';
@@ -30,6 +32,12 @@
 			: version.authorName
 				? t.restoredBy(version.authorName)
 				: version.acceptedByName && t.acceptedBy(version.acceptedByName);
+
+	/** The versions picked and not yet asked for, by the field they go in. */
+	let picks = $state<Record<string, string>>({});
+	const versionOptions = $derived(
+		data.versions.map((version) => ({ value: String(version.n), label: t.version(version.n) }))
+	);
 </script>
 
 <svelte:head>
@@ -58,19 +66,33 @@
 					<h2 id="compare-heading" class="font-display text-title text-ink">{t.compareHeading}</h2>
 					<form method="GET" action="{historyHref}#compare" class="flex flex-wrap items-end gap-3">
 						{#each [{ name: 'from', label: t.from, value: compare.from }, { name: 'to', label: t.to, value: compare.to }] as side (side.name)}
-							<label class="flex flex-col gap-1 text-meta text-muted">
-								{side.label}
-								<select
+							{@const picked = picks[side.name] ?? String(side.value)}
+							<div class="flex flex-col gap-1 text-meta text-muted">
+								<label for="compare-{side.name}">{side.label}</label>
+								<div data-js-only>
+									<Select.Root
+										type="single"
+										bind:value={() => picked, (value) => (picks[side.name] = value)}
+									>
+										<Select.Trigger id="compare-{side.name}" class="min-w-32">
+											{t.version(Number(picked))}
+										</Select.Trigger>
+										<Select.Content>
+											{#each versionOptions as option (option.value)}
+												<Select.Item value={option.value} label={option.label}>
+													{option.label}
+												</Select.Item>
+											{/each}
+										</Select.Content>
+									</Select.Root>
+								</div>
+								<NativeFallback
 									name={side.name}
-									class="min-h-11 rounded-md border-[1.5px] border-line-2 bg-field px-2 text-body text-ink"
-								>
-									{#each data.versions as version (version.id)}
-										<option value={version.n} selected={version.n === side.value}>
-											{t.version(version.n)}
-										</option>
-									{/each}
-								</select>
-							</label>
+									value={picked}
+									options={versionOptions}
+									label={side.label}
+								/>
+							</div>
 						{/each}
 						<Button type="submit" variant="secondary" class="h-11">{t.compare}</Button>
 					</form>

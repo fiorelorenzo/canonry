@@ -4,6 +4,7 @@
 	 * filters with their counts, the table, and on a wide screen the selected entry read
 	 * beside it. Writing a new one is a page of its own, `entries/new`.
 	 */
+	import * as Select from '#lib/components/ui/select/index.ts';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { messages } from '#lib/i18n/index.ts';
@@ -97,8 +98,8 @@
 
 	const SORTS: EntityBrowserSort[] = ['changed', 'name', 'type', 'relations', 'facts'];
 
-	function onSortPicked(event: Event & { currentTarget: HTMLSelectElement }) {
-		const sort = event.currentTarget.value as EntityBrowserSort;
+	function onSortPicked(value: string) {
+		const sort = value as EntityBrowserSort;
 		const direction = defaultDirectionFor(sort);
 		// eslint-disable-next-line svelte/no-navigation-without-resolve
 		goto(`${base}${browseQuery(data.params, { sort, direction, page: 1 })}`, { reset: false });
@@ -208,18 +209,21 @@
 					/>
 				</div>
 
-				<label class="mt-3 flex items-center gap-2 text-meta text-muted sm:hidden">
-					{entriesT.sortLabel}
-					<select
-						class="h-11 min-w-0 flex-1 rounded-md border-[1.5px] border-line-2 bg-panel px-3 text-body text-ink"
-						value={data.params.sort}
-						onchange={onSortPicked}
-					>
-						{#each SORTS as sort (sort)}
-							<option value={sort}>{entriesT.sortOption[sort]}</option>
-						{/each}
-					</select>
-				</label>
+				<div class="mt-3 flex items-center gap-2 text-meta text-muted sm:hidden">
+					<label for="entries-sort">{entriesT.sortLabel}</label>
+					<Select.Root type="single" bind:value={() => data.params.sort, onSortPicked}>
+						<Select.Trigger id="entries-sort" class="min-w-0 flex-1">
+							{entriesT.sortOption[data.params.sort]}
+						</Select.Trigger>
+						<Select.Content>
+							{#each SORTS as sort (sort)}
+								<Select.Item value={sort} label={entriesT.sortOption[sort]}>
+									{entriesT.sortOption[sort]}
+								</Select.Item>
+							{/each}
+						</Select.Content>
+					</Select.Root>
+				</div>
 
 				{#if data.params.query}
 					<p class="mt-3 text-body text-muted">

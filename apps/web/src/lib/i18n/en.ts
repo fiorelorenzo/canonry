@@ -51,10 +51,7 @@ export const en: Messages = {
 		reading: 'Reading your canon.',
 		readingSave: 'Reading what your save touches.',
 		drafting: 'Writing.',
-		waiting: (count) =>
-			count === 1
-				? '1 proposal waits for you.'
-				: `${numberFormat('en').format(count)} proposals wait for you.`,
+		waiting: (count) => (count === 1 ? 'A proposal waiting.' : 'Proposals waiting.'),
 		done: 'Accepted.',
 		sorry: 'The request failed.',
 		asleep: 'Generation is off in this world.',
@@ -271,6 +268,12 @@ export const en: Messages = {
 				return form === 'one' ? `${n} credit` : `${n} credits`;
 			},
 			plansHeading: 'Plans',
+			planCeiling: (free, credits, tablePrep) => {
+				const n = (value: number) => value.toLocaleString('en');
+				return free
+					? `${n(credits)} credits included every month, ${n(tablePrep)} of them for table prep. Reading, search and finding what an answer is built on are always free.`
+					: `${n(credits)} credits included every period, ${n(tablePrep)} of them for table prep. When they run out, generating stops until the next period or a top-up. Your own Replicate or ElevenLabs key covers images and sound only.`;
+			},
 			perMonth: '/month',
 			currentPlanBadge: 'Current plan',
 			switchTo: (planName) => `Switch to ${planName}`,
@@ -1304,7 +1307,7 @@ export const en: Messages = {
 				audit: 'an audit pass',
 				import: 'an import',
 				table: 'table mode',
-				manual: 'a predicate you wrote'
+				manual: 'a relation type you wrote'
 			};
 			return labels[trigger] ?? trigger;
 		},
@@ -1462,7 +1465,7 @@ export const en: Messages = {
 			newType: (label, inverseLabel, cardinality) =>
 				`Creates "${label}" / "${inverseLabel}", ${cardinality}`,
 			newAdmits: (pairs) => `Would admit ${pairs}.`,
-			writtenByYou: 'You wrote this predicate. It is not in the catalogue until you accept it.',
+			writtenByYou: 'You wrote this relation type. It is not in the catalogue until you accept it.',
 			yourReason: 'Your reason',
 			waitingCount: (count) => `${count} relation${count === 1 ? '' : 's'} waiting on this`,
 			unblocks: (count) => `unblocks ${count} relation${count === 1 ? '' : 's'}`,
@@ -1547,11 +1550,11 @@ export const en: Messages = {
 			undoChangedSince:
 				'The entry has been changed since that accept, so undo would take the change with it. Nothing was undone.',
 			predicateInvalid:
-				'This predicate no longer fits the catalogue (a kind it names has changed). Nothing was added: write it again.',
+				'This relation type no longer fits the catalogue (a kind it names has changed). Nothing was added: write it again.',
 			predicateLabelTaken:
-				'The universe got a predicate with that label while this was waiting. Nothing was added: write it again under another label.',
+				'The universe got a relation type with that label while this was waiting. Nothing was added: write it again under another label.',
 			predicateInverseGone:
-				'The predicate this one was to be the inverse of has gone or been paired meanwhile. Nothing was added: write it again.'
+				'The relation type this one was to be the inverse of has gone or been paired meanwhile. Nothing was added: write it again.'
 		}
 	},
 
@@ -2225,7 +2228,6 @@ export const en: Messages = {
 	},
 	campaign: {
 		title: 'Campaign',
-		play: 'Play',
 		newWork: 'New work',
 		worksLabel: 'Works',
 		next: (name) => `Next: ${name}`,
@@ -2616,7 +2618,7 @@ export const en: Messages = {
 				deleteNotFound: 'That conversation is already gone.'
 			},
 			history: {
-				headTitle: (universeName) => `Conversations: ${universeName}`,
+				headTitle: (universeName) => `Loremaster: ${universeName}`,
 				note: 'The Loremaster keeps every question and answer automatically, as your own note grouped by conversation. Nothing here becomes part of an entry without a proposal you accept, players never see it, and a conversation stays until you delete it.',
 				noteLabel: 'How your questions are handled',
 				searchPlaceholder: 'Search what you asked…',
@@ -3042,7 +3044,7 @@ export const en: Messages = {
 				submit: 'Widen',
 				noChangeError: 'Check at least one entity type to add.',
 				notOwnedError: 'Only a type this universe created can be widened.',
-				literalRangeError: 'A predicate that holds a value has no range to widen.'
+				literalRangeError: 'A relation type that holds a value has no range to widen.'
 			},
 			fork: {
 				trigger: 'Add your own version',
@@ -3104,7 +3106,7 @@ export const en: Messages = {
 				}
 			},
 			predicate: {
-				newTrigger: 'New predicate',
+				newTrigger: 'New relation type',
 				traitsColumn: 'Characteristics',
 				traitsLabel: (label) => `Characteristics of ${label}`,
 				noTraits: 'None',
@@ -3135,13 +3137,13 @@ export const en: Messages = {
 					const base = `Holds a ${valueTypeLabel} for ${from}`;
 					return cardinality ? `${base}, ${cardinality}.` : `${base}.`;
 				},
-				dialogTitle: 'Propose a predicate',
+				dialogTitle: 'Propose a relation type',
 				dialogDescription:
-					'A predicate is a relation type with characteristics. It goes to your proposals first and joins the catalogue when you accept it. Characteristics are recorded and checked here; nothing reasons over them yet.',
+					'A relation type can have characteristics. It goes to your proposals first and joins the catalogue when you accept it. Characteristics are recorded and checked here; nothing reasons over them yet.',
 				labelField: 'Label',
 				inverseLabelField: 'Inverse label',
 				inverseLabelSameHint:
-					'A symmetric predicate reads the same both ways, so it keeps its label.',
+					'A symmetric relation type reads the same both ways, so it keeps its label.',
 				cardinalityField: 'How many',
 				objectHeading: 'What it points at',
 				objectEntity: 'Another entry',
@@ -3153,10 +3155,10 @@ export const en: Messages = {
 				rangeHint: 'Same rule as the domain.',
 				rangeLiteralNone: 'A value has no range of kinds.',
 				traitsHeading: 'Characteristics',
-				inverseField: 'Inverse predicate',
+				inverseField: 'Inverse relation type',
 				inverseNone: 'None, the inverse label is only wording',
-				inverseSymmetricNote: 'A symmetric predicate is its own inverse.',
-				whyField: 'Why this predicate',
+				inverseSymmetricNote: 'A symmetric relation type is its own inverse.',
+				whyField: 'Why this relation type',
 				whyHint: 'Shown on the proposal, as its evidence.',
 				submit: 'Propose',
 				proposedNotice: (label) =>
@@ -3167,31 +3169,31 @@ export const en: Messages = {
 					rangeEmpty: 'Choose at least one kind it can point at.',
 					unknownKind: 'A chosen kind is not in this universe.',
 					literalNeedsValueType: 'Choose the type of value.',
-					entityHasValueType: 'A predicate that points at an entry has no type of value.',
+					entityHasValueType: 'A relation type that points at an entry has no type of value.',
 					literalHasRange: 'A value has no range of kinds.',
 					literalCardinality:
 						'A value is held by one subject or by several, not the other way round.',
 					literalSymmetric: 'A value cannot be symmetric.',
 					literalTransitive: 'A value cannot be transitive.',
 					literalInverse: 'A value has no inverse.',
-					symmetricInverseOther: 'A symmetric predicate is its own inverse, not another one.',
-					symmetricCardinality: 'A symmetric predicate is one to one or many to many.',
-					symmetricEnds: 'A symmetric predicate has the same kinds at both ends.',
-					functionalCardinality: 'A functional predicate is one to one or many to one.',
+					symmetricInverseOther: 'A symmetric relation type is its own inverse, not another one.',
+					symmetricCardinality: 'A symmetric relation type is one to one or many to many.',
+					symmetricEnds: 'A symmetric relation type has the same kinds at both ends.',
+					functionalCardinality: 'A functional relation type is one to one or many to one.',
 					transitiveEnds:
-						'A transitive predicate needs a kind that is in both its domain and its range.',
+						'A transitive relation type needs a kind that is in both its domain and its range.',
 					inverseEnds:
-						'An inverse swaps the two ends: its domain is this predicate\u2019s range, and its range is this predicate\u2019s domain.',
+						'An inverse swaps the two ends: its domain is this relation type\u2019s range, and its range is this relation type\u2019s domain.',
 					inverseCardinality:
 						'An inverse reverses the cardinality: one to many is many to one, and the other two stay as they are.'
 				},
 				labelRequiredError: 'The label cannot be empty.',
 				inverseLabelRequiredError: 'The inverse label cannot be empty.',
-				conflictError: 'This universe already has a predicate with that label.',
-				pendingError: 'A proposal for a predicate with that label is already waiting.',
+				conflictError: 'This universe already has a relation type with that label.',
+				pendingError: 'A proposal for a relation type with that label is already waiting.',
 				inverseUnavailableError:
-					'That predicate cannot be paired: it has to be one of this universe\u2019s own, point at an entry, and have no inverse yet.',
-				whyRequiredError: 'Say why this predicate is needed.',
+					'That relation type cannot be paired: it has to be one of this universe\u2019s own, point at an entry, and have no inverse yet.',
+				whyRequiredError: 'Say why this relation type is needed.',
 				notAllowedError: 'That combination of characteristics is not allowed.'
 			}
 		},

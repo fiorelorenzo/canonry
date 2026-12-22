@@ -3,6 +3,7 @@
 	 * #51: one proposal's diff (C4), evidence (C5) and decision (C6, C7). The focused card
 	 * of the queue and of the entry's pane (`DecisionCard`).
 	 */
+	import { stripMentionSyntax } from '@canonry/lang';
 	import { resolve } from '$app/paths';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { getKindCatalogue } from '#lib/kinds-context.ts';
@@ -657,7 +658,7 @@
 					{t.diffCard.currentText}
 				</summary>
 				<p class="mt-1 font-serif whitespace-pre-wrap" data-current-text>
-					{candidate.currentText}
+					{stripMentionSyntax(candidate.currentText)}
 				</p>
 			</details>
 		</Notice>

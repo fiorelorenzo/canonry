@@ -9,6 +9,7 @@
 	let { data }: { data: PageData } = $props();
 
 	const t = $derived(messages(data.locale).admin);
+	const kindLabel = $derived(messages(data.locale).proposals.diffCard.kindLabel);
 
 	const percentFormat = $derived(
 		numberFormat(data.locale, { style: 'percent', maximumFractionDigits: 0 })
@@ -114,7 +115,7 @@
 								{#each data.weeklyAcceptRate as row (row.weekStart + row.kind + row.modelId)}
 									<tr class="bg-panel">
 										<td class="px-3 py-2 text-ink-2 tabular-nums">{row.weekStart}</td>
-										<td class="px-3 py-2 text-ink">{row.kind}</td>
+										<td class="px-3 py-2 text-ink">{kindLabel(row.kind)}</td>
 										<td class="px-3 py-2">
 											<code class="text-meta text-ink-2">{row.modelId ?? t.unattributed}</code>
 										</td>

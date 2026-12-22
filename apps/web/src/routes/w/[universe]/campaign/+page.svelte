@@ -50,13 +50,6 @@
 <svelte:head><title>{t.title} &middot; {data.current.name} &middot; Canonry</title></svelte:head>
 
 <Page width="wide" title={t.title}>
-	{#snippet actions()}
-		<Button href={resolve(`w/${slug}/table`)} class="h-11">
-			<DicesIcon aria-hidden="true" />
-			{t.play}
-		</Button>
-	{/snippet}
-
 	<!-- The sessions come first in the page and on a phone; from `lg` the works sit at their
 	     left. -->
 	<div class="flex flex-col gap-8 lg:flex-row-reverse lg:items-start">
