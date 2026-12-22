@@ -411,6 +411,9 @@ export interface Messages {
 			perMonth: string;
 			currentPlanBadge: string;
 			switchTo: (planName: string) => string;
+			/** LOR-1695: what a saved provider key changes about the balance above. */
+			ownKeyNote: string;
+			ownKeyLink: string;
 			redirecting: string;
 		};
 

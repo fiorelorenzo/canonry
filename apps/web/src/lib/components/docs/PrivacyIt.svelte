@@ -47,8 +47,8 @@
 	<strong>Replicate</strong> - non attraverso il gateway usato dal testo, perché l’AI Gateway di Vercel
 	non ha una strada verso i modelli di Replicate. L’immagine nasce privata per te: non finisce mai automaticamente
 	nel wiki dei giocatori, resta segnata in modo visibile come generata, e la generazione di immagini si
-	può spegnere del tutto per un universo. Quella connessione a Replicate passa dal nostro account; non
-	c’è ancora un’impostazione per usare una tua chiave Replicate.
+	può spegnere del tutto per un universo. Quella connessione a Replicate passa dal nostro account, o dal
+	tuo se hai salvato una chiave Replicate (vedi “Usare la tua chiave” più sotto).
 </p>
 
 <h2>Suoni</h2>
@@ -56,11 +56,10 @@
 	Gli strati di suono d’ambiente e gli effetti singoli sono generati direttamente con
 	<strong>ElevenLabs</strong>, per la stessa ragione per cui le immagini vanno direttamente a
 	Replicate: il gateway di Vercel non ha nemmeno una strada per la generazione di suoni di
-	ElevenLabs. Anche quella connessione passa dal nostro account, e non c’è ancora la possibilità di
-	usare una tua chiave. Uno strato generato viene messo in cache e riusato per descrizioni
-	abbastanza simili, quindi la stessa richiesta non significa per forza ogni volta una nuova
-	chiamata a ElevenLabs. Il suono d’ambiente si può spegnere allo stesso modo della generazione di
-	immagini.
+	ElevenLabs. Anche quella connessione passa dal nostro account, o dal tuo se hai salvato una chiave
+	ElevenLabs. Uno strato generato viene messo in cache e riusato per descrizioni abbastanza simili,
+	quindi la stessa richiesta non significa per forza ogni volta una nuova chiamata a ElevenLabs. Il
+	suono d’ambiente si può spegnere allo stesso modo della generazione di immagini.
 </p>
 
 <h2>Assistenti collegati</h2>
@@ -199,10 +198,38 @@
 
 <h2>Usare la tua chiave</h2>
 <p>
-	Dalle Impostazioni puoi salvare una tua chiave di OpenAI, Anthropic, Google, Groq, Mistral, xAI o
-	Alibaba. Canonry non la usa ancora: ogni chiamata esce ancora con le nostre credenziali e attinge
-	alla tua quota, che la chiave sia attivata o no. Una chiave salvata è conservata cifrata, se ne
-	mostrano di nuovo solo gli ultimi quattro caratteri e puoi eliminarla.
+	Dalle Impostazioni puoi salvare una tua chiave di OpenAI, Anthropic, Google, Groq, Mistral, xAI,
+	Alibaba, Replicate o ElevenLabs. Finché una chiave è attiva, il lavoro che mandiamo a quel
+	fornitore per te (risposte, bozze, letture, controlli, importazioni, immagini e suoni) parte con
+	quella: il testo passa da Vercel AI Gateway, che riceve la tua chiave a ogni richiesta e la
+	inoltra, mentre immagini e suoni vanno direttamente a Replicate ed ElevenLabs. Queste chiamate non
+	consumano crediti, e il fornitore le riceve come richieste del tuo account, quindi sono le sue
+	condizioni con te a decidere che cosa ne fa. Una chiave viene usata solo quando instradiamo un
+	lavoro verso il suo fornitore (vedi “Testo” qui sopra): quella di un fornitore che oggi non usiamo
+	resta inutilizzata.
+</p>
+<p>
+	La chiave segue il tuo account. Quello che avvii nel mondo di qualcun altro parte con la tua
+	chiave, e quello che un altro membro avvia nel tuo parte con la sua, se ne ha una, altrimenti con
+	la nostra. Il lavoro che finisce dopo che hai lasciato la pagina, come la lettura di una voce che
+	hai salvato o un’importazione, usa la chiave di chi l’ha avviato. L’indicizzazione e la ricerca
+	nel tuo canone partono sempre con le nostre credenziali e non ti costano crediti, e così ogni
+	lavoro mandato a un fornitore per cui non hai salvato una chiave.
+</p>
+<p>
+	Se la tua chiave non funziona (revocata, senza credito, oltre i limiti), la richiesta fallisce, ti
+	viene detto e non ti viene addebitato nulla. Non scegliamo mai di eseguirla con la nostra al suo
+	posto. Il gateway di Vercel può però riprovare una chiave di testo fallita con l’account di
+	Canonry, presso lo stesso fornitore, prima che noi sappiamo del fallimento. Quando il suo
+	resoconto lo mostra, o non dice quale chiave ha servito la chiamata, consideriamo la richiesta
+	fallita: in quel caso il tuo testo è arrivato al fornitore con il nostro account e non con il tuo,
+	e l’eventuale costo è nostro. Per immagini e suoni non esiste un secondo tentativo di questo tipo.
+</p>
+<p>
+	Conserviamo la chiave cifrata e ne mostriamo solo gli ultimi quattro caratteri, insieme a se è
+	attiva, a quando l’hai aggiunta, a quando è stata usata l’ultima volta e, dopo un errore che
+	riguarda la chiave, all’ora e allo stato HTTP. La chiave non finisce mai nei nostri log né in un
+	messaggio di errore. Eliminarla dalla pagina Chiavi API cancella tutto questo.
 </p>
 
 <h2>Dove si va</h2>

@@ -260,6 +260,9 @@ export const it: Messages = {
 			perMonth: '/mese',
 			currentPlanBadge: 'Piano attuale',
 			switchTo: (planName) => `Passa a ${planName}`,
+			ownKeyNote:
+				'Le chiamate che partono con una tua chiave non consumano crediti. Se la chiave non funziona, la chiamata non viene addebitata.',
+			ownKeyLink: 'Chiavi API',
 			redirecting: 'Reindirizzamento…'
 		},
 
@@ -285,10 +288,10 @@ export const it: Messages = {
 			infoPara1After: '.',
 			infoPara2Bold: 'Cosa cambia:',
 			infoPara2After:
-				' scrittura, lettura, immagini e suoni sulla tua chiave smettono di consumare la quota inclusa o la preparazione al tavolo, e si applicano i limiti del tuo provider invece dei nostri. Ricerca e indicizzazione restano sulla nostra e restano gratuite. Se la tua chiave non funziona, la richiesta fallisce, ti viene detto e non ti viene addebitato nulla.',
+				" scrittura, lettura, immagini e suoni che mandiamo a un fornitore per cui hai salvato una chiave partono con quella e non consumano la quota inclusa né la preparazione al tavolo, e valgono i limiti di quel fornitore. La chiave di un fornitore che oggi non usiamo resta inutilizzata. Ricerca e indicizzazione restano sulla nostra e restano gratuite. Se la tua chiave non funziona, la richiesta fallisce, ti viene detto e non ti viene addebitato nulla. Per il testo, il nostro gateway può prima riprovare con l'account di Canonry presso lo stesso fornitore; anche questo per noi è un fallimento.",
 			infoPara3Bold: 'Cosa non cambia:',
 			infoPara3After:
-				" l'instradamento dei modelli resta invariato (la stessa suddivisione modello economico per i candidati, premium per i diff funziona sulla tua chiave esattamente come sulla nostra), le chiamate di testo passano comunque dal nostro gateway quindi log e conteggio dei costi restano uniformi (immagini e suoni vanno direttamente ai loro provider), e i contenuti generati portano comunque la stessa marcatura di autore e le stesse regole sulla privacy, indipendentemente da quale chiave li ha pagati.",
+				' una chiave salvata non cambia il modello che scegliamo per un lavoro; le chiamate di testo passano comunque dal nostro gateway, che riceve la tua chiave a ogni richiesta (immagini e suoni vanno direttamente ai loro fornitori); e ciò che i giocatori possono vedere segue le stesse regole, chiunque abbia pagato. Il fornitore tratta le richieste fatte con la tua chiave secondo le condizioni del tuo account.',
 			infoPara3Link: 'Informativa completa',
 			signInLink: 'Accedi',
 			signInPrompt: 'per configurare una chiave.',

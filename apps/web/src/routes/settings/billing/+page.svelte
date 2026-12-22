@@ -98,6 +98,10 @@
 				</dd>
 			</div>
 		</dl>
+		<p class="mt-4 text-meta text-ink-2">
+			{t.ownKeyNote}
+			<InlineLink href={resolve('settings/keys')}>{t.ownKeyLink}</InlineLink>
+		</p>
 	</section>
 
 	<section class="mt-8">

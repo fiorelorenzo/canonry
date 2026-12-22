@@ -262,6 +262,9 @@ export const en: Messages = {
 			perMonth: '/month',
 			currentPlanBadge: 'Current plan',
 			switchTo: (planName) => `Switch to ${planName}`,
+			ownKeyNote:
+				'Calls that run on a provider key of your own draw no credits. A call whose key fails is not charged.',
+			ownKeyLink: 'API keys',
 			redirecting: 'Redirecting…'
 		},
 
@@ -286,10 +289,10 @@ export const en: Messages = {
 			infoPara1After: '.',
 			infoPara2Bold: 'What changes:',
 			infoPara2After:
-				" writing, reading, images and sound on your key stop drawing on your included quota or your table prep, and your own provider's rate limits apply instead of ours. Search and indexing stay on ours and stay free. If your key fails, the request fails, you are told, and you are not charged.",
+				" writing, reading, images and sound that we send to a provider you saved a key for go out on it and draw nothing from your included quota or your table prep, and that provider's rate limits apply. A key for a provider we do not currently use sits unused. Search and indexing stay on ours and stay free. If your key fails, the request fails, you are told, and you are not charged. For text, our gateway may first retry on Canonry's account with the same provider; we treat that as a failure too.",
 			infoPara3Bold: 'What does not:',
 			infoPara3After:
-				' model routing is unchanged (the same cheap-model-for-candidates, premium-for-diffs split runs on your key exactly as on ours), text calls still go through our gateway so logging and cost accounting stay uniform (images and sound go to their providers directly), and generated content still carries the same authorship marking and the same privacy rules regardless of whose key paid for it.',
+				" a saved key does not change which model we pick for a job; text calls still go through our gateway, which receives your key with each request (images and sound go to their providers directly); and what players can see follows the same rules whoever paid. The provider handles your key's requests under your account's terms.",
 			infoPara3Link: 'Full policy',
 			signInLink: 'Sign in',
 			signInPrompt: 'to configure a key.',

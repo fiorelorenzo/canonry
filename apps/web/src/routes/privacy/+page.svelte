@@ -74,8 +74,8 @@
 			<strong>Replicate</strong> - not through the gateway text uses, because Vercel's AI Gateway has
 			no route to Replicate's models. The image starts private to you: it never flows automatically into
 			the players' wiki, it stays visibly marked as generated, and image generation can be switched off
-			for a universe entirely. That connection to Replicate runs on our own account; there is no setting
-			yet to use your own Replicate key for it.
+			for a universe entirely. That connection to Replicate runs on our own account, or on yours if you
+			have saved a Replicate key (see “Bring your own key” below).
 		</p>
 
 		<h2>Sound</h2>
@@ -83,7 +83,7 @@
 			Ambient sound layers and one-shot effects are generated directly with
 			<strong>ElevenLabs</strong>, for the same reason images go direct to Replicate: Vercel's
 			gateway carries no ElevenLabs sound-generation route either. That connection also runs on our
-			own account, with no bring-your-own-key option for it yet. A generated layer is cached and
+			own account, or on yours if you have saved an ElevenLabs key. A generated layer is cached and
 			reused for similar-enough descriptions, so the same prompt does not necessarily mean a fresh
 			call to ElevenLabs every time. Ambient sound can be switched off the same way image generation
 			can.
@@ -218,10 +218,36 @@
 
 		<h2>Bring your own key</h2>
 		<p>
-			Settings lets you save a key of your own for OpenAI, Anthropic, Google, Groq, Mistral, xAI or
-			Alibaba. Canonry does not use it yet: every call still goes out on our credentials and draws
-			on your quota, whether the key is switched on or not. A saved key is kept encrypted, only its
-			last four characters are ever shown again, and you can delete it.
+			Settings lets you save a key of your own for OpenAI, Anthropic, Google, Groq, Mistral, xAI,
+			Alibaba, Replicate or ElevenLabs. While a key is switched on, the work we send to that
+			provider for you (answers, drafts, reading, checks, imports, images and sound) goes out on it:
+			text through Vercel AI Gateway, which receives your key with each request and passes it on,
+			images and sound directly to Replicate and ElevenLabs. Those calls draw no credits, and the
+			provider receives them as requests from your account, so its terms with you decide what it
+			does with them. A key is used only when we route a job to its provider (see “Text” above): a
+			key for a provider we do not currently use sits unused.
+		</p>
+		<p>
+			The key follows your account. What you start in somebody else’s world goes out on your key,
+			and what another member starts in yours goes out on theirs if they have one, and on ours if
+			they do not. Work that finishes after you leave the page, such as reading an entry you saved
+			or an import, uses the key of whoever started it. Indexing your canon and searching it always
+			go out on our credentials and cost you no credits, as does every job sent to a provider you
+			have saved no key for.
+		</p>
+		<p>
+			If your key fails (revoked, out of funds, rate limited), the request fails, you are told, and
+			you are not charged. We never choose to run it on ours instead. Vercel’s gateway can, though,
+			retry a failed text key on Canonry’s own account with the same provider before we hear of the
+			failure. When its report shows that, or does not say whose key served the call, we treat the
+			request as failed: your text has then reached that provider under our account rather than
+			yours, and any cost is ours. Images and sound have no such retry.
+		</p>
+		<p>
+			We keep the key encrypted and only ever show its last four characters, together with whether
+			it is switched on, when you added it, when it was last used and, after a failure that concerns
+			the key, the time and the HTTP status. The key never goes into our logs or an error message.
+			Deleting it on the API keys page removes all of that.
 		</p>
 
 		<h2>Where this is going</h2>
