@@ -547,6 +547,7 @@ export const en: Messages = {
 
 	players: {
 		wikiLabel: "Players' wiki",
+		backToDiary: 'Back to the diary',
 		notDiscovered: 'Not yet discovered',
 		revealed: 'Revealed',
 		indexTitle: 'The campaign diary',
@@ -565,7 +566,6 @@ export const en: Messages = {
 	},
 
 	profile: {
-		eyebrow: 'Profile',
 		worldsHeading: 'Published worlds',
 		worldMeta: (readableEntries, lastPublished) => {
 			const n = numberFormat('en', { maximumFractionDigits: 0, useGrouping: 'always' }).format(

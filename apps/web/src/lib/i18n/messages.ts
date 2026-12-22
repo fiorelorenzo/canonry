@@ -731,6 +731,7 @@ export interface Messages {
 	 * file guessing the whole surface. */
 	players: {
 		wikiLabel: string;
+		backToDiary: string;
 		notDiscovered: string;
 		revealed: string;
 		indexTitle: string;
@@ -757,15 +758,14 @@ export interface Messages {
 	 * from the visitor's own browser rather than from the account behind it (`resolveLocale`,
 	 * hooks.server.ts, same exception `/p/` already carries).
 	 *
-	 * Five keys, because a profile shows the display name, the handle and the published
+	 * Four keys, because a profile shows the display name, the handle and the published
 	 * worlds and nothing else: the name and the world names are canon, never touched by this
-	 * catalogue, and the handle is a URL segment rather than prose. What is left is the label
-	 * on the surface, the heading over the list, one meta line per world, and the two
+	 * catalogue, and the handle is a URL segment rather than prose. What is left is the
+	 * heading over the list, one meta line per world, and the two
 	 * sentences a profile with nothing published needs - which at launch is most of them, and
 	 * is the state this page has to be good at rather than tolerate.
 	 */
 	profile: {
-		eyebrow: string;
 		worldsHeading: string;
 		/** How much of a world a stranger can read, and when it last grew. Both numbers are
 		 * already public on that world's own diary page; neither is derived from anything a
