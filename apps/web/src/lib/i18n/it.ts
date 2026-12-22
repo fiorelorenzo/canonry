@@ -1037,6 +1037,7 @@ export const it: Messages = {
 			universeNotFound: (slug) => `Nessun universo chiamato "${slug}"`,
 			entryNotFound: (slug, universeName) => `Nessuna voce chiamata "${slug}" in ${universeName}`,
 			viewerCannotEdit: 'I lettori non possono modificare le voci',
+			viewerGmSide: 'Può farlo solo chi gestisce il mondo. Leggilo dalla pagina dei giocatori.',
 			viewerCannotChangeLanguage: 'I lettori non possono cambiare la lingua di una voce',
 			viewerCannotGenerateMedia: 'I lettori non possono generare o allegare media',
 			missingBody: 'Corpo mancante',

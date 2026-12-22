@@ -1297,6 +1297,7 @@ export interface Messages {
 			universeNotFound: (slug: string) => string;
 			entryNotFound: (slug: string, universeName: string) => string;
 			viewerCannotEdit: string;
+			viewerGmSide: string;
 			viewerCannotChangeLanguage: string;
 			viewerCannotGenerateMedia: string;
 			missingBody: string;

@@ -1015,6 +1015,7 @@ export const en: Messages = {
 			universeNotFound: (slug) => `No universe named "${slug}"`,
 			entryNotFound: (slug, universeName) => `No entry named "${slug}" in ${universeName}`,
 			viewerCannotEdit: 'Viewers cannot edit entries',
+			viewerGmSide: 'Only the GM side can do that. Read this world on its players\u2019 page.',
 			viewerCannotChangeLanguage: 'Viewers cannot change an entry\u2019s language',
 			viewerCannotGenerateMedia: 'Viewers cannot generate or attach media',
 			missingBody: 'Missing body',
