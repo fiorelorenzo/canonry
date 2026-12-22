@@ -341,8 +341,14 @@
 								{t.imageStyle.promptModifierLabel}
 								<Textarea name="promptModifier" rows={2} value={imageStyleModifier} required />
 							</label>
-							<Button type="submit" variant="secondary" class="w-fit" disabled={savingImageStyle}>
-								{savingImageStyle ? t.imageStyle.saving : t.imageStyle.save}
+							<Button
+								type="submit"
+								variant="secondary"
+								class="w-fit"
+								busy={savingImageStyle}
+								busyLabel={t.imageStyle.saving}
+							>
+								{t.imageStyle.save}
 							</Button>
 						</form>
 					</div>
@@ -488,9 +494,10 @@
 									type="submit"
 									variant="secondary"
 									class="w-fit"
-									disabled={savingNarrationStyle}
+									busy={savingNarrationStyle}
+									busyLabel={t.narration.saving}
 								>
-									{savingNarrationStyle ? t.narration.saving : t.narration.save}
+									{t.narration.save}
 								</Button>
 							</form>
 						</div>
@@ -605,8 +612,14 @@
 						/>
 						{t.propagationCap.noLimitLabel}
 					</label>
-					<Button type="submit" variant="secondary" class="w-fit" disabled={savingPropagationCap}>
-						{savingPropagationCap ? t.propagationCap.saving : t.propagationCap.save}
+					<Button
+						type="submit"
+						variant="secondary"
+						class="w-fit"
+						busy={savingPropagationCap}
+						busyLabel={t.propagationCap.saving}
+					>
+						{t.propagationCap.save}
 					</Button>
 					{#if form?.message}
 						<p class="w-full text-body text-danger">{form.message}</p>
@@ -695,7 +708,7 @@
 										{row.dataSourceName} &middot; {row.sourceUrl}
 									</span>
 
-									<Badge variant="secondary" class="text-muted uppercase">
+									<Badge>
 										{t.precedence.supersededBadge}
 									</Badge>
 
@@ -720,9 +733,10 @@
 											variant="link"
 											size="sm"
 											class="h-auto p-0 text-meta text-muted hover:text-danger"
-											disabled={removingSupersede}
+											busy={removingSupersede}
+											busyLabel={t.precedence.removing}
 										>
-											{removingSupersede ? t.precedence.removing : t.precedence.remove}
+											{t.precedence.remove}
 										</Button>
 									</form>
 								</li>
@@ -796,8 +810,14 @@
 						{#if form?.message}
 							<p class="text-body text-danger">{form.message}</p>
 						{/if}
-						<Button type="submit" variant="secondary" class="w-fit" disabled={addingSupersede}>
-							{addingSupersede ? t.precedence.superseding : t.precedence.submit}
+						<Button
+							type="submit"
+							variant="secondary"
+							class="w-fit"
+							busy={addingSupersede}
+							busyLabel={t.precedence.superseding}
+						>
+							{t.precedence.submit}
 						</Button>
 					</form>
 				</div>

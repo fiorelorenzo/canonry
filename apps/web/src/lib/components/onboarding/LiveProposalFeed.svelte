@@ -61,16 +61,16 @@
 						}}
 					>
 						<input type="hidden" name="proposalId" value={proposal.id} />
-						<Button type="submit" size="sm" disabled={accepting[proposal.id]}>
-							{accepting[proposal.id] ? t.accepting : t.accept}
+						<Button type="submit" size="sm" busy={accepting[proposal.id]} busyLabel={t.accepting}>
+							{t.accept}
 						</Button>
 					</form>
 				{:else if proposal.outcome === 'accepted'}
 					<Badge
 						variant="ok"
-						class="shrink-0 animate-in gap-1 duration-change ease-arrive fade-in-0"
+						icon={AcceptMark}
+						class="shrink-0 animate-in duration-change ease-arrive fade-in-0"
 					>
-						<AcceptMark data-icon="inline-start" />
 						{t.accepted}
 					</Badge>
 				{:else}

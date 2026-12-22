@@ -107,8 +107,8 @@
 			{#if form?.message}
 				<p class="text-body text-danger">{form.message}</p>
 			{/if}
-			<Button type="submit" class="mt-1 w-fit" disabled={creating}>
-				{creating ? t.works.index.creating : t.works.index.createButton}
+			<Button type="submit" class="mt-1 w-fit" busy={creating} busyLabel={t.works.index.creating}>
+				{t.works.index.createButton}
 			</Button>
 		</form>
 	</div>

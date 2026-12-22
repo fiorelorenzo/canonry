@@ -1,48 +1,66 @@
 <script lang="ts" module>
 	import { type VariantProps } from 'tailwind-variants';
 	import { tv } from '#lib/utils/cn.ts';
+	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
+	import CircleXIcon from '@lucide/svelte/icons/circle-x';
+	import InfoIcon from '@lucide/svelte/icons/info';
+	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
+	import WaypointsIcon from '@lucide/svelte/icons/waypoints';
 
-	/* #147: default/secondary/destructive started this set. #155 adds two more meanings
-	 * that already existed in the app as hand-written pills - `ok` (the live proposal
-	 * feed's accepted state, RevisionBadge's ai-accepted state) and `lore` (a
-	 * players' wiki entity type tag, a soft tint where `default`'s solid fill would
-	 * shout). Still no "outline"/"ghost"/"link" - see the note above - and never the copilot's
-	 * hue: its own marking (C1) stays off this generic set on guardrail 2's say-so, not
-	 * this component's. */
+	/* A status is told by colour, icon and words, never by one of them alone. The words
+	 * are the children; every status tone brings its icon with it, so a call site cannot
+	 * drop it by accident. `secondary` is a label that is not a status (a kind, an
+	 * author, a count) and has an icon only when the caller gives one. `lore` is what
+	 * belongs to the Loremaster and nothing else (RD3). */
 	export const badgeVariants = tv({
-		base: 'h-5 gap-1 rounded-4xl border border-transparent px-2 py-0.5 text-meta font-medium transition-all has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&>svg]:size-3! group/badge inline-flex w-fit shrink-0 items-center justify-center overflow-hidden whitespace-nowrap transition-colors focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 [&>svg]:pointer-events-none',
+		base: 'gap-1 rounded-full px-2.5 py-0.5 text-meta font-semibold [&>svg]:size-3.5 inline-flex w-fit shrink-0 items-center justify-center overflow-hidden whitespace-nowrap [&>svg]:pointer-events-none [&>svg]:shrink-0',
 		variants: {
 			variant: {
-				default: 'bg-primary text-primary-foreground [a]:hover:bg-primary-hover',
-				secondary: 'bg-secondary text-secondary-foreground [a]:hover:bg-secondary/80',
-				destructive:
-					'bg-destructive/10 text-destructive focus-visible:ring-destructive/20 [a]:hover:bg-destructive/20',
-				ok: 'bg-ok-bg text-ok [a]:hover:bg-ok-bg/80',
-				lore: 'bg-lore-bg text-lore [a]:hover:bg-lore-bg/80'
+				secondary: 'bg-panel-2 text-ink-2',
+				ok: 'bg-ok-bg text-ok',
+				warn: 'bg-warn-bg text-warn',
+				danger: 'bg-danger-bg text-danger',
+				info: 'bg-info-bg text-info',
+				lore: 'bg-lore-bg text-lore'
 			}
 		},
 		defaultVariants: {
-			variant: 'default'
+			variant: 'secondary'
 		}
 	});
 
-	export type BadgeVariant = VariantProps<typeof badgeVariants>['variant'];
+	export type BadgeVariant = NonNullable<VariantProps<typeof badgeVariants>['variant']>;
+
+	const TONE_ICON = {
+		secondary: undefined,
+		ok: CircleCheckIcon,
+		warn: TriangleAlertIcon,
+		danger: CircleXIcon,
+		info: InfoIcon,
+		lore: WaypointsIcon
+	};
 </script>
 
 <script lang="ts">
 	import { cn, type WithElementRef } from '#lib/utils/cn.js';
+	import type { Component } from 'svelte';
 	import type { HTMLAnchorAttributes } from 'svelte/elements';
 
 	let {
 		ref = $bindable(null),
 		href,
 		class: className,
-		variant = 'default',
+		variant = 'secondary',
+		icon,
 		children,
 		...restProps
 	}: WithElementRef<HTMLAnchorAttributes> & {
 		variant?: BadgeVariant;
+		/** Replaces the tone's own icon, or gives a neutral badge one. */
+		icon?: Component;
 	} = $props();
+
+	const Icon = $derived(icon ?? TONE_ICON[variant]);
 </script>
 
 <svelte:element
@@ -53,5 +71,8 @@
 	class={cn(badgeVariants({ variant }), className)}
 	{...restProps}
 >
+	{#if Icon}
+		<Icon aria-hidden="true" />
+	{/if}
 	{@render children?.()}
 </svelte:element>

@@ -127,9 +127,7 @@
 						>
 							{t.entry.relations.readToggle}
 						</summary>
-						<ul
-							class="mt-1.5 space-y-1 border-l border-dashed border-line-2 pl-3 text-meta text-muted"
-						>
+						<ul class="mt-1.5 space-y-1 border-l border-line-2 pl-3 text-meta text-muted">
 							{#each relation.read as sentence (`${sentence.entry.id} ${sentence.text}`)}
 								<li>
 									<InlineLink href={resolve(`w/${universeSlug}/e/${sentence.entry.slug}`)}>

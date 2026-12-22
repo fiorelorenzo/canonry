@@ -517,10 +517,12 @@
 						<Button
 							type="button"
 							size="sm"
-							disabled={!selectedCandidateId || inserting}
+							disabled={!selectedCandidateId}
+							busy={inserting}
+							busyLabel={t.entry.media.inserting}
 							onclick={() => selectedCandidateId && useCandidateForPick(selectedCandidateId)}
 						>
-							{inserting ? t.entry.media.inserting : t.entry.media.inBody.useThisOne}
+							{t.entry.media.inBody.useThisOne}
 						</Button>
 						<Button type="button" variant="secondary" size="sm" onclick={discardCandidates}>
 							{t.entry.media.discard}
@@ -553,10 +555,12 @@
 							<Button
 								type="button"
 								size="sm"
-								disabled={!selectedCandidateId || inserting}
+								disabled={!selectedCandidateId}
+								busy={inserting}
+								busyLabel={t.entry.media.inserting}
 								onclick={handleInsert}
 							>
-								{inserting ? t.entry.media.inserting : t.entry.media.insert}
+								{t.entry.media.insert}
 							</Button>
 
 							<Button type="button" variant="secondary" size="sm" onclick={discardCandidates}>
@@ -750,10 +754,11 @@
 						<Button
 							type="button"
 							variant="secondary"
-							disabled={uploading}
+							busy={uploading}
+							busyLabel={t.entry.media.upload.uploading}
 							onclick={() => uploadInput?.click()}
 						>
-							{uploading ? t.entry.media.upload.uploading : t.entry.media.upload.button}
+							{t.entry.media.upload.button}
 						</Button>
 						{#if !pickMode}
 							<Button
@@ -791,10 +796,12 @@
 								<Button
 									type="button"
 									size="sm"
-									disabled={generating || !data.hasImageStyle || !scene?.model}
+									disabled={!data.hasImageStyle || !scene?.model}
+									busy={generating}
+									busyLabel={t.entry.media.generating}
 									onclick={generateScene}
 								>
-									{generating ? t.entry.media.generating : t.entry.media.inBody.generateButton}
+									{t.entry.media.inBody.generateButton}
 								</Button>
 								{#if !data.hasImageStyle}
 									{@render noStyleNotice('text-meta text-ink-2')}

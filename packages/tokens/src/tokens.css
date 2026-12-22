@@ -29,7 +29,9 @@
  *          tokens below once. No raw hex lives outside the `--light-*` and `--dark-*`
  *          literals.
  * No elevation: there are no shadows. A floating surface takes a 1.5px ink border
- *          (`float-edge`).
+ *          (`float-edge`), and what sits behind a modal one takes `--color-scrim`, which
+ *          is darker than the ground in both palettes (ink is light in dark, so an ink
+ *          scrim would brighten the page it is meant to push back).
  *
  * The faces are self-hosted. The @font-face rules below name `/fonts/*.woff2` by
  * absolute URL, so an app that imports this file has to serve those files (and the OFL
@@ -287,6 +289,7 @@
 	--color-danger-bg: var(--light-danger-bg);
 	--color-info: var(--light-info);
 	--color-info-bg: var(--light-info-bg);
+	--color-scrim: var(--light-scrim);
 
 	/* Prose measure. Long enough to read, short enough to scan back to the start of
 	 * the next line. */
@@ -387,6 +390,7 @@
 		--light-danger-bg: #fbe2dc;
 		--light-info: #2f5a73;
 		--light-info-bg: #e3edf0;
+		--light-scrim: rgb(36 23 16 / 0.52);
 
 		--dark-paper: #1d1712;
 		--dark-frame: #15100c;
@@ -417,6 +421,7 @@
 		--dark-danger-bg: #461914;
 		--dark-info: #9cc8de;
 		--dark-info-bg: #1d3440;
+		--dark-scrim: rgb(5 3 2 / 0.68);
 	}
 
 	[data-theme='dark'] {
@@ -450,6 +455,7 @@
 		--color-danger-bg: var(--dark-danger-bg);
 		--color-info: var(--dark-info);
 		--color-info-bg: var(--dark-info-bg);
+		--color-scrim: var(--dark-scrim);
 
 		/* shadcn's aliases, repeated verbatim, see @theme's own comment. */
 		--color-background: var(--color-paper);
@@ -519,6 +525,7 @@
 		--color-danger-bg: var(--light-danger-bg);
 		--color-info: var(--light-info);
 		--color-info-bg: var(--light-info-bg);
+		--color-scrim: var(--light-scrim);
 
 		/* shadcn's aliases, repeated verbatim, see @theme's own comment. */
 		--color-background: var(--color-paper);
@@ -579,6 +586,7 @@
 			--color-danger-bg: var(--dark-danger-bg);
 			--color-info: var(--dark-info);
 			--color-info-bg: var(--dark-info-bg);
+			--color-scrim: var(--dark-scrim);
 
 			/* shadcn's aliases, repeated verbatim, see @theme's own comment. */
 			--color-background: var(--color-paper);
@@ -706,6 +714,62 @@
 		accent-color: var(--color-primary);
 	}
 
+	/* A checkbox and a radio are drawn here, once, rather than at each call site: the
+	 * element stays native, so keyboard, form posting and the checked state are the
+	 * platform's. Forced colours get the platform's own drawing back, since a mark made
+	 * of background and border colour is what that mode repaints. */
+	@media (forced-colors: none) {
+		input[type='checkbox'],
+		input[type='radio'] {
+			appearance: none;
+			display: inline-grid;
+			place-content: center;
+			flex: none;
+			width: 1.25rem;
+			height: 1.25rem;
+			margin: 0;
+			border: 1.5px solid var(--color-line-2);
+			border-radius: var(--radius-sm);
+			background: var(--color-panel);
+			vertical-align: middle;
+			cursor: pointer;
+		}
+
+		input[type='radio'] {
+			border-radius: 9999px;
+		}
+
+		input[type='checkbox']:checked,
+		input[type='radio']:checked {
+			border-color: var(--color-primary);
+			background: var(--color-primary);
+		}
+
+		input[type='checkbox']:checked::after {
+			content: '';
+			width: 0.625rem;
+			height: 0.375rem;
+			border: solid var(--color-primary-foreground);
+			border-width: 0 0 2px 2px;
+			translate: 0 -1px;
+			rotate: -45deg;
+		}
+
+		input[type='radio']:checked::after {
+			content: '';
+			width: 0.5rem;
+			height: 0.5rem;
+			border-radius: 9999px;
+			background: var(--color-primary-foreground);
+		}
+
+		input[type='checkbox']:disabled,
+		input[type='radio']:disabled {
+			opacity: 0.45;
+			cursor: not-allowed;
+		}
+	}
+
 	:focus-visible {
 		outline: 2px solid var(--color-focus);
 		outline-offset: 2px;
@@ -775,4 +839,17 @@
 @utility float-edge {
 	border: 1.5px solid var(--color-ink);
 	box-shadow: none;
+}
+
+/* iOS zooms the page when a field under 16px takes focus, so on a phone every field
+ * is 16px. Unlayered on purpose: it has to beat the `text-*` utility a field sets its
+ * desktop size with. A textarea already set in `text-prose` is 16px on a phone and
+ * 17px above it, and the entry editor lays a highlighted copy of its text behind it,
+ * so it keeps its own size. */
+@media (max-width: 45rem), (pointer: coarse) {
+	input:not([type='checkbox'], [type='radio'], [type='range']),
+	select,
+	textarea:not(.text-prose) {
+		font-size: 1rem;
+	}
 }

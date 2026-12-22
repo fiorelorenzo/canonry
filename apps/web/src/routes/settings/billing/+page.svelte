@@ -141,8 +141,13 @@
 							}}
 						>
 							<input type="hidden" name="planId" value={plan.id} />
-							<Button type="submit" class="w-full" disabled={redirecting[plan.id]}>
-								{redirecting[plan.id] ? t.redirecting : t.switchTo(plan.name)}
+							<Button
+								type="submit"
+								class="w-full"
+								busy={redirecting[plan.id]}
+								busyLabel={t.redirecting}
+							>
+								{t.switchTo(plan.name)}
 							</Button>
 						</form>
 					{/if}

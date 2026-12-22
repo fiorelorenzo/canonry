@@ -1,4 +1,5 @@
 <script lang="ts">
+	import CircleSlashIcon from '@lucide/svelte/icons/circle-slash';
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
@@ -82,7 +83,10 @@
 				<div class="flex flex-wrap items-center justify-between gap-2">
 					<h2 class="font-display text-head text-ink">{providerLabel(provider)}</h2>
 					{#if key}
-						<Badge variant={key.active ? 'default' : 'secondary'}>
+						<Badge
+							variant={key.active ? 'ok' : 'secondary'}
+							icon={key.active ? undefined : CircleSlashIcon}
+						>
 							{key.active ? t.activeBadge : t.offBadge}
 						</Badge>
 					{/if}
@@ -124,15 +128,10 @@
 								type="submit"
 								variant="secondary"
 								size="sm"
-								disabled={togglePending[provider]}
+								busy={togglePending[provider]}
+								busyLabel={key.active ? t.turningOff : t.turningOn}
 							>
-								{togglePending[provider]
-									? key.active
-										? t.turningOff
-										: t.turningOn
-									: key.active
-										? t.turnOff
-										: t.turnOn}
+								{key.active ? t.turnOff : t.turnOn}
 							</Button>
 						</form>
 						<form
@@ -151,9 +150,10 @@
 								type="submit"
 								variant="destructive"
 								size="sm"
-								disabled={removePending[provider]}
+								busy={removePending[provider]}
+								busyLabel={t.forgetting}
 							>
-								{removePending[provider] ? t.forgetting : t.forgetKey}
+								{t.forgetKey}
 							</Button>
 						</form>
 					</div>
@@ -181,14 +181,13 @@
 							placeholder={t.apiKeyPlaceholder(providerLabel(provider))}
 						/>
 					</label>
-					<Button type="submit" size="sm" disabled={addPending[provider]}>
-						{addPending[provider]
-							? key
-								? t.replacingKey
-								: t.savingKey
-							: key
-								? t.replaceButton
-								: t.saveButton}
+					<Button
+						type="submit"
+						size="sm"
+						busy={addPending[provider]}
+						busyLabel={key ? t.replacingKey : t.savingKey}
+					>
+						{key ? t.replaceButton : t.saveButton}
 					</Button>
 				</form>
 

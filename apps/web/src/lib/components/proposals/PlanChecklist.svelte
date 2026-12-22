@@ -141,7 +141,9 @@
 			}}
 			class="mt-3"
 		>
-			<Button type="submit" disabled={generating}>{t.generateDiffs(kept.length)}</Button>
+			<Button type="submit" variant="lore" disabled={generating}>
+				{t.generateDiffs(kept.length)}
+			</Button>
 			{#if generating}
 				<!-- #345: the premium model writes one diff per kept row inside this request, so
 				     this is the longest wait in the product. The button used to relabel itself
