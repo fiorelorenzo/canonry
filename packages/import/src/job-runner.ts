@@ -90,6 +90,7 @@ import {
 	checkImportQuota,
 	createImportJob,
 	createProposalPlan,
+	entryStandsAsParsed,
 	findEntityBySourceRef,
 	universeGenerationOn,
 	entitiesByAliasIdentity,
@@ -1647,7 +1648,12 @@ async function materializeDocumentProposals(
 			const target = (await entityUpdateTargetsByIds(db, [decision.candidateId])).get(
 				decision.candidateId
 			);
-			const bodyVerdict = bodyWriteVerdict(target?.body ?? '', payload.summary);
+			// A parser's text is the whole note, not a model's summary of it: over its own untouched
+			// text nothing is lost that the file did not remove, and the GM still reads the diff.
+			const bodyVerdict =
+				parsing && (await entryStandsAsParsed(db, decision.candidateId, payload.sourceRef.path))
+					? { loses: false }
+					: bodyWriteVerdict(target?.body ?? '', payload.summary);
 			// LOR-1232: a sighting that matched on an alias is the same entry under another of its
 			// names, so the entry keeps the name it has: the update must not rename an English
 			// entry after its Italian alias, and must not drop the aliases the document does not

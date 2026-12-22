@@ -389,4 +389,60 @@ describe('the import engine and the generation switch', () => {
 			{ kind: 'create', patch: { name: 'Cairnmouth' } }
 		]);
 	});
+
+	const acceptAll = async (rows: (typeof proposalTable.$inferSelect)[], jobId: string) => {
+		for (const row of rows) {
+			const { contentHash, path } = sourceOf(row.evidence);
+			await acceptImportProposal(db, {
+				proposalId: row.id,
+				decidedBy: userId,
+				sourceSystem: 'obsidian',
+				externalId: path,
+				sourceUrl: null,
+				contentHash,
+				importJobId: jobId
+			});
+		}
+	};
+
+	/** A note with a hidden line, read by the parser and accepted, then edited at the source so
+	 * that the hidden line is gone. */
+	async function parsedThenEditedAtSource(between: (universeId: string) => Promise<void>) {
+		const universeId = await makeUniverse(false);
+		const documents = documentsFor('Places/Gate.md');
+		FILES['Places/Gate.md'] = '# Gate\n\nThe gate.\n:::gmnote\n- he is Vex\n:::\n';
+		const first = await run(universeId, scriptedDriver().driver, { reading: 'rules' }, documents);
+		await acceptAll(first.proposals, first.jobId);
+		await between(universeId);
+
+		FILES['Places/Gate.md'] = '# Gate\n\nThe gate is old.\n\nIt has been shut for years.\n';
+		const second = await run(universeId, scriptedDriver().driver, { reading: 'rules' }, documents);
+		return second.proposals.filter((row) => row.outcome === 'pending');
+	}
+
+	it('offers a parser’s whole new text over its own, a hidden line removed included', async () => {
+		const pending = await parsedThenEditedAtSource(async () => {});
+
+		expect(pending).toMatchObject([
+			{ kind: 'update', patch: { after: 'The gate is old.\n\nIt has been shut for years.' } }
+		]);
+	});
+
+	it('still keeps a hidden line the GM’s edited entry would lose', async () => {
+		const pending = await parsedThenEditedAtSource(async (universeId) => {
+			const [row] = await db.select().from(entity).where(eq(entity.universeId, universeId));
+			const body = `${row!.body}\n\nAdded by the GM.`;
+			await db.update(entity).set({ body }).where(eq(entity.id, row!.id));
+			await db.insert(revision).values({
+				universeId,
+				entityId: row!.id,
+				authorKind: 'human',
+				authorUserId: userId,
+				name: row!.name,
+				body
+			});
+		});
+
+		expect(pending).toEqual([]);
+	});
 });

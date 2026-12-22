@@ -38,6 +38,7 @@ import { lockDerivation, refreshDerivedClaims } from './derived-claims.js';
 import { inverseTargetFor, predicateShapeOf, RelationTypeInvalidError } from './predicates.js';
 import { proposal, proposalPlan } from '../schema/proposal.js';
 import { revision } from '../schema/revision.js';
+import { PARSED_IMPORT_MODEL_ID } from '../schema/proposal-origin.js';
 import { entitySourceRef, importJob } from '../schema/source.js';
 import { userBilling } from '../schema/billing.js';
 import { universe } from '../schema/universe.js';
@@ -1063,6 +1064,25 @@ export async function foldEntitySightingIntoPendingProposal(
 			})
 			.where(eq(proposal.id, existing.id));
 	});
+}
+
+/** Whether the entry still says what a parser's proposal for this file last wrote: its latest
+ * revision is that accept, so a new read of the file overwrites nothing anybody typed. */
+export async function entryStandsAsParsed(
+	db: Db,
+	entityId: string,
+	path: string
+): Promise<boolean> {
+	const [latest] = await db
+		.select({ modelId: proposal.modelId, evidence: proposal.evidence })
+		.from(revision)
+		.leftJoin(proposal, eq(proposal.id, revision.proposalId))
+		.where(eq(revision.entityId, entityId))
+		.orderBy(desc(revision.createdAt))
+		.limit(1);
+	if (latest?.modelId !== PARSED_IMPORT_MODEL_ID) return false;
+	const evidence = latest.evidence as { sourceRef?: { path?: string } } | null;
+	return evidence?.sourceRef?.path === path;
 }
 
 export interface RecordEntitySourceRefInput {
