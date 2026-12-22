@@ -27,7 +27,8 @@
  *                    dev server of this worktree is on 127.0.0.46, so it is served as a
  *                    `*.localhost` name that only this script resolves.
  *   GM_EMAIL, GM_PASSWORD   the account that signs in and approves
- *   UNIVERSES        comma list of universe names to tick on the consent page (default: the first)
+ *   UNIVERSES        comma list of universe names to tick on the consent page (default: the first);
+ *                    each needs connected assistants switched on in its settings
  *   SCOPES           comma list of scopes to leave ticked (default: all that were asked for)
  *   PUPPETEER_CORE   path of a `puppeteer-core` install (not a dependency of this repository);
  *                    without it the script prints the authorization URL and waits for you to

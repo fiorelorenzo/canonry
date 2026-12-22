@@ -21,7 +21,9 @@
  * Which tools a connection is offered: `toolsForScopes` over every scope some universe granted it.
  * A tool whose scope was never granted is not listed and is unknown to a call that names it. Which
  * universes it reaches: `requireUniverseScope`, per call, per universe, from the `mcp_grant` rows
- * read for this request, so a universe taken away in settings is gone on the next call.
+ * and the world's own switch read for this request, so a universe taken away or switched off in
+ * settings is gone on the next call. A switched-off world keeps its tools listed, so a call on it
+ * is told why it was refused.
  */
 import {
 	createMcpHandler,
@@ -56,6 +58,7 @@ import { MCP_RATE_LIMITS, resolveAuthOrigin, type McpRateLimits } from './config
 import {
 	McpAccessError,
 	requireUniverseScope,
+	SWITCHED_OFF_MESSAGE,
 	withMcpAuth,
 	type McpPrincipal,
 	type McpUniverseAccess,
@@ -177,7 +180,13 @@ export function createMcpEndpoint(
 				const output = {
 					universes: principal.universes.map(({ slug, name, scopes }) => ({ slug, name, scopes }))
 				};
-				await calls.listedUniverses();
+				// Every world it was given is switched off: an empty list would read as "never
+				// connected", so the call is refused with the reason.
+				if (output.universes.length === 0) {
+					await calls.listedUniverses('universe_switched_off');
+					return { content: [{ type: 'text', text: SWITCHED_OFF_MESSAGE }], isError: true };
+				}
+				await calls.listedUniverses(null);
 				return {
 					content: [{ type: 'text', text: JSON.stringify(output) }],
 					structuredContent: output
@@ -255,7 +264,8 @@ export function createMcpEndpoint(
 
 /** Every scope some universe granted this connection is a scope it is offered tools for. */
 function offeredTools(principal: McpPrincipal): AnyToolDefinition[] {
-	const granted = [...new Set(principal.universes.flatMap((access) => access.scopes))];
+	const connected = [...principal.universes, ...principal.switchedOff];
+	const granted = [...new Set(connected.flatMap((access) => access.scopes))];
 	return toolsForScopes(ALL_TOOLS, granted);
 }
 
@@ -373,10 +383,10 @@ class CallTracker {
 		return this.clientName;
 	}
 
-	/** `list_universes` runs no registry tool, so it ends its own call. */
-	async listedUniverses(): Promise<void> {
+	/** `list_universes` runs no registry tool, so it ends its own call: answered, or refused. */
+	async listedUniverses(refusal: 'universe_switched_off' | null): Promise<void> {
 		const { id, started } = this.claim();
-		await this.finish(id, started, null, 'ok', null);
+		await this.finish(id, started, null, refusal ? 'refused' : 'ok', refusal);
 	}
 
 	readonly gate: McpCallGate = async (definition, universeArg) => {
@@ -398,6 +408,10 @@ class CallTracker {
 	): Promise<McpCall> {
 		const reach = this.principal.universes;
 		const named = universeArg ?? (reach.length === 1 ? reach[0]!.slug : undefined);
+		if (named === undefined && reach.length === 0) {
+			await this.finish(id, started, null, 'refused', 'universe_switched_off');
+			throw new McpRefusal(SWITCHED_OFF_MESSAGE);
+		}
 		if (named === undefined) {
 			await this.finish(id, started, null, 'refused', 'universe_required');
 			throw new McpRefusal(
@@ -413,7 +427,9 @@ class CallTracker {
 			if (!(error instanceof McpAccessError)) throw error;
 			await this.finish(id, started, null, 'refused', error.code);
 			throw new McpRefusal(
-				`${error.message} Call list_universes to see the worlds this connection reaches and what it may do in each.`
+				error.code === 'universe_switched_off'
+					? error.message
+					: `${error.message} Call list_universes to see the worlds this connection reaches and what it may do in each.`
 			);
 		}
 

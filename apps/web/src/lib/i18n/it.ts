@@ -542,8 +542,14 @@ export const it: Messages = {
 				noScope: 'Seleziona almeno una cosa che può fare.',
 				scopeNotAsked:
 					'Questo permesso non faceva parte della richiesta. Torna al tuo assistente e collegalo di nuovo.',
-				notYours: 'Puoi collegare un assistente solo a un mondo che possiedi.'
-			}
+				notYours: 'Puoi collegare un assistente solo a un mondo che possiedi.',
+				assistantsOff:
+					'In un mondo che hai selezionato gli assistenti sono spenti. Prima accendili nelle sue Impostazioni.'
+			},
+			assistantsOff:
+				'In questo mondo gli assistenti sono spenti. Accendili nelle sue Impostazioni, in Assistenti collegati, poi ricollega l’assistente.',
+			disconnectNote:
+				'Puoi scollegarlo quando vuoi dalle Impostazioni del mondo, in Assistenti collegati.'
 		},
 		languageSwitcher: {
 			label: 'Lingua dell’interfaccia'
@@ -2556,9 +2562,56 @@ export const it: Messages = {
 			sections: {
 				general: 'Generale e lingue',
 				loremaster: 'Loremaster',
+				assistants: 'Assistenti collegati',
 				media: 'Immagini e suoni',
 				export: 'Esporta',
 				delete: 'Elimina il mondo'
+			},
+			assistants: {
+				description: 'Usa Claude, ChatGPT o un altro assistente che parla MCP sul tuo mondo.',
+				switchLabel: (universeName) => `Assistenti su ${universeName}`,
+				on: 'Accesi. Solo chi possiede questo mondo può collegarne uno.',
+				off: 'Spenti. Canonry rifiuta ogni chiamata di un assistente su questo mondo, anche da quelli già collegati. Accendili e tornano a funzionare.',
+				turnOn: 'Accendi',
+				turnOff: 'Spegni',
+				ownerOnly: 'Solo chi possiede questo mondo può gestire gli assistenti collegati.',
+				addressLabel: 'Indirizzo da dare all’assistente',
+				addressHint: 'L’assistente ti rimanda qui per accedere e scegliere mondi e permessi.',
+				copy: 'Copia',
+				copied: 'Copiato',
+				connectedHeading: 'Chi è collegato',
+				refusedWhileOff:
+					'Assistenti spenti: Canonry rifiuta ogni loro chiamata finché non li accendi.',
+				none: 'Nessun assistente è collegato a questo mondo.',
+				noneWhileOff:
+					'Nessun assistente è collegato a questo mondo. Accendi l’interruttore prima di collegarne uno.',
+				connectedBy: (person) => `Collegato da ${person}`,
+				connectedOn: (date) => `Data di collegamento: ${date}`,
+				lastCall: (date) => `Ultima chiamata: ${date}`,
+				noCall: 'Nessuna chiamata finora',
+				scopes: {
+					'canon:read': 'Leggere',
+					'canon:propose': 'Suggerire',
+					'session:submit': 'Inviare trascrizioni'
+				},
+				revoke: 'Revoca',
+				revokeNamed: (client) => `Revoca ${client}`,
+				revokeConfirm: (client, universeName) =>
+					`Dalla prossima chiamata ${client} non raggiunge più ${universeName}. Per riaverlo va ricollegato.`,
+				revokeYes: (client) => `Sì, revoca ${client}`,
+				keep: 'Annulla',
+				records: (calls, proposals) =>
+					`Di ogni chiamata Canonry conserva strumento, mondo, ora, durata ed esito, mai il testo letto o inviato. Un collegamento può fare ${calls} richieste e ${proposals} proposte al minuto.`,
+				canHeading: 'Un assistente collegato può',
+				can: [
+					'Leggere tutto quello che c’è nei mondi che spunti: voci, segreti, note del GM, proposte in attesa e segnalazioni',
+					'Suggerire modifiche e voci nuove, che aspettano te col suo nome'
+				],
+				cannotHeading: 'Non può',
+				cannot: [
+					'Accettare al posto tuo o scrivere nel tuo canone',
+					'Rivelare o pubblicare qualcosa ai giocatori'
+				]
 			},
 			general: {
 				worldLabel: 'Nome del mondo',
@@ -2726,7 +2779,7 @@ export const it: Messages = {
 				sourceUrlRequiredError: 'Alla pagina sorgente serve un url.',
 				alreadySupersededError: 'Questa pagina è già stata soppiantata.',
 				missingIdError: 'Id della sostituzione mancante.'
-			},
+			}
 		},
 		// LOR-1230: il catalogo dei tipi di voce, `/w/[universe]/kinds`, accanto a quello delle
 		// relazioni.

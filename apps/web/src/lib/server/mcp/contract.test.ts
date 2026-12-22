@@ -444,6 +444,10 @@ describe('both adapters over one registry (LOR-1316)', () => {
 
 		world = await seedWorld(db);
 		createdUsers.push(world.ownerId);
+		await db
+			.update(universe)
+			.set({ assistantsAllowed: true })
+			.where(eq(universe.id, world.universeId));
 		const [row] = await db
 			.select({ slug: universe.slug })
 			.from(universe)

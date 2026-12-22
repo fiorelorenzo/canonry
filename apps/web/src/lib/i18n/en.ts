@@ -538,8 +538,14 @@ export const en: Messages = {
 				noScope: 'Tick at least one thing it may do.',
 				scopeNotAsked:
 					'That permission was not part of the request. Go back to your assistant and connect again.',
-				notYours: 'You can only connect an assistant to a world you own.'
-			}
+				notYours: 'You can only connect an assistant to a world you own.',
+				assistantsOff:
+					'Assistants are switched off in a world you ticked. Turn them on in its Settings first.'
+			},
+			assistantsOff:
+				'Assistants are switched off in this world. Turn them on in its Settings, under Connected assistants, then connect again.',
+			disconnectNote:
+				'You can disconnect it at any time from the world’s Settings, under Connected assistants.'
 		},
 		languageSwitcher: {
 			label: 'Interface language'
@@ -2481,9 +2487,56 @@ export const en: Messages = {
 			sections: {
 				general: 'General and languages',
 				loremaster: 'Loremaster',
+				assistants: 'Connected assistants',
 				media: 'Images and sounds',
 				export: 'Export',
 				delete: 'Delete this world'
+			},
+			assistants: {
+				description: 'Use Claude, ChatGPT or another assistant that speaks MCP on your world.',
+				switchLabel: (universeName) => `Assistants on ${universeName}`,
+				on: 'On. Only an owner of this world can connect one.',
+				off: 'Off. Canonry refuses every call an assistant makes on this world, from assistants connected before too. Turn it on and they work again.',
+				turnOn: 'Turn on',
+				turnOff: 'Turn off',
+				ownerOnly: 'Only an owner of this world can manage connected assistants.',
+				addressLabel: 'Address to give your assistant',
+				addressHint:
+					'The assistant sends you back here to sign in and choose worlds and permissions.',
+				copy: 'Copy',
+				copied: 'Copied',
+				connectedHeading: 'Who is connected',
+				refusedWhileOff: 'Switched off: every call from these is refused until you turn it on.',
+				none: 'No assistant is connected to this world.',
+				noneWhileOff:
+					'No assistant is connected to this world. Turn the switch on before connecting one.',
+				connectedBy: (person) => `Connected by ${person}`,
+				connectedOn: (date) => `Connected: ${date}`,
+				lastCall: (date) => `Last call: ${date}`,
+				noCall: 'No call yet',
+				scopes: {
+					'canon:read': 'Read',
+					'canon:propose': 'Suggest',
+					'session:submit': 'Send transcripts'
+				},
+				revoke: 'Revoke',
+				revokeNamed: (client) => `Revoke ${client}`,
+				revokeConfirm: (client, universeName) =>
+					`${client} can no longer reach ${universeName} from its next call. To have it back, connect it again.`,
+				revokeYes: (client) => `Yes, revoke ${client}`,
+				keep: 'Cancel',
+				records: (calls, proposals) =>
+					`Of each call Canonry keeps the tool, the world, the time, how long it took and how it ended, never the text read or sent. One connection can make ${calls} calls and ${proposals} proposals a minute.`,
+				canHeading: 'A connected assistant can',
+				can: [
+					'Read everything in the worlds you tick: entries, secrets, GM notes, proposals waiting and flags',
+					'Suggest changes and new entries, which wait for you with its name'
+				],
+				cannotHeading: 'It cannot',
+				cannot: [
+					'Accept on your behalf or write in your canon',
+					'Reveal or publish anything to players'
+				]
 			},
 			general: {
 				worldLabel: 'World name',
@@ -2648,7 +2701,7 @@ export const en: Messages = {
 				sourceUrlRequiredError: 'The source page needs a url.',
 				alreadySupersededError: 'This page is already superseded.',
 				missingIdError: 'Missing supersede id.'
-			},
+			}
 		},
 		// LOR-1230: the entity kind catalogue, `/w/[universe]/kinds`, beside the relation one.
 		kinds: {

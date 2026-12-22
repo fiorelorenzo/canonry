@@ -16,7 +16,10 @@ function page(locale: Locale, form: unknown = null) {
 		view: {
 			client: { name: 'Claude', host: 'claude.ai' },
 			request: { scopes: ['canon:read', 'canon:propose', 'session:submit'] },
-			universes: [{ id: 'u1', name: 'Valdoria' }],
+			universes: [
+				{ id: 'u1', name: 'Valdoria', assistantsAllowed: true },
+				{ id: 'u2', name: 'Ashmark', assistantsAllowed: false }
+			],
 			redirectTarget: 'claude.ai'
 		}
 	};
@@ -44,6 +47,13 @@ describe('/auth/consent page', () => {
 
 	it('promises nothing for the scope no tool uses', () => {
 		expect(messages('en').auth.consent.scopes['session:submit'].detail).toContain('No tool');
+	});
+
+	it.each(['en', 'it'] as const)('cannot tick in %s a world with assistants off', (locale) => {
+		const body = page(locale);
+		expect(body.match(/<input[^>]*value="u1"[^>]*>/)![0]).not.toContain('disabled');
+		expect(body.match(/<input[^>]*value="u2"[^>]*>/)![0]).toContain('disabled');
+		expect(body).toContain(messages(locale).auth.consent.assistantsOff);
 	});
 
 	it('ties a refusal to its boxes', () => {

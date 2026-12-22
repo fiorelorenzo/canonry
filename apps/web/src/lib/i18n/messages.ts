@@ -660,7 +660,16 @@ export interface Messages {
 			expiredTitle: string;
 			nothingTitle: string;
 			problems: { expired: string; notMcp: string; noScopes: string };
-			errors: { noUniverse: string; noScope: string; scopeNotAsked: string; notYours: string };
+			errors: {
+				noUniverse: string;
+				noScope: string;
+				scopeNotAsked: string;
+				notYours: string;
+				assistantsOff: string;
+			};
+			/** Beside a world whose assistants switch is off, which cannot be ticked. */
+			assistantsOff: string;
+			disconnectNote: string;
 		};
 		languageSwitcher: { label: string };
 		footer: { whatCanonryIs: string; docs: string; privacy: string };
@@ -2719,9 +2728,43 @@ export interface Messages {
 			sections: {
 				general: string;
 				loremaster: string;
+				assistants: string;
 				media: string;
 				export: string;
 				delete: string;
+			};
+			/** LOR-1250: the world's connected assistants. */
+			assistants: {
+				description: string;
+				switchLabel: (universeName: string) => string;
+				on: string;
+				off: string;
+				turnOn: string;
+				turnOff: string;
+				ownerOnly: string;
+				addressLabel: string;
+				addressHint: string;
+				copy: string;
+				copied: string;
+				connectedHeading: string;
+				refusedWhileOff: string;
+				none: string;
+				noneWhileOff: string;
+				connectedBy: (person: string) => string;
+				connectedOn: (date: string) => string;
+				lastCall: (date: string) => string;
+				noCall: string;
+				scopes: Record<'canon:read' | 'canon:propose' | 'session:submit', string>;
+				revoke: string;
+				revokeNamed: (client: string) => string;
+				revokeConfirm: (client: string, universeName: string) => string;
+				revokeYes: (client: string) => string;
+				keep: string;
+				records: (calls: number, proposals: number) => string;
+				canHeading: string;
+				can: readonly string[];
+				cannotHeading: string;
+				cannot: readonly string[];
 			};
 			general: {
 				worldLabel: string;

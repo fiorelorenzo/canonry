@@ -103,17 +103,26 @@
 			<fieldset>
 				<legend class="mb-1 text-body font-semibold text-ink">{t.universesLegend}</legend>
 				{#each view.universes as universe (universe.id)}
-					<label class="flex cursor-pointer items-start gap-3 border-b border-line py-2.5">
+					<label
+						class="flex items-start gap-3 border-b border-line py-2.5"
+						class:cursor-pointer={universe.assistantsAllowed}
+					>
 						<input
 							type="checkbox"
 							name="universe"
 							value={universe.id}
-							checked={universeTicked(universe.id)}
+							disabled={!universe.assistantsAllowed}
+							checked={universe.assistantsAllowed && universeTicked(universe.id)}
 							aria-invalid={form?.field === 'universe' ? true : undefined}
 							aria-describedby={form?.field === 'universe' ? 'universe-error' : undefined}
 							class="mt-0.5 size-4 shrink-0"
 						/>
-						<span class="min-w-0 text-body break-words text-ink">{universe.name}</span>
+						<span class="min-w-0 text-body break-words text-ink">
+							{universe.name}
+							{#if !universe.assistantsAllowed}
+								<span class="block text-meta text-ink-2">{t.assistantsOff}</span>
+							{/if}
+						</span>
 					</label>
 				{:else}
 					<p class="text-body text-ink-2">{t.noUniverses}</p>
@@ -141,6 +150,7 @@
 				{t.disclosure}
 				<InlineLink href={resolve('privacy')}>{t.privacyLink}</InlineLink>
 			</p>
+			<p class="text-meta text-ink-2">{t.disconnectNote}</p>
 
 			{#if form?.error && !form.field}
 				{@render fieldError(form.error)}
