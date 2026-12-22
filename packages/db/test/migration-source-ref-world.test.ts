@@ -85,4 +85,92 @@ describe('migrating records of imported files into their worlds', () => {
 			)
 		).toEqual(expected);
 	});
+
+	it('gives back a record an import in another world had moved', async () => {
+		const migrations = readMigrationFiles({ migrationsFolder });
+		const at = migrations.findIndex((migration) =>
+			migration.sql.some((statement) =>
+				/"entity_source_ref" ADD COLUMN "universe_id"/.test(statement)
+			)
+		);
+		await raw.unsafe('drop schema public cascade');
+		await raw.unsafe('create schema public');
+		for (const migration of migrations.slice(0, at)) {
+			for (const statement of migration.sql) await raw.unsafe(statement);
+		}
+		await raw.unsafe(
+			`insert into "user" (id, name, email) values ('mig-user', 'GM', 'moved@canonry.invalid')`
+		);
+		const one = async (query: string, values: string[]) =>
+			(await raw.unsafe<{ id: string }[]>(`${query} returning id`, values))[0]!.id;
+		const worlds: { universeId: string; entityId: string }[] = [];
+		for (const slug of ['first', 'second']) {
+			const universeId = await one(
+				`insert into universe (owner_user_id, name, slug, kind) values ('mig-user', $1, $1, 'homebrew')`,
+				[slug]
+			);
+			const entityId = await one(
+				`insert into entity (universe_id, kind_id, name, slug)
+				 values ($1, (select id from entity_kind where universe_id is null and key = 'place'), 'Inn', 'inn')`,
+				[universeId]
+			);
+			// Each world accepted an import of `inn.md`, a second file folded into the same entry.
+			const jobId = await one(
+				`insert into import_job (universe_id, source_type, playbook, playbook_version, artefact_path,
+				 artefact_bytes, artefact_sha256, status)
+				 values ($1, 'obsidian', 'obsidian', 1, 'a', 1, 'a', 'finished')`,
+				[universeId]
+			);
+			const planId = await one(
+				`insert into proposal_plan (universe_id, trigger, import_job_id, summary, candidate_cap)
+				 values ($1, 'import', $2, 's', 1)`,
+				[universeId, jobId]
+			);
+			const revisionId = await one(
+				`insert into revision (universe_id, entity_id, author_kind, name) values ($1, $2, 'human', 'Inn')`,
+				[universeId, entityId]
+			);
+			await raw.unsafe(
+				`insert into proposal (universe_id, plan_id, trigger, origin, kind, patch, rationale, evidence,
+				 outcome, decided_at, applied_revision_id)
+				 values ($1, $2, 'import', 'import', 'create', '{}'::jsonb, 'r', $3::text::jsonb,
+				 'accepted', now(), $4)`,
+				[
+					universeId,
+					planId,
+					JSON.stringify({
+						sourceRef: { path: 'inn.md' },
+						contentHash: `h-${slug}`,
+						foldedSources: [{ sourceRef: { path: 'inn-2.md' }, contentHash: `h2-${slug}` }]
+					}),
+					revisionId
+				]
+			);
+			worlds.push({ universeId, entityId });
+		}
+		// The second world's import moved the one record both paths had.
+		for (const path of ['inn.md', 'inn-2.md']) {
+			await raw.unsafe(
+				`insert into entity_source_ref (entity_id, source_system, external_id, content_hash)
+				 values ($1, 'obsidian', $2, 'h-second')`,
+				[worlds[1]!.entityId, path]
+			);
+		}
+
+		for (const statement of migrations[at]!.sql) await raw.unsafe(statement);
+
+		expect(
+			await raw.unsafe(
+				`select external_id, entity_id, content_hash from entity_source_ref
+				 where universe_id = $1 order by external_id`,
+				[worlds[0]!.universeId]
+			)
+		).toEqual([
+			{ external_id: 'inn-2.md', entity_id: worlds[0]!.entityId, content_hash: 'h2-first' },
+			{ external_id: 'inn.md', entity_id: worlds[0]!.entityId, content_hash: 'h-first' }
+		]);
+		expect(await raw.unsafe(`select count(*)::int as n from entity_source_ref`)).toEqual([
+			{ n: 4 }
+		]);
+	});
 });
