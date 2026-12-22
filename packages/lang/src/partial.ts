@@ -159,29 +159,61 @@ export function keptSentences(
 	return kept;
 }
 
+/** The headings of `body`: where each is in `revealParts(body)`, its key, the keys down to it, and
+ * whether one of the sentences at `held` stands under it. */
+function headingsIn(body: string, held: ReadonlySet<number> = new Set()) {
+	const headings: { at: number; key: string; path: string; holds: boolean }[] = [];
+	const above: { level: number; heading: (typeof headings)[number] }[] = [];
+	revealParts(body).forEach((part, at) => {
+		if (part.kind === 'sentence') {
+			if (held.has(at)) for (const { heading } of above) heading.holds = true;
+			return;
+		}
+		while (above.length && above.at(-1)!.level >= part.level) above.pop();
+		const path = `${above.at(-1)?.heading.path ?? ''}\n${part.key}`;
+		const heading = { at, key: part.key, path, holds: false };
+		above.push({ level: part.level, heading });
+		headings.push(heading);
+	});
+	return headings;
+}
+
 /** Which of `revealParts(body)` are headings a copy may hold: each whose key `chosen` names, and
- * each heading the copy `read` holds, as many times as it holds it. */
+ * each heading the copy `read` holds, as many times as it holds it. Of two with one name, theirs
+ * is first the one over a sentence they read, then the one under the same headings. */
 export function keptHeadings(
 	body: string,
 	chosen: ReadonlySet<string>,
 	read = ''
 ): ReadonlySet<number> {
-	const told = new Map<string, number>();
-	for (const part of revealParts(read)) {
-		if (part.kind === 'heading') told.set(part.key, (told.get(part.key) ?? 0) + 1);
+	const live = headingsIn(body, keptSentences(body, new Set(), read));
+	const kept = new Set(live.filter((h) => chosen.has(h.key)).map((h) => h.at));
+	const theirs = new Set<number>();
+	let unmatched = headingsIn(read);
+	for (const { holds, samePath } of [
+		{ holds: true, samePath: true },
+		{ holds: true, samePath: false },
+		{ holds: false, samePath: true },
+		{ holds: false, samePath: false }
+	]) {
+		unmatched = unmatched.filter((told) => {
+			const found = live.find(
+				(h) =>
+					!theirs.has(h.at) &&
+					h.key === told.key &&
+					(!holds || h.holds) &&
+					(!samePath || h.path === told.path)
+			);
+			if (found) theirs.add(found.at);
+			return !found;
+		});
 	}
-	const kept = new Set<number>();
-	revealParts(body).forEach((part, at) => {
-		if (part.kind !== 'heading') return;
-		const left = told.get(part.key) ?? 0;
-		if (left > 0) told.set(part.key, left - 1);
-		if (left > 0 || chosen.has(part.key)) kept.add(at);
-	});
-	return kept;
+	return new Set([...theirs, ...kept]);
 }
 
 /** `body` with only the sentences `keptSentences` names outside its fences, under the headings
- * `keptHeadings` names. The fenced blocks stay, as they stay in a whole copy: players are never
+ * `keptHeadings` names: one over sentences they are not given is left out, one with nothing to read
+ * under it at all is kept, so that all of an entry can be told. The fenced blocks stay, as they stay in a whole copy: players are never
  * shown them, and they are how a later withdrawal knows what was already hidden. */
 export function composeRevealed(
 	body: string,
@@ -207,14 +239,20 @@ export function composeRevealed(
 		return block.kind === 'whole' ? held[0]! : block.prefix + held.join(' ');
 	});
 
-	/** Whether a chosen sentence stands under the heading at `at`, before a heading as high. */
+	/** Whether the heading at `at` may stand: a kept sentence is under it before a heading as high,
+	 * or nothing they could read is. */
 	const heads = (at: number, level: number): boolean => {
+		let readable = false;
 		for (let i = at + 1; i < blocks.length; i++) {
 			const block = blocks[i]!;
-			if (block.kind === 'heading' && block.level <= level) return false;
-			if (block.kind !== 'fence' && kept[i] !== null) return true;
+			if (block.kind === 'heading') {
+				if (block.level <= level) break;
+			} else if (block.kind !== 'fence' && block.kind !== 'rule') {
+				if (kept[i] !== null) return true;
+				readable = true;
+			}
 		}
-		return false;
+		return !readable;
 	};
 
 	let out = '';

@@ -368,7 +368,7 @@ export interface KnownEntry {
 	/** Some of its sentences were left out. */
 	partial: boolean;
 	/** What the entry holds that players have not been told. */
-	left: { sentences: number; relations: number; facts: number };
+	left: { sentences: number; headings: number; relations: number; facts: number };
 }
 
 /** The entries players have a page of, sessions aside, with what is left to tell of each. */
@@ -414,6 +414,9 @@ export async function knownEntries(db: Db, universeId: string): Promise<KnownEnt
 			partial: partial !== null,
 			left: {
 				sentences: readableKeys(body).length - keptSentences(body, new Set(), read).size,
+				headings:
+					revealParts(body).filter((part) => part.kind === 'heading').length -
+					keptHeadings(body, new Set(), read).size,
 				relations: untold.filter(
 					(c) =>
 						c.objectEntityId !== null &&

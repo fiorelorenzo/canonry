@@ -314,6 +314,7 @@ describe('publishWorld (#251)', () => {
 			...aldric,
 			sessionEntityId: w.id('session-1'),
 			sentences: ['dismissed from the watch.'],
+			headings: [],
 			claimIds: []
 		});
 
