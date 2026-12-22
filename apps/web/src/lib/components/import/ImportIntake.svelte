@@ -94,8 +94,8 @@
 			<label
 				for="import-file"
 				class={[
-					'flex cursor-pointer flex-col items-center gap-2 rounded-lg border-[1.5px] border-dashed px-6 py-10 text-center transition-colors focus-within:border-focus',
-					dragging ? 'border-ink bg-selected' : 'border-line-2 bg-panel hover:border-ink'
+					'flex cursor-pointer flex-col items-center gap-2 rounded-lg border-[1.5px] px-6 py-10 text-center transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus',
+					dragging ? 'border-ink bg-selected' : 'border-line-2 bg-panel'
 				]}
 				ondragover={(event) => {
 					event.preventDefault();
@@ -104,10 +104,10 @@
 				ondragleave={() => (dragging = false)}
 				ondrop={onDrop}
 			>
-				<UploadIcon class="size-6 text-muted" aria-hidden="true" />
+				<UploadIcon class="size-6 text-ink-2" aria-hidden="true" />
 				<span class="text-title font-semibold text-ink">{t.upload.dropzone.heading}</span>
 				<span class="text-body text-ink-2">{t.upload.dropzone.hint}</span>
-				<span class="max-w-measure text-meta text-muted">{t.upload.dropzone.formats}</span>
+				<span class="max-w-measure text-meta text-ink-2">{t.upload.dropzone.formats}</span>
 				<input
 					id="import-file"
 					bind:this={fileInputEl}
