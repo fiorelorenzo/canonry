@@ -94,7 +94,7 @@
 			<label
 				for="import-file"
 				class={[
-					'flex cursor-pointer flex-col items-center gap-2 rounded-lg border-[1.5px] border-dashed px-6 py-10 text-center transition-colors focus-within:border-focus',
+					'flex cursor-pointer flex-col items-center gap-2 rounded-lg border-[1.5px] px-6 py-10 text-center transition-colors focus-within:border-focus',
 					dragging ? 'border-ink bg-selected' : 'border-line-2 bg-panel hover:border-ink'
 				]}
 				ondragover={(event) => {
