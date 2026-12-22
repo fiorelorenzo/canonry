@@ -196,6 +196,10 @@
 		[...data.relations].sort((a, b) => Number(a.derived) - Number(b.derived)).slice(0, 3)
 	);
 
+	const mapHref = $derived(
+		resolve(`w/${data.universe.slug}/map?entry=${encodeURIComponent(data.entity.slug)}`)
+	);
+
 	/** RD9: what a reading made of this entry's own sentences. */
 	let readLines = $derived([
 		...data.relations
@@ -512,6 +516,7 @@
 									{t.entry.page.allLinks(data.relations.length)}
 								</Chip>
 							{/if}
+							<Chip class="shrink-0" href={mapHref}>{t.entry.page.openInMap}</Chip>
 						{/if}
 					</div>
 					<EntryProseWithSecrets

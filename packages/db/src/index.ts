@@ -18,6 +18,14 @@ export {
 	type EntityFact
 } from './queries/claims.js';
 export {
+	claimsBetween,
+	predicateWords,
+	proposedLinks,
+	type LinkClaim,
+	type PredicateWords,
+	type ProposedLink
+} from './queries/world-map.js';
+export {
 	sessionsForUniverse,
 	sessionOrdinalOf,
 	runningTableSession,

@@ -803,6 +803,8 @@ export interface Messages {
 			discard: string;
 			changedElsewhere: string;
 			allLinks: (count: number) => string;
+			/** The way to the map of links, centred on this entry. */
+			openInMap: string;
 			otherNames: string;
 			players: string;
 			seeAsPlayers: string;
@@ -2256,6 +2258,44 @@ export interface Messages {
 		};
 	};
 	/** The Campaign page and the scene's "bring to the table" (LOR-1599). */
+	/** LOR-1273: the map of links. */
+	map: {
+		headTitle: (universeName: string) => string;
+		title: string;
+		description: string;
+		/** RD3's legend, and the heading of each group of links. */
+		style: { written: string; proposed: string; derived: string };
+		legendRead: string;
+		/** After a link that was read from a sentence. */
+		read: string;
+		canvasLabel: string;
+		zoomIn: string;
+		zoomOut: string;
+		recentre: string;
+		whole: string;
+		partial: (shown: number, total: number) => string;
+		viewLabel: string;
+		viewMap: string;
+		viewList: string;
+		find: string;
+		noResults: string;
+		openEntry: string;
+		centreHere: string;
+		links: (count: number) => string;
+		noLinksHere: string;
+		why: string;
+		whyFor: (link: string) => string;
+		back: string;
+		between: (a: string, b: string) => string;
+		asserted: string;
+		noSentence: string;
+		decide: string;
+		loading: string;
+		failed: string;
+		retry: string;
+		empty: string;
+		emptyExplanation: string;
+	};
 	campaign: {
 		title: string;
 		play: string;
@@ -2305,6 +2345,7 @@ export interface Messages {
 			decide: string;
 			home: string;
 			entries: string;
+			map: string;
 			campaign: string;
 			table: string;
 			players: string;

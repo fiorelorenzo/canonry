@@ -3,13 +3,10 @@
  * world's settings at the foot beside the account. The rail, the phone and the palette all
  * read this; the visible name of each is `universe.nav[id]` in the catalogue.
  *
- * The map of links (LOR-1273) is the third place of `world` once its page exists; until
- * then it is not listed, so nothing links to a page that is not there.
- *
  * Deciding is `/proposals`, the campaign is `/campaign`, play is `/table`.
  */
 export type NavId =
-	'decide' | 'home' | 'entries' | 'campaign' | 'table' | 'players' | 'settings' | 'import';
+	'decide' | 'home' | 'entries' | 'map' | 'campaign' | 'table' | 'players' | 'settings' | 'import';
 
 export interface NavItem {
 	id: NavId;
@@ -24,15 +21,30 @@ export interface NavGroup {
 const DECIDE: NavItem = { id: 'decide', href: (slug) => `w/${slug}/proposals` };
 const HOME: NavItem = { id: 'home', href: (slug) => `w/${slug}` };
 const ENTRIES: NavItem = { id: 'entries', href: (slug) => `w/${slug}/entries` };
+const MAP: NavItem = { id: 'map', href: (slug) => `w/${slug}/map` };
 const CAMPAIGN: NavItem = { id: 'campaign', href: (slug) => `w/${slug}/campaign` };
 const TABLE: NavItem = { id: 'table', href: (slug) => `w/${slug}/table` };
 const PLAYERS: NavItem = { id: 'players', href: (slug) => `w/${slug}/players` };
 
 export const NAV_GROUPS: readonly NavGroup[] = [
 	{ id: 'decide', items: [DECIDE] },
-	{ id: 'world', items: [HOME, ENTRIES] },
+	{ id: 'world', items: [HOME, ENTRIES, MAP] },
 	{ id: 'play', items: [CAMPAIGN, TABLE, PLAYERS] }
 ];
+
+/**
+ * Where a place leads from the page the GM is on. The map opens centred on the entry they came
+ * from (RD14).
+ */
+export function placeHref(
+	item: NavItem,
+	universeSlug: string,
+	page: { route: { id: string | null }; params: Record<string, string> }
+): `w/${string}` {
+	const href = item.href(universeSlug);
+	const entry = page.route.id?.startsWith('/w/[universe]/e/[slug]') ? page.params.slug : undefined;
+	return item.id === 'map' && entry ? `${href}?entry=${encodeURIComponent(entry)}` : href;
+}
 
 export const SETTINGS_ITEM: NavItem = { id: 'settings', href: (slug) => `w/${slug}/settings` };
 
