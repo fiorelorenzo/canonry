@@ -85,7 +85,7 @@ done
 
 # LOR-1388: both apps refuse to start in production without ORIGIN. release.sh refuses a
 # secrets file that lacks it, and each stack's template and compose file have to carry it.
-# shellcheck source=scripts/deploy/lib.sh
+# shellcheck source=lib.sh
 . "$here/lib.sh"
 secrets="$(mktemp)"
 trap 'rm -f "$secrets"' EXIT

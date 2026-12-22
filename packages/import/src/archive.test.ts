@@ -237,7 +237,7 @@ describe('ArchiveSourceReader - real zip handling (issue #25)', () => {
 		const data = buildZip(files);
 		expect(DEFAULT_ARCHIVE_LIMITS.maxEntries).toBeLessThan(20_000);
 		expect(() => ArchiveSourceReader.open(data)).toThrow(TooManyEntriesError);
-	});
+	}, 60_000); // building the archive is the slow part, past 5s on a loaded machine
 
 	it('rejects an archive over a lower configured entry-count limit', () => {
 		const files: Record<string, string> = {};
