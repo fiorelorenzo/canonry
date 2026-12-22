@@ -115,7 +115,7 @@
 							checked={universe.assistantsAllowed && universeTicked(universe.id)}
 							aria-invalid={form?.field === 'universe' ? true : undefined}
 							aria-describedby={form?.field === 'universe' ? 'universe-error' : undefined}
-							class="mt-0.5 size-4 shrink-0"
+							class="mt-0.5 size-4 shrink-0 disabled:cursor-not-allowed disabled:opacity-45"
 						/>
 						<span class="min-w-0 text-body break-words text-ink">
 							{universe.name}
