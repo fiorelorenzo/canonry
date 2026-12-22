@@ -52,6 +52,15 @@ export function newlyFenced(revealed: string, live: string): string[] {
 	return fencedKeys(live).filter((key) => !already.has(key));
 }
 
+/** Whether `version` says outside a fence a sentence `live` keeps in a secret or GM-note block:
+ * bringing it back would put that sentence in the open. */
+export function opensFenced(live: string, version: string): boolean {
+	const fenced = new Set(fencedKeys(live));
+	return (
+		fenced.size > 0 && unitsOf(version).some((unit) => !unit.fenced && fenced.has(keyOf(unit.text)))
+	);
+}
+
 /**
  * For a text revealed as `revealed` whose entry now reads `live`: whether a sentence of it has
  * been fenced off since. True when `live` no longer says that sentence, whole, outside a fence and

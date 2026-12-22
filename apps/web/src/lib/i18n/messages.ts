@@ -1123,6 +1123,37 @@ export interface Messages {
 			 * proposal carries to it, so guardrail 3's evidence stays reachable after the
 			 * proposal itself is settled - the queue opens on it read-only. */
 			proposalLink: string;
+			/** The line in the entry's pane: how many versions, and whose the last one is. */
+			summary: (count: number, who: string | null, when: string) => string;
+			open: string;
+			title: (entryName: string) => string;
+			back: string;
+			versionsHeading: string;
+			version: (n: number) => string;
+			current: string;
+			restoredBy: (name: string) => string;
+			acceptedBy: (name: string) => string;
+			sameAs: (n: number) => string;
+			compareHeading: string;
+			from: string;
+			to: string;
+			compare: string;
+			identical: string;
+			renamed: (from: string, to: string) => string;
+			otherNames: (from: string, to: string) => string;
+			none: string;
+			seeChanges: string;
+			seeChangesOf: (n: number) => string;
+			restore: string;
+			restoreOf: (n: number) => string;
+			/** RD9: the button with what a restore can spend. */
+			restoreFor: (credits: number) => string;
+			/** By a version that would unfence a sentence the entry keeps secret. */
+			opensSecret: string;
+			restoreNote: string;
+			restored: (version: number, as: number) => string;
+			/** The entry changed after the page was drawn, so nothing was restored. */
+			changed: string;
 		};
 		audit: {
 			empty: string;
@@ -2249,6 +2280,8 @@ export interface Messages {
 		began: string;
 		ended: string;
 		revealed: string;
+		/** Under a change, the entry its sentence is in. */
+		quotedFrom: (entryName: string) => string;
 		nothingChanged: string;
 		more: (count: number) => string;
 		earlier: (count: number) => string;
