@@ -2,7 +2,7 @@
 # Drops the Qdrant collections tests leave behind on the shared dev instance (LOR-1658).
 #
 # A collection of canon is `UniverseLore_<owner>_<model>_<universe id>`. It is an orphan when
-# its universe is in no `canonry*` database of the dev Postgres. An orphan is not dropped the
+# its universe is in no database of the dev Postgres. An orphan is not dropped the
 # first time it is seen: a vector test works on a fresh id that is in no database at all, and a
 # universe can be deleted a moment before its collection. It is noted with the time, and dropped
 # once it has been an orphan for a day. Any other collection is never a candidate.
@@ -43,12 +43,17 @@ psql_on() { docker exec "$PG_CONTAINER" psql -U canonry -d "$1" -v ON_ERROR_STOP
 universes="$(mktemp)"
 kept="$(mktemp)"
 trap 'rm -f "$universes" "$kept"' EXIT
-mapfile -t dbs < <(psql_on postgres "select datname from pg_database where datname ~ '^canonry'")
+# Every database, whatever its name: a dev server may run on any. Read into a variable first, so
+# a failure stops the run instead of leaving an empty list, in which every universe looks gone.
+list="$(psql_on postgres 'select datname from pg_database where not datistemplate')"
+[ -n "$list" ] || exit 1
+mapfile -t dbs <<<"$list"
 for db in "${dbs[@]}"; do
 	# A database that cannot be read could hold any of them: stop rather than guess. One dropped
 	# since the list was made is gone with its universes.
 	if ! ids="$(psql_on "$db" "select to_regclass('public.universe') is not null" 2>/dev/null)"; then
-		[ -z "$(psql_on postgres "select 1 from pg_database where datname = '$db'")" ] && continue
+		exists="$(psql_on postgres "select 1 from pg_database where datname = '$db'")"
+		[ -z "$exists" ] && continue
 		echo "==> collections: cannot read database $db, nothing dropped" >&2
 		exit 1
 	fi
