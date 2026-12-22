@@ -1884,30 +1884,24 @@ export interface Messages {
 	/** Issue #121's sweep: table mode - the context strip, pinned cards, quick actions,
 	 * quick notes, instant search, the phone tab bar, the ambient audio player. */
 	table: {
-		/** `+layout.svelte`'s browser-tab title and `ContextStrip`'s persistent "mode is
-		 * on" chip - the same word in both, so the tab and the strip never disagree about
-		 * what mode this is. */
+		/** The page's title and the browser tab's. */
 		title: string;
 
-		contextStrip: {
-			/** The active-session chip prefix ("Table mode: on"), shared with
-			 * `+layout.svelte`'s browser-tab title (#792) so the tab and the strip never
-			 * disagree about what mode this is. Only rendered once a place is declared -
-			 * `notStarted` below is the not-started chip's entire content. */
-			modeOn: string;
-			/** #792: the not-started chip. Replaces the old `noPlaceDeclared` fragment and
-			 * the strip's own declare/change toggle - `+page.svelte`'s cold `EmptyState`
-			 * action is now the one control that begins a session, so the strip states
-			 * what table mode is and that it has not started, nothing more. */
-			notStarted: string;
-			pinnedIn: (ms: number) => string;
-			change: string;
-			exit: string;
-			/** #792: the exit button's own `title`. `table/end/+server.ts` closes the
-			 * running `session_context` and broadcasts `session-ended` to every client
-			 * subscribed to this universe's table stream, not only the one that clicked -
-			 * said here so exiting is never a surprise. */
-			exitTooltip: string;
+		/** The table's own light or dark switch: it starts dark whatever the app is set to. */
+		theme: {
+			toLight: string;
+			toDark: string;
+		};
+
+		header: {
+			session: (name: string) => string;
+			noSession: string;
+			changePlace: string;
+			end: string;
+			/** Ending closes the running `session_context` for every connected client. */
+			endWarning: string;
+			confirmEnd: string;
+			stay: string;
 		};
 
 		declareContext: {
@@ -1915,7 +1909,6 @@ export interface Messages {
 			whereArePlayers: string;
 			placePlaceholder: string;
 			placeCandidatesLabel: string;
-			placeTag: string;
 			noPlaceMatch: (query: string) => string;
 			sessionLabel: string;
 			noSessionOption: string;
@@ -1924,59 +1917,56 @@ export interface Messages {
 			declaring: string;
 		};
 
-		/** #529: an artifact that exists, fresh or stale, always carries its text - shared
-		 * copy between the place panel's own brief and every pinned NPC's row, since both
-		 * read `BriefStatus`. */
+		/** An artifact that exists, fresh or stale, always carries its text: the place's own
+		 * brief and every pin's. */
 		brief: {
 			missing: string;
 			mayBeOutdated: string;
 		};
 
-		pinnedCards: {
+		who: {
+			heading: string;
+			foundIn: (ms: number) => string;
 			empty: string;
-			listLabel: string;
 			declaredPlace: string;
 			hopsFromPlace: (hops: number) => string;
-			pendingProposal: string;
-			/** After a pin's edge when it was read from an entry's text (LOR-1299). */
-			readRelation: string;
-			warmBriefAt: (relativeTime: string) => string;
-			staleSince: (relativeTime: string) => string;
-			notWarmedThisSession: string;
-			justNow: string;
-			minutesAgo: (minutes: number) => string;
-			hoursAgo: (hours: number) => string;
+			/** After a line the machine read from a sentence, or a rule derived. */
+			read: string;
+			derived: string;
+			saysHeading: (name: string) => string;
+			more: (count: number) => string;
+			revealed: string;
+			reveal: (name: string) => string;
+			revealNeedsSession: string;
+			note: (name: string) => string;
+			/** A model wrote what is waiting (amber), or only the GM did. */
+			proposalWaiting: string;
+			noteWaiting: string;
 		};
 
-		phoneTabBar: {
-			navLabel: string;
-			here: string;
-			actions: string;
-			ask: string;
-			queue: string;
+		place: {
+			heading: string;
+			nearby: string;
 		};
 
-		/** Issue #74's "+ NPC here" / "+ create a child location" labels, reused verbatim
-		 * as the "via" attribution on the toast and the session's own live proposal list
-		 * (`table.home`) - one translated phrase per action, never a second one drifting
-		 * out of sync with the dock's own button. */
+		/** The quick actions' names, reused in the toast and the arrivals that name them. */
 		actionLabels: {
 			npcHere: string;
 			createChildLocation: string;
 			quickNote: string;
 		};
 
-		quickActionDock: {
-			markAsRevealed: string;
-			markAsRevealedDisabledTitle: string;
-			drafting: string;
+		dock: {
 			barLabel: string;
-			more: string;
-			nameChildLocation: string;
+			whoIsThis: string;
+			revealPlace: string;
+			drafting: string;
+			nameChildLocation: (place: string) => string;
 			locationPlaceholder: string;
 			create: string;
 			creating: string;
-			jotNote: string;
+			cancel: string;
+			npcWithoutModel: string;
 		};
 
 		quickNoteForm: {
@@ -1989,14 +1979,14 @@ export interface Messages {
 			saveAsProposal: string;
 			savingAsProposal: string;
 		};
-
 		instantSearch: {
 			whoIsThis: string;
 			placeholder: string;
 			searching: string;
-			instantLane: string;
-			fastLane: string;
-			laneStatus: (laneName: string, ms: number) => string;
+			searchingByMeaning: string;
+			byName: string;
+			byMeaning: string;
+			laneStatus: (how: string, ms: number) => string;
 			noMatch: (query: string) => string;
 			aka: (alias: string) => string;
 		};
@@ -2028,60 +2018,21 @@ export interface Messages {
 			audioGraphAriaLabel: string;
 		};
 
-		/** #529 (round eighteen, W1 = B for the phone): `TableDeck.svelte`'s own chrome -
-		 * the position/name announcement, the place card's kind line and empty-brief
-		 * copy, a pin's own missing/empty-brief lines and its stale marker, and the two
-		 * actions (open the entry, mark as revealed) that have no equivalent string
-		 * elsewhere. Everything else the deck says - "Note", the disclaimer, "Mark as
-		 * revealed", why a pin is here - is `quickNoteForm`, `quickActionDock` and
-		 * `pinnedCards` reused outright, since the deck and the board (#529's A) show
-		 * the same content and must say it identically. */
-		deck: {
-			regionLabel: string;
-			stripLabel: string;
-			roleDescription: string;
-			positionOf: (current: number, total: number, name: string) => string;
-			placeKind: string;
-			placeBriefEmpty: string;
-			placeContextEmpty: string;
-			briefMissing: string;
-			briefEmpty: string;
-			briefMayBeOutdated: string;
-			pendingProposal: string;
-			openEntry: string;
-			revealing: string;
-			revealed: string;
-			noteFormLabel: (name: string) => string;
+		arrivals: {
+			heading: string;
+			empty: string;
+			noteSaved: (targetName: string) => string;
+			draft: string;
+			scaffold: string;
+			draftedFrom: (place: string) => string;
+			decideLater: string;
 		};
 
-		/** `+page.svelte`'s own chrome: the table-mode home screen around the components
-		 * above - section headings, the empty-context prompt, toasts, and the session's
-		 * own live proposal feed (issue #79). */
 		home: {
-			/** #792: the cold `EmptyState`'s own message - what table mode is, not only
-			 * that nothing is declared yet. */
 			noContextDeclared: string;
-			/** #792: the cold `EmptyState`'s action button, replacing #470's inline
-			 * quick-declare `Combobox` - one control for the one act of beginning a
-			 * session, opening the same `DeclareContext` form `contextStrip.change` opens
-			 * afterward. */
 			beginTableMode: string;
-			placeHeading: string;
-			nearbyHeading: string;
-			hereHeading: string;
-			noteHeading: string;
-			arrivals: {
-				heading: string;
-				empty: string;
-				noteSaved: (targetName: string) => string;
-			};
 			draftingNpc: string;
-			/** Issue #576: one complete sentence per action that can fail, not a label
-			 * plus a shared suffix. The composed shape made the Italian participle agree
-			 * with an interpolated label whose gender the catalogue cannot know ("+ Luogo
-			 * non riuscita"), and no wording fixes that. The three keys are the three
-			 * actions `/table/actions` accepts, so the set is closed and a translator can
-			 * read every sentence it will ever produce. */
+			/** One complete sentence per action that can fail (#576). */
 			actionFailed: {
 				npc: (reason: string) => string;
 				location: (reason: string) => string;
@@ -2093,20 +2044,6 @@ export interface Messages {
 			markedRevealed: (name: string) => string;
 			noteSaveFailed: string;
 			sessionEnded: (proposalCount: number) => string;
-			pinnedHeading: string;
-			quickActionsHeading: string;
-			askHeading: string;
-			askNotBuilt: string;
-			askOpensFromPalette: (shortcut: string) => string;
-			proposalsHeading: string;
-			proposalsEmpty: string;
-			proposalLabel: string;
-			from: (source: string) => string;
-			aiDraftedTooltip: string;
-			aiDraftedBadge: string;
-			scaffoldBadge: string;
-			scaffoldTooltipDefault: string;
-			aiUnavailable: (reason: string) => string;
 		};
 
 		/** Server-side text for the `/table` request handlers and their `_server/*`
@@ -2124,6 +2061,8 @@ export interface Messages {
 			noteEmpty: string;
 			pickNoteTarget: string;
 			entryNotFound: string;
+			gmOnly: (name: string) => string;
+			generationOff: string;
 			noteProposalFailed: string;
 			nothingIndexedYet: string;
 			embeddingFailed: (reason: string) => string;

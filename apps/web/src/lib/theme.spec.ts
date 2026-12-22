@@ -5,8 +5,11 @@ import { describe, expect, it } from 'vitest';
 import {
 	applyThemePreference,
 	isThemePreference,
+	parseTableTheme,
 	parseThemePreference,
+	tableThemeCookie,
 	themeAttribute,
+	themeFor,
 	themeColorMedia,
 	type ThemePreference
 } from './theme';
@@ -169,5 +172,25 @@ describe("the theme-color metas carry the palette's own paper", () => {
 	it('matches --light-paper and --dark-paper exactly', () => {
 		expect(literal('light-paper')).toBe(LIGHT_CHROME);
 		expect(literal('dark-paper')).toBe(DARK_CHROME);
+	});
+});
+
+describe('the table theme', () => {
+	const TABLE = '/w/[universe]/table';
+
+	it('is dark until the GM asks for light, whatever the app is set to', () => {
+		expect(themeFor(TABLE, 'light', parseTableTheme(undefined))).toBe('dark');
+		expect(themeFor(TABLE, 'system', parseTableTheme('system'))).toBe('dark');
+		expect(themeFor(TABLE, 'dark', parseTableTheme('light'))).toBe('light');
+	});
+
+	it('paints only the table', () => {
+		expect(themeFor('/w/[universe]', 'light', 'dark')).toBe('light');
+		expect(themeFor(null, 'system', 'dark')).toBe('system');
+	});
+
+	it('reads back the cookie it writes', () => {
+		const value = /canonry_table_theme=([^;]*)/.exec(tableThemeCookie('light'))?.[1];
+		expect(parseTableTheme(value)).toBe('light');
 	});
 });

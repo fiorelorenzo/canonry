@@ -27,7 +27,7 @@ const ALLOWED: Record<string, string> = {
 	'web/src/lib/components/proposals/ProposalDiffCard.svelte': 'what a proposal would change',
 	'web/src/lib/components/shell/PhoneNav.svelte': 'the count of what is proposed (RD7)',
 	'web/src/lib/components/shell/Sidebar.svelte': 'the count of what is proposed (RD7)',
-	'web/src/lib/components/table/TableDeck.svelte': 'the pending-proposal badge',
+	'web/src/lib/components/table/WhoIsHere.svelte': 'the badge of a proposal a model wrote',
 	'web/src/lib/components/ui/badge/badge.svelte': 'defines the `lore` variant',
 	'web/src/lib/components/ui/button/button.svelte': 'defines the `lore` variant',
 	'web/src/lib/components/ui/chip/chip.svelte': 'the chip of a proposed name',

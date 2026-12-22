@@ -38,6 +38,10 @@ class TableEventBus {
 	private readonly backlog: TableStreamEvent[] = [];
 	private readonly listeners = new Set<(event: TableStreamEvent) => void>();
 
+	get lastId(): number {
+		return this.nextId - 1;
+	}
+
 	publish(type: TableStreamEventType, data: unknown): TableStreamEvent {
 		const event: TableStreamEvent = {
 			id: this.nextId,
@@ -84,6 +88,12 @@ export function publishTableEvent(
 	data: unknown
 ): TableStreamEvent {
 	return busFor(universeId).publish(type, data);
+}
+
+/** The id of the latest event, `0` before the first. A page load reflects everything up to
+ * here, so what the backlog replays at or below it is history, not news. */
+export function lastTableEventId(universeId: string): number {
+	return buses.get(universeId)?.lastId ?? 0;
 }
 
 export interface TableStreamSubscription {

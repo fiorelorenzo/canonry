@@ -7,6 +7,7 @@
 import { error } from '@sveltejs/kit';
 import { runningSessionContext } from '@canonry/db';
 import { messages } from '#lib/i18n/index.ts';
+import { stripMentionSyntax } from '#lib/markdown.ts';
 import { identityGateway, modelFactory } from '#lib/server/copilot.js';
 import { db } from '#lib/server/db.ts';
 import { publishTableEvent } from '#lib/server/table-stream.ts';
@@ -22,10 +23,18 @@ import type { RequestHandler } from './$types';
 interface ActionBody {
 	kind?: 'npc' | 'location' | 'reveal';
 	label?: string;
+	/** Who or what `reveal` publishes; the declared place when absent. */
+	entityId?: string;
 }
 
 function isActionBody(value: unknown): value is ActionBody {
 	return typeof value === 'object' && value !== null;
+}
+
+/** The opening sentence of an entry, as a quote of what a draft was made from. */
+function firstSentence(body: string): string | null {
+	const text = stripMentionSyntax(body).trim().split('\n')[0]!;
+	return text.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? (text || null);
 }
 
 export const POST: RequestHandler = async (event) => {
@@ -50,6 +59,20 @@ export const POST: RequestHandler = async (event) => {
 	const placeName = placeRow?.name ?? 'this place';
 	const placeLanguage = placeRow?.language ?? null;
 	const placeBody = placeRow?.body ?? '';
+	const actionContext = {
+		db: conn,
+		universeId: access.universe.id,
+		userId: access.userId,
+		placeEntityId: context.placeEntityId,
+		placeName,
+		locale: event.locals.locale,
+		placeLanguage,
+		placeBody,
+		sessionEntityId: context.sessionEntityId,
+		aiEnabled: access.universe.aiEnabled,
+		modelFactory,
+		gateway: identityGateway
+	};
 
 	if (body.kind === 'npc') {
 		// SPEC.md §8.1's own timeline: "the tap is instant lane, no model involved. The NPC
@@ -63,21 +86,17 @@ export const POST: RequestHandler = async (event) => {
 			placeEntityId: context.placeEntityId
 		});
 
-		fireNpcHere({
-			db: conn,
-			universeId: access.universe.id,
-			userId: access.userId,
-			placeEntityId: context.placeEntityId,
-			placeName,
-			locale: event.locals.locale,
-			placeLanguage,
-			placeBody,
-			sessionEntityId: context.sessionEntityId,
-			modelFactory,
-			gateway: identityGateway
-		})
+		fireNpcHere(actionContext)
 			.then((result) => {
+				const patch = result.proposal.patch as { name?: string; body?: string };
 				publishTableEvent(access.universe.id, 'proposal', {
+					// Guardrail 3: the draft is read at the table with what it was drafted from.
+					draft: {
+						name: patch.name ?? '',
+						body: stripMentionSyntax(patch.body ?? ''),
+						quote: firstSentence(placeBody),
+						place: placeName
+					},
 					proposalId: result.proposal.id,
 					kind: result.proposal.kind,
 					rationale: result.proposal.rationale,
@@ -101,22 +120,7 @@ export const POST: RequestHandler = async (event) => {
 	if (body.kind === 'location') {
 		const label = (body.label ?? '').trim();
 		if (!label) error(400, t.nameLocationBeforeCreating);
-		const proposal = await fireCreateChildLocation(
-			{
-				db: conn,
-				universeId: access.universe.id,
-				userId: access.userId,
-				placeEntityId: context.placeEntityId,
-				placeName,
-				locale: event.locals.locale,
-				placeLanguage,
-				placeBody,
-				sessionEntityId: context.sessionEntityId,
-				modelFactory,
-				gateway: identityGateway
-			},
-			label
-		);
+		const proposal = await fireCreateChildLocation(actionContext, label);
 		publishTableEvent(access.universe.id, 'quick-action', {
 			action: 'create-child-location',
 			proposalId: proposal.id,
@@ -132,26 +136,22 @@ export const POST: RequestHandler = async (event) => {
 	}
 
 	if (body.kind === 'reveal') {
+		const target = await conn.query.entity.findFirst({
+			where: (entity, { and, eq }) =>
+				and(
+					eq(entity.id, body.entityId ?? (context.placeEntityId as string)),
+					eq(entity.universeId, access.universe.id)
+				),
+			columns: { id: true, name: true, visibility: true }
+		});
+		if (!target) error(404, t.entryNotFound);
+		// The players' wiki would drop it anyway; saying so beats a tap that does nothing.
+		if (target.visibility === 'gm_only') error(400, t.gmOnly(target.name));
 		try {
-			const revelation = await fireMarkAsRevealed(
-				{
-					db: conn,
-					universeId: access.universe.id,
-					userId: access.userId,
-					placeEntityId: context.placeEntityId,
-					placeName,
-					locale: event.locals.locale,
-					placeLanguage,
-					placeBody,
-					sessionEntityId: context.sessionEntityId,
-					modelFactory,
-					gateway: identityGateway
-				},
-				access.userId
-			);
+			const revelation = await fireMarkAsRevealed(actionContext, target.id, access.userId);
 			publishTableEvent(access.universe.id, 'reveal', {
-				entityId: context.placeEntityId,
-				name: placeName,
+				entityId: target.id,
+				name: target.name,
 				confirmedAt: revelation.confirmedAt?.toISOString() ?? null
 			});
 			return Response.json({ ok: true, revelation });
