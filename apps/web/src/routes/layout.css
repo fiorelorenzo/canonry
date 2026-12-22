@@ -30,3 +30,12 @@
 		outline-color: color-mix(in oklab, var(--color-focus) 50%, transparent);
 	}
 }
+
+/* A `[[name]]` no entry goes by. A wavy line in the error colour, which is none of the
+ * three lines of RD3's legend (solid is a link, dashed is proposed, dotted is derived).
+ * One rule for the reading view, the players' wiki and the editor's highlighted copy. */
+.mention-unresolved {
+	color: var(--color-danger);
+	text-decoration: underline wavy var(--color-danger) 1px;
+	text-underline-offset: 4px;
+}

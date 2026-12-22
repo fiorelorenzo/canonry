@@ -18,6 +18,7 @@
 	 * already submits. SSR output, which is what a reader with scripting off gets,
 	 * carries both.
 	 */
+	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import { onMount } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
@@ -92,7 +93,7 @@
 >
 	<div class="flex flex-col gap-8 px-6 py-8">
 		{#if form && 'error' in form && form.error}
-			<p class="rounded-md bg-danger-bg px-3 py-2 text-body text-danger">{form.error}</p>
+			<Notice tone="danger">{form.error}</Notice>
 		{/if}
 
 		{#if data.canStart}
@@ -120,8 +121,8 @@
 						<label
 							for="import-file"
 							class={dragging
-								? 'flex cursor-pointer flex-col items-center gap-2 rounded-lg border-2 border-dashed border-ink bg-selected px-8 py-16 text-center transition-colors'
-								: 'flex cursor-pointer flex-col items-center gap-2 rounded-lg border-2 border-dashed border-line-2 bg-panel-2 px-8 py-16 text-center transition-colors'}
+								? 'flex cursor-pointer flex-col items-center gap-2 rounded-lg border-2 border-ink bg-selected px-8 py-16 text-center transition-colors'
+								: 'flex cursor-pointer flex-col items-center gap-2 rounded-lg border-2 border-line-2 bg-panel-2 px-8 py-16 text-center transition-colors'}
 							ondragover={handleDragOver}
 							ondragleave={() => (dragging = false)}
 							ondrop={handleDrop}
@@ -144,8 +145,13 @@
 						/>
 
 						{#if !scripted}
-							<Button type="submit" class="self-start" disabled={submitting}>
-								{submitting ? t.upload.uploading : t.upload.uploadButton}
+							<Button
+								type="submit"
+								class="self-start"
+								busy={submitting}
+								busyLabel={t.upload.uploading}
+							>
+								{t.upload.uploadButton}
 							</Button>
 						{/if}
 					</form>
@@ -202,8 +208,14 @@
 								/>
 							</div>
 
-							<Button type="submit" variant="secondary" size="sm" disabled={submitting}>
-								{submitting ? t.upload.confirm.checking : t.upload.preview.useFormat}
+							<Button
+								type="submit"
+								variant="secondary"
+								size="sm"
+								busy={submitting}
+								busyLabel={t.upload.confirm.checking}
+							>
+								{t.upload.preview.useFormat}
 							</Button>
 						</form>
 
@@ -223,13 +235,13 @@
 						{/if}
 
 						{#if form.blocked === 'needs_live_model' && !form.error}
-							<p class="rounded-md bg-warn-bg px-3 py-2 text-body text-warn">
+							<Notice tone="warn">
 								{t.upload.errors.needsLiveModel(data.playbookLabels[form.playbookId])}
-							</p>
+							</Notice>
 						{:else if form.blocked === 'no_documents' && !form.error}
-							<p class="rounded-md bg-danger-bg px-3 py-2 text-body text-danger">
+							<Notice tone="danger">
 								{t.upload.errors.noDocumentsFound}
-							</p>
+							</Notice>
 						{/if}
 
 						<div class="flex gap-3">
@@ -249,8 +261,13 @@
 								<input type="hidden" name="playbookId" value={form.playbookId} />
 								<input type="hidden" name="fileName" value={form.fileName} />
 								<input type="hidden" name="fileBytes" value={form.fileBytes} />
-								<Button type="submit" disabled={submitting || form.blocked !== null}>
-									{submitting ? t.upload.estimate.starting : t.upload.estimate.startButton}
+								<Button
+									type="submit"
+									disabled={form.blocked !== null}
+									busy={submitting}
+									busyLabel={t.upload.estimate.starting}
+								>
+									{t.upload.estimate.startButton}
 								</Button>
 							</form>
 							<Button type="button" variant="ghost" onclick={cancelPreview}>

@@ -110,8 +110,8 @@
 				/>
 			</div>
 			<div>
-				<Button type="submit" disabled={nameSaving}>
-					{nameSaving ? t.nameSaving : t.nameSave}
+				<Button type="submit" busy={nameSaving} busyLabel={t.nameSaving}>
+					{t.nameSave}
 				</Button>
 			</div>
 			{#if form?.nameSaved}
@@ -175,8 +175,8 @@
 				<p class="text-meta text-muted">{t.handleHint}</p>
 			</div>
 			<div>
-				<Button type="submit" disabled={handleSaving}>
-					{handleSaving ? t.handleSaving : t.handleSave}
+				<Button type="submit" busy={handleSaving} busyLabel={t.handleSaving}>
+					{t.handleSave}
 				</Button>
 			</div>
 			{#if form?.handleSaved}
@@ -210,8 +210,13 @@
 					};
 				}}
 			>
-				<Button type="submit" variant="secondary" disabled={handleRemoving}>
-					{handleRemoving ? t.handleRemoving : t.handleRemove}
+				<Button
+					type="submit"
+					variant="secondary"
+					busy={handleRemoving}
+					busyLabel={t.handleRemoving}
+				>
+					{t.handleRemove}
 				</Button>
 			</form>
 		{:else}
@@ -254,8 +259,8 @@
 				/>
 			</div>
 			<div>
-				<Button type="submit" disabled={passwordSaving}>
-					{passwordSaving ? t.passwordSaving : t.passwordSave}
+				<Button type="submit" busy={passwordSaving} busyLabel={t.passwordSaving}>
+					{t.passwordSave}
 				</Button>
 			</div>
 			{#if form?.passwordSaved}
@@ -271,8 +276,13 @@
 		<h2 class="font-display text-head text-ink">{t.sessionsHeading}</h2>
 		<p class="mt-1 text-body text-ink-2">{t.sessionsDescription}</p>
 		<div class="mt-3">
-			<Button variant="secondary" onclick={signOutEverywhere} disabled={signingOutEverywhere}>
-				{signingOutEverywhere ? t.signOutEverywhereInProgress : t.signOutEverywhereButton}
+			<Button
+				variant="secondary"
+				onclick={signOutEverywhere}
+				busy={signingOutEverywhere}
+				busyLabel={t.signOutEverywhereInProgress}
+			>
+				{t.signOutEverywhereButton}
 			</Button>
 		</div>
 		{#if signOutEverywhereError}
@@ -314,8 +324,14 @@
 						required
 					/>
 				</div>
-				<Button type="submit" variant="destructive" disabled={deleteSending} class="w-fit">
-					{deleteSending ? t.deleteSending : t.deleteButton}
+				<Button
+					type="submit"
+					variant="destructive"
+					busy={deleteSending}
+					busyLabel={t.deleteSending}
+					class="w-fit"
+				>
+					{t.deleteButton}
 				</Button>
 				{#if form?.deleteError}
 					<p role="alert" class="text-body text-danger">{form.deleteError}</p>

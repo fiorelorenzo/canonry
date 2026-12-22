@@ -20,6 +20,7 @@ import {
 	type ProposalRow,
 	type RevelationRow
 } from '@canonry/db';
+import { SCAFFOLD_MODEL_ID } from '@canonry/db/schema';
 import {
 	contentLanguageForSubject,
 	createDbWarmBudgetPort,
@@ -44,6 +45,8 @@ export interface QuickActionContext {
 	placeLanguage: string | null;
 	placeBody: string;
 	sessionEntityId: string | null;
+	/** The universe's generation switch (guardrail 4): off, nothing here calls a model. */
+	aiEnabled: boolean;
 	/** The same injected seam every other AI-consuming route in `apps/web` takes
 	 * (#lib/server/copilot.ts's composition root: real in production, a
 	 * `MockLanguageModelV4` when `COPILOT_DEV_MOCK_MODEL=1`) - issue #793 found this
@@ -81,6 +84,8 @@ async function scaffoldNpcProposal(
 		trigger: 'table',
 		triggerEntityId: ctx.placeEntityId,
 		summary: `NPC scaffold for ${ctx.placeName}, from the "+ NPC here" quick action`,
+		// A template, no model: the card is not the Loremaster's (guardrail 2).
+		origin: 'gm',
 		candidateCap: 1,
 		estimatedCredits: 0,
 		candidates: [
@@ -111,7 +116,7 @@ async function scaffoldNpcProposal(
 			body: `Encountered at ${ctx.placeName}. Give them a name, a role and a reason the party noticed them.`
 		},
 		provider: 'canonry-table',
-		modelId: 'none (deterministic scaffold)',
+		modelId: SCAFFOLD_MODEL_ID,
 		credits: 0
 	});
 	// Issue #345: the scaffold is written, so nothing is left to generate and the plan says
@@ -130,6 +135,13 @@ async function scaffoldNpcProposal(
  */
 export async function fireNpcHere(ctx: QuickActionContext): Promise<NpcHereResult> {
 	const t = messages(ctx.locale).table.server;
+	if (!ctx.aiEnabled) {
+		return {
+			proposal: await scaffoldNpcProposal(ctx, t.generationOff),
+			drafted: 'scaffold',
+			unavailableReason: t.generationOff
+		};
+	}
 	let resolved;
 	try {
 		resolved = await resolveModel(ctx.db, 'cheap');
@@ -217,6 +229,7 @@ export async function fireCreateChildLocation(
 		trigger: 'table',
 		triggerEntityId: ctx.placeEntityId,
 		summary: `A child location of ${ctx.placeName}, from the "+ create a child location" quick action`,
+		origin: 'gm',
 		candidateCap: 1,
 		estimatedCredits: 0,
 		candidates: [
@@ -250,7 +263,7 @@ export async function fireCreateChildLocation(
 			body: `A location inside ${ctx.placeName}. Add the "located in" relation to ${ctx.placeName} once this is accepted.`
 		},
 		provider: 'canonry-table',
-		modelId: 'none (deterministic scaffold)',
+		modelId: SCAFFOLD_MODEL_ID,
 		credits: 0
 	});
 	// Issue #345, same reason as `scaffoldNpcProposal` above.
@@ -265,11 +278,12 @@ export class NoSessionDeclaredError extends Error {
 	}
 }
 
-/** Decision E5/G7's live path: publishes the current place to the players' wiki
- * immediately, the moment the GM taps it at the table. Not a proposal - the place already
- * is canon, this only flips who may see it. */
+/** Decision E5/G7's live path: publishes one entry, the declared place or somebody there, to
+ * the players' wiki the moment the GM taps it at the table. Not a proposal - the entry
+ * already is canon, this only flips who may see it. */
 export async function fireMarkAsRevealed(
 	ctx: QuickActionContext,
+	entityId: string,
 	confirmedBy: string
 ): Promise<RevelationRow> {
 	if (!ctx.sessionEntityId) {
@@ -277,7 +291,7 @@ export async function fireMarkAsRevealed(
 	}
 	return revealEntityLive(ctx.db, {
 		universeId: ctx.universeId,
-		entityId: ctx.placeEntityId,
+		entityId,
 		sessionEntityId: ctx.sessionEntityId,
 		confirmedBy
 	});

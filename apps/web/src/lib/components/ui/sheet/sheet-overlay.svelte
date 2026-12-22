@@ -9,7 +9,7 @@
 	}: SheetPrimitive.OverlayProps = $props();
 </script>
 
-<!-- #147: bg-ink/40, matching dialog-overlay.svelte's own fix - see its doc comment.
+<!-- The scrim is its own token: darker than the ground in both palettes.
 
      #367 (Q6): the scrim now fades, which it did not before. The sheet beside it always
      slid in over 200ms while this appeared at full strength on the first frame, so the
@@ -20,7 +20,7 @@
 	bind:ref
 	data-slot="sheet-overlay"
 	class={cn(
-		'fixed inset-0 z-50 bg-ink/40 duration-panel ease-arrive supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:ease-leave data-closed:fade-out-0',
+		'fixed inset-0 z-50 bg-scrim duration-panel ease-arrive data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:ease-leave data-closed:fade-out-0',
 		className
 	)}
 	{...restProps}

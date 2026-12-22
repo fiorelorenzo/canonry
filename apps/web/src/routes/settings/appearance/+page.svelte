@@ -53,8 +53,8 @@
 	</fieldset>
 
 	<div>
-		<Button type="submit" disabled={saving}>
-			{saving ? t.appearance.saving : t.appearance.save}
+		<Button type="submit" busy={saving} busyLabel={t.appearance.saving}>
+			{t.appearance.save}
 		</Button>
 	</div>
 

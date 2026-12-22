@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
 	entriesNamed,
 	nameKey,
@@ -27,6 +28,7 @@ import {
 	setCorrection,
 	type ReadingCorrection
 } from './reading-corrections.js';
+import { noteClaimSuccessor } from './revealed.js';
 
 // LOR-1299, design "Readings, and why they need no accept": the one writer of `reading` claims.
 // A reading writes no prose and adds nothing the GM did not say, so it needs no accept, and what
@@ -65,6 +67,37 @@ export function readingDraftSource(row: {
 	const [first] = Array.isArray(row.evidence) ? row.evidence : [];
 	return typeof first === 'object' && first !== null && 'entityId' in first && 'quote' in first
 		? { entityId: String(first.entityId), quote: String(first.quote) }
+		: null;
+}
+
+/** What a reading already asked about a name (a pending `draft_entity`): the kind it read and
+ * the sentence, which a new entry by that name shows as where its kind comes from. */
+export async function pendingReadingDraftNamed(
+	db: Db,
+	universeId: string,
+	name: string
+): Promise<{ kind: EntityKindKey; quote: string; entryName: string } | null> {
+	const [row] = await db
+		.select({
+			kind: sql<EntityKindKey | null>`${proposal.patch} ->> 'type'`,
+			quote: sql<string | null>`${proposal.evidence} -> 0 ->> 'quote'`,
+			entryName: sql<string | null>`${proposal.evidence} -> 0 ->> 'entityName'`
+		})
+		.from(proposal)
+		.where(
+			and(
+				eq(proposal.universeId, universeId),
+				eq(proposal.kind, 'draft_entity'),
+				eq(proposal.trigger, 'save'),
+				isNull(proposal.planId),
+				eq(proposal.outcome, 'pending'),
+				sql`lower(${proposal.patch} ->> 'name') = lower(${name})`
+			)
+		)
+		.orderBy(desc(proposal.createdAt))
+		.limit(1);
+	return row?.kind && row.quote && row.entryName
+		? { kind: row.kind, quote: row.quote, entryName: row.entryName }
 		: null;
 }
 
@@ -246,8 +279,23 @@ interface SourcedSpan {
 	sourceBody: string;
 }
 
+/** Where a claim's span is in a new body, and the start of every sentence there it stands for. */
+interface Standing extends Placed {
+	sentences: number[];
+}
+
+/** A claim whose span covers several sentences, one of which is gone: the ones still there. */
+interface Split {
+	remaining: SentenceSpan[];
+}
+
+const overlapping = (spans: readonly SentenceSpan[], start: number, end: number) =>
+	spans.filter((span) => span.start < end && span.end > start);
+
 /** Where the sentence of a claim's span is in `body`, by the same sentence, the nth of its kind
- * for the nth of its kind. Null when the sentence is not there. */
+ * for the nth of its kind. Null when the sentence is not there. A span over more than one
+ * sentence (a migrated fact, or a claim read before a sentence was cut in two) stands for every
+ * one it covers, and when only some are still there it is for the caller to say which says it. */
 function sentencePlacer(body: string) {
 	const spans = readableSentences(body);
 	const bySentence = new Map<string, SentenceSpan[]>();
@@ -256,7 +304,7 @@ function sentencePlacer(body: string) {
 		(bySentence.get(key) ?? bySentence.set(key, []).get(key)!).push(span);
 	}
 	const oldSpansOf = new Map<string, SentenceSpan[]>();
-	return (row: SourcedSpan): (Placed & { sentence: number }) | null => {
+	return (row: SourcedSpan): Standing | Split | null => {
 		const start = row.spanStart!;
 		const excerpt = row.sourceBody.slice(start, row.spanEnd!);
 		let old = oldSpansOf.get(row.revisionId!);
@@ -264,16 +312,20 @@ function sentencePlacer(body: string) {
 			old = sentenceSpans(row.sourceBody);
 			oldSpansOf.set(row.revisionId!, old);
 		}
-		const at = old.findIndex((span) => start >= span.start && row.spanEnd! <= span.end);
-		if (at >= 0) {
-			const was = old[at]!;
+		const sameAs = (was: SentenceSpan): SentenceSpan | undefined => {
 			const key = sentenceKey(was.text);
-			const nth = old.slice(0, at).filter((span) => sentenceKey(span.text) === key).length;
-			const now = bySentence.get(key)?.[nth];
+			const nth = old
+				.slice(0, old.indexOf(was))
+				.filter((span) => sentenceKey(span.text) === key).length;
+			return bySentence.get(key)?.[nth];
+		};
+		const was = old.find((span) => start >= span.start && row.spanEnd! <= span.end);
+		if (was) {
+			const now = sameAs(was);
 			if (!now) return null;
 			if (now.text === was.text) {
 				const from = now.start + (start - was.start);
-				return { start: from, end: from + excerpt.length, sentence: now.start };
+				return { start: from, end: from + excerpt.length, sentences: [now.start] };
 			}
 			// Rewrapped: the excerpt is looked for in the sentence, else the sentence is it.
 			const found = now.text.indexOf(excerpt);
@@ -281,16 +333,65 @@ function sentencePlacer(body: string) {
 				? {
 						start: now.start + found,
 						end: now.start + found + excerpt.length,
-						sentence: now.start
+						sentences: [now.start]
 					}
-				: { start: now.start, end: now.end, sentence: now.start };
+				: { start: now.start, end: now.end, sentences: [now.start] };
 		}
-		// A span over more than one sentence, as a migrated fact can have.
 		const found = body.indexOf(excerpt);
-		if (found < 0) return null;
-		const within = spans.findLast((span) => span.start <= found);
-		return { start: found, end: found + excerpt.length, sentence: within?.start ?? found };
+		if (found >= 0) {
+			const end = found + excerpt.length;
+			return {
+				start: found,
+				end,
+				sentences: overlapping(spans, found, end).map((span) => span.start)
+			};
+		}
+		const remaining = overlapping(old, start, row.spanEnd!).flatMap((span) => sameAs(span) ?? []);
+		return remaining.length > 0 ? { remaining } : null;
 	};
+}
+
+/** The first of a split claim's remaining sentences that still says what the claim is about: each
+ * of `ends`, the names or words a side of it goes by, that the whole span said. */
+function stillSaying(
+	remaining: readonly SentenceSpan[],
+	excerpt: string,
+	ends: readonly string[][]
+): Standing | null {
+	const says = (text: string, end: readonly string[]) =>
+		end.some((name) => nameKey(text).includes(nameKey(name)));
+	const said = ends.filter((end) => says(excerpt, end));
+	const span = remaining.find((one) => said.every((end) => says(one.text, end)));
+	return span ? { start: span.start, end: span.end, sentences: [span.start] } : null;
+}
+
+/** What each side of a claim goes by, other than the entry whose text it was read from, which its
+ * own sentences need not name. */
+function endsOf(
+	row: {
+		subjectEntityId: string;
+		objectEntityId: string | null;
+		objectLiteral: ClaimLiteral | null;
+	},
+	entityId: string,
+	namesOf: ReadonlyMap<string, string[]>
+): string[][] {
+	const ends = row.subjectEntityId === entityId ? [] : [namesOf.get(row.subjectEntityId) ?? []];
+	if (row.objectEntityId === null) ends.push([String(row.objectLiteral!.value)]);
+	else if (row.objectEntityId !== entityId) ends.push(namesOf.get(row.objectEntityId) ?? []);
+	return ends;
+}
+
+async function namesById(
+	tx: Pick<Db, 'select'>,
+	universeId: string
+): Promise<Map<string, string[]>> {
+	return new Map(
+		(await readableNames(tx, universeId)).map((entry) => [
+			entry.id,
+			[entry.name, ...entry.aliases.map((alias) => alias.text)]
+		])
+	);
 }
 
 const words = new Intl.Segmenter(undefined, { granularity: 'word' });
@@ -485,7 +586,7 @@ export async function applyReading(db: Db, input: ApplyReadingInput): Promise<Ap
 		let entryNames: ReadableName[] | undefined;
 		let namesOf: Map<string, string[]> | undefined;
 		const loadNames = async (): Promise<void> => {
-			if (namesOf) return;
+			if (entryNames) return;
 			entryNames = await readableNames(tx, universeId);
 			namesOf = new Map(
 				entryNames.map((entry) => [
@@ -494,8 +595,8 @@ export async function applyReading(db: Db, input: ApplyReadingInput): Promise<Ap
 				])
 			);
 		};
-		/** The names or words each side of a claim goes by. */
-		const endsOf = (row: Triple): string[][] => [
+		/** The names or words each side of a claim goes by, the entry's own included. */
+		const bothEnds = (row: Triple): string[][] => [
 			namesOf!.get(row.subjectEntityId) ?? [],
 			row.objectEntityId === null
 				? [String(row.objectLiteral!.value)]
@@ -525,7 +626,7 @@ export async function applyReading(db: Db, input: ApplyReadingInput): Promise<Ap
 			let replacements: SentenceSpan[] = [];
 			if (!present || said.size > 0) {
 				await loadNames();
-				replacements = await history.replacements(row.sentences, inBody, spans, endsOf(row));
+				replacements = await history.replacements(row.sentences, inBody, spans, bothEnds(row));
 			}
 			const adopted = replacements
 				.filter((span) => said.has(span.start))
@@ -533,7 +634,7 @@ export async function applyReading(db: Db, input: ApplyReadingInput): Promise<Ap
 			if (!present && adopted.length === 0 && result !== null && !waiting) {
 				await loadNames();
 				// The entry itself is meant without being named.
-				const others = endsOf(row).filter(
+				const others = bothEnds(row).filter(
 					(_, side) => (side === 0 ? row.subjectEntityId : row.objectEntityId) !== entityId
 				);
 				const namesBoth = (span: SentenceSpan) => saysEach(span.text, others);
@@ -561,19 +662,19 @@ export async function applyReading(db: Db, input: ApplyReadingInput): Promise<Ap
 		}
 		const awaiting = (row: (typeof existing)[number]): boolean => {
 			const old = sentenceSpans(row.sourceBody);
-			const was = old.find((span) => row.spanStart! >= span.start && row.spanStart! < span.end);
-			if (!was) return false;
 			const had = new Set(old.map((span) => sentenceKey(span.text)));
-			return editedInto(
-				was.text,
-				// Only a sentence that will be read can be awaited: one an accepted proposal wrote
-				// never is, unless the old sentence still stands whole inside it.
-				unread.filter(
-					(span) =>
-						!had.has(sentenceKey(span.text)) &&
-						(own.has(span.start) || span.text.includes(was.text))
-				),
-				endsOf(row)
+			return overlapping(old, row.spanStart!, row.spanEnd!).some((was) =>
+				editedInto(
+					was.text,
+					// Only a sentence that will be read can be awaited: one an accepted proposal wrote
+					// never is, unless the old sentence still stands whole inside it.
+					unread.filter(
+						(span) =>
+							!had.has(sentenceKey(span.text)) &&
+							(own.has(span.start) || span.text.includes(was.text))
+					),
+					bothEnds(row)
+				)
 			);
 		};
 
@@ -582,6 +683,20 @@ export async function applyReading(db: Db, input: ApplyReadingInput): Promise<Ap
 		const retracted: (typeof existing)[number][] = [];
 		/** `sentence start|triple` of every claim that stays. */
 		const standing = new Set<string>();
+		const stays = (row: (typeof existing)[number], at: Standing): void => {
+			for (const sentence of at.sentences) standing.add(`${sentence}|${tripleKey(row)}`);
+			if (
+				row.revisionId !== target.revisionId ||
+				row.spanStart !== at.start ||
+				row.spanEnd !== at.end
+			) {
+				moved.push({ id: row.id, start: at.start, end: at.end });
+			}
+		};
+		const lose = (row: (typeof existing)[number]): void => {
+			if (predicates.get(row.predicateId)?.key !== 'statement') gone.push(row);
+		};
+		const split: { row: (typeof existing)[number]; remaining: SentenceSpan[] }[] = [];
 		for (const row of existing) {
 			const at = place(row);
 			const key = tripleKey(row);
@@ -589,22 +704,21 @@ export async function applyReading(db: Db, input: ApplyReadingInput): Promise<Ap
 				retracted.push(row);
 				// A claim read before the correction applied to it, after a merge say: it said it too.
 				if (at) {
+					const starts = 'remaining' in at ? at.remaining.map((s) => s.start) : at.sentences;
 					for (const held of corrections.get(key)!) {
-						held.adopted.push(sentenceHash(spanAt.get(at.sentence)!.text));
+						held.adopted.push(...starts.map((start) => sentenceHash(spanAt.get(start)!.text)));
 					}
 				}
-			} else if (!at) {
-				if (predicates.get(row.predicateId)?.key !== 'statement') gone.push(row);
-			} else {
-				standing.add(`${at.sentence}|${key}`);
-				if (
-					row.revisionId !== target.revisionId ||
-					row.spanStart !== at.start ||
-					row.spanEnd !== at.end
-				) {
-					moved.push({ id: row.id, start: at.start, end: at.end });
-				}
-			}
+			} else if (!at) lose(row);
+			else if ('remaining' in at) split.push({ row, remaining: at.remaining });
+			else stays(row, at);
+		}
+		if (split.length > 0) await loadNames();
+		for (const { row, remaining } of split) {
+			const excerpt = row.sourceBody.slice(row.spanStart!, row.spanEnd!);
+			const at = stillSaying(remaining, excerpt, endsOf(row, entityId, namesOf!));
+			if (at) stays(row, at);
+			else lose(row);
 		}
 
 		let corrected = 0;
@@ -659,6 +773,25 @@ export async function applyReading(db: Db, input: ApplyReadingInput): Promise<Ap
 		if (lost.length > 0) await loadNames();
 		retracted.push(...lost.filter((row) => !awaiting(row)));
 
+		// LOR-1583: a player who was told one of the retracted claims gets its replacement when the
+		// GM reveals again. The replacement is the claim this run writes for the same subject and
+		// predicate, when that leaves no doubt; the GM sees it before it reaches anybody.
+		const successions: { claimId: string; successorId: string }[] = [];
+		for (const row of retracted) {
+			const alike = inserts.filter(
+				(next) =>
+					next.id === undefined &&
+					next.predicateId === row.predicateId &&
+					next.subjectEntityId === row.subjectEntityId &&
+					(next.objectEntityId == null) === (row.objectEntityId === null)
+			);
+			const same = alike.find((next) => tripleKey(next as Triple) === tripleKey(row));
+			const next = same ?? (alike.length === 1 ? alike[0] : undefined);
+			if (!next) continue;
+			next.id = randomUUID();
+			successions.push({ claimId: row.id, successorId: next.id });
+		}
+
 		for (const { row, adopted } of [...corrections.values()].flat()) {
 			const added = adopted.filter((hash) => !row.sentences.includes(hash));
 			if (row.lapsed || added.length > 0) {
@@ -699,6 +832,10 @@ export async function applyReading(db: Db, input: ApplyReadingInput): Promise<Ap
 					objectEntityId: claim.objectEntityId
 				}))
 			);
+		}
+
+		for (const { claimId, successorId } of successions) {
+			await noteClaimSuccessor(tx, claimId, successorId);
 		}
 
 		if (result || read || waiting) {
@@ -793,20 +930,28 @@ export async function restoreReadings(
 	);
 	const place = sentencePlacer(input.body);
 
+	let namesOf: Map<string, string[]> | undefined;
 	const standing = new Set<string>();
 	const touched = new Set<string>();
 	// The active ones first: a retracted twin of one comes back only where nothing stands.
 	rows.sort((a, b) => Number(a.status !== 'active') - Number(b.status !== 'active'));
 	for (const row of rows) {
-		const at = place(row);
+		let at = place(row);
+		if (at && 'remaining' in at) {
+			namesOf ??= await namesById(tx, universeId);
+			const excerpt = row.sourceBody.slice(row.spanStart!, row.spanEnd!);
+			at = stillSaying(at.remaining, excerpt, endsOf(row, entityId, namesOf));
+		}
 		if (!at) continue;
 		const key = tripleKey(row);
-		const identity = `${at.sentence}|${key}|${row.validFrom}|${row.validTo}`;
-		const free = !standing.has(identity);
+		const identities = at.sentences.map(
+			(sentence) => `${sentence}|${key}|${row.validFrom}|${row.validTo}`
+		);
+		const free = !identities.some((identity) => standing.has(identity));
 		const revived = row.status !== 'active' && free && !corrections.has(key);
 		// Two active claims cannot land on one sentence and triple.
 		const status = revived ? 'active' : row.status === 'active' && !free ? 'retracted' : row.status;
-		if (status === 'active') standing.add(identity);
+		if (status === 'active') for (const identity of identities) standing.add(identity);
 		if (status !== row.status) {
 			touched.add(row.subjectEntityId);
 			if (row.objectEntityId !== null) touched.add(row.objectEntityId);
@@ -845,7 +990,8 @@ export async function forgetSentencesNaming(
 		.select({
 			sourceEntityId: revision.entityId,
 			sourceBody: revision.body,
-			spanStart: claim.spanStart
+			spanStart: claim.spanStart,
+			spanEnd: claim.spanEnd
 		})
 		.from(claim)
 		.innerJoin(revision, eq(revision.id, claim.sourceRevisionId))
@@ -858,10 +1004,9 @@ export async function forgetSentencesNaming(
 			)
 		);
 	for (const row of rows) {
-		const span = sentenceSpans(row.sourceBody).find(
-			(candidate) => row.spanStart! >= candidate.start && row.spanStart! < candidate.end
-		);
-		if (span) add(row.sourceEntityId, span.text);
+		for (const span of overlapping(sentenceSpans(row.sourceBody), row.spanStart!, row.spanEnd!)) {
+			add(row.sourceEntityId, span.text);
+		}
 	}
 	for (const [source, hashes] of forget) {
 		const [read] = await tx

@@ -5,7 +5,20 @@
 // else.
 import { and, eq, isNull } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { closeDb, entityBrowserPage, relationsFor, type Db } from '../src/index.js';
+import {
+	closeDb,
+	declareSessionContext,
+	entityBrowserCounts,
+	entityBrowserPage,
+	entityByNameOrAlias,
+	entityNeighbours,
+	nextSessionAfterPlayed,
+	pendingReadingDraftNamed,
+	relationsFor,
+	revealEntityLive,
+	type Db
+} from '../src/index.js';
+import { proposal } from '../src/schema/proposal.js';
 import { entity } from '../src/schema/entity.js';
 import { claim } from '../src/schema/claim.js';
 import { relationType } from '../src/schema/relation.js';
@@ -323,5 +336,155 @@ describe('entityBrowserPage', () => {
 		const page = await entityBrowserPage(db, mine.id, {});
 		expect(page.total).toBe(1);
 		expect(page.rows.map((r) => r.name)).toEqual(['Mine']);
+	});
+
+	/** A world with one entry of each sort the filters tell apart. */
+	async function filteredWorld() {
+		const u = await insertHomebrewUniverse(db);
+		const session = await insertEntity(u.id, 'Session one', {
+			kindId: SHIPPED_ENTITY_KIND_ID.session
+		});
+		const known = await insertEntity(u.id, 'Known');
+		const secret = await insertEntity(u.id, 'Secret', { visibility: 'gm_only' });
+		const asked = await insertEntity(u.id, 'Asked');
+		const flagged = await insertEntity(u.id, 'Flagged by a rule');
+		for (const row of [known, secret]) {
+			await revealEntityLive(db, {
+				universeId: u.id,
+				entityId: row.id,
+				sessionEntityId: session.id
+			});
+		}
+		const [allyOf] = await db
+			.select()
+			.from(relationType)
+			.where(and(isNull(relationType.universeId), eq(relationType.key, 'ally_of')));
+		await db.insert(claim).values({
+			universeId: u.id,
+			predicateId: allyOf!.id,
+			subjectEntityId: known.id,
+			objectEntityId: asked.id,
+			sourceKind: 'gm',
+			authorKind: 'human'
+		});
+		const pending = {
+			universeId: u.id,
+			outcome: 'pending' as const,
+			patch: {},
+			trigger: 'save' as const
+		};
+		await db.insert(proposal).values([
+			{ ...pending, kind: 'update', targetEntityId: asked.id },
+			{ ...pending, kind: 'update', targetEntityId: asked.id, outcome: 'rejected' },
+			{ ...pending, kind: 'flag', trigger: 'rules', targetEntityId: flagged.id, flagKey: 'k' }
+		]);
+		return { u, session, known, secret, asked, flagged };
+	}
+
+	const names = async (universeId: string, filters: Parameters<typeof entityBrowserPage>[2]) =>
+		(
+			await entityBrowserPage(db, universeId, { ...filters, sort: 'name', direction: 'asc' })
+		).rows.map((row) => row.name);
+
+	it('filters by what the players know, what waits and what is linked to nothing', async () => {
+		const { u } = await filteredWorld();
+		// A GM-only entry with a revelation is still not known to the players.
+		expect(await names(u.id, { revealed: true })).toEqual(['Known']);
+		expect(await names(u.id, { revealed: false })).toEqual([
+			'Asked',
+			'Flagged by a rule',
+			'Secret',
+			'Session one'
+		]);
+		// A rule's flag is not something to decide, and a rejected proposal waits no longer.
+		expect(await names(u.id, { waiting: true })).toEqual(['Asked']);
+		expect(await names(u.id, { unlinked: true })).toEqual([
+			'Flagged by a rule',
+			'Secret',
+			'Session one'
+		]);
+		expect(await names(u.id, { unlinked: true, revealed: false, query: 'secret' })).toEqual([
+			'Secret'
+		]);
+	});
+
+	it('counts each filter over the whole world, as many as the filter lists', async () => {
+		const { u } = await filteredWorld();
+		expect(await entityBrowserCounts(db, u.id)).toEqual({
+			total: 5,
+			revealed: 1,
+			waiting: 1,
+			unlinked: 3
+		});
+		const page = await entityBrowserPage(db, u.id, { waiting: true });
+		expect(page.total).toBe(1);
+		expect(page.rows[0]).toMatchObject({ waitingCount: 1, revealed: false, relationCount: 1 });
+	});
+
+	it('names the linked entries of many rows at once, capped, with the true total', async () => {
+		const { u, known, asked, secret } = await filteredWorld();
+		const [allyOf] = await db
+			.select()
+			.from(relationType)
+			.where(and(isNull(relationType.universeId), eq(relationType.key, 'ally_of')));
+		await db.insert(claim).values({
+			universeId: u.id,
+			predicateId: allyOf!.id,
+			subjectEntityId: secret.id,
+			objectEntityId: asked.id,
+			sourceKind: 'gm',
+			authorKind: 'human'
+		});
+		const found = await entityNeighbours(db, [known.id, asked.id], 1);
+		expect(found.get(known.id)).toMatchObject({ total: 1, entries: [{ name: 'Asked' }] });
+		expect(found.get(asked.id)?.total).toBe(2);
+		expect(found.get(asked.id)?.entries.map((entry) => entry.name)).toEqual(['Known']);
+	});
+
+	it('finds the entry that already goes by a name, by alias too and whatever the case', async () => {
+		const u = await insertHomebrewUniverse(db);
+		await insertEntity(u.id, 'The Gilded Rat', {
+			aliases: [{ text: 'Il Ratto Dorato', language: 'it' }]
+		});
+		expect((await entityByNameOrAlias(db, u.id, 'the gilded rat'))?.name).toBe('The Gilded Rat');
+		expect((await entityByNameOrAlias(db, u.id, 'IL RATTO DORATO'))?.name).toBe('The Gilded Rat');
+		expect(await entityByNameOrAlias(db, u.id, 'The Gilded')).toBeNull();
+		const other = await insertHomebrewUniverse(db);
+		expect(await entityByNameOrAlias(db, other.id, 'The Gilded Rat')).toBeNull();
+	});
+
+	it('gives the kind a reading asked about, and nothing a model drafted any other way', async () => {
+		const u = await insertHomebrewUniverse(db);
+		const draft = (name: string, trigger: 'save' | 'audit') => ({
+			universeId: u.id,
+			trigger,
+			kind: 'draft_entity' as const,
+			patch: { name, type: 'place' },
+			evidence: [{ kind: 'entry_quote', entityName: 'Valdoria', quote: `${name} is on the pier.` }]
+		});
+		await db.insert(proposal).values([draft('Tide Market', 'save'), draft('Old Pier', 'audit')]);
+		expect(await pendingReadingDraftNamed(db, u.id, 'tide market')).toEqual({
+			kind: 'place',
+			entryName: 'Valdoria',
+			quote: 'Tide Market is on the pier.'
+		});
+		expect(await pendingReadingDraftNamed(db, u.id, 'Old Pier')).toBeNull();
+	});
+
+	it('names a next session only after one the table has used', async () => {
+		const u = await insertHomebrewUniverse(db);
+		const session = (name: string) =>
+			insertEntity(u.id, name, { kindId: SHIPPED_ENTITY_KIND_ID.session });
+		const [one, two] = [await session('One'), await session('Two'), await session('Three')];
+		// Three sessions written down and none played: the list does not say which is next.
+		expect(await nextSessionAfterPlayed(db, u.id)).toBeNull();
+		await declareSessionContext(db, { universeId: u.id, sessionEntityId: one!.id });
+		expect((await nextSessionAfterPlayed(db, u.id))?.name).toBe('Two');
+		await revealEntityLive(db, {
+			universeId: u.id,
+			entityId: two!.id,
+			sessionEntityId: two!.id
+		});
+		expect((await nextSessionAfterPlayed(db, u.id))?.name).toBe('Three');
 	});
 });

@@ -497,3 +497,23 @@ export async function statusesFor(db: Db, ids: string[]): Promise<Map<string, Ca
 		.where(inArray(canonSaveJob.id, ids));
 	return new Map(rows.map((r) => [r.id, r.status]));
 }
+
+/** Whether a save's background plan is queued or running in this universe. An index-only
+ * schedule carries two empty bodies and plans nothing, so it does not count. Neither does a row
+ * untouched for ten minutes: with no worker a row stays `pending` for ever, and nothing is
+ * being read then. */
+export async function canonSaveRunning(db: Db, universeId: string): Promise<boolean> {
+	const rows = await db
+		.select({ id: canonSaveJob.id })
+		.from(canonSaveJob)
+		.where(
+			and(
+				eq(canonSaveJob.universeId, universeId),
+				inArray(canonSaveJob.status, ['pending', 'claimed']),
+				sql`(${canonSaveJob.oldBody} <> '' or ${canonSaveJob.newBody} <> '')`,
+				sql`${canonSaveJob.updatedAt} > now() - interval '10 minutes'`
+			)
+		)
+		.limit(1);
+	return rows.length > 0;
+}

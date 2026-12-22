@@ -87,8 +87,13 @@
 			{#if form?.message}
 				<p class="text-body text-danger">{form.message}</p>
 			{/if}
-			<Button type="submit" class="mt-1 w-fit" disabled={addingNode}>
-				{addingNode ? t.works.tree.addingNode : t.works.tree.addNodeButton}
+			<Button
+				type="submit"
+				class="mt-1 w-fit"
+				busy={addingNode}
+				busyLabel={t.works.tree.addingNode}
+			>
+				{t.works.tree.addNodeButton}
 			</Button>
 		</form>
 	</div>

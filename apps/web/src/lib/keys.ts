@@ -48,6 +48,15 @@ export const SHORTCUTS: readonly Shortcut[] = [
 		scope: 'global'
 	},
 	{ id: 'save', description: 'Save', modifiers: ['mod'], key: 's', scope: 'global' },
+	// RD7. `.` is unshifted on the US and Italian layouts, and neither the browser nor the
+	// editor takes `mod+.`.
+	{
+		id: 'rail',
+		description: 'Open or close the rail',
+		modifiers: ['mod'],
+		key: '.',
+		scope: 'global'
+	},
 	{
 		id: 'accept',
 		description: 'Accept the item in focus',

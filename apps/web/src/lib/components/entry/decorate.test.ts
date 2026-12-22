@@ -22,8 +22,8 @@ describe('decorateMarkdown', () => {
 		const resolved = decorateMarkdown('[[The Ashen Ledger]]', TARGETS);
 		const unresolved = decorateMarkdown('[[Nobody Here]]', TARGETS);
 		expect(resolved).toContain('line-name');
-		expect(unresolved).toContain('text-danger');
-		expect(unresolved).toContain('border-dashed');
+		expect(unresolved).toContain('class="mention-unresolved"');
+		expect(unresolved).not.toContain('line-name');
 	});
 
 	it('decorates a heading line without consuming the # markers', () => {
