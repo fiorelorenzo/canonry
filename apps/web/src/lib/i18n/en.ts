@@ -737,7 +737,9 @@ export const en: Messages = {
 			scenes: (count) =>
 				count === 1 ? 'its place in 1 campaign scene' : `its place in ${count} campaign scenes`,
 			session: (ordinal) =>
-				`It is session ${ordinal} of the table. Relations and facts that begin or end there keep that number, and what players see does not go back to an earlier time.`,
+				`It is session ${ordinal} of the table. Relations and facts that begin or end there keep that number.`,
+			latestSession: (ordinal) =>
+				`It is session ${ordinal}, the latest players have heard of. Their clock stays there: nothing that had ended by then comes back to them.`,
 			noMentions: 'No other entry mentions it.',
 			mentions: (count) =>
 				count === 1

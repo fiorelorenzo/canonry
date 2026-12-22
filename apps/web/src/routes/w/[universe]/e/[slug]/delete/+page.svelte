@@ -40,7 +40,11 @@
 			{/each}
 		</ul>
 		{#if data.impact.sessionOrdinal !== null}
-			<p class="mt-4 text-body text-ink">{t.session(data.impact.sessionOrdinal)}</p>
+			<p class="mt-4 text-body text-ink">
+				{data.impact.latestForPlayers
+					? t.latestSession(data.impact.sessionOrdinal)
+					: t.session(data.impact.sessionOrdinal)}
+			</p>
 		{/if}
 		<p class="mt-4 text-body text-ink">
 			{data.impact.mentioning === 0 ? t.noMentions : t.mentions(data.impact.mentioning)}

@@ -990,7 +990,10 @@ export function readMentionPatch(patch: unknown): MentionPatch['mention'] | null
 export async function deletedMentionMatch(
 	db: Pick<Db, 'select'>,
 	universeId: string,
-	mention: MentionPatch['mention']
+	mention: MentionPatch['mention'],
+	/** The language of the entry the mention is in: it decides between two entries that share a
+	 * name, here as when the deletion read it. */
+	language: string | null
 ): Promise<MentionMatch> {
 	const targets = await db
 		.select({ id: entity.id, name: entity.name, slug: entity.slug, aliases: entity.aliases })
@@ -999,7 +1002,10 @@ export async function deletedMentionMatch(
 	const written = new Map(mention.written.map((item) => [item.name, item.elsewhere]));
 	return (name) => {
 		const elsewhere = written.get(name.toLowerCase());
-		return elsewhere !== undefined && (resolveMentionName(name, targets)?.id ?? null) === elsewhere;
+		return (
+			elsewhere !== undefined &&
+			(resolveMentionName(name, targets, language)?.id ?? null) === elsewhere
+		);
 	};
 }
 
@@ -1276,7 +1282,12 @@ async function acceptProposalTx(db: Db, input: AcceptProposalInput): Promise<Pro
 				resolve: async (current) => {
 					if (mention) {
 						// Computed from what the entry says now, so nothing written since is lost.
-						const match = await deletedMentionMatch(tx, existing.universeId, mention);
+						const match = await deletedMentionMatch(
+							tx,
+							existing.universeId,
+							mention,
+							current.language
+						);
 						const body = input.removeSentences
 							? removeMentionSentences(current.body, match, new Set(mention.sentences))
 							: unlinkMentions(current.body, match);

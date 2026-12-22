@@ -434,7 +434,7 @@ export async function resolveCandidates(db: Db, rows: ProposalRow[]): Promise<Pr
 		if (row.kind !== 'update') continue;
 		const target = row.targetEntityId ? entityById.get(row.targetEntityId) : undefined;
 		const mention = readMentionPatch(row.patch);
-		if (mention) mentions.set(row.id, await mentionView(db, row, mention, target?.body ?? ''));
+		if (mention) mentions.set(row.id, await mentionView(db, row, mention, target));
 		else if (target && row.outcome === 'pending') {
 			bases.set(row.id, await draftBase(db, row, target));
 		}
@@ -502,14 +502,15 @@ async function mentionView(
 	db: Db,
 	row: ProposalRow,
 	mention: MentionPatch['mention'],
-	body: string
+	entry: EntityWithKind | undefined
 ): Promise<MentionView> {
 	const { deletedName } = mention;
 	if (row.outcome !== 'pending') {
 		const sentences = mention.sentences.map(stripMentionSyntax);
 		return { deletedName, sentences, linked: false, elsewhere: null };
 	}
-	const match = await deletedMentionMatch(db, row.universeId, mention);
+	const body = entry?.body ?? '';
+	const match = await deletedMentionMatch(db, row.universeId, mention, entry?.language ?? null);
 	const otherId = mention.written.find((item) => item.elsewhere !== null)?.elsewhere;
 	const [other] = otherId
 		? await db.select({ name: entity.name }).from(entity).where(eq(entity.id, otherId))

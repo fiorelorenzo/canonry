@@ -100,6 +100,8 @@ export interface EntryDeletionImpact {
 	revealed: boolean;
 	/** A session's number at the table, null for any other entry. */
 	sessionOrdinal: number | null;
+	/** It is the latest session players have heard of: their clock will stay there. */
+	latestForPlayers: boolean;
 	importRunning: boolean;
 }
 
@@ -109,7 +111,7 @@ export async function entryDeletionImpact(
 	universeId: string,
 	entityId: string
 ): Promise<EntryDeletionImpact> {
-	const [mentioning, claims, pictures, scenes, revealed, current, importRunning] =
+	const [mentioning, claims, pictures, scenes, revealed, current, reached, importRunning] =
 		await Promise.all([
 			mentioningEntries(db, universeId, entityId),
 			db
@@ -127,15 +129,18 @@ export async function entryDeletionImpact(
 				.where(eq(revelation.entityId, entityId))
 				.limit(1),
 			db.select({ ordinal: entity.sessionOrdinal }).from(entity).where(eq(entity.id, entityId)),
+			latestRevealedSession(db, universeId),
 			runningImport(db, universeId)
 		]);
+	const sessionOrdinal = current[0]?.ordinal ?? null;
 	return {
 		mentioning: mentioning.length,
 		claims: claims.length,
 		pictures: pictures.length,
 		scenes: scenes.length,
 		revealed: revealed.length > 0,
-		sessionOrdinal: current[0]?.ordinal ?? null,
+		sessionOrdinal,
+		latestForPlayers: sessionOrdinal !== null && sessionOrdinal === reached,
 		importRunning
 	};
 }

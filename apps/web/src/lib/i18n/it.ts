@@ -742,7 +742,9 @@ export const it: Messages = {
 					? 'il suo posto in 1 scena della campagna'
 					: `il suo posto in ${count} scene della campagna`,
 			session: (ordinal) =>
-				`È la sessione ${ordinal} del tavolo. Relazioni e fatti che iniziano o finiscono lì tengono quel numero, e quello che vedono i giocatori non torna a un momento precedente.`,
+				`È la sessione ${ordinal} del tavolo. Relazioni e fatti che iniziano o finiscono lì tengono quel numero.`,
+			latestSession: (ordinal) =>
+				`È la sessione ${ordinal}, l\u2019ultima di cui i giocatori hanno saputo. Per loro il tempo resta lì: quello che a quel punto era già finito non ricompare.`,
 			noMentions: 'Nessuna altra voce la cita.',
 			mentions: (count) =>
 				count === 1

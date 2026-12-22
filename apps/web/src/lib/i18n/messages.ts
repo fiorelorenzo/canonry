@@ -846,6 +846,7 @@ export interface Messages {
 			players: string;
 			scenes: (count: number) => string;
 			session: (ordinal: number) => string;
+			latestSession: (ordinal: number) => string;
 			noMentions: string;
 			mentions: (count: number) => string;
 			copyFirst: string;

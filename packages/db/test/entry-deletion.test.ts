@@ -297,6 +297,17 @@ describe('deleting an entry of the sample world', () => {
 		await deleteEntry(db, { universeId, entityId: session!.id });
 
 		expect(await latestRevealedSession(db, universeId)).toBe(reached);
+		// A new session is numbered past the time players read at, never under it.
+		const [next] = await db
+			.insert(entity)
+			.values({
+				universeId,
+				kindId: SHIPPED_ENTITY_KIND_ID.session,
+				name: 'The night after',
+				slug: unique('night')
+			})
+			.returning();
+		expect(next!.sessionOrdinal).toBeGreaterThan(reached!);
 		const names = await db
 			.select({ name: revelation.sessionName })
 			.from(revelation)
@@ -314,6 +325,28 @@ describe('deleting an entry of the sample world', () => {
 
 		const [after] = await db.select().from(entity).where(eq(entity.id, inn.id));
 		expect(after!.body).toBe('Down The Stair.');
+	});
+
+	it('reads a shared name in the mentioning entry’s language, at the question and at the answer', async () => {
+		const bridge = await place('Il Ponte Vecchio');
+		for (const [name, language] of [
+			['The Old Crossing', 'en'],
+			['La Passerella', 'it']
+		] as const) {
+			const other = await place(name);
+			await db
+				.update(entity)
+				.set({ aliases: [{ text: 'Il Ponte Vecchio', language }] })
+				.where(eq(entity.id, other.id));
+		}
+		const inn = await place('La Locanda', 'Si scende dal [[Il Ponte Vecchio]].');
+		await db.update(entity).set({ language: 'it' }).where(eq(entity.id, inn.id));
+
+		const deleted = await deleteEntry(db, { universeId, entityId: bridge.id });
+		await acceptProposal(db, { proposalId: deleted!.proposalIds[0]! });
+
+		const [after] = await db.select().from(entity).where(eq(entity.id, inn.id));
+		expect(after!.body).toBe('Si scende dal Il Ponte Vecchio.');
 	});
 
 	it('finds no entry of another universe', async () => {
