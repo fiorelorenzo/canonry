@@ -13,7 +13,7 @@ export {
 	ClaimNotFoundError,
 	ClaimDerivedError,
 	type ClaimWithSource,
-	type ClaimAtSession,
+	type WorldClaim,
 	type ClaimIntervalInput,
 	type EntityFact
 } from './queries/claims.js';
