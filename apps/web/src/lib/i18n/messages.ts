@@ -2073,6 +2073,8 @@ export interface Messages {
 			savedAsProposal: (via: string) => string;
 			savedAsProposalScaffold: (via: string) => string;
 			markedRevealed: (name: string) => string;
+			/** Players knew it already, in the version revealed then: the new one waits (RD11). */
+			revealedOlder: (name: string) => string;
 			noteSaveFailed: string;
 			sessionEnded: (proposalCount: number) => string;
 		};

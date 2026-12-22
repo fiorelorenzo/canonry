@@ -1890,6 +1890,8 @@ export const it: Messages = {
 			savedAsProposalScaffold: (via) =>
 				`Salvata come proposta (${via}, nessun modello: una scheda vuota da compilare)`,
 			markedRevealed: (name) => `Rivelazione registrata: ${name}`,
+			revealedOlder: (name) =>
+				`I giocatori conoscono già ${name}, ma leggono una versione precedente. Rivela quella nuova dalla sua pagina.`,
 			noteSaveFailed: 'Impossibile salvare la nota',
 			sessionEnded: (proposalCount) =>
 				`Sessione terminata. ${proposalCount} proposta${proposalCount === 1 ? '' : 'e'} arrivat${proposalCount === 1 ? 'a' : 'e'} mentre giocavate.`

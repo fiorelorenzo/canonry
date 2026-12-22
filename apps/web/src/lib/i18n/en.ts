@@ -1831,6 +1831,8 @@ export const en: Messages = {
 			savedAsProposalScaffold: (via) =>
 				`Saved as a proposal (${via}, no model: an empty card to fill in)`,
 			markedRevealed: (name) => `${name} marked as revealed`,
+			revealedOlder: (name) =>
+				`Players know ${name}, but still read an older version. Reveal the new one from its page.`,
 			noteSaveFailed: 'Could not save that note',
 			sessionEnded: (proposalCount) =>
 				`Session ended. ${proposalCount} proposal${proposalCount === 1 ? '' : 's'} arrived while you played.`
