@@ -1,6 +1,6 @@
 /**
  * LOR-1234: the GM's two edits of time, through the routes they post to. An entry's relations
- * panel sets when a relationship holds (`?/setInterval` on the entry page), and the editor of a
+ * panel sets when a relationship holds (`?/setInterval` on the entry page), and the writing state of a
  * session sets its place on the table's timeline (`?/setOrdinal`). Each refusal is said in the
  * GM's language and writes nothing, a viewer is refused whole, and the entry page's loader
  * carries the interval and the sessions the form offers.
@@ -18,7 +18,6 @@ import {
 } from '@canonry/db/schema';
 import { isHttpError } from '@sveltejs/kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { actions as editActions } from './edit/+page.server.js';
 import { actions as entryActions, load as entryLoad } from './+page.server.js';
 
 const DATABASE_URL =
@@ -161,9 +160,9 @@ describe('editing time from the entry page and the session editor (LOR-1234)', (
 			formEvent(locals, slug, fields) as Parameters<NonNullable<typeof entryActions.setInterval>>[0]
 		);
 	const setOrdinal = async (locals: App.Locals, slug: string, ordinal: string) =>
-		await editActions.setOrdinal!(
+		await entryActions.setOrdinal!(
 			formEvent(locals, slug, [['ordinal', ordinal]]) as Parameters<
-				NonNullable<typeof editActions.setOrdinal>
+				NonNullable<typeof entryActions.setOrdinal>
 			>[0]
 		);
 	const stored = async (id: string) => {
@@ -178,7 +177,7 @@ describe('editing time from the entry page and the session editor (LOR-1234)', (
 		} as Parameters<typeof entryLoad>[0])) as unknown as {
 			relations: Array<{ claimIds: string[]; validFrom: number | null; validTo: number | null }>;
 			sessions: Array<{ ordinal: number; name: string }>;
-			canWriteIntervals: boolean;
+			canWrite: boolean;
 		};
 		expect(data.relations).toHaveLength(1);
 		expect(data.relations[0]).toMatchObject({
@@ -187,12 +186,12 @@ describe('editing time from the entry page and the session editor (LOR-1234)', (
 			validTo: null
 		});
 		expect(data.sessions.map((s) => s.ordinal)).toEqual([1, 2, 3, 4, 5, 6]);
-		expect(data.canWriteIntervals).toBe(true);
+		expect(data.canWrite).toBe(true);
 		const asViewer = (await entryLoad({
 			params: { universe: universeSlug, slug: aldric.slug },
 			locals: viewer
-		} as Parameters<typeof entryLoad>[0])) as unknown as { canWriteIntervals: boolean };
-		expect(asViewer.canWriteIntervals).toBe(false);
+		} as Parameters<typeof entryLoad>[0])) as unknown as { canWrite: boolean };
+		expect(asViewer.canWrite).toBe(false);
 	});
 
 	it('lets a GM end a relationship at session 5, with the date as the world says it', async () => {

@@ -93,8 +93,8 @@ function firstRenderedTag(markup: string): string | null {
 const SHELL_ROUTES = [
 	'./w/[universe]/+page.svelte',
 	'./w/[universe]/entries/+page.svelte',
-	'./w/[universe]/e/[slug]/+page.svelte',
-	'./w/[universe]/e/[slug]/edit/+page.svelte',
+	// The route keys this component by entry, so it is the file that draws the page.
+	'./w/[universe]/e/[slug]/EntryPage.svelte',
 	'./w/[universe]/proposals/+page.svelte',
 	'./w/[universe]/proposals/[plan]/+page.svelte',
 	'./w/[universe]/review/[proposal]/+page.svelte',

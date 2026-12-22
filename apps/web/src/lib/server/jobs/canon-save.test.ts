@@ -1107,7 +1107,7 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 			const firstBody =
 				'The Gilded Rat is a smugglers tavern in the harbour district, run by Old Maren.';
 			// The entity's own row moves first, then the job is scheduled - the order
-			// `e/[slug]/edit`'s save action follows, and since issue #703 the order the index
+			// the entry page's save action follows, and since issue #703 the order the index
 			// engine depends on: it embeds what the entity currently says, not what the row that
 			// scheduled it remembers.
 			await db.update(entity).set({ body: firstBody }).where(eq(entity.id, saved.id));
