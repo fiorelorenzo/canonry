@@ -492,7 +492,9 @@ export const actions: Actions = {
 			.find((group) => group.some((c) => c.row.id === wanted.id))
 			?.map((c) => c.row.id) ?? [wanted.id];
 		try {
-			for (const id of ids) await dropCandidateFromPlan(conn, id);
+			for (const id of ids) {
+				await dropCandidateFromPlan(conn, { universeId: world.id, proposalId: id });
+			}
 			return { dropped: wanted.id };
 		} catch (err) {
 			if (
@@ -522,7 +524,9 @@ export const actions: Actions = {
 		);
 		// An older save's candidate for the same entry is covered by the newest one's draft.
 		for (const group of groups) {
-			for (const older of group.slice(0, -1)) await dropCandidateFromPlan(conn, older.row.id);
+			for (const older of group.slice(0, -1)) {
+				await dropCandidateFromPlan(conn, { universeId: world.id, proposalId: older.row.id });
+			}
 		}
 		const plans = new Set(groups.flatMap((group) => group.at(-1)!.row.planId ?? []));
 		const t = messages(locals.locale);
