@@ -6,10 +6,13 @@
 import { randomUUID } from 'node:crypto';
 import { readdirSync } from 'node:fs';
 import { closeDb, createDb, eq, inArray, type Db } from '@canonry/db';
-import { universe, universeMember, user } from '@canonry/db/schema';
+import { importJob, universe, universeMember, user } from '@canonry/db/schema';
 import { isHttpError, isRedirect } from '@sveltejs/kit';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { handle } from '../../../hooks.server.js';
+import { load as home } from '../../+page.server.js';
+import { load as importJobPage } from '../../onboarding/import/[job]/+page.server.js';
+import { GET as importJobStatus } from '../../onboarding/import/[job]/status/+server.js';
 import { load as exportList } from '../../settings/export/+page.server.js';
 
 const session = vi.hoisted(() => ({ userId: null as string | null }));
@@ -145,6 +148,48 @@ describe('a viewer reads /p, not the GM side (LOR-1661)', () => {
 
 	it('leaves the players’ pages to a viewer', async () => {
 		expect(await request('viewer', '/p/[universe]', 'GET')).toMatchObject({ ran: true });
+	});
+
+	// Keyed by job, not under `/w/`, so these two answer for themselves.
+	it('shows a viewer no import job of a world: its drafts are the GM’s', async () => {
+		const [job] = await db
+			.insert(importJob)
+			.values({
+				universeId: worldId,
+				sourceType: 'obsidian',
+				playbook: 'obsidian',
+				playbookVersion: 1,
+				artefactPath: '/tmp/viewer-gate.upload',
+				artefactSha256: 'a'.repeat(64),
+				status: 'finished'
+			})
+			.returning({ id: importJob.id });
+		const event = (who: keyof typeof people) =>
+			({
+				params: { job: job!.id },
+				locals: { user: { id: people[who] }, locale: 'en' }
+			}) as never;
+		for (const read of [importJobPage, importJobStatus]) {
+			await expect(Promise.resolve(read(event('viewer')))).rejects.toMatchObject({ status: 404 });
+			await expect(Promise.resolve(read(event('editor')))).resolves.toBeDefined();
+		}
+	});
+
+	it('opens `/` on the one world of who runs it, and on the list for who only reads it', async () => {
+		const opened = async (userId: string) => {
+			try {
+				await home({
+					parent: async () => ({ universes: [{ id: worldId, slug }] }),
+					locals: { user: { id: userId } }
+				} as never);
+				return null;
+			} catch (err) {
+				if (isRedirect(err)) return err.location;
+				throw err;
+			}
+		};
+		expect(await opened(people.editor)).toBe(`/w/${slug}`);
+		expect(await opened(people.viewer)).toBeNull();
 	});
 
 	it('offers a viewer no export of the world they only read', async () => {
