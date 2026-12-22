@@ -9,6 +9,7 @@ import {
 	closeDb,
 	declareSessionContext,
 	endSessionContext,
+	firstActiveEvenings,
 	nextSessionAfterPlayed,
 	playedSessionIds,
 	revealEntityLive,
@@ -20,6 +21,7 @@ import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
 import { proposal } from '../src/schema/proposal.js';
 import { relationType } from '../src/schema/relation.js';
 import { revision } from '../src/schema/revision.js';
+import { sessionContext } from '../src/schema/table.js';
 import { insertHomebrewUniverse, testDb, unique } from './helpers.js';
 
 describe('which sessions have been played', () => {
@@ -89,7 +91,7 @@ describe('which sessions have been played', () => {
 		expect((await nextSessionAfterPlayed(db, universeId))?.name).toBe('Two');
 	});
 
-	it('counts a claim the GM dated at it, not one read from its text or derived', async () => {
+	it('counts a claim the GM ended at it, not one that starts there or was read', async () => {
 		const [memberOf] = await db
 			.select()
 			.from(relationType)
@@ -118,14 +120,28 @@ describe('which sessions have been played', () => {
 			sourceRevisionId: prep!.id,
 			spanStart: 0,
 			spanEnd: 10,
-			validFrom: 4
+			validTo: 4
 		});
 		expect(await played()).toEqual(['One']);
 
+		// "From session 2" is written ahead of it as often as after it, so it says nothing.
 		await db
 			.insert(claim)
 			.values({ ...membership, sourceKind: 'gm', authorKind: 'human', validFrom: 2, validTo: 3 });
-		expect(await played()).toEqual(['One', 'Two', 'Three']);
+		expect(await played()).toEqual(['One', 'Three']);
+	});
+
+	it('dates a session by its first evening with something done, not its first opening', async () => {
+		// The evening at One in the test above was its second declaration: the first, with two
+		// places and nothing done, is not the date.
+		const dates = await firstActiveEvenings(db, universeId);
+		const openings = await db
+			.select({ startedAt: sessionContext.startedAt })
+			.from(sessionContext)
+			.where(eq(sessionContext.sessionEntityId, ids.One!))
+			.orderBy(sessionContext.startedAt);
+		expect(openings).toHaveLength(3);
+		expect(dates.get(ids.One!)).toEqual(openings[2]!.startedAt);
 	});
 
 	it('counts a confirmed reveal in it', async () => {
@@ -135,7 +151,7 @@ describe('which sessions have been played', () => {
 			sessionEntityId: ids.Four!,
 			confirmedBy: ownerId
 		});
-		expect(await played()).toEqual(['One', 'Two', 'Three', 'Four']);
+		expect(await played()).toEqual(['One', 'Three', 'Four']);
 		expect((await nextSessionAfterPlayed(db, universeId))?.name).toBe('Five');
 	});
 });

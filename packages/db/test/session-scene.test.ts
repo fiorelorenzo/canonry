@@ -5,6 +5,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
 	closeDb,
+	createEntity,
 	createWork,
 	createWorkNode,
 	declareSessionContext,
@@ -46,6 +47,20 @@ describe('the scene of an evening', () => {
 		await expect(
 			declareSessionContext(db, { universeId, workNodeId: foreignSceneId })
 		).rejects.toThrow(SessionContextEntityError);
+	});
+
+	it('drops the scene when the table changes session without ending', async () => {
+		const [one, two] = await Promise.all(
+			['One', 'Two'].map((name) =>
+				createEntity(db, { universeId, type: 'session', name }).then((row) => row.id)
+			)
+		);
+		await declareSessionContext(db, { universeId, sessionEntityId: one!, workNodeId: sceneId });
+		const same = await declareSessionContext(db, { universeId, sessionEntityId: one! });
+		expect(same.workNodeId).toBe(sceneId);
+		const next = await declareSessionContext(db, { universeId, sessionEntityId: two! });
+		expect(next.workNodeId).toBeNull();
+		await endSessionContext(db, universeId);
 	});
 
 	it('keeps the scene while the party moves, and forgets it when the evening ends', async () => {

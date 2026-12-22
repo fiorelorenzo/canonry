@@ -13,11 +13,14 @@ import {
 	eq,
 	isNotNull,
 	ne,
+	firstActiveEvenings,
 	nextSessionAfter,
 	or,
 	playedSessionIds,
+	sessionDiscoveries,
 	sessionsForUniverse,
 	type Db,
+	type DiaryRevelation,
 	type SessionOrdinalRow
 } from '@canonry/db';
 import {
@@ -25,7 +28,6 @@ import {
 	entity,
 	relationType,
 	relationTypeLabel,
-	revelation,
 	sessionContext,
 	work,
 	workNode
@@ -40,17 +42,17 @@ export interface TableTarget {
 	 * of all while none has been played. `null` when every one has been, or there is none. */
 	next: SessionOrdinalRow | null;
 	lastPlace: { id: string; name: string } | null;
-	/** The scene of the last played evening that was opened from one. */
+	/** The scene the last played session was opened from, `null` when it was from none. */
 	restartNodeId: string | null;
 	places: Array<{ id: string; name: string }>;
 	sessions: SessionOrdinalRow[];
-	/** The played sessions (`playedSessionIds`), with when the table was first declared for
-	 * each; `null` for one played without the table. */
+	/** The played sessions (`playedSessionIds`), with when each was first at the table with
+	 * something done; `null` for one played without the table. */
 	playedOn: Map<string, Date | null>;
 }
 
 export async function tableTarget(db: Db, universeId: string): Promise<TableTarget> {
-	const [sessions, contexts, played, places] = await Promise.all([
+	const [sessions, contexts, played, evenings, places] = await Promise.all([
 		sessionsForUniverse(db, universeId),
 		db
 			.select({
@@ -64,6 +66,7 @@ export async function tableTarget(db: Db, universeId: string): Promise<TableTarg
 			.where(eq(sessionContext.universeId, universeId))
 			.orderBy(desc(sessionContext.startedAt)),
 		playedSessionIds(db, universeId),
+		firstActiveEvenings(db, universeId),
 		db
 			.select({ id: entity.id, name: entity.name })
 			.from(entity)
@@ -73,13 +76,10 @@ export async function tableTarget(db: Db, universeId: string): Promise<TableTarg
 
 	const running = contexts.find((context) => context.endedAt === null) ?? null;
 
-	const playedOn = new Map<string, Date | null>([...played].map((id) => [id, null]));
-	// Newest first, so the date left in the map is the first time that session was declared.
-	for (const context of contexts) {
-		if (context.sessionId && played.has(context.sessionId)) {
-			playedOn.set(context.sessionId, context.startedAt);
-		}
-	}
+	const playedOn = new Map<string, Date | null>(
+		[...played].map((id) => [id, evenings.get(id) ?? null])
+	);
+	const lastPlayed = sessions.findLast((session) => played.has(session.id));
 
 	const next =
 		sessions.find((session) => session.id === running?.sessionId) ??
@@ -91,10 +91,10 @@ export async function tableTarget(db: Db, universeId: string): Promise<TableTarg
 		running: running && { placeId: running.placeId, sessionId: running.sessionId },
 		next,
 		lastPlace: places.find((place) => place.id === lastPlaceId) ?? null,
+		// Newest first: the scene that session was last opened from.
 		restartNodeId:
-			contexts.find(
-				(context) => context.workNodeId && context.sessionId && played.has(context.sessionId)
-			)?.workNodeId ?? null,
+			contexts.find((context) => context.workNodeId && context.sessionId === lastPlayed?.id)
+				?.workNodeId ?? null,
 		places,
 		sessions,
 		playedOn
@@ -196,6 +196,29 @@ function lineOf(row: {
 		: { ...marks, ...predicate, kind: 'fact', value: String(row.literal?.value ?? '') };
 }
 
+/** One discovery as a diary line: the names and values the players read. */
+function discoveredLine(found: DiaryRevelation): DiaryLine {
+	if (found.kind === 'entity') return { kind: 'entry', read: false, subject: found.entity };
+	if (found.kind === 'fact') {
+		return {
+			kind: 'fact',
+			read: found.read,
+			subject: found.entity,
+			key: found.predicateKey,
+			label: found.predicateLabel,
+			value: found.label
+		};
+	}
+	return {
+		kind: 'link',
+		read: found.read,
+		key: found.predicateKey,
+		label: found.relationLabel,
+		subject: { name: found.from.name, slug: found.from.slug },
+		object: { name: found.to.name, slug: found.to.slug }
+	};
+}
+
 /** Every session's diary, keyed by session entity id. A session nothing was recorded for has
  * no entry. */
 export async function sessionDiaries(
@@ -237,30 +260,12 @@ export async function sessionDiaries(
 				)
 			)
 			.orderBy(asc(subject.name), asc(claim.createdAt)),
-		db
-			.select({
-				...claimColumns,
-				sessionId: revelation.sessionEntityId,
-				kind: revelation.kind,
-				status: claim.status,
-				entryName: entity.name,
-				entrySlug: entity.slug
-			})
-			.from(revelation)
-			.leftJoin(entity, eq(entity.id, revelation.entityId))
-			.leftJoin(claim, eq(claim.id, revelation.claimId))
-			.leftJoin(relationType, eq(relationType.id, claim.predicateId))
-			.leftJoin(relationTypeLabel, translation)
-			.leftJoin(subject, eq(subject.id, claim.subjectEntityId))
-			.leftJoin(object, eq(object.id, claim.objectEntityId))
-			.where(
-				and(
-					eq(revelation.universeId, universeId),
-					isNotNull(revelation.confirmedAt),
-					isNotNull(revelation.sessionEntityId)
-				)
-			)
-			.orderBy(asc(revelation.confirmedAt))
+		sessionDiscoveries(
+			db,
+			universeId,
+			sessions.map((session) => session.id),
+			locale
+		)
 	]);
 
 	const byOrdinal = new Map(sessions.map((session) => [session.ordinal, session.id]));
@@ -270,16 +275,8 @@ export async function sessionDiaries(
 		if (from) diaryOf(from).began.push(lineOf(row));
 		if (to) diaryOf(to).ended.push(lineOf(row));
 	}
-	for (const row of discovered) {
-		if (row.kind === 'entity') {
-			diaryOf(row.sessionId!).revealed.push({
-				kind: 'entry',
-				read: false,
-				subject: { name: row.entryName!, slug: row.entrySlug! }
-			});
-		} else if (row.status === 'active') {
-			diaryOf(row.sessionId!).revealed.push(lineOf(row));
-		}
+	for (const [sessionId, found] of discovered) {
+		diaryOf(sessionId).revealed.push(...found.map(discoveredLine));
 	}
 	return diaries;
 }

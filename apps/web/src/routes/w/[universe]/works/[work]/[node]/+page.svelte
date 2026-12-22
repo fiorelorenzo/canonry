@@ -100,7 +100,8 @@
 					universeSlug={slug}
 					places={data.table.places}
 					initialPlaceId={data.table.placeId}
-					session={data.table.session}
+					sessions={data.table.sessions}
+					initialSessionId={data.table.sessionId}
 					workNodeId={data.node.id}
 					locale={data.locale}
 				/>

@@ -118,8 +118,9 @@ export const load: PageServerLoad = async ({ parent, params }) => {
 		table: {
 			places: target.places,
 			placeId: (namedPlace ?? target.lastPlace)?.id ?? null,
+			sessions: target.sessions,
 			// A running evening keeps its session.
-			session: target.next
+			sessionId: target.next?.id ?? null
 		}
 	};
 };

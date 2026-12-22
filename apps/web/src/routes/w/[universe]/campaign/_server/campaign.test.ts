@@ -3,7 +3,15 @@
  * party is where the table was last declared, and a session's diary holds the claims that
  * start or end at its number and what the players discovered in it.
  */
-import { closeDb, createDb, createWork, eq, type Db } from '@canonry/db';
+import {
+	closeDb,
+	createDb,
+	createWork,
+	eq,
+	revealClaimLive,
+	revealEntityLive,
+	type Db
+} from '@canonry/db';
 import {
 	claim,
 	entity,
@@ -24,6 +32,7 @@ import { sessionDiaries, tableTarget, type DiaryLine } from './campaign.js';
 describe('the campaign', () => {
 	let db: Db;
 	let universeId: string;
+	let ownerId: string;
 	const ids: Record<string, string> = {};
 
 	beforeAll(async () => {
@@ -35,6 +44,7 @@ describe('the campaign', () => {
 			.values({ ownerUserId: userId, name: 'Campaign', slug: userId, kind: 'homebrew' })
 			.returning();
 		universeId = row!.id;
+		ownerId = userId;
 
 		for (const [name, kind] of [
 			['Harbor', 'place'],
@@ -106,27 +116,31 @@ describe('the campaign', () => {
 		expect(playing.lastPlace?.name).toBe('Harbor');
 	});
 
-	it('restarts from the scene of the last evening played, not of one only opened', async () => {
+	it('restarts from the scene of the last session played, and only from that one', async () => {
 		const work = await createWork(db, { universeId, type: 'campaign', name: 'Debts' });
-		const [played, opened] = await Promise.all(
-			['A drink', 'The knock'].map((title, position) =>
-				db
-					.insert(workNode)
-					.values({ workId: work.id, kind: 'scene', title, position })
-					.returning()
-					.then(([row]) => row!.id)
-			)
-		);
+		const [scene] = await db
+			.insert(workNode)
+			.values({ workId: work.id, kind: 'scene', title: 'A drink' })
+			.returning();
 		await db
 			.update(sessionContext)
-			.set({ workNodeId: played! })
+			.set({ workNodeId: scene!.id })
 			.where(eq(sessionContext.sessionEntityId, ids.One!));
+		expect((await tableTarget(db, universeId)).restartNodeId).toBe(scene!.id);
+
+		// A later session is played with no scene: the older one is not where it left off.
 		await db
 			.update(sessionContext)
-			.set({ workNodeId: opened! })
+			.set({ endedAt: new Date('2026-03-16T23:00:00Z') })
 			.where(eq(sessionContext.sessionEntityId, ids.Three!));
-
-		expect((await tableTarget(db, universeId)).restartNodeId).toBe(played);
+		await db.insert(proposal).values({
+			universeId,
+			trigger: 'table',
+			kind: 'draft_entity',
+			patch: {},
+			createdAt: new Date('2026-03-16T21:00:00Z')
+		});
+		expect((await tableTarget(db, universeId)).restartNodeId).toBeNull();
 	});
 
 	it('writes what began, ended and was discovered under its session', async () => {
@@ -146,12 +160,11 @@ describe('the campaign', () => {
 			{ ...membership, objectEntityId: ids.Circle!, validFrom: 2 }
 		]);
 
-		await db.insert(revelation).values({
+		await revealEntityLive(db, {
 			universeId,
-			kind: 'entity',
 			entityId: ids.Sennah!,
 			sessionEntityId: ids.One!,
-			confirmedAt: new Date()
+			confirmedBy: ownerId
 		});
 		// Queued for the session log, not confirmed: the players have not discovered it.
 		await db.insert(revelation).values({
@@ -172,5 +185,27 @@ describe('the campaign', () => {
 		expect(said(diaries.get(ids.One!)!.revealed)).toEqual(['Sennah']);
 		expect(said(diaries.get(ids.Two!)!.began)).toEqual(['Sennah > Circle']);
 		expect(diaries.has(ids.Three!)).toBe(false);
+
+		// "The players discovered" is what the players read, whatever the GM did since.
+		const [membershipNow] = await db
+			.select({ id: claim.id })
+			.from(claim)
+			.where(eq(claim.objectEntityId, ids.Circle!));
+		await revealClaimLive(db, {
+			universeId,
+			claimId: membershipNow!.id,
+			sessionEntityId: ids.One!,
+			confirmedBy: ownerId
+		});
+		await db.update(entity).set({ name: 'Sennah the Traitor' }).where(eq(entity.id, ids.Sennah!));
+		await db.update(claim).set({ status: 'retracted' }).where(eq(claim.id, membershipNow!.id));
+		const revealed = async () =>
+			said(
+				(await sessionDiaries(db, universeId, target.sessions, 'en')).get(ids.One!)?.revealed ?? []
+			);
+		expect(await revealed()).toEqual(['Sennah', 'Sennah > Circle']);
+
+		await db.update(entity).set({ visibility: 'gm_only' }).where(eq(entity.id, ids.Sennah!));
+		expect(await revealed()).toEqual([]);
 	});
 });

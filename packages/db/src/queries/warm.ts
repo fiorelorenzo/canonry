@@ -189,7 +189,8 @@ export interface DeclareSessionContextInput {
 	universeId: string;
 	placeEntityId?: string | null;
 	sessionEntityId?: string | null;
-	/** The scene the table was opened from. Left out, the running evening keeps its own. */
+	/** The scene the table was opened from. Left out, the running evening keeps its own for
+	 * as long as it stays on the same session. */
 	workNodeId?: string | null;
 	moment?: string;
 	situation?: string;
@@ -239,7 +240,13 @@ export async function declareSessionContext(
 			.update(sessionContext)
 			.set({ endedAt: new Date() })
 			.where(and(eq(sessionContext.universeId, input.universeId), isNull(sessionContext.endedAt)))
-			.returning({ workNodeId: sessionContext.workNodeId });
+			.returning({
+				workNodeId: sessionContext.workNodeId,
+				sessionEntityId: sessionContext.sessionEntityId
+			});
+		// Another session is another evening's plan.
+		const kept =
+			ended && ended.sessionEntityId === (input.sessionEntityId ?? null) ? ended.workNodeId : null;
 
 		const [row] = await tx
 			.insert(sessionContext)
@@ -247,7 +254,7 @@ export async function declareSessionContext(
 				universeId: input.universeId,
 				placeEntityId: input.placeEntityId ?? null,
 				sessionEntityId: input.sessionEntityId ?? null,
-				workNodeId: workNodeId === undefined ? (ended?.workNodeId ?? null) : workNodeId,
+				workNodeId: workNodeId === undefined ? kept : workNodeId,
 				moment: input.moment ?? '',
 				situation: input.situation ?? ''
 			})

@@ -1976,8 +1976,8 @@ export const en: Messages = {
 		bring: 'Bring to the table',
 		where: 'Where are the players?',
 		pickPlace: 'Pick a place',
-		declares: (session) => `Opens the table there, in ${session}.`,
-		declaresNoSession: 'Opens the table there with no session, so nothing can be revealed.',
+		whichSession: 'Which session?',
+		declaresNoSession: 'With no session, nothing can be revealed at the table.',
 		bringFailed: 'Could not bring it to the table',
 		noPlaces: 'No place in this world yet.'
 	},

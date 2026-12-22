@@ -1,8 +1,8 @@
 <script lang="ts">
 	/**
 	 * "Porta al tavolo" (LOR-1599): declares the place and the session through the table's own
-	 * `POST /table/context`, then opens the table. The GM picks the place (it starts on the one
-	 * the page knows best) and reads which session is declared before pressing.
+	 * `POST /table/context`, then opens the table. Both start on what the page knows best, and
+	 * the GM can change either: nothing records which session an evening of talk was.
 	 */
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -16,7 +16,8 @@
 		universeSlug,
 		places,
 		initialPlaceId,
-		session,
+		sessions,
+		initialSessionId,
 		workNodeId,
 		locale
 	}: {
@@ -24,7 +25,9 @@
 		places: Array<{ id: string; name: string }>;
 		/** Read once: the parent remounts this to start it on another place. */
 		initialPlaceId: string | null;
-		session: { id: string; name: string } | null;
+		/** In table order. */
+		sessions: Array<{ id: string; name: string; ordinal: number }>;
+		initialSessionId: string | null;
 		/** The scene the table is opened from, which it shows as tonight's. */
 		workNodeId?: string;
 		locale: Locale;
@@ -32,9 +35,19 @@
 
 	const t = $derived(messages(locale).campaign);
 	const tControls = $derived(messages(locale).controls);
+	const noSession = $derived(messages(locale).table.declareContext.noSessionOption);
 	const uid = $props.id();
 
 	let placeId = $state<string | null>(untrack(() => initialPlaceId));
+	// "No session" is a row of its own, an answer the GM gives on purpose.
+	let sessionId = $state(untrack(() => initialSessionId ?? ''));
+	const sessionOptions = $derived([
+		{ value: '', label: noSession },
+		...sessions.map((session) => ({
+			value: session.id,
+			label: `${session.ordinal}. ${session.name}`
+		}))
+	]);
 	let bringing = $state(false);
 	let failure = $state<string | null>(null);
 
@@ -46,16 +59,17 @@
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify({
 				placeEntityId: placeId,
-				sessionEntityId: session?.id ?? null,
+				sessionEntityId: sessionId || null,
 				workNodeId
 			})
-		});
-		if (response.ok) {
+		}).catch(() => null);
+		if (response?.ok) {
 			await goto(resolve(`w/${universeSlug}/table`));
 			return;
 		}
 		bringing = false;
-		const refused = (await response.json().catch(() => null)) as { message?: string } | null;
+		// `null` when the request never got there.
+		const refused = (await response?.json().catch(() => null)) as { message?: string } | null;
 		failure = refused?.message ?? t.bringFailed;
 	}
 </script>
@@ -64,23 +78,39 @@
 	<p class="text-body text-muted">{t.noPlaces}</p>
 {:else}
 	<div class="flex flex-col gap-2">
-		<label for="{uid}-place" class="text-body font-semibold text-ink">{t.where}</label>
-		<div class="flex flex-wrap items-center gap-2">
-			<Combobox
-				id="{uid}-place"
-				class="h-11 min-w-0 flex-1 basis-56"
-				bind:value={placeId}
-				options={places.map((place) => ({ value: place.id, label: place.name }))}
-				placeholder={t.pickPlace}
-				searchPlaceholder={tControls.search}
-				emptyText={tControls.noMatch}
-			/>
-			<Button type="button" class="h-11" disabled={!placeId} busy={bringing} onclick={bring}>
-				<DicesIcon aria-hidden="true" />
-				{t.bring}
-			</Button>
+		<div class="flex flex-wrap gap-3">
+			<div class="flex min-w-0 flex-1 basis-56 flex-col gap-1">
+				<label for="{uid}-place" class="text-body font-semibold text-ink">{t.where}</label>
+				<Combobox
+					id="{uid}-place"
+					class="h-11 w-full"
+					bind:value={placeId}
+					options={places.map((place) => ({ value: place.id, label: place.name }))}
+					placeholder={t.pickPlace}
+					searchPlaceholder={tControls.search}
+					emptyText={tControls.noMatch}
+				/>
+			</div>
+			<div class="flex min-w-0 flex-1 basis-56 flex-col gap-1">
+				<label for="{uid}-session" class="text-body font-semibold text-ink">{t.whichSession}</label>
+				<Combobox
+					id="{uid}-session"
+					class="h-11 w-full"
+					bind:value={sessionId}
+					options={sessionOptions}
+					placeholder={noSession}
+					searchPlaceholder={tControls.search}
+					emptyText={tControls.noMatch}
+				/>
+			</div>
 		</div>
-		<p class="text-meta text-muted">{session ? t.declares(session.name) : t.declaresNoSession}</p>
+		<Button type="button" class="h-11 w-fit" disabled={!placeId} busy={bringing} onclick={bring}>
+			<DicesIcon aria-hidden="true" />
+			{t.bring}
+		</Button>
+		{#if !sessionId}
+			<p class="text-meta text-muted">{t.declaresNoSession}</p>
+		{/if}
 		{#if failure}
 			<p class="text-body text-danger" role="alert">{failure}</p>
 		{/if}

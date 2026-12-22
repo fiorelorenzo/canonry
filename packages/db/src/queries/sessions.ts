@@ -109,15 +109,21 @@ export async function latestRevealedSession(
 	return row?.ordinal ?? null;
 }
 
+/** A `table` proposal filed while the context `c` ran: a note or a quick action. Every one is
+ * a GM's tap at the table: warm prep, which files the same trigger, is wired to nothing that
+ * runs. */
+const tableActionDuring = sql`exists (
+	select 1 from ${proposal} p
+	where p.universe_id = c.universe_id and p.trigger = 'table'
+		and p.created_at >= c.started_at and (c.ended_at is null or p.created_at <= c.ended_at)
+)`;
+
 /** The sessions the table has played (LOR-1599): those something happened in. That is a
- * confirmed revelation in it, or of the session itself; a note or another table action (a
- * `table` proposal) made while the table ran for it; or a claim somebody dated at its number.
- * Declaring the table for it is not enough: a GM who opens it for a minute has played
- * nothing. Readings and derived claims do not count, since prep written in a session's entry is
- * read as holding from that session.
- *
- * Every `table` proposal is a GM's tap at the table: warm prep, which files the same trigger,
- * is wired to nothing that runs. */
+ * confirmed revelation in it, or of the session itself; a note or another table action made
+ * while the table ran for it; or a claim somebody ended at its number. Declaring the table for
+ * it is not enough: a GM who opens it for a minute has played nothing. A claim that starts at
+ * its number does not count, since "from session 4" is written ahead of session 4, and neither
+ * do readings and derived claims, which nobody wrote as such. */
 export async function playedSessionIds(db: Db, universeId: string): Promise<Set<string>> {
 	const rows = await db
 		.select({ id: entity.id })
@@ -132,18 +138,38 @@ export async function playedSessionIds(db: Db, universeId: string): Promise<Set<
 						and (r.session_entity_id = "entity"."id" or (r.kind = 'entity' and r.entity_id = "entity"."id"))
 				) or exists (
 					select 1 from ${sessionContext} c
-					join ${proposal} p on p.universe_id = c.universe_id and p.trigger = 'table'
-						and p.created_at >= c.started_at and (c.ended_at is null or p.created_at <= c.ended_at)
-					where c.session_entity_id = "entity"."id"
+					where c.session_entity_id = "entity"."id" and ${tableActionDuring}
 				) or exists (
 					select 1 from ${claim} k
 					where k.universe_id = "entity"."universe_id" and k.status = 'active'
 						and k.source_kind not in ('reading', 'derived')
-						and "entity"."session_ordinal" in (k.valid_from, k.valid_to)
+						and k.valid_to = "entity"."session_ordinal"
 				))`
 			)
 		);
 	return new Set(rows.map((row) => row.id));
+}
+
+/** For each session, when its first evening with something done in it began: a table action or
+ * a reveal while the table ran for it. A declaration with nothing done, to check something days
+ * ahead, is not the date it was played. A session played without the table is not listed. */
+export async function firstActiveEvenings(db: Db, universeId: string): Promise<Map<string, Date>> {
+	const rows = await db
+		.select({
+			sessionId: sql<string>`c.session_entity_id`,
+			startedAt: sql<string>`min(c.started_at)`
+		})
+		.from(sql`${sessionContext} c`)
+		.where(
+			sql`c.universe_id = ${universeId} and c.session_entity_id is not null and (${tableActionDuring} or exists (
+				select 1 from ${revelation} r
+				where r.session_entity_id = c.session_entity_id and r.confirmed_at is not null
+					and r.created_at >= c.started_at and (c.ended_at is null or r.created_at <= c.ended_at)
+			))`
+		)
+		.groupBy(sql`c.session_entity_id`);
+	// postgres.js decodes a plain column, not an aggregate, which arrives as wire text.
+	return new Map(rows.map((row) => [row.sessionId, new Date(row.startedAt)]));
 }
 
 /** The first session on the timeline after the last one played, `null` when none has been

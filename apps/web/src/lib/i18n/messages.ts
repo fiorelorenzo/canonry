@@ -2227,7 +2227,7 @@ export interface Messages {
 		bring: string;
 		where: string;
 		pickPlace: string;
-		declares: (session: string) => string;
+		whichSession: string;
 		declaresNoSession: string;
 		bringFailed: string;
 		noPlaces: string;

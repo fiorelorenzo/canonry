@@ -175,12 +175,13 @@
 						{t.backToTable}
 					</Button>
 				{:else if data.canWrite}
-					{#key data.lastPlace?.id}
+					{#key `${data.lastPlace?.id} ${data.next?.id}`}
 						<BringToTable
 							universeSlug={slug}
 							places={data.places}
 							initialPlaceId={data.lastPlace?.id ?? null}
-							session={data.next}
+							sessions={data.sessions.toReversed()}
+							initialSessionId={data.next?.id ?? null}
 							workNodeId={data.restart?.id}
 							locale={data.locale}
 						/>

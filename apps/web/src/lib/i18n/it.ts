@@ -2039,8 +2039,8 @@ export const it: Messages = {
 		bring: 'Porta al tavolo',
 		where: 'Dove si trovano i giocatori?',
 		pickPlace: 'Scegli un luogo',
-		declares: (session) => `Apre il tavolo lì, per ${session}.`,
-		declaresNoSession: 'Apre il tavolo lì senza sessione, quindi non si può rivelare nulla.',
+		whichSession: 'Quale sessione?',
+		declaresNoSession: 'Senza sessione, al tavolo non si può rivelare nulla.',
 		bringFailed: 'Non è stato possibile portarla al tavolo',
 		noPlaces: 'Ancora nessun luogo in questo mondo.'
 	},
