@@ -879,6 +879,13 @@ the GM is told it may still be read. Nothing else reaches players without a reve
 renumbering a session included. No query behind `/p` reads an entry's live text, name
 or kind, except the name of an entry nothing players read has named.
 
+**The GM can reveal part of an entry**, from its sentences, links and facts, beside what the
+players will read. That preview is the reveal itself, rolled back and read as their page is
+read. A copy of part of an entry holds the chosen sentences in their order and nothing of the
+others; a sentence left out, or written later, is not yet revealed rather than an older
+version. A tap at the table still gives the whole entry. A sentence in a secret block is
+revealed only after it is taken out of the block.
+
 Players writing into the wiki is explicitly **not** in v1. The data model does not
 have to change to add it later.
 

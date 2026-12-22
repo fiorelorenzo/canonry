@@ -12,6 +12,7 @@
 	import type { PlayersReading, RevealedDrift } from '@canonry/db';
 	import { relationWord } from '#lib/components/relations/types.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
+	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import { ProposalFrame } from '#lib/components/ui/proposal-frame/index.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
@@ -119,6 +120,14 @@
 		{/if}
 		{drift.claimsOnly ? o.titleClaims : o.title}
 	</p>
+	<!-- Revealed in part: revealing this version adds no sentence, so choosing is its own page. -->
+	{#if drift.partial && canReveal}
+		<p class="mt-1">
+			<InlineLink href={resolve(`w/${universeSlug}/players/reveal/${drift.slug}`)}>
+				{t.reveal.choose}
+			</InlineLink>
+		</p>
+	{/if}
 	{#if drift.fencedSince}
 		<Notice tone="warn" class="mt-2">{o.fenced}</Notice>
 	{/if}

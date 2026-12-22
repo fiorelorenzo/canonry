@@ -19,6 +19,7 @@ import {
 	universeForExport,
 	type Db,
 	type DiaryRevelation,
+	type PublicFactRow,
 	type PublicFullEntity,
 	type PublicGapEntity,
 	type PublicMentionTarget
@@ -151,7 +152,11 @@ export function publicMentionTargetsFrom(targets: GmMentionTarget[]): PublicMent
  * undiscovered content exists in some particular language.
  */
 export type PublicEntityView =
-	(Omit<PublicFullEntity, 'mentionTargets'> & { language: Locale | null }) | PublicGapEntity;
+	| (Omit<PublicFullEntity, 'mentionTargets' | 'facts'> & {
+			facts: Pick<PublicFactRow, 'id' | 'statement'>[];
+			language: Locale | null;
+	  })
+	| PublicGapEntity;
 
 export interface PublicEntityPageData {
 	entity: PublicEntityView;
@@ -281,11 +286,18 @@ export async function loadPublicEntity(
 		return { entity: found, mentionTargets: [] };
 	}
 
-	const { mentionTargets, ...entity } = found;
+	const { mentionTargets, facts, ...entity } = found;
 	const strippedBody = stripSecretsForPlayers(entity.body);
 	const body = await resolvePublicBodyImages(db, universeId, universeSlug, strippedBody);
 	return {
-		entity: { ...entity, body, language: detectLanguage(body) },
+		entity: {
+			...entity,
+			// A fact is revealed on its own, so the sentence it was read from is not sent with it: the
+			// GM may have left that sentence out (LOR-1601).
+			facts: facts.map(({ id, statement }) => ({ id, statement })),
+			body,
+			language: detectLanguage(body)
+		},
 		mentionTargets
 	};
 }

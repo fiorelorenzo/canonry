@@ -763,6 +763,49 @@ export interface Messages {
 		empty: string;
 	};
 
+	/** LOR-1601: choosing what players learn of one entry, and what they already know of it. */
+	reveal: {
+		headTitle: (name: string) => string;
+		title: (name: string) => string;
+		intro: string;
+		session: string;
+		noSession: string;
+		sentences: string;
+		noSentences: string;
+		links: string;
+		facts: string;
+		claimsNote: string;
+		/** Under a sentence, link or fact players already have; null when no session is recorded. */
+		known: (session: string | null) => string;
+		secret: string;
+		gmNotes: (count: number) => string;
+		picture: string;
+		media: string;
+		stale: string;
+		kept: string;
+		preview: string;
+		previewWhere: string;
+		previewClaims: string;
+		count: (sentences: number, links: number, facts: number) => string;
+		immediate: string;
+		reveal: string;
+		revealWhole: string;
+		done: string;
+		see: string;
+		back: string;
+		changed: string;
+		failed: string;
+		previewFailed: string;
+		/** The link from an entry, or from an older version of it, to this page. */
+		choose: string;
+		knownHeading: string;
+		whole: string;
+		part: string;
+		left: (sentences: number, links: number, facts: number) => string;
+		chooseShort: string;
+		chooseFor: (name: string) => string;
+	};
+
 	/** Issue #131's "what we translate" doc at `/docs/languages`, linked from
 	 * `settings.language.learnMorePrompt` (SPEC.md §17). Six sections: the three rules
 	 * the product keeps as a promise (interface+copilot follow you, canon keeps its own
@@ -1015,6 +1058,7 @@ export interface Messages {
 			 * (S5) - `sessionName` and a locale-formatted date already resolved by the
 			 * caller. */
 			revealedIn: (sessionName: string, when: string) => string;
+			revealedInPart: (sessionName: string, when: string) => string;
 			notRevealed: string;
 			/** Issue #148 (I10 = B): below `md`, B1's aside can't sit beside the document,
 			 * so it moves behind this trigger into a bottom sheet instead of stacking
