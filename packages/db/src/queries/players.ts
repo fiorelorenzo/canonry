@@ -824,6 +824,8 @@ export type DiaryRevelation =
 			id: string;
 			kind: 'relation';
 			confirmedAt: Date;
+			/** The predicate's key and its authored words, for `relationWord`. */
+			relationKey: string;
 			relationLabel: string;
 			from: DiaryRelationParty;
 			to: DiaryRelationParty;
@@ -1079,6 +1081,7 @@ export async function publicSessionDiary(
 			id: row.id,
 			kind: 'relation',
 			confirmedAt: row.confirmedAt,
+			relationKey: edge.predicateKey,
 			relationLabel: worded.label,
 			from: {
 				slug: row.fromSlug,
@@ -1176,7 +1179,8 @@ export type RevelationLogEntry =
 			confirmedAt: Date;
 			sessionId: string | null;
 			sessionName: string | null;
-			label: string;
+			/** The predicate's key and its authored words, for `relationWord`. */
+			relationKey: string;
 			relationLabel: string;
 			from: RevelationLogEntityRef;
 			to: RevelationLogEntityRef;
@@ -1266,6 +1270,7 @@ export async function revelationLogForUniverse(
 			fromSlug: revelationLogFromEntity.slug,
 			toName: revelationLogToEntity.name,
 			toSlug: revelationLogToEntity.slug,
+			relationKey: relationType.key,
 			relationLabel
 		})
 		.from(revelation)
@@ -1337,7 +1342,7 @@ export async function revelationLogForUniverse(
 							confirmedAt: row.confirmedAt,
 							sessionId: row.sessionId,
 							sessionName: row.sessionName,
-							label: `${row.fromName} ${row.relationLabel} ${row.toName}`,
+							relationKey: row.relationKey,
 							relationLabel: row.relationLabel,
 							from: { slug: row.fromSlug, name: row.fromName },
 							to: { slug: row.toSlug, name: row.toName }

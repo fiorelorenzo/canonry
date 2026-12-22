@@ -60,6 +60,7 @@ type LogItem =
 			id: string;
 			kind: 'relation';
 			confirmedAt: Date;
+			relationKey: string;
 			relationLabel: string;
 			from: RevealedRef;
 			to: RevealedRef;
@@ -129,6 +130,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 						confirmedAt: entry.confirmedAt,
 						sessionId: entry.sessionId,
 						sessionName: entry.sessionName,
+						relationKey: entry.relationKey,
 						relationLabel: entry.relationLabel,
 						from: revealedRef(entry.from),
 						to: revealedRef(entry.to)
