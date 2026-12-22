@@ -33,8 +33,12 @@
 				? t.restoredBy(version.authorName)
 				: version.acceptedByName && t.acceptedBy(version.acceptedByName);
 
-	/** The versions picked and not yet asked for, by the field they go in. */
-	let picks = $state<Record<string, string>>({});
+	/** The versions picked and not yet asked for, by the field they go in: gone as soon as the
+	 * page shows another pair or another entry. */
+	let picks = $derived.by<Record<string, string>>(() => {
+		void data.compare;
+		return {};
+	});
 	const versionOptions = $derived(
 		data.versions.map((version) => ({ value: String(version.n), label: t.version(version.n) }))
 	);
@@ -72,7 +76,7 @@
 								<div data-js-only>
 									<Select.Root
 										type="single"
-										bind:value={() => picked, (value) => (picks[side.name] = value)}
+										bind:value={() => picked, (value) => (picks = { ...picks, [side.name]: value })}
 									>
 										<Select.Trigger id="compare-{side.name}" class="min-w-32">
 											{t.version(Number(picked))}

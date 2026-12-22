@@ -8,6 +8,8 @@ const NAME_LIMIT = 200;
 /** The paragraph the GM stopped typing in. */
 export interface Paused {
 	text: string;
+	/** The part of it outside hidden blocks: all a model is sent. */
+	open: string;
 	/** The capitalised names in it that no entry goes by, each with its sentence. */
 	names: { name: string; sentence: string }[];
 	/** The slugs of the entries it names. */

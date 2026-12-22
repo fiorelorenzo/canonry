@@ -6,8 +6,8 @@
 	 * turned that on. Typing again cancels the request, and anything that fails is left out.
 	 * Nothing here writes canon without its own click.
 	 */
-	import { untrack } from 'svelte';
-	import { SvelteSet } from 'svelte/reactivity';
+	import { tick, untrack } from 'svelte';
+	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import { resolve } from '$app/paths';
 	import { refreshAll } from '$app/navigation';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
@@ -35,7 +35,9 @@
 		entries,
 		asked,
 		locale,
-		onLink
+		onLink,
+		onUnlink,
+		onFocusText
 	}: {
 		/** What the GM paused on, or `null` while typing. */
 		paused: Paused | null;
@@ -48,8 +50,13 @@
 		/** The names a save's reading already asks about, which have their own chips. */
 		asked: string[];
 		locale: Locale;
-		/** Links the name of a new entry where it stands in the text. */
-		onLink: (name: string, sentence: string) => void;
+		/** Links the name of a new entry where it stands in the text; false when it found no
+		 * place to. */
+		onLink: (name: string, sentence: string) => boolean;
+		/** Takes that link back, once the entry is undone. */
+		onUnlink: (name: string) => void;
+		/** Puts focus back in the text, when no chip is left to hold it. */
+		onFocusText: () => void;
 	} = $props();
 
 	const t = $derived(messages(locale));
@@ -73,6 +80,31 @@
 	let failure = $state<string | null>(null);
 	/** Names answered here, which a later pause does not offer again. */
 	const answered = new SvelteSet<string>();
+	/** The kinds the GM picked, which a later pause does not guess over. */
+	const picked = new SvelteMap<string, EntityKindKey>();
+	/** What a screen reader is told when the chips change: who they are about, not all they say. */
+	let announcement = $state('');
+	let root = $state<HTMLDivElement>();
+
+	const kindOf = (name: string, guess: () => EntityKindKey): EntityKindKey =>
+		picked.get(name.toLowerCase()) ?? guess();
+
+	function announce(): void {
+		const about = [...names, ...ended].map((chip) => chip.name);
+		announcement = about.length
+			? t.entry.pause.announce(about.join(', '))
+			: claims.length
+				? t.entry.pause.wouldRead
+				: '';
+	}
+
+	/** Puts focus on the button `selector` finds once the chips are drawn, else in the text. */
+	async function focusChip(selector: string): Promise<void> {
+		await tick();
+		const button = root?.querySelector<HTMLElement>(selector);
+		if (button) button.focus({ preventScroll: true });
+		else onFocusText();
+	}
 
 	const known = (name: string) =>
 		answered.has(name.toLowerCase()) ||
@@ -95,6 +127,7 @@
 		names = [];
 		ended = [];
 		claims = [];
+		announcement = '';
 	}
 
 	async function ask(current: Paused, signal: AbortSignal): Promise<void> {
@@ -104,7 +137,7 @@
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
 				body: JSON.stringify({
-					paragraph: current.text,
+					paragraph: current.open,
 					entries: current.entries,
 					names: current.names.map((found) => found.name)
 				}),
@@ -134,11 +167,12 @@
 				.filter((found) => !rejected.has(found.name.toLowerCase()) && !known(found.name))
 				.map((found) => ({
 					...found,
-					kind: guessKind(found.name, found.sentence),
+					kind: kindOf(found.name, () => guessKind(found.name, found.sentence)),
 					read: false
 				}));
 			ended = line.ended;
 			claims = [];
+			announce();
 			return;
 		}
 		claims = line.claims;
@@ -147,13 +181,14 @@
 			const chip = {
 				name: read.name,
 				sentence: read.quote,
-				kind: read.kind as EntityKindKey,
+				kind: kindOf(read.name, () => read.kind as EntityKindKey),
 				read: true
 			};
 			const at = names.findIndex((other) => other.name.toLowerCase() === read.name.toLowerCase());
 			if (at < 0) names = [...names, chip];
 			else names[at] = chip;
 		}
+		announce();
 	}
 
 	/** The GM's one click on a name: the draft filed and accepted, or filed and turned down. */
@@ -161,6 +196,7 @@
 		if (busy) return;
 		busy = chip.name;
 		failure = null;
+		let focus: string | null = null;
 		try {
 			const response = await fetch(`${base}/pause/entry`, {
 				method: 'POST',
@@ -176,13 +212,18 @@
 				made = [...made, { ...chip, proposalId }];
 				noteAccept(universeSlug);
 				await refreshAll();
-				onLink(chip.name, chip.sentence);
-			} else void refreshLoremaster(universeSlug);
+				// A link made leaves the caret in the text, where the GM was writing.
+				if (!onLink(chip.name, chip.sentence)) focus = '[data-pause-undo]';
+			} else {
+				focus = '[data-pause-create]';
+				void refreshLoremaster(universeSlug);
+			}
 		} catch (err) {
 			failure = err instanceof InlineReviewError ? err.message : t.entry.pause.failed;
 		} finally {
 			busy = null;
 		}
+		if (focus) await focusChip(focus);
 	}
 
 	async function undo(chip: NameChip & { proposalId: string }): Promise<void> {
@@ -191,14 +232,18 @@
 		failure = null;
 		try {
 			await decideProposal(universeSlug, chip.proposalId, 'undo');
+			onUnlink(chip.name);
 			answered.delete(chip.name.toLowerCase());
 			made = made.filter((other) => other.proposalId !== chip.proposalId);
 			names = [...names, chip];
+			busy = null;
+			// Before the page's data is asked for again, so focus never moves under a GM who has
+			// gone back to writing meanwhile.
+			await focusChip(`[data-pause-name="${CSS.escape(chip.name)}"] [data-pause-create]`);
 			void refreshLoremaster(universeSlug);
 			await refreshAll();
 		} catch (err) {
 			failure = err instanceof InlineReviewError ? err.message : t.entry.pause.failed;
-		} finally {
 			busy = null;
 		}
 	}
@@ -206,7 +251,8 @@
 
 <!-- A held Enter decides one name, not the next one too (guardrail 1). -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div aria-live="polite" onkeydown={swallowHeldDecision} data-pause-chips>
+<div bind:this={root} onkeydown={swallowHeldDecision} data-pause-chips>
+	<p class="sr-only" role="status">{announcement}</p>
 	{#if names.length || ended.length || claims.length || made.length || failure}
 		<div class="space-y-3">
 			<h2 class="text-meta font-semibold text-ink-2">{t.entry.pause.heading}</h2>
@@ -240,6 +286,8 @@
 						<select
 							class="h-9 min-w-0 flex-1 rounded-md border-[1.5px] border-line-2 bg-panel px-2 text-body text-ink"
 							bind:value={chip.kind}
+							onchange={(event) =>
+								picked.set(chip.name.toLowerCase(), event.currentTarget.value as EntityKindKey)}
 						>
 							{#each kinds().browsable() as view (view.key)}
 								<option value={view.key}>
@@ -253,6 +301,7 @@
 							type="button"
 							size="sm"
 							busy={busy === chip.name}
+							data-pause-create
 							onclick={() => void answer(chip, 'accept')}
 						>
 							{t.entry.review.createEntry}
@@ -285,6 +334,7 @@
 						variant="ghost"
 						size="sm"
 						disabled={busy !== null}
+						data-pause-undo
 						onclick={() => void undo(chip)}
 					>
 						{t.entry.page.undo}
@@ -313,7 +363,7 @@
 				</ProposalFrame>
 			{/if}
 			{#if failure}
-				<Notice tone="danger">{failure}</Notice>
+				<Notice tone="danger" role="alert">{failure}</Notice>
 			{/if}
 		</div>
 	{/if}

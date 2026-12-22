@@ -10,11 +10,11 @@ describe('a plan in words', () => {
 		expect(it).not.toMatch(/credit[s ]|unlimited|illimitat/i);
 	});
 
-	it("promises a key of the GM's own for images and sound only", () => {
+	// The note above the plans says it, and it depends on the operator's switch (LOR-1695).
+	it("leaves the GM's own keys to the page's note", () => {
 		for (const locale of ['en', 'it'] as const) {
 			const paid = messages(locale).settings.billing.planCeiling(false, 5000, 600);
-			expect(paid).toContain('Replicate');
-			expect(paid).toMatch(/images and sound only|solo immagini e suoni/);
+			expect(paid).not.toMatch(/Replicate|ElevenLabs/);
 		}
 	});
 });
