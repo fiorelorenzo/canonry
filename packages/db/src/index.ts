@@ -21,9 +21,11 @@ export {
 	claimsBetween,
 	predicateWords,
 	proposedLinks,
+	storedLinks,
 	type LinkClaim,
 	type PredicateWords,
-	type ProposedLink
+	type ProposedLink,
+	type StoredLink
 } from './queries/world-map.js';
 export {
 	sessionsForUniverse,

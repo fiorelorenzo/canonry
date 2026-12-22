@@ -51,7 +51,7 @@
 
 {#snippet row(link: DatedLink)}
 	<li class="flex flex-wrap items-center gap-x-1.5 text-body text-ink-2">
-		<LineMark style={link.style} />
+		<LineMark style={link.style} byModel={link.byModel} />
 		{@render name(link.a)}
 		{word(link)}
 		{@render name(link.b)}

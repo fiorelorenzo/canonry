@@ -1,18 +1,15 @@
 /**
- * LOR-1273: what the map of links reads beyond the world itself (`claimsHoldingAt`): the links
- * still waiting for the GM, and what each line between two entries opens.
+ * LOR-1273: what the map of links reads: the links the world has, those still waiting for the
+ * GM, and what each line between two entries opens.
  */
-import { chainOrder, type ChainNode } from '@canonry/canon';
-import { and, eq, inArray, isNotNull } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, or } from 'drizzle-orm';
 import type { Db } from '../client.js';
 import { claim } from '../schema/claim.js';
-import { entity } from '../schema/entity.js';
 import { proposal } from '../schema/proposal.js';
 import { authoredOrigin } from '../schema/proposal-origin.js';
 import { relationType, relationTypeLabel } from '../schema/relation.js';
-import type { ProposalTrigger } from '../schema/enums.js';
-import { claimsHoldingAt, type WorldClaim } from './claims.js';
-import type { DerivationChain, DerivationStep } from './derived-claims.js';
+import type { ClaimSourceKind, ProposalTrigger } from '../schema/enums.js';
+import { derivationChains, type DerivationChain } from './derived-claims.js';
 import { readClaimTiming } from './proposals.js';
 import { readSentences, type ReadSentence } from './relations.js';
 
@@ -117,9 +114,57 @@ export async function proposedLinks(db: Db, universeId: string): Promise<Propose
 	});
 }
 
+/** A claim between two entries, as it is stored: derived ones are kept up to date by every
+ * writer of claims, so a map read costs no derivation. */
+export interface StoredLink {
+	id: string;
+	subjectEntityId: string;
+	predicateId: string;
+	objectEntityId: string;
+	sourceKind: ClaimSourceKind;
+	validFrom: number | null;
+	validTo: number | null;
+	validLabel: string | null;
+}
+
+/** Every active claim between two entries of the universe, of every session; with `between`,
+ * only those between these two, in either direction. */
+export async function storedLinks(
+	db: Db,
+	universeId: string,
+	between?: readonly [string, string]
+): Promise<StoredLink[]> {
+	const rows = await db
+		.select({
+			id: claim.id,
+			subjectEntityId: claim.subjectEntityId,
+			predicateId: claim.predicateId,
+			objectEntityId: claim.objectEntityId,
+			sourceKind: claim.sourceKind,
+			validFrom: claim.validFrom,
+			validTo: claim.validTo,
+			validLabel: claim.validLabel
+		})
+		.from(claim)
+		.where(
+			and(
+				eq(claim.universeId, universeId),
+				eq(claim.status, 'active'),
+				isNotNull(claim.objectEntityId),
+				between &&
+					or(
+						and(eq(claim.subjectEntityId, between[0]), eq(claim.objectEntityId, between[1])),
+						and(eq(claim.subjectEntityId, between[1]), eq(claim.objectEntityId, between[0]))
+					)
+			)
+		)
+		.orderBy(asc(claim.createdAt), asc(claim.id));
+	return rows.map((row) => ({ ...row, objectEntityId: row.objectEntityId! }));
+}
+
 /** One claim between two entries with what it stands on (guardrail 3). */
 export interface LinkClaim {
-	claim: WorldClaim;
+	claim: StoredLink;
 	/** The sentence it was written from, when it has a span in an entry's text. */
 	sentence: ReadSentence | null;
 	/** What the accepted proposal behind it showed, when it came from one. */
@@ -128,7 +173,7 @@ export interface LinkClaim {
 	chain: DerivationChain | null;
 }
 
-/** Every active claim between the two entries, in either direction and of every session. */
+/** Every active claim between the two entries, with what each stands on. */
 export async function claimsBetween(
 	db: Db,
 	universeId: string,
@@ -136,30 +181,33 @@ export async function claimsBetween(
 	b: string,
 	locale?: string
 ): Promise<LinkClaim[]> {
-	const world = await claimsHoldingAt(db, universeId, null);
-	const between = world.filter(
-		(c) =>
-			(c.subjectEntityId === a && c.objectEntityId === b) ||
-			(c.subjectEntityId === b && c.objectEntityId === a)
-	);
+	const between = await storedLinks(db, universeId, [a, b]);
 	if (between.length === 0) return [];
 
-	const stated = between.filter((c) => c.derivation === null).map((c) => c.id);
-	const sources =
-		stated.length === 0
-			? []
-			: await db
-					.select({
-						id: claim.id,
-						revisionId: claim.sourceRevisionId,
-						spanStart: claim.spanStart,
-						spanEnd: claim.spanEnd,
-						trigger: proposal.trigger,
-						evidence: proposal.evidence
-					})
-					.from(claim)
-					.leftJoin(proposal, eq(proposal.id, claim.proposalId))
-					.where(inArray(claim.id, stated));
+	const [sources, chains] = await Promise.all([
+		db
+			.select({
+				id: claim.id,
+				revisionId: claim.sourceRevisionId,
+				spanStart: claim.spanStart,
+				spanEnd: claim.spanEnd,
+				trigger: proposal.trigger,
+				evidence: proposal.evidence
+			})
+			.from(claim)
+			.leftJoin(proposal, eq(proposal.id, claim.proposalId))
+			.where(
+				inArray(
+					claim.id,
+					between.map((c) => c.id)
+				)
+			),
+		derivationChains(
+			db,
+			between.filter((c) => c.sourceKind === 'derived').map((c) => c.id),
+			locale
+		)
+	]);
 	const sourceOf = new Map(sources.map((source) => [source.id, source]));
 	const spanned = sources.flatMap((s) =>
 		s.revisionId !== null && s.spanStart !== null && s.spanEnd !== null
@@ -168,12 +216,6 @@ export async function claimsBetween(
 	);
 	const sentences = spanned.length === 0 ? [] : await readSentences(db, spanned);
 	const sentenceOf = new Map(spanned.map((s, index) => [s.id, sentences[index]!]));
-	const chains = await chainsFor(
-		db,
-		world,
-		between.filter((c) => c.derivation !== null),
-		locale
-	);
 
 	return between.map((c) => {
 		const source = sourceOf.get(c.id);
@@ -184,54 +226,4 @@ export async function claimsBetween(
 			chain: chains.get(c.id) ?? null
 		};
 	});
-}
-
-/** The chain of each derived claim of a world worked out on the read, which is not stored. */
-async function chainsFor(
-	db: Db,
-	world: readonly WorldClaim[],
-	derived: readonly WorldClaim[],
-	locale: string | undefined
-): Promise<Map<string, DerivationChain>> {
-	if (derived.length === 0) return new Map();
-	const byId = new Map(world.map((c) => [c.id, c]));
-	const nodes = new Map<string, ChainNode>(
-		world.map((c) => [
-			c.id,
-			{ id: c.id, rule: c.derivation?.rule ?? null, premiseIds: c.derivation?.premiseIds ?? [] }
-		])
-	);
-	const orders = new Map(derived.map((c) => [c.id, chainOrder(c.id, nodes)]));
-	const steps = [...new Set([...orders.values()].flat())].map((id) => byId.get(id)!);
-	const [words, entries] = await Promise.all([
-		predicateWords(
-			db,
-			steps.map((c) => c.predicateId),
-			locale
-		),
-		db
-			.select({ id: entity.id, name: entity.name, slug: entity.slug })
-			.from(entity)
-			.where(
-				inArray(entity.id, [
-					...new Set(steps.flatMap((c) => [c.subjectEntityId, c.objectEntityId!]))
-				])
-			)
-	]);
-	const entryOf = new Map(entries.map((row) => [row.id, row]));
-	const step = (id: string): DerivationStep => {
-		const c = byId.get(id)!;
-		return {
-			claimId: c.id,
-			rule: c.derivation?.rule ?? null,
-			sourceKind: c.sourceKind,
-			subject: entryOf.get(c.subjectEntityId)!,
-			predicate: words.get(c.predicateId)!,
-			object: entryOf.get(c.objectEntityId!)!,
-			validFrom: c.validFrom,
-			validTo: c.validTo,
-			premiseIds: c.derivation?.premiseIds ?? []
-		};
-	};
-	return new Map([...orders].map(([id, order]) => [id, order.map(step)]));
 }

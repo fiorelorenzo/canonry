@@ -4,12 +4,21 @@
  */
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { and, closeDb, createDb, createProposalPlan, eq, type Db } from '@canonry/db';
+import {
+	and,
+	closeDb,
+	createDb,
+	createProposalPlan,
+	eq,
+	refreshDerivedClaims,
+	type Db
+} from '@canonry/db';
 import {
 	SHIPPED_ENTITY_KIND_ID,
 	claim,
 	entity,
 	relationType,
+	revision,
 	universe,
 	universeMember,
 	user
@@ -69,8 +78,8 @@ async function world() {
 		key: string,
 		object: string,
 		interval: { validFrom?: number; validTo?: number } = {}
-	) =>
-		db.insert(claim).values({
+	) => {
+		await db.insert(claim).values({
 			universeId: row!.id,
 			subjectEntityId: subject,
 			predicateId: await predicate(key),
@@ -79,7 +88,42 @@ async function world() {
 			authorKind: 'human',
 			...interval
 		});
-	return { ...row!, add, say, predicate };
+		await refreshDerivedClaims(db, row!.id, { entityIds: [subject, object] });
+	};
+	/** The same link read from `sentence`, which is in `subject`'s text. */
+	const read = async (
+		subject: { id: string; name: string; body: string },
+		key: string,
+		object: string,
+		sentence: string,
+		interval: { validFrom?: number; validTo?: number } = {}
+	) => {
+		const [source] = await db
+			.insert(revision)
+			.values({
+				universeId: row!.id,
+				entityId: subject.id,
+				authorKind: 'human',
+				name: subject.name,
+				body: subject.body
+			})
+			.returning();
+		const spanStart = subject.body.indexOf(sentence);
+		await db.insert(claim).values({
+			universeId: row!.id,
+			subjectEntityId: subject.id,
+			predicateId: await predicate(key),
+			objectEntityId: object,
+			sourceKind: 'reading',
+			authorKind: 'human',
+			sourceRevisionId: source!.id,
+			spanStart,
+			spanEnd: spanStart + sentence.length,
+			...interval
+		});
+		await refreshDerivedClaims(db, row!.id, { entityIds: [subject.id, object] });
+	};
+	return { ...row!, add, say, read, predicate };
 }
 
 /** The route's own handler, called as `userId`. */
@@ -139,6 +183,7 @@ describe('the map of links (LOR-1273)', () => {
 			'written Inn part_of Harbour'
 		]);
 		expect(map.links.find((l) => l.style === 'proposed')!.byModel).toBe(true);
+		expect(map.dated.every((d) => d.byModel === false)).toBe(true);
 		expect(map.dated.map((d) => [d.a.name, d.b.name, d.style, d.to]).sort()).toEqual([
 			['Cellar', 'Harbour', 'derived', 1],
 			['Cellar', 'Inn', 'written', 1]
@@ -203,5 +248,37 @@ describe('the map of links (LOR-1273)', () => {
 		await expect(openLine(u.slug, 'cellar', 'harbour', `${ownerId}-other`)).rejects.toMatchObject({
 			status: 404
 		});
+	});
+
+	it('draws and counts one link once, however many claims say it', async () => {
+		const u = await world();
+		await u.add('Session 1', 'session');
+		const inn = await u.add('Inn', 'place', 'The inn is in the harbour. It stands in the harbour.');
+		const harbour = await u.add('Harbour', 'place');
+		const cellar = await u.add('Cellar', 'place', 'The cellar is under the inn. Under the inn.');
+		// Read twice from one entry, and written by the GM as well.
+		await u.read(inn, 'part_of', harbour.id, 'The inn is in the harbour.', { validTo: 1 });
+		await u.read(inn, 'part_of', harbour.id, 'It stands in the harbour.', { validTo: 1 });
+		await u.say(inn.id, 'part_of', harbour.id, { validTo: 1 });
+		// Read twice and nothing else: the one line stays a read one.
+		await u.read(cellar, 'part_of', inn.id, 'The cellar is under the inn.');
+		await u.read(cellar, 'part_of', inn.id, 'Under the inn.');
+
+		const map = await linkMap(db, u.id, { center: 'inn', whole: false, locale: 'en' });
+		const name = (i: number) => map.nodes[i]!.name;
+		expect(
+			map.links.map((l) => `${l.style} ${name(l.a)} ${name(l.b)}${l.read ? ' read' : ''}`).sort()
+		).toEqual(['derived Cellar Harbour', 'written Cellar Inn read', 'written Inn Harbour']);
+		expect(map.dated.map((d) => `${d.style} ${d.a.name} ${d.b.name}`).sort()).toEqual([
+			'derived Cellar Harbour',
+			'written Inn Harbour'
+		]);
+		// The line itself still opens on every claim, each with its own sentence.
+		const opened = await openLine(u.slug, 'inn', 'harbour', ownerId);
+		expect(new Set(opened.map((l) => l.id)).size).toBe(3);
+		expect(opened.flatMap((l) => l.sentence?.text ?? []).sort()).toEqual([
+			'It stands in the harbour.',
+			'The inn is in the harbour.'
+		]);
 	});
 });

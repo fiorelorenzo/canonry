@@ -8,7 +8,15 @@ const link = (
 	from: number | null,
 	to: number | null,
 	style: DatedLink['style'] = 'written'
-): DatedLink => ({ a: { name: a, slug: a }, b: { name: b, slug: b }, p: 0, style, from, to });
+): DatedLink => ({
+	a: { name: a, slug: a },
+	b: { name: b, slug: b },
+	p: 0,
+	style,
+	byModel: false,
+	from,
+	to
+});
 
 const dated = [
 	link('aldric', 'watch', null, 2),

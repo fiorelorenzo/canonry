@@ -47,7 +47,7 @@ export const GET: RequestHandler = async ({ params, url, locals }) => {
 		...claims.map(({ claim, sentence, proposal, chain }) => ({
 			...said(claim.subjectEntityId, claim.predicateId, claim.objectEntityId!),
 			id: claim.id,
-			style: claim.derivation ? ('derived' as const) : ('written' as const),
+			style: claim.sourceKind === 'derived' ? ('derived' as const) : ('written' as const),
 			sourceKind: claim.sourceKind,
 			byModel: false,
 			from: claim.validFrom,

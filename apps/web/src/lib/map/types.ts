@@ -39,6 +39,7 @@ export interface DatedLink {
 	b: { name: string; slug: string };
 	p: number;
 	style: LineStyle;
+	byModel: boolean;
 	from: number | null;
 	to: number | null;
 }

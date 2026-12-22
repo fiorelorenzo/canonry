@@ -3,11 +3,11 @@
  * revelation rule, so it never reaches the players.
  */
 import {
-	claimsHoldingAt,
 	eq,
 	predicateWords,
 	proposedLinks,
 	sessionsForUniverse,
+	storedLinks,
 	type Db
 } from '@canonry/db';
 import { entity, entityKind } from '@canonry/db/schema';
@@ -43,40 +43,49 @@ export async function linkMap(
 			.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
 			.where(eq(entity.universeId, universeId))
 			.orderBy(entity.name, entity.id),
-		claimsHoldingAt(db, universeId, null),
+		storedLinks(db, universeId),
 		proposedLinks(db, universeId),
 		sessionsForUniverse(db, universeId),
 		kindCatalogueFor(db, universeId, options.locale)
 	]);
 
-	const edges: Edge[] = [
-		...claims.flatMap((c) =>
-			c.objectEntityId === null
-				? []
-				: [
-						{
-							a: c.subjectEntityId,
-							b: c.objectEntityId,
-							predicateId: c.predicateId,
-							style: c.derivation ? ('derived' as const) : ('written' as const),
-							read: c.sourceKind === 'reading',
-							byModel: false,
-							from: c.validFrom,
-							to: c.validTo
-						}
-					]
-		),
-		...proposed.map((p) => ({
+	// One edge for one link, however many claims say it: a sentence read twice, or read and
+	// also written by the GM, is one line, one row and one change between sessions.
+	const merged = new Map<string, Edge>();
+	const add = (edge: Edge) => {
+		const key = `${edge.a} ${edge.b} ${edge.predicateId} ${edge.style} ${edge.from} ${edge.to}`;
+		const same = merged.get(key);
+		if (!same) merged.set(key, edge);
+		else {
+			same.read &&= edge.read;
+			same.byModel ||= edge.byModel;
+		}
+	};
+	for (const c of claims) {
+		add({
+			a: c.subjectEntityId,
+			b: c.objectEntityId,
+			predicateId: c.predicateId,
+			style: c.sourceKind === 'derived' ? 'derived' : 'written',
+			read: c.sourceKind === 'reading',
+			byModel: false,
+			from: c.validFrom,
+			to: c.validTo
+		});
+	}
+	for (const p of proposed) {
+		add({
 			a: p.subjectEntityId,
 			b: p.objectEntityId,
 			predicateId: p.predicateId,
-			style: 'proposed' as const,
+			style: 'proposed',
 			read: false,
 			byModel: p.byModel,
 			from: p.validFrom,
 			to: p.validTo
-		}))
-	];
+		});
+	}
+	const edges = [...merged.values()];
 
 	const indexOf = new Map(rows.map((row, index) => [row.id, index]));
 	const pairs = edges.map((e) => [indexOf.get(e.a)!, indexOf.get(e.b)!] as const);
@@ -115,7 +124,7 @@ export async function linkMap(
 		const { style, from, to } = edge;
 		if (from !== null || to !== null) {
 			const named = (i: number) => ({ name: rows[i]!.name, slug: rows[i]!.slug });
-			dated.push({ a: named(a), b: named(b), p, style, from, to });
+			dated.push({ a: named(a), b: named(b), p, style, byModel: edge.byModel, from, to });
 		}
 		if (sent.has(a) && sent.has(b)) {
 			links.push({

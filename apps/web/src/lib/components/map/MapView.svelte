@@ -21,8 +21,20 @@
 	let {
 		initial,
 		universeSlug,
-		locale
-	}: { initial: MapData; universeSlug: string; locale: Locale } = $props();
+		locale,
+		view = $bindable(),
+		at,
+		onmove
+	}: {
+		initial: MapData;
+		universeSlug: string;
+		locale: Locale;
+		/** Under 768px one of the two is on screen: 'list' or 'map'. */
+		view: string;
+		/** The sessions the GM is on and came from, by ordinal; null until they move. */
+		at: { now: number; was: number } | null;
+		onmove: (now: number, was: number) => void;
+	} = $props();
 
 	const t = $derived(messages(locale).map);
 	const relationLabels = $derived(messages(locale).relationTypeLabel);
@@ -30,20 +42,20 @@
 	let map = $state.raw(untrack(() => initial));
 	let selected = $state(untrack(() => initial.center));
 	let pair = $state.raw<[number, number] | null>(null);
-	/** Under 768px one of the two is on screen, the list first. */
-	let view = $state('list');
 	let canvas: MapCanvas | undefined = $state();
 
-	/** The session shown, as a place in `map.sessions`, and the one the GM came from: at first
+	/** The session shown and the one the GM came from, as places in `map.sessions`: at first
 	 * the latest, against the one before it. */
-	const latest = untrack(() => initial.sessions.length - 1);
-	let cursor = $state(latest);
-	let was = $state<number | null>(latest > 0 ? latest - 1 : null);
+	const placeOf = (ordinal: number) => map.sessions.findIndex((s) => s.ordinal === ordinal);
+	const kept = $derived(at && placeOf(at.now) !== -1 ? at : null);
+	const cursor = $derived(kept ? placeOf(kept.now) : map.sessions.length - 1);
+	const was = $derived.by(() => {
+		const place = kept ? placeOf(kept.was) : cursor - 1;
+		return place < 0 ? null : place;
+	});
 	const session = $derived(map.sessions[cursor]?.ordinal ?? null);
 	function moveCursor(next: number) {
-		if (next === cursor) return;
-		was = cursor;
-		cursor = next;
+		if (next !== cursor) onmove(map.sessions[next]!.ordinal, session!);
 	}
 	function showEntry(slug: string) {
 		const index = map.nodes.findIndex((node) => node.slug === slug);
@@ -125,7 +137,7 @@
 		<EmptyState kind="derived" message={t.empty} explanation={t.emptyExplanation} />
 	</div>
 {:else}
-	<div class="flex flex-col gap-3 px-4 py-4 md:px-6">
+	<div class="flex flex-col gap-3 px-4 py-4 md:min-h-0 md:flex-1 md:px-6">
 		<div class="flex flex-wrap items-center gap-x-5 gap-y-2">
 			<Segmented
 				name="map-view"
@@ -175,11 +187,13 @@
 			<p class="text-body text-danger" role="alert">{t.failed}</p>
 		{/if}
 
-		<div class="grid min-w-0 gap-4 md:grid-cols-[minmax(0,1fr)_22rem]">
-			<div class={['relative min-w-0', view !== 'map' && 'hidden md:block']}>
+		<div
+			class="grid min-w-0 gap-4 md:min-h-[20rem] md:flex-1 md:grid-cols-[minmax(0,1fr)_22rem] md:grid-rows-[minmax(0,1fr)]"
+		>
+			<div class={['relative min-w-0 md:min-h-0', view !== 'map' && 'hidden md:block']}>
 				<MapCanvas
 					bind:this={canvas}
-					class="h-[62dvh] w-full bg-paper md:h-[calc(100dvh-var(--page-band-h)-16rem)] md:min-h-[22rem]"
+					class="h-[62dvh] w-full bg-paper md:h-full"
 					{map}
 					{links}
 					{selected}
@@ -219,7 +233,12 @@
 				</div>
 			</div>
 
-			<div class={['flex min-w-0 flex-col gap-4', view !== 'list' && 'hidden md:flex']}>
+			<div
+				class={[
+					'flex min-w-0 flex-col gap-4 md:min-h-0 md:overflow-y-auto md:p-1',
+					view !== 'list' && 'hidden md:flex'
+				]}
+			>
 				<div>
 					<label for="map-find" class="text-meta font-semibold text-muted">{t.find}</label>
 					<Input
