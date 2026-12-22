@@ -39,3 +39,11 @@
 	text-decoration: underline wavy var(--color-danger) 1px;
 	text-underline-offset: 4px;
 }
+
+/* A quoted sentence takes curly double quotes in both languages, as every string of the
+ * interface does: the browser's own marks for Italian are guillemets. */
+@layer base {
+	q {
+		quotes: '\201C' '\201D';
+	}
+}

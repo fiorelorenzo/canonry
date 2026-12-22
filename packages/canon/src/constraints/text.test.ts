@@ -112,7 +112,7 @@ describe('what a flag says', () => {
 			'Aldric Vane is placed in Valdoria and in Cairnmouth at session 6, and neither is part of the other.'
 		);
 		expect(renderFlagReason(SAMPLES.acts_after_end!, 'it')).toBe(
-			'Aldric Vane \u00e8 segnato come \u00abdead\u00bb dalla sessione 4, e Aldric Vane \u00abemploys\u00bb Bryn Oswald comincia nella sessione 6, dopo.'
+			'Aldric Vane \u00e8 segnato come \u201cdead\u201d dalla sessione 4, e Aldric Vane \u201cemploys\u201d Bryn Oswald comincia nella sessione 6, dopo.'
 		);
 	});
 
@@ -121,7 +121,7 @@ describe('what a flag says', () => {
 			'Aldric Vane \u201clocated in\u201d Valdoria from session 2 to session 5'
 		);
 		expect(renderClaimLine(claim({ validTo: 5 }), 'it')).toBe(
-			'Aldric Vane \u00ablocated in\u00bb Valdoria fino alla sessione 5'
+			'Aldric Vane \u201clocated in\u201d Valdoria fino alla sessione 5'
 		);
 		expect(renderWhen({ validFrom: 4, validTo: 4 }, 'en')).toBe('at session 4');
 		expect(renderWhen({ validFrom: null, validTo: null }, 'it')).toBe('');
