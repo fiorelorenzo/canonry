@@ -140,15 +140,17 @@ describe('import job lifecycle and matching queries (issues #26, #27, #30, #36)'
 			const first = await makeJob();
 			const second = await makeJob();
 
-			// issue #682: read `first` before `second`, not after. Both counts include every
-			// queued row in the database, and `metrics.test.ts` inserts import jobs backdated to
-			// 2026-01-01, so a sibling insert between the two reads only ever raises the position
-			// read second. Reading the older job first therefore keeps the comparison true, and
-			// reading it last was one interleaving away from inverting it.
-			const firstPosition = await queuePositionFor(db, first.id);
+			// The count takes in every queued row of the shared database, and sibling files add and
+			// delete some while this runs (#682, LOR-1603): both positions come from one snapshot.
+			const [firstPosition, secondPosition] = await db.transaction(
+				async (tx) => [
+					await queuePositionFor(tx as unknown as Db, first.id),
+					await queuePositionFor(tx as unknown as Db, second.id)
+				],
+				{ isolationLevel: 'repeatable read' }
+			);
 			expect(firstPosition).toBeGreaterThanOrEqual(1);
-			const secondPosition = await queuePositionFor(db, second.id);
-			expect(secondPosition).toBeGreaterThan(firstPosition);
+			expect(secondPosition).toBeGreaterThan(firstPosition!);
 
 			await admitImportJob(db, first.id, TEST_CONCURRENCY_LIMIT);
 			expect(await queuePositionFor(db, first.id)).toBe(0);

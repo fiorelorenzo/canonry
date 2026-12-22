@@ -108,7 +108,12 @@ export const actions: Actions = {
 			}
 			if (err instanceof McpGrantError) {
 				return fail(400, {
-					error: err.code === 'not_owner' ? t.errors.notYours : t.errors.scopeNotAsked,
+					error:
+						err.code === 'not_owner'
+							? t.errors.notYours
+							: err.code === 'assistants_off'
+								? t.errors.assistantsOff
+								: t.errors.scopeNotAsked,
 					field: null,
 					...kept
 				});
