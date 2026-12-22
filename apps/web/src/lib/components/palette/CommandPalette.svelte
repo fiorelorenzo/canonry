@@ -79,9 +79,11 @@
 	import { aliasLabel } from '#lib/aliasLabel.ts';
 	import { resolve } from '$app/paths';
 	import MessageCircleQuestionIcon from '@lucide/svelte/icons/message-circle-question-mark';
+	import PlusIcon from '@lucide/svelte/icons/plus';
 	import SendIcon from '@lucide/svelte/icons/send';
 	import * as Command from '#lib/components/ui/command/index.ts';
-	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { KindSymbol } from '#lib/components/ui/kind-symbol/index.ts';
 	import { KeyHint, type KeyHintPair } from '#lib/components/ui/key-hint/index.ts';
 	import * as InputGroup from '#lib/components/ui/input-group/index.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
@@ -275,9 +277,16 @@
 		groupClass={docked
 			? 'rounded-none! border-0! bg-transparent! shadow-none! px-3! py-1.5! dark:bg-transparent!'
 			: undefined}
-		trailing={docked ? sendControl : undefined}
+		trailing={docked ? sendControl : closeControl}
 		growing={docked}
 	/>
+{/snippet}
+
+{#snippet closeControl()}
+	<Button variant="ghost" size="sm" onclick={closePalette} aria-label={t.closeLabel}>
+		{t.close}
+		<kbd class="rounded-sm border border-line-2 px-1 font-mono text-meta text-ink-2">Esc</kbd>
+	</Button>
 {/snippet}
 
 {#snippet sendControl()}
@@ -293,19 +302,41 @@
 	</InputGroup.Button>
 {/snippet}
 
+<!-- What the typed words can do: ask about them, or start an entry by that name. -->
+{#snippet typed()}
+	<Command.Group heading={t.typedHeading}>
+		{#if !isQuestion}
+			<Command.LinkItem
+				href={`${resolve(`w/${universeSlug}/entries/new`)}?name=${encodeURIComponent(trimmedQuery)}`}
+				onSelect={rowSelected}
+			>
+				<PlusIcon aria-hidden="true" />
+				<span class="min-w-0 truncate">{t.createEntry} <b>{trimmedQuery}</b></span>
+			</Command.LinkItem>
+		{/if}
+		<Command.Item value={`ask:${trimmedQuery}`} onSelect={askElsewhere}>
+			<MessageCircleQuestionIcon aria-hidden="true" />
+			<span class="min-w-0 truncate">
+				{isQuestion ? t.askQuestion : t.askAbout} <b>{trimmedQuery}</b>
+			</span>
+		</Command.Item>
+	</Command.Group>
+{/snippet}
+
 {#snippet results()}
 	{#if mode === 'universe' && universeSlug}
 		{#snippet entryRow(hit: EntitySearchHit)}
 			<Command.LinkItem href={resolve(`w/${universeSlug}/e/${hit.slug}`)} onSelect={rowSelected}>
-				<span class="min-w-0 truncate">{hit.name}</span>
+				<KindSymbol kind={kinds().root(hit.type)} size="sm" />
+				<span class="min-w-0 truncate font-semibold">{hit.name}</span>
 				{#if hit.matchedAlias}
 					<span class="shrink-0 text-meta text-muted">
 						{t.akaHint(aliasLabel({ text: hit.matchedAlias, language: hit.matchedAliasLanguage }))}
 					</span>
 				{/if}
-				<Badge class="ml-auto shrink-0">
+				<span class="ml-auto shrink-0 text-meta text-muted">
 					{kinds().label(hit.type, messages(locale).universe.index.filters.typeLabel)}
-				</Badge>
+				</span>
 			</Command.LinkItem>
 		{/snippet}
 
@@ -327,14 +358,8 @@
 				{/if}
 			{/if}
 		{:else}
-			{#if isQuestion && universeSlug}
-				<Command.Group heading={t.askHeading}>
-					<Command.Item value={`ask:${trimmedQuery}`} onSelect={askElsewhere}>
-						<MessageCircleQuestionIcon aria-hidden="true" />
-						<span class="min-w-0 truncate">{t.askAction(trimmedQuery)}</span>
-						<Command.Shortcut>{t.askHint}</Command.Shortcut>
-					</Command.Item>
-				</Command.Group>
+			{#if isQuestion}
+				{@render typed()}
 			{/if}
 
 			{#if trimmedQuery.length > 0}
@@ -349,6 +374,10 @@
 						{/each}
 					{/if}
 				</Command.Group>
+			{/if}
+
+			{#if !isQuestion && trimmedQuery.length > 0}
+				{@render typed()}
 			{/if}
 		{/if}
 	{/if}
@@ -368,15 +397,19 @@
 			</Command.Group>
 		{/if}
 
-		{#if actions.length > 0}
-			<Command.Group heading={t.actionsHeading}>
-				{#each actions as action (action.id)}
-					<Command.LinkItem href={action.href} onSelect={rowSelected}>
-						<span class="min-w-0 truncate">{action.label}</span>
-					</Command.LinkItem>
-				{/each}
-			</Command.Group>
-		{/if}
+		{#each [['act', t.actionsHeading], ['go', t.goHeading]] as const as [group, heading] (group)}
+			{@const rows = actions.filter((action) => action.group === group)}
+			{#if rows.length > 0}
+				<Command.Group {heading}>
+					{#each rows as action (action.id)}
+						<Command.LinkItem href={action.href} onSelect={rowSelected}>
+							<action.icon aria-hidden="true" />
+							<span class="min-w-0 truncate">{action.label}</span>
+						</Command.LinkItem>
+					{/each}
+				</Command.Group>
+			{/if}
+		{/each}
 
 		<Command.Empty>{t.emptyMessage}</Command.Empty>
 	{/if}

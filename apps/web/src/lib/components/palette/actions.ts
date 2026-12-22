@@ -11,6 +11,15 @@
  * already cover the same destination (`/settings/appearance`) under a real label, and
  * showing both would put two rows on the same href.
  */
+import type { Component } from 'svelte';
+import CoinsIcon from '@lucide/svelte/icons/coins';
+import DownloadIcon from '@lucide/svelte/icons/download';
+import GlobeIcon from '@lucide/svelte/icons/globe';
+import KeyRoundIcon from '@lucide/svelte/icons/key-round';
+import LanguagesIcon from '@lucide/svelte/icons/languages';
+import PlusIcon from '@lucide/svelte/icons/plus';
+import SunMoonIcon from '@lucide/svelte/icons/sun-moon';
+import UserIcon from '@lucide/svelte/icons/user';
 import { resolve } from '$app/paths';
 import { messages, type Locale } from '#lib/i18n/index.ts';
 import {
@@ -19,11 +28,15 @@ import {
 	NAV_GROUPS,
 	SETTINGS_ITEM
 } from '#lib/components/shell/nav.ts';
+import { ACCOUNT_NAV_ICONS, NAV_ICONS } from '#lib/components/shell/nav-icons.ts';
 
 export interface PaletteAction {
 	id: string;
 	label: string;
 	href: string;
+	/** `act` does something, `go` opens a place. */
+	group: 'act' | 'go';
+	icon: Component;
 }
 
 export function paletteActions(
@@ -40,13 +53,17 @@ export function paletteActions(
 			actions.push({
 				id: `nav-${item.id}`,
 				label: t.universe.nav[item.id],
-				href: resolve(item.href(universeSlug))
+				href: resolve(item.href(universeSlug)),
+				group: item.id === 'import' ? 'act' : 'go',
+				icon: NAV_ICONS[item.id]
 			});
 		}
 		actions.push({
 			id: 'new-entry',
 			label: t.universe.index.newEntryAction,
-			href: resolve(`w/${universeSlug}/entries/new`)
+			href: resolve(`w/${universeSlug}/entries/new`),
+			group: 'act',
+			icon: PlusIcon
 		});
 	}
 
@@ -56,7 +73,9 @@ export function paletteActions(
 			actions.push({
 				id: `account-nav-${item.id}`,
 				label: t.shell.sidebar.accountNav[item.id],
-				href: resolve(item.href)
+				href: resolve(item.href),
+				group: 'go',
+				icon: ACCOUNT_NAV_ICONS[item.id]
 			});
 		}
 	}
@@ -64,37 +83,51 @@ export function paletteActions(
 	actions.push({
 		id: 'new-universe',
 		label: t.universe.switcher.newUniverse,
-		href: resolve('onboarding')
+		href: resolve('onboarding'),
+		group: 'act',
+		icon: GlobeIcon
 	});
 	actions.push({
 		id: 'settings-account',
 		label: t.shell.palette.accountSettingsAction,
-		href: resolve('settings/account')
+		href: resolve('settings/account'),
+		group: 'go',
+		icon: UserIcon
 	});
 	actions.push({
 		id: 'settings-appearance',
 		label: t.settings.appearance.title,
-		href: resolve('settings/appearance')
+		href: resolve('settings/appearance'),
+		group: 'go',
+		icon: SunMoonIcon
 	});
 	actions.push({
 		id: 'settings-language',
 		label: t.settings.language.title,
-		href: resolve('settings/language')
+		href: resolve('settings/language'),
+		group: 'go',
+		icon: LanguagesIcon
 	});
 	actions.push({
 		id: 'settings-keys',
 		label: t.settings.keys.title,
-		href: resolve('settings/keys')
+		href: resolve('settings/keys'),
+		group: 'go',
+		icon: KeyRoundIcon
 	});
 	actions.push({
 		id: 'settings-billing',
 		label: t.settings.billing.title,
-		href: resolve('settings/billing')
+		href: resolve('settings/billing'),
+		group: 'go',
+		icon: CoinsIcon
 	});
 	actions.push({
 		id: 'settings-export',
 		label: t.settings.export.title,
-		href: resolve('settings/export')
+		href: resolve('settings/export'),
+		group: 'go',
+		icon: DownloadIcon
 	});
 
 	return actions;

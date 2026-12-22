@@ -2938,6 +2938,29 @@ Decided by the agent that built LOR-1679 where the card was silent. Not a decisi
 | B230 | What does a revealed entry's copy do when the GM allows the entry again? | **It comes back as it was.** Keeping an entry takes it off the players' wiki at once and deletes nothing; allowing it again gives players exactly what they last read, and edits made meanwhile wait for a reveal like any other (B161). The control says so before it is pressed.                                                                                                                                                                                                                                    |
 | B231 | Can a kept entry be revealed?                                            | **No, nor anything about it.** A tap at the table is refused and says why, a queued session log stays queued, and a claim with a kept entry at either end, or read from one, is refused: a record made meanwhile would publish it the moment it was allowed again. A kept session in which something else is revealed gives the diary its name only, never its recap. While it is kept, no page of an entry names it, and revealing an entry again leaves whatever was told about a kept one as players last read it. |
 
+## Builder's call (LOR-1602), December 2026, not yet confirmed by Lorenzo
+
+Decided by the agent that built LOR-1602 where the card and the RD rows were silent or the drawing crossed them. Not a decision of Lorenzo's until he says so; moving a row means editing it and saying so on LOR-1602.
+
+| ID   | Question                                               | Answer                                                                                                                           |
+| ---- | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| B290 | Does the public profile's bar carry the mark?          | **No, the name in words.** The mark's dots are amber, and these pages carry nothing of the Loremaster's.                         |
+| B291 | Does the profile show initials in a circle, as drawn?  | **No.** The product has no avatars anywhere a stranger reads (issue #158).                                                       |
+| B292 | How is the page of something not yet discovered boxed? | **A solid rule, not the drawn dashed one.** A dashed line means proposed (RD3), and nothing here is. It links back to the diary. |
+| B293 | What prints?                                           | **The page alone, in the light palette whatever the screen wears.**                                                              |
+
+## Builder's call (LOR-1607), December 2026, not yet confirmed by Lorenzo
+
+Decided by the agent that built LOR-1607 where the card and the RD rows were silent or the drawing crossed them. Not a decision of Lorenzo's until he says so; moving a row means editing it and saying so on LOR-1607.
+
+| ID   | Question                                                               | Answer                                                                                                                                        |
+| ---- | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| B294 | Do the guides, privacy and staff pages leave the app's rail, as drawn? | **No.** A signed-in reader keeps the shell; a signed-out one gets a small bar with the mark, Guides, Privacy and Sign in.                     |
+| B295 | What is a `homebrew` world called?                                     | **“Homebrew” in English, “Originale” in Italian**; `derived` is “derived from”, naming the world it reads. The product keeps saying universe. |
+| B296 | Is the palette full screen on a phone, as drawn?                       | **No, it stays a dialog.** The row that asks the Loremaster wears a plain icon: the face is only beside a sentence about its state (RD5).     |
+| B297 | Where is the list of import sources on a guide?                        | **A row above the text at every width.** The drawn side column and the button that starts an import are not added.                            |
+| B298 | What are OneNote's menus called in Italian?                            | **The Italian Office names, with the English one beside the first.**                                                                          |
+
 ## Builder's call (LOR-1301), December 2026, not yet confirmed by Lorenzo
 
 | #    | Question                                                                  | Answer                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |

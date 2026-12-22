@@ -11,9 +11,7 @@
 	 * you vs. the copilot writing into an entry).
 	 *
 	 * Locale-aware like the rest of #120's surfaces (`data.locale`, no own load needed - this
-	 * route has no `+page.server.ts`, so `PageData` is exactly the root layout's data), unlike
-	 * its sibling docs pages (`/docs`, `/docs/import`, `/privacy`), which predate the
-	 * catalogue and are issue #121's sweep, not this one's. */
+	 * route has no `+page.server.ts`, so `PageData` is exactly the root layout's data). */
 	import DocPage from '#lib/components/docs/DocPage.svelte';
 	import { messages } from '#lib/i18n/index.ts';
 	import type { PageData } from './$types';
@@ -27,7 +25,7 @@
 	<title>{t.title}: Canonry</title>
 </svelte:head>
 
-<DocPage title={t.title} eyebrow="Docs">
+<DocPage title={t.title}>
 	<p>{t.intro}</p>
 
 	<h2>{t.interfaceHeading}</h2>

@@ -40,15 +40,15 @@
 
 <svelte:head><title>{t.players.indexTitle} &middot; {data.universe.name}</title></svelte:head>
 
-<Page width="reading" title={t.players.indexTitle} description={t.players.indexSubtitle}>
+<Page width="reading" quiet title={t.players.indexTitle} description={t.players.indexSubtitle}>
 	{#if data.sessions.length === 0}
 		<EmptyState kind="cold" message={t.players.emptyState} />
 	{:else}
-		<ul class="flex flex-col divide-y divide-line">
+		<ul class="divide-y divide-line">
 			{#each data.sessions as session (session.id)}
 				<li class="py-8 first:pt-0">
 					<p class="text-meta text-muted">{formatWhen(session.revealedAt)}</p>
-					<h2 class="mt-1 font-serif text-title font-semibold text-ink">{session.name}</h2>
+					<h2 class="font-display text-head text-ink">{session.name}</h2>
 
 					{#if session.coverImageId}
 						<div class="mt-3">
@@ -70,16 +70,14 @@
 						/>
 					</article>
 
-					<section class="mt-4">
-						<h3 class="text-meta font-semibold tracking-wide text-muted uppercase">
-							{t.players.learnedHeading}
-						</h3>
+					<section class="mt-5">
+						<h3 class="text-title font-semibold text-ink">{t.players.learnedHeading}</h3>
 						{#if session.revelations.length === 0}
 							<EmptyState kind="settled" message={t.players.learnedEmpty} />
 						{:else}
-							<ul class="mt-2 flex flex-col gap-2">
+							<ul class="mt-1 divide-y divide-line">
 								{#each session.revelations as rev (rev.id)}
-									<li class="text-body text-ink-2">
+									<li class="py-2.5 text-body text-ink-2">
 										{#if rev.kind === 'relation'}
 											<InlineLink href={resolve(`p/${data.universe.slug}/${rev.from.slug}`)}>
 												{rev.from.name}
