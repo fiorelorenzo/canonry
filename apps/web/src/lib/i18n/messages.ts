@@ -2000,7 +2000,7 @@ export interface Messages {
 			>;
 			lost: string;
 			unreachable: string;
-			stalled: string;
+			interrupted: { resumes: string; stops: string };
 			reload: string;
 			processed: (done: number, total: number) => string;
 			reading: string;

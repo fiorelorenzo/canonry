@@ -22,7 +22,7 @@ import {
 	resumeEstimate,
 	resumePlan
 } from '#lib/server/onboarding.ts';
-import { isStalled, startQueuedImports } from '#lib/server/import-queue.ts';
+import { interrupted, startQueuedImports } from '#lib/server/import-queue.ts';
 import { requireJobAccess } from './job-access.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -53,7 +53,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 			documentCount: job.documentCount,
 			processed: documentsSettled(job.checkpoint),
 			outcomeNote: job.outcomeNote,
-			stalled: isStalled(job)
+			interrupted: interrupted(job)
 		},
 		universe: { slug: access.universe.slug, name: access.universe.name },
 		// Guardrail 4: no Loremaster is drawn over a run a parser does.

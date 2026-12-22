@@ -22,6 +22,11 @@ export const REQUEST_DEADLINE_MS = 5 * 60_000;
  */
 export function limitRequestTime(server, deadlineMs = REQUEST_DEADLINE_MS) {
 	server.requestTimeout = 0;
+	// Node answers an `Expect` it does not know without emitting `request`, so nothing below
+	// would time it: the connection is closed with the answer.
+	server.on('checkExpectation', (_request, response) => {
+		response.writeHead(417, { connection: 'close' }).end();
+	});
 	server.prependListener(
 		'request',
 		/** @param {TimedRequest} request */ (request) => {

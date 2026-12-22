@@ -1968,8 +1968,12 @@ export const it: Messages = {
 			},
 			lost: 'Questa pagina non riesce più a seguire l’import. Ricarica per vedere a che punto è.',
 			unreachable: 'Il server non risponde. La pagina si aggiorna quando torna.',
-			stalled:
-				'L’import si è interrotto e riprende da solo, di solito entro pochi minuti. Quello che ha già proposto resta.',
+			interrupted: {
+				resumes:
+					'L’import si è interrotto e riprende da solo, di solito entro pochi minuti. Quello che ha già proposto resta.',
+				stops:
+					'L’import si è interrotto troppe volte e sta per essere fermato. Quello che ha già proposto resta.'
+			},
 			reload: 'Ricarica',
 			processed: (done, total) =>
 				`${done} di ${total} document${total === 1 ? 'o letto' : 'i letti'}`,

@@ -1918,8 +1918,12 @@ export const en: Messages = {
 			},
 			lost: 'This page can no longer follow the import. Reload to see where it is.',
 			unreachable: 'The server is not answering. This page catches up when it is back.',
-			stalled:
-				'The import was interrupted and carries on by itself, usually within a few minutes. What it has already proposed is kept.',
+			interrupted: {
+				resumes:
+					'The import was interrupted and carries on by itself, usually within a few minutes. What it has already proposed is kept.',
+				stops:
+					'The import has been interrupted too often and is about to be stopped. What it has already proposed is kept.'
+			},
 			reload: 'Reload',
 			processed: (done, total) => `${done} of ${total} document${total === 1 ? '' : 's'} read`,
 			reading: 'Reading your notes. You can leave this page: the import goes on.',

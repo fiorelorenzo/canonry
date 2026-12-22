@@ -117,8 +117,8 @@
 				<p class="text-body text-ink-2" role="status">{t.job.unreachable}</p>
 			{:else if job.status === 'queued'}
 				<p class="text-body text-ink-2" role="status">{t.job.waiting}</p>
-			{:else if running && job.stalled}
-				<p class="text-body text-ink-2" role="status">{t.job.stalled}</p>
+			{:else if running && job.interrupted}
+				<p class="text-body text-ink-2" role="status">{t.job.interrupted[job.interrupted]}</p>
 			{:else if running && data.byParser}
 				<p class="text-body text-ink-2" role="status">{t.job.reading}</p>
 			{:else if running}

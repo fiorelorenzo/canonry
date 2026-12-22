@@ -26,7 +26,13 @@ import { ImportJobRunner, type RunImportJobParams } from '@canonry/import';
 import postgres from 'postgres';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startImport } from './import-flow.ts';
-import { isStalled, startQueuedImports, tendImportQueue, IMPORT_LEASE_MS } from './import-queue.ts';
+import {
+	interrupted,
+	startQueuedImports,
+	tendImportQueue,
+	IMPORT_LEASE_MS,
+	MAX_IMPORT_RESTARTS
+} from './import-queue.ts';
 import { cancelImportRun, runningImports, storeUpload } from './onboarding.ts';
 import { testDatabaseUrl } from '../../test-database-url.ts';
 
@@ -325,9 +331,12 @@ describe('an import a restart left running', () => {
 			leaseHolder: 'gone',
 			leaseExpiresAt: new Date(Date.now() + IMPORT_LEASE_MS - 30_000)
 		});
-		expect(isStalled(job)).toBe(false);
-		expect(isStalled({ ...job, leaseExpiresAt: new Date(Date.now() + 30_000) })).toBe(true);
-		expect(isStalled({ ...job, status: 'queued' })).toBe(false);
+		const late = { ...job, leaseExpiresAt: new Date(Date.now() + 30_000) };
+		expect(interrupted(job)).toBeNull();
+		expect(interrupted(late)).toBe('resumes');
+		// At the restart limit the sweep ends it instead.
+		expect(interrupted({ ...late, restarts: MAX_IMPORT_RESTARTS })).toBe('stops');
+		expect(interrupted({ ...late, status: 'queued' })).toBeNull();
 	});
 
 	it('is left to its process while the lease lasts', async () => {

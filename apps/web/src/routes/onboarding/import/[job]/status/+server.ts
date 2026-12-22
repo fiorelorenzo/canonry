@@ -8,7 +8,7 @@ import { requireJobAccess } from '../job-access.ts';
 import { db } from '#lib/server/db.ts';
 import { importFeed } from '#lib/server/import-feed.ts';
 import { documentsSettled, proposalsForImportJob } from '#lib/server/onboarding.ts';
-import { isStalled } from '#lib/server/import-queue.ts';
+import { interrupted } from '#lib/server/import-queue.ts';
 import { messages } from '#lib/i18n/index.ts';
 import type { RequestHandler } from './$types';
 
@@ -22,7 +22,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 			documentCount: job.documentCount,
 			processed: documentsSettled(job.checkpoint),
 			outcomeNote: job.outcomeNote,
-			stalled: isStalled(job)
+			interrupted: interrupted(job)
 		},
 		proposals: await importFeed(job, proposals)
 	});
