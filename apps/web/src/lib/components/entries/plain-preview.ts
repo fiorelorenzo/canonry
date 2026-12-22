@@ -1,13 +1,12 @@
 /**
  * The opening of an entry as plain sentences, for the list's preview: the words the GM wrote
- * without the markdown around them. Secret blocks are kept (this is the GM's own page); only
- * their fences go.
+ * without the markdown around them. `:::secret` and `:::gmnote` blocks are left out: a preview
+ * shows no fence, so their words would read as something the players could know.
  */
-import { stripMentionSyntax } from '@canonry/lang';
+import { stripMentionSyntax, stripSecretsForPlayers } from '@canonry/lang';
 
 export function plainPreview(body: string, limit = 420): string {
-	const text = stripMentionSyntax(body)
-		.replace(/^:::.*$/gm, '')
+	const text = stripMentionSyntax(stripSecretsForPlayers(body))
 		.replace(/!\[[^\]]*\]\([^)]*\)/g, '')
 		.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
 		.replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+\.)\s+/gm, '')

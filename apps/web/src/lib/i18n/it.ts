@@ -2140,6 +2140,9 @@ export const it: Messages = {
 					facts: (count) => (count === 1 ? '1 fatto' : `${count} fatti`),
 					moreLinks: (count) => (count === 1 ? 'un altro' : `altri ${count}`),
 					noLinks: 'Nessun legame. Nasce quando il testo nomina un\u2019altra voce.',
+					holdsSecret: 'Contiene anche un segreto che i giocatori non vedono.',
+					holdsNote: 'Contiene anche una nota del GM che i giocatori non vedono.',
+					holdsBoth: 'Contiene anche un segreto e una nota del GM che i giocatori non vedono.',
 					noText: 'Ancora niente di scritto.',
 					open: 'Apri',
 					write: 'Scrivi'
@@ -2167,6 +2170,7 @@ export const it: Messages = {
 				openExisting: (name) => `Apri ${name}`,
 				draftPending:
 					'Il Loremaster propone questo nome anche in Da decidere. Salvando qui la proposta resta aperta.',
+				leaveAsk: 'Uscire senza salvare? Quello che hai scritto qui va perso.',
 				playersNote: 'I giocatori non la vedono finché non la riveli.',
 				save: 'Salva',
 				saving: 'Salvataggio\u2026',

@@ -2368,6 +2368,10 @@ export interface Messages {
 					facts: (count: number) => string;
 					moreLinks: (count: number) => string;
 					noLinks: string;
+					/** Said beside an excerpt that leaves such blocks out. */
+					holdsSecret: string;
+					holdsNote: string;
+					holdsBoth: string;
 					noText: string;
 					open: string;
 					write: string;
@@ -2395,6 +2399,8 @@ export interface Messages {
 				existsHint: string;
 				openExisting: (name: string) => string;
 				draftPending: string;
+				/** Asked before leaving a page that holds unsaved text. */
+				leaveAsk: string;
 				playersNote: string;
 				save: string;
 				saving: string;

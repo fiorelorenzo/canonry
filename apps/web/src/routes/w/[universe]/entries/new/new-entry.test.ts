@@ -118,6 +118,22 @@ describe('/w/[universe]/entries/new', () => {
 		expect(await response.json()).toMatchObject({ existing: { slug: 'valdoria' }, draft: null });
 	});
 
+	it('creates one entry when the same new name is saved twice at once', async () => {
+		const results = await Promise.all(
+			Array.from({ length: 4 }, () =>
+				submit({ name: 'Twin Gate', type: 'place', body: 'One gate.' })
+			)
+		);
+		expect(results.filter((r) => r.location !== null)).toHaveLength(1);
+		expect(results.filter((r) => r.location === null).map((r) => r.result)).toMatchObject([
+			{ status: 409 },
+			{ status: 409 },
+			{ status: 409 }
+		]);
+		const rows = await db.select().from(entity).where(eq(entity.name, 'Twin Gate'));
+		expect(rows).toHaveLength(1);
+	});
+
 	it('creates nothing without a name, a kind it has, or the right to write', async () => {
 		for (const [fields, userId] of [
 			[{ name: ' ', type: 'place' }, ownerId],

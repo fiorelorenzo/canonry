@@ -13,6 +13,7 @@ import {
 	entityCountsByType,
 	entityNeighbours
 } from '@canonry/db';
+import { splitSecretBlocks } from '@canonry/lang';
 import { db } from '#lib/server/db.ts';
 import { KindCatalogue } from '#lib/kinds.ts';
 import { PAGE_SIZE, pageWindow, parseBrowseParams } from '#lib/components/entries/browse-params.ts';
@@ -21,6 +22,12 @@ import type { PageServerLoad } from './$types';
 
 /** How many linked entries the preview names before it says how many more there are. */
 const PREVIEW_LINKS = 6;
+
+/** Which kinds of block the players never see the body holds. */
+function hidden(body: string): { secret: boolean; gmnote: boolean } {
+	const kinds = new Set(splitSecretBlocks(body).map((segment) => segment.kind));
+	return { secret: kinds.has('secret'), gmnote: kinds.has('gmnote') };
+}
 
 export const load: PageServerLoad = async ({ parent, url, locals }) => {
 	const { current, kinds: kindViews } = await parent();
@@ -72,7 +79,8 @@ export const load: PageServerLoad = async ({ parent, url, locals }) => {
 			name: row.name,
 			type: row.type,
 			slug: row.slug,
-			preview: plainPreview(row.opening),
+			preview: plainPreview(row.body),
+			holds: hidden(row.body),
 			updatedAt: row.updatedAt,
 			relationCount: row.relationCount,
 			factCount: row.factCount,

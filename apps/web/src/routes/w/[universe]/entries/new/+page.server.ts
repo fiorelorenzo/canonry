@@ -10,8 +10,7 @@
  */
 import { error, fail, redirect } from '@sveltejs/kit';
 import {
-	createEntity,
-	entityByNameOrAlias,
+	createEntityUnlessNamed,
 	gmMentionTargets,
 	saveEntityBody,
 	universeAccessBySlug
@@ -57,9 +56,6 @@ export const actions: Actions = {
 		const kinds = await kindCatalogueFor(conn, world.id, locals.locale);
 		if (!kinds.isBrowsable(type)) return fail(400, { message: t.typeRequiredError });
 
-		const existing = await entityByNameOrAlias(conn, world.id, name);
-		if (existing) return fail(409, { message: t.exists(existing.name), existing });
-
 		const targets = await gmMentionTargets(conn, world.id);
 		const rawBody = form.get('body');
 		const body = normalizeMentions(
@@ -68,7 +64,11 @@ export const actions: Actions = {
 			null
 		);
 
-		const created = await createEntity(conn, { universeId: world.id, type, name });
+		const made = await createEntityUnlessNamed(conn, { universeId: world.id, type, name });
+		if ('existing' in made) {
+			return fail(409, { message: t.exists(made.existing.name), existing: made.existing });
+		}
+		const { created } = made;
 		const entryHref = `/w/${params.universe}/e/${created.slug}`;
 		if (!body.trim()) {
 			scheduleEntityIndexJob({
