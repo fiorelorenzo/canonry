@@ -4,6 +4,8 @@
 	 * entry as written; the name field and the entry's kind are suggested from it and stay the
 	 * GM's to change. Both work without scripting and with generation off.
 	 */
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import NativeFallback from '#lib/components/ui/native-fallback/native-fallback.svelte';
 	import { onMount, untrack } from 'svelte';
 	import { enhance } from '$app/forms';
 	import type { SubmitFunction } from '$app/forms';
@@ -31,6 +33,7 @@
 			label: kinds.label(view.key, messages(data.locale).universe.index.filters.typeLabel)
 		}))
 	);
+	const kindChoices = $derived(options.map(({ key, label }) => ({ value: key, label })));
 
 	let sentence = $state(
 		untrack(() => (form && 'sentence' in form ? String(form.sentence ?? '') : ''))
@@ -45,6 +48,7 @@
 	const kind = $derived(
 		pickedKind ?? kindFromWriting(name, sentence, kinds)?.kind ?? ('place' as const)
 	);
+	const kindLabel = $derived(options.find((option) => option.key === kind)?.label ?? kind);
 
 	let scripted = $state(false);
 	onMount(() => {
@@ -126,16 +130,17 @@
 
 			<div class="grid gap-1.5">
 				<Label for="kind">{t.kindLabel}</Label>
-				<select
-					id="kind"
-					name="kind"
-					class="h-10 w-full max-w-60 rounded-md border-[1.5px] border-line-2 bg-panel px-3 text-body text-ink hover:border-ink-2 focus-visible:border-focus"
-					bind:value={() => kind, (value) => (pickedKind = value)}
-				>
-					{#each options as option (option.key)}
-						<option value={option.key}>{option.label}</option>
-					{/each}
-				</select>
+				<div data-js-only>
+					<Select.Root type="single" bind:value={() => kind, (value) => (pickedKind = value)}>
+						<Select.Trigger id="kind" class="w-full max-w-60">{kindLabel}</Select.Trigger>
+						<Select.Content>
+							{#each options as option (option.key)}
+								<Select.Item value={option.key} label={option.label}>{option.label}</Select.Item>
+							{/each}
+						</Select.Content>
+					</Select.Root>
+				</div>
+				<NativeFallback name="kind" value={kind} options={kindChoices} label={t.kindLabel} />
 			</div>
 
 			{#if name}

@@ -51,9 +51,14 @@ describe('faceStateOf', () => {
 		expect(presenceOf({ work: 'reading' }, t).sentence).toBe(t.reading);
 	});
 
-	it('counts what waits, in both languages', () => {
+	// LOR-1725: one count per screen, and the navigation and the pages keep it.
+	it('says that something waits without the number, one or several, in both languages', () => {
 		for (const locale of ['en', 'it'] as const) {
-			expect(presenceOf({ pending: 7 }, messages(locale).loremaster).sentence).toContain('7');
+			const t = messages(locale).loremaster;
+			const one = presenceOf({ pending: 1 }, t).sentence;
+			const many = presenceOf({ pending: 7 }, t).sentence;
+			expect(many).not.toMatch(/\d/);
+			expect(many).not.toBe(one);
 		}
 	});
 });

@@ -161,3 +161,15 @@ describe('wordSpans, the marking inside one sentence', () => {
 		expect(spans[0]?.text).toBe('The seal of the inner docks was his.');
 	});
 });
+
+describe('mentions in a difference (LOR-1725)', () => {
+	it('reads each as its name, in the rows, the old text and the marked words', () => {
+		const diff = proseDiff(
+			'She appointed [[Aldric Vane]] to the watch in spring.',
+			'She appointed [[Aldric Vane]] to the watch of [[Cairnmouth]] in spring.\n\nHe left [[The Gilded Rat]].'
+		);
+		expect(JSON.stringify(diff.rows)).not.toContain('[[');
+		expect(JSON.stringify(diff.rows)).toContain('Cairnmouth');
+		expect(diff.regions).toBeGreaterThan(0);
+	});
+});

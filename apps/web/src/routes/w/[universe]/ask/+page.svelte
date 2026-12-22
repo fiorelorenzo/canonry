@@ -4,7 +4,6 @@
 	import { resolve } from '$app/paths';
 	import { messages } from '#lib/i18n/index.ts';
 	import AskWorkspace from '#lib/components/ask/AskWorkspace.svelte';
-	import { quickAskState } from '#lib/components/copilot/quick-ask-state.svelte.ts';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import { Page } from '#lib/components/ui/page/index.ts';
 	import * as Popover from '#lib/components/ui/popover/index.ts';
@@ -13,7 +12,6 @@
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
 	const t = $derived(messages(data.locale).universe.ask);
-	const empty = $derived(quickAskState.turns.length === 0);
 </script>
 
 <svelte:head>
@@ -21,11 +19,7 @@
 </svelte:head>
 
 <!-- The questions head their own turns, so the page is named for who answers. -->
-<Page
-	width="wide"
-	title={empty ? t.hero.heading(data.current.name) : 'Loremaster'}
-	description={empty ? t.hero.body : undefined}
->
+<Page width="wide" title="Loremaster">
 	{#snippet titleAdornment()}
 		<!-- Guardrail 5: what happens to a question, one press from the title (#797). -->
 		<Popover.Root>

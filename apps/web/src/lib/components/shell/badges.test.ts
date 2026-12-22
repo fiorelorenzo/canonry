@@ -51,6 +51,6 @@ describe('the count of what waits to be decided', () => {
 			expect(text).toContain('2');
 			expect(text).not.toContain('7');
 		}
-		expect(body).toContain('2 proposals wait for you.');
+		expect(body).toContain('Proposals waiting.');
 	});
 });

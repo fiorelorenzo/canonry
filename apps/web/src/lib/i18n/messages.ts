@@ -394,6 +394,8 @@ export interface Messages {
 			 * `Intl.PluralRules`. */
 			creditsCount: (count: number) => string;
 			plansHeading: string;
+			/** What a plan gives, in real numbers, never "unlimited" (SPEC.md §15). */
+			planCeiling: (free: boolean, credits: number, tablePrep: number) => string;
 			perMonth: string;
 			currentPlanBadge: string;
 			switchTo: (planName: string) => string;
@@ -2382,7 +2384,6 @@ export interface Messages {
 	};
 	campaign: {
 		title: string;
-		play: string;
 		newWork: string;
 		worksLabel: string;
 		/** The session a "bring to the table" would declare. */

@@ -104,7 +104,8 @@
 			aria-label={t.placeCandidatesLabel}
 		>
 			{#each filteredPlaces as place (place.id)}
-				<li>
+				<!-- A list box owns its options: the item between them is layout. -->
+				<li role="presentation">
 					<Button
 						type="button"
 						variant="ghost"
