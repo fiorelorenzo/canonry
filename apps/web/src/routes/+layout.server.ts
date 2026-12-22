@@ -46,7 +46,8 @@
  * strip, and the world home now reads this field instead of computing its own; the name
  * stays, because the reason it is distinct from a page-level `quota` has not changed.
  */
-import { entityCountsByUniverseIds, universesForUser } from '@canonry/db';
+import { isTextKeyProvider, ownTextKeysEnabled } from '@canonry/ai';
+import { entityCountsByUniverseIds, universesForUser, listByoKeys } from '@canonry/db';
 import { db } from '#lib/server/db.ts';
 import { billingSummaryFor } from '#lib/server/billing/subscription.ts';
 import {
@@ -62,12 +63,19 @@ import type { LayoutServerLoad } from './$types';
 export const load: LayoutServerLoad = async ({ cookies, locals, url }) => {
 	let universes: UniverseSummary[] = [];
 	let shellQuota: ShellQuota | null = null;
+	/** LOR-1695: providers whose key failed on its last call, so a background failure is seen. */
+	let failedKeys: string[] = [];
 	if (locals.user) {
 		const database = db();
-		const [rows, summary] = await Promise.all([
+		const [rows, summary, keys] = await Promise.all([
 			universesForUser(database, locals.user.id),
-			billingSummaryFor(locals.user.id)
+			billingSummaryFor(locals.user.id),
+			listByoKeys(database, locals.user.id)
 		]);
+		failedKeys = keys
+			.filter((key) => key.active && key.failedAt)
+			.filter((key) => ownTextKeysEnabled() || !isTextKeyProvider(key.provider))
+			.map((key) => key.provider);
 		const nameById = new Map(rows.map((row) => [row.id, row.name]));
 		const entityCounts = await entityCountsByUniverseIds(
 			database,
@@ -109,6 +117,7 @@ export const load: LayoutServerLoad = async ({ cookies, locals, url }) => {
 		locale: locals.locale,
 		origin: url.origin,
 		universes,
-		shellQuota
+		shellQuota,
+		failedKeys
 	};
 };

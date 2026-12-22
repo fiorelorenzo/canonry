@@ -13,9 +13,12 @@ import {
 	userBilling
 } from '@canonry/db/schema';
 import { eq, inArray, like } from 'drizzle-orm';
+import { randomBytes } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ResolvedModel } from './models.js';
 import { openTestDb } from './test-db.js';
+import { storeByoKey } from './byo-key.js';
+import { takeOwnKey } from './own-key.js';
 import { warmSpendAllowed, warmTierOf, withQuota, type WarmTier } from './quota.js';
 
 const RESOLVED_MODEL: ResolvedModel = {
@@ -251,17 +254,18 @@ describe('withQuota against real Postgres', () => {
 		const userId = 'quota-test-user-byo';
 		const before = await getBalance(db, userId);
 
+		process.env.BYO_KEY_ENCRYPTION_KEY = randomBytes(32).toString('base64');
+		// An image or sound provider: its key is used whatever `BYO_TEXT_KEYS` says.
+		await storeByoKey(db, userId, 'replicate', 'sk-own-quota-test-key');
+
 		const result = await withQuota(
 			db,
-			RESOLVED_MODEL,
-			{
-				userId,
-				universeId: null,
-				agent: 'propagate',
-				operation: BYO_OPERATION,
-				byoKey: true
+			{ ...RESOLVED_MODEL, provider: 'replicate' },
+			{ userId, universeId: null, agent: 'propagate', operation: BYO_OPERATION },
+			async () => {
+				expect((await takeOwnKey('replicate'))?.apiKey).toBe('sk-own-quota-test-key');
+				return { text: 'paid for directly', usage: { inputTokens: 200, outputTokens: 80 } };
 			},
-			async () => ({ text: 'paid for directly', usage: { inputTokens: 200, outputTokens: 80 } }),
 			{
 				extractUsage: (r) => ({
 					inputTokens: r.usage.inputTokens,

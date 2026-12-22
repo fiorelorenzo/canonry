@@ -19,6 +19,7 @@ import {
 } from '@canonry/copilot';
 import { z } from 'zod';
 import { messages, type Locale } from '#lib/i18n/index.ts';
+import { ownKeyMessage } from '#lib/server/own-key.ts';
 import { db } from '#lib/server/db.ts';
 import {
 	identityGateway,
@@ -110,6 +111,9 @@ export function _askFailure(
 	if (err instanceof InsufficientCreditsError) {
 		return { reason: 'credits', message: t.noCredits.title };
 	}
+	// LOR-1695: the reader's own key failed, and the answer says so.
+	const ownKey = ownKeyMessage(locale, err);
+	if (ownKey) return { reason: 'failed', message: ownKey };
 	return { reason: 'failed', message: t.askFailed };
 }
 

@@ -37,7 +37,7 @@
  */
 import { generateObject } from 'ai';
 import { z } from 'zod';
-import { chargeFor, resolveModel, withQuota } from '@canonry/ai';
+import { resolveModel, withQuota, priceForUser } from '@canonry/ai';
 import {
 	and,
 	createProposalPlan,
@@ -385,7 +385,7 @@ async function draftNewEntity(
 				})
 			}
 		),
-		chargeFor(ctx.db, 'entry.complete')
+		priceForUser(ctx.db, ctx.userId, 'entry.complete', premiumModel.resolved.provider)
 	]);
 
 	const draftedName = result.object.name.trim().length > 0 ? result.object.name : name;
@@ -531,7 +531,7 @@ async function draftEntityUpdate(
 				})
 			}
 		),
-		chargeFor(ctx.db, 'propagate.diff')
+		priceForUser(ctx.db, ctx.userId, 'propagate.diff', premiumModel.resolved.provider)
 	]);
 
 	// Same two gates as the create path, over the entry this edit targets and the body it

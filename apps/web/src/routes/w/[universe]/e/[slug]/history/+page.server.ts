@@ -88,7 +88,7 @@ export const load: PageServerLoad = async ({ params, url, locals }) => {
 			opensSecret: opensFenced(entry.body, row.body)
 		})),
 		// RD9: a restore is read like a save. Nothing with generation off.
-		savePrice: world.aiEnabled ? await savePriceCeiling(conn) : 0,
+		savePrice: world.aiEnabled ? await savePriceCeiling(conn, locals.user!.id) : 0,
 		// Whether the entry's newest version is what the page was drawn from.
 		latest: history[0]?.id ?? null,
 		compare:
