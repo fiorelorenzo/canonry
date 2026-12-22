@@ -33,28 +33,39 @@
 		<PrivacyIt />
 	{:else}
 		<p>
-			Canonry uses AI in a few places: answering questions about your canon, drafting updates when
-			something changes, generating images, generating ambient sound, and reading your files during
-			an import. This page says plainly which company sees your campaign's content for each of
-			those, what we do not promise yet, and what never happens to it. It also answers the other
-			privacy question this product raises, which has nothing to do with a model: what the product
-			itself shows to people who are not you.
+			Canonry uses AI in a few places: answering questions about your canon, reading what you save,
+			drafting updates when something changes, generating images, generating ambient sound, and
+			reading your files during an import. This page says plainly which company sees your campaign's
+			content for each of those, what we do not promise yet, and what never happens to it. It also
+			answers the other privacy question this product raises, which has nothing to do with a model:
+			what the product itself shows to people who are not you.
 		</p>
 
 		<h2>Text</h2>
 		<p>
-			Every text call, the Loremaster answering a question, a propagation diff, a drafted entry, a
-			document read during an import, goes out through <strong>Vercel AI Gateway</strong>, which
-			routes it to whichever model provider is configured for that kind of job: currently Google,
-			Anthropic, OpenAI, Groq or Mistral, picked per job from our database. Vercel is the routing
-			layer that carries the request and handles logging and cost accounting; the model provider on
-			the other side is the company that actually reads and processes your text. A cheap model
-			handles bulk extraction, a stronger model is reserved for what a playbook marks as hard, and a
-			multimodal model only looks at a page when a page actually has to be looked at. That routing
-			can change from an admin panel without a deploy, so this page names both layers, the gateway
-			and the provider it currently points at, rather than freezing one company's name here: which
-			provider sits behind any single call is a row in our database (visible in the admin models
-			panel), not a promise fixed in this paragraph.
+			Every text call, the Loremaster answering a question, a propagation diff, a drafted entry, the
+			reading of an entry you saved, a document read during an import, goes out through <strong>
+				Vercel AI Gateway
+			</strong>, which routes it to the model provider configured for that kind of job: today Google
+			(Gemini) for reading and sorting, and OpenAI (GPT) for answers and drafts, picked per job from
+			our database. Vercel is the routing layer that carries the request and handles logging and
+			cost accounting; the model provider on the other side is the company that actually reads and
+			processes your text. A cheap model does the reading and sorting, a stronger one writes answers
+			and drafts and takes what an import playbook marks as hard, and a multimodal model only looks
+			at a page when a page actually has to be looked at. That routing can change from an admin
+			panel without a deploy, so this page names both layers, the gateway and the provider it
+			currently points at, rather than freezing one company's name here: which provider sits behind
+			each kind of call is a row in our database, not a promise fixed in this paragraph. Only our
+			staff see that table; in the app you see a model’s name beside image generation, and nowhere
+			for text.
+		</p>
+		<p>
+			With writing switched on for a universe, saving an entry sends text out without you asking for
+			anything. The entry and the entries connected to it go to the cheap model, which works out
+			what your change touches and looks for what does not add up, and the sentences of the entry
+			that nothing has read yet go to it to be read for the relations and facts they state. None of
+			this changes an entry’s text. With writing switched off none of it is sent; search still is,
+			as described below.
 		</p>
 
 		<h2>Images</h2>
@@ -196,29 +207,21 @@
 			under your account, and any image or sound you generate or import is stored there too, not
 			just linked to. So is every question you ask the Loremaster and the answer it gives, kept
 			automatically now, grouped by conversation, until you delete it - a universe's own Loremaster
-			conversations are the searchable record at <code>/ask</code>, with a delete control on each
-			conversation there. It is a note in our database exactly like an entry, never sent anywhere
-			but through the same gateway call that answered the question in the first place. Replicate and
-			ElevenLabs, called directly for images and sound, sit outside this gateway control entirely -
-			we do not have a stated no-training guarantee from either one yet, and this page will say so
-			plainly the day one exists rather than assume it.
+			conversations are the searchable record on that universe’s Conversations page, at <code>
+				/w/&lt;universe&gt;/ask
+			</code>, with a delete control on each conversation there. It is a note in our database
+			exactly like an entry, never sent anywhere but through the same gateway call that answered the
+			question in the first place. Replicate and ElevenLabs, called directly for images and sound,
+			sit outside this gateway control entirely - we do not have a stated no-training guarantee from
+			either one yet, and this page will say so plainly the day one exists rather than assume it.
 		</p>
 
 		<h2>Bring your own key</h2>
 		<p>
-			You can use your own key for a text-model provider instead of ours, off by default, from
-			Settings. Turning it on stops that provider's calls from drawing on your quota, and your own
-			provider's limits apply instead of ours. It does not change which model gets picked for which
-			job, and it does not skip the gateway, so logging and cost tracking stay the same either way.
-		</p>
-		<p>
-			One thing worth knowing before you rely on it for cost control: if your own key fails,
-			expired, revoked, rate-limited, the gateway does not simply refuse the call. It quietly
-			retries with our credentials instead, so the call still goes through and you still get an
-			answer, but that particular call is billed to us, not to your key. You will not see an error
-			for it; we will see the cost. This applies only to text-model providers today (OpenAI,
-			Anthropic, Google, Groq, Mistral) - Replicate and ElevenLabs do not offer a bring-your-own-key
-			option yet.
+			Settings lets you save a key of your own for OpenAI, Anthropic, Google, Groq, Mistral, xAI or
+			Alibaba. Canonry does not use it yet: every call still goes out on our credentials and draws
+			on your quota, whether the key is switched on or not. A saved key is kept encrypted, only its
+			last four characters are ever shown again, and you can delete it.
 		</p>
 
 		<h2>Where this is going</h2>
