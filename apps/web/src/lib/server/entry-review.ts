@@ -133,10 +133,28 @@ export async function savePlanCandidates(
 		.orderBy(asc(proposalPlan.createdAt), asc(proposal.rank));
 }
 
-/** The changes behind a plan, which the drafting step writes each diff against. */
-export async function planChanges(db: Db, triggerRevisionId: string | null): Promise<FactChange[]> {
-	if (!triggerRevisionId) return [];
-	return (await changesByRevision(db, [triggerRevisionId])).get(triggerRevisionId) ?? [];
+/** The changes of several saves, in the order given, which the drafting step writes each diff
+ * against. */
+export async function savedChanges(
+	db: Db,
+	triggerRevisionIds: (string | null)[]
+): Promise<FactChange[]> {
+	const ids = [...new Set(triggerRevisionIds.filter((id) => id !== null))];
+	const changes = await changesByRevision(db, ids);
+	return ids.flatMap((id) => changes.get(id) ?? []);
+}
+
+/** Saves of the same entry can each list the same other entry before anything is drafted. The
+ * GM sees, pays for and drops one per entry: the newest save's. Takes the rows oldest first and
+ * answers the undrafted ones, grouped by the entry they touch, newest last in each group. */
+export function undraftedByTarget<T extends { row: ProposalRow }>(rows: T[]): T[][] {
+	const groups = new Map<string, T[]>();
+	for (const item of rows) {
+		if (hasDraftedPatch(item.row.patch)) continue;
+		const key = item.row.targetEntityId ?? item.row.id;
+		groups.set(key, [...(groups.get(key) ?? []), item]);
+	}
+	return [...groups.values()];
 }
 
 async function newNamesFor(db: Db, universeId: string, entityId: string): Promise<NewName[]> {
@@ -189,29 +207,37 @@ export async function entryReview(
 		])
 	]);
 
+	const sentenceOf = new Map(
+		candidates.map((candidate, index) => {
+			const { triggerRevisionId } = rows[index]!;
+			return [
+				candidate.proposal.id,
+				sentenceFor(
+					candidate,
+					(triggerRevisionId ? changes.get(triggerRevisionId) : undefined) ?? [],
+					entry.name
+				)
+			];
+		})
+	);
+	const candidateOf = new Map(candidates.map((candidate) => [candidate.proposal.id, candidate]));
+
 	const sentences: Record<string, ReviewSentence> = {};
-	const undrafted: UndraftedCandidate[] = [];
-	const drafted: ProposalCandidate[] = [];
-	for (const [index, candidate] of candidates.entries()) {
-		const { triggerRevisionId } = rows[index]!;
-		const sentence = sentenceFor(
-			candidate,
-			(triggerRevisionId ? changes.get(triggerRevisionId) : undefined) ?? [],
-			entry.name
-		);
-		if (hasDraftedPatch(candidate.proposal.patch)) {
-			drafted.push(candidate);
-			if (sentence) sentences[candidate.proposal.id] = sentence;
-		} else {
-			undrafted.push({
-				id: candidate.proposal.id,
-				name: candidate.targetEntity?.name ?? entry.name,
-				slug: candidate.targetEntity?.slug ?? null,
-				rationale: candidate.proposal.rationale,
-				sentence
-			});
-		}
+	const drafted = candidates.filter((candidate) => hasDraftedPatch(candidate.proposal.patch));
+	for (const candidate of drafted) {
+		const sentence = sentenceOf.get(candidate.proposal.id);
+		if (sentence) sentences[candidate.proposal.id] = sentence;
 	}
+	const undrafted: UndraftedCandidate[] = undraftedByTarget(rows).map((group) => {
+		const candidate = candidateOf.get(group.at(-1)!.row.id)!;
+		return {
+			id: candidate.proposal.id,
+			name: candidate.targetEntity?.name ?? entry.name,
+			slug: candidate.targetEntity?.slug ?? null,
+			rationale: candidate.proposal.rationale,
+			sentence: sentenceOf.get(candidate.proposal.id) ?? null
+		};
+	});
 
 	return {
 		price: price.credits,

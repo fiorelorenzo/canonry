@@ -43,13 +43,17 @@ import { normalizeMentions, stripMentionSyntax } from '#lib/markdown.ts';
 import {
 	changedSentencesForEntity,
 	dropCandidateFromPlan,
-	hasDraftedPatch,
 	pendingUpdateProposalsForEntity,
 	ProposalAlreadyDecidedError,
 	ProposalNotFoundError,
 	rejectProposal
 } from '#lib/server/proposals.ts';
-import { entryReview, planChanges, savePlanCandidates } from '#lib/server/entry-review.ts';
+import {
+	entryReview,
+	savedChanges,
+	savePlanCandidates,
+	undraftedByTarget
+} from '#lib/server/entry-review.ts';
 import { openAuditFlagsForEntity } from '#lib/server/auditFlags.ts';
 import { publicMentionTargetsFrom } from '#lib/server/players.ts';
 import type { AuditFlagView } from '#lib/components/audit/AuditFlagsPanel.svelte';
@@ -480,12 +484,16 @@ export const actions: Actions = {
 		const proposalId = (await request.formData()).get('proposalId');
 		const t = messages(locals.locale);
 		const mine = await savePlanCandidates(conn, world.id, current.id);
-		if (typeof proposalId !== 'string' || !mine.some((c) => c.row.id === proposalId)) {
-			return fail(404, { dropError: t.proposals.errors.proposalNotFound });
-		}
+		const wanted = mine.find((c) => c.row.id === proposalId)?.row;
+		if (!wanted) return fail(404, { dropError: t.proposals.errors.proposalNotFound });
+		// The row on screen stands for every undrafted candidate of this entry's saves that
+		// touches the same entry.
+		const ids = undraftedByTarget(mine)
+			.find((group) => group.some((c) => c.row.id === wanted.id))
+			?.map((c) => c.row.id) ?? [wanted.id];
 		try {
-			await dropCandidateFromPlan(conn, proposalId);
-			return { dropped: proposalId };
+			for (const id of ids) await dropCandidateFromPlan(conn, id);
+			return { dropped: wanted.id };
 		} catch (err) {
 			if (
 				err instanceof ProposalNotFoundError ||
@@ -498,9 +506,8 @@ export const actions: Actions = {
 		}
 	},
 
-	/** RD9: drafting starts only here, from the button that carries its price, for exactly the
-	 * candidates the page lists as undrafted. Each draft is written against the edit that
-	 * found it. */
+	/** RD9: drafting starts only here, from the button that carries its price: one draft for each
+	 * entry the page lists, written against the edits that found it. */
 	draft: async ({ params, locals }) => {
 		const { conn, world, current, userId, role } = await loadEntry(
 			locals,
@@ -508,17 +515,19 @@ export const actions: Actions = {
 			params.slug
 		);
 		requireProposalDecider({ role }, locals.locale);
-		const mine = await savePlanCandidates(conn, world.id, current.id);
-		const plans = new Map(
-			mine.flatMap((c) =>
-				c.row.planId && !hasDraftedPatch(c.row.patch)
-					? [[c.row.planId, c.triggerRevisionId] as const]
-					: []
-			)
+		const groups = undraftedByTarget(await savePlanCandidates(conn, world.id, current.id));
+		const diff = await savedChanges(
+			conn,
+			groups.flat().map((c) => c.triggerRevisionId)
 		);
+		// An older save's candidate for the same entry is covered by the newest one's draft.
+		for (const group of groups) {
+			for (const older of group.slice(0, -1)) await dropCandidateFromPlan(conn, older.row.id);
+		}
+		const plans = new Set(groups.flatMap((group) => group.at(-1)!.row.planId ?? []));
 		const t = messages(locals.locale);
 		try {
-			for (const [planId, triggerRevisionId] of plans) {
+			for (const planId of plans) {
 				await generatePlanDiffs({
 					db: conn,
 					userId,
@@ -526,7 +535,7 @@ export const actions: Actions = {
 					planId,
 					editedEntityId: current.id,
 					editedEntityName: current.name,
-					diff: await planChanges(conn, triggerRevisionId),
+					diff,
 					// The reader's language for each diff's summary; the target entry's own for the
 					// drafted prose, which `generatePlanDiffs` reads per candidate (SPEC.md §17).
 					locale: locals.locale,

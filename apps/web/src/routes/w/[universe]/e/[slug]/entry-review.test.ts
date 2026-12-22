@@ -186,6 +186,9 @@ describe('the pane about change beside an entry (LOR-1594)', () => {
 		await candidate('ledger', mine, 'Ledger', {});
 		await candidate('watch', mine, 'Watch', { before: 'A watch.', after: 'A lost watch.' });
 		await candidate('elsewhere', other, 'Watch', {});
+		// A second save of the same entry, listing Rat again before anything was drafted.
+		const later = await plan('Aldric', null);
+		await candidate('ratAgain', later, 'Rat', {});
 
 		const draft = async (key: string, entityId: string) => {
 			await db.insert(proposal).values({
@@ -223,8 +226,9 @@ describe('the pane about change beside an entry (LOR-1594)', () => {
 
 	it('lists what this entry’s saves touch, each with its sentence, and the names read in it', async () => {
 		const { review } = await loaded(event(gm));
+		// One row per entry, the newest save's.
 		expect(review!.undrafted.map((c) => [c.name, c.rationale, c.sentence])).toEqual([
-			['Rat', 'because rat', { quote: 'Aldric drinks here.', from: 'mentions', entryName: 'Rat' }],
+			['Rat', 'because ratAgain', null],
 			[
 				'Ledger',
 				'because ledger',
@@ -259,13 +263,15 @@ describe('the pane about change beside an entry (LOR-1594)', () => {
 
 		await actions.drop!(event(gm, { proposalId: proposals.ledger! }));
 		expect(await exists('ledger')).toBe(false);
+		expect(await exists('ratAgain')).toBe(true);
 	});
 
-	it('drafts exactly this entry’s undrafted candidates, against the edit that found them', async () => {
+	it('drafts one per entry, only this entry’s, against the edit that found them', async () => {
 		await actions.draft!(event(gm));
 		const patchOf = async (key: string) =>
 			(await db.select().from(proposal).where(eq(proposal.id, proposals[key]!)))[0]!.patch;
-		expect(await patchOf('rat')).toMatchObject({ after: 'A new body.' });
+		expect(await patchOf('ratAgain')).toMatchObject({ after: 'A new body.' });
+		expect(await exists('rat')).toBe(false);
 		expect(await patchOf('elsewhere')).toEqual({});
 		expect(await patchOf('watch')).toMatchObject({ after: 'A lost watch.' });
 		expect(prompts).toHaveLength(1);
