@@ -35,7 +35,9 @@ describe('the entry page players view (LOR-1581)', () => {
 			.values({ ownerUserId: ownerId, name: 'Players View', slug: ownerId, kind: 'homebrew' })
 			.returning();
 		world = row!;
-		await db.insert(universeMember).values({ universeId: world.id, userId: ownerId, role: 'owner' });
+		await db
+			.insert(universeMember)
+			.values({ universeId: world.id, userId: ownerId, role: 'owner' });
 		const make = async (kindId: string, name: string, body: string) =>
 			(
 				await db

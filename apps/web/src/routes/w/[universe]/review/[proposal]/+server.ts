@@ -33,7 +33,8 @@ import {
 	ProposalCannotBeAcceptedError,
 	ProposalNotAcceptedError,
 	ProposalNotFoundError,
-	UndoNotPossibleError
+	UndoNotPossibleError,
+	movedOnRefusal
 } from '#lib/server/proposals.ts';
 import { requireProposalDecider } from '#lib/server/proposal-gate.ts';
 import type { RequestHandler } from './$types';
@@ -119,6 +120,10 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			}
 		}
 	} catch (err) {
+		const refusal = movedOnRefusal(err, locals.locale);
+		if (refusal) {
+			return Response.json({ message: refusal.error, movedOn: refusal.movedOn }, { status: 409 });
+		}
 		if (err instanceof ProposalNotFoundError) error(404, err.message);
 		if (err instanceof RelationTypeInvalidError) error(409, t.proposals.errors.predicateInvalid);
 		if (err instanceof RelationTypeInverseUnavailableError) {

@@ -327,7 +327,7 @@ describe('proposals', () => {
 			expect(createdEntity?.kindId).toBe(SHIPPED_ENTITY_KIND_ID.character);
 		});
 
-		it('a create-kind accept that loses the entity_universe_slug_key race folds onto the winner instead of raising a raw query error (issue #160)', async () => {
+		it('a create-kind accept that loses the entity_universe_slug_key race folds onto the winner when it says the same, and lands beside it when it does not (issue #160, LOR-1689)', async () => {
 			const { u } = await fixture();
 			const sharedSlug = unique('aldric-vane');
 
@@ -359,7 +359,8 @@ describe('proposals', () => {
 			// still real between two jobs, or between an import and a manually authored
 			// "new entity", even after that fix.
 			const first = await createCandidate('Aldric Vane', 'Commands the harbour watch.');
-			const second = await createCandidate('Aldric Vane', 'Also patrols the docks at night.');
+			const second = await createCandidate('Aldric Vane', 'Commands the harbour watch.');
+			const third = await createCandidate('Aldric Vane', 'Also patrols the docks at night.');
 
 			const firstAccepted = await acceptProposal(db, { proposalId: first.id });
 			expect(firstAccepted.outcome).toBe('accepted');
@@ -377,8 +378,7 @@ describe('proposals', () => {
 			// The losing accept's target is now recorded on the proposal - honest history
 			// that it landed as an update onto the entity the winner created.
 			expect(secondAccepted.targetEntityId).toBe(target.id);
-			// The losing proposal's own patch is what the entity now holds.
-			expect(target.body).toBe('Also patrols the docks at night.');
+			expect(target.body).toBe('Commands the harbour watch.');
 
 			const revisions = await db
 				.select()
@@ -388,10 +388,18 @@ describe('proposals', () => {
 			expect(revisions).toHaveLength(2);
 			expect(revisions[1]?.id).toBe(secondAccepted.appliedRevisionId);
 
-			// Undoing that fold puts the winner's text back; it never deletes the winner's entry.
+			// Undoing that fold never deletes the winner's entry.
 			await undoAcceptedProposal(db, { universeId: second.universeId, proposalId: second.id });
 			const [restored] = await db.select().from(entity).where(eq(entity.id, target.id));
 			expect(restored?.body).toBe('Commands the harbour watch.');
+
+			// A draft that says something else does not write over the winner: it gets its own.
+			await acceptProposal(db, { proposalId: third.id });
+			const bodies = (await db.select().from(entity).where(eq(entity.universeId, u.id)))
+				.filter((row) => row.name === 'Aldric Vane')
+				.map((row) => row.body)
+				.sort();
+			expect(bodies).toEqual(['Also patrols the docks at night.', 'Commands the harbour watch.']);
 		});
 
 		it('a create-kind accept never writes over an entry a person wrote: it lands beside it, and undo removes only that', async () => {

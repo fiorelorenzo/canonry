@@ -1782,6 +1782,12 @@ One document.
 		expect(rows.some((r) => r.kind === 'relation')).toBe(false);
 		expect(rows.filter((r) => r.kind === 'update')).toHaveLength(2);
 		expect(rows.every((r) => r.targetEntityId === existingEntity.id)).toBe(true);
+		// LOR-1689: an import's update records the text, name and aliases it was drafted against.
+		expect(rows.find((r) => r.kind === 'update')!.patch).toMatchObject({
+			before: existingEntity.body,
+			beforeName: existingEntity.name,
+			beforeAliases: existingEntity.aliases.map((alias) => alias.text)
+		});
 	});
 
 	// The proposed name deliberately differs from the seeded one (issue #479): an identical
