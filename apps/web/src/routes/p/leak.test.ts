@@ -617,11 +617,11 @@ describe('players wiki: leak test (#85)', () => {
 
 		// All three fenced facts carry a confirmed revelation, so the only thing keeping them
 		// off this page is the span filter. Withheld whole: no id to key a list item off, no
-		// statement, no excerpt.
+		// statement. The sentence of a fact that is shown is not sent either (LOR-1601).
 		const served = result.entity.facts.map((f) => f.id);
 		for (const factId of fencedFactIds) expect(served).not.toContain(factId);
 		expect(result.entity.facts).toHaveLength(1);
-		expect(result.entity.facts[0]?.sourceExcerpt).toBe('A merchant');
+		expect(result.entity.facts[0]).not.toHaveProperty('sourceExcerpt');
 
 		// The payload, which is what SvelteKit serialises into the HTML: neither the fenced
 		// sentences nor the markers themselves, in an excerpt or in a statement.

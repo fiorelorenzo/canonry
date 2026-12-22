@@ -753,7 +753,7 @@ describe('relation-type vocabulary proposals, then idempotency (decision K1, iss
 	const sameNameSimilarity = (subject: { name: string }, candidate: { name: string }): number =>
 		subject.name === candidate.name ? 1 : 0;
 
-	// entity_source_ref is unique on (source_system, external_id) globally, not scoped
+	// entity_source_ref is unique on (universe_id, source_system, external_id), not scoped
 	// to a job - reusing the same file paths across the two `it` blocks below (which
 	// share one universe) would make the second scenario's own documents collide with
 	// entity_source_ref rows the first scenario's accept already wrote for those exact

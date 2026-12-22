@@ -10,7 +10,6 @@ import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 import { isHttpError } from '@sveltejs/kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { POST as reviewPost } from '../review/[proposal]/+server.js';
-import { actions as inbox } from './+page.server.js';
 
 const DATABASE_URL =
 	process.env.TEST_DATABASE_URL ??
@@ -74,21 +73,6 @@ describe('proposal decisions (LOR-1387)', () => {
 		return row.id;
 	}
 
-	function form(proposalId: string, extra: Record<string, string> = {}) {
-		const fd = new FormData();
-		fd.set('proposalId', proposalId);
-		for (const [k, v] of Object.entries(extra)) fd.set(k, v);
-		return fd;
-	}
-
-	function ev(locals: App.Locals, params: Record<string, string>, fd: FormData) {
-		return {
-			params: { universe: slug, ...params },
-			locals,
-			request: new Request('http://localhost/x', { method: 'POST', body: fd })
-		} as never;
-	}
-
 	beforeAll(async () => {
 		db = createDb(DATABASE_URL, { max: 3 });
 		const owner = await mkUser('gate-owner');
@@ -132,12 +116,18 @@ describe('proposal decisions (LOR-1387)', () => {
 		await closeDb(db);
 	});
 
-	it('lets a GM accept from the inbox', async () => {
+	it('lets an editor accept, and keeps who decided', async () => {
 		const id = await mkProposal();
-		const result = await (inbox as never as Record<string, (e: never) => Promise<unknown>>).accept!(
-			ev(gmLocals, {}, form(id))
-		);
-		expect(result).toMatchObject({ id });
+		const res = await reviewPost({
+			params: { universe: slug, proposal: id },
+			locals: gmLocals,
+			request: new Request('http://localhost/r', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ action: 'accept' })
+			})
+		} as never);
+		expect(res.status).toBe(200);
 		const [row] = await db.select().from(proposal).where(eq(proposal.id, id));
 		expect(row?.outcome).toBe('accepted');
 		expect(row?.decidedBy).toBe(gmId);

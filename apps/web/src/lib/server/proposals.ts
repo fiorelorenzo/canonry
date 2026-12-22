@@ -18,8 +18,6 @@ import {
 	desc,
 	eq,
 	inArray,
-	isNull,
-	sql,
 	acceptProposal,
 	acceptRelationTypeProposal,
 	rejectProposal,
@@ -43,6 +41,7 @@ import {
 	applyDraft,
 	draftBase,
 	readEntityUpdatePatch,
+	type DraftText,
 	entitiesWithKindByIds,
 	entityKindIndexForUniverse,
 	type DraftBase,
@@ -57,10 +56,8 @@ import {
 	type RelationTypeVocabPatch
 } from '@canonry/db';
 import {
-	entity,
 	importJob,
 	proposal,
-	proposalPlan,
 	isShippedEntityKind,
 	relationType,
 	type EntityKindKey,
@@ -113,10 +110,10 @@ export {
 /** Issue #164: an entity delete has to remove its own-canon lore points too, or a stale
  * chunk keeps answering Ask questions about canon that no longer exists. The only entity
  * delete this product has today is this one - undoing an accepted `create`/`draft_entity`
- * proposal (C6's "few-seconds fat-finger undo") - reached from two routes
- * (`w/[universe]/proposals/[plan]` and `w/[universe]/import/[job]/review`), both of which
- * import `undoAcceptedProposal` from this module rather than `@canonry/db` directly, so
- * wrapping it once here covers both without either route needing to change.
+ * proposal (C6's "few-seconds fat-finger undo") - reached from the decision
+ * endpoint, which
+ * imports `undoAcceptedProposal` from this module rather than `@canonry/db` directly, so
+ * wrapping it once here covers it.
  *
  * `entityDeletedByUndo` reads which entity (if any) is about to disappear *before* the
  * undo runs, because `@canonry/db`'s raw `undoAcceptedProposal` clears the evidence
@@ -164,204 +161,8 @@ export async function undoAcceptedProposal(
 	return updated;
 }
 
-// ---------------------------------------------------------------------------
-// Inbox (C2 = A): propagation plans and import jobs that still carry a pending proposal.
-// ---------------------------------------------------------------------------
-
-export interface InboxPropagationPlan {
-	plan: ProposalPlanRow;
-	triggerEntityName: string | null;
-	pending: number;
-	accepted: number;
-	rejected: number;
-	total: number;
-}
-
-const PENDING_COUNT = sql<number>`count(*) filter (where ${proposal.outcome} = 'pending')`.mapWith(
-	Number
-);
-const ACCEPTED_COUNT =
-	sql<number>`count(*) filter (where ${proposal.outcome} = 'accepted')`.mapWith(Number);
-const REJECTED_COUNT =
-	sql<number>`count(*) filter (where ${proposal.outcome} = 'rejected')`.mapWith(Number);
-const TOTAL_COUNT = sql<number>`count(*)`.mapWith(Number);
-
-/** Propagation-triggered plans (everything except `trigger = 'import'`, which the import
- * job summary below owns) with at least one undecided proposal, newest first. */
-export async function propagationPlansForInbox(
-	db: Db,
-	universeId: string
-): Promise<InboxPropagationPlan[]> {
-	const rows = await db
-		.select({
-			plan: proposalPlan,
-			pending: PENDING_COUNT,
-			accepted: ACCEPTED_COUNT,
-			rejected: REJECTED_COUNT,
-			total: TOTAL_COUNT
-		})
-		.from(proposalPlan)
-		.innerJoin(proposal, eq(proposal.planId, proposalPlan.id))
-		.where(and(eq(proposalPlan.universeId, universeId), sql`${proposalPlan.trigger} <> 'import'`))
-		.groupBy(proposalPlan.id)
-		.having(sql`count(*) filter (where ${proposal.outcome} = 'pending') > 0`)
-		.orderBy(desc(proposalPlan.createdAt));
-
-	const entityIds = [
-		...new Set(rows.map((r) => r.plan.triggerEntityId).filter((id) => id !== null))
-	];
-	const names = entityIds.length
-		? await db
-				.select({ id: entity.id, name: entity.name })
-				.from(entity)
-				.where(inArray(entity.id, entityIds))
-		: [];
-	const nameById = new Map(names.map((n) => [n.id, n.name]));
-
-	return rows.map((r) => ({
-		...r,
-		triggerEntityName: r.plan.triggerEntityId
-			? (nameById.get(r.plan.triggerEntityId) ?? null)
-			: null
-	}));
-}
-
-export interface InboxImportJob {
-	job: ImportJobRow;
-	pending: number;
-	accepted: number;
-	rejected: number;
-	total: number;
-}
-
-/** Import jobs (any status) that still have at least one undecided proposal across the
- * per-document plans `packages/import`'s job-runner created for them, newest first. */
-export async function importJobsForInbox(db: Db, universeId: string): Promise<InboxImportJob[]> {
-	return db
-		.select({
-			job: importJob,
-			pending: PENDING_COUNT,
-			accepted: ACCEPTED_COUNT,
-			rejected: REJECTED_COUNT,
-			total: TOTAL_COUNT
-		})
-		.from(importJob)
-		.innerJoin(proposalPlan, eq(proposalPlan.importJobId, importJob.id))
-		.innerJoin(proposal, eq(proposal.planId, proposalPlan.id))
-		.where(eq(importJob.universeId, universeId))
-		.groupBy(importJob.id)
-		.having(sql`count(*) filter (where ${proposal.outcome} = 'pending') > 0`)
-		.orderBy(desc(importJob.createdAt));
-}
-
-/** Total pending proposals for a universe, across every plan - the sidebar nav badge
- * (nav.ts's `proposals` item). Not the flags the rules raise over claims (LOR-1306): a rule's
- * flag is a question about two claims with no change to decide, which an entry's own page shows
- * and `open_flags` lists, and it has no card in the inbox for the count to match. */
-export async function pendingProposalCount(db: Db, universeId: string): Promise<number> {
-	const [row] = await db
-		.select({ n: TOTAL_COUNT })
-		.from(proposal)
-		.where(
-			and(
-				eq(proposal.universeId, universeId),
-				eq(proposal.outcome, 'pending'),
-				sql`${proposal.trigger} <> 'rules'`
-			)
-		);
-	return row?.n ?? 0;
-}
-
-export interface InboxPlanGroup {
-	plan: ProposalPlanRow;
-	triggerEntityName: string | null;
-	candidates: ProposalCandidate[];
-}
-
-/** Issue #498 (V2 = A): every propagation plan the summary above found, resolved down to
- * its full candidate list - the inbox needs the whole card (entry, reason, diff), not
- * just a count. Reuses `planDetailFor` per plan rather than a new join: the number of
- * plans with a pending proposal at once is small, and this keeps one code path ("a
- * plan's candidates") serving both the inbox and the plan's own page. */
-export async function propagationGroupsForInbox(
-	db: Db,
-	universeId: string
-): Promise<InboxPlanGroup[]> {
-	const plans = await propagationPlansForInbox(db, universeId);
-	return Promise.all(
-		plans.map(async (p) => {
-			const detail = await planDetailFor(db, universeId, p.plan.id);
-			return {
-				plan: p.plan,
-				triggerEntityName: p.triggerEntityName,
-				candidates: detail?.candidates ?? []
-			};
-		})
-	);
-}
-
-export interface InboxImportGroup {
-	job: ImportJobRow;
-	candidates: ProposalCandidate[];
-}
-
-/** Same widening as `propagationGroupsForInbox`, for the import jobs the summary above
- * found - each resolved through `importJobDetailFor`, the same read the import review
- * route itself uses. */
-export async function importGroupsForInbox(
-	db: Db,
-	universeId: string
-): Promise<InboxImportGroup[]> {
-	const jobs = await importJobsForInbox(db, universeId);
-	return Promise.all(
-		jobs.map(async (j) => {
-			const detail = await importJobDetailFor(db, universeId, j.job.id);
-			return { job: j.job, candidates: detail?.candidates ?? [] };
-		})
-	);
-}
-
-/**
- * Round eighteen: the pending proposals that belong to **no plan at all**, which both
- * queries above structurally cannot see, since each one starts from a plan (or from an
- * import job) and joins down to its proposals.
- *
- * They exist, and one path writes them today: `packages/warm/src/store.ts` inserts a
- * `draft_entity` straight into `proposal` with no `plan_id` when the warm cache drafts an
- * NPC while preparing a table. `pendingProposalCount` above counts every pending row in
- * the universe, so the sidebar said "Proposals 1" while this page said "nothing pending",
- * which is the worst shape a copilot's inbox can take: the product claims something is
- * waiting and offers nowhere to see it. Lorenzo hit it on the deployed preview.
- *
- * The fix is this function rather than a narrower count, because the count is the honest
- * one: a pending proposal is pending whether or not something grouped it. C2 = A made the
- * inbox where proposals arrive, and grouping by plan is a presentation choice inside it,
- * never a filter on what arrives. `inboxCountsReconcile` in this file's own test asserts
- * the invariant directly: the candidates the inbox renders, summed, equal
- * `pendingProposalCount`.
- */
-export async function planlessCandidatesForInbox(
-	db: Db,
-	universeId: string
-): Promise<ProposalCandidate[]> {
-	const rows = await db
-		.select()
-		.from(proposal)
-		.where(
-			and(
-				eq(proposal.universeId, universeId),
-				eq(proposal.outcome, 'pending'),
-				isNull(proposal.planId),
-				sql`${proposal.trigger} <> 'rules'`
-			)
-		)
-		.orderBy(desc(proposal.createdAt));
-	return resolveCandidates(db, rows);
-}
-
 /** The evidence shape `job-runner.ts`'s `matchEvidence` writes onto an import proposal -
- * untrusted jsonb, read defensively exactly like `import/[job]/review/+page.server.ts`'s
- * own `importAcceptFields`, which this mirrors. */
+ * untrusted jsonb, so it is read defensively. */
 function importAcceptFieldsFor(
 	row: ProposalRow,
 	job: ImportJobRow
@@ -379,14 +180,12 @@ function importAcceptFieldsFor(
 	};
 }
 
-/** Issue #498 (V2 = A): the inbox's own accept, dispatched across every plan's origin
+/** The one accept, dispatched across every plan's origin
  * rather than trusting the caller to already know whether a proposal came from
  * propagation or from an import. Reject/undo/setRejectReason never needed this split -
  * they write nothing about where a proposal came from - but an import-sourced accept
  * also has to write `entity_source_ref` (SPEC.md Β§6.4) via `acceptAnyImportProposal`,
- * exactly as `import/[job]/review` already does scoped to one job; this is the same
- * dispatch, scoped to a whole universe instead, since the inbox mixes both origins on
- * one page. Throws `ProposalNotFoundError` for a proposal outside this universe, the
+ * because the queue mixes both origins. Throws `ProposalNotFoundError` for a proposal outside this universe, the
  * same failure shape a missing id already produces. */
 export async function acceptAnyProposalForUniverse(
 	db: Db,
@@ -823,18 +622,28 @@ export function movedOnRefusal(
 	return null;
 }
 
-/** The entry's body with a pending update applied to it, or null when accepting it would be
+/** The entry as accepting a pending update would leave it, or null when that would be
  * refused because the entry has moved on. */
-function bodyAfterAccept(candidate: ProposalCandidate): string | null {
+function draftAfterAccept(candidate: ProposalCandidate): DraftText | null {
 	const target = candidate.targetEntity!;
-	const next =
-		candidate.draftBase &&
-		applyDraft(candidate.draftBase, readEntityUpdatePatch(candidate.proposal.patch), {
-			name: target.name,
-			aliases: untaggedAliases(target.aliases),
-			body: target.body
-		});
-	return next ? next.body : null;
+	if (!candidate.draftBase) return null;
+	return applyDraft(candidate.draftBase, readEntityUpdatePatch(candidate.proposal.patch), {
+		name: target.name,
+		aliases: untaggedAliases(target.aliases),
+		body: target.body
+	});
+}
+
+/** The names an accept would change, so a card shows them before it is taken. */
+function namesChanged(
+	target: { name: string; aliases: string[] },
+	next: DraftText
+): DiffCandidate['names'] {
+	const has = new Set(next.aliases.map((alias) => alias.text));
+	const added = [...has].filter((text) => !target.aliases.includes(text));
+	const removed = target.aliases.filter((text) => !has.has(text));
+	const renamed = next.name === target.name ? null : { from: target.name, to: next.name };
+	return renamed || added.length > 0 || removed.length > 0 ? { renamed, added, removed } : null;
 }
 
 function readPatchBefore(patch: unknown): string | null {
@@ -903,6 +712,13 @@ export interface DiffCandidate {
 	 * in a passage it rewrites: what the entry says now. Accepting is refused, so the card shows
 	 * this beside the draft and withholds Accept. Null otherwise. */
 	currentText: string | null;
+	/** What accepting a pending `update` would call the entry: its new name and the other names
+	 * gained and lost. Null when the names stay as they are. */
+	names: {
+		renamed: { from: string; to: string } | null;
+		added: string[];
+		removed: string[];
+	} | null;
 	/** A `value_claim`'s value, the object of the claim the accept writes; null for any other kind. */
 	valueClaim: { value: string | number | boolean; lang: string | null } | null;
 	/** What a proposed claim (a `relation` or a `value_claim`) says about when, when its patch
@@ -970,25 +786,34 @@ export function enrichCandidate(candidate: ProposalCandidate): DiffCandidate {
 		// stray empty patch - unreachable via `ProposalQueue`'s own accept/reject, which
 		// only ever appears once `generatePlanDiffs` has run, but possible from an older or
 		// hand-seeded row - reads as settled, not as still awaiting anything.
-		awaitingDiff = p.outcome === 'pending' && !hasDraftedPatch(p.patch);
+		awaitingDiff = p.outcome === 'pending' && awaitsDraft(p);
 		// A `create`/`draft_entity` patch keeps its prose in `body`, not in `after`: that is
 		// the field `readEntityCreatePatch` reads in `packages/db`'s `acceptProposal`, so it
 		// is the field this display path has to read too. Without it the queue rendered an
 		// empty diff for every new entry an import proposed, which meant accepting one with
 		// its body never shown.
-		const after = readPatchAfter(p.patch) ?? readPatchBody(p.patch) ?? '';
 		const before =
 			p.kind === 'update' ? (readPatchBefore(p.patch) ?? candidate.targetEntity?.body ?? '') : '';
-		if (before || after) diff = proseDiff(before, after);
+		// An update with no `after` leaves the text alone (an import that only renames).
+		const after =
+			readPatchAfter(p.patch) ??
+			readPatchBody(p.patch) ??
+			(p.kind === 'update' && !awaitingDiff ? before : '');
+		if (before !== after) diff = proseDiff(before, after);
 	}
 	let currentText: string | null = null;
+	let names: DiffCandidate['names'] = null;
 	if (p.kind === 'update' && p.outcome === 'pending' && !awaitingDiff && candidate.targetEntity) {
 		// What an accept would write, against what the entry says now.
-		const next = bodyAfterAccept(candidate);
+		const next = draftAfterAccept(candidate);
 		if (next === null) currentText = candidate.targetEntity.body;
-		else if (next !== candidate.targetEntity.body) {
-			diff = proseDiff(candidate.targetEntity.body, next);
-		} else diff = EMPTY_PROSE_DIFF;
+		else {
+			diff =
+				next.body === candidate.targetEntity.body
+					? EMPTY_PROSE_DIFF
+					: proseDiff(candidate.targetEntity.body, next.body);
+			names = namesChanged(candidate.targetEntity, next);
+		}
 	}
 	const { views, caveat } = normalizeEvidence(p.trigger, p.evidence);
 
@@ -1046,6 +871,7 @@ export function enrichCandidate(candidate: ProposalCandidate): DiffCandidate {
 		relationVocab,
 		origin: authoredOrigin(p.origin, p.modelId),
 		currentText,
+		names,
 		...claimFromPatch(p.kind, p.patch),
 		awaitingDiff,
 		notAdmitted: null
@@ -1056,113 +882,6 @@ export function enrichCandidates(candidates: ProposalCandidate[]): DiffCandidate
 	return candidates.map(enrichCandidate);
 }
 
-// ---------------------------------------------------------------------------
-// Plan detail (#51: the C3 checklist, then the C4/C5/C6 queue once diffs exist).
-// ---------------------------------------------------------------------------
-
-export interface PlanDetail {
-	plan: ProposalPlanRow;
-	triggerEntityName: string | null;
-	candidates: ProposalCandidate[];
-}
-
-export async function planDetailFor(
-	db: Db,
-	universeId: string,
-	planId: string
-): Promise<PlanDetail | null> {
-	const plan = await getProposalPlan(db, universeId, planId);
-	if (!plan) return null;
-
-	const rows = await listProposalsForPlan(db, universeId, planId);
-	const candidates = await resolveCandidates(db, rows);
-
-	let triggerEntityName: string | null = null;
-	if (plan.triggerEntityId) {
-		const [row] = await db
-			.select({ name: entity.name })
-			.from(entity)
-			.where(eq(entity.id, plan.triggerEntityId))
-			.limit(1);
-		triggerEntityName = row?.name ?? null;
-	}
-
-	return { plan, triggerEntityName, candidates };
-}
-
-// ---------------------------------------------------------------------------
-// Import job detail (#42, D4): every proposal across every per-document plan the job
-// produced, joined on proposal_plan.import_job_id.
-// ---------------------------------------------------------------------------
-
-export interface ImportJobDetail {
-	job: ImportJobRow;
-	candidates: ProposalCandidate[];
-}
-
-/** Issue #638: the vocabulary questions of one import, ordered by how many relations each
- * one unblocks, and nothing else moved.
- *
- * A first import of the OneNote notebook asks 130 of these, and they are not
- * interchangeable: three of them carry 36 of the 193 relations waiting on an answer, and
- * 102 carry one each. Nothing ordered them, so the queue read them by `created_at`, which
- * is the order the model happened to emit them in, and the question worth 19 relations sat
- * wherever in the hundred that fell.
- *
- * This permutes the vocabulary rows among the positions they already occupy rather than
- * sorting the whole queue: every `create`, `update` and `relation` candidate stays exactly
- * where `created_at` put it, and the nth vocabulary question in the list becomes the nth
- * most valuable one. Sorting the queue outright would have moved 318 entity proposals to
- * make a point about 130 vocabulary ones, and D4's "one queue with type filters" is what a
- * GM navigates by; the filter chip for `relation_type` is what gathers these when the GM
- * wants only them.
- *
- * Presentation only, per guardrails 1 and 3: same rows, same count, nothing hidden and no
- * question answered on the GM's behalf. `rank` carries the count
- * (`foldRelationIntoPendingRelationTypeProposal`), and `created_at` breaks a tie so two
- * questions of equal weight keep the order the run produced them in. */
-export function orderVocabularyQuestions(rows: ProposalRow[]): ProposalRow[] {
-	const slots: number[] = [];
-	const questions: ProposalRow[] = [];
-	for (let i = 0; i < rows.length; i++) {
-		const row = rows[i]!;
-		if (!isRelationTypeProposalKind(row.kind)) continue;
-		slots.push(i);
-		questions.push(row);
-	}
-	if (questions.length < 2) return rows;
-	questions.sort(
-		(a, b) =>
-			b.rank - a.rank || a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : 1)
-	);
-	const ordered = [...rows];
-	for (let i = 0; i < slots.length; i++) ordered[slots[i]!] = questions[i]!;
-	return ordered;
-}
-
-export async function importJobDetailFor(
-	db: Db,
-	universeId: string,
-	jobId: string
-): Promise<ImportJobDetail | null> {
-	const [job] = await db.select().from(importJob).where(eq(importJob.id, jobId)).limit(1);
-	if (!job || job.universeId !== universeId) return null;
-
-	const rows = await db
-		.select({ proposal })
-		.from(proposal)
-		.innerJoin(proposalPlan, eq(proposal.planId, proposalPlan.id))
-		.where(eq(proposalPlan.importJobId, jobId))
-		.orderBy(proposal.createdAt);
-
-	const candidates = await resolveCandidates(
-		db,
-		orderVocabularyQuestions(rows.map((r) => r.proposal))
-	);
-	return { job, candidates };
-}
-
-// ---------------------------------------------------------------------------
 // #106: an entity's own pending `update` proposals, for the C1 = B marking on the entry
 // read view. A `create`/`draft_entity`/`relation` proposal has nothing to mark on an
 // entry that does not exist yet (or is not this entry), so only `update` is read here.
@@ -1222,6 +941,12 @@ export function hasDraftedPatch(patch: unknown): boolean {
 	return typeof record.after === 'string' || typeof record.body === 'string';
 }
 
+/** A candidate of a save whose text nobody has drafted: the one kind the GM pays to draft. Any
+ * other row with no text (an import's rename, say) is decided as it is. */
+export function awaitsDraft(row: { trigger: string; patch: unknown }): boolean {
+	return row.trigger === 'save' && !hasDraftedPatch(row.patch);
+}
+
 export interface EntityReviewProposals {
 	/** Ready to review in place, focused one at a time, newest last so the one just
 	 * generated is the one the region lands on. */
@@ -1249,8 +974,8 @@ export async function reviewableProposalsForEntity(
 		)
 		.orderBy(proposal.createdAt);
 
-	const drafted = rows.filter((row) => hasDraftedPatch(row.patch));
-	const undrafted = rows.filter((row) => !hasDraftedPatch(row.patch));
+	const drafted = rows.filter((row) => !awaitsDraft(row));
+	const undrafted = rows.filter(awaitsDraft);
 	const candidates = await resolveCandidates(db, drafted);
 
 	return {
@@ -1260,20 +985,6 @@ export async function reviewableProposalsForEntity(
 			planId: undrafted.find((row) => row.planId !== null)?.planId ?? null
 		}
 	};
-}
-
-/** One proposal, enriched exactly like the queue's own rows, for a surface that knows a
- * proposal id and nothing else (Ask's drafted-proposal card). Universe-scoped: a proposal
- * belonging to another universe reads as absent, never as forbidden-but-real. */
-export async function reviewableProposalById(
-	db: Db,
-	universeId: string,
-	proposalId: string
-): Promise<DiffCandidate | null> {
-	const row = await getProposal(db, universeId, proposalId);
-	if (!row) return null;
-	const [candidate] = await resolveCandidates(db, [row]);
-	return candidate ? enrichCandidate(candidate) : null;
 }
 
 // ---------------------------------------------------------------------------

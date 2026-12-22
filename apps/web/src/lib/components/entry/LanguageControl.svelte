@@ -38,8 +38,8 @@
 	 * `<select>` inside `<noscript>` and the trigger is marked `data-js-only`, the same
 	 * split `works/[work]/+page.svelte` uses; `Select.Root` carries no `name` of its own,
 	 * so the fallback is the only value carrier in either mode. `onValueChange` calls
-	 * `flushSync` before `requestSubmit()` for the same reason `ProposalQueue.svelte`
-	 * does: `bind:value` updates `choice` immediately, but `NativeFallback`'s hidden
+	 * `flushSync` before `requestSubmit()`, because
+	 * `bind:value` updates `choice` immediately, but `NativeFallback`'s hidden
 	 * input only reflects it once Svelte's own effect queue runs, which `requestSubmit()`
 	 * does not wait for on its own - without the flush the request carries the value
 	 * from before the click. The `<noscript>` button supplies the submit that scripting

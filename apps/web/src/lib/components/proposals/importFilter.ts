@@ -1,9 +1,7 @@
 /**
  * D4 = B (docs/design/DECISIONS.md): "one queue in C6's vocabulary, with type filters". The
- * bucket shape `TypeFilterChips.svelte` renders and `import/[job]/review`'s bulk-reject
- * action reads back - kept as a pure function so the "which chips does this job get" and
- * "how many would a bulk reject touch" logic is one thing to test, not embedded in either
- * the server load or the component.
+ * bucket shape `TypeFilterChips.svelte` renders, kept as a pure function so "which chips do
+ * these rows get" is testable apart from the component.
  *
  * `filterType` is never re-derived here from a candidate's own fields: `#lib/server/proposals.ts`'s
  * `resolveCandidates` already computes it correctly per proposal kind (a `create`'s target

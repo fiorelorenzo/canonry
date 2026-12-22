@@ -197,6 +197,12 @@ export {
 	type EntityNeighbours
 } from './queries/entities.js';
 export {
+	waitingCount,
+	waitingProposalIds,
+	waitingRows,
+	type WaitingRow
+} from './queries/decision-queue.js';
+export {
 	universeForExport,
 	streamEntitiesForExport,
 	countEntitiesForExport,
@@ -355,6 +361,7 @@ export {
 export {
 	ClaimSentenceHiddenError,
 	EntryHiddenError,
+	EntryRevealedInPartError,
 	revealAgain,
 	revealedDrift,
 	type PlayersFact,
@@ -484,6 +491,7 @@ export {
 	type RelationEndpointTypes,
 	foldEntitySightingIntoPendingProposal,
 	recordEntitySourceRef,
+	parsedTextFor,
 	universeGenerationOn,
 	syncMissingEntitySourceRefs,
 	missingEntitySourceRefsForJob,
@@ -659,3 +667,15 @@ export {
 	type McpAdmitted,
 	type McpCallLimits
 } from './queries/mcp-calls.js';
+export {
+	entriesRevealedInPart,
+	knownEntries,
+	revealChosen,
+	revealOffer,
+	type KnownEntry,
+	type RevealChosenInput,
+	type RevealChosenOutcome,
+	type RevealOffer,
+	type RevealOfferClaim,
+	type RevealOfferPart
+} from './queries/reveal-choice.js';

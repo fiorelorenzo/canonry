@@ -15,6 +15,9 @@
  * `/p/[universe]` - it shows the GM the same facts that route would eventually show a
  * player, not that route's own prose.
  *
+ * What this page writes is an older version revealed again (LOR-1583) and an entry's
+ * visibility (LOR-1679); choosing what players learn has its own page (LOR-1601).
+ *
  * Issue #492: every entry name in the log links somewhere, and `statusBySlug` below is
  * how a row decides whether to also offer the player's own view of that entry - `entities`
  * is `listPublicEntities`'s full, unfiltered result (the same call the "still behind the
@@ -31,6 +34,7 @@
  */
 import { error, fail } from '@sveltejs/kit';
 import {
+	knownEntries,
 	listPublicEntities,
 	revealAgain,
 	revealedDrift,
@@ -105,10 +109,11 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	const access = await universeAccessBySlug(conn, params.universe, locals.user.id);
 	if (!access) error(404, `No universe named "${params.universe}"`);
 
-	const [entities, log, older] = await Promise.all([
+	const [entities, log, older, known] = await Promise.all([
 		listPublicEntities(conn, access.universe.id),
 		revelationLogForUniverse(conn, access.universe.id, { locale: locals.locale }),
-		revealedDrift(conn, access.universe.id)
+		revealedDrift(conn, access.universe.id),
+		knownEntries(conn, access.universe.id)
 	]);
 
 	const statusBySlug = new Map(entities.map((item) => [item.slug, item.status]));
@@ -170,7 +175,8 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		universe: { slug: access.universe.slug, name: access.universe.name },
 		log: groupBySession(mappedLog),
 		hidden,
-		older
+		older,
+		known
 	};
 };
 

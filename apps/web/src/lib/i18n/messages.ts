@@ -35,20 +35,6 @@ export type DetectedDetail =
 export type DetectedNotice = 'printed-notebook' | 'printed-many-sections' | 'onenote-scope-unknown';
 
 /**
- * Issue #572: the `proposal_trigger` values the plan checklist's credits line is written
- * for, split by which of the three lines they read. `save` is absent on purpose: it has its
- * own pair of keys (`toGenerate`/`alreadySpent`), because it is the only trigger with a real
- * diff-generation step still ahead of it.
- *
- * Declared here rather than imported from `@canonry/db` so this file stays a description of
- * copy and nothing else. `#lib/proposals/creditsLine.ts` is what ties the two together, as a
- * total record over the enum, so a seventh trigger fails to compile there until its line is
- * chosen.
- */
-export type PlanSpentTrigger = 'audit' | 'complete' | 'ask';
-export type PlanChargedElsewhereTrigger = 'table' | 'import';
-
-/**
  * LOR-1231: the ways a predicate can contradict itself, one sentence each in
  * `universe.relations.predicate.violation`. Declared here for the reason the two triggers above
  * are: this file describes copy. `@canonry/db`'s `PredicateViolation` is the source of truth, and
@@ -777,6 +763,51 @@ export interface Messages {
 		empty: string;
 	};
 
+	/** LOR-1601: choosing what players learn of one entry, and what they already know of it. */
+	reveal: {
+		headTitle: (name: string) => string;
+		title: (name: string) => string;
+		intro: string;
+		session: string;
+		noSession: string;
+		sentences: string;
+		noSentences: string;
+		/** Says that a row of the list is a title of the entry, not a sentence of it. */
+		heading: string;
+		links: string;
+		facts: string;
+		claimsNote: string;
+		/** Under a sentence, link or fact players already have; null when no session is recorded. */
+		known: (session: string | null) => string;
+		secret: string;
+		gmNotes: (count: number) => string;
+		picture: string;
+		media: string;
+		stale: string;
+		kept: string;
+		preview: string;
+		previewWhere: string;
+		previewClaims: string;
+		count: (sentences: number, links: number, facts: number, headings: number) => string;
+		immediate: string;
+		reveal: string;
+		revealWhole: string;
+		done: string;
+		see: string;
+		back: string;
+		changed: string;
+		failed: string;
+		previewFailed: string;
+		/** The link from an entry, or from an older version of it, to this page. */
+		choose: string;
+		knownHeading: string;
+		whole: string;
+		part: string;
+		left: (sentences: number, links: number, facts: number, headings: number) => string;
+		chooseShort: string;
+		chooseFor: (name: string) => string;
+	};
+
 	/** Issue #131's "what we translate" doc at `/docs/languages`, linked from
 	 * `settings.language.learnMorePrompt` (SPEC.md §17). Six sections: the three rules
 	 * the product keeps as a promise (interface+copilot follow you, canon keeps its own
@@ -910,7 +941,6 @@ export interface Messages {
 			changed: string;
 			/** Revealing failed for a reason other than the entry having changed. */
 			failed: string;
-			fact: (value: string, sentence: string) => string;
 			/** Where a `[[Name]]` leads, when it changes; null for leading nowhere. */
 			link: (written: string, from: string | null, to: string | null) => string;
 			name: (from: string, to: string) => string;
@@ -1029,6 +1059,7 @@ export interface Messages {
 			 * (S5) - `sessionName` and a locale-formatted date already resolved by the
 			 * caller. */
 			revealedIn: (sessionName: string, when: string) => string;
+			revealedInPart: (sessionName: string, when: string) => string;
 			notRevealed: string;
 			/** Issue #148 (I10 = B): below `md`, B1's aside can't sit beside the document,
 			 * so it moves behind this trigger into a bottom sheet instead of stacking
@@ -1090,17 +1121,19 @@ export interface Messages {
 			revisionAiAccepted: string;
 			/** Round sixteen U7 (#453): the link a revision that came from an accepted
 			 * proposal carries to it, so guardrail 3's evidence stays reachable after the
-			 * proposal itself is settled - see `review/[proposal]/+page.svelte`. */
+			 * proposal itself is settled - the queue opens on it read-only. */
 			proposalLink: string;
 		};
 		audit: {
 			empty: string;
 			disclaimer: string;
+			/** LOR-1584: the card's headline, by how many sentences it shows. */
+			title: (sides: number) => string;
+			/** Leaves the two sentences as they are: the flag goes and nothing is written. */
 			dismiss: string;
-			dismissing: string;
-			openBoth: string;
-			/** The same, for a flag that names more than two entries (a rule's flag names the entry and each place). */
-			openEntries: string;
+			/** A flag that was left, where its card is read again. */
+			left: string;
+			open: (entryName: string) => string;
 			toCheck: (count: number) => string;
 			/** LOR-1306: what marks a flag a rule raised over claims, with no model behind it
 			 * (guardrail 2: a flag is never drawn as if a model had said it, or the other way
@@ -1371,23 +1404,6 @@ export interface Messages {
 		/** "Proposals": the inbox's own heading/title, and the plan page's breadcrumb link
 		 * back to it. */
 		title: string;
-		inbox: {
-			empty: string;
-			/** "From: {provenance}", the inbox's own frame around the shared phrase below. */
-			from: (provenance: string) => string;
-			entriesLabel: (total: number) => string;
-			pendingLabel: (count: number) => string;
-			importFrom: (playbook: string) => string;
-			/** Round eighteen: the heading for the pending proposals that belong to no plan.
-			 * Only one path writes them today, the warm cache drafting an NPC while a table
-			 * is being prepared (`packages/warm/src/store.ts`), so the words name that
-			 * rather than saying "no plan", which is a fact about our schema and not about
-			 * the GM's world. If a second path ever writes one, this string stops being
-			 * true and wants splitting by trigger the way `provenance` already is. */
-			planless: string;
-			importSummary: (total: number, pending: number) => string;
-			openImportReview: string;
-		};
 		/** Where a plan came from, as one phrase both the inbox and the plan header frame
 		 * (issue #270). `trigger` is the raw `proposal_trigger` enum value
 		 * ('save'/'complete'/'audit'/'import'/'table'/'ask'); `entityName` is the plan's
@@ -1395,70 +1411,47 @@ export interface Messages {
 		 * because two renderers guessing separately is how the same Ask proposal came to read
 		 * "table mode" in the inbox and "from propagation" on the plan. */
 		provenance: (trigger: string, entityName: string | null) => string;
-		plan: {
-			crumbCurrent: string;
-			/** "Plan · from {provenance}". */
-			heading: (provenance: string) => string;
-		};
-		checklist: {
-			/** Text after the bold "kept" count: " of {total} kept · cap {cap}", or "· no
-			 * cap" when the GM turned the limit off - never "cap null". */
-			keptSuffix: (total: number, cap: number | null) => string;
-			/** Issue #572: the charge an audit, a completion or an Ask draft has already made,
-			 * keyed by the plan's trigger because the words differ per trigger (flags still
-			 * open, this completion, this draft) - see `#lib/proposals/creditsLine.ts` for why
-			 * the mapping is a total record over `proposal_trigger`. Never an estimate: these
-			 * candidates are drafted and paid for the moment they are written, and the figure
-			 * falls as the GM settles them. Wraps the bold, pre-formatted credits figure. */
-			spentCredits: Record<
-				PlanSpentTrigger,
-				(credits: number) => { prefix: string; suffix: string }
-			>;
-			/** Issue #572: the two triggers priced per something other than a candidate, where
-			 * a plan's stored figure is zero by construction. One sentence naming the charge
-			 * that has already happened, and deliberately no number: a bold zero on a plan an
-			 * import really did pay for is the same dishonesty in the other direction. */
-			chargedElsewhere: Record<PlanChargedElsewhereTrigger, string>;
-			/** Issue #489: propagation's reconciling total for the "generate diffs" action -
-			 * `perDiffCreditsFormatted` (already locale-formatted by the caller) appears in the
-			 * prefix beside `count`, the bold count-times-price total sits in between, so a GM
-			 * can check the multiplication rather than trust one opaque number
-			 * (docs/design/DECISIONS.md G11). */
-			toGenerate: (
-				count: number,
-				perDiffCreditsFormatted: string
-			) => { prefix: string; suffix: string };
-			/** Issue #489: the plan-level ranking charge, already spent by the time this
-			 * checklist is shown - its own figure, never folded into `toGenerate`. Wraps the
-			 * bold, pre-formatted credits figure. */
-			alreadySpent: () => { prefix: string; suffix: string };
-			drop: string;
-			empty: string;
-			generating: string;
-			generateDiffs: (count: number) => string;
-			/** The per-row credits cost abbreviation, e.g. "1.2 cr". */
-			creditsUnit: string;
-		};
+		/** RD8: the one list of what waits, and its card. */
 		queue: {
+			/** How many wait, over the list. */
+			left: (count: number) => string;
 			empty: string;
-			filterShown: (typeLabel: string) => string;
-			/** Text after the bold accepted/rejected counts. The noun behind them is
-			 * "proposals", which this queue fixes, so an Italian suffix may agree with it. */
-			acceptedSuffix: (count: number) => string;
-			rejectedSuffix: (count: number) => string;
-			/** Issue #613: candidates settled without a decision, which for an import means a
-			 * relation whose entry was rejected. Shown only when there are any, because on
-			 * every other queue there never are, and a permanent " 0 dropped" is noise. */
-			supersededSuffix: (count: number) => string;
-			/** Issue #584: noun first, name after, in both locales - "Proposal accepted:
-			 * <name>", and the same sentence without the colon when there is no name. The
-			 * name governs nothing, because no catalogue can know its gender. */
+			emptyAction: string;
+			done: string;
+			doneHint: string;
+			home: string;
+			filterLabel: string;
+			all: string;
+			edits: string;
+			flags: string;
+			imports: string;
+			assistants: string;
+			/** Group headings: where the rows under them come from. */
+			fromEdit: (entryName: string | null) => string;
+			flagsGroup: string;
+			fromImport: (playbook: string, when: string) => string;
+			fromAssistant: (client: string) => string;
+			/** A plan no save and no import made (a question in Ask, a completion), around the
+			 * shared `provenance` phrase. */
+			fromPlan: (provenance: string) => string;
+			/** Proposals no plan holds: the warm cache's NPC drafts. */
+			fromTable: string;
+			/** Under a row's title, for the rows that are not a plain change. */
+			toPrepare: string;
+			twoSentences: string;
+			newName: string;
+			/** The card of a candidate nobody has drafted yet. */
+			noText: string;
+			drop: string;
+			/** Over the list, for an import an address asked for that has nothing left. */
+			importDone: string;
+			back: string;
+			listLabel: string;
+			cardLabel: string;
+			loading: string;
+			more: (count: number) => string;
+			/** Issue #584: noun first, name after, in both locales. */
 			acceptedToast: (entityName: string | null) => string;
-			/** Issue #498: the accept form's own failure branch - a candidate the
-			 * server refused (an audit flag, guardrail 1's own read of it: nothing to
-			 * write to canon; or a race where someone else already decided it). */
-			acceptFailedToast: string;
-			undoFailedToast: string;
 			undo: string;
 			keyboardNext: string;
 			keyboardPrevious: string;
@@ -1495,6 +1488,10 @@ export interface Messages {
 			/** LOR-1689: the entry has changed in a passage the draft rewrites; Accept is withheld
 			 * because it would write over that change. */
 			movedOn: string;
+			/** What an accept does to the entry's names, said before it is taken. */
+			renamed: (from: string, to: string) => string;
+			namesAdded: (names: string) => string;
+			namesRemoved: (names: string) => string;
 			currentText: string;
 			/** A value claim's own words: the value the claim says, in quotes. */
 			valueClaimValue: (value: string) => string;
@@ -1512,10 +1509,6 @@ export interface Messages {
 			 * "rejected": the GM decided the entry, not the relation, and the badge has to
 			 * say which of the two happened. */
 			supersededEndpoint: string;
-			/** The same fact for `SettledProposalRow`, which is one line next to a truncating
-			 * title: the sentence above overflows it at 390px and pushes the relation's own
-			 * name off the row, so the summary gets a summary's length. */
-			supersededEndpointShort: string;
 			/** Issue #628: #191's admission check runs against the real endpoint types at
 			 * accept time, which is the first moment they are known - propose time can only
 			 * ever guess. Rendered in the same visual family as `waitingOnEntries` above:
@@ -1645,7 +1638,7 @@ export interface Messages {
 			position: (index: number, total: number) => string;
 			/** Said aloud after a decision, with the card now in view. */
 			announced: (
-				decision: 'accept' | 'reject' | 'undo',
+				decision: 'accept' | 'reject' | 'undo' | 'leave' | 'drop',
 				name: string,
 				position: number,
 				total: number,
@@ -1653,8 +1646,7 @@ export interface Messages {
 			) => string;
 			/** Confirms an accept landed in canon, where the reader is already looking. */
 			failed: (message: string) => string;
-			/** Pending on this entry with no drafted text yet, so C3's checklist on the plan
-			 * is where the decision to spend on a diff still belongs. */
+			/** Pending on this entry with no drafted text yet, drafted from the queue. */
 			awaitingDiff: (count: number) => string;
 			awaitingDiffLink: string;
 		};
@@ -1662,36 +1654,7 @@ export interface Messages {
 		 * a candidate whose diff has not been generated yet (`patch = {}`, C3's checklist
 		 * gate) - said plainly, rather than painting the target entity's whole body as
 		 * struck through with no Accept or Reject to explain why. */
-		review: {
-			awaitingDiff: {
-				/** Small kicker above the explanation, so a skim of the page still lands on
-				 * "not a deletion" before reading the sentence. */
-				kicker: string;
-				/** The entry this candidate is about - `entryName` is `targetName`, already
-				 * resolved server-side. A function rather than a bare string because the
-				 * name is the whole line: round seventeen's own audit of #498's first
-				 * version found the long explanatory sentence repeated per card, forty
-				 * words at a time, which on a twenty-five candidate plan is a wall of the
-				 * same paragraph. What the state *means* is said once, below. */
-				body: (entryName: string) => string;
-				/** Said once per card, short, under the entry's name: the reason there is
-				 * no Accept here. The kicker above already says which state this is, so
-				 * this line only has to say what follows from it. */
-				noDiffYet: string;
-				/** Prefaces the copilot's own `rationale`, unwrapped exactly as `diffCard`
-				 * already shows it elsewhere on this candidate. */
-				reasonLabel: string;
-				/** Wraps the bold, pre-formatted price for generating this one diff -
-				 * `operation_price`'s `propagate.diff` row, the same number the plan page's
-				 * own estimate is built from, never `estimatedCredits` divided by candidate
-				 * count. */
-				cost: (credits: number) => { prefix: string; suffix: string };
-				planLink: string;
-				backToEntry: string;
-			};
-		};
 		errors: {
-			noDiffsToGenerate: string;
 			/** `/w/[universe]/review/[proposal]`, issue #345. */
 			proposalNotFound: string;
 			unknownAction: string;
@@ -1713,22 +1676,13 @@ export interface Messages {
 	 * flow (upload, live proposal feed, job status). */
 	import: {
 		review: {
-			headTitle: (universeName: string) => string;
-			breadcrumbProposals: string;
-			breadcrumbCurrent: string;
-			heading: (playbook: string) => string;
 			stillImporting: (count: number) => string;
-			refresh: string;
 			statusNote: {
 				stoppedAtCeiling: (note: string | null) => string;
 				switchedOff: (note: string | null) => string;
 				cancelled: (note: string | null) => string;
 				failed: (note: string | null) => string;
 			};
-			emptyRunning: string;
-			emptyRunningExplanation: string;
-			emptyDone: string;
-			filtering: string;
 			/** Issue #790: the running job's per-document progress, next to `stillImporting`'s
 			 * proposal count - the same live status line, one more number wide. */
 			documentsProgress: (settled: number, total: number) => string;
@@ -1745,13 +1699,6 @@ export interface Messages {
 				outcome: { unchanged: string; nothing_new: string; update: string };
 			};
 			errors: {
-				universeNotFound: (slug: string) => string;
-				jobNotFound: (jobId: string, universeName: string) => string;
-				missingProposalId: string;
-				proposalNotFound: (proposalId: string) => string;
-				missingProposalOrReason: string;
-				proposalNotRejected: string;
-				missingFilterType: string;
 				/** Issue #613: the accept a relation refuses while an entry it names is still
 				 * only proposed. Reachable even though the card withholds Accept for that
 				 * case, because a queue open in a second tab can post one anyway. */
@@ -2048,12 +1995,16 @@ export interface Messages {
 			revealNeedsSession: string;
 			/** Asked once before a person or thing is revealed: it cannot be taken back. */
 			confirmReveal: (name: string) => string;
+			revealedInPart: string;
+			confirmRevealRest: (name: string) => string;
 			confirm: string;
 			cancel: string;
 			note: (name: string) => string;
 			/** A model wrote what is waiting (amber), or only the GM did. */
 			proposalWaiting: string;
 			noteWaiting: string;
+			/** A rule's flag waits on the pin: two sentences to look at, never which is right. */
+			doesNotAddUp: string;
 		};
 
 		place: {
@@ -2182,6 +2133,7 @@ export interface Messages {
 			unknownActionKind: (kind: string) => string;
 			noSessionDeclared: string;
 			placeKept: string;
+			knownInPart: (name: string) => string;
 			noteEmpty: string;
 			pickNoteTarget: string;
 			entryNotFound: string;

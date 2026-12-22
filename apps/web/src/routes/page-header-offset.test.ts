@@ -96,10 +96,7 @@ const SHELL_ROUTES = [
 	// The route keys this component by entry, so it is the file that draws the page.
 	'./w/[universe]/e/[slug]/EntryPage.svelte',
 	'./w/[universe]/proposals/+page.svelte',
-	'./w/[universe]/proposals/[plan]/+page.svelte',
-	'./w/[universe]/review/[proposal]/+page.svelte',
 	'./w/[universe]/import/+page.svelte',
-	'./w/[universe]/import/[job]/review/+page.svelte',
 	'./w/[universe]/players/+page.svelte',
 	'./w/[universe]/ask/+page.svelte',
 	'./w/[universe]/ask/[conversationId]/+page.svelte',

@@ -22,6 +22,7 @@ import {
 	closeDb,
 	listPublicEntities,
 	publicEntityBySlug,
+	revealChosen,
 	revealEntityLive,
 	type Db
 } from '../src/index.js';
@@ -300,6 +301,29 @@ describe('publishWorld (#251)', () => {
 				)
 			);
 		expect(rows).toHaveLength(1);
+	});
+
+	it('leaves an entry revealed in part as it is, and its relations untold', async () => {
+		const w = await world();
+		const aldric = { universeId: w.universeId, entityId: w.id('aldric-vane') };
+		await db
+			.update(entity)
+			.set({ body: 'Dismissed from the watch. He answers to nobody.' })
+			.where(eq(entity.id, aldric.entityId));
+		await revealChosen(db, {
+			...aldric,
+			sessionEntityId: w.id('session-1'),
+			sentences: ['dismissed from the watch.'],
+			headings: [],
+			claimIds: []
+		});
+
+		const result = await publishWorld(db, planFor(w.universeSlug));
+
+		expect(result.alreadyPublic).toContain('aldric-vane');
+		expect(result.relations).toBe(0);
+		const page = await publicEntityBySlug(db, w.universeId, 'aldric-vane');
+		expect(page?.status === 'full' && page.body).toBe('Dismissed from the watch.');
 	});
 
 	it('leaves out a relation read from a kept entry, and publishes the rest', async () => {
