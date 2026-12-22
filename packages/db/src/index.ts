@@ -361,6 +361,7 @@ export {
 export {
 	ClaimSentenceHiddenError,
 	EntryHiddenError,
+	EntryRevealedInPartError,
 	revealAgain,
 	revealedDrift,
 	type PlayersFact,
@@ -666,3 +667,15 @@ export {
 	type McpAdmitted,
 	type McpCallLimits
 } from './queries/mcp-calls.js';
+export {
+	entriesRevealedInPart,
+	knownEntries,
+	revealChosen,
+	revealOffer,
+	type KnownEntry,
+	type RevealChosenInput,
+	type RevealChosenOutcome,
+	type RevealOffer,
+	type RevealOfferClaim,
+	type RevealOfferPart
+} from './queries/reveal-choice.js';

@@ -623,7 +623,7 @@ describe('what players keep reading after a reveal (LOR-1583)', () => {
 			}
 		);
 
-		it('shows each fact with its sentence, and publishes no sentence the GM was not shown', async () => {
+		it('shows each fact by its value alone, since its sentence is never sent to players', async () => {
 			const u = await insertHomebrewUniverse(db);
 			const aldric = await make(u.id, 'character', 'Aldric');
 			const night = await make(u.id, 'session', 'Session 1');
@@ -650,16 +650,9 @@ describe('what players keep reading after a reveal (LOR-1583)', () => {
 			await db.delete(claim).where(eq(claim.id, moved.id));
 
 			const second = (await drift({ u }, aldric))!;
-			expect(second.before.facts).toMatchObject([{ value: 'dead', sentence: 'Aldric is dead.' }]);
-			expect(second.after.facts).toMatchObject([{ value: 'dead', sentence: longer }]);
-			expect(second.fingerprint).not.toBe(first.fingerprint);
-			expect(
-				await revealAgain(db, {
-					universeId: u.id,
-					entityId: aldric.id,
-					fingerprint: first.fingerprint
-				})
-			).toBe('changed');
+			expect(second.after.facts).toStrictEqual([{ value: 'dead', validFrom: null, validTo: null }]);
+			expect(JSON.stringify(second)).not.toContain('poisoned');
+			expect(second.fingerprint).toBe(first.fingerprint);
 		});
 
 		it('reveals again when the claim and its successor were both told the same night', async () => {

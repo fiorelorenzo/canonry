@@ -22,6 +22,17 @@ const PROPOSAL_REJECT_REASON_LABELS_EN: Record<string, string> = {
 // has no entry here on purpose - see `Messages.relationTypeLabel`'s doc comment.
 const RELATION_TYPE_CATALOGUE_EN = RELATION_TYPE_CATALOGUE.en;
 
+/** "2 sentences, 1 link", leaving out what there is none of. */
+function revealedThings(sentences: number, links: number, facts: number): string {
+	return [
+		sentences && `${sentences} ${sentences === 1 ? 'sentence' : 'sentences'}`,
+		links && `${links} ${links === 1 ? 'link' : 'links'}`,
+		facts && `${facts} ${facts === 1 ? 'fact' : 'facts'}`
+	]
+		.filter(Boolean)
+		.join(', ');
+}
+
 export const en: Messages = {
 	relationTypeLabel: (key) => RELATION_TYPE_CATALOGUE_EN[key],
 	controls: {
@@ -627,6 +638,58 @@ export const en: Messages = {
 			'A world reaches this page when the person who writes it reveals its entries at the table, which in Canonry is the only way anything becomes public.'
 	},
 
+	reveal: {
+		headTitle: (name) => `Reveal ${name}`,
+		title: (name) => `What they learn about ${name}`,
+		intro: 'Tick the sentences, links and facts. What you leave out does not exist for them.',
+		session: 'Session',
+		noSession: 'No session',
+		sentences: 'Sentences',
+		noSentences: 'This entry has no sentence to choose.',
+		links: 'Links',
+		facts: 'Facts',
+		claimsNote:
+			'Links and facts are chosen on their own: players never get the sentence they were read from.',
+		known: (session) =>
+			session ? `They already know it \u00b7 ${session}` : 'They already know it',
+		secret: 'Secret: it does not reach players. Take it out of the secret block to reveal it.',
+		gmNotes: (count) =>
+			count === 1
+				? '1 GM note is not listed here: it never reaches players.'
+				: `${count} GM notes are not listed here: they never reach players.`,
+		picture: 'Picture',
+		media: 'The cover and the pictures that are not GM only become visible with the sentences.',
+		stale:
+			'They read these, which the entry no longer says. Revealing more takes them off their page:',
+		kept: 'You keep this entry to yourself, so nothing of it can be revealed. Give it back to players from the entry first.',
+		preview: 'How they read it',
+		previewWhere: 'Players\u2019 wiki',
+		previewClaims: 'They also learn:',
+		count: (sentences, links, facts) =>
+			sentences + links + facts === 0
+				? 'Nothing to reveal.'
+				: `Becomes visible: ${revealedThings(sentences, links, facts)}.`,
+		immediate: 'Takes effect at once for anyone with the wiki\u2019s address.',
+		reveal: 'Reveal to the party',
+		revealWhole: 'Reveal the whole entry',
+		done: 'Revealed.',
+		see: 'See how they read it',
+		back: 'Back to players',
+		changed: 'Something changed while you were choosing. Look again at what they will read.',
+		failed: 'That did not go through. Try again.',
+		previewFailed: 'The preview could not be drawn. Reload the page.',
+		choose: 'Choose what they read',
+		knownHeading: 'Entries they know',
+		whole: 'Whole',
+		part: 'In part',
+		left: (sentences, links, facts) =>
+			sentences + links + facts === 0
+				? 'Nothing left to tell'
+				: `Left to tell: ${revealedThings(sentences, links, facts)}`,
+		chooseShort: 'Choose',
+		chooseFor: (name) => `Choose what they learn about ${name}`
+	},
+
 	mentionPreview: {
 		gap: 'Heard of, not yet discovered.',
 		empty: 'Nobody has written this one yet.'
@@ -753,7 +816,6 @@ export const en: Messages = {
 			reveal: 'Reveal this version',
 			changed: 'The entry changed while you were looking. Check the difference again.',
 			failed: 'This version could not be revealed. Reload the page and try again.',
-			fact: (value, sentence) => `${value} (from \u201c${sentence}\u201d)`,
 			link: (written, from, to) =>
 				from === null
 					? `The link \u201c${written}\u201d will lead to ${to}.`
@@ -840,6 +902,8 @@ export const en: Messages = {
 			history: 'History',
 			audit: 'Audit',
 			revealedIn: (sessionName, when) => `Revealed to the party in ${sessionName} \u00b7 ${when}`,
+			revealedInPart: (sessionName, when) =>
+				`Revealed in part to the party in ${sessionName} \u00b7 ${when}`,
 			notRevealed: 'Not yet revealed to the party'
 		},
 
@@ -1781,6 +1845,9 @@ export const en: Messages = {
 			reveal: (name) => `Reveal ${name} to the players`,
 			revealNeedsSession: 'Declare a session to reveal anything to the players.',
 			confirmReveal: (name) => `Reveal ${name} to the players? It stays revealed.`,
+			revealedInPart: 'The players know part of this',
+			confirmRevealRest: (name) =>
+				`The players know part of ${name}. Revealing it now gives them everything you left out. Reveal all of it?`,
 			confirm: 'Reveal',
 			cancel: 'Cancel',
 			note: (name) => `Note about ${name}`,
@@ -1916,6 +1983,8 @@ export const en: Messages = {
 			noSessionDeclared:
 				'mark as revealed needs a declared session - set one when declaring context first',
 			placeKept: 'you keep this place to yourself - let it be revealed from its page first',
+			knownInPart: (name) =>
+				`The players know only part of ${name}. Tap reveal again to give them the rest.`,
 			noteEmpty: 'the note is empty',
 			pickNoteTarget: 'pick which entry this note is about',
 			entryNotFound: 'that entry does not exist in this universe',

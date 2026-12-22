@@ -64,6 +64,7 @@
 	import type { EntityAlias } from '@canonry/lang';
 	import EyeIcon from '@lucide/svelte/icons/eye';
 	import { Button } from '#lib/components/ui/button/index.ts';
+	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 	import ImageUpIcon from '@lucide/svelte/icons/image-up';
 	import ImageOffIcon from '@lucide/svelte/icons/image-off';
@@ -142,7 +143,12 @@
 		cover: 'band' | 'placeholder' | 'none';
 		coverUrl: string | null;
 		audit: FlagView[];
-		revealedIn: { confirmedAt: string | Date; sessionName: string | null } | null;
+		revealedIn: {
+			confirmedAt: string | Date;
+			sessionName: string | null;
+			/** Only some of its sentences were revealed (LOR-1601). */
+			partial: boolean;
+		} | null;
 		entityId: string;
 		visibility: EntityVisibility;
 		canChangeVisibility?: boolean;
@@ -162,7 +168,7 @@
 	}
 	let revealedInLabel = $derived(
 		revealedIn
-			? t.entry.sections.revealedIn(
+			? (revealedIn.partial ? t.entry.sections.revealedInPart : t.entry.sections.revealedIn)(
 					revealedIn.sessionName ?? t.universe.players.sessionUnknown,
 					dateFormat(locale, { dateStyle: 'medium' }).format(asDate(revealedIn.confirmedAt))
 				)
@@ -321,6 +327,13 @@
 	<div class="border-b border-line p-4">
 		<h2 class="mb-1 text-meta font-semibold text-ink">{t.entry.page.players}</h2>
 		<p class="mb-1 text-body text-ink-2">{revealedInLabel}</p>
+		{#if canChangeVisibility && visibility !== 'gm_only'}
+			<p class="mb-2 text-body">
+				<InlineLink href={resolve(`w/${universeSlug}/players/reveal/${media.entitySlug}`)}>
+					{t.reveal.choose}
+				</InlineLink>
+			</p>
+		{/if}
 		<div class="mb-3">
 			<EntryVisibilityControl
 				{universeSlug}

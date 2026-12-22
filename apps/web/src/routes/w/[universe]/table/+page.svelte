@@ -102,9 +102,11 @@
 	}
 
 	function markRevealed(entityId: string) {
-		pins = pins.map((pin) => (pin.entityId === entityId ? { ...pin, revealed: true } : pin));
+		pins = pins.map((pin) =>
+			pin.entityId === entityId ? { ...pin, revealed: true, partial: false } : pin
+		);
 		if (context && context.placeEntityId === entityId) {
-			context = { ...context, placeRevealed: true };
+			context = { ...context, placeRevealed: true, placePartial: false };
 		}
 	}
 
@@ -204,7 +206,7 @@
 
 	async function fireAction(
 		kind: 'npc' | 'location' | 'reveal',
-		input: { label?: string; entityId?: string } = {}
+		input: { label?: string; entityId?: string; confirmed?: boolean } = {}
 	): Promise<boolean> {
 		if (!context?.placeEntityId) return false;
 		const placeEntityId = context.placeEntityId;
@@ -350,7 +352,8 @@
 				noteKey={noteTargetId}
 				onWhoIsThis={focusSearch}
 				onNpcHere={() => fireAction('npc')}
-				onReveal={() => fireAction('reveal')}
+				placePartial={context.placePartial}
+				onReveal={(confirmed) => fireAction('reveal', { confirmed })}
 				onCreateLocation={(label) => fireAction('location', { label })}
 				onToggleNote={() => (showNoteForm ? (showNoteForm = false) : noteAbout(null))}
 			>
@@ -388,7 +391,9 @@
 								{t.place.heading}
 							</h2>
 							{#if context.placeRevealed}
-								<Badge variant="info" icon={EyeIcon}>{t.who.revealed}</Badge>
+								<Badge variant="info" icon={EyeIcon}>
+									{context.placePartial ? t.who.revealedInPart : t.who.revealed}
+								</Badge>
 							{/if}
 						</div>
 						<p class="mt-2 max-w-measure font-serif text-prose text-ink">
@@ -442,7 +447,7 @@
 							locale={data.locale}
 							canReveal={context.sessionEntityId !== null}
 							{revealing}
-							onReveal={(entityId) => fireAction('reveal', { entityId })}
+							onReveal={(entityId, confirmed) => fireAction('reveal', { entityId, confirmed })}
 							onNote={noteAbout}
 						/>
 					</section>

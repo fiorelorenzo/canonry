@@ -1,0 +1,125 @@
+/** LOR-1601: what a copy of only some of an entry's sentences reads. */
+import { describe, expect, it } from 'vitest';
+import { composeRevealed, revealParts, type RevealSentence } from './partial.js';
+import { stripSecretsForPlayers } from './secret-blocks.js';
+
+const BODY = `Aldric was a captain. He was dismissed. He answers to [[The Ashen Ledger]] now.
+
+## Habits
+
+He counts exits
+before he sits. He drinks alone.
+
+- A grey coat. Worn thin.
+- A brass ring.
+
+## What he wants
+
+His name back.
+
+:::secret
+He owes Mother Sennah.
+:::
+
+:::gmnote
+Kill him in act two.
+:::
+`;
+
+const sentences = (body: string): RevealSentence[] =>
+	revealParts(body).filter((part) => part.kind === 'sentence');
+
+const choose = (body: string, ...starts: string[]) =>
+	new Set(
+		sentences(body)
+			.filter((sentence) => starts.some((start) => sentence.text.startsWith(start)))
+			.map((sentence) => sentence.key)
+	);
+
+const read = (body: string, ...starts: string[]) =>
+	stripSecretsForPlayers(composeRevealed(body, choose(body, ...starts)));
+
+describe('a copy of some sentences (LOR-1601)', () => {
+	it('lists sentences in reading order, saying which a fence hides', () => {
+		expect(
+			revealParts(BODY).map((part) =>
+				part.kind === 'heading' ? `# ${part.text}` : [part.fence, part.text].join(' ').trim()
+			)
+		).toEqual([
+			'Aldric was a captain.',
+			'He was dismissed.',
+			'He answers to [[The Ashen Ledger]] now.',
+			'# Habits',
+			'He counts exits before he sits.',
+			'He drinks alone.',
+			'A grey coat.',
+			'Worn thin.',
+			'A brass ring.',
+			'# What he wants',
+			'His name back.',
+			'secret He owes Mother Sennah.',
+			'gmnote Kill him in act two.'
+		]);
+	});
+
+	it('keeps the chosen sentences in their order and blocks, and no others', () => {
+		expect(read(BODY, 'He answers', 'Aldric', 'Worn thin', 'A brass')).toBe(
+			'Aldric was a captain. He answers to [[The Ashen Ledger]] now.\n\n' +
+				'## Habits\n\n- Worn thin.\n- A brass ring.'
+		);
+	});
+
+	it('leaves out a heading with no chosen sentence under it', () => {
+		expect(read(BODY, 'His name')).toBe('## What he wants\n\nHis name back.');
+		expect(read(BODY, 'He was')).toBe('He was dismissed.');
+	});
+
+	it('keeps a heading whose sentences sit under its subheadings', () => {
+		const body = '# One\n\n## Two\n\nDeep. \n\n# Three\n\nFar.';
+		expect(read(body, 'Deep')).toBe('# One\n\n## Two\n\nDeep.');
+	});
+
+	it('never shows a fenced sentence, even one asked for, and keeps the fences in the copy', () => {
+		const all = new Set(sentences(BODY).map((sentence) => sentence.key));
+		const copy = composeRevealed(BODY, all);
+
+		expect(stripSecretsForPlayers(copy)).not.toContain('Sennah');
+		expect(copy).toContain(':::secret\nHe owes Mother Sennah.\n:::');
+	});
+
+	it('says the same sentences when composed again from its own result', () => {
+		const chosen = choose(BODY, 'Aldric', 'He counts', 'A grey');
+		const copy = composeRevealed(BODY, chosen);
+
+		expect(composeRevealed(copy, chosen)).toBe(copy);
+		expect(
+			sentences(copy)
+				.filter((sentence) => sentence.fence === null)
+				.map((sentence) => sentence.key)
+		).toEqual([...chosen]);
+	});
+
+	it('keeps a sentence as many times as the copy read holds it, under the same heading first', () => {
+		const copy = composeRevealed(
+			'## Rumours\n\nHe was at the docks.\n\nHe sails.',
+			new Set(['he was at the docks.'])
+		);
+		const later =
+			'## Ola killed the king\n\nHe was at the docks.\n\n## Rumours\n\nHe was at the docks.';
+
+		expect(composeRevealed(later, new Set(), copy)).toBe('## Rumours\n\nHe was at the docks.');
+		// Moved, the one sentence goes with its new heading: that is an edit the GM sees.
+		expect(composeRevealed('## Docks\n\nHe was at the docks.', new Set(), copy)).toBe(
+			'## Docks\n\nHe was at the docks.'
+		);
+	});
+
+	it('takes a table or a code block whole', () => {
+		const body = 'Intro.\n\n| a | b |\n| - | - |\n| 1. One | 2 |\n\n```\nx. Y.\n```';
+		expect(sentences(body).map((sentence) => sentence.text)).toEqual([
+			'Intro.',
+			'| a | b |\n| - | - |\n| 1. One | 2 |',
+			'```\nx. Y.\n```'
+		]);
+	});
+});

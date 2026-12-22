@@ -26,6 +26,17 @@ const PROPOSAL_REJECT_REASON_LABELS_IT: Record<string, string> = {
 // proposito - vedi il commento su `Messages.relationTypeLabel`.
 const RELATION_TYPE_CATALOGUE_IT = RELATION_TYPE_CATALOGUE.it;
 
+/** "2 frasi, 1 legame", leaving out what there is none of. */
+function revealedThings(sentences: number, links: number, facts: number): string {
+	return [
+		sentences && `${sentences} ${sentences === 1 ? 'frase' : 'frasi'}`,
+		links && `${links} ${links === 1 ? 'legame' : 'legami'}`,
+		facts && `${facts} ${facts === 1 ? 'fatto' : 'fatti'}`
+	]
+		.filter(Boolean)
+		.join(', ');
+}
+
 export const it: Messages = {
 	relationTypeLabel: (key) => RELATION_TYPE_CATALOGUE_IT[key],
 	controls: {
@@ -630,6 +641,57 @@ export const it: Messages = {
 			'Un mondo arriva su questa pagina quando chi lo scrive rivela le sue voci al tavolo, che in Canonry \u00e8 l\u2019unico modo in cui qualcosa diventa pubblico.'
 	},
 
+	reveal: {
+		headTitle: (name) => `Rivela ${name}`,
+		title: (name) => `Cosa scoprono di ${name}`,
+		intro: 'Spunta frasi, legami e fatti. Quello che lasci fuori per loro non esiste.',
+		session: 'Sessione',
+		noSession: 'Nessuna sessione',
+		sentences: 'Frasi',
+		noSentences: 'Questa voce non ha frasi da scegliere.',
+		links: 'Legami',
+		facts: 'Fatti',
+		claimsNote:
+			'Legami e fatti si scelgono a parte: i giocatori non ricevono la frase da cui sono stati letti.',
+		known: (session) => (session ? `Lo sanno gi\u00e0 \u00b7 ${session}` : 'Lo sanno gi\u00e0'),
+		secret: 'Segreto: non arriva ai giocatori. Toglilo dal blocco segreto se vuoi rivelarlo.',
+		gmNotes: (count) =>
+			count === 1
+				? '1 nota del GM non compare qui: non va mai ai giocatori.'
+				: `${count} note del GM non compaiono qui: non vanno mai ai giocatori.`,
+		picture: 'Immagine',
+		media: 'La copertina e le immagini non solo GM diventano visibili con le frasi.',
+		stale:
+			'Leggono queste frasi, che la voce non dice pi\u00f9. Rivelando altro spariscono dalla loro pagina:',
+		kept: 'Tieni questa voce solo per te, quindi non puoi rivelarne nulla. Prima restituiscila ai giocatori dalla voce.',
+		preview: 'Come lo leggono',
+		previewWhere: 'Wiki dei giocatori',
+		previewClaims: 'Scoprono anche:',
+		count: (sentences, links, facts) =>
+			sentences + links + facts === 0
+				? 'Niente da rivelare.'
+				: `${sentences + links + facts === 1 ? 'Diventa visibile' : 'Diventano visibili'}: ${revealedThings(sentences, links, facts)}.`,
+		immediate: 'Vale subito per chiunque abbia l\u2019indirizzo del wiki.',
+		reveal: 'Rivela al gruppo',
+		revealWhole: 'Rivela tutta la voce',
+		done: 'Rivelato.',
+		see: 'Guarda come lo leggono',
+		back: 'Torna ai giocatori',
+		changed: 'Qualcosa \u00e8 cambiato mentre sceglievi. Ricontrolla cosa leggeranno.',
+		failed: 'Non \u00e8 andata a buon fine. Riprova.',
+		previewFailed: 'Non \u00e8 stato possibile mostrare l\u2019anteprima. Ricarica la pagina.',
+		choose: 'Scegli cosa leggono',
+		knownHeading: 'Voci che conoscono',
+		whole: 'Intera',
+		part: 'In parte',
+		left: (sentences, links, facts) =>
+			sentences + links + facts === 0
+				? 'Non resta niente da dire'
+				: `Restano da dire: ${revealedThings(sentences, links, facts)}`,
+		chooseShort: 'Scegli',
+		chooseFor: (name) => `Scegli cosa scoprono di ${name}`
+	},
+
 	mentionPreview: {
 		gap: 'Se ne è sentito parlare, ma non è ancora stato scoperto.',
 		empty: 'Nessuno ha ancora scritto questa pagina.'
@@ -759,7 +821,6 @@ export const it: Messages = {
 			reveal: 'Rivela questa versione',
 			changed: 'La voce è cambiata mentre la guardavi. Ricontrolla le differenze.',
 			failed: 'Non è stato possibile rivelare questa versione. Ricarica la pagina e riprova.',
-			fact: (value, sentence) => `${value} (da “${sentence}”)`,
 			link: (written, from, to) =>
 				from === null
 					? `Il collegamento “${written}” porterà a ${to}.`
@@ -857,6 +918,8 @@ export const it: Messages = {
 			// That is also the shape every sibling in this block already has ("Nessuna
 			// relazione registrata finora", "Nessun fatto estratto finora").
 			revealedIn: (sessionName, when) => `Rivelazione al gruppo: ${sessionName} \u00b7 ${when}`,
+			revealedInPart: (sessionName, when) =>
+				`Rivelazione parziale al gruppo: ${sessionName} \u00b7 ${when}`,
 			notRevealed: 'Nessuna rivelazione al gruppo finora'
 		},
 
@@ -1829,6 +1892,9 @@ export const it: Messages = {
 			reveal: (name) => `Rivela ${name} ai giocatori`,
 			revealNeedsSession: 'Dichiara una sessione per rivelare qualcosa ai giocatori.',
 			confirmReveal: (name) => `Rivelare ${name} ai giocatori? Non si può annullare.`,
+			revealedInPart: 'I giocatori ne conoscono una parte',
+			confirmRevealRest: (name) =>
+				`I giocatori conoscono una parte di ${name}. Se riveli adesso ricevono tutto quello che hai lasciato fuori. Rivelare tutto?`,
 			confirm: 'Rivela',
 			cancel: 'Annulla',
 			note: (name) => `Nota su ${name}`,
@@ -1965,6 +2031,8 @@ export const it: Messages = {
 			noSessionDeclared:
 				'segnare come rivelato richiede una sessione dichiarata - impostane una dichiarando il contesto',
 			placeKept: 'questo luogo lo tieni solo per te - rendilo prima rivelabile dalla sua pagina',
+			knownInPart: (name) =>
+				`I giocatori conoscono solo una parte di ${name}. Tocca di nuovo rivela per dare loro il resto.`,
 			noteEmpty: 'la nota è vuota',
 			pickNoteTarget: 'scegli a quale voce si riferisce questa nota',
 			entryNotFound: 'quella voce non esiste in questo universo',
