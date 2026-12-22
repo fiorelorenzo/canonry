@@ -92,7 +92,7 @@
 
 	// One count of what waits, for the rail, the phone's bar and the Loremaster's face.
 	const pending = $derived(pageSignals(data, loremasterSignals.counts).pending);
-	const badge = $derived(navPending(page.route.id, pending ?? 0));
+	const badge = $derived(navPending(page.route.id, pending ?? 0, data.navCounts?.proposals ?? 0));
 
 	// What was read between page loads is older than freshly loaded data, and a save's plan is
 	// watched until it ends. Both are deriveds so that a navigation alone re-runs nothing.

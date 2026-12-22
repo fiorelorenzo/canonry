@@ -270,7 +270,7 @@ export const it: Messages = {
 				const n = (value: number) => value.toLocaleString('it', { useGrouping: 'always' });
 				return free
 					? `${n(credits)} crediti inclusi ogni mese, di cui ${n(tablePrep)} per la preparazione al tavolo. Leggere, cercare e trovare le frasi di una risposta è sempre gratis.`
-					: `${n(credits)} crediti inclusi a ogni periodo, di cui ${n(tablePrep)} per la preparazione al tavolo. Finiti quelli, non si genera più fino al periodo dopo o a una ricarica. La tua chiave Replicate o ElevenLabs copre solo immagini e suoni.`;
+					: `${n(credits)} crediti inclusi a ogni periodo, di cui ${n(tablePrep)} per la preparazione al tavolo. Finiti quelli, non si genera più fino al periodo dopo o a una ricarica.`;
 			},
 			perMonth: '/mese',
 			currentPlanBadge: 'Piano attuale',

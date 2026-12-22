@@ -272,7 +272,7 @@ export const en: Messages = {
 				const n = (value: number) => value.toLocaleString('en');
 				return free
 					? `${n(credits)} credits included every month, ${n(tablePrep)} of them for table prep. Reading, search and finding what an answer is built on are always free.`
-					: `${n(credits)} credits included every period, ${n(tablePrep)} of them for table prep. When they run out, generating stops until the next period or a top-up. Your own Replicate or ElevenLabs key covers images and sound only.`;
+					: `${n(credits)} credits included every period, ${n(tablePrep)} of them for table prep. When they run out, generating stops until the next period or a top-up.`;
 			},
 			perMonth: '/month',
 			currentPlanBadge: 'Current plan',
