@@ -6,7 +6,7 @@ import { FACE_STATES, type FaceState } from '@canonry/tokens/loremaster-face';
 import { askSignals, faceStateOf, holdFace, MIN_HOLD_MS, presenceOf } from './face.ts';
 import { pageSignals } from './page-signals.ts';
 
-const turn = { asking: false, answer: '', askError: null, proposalFailures: [] };
+const turn = { asking: false, answer: '', failure: null, proposalFailures: [] };
 
 describe('faceStateOf', () => {
 	it('follows one Ask turn: reading, drafting, then what waits', () => {
@@ -18,7 +18,9 @@ describe('faceStateOf', () => {
 	});
 
 	it('is sorry after a turn that errored', () => {
-		expect(faceStateOf({ ...askSignals({ ...turn, askError: 'no' }), pending: 3 })).toBe('sorry');
+		expect(
+			faceStateOf({ ...askSignals({ ...turn, failure: { reason: 'failed' } }), pending: 3 })
+		).toBe('sorry');
 	});
 
 	it('is not sorry over an answer that arrived, whatever draft it lost', () => {

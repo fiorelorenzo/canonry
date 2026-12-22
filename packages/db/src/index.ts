@@ -46,7 +46,12 @@ export {
 	type BlockingClaim,
 	type SessionOrdinalRow
 } from './queries/sessions.js';
-export { relationsFor, type ReadSentence, type RelationView } from './queries/relations.js';
+export {
+	readSentences,
+	relationsFor,
+	type ReadSentence,
+	type RelationView
+} from './queries/relations.js';
 export {
 	refreshDerivedClaims,
 	lockDerivation,

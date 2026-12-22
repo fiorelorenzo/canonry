@@ -16,9 +16,9 @@ import { invokeTool, type AnyToolDefinition } from '../tool.js';
  * `ctx` is bound once per call of `toAiSdkTools`, so build the tools per request: the caller and
  * the universe are part of what a tool is allowed to see.
  */
-export function toAiSdkTools(
-	definitions: readonly AnyToolDefinition[],
-	ctx: ToolContext
+export function toAiSdkTools<TContext = ToolContext>(
+	definitions: readonly AnyToolDefinition<TContext>[],
+	ctx: TContext
 ): Record<string, Tool> {
 	const tools: Record<string, Tool> = {};
 	for (const definition of definitions) {

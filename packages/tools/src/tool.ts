@@ -10,9 +10,13 @@ import type { McpScope } from '@canonry/db';
 import { z } from 'zod';
 import type { ToolContext } from './context.js';
 
-/** The scopes a tool may need: LOR-1246's, in `@canonry/db`'s `MCP_SCOPES`. The import tools
- * (LOR-1244) add `import:job` when they arrive; no read tool needs it. */
-export type ToolScope = McpScope;
+/** The import loop's own scope (LOR-1244). It is deliberately not one of `MCP_SCOPES`, so no
+ * grant, token or consent can carry it and no connected assistant can ever hold it. */
+export const IMPORT_SCOPE = 'import:job';
+
+/** The scopes a tool may need: LOR-1246's, in `@canonry/db`'s `MCP_SCOPES`, which a connection
+ * can be granted, and the import loop's. */
+export type ToolScope = McpScope | typeof IMPORT_SCOPE;
 
 /**
  * The four hints MCP defines for a tool (`ToolAnnotations` in the MCP specification), all
@@ -33,9 +37,13 @@ export interface ToolAnnotations {
 	openWorldHint: boolean;
 }
 
+/** `TContext` is what `run` is given: a `ToolContext` for the tools that read and propose, the
+ * loop's own for the import tools (`./tools/import.ts`). */
 export interface ToolDefinition<
 	TInput extends z.ZodType = z.ZodType,
-	TOutput extends z.ZodType = z.ZodType
+	TOutput extends z.ZodType = z.ZodType,
+	TContext = ToolContext,
+	TScope extends ToolScope = ToolScope
 > {
 	/** The name a model calls it by: lower snake case, unique in a registry. */
 	name: string;
@@ -48,21 +56,32 @@ export interface ToolDefinition<
 	outputSchema: TOutput;
 	annotations: ToolAnnotations;
 	/** The scope a caller has to hold to be offered this tool. */
-	scope: ToolScope;
+	scope: TScope;
 	/** Receives an input already parsed by `inputSchema` (defaults applied). A method, not a
 	 * property, so a `ToolDefinition<A, B>` is assignable to `AnyToolDefinition`. */
-	run(ctx: ToolContext, input: z.output<TInput>): Promise<z.output<TOutput>>;
+	run(ctx: TContext, input: z.output<TInput>): Promise<z.output<TOutput>>;
 }
 
-export type AnyToolDefinition = ToolDefinition<z.ZodType, z.ZodType>;
+export type AnyToolDefinition<
+	TContext = ToolContext,
+	TScope extends ToolScope = ToolScope
+> = ToolDefinition<z.ZodType, z.ZodType, TContext, TScope>;
+
+/** A definition a connected assistant can be offered: its scope is one a grant can carry. */
+export type McpToolDefinition = AnyToolDefinition<ToolContext, McpScope>;
 
 const TOOL_NAME = /^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/;
 
 /** Identity function that checks a definition's own consistency at module load, so a tool that
  * says it is read-only and destructive at once cannot be registered. */
-export function defineTool<TInput extends z.ZodType, TOutput extends z.ZodType>(
-	definition: ToolDefinition<TInput, TOutput>
-): ToolDefinition<TInput, TOutput> {
+export function defineTool<
+	TInput extends z.ZodType,
+	TOutput extends z.ZodType,
+	TContext = ToolContext,
+	TScope extends ToolScope = ToolScope
+>(
+	definition: ToolDefinition<TInput, TOutput, TContext, TScope>
+): ToolDefinition<TInput, TOutput, TContext, TScope> {
 	if (!TOOL_NAME.test(definition.name)) {
 		throw new Error(`tool name "${definition.name}" is not lower snake case`);
 	}
@@ -93,9 +112,13 @@ export class ToolError extends Error {
  * loudly, in a test, rather than reaching a model or an MCP client in a shape it was never told
  * about; and it strips any field the schema does not name, so nothing leaves a tool by accident.
  */
-export async function invokeTool<TInput extends z.ZodType, TOutput extends z.ZodType>(
-	definition: ToolDefinition<TInput, TOutput>,
-	ctx: ToolContext,
+export async function invokeTool<
+	TInput extends z.ZodType,
+	TOutput extends z.ZodType,
+	TContext = ToolContext
+>(
+	definition: ToolDefinition<TInput, TOutput, TContext>,
+	ctx: TContext,
 	rawInput: unknown
 ): Promise<z.output<TOutput>> {
 	const input = definition.inputSchema.safeParse(rawInput);

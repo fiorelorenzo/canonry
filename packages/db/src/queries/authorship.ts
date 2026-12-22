@@ -53,12 +53,19 @@ function groupBy(sentences: Authored[], of: (words: Words) => string): Map<strin
 }
 
 /**
- * Says who wrote each sentence of a revision, given the revision before it. A sentence carried
- * over keeps its author. A link counts as the entry it names, so that a save which rewrites
- * `[[an alias]]` to the entry's name changes nobody's. Where that cannot be told, the GM is given
- * no sentence that was not the GM's already, and an accepted proposal's change is its own.
+ * Says who wrote each sentence of a revision, given the revision before it and the sentences that
+ * had left the entry by then (`gone`, by shape, the last to leave first). A sentence carried over,
+ * or brought back, keeps its author: a restored version is nobody's new writing. A link counts as
+ * the entry it names, so that a save which rewrites `[[an alias]]` to the entry's name changes
+ * nobody's. Where that cannot be told, the GM is given no sentence that was not the GM's already,
+ * and an accepted proposal's change is its own.
  */
-function attribute(now: Authored[], previous: Authored[], byGm: boolean): void {
+function attribute(
+	now: Authored[],
+	previous: Authored[],
+	gone: Map<string, Authored[]>,
+	byGm: boolean
+): void {
 	// The unchanged ones first, so that a new twin of a sentence cannot take its author.
 	const same = groupBy(previous, (words) => words.key);
 	const taken = new Set<Authored>();
@@ -70,17 +77,19 @@ function attribute(now: Authored[], previous: Authored[], byGm: boolean): void {
 		}
 		return !was;
 	});
-	if (changed.length === 0) return;
-
 	// In the order they stood, so that of two that fit the earlier one is taken first.
 	const left = groupBy(
 		previous.filter((sentence) => !taken.has(sentence)),
 		(words) => words.shape
 	);
 	const open = new Set(changed);
-	const carry = (answer: 'yes' | 'unsure', gm: (was: Authored) => boolean) => {
+	const carry = (
+		from: Map<string, Authored[]>,
+		answer: 'yes' | 'unsure',
+		gm: (was: Authored) => boolean
+	) => {
 		for (const sentence of open) {
-			const candidates = left.get(sentence.words.shape);
+			const candidates = from.get(sentence.words.shape);
 			const at =
 				candidates?.findIndex((was) => sameLinks(sentence.words, was.words) === answer) ?? -1;
 			if (at < 0) continue;
@@ -88,15 +97,22 @@ function attribute(now: Authored[], previous: Authored[], byGm: boolean): void {
 			open.delete(sentence);
 		}
 	};
-	carry('yes', (was) => was.gm);
-	carry('unsure', (was) => was.gm && byGm);
+	for (const from of [left, gone]) {
+		carry(from, 'yes', (was) => was.gm);
+		carry(from, 'unsure', (was) => was.gm && byGm);
+	}
 	for (const sentence of open) sentence.gm = byGm;
+
+	// What this revision took out.
+	for (const [shape, sentences] of left) {
+		if (sentences.length > 0) gone.set(shape, [...sentences, ...(gone.get(shape) ?? [])]);
+	}
 }
 
 /**
- * The sentences of `spans` that the GM wrote: each is attributed to the revision that brought it
- * into the entry, so a sentence an accepted proposal introduced stays its, however often the GM
- * saves around it, until the GM edits it. `spans` are the readable sentences of the revision
+ * The sentences of `spans` that the GM wrote: each is attributed to the revision that first
+ * brought it into the entry, so a sentence an accepted proposal introduced stays its, however
+ * often the GM saves around it, takes it out or brings it back, until the GM edits it. `spans` are the readable sentences of the revision
  * `revisionId`, and `history` the entry's revisions, oldest first, up to it at least.
  * `entryNamed` answers the one entry a link target names, or null.
  */
@@ -126,6 +142,7 @@ export function gmSentences(
 	};
 
 	let previous: Authored[] = [];
+	const gone = new Map<string, Authored[]>();
 	let previousBody: string | null = null;
 	for (const row of history) {
 		const last = row.id === revisionId;
@@ -137,7 +154,7 @@ export function gmSentences(
 			? spans.map((span) => span.text)
 			: fenceSafeSentences(row.body).filter((sentence) => !sentence.startsWith('#'));
 		const now = sentences.map((sentence): Authored => ({ words: wordsOf(sentence), gm: false }));
-		attribute(now, previous, row.authorKind === 'human');
+		attribute(now, previous, gone, row.authorKind === 'human');
 		if (last) return spans.filter((_, at) => now[at]!.gm);
 		previous = now;
 		previousBody = row.body;

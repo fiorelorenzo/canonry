@@ -137,7 +137,7 @@ describe('every shell route opens on the same band (V1 = B #494, X1 = A #598)', 
 	// `/w/[universe]/ask` and `/w/[universe]/ask/[conversationId]` are both covered by
 	// the loop above now - issue #531 (W3 = B) deleted `AskConversation.svelte` and gave
 	// each route its own band directly, since neither shares markup with the other any
-	// more (the old shared composer is the dock's now, `QuickAsk.svelte`).
+	// more (both draw the conversation through `AskWorkspace.svelte`).
 
 	// `/docs`, `/docs/import`, `/docs/import/[source]`, `/docs/languages` and
 	// `/privacy` all delegate their chrome to this one component - checked once here

@@ -334,6 +334,35 @@ describe('revealing part of an entry (LOR-1601)', () => {
 		expect((await revealedDrift(db, w.u.id)).map((drift) => drift.partial)).toEqual([false]);
 	});
 
+	it('can be told whole when a title stands over nothing they can read', async () => {
+		const w = await world();
+		await w.save(`${BODY}\n## Debts\n\n:::secret\nHe owes more.\n:::\n`);
+		await w.choose(w.one, ['Aldric', 'He serves', 'He counts'], [w.tie.id]);
+		expect((await w.page()).body).not.toContain('Debts');
+		expect(await knownEntries(db, w.u.id)).toMatchObject([
+			{ partial: true, left: { sentences: 0, headings: 1 } }
+		]);
+
+		expect(await w.choose(w.two, [], [], ['debts'])).toBe('revealed');
+
+		expect((await w.page()).body).toContain('## Debts');
+		expect(await knownEntries(db, w.u.id)).toMatchObject([
+			{ partial: false, left: { sentences: 0, headings: 0 } }
+		]);
+	});
+
+	it('does not call a title with a namesake older as soon as it is told', async () => {
+		const w = await world();
+		await w.save(
+			'## Past\n\n### Rumours\n\nHe sailed.\n\n## Present\n\n### Rumours\n\nHe is back.'
+		);
+
+		await w.choose(w.one, ['He is back']);
+
+		expect((await w.page()).body).toBe('## Present\n\n### Rumours\n\nHe is back.');
+		expect(await revealedDrift(db, w.u.id)).toEqual([]);
+	});
+
 	it('refuses a sentence in a secret block, a changed one, and a claim not offered', async () => {
 		const w = await world();
 		const hidden = (await w.offer()).parts.find(

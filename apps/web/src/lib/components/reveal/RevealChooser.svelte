@@ -60,29 +60,42 @@
 	let gmNotes = $derived(
 		offer.parts.filter((part) => part.kind === 'sentence' && part.fence === 'gmnote').length
 	);
-	/** For each title: whether a sentence under it is ticked, and whether they read one. */
+	/** For each title: whether a sentence under it is ticked, whether they read one, and whether
+	 * there is none for them to read. */
 	let under = $derived.by(() => {
-		const found: Record<string, { ticked: boolean; read: boolean }> = {};
-		const above: { level: number; key: string }[] = [];
+		const found: Record<string, { ticked: boolean; read: boolean; bare: boolean }> = {};
+		const above: { level: number; key: string; bare: boolean }[] = [];
+		const close = (level: number) => {
+			while (above.length && above.at(-1)!.level >= level) {
+				const heading = above.pop()!;
+				found[heading.key]!.bare ||= heading.bare;
+			}
+		};
 		for (const part of parts) {
 			if (part.kind === 'heading') {
-				while (above.length && above.at(-1)!.level >= part.level) above.pop();
-				above.push(part);
-				found[part.key] ??= { ticked: false, read: false };
+				close(part.level);
+				above.push({ level: part.level, key: part.key, bare: true });
+				found[part.key] ??= { ticked: false, read: false, bare: false };
 			} else if (part.fence === null) {
-				for (const { key } of above) {
-					found[key]!.ticked ||= sentences.has(part.key);
-					found[key]!.read ||= part.known;
+				for (const heading of above) {
+					heading.bare = false;
+					found[heading.key]!.ticked ||= sentences.has(part.key);
+					found[heading.key]!.read ||= part.known;
 				}
 			}
 		}
+		close(0);
 		return found;
 	});
 	/** A title goes with the first sentence ticked under it; one over only what they already read
 	 * is never ticked for the GM, since that would tell them something new on its own. */
 	const titleTicked = (key: string) =>
 		!titlesOff.has(key) && (titlesOn.has(key) || under[key]!.ticked);
-	const canTitle = (key: string) => under[key]!.ticked || under[key]!.read;
+	// A bare title alone is not something to reveal of an entry players have no page of.
+	const canTitle = (key: string) =>
+		under[key]!.ticked ||
+		under[key]!.read ||
+		(under[key]!.bare && (offer.revealed !== 'none' || sentences.size > 0));
 	let titles = $derived([
 		...new Set(
 			parts.flatMap((part) =>
