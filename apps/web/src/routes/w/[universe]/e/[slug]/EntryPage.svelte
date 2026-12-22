@@ -315,12 +315,6 @@
 				<div class="lg:hidden">
 					{#if coverUrl}
 						<EntryCover src={coverUrl} alt={data.entity.name} entityType={coverKind} />
-					{:else}
-						<EntryCoverPlaceholder
-							universeSlug={data.universe.slug}
-							{...mediaSectionData}
-							locale={data.locale}
-						/>
 					{/if}
 				</div>
 
@@ -372,6 +366,7 @@
 						inPlace
 						bind:value={body}
 						targets={data.mentionTargets}
+						selfSlug={data.entity.slug}
 						locale={data.locale}
 						imageInsert={{
 							universeSlug: data.universe.slug,
@@ -518,6 +513,16 @@
 						)}
 						showViewControl={false}
 					/>
+				{/if}
+				<!-- An empty slot is an offer, so on a phone it comes after what there is to read. -->
+				{#if !coverUrl}
+					<div class="mt-6 lg:hidden">
+						<EntryCoverPlaceholder
+							universeSlug={data.universe.slug}
+							{...mediaSectionData}
+							locale={data.locale}
+						/>
+					</div>
 				{/if}
 			</article>
 

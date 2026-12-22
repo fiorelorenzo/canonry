@@ -58,9 +58,7 @@
 	<TableScroll class="mt-3" label={heading}>
 		<table class="w-full border-collapse text-body">
 			<thead>
-				<tr
-					class="border-b border-line bg-panel-2 text-left text-meta tracking-wide text-muted uppercase"
-				>
+				<tr class="border-b border-line bg-panel-2 text-left text-meta text-muted">
 					<th class="px-3 py-2 font-normal">{t.table.kind}</th>
 					<th class="px-3 py-2 font-normal">{t.table.under}</th>
 					<th class="px-3 py-2 text-right font-normal">{t.table.uses}</th>
