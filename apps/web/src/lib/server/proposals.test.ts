@@ -316,8 +316,8 @@ describe('enrichCandidate, for what a propose tool files (LOR-1313)', () => {
 	});
 
 	it('shows what an accept would do to the entry as it reads now, whatever wrote the draft', () => {
-		const before = 'The Watch keeps the quays.\n\nThe bell is cracked.';
-		const after = 'The Watch keeps the quays and the gates.\n\nThe bell is cracked.';
+		const before = 'The Watch keeps the quays.\n\nIt is forty strong.\n\nThe bell is cracked.';
+		const after = before.replace('the quays', 'the quays and the gates');
 		const edit = (overrides: Partial<ProposalRow>, body: string) =>
 			enrichCandidate({
 				proposal: proposalRow({
