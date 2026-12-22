@@ -307,6 +307,7 @@ export {
 	recordConsumption,
 	staleArtifacts,
 	declareSessionContext,
+	SessionContextEntityError,
 	runningSessionContext,
 	endSessionContext,
 	pinnedNeighbors,
