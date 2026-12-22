@@ -8,7 +8,7 @@
  * Issue #531, W3 = B (DECISIONS.md "Round eighteen"): G5 is unamended by the reversal -
  * "G5's source panel stays what a source click opens" - so this endpoint keeps serving
  * both the record's own pages (`/ask`, `/ask/[conversationId]`) and, unchanged, the
- * dock never used it (`QuickAsk.svelte`'s own source chips have always linked straight
+ * dock never used it (`LoremasterPane.svelte`'s own source chips have always linked straight
  * to the entry).
  *
  * #545: the panel prints `body` as plain text (`AskEntryPanel.svelte`'s

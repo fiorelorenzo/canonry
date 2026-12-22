@@ -36,7 +36,10 @@
 	import type { Snippet } from 'svelte';
 	import { beforeNavigate } from '$app/navigation';
 	import { page } from '$app/state';
-	import { quickAskState } from '#lib/components/copilot/quick-ask-state.svelte.ts';
+	import {
+		quickAskState,
+		scopeConversation
+	} from '#lib/components/copilot/quick-ask-state.svelte.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { pageSignals } from '#lib/components/loremaster/page-signals.ts';
 	import {
@@ -47,7 +50,7 @@
 	import { matchesShortcut, SHORTCUTS } from '#lib/keys.ts';
 	import { isPublicReaderPath } from '#lib/publicSurface.ts';
 	import CommandPalette from '../palette/CommandPalette.svelte';
-	import QuickAsk from '../copilot/QuickAsk.svelte';
+	import LoremasterPane from '../copilot/LoremasterPane.svelte';
 	import PhoneNav from './PhoneNav.svelte';
 	import RouteLoader from './RouteLoader.svelte';
 	import Sidebar from './Sidebar.svelte';
@@ -67,6 +70,8 @@
 		universes: UniverseSummary[];
 		current?: UniverseSummary;
 		universeSlug?: string;
+		/** What one answer costs, under `/w/[universe]` (LOR-1604). */
+		askCredits?: number;
 		navCounts?: { entries: number; proposals: number };
 		loremaster?: { aiEnabled: boolean; savePlanRunning: boolean };
 		/** Issue #379, decision R4: present only under `/w/[universe]` - `?? []` reads
@@ -117,34 +122,25 @@
 		toggleRail();
 	}
 
-	// The table keeps its bottom corner for its own actions, so the floating Loremaster
-	// stays off it (decision O3).
+	// The table keeps its bottom corner for its own actions, so the Loremaster stays off it
+	// (decision O3).
 	const isTableMode = $derived(page.route.id === '/w/[universe]/table');
 	// A question handed to the Loremaster is for the page it was asked on: one nobody took
 	// must not be sent, and paid for, by the next page that has a Loremaster.
 	beforeNavigate(() => {
 		quickAskState.pendingQuestion = null;
 	});
+	// Before anything draws the conversation: it is this account's and this world's only.
+	$effect.pre(() => {
+		scopeConversation(data.user?.id ?? null, data.universeSlug ?? null);
+	});
 
-	/** Issue #438, decision T11, narrowed by round eighteen: the bottom-of-viewport
-	 * exclusion zone `main` reserves is **the launcher's band, never the open panel's**.
-	 *
-	 * T11 said the shell reserves the dock's height so nothing real is ever underneath it,
-	 * and #488 made that reserve come out of `main`'s own box rather than out of its
-	 * scrollable content, which was right for the launcher and wrong for the panel: the
-	 * panel grows to `max-h-[70vh]`, so opening it took up to seventy per cent of the
-	 * viewport out of the scrollport and the page visibly *cut* instead of being covered.
-	 * Lorenzo's words, from the deployed preview: "quando si apre il dock del loremaster è
-	 * come se tagliasse il contenuto della pagina al posto che starci sopra".
-	 *
-	 * The distinction is what the reserve is for. The launcher is always there and nobody
-	 * asked for it, so content underneath it would be content the reader cannot reach
-	 * without moving something they did not put there. The panel is transient, dismissible
-	 * and deliberately opened, which is exactly the case where covering is the expected
-	 * behaviour: it is how every dialog and every chat panel in the world behaves, and the
-	 * reader closes it. So QuickAsk's panel publishes no height at all now, and the
-	 * launcher's own band stays reserved while the panel is open so the page does not jump
-	 * a hundred pixels each time it opens (`QuickAsk.svelte` holds that value). */
+	// The Ask pages are the conversation already, and the table has its own dock (O3).
+	const hasPane = $derived(!isTableMode && !page.route.id?.startsWith('/w/[universe]/ask'));
+
+	/** Issue #438, decision T11: `main` reserves the band of what is fixed at the bottom, the
+	 * phone's bar and the Loremaster's launcher. The open pane stands beside the page and
+	 * reserves nothing. */
 	const dockReserve = $derived(shellLayoutState.phoneNavHeight + shellLayoutState.dockHeight);
 </script>
 
@@ -254,6 +250,20 @@
 				{@render children()}
 			</main>
 		</div>
+		<!-- LOR-1604: the Loremaster beside every page of a world, a column of this row. -->
+		{#if data.current && data.universeSlug && hasPane}
+			<div class="contents" style:--rail-width={railOpen ? '14.75rem' : '4rem'}>
+				<LoremasterPane
+					universeSlug={data.universeSlug}
+					universeName={data.current.name}
+					universes={data.universes}
+					locale={data.locale}
+					aiEnabled={data.loremaster?.aiEnabled ?? true}
+					askCredits={data.askCredits ?? 0}
+					periodEnd={data.shellQuota?.periodEnd ?? null}
+				/>
+			</div>
+		{/if}
 	</div>
 	<CommandPalette
 		mode={data.current ? 'universe' : 'account'}
@@ -262,19 +272,4 @@
 		locale={data.locale}
 		canAsk={!isTableMode}
 	/>
-	<!-- Issue #285 (decision O3): the floating Loremaster, on every signed-in universe
-	     route and nowhere else. Two absences are the decision, not an oversight: account
-	     mode has no universe to ask about, and table mode is left alone because its own
-	     actions own that corner. Below `md` the pill hides itself and PhoneNav's face is
-	     the launcher. -->
-	{#if data.current && data.universeSlug && !isTableMode}
-		<div class="contents" style:--rail-width={railOpen ? '14.75rem' : '4rem'}>
-			<QuickAsk
-				universeSlug={data.universeSlug}
-				universeName={data.current.name}
-				universes={data.universes}
-				locale={data.locale}
-			/>
-		</div>
-	{/if}
 {/if}

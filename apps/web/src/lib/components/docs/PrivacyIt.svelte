@@ -1,3 +1,7 @@
+<script lang="ts">
+	import { resolve } from '$app/paths';
+</script>
+
 <!--
 	The Italian of `routes/privacy/+page.svelte`, paragraph by paragraph and sentence by
 	sentence: the same claims, none added and none left out. A change to what one promises is
@@ -84,7 +88,11 @@
 	prima che l’interruttore esistesse. Finché è spento, ogni chiamata su quel mondo viene rifiutata.
 	La stessa pagina elenca chi è collegato, con che cosa ciascuno può fare e quando ha chiamato
 	l’ultima volta, e ne scollega uno. Spegnere e scollegare hanno effetto entrambi dalla richiesta
-	successiva dell’assistente. Nessuno dei due si riprende quello che ha già letto.
+	successiva dell’assistente. Nessuno dei due si riprende quello che ha già letto. <a
+		href={resolve('docs/assistants')}
+	>
+		Come collegare Claude o ChatGPT, e come fermarlo
+	</a>.
 </p>
 
 <h2>Posta</h2>

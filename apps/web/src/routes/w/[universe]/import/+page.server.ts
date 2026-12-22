@@ -8,6 +8,7 @@ import { importJobsForUniverse, universeAccessBySlug, type UniverseAccess } from
 import { UPLOAD_ACCEPT_ATTRIBUTE } from '@canonry/import';
 import { stoppedBySwitch } from '#lib/import/outcome-note.ts';
 import { db } from '#lib/server/db.ts';
+import { arrivesLarge } from '#lib/server/body-limit.ts';
 import {
 	intakeData,
 	isKnownPlaybookId,
@@ -47,6 +48,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 			playbookLabel: isKnownPlaybookId(job.sourceType)
 				? PLAYBOOK_LABELS[job.sourceType]
 				: job.sourceType,
+			generic: job.sourceType === 'generic',
 			status: stoppedBySwitch(job.outcomeNote) ? ('switched_off' as const) : job.status,
 			documentCount: job.documentCount,
 			proposalsEmitted: job.proposalsEmitted,
@@ -69,7 +71,8 @@ async function importer(locals: App.Locals, slug: string) {
 export const actions: Actions = {
 	upload: async ({ request, params, locals }) => {
 		const who = await importer(locals, params.universe);
-		return answer(await previewUpload(await request.formData(), who));
+		const placeHeld = arrivesLarge(request);
+		return answer(await previewUpload(await request.formData(), { ...who, placeHeld }));
 	},
 
 	confirm: async ({ request, params, locals }) => {

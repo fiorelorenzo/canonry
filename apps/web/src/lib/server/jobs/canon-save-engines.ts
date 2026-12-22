@@ -9,6 +9,7 @@ import type { GatewayWrapper, ModelFactory } from '@canonry/copilot';
 import { ModelNotConfiguredError, resolveModel } from '@canonry/ai';
 import {
 	createGatewayEmbedder,
+	deleteEntityLoreChunks,
 	heuristicExtractor,
 	indexEntity,
 	resolveOwnCanonCollection,
@@ -261,6 +262,14 @@ export async function runIndexEngine(
 				vectorSize
 			}
 		);
+		// Deleted while it was being embedded (LOR-1319): what was just written goes again.
+		if (!(await entityIndexTargetById(input.db, input.entityId))) {
+			await deleteEntityLoreChunks(
+				{ vectorClient: deps.vectorClient },
+				{ collectionName, universeId: input.universeId, dataSourceId, entityId: input.entityId }
+			);
+			return { status: 'no-change' };
+		}
 		return {
 			status: 'ok',
 			chunkCount: result.chunkCount,

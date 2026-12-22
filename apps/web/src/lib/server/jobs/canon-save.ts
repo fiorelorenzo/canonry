@@ -88,6 +88,8 @@ import {
 	type ProposalRow
 } from '@canonry/db';
 import { db } from '#lib/server/db.ts';
+import { sweepStoredUploads } from '#lib/server/stored-uploads.ts';
+import { tendImportQueue } from '#lib/server/import-queue.ts';
 import { identityGateway, modelFactory, vectorClient } from '#lib/server/copilot.ts';
 import { DurableJobPoller, type DurableQueueHandlers } from './queue.js';
 import {
@@ -188,6 +190,13 @@ export interface CanonSaveJobQueueOptions extends JobQueueOptions {
 	 * it, and one proving the doubling cannot wait two. */
 	backfillRetryCooldownMs?: number;
 	backfillRetryCooldownMaxMs?: number;
+	/** LOR-1702: run on the sweep's tick, so the process needs no timer of its own for it. The
+	 * production queue alone passes it: it deletes files, and a test's queue has no business
+	 * with the ones on this machine. */
+	sweepStoredUploads?: () => Promise<unknown>;
+	/** LOR-1714: the import queue's tick, on the same sweep and for the same reason. The
+	 * production queue alone passes it: it starts and ends the jobs of the database. */
+	tendImports?: () => Promise<unknown>;
 }
 
 /** One durable queue's whole public surface: schedule a save, start/stop its worker, and
@@ -261,7 +270,9 @@ export function createCanonSaveJobQueue(options: CanonSaveJobQueueOptions): Cano
 		sweepIntervalMs: options.backfillSweepIntervalMs ?? DEFAULT_BACKFILL_SWEEP_INTERVAL_MS,
 		verifyDelayMs: options.backfillVerifyDelayMs ?? DEFAULT_BACKFILL_VERIFY_DELAY_MS,
 		retryCooldownMs: options.backfillRetryCooldownMs ?? DEFAULT_BACKFILL_RETRY_COOLDOWN_MS,
-		retryCooldownMaxMs: options.backfillRetryCooldownMaxMs ?? DEFAULT_BACKFILL_RETRY_COOLDOWN_MAX_MS
+		retryCooldownMaxMs: options.backfillRetryCooldownMaxMs ?? DEFAULT_BACKFILL_RETRY_COOLDOWN_MAX_MS,
+		...(options.tendImports ? { tendImports: options.tendImports } : {}),
+		...(options.sweepStoredUploads ? { sweepStoredUploads: options.sweepStoredUploads } : {})
 	});
 	const tracked = new Set<string>();
 	// `schedule()` fires the insert/upsert and returns immediately (fire-and-forget, same
@@ -517,7 +528,10 @@ function getProductionQueue(): CanonSaveJobQueue {
 			// default at call time - the same `MissingGatewayEnvError` a real gateway call
 			// throws anywhere else in this codebase when the env var is missing, caught by
 			// `runIndexEngine` like any other embedding failure rather than crashing the worker.
-			embeddingModelFactory: (resolved) => createEmbeddingModel(resolved.provider, resolved.modelId)
+			embeddingModelFactory: (resolved) =>
+				createEmbeddingModel(resolved.provider, resolved.modelId),
+			sweepStoredUploads: () => sweepStoredUploads(db()),
+			tendImports: () => tendImportQueue(db())
 		});
 		productionQueue.start();
 	}

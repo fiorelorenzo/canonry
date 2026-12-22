@@ -15,6 +15,7 @@
 	 * so what it shows has to be written down in this document's own words. The
 	 * localized short version of the same statement sits beside the control that takes a
 	 * handle (`settings.account.profileDescription`), which is F3 = C's pattern. */
+	import { resolve } from '$app/paths';
 	import DocPage from '#lib/components/docs/DocPage.svelte';
 	import PrivacyIt from '#lib/components/docs/PrivacyIt.svelte';
 	import { messages } from '#lib/i18n/index.ts';
@@ -109,7 +110,9 @@
 			existed. While it is off every call on that world is refused. The same page lists who is
 			connected, with what each may do and when it last called, and disconnects one. Switching off
 			and disconnecting both take effect on the assistant's next request. Neither takes back what it
-			has already read.
+			has already read. <a href={resolve('docs/assistants')}>
+				How to connect Claude or ChatGPT, and how to stop it
+			</a>.
 		</p>
 
 		<h2>Mail</h2>

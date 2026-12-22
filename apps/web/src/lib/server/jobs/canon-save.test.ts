@@ -1299,6 +1299,63 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 		}
 	});
 
+	it('leaves no point behind for an entry deleted while it was being indexed (LOR-1319)', async () => {
+		const { owner, world } = await fixture();
+		const embeddingModel = await resolveModel(db, 'embedding');
+		const collectionName = loreCollectionNameForModel(embeddingModel, world.id);
+		const vector = createVectorClient();
+		const [saved] = await db
+			.insert(entity)
+			.values({
+				universeId: world.id,
+				kindId: SHIPPED_ENTITY_KIND_ID.place,
+				name: 'The Drowned Ferry',
+				slug: unique('drowned-ferry'),
+				aliases: [],
+				body: 'The Drowned Ferry is where the river took the last bridge.'
+			})
+			.returning();
+		if (!saved) throw new Error('entity insert returned no row');
+		let embedded = 0;
+		const queue = testQueue({
+			vectorClient: vector,
+			embeddingModelFactory: (resolved) => {
+				const dims = embeddingDimensionsFor(resolved.provider, resolved.modelId);
+				return new MockEmbeddingModelV4({
+					doEmbed: async (options) => {
+						// The deletion lands between the read of the entry and the write of its points.
+						await db.delete(entity).where(eq(entity.id, saved.id));
+						embedded += 1;
+						return {
+							embeddings: options.values.map((text) => fakeEmbedVector(text, dims)),
+							usage: { tokens: 1 },
+							warnings: []
+						};
+					}
+				}) as unknown as EmbeddingModel;
+			}
+		});
+
+		try {
+			queue.scheduleIndexOnly({
+				universeId: world.id,
+				entityId: saved.id,
+				entityName: saved.name,
+				userId: owner.id,
+				locale: 'en'
+			});
+			await vi.waitFor(() => expect(embedded).toBeGreaterThan(0), { timeout: 5000 });
+			// The job's own row went with the entry, so only stopping waits for the work in flight.
+			await queue.stop();
+
+			// The collection is this world's alone.
+			expect((await vector.count(collectionName, { exact: true })).count).toBe(0);
+		} finally {
+			await queue.stop();
+			await dropCollection(vector, collectionName).catch(() => undefined);
+		}
+	});
+
 	it('an index-only schedule indexes a bodyless entry and runs neither other engine (issue #703)', async () => {
 		const { owner, world } = await fixture();
 		const embeddingModel = await resolveModel(db, 'embedding');

@@ -106,6 +106,9 @@ export interface IndexBackfillOptions {
 	retryCooldownMs: number;
 	retryCooldownMaxMs: number;
 	maxAttempts: number;
+	/** Run on the sweep's tick (LOR-1714, LOR-1702). */
+	tendImports?: () => Promise<unknown>;
+	sweepStoredUploads?: () => Promise<unknown>;
 }
 
 /** The sweep and the poller's handlers, sharing the time of the last sweep. */
@@ -440,6 +443,22 @@ export function createIndexBackfills(options: IndexBackfillOptions): {
 						})
 					);
 					return [];
+				});
+				await options.tendImports?.().catch((err) => {
+					console.error(
+						JSON.stringify({
+							event: 'import_queue_sweep_failed',
+							message: err instanceof Error ? err.message : String(err)
+						})
+					);
+				});
+				await options.sweepStoredUploads?.().catch((err) => {
+					console.error(
+						JSON.stringify({
+							event: 'stored_upload_sweep_failed',
+							message: err instanceof Error ? err.message : String(err)
+						})
+					);
 				});
 			}
 			return claimNextIndexBackfill(conn, {
