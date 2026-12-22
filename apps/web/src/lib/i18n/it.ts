@@ -1083,6 +1083,13 @@ export const it: Messages = {
 			saveFor: (credits) =>
 				`Salva \u00b7 fino a ${credits} ${credits === 1 ? 'credito' : 'crediti'}`,
 			bodyAriaLabel: 'Corpo della voce, markdown',
+			names: {
+				linkAsYouType: 'Collega i nomi mentre scrivi',
+				linked: (name) => `Collegamento a ${name}. Annulla per toglierlo.`,
+				sample: 'Nome',
+				unknown: 'Nessuna voce ha ancora questo nome.',
+				ambiguous: 'Due voci hanno questo nome: scegli con [[.'
+			},
 			view: {
 				ariaLabel: 'Vista editor',
 				write: 'Scrivi',

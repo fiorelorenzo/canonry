@@ -40,6 +40,18 @@
 	text-underline-offset: 4px;
 }
 
+/* LOR-1254: names drawn under the editor's text. Underlines alone, so the glyphs stay where the
+   textarea over them has its own. */
+.name-unknown {
+	text-decoration: underline dotted;
+	text-underline-offset: 0.2em;
+}
+
+.name-ambiguous {
+	text-decoration: underline wavy var(--color-warn);
+	text-underline-offset: 0.2em;
+}
+
 /* A quoted sentence takes curly double quotes in both languages, as every string of the
  * interface does: the browser's own marks for Italian are guillemets. */
 @layer base {

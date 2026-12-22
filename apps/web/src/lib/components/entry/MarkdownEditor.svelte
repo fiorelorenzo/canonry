@@ -79,7 +79,9 @@
 	 * toggle. A preview that could disagree with the page would be worse than none, and
 	 * the only way to be sure it cannot is for it to be the page's component.
 	 */
+	import { onMount } from 'svelte';
 	import { decorateMarkdown } from './decorate';
+	import { buildNameIndex, linksAt, nameMarks, shiftOffsets } from './live-links.ts';
 	import FormattingToolbar, { type FormatCommand } from './FormattingToolbar.svelte';
 	import MentionMenu from './MentionMenu.svelte';
 	import MediaGallery from '../media/MediaGallery.svelte';
@@ -109,7 +111,8 @@
 		locale,
 		imageInsert,
 		preview,
-		inPlace = false
+		inPlace = false,
+		selfSlug = null
 	}: {
 		value: string;
 		targets: MentionTarget[];
@@ -123,6 +126,8 @@
 		preview?: EditorPreviewContext;
 		/** RD9: writing where reading happens, see this component's own comment. */
 		inPlace?: boolean;
+		/** The entry being written, which its own text does not link to (LOR-1254). */
+		selfSlug?: string | null;
 	} = $props();
 	let t = $derived(messages(locale));
 	// A plain string because that is what `Segmented` binds: it is a group of native
@@ -165,7 +170,98 @@
 	// the user is picking or generating an image.
 	let pendingImageSelection = { start: 0, end: 0 };
 
-	let decorated = $derived(decorateMarkdown(value, targets));
+	const names = $derived(buildNameIndex(targets));
+	const marks = $derived(nameMarks(value, names));
+	let decorated = $derived(decorateMarkdown(value, targets, marks));
+	const hasMark = (kind: 'unknown' | 'ambiguous') => marks.some((mark) => mark.kind === kind);
+
+	// LOR-1254 (B400): whether a finished name is linked as it is typed. The GM's own text is
+	// what changes, so it can be turned off, and stays off on this device.
+	const LINKING_KEY = 'canonry.linkNames';
+	let linking = $state(true);
+	onMount(() => {
+		linking = localStorage.getItem(LINKING_KEY) !== 'off';
+	});
+	function setLinking(on: boolean): void {
+		linking = on;
+		localStorage.setItem(LINKING_KEY, on ? 'on' : 'off');
+	}
+
+	/** The last link made, for the reader who cannot see it appear. */
+	let announced = $state('');
+	/** The text as of the last input, the links made in it with where the caret stood, and where
+	 * a link was taken back, which is not made again there. */
+	let typedText: string | null = null;
+	let made: { start: number; words: string; caret: number }[] = [];
+	let refused: number[] = [];
+	let composing = false;
+	let writingLink = false;
+
+	function handleInput(event: Event): void {
+		trackCaret();
+		if (writingLink || !textareaEl) return;
+		const text = textareaEl.value;
+		if (typedText !== null) {
+			const shift = shiftOffsets(typedText, text);
+			made = made.map((link) => ({ ...link, start: shift(link.start) }));
+			refused = refused.map(shift);
+		}
+		typedText = text;
+		const type = event instanceof InputEvent ? event.inputType : '';
+		if (type === 'historyUndo') takenBack(text);
+		else if (!composing && /^insert(Text|LineBreak|Paragraph)$/.test(type)) linkFinished();
+	}
+
+	/** An undo that removed a link's brackets: the caret goes back where it was, and the name is
+	 * left as typed from now on. */
+	function takenBack(text: string): void {
+		for (const link of made) {
+			if (text.startsWith(`[[${link.words}]]`, link.start)) continue;
+			made = made.filter((other) => other !== link);
+			if (!text.startsWith(link.words, link.start)) continue;
+			refused.push(link.start);
+			const caret = link.start + link.caret;
+			// The browser selects what an undo brought back: typing on would replace the name.
+			setTimeout(() => textareaEl?.setSelectionRange(caret, caret));
+		}
+	}
+
+	/** Links the names the last character finished, each as an edit of its own, so that one undo
+	 * takes one link back. */
+	function linkFinished(): void {
+		const area = textareaEl;
+		if (!linking || !area || area.selectionStart !== area.selectionEnd) return;
+		let caret = area.selectionStart;
+		if (findActiveTrigger(area.value, caret)) return;
+		const links = linksAt(area.value, caret, names, selfSlug);
+		for (const { start, end } of links.reverse()) {
+			if (refused.includes(start)) continue;
+			const words = area.value.slice(start, end);
+			writingLink = true;
+			area.setSelectionRange(start, end);
+			// The one way to edit a textarea that keeps the browser's undo. Where it is not
+			// supported nothing is linked.
+			const done = document.execCommand('insertText', false, `[[${words}]]`);
+			writingLink = false;
+			if (done) {
+				made = [...made.map((l) => (l.start > start ? { ...l, start: l.start + 4 } : l))];
+				refused = refused.map((at) => (at > start ? at + 4 : at));
+				made.push({ start, words, caret: caret - start });
+				caret += 4;
+				announced = t.entry.editor.names.linked(words);
+			}
+			area.setSelectionRange(caret, caret);
+		}
+		typedText = area.value;
+		value = area.value;
+		trackCaret();
+	}
+
+	function handleCompositionEnd(): void {
+		composing = false;
+		typedText = textareaEl?.value ?? null;
+		linkFinished();
+	}
 	let trigger = $derived(findActiveTrigger(value, caret));
 	let menuOpen = $derived(trigger !== null && trigger.start !== dismissedTriggerStart);
 	let matches = $derived(trigger ? matchTargets(targets, trigger.query) : []);
@@ -359,12 +455,47 @@
 			]}
 			spellcheck="false"
 			aria-label={t.entry.editor.bodyAriaLabel}
-			oninput={trackCaret}
+			oninput={handleInput}
+			onbeforeinput={() => (typedText ??= textareaEl?.value ?? null)}
+			oncompositionstart={() => (composing = true)}
+			oncompositionend={handleCompositionEnd}
 			onkeyup={trackCaret}
 			onclick={trackCaret}
 			onscroll={syncScroll}
 			onkeydown={handleKeydown}></textarea>
 	</div>
+
+	{#if !showPreview}
+		<div
+			class={[
+				'mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-meta text-muted',
+				inPlace && 'max-w-measure'
+			]}
+		>
+			<label class="flex min-h-6 items-center gap-2">
+				<input
+					type="checkbox"
+					class="size-4 accent-ink"
+					checked={linking}
+					onchange={(event) => setLinking(event.currentTarget.checked)}
+				/>
+				{t.entry.editor.names.linkAsYouType}
+			</label>
+			{#if hasMark('unknown')}
+				<p>
+					<span class="name-unknown">{t.entry.editor.names.sample}</span>
+					{t.entry.editor.names.unknown}
+				</p>
+			{/if}
+			{#if hasMark('ambiguous')}
+				<p>
+					<span class="name-ambiguous">{t.entry.editor.names.sample}</span>
+					{t.entry.editor.names.ambiguous}
+				</p>
+			{/if}
+		</div>
+		<p class="sr-only" role="status">{announced}</p>
+	{/if}
 
 	{#if !showPreview && menuOpen && trigger}
 		<div class={inPlace ? 'sticky bottom-2 z-10 max-w-measure' : undefined}>

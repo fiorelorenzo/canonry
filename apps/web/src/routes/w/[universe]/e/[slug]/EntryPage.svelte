@@ -381,6 +381,7 @@
 						inPlace
 						bind:value={body}
 						targets={data.mentionTargets}
+						selfSlug={data.entity.slug}
 						locale={data.locale}
 						imageInsert={{
 							universeSlug: data.universe.slug,
