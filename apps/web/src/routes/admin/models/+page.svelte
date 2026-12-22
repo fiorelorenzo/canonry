@@ -1,4 +1,5 @@
 <script lang="ts">
+	import AdminTabs from '#lib/components/admin/AdminTabs.svelte';
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { dateFormat, messages } from '#lib/i18n/index.ts';
@@ -63,9 +64,13 @@
 </svelte:head>
 
 <Page width="wide" title={t.models.textHeading}>
-	<div class="px-8 py-10">
+	{#snippet filters()}
+		<AdminTabs locale={data.locale} />
+	{/snippet}
+
+	<div>
 		<!-- eslint-disable-next-line svelte/no-at-html-tags -- static, hand-written catalogue copy, never user input -->
-		<p class="mt-6 max-w-measure text-body text-ink-2">{@html t.models.textIntro1}</p>
+		<p class="max-w-measure text-body text-ink-2">{@html t.models.textIntro1}</p>
 		<!-- eslint-disable-next-line svelte/no-at-html-tags -- static, hand-written catalogue copy, never user input -->
 		<p class="mt-2 max-w-measure text-body text-ink-2">{@html t.models.textIntro2}</p>
 		<p class="mt-2 max-w-measure text-body text-ink-2">
@@ -76,9 +81,7 @@
 		<TableScroll class="mt-8" label={t.models.textHeading}>
 			<table class="w-full border-collapse text-body">
 				<thead>
-					<tr
-						class="border-b border-line bg-panel-2 text-left text-meta tracking-wide text-muted uppercase"
-					>
+					<tr class="text-left">
 						<th class="px-3 py-2 font-normal">{t.models.table.purpose}</th>
 						<th class="px-3 py-2 font-normal">{t.models.table.currentlyActive}</th>
 						<th class="px-3 py-2 font-normal">{t.models.table.provider}</th>
@@ -192,9 +195,7 @@
 		<TableScroll class="mt-8" label={t.models.imageHeading}>
 			<table class="w-full border-collapse text-body">
 				<thead>
-					<tr
-						class="border-b border-line bg-panel-2 text-left text-meta tracking-wide text-muted uppercase"
-					>
+					<tr class="text-left">
 						<th class="px-3 py-2 font-normal">{t.models.imageTable.feature}</th>
 						<th class="px-3 py-2 font-normal">{t.models.table.provider}</th>
 						<th class="px-3 py-2 font-normal">{t.models.table.modelId}</th>

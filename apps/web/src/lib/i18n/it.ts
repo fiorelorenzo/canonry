@@ -137,9 +137,6 @@ export const it: Messages = {
 			placeholder: 'Vai a una voce, esegui un comando o fai una domanda…',
 			askPlaceholder: 'Chiedi di questo universo…',
 			sendLabel: 'Invia',
-			askHeading: 'Chiedi',
-			askAction: (question) => `Chiedi "${question}"`,
-			askHint: 'Apre Chiedi',
 			entriesHeading: 'Voci',
 			noEntryMatches: (query) => `Nessuna voce corrisponde a "${query}".`,
 			loadingMessage: 'Ricerca in corso…',
@@ -151,7 +148,13 @@ export const it: Messages = {
 			accountSettingsAction: 'Account',
 			footerMove: 'Sposta',
 			footerOpen: 'Apri',
-			footerClose: 'Chiudi'
+			footerClose: 'Chiudi',
+			typedHeading: 'Con quello che hai scritto',
+			createEntry: 'Crea la voce',
+			askAbout: 'Chiedi al Loremaster di',
+			askQuestion: 'Chiedi al Loremaster:',
+			goHeading: 'Vai a',
+			close: 'Chiudi'
 		},
 		// Issue #285 (decisione O3): la cornice non porta il colore del copilota, quindi il
 		// nome e il glifo sono le sole cose che dicono che questo è il copilota. "Loremaster"
@@ -2041,6 +2044,9 @@ export const it: Messages = {
 		},
 
 		switcher: {
+			heading: 'I tuoi universi',
+			closeLabel: 'Chiudi',
+			kind: { homebrew: 'Originale', derived: 'Derivato' },
 			switchAriaLabel: 'Cambia universo',
 			derivedBadge: 'derivato',
 			derivedFrom: (baseUniverseName) => `derivato da ${baseUniverseName}`,
@@ -2899,6 +2905,13 @@ export const it: Messages = {
 	},
 
 	admin: {
+		tabs: {
+			label: 'Amministrazione',
+			indexing: 'Indicizzazione',
+			metrics: 'Metriche',
+			models: 'Modelli',
+			pricing: 'Prezzi'
+		},
 		unattributed: 'non attribuito',
 		save: 'Salva',
 		saving: 'Salvataggio…',
@@ -3143,19 +3156,18 @@ export const it: Messages = {
 	},
 
 	docs: {
+		header: { label: 'Guide', guides: 'Guide', privacy: 'Privacy', signIn: 'Accedi' },
 		hub: {
 			browserTitle: 'Documentazione',
 			title: 'Guide',
 			intro:
 				'Guide pratiche per portare un mondo dentro Canonry, e tutto ciò che ha bisogno di istruzioni concrete invece di materiale di riferimento tecnico.',
-			importHeading: "Guide all'importazione",
-			importIntro:
-				'Una pagina per ciascuna fonte, con i passaggi di esportazione da seguire prima di caricare qualsiasi cosa: Obsidian, Kanka, World Anvil, OneNote, PDF, DOCX, e il percorso generico per tutto il resto.',
-			importLink: "Leggi le guide all'importazione",
-			languagesHeading: 'Lingue',
-			languagesIntro:
-				"Cosa traduce l'interfaccia, cosa il tuo canone mantiene nella propria lingua, e perché Canonry non tradurrà automaticamente un mondo che hai già scritto.",
-			languagesLink: 'Leggi cosa viene tradotto, e cosa no'
+			importTitle: 'Portare dentro i tuoi appunti',
+			importText: 'Cosa esportare da dove vive oggi il tuo mondo, fonte per fonte.',
+			languagesTitle: 'Lingue',
+			languagesText: 'Cosa traduce Canonry, e cosa resta nella lingua in cui l\u2019hai scritto.',
+			privacyTitle: 'Privacy',
+			privacyText: 'Chi legge le parole della tua campagna, e cosa è pubblico.'
 		},
 		importIndex: {
 			title: "Guide all'importazione",
@@ -3173,6 +3185,7 @@ export const it: Messages = {
 		}
 	},
 	errorPage: {
+		code: (status) => `Errore ${status}`,
 		notFoundHeading: 'Pagina non trovata',
 		notFoundBody:
 			"Non c'è nulla a questo indirizzo. Potrebbe essere stato spostato, oppure il link è sbagliato.",

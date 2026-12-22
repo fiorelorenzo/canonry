@@ -1,4 +1,5 @@
 import type { OutcomeNoteOffenderReason, UnreadableUploadFormat } from '@canonry/import';
+import type { UniverseKind } from '@canonry/db/schema';
 
 /** `detectSource`'s (`#lib/server/onboarding.ts`) per-request detection detail, issue
  * #263: composed server-side but never stored, so it travels as data rather than as an
@@ -281,9 +282,6 @@ export interface Messages {
 			sendLabel: string;
 			/** #416, S11: dialog placement only now - the docked composer's Enter and
 			 * send control do this job without a row to click. */
-			askHeading: string;
-			askAction: (question: string) => string;
-			askHint: string;
 			entriesHeading: string;
 			noEntryMatches: (query: string) => string;
 			loadingMessage: string;
@@ -296,6 +294,13 @@ export interface Messages {
 			footerMove: string;
 			footerOpen: string;
 			footerClose: string;
+			/** The group for what the typed words can do, and its two rows, each followed by them. */
+			typedHeading: string;
+			createEntry: string;
+			askAbout: string;
+			askQuestion: string;
+			goHeading: string;
+			close: string;
 		};
 
 		/** Issue #285 (decision O3), amended by decisions R5 and R6 (round thirteen, #381):
@@ -2226,6 +2231,11 @@ export interface Messages {
 			primaryNavAriaLabel: string;
 		};
 		switcher: {
+			/** The title of the switcher's panel. */
+			heading: string;
+			closeLabel: string;
+			/** A world's kind, as a reader names it: never the stored value. */
+			kind: Record<UniverseKind, string>;
 			switchAriaLabel: string;
 			derivedBadge: string;
 			derivedFrom: (baseUniverseName: string) => string;
@@ -3089,6 +3099,13 @@ export interface Messages {
 
 	/** Issue #121's sweep: the /admin subtree (text/image model tables, metrics, pricing). */
 	admin: {
+		tabs: {
+			label: string;
+			indexing: string;
+			metrics: string;
+			models: string;
+			pricing: string;
+		};
 		/** Shared fallback for a row with no attribution recorded - a proposal's
 		 * modelId, a price change's changedBy - reused across the models and metrics
 		 * and pricing tables rather than repeated per table. */
@@ -3364,16 +3381,18 @@ export interface Messages {
 	 * a fixed suffix so each locale can order the source name and "import guide" however
 	 * reads naturally, not just concatenate a shared suffix. */
 	docs: {
+		/** The bar a signed-out reader of the guides and the privacy page gets. */
+		header: { label: string; guides: string; privacy: string; signIn: string };
 		hub: {
 			browserTitle: string;
 			title: string;
 			intro: string;
-			importHeading: string;
-			importIntro: string;
-			importLink: string;
-			languagesHeading: string;
-			languagesIntro: string;
-			languagesLink: string;
+			importTitle: string;
+			importText: string;
+			languagesTitle: string;
+			languagesText: string;
+			privacyTitle: string;
+			privacyText: string;
 		};
 		importIndex: {
 			title: string;
@@ -3411,6 +3430,7 @@ export interface Messages {
 	 * `searchAction` opens the same command palette every other route reaches with
 	 * mod+K (`palette-state.svelte.ts`), signed-in only. */
 	errorPage: {
+		code: (status: number) => string;
 		notFoundHeading: string;
 		notFoundBody: string;
 		serverErrorHeading: string;
