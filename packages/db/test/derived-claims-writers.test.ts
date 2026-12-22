@@ -171,7 +171,10 @@ describe('writers of derived claims (LOR-1236)', () => {
 			});
 			await refreshDerivedClaims(tx, owner.id, { entityIds: [z.id, a.id] });
 		});
-		const undoing = undoAcceptedProposal(db, { proposalId: proposals[0]!.id });
+		const undoing = undoAcceptedProposal(db, {
+			universeId: proposals[0]!.universeId,
+			proposalId: proposals[0]!.id
+		});
 		await new Promise((resolve) => setTimeout(resolve, 600));
 		release();
 		await Promise.all([deriving, undoing]);

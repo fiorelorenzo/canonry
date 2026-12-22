@@ -741,13 +741,14 @@ export interface DropCandidateResult {
  * admin repricing either one unmasked it. */
 export async function dropCandidateFromPlan(
 	db: Db,
-	proposalId: string
+	input: { universeId: string; proposalId: string }
 ): Promise<DropCandidateResult> {
+	const { universeId, proposalId } = input;
 	return db.transaction(async (tx) => {
 		const [existing] = await tx
 			.select()
 			.from(proposal)
-			.where(eq(proposal.id, proposalId))
+			.where(and(eq(proposal.id, proposalId), eq(proposal.universeId, universeId)))
 			.for('update')
 			.limit(1);
 		if (!existing) throw new ProposalNotFoundError(proposalId);
@@ -1572,6 +1573,8 @@ async function foldCreateProposalOntoExistingSlug(
 }
 
 export interface RejectProposalInput {
+	/** LOR-1684: the world the caller is acting in. A proposal of another one is not found. */
+	universeId: string;
 	proposalId: string;
 	/** decision C7: "skipping is a valid outcome" - reason is optional, never required. */
 	reason?: string | null;
@@ -1587,7 +1590,7 @@ export async function rejectProposal(db: Db, input: RejectProposalInput): Promis
 		const [existing] = await tx
 			.select()
 			.from(proposal)
-			.where(eq(proposal.id, input.proposalId))
+			.where(and(eq(proposal.id, input.proposalId), eq(proposal.universeId, input.universeId)))
 			.for('update')
 			.limit(1);
 		if (!existing) throw new ProposalNotFoundError(input.proposalId);
@@ -1633,13 +1636,18 @@ export async function rejectProposal(db: Db, input: RejectProposalInput): Promis
  * stale toast the GM is slow to click. */
 export async function setRejectReason(
 	db: Db,
-	proposalId: string,
-	reason: string
+	input: { universeId: string; proposalId: string; reason: string }
 ): Promise<ProposalRow | null> {
 	const [updated] = await db
 		.update(proposal)
-		.set({ rejectReason: reason })
-		.where(and(eq(proposal.id, proposalId), eq(proposal.outcome, 'rejected')))
+		.set({ rejectReason: input.reason })
+		.where(
+			and(
+				eq(proposal.id, input.proposalId),
+				eq(proposal.universeId, input.universeId),
+				eq(proposal.outcome, 'rejected')
+			)
+		)
 		.returning();
 	return updated ?? null;
 }
@@ -1666,6 +1674,7 @@ export class UndoNotPossibleError extends Error {
 }
 
 export interface UndoAcceptedProposalInput {
+	universeId: string;
 	proposalId: string;
 }
 
@@ -1688,7 +1697,7 @@ export async function undoAcceptedProposal(
 		const [existing] = await tx
 			.select()
 			.from(proposal)
-			.where(eq(proposal.id, input.proposalId))
+			.where(and(eq(proposal.id, input.proposalId), eq(proposal.universeId, input.universeId)))
 			.for('update')
 			.limit(1);
 		if (!existing) throw new ProposalNotFoundError(input.proposalId);

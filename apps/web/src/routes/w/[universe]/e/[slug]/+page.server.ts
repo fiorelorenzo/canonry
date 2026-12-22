@@ -428,14 +428,19 @@ export const actions: Actions = {
 	},
 
 	dismissFlag: async ({ request, params, locals }) => {
-		const { conn, userId, role } = await requireAccess(locals, params.universe);
+		const { conn, world, userId, role } = await requireAccess(locals, params.universe);
 		requireProposalDecider({ role }, locals.locale);
 		const data = await request.formData();
 		const proposalId = data.get('proposalId');
 		if (typeof proposalId !== 'string')
 			return fail(400, { error: messages(locals.locale).entry.errors.missingProposalId });
 		try {
-			const rejected = await rejectProposal(conn, { proposalId, reason: null, decidedBy: userId });
+			const rejected = await rejectProposal(conn, {
+				universeId: world.id,
+				proposalId,
+				reason: null,
+				decidedBy: userId
+			});
 			return { id: rejected.id };
 		} catch (err) {
 			if (err instanceof ProposalNotFoundError || err instanceof ProposalAlreadyDecidedError) {
@@ -496,6 +501,7 @@ export const actions: Actions = {
 			const patch = result.proposal.patch as { before: string; after: string };
 			if (semanticDiff(patch.before, patch.after).length === 0) {
 				await rejectProposal(conn, {
+					universeId: world.id,
 					proposalId: result.proposal.id,
 					reason: null,
 					decidedBy: userId

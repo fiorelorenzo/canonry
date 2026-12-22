@@ -354,7 +354,12 @@ async function exerciseReview(
 	const toReject = pending.at(-1);
 	let rejected = 0;
 	if (toReject) {
-		await rejectProposal(db, { proposalId: toReject.id, reason: 'not mine', decidedBy: userId });
+		await rejectProposal(db, {
+			universeId,
+			proposalId: toReject.id,
+			reason: 'not mine',
+			decidedBy: userId
+		});
 		rejected = 1;
 	}
 
@@ -368,7 +373,7 @@ async function exerciseReview(
 	let undone = 0;
 	const toUndo = acceptedRows[0];
 	if (toUndo) {
-		await undoAcceptedProposal(db, { proposalId: toUndo.id });
+		await undoAcceptedProposal(db, { universeId, proposalId: toUndo.id });
 		undone = 1;
 	}
 

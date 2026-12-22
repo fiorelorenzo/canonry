@@ -122,7 +122,10 @@ describe('proposals', () => {
 			const { plan, proposal } = await planWithOneUpdateCandidate();
 			const before = plan.estimatedCredits;
 
-			const result = await dropCandidateFromPlan(db, proposal.id);
+			const result = await dropCandidateFromPlan(db, {
+				universeId: proposal.universeId,
+				proposalId: proposal.id
+			});
 
 			expect(result.plan.estimatedCredits).toBeLessThan(before);
 			expect(result.dropped.id).toBe(proposal.id);
@@ -142,7 +145,10 @@ describe('proposals', () => {
 				]
 			});
 			const proposal = proposals[0]!;
-			const result = await dropCandidateFromPlan(db, proposal.id);
+			const result = await dropCandidateFromPlan(db, {
+				universeId: proposal.universeId,
+				proposalId: proposal.id
+			});
 			expect(result.plan.estimatedCredits).toBe(0);
 			void plan;
 		});
@@ -156,15 +162,15 @@ describe('proposals', () => {
 				modelId: 'test-premium',
 				credits: 1
 			});
-			await expect(dropCandidateFromPlan(db, proposal.id)).rejects.toBeInstanceOf(
-				ProposalHasDiffError
-			);
+			await expect(
+				dropCandidateFromPlan(db, { universeId: proposal.universeId, proposalId: proposal.id })
+			).rejects.toBeInstanceOf(ProposalHasDiffError);
 		});
 
 		it('throws for an unknown proposal id', async () => {
-			await expect(dropCandidateFromPlan(db, randomUUID())).rejects.toBeInstanceOf(
-				ProposalNotFoundError
-			);
+			await expect(
+				dropCandidateFromPlan(db, { universeId: randomUUID(), proposalId: randomUUID() })
+			).rejects.toBeInstanceOf(ProposalNotFoundError);
 		});
 	});
 
@@ -190,7 +196,11 @@ describe('proposals', () => {
 
 		it('refuses to overwrite the diff of an already-decided proposal', async () => {
 			const { proposal } = await planWithOneUpdateCandidate();
-			await rejectProposal(db, { proposalId: proposal.id, reason: 'wrong' });
+			await rejectProposal(db, {
+				universeId: proposal.universeId,
+				proposalId: proposal.id,
+				reason: 'wrong'
+			});
 			await expect(
 				recordProposalDiff(db, {
 					proposalId: proposal.id,
@@ -258,7 +268,11 @@ describe('proposals', () => {
 
 		it('refuses to accept an already-rejected proposal', async () => {
 			const { proposal } = await planWithOneUpdateCandidate();
-			await rejectProposal(db, { proposalId: proposal.id, reason: 'wrong' });
+			await rejectProposal(db, {
+				universeId: proposal.universeId,
+				proposalId: proposal.id,
+				reason: 'wrong'
+			});
 			await expect(acceptProposal(db, { proposalId: proposal.id })).rejects.toBeInstanceOf(
 				ProposalAlreadyDecidedError
 			);
@@ -375,7 +389,7 @@ describe('proposals', () => {
 			expect(revisions[1]?.id).toBe(secondAccepted.appliedRevisionId);
 
 			// Undoing that fold puts the winner's text back; it never deletes the winner's entry.
-			await undoAcceptedProposal(db, { proposalId: second.id });
+			await undoAcceptedProposal(db, { universeId: second.universeId, proposalId: second.id });
 			const [restored] = await db.select().from(entity).where(eq(entity.id, target.id));
 			expect(restored?.body).toBe('Commands the harbour watch.');
 		});
@@ -429,7 +443,10 @@ describe('proposals', () => {
 				[true, 'My own words about the city.']
 			]);
 
-			await undoAcceptedProposal(db, { proposalId: proposals[0]!.id });
+			await undoAcceptedProposal(db, {
+				universeId: proposals[0]!.universeId,
+				proposalId: proposals[0]!.id
+			});
 			expect(await inUniverse()).toEqual([[true, 'My own words about the city.']]);
 		});
 
@@ -710,6 +727,7 @@ describe('proposals', () => {
 
 			// Dismiss is the only decision a flag can register, and it needs no revision.
 			const rejected = await rejectProposal(db, {
+				universeId: proposal.universeId,
 				proposalId: proposal.id,
 				reason: 'not-a-contradiction'
 			});
@@ -763,7 +781,10 @@ describe('proposals', () => {
 			const accepted = await acceptProposal(db, { proposalId: proposal.id });
 			expect(accepted.appliedRevisionId).not.toBeNull();
 
-			const undone = await undoAcceptedProposal(db, { proposalId: proposal.id });
+			const undone = await undoAcceptedProposal(db, {
+				universeId: proposal.universeId,
+				proposalId: proposal.id
+			});
 
 			expect(undone.outcome).toBe('pending');
 			expect(undone.decidedAt).toBeNull();
@@ -801,7 +822,10 @@ describe('proposals', () => {
 			await acceptProposal(db, { proposalId: proposal.id });
 			expect((await db.select().from(entity).where(eq(entity.slug, newSlug))).length).toBe(1);
 
-			const undone = await undoAcceptedProposal(db, { proposalId: proposal.id });
+			const undone = await undoAcceptedProposal(db, {
+				universeId: proposal.universeId,
+				proposalId: proposal.id
+			});
 			expect(undone.outcome).toBe('pending');
 			expect(await db.select().from(entity).where(eq(entity.slug, newSlug))).toEqual([]);
 		});
@@ -833,7 +857,7 @@ describe('proposals', () => {
 
 			expect(await entityDeletedByUndo(db, proposal.id)).toBe(created.id);
 
-			await undoAcceptedProposal(db, { proposalId: proposal.id });
+			await undoAcceptedProposal(db, { universeId: proposal.universeId, proposalId: proposal.id });
 
 			// The entity is gone and the proposal is back to pending - nothing left to name.
 			expect(await entityDeletedByUndo(db, proposal.id)).toBeNull();
@@ -908,7 +932,7 @@ describe('proposals', () => {
 			const proposal = proposals[0]!;
 			await acceptProposal(db, { proposalId: proposal.id });
 
-			await undoAcceptedProposal(db, { proposalId: proposal.id });
+			await undoAcceptedProposal(db, { universeId: proposal.universeId, proposalId: proposal.id });
 
 			const rows = await db
 				.select()
@@ -919,13 +943,17 @@ describe('proposals', () => {
 
 		it('refuses to undo a proposal that is not accepted', async () => {
 			const { proposal } = await planWithOneUpdateCandidate();
-			await expect(undoAcceptedProposal(db, { proposalId: proposal.id })).rejects.toBeInstanceOf(
-				ProposalNotAcceptedError
-			);
-			await rejectProposal(db, { proposalId: proposal.id, reason: 'wrong' });
-			await expect(undoAcceptedProposal(db, { proposalId: proposal.id })).rejects.toBeInstanceOf(
-				ProposalNotAcceptedError
-			);
+			await expect(
+				undoAcceptedProposal(db, { universeId: proposal.universeId, proposalId: proposal.id })
+			).rejects.toBeInstanceOf(ProposalNotAcceptedError);
+			await rejectProposal(db, {
+				universeId: proposal.universeId,
+				proposalId: proposal.id,
+				reason: 'wrong'
+			});
+			await expect(
+				undoAcceptedProposal(db, { universeId: proposal.universeId, proposalId: proposal.id })
+			).rejects.toBeInstanceOf(ProposalNotAcceptedError);
 		});
 
 		it('refuses to undo when the accepted entity has no prior revision to restore', async () => {
@@ -939,16 +967,20 @@ describe('proposals', () => {
 				credits: 1
 			});
 			await acceptProposal(db, { proposalId: proposal.id });
-			await expect(undoAcceptedProposal(db, { proposalId: proposal.id })).rejects.toBeInstanceOf(
-				UndoNotPossibleError
-			);
+			await expect(
+				undoAcceptedProposal(db, { universeId: proposal.universeId, proposalId: proposal.id })
+			).rejects.toBeInstanceOf(UndoNotPossibleError);
 		});
 	});
 
 	describe('rejectProposal', () => {
 		it('stores the reason and flips the outcome', async () => {
 			const { proposal } = await planWithOneUpdateCandidate();
-			const rejected = await rejectProposal(db, { proposalId: proposal.id, reason: 'wrong' });
+			const rejected = await rejectProposal(db, {
+				universeId: proposal.universeId,
+				proposalId: proposal.id,
+				reason: 'wrong'
+			});
 			expect(rejected.outcome).toBe('rejected');
 			expect(rejected.rejectReason).toBe('wrong');
 			expect(rejected.decidedAt).not.toBeNull();
@@ -956,15 +988,26 @@ describe('proposals', () => {
 
 		it('accepts no reason at all - skipping is a valid outcome', async () => {
 			const { proposal } = await planWithOneUpdateCandidate();
-			const rejected = await rejectProposal(db, { proposalId: proposal.id });
+			const rejected = await rejectProposal(db, {
+				universeId: proposal.universeId,
+				proposalId: proposal.id
+			});
 			expect(rejected.outcome).toBe('rejected');
 			expect(rejected.rejectReason).toBeNull();
 		});
 
 		it('rejecting twice is idempotent and never re-asks for a reason', async () => {
 			const { proposal } = await planWithOneUpdateCandidate();
-			const first = await rejectProposal(db, { proposalId: proposal.id, reason: 'wrong' });
-			const second = await rejectProposal(db, { proposalId: proposal.id, reason: 'too much' });
+			const first = await rejectProposal(db, {
+				universeId: proposal.universeId,
+				proposalId: proposal.id,
+				reason: 'wrong'
+			});
+			const second = await rejectProposal(db, {
+				universeId: proposal.universeId,
+				proposalId: proposal.id,
+				reason: 'too much'
+			});
 			expect(second.rejectReason).toBe(first.rejectReason);
 		});
 
@@ -979,7 +1022,11 @@ describe('proposals', () => {
 			});
 			await acceptProposal(db, { proposalId: proposal.id });
 			await expect(
-				rejectProposal(db, { proposalId: proposal.id, reason: 'wrong' })
+				rejectProposal(db, {
+					universeId: proposal.universeId,
+					proposalId: proposal.id,
+					reason: 'wrong'
+				})
 			).rejects.toBeInstanceOf(ProposalAlreadyDecidedError);
 		});
 	});
@@ -987,15 +1034,23 @@ describe('proposals', () => {
 	describe('setRejectReason', () => {
 		it('attaches a reason chosen after the reject already happened', async () => {
 			const { proposal } = await planWithOneUpdateCandidate();
-			await rejectProposal(db, { proposalId: proposal.id });
-			const updated = await setRejectReason(db, proposal.id, 'already true');
+			await rejectProposal(db, { universeId: proposal.universeId, proposalId: proposal.id });
+			const updated = await setRejectReason(db, {
+				universeId: proposal.universeId,
+				proposalId: proposal.id,
+				reason: 'already true'
+			});
 			expect(updated?.rejectReason).toBe('already true');
 			expect(updated?.outcome).toBe('rejected');
 		});
 
 		it('is a no-op for a proposal that was never rejected', async () => {
 			const { proposal } = await planWithOneUpdateCandidate();
-			const updated = await setRejectReason(db, proposal.id, 'wrong');
+			const updated = await setRejectReason(db, {
+				universeId: proposal.universeId,
+				proposalId: proposal.id,
+				reason: 'wrong'
+			});
 			expect(updated).toBeNull();
 			expect((await getProposal(db, proposal.id))?.rejectReason).toBeNull();
 		});
@@ -1015,7 +1070,11 @@ describe('proposals', () => {
 					{ kind: 'update', targetEntityId: target.id, rationale: 'b', evidence: [], rank: 1 }
 				]
 			});
-			await rejectProposal(db, { proposalId: proposals[0]!.id, reason: 'wrong' });
+			await rejectProposal(db, {
+				universeId: proposals[0]!.universeId,
+				proposalId: proposals[0]!.id,
+				reason: 'wrong'
+			});
 			// The second stays pending.
 			void proposals[1];
 
@@ -1193,19 +1252,30 @@ describe('issue #508: estimated_credits follows a plan through accept, reject an
 	it('reject: the rejected candidate stops being counted, and a second reject does not count twice', async () => {
 		const { plan, proposals } = await savePlanWith(2);
 
-		await rejectProposal(db, { proposalId: proposals[0]!.id, reason: 'unrelated' });
+		await rejectProposal(db, {
+			universeId: proposals[0]!.universeId,
+			proposalId: proposals[0]!.id,
+			reason: 'unrelated'
+		});
 		expect((await getProposalPlan(db, plan.id))?.estimatedCredits).toBe(DIFF_CREDITS);
 
 		// `rejectProposal` is idempotent by decision C7 ("never re-ask"), and that early
 		// return is what keeps the price from coming off twice.
-		await rejectProposal(db, { proposalId: proposals[0]!.id, reason: 'unrelated' });
+		await rejectProposal(db, {
+			universeId: proposals[0]!.universeId,
+			proposalId: proposals[0]!.id,
+			reason: 'unrelated'
+		});
 		expect((await getProposalPlan(db, plan.id))?.estimatedCredits).toBe(DIFF_CREDITS);
 	});
 
 	it('drop: the dropped candidate comes off at its own price', async () => {
 		const { plan, proposals } = await savePlanWith(2);
 
-		const result = await dropCandidateFromPlan(db, proposals[0]!.id);
+		const result = await dropCandidateFromPlan(db, {
+			universeId: proposals[0]!.universeId,
+			proposalId: proposals[0]!.id
+		});
 
 		expect(result.plan.estimatedCredits).toBe(DIFF_CREDITS);
 		expect((await getProposalPlan(db, plan.id))?.estimatedCredits).toBe(DIFF_CREDITS);
@@ -1234,7 +1304,7 @@ describe('issue #508: estimated_credits follows a plan through accept, reject an
 		await acceptProposal(db, { proposalId: candidate.id });
 		expect((await getProposalPlan(db, plan.id))?.estimatedCredits).toBe(0);
 
-		await undoAcceptedProposal(db, { proposalId: candidate.id });
+		await undoAcceptedProposal(db, { universeId: candidate.universeId, proposalId: candidate.id });
 		expect((await getProposalPlan(db, plan.id))?.estimatedCredits).toBe(DIFF_CREDITS);
 	});
 
@@ -1242,7 +1312,10 @@ describe('issue #508: estimated_credits follows a plan through accept, reject an
 		const { plan, proposals } = await auditPlanWith(2);
 		expect(plan.estimatedCredits).toBe(2 * FLAG_CREDITS);
 
-		const dropped = await dropCandidateFromPlan(db, proposals[0]!.id);
+		const dropped = await dropCandidateFromPlan(db, {
+			universeId: proposals[0]!.universeId,
+			proposalId: proposals[0]!.id
+		});
 
 		expect(dropped.plan.estimatedCredits).toBe(FLAG_CREDITS);
 		// What the hardcoded `propagate.diff` lookup produced: 14 - 3. Asserted explicitly
@@ -1252,7 +1325,10 @@ describe('issue #508: estimated_credits follows a plan through accept, reject an
 
 		// Dismissing a flag (guardrail 7: the only decision a flag can register) counts the
 		// same way a drop does.
-		await rejectProposal(db, { proposalId: proposals[1]!.id });
+		await rejectProposal(db, {
+			universeId: proposals[1]!.universeId,
+			proposalId: proposals[1]!.id
+		});
 		expect((await getProposalPlan(db, plan.id))?.estimatedCredits).toBe(0);
 	});
 
@@ -1274,7 +1350,10 @@ describe('issue #508: estimated_credits follows a plan through accept, reject an
 			candidates: [{ kind: 'create', targetEntityId: null, rationale: 'x', evidence: {}, rank: 0 }]
 		});
 
-		await rejectProposal(db, { proposalId: proposals[0]!.id });
+		await rejectProposal(db, {
+			universeId: proposals[0]!.universeId,
+			proposalId: proposals[0]!.id
+		});
 
 		expect((await getProposalPlan(db, plan.id))?.estimatedCredits).toBe(5);
 	});
@@ -1282,8 +1361,14 @@ describe('issue #508: estimated_credits follows a plan through accept, reject an
 	it('stops at zero rather than going negative on a plan that was already understated', async () => {
 		const { plan, proposals } = await savePlanWith(2, 0);
 
-		await rejectProposal(db, { proposalId: proposals[0]!.id });
-		await rejectProposal(db, { proposalId: proposals[1]!.id });
+		await rejectProposal(db, {
+			universeId: proposals[0]!.universeId,
+			proposalId: proposals[0]!.id
+		});
+		await rejectProposal(db, {
+			universeId: proposals[1]!.universeId,
+			proposalId: proposals[1]!.id
+		});
 
 		expect((await getProposalPlan(db, plan.id))?.estimatedCredits).toBe(0);
 	});
@@ -1294,7 +1379,11 @@ describe('issue #508: estimated_credits follows a plan through accept, reject an
 
 		await draftDiffFor(proposals[0]!.id, target);
 		await acceptProposal(db, { proposalId: proposals[0]!.id });
-		await rejectProposal(db, { proposalId: proposals[1]!.id, reason: 'wrong' });
+		await rejectProposal(db, {
+			universeId: proposals[1]!.universeId,
+			proposalId: proposals[1]!.id,
+			reason: 'wrong'
+		});
 
 		// One candidate left open, so one candidate's worth left on the plan - never the
 		// three-candidate total the column used to keep.

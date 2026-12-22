@@ -710,7 +710,10 @@ describe('claim', () => {
 			const written = rows.find((row) => row.sourceKind === 'import')!;
 			expect(written).toMatchObject({ authorKind: 'ai_accepted', proposalId: viaImport.id });
 
-			await undoAcceptedProposal(db, { proposalId: viaImport.id });
+			await undoAcceptedProposal(db, {
+				universeId: viaImport.universeId,
+				proposalId: viaImport.id
+			});
 			rows = await db.select().from(claim).where(eq(claim.universeId, u.id));
 			expect(rows.map((row) => row.sourceKind)).toEqual(['gm']);
 
