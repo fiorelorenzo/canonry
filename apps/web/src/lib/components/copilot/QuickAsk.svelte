@@ -91,8 +91,10 @@
 	import { askSignals, presenceOf } from '#lib/components/loremaster/face.ts';
 	import { pageSignals } from '#lib/components/loremaster/page-signals.ts';
 	import {
+		forgetCounts,
 		loremasterSignals,
-		refreshLoremaster
+		refreshLoremaster,
+		watchSavePlan
 	} from '#lib/components/loremaster/signals.svelte.ts';
 	import InfoIcon from '@lucide/svelte/icons/info';
 	import CommandPalette from '#lib/components/palette/CommandPalette.svelte';
@@ -246,14 +248,9 @@
 		page.data.loremaster as { savePlanRunning: boolean } | undefined
 	);
 	$effect(() => {
-		loremasterSignals.counts = null;
+		forgetCounts();
 		if (!loadedLoremaster?.savePlanRunning) return;
-		const slug = universeSlug;
-		const timer = setInterval(async () => {
-			const counts = await refreshLoremaster(slug);
-			if (counts && !counts.savePlanRunning) clearInterval(timer);
-		}, 2000);
-		return () => clearInterval(timer);
+		return watchSavePlan(universeSlug);
 	});
 
 	/** R6: three deterministic chips, picked from the route and the entity type, never
@@ -547,7 +544,13 @@
 		aria-label={t.name}
 	>
 		<div class="flex items-center gap-2 border-b border-line px-3 py-2">
-			<LoremasterFace face={presence.face} sentence={presence.sentence} name={t.name} announce />
+			<LoremasterFace face={presence.face} sentence={presence.sentence} name={t.name} />
+			<!-- Only what happens to a question is announced, never that the GM is typing one. -->
+			<span class="sr-only" role="status">
+				{presence.face === 'reading' || presence.face === 'drafting' || presence.face === 'sorry'
+					? presence.sentence
+					: ''}
+			</span>
 			<!-- Issue #797 (round twenty-one): T10's standing disclosure line becomes this
 			     info button, opening a popover carrying the same text - guardrail 5 stays
 			     satisfied (the full text is one click away, never gone) and the panel gets a
