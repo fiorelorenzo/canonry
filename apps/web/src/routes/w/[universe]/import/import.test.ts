@@ -243,9 +243,9 @@ describe('the file-first upload -> preview -> start flow (issue #790)', () => {
 			}
 			throw new Error('expected actions.start to redirect');
 		})();
-		expect(redirectLocation).toMatch(new RegExp(`^/w/${flowUniverseSlug}/proposals\\?import=.+$`));
+		expect(redirectLocation).toMatch(/^\/onboarding\/import\/.+$/);
 
-		const jobId = redirectLocation.split('=').at(-1) ?? '';
+		const jobId = redirectLocation.split('/').at(-1) ?? '';
 		const [row] = await flowDb.select().from(importJob).where(eq(importJob.id, jobId));
 		expect(row?.sourceType).toBe('kanka');
 		expect(row?.documentCount).toBe(preview.documentCount);

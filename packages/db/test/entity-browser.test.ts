@@ -345,7 +345,7 @@ describe('entityBrowserPage', () => {
 			kindId: SHIPPED_ENTITY_KIND_ID.session
 		});
 		const known = await insertEntity(u.id, 'Known');
-		const secret = await insertEntity(u.id, 'Secret', { visibility: 'gm_only' });
+		const secret = await insertEntity(u.id, 'Secret');
 		const asked = await insertEntity(u.id, 'Asked');
 		const flagged = await insertEntity(u.id, 'Flagged by a rule');
 		for (const row of [known, secret]) {
@@ -355,6 +355,8 @@ describe('entityBrowserPage', () => {
 				sessionEntityId: session.id
 			});
 		}
+		// Revealed while it was open to players, and kept since.
+		await db.update(entity).set({ visibility: 'gm_only' }).where(eq(entity.id, secret.id));
 		const [allyOf] = await db
 			.select()
 			.from(relationType)
@@ -482,7 +484,11 @@ describe('entityBrowserPage', () => {
 		const [one, two] = [await session('One'), await session('Two'), await session('Three')];
 		// Three sessions written down and none played: the list does not say which is next.
 		expect(await nextSessionAfterPlayed(db, u.id)).toBeNull();
+		// Opening the table plays nothing: something has to happen (B228).
 		await declareSessionContext(db, { universeId: u.id, sessionEntityId: one!.id });
+		expect(await nextSessionAfterPlayed(db, u.id)).toBeNull();
+		const met = await insertEntity(u.id, 'Met');
+		await revealEntityLive(db, { universeId: u.id, entityId: met.id, sessionEntityId: one!.id });
 		expect((await nextSessionAfterPlayed(db, u.id))?.name).toBe('Two');
 		await revealEntityLive(db, {
 			universeId: u.id,

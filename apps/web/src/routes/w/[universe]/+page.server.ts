@@ -5,8 +5,9 @@
  * Nothing here is worked out by a model and nothing is guessed. What waits is the inbox's own
  * count (`pendingProposalCount`), told apart by where it came from; the page decides nothing
  * and links into the queue (guardrail 1, RD8). A session is named only when the table is
- * running one, or when one follows the last the table used on the timeline
- * (`nextSessionAfterPlayed`); otherwise the page says nothing about sessions.
+ * running one, or when one follows the last one played on the timeline
+ * (`nextSessionAfterPlayed`, which the Campaign page shares); otherwise the page says nothing
+ * about sessions.
  */
 import { error } from '@sveltejs/kit';
 import {

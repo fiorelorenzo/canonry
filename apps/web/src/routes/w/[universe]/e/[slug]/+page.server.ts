@@ -28,6 +28,7 @@ import {
 	SessionOrdinalInvalidError,
 	SessionOrdinalTakenError,
 	ProposalHasDiffError,
+	entriesNotReadYet,
 	type Db
 } from '@canonry/db';
 import { isLocale, messages, toLocale } from '#lib/i18n/index.ts';
@@ -192,6 +193,9 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 			// already loads for the endpoint, never redefined as a second query.
 			hasImageStyle: world.imageStyleId !== null
 		},
+		// LOR-1303: something here has not been read into claims, said to the GM side only.
+		notReadYet:
+			access.role !== 'viewer' && (await entriesNotReadYet(conn, [current.id])).has(current.id),
 		entity: {
 			id: current.id,
 			type: current.type,
@@ -212,6 +216,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 			// page. Guardrail 6 is not this loader's business - this is the GM's own surface,
 			// and `/p/<slug>` resolves its own cover against visible, revealed assets only.
 			coverAssetId: current.coverAssetId,
+			visibility: current.visibility,
 			updatedAt: current.updatedAt,
 			// Issue #530 (round eighteen, GM half): `latestEntityRevelation`'s own answer,
 			// passed straight through - `null`, not `undefined`, so it survives SvelteKit's

@@ -51,6 +51,7 @@
 		titleAdornment,
 		headingLevel = 1,
 		sticky = true,
+		quiet = false,
 		height = $bindable(0)
 	}: {
 		width: PageWidth;
@@ -64,6 +65,9 @@
 		/** `false` lets the band scroll away with the page: the table, where the height of
 		 * a phone belongs to what is being played. */
 		sticky?: boolean;
+		/** No rule under the title and nothing that stays put: the pages a player or a
+		 * stranger reads (LOR-1602). */
+		quiet?: boolean;
 		/** #789: the band's own rendered height, measured. `Page` republishes it as a
 		 * CSS variable on the body wrapper so an element inside the body can stick
 		 * against `main`'s scrollport exactly at the band's lower edge (the entries
@@ -77,7 +81,7 @@
 	<div class="flex flex-wrap items-start justify-between gap-4">
 		<div class="min-w-0">
 			{#if eyebrow}
-				<p class="mb-1 font-mono text-meta tracking-wide text-muted uppercase">{eyebrow}</p>
+				<p class="mb-1 text-meta text-muted">{eyebrow}</p>
 			{/if}
 			<div class="flex flex-wrap items-center gap-2">
 				<svelte:element this={`h${headingLevel}`} class="font-display text-page-title text-ink">
@@ -108,8 +112,9 @@
 	data-page-band
 	bind:offsetHeight={height}
 	class={[
-		'-mx-4 mb-6 border-b border-line bg-paper px-4 pt-4 pb-6 md:-mx-8 md:mb-8 md:px-8 md:pt-8 md:pb-8',
-		sticky && 'sticky top-0 z-10'
+		'-mx-4 mb-6 bg-paper px-4 pt-4 md:-mx-8 md:mb-8 md:px-8 md:pt-8',
+		!quiet && 'border-b border-line pb-6 md:pb-8',
+		sticky && !quiet && 'sticky top-0 z-10'
 	]}
 >
 	<div class={PAGE_WIDTH_CLASS[width]}>{@render content()}</div>

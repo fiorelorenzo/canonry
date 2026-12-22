@@ -135,7 +135,8 @@
 								universeSlug,
 								mentionTargets,
 								gmSurface,
-								language
+								language,
+								locale
 							);
 							const proposal = markedProposalFor(block, markedSentences);
 							return proposal
@@ -152,9 +153,17 @@
 								mentionTargets,
 								local,
 								gmSurface,
-								language
+								language,
+								locale
 							)
-						: renderMarkdown(segment.text, universeSlug, mentionTargets, gmSurface, language);
+						: renderMarkdown(
+								segment.text,
+								universeSlug,
+								mentionTargets,
+								gmSurface,
+								language,
+								locale
+							);
 				}
 
 				if (segment.kind === 'body') return html;
@@ -176,7 +185,8 @@
 			universeSlug,
 			publicMentionTargets,
 			'public',
-			language
+			language,
+			locale
 		)
 	);
 
@@ -239,9 +249,7 @@
 	}
 	.entry-prose-secrets :global(.block-tag) {
 		display: block;
-		font: 600 10px/1 var(--font-mono);
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
+		font: 600 var(--text-meta)/1.3 var(--font-sans);
 		margin-bottom: 5px;
 	}
 	.entry-prose-secrets :global(.secret-block .block-tag) {

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import AdminTabs from '#lib/components/admin/AdminTabs.svelte';
 	import { enhance } from '$app/forms';
 	import { dateFormat, messages, numberFormat } from '#lib/i18n/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -44,9 +45,13 @@
 </svelte:head>
 
 <Page width="wide" title={t.pricing.title}>
-	<div class="px-8 py-10">
+	{#snippet filters()}
+		<AdminTabs locale={data.locale} />
+	{/snippet}
+
+	<div>
 		<!-- eslint-disable-next-line svelte/no-at-html-tags -- static, hand-written catalogue copy, never user input -->
-		<p class="mt-6 max-w-measure text-body text-ink-2">{@html t.pricing.intro1}</p>
+		<p class="max-w-measure text-body text-ink-2">{@html t.pricing.intro1}</p>
 		<p class="mt-2 max-w-measure text-body text-ink-2">
 			{t.pricing.intro2}
 		</p>
@@ -57,9 +62,7 @@
 				<TableScroll class="mt-3" label={t.pricing.kindLabel[group.kind]}>
 					<table class="w-full border-collapse text-body">
 						<thead>
-							<tr
-								class="border-b border-line bg-panel-2 text-left text-meta tracking-wide text-muted uppercase"
-							>
+							<tr class="text-left">
 								<th class="px-3 py-2 font-normal">{t.pricing.table.label}</th>
 								<th class="px-3 py-2 font-normal">{t.pricing.table.operation}</th>
 								<th class="px-3 py-2 font-normal">{t.pricing.table.credits}</th>

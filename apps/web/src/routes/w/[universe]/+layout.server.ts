@@ -18,6 +18,7 @@
  */
 import { error } from '@sveltejs/kit';
 import {
+	entityCountsByUniverseIds,
 	listEntityKindsForUniverse,
 	universeAccessBySlug,
 	universesForUser,
@@ -42,22 +43,18 @@ export const load: LayoutServerLoad = async ({ params, locals }) => {
 	const memberRows = await universesForUser(database, locals.user.id);
 	const nameById = new Map(memberRows.map((row) => [row.id, row.name]));
 
-	const universes: UniverseSummary[] = await Promise.all(
-		memberRows.map(async (row) => {
-			const entities = await database.query.entity.findMany({
-				where: (entity, { eq }) => eq(entity.universeId, row.id),
-				columns: { id: true }
-			});
-			return {
-				id: row.id,
-				name: row.name,
-				slug: row.slug,
-				kind: row.kind,
-				baseUniverseName: row.baseUniverseId ? (nameById.get(row.baseUniverseId) ?? null) : null,
-				entityCount: entities.length
-			};
-		})
+	const entityCounts = await entityCountsByUniverseIds(
+		database,
+		memberRows.map((row) => row.id)
 	);
+	const universes: UniverseSummary[] = memberRows.map((row) => ({
+		id: row.id,
+		name: row.name,
+		slug: row.slug,
+		kind: row.kind,
+		baseUniverseName: row.baseUniverseId ? (nameById.get(row.baseUniverseId) ?? null) : null,
+		entityCount: entityCounts.get(row.id) ?? 0
+	}));
 
 	const current = universes.find((universe) => universe.id === currentRow.id);
 	if (!current) error(404, `no universe called "${params.universe}"`);

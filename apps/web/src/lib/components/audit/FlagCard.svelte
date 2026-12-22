@@ -43,12 +43,12 @@
 </script>
 
 <section
-	class="@container rounded-lg border border-warn bg-warn-bg p-4"
+	class="@container rounded-lg border border-line p-4"
 	data-flag-id={flag.id}
 	data-flag-source={flag.source}
 >
 	{#if flag.source === 'rules'}
-		<p class="text-meta font-semibold text-ink-2">{t.ruleKicker}</p>
+		<Badge variant="warn">{t.ruleKicker}</Badge>
 	{/if}
 	<svelte:element this={`h${headingLevel}`} class="font-serif text-title font-semibold text-ink">
 		{t.title(flag.sides.length)}

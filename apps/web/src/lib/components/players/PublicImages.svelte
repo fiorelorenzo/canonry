@@ -34,9 +34,7 @@
 
 {#if photos.length > 0}
 	<section class="mt-8">
-		<h2 class="text-meta font-semibold tracking-wide text-muted uppercase">
-			{t.players.media.heading}
-		</h2>
+		<h2 class="text-title font-semibold text-ink">{t.players.media.heading}</h2>
 		<div class="mt-2 grid grid-cols-2 gap-2">
 			{#each photos as image (image.id)}
 				<div class="overflow-hidden rounded-md border border-line">

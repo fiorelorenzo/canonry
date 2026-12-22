@@ -203,15 +203,14 @@ describe('proposal decisions require an owner or GM (LOR-1387)', () => {
 						ev(viewerLocals, {}, fd())
 					)
 			],
-			[
-				'onboarding.accept',
+			...(['cancel', 'resume'] as const).map((k): [string, () => unknown] => [
+				`onboarding.${k}`,
 				() =>
-					(onboarding as never as Record<string, (e: never) => unknown>).accept!({
+					(onboarding as never as Record<string, (e: never) => unknown>)[k]!({
 						params: { job: jobId },
-						locals: viewerLocals,
-						request: new Request('http://localhost/x', { method: 'POST', body: fd() })
+						locals: viewerLocals
 					} as never)
-			],
+			]),
 			[
 				'entry.complete',
 				() =>

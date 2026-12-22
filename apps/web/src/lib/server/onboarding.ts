@@ -26,9 +26,9 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { env } from '#lib/server/runtime-env.ts';
+import { readParsedNote } from '#lib/server/parsed-note.ts';
 
 import {
-	acceptAnyImportProposal as dbAcceptAnyImportProposal,
 	admitAndCreateImportJob,
 	ArchiveSourceReader,
 	bandedSimilarity,
@@ -45,7 +45,6 @@ import {
 	loadBuiltinPlaybook,
 	MATCH_THRESHOLDS,
 	printedNotebookCoversManySections,
-	type AcceptImportProposalInput,
 	type BandedSimilarity,
 	type EntityProposalPayload,
 	type GatewayWrapper,
@@ -59,7 +58,10 @@ import {
 	type RelationProposalPayload,
 	type RunImportJobParams,
 	type SourceReader,
-	type UnreadableUploadFormat
+	type UnreadableUploadFormat,
+	budgetCreditsForEstimate,
+	deriveJobBudget,
+	estimateAveragesForPlaybook as estimateAveragesFor
 } from '@canonry/import';
 import { createGatewayEmbedder, embeddingDimensionsFor, type Embedder } from '@canonry/indexing';
 import {
@@ -69,11 +71,11 @@ import {
 	resolveModel,
 	type ResolvedModel
 } from '@canonry/ai';
-import { detectLanguage, type Locale } from '@canonry/lang';
+import { detectLanguage, stripMentionSyntax, type Locale } from '@canonry/lang';
 import type { DetectedDetail, DetectedNotice } from '#lib/i18n/index.ts';
-import { eq, type Db } from '@canonry/db';
+import { eq, settleImportJob, type Db } from '@canonry/db';
 import { importJob, proposal, proposalPlan, universe } from '@canonry/db/schema';
-import type { ProposalKind, ShippedEntityKind } from '@canonry/db/schema';
+import type { ShippedEntityKind } from '@canonry/db/schema';
 
 export {
 	loadBuiltinPlaybook,
@@ -231,28 +233,45 @@ function tempUploadNamePath(tempId: string): string {
 	return path.join(importRoot(), `${tempId}.name`);
 }
 
+/** The account an upload belongs to, stored beside its bytes like its name (LOR-1685): the
+ * id comes back through a form field, so knowing it must not be enough to read the file. */
+function tempUploadOwnerPath(tempId: string): string {
+	return path.join(importRoot(), `${tempId}.owner`);
+}
+
+/** An upload id is one of `storeUpload`'s own, so it has to look like one before it names a
+ * file. */
+const UPLOAD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
 /** Stores an uploaded file's raw bytes under a temp name before an import_job row (and
  * therefore a real id) exists - D1's confirm step needs to re-open the same archive after
  * the detect step without asking the GM to upload twice. */
-export async function storeUpload(bytes: Uint8Array, fileName: string): Promise<StoredUpload> {
+export async function storeUpload(
+	bytes: Uint8Array,
+	fileName: string,
+	ownerId: string
+): Promise<StoredUpload> {
 	const root = importRoot();
 	await mkdir(root, { recursive: true });
 	const tempId = randomUUID();
+	await writeFile(tempUploadOwnerPath(tempId), ownerId, 'utf8');
 	await writeFile(tempUploadPath(tempId), bytes);
 	await writeFile(tempUploadNamePath(tempId), fileName, 'utf8');
 	return { tempId, bytes: bytes.byteLength };
 }
 
-/** Re-opens a stored upload the same way the upload action opened it, name included.
- * Every call site that used to pair `readFile(tempUploadPath(...))` with
- * `ArchiveSourceReader.open` goes through here instead, so a single-file upload survives
- * the round trip from detect to start rather than failing to parse as a zip on the second
- * step. A stored upload with no name file beside it is one written before this existed:
- * it opens under a dull name rather than failing, which for an archive changes nothing at
- * all, since the name is only ever used for the single-document case. */
+/** Re-opens a stored upload for the account that made it, the same way the upload action
+ * opened it, name included. Null for an id that is not one, an upload that is gone, and
+ * somebody else's alike: the answer says nothing about which.
+ * A stored upload with no name file beside it opens under a dull name rather than failing,
+ * which for an archive changes nothing, since the name is only used for a single document. */
 export async function openStoredUpload(
-	tempId: string
-): Promise<{ bytes: Uint8Array; reader: ArchiveSourceReader }> {
+	tempId: string,
+	ownerId: string
+): Promise<{ bytes: Uint8Array; reader: ArchiveSourceReader } | null> {
+	if (!UPLOAD_ID.test(tempId)) return null;
+	const owner = await readFile(tempUploadOwnerPath(tempId), 'utf8').catch(() => null);
+	if (owner !== ownerId) return null;
 	const bytes = new Uint8Array(await readFile(tempUploadPath(tempId)));
 	const fileName = await readFile(tempUploadNamePath(tempId), 'utf8').catch(() => 'upload');
 	return { bytes, reader: ArchiveSourceReader.openUpload(bytes, fileName, DEFAULT_ARCHIVE_LIMITS) };
@@ -285,10 +304,9 @@ export const PLAYBOOK_LABELS: Record<KnownPlaybookId, string> = {
 	generic: 'Something else'
 };
 
-/** Which playbooks DeterministicExtractionDriver can actually run without a live model -
- * see that class's own doc comment. Gates the "start import" action so a GM who picks
- * World Anvil, OneNote, PDF or DOCX on this deployment sees why, rather than a run that silently
- * produces zero proposals. */
+/** Which playbooks DeterministicExtractionDriver can run without a model - see that class's
+ * own doc comment. These go on when a world's generation is off; the others say so, and on a
+ * deployment with no model they say that, rather than running to zero proposals. */
 export const FAKE_DRIVER_SUPPORTED_PLAYBOOKS: ReadonlySet<KnownPlaybookId> = new Set([
 	'obsidian',
 	'kanka',
@@ -716,11 +734,7 @@ export async function documentsForPlaybook(
 // callers here already use.
 // ---------------------------------------------------------------------------------------
 
-export {
-	estimateAveragesForPlaybook as estimateAveragesFor,
-	budgetCreditsForEstimate,
-	deriveJobBudget
-} from '@canonry/import';
+export { estimateAveragesFor, budgetCreditsForEstimate, deriveJobBudget };
 
 // ---------------------------------------------------------------------------------------
 // Driver + similarity selection. Production wiring uses the real GatewayDriver - the
@@ -738,9 +752,30 @@ export function hasLiveGatewayCredentials(): boolean {
 	return Boolean(env.AI_GATEWAY_API_KEY);
 }
 
+/** How a playbook can be read for a world (guardrail 4): by the configured model, by rules
+ * alone, or not at all. With generation off no model reads anything; with it on and no model
+ * configured, the parser stands in as before. */
+export function importPath(
+	playbookId: KnownPlaybookId,
+	generation: boolean
+): 'model' | 'rules' | 'needs_model' | 'generation_off' {
+	const parsable = FAKE_DRIVER_SUPPORTED_PLAYBOOKS.has(playbookId);
+	if (!generation) return parsable ? 'rules' : 'generation_off';
+	return hasLiveGatewayCredentials() || parsable ? 'model' : 'needs_model';
+}
+
+async function universeGeneration(database: Db, universeId: string): Promise<boolean> {
+	const [row] = await database
+		.select({ aiEnabled: universe.aiEnabled })
+		.from(universe)
+		.where(eq(universe.id, universeId))
+		.limit(1);
+	return row?.aiEnabled ?? false;
+}
+
 export function resolveImportDriver(database: Db): { driver: ImportDriver; isFake: boolean } {
 	if (!hasLiveGatewayCredentials()) {
-		return { driver: new DeterministicExtractionDriver(), isFake: true };
+		return { driver: new DeterministicExtractionDriver(FAKE_STEP_DELAY_MS), isFake: true };
 	}
 	// `runtime-env.ts`'s `env` is already typed as NodeJS.ProcessEnv, the shape
 	// readGatewayCredentials reads field-by-field, so it goes in as is.
@@ -991,7 +1026,18 @@ const KANKA_RELATION_LABELS: Record<string, { label: string; inverseLabel: strin
 interface FakeExtraction {
 	entities: EntityProposalPayload[];
 	relations: RelationProposalPayload[];
+	leftOut?: Array<{ reason: 'embed' | 'too_long'; path: string }>;
 }
+
+/** The largest body a parser proposes, as the editor's form sends it (URL encoded, line breaks as
+ * CRLF). The server refuses a request over 524288 bytes (adapter-node's `BODY_SIZE_LIMIT`
+ * default, which nothing here raises), and the rest of the form needs room too. */
+const EDITOR_BODY_LIMIT = 500_000;
+
+const fitsTheEditor = (body: string) =>
+	// The cheap bound first: encoding never makes more than nine bytes of a character.
+	body.length * 9 <= EDITOR_BODY_LIMIT ||
+	encodeURIComponent(body.replace(/\n/g, '\r\n')).length <= EDITOR_BODY_LIMIT;
 
 function extractKankaDocument(
 	documentId: string,
@@ -1027,7 +1073,7 @@ function extractKankaDocument(
 		if (entityId) localIdByEntityId.set(entityId, localId);
 
 		const entry = readString(record, 'entry');
-		const summary = entry ? stripHtml(entry) : `${name} appears in this export.`;
+		const summary = (entry && htmlParagraphs(entry)) || `${name} appears in this export.`;
 		entities.push({
 			localId,
 			type: mappedType,
@@ -1086,30 +1132,49 @@ function entityTypeFromPath(sourcePath: string): ShippedEntityKind {
 	return 'character';
 }
 
+/** The paragraphs of an export's HTML field, as Markdown paragraphs, so an accepted entry keeps
+ * the shape the GM wrote. */
+function htmlParagraphs(html: string): string {
+	return htmlToPlainText(html)
+		.split('\n')
+		.map((line) => line.trim())
+		.filter((line) => line.length > 0)
+		.join('\n\n');
+}
+
 /** Markdown, plain text, the already-extracted text of a PDF/DOCX entry (§6.1's
  * "unpack, render PDF pages, extract embedded images" is deterministic code - and
  * ArchiveSourceReader.read() already ran that real extraction before this ever sees the
  * content) and, since issue #305 widened what a generic upload enumerates, the flattened
  * text of an HTML page and the raw text of anything else readable. One entity per
- * document: the heading (or first line) is the name, the first real paragraph is the
- * summary. No relation_propose here - see this module's own doc comment for why that is a
- * deliberately scoped-down simplification, not a bug. */
+ * document: the name is a `#` heading that opens the note and is its only one (several are a
+ * template's sections), or else the file's name, and the body
+ * is the whole note as written, without the frontmatter and that heading, with Obsidian's
+ * syntax turned into the product's (`parsed-note.ts`). Nothing is summarised and no relation is
+ * proposed: a parser declares only what the file declares (B198). */
 function extractFreeTextDocument(
 	documentId: string,
 	sourcePath: string,
-	content: string
+	content: string,
+	/** Whether the text is a note's Markdown, whose Obsidian syntax is read. */
+	markdown: boolean
 ): FakeExtraction {
-	const withoutFrontmatter = content.replace(/^---\n[\s\S]*?\n---\n/, '');
+	const withoutFrontmatter = content
+		.replace(/\r\n/g, '\n')
+		.replace(/^---\n[\s\S]*?\n---(\n|$)/, '');
 	// issue #126, SPEC.md §17: same per-document detection the real GatewayDriver runs
 	// (see extractKankaDocument's own comment above).
 	const documentLanguage = detectLanguage(content);
-	const lines = withoutFrontmatter
-		.split('\n')
-		.map((line) => line.trim())
-		.filter((line) => line.length > 0);
-	if (lines.length === 0) return { entities: [], relations: [] };
-
-	const headingLine = lines.find((line) => line.startsWith('#'));
+	const parsed = markdown
+		? readParsedNote(withoutFrontmatter)
+		: { text: withoutFrontmatter.trim(), embeds: [] };
+	const leftOut = parsed.embeds.map((path) => ({ reason: 'embed' as const, path }));
+	const note = parsed.text;
+	if (!note) return { entities: [], relations: [], leftOut };
+	const lines = note.split('\n');
+	const heading = lines.slice(1).some((line) => /^#\s/.test(line))
+		? undefined
+		: /^#\s+(.+)$/.exec(lines[0]!)?.[1];
 	// Any extension, not only `.md`/`.txt`: since issue #305 a generic upload's document
 	// can be a `.html`, `.csv` or `.rtf` file, and "people.csv" is a worse name for the
 	// entity than "people". A stripped extension has to start with a letter and stay
@@ -1120,19 +1185,10 @@ function extractFreeTextDocument(
 			.pop()
 			?.replace(/\.[A-Za-z][A-Za-z0-9]{0,7}$/, '') ?? sourcePath;
 
-	const name = headingLine ? headingLine.replace(/^#+\s*/, '').trim() : filenameStem;
-
-	const summaryLine = lines.find(
-		(line) =>
-			line !== headingLine &&
-			!line.startsWith('#') &&
-			!line.startsWith('![[') &&
-			!/^[A-Za-z ]+::/.test(line)
-	);
-
-	const summary = summaryLine
-		? summaryLine.replace(/\[\[([^\]|]+)(\|[^\]]+)?\]\]/g, '$1')
-		: `${name}, from ${sourcePath}.`;
+	const name = (heading && stripMentionSyntax(heading).trim()) || filenameStem;
+	// A note that is only its title keeps it: there is nothing else to show.
+	const summary = (heading ? lines.slice(1).join('\n').trim() : note) || note;
+	const start = Math.max(0, content.indexOf(summary.split('\n', 1)[0]!));
 
 	return {
 		entities: [
@@ -1143,12 +1199,13 @@ function extractFreeTextDocument(
 				aliases: [],
 				summary,
 				sourceRef: { documentId, path: sourcePath },
-				evidenceSpan: { start: 0, end: Math.min(summary.length, 400) },
+				evidenceSpan: { start, end: Math.min(start + summary.length, start + 400) },
 				images: [],
 				language: documentLanguage
 			}
 		],
-		relations: []
+		relations: [],
+		leftOut
 	};
 }
 
@@ -1255,21 +1312,43 @@ async function extractDeterministic(
 	sources: SourceReader
 ): Promise<FakeExtraction> {
 	const { content } = await sources.read(sourcePath);
-	if (playbookId === 'kanka') return extractKankaDocument(documentId, sourcePath, content);
-	if (playbookId === 'world-anvil') {
-		return extractWorldAnvilDocument(documentId, sourcePath, content, sources);
-	}
-	const text = /\.html?$/i.test(sourcePath) ? htmlToPlainText(content) : content;
-	return extractFreeTextDocument(documentId, sourcePath, text);
+	const html = /\.html?$/i.test(sourcePath);
+	const extraction =
+		playbookId === 'kanka'
+			? extractKankaDocument(documentId, sourcePath, content)
+			: playbookId === 'world-anvil'
+				? await extractWorldAnvilDocument(documentId, sourcePath, content, sources)
+				: extractFreeTextDocument(
+						documentId,
+						sourcePath,
+						html ? htmlToPlainText(content) : content,
+						!html
+					);
+	const fitting = extraction.entities.filter((entity) => fitsTheEditor(entity.summary));
+	if (fitting.length === extraction.entities.length) return extraction;
+	const tooLong = { reason: 'too_long' as const, path: sourcePath };
+	return {
+		...extraction,
+		entities: fitting,
+		leftOut: [
+			...(extraction.leftOut ?? []),
+			...Array.from({ length: extraction.entities.length - fitting.length }, () => tooLong)
+		]
+	};
 }
 
 export class DeterministicExtractionDriver implements ImportDriver {
 	private readonly cancelled = new Set<string>();
 
+	/** `stepDelayMs` paces the documents where this stands in for a model, so the live feed has
+	 * something to watch; a parser asked for by name runs as fast as it can. */
+	constructor(private readonly stepDelayMs = 0) {}
+
 	startJob(job: DriverImportJob) {
 		const jobId = job.id;
 		const cancelled = this.cancelled;
 		const playbookId = job.playbook.id;
+		const stepDelayMs = this.stepDelayMs;
 
 		async function* generate(): AsyncGenerator<JobEvent> {
 			let step = 0;
@@ -1288,7 +1367,7 @@ export class DeterministicExtractionDriver implements ImportDriver {
 				};
 
 				const { promise: paused, resolve: unpause } = Promise.withResolvers<void>();
-				setTimeout(unpause, FAKE_STEP_DELAY_MS);
+				setTimeout(unpause, stepDelayMs);
 				await paused;
 				if (cancelled.has(jobId)) return;
 
@@ -1298,6 +1377,9 @@ export class DeterministicExtractionDriver implements ImportDriver {
 					document.sourcePath,
 					job.sources
 				);
+				for (const left of extraction.leftOut ?? []) {
+					yield { type: 'left_out', jobId, documentId: document.id, step, ...left };
+				}
 
 				for (const payload of extraction.entities) {
 					if (cancelled.has(jobId)) return;
@@ -1342,7 +1424,7 @@ export class DeterministicExtractionDriver implements ImportDriver {
 					outputTokens: 0,
 					credits: 0,
 					costEur: 0,
-					latencyMs: FAKE_STEP_DELAY_MS
+					latencyMs: stepDelayMs
 				};
 
 				step += 1;
@@ -1376,7 +1458,8 @@ export class DeterministicExtractionDriver implements ImportDriver {
 // resumable, but two concurrent calls on the same job would race the same DB rows).
 // ---------------------------------------------------------------------------------------
 
-const runningJobs = new Set<string>();
+/** The runs this process holds, each with what stops it once it has a driver. */
+const runningJobs = new Map<string, { cancelled: boolean; stop?: () => void }>();
 
 export interface StartImportRunInput {
 	dbJobId: string;
@@ -1412,15 +1495,36 @@ export async function openArtefact(artefactPath: string): Promise<ArchiveSourceR
 
 export function startImportRun(database: Db, input: StartImportRunInput): void {
 	if (runningJobs.has(input.dbJobId)) return;
-	runningJobs.add(input.dbJobId);
+	const run: { cancelled: boolean; stop?: () => void } = { cancelled: false };
+	runningJobs.set(input.dbJobId, run);
 
 	void (async () => {
 		try {
 			const sources = await openArtefact(input.artefactPath);
-			const { driver } = resolveImportDriver(database);
+			// Read here, the one place a run starts, so no caller can start a model on a world
+			// that has switched generation off.
+			const generation = await universeGeneration(database, input.universeId);
+			const playbookId = input.playbook.id as KnownPlaybookId;
+			if (importPath(playbookId, generation) === 'generation_off') {
+				await settleImportJob(database, input.dbJobId, {
+					status: 'failed',
+					outcomeNote: '',
+					proposalsEmitted: 0
+				});
+				return;
+			}
 			const similarityContext = { userId: input.userId, universeId: input.universeId };
-			const { similarity, thresholds } = await resolveImportSimilarity(database, similarityContext);
-			const embedRelationLabel = await resolveRelationLabelEmbedder(database, similarityContext);
+			const { driver, similarity, thresholds, embedRelationLabel } = generation
+				? {
+						driver: resolveImportDriver(database).driver,
+						...(await resolveImportSimilarity(database, similarityContext)),
+						embedRelationLabel: await resolveRelationLabelEmbedder(database, similarityContext)
+					}
+				: {
+						driver: new DeterministicExtractionDriver(),
+						...bandedSimilarity(null),
+						embedRelationLabel: noSemanticRungEmbedder()
+					};
 			const runner = new ImportJobRunner();
 			const params: RunImportJobParams = {
 				db: database,
@@ -1428,11 +1532,13 @@ export function startImportRun(database: Db, input: StartImportRunInput): void {
 				dbJobId: input.dbJobId,
 				universeId: input.universeId,
 				sourceSystem: input.sourceSystem,
-				userId: input.userId,
+				// Reading by rules costs nothing, so there is nobody to charge.
+				userId: generation ? input.userId : null,
 				playbook: input.playbook,
 				documents: input.documents,
 				sources,
 				images: new InMemoryImageStore(),
+				reading: generation ? 'model' : 'rules',
 				budget: { maxCredits: input.budgetCredits },
 				similarity,
 				thresholds,
@@ -1444,6 +1550,9 @@ export function startImportRun(database: Db, input: StartImportRunInput): void {
 				timeoutMs: input.timeoutMs,
 				locale: input.locale
 			};
+			// Cancelled while the sources and models were being resolved: nothing starts.
+			if (run.cancelled) return;
+			run.stop = () => runner.cancel(driver, input.dbJobId);
 			await runner.run(params);
 		} catch (err) {
 			console.error(`onboarding import job ${input.dbJobId} failed to run:`, err);
@@ -1451,6 +1560,56 @@ export function startImportRun(database: Db, input: StartImportRunInput): void {
 			runningJobs.delete(input.dbJobId);
 		}
 	})();
+}
+
+/** Stops an import: the job is settled as cancelled first, which is what holds (a run that
+ * finishes afterwards cannot settle it again), and then the run in this process is told to
+ * stop. What was already proposed stays to be decided. False when the job had already ended. */
+export async function cancelImportRun(database: Db, jobId: string): Promise<boolean> {
+	const proposals = await proposalsForImportJob(database, jobId);
+	const { settled } = await settleImportJob(database, jobId, {
+		status: 'cancelled',
+		outcomeNote: '',
+		proposalsEmitted: proposals.length
+	});
+	const run = runningJobs.get(jobId);
+	if (run) {
+		run.cancelled = true;
+		run.stop?.();
+		runningJobs.delete(jobId);
+	}
+	return settled;
+}
+
+/** How many of a job's documents were read, off its checkpoint: not one a ceiling, a cancel
+ * or a failure stopped. */
+export function documentsSettled(checkpoint: unknown): number {
+	const documents = asRecord(asRecord(checkpoint)?.documents);
+	if (!documents) return 0;
+	return Object.values(documents).filter((entry) => {
+		const status = asRecord(entry)?.status;
+		return status === 'finished' || status === 'skipped_unchanged';
+	}).length;
+}
+
+/** What is left of a job that stopped at its ceiling: the documents no run has finished, and
+ * the budget for them, estimated the way a new import is. */
+export async function resumePlan(database: Db, job: ImportJobRow) {
+	const playbookId = job.sourceType as KnownPlaybookId;
+	const reader = await openArtefact(job.artefactPath);
+	const documents = await documentsForPlaybook(playbookId, reader);
+	const recorded = asRecord(asRecord(job.checkpoint)?.documents) ?? {};
+	const left = documents.filter((document) => {
+		const status = asRecord(recorded[document.id])?.status;
+		return status !== 'finished' && status !== 'skipped_unchanged';
+	});
+	const averages = await estimateAveragesFor(database, playbookId);
+	return {
+		playbookId,
+		documents,
+		remaining: left.length,
+		...deriveJobBudget(averages, left.length)
+	};
 }
 
 // ---------------------------------------------------------------------------------------
@@ -1479,31 +1638,4 @@ export async function proposalsForImportJob(database: Db, jobId: string): Promis
 		.where(eq(proposalPlan.importJobId, jobId))
 		.orderBy(proposal.createdAt);
 	return rows.map((row) => row.proposal);
-}
-
-/** Issue #190: dispatches by kind, same as the full review queue's own accept action -
- * a relation-type vocabulary proposal (never touches entity_source_ref) routes to
- * acceptRelationTypeProposal, everything else keeps going through acceptImportProposal
- * exactly as before. `kind` is read by the caller from the same proposal row it already
- * fetched to find this proposal in the first place (proposalsForImportJob), never
- * re-queried here. */
-export async function acceptOnboardingProposal(
-	database: Db,
-	kind: ProposalKind,
-	input: AcceptImportProposalInput
-): Promise<ProposalRow> {
-	return dbAcceptAnyImportProposal(database, kind, input);
-}
-
-/** proposal.evidence is untrusted-shape jsonb (this file's own writer, matchEvidence in
- * packages/import/src/job-runner.ts, is the only producer, but the column itself carries
- * no schema) - reads the source document's path back out defensively rather than
- * asserting the shape. Used by the accept action to recompute entity_source_ref's
- * content_hash from the real archive bytes, never trusted from the client. */
-export function evidenceSourcePath(evidence: unknown): string | null {
-	if (typeof evidence !== 'object' || evidence === null) return null;
-	const sourceRef = (evidence as Record<string, unknown>).sourceRef;
-	if (typeof sourceRef !== 'object' || sourceRef === null) return null;
-	const path = (sourceRef as Record<string, unknown>).path;
-	return typeof path === 'string' ? path : null;
 }

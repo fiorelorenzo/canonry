@@ -408,7 +408,7 @@
 			{#if row.card === 'flag'}
 				<FlagIcon aria-hidden="true" class="size-5 shrink-0 text-warn" />
 			{:else if row.kind === 'relation' || row.kind === 'value_claim' || row.kind.startsWith('relation_type')}
-				<RelationIcon aria-hidden="true" class="size-5 shrink-0 text-muted" />
+				<RelationIcon aria-hidden="true" class="size-5 shrink-0 text-ink-2" />
 			{:else}
 				<KindSymbol kind={kinds().root(row.entryKind ?? 'character')} size="sm" proposed />
 			{/if}
@@ -416,13 +416,13 @@
 				<span class="block truncate text-body font-semibold text-ink">
 					{row.title ?? t.diffCard.newEntry}
 				</span>
-				<span class="block text-meta text-muted">{subtitle(row)}</span>
+				<span class="block text-meta text-ink-2">{subtitle(row)}</span>
 			</span>
 			{#if row.outcome === 'accepted'}
 				<CheckIcon aria-hidden="true" class="size-4 shrink-0 text-ok" />
 				<span class="sr-only">{t.diffCard.accepted}</span>
 			{:else if row.outcome !== 'pending'}
-				<XIcon aria-hidden="true" class="size-4 shrink-0 text-muted" />
+				<XIcon aria-hidden="true" class="size-4 shrink-0 text-ink-2" />
 				<span class="sr-only">{t.diffCard.rejected}</span>
 			{/if}
 		</button>

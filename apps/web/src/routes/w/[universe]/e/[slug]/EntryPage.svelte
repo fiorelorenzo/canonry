@@ -338,6 +338,9 @@
 						{kinds().label(data.entity.type, t.proposals.diffCard.entityTypeLabel)}
 					</span>
 					<span>{t.entry.prose.gmViewDescription}</span>
+					{#if data.notReadYet && !writing}
+						<span data-not-read-yet>{t.entry.complete.notReadYet}</span>
+					{/if}
 					{#if !data.universe.aiEnabled}
 						<!-- Guardrail 4: the reason is a plain, always-visible sentence. -->
 						<LoremasterFace face="asleep" sentence={t.entry.complete.aiOff} size={22} />
@@ -458,7 +461,7 @@
 				{:else}
 					<!-- One row high, like the formatting bar that takes its place, so the text does not
 					     move when writing starts. -->
-					<div class="mb-6 flex h-10 items-center gap-2 overflow-x-auto" data-entry-row>
+					<div class="relative mb-6 flex h-10 items-center gap-2 overflow-x-auto" data-entry-row>
 						{#if discarded}
 							<span class="text-meta whitespace-nowrap text-ink-2" role="status">
 								{t.entry.page.discarded}
@@ -578,6 +581,9 @@
 						aliases={data.entity.aliases}
 						canWrite={data.canWrite}
 						onPlayersView={() => (view = 'player')}
+						entityId={data.entity.id}
+						visibility={data.entity.visibility}
+						canChangeVisibility={data.canReveal}
 						relations={data.relations}
 						facts={data.facts}
 						history={data.history}

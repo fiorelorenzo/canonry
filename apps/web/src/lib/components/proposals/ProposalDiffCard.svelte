@@ -342,7 +342,7 @@
 		<div class="mb-3 max-w-measure text-body text-ink-2">
 			<svelte:element
 				this={`h${blockHeadingLevel}`}
-				class="mb-1 font-mono text-meta text-muted uppercase"
+				class="mb-1 text-meta font-semibold text-ink-2"
 			>
 				{vocab.kind === 'relation_type_reuse'
 					? t.relationVocab.reuseHeading
@@ -410,7 +410,7 @@
 				<p class="mt-2 text-meta text-ink-2">{t.relationVocab.writtenByYou}</p>
 				{#if candidate.rationale}
 					<p class="mt-1">
-						<span class="font-mono text-meta text-muted uppercase">
+						<span class="text-meta font-semibold text-ink-2">
 							{t.relationVocab.yourReason}
 						</span>
 						<span class="ml-1 text-ink">{candidate.rationale}</span>
@@ -423,7 +423,7 @@
 			<div class="mb-3">
 				<svelte:element
 					this={`h${blockHeadingLevel}`}
-					class="mb-1.5 font-mono text-meta text-muted uppercase"
+					class="mb-1.5 text-meta font-semibold text-ink-2"
 				>
 					{t.relationVocab.waitingCount(vocab.relations.length)}
 				</svelte:element>

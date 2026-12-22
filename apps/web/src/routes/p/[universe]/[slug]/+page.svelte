@@ -9,6 +9,6 @@
 
 <svelte:head><title>{data.entity.name} &middot; {data.universe.name}</title></svelte:head>
 
-<Page width="reading" title={data.entity.name}>
+<Page width="reading" quiet title={data.entity.name}>
 	<PublicEntryView universe={data.universe} view={data} locale={data.locale} />
 </Page>

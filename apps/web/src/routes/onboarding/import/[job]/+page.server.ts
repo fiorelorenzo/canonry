@@ -1,101 +1,107 @@
 /**
- * Issue #108, D2 = B ("live feed of proposals"): the estimate/consent screen and, once the
- * job is running, the live feed itself with a single inline accept - D7's own mock shows
- * exactly this as onboarding's fourth screen ("First accept"). The full multi-proposal
- * review queue (D4, C6's keyboard queue with type filters) is ReviewSurfaces'
- * /w/[universe]/proposals?import=, linked to rather than rebuilt here.
+ * An import's progress (LOR-1598): it can be left and come back to, cancelled while it runs,
+ * and continued when it stopped at its credit ceiling.
+ *
+ * What is missing, on purpose: a cancelled or failed job cannot be continued, because it
+ * settles once (issue #26) and the stored state has no way back from either; starting the
+ * import again reads the same file and skips what was accepted and is unchanged.
+ *
+ * Nothing is decided here: proposals are decided in the queue (RD8).
  */
 import { error, fail, redirect } from '@sveltejs/kit';
-import { eq, universeAccessBySlug, type UniverseAccess } from '@canonry/db';
-import { universe } from '@canonry/db/schema';
-import { messages, type Locale } from '#lib/i18n/index.ts';
+import { getBalance, resumeImportJob } from '@canonry/db';
+import { messages } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
-import { scheduleIndexAfterAccept } from '#lib/server/jobs/index.ts';
+import { importFeed } from '#lib/server/import-feed.ts';
 import {
-	acceptOnboardingProposal,
-	evidenceSourcePath,
-	getImportJobRow,
-	openArtefact,
+	cancelImportRun,
+	documentsSettled,
+	IMPORT_CONCURRENCY_LIMIT,
+	importPath,
+	loadBuiltinPlaybook,
 	proposalsForImportJob,
-	type ImportJobRow
+	resumePlan,
+	startImportRun
 } from '#lib/server/onboarding.ts';
-import { requireProposalDecider } from '#lib/server/proposal-gate.ts';
+import { requireJobAccess } from './job-access.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-async function requireJobAccess(
-	userId: string | undefined,
-	jobId: string,
-	locale: Locale
-): Promise<{ job: ImportJobRow; access: UniverseAccess }> {
-	if (!userId) redirect(303, '/auth/sign-in');
-	const notFound = messages(locale).import.job.errors.jobNotFound;
-	const job = await getImportJobRow(db(), jobId);
-	if (!job) error(404, notFound);
-
-	const [universeRow] = await db()
-		.select()
-		.from(universe)
-		.where(eq(universe.id, job.universeId))
-		.limit(1);
-	if (!universeRow) error(404, notFound);
-	const access = await universeAccessBySlug(db(), universeRow.slug, userId);
-	if (!access) error(404, notFound);
-	return { job, access };
+/** What continuing takes: a price, nothing when rules alone read it, or generation back on. */
+function resumeOffer(plan: Awaited<ReturnType<typeof resumePlan>>, generation: boolean) {
+	const path = importPath(plan.playbookId, generation);
+	return {
+		documents: plan.remaining,
+		credits: path === 'rules' ? 0 : plan.estimate.estimatedCredits,
+		generationOff: path === 'generation_off'
+	};
 }
 
 export const load: PageServerLoad = async ({ params, locals }) => {
-	const { job, access } = await requireJobAccess(locals.user?.id, params.job, locals.locale);
+	if (!locals.user) redirect(303, '/auth/sign-in');
+	const { job, access } = await requireJobAccess(locals.user.id, params.job, locals.locale);
 	const proposals = await proposalsForImportJob(db(), job.id);
+	// An upload that can no longer be read cannot be continued from.
+	const resume =
+		job.status === 'stopped_at_ceiling' ? await resumePlan(db(), job).catch(() => null) : null;
 
 	return {
-		job,
+		job: {
+			id: job.id,
+			status: job.status,
+			documentCount: job.documentCount,
+			processed: documentsSettled(job.checkpoint),
+			outcomeNote: job.outcomeNote
+		},
 		universe: { slug: access.universe.slug, name: access.universe.name },
-		proposals
+		canWrite: access.role !== 'viewer',
+		// Guardrail 4: no Loremaster is drawn over a run a parser does.
+		byParser: !access.universe.aiEnabled,
+		proposals: await importFeed(job, proposals),
+		resume: resume ? resumeOffer(resume, access.universe.aiEnabled) : null
 	};
 };
 
+async function writer(locals: App.Locals, jobId: string) {
+	if (!locals.user) redirect(303, '/auth/sign-in');
+	const found = await requireJobAccess(locals.user.id, jobId, locals.locale);
+	if (found.access.role === 'viewer') {
+		error(403, messages(locals.locale).import.existing.viewerNotice);
+	}
+	return { ...found, userId: locals.user.id };
+}
+
 export const actions: Actions = {
-	accept: async ({ request, params, locals }) => {
-		const { job, access } = await requireJobAccess(locals.user?.id, params.job, locals.locale);
-		requireProposalDecider(access, locals.locale);
-		const data = await request.formData();
-		const proposalId = String(data.get('proposalId') ?? '');
+	cancel: async ({ params, locals }) => {
+		const { job } = await writer(locals, params.job);
+		await cancelImportRun(db(), job.id);
+		return { cancelled: true };
+	},
 
-		const proposals = await proposalsForImportJob(db(), job.id);
-		const target = proposals.find((p) => p.id === proposalId);
-		if (!target) {
-			return fail(400, { error: messages(locals.locale).import.job.errors.proposalGone });
-		}
-
-		const sourcePath = evidenceSourcePath(target.evidence);
-		let contentHash = '';
-		if (sourcePath) {
-			const reader = await openArtefact(job.artefactPath);
-			try {
-				contentHash = reader.contentHashOf(sourcePath);
-			} catch {
-				contentHash = '';
-			}
-		}
-
-		const accepted = await acceptOnboardingProposal(db(), target.kind, {
-			proposalId,
-			decidedBy: locals.user!.id,
-			sourceSystem: job.sourceType,
-			externalId: null,
-			sourceUrl: null,
-			contentHash,
-			importJobId: job.id
-		});
-		// Issue #703: onboarding's whole point is a first accepted proposal (D7 = A), and until
-		// now that entry was never indexed, so the very first thing a new GM accepted was also
-		// the first thing Ask could not cite. Index engine only, same guard as every other
-		// accept site.
-		await scheduleIndexAfterAccept(db(), accepted, {
-			userId: locals.user!.id,
+	resume: async ({ params, locals }) => {
+		const { job, access, userId } = await writer(locals, params.job);
+		const t = messages(locals.locale).import.job.errors;
+		if (job.status !== 'stopped_at_ceiling') return fail(409, { error: t.notResumable });
+		const plan = await resumePlan(db(), job).catch(() => null);
+		if (!plan) return fail(409, { error: t.fileGone });
+		const offer = resumeOffer(plan, access.universe.aiEnabled);
+		if (offer.generationOff) return fail(409, { error: t.generationOff });
+		const balance = await getBalance(db(), userId);
+		if (balance.totalCredits < offer.credits) return fail(400, { error: t.noCredits });
+		const playbook = await loadBuiltinPlaybook(plan.playbookId);
+		const { resumed } = await resumeImportJob(db(), job.id, IMPORT_CONCURRENCY_LIMIT);
+		if (!resumed) return fail(409, { error: t.notResumable });
+		startImportRun(db(), {
+			dbJobId: job.id,
+			universeId: access.universe.id,
+			sourceSystem: plan.playbookId,
+			userId,
+			playbook,
+			documents: plan.documents,
+			artefactPath: job.artefactPath,
+			budgetCredits: plan.budgetCredits,
+			timeoutMs: plan.timeoutMs,
 			locale: locals.locale
 		});
-
-		redirect(303, `/onboarding/import/${job.id}?accepted=${proposalId}`);
+		return { resumed: true };
 	}
 };

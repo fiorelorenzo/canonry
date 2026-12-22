@@ -1,4 +1,4 @@
-import { integer, jsonb, pgTable, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, integer, jsonb, pgTable, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { entity } from './entity.js';
 import { universe } from './universe.js';
 
@@ -14,7 +14,9 @@ export interface UnresolvedName {
 // that states nothing leaves no claim, so the claims cannot say what was read, and without this a
 // retry or an untouched sentence would be sent to the model again and could come back different.
 // An entry has no row until it is first read, and a sentence of its body that is not listed here
-// is one nothing has read yet.
+// is one nothing has read yet. `waiting` (LOR-1303) says a run left a sentence of the GM's unread,
+// with generation off or a call that failed: the entry is "not read yet", and switching generation
+// on queues it.
 export const entryReading = pgTable('entry_reading', {
 	entityId: uuid('entity_id')
 		.primaryKey()
@@ -27,5 +29,6 @@ export const entryReading = pgTable('entry_reading', {
 	unresolved: jsonb('unresolved').$type<UnresolvedName[]>().notNull(),
 	/** Moves with every write, so a reading that was computed against an older state is dropped. */
 	version: integer('version').notNull(),
+	waiting: boolean('waiting').notNull().default(false),
 	readAt: timestamp('read_at', { withTimezone: true }).notNull().defaultNow()
 });

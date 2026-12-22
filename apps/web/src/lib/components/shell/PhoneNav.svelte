@@ -100,7 +100,7 @@
 		<span>{label}</span>
 		{#if count > 0}
 			<span
-				class="absolute top-0 left-[calc(50%+0.375rem)] min-w-4 rounded-full bg-lore px-1 text-center text-meta text-on-lore tabular-nums"
+				class="absolute top-0 left-[calc(50%+0.75rem)] min-w-4 rounded-full bg-lore px-1 text-center text-meta text-on-lore tabular-nums"
 			>
 				{count}
 			</span>
@@ -185,7 +185,8 @@
 		>
 			<PlusIcon class="size-6" aria-hidden="true" />
 		</a>
-		{@render tab(resolve(`w/${universeSlug}/works`), 'campaign', universeT.nav.campaign, 0)}
+		<!-- eslint-enable svelte/no-navigation-without-resolve -->
+		{@render tab(resolve(`w/${universeSlug}/campaign`), 'campaign', universeT.nav.campaign, 0)}
 		<button
 			type="button"
 			onclick={() => (sheetOpen = true)}

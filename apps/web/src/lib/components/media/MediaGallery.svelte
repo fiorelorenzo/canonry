@@ -79,6 +79,8 @@
 	import { refreshAll } from '$app/navigation';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
+	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Textarea } from '#lib/components/ui/textarea/index.ts';
 	import { Switch } from '#lib/components/ui/switch/index.ts';
@@ -473,15 +475,11 @@
 			{/if}
 
 			{#if error}
-				<p
-					class="mt-3 rounded-md border border-danger bg-danger-bg px-3 py-2 text-body text-danger"
-				>
-					{error}
-				</p>
+				<Notice tone="danger" class="mt-3" role="alert">{error}</Notice>
 			{/if}
 
 			{#if pickMode}
-				<h4 class="mt-4 text-meta font-semibold tracking-wide text-muted uppercase">
+				<h4 class="mt-4 text-body font-semibold text-ink">
 					{t.entry.media.inBody.width.heading}
 				</h4>
 				<Segmented
@@ -495,7 +493,7 @@
 
 			{#if candidates.length > 0}
 				{#if pickMode}
-					<h4 class="mt-4 text-meta font-semibold tracking-wide text-muted uppercase">
+					<h4 class="mt-4 text-body font-semibold text-ink">
 						{t.entry.media.inBody.generateHeading}
 					</h4>
 					<div class="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4">
@@ -588,7 +586,7 @@
 			{/if}
 
 			{#if pickMode}
-				<h4 class="mt-4 text-meta font-semibold tracking-wide text-muted uppercase">
+				<h4 class="mt-4 text-body font-semibold text-ink">
 					{t.entry.media.inBody.existingHeading}
 				</h4>
 				{#if data.assets.length === 0}
@@ -604,11 +602,9 @@
 							>
 								<img src={imageUrl(asset.id)} alt="" class="block h-auto w-full" />
 								{#if asset.generated}
-									<span
-										class="absolute top-1 left-1 rounded-full border border-line bg-panel-2 px-1 py-0.5 text-meta font-semibold tracking-wide text-ink-2 uppercase"
-									>
+									<Badge variant="secondary" class="absolute top-1 left-1">
 										{t.entry.media.generatedBadge}
-									</span>
+									</Badge>
 								{/if}
 							</button>
 						{/each}
@@ -629,31 +625,23 @@
 							<div class="relative">
 								<img src={imageUrl(asset.id)} alt={data.entityName} class="block h-auto w-full" />
 								{#if asset.generated}
-									<span
-										class="absolute top-1 left-1 rounded-full border border-line bg-panel-2 px-1.5 py-0.5 text-meta font-semibold tracking-wide text-ink-2 uppercase"
-									>
+									<Badge variant="secondary" class="absolute top-1 left-1">
 										{t.entry.media.generatedBadge}
-									</span>
+									</Badge>
 								{:else}
-									<span
-										class="absolute top-1 left-1 rounded-full border border-line bg-panel-2 px-1.5 py-0.5 text-meta font-semibold tracking-wide text-ink-2 uppercase"
-									>
+									<Badge variant="secondary" class="absolute top-1 left-1">
 										{t.entry.media.upload.uploadedBadge}
-									</span>
+									</Badge>
 								{/if}
 								{#if asset.gmOnly}
-									<span
-										class="absolute top-1 right-1 rounded-full border border-warn bg-warn-bg px-1.5 py-0.5 text-meta font-semibold tracking-wide text-warn uppercase"
-									>
+									<Badge variant="warn" class="absolute top-1 right-1">
 										{t.entry.media.publish.gmOnlyBadge}
-									</span>
+									</Badge>
 								{/if}
 								{#if data.coverAssetId === asset.id}
-									<span
-										class="absolute bottom-1 left-1 rounded-full border border-line-2 bg-panel px-1.5 py-0.5 text-meta font-semibold tracking-wide text-ink uppercase"
-									>
+									<Badge variant="secondary" class="absolute bottom-1 left-1">
 										{t.entry.media.cover.badge}
-									</span>
+									</Badge>
 								{/if}
 							</div>
 							{#if data.canWrite}
@@ -773,7 +761,7 @@
 					</div>
 
 					{#if pickMode && data.aiEnabled}
-						<h4 class="mt-4 text-meta font-semibold tracking-wide text-muted uppercase">
+						<h4 class="mt-4 text-body font-semibold text-ink">
 							{t.entry.media.inBody.generateHeading}
 						</h4>
 						{#if candidates.length === 0}

@@ -17,12 +17,10 @@
 
 {#if facts.length > 0}
 	<section class="mt-8">
-		<h2 class="text-meta font-semibold tracking-wide text-muted uppercase">
-			{t.players.factsHeading}
-		</h2>
-		<ul class="mt-2 space-y-1.5">
+		<h2 class="text-title font-semibold text-ink">{t.players.factsHeading}</h2>
+		<ul class="mt-1 divide-y divide-line">
 			{#each facts as fact (fact.id)}
-				<li class="text-body text-ink-2">{stripMentionSyntax(fact.statement)}</li>
+				<li class="py-2.5 text-body text-ink-2">{stripMentionSyntax(fact.statement)}</li>
 			{/each}
 		</ul>
 	</section>

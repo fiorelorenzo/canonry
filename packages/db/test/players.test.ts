@@ -9,6 +9,7 @@ import {
 	queueEntityForSessionLog,
 	revealEntityLive,
 	revealClaimLive,
+	setEntityVisibility,
 	ClaimSentenceHiddenError,
 	revelationLogForUniverse,
 	setEntityCover,
@@ -329,19 +330,23 @@ describe('players', () => {
 		});
 
 		it('a revealed relation to a gm_only entity never surfaces, even if someone revealed it', async () => {
-			const { u, session, aldric, employsRelation } = await worldFixture();
+			const { u, session, aldric, ledger, employsRelation } = await worldFixture();
 			await revealEntityLive(db, {
 				universeId: u.id,
 				entityId: aldric.id,
 				sessionEntityId: session.id
 			});
-			// Defense in depth: reveal the relation anyway and confirm the gm_only other side
-			// still never appears in the public payload.
+			// The relation was revealed while its other side was open to players, and kept since:
+			// it still never appears in the public payload.
+			const keep = (visibility: 'gm_only' | 'revealable') =>
+				setEntityVisibility(db, { universeId: u.id, entityId: ledger.id, visibility });
+			await keep('revealable');
 			await revealClaimLive(db, {
 				universeId: u.id,
 				claimId: employsRelation.id,
 				sessionEntityId: session.id
 			});
+			await keep('gm_only');
 
 			const result = await publicEntityBySlug(db, u.id, aldric.slug);
 			if (result?.status !== 'full') throw new Error('expected a full entity');

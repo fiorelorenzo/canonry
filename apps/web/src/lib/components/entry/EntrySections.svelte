@@ -48,7 +48,7 @@
 	import { refreshAll } from '$app/navigation';
 	import { dateFormat, messages, type Locale } from '#lib/i18n/index.ts';
 	import type { RelationView } from '@canonry/db';
-	import type { ShippedEntityKind } from '@canonry/db/schema';
+	import type { EntityVisibility, ShippedEntityKind } from '@canonry/db/schema';
 	import RelationsPanel from './RelationsPanel.svelte';
 	import FactsPanel, { type FactRow } from './FactsPanel.svelte';
 	import EntryMediaPanel from '../media/EntryMediaPanel.svelte';
@@ -59,6 +59,7 @@
 	import EntryCoverPlaceholder from '../media/EntryCoverPlaceholder.svelte';
 	import MediaGallery, { type MediaGalleryData } from '../media/MediaGallery.svelte';
 	import MentionPreview from './MentionPreview.svelte';
+	import EntryVisibilityControl from './EntryVisibilityControl.svelte';
 	import AliasEditor from './AliasEditor.svelte';
 	import type { EntityAlias } from '@canonry/lang';
 	import EyeIcon from '@lucide/svelte/icons/eye';
@@ -114,6 +115,9 @@
 		coverUrl,
 		audit,
 		revealedIn,
+		entityId,
+		visibility,
+		canChangeVisibility = false,
 		locale,
 		sessions = [],
 		open = $bindable({ ...DEFAULT_SECTIONS_OPEN })
@@ -139,6 +143,9 @@
 		coverUrl: string | null;
 		audit: FlagView[];
 		revealedIn: { confirmedAt: string | Date; sessionName: string | null } | null;
+		entityId: string;
+		visibility: EntityVisibility;
+		canChangeVisibility?: boolean;
 		locale: Locale;
 		/** LOR-1234: the universe's sessions, which the relations panel's interval form offers. */
 		sessions?: { ordinal: number; name: string }[];
@@ -313,7 +320,17 @@
 		see the entry as the players do. -->
 	<div class="border-b border-line p-4">
 		<h2 class="mb-1 text-meta font-semibold text-ink">{t.entry.page.players}</h2>
-		<p class="mb-3 text-body text-ink-2">{revealedInLabel}</p>
+		<p class="mb-1 text-body text-ink-2">{revealedInLabel}</p>
+		<div class="mb-3">
+			<EntryVisibilityControl
+				{universeSlug}
+				{entityId}
+				{visibility}
+				revealed={revealedIn !== null}
+				canChange={canChangeVisibility}
+				{locale}
+			/>
+		</div>
 		<Button type="button" variant="secondary" size="sm" onclick={onPlayersView}>
 			<EyeIcon aria-hidden="true" />
 			{t.entry.page.seeAsPlayers}

@@ -8,7 +8,7 @@
 	import Loader from '#lib/components/brand/Loader.svelte';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
-	import { renderOutcomeNote } from '#lib/import/outcome-note.ts';
+	import { renderOutcomeNote, stoppedBySwitch } from '#lib/import/outcome-note.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { getKindCatalogue } from '#lib/kinds-context.ts';
 	import type { QueueJob } from './queue.js';
@@ -31,7 +31,9 @@
 	let note = $derived(renderOutcomeNote(locale, job.outcomeNote));
 	let issue = $derived(
 		job.status === 'stopped_at_ceiling'
-			? t.statusNote.stoppedAtCeiling(note)
+			? stoppedBySwitch(job.outcomeNote)
+				? t.statusNote.switchedOff(note)
+				: t.statusNote.stoppedAtCeiling(note)
 			: job.status === 'cancelled'
 				? t.statusNote.cancelled(note)
 				: job.status === 'failed'

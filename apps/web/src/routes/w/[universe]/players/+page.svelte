@@ -37,6 +37,7 @@
 	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
 	import MentionPreview from '#lib/components/entry/MentionPreview.svelte';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
+	import { relationWord } from '#lib/components/relations/types.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -142,7 +143,11 @@
 										<span class="text-ink">
 											{#if entry.kind === 'relation'}
 												{@render nameLink(entry.from, entry.from.name)}
-												{entry.relationLabel}
+												{relationWord(messages(data.locale).relationTypeLabel, {
+													key: entry.relationKey,
+													direction: 'from',
+													label: entry.relationLabel
+												})}
 												{@render nameLink(entry.to, entry.to.name)}
 											{:else}
 												{@render nameLink(entry.entity, entry.label)}

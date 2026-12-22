@@ -1,85 +1,51 @@
 <script lang="ts">
 	/**
-	 * D2 = B's live feed once the run is admitted, and D7's own "First accept" screen: an
-	 * accept here (LiveProposalFeed's inline button) is the genuine, clicked accept
-	 * guardrail 1 requires - never a pre-marked "accepted" badge. Polls
-	 * /onboarding/import/[job]/status rather than SSE: the job runs server-side
-	 * independent of this tab (issue #26), so a dropped connection just re-reads whatever
-	 * import_job and proposal already hold on the next tick.
+	 * An import's progress (LOR-1598). The job runs on the server whatever becomes of this
+	 * page, which says so and asks again every second while it runs. What it offers depends on
+	 * where the job is: cancel while it runs (asked twice, since it cannot be undone), continue
+	 * from a credit ceiling with the price on the button, start again after a stop, and the
+	 * queue whenever something waits there.
 	 */
-	import { queueHref } from '#lib/components/proposals/queue.js';
-	import { Notice } from '#lib/components/ui/notice/index.ts';
-	import { page } from '$app/state';
+	import { untrack } from 'svelte';
+	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { messages } from '#lib/i18n/index.ts';
-	import { renderOutcomeNote } from '#lib/import/outcome-note.ts';
+	import { renderOutcomeNote, stoppedBySwitch } from '#lib/import/outcome-note.ts';
+	import { pollNext } from '#lib/components/onboarding/poll.ts';
 	import LiveProposalFeed from '#lib/components/onboarding/LiveProposalFeed.svelte';
+	import LoremasterFace from '#lib/components/loremaster/LoremasterFace.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import { Page } from '#lib/components/ui/page/index.ts';
-	import type { ProposalSummary } from '#lib/components/onboarding/proposalView.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 
 	let t = $derived(messages(data.locale).import);
 
-	type ImportJobStatus =
-		'queued' | 'running' | 'finished' | 'stopped_at_ceiling' | 'cancelled' | 'failed';
-
-	interface JobView {
-		id: string;
-		status: ImportJobStatus;
-		documentCount: number;
-		proposalsEmitted: number;
-		outcomeNote: string;
-		createdAt: string;
-		startedAt: string | null;
-		finishedAt: string | null;
-	}
-
-	// svelte-ignore state_referenced_locally
-	let job = $state<JobView>({
-		id: data.job.id,
-		status: data.job.status,
-		documentCount: data.job.documentCount,
-		proposalsEmitted: data.job.proposalsEmitted,
-		outcomeNote: data.job.outcomeNote,
-		createdAt: data.job.createdAt.toISOString(),
-		startedAt: data.job.startedAt ? data.job.startedAt.toISOString() : null,
-		finishedAt: data.job.finishedAt ? data.job.finishedAt.toISOString() : null
-	});
-	// svelte-ignore state_referenced_locally
-	let proposals = $state<ProposalSummary[]>(
-		data.proposals.map((p) => ({
-			id: p.id,
-			kind: p.kind,
-			patch: p.patch,
-			rationale: p.rationale,
-			outcome: p.outcome,
-			decidedAt: p.decidedAt ? p.decidedAt.toISOString() : null,
-			createdAt: p.createdAt.toISOString()
-		}))
-	);
-
-	const TERMINAL_STATUSES = new Set<ImportJobStatus>([
-		'finished',
-		'stopped_at_ceiling',
-		'cancelled',
-		'failed'
-	]);
-
+	// What the server last said, replaced by each poll and by every reload of the page's data.
+	let job = $state(untrack(() => data.job));
+	let proposals = $state.raw(untrack(() => data.proposals));
 	$effect(() => {
+		job = data.job;
+		proposals = data.proposals;
+	});
+
+	const running = $derived(job.status === 'queued' || job.status === 'running');
+
+	// The server refused the poll (signed out, or the job is gone): nothing left to ask.
+	let lost = $state(false);
+	$effect(() => {
+		if (!running || lost) return;
 		let stopped = false;
 		const interval = setInterval(async () => {
+			const res = await fetch(resolve(`onboarding/import/${data.job.id}/status`)).catch(() => null);
 			if (stopped) return;
-			if (TERMINAL_STATUSES.has(job.status)) {
-				clearInterval(interval);
-				return;
-			}
-			const res = await fetch(`/onboarding/import/${data.job.id}/status`);
-			if (!res.ok || stopped) return;
-			const body = (await res.json()) as { job: JobView; proposals: ProposalSummary[] };
-			job = body.job;
+			const next = pollNext(res?.status ?? null);
+			if (next === 'stop') lost = true;
+			if (next !== 'read') return;
+			const body = await res!.json();
+			job = { ...job, ...body.job };
 			proposals = body.proposals;
 		}, 1000);
 		return () => {
@@ -88,83 +54,163 @@
 		};
 	});
 
-	const acceptedId = $derived(page.url.searchParams.get('accepted'));
-	const acceptedProposal = $derived(proposals.find((p) => p.id === acceptedId) ?? null);
-	const elapsedToAcceptSeconds = $derived(
-		acceptedProposal?.decidedAt
-			? Math.round(
-					(new Date(acceptedProposal.decidedAt).getTime() - new Date(job.createdAt).getTime()) /
-						1000
-				)
-			: null
+	const pending = $derived(proposals.filter((p) => p.outcome === 'pending').length);
+	const percent = $derived(
+		job.documentCount > 0 ? Math.round((job.processed / job.documentCount) * 100) : 0
+	);
+	const note = $derived(renderOutcomeNote(data.locale, job.outcomeNote));
+	const heading = $derived(
+		running
+			? t.job.headingRunning
+			: t.job.headingTerminal[
+					job.status === 'stopped_at_ceiling'
+						? stoppedBySwitch(job.outcomeNote)
+							? 'switchedOff'
+							: 'stoppedAtCeiling'
+						: (job.status as 'finished' | 'cancelled' | 'failed')
+				]
 	);
 
-	const pendingCount = $derived(proposals.filter((p) => p.outcome === 'pending').length);
-	const isTerminal = $derived(TERMINAL_STATUSES.has(job.status));
-	const renderedOutcomeNote = $derived(renderOutcomeNote(data.locale, job.outcomeNote));
-
-	const terminalHeading = $derived(
-		job.status === 'finished'
-			? t.job.headingTerminal.finished
-			: job.status === 'stopped_at_ceiling'
-				? t.job.headingTerminal.stoppedAtCeiling
-				: job.status === 'cancelled'
-					? t.job.headingTerminal.cancelled
-					: job.status === 'failed'
-						? t.job.headingTerminal.failed
-						: null
-	);
+	// Cancelling swaps the button for its question, and back: the focus goes with it.
+	let confirming = $state(false);
+	let returned = false;
+	const keepGoing = () => {
+		returned = true;
+		confirming = false;
+	};
+	let submitting = $state(false);
+	const submit = () => {
+		submitting = true;
+		return async ({ update }: { update: () => Promise<void> }) => {
+			await update();
+			submitting = false;
+			confirming = false;
+		};
+	};
 </script>
 
 <svelte:head>
 	<title>{t.job.headTitle(data.universe.name)}</title>
 </svelte:head>
 
-<Page
-	width="working"
-	eyebrow={data.universe.name}
-	title={acceptedProposal && elapsedToAcceptSeconds !== null
-		? t.job.firstAcceptHeading
-		: (terminalHeading ?? t.job.headingRunning)}
->
-	<div class="flex flex-col gap-6 px-8 py-16">
+<Page width="working" eyebrow={data.universe.name} title={heading}>
+	<div class="flex flex-col gap-6">
 		{#if form && 'error' in form && form.error}
-			<Notice tone="danger">{form.error}</Notice>
+			<Notice tone="danger" role="alert">{form.error}</Notice>
+		{/if}
+		{#if lost}
+			<Notice tone="warn" role="alert">
+				<p>{t.job.lost}</p>
+				<Button variant="secondary" size="sm" class="mt-2" onclick={() => location.reload()}>
+					{t.job.reload}
+				</Button>
+			</Notice>
 		{/if}
 
-		{#if acceptedProposal && elapsedToAcceptSeconds !== null}
-			<div class="rounded-lg border border-line-2 bg-panel-2 p-5">
-				<p class="text-body text-ink">
-					{t.job.firstAcceptMessage(elapsedToAcceptSeconds)}
-				</p>
+		<div class="grid gap-3">
+			{#if running && data.byParser}
+				<p class="text-body text-ink-2" role="status">{t.job.reading}</p>
+			{:else if running}
+				<LoremasterFace face="reading" size={40} sentence={t.job.reading} announce />
+			{/if}
+			<div
+				class="h-2 overflow-hidden rounded-full bg-frame-2"
+				role="progressbar"
+				aria-label={t.job.progressLabel}
+				aria-valuenow={percent}
+				aria-valuemin={0}
+				aria-valuemax={100}
+			>
+				<div class="h-full bg-primary transition-[width]" style:width="{percent}%"></div>
 			</div>
-		{/if}
-
-		<div class="rounded-lg border border-line bg-panel p-4">
-			<p class="text-body text-ink">
-				{t.job.statusLine(job.proposalsEmitted, job.documentCount, t.job.statusWord[job.status])}
-			</p>
-			{#if renderedOutcomeNote}
-				<p class="mt-1 text-body text-muted">{renderedOutcomeNote}</p>
+			<!-- The note of a finished job counts the same things in its own words. -->
+			{#if running || !note}
+				<p class="flex flex-wrap justify-between gap-x-4 text-meta text-muted tabular-nums">
+					<span>{t.job.processed(job.processed, job.documentCount)}</span>
+					<span>{t.existing.proposals(proposals.length)}</span>
+				</p>
+			{/if}
+			{#if note}
+				<p class="text-body text-ink-2">{note}</p>
+			{/if}
+			{#if job.status === 'cancelled' || job.status === 'failed'}
+				<p class="text-body text-ink-2">{t.job.startAgainHint}</p>
 			{/if}
 		</div>
 
-		<LiveProposalFeed {proposals} locale={data.locale} />
-
-		{#if pendingCount > 0}
-			<Button
-				href={queueHref(data.universe.slug, { import: job.id })}
-				variant="secondary"
-				class="self-start"
-			>
-				{t.job.reviewNow(pendingCount)}
-			</Button>
+		{#if data.resume?.generationOff && job.status === 'stopped_at_ceiling'}
+			<Notice tone="warn">{t.job.errors.generationOff}</Notice>
 		{/if}
 
-		{#if isTerminal}
-			<Button href={resolve(`w/${data.universe.slug}`)} variant="link">
+		<div class="flex flex-wrap items-center gap-3">
+			{#if pending > 0}
+				<Button
+					variant={data.resume && data.canWrite ? 'secondary' : 'default'}
+					href={resolve(`w/${data.universe.slug}/proposals`)}
+				>
+					{t.job.reviewNow(pending)}
+				</Button>
+			{/if}
+			{#if data.canWrite && data.resume && !data.resume.generationOff && job.status === 'stopped_at_ceiling'}
+				<form method="POST" action="?/resume" use:enhance={submit}>
+					<Button type="submit" busy={submitting} busyLabel={t.job.resuming}>
+						{data.resume.credits === 0
+							? t.job.resumeFree
+							: t.job.resumeFor(t.upload.estimate.estimatedCredits(data.resume.credits))}
+					</Button>
+				</form>
+			{/if}
+			{#if !running && job.status !== 'finished'}
+				<Button variant="secondary" href={resolve(`w/${data.universe.slug}/import`)}>
+					{t.job.startAgain}
+				</Button>
+			{/if}
+			<Button variant="ghost" href={resolve(`w/${data.universe.slug}`)}>
 				{t.job.goToUniverse(data.universe.name)}
 			</Button>
+		</div>
+
+		{#if running && data.canWrite}
+			{#if confirming}
+				<Notice tone="warn">
+					<p id="cancel-ask">{t.job.cancelAsk}</p>
+					<form
+						method="POST"
+						action="?/cancel"
+						class="mt-2 flex flex-wrap gap-2"
+						use:enhance={submit}
+					>
+						<Button type="submit" variant="destructive" size="sm" busy={submitting}>
+							{t.job.cancelConfirm}
+						</Button>
+						<Button
+							type="button"
+							variant="ghost"
+							size="sm"
+							aria-describedby="cancel-ask"
+							onclick={keepGoing}
+							{@attach (button: HTMLElement) => button.focus()}
+						>
+							{t.job.keepGoing}
+						</Button>
+					</form>
+				</Notice>
+			{:else}
+				<Button
+					variant="ghost"
+					size="sm"
+					class="self-start"
+					onclick={() => (confirming = true)}
+					{@attach (button: HTMLElement) => {
+						if (returned) button.focus();
+						returned = false;
+					}}
+				>
+					{t.job.cancel}
+				</Button>
+			{/if}
 		{/if}
+
+		<LiveProposalFeed {proposals} locale={data.locale} />
 	</div>
 </Page>
