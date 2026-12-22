@@ -717,6 +717,9 @@ export async function applyReading(db: Db, input: ApplyReadingInput): Promise<Ap
 				if (at) {
 					const starts = 'remaining' in at ? at.remaining.map((s) => s.start) : at.sentences;
 					for (const held of corrections.get(key)!) {
+						// A lapsed correction is restored by its own sentence alone: what was said while
+						// it did not hold is not part of it.
+						if (held.row.lapsed) continue;
 						held.adopted.push(...starts.map((start) => sentenceHash(spanAt.get(start)!.text)));
 					}
 				}
