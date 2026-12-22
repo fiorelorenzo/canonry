@@ -49,6 +49,12 @@ import { proposal, proposalPlan } from '../schema/proposal.js';
 import { claim, type ClaimLiteral } from '../schema/claim.js';
 import { relationType } from '../schema/relation.js';
 import { revision } from '../schema/revision.js';
+import {
+	applyDraft,
+	draftBase,
+	type DraftText,
+	type EntityUpdatePatchShape
+} from './draft-base.js';
 import { withdrawHiddenText } from './revealed.js';
 
 export type ProposalRow = typeof proposal.$inferSelect;
@@ -61,15 +67,17 @@ export class ProposalNotFoundError extends Error {
 	}
 }
 
-/** LOR-1313: an `update` a propose tool filed carries the whole body it was written against
- * (`patch.before`), and the entry has been edited since. Accepting it would write the old body back
- * over the newer one, silently losing what the GM wrote in between, so the accept refuses and
- * nothing is written. A `ProposalNotFoundError` for the reason the two above are: every accept route
- * already answers that with a 409 and its message. */
+/** LOR-1689: the entry has moved on from the text an `update` was drafted against, in a passage
+ * the draft touches (`applyDraft`). Writing the draft would revert what came in between, so the
+ * accept refuses and nothing is written. `currentText` is what the entry says now, for the card to
+ * show beside the draft. A `ProposalNotFoundError` for the reason the ones below are. */
 export class ProposalStaleError extends ProposalNotFoundError {
-	constructor(proposalId: string) {
+	constructor(
+		proposalId: string,
+		readonly currentText: string
+	) {
 		super(proposalId);
-		this.message = `proposal "${proposalId}" was written against an older version of the entry, which has changed since: reject it and propose the change again`;
+		this.message = `proposal "${proposalId}" rewrites a passage the entry has changed since it was drafted: reject it, or make the change in the entry`;
 		this.name = 'ProposalStaleError';
 	}
 }
@@ -873,26 +881,12 @@ export async function rejectedProposalsFor(
 		.limit(limit);
 }
 
-interface EntityUpdatePatchShape {
-	after?: string;
-	name?: string;
-	/** A patch names aliases as plain texts (what a model writes) or as `{ text, language }`
-	 * (what a file that carries tags writes); either way it says which names, and an accepted
-	 * update keeps the language of any alias the entry already had (`mergeAliasTexts`). */
-	aliases?: EntityAlias[];
-	/** ImportLanguage's per-document signal (issue #125), preferred over re-detecting
-	 * from a merged summary when accept runs the write - see `languageFromAcceptedPatch`. */
-	language?: string;
-}
-
-/** The body an `update` was written against, when its writer recorded one. */
-export function readPatchBefore(patch: unknown): string | null {
-	if (typeof patch !== 'object' || patch === null) return null;
-	const before = (patch as Record<string, unknown>).before;
-	return typeof before === 'string' ? before : null;
-}
-
-function readEntityUpdatePatch(patch: unknown): EntityUpdatePatchShape {
+/** What an `update` patch writes. A patch names aliases as plain texts (what a model writes) or as
+ * `{ text, language }` (what a file that carries tags writes); either way it says which names, and
+ * an accepted update keeps the language of any alias the entry already had (`mergeAliasTexts`).
+ * `language` is the import's per-document signal (issue #125), preferred over re-detecting from a
+ * merged summary - see `languageFromAcceptedPatch`. */
+export function readEntityUpdatePatch(patch: unknown): EntityUpdatePatchShape {
 	if (typeof patch !== 'object' || patch === null) return {};
 	const record = patch as Record<string, unknown>;
 	const result: EntityUpdatePatchShape = {};
@@ -976,9 +970,8 @@ async function writeEntityUpdateRevision(
 			name: string;
 			aliases: EntityAlias[];
 			body: string;
-			language: string | null;
-			languageSource: 'detected' | 'human';
-		}) => { name: string; aliases: EntityAlias[]; body: string; language: string | undefined };
+			updatedAt: Date;
+		}) => Promise<DraftText & { language: string | undefined }>;
 	}
 ): Promise<string> {
 	const [entityRow] = await tx
@@ -990,7 +983,7 @@ async function writeEntityUpdateRevision(
 	if (!entityRow) {
 		throw new Error(`proposal "${input.proposalId}" targets missing entity "${input.entityId}"`);
 	}
-	const next = input.resolve(entityRow);
+	const next = await input.resolve(entityRow);
 	const nextLanguage = languageFromAcceptedPatch(
 		{ language: entityRow.language, languageSource: entityRow.languageSource },
 		next.language,
@@ -1174,16 +1167,19 @@ export async function acceptProposal(db: Db, input: AcceptProposalInput): Promis
 	}
 }
 
-/** Whether every revision of an entry is an accepted proposal's, and there is one: nothing in it
- * was typed by a person. */
-async function holdsOnlyAcceptedText(
+/** Whether a create may land on an entry already there without writing over anything: nothing in
+ * the entry was typed by a person (every revision is an accepted proposal's, and there is one),
+ * and it holds no text or the draft's own (LOR-1689). */
+async function takesCreate(
 	tx: Pick<Db, 'selectDistinct'>,
-	entityId: string
+	holder: { id: string; body: string },
+	draftBody: string
 ): Promise<boolean> {
+	if (holder.body.trim() !== '' && holder.body !== draftBody) return false;
 	const rows = await tx
 		.selectDistinct({ authorKind: revision.authorKind })
 		.from(revision)
-		.where(eq(revision.entityId, entityId));
+		.where(eq(revision.entityId, holder.id));
 	return rows.length === 1 && rows[0]!.authorKind === 'ai_accepted';
 }
 
@@ -1226,25 +1222,11 @@ async function acceptProposalTx(db: Db, input: AcceptProposalInput): Promise<Pro
 				entityId: existing.targetEntityId,
 				proposalId: existing.id,
 				author,
-				resolve: (current) => {
-					// LOR-1313: a propose tool's edit is a whole body written against `before`; if the
-					// entry has moved on, writing `after` would revert the GM's own later edits.
-					// Ask's and the other writers' updates are unchanged: they carry no such promise.
-					if (
-						existing.trigger === 'tool' &&
-						readPatchBefore(existing.patch) !== null &&
-						readPatchBefore(existing.patch) !== current.body
-					) {
-						throw new ProposalStaleError(existing.id);
-					}
-					return {
-						name: patch.name ?? current.name,
-						aliases: patch.aliases
-							? mergeAliasTexts(current.aliases, patch.aliases, patch.name ?? current.name)
-							: current.aliases,
-						body: patch.after ?? current.body,
-						language: patch.language
-					};
+				resolve: async (current) => {
+					const base = await draftBase(tx, existing, current);
+					const next = base && applyDraft(base, patch, current);
+					if (!next) throw new ProposalStaleError(existing.id, current.body);
+					return { ...next, language: patch.language };
 				}
 			});
 		} else if (existing.kind === 'create' || existing.kind === 'draft_entity') {
@@ -1263,12 +1245,12 @@ async function acceptProposalTx(db: Db, input: AcceptProposalInput): Promise<Pro
 				}
 			);
 			const [holder] = await tx
-				.select({ id: entity.id })
+				.select({ id: entity.id, body: entity.body })
 				.from(entity)
 				.where(and(eq(entity.universeId, existing.universeId), eq(entity.slug, patch.slug)))
 				.limit(1);
 			const beside =
-				holder && (isReadingDraft(existing) || !(await holdsOnlyAcceptedText(tx, holder.id)));
+				holder && (isReadingDraft(existing) || !(await takesCreate(tx, holder, patch.body)));
 			const [createdEntity] = await tx
 				.insert(entity)
 				.values({
@@ -1558,17 +1540,21 @@ async function foldCreateProposalOntoExistingSlug(
 			.where(and(eq(entity.universeId, existing.universeId), eq(entity.slug, patch.slug)))
 			.limit(1);
 		if (!target) throw new EntitySlugCollisionUnresolvedError(existing.id, patch.slug);
-		if (isReadingDraft(existing) || !(await holdsOnlyAcceptedText(tx, target.id))) return null;
+		if (isReadingDraft(existing) || !(await takesCreate(tx, target, patch.body))) return null;
 
 		const appliedRevisionId = await writeEntityUpdateRevision(tx, {
 			universeId: existing.universeId,
 			entityId: target.id,
 			proposalId: existing.id,
 			author: acceptedAuthor(existing.modelId, input.decidedBy),
-			resolve: (current) => ({
-				name: patch.name,
-				aliases: mergeAliasTexts(current.aliases, patch.aliases, patch.name),
-				body: patch.body,
+			resolve: async (current) => ({
+				name: current.name,
+				aliases: mergeAliasTexts(
+					current.aliases,
+					[...current.aliases, ...patch.aliases],
+					current.name
+				),
+				body: current.body || patch.body,
 				language: patch.language
 			})
 		});
@@ -1695,11 +1681,41 @@ export class ProposalNotAcceptedError extends Error {
  * wrote. There is nothing recorded to restore the entity to, so undo refuses rather than
  * guessing or leaving the proposal 'pending' over already-changed content. */
 export class UndoNotPossibleError extends Error {
-	constructor(proposalId: string) {
+	constructor(
+		proposalId: string,
+		/** `changedSince`: the entry has been edited after the accept, and undoing would take those
+		 * edits with it (LOR-1689). */
+		readonly reason: 'noEarlierRevision' | 'changedSince' = 'noEarlierRevision'
+	) {
 		super(
-			`proposal "${proposalId}" has no revision recorded before its accept, so undo has nothing to restore to`
+			reason === 'changedSince'
+				? `the entry proposal "${proposalId}" wrote has changed since, so undo would take that change with it`
+				: `proposal "${proposalId}" has no revision recorded before its accept, so undo has nothing to restore to`
 		);
 		this.name = 'UndoNotPossibleError';
+	}
+}
+
+/** Refuses an undo of an accept whose entry no longer reads as the accept left it. */
+async function requireUnchangedSince(
+	tx: Pick<Db, 'select'>,
+	entityId: string,
+	applied: { name: string; aliases: EntityAlias[]; body: string },
+	proposalId: string
+): Promise<void> {
+	const [now] = await tx
+		.select({ name: entity.name, aliases: entity.aliases, body: entity.body })
+		.from(entity)
+		.where(eq(entity.id, entityId))
+		.for('update')
+		.limit(1);
+	if (
+		now &&
+		(now.name !== applied.name ||
+			now.body !== applied.body ||
+			JSON.stringify(now.aliases) !== JSON.stringify(applied.aliases))
+	) {
+		throw new UndoNotPossibleError(proposalId, 'changedSince');
 	}
 }
 
@@ -1760,6 +1776,12 @@ export async function undoAcceptedProposal(
 			const acceptedIndex = history.findIndex((row) => row.id === existing.appliedRevisionId);
 			const restoreTo = acceptedIndex >= 0 ? history[acceptedIndex + 1] : undefined;
 			if (!restoreTo) throw new UndoNotPossibleError(existing.id);
+			await requireUnchangedSince(
+				tx,
+				existing.targetEntityId,
+				history[acceptedIndex]!,
+				existing.id
+			);
 
 			await tx
 				.update(entity)
@@ -1795,11 +1817,17 @@ export async function undoAcceptedProposal(
 			// the row is no longer pointing at the entity when the cascade runs.
 			await unresolveRelationEndpoints(tx, existing.id);
 			const [createdRevision] = await tx
-				.select({ entityId: revision.entityId })
+				.select({
+					entityId: revision.entityId,
+					name: revision.name,
+					aliases: revision.aliases,
+					body: revision.body
+				})
 				.from(revision)
 				.where(eq(revision.id, existing.appliedRevisionId))
 				.limit(1);
 			if (createdRevision) {
+				await requireUnchangedSince(tx, createdRevision.entityId, createdRevision, existing.id);
 				// LOR-1236: the claims that name the entry go with it, and so does every derived claim
 				// that stood on one of them; what the entries it joined can still derive is derived
 				// again once it is gone.

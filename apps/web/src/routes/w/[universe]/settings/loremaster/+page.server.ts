@@ -7,12 +7,15 @@ import {
 	eq,
 	listNarrationStylePresets,
 	NarrationStylePresetNotFoundError,
+	priceOf,
+	readingsWaiting,
 	selectUniverseNarrationStylePreset,
 	upsertUniverseNarrationStyle
 } from '@canonry/db';
 import { narrationStyle, universe } from '@canonry/db/schema';
 import { messages } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
+import { scheduleReadingPass } from '#lib/server/jobs/index.ts';
 import { requireMember, requireWriter } from '../access.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -32,6 +35,10 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	]);
 	return {
 		aiEnabled: world.aiEnabled,
+		// LOR-1303: what switching writing back on will read, and what that costs, said beside
+		// the switch before it is pressed.
+		notReadYet: world.aiEnabled ? 0 : (await readingsWaiting(conn, world.id)).length,
+		readingCredits: Number((await priceOf(conn, 'reading.extract')).credits),
 		propagationCap: world.propagationCap,
 		narrationStylePresets,
 		currentNarrationStyleId: world.narrationStyleId,
@@ -51,6 +58,20 @@ export const actions: Actions = {
 			.update(universe)
 			.set({ aiEnabled: enabled })
 			.where(eq(universe.id, access.universe.id));
+		// LOR-1303: what was saved while the switch was off is read in one queued pass. Readings
+		// only: nothing is propagated, audited or indexed, and the queue takes them after every
+		// other job.
+		if (enabled) {
+			const entries = await readingsWaiting(conn, access.universe.id);
+			if (entries.length > 0) {
+				scheduleReadingPass({
+					universeId: access.universe.id,
+					userId: locals.user!.id,
+					locale: locals.locale,
+					entries
+				});
+			}
+		}
 		return { aiEnabled: enabled };
 	},
 

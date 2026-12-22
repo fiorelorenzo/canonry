@@ -11,6 +11,7 @@ export {
 	scheduleCanonSaveJob,
 	scheduleEntityIndexJob,
 	scheduleIndexAfterAccept,
+	scheduleReadingPass,
 	recentCanonSaveJobs,
 	startCanonSaveJobWorker,
 	type JobQueueOptions,
@@ -21,6 +22,7 @@ export {
 	type EngineOutcome,
 	type EntityIndexJobInput,
 	type IndexOutcome,
+	type ReadingPassInput,
 	type ReadingOutcome,
 	type UniverseIndexBackfillRow
 } from './canon-save.js';

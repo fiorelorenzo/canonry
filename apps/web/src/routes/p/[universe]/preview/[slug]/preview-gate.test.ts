@@ -152,11 +152,14 @@ describe('GET /p/[universe]/preview/[slug] (#364)', () => {
 		// Defense in depth, the same shape `p/leak.test.ts` uses: reveal the gm_only entity
 		// too, simulating the bug the schema comment says can never be allowed to matter. It
 		// must still be unreachable.
+		// Revealed while it was open to players, and kept since.
+		await db.update(entity).set({ visibility: 'revealable' }).where(eq(entity.id, gmOnly.id));
 		await revealEntityLive(db, {
 			universeId: uni.id,
 			entityId: gmOnly.id,
 			sessionEntityId: session.id
 		});
+		await db.update(entity).set({ visibility: 'gm_only' }).where(eq(entity.id, gmOnly.id));
 	});
 
 	afterAll(async () => {

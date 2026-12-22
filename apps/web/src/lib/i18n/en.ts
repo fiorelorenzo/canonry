@@ -655,8 +655,51 @@ export const en: Messages = {
 
 	entry: {
 		page: {
-			editLink: 'Edit',
-			aliasesLabel: (aliases) => `also: ${aliases}`
+			aliasesLabel: (aliases) => `also: ${aliases}`,
+			write: 'Write',
+			cancel: 'Cancel',
+			saved: 'Saved',
+			backToGm: 'Back to your view',
+			discarded: 'Your changes were discarded.',
+			undo: 'Undo',
+			unsaved: 'Unsaved writing',
+			resume: 'Continue',
+			discard: 'Discard',
+			changedElsewhere:
+				'The entry changed after you started writing. Saving puts your text on top; the other version stays in History.',
+			allLinks: (count) => (count === 1 ? '1 link' : `All ${count} links`),
+			otherNames: 'Other names',
+			players: 'Players',
+			seeAsPlayers: 'See it as they do',
+			whatWasRead: 'What was read',
+			toDecide: (count) => `${count} to decide`
+		},
+
+		review: {
+			regionLabel: 'What a change touches',
+			reading: 'Reading what the change touches',
+			touches: (count) =>
+				count === 1 ? 'Your change touches 1 entry' : `Your change touches ${count} entries`,
+			hint: 'Drop the ones that do not matter. Nothing is written until you ask.',
+			draft: (count, credits) =>
+				`Draft ${count === 1 ? 'the change' : `${count} changes`} \u00b7 ${credits} ${credits === 1 ? 'credit' : 'credits'}`,
+			drafting: 'Drafting the changes',
+			drop: (name) => `Drop ${name}`,
+			sentenceChanged: (entryName) => `from ${entryName}, the sentence you changed`,
+			sentenceMentions: (entryName) => `from ${entryName}, where it is mentioned`,
+			nothing: 'No other entry came up for this change.',
+			failed: 'What this change touches could not be worked out.',
+			stillReading: 'This is taking longer than usual. Reload the page later to see what came up.',
+			cannotDraft:
+				'The changes cannot be drafted: the model that writes them is not available. Nothing was charged.',
+			outOfCredits:
+				'You ran out of credits part way through. What was drafted is below; the rest is still listed.',
+			cannotDrop: 'That one could not be dropped: it has changed in the meantime.',
+			newName: (name, kind) => `Is ${name} a new entry (${kind})?`,
+			createEntry: 'Create the entry',
+			notAnEntry: 'No',
+			created: (name) => `${name} is now an entry.`,
+			openIt: 'Open it'
 		},
 
 		aliases: {
@@ -674,10 +717,21 @@ export const en: Messages = {
 		},
 
 		secrets: {
-			hiddenBlock: 'Hidden \u00b7 unlocks on reveal',
+			hiddenBlock: 'Secret \u00b7 stays hidden when you reveal the entry',
 			gmNoteBlock: 'GM note \u00b7 never shown to players'
 		},
 
+		visibility: {
+			revealable: 'Players see nothing of this entry until you reveal it.',
+			revealed: 'Players can read what you revealed of it.',
+			kept: 'Only you can see this entry. It cannot be revealed.',
+			keptRevealed:
+				'Only you can see this entry: it is off the players\u2019 wiki. Give it back and they read at once what they read before, and nothing newer.',
+			keep: 'Keep it to myself',
+			allow: 'Let it be revealed',
+			giveBack: 'Give it back to players',
+			failed: 'This could not be changed. Reload the page and try again.'
+		},
 		older: {
 			title: 'Players still read an older version of this entry.',
 			titleClaims: 'Players still read an older version of what they were told about this entry.',
@@ -765,7 +819,8 @@ export const en: Messages = {
 			running: 'The Loremaster is drafting this entry',
 			empty: 'Nothing to complete right now.',
 			genericFailure: 'Complete could not run.',
-			aiOff: 'Writing is switched off for this universe.'
+			aiOff: 'Writing is switched off for this universe.',
+			notReadYet: 'Not read yet.'
 		},
 
 		sections: {
@@ -776,12 +831,7 @@ export const en: Messages = {
 			history: 'History',
 			audit: 'Audit',
 			revealedIn: (sessionName, when) => `Revealed to the party in ${sessionName} \u00b7 ${when}`,
-			notRevealed: 'Not yet revealed to the party',
-			mobile: {
-				trigger: 'Details',
-				closeLabel: 'Close details',
-				description: 'Relations, facts, images, history and audit for this entry.'
-			}
+			notRevealed: 'Not yet revealed to the party'
 		},
 
 		relations: {
@@ -1010,9 +1060,8 @@ export const en: Messages = {
 		},
 
 		editor: {
-			breadcrumbEdit: 'Edit',
-			heading: (entityName) => `Edit ${entityName}`,
 			save: 'Save',
+			saveFor: (credits) => `Save \u00b7 up to ${credits} ${credits === 1 ? 'credit' : 'credits'}`,
 			saving: 'Saving…',
 			bodyAriaLabel: 'Entry body, markdown',
 			view: {
@@ -1250,8 +1299,9 @@ export const en: Messages = {
 				};
 				return labels[origin] ?? `From ${origin}`;
 			},
-			staleBase:
-				'The entry has changed since this was proposed, so accepting it is refused: it would write the old text back over yours. Reject it and ask again.',
+			movedOn:
+				'The entry has changed since this was drafted, in a passage the draft rewrites, so it cannot be accepted: it would write over your change. Reject it, or make the change in the entry yourself.',
+			currentText: 'The entry now says',
 			valueClaimValue: (value) => `\u201c${value}\u201d`,
 			entityTypeLabel: (type) => {
 				const labels: Record<string, string> = {
@@ -1355,12 +1405,15 @@ export const en: Messages = {
 		},
 
 		inline: {
-			regionLabel: 'Proposals waiting on this entry',
+			regionLabel: 'Proposals waiting for your decision',
 			heading: (pending) =>
 				pending === 1 ? '1 proposal to review' : `${pending} proposals to review`,
 			headingSettled: 'Nothing waiting here',
 			position: (index, total) => `${index} of ${total}`,
-			acceptedNote: 'Accepted, and it is canon above.',
+			announced: (decision, name, position, total, shown) => {
+				const done = { accept: 'Accepted', reject: 'Rejected', undo: 'Undone' }[decision];
+				return `${done}: ${name}. Now ${position} of ${total}: ${shown}.`;
+			},
 			failed: (message) => `That decision did not go through: ${message}`,
 			awaitingDiff: (count) =>
 				count === 1
@@ -1395,6 +1448,10 @@ export const en: Messages = {
 			viewerCannotDecide: 'Read-only access cannot decide a proposal.',
 			missingRejectReason: 'That reject reason is missing.',
 			notRejected: 'This proposal is not rejected.',
+			entryMovedOn:
+				'The entry has moved on since this was drafted. Nothing was written: see what it says now.',
+			undoChangedSince:
+				'The entry has been changed since that accept, so undo would take the change with it. Nothing was undone.',
 			predicateInvalid:
 				'This predicate no longer fits the catalogue (a kind it names has changed). Nothing was added: write it again.',
 			predicateLabelTaken:
@@ -1460,6 +1517,14 @@ export const en: Messages = {
 				`Nothing changed: all ${documents} document${documents === 1 ? '' : 's'} matched what was already imported.`,
 			stoppedNoOffender: (documents, proposals) =>
 				`Stopped before finishing: ${documents} document${documents === 1 ? '' : 's'} settled, ${proposals} proposal${proposals === 1 ? '' : 's'} emitted`,
+			embeds: (path, count) =>
+				count === 1
+					? `1 embedded file was left out, since a parser reads no pictures or sound: ${path}`
+					: `${count} embedded files were left out, since a parser reads no pictures or sound, ${path} among them`,
+			tooLong: (path, count) =>
+				count === 1
+					? `${path} was not proposed: its text is too long for the editor to save`
+					: `${count} texts were not proposed, too long for the editor to save, ${path} among them`,
 			generationOff: (documents, proposals) =>
 				`Generation was switched off, so nothing more was read: ${documents} document${documents === 1 ? '' : 's'} done, ${proposals} proposal${proposals === 1 ? '' : 's'} emitted`,
 			offenderReason: {
@@ -1532,7 +1597,7 @@ export const en: Messages = {
 				'This deployment has no live model configured, so only Obsidian, Kanka and generic-text exports can actually run right now (detection still works for everything).',
 			turnOn: 'Turn generation on',
 			rulesOnly:
-				'Generation is switched off for this world, so a parser reads the files without a model. Each note or record becomes one proposal with its text as written, [[links]] included. Relations are proposed only where a Kanka file lists them between its own records. Note properties, images and the links of web pages are not read.',
+				'Generation is switched off for this world, so a parser reads the files without a model. Each note or record becomes one proposal with its text as written, [[links]] included. Relations are proposed only where a Kanka file lists them between its own records. Note properties, embedded files and the links of web pages are not read. Obsidian comments become notes only you see.',
 			uploadButton: 'Upload',
 			uploading: 'Uploading…',
 			confirm: {
@@ -1796,6 +1861,10 @@ export const en: Messages = {
 			nearby: 'Nearby'
 		},
 
+		scene: {
+			heading: 'Tonight’s scene'
+		},
+
 		actionLabels: {
 			npcHere: 'NPC here',
 			createChildLocation: 'New place',
@@ -1913,6 +1982,7 @@ export const en: Messages = {
 			unknownActionKind: (kind) => `unknown quick action kind "${kind}"`,
 			noSessionDeclared:
 				'mark as revealed needs a declared session - set one when declaring context first',
+			placeKept: 'you keep this place to yourself - let it be revealed from its page first',
 			noteEmpty: 'the note is empty',
 			pickNoteTarget: 'pick which entry this note is about',
 			entryNotFound: 'that entry does not exist in this universe',
@@ -1965,11 +2035,7 @@ export const en: Messages = {
 			missingBody: 'Missing body'
 		},
 		index: {
-			title: 'Works',
-			description:
-				"A oneshot, a module, a campaign, a story or a novel: an ordered tree of acts, chapters, scenes and encounters, separate from the universe's canon. What happens while writing or playing one flows back as proposals, never as a direct write.",
 			empty: 'No works yet.',
-			emptyAction: 'New work',
 			createHeading: 'Start a new work',
 			nameLabel: 'Name',
 			typeLabel: 'Type',
@@ -1980,18 +2046,16 @@ export const en: Messages = {
 		},
 		tree: {
 			ariaLabel: 'Work tree',
-			emptyHeading: (workName) => `Nothing in ${workName} yet`,
 			emptyHint:
 				'Add the first node - usually an act, but a short oneshot can start straight at a scene.',
-			pickNodeHint: 'Pick a node from the tree on the left, or add another one at the root here.',
 			titleLabel: 'Title',
 			kindLabel: 'Kind',
 			addNodeButton: 'Add node',
 			addingNode: 'Adding…'
 		},
 		node: {
-			moveUp: '↑ Move up',
-			moveDown: '↓ Move down',
+			moveUp: 'Move up',
+			moveDown: 'Move down',
 			moving: 'Moving…',
 			titleSrLabel: 'Title',
 			save: 'Save',
@@ -2001,12 +2065,48 @@ export const en: Messages = {
 			kindLabel: 'Kind',
 			addNodeButton: 'Add node',
 			addingNode: 'Adding…',
-			usesHeading: 'Uses',
+			usesHeading: 'Entries named here',
 			noUses: 'No entries mentioned yet.',
 			changedAt: (when) => `changed ${when}`,
 			usesHint:
 				'Open an entry to read what changed. Accepting a propagation happens there, or in Review.'
 		}
+	},
+	campaign: {
+		title: 'Campaign',
+		play: 'Play',
+		newWork: 'New work',
+		worksLabel: 'Works',
+		next: (name) => `Next: ${name}`,
+		running: (name) => `At the table now: ${name}`,
+		allPlayed: 'Every session has been played',
+		noSessions: 'No session yet.',
+		newSession: 'New session',
+		sessionName: (number) => `Session ${number}`,
+		lastPlace: (place) => `Last time, the party was at ${place}.`,
+		restartFrom: 'We restart from',
+		pending: (count) => `${count} to decide`,
+		backToTable: 'Back to the table',
+		sessions: 'Sessions',
+		playedOn: (date) => `Played ${date}`,
+		played: 'Played',
+		notPlayed: 'Not played yet',
+		nothingWritten: 'Nothing written about it yet.',
+		write: 'Write it',
+		began: 'From this session',
+		ended: 'Last holds in this session',
+		revealed: 'The players discovered',
+		nothingChanged: 'No change recorded for this session.',
+		more: (count) => `${count} more`,
+		earlier: (count) => `Show ${count} earlier session${count === 1 ? '' : 's'}`,
+		read: 'read',
+		bring: 'Bring to the table',
+		where: 'Where are the players?',
+		pickPlace: 'Pick a place',
+		whichSession: 'Which session?',
+		declaresNoSession: 'With no session, nothing can be revealed at the table.',
+		bringFailed: 'Could not bring it to the table',
+		noPlaces: 'No place in this world yet.'
 	},
 
 	universe: {
@@ -2206,7 +2306,8 @@ export const en: Messages = {
 						place: 'Place',
 						faction: 'Faction',
 						event: 'Event',
-						item: 'Item'
+						item: 'Item',
+						session: 'Session'
 					};
 					return labels[type] ?? type;
 				}
@@ -2455,7 +2556,9 @@ export const en: Messages = {
 				resumeWriting: 'Resume writing',
 				resumingWriting: 'Resuming writing…',
 				offNotice: (universeName) =>
-					`Writing is off for ${universeName}. Search and mention suggestions still spend from your included quota like any other request; they simply cost nothing, on or off.`
+					`Writing is off for ${universeName}. Search and mention suggestions still spend from your included quota like any other request; they simply cost nothing, on or off.`,
+				waiting: (entries, credits) =>
+					`${entries === 1 ? '1 entry has' : `${entries} entries have`} not been read yet. Resuming reads ${entries === 1 ? 'it' : 'them'}, ${credits === 0 ? 'at no credits' : `at ${credits} credits for every 40 sentences of each`}.`
 			},
 			propagationCap: {
 				heading: 'Propagation cap',

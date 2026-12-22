@@ -18,7 +18,9 @@ import {
 	claim,
 	entity,
 	entityKind,
-	relationType
+	entryReading,
+	relationType,
+	revelation
 } from '@canonry/db/schema';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { toAiSdkTools } from './adapters/ai-sdk.js';
@@ -280,7 +282,13 @@ describe('what a non-GM cannot learn from how they ask', () => {
 				authorKind: 'human'
 			})
 			.returning({ id: claim.id });
-		await revealClaimLive(db, { universeId: other.universeId, claimId: hidden!.id });
+		// A record of a reveal whose subject is GM-only, which a reveal refuses to make now.
+		await db.insert(revelation).values({
+			universeId: other.universeId,
+			kind: 'claim',
+			claimId: hidden!.id,
+			confirmedAt: new Date()
+		});
 		const probe = { entry: other.e.aldric, predicate: 'nope' };
 		const viewerErr = await refusal(call(contextFor(other, 'viewer'), 'entity_claims', probe));
 		expect(viewerErr.code).toBe('invalid_input');
@@ -599,6 +607,32 @@ describe('neighbours', () => {
 		expect(toValdoria.claims.map((c: { id: string }) => c.id)).toEqual([world.c.located]);
 		expect(JSON.stringify(result)).not.toContain('Hidden Vault');
 		expect(JSON.stringify(result)).not.toContain('Cairnmouth');
+	});
+});
+
+describe('an entry not read yet (LOR-1303)', () => {
+	it('is marked in the graph for the GM and never told to a viewer', async () => {
+		const [watch] = await db
+			.insert(entryReading)
+			.values({
+				entityId: world.e.watch,
+				universeId: world.universeId,
+				sentences: [],
+				unresolved: [],
+				version: 1,
+				waiting: true
+			})
+			.returning();
+		const marked = async (ctx: ToolContext) =>
+			(await call(ctx, 'neighbours', { entry: world.e.aldric })).nodes
+				.filter((node: { notReadYet?: boolean }) => node.notReadYet)
+				.map((node: { entry: { id: string } }) => node.entry.id);
+		try {
+			expect(await marked(gm())).toEqual([world.e.watch]);
+			expect(await marked(viewer())).toEqual([]);
+		} finally {
+			await db.delete(entryReading).where(eq(entryReading.entityId, watch!.entityId));
+		}
 	});
 });
 

@@ -236,7 +236,6 @@ export {
 	type AdmitAndCreateImportJobResult,
 	type ImportQuotaRefusalReason,
 	type RunImportJobParams,
-	type ImportReading,
 	type RunImportJobResult,
 	type DocumentOutcome,
 	type RelationDropLedger,

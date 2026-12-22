@@ -22,7 +22,10 @@ export {
 	sessionOrdinalOf,
 	runningTableSession,
 	latestRevealedSession,
+	nextSessionAfter,
 	nextSessionAfterPlayed,
+	playedSessionIds,
+	firstActiveEvenings,
 	setSessionOrdinal,
 	existingSessionOrdinals,
 	SessionNotFoundError,
@@ -52,22 +55,25 @@ export {
 	type RefreshConstraintFlagsResult
 } from './queries/constraint-flags.js';
 export {
-	correctedTriples,
+	readingCorrections,
+	sentenceHash,
 	markReadingWrong,
 	ReadingCorrectionError,
 	READING_WRONG_REASON,
 	type MarkReadingWrongInput,
 	type ReadingCorrectionRefusal,
+	type ReadingCorrection,
 	type ReadingTriple
 } from './queries/reading-corrections.js';
 export {
 	applyReading,
+	entriesNotReadYet,
+	readingsWaiting,
 	isReadingDraft,
 	readingDraftSource,
 	readingTarget,
 	readableNames,
 	readableSentences,
-	sentenceHash,
 	type ApplyReadingInput,
 	type ApplyReadingOutcome,
 	type ReadableName,
@@ -148,6 +154,8 @@ export {
 export {
 	nextEntityLanguage,
 	saveEntityBody,
+	setEntityVisibility,
+	EntityBodyChangedError,
 	setEntityLanguage,
 	setEntityAliases,
 	resetEntityLanguageToDetected,
@@ -221,7 +229,7 @@ export {
 	ProposalEntityKindMissingError,
 	ProposalClaimRefusedError,
 	ProposalStaleError,
-	readPatchBefore,
+	readEntityUpdatePatch,
 	ProposalNotFoundError,
 	ProposalPlanNotFoundError,
 	ProposalAlreadyDecidedError,
@@ -246,6 +254,14 @@ export {
 	type UndoAcceptedProposalInput,
 	type EntityCreatePatchShape
 } from './queries/proposals.js';
+export {
+	applyDraft,
+	draftBase,
+	rebaseBody,
+	type DraftBase,
+	type DraftText,
+	type EntityUpdatePatchShape
+} from './queries/draft-base.js';
 export {
 	FREE_PLAN_SUBSCRIPTION_CREDITS,
 	FREE_PLAN_WARM_BUDGET_CREDITS,
@@ -338,6 +354,7 @@ export {
 } from './queries/warm.js';
 export {
 	ClaimSentenceHiddenError,
+	EntryHiddenError,
 	revealAgain,
 	revealedDrift,
 	type PlayersFact,
@@ -366,6 +383,7 @@ export {
 	publicEntityBySlug,
 	publicMediaAssetById,
 	publicSessionDiary,
+	sessionDiscoveries,
 	revelationLogForUniverse,
 	latestEntityRevelation,
 	type RevelationRow,

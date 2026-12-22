@@ -33,6 +33,7 @@ import { actions as entryActions } from './e/[slug]/+page.server.js';
 import { actions as importActions } from './import/[job]/review/+page.server.js';
 import { actions as planActions } from './proposals/[plan]/+page.server.js';
 import { actions as inboxActions } from './proposals/+page.server.js';
+import { GET as touch } from './e/[slug]/touch/+server.js';
 import { POST as review } from './review/[proposal]/+server.js';
 import { actions as precedenceActions } from './settings/precedence/+page.server.js';
 import { POST as declare } from './table/context/+server.js';
@@ -211,6 +212,7 @@ describe('no action of one world reaches another’s (LOR-1684)', () => {
 		}) as never;
 
 	const form = (fields: Record<string, string>) => new URLSearchParams(fields);
+	const onTheirs = () => ({ slug: theirs.entry.slug });
 	const reason = (proposalId: string) => form({ proposalId, reason: 'wrong' });
 	const id = (proposalId: string) => form({ proposalId });
 	const inbox = (name: keyof typeof inboxActions, body: URLSearchParams) =>
@@ -241,6 +243,14 @@ describe('no action of one world reaches another’s (LOR-1684)', () => {
 			'flag',
 			(p) => entryActions.dismissFlag!(event({ slug: mine.entry.slug }, id(p)))
 		],
+		['entry drop', 'undrafted', (p) => entryActions.drop!(event({ slug: mine.entry.slug }, id(p)))],
+		['entry drop by their slug', 'undrafted', (p) => entryActions.drop!(event(onTheirs(), id(p)))],
+		[
+			'entry draft by their slug',
+			'undrafted',
+			() => entryActions.draft!(event(onTheirs(), form({})))
+		],
+		['entry read state by their slug', 'undrafted', () => touch(event(onTheirs(), form({})))],
 		['review accept', 'pending', (p) => onReview(p, { action: 'accept' })],
 		['review reject', 'pending', (p) => onReview(p, { action: 'reject' })],
 		['review reason', 'rejected', (p) => onReview(p, { action: 'reason', reason: 'wrong' })],

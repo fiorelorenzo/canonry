@@ -98,6 +98,8 @@ export function renderOutcomeNote(locale: Locale, raw: string): string | null {
 			)
 		);
 	}
+	if (parsed.embeds) suffixes.push(t.embeds(parsed.embeds.path, parsed.embeds.count));
+	if (parsed.tooLong) suffixes.push(t.tooLong(parsed.tooLong.path, parsed.tooLong.count));
 	if (suffixes.length === 0) return base;
 	return [base, ...suffixes].join('; ');
 }

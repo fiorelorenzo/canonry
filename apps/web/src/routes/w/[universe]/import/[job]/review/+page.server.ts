@@ -51,6 +51,7 @@ import {
 	RelationEndpointNotAcceptedError,
 	ProposalNotAcceptedError,
 	UndoNotPossibleError,
+	movedOnRefusal,
 	type ProposalCandidate,
 	type ImportJobDetail
 } from '#lib/server/proposals.ts';
@@ -209,6 +210,8 @@ export const actions: Actions = {
 			await scheduleIndexAfterAccept(conn, accepted, { userId, locale: locals.locale });
 			return { id: accepted.id };
 		} catch (err) {
+			const refusal = movedOnRefusal(err, locals.locale);
+			if (refusal) return fail(409, refusal);
 			// Issue #613: a relation whose entry is still only proposed. The card withholds
 			// Accept for exactly this case, so reaching here means a second tab or a stale
 			// page posted it; 409 with the sentence that says what to accept first, rather
@@ -274,6 +277,8 @@ export const actions: Actions = {
 			await scheduleIndexAfterAccept(conn, widened, { userId, locale: locals.locale });
 			return { id: widened.id };
 		} catch (err) {
+			const refusal = movedOnRefusal(err, locals.locale);
+			if (refusal) return fail(409, refusal);
 			if (!(err instanceof RelationTypeNotAdmittedError)) {
 				if (err instanceof RelationEndpointNotAcceptedError) {
 					return fail(409, { error: t.relationEndpointNotAccepted });
@@ -367,6 +372,8 @@ export const actions: Actions = {
 			});
 			return { id: undone.id };
 		} catch (err) {
+			const refusal = movedOnRefusal(err, locals.locale);
+			if (refusal) return fail(409, refusal);
 			if (err instanceof ProposalNotFoundError) return fail(404, { error: err.message });
 			if (err instanceof ProposalNotAcceptedError || err instanceof UndoNotPossibleError) {
 				return fail(409, { error: err.message });

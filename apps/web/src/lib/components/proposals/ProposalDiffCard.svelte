@@ -13,6 +13,7 @@
 	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import { ProposalFrame } from '#lib/components/ui/proposal-frame/index.ts';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
+	import { EvidenceQuote } from '#lib/components/ui/evidence-quote/index.ts';
 	import { intervalSummary } from '#lib/components/entry/interval-summary.ts';
 	import EvidencePopover from './EvidencePopover.svelte';
 	import PredicateTraits from '#lib/components/relations/PredicateTraits.svelte';
@@ -99,8 +100,9 @@
 		/** LOR-1313, guardrail 2: `proposal.origin`, who produced this ('loremaster', 'import',
 		 * 'session', 'mcp:<client name>', 'gm'). */
 		origin: string;
-		/** A pending update a tool filed against a body the entry no longer has. */
-		staleBase: boolean;
+		/** What the entry says now, when it has moved on from what a pending update was drafted
+		 * against: accepting is off. */
+		currentText: string | null;
 		/** A `value_claim`'s value, the object of the claim an accept writes. */
 		valueClaim: { value: string | number | boolean; lang: string | null } | null;
 		/** What a proposed claim says about when: session ordinals and the in-world date. */
@@ -122,7 +124,8 @@
 		onRejectReason,
 		onUndo,
 		onWidenAndAccept,
-		keys
+		keys,
+		sentence
 
 		/** True right after this card's own reject fired - C7's chip picker appears here,
 		 * not blocking the queue (see ProposalQueue's handler). */
@@ -156,6 +159,9 @@
 		/** The keys that accept and reject this card, shown on its buttons. Only the card a
 		 * keyboard queue is pointed at has them. */
 		keys?: { accept: string; reject: string };
+		/** LOR-1594 (guardrail 3): the sentence behind the change, shown in the open beside the
+		 * decision, where the caller has one (the entry's own pane). */
+		sentence?: { quote: string; cite: string };
 	} = $props();
 
 	let t = $derived(messages(locale).proposals);
@@ -585,12 +591,23 @@
 		</Notice>
 	{/if}
 
-	{#if candidate.staleBase && candidate.outcome === 'pending'}
-		<!-- LOR-1313: a tool's edit is a whole body written against the one the entry had. The entry
-		     has changed since, and accepting would write the old text back over the GM's own, so the
-		     accept refuses; saying so and withholding Accept (as for an entry still waiting) is what
-		     keeps this from being a button that fails. Reject stays available. -->
-		<Notice class="mb-3">{t.diffCard.staleBase}</Notice>
+	{#if candidate.currentText !== null && candidate.outcome === 'pending'}
+		<!-- LOR-1689: a draft is a whole body written against the one the entry had. The entry has
+		     changed since in a passage the draft rewrites, so accepting would write over it and the
+		     accept refuses; saying so, showing what the entry says now and withholding Accept (as for
+		     an entry still waiting) keeps this from being a button that fails. Reject stays. -->
+		<Notice class="mb-3">
+			<p>{t.diffCard.movedOn}</p>
+			<!-- Folded rather than scrolled: a scroll box here would need a name and a tab stop. -->
+			<details class="mt-2">
+				<summary class="cursor-pointer text-meta font-medium text-ink-2">
+					{t.diffCard.currentText}
+				</summary>
+				<p class="mt-1 font-serif whitespace-pre-wrap" data-current-text>
+					{candidate.currentText}
+				</p>
+			</details>
+		</Notice>
 	{/if}
 
 	{#if candidate.notAdmitted && candidate.outcome === 'pending'}
@@ -624,7 +641,12 @@
 		</Notice>
 	{/if}
 
-	{#if candidate.outcome === 'pending' && (candidate.waitingOnEntries.length > 0 || candidate.staleBase) && onReject}
+	{#if sentence}
+		<div class="mb-3">
+			<EvidenceQuote quote={sentence.quote}>{sentence.cite}</EvidenceQuote>
+		</div>
+	{/if}
+	{#if candidate.outcome === 'pending' && (candidate.waitingOnEntries.length > 0 || candidate.currentText !== null) && onReject}
 		<Button variant="secondary" class="h-11 sm:h-10" hint={keys?.reject} onclick={onReject}>
 			{t.diffCard.reject}
 		</Button>

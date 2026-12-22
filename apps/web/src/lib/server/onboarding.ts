@@ -26,6 +26,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { env } from '#lib/server/runtime-env.ts';
+import { readParsedNote } from '#lib/server/parsed-note.ts';
 
 import {
 	admitAndCreateImportJob,
@@ -38,7 +39,6 @@ import {
 	GatewayDriver,
 	ImportJobRunner,
 	ImportQuotaExceededError,
-	type ImportReading,
 	InMemoryImageStore,
 	isOneNoteHtml,
 	isUnreadableUploadFormat,
@@ -71,7 +71,7 @@ import {
 	resolveModel,
 	type ResolvedModel
 } from '@canonry/ai';
-import { detectLanguage, type Locale } from '@canonry/lang';
+import { detectLanguage, stripMentionSyntax, type Locale } from '@canonry/lang';
 import type { DetectedDetail, DetectedNotice } from '#lib/i18n/index.ts';
 import { eq, settleImportJob, type Db } from '@canonry/db';
 import { importJob, proposal, proposalPlan, universe } from '@canonry/db/schema';
@@ -1036,7 +1036,18 @@ const KANKA_RELATION_LABELS: Record<string, { label: string; inverseLabel: strin
 interface FakeExtraction {
 	entities: EntityProposalPayload[];
 	relations: RelationProposalPayload[];
+	leftOut?: Array<{ reason: 'embed' | 'too_long'; path: string }>;
 }
+
+/** The largest body a parser proposes, as the editor's form sends it (URL encoded, line breaks as
+ * CRLF). The server refuses a request over 524288 bytes (adapter-node's `BODY_SIZE_LIMIT`
+ * default, which nothing here raises), and the rest of the form needs room too. */
+const EDITOR_BODY_LIMIT = 500_000;
+
+const fitsTheEditor = (body: string) =>
+	// The cheap bound first: encoding never makes more than nine bytes of a character.
+	body.length * 9 <= EDITOR_BODY_LIMIT ||
+	encodeURIComponent(body.replace(/\n/g, '\r\n')).length <= EDITOR_BODY_LIMIT;
 
 function extractKankaDocument(
 	documentId: string,
@@ -1146,14 +1157,16 @@ function htmlParagraphs(html: string): string {
  * ArchiveSourceReader.read() already ran that real extraction before this ever sees the
  * content) and, since issue #305 widened what a generic upload enumerates, the flattened
  * text of an HTML page and the raw text of anything else readable. One entity per
- * document: the first heading (or else the file's name) is the name, and the body is the
- * whole note as written, `[[links]]` included, without the frontmatter and without the
- * heading when it opens the note. Nothing is summarised and no relation is proposed: a
- * parser declares only what the file declares (B198). */
+ * document: the name is a `#` heading that opens the note, or else the file's name, and the body
+ * is the whole note as written, without the frontmatter and that heading, with Obsidian's
+ * syntax turned into the product's (`parsed-note.ts`). Nothing is summarised and no relation is
+ * proposed: a parser declares only what the file declares (B198). */
 function extractFreeTextDocument(
 	documentId: string,
 	sourcePath: string,
-	content: string
+	content: string,
+	/** Whether the text is a note's Markdown, whose Obsidian syntax is read. */
+	markdown: boolean
 ): FakeExtraction {
 	const withoutFrontmatter = content
 		.replace(/\r\n/g, '\n')
@@ -1161,10 +1174,14 @@ function extractFreeTextDocument(
 	// issue #126, SPEC.md §17: same per-document detection the real GatewayDriver runs
 	// (see extractKankaDocument's own comment above).
 	const documentLanguage = detectLanguage(content);
-	const note = withoutFrontmatter.trim();
-	if (!note) return { entities: [], relations: [] };
+	const parsed = markdown
+		? readParsedNote(withoutFrontmatter)
+		: { text: withoutFrontmatter.trim(), embeds: [] };
+	const leftOut = parsed.embeds.map((path) => ({ reason: 'embed' as const, path }));
+	const note = parsed.text;
+	if (!note) return { entities: [], relations: [], leftOut };
 	const lines = note.split('\n');
-	const headingIndex = lines.findIndex((line) => /^\s*#{1,6}\s/.test(line));
+	const heading = /^#\s+(.+)$/.exec(lines[0]!)?.[1];
 	// Any extension, not only `.md`/`.txt`: since issue #305 a generic upload's document
 	// can be a `.html`, `.csv` or `.rtf` file, and "people.csv" is a worse name for the
 	// entity than "people". A stripped extension has to start with a letter and stay
@@ -1175,9 +1192,9 @@ function extractFreeTextDocument(
 			.pop()
 			?.replace(/\.[A-Za-z][A-Za-z0-9]{0,7}$/, '') ?? sourcePath;
 
-	const name = lines[headingIndex]?.replace(/^\s*#+\s*/, '').trim() || filenameStem;
+	const name = (heading && stripMentionSyntax(heading).trim()) || filenameStem;
 	// A note that is only its title keeps it: there is nothing else to show.
-	const summary = (headingIndex === 0 ? lines.slice(1).join('\n').trim() : note) || note;
+	const summary = (heading ? lines.slice(1).join('\n').trim() : note) || note;
 	const start = Math.max(0, content.indexOf(summary.split('\n', 1)[0]!));
 
 	return {
@@ -1194,7 +1211,8 @@ function extractFreeTextDocument(
 				language: documentLanguage
 			}
 		],
-		relations: []
+		relations: [],
+		leftOut
 	};
 }
 
@@ -1301,12 +1319,29 @@ async function extractDeterministic(
 	sources: SourceReader
 ): Promise<FakeExtraction> {
 	const { content } = await sources.read(sourcePath);
-	if (playbookId === 'kanka') return extractKankaDocument(documentId, sourcePath, content);
-	if (playbookId === 'world-anvil') {
-		return extractWorldAnvilDocument(documentId, sourcePath, content, sources);
-	}
-	const text = /\.html?$/i.test(sourcePath) ? htmlToPlainText(content) : content;
-	return extractFreeTextDocument(documentId, sourcePath, text);
+	const html = /\.html?$/i.test(sourcePath);
+	const extraction =
+		playbookId === 'kanka'
+			? extractKankaDocument(documentId, sourcePath, content)
+			: playbookId === 'world-anvil'
+				? await extractWorldAnvilDocument(documentId, sourcePath, content, sources)
+				: extractFreeTextDocument(
+						documentId,
+						sourcePath,
+						html ? htmlToPlainText(content) : content,
+						!html
+					);
+	const fitting = extraction.entities.filter((entity) => fitsTheEditor(entity.summary));
+	if (fitting.length === extraction.entities.length) return extraction;
+	const tooLong = { reason: 'too_long' as const, path: sourcePath };
+	return {
+		...extraction,
+		entities: fitting,
+		leftOut: [
+			...(extraction.leftOut ?? []),
+			...Array.from({ length: extraction.entities.length - fitting.length }, () => tooLong)
+		]
+	};
 }
 
 export class DeterministicExtractionDriver implements ImportDriver {
@@ -1349,6 +1384,9 @@ export class DeterministicExtractionDriver implements ImportDriver {
 					document.sourcePath,
 					job.sources
 				);
+				for (const left of extraction.leftOut ?? []) {
+					yield { type: 'left_out', jobId, documentId: document.id, step, ...left };
+				}
 
 				for (const payload of extraction.entities) {
 					if (cancelled.has(jobId)) return;
@@ -1559,12 +1597,6 @@ export function documentsSettled(checkpoint: unknown): number {
 		const status = asRecord(entry)?.status;
 		return status === 'finished' || status === 'skipped_unchanged';
 	}).length;
-}
-
-/** Who reads, or last read, an import job's documents, or null before its first run has said. */
-export function importReading(checkpoint: unknown): ImportReading | null {
-	const reading = asRecord(checkpoint)?.reading;
-	return reading === 'model' || reading === 'rules' ? reading : null;
 }
 
 /** What is left of a job that stopped at its ceiling: the documents no run has finished, and

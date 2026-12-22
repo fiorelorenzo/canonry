@@ -35,7 +35,9 @@ describe('the entry page players view (LOR-1581)', () => {
 			.values({ ownerUserId: ownerId, name: 'Players View', slug: ownerId, kind: 'homebrew' })
 			.returning();
 		world = row!;
-		await db.insert(universeMember).values({ universeId: world.id, userId: ownerId, role: 'owner' });
+		await db
+			.insert(universeMember)
+			.values({ universeId: world.id, userId: ownerId, role: 'owner' });
 		const make = async (kindId: string, name: string, body: string) =>
 			(
 				await db
@@ -82,7 +84,7 @@ describe('the entry page players view (LOR-1581)', () => {
 			locals: { user: { id: ownerId }, locale: 'en' }
 		} as Parameters<typeof loadEntry>[0])) as {
 			playersView: unknown;
-			proposals: { markedSentences: unknown[]; reviewable: unknown[] };
+			review: { drafted: unknown[] };
 		};
 		const players = await loadPlayersPage({
 			params: { universe: world.slug, slug },
@@ -91,7 +93,7 @@ describe('the entry page players view (LOR-1581)', () => {
 
 		expect(gm.playersView).toEqual(players);
 		// The fixture is one the GM view does mark, or the comparison would prove nothing.
-		expect(gm.proposals.reviewable.length).toBeGreaterThan(0);
+		expect(gm.review.drafted.length).toBeGreaterThan(0);
 		const shown = JSON.stringify(gm.playersView);
 		expect(shown).toContain('Aldric keeps the watch.');
 		expect(shown).not.toContain('betrayed');
