@@ -69,6 +69,10 @@ services:
       REPLICATE_API_TOKEN: ${REPLICATE_API_TOKEN}
       ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET}
+      # Own provider keys (LOR-1695): the key that encrypts them, and whether text keys are
+      # used at all. Empty means nobody can save a key and no text key is used.
+      BYO_KEY_ENCRYPTION_KEY: ${BYO_KEY_ENCRYPTION_KEY:-}
+      BYO_TEXT_KEYS: ${BYO_TEXT_KEYS:-}
       GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID}
       GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}

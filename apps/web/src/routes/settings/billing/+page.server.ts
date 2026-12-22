@@ -5,6 +5,7 @@
  * real number, never a marketing word.
  */
 import { fail, redirect } from '@sveltejs/kit';
+import { ownTextKeysEnabled } from '@canonry/ai';
 import { SUBSCRIPTION_PLANS } from '@canonry/db';
 import { billingSummaryFor, startCheckout } from '#lib/server/billing/subscription.ts';
 import { MissingStripeEnvError } from '#lib/server/billing/provider.ts';
@@ -16,6 +17,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	const summary = await billingSummaryFor(locals.user.id);
 	return {
 		signedIn: true as const,
+		ownTextKeys: ownTextKeysEnabled(),
 		plans: SUBSCRIPTION_PLANS,
 		balance: summary.balance,
 		plan: summary.plan,

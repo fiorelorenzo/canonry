@@ -7,30 +7,45 @@
  * (the same rule `#lib/server/admin.ts`'s doc comment states for /admin's own actions).
  */
 import { fail } from '@sveltejs/kit';
+import { isTextKeyProvider, ownTextKeysEnabled } from '@canonry/ai';
 import { messages } from '#lib/i18n/index.ts';
 import {
 	addOrReplaceKey,
 	BYO_KEY_PROVIDERS,
+	checkKey,
 	isByoKeyProvider,
 	listKeysForUser,
+	refusalsPaused,
 	removeKey,
 	setKeyActive
 } from '#lib/server/billing/keys.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
-	if (!locals.user) return { signedIn: false as const, keys: [] };
+	/** LOR-1695: whether a saved text key is used on this deployment at all. */
+	const ownTextKeys = ownTextKeysEnabled();
+	if (!locals.user) return { signedIn: false as const, keys: [], ownTextKeys };
 
-	const keys = await listKeysForUser(locals.user.id);
+	const [keys, paused] = await Promise.all([
+		listKeysForUser(locals.user.id),
+		ownTextKeys ? refusalsPaused(locals.user.id) : false
+	]);
 	return {
 		signedIn: true as const,
+		ownTextKeys,
+		paused,
 		providers: BYO_KEY_PROVIDERS,
 		keys: keys.map((key) => ({
 			provider: key.provider,
 			lastFour: key.lastFour,
 			active: key.active,
 			createdAt: key.createdAt,
-			lastUsedAt: key.lastUsedAt
+			lastUsedAt: key.lastUsedAt,
+			failedAt: key.failedAt,
+			failedStatus: key.failedStatus,
+			verifiedAt: key.verifiedAt,
+			heldUntil: key.retryAfter && key.retryAfter > new Date() ? key.retryAfter : null,
+			text: isTextKeyProvider(key.provider)
 		}))
 	};
 };
@@ -56,9 +71,9 @@ export const actions: Actions = {
 			return fail(400, { error: t.addPasteKey });
 		}
 
+		let stored;
 		try {
-			const stored = await addOrReplaceKey(locals.user.id, provider, apiKey.trim());
-			return { saved: true, provider, lastFour: stored.lastFour };
+			stored = await addOrReplaceKey(locals.user.id, provider, apiKey.trim());
 		} catch (err) {
 			// encryptApiKey's own "shorter than 8 characters" check, or a misconfigured
 			// BYO_KEY_ENCRYPTION_KEY - either way the user sees why, never a raw stack trace,
@@ -68,6 +83,18 @@ export const actions: Actions = {
 			const message = err instanceof Error ? err.message : t.addSaveFailedFallback;
 			return fail(400, { error: message });
 		}
+		const check = await checkKey(locals.user.id, provider);
+		return { saved: true, provider, lastFour: stored.lastFour, check };
+	},
+
+	test: async ({ request, locals }) => {
+		const t = messages(locals.locale).settings.keys;
+		if (!locals.user) return fail(401, { error: t.toggleSignInRequired });
+
+		const provider = requireProvider(await request.formData());
+		if (!provider) return fail(400, { error: t.unknownProvider });
+
+		return { tested: true, provider, check: await checkKey(locals.user.id, provider) };
 	},
 
 	toggle: async ({ request, locals }) => {
