@@ -33,7 +33,7 @@ import { and, eq, inArray, isNotNull } from 'drizzle-orm';
 import { closeDb, createDb, type Db } from './client.js';
 import { entityKindIsUnder } from './queries/entity-kinds.js';
 import { isPubliclyVisible, revealClaimLive, revealEntityLive } from './queries/players.js';
-import { ClaimSentenceHiddenError } from './queries/revealed.js';
+import { ClaimSentenceHiddenError, EntryHiddenError } from './queries/revealed.js';
 import { user } from './schema/auth.js';
 import { entity } from './schema/entity.js';
 import { revelation } from './schema/players.js';
@@ -336,8 +336,11 @@ export async function publishWorld(
 					note
 				});
 			} catch (error) {
-				// Its sentence is in a fence, or the entry no longer says it: players stay without it.
-				if (!(error instanceof ClaimSentenceHiddenError)) throw error;
+				// Its sentence is in a fence or gone, or was read from an entry the GM keeps: players
+				// stay without it.
+				const hides =
+					error instanceof ClaimSentenceHiddenError || error instanceof EntryHiddenError;
+				if (!hides) throw error;
 				hidden += 1;
 			}
 		}

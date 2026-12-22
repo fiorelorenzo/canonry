@@ -640,10 +640,21 @@ export const it: Messages = {
 		},
 
 		secrets: {
-			hiddenBlock: 'Nascosto \u00b7 si sblocca alla rivelazione',
+			hiddenBlock: 'Segreto \u00b7 resta nascosto anche quando riveli la voce',
 			gmNoteBlock: 'Nota del GM \u00b7 mai mostrata ai giocatori'
 		},
 
+		visibility: {
+			revealable: 'I giocatori non vedono nulla di questa voce finché non la riveli.',
+			revealed: 'I giocatori possono leggere quello che ne hai rivelato.',
+			kept: 'Questa voce la vedi solo tu. Non si può rivelare.',
+			keptRevealed:
+				'Questa voce la vedi solo tu: non è più nel wiki dei giocatori. Se la restituisci, rileggono subito ciò che leggevano prima, e nulla di più recente.',
+			keep: 'Tienila solo per me',
+			allow: 'Rendila rivelabile',
+			giveBack: 'Restituiscila ai giocatori',
+			failed: 'Non è stato possibile cambiarlo. Ricarica la pagina e riprova.'
+		},
 		older: {
 			title: 'I giocatori leggono ancora una versione precedente di questa voce.',
 			titleClaims:
@@ -1910,6 +1921,7 @@ export const it: Messages = {
 			unknownActionKind: (kind) => `tipo di azione rapida sconosciuto "${kind}"`,
 			noSessionDeclared:
 				'segnare come rivelato richiede una sessione dichiarata - impostane una dichiarando il contesto',
+			placeKept: 'questo luogo lo tieni solo per te - rendilo prima rivelabile dalla sua pagina',
 			noteEmpty: 'la nota è vuota',
 			pickNoteTarget: 'scegli a quale voce si riferisce questa nota',
 			entryNotFound: 'quella voce non esiste in questo universo',

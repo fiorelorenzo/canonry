@@ -66,7 +66,7 @@
 	import { refreshAll } from '$app/navigation';
 	import { dateFormat, messages, type Locale } from '#lib/i18n/index.ts';
 	import type { RelationView } from '@canonry/db';
-	import type { ShippedEntityKind } from '@canonry/db/schema';
+	import type { EntityVisibility, ShippedEntityKind } from '@canonry/db/schema';
 	import RelationsPanel from './RelationsPanel.svelte';
 	import FactsPanel, { type FactRow } from './FactsPanel.svelte';
 	import EntryMediaPanel from '../media/EntryMediaPanel.svelte';
@@ -76,6 +76,7 @@
 	import EntryCoverPlaceholder from '../media/EntryCoverPlaceholder.svelte';
 	import MediaGallery, { type MediaGalleryData } from '../media/MediaGallery.svelte';
 	import MentionPreview from './MentionPreview.svelte';
+	import EntryVisibilityControl from './EntryVisibilityControl.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 	import ImageUpIcon from '@lucide/svelte/icons/image-up';
@@ -126,6 +127,9 @@
 		coverUrl,
 		audit,
 		revealedIn,
+		entityId,
+		visibility,
+		canChangeVisibility = false,
 		locale,
 		sessions = [],
 		canWriteIntervals = false,
@@ -154,6 +158,9 @@
 		coverUrl: string | null;
 		audit: AuditFlagView[];
 		revealedIn: { confirmedAt: string | Date; sessionName: string | null } | null;
+		entityId: string;
+		visibility: EntityVisibility;
+		canChangeVisibility?: boolean;
 		locale: Locale;
 		/** LOR-1234: the universe's sessions, which the relations panel's interval form offers,
 		 * and whether this reader may change an interval. */
@@ -349,7 +356,17 @@
 		aside is where the entry's structured facts live (S5), so it goes here rather than
 		in the prose. One static row, not a sixth collapsible section: there is nothing to
 		disclose, it is a single fact either way. -->
-	<p class="border-b border-line p-4 text-body text-ink-2">{revealedInLabel}</p>
+	<div class="border-b border-line p-4 text-body text-ink-2 max-md:pr-12">
+		<p class="mb-1">{revealedInLabel}</p>
+		<EntryVisibilityControl
+			{universeSlug}
+			{entityId}
+			{visibility}
+			revealed={revealedIn !== null}
+			canChange={canChangeVisibility}
+			{locale}
+		/>
+	</div>
 
 	{#each sections as section (section.id)}
 		<details
