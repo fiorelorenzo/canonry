@@ -142,11 +142,13 @@ describe('locale-aware Intl formatters (SPEC.md §17)', () => {
  */
 describe('plan provenance names the trigger, in both locales (issue #270)', () => {
 	vitestIt('an Ask proposal says so, with or without an entry it targets', () => {
-		expect(en.proposals.provenance('ask', null)).toBe('a question in Ask');
-		expect(en.proposals.provenance('ask', 'Cairnmouth')).toBe('a question in Ask about Cairnmouth');
-		expect(it.proposals.provenance('ask', null)).toBe('una domanda in Chiedi');
+		expect(en.proposals.provenance('ask', null)).toBe('a question to the Loremaster');
+		expect(en.proposals.provenance('ask', 'Cairnmouth')).toBe(
+			'a question to the Loremaster about Cairnmouth'
+		);
+		expect(it.proposals.provenance('ask', null)).toBe('una domanda al Loremaster');
 		expect(it.proposals.provenance('ask', 'Cairnmouth')).toBe(
-			'una domanda in Chiedi su Cairnmouth'
+			'una domanda al Loremaster su Cairnmouth'
 		);
 	});
 

@@ -55,6 +55,7 @@ function candidate(row: ProposalRow): ProposalCandidate {
 		relationType: null,
 		relationVocab: null,
 		draftBase: null,
+		mention: null,
 		filterType: 'place'
 	};
 }
@@ -144,6 +145,7 @@ describe('enrichCandidate, for a proposal that updates an entry', () => {
 			relationType: null,
 			relationVocab: null,
 			draftBase: null,
+			mention: null,
 			filterType: 'character'
 		});
 		expect(enriched.targetName).toBe('Aldric Vane');
@@ -223,6 +225,7 @@ describe('enrichCandidate, for what a propose tool files (LOR-1313)', () => {
 			relationType: statement,
 			relationVocab: null,
 			draftBase: null,
+			mention: null,
 			filterType: 'relation'
 		});
 		expect(enriched).toMatchObject({
@@ -246,6 +249,7 @@ describe('enrichCandidate, for what a propose tool files (LOR-1313)', () => {
 			relationType: statement,
 			relationVocab: null,
 			draftBase: null,
+			mention: null,
 			filterType: 'relation'
 		});
 		expect(enriched.timing).toBeNull();
@@ -334,6 +338,7 @@ describe('enrichCandidate, for what a propose tool files (LOR-1313)', () => {
 				relationType: null,
 				relationVocab: null,
 				draftBase: { body: before, name: null, aliases: null },
+				mention: null,
 				filterType: 'faction'
 			});
 		const elsewhere = before.replace('cracked', 'recast');

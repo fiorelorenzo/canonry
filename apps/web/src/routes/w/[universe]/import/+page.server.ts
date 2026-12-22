@@ -48,6 +48,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 			playbookLabel: isKnownPlaybookId(job.sourceType)
 				? PLAYBOOK_LABELS[job.sourceType]
 				: job.sourceType,
+			generic: job.sourceType === 'generic',
 			status: stoppedBySwitch(job.outcomeNote) ? ('switched_off' as const) : job.status,
 			documentCount: job.documentCount,
 			proposalsEmitted: job.proposalsEmitted,

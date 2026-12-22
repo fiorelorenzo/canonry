@@ -17,6 +17,8 @@
 export type GuideBlock =
 	| { kind: 'p'; text: string }
 	| { kind: 'list'; ordered?: boolean; items: string[] }
+	/** Something to copy as it is, such as an address. */
+	| { kind: 'code'; text: string }
 	| { kind: 'callout'; tone: 'note' | 'warn'; text: string };
 
 export interface GuideSection {
@@ -34,6 +36,10 @@ export interface ImportGuide {
 
 export function p(text: string): GuideBlock {
 	return { kind: 'p', text };
+}
+
+export function code(text: string): GuideBlock {
+	return { kind: 'code', text };
 }
 
 export function warn(text: string): GuideBlock {

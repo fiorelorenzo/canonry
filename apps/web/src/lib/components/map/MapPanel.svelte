@@ -1,0 +1,266 @@
+<script lang="ts">
+	/**
+	 * LOR-1273: the list beside the map, and the whole of it for a keyboard, a screen reader or
+	 * a phone. An entry and its links, or the line between two entries with what each link on it
+	 * stands on (guardrail 3). Every name moves the map to that entry.
+	 */
+	import { resolve } from '$app/paths';
+	import { tick } from 'svelte';
+	import RelationChain from '#lib/components/entry/RelationChain.svelte';
+	import { intervalSummary } from '#lib/components/entry/interval-summary.ts';
+	import EvidencePopover from '#lib/components/proposals/EvidencePopover.svelte';
+	import { relationWord } from '#lib/components/relations/types.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { EvidenceQuote } from '#lib/components/ui/evidence-quote/index.ts';
+	import { KindSymbol } from '#lib/components/ui/kind-symbol/index.ts';
+	import { InlineLink } from '#lib/components/ui/link/index.ts';
+	import { claimHoldsAt } from '@canonry/db/schema';
+	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import type { LineStyle, LinkDetail, MapData, MapLink } from '#lib/map/types.ts';
+	import LineMark from './LineMark.svelte';
+
+	let {
+		map,
+		links,
+		selected,
+		pair,
+		session,
+		universeSlug,
+		locale,
+		onnode,
+		onpair
+	}: {
+		map: MapData;
+		/** The links of the session shown. */
+		links: MapLink[];
+		selected: number;
+		pair: [number, number] | null;
+		session: number | null;
+		universeSlug: string;
+		locale: Locale;
+		onnode: (index: number) => void;
+		onpair: (pair: [number, number] | null) => void;
+	} = $props();
+
+	const t = $derived(messages(locale).map);
+	const relations = $derived(messages(locale).entry.relations);
+	const relationLabels = $derived(messages(locale).relationTypeLabel);
+	const node = $derived(map.nodes[selected]!);
+	const STYLES: LineStyle[] = ['written', 'proposed', 'derived'];
+
+	// A press here replaces what holds the pressed button, so focus is taken to what replaced
+	// it: a keyboard keeps its place and a screen reader says where it is.
+	let root: HTMLDivElement | undefined = $state();
+	let entryTitle: HTMLHeadingElement | undefined = $state();
+	let lineTitle: HTMLHeadingElement | undefined = $state();
+	async function choose(index: number) {
+		onnode(index);
+		await tick();
+		entryTitle?.focus();
+	}
+	async function openLine(next: [number, number]) {
+		onpair(next);
+		await tick();
+		lineTitle?.focus();
+	}
+	async function closeLine([a, b]: [number, number]) {
+		onpair(null);
+		await tick();
+		const why = root?.querySelector<HTMLElement>(`[data-why="${a} ${b}"], [data-why="${b} ${a}"]`);
+		(why ?? entryTitle)?.focus();
+	}
+
+	const mine = $derived(
+		links
+			.filter((link) => link.a === selected || link.b === selected)
+			.map((link) => ({ link, other: link.a === selected ? link.b : link.a }))
+			.sort((x, y) => map.nodes[x.other]!.name.localeCompare(map.nodes[y.other]!.name, locale))
+	);
+	const wordFor = (key: string, label: string) =>
+		relationWord(relationLabels, { key, label, direction: 'from' });
+	const word = (link: MapLink) =>
+		wordFor(map.predicates[link.p]!.key, map.predicates[link.p]!.label);
+
+	/** The open line, fetched when it opens; the pair's names say which answer is current. */
+	const ends = $derived(pair ? [map.nodes[pair[0]]!, map.nodes[pair[1]]!] : null);
+	const address = $derived(
+		ends
+			? `${resolve(`w/${universeSlug}/map/link`)}?a=${encodeURIComponent(ends[0]!.slug)}&b=${encodeURIComponent(ends[1]!.slug)}`
+			: null
+	);
+	let attempt = $state(0);
+	const detail = $derived.by(() => {
+		void attempt;
+		if (!address) return null;
+		return fetch(address).then(async (response) => {
+			if (!response.ok) throw new Error(String(response.status));
+			return ((await response.json()) as { links: LinkDetail[] }).links;
+		});
+	});
+	/** RD3's order, and only what holds at the session shown. */
+	const held = (found: LinkDetail[]) =>
+		found
+			.filter((link) => claimHoldsAt({ validFrom: link.from, validTo: link.to }, session))
+			.sort((a, b) => STYLES.indexOf(a.style) - STYLES.indexOf(b.style));
+	const when = (link: LinkDetail) =>
+		intervalSummary(relations, {
+			validFrom: link.from,
+			validTo: link.to,
+			validLabel: link.validLabel
+		});
+</script>
+
+{#snippet entryName(index: number)}
+	<button
+		type="button"
+		class="min-h-11 cursor-pointer text-left font-semibold text-ink underline decoration-line-2 underline-offset-4 hover:decoration-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+		onclick={() => void choose(index)}
+	>
+		{map.nodes[index]!.name}
+	</button>
+{/snippet}
+
+<div bind:this={root}>
+	{#if ends && pair}
+		<section aria-labelledby="map-line-title" class="flex flex-col gap-3">
+			<Button variant="ghost" class="h-11 self-start" onclick={() => void closeLine(pair)}>
+				{t.back}
+			</Button>
+			<h2
+				bind:this={lineTitle}
+				id="map-line-title"
+				tabindex="-1"
+				class="rounded-sm text-title font-semibold text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+			>
+				{t.between(ends[0]!.name, ends[1]!.name)}
+			</h2>
+			{#await detail}
+				<p class="text-body text-muted" role="status">{t.loading}</p>
+			{:then found}
+				<ul class="flex flex-col gap-4">
+					{#each held(found ?? []) as link (link.id)}
+						<li class="flex flex-col gap-1.5 border-t border-line pt-3 text-body" data-map-link>
+							<p class="text-ink">
+								<InlineLink href={resolve(`w/${universeSlug}/e/${link.subject.slug}`)}>
+									{link.subject.name}
+								</InlineLink>
+								{wordFor(link.key, link.label)}
+								<InlineLink href={resolve(`w/${universeSlug}/e/${link.object.slug}`)}>
+									{link.object.name}
+								</InlineLink>
+							</p>
+							<p class="flex flex-wrap items-center gap-x-2 text-meta text-muted">
+								<LineMark style={link.style} byModel={link.byModel} />
+								<span>{t.style[link.style]}</span>
+								{#if link.sourceKind === 'reading'}<span>· {t.read}</span>{/if}
+								{#if when(link)}<span>· {when(link)}</span>{/if}
+							</p>
+							{#if link.sentence}
+								<EvidenceQuote quote={link.sentence.text}>
+									<InlineLink href={resolve(`w/${universeSlug}/e/${link.sentence.entry.slug}`)}>
+										{link.sentence.entry.name}
+									</InlineLink>
+								</EvidenceQuote>
+							{/if}
+							{#if link.chain}
+								<RelationChain
+									chain={link.chain}
+									{universeSlug}
+									{locale}
+									label={`${link.subject.name} ${wordFor(link.key, link.label)} ${link.object.name}`}
+								/>
+							{/if}
+							{#if link.evidence && link.evidence.views.length > 0}
+								<EvidencePopover
+									views={link.evidence.views}
+									caveat={link.evidence.caveat}
+									{locale}
+								/>
+							{:else if !link.sentence && !link.chain}
+								<p class="text-meta text-muted">
+									{link.sourceKind === 'gm' ? t.asserted : t.noSentence}
+								</p>
+							{/if}
+							{#if link.style === 'proposed'}
+								<InlineLink href={resolve(`w/${universeSlug}/proposals`)}>{t.decide}</InlineLink>
+							{/if}
+						</li>
+					{:else}
+						<li class="text-body text-muted">{t.noLinksHere}</li>
+					{/each}
+				</ul>
+			{:catch}
+				<p class="text-body text-danger" role="alert">{t.failed}</p>
+				<Button variant="secondary" class="h-11 self-start" onclick={() => attempt++}>
+					{t.retry}
+				</Button>
+			{/await}
+		</section>
+	{:else}
+		<section aria-labelledby="map-entry-title" class="flex flex-col gap-3">
+			<div class="flex items-center gap-3">
+				<KindSymbol kind={node.kind} here />
+				<h2
+					bind:this={entryTitle}
+					id="map-entry-title"
+					tabindex="-1"
+					class="min-w-0 rounded-sm font-serif text-title font-semibold text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+				>
+					{node.name}
+				</h2>
+			</div>
+			<div class="flex flex-wrap gap-2">
+				<Button variant="secondary" class="h-11" href={resolve(`w/${universeSlug}/e/${node.slug}`)}>
+					{t.openEntry}
+				</Button>
+				{#if selected !== map.center}
+					<Button variant="ghost" class="h-11" href="?entry={encodeURIComponent(node.slug)}">
+						{t.centreHere}
+					</Button>
+				{/if}
+			</div>
+			<p class="text-meta text-muted">{t.links(mine.length)}</p>
+			{#each STYLES as style (style)}
+				{@const group = mine.filter((each) => each.link.style === style)}
+				{#if group.length > 0}
+					<div>
+						<h3 class="flex items-center gap-2 text-meta font-semibold text-muted">
+							<LineMark {style} byModel={group.some((each) => each.link.byModel)} />
+							{t.style[style]}
+						</h3>
+						<ul class="flex flex-col">
+							{#each group as { link, other } (`${link.a} ${link.b} ${link.p} ${link.from} ${link.to}`)}
+								<li class="flex items-center justify-between gap-2 border-b border-line text-body">
+									<span class="flex min-w-0 flex-wrap items-center gap-x-1.5">
+										{#if link.a === selected}
+											<span class="text-ink-2">{word(link)}</span>
+											{@render entryName(other)}
+										{:else}
+											{@render entryName(other)}
+											<span class="text-ink-2">{word(link)} {node.name}</span>
+										{/if}
+										{#if link.read}<span class="text-meta text-muted">({t.read})</span>{/if}
+									</span>
+									<button
+										type="button"
+										class="min-h-11 min-w-11 shrink-0 cursor-pointer text-meta text-muted underline underline-offset-4 hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+										aria-label={t.whyFor(
+											`${map.nodes[link.a]!.name} ${word(link)} ${map.nodes[link.b]!.name}`
+										)}
+										data-why="{link.a} {link.b}"
+										onclick={() => void openLine([link.a, link.b])}
+									>
+										{t.why}
+									</button>
+								</li>
+							{/each}
+						</ul>
+					</div>
+				{/if}
+			{/each}
+			{#if mine.length === 0}
+				<p class="text-body text-muted">{t.noLinksHere}</p>
+			{/if}
+		</section>
+	{/if}
+</div>

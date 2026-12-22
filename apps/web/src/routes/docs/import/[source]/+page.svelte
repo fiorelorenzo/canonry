@@ -3,8 +3,8 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import DocPage from '#lib/components/docs/DocPage.svelte';
+	import GuideBody from '#lib/components/docs/GuideBody.svelte';
 	import { importGuides } from '#lib/components/docs/guidesFor.ts';
-	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import { messages } from '#lib/i18n/index.ts';
 	import { cn } from '#lib/utils/cn.js';
 	import type { PageData } from './$types';
@@ -40,26 +40,5 @@
 			</ul>
 		</nav>
 	{/snippet}
-	{#each data.guide.sections as section (section.heading)}
-		<h2>{section.heading}</h2>
-		{#each section.blocks as block, i (i)}
-			{#if block.kind === 'p'}
-				<p>{block.text}</p>
-			{:else if block.kind === 'callout'}
-				<Notice tone={block.tone === 'warn' ? 'warn' : 'info'} class="my-4">{block.text}</Notice>
-			{:else if block.ordered}
-				<ol>
-					{#each block.items as item (item)}
-						<li>{item}</li>
-					{/each}
-				</ol>
-			{:else}
-				<ul>
-					{#each block.items as item (item)}
-						<li>{item}</li>
-					{/each}
-				</ul>
-			{/if}
-		{/each}
-	{/each}
+	<GuideBody sections={data.guide.sections} />
 </DocPage>

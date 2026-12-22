@@ -70,11 +70,19 @@ export {
 // between) as well as by `apps/web` components. See the module's own doc for why it
 // moved here rather than staying `apps/web`-only.
 export {
-	mentionNames,
-	resolveMentionName,
 	stripMentionSyntax,
+	mentionNames,
+	mentionKey,
+	resolveMentionName,
 	type MentionTarget
 } from './mentions.js';
+// LOR-1319: the mentions of a deleted entry, kept as plain text or removed with their sentence.
+export {
+	mentionSentences,
+	removeMentionSentences,
+	unlinkMentions,
+	type MentionMatch
+} from './mention-removal.js';
 // LOR-1601: a copy of only some of an entry's sentences.
 export {
 	composeRevealed,
@@ -87,6 +95,7 @@ export {
 export {
 	locateVisibleSentence,
 	newlyFenced,
+	opensFenced,
 	redactWithdrawn,
 	spanWithdrawn
 } from './withdrawal.js';

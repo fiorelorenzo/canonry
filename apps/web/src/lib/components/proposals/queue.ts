@@ -19,6 +19,8 @@ export const SOURCE_ORDER: readonly QueueCategory[] = ['edit', 'flag', 'import',
 export type QueueSource =
 	| { type: 'edit'; entryName: string | null }
 	| { type: 'flags' }
+	/** The mentions of a deleted entry (LOR-1319). */
+	| { type: 'deletion'; name: string }
 	| { type: 'import'; playbook: string; createdAt: Date }
 	| { type: 'assistant'; client: string }
 	| { type: 'plan'; trigger: ProposalTrigger; entryName: string | null }
@@ -35,8 +37,9 @@ export interface QueueItem {
 	id: string;
 	group: string;
 	category: QueueCategory;
-	/** `undrafted`: no text written yet, so the decision is to pay for it or drop it. */
-	card: 'change' | 'flag' | 'name' | 'undrafted';
+	/** `undrafted`: no text written yet, so the decision is to pay for it or drop it. `mention`:
+	 * one of two computed changes to a deleted entry's mentions (LOR-1319). */
+	card: 'change' | 'mention' | 'flag' | 'name' | 'undrafted';
 	kind: ProposalKind;
 	title: string | null;
 	entryKind: string | null;

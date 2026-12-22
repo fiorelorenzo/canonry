@@ -104,9 +104,9 @@
 				<Button href={resolve(`w/${universeSlug}/entries`)} variant="secondary">
 					{t.entriesAction}
 				</Button>
-			{:else if isSignedIn}
+			{:else}
 				<Button href={resolve('/')} variant={isNotFound ? 'default' : 'secondary'}>
-					{t.allUniversesAction}
+					{isSignedIn ? t.allUniversesAction : t.homeAction}
 				</Button>
 			{/if}
 			{#if isNotFound && isSignedIn}

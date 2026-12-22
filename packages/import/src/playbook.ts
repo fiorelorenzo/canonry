@@ -24,7 +24,7 @@
 import { readFile } from 'node:fs/promises';
 import { BUILTIN_PLAYBOOK_IDS, BUILTIN_PLAYBOOK_SOURCES } from './playbooks.generated.js';
 import { z } from 'zod';
-import { IMPORT_TOOL_NAMES, type ImportToolName } from './tool-names.js';
+import { IMPORT_TOOL_NAMES, type ImportToolName } from '@canonry/tools';
 
 export class PlaybookParseError extends Error {
 	constructor(message: string) {

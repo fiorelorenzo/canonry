@@ -90,6 +90,12 @@
 		fileInputEl.files = files;
 		uploadFormEl?.requestSubmit();
 	}
+
+	/** The catalogue of playbooks is names, except the one that is a phrase. */
+	const labels: Record<string, string> = $derived({
+		...playbookLabels,
+		generic: t.upload.confirm.otherFormat
+	});
 </script>
 
 <div class="grid gap-4">
@@ -162,8 +168,8 @@
 			<div class="grid gap-2 border-t border-line pt-4">
 				<h2 class="font-display text-head text-ink">
 					{shown.confident
-						? t.upload.confirm.detected(playbookLabels[shown.playbookId])
-						: t.upload.confirm.notDetected(playbookLabels[shown.playbookId])}
+						? t.upload.confirm.detected(labels[shown.playbookId])
+						: t.upload.confirm.notDetected(labels[shown.playbookId])}
 				</h2>
 				{#if shown.detail}
 					<p class="text-body text-muted">{t.upload.confirm.detail(shown.detail)}</p>
@@ -206,7 +212,7 @@
 
 			{#if shown.blocked === 'generation_off'}
 				<Notice tone="warn">
-					<p>{t.upload.errors.generationOff(playbookLabels[shown.playbookId])}</p>
+					<p>{t.upload.errors.generationOff(labels[shown.playbookId])}</p>
 					<form method="POST" action="?{query}/turnOn" class="mt-2" use:enhance={submit}>
 						<input type="hidden" name="tempId" value={shown.tempId} />
 						<input type="hidden" name="playbookId" value={shown.playbookId} />
@@ -219,7 +225,7 @@
 				<Notice tone={shown.blocked === 'no_documents' ? 'danger' : 'warn'}>
 					{shown.blocked === 'no_documents'
 						? t.upload.errors.noDocumentsFound
-						: t.upload.errors.needsLiveModel(playbookLabels[shown.playbookId])}
+						: t.upload.errors.needsLiveModel(labels[shown.playbookId])}
 				</Notice>
 			{:else if shown.generationOff}
 				<Notice tone="info">{t.upload.rulesOnly}</Notice>

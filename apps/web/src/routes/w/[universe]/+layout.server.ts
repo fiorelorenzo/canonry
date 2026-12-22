@@ -22,6 +22,7 @@ import {
 	listEntityKindsForUniverse,
 	universeAccessBySlug,
 	universesForUser,
+	priceOf,
 	waitingCount
 } from '@canonry/db';
 import { toKindViews } from '#lib/kinds.ts';
@@ -59,10 +60,11 @@ export const load: LayoutServerLoad = async ({ params, locals }) => {
 	const current = universes.find((universe) => universe.id === currentRow.id);
 	if (!current) error(404, `no universe called "${params.universe}"`);
 
-	const [proposalsPending, kindRows, savePlanRunning] = await Promise.all([
+	const [proposalsPending, kindRows, savePlanRunning, askPrice] = await Promise.all([
 		waitingCount(database, currentRow.id),
 		listEntityKindsForUniverse(database, currentRow.id),
-		canonSaveRunning(database, currentRow.id)
+		canonSaveRunning(database, currentRow.id),
+		priceOf(database, 'ask.answer')
 	]);
 
 	return {
@@ -81,6 +83,8 @@ export const load: LayoutServerLoad = async ({ params, locals }) => {
 		}),
 		// An owner or an editor: the gate on `/w/` turns a viewer away (LOR-1661). Settings
 		// lists the owner's own section on it.
-		membershipRole: access.role
+		membershipRole: access.role,
+		// The price the composer states where it spends.
+		askCredits: askPrice.credits
 	};
 };

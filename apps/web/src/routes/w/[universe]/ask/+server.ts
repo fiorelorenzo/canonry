@@ -9,7 +9,7 @@
  * can never show an answer with nothing beside it, not even for one frame.
  */
 import { error } from '@sveltejs/kit';
-import { universeAccessBySlug } from '@canonry/db';
+import { InsufficientCreditsError, universeAccessBySlug } from '@canonry/db';
 import {
 	clampAskHistory,
 	runAsk,
@@ -18,7 +18,7 @@ import {
 	type AskHistoryTurn
 } from '@canonry/copilot';
 import { z } from 'zod';
-import { messages } from '#lib/i18n/index.ts';
+import { messages, type Locale } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
 import {
 	identityGateway,
@@ -100,6 +100,19 @@ export function _parseAskRequestBody(body: unknown): ParsedAskRequest | null {
 	return { question, detailLevel, history, context };
 }
 
+/** What a question that failed tells the GM: that the credits ran out, or that it failed.
+ * The error's own words stay on the server: they are English, and some name the account. */
+export function _askFailure(
+	err: unknown,
+	locale: Locale
+): { reason: 'credits' | 'failed'; message: string } {
+	const t = messages(locale).universe.ask;
+	if (err instanceof InsufficientCreditsError) {
+		return { reason: 'credits', message: t.noCredits.title };
+	}
+	return { reason: 'failed', message: t.askFailed };
+}
+
 export const POST: RequestHandler = async ({ request, params, locals }) => {
 	if (!locals.user) error(404, `no universe called "${params.universe}"`);
 	const conn = db();
@@ -173,10 +186,9 @@ export const POST: RequestHandler = async ({ request, params, locals }) => {
 					turnId: recordTurnLoss(locals.user!.id, result.loss)
 				});
 			} catch (err) {
-				send(controller, 'error', {
-					message:
-						err instanceof Error ? err.message : messages(locals.locale).universe.ask.askFailed
-				});
+				const failure = _askFailure(err, locals.locale);
+				if (failure.reason === 'failed') console.error('ask failed', err);
+				send(controller, 'error', failure);
 			} finally {
 				controller.close();
 			}

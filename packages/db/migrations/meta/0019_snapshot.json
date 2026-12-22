@@ -1,6 +1,6 @@
 {
-  "id": "371a6fed-ebbc-4bfc-ad9e-485bfe679de7",
-  "prevId": "7fbf2f27-55f1-4bab-87f9-2671365130a1",
+  "id": "4b738292-6c35-4342-8a9e-7d526b727149",
+  "prevId": "8b4aea3a-cbe6-41da-a30c-5e2b71f38c84",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -445,6 +445,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "players_session_floor": {
+          "name": "players_session_floor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -4034,12 +4040,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "told": {
-          "name": "told",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
         "image_ids": {
           "name": "image_ids",
           "type": "jsonb",
@@ -4065,6 +4065,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "told": {
+          "name": "told",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},
@@ -5408,12 +5414,6 @@
           "notNull": true,
           "default": "gen_random_uuid()"
         },
-        "universe_id": {
-          "name": "universe_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
         "entity_id": {
           "name": "entity_id",
           "type": "uuid",
@@ -5463,6 +5463,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "universe_id": {
+          "name": "universe_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
         }
       },
       "indexes": {
@@ -5510,19 +5516,6 @@
         }
       },
       "foreignKeys": {
-        "entity_source_ref_universe_id_universe_id_fk": {
-          "name": "entity_source_ref_universe_id_universe_id_fk",
-          "tableFrom": "entity_source_ref",
-          "tableTo": "universe",
-          "columnsFrom": [
-            "universe_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
         "entity_source_ref_entity_id_entity_id_fk": {
           "name": "entity_source_ref_entity_id_entity_id_fk",
           "tableFrom": "entity_source_ref",
@@ -5547,6 +5540,19 @@
             "id"
           ],
           "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "entity_source_ref_universe_id_universe_id_fk": {
+          "name": "entity_source_ref_universe_id_universe_id_fk",
+          "tableFrom": "entity_source_ref",
+          "tableTo": "universe",
+          "columnsFrom": [
+            "universe_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },
@@ -5680,6 +5686,25 @@
           "notNull": true,
           "default": 0
         },
+        "started_at": {
+          "name": "started_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "finished_at": {
+          "name": "finished_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
         "locale": {
           "name": "locale",
           "type": "text",
@@ -5716,25 +5741,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": 0
-        },
-        "started_at": {
-          "name": "started_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "finished_at": {
-          "name": "finished_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
         }
       },
       "indexes": {
