@@ -82,11 +82,13 @@
 		with it. When it searches your canon, the text of its query is embedded by the embedding
 		provider that serves your own searches; your canon is not sent to Canonry's providers because an
 		assistant read it. It can only propose. Anything it files waits in your review queue, marked
-		with the assistant's name, until you accept it. For each call it makes Canonry records which
-		tool, which universe, when, how long it took and whether it worked, to limit how fast one
-		connection can call and to see how connections are used; the record holds none of the text it
-		read or sent. Disconnecting an assistant is not yet possible from the app; it will be from
-		settings once that screen ships, and it will take effect on the assistant's next request.
+		with the assistant's name, until you accept it. For each tool call it makes, one rejected as
+		invalid included, Canonry records which tool, which universe if it reached one, when, how long
+		it took and how it ended, to limit how fast one connection can call and to see how connections
+		are used; the record holds none of the text it read or sent. A call turned away for coming too
+		fast only leaves a line in the server log, and connecting or listing the tools is not recorded.
+		Disconnecting an assistant is not yet possible from the app; it will be from settings once that
+		screen ships, and it will take effect on the assistant's next request.
 	</p>
 
 	<h2>Mail</h2>

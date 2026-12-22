@@ -13,6 +13,7 @@
 	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import type { RelationView } from '@canonry/db';
+	import { relationWord } from '#lib/components/relations/types.ts';
 	import RelationChain from './RelationChain.svelte';
 	import RelationIntervalForm from './RelationIntervalForm.svelte';
 	import { intervalSummary } from './interval-summary.ts';
@@ -26,6 +27,9 @@
 	 * LOR-1236 (guardrails 2 and 3): a row a rule worked out from other claims (`relation.derived`)
 	 * is marked "derived" in words and by a dotted line (RD3), never by colour alone, has no "When"
 	 * (it holds where its premises do), and shows the chain behind it on demand.
+	 *
+	 * LOR-1299 (the same guardrails): a row read from an entry's text and asserted by nobody
+	 * (`relation.read`) is marked "read" the same way and shows its sentences on demand.
 	 */
 	let {
 		relations,
@@ -55,10 +59,7 @@
 		{#each relations as relation (relation.claimIds.join('|'))}
 			{@const rowId = relation.claimIds.join('|')}
 			{@const when = intervalSummary(t.entry.relations, relation)}
-			{@const relationWord =
-				t.relationTypeLabel(relation.key)?.[
-					relation.direction === 'from' ? 'label' : 'inverseLabel'
-				] ?? relation.label}
+			{@const word = relationWord(t.relationTypeLabel, relation)}
 			<li
 				class="text-body"
 				data-relation-interval={when ? 'set' : 'open'}
@@ -66,7 +67,7 @@
 			>
 				<div class="flex items-start justify-between gap-2">
 					<div class="min-w-0">
-						<span class="text-muted">{relationWord}</span>
+						<span class="text-muted">{word}</span>
 						<InlineLink
 							href={resolve(`w/${universeSlug}/e/${relation.other.slug}`)}
 							data-entry-slug={relation.other.slug}
@@ -83,6 +84,15 @@
 								{t.entry.relations.derivedBadge}
 							</span>
 						{/if}
+						{#if relation.read}
+							<span
+								class="ml-1.5 inline-flex h-5 items-center rounded-full border border-line-2 px-2 text-meta text-ink-2"
+								data-read-marker
+								title={t.entry.relations.readNote}
+							>
+								{t.entry.relations.readBadge}
+							</span>
+						{/if}
 						{#if when}
 							<p class="mt-0.5 text-meta text-muted">{when}</p>
 						{/if}
@@ -93,9 +103,7 @@
 							variant="ghost"
 							size="sm"
 							class="h-6 shrink-0 px-1.5 text-meta text-muted"
-							aria-label={t.entry.relations.intervalEditFor(
-								`${relationWord} ${relation.other.name}`
-							)}
+							aria-label={t.entry.relations.intervalEditFor(`${word} ${relation.other.name}`)}
 							aria-expanded={editing === rowId}
 							onclick={() => (editing = editing === rowId ? null : rowId)}
 						>
@@ -108,8 +116,30 @@
 						chain={relation.chain}
 						{universeSlug}
 						{locale}
-						label={`${relationWord} ${relation.other.name}`}
+						label={`${word} ${relation.other.name}`}
 					/>
+				{/if}
+				{#if relation.read}
+					<details class="mt-1" data-read-sources>
+						<summary
+							class="w-fit cursor-pointer text-meta text-muted hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+							aria-label={t.entry.relations.readToggleFor(`${relationWord} ${relation.other.name}`)}
+						>
+							{t.entry.relations.readToggle}
+						</summary>
+						<ul
+							class="mt-1.5 space-y-1 border-l border-dashed border-line-2 pl-3 text-meta text-muted"
+						>
+							{#each relation.read as sentence (`${sentence.entry.id} ${sentence.text}`)}
+								<li>
+									<InlineLink href={resolve(`w/${universeSlug}/e/${sentence.entry.slug}`)}>
+										{sentence.entry.name}
+									</InlineLink>:
+									<span class="italic">&ldquo;{sentence.text}&rdquo;</span>
+								</li>
+							{/each}
+						</ul>
+					</details>
 				{/if}
 				{#if canWrite && !relation.derived && editing === rowId}
 					<RelationIntervalForm

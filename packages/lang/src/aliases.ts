@@ -1,3 +1,5 @@
+import { stripMentionSyntax } from './mentions.js';
+
 // LOR-1232, design "Multilingual": an alias is a name an entry goes by, and it carries the
 // language that name is in, so "Il Ratto Dorato" and "The Gilded Rat" are two aliases of one inn.
 //
@@ -110,6 +112,32 @@ export function mergeAliasTexts(
 		}),
 		ownName
 	);
+}
+
+const LEADING_ARTICLE = /^(?:(?:the|a|an|il|lo|la|i|gli|le|un|uno|una) |(?:l|un)')/;
+
+/** A name as it is compared when it is found inside prose (LOR-1299): no `[[ ]]`, one kind of
+ * apostrophe, case and spacing aside. */
+export function nameKey(text: string): string {
+	return aliasKey(stripMentionSyntax(text).replace(/\u2019/g, "'"));
+}
+
+/** The entries a mention in prose names, by name or alias. An exact match wins; failing one, a
+ * leading article on either side is ignored ("Ashen Ledger" is "The Ashen Ledger"). Two or more
+ * results mean the mention does not say which. */
+export function entriesNamed<T extends { name: string; aliases: readonly EntityAlias[] }>(
+	entries: readonly T[],
+	mention: string
+): T[] {
+	const key = nameKey(mention);
+	const named = (match: (name: string) => boolean) =>
+		entries.filter(
+			(entry) => match(entry.name) || entry.aliases.some((alias) => match(alias.text))
+		);
+	const exact = named((name) => nameKey(name) === key);
+	if (exact.length > 0) return exact;
+	const bare = key.replace(LEADING_ARTICLE, '');
+	return named((name) => nameKey(name).replace(LEADING_ARTICLE, '') === bare);
 }
 
 /** Whether `query` is one of the aliases' texts (case-insensitive). */

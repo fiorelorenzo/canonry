@@ -85,7 +85,13 @@ export async function pinCardsFor(
 				slug: pin.entity.slug,
 				hopDistance: pin.hopDistance,
 				via: pin.via
-					? { relationLabel: pin.via.relationLabel, entityName: pin.via.entityName }
+					? {
+							key: pin.via.key,
+							direction: pin.via.direction,
+							label: pin.via.label,
+							entityName: pin.via.entityName,
+							read: pin.via.read
+						}
 					: null,
 				warm: briefStatusFrom(artifact),
 				hasPendingProposal: pendingTargetIds.has(pin.entity.id)

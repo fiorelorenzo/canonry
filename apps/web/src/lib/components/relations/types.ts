@@ -66,6 +66,22 @@ export type RelationCatalogueFormResult =
 	| MergeActionResult
 	| TranslateActionResult;
 
+/**
+ * The word a relation takes on the side it is being read from: `direction` is `from` when the
+ * entry the row is about is the claim's subject, `to` when it is the object. The i18n bundle by
+ * `key` first (the shipped predicates), else `label`, which every query has already resolved for
+ * that side and the interface locale (a universe's own predicate).
+ */
+export function relationWord(
+	lookup: (key: string) => { label: string; inverseLabel: string } | undefined,
+	relation: { key: string; direction: 'from' | 'to'; label: string }
+): string {
+	return (
+		lookup(relation.key)?.[relation.direction === 'from' ? 'label' : 'inverseLabel'] ??
+		relation.label
+	);
+}
+
 /** #196 (decision L1): the settings catalogue table and its rename/widen/merge dialogs
  * all show the same two columns - a shipped type's label and inverse label - and all
  * need the same fallback chain: the i18n bundle by `key` first (the shipped ten), then

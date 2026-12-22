@@ -73,6 +73,17 @@ if ! grep -q "^applied 0 of $n migrations\$" <<<"$second"; then
 	exit 1
 fi
 
+# LOR-1388: the same image without ORIGIN has to exit non-zero and say why. `timeout` is what
+# ends the check if it serves instead.
+if refused=$(timeout 60 docker run --rm --name "$container_name-no-origin" --network host \
+	-e DATABASE_URL="$DATABASE_URL" "$image_tag" 2>&1) ||
+	! grep -q 'ORIGIN is not set' <<<"$refused"; then
+	docker rm -f "$container_name-no-origin" >/dev/null 2>&1 || true
+	echo "::error::a production container without ORIGIN did not refuse to start"
+	printf '%s\n' "$refused"
+	exit 1
+fi
+
 # --network host: the simplest way for the freshly built container to reach
 # Postgres, whether that is the CI service container on 127.0.0.1:5432 or
 # this script's own one above.

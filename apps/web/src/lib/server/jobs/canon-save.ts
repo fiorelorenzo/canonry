@@ -22,12 +22,12 @@
  * `modelFactory` are process-level singletons already. `CanonSaveJobInput` (`store.ts`)
  * keeps only what a Postgres row can actually hold.
  *
- * Two engines, two independent outcomes per job - a failure in one never blocks the
- * other, and both check guardrail 4 and spend independently before either runs
- * (`requireAiEnabled` is the first line of both `planPropagation` and `runAudit` in
- * `@canonry/copilot`, so "no spend while AI is off" holds without this file re-checking
- * it - re-checking it here would just be a second place for that rule to drift from the
- * first).
+ * Every engine has its own outcome per job - a failure in one never blocks another, and each
+ * that calls a model checks guardrail 4 itself (`requireAiEnabled` in `planPropagation`,
+ * `runAudit` and `readEntry` of `@canonry/copilot`, so "no spend while AI is off" holds without
+ * this file re-checking it - re-checking it here would just be a second place for that rule to
+ * drift from the first). The reading pass (LOR-1299) runs only for a job a human save scheduled,
+ * and writes `reading` claims and `draft_entity` proposals, never an entry.
  *
  * What this file deliberately does NOT call: `generatePlanDiffs`. Decision C3
  * (`docs/design/DECISIONS.md`) is "flat checklist, entries droppable before any diff is
@@ -75,7 +75,7 @@
  * (`unindexedEntities` in `@canonry/indexing` carries the list).
  */
 import { DEFAULT_LOCALE, toLocale, type Locale } from '@canonry/lang';
-import { AiDisabledError, planPropagation, runAudit } from '@canonry/copilot';
+import { AiDisabledError, planPropagation, readEntry, runAudit } from '@canonry/copilot';
 import type { GatewayWrapper, ModelFactory } from '@canonry/copilot';
 import { createEmbeddingModel, ModelNotConfiguredError, resolveModel } from '@canonry/ai';
 import {
@@ -92,8 +92,12 @@ import {
 	entityIndexCandidatesForUniverse,
 	entityIndexTargetById,
 	entityIndexTargetByRevisionId,
+	isReadingDraft,
 	propagationCapForUniverse,
-	type Db
+	readingDraftSource,
+	readingTarget,
+	type Db,
+	type ProposalRow
 } from '@canonry/db';
 import { db } from '#lib/server/db.ts';
 import { identityGateway, modelFactory, vectorClient } from '#lib/server/copilot.ts';
@@ -113,7 +117,8 @@ import type {
 	CanonSaveJobResult,
 	EngineOutcome,
 	EntityIndexJobInput,
-	IndexOutcome
+	IndexOutcome,
+	ReadingOutcome
 } from './store.js';
 import {
 	claimNextIndexBackfill,
@@ -138,7 +143,8 @@ export type {
 	CanonSaveJobResult,
 	EngineOutcome,
 	EntityIndexJobInput,
-	IndexOutcome
+	IndexOutcome,
+	ReadingOutcome
 } from './store.js';
 
 export type { UniverseIndexBackfillRow } from './backfill-store.js';
@@ -175,7 +181,7 @@ function logEngineFailure(
 	err: unknown,
 	universeId: string,
 	entityId: string,
-	engine: 'propagate.plan' | 'audit.flag' | 'index.entity'
+	engine: 'propagate.plan' | 'audit.flag' | 'index.entity' | 'reading.extract'
 ): { errorName: string; message: string } {
 	const errorName = err instanceof Error ? err.name : 'UnknownError';
 	const message = err instanceof Error ? err.message : String(err);
@@ -246,6 +252,31 @@ async function runAuditEngine(input: EngineRunInput): Promise<EngineOutcome> {
 		return result.plan ? { status: 'ok', planId: result.plan.id } : { status: 'no-change' };
 	} catch (err) {
 		return describeEngineFailure(err, input.universeId, input.entityId, 'audit.flag');
+	}
+}
+
+/** LOR-1299: reads the entry's unread sentences into claims. Only for a job that names a saved
+ * revision (`triggerRevisionId`): a human save, or the re-read of an entry after the GM confirmed
+ * a name it mentions. An accept's own index job, an import and a backfill name none. It reads the
+ * entry as it is when it runs, not the row's bodies, so a later save makes this one `stale`
+ * rather than wrong. */
+async function runReadingEngine(input: EngineRunInput): Promise<ReadingOutcome> {
+	if (input.triggerRevisionId === null) return { status: 'no-change' };
+	try {
+		return await readEntry({
+			db: input.db,
+			userId: input.userId,
+			universeId: input.universeId,
+			entityId: input.entityId,
+			locale: input.locale,
+			modelFactory: input.modelFactory,
+			gateway: input.gateway
+		});
+	} catch (err) {
+		return {
+			status: 'error',
+			...logEngineFailure(err, input.universeId, input.entityId, 'reading.extract')
+		};
 	}
 }
 
@@ -613,12 +644,13 @@ export function createCanonSaveJobQueue(options: CanonSaveJobQueueOptions): Cano
 			// answer in the default language.
 			locale: toLocale(row.locale) ?? DEFAULT_LOCALE
 		};
-		const [propagation, audit, index] = await Promise.all([
+		const [propagation, audit, index, reading] = await Promise.all([
 			runPropagationEngine(input),
 			runAuditEngine(input),
-			runIndexEngine(input, { vectorClient: qdrant, embeddingModelFactory })
+			runIndexEngine(input, { vectorClient: qdrant, embeddingModelFactory }),
+			runReadingEngine(input)
 		]);
-		await completeCanonSaveJob(conn, row.id, { propagation, audit, index });
+		await completeCanonSaveJob(conn, row.id, { propagation, audit, index, reading });
 	}
 
 	const handlers: DurableQueueHandlers<CanonSaveJobRow> = {
@@ -1155,13 +1187,14 @@ export function scheduleEntityIndexJob(input: EntityIndexJobInput): void {
 
 /**
  * The accept sites' one line: schedule the index job for whatever entity this accepted
- * proposal wrote, or do nothing when it wrote none.
+ * proposal wrote, and, for a confirmed draft a reading filed, a re-read of the entry that named
+ * it, which is what turns that sentence into its claim (LOR-1299).
  *
  * Every route that accepts a proposal calls this after the accept has committed, the same
- * ordering rule the editor's save follows for `scheduleCanonSaveJob`. Typed on the one field
- * it reads rather than on `ProposalRow`, because `appliedRevisionId` is the whole question: it
- * is null for a relation accept and for a relation-type vocabulary accept, neither of which
- * writes an entity, and it names the revision that created or rewrote one otherwise.
+ * ordering rule the editor's save follows for `scheduleCanonSaveJob`. `appliedRevisionId` is
+ * null for a relation accept, for a relation-type vocabulary accept and for a reading's draft
+ * that landed on an entry already there, none of which writes an entity, and it names the
+ * revision that created or rewrote one otherwise.
  * `acceptProposal` creates a `create` proposal's entity inside its own transaction without
  * writing the id back onto the proposal row, so the revision is the only link to it.
  *
@@ -1173,18 +1206,32 @@ export function scheduleEntityIndexJob(input: EntityIndexJobInput): void {
  */
 export async function scheduleIndexAfterAccept(
 	conn: Db,
-	accepted: { appliedRevisionId: string | null },
-	actor: { userId: string; locale: Locale }
+	accepted: ProposalRow,
+	actor: { userId: string; locale: Locale },
+	schedule: (input: EntityIndexJobInput) => void = scheduleEntityIndexJob
 ): Promise<void> {
-	if (!accepted.appliedRevisionId) return;
-	const target = await entityIndexTargetByRevisionId(conn, accepted.appliedRevisionId);
-	if (!target) return;
-	scheduleEntityIndexJob({
-		universeId: target.universeId,
-		entityId: target.id,
-		entityName: target.name,
+	if (accepted.appliedRevisionId) {
+		const target = await entityIndexTargetByRevisionId(conn, accepted.appliedRevisionId);
+		if (target) {
+			schedule({
+				universeId: target.universeId,
+				entityId: target.id,
+				entityName: target.name,
+				userId: actor.userId,
+				locale: actor.locale
+			});
+		}
+	}
+	const from = isReadingDraft(accepted) ? readingDraftSource(accepted) : null;
+	const source = from ? await readingTarget(conn, from.entityId) : null;
+	if (!source) return;
+	schedule({
+		universeId: source.universeId,
+		entityId: source.entityId,
+		entityName: source.entityName,
 		userId: actor.userId,
-		locale: actor.locale
+		locale: actor.locale,
+		readRevisionId: source.revisionId
 	});
 }
 

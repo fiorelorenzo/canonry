@@ -2,6 +2,7 @@
 	import { resolve } from '$app/paths';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import type { PublicRelationRow } from '@canonry/db';
+	import { relationWord } from '#lib/components/relations/types.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 
 	let {
@@ -40,8 +41,7 @@
 			{#each relations as rel (rel.key + rel.other.id)}
 				<li class="text-body">
 					<span class="text-muted">
-						{t.relationTypeLabel(rel.key)?.[rel.direction === 'from' ? 'label' : 'inverseLabel'] ??
-							rel.label}
+						{relationWord(t.relationTypeLabel, rel)}
 					</span>
 
 					<InlineLink href={resolve(`p/${universeSlug}/${rel.other.slug}`)} class="ml-1">

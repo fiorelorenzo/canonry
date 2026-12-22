@@ -32,7 +32,7 @@ export {
 	type BlockingClaim,
 	type SessionOrdinalRow
 } from './queries/sessions.js';
-export { relationsFor, type RelationView } from './queries/relations.js';
+export { relationsFor, type ReadSentence, type RelationView } from './queries/relations.js';
 export {
 	refreshDerivedClaims,
 	lockDerivation,
@@ -52,7 +52,6 @@ export {
 } from './queries/constraint-flags.js';
 export {
 	correctedTriples,
-	isReadingCorrected,
 	markReadingWrong,
 	ReadingCorrectionError,
 	READING_WRONG_REASON,
@@ -60,6 +59,22 @@ export {
 	type ReadingCorrectionRefusal,
 	type ReadingTriple
 } from './queries/reading-corrections.js';
+export {
+	applyReading,
+	isReadingDraft,
+	readingDraftSource,
+	readingTarget,
+	readableNames,
+	readableSentences,
+	sentenceHash,
+	type ApplyReadingInput,
+	type ApplyReadingOutcome,
+	type ReadableName,
+	type ReadingClaim,
+	type ReadingDraft,
+	type ReadingResult,
+	type ReadingTarget
+} from './queries/readings.js';
 export {
 	relationTypesForUniverse,
 	listRelationTypesForUniverse,

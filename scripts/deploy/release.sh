@@ -94,6 +94,7 @@ secrets_file="${secrets_file:-$base/shared/secrets.env}"
 [ -f "$compose_src" ] || die "compose source not found: $compose_src"
 [ -f "$secrets_file" ] || die "secrets file not found: $secrets_file -- create it on prodbox out of band, this script never writes it"
 validate_database_url "$secrets_file"
+validate_origin "$secrets_file"
 
 deployed_json="$base/DEPLOYED.json"
 

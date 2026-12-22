@@ -380,7 +380,7 @@
 						canWrite={canWriteIntervals}
 					/>
 				{:else if section.id === 'facts'}
-					<FactsPanel {facts} {activeFactId} onToggle={onFactToggle} {locale} />
+					<FactsPanel {universeSlug} {facts} {activeFactId} onToggle={onFactToggle} {locale} />
 				{:else if section.id === 'images'}
 					<EntryMediaPanel
 						{universeSlug}

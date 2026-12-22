@@ -64,7 +64,9 @@
 	function reasonText(reason: EvidenceReason): string {
 		switch (reason.kind) {
 			case 'relation':
-				return t.reasonRelation(reason.path.join(' \u2192 '), reason.hops);
+				return reason.read
+					? `${t.reasonRelation(reason.path.join(' \u2192 '), reason.hops)} \u00b7 ${t.reasonRelationRead}`
+					: t.reasonRelation(reason.path.join(' \u2192 '), reason.hops);
 			case 'mention':
 				return t.reasonMention(reason.direction, reason.matchedText);
 			case 'embedding':

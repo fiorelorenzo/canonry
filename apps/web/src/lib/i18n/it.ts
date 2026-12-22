@@ -727,6 +727,10 @@ export const it: Messages = {
 			intervalCancel: 'Annulla',
 			intervalNoSessions:
 				'Questo universo non ha ancora sessioni, quindi non c\u2019\u00e8 una sessione da cui farla iniziare o finire.',
+			readBadge: 'letta',
+			readNote: 'Letta dal testo di una voce. Non l\u2019hai impostata tu come relazione.',
+			readToggle: 'Dal testo',
+			readToggleFor: (relation) => `Dal testo: ${relation}`,
 			derivedBadge: 'derivata',
 			derivedNote:
 				'Ricavata da altre relazioni, non scritta da nessuno. Vale solo dove valgono tutte le relazioni su cui si appoggia, e sparisce se una di esse sparisce.',
@@ -751,6 +755,8 @@ export const it: Messages = {
 		},
 
 		facts: {
+			readBadge: 'letto',
+			readNote: 'Letto dal testo di una voce. Non l\u2019hai impostato tu come fatto.',
 			empty: 'Nessun fatto estratto finora.',
 			explanation:
 				"I fatti provengono dalla prosa della voce: per questa voce l'estrazione non è ancora stata eseguita."
@@ -1276,6 +1282,7 @@ export const it: Messages = {
 				const form = pluralRules('it').select(hops);
 				return `relazione ${path}, ${hops} ${form === 'one' ? 'salto' : 'salti'}`;
 			},
+			reasonRelationRead: 'attraverso una relazione letta dal testo',
 			reasonMention: (direction, matchedText) =>
 				`menzione ${direction === 'forward' ? 'in avanti' : "all'indietro"} ("${matchedText}")`,
 			reasonEmbedding: 'solo somiglianza testuale, nessun collegamento nel grafo',
@@ -1702,6 +1709,7 @@ export const it: Messages = {
 			declaredPlace: 'il luogo dichiarato',
 			hopsFromPlace: (hops) => `a ${hops} ${hops === 1 ? 'salto' : 'salti'} dal luogo dichiarato`,
 			pendingProposal: 'proposta in attesa',
+			readRelation: 'letta',
 			warmBriefAt: (relativeTime) => `sintesi precalcolata · ${relativeTime}`,
 			staleSince: (relativeTime) => `obsoleta da ${relativeTime}, si aggiorna al prossimo innesco`,
 			notWarmedThisSession: 'non precalcolato in questa sessione',
@@ -2037,6 +2045,7 @@ export const it: Messages = {
 				activityRelation: (fromName, label, toName) => `${fromName} ${label} ${toName}`,
 				activityWork: (workName, nodeTitle) => `${nodeTitle} \u00b7 ${workName}`,
 				authorAi: 'accettato dal Loremaster',
+				readFromText: 'letta dal testo',
 				browseEntries: 'Sfoglia tutte le voci'
 			},
 			entries: {

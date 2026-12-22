@@ -66,6 +66,9 @@
 			{#if item.kind !== 'work' && item.authorKind === 'ai_accepted'}
 				<span class="shrink-0 text-meta text-muted">{t.authorAi}</span>
 			{/if}
+			{#if item.kind === 'relation' && item.read}
+				<span class="shrink-0 text-meta text-muted" data-read-marker>{t.readFromText}</span>
+			{/if}
 			<span class="shrink-0 font-mono text-meta text-muted tabular-nums">
 				{relativeTime(item.at, relativeTimeT)}
 			</span>

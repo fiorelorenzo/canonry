@@ -6,6 +6,7 @@ import {
 	type ClaimInterval,
 	type ClaimIntervalViolation
 } from '../schema/claim-interval.js';
+import { entity } from '../schema/entity.js';
 import type { AuthorKind, ClaimSourceKind, ClaimStatus } from '../schema/enums.js';
 import { relationType } from '../schema/relation.js';
 import { revision } from '../schema/revision.js';
@@ -106,6 +107,12 @@ export interface EntityFact {
 	sourceRevisionId: string;
 	sourceExcerpt: string;
 	authorKind: AuthorKind;
+	/** LOR-1299 (guardrail 2): the machine read it from a sentence, rather than somebody asserting or
+	 * accepting it. */
+	read: boolean;
+	/** The entry that sentence is in, which the span indexes: a reading of one entry's text can say
+	 * a thing about another. */
+	sourceEntry: { id: string; name: string; slug: string };
 }
 
 export async function factsForEntity(db: Db, entityId: string): Promise<EntityFact[]> {
@@ -116,11 +123,14 @@ export async function factsForEntity(db: Db, entityId: string): Promise<EntityFa
 			spanStart: claim.spanStart,
 			spanEnd: claim.spanEnd,
 			sourceRevisionId: claim.sourceRevisionId,
+			sourceKind: claim.sourceKind,
 			authorKind: claim.authorKind,
-			sourceBody: revision.body
+			sourceBody: revision.body,
+			sourceEntry: { id: entity.id, name: entity.name, slug: entity.slug }
 		})
 		.from(claim)
 		.innerJoin(revision, eq(revision.id, claim.sourceRevisionId))
+		.innerJoin(entity, eq(entity.id, revision.entityId))
 		.where(
 			and(
 				eq(claim.subjectEntityId, entityId),
@@ -137,7 +147,9 @@ export async function factsForEntity(db: Db, entityId: string): Promise<EntityFa
 		spanEnd: row.spanEnd ?? 0,
 		sourceRevisionId: row.sourceRevisionId ?? '',
 		sourceExcerpt: row.sourceBody.slice(row.spanStart ?? 0, row.spanEnd ?? 0),
-		authorKind: row.authorKind
+		authorKind: row.authorKind,
+		read: row.sourceKind === 'reading',
+		sourceEntry: row.sourceEntry
 	}));
 }
 

@@ -74,7 +74,7 @@ export PATH="$stub_bin:$PATH"
 base="$work/base"
 mkdir -p "$base/shared"
 export FAKE_BASE="$base"
-printf 'DATABASE_URL=postgres://canonry:canonry@localhost:5432/canonry\n' >"$base/shared/secrets.env"
+printf 'DATABASE_URL=postgres://canonry:canonry@localhost:5432/canonry\nORIGIN=https://canonry.test\n' >"$base/shared/secrets.env"
 compose_src="$work/compose.yml"
 printf 'services: {}\n' >"$compose_src"
 

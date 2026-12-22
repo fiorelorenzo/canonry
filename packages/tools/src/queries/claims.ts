@@ -22,7 +22,12 @@ import {
 	relationTypeLabel,
 	revision
 } from '@canonry/db/schema';
-import { isPlayerVisibleSpan, RELATION_TYPE_CATALOGUE, stripMentionSyntax } from '@canonry/lang';
+import {
+	isPlayerVisibleSpan,
+	isStillPlayerVisible,
+	RELATION_TYPE_CATALOGUE,
+	stripMentionSyntax
+} from '@canonry/lang';
 import { audienceOf, type Audience, type ToolContext } from '../context.js';
 import type { ClaimView, EntryRef, Evidence, Predicate } from '../schemas.js';
 
@@ -196,6 +201,7 @@ export async function collectClaims(ctx: ToolContext, query: ClaimQuery): Promis
 				subject: refColumns(subject, subjectKind, audience),
 				object: refColumns(object, objectKind, audience),
 				sourceBody: revision.body,
+				entryBody: sourceEntity.body,
 				source: refColumns(sourceEntity, sourceEntityKind, audience)
 			})
 			.from(claim)
@@ -266,6 +272,7 @@ interface RawClaimRow {
 	subject: RawRef;
 	object: RawRef;
 	sourceBody: string | null;
+	entryBody: string | null;
 	source: RawRef;
 }
 
@@ -283,8 +290,16 @@ function toView(
 	let span: Evidence['span'] = null;
 	if (row.spanStart !== null && row.spanEnd !== null && row.sourceBody !== null) {
 		// Guardrail 6 and #306: a span that touches a fence is withheld with the claim.
-		if (audience === 'table' && !isPlayerVisibleSpan(row.sourceBody, row.spanStart, row.spanEnd)) {
-			return null;
+		if (audience === 'table') {
+			if (!isPlayerVisibleSpan(row.sourceBody, row.spanStart, row.spanEnd)) return null;
+			// A reading is shown only while the entry still says its sentence (LOR-1299).
+			const sentence = row.sourceBody.slice(row.spanStart, row.spanEnd);
+			if (
+				row.predicate.key !== 'statement' &&
+				!isStillPlayerVisible(row.entryBody ?? '', sentence)
+			) {
+				return null;
+			}
 		}
 		// The offsets are into the stored body, which only the GM can read: a non-GM gets the
 		// excerpt and no offset, so nothing invites slicing text they were never given.

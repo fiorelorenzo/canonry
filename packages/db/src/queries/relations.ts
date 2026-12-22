@@ -1,7 +1,9 @@
-import { and, asc, eq, isNotNull, or, sql } from 'drizzle-orm';
+import { stripMentionSyntax } from '@canonry/lang';
+import { and, asc, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '../client.js';
 import { entity } from '../schema/entity.js';
+import { revision } from '../schema/revision.js';
 import { entityKind } from '../schema/entity-kind.js';
 import type { EntityKindKey } from '../schema/entity-kind.js';
 import { claim } from '../schema/claim.js';
@@ -43,6 +45,47 @@ export interface RelationView {
 	/** For a derived row, the claims it stands on in the order to read them, itself last
 	 * (guardrail 3); null otherwise. */
 	chain: DerivationChain | null;
+	/** LOR-1299 (guardrails 2 and 3): set when every claim behind the row was read from an entry's
+	 * text, with the sentences it was read from. A row somebody also asserted or accepted is theirs,
+	 * and this is null. */
+	read: ReadSentence[] | null;
+}
+
+/** A sentence a claim was read from, and the entry it is in. */
+export interface ReadSentence {
+	entry: { id: string; name: string; slug: string };
+	/** As written, without the `[[ ]]` of a mention. */
+	text: string;
+}
+
+interface SourceSpan {
+	revisionId: string;
+	spanStart: number;
+	spanEnd: number;
+}
+
+/** The sentence behind each span, in order. Sliced here and not in SQL: spans count UTF-16 code
+ * units. */
+export async function readSentences(db: Db, spans: SourceSpan[]): Promise<ReadSentence[]> {
+	const sources = await db
+		.select({
+			revisionId: revision.id,
+			body: revision.body,
+			id: entity.id,
+			name: entity.name,
+			slug: entity.slug
+		})
+		.from(revision)
+		.innerJoin(entity, eq(entity.id, revision.entityId))
+		.where(inArray(revision.id, [...new Set(spans.map((span) => span.revisionId))]));
+	const byRevision = new Map(sources.map((source) => [source.revisionId, source]));
+	return spans.map((span) => {
+		const source = byRevision.get(span.revisionId)!;
+		return {
+			entry: { id: source.id, name: source.name, slug: source.slug },
+			text: stripMentionSyntax(source.body.slice(span.spanStart, span.spanEnd))
+		};
+	});
 }
 
 const otherEntity = alias(entity, 'other_entity');
@@ -94,6 +137,9 @@ export async function relationsFor(
 			>`case when ${claim.subjectEntityId} = ${entityId} then 'from' else 'to' end`,
 			claimId: claim.id,
 			sourceKind: claim.sourceKind,
+			revisionId: claim.sourceRevisionId,
+			spanStart: claim.spanStart,
+			spanEnd: claim.spanEnd,
 			validFrom: claim.validFrom,
 			validTo: claim.validTo,
 			validLabel: claim.validLabel
@@ -132,18 +178,37 @@ export async function relationsFor(
 	// interval are one row (B12), and a relationship that held twice (king until session 5, king
 	// again from session 8) is two, because they are two things to read and to edit.
 	const byIdentity = new Map<string, RelationView>();
-	for (const { claimId, sourceKind, ...row } of rows) {
+	const asserted = new Set<RelationView>();
+	const readSpans: (SourceSpan & { view: RelationView })[] = [];
+	for (const { claimId, sourceKind, revisionId, spanStart, spanEnd, ...row } of rows) {
 		const derived = sourceKind === 'derived';
 		const identity = `${row.key}|${row.direction}|${row.other.id}|${row.validFrom ?? ''}|${row.validTo ?? ''}|${derived}`;
-		const known = byIdentity.get(identity);
-		if (known) {
-			known.claimIds.push(claimId);
-			known.validLabel ??= row.validLabel;
+		let view = byIdentity.get(identity);
+		if (view) {
+			view.claimIds.push(claimId);
+			view.validLabel ??= row.validLabel;
 		} else {
-			byIdentity.set(identity, { ...row, claimIds: [claimId], derived, chain: null });
+			view = { ...row, claimIds: [claimId], derived, chain: null, read: null };
+			byIdentity.set(identity, view);
+		}
+		if (sourceKind === 'reading') {
+			readSpans.push({ view, revisionId: revisionId!, spanStart: spanStart!, spanEnd: spanEnd! });
+		} else {
+			asserted.add(view);
 		}
 	}
 	const views = [...byIdentity.values()];
+	const onlyRead = readSpans.filter((span) => !asserted.has(span.view));
+	if (onlyRead.length > 0) {
+		const sentences = await readSentences(db, onlyRead);
+		for (const [index, { view }] of onlyRead.entries()) {
+			const sentence = sentences[index]!;
+			view.read ??= [];
+			if (!view.read.some((s) => s.entry.id === sentence.entry.id && s.text === sentence.text)) {
+				view.read.push(sentence);
+			}
+		}
+	}
 	const derivedIds = views.filter((view) => view.derived).flatMap((view) => view.claimIds);
 	if (derivedIds.length > 0) {
 		const chains = await derivationChains(db, derivedIds, locale);

@@ -12,7 +12,7 @@ import { entityKind } from '../schema/entity-kind.js';
 import type { WarmArtifactKind } from '../schema/enums.js';
 import type { EntityKindKey } from '../schema/entity-kind.js';
 import { claim } from '../schema/claim.js';
-import { relationType } from '../schema/relation.js';
+import { relationType, relationTypeLabel } from '../schema/relation.js';
 import { revision } from '../schema/revision.js';
 import { sessionContext, warmArtifact } from '../schema/table.js';
 
@@ -249,7 +249,18 @@ export async function endSessionContext(
 export interface PinnedNeighbor {
 	entity: { id: string; name: string; type: EntityKindKey; slug: string };
 	hopDistance: number;
-	via: { relationLabel: string; entityId: string; entityName: string } | null;
+	/** The claim joining this entry to the one before it on the path, read from **this** entry:
+	 * `direction` is `from` when this entry is the claim's subject, and `label` is the word for
+	 * that side, so "this entry `label` `entityName`" is the sentence (as `RelationView`). */
+	via: {
+		key: string;
+		direction: 'from' | 'to';
+		label: string;
+		entityId: string;
+		entityName: string;
+		/** The edge is one a reading found and nobody asserted (guardrail 2). */
+		read: boolean;
+	} | null;
 }
 
 /** SPEC §8's instant lane: "pins the main characters of that place (a 2-hop graph query,
@@ -262,7 +273,7 @@ export interface PinnedNeighbor {
 export async function pinnedNeighbors(
 	db: Db,
 	placeEntityId: string,
-	opts?: { hops?: number; atSession?: number | null }
+	opts?: { hops?: number; atSession?: number | null; locale?: string | undefined }
 ): Promise<PinnedNeighbor[]> {
 	const hops = opts?.hops ?? 2;
 	// LOR-1234 (B22): table mode walks the claims that hold at the session the table is
@@ -275,15 +286,21 @@ export async function pinnedNeighbors(
 		atSession === null
 			? sql`true`
 			: sql`(r.valid_from is null or r.valid_from <= ${atSession}) and (r.valid_to is null or r.valid_to >= ${atSession})`;
+	// A universe's own predicate has its saved translation for `locale`; a shipped one has no
+	// row here and the caller words it from its catalogue by `key`.
+	const locale = opts?.locale ?? null;
 	const rows = await db.execute<{
 		entity_id: string;
 		name: string;
 		type: EntityKindKey;
 		slug: string;
 		hop_distance: number;
+		relation_key: string | null;
+		direction: 'from' | 'to';
 		relation_label: string | null;
 		via_entity_id: string | null;
 		via_entity_name: string | null;
+		read: boolean | null;
 	}>(sql`
 		with recursive ring as (
 			select ${placeEntityId}::uuid as entity_id, 0 as depth,
@@ -299,21 +316,31 @@ export async function pinnedNeighbors(
 			where ring.depth < ${hops} and r.status = 'active' and r.source_kind <> 'derived' and r.object_entity_id is not null and ${holds}
 		),
 		nearest as (
-			select distinct on (entity_id) entity_id, depth, relation_id, via_entity_id
+			-- Of the edges that reach an entry in the fewest steps, one somebody asserted before one
+			-- that was read.
+			select distinct on (ring.entity_id) ring.entity_id, depth, relation_id, via_entity_id
 			from ring
-			where entity_id <> ${placeEntityId}::uuid
-			order by entity_id, depth asc
+			left join ${claim} edge on edge.id = ring.relation_id
+			where ring.entity_id <> ${placeEntityId}::uuid
+			order by ring.entity_id, depth asc, edge.source_kind = 'reading' asc
 		)
 		select
 			e.id as entity_id, e.name, k.key as type, e.slug,
 			nearest.depth as hop_distance,
-			case when r.subject_entity_id = nearest.via_entity_id then rt.label else rt.inverse_label end as relation_label,
-			via.id as via_entity_id, via.name as via_entity_name
+			rt.key as relation_key,
+			case when r.subject_entity_id = nearest.entity_id then 'from' else 'to' end as direction,
+			case when r.subject_entity_id = nearest.entity_id
+				then coalesce(tl.label, rt.label)
+				else coalesce(tl.inverse_label, rt.inverse_label)
+			end as relation_label,
+			via.id as via_entity_id, via.name as via_entity_name,
+			r.source_kind = 'reading' as read
 		from nearest
 		join ${entity} e on e.id = nearest.entity_id
 		join ${entityKind} k on k.id = e.kind_id
 		left join ${claim} r on r.id = nearest.relation_id
 		left join ${relationType} rt on rt.id = r.predicate_id
+		left join ${relationTypeLabel} tl on tl.relation_type_id = rt.id and tl.locale = ${locale}
 		left join ${entity} via on via.id = nearest.via_entity_id
 		order by nearest.depth asc, e.name asc
 	`);
@@ -322,11 +349,14 @@ export async function pinnedNeighbors(
 		entity: { id: row.entity_id, name: row.name, type: row.type, slug: row.slug },
 		hopDistance: Number(row.hop_distance),
 		via:
-			row.via_entity_id && row.relation_label
+			row.via_entity_id && row.relation_key && row.relation_label
 				? {
-						relationLabel: row.relation_label,
+						key: row.relation_key,
+						direction: row.direction,
+						label: row.relation_label,
 						entityId: row.via_entity_id,
-						entityName: row.via_entity_name ?? ''
+						entityName: row.via_entity_name ?? '',
+						read: row.read === true
 					}
 				: null
 	}));

@@ -34,6 +34,7 @@
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { Textarea } from '#lib/components/ui/textarea/index.ts';
 	import MapPinIcon from '@lucide/svelte/icons/map-pin';
+	import { relationWord } from '#lib/components/relations/types.ts';
 	import type { PinCard } from './types';
 
 	type DeckWarm = { status: 'ready'; text: string | null; stale: boolean } | { status: 'missing' };
@@ -167,7 +168,10 @@
 	}
 
 	function pinReason(pin: DeckPin): string {
-		if (pin.via) return `${pin.via.relationLabel} ${pin.via.entityName}`;
+		if (pin.via) {
+			const edge = `${relationWord(messages(locale).relationTypeLabel, pin.via)} ${pin.via.entityName}`;
+			return pin.via.read ? `${edge} \u00b7 ${tPinned.readRelation}` : edge;
+		}
 		return pin.hopDistance === 0 ? tPinned.declaredPlace : tPinned.hopsFromPlace(pin.hopDistance);
 	}
 

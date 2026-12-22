@@ -373,6 +373,64 @@ describe('proposals', () => {
 				.orderBy(revision.createdAt);
 			expect(revisions).toHaveLength(2);
 			expect(revisions[1]?.id).toBe(secondAccepted.appliedRevisionId);
+
+			// Undoing that fold puts the winner's text back; it never deletes the winner's entry.
+			await undoAcceptedProposal(db, { proposalId: second.id });
+			const [restored] = await db.select().from(entity).where(eq(entity.id, target.id));
+			expect(restored?.body).toBe('Commands the harbour watch.');
+		});
+
+		it('a create-kind accept never writes over an entry a person wrote: it lands beside it, and undo removes only that', async () => {
+			const { u } = await fixture();
+			const slug = unique('valdoria');
+			const [own] = await db
+				.insert(entity)
+				.values({
+					universeId: u.id,
+					kindId: SHIPPED_ENTITY_KIND_ID.place,
+					name: 'Valdoria',
+					slug,
+					body: 'My own words about the city.'
+				})
+				.returning();
+			await db.insert(revision).values({
+				universeId: u.id,
+				entityId: own!.id,
+				authorKind: 'human',
+				name: 'Valdoria',
+				body: own!.body
+			});
+			const { proposals } = await createProposalPlan(db, {
+				universeId: u.id,
+				trigger: 'import',
+				summary: 'x',
+				candidateCap: 1,
+				estimatedCredits: 0,
+				candidates: [
+					{ kind: 'create', targetEntityId: null, rationale: 'r', evidence: [], rank: 0 }
+				]
+			});
+			await recordProposalDiff(db, {
+				proposalId: proposals[0]!.id,
+				patch: { type: 'place', name: 'Valdoria', slug, aliases: [], body: 'Extracted text.' },
+				provider: 'test',
+				modelId: 'test',
+				credits: 0
+			});
+			const inUniverse = async () =>
+				(await db.select().from(entity).where(eq(entity.universeId, u.id)))
+					.filter((row) => row.name === 'Valdoria')
+					.map((row) => [row.id === own!.id, row.body])
+					.sort();
+
+			await acceptProposal(db, { proposalId: proposals[0]!.id });
+			expect(await inUniverse()).toEqual([
+				[false, 'Extracted text.'],
+				[true, 'My own words about the city.']
+			]);
+
+			await undoAcceptedProposal(db, { proposalId: proposals[0]!.id });
+			expect(await inUniverse()).toEqual([[true, 'My own words about the city.']]);
 		});
 
 		it('a create-kind accept prefers patch.language over detecting the (often thin) body (issue #122/#125)', async () => {

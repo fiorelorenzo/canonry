@@ -119,7 +119,7 @@
 <button
 	type="button"
 	onclick={() => (galleryOpen = true)}
-	class="hover:text-accent-ink flex flex-col items-center justify-center gap-1 rounded-md border border-dashed border-line-2 bg-panel-2 px-4 text-center text-muted hover:border-ink hover:bg-panel focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+	class="flex flex-col items-center justify-center gap-1 rounded-md border border-dashed border-line-2 bg-panel-2 px-4 text-center text-muted hover:border-ink hover:bg-panel hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 	class:mb-6={variant === 'band' && hasImageStyle}
 	{style}
 >

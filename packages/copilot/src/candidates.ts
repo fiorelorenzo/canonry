@@ -38,6 +38,8 @@ export interface GraphRelationEdge {
 	 * only K1's resolver (relation-types.ts) still matches on the raw label, because that
 	 * is the one place a proposed word actually needs reconciling against the catalogue. */
 	key: string;
+	/** Read from an entry's text and asserted by nobody (LOR-1299). */
+	read?: boolean;
 }
 
 /** An in-memory snapshot of one universe's canon graph, small enough to hold in memory
@@ -54,6 +56,8 @@ export interface RelationEvidence {
 	/** `relation_type.key` values travelled from the edited entity to this candidate, one
 	 * per hop - identity, not the display label (decision L1, #195). */
 	path: string[];
+	/** Set when an edge of the path was read from an entry's text (guardrail 2). */
+	read?: boolean;
 }
 
 export interface MentionEvidence {
@@ -92,20 +96,29 @@ const EMBEDDING_WEIGHT = 0.6;
 
 function buildAdjacency(
 	relations: GraphRelationEdge[]
-): Map<string, Array<{ toId: string; key: string }>> {
-	const adjacency = new Map<string, Array<{ toId: string; key: string }>>();
-	const add = (fromId: string, toId: string, key: string): void => {
+): Map<string, Array<{ toId: string; key: string; read?: boolean }>> {
+	const adjacency = new Map<string, Array<{ toId: string; key: string; read?: boolean }>>();
+	const add = (fromId: string, toId: string, rel: GraphRelationEdge): void => {
+		const edge = { toId, key: rel.key, read: rel.read === true };
 		const edges = adjacency.get(fromId);
-		if (edges) edges.push({ toId, key });
-		else adjacency.set(fromId, [{ toId, key }]);
+		if (edges) edges.push(edge);
+		else adjacency.set(fromId, [edge]);
 	};
 	for (const rel of relations) {
 		// Relations are undirected for reachability purposes here - candidate-finding cares
 		// whether two entities are connected at all, not which end declared the relation.
-		add(rel.fromId, rel.toId, rel.key);
-		add(rel.toId, rel.fromId, rel.key);
+		add(rel.fromId, rel.toId, rel);
+		add(rel.toId, rel.fromId, rel);
 	}
 	return adjacency;
+}
+
+/** How an entry is reached: the keys of the edges travelled, and `read` when one of them was read
+ * from an entry's text. */
+export interface Neighbor {
+	hops: number;
+	path: string[];
+	read?: boolean;
 }
 
 /** BFS to `maxHops`, shortest path only: the first time a node is reached fixes its hop
@@ -117,20 +130,23 @@ export function graphNeighbors(
 	graph: CandidateGraph,
 	startId: string,
 	maxHops: number
-): Map<string, { hops: number; path: string[] }> {
+): Map<string, Neighbor> {
 	const adjacency = buildAdjacency(graph.relations);
-	const visited = new Map<string, { hops: number; path: string[] }>();
+	const visited = new Map<string, Neighbor>();
 	visited.set(startId, { hops: 0, path: [] });
-	let frontier: Array<{ id: string; path: string[] }> = [{ id: startId, path: [] }];
+	let frontier: Array<{ id: string; path: string[]; read: boolean }> = [
+		{ id: startId, path: [], read: false }
+	];
 
 	for (let hop = 1; hop <= maxHops; hop++) {
-		const next: Array<{ id: string; path: string[] }> = [];
+		const next: typeof frontier = [];
 		for (const node of frontier) {
 			for (const edge of adjacency.get(node.id) ?? []) {
 				if (visited.has(edge.toId)) continue;
 				const path = [...node.path, edge.key];
-				visited.set(edge.toId, { hops: hop, path });
-				next.push({ id: edge.toId, path });
+				const read = node.read || edge.read === true;
+				visited.set(edge.toId, read ? { hops: hop, path, read } : { hops: hop, path });
+				next.push({ id: edge.toId, path, read });
 			}
 		}
 		frontier = next;
@@ -232,7 +248,12 @@ export function buildCandidatePool(
 	for (const [id, info] of graphNeighbors(graph, editedEntityId, maxHops)) {
 		if (!byId.has(id)) continue;
 		const entry = ensure(id);
-		entry.evidence.push({ kind: 'relation', hops: info.hops, path: info.path });
+		entry.evidence.push({
+			kind: 'relation',
+			hops: info.hops,
+			path: info.path,
+			...(info.read ? { read: true } : {})
+		});
 		entry.score += RELATION_HOP_SCORE[info.hops] ?? 0;
 	}
 

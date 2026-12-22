@@ -20,6 +20,8 @@
 	interface Blocker {
 		id: string;
 		predicate: string;
+		/** Read from an entry's text (LOR-1299). */
+		read: boolean;
 		subject: { slug: string; name: string };
 		object: { slug: string; name: string } | null;
 		text: string | null;
@@ -122,6 +124,9 @@
 						<span>{blocker.text}</span>
 					{/if}
 					<span class="text-muted">&middot; {intervalSummary(tRelations, blocker)}</span>
+					{#if blocker.read}
+						<span class="text-muted" data-read-marker>&middot; {tRelations.readBadge}</span>
+					{/if}
 				</li>
 			{/each}
 		</ul>
