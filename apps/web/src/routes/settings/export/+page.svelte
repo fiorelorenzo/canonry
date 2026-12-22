@@ -9,10 +9,6 @@
 	let t = $derived(messages(data.locale).settings);
 </script>
 
-<svelte:head>
-	<title>{t.export.title}: Canonry</title>
-</svelte:head>
-
 <p class="mt-4 text-body text-ink-2">
 	{t.export.para1Before}<code class="text-ink">[[Name]]</code>{t.export.para1After}
 </p>

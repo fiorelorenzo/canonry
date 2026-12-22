@@ -35,7 +35,7 @@ import { actions as planActions } from './proposals/[plan]/+page.server.js';
 import { actions as inboxActions } from './proposals/+page.server.js';
 import { GET as touch } from './e/[slug]/touch/+server.js';
 import { POST as review } from './review/[proposal]/+server.js';
-import { actions as settingsActions } from './settings/+page.server.js';
+import { actions as precedenceActions } from './settings/precedence/+page.server.js';
 import { POST as declare } from './table/context/+server.js';
 
 const DATABASE_URL =
@@ -289,7 +289,7 @@ describe('no action of one world reaches another’s (LOR-1684)', () => {
 		const baseSource = await source(base);
 		const theirSource = await source(theirs.id);
 		const add = (entityId: string, dataSourceId: string) =>
-			settingsActions.addSupersede!(
+			precedenceActions.addSupersede!(
 				event({}, form({ entityId, dataSourceId, sourceUrl: unique('https://x.test/') }))
 			);
 
