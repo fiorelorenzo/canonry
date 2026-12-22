@@ -1066,23 +1066,28 @@ export async function foldEntitySightingIntoPendingProposal(
 	});
 }
 
-/** Whether the entry still says what a parser's proposal for this file last wrote: its latest
- * revision is that accept, so a new read of the file overwrites nothing anybody typed. */
-export async function entryStandsAsParsed(
+/** The body a parser proposed for this file the last time one of its proposals carrying a body
+ * was accepted on the entry, or null when none was. The entry still saying it means nobody has
+ * edited it; a revision cannot say so, since an accept rebased over an edit, or one that writes a
+ * name alone, holds the GM's words under the parser's mark. */
+export async function parsedTextFor(
 	db: Db,
 	entityId: string,
 	path: string
-): Promise<boolean> {
-	const [latest] = await db
-		.select({ modelId: proposal.modelId, evidence: proposal.evidence })
+): Promise<string | null> {
+	const accepted = await db
+		.select({ patch: proposal.patch, evidence: proposal.evidence })
 		.from(revision)
-		.leftJoin(proposal, eq(proposal.id, revision.proposalId))
-		.where(eq(revision.entityId, entityId))
-		.orderBy(desc(revision.createdAt))
-		.limit(1);
-	if (latest?.modelId !== PARSED_IMPORT_MODEL_ID) return false;
-	const evidence = latest.evidence as { sourceRef?: { path?: string } } | null;
-	return evidence?.sourceRef?.path === path;
+		.innerJoin(proposal, eq(proposal.id, revision.proposalId))
+		.where(and(eq(revision.entityId, entityId), eq(proposal.modelId, PARSED_IMPORT_MODEL_ID)))
+		.orderBy(desc(revision.createdAt));
+	for (const row of accepted) {
+		const evidence = row.evidence as { sourceRef?: { path?: string } } | null;
+		const patch = row.patch as { body?: string; after?: string } | null;
+		const text = patch?.after ?? patch?.body;
+		if (evidence?.sourceRef?.path === path && text !== undefined) return text;
+	}
+	return null;
 }
 
 export interface RecordEntitySourceRefInput {

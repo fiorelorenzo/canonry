@@ -437,22 +437,67 @@ describe('the import engine and the generation switch', () => {
 		]);
 	});
 
-	it('still keeps a hidden line the GM’s edited entry would lose', async () => {
+	/** The GM adds a line to the world's one entry. */
+	async function editedByGm(universeId: string) {
+		const [row] = await db.select().from(entity).where(eq(entity.universeId, universeId));
+		const body = `${row!.body}\n\nAdded by the GM.`;
+		await db.update(entity).set({ body }).where(eq(entity.id, row!.id));
+		await db.insert(revision).values({
+			universeId,
+			entityId: row!.id,
+			authorKind: 'human',
+			authorUserId: userId,
+			name: row!.name,
+			body
+		});
+	}
+
+	const conflict = {
+		kind: 'update',
+		rationale: expect.stringContaining('changed, and so did this entry'),
+		patch: { after: 'The gate is old.\n\nIt has been shut for years.' }
+	};
+
+	it('raises a conflict when the file changed and the GM had edited the entry', async () => {
+		const pending = await parsedThenEditedAtSource(editedByGm);
+
+		expect(pending).toMatchObject([conflict]);
+	});
+
+	it('still calls it a conflict after an update accepted over the GM’s edit', async () => {
+		// The accept merges the edit and the parser's change, under the parser's mark.
 		const pending = await parsedThenEditedAtSource(async (universeId) => {
-			const [row] = await db.select().from(entity).where(eq(entity.universeId, universeId));
-			const body = `${row!.body}\n\nAdded by the GM.`;
-			await db.update(entity).set({ body }).where(eq(entity.id, row!.id));
-			await db.insert(revision).values({
+			const documents = documentsFor('Places/Gate.md');
+			FILES['Places/Gate.md'] = '# Gate\n\nThe black gate.\n:::gmnote\n- he is Vex\n:::\n';
+			const update = await run(
 				universeId,
-				entityId: row!.id,
-				authorKind: 'human',
-				authorUserId: userId,
-				name: row!.name,
-				body
-			});
+				scriptedDriver().driver,
+				{ reading: 'rules' },
+				documents
+			);
+			await editedByGm(universeId);
+			await acceptAll(pendingOf(update.proposals), update.jobId);
+			const [row] = await db.select().from(entity).where(eq(entity.universeId, universeId));
+			expect(row!.body).toContain('Added by the GM.');
 		});
 
-		expect(pending).toEqual([]);
+		expect(pending).toMatchObject([conflict]);
+	});
+
+	it('leaves an edited text alone when only the note’s name changed at the source', async () => {
+		const universeId = await makeUniverse(false);
+		const documents = documentsFor('Places/Gate.md');
+		FILES['Places/Gate.md'] = '# Gate\n\nThe gate.\n';
+		const first = await run(universeId, scriptedDriver().driver, { reading: 'rules' }, documents);
+		await acceptAll(first.proposals, first.jobId);
+		await editedByGm(universeId);
+
+		FILES['Places/Gate.md'] = '# Gate House\n\nThe gate.\n';
+		const second = await run(universeId, scriptedDriver().driver, { reading: 'rules' }, documents);
+
+		const pending = pendingOf(second.proposals);
+		expect(pending).toMatchObject([{ kind: 'update', patch: { name: 'Gate House' } }]);
+		expect(pending[0]!.patch).not.toHaveProperty('after');
 	});
 
 	const pendingOf = <T extends { outcome: string }>(rows: T[]) =>
@@ -509,5 +554,32 @@ describe('the import engine and the generation switch', () => {
 			expect(row.targetEntityId).toBe(idOf.get(name));
 		}
 		expect(fresh.map((row) => row.targetEntityId)).toContain(idOf.get('Warden'));
+	});
+
+	it.each([
+		['a file that still names both', true],
+		['a later read that finds the subject alone', false]
+	])('never renames another entry into the file’s subject, in %s', async (_, both) => {
+		const universeId = await makeUniverse(true);
+		const documents = documentsFor('Places/Gate.md');
+		FILES['Places/Gate.md'] = '# Gate\n\nMira keeps the Gate by night.\n';
+		const first = await run(universeId, scriptedDriver(undefined, 'Mira').driver, {}, documents);
+		// Mira first, so the file's record is on her and not on the file's own subject.
+		const byName = (name: string) =>
+			first.proposals.filter((row) => (row.patch as { name: string }).name === name);
+		await acceptAll(byName('Mira'), first.jobId);
+		await acceptAll(byName('Gate'), first.jobId);
+
+		FILES['Places/Gate.md'] = '# Gate\n\nMira keeps the Gate by night, and by day.\n';
+		const read = scriptedDriver(undefined, both ? 'Mira' : undefined);
+		const second = await run(universeId, read.driver, {}, documents);
+
+		const entries = await db.select().from(entity).where(eq(entity.universeId, universeId));
+		const idOf = new Map(entries.map((row) => [row.name, row.id]));
+		const pending = pendingOf(second.proposals);
+		expect(pending.length).toBeGreaterThan(0);
+		for (const row of pending) {
+			expect(row.targetEntityId).toBe(idOf.get((row.patch as { name: string }).name));
+		}
 	});
 });

@@ -475,7 +475,7 @@ export {
 	type RelationEndpointTypes,
 	foldEntitySightingIntoPendingProposal,
 	recordEntitySourceRef,
-	entryStandsAsParsed,
+	parsedTextFor,
 	universeGenerationOn,
 	syncMissingEntitySourceRefs,
 	missingEntitySourceRefsForJob,

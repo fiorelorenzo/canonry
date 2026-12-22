@@ -90,7 +90,7 @@ import {
 	checkImportQuota,
 	createImportJob,
 	createProposalPlan,
-	entryStandsAsParsed,
+	parsedTextFor,
 	findEntityBySourceRef,
 	universeGenerationOn,
 	entitiesByAliasIdentity,
@@ -133,6 +133,7 @@ import {
 	IMPORT_RATIONALE_EXTRACTED,
 	IMPORT_RATIONALE_AMBIGUOUS,
 	IMPORT_RATIONALE_MATCHED,
+	IMPORT_RATIONALE_CONFLICT,
 	IMPORT_RATIONALE_RELATION
 } from '@canonry/copilot';
 import type { Locale } from '@canonry/lang';
@@ -152,6 +153,7 @@ import type { LoadedPlaybook } from './playbook.js';
 import type { SourceReader } from './sources.js';
 import type { ImageStore } from './images.js';
 import {
+	findIdentityCollision,
 	normalizeForMatching,
 	oneLineSummary,
 	resolveMatch,
@@ -1510,12 +1512,14 @@ async function materializeDocumentProposals(
 			params.sourceSystem,
 			payload.sourceRef.path
 		);
-		// A file a parser read made one entry, and a file can name several: there the path alone does
-		// not say that a sighting is the entry the file's record is on, so its name has to.
 		const exact =
 			byPath &&
-			((!unchangedSinceParsed && buffer.entities.size === 1) ||
-				namesTheNote(payload, byPath, sourceTexts.get(payload.sourceRef.path)))
+			isRecordedEntry(payload, byPath, {
+				siblings: proposedEntities,
+				namesakes: existingIdentities,
+				unchangedSinceParsed,
+				source: sourceTexts.get(payload.sourceRef.path)
+			})
 				? byPath
 				: null;
 		const [candidatePool, pendingPool]: [MatchCandidatePool, MatchCandidatePool] = exact
@@ -1649,12 +1653,24 @@ async function materializeDocumentProposals(
 			const target = (await entityUpdateTargetsByIds(db, [decision.candidateId])).get(
 				decision.candidateId
 			);
-			// A parser's text is the whole note, not a model's summary of it: over its own untouched
-			// text nothing is lost that the file did not remove, and the GM still reads the diff.
-			const bodyVerdict =
-				parsing && (await entryStandsAsParsed(db, decision.candidateId, payload.sourceRef.path))
-					? { loses: false }
-					: bodyWriteVerdict(target?.body ?? '', payload.summary);
+			// A parser's text is the whole note, not a model's summary of it, so for a file it has
+			// read into this entry before, what the file says now is what gets proposed (SPEC §6.4).
+			const currentBody = target?.body ?? '';
+			const parsedBefore = parsing
+				? await parsedTextFor(db, decision.candidateId, payload.sourceRef.path)
+				: null;
+			const fromParsedFile =
+				parsing && (parsedBefore !== null || byPath?.entityId === decision.candidateId);
+			const loses = bodyWriteVerdict(currentBody, payload.summary).loses;
+			// Unchanged at the source, the entry is left alone, whatever it says by now.
+			const writesBody = fromParsedFile
+				? payload.summary !== parsedBefore && payload.summary !== currentBody
+				: !loses;
+			// Changed at the source and edited here: both, side by side, for the GM to choose.
+			const conflict =
+				fromParsedFile &&
+				writesBody &&
+				(parsedBefore === null ? loses : currentBody !== parsedBefore);
 			// LOR-1232: a sighting that matched on an alias is the same entry under another of its
 			// names, so the entry keeps the name it has: the update must not rename an English
 			// entry after its Italian alias, and must not drop the aliases the document does not
@@ -1676,7 +1692,7 @@ async function materializeDocumentProposals(
 					currentAliases: target?.aliases ?? [],
 					proposedName: patchName,
 					proposedAliases: aliases,
-					writesBody: !bodyVerdict.loses
+					writesBody
 				})
 			) {
 				declined.ontoEntityIds.add(decision.candidateId);
@@ -1687,7 +1703,9 @@ async function materializeDocumentProposals(
 				candidate: {
 					kind: 'update',
 					targetEntityId: decision.candidateId,
-					rationale: IMPORT_RATIONALE_MATCHED[locale](payload.sourceRef.path),
+					rationale: (conflict ? IMPORT_RATIONALE_CONFLICT : IMPORT_RATIONALE_MATCHED)[locale](
+						payload.sourceRef.path
+					),
 					evidence: matchEvidence(
 						documentId,
 						payload,
@@ -1711,7 +1729,7 @@ async function materializeDocumentProposals(
 					// it: `acceptProposal` writes `body: patch.after ?? current.body`, so an
 					// absent `after` is exactly "leave the body alone" and needs no new
 					// vocabulary on the accept side.
-					...(bodyVerdict.loses ? {} : { after: payload.summary }),
+					...(writesBody ? { after: payload.summary } : {}),
 					language: payload.language
 				}
 			});
@@ -1977,20 +1995,36 @@ function proposalModelId(params: RunImportJobParams): string {
 	return params.reading === 'rules' ? PARSED_IMPORT_MODEL_ID : params.playbook.id;
 }
 
-/** Whether a sighting is called what a parser would have called the whole file: the entry's own
- * names, the file's, or the heading that opens it (the entry may have been renamed since). */
-function namesTheNote(
+/** Whether a sighting from a file is the entry the file's record is on (SPEC §6.4's external id).
+ * A file can name several things, and the record is on whichever was accepted first, so the path
+ * alone only says so for a file read as one thing that nothing else in the world is called. */
+function isRecordedEntry(
 	payload: EntityProposalPayload,
-	entry: { name: string; aliases: string[] },
-	source: string | undefined
+	entry: { entityId: string; name: string; aliases: string[] },
+	file: {
+		siblings: EntityProposalPayload[];
+		namesakes: IdentityCandidate[];
+		unchangedSinceParsed: boolean;
+		source: string | undefined;
+	}
 ): boolean {
+	const own = new Set([entry.name, ...entry.aliases].map(normalizeForMatching));
+	const namesEntry = (sighting: EntityProposalPayload) =>
+		own.has(normalizeForMatching(sighting.name));
+	if (namesEntry(payload)) return true;
+	const namesake = findIdentityCollision(
+		{ name: payload.name, slug: slugify(payload.name) },
+		file.namesakes.filter((other) => other.id !== entry.entityId)
+	);
+	if (namesake || file.siblings.some(namesEntry)) return false;
+	if (file.siblings.length === 1 && !file.unchangedSinceParsed) return true;
+	// The entry may have been renamed since: the file's name, or the heading that opens it.
 	const stem = payload.sourceRef.path
 		.split('/')
 		.pop()!
 		.replace(/\.[A-Za-z][A-Za-z0-9]{0,7}$/, '');
-	const heading = /^#\s+(.+)$/m.exec(source ?? '')?.[1] ?? '';
-	const own = new Set([entry.name, ...entry.aliases, stem, heading].map(normalizeForMatching));
-	return own.has(normalizeForMatching(payload.name));
+	const heading = /^#\s+(.+)$/m.exec(file.source ?? '')?.[1] ?? '';
+	return [stem, heading].map(normalizeForMatching).includes(normalizeForMatching(payload.name));
 }
 
 function isEmptyPatchTarget(patch: unknown): boolean {
