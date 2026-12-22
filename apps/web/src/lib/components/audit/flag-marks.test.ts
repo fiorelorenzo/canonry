@@ -7,11 +7,17 @@ import { renderMarkdown } from '#lib/markdown.ts';
 import { drawMarks, flaggedSentences, insertMarks } from './flag-marks.ts';
 import type { FlagSide, FlagView } from './flag-view.js';
 
-const side = (quote: string | null, entitySlug = 'vane', entityName = 'Aldric Vane'): FlagSide => ({
+const side = (
+	quote: string | null,
+	entitySlug = 'vane',
+	entityName = 'Aldric Vane',
+	quoteAt: number | null = null
+): FlagSide => ({
 	key: `${entitySlug}:${quote}`,
 	entityName,
 	entitySlug,
 	quote,
+	quoteAt,
 	line: null,
 	saidBy: null,
 	readingClaimId: null
@@ -26,7 +32,7 @@ const flag = (id: string, ...sides: FlagSide[]): FlagView => ({
 const elsewhere = side('He led the watch in the second frost.', 'cairnmouth', 'Cairnmouth');
 const marked = (body: string, flags: FlagView[]) =>
 	flaggedSentences(body, 'vane', flags).map((mark) => ({
-		text: body.slice(mark.start, mark.end),
+		text: mark.parts.map((part) => body.slice(part.start, part.end)).join('|'),
 		flags: mark.flags
 	}));
 
@@ -67,7 +73,7 @@ describe('flaggedSentences', () => {
 		const sentence = 'Dismissed from the watch in the thaw.';
 		const flags = [
 			dismissed,
-			flag('f2', side(sentence), side('He still commands it.'), side(null, 'watch', 'The Watch')),
+			flag('f2', side(sentence), side('He still commands it.')),
 			// Both claims come from the one sentence.
 			flag('f3', side(sentence), side(sentence))
 		];
@@ -88,7 +94,76 @@ describe('flaggedSentences', () => {
 	});
 });
 
+describe('what the link says', () => {
+	const against = (...sides: FlagSide[]) =>
+		marked('Leads the Watch.', [flag('f', ...sides)])[0]!.flags[0]!.against;
+	const here = side('Leads the Watch.');
+
+	it('names the other entry even when both say the same words', () => {
+		expect(against(here, side('Leads the Watch.', 'iselde', 'Iselde Wrenn'))).toEqual({
+			kind: 'entry',
+			name: 'Iselde Wrenn'
+		});
+	});
+
+	it('calls a claim with no sentence a record, never a sentence', () => {
+		expect(against(here, side(null, 'watch', 'The Watch'))).toEqual({
+			kind: 'record',
+			name: 'The Watch'
+		});
+		expect(against(here, side(null))).toEqual({ kind: 'record', name: 'Aldric Vane' });
+	});
+});
+
+describe('where the mark sits', () => {
+	it('tints every item of a list the splitter reads as one sentence, the links after the last', () => {
+		const body = '- Keeps the gate.\n- Leads the watch.\n- Owes the Ledger.';
+		const quote = '- Keeps the gate. - Leads the watch. - Owes the Ledger.';
+		expect(marked(body, [flag('f', side(quote), elsewhere)]).map((mark) => mark.text)).toEqual([
+			'Keeps the gate.|Leads the watch.|Owes the Ledger.'
+		]);
+		const marks = flaggedSentences(body, 'vane', [flag('f', side(quote), elsewhere)]);
+		const html = drawMarks(
+			renderMarkdown(insertMarks(body, marks).text, 'world', [], 'gm'),
+			marks,
+			() => '<a></a>'
+		);
+		expect(html.match(/data-flagged[^>]*>[^<]*<\/span>/g)).toHaveLength(3);
+		expect(html.match(/<a><\/a>/g)).toHaveLength(1);
+		expect(html).toMatch(/Owes the Ledger\.<\/span><a><\/a><\/li>/);
+	});
+
+	it('marks the one occurrence the quote was read from', () => {
+		const body = 'He lies. He waits.\n\n:::secret\nHe lies.\n:::';
+		const second = body.lastIndexOf('He lies.');
+		for (const at of [0, second]) {
+			const [mark, ...more] = flaggedSentences(body, 'vane', [
+				flag('f', side('He lies.', 'vane', 'Aldric Vane', at), elsewhere)
+			]);
+			expect([mark!.parts[0]!.start, more]).toEqual([at, []]);
+		}
+	});
+});
+
 describe('the mark in the rendered text', () => {
+	it.each([
+		['He is **gone.**', '<strong>gone.</strong>'],
+		['He *never came back.*', '<em>never came back.</em>'],
+		['_Dismissed_ from the watch.', '<em>Dismissed</em>'],
+		['He left in the _thaw_', '<em>thaw</em>'],
+		['__Gone.__', '<strong>Gone.</strong>']
+	])('keeps the emphasis of %s', (body, emphasis) => {
+		const marks = flaggedSentences(body, 'vane', [flag('f', side(body), elsewhere)]);
+		const html = drawMarks(
+			renderMarkdown(insertMarks(body, marks).text, 'world', [], 'gm'),
+			marks,
+			() => ''
+		);
+		expect(marks).toHaveLength(1);
+		expect(html).toContain(emphasis);
+		expect(html.replace(/<[^>]*>/g, '')).not.toMatch(/[*_\u2e22-\u2e25]/);
+	});
+
 	it('underlines the sentence, keeps its mentions linked and puts one link per flag after it', () => {
 		const body = '- Aldric was *dismissed* by [[Iselde]]. He waits.';
 		const marks = flaggedSentences(body, 'vane', [
@@ -101,9 +176,9 @@ describe('the mark in the rendered text', () => {
 			(mark, n, total) => `<a data-flag="${mark.id}">${n}/${total}</a>`
 		);
 		expect(html).toMatch(
-			/<li><span class="line-derived"[^>]*>Aldric was <em>dismissed<\/em> by .*Iselde.*\.<\/span><a data-flag="f1">1\/2<\/a><a data-flag="f2">2\/2<\/a> He waits\.<\/li>/
+			/<li><span [^>]*data-flagged[^>]*>Aldric was <em>dismissed<\/em> by .*Iselde.*\.<\/span><a data-flag="f1">1\/2<\/a><a data-flag="f2">2\/2<\/a> He waits\.<\/li>/
 		);
-		expect(html).not.toMatch(/[\uE000-\uE003]/);
+		expect(html).not.toMatch(/[\u2e22-\u2e25]/);
 	});
 
 	it('moves an offset of the text along with the marks put before it', () => {

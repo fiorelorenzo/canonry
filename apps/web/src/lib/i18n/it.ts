@@ -1132,6 +1132,7 @@ export const it: Messages = {
 			mark: {
 				entry: (name) => `Non torna con una frase di ${name}. Guardale insieme.`,
 				here: 'Non torna con un\u2019altra frase di questa voce. Guardale insieme.',
+				record: (name) => `Non torna con un dato registrato su ${name}. Guardali insieme.`,
 				itself: 'Due cose che questa frase dice non tornano. Guardale.',
 				numbered: (label, n, total) => `${label} (${n} di ${total})`
 			},

@@ -395,7 +395,10 @@
 						targets={data.mentionTargets}
 						selfSlug={data.entity.slug}
 						onpause={(at) => (paused = at)}
-						underline={(text) => flaggedSentences(text, data.entity.slug, data.audit.flags)}
+						tint={(text) =>
+							flaggedSentences(text, data.entity.slug, data.audit.flags).flatMap(
+								(mark) => mark.parts
+							)}
 						locale={data.locale}
 						imageInsert={{
 							universeSlug: data.universe.slug,

@@ -5,6 +5,8 @@ export interface FlagSide {
 	entitySlug: string | null;
 	/** The sentence, quoted. Null for a claim nothing was quoted for, which shows its line. */
 	quote: string | null;
+	/** Where the quote was read in the entry's text, to tell two identical sentences apart. */
+	quoteAt: number | null;
 	/** A rule's claim as a line, in the reader's language. */
 	line: string | null;
 	/** Who said it, for a rule's claim. */

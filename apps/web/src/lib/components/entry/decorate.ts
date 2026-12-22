@@ -14,6 +14,7 @@
  * actually means once saved.
  */
 import { mentionKey } from '@canonry/lang';
+import { FLAG_TINT_OPEN } from '#lib/components/audit/flag-marks.ts';
 import type { MentionTarget } from '../../markdown';
 import type { NameMark } from './live-links.ts';
 
@@ -155,9 +156,9 @@ export function decorateMarkdown(
 		.join('\n');
 }
 
-/** `source` again with `ranges`, in order and apart, on a dotted line (RD3: a rule's), or nothing
+/** `source` again with `ranges`, in order and apart, on the flag's tint (LOR-1276), or nothing
  * when there is none to draw. It lies behind the backdrop, character for character. */
-export function underlineMarkdown(
+export function tintMarkdown(
 	source: string,
 	ranges: readonly { start: number; end: number }[]
 ): string {
@@ -165,7 +166,7 @@ export function underlineMarkdown(
 	let out = '';
 	let last = 0;
 	for (const { start, end } of ranges) {
-		out += `${escapeHtml(source.slice(last, start))}<span class="line-derived" data-flagged>${escapeHtml(source.slice(start, end))}</span>`;
+		out += `${escapeHtml(source.slice(last, start))}${FLAG_TINT_OPEN}${escapeHtml(source.slice(start, end))}</span>`;
 		last = end;
 	}
 	return out + escapeHtml(source.slice(last));

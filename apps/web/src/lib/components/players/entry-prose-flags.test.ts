@@ -4,7 +4,8 @@
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import type { FlagView } from '#lib/components/audit/flag-view.js';
-import { underlineMarkdown } from '#lib/components/entry/decorate.ts';
+import { tintMarkdown } from '#lib/components/entry/decorate.ts';
+import FlagCard from '#lib/components/audit/FlagCard.svelte';
 import EntryProseWithSecrets from './EntryProseWithSecrets.svelte';
 
 const BODY = [
@@ -20,6 +21,7 @@ const side = (quote: string, entitySlug: string, entityName: string) => ({
 	entityName,
 	entitySlug,
 	quote,
+	quoteAt: null,
 	line: null,
 	saidBy: null,
 	readingClaimId: null
@@ -77,14 +79,23 @@ describe('the mark in an entry', () => {
 	it('is drawn in no players’ view', () => {
 		const html = prose({ view: 'player' });
 		expect(html).toContain('Dismissed from the watch in the thaw.');
-		expect(html).not.toMatch(/flag-mark|data-flagged|[\uE000-\uE003]/);
+		expect(html).not.toMatch(/flag-mark|data-flagged|[\u2e22-\u2e25]/);
 	});
 
-	it('leaves the writing view the same text, on a line where the sentence is', () => {
+	it('leaves the writing view the same text, tinted where the sentence is', () => {
 		const at = BODY.indexOf('Dismissed');
-		const html = underlineMarkdown(BODY, [{ start: at, end: at + 9 }]);
-		expect(html).toContain('<span class="line-derived" data-flagged>Dismissed</span>');
+		const html = tintMarkdown(BODY, [{ start: at, end: at + 9 }]);
+		expect(html).toMatch(/<span class="[^"]*bg-frame-2[^"]*" data-flagged>Dismissed<\/span>/);
 		expect(html.replace(/<[^>]*>/g, '')).toBe(BODY);
-		expect(underlineMarkdown(BODY, [])).toBe('');
+		expect(tintMarkdown(BODY, [])).toBe('');
+	});
+
+	it('leads to a card a screen reader can name', () => {
+		const html = render(FlagCard, {
+			props: { flag: flags[0]!, universeSlug: 'world', locale: 'en' }
+		}).body;
+		const labelledBy = /<section[^>]* aria-labelledby="([^"]+)"/.exec(html)?.[1];
+		expect(labelledBy).toBeDefined();
+		expect(html).toMatch(new RegExp(`<h3[^>]* id="${labelledBy}"[^>]*>[^<]*do not add up`));
 	});
 });

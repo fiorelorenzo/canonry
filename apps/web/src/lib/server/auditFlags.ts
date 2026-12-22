@@ -168,6 +168,7 @@ export function flagView(flag: OpenFlag, locale: Locale): FlagView {
 				entityName: flag.entities[index]!.name,
 				entitySlug: flag.entities[index]!.slug,
 				quote: stripMentionSyntax(statement.statement),
+				quoteAt: statement.spanStart,
 				line: null,
 				saidBy: null,
 				readingClaimId: null
@@ -199,6 +200,7 @@ export function flagView(flag: OpenFlag, locale: Locale): FlagView {
 				entityName: entry?.name ?? claim.quote?.entityName ?? claim.subject.name,
 				entitySlug: entry?.slug ?? null,
 				quote: claim.quote ? stripMentionSyntax(claim.quote.text) : null,
+				quoteAt: claim.quote?.spanStart ?? null,
 				line: renderClaimLine(claim, locale),
 				saidBy: renderSource(claim.sourceKind, locale),
 				readingClaimId: claim.sourceKind === 'reading' ? claim.claimId : null

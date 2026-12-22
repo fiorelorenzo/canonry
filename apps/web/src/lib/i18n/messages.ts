@@ -1233,6 +1233,7 @@ export interface Messages {
 			mark: {
 				entry: (name: string) => string;
 				here: string;
+				record: (name: string) => string;
 				itself: string;
 				numbered: (label: string, n: number, total: number) => string;
 			};

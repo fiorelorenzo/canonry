@@ -135,8 +135,8 @@
 	 * side by side, in ink: a rule's, never the Loremaster's amber (RD3). */
 	function flagLink(flag: FlagOnSentence, n: number, total: number): string {
 		const words = t.audit.mark;
-		const said =
-			flag.against.kind === 'entry' ? words.entry(flag.against.name) : words[flag.against.kind];
+		const { against } = flag;
+		const said = 'name' in against ? words[against.kind](against.name) : words[against.kind];
 		const label = escapeAttr(total > 1 ? words.numbered(said, n, total) : said);
 		const href = escapeAttr(queueHref(universeSlug, { item: flag.id }));
 		return `<a href="${href}" class="flag-mark ml-0.5 inline-flex size-6 items-center justify-center rounded-sm align-text-bottom text-ink-2 hover:bg-panel hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none" data-flag="${escapeAttr(flag.id)}" aria-label="${label}" title="${label}"><svg aria-hidden="true" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 3v18"/></svg></a>`;
