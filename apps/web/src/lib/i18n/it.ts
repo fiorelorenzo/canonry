@@ -45,8 +45,8 @@ export const it: Messages = {
 		drafting: 'Sto scrivendo.',
 		waiting: (count) =>
 			count === 1
-				? '1 proposta aspetta te.'
-				: `${numberFormat('it').format(count)} proposte aspettano te.`,
+				? '1 proposta ti aspetta.'
+				: `${numberFormat('it').format(count)} proposte ti aspettano.`,
 		done: 'Proposta accettata.',
 		sorry: 'La richiesta non è riuscita.',
 		asleep: 'In questo mondo la generazione è spenta.',
@@ -98,9 +98,7 @@ export const it: Messages = {
 				"Paga le voci redatte, i piani di propagazione e i diff, le risposte di Ask, le immagini e l'estrazione di un'importazione. Leggere è gratis: la ricerca, i suggerimenti di menzione e il recupero dietro un Ask non toccano mai questa barra.",
 			warmPopoverBody:
 				"Le bozze che Canonry prepara prima di una sessione, così la modalità tavolo risponde all'istante. Canonry la spende da sé, senza che nessuno la richieda: per questo ha un limite proprio e non intacca mai la quota inclusa.",
-			renews: (date) => `Si rinnova il ${date}`,
-			noRenewalDate: 'Nessuna data di rinnovo registrata.',
-			nearlySpent: (heading, ratio) => `${heading}: quasi finito, restano ${ratio}`
+			nearlySpent: (heading, ratio) => `${heading}: quasi finita, restano ${ratio}`
 		},
 		door: {
 			createAccount: 'Crea un account',
@@ -239,9 +237,7 @@ export const it: Messages = {
 			currentPlan: (planName) => `Piano attuale: ${planName}`,
 			renews: (date) => `Si rinnova il ${date}`,
 			noRenewalDate: 'Nessuna data di rinnovo registrata.',
-			includedThisPeriod: 'Incluso in questo periodo',
 			purchased: 'Acquistato (non scade)',
-			warmBudget: 'Preparazione al tavolo',
 			creditsCount: (count) => {
 				const n = numberFormat('it', { maximumFractionDigits: 0, useGrouping: 'always' }).format(
 					count
