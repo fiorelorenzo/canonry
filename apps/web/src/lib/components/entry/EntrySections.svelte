@@ -53,7 +53,8 @@
 	import FactsPanel, { type FactRow } from './FactsPanel.svelte';
 	import EntryMediaPanel from '../media/EntryMediaPanel.svelte';
 	import HistoryPanel, { type RevisionRow } from './HistoryPanel.svelte';
-	import AuditFlagsPanel, { type AuditFlagView } from '../audit/AuditFlagsPanel.svelte';
+	import AuditFlagsPanel from '../audit/AuditFlagsPanel.svelte';
+	import type { FlagView } from '../audit/flag-view.js';
 	import EntryCover from '../media/EntryCover.svelte';
 	import EntryCoverPlaceholder from '../media/EntryCoverPlaceholder.svelte';
 	import MediaGallery, { type MediaGalleryData } from '../media/MediaGallery.svelte';
@@ -63,6 +64,7 @@
 	import type { EntityAlias } from '@canonry/lang';
 	import EyeIcon from '@lucide/svelte/icons/eye';
 	import { Button } from '#lib/components/ui/button/index.ts';
+	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 	import ImageUpIcon from '@lucide/svelte/icons/image-up';
 	import ImageOffIcon from '@lucide/svelte/icons/image-off';
@@ -140,8 +142,13 @@
 		media: MediaSectionData;
 		cover: 'band' | 'placeholder' | 'none';
 		coverUrl: string | null;
-		audit: AuditFlagView[];
-		revealedIn: { confirmedAt: string | Date; sessionName: string | null } | null;
+		audit: FlagView[];
+		revealedIn: {
+			confirmedAt: string | Date;
+			sessionName: string | null;
+			/** Only some of its sentences were revealed (LOR-1601). */
+			partial: boolean;
+		} | null;
 		entityId: string;
 		visibility: EntityVisibility;
 		canChangeVisibility?: boolean;
@@ -161,7 +168,7 @@
 	}
 	let revealedInLabel = $derived(
 		revealedIn
-			? t.entry.sections.revealedIn(
+			? (revealedIn.partial ? t.entry.sections.revealedInPart : t.entry.sections.revealedIn)(
 					revealedIn.sessionName ?? t.universe.players.sessionUnknown,
 					dateFormat(locale, { dateStyle: 'medium' }).format(asDate(revealedIn.confirmedAt))
 				)
@@ -320,6 +327,13 @@
 	<div class="border-b border-line p-4">
 		<h2 class="mb-1 text-meta font-semibold text-ink">{t.entry.page.players}</h2>
 		<p class="mb-1 text-body text-ink-2">{revealedInLabel}</p>
+		{#if canChangeVisibility && visibility !== 'gm_only'}
+			<p class="mb-2 text-body">
+				<InlineLink href={resolve(`w/${universeSlug}/players/reveal/${media.entitySlug}`)}>
+					{t.reveal.choose}
+				</InlineLink>
+			</p>
+		{/if}
 		<div class="mb-3">
 			<EntryVisibilityControl
 				{universeSlug}
@@ -382,7 +396,7 @@
 				{:else if section.id === 'history'}
 					<HistoryPanel revisions={history} {universeSlug} {locale} />
 				{:else}
-					<AuditFlagsPanel flags={audit} {universeSlug} {locale} />
+					<AuditFlagsPanel flags={audit} {universeSlug} {locale} canDecide={canWrite} />
 				{/if}
 			</div>
 		</details>

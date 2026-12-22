@@ -1,0 +1,1 @@
+ALTER TABLE "universe" ADD COLUMN "assistants_allowed" boolean DEFAULT false NOT NULL;

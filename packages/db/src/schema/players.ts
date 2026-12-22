@@ -103,6 +103,9 @@ export const revealedEntry = pgTable('revealed_entry', {
 	/** The stored markdown, fences included, stripped on the way to a player. */
 	body: text('body').notNull(),
 	links: jsonb('links').$type<RevealedLink[]>().notNull(),
+	/** LOR-1601: for a copy holding only some of the entry's sentences, each one's session (null
+	 * outside one) by its `revealParts` key. Null when the whole entry was revealed. */
+	told: jsonb('told').$type<Record<string, string | null>>(),
 	imageIds: jsonb('image_ids').$type<string[]>().notNull(),
 	coverAssetId: uuid('cover_asset_id'),
 	revealedAt: timestamp('revealed_at', { withTimezone: true }).notNull().defaultNow(),

@@ -40,10 +40,6 @@
 	);
 </script>
 
-<svelte:head>
-	<title>{t.title}: Canonry</title>
-</svelte:head>
-
 {#if !data.signedIn}
 	<p class="mt-6 text-body text-ink-2">
 		<InlineLink href={resolve('auth/sign-in')}>{t.signInLink}</InlineLink>

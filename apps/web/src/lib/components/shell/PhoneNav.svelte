@@ -100,7 +100,7 @@
 		<span>{label}</span>
 		{#if count > 0}
 			<span
-				class="absolute top-0 left-[calc(50%+0.375rem)] min-w-4 rounded-full bg-lore px-1 text-center text-meta text-on-lore tabular-nums"
+				class="absolute top-0 left-[calc(50%+0.75rem)] min-w-4 rounded-full bg-lore px-1 text-center text-meta text-on-lore tabular-nums"
 			>
 				{count}
 			</span>
@@ -251,8 +251,8 @@
 							)}
 						{/each}
 					{/if}
-					{@render row(resolve('settings/account'), UserIcon, shellT.accountMenu.account, null)}
 					{#if inUniverse}
+						{@render row(resolve('settings/account'), UserIcon, shellT.accountMenu.account, null)}
 						{@render row(
 							resolve('docs'),
 							ACCOUNT_NAV_ICONS.docs,

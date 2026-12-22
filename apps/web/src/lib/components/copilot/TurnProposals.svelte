@@ -5,12 +5,13 @@
 	 * the GM (guardrail 1). The card is the one the queue renders, read from the same endpoint.
 	 */
 	import { refreshAll } from '$app/navigation';
-	import { resolve } from '$app/paths';
+	import { queueHref } from '#lib/components/proposals/queue.js';
 	import InlineProposalReview from '#lib/components/proposals/InlineProposalReview.svelte';
 	import type { DiffCandidateView } from '#lib/components/proposals/ProposalDiffCard.svelte';
 	import { InlineLink } from '#lib/components/ui/link/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
-	import { fetchCandidate } from '#lib/proposals/inline.ts';
+	import { fetchCard } from '#lib/proposals/inline.ts';
+	import type { ReviewSentence } from '#lib/server/entry-review.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import type { AskProposalEvent, AskProposalFailure } from '#lib/ask/stream.ts';
 
@@ -18,17 +19,22 @@
 		proposals,
 		failures,
 		universeSlug,
-		locale
+		locale,
+		canDecide
 	}: {
 		proposals: AskProposalEvent[];
 		failures: AskProposalFailure[];
 		universeSlug: string;
 		locale: Locale;
+		/** False for a viewer: the card is read, with nothing to press. */
+		canDecide: boolean;
 	} = $props();
 
 	const t = $derived(messages(locale).universe.ask);
 
 	let candidates = $state<DiffCandidateView[]>([]);
+	/** The sentence behind each card, by proposal id (guardrail 3). */
+	let sentences = $state<Record<string, ReviewSentence>>({});
 	let unreadable = $state(false);
 	/** The ids already fetched, so a proposal that arrives later is fetched alone. Not state:
 	 * nothing draws it. */
@@ -39,8 +45,13 @@
 		for (const { proposalId } of proposals) {
 			if (fetched.has(proposalId)) continue;
 			fetched.add(proposalId);
-			fetchCandidate(universeSlug, proposalId).then(
-				(candidate) => (candidates = [...candidates, candidate]),
+			fetchCard(universeSlug, proposalId).then(
+				(card) => {
+					// What Ask proposes is always a drafted text, never a flag or a bare name.
+					if (card.type !== 'change') return;
+					candidates = [...candidates, card.candidate];
+					if (card.sentence) sentences = { ...sentences, [proposalId]: card.sentence };
+				},
 				() => (unreadable = true)
 			);
 		}
@@ -62,6 +73,8 @@
 	{#if candidates.length > 0}
 		<InlineProposalReview
 			{candidates}
+			{sentences}
+			{canDecide}
 			{universeSlug}
 			{locale}
 			headingLevel={3}
@@ -81,9 +94,11 @@
 
 	{#if planId}
 		<p>
-			<InlineLink href={resolve(`w/${universeSlug}/proposals/${planId}`)} class="text-meta">
+			<!-- eslint-disable svelte/no-navigation-without-resolve -- queueHref is a resolve() result plus a query -->
+			<InlineLink href={queueHref(universeSlug, { plan: planId })} class="text-meta">
 				{t.openDecide}
 			</InlineLink>
+			<!-- eslint-enable svelte/no-navigation-without-resolve -->
 		</p>
 	{/if}
 </div>

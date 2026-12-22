@@ -57,6 +57,7 @@
 		aiEnabled={data.loremaster.aiEnabled}
 		askCredits={data.askCredits}
 		periodEnd={data.shellQuota?.periodEnd ?? null}
+		canDecide={data.membershipRole !== 'viewer'}
 		record={data}
 		opened={null}
 		errorMessage={form?.message}

@@ -1,6 +1,6 @@
 /**
- * Issue #345: the write seam every in-place review surface uses, so reviewing a proposal
- * where it was born needs no per-page copy of the four form actions the plan screen has.
+ * One proposal: what a surface shows of it (`GET`) and the one decision taken on it (`POST`).
+ * The queue, the entry's pane and Ask's drafted card all read and write here.
  *
  * The proposal id is in the path, and that is the guardrail-1 statement this file makes
  * structurally rather than by validation: one request decides exactly one proposal, there
@@ -9,37 +9,56 @@
  * goes through `@canonry/db`'s `acceptProposal`, the single place a proposal's content
  * reaches canon, so nothing here is a second accept path either.
  *
- * `GET` exists for a surface that knows a proposal id and nothing else (Ask's drafted
- * card): it returns the same enriched candidate the queue renders, so what a GM reads
- * before accepting inline is byte-for-byte what the inbox would have shown them.
+ * A page address that used to be here (`/review/<id>`) leads to the queue with that
+ * proposal open (RD8).
  */
-import { error } from '@sveltejs/kit';
+import { error, redirect } from '@sveltejs/kit';
 import {
+	markReadingWrong,
+	ReadingCorrectionError,
 	RelationTypeInvalidError,
 	RelationTypeInverseUnavailableError,
 	RelationTypeLabelConflictError,
-	universeAccessBySlug
+	RelationTypeNotAdmittedError,
+	RelationTypeNotOwnedError,
+	universeAccessBySlug,
+	widenRelationType,
+	type Db
 } from '@canonry/db';
-import { messages } from '#lib/i18n/index.ts';
+import { messages, type Locale } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
+import { decisionCard } from '#lib/server/decision-card.ts';
+import { dropUndrafted } from '#lib/server/entry-review.ts';
+import { kindCatalogueFor } from '#lib/server/kinds.ts';
 import { scheduleIndexAfterAccept } from '#lib/server/jobs/index.ts';
 import {
 	acceptAnyProposalForUniverse,
+	getProposal,
 	rejectProposal,
-	reviewableProposalById,
 	setRejectReason,
 	undoAcceptedProposal,
 	ProposalAlreadyDecidedError,
 	ProposalCannotBeAcceptedError,
+	ProposalHasDiffError,
 	ProposalNotAcceptedError,
 	ProposalNotFoundError,
+	RelationEndpointNotAcceptedError,
 	UndoNotPossibleError,
 	movedOnRefusal
 } from '#lib/server/proposals.ts';
 import { requireProposalDecider } from '#lib/server/proposal-gate.ts';
+import { asUuid } from '#lib/server/uuid.ts';
 import type { RequestHandler } from './$types';
 
-const ACTIONS = ['accept', 'reject', 'reason', 'undo'] as const;
+const ACTIONS = [
+	'accept',
+	'widenAndAccept',
+	'reject',
+	'reason',
+	'undo',
+	'readingWrong',
+	'drop'
+] as const;
 type Action = (typeof ACTIONS)[number];
 
 function isAction(value: unknown): value is Action {
@@ -55,16 +74,57 @@ async function requireUniverse(locals: App.Locals, universeSlug: string) {
 	return { conn, access, userId: locals.user.id, t };
 }
 
-export const GET: RequestHandler = async ({ params, locals }) => {
+export const GET: RequestHandler = async ({ params, request, locals }) => {
+	if (request.headers.get('accept')?.includes('text/html')) {
+		redirect(303, `/w/${params.universe}/proposals?item=${encodeURIComponent(params.proposal)}`);
+	}
 	const { conn, access, t } = await requireUniverse(locals, params.universe);
-	const candidate = await reviewableProposalById(conn, access.universe.id, params.proposal);
-	if (!candidate) error(404, t.proposals.errors.proposalNotFound);
-	return Response.json({ candidate });
+	if (!asUuid(params.proposal)) error(404, t.proposals.errors.proposalNotFound);
+	const card = await decisionCard(conn, access.universe.id, params.proposal, locals.locale);
+	if (!card) error(404, t.proposals.errors.proposalNotFound);
+	return Response.json(card);
 };
+
+/** Issue #628: the type refused this pair of ends. Both ends are only known once accepted, so
+ * this is the first moment the check can run; the card offers to widen what it admits. */
+async function notAdmittedRefusal(
+	conn: Db,
+	universeId: string,
+	locale: Locale,
+	err: RelationTypeNotAdmittedError
+) {
+	const t = messages(locale);
+	// An end can be a kind of the world's own, which has no bundle word (LOR-1230).
+	const kinds = await kindCatalogueFor(conn, universeId, locale);
+	const kindLabel = (key: string): string => kinds.label(key, t.proposals.diffCard.entityTypeLabel);
+	const typeLabel = t.relationTypeLabel(err.typeKey)?.label ?? err.typeLabel;
+	return Response.json(
+		{
+			message: t.import.review.errors.notAdmitted(
+				typeLabel,
+				kindLabel(err.fromType),
+				kindLabel(err.toType)
+			),
+			notAdmitted: {
+				relationTypeId: err.relationTypeId,
+				typeLabel: err.typeLabel,
+				typeKey: err.typeKey,
+				fromType: err.fromType,
+				toType: err.toType,
+				addFrom: err.addFrom,
+				addTo: err.addTo,
+				shipped: err.shipped
+			}
+		},
+		{ status: 409 }
+	);
+}
 
 export const POST: RequestHandler = async ({ params, request, locals }) => {
 	const { conn, access, userId, t } = await requireUniverse(locals, params.universe);
 	requireProposalDecider(access, locals.locale);
+	const universeId = access.universe.id;
+	const proposalId = params.proposal;
 
 	const raw: unknown = await request.json().catch(() => null);
 	const body = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
@@ -72,27 +132,39 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 
 	// Universe-scoped before anything is written: `acceptProposal` takes an id and would
 	// happily apply a proposal belonging to a universe this session cannot see.
-	const candidate = await reviewableProposalById(conn, access.universe.id, params.proposal);
-	if (!candidate) error(404, t.proposals.errors.proposalNotFound);
+	const row = asUuid(proposalId) ? await getProposal(conn, proposalId) : null;
+	if (!row || row.universeId !== universeId) error(404, t.proposals.errors.proposalNotFound);
+
+	const accept = async () => {
+		const accepted = await acceptAnyProposalForUniverse(conn, universeId, proposalId, userId);
+		// Issue #703: keep the index in step with a body this accept just rewrote. Index
+		// engine only, so an accepted AI write still never triggers propagation.
+		await scheduleIndexAfterAccept(conn, accepted, { userId, locale: locals.locale });
+		return Response.json({ id: accepted.id, outcome: accepted.outcome });
+	};
 
 	try {
 		switch (body.action) {
-			case 'accept': {
-				const accepted = await acceptAnyProposalForUniverse(
-					conn,
-					access.universe.id,
-					params.proposal,
-					userId
-				);
-				// Issue #703: keep the index in step with a body this accept just rewrote. Index
-				// engine only, so an accepted AI write still never triggers propagation.
-				await scheduleIndexAfterAccept(conn, accepted, { userId, locale: locals.locale });
-				return Response.json({ id: accepted.id, outcome: accepted.outcome });
+			case 'accept':
+				return await accept();
+			case 'widenAndAccept': {
+				// The widening comes from the admission check, never from the request: the plain
+				// accept is tried first and its refusal says what the GM was shown (guardrail 1).
+				try {
+					return await accept();
+				} catch (err) {
+					if (!(err instanceof RelationTypeNotAdmittedError) || err.shipped) throw err;
+					await widenRelationType(conn, universeId, err.relationTypeId, {
+						...(err.addFrom ? { addFrom: [err.addFrom] } : {}),
+						...(err.addTo ? { addTo: [err.addTo] } : {})
+					});
+					return await accept();
+				}
 			}
 			case 'reject': {
 				const rejected = await rejectProposal(conn, {
-					universeId: access.universe.id,
-					proposalId: params.proposal,
+					universeId,
+					proposalId,
 					reason: null,
 					decidedBy: userId
 				});
@@ -103,28 +175,47 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 				if (typeof reason !== 'string' || reason.length === 0) {
 					error(400, t.proposals.errors.missingRejectReason);
 				}
-				const updated = await setRejectReason(conn, {
-					universeId: access.universe.id,
-					proposalId: params.proposal,
-					reason
-				});
+				const updated = await setRejectReason(conn, { universeId, proposalId, reason });
 				if (!updated) error(409, t.proposals.errors.notRejected);
 				return Response.json({ id: updated.id, reason: updated.rejectReason });
 			}
 			case 'undo': {
-				const undone = await undoAcceptedProposal(conn, {
-					universeId: access.universe.id,
-					proposalId: params.proposal
-				});
+				const undone = await undoAcceptedProposal(conn, { universeId, proposalId });
 				return Response.json({ id: undone.id, outcome: undone.outcome });
 			}
+			case 'readingWrong': {
+				const claimId = asUuid(body.claimId);
+				if (!claimId) error(400, t.proposals.errors.unknownAction);
+				await markReadingWrong(conn, {
+					universeId,
+					flagProposalId: proposalId,
+					claimId,
+					decidedBy: userId
+				});
+				return Response.json({ id: proposalId });
+			}
+			case 'drop':
+				await dropUndrafted(conn, universeId, proposalId);
+				return Response.json({ id: proposalId });
 		}
 	} catch (err) {
 		const refusal = movedOnRefusal(err, locals.locale);
 		if (refusal) {
 			return Response.json({ message: refusal.error, movedOn: refusal.movedOn }, { status: 409 });
 		}
+		if (err instanceof RelationTypeNotAdmittedError) {
+			return notAdmittedRefusal(conn, universeId, locals.locale, err);
+		}
 		if (err instanceof ProposalNotFoundError) error(404, err.message);
+		if (err instanceof RelationTypeNotOwnedError) {
+			error(409, t.import.review.errors.relationTypeNotOwned);
+		}
+		if (err instanceof RelationEndpointNotAcceptedError) {
+			error(409, t.import.review.errors.relationEndpointNotAccepted);
+		}
+		if (err instanceof ReadingCorrectionError) {
+			error(409, t.entry.audit.readingCorrectionRefused);
+		}
 		if (err instanceof RelationTypeInvalidError) error(409, t.proposals.errors.predicateInvalid);
 		if (err instanceof RelationTypeInverseUnavailableError) {
 			error(409, t.proposals.errors.predicateInverseGone);
@@ -132,6 +223,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 		if (err instanceof RelationTypeLabelConflictError) {
 			error(409, t.proposals.errors.predicateLabelTaken);
 		}
+		if (err instanceof ProposalHasDiffError) error(409, t.entry.review.cannotDrop);
 		if (
 			err instanceof ProposalAlreadyDecidedError ||
 			err instanceof ProposalCannotBeAcceptedError ||

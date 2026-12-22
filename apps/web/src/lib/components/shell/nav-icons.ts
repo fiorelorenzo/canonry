@@ -7,6 +7,7 @@ import InboxIcon from '@lucide/svelte/icons/inbox';
 import LibraryIcon from '@lucide/svelte/icons/library';
 import RouteIcon from '@lucide/svelte/icons/route';
 import SlidersIcon from '@lucide/svelte/icons/sliders-horizontal';
+import UserIcon from '@lucide/svelte/icons/user';
 import UsersIcon from '@lucide/svelte/icons/users';
 import type { AccountNavItem, NavId } from './nav.ts';
 
@@ -23,6 +24,6 @@ export const NAV_ICONS: Record<NavId, typeof InboxIcon> = {
 
 export const ACCOUNT_NAV_ICONS: Record<AccountNavItem['id'], typeof InboxIcon> = {
 	universes: GlobeIcon,
-	settings: SlidersIcon,
+	account: UserIcon,
 	docs: BookOpenIcon
 };

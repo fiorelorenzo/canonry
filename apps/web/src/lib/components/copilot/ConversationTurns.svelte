@@ -18,6 +18,7 @@
 		compact = false,
 		aiEnabled,
 		periodEnd,
+		canDecide,
 		suggestions,
 		onSuggestion,
 		onRetry,
@@ -31,6 +32,7 @@
 		compact?: boolean;
 		aiEnabled: boolean;
 		periodEnd: Date | null;
+		canDecide: boolean;
 		suggestions: string[];
 		onSuggestion: (question: string) => void;
 		onRetry: (turnId: string) => void;
@@ -81,6 +83,7 @@
 				{compact}
 				{aiEnabled}
 				{periodEnd}
+				{canDecide}
 				{busy}
 				{onRetry}
 				{onAskRest}

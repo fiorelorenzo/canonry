@@ -398,8 +398,8 @@ describe('entityBrowserPage', () => {
 			'Secret',
 			'Session one'
 		]);
-		// A rule's flag is not something to decide, and a rejected proposal waits no longer.
-		expect(await names(u.id, { waiting: true })).toEqual(['Asked']);
+		// A rule's flag waits in the queue like any other (RD8); a rejected proposal waits no longer.
+		expect(await names(u.id, { waiting: true })).toEqual(['Asked', 'Flagged by a rule']);
 		expect(await names(u.id, { unlinked: true })).toEqual([
 			'Flagged by a rule',
 			'Secret',
@@ -415,11 +415,15 @@ describe('entityBrowserPage', () => {
 		expect(await entityBrowserCounts(db, u.id)).toEqual({
 			total: 5,
 			revealed: 1,
-			waiting: 1,
+			waiting: 2,
 			unlinked: 3
 		});
-		const page = await entityBrowserPage(db, u.id, { waiting: true });
-		expect(page.total).toBe(1);
+		const page = await entityBrowserPage(db, u.id, {
+			waiting: true,
+			sort: 'name',
+			direction: 'asc'
+		});
+		expect(page.total).toBe(2);
 		expect(page.rows[0]).toMatchObject({ waitingCount: 1, revealed: false, relationCount: 1 });
 	});
 

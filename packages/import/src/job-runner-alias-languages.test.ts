@@ -41,9 +41,7 @@ import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 // This file drops and creates nothing, for the reason job-runner-guards.test.ts states:
 // `test-global-setup.ts` owns the one database, and a second dropper inside a test file is
 // the collision AGENTS.md describes. Every fixture below gets its own universe and its own
-// document paths, so a shared database is all it needs. The paths matter as much as the
-// universe: `entity_source_ref_external_key` is unique on `(source_system, external_id)`
-// across the whole table, so two tests sharing a path would fight over one row.
+// document paths, so a shared database is all it needs.
 
 const stubEmbedRelationLabel: Embedder = async (texts) => texts.map(() => [0, 0, 0]);
 const IDENTITY_GATEWAY: GatewayWrapper = (model) => model;

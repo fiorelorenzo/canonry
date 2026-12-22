@@ -28,7 +28,9 @@ import {
 } from '@canonry/db/schema';
 import { isHttpError } from '@sveltejs/kit';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { actions, load } from './+page.server.js';
+import type { FlagView } from '#lib/components/audit/flag-view.js';
+import { POST } from '../../review/[proposal]/+server.js';
+import { load } from './+page.server.js';
 
 const DATABASE_URL =
 	process.env.TEST_DATABASE_URL ??
@@ -146,25 +148,26 @@ describe('rule flags on the entry page (LOR-1306)', () => {
 			(await load({
 				params: { universe: universeSlug, slug },
 				locals: local(gmId)
-			} as Parameters<typeof load>[0])) as unknown as {
-				audit: {
-					flags: Array<{
-						kind: string;
-						reason?: string;
-						claims?: Array<{ line: string; quote: { entityName: string } | null }>;
-					}>;
-				};
-			}
+			} as Parameters<typeof load>[0])) as unknown as { audit: { flags: FlagView[] } }
 		).audit.flags;
 
-	const post = (locals: App.Locals, fields: Array<[string, string]>) => {
-		const body = new FormData();
-		for (const [key, value] of fields) body.append(key, value);
-		return actions.readingWrong!({
-			request: new Request('http://localhost/x', { method: 'POST', body }),
-			params: { universe: universeSlug, slug: slugs['Aldric Vane']! },
-			locals
-		} as Parameters<NonNullable<typeof actions.readingWrong>>[0]);
+	/** "The reading is wrong", as the card posts it: the refusal's status and words, or the id. */
+	const post = async (locals: App.Locals, fields: Record<string, string>) => {
+		try {
+			const response = await POST({
+				request: new Request('http://localhost/x', {
+					method: 'POST',
+					headers: { 'content-type': 'application/json' },
+					body: JSON.stringify({ action: 'readingWrong', ...fields })
+				}),
+				params: { universe: universeSlug, proposal: flagId },
+				locals
+			} as unknown as Parameters<typeof POST>[0]);
+			return (await response.json()) as { id: string };
+		} catch (err) {
+			if (isHttpError(err)) return { status: err.status, message: err.body.message };
+			throw err;
+		}
 	};
 
 	it('names the entries as they are named now, on the entry page, after a rename', async () => {
@@ -184,51 +187,35 @@ describe('rule flags on the entry page (LOR-1306)', () => {
 		expect(renamed!.reason).toBe(
 			'Aldric the Broken is placed in Valdoria and in Cairnmouth Harbour from session 2, and neither is part of the other.'
 		);
-		expect(renamed!.claims!.map((c) => c.line)).toEqual([
+		expect(renamed!.sides.map((side) => side.line)).toEqual([
 			'Aldric the Broken \u201clocated in\u201d Valdoria from session 1',
 			'Aldric the Broken \u201clocated in\u201d Cairnmouth Harbour from session 2'
 		]);
-		expect(renamed!.claims![1]!.quote!.entityName).toBe('Aldric the Broken');
+		expect(renamed!.sides[1]!.quote).not.toBeNull();
+		expect(renamed!.sides[1]!.entityName).toBe('Aldric the Broken');
 	});
 
 	it('refuses a claim that was not read with a 409 in the reader\u2019s language, and writes nothing', async () => {
-		const refused = (await post(local(gmId), [
-			['proposalId', flagId],
-			['claimId', claimIds.stated!]
-		])) as { status: number; data: { error: string } };
-		expect(refused.status).toBe(409);
-		expect(refused.data.error).toBe('This claim cannot be corrected from here.');
-		const italian = (await post(local(gmId, 'it'), [
-			['proposalId', flagId],
-			['claimId', claimIds.stated!]
-		])) as { status: number; data: { error: string } };
-		expect(italian.status).toBe(409);
-		expect(italian.data.error).toBe('Questa affermazione non si pu\u00f2 correggere da qui.');
+		expect(await post(local(gmId), { claimId: claimIds.stated! })).toEqual({
+			status: 409,
+			message: 'This claim cannot be corrected from here.'
+		});
+		expect(await post(local(gmId, 'it'), { claimId: claimIds.stated! })).toEqual({
+			status: 409,
+			message: 'Questa affermazione non si pu\u00f2 correggere da qui.'
+		});
 		const [still] = await db.select().from(proposal).where(eq(proposal.id, flagId));
 		expect(still!.outcome).toBe('pending');
 	});
 
 	it('refuses a viewer whole, and a request with no claim with a 400', async () => {
-		await expect(
-			post(local(viewerId), [
-				['proposalId', flagId],
-				['claimId', claimIds.read!]
-			])
-		).rejects.toSatisfy((err) => isHttpError(err, 403));
-		expect(await post(local(gmId), [['proposalId', flagId]])).toMatchObject({ status: 400 });
+		expect(await post(local(viewerId), { claimId: claimIds.read! })).toMatchObject({ status: 403 });
+		expect(await post(local(gmId), {})).toMatchObject({ status: 400 });
 	});
 
 	it('corrects the reading, and then refuses the same flag again as already answered', async () => {
-		const ok = await post(local(gmId), [
-			['proposalId', flagId],
-			['claimId', claimIds.read!]
-		]);
-		expect(ok).toEqual({ id: flagId });
+		expect(await post(local(gmId), { claimId: claimIds.read! })).toEqual({ id: flagId });
 		expect(await loadFlags(slugs.Cairnmouth!)).toEqual([]);
-		const again = (await post(local(gmId), [
-			['proposalId', flagId],
-			['claimId', claimIds.read!]
-		])) as { status: number };
-		expect(again.status).toBe(409);
+		expect(await post(local(gmId), { claimId: claimIds.read! })).toMatchObject({ status: 409 });
 	});
 });

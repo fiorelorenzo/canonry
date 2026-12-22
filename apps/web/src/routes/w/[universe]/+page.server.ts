@@ -20,11 +20,7 @@ import {
 	type Db
 } from '@canonry/db';
 import { db } from '#lib/server/db.ts';
-import {
-	importJobsForInbox,
-	pendingProposalCount,
-	propagationPlansForInbox
-} from '#lib/server/proposals.ts';
+import { decisionQueue } from '#lib/server/decision-queue.ts';
 import { PULSE_WEEKS } from '#lib/components/entries/world-pulse.ts';
 import type { PageServerLoad } from './$types';
 
@@ -37,24 +33,23 @@ const ACTIVITY_LIMIT = 8;
 /** How many entries are named as the source of what waits before the rest are "elsewhere". */
 const SOURCES_NAMED = 3;
 
+/** What waits, told apart by where it came from. The total is the queue's own length. */
 async function waitingFor(database: Db, universeId: string) {
-	const [total, plans, jobs] = await Promise.all([
-		pendingProposalCount(database, universeId),
-		propagationPlansForInbox(database, universeId),
-		importJobsForInbox(database, universeId)
-	]);
+	const { groups, items } = await decisionQueue(database, universeId);
 	const byEntry = new Map<string, number>();
-	for (const plan of plans) {
-		if (plan.triggerEntityName === null) continue;
-		byEntry.set(plan.triggerEntityName, (byEntry.get(plan.triggerEntityName) ?? 0) + plan.pending);
+	let fromImport = 0;
+	for (const group of groups) {
+		const pending = items.filter((item) => item.group === group.key).length;
+		if (group.source.type === 'import') fromImport += pending;
+		else if (group.source.type === 'edit' && group.source.entryName !== null) {
+			byEntry.set(group.source.entryName, (byEntry.get(group.source.entryName) ?? 0) + pending);
+		}
 	}
-	const fromEntries = [...byEntry].slice(0, SOURCES_NAMED).map(([name, pending]) => ({
-		name,
-		pending
-	}));
-	const fromImport = jobs.reduce((sum, job) => sum + job.pending, 0);
+	const fromEntries = [...byEntry]
+		.slice(0, SOURCES_NAMED)
+		.map(([name, pending]) => ({ name, pending }));
 	const named = fromEntries.reduce((sum, source) => sum + source.pending, fromImport);
-	return { total, fromEntries, fromImport, fromOther: Math.max(0, total - named) };
+	return { total: items.length, fromEntries, fromImport, fromOther: items.length - named };
 }
 
 async function sessionFor(database: Db, universeId: string) {

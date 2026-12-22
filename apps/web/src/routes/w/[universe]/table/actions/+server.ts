@@ -5,7 +5,12 @@
  * except the reveal path which never was canon-writing to begin with) lives in one place.
  */
 import { error } from '@sveltejs/kit';
-import { EntryHiddenError, revealedDrift, runningSessionContext } from '@canonry/db';
+import {
+	EntryHiddenError,
+	EntryRevealedInPartError,
+	revealedDrift,
+	runningSessionContext
+} from '@canonry/db';
 import { messages } from '#lib/i18n/index.ts';
 import { stripMentionSyntax } from '#lib/markdown.ts';
 import { identityGateway, modelFactory } from '#lib/server/copilot.js';
@@ -27,6 +32,8 @@ interface ActionBody {
 	placeEntityId?: string;
 	/** Who or what `reveal` publishes; the declared place when absent. */
 	entityId?: string;
+	/** The GM's yes to giving players the rest of an entry they know in part. */
+	confirmed?: boolean;
 }
 
 function isActionBody(value: unknown): value is ActionBody {
@@ -147,7 +154,12 @@ export const POST: RequestHandler = async (event) => {
 		// The players' wiki would drop it anyway; saying so beats a tap that does nothing.
 		if (target.visibility === 'gm_only') error(400, t.gmOnly(target.name));
 		try {
-			const revelation = await fireMarkAsRevealed(actionContext, target.id, access.userId);
+			const revelation = await fireMarkAsRevealed(
+				actionContext,
+				target.id,
+				access.userId,
+				body.confirmed === true
+			);
 			publishTableEvent(access.universe.id, 'reveal', {
 				entityId: target.id,
 				name: target.name,
@@ -158,6 +170,7 @@ export const POST: RequestHandler = async (event) => {
 			return Response.json({ ok: true, revelation });
 		} catch (err) {
 			if (err instanceof NoSessionDeclaredError) error(400, err.message);
+			if (err instanceof EntryRevealedInPartError) error(409, t.knownInPart(target.name));
 			if (err instanceof EntryHiddenError) {
 				error(400, messages(event.locals.locale).table.server.placeKept);
 			}

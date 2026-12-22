@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
 	 * D4 = B (docs/design/DECISIONS.md): "one queue in C6's vocabulary, with type filters".
-	 * This is the whole of D4's addition to C6's `ProposalQueue.svelte` - a chip per
+	 * This is the whole of D4's addition to the queue - a chip per
 	 * entity type (plus "All") that narrows which candidates the queue below shows.
 	 *
 	 * Issue #498 (V2 = A): the bulk "Reject N shown" chip-context action this component
@@ -11,9 +11,8 @@
 	 * accept. This file is a pure filter row now: pick a type, narrow what the queue
 	 * shows, nothing else.
 	 *
-	 * `buckets` is the parent's `data.buckets` prop, so it stays reactive across a full
-	 * page-data refresh (an accepted/rejected count updates in place) without this
-	 * component owning any candidate state itself - `ProposalQueue` already owns that.
+	 * `buckets` is derived by the queue from its own rows, so counts follow decisions without
+	 * this component owning any state.
 	 * Bucket `label`s arrive already localized (`computeFilterBuckets`'s own `locale`
 	 * argument).
 	 *

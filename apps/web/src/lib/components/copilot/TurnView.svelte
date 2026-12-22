@@ -23,6 +23,7 @@
 		compact,
 		aiEnabled,
 		periodEnd,
+		canDecide,
 		busy,
 		onRetry,
 		onAskRest,
@@ -35,6 +36,8 @@
 		compact: boolean;
 		aiEnabled: boolean;
 		periodEnd: Date | null;
+		/** False for a viewer, who reads a proposal and decides nothing. */
+		canDecide: boolean;
 		/** A turn is in flight, so nothing else can be asked. */
 		busy: boolean;
 		onRetry: (turnId: string) => void;
@@ -135,6 +138,7 @@
 			failures={turn.proposalFailures}
 			{universeSlug}
 			{locale}
+			{canDecide}
 		/>
 	{/if}
 

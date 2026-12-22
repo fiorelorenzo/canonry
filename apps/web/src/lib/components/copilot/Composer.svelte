@@ -5,6 +5,7 @@
 	 */
 	import CommandPalette from '#lib/components/palette/CommandPalette.svelte';
 	import { Segmented } from '#lib/components/ui/segmented/index.ts';
+	import * as Select from '#lib/components/ui/select/index.ts';
 	import type { UniverseSummary } from '#lib/components/shell/types.ts';
 	import { ASK_DETAIL_LEVELS, type AskDetailLevel } from '#lib/ask/stream.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
@@ -42,20 +43,20 @@
 			<label for="{uid}-level" class={['text-meta text-ink-2', !compact && 'sm:hidden']}>
 				{t.detailLevelLabel}
 			</label>
-			<select
-				id="{uid}-level"
-				class={[
-					'min-h-8 rounded-md border border-line-2 bg-field px-2 text-meta text-ink',
-					!compact && 'sm:hidden'
-				]}
+			<Select.Root
+				type="single"
 				value={quickAskState.detailLevel}
-				onchange={(event) =>
-					(quickAskState.detailLevel = event.currentTarget.value as AskDetailLevel)}
+				onValueChange={(value) => (quickAskState.detailLevel = value as AskDetailLevel)}
 			>
-				{#each options as option (option.value)}
-					<option value={option.value}>{option.label}</option>
-				{/each}
-			</select>
+				<Select.Trigger id="{uid}-level" size="sm" class={[!compact && 'sm:hidden']}>
+					{t.levels[quickAskState.detailLevel]}
+				</Select.Trigger>
+				<Select.Content>
+					{#each options as option (option.value)}
+						<Select.Item value={option.value} label={option.label}>{option.label}</Select.Item>
+					{/each}
+				</Select.Content>
+			</Select.Root>
 			{#if !compact}
 				<Segmented
 					name="{uid}-levels"
