@@ -9,11 +9,14 @@
  * 2. **The bearer token** (`withMcpAuth`, `./verify.ts`): 401 with the protected-resource
  *    challenge for no token or a bad one, 403 `insufficient_scope` for one with no scope at all,
  *    and the principal (user, client, universes with scopes) for one that verifies.
- * 3. **The SDK's handler** (`createMcpHandler`): a fresh `McpServer` per request, built for that
+ * 3. **Admission** (`CallTracker.admit`), for a `tools/call`: the rate limit and the usage row,
+ *    before the SDK sees the request, so a call the SDK rejects itself (arguments that fail the
+ *    schema, a tool that is not offered) is counted and recorded like any other.
+ * 4. **The SDK's handler** (`createMcpHandler`): a fresh `McpServer` per request, built for that
  *    principal, so nothing about a caller outlives its request and a second replica needs nothing
  *    from the first. A client of the 2025 protocol revisions is served statelessly from the same
  *    factory (the SDK's default), which is what lets today's connectors reach it.
- * 4. **The gate** (below), once per `tools/call`: rate limit, universe, scope, and the usage row.
+ * 5. **The gate** (below), for a call that reaches a tool: universe, scope, and how it ended.
  *
  * Which tools a connection is offered: `toolsForScopes` over every scope some universe granted it.
  * A tool whose scope was never granted is not listed and is unknown to a call that names it. Which
@@ -82,23 +85,42 @@ export interface McpEndpointOptions extends WithMcpAuthOptions {
 	origin?: string;
 }
 
-/** The principal rides to the per-request factory in `AuthInfo.extra`: the handler passes
- * `authInfo` through untouched and never derives one from a header. */
-function authInfoOf(principal: McpPrincipal): AuthInfo {
+/** The request's `CallTracker` (and with it the principal) rides to the per-request factory in
+ * `AuthInfo.extra`: the handler passes `authInfo` through untouched and never derives one from a
+ * header. */
+function authInfoOf(principal: McpPrincipal, calls: CallTracker): AuthInfo {
 	return {
 		// The raw token is not kept past `withMcpAuth`: nothing downstream needs it.
 		token: '',
 		clientId: principal.clientId,
 		scopes: principal.scopes,
-		extra: { principal }
+		extra: { calls }
 	};
 }
 
-function principalOf(authInfo: AuthInfo | undefined): McpPrincipal {
-	const principal = authInfo?.extra?.principal;
-	if (!principal) throw new Error('a request reached the MCP handler without a verified principal');
-	return principal as McpPrincipal;
+function callsOf(authInfo: AuthInfo | undefined): CallTracker {
+	const calls = authInfo?.extra?.calls;
+	if (!calls) throw new Error('a request reached the MCP handler without a verified principal');
+	return calls as CallTracker;
 }
+
+interface ToolCallRequest {
+	id: string | number;
+	method: 'tools/call';
+	params?: { name?: unknown };
+}
+
+/** A JSON-RPC request (it has an id to answer) for `tools/call`, whatever its params hold. */
+function isToolCall(message: unknown): message is ToolCallRequest {
+	if (typeof message !== 'object' || message === null) return false;
+	const { id, method } = message as Partial<ToolCallRequest>;
+	return method === 'tools/call' && (typeof id === 'string' || typeof id === 'number');
+}
+
+/** The name recorded for a call that names no tool Canonry has: what a client sent is its own
+ * text, which the usage record never holds. */
+const UNKNOWN_TOOL = 'unknown';
+const TOOL_NAMES = new Set([...ALL_TOOLS.map((tool) => tool.name), 'list_universes']);
 
 const PROPOSE_TOOL_NAMES = PROPOSE_TOOLS.map((tool) => tool.name);
 
@@ -115,19 +137,17 @@ export function createMcpEndpoint(
 	const database = (): Db => options.db ?? processDb();
 	const retrieval = options.retrieval ?? defaultRetrieval;
 
-	const handler = createMcpHandler(({ authInfo }) => buildServer(principalOf(authInfo)), {
+	const handler = createMcpHandler(({ authInfo }) => buildServer(callsOf(authInfo)), {
 		onerror: (error) => console.error('mcp: the SDK reported an error', error)
 	});
 
-	function buildServer(principal: McpPrincipal): McpServer {
+	function buildServer(calls: CallTracker): McpServer {
+		const { principal } = calls;
 		const server = new McpServer(
 			{ name: 'canonry', version: '1.0.0' },
 			{ instructions: INSTRUCTIONS }
 		);
-		const calls = new CallTracker(database, limits, principal, retrieval);
-		// Every scope some universe granted this connection is a scope it is offered tools for.
-		const granted = [...new Set(principal.universes.flatMap((access) => access.scopes))];
-		registerMcpTools(server, toolsForScopes(ALL_TOOLS, granted), calls.gate);
+		registerMcpTools(server, offeredTools(principal), calls.gate);
 		server.registerTool(
 			'list_universes',
 			{
@@ -157,9 +177,7 @@ export function createMcpEndpoint(
 				const output = {
 					universes: principal.universes.map(({ slug, name, scopes }) => ({ slug, name, scopes }))
 				};
-				const answered = await calls.listUniverses();
-				if (answered !== null)
-					return { content: [{ type: 'text', text: answered }], isError: true };
+				await calls.listedUniverses();
 				return {
 					content: [{ type: 'text', text: JSON.stringify(output) }],
 					structuredContent: output
@@ -169,10 +187,65 @@ export function createMcpEndpoint(
 		return server;
 	}
 
-	const guarded = withMcpAuth(
-		(request, principal) => handler.fetch(request, { authInfo: authInfoOf(principal) }),
-		options
-	);
+	/** Hands an authenticated request to the SDK, admitting a `tools/call` first. */
+	async function serve(request: Request, principal: McpPrincipal): Promise<Response> {
+		const calls = new CallTracker(database, limits, principal, retrieval);
+		// The body is read here so that admission does not depend on the SDK accepting the call.
+		const body: unknown =
+			request.method === 'POST'
+				? await request
+						.clone()
+						.json()
+						.catch(() => undefined)
+				: undefined;
+		const forward = () =>
+			handler.fetch(request, {
+				authInfo: authInfoOf(principal, calls),
+				...(body === undefined ? {} : { parsedBody: body })
+			});
+
+		if (Array.isArray(body) && body.some(isToolCall)) {
+			// JSON-RPC batching left the protocol in 2025-06-18, and one request is one admission.
+			return Response.json(
+				{
+					jsonrpc: '2.0',
+					id: null,
+					error: { code: -32600, message: 'Send each tool call as its own request.' }
+				},
+				{ status: 400 }
+			);
+		}
+		if (!isToolCall(body)) return forward();
+
+		const name = body.params?.name;
+		const refusal = await calls.admit(
+			typeof name === 'string' && TOOL_NAMES.has(name) ? name : UNKNOWN_TOOL
+		);
+		if (refusal !== null) {
+			return Response.json({
+				jsonrpc: '2.0',
+				id: body.id,
+				result: {
+					resultType: 'complete',
+					content: [{ type: 'text', text: refusal }],
+					isError: true
+				}
+			});
+		}
+		let status = 500;
+		try {
+			const response = await forward();
+			// A tool call has one answer and no stream to keep open, so reading it whole is what
+			// says the tool has run, or that the SDK answered without it.
+			const answer = await response.arrayBuffer();
+			status = response.status;
+			return new Response(answer.byteLength > 0 ? answer : null, response);
+		} finally {
+			await calls.settle(status);
+		}
+	}
+
+	const guarded = withMcpAuth(serve, options);
 
 	return async (request) =>
 		originValidationResponse(request, [
@@ -180,53 +253,92 @@ export function createMcpEndpoint(
 		]) ?? (await guarded(request));
 }
 
+/** Every scope some universe granted this connection is a scope it is offered tools for. */
+function offeredTools(principal: McpPrincipal): AnyToolDefinition[] {
+	const granted = [...new Set(principal.universes.flatMap((access) => access.scopes))];
+	return toolsForScopes(ALL_TOOLS, granted);
+}
+
 /**
- * The per-request half of the gate: everything one `tools/call` needs from the host, and the one
- * place that writes the usage row. One instance per request (a request is one JSON-RPC call), so
- * what it caches (the client's name) is read at most once and never outlives it.
+ * The host's half of one request: everything a `tools/call` needs from it, and the one place that
+ * writes the usage row. One instance per request (a request is one JSON-RPC call), so what it
+ * caches (the client's name) is read at most once and never outlives it.
  *
- * A call is admitted before anything else (`admitMcpCall`: the rate limit and the `in_flight` row,
- * in one atomic step) and finished exactly once on every path after it, a refusal and a failure
- * included, so a row never stays `in_flight` unless the process died.
+ * A call is admitted before the SDK sees it (`admit`: the rate limit and the `in_flight` row, in
+ * one atomic step) and finished once on every path after it: by the tool's gate when it reaches a
+ * tool, by `settle` when the SDK answered it alone. A row stays `in_flight` only if the process
+ * died.
  */
 class CallTracker {
 	private clientName: Promise<string | null> | undefined;
+	/** The admitted call nothing has taken responsibility for finishing yet. */
+	private pending: { id: string; tool: string; started: number } | undefined;
 
 	constructor(
 		private readonly database: () => Db,
 		private readonly limits: McpRateLimits,
-		private readonly principal: McpPrincipal,
+		readonly principal: McpPrincipal,
 		private readonly retrieval: (userId: string, universeId: string) => ToolRetrieval | null
 	) {}
 
-	/** Throws `McpRefusal` when the connection is over a limit, and returns the admitted call's row
-	 * otherwise. A call turned away is logged and not recorded: a flood the limit refuses must not
-	 * grow the table the limit scans. */
-	private async admit(tool: string): Promise<string> {
+	/** Records the call and returns null, or returns what to tell the model when the connection is
+	 * over a limit. A call turned away is logged and not recorded: a flood the limit refuses must
+	 * not grow the table the limit scans. Nothing but a refusal's own words reaches the model: any
+	 * other failure (a driver error can carry a connection string) is logged and answered with the
+	 * adapter's fixed sentence. */
+	async admit(tool: string): Promise<string | null> {
 		const { windowSeconds, callsPerWindow, proposalsPerWindow } = this.limits;
-		const admission = await admitMcpCall(this.database(), {
-			userId: this.principal.user.id,
-			clientId: this.principal.clientId,
-			clientName: await this.name(),
-			tool,
-			limits: {
-				windowSeconds,
-				callsPerWindow,
-				scopedPerWindow: proposalsPerWindow,
-				scopedTools: PROPOSE_TOOL_NAMES
+		const started = performance.now();
+		try {
+			const admission = await admitMcpCall(this.database(), {
+				userId: this.principal.user.id,
+				clientId: this.principal.clientId,
+				clientName: await this.name(),
+				tool,
+				limits: {
+					windowSeconds,
+					callsPerWindow,
+					scopedPerWindow: proposalsPerWindow,
+					scopedTools: PROPOSE_TOOL_NAMES
+				}
+			});
+			if (admission.admitted) {
+				this.pending = { id: admission.id, tool, started };
+				return null;
 			}
-		});
-		if (admission.admitted) return admission.id;
-		console.warn(
-			`mcp: rate limited user=${this.principal.user.id} client=${this.principal.clientId} ` +
-				`tool=${tool} limit=${admission.limit}`
-		);
-		const what =
-			admission.limit === 'calls' ? `${callsPerWindow} calls` : `${proposalsPerWindow} proposals`;
-		throw new McpRefusal(
-			`This connection is calling too fast: at most ${what} every ${windowSeconds} seconds. ` +
+			console.warn(
+				`mcp: rate limited user=${this.principal.user.id} client=${this.principal.clientId} ` +
+					`tool=${tool} limit=${admission.limit}`
+			);
+			const what =
+				admission.limit === 'calls' ? `${callsPerWindow} calls` : `${proposalsPerWindow} proposals`;
+			return (
+				`This connection is calling too fast: at most ${what} every ${windowSeconds} seconds. ` +
 				`Nothing was done. Wait ${admission.retryAfterSeconds} seconds and try again.`
-		);
+			);
+		} catch (error) {
+			console.error(`mcp: admitting ${tool} failed`, error);
+			return MCP_INTERNAL_MESSAGE;
+		}
+	}
+
+	private claim(): { id: string; tool: string; started: number } {
+		const call = this.pending;
+		if (!call) throw new Error('a tool ran for a call that was never admitted');
+		this.pending = undefined;
+		return call;
+	}
+
+	/** Finishes a call the SDK answered without reaching a tool: it rejected the arguments, or the
+	 * connection is not offered the tool named. A call the gate or `list_universes` took is theirs. */
+	async settle(status: number): Promise<void> {
+		if (!this.pending) return;
+		const { id, tool, started } = this.claim();
+		const offered =
+			tool === 'list_universes' || offeredTools(this.principal).some((one) => one.name === tool);
+		if (status >= 500) await this.finish(id, started, null, 'error', 'internal');
+		else if (!offered) await this.finish(id, started, null, 'refused', 'unknown_tool');
+		else await this.finish(id, started, null, 'tool_error', 'invalid_input');
 	}
 
 	/** Ends an admitted call. A failure to write is logged and never reaches the caller: it must not
@@ -261,27 +373,14 @@ class CallTracker {
 		return this.clientName;
 	}
 
-	/** `list_universes`: counted and recorded like any call, and refused the same way over a limit.
-	 * Returns the text of an error to show the model, or null when the call may go on. Nothing but
-	 * a refusal's own words reaches the model: any other failure (a driver error can carry a
-	 * connection string) is logged and answered with the adapter's fixed sentence. */
-	async listUniverses(): Promise<string | null> {
-		const started = performance.now();
-		let id: string;
-		try {
-			id = await this.admit('list_universes');
-		} catch (error) {
-			if (error instanceof McpRefusal) return error.message;
-			console.error('mcp: admitting list_universes failed', error);
-			return MCP_INTERNAL_MESSAGE;
-		}
+	/** `list_universes` runs no registry tool, so it ends its own call. */
+	async listedUniverses(): Promise<void> {
+		const { id, started } = this.claim();
 		await this.finish(id, started, null, 'ok', null);
-		return null;
 	}
 
 	readonly gate: McpCallGate = async (definition, universeArg) => {
-		const started = performance.now();
-		const id = await this.admit(definition.name);
+		const { id, started } = this.claim();
 		try {
 			return await this.open(definition, universeArg, id, started);
 		} catch (error) {
