@@ -84,6 +84,13 @@ import { AUDIT_DISAGREEMENT, AUDIT_DISAGREEMENT_BARE, speechInstruction } from '
 export const AUDIT_PAIR_CAP = 5;
 
 /**
+ * How many pairs the claim graph may add to what mentions found, in one save (LOR-1307), under
+ * `AUDIT_PAIR_CAP` too. Without it the graph fills every free place: a faction whose members never
+ * name it went from one call to five.
+ */
+export const AUDIT_GRAPH_PAIR_CAP = 2;
+
+/**
  * Set to `1` to make every audit run also count the pairs it *could* have examined with no
  * cap, reported as `RunAuditResult.available` (issue #278). Off by default and deliberately
  * an environment variable rather than a setting: it is a measurement of the cap's own
@@ -278,7 +285,8 @@ function neighbourSentences(
  *    sentence is the *other* side's exact evidence, and the edited entity's most
  *    topically similar sentence (against the edit's new body) is the edited side.
  *
- * Then, in the room they leave, the claim graph (LOR-1307): the sentences of claims that could
+ * Then, in the room they leave and at most `AUDIT_GRAPH_PAIR_CAP` of them, the claim graph
+ * (LOR-1307): the sentences of claims that could
  * disagree and that no rule judges (`claims.pairs`), and the entries a claim joins to the edited
  * one, save those a rule flag already asks about. The graph only adds: it never takes a place a
  * mention would have had.
@@ -346,12 +354,13 @@ export function findCandidatePairs(
 	}
 
 	// Then the claim graph.
+	const mentioned = pairs.length;
 	const byId = new Map(othersPool.map((e) => [e.id, e]));
 	const neighbours = neighbourSentences(graph, editedEntity.id, freshSentences).filter(
 		(candidate) => !claims.ruled.has(candidate.entityId)
 	);
 	for (const candidate of [...claims.pairs, ...neighbours]) {
-		if (pairs.length >= cap) break;
+		if (pairs.length >= cap || pairs.length - mentioned >= AUDIT_GRAPH_PAIR_CAP) break;
 		const other = byId.get(candidate.entityId);
 		if (!other || seenEntityIds.has(other.id)) continue;
 		const a = editedSideFor(editedEntity, newBody, candidate.edited);

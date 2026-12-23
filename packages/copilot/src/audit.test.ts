@@ -651,23 +651,24 @@ describe('which pairs a save pays to have judged (LOR-1307)', () => {
 			await w.tie(member, 'member_of', watch);
 		}
 
+		// Two from the graph on top of the one mention, not every free place under the cap.
 		const judged = await w.judged(watch, '', body);
 		expect(judged[0]).toBe('Iselde Wrenn');
-		expect(judged).toHaveLength(AUDIT_PAIR_CAP);
+		expect(judged).toHaveLength(3);
 	});
 
 	it('keeps the strongest claim sentence when more weaker ones come before it than are read', async () => {
 		const w = await world();
-		const ship = await w.entry('item', 'The Brackish Hand', 'Officially salt fish.');
+		const ship = await w.entry('place', 'The Brackish Hand', 'Officially salt fish.');
 		const body = 'We hold the papers of that hull.';
 		const cricca = await w.entry('faction', 'La Cricca del Molo', body);
 		await w.tie(cricca, 'owns', ship, { source: cricca, sentence: body });
-		// A hundred and one other things the same faction is said to own, each in its own entry.
+		// A hundred and one other ties between the same two, each read from an entry of its own.
 		for (let i = 0; i < 101; i++) {
-			const sentence = 'Theirs since the spring.';
-			const thing = await w.entry('item', `Crate ${i}`, sentence);
-			await w.tie(cricca, 'owns', thing, {
-				source: thing,
+			const sentence = 'The molo crew watches that hull.';
+			const note = await w.entry('event', `Night ${i}`, sentence);
+			await w.tie(cricca, 'located_in', ship, {
+				source: note,
 				sentence,
 				id: `00000000-0000-4000-8000-${w.universe.id.slice(-8)}${String(i).padStart(4, '0')}`
 			});

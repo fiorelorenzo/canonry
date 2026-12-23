@@ -123,9 +123,9 @@ export interface AuditClaims {
 /**
  * The claims read from what an edit wrote, each beside a claim from another entry's sentence
  * that it could disagree with and that no rule judges: two subjects of an object that takes one,
- * a second object for a predicate that may have several, or the two same entries tied another
- * way. A second value of a one-valued predicate, and two places of one entry, are the rules' and
- * are left to them. Claims that never hold in the same session are no pair. The nearest kind
+ * or the two same entries tied another way. A second object of a predicate that allows several is
+ * compatible by definition, and a second value of a one-valued predicate, or a second place of one
+ * entry, is the rules' and is left to them. Claims that never hold in the same session are no pair. The nearest kind
  * comes first, and is picked first when there are more claims than are read.
  */
 export async function loadClaimPairs(
@@ -151,7 +151,6 @@ export async function loadClaimPairs(
 				revisionId: revision.id,
 				sourceId: revision.entityId,
 				key: relationType.key,
-				functional: relationType.functional,
 				cardinality: relationType.cardinality
 			})
 			.from(claim)
@@ -189,7 +188,8 @@ export async function loadClaimPairs(
 	if (wrote.length === 0) return none;
 	const ruled = new Set(
 		await entriesRuledAgainst(db, universeId, new Set(wrote.map((row) => row.id)), [
-			...new Set(wrote.map((row) => row.subjectId))
+			// A flag is filed under the entry it is about, which may be either end of the claim.
+			...new Set(wrote.flatMap((row) => [row.subjectId, ...(row.objectId ? [row.objectId] : [])]))
 		])
 	);
 	ruled.delete(entityId);
@@ -217,16 +217,6 @@ export async function loadClaimPairs(
 					during(c)
 				)
 			),
-		own
-			.filter((c) => !c.functional && c.key !== 'located_in')
-			.map((c) =>
-				and(
-					eq(claim.predicateId, c.predicateId),
-					eq(claim.subjectEntityId, c.subjectId),
-					ne(claim.objectEntityId, c.objectId),
-					during(c)
-				)
-			),
 		own.map((c) =>
 			and(
 				ne(claim.predicateId, c.predicateId),
@@ -241,7 +231,7 @@ export async function loadClaimPairs(
 	const others = await sourced()
 		.where(and(active, ne(revision.entityId, entityId), or(...tiers)))
 		// Ranked here too, so the limit never drops a nearer kind for a farther one.
-		.orderBy(sql`case when ${tiers[0]} then 0 when ${tiers[1]} then 1 else 2 end`, claim.id)
+		.orderBy(sql`case when ${tiers[0]} then 0 else 1 end`, claim.id)
 		.limit(OTHER_CLAIM_LIMIT);
 	const otherSentence = await sentencesOf(others);
 
@@ -256,15 +246,13 @@ export async function loadClaimPairs(
 				? [mine.subjectId, mine.objectId].every(
 						(id) => id === theirs.subjectId || id === theirs.objectId
 					)
-					? 2
+					? 1
 					: null
-				: theirs.objectId === mine.objectId
-					? theirs.subjectId !== mine.subjectId && oneSubject(mine.cardinality)
-						? 0
-						: null
-					: theirs.subjectId === mine.subjectId && !mine.functional && mine.key !== 'located_in'
-						? 1
-						: null;
+				: theirs.objectId === mine.objectId &&
+					  theirs.subjectId !== mine.subjectId &&
+					  oneSubject(mine.cardinality)
+					? 0
+					: null;
 			const sentence = otherSentence(theirs);
 			if (!overlap || rank === null || sentence === '') continue;
 			pairs.push({ edited: mine.sentence, entityId: theirs.sourceId, other: sentence, rank });
