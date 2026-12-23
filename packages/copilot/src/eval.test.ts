@@ -18,9 +18,14 @@
  * file measures the retrieval floor that model has to improve on, honestly, which is the
  * whole reason this harness exists.
  */
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { closeDb, type Db } from '@canonry/db';
 import { propagationTwins, propagationWorlds, runPropagationEval } from '@canonry/eval';
+import { AUDIT_PAIR_CAP, findCandidatePairs, loadAuditEvidence } from './audit.js';
+import { semanticDiff } from './diff.js';
+import { seedSave, watchHub } from './eval-audit.js';
 import { realCandidateSelector } from './eval-adapter.js';
+import { openTestDb } from './test-db.js';
 
 const BILINGUAL_CASE_IDS = ['mercanti-buys-ashen-ledger-debt', 'ashen-ledger-undercuts-mercanti'];
 
@@ -185,4 +190,64 @@ describe('the Italian and mixed twins (LOR-1310)', () => {
 			);
 		}
 	});
+});
+
+describe('the audit’s candidates over the eval worlds (LOR-1307)', () => {
+	let db: Db;
+	beforeAll(() => {
+		db = openTestDb();
+	});
+	afterAll(async () => {
+		await closeDb(db);
+	});
+
+	// What can be measured without a model: whether the entries a change touches are among the
+	// pairs a save would pay to have judged, loaded as a save loads them, claim sentences
+	// included. Whether a pair is a disagreement is the model's to say.
+	async function measure(worlds: typeof propagationWorlds) {
+		const count = { expected: 0, reached: 0, unwanted: 0, judged: 0 };
+		for (const world of worlds) {
+			for (const change of world.cases) {
+				const save = await seedSave(db, world, change);
+				const diff = semanticDiff(save.oldBody, change.editedBody);
+				const { graph, claims } = await loadAuditEvidence(db, save.universeId, save.editedId, diff);
+				const edited = graph.entities.find((entry) => entry.id === save.editedId)!;
+				const others = findCandidatePairs(
+					graph,
+					edited,
+					change.editedBody,
+					diff,
+					AUDIT_PAIR_CAP,
+					claims
+				).map((pair) => save.slugOf.get(pair.b.entityId)!);
+				count.expected += change.expected.length;
+				count.reached += change.expected.filter((slug) => others.includes(slug)).length;
+				count.unwanted += change.mustNotPropose.filter((slug) => others.includes(slug)).length;
+				count.judged += others.length;
+			}
+		}
+		return count;
+	}
+
+	// Mentions alone, which is what a save sent before: 45 of 78 reached, 6 unwanted, 60 pairs.
+	// No case here has two claims that could disagree, so what is added comes from neighbours.
+	it('reaches more of what a change touches, at a fifth more pairs', async () => {
+		expect(await measure([...propagationWorlds, ...propagationTwins])).toEqual({
+			expected: 78,
+			reached: 56,
+			unwanted: 7,
+			judged: 72
+		});
+	}, 180_000);
+
+	// Mentions alone: 4 of 4 reached, 4 unwanted (members whose own sentence names the faction,
+	// when the faction is saved), 8 pairs. The ninth is a member's own faction.
+	it('adds no unwanted pair on a faction with six members', async () => {
+		expect(await measure([watchHub])).toEqual({
+			expected: 4,
+			reached: 4,
+			unwanted: 4,
+			judged: 9
+		});
+	}, 60_000);
 });
