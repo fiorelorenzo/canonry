@@ -471,11 +471,10 @@ export interface PreFilterNarrowing {
  * issue #679, and it is a change to which 20, not to how many. Measured since, as a fourth
  * arm of `packages/bench`'s `pool-ordering`: it recovers both translated names at every
  * size, adds no false merge, and holds the weighted cost at its 29-entity value all the way
- * to 1009 of one type. It also turned out not to be reachable from what is in Qdrant today,
- * which #679 is where to read about rather than here.
+ * to 1009 of one type. LOR-67 did not build it: up to 200 of a type it gives exactly what a
+ * limit of 200 gives here (`docs/models.md`).
  *
- * What would reopen this: a labelled corpus large enough to price a false merge, or #679
- * landing and making the question moot. The figure that says whether it matters on a real
+ * What would reopen this: a labelled corpus large enough to price a false merge. The figure that says whether it matters on a real
  * import is `DocumentOutcome.narrowedPools`, which exists because of this issue.
  */
 export const DEFAULT_PRE_FILTER_LIMIT = 20;
