@@ -30,7 +30,6 @@ import { readParsedNote } from '#lib/server/parsed-note.ts';
 import { importRoot } from '#lib/server/stored-uploads.ts';
 
 import {
-	admitAndCreateImportJob,
 	ArchiveSourceReader,
 	bandedSimilarity,
 	DbModelSelector,
@@ -81,7 +80,6 @@ import type { ShippedEntityKind } from '@canonry/db/schema';
 export {
 	loadBuiltinPlaybook,
 	estimateImportJob,
-	admitAndCreateImportJob,
 	ImportQuotaExceededError
 };
 
@@ -685,7 +683,7 @@ export async function documentsForPlaybook(
 		// No file-count limit of its own, on purpose. `ArchiveSourceReader` (issue #25)
 		// already bounds the entry count, each read's size and the total unpacked size, the
 		// estimate screen shows the GM the document count and its cost before anything is
-		// spent, and `admitAndCreateImportJob` refuses a job over the plan's document quota.
+		// spent, and `createImportJobWithinQuota` refuses a job over the plan's document quota.
 		// A limit here would only be a fourth number to disagree with those three.
 		const docs: JobDocument[] = [];
 		for (const p of paths) {
