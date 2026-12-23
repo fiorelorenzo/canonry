@@ -445,15 +445,31 @@ costs nothing in the weighting and is no use to the GM.
 **Why the answer is no.**
 
 - The largest world measured here, a 440-entry notebook, has 74 characters, and one type
-  passes 200 only at 668 to 1201 entries. At 29 of a type nothing differs. From 59 up, the gain is in the hardest wording
-  alone: the corpus's two translated names, one of which becomes a match and one a question.
-- Embedding distance is not needed to get it. With the pre-filter at 200, so that the scorer
-  sees the whole pool, every row up to 209 of a type is identical to `embedding-distance`,
-  under both kinds of filler. It costs embeddings (615 texts instead of 90 at 209 of a type,
-  at USD 0.02 per million tokens), no index and no vector search. A search only reaches
-  further past 200 of one type, where the SQL cap has cut the pool.
+  passes 200 only at 668 to 1201 entries. At 29 of a type nothing differs. From 59 to 209 the
+  gain is in the hardest wording alone: the corpus's two translated names, one of which becomes
+  a match and one a question. At 1009, past the 200 cap, `slug` loses six of nine true
+  candidates in both wordings and `embedding-distance` none, and no pre-filter limit reaches
+  them.
+- Embedding distance is not needed below the cap. With the pre-filter at 200, so that the
+  scorer sees the whole pool, every count up to 209 of a type is the one `embedding-distance`
+  gets, with either filler (the table below). It costs embeddings, at USD 0.02 per million
+  tokens, and no index or vector search.
 - A search in Qdrant would not see the job's own pending creates, which have no vectors, and on
   a first import they are the whole pool.
+
+The pre-filter at 200 over the `slug` pool, under the embedding scorer, from the same two runs
+(true candidates unscored / false merges / weighted cost, then the texts embedded):
+
+| entries of a type | wording | limit 200, name and type | limit 200, with summaries | texts at limit 20 | texts at limit 200 |
+| ----------------- | ------- | ------------------------ | ------------------------- | ----------------- | ------------------ |
+| 29                | easiest | 0 / 1 / 6                | 0 / 1 / 6                 | 82                | 94                 |
+| 29                | hardest | 0 / 2 / 12               | 0 / 2 / 12                | 82                | 94                 |
+| 59                | easiest | 0 / 1 / 6                | 0 / 1 / 6                 | 87                | 184                |
+| 59                | hardest | 0 / 2 / 12               | 0 / 2 / 12                | 87                | 184                |
+| 109               | easiest | 0 / 1 / 6                | 0 / 1 / 6                 | 88                | 334                |
+| 109               | hardest | 0 / 2 / 12               | 0 / 2 / 12                | 88                | 334                |
+| 209               | easiest | 0 / 1 / 6                | 0 / 1 / 5                 | 90                | 615                |
+| 209               | hardest | 0 / 2 / 12               | 0 / 2 / 11                | 90                | 615                |
 
 The cheaper route, scoring the whole pool, is not taken either: #666's decision stands until a
 corpus large enough can price a false merge, because 15 sightings cannot and the best filler is
