@@ -8,6 +8,16 @@ describe('isStateValue (LOR-1299)', () => {
 		['imprisoned', 'She is imprisoned under the mill.'],
 		['in ruins', 'In ruins since the war.'],
 		['scomparsa', 'La nave è scomparsa da un mese.'],
+		['prisoner', 'He is a prisoner of the duke.'],
+		['un prigioniero', 'È un prigioniero.'],
+		['ruined', 'It is a ruined keep.'],
+		['Taken at dawn', 'Taken at dawn? Nobody knows.'],
+		['Lost in the fog', 'Lost in the fog.'],
+		['Dead', 'Dead of the wasting fever.'],
+		['Abbandonata da tutti', 'Abbandonata da tutti.'],
+		['dead', 'She is not missing but dead.'],
+		['morta', 'Non è scomparsa ma morta.'],
+		['morte', 'È condannato a morte.'],
 		['sotto assedio', 'Sotto assedio, e nessuno entra.']
 	])('takes "%s" as a state in "%s"', (value, sentence) => {
 		expect(isStateValue(value, sentence)).toBe(true);
@@ -15,6 +25,8 @@ describe('isStateValue (LOR-1299)', () => {
 
 	it.each([
 		['queen of the north', 'She is the queen of the north.', 'what it is, after an article'],
+		['keeper', 'He is a keeper of bees.', 'a role after an article'],
+		['fornaia', 'È la fornaia del paese.', 'a role after an Italian article'],
 		['ferryman', 'A ferryman on the grey river.', 'a fragment opening with an article'],
 		['Ship chandler', 'Ship chandler.', 'a fragment of two words'],
 		['Custode', 'Custode del faro, da sempre.', 'a noun and its complement'],
@@ -56,9 +68,38 @@ describe('isNoNewName (LOR-1299)', () => {
 	});
 
 	it('refuses one of many, and a surname of a person the world has', () => {
-		expect(asked('Ranger', 'A wolf took a Ranger.')).toBe(true);
+		expect(asked('Ranger', 'She saw a Ranger by the wall.')).toBe(true);
 		expect(asked('Custode', 'Ha visto un Custode.')).toBe(true);
 		expect(asked('Ruiz', 'Ruiz sails at dawn.')).toBe(true);
+	});
+
+	it('reads the Italian "a" as a preposition, so a name after it is one', () => {
+		expect(asked('Sarnico', 'Abita a Sarnico.')).toBe(false);
+		expect(asked('Bruno Vela', 'La barca è di proprietà di un tale, intestata a Bruno Vela.')).toBe(
+			false
+		);
+		expect(
+			withoutTitle('Bruno Vela, Console del sale', 'Scrive a Bruno Vela, Console del sale.')
+		).toBe('Bruno Vela, Console del sale');
+	});
+
+	it('asks about a name that is also a determiner', () => {
+		expect(asked('Nell', 'She trusts Nell.')).toBe(false);
+		expect(asked('Al', 'It was made by Al.')).toBe(false);
+		expect(asked('Del', 'He drinks with Del.')).toBe(false);
+	});
+
+	it('asks about a place a name of an entry ends with', () => {
+		const rowan = [{ name: 'Rowan of Ashford', aliases: [], kind: 'character' }];
+		expect(isNoNewName('Ashford', 'They march on Ashford.', rowan, [])).toBe(false);
+		const lucia = [{ name: 'Lucia di Sarnico', aliases: [], kind: 'character' }];
+		expect(isNoNewName('Sarnico', 'Tornano al Sarnico.', lucia, [])).toBe(false);
+	});
+
+	it('does not take a name in a list for a title', () => {
+		expect(
+			asked('Lantern', 'They serve the Lantern, Ana Ruiz and the council.', ['Ana Ruiz'])
+		).toBe(false);
 	});
 
 	it('refuses a title that stands before the name of a person', () => {
