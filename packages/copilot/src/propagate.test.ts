@@ -26,7 +26,8 @@ import {
 	insertRelation,
 	insertRelationType,
 	insertUser,
-	systemPromptOf
+	systemPromptOf,
+	userPromptOf
 } from './test-helpers.js';
 import { openTestDb } from './test-db.js';
 
@@ -134,9 +135,10 @@ describe('propagation pipeline against the real database', () => {
 		}
 	}
 
-	// LOR-1320: an entry nothing ties to the edited one reaches the plan on similar wording,
-	// shown with its opening sentence; another world's entry and an empty one never do.
-	it('adds the neighbours of this world that have a sentence to show', async () => {
+	// LOR-1320: an entry nothing ties to the edited one reaches the plan on the meaning of its
+	// text, with its opening sentence; another world's entry and an empty one never do, nor one
+	// the GM rejected for this entry, nor any beside a candidate a mention found.
+	it('offers the neighbours of this world only to a change nothing else finds, and not twice', async () => {
 		const { owner, universe } = await baseUniverse();
 		const { universe: elsewhere } = await baseUniverse();
 		const entry = (universeId: string, name: string, body: string) =>
@@ -145,8 +147,11 @@ describe('propagation pipeline against the real database', () => {
 		const kin = await entry(universe.id, 'Reedholm', '## Today\n\nA hamlet on the mud. It floods.');
 		const empty = await entry(universe.id, 'Fenwick', '## Today');
 		const foreign = await entry(elsewhere.id, 'Otherholm', 'A hamlet of another world.');
+		const named = await entry(universe.id, 'Otterby', 'A ford.');
 		let asked = 0;
-		const save = (newBody: string) =>
+		const prompts: string[] = [];
+		const cheap = dynamicRankingModel() as MockLanguageModelV4;
+		const save = (news: string) =>
 			planPropagation({
 				db,
 				userId: owner.id,
@@ -154,23 +159,38 @@ describe('propagation pipeline against the real database', () => {
 				editedEntityId: edited.id,
 				editedEntityName: edited.name,
 				oldBody: edited.body,
-				newBody,
+				newBody: `${edited.body} ${news}`,
 				locale: 'en',
 				neighbours: async () => {
 					asked++;
 					return [kin, empty, foreign].map((row) => ({ entityId: row.id, similarity: 0.7 }));
 				},
-				modelFactory: modelFactoryFor(dynamicRankingModel(), fixedDiffModel('unused')),
+				modelFactory: modelFactoryFor(cheap, fixedDiffModel('unused')),
 				gateway: IDENTITY_GATEWAY
 			});
+		const offered = async (news: string) => {
+			const before = cheap.doGenerateCalls.length;
+			const result = await save(news);
+			prompts.push(...cheap.doGenerateCalls.slice(before).map((call) => userPromptOf(call)));
+			return result!.proposals;
+		};
 
-		expect(await save(`${edited.body}\n`)).toBeNull();
+		const mentioned = await offered('The road to Otterby is shut.');
+		expect(mentioned.map((p) => p.targetEntityId)).toEqual([named.id]);
 		expect(asked).toBe(0);
 
-		const result = await save(`${edited.body} The dike broke last night.`);
-		expect(result!.proposals.map((p) => [p.targetEntityId, p.evidence])).toEqual([
-			[kin.id, [{ kind: 'embedding', similarity: 0.7, sourceSentence: 'A hamlet on the mud.' }]]
+		const [proposal, ...more] = await offered('The dike broke last night.');
+		expect(more).toEqual([]);
+		expect([proposal!.targetEntityId, proposal!.evidence]).toEqual([
+			kin.id,
+			[{ kind: 'embedding', similarity: 0.7, sourceSentence: 'A hamlet on the mud.' }]
 		]);
+		expect(prompts.at(-1)).toContain('It opens: "A hamlet on the mud."');
+
+		await rejectProposal(db, { universeId: universe.id, proposalId: proposal!.id });
+		const calls = cheap.doGenerateCalls.length;
+		expect(await offered('The dike broke again.')).toEqual([]);
+		expect(cheap.doGenerateCalls.length).toBe(calls);
 	});
 
 	it('a universe-set cap truncates the plan to exactly that number', async () => {

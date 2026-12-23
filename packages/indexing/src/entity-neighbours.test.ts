@@ -85,10 +85,12 @@ afterAll(async () => {
 	await dropCollection(client, collectionName);
 });
 
-const neighbours = (entityId: string) =>
+const MEASURED = { provider: 'alibaba', modelId: 'qwen3-embedding-4b' };
+const neighbours = (entityId: string, model = MEASURED) =>
 	entityNeighbours(
 		{ vectorClient: client },
-		{ collectionName, universeId, dataSourceId, entityId }
+		{ collectionName, universeId, dataSourceId, entityId },
+		model
 	);
 
 describe('entityNeighbours', () => {
@@ -101,6 +103,12 @@ describe('entityNeighbours', () => {
 
 	it('answers none below the floor', async () => {
 		expect(await neighbours(alone)).toEqual([]);
+	});
+
+	it('answers none for an embedding model no floor was measured on', async () => {
+		expect(
+			await neighbours(saved, { provider: 'openai', modelId: 'text-embedding-3-small' })
+		).toEqual([]);
 	});
 
 	it('throws for an entry that has no name point', async () => {

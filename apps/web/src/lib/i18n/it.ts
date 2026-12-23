@@ -1614,7 +1614,8 @@ export const it: Messages = {
 			reasonRelationDerived: 'attraverso una relazione ricavata da una regola',
 			reasonMention: (direction, matchedText) =>
 				`menzione ${direction === 'forward' ? 'in avanti' : "all'indietro"} ("${matchedText}")`,
-			reasonEmbedding: 'solo somiglianza testuale, nessun collegamento nel grafo',
+			reasonEmbedding:
+				'l’inizio di questa voce, in elenco perché è vicina per significato a quella salvata, senza relazioni né menzioni tra le due',
 			reasonInstruction: 'quello che hai chiesto al Loremaster, da cui è stata scritta',
 			reasonEntryQuote: (entryName) => `una frase di "${entryName}"`,
 			reasonSourceQuote: (source, verified) =>

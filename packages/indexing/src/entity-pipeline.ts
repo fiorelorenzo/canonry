@@ -56,11 +56,15 @@ export function entityLoreUrl(entityId: string): string {
 
 const ENTITY_URL_PREFIX = 'canonry://entity/';
 
-/** LOR-1320: how many of the nearest entries a save adds to its propagation candidates, and
- * the cosine they have to reach. The floor belongs to the embedding model
- * (`alibaba/qwen3-embedding-4b`, SPEC.md §11.4); both numbers are measured in `docs/eval.md`. */
+/** LOR-1320: how many of the nearest entries a change with no other candidate is offered. */
 export const NEIGHBOUR_LIMIT = 2;
-export const NEIGHBOUR_FLOOR = 0.55;
+
+/** The cosine a neighbour has to reach, by the embedding model it was measured on
+ * (`docs/eval.md`). A floor is a property of one model's scale (SPEC.md §11.4), so a model
+ * that is not here finds no neighbours rather than wrong ones. */
+export const NEIGHBOUR_FLOORS: Readonly<Record<string, number>> = {
+	'alibaba/qwen3-embedding-4b': 0.55
+};
 
 export interface EntityNeighbour {
 	entityId: string;
@@ -71,8 +75,11 @@ export interface EntityNeighbour {
  * already stored: no embedding call. Throws when the entry has no such point. */
 export async function entityNeighbours(
 	deps: { vectorClient: QdrantClient },
-	options: DeleteEntityLoreChunksOptions
+	options: DeleteEntityLoreChunksOptions,
+	model: { provider: string; modelId: string }
 ): Promise<EntityNeighbour[]> {
+	const floor = NEIGHBOUR_FLOORS[`${model.provider}/${model.modelId}`];
+	if (floor === undefined) return [];
 	const url = entityLoreUrl(options.entityId);
 	const hits = await nearestLoreUrls(deps.vectorClient, options.collectionName, {
 		universeId: options.universeId,
@@ -80,7 +87,7 @@ export async function entityNeighbours(
 		url,
 		pointId: entityPointId(options.dataSourceId, url),
 		limit: NEIGHBOUR_LIMIT,
-		scoreThreshold: NEIGHBOUR_FLOOR
+		scoreThreshold: floor
 	});
 	return hits.map((hit) => ({
 		entityId: hit.url.slice(ENTITY_URL_PREFIX.length),

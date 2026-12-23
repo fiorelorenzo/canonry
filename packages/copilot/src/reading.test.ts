@@ -1384,3 +1384,48 @@ describe('readEntry (LOR-1299)', () => {
 		expect(await w.calls()).toHaveLength(1);
 	});
 });
+
+describe('what the reading refuses from a model (LOR-1299)', () => {
+	it('writes no claim or name for a pronoun, a short name, a title or a description', async () => {
+		const w = await world([...CAST, { name: 'The Harbour Guard', type: 'faction' }]);
+		await w.save(
+			'Iselde Wrenn',
+			'Keeper of the light. She pays the Guard, and serves the Reeve of Tolls, Aldric Vane. She has been missing since autumn.'
+		);
+		await w.read(
+			'Iselde Wrenn',
+			scripted({
+				claims: [
+					{
+						quote: 'Keeper of the light.',
+						subject: '@self',
+						predicate: 'status',
+						object: 'Keeper'
+					},
+					{
+						quote: 'She pays the Guard',
+						subject: '@self',
+						predicate: 'member_of',
+						object: 'Guard'
+					},
+					{
+						quote: 'She has been missing',
+						subject: '@self',
+						predicate: 'status',
+						object: 'missing'
+					}
+				],
+				names: [
+					{ name: 'She', kind: 'character' },
+					{ name: 'Guard', kind: 'faction' },
+					{ name: 'Reeve of Tolls', kind: 'character' },
+					// The prompt asks for every name, the entries the world has included.
+					{ name: 'Aldric Vane', kind: 'character' }
+				]
+			})
+		);
+
+		expect((await w.claims()).map((claim) => claim.says)).toEqual(['Iselde Wrenn status missing']);
+		expect(await w.proposals()).toEqual([]);
+	});
+});

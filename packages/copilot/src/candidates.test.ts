@@ -130,14 +130,28 @@ describe('buildCandidatePool', () => {
 		);
 	});
 
-	it('folds in an injected embedding match without touching graph or mention scoring', () => {
+	it('takes embedding matches only for a change no relation and no mention ties to anything', () => {
 		const diff = semanticDiff('old', 'old new');
-		const pool = buildCandidatePool(GRAPH, 'aldric-vane', diff, {
-			embeddingMatches: [{ entityId: 'cairnmouth', similarity: 0.9, sourceSentence: 'old new' }]
+		const embeddingMatches = [{ entityId: 'far', similarity: 0.9, sourceSentence: 'Far off.' }];
+		const entry = (id: string) => ({
+			id,
+			type: 'place',
+			name: id,
+			aliases: [],
+			body: '',
+			language: null
 		});
-		const cairnmouth = pool.find((c) => c.entityId === 'cairnmouth');
-		expect(cairnmouth).toBeDefined();
-		expect(cairnmouth!.evidence[0]).toMatchObject({ kind: 'embedding', similarity: 0.9 });
+		const entities = [entry('saved'), entry('near'), entry('far')];
+		const pooled = (relations: CandidateGraph['relations']) =>
+			buildCandidatePool({ entities, relations }, 'saved', diff, { embeddingMatches }).map((c) => [
+				c.entityId,
+				c.evidence.map((item) => item.kind)
+			]);
+
+		expect(pooled([])).toEqual([['far', ['embedding']]]);
+		expect(pooled([{ fromId: 'saved', toId: 'near', key: 'ally_of' }])).toEqual([
+			['near', ['relation']]
+		]);
 	});
 
 	it('never quotes a reverse-mention sentence that straddles a :::secret fence (#559)', () => {

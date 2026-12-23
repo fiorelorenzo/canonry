@@ -7,20 +7,23 @@
  *
  * Each entry is embedded as `indexEntity` embeds it (body chunks and the name point), and the
  * edited entry as it is after the change. The product's `buildCandidatePool` is then run with
- * and without the neighbours, for every query vector, neighbour count and floor below. No
- * language model is called unless `--rank` names configurations: those are then ranked by the
- * product's own plan call, which is what may drop a candidate again, with no neighbours beside
- * them as the baseline.
+ * and without the neighbours, for every query vector, neighbour count and floor below; it takes
+ * them only for a change no relation and no mention finds a candidate for. No language model is
+ * called unless `--rank` names configurations: those are then ranked by the product's own plan
+ * call, which is what may drop a candidate again. `--rank=none,...` runs the baseline too;
+ * without it only the saves whose candidates the neighbours change are called.
  */
 import { createLanguageModel, resolveModel } from '@canonry/ai';
 import {
 	buildCandidatePool,
+	neighbourMatches,
+	planCandidatesOf,
 	routeModel,
 	scoreCandidates,
 	semanticDiff,
 	writePlanRationale,
-	type CandidateGraph,
-	type EmbeddingMatch
+	type CandidateEntry,
+	type CandidateGraph
 } from '@canonry/copilot';
 import { closeDb, createDb } from '@canonry/db';
 import {
@@ -31,7 +34,7 @@ import {
 	type PropagationWorld
 } from '@canonry/eval';
 import { matchTextFor, oneLineSummary } from '@canonry/import';
-import { chunkWikiPage, NEIGHBOUR_FLOOR, NEIGHBOUR_LIMIT } from '@canonry/indexing';
+import { chunkWikiPage, NEIGHBOUR_FLOORS, NEIGHBOUR_LIMIT } from '@canonry/indexing';
 import { benchEmbedder } from './embedder.js';
 import { loadEnv, requireEnv } from './env.js';
 import { benchFixture } from './fixture.js';
@@ -66,7 +69,7 @@ interface Case {
 	language: Language;
 	graph: CandidateGraph;
 	/** Every other entry's best cosine to the saved one, per query, best first. */
-	neighbours: Record<Query, EmbeddingMatch[]>;
+	neighbours: Record<Query, { entityId: string; similarity: number }[]>;
 }
 
 const toGraph = (world: PropagationWorld): CandidateGraph => ({
@@ -130,7 +133,7 @@ async function loadCases(embed: (texts: string[]) => Promise<number[][]>): Promi
 				change: await embed([fresh.join('\n')]),
 				names: [saved.entry]
 			};
-			const neighbours = {} as Record<Query, EmbeddingMatch[]>;
+			const neighbours = {} as Case['neighbours'];
 			for (const query of QUERIES) {
 				neighbours[query] = world.entities
 					.filter((e) => e.slug !== edited.slug)
@@ -143,7 +146,7 @@ async function loadCases(embed: (texts: string[]) => Promise<number[][]>): Promi
 								)
 							)
 						);
-						return { entityId: e.slug, similarity, sourceSentence: '' };
+						return { entityId: e.slug, similarity };
 					})
 					.sort((a, b) => b.similarity - a.similarity);
 			}
@@ -153,20 +156,23 @@ async function loadCases(embed: (texts: string[]) => Promise<number[][]>): Promi
 	return cases;
 }
 
-/** The ranked shortlist a save would hand the plan call. */
-function shortlist(c: Case, config: Config | null): string[] {
+/** The ranked candidates a save would hand the plan call. */
+function candidatesOf(c: Case, config: Config | null): CandidateEntry[] {
 	const before = c.world.entities.find((e) => e.slug === c.change.editedEntitySlug)!;
-	const matches = config
+	const nearest = config
 		? c.neighbours[config.query].filter((m) => m.similarity >= config.floor).slice(0, config.limit)
 		: [];
 	const pool = buildCandidatePool(
 		c.graph,
 		c.change.editedEntitySlug,
 		semanticDiff(before.body, c.change.editedBody),
-		{ embeddingMatches: matches }
+		{ embeddingMatches: neighbourMatches(c.graph, nearest) }
 	);
-	return scoreCandidates(pool, []).map((candidate) => candidate.entityId);
+	return scoreCandidates(pool, []);
 }
+
+const shortlist = (c: Case, config: Config | null): string[] =>
+	candidatesOf(c, config).map((candidate) => candidate.entityId);
 
 interface Score {
 	expected: number;
@@ -225,10 +231,14 @@ const labelOf = (c: Config): string => `${c.query} top-${c.limit} floor ${c.floo
 loadEnv();
 requireEnv('AI_GATEWAY_API_KEY');
 const argv = process.argv.slice(2);
-const rank: Config[] = (argv.find((a) => a.startsWith('--rank='))?.slice('--rank='.length) ?? '')
+/** A configuration to rank, or `null` for graph and mentions alone (`none`). */
+const rank: (Config | null)[] = (
+	argv.find((a) => a.startsWith('--rank='))?.slice('--rank='.length) ?? ''
+)
 	.split(',')
 	.filter(Boolean)
 	.map((spec) => {
+		if (spec === 'none') return null;
 		const [query, limit, floor] = spec.split(':');
 		return { query: query as Query, limit: Number(limit), floor: Number(floor) };
 	});
@@ -243,13 +253,22 @@ try {
 
 	console.log('Candidate pool, before the plan call');
 	report('no neighbours', cases, (c) => shortlist(c, null));
-	const shipped: Config = { query: 'entry', limit: NEIGHBOUR_LIMIT, floor: NEIGHBOUR_FLOOR };
+	const shipped: Config = {
+		query: 'entry',
+		limit: NEIGHBOUR_LIMIT,
+		floor: NEIGHBOUR_FLOORS['alibaba/qwen3-embedding-4b']!
+	};
 	report(`${labelOf(shipped)} (what a save uses)`, cases, (c) => shortlist(c, shipped));
+	for (const c of cases.filter((c) => shortlist(c, null).length === 0)) {
+		console.log(
+			`\nno relation or mention: ${c.world.id}/${c.change.id}, expected ${c.change.expected.join(' ')}, neighbours ${shortlist(c, shipped).join(' ')}`
+		);
+	}
 	// A save with an empty pool makes no plan call at all.
 	const planCalls = (config: Config | null) =>
 		cases.filter((c) => shortlist(c, config).length > 0).length;
 	console.log(
-		`\nplan calls over ${cases.length} saves: ${[null, ...rank].map((c) => `${c ? labelOf(c) : 'no neighbours'} ${planCalls(c)}`).join(', ')}`
+		`\nplan calls over ${cases.length} saves: no neighbours ${planCalls(null)}, with them ${planCalls(shipped)}`
 	);
 	console.log(
 		'\nquery  top floor  |  reached en/it/mixed/all  unwanted all  other all  proposed all'
@@ -303,22 +322,21 @@ try {
 			(resolved) => createLanguageModel(resolved.provider, resolved.modelId),
 			(m) => m
 		);
-		for (const config of [null, ...rank]) {
+		for (const config of rank) {
+			const called = rank.includes(null)
+				? cases
+				: cases.filter((c) => shortlist(c, config).join() !== shortlist(c, null).join());
 			for (let run = 1; run <= repeats; run++) {
 				const kept = new Map<Case, string[]>();
-				for (const c of cases) {
+				for (const c of called) {
 					const before = c.world.entities.find((e) => e.slug === c.change.editedEntitySlug)!;
-					const ids = shortlist(c, config);
 					const plan = await writePlanRationale({
 						db,
 						userId: fixture.userId,
 						universeId: fixture.universeId,
 						editedEntityName: before.name,
 						diff: semanticDiff(before.body, c.change.editedBody),
-						candidates: ids.map((id) => ({
-							entityId: id,
-							name: c.world.entities.find((e) => e.slug === id)!.name
-						})),
+						candidates: planCandidatesOf(candidatesOf(c, config), c.graph),
 						model,
 						locale: c.language === 'en' ? 'en' : 'it'
 					});
@@ -327,9 +345,13 @@ try {
 						plan.candidates.map((p) => p.entityId)
 					);
 				}
+				console.log('');
+				for (const [c, ids] of kept) {
+					if (!rank.includes(null)) console.log(`  ${c.world.id} kept ${ids.join(' ')}`);
+				}
 				report(
-					`after the plan call (${model.resolved.modelId}), ${config ? labelOf(config) : 'no neighbours'}, run ${run}`,
-					cases,
+					`after the plan call (${model.resolved.modelId}), ${config ? labelOf(config) : 'no neighbours'}, ${called.length} saves, run ${run}`,
+					called,
 					(c) => kept.get(c)!
 				);
 			}

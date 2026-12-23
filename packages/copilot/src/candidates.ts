@@ -14,6 +14,7 @@
  * the entity that changed, even though no formal `relation` row connects them at all.
  * Graph hops alone would miss him entirely.
  */
+import type { EntityNeighbour } from '@canonry/indexing';
 import { fenceSafeSentences, isDeterminer, withoutArticle } from '@canonry/lang';
 import { freshStatements, type FactChange } from './diff.js';
 
@@ -268,14 +269,28 @@ export interface EmbeddingMatch {
 
 export interface BuildCandidatePoolOptions {
 	maxHops?: number;
-	/** The entries nearest the edited one in the vector index (LOR-1320). Additive: graph and
-	 * mention retrieval are a complete candidate source without them. */
+	/** The entries nearest the edited one in the vector index (LOR-1320), taken only when no
+	 * relation and no mention found any candidate: beside one of those they add noise and
+	 * nothing expected (`docs/eval.md`). */
 	embeddingMatches?: EmbeddingMatch[];
+}
+
+/** Guardrail 3: a neighbour is shown with the opening sentence of its entry as it is now, so
+ * an entry with nothing written in it is left out. */
+export function neighbourMatches(
+	graph: CandidateGraph,
+	neighbours: readonly EntityNeighbour[]
+): EmbeddingMatch[] {
+	return neighbours.flatMap(({ entityId, similarity }) => {
+		const body = graph.entities.find((entry) => entry.id === entityId)?.body ?? '';
+		const sourceSentence = fenceSafeSentences(body).find((unit) => !/^#{1,6}\s/.test(unit));
+		return sourceSentence ? [{ entityId, similarity, sourceSentence }] : [];
+	});
 }
 
 /** The candidate pool for one edit (issue #49): graph neighbours within `maxHops`
  * (default 2), entities the edit's new/changed text names, entities that already mention
- * the one that changed, and any embedding hits the caller supplied. Pure and
+ * the one that changed, and, when those find none, the embedding hits the caller supplied. Pure and
  * database-free - `entityId` is whatever id space `graph` uses (a slug in
  * `packages/eval`'s corpus, a UUID for a real universe). */
 export function buildCandidatePool(
@@ -346,8 +361,8 @@ export function buildCandidatePool(
 		}
 	}
 
-	// 4. Embeddings, when the caller supplied any.
-	for (const match of options.embeddingMatches ?? []) {
+	// 4. Embeddings, for a change nothing above ties to any entry.
+	for (const match of entries.size === 0 ? (options.embeddingMatches ?? []) : []) {
 		if (match.entityId === editedEntityId || !byId.has(match.entityId)) continue;
 		const entry = ensure(match.entityId);
 		entry.evidence.push({

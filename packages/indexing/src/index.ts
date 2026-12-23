@@ -77,7 +77,7 @@ export {
 	resolveOwnCanonCollection,
 	entityLoreUrl,
 	entityNeighbours,
-	NEIGHBOUR_FLOOR,
+	NEIGHBOUR_FLOORS,
 	NEIGHBOUR_LIMIT,
 	type EntityNeighbour,
 	type IndexEntityDeps,

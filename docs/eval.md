@@ -729,8 +729,14 @@ what it adds on the eleven cases of the three sample worlds and their Italian an
 (`gemini-3.1-flash-lite`). The script is `pnpm --filter @canonry/bench neighbour-sweep`; each
 entry is embedded as `indexEntity` embeds it, and the product's own pool and plan call are run.
 
-A save uses the **two** nearest entries at a cosine of **0.55** or more, searched with the saved
-entry's name point over every point of the other entries.
+A save asks for neighbours **only when no relation and no mention finds a candidate**, and takes
+the **two** nearest entries at a cosine of **0.55** or more, searched with the saved entry's name
+point over every point of the other entries.
+
+**All of the gain is one case.** 30 of the 33 saves have a candidate from the graph or a mention.
+The other three are `founding-exam-scandal-uncovered` in English, Italian and mixed, and they are
+the only saves where a neighbour was an entry the corpus expects. So the evidence for this is one
+situation, seen in three languages, and the floor and the limit were chosen on the same saves.
 
 ### Before the plan call (deterministic)
 
@@ -739,29 +745,36 @@ Recall is the mean over cases; "reached" counts the entries the corpus expects.
 | | recall en | recall it | recall mixed | reached | must-not proposed | candidates |
 | --- | --- | --- | --- | --- | --- | --- |
 | graph and mentions | 0.833 | 0.833 | 0.833 | 63/78 | 33/141 | 129 |
-| with neighbours | 0.879 | 0.924 | 0.924 | 68/78 | 38/141 | 142 |
+| neighbours when nothing else | 0.879 | 0.924 | 0.924 | 68/78 | 34/141 | 135 |
+| neighbours beside everything (not built) | 0.879 | 0.924 | 0.924 | 68/78 | 38/141 | 142 |
 
-### What the plan keeps (five runs of each)
+### What the plan keeps
 
-The plan call drops candidates it judges irrelevant, so these are the numbers a GM sees.
+The plan call drops candidates it judges irrelevant, so these are the numbers a GM sees. The
+baseline is five runs. The 30 saves with a candidate send the same prompt with or without this,
+so the second row is the baseline plus three runs of the three other saves.
 
 | | recall en | recall it | recall mixed | reached of 78 | must-not of 141 | entries proposed |
 | --- | --- | --- | --- | --- | --- | --- |
-| graph and mentions | 0.695 | 0.689 | 0.688 | 48.2 (46 to 51) | 1.2 (0 to 2) | 55.6 (51 to 60) |
-| with neighbours | 0.729 | 0.774 | 0.789 | 53.0 (51 to 54) | 3.4 (1 to 5) | 62.0 (57 to 65) |
+| graph and mentions | 0.695 | 0.689 | 0.688 | 48.2 (46 to 51) | 1.2 | 55.6 |
+| neighbours when nothing else | 0.740 | 0.780 | 0.749 | 52.5 | 1.5 | 60.3 |
 
-The gain is in Italian and in the mixed worlds. In English it is one run's noise: the baseline
-alone ran from 0.659 to 0.750 there. Of the entries proposed, 87% were expected before and 85%
-after, inside the same spread.
+On the three saves the plan kept 4, 4 and 5 of the 6 expected entries, with 0, 0 and 1 must-not.
 
 ### What it spends
 
-The search is one Qdrant query and no model call. Three of the 33 saves had no candidate before
-and now make a plan call (30 calls become 33). A plan proposes 11.5% more entries, 6.4 over the
-33 saves, and each is one more premium draft **if the GM drafts it**. A save cannot add more
-than two.
+The search is one Qdrant query and no model call. The three saves that had no candidate now make
+a plan call (30 calls become 33). Plans propose 4.7 entries more over the 33 saves (4, 4 and 6 in
+the three runs), 8.4% more, and each is one more premium draft **if the GM drafts it**. A save
+cannot add more than two, and one that already has a candidate adds none.
 
-### What was tried
+### Neighbours beside graph and mention candidates
+
+This was the first build. On the 30 saves that already had a candidate it added **no expected
+entry** and 7 candidates (4 must-not). Over five runs the plan then kept 53.0 expected entries
+(51 to 54), 3.4 must-not (1 to 5, from 1.2) and 62.0 entries in all.
+
+### What else was tried, beside graph and mention candidates
 
 One to five neighbours, floors from 0 to 0.65, and five ways to search:
 
@@ -769,9 +782,11 @@ One to five neighbours, floors from 0 to 0.65, and five ways to search:
   change touches from the rest (median cosine 0.40 against 0.32) and add 0 reached at floor 0.55.
 - **Name and body points together** reach about the same as the name point alone (53.4 kept
   against 53.0, over five runs) with more must-not entries (4.0) and 65.0 proposed.
-- **Three neighbours**, with name and body points, kept 55.5 over two runs, with 6.5 must-not and 67.5 proposed.
+- **Three neighbours**, with name and body points, kept 55.5 over two runs, with 6.5 must-not and
+  67.5 proposed.
 - **Floors of 0.60 and more** lose the gain: 64 of 78 before the plan call.
 
 The worlds have 12 entries at most, so two neighbours are a larger share of a world here than in
-a real one. 0.55 is a cosine of this embedding model and is derived again if the model changes.
-Not measured: whether a GM accepts the added proposals.
+a real one. 0.55 is a cosine of this embedding model: with another model a save finds no
+neighbour until the floor is derived again. Not measured: whether a GM accepts the added
+proposals.

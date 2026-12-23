@@ -19,6 +19,7 @@ import { z } from 'zod';
 import type { Db } from '@canonry/db';
 import type { Locale } from '@canonry/lang';
 import { EMPTY_PLAN_SUMMARY, speechInstruction } from './speech.js';
+import type { CandidateEntry, CandidateGraph } from './candidates.js';
 import type { FactChange } from './diff.js';
 import type { RoutedModel } from './models.js';
 
@@ -39,6 +40,24 @@ export interface PlanRationale {
 export interface PlanCandidateInput {
 	entityId: string;
 	name: string;
+	/** LOR-1320: the opening sentence of a candidate only its text's meaning found, so that the
+	 * reason written for it stands on something. */
+	opening?: string;
+}
+
+export function planCandidatesOf(
+	candidates: readonly CandidateEntry[],
+	graph: CandidateGraph
+): PlanCandidateInput[] {
+	const names = new Map(graph.entities.map((entry) => [entry.id, entry.name]));
+	return candidates.map(({ entityId, evidence }) => {
+		const near = evidence.find((item) => item.kind === 'embedding');
+		return {
+			entityId,
+			name: names.get(entityId) ?? entityId,
+			...(near ? { opening: near.sourceSentence } : {})
+		};
+	});
 }
 
 export interface WritePlanRationaleInput {
@@ -87,7 +106,16 @@ export async function writePlanRationale(input: WritePlanRationaleInput): Promis
 	const entityIds = input.candidates.map((c) => c.entityId);
 	const schema = buildSchema(entityIds);
 	const changesText = input.diff.map((c) => `${c.kind}: ${c.statement}`).join('\n');
-	const candidatesText = input.candidates.map((c) => `- ${c.entityId}: ${c.name}`).join('\n');
+	const candidatesText = input.candidates
+		.map(
+			(c) =>
+				`- ${c.entityId}: ${c.name}` +
+				(c.opening
+					? `. No relation or mention links it to the edited entry: it is listed because ` +
+						`its text is close in meaning to that entry's. It opens: "${c.opening}"`
+					: '')
+		)
+		.join('\n');
 
 	const [result, price] = await Promise.all([
 		withQuota(

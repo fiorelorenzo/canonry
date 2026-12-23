@@ -76,6 +76,7 @@ import {
 	type EngineOutcome,
 	type IndexOutcome
 } from './canon-save.js';
+import { neighbourLookup, type EngineRunInput } from './canon-save-engines.js';
 import {
 	claimNextCanonSaveJob,
 	completeCanonSaveJob,
@@ -1170,6 +1171,16 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 		const record = recent.find((r) => r.entityId === edited.id);
 		expect(record?.propagation.status).toBe('error');
 		expect(record?.audit.status).toBe('error');
+	});
+
+	it('stops waiting for an index that hangs (LOR-1320)', async () => {
+		const lookup = neighbourLookup(
+			{ db, universeId: randomUUID(), entityId: randomUUID() } as EngineRunInput,
+			createVectorClient(),
+			new Promise<IndexOutcome>(() => {}),
+			20
+		);
+		expect(await lookup()).toEqual([]);
 	});
 
 	it('plans an entry that only reads like the saved one, from the vector just indexed, and none when the index wrote nothing (LOR-1320)', async () => {

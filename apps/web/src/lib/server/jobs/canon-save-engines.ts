@@ -114,24 +114,41 @@ export async function runPropagationEngine(
 	}
 }
 
-/** LOR-1320: the entries nearest the saved one, searched with the vector the index engine has
- * just written for it. Any failure answers none, so the plan is made from the graph and the
- * mentions alone. */
+/** How long a plan waits for its neighbours, the index engine's write included. The
+ * embedding calls of the LOR-1320 measurement answered in under 3 seconds. */
+const NEIGHBOUR_TIMEOUT_MS = 10_000;
+
+/** LOR-1320: the entries nearest the saved one, searched with the vector the index engine
+ * writes for it. None when the index wrote nothing, or the search failed or took too long, so
+ * a hung index cannot hold the plan. */
 export function neighbourLookup(
 	input: EngineRunInput,
-	vectorClient: QdrantClient
+	vectorClient: QdrantClient,
+	indexing: Promise<IndexOutcome>,
+	timeoutMs = NEIGHBOUR_TIMEOUT_MS
 ): () => Promise<EntityNeighbour[]> {
+	const search = async () => {
+		if ((await indexing).status !== 'ok') return [];
+		const model = await resolveModel(input.db, 'embedding');
+		const { collectionName, dataSourceId } = await resolveOwnCanonCollection(
+			input.db,
+			input.universeId,
+			model
+		);
+		return entityNeighbours(
+			{ vectorClient },
+			{ collectionName, dataSourceId, universeId: input.universeId, entityId: input.entityId },
+			model
+		);
+	};
 	return async () => {
+		const late = Promise.withResolvers<never>();
+		const timer = setTimeout(
+			() => late.reject(new Error(`no answer within ${timeoutMs}ms`)),
+			timeoutMs
+		);
 		try {
-			const { collectionName, dataSourceId } = await resolveOwnCanonCollection(
-				input.db,
-				input.universeId,
-				await resolveModel(input.db, 'embedding')
-			);
-			return await entityNeighbours(
-				{ vectorClient },
-				{ collectionName, dataSourceId, universeId: input.universeId, entityId: input.entityId }
-			);
+			return await Promise.race([search(), late.promise]);
 		} catch (err) {
 			console.warn(
 				JSON.stringify({
@@ -142,6 +159,8 @@ export function neighbourLookup(
 				})
 			);
 			return [];
+		} finally {
+			clearTimeout(timer);
 		}
 	};
 }

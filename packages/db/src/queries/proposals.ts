@@ -909,6 +909,31 @@ export async function rejectedProposalsFor(
 		.limit(limit);
 }
 
+/** Which of `targetIds` the GM has rejected an update to on a save of `triggerEntityId`
+ * (LOR-1320). */
+export async function rejectedTargetsFor(
+	db: Db,
+	universeId: string,
+	triggerEntityId: string,
+	targetIds: readonly string[]
+): Promise<ReadonlySet<string>> {
+	if (targetIds.length === 0) return new Set();
+	const rows = await db
+		.select({ targetEntityId: proposal.targetEntityId })
+		.from(proposal)
+		.innerJoin(proposalPlan, eq(proposalPlan.id, proposal.planId))
+		.where(
+			and(
+				eq(proposal.universeId, universeId),
+				eq(proposalPlan.trigger, 'save'),
+				eq(proposalPlan.triggerEntityId, triggerEntityId),
+				inArray(proposal.targetEntityId, [...targetIds]),
+				eq(proposal.outcome, 'rejected')
+			)
+		);
+	return new Set(rows.map((row) => row.targetEntityId!));
+}
+
 /** What an `update` patch writes. A patch names aliases as plain texts (what a model writes) or as
  * `{ text, language }` (what a file that carries tags writes); either way it says which names, and
  * an accepted update keeps the language of any alias the entry already had (`mergeAliasTexts`).

@@ -8,6 +8,7 @@ export {
 	graphNeighbors,
 	namesFor,
 	mentionsIn,
+	neighbourMatches,
 	type BuildCandidatePoolOptions,
 	type CandidateEntry,
 	type CandidateEvidence,
@@ -44,6 +45,7 @@ export {
 } from './models.js';
 
 export {
+	planCandidatesOf,
 	writePlanRationale,
 	type PlanCandidateInput,
 	type PlanRationale,

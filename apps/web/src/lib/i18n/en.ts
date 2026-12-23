@@ -1569,7 +1569,8 @@ export const en: Messages = {
 			reasonRelationRead: 'through a relation read from the text',
 			reasonRelationDerived: 'through a relation a rule worked out',
 			reasonMention: (direction, matchedText) => `${direction} mention ("${matchedText}")`,
-			reasonEmbedding: 'similar wording only, no graph link',
+			reasonEmbedding:
+				'the opening of this entry, listed because it is close in meaning to the saved one, with no relation or mention between them',
 			reasonInstruction: 'what you asked the Loremaster, drafted from it',
 			reasonEntryQuote: (entryName) => `a sentence of "${entryName}"`,
 			reasonSourceQuote: (source, verified) =>
