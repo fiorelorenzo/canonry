@@ -132,6 +132,35 @@ export function isDeterminer(word: string): boolean {
 	return DETERMINERS.has(word.toLowerCase());
 }
 
+/** Definite and indefinite articles alone: what stands before a noun that says what a thing is. */
+const ARTICLES: ReadonlySet<string> = new Set('the a an il lo la i gli le l un uno una'.split(' '));
+
+export function isArticle(word: string): boolean {
+	return ARTICLES.has(word.toLowerCase());
+}
+
+/** Words that stand for somebody or something named elsewhere. */
+const PRONOUNS: ReadonlySet<string> = new Set(
+	(
+		'i he she it they we you him her them us his hers its their theirs who whom someone ' +
+		'somebody nobody anyone everyone ' +
+		'io tu lui lei egli ella esso essa essi esse noi voi loro costui costei costoro chi ' +
+		'qualcuno nessuno ognuno tutti'
+	).split(' ')
+);
+
+export function isPronoun(word: string): boolean {
+	return PRONOUNS.has(word.toLowerCase());
+}
+
+const NEGATIONS: ReadonlySet<string> = new Set('no not never nor neither non né'.split(' '));
+
+/** A word that denies what follows it, "hasn't" and the like included. */
+export function isNegation(word: string): boolean {
+	const lower = word.toLowerCase().replace(/’/g, "'");
+	return NEGATIONS.has(lower) || lower.endsWith("n't");
+}
+
 /** `name` without its leading article, spelled as it was: "Il Registro Cenere" is "Registro
  * Cenere". The name itself when it has none. */
 export function withoutArticle(name: string): string {

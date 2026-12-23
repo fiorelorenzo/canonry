@@ -19,6 +19,7 @@ import {
 	listEntityKindsForUniverse,
 	or,
 	entriesGoingBy,
+	entriesNamedPartly,
 	readableSentences,
 	readingSubject,
 	readingTarget,
@@ -51,6 +52,7 @@ import { generateObject } from 'ai';
 import { z } from 'zod';
 import { routeModel, type GatewayWrapper, type ModelFactory } from './models.js';
 import { AiDisabledError, requireAiEnabled } from './propagate.js';
+import { isNoNewName, isStateValue, withoutTitle } from './reading-refusals.js';
 import { READING_DRAFT_RATIONALE } from './speech.js';
 
 /** Sentences per model call: keeps the answer of a long entry inside one output. */
@@ -279,15 +281,29 @@ const SYSTEM =
 	'You read sentences of a tabletop RPG wiki entry, written by the game master in any ' +
 	'language, and report what they state as structured claims. Report only what a sentence ' +
 	'itself states as true of the world: nothing negated, asked, hypothetical, planned, rumoured ' +
-	'or merely believed, and nothing you know or infer from elsewhere. When in doubt, leave it out.\n' +
+	'or merely believed, nothing somebody in the world is only said to say, swear or claim, and ' +
+	'nothing you know or infer from elsewhere. In “the porter tells everyone that the bridge is ' +
+	'down”, nothing is stated about the bridge. When in doubt, leave it out.\n' +
 	'For each claim give the number of the sentence it is in, a quote copied exactly from that ' +
 	`sentence, the predicate key, the subject and the object. Write ${SELF} for the entry itself, ` +
-	'including a pronoun or an implied subject that refers to it. Write any other subject or ' +
+	'including a pronoun or an implied subject that refers to it, also where the pronoun is the ' +
+	'object, and never write a pronoun itself as a subject or an object. A sentence in the ' +
+	'entry of a place puts somebody there only when it says so. Write any other subject or ' +
 	'object as the name is written in that sentence, not translated; if the sentence does not ' +
 	'name it, leave the claim out. For a predicate that takes a value, the object is the words of ' +
 	'the sentence, copied exactly and not translated.\n' +
+	'A status is the condition something is in now: whether it lives, exists, still operates, is ' +
+	'whole or is free, such as missing or in ruins. It never says what something is: a role, ' +
+	'title, office, trade, kind of place or description is no status, and neither is a fragment ' +
+	'that only names one. Nor is where something is or how it is kept. Give only the words of ' +
+	'the condition, without the intensifiers, durations or comparisons around them. Who keeps, ' +
+	'runs, leads, serves or belongs to something is that relation, where a predicate fits (to ' +
+	'keep or run a place is to own it), and not a status.\n' +
 	'In names, list every proper name of a person, place, group, item or event that the ' +
-	'sentences mention, as written, with its kind. Common nouns are not names.';
+	'sentences mention, as written, with its kind. A name is what one particular thing is ' +
+	'called: a pronoun, a title or office on its own, and a common noun with an article that ' +
+	'refers back to something are not names, capitalised or not. A name written with a title ' +
+	'in front of it is written whole, title included. Common nouns are not names.';
 
 /** The entry around a batch: its opening sentences and the neighbours of each sentence to read,
  * in order, with a mark where some were left out. */
@@ -397,10 +413,13 @@ async function readSentences(
 	if (answers.length === 0) return { result: null, failure };
 
 	// The entries the answers name, and the entry itself: nothing else of the world is read.
-	const written = answers.flatMap(({ answer }) => [
-		...answer.names.map((named) => named.name),
-		...answer.claims.flatMap((read) => [read.subject, read.object])
-	]);
+	// With what follows a comma too, which is the name where a title came with it.
+	const written = answers
+		.flatMap(({ answer }) => [
+			...answer.names.map((named) => named.name),
+			...answer.claims.flatMap((read) => [read.subject, read.object])
+		])
+		.flatMap((name) => [name, name.split(', ').at(-1)!]);
 	const names = await entriesGoingBy(
 		db,
 		target.universeId,
@@ -409,6 +428,20 @@ async function readSentences(
 	);
 	const self = names.find((entry) => entry.id === target.entityId);
 	if (!self) throw new Error(`readEntry: entity ${target.entityId} vanished mid-read`);
+	// What a new name is checked against: the entries it may be a short way of saying, and who
+	// the sentences name as a person, whose title it may be.
+	const partly = await entriesNamedPartly(
+		db,
+		target.universeId,
+		written.map((name) => stripMentionSyntax(name).trim())
+	);
+	const people = [
+		...names.filter((entry) => entry.kind === 'character').map((entry) => entry.name),
+		...answers.flatMap(({ answer }) =>
+			answer.names.filter((named) => named.kind === 'character').map((named) => named.name)
+		)
+	];
+	const noNewName = (name: string, sentence: string) => isNoNewName(name, sentence, partly, people);
 	const claims: ReadingResult['claims'] = [];
 	const drafts = new Map<string, ReadingDraft>();
 	const unresolved: ReadingResult['unresolved'] = [];
@@ -421,9 +454,12 @@ async function readSentences(
 
 	for (const { batch, answer } of answers) {
 		for (const named of answer.names) {
-			const name = stripMentionSyntax(named.name).trim();
-			const span = batch.find((s) => containsWords(s.text, name));
-			if (!span || !isProperName(name) || entriesNamed(names, name).length > 0) continue;
+			const said = stripMentionSyntax(named.name).trim();
+			const span = batch.find((s) => containsWords(s.text, said));
+			if (!span) continue;
+			const name = withoutTitle(said, span.text);
+			if (!isProperName(name) || entriesNamed(names, name).length > 0) continue;
+			if (noNewName(name, span.text)) continue;
 			if (!drafts.has(nameKey(name))) {
 				drafts.set(nameKey(name), draft(name, named.kind, span.start));
 			}
@@ -442,6 +478,11 @@ async function readSentences(
 			const object =
 				predicate.objectKind === 'literal' ? null : endpoint(read.object, span, self, names);
 			if (!subject || (predicate.objectKind === 'literal' ? !literal : !object)) continue;
+			if (predicate.key === 'status' && !isStateValue(String(literal!.value), span.text)) continue;
+			// A claim about a word that is no name waits for no entry.
+			if ([subject, object].some((end) => end?.type === 'new' && noNewName(end.name, span.text))) {
+				continue;
+			}
 
 			let waiting = false;
 			for (const [end, admitted] of [
@@ -537,7 +578,7 @@ function endpoint(
 	self: ReadableName,
 	names: ReadableName[]
 ): Endpoint | null {
-	const name = stripMentionSyntax(written).trim();
+	const name = withoutTitle(stripMentionSyntax(written).trim(), span.text);
 	if (name === SELF) return { type: 'entry', entry: self };
 	const matches = entriesNamed(names, name);
 	// The entry is meant without its name standing in the sentence, but only when nothing else
