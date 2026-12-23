@@ -77,11 +77,7 @@ import { eq, ImportLeaseLostError, settleImportJob, type Db } from '@canonry/db'
 import { importJob, proposal, proposalPlan, universe } from '@canonry/db/schema';
 import type { ShippedEntityKind } from '@canonry/db/schema';
 
-export {
-	loadBuiltinPlaybook,
-	estimateImportJob,
-	ImportQuotaExceededError
-};
+export { loadBuiltinPlaybook, estimateImportJob, ImportQuotaExceededError };
 
 // ---------------------------------------------------------------------------------------
 // Universe creation (issue #108's other half: there is no creation UI anywhere yet).
