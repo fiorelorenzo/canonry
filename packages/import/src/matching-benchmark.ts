@@ -236,6 +236,10 @@ export interface PoolOrderingScore {
 	matched: number;
 	correctlyNew: number;
 	asked: number;
+	/** Of `asked`, the subjects that have a true candidate the question did not offer: a false
+	 * split the GM cannot fix from what they were shown, which `weightedCost` does not see. A
+	 * scorer handed more candidates can move a split here without finding anything. */
+	askedWithoutTruth: number;
 	/** Subjects whose pool the pre-filter cut (issue #666): the effective cap's own count,
 	 * beside `truncated`'s. A run where this is the subject count and `trueCandidateUnscored`
 	 * is zero got lucky rather than being under the cap. */
@@ -340,6 +344,9 @@ export async function runPoolOrderingBenchmark(
 			matched: outcomes.filter((o) => o.outcome === 'matched').length,
 			correctlyNew: outcomes.filter((o) => o.outcome === 'correctly_new').length,
 			asked: outcomes.filter((o) => o.outcome === 'asked').length,
+			askedWithoutTruth: outcomes.filter(
+				(o) => o.askOfferedTruth === false && o.trueCandidateInPool !== null
+			).length,
 			narrowedPools: outcomes.filter((o) => o.scoredSize < o.poolSize).length,
 			outcomes
 		});

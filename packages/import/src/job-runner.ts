@@ -285,8 +285,13 @@ export async function admitAndCreateImportJob(
 	db: Db,
 	input: AdmitAndCreateImportJobInput
 ): Promise<AdmitAndCreateImportJobResult> {
-	const job = await createImportJobWithinQuota(db, input);
-	const admission = await admitImportJob(db, job.id, input.concurrencyLimit);
+	// One transaction: a job visible as `queued` in between is any import queue's to start, and
+	// this caller would then run it a second time.
+	const { job, admission } = await db.transaction(async (handle) => {
+		const tx = handle as unknown as Db;
+		const job = await createImportJobWithinQuota(tx, input);
+		return { job, admission: await admitImportJob(tx, job.id, input.concurrencyLimit) };
+	});
 	const queuePosition = admission.admitted ? 0 : await queuePositionFor(db, job.id);
 	return { jobId: job.id, admitted: admission.admitted, queuePosition };
 }
