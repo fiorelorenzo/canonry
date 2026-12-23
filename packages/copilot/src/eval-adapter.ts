@@ -22,7 +22,7 @@ import { buildCandidatePool, type CandidateGraph } from './candidates.js';
 import { semanticDiff } from './diff.js';
 import { scoreCandidates } from './reject-signal.js';
 
-function toGraph(world: PropagationWorld): CandidateGraph {
+export function toGraph(world: PropagationWorld): CandidateGraph {
 	return {
 		entities: world.entities.map((entity) => ({
 			id: entity.slug,

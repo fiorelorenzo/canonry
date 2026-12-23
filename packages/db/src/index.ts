@@ -65,6 +65,7 @@ export {
 	type DerivationEntry
 } from './queries/derived-claims.js';
 export {
+	entriesRuledAgainst,
 	refreshConstraintFlags,
 	type ConstraintFlagsDb,
 	type RefreshConstraintFlagsResult

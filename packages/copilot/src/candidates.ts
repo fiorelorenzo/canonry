@@ -42,6 +42,8 @@ export interface GraphRelationEdge {
 	read?: boolean;
 	/** Worked out by a rule and stated nowhere (LOR-1236). */
 	derived?: boolean;
+	/** Held until a session the world has gone past, and says nothing about now (LOR-1307). */
+	ended?: boolean;
 }
 
 /** An in-memory snapshot of one universe's canon graph, small enough to hold in memory
@@ -116,7 +118,8 @@ export const PREDICATE_WEIGHTS: Readonly<Record<string, number>> = {
 };
 export const DEFAULT_PREDICATE_WEIGHT = 0.8;
 
-const weightOf = (key: string): number => PREDICATE_WEIGHTS[key] ?? DEFAULT_PREDICATE_WEIGHT;
+export const predicateWeight = (key: string): number =>
+	PREDICATE_WEIGHTS[key] ?? DEFAULT_PREDICATE_WEIGHT;
 
 interface Step {
 	toId: string;
@@ -173,7 +176,7 @@ export function graphNeighbors(
 			const from = visited.get(id)!;
 			for (const edge of adjacency.get(id) ?? []) {
 				if (visited.has(edge.toId)) continue;
-				const weight = from.weight * weightOf(edge.key);
+				const weight = from.weight * predicateWeight(edge.key);
 				if ((next.get(edge.toId)?.weight ?? -1) >= weight) continue;
 				next.set(edge.toId, {
 					hops: hop,
