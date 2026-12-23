@@ -259,6 +259,49 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 		return { userId, universeId: u.id };
 	}
 
+	it('never shows a job as waiting while it is being admitted, where a queue would start it too', async () => {
+		const { userId, universeId } = await userAndUniverse();
+		const watcher = createDb(TEST_DATABASE_URL, { max: 1 });
+		const seen: string[] = [];
+		let watching = true;
+		const watch = (async () => {
+			while (watching) {
+				const rows = await watcher
+					.select({ id: importJobTable.id })
+					.from(importJobTable)
+					.where(
+						and(eq(importJobTable.universeId, universeId), eq(importJobTable.status, 'queued'))
+					);
+				seen.push(...rows.map((row) => row.id));
+			}
+		})();
+		try {
+			for (let i = 0; i < 40; i += 1) {
+				const admission = await admitAndCreateImportJob(db, {
+					universeId,
+					createdBy: userId,
+					sourceType: 'generic',
+					playbook: 'generic',
+					playbookVersion: 1,
+					artefactPath: 'test-fixture://admission',
+					artefactBytes: 0,
+					artefactSha256: '1'.repeat(64),
+					documentCount: 0,
+					budgetCredits: 0,
+					estimate: { documentCount: 0, estimatedMinutes: 0, estimatedCredits: 0 },
+					concurrencyLimit: 100_000
+				});
+				expect(admission.admitted).toBe(true);
+			}
+		} finally {
+			watching = false;
+			await watch;
+			await closeDb(watcher);
+			await db.delete(importJobTable).where(eq(importJobTable.universeId, universeId));
+		}
+		expect(seen).toEqual([]);
+	});
+
 	it('running the same fixture export twice produces zero new proposals the second time (issue #36 - the blunt acceptance test)', async () => {
 		await priceFixture();
 		const { userId, universeId } = await userAndUniverse();
