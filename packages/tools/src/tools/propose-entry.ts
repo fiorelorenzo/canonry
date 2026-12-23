@@ -42,10 +42,14 @@ export const proposeEntry = defineTool({
 		'accepts or rejects in Canonry: nothing is created. Evidence is required. Check that the entry does not exist: a ' +
 		'name an entry already has is refused, use propose_edit for it. Develop what the person asked ' +
 		'for, on what the world says about the entries involved and contradicting none of it; invent ' +
-		'freely when asked to. Their request is evidence enough. A proposal id is not a change to the ' +
-		'world.',
+		'freely when asked to. A proposal id is not a change to the world.',
 	inputSchema: z.object({
-		name: z.string().trim().min(1).max(200).describe('The entry’s name.'),
+		name: z
+			.string()
+			.trim()
+			.min(1)
+			.max(200)
+			.describe('The entry’s own name, never "new" or "unnamed" nor other words of the request.'),
 		kind: z
 			.string()
 			.trim()

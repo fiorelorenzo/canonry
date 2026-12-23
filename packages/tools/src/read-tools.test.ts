@@ -7,6 +7,7 @@ import {
 	and,
 	closeDb,
 	eq,
+	inArray,
 	revealAgain,
 	revealClaimLive,
 	revealedDrift,
@@ -82,6 +83,30 @@ describe('get_entry', () => {
 		expect(byId.entry.visibility).toBe('gm_only');
 		const byslug = await call(editor(), 'get_entry', { entry: byId.entry.slug });
 		expect(byslug.entry.id).toBe(world.e.vault);
+	});
+
+	it('takes an entry by its name, and refuses a name two entries go by, listing their slugs', async () => {
+		const own = await seedWorld(db);
+		const ownGm = () => contextFor(own, 'owner');
+		const byName = await call(ownGm(), 'get_entry', { entry: 'the gilded rat' });
+		expect(byName.entry.id).toBe(own.e.rat);
+
+		const [vault, rat] = await Promise.all(
+			[own.e.vault, own.e.rat].map((id) => call(ownGm(), 'get_entry', { entry: id }))
+		);
+		await db
+			.update(entity)
+			.set({ aliases: [{ text: 'The Old Place', language: null }] })
+			.where(inArray(entity.id, [own.e.vault, own.e.rat]));
+
+		const shared = await refusal(call(ownGm(), 'get_entry', { entry: 'The Old Place' }));
+		expect(shared.message).toContain(vault.entry.slug);
+		expect(shared.message).toContain(rat.entry.slug);
+
+		// A name beats another entry's alias, however old that entry is.
+		await db.update(entity).set({ name: 'The Old Place' }).where(eq(entity.id, own.e.rat));
+		const named = await call(ownGm(), 'get_entry', { entry: 'The Old Place' });
+		expect(named.entry.id).toBe(own.e.rat);
 	});
 
 	it("shows a viewer the players' view: the body without its secret, a gap for an undiscovered entry, nothing for a GM-only one", async () => {
