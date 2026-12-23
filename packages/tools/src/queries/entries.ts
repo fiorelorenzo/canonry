@@ -78,7 +78,7 @@ export async function findEntry(
 		throw new ToolError(
 			'invalid_input',
 			`More than one entry goes by "${reference}": ${matches.map((m) => m.slug).join(', ')}. ` +
-				'Use the slug of the one you mean.',
+				'If the request does not say which, ask the person; then use its slug.',
 			{ reason: 'ambiguous', name: reference }
 		);
 	}
