@@ -306,6 +306,32 @@ describe('runPoolOrderingBenchmark (issue #641)', () => {
 		});
 	});
 
+	it('counts a question that does not offer the right candidate, which no weighted cost shows', async () => {
+		const unrecognised: MatchCandidate = { id: 'right', name: 'Il Ratto Dorato', aliases: [] };
+		const recognised: MatchCandidate = { id: 'right', name: 'Gilded Rat Tavern', aliases: [] };
+		const lookalike: MatchCandidate = { id: 'filler', name: 'Bala Ash', aliases: [] };
+		// In the first pool only the lookalike lands in the band, so the GM is asked about it and
+		// never about the entry that is the same one. `asked` costs nothing, so without a figure of
+		// its own that reads as a split that was saved.
+		const report = await runPoolOrderingBenchmark(
+			'pool-ordering-unit',
+			subjects,
+			[
+				{
+					id: 'offers-junk',
+					fetchPool: () => ({ candidates: [unrecognised, lookalike], truncated: false })
+				},
+				{ id: 'offers-truth', fetchPool: () => ({ candidates: [recognised], truncated: false }) }
+			],
+			(_subject, candidate) => (candidate.name === unrecognised.name ? 0.1 : 0.6),
+			{ thresholds: MATCH_THRESHOLDS }
+		);
+		expect(report.scores.map((s) => [s.asked, s.askedWithoutTruth])).toEqual([
+			[1, 1],
+			[1, 0]
+		]);
+	});
+
 	it('counts a subject with no true candidate as correctly new rather than as a split', async () => {
 		const report = await runPoolOrderingBenchmark(
 			'pool-ordering-unit',

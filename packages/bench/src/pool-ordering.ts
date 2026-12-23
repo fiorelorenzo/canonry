@@ -68,7 +68,7 @@
  * ### What it answered, on 2026-08-24
  *
  * No. Not because proximity is slow, which was the expectation: `name <-> $1` against a
- * multicolumn GiST on `(universe_id, type, name gist_trgm_ops)` is an index scan at 198
+ * multicolumn GiST on `(universe_id, kind_id, name gist_trgm_ops)` is an index scan at 198
  * buffers and 0.88ms on a 3000-entity six-type universe, against the slug query's own 1158
  * and 0.53ms. It is because the pool order only decides candidates that share no name or
  * alias token with the subject, since `preFilterCandidates` ranks everything that shares one
@@ -127,6 +127,15 @@
  * on a real 90-document job. So this arm measures the ceiling on purpose: an exact cosine
  * over every vector, which an ANN index can only lose recall against, over a text no
  * collection currently holds. Three decisions follow and they are on the issue.
+ *
+ * ### LOR-67, 2026-12-23: the pool stays ordered by slug
+ *
+ * Measured again, now that every indexed entry has a point carrying its `matchTextFor` text
+ * (#703). The gain is the same two translated names, and part 4 at a limit of 200 gives the
+ * same rows as `embedding-distance` up to 200 entries of a type, so ordering is not what buys
+ * it. `--filler-summaries` gives each filler row a summary line, without which the filler
+ * never comes near the band; `askmiss` counts questions that do not offer the right candidate.
+ * `docs/models.md` carries the tables and the decision.
  */
 import { randomUUID } from 'node:crypto';
 import { embedMany } from 'ai';
@@ -305,6 +314,75 @@ function fillerName(index: number): string {
 	return `${head} ${surname}`;
 }
 
+/** What a filler of each type does and where, combined by index into one summary line.
+ * Deliberately the sample world's own trades and places: the filler's job under
+ * `--filler-summaries` is to be a plausible neighbour of a corpus entry, because a name and a
+ * type alone never come near the band and so cannot show a false merge (issue #679). */
+const FILLER_ROLES: Record<ShippedEntityKind, string[]> = {
+	character: [
+		'Keeps an inn in',
+		'Runs the watch in',
+		'Trades cures in',
+		'A dismissed guard captain living in',
+		'Clerk of a moneylender in',
+		'Warden of a college near'
+	],
+	place: [
+		'A tavern in',
+		'A wharf serving',
+		'A college of stone towers above',
+		'A flooded stretch of road outside',
+		'A market square in',
+		'A boarding house in'
+	],
+	faction: [
+		'A guild of ferrymen in',
+		'Moneylenders who hold debts across',
+		'The sworn watch of',
+		'A sect of lamp keepers in',
+		'Smugglers working out of',
+		'A charter company that claims'
+	],
+	item: [
+		'A ledger last seen in',
+		'A signet that opens the gates of',
+		'A lantern carried through',
+		'A sealed letter addressed to someone in',
+		'A blade forged in',
+		'A map of the tunnels under'
+	],
+	event: [
+		'A fire that emptied',
+		'A truce signed in',
+		'A riot over bread in',
+		'The flood that cut off',
+		'A festival held every spring in',
+		'A trial that divided'
+	],
+	session: [
+		'The party arrived in',
+		'A night of bargaining in',
+		'The chase through',
+		'The investigation began in',
+		'A downtime week spent in',
+		'The ambush outside'
+	]
+};
+const FILLER_PLACES = [
+	'the Lantern Quarter.',
+	'the harbour district.',
+	'the drowned country.',
+	'Port Kessin.',
+	'the old city of Valdoria.',
+	'the cliffs of Thornwick.',
+	'the salt road villages.'
+];
+
+function fillerSummary(type: ShippedEntityKind, index: number): string {
+	const roles = FILLER_ROLES[type];
+	return `${roles[index % roles.length]!} ${FILLER_PLACES[index % FILLER_PLACES.length]!}`;
+}
+
 interface ScoringUniverse {
 	universeId: string;
 	/** Row name to the id the corpus labels use. A row the corpus did not contribute is
@@ -348,7 +426,9 @@ export type WordingVariant = 'easiest' | 'hardest';
 async function buildScoringUniverse(
 	db: Db,
 	fillerPerType: number,
-	variant: WordingVariant
+	variant: WordingVariant,
+	/** Give every filler a summary line, see `FILLER_ROLES`. */
+	summaries: boolean
 ): Promise<ScoringUniverse> {
 	const universeId = await freshUniverse(db, `score-${variant}-${fillerPerType}`);
 	const rows: Array<typeof entity.$inferInsert> = [];
@@ -415,7 +495,9 @@ async function buildScoringUniverse(
 	}
 
 	for (const type of TYPES) {
-		for (let i = 0; i < fillerPerType; i += 1) pushRow(type, fillerName(i), [], '');
+		for (let i = 0; i < fillerPerType; i += 1) {
+			pushRow(type, fillerName(i), [], summaries ? fillerSummary(type, i) : '');
+		}
 	}
 
 	// Chunked, because one statement carrying every row of a large universe is needlessly
@@ -444,6 +526,12 @@ interface RawRow {
 	type: string;
 	body_lead: string;
 }
+
+/** The columns `toCandidates` reads. The type is the kind's key through `entity_kind`, as
+ * `candidateEntitiesForMatching` reads it: the filler and the corpus rows use shipped kinds
+ * only, so matching on `kind_id` alone selects the same rows as its "this kind or under it". */
+const candidateRows = sql`select e.id, e.name, e.aliases, k.key as type, left(e.body, 400) as body_lead
+	from entity e join entity_kind k on k.id = e.kind_id`;
 
 function toCandidates(rows: RawRow[], corpusIdByName: Record<string, string>): MatchCandidate[] {
 	return rows.map((row) => ({
@@ -491,10 +579,9 @@ function trigramOrdering(nameToId: Record<string, string>): OrderingSpec {
 		fetch: async (db, universeId, subject, limit) => {
 			const type = (subject.context?.type ?? 'character') as ShippedEntityKind;
 			const rows = (await db.execute(sql`
-				select id, name, aliases, type::text as type, left(body, 400) as body_lead
-				from entity
-				where universe_id = ${universeId} and kind_id = ${SHIPPED_ENTITY_KIND_ID[type]}::uuid
-				order by similarity(name, ${subject.name}) desc, slug
+				${candidateRows}
+				where e.universe_id = ${universeId} and e.kind_id = ${SHIPPED_ENTITY_KIND_ID[type]}::uuid
+				order by similarity(e.name, ${subject.name}) desc, e.slug
 				limit ${limit + 1}
 			`)) as unknown as RawRow[];
 			return {
@@ -521,17 +608,15 @@ function slugWindowOrdering(nameToId: Record<string, string>): OrderingSpec {
 			const anchor = slugify(subject.name);
 			const half = Math.ceil(limit / 2);
 			const forward = (await db.execute(sql`
-				select id, name, aliases, type::text as type, left(body, 400) as body_lead
-				from entity
-				where universe_id = ${universeId} and kind_id = ${SHIPPED_ENTITY_KIND_ID[type]}::uuid and slug >= ${anchor}
-				order by slug
+				${candidateRows}
+				where e.universe_id = ${universeId} and e.kind_id = ${SHIPPED_ENTITY_KIND_ID[type]}::uuid and e.slug >= ${anchor}
+				order by e.slug
 				limit ${half}
 			`)) as unknown as RawRow[];
 			const backward = (await db.execute(sql`
-				select id, name, aliases, type::text as type, left(body, 400) as body_lead
-				from entity
-				where universe_id = ${universeId} and kind_id = ${SHIPPED_ENTITY_KIND_ID[type]}::uuid and slug < ${anchor}
-				order by slug desc
+				${candidateRows}
+				where e.universe_id = ${universeId} and e.kind_id = ${SHIPPED_ENTITY_KIND_ID[type]}::uuid and e.slug < ${anchor}
+				order by e.slug desc
 				limit ${half}
 			`)) as unknown as RawRow[];
 			// Interleaved rather than concatenated, so "nearest to the subject" is the pool order
@@ -620,10 +705,9 @@ async function buildVectorIndex(
 	vectors: MatchTextVectors
 ): Promise<Map<ShippedEntityKind, VectorEntry[]>> {
 	const rows = (await db.execute(sql`
-		select id, name, aliases, type::text as type, left(body, 400) as body_lead
-		from entity
-		where universe_id = ${universeId}
-		order by slug
+		${candidateRows}
+		where e.universe_id = ${universeId}
+		order by e.slug
 	`)) as unknown as RawRow[];
 	const candidates = toCandidates(rows, corpusIdByName);
 	await vectors.warm(candidates.map((candidate) => matchTextFor(candidate)));
@@ -673,13 +757,9 @@ interface EmbeddingOrderingProbe {
  * (#666). Cosine is the metric that does see those pairs: `docs/models.md` records this
  * model taking "the Gilded Rat" against "Il Ratto Dorato" from 0.074 on trigrams to 0.80.
  *
- * **Two ways this is deliberately the ceiling rather than the product, and both matter to
- * reading the table.** The ranking is an exact cosine over every vector rather than an ANN
- * search, and an HNSW index can only lose recall against that, never gain it. And the vector
- * is `matchTextFor`'s text, which is *not* what `indexEntity` writes to Qdrant today: that
- * pipeline chunks and embeds an entity's `body`, under a payload carrying no entity type, so
- * the vector this ordering wants does not exist in production yet. Measuring the ceiling is
- * the point: an ordering that does not pay for itself at its best does not pay for itself.
+ * **One way this is the ceiling rather than the product.** The ranking is an exact cosine over
+ * every vector rather than an ANN search, and an HNSW index can only lose recall against that,
+ * never gain it. The vector itself is the one an entry's entity point carries (#703).
  *
  * Ranking by the scorer's own metric is also the sharp end of the question, not a
  * convenience. An ordering that agrees with the scorer hands `resolveMatch` the same
@@ -937,7 +1017,7 @@ async function planCostsFor(
 
 	await db.execute(sql`create extension if not exists btree_gist`);
 	await db.execute(
-		sql`create index w641_gist_multi on entity using gist (universe_id, type, name gist_trgm_ops)`
+		sql`create index w641_gist_multi on entity using gist (universe_id, kind_id, name gist_trgm_ops)`
 	);
 	await db.execute(sql`analyze entity`);
 	costs.push(
@@ -1039,7 +1119,8 @@ async function measureOrderings(
 	 * needs a vector per entity whether or not the scorer being measured wants one. Under
 	 * `--scorer=lexical` the other three orderings still run, which is what reproduces
 	 * #641's own table for free. */
-	vectors: MatchTextVectors | null
+	vectors: MatchTextVectors | null,
+	summaries: boolean
 ): Promise<void> {
 	const subjects = poolSubjectsFromCorpus(SAMPLE_WORLD_MATCHING_CORPUS);
 	console.log('\n## Part 2: the corpus scored under each ordering');
@@ -1052,7 +1133,7 @@ async function measureOrderings(
 
 	for (const variant of variants) {
 		for (const fillerPerType of fillerSizes) {
-			const spec = await buildScoringUniverse(db, fillerPerType, variant);
+			const spec = await buildScoringUniverse(db, fillerPerType, variant, summaries);
 			const orderings = [
 				slugOrdering(spec.corpusIdByName),
 				trigramOrdering(spec.corpusIdByName),
@@ -1088,11 +1169,11 @@ async function measureOrderings(
 					`\n   wording=${variant} ${typeCount!.n} entities of a type, scorer=${scorer.id} band=${scorer.thresholds.newBelow}/${scorer.thresholds.matchAbove}`
 				);
 				console.log(
-					'   ordering            missing  narrowed  unscored  matched  asked  new  fmerge  fsplit  weighted'
+					'   ordering            missing  narrowed  unscored  matched  asked  askmiss  new  fmerge  fsplit  weighted'
 				);
 				for (const score of report.scores) {
 					console.log(
-						`   ${score.orderingId.padEnd(19)} ${String(score.trueCandidateMissing).padStart(7)} ${String(score.narrowedPools).padStart(9)} ${String(score.trueCandidateUnscored).padStart(9)} ${String(score.matched).padStart(8)} ${String(score.asked).padStart(6)} ${String(score.correctlyNew).padStart(4)} ${String(score.falseMerges).padStart(7)} ${String(score.falseSplits).padStart(7)} ${String(score.weightedCost).padStart(9)}`
+						`   ${score.orderingId.padEnd(19)} ${String(score.trueCandidateMissing).padStart(7)} ${String(score.narrowedPools).padStart(9)} ${String(score.trueCandidateUnscored).padStart(9)} ${String(score.matched).padStart(8)} ${String(score.asked).padStart(6)} ${String(score.askedWithoutTruth).padStart(8)} ${String(score.correctlyNew).padStart(4)} ${String(score.falseMerges).padStart(7)} ${String(score.falseSplits).padStart(7)} ${String(score.weightedCost).padStart(9)}`
 					);
 				}
 				// Which subject each ordering lost, which is the finding rather than the total.
@@ -1152,7 +1233,8 @@ async function measurePreFilter(
 	scorers: Scorer[],
 	fillerSizes: number[],
 	variants: WordingVariant[],
-	limits: number[]
+	limits: number[],
+	summaries: boolean
 ): Promise<void> {
 	const subjects = poolSubjectsFromCorpus(SAMPLE_WORLD_MATCHING_CORPUS);
 	console.log('\n## Part 4: the pre-filter limit, swept under the production slug ordering');
@@ -1162,7 +1244,7 @@ async function measurePreFilter(
 
 	for (const variant of variants) {
 		for (const fillerPerType of fillerSizes) {
-			const spec = await buildScoringUniverse(db, fillerPerType, variant);
+			const spec = await buildScoringUniverse(db, fillerPerType, variant, summaries);
 			const ordering = slugOrdering(spec.corpusIdByName);
 			const [typeCount] = (await db.execute(sql`
 				select count(*)::int as n from entity
@@ -1174,7 +1256,7 @@ async function measurePreFilter(
 					`\n   wording=${variant} ${typeCount!.n} entities of a type, scorer=${scorer.id}`
 				);
 				console.log(
-					'   limit  narrowed  unscored  matched  asked  new  fmerge  fsplit  weighted  sim calls  texts'
+					'   limit  narrowed  unscored  matched  asked  askmiss  new  fmerge  fsplit  weighted  sim calls  texts'
 				);
 				for (const limit of limits) {
 					const counted = countingSimilarity(scorer.similarity);
@@ -1201,7 +1283,7 @@ async function measurePreFilter(
 					// counts what a real job would pay and not what the harness did.
 					const calls = counted.calls();
 					console.log(
-						`   ${String(limit).padStart(5)} ${String(score.narrowedPools).padStart(9)} ${String(score.trueCandidateUnscored).padStart(9)} ${String(score.matched).padStart(8)} ${String(score.asked).padStart(6)} ${String(score.correctlyNew).padStart(4)} ${String(score.falseMerges).padStart(7)} ${String(score.falseSplits).padStart(7)} ${String(score.weightedCost).padStart(9)} ${String(calls).padStart(10)} ${String(counted.texts()).padStart(6)}`
+						`   ${String(limit).padStart(5)} ${String(score.narrowedPools).padStart(9)} ${String(score.trueCandidateUnscored).padStart(9)} ${String(score.matched).padStart(8)} ${String(score.asked).padStart(6)} ${String(score.askedWithoutTruth).padStart(8)} ${String(score.correctlyNew).padStart(4)} ${String(score.falseMerges).padStart(7)} ${String(score.falseSplits).padStart(7)} ${String(score.weightedCost).padStart(9)} ${String(calls).padStart(10)} ${String(counted.texts()).padStart(6)}`
 					);
 					const lost = score.outcomes.filter((o) => o.trueCandidateScored === false);
 					if (lost.length > 0) {
@@ -1316,8 +1398,19 @@ async function main(): Promise<void> {
 			});
 		}
 
-		await measureOrderings(db, scorers, fillerSizes, ['easiest', 'hardest'], vectors);
-		await measurePreFilter(db, scorers, fillerSizes, ['easiest', 'hardest'], preFilterLimits);
+		const summaries = process.argv.includes('--filler-summaries');
+		console.log(
+			`\nfiller rows: ${summaries ? 'name, type and a summary line' : 'name and type only'}`
+		);
+		await measureOrderings(db, scorers, fillerSizes, ['easiest', 'hardest'], vectors, summaries);
+		await measurePreFilter(
+			db,
+			scorers,
+			fillerSizes,
+			['easiest', 'hardest'],
+			preFilterLimits,
+			summaries
+		);
 	} finally {
 		await closeDb(db);
 	}

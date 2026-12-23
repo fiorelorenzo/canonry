@@ -381,6 +381,107 @@ in the install, so the cost is the whole corpus at the new model's rate, not the
 back does not avoid it: the old collection is intact but stale by everything written while the
 other model was active, and #773's detection enqueues a catch-up for that direction too.
 
+## The import matcher's candidate pool: still ordered by slug
+
+`candidateEntitiesForMatching` reads up to 200 entries of the sighting's type ordered by slug,
+and `preFilterCandidates` gives the scorer 20 of them: name and alias overlap first, then the
+pool's order. So the order only decides among candidates that share no name token with the
+sighting. Three measurements of that, all with `pnpm --filter @canonry/bench pool-ordering`
+over the labelled matching corpus (15 sightings, 9 with a true candidate, false merges
+weighted five times a false split):
+
+- **#641, ordering by trigram distance: no.** A candidate sharing no token shares no trigram
+  either, which in the corpus is the translated names.
+- **#666, a wider window: no.** The limit that recovers them is about half the type's
+  population, and past 200 the SQL cap has already dropped them.
+- **LOR-67, ordering by embedding distance: no**, measured 2026-12-23 with
+  `alibaba/qwen3-embedding-4b`, the 0.60/0.75 band, and two runs that agreed on every count in
+  the tables below.
+
+Each cell is true candidates that never reached the scorer / false merges / weighted cost.
+"hardest" is a world that holds only the wording sharing no token with the sighting ("Il Ratto
+Dorato" for "the Gilded Rat"), "easiest" one that holds the closest wording.
+
+| entries of a type | wording | `slug` (production) | `trigram-proximity` | `slug-window` | `embedding-distance` |
+| ----------------- | ------- | ------------------- | ------------------- | ------------- | -------------------- |
+| 29                | easiest | 0 / 1 / 6           | 0 / 1 / 6           | 0 / 1 / 6     | 0 / 1 / 6            |
+| 29                | hardest | 0 / 2 / 12          | 0 / 2 / 12          | 0 / 2 / 12    | 0 / 2 / 12           |
+| 59                | easiest | 0 / 1 / 6           | 0 / 1 / 6           | 0 / 1 / 6     | 0 / 1 / 6            |
+| 59                | hardest | 2 / 2 / 14          | 0 / 2 / 12          | 2 / 2 / 14    | 0 / 2 / 12           |
+| 109               | easiest | 0 / 1 / 6           | 0 / 1 / 6           | 1 / 1 / 7     | 0 / 1 / 6            |
+| 109               | hardest | 2 / 2 / 14          | 1 / 2 / 13          | 3 / 2 / 14    | 0 / 2 / 12           |
+| 209               | easiest | 0 / 1 / 6           | 0 / 1 / 6           | 2 / 1 / 8     | 0 / 1 / 6            |
+| 209               | hardest | 2 / 2 / 14          | 1 / 2 / 13          | 3 / 2 / 14    | 0 / 2 / 12           |
+| 1009              | easiest | 6 / 0 / 7           | 0 / 1 / 6           | 4 / 1 / 10    | 0 / 1 / 6            |
+| 1009              | hardest | 6 / 0 / 8           | 2 / 2 / 14          | 5 / 2 / 16    | 0 / 2 / 12           |
+
+The false merges are the corpus's own traps: no ordering adds one. At 1009 `slug` shows fewer
+only because truncation dropped the traps along with six true candidates. Under the lexical
+scorer every ordering scores 17 (easiest) and 25 (hardest) wherever it keeps the candidates,
+and loses the same ones as above.
+
+A filler row in that table is a name and a type, which no sighting comes near (best cosine
+0.53), so it cannot show a false merge. `--filler-summaries` gives each one a line from the
+sample world's own trades and places:
+
+| entries of a type | wording | `slug`     | `trigram-proximity` | `slug-window` | `embedding-distance` | best filler cosine | sightings with filler in the band |
+| ----------------- | ------- | ---------- | ------------------- | ------------- | -------------------- | ------------------ | --------------------------------- |
+| 29                | easiest | 0 / 1 / 6  | 0 / 1 / 6           | 0 / 1 / 6     | 0 / 1 / 6            | 0.66               | 2 of 15                           |
+| 29                | hardest | 0 / 2 / 12 | 0 / 2 / 12          | 0 / 2 / 12    | 0 / 2 / 12           | 0.66               | 2 of 15                           |
+| 59                | easiest | 0 / 1 / 6  | 0 / 1 / 6           | 0 / 1 / 6     | 0 / 1 / 6            | 0.70               | 5 of 15                           |
+| 59                | hardest | 2 / 2 / 14 | 0 / 2 / 12          | 2 / 2 / 14    | 0 / 2 / 12           | 0.70               | 5 of 15                           |
+| 109               | easiest | 0 / 1 / 6  | 0 / 1 / 6           | 1 / 1 / 7     | 0 / 1 / 6            | 0.70               | 5 of 15                           |
+| 109               | hardest | 2 / 2 / 14 | 1 / 2 / 13          | 3 / 2 / 14    | 0 / 2 / 12           | 0.70               | 5 of 15                           |
+| 209               | easiest | 0 / 1 / 5  | 0 / 1 / 6           | 2 / 1 / 7     | 0 / 1 / 5            | 0.70               | 7 of 15                           |
+| 209               | hardest | 2 / 2 / 13 | 1 / 2 / 13          | 3 / 2 / 13    | 0 / 2 / 11           | 0.70               | 7 of 15                           |
+| 1009              | easiest | 6 / 0 / 6  | 0 / 1 / 5           | 4 / 1 / 9     | 0 / 1 / 5            | 0.71               | 8 of 15                           |
+| 1009              | hardest | 6 / 0 / 7  | 2 / 2 / 13          | 5 / 2 / 15    | 0 / 2 / 10           | 0.71               | 8 of 15                           |
+
+No filler reached `matchAbove`, so no new false merge, with 0.04 to spare on templated lines.
+The weighted costs below the first table's are not gains: a filler in the band turns a false
+split into a question that does not offer the right entry (the runner's `askmiss`), which
+costs nothing in the weighting and is no use to the GM.
+
+**Why the answer is no.**
+
+- The largest world measured here, a 440-entry notebook, has 74 characters, and one type
+  passes 200 only at 668 to 1201 entries. At 29 of a type nothing differs. From 59 to 209 the
+  gain is in the hardest wording alone: the corpus's two translated names, one of which becomes
+  a match and one a question. At 1009, past the 200 cap, `slug` loses six of nine true
+  candidates in both wordings and `embedding-distance` none, and no pre-filter limit reaches
+  them.
+- Embedding distance is not needed below the cap. With the pre-filter at 200, so that the
+  scorer sees the whole pool, every count up to 209 of a type is the one `embedding-distance`
+  gets, with either filler (the table below). It costs embeddings, at USD 0.02 per million
+  tokens, and no index or vector search.
+- A search in Qdrant would not see the job's own pending creates, which have no vectors, and on
+  a first import they are the whole pool.
+
+The pre-filter at 200 over the `slug` pool, under the embedding scorer, from the same two runs
+(true candidates unscored / false merges / weighted cost, then the texts embedded):
+
+| entries of a type | wording | limit 200, name and type | limit 200, with summaries | texts at limit 20 | texts at limit 200 |
+| ----------------- | ------- | ------------------------ | ------------------------- | ----------------- | ------------------ |
+| 29                | easiest | 0 / 1 / 6                | 0 / 1 / 6                 | 82                | 94                 |
+| 29                | hardest | 0 / 2 / 12               | 0 / 2 / 12                | 82                | 94                 |
+| 59                | easiest | 0 / 1 / 6                | 0 / 1 / 6                 | 87                | 184                |
+| 59                | hardest | 0 / 2 / 12               | 0 / 2 / 12                | 87                | 184                |
+| 109               | easiest | 0 / 1 / 6                | 0 / 1 / 6                 | 88                | 334                |
+| 109               | hardest | 0 / 2 / 12               | 0 / 2 / 12                | 88                | 334                |
+| 209               | easiest | 0 / 1 / 6                | 0 / 1 / 5                 | 90                | 615                |
+| 209               | hardest | 0 / 2 / 12               | 0 / 2 / 11                | 90                | 615                |
+
+The cheaper route, scoring the whole pool, is not taken either: #666's decision stands until a
+corpus large enough can price a false merge, because 15 sightings cannot and the best filler is
+already 0.04 under `matchAbove`.
+
+What building the search would take, if a world ever passes 200 of one type: embed the
+sighting's `matchTextFor` text before the pool is read; search the universe's own canon
+collection for `point_kind = entity` points whose `entity_type` is the kind or one under it
+(the entity point has carried that text since #703); put those entries first and fill the rest
+of the 200 by slug, so a missing or late index gives today's pool; and rank pending creates in
+memory, since an entry not yet indexed is invisible to the search.
+
 ## `scene`: bytedance/seedream-4 (issue #258)
 
 `image_feature` has three values and `image_model_config` had two rows, so `scene` was
