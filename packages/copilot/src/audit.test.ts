@@ -5,7 +5,7 @@
  * case, so this exercises the exact scenario the UX artifact and the acceptance criteria
  * both name.
  */
-import { closeDb, eq, priceOf, type Db } from '@canonry/db';
+import { closeDb, eq, priceOf, refreshDerivedClaims, type Db } from '@canonry/db';
 import { claim, modelCall, relationType, revision } from '@canonry/db/schema';
 import { MockLanguageModelV4 } from 'ai/test';
 import type { LanguageModel } from 'ai';
@@ -529,6 +529,193 @@ describe('audit candidates from the claim graph (LOR-1307)', () => {
 			[ledger.id, 'The ship has been ours since the thaw.']
 		]);
 		expect(result.flags.map((flag) => flag.statements[1].entityId)).toEqual([ledger.id, ship.id]);
+	});
+});
+
+describe('which pairs a save pays to have judged (LOR-1307)', () => {
+	let db: Db;
+	beforeAll(async () => {
+		db = openTestDb();
+		try {
+			await insertModelConfig(db, 'cheap');
+		} catch {
+			// Another file already provided one.
+		}
+	});
+	afterAll(async () => {
+		await closeDb(db);
+	});
+
+	async function world() {
+		const owner = await insertUser(db);
+		const universe = await insertHomebrewUniverse(db, { ownerUserId: owner.id });
+		const predicates = new Map(
+			(await db.select().from(relationType)).map((row) => [row.key, row.id])
+		);
+		const entry = (type: Parameters<typeof insertEntity>[2]['type'], name: string, body = '') =>
+			insertEntity(db, universe.id, { type, name, body });
+		/** A claim read from `sentence` of the body of `source`, or asserted without one. */
+		const tie = async (
+			subject: { id: string },
+			key: string,
+			object: { id: string },
+			extra: {
+				source?: { id: string; name: string; body: string };
+				sentence?: string;
+				validTo?: number;
+				id?: string;
+			} = {}
+		) => {
+			const { source, sentence, validTo, id } = extra;
+			let span = {};
+			if (source && sentence) {
+				const [saved] = await db
+					.insert(revision)
+					.values({
+						universeId: universe.id,
+						entityId: source.id,
+						authorKind: 'human',
+						authorUserId: owner.id,
+						name: source.name,
+						body: source.body
+					})
+					.returning();
+				const start = source.body.indexOf(sentence);
+				span = { sourceRevisionId: saved!.id, spanStart: start, spanEnd: start + sentence.length };
+			}
+			await db.insert(claim).values({
+				universeId: universe.id,
+				subjectEntityId: subject.id,
+				predicateId: predicates.get(key)!,
+				objectEntityId: object.id,
+				sourceKind: source ? 'reading' : 'gm',
+				authorKind: 'human',
+				...(validTo !== undefined ? { validTo } : {}),
+				...(id !== undefined ? { id } : {}),
+				...span
+			});
+		};
+		/** The names of the entries whose sentences the save had judged, in order. */
+		const judged = async (
+			edited: { id: string },
+			oldBody: string,
+			newBody: string,
+			pairCap?: number
+		) => {
+			const others: string[] = [];
+			await runAudit({
+				db,
+				userId: owner.id,
+				universeId: universe.id,
+				editedEntityId: edited.id,
+				oldBody,
+				newBody,
+				locale: 'en',
+				...(pairCap !== undefined ? { pairCap } : {}),
+				modelFactory: modelFactoryFor(
+					capturingJudgmentModel({ disagree: false, topic: '' }, (options) => {
+						const text = JSON.stringify(options.prompt.at(-1)!.content);
+						others.push(/\\n\\n([^:]+): /.exec(text)![1]!);
+					})
+				),
+				gateway: IDENTITY_GATEWAY
+			});
+			return others;
+		};
+		return { universe, owner, entry, tie, judged };
+	}
+
+	it('judges what the new sentence names, not the other members of the same faction', async () => {
+		const w = await world();
+		const watch = await w.entry('faction', 'The Watch', 'They keep the gates.');
+		await w.entry('character', 'Iselde', 'Magistrate of the harbour.');
+		for (const name of ['Ada', 'Bram', 'Cyn', 'Dov', 'Esk', 'Fen']) {
+			const body = `${name} is a member of the Watch.`;
+			const member = await w.entry('character', name, body);
+			await w.tie(member, 'member_of', watch, { source: member, sentence: body });
+		}
+		const body = 'Brann joined the Watch after Iselde sent him.';
+		const brann = await w.entry('character', 'Brann', body);
+		await w.tie(brann, 'member_of', watch, { source: brann, sentence: body });
+
+		expect((await w.judged(brann, '', body)).sort()).toEqual(['Iselde', 'The Watch']);
+	});
+
+	it('judges the untied entry a hub now names, before the entries tied to it', async () => {
+		const w = await world();
+		const body = 'The Watch now answers to Iselde Wrenn.';
+		const watch = await w.entry('faction', 'The Watch', body);
+		await w.entry('character', 'Iselde Wrenn', 'Magistrate of the harbour.');
+		for (const name of ['Ada', 'Bram', 'Cyn', 'Dov', 'Esk', 'Fen']) {
+			const member = await w.entry('character', name, 'Stands at the north door.');
+			await w.tie(member, 'member_of', watch);
+		}
+
+		const judged = await w.judged(watch, '', body);
+		expect(judged[0]).toBe('Iselde Wrenn');
+		expect(judged).toHaveLength(AUDIT_PAIR_CAP);
+	});
+
+	it('keeps the strongest claim sentence when more weaker ones come before it than are read', async () => {
+		const w = await world();
+		const ship = await w.entry('item', 'The Brackish Hand', 'Officially salt fish.');
+		const body = 'We hold the papers of that hull.';
+		const cricca = await w.entry('faction', 'La Cricca del Molo', body);
+		await w.tie(cricca, 'owns', ship, { source: cricca, sentence: body });
+		// A hundred and one other things the same faction is said to own, each in its own entry.
+		for (let i = 0; i < 101; i++) {
+			const sentence = 'Theirs since the spring.';
+			const thing = await w.entry('item', `Crate ${i}`, sentence);
+			await w.tie(cricca, 'owns', thing, {
+				source: thing,
+				sentence,
+				id: `00000000-0000-4000-8000-${w.universe.id.slice(-8)}${String(i).padStart(4, '0')}`
+			});
+		}
+		const sentence = 'The ship has been ours since the thaw.';
+		const ledger = await w.entry('faction', 'The Ashen Ledger', sentence);
+		await w.tie(ledger, 'owns', ship, {
+			source: ledger,
+			sentence,
+			id: `ffffffff-ffff-4fff-bfff-${w.universe.id.slice(-12)}`
+		});
+
+		expect((await w.judged(cricca, '', body))[0]).toBe('The Ashen Ledger');
+	}, 30_000);
+
+	it('takes a tie that still holds before one that has ended', async () => {
+		const w = await world();
+		await w.entry('session', 'Session one');
+		await w.entry('session', 'Session two');
+		const body = 'Aldric walks the Quarter at night.';
+		const aldric = await w.entry('character', 'Aldric', body);
+		const guild = await w.entry('faction', 'The Guild', 'Its men walk the Quarter.');
+		const ward = await w.entry('place', 'The Lantern Ward', 'A quarter of narrow lanes.');
+		await w.tie(aldric, 'member_of', guild, { validTo: 1 });
+		await w.tie(aldric, 'located_in', ward);
+
+		expect(await w.judged(aldric, '', body, 1)).toEqual(['The Lantern Ward']);
+	});
+
+	it('does not pay to judge the two places a rule already asks about', async () => {
+		const w = await world();
+		const before = 'He lives in the old town.';
+		const after = `${before} He now lives in Valdoria.`;
+		const aldric = await w.entry('character', 'Aldric', after);
+		const old = await w.entry(
+			'place',
+			'Cairnmouth',
+			'A fishing town where nobody lives in comfort.'
+		);
+		const valdoria = await w.entry('place', 'Valdoria', 'A free port.');
+		await w.tie(aldric, 'located_in', old, { source: aldric, sentence: before });
+		await w.tie(aldric, 'located_in', valdoria, {
+			source: aldric,
+			sentence: 'He now lives in Valdoria.'
+		});
+		await refreshDerivedClaims(db, w.universe.id);
+
+		expect(await w.judged(aldric, before, after)).toEqual(['Valdoria']);
 	});
 });
 

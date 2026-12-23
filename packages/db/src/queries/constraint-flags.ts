@@ -515,3 +515,36 @@ async function quoteFlags(
 	}
 	return out;
 }
+
+/** LOR-1307: the entries a pending or a dismissed rule flag already asks about against one of
+ * `claimIds`: the two ends of the flag's other claim. `focusIds` are the entries those claims are
+ * about, which is what a flag is filed under. */
+export async function entriesRuledAgainst(
+	db: Pick<Db, 'select'>,
+	universeId: string,
+	claimIds: ReadonlySet<string>,
+	focusIds: readonly string[]
+): Promise<string[]> {
+	if (claimIds.size === 0 || focusIds.length === 0) return [];
+	const flags = await db
+		.select({ evidence: proposal.evidence })
+		.from(proposal)
+		.where(
+			and(
+				eq(proposal.universeId, universeId),
+				eq(proposal.trigger, 'rules'),
+				isNotNull(proposal.flagKey),
+				inArray(proposal.outcome, ['pending', 'rejected']),
+				inArray(proposal.targetEntityId, [...focusIds])
+			)
+		);
+	return flags.flatMap(({ evidence }) => {
+		const claims = (evidence as RuleFlagEvidence).claims;
+		if (!claims.some((row) => claimIds.has(row.claimId))) return [];
+		return claims
+			.filter((row) => !claimIds.has(row.claimId))
+			.flatMap((row) =>
+				'entity' in row.object ? [row.subject.id, row.object.entity.id] : [row.subject.id]
+			);
+	});
+}

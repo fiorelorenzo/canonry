@@ -42,6 +42,8 @@ export interface GraphRelationEdge {
 	read?: boolean;
 	/** Worked out by a rule and stated nowhere (LOR-1236). */
 	derived?: boolean;
+	/** Held until a session the world has gone past, and says nothing about now (LOR-1307). */
+	ended?: boolean;
 }
 
 /** An in-memory snapshot of one universe's canon graph, small enough to hold in memory

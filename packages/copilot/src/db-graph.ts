@@ -8,6 +8,7 @@ import {
 	and,
 	eq,
 	entriesNamedIn,
+	entriesRuledAgainst,
 	entriesWriting,
 	inArray,
 	ne,
@@ -33,6 +34,8 @@ interface ClaimEdge {
 	/** Decision L1, #195: identity, not the display word. */
 	key: string;
 	sourceKind: string;
+	/** Read of the entry's own claims only (LOR-1307). */
+	ended?: boolean;
 }
 
 /** The claims that join a direct neighbour to anything but the entry itself, at most
@@ -81,12 +84,15 @@ function edgesOf(rows: readonly ClaimEdge[]): GraphRelationEdge[] {
 		const identity = `${row.key}|${row.fromId}|${row.toId}`;
 		const read = row.sourceKind === 'reading';
 		const derived = row.sourceKind === 'derived';
+		const ended = row.ended === true;
 		const known = edges.get(identity);
 		if (!known) {
-			edges.set(identity, { fromId: row.fromId, toId: row.toId, key: row.key, read, derived });
+			const edge = { fromId: row.fromId, toId: row.toId, key: row.key, read, derived, ended };
+			edges.set(identity, edge);
 		} else if (!derived) {
 			known.read = known.derived ? read : known.read && read;
 			known.derived = false;
+			known.ended = known.ended && ended;
 		}
 	}
 	return [...edges.values()].sort(
@@ -101,25 +107,40 @@ const OTHER_CLAIM_LIMIT = 100;
 
 const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
 
+/** Whether an object of this predicate takes one subject, so that two subjects of one object are
+ * worth a question: six members of one faction, or a city's residents, are not. */
+const oneSubject = (cardinality: string): boolean =>
+	cardinality === 'one_to_one' || cardinality === 'one_to_many';
+
+/** What the claim graph gives an audit of one edit (LOR-1307). */
+export interface AuditClaims {
+	/** Sentences of claims that could disagree, the likeliest first. */
+	pairs: ClaimPair[];
+	/** Entries a rule flag already asks the GM about against what the edit wrote. */
+	ruled: ReadonlySet<string>;
+}
+
 /**
  * The claims read from what an edit wrote, each beside a claim from another entry's sentence
- * that it could disagree with and that no rule judges (LOR-1307): the same thing said of the
- * same object by two subjects, a second object for a predicate that may have several, or the two
- * same entries tied another way. A second value of a one-valued predicate, and two places of one
- * entry, are the rules' and are left to them. Claims that never hold in the same session are no
- * pair. The nearest kind comes first.
+ * that it could disagree with and that no rule judges: two subjects of an object that takes one,
+ * a second object for a predicate that may have several, or the two same entries tied another
+ * way. A second value of a one-valued predicate, and two places of one entry, are the rules' and
+ * are left to them. Claims that never hold in the same session are no pair. The nearest kind
+ * comes first, and is picked first when there are more claims than are read.
  */
 export async function loadClaimPairs(
 	db: Db,
 	universeId: string,
 	entityId: string,
 	fresh: readonly string[]
-): Promise<ClaimPair[]> {
-	if (fresh.length === 0) return [];
+): Promise<AuditClaims> {
+	const none: AuditClaims = { pairs: [], ruled: new Set() };
+	if (fresh.length === 0) return none;
 	const written = new Map(fresh.map((sentence) => [oneLine(sentence), sentence]));
 	const sourced = () =>
 		db
 			.select({
+				id: claim.id,
 				subjectId: claim.subjectEntityId,
 				predicateId: claim.predicateId,
 				objectId: claim.objectEntityId,
@@ -127,61 +148,102 @@ export async function loadClaimPairs(
 				validTo: claim.validTo,
 				spanStart: claim.spanStart,
 				spanEnd: claim.spanEnd,
+				revisionId: revision.id,
 				sourceId: revision.entityId,
-				body: revision.body,
 				key: relationType.key,
-				functional: relationType.functional
+				functional: relationType.functional,
+				cardinality: relationType.cardinality
 			})
 			.from(claim)
 			.innerJoin(revision, eq(revision.id, claim.sourceRevisionId))
 			.innerJoin(relationType, eq(relationType.id, claim.predicateId));
-	const active = and(eq(claim.universeId, universeId), eq(claim.status, 'active'));
-	const sentenceOf = (row: { body: string; spanStart: number | null; spanEnd: number | null }) =>
-		row.spanStart === null || row.spanEnd === null
-			? ''
-			: row.body.slice(row.spanStart, row.spanEnd);
-
-	const own = (
-		await sourced()
-			.where(and(active, eq(revision.entityId, entityId)))
-			.orderBy(claim.id)
-	)
-		.flatMap((row) => {
-			const sentence = written.get(oneLine(sentenceOf(row)));
-			return sentence === undefined || row.objectId === null
+	type Sourced = Awaited<ReturnType<typeof sourced>>[number];
+	/** Each revision's body read once, however many claims were read from it. */
+	const sentencesOf = async (rows: readonly Sourced[]) => {
+		const ids = [...new Set(rows.map((row) => row.revisionId))];
+		const bodies = new Map(
+			ids.length === 0
 				? []
-				: [{ ...row, objectId: row.objectId, sentence }];
-		})
-		.slice(0, FRESH_CLAIM_LIMIT);
-	if (own.length === 0) return [];
+				: (
+						await db
+							.select({ id: revision.id, body: revision.body })
+							.from(revision)
+							.where(inArray(revision.id, ids))
+					).map((row) => [row.id, row.body])
+		);
+		return (row: Sourced): string =>
+			row.spanStart === null || row.spanEnd === null
+				? ''
+				: (bodies.get(row.revisionId)?.slice(row.spanStart, row.spanEnd) ?? '');
+	};
+	const active = and(eq(claim.universeId, universeId), eq(claim.status, 'active'));
 
-	const beside = own.flatMap((c) => [
+	const edited = await sourced()
+		.where(and(active, eq(revision.entityId, entityId)))
+		.orderBy(claim.id);
+	const editedSentence = await sentencesOf(edited);
+	const wrote = edited.flatMap((row) => {
+		const sentence = written.get(oneLine(editedSentence(row)));
+		return sentence === undefined ? [] : [{ ...row, sentence }];
+	});
+	if (wrote.length === 0) return none;
+	const ruled = new Set(
+		await entriesRuledAgainst(db, universeId, new Set(wrote.map((row) => row.id)), [
+			...new Set(wrote.map((row) => row.subjectId))
+		])
+	);
+	ruled.delete(entityId);
+	const own = wrote
+		.flatMap((row) => (row.objectId === null ? [] : [{ ...row, objectId: row.objectId }]))
+		.slice(0, FRESH_CLAIM_LIMIT);
+	if (own.length === 0) return { pairs: [], ruled };
+
+	/** The other claim holds in some session this one does. */
+	const during = (c: (typeof own)[number]) =>
 		and(
-			eq(claim.predicateId, c.predicateId),
-			eq(claim.objectEntityId, c.objectId),
-			ne(claim.subjectEntityId, c.subjectId)
-		),
-		...(c.functional || c.key === 'located_in'
-			? []
-			: [
-					and(
-						eq(claim.predicateId, c.predicateId),
-						eq(claim.subjectEntityId, c.subjectId),
-						ne(claim.objectEntityId, c.objectId)
-					)
-				]),
-		and(
-			ne(claim.predicateId, c.predicateId),
-			or(
-				and(eq(claim.subjectEntityId, c.subjectId), eq(claim.objectEntityId, c.objectId)),
-				and(eq(claim.subjectEntityId, c.objectId), eq(claim.objectEntityId, c.subjectId))
+			c.validTo === null ? undefined : sql`coalesce(${claim.validFrom}, 0) <= ${c.validTo}`,
+			c.validFrom === null
+				? undefined
+				: sql`coalesce(${claim.validTo}, 2147483647) >= ${c.validFrom}`
+		);
+	const tiers = [
+		own
+			.filter((c) => oneSubject(c.cardinality))
+			.map((c) =>
+				and(
+					eq(claim.predicateId, c.predicateId),
+					eq(claim.objectEntityId, c.objectId),
+					ne(claim.subjectEntityId, c.subjectId),
+					during(c)
+				)
+			),
+		own
+			.filter((c) => !c.functional && c.key !== 'located_in')
+			.map((c) =>
+				and(
+					eq(claim.predicateId, c.predicateId),
+					eq(claim.subjectEntityId, c.subjectId),
+					ne(claim.objectEntityId, c.objectId),
+					during(c)
+				)
+			),
+		own.map((c) =>
+			and(
+				ne(claim.predicateId, c.predicateId),
+				or(
+					and(eq(claim.subjectEntityId, c.subjectId), eq(claim.objectEntityId, c.objectId)),
+					and(eq(claim.subjectEntityId, c.objectId), eq(claim.objectEntityId, c.subjectId))
+				),
+				during(c)
 			)
 		)
-	]);
+	].map((conditions) => or(...conditions) ?? sql`false`);
 	const others = await sourced()
-		.where(and(active, ne(revision.entityId, entityId), or(...beside)))
-		.orderBy(claim.id)
+		.where(and(active, ne(revision.entityId, entityId), or(...tiers)))
+		// Ranked here too, so the limit never drops a nearer kind for a farther one.
+		.orderBy(sql`case when ${tiers[0]} then 0 when ${tiers[1]} then 1 else 2 end`, claim.id)
 		.limit(OTHER_CLAIM_LIMIT);
+	const otherSentence = await sentencesOf(others);
 
 	const pairs: (ClaimPair & { rank: number })[] = [];
 	for (const mine of own) {
@@ -197,18 +259,18 @@ export async function loadClaimPairs(
 					? 2
 					: null
 				: theirs.objectId === mine.objectId
-					? theirs.subjectId === mine.subjectId
-						? null
-						: 0
+					? theirs.subjectId !== mine.subjectId && oneSubject(mine.cardinality)
+						? 0
+						: null
 					: theirs.subjectId === mine.subjectId && !mine.functional && mine.key !== 'located_in'
 						? 1
 						: null;
-			const sentence = sentenceOf(theirs);
+			const sentence = otherSentence(theirs);
 			if (!overlap || rank === null || sentence === '') continue;
 			pairs.push({ edited: mine.sentence, entityId: theirs.sourceId, other: sentence, rank });
 		}
 	}
-	return pairs.sort((a, b) => a.rank - b.rank);
+	return { pairs: pairs.sort((a, b) => a.rank - b.rank), ruled };
 }
 
 /** `fresh` is the text an edit added or changed, whose names are looked up. `also` are entries to
@@ -237,13 +299,16 @@ export async function loadNeighbourhood(
 	);
 	if (!edited) return { entities: [], relations: [] };
 
+	// A tie that ran out before the latest session the world has says nothing about now.
+	const ended = sql<boolean>`coalesce(${claim.validTo} < (select max(${entity.sessionOrdinal}) from ${entity} where ${entity.universeId} = ${universeId}), false)`;
 	const direct: ClaimEdge[] = (
 		await db
 			.select({
 				fromId: claim.subjectEntityId,
 				toId: claim.objectEntityId,
 				key: relationType.key,
-				sourceKind: claim.sourceKind
+				sourceKind: claim.sourceKind,
+				ended
 			})
 			.from(claim)
 			.innerJoin(relationType, eq(relationType.id, claim.predicateId))
