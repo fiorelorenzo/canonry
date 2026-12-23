@@ -116,3 +116,23 @@ export async function entriesWriting(
 		.orderBy(entity.id);
 	return rows.map((row) => row.id);
 }
+
+/** The entries one of whose names starts or ends with one of `parts` and goes on: "Guard" of "The
+ * Harbour Guard". */
+export async function entriesNamedPartly(
+	db: Pick<Db, 'select'>,
+	universeId: string,
+	parts: readonly string[]
+): Promise<ReadableName[]> {
+	const keys = [...new Set(parts.map(bareNameKey).filter((key) => key !== ''))];
+	if (keys.length === 0) return [];
+	const patterns = keys.flatMap((key) => {
+		const literal = key.replace(/[\\%_]/g, '\\$&');
+		return [`${literal} %`, `% ${literal}`];
+	});
+	return readable(
+		db,
+		universeId,
+		anyName((name) => sql`${bareKeyOf(name)} like any(${textList(patterns)})`)
+	);
+}
