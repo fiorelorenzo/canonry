@@ -441,7 +441,8 @@ async function readSentences(
 			answer.names.filter((named) => named.kind === 'character').map((named) => named.name)
 		)
 	];
-	const noNewName = (name: string, sentence: string) => isNoNewName(name, sentence, partly, people);
+	const noNewName = (name: string, sentence: string) =>
+		isNoNewName(name, sentence, partly, people, target.language);
 	const claims: ReadingResult['claims'] = [];
 	const drafts = new Map<string, ReadingDraft>();
 	const unresolved: ReadingResult['unresolved'] = [];
@@ -457,7 +458,7 @@ async function readSentences(
 			const said = stripMentionSyntax(named.name).trim();
 			const span = batch.find((s) => containsWords(s.text, said));
 			if (!span) continue;
-			const name = withoutTitle(said, span.text);
+			const name = withoutTitle(said, span.text, target.language);
 			if (!isProperName(name) || entriesNamed(names, name).length > 0) continue;
 			if (noNewName(name, span.text)) continue;
 			if (!drafts.has(nameKey(name))) {
@@ -470,15 +471,22 @@ async function readSentences(
 			const predicate = predicates.find((p) => p.key === read.predicate);
 			if (!span || !predicate) continue;
 
-			const subject = endpoint(read.subject, span, self, names);
+			const subject = endpoint(read.subject, span, self, names, target.language);
 			const literal =
 				predicate.objectKind === 'literal'
 					? literalFrom(read.object, span, predicate, target.language)
 					: null;
 			const object =
-				predicate.objectKind === 'literal' ? null : endpoint(read.object, span, self, names);
+				predicate.objectKind === 'literal'
+					? null
+					: endpoint(read.object, span, self, names, target.language);
 			if (!subject || (predicate.objectKind === 'literal' ? !literal : !object)) continue;
-			if (predicate.key === 'status' && !isStateValue(String(literal!.value), span.text)) continue;
+			if (
+				predicate.key === 'status' &&
+				!isStateValue(String(literal!.value), span.text, target.language)
+			) {
+				continue;
+			}
 			// A claim about a word that is no name waits for no entry.
 			if ([subject, object].some((end) => end?.type === 'new' && noNewName(end.name, span.text))) {
 				continue;
@@ -576,9 +584,10 @@ function endpoint(
 	written: string,
 	span: SentenceSpan,
 	self: ReadableName,
-	names: ReadableName[]
+	names: ReadableName[],
+	language: string | null
 ): Endpoint | null {
-	const name = withoutTitle(stripMentionSyntax(written).trim(), span.text);
+	const name = withoutTitle(stripMentionSyntax(written).trim(), span.text, language);
 	if (name === SELF) return { type: 'entry', entry: self };
 	const matches = entriesNamed(names, name);
 	// The entry is meant without its name standing in the sentence, but only when nothing else

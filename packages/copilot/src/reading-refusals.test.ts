@@ -18,9 +18,15 @@ describe('isStateValue (LOR-1299)', () => {
 		['dead', 'She is not missing but dead.'],
 		['morta', 'Non è scomparsa ma morta.'],
 		['morte', 'È condannato a morte.'],
+		['sunken', 'It is a sunken temple.'],
+		['broken', 'There is a broken bell in it.'],
+		['dead', 'He is a dead man.'],
+		['un disperso', 'È un disperso.'],
+		['fuggitivo', 'È un fuggitivo.'],
+		['evaso', 'È un evaso.'],
 		['sotto assedio', 'Sotto assedio, e nessuno entra.']
 	])('takes "%s" as a state in "%s"', (value, sentence) => {
-		expect(isStateValue(value, sentence)).toBe(true);
+		expect(isStateValue(value, sentence, null)).toBe(true);
 	});
 
 	it.each([
@@ -40,7 +46,7 @@ describe('isStateValue (LOR-1299)', () => {
 		['not repaired', 'It is not repaired.', 'a negation inside it'],
 		['a long way past mending', 'It is a long way past mending.', 'a description, not a state']
 	])('refuses "%s" in "%s": %s', (value, sentence) => {
-		expect(isStateValue(value, sentence)).toBe(false);
+		expect(isStateValue(value, sentence, null)).toBe(false);
 	});
 });
 
@@ -51,7 +57,7 @@ describe('isNoNewName (LOR-1299)', () => {
 		{ name: 'Ana Ruiz', aliases: [], kind: 'character' }
 	];
 	const asked = (name: string, sentence: string, people: string[] = []) =>
-		isNoNewName(name, sentence, entries, people);
+		isNoNewName(name, sentence, entries, people, null);
 
 	it('refuses a pronoun, a bare article and a short way of saying an entry', () => {
 		expect(asked('She', 'She sails at dawn.')).toBe(true);
@@ -79,7 +85,7 @@ describe('isNoNewName (LOR-1299)', () => {
 			false
 		);
 		expect(
-			withoutTitle('Bruno Vela, Console del sale', 'Scrive a Bruno Vela, Console del sale.')
+			withoutTitle('Bruno Vela, Console del sale', 'Scrive a Bruno Vela, Console del sale.', null)
 		).toBe('Bruno Vela, Console del sale');
 	});
 
@@ -91,9 +97,9 @@ describe('isNoNewName (LOR-1299)', () => {
 
 	it('asks about a place a name of an entry ends with', () => {
 		const rowan = [{ name: 'Rowan of Ashford', aliases: [], kind: 'character' }];
-		expect(isNoNewName('Ashford', 'They march on Ashford.', rowan, [])).toBe(false);
+		expect(isNoNewName('Ashford', 'They march on Ashford.', rowan, [], null)).toBe(false);
 		const lucia = [{ name: 'Lucia di Sarnico', aliases: [], kind: 'character' }];
-		expect(isNoNewName('Sarnico', 'Tornano al Sarnico.', lucia, [])).toBe(false);
+		expect(isNoNewName('Sarnico', 'Tornano al Sarnico.', lucia, [], null)).toBe(false);
 	});
 
 	it('does not take a name in a list for a title', () => {
@@ -124,12 +130,36 @@ describe('isNoNewName (LOR-1299)', () => {
 describe('withoutTitle (LOR-1299)', () => {
 	it('keeps the name where a title came with it, and nothing else', () => {
 		expect(
-			withoutTitle('Warden of the Gate, Ana Ruiz', 'He serves the Warden of the Gate, Ana Ruiz.')
+			withoutTitle(
+				'Warden of the Gate, Ana Ruiz',
+				'He serves the Warden of the Gate, Ana Ruiz.',
+				null
+			)
 		).toBe('Ana Ruiz');
 		expect(
-			withoutTitle('Guardiano del Ponte, Ana Ruiz', 'Risponde al Guardiano del Ponte, Ana Ruiz.')
+			withoutTitle(
+				'Guardiano del Ponte, Ana Ruiz',
+				'Risponde al Guardiano del Ponte, Ana Ruiz.',
+				null
+			)
 		).toBe('Ana Ruiz');
-		expect(withoutTitle('Ruiz, Ana', 'Ruiz, Ana. Born in the hills.')).toBe('Ruiz, Ana');
-		expect(withoutTitle('Ana Ruiz', 'He serves Ana Ruiz.')).toBe('Ana Ruiz');
+		expect(withoutTitle('Ruiz, Ana', 'Ruiz, Ana. Born in the hills.', null)).toBe('Ruiz, Ana');
+		expect(withoutTitle('Ana Ruiz', 'He serves Ana Ruiz.', null)).toBe('Ana Ruiz');
+	});
+});
+
+describe('the entry’s language decides what "a" is (LOR-1299)', () => {
+	// English names in an Italian sentence, which the words alone would take for English.
+	it.each([
+		['Ferran', 'Appartiene a Ferran, Master of the Watch.'],
+		['Vellmar', 'Vive a Vellmar in The Tower of the Moon.'],
+		['Ferro', 'Si è unito a Ferro, one of the Wardens.']
+	])('asks about %s in "%s" where the entry is Italian', (name, sentence) => {
+		expect(isNoNewName(name, sentence, [], [], 'it')).toBe(false);
+	});
+
+	it('takes "a" for an article in an English entry, however short the sentence', () => {
+		expect(isNoNewName('Ranger', 'A Ranger.', [], [], 'en')).toBe(true);
+		expect(isStateValue('widow', 'A widow.', 'en')).toBe(false);
 	});
 });

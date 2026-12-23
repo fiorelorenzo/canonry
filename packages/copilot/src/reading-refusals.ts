@@ -29,11 +29,11 @@ const COMPLEMENTS = set('of di del dello della dei degli delle');
 const CONDITION_NOUNS = set(
 	'prisoner captive hostage fugitive exile outlaw ruin wreck corpse ghost ' +
 		'prigioniero prigioniera ostaggio fuggiasco fuggiasca latitante esule esiliato esiliata ' +
-		'rovina relitto cadavere fantasma'
+		'rovina relitto cadavere fantasma disperso dispersa fuggitivo fuggitiva evaso evasa'
 );
 /** Words for a state that stands alone before its cause: "dead of fever", "morto di peste". */
 const STATE_WORDS = set(
-	'dead alive lost missing gone held kept bound taken stolen torn burnt broken fallen sunk drowned slain ' +
+	'dead alive lost missing gone held kept bound taken stolen torn burnt broken fallen sunk sunken drowned slain ' +
 		'hidden morto morta vivo viva disperso dispersa scomparso scomparsa perduto perduta'
 );
 const ENGLISH_PARTICIPLE = /ed$/;
@@ -57,22 +57,31 @@ function indexOfWords(text: readonly string[], words: readonly string[]): number
 	return text.findIndex((_, at) => words.every((word, i) => text[at + i] === word));
 }
 
-/** "a" is an article in English and "to" or "at" in Italian. It is the article only where the
- * rest of the sentence is plainly more English than Italian. */
-function isEnglish(said: readonly string[]): boolean {
+/** The language an entry is written in, or null where it is unknown or mixed. */
+type EntryLanguage = string | null;
+
+/** "a" is an article in English and "to" or "at" in Italian. The entry's language says which;
+ * where it has none, it is the article only if the rest of the sentence is plainly more English
+ * than Italian: English names inside an Italian sentence say nothing about the sentence. */
+function isEnglish(said: readonly string[], language: EntryLanguage): boolean {
+	if (language !== null) return language === 'en';
 	const count = (words: ReadonlySet<string>) =>
 		said.filter((word) => word !== 'a' && words.has(word)).length;
 	return count(ENGLISH) > count(ITALIAN);
 }
 
-const reads = (test: (word: string) => boolean, word: string, said: readonly string[]) =>
-	word === 'a' ? isEnglish(said) : test(word);
+const reads = (
+	test: (word: string) => boolean,
+	word: string,
+	said: readonly string[],
+	language: EntryLanguage
+) => (word === 'a' ? isEnglish(said, language) : test(word));
 
 const escaped = (key: string) => key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Whether `value`, written in `sentence`, names a state the sentence says something is in: not a
  * description, not what it is, and not something it is said not to be. */
-export function isStateValue(value: string, sentence: string): boolean {
+export function isStateValue(value: string, sentence: string, language: EntryLanguage): boolean {
 	const words = wordsOf(value);
 	if (words.length === 0 || words.length > STATUS_WORD_LIMIT) return false;
 	if (words.some(isNegation)) return false;
@@ -83,14 +92,14 @@ export function isStateValue(value: string, sentence: string): boolean {
 	const turn = before.findLastIndex((word) => TURNS.has(word));
 	if (before.slice(turn + 1).some(isNegation)) return false;
 
-	const article = reads(isArticle, words[0]!, said);
+	const article = reads(isArticle, words[0]!, said, language);
 	const head = words[article && words.length > 1 ? 1 : 0]!;
 	if (CONDITION_NOUNS.has(head)) return true;
 	// "is the keeper", "a fishing town": a noun phrase says what something is.
 	if (article) return false;
-	if (at > 0 && reads(isArticle, said[at - 1]!, said)) {
-		// "an abandoned mine" still says what state the mine is in.
-		return words.length === 1 && ENGLISH_PARTICIPLE.test(head);
+	if (at > 0 && reads(isArticle, said[at - 1]!, said, language)) {
+		// "an abandoned mine", "a broken bell": still the state the thing is in.
+		return words.length === 1 && (ENGLISH_PARTICIPLE.test(head) || STATE_WORDS.has(head));
 	}
 	if (at > 0 || CONDITION_OPENERS.has(head)) return true;
 
@@ -112,7 +121,7 @@ export interface NamedEntry {
 /** `written` as the name it holds: a model that writes a title with the name it stands before
  * ("the Warden of the Gate, Ana Ruiz") means the person. The title follows an article or a
  * preposition that carries one, and the name is not another title; "Ruiz, Ana" is left as it is. */
-export function withoutTitle(written: string, sentence: string): string {
+export function withoutTitle(written: string, sentence: string, language: EntryLanguage): string {
 	const split = /^(.+?),\s+(\p{Lu}.*)$/u.exec(written);
 	if (!split) return written;
 	const [, title, name] = split;
@@ -121,8 +130,8 @@ export function withoutTitle(written: string, sentence: string): string {
 	const said = wordsOf(sentence);
 	const at = indexOfWords(said, words);
 	const titled =
-		reads(isDeterminer, words[0] ?? '', said) ||
-		(at > 0 && reads(isDeterminer, said[at - 1]!, said));
+		reads(isDeterminer, words[0] ?? '', said, language) ||
+		(at > 0 && reads(isDeterminer, said[at - 1]!, said, language));
 	return titled ? name! : written;
 }
 
@@ -134,7 +143,8 @@ export function isNoNewName(
 	name: string,
 	sentence: string,
 	partly: readonly NamedEntry[],
-	people: readonly string[]
+	people: readonly string[],
+	language: EntryLanguage
 ): boolean {
 	const bare = nameKey(withoutArticle(name));
 	// Articles alone, never the other determiners: "Nell", "Al" and "Del" are names too.
@@ -146,7 +156,7 @@ export function isNoNewName(
 	const said = wordsOf(sentence);
 	const at = indexOfWords(said, words);
 	const previous = at > 0 ? said[at - 1]! : '';
-	if (INDEFINITE.has(previous) && reads(isArticle, previous, said)) return true;
+	if (INDEFINITE.has(previous) && reads(isArticle, previous, said, language)) return true;
 
 	// The end of an entry's name that no "of" leads to: "Greyford" in "Rowan of Greyford" is a
 	// place, not a way of saying Rowan.
@@ -163,7 +173,8 @@ export function isNoNewName(
 	if (partly.some((entry) => entry.kind === 'character' && endsName(entry))) return true;
 
 	const afterDeterminer =
-		reads(isDeterminer, words[0] ?? '', said) || (at > 0 && reads(isDeterminer, previous, said));
+		reads(isDeterminer, words[0] ?? '', said, language) ||
+		(at > 0 && reads(isDeterminer, previous, said, language));
 	if (!afterDeterminer) return false;
 	const shortens = partly.some(
 		(entry) => endsName(entry) || keysOf(entry).some((key) => key.startsWith(`${bare} `))
