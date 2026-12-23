@@ -134,3 +134,71 @@ const italian = world(
 );
 
 export const holdoutWorlds: readonly ReadingWorld[] = [english, italian];
+
+/** A case that states no claim between entries the world has, only names it does not have. */
+const names = (id: string, entry: string, body: string, drafts: string[]): ReadingCase =>
+	held(id, entry, body, null, drafts);
+
+/**
+ * New names where a word list can mistake them (LOR-1299): after "a", "ad", "da", "di", "of" and
+ * "at", names that are also determiners ("Nell", "Al"), and places a character's own name ends
+ * with ("of Greyford"). Written before the refusals were changed for them.
+ */
+const englishNames = world(
+	'holdout-names',
+	'en',
+	[
+		{ slug: 'mira', name: 'Mira Coll', kind: 'character' },
+		{ slug: 'rowan', name: 'Ser Rowan of Greyford', kind: 'character' },
+		{ slug: 'saltcrook', name: 'Saltcrook', kind: 'place' },
+		{ slug: 'guild', name: 'The Oar Guild', kind: 'faction' },
+		{ slug: 'horn', name: 'The Tin Horn', kind: 'item' }
+	],
+	[
+		names('debt', 'mira', 'She owes money to Al Brandt.', ['Al Brandt']),
+		names('raised', 'mira', 'She was raised by Nell at the old mill.', ['Nell']),
+		names('home', 'mira', 'She lives at Dunmarrow.', ['Dunmarrow']),
+		names('owner', 'horn', 'It belongs to Al.', ['Al']),
+		names('friend', 'mira', 'She is a friend of Dell Hartley.', ['Dell Hartley']),
+		names('road', 'saltcrook', 'The road from here leads to Greyford.', ['Greyford']),
+		names('tribute', 'guild', 'They pay tribute to the Lady of Harrowmere, Ysolde Ashby.', [
+			'Ysolde Ashby',
+			'Harrowmere'
+		]),
+		names('room', 'mira', 'She keeps a room in a town called Vellmar.', ['Vellmar']),
+		names('listed', 'guild', 'They answer to the Lantern, Odo Marsh and the harbourmaster.', [
+			'Lantern',
+			'Odo Marsh'
+		]),
+		names('born', 'rowan', 'He was born at Ashby Cross, a day from here.', ['Ashby Cross'])
+	]
+);
+
+const italianNames = world(
+	'holdout-names-it',
+	'it',
+	[
+		{ slug: 'mira', name: 'Mira Colli', kind: 'character' },
+		{ slug: 'lucia', name: 'Dama Lucia di Borgo', kind: 'character' },
+		{ slug: 'saltacroce', name: 'Saltacroce', kind: 'place' },
+		{ slug: 'gilda', name: 'La Gilda del Remo', kind: 'faction' },
+		{ slug: 'corno', name: 'Il Corno di Latta', kind: 'item' }
+	],
+	[
+		names('home', 'mira', 'Vive a Vellmar.', ['Vellmar']),
+		names('debt', 'mira', 'Deve dei soldi a Corvo.', ['Corvo']),
+		names('owner', 'corno', 'Appartiene a Ferran Oake.', ['Ferran Oake']),
+		names('born', 'mira', 'È nata ad Altavilla.', ['Altavilla']),
+		names('orders', 'gilda', 'Prendono ordini da Nella Serra.', ['Nella Serra']),
+		names('sister', 'mira', 'È la sorella di Al.', ['Al']),
+		names('answers', 'gilda', 'Rispondono a Ferran Moro, Capitano del porto.', ['Ferran Moro']),
+		names('road', 'saltacroce', 'Da qui si arriva a Borgo in un giorno.', ['Borgo']),
+		names('mill', 'mira', 'Lavora al mulino di Dell.', ['Dell']),
+		names('letters', 'mira', 'Scrive ogni mese a un certo Nello Fini, a Rivalta.', [
+			'Nello Fini',
+			'Rivalta'
+		])
+	]
+);
+
+export const holdoutNameWorlds: readonly ReadingWorld[] = [englishNames, italianNames];
