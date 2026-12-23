@@ -769,7 +769,7 @@ One to five neighbours, floors from 0 to 0.65, and five ways to search:
   change touches from the rest (median cosine 0.40 against 0.32) and add 0 reached at floor 0.55.
 - **Name and body points together** reach about the same as the name point alone (53.4 kept
   against 53.0, over five runs) with more must-not entries (4.0) and 65.0 proposed.
-- **Three neighbours** kept 55.5 over two runs, with 6.5 must-not and 67.5 proposed.
+- **Three neighbours**, with name and body points, kept 55.5 over two runs, with 6.5 must-not and 67.5 proposed.
 - **Floors of 0.60 and more** lose the gain: 64 of 78 before the plan call.
 
 The worlds have 12 entries at most, so two neighbours are a larger share of a world here than in
