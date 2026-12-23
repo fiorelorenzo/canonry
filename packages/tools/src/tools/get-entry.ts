@@ -29,14 +29,10 @@ export const getEntry = defineTool({
 	name: 'get_entry',
 	title: 'Read an entry',
 	description:
-		'Read one entry of the world: its name, kind, aliases (each with its language), language and its whole text as the GM ' +
-		'wrote it. It does not return the graph around the entry: use entity_claims for what the world ' +
-		'says about it (each claim with the sentence it was read from) and neighbours for what it is ' +
-		'connected to. For the GM the text includes secret and GM-note blocks, and a character span ' +
-		'another tool returns is an offset into exactly this text. For a caller who is not the GM ' +
-		'the text has its secret blocks removed, an entry the players have not discovered comes back ' +
-		'as status "gap" with its name and its shipped kind only, and an entry that is GM-only ' +
-		'answers not found.',
+		'Read one entry: name, kind, aliases, language and whole text. For the graph around it use ' +
+		'entity_claims and neighbours. The GM’s text includes secret and GM-note blocks, and other ' +
+		'tools’ character spans are offsets into it. Others get it without secrets, an undiscovered ' +
+		'entry as status "gap" (name and shipped kind) and a GM-only one as not found.',
 	inputSchema: z.object({ entry: entryReference }),
 	outputSchema: z.discriminatedUnion('status', [
 		z.object({ status: z.literal('full'), entry: FullEntry }),

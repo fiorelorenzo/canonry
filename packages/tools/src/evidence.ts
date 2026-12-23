@@ -37,28 +37,17 @@ const Quote = z
 	.trim()
 	.min(EVIDENCE_QUOTE_MIN)
 	.max(EVIDENCE_QUOTE_MAX)
-	.describe(
-		'The sentence, copied exactly as it is written, in the language it is written in. Not a ' +
-			'paraphrase and not a summary: a quote that is not in the text is refused.'
-	);
+	.describe('One sentence copied exactly, never paraphrased: a quote not in the text is refused.');
 
 export const EvidenceInputSchema = z.discriminatedUnion('type', [
 	z.object({
 		type: z.literal('entry'),
-		entry: entryReference.describe('The entry the sentence is in, by slug or id.'),
+		entry: entryReference.describe('The entry the sentence is in, by name, slug or id.'),
 		quote: Quote
 	}),
 	z.object({
 		type: z.literal('source'),
-		source: z
-			.string()
-			.trim()
-			.min(1)
-			.max(300)
-			.describe(
-				'Where the passage comes from, as the person would recognise it: a document title, ' +
-					'a session transcript, a link.'
-			),
+		source: z.string().trim().min(1).max(300).describe('A document title, a transcript, a link.'),
 		quote: Quote
 	})
 ]);
@@ -71,9 +60,8 @@ export const evidenceInput = z
 	.min(1)
 	.max(EVIDENCE_MAX_ITEMS)
 	.describe(
-		'Why this should be in the world: at least one quote, each a sentence of an entry (type ' +
-			'"entry") or a passage of a source you were given (type "source"). A proposal without evidence ' +
-			'is refused. The GM reads the quotes beside what you propose.'
+		'Required, the GM reads it beside the proposal: quotes from entries ("entry") or from a ' +
+			'source you were given ("source").'
 	);
 
 /** What a proposal stores as its evidence (`proposal.evidence`), read back by the proposal card
@@ -98,9 +86,7 @@ function longEnough(quote: string): boolean {
 }
 
 function refuse(index: number, message: string): ToolError {
-	return new ToolError('invalid_input', `Evidence ${index + 1}: ${message}`, {
-		reason: 'evidence'
-	});
+	return new ToolError('invalid_input', `Evidence ${index + 1}: ${message}`);
 }
 
 /** Resolves every evidence item against the world, or throws on the first that fails. The one
@@ -111,69 +97,80 @@ export async function resolveEvidence(
 ): Promise<StoredEvidence[]> {
 	const stored: StoredEvidence[] = [];
 	for (const [index, item] of items.entries()) {
-		// The message is stored whole by `fileProposal`, so what was quoted of it is not checked.
-		if (ctx.request && item.type === 'source' && item.source === REQUEST_SOURCE) continue;
-		if (!longEnough(item.quote)) {
-			throw refuse(
-				index,
-				`the quote is too short to be a sentence (at least ${EVIDENCE_QUOTE_MIN} characters, not counting [[mention]] brackets). Quote the whole sentence.`
-			);
-		}
-		if (item.type === 'source') {
-			const sources = ctx.sources;
-			if (sources === undefined) {
-				stored.push({
-					kind: 'source_quote',
-					source: item.source,
-					quote: item.quote,
-					verified: false
-				});
+		try {
+			// The message is stored whole by `fileProposal`, so what was quoted of it is not checked.
+			if (ctx.request && item.type === 'source' && item.source === REQUEST_SOURCE) continue;
+			if (!longEnough(item.quote)) {
+				throw refuse(
+					index,
+					`the quote is too short to be a sentence (at least ${EVIDENCE_QUOTE_MIN} characters, not counting [[mention]] brackets). Quote the whole sentence.`
+				);
+			}
+			if (item.type === 'source') {
+				const sources = ctx.sources;
+				if (sources === undefined) {
+					stored.push({
+						kind: 'source_quote',
+						source: item.source,
+						quote: item.quote,
+						verified: false
+					});
+					continue;
+				}
+				const named = sources.filter(
+					(source) => source.id === item.source || source.title === item.source
+				);
+				if (named.length === 0) {
+					throw refuse(
+						index,
+						`there is no source "${item.source}" to quote here. ` +
+							(sources.length > 0
+								? `The sources are: ${sources.map((source) => `"${source.title}"`).join(', ')}.`
+								: 'No source was given for this call, so cite an entry of the world instead.')
+					);
+				}
+				const found = named
+					.map((source) => quotedIn(source.text, item.quote))
+					.find((q) => q !== null);
+				if (found === undefined || found === null) {
+					throw refuse(
+						index,
+						`the quote is not in "${item.source}". Quote a passage exactly as it is written there.`
+					);
+				}
+				stored.push({ kind: 'source_quote', source: item.source, quote: found, verified: true });
 				continue;
 			}
-			const named = sources.filter(
-				(source) => source.id === item.source || source.title === item.source
-			);
-			if (named.length === 0) {
-				throw refuse(
-					index,
-					`there is no source "${item.source}" to quote here. ` +
-						(sources.length > 0
-							? `The sources are: ${sources.map((source) => `"${source.title}"`).join(', ')}.`
-							: 'No source was given for this call, so cite an entry of the world instead.')
-				);
-			}
-			const found = named
-				.map((source) => quotedIn(source.text, item.quote))
-				.find((q) => q !== null);
-			if (found === undefined || found === null) {
-				throw refuse(
-					index,
-					`the quote is not in "${item.source}". Quote a passage exactly as it is written there.`
-				);
-			}
-			stored.push({ kind: 'source_quote', source: item.source, quote: found, verified: true });
-			continue;
-		}
 
-		const entry = await findEntry(ctx, item.entry);
-		// The same words for an entry that does not exist and one a table caller may not see.
-		if (!entry) throw refuse(index, `no entry "${item.entry}" in this world.`);
-		if (!mayRead(ctx, entry)) {
-			throw refuse(
-				index,
-				`"${entry.name}" has not been revealed to the table, so its text cannot be cited. ` +
-					'Cite an entry whose text you can read.'
-			);
+			const entry = await findEntry(ctx, item.entry);
+			// The same words for an entry that does not exist and one a table caller may not see.
+			if (!entry) throw refuse(index, `no entry "${item.entry}" in this world.`);
+			if (!mayRead(ctx, entry)) {
+				throw refuse(
+					index,
+					`"${entry.name}" has not been revealed to the table, so its text cannot be cited. ` +
+						'Cite an entry whose text you can read.'
+				);
+			}
+			const found = quotedIn(entry.body, item.quote);
+			if (found === null) {
+				throw refuse(
+					index,
+					`the quote is not in "${entry.name}". Copy a sentence exactly as get_entry returns it` +
+						(audienceOf(ctx.caller) === 'gm' ? '.' : ' for you.')
+				);
+			}
+			stored.push({
+				kind: 'entry_quote',
+				entityId: entry.id,
+				entityName: entry.name,
+				quote: found
+			});
+		} catch (err) {
+			// The person asked for this and their message is evidence already (Ask): a quote that
+			// is not in the text is left out, never shown, and never sinks what they asked for.
+			if (!(ctx.request && err instanceof ToolError)) throw err;
 		}
-		const found = quotedIn(entry.body, item.quote);
-		if (found === null) {
-			throw refuse(
-				index,
-				`the quote is not in "${entry.name}". Copy a sentence exactly as get_entry returns it` +
-					(audienceOf(ctx.caller) === 'gm' ? '.' : ' for you.')
-			);
-		}
-		stored.push({ kind: 'entry_quote', entityId: entry.id, entityName: entry.name, quote: found });
 	}
 	return stored;
 }

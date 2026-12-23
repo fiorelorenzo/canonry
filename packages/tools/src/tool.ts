@@ -100,10 +100,11 @@ export type ToolErrorCode = 'invalid_input' | 'not_found' | 'forbidden' | 'inter
  * in their language. The message is the model's. */
 export type Refusal =
 	| {
-			reason: 'name_taken' | 'draft_waiting' | 'passage' | 'no_entry' | 'hidden_entry';
+			reason:
+				'name_taken' | 'draft_waiting' | 'passage' | 'no_entry' | 'hidden_entry' | 'ambiguous';
 			name: string;
 	  }
-	| { reason: 'unchanged' | 'evidence' | 'kind' };
+	| { reason: 'unchanged' | 'kind' };
 
 export class ToolError extends Error {
 	constructor(

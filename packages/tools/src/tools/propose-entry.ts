@@ -38,24 +38,25 @@ export const proposeEntry = defineTool({
 	name: 'propose_entry',
 	title: 'Propose a new entry',
 	description:
-		'Propose a new entry for the world: a name, a kind and its whole text. It only files a ' +
-		'proposal for the GM to read and accept or reject in Canonry: nothing is created and you cannot ' +
-		'accept it. Evidence is required: at least one quote, each a sentence of an existing entry or a ' +
-		'passage of a source you were given, copied exactly. A call with no evidence, or a quote that is ' +
-		'not in the text, is refused. Check first, with list_entries or search_canon, that the entry does ' +
-		'not exist: a name that an existing entry already has is refused, and you should use propose_edit ' +
-		'for that entry. Write only what the evidence and the GM say: do not invent details. Write the ' +
-		'text in markdown in the language of the world, and link other entries as [[Name]]. It returns ' +
-		'the proposal id, never a claim that anything changed or that the world is consistent.',
+		'Propose a new entry: a name, a kind and its whole text. It only files a proposal the GM ' +
+		'accepts or rejects in Canonry: nothing is created. Evidence is required. Check that the entry does not exist: a ' +
+		'name an entry already has is refused, use propose_edit for it. Develop what the person asked ' +
+		'for, on what the world says about the entries involved and contradicting none of it; invent ' +
+		'freely when asked to. A proposal id is not a change to the world.',
 	inputSchema: z.object({
-		name: z.string().trim().min(1).max(200).describe('The entry’s name.'),
+		name: z
+			.string()
+			.trim()
+			.min(1)
+			.max(200)
+			.describe('The entry’s own name, never "new" or "unnamed" nor other words of the request.'),
 		kind: z
 			.string()
 			.trim()
 			.min(1)
 			.max(100)
 			.describe(
-				'The kind’s key (character, place, faction, item, event, session, or a kind of this world).'
+				'A kind key: character, place, faction, item, event, session or one of the world’s.'
 			),
 		aliases: z
 			.array(z.string().trim().min(1).max(200))
@@ -67,13 +68,8 @@ export const proposeEntry = defineTool({
 			.trim()
 			.min(1)
 			.max(MAX_BODY)
-			.describe('The entry’s text in markdown, with other entries as [[Name]].'),
-		summary: z
-			.string()
-			.trim()
-			.min(1)
-			.max(500)
-			.describe('One or two sentences for the GM: what you are proposing and why.'),
+			.describe('Markdown in the language of the world, other entries linked as [[Name]].'),
+		summary: z.string().trim().min(1).max(500).describe('To the GM: what you propose and why.'),
 		evidence: evidenceInput
 	}),
 	outputSchema: ProposalFiledSchema.extend({

@@ -124,9 +124,9 @@ export const pageInput = {
 		.describe('How many results to skip, to read the next page.')
 };
 
-/** An entry named by its id (a UUID) or by its slug. */
+/** An entry named by its id (a UUID), its slug, or its name or an alias. */
 export const entryReference = z
 	.string()
 	.min(1)
 	.max(200)
-	.describe('The entry, by its slug (as in a /e/<slug> address) or by its id.');
+	.describe('The entry, by name, slug or id.');

@@ -148,12 +148,12 @@ export const REFUSAL_NOTE: Record<Locale, (refusal: Refusal) => string> = {
 				return `the change could not be placed in the text of \u201c${refusal.name}\u201d.`;
 			case 'no_entry':
 				return `this world has no entry \u201c${refusal.name}\u201d.`;
+			case 'ambiguous':
+				return `more than one entry goes by \u201c${refusal.name}\u201d. Say which one.`;
 			case 'hidden_entry':
 				return `\u201c${refusal.name}\u201d has not been revealed to the table yet.`;
 			case 'unchanged':
 				return 'the entry already reads that way.';
-			case 'evidence':
-				return 'the sentence cited to support it is not in the world.';
 			case 'kind':
 				return 'this world has no such kind of entry.';
 		}
@@ -168,12 +168,12 @@ export const REFUSAL_NOTE: Record<Locale, (refusal: Refusal) => string> = {
 				return `non è stato possibile collocare la modifica nel testo di «${refusal.name}».`;
 			case 'no_entry':
 				return `in questo mondo non c\u2019è una voce «${refusal.name}».`;
+			case 'ambiguous':
+				return `più di una voce si chiama «${refusal.name}». Di\u2019 quale intendi.`;
 			case 'hidden_entry':
 				return `«${refusal.name}» non è ancora stata rivelata al tavolo.`;
 			case 'unchanged':
 				return 'la voce si legge già così.';
-			case 'evidence':
-				return 'la frase citata a sostegno non si trova nel mondo.';
 			case 'kind':
 				return 'in questo mondo non esiste quel tipo di voce.';
 		}

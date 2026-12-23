@@ -21,7 +21,9 @@ export const worldAtSession = defineTool({
 		"GM's: a caller who is not the GM is refused, because a past state of the world would tell " +
 		'the players a timeline the table has not revealed.',
 	inputSchema: z.object({
-		session: entryReference.describe('The session entry, by slug or id. It must be a session.'),
+		session: entryReference.describe(
+			'The session entry, by name, slug or id. It must be a session.'
+		),
 		entry: entryReference
 			.optional()
 			.describe('Only claims that have this entry as subject or object.'),

@@ -16,6 +16,7 @@ import { entity, entityKind, revealedEntry } from '@canonry/db/schema';
 import { detectLanguage, stripSecretsForPlayers, type EntityAlias } from '@canonry/lang';
 import { audienceOf, type ToolContext } from '../context.js';
 import type { EntryRef } from '../schemas.js';
+import { ToolError } from '../tool.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -54,7 +55,7 @@ export function mayRead(ctx: ToolContext, entry: Pick<ReadableEntry, 'revealed'>
 }
 
 /**
- * One entry of the caller's universe by slug or id, or undefined. Never reaches into another
+ * One entry of the caller's universe by name, slug or id, or undefined. Never reaches into another
  * universe, and for a non-GM never reaches a `gm_only` entry (undefined, exactly as for one that
  * does not exist). A non-GM gets a discovered entry as it was last revealed to the players, never
  * as it reads now, and an undiscovered one as the name they have read of it, with its `body` and
@@ -64,8 +65,24 @@ export async function findEntry(
 	ctx: ToolContext,
 	reference: string
 ): Promise<ReadableEntry | undefined> {
-	const lookup = UUID.test(reference) ? eq(entity.id, reference) : eq(entity.slug, reference);
-	return audienceOf(ctx.caller) === 'gm' ? liveEntry(ctx, lookup) : playersEntry(ctx, lookup);
+	const byId = UUID.test(reference);
+	const lookup = byId ? eq(entity.id, reference) : eq(entity.slug, reference);
+	const found = await (audienceOf(ctx.caller) === 'gm'
+		? liveEntry(ctx, lookup)
+		: playersEntry(ctx, lookup));
+	if (found || byId) return found;
+	// A model reads entries by their names, so a name or an alias stands for the slug too.
+	const matches = await entriesNamed(ctx, reference);
+	// Two entries under one name look alike on the card: which one is meant is never guessed.
+	if (matches.length > 1) {
+		throw new ToolError(
+			'invalid_input',
+			`More than one entry goes by "${reference}": ${matches.map((m) => m.slug).join(', ')}. ` +
+				'If the request does not say which, ask the person; then use its slug.',
+			{ reason: 'ambiguous', name: reference }
+		);
+	}
+	return matches[0] && findEntry(ctx, matches[0].id);
 }
 
 async function liveEntry(ctx: ToolContext, lookup: SQL): Promise<ReadableEntry | undefined> {
@@ -155,47 +172,66 @@ export async function seenByPlayers(
 }
 
 /**
- * The entry of the caller's universe that already goes by `name`: its name, case-insensitively, or
- * one of its aliases. For a non-GM only what they could name anyway: a `gm_only` entry is never a
- * match (a clash with one would say it exists), a discovered one matches by the names it was
- * revealed with, and an undiscovered entry by the name they have read of it only, never by a
- * hidden alias, as `nameContains` does (decision B36).
+ * The entries of the caller's universe that go by `name`, case-insensitively, oldest first: the
+ * ones named so, or else the ones with it as an alias. For a non-GM only what they could name
+ * anyway: a `gm_only` entry is never a match (a clash with one would say it exists), a discovered
+ * one matches by the names it was revealed with, and an undiscovered entry by the name they have
+ * read of it only, never by a hidden alias, as `nameContains` does (decision B36).
  */
-export async function findEntryNamed(
+async function entriesNamed(
 	ctx: ToolContext,
 	name: string
-): Promise<ReadableEntry | undefined> {
+): Promise<{ id: string; slug: string }[]> {
 	const lowered = name.trim().toLowerCase();
-	if (lowered === '') return undefined;
+	if (lowered === '') return [];
 	const aliasMatch = (aliases: SQLWrapper) =>
 		sql`exists (select 1 from jsonb_array_elements(${aliases}) as a where lower(a ->> 'text') = ${lowered})`;
-	let match;
+	let byName;
+	let byAlias;
 	if (audienceOf(ctx.caller) === 'gm') {
-		match = or(sql`lower(${entity.name}) = ${lowered}`, aliasMatch(entity.aliases));
+		byName = sql`lower(${entity.name}) = ${lowered}`;
+		byAlias = aliasMatch(entity.aliases);
 	} else {
 		const seen = await seenByPlayers(ctx);
-		match = and(
+		const revealedAs = (match: SQL) =>
+			sql`exists (
+				select 1 from ${revealedEntry}
+				where ${revealedEntry.entityId} = ${entity.id} and ${match}
+			)`;
+		byName = and(
 			publiclyVisible(entity.visibility),
 			or(
 				and(
 					not(entityRevealedExists(entity.id)),
 					sql`lower(coalesce(${seen.name}, ${entity.name})) = ${lowered}`
 				),
-				sql`exists (
-					select 1 from ${revealedEntry}
-					where ${revealedEntry.entityId} = ${entity.id}
-						and (lower(${revealedEntry.name}) = ${lowered} or ${aliasMatch(revealedEntry.aliases)})
-				)`
+				revealedAs(sql`lower(${revealedEntry.name}) = ${lowered}`)
 			)
 		);
+		byAlias = and(
+			publiclyVisible(entity.visibility),
+			revealedAs(aliasMatch(revealedEntry.aliases))
+		);
 	}
-	const [row] = await ctx.db
-		.select({ id: entity.id })
-		.from(entity)
-		.where(and(eq(entity.universeId, ctx.universe.id), match))
-		.orderBy(entity.createdAt)
-		.limit(1);
-	return row ? findEntry(ctx, row.id) : undefined;
+	const goingBy = (match: SQL | undefined) =>
+		ctx.db
+			.select({ id: entity.id, slug: entity.slug })
+			.from(entity)
+			.where(and(eq(entity.universeId, ctx.universe.id), match))
+			.orderBy(entity.createdAt)
+			.limit(5);
+	const named = await goingBy(byName);
+	return named.length > 0 ? named : goingBy(byAlias);
+}
+
+/** The entry that already goes by `name` (`entriesNamed`), the oldest if more than one does: what
+ * a new entry under that name would clash with. */
+export async function findEntryNamed(
+	ctx: ToolContext,
+	name: string
+): Promise<ReadableEntry | undefined> {
+	const [first] = await entriesNamed(ctx, name);
+	return first && findEntry(ctx, first.id);
 }
 
 /** The body as stored, secret blocks included. Only for a tool that writes a diff against it and
