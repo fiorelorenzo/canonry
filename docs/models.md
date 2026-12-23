@@ -344,6 +344,11 @@ times smaller than the 0.01 the same model shows on entity names. Short labels a
 stable here than names are, which is the opposite of what #637 expected, so do not carry the
 names figure across to labels without measuring.
 
+LOR-1320 adds a third threshold on this model's scale: a save adds to its propagation
+candidates the two nearest entries at a cosine of 0.55 or more (`NEIGHBOUR_FLOOR`,
+`packages/indexing`). The table is in `docs/eval.md`; re-derive it with
+`pnpm --filter @canonry/bench neighbour-sweep`.
+
 ### Changing this row is not free, and it used to read as though it were (issue #773)
 
 Everything above talks about the `embedding` row as a switchable configuration value, the same

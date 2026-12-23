@@ -5,7 +5,8 @@
  * injected selector instead of hardcoding one.
  *
  * This measures the deterministic retrieval layer of issue #49 specifically: graph 2-hop
- * plus mention retrieval. No embeddings (the corpus carries no vectors to search) and no
+ * plus mention retrieval. No embeddings (they need a real model: `packages/bench`'s
+ * `neighbour-sweep` measures them, LOR-1320) and no
  * cheap-model pruning - issue #52's ranking call (ranking.ts) writes the plan's
  * human-readable rationale over whatever order this produces, it does not decide which
  * candidates survive (see ranking.ts's doc comment for why that split is deliberate).

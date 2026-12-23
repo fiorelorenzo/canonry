@@ -720,3 +720,58 @@ pnpm --filter @canonry/bench audit-pairs -- --vault=.data/corpus/valdris
 The whole thing cost **0.014 USD** of gateway spend: 2325 chunks embedded twice plus 198
 question embeddings. Retrieval measurement is cheap; it was the corpus that was missing, not
 the budget.
+
+## Embedding neighbours in propagation (LOR-1320), 2026-12-23
+
+`buildCandidatePool` had an input for embedding neighbours that no save passed. This measures
+what it adds on the eleven cases of the three sample worlds and their Italian and mixed twins,
+33 saves, with `alibaba/qwen3-embedding-4b` and the shipped `cheap` model
+(`gemini-3.1-flash-lite`). The script is `pnpm --filter @canonry/bench neighbour-sweep`; each
+entry is embedded as `indexEntity` embeds it, and the product's own pool and plan call are run.
+
+A save uses the **two** nearest entries at a cosine of **0.55** or more, searched with the saved
+entry's name point over every point of the other entries.
+
+### Before the plan call (deterministic)
+
+Recall is the mean over cases; "reached" counts the entries the corpus expects.
+
+| | recall en | recall it | recall mixed | reached | must-not proposed | candidates |
+| --- | --- | --- | --- | --- | --- | --- |
+| graph and mentions | 0.833 | 0.833 | 0.833 | 63/78 | 33/141 | 129 |
+| with neighbours | 0.879 | 0.924 | 0.924 | 68/78 | 38/141 | 142 |
+
+### What the plan keeps (five runs of each)
+
+The plan call drops candidates it judges irrelevant, so these are the numbers a GM sees.
+
+| | recall en | recall it | recall mixed | reached of 78 | must-not of 141 | entries proposed |
+| --- | --- | --- | --- | --- | --- | --- |
+| graph and mentions | 0.695 | 0.689 | 0.688 | 48.2 (46 to 51) | 1.2 (0 to 2) | 55.6 (51 to 60) |
+| with neighbours | 0.729 | 0.774 | 0.789 | 53.0 (51 to 54) | 3.4 (1 to 5) | 62.0 (57 to 65) |
+
+The gain is in Italian and in the mixed worlds. In English it is one run's noise: the baseline
+alone ran from 0.659 to 0.750 there. Of the entries proposed, 87% were expected before and 85%
+after, inside the same spread.
+
+### What it spends
+
+The search is one Qdrant query and no model call. Three of the 33 saves had no candidate before
+and now make a plan call (30 calls become 33). A plan proposes 11.5% more entries, 6.4 over the
+33 saves, and each is one more premium draft **if the GM drafts it**. A save cannot add more
+than two.
+
+### What was tried
+
+One to five neighbours, floors from 0 to 0.65, and five ways to search:
+
+- **The changed sentences**, which would cost an embedding call per save, do not separate what a
+  change touches from the rest (median cosine 0.40 against 0.32) and add 0 reached at floor 0.55.
+- **Name and body points together** reach about the same as the name point alone (53.4 kept
+  against 53.0, over five runs) with more must-not entries (4.0) and 65.0 proposed.
+- **Three neighbours** kept 55.5 over two runs, with 6.5 must-not and 67.5 proposed.
+- **Floors of 0.60 and more** lose the gain: 64 of 78 before the plan call.
+
+The worlds have 12 entries at most, so two neighbours are a larger share of a world here than in
+a real one. 0.55 is a cosine of this embedding model and is derived again if the model changes.
+Not measured: whether a GM accepts the added proposals.
