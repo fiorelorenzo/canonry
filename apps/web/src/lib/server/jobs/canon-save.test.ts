@@ -1204,7 +1204,8 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 				universeId: world.id,
 				entityId: kin!.id,
 				entityName: kin!.name,
-				userId: owner.id
+				userId: owner.id,
+				locale: 'en'
 			});
 			await indexing.waitForIdle();
 
