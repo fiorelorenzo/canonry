@@ -10,10 +10,12 @@ import { ModelNotConfiguredError, resolveModel } from '@canonry/ai';
 import {
 	createGatewayEmbedder,
 	deleteEntityLoreChunks,
+	entityNeighbours,
 	heuristicExtractor,
 	indexEntity,
 	resolveOwnCanonCollection,
-	type EmbeddingModelFactory
+	type EmbeddingModelFactory,
+	type EntityNeighbour
 } from '@canonry/indexing';
 import type { QdrantClient } from '@canonry/vector';
 import { matchTextFor, oneLineSummary } from '@canonry/import';
@@ -85,7 +87,10 @@ function describeEngineFailure(
  * always knows which universe it is running for, so there is no excuse for the GM's
  * setting not to apply. Null (no limit) passes straight through; `planPropagation`
  * is what decides that means no truncation. */
-export async function runPropagationEngine(input: EngineRunInput): Promise<EngineOutcome> {
+export async function runPropagationEngine(
+	input: EngineRunInput,
+	neighbours?: () => Promise<EntityNeighbour[]>
+): Promise<EngineOutcome> {
 	try {
 		const cap = await propagationCapForUniverse(input.db, input.universeId);
 		const result = await planPropagation({
@@ -100,12 +105,45 @@ export async function runPropagationEngine(input: EngineRunInput): Promise<Engin
 			locale: input.locale,
 			modelFactory: input.modelFactory,
 			gateway: input.gateway,
-			cap
+			cap,
+			...(neighbours ? { neighbours } : {})
 		});
 		return result ? { status: 'ok', planId: result.plan.id } : { status: 'no-change' };
 	} catch (err) {
 		return describeEngineFailure(err, input.universeId, input.entityId, 'propagate.plan');
 	}
+}
+
+/** LOR-1320: the entries nearest the saved one, searched with the vector the index engine has
+ * just written for it. Any failure answers none, so the plan is made from the graph and the
+ * mentions alone. */
+export function neighbourLookup(
+	input: EngineRunInput,
+	vectorClient: QdrantClient
+): () => Promise<EntityNeighbour[]> {
+	return async () => {
+		try {
+			const { collectionName, dataSourceId } = await resolveOwnCanonCollection(
+				input.db,
+				input.universeId,
+				await resolveModel(input.db, 'embedding')
+			);
+			return await entityNeighbours(
+				{ vectorClient },
+				{ collectionName, dataSourceId, universeId: input.universeId, entityId: input.entityId }
+			);
+		} catch (err) {
+			console.warn(
+				JSON.stringify({
+					event: 'canon_save_job_neighbours_skipped',
+					universeId: input.universeId,
+					entityId: input.entityId,
+					message: err instanceof Error ? err.message : String(err)
+				})
+			);
+			return [];
+		}
+	};
 }
 
 export async function runAuditEngine(input: EngineRunInput): Promise<EngineOutcome> {

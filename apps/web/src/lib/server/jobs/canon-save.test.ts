@@ -30,6 +30,7 @@ import {
 	createProposalPlan,
 	desc,
 	eq,
+	listProposalsForPlan,
 	recordProposalDiff,
 	sql,
 	upsertTextModel,
@@ -1169,6 +1170,84 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 		const record = recent.find((r) => r.entityId === edited.id);
 		expect(record?.propagation.status).toBe('error');
 		expect(record?.audit.status).toBe('error');
+	});
+
+	it('plans an entry that only reads like the saved one, from the vector just indexed, and none when the index wrote nothing (LOR-1320)', async () => {
+		const { owner, world } = await fixture();
+		const vector = createVectorClient();
+		const collectionName = loreCollectionNameForModel(
+			await resolveModel(db, 'embedding'),
+			world.id
+		);
+		const indexing = testQueue({
+			vectorClient: vector,
+			embeddingModelFactory: fakeEmbeddingModelFactory()
+		});
+		let failing: CanonSaveJobQueue | undefined;
+		const BODY = 'A village of eel fishers on the tidal flats below the old sea wall.';
+
+		try {
+			const [saved, kin] = await db
+				.insert(entity)
+				.values(
+					['Saltmarsh', 'Reedholm'].map((name) => ({
+						universeId: world.id,
+						kindId: SHIPPED_ENTITY_KIND_ID.place,
+						name,
+						slug: unique('village'),
+						aliases: [],
+						body: BODY
+					}))
+				)
+				.returning();
+			indexing.scheduleIndexOnly({
+				universeId: world.id,
+				entityId: kin!.id,
+				entityName: kin!.name,
+				userId: owner.id
+			});
+			await indexing.waitForIdle();
+
+			const save = async (queue: CanonSaveJobQueue, oldBody: string, newBody: string) => {
+				await db.update(entity).set({ body: newBody }).where(eq(entity.id, saved!.id));
+				queue.schedule({
+					universeId: world.id,
+					entityId: saved!.id,
+					entityName: saved!.name,
+					userId: owner.id,
+					oldBody,
+					newBody,
+					triggerRevisionId: null,
+					locale: 'en'
+				});
+				const row = await waitForEntityRow(
+					db,
+					world.id,
+					saved!.id,
+					(r) => r.status === 'done' && r.newBody === newBody,
+					10_000
+				);
+				const outcome = row.propagationOutcome as EngineOutcome;
+				if (outcome.status !== 'ok') return [];
+				return (await listProposalsForPlan(db, world.id, outcome.planId)).map(
+					(p) => p.targetEntityId
+				);
+			};
+
+			const changed = `${BODY} The wall broke.`;
+			expect(await save(indexing, BODY, changed)).toEqual([kin!.id]);
+			// The saved entry's point is still there, one save old. One queue at a time: two would
+			// share the rows.
+			await indexing.stop();
+			failing = testQueue({ vectorClient: vector });
+			expect(await save(failing, changed, `${changed} Nobody came.`)).toEqual([]);
+		} finally {
+			await indexing.stop();
+			await failing?.stop();
+			if (await collectionExists(vector, collectionName)) {
+				await dropCollection(vector, collectionName);
+			}
+		}
 	});
 
 	it('indexes the saved entity through the worker (issue #164): retrievable chunks, and a re-save replaces rather than duplicates them', async () => {

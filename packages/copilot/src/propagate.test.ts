@@ -134,6 +134,45 @@ describe('propagation pipeline against the real database', () => {
 		}
 	}
 
+	// LOR-1320: an entry nothing ties to the edited one reaches the plan on similar wording,
+	// shown with its opening sentence; another world's entry and an empty one never do.
+	it('adds the neighbours of this world that have a sentence to show', async () => {
+		const { owner, universe } = await baseUniverse();
+		const { universe: elsewhere } = await baseUniverse();
+		const entry = (universeId: string, name: string, body: string) =>
+			insertEntity(db, universeId, { type: 'place', name, body });
+		const edited = await entry(universe.id, 'Saltmarsh', 'A village on the flats.');
+		const kin = await entry(universe.id, 'Reedholm', '## Today\n\nA hamlet on the mud. It floods.');
+		const empty = await entry(universe.id, 'Fenwick', '## Today');
+		const foreign = await entry(elsewhere.id, 'Otherholm', 'A hamlet of another world.');
+		let asked = 0;
+		const save = (newBody: string) =>
+			planPropagation({
+				db,
+				userId: owner.id,
+				universeId: universe.id,
+				editedEntityId: edited.id,
+				editedEntityName: edited.name,
+				oldBody: edited.body,
+				newBody,
+				locale: 'en',
+				neighbours: async () => {
+					asked++;
+					return [kin, empty, foreign].map((row) => ({ entityId: row.id, similarity: 0.7 }));
+				},
+				modelFactory: modelFactoryFor(dynamicRankingModel(), fixedDiffModel('unused')),
+				gateway: IDENTITY_GATEWAY
+			});
+
+		expect(await save(`${edited.body}\n`)).toBeNull();
+		expect(asked).toBe(0);
+
+		const result = await save(`${edited.body} The dike broke last night.`);
+		expect(result!.proposals.map((p) => [p.targetEntityId, p.evidence])).toEqual([
+			[kin.id, [{ kind: 'embedding', similarity: 0.7, sourceSentence: 'A hamlet on the mud.' }]]
+		]);
+	});
+
 	it('a universe-set cap truncates the plan to exactly that number', async () => {
 		const { owner, universe } = await baseUniverse();
 		const edited = await insertEntity(db, universe.id, {

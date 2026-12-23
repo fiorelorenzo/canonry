@@ -13,7 +13,8 @@
 import { resolveModel, priceForUser } from '@canonry/ai';
 import { eq, type Db } from '@canonry/db';
 import { entity, universe } from '@canonry/db/schema';
-import { canonLanguageFor, type Locale } from '@canonry/lang';
+import type { EntityNeighbour } from '@canonry/indexing';
+import { canonLanguageFor, fenceSafeSentences, type Locale } from '@canonry/lang';
 import {
 	createProposalPlan,
 	getProposalPlan,
@@ -24,7 +25,7 @@ import {
 	type ProposalPlanRow,
 	type ProposalRow
 } from '@canonry/db';
-import type { CandidateEvidence, EmbeddingMatch } from './candidates.js';
+import type { CandidateEvidence, CandidateGraph, EmbeddingMatch } from './candidates.js';
 import { buildCandidatePool } from './candidates.js';
 import { loadNeighbourhood } from './db-graph.js';
 import type { FactChange } from './diff.js';
@@ -96,7 +97,9 @@ export interface PlanPropagationInput {
 	cap?: number | null;
 	modelFactory: ModelFactory;
 	gateway: GatewayWrapper;
-	embeddingMatches?: EmbeddingMatch[];
+	/** LOR-1320: the entries whose text is nearest the edited one, asked for only when there
+	 * is a change to plan. The caller owns a lookup that fails: it answers none. */
+	neighbours?: () => Promise<readonly EntityNeighbour[]>;
 	/** SPEC.md §17 rule two (issue #123): the interface locale of whoever made this edit -
 	 * the plan's summary and every per-candidate rationale are written in this, recorded
 	 * onto every proposal in the plan (`proposal.locale`) so accept rate can be read per
@@ -120,6 +123,19 @@ export interface PlanPropagationResult {
  * credit math this number is derived from. */
 export const DEFAULT_CAP = 25;
 
+/** Guardrail 3: a neighbour is shown with the opening sentence of its entry as it is now, so
+ * an entry with nothing written in it is left out. */
+function embeddingMatchesOf(
+	graph: CandidateGraph,
+	neighbours: readonly EntityNeighbour[]
+): EmbeddingMatch[] {
+	return neighbours.flatMap(({ entityId, similarity }) => {
+		const body = graph.entities.find((entry) => entry.id === entityId)?.body ?? '';
+		const sourceSentence = fenceSafeSentences(body).find((unit) => !/^#{1,6}\s/.test(unit));
+		return sourceSentence ? [{ entityId, similarity, sourceSentence }] : [];
+	});
+}
+
 /** SPEC.md §5.1 steps 1-3: semantic diff, candidate set, readable plan. Charges
  * `propagate.plan` once (issue #52's cheap model) and nothing else - the per-entry
  * `propagate.diff` charge only happens once the GM asks for diffs via
@@ -133,14 +149,16 @@ export async function planPropagation(
 	const diff = semanticDiff(input.oldBody, input.newBody);
 	if (diff.length === 0) return null;
 
+	const neighbours = input.neighbours ? await input.neighbours() : [];
 	const graph = await loadNeighbourhood(
 		input.db,
 		input.universeId,
 		input.editedEntityId,
-		freshStatements(diff)
+		freshStatements(diff),
+		neighbours.map((neighbour) => neighbour.entityId)
 	);
 	const pool = buildCandidatePool(graph, input.editedEntityId, diff, {
-		...(input.embeddingMatches !== undefined ? { embeddingMatches: input.embeddingMatches } : {})
+		embeddingMatches: embeddingMatchesOf(graph, neighbours)
 	});
 
 	const rejectedRows = await rejectedProposalsFor(input.db, input.universeId);

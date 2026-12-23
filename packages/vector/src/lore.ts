@@ -18,6 +18,7 @@ import {
 	scrollPoints,
 	scrollPointsPage,
 	countPoints,
+	queryNearestGroups,
 	type VectorFilter,
 	type VectorFilterCondition
 } from './points.js';
@@ -182,6 +183,36 @@ export async function queryLore(
 	return parsed.filter(
 		(hit) => !patterns.some((pattern) => urlMatchesPattern(hit.payload.url, pattern))
 	);
+}
+
+/** The urls of one data source whose text is nearest the stored point `pointId`, which belongs
+ * to `url`; that url's own points never count. Throws when there is no such point. */
+export async function nearestLoreUrls(
+	client: QdrantClient,
+	collectionName: string,
+	params: {
+		universeId: string;
+		dataSourceId: string;
+		url: string;
+		pointId: string;
+		limit: number;
+		scoreThreshold: number;
+	}
+): Promise<{ url: string; score: number }[]> {
+	const groups = await queryNearestGroups(client, collectionName, {
+		pointId: params.pointId,
+		groupBy: 'url',
+		filter: {
+			must: [
+				{ key: 'universe_id', value: params.universeId },
+				{ key: 'data_source_id', value: params.dataSourceId }
+			],
+			mustNot: [{ key: 'url', value: params.url }]
+		},
+		limit: params.limit,
+		scoreThreshold: params.scoreThreshold
+	});
+	return groups.map(({ group, score }) => ({ url: group, score }));
 }
 
 /** The `must`/`mustNot` pair that selects one page's (or one entity's) points, optionally

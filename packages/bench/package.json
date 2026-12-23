@@ -33,6 +33,7 @@
 		"matching-sweep": "tsx src/matching-sweep.ts",
 		"relation-label-sweep": "tsx src/relation-label-sweep.ts",
 		"audit-pairs": "tsx src/audit-pairs.ts",
+		"neighbour-sweep": "tsx src/neighbour-sweep.ts",
 		"reading-locales": "tsx src/reading-locales.ts",
 		"derived-claims": "tsx src/derived-claims.ts",
 		"scene-images": "tsx src/media/scene.ts",

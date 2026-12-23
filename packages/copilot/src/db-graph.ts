@@ -329,8 +329,14 @@ export async function loadNeighbourhood(
 			...also
 		])
 	].filter((id) => id !== entityId);
+	// `also` comes from outside the claim graph, a vector index included, so the world is asked
+	// for again (tenancy).
 	const rows =
-		others.length > 0 ? await entries().where(inArray(entity.id, others)).orderBy(entity.id) : [];
+		others.length > 0
+			? await entries()
+					.where(and(eq(entity.universeId, universeId), inArray(entity.id, others)))
+					.orderBy(entity.id)
+			: [];
 
 	return {
 		// A candidate is found by the names it goes by; which language each is in changes nothing here.

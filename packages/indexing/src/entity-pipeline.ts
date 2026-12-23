@@ -32,6 +32,7 @@ import {
 	deleteLorePage,
 	ensureCollection,
 	loreCollectionNameForModel,
+	nearestLoreUrls,
 	upsertLoreChunks,
 	type LoreChunk,
 	type QdrantClient
@@ -50,7 +51,41 @@ import { withWriteRetry } from './write-retry.js';
  * entity's own id rather than its slug: a slug is a display concern and this has to keep pointing
  * at the same chunks across a rename, which the entity's id never does. */
 export function entityLoreUrl(entityId: string): string {
-	return `canonry://entity/${entityId}`;
+	return `${ENTITY_URL_PREFIX}${entityId}`;
+}
+
+const ENTITY_URL_PREFIX = 'canonry://entity/';
+
+/** LOR-1320: how many of the nearest entries a save adds to its propagation candidates, and
+ * the cosine they have to reach. The floor belongs to the embedding model
+ * (`alibaba/qwen3-embedding-4b`, SPEC.md §11.4); both numbers are measured in `docs/eval.md`. */
+export const NEIGHBOUR_LIMIT = 2;
+export const NEIGHBOUR_FLOOR = 0.55;
+
+export interface EntityNeighbour {
+	entityId: string;
+	similarity: number;
+}
+
+/** The entries of one universe's own canon nearest an entry's name point, from the vectors
+ * already stored: no embedding call. Throws when the entry has no such point. */
+export async function entityNeighbours(
+	deps: { vectorClient: QdrantClient },
+	options: DeleteEntityLoreChunksOptions
+): Promise<EntityNeighbour[]> {
+	const url = entityLoreUrl(options.entityId);
+	const hits = await nearestLoreUrls(deps.vectorClient, options.collectionName, {
+		universeId: options.universeId,
+		dataSourceId: options.dataSourceId,
+		url,
+		pointId: entityPointId(options.dataSourceId, url),
+		limit: NEIGHBOUR_LIMIT,
+		scoreThreshold: NEIGHBOUR_FLOOR
+	});
+	return hits.map((hit) => ({
+		entityId: hit.url.slice(ENTITY_URL_PREFIX.length),
+		similarity: hit.score
+	}));
 }
 
 export interface IndexEntityDeps {
@@ -233,6 +268,7 @@ export interface DeleteEntityLoreChunksDeps {
 	vectorClient: QdrantClient;
 }
 
+/** One entry's place in its universe's own-canon collection. */
 export interface DeleteEntityLoreChunksOptions {
 	collectionName: string;
 	universeId: string;

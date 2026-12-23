@@ -37,6 +37,7 @@ export {
 	deleteLorePage,
 	countLorePoints,
 	indexedEntityUrls,
+	nearestLoreUrls,
 	findPageUpdatedAt,
 	urlMatchesPattern,
 	type LoreChunk,

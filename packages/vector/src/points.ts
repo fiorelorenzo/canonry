@@ -86,6 +86,31 @@ export async function queryPoints(
 	}));
 }
 
+/** The `limit` values of `groupBy` whose best point is nearest a stored point, best first. The
+ * stored point itself is never in the answer. Throws when there is no point `pointId`. */
+export async function queryNearestGroups(
+	client: QdrantClient,
+	collectionName: string,
+	query: {
+		pointId: string;
+		groupBy: string;
+		filter: VectorFilter;
+		limit: number;
+		scoreThreshold: number;
+	}
+): Promise<{ group: string; score: number }[]> {
+	const response = await client.queryGroups(collectionName, {
+		query: query.pointId,
+		filter: toQdrantFilter(query.filter),
+		group_by: query.groupBy,
+		group_size: 1,
+		limit: query.limit,
+		score_threshold: query.scoreThreshold,
+		with_payload: false
+	});
+	return response.groups.map((group) => ({ group: String(group.id), score: group.hits[0]!.score }));
+}
+
 export async function deletePoints(
 	client: QdrantClient,
 	collectionName: string,

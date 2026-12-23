@@ -105,6 +105,7 @@ import {
 	RECENT_BACKFILLS_LIMIT
 } from './canon-save-backfill.js';
 import {
+	neighbourLookup,
 	runAuditEngine,
 	runIndexEngine,
 	runPropagationEngine,
@@ -357,13 +358,19 @@ export function createCanonSaveJobQueue(options: CanonSaveJobQueueOptions): Cano
 			}
 			// LOR-1318: the reading first, so that what the GM has just written is in the graph the
 			// plan and the audit search. Indexing needs nothing of theirs and runs beside them; no
-			// engine ever throws.
+			// engine ever throws. The plan alone waits for it (LOR-1320), to search with the vector it
+			// writes; an index that wrote nothing leaves the plan without neighbours.
 			const indexing = runIndexEngine(input, { vectorClient: qdrant, embeddingModelFactory });
 			const reading = await read();
 			// Another worker's row now: it plans and audits, and completes.
 			if (!(await renew())) return;
 			const [propagation, audit, index] = await Promise.all([
-				once(row.propagationOutcome, 'propagationOutcome', () => runPropagationEngine(input)),
+				once(row.propagationOutcome, 'propagationOutcome', async () =>
+					runPropagationEngine(
+						input,
+						(await indexing).status === 'ok' ? neighbourLookup(input, qdrant) : undefined
+					)
+				),
 				once(row.auditOutcome, 'auditOutcome', () => runAuditEngine(input)),
 				indexing
 			]);
