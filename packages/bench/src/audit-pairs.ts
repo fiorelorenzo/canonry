@@ -155,8 +155,8 @@ async function measure(
 }
 
 /** The vault as the graph audit would see for a universe of that many entries: one entity
- * per note, the note's own prose as its body. No relations, which is the conservative
- * direction - `findCandidatePairs` reads mentions only, so relations would not add a pair. */
+ * per note, the note's own prose as its body. No relations, so this counts the pairs mentions
+ * offer: what the claim graph adds in the room they leave (LOR-1307) is not in it. */
 function vaultGraph(dir: string): CandidateGraph {
 	const client = new VaultWikiClient({ dir, urlBase: 'https://valdris.example/wiki' });
 	return {
