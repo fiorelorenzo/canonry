@@ -152,8 +152,6 @@ export const REFUSAL_NOTE: Record<Locale, (refusal: Refusal) => string> = {
 				return `\u201c${refusal.name}\u201d has not been revealed to the table yet.`;
 			case 'unchanged':
 				return 'the entry already reads that way.';
-			case 'evidence':
-				return 'the sentence cited to support it is not in the world.';
 			case 'kind':
 				return 'this world has no such kind of entry.';
 		}
@@ -172,8 +170,6 @@ export const REFUSAL_NOTE: Record<Locale, (refusal: Refusal) => string> = {
 				return `«${refusal.name}» non è ancora stata rivelata al tavolo.`;
 			case 'unchanged':
 				return 'la voce si legge già così.';
-			case 'evidence':
-				return 'la frase citata a sostegno non si trova nel mondo.';
 			case 'kind':
 				return 'in questo mondo non esiste quel tipo di voce.';
 		}

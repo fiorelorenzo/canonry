@@ -54,7 +54,7 @@ export function mayRead(ctx: ToolContext, entry: Pick<ReadableEntry, 'revealed'>
 }
 
 /**
- * One entry of the caller's universe by slug or id, or undefined. Never reaches into another
+ * One entry of the caller's universe by name, slug or id, or undefined. Never reaches into another
  * universe, and for a non-GM never reaches a `gm_only` entry (undefined, exactly as for one that
  * does not exist). A non-GM gets a discovered entry as it was last revealed to the players, never
  * as it reads now, and an undiscovered one as the name they have read of it, with its `body` and
@@ -64,8 +64,13 @@ export async function findEntry(
 	ctx: ToolContext,
 	reference: string
 ): Promise<ReadableEntry | undefined> {
-	const lookup = UUID.test(reference) ? eq(entity.id, reference) : eq(entity.slug, reference);
-	return audienceOf(ctx.caller) === 'gm' ? liveEntry(ctx, lookup) : playersEntry(ctx, lookup);
+	const byId = UUID.test(reference);
+	const lookup = byId ? eq(entity.id, reference) : eq(entity.slug, reference);
+	const found = await (audienceOf(ctx.caller) === 'gm'
+		? liveEntry(ctx, lookup)
+		: playersEntry(ctx, lookup));
+	// A model reads entries by their names, so a name or an alias stands for the slug too.
+	return found ?? (byId ? undefined : findEntryNamed(ctx, reference));
 }
 
 async function liveEntry(ctx: ToolContext, lookup: SQL): Promise<ReadableEntry | undefined> {

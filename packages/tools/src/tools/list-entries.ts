@@ -31,12 +31,10 @@ export const listEntries = defineTool({
 	name: 'list_entries',
 	title: 'List entries',
 	description:
-		'List the entries of the world by name, a page at a time, optionally only one kind (a kind ' +
-		'includes the kinds under it: "place" lists taverns too) or only those whose name or alias ' +
-		'contains some text. It lists; it does not search the prose: use search_canon to find what the ' +
-		"world says about something. For a caller who is not the GM it lists the players' view: " +
-		'GM-only entries and session entries are absent and an undiscovered entry shows as a name and ' +
-		'a shipped kind.',
+		'List the world’s entries by name, a page at a time, optionally one kind (with the kinds ' +
+		'under it: "place" lists taverns too) or a text in the name or an alias. It does not search ' +
+		'the prose (search_canon does). A caller who is not the GM gets the players’ view: no GM-only ' +
+		'or session entries, an undiscovered one as a name and a shipped kind.',
 	inputSchema: z.object({
 		kind: z
 			.string()

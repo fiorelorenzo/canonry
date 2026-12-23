@@ -103,7 +103,7 @@ export type Refusal =
 			reason: 'name_taken' | 'draft_waiting' | 'passage' | 'no_entry' | 'hidden_entry';
 			name: string;
 	  }
-	| { reason: 'unchanged' | 'evidence' | 'kind' };
+	| { reason: 'unchanged' | 'kind' };
 
 export class ToolError extends Error {
 	constructor(

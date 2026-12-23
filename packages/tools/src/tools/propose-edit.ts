@@ -19,20 +19,12 @@ const Change = z.discriminatedUnion('type', [
 			.string()
 			.min(1)
 			.max(4000)
-			.describe(
-				'The passage to replace, copied exactly from get_entry (including [[mentions]] and line ' +
-					'breaks) and long enough to appear once in the entry.'
-			),
+			.describe('Copied exactly from get_entry, mentions included, long enough to appear once.'),
 		replaceWith: z.string().max(20_000).describe('What it becomes. Empty removes the passage.')
 	}),
 	z.object({
 		type: z.literal('append'),
-		text: z
-			.string()
-			.trim()
-			.min(1)
-			.max(20_000)
-			.describe('Text added after the entry’s last paragraph, in markdown.')
+		text: z.string().trim().min(1).max(20_000).describe('Markdown added after the last paragraph.')
 	})
 ]);
 type Change = z.infer<typeof Change>;
@@ -140,28 +132,14 @@ export const proposeEdit = defineTool({
 	name: 'propose_edit',
 	title: 'Propose a change to an entry',
 	description:
-		'Propose a change to the text of an existing entry, as exact replacements and appended ' +
-		'paragraphs. It only files a proposal for the GM to read as a diff and accept or reject in ' +
-		'Canonry: the entry is not changed and you cannot accept it. Read the entry with get_entry first: ' +
-		'each replacement quotes a passage that appears once in it, exactly. Evidence is required: at ' +
-		'least one quote, each a sentence of an existing entry or a passage of a source you were given, ' +
-		'copied exactly; a call without it, or with a quote that is not in the text, is refused. Change ' +
-		'only what the evidence supports and keep the rest of the entry as it is. An entry the table has ' +
-		'not discovered, or a GM-only one, is not available to a caller who is not the GM. It returns the ' +
-		'proposal id, never a claim that anything changed or that the world is consistent.',
+		'Propose a change to an entry’s text, as exact replacements and appended paragraphs. It only ' +
+		'files a proposal the GM reads as a diff and accepts or rejects: the entry is not changed. Read ' +
+		'it with get_entry first. Evidence is required. Change what was asked and keep the rest. A ' +
+		'caller who is not the GM cannot change an undiscovered or GM-only entry.',
 	inputSchema: z.object({
 		entry: entryReference,
-		changes: z
-			.array(Change)
-			.min(1)
-			.max(10)
-			.describe('Replacements and appended text, in any order.'),
-		summary: z
-			.string()
-			.trim()
-			.min(1)
-			.max(500)
-			.describe('One or two sentences for the GM: what the change is and why.'),
+		changes: z.array(Change).min(1).max(10),
+		summary: z.string().trim().min(1).max(500).describe('To the GM: what changes and why.'),
 		evidence: evidenceInput
 	}),
 	outputSchema: ProposalFiledSchema.extend({ entry: EntryRefSchema }),

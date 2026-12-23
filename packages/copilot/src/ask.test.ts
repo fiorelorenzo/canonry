@@ -42,7 +42,7 @@ import { MockLanguageModelV4 } from 'ai/test';
 import type { LanguageModel } from 'ai';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ResolvedModel } from '@canonry/ai';
-import { resolveModel } from '@canonry/ai';
+import { clearModelCache, resolveModel } from '@canonry/ai';
 import {
 	runAsk,
 	ASK_MAX_OUTPUT_TOKENS,
@@ -174,7 +174,7 @@ function createCall(name: string) {
 function refusedCreateCall(name: string) {
 	return {
 		...createCall(name),
-		evidence: [{ type: 'entry', entry: 'no-such-entry', quote: 'A sentence nobody wrote.' }]
+		kind: 'spaceship'
 	};
 }
 
@@ -358,6 +358,7 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 		vectorClient = createVectorClient();
 		try {
 			await insertModelConfig(db, 'premium');
+			clearModelCache();
 		} catch {
 			/* another file in this run already provided one */
 		}
@@ -782,7 +783,7 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 		expect(proposalEvents).toHaveLength(0);
 
 		// The failure reached the caller through both channels the surface can use.
-		const refusal = 'the sentence cited to support it is not in the world.';
+		const refusal = 'this world has no such kind of entry.';
 		expect(result.failures).toEqual([{ tool: 'entry_propose', message: refusal }]);
 		expect(failureEvents).toEqual([{ tool: 'entry_propose', message: refusal }]);
 
@@ -791,7 +792,7 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 		// what makes it possible for the system prompt's "ok: false" instruction to work.
 		const secondPromptText = JSON.stringify(secondStepPrompt);
 		expect(secondPromptText).toContain('"ok":false');
-		expect(secondPromptText).toContain('no entry');
+		expect(secondPromptText).toContain('Unknown kind');
 		expect(secondPromptText).toContain('Never say you created or proposed anything');
 
 		// Guardrail 1: nothing reached the database - no proposal, and by construction
@@ -2684,6 +2685,148 @@ describe('proposals filed from Ask (LOR-1314)', () => {
 		expect(await filed(universe.id)).toHaveLength(0);
 	});
 
+	it('accepts a quote whose entry the model names rather than slugs', async () => {
+		const { owner, universe } = await world();
+
+		const result = await ask(
+			owner.id,
+			universe.id,
+			'Create a new entry about the lighthouse keeper.',
+			toolStepsModel(
+				[
+					[
+						{
+							toolName: 'propose_entry',
+							input: {
+								name: 'The Keeper',
+								kind: 'character',
+								body: 'She tends the light of [[Cairnmouth]].',
+								summary: 'A keeper for the lighthouse.',
+								evidence: [
+									{ type: 'entry', entry: 'Cairnmouth', quote: 'A fishing town built on stilts' }
+								]
+							}
+						}
+					]
+				],
+				'Proposed.'
+			)
+		);
+
+		expect(result.failures).toEqual([]);
+		expect(result.proposals).toHaveLength(1);
+	});
+
+	it('files what the GM asked for when a quoted sentence is not in the world, without it', async () => {
+		const { owner, universe } = await world();
+
+		const result = await ask(
+			owner.id,
+			universe.id,
+			'Create a new entry about the lighthouse keeper.',
+			toolStepsModel(
+				[
+					[
+						{
+							toolName: 'propose_entry',
+							input: {
+								name: 'The Keeper',
+								kind: 'character',
+								body: 'She tends the light.',
+								summary: 'A keeper for the lighthouse.',
+								evidence: [
+									{ type: 'entry', entry: 'Cairnmouth', quote: 'A sentence nobody wrote.' }
+								]
+							}
+						}
+					]
+				],
+				'Proposed.'
+			)
+		);
+
+		expect(result.failures).toEqual([]);
+		const [draft] = await filed(universe.id);
+		expect(draft!.evidence).toEqual([
+			{ kind: 'instruction', instruction: 'Create a new entry about the lighthouse keeper.' }
+		]);
+	});
+
+	it('files a draft as long as the GM asked for, whole', async () => {
+		const { owner, universe } = await world();
+		const body = 'The harbour grew one quay at a time.\n\n'.repeat(450).trim();
+
+		await ask(
+			owner.id,
+			universe.id,
+			'Create a long entry about the harbour and invent what is missing.',
+			toolStepsModel(
+				[
+					[
+						{
+							toolName: 'propose_entry',
+							input: {
+								name: 'The Harbour',
+								kind: 'place',
+								body,
+								summary: 'A history of the harbour.',
+								evidence: fromRequest
+							}
+						}
+					]
+				],
+				'Proposed.'
+			)
+		);
+
+		const [draft] = await filed(universe.id);
+		expect((draft!.patch as { body: string }).body).toBe(body);
+	});
+
+	it('prices what the provider read from its cache at the cached price', async () => {
+		const { owner, universe } = await world();
+		await insertModelConfig(db, 'premium', {
+			params: { pricePerInputMTok: 10, pricePerCachedInputMTok: 1 }
+		});
+		const cached = new MockLanguageModelV4({
+			provider: 'test',
+			modelId: 'test-premium',
+			doStream: async () => ({
+				stream: new ReadableStream({
+					start(controller) {
+						controller.enqueue({ type: 'stream-start', warnings: [] });
+						controller.enqueue({
+							type: 'finish',
+							finishReason: { unified: 'stop', raw: undefined },
+							usage: {
+								inputTokens: {
+									total: 1_000_000,
+									noCache: 200_000,
+									cacheRead: 800_000,
+									cacheWrite: undefined
+								},
+								outputTokens: { total: 0, text: 0, reasoning: undefined }
+							}
+						});
+						controller.close();
+					}
+				})
+			})
+		}) as unknown as LanguageModel;
+
+		try {
+			clearModelCache();
+			await ask(owner.id, universe.id, 'Who is Aldric Vane?', cached);
+		} finally {
+			await insertModelConfig(db, 'premium');
+			clearModelCache();
+		}
+
+		const calls = await db.select().from(modelCall).where(eq(modelCall.userId, owner.id));
+		const call = calls.find((c) => c.operation === 'ask.answer');
+		expect(call!.costEur).toBeCloseTo(2.8);
+	});
+
 	it('keeps a refused deletion when a different passage is deleted', async () => {
 		const { owner, universe, cairnmouth } = await world();
 		const remove = (find: string) => ({
@@ -2733,7 +2876,7 @@ describe('proposals filed from Ask (LOR-1314)', () => {
 		expect(result.failures.map((failure) => failure.message)).toEqual([
 			'la voce si legge già così.',
 			'in questo mondo non c\u2019è una voce «no-such-entry».',
-			'la frase citata a sostegno non si trova nel mondo.'
+			'in questo mondo non esiste quel tipo di voce.'
 		]);
 	});
 
