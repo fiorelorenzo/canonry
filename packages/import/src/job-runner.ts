@@ -900,7 +900,10 @@ export class ImportJobRunner {
 		const settledDocumentIds = new Set(outcomes.map((outcome) => outcome.documentId));
 		const everyDocumentSettled = documentsToRun.every((doc) => settledDocumentIds.has(doc.id));
 		// Stopped by the switch: paused, so it can be continued, with its own words.
-		const finalStatus = statusOf(statusesBefore, everyDocumentSettled);
+		// Out of credits, the unread documents have to stay readable: only this status continues.
+		const finalStatus = outOfCredits
+			? 'stopped_at_ceiling'
+			: statusOf(statusesBefore, everyDocumentSettled);
 		const totals = {
 			documents: settledBefore + outcomes.length,
 			proposals: jobRow.proposalsEmitted + proposalsEmitted

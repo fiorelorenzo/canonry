@@ -8,7 +8,15 @@ import { once } from 'node:events';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { inspect } from 'node:util';
-import { closeDb, deleteByoKey, eq, getBalance, listByoKeys, type Db } from '@canonry/db';
+import {
+	closeDb,
+	deleteByoKey,
+	eq,
+	getBalance,
+	InsufficientCreditsError,
+	listByoKeys,
+	type Db
+} from '@canonry/db';
 import { byoKeyRefusal, modelCall, operationPrice, user, userBilling } from '@canonry/db/schema';
 import { APICallError, generateText, streamText } from 'ai';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -405,6 +413,56 @@ describe('a call on the user’s own key', () => {
 			);
 		}
 	);
+
+	/** A run of two steps, as a turn of Ask is, with something done between them. */
+	const twoSteps = (userId: string, between: () => Promise<unknown>) =>
+		withQuota(
+			db,
+			MODEL,
+			meta(userId),
+			async () => {
+				await generateText({ model: model(), prompt: 'hi', maxRetries: 0 });
+				await between();
+				await generateText({ model: model(), prompt: 'hi', maxRetries: 0 });
+			},
+			{ extractUsage: () => ({}) }
+		);
+	const spentBy = async (userId: string) => (await calls(userId)).map((row) => Number(row.credits));
+
+	it('sends no step on our credentials that the balance does not cover, once the key is gone', async () => {
+		const userId = await account();
+		await ask(userId);
+		await emptied(userId);
+		sent = [];
+
+		const error = await failure(twoSteps(userId, () => deleteByoKey(db, userId, 'openai')));
+
+		expect(error).toBeInstanceOf(InsufficientCreditsError);
+		expect(sent).toEqual([KEY]);
+	});
+
+	it('charges a run whose key was deleted between two steps', async () => {
+		const userId = await account();
+		await ask(userId);
+		const before = await getBalance(db, userId);
+		sent = [];
+
+		await twoSteps(userId, () => deleteByoKey(db, userId, 'openai'));
+
+		expect(sent).toEqual([KEY, null]);
+		expect((await getBalance(db, userId)).totalCredits).toBe(before.totalCredits - 2);
+	});
+
+	it('charges a run whose key was saved between two steps', async () => {
+		const userId = await account(false);
+		const before = await getBalance(db, userId);
+
+		await twoSteps(userId, () => storeByoKey(db, userId, 'openai', KEY));
+
+		expect(sent).toEqual([null, KEY]);
+		expect((await getBalance(db, userId)).totalCredits).toBe(before.totalCredits - 2);
+		expect(await spentBy(userId)).toContain(2);
+	});
 
 	it('reads whose key served the call from a report the gateway sent', () => {
 		// Recorded from the gateway with an invented OpenAI key (LOR-1716).

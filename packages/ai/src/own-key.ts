@@ -50,6 +50,8 @@ interface Account {
 	userId: string;
 	/** Providers whose key of this account carried a call. */
 	used: Set<string>;
+	/** Providers a call of the run went out to on our credentials, with text keys on. */
+	ours: Set<string>;
 	/** Absent for a run that makes no text call. */
 	calls?: AccountCalls | undefined;
 }
@@ -62,6 +64,9 @@ export interface AccountCalls {
 	operation: string;
 	/** The model the run is priced by. */
 	model?: ResolvedModel | undefined;
+	/** Filled with the providers a text call went out to on our credentials: such a run is not
+	 * free, whatever else it ran on. */
+	ours?: Set<string> | undefined;
 	/** LOR-1716: awaited before a text call that takes no key of the account's is sent; throwing
 	 * stops it. */
 	beforeOurs?: (() => Promise<void>) | undefined;
@@ -80,21 +85,44 @@ export async function runForAccount<T>(
 ): Promise<T> {
 	if (userId === null) return fn();
 	const outer = running.getStore();
+	// A run inside another of the same account is held to what that one is held to.
+	const same = outer?.userId === userId ? outer : undefined;
+	const held = same?.calls?.beforeOurs;
+	const own = calls?.beforeOurs;
+	const account: Account = {
+		db,
+		userId,
+		used,
+		ours: calls?.ours ?? new Set(),
+		calls: calls
+			? {
+					...calls,
+					beforeOurs: held
+						? async () => {
+								await held();
+								await own?.();
+							}
+						: own
+				}
+			: same?.calls
+	};
 	try {
-		// A run inside another of the same account is held to what that one is held to.
-		const inherited = outer?.userId === userId ? outer.calls : undefined;
-		return await running.run(
-			{
-				db,
-				userId,
-				used,
-				calls: calls && { ...calls, beforeOurs: calls.beforeOurs ?? inherited?.beforeOurs }
-			},
-			fn
-		);
+		return await running.run(account, fn);
 	} finally {
-		if (outer && outer.userId === userId) for (const provider of used) outer.used.add(provider);
+		if (same) {
+			for (const provider of used) same.used.add(provider);
+			for (const provider of account.ours) same.ours.add(provider);
+		}
 	}
+}
+
+/** LOR-1716: what `operation` costs the run in progress, from what its calls have done rather
+ * than from what the key looks like now: nothing only when one took the account's key for
+ * `provider` and none went out on ours. A key saved or deleted part way changes neither. */
+export async function priceOfRun(db: Db, operation: string, provider: string): Promise<number> {
+	const account = running.getStore();
+	if (account?.used.has(provider) && account.ours.size === 0) return 0;
+	return (await chargeFor(db, operation)).credits;
 }
 
 /** An image or sound key, for the transport that is about to send with it. */
@@ -282,8 +310,11 @@ export function ownKeyModel(model: Model, provider: string, modelId = model.mode
 		if (!account) return null;
 		const key = await takeTextKey(account.db, account.userId, provider, params.abortSignal);
 		if (!key) {
-			// With text keys off nothing falls back: every call is ours and already paid for.
-			if (ownTextKeysEnabled() && isTextKeyProvider(provider)) await account.calls?.beforeOurs?.();
+			// With text keys off every call is ours, checked and priced before the run.
+			if (ownTextKeysEnabled() && isTextKeyProvider(provider)) {
+				await account.calls?.beforeOurs?.();
+				account.ours.add(provider);
+			}
 			return null;
 		}
 		account.used.add(provider);

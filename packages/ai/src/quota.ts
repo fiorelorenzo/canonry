@@ -122,6 +122,7 @@ export async function withQuota<T>(
 		await previewCharge(db, meta.userId, priceCredits);
 	}
 	const used = new Set<string>();
+	const ours = new Set<string>();
 
 	const startedAt = performance.now();
 	try {
@@ -129,12 +130,15 @@ export async function withQuota<T>(
 			universeId: meta.universeId,
 			agent: meta.agent,
 			operation: meta.operation,
-			model
+			model,
+			ours,
+			// LOR-1716: a call that falls back to ours mid-run, the key gone, has to be covered.
+			beforeOurs: () => previewCharge(db, meta.userId, priceCredits)
 		};
 		const result = await runForAccount(db, meta.userId, used, fn, calls);
 		const latencyMs = Math.round(performance.now() - startedAt);
 		const usage = normalizeUsage(options.extractUsage(result));
-		const credits = used.has(model.provider) ? 0 : priceCredits;
+		const credits = used.has(model.provider) && ours.size === 0 ? 0 : priceCredits;
 		const { costEur } = computeCost(model.params, usage);
 
 		await recordAndCharge(db, {

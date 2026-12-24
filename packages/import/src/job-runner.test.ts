@@ -1046,6 +1046,71 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 		expect((await getBalance(db, userId)).totalCredits).toBe(0);
 	});
 
+	it('can continue an import that ran out of credits after a document failed (LOR-1716)', async () => {
+		await priceFixture();
+		process.env.BYO_KEY_ENCRYPTION_KEY ??= randomBytes(32).toString('base64');
+		const { userId, universeId } = await userAndUniverse();
+		await storeByoKey(db, userId, 'test', 'sk-own-import-0123456789');
+		const playbook = await loadBuiltinPlaybook('generic');
+		const admission = await admitAndCreateImportJob(db, {
+			universeId,
+			createdBy: userId,
+			sourceType: 'obsidian',
+			playbook: playbook.id,
+			playbookVersion: playbook.version,
+			artefactPath: 's3://fixtures/failed-then-broke.zip',
+			artefactBytes: 100,
+			artefactSha256: 'w'.repeat(64),
+			documentCount: 2,
+			budgetCredits: 1000,
+			estimate: { documentCount: 2, estimatedMinutes: 1, estimatedCredits: 20 },
+			concurrencyLimit: 5
+		});
+		await db
+			.update(userBilling)
+			.set({ subscriptionCredits: 0, purchasedCredits: 0 })
+			.where(eq(userBilling.userId, userId));
+		const fake = new MockLanguageModelV4({
+			provider: 'test',
+			modelId: 'test-cheap',
+			doGenerate: async () => {
+				await deleteByoKey(db, userId, 'test');
+				throw new Error('the provider is down');
+			}
+		});
+
+		const run = await new ImportJobRunner().run({
+			db,
+			dbJobId: admission.jobId,
+			universeId,
+			sourceSystem: 'obsidian',
+			userId,
+			playbook,
+			documents: [
+				{ id: 'doc-a', sourcePath: 'notes/a.md' },
+				{ id: 'doc-b', sourcePath: 'notes/b.md' }
+			],
+			sources: new InMemorySourceReader({
+				files: { 'notes/a.md': 'Entity A lives here.', 'notes/b.md': 'Entity B lives here.' }
+			}),
+			images: new InMemoryImageStore(),
+			budget: { maxCredits: 1000 },
+			similarity: () => 0,
+			thresholds: { matchAbove: 0.85, newBelow: 0.5 },
+			embedRelationLabel: stubEmbedRelationLabel,
+			timeoutMs: 30_000,
+			driver: new GatewayDriver({
+				gateway: IDENTITY_GATEWAY,
+				models: fixedModelSelector(ownKeyModel(fake, 'test'))
+			})
+		});
+
+		// Only this status can be continued, which is what the GM is told to do.
+		expect(run.documents.map((doc) => doc.status)).toEqual(['failed']);
+		expect(run.finalStatus).toBe('stopped_at_ceiling');
+		expect((await getImportJob(db, admission.jobId)).status).toBe('stopped_at_ceiling');
+	});
+
 	it('stops cleanly at stopped_at_ceiling with its proposals intact, then resumes and finishes the remaining document', async () => {
 		await priceFixture();
 		const { userId, universeId } = await userAndUniverse();
