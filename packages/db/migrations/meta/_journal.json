@@ -155,6 +155,13 @@
       "when": 1797945000000,
       "tag": "0021_rail_choice",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798119979167,
+      "tag": "0022_lore_points",
+      "breakpoints": true
     }
   ]
 }

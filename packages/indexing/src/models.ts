@@ -102,9 +102,9 @@ export const RECOMMENDED_EMBEDDING_MODEL = {
 } as const;
 
 /**
- * Output width per embedding model, because Qdrant needs the number before the first vector
- * exists and a wrong one corrupts a collection silently (see `ensureCollection`'s
- * `onDimensionMismatch`). Deliberately a lookup that throws on an unknown model rather than a
+ * Output width per embedding model, because a vector of another width has to be refused before
+ * it is stored: two widths under one model make every search of that universe fail
+ * (`assertEmbeddingWidth`, `@canonry/vector`). Deliberately a lookup that throws on an unknown model rather than a
  * configurable default: an env var like `EMBEDDING_VECTOR_SIZE` cannot be kept in step with a
  * model that admins change from the database, and the two disagreeing is exactly the failure
  * this table prevents.

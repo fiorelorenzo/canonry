@@ -1,5 +1,5 @@
 /**
- * Wires this package's real retrieval path (Qdrant storage, `scoreLoreHits`'s keyword
+ * Wires this package's real retrieval path (storage in Postgres, `scoreLoreHits`'s keyword
  * boost, issue #62's exclusion filter) into `packages/eval`'s retrieval harness (SPEC.md
  * §11.4), so top-k/threshold/keyword-boost are a measurement against a real gold corpus
  * rather than an argument. Uses `hashingEmbedder` (no network dependency, see
@@ -17,25 +17,14 @@ import {
 	type RetrievalHit,
 	type Retriever
 } from '@canonry/eval';
-import {
-	collectionExists,
-	createVectorClient,
-	dropCollection,
-	ensureCollection,
-	queryLore,
-	upsertLoreChunks,
-	type LoreChunk,
-	type QdrantClient
-} from '@canonry/vector';
+import { queryLore, upsertLoreChunks, type LoreChunk } from '@canonry/vector';
 import { hashingEmbedder } from './embedding.js';
+import { closeDb, type Db } from '@canonry/db';
+import { HASH_MODEL, insertCorpusScope, openTestDb } from './test-db.js';
 import { detectLanguage } from '@canonry/lang';
 
-const HASH_VECTOR_SIZE = 256;
-const TEST_UNIVERSE_ID = 'eval-universe';
-const TEST_DATA_SOURCE_ID = 'eval-source';
-
-let client: QdrantClient;
-let collectionName: string;
+let db: Db;
+let scope: { universeId: string; dataSourceId: string };
 
 async function seedCorpus(corpus: RetrievalCorpus): Promise<void> {
 	const vectors = await hashingEmbedder(corpus.chunks.map((chunk) => chunk.text));
@@ -47,12 +36,13 @@ async function seedCorpus(corpus: RetrievalCorpus): Promise<void> {
 			breadcrumb: chunk.breadcrumb,
 			pageTitle: chunk.entitySlug,
 			// The gold corpus has no real url; its chunk id is round-tripped through this
-			// field so the retriever can map a Qdrant hit back to the corpus's own id.
+			// field so the retriever can map a hit back to the corpus's own id.
 			url: chunk.id,
 			pageUpdatedAt: '2026-01-01T00:00:00.000Z',
 			indexedAt: '2026-01-01T00:00:00.000Z',
-			universeId: TEST_UNIVERSE_ID,
-			dataSourceId: TEST_DATA_SOURCE_ID,
+			universeId: scope.universeId,
+			dataSourceId: scope.dataSourceId,
+			entityId: null,
 			sectionSummary: chunk.text.slice(0, 120),
 			questionsThisExcerptCanAnswer: [],
 			excerptKeywords: chunk.keywords ?? [],
@@ -61,14 +51,15 @@ async function seedCorpus(corpus: RetrievalCorpus): Promise<void> {
 			language: detectLanguage(chunk.text)
 		}
 	}));
-	await upsertLoreChunks(client, collectionName, loreChunks);
+	await upsertLoreChunks(db, HASH_MODEL, loreChunks);
 }
 
-const qdrantRetriever: Retriever = async (question: GoldQuestion): Promise<RetrievalHit[]> => {
+const postgresRetriever: Retriever = async (question: GoldQuestion): Promise<RetrievalHit[]> => {
 	const [vector] = await hashingEmbedder([question.question]);
-	const hits = await queryLore(client, collectionName, {
+	const hits = await queryLore(db, {
 		vector: vector!,
-		universeId: TEST_UNIVERSE_ID,
+		universeId: scope.universeId,
+		model: HASH_MODEL,
 		limit: 200
 	});
 	return hits.map((hit) => ({ chunkId: hit.payload.url, score: hit.score }));
@@ -76,23 +67,17 @@ const qdrantRetriever: Retriever = async (question: GoldQuestion): Promise<Retri
 
 describe("packages/indexing retriever wired into packages/eval's retrieval harness (SPEC.md §11.4)", () => {
 	beforeAll(async () => {
-		client = createVectorClient();
-		collectionName = `eval-retriever-${randomUUID()}`;
-		await ensureCollection(client, {
-			name: collectionName,
-			vectorSize: HASH_VECTOR_SIZE,
-			onDimensionMismatch: 'recreate'
-		});
+		db = openTestDb();
+		scope = await insertCorpusScope(db);
 		await seedCorpus(valdoriaReachRetrieval);
 	});
 
 	afterAll(async () => {
-		if (await collectionExists(client, collectionName))
-			await dropCollection(client, collectionName);
+		await closeDb(db);
 	});
 
 	it('scores above a never-hit baseline on the Valdoria Reach gold corpus, at the SPEC.md §11.4 defaults', async () => {
-		const report = await runRetrievalEval(valdoriaReachRetrieval, qdrantRetriever, {
+		const report = await runRetrievalEval(valdoriaReachRetrieval, postgresRetriever, {
 			topK: 8,
 			threshold: 0.5,
 			thresholdSweep: [0, 0.1, 0.25, 0.5, 0.75]

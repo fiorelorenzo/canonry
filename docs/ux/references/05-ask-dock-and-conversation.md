@@ -36,7 +36,7 @@ Anthropic's Citations API chunks a submitted document into sentences (or develop
 
 **Take** our source footer should carry the retrieved sentence itself, quoted, not a bare "Entry X was used" pointer. Guardrail 3 says "which entry, which sentence," and Claude's `cited_text` is the literal shape of that requirement already built and shipping.
 
-**Leave** Citations is a per-document API flag a developer sets and a paid model capability; our retrieval pipeline is in-house Postgres and Qdrant lexical overlap. The sentence-chunking step is the piece we are missing, not a UI widget to copy.
+**Leave** Citations is a per-document API flag a developer sets and a paid model capability; our retrieval pipeline is in-house Postgres lexical overlap. The sentence-chunking step is the piece we are missing, not a UI widget to copy.
 
 ## Perplexity — numbered inline citations, and an engineering warning about faking them
 

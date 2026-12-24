@@ -12,7 +12,7 @@
  * not hard-coded into whatever produces the ranked hits.
  */
 
-/** Mirrors the Qdrant payload fields of SPEC.md §11.3 that matter for an eval: the text
+/** Mirrors the lore point fields of SPEC.md §11.3 that matter for an eval: the text
  * itself, its breadcrumb, and the keywords the extraction pass would attach for the
  * keyword boost §11.4 mentions. */
 export interface GoldChunk {

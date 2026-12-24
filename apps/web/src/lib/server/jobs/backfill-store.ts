@@ -7,180 +7,41 @@
  *
  * ---
  *
- * **The invariant, and it is written here because every fix this mechanism has taken has had to
- * rediscover it.** A backfill's whole job is to make one sentence true: every indexable entity
- * in the universe has an entity-level point in its own collection. Every rule in this file and
- * in `runBackfill` is a consequence of that sentence plus two restrictions on how a pass is
- * allowed to reason towards it, and every defect this mechanism has had was one of those two
- * restrictions being broken somewhere. The first is that **only the index counts**: a backfill
- * is finished when an enumeration finds nothing missing, never when a pass has written the rows
- * it believes are enough, because a row is an intention and a point is a fact. The second is
- * that **a pass may write only what an observation it still owns justifies**: it reads the
- * queue before it reads the collection, so that anything absent from the in-flight set has
- * already made every point it ever will visible to the read that follows; it schedules only
- * what that single observation says is both missing and unclaimed; and it may not conclude
- * anything at all about a row whose lease it has lost. The rest of the lifecycle follows from
- * the two together. A pass that cannot reduce the shortfall is not making the sentence truer,
- * so it has to be bounded rather than repeated forever; the bound is about the attempt and
- * never about the universe, because a bounded attempt leaves the sentence exactly as false and
- * exactly as owed as it found it; so giving up ends a row, and the sweep, on a widening
- * cooldown, keeps the universe on the hook.
+ * **The invariant.** Every entry of a universe has its name point, under the active embedding
+ * model, in `lore_point`. A backfill converges the universe to that: it concludes only from
+ * points that exist and writes only while it holds its lease, and it may give up on an attempt
+ * but never on the universe.
  *
- * The one-sentence version, for a reader who needs only that: **a backfill converges the
- * universe's index to its canon, concluding only from points that exist and writing only from
- * an observation it still holds, and it may give up on an attempt but never on the universe.**
+ * The points and the queue are in one database (LOR-1766), so what a pass knows and what it
+ * writes are one statement over one snapshot. A job writes its points in a committed
+ * transaction before it is marked `done`, so in that snapshot an entry is either indexed, or
+ * has a job still `pending` or `claimed`, or is owed one.
  *
- * Every change this has taken restored one clause rather than adding a feature, except the last,
- * which restored a sentence in this comment. That is the evidence that the invariant and not the
- * code is what was missing. One bullet each, naming the clause and not the feature:
+ * The defects this mechanism has had, and where each stands:
  *
- * - **#709/#715 built it**, and got "only the index counts" right on the second try: the first
- *   end-to-end run reported `done` from a pass that had merely *scheduled* six entries, two of
- *   which then lost their points to a Qdrant `409`, and the sweep's watermark meant nothing
- *   would ever look at that universe again. Hence `completeIndexBackfill` only on an empty
- *   enumeration.
- * - **#746** restored the second clause at write time: the fan-out's `on conflict do nothing`
- *   could not see an entity whose row had been *claimed*, because the partial unique index
- *   constrains `pending` alone, so a verification pass re-scheduled everything still draining.
- *   The anti-join inside the insert is that half.
- * - **#762** restored the bound: `resumeIndexBackfill` promised in a comment that `maxAttempts`
- *   would dead-letter a pass that got nowhere, and nothing read the attempts at all, so a
- *   universe that could not be finished re-scrolled itself every verify delay forever.
- * - **#766** restored the second clause at observation time, which is the half #746 missed: the
- *   anti-join answers for the moment of the *insert*, and the pass had decided at the *earlier*
- *   read of the collection, so a job that finished in between was invisible to both. Reading
- *   the in-flight set first, and filtering `missing` through it, is what makes the write a
- *   function of one observation. It also had to stop counting "deferred because something else
- *   is indexing it" as progress, since that reset the attempts of exactly the stuck universe
- *   the bound exists to catch.
- * - **#767** closed the same clause one actor further out: two passes over one universe overlap
- *   when a pass outlives its lease, and each then holds its own observation, so the second could
- *   write from one the first had already invalidated. The lease was this mechanism's only
- *   coordination primitive and nothing checked it where a write happens, which is also why a
- *   reclaimed pass could resume, complete or dead-letter a row a live worker owned. Every write
- *   now presents the `(lease_holder, lease_expires_at)` it was claimed under and is refused
- *   otherwise, so "an observation it still owns" is enforced rather than assumed. Which is also
- *   the short answer to why there were five: the four above are a pass acting on a stale read of
- *   the world, and this one is a pass acting on a stale read of the lease itself.
- * - **#761** is the last clause: a dead letter had no way back, so the bound was in practice a
- *   bound on the universe. `enqueueRetriesForDeadLetteredBackfills` puts the universe back on
- *   the hook on a widening cooldown.
- * - **#770** finished the second clause at observation time by giving the observation a
- *   *timestamp* as well as a set. #766 and #746 are the two endpoints of the interval a pass
- *   spends between looking and writing, and a job that joined the queue and left it inside
- *   that interval is in neither: a GM saving exactly the entry the pass was about to schedule.
- *   `observeIndexJobs` now reads `now()` in the same statement as the in-flight set, and the
- *   fan-out excludes an entity whose job finished after it, which is what "somebody has
- *   indexed this since I looked" actually says. It is also the bullet that says where the
- *   clause **stops**, and that is the part worth keeping - as long as it says what it is a
- *   partition *of*, which is one `canon_save_job` row's life, and therefore only ever the
- *   question "has somebody indexed this entry since I looked". Because `indexEntity` has
- *   exactly one production caller, every entity point is written by a `canon_save_job` run,
- *   and one such row's life falls in exactly one of five positions relative to that interval -
- *   before it, overlapping its start, inside it, overlapping its end, after it - each answered
- *   by the collection read, #766, #770, #746 and #709's conflict branch respectively. Five
- *   cases partition an interval, so there is no sixth fix of *that* kind waiting. What the
- *   argument rests on is `indexEntity` keeping one caller; a second one would reopen all five
- *   silently. What the partition is silent about is a question no job can answer, which is
- *   whether the entry exists at all: see #774 below. And what it must not be read as saying is
- *   that an entry can only ever have one row: see #777 below, which is the one entry on this
- *   list that went looking for a sixth cell, failed to find one, and is here because failing
- *   is the result.
- * - **#774** is the same clause as the four above, reached through a read none of them looked
- *   at. "An observation it still owns" covers three reads, not two: the queue
- *   (`observeIndexJobs`), the collection (`unindexedEntities`), and the **work list**
- *   (`entityIndexCandidatesForUniverse`), which is taken before both and which nothing ever
- *   re-checked. An entry deleted after it made the fan-out's insert raise 23503 on
- *   `canon_save_job.entity_id`, and a foreign key fails the statement, so one dead row took
- *   every good row of the pass with it. It is not a sixth cell of #770's partition, because
- *   that partition is over jobs and a deletion is not a job; it is the third read of the same
- *   clause going stale. The fix is the shape the fan-out already used for its other two
- *   parents: `join entity e` beside `join universe u`, so a precondition that has stopped
- *   holding costs its own row and nothing else. `scheduleBackfillIndexJobRows` carries what
- *   that does and does not absorb.
- * - **#777 changed no clause, and is the most useful entry here for that reason.** It was filed
- *   as a sixth cell: `canon-save.test.ts`'s #709 case failed on `main` with one entry holding
- *   two `canon_save_job` rows, which is exactly the shape #737, #764, #770 and #775 each turned
- *   out to be. It is not one. The first of that entry's two jobs completed `done` carrying
- *   `{"status":"error","message":"Internal Server Error"}` from Qdrant under concurrent load, so
- *   it **wrote no point**, and the verification pass then found the entry missing and scheduled
- *   it again. That is the *first* restriction doing its job rather than anything failing: only
- *   the index counts, a row is an intention and a point is a fact, so an entry whose job ended
- *   without producing a point is still owed one (#715). Cell one of the partition says exactly
- *   that in its own parenthesis, and the partition is over row *lifetimes*, which bounds nothing
- *   about how many rows an entry gets.
+ * - **#709/#715, kept:** only the index counts. A backfill is `done` when no entry lacks a
+ *   point, never when a pass has written the rows it believes are enough.
+ * - **#737/#746, kept:** the anti-join on `pending` and `claimed` jobs in the fan-out. The
+ *   partial unique index behind `on conflict` covers `pending` alone.
+ * - **#761, kept:** a dead-lettered universe gets another go on a widening cooldown.
+ * - **#762, kept:** `maxAttempts` passes that reduce nothing end the row.
+ * - **#766 and #770, gone:** they were about reading the queue and the vector store at two
+ *   moments, and about a job that ran between them. There is one statement and one snapshot.
+ * - **#767, kept:** every write presents the lease it was claimed under (`BackfillLease`).
+ * - **#773, gone as a trigger of its own:** after a model change no entry has a point under the
+ *   new model, which the one sweep for missing points sees like any other shortfall.
+ * - **#774, kept as `for key share` on the chosen entries:** an entry being deleted is waited
+ *   for and left out, where the insert would have failed the whole pass on its foreign key.
+ * - **#777, kept:** a second row for an entry whose earlier job wrote no point is the
+ *   invariant holding.
  *
- *   So the rule a reader needs, stated once rather than left to be inferred from five cells:
- *   **a second row for one entry is a defect only when the earlier row wrote its point.** A
- *   second row after one that wrote nothing is the invariant holding. What was wrong was the
- *   assertion: `rowsPerEntity` was a plain count, could not tell those two apart, and therefore
- *   failed on correct behaviour. It is `rowsPerEntityIgnoringRetries` now, which folds a retry
- *   of a write that produced nothing into the schedule it retries and still fails a second row
- *   after a successful one, which is the distinction the map was standing in for all along.
- *
- *   The partition claim above stays, and it is better evidence than when it was written, because
- *   this is what testing it looked like. Both assertions were scored on the same samples, so the
- *   two arms are one experiment rather than two: **480 scenarios, 7 failures of the old
- *   assertion, 0 of the new**, and all seven the same shape, an errored first job beside the
- *   entry that got the second row.
- *
- *   What took three attempts to measure is that the load is **sustained concurrency against the
- *   shared dev Qdrant**, and nothing about the test itself. An arm that starts a fresh process
- *   per scenario never builds that load: the single test, eight times, came back 0 for 8, and
- *   then 0 for 600 across parallel processes, which reads as "this does not reproduce" and means
- *   "I ran it wrong" - the third reproduction in this chain unable to reach its own window.
- *   Forty scenarios inside one process with six processes at once reproduces it, alone or beside
- *   the sibling tests. That Qdrant is shared by every worktree, so a wave running next to you is
- *   load you did not add and cannot see, which is how #777 was found on a busier box than the
- *   one that then could not reproduce it.
- *
- *   One thing was considered and rejected, and it is written down because the cheap version of
- *   it looks obviously right: making the *indexing* idempotent, so that a second job finding the
- *   point already there returns without embedding. There is nothing on the row to key that on.
- *   `scheduleEntityIndexJobRow`, which is the **accept** path (#703), writes a row byte-identical
- *   to this fan-out's: empty bodies, null `trigger_revision_id`, owner as `user_id`. So a skip
- *   keyed on "this entity already has a point" would fire on an accept, whose point exists and
- *   is *stale*, and a proposal the GM had accepted would never reach retrieval. That is guardrail
- *   1 territory rather than a performance trade, and it is why the redundant embedding call of a
- *   legitimate retry is the right thing to pay.
- *
- * The reason to write this down rather than fix the ninth thing: every one of those was found
- * by a flake or by a reader noticing a comment that was not true, and each was correct in
- * isolation. A change that cannot be expressed as restoring one of these clauses is probably
- * changing what a backfill means, which is a bigger decision than it will look like in a diff.
- * #774 is the worked example of that test passing: it looked like a new kind of bug, and it was
- * the second clause reaching a third read. #777 is the worked example of it failing, which is
- * the more valuable half: the proposed change could not be expressed as restoring a clause
- * because no clause was broken, and the thing that was actually wrong was an assertion and this
- * comment. Nine entries and one of them is a correction to the prose is roughly the ratio to
- * expect from here, so read the ledger before believing a duplicate row is a defect.
- *
- * **One entry on this list is not one of those clauses, and saying so is the point of it
- * (#773).** Every other one is about the queue side of the observation; that one is the Qdrant
- * side, where the pass has no snapshot at all. The collection a pass enumerates is named after
- * the active `embedding` model (`loreCollectionNameForModel`), so changing that row replaces
- * the collection the whole product reads, and neither of the two triggers could see it, because
- * both fire on evidence a pass left behind and a swap leaves none: every save before it
- * succeeded and every `index_outcome` says `ok`. So it is a missed schedule rather than a
- * duplicated one, and the mirror of #709 rather than an instance of it - worse than the state
- * #709 fixed, because a universe whose index is empty at least looks empty.
- * `enqueueBackfillsForEmbeddingModelChange` is the third trigger, and it *detects* the change
- * out of `model_config`'s own history rather than being told about it, because the swap has
- * more than one writer and one of them is `psql`.
- *
- * **What none of them touches, which is the honest end of this list.** All three of a pass's
- * reads are now re-checked where it writes, and the trigger side is covered for a model change.
- * What is not covered anywhere is the *content* of an entry against the point that stands for
- * it: the enumeration asks whether an entity-level point exists and never whether it is the
- * current body, so an entry whose save indexed a stale revision is indistinguishable here from
- * one that is up to date, and no clause in this file will ever notice. That is a different
- * sentence from the one at the top of this comment, and changing it would be changing what a
- * backfill means.
+ * Not covered, as before: whether an entry's point is of its current text.
  */
 import { and, desc, eq, inArray, sql, type Db } from '@canonry/db';
 import {
 	canonSaveJob,
 	entity,
+	lorePoint,
 	modelConfig,
 	universe,
 	universeIndexBackfill,
@@ -256,53 +117,59 @@ function stillHeldBy(lease: BackfillLease) {
 
 /** Why a universe is owed a catch-up. A text column rather than an enum on purpose (see the
  * table's own comment), so these are named constants rather than schema values. */
-export const NO_EMBEDDING_MODEL_REASON = 'no-embedding-model';
+export const MISSING_POINTS_REASON = 'missing-points';
 /** #761: the sweep offering a dead-lettered universe another go once its cooldown is up. */
 export const RETRY_AFTER_DEAD_LETTER_REASON = 'retry-after-dead-letter';
-/** #773: the sweep noticing that the collection the product now reads is not the one this
- * universe's index was written into. */
+/** Written before LOR-1766, when a skipped run and a model change had triggers of their own.
+ * Rows that carry them are still shown by `/admin/indexing`. */
+export const NO_EMBEDDING_MODEL_REASON = 'no-embedding-model';
 export const EMBEDDING_MODEL_CHANGED_REASON = 'embedding-model-changed';
 
 /**
- * The first of the sweep's three writes (`enqueueRetriesForDeadLetteredBackfills` and
- * `enqueueBackfillsForEmbeddingModelChange` are the others):
- * one statement that enqueues a backfill for every universe with a skipped index run more
- * recent than its last backfill request, and enqueues nothing for every other universe.
+ * The sweep's first write (`enqueueRetriesForDeadLetteredBackfills` is the other): a backfill
+ * for every universe holding an entry with no name point under `model` and no index job in
+ * flight. That one condition covers a world saved while no embedding model was configured, a
+ * change of model, an entry whose job failed, and a database whose points are not there yet.
  *
- * **The watermark is what stops this looping.** `requested_at` on the newest backfill row for
- * a universe is the line: a skipped job that finished before it is already accounted for by
- * that backfill, whose enumeration ran afterwards and therefore saw the entry. A skipped job
- * that finished after it is new evidence, and the only way to produce one once a model is
- * configured is for the row to be deactivated again, which is exactly when a second catch-up
- * is wanted. Without the watermark the same historical skips would re-enqueue a backfill
- * every sweep, forever.
+ * A universe whose newest backfill gave up is left to the cooldown (#761), unless the model has
+ * changed since: what could not be embedded by the old one says nothing about the new.
  *
- * **`for key share of u`, here and in the two writes below** (LOR-1373). The statement reads a
- * universe and then writes a row that points at it, and a delete that commits in between raises
- * 23503 on the foreign key, which fails the whole insert and with it the sweep tick. Taking the
- * lock the foreign key would take anyway, at the read, makes the statement wait for the delete
- * and leave that universe out.
+ * `on conflict do nothing` is the concurrency answer: the partial unique index on
+ * `(universe_id) where status in ('pending','claimed')` means two replicas sweeping in the same
+ * instant produce one row. **`for key share of u`** (LOR-1373): a universe deleted between the
+ * read and the write would fail the whole insert on the foreign key.
  *
- * `on conflict do nothing` is the concurrency answer rather than a check-then-insert: the
- * partial unique index on `(universe_id) where status in ('pending','claimed')` means two
- * replicas sweeping in the same instant produce one row, and a universe whose previous
- * backfill has not finished yet is not enqueued twice.
- *
- * Reads `canon_save_job` through the partial index added with this table, so the cost on a
- * deployment that has never skipped (which is every one we run) is an empty index scan.
+ * `only` restricts the question to one universe, for tests that share a database.
  */
-export async function enqueueDueIndexBackfills(db: Db): Promise<string[]> {
+export async function enqueueMissingPointBackfills(
+	db: Db,
+	model: string,
+	only?: string
+): Promise<string[]> {
 	const rows = await db.execute<{ universe_id: string }>(sql`
 		insert into ${universeIndexBackfill} (universe_id, reason)
-		select u.id, ${NO_EMBEDDING_MODEL_REASON}
+		select u.id, ${MISSING_POINTS_REASON}
 		from ${universe} u
-		where u.id in (
-			select j.universe_id from ${canonSaveJob} j
-			where j.index_outcome->>'status' = ${NO_EMBEDDING_MODEL_REASON}
-				and j.finished_at > coalesce(
-					(select max(b.requested_at) from ${universeIndexBackfill} b
-						where b.universe_id = j.universe_id),
-					'-infinity'::timestamptz))
+		where (${only ?? null}::uuid is null or u.id = ${only ?? null}::uuid)
+			and exists (
+				select 1 from ${entity} e
+				where e.universe_id = u.id
+					and not exists (
+						select 1 from ${lorePoint} p
+						where p.entity_id = e.id and p.embedding_model = ${model}
+							and p.point_kind = 'entity')
+					and not exists (
+						select 1 from ${canonSaveJob} j
+						where j.universe_id = u.id and j.entity_id = e.id
+							and j.status in ('pending', 'claimed') and not j.reading_only))
+			and coalesce((
+				select b.status <> 'failed' or b.requested_at <= (
+					select max(m.updated_at) from ${modelConfig} m
+					where m.purpose = 'embedding' and m.active)
+				from ${universeIndexBackfill} b
+				where b.universe_id = u.id
+				order by b.requested_at desc
+				limit 1), true)
 		for key share of u
 		on conflict do nothing
 		returning universe_id
@@ -315,6 +182,8 @@ export interface BackfillRetryOptions {
 	baseCooldownMs: number;
 	/** Ceiling the doubling stops at. */
 	maxCooldownMs: number;
+	/** Restricts the question to one universe, for tests that share a database. */
+	only?: string | undefined;
 }
 
 /**
@@ -323,11 +192,7 @@ export interface BackfillRetryOptions {
  *
  * **Why this is here and not behind a button.** #745 made the `maxAttempts` cap reachable, which
  * was right, and left a universe that hit it partly unindexed with nothing that would ever look
- * at it again: `enqueueDueIndexBackfills` above only fires on a `no-embedding-model` job
- * finishing after the newest backfill's `requested_at`, and once a model is configured there are
- * no new skips. The only ways back were a hand-written `INSERT` or deactivating the `embedding`
- * row to manufacture a skip, and there is no admin surface to put a retry button on (#709). The
- * sweep, though, already runs on a timer and already asks whether any universe is owed a
+ * at it again, and there is no admin surface to put a retry button on (#709). The sweep, though, already runs on a timer and already asks whether any universe is owed a
  * catch-up, so it is a trigger that exists rather than one that has to be built. Nothing about
  * this needed a schema change.
  *
@@ -336,7 +201,7 @@ export interface BackfillRetryOptions {
  * that starts immediately re-verifies the same unfixable entity and dead-letters again after
  * `maxAttempts` more, which is #745's forever-loop with extra rows in the table. So the interval
  * doubles per dead letter in the episode, from `baseCooldownMs` up to `maxCooldownMs`: a
- * transient cause (a gateway timeout, a Qdrant blip) is retried soon enough to matter, and a
+ * transient cause (a gateway timeout, a lost connection) is retried soon enough to matter, and a
  * permanent one converges on a scroll a week instead of one every verify delay. A retry is only
  * *useful* once whatever broke the entity is fixed, and since the thing that usually fixes it is
  * a deploy or a model-config change, hours is the right order of magnitude rather than seconds.
@@ -382,111 +247,12 @@ export async function enqueueRetriesForDeadLetteredBackfills(
 			order by b.universe_id, b.requested_at desc
 		) e
 		join ${universe} u on u.id = e.universe_id
-		where e.status = 'failed'
+		where (${opts.only ?? null}::uuid is null or u.id = ${opts.only ?? null}::uuid)
+			and e.status = 'failed'
 			and e.finished_at is not null
 			and e.finished_at + make_interval(secs => least(
 				${baseSeconds}::double precision * power(2, e.episode_failures - 1),
 				${maxSeconds}::double precision)) <= now()
-		for key share of u
-		on conflict do nothing
-		returning universe_id
-	`);
-	return rows.map((row) => row.universe_id);
-}
-
-/**
- * The sweep's third write, and the answer to #773: the one trigger in this mechanism that is
- * about Qdrant rather than about the queue.
- *
- * **Why nothing caught this, which is the whole shape of it.** `loreCollectionNameForModel`
- * keys a universe's collection on `(provider, modelId, universeId)`, deliberately, so that a
- * model change can never read or write vectors another model wrote. The consequence is that
- * changing the active `embedding` row replaces the collection the entire product reads, and
- * the two writes above cannot see it: both fire on evidence a *pass* left behind, and a swap
- * leaves none. Every save before it succeeded, `index_outcome` says `ok` on every one of them,
- * and there is no skip to detect. Measured rather than argued about (#773): the old collection
- * is left in place beside a new one that does not exist yet, its points survive at their
- * original width, and both readers guard on `collectionExists` first - `searchIndexed` in
- * `@canonry/copilot` returns no indexed sources and `unindexedEntities` reports every entry
- * missing - so retrieval goes silent with no error and no log line. That is the mirror of #709
- * rather than an instance of it, and it is worse than the state #709 fixed, because a universe
- * whose index is empty at least looks empty.
- *
- * **Detection and not notification, and the reason is that the swap has more than one writer.**
- * #709 recorded that nothing in the repo writes `model_config` at all and the row is edited by
- * hand; that is no longer true, since `/admin/models`' text panel writes it through
- * `upsertTextModel`, and `packages/bench`'s `setActiveModel` writes it too. So the swap could
- * notify. It is detected here instead, for the same reason #761's retry lives in the sweep: a
- * trigger that already runs on a timer beats one that has to be added to every writer and kept
- * there, it survives the process dying between the swap and the enqueue, and it covers the
- * writer this mechanism cannot reach either way, which is a `psql` edit against the table.
- *
- * **What it detects with, and why that needs no new column.** `model_config` is its own record:
- * `upsertTextModel` never updates a row in place, it deactivates the current one and inserts a
- * fresh active one, so the table keeps the whole trail. The active `embedding` row and the most
- * recently deactivated one are therefore the collection the product reads now and the one it
- * read before, and comparing their `(provider, model_id)` is exactly the question "did the
- * collection change identity". Comparing that rather than comparing timestamps alone is what
- * keeps an admin who saves the same model twice from fanning out over the whole install for
- * nothing: a no-op re-save inserts a new row whose provider and model id match the row it
- * superseded, and this writes nothing.
- *
- * The two gates are what make it fire once per swap rather than every sweep. `changed_at >
- * universe.created_at` excludes a universe that has only ever existed under the current row, so
- * a world created after the swap is not owed a catch-up for it. The watermark is the same one
- * `enqueueDueIndexBackfills` uses and has the same property: the row this insert writes has a
- * `requested_at` later than `changed_at`, so the next sweep asks the same question and answers
- * no, until the next actual change moves `changed_at` past it again.
- *
- * **This is a fan-out over the install from one admin click, and that is the honest cost.** A
- * swap really does invalidate every universe's index, so anything less would leave some of them
- * silently unanswerable, which is the defect. What bounds it is that these are rows and not
- * work: the backfill poller claims one at a time under a lease, each pass schedules at most
- * `BACKFILL_MAX_PER_PASS` staggered index jobs, and `run_after` keeps every one of them behind
- * a GM's own save. `docs/models.md` says out loud that the row is not free to change.
- *
- * One writer it reads only by accident: `packages/bench`'s `setActiveModel` reactivates an
- * existing row instead of inserting one and does not touch the deactivated row's `updated_at`,
- * so in a bench database the "most recently deactivated" row is not reliably the predecessor.
- * A bench run swapping models per arm would enqueue catch-ups nothing there drains, which costs
- * inert rows and nothing else.
- *
- * **`for key share of u`** as in the writes above, and here it was found by a real run rather
- * than reasoned about, once in five runs of the web suite. It is the weakest row lock there is,
- * shared between readers, and it blocks nothing but a delete of a universe this statement is in
- * the middle of enqueuing for. It is deliberately not the same answer as #774's, because this is
- * a statement that must write *all* its rows or none for one global event, where the fan-out
- * over entities is a statement whose whole point is that one row's death costs one row.
- */
-export async function enqueueBackfillsForEmbeddingModelChange(db: Db): Promise<string[]> {
-	const rows = await db.execute<{ universe_id: string }>(sql`
-		with swap as (
-			select active.updated_at as changed_at
-			from (
-				select provider, model_id, updated_at
-				from ${modelConfig}
-				where purpose = 'embedding' and active
-			) active
-			join (
-				select provider, model_id
-				from ${modelConfig}
-				where purpose = 'embedding' and not active
-				order by updated_at desc, created_at desc
-				limit 1
-			) previous
-				on (active.provider, active.model_id)
-					is distinct from (previous.provider, previous.model_id)
-		)
-		insert into ${universeIndexBackfill} (universe_id, reason)
-		select u.id, ${EMBEDDING_MODEL_CHANGED_REASON}
-		from ${universe} u
-		cross join swap s
-		where s.changed_at > u.created_at
-			and s.changed_at > coalesce(
-				(select max(b.requested_at) from ${universeIndexBackfill} b
-					where b.universe_id = u.id),
-				'-infinity'::timestamptz)
-			and exists (select 1 from ${entity} e where e.universe_id = u.id)
 		for key share of u
 		on conflict do nothing
 		returning universe_id
@@ -574,316 +340,128 @@ export async function claimNextIndexBackfill(
 	return claimed ?? null;
 }
 
-export interface BackfillIndexJobRow {
-	entityId: string;
-	entityName: string;
-	/** Milliseconds from now that this row becomes due - the stagger that bounds the fan-out
-	 * (see `canon-save.ts`'s `BACKFILL_*` constants). */
-	delayMs: number;
+export interface BackfillFanOutOptions {
+	universeId: string;
+	/** `embeddingModelKey` of the active model. */
+	model: string;
+	locale: Locale;
+	/** At most this many jobs from one pass. */
+	limit: number;
+	/** Jobs sharing a due time, and the time between one batch and the next. */
+	batchSize: number;
+	staggerMs: number;
 }
 
 export interface BackfillFanOutResult {
-	/** How many job rows this pass actually wrote. */
-	inserted: number;
-	/** True when the insert was refused because this pass no longer holds the lease, which is
-	 * a different fact from `inserted === 0` and the caller has to be able to tell them apart:
-	 * zero inserted is a pass that found everything already in flight and should carry on to
-	 * record its numbers, fenced is a pass that must record nothing at all. */
+	/** True when this pass no longer holds the lease, in which case it wrote nothing and must
+	 * record nothing. */
 	fenced: boolean;
-	/** How many rows of the work list named an entity that no longer existed when the insert ran
-	 * (#774). Zero on every ordinary pass. Non-zero says the pass's work list had gone stale
-	 * under it, which is a fact worth a number on the pass's log line rather than a silent skip:
-	 * it is the one per-row failure this statement absorbs, and something that absorbs a failure
-	 * without counting it is indistinguishable from something that had nothing to absorb. */
-	vanished: number;
-}
-
-/** What one pass saw of the queue when it looked, which is one row of one statement so that
- * the instant and the set cannot drift apart. */
-export interface IndexJobObservation {
-	/** The database's clock at the moment of the read below, and therefore the line the
-	 * fan-out's "indexed since I looked" clause is drawn at. From `now()` rather than from a
-	 * JS `Date` because it is compared against `canon_save_job.finished_at`, which
-	 * `completeCanonSaveJob` also stamps from the database (#770).
-	 *
-	 * Held as the text Postgres produced rather than parsed into a `Date`, because Postgres
-	 * produces it and Postgres consumes it: the fan-out casts it straight back to
-	 * `timestamptz`. Two things a round trip through a `Date` would cost, and `db.execute`
-	 * hands raw SQL back untyped so the round trip has to be written by hand either way: the
-	 * microseconds, which `finished_at` has and a `Date` does not, and one parse of a
-	 * non-ISO-8601 literal (`2026-08-25 03:13:34.68611+00`) that only works because V8 is
-	 * lenient about it. */
-	observedAt: string;
-	/** Entities of this universe with an index job `pending` or `claimed` at `observedAt`. */
-	inFlight: Set<string>;
+	/** Entries of the universe, and those with no name point. */
+	total: number;
+	missing: number;
+	/** Entries missing a point with no index job in flight, how many of them this pass took
+	 * (`limit`), and how many job rows it wrote. */
+	schedulable: number;
+	chosen: number;
+	inserted: number;
 }
 
 /**
- * What this universe's queue looked like at one instant, read before the collection so that
- * a pass fixes its work list at the moment it looks rather than at the moment it writes
- * (issue #764) and can say afterwards when "the moment it looked" was (issue #770).
+ * The fan-out: what is missing, and one index-only `canon_save_job` row for each entry that is
+ * missing and has no job, newest change first, due at staggered times. One statement, so that
+ * "am I still the holder", "what is missing" and "insert these rows" share one snapshot.
  *
- * **Why the caller needs this at all, when the fan-out below already anti-joins on the same
- * two states.** That anti-join runs inside the insert, and the insert is not where the pass
- * decided anything. The decision is the enumeration: "this entry has no point in the
- * collection", which is a read of Qdrant taken some milliseconds earlier. In between, the
- * job that was going to write that point can finish, and then the anti-join sees a `done`
- * row, which is deliberately *not* in-flight (#715: an entry whose job ended without writing
- * its point still needs one) and which `canon_save_job_pending_key` does not constrain
- * either, so the pass schedules a second job for work that has already been done. Measured
- * rather than argued about: `canon-save.test.ts`'s #764 case forces exactly that ordering
- * and gets two rows for one entity out of it.
+ * **`held` is `for update`** (#767): the claim path takes the same row `for update skip locked`,
+ * so while this holds it the row cannot be reclaimed, and once reclaimed this cannot fire.
  *
- * So the pass reads this **before** it reads the collection, and that order is the whole
- * guarantee rather than a detail. `upsertPoints` writes with `wait: true` and
- * `completeCanonSaveJob` runs after it, so a job that is not in `inFlight` has already made
- * every point it is ever going to make visible to any read taken later - which the
- * collection read, taken later, therefore accounts for. An entity in the set is skipped this
- * pass and re-examined by the next one, which costs nothing: a backfill is only terminal on
- * an empty enumeration (#715), and one that never converges is dead-lettered with a
- * `last_error` rather than left looping (#762).
+ * **The chosen entries are locked `for key share`** (#774): a delete in progress is waited for
+ * and that entry left out. **Their universe is locked before anything else**, in the order a
+ * world's deletion takes these rows, which would otherwise deadlock it.
  *
- * **`observedAt` comes out of this same statement, and that is not tidiness (#770).** It is
- * the other endpoint of the interval the set is one endpoint of, and the fan-out needs both
- * to exclude a job that joined the queue and left it while the pass was reading Qdrant.
- * Taking it in a second round trip would give the pass two instants where the invariant says
- * it has one observation; `now()` is the transaction timestamp, and a bare statement is its
- * own transaction, so this value and the rows beside it are the same snapshot by
- * construction rather than by ordering the calls correctly.
+ * **`on conflict do nothing`**, where `scheduleEntityIndexJobRow` does `do update`: that one
+ * moves `run_after`, which would push a GM's pending save out with a backfill's stagger. A
+ * reading pass's job (LOR-1303) indexes nothing, so it does not count as in flight.
+ *
+ * Bodies are empty for the reason `EntityIndexJobInput` has no body fields: an empty
+ * `semanticDiff` makes propagation and audit no-ops, so a backfill cannot make the copilot write
+ * anything. `user_id` is the universe's owner: there is no actor behind a backfill, and the
+ * owner is who a zero-credit `index.embed` call in their world belongs to.
  */
-export async function observeIndexJobs(db: Db, universeId: string): Promise<IndexJobObservation> {
-	// An aggregate with no `group by` returns exactly one row even over no input rows, which
-	// is what lets the clock and the set share a statement without a join to hang them off.
-	const [row] = await db.execute<{ observed_at: string; in_flight: string[] }>(sql`
-		select now()::text as observed_at,
-			coalesce(array_agg(distinct entity_id), '{}') as in_flight
-		from ${canonSaveJob}
-		where universe_id = ${universeId}::uuid and status in ('pending', 'claimed')
-			and not reading_only
-	`);
-	// The aggregate makes the row certain, so this is a type-level total rather than a case:
-	// `-infinity` is the observation that excludes nothing and therefore schedules most, which
-	// is the safe direction - a duplicate index job costs one embedding call, and a skipped
-	// one leaves an entry out of retrieval.
-	return {
-		observedAt: row?.observed_at ?? '-infinity',
-		inFlight: new Set(row?.in_flight ?? [])
-	};
-}
-
-/**
- * The fan-out: one index-only `canon_save_job` row per missing entity, due at a staggered
- * time, in one statement.
- *
- * **`on conflict do nothing`, where `scheduleEntityIndexJobRow` does `on conflict do update`,
- * and the difference matters.** That function's conflict branch moves `run_after`, which is
- * right for a fresh accept (the debounce window should measure from the last write) and wrong
- * here: a backfill row staggered four hundred seconds out would push a GM's pending save four
- * hundred seconds out with it, and that save's propagation is the one thing this table exists
- * to deliver on time. A pending row for this entity already indexes it - the worker runs the
- * index engine for every job but a reading pass's (LOR-1303, which the clauses below leave
- * out) - so doing nothing is both the safe answer and the correct one. A pending reading-pass
- * row still holds the entry's one pending slot, and the verification pass comes back for it.
- *
- * **The conflict clause alone does not say that, though, which is issue #737.**
- * `canon_save_job_pending_key` is unique on `(universe_id, entity_id)` *where status =
- * 'pending'* and nothing more, so the moment a worker claims a row that row stops blocking an
- * insert for the same entity. A verification pass that re-enumerates while the fan-out it just
- * wrote is still draining therefore schedules every in-flight entity a second time: a second
- * embedding call and a second upsert for work already under way. Measured rather than reasoned
- * about - three entries against a slow embedder came out as three duplicated rows and an
- * `entities_scheduled` of 6 - and it is what made this file's own count assertions flake under
- * load. So the anti-join below is the real dedupe and the conflict clause is the atomic
- * backstop behind it. It is cheap: both `canon_save_job` claim indexes lead with `status`, so
- * the in-flight set is an index scan rather than a lookup per candidate row.
- *
- * A row that has genuinely stopped (`done`, or dead-lettered `failed`) is deliberately not
- * in-flight, because an entry whose job ended without writing its point still needs one.
- *
- * **What this statement cannot see on its own, which is issue #764.** The anti-join covers
- * every entity that is in flight *now*, and "now" is the insert rather than the enumeration
- * that decided what to insert. An entity in flight when the caller read the collection and
- * finished by the time the caller got here is invisible to both mechanisms: `done` is not in
- * the anti-join's states by design, and the partial index constrains `pending` alone. So the
- * dedupe is in two halves and both are load-bearing. The caller owns the observation-time
- * half (`observeIndexJobs`, read before the collection), which covers a job that left the
- * in-flight set; this statement owns the write-time half, which covers a job that joined it -
- * a GM saving that entry, or a second replica's pass - because a set read a moment ago cannot
- * know about those.
- *
- * **And the job that joined and left inside the interval, which is issue #770.** Those two
- * halves are the endpoints, and between them is a job that did not exist when the caller
- * looked and had finished by the time it got here: a GM saving exactly the entry this pass
- * was about to schedule, which is likelier than it sounds in a universe whose embedding model
- * has only just been configured. It is in neither the observation-time set nor the write-time
- * anti-join, and its `done` row is not constrained by the partial index either. The
- * `settled` clause below is that middle: an entity whose job *finished after the pass looked*
- * has been indexed by somebody since, which is the fact the whole anti-join is a proxy for.
- *
- * **Where the second clause stops, which is worth stating because it is what makes the three
- * exhaustive rather than three of an unknown number.** Every entity point in this product is
- * written by `indexEntity`, and `runIndexEngine` is its only production caller, so it is
- * written only by a `canon_save_job` run. One such row's life therefore falls in exactly one
- * of five places relative to the interval from `observedAt` to this insert, and each is
- * already answered: it finished before `observedAt` (its point, if any, is in the collection
- * read that follows, and if it wrote none the entry does still need a job, which is #715); it
- * was in flight at `observedAt` (`observeIndexJobs`, #766); it began and ended inside
- * (`settled`, #770); it is in flight now (`inflight`, #746); it starts after this insert (our
- * row is `pending`, so `scheduleEntityIndexJobRow`'s conflict branch absorbs it, #709). Five
- * cases partition the interval, so there is no sixth clause of this kind to find. What that
- * argument rests on, and what would silently break it, is `indexEntity` keeping one caller.
- *
- * **What that does not say, and #777 is the cost of leaving it unsaid.** The partition is over
- * one row's lifetime, so it bounds nothing about how many rows an entry gets. The first cell
- * hands one out on purpose: a job that finished before `observedAt` having written no point
- * leaves its entry owed, and this insert writes a second row for it, which is #715 rather than
- * a duplicate. Reachable in production and reached here, by a Qdrant 500 recorded as
- * `{"status":"error"}` on a `done` row. So a second row for one entry is a defect only when the
- * earlier row wrote its point, and that is the comparison a test of this statement has to make.
- *
- * `settled` is deliberately `done` and not also `failed`: `completeCanonSaveJob` is the only
- * writer of `index_outcome` and a dead-lettered row never reaches it, so a `failed` job wrote
- * no point and its entry is still owed one. It does not ask whether the `done` job's outcome
- * was `ok` either, for the same reason `observeIndexJobs` does not ask whether an in-flight
- * job will succeed: a pass may not conclude anything from a job it did not watch, and an
- * entry skipped for a job that turned out to fail is picked up by the next pass, because only
- * the index counts. Cheap, too: `canon_save_job_finished_idx` leads with `finished_at`, so the
- * clause reads the few rows finished since this pass began rather than the entity's history.
- *
- * **And the third half, which is issue #767.** Both of the above are about the entity's index
- * state, and neither is about who is entitled to act on it. Two passes over one universe each
- * hold their own observation, so the second can write from one the first has already
- * invalidated: a `done` row is not in-flight and is not constrained by the partial index, so
- * the two mechanisms above see nothing wrong with it. What excludes it is that only one pass
- * holds the lease, which is what `held` below checks and what `BackfillLease` is for. It is
- * checked inside this statement rather than before it, and with `for update`, because the
- * claim path takes the same row `for update skip locked`: while this insert holds that lock
- * the row cannot be reclaimed, and once it is reclaimed this insert cannot fire. The lock is
- * held for one insert rather than for a pass, which is the whole reason this is cheaper than
- * serialising the passes.
- *
- * **And the entity itself, which is issue #774 and the one precondition this statement used to
- * assume.** Everything above is about whether the entry needs a job. None of it asks whether
- * the entry still exists. The work list comes from `entityIndexCandidatesForUniverse`, read
- * before the collection scroll, and `canon_save_job.entity_id` is `not null references
- * entity(id)`, so an entry deleted in between made this insert raise 23503 - and a foreign key
- * fails the *statement*, so a pass with fifty good entries and one deleted entry wrote none of
- * them. The pass then threw, requeued, and spent one of #762's attempts on a `last_error`
- * carrying a Postgres constraint name, which reads like a schema problem rather than a race.
- *
- * **The fix is a level up from "skip a missing entity", and the asymmetry is the argument.**
- * This statement already verified two of its three foreign-key parents where the write happens:
- * `join universe u` is why a universe deleted mid-pass costs one row rather than the pass, and
- * it is also where `owner_user_id` comes from, so the `user_id` parent is verified in the same
- * breath. The entity, which is the row's whole subject, was the only one taken on trust from a
- * read taken seconds earlier. So the rule this restores is not "tolerate a missing entity", it
- * is the one the other joins already followed: **a fan-out inserts one row per member of its
- * work list that still satisfies every precondition of that row, checked where the write
- * happens.** That is generic over preconditions rather than over error codes, which is what
- * makes it safe.
- *
- * **What it therefore tolerates, and what it deliberately still does not.** After this join,
- * every per-row failure mode of this insert that is a fact *about the row* is a parent that has
- * stopped existing, and all three parents are now handled the same way. Nothing else is
- * absorbed: a `23502` not-null, a `23514` check violation or a `22P02` cast failure would be a
- * bug in how the caller built its values list, and a `40001` or `40P01` is a real database
- * condition, and every one of those still aborts the pass and requeues it, which is what
- * `requeueIndexBackfill` and #762's bound exist for. A blanket "insert each row in its own
- * savepoint and log whatever fails" would have swallowed those four too, and a fan-out that
- * reports a `scheduled` count with a silently dropped row behind it is worse than one that
- * stops.
- *
- * **It does not lock the entity, and that is a decision rather than an omission.** A row lock
- * would close the microseconds between this statement's snapshot and its foreign-key trigger,
- * which is where a 23503 is still reachable, and it would do it by making the delete wait.
- * `enqueueBackfillsForEmbeddingModelChange` does take that lock, because there losing the
- * statement loses one global event's whole fan-out and a universe delete can afford to queue
- * behind one insert. Here the priority is the other way round: the entry is being deleted by a
- * GM undoing an accept, the row this would have written is worthless the moment that happens,
- * and the honest answer is to let the delete win. What is left is a window inside one statement
- * rather than across a whole pass, and the requeue it costs is what a requeue is for.
- *
- * `vanished` is counted rather than inferred from `inserted`, because the anti-joins and the
- * conflict clause also reduce `inserted` and a reader cannot tell those apart from a stale work
- * list. It is the number that says the work list had gone stale under this pass.
- * Bodies are empty for the same structural reason `EntityIndexJobInput` has no body fields: an
- * empty `semanticDiff` is what makes propagation and audit no-ops without a flag, so a
- * backfill cannot make the copilot write anything. `trigger_revision_id` is null, and
- * `user_id` is the universe's owner, read in the same statement: there is no actor behind a
- * backfill, and the owner is who a zero-credit `index.embed` call in their world belongs to.
- */
-export async function scheduleBackfillIndexJobRows(
+export async function fanOutIndexBackfill(
 	db: Db,
 	lease: BackfillLease,
-	universeId: string,
-	locale: Locale,
-	observation: IndexJobObservation,
-	rows: readonly BackfillIndexJobRow[]
+	options: BackfillFanOutOptions
 ): Promise<BackfillFanOutResult> {
-	if (rows.length === 0) return { inserted: 0, fenced: false, vanished: 0 };
-	const values = rows.map(
-		(row) =>
-			sql`(${universeId}::uuid, ${row.entityId}::uuid, ${row.entityName}, ${locale},
-				now() + make_interval(secs => ${row.delayMs / 1000}))`
-	);
-	// One statement, so that "am I still the holder" and "insert these rows" cannot be
-	// separated by anything. `held` is scanned because the insert's own `exists` needs it, and
-	// a `for update` CTE is never inlined, so it is evaluated exactly once and the count the
-	// outer select reads is the same evaluation the insert was gated on.
-	const [result] = await db.execute<{
-		lease_held: number;
-		inserted: number;
-		vanished: number;
-	}>(sql`
+	const { universeId, model } = options;
+	const [result] = await db.transaction(async (tx) => {
+		await tx
+			.select({ id: universe.id })
+			.from(universe)
+			.where(eq(universe.id, universeId))
+			.for('key share');
+		return tx.execute<{
+			lease_held: number;
+			total: number;
+			missing: number;
+			schedulable: number;
+			chosen: number;
+			inserted: number;
+		}>(sql`
 		with held as (
 			select id from ${universeIndexBackfill}
 			where id = ${lease.id}::uuid and ${stillHeldBy(lease)}
 			for update
+		), entries as (
+			select e.id, exists (
+					select 1 from ${lorePoint} p
+					where p.entity_id = e.id and p.embedding_model = ${model}
+						and p.point_kind = 'entity'
+				) as indexed
+			from ${entity} e
+			where e.universe_id = ${universeId}::uuid
+		), schedulable as (
+			select s.id from entries s
+			where not s.indexed and not exists (
+				select 1 from ${canonSaveJob} j
+				where j.universe_id = ${universeId}::uuid and j.entity_id = s.id
+					and j.status in ('pending', 'claimed') and not j.reading_only)
+		), chosen as (
+			select e.id, e.name, e.updated_at, u.owner_user_id
+			from schedulable s
+			join ${entity} e on e.id = s.id
+			join ${universe} u on u.id = e.universe_id
+			where exists (select 1 from held)
+			order by e.updated_at desc, e.id
+			limit ${options.limit}
+			for key share of e
 		), fanned_out as (
 			insert into ${canonSaveJob}
 				(universe_id, entity_id, entity_name, user_id, old_body, new_body, trigger_revision_id,
 					locale, run_after)
-			select v.universe_id, v.entity_id, v.entity_name, u.owner_user_id, '', '', null,
-				v.locale, v.run_after
-			from (values ${sql.join(values, sql`, `)})
-				as v(universe_id, entity_id, entity_name, locale, run_after)
-			join ${entity} e on e.id = v.entity_id and e.universe_id = v.universe_id
-			join ${universe} u on u.id = v.universe_id
-			where exists (select 1 from held)
-				and not exists (
-					select 1 from ${canonSaveJob} inflight
-					where inflight.universe_id = v.universe_id
-						and inflight.entity_id = v.entity_id
-						and inflight.status in ('pending', 'claimed')
-						and not inflight.reading_only
-				)
-				and not exists (
-					select 1 from ${canonSaveJob} settled
-					where settled.status = 'done'
-						and not settled.reading_only
-						and settled.finished_at > ${observation.observedAt}::timestamptz
-						and settled.universe_id = v.universe_id
-						and settled.entity_id = v.entity_id
-				)
+			select ${universeId}::uuid, c.id, c.name, c.owner_user_id, '', '', null, ${options.locale},
+				now() + make_interval(secs =>
+					((row_number() over (order by c.updated_at desc, c.id) - 1) / ${options.batchSize}::int)
+						* ${options.staggerMs / 1000}::double precision)
+			from chosen c
 			on conflict do nothing
 			returning id
-		), work_list as (
-			select v.entity_id, v.universe_id
-			from (values ${sql.join(values, sql`, `)})
-				as v(universe_id, entity_id, entity_name, locale, run_after)
 		)
 		select (select count(*) from held)::int as lease_held,
-			(select count(*) from fanned_out)::int as inserted,
-			(select count(*) from work_list w
-				where not exists (
-					select 1 from ${entity} e
-					where e.id = w.entity_id and e.universe_id = w.universe_id
-				))::int as vanished
+			(select count(*) from entries)::int as total,
+			(select count(*) from entries where not indexed)::int as missing,
+			(select count(*) from schedulable)::int as schedulable,
+			(select count(*) from chosen)::int as chosen,
+			(select count(*) from fanned_out)::int as inserted
 	`);
+	});
+	const row = result!;
 	return {
-		inserted: Number(result?.inserted ?? 0),
-		fenced: Number(result?.lease_held ?? 0) === 0,
-		vanished: Number(result?.vanished ?? 0)
+		fenced: Number(row.lease_held) === 0,
+		total: Number(row.total),
+		missing: Number(row.missing),
+		schedulable: Number(row.schedulable),
+		chosen: Number(row.chosen),
+		inserted: Number(row.inserted)
 	};
 }
 
@@ -948,43 +526,28 @@ export interface ResumeIndexBackfillResult {
  *
  * **What counts as progress, which is what makes the cap both reachable and safe.** The
  * counter has to mean "consecutive passes that got nowhere", or the bound punishes a slow
- * universe instead of a stuck one. Two things count as getting somewhere:
+ * universe instead of a stuck one. One thing counts: **more entries have their point than at
+ * the pass before** (`total - missing`, against the values this statement is about to
+ * overwrite). Points are landing, so the queue is draining and the backfill is working even
+ * though it is not finished. Entries written meanwhile raise what is missing without undoing
+ * that. A pass that scheduled a full `BACKFILL_MAX_PER_PASS` and has more waiting is not
+ * progress by itself: while the provider fails, every such pass fails as a whole, and counting
+ * it would retry a large world for ever with no cooldown.
  *
- * - `capped`: the pass hit `BACKFILL_MAX_PER_PASS` and there is different work waiting, so
- *   the next pass is not a repeat. This was the only signal before, and on its own it is not
- *   enough: a universe under the cap whose index jobs simply drain more slowly than one
- *   verify delay produces no capped pass at all, and would have burnt its attempts while
- *   perfectly healthy.
- * - `entities_missing` fell since the pass before. Points are landing, the queue is draining,
- *   and the backfill is working even though it is not finished. Measured against the value
- *   this same statement is about to overwrite, so it is the previous pass's number.
- *
- * Either resets the attempts to zero. Neither, `maxAttempts` times running, is a backfill
- * that has verified the same shortfall over and over, which is the entity whose embedding
- * fails every time from #745's own body: the job row reaches `done`, the point never appears,
- * and no number of further passes will change that.
+ * Progress resets the attempts to zero. None, `maxAttempts` times running, is a backfill that
+ * has verified the same shortfall over and over: an entry whose embedding fails every time
+ * (#745's own body: the job row reaches `done`, the point never appears), or a provider that is
+ * down, and then the cooldown below is the backoff.
  *
  * **Giving up ends this row, and it is no longer the end of the universe (#761).** The row goes
  * `failed` with `finished_at` and a `last_error` naming the attempts and the shortfall, which
  * is what `recentIndexBackfills` reads and the caller logs at `error`. It also releases the
- * partial unique index, and this used to be as far as it went: the only other way in was a
- * `no-embedding-model` job finishing after this row's `requested_at` watermark, and once a
- * model is configured there are no new skips, so a dead-lettered universe stayed unindexed
- * until somebody wrote an `INSERT` by hand. `enqueueRetriesForDeadLetteredBackfills` closes
- * that: the sweep gives this universe a fresh row once the cooldown on its episode has
+ * partial unique index, and `enqueueRetriesForDeadLetteredBackfills` is the way back: the sweep gives this universe a fresh row once the cooldown on its episode has
  * elapsed, doubling per dead letter, so the shape is "give up on this attempt" rather than
  * either "give up on the world" or #745's unbounded poll. What is still true is that nothing
  * *shows* it to a GM, only the log and this table (#709 is still the surface that does not
  * exist), and that a retry is only useful once whatever broke the entity is fixed: it will
  * dead-letter again after `maxAttempts` passes otherwise, on a longer cooldown each time.
- *
- * The original note on the second case is still the reason any of this is careful. The first
- * end-to-end run of this backfill lost two of six entries to a Qdrant `409 Conflict` from
- * concurrent `ensureCollection` calls (fixed in `@canonry/vector` in the same change), and
- * the pass that scheduled them had already reported `done`: the watermark then meant no later
- * sweep would ever look at that universe again, so two entries were out of retrieval
- * permanently. A catch-up that declares success on "scheduled" rather than on "indexed"
- * reintroduces the exact bug it exists to fix.
  */
 export async function resumeIndexBackfill(
 	db: Db,
@@ -994,8 +557,6 @@ export async function resumeIndexBackfill(
 		entitiesMissing: number;
 		scheduled: number;
 		nextRunAfterMs: number;
-		/** This pass hit its per-pass cap, so the next one has different work to do. */
-		capped: boolean;
 		maxAttempts: number;
 	}
 ): Promise<ResumeIndexBackfillResult> {
@@ -1033,9 +594,9 @@ export async function resumeIndexBackfill(
 				from (
 					select
 						attempt_count,
-						(${counts.capped}::boolean
-							or entities_missing is null
-							or ${counts.entitiesMissing} < entities_missing) as progressed
+						(entities_missing is null
+							or ${counts.entitiesTotal - counts.entitiesMissing} > entities_total - entities_missing
+						) as progressed
 					from ${universeIndexBackfill}
 					where id = ${lease.id}
 				) p

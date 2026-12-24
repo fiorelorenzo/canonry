@@ -15,6 +15,10 @@
  * The queries below were written before the first run and were not tuned to it. Each is also
  * sent with Qwen's query instruction, in LOR-1226's two wordings, to see what the floor would
  * have to be if the table sent one.
+ *
+ * The wording and the floor the table then took (the model card's, 0.40) were chosen on those,
+ * so `HELD_OUT` proves them: questions written after the choice, run only as the table sent
+ * them before and sends them now.
  */
 import path from 'node:path';
 import { createGateway, readGatewayCredentials } from '@canonry/ai';
@@ -110,6 +114,25 @@ const ABSENT = [
 	'la rivolta del sale a Quell',
 	"il pappagallo dell'oracolo",
 	'la tipografia'
+];
+
+/** Half Italian, a third about nothing in the canon. */
+const HELD_OUT: [query: string, ...entries: string[]][] = [
+	['who gave the new captain his job?', 'iselde-wrenn', 'bryn-oswald'],
+	['a body pulled out of the water and called an accident', 'the-drowning-at-the-old-wharf'],
+	['a lender that keeps better books than the court', 'the-ashen-ledger'],
+	['where the old soldier always sits to drink', 'aldric-vane', 'the-gilded-rat'],
+	['the woman who stitched up soldiers in the cold year', 'mother-sennah'],
+	['dove la campana del porto si sente per prima', 'the-bell-quarter'],
+	['quante chiavi servono per aprire la cassa dei mercanti', 'cassaforte-della-casa'],
+	['dove tiene il sigillo il magistrato', 'harbour-seal'],
+	['la barca che cambia bandiera secondo il carico', 'the-brackish-hand'],
+	['il ghiaccio che si è rotto tutto in una volta', 'the-thaw'],
+	['the blacksmith who forges silver arrows'],
+	['a zoo of exotic animals'],
+	['la biblioteca dei maghi del fuoco'],
+	['il treno per la capitale'],
+	['la regina delle fate del deserto']
 ];
 
 interface Point {
@@ -218,7 +241,8 @@ async function main(): Promise<void> {
 	const texts = [
 		...new Set([
 			...corpora.flatMap((c) => c.points.map((p) => p.text)),
-			...FORMS.flatMap(([, of]) => queries.map((q) => of(q.text)))
+			...FORMS.flatMap(([, of]) => queries.map((q) => of(q.text))),
+			...FORMS.slice(0, 2).flatMap(([, of]) => HELD_OUT.map(([text]) => of(text)))
 		])
 	];
 	const vectors = new Map<string, number[]>();
@@ -233,6 +257,48 @@ async function main(): Promise<void> {
 				v.map((x) => x / norm)
 			);
 		});
+	}
+
+	/** One row per entry, best first. */
+	const rowsOf = (sent: string, points: Point[]): [entry: string, score: number][] => {
+		const hits = points
+			.map((p) => [p.entry, dot(vectors.get(sent)!, vectors.get(p.text)!)] as const)
+			.sort((a, b) => b[1] - a[1]);
+		const best = new Map<string, number>();
+		for (const [entry, score] of hits) if (!best.has(entry)) best.set(entry, score);
+		return [...best];
+	};
+	console.log(`\n== held out: ${HELD_OUT.length} new queries, 3 rows`);
+	for (const corpus of corpora) {
+		for (const [[form, of], floor] of [
+			[FORMS[0]!, 0.5],
+			[FORMS[1]!, 0.4]
+		] as const) {
+			const held = new Set(corpus.points.map((p) => p.entry));
+			let answerable = 0;
+			let absentRows = 0;
+			let none = 0;
+			const missed: string[] = [];
+			for (const [text, ...relevant] of HELD_OUT) {
+				const shown = rowsOf(of(text), corpus.points)
+					.filter(([, score]) => score >= floor)
+					.slice(0, 3);
+				if (relevant.length === 0) {
+					absentRows += shown.length;
+					none += shown.length === 0 ? 1 : 0;
+					continue;
+				}
+				if (!relevant.some((entry) => held.has(entry))) continue;
+				answerable++;
+				if (!shown.some(([entry]) => relevant.includes(entry))) missed.push(text);
+			}
+			const absent = HELD_OUT.filter((q) => q.length === 1).length;
+			console.log(
+				`${corpus.id} | ${form} at ${floor}: found ${answerable - missed.length}/${answerable} | ` +
+					`unknown: ${(absentRows / absent).toFixed(2)} rows, none ${none}/${absent} | ` +
+					`missed: ${missed.join('; ') || 'none'}`
+			);
+		}
 	}
 
 	const runs = FORMS.flatMap(([form, of]) => corpora.map((corpus) => ({ form, of, corpus })));

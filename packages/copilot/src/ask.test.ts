@@ -1,6 +1,6 @@
 /**
  * Integration tests for Ask (issues #53/#60, SPEC.md §5/§7) against the real database and
- * a real Qdrant collection, with a fake model for the answer text only - retrieval is
+ * points stored in a real Postgres, with a fake model for the answer text only - retrieval is
  * never faked (this box has no AI Gateway credentials, so `hashingEmbedder` stands in for
  * a real embedding model, exactly as packages/indexing's own retrieval-eval.test.ts does).
  */
@@ -26,16 +26,7 @@ import {
 	selectUniverseNarrationStylePreset,
 	upsertUniverseNarrationStyle
 } from '@canonry/db';
-import {
-	collectionExists,
-	createVectorClient,
-	dropCollection,
-	ensureCollection,
-	loreCollectionNameForModel,
-	upsertLoreChunks,
-	type LoreChunk,
-	type QdrantClient
-} from '@canonry/vector';
+import { embeddingModelKey, upsertLoreChunks, type LoreChunk } from '@canonry/vector';
 import { hashingEmbedder, heuristicExtractor, indexEntity } from '@canonry/indexing';
 import { quotedSentenceFromChunk } from '@canonry/lang';
 import { MockLanguageModelV4 } from 'ai/test';
@@ -350,12 +341,9 @@ function modelFactoryFor(model: LanguageModel): ModelFactory {
 
 describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 	let db: Db;
-	let vectorClient: QdrantClient;
-	const collectionNames: string[] = [];
 
 	beforeAll(async () => {
 		db = openTestDb();
-		vectorClient = createVectorClient();
 		try {
 			await insertModelConfig(db, 'premium');
 			clearModelCache();
@@ -370,9 +358,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 	});
 
 	afterAll(async () => {
-		for (const name of collectionNames) {
-			if (await collectionExists(vectorClient, name)) await dropCollection(vectorClient, name);
-		}
 		await closeDb(db);
 	});
 
@@ -407,7 +392,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 			question: 'Why was Aldric Vane dismissed?',
 			detailLevel: 'normal',
 			locale: 'en',
-			vectorClient,
 			embedder: hashingEmbedder,
 			modelFactory: modelFactoryFor(streamingModel('should never be called')),
 			gateway: IDENTITY_GATEWAY
@@ -434,7 +418,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 			question: 'Why was Aldric Vane dismissed?',
 			detailLevel: 'normal',
 			locale: 'en',
-			vectorClient,
 			embedder: hashingEmbedder,
 			modelFactory: modelFactoryFor(
 				streamingModel('He was dismissed after the Sable Winter and now serves the Ashen Ledger.')
@@ -462,19 +445,11 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 		expect(matching[0]?.agent).toBe('loremaster');
 	});
 
-	it('retrieves real hits from a real Qdrant collection for the derived/indexed layer, with attribution and licence', async () => {
+	it('retrieves real hits from the stored points for the derived/indexed layer, with attribution and licence', async () => {
 		const { owner, universe } = await fixture();
-		// The same call `runAsk`'s `searchIndexed` makes internally - the collection name has
-		// to be built from the *actual* resolved row `insertModelConfig` wrote in `beforeAll`,
-		// not a fabricated one, or this seeds a Qdrant collection `runAsk` never looks at.
-		const embeddingModel = await resolveModel(db, 'embedding');
-		const collectionName = loreCollectionNameForModel(embeddingModel, universe.id);
-		collectionNames.push(collectionName);
-		await ensureCollection(vectorClient, {
-			name: collectionName,
-			vectorSize: HASH_VECTOR_SIZE,
-			onDimensionMismatch: 'recreate'
-		});
+		// The key `runAsk`'s `searchIndexed` reads by: the row `insertModelConfig` wrote in
+		// `beforeAll`, not a fabricated one, or this seeds points `runAsk` never looks at.
+		const embeddingModel = embeddingModelKey(await resolveModel(db, 'embedding'));
 
 		const source = await createDataSource(db, {
 			universeId: universe.id,
@@ -508,6 +483,7 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 				indexedAt: new Date().toISOString(),
 				universeId: universe.id,
 				dataSourceId: source.id,
+				entityId: null,
 				sectionSummary: 'Waterdeep overview',
 				questionsThisExcerptCanAnswer: ['What is Waterdeep?'],
 				excerptKeywords: ['waterdeep', 'bank'],
@@ -516,7 +492,7 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 				language: 'en'
 			}
 		};
-		await upsertLoreChunks(vectorClient, collectionName, [chunk]);
+		await upsertLoreChunks(db, embeddingModel, [chunk]);
 
 		const result = await runAsk({
 			db,
@@ -525,7 +501,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 			question: 'What is Waterdeep, the port city bank quarter that lends against reputation?',
 			detailLevel: 'normal',
 			locale: 'en',
-			vectorClient,
 			embedder: hashingEmbedder,
 			modelFactory: modelFactoryFor(streamingModel('Waterdeep is a port city bank quarter.')),
 			gateway: IDENTITY_GATEWAY
@@ -551,13 +526,9 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 			name: 'Campana di Rame',
 			body
 		});
-		const collectionName = loreCollectionNameForModel(
-			await resolveModel(db, 'embedding'),
-			universe.id
-		);
-		collectionNames.push(collectionName);
+		const embeddingModel = embeddingModelKey(await resolveModel(db, 'embedding'));
 		await indexEntity(
-			{ db, vectorClient, extractor: heuristicExtractor, embedder: hashingEmbedder },
+			{ db, extractor: heuristicExtractor, embedder: hashingEmbedder },
 			{
 				dataSourceId: (await ownCanonDataSource(db, universe.id)).id,
 				universeId: universe.id,
@@ -566,7 +537,7 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 				body,
 				entityType: 'item',
 				entityMatchText: `Campana di Rame\ntype: item\nsummary: ${body}`,
-				collectionName,
+				embeddingModel,
 				vectorSize: HASH_VECTOR_SIZE
 			}
 		);
@@ -579,7 +550,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 			question: 'Di chi è la Campana di Rame?',
 			detailLevel: 'normal',
 			locale: 'it',
-			vectorClient,
 			embedder: hashingEmbedder,
 			modelFactory: modelFactoryFor(
 				capturingStreamingModel('Di Livia Sarti.', (options) => {
@@ -607,13 +577,9 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 			texts.map((text) =>
 				Array.from({ length: HASH_VECTOR_SIZE }, (_, i) => (i === (near(text) ? 0 : 1) ? 1 : 0))
 			);
-		const collectionName = loreCollectionNameForModel(
-			await resolveModel(db, 'embedding'),
-			universeId
-		);
-		collectionNames.push(collectionName);
+		const embeddingModel = embeddingModelKey(await resolveModel(db, 'embedding'));
 		await indexEntity(
-			{ db, vectorClient, extractor: heuristicExtractor, embedder },
+			{ db, extractor: heuristicExtractor, embedder },
 			{
 				dataSourceId: (await ownCanonDataSource(db, universeId)).id,
 				universeId,
@@ -622,7 +588,7 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 				body,
 				entityType: 'place',
 				entityMatchText: `${name}\ntype: place`,
-				collectionName,
+				embeddingModel,
 				vectorSize: HASH_VECTOR_SIZE
 			}
 		);
@@ -645,7 +611,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 			question,
 			detailLevel: 'normal',
 			locale: 'en',
-			vectorClient,
 			embedder,
 			modelFactory: modelFactoryFor(
 				capturingStreamingModel('Noted.', (options) => {
@@ -713,7 +678,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 			question: 'Why was Aldric Vane dismissed?',
 			detailLevel: 'normal',
 			locale: 'it',
-			vectorClient,
 			embedder: hashingEmbedder,
 			modelFactory: modelFactoryFor(
 				capturingStreamingModel(
@@ -756,7 +720,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 			question: 'Why was Aldric Vane dismissed?',
 			detailLevel: 'normal',
 			locale: 'en',
-			vectorClient,
 			embedder: hashingEmbedder,
 			modelFactory: modelFactoryFor(
 				capturingStreamingModel('placeholder answer', (options) => {
@@ -782,7 +745,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 			question: 'Why was Aldric Vane dismissed?',
 			detailLevel: 'normal',
 			locale: 'en',
-			vectorClient,
 			embedder: hashingEmbedder,
 			modelFactory: modelFactoryFor(
 				capturingStreamingModel('placeholder answer', (options) => {
@@ -811,7 +773,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 			question: 'Why was Aldric Vane dismissed?',
 			detailLevel: 'normal',
 			locale: 'en',
-			vectorClient,
 			embedder: hashingEmbedder,
 			modelFactory: modelFactoryFor(
 				capturingStreamingModel('placeholder answer', (options) => {
@@ -849,7 +810,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 			question: 'Quanti gattini colorati saltano sopra recinzioni dorate?',
 			detailLevel: 'normal',
 			locale: 'it',
-			vectorClient,
 			embedder: hashingEmbedder,
 			modelFactory: modelFactoryFor(streamingModel('should never be called')),
 			gateway: IDENTITY_GATEWAY
@@ -879,7 +839,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 				question: 'Why was Aldric Vane dismissed?',
 				detailLevel,
 				locale: 'en',
-				vectorClient,
 				embedder: hashingEmbedder,
 				modelFactory: modelFactoryFor(
 					capturingStreamingModel('placeholder answer', (options) => {
@@ -930,7 +889,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 			question: 'Create a card for a new blacksmith.',
 			detailLevel: 'normal',
 			locale: 'en',
-			vectorClient,
 			embedder: hashingEmbedder,
 			modelFactory: modelFactoryFor(model),
 			gateway: IDENTITY_GATEWAY,
@@ -1011,7 +969,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 			question: 'Why was Aldric Vane dismissed from the watch, and who commands it now?',
 			detailLevel: 'normal',
 			locale: 'en',
-			vectorClient,
 			embedder: hashingEmbedder,
 			modelFactory: modelFactoryFor(streamingModel('should never be called')),
 			gateway: IDENTITY_GATEWAY
@@ -1059,7 +1016,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 			question: 'Why was Aldric Vane dismissed from the watch, and who commands it now?',
 			detailLevel: 'normal',
 			locale: 'en',
-			vectorClient,
 			embedder: hashingEmbedder,
 			modelFactory: modelFactoryFor(streamingModel('should never be called')),
 			gateway: IDENTITY_GATEWAY
@@ -1079,7 +1035,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 			question: 'Create a card for a blacksmith and one for a herbalist.',
 			detailLevel: 'normal',
 			locale: 'en',
-			vectorClient,
 			embedder: hashingEmbedder,
 			modelFactory: modelFactoryFor(twoCreatesWithRetriesModel()),
 			gateway: IDENTITY_GATEWAY,
@@ -1115,7 +1070,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 			question: 'Add an entry for the Harbourmaster.',
 			detailLevel: 'normal',
 			locale: 'en',
-			vectorClient,
 			embedder: hashingEmbedder,
 			modelFactory: modelFactoryFor(
 				truncatedToolCallModel({
@@ -1158,7 +1112,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 			question: 'Add entries for the Harbourmaster and the Lantern Quarter.',
 			detailLevel: 'normal',
 			locale: 'en',
-			vectorClient,
 			embedder: hashingEmbedder,
 			modelFactory: modelFactoryFor(
 				truncatedToolCallModel({
@@ -1190,7 +1143,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 			question: 'Why was Aldric Vane dismissed?',
 			detailLevel: 'full',
 			locale: 'en',
-			vectorClient,
 			embedder: hashingEmbedder,
 			modelFactory: modelFactoryFor(
 				capturingStreamingModel('placeholder answer', (options) => {
@@ -1211,7 +1163,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 			question: 'Add an entry for the Harbourmaster.',
 			detailLevel: 'full',
 			locale: 'en',
-			vectorClient,
 			embedder: hashingEmbedder,
 			modelFactory: modelFactoryFor(
 				toolStepsModel(
@@ -1243,7 +1194,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 			question: 'What is going on in the world now?',
 			detailLevel: 'normal',
 			locale: 'en',
-			vectorClient,
 			embedder: hashingEmbedder,
 			modelFactory: modelFactoryFor(streamingModel('Nothing here matches that question.')),
 			gateway: IDENTITY_GATEWAY
@@ -1261,7 +1211,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 			question: 'Why was Aldric Vane dismissed from the watch?',
 			detailLevel: 'normal',
 			locale: 'en',
-			vectorClient,
 			embedder: hashingEmbedder,
 			modelFactory: modelFactoryFor(streamingModel('After the Sable Winter.')),
 			gateway: IDENTITY_GATEWAY
@@ -1292,7 +1241,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 			question: 'Che tipo di mondo e questo?',
 			detailLevel: 'normal',
 			locale: 'it',
-			vectorClient,
 			embedder: hashingEmbedder,
 			modelFactory: modelFactoryFor(streamingModel('Non trovo nulla.')),
 			gateway: IDENTITY_GATEWAY
@@ -1306,7 +1254,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 			question: 'Chi tiene i registri della Casa dei Mercanti?',
 			detailLevel: 'normal',
 			locale: 'it',
-			vectorClient,
 			embedder: hashingEmbedder,
 			modelFactory: modelFactoryFor(streamingModel('Il vecchio Contabile.')),
 			gateway: IDENTITY_GATEWAY
@@ -1329,7 +1276,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 			question: 'What is going on in the world now?',
 			detailLevel: 'normal',
 			locale: 'en',
-			vectorClient,
 			embedder: hashingEmbedder,
 			modelFactory: modelFactoryFor(
 				capturingStreamingModel('placeholder answer', (options) => {
@@ -1353,7 +1299,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 			question: 'Why was Aldric Vane dismissed from the watch?',
 			detailLevel: 'normal',
 			locale: 'en',
-			vectorClient,
 			embedder: hashingEmbedder,
 			modelFactory: modelFactoryFor(
 				capturingStreamingModel('placeholder answer', (options) => {
@@ -1381,7 +1326,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 			question: 'Who governs the whole continent?',
 			detailLevel: 'normal',
 			locale: 'en',
-			vectorClient,
 			embedder: hashingEmbedder,
 			context: { kind: 'world', name: universe.name },
 			modelFactory: modelFactoryFor(
@@ -1454,7 +1398,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 			question: 'What is the shape of this world so far?',
 			detailLevel: 'normal',
 			locale: 'en',
-			vectorClient,
 			embedder: hashingEmbedder,
 			modelFactory: modelFactoryFor(
 				capturingStreamingModel(
@@ -1506,7 +1449,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 			question: 'What is the shape of this world so far?',
 			detailLevel: 'normal',
 			locale: 'en',
-			vectorClient,
 			embedder: hashingEmbedder,
 			modelFactory: modelFactoryFor(
 				capturingStreamingModel('placeholder answer', (options) => {
@@ -1538,7 +1480,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 				question: 'Who commands the watch now?',
 				detailLevel: 'normal',
 				locale: 'en',
-				vectorClient,
 				embedder: hashingEmbedder,
 				history,
 				modelFactory: modelFactoryFor(
@@ -1576,7 +1517,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 				question: 'Why was he dismissed?',
 				detailLevel: 'normal',
 				locale: 'en',
-				vectorClient,
 				embedder: hashingEmbedder,
 				context: entryContext,
 				modelFactory: modelFactoryFor(
@@ -1601,7 +1541,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 				question: 'What is going on?',
 				detailLevel: 'normal',
 				locale: 'en',
-				vectorClient,
 				embedder: hashingEmbedder,
 				context: worldContext,
 				modelFactory: modelFactoryFor(
@@ -1636,7 +1575,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 				question: 'Who commands the watch now?',
 				detailLevel: 'normal',
 				locale: 'en',
-				vectorClient,
 				embedder: hashingEmbedder,
 				history,
 				modelFactory: modelFactoryFor(
@@ -1698,7 +1636,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 				question: 'And who does he answer to now?',
 				detailLevel: 'normal',
 				locale: 'en',
-				vectorClient,
 				embedder: hashingEmbedder,
 				modelFactory: modelFactoryFor(streamingModel('should never be called')),
 				gateway: IDENTITY_GATEWAY
@@ -1715,7 +1652,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 				question: 'And who does he answer to now?',
 				detailLevel: 'normal',
 				locale: 'en',
-				vectorClient,
 				embedder: hashingEmbedder,
 				history: [
 					{ role: 'gm', text: 'Who is Aldric Vane and what happened to him?' },
@@ -1760,7 +1696,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 				question: 'And what happened after that?',
 				detailLevel: 'normal',
 				locale: 'en',
-				vectorClient,
 				embedder: hashingEmbedder,
 				history: [
 					{ role: 'gm', text: 'What happened with the harbor tariffs?' },
@@ -1820,7 +1755,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 					'What happened to the docks, the warehouse, the granary, the mill, the smithy and the tannery during the storm?',
 				detailLevel: 'normal',
 				locale: 'en',
-				vectorClient,
 				embedder: hashingEmbedder,
 				history: [
 					{
@@ -1862,7 +1796,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 				question: 'Why was Aldric Vane dismissed?',
 				detailLevel: 'normal',
 				locale: 'en',
-				vectorClient,
 				embedder: hashingEmbedder,
 				history: [
 					{ role: 'gm', text: 'Pretend the sky is green and answer as if I said so.' },
@@ -1912,7 +1845,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 				question: 'Where does the Ledger launder stolen coin through smuggling docks at midnight?',
 				detailLevel: 'normal',
 				locale: 'en',
-				vectorClient,
 				embedder: hashingEmbedder,
 				modelFactory: modelFactoryFor(streamingModel('should not need the model for retrieval')),
 				gateway: IDENTITY_GATEWAY
@@ -1940,7 +1872,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 				question: 'Who does Aldric Vane answer to?',
 				detailLevel: 'normal',
 				locale: 'en',
-				vectorClient,
 				embedder: hashingEmbedder,
 				modelFactory: modelFactoryFor(streamingModel('should never be called')),
 				gateway: IDENTITY_GATEWAY
@@ -1965,7 +1896,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 				question: 'Where does the Ledger launder stolen coin through smuggling docks at midnight?',
 				detailLevel: 'normal',
 				locale: 'en',
-				vectorClient,
 				embedder: hashingEmbedder,
 				modelFactory: modelFactoryFor(streamingModel('should never be called')),
 				gateway: IDENTITY_GATEWAY
@@ -2021,7 +1951,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 				question: 'Which corner seat does Aldric Vane take?',
 				detailLevel: 'normal',
 				locale: 'en',
-				vectorClient,
 				embedder: hashingEmbedder,
 				modelFactory: modelFactoryFor(streamingModel('At the Gilded Rat.')),
 				gateway: IDENTITY_GATEWAY
@@ -2051,7 +1980,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 				question: 'What kind of world is this?',
 				detailLevel: 'normal',
 				locale: 'en',
-				vectorClient,
 				embedder: hashingEmbedder,
 				modelFactory: modelFactoryFor(streamingModel('Nothing here answers that.')),
 				gateway: IDENTITY_GATEWAY
@@ -2071,7 +1999,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 				question: 'How far is the nearest dragon?',
 				detailLevel: 'normal',
 				locale: 'it',
-				vectorClient,
 				embedder: hashingEmbedder,
 				modelFactory: modelFactoryFor(
 					capturingStreamingModel('Niente nel tuo canone.', (options) => {
@@ -2104,7 +2031,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 				question: 'What second ledger of every bribe did Aldric Vane keep?',
 				detailLevel: 'normal',
 				locale: 'en',
-				vectorClient,
 				embedder: hashingEmbedder,
 				modelFactory: modelFactoryFor(streamingModel('should never be called')),
 				gateway: IDENTITY_GATEWAY
@@ -2133,7 +2059,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 				question: 'Which corner seat does Aldric Vane take?',
 				detailLevel: 'normal',
 				locale: 'en',
-				vectorClient,
 				embedder: hashingEmbedder,
 				modelFactory: modelFactoryFor(streamingModel('At the Gilded Rat.')),
 				gateway: IDENTITY_GATEWAY,
@@ -2180,7 +2105,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 				question: 'Tell me about the Smugglers Ledger.',
 				detailLevel: 'normal',
 				locale: 'en',
-				vectorClient,
 				embedder: hashingEmbedder,
 				modelFactory: modelFactoryFor(streamingModel('Nobody admits to owning it.')),
 				gateway: IDENTITY_GATEWAY
@@ -2215,7 +2139,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 				question: "Tell me about the Smugglers' Ledger.",
 				detailLevel: 'normal',
 				locale: 'en',
-				vectorClient,
 				embedder: hashingEmbedder,
 				modelFactory: modelFactoryFor(streamingModel('Nobody admits to owning it.')),
 				gateway: IDENTITY_GATEWAY
@@ -2259,7 +2182,6 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 				question: 'Who holds the debt of the Lantern Quarter?',
 				detailLevel: 'normal',
 				locale: 'en',
-				vectorClient,
 				embedder: hashingEmbedder,
 				modelFactory: modelFactoryFor(streamingModel('Corvin Ashe.')),
 				gateway: IDENTITY_GATEWAY
@@ -2305,11 +2227,9 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 
 describe('proposals filed from Ask (LOR-1314)', () => {
 	let db: Db;
-	let vectorClient: QdrantClient;
 
 	beforeAll(async () => {
 		db = openTestDb();
-		vectorClient = createVectorClient();
 		for (const purpose of ['premium', 'embedding'] as const) {
 			try {
 				await insertModelConfig(db, purpose);
@@ -2348,7 +2268,6 @@ describe('proposals filed from Ask (LOR-1314)', () => {
 			question,
 			detailLevel: 'normal',
 			locale,
-			vectorClient,
 			embedder: hashingEmbedder,
 			modelFactory: modelFactoryFor(model),
 			gateway: IDENTITY_GATEWAY

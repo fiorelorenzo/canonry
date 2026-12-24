@@ -1,7 +1,7 @@
 # Running a live demo
 
 Written for a demo given from this repo on the dev box, against a real gateway, a real
-Postgres and a real Qdrant. Everything below was driven through the UI and the numbers are
+Postgres. Everything below was driven through the UI and the numbers are
 measured on 2026-08-19 unless a line says otherwise. Where a beat is not demonstrable
 today, this file says so rather than describing what it would look like if it were.
 
@@ -41,7 +41,7 @@ merge and the version is the honest answer:
 
 ```bash
 curl -s https://preview.canonry.io/healthz | jq .
-# {"status":"ok","version":"v0.8.0-3-g1eebef2","commit":"1eebef2...","db":true,"qdrant":true,"mail":true}
+# {"status":"ok","version":"v0.8.0-3-g1eebef2","commit":"1eebef2...","db":true,"mail":true}
 ```
 
 Three things about that account, all verified on 2026-08-19:
@@ -73,7 +73,7 @@ Use this to practise, so preview's credits stay for the day itself.
 
 ```bash
 cd /home/dev/.paseo/worktrees/17xput9h/puny-fox
-pnpm db:up                       # Postgres 127.0.0.1:55432, Qdrant 127.0.0.1:56333
+pnpm db:up                       # Postgres 127.0.0.1:55432
 
 STAFF_EMAILS=lorenzo@canonry.invalid \
 DATABASE_URL=postgres://canonry:canonry@127.0.0.1:55432/canonry_demo \

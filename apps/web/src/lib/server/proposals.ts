@@ -28,8 +28,7 @@ import {
 	acceptProposal,
 	acceptRelationTypeProposal,
 	rejectProposal,
-	undoAcceptedProposal as undoAcceptedProposalRow,
-	entityDeletedByUndo,
+	undoAcceptedProposal,
 	setRejectReason,
 	dropCandidateFromPlan,
 	setProposalPlanStatus,
@@ -62,7 +61,6 @@ import {
 	type ImportJobRow,
 	type AcceptProposalInput,
 	type RejectProposalInput,
-	type UndoAcceptedProposalInput,
 	type RelationTypeVocabPatch
 } from '@canonry/db';
 import {
@@ -77,11 +75,8 @@ import {
 	type ShippedEntityKind,
 	authoredOrigin
 } from '@canonry/db/schema';
-import { ModelNotConfiguredError, resolveModel } from '@canonry/ai';
 import { acceptAnyImportProposal, type AcceptImportProposalInput } from '@canonry/import';
 import { semanticDiff } from '@canonry/copilot';
-import { deleteEntityLoreChunks, resolveOwnCanonCollection } from '@canonry/indexing';
-import { vectorClient } from '#lib/server/copilot.ts';
 import { characteristicsOfRow, type PredicateCharacteristics } from '#lib/predicates.ts';
 import { messages, type Locale } from '#lib/i18n/index.ts';
 import {
@@ -99,6 +94,7 @@ import type { MarkedProposalRef } from '#lib/components/ai/entryMarking.ts';
 export {
 	acceptProposal,
 	rejectProposal,
+	undoAcceptedProposal,
 	setRejectReason,
 	dropCandidateFromPlan,
 	setProposalPlanStatus,
@@ -117,58 +113,6 @@ export {
 	type AcceptProposalInput,
 	type RejectProposalInput
 };
-
-/** Issue #164: an entity delete has to remove its own-canon lore points too, or a stale
- * chunk keeps answering Ask questions about canon that no longer exists. Entries go two ways:
- * `deleteEntry` (LOR-1319, `entry-deletion.ts`) and undoing an accepted `create`/`draft_entity`
- * proposal (C6's "few-seconds fat-finger undo"), reached from the decision endpoint, which
- * imports `undoAcceptedProposal` from this module rather than `@canonry/db` directly.
- *
- * `entityDeletedByUndo` reads which entity (if any) is about to disappear *before* the
- * undo runs, because `@canonry/db`'s raw `undoAcceptedProposal` clears the evidence
- * (`appliedRevisionId`) this needs to find it. Best-effort and never blocking: a Qdrant
- * hiccup or a not-yet-configured embedding model must not turn a successful undo into a
- * failed one, so the cleanup is logged and swallowed, never rethrown. */
-export async function cleanupEntityIndexAfterDelete(
-	db: Db,
-	universeId: string,
-	entityId: string
-): Promise<void> {
-	try {
-		const embeddingModel = await resolveModel(db, 'embedding');
-		const { collectionName, dataSourceId } = await resolveOwnCanonCollection(
-			db,
-			universeId,
-			embeddingModel
-		);
-		await deleteEntityLoreChunks(
-			{ vectorClient: vectorClient() },
-			{ collectionName, universeId, dataSourceId, entityId }
-		);
-	} catch (err) {
-		if (err instanceof ModelNotConfiguredError) return;
-		console.error(
-			JSON.stringify({
-				event: 'entity_lore_cleanup_failed',
-				universeId,
-				entityId,
-				message: err instanceof Error ? err.message : String(err)
-			})
-		);
-	}
-}
-
-export async function undoAcceptedProposal(
-	db: Db,
-	input: UndoAcceptedProposalInput
-): Promise<ProposalRow> {
-	const deletedEntityId = await entityDeletedByUndo(db, input.proposalId);
-	const updated = await undoAcceptedProposalRow(db, input);
-	if (deletedEntityId) {
-		await cleanupEntityIndexAfterDelete(db, updated.universeId, deletedEntityId);
-	}
-	return updated;
-}
 
 /** The evidence shape `job-runner.ts`'s `matchEvidence` writes onto an import proposal -
  * untrusted jsonb, so it is read defensively. */

@@ -9,7 +9,7 @@
  *    "search over their own canon" (H1: "reading is free"), and it is the layer that stays
  *    up when generation is switched off: `runAsk` never gates this half on `aiEnabled`.
  * 2. **Indexed / derived corpus** - real retrieval through `@canonry/indexing`'s
- *    `retrieveForUniverse` against a real Qdrant collection. Top-k and threshold are not
+ *    `retrieveForUniverse` over the stored points. Top-k and threshold are not
  *    restated here as numbers on purpose (see `retriever.ts`'s own `DEFAULT_TOP_K`/
  *    `DEFAULT_THRESHOLD` comment for what is actually shipped and why): this file used to
  *    quote SPEC.md §11.4's original "top-k 8, threshold 0.5" here too, and that copy went
@@ -54,7 +54,6 @@ import {
 	type ProposalRow
 } from '@canonry/db';
 import { narrationStyle, proposal, universe, type EntityKindKey } from '@canonry/db/schema';
-import type { QdrantClient } from '@canonry/vector';
 import {
 	canonLanguageFor,
 	contentTokens,
@@ -272,7 +271,6 @@ async function searchOwnCanon(
  * of an outside source is shown and prompted with as it was indexed. */
 async function searchIndexed(input: {
 	db: Db;
-	vectorClient: QdrantClient;
 	embedder: QueryEmbedder;
 	universeId: string;
 	baseUniverseId: string | null;
@@ -286,11 +284,7 @@ async function searchIndexed(input: {
 		db: input.db,
 		universe: { id: input.universeId, baseUniverseId: input.baseUniverseId }
 	};
-	const { hits } = await corpusHits(
-		ctx,
-		{ vectorClient: input.vectorClient, embedder: input.embedder },
-		input.question
-	);
+	const { hits } = await corpusHits(ctx, { embedder: input.embedder }, input.question);
 	// The GM's side, as layer 1 searches it.
 	const found = await sourcesFromHits(ctx, hits, {
 		question: input.question,
@@ -860,7 +854,6 @@ export interface AskInput {
 	 * all written in this, never in the language of the sources they draw from. */
 	locale: Locale;
 	detailLevel: AskDetailLevel;
-	vectorClient: QdrantClient;
 	embedder: QueryEmbedder;
 	modelFactory: ModelFactory;
 	gateway: GatewayWrapper;
@@ -982,7 +975,6 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 		searchOwnCanon(input.db, input.universeId, retrievalQuery, input.locale),
 		searchIndexed({
 			db: input.db,
-			vectorClient: input.vectorClient,
 			embedder: input.embedder,
 			universeId: input.universeId,
 			baseUniverseId,
@@ -1033,7 +1025,7 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 		caller: { userId: input.userId, role: access?.role ?? 'viewer' },
 		locale: input.locale,
 		origin: 'loremaster',
-		retrieval: { vectorClient: input.vectorClient, embedder: input.embedder },
+		retrieval: { embedder: input.embedder },
 		// Ask hands its model no document to quote: a `source` item can only be the message.
 		sources: []
 	};

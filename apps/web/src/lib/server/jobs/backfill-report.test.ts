@@ -12,7 +12,7 @@
  * The second half is the read, against the real table, and it exists to prove one thing the
  * first half cannot: that `indexBackfillAttempts` returns every row of a universe with its
  * name attached and drops none. It writes rows with the mechanism's own exported `reason`
- * constants and statuses rather than driving a real backfill, which needs Qdrant and a model:
+ * constants and statuses rather than driving a real backfill, which needs a model:
  * what a pass writes is already covered by `canon-save.test.ts`, and what is new here is the
  * join and the shape.
  *

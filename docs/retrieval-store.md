@@ -1,5 +1,20 @@
 # The lore index: Qdrant against Postgres (LOR-1262)
 
+**Shipped in LOR-1766, as the exact scan with no graph.** Qdrant, its client and the
+`vector-store` bench arm are gone; what follows is the record of the decision. The shipped read
+(`retrieveForUniverse`, 48 candidates, the product's pool of 10, entries being saved meanwhile)
+in a table of 522,535 points, 2026-12-24, on a loaded 8-core box, p95 in ms:
+
+| Points in the universe | 1 in flight | 8 in flight | 32 in flight |
+| ---------------------: | ----------: | ----------: | -----------: |
+|                     15 |          11 |          25 |           62 |
+|                  2,364 |          24 |          43 |          135 |
+|                 23,640 |         106 |         176 |          933 |
+|                 94,560 |         471 |       2,052 |        6,375 |
+
+So the exact scan stops meeting 500 ms between 2,364 and 23,640 points at 32 searches at once,
+and near 95,000 points for a single one.
+
 SPEC.md §11.3 left open whether Qdrant stays. The rule: canon consolidates into Postgres alone if
 MRR is within 0.02 and p95 stays inside table mode's 500 ms fast lane (§8). Measured on
 2026-12-24.
@@ -12,7 +27,7 @@ best case"): the large universe is not established.
 
 ## What was compared
 
-`pnpm --filter @canonry/bench vector-store` (`packages/bench/src/vector-store.ts`). Each text was
+`packages/bench/src/vector-store.ts` (in git history). Each text was
 embedded once with `alibaba/qwen3-embedding-4b` (2560 dimensions) and the same vectors loaded
 into both stores, so the difference is the store's. Cost: 0.004 EUR.
 
@@ -211,17 +226,6 @@ that pool while other queries run and saves are written.
 
 ## Re-running it
 
-Both stores must be containers of their own: the script refuses the shared dev ports.
-
-```bash
-docker run -d --name canonry-w1262-pg --memory 1g --shm-size 512m -p 127.0.0.1:55462:5432 \
-  -e POSTGRES_USER=canonry -e POSTGRES_PASSWORD=canonry -e POSTGRES_DB=canonry_w1262_bench \
-  pgvector/pgvector:pg18 -c shared_buffers=256MB -c maintenance_work_mem=384MB -c work_mem=16MB
-docker run -d --name canonry-w1262-qdrant --memory 1g -p 127.0.0.1:56462:6333 qdrant/qdrant:v1.19.0
-git clone --depth 1 https://github.com/offendingcommit/valdris .data/corpus/valdris
-export DATABASE_URL=postgres://canonry:canonry@127.0.0.1:55462/canonry_w1262_bench
-export QDRANT_URL=http://127.0.0.1:56462
-pnpm --filter @canonry/db migrate
-pnpm --filter @canonry/bench vector-store index --vault=../../.data/corpus/valdris  # needs AI_GATEWAY_API_KEY
-pnpm --filter @canonry/bench vector-store measure                                  # calls no model
-```
+The script went with Qdrant in LOR-1766. It runs from the commit that added this file
+(`git log --diff-filter=A --format=%H -- docs/retrieval-store.md`), with a `pgvector` Postgres
+and a Qdrant container of its own; its header has the commands.

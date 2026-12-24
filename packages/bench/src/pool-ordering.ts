@@ -780,7 +780,7 @@ function embeddingOrdering(
 		exposure: () => [...exposure.values()],
 		spec: {
 			id: 'embedding-distance',
-			note: 'top N by cosine of matchTextFor, exact (the ceiling of a Qdrant search)',
+			note: 'top N by cosine of matchTextFor, exact (the ceiling of a vector search)',
 			fetch: async (_db, _universeId, subject, limit) => {
 				const type = (subject.context?.type ?? 'character') as ShippedEntityKind;
 				const population = index.get(type) ?? [];

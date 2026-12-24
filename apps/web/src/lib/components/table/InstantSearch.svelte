@@ -4,7 +4,8 @@
 	 * indexed name and alias query, and shows its answer at once. Only when that finds nothing
 	 * does a second request search by meaning, which calls an embedding model: it says so
 	 * while it runs and nothing else on the page waits for it. Which lane answered, and how
-	 * long it took, is written under the field.
+	 * long it took, is written under the field. Typing on drops the request in flight, so the
+	 * server drops the embedding call for a query nobody is waiting for.
 	 */
 	import { resolve } from '$app/paths';
 	import SearchIcon from '@lucide/svelte/icons/search';
@@ -39,7 +40,7 @@
 	let fastLaneNote = $state<string | null>(null);
 	let loading = $state(false);
 	let byMeaning = $state(false);
-	let requestSeq = 0;
+	let inFlight: AbortController | undefined;
 
 	interface SearchResponse {
 		lane: 'instant' | 'fast';
@@ -48,11 +49,22 @@
 		unavailableReason?: string;
 	}
 
-	async function ask(q: string, which: 'instant' | 'fast'): Promise<SearchResponse | null> {
-		const response = await fetch(
-			`/w/${universeSlug}/table/search?q=${encodeURIComponent(q)}&lane=${which}`
-		);
-		return response.ok ? ((await response.json()) as SearchResponse) : null;
+	/** `null` for a failed answer and for a request dropped by the next keystroke. */
+	async function ask(
+		q: string,
+		which: 'instant' | 'fast',
+		signal: AbortSignal
+	): Promise<SearchResponse | null> {
+		try {
+			const response = await fetch(
+				`/w/${universeSlug}/table/search?q=${encodeURIComponent(q)}&lane=${which}`,
+				{ signal }
+			);
+			return response.ok ? ((await response.json()) as SearchResponse) : null;
+		} catch (err) {
+			if (signal.aborted) return null;
+			throw err;
+		}
 	}
 
 	function show(body: SearchResponse) {
@@ -63,7 +75,7 @@
 	}
 
 	async function runSearch(q: string) {
-		const seq = ++requestSeq;
+		const { signal } = (inFlight = new AbortController());
 		byMeaning = false;
 		if (q.trim().length === 0) {
 			hits = [];
@@ -72,21 +84,22 @@
 			return;
 		}
 		loading = true;
-		const instant = await ask(q, 'instant');
-		if (seq !== requestSeq) return; // a later keystroke's response already landed
+		const instant = await ask(q, 'instant', signal);
+		if (signal.aborted) return;
 		loading = false;
 		if (!instant) return;
 		show(instant);
 		if (instant.hits.length > 0) return;
 		byMeaning = true;
-		const fast = await ask(q, 'fast');
-		if (seq !== requestSeq) return;
+		const fast = await ask(q, 'fast', signal);
+		if (signal.aborted) return;
 		byMeaning = false;
 		if (fast) show(fast);
 	}
 
 	let debounceHandle: ReturnType<typeof setTimeout> | undefined;
 	function onInput() {
+		inFlight?.abort();
 		clearTimeout(debounceHandle);
 		debounceHandle = setTimeout(() => runSearch(query), 120);
 	}

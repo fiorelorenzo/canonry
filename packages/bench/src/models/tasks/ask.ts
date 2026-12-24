@@ -2,8 +2,8 @@
  * Task `ask`, purpose `premium`: the answer a GM reads mid-session.
  *
  * `runAsk` retrieves first and generates second, and only the second half is the model's.
- * Retrieval is identical for every candidate here (the same seeded canon, the same Qdrant
- * collection, the same embedder), so the difference between two rows in this table is
+ * Retrieval is identical for every candidate here (the same seeded canon, the same stored
+ * points, the same embedder), so the difference between two rows in this table is
  * entirely what the model did with the same sources. That is the comparison worth having,
  * and it is also why the retrieval quality question is measured separately in
  * `src/e2e/loremaster.ts` rather than confused with the model choice.
@@ -16,7 +16,6 @@
  * of the table however well it writes.
  */
 import { runAsk } from '@canonry/copilot';
-import { createVectorClient } from '@canonry/vector';
 import { detectLanguage } from '@canonry/lang';
 import { resolveModel } from '@canonry/ai';
 import { ASK_QUESTIONS } from '../../corpus/gold.js';
@@ -50,7 +49,6 @@ export const askTask: BenchTask = {
 			question: question.question,
 			locale: question.language,
 			detailLevel: 'normal',
-			vectorClient: createVectorClient(),
 			embedder: await benchEmbedder(ctx.db),
 			modelFactory: benchModelFactory,
 			gateway: identityGateway

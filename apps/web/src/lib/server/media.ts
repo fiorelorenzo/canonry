@@ -10,6 +10,7 @@
  * silent fallback that would persist a fabricated image as though it were real.
  */
 import { embeddingDimensionsFor } from '@canonry/indexing';
+import { embeddingModelKey } from '@canonry/vector';
 import { env } from '#lib/server/runtime-env.ts';
 import {
 	readGatewayCredentials,
@@ -22,14 +23,11 @@ import {
 	GatewayEmbeddingProvider,
 	ProviderLimiter,
 	ReplicateImageProvider,
-	createVectorClient,
 	readMediaRoot,
 	type EmbeddingProvider,
 	type ImageProvider,
 	type MediaStorage,
-	type QdrantClient,
-	type SimilarityCacheDeps,
-	mediaSimilarityCollectionName
+	type SimilarityCacheDeps
 } from '@canonry/media';
 import { db } from './db';
 
@@ -75,22 +73,13 @@ export function embeddingProviderFor(userId: string, universeId: string | null):
 	});
 }
 
-let vectorClient: QdrantClient | undefined;
-
-/**
- * SPEC.md §9's 0.94 threshold is a fixed constant on @canonry/media's side; the vector width has
- * to be whatever the configured `'embedding'` model actually produces, which is why it is
- * resolved from `model_config` rather than read from an env var. `EMBEDDING_VECTOR_SIZE` used to
- * default to 1536 here and the live collections were written at 256 by the test fake, so the
- * first real 3072-dimension vector would have been rejected by a collection nobody had noticed
- * was the wrong shape. A number derived from the model cannot drift from the model.
- */
+/** The similarity cache compares a prompt only with prompts the same model embedded, so the
+ * model is read from `model_config` and not from the environment (SPEC.md §9). */
 export async function similarityDeps(): Promise<SimilarityCacheDeps> {
-	if (!vectorClient) vectorClient = createVectorClient();
 	const model = await resolveModel(db(), 'embedding');
 	return {
-		client: vectorClient,
-		vectorSize: embeddingDimensionsFor(model.provider, model.modelId),
-		collection: mediaSimilarityCollectionName(model.provider, model.modelId)
+		db: db(),
+		model: embeddingModelKey(model),
+		vectorSize: embeddingDimensionsFor(model.provider, model.modelId)
 	};
 }

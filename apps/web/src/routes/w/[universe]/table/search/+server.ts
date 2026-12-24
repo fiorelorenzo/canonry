@@ -6,7 +6,7 @@
  * lane answered, so a vector match is never claimed to be an exact name.
  */
 import { instantSearch, fastLaneSearch } from '../_server/search.js';
-import { tableGatewayCredentials, tableVectorClient } from '../_server/deps.js';
+import { tableGatewayCredentials } from '../_server/deps.js';
 import { requireTableAccess } from '../_server/guard.js';
 import { db } from '#lib/server/db.ts';
 import type { RequestHandler } from './$types';
@@ -36,9 +36,9 @@ export const GET: RequestHandler = async (event) => {
 		{
 			db: conn,
 			userId: access.userId,
-			qdrant: tableVectorClient(),
 			gatewayCredentials: tableGatewayCredentials,
-			locale: event.locals.locale
+			locale: event.locals.locale,
+			signal: event.request.signal
 		},
 		access.universe.id,
 		q

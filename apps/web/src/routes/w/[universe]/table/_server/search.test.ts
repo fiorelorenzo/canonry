@@ -1,105 +1,201 @@
-import type { Db } from '@canonry/db';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+/** LOR-1793: what the table's search by meaning sends and shows, over real points. Only the
+ * embedding call and the configured model are stood in for. */
+import { randomUUID } from 'node:crypto';
+import { addExclusion, closeDb, createDataSource, createDb, eq, type Db } from '@canonry/db';
+import { entity, SHIPPED_ENTITY_KIND_ID, universe, user } from '@canonry/db/schema';
+import { embeddingModelKey, upsertLoreChunks, type LoreChunk } from '@canonry/vector';
+import type * as Ai from '@canonry/ai';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fastLaneSearch } from './search.js';
 
-/** Every point of the world, as the vector store would rank them: the store's own floor and
- * limit are applied here, so what the test sees is what the search asked for. */
-let points: { url: string; score: number; text: string }[] = [];
+const QWEN = { provider: 'alibaba', modelId: 'qwen3-embedding-4b' };
+const OTHER = { provider: 'openai', modelId: 'text-embedding-3-large' };
 
-vi.mock('@canonry/ai', () => ({
-	chargeFor: async () => undefined,
-	resolveModel: async () => ({ provider: 'alibaba', modelId: 'qwen3-embedding-4b' }),
-	ModelNotConfiguredError: class extends Error {}
+const stub = vi.hoisted(() => ({
+	model: {} as { provider: string; modelId: string },
+	sent: [] as { text: string; signal: AbortSignal | undefined }[]
 }));
+
+vi.mock('@canonry/ai', async (original) => ({
+	...(await original<typeof Ai>()),
+	resolveModel: async () => stub.model
+}));
+
 vi.mock('@canonry/media', () => ({
 	GatewayEmbeddingProvider: class {
-		embed = async () => [1];
-	}
-}));
-vi.mock('@canonry/vector', () => ({
-	// Both shapes of "is anything indexed, and where": a Qdrant collection, or rows in Postgres.
-	collectionExists: async () => true,
-	loreCollectionNameForModel: () => 'lore',
-	hasLorePoints: async () => true,
-	embeddingModelKey: () => 'lore',
-	// The query is the last argument whatever carries the store.
-	queryLore: async (...args: unknown[]) => {
-		const query = args.at(-1) as { limit: number; scoreThreshold: number };
-		return points
-			.filter((point) => point.score >= query.scoreThreshold)
-			.sort((a, b) => b.score - a.score)
-			.slice(0, query.limit)
-			.map((point) => ({
-				score: point.score,
-				payload: {
-					url: point.url,
-					pageTitle: point.url,
-					breadcrumb: point.url,
-					text: point.text
-				}
-			}));
+		async embed(text: string, signal?: AbortSignal) {
+			stub.sent.push({ text, signal });
+			return [1, 0];
+		}
 	}
 }));
 
-async function search() {
-	const deps = {
-		db: {} as Db,
-		userId: 'gm',
-		qdrant: {} as never,
-		gatewayCredentials: () => ({ apiKey: 'unused' }),
-		locale: 'en' as const
-	};
-	const result = await fastLaneSearch(deps, 'world', 'who is this');
-	return result.lane === 'fast' ? result.hits : [];
-}
+const DATABASE_URL =
+	process.env.TEST_DATABASE_URL ??
+	process.env.DATABASE_URL ??
+	'postgres://canonry:canonry@127.0.0.1:55432/canonry';
 
-describe('the table search by meaning', () => {
+/** The urls of the page rows, in the order shown. */
+const urls = (hits: object[]) => hits.map((hit) => ('url' in hit ? hit.url : undefined));
+
+const ENTRY_BODY = 'She keeps the Gilded Rat. She was a field surgeon through the Sable Winter.';
+
+describe('fastLaneSearch', () => {
+	let db: Db;
+	const userId = `table-search-${randomUUID()}`;
+	const worlds: string[] = [];
+
+	beforeAll(async () => {
+		db = createDb(DATABASE_URL);
+		await db.insert(user).values({ id: userId, name: 'GM', email: `${userId}@canonry.invalid` });
+	});
+
+	afterAll(async () => {
+		for (const id of worlds) await db.delete(universe).where(eq(universe.id, id));
+		await db.delete(user).where(eq(user.id, userId));
+		await closeDb(db);
+	});
+
 	beforeEach(() => {
-		points = [];
+		stub.model = QWEN;
+		stub.sent = [];
 	});
 
-	it('shows one row for an entry that several points find, with the best of them', async () => {
-		points = [
-			{ url: 'entry:vane', score: 0.62, text: 'body' },
-			{ url: 'entry:vane', score: 0.71, text: 'name' },
-			{ url: 'entry:oswald', score: 0.6, text: 'other' }
-		];
+	/** A world with one source, and a way to put a point in it `cosine` away from any query. */
+	async function world() {
+		const slug = `table-search-${randomUUID()}`;
+		const [row] = await db
+			.insert(universe)
+			.values({ ownerUserId: userId, name: 'Table search', slug, kind: 'homebrew' })
+			.returning();
+		const universeId = row!.id;
+		worlds.push(universeId);
+		const source = await createDataSource(db, { universeId, type: 'text', name: 'Wiki' });
+		const point = (
+			url: string,
+			cosine: number,
+			extra: { text?: string; entityId?: string; kind?: 'body' | 'entity' } = {}
+		): LoreChunk => ({
+			id: randomUUID(),
+			vector: [cosine, Math.sqrt(1 - cosine * cosine)],
+			payload: {
+				text: extra.text ?? `Something said on ${url}.`,
+				breadcrumb: url,
+				pageTitle: url,
+				url,
+				pageUpdatedAt: new Date().toISOString(),
+				indexedAt: new Date().toISOString(),
+				universeId,
+				dataSourceId: source.id,
+				entityId: extra.entityId ?? null,
+				sectionSummary: '',
+				questionsThisExcerptCanAnswer: [],
+				excerptKeywords: [],
+				pointKind: extra.kind ?? 'body',
+				entityType: null,
+				language: null
+			}
+		});
+		const index = (points: LoreChunk[]) =>
+			upsertLoreChunks(db, embeddingModelKey(stub.model), points);
+		const search = (query = 'the surgeon', signal?: AbortSignal) =>
+			fastLaneSearch(
+				{ db, userId, gatewayCredentials: () => ({ apiKey: 'k' }), locale: 'en', signal },
+				universeId,
+				query
+			);
+		return { universeId, sourceId: source.id, point, index, search };
+	}
 
-		const hits = await search();
-
-		expect(hits.map((hit) => [hit.url, hit.excerpt])).toEqual([
-			['entry:vane', 'name'],
-			['entry:oswald', 'other']
+	it("shows an entry's own point as the entry, with a sentence of its text", async () => {
+		const { universeId, point, index, search } = await world();
+		const [entry] = await db
+			.insert(entity)
+			.values({
+				universeId,
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
+				name: 'Mother Sennah',
+				slug: 'mother-sennah',
+				body: ENTRY_BODY
+			})
+			.returning();
+		const url = `canonry://entity/${entry!.id}`;
+		await index([
+			point(url, 0.9, {
+				text: 'Mother Sennah\ntype: character\nsummary: She keeps the Gilded Rat.',
+				entityId: entry!.id,
+				kind: 'entity'
+			}),
+			point(url, 0.8, { text: ENTRY_BODY, entityId: entry!.id })
 		]);
+
+		const { hits } = await search();
+
+		expect(hits).toEqual([
+			expect.objectContaining({
+				id: entry!.id,
+				slug: 'mother-sennah',
+				name: 'Mother Sennah',
+				type: 'character'
+			})
+		]);
+		expect(ENTRY_BODY).toContain(hits[0]!.excerpt);
+		expect(hits[0]!.excerpt).not.toBe('');
 	});
 
-	it('shows only the few best of many matches, however many points the first of them has', async () => {
-		points = [
-			...Array.from({ length: 6 }, (_, i) => ({
-				url: 'entry:long',
-				score: 0.8 - i / 100,
-				text: `chunk ${i}`
-			})),
-			...Array.from({ length: 12 }, (_, i) => ({
-				url: `entry:${i}`,
-				score: 0.7 - i / 100,
-				text: 'x'
-			}))
-		];
+	it('shows three rows at most, one per page, best first', async () => {
+		const { point, index, search } = await world();
+		await index([
+			point('wiki://a', 0.9),
+			point('wiki://a', 0.85),
+			point('wiki://b', 0.8),
+			point('wiki://c', 0.7),
+			point('wiki://d', 0.6)
+		]);
 
-		const urls = (await search()).map((hit) => hit.url);
+		const { hits } = await search();
 
-		expect(urls.slice(0, 3)).toEqual(['entry:long', 'entry:0', 'entry:1']);
-		expect(urls.length).toBeLessThanOrEqual(5);
-		expect(new Set(urls).size).toBe(urls.length);
+		expect(urls(hits)).toEqual(['wiki://a', 'wiki://b', 'wiki://c']);
 	});
 
-	it('shows nothing when everything scores as low as an unrelated entry does', async () => {
-		points = [
-			{ url: 'entry:a', score: 0.3, text: 'a' },
-			{ url: 'entry:b', score: 0.2, text: 'b' }
-		];
+	it("sends a Qwen3 model its query instruction, and shows what clears that model's floor", async () => {
+		const { point, index, search } = await world();
+		await index([point('wiki://near', 0.45), point('wiki://far', 0.3)]);
 
-		expect(await search()).toEqual([]);
+		const { hits } = await search('the surgeon');
+
+		expect(stub.sent[0]!.text).toMatch(/^Instruct: .+\nQuery:the surgeon$/);
+		expect(urls(hits)).toEqual(['wiki://near']);
+	});
+
+	it('sends another model the query as typed, under its own floor', async () => {
+		stub.model = OTHER;
+		const { point, index, search } = await world();
+		await index([point('wiki://near', 0.55), point('wiki://between', 0.45)]);
+
+		const { hits } = await search('the surgeon');
+
+		expect(stub.sent[0]!.text).toBe('the surgeon');
+		expect(urls(hits)).toEqual(['wiki://near']);
+	});
+
+	it("leaves out a page the source's exclusions name", async () => {
+		const { sourceId, point, index, search } = await world();
+		await addExclusion(db, { dataSourceId: sourceId, urlPattern: 'wiki://private/*' });
+		await index([point('wiki://private/plot', 0.9), point('wiki://town', 0.8)]);
+
+		const { hits } = await search();
+
+		expect(urls(hits)).toEqual(['wiki://town']);
+	});
+
+	it('hands the embedding call the signal that drops it', async () => {
+		const { point, index, search } = await world();
+		await index([point('wiki://a', 0.9)]);
+		const { signal } = new AbortController();
+
+		await search('the surgeon', signal);
+
+		expect(stub.sent[0]!.signal).toBe(signal);
 	});
 });

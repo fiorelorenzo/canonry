@@ -1,7 +1,7 @@
 /**
  * The crawl -> chunk -> extract -> embed -> upsert pipeline (SPEC.md §7/§11.3, issue
  * #58). Every dependency is injected - the wiki client, the extractor, the embedder, the
- * Qdrant client - so the same function runs against a real wiki and real models in
+ * database - so the same function runs against a real wiki and real models in
  * production, and against a fixture server with deterministic extractor/embedder
  * implementations in tests, with no branch anywhere for "is this a test".
  */
@@ -13,13 +13,12 @@ import {
 	requireIndexableDataSource
 } from '@canonry/db';
 import {
-	countPoints,
+	assertEmbeddingWidth,
+	countLorePoints,
 	deleteLorePage,
-	ensureCollection,
 	findPageUpdatedAt,
 	upsertLoreChunks,
-	type LoreChunk,
-	type QdrantClient
+	type LoreChunk
 } from '@canonry/vector';
 import { detectLanguage } from '@canonry/lang';
 import { chunkWikiPage, DEFAULT_CHUNK_TOKEN_BUDGET } from './chunking.js';
@@ -27,7 +26,6 @@ import type { ChunkExtractor } from './extraction.js';
 import type { Embedder } from './embedding.js';
 import { chunkPointId } from './point-id.js';
 import type { WikiClient } from './wiki-client.js';
-import { withWriteRetry } from './write-retry.js';
 
 export interface IndexDataSourcePageDeps {
 	wikiClient: WikiClient;
@@ -37,17 +35,16 @@ export interface IndexDataSourcePageDeps {
 
 export interface IndexDataSourceDeps extends IndexDataSourcePageDeps {
 	db: Db;
-	vectorClient: QdrantClient;
 }
 
 export interface IndexDataSourceOptions {
 	dataSourceId: string;
-	/** Which universe's collection this run writes into. Explicit rather than read off
+	/** Which universe's points this run writes. Explicit rather than read off
 	 * `data_source.universe_id` because that column is nullable for a shared official
-	 * corpus (source.ts's own comment) - the caller decides the target collection either
-	 * way, this pipeline only writes to the one it is given. */
+	 * corpus (source.ts's own comment): the caller decides. */
 	universeId: string;
-	collectionName: string;
+	/** `embeddingModelKey` of the model `deps.embedder` calls, and its width. */
+	embeddingModel: string;
 	vectorSize: number;
 	chunkTokenBudget?: number;
 }
@@ -71,20 +68,22 @@ export interface IndexDataSourceResult {
 
 /** Indexes one page if (and only if) it changed since the last run - the idempotency
  * check of issue #58: an unchanged page's `updatedAt` compares equal to what is already
- * stored, and the pipeline makes zero extractor/embedder/Qdrant-write calls for it. */
+ * stored, and the pipeline makes zero extractor, embedder and write calls for it. */
 async function indexPage(
-	deps: IndexDataSourcePageDeps & { db: Db; vectorClient: QdrantClient },
+	deps: IndexDataSourceDeps,
 	options: IndexDataSourceOptions,
 	title: string
 ): Promise<IndexPageOutcome> {
 	const page = await deps.wikiClient.getPage(title);
 	const pageUpdatedAt = page.updatedAt.toISOString();
 
-	const existingUpdatedAt = await findPageUpdatedAt(deps.vectorClient, options.collectionName, {
+	const stored = {
 		universeId: options.universeId,
+		model: options.embeddingModel,
 		dataSourceId: options.dataSourceId,
 		url: page.url
-	});
+	};
+	const existingUpdatedAt = await findPageUpdatedAt(deps.db, stored);
 	if (existingUpdatedAt === pageUpdatedAt) {
 		return { title: page.title, url: page.url, skipped: true, chunkCount: 0 };
 	}
@@ -99,6 +98,7 @@ async function indexPage(
 		)
 	);
 	const vectors = await deps.embedder(wikiChunks.map((chunk) => chunk.text));
+	assertEmbeddingWidth(vectors, options.embeddingModel, options.vectorSize);
 
 	const indexedAt = new Date().toISOString();
 	const loreChunks: LoreChunk[] = wikiChunks.map((chunk, i) => {
@@ -115,6 +115,7 @@ async function indexPage(
 				indexedAt,
 				universeId: options.universeId,
 				dataSourceId: options.dataSourceId,
+				entityId: null,
 				sectionSummary: chunkMetadata.sectionSummary,
 				questionsThisExcerptCanAnswer: chunkMetadata.questionsThisExcerptCanAnswer,
 				excerptKeywords: chunkMetadata.excerptKeywords,
@@ -133,16 +134,12 @@ async function indexPage(
 		};
 	});
 
-	// Stale chunks first, in case this page shrank since the last run and would
-	// otherwise leave orphaned points at indices past the new chunk count. Both are safe to
-	// repeat: the delete is by filter and every point id is derived.
-	await withWriteRetry(async () => {
-		await deleteLorePage(deps.vectorClient, options.collectionName, {
-			universeId: options.universeId,
-			dataSourceId: options.dataSourceId,
-			url: page.url
-		});
-		await upsertLoreChunks(deps.vectorClient, options.collectionName, loreChunks);
+	// Stale chunks first, in case this page shrank since the last run and would otherwise leave
+	// points at indices past the new chunk count. One transaction, so a search never sees the
+	// page half written.
+	await deps.db.transaction(async (tx) => {
+		await deleteLorePage(tx, stored);
+		await upsertLoreChunks(tx, options.embeddingModel, loreChunks);
 	});
 
 	return { title: page.title, url: page.url, skipped: false, chunkCount: loreChunks.length };
@@ -162,25 +159,16 @@ export async function indexDataSource(
 	await markIndexingStarted(deps.db, options.dataSourceId);
 
 	try {
-		await ensureCollection(deps.vectorClient, {
-			name: options.collectionName,
-			vectorSize: options.vectorSize,
-			// Indexed lore is the product of a real crawl, so a width change is a re-index someone
-			// has to ask for, never something this pipeline destroys on its own initiative.
-			onDimensionMismatch: 'throw'
-		});
-
 		const titles = await deps.wikiClient.listPageTitles();
 		const pages: IndexPageOutcome[] = [];
 		for (const title of titles) {
 			pages.push(await indexPage(deps, options, title));
 		}
 
-		const totalChunkCount = await countPoints(deps.vectorClient, options.collectionName, {
-			must: [
-				{ key: 'universe_id', value: options.universeId },
-				{ key: 'data_source_id', value: options.dataSourceId }
-			]
+		const totalChunkCount = await countLorePoints(deps.db, {
+			universeId: options.universeId,
+			model: options.embeddingModel,
+			dataSourceId: options.dataSourceId
 		});
 
 		await markIndexed(deps.db, options.dataSourceId, { chunkCount: totalChunkCount });

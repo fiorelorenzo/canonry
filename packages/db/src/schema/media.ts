@@ -133,7 +133,7 @@ export const mediaAsset = pgTable(
 		// that holds a picture back from players even after its entry is revealed, false
 		// by default, and no code path flips it as a side effect of anything else.
 		gmOnly: boolean('gm_only').notNull().default(false),
-		// For the similarity cache of SPEC.md §9: the vector lives in Qdrant, this is the
+		// For the similarity cache of SPEC.md §9: the vector lives in `prompt_point`, this is the
 		// key that ties a hit back to the stored file.
 		similarityKey: text('similarity_key'),
 		credits: numeric('credits', { precision: 12, scale: 4, mode: 'number' }).notNull().default(0),

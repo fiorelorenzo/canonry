@@ -196,7 +196,7 @@ app_image_var() {
 
 # --- compose ------------------------------------------------------------
 # Every deploy/rollback invocation of compose goes through this one function
-# so the project name (hence the postgres/qdrant volume names) stays stable
+# so the project name (hence the volume names) stays stable
 # across releases, while the compose file and its .env come from whichever
 # release directory is passed in.
 compose_cmd() {
@@ -226,9 +226,10 @@ compose_cmd() {
 # image's major. (Postgres 18's image defaults to <mount>/18/docker instead, which would
 # put a second cluster next to an old one inside the same volume.)
 
-# postgres_image_major IMAGE -> the major of postgres:<major>[.minor][-variant], else nothing
+# postgres_image_major IMAGE -> the major of postgres:<major>[.minor][-variant] or of
+# pgvector:pg<major>[-variant], else nothing
 postgres_image_major() {
-	printf '%s\n' "$1" | sed -nE 's#^([^/@]+/)*postgres:([0-9]+)([.-].*)?$#\2#p'
+	printf '%s\n' "$1" | sed -nE 's#^([^/@]+/)*(postgres:|pgvector:pg)([0-9]+)([.-].*)?$#\3#p'
 }
 
 # check_postgres_volume APP STACK RELEASE_DIR
@@ -250,7 +251,7 @@ check_postgres_volume() {
 
 	want=$(postgres_image_major "$image")
 	if [ -z "$want" ]; then
-		log "REFUSING: the postgres service's image '$image' does not name a major (postgres:<major>), so it cannot be checked against the stack's data"
+		log "REFUSING: the postgres service's image '$image' does not name a major (postgres:<major> or pgvector:pg<major>), so it cannot be checked against the stack's data"
 		return 1
 	fi
 

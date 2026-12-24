@@ -152,8 +152,8 @@ cannot drift quietly.
 ### Corpus format
 
 A `RetrievalCorpus` (`src/retrieval/types.ts`) is a set of `chunks` (`id`,
-`entitySlug`, `breadcrumb`, `text`, optional `keywords`, mirroring the Qdrant
-payload fields of SPEC.md §11.3) and `questions` (`id`, `question`,
+`entitySlug`, `breadcrumb`, `text`, optional `keywords`, mirroring the lore
+point fields of SPEC.md §11.3) and `questions` (`id`, `question`,
 `relevantChunkIds` ordered best-first).
 
 `src/retrieval/corpus/valdoria-reach.ts` builds its chunks by running the
@@ -215,8 +215,8 @@ monotonically. `pnpm --filter @canonry/eval test` runs all of this as
 SPEC.md §17: "an Italian question against an English canon must find the English
 chunk, which makes the embedding model a multilingual choice rather than a free one,
 and makes cross-lingual retrieval a test rather than a hope."
-`packages/indexing/src/cross-lingual-retrieval.test.ts` is that test: against real
-Qdrant, it indexes bilingual content and queries across the language boundary in both
+`packages/indexing/src/cross-lingual-retrieval.test.ts` is that test: against the real
+vector table, it indexes bilingual content and queries across the language boundary in both
 directions (Italian query against English content, English query against Italian
 content), quoting the actual rank/MRR `hashingEmbedder` (this box's only network-free
 vectoriser - no AI Gateway credentials exist here) achieves, next to a same-language
@@ -246,7 +246,7 @@ reasoning, in the admin models panel (`apps/web/src/routes/admin/models/+page.sv
 ### What is proven and what is not
 
 **Proven** (this box, no credential needed): the indexing pipeline detects and tags
-each chunk's own language in the Qdrant payload (`pipeline.test.ts`'s language-tagging
+each chunk's own language on its point (`pipeline.test.ts`'s language-tagging
 test), nothing in `queryLore`/`scoreLoreHits` filters on that field
 (`packages/vector/src/lore.test.ts`, `cross-lingual-retrieval.test.ts`'s second
 `describe` block), and today's fallback vectoriser's actual cross-lingual rank/MRR
@@ -265,7 +265,7 @@ makes.
 Everything above measures a harness against a stub, because until 2026-08-15 this box had
 no gateway credential. It now has one, and `packages/bench` is the credentialed half:
 `packages/eval` stays pure, and the package next to it runs the product's own functions
-against a real gateway, a real Postgres and a real Qdrant. Its README describes how; this
+against a real gateway and a real Postgres. Its README describes how; this
 section records what the first run found, because several of the numbers contradict what
 this document assumed.
 
@@ -391,7 +391,7 @@ reseeded entities with a fresh random id on every run, which `indexDataSource` n
 noticed but `indexEntity`'s delete-before-upsert does - it deletes a universe's own-canon
 points by the *current* run's entity id, so a random id every reseed meant every repeat
 run of `seed`, `loremaster-e2e` or `retrieval-sweep` against an already-indexed universe
-left the previous run's points orphaned in Qdrant, doubling the corpus a second run
+left the previous run's points orphaned, doubling the corpus a second run
 silently measured against (64 points where 32 were seeded, confirmed by scrolling the
 collection). `seedWorld` now derives each entity's id deterministically from
 `(universeId, slug)`, so a reseed replaces its own prior points instead of shadowing them.
