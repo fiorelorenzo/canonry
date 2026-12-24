@@ -422,6 +422,21 @@
 		--dark-info: #9cc8de;
 		--dark-info-bg: #1d3440;
 		--dark-scrim: rgb(5 3 2 / 0.68);
+
+		/* The Loremaster's face (RD5). One set for both palettes: he is a picture, and a
+		 * picture keeps its colours when the page goes dark. Only his hand-drawn parts
+		 * have literals of their own, the rest is the manuscript's light palette. */
+		--sage-outline: var(--light-ink);
+		--sage-amber: var(--light-lore-line);
+		--sage-band: var(--light-lore);
+		--sage-lens: var(--light-paper);
+		--sage-beard: var(--light-panel-2);
+		--sage-fold: #d9c7ac;
+		--sage-skin: #efc39a;
+		--sage-nose: #dfa678;
+		--sage-blush: #e8ab86;
+		--sage-asleep-amber: var(--light-line-2);
+		--sage-asleep-band: var(--light-muted);
 	}
 
 	[data-theme='dark'] {
