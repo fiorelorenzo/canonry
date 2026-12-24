@@ -5,16 +5,20 @@
 	 */
 	import {
 		drawFace,
-		EYE_RADIUS,
-		LID_WIDTH,
-		PUPIL_RADIUS,
+		facePaint,
+		type FaceShape,
 		type FaceState
 	} from '@canonry/tokens/loremaster-face';
 
 	let { state, size = 36 }: { state: FaceState; size?: number } = $props();
 
 	let drawing = $derived(drawFace(state, size));
-	let body = $derived(state === 'asleep' ? 'var(--color-line-2)' : 'var(--color-lore-line)');
+	let shapes: (FaceShape & { dash?: string })[] = $derived([
+		...drawing.under,
+		...drawing.eyes.flatMap((eye) => eye.shapes),
+		{ ...drawing.chain, dash: drawing.dash?.join(' ') },
+		...drawing.over
+	]);
 </script>
 
 <svg
@@ -24,26 +28,18 @@
 	class="shrink-0"
 	aria-hidden="true"
 >
-	<path
-		d={drawing.line}
-		fill="none"
-		stroke={body}
-		stroke-width={drawing.strokeWidth}
-		stroke-linecap="round"
-		stroke-dasharray={drawing.dash?.join(' ')}
-	/>
-	{#each drawing.eyes as eye (eye.x)}
-		<circle cx={eye.x} cy={eye.y} r={EYE_RADIUS} fill={body} />
-		{#if eye.lid === null}
-			<circle cx={eye.pupil.x} cy={eye.pupil.y} r={PUPIL_RADIUS} fill="var(--color-paper)" />
-		{:else}
+	<g transform={drawing.lean}>
+		{#each shapes as shape, i (i)}
 			<path
-				d={eye.lid}
-				fill="none"
-				stroke="var(--color-paper)"
-				stroke-width={LID_WIDTH}
+				d={shape.d}
+				fill={facePaint(shape.fill, state)}
+				stroke={facePaint(shape.stroke, state)}
+				stroke-width={shape.width}
 				stroke-linecap="round"
+				stroke-linejoin="round"
+				stroke-dasharray={shape.dash}
+				transform={shape.turn}
 			/>
-		{/if}
-	{/each}
+		{/each}
+	</g>
 </svg>

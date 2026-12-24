@@ -130,27 +130,29 @@ describe('LoremasterFace', () => {
 		}
 	});
 
-	it('takes a heavier line under 40px', () => {
-		expect(draw('idle', 96)).toContain('stroke-width="11"');
-		expect(draw('idle', 39)).toContain('stroke-width="13"');
-		expect(draw('idle', 28)).toContain('stroke-width="15"');
+	it('takes the small cut under 40px: fewer parts and a heavier chain', () => {
+		const paths = (size: number) => draw('idle', size).match(/<path /g)!.length;
+		const chain = (size: number) =>
+			draw('idle', size).match(/k-chain[^>]*stroke-width="(\d+)"/)![1];
+		expect([chain(40), chain(39)]).toEqual(['5', '8']);
+		expect(paths(39)).toBeLessThan(paths(40));
 	});
 
-	it('draws the line by its legend: solid at rest, dashed proposing, dotted reading', () => {
+	it('draws the chain by its legend: solid at rest, dashed proposing, dotted reading', () => {
 		expect(draw('idle', 96)).not.toContain('stroke-dasharray');
-		expect(draw('drafting', 96)).toContain('stroke-dasharray="6.6 19.8');
-		expect(draw('reading', 96)).toContain('stroke-dasharray="0.1 17.6');
+		expect(draw('drafting', 96)).toContain('stroke-dasharray="5.5 11"');
+		expect(draw('reading', 96)).toContain('stroke-dasharray="0.1 9.5"');
 	});
 
-	it('draws every state differently', () => {
+	it.each([22, 96])('draws every state differently at %ipx', (size) => {
 		const drawings = FACE_STATES.map((face) =>
-			draw(face, 96).replace(/^[\s\S]*?<g class="k-bob[^>]*>|<\/g><\/svg>[\s\S]*$/g, '')
+			draw(face, size).replace(/^[\s\S]*?<g class="k-bob[^>]*>|<\/svg>[\s\S]*$/g, '')
 		);
 		expect(new Set(drawings).size).toBe(FACE_STATES.length);
 	});
 
 	it('paints no amber while asleep', () => {
-		expect(draw('asleep', 96)).not.toContain('lore-line');
-		expect(draw('idle', 96)).toContain('lore-line');
+		expect(draw('asleep', 96)).not.toMatch(/--sage-(amber|band)/);
+		expect(draw('idle', 96)).toContain('--sage-amber');
 	});
 });

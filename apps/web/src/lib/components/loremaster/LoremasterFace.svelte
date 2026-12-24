@@ -1,6 +1,6 @@
 <script lang="ts">
 	/**
-	 * The Loremaster's face (decision RD5), drawn from the geometry in
+	 * The Loremaster's face (decision RD5), an old sage drawn from the geometry in
 	 * `@canonry/tokens/loremaster-face`.
 	 *
 	 * The face never appears alone. This component draws it with the sentence that says the
@@ -12,10 +12,9 @@
 	 */
 	import {
 		drawFace,
-		EYE_RADIUS,
-		LID_WIDTH,
-		PUPIL_RADIUS,
+		facePaint,
 		type FaceEye,
+		type FaceShape,
 		type FaceState
 	} from '@canonry/tokens/loremaster-face';
 	import { untrack, type Snippet } from 'svelte';
@@ -65,27 +64,24 @@
 	const drawing = $derived(drawFace(held.value.face, size));
 </script>
 
-{#snippet eye({ x, y, lid, pupil }: FaceEye)}
-	<circle cx={x} cy={y} r={EYE_RADIUS} fill="var(--body)" />
-	{#if lid === null}
-		<g class="k-eye" style="transform-origin: {x}px {y}px">
-			<circle
-				class="k-pupil"
-				cx={pupil.x}
-				cy={pupil.y}
-				r={PUPIL_RADIUS}
-				fill="var(--color-paper)"
-			/>
+{#snippet shape({ d, fill, stroke, width, turn }: FaceShape)}
+	<path
+		{d}
+		fill={facePaint(fill, held.value.face)}
+		stroke={facePaint(stroke, held.value.face)}
+		stroke-width={width}
+		stroke-linecap="round"
+		stroke-linejoin="round"
+		transform={turn}
+	/>
+{/snippet}
+
+{#snippet eye({ x, y, open, shapes }: FaceEye)}
+	<g class={open ? 'k-eye' : undefined} style="transform-origin: {x}px {y}px">
+		<g class={open ? 'k-pupil' : undefined}>
+			{#each shapes as part (part.d)}{@render shape(part)}{/each}
 		</g>
-	{:else}
-		<path
-			d={lid}
-			fill="none"
-			stroke="var(--color-paper)"
-			stroke-width={LID_WIDTH}
-			stroke-linecap="round"
-		/>
-	{/if}
+	</g>
 {/snippet}
 
 <span
@@ -96,7 +92,6 @@
 >
 	<svg
 		class="lore lore-{held.value.face} flex-none overflow-visible"
-		style:--body={held.value.face === 'asleep' ? 'var(--color-line-2)' : 'var(--color-lore-line)'}
 		style:--period={drawing.dash ? -(drawing.dash[0] + drawing.dash[1]) : 0}
 		viewBox={drawing.viewBox}
 		width={drawing.width}
@@ -104,18 +99,22 @@
 		focusable="false"
 		aria-hidden="true"
 	>
-		<g class="k-bob">
-			<path
-				class="k-line"
-				d={drawing.line}
-				fill="none"
-				stroke="var(--body)"
-				stroke-width={drawing.strokeWidth}
-				stroke-linecap="round"
-				stroke-dasharray={drawing.dash?.join(' ')}
-			/>
-			{@render eye(drawing.eyes[0])}
-			{@render eye(drawing.eyes[1])}
+		<g transform={drawing.lean}>
+			<g class="k-bob">
+				{#each drawing.under as part, i (i)}{@render shape(part)}{/each}
+				{@render eye(drawing.eyes[0])}
+				{@render eye(drawing.eyes[1])}
+				<path
+					class="k-chain"
+					d={drawing.chain.d}
+					fill="none"
+					stroke={facePaint(drawing.chain.stroke, held.value.face)}
+					stroke-width={drawing.chain.width}
+					stroke-linecap="round"
+					stroke-dasharray={drawing.dash?.join(' ')}
+				/>
+				{#each drawing.over as part, i (i)}{@render shape(part)}{/each}
+			</g>
 		</g>
 	</svg>
 	<span class="min-w-0">
@@ -134,8 +133,8 @@
 			animation: blink 5.2s infinite;
 		}
 
-		.lore-reading .k-line,
-		.lore-drafting .k-line {
+		.lore-reading .k-chain,
+		.lore-drafting .k-chain {
 			animation: flow 1.3s linear infinite;
 		}
 
@@ -145,12 +144,12 @@
 
 		.lore-done .k-bob {
 			animation: hop var(--transition-duration-spring) var(--ease-spring) 1;
-			transform-origin: 64px 100px;
+			transform-origin: 64px 134px;
 		}
 
 		.lore-waiting .k-bob {
 			animation: nudge var(--transition-duration-spring) var(--ease-spring) 1;
-			transform-origin: 64px 80px;
+			transform-origin: 64px 110px;
 		}
 	}
 
@@ -174,7 +173,7 @@
 	@keyframes scan {
 		0%,
 		100% {
-			transform: translateX(-5px);
+			transform: translateX(-3px);
 		}
 		50% {
 			transform: translateX(3px);
