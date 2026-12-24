@@ -288,22 +288,29 @@ const SYSTEM =
 	`sentence, the predicate key, the subject and the object. Write ${SELF} for the entry itself, ` +
 	'including a pronoun or an implied subject that refers to it, also where the pronoun is the ' +
 	'object, and never write a pronoun itself as a subject or an object. A sentence in the ' +
-	'entry of a place puts somebody there only when it says so. Write any other subject or ' +
+	'entry of a place puts somebody there only when it says where they are or live, not when it ' +
+	'only says what they do. Write any other subject or ' +
 	'object as the name is written in that sentence, not translated; if the sentence does not ' +
 	'name it, leave the claim out. For a predicate that takes a value, the object is the words of ' +
 	'the sentence, copied exactly and not translated.\n' +
 	'A status is the condition something is in now: whether it lives, exists, still operates, is ' +
 	'whole or is free, such as missing or in ruins. It never says what something is: a role, ' +
 	'title, office, trade, kind of place or description is no status, and neither is a fragment ' +
-	'that only names one. Nor is where something is or how it is kept. Give only the words of ' +
-	'the condition, without the intensifiers, durations or comparisons around them. Who keeps, ' +
-	'runs, leads, serves or belongs to something is that relation, where a predicate fits (to ' +
-	'keep or run a place is to own it), and not a status.\n' +
+	'that only names one. Nor is where something is. Give only the words of the condition, ' +
+	'without the intensifiers, durations or comparisons around them. Who keeps, leads, serves ' +
+	'or belongs to something is that relation, where a predicate fits, and not a status.\n' +
+	'Ownership is said in many ways: by a noun naming who something belongs to, by a verb of ' +
+	'having or keeping it, or by a possessive. The owner is always the subject and the thing the ' +
+	'object, also where the sentence starts from the thing. Keeping a place as one’s own, as an ' +
+	'innkeeper keeps an inn, is owning it; only managing or running it for somebody else is ' +
+	'not.\n' +
 	'In names, list every proper name of a person, place, group, item or event that the ' +
 	'sentences mention, as written, with its kind. A name is what one particular thing is ' +
 	'called: a pronoun, a title or office on its own, and a common noun with an article that ' +
 	'refers back to something are not names, capitalised or not. A name written with a title ' +
-	'in front of it is written whole, title included. Common nouns are not names.';
+	'in front of it is written whole, title included. Common nouns are not names. Words that ' +
+	`stand for the entry itself, such as a short or translated form of its name, are the entry: ` +
+	`write ${SELF} for them and leave them out of names.`;
 
 /** The entry around a batch: its opening sentences and the neighbours of each sentence to read,
  * in order, with a mark where some were left out. */
@@ -471,12 +478,12 @@ async function readSentences(
 			const predicate = predicates.find((p) => p.key === read.predicate);
 			if (!span || !predicate) continue;
 
-			const subject = endpoint(read.subject, span, self, names, target.language);
+			let subject = endpoint(read.subject, span, self, names, target.language);
 			const literal =
 				predicate.objectKind === 'literal'
 					? literalFrom(read.object, span, predicate, target.language)
 					: null;
-			const object =
+			let object =
 				predicate.objectKind === 'literal'
 					? null
 					: endpoint(read.object, span, self, names, target.language);
@@ -490,6 +497,21 @@ async function readSentences(
 			// A claim about a word that is no name waits for no entry.
 			if ([subject, object].some((end) => end?.type === 'new' && noNewName(end.name, span.text))) {
 				continue;
+			}
+
+			// A relation is sometimes written from the wrong end ("the key owns Ana" for "it
+			// belongs to Ana"). Where what is written cannot be and the other way round can, it is
+			// the other way round.
+			const fits = (end: Endpoint | null, kinds: readonly string[]) =>
+				end?.type !== 'entry' || entityKindAdmitted(kinds, end.entry.kind, kindIndex);
+			if (
+				subject &&
+				object &&
+				!(fits(subject, predicate.allowedFrom) && fits(object, predicate.allowedTo)) &&
+				fits(object, predicate.allowedFrom) &&
+				fits(subject, predicate.allowedTo)
+			) {
+				[subject, object] = [object, subject];
 			}
 
 			let waiting = false;
@@ -520,6 +542,23 @@ async function readSentences(
 				kindIndex
 			);
 			if (violations.length > 0) continue;
+			// A thing is in one state: a second one from the same sentence ("dead and buried")
+			// would only raise a flag against the first. The one the sentence leads with is kept.
+			const before =
+				predicate.key === 'status'
+					? claims.findIndex(
+							(made) =>
+								made.sentenceStart === span.start &&
+								made.predicateId === predicate.id &&
+								made.subjectEntityId === subject.entry.id
+						)
+					: -1;
+			if (before >= 0) {
+				const at = (value: ClaimLiteral) =>
+					nameKey(span.text).indexOf(nameKey(String(value.value)));
+				if (at(literal!) >= at(claims[before]!.objectLiteral!)) continue;
+				claims.splice(before, 1);
+			}
 			claims.push({
 				sentenceStart: span.start,
 				subjectEntityId: subject.entry.id,

@@ -1429,3 +1429,60 @@ describe('what the reading refuses from a model (LOR-1299)', () => {
 		expect(await w.proposals()).toEqual([]);
 	});
 });
+
+describe('a relation the model writes from the wrong end (LOR-1299)', () => {
+	it('turns it round where only the other way can be, and drafts the right kind', async () => {
+		const w = await world([
+			{ name: 'Mother Sennah', type: 'character' },
+			{ name: 'The Glass Key', type: 'item' }
+		]);
+		await w.save('The Glass Key', 'It belongs to Mother Sennah. It belongs to Ysera Holm too.');
+		await w.read(
+			'The Glass Key',
+			scripted({
+				claims: [
+					{
+						quote: 'It belongs to Mother Sennah.',
+						subject: '@self',
+						predicate: 'owns',
+						object: 'Mother Sennah'
+					},
+					{
+						quote: 'It belongs to Ysera Holm too.',
+						subject: '@self',
+						predicate: 'owns',
+						object: 'Ysera Holm'
+					}
+				]
+			})
+		);
+
+		expect((await w.claims()).map((claim) => claim.says)).toEqual([
+			'Mother Sennah owns The Glass Key'
+		]);
+		const drafted = await w.proposals();
+		expect(drafted.map((p) => (p.patch as { type?: string; name?: string }).name)).toEqual([
+			'Ysera Holm'
+		]);
+		expect(JSON.stringify(drafted[0]!.patch)).toContain('character');
+	});
+});
+
+describe('two states from one sentence (LOR-1299)', () => {
+	it('keeps the one the sentence leads with, whichever the model writes first', async () => {
+		const w = await world([{ name: 'Mother Sennah', type: 'character' }]);
+		const body = 'She is missing and presumed lost.';
+		await w.save('Mother Sennah', body);
+		await w.read(
+			'Mother Sennah',
+			scripted({
+				claims: [
+					{ quote: body, subject: '@self', predicate: 'status', object: 'lost' },
+					{ quote: body, subject: '@self', predicate: 'status', object: 'missing' }
+				]
+			})
+		);
+
+		expect((await w.claims()).map((claim) => claim.says)).toEqual(['Mother Sennah status missing']);
+	});
+});
