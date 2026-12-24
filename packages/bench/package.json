@@ -30,6 +30,7 @@
 		"seed": "tsx src/prepare.ts",
 		"rerender": "tsx src/models/rerender.ts",
 		"retrieval-sweep": "tsx src/retrieval-sweep.ts",
+		"embedding-compare": "tsx src/embedding-compare.ts",
 		"matching-sweep": "tsx src/matching-sweep.ts",
 		"relation-label-sweep": "tsx src/relation-label-sweep.ts",
 		"audit-pairs": "tsx src/audit-pairs.ts",
