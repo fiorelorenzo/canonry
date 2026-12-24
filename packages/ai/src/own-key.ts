@@ -12,6 +12,8 @@
  *
  * - until one call is confirmed on it, one call at a time goes out and nothing of its answer is
  *   released before the report;
+ * - an account never has more than a few calls out on its keys, so one that stops working gives
+ *   away no more answers than those (LOR-1716);
  * - a call the report puts on our key, or that the provider refuses, stops the key until it is
  *   replaced or tested; a call that cannot be confirmed either way is not held against the key,
  *   which waits a while instead;
@@ -24,7 +26,9 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Db } from '@canonry/db';
 import { APICallError, wrapLanguageModel, type LanguageModel } from 'ai';
+import type { ModelCallAgent } from '@canonry/db/schema';
 import { byokProviderOptions } from './gateway.js';
+import { modelParams, type ResolvedModel } from './models.js';
 import { OwnKeyError } from './own-key-error.js';
 import {
 	ownKeyState,
@@ -36,6 +40,8 @@ import {
 	type TextKey
 } from './own-key-state.js';
 import { chargeFor } from './prices.js';
+import { isTextKeyProvider, ownTextKeysEnabled } from './text-keys.js';
+import { computeCost, recordCall } from './usage.js';
 
 export { OwnKeyError, type OwnKeyReason } from './own-key-error.js';
 
@@ -44,6 +50,26 @@ interface Account {
 	userId: string;
 	/** Providers whose key of this account carried a call. */
 	used: Set<string>;
+	/** Providers a call of the run went out to on our credentials, with text keys on. */
+	ours: Set<string>;
+	/** Absent for a run that makes no text call. */
+	calls?: AccountCalls | undefined;
+}
+
+/** What the calls of a run are recorded as, and what one that goes out on our credentials has to
+ * pass first. */
+export interface AccountCalls {
+	universeId: string | null;
+	agent: ModelCallAgent;
+	operation: string;
+	/** The model the run is priced by. */
+	model?: ResolvedModel | undefined;
+	/** Filled with the providers a text call went out to on our credentials: such a run is not
+	 * free, whatever else it ran on. */
+	ours?: Set<string> | undefined;
+	/** LOR-1716: awaited before a text call that takes no key of the account's is sent; throwing
+	 * stops it. */
+	beforeOurs?: (() => Promise<void>) | undefined;
 }
 
 const running = new AsyncLocalStorage<Account>();
@@ -54,15 +80,49 @@ export async function runForAccount<T>(
 	db: Db,
 	userId: string | null,
 	used: Set<string>,
-	fn: () => Promise<T>
+	fn: () => Promise<T>,
+	calls?: AccountCalls
 ): Promise<T> {
 	if (userId === null) return fn();
 	const outer = running.getStore();
+	// A run inside another of the same account is held to what that one is held to.
+	const same = outer?.userId === userId ? outer : undefined;
+	const held = same?.calls?.beforeOurs;
+	const own = calls?.beforeOurs;
+	const account: Account = {
+		db,
+		userId,
+		used,
+		ours: calls?.ours ?? new Set(),
+		calls: calls
+			? {
+					...calls,
+					beforeOurs: held
+						? async () => {
+								await held();
+								await own?.();
+							}
+						: own
+				}
+			: same?.calls
+	};
 	try {
-		return await running.run({ db, userId, used }, fn);
+		return await running.run(account, fn);
 	} finally {
-		if (outer && outer.userId === userId) for (const provider of used) outer.used.add(provider);
+		if (same) {
+			for (const provider of used) same.used.add(provider);
+			for (const provider of account.ours) same.ours.add(provider);
+		}
 	}
+}
+
+/** LOR-1716: what `operation` costs the run in progress, from what its calls have done rather
+ * than from what the key looks like now: nothing only when one took the account's key for
+ * `provider` and none went out on ours. A key saved or deleted part way changes neither. */
+export async function priceOfRun(db: Db, operation: string, provider: string): Promise<number> {
+	const account = running.getStore();
+	if (account?.used.has(provider) && account.ours.size === 0) return 0;
+	return (await chargeFor(db, operation)).credits;
 }
 
 /** An image or sound key, for the transport that is about to send with it. */
@@ -208,16 +268,66 @@ const confirmed = (metadata: Metadata): NonNullable<Metadata> => ({
 	canonry: { ownKey: true }
 });
 
+/** LOR-1716: the cost of a refused call whose reader had already gone, which nothing else will
+ * record: it may have run on our account. */
+async function recordLost(
+	account: Account,
+	provider: string,
+	modelId: string,
+	refused: OwnKeyError,
+	latencyMs: number
+): Promise<void> {
+	const { usage } = refused;
+	const { calls } = account;
+	if (!calls || !usage || usage.inputTokens + usage.outputTokens === 0) return;
+	const counts = { ...usage, embeddingTokens: 0, images: 0 };
+	const priced = calls.model;
+	const params =
+		priced?.provider === provider && priced.modelId === modelId
+			? priced.params
+			: await modelParams(account.db, provider, modelId);
+	await recordCall(account.db, {
+		userId: account.userId,
+		universeId: calls.universeId,
+		agent: calls.agent,
+		operation: calls.operation,
+		provider,
+		modelId,
+		...usage,
+		embeddingTokens: 0,
+		credits: 0,
+		costEur: computeCost(params, counts).costEur,
+		latencyMs,
+		requestId: null
+	});
+}
+
 /** `model`, sending the running account's key for `provider` when it has one. */
-export function ownKeyModel(model: Model, provider: string): Model {
+export function ownKeyModel(model: Model, provider: string, modelId = model.modelId): Model {
 	/** The key this call goes out on, or null to send it as it is. */
 	const take = async (params: CallOptions) => {
 		const account = running.getStore();
 		if (!account) return null;
 		const key = await takeTextKey(account.db, account.userId, provider, params.abortSignal);
-		if (!key) return null;
+		if (!key) {
+			// With text keys off every call is ours, checked and priced before the run.
+			if (ownTextKeysEnabled() && isTextKeyProvider(provider)) {
+				await account.calls?.beforeOurs?.();
+				account.ours.add(provider);
+			}
+			return null;
+		}
 		account.used.add(provider);
-		return { ...account, key, sent: ownKeyCallOptions(params, provider, key.apiKey) };
+		const startedAt = performance.now();
+		const lost = (refused: OwnKeyError) =>
+			recordLost(
+				account,
+				provider,
+				modelId,
+				refused,
+				Math.round(performance.now() - startedAt)
+			).catch((error: unknown) => console.error('own key: a lost call was not recorded:', error));
+		return { ...account, key, lost, sent: ownKeyCallOptions(params, provider, key.apiKey) };
 	};
 
 	return wrapLanguageModel({
@@ -227,7 +337,7 @@ export function ownKeyModel(model: Model, provider: string): Model {
 			wrapGenerate: async ({ doGenerate, params, model: inner }) => {
 				const own = await take(params);
 				if (!own) return doGenerate();
-				const { db, userId, key, sent } = own;
+				const { db, userId, key, sent, lost } = own;
 				const call = (async () => {
 					let result;
 					try {
@@ -237,7 +347,10 @@ export function ownKeyModel(model: Model, provider: string): Model {
 					}
 					const served = servedBy(result.providerMetadata);
 					const refused = await settleTextKey(db, userId, key, served, tokens(result.usage));
-					if (refused) throw refused;
+					if (refused) {
+						if (params.abortSignal?.aborted) await lost(refused);
+						throw refused;
+					}
 					const { request: _request, ...answer } = result;
 					return { ...answer, providerMetadata: confirmed(result.providerMetadata) };
 				})();
@@ -246,7 +359,7 @@ export function ownKeyModel(model: Model, provider: string): Model {
 			wrapStream: async ({ doStream, params, model: inner }) => {
 				const own = await take(params);
 				if (!own) return doStream();
-				const { db, userId, key, sent } = own;
+				const { db, userId, key, sent, lost } = own;
 				let result;
 				try {
 					result = await inner.doStream(sent);
@@ -296,7 +409,10 @@ export function ownKeyModel(model: Model, provider: string): Model {
 									const served = servedBy(part.providerMetadata);
 									const usage = tokens(part.usage);
 									const refused = await settleTextKey(db, userId, key, served, usage);
-									if (refused) return send({ type: 'error', error: refused });
+									if (refused) {
+										if (gone) await lost(refused);
+										return send({ type: 'error', error: refused });
+									}
 									held.forEach(send);
 									send({ ...part, providerMetadata: confirmed(part.providerMetadata) });
 									return;
@@ -313,6 +429,7 @@ export function ownKeyModel(model: Model, provider: string): Model {
 								if (!gone) controller.error(error);
 							})
 							.finally(() => {
+								key.land();
 								gone = true;
 								caller?.removeEventListener('abort', abort!);
 								reader.cancel().catch(() => {});

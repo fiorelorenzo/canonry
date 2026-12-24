@@ -101,6 +101,8 @@ import {
 	getBalance,
 	getImportJob,
 	ImportLeaseLostError,
+	InsufficientCreditsError,
+	previewCharge,
 	importQuotaForUser,
 	importUsageForUser,
 	isRelationTypeProposalKind,
@@ -831,13 +833,32 @@ export class ImportJobRunner {
 		const switchedOffNow = async () =>
 			reading === 'model' && !(await universeGenerationOn(db, params.universeId));
 		let switchedOff = await switchedOffNow();
+		let outOfCredits = false;
 
 		try {
 			// Every model call of the run is billed to this account, so each takes the GM's key for
 			// its provider (LOR-1695).
-			await runForAccount(db, params.userId, new Set(), async () => {
+			const calls = {
+				universeId: params.universeId,
+				agent: 'import' as const,
+				operation: 'import.aborted',
+				// LOR-1716: a call that takes no key of the GM's, though the run may have been
+				// admitted as free, is sent only while the balance covers the document it is for.
+				beforeOurs: async () => {
+					if (!params.userId) return;
+					try {
+						await previewCharge(db, params.userId, documentPrice.credits);
+					} catch (error) {
+						if (error instanceof InsufficientCreditsError) outOfCredits = true;
+						throw error;
+					}
+				}
+			};
+			const readDocuments = async () => {
 				const stream = switchedOff ? [] : params.driver.startJob(job);
 				for await (const event of stream) {
+					// The document whose call was refused is left unread, to be read again.
+					if (outOfCredits) break;
 					switchedOff = await switchedOffNow();
 					// A call already made is still paid for and recorded.
 					if (switchedOff && event.type !== 'usage') break;
@@ -863,8 +884,9 @@ export class ImportJobRunner {
 					});
 					if (switchedOff) break;
 				}
-				if (switchedOff) params.driver.cancel(params.dbJobId);
-			});
+				if (switchedOff || outOfCredits) params.driver.cancel(params.dbJobId);
+			};
+			await runForAccount(db, params.userId, new Set(), readDocuments, calls);
 		} finally {
 			clearTimeout(timeoutHandle);
 		}
@@ -878,21 +900,19 @@ export class ImportJobRunner {
 		const settledDocumentIds = new Set(outcomes.map((outcome) => outcome.documentId));
 		const everyDocumentSettled = documentsToRun.every((doc) => settledDocumentIds.has(doc.id));
 		// Stopped by the switch: paused, so it can be continued, with its own words.
-		const finalStatus = statusOf(statusesBefore, everyDocumentSettled);
+		// Out of credits, the unread documents have to stay readable: only this status continues.
+		const finalStatus = outOfCredits
+			? 'stopped_at_ceiling'
+			: statusOf(statusesBefore, everyDocumentSettled);
 		const totals = {
 			documents: settledBefore + outcomes.length,
 			proposals: jobRow.proposalsEmitted + proposalsEmitted
 		};
 		const settled = await settleImportJob(db, params.dbJobId, {
 			status: finalStatus,
-			outcomeNote: buildOutcomeNote(
-				documentsToRun,
-				outcomes,
-				totals,
-				finalStatus,
-				leftOut,
-				switchedOff
-			),
+			outcomeNote: outOfCredits
+				? JSON.stringify({ v: 1, kind: 'no_credits' } satisfies OutcomeNotePayload)
+				: buildOutcomeNote(documentsToRun, outcomes, totals, finalStatus, leftOut, switchedOff),
 			// A resumed run adds to what the earlier one left (the row is 0 on a first run).
 			proposalsEmitted: jobRow.proposalsEmitted + proposalsEmitted,
 			...(leaseHolder ? { leaseHolder } : {})

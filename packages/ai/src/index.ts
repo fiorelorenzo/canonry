@@ -71,6 +71,7 @@ export {
 	takeOwnKey,
 	hasOwnKey,
 	priceForUser,
+	priceOfRun,
 	ownKeyModel,
 	type OwnKey,
 	type OwnKeyReason
