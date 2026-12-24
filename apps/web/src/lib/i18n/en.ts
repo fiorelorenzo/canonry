@@ -2100,7 +2100,6 @@ export const en: Messages = {
 			byName: 'by name',
 			byMeaning: 'close in meaning',
 			found: (count) => `${count} result${count === 1 ? '' : 's'}`,
-			laneStatus: (how, ms) => `${how} · ${ms}ms`,
 			noMatch: (query) => `No match for "${query}".`,
 			aka: (alias) => `aka ${alias}`
 		},

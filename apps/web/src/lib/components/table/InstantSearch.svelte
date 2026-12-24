@@ -3,9 +3,9 @@
 	 * "Who is this" while a player waits (#75). Every keystroke asks the instant lane, an
 	 * indexed name and alias query, and shows its answer at once. Only when that finds nothing
 	 * does a second request search by meaning, which calls an embedding model: it says so
-	 * while it runs and nothing else on the page waits for it. Which lane answered, and how
-	 * long it took, is written under the field. Typing on drops the request in flight, so the
-	 * server drops the embedding call for a query nobody is waiting for.
+	 * while it runs and nothing else on the page waits for it. Which lane answered is written
+	 * under the field. Typing on drops the request in flight, so the server drops the embedding
+	 * call for a query nobody is waiting for.
 	 */
 	import { resolve } from '$app/paths';
 	import SearchIcon from '@lucide/svelte/icons/search';
@@ -36,7 +36,6 @@
 	let query = $state('');
 	let hits = $state<SearchHit[]>([]);
 	let lane = $state<'instant' | 'fast' | null>(null);
-	let elapsedMs = $state<number | null>(null);
 	let fastLaneNote = $state<string | null>(null);
 	let loading = $state(false);
 	let byMeaning = $state(false);
@@ -45,7 +44,6 @@
 	interface SearchResponse {
 		lane: 'instant' | 'fast';
 		hits: EntitySearchHit[] | SearchHit[];
-		elapsedMs: number;
 		unavailableReason?: string;
 	}
 
@@ -70,7 +68,6 @@
 	function show(body: SearchResponse) {
 		lane = body.lane;
 		hits = body.hits;
-		elapsedMs = body.elapsedMs;
 		fastLaneNote = body.unavailableReason ?? null;
 	}
 
@@ -137,7 +134,7 @@
 					{/if}
 				{:else if lane}
 					<p class="text-meta text-muted">
-						{t.laneStatus(lane === 'instant' ? t.byName : t.byMeaning, elapsedMs ?? 0)}
+						{lane === 'instant' ? t.byName : t.byMeaning}
 						{#if hits.length > 0}
 							<span class="sr-only">{t.found(hits.length)}</span>
 						{/if}

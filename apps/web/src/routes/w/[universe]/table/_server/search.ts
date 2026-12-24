@@ -9,7 +9,8 @@
  * gateway's embedding proxy - the same mechanism the similarity cache already uses, no
  * missing AI SDK provider dependency involved) and searches the universe's own lore
  * points, behind the same exclusions Ask applies. What a point says is never shown: the
- * rows are the entries and pages behind the points (`sourcesFromHits`, LOR-1791). If nothing
+ * rows are the entries and pages behind the points (`sourcesFromHits`, LOR-1791). The screen
+ * is on the table, so neither lane quotes what a `:::secret` or `:::gmnote` block holds. If nothing
  * has ever been indexed for this universe - true of a fresh universe that has not run an
  * indexing job yet - this says so plainly instead of throwing, which matches E2's "a card
  * that will never warm this session says so plainly" discipline extended to search.
@@ -23,6 +24,7 @@ import {
 import type { Db, EntitySearchHit } from '@canonry/db';
 import { searchEntitiesByNameOrAlias } from '@canonry/db';
 import { scoreLoreHits } from '@canonry/indexing';
+import { stripSecretsForPlayers } from '@canonry/lang';
 import { GatewayEmbeddingProvider, type EmbeddingProvider } from '@canonry/media';
 import { sourcesFromHits } from '@canonry/tools';
 import { embeddingModelKey, hasLorePoints } from '@canonry/vector';
@@ -82,7 +84,8 @@ export async function instantSearch(
 ): Promise<EntitySearchHit[]> {
 	const hits = await searchEntitiesByNameOrAlias(db, universeId, query, {
 		type: opts?.type,
-		limit: 8
+		limit: 8,
+		readable: stripSecretsForPlayers
 	});
 	// `excerpt` quotes raw `entity.body` text as reading prose, not markdown - a "who is
 	// this" card read mid-scene should never show `[[double brackets]]` syntax, same
@@ -170,7 +173,7 @@ export async function fastLaneSearch(
 		// The table searches this world's own points, so there is no base universe to read.
 		{ db: deps.db, universe: { id: universeId, baseUniverseId: null } },
 		hits.filter((hit) => hit.score >= sent.floor),
-		{ question: query, locale: deps.locale, audience: 'gm' }
+		{ question: query, locale: deps.locale, audience: 'gm', outsideFences: true }
 	);
 
 	// Best first. The builder gives an entry once; a page comes once per chunk, and the list is

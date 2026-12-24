@@ -359,6 +359,40 @@ describe('recordCall and withUsage against real Postgres', () => {
 		expect(row?.credits).toBeCloseTo(FAILURE_PRICE_CREDITS, 6);
 	});
 
+	it('writes no row for a call its caller dropped, and does not log it as an error', async () => {
+		const logged: CallLogFields[] = [];
+		const dropped = new AbortController();
+		const userId = 'test-user-usage-4';
+		const count = async () =>
+			(
+				await db
+					.select()
+					.from(modelCall)
+					.where(inArray(modelCall.userId, [userId]))
+			).length;
+		const before = await count();
+
+		await expect(
+			withUsage(
+				db,
+				RESOLVED_MODEL,
+				{ userId, universeId: null, agent: 'loremaster', operation: FREE_OPERATION },
+				async () => {
+					dropped.abort();
+					throw dropped.signal.reason;
+				},
+				{
+					extractUsage: () => ({}),
+					signal: dropped.signal,
+					logger: createLogger((fields) => logged.push(fields))
+				}
+			)
+		).rejects.toThrow();
+
+		expect(await count()).toBe(before);
+		expect(logged.map((fields) => fields.status)).toEqual(['aborted']);
+	});
+
 	it('never logs prompt or completion content - only approved metadata fields reach the logger', async () => {
 		const operation = LOGGING_OPERATION;
 		const secret = 'sk-super-secret-do-not-log-this-9f2c';

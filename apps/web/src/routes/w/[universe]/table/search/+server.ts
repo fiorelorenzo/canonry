@@ -24,12 +24,10 @@ export const GET: RequestHandler = async (event) => {
 	const q = event.url.searchParams.get('q') ?? '';
 	const type = parsedType(event.url.searchParams.get('type'));
 	const conn = db();
-	const start = performance.now();
-	const elapsed = () => Math.round((performance.now() - start) * 100) / 100;
 
 	if (event.url.searchParams.get('lane') !== 'fast' || q.trim().length === 0) {
 		const hits = await instantSearch(conn, access.universe.id, q, { type });
-		return Response.json({ lane: 'instant', hits, elapsedMs: elapsed() });
+		return Response.json({ lane: 'instant', hits });
 	}
 
 	const fast = await fastLaneSearch(
@@ -43,5 +41,5 @@ export const GET: RequestHandler = async (event) => {
 		access.universe.id,
 		q
 	);
-	return Response.json({ ...fast, elapsedMs: elapsed() });
+	return Response.json(fast);
 };

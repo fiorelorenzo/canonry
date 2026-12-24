@@ -6,7 +6,7 @@ import { entity, SHIPPED_ENTITY_KIND_ID, universe, user } from '@canonry/db/sche
 import { embeddingModelKey, upsertLoreChunks, type LoreChunk } from '@canonry/vector';
 import type * as Ai from '@canonry/ai';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fastLaneSearch } from './search.js';
+import { fastLaneSearch, instantSearch } from './search.js';
 
 const QWEN = { provider: 'alibaba', modelId: 'qwen3-embedding-4b' };
 const OTHER = { provider: 'openai', modelId: 'text-embedding-3-large' };
@@ -187,6 +187,62 @@ describe('fastLaneSearch', () => {
 		const { hits } = await search();
 
 		expect(urls(hits)).toEqual(['wiki://town']);
+	});
+
+	/** An entry with its own point, a little further from the query with each call. */
+	async function entryIn(
+		{ universeId, point, index }: Awaited<ReturnType<typeof world>>,
+		name: string,
+		body: string,
+		cosine = 0.9
+	) {
+		const [entry] = await db
+			.insert(entity)
+			.values({
+				universeId,
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
+				name,
+				slug: name.toLowerCase().replaceAll(' ', '-'),
+				body
+			})
+			.returning();
+		await index([
+			point(`canonry://entity/${entry!.id}`, cosine, { entityId: entry!.id, kind: 'entity' })
+		]);
+	}
+
+	// The screen is on the table: what a fence holds is not read off it by a player.
+	it('quotes only what stands outside a secret or a GM note, keeping the row', async () => {
+		const table = await world();
+		await entryIn(
+			table,
+			'Mother Sennah',
+			':::secret\nShe poisoned the magistrate.\n:::\n\nShe keeps the Gilded Rat.'
+		);
+		await entryIn(table, 'Corvin Ashe', ':::gmnote\nHe poisoned the magistrate too.\n:::', 0.8);
+		await table.index([
+			table.point('wiki://notes', 0.7, {
+				text: 'She poisoned the magistrate.\n:::\nThe inn is loud.'
+			})
+		]);
+
+		const { hits } = await table.search('who poisoned the magistrate');
+
+		expect(hits.map((hit) => hit.excerpt)).toEqual(['She keeps the Gilded Rat.', '', '']);
+	});
+
+	it("starts a name's first words outside the fences too", async () => {
+		const table = await world();
+		const secret = 'He is the lost heir of Valdoria and nobody alive knows it. '.repeat(4);
+		await entryIn(table, 'Tomas Reed', `:::secret\n${secret}\n:::\n\nA quiet fisherman.`);
+		await entryIn(table, 'Tomas Black', `:::gmnote\nDies in session four.\n:::`);
+
+		const hits = await instantSearch(db, table.universeId, 'Tomas');
+
+		expect(hits.map((hit) => [hit.name, hit.excerpt])).toEqual([
+			['Tomas Black', ''],
+			['Tomas Reed', 'A quiet fisherman.']
+		]);
 	});
 
 	it('hands the embedding call the signal that drops it', async () => {

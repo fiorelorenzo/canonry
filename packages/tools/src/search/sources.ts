@@ -26,6 +26,8 @@ import { bodySentences, type Sentence } from './text.js';
  * Matched by shape because that is all a hit carries. */
 const OWN_CANON_URL = /^canonry:\/\/entity\/([0-9a-f-]{36})$/i;
 
+const FENCE_LINE = /^\s*:::/m;
+
 export interface EntrySource {
 	kind: 'entry';
 	entry: EntryRef;
@@ -88,11 +90,14 @@ function bestSentence(
  * still there; an entry with no text is named as blank, and one that is gone gives nothing. Only the GM's side reads an
  * entry's points at all: they hold its raw body, secrets included, and a passage cannot be checked
  * against the fence parser or the revelations. A page of an outside source stays as it is.
+ * `outsideFences` is for a screen the players can see: a GM's side that quotes nothing a secret
+ * or a GM note holds. An entry with nothing else is `blank`, and a page whose matched chunk has a
+ * fence line, which may be the end of one that opened earlier, is quoted not at all.
  */
 export async function sourcesFromHits(
 	ctx: Pick<ToolContext, 'db' | 'universe'>,
 	hits: readonly RetrievalHit[],
-	where: { question: string; locale: Locale; audience: Audience }
+	where: { question: string; locale: Locale; audience: Audience; outsideFences?: boolean }
 ): Promise<(EntrySource | BlankEntry | PageSource)[]> {
 	const matched = new Map<string, Set<string>>();
 	for (const hit of hits) {
@@ -133,7 +138,10 @@ export async function sourcesFromHits(
 		sources.push({
 			kind: 'page',
 			payload,
-			statement: quotedSentenceFromChunk(payload.text, where.question, where.locale),
+			statement:
+				where.outsideFences && FENCE_LINE.test(payload.text)
+					? ''
+					: quotedSentenceFromChunk(payload.text, where.question, where.locale),
 			source: await dataSource(ctx.db, payload.dataSourceId),
 			baseEntry: entry !== undefined
 		});
@@ -182,9 +190,9 @@ async function entriesById(
 function entrySource(
 	entry: EntryRow,
 	matched: ReadonlySet<string>,
-	where: { question: string; locale: Locale }
+	where: { question: string; locale: Locale; outsideFences?: boolean }
 ): EntrySource | null {
-	const sentences = bodySentences(entry.body, true);
+	const sentences = bodySentences(entry.body, !where.outsideFences);
 	if (sentences.length === 0) return null;
 	const chunks = chunkWikiPage(entry.name, entry.body).map((chunk) => chunk.text);
 	const still = chunks.filter((chunk) => matched.has(chunk));

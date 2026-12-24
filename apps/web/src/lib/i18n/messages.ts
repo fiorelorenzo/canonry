@@ -2194,7 +2194,6 @@ export interface Messages {
 			byMeaning: string;
 			/** Read out, not shown: how many results the list under the field has. */
 			found: (count: number) => string;
-			laneStatus: (how: string, ms: number) => string;
 			noMatch: (query: string) => string;
 			aka: (alias: string) => string;
 		};

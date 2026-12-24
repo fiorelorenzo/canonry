@@ -105,7 +105,7 @@ export class GatewayEmbeddingProvider implements EmbeddingProvider {
 					value: text,
 					...(signal && { abortSignal: signal })
 				}),
-			{ extractUsage: (r) => ({ embeddingTokens: r.usage?.tokens ?? 0 }) }
+			{ extractUsage: (r) => ({ embeddingTokens: r.usage?.tokens ?? 0 }), signal }
 		);
 		if (result.embedding.length === 0) throw new Error('embedding response carried no vector');
 		return result.embedding;
