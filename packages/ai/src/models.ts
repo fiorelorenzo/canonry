@@ -117,6 +117,16 @@ function readModelParams(value: unknown): ModelParams {
 	return params;
 }
 
+/** The price of a model by its id, for a call that is recorded without a resolved row at hand. */
+export async function modelParams(db: Db, provider: string, modelId: string): Promise<ModelParams> {
+	const [row] = await db
+		.select({ params: modelConfig.params })
+		.from(modelConfig)
+		.where(and(eq(modelConfig.provider, provider), eq(modelConfig.modelId, modelId)))
+		.limit(1);
+	return readModelParams(row?.params);
+}
+
 export async function resolveModel(db: Db, purpose: ModelPurpose): Promise<ResolvedModel> {
 	const now = Date.now();
 	const cached = cache.get(purpose);

@@ -94,9 +94,13 @@ served the call, so text keys are off unless a stack's `secrets.env` sets
 
 1. In Vercel, look for the team setting that turns off fallback to Vercel's keys for
    own-key requests, and turn it on if it is there.
-2. Make one real call with a good key and one with a bad key, and confirm the response's
-   `providerMetadata.gateway.routing` names `credentialType`. Without it every own-key
-   call is refused as unconfirmed.
+2. Make one real call with a good key and confirm that
+   `providerMetadata.gateway.routing` names `credentialType: "byok"` on the successful
+   attempt, both for a whole answer and for a streamed one. Without it every own-key call
+   is refused as unconfirmed. A bad key's report is recorded
+   (`packages/ai/src/fixtures/gateway-bad-own-key.json`): the refused `byok` attempt, then a
+   successful `system` one.
+3. Run one web process. The calls out on each account's keys are counted in memory.
 
 While on, watch the logs for `own_key_unconfirmed`. Removing the variable and restarting
 puts every call back on credits.

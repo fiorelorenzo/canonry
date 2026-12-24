@@ -4,9 +4,11 @@ SPEC.md §11.3 left open whether Qdrant stays. The rule: canon consolidates into
 MRR is within 0.02 and p95 stays inside table mode's 500 ms fast lane (§8). Measured on
 2026-12-24.
 
-**Outcome: consolidate.** With `pgvector` the ranking is the one we have today, and at the size of
-the largest sample world the p95 is under 500 ms at every concurrency measured. A universe ten
-times that size needs the HNSW graph, and the implementation has to make sure the planner uses it.
+**Outcome: consolidate, at the size of today's worlds (thousands of points).** With `pgvector` the
+ranking is the one we have today, and at the size of the largest sample world the exact scan's p95
+is well under 500 ms at every concurrency measured. A universe of tens of thousands of points needs
+the HNSW graph, and **every graph figure below is a best case** (see "Why the graph figures are a
+best case"): the large universe is not established.
 
 ## What was compared
 
@@ -21,8 +23,9 @@ into both stores, so the difference is the store's. Cost: 0.004 EUR.
   its 20 English and 20 Italian questions.
 - **Other universes:** ten noisy copies of the world (cosine about 0.7 to the original), so that
   the tenancy filter has something to filter.
-- **Big:** one universe of 23,640 points, the world and nine noisy copies of it. No real universe
-  is this large.
+- **Big:** one universe of 23,640 points, the world and nine noisy copies of it. No sample world is
+  this large. A pre-indexed wiki universe (SPEC.md §7), which derived worlds read, would be this
+  large or larger.
 - **Stores:** Qdrant 1.19.0 laid out as the product does it (a collection per universe,
   `universe_id` filter), and Postgres 18.7 with `pgvector` 1.0.0 (one table, `halfvec(2560)`,
   btree on `(universe_id, data_source_id, url)`, HNSW with `m = 16`, `ef_construction = 100`,
@@ -37,6 +40,27 @@ filter.
 Postgres's own full-text search: `english` or `italian` by the chunk's language, the question's
 words joined with OR in both, ranked by `ts_rank_cd`, fused with the dense leg by reciprocal rank
 (k = 60).
+
+## Why the graph figures are a best case
+
+Every "graph" figure in this document, recall and latency, is one:
+
+- **The plan was forced** (`universe_id::text` and `enable_seqscan = off`), which the product will
+  not run. The plans of a prepared statement were not explained either: a cached generic plan may
+  pick one plan for every universe, large or small.
+- **The tenancy filter had little to do.** Each neighbouring universe's point sits at a cosine of
+  about 0.7 to its original, so it scores about 0.7 times as high for any query: the other
+  universes are farther by construction.
+- **The big universe was 48% of the table** (23,640 of 49,659 rows).
+- **The pool was 32 connections** for 32 queries. The product's `createDb` opens 10, shared with
+  every other query of the application. The Qdrant client caps at 25, so Qdrant's p95 at 32
+  includes some queueing on its side.
+- **Only 58 query vectors repeat**, so the graph is likely warmer than it would be.
+
+**A small universe in a large table is not established at all.** An iterative scan stops at
+`hnsw.max_scan_tuples` (20,000 by default) or at its memory limit, and then returns fewer rows than
+asked **with no error**. The 15-point gold universe did fine here, where the default covers 40% of
+the table.
 
 ## Quality
 
@@ -71,6 +95,8 @@ Store only: the query is already embedded. p50 is from the second of two runs, p
 the median of three repeats). "Today" is `queryLore` as the product calls it. Qdrant builds no
 graph for a collection of the world's size (0 of 2,364 points indexed), so today's search there is
 a scan.
+
+The "pg graph" rows are best cases, as above.
 
 **World, 2,364 points.** A cell is milliseconds: p50; p95 of the first run, p95 of the second.
 
@@ -117,24 +143,34 @@ a scan.
 
 ## What the implementation card has to contain
 
-**The store.** A lore table with `entity_id` (`ON DELETE CASCADE`), `universe_id`,
-`data_source_id`, `url`, the kind of point, the embedding model, the payload fields and the
-`halfvec` column; the btree and the HNSW index; the `pgvector` image in every compose file and on
-prod; `pgvector` 0.8 or later, for `iterative_scan` (which version LOR-1766's target offers is not
-checked). The existing vectors are copied over from Qdrant, as the bench does: no embedding is
-paid again.
+**The store.** A lore table with `entity_id`, `universe_id` and `data_source_id` (each
+`ON DELETE CASCADE`: a wiki page's points belong to no entry), `url`, the kind of point, the
+embedding model, the payload fields and the `halfvec` column; the btree and the HNSW index; the
+`pgvector` image in every compose file and on prod; `pgvector` 0.8 or later, for `iterative_scan`
+(which version LOR-1766's target offers is not checked). The existing vectors can be copied over
+from Qdrant, as the bench does, or paid for again by re-indexing.
+
+**Tenancy.** Today there are two layers, a collection per universe and model, and a `universe_id`
+filter. One table leaves only the filter, so no read may exist without both a universe and an
+embedding model, and a test has to show that none can cross either.
+
+**Operations.** A dump now carries the vectors, and a restore rebuilds the graph: time both. Count
+the memory on prod too: the graph alone was 370 MB for 50,000 points. If LOR-1320 lands, its
+`nearestLoreUrls` (grouped, searched by point id) is one more reader to port.
 
 **Everything that reads or writes Qdrant:** indexing of entries and of wiki pages, retrieval, the
 table's fast lane, the backfill's enumeration, entry and world deletion, chunk counts, and also
 the two similarity caches of `packages/media`, which are not lore and would otherwise keep the
 container alive. Then the Qdrant service, its secrets and its backup timers go.
 
-**The dual write.** What `backfill-store.ts` lists, given that the worker writes an entry's points
-and completes its job **in one transaction**, which is what makes most of it possible:
+**The dual write.** What `backfill-store.ts` lists. Points and a job's completion do **not** commit
+in one transaction today, and they need not: a job completes only after its plan and audit. What is
+needed is that an entry's points are committed **before** its job is marked done, and that the
+backfill pass is one `INSERT ... SELECT` over `entity`.
 
 | Defect | After | Why |
 | --- | --- | --- |
-| #746, #766, #770: a pass read the queue, then the index, then wrote, and a job moved between | **gone** | Missing and unclaimed are one `INSERT ... SELECT` over `entity`; any snapshot sees either the job in flight or its points. |
+| #746, #766, #770: a pass read the queue, then the index, then wrote, and a job moved between | **gone** | Missing and unclaimed are one `INSERT ... SELECT` over `entity`. Points commit before their job is done, so any snapshot sees the job in flight or its points. |
 | #709's collection-creation conflict | **gone** | There is no collection to create. |
 | Points left by a deleted entry or world, and LOR-1319's delete-again after indexing | **gone** | The foreign key cascades, and a write for a deleted entry fails. |
 | #774: an entry deleted during a pass failed the whole fan-out | **gone** with `FOR KEY SHARE` on the selected entries | |
@@ -149,10 +185,20 @@ and completes its job **in one transaction**, which is what makes most of it pos
 universe goes over 500 ms at 32 concurrent queries. It deserves its own card, with a larger gold
 set.
 
-## Not measured
+## Not measured, and what the implementation has to prove
 
-The managed Postgres of LOR-1766; a quiet machine; a table with many large universes; reads while
-saves are being written; partial indexes and partitioning; more memory than 1 GiB for either.
+Not measured: the managed Postgres of LOR-1766; a quiet machine; a table with many large universes;
+reads while saves are being written; partial indexes and partitioning; more memory than 1 GiB for
+either.
+
+Before the large universe can be called done:
+
+1. A universe of about 15 points and one of about 2,000, inside at least 500,000 rows of unrelated
+   vectors, some closer to the query than their own, return the same top 12 as an exact scan.
+2. The application chooses the scan or the graph itself, from the universe's point count, and does
+   not leave it to the planner. Tested with prepared statements.
+3. A large universe that is 2 to 10% of the table meets 500 ms with the product's pool while other
+   queries run and saves are written.
 
 ## Re-running it
 

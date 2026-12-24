@@ -1,0 +1,72 @@
+{
+	"outcome": "answered",
+	"providerMetadata": {
+		"openai": {
+			"responseId": "resp_scrubbed",
+			"serviceTier": "default",
+			"reasoningContext": "current_turn",
+			"inputTransformations": []
+		},
+		"gateway": {
+			"routing": {
+				"originalModelId": "openai/gpt-5.4-nano",
+				"resolvedProvider": "openai",
+				"fallbacksAvailable": [],
+				"canonicalSlug": "openai/gpt-5.4-nano",
+				"finalProvider": "openai",
+				"modelAttemptCount": 1,
+				"modelAttempts": [
+					{
+						"canonicalSlug": "openai/gpt-5.4-nano",
+						"success": true,
+						"providerAttemptCount": 2,
+						"providerAttempts": [
+							{
+								"provider": "openai",
+								"credentialType": "byok",
+								"success": false,
+								"error": "Incorrect API key provided: sk-proj-****. You can find your API key at https://platform.openai.com/account/api-keys.",
+								"startTime": 1798105386160,
+								"endTime": 1798105386354,
+								"providerRequestId": "req_scrubbed",
+								"statusCode": 401
+							},
+							{
+								"provider": "openai",
+								"credentialType": "system",
+								"success": true,
+								"startTime": 1798105386361,
+								"endTime": 1798105387268,
+								"statusCode": 200
+							}
+						]
+					}
+				],
+				"totalProviderAttemptCount": 2,
+				"clientSessionId": "scrubbed",
+				"clientSessionIdSource": "fingerprint"
+			},
+			"cost": "0.0000095",
+			"marketCost": "0.0000095",
+			"surchargeCost": "0",
+			"gatewayCost": "0.0000095",
+			"inferenceCost": "0.0000095",
+			"inputInferenceCost": "0.000002",
+			"outputInferenceCost": "0.0000075",
+			"generationId": "gen_scrubbed"
+		}
+	},
+	"usage": {
+		"inputTokens": {
+			"total": 10,
+			"noCache": 10,
+			"cacheRead": 0,
+			"cacheWrite": 0
+		},
+		"outputTokens": {
+			"total": 6,
+			"text": 6,
+			"reasoning": 0
+		}
+	}
+}

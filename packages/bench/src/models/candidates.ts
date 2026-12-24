@@ -1,11 +1,9 @@
 /**
  * Who is on trial, and why.
  *
- * `model_config` has one active row per purpose (`packages/db/src/schema/model.ts`), and
- * today those rows say `anthropic/claude-haiku-4.5` for `cheap` and
- * `anthropic/claude-opus-4.8` for `premium` (migration 0024). Nothing measured that. The
- * shortlists below are the field, drawn from the gateway's own catalogue on 2026-08-15,
- * and the bench is what turns the field into a decision.
+ * `model_config` has one active row per purpose (`packages/db/src/schema/model.ts`). The
+ * shortlists below are the field measured against the current rows, and the bench is what turns
+ * a field into a decision.
  *
  * Two rules for being on a shortlist:
  *
@@ -15,13 +13,12 @@
  *    `supported_parameters` is not a candidate at any price. `multimodal` additionally
  *    needs `image` in its input modalities, because the whole job is looking at a page.
  *
- * `KNOWN_PROVIDERS` in `packages/ai/src/composition.ts` lists the seven providers an admin
- * may select today, and its doc comment gives the reason: "a typo cannot point a purpose at
- * a model nobody has evaluated". Four candidates here sit outside that list on purpose.
- * Evaluating them is exactly how a provider earns a place on it, and the bench routes
- * through its own factory (`factory.ts`) so an unevaluated provider can be measured without
- * first being blessed. A candidate marked `outsideKnownProviders` that wins has to be paid
- * for with a one-line change to `KNOWN_PROVIDERS` and a note saying what it scored.
+ * `KNOWN_PROVIDERS` in `packages/ai/src/composition.ts` lists the providers an admin may
+ * select, and its doc comment gives the reason: "a typo cannot point a purpose at a model
+ * nobody has evaluated". The bench routes through its own factory (`factory.ts`), so a
+ * candidate outside that list can be measured without first being blessed. One marked
+ * `outsideKnownProviders` that wins has to be paid for with a one-line change to
+ * `KNOWN_PROVIDERS` and a note saying what it scored.
  */
 
 export type BenchPurpose = 'cheap' | 'premium' | 'multimodal';
@@ -44,135 +41,50 @@ export interface Candidate {
 }
 
 /**
- * `cheap` runs the bulk work: ranking a propagation plan's candidates
- * (`propagate.plan`), judging whether two statements disagree (`audit.flag`), and the
- * import loop's per-document extraction (every shipped playbook declares
- * `modelPurpose: cheap`). Volume is the defining property, so a factor of twenty in price
- * between the top and the bottom of this list is the whole question.
+ * The December 2026 field (LOR-1297): the models released since the August run that the gateway
+ * routes and that cost no more than four times the current choice for the purpose, at the list
+ * prices of 2026-12-24 (USD per million tokens, input / output). Over that line on `cheap` and
+ * `multimodal`, and so not measured there: `google/gemini-4-hydrogen` (1.50/7.50),
+ * `openai/gpt-6.2-sol` and `anthropic/claude-sonnet-5.5` (2/10) and `google/gemini-4-neon`
+ * (3/15). The August field and its results are in `docs/models.md`.
+ */
+
+/**
+ * `cheap` runs the bulk work: reading every saved entry (`reading.extract`), ranking a
+ * propagation plan's candidates (`propagate.plan`), judging whether two statements disagree
+ * (`audit.flag`), and the import loop's per-document extraction. Volume is the defining
+ * property.
  */
 export const CHEAP_CANDIDATES: Candidate[] = [
-	{
-		slug: 'anthropic/claude-haiku-4.5',
-		why: 'the incumbent, and the most expensive thing on this list by five times',
-		incumbent: true
-	},
-	{
-		slug: 'openai/gpt-5-nano',
-		why: 'the cheapest input price of any frontier-lab model the gateway routes, 0.05/0.40'
-	},
-	{ slug: 'openai/gpt-5-mini', why: 'the step up from nano, still an order under the incumbent' },
-	{
-		slug: 'openai/gpt-4.1-nano',
-		why: 'the previous generation at the same price as gpt-5-nano, a useful control on whether reasoning helps here'
-	},
-	{
-		slug: 'google/gemini-2.5-flash-lite',
-		why: 'the cheap workhorse of the family that already supplies the embedding shortlist'
-	},
-	{ slug: 'google/gemini-3.1-flash-lite', why: 'the current generation of the same line' },
-	{
-		slug: 'alibaba/qwen3.5-flash',
-		why: 'already a known provider here, and Qwen is the only open-weights family in the running',
-		disqualified:
-			'preflight 2026-08-15: generateObject fails because the provider demands the word "json" ' +
-			'appear in the messages before it will honour a json_object response format, which is a ' +
-			'prompt this codebase does not write and should not have to. Every Loremaster call is a ' +
-			'generateObject, so this is not a corner case.'
-	},
-	{ slug: 'xai/grok-4.1-fast-non-reasoning', why: 'cheap, fast, and a known provider' },
-	{
-		slug: 'mistral/mistral-small',
-		why: 'the cheapest known-provider option, and European hosting is a real answer to the data question of guardrail 5'
-	},
-	{
-		slug: 'openai/gpt-oss-120b',
-		why: 'open weights routed under the openai slug, so it needs no provider change to adopt',
-		disqualified: 'preflight 2026-08-15: generateObject returned no object matching the schema'
-	},
-	{
-		slug: 'zai/glm-4.7-flash',
-		why: 'cheapest credible tool-use model in the catalogue at 0.07/0.40',
-		outsideKnownProviders: true
-	},
-	{
-		slug: 'deepseek/deepseek-v4-flash',
-		why: 'a million-token window at 0.20/0.40, which matters for a long import document',
-		outsideKnownProviders: true,
-		disqualified: 'preflight 2026-08-15: generateObject returned no object matching the schema'
-	}
+	{ slug: 'google/gemini-3.1-flash-lite', why: 'the incumbent, 0.25/1.50', incumbent: true },
+	{ slug: 'anthropic/claude-haiku-5.5', why: 'cheaper than the incumbent, 0.10/0.50' },
+	{ slug: 'openai/gpt-6.1-terra', why: 'four times the incumbent input price, 1/5' }
 ];
 
 /**
  * `premium` writes prose a GM reads and decides on: the per-entry diffs of a propagation
  * plan (`propagate.diff`), a thin entry's completion (`entry.complete`), and the Ask
- * answer (`ask.answer`). Volume is low and the cost of a bad output is high, so the
- * question is the reverse of `cheap`: how far down the price list can quality survive.
+ * answer (`ask.answer`). Volume is low and the cost of a bad output is high.
  */
 export const PREMIUM_CANDIDATES: Candidate[] = [
-	{
-		slug: 'anthropic/claude-opus-4.8',
-		why: 'the incumbent, and the price ceiling',
-		incumbent: true
-	},
-	{ slug: 'anthropic/claude-sonnet-4.6', why: 'the same house at 60 per cent of the price' },
-	{
-		slug: 'anthropic/claude-haiku-4.5',
-		why: "today's cheap row, on trial for the premium job as well, which would collapse two rows into one"
-	},
-	{ slug: 'openai/gpt-5.4', why: "OpenAI's current flagship, half the incumbent's input price" },
-	{ slug: 'openai/gpt-5.2', why: 'the generation below, materially cheaper' },
-	{ slug: 'openai/gpt-5-mini', why: 'the cheap-tier model asked to do the premium job' },
-	{ slug: 'google/gemini-3.1-pro-preview', why: "Google's flagship, with a million-token window" },
-	{ slug: 'google/gemini-3-flash', why: 'the cheap end of the current Gemini line' },
-	{
-		slug: 'google/gemini-2.5-flash',
-		why: 'the older flash, a control on whether the new one earns it'
-	},
-	{ slug: 'xai/grok-4.3', why: 'flagship pricing at a tenth of the incumbent output cost' },
-	{
-		slug: 'mistral/mistral-large-3',
-		why: 'the European option at the premium tier, 0.50/1.50'
-	},
-	{
-		slug: 'moonshotai/kimi-k2.5',
-		why: 'open weights at 0.60/3.00, and strong on long-form prose',
-		outsideKnownProviders: true,
-		disqualified: 'preflight 2026-08-15: generateObject returned a response the SDK could not parse'
-	},
-	{
-		slug: 'zai/glm-4.7',
-		why: 'open weights at 0.60/2.20',
-		outsideKnownProviders: true,
-		disqualified:
-			'preflight 2026-08-15: generateObject returned no object matching the schema (glm-4.7-flash, the cheap-tier sibling, passes)'
-	}
+	{ slug: 'openai/gpt-5.4', why: 'the incumbent, 2.50/15', incumbent: true },
+	{ slug: 'anthropic/claude-haiku-5.5', why: "a twenty-fifth of the incumbent's price, 0.10/0.50" },
+	{ slug: 'openai/gpt-6.1-terra', why: '1/5' },
+	{ slug: 'google/gemini-4-hydrogen', why: '1.50/7.50' },
+	{ slug: 'openai/gpt-6.2-sol', why: '2/10' },
+	{ slug: 'anthropic/claude-sonnet-5.5', why: '2/10' },
+	{ slug: 'google/gemini-4-neon', why: '3/15' }
 ];
 
 /**
  * `multimodal` exists for one job in the whole product: SPEC.md §6.3's `page_image`, which
- * renders one page of a PDF and hands it to a model that can look at it. No `model_config`
- * row has ever been seeded for this purpose, so today a scanned page fails with
- * `ModelNotConfiguredError`. Every candidate takes image input.
+ * renders one page of a PDF and hands it to a model that can look at it. Every candidate takes
+ * image input.
  */
 export const MULTIMODAL_CANDIDATES: Candidate[] = [
-	{
-		slug: 'google/gemini-2.5-flash-lite',
-		why: 'cheapest vision model with tool use in the catalogue'
-	},
-	{ slug: 'google/gemini-3.1-flash-lite', why: 'current generation of the same line' },
-	{ slug: 'google/gemini-3-flash', why: 'the step up, for whether a scan needs it' },
-	{ slug: 'openai/gpt-5-nano', why: 'vision at 0.05/0.40' },
-	{ slug: 'openai/gpt-5-mini', why: 'the mid tier' },
-	{ slug: 'openai/gpt-4.1-nano', why: 'previous generation control at the same price' },
-	{
-		slug: 'anthropic/claude-haiku-4.5',
-		why: "the cheap row's own vision, so one row could serve both"
-	},
-	{ slug: 'anthropic/claude-sonnet-4.6', why: 'the quality ceiling worth paying for a page' },
-	{ slug: 'alibaba/qwen3.5-flash', why: 'open weights with vision, already a known provider' },
-	{ slug: 'mistral/pixtral-12b', why: "Mistral's vision model, flat 0.15/0.15" },
-	{ slug: 'mistral/ministral-14b', why: 'the newer Mistral with vision and a 256k window' },
-	{ slug: 'xai/grok-4.1-fast-non-reasoning', why: 'cheap vision from a known provider' }
+	{ slug: 'google/gemini-3.1-flash-lite', why: 'the incumbent', incumbent: true },
+	{ slug: 'anthropic/claude-haiku-5.5', why: 'cheaper than the incumbent' },
+	{ slug: 'openai/gpt-6.1-terra', why: 'four times the incumbent input price' }
 ];
 
 export const CANDIDATES: Record<BenchPurpose, Candidate[]> = {

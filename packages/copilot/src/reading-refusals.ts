@@ -48,8 +48,12 @@ const ITALIAN = functionTokens('it');
 /** The words of a text as they are compared: an elided article ("l'") is a word of its own, and
  * "hasn't" is one word. */
 function wordsOf(text: string): string[] {
-	const found = stripMentionSyntax(text).match(/[\p{L}\p{N}]+(?:['’]t(?!\p{L}))?['’]?/gu) ?? [];
-	return found.map((word) => word.toLowerCase().replace(/’/g, "'").replace(/'$/, ''));
+	return writtenWords(text).map((word) => word.toLowerCase().replace(/’/g, "'").replace(/'$/, ''));
+}
+
+/** The same words as the text writes them, capitals kept. */
+function writtenWords(text: string): string[] {
+	return stripMentionSyntax(text).match(/[\p{L}\p{N}]+(?:['’]t(?!\p{L}))?['’]?/gu) ?? [];
 }
 
 /** Where `words` start in `text`, or -1. */
@@ -190,4 +194,50 @@ export function isNoNewName(
 			'u'
 		).test(text);
 	});
+}
+
+/** What stands before the place somebody is in. "from" and "to" say where they come from or go,
+ * which is not where they are. */
+const PLACE_PREPOSITIONS = set('in at a ad');
+/** Where "a" or "ad" follows one of these it says where somebody goes. */
+const GOING = set(
+	'va vanno andò andato andata andati torna tornò tornato tornata parte partì partito partita ' +
+		'arriva arrivò arrivato arrivata recato recata diretto diretta'
+);
+/** Words that point at the entry the sentence is written in. */
+const HERE = set('here qui qua quassù quaggiù');
+
+/** The part of the entry's own name that `sentence` says somebody is in, written as a name of its
+ * own: "Vellmar" in "born in Vellmar" in the entry "Vellmar Keep", which does not say the keep.
+ * Null where the sentence writes the name whole, or also points at the entry ("here", "in the
+ * Keep"): which of the two a claim means cannot be told from the words. */
+export function placeWritten(
+	sentence: string,
+	names: readonly string[],
+	language: EntryLanguage
+): string | null {
+	const written = writtenWords(sentence);
+	const said = wordsOf(sentence);
+	const full = names.map((name) => wordsOf(withoutArticle(name)));
+	if (said.some((word) => HERE.has(word))) return null;
+	if (full.some((words) => words.length > 0 && indexOfWords(said, words) >= 0)) return null;
+	const going = said.some((word) => GOING.has(word));
+	let place: string | null = null;
+	for (const words of full) {
+		for (let cut = 1; cut < words.length; cut++) {
+			for (const part of [words.slice(0, cut), words.slice(cut)]) {
+				for (let at = 1; at < said.length; at++) {
+					if (!part.every((word, i) => said[at + i] === word)) continue;
+					const previous = said[at - 1]!;
+					if (reads(isDeterminer, previous, said, language)) return null;
+					const capital = written[at]![0] === written[at]![0]!.toUpperCase();
+					const toward = going && (previous === 'a' || previous === 'ad');
+					if (capital && !toward && PLACE_PREPOSITIONS.has(previous)) {
+						place ??= written.slice(at, at + part.length).join(' ');
+					}
+				}
+			}
+		}
+	}
+	return place;
 }
