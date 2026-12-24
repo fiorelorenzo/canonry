@@ -4,7 +4,8 @@
  * Loremaster token are listed here, each with what of the Loremaster's it draws.
  *
  * Read off the source of both apps: the `*-lore*` utilities, `var(--color-lore*)`, the
- * proposed line (`line-proposed`, which is amber) and the `lore` badge variant. A new
+ * proposed line (`line-proposed`, which is amber), the `lore` badge variant and the paints
+ * of the Loremaster's own face (`facePaint`). A new
  * file fails until it is listed, and a listed file that stops using them fails too.
  */
 import { readdirSync, readFileSync } from 'node:fs';
@@ -48,7 +49,8 @@ const ALLOWED: Record<string, string> = {
 
 const UTILITY =
 	/(?<![\w-])(?:bg|text|border(?:-[trblxy])?|ring|outline|fill|stroke|decoration|accent|caret|from|via|to|divide)-(?:on-lore|lore(?:-strong|-bg|-line)?)(?![\w-])/;
-const OTHER = /var\(--color-(?:on-)?lore|(?<![\w-])line-proposed(?![\w-])|variant="lore"/;
+const OTHER =
+	/var\(--color-(?:on-)?lore|facePaint\(|--sage-|(?<![\w-])line-proposed(?![\w-])|variant="lore"/;
 
 function sources(dir: string, out: string[] = []): string[] {
 	for (const entry of readdirSync(`${APPS}${dir}`, { withFileTypes: true })) {
@@ -72,7 +74,12 @@ describe("the Loremaster's amber is the Loremaster's alone", () => {
 		expect(ALL.length).toBeGreaterThan(250);
 		for (const use of ['class="hover:bg-lore-bg"', 'border-l-lore', 'text-on-lore'])
 			expect(UTILITY.test(use), use).toBe(true);
-		for (const use of ['var(--color-lore-line)', 'line-proposed text-ink', 'variant="lore"'])
+		for (const use of [
+			'var(--color-lore-line)',
+			'line-proposed text-ink',
+			'variant="lore"',
+			'text-(--sage-amber)'
+		])
 			expect(OTHER.test(use), use).toBe(true);
 		expect(UTILITY.test('lore-master bg-selected')).toBe(false);
 	});
