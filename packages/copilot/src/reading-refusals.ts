@@ -48,8 +48,12 @@ const ITALIAN = functionTokens('it');
 /** The words of a text as they are compared: an elided article ("l'") is a word of its own, and
  * "hasn't" is one word. */
 function wordsOf(text: string): string[] {
-	const found = stripMentionSyntax(text).match(/[\p{L}\p{N}]+(?:['’]t(?!\p{L}))?['’]?/gu) ?? [];
-	return found.map((word) => word.toLowerCase().replace(/’/g, "'").replace(/'$/, ''));
+	return writtenWords(text).map((word) => word.toLowerCase().replace(/’/g, "'").replace(/'$/, ''));
+}
+
+/** The same words as the text writes them, capitals kept. */
+function writtenWords(text: string): string[] {
+	return stripMentionSyntax(text).match(/[\p{L}\p{N}]+(?:['’]t(?!\p{L}))?['’]?/gu) ?? [];
 }
 
 /** Where `words` start in `text`, or -1. */
@@ -190,4 +194,35 @@ export function isNoNewName(
 			'u'
 		).test(text);
 	});
+}
+
+/** What stands before the place somebody is put in. */
+const PLACE_PREPOSITIONS = set('in at to from a ad');
+
+/** The part of the entry's own name that `sentence` puts somebody in, written as a name of its
+ * own: "Vellmar" in "born in Vellmar" in the entry "Vellmar Keep", which does not say the keep.
+ * Null where the sentence writes the name whole, or the part after an article ("in the Keep"). */
+export function placeWritten(
+	sentence: string,
+	names: readonly string[],
+	language: EntryLanguage
+): string | null {
+	const written = writtenWords(sentence);
+	const said = wordsOf(sentence);
+	const full = names.map((name) => wordsOf(withoutArticle(name)));
+	if (full.some((words) => words.length > 0 && indexOfWords(said, words) >= 0)) return null;
+	for (const words of full) {
+		for (let cut = 1; cut < words.length; cut++) {
+			for (const part of [words.slice(0, cut), words.slice(cut)]) {
+				const at = indexOfWords(said, part);
+				if (at < 1 || written[at]![0] !== written[at]![0]!.toUpperCase()) continue;
+				const previous = said[at - 1]!;
+				if (!PLACE_PREPOSITIONS.has(previous) || reads(isArticle, previous, said, language)) {
+					continue;
+				}
+				return written.slice(at, at + part.length).join(' ');
+			}
+		}
+	}
+	return null;
 }

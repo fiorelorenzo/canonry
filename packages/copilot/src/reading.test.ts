@@ -1468,21 +1468,84 @@ describe('a relation the model writes from the wrong end (LOR-1299)', () => {
 	});
 });
 
-describe('two states from one sentence (LOR-1299)', () => {
-	it('keeps the one the sentence leads with, whichever the model writes first', async () => {
+describe('what is left as the model wrote it (LOR-1299)', () => {
+	const cast = [
+		{ name: 'Ana Ruiz', type: 'character' as const },
+		{ name: 'The Tide Watch', type: 'faction' as const },
+		{ name: 'The Black Tower', type: 'place' as const },
+		{ name: 'The Salt Syndicate', type: 'faction' as const },
+		{ name: 'The Reed Inn', type: 'place' as const }
+	];
+
+	// Each is refused by its predicate's kinds, and turned round would say the opposite or
+	// something nobody wrote.
+	it.each([
+		['The Tide Watch', 'Ana Ruiz hires the Tide Watch.', 'Ana Ruiz', 'employs', '@self'],
+		['The Black Tower', 'The Black Tower keeps Ana Ruiz.', '@self', 'owns', 'Ana Ruiz'],
+		[
+			'The Reed Inn',
+			'The Reed Inn sits on the Salt Syndicate’s turf.',
+			'@self',
+			'located_in',
+			'Salt Syndicate'
+		],
+		['The Reed Inn', 'The Reed Inn has a barkeep, Bo Lund.', '@self', 'owns', 'Bo Lund']
+	])('writes no claim from "%s": %s', async (entry, sentence, subject, predicate, object) => {
+		const w = await world(cast);
+		await w.save(entry, sentence);
+		await w.read(entry, scripted({ claims: [{ quote: sentence, subject, predicate, object }] }));
+
+		expect(await w.claims()).toEqual([]);
+	});
+
+	it.each([
+		['She is missing but presumed lost.', 'missing', 'presumed lost', ['missing', 'presumed lost']],
+		['È morta ma è ancora viva.', 'morta', 'viva', ['morta', 'viva']],
+		['Dispersa per anni, ora è morta.', 'Dispersa', 'morta', ['Dispersa', 'morta']],
+		['She is dead and buried.', 'buried', 'dead', ['dead']],
+		['È morta e sepolta.', 'morta', 'sepolta', ['morta']]
+	])('keeps the states of "%s"', async (body, one, other, kept) => {
 		const w = await world([{ name: 'Mother Sennah', type: 'character' }]);
-		const body = 'She is missing and presumed lost.';
 		await w.save('Mother Sennah', body);
 		await w.read(
 			'Mother Sennah',
 			scripted({
-				claims: [
-					{ quote: body, subject: '@self', predicate: 'status', object: 'lost' },
-					{ quote: body, subject: '@self', predicate: 'status', object: 'missing' }
-				]
+				claims: [one, other].map((object) => ({
+					quote: body,
+					subject: '@self',
+					predicate: 'status',
+					object
+				}))
 			})
 		);
 
-		expect((await w.claims()).map((claim) => claim.says)).toEqual(['Mother Sennah status missing']);
+		expect((await w.claims()).map((claim) => claim.says).sort()).toEqual(
+			kept.map((state) => `Mother Sennah status ${state}`).sort()
+		);
+	});
+
+	it('does not put somebody in the entry when the sentence names part of its name', async () => {
+		const w = await world([
+			{ name: 'Ana Ruiz', type: 'character' },
+			{ name: 'Vellmar Keep', type: 'place' }
+		]);
+		const born = 'Ana Ruiz was born in Vellmar.';
+		const lives = 'Ana Ruiz lives in the Keep.';
+		await w.save('Vellmar Keep', `${born} ${lives}`);
+		await w.read(
+			'Vellmar Keep',
+			scripted({
+				claims: [born, lives].map((quote) => ({
+					quote,
+					subject: 'Ana Ruiz',
+					predicate: 'located_in',
+					object: '@self'
+				}))
+			})
+		);
+
+		expect((await w.claims()).map((claim) => claim.sentence)).toEqual([lives]);
+		const drafted = await w.proposals();
+		expect(drafted.map((p) => (p.patch as { name?: string }).name)).toEqual(['Vellmar']);
 	});
 });
