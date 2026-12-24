@@ -3568,6 +3568,7 @@ export const en: Messages = {
 				failed: 'Gave up'
 			},
 			reasonLabel: {
+				missingPoints: 'Entries missing from search',
 				noEmbeddingModel: 'No embedding model at the time',
 				retryAfterDeadLetter: 'Another go after giving up',
 				embeddingModelChanged: 'Embedding model changed'

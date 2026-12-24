@@ -12,7 +12,7 @@ the mechanism for the body.
 
 - Run `python3 .github/kit/bin/preflight` (`--list` first to see what your diff would
   trigger). Its manifest is `.github/preflight.json`; `--install-hook` wires it into
-  `pre-push`. The expensive checks (full test suite against Postgres and Qdrant, image
+  `pre-push`. The expensive checks (full test suite against Postgres, image
   boot) run there, not in the PR's `ci`.
 - Worktree setup, the shared dev services, test database suffixes and ports are in
   `AGENTS.md`, "Working in a worktree, next to other agents".

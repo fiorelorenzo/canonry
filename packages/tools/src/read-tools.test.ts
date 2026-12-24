@@ -1,7 +1,7 @@
 /**
  * The read tools against a real Postgres, called the way the Loremaster calls them: through
  * `toAiSdkTools`, so every call crosses the adapter's schema parsing. `search_canon` has its own
- * file because it needs Qdrant and a `model_config` row.
+ * file because it needs points and a `model_config` row.
  */
 import {
 	and,

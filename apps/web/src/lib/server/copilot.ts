@@ -1,6 +1,6 @@
 /**
  * The composition root for `@canonry/copilot`'s injected seams (issue #53/#54/#55): a real
- * Qdrant client, a real query embedder, and the real `createLanguageModel` factory from
+ * query embedder and the real `createLanguageModel` factory from
  * `@canonry/ai`'s composition root. One instance per process, mirroring `#lib/server/db.ts`.
  *
  * The embedder resolves `model_config`'s `'embedding'` row and calls it through the gateway
@@ -43,20 +43,12 @@ import {
 	resolveModel,
 	type GatewayCredentials
 } from '@canonry/ai';
-import { createVectorClient, type QdrantClient } from '@canonry/vector';
 import { createGatewayEmbedder, hashingEmbedder } from '@canonry/indexing';
 import type { GatewayWrapper, ModelFactory, QueryEmbedder } from '@canonry/copilot';
 import { env } from '#lib/server/runtime-env.ts';
 import { db } from '#lib/server/db.ts';
 import { MockLanguageModelV4 } from 'ai/test';
 import type { LanguageModel } from 'ai';
-
-let vectorClientHandle: QdrantClient | undefined;
-
-export function vectorClient(): QdrantClient {
-	if (!vectorClientHandle) vectorClientHandle = createVectorClient();
-	return vectorClientHandle;
-}
 
 /** `createLanguageModel` already gateway-wraps internally, so the `gateway` seam
  * `routeModel` still asks for is identity here - see packages/ai/src/composition.ts's own

@@ -1,4 +1,4 @@
-# Deployed stack: web, Postgres and Qdrant, three containers and no fourth
+# Deployed stack: web and Postgres (with pgvector), two containers and no third
 # (SPEC.md #12). Every published port is bound to 127.0.0.1 -- on prodbox,
 # publishing to 0.0.0.0 bypasses UFW, and Caddy (docker/Caddyfile.example) is
 # the only thing meant to face the internet, reverse-proxying to web here.
@@ -26,8 +26,6 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      qdrant:
-        condition: service_started
     healthcheck:
       test: ['CMD', 'node', '-e', 'fetch("http://127.0.0.1:5196/healthz").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))']
       interval: 10s
@@ -36,7 +34,7 @@ services:
       start_period: 15s
 
   postgres:
-    image: postgres:18
+    image: pgvector/pgvector:pg18
     restart: unless-stopped
     env_file:
       - path: ../.env
@@ -59,27 +57,5 @@ services:
       timeout: 3s
       retries: 10
 
-  qdrant:
-    image: qdrant/qdrant:v1.19.0
-    restart: unless-stopped
-    ports:
-      - '127.0.0.1:6333:6333'
-    volumes:
-      - qdrantdata:/qdrant/storage
-    healthcheck:
-      # qdrant's image ships neither curl nor wget; bash's /dev/tcp is the
-      # smallest thing that can speak enough HTTP to check the endpoint.
-      test:
-        [
-          'CMD',
-          'bash',
-          '-c',
-          'exec 3<>/dev/tcp/127.0.0.1/6333 && printf "GET /healthz HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n" >&3 && grep -q "200 OK" <&3'
-        ]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-
 volumes:
   pgdata:
-  qdrantdata:

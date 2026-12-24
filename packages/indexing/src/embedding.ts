@@ -1,5 +1,5 @@
 /**
- * Batch embedding (SPEC.md §7/§11.3: "batch embedding, upsert into a per-universe Qdrant
+ * Batch embedding (SPEC.md §7/§11.3: "batch embedding, upsert into a per-universe
  * collection"). Injected as an `Embedder`, the same seam idiom `extraction.ts` uses for
  * the LLM metadata pass.
  */

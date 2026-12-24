@@ -289,7 +289,7 @@ const NO_TOKENS: ReadonlySet<string> = new Set<string>();
  * chunk, and never nothing.
  *
  * Exported for its own unit test: this is a pure function of two strings and the locale,
- * and testing it through a live Qdrant collection would test Qdrant. */
+ * and testing it through a live vector index would test the index. */
 export function quotedSentenceFromChunk(
 	chunkText: string,
 	question: string,

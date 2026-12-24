@@ -7,8 +7,8 @@
  * runs when the instant lane comes back empty, and it is real, not a stub: it embeds the
  * query through `@canonry/media`'s `GatewayEmbeddingProvider` (a raw HTTP call to the
  * gateway's embedding proxy - the same mechanism the similarity cache already uses, no
- * missing AI SDK provider dependency involved) and queries the universe's own Qdrant lore
- * collection. If nothing has ever been indexed for this universe - true of a fresh universe
+ * missing AI SDK provider dependency involved) and searches the universe's own lore
+ * points. If nothing has ever been indexed for this universe - true of a fresh universe
  * that has not run an indexing job yet - this says so plainly instead of throwing, which
  * matches E2's "a card that will never warm this session says so plainly" discipline
  * extended to search.
@@ -22,12 +22,7 @@ import {
 import type { Db, EntitySearchHit } from '@canonry/db';
 import { searchEntitiesByNameOrAlias } from '@canonry/db';
 import { GatewayEmbeddingProvider, type EmbeddingProvider } from '@canonry/media';
-import {
-	collectionExists,
-	loreCollectionNameForModel,
-	queryLore,
-	type QdrantClient
-} from '@canonry/vector';
+import { embeddingModelKey, hasLorePoints, queryLore } from '@canonry/vector';
 import { messages, type Locale } from '#lib/i18n/index.ts';
 import { stripMentionSyntax } from '#lib/markdown.ts';
 import type { FastLaneHit } from '#lib/components/table/types.ts';
@@ -61,15 +56,14 @@ export async function instantSearch(
 
 /**
  * "The fast lane as the fallback when the exact match misses." Tries the real embedding
- * call and the real Qdrant query; every failure mode (no embedding model configured, no
- * collection indexed yet, the gateway rejecting the request) returns a hit-free result with
+ * call and the real vector search; every failure mode (no embedding model configured, nothing
+ * indexed yet, the gateway rejecting the request) returns a hit-free result with
  * a plain-language `unavailableReason` rather than throwing past the caller.
  */
 export async function fastLaneSearch(
 	deps: {
 		db: Db;
 		userId: string;
-		qdrant: QdrantClient;
 		/** Thunks, not resolved values - reading either from the environment can throw
 		 * (`MissingGatewayEnvError`, `MissingEmbeddingApiTokenError`), and that has to land
 		 * in the same catch as an embedding call failing, not crash the whole search request
@@ -93,8 +87,8 @@ export async function fastLaneSearch(
 		return { lane: 'fast', hits: [], unavailableReason: err.message };
 	}
 
-	const collectionName = loreCollectionNameForModel(resolved, universeId);
-	if (!(await collectionExists(deps.qdrant, collectionName))) {
+	const scope = { universeId, model: embeddingModelKey(resolved) };
+	if (!(await hasLorePoints(deps.db, scope))) {
 		return {
 			lane: 'fast',
 			hits: [],
@@ -122,9 +116,9 @@ export async function fastLaneSearch(
 	// recorded in full - resolve the price for the record even though nothing is charged.
 	await chargeFor(deps.db, 'search.semantic');
 
-	const hits = await queryLore(deps.qdrant, collectionName, {
+	const hits = await queryLore(deps.db, {
+		...scope,
 		vector,
-		universeId,
 		limit: FAST_LANE_TOP_K,
 		scoreThreshold: FAST_LANE_THRESHOLD
 	});

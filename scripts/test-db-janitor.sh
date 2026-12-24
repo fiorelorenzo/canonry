@@ -105,12 +105,6 @@ if [ -z "$PG_CONTAINER" ]; then
 	exit 1
 fi
 
-# The vectors of universes that are gone (LOR-1658), before the databases go: a universe of one
-# that is dropped below still counts today. Its failure is not this script's.
-collections=("$(dirname "$0")/test-collection-janitor.sh")
-[ "$DRY_RUN" -eq 1 ] && collections+=(--dry-run)
-"${collections[@]}" || echo "==> collections: the check failed, going on with the databases" >&2
-
 psql_as_postgres() { docker exec -i "$PG_CONTAINER" psql -U canonry -d postgres -v ON_ERROR_STOP=1 -tA; }
 
 echo "==> listing canonry_test_* databases on $PG_CONTAINER"

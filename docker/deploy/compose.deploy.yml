@@ -1,6 +1,6 @@
 # Deployed-stack compose file for prodbox (issues #94, #95; SPEC.md #12). This
-# is the deploy-time counterpart to docker/compose.yml: same three services
-# (web, Postgres, Qdrant), but web references a pre-built, already-pushed
+# is the deploy-time counterpart to docker/compose.yml: the same services (web and
+# Postgres), but web references a pre-built, already-pushed
 # image instead of `build:`, because the build happens once on a
 # GitHub-hosted runner and this file only ever runs on the self-hosted runner
 # that deploys it -- shipping the monorepo source, devDependencies and the
@@ -10,17 +10,17 @@
 # (scripts/deploy/release.sh copies it in verbatim at deploy time), so a
 # release's compose definition can never drift after the fact. Every
 # invocation passes the same --project-name (canonry-<stack>) regardless of
-# which release directory is current, so postgres and qdrant's named volumes
+# which release directory is current, so the named volumes
 # persist across releases -- only web's image tag differs release to
 # release, so `docker compose up -d` recreates web alone and leaves
-# postgres/qdrant containers and data untouched. That one recreate is the
+# the postgres container and its data untouched. That one recreate is the
 # other half of "rollback is a symlink flip plus a container recreate"
 # (SPEC.md #12): flipping `current` to a different releases/<sha> and
 # re-running this same command is the whole operation, forward or back.
 #
 # WEB_IMAGE, APP_VERSION and APP_COMMIT are written into each release's own
 # .env by release.sh, never edited by hand. Everything else (POSTGRES_*,
-# QDRANT ports, ORIGIN, the AI Gateway and Replicate credentials, Better Auth's
+# ORIGIN, the AI Gateway and Replicate credentials, Better Auth's
 # secret, social provider credentials, STAFF_EMAILS) comes from the stack's
 # shared secrets file (shared/secrets.env), managed on prodbox out of band and
 # never generated or printed by any script here.
@@ -63,7 +63,6 @@ services:
     environment:
       PORT: '5196'
       DATABASE_URL: ${DATABASE_URL}
-      QDRANT_URL: ${QDRANT_URL}
       ORIGIN: ${ORIGIN}
       AI_GATEWAY_API_KEY: ${AI_GATEWAY_API_KEY}
       REPLICATE_API_TOKEN: ${REPLICATE_API_TOKEN}
@@ -99,8 +98,6 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      qdrant:
-        condition: service_started
       migrate:
         condition: service_completed_successfully
     healthcheck:
@@ -117,7 +114,9 @@ services:
     # major"), because a server cannot open another major's data directory. release.sh and
     # rollback.sh refuse to start a major that does not match the volume (LOR-1223), so
     # forgetting the pin is a refused deploy and not a database that crash-loops.
-    image: postgres:${POSTGRES_MAJOR:-18}
+    # Postgres with `pgvector`, which holds the search vectors (LOR-1766). The migration creates
+    # the extension, so a release whose database is on an image without it fails at `migrate`.
+    image: pgvector/pgvector:pg${POSTGRES_MAJOR:-18}
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
@@ -139,46 +138,8 @@ services:
       timeout: 3s
       retries: 10
 
-  qdrant:
-    # Matches the client `packages/vector` pins and the dev and CI servers (issue #182). The
-    # jump from v1.12.4 skips the storage compatibility Qdrant guarantees one minor at a time,
-    # and v1.17.0 dropped RocksDB, so a volume holding collections written by v1.12.4 panics on
-    # boot with an unknown `on_disk` variant in segment.json and has to be walked one minor at
-    # a time instead (issue #219, done on the dev volume). Both deployed volumes were empty of
-    # collections when this landed, 24 KB of `raft_state.json` and empty directories, so this
-    # one is a direct jump, rehearsed first by restoring preview's own volume from a tar into a
-    # scratch volume and booting v1.19.0 on it. A future stateful bump does not get to assume
-    # that: check for collections first.
-    image: qdrant/qdrant:v1.19.0
-    restart: unless-stopped
-    ports:
-      - '127.0.0.1:${QDRANT_PORT:-6333}:6333'
-    volumes:
-      - qdrantdata:/qdrant/storage
-    # Docker's default soft limit of 1024 open files is not enough for RocksDB once a deployment
-    # has more than a couple of collections, and one collection per universe per embedding model
-    # (SPEC.md §11.3) means that arrives with the second customer. It fails as an HTTP 500 with
-    # "Too many open files", which reads like a Qdrant bug rather than a limit, so it is worth
-    # setting before it is needed. Found in dev, where it broke four unrelated test suites.
-    ulimits:
-      nofile:
-        soft: 65536
-        hard: 65536
-    healthcheck:
-      test:
-        [
-          'CMD',
-          'bash',
-          '-c',
-          'exec 3<>/dev/tcp/127.0.0.1/6333 && printf "GET /healthz HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n" >&3 && grep -q "200 OK" <&3'
-        ]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-
 volumes:
   pgdata:
-  qdrantdata:
   # Uploaded import artefacts and generated media. Named rather than bound to the release
   # directory on purpose: a release is immutable and gets replaced, and neither of these is
   # rebuildable from the repository.

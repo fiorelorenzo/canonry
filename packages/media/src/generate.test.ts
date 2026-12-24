@@ -1,12 +1,11 @@
 /**
- * End-to-end coverage for #64-#67 and #71, against the real Postgres and real Qdrant this
+ * End-to-end coverage for #64-#67 and #71, against the real Postgres and `pgvector` this
  * box runs - only the provider (Replicate) and the embedding call are fakes, exactly what
  * this package's own report names as the two things a real credential would prove beyond
  * this suite. FakeImageProvider returns real, decodable PNG bytes (never a fabricated
  * stub) and FilesystemMediaStorage writes them to a real temp directory, so "the image is
  * stored" is checked by reading the file back, not by trusting a return value.
  */
-import { mediaSimilarityCollectionName } from './similarity.js';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -21,7 +20,6 @@ import {
 	universe,
 	user
 } from '@canonry/db/schema';
-import { createVectorClient } from '@canonry/vector';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { FakeEmbeddingProvider } from './embedding.js';
 import {
@@ -59,11 +57,7 @@ describe('generateImages (#64-#67, #71)', () => {
 		// delete/insert.
 		await lockImageModelConfigForFile(db);
 		storageRoot = await mkdtemp(path.join(tmpdir(), 'canonry-media-test-'));
-		similarity = {
-			client: createVectorClient(),
-			vectorSize: 256,
-			collection: mediaSimilarityCollectionName('fake', 'trigram')
-		};
+		similarity = { db, model: 'fake/trigram' };
 
 		userId = unique('media-generate-test-user');
 		await db

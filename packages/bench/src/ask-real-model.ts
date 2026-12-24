@@ -3,7 +3,7 @@
  * before it reaches production. Needs a gateway key and a database whose name ends in `_bench`
  * or `_e2e`:
  *
- *   DATABASE_URL=... QDRANT_URL=... AI_GATEWAY_API_KEY=... pnpm --filter @canonry/bench ask-real-model
+ *   DATABASE_URL=... AI_GATEWAY_API_KEY=... pnpm --filter @canonry/bench ask-real-model
  *
  * The report (`.data/ask-real-model.json`) holds, per question, the model's steps and tool
  * calls, what was filed and what failed, the answer, the drafted language, and the tokens and
@@ -21,7 +21,6 @@ import { runAsk, type AskProposalFailure } from '@canonry/copilot';
 import { and, closeDb, createDb, eq, resolveEntityKindId, type Db } from '@canonry/db';
 import { entity, modelCall, proposal, proposalPlan, universe } from '@canonry/db/schema';
 import { detectLanguage, type Locale } from '@canonry/lang';
-import { createVectorClient } from '@canonry/vector';
 import { wrapLanguageModel, type LanguageModel } from 'ai';
 import { gt } from 'drizzle-orm';
 import { benchEmbedder } from './embedder.js';
@@ -233,7 +232,6 @@ async function main(): Promise<void> {
 	if (!/(_bench|_e2e)$/.test(new URL(url).pathname)) {
 		throw new Error('point DATABASE_URL at a database whose name ends in _bench or _e2e');
 	}
-	requireEnv('QDRANT_URL');
 	const balance = await assertCreditAvailable();
 	console.log(`gateway balance ${balance.balanceUsd.toFixed(2)} USD`);
 
@@ -254,7 +252,6 @@ async function main(): Promise<void> {
 
 		const premium = await resolveModel(db, 'premium');
 		const embedder = await benchEmbedder(db, fixture.universeId);
-		const vectorClient = createVectorClient();
 		const results = [];
 		for (const item of CASES.filter((c) => only.length === 0 || only.includes(c.id))) {
 			const universeId = item.world === 'en' ? fixture.universeId : italian;
@@ -277,7 +274,6 @@ async function main(): Promise<void> {
 					question: item.question,
 					locale: item.locale,
 					detailLevel: 'normal',
-					vectorClient,
 					embedder,
 					modelFactory: (resolved) => observed(benchModelFactory(resolved), steps),
 					gateway: identityGateway,

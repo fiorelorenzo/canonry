@@ -13,10 +13,10 @@
  * real per-entity `indexEntity` (`index-corpus.ts`), idempotent for entity *ids* too:
  * `entity.id` used to come from Postgres's own `defaultRandom()`, a fresh UUID on every
  * reseed. That was harmless while nothing downstream kept state keyed on it across runs,
- * but `indexEntity` deletes a universe's own-canon Qdrant points by
+ * but `indexEntity` deletes a universe's own-canon points by
  * `entityLoreUrl(entityId)` before writing new ones - a random id on every reseed means
  * every re-run of `seed`/`loremaster-e2e`/`retrieval-sweep` against an already-indexed
- * universe leaves the previous run's points orphaned in Qdrant instead of replacing them,
+ * universe leaves the previous run's points orphaned instead of replacing them,
  * silently doubling the corpus a second run measures against. `deterministicEntityId`
  * derives the id from `(universeId, slug)` instead, so the same entity gets the same id
  * every time and `indexEntity`'s delete-before-upsert actually cleans up after itself.

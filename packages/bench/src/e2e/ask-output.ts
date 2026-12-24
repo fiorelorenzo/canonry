@@ -42,7 +42,6 @@ import { ASK_MAX_OUTPUT_TOKENS, runAsk, type AskDetailLevel } from '@canonry/cop
 import { resolveModel } from '@canonry/ai';
 import { and, closeDb, createDb, eq, type Db } from '@canonry/db';
 import { modelCall } from '@canonry/db/schema';
-import { createVectorClient } from '@canonry/vector';
 import type { Locale } from '@canonry/lang';
 import { dataDir, loadEnv, requireEnv } from '../env.js';
 import { benchEmbedder } from '../embedder.js';
@@ -179,7 +178,6 @@ async function main(): Promise<void> {
 	if (!/(_bench|_e2e)$/.test(new URL(url).pathname)) {
 		throw new Error('point DATABASE_URL at a database whose name ends in _bench or _e2e');
 	}
-	requireEnv('QDRANT_URL');
 
 	const balance = await assertCreditAvailable();
 	console.log(`gateway balance ${balance.balanceUsd.toFixed(2)} USD`);
@@ -190,7 +188,6 @@ async function main(): Promise<void> {
 		await topUpCredits(db);
 		const premium = await resolveModel(db, 'premium');
 		const embedder = await benchEmbedder(db, fixture.universeId);
-		const client = createVectorClient();
 
 		const observations: AskOutputObservation[] = [];
 		for (const detailLevel of LEVELS) {
@@ -205,7 +202,6 @@ async function main(): Promise<void> {
 					question: q.question,
 					locale: q.locale,
 					detailLevel,
-					vectorClient: client,
 					embedder,
 					modelFactory: benchModelFactory,
 					gateway: identityGateway,

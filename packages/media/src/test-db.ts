@@ -1,5 +1,7 @@
 /** Shared real-Postgres connection helper for this package's integration tests. */
+import { randomUUID } from 'node:crypto';
 import { createDb, sql, type Db } from '@canonry/db';
+import { universe, user } from '@canonry/db/schema';
 
 // The database name carries a per-run suffix so two test runs in the same checkout never
 // share one database - see packages/ai/src/test-db.ts, which this mirrors exactly.
@@ -35,4 +37,17 @@ export async function lockImageModelConfigForFile(db: Db): Promise<void> {
 
 export async function unlockImageModelConfigForFile(db: Db): Promise<void> {
 	await db.execute(sql`select pg_advisory_unlock(hashtext('image_model_config'), 0)`);
+}
+
+/** A universe of its own, for cache points that no generation wrote. */
+export async function insertCacheUniverse(db: Db): Promise<string> {
+	const ownerUserId = `media-cache-owner-${randomUUID()}`;
+	await db
+		.insert(user)
+		.values({ id: ownerUserId, name: 'Owner', email: `${ownerUserId}@example.test` });
+	const [row] = await db
+		.insert(universe)
+		.values({ ownerUserId, name: 'Cache', slug: ownerUserId, kind: 'homebrew' })
+		.returning();
+	return row!.id;
 }

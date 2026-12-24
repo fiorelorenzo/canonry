@@ -6,7 +6,7 @@
 # Ported from the canonry product repository's scripts/deploy/lib.sh (this app used to
 # be apps/landing there and reused that file unmodified) and trimmed to what this
 # single-app repository's release/rollback/health-gate scripts actually call: no
-# backup/restore helpers, because this repository does not run the Postgres/Qdrant
+# backup/restore helpers, because this repository does not run the Postgres
 # backup timers the product repository's prodbox does - its own Postgres, holding one
 # table, is small enough that a plain `pg_dump` run by hand covers it for now.
 

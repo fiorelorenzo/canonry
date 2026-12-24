@@ -143,7 +143,7 @@ jobs:
   #
   # Lint and format caused 16 of ~41 real CI failures in this workflow's history, so lint
   # runs before typecheck and typecheck before the unit tests: a formatter fixes in seconds
-  # what a rerun costs in minutes, and there is no reason to boot Postgres and Qdrant for a
+  # what a rerun costs in minutes, and there is no reason to boot Postgres for a
   # package that fails prettier.
   gate:
     name: Lint, typecheck, unit tests
@@ -173,7 +173,7 @@ jobs:
       # few seconds) whether or not this run's scope actually touches @canonry/db -- cheaper
       # than a second job carrying its own checkout and install just to skip it.
       postgres:
-        image: postgres:18
+        image: pgvector/pgvector:pg18
         env:
           POSTGRES_USER: canonry
           POSTGRES_PASSWORD: canonry
@@ -185,14 +185,6 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
-      # Real Qdrant, for the same reason: packages/vector's tests put two universes'
-      # identical vectors in one collection and prove the universe filter keeps them apart,
-      # which a mock cannot demonstrate. The image has no shell and no curl, so readiness is
-      # left to the client's own retry rather than a healthcheck that cannot run.
-      qdrant:
-        image: qdrant/qdrant:v1.19.0
-        ports:
-          - 6333:6333
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -264,7 +256,6 @@ jobs:
         run: pnpm --workspace-concurrency=1 ${{ steps.scope.outputs.filter }} test
         env:
           TEST_DATABASE_URL: postgres://canonry:canonry@localhost:5432/canonry_test
-          QDRANT_URL: http://localhost:6333
 
       # Full-suite only, same reasoning as the playbooks check above: `docker-boot` below
       # already proves apps/web and @canonry/db build, since building them is what the
@@ -332,7 +323,7 @@ jobs:
     timeout-minutes: 15
     services:
       postgres:
-        image: postgres:18
+        image: pgvector/pgvector:pg18
         env:
           POSTGRES_USER: canonry
           POSTGRES_PASSWORD: canonry
@@ -413,7 +404,7 @@ jobs:
   # No node toolchain needed here: scripts/deploy/*.sh and the top-level scripts/*.sh
   # are plain bash with no pnpm package of their own, so `pnpm lint` never reaches
   # them and this is the only place that does. Independent of the `gate` job on
-  # purpose, so a shell issue here never blocks or waits on the node/postgres/qdrant
+  # purpose, so a shell issue here never blocks or waits on the node/postgres
   # setup above. Cheap enough (0.2m median) and load-bearing enough for the deploy
   # gate that it stays on the PR path too, scoped (2026-09-06) to scripts/** plus the
   # compose/env files test-deploy-env.sh reads; every other event runs it

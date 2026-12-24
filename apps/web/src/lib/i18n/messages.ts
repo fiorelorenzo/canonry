@@ -3698,6 +3698,7 @@ export interface Messages {
 			/** `reason` is a text column on purpose (the table's own comment), so a value this
 			 * catalogue does not know is shown as itself rather than as a blank. */
 			reasonLabel: {
+				missingPoints: string;
 				noEmbeddingModel: string;
 				retryAfterDeadLetter: string;
 				embeddingModelChanged: string;

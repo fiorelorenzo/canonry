@@ -32,6 +32,7 @@ export type {
 export {
 	RECOMMENDED_EMBEDDING_MODEL,
 	embeddingDimensionsFor,
+	assertEmbeddingWidth,
 	UnknownEmbeddingDimensionsError
 } from './models.js';
 
@@ -73,19 +74,10 @@ export {
 
 export {
 	indexEntity,
-	deleteEntityLoreChunks,
-	resolveOwnCanonCollection,
+	resolveOwnCanon,
 	entityLoreUrl,
 	type IndexEntityDeps,
 	type IndexEntityOptions,
 	type IndexEntityResult,
-	type DeleteEntityLoreChunksDeps,
-	type DeleteEntityLoreChunksOptions,
-	type OwnCanonCollection
+	type OwnCanon
 } from './entity-pipeline.js';
-
-export {
-	unindexedEntities,
-	type UnindexedEntitiesOptions,
-	type UnindexedEntitiesResult
-} from './entity-backfill.js';

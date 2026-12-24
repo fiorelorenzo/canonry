@@ -7,7 +7,7 @@
  */
 import type { Db } from '@canonry/db';
 import { listExclusionPatternsForUniverse, supersededUrlsForUniverse } from '@canonry/db';
-import { queryLore, type LoreChunkPayload, type QdrantClient } from '@canonry/vector';
+import { queryLore, type LoreChunkPayload } from '@canonry/vector';
 
 /**
  * SPEC.md §11.4 quotes top-k 8 and a threshold of 0.5, measured against a 2044-chunk gold corpus at
@@ -182,8 +182,8 @@ function matchesIn(queryTerms: Set<string>, keywords: string[]): number {
 
 export interface ScoreLoreHitsOptions {
 	db: Db;
-	vectorClient: QdrantClient;
-	collectionName: string;
+	/** `embeddingModelKey` of the model `queryVector` came from. */
+	embeddingModel: string;
 	universeId: string;
 	queryVector: number[];
 	/** Raw query text, for the keyword boost - matched against each hit's
@@ -196,11 +196,10 @@ export interface ScoreLoreHitsOptions {
 	/**
 	 * SPEC.md §4.1, issue #19: whose exclusion and supersede rules govern this read.
 	 * Defaults to `universeId`, which is right for a universe reading its own indexed
-	 * corpus. A derived universe reading its *base* universe's collection instead passes
-	 * `universeId: baseUniverseId` (so the Qdrant filter matches where those chunks were
-	 * indexed) and `policyUniverseId: derivedUniverseId` (so the declarations the GM
+	 * corpus. A derived universe reading its *base* universe's points instead passes
+	 * `universeId: baseUniverseId` (where those chunks were indexed) and `policyUniverseId: derivedUniverseId` (so the declarations the GM
 	 * actually made - "this page is superseded" - are the ones that apply, even though
-	 * they live under a different universe id than the collection being read).
+	 * they live under a different universe id than the points being read).
 	 */
 	policyUniverseId?: string;
 	/**
@@ -228,9 +227,10 @@ export async function scoreLoreHits(options: ScoreLoreHitsOptions): Promise<Retr
 	// superseded page rides the same filter an exclusion pattern already uses - no second
 	// filtering mechanism to build or keep in sync with the first.
 	const excludedUrlPatterns = [...exclusionPatterns, ...supersededUrls];
-	const hits = await queryLore(options.vectorClient, options.collectionName, {
+	const hits = await queryLore(options.db, {
 		vector: options.queryVector,
 		universeId: options.universeId,
+		model: options.embeddingModel,
 		excludedUrlPatterns,
 		limit: options.candidateLimit ?? DEFAULT_TOP_K * 4
 	});

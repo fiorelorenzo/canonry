@@ -18,7 +18,7 @@ import { and, createDataSource, eq, recordLicenceReview, type Db } from '@canonr
 import { dataSource } from '@canonry/db/schema';
 import { resolveModel } from '@canonry/ai';
 import { embeddingDimensionsFor, heuristicExtractor, indexDataSource } from '@canonry/indexing';
-import { createVectorClient, loreCollectionNameForModel } from '@canonry/vector';
+import { embeddingModelKey } from '@canonry/vector';
 import { benchEmbedder } from './embedder.js';
 import { BENCH_USER_ID } from './fixture.js';
 import { VaultWikiClient } from './corpus/vault.js';
@@ -31,7 +31,7 @@ const VALDRIS_PAGE_URL_BASE = 'https://valdris.example/wiki';
 
 export interface IndexedVault {
 	dataSourceId: string;
-	collection: string;
+	embeddingModel: string;
 	pages: number;
 	chunks: number;
 }
@@ -39,9 +39,9 @@ export interface IndexedVault {
 export interface IndexVaultOptions {
 	/** Directory holding the markdown notes. */
 	dir: string;
-	/** Write into this collection instead of the universe's own. Used by a repeat run that
+	/** File the points under this key instead of the model's own. Used by a repeat run that
 	 * needs its own vectors rather than the ones a previous run left behind. */
-	collectionName?: string;
+	embeddingModel?: string;
 	/** Serve only the largest N notes, for a cheaper smoke run. */
 	limit?: number;
 }
@@ -79,12 +79,10 @@ export async function indexVault(
 	});
 
 	const embeddingModel = await resolveModel(db, 'embedding');
-	const collectionName =
-		options.collectionName ?? loreCollectionNameForModel(embeddingModel, universeId);
+	const modelKey = options.embeddingModel ?? embeddingModelKey(embeddingModel);
 	const result = await indexDataSource(
 		{
 			db,
-			vectorClient: createVectorClient(),
 			wikiClient: new VaultWikiClient({
 				dir: options.dir,
 				urlBase: VALDRIS_PAGE_URL_BASE,
@@ -96,14 +94,14 @@ export async function indexVault(
 		{
 			dataSourceId,
 			universeId,
-			collectionName,
+			embeddingModel: modelKey,
 			vectorSize: embeddingDimensionsFor(embeddingModel.provider, embeddingModel.modelId)
 		}
 	);
 
 	return {
 		dataSourceId,
-		collection: collectionName,
+		embeddingModel: modelKey,
 		pages: result.pages.length,
 		chunks: result.totalChunkCount
 	};

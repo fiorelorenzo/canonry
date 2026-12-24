@@ -9,7 +9,6 @@ import { ownKeyModel, resolveModel, storeByoKey } from '@canonry/ai';
 import { closeDb, eq, getBalance, saveEntityBody, type Db } from '@canonry/db';
 import { creditTransaction, modelCall, universeMember } from '@canonry/db/schema';
 import { MockLanguageModelV4 } from 'ai/test';
-import { createVectorClient } from '@canonry/vector';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runAsk } from './ask.js';
 import { runAudit } from './audit.js';
@@ -254,7 +253,6 @@ describe('the copilot on the key of who is billed (LOR-1695)', () => {
 				...run,
 				question: 'Give Aldric Vane a nephew and retire him.',
 				detailLevel: 'normal',
-				vectorClient: createVectorClient(),
 				embedder: async (texts) => texts.map(() => Array.from({ length: 8 }, () => 0.1))
 			});
 			expect(answer.credits).toBe(0);
@@ -308,7 +306,6 @@ describe('the copilot on the key of who is billed (LOR-1695)', () => {
 			gateway,
 			question: 'Give Aldric Vane a nephew and retire him.',
 			detailLevel: 'normal',
-			vectorClient: createVectorClient(),
 			embedder: async (texts) => texts.map(() => Array.from({ length: 8 }, () => 0.1))
 		});
 

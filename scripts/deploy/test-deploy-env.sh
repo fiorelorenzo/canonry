@@ -33,8 +33,8 @@ deploy_compose="$repo_root/docker/deploy/compose.deploy.yml"
 # of falling back to ORIGIN. So an optional override stays out until somebody actually wants
 # to set it on a stack, and then it goes in with a default rather than bare.
 declare -A NOT_IN_CONTAINER=(
-	# The deploy composes DATABASE_URL and QDRANT_URL from these for the postgres service;
-	# the web service gets the composed URLs instead, so passing the parts as well would be
+	# The deploy composes DATABASE_URL from these for the postgres service;
+	# the web service gets the composed URL instead, so passing the parts as well would be
 	# two sources of truth for one connection.
 	[POSTGRES_USER]='consumed by the postgres service, reaches web inside DATABASE_URL'
 	[POSTGRES_PASSWORD]='consumed by the postgres service, reaches web inside DATABASE_URL'

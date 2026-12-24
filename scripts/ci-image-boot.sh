@@ -5,9 +5,8 @@
 # two copies of this logic drifting apart is how a check ends up green in one place and
 # meaningless in the other.
 #
-# Needs a reachable, empty Postgres server (schema applied below) on $PGHOST:$PGPORT, and
-# docker. Qdrant is deliberately not needed: QDRANT_URL below points nowhere on purpose, see
-# the boot step.
+# Needs a reachable, empty Postgres server with pgvector (schema applied below) on
+# $PGHOST:$PGPORT, and docker.
 #
 # Usage: scripts/ci-image-boot.sh
 set -euo pipefail
@@ -40,7 +39,7 @@ commit="$(git rev-parse HEAD)"
 echo "applying migrations to $PGDATABASE@$PGHOST:$PGPORT"
 for f in packages/db/migrations/*.sql; do
 	echo "applying $f"
-	docker run --rm --network host -v "$repo_root:/repo" -e PGPASSWORD="$PGPASSWORD" postgres:18 \
+	docker run --rm --network host -v "$repo_root:/repo" -e PGPASSWORD="$PGPASSWORD" pgvector/pgvector:pg18 \
 		psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$PGDATABASE" -v ON_ERROR_STOP=1 -q -f "/repo/$f"
 done
 
@@ -52,8 +51,7 @@ docker build -f docker/Dockerfile \
 
 # --network host: the simplest way for the freshly built container to reach Postgres, which
 # GitHub-hosted runners publish to the runner's own loopback interface, not a shared docker
-# network, and which a local run reaches on loopback too. QDRANT_URL is left pointing nowhere
-# on purpose: /healthz must degrade rather than fail when only Qdrant is unreachable.
+# network, and which a local run reaches on loopback too.
 # BETTER_AUTH_SECRET is required because the app refuses to boot without one rather than
 # falling back to Better Auth's insecure default (issue #86). The value here is throwaway and
 # signs nothing that outlives this run: the point is that the image starts and serves the
@@ -80,7 +78,6 @@ fi
 docker run -d --name "$CONTAINER_NAME" \
 	--network host \
 	-e DATABASE_URL="postgres://$PGUSER:$PGPASSWORD@$PGHOST:$PGPORT/$PGDATABASE" \
-	-e QDRANT_URL=http://127.0.0.1:1 \
 	-e ORIGIN="http://127.0.0.1:$WEB_PORT" \
 	-e BETTER_AUTH_SECRET=ci-boot-check-secret-not-used-for-anything \
 	-e RESEND_API_KEY=re_ci_boot_check_never_sends \

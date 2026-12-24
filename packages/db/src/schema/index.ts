@@ -25,3 +25,4 @@ export * from './queue.js';
 export * from './ask.js';
 export * from './narration.js';
 export * from './oauth.js';
+export * from './vector.js';

@@ -4,25 +4,20 @@
  * stated at the top of `backfill-store.ts`.
  */
 import { ModelNotConfiguredError, resolveModel } from '@canonry/ai';
-import { resolveOwnCanonCollection, unindexedEntities } from '@canonry/indexing';
-import type { QdrantClient } from '@canonry/vector';
-import { entityIndexCandidatesForUniverse, type Db } from '@canonry/db';
+import { embeddingModelKey } from '@canonry/vector';
+import type { Db } from '@canonry/db';
 import { DEFAULT_LOCALE } from '@canonry/lang';
 import type { DurableQueueHandlers } from './queue.js';
 import {
 	claimNextIndexBackfill,
 	completeIndexBackfill,
-	EMBEDDING_MODEL_CHANGED_REASON,
-	enqueueBackfillsForEmbeddingModelChange,
-	enqueueDueIndexBackfills,
+	enqueueMissingPointBackfills,
 	enqueueRetriesForDeadLetteredBackfills,
-	NO_EMBEDDING_MODEL_REASON,
-	observeIndexJobs,
+	fanOutIndexBackfill,
+	MISSING_POINTS_REASON,
 	RETRY_AFTER_DEAD_LETTER_REASON,
 	requeueIndexBackfill,
 	resumeIndexBackfill,
-	scheduleBackfillIndexJobRows,
-	type BackfillIndexJobRow,
 	type UniverseIndexBackfillRow
 } from './backfill-store.js';
 
@@ -76,7 +71,7 @@ export const DEFAULT_BACKFILL_SWEEP_INTERVAL_MS = 60_000;
  * about a catch-up is latency-sensitive, and this is a second loop querying the same
  * database. */
 export const DEFAULT_BACKFILL_POLL_INTERVAL_MS = 5000;
-/** A backfill pass is an enumeration and one insert: seconds, not the ten minutes a model
+/** A backfill pass is one statement: seconds, not the ten minutes a model
  * call can legitimately take, so it gets its own much shorter lease. */
 export const DEFAULT_BACKFILL_LEASE_MS = 2 * 60_000;
 /** How long a thrown pass waits before its lease is reclaimed. */
@@ -98,7 +93,6 @@ export const RECENT_BACKFILLS_LIMIT = 50;
 
 export interface IndexBackfillOptions {
 	db: Db;
-	vectorClient: QdrantClient;
 	leaseMs: number;
 	sweepIntervalMs: number;
 	staggerMs: number;
@@ -106,6 +100,8 @@ export interface IndexBackfillOptions {
 	retryCooldownMs: number;
 	retryCooldownMaxMs: number;
 	maxAttempts: number;
+	/** The one universe the sweep asks about. Only tests, which share a database, set it. */
+	only?: string | undefined;
 	/** Run on the sweep's tick (LOR-1714, LOR-1702). */
 	tendImports?: () => Promise<unknown>;
 	sweepStoredUploads?: () => Promise<unknown>;
@@ -118,7 +114,6 @@ export function createIndexBackfills(options: IndexBackfillOptions): {
 } {
 	const {
 		db: conn,
-		vectorClient: qdrant,
 		leaseMs: backfillLeaseMs,
 		sweepIntervalMs: backfillSweepIntervalMs,
 		staggerMs: backfillStaggerMs,
@@ -132,66 +127,34 @@ export function createIndexBackfills(options: IndexBackfillOptions): {
 	let lastSweepAt = 0;
 
 	/**
-	 * Issue #709's trigger: the first successful `resolveModel(db, 'embedding')` after a run
-	 * that skipped.
-	 *
-	 * The issue's own framing was that this fires inside `runIndexEngine`, on the next save
-	 * after the row appears, and warned that the fan-out must not be paid for by whoever made
-	 * that save. `resolveModel` takes no universe, so "an embedding row appeared" is one global
-	 * condition rather than a per-universe one, which means the worker can ask it on its own
-	 * timer and there is no triggering save at all: nobody's edit pays for the catch-up, not
-	 * even in the background, and a universe whose GM adds the model and then does nothing is
-	 * still caught up rather than waiting for their next keystroke.
-	 *
-	 * When no row is configured this does nothing at all - not even the enqueue read. That is
-	 * the state the whole feature is about, and it is also the state in which enqueuing a
-	 * backfill would be a row that can only be requeued until a model appears.
-	 *
-	 * **Three writes now, not one (#761, #773).** The trigger above enqueues a universe that has
-	 * newly skipped; the second enqueues every universe whose collection the active `embedding`
-	 * row has just stopped naming; the third enqueues one whose last catch-up gave up and whose
-	 * cooldown has since elapsed. They are separate because their conditions are unrelated, and
-	 * they are in the same sweep because each needs a trigger that already happens and this is
-	 * the only one there is. Answering the union means `sweepIndexBackfills()`'s contract is
-	 * unchanged: the universes this sweep enqueued a backfill for, whichever reason it was.
+	 * Who is owed a catch-up, asked on the backfill poller's own timer, so nobody's edit pays for
+	 * one. With no embedding model configured there is nothing to index against and nothing is
+	 * enqueued. Two writes: every universe with an entry missing its point under the active model,
+	 * and every universe whose last catch-up gave up and has cooled down (#761).
 	 */
 	async function sweepIndexBackfills(): Promise<string[]> {
 		lastSweepAt = Date.now();
+		let model: string;
 		try {
-			await resolveModel(conn, 'embedding');
+			model = embeddingModelKey(await resolveModel(conn, 'embedding'));
 		} catch (err) {
 			if (err instanceof ModelNotConfiguredError) return [];
 			throw err;
 		}
-		const enqueued = await enqueueDueIndexBackfills(conn);
+		const enqueued = await enqueueMissingPointBackfills(conn, model, options.only);
 		for (const universeId of enqueued) {
 			console.warn(
 				JSON.stringify({
 					event: 'universe_index_backfill_enqueued',
-					reason: NO_EMBEDDING_MODEL_REASON,
+					reason: MISSING_POINTS_REASON,
 					universeId
 				})
 			);
 		}
-		// #773: and the same sweep is the only thing that can notice that the collection the
-		// product reads has changed identity. Detected rather than notified, out of
-		// `model_config`'s own history: the enqueue function carries why.
-		const swapped = await enqueueBackfillsForEmbeddingModelChange(conn);
-		for (const universeId of swapped) {
-			console.warn(
-				JSON.stringify({
-					event: 'universe_index_backfill_enqueued',
-					reason: EMBEDDING_MODEL_CHANGED_REASON,
-					universeId
-				})
-			);
-		}
-		// #761: and the same sweep is the way back for a universe that gave up. It is a trigger
-		// that already exists and already runs on this timer, which is what made it the answer:
-		// the alternative was an admin surface, and there is none (#709).
 		const retried = await enqueueRetriesForDeadLetteredBackfills(conn, {
 			baseCooldownMs: backfillRetryCooldownMs,
-			maxCooldownMs: backfillRetryCooldownMaxMs
+			maxCooldownMs: backfillRetryCooldownMaxMs,
+			only: options.only
 		});
 		for (const universeId of retried) {
 			// `error`, unlike the enqueue above. A universe reaching this line has already been
@@ -206,7 +169,7 @@ export function createIndexBackfills(options: IndexBackfillOptions): {
 				})
 			);
 		}
-		return [...enqueued, ...swapped, ...retried];
+		return [...enqueued, ...retried];
 	}
 
 	/** One line per pass that found itself fenced out (#767), naming the write that was refused
@@ -228,41 +191,18 @@ export function createIndexBackfills(options: IndexBackfillOptions): {
 	}
 
 	/**
-	 * One backfill pass: enumerate what this universe is missing from its own collection, then
-	 * schedule an index-only job per missing entry with the stagger `BACKFILL_*` describes.
+	 * One backfill pass: schedule an index-only job, with the stagger `BACKFILL_*` describes, for
+	 * every entry of the universe that has no point and no job (`fanOutIndexBackfill`).
 	 *
-	 * Reading the collection rather than the `canon_save_job` rows is the load-bearing choice,
-	 * and `unindexedEntities`' own comment carries the four ways a job row misses an entry that
-	 * is genuinely absent. The job rows are the trigger, not the work list.
-	 *
-	 * Idempotent by construction, which is what makes the lease safe: a pass that dies halfway
-	 * is reclaimed and re-enumerates, and the entries the dead pass already scheduled either
-	 * have their point by then (so they are not missing any more) or still have a pending row
-	 * (so `on conflict do nothing` skips them).
-	 *
-	 * **The invariant this pass has to hold is stated once, at the top of `backfill-store.ts`,
-	 * and it is worth reading before changing anything here.** Five changes to this mechanism in
-	 * one day each restored one clause of it, and the reason each had to be found the hard way is
-	 * that the clause was nowhere written. The three that bear on this function directly: only
-	 * the index counts, so nothing below may treat a row it wrote as work done; this pass may
-	 * write only what one observation justifies, which is why the in-flight read comes before the
-	 * collection read and why `capped` is measured against what this pass could actually schedule;
-	 * and that observation has to be one this pass still owns, which is the paragraph below.
-	 *
-	 * **A pass that does not die is the harder case, and it is issue #767.** One held long
-	 * enough to lose its lease is reclaimed underneath itself, and then two passes over one
-	 * universe each hold their own observation of what is missing. Nothing here can detect that
-	 * by looking, so every write below instead presents the row it was handed and is refused
-	 * unless the `(lease_holder, lease_expires_at)` on that row is still the one it claimed
-	 * (`BackfillLease` in `backfill-store.ts` carries the argument). A refusal is not an error:
-	 * it is a stale worker doing exactly what a stale worker should, so the pass logs one line
-	 * naming the write that was refused and returns, leaving the row entirely to whoever holds
-	 * it now.
+	 * Idempotent, which is what makes the lease safe: a pass that dies is reclaimed, and the
+	 * entries it already scheduled either have their point by then or still have a job. A pass
+	 * that does not die but outlives its lease is refused at every write (#767): it logs the
+	 * write that was refused and leaves the row to whoever holds it.
 	 */
 	async function runBackfill(row: UniverseIndexBackfillRow): Promise<void> {
-		let embeddingModel;
+		let model: string;
 		try {
-			embeddingModel = await resolveModel(conn, 'embedding');
+			model = embeddingModelKey(await resolveModel(conn, 'embedding'));
 		} catch (err) {
 			if (!(err instanceof ModelNotConfiguredError)) throw err;
 			// The row was deactivated again between the sweep and this claim. The catch-up is
@@ -275,85 +215,40 @@ export function createIndexBackfills(options: IndexBackfillOptions): {
 			return;
 		}
 
-		const { collectionName, dataSourceId } = await resolveOwnCanonCollection(
-			conn,
-			row.universeId,
-			embeddingModel
-		);
-		const candidates = await entityIndexCandidatesForUniverse(conn, row.universeId);
-		// **Read before the collection, on purpose (issues #764, #770).** These two reads are one
-		// observation, and their order is what makes the fan-out below exact rather than likely.
-		// A job that is not in this set has already written whatever point it was going to write
-		// (`upsertPoints` uses `wait: true` and `completeCanonSaveJob` runs after it), so the
-		// collection read that follows accounts for it; a job that is in it may still write one,
-		// so this pass must not schedule that entry on the strength of a read it may invalidate.
-		// Taken the other way round, an entity that finished in between is in neither the set nor
-		// the collection, and gets a second job for work already done: that is #764, and it is
-		// what `observeIndexJobs`'s own comment describes.
-		//
-		// `observedAt` comes out of the same statement as the set, and the fan-out carries it:
-		// the set answers for a job that was already in the queue, the timestamp answers for one
-		// that joins and leaves it while the collection read below is in flight, which is #770.
-		const observation = await observeIndexJobs(conn, row.universeId);
-		const { missing, indexed, orphanedPoints } = await unindexedEntities(
-			{ vectorClient: qdrant },
-			{
-				collectionName,
-				universeId: row.universeId,
-				dataSourceId,
-				entityIds: candidates.map((candidate) => candidate.id)
-			}
-		);
-
-		const nameById = new Map(candidates.map((candidate) => [candidate.id, candidate.name]));
-		// `missing` stays the universe's real shortfall, because that is what `entities_missing`
-		// records and what #762's give-up rule measures progress against. What this pass can
-		// usefully *do* is the subset with nothing in flight for it.
-		const schedulable = missing.filter((entityId) => !observation.inFlight.has(entityId));
-		const pass = schedulable.slice(0, BACKFILL_MAX_PER_PASS);
-		const jobRows: BackfillIndexJobRow[] = pass.map((entityId, i) => ({
-			entityId,
-			entityName: nameById.get(entityId) ?? entityId,
-			delayMs: Math.floor(i / DEFAULT_BACKFILL_SCHEDULE_BATCH) * backfillStaggerMs
-		}));
 		// The locale of a backfill is nobody's: there is no actor and nothing it schedules will
 		// ever produce speech, because propagation and audit return on the empty diff these rows
 		// carry. Default rather than invented.
-		const fanOut = await scheduleBackfillIndexJobRows(
-			conn,
-			row,
-			row.universeId,
-			DEFAULT_LOCALE,
-			observation,
-			jobRows
-		);
-		// The first place a reclaimed pass finds out, and the last thing it does. Returning here
-		// rather than falling through to `resumeIndexBackfill` matters: that write is fenced too
-		// and would refuse as well, but a pass that has been told the row is not its own has no
-		// business making a second attempt on it.
+		const fanOut = await fanOutIndexBackfill(conn, row, {
+			universeId: row.universeId,
+			model,
+			locale: DEFAULT_LOCALE,
+			limit: BACKFILL_MAX_PER_PASS,
+			batchSize: DEFAULT_BACKFILL_SCHEDULE_BATCH,
+			staggerMs: backfillStaggerMs
+		});
+		// Returning here rather than falling through to `resumeIndexBackfill` matters: that write
+		// is fenced too, but a pass that has been told the row is not its own has no business
+		// making a second attempt on it.
 		if (fanOut.fenced) {
 			logPassAbandoned(row, 'fan-out');
 			return;
 		}
 		const scheduled = fanOut.inserted;
 		// How far past "now" the last batch comes due, plus a margin for the last job to actually
-		// run - which is how long a resumed pass has to wait before re-enumerating usefully.
-		const spanMs =
-			jobRows.length === 0 ? 0 : (jobRows[jobRows.length - 1]!.delayMs ?? 0) + backfillStaggerMs;
-		// Against `schedulable`, never against `missing`: `capped` means "this pass hit
-		// BACKFILL_MAX_PER_PASS, so the next one has different work to do", and #762 reads it as
-		// progress and resets the attempt count on it. Skipping an entry because something else is
-		// already indexing it is not different work waiting, and counting it as such would reset
-		// the attempts of exactly the stuck universe that rule exists to dead-letter.
-		const capped = schedulable.length > pass.length;
+		// run - which is how long a resumed pass has to wait before looking again usefully.
+		const spanMs = Math.ceil(fanOut.chosen / DEFAULT_BACKFILL_SCHEDULE_BATCH) * backfillStaggerMs;
+		// Against what could be scheduled, never against what is missing: `capped` means "this
+		// pass hit BACKFILL_MAX_PER_PASS, so the next one has different work to do", and #762
+		// reads it as progress. An entry something else is already indexing is not different work.
+		const capped = fanOut.schedulable > fanOut.chosen;
 		const counts = {
-			entitiesTotal: candidates.length,
-			entitiesMissing: missing.length,
+			entitiesTotal: fanOut.total,
+			entitiesMissing: fanOut.missing,
 			scheduled
 		};
 
-		// **A backfill is done when the enumeration comes back empty, never when a pass has
-		// scheduled everything it found.** Scheduling is not indexing: a job can still fail, and
+		// **A backfill is done when nothing is missing, never when a pass has scheduled everything
+		// it found.** Scheduling is not indexing: a job can still fail, and
 		// because the sweep's watermark has already moved past this universe's skips, a backfill
 		// that reported `done` on a pass whose jobs then failed would leave those entries out of
 		// retrieval permanently - which is the bug this whole feature exists to fix, one level
@@ -369,27 +264,17 @@ export function createIndexBackfills(options: IndexBackfillOptions): {
 					backfillId: row.id,
 					universeId: row.universeId,
 					attemptCount: row.attemptCount,
-					entitiesTotal: candidates.length,
-					entitiesIndexed: indexed,
-					entitiesMissing: missing.length,
+					entitiesTotal: fanOut.total,
+					entitiesIndexed: fanOut.total - fanOut.missing,
+					entitiesMissing: fanOut.missing,
 					entitiesScheduledThisPass: scheduled,
-					// Non-zero means an entity was deleted without `deleteEntityLoreChunks` running
-					// for it. Nothing here repairs that; it is reported so that it is not invisible.
-					orphanedEntityPoints: orphanedPoints,
-					// #774: entries this pass had on its work list and that had been deleted by the
-					// time the fan-out ran, so the insert skipped them rather than failing on their
-					// foreign key and taking every good row with them. Non-zero means the work list
-					// went stale under this pass, which is a fact about timing rather than a defect,
-					// and it is here because a failure a statement absorbs without counting it looks
-					// exactly like a statement that had nothing to absorb.
-					entitiesVanishedThisPass: fanOut.vanished,
 					staggerSpanSeconds: Math.round(spanMs / 1000),
 					outcome
 				})
 			);
 		};
 
-		if (missing.length === 0) {
+		if (fanOut.missing === 0) {
 			// `logPass` is after the write in both branches for the same reason #745 moved it: the
 			// line reports a decision, and a fenced pass decided nothing.
 			if (!(await completeIndexBackfill(conn, row, counts))) {
@@ -423,7 +308,7 @@ export function createIndexBackfills(options: IndexBackfillOptions): {
 					backfillId: row.id,
 					universeId: row.universeId,
 					attemptCount: resumed.attemptCount,
-					entitiesMissing: missing.length,
+					entitiesMissing: fanOut.missing,
 					cause: 'no-progress'
 				})
 			);

@@ -2,7 +2,6 @@ import type { Db } from '@canonry/db';
 import type { ProposalOrigin, UniverseMemberRole } from '@canonry/db/schema';
 import type { Embedder } from '@canonry/indexing';
 import type { Locale } from '@canonry/lang';
-import type { QdrantClient } from '@canonry/vector';
 import { ToolError } from './tool.js';
 
 /** Who is asking, as the transport authenticated them: a member of the universe and the role
@@ -39,10 +38,9 @@ export interface ToolUniverse {
 	baseUniverseId: string | null;
 }
 
-/** What `search_canon` needs to reach the vectors. Absent when the deployment has none (no
- * Qdrant, no embedder): the tool then says its semantic leg did not run. */
+/** What `search_canon` needs to embed a question. Absent when the deployment has no embedder:
+ * the tool then says its semantic leg did not run. */
 export interface ToolRetrieval {
-	vectorClient: QdrantClient;
 	embedder: Embedder;
 }
 

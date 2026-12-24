@@ -1,41 +1,32 @@
 /**
- * Against the real Qdrant instance this box runs (127.0.0.1:56333 via @canonry/vector's
- * own default) - no mock, no fake vector store. Uses FakeEmbeddingProvider's deterministic
- * trigram vectors directly rather than going through a network embedding call, since this
- * file is about the cache mechanics (threshold, universe/feature scoping, point payload
- * round trip), not about embedding quality.
+ * The image cache against a real Postgres with `pgvector`, with the deterministic trigram
+ * vectors of `FakeEmbeddingProvider`: this file is about the cache mechanics (threshold,
+ * universe and feature scoping), not about embedding quality.
  */
 import { randomUUID } from 'node:crypto';
-import { createVectorClient } from '@canonry/vector';
+import { closeDb, type Db } from '@canonry/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { trigramEmbedding } from './embedding.js';
-import {
-	findSimilarMedia,
-	recordMediaVector,
-	type SimilarityCacheDeps,
-	mediaSimilarityCollectionName
-} from './similarity.js';
+import { findSimilarMedia, recordMediaVector, type SimilarityCacheDeps } from './similarity.js';
+import { insertCacheUniverse, openTestDb } from './test-db.js';
 
 const VECTOR_SIZE = 256;
 
-describe('similarity cache (#67, against real Qdrant)', () => {
+describe('similarity cache (#67, against real Postgres)', () => {
 	let deps: SimilarityCacheDeps;
-	// Unique per test run so concurrent suites never see each other's points, without
-	// ever having to drop the shared MediaPromptSimilarity collection itself.
-	const universeId = `similarity-test-${randomUUID()}`;
+	let db: Db;
+	let universeId: string;
+	let otherUniverseId: string;
 
-	beforeAll(() => {
-		deps = {
-			client: createVectorClient(),
-			vectorSize: VECTOR_SIZE,
-			collection: mediaSimilarityCollectionName('fake', 'trigram')
-		};
+	beforeAll(async () => {
+		db = openTestDb();
+		universeId = await insertCacheUniverse(db);
+		otherUniverseId = await insertCacheUniverse(db);
+		deps = { db, model: 'fake/trigram' };
 	});
 
 	afterAll(async () => {
-		// No bulk delete-by-filter needed: every point this suite wrote carries this run's
-		// unique universeId, so nothing here is ever queried by a later run again. Qdrant
-		// has no per-test collection to drop the way a scratch Postgres database does.
+		await closeDb(db);
 	});
 
 	function embed(text: string): number[] {
@@ -126,7 +117,7 @@ describe('similarity cache (#67, against real Qdrant)', () => {
 
 		const hit = await findSimilarMedia(deps, {
 			vector: embed(prompt),
-			universeId: `${universeId}-other`,
+			universeId: otherUniverseId,
 			feature: 'portrait'
 		});
 		expect(hit).toBeNull();

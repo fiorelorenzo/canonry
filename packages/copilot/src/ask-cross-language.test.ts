@@ -12,7 +12,7 @@
  * all): it finds Corvin Ashe's English sentence because the question names "the Ashen
  * Ledger" by its own untranslated proper noun (SPEC.md §17: "Names are not translated,
  * ever"), the same mechanism that carries every cross-language propagation case in
- * `eval.test.ts`. This is deliberately *not* a test of layer 2 (indexed/Qdrant, real
+ * `eval.test.ts`. This is deliberately *not* a test of layer 2 (indexed vectors, real
  * embeddings): `packages/indexing/src/cross-lingual-retrieval.test.ts` already measures,
  * honestly, that today's network-free `hashingEmbedder` cannot cross the language boundary
  * on its own - there is no live embedding credential on this box to prove that layer here
@@ -29,7 +29,6 @@
  */
 import { closeDb, eq, type Db } from '@canonry/db';
 import { modelCall } from '@canonry/db/schema';
-import { createVectorClient, type QdrantClient } from '@canonry/vector';
 import { hashingEmbedder } from '@canonry/indexing';
 import { stripMentionSyntax } from '@canonry/lang';
 import { MockLanguageModelV4 } from 'ai/test';
@@ -114,11 +113,9 @@ const LA_CASA_DEI_MERCANTI_BODY =
 
 describe('runAsk crosses the language boundary (issue #130, SPEC.md §17)', () => {
 	let db: Db;
-	let vectorClient: QdrantClient;
 
 	beforeAll(async () => {
 		db = openTestDb();
-		vectorClient = createVectorClient();
 		try {
 			await insertModelConfig(db, 'premium');
 		} catch {
@@ -163,7 +160,6 @@ describe('runAsk crosses the language boundary (issue #130, SPEC.md §17)', () =
 			question: 'Chi lavora per la Ashen Ledger?',
 			detailLevel: 'normal',
 			locale: 'it',
-			vectorClient,
 			embedder: hashingEmbedder,
 			modelFactory: modelFactoryFor(
 				italianAnswerModel(

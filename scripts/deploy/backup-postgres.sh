@@ -19,7 +19,7 @@ set -euo pipefail
 # regardless of who invokes it and with what ambient umask: the systemd
 # unit also sets UMask=0077, but "take a backup by hand" (docs/deploy.md)
 # is a documented, encouraged path too, and relying solely on the caller's
-# shell umask left the qdrant sibling script's output at 664/775 on this
+# shell umask left a sibling backup script's output at 664/775 on this
 # box's default interactive umask (002) the first time it was run by hand.
 umask 077
 cd "$(dirname "${BASH_SOURCE[0]}")"

@@ -18,7 +18,7 @@ import {
 	stripMentionSyntax,
 	type Locale
 } from '@canonry/lang';
-import { collectionExists, loreCollectionNameForModel } from '@canonry/vector';
+import { embeddingModelKey, hasLorePoints } from '@canonry/vector';
 import type { Audience, ToolContext, ToolRetrieval } from '../context.js';
 import { entryRef } from '../queries/entries.js';
 import type { EntryRef } from '../schemas.js';
@@ -162,7 +162,7 @@ export async function lexicalSearch(
 /**
  * The vector index's hits for a question (`@canonry/indexing`'s `retrieveForUniverse`, with its own
  * top-k and threshold: they are measured there and stated nowhere else). SPEC.md §4.1: a `derived`
- * universe reads its base universe's collection, with its own exclusions and supersessions still
+ * universe reads its base universe's points, with its own exclusions and supersessions still
  * governing it. `not_indexed` covers both a deployment with no embedding model configured and a
  * world with nothing indexed yet, which are normal states and not failures.
  */
@@ -179,8 +179,8 @@ export async function corpusHits(
 		throw err;
 	}
 	const targetUniverseId = ctx.universe.baseUniverseId ?? ctx.universe.id;
-	const collectionName = loreCollectionNameForModel(model, targetUniverseId);
-	if (!(await collectionExists(retrieval.vectorClient, collectionName))) {
+	const embeddingModel = embeddingModelKey(model);
+	if (!(await hasLorePoints(ctx.db, { universeId: targetUniverseId, model: embeddingModel }))) {
 		return { status: 'not_indexed', hits: [] };
 	}
 	const [queryVector] = await retrieval.embedder([query]);
@@ -188,8 +188,7 @@ export async function corpusHits(
 
 	const hits = await retrieveForUniverse({
 		db: ctx.db,
-		vectorClient: retrieval.vectorClient,
-		collectionName,
+		embeddingModel,
 		universeId: targetUniverseId,
 		policyUniverseId: ctx.universe.id,
 		queryVector,

@@ -9,13 +9,11 @@ import type { GatewayWrapper, ModelFactory } from '@canonry/copilot';
 import { ModelNotConfiguredError, resolveModel } from '@canonry/ai';
 import {
 	createGatewayEmbedder,
-	deleteEntityLoreChunks,
 	heuristicExtractor,
 	indexEntity,
-	resolveOwnCanonCollection,
+	resolveOwnCanon,
 	type EmbeddingModelFactory
 } from '@canonry/indexing';
-import type { QdrantClient } from '@canonry/vector';
 import { matchTextFor, oneLineSummary } from '@canonry/import';
 import { entityIndexTargetById, propagationCapForUniverse, type Db } from '@canonry/db';
 import { entitiesSkippedForNoEmbeddingModel } from './store.js';
@@ -191,7 +189,7 @@ export async function runReadingEngine(input: EngineRunInput): Promise<ReadingOu
  * still completes `done`. */
 export async function runIndexEngine(
 	input: EngineRunInput,
-	deps: { vectorClient: QdrantClient; embeddingModelFactory: EmbeddingModelFactory }
+	deps: { embeddingModelFactory: EmbeddingModelFactory }
 ): Promise<IndexOutcome> {
 	try {
 		const target = await entityIndexTargetById(input.db, input.entityId);
@@ -222,11 +220,11 @@ export async function runIndexEngine(
 			);
 			return { status: 'no-embedding-model' };
 		}
-		const { collectionName, vectorSize, dataSourceId } = await resolveOwnCanonCollection(
-			input.db,
-			input.universeId,
-			embeddingModel
-		);
+		const {
+			embeddingModel: model,
+			vectorSize,
+			dataSourceId
+		} = await resolveOwnCanon(input.db, input.universeId, embeddingModel);
 		const embedder = createGatewayEmbedder({
 			db: input.db,
 			model: { ...embeddingModel, model: deps.embeddingModelFactory(embeddingModel) },
@@ -235,7 +233,7 @@ export async function runIndexEngine(
 			operation: 'index.embed'
 		});
 		const result = await indexEntity(
-			{ db: input.db, vectorClient: deps.vectorClient, extractor: heuristicExtractor, embedder },
+			{ db: input.db, extractor: heuristicExtractor, embedder },
 			{
 				dataSourceId,
 				universeId: input.universeId,
@@ -258,18 +256,12 @@ export async function runIndexEngine(
 						sourceSentence: null
 					}
 				}),
-				collectionName,
+				embeddingModel: model,
 				vectorSize
 			}
 		);
-		// Deleted while it was being embedded (LOR-1319): what was just written goes again.
-		if (!(await entityIndexTargetById(input.db, input.entityId))) {
-			await deleteEntityLoreChunks(
-				{ vectorClient: deps.vectorClient },
-				{ collectionName, universeId: input.universeId, dataSourceId, entityId: input.entityId }
-			);
-			return { status: 'no-change' };
-		}
+		// Deleted while it was being embedded (LOR-1319): nothing was written.
+		if (!result) return { status: 'no-change' };
 		return {
 			status: 'ok',
 			chunkCount: result.chunkCount,

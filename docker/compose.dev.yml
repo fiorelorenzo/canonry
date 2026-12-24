@@ -1,4 +1,4 @@
-# Development and test dependencies only: Postgres and Qdrant, both on loopback.
+# Development and test dependencies only: Postgres with pgvector, on loopback.
 # The web app runs on the host with `pnpm dev` against these. The deployed stack is
 # docker/compose.yml, which also runs web and is fronted by Caddy.
 #
@@ -8,7 +8,7 @@ name: canonry-dev
 
 services:
   postgres:
-    image: postgres:18
+    image: pgvector/pgvector:pg18
     restart: unless-stopped
     environment:
       POSTGRES_USER: canonry
@@ -30,22 +30,5 @@ services:
       timeout: 3s
       retries: 30
 
-  qdrant:
-    image: qdrant/qdrant:v1.19.0
-    restart: unless-stopped
-    ports:
-      - '127.0.0.1:56333:6333'
-    volumes:
-      - qdrantdata:/qdrant/storage
-    # RocksDB keeps a handle per segment file, and Docker's default soft limit of 1024 is not
-    # enough for a handful of collections: Qdrant answers 500 with "Too many open files" and the
-    # failure surfaces as an unrelated-looking createCollection or upsert error in whatever test
-    # happened to be running. Qdrant's own deployment guidance asks for a raised limit.
-    ulimits:
-      nofile:
-        soft: 65536
-        hard: 65536
-
 volumes:
   pgdata:
-  qdrantdata:

@@ -67,14 +67,11 @@ export {
 export {
 	findSimilarMedia,
 	recordMediaVector,
-	createVectorClient,
 	SIMILARITY_THRESHOLD,
-	mediaSimilarityCollectionName,
 	type SimilarityCacheDeps,
 	type SimilarityHit,
 	type FindSimilarInput,
-	type RecordVectorInput,
-	type QdrantClient
+	type RecordVectorInput
 } from './similarity.js';
 
 export {
@@ -117,7 +114,6 @@ export {
 	tinyWavBytes,
 	findSimilarAudioLayer,
 	recordAudioLayerVector,
-	audioLayerSimilarityCollectionName,
 	AUDIO_SIMILARITY_THRESHOLD,
 	contentJaccard,
 	type ActiveAmbientPack,

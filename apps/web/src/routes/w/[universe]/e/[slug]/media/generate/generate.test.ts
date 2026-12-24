@@ -40,12 +40,7 @@ import {
 	universeMember,
 	user
 } from '@canonry/db/schema';
-import {
-	createVectorClient,
-	FakeEmbeddingProvider,
-	FakeImageProvider,
-	mediaSimilarityCollectionName
-} from '@canonry/media';
+import { FakeEmbeddingProvider, FakeImageProvider } from '@canonry/media';
 import { isHttpError } from '@sveltejs/kit';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { messages } from '#lib/i18n/index.ts';
@@ -70,11 +65,10 @@ vi.mock('#lib/server/media.ts', async (importOriginal) => {
 		// file's upload assertions below reuse it exactly as production does.
 		imageProvider: () => new FakeImageProvider(),
 		embeddingProviderFor: () => new FakeEmbeddingProvider(),
-		similarityDeps: async () => ({
-			client: createVectorClient(),
-			vectorSize: 256,
-			collection: mediaSimilarityCollectionName('fake', 'trigram')
-		})
+		similarityDeps: async () => {
+			const { db } = await import('#lib/server/db.ts');
+			return { db: db(), model: 'fake/trigram' };
+		}
 	};
 });
 

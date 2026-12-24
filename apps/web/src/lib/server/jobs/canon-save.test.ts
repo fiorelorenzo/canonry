@@ -45,6 +45,7 @@ import {
 	modelConfig,
 	proposal,
 	proposalPlan,
+	lorePoint,
 	revision,
 	universe,
 	universeIndexBackfill,
@@ -55,18 +56,11 @@ import type { EmbeddingModel, LanguageModel } from 'ai';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
 	embeddingDimensionsFor,
-	entityLoreUrl,
-	resolveOwnCanonCollection,
+	resolveOwnCanon,
 	retrieveForUniverse,
 	type EmbeddingModelFactory
 } from '@canonry/indexing';
-import {
-	collectionExists,
-	createVectorClient,
-	dropCollection,
-	indexedEntityUrls,
-	loreCollectionNameForModel
-} from '@canonry/vector';
+import { embeddingModelKey } from '@canonry/vector';
 import {
 	createCanonSaveJobQueue,
 	scheduleIndexAfterAccept,
@@ -85,18 +79,17 @@ import {
 } from './store.js';
 import {
 	completeIndexBackfill,
-	EMBEDDING_MODEL_CHANGED_REASON,
-	enqueueBackfillsForEmbeddingModelChange,
-	enqueueDueIndexBackfills,
+	enqueueMissingPointBackfills,
 	enqueueRetriesForDeadLetteredBackfills,
-	observeIndexJobs,
+	fanOutIndexBackfill,
+	MISSING_POINTS_REASON,
 	requeueIndexBackfill,
 	resumeIndexBackfill,
 	RETRY_AFTER_DEAD_LETTER_REASON,
-	scheduleBackfillIndexJobRows,
 	type BackfillLease,
 	type UniverseIndexBackfillRow
 } from './backfill-store.js';
+import { createIndexBackfills } from './canon-save-backfill.js';
 import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 
 const DATABASE_URL =
@@ -182,8 +175,8 @@ function modelFactoryFor(cheap: LanguageModel): ModelFactory {
 /** Issue #164: no `AI_GATEWAY_*` credentials in this box either, so the index engine's
  * embedder is a scripted stand-in too - same hashing trick `@canonry/indexing`'s own
  * `hashingEmbedder` uses, parameterised to whatever width the suite's active `'embedding'`
- * `model_config` row (migration 0025's seed) actually resolves to, so a real
- * `ensureCollection`/`upsertPoints` call never sees a width mismatch. */
+ * `model_config` row (migration 0025's seed) actually resolves to, so a vector
+ * never has another width than the model's. */
 function fakeEmbedVector(text: string, dims: number): number[] {
 	const vector = new Array(dims).fill(0) as number[];
 	const tokens = text
@@ -221,8 +214,7 @@ function fakeEmbeddingModelFactory(): EmbeddingModelFactory {
  * never called for them (`runIndexEngine` resolves the embedding model and checks
  * `oldBody !== newBody` before ever reaching it, and every save below that changes a body
  * still only exercises the caught, contained `error` path this throw produces), so the
- * default keeps the suite from writing to Qdrant at all except in the one test below that
- * asks to. */
+ * default keeps the suite from writing points except in the tests below that ask to. */
 const NO_EMBEDDING_MODEL_FACTORY: EmbeddingModelFactory = () => {
 	throw new Error('no embedding gateway wired in this test');
 };
@@ -362,12 +354,11 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 	// this exercises the real database and a real (mocked) model call, genuine I/O whose
 	// duration deterministic fake-timer control cannot stand in for.
 	//
-	// Issue #709's sweep is effectively off by default here (`backfillSweepIntervalMs` a day),
-	// and that is not tidiness. Every instance in this file shares one database, so a sweep
-	// firing on its own timer would enqueue a backfill for whatever universe another test has
-	// just left with a `no-embedding-model` row and fan out index jobs into it mid-assertion.
-	// The backfill tests below drive `sweepIndexBackfills()` by hand instead, which also keeps
-	// "the trigger fired" and "the catch-up ran" separately observable.
+	// Issue #709's sweep never runs on its own here. Every instance in this file shares one
+	// database, so a sweep would enqueue a backfill for whatever universe another test has left
+	// unindexed and fan out index jobs into it mid-assertion. The backfill tests below drive
+	// `sweepIndexBackfills()` by hand, scoped to their own universe (`backfillUniverseId`), which
+	// also keeps "the trigger fired" and "the catch-up ran" separately observable.
 	function testQueue(
 		overrides: Partial<CanonSaveJobQueueOptions> = {},
 		cheap: LanguageModel = combinedCheapModel()
@@ -378,7 +369,7 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 			pollIntervalMs: 10,
 			leaseMs: 5000,
 			maxAttempts: 5,
-			backfillSweepIntervalMs: 24 * 3600_000,
+			backfillSweepIntervalMs: Number.POSITIVE_INFINITY,
 			backfillPollIntervalMs: 10,
 			backfillLeaseMs: 5000,
 			// Production is 5s and 10s. What a test has to prove is that the stagger is applied and
@@ -388,7 +379,6 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 			db,
 			modelFactory: modelFactoryFor(cheap),
 			gateway: IDENTITY_GATEWAY,
-			vectorClient: createVectorClient(),
 			embeddingModelFactory: NO_EMBEDDING_MODEL_FACTORY,
 			...overrides
 		});
@@ -1175,10 +1165,8 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 		const { owner, world } = await fixture();
 		const embeddingModel = await resolveModel(db, 'embedding');
 		const dims = embeddingDimensionsFor(embeddingModel.provider, embeddingModel.modelId);
-		const collectionName = loreCollectionNameForModel(embeddingModel, world.id);
-		const vector = createVectorClient();
+		const modelKey = embeddingModelKey(embeddingModel);
 		const queue = testQueue({
-			vectorClient: vector,
 			embeddingModelFactory: fakeEmbeddingModelFactory()
 		});
 
@@ -1231,8 +1219,7 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 			const findsMaren = 'smugglers tavern harbour district Old Maren';
 			const marenHits = await retrieveForUniverse({
 				db,
-				vectorClient: vector,
-				collectionName,
+				embeddingModel: modelKey,
 				universeId: world.id,
 				queryVector: fakeEmbedVector(findsMaren, dims),
 				queryText: findsMaren,
@@ -1266,8 +1253,7 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 
 			const afterResave = await retrieveForUniverse({
 				db,
-				vectorClient: vector,
-				collectionName,
+				embeddingModel: modelKey,
 				universeId: world.id,
 				queryVector: fakeEmbedVector(findsMaren, dims),
 				queryText: findsMaren,
@@ -1279,8 +1265,7 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 			const findsRuin = 'burned down winter sign remains';
 			const allForEntity = await retrieveForUniverse({
 				db,
-				vectorClient: vector,
-				collectionName,
+				embeddingModel: modelKey,
 				universeId: world.id,
 				queryVector: fakeEmbedVector(findsRuin, dims),
 				queryText: findsRuin,
@@ -1295,15 +1280,11 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 			expect(pointsForEntity.filter((h) => h.payload.pointKind === 'entity')).toHaveLength(1);
 		} finally {
 			await queue.stop();
-			await dropCollection(vector, collectionName).catch(() => undefined);
 		}
 	});
 
 	it('leaves no point behind for an entry deleted while it was being indexed (LOR-1319)', async () => {
 		const { owner, world } = await fixture();
-		const embeddingModel = await resolveModel(db, 'embedding');
-		const collectionName = loreCollectionNameForModel(embeddingModel, world.id);
-		const vector = createVectorClient();
 		const [saved] = await db
 			.insert(entity)
 			.values({
@@ -1318,7 +1299,6 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 		if (!saved) throw new Error('entity insert returned no row');
 		let embedded = 0;
 		const queue = testQueue({
-			vectorClient: vector,
 			embeddingModelFactory: (resolved) => {
 				const dims = embeddingDimensionsFor(resolved.provider, resolved.modelId);
 				return new MockEmbeddingModelV4({
@@ -1348,11 +1328,11 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 			// The job's own row went with the entry, so only stopping waits for the work in flight.
 			await queue.stop();
 
-			// The collection is this world's alone.
-			expect((await vector.count(collectionName, { exact: true })).count).toBe(0);
+			expect(await db.select().from(lorePoint).where(eq(lorePoint.universeId, world.id))).toEqual(
+				[]
+			);
 		} finally {
 			await queue.stop();
-			await dropCollection(vector, collectionName).catch(() => undefined);
 		}
 	});
 
@@ -1360,10 +1340,8 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 		const { owner, world } = await fixture();
 		const embeddingModel = await resolveModel(db, 'embedding');
 		const dims = embeddingDimensionsFor(embeddingModel.provider, embeddingModel.modelId);
-		const collectionName = loreCollectionNameForModel(embeddingModel, world.id);
-		const vector = createVectorClient();
+		const modelKey = embeddingModelKey(embeddingModel);
 		const queue = testQueue({
-			vectorClient: vector,
 			embeddingModelFactory: fakeEmbeddingModelFactory()
 		});
 
@@ -1425,8 +1403,7 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 			const query = 'the Gilded Rat';
 			const hits = await retrieveForUniverse({
 				db,
-				vectorClient: vector,
-				collectionName,
+				embeddingModel: modelKey,
 				universeId: world.id,
 				queryVector: fakeEmbedVector(query, dims),
 				queryText: query,
@@ -1440,7 +1417,6 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 			expect(hit?.payload.text).toContain('the Gilded Rat');
 		} finally {
 			await queue.stop();
-			await dropCollection(vector, collectionName).catch(() => undefined);
 		}
 	});
 
@@ -1586,15 +1562,10 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 	 * product's own writer rather than by hand, so what this exercises is what `/admin/models`'
 	 * text panel does when an admin points the `embedding` purpose at a different model.
 	 *
-	 * **The restore is not symmetric with the swap, and it has to not be.** `upsertTextModel`
-	 * never updates in place: it deactivates the current row and inserts a fresh one, and that
-	 * trail is exactly what `enqueueBackfillsForEmbeddingModelChange` detects a swap from. So
-	 * restoring by calling it a second time would be a second real swap, and every universe in
-	 * this shared test database older than it would be owed a catch-up for the rest of the run,
-	 * which is a trap for whichever later test next calls `sweepIndexBackfills()`. This puts
-	 * `model_config` back exactly as it was found instead: the inserted row is deleted and the
-	 * original is reactivated with the `updated_at` it had before, so the table cannot be told
-	 * apart from the one this started with.
+	 * **The restore puts `model_config` back exactly as it was found**, rather than by a second
+	 * `upsertTextModel`: the inserted row is deleted and the original reactivated with the
+	 * `updated_at` it had, so no dead letter in this shared database reads as older than the
+	 * active model.
 	 *
 	 * One transaction for the restore, and not two statements, because the gap between them is a
 	 * state no reader of `model_config` should ever see: with the inserted row deleted and the
@@ -1631,6 +1602,21 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 			});
 			clearModelCache();
 		}
+	}
+
+	/** The entries of a world that have their name point under `model`. */
+	async function indexedEntries(worldId: string, model: string): Promise<string[]> {
+		const rows = await db
+			.select({ entityId: lorePoint.entityId })
+			.from(lorePoint)
+			.where(
+				and(
+					eq(lorePoint.universeId, worldId),
+					eq(lorePoint.embeddingModel, model),
+					eq(lorePoint.pointKind, 'entity')
+				)
+			);
+		return rows.map((row) => row.entityId!);
 	}
 
 	async function insertEntry(worldId: string, name: string, body = '') {
@@ -1692,8 +1678,8 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 	 * one row. `backfill-store.ts`'s first restriction says the opposite: only the index counts,
 	 * a row is an intention and a point is a fact, so an entry whose job completed *without*
 	 * writing its point is still owed one and the next pass is right to schedule it again
-	 * (#715). That happens for real: a Qdrant `Internal Server Error` under sustained concurrent
-	 * load on the shared dev instance, recorded as `{"status":"error"}` on a `done` row. Measured
+	 * (#715). That happens for real: an embedding call that fails under load, recorded as
+	 * `{"status":"error"}` on a `done` row. Measured
 	 * with both counts scored on the same samples, 480 scenarios came back 7 failures of the
 	 * plain count and 0 of this one, so every assertion in this file built on a plain count was
 	 * failing on correct behaviour rather than catching anything.
@@ -1717,27 +1703,10 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 		return counts;
 	}
 
-	/** `entitiesVanishedThisPass` off every pass line, in the shape `refusedWrites` reads
-	 * `refused`: what the pass *said* about the work list it had, rather than what the database
-	 * looks like afterwards. Only this distinguishes a statement that absorbed a per-row failure
-	 * from one that never had a stale row to absorb (#774). */
-	function vanishedOnPassLines(calls: readonly unknown[][]): number[] {
-		const counts: number[] = [];
-		for (const [first] of calls) {
-			if (typeof first !== 'string') continue;
-			if (!first.includes('universe_index_backfill_scheduled')) continue;
-			const line: unknown = JSON.parse(first);
-			if (line && typeof line === 'object' && 'entitiesVanishedThisPass' in line) {
-				counts.push(Number(line.entitiesVanishedThisPass));
-			}
-		}
-		return counts;
-	}
-
 	it('enqueues no backfill while there is no embedding model, and one for the skipped universe once there is (issue #709)', async () => {
 		const { owner, world } = await fixture();
 		const created = await insertEntry(world.id, 'Unreachable Hold');
-		const queue = testQueue();
+		const queue = testQueue({ backfillUniverseId: world.id });
 		try {
 			const skipped = await withoutEmbeddingModel(async () => {
 				queue.scheduleIndexOnly({
@@ -1765,7 +1734,7 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 			const enqueued = await queue.sweepIndexBackfills();
 			expect(enqueued).toContain(world.id);
 			const [backfill] = await queue.recentBackfills(world.id);
-			expect(backfill?.reason).toBe('no-embedding-model');
+			expect(backfill?.reason).toBe(MISSING_POINTS_REASON);
 
 			// And it is enqueued exactly once: a second sweep before the first has finished must not
 			// produce a second row, which is what the partial unique index is for.
@@ -1775,39 +1744,22 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 			await queue.stop();
 		}
 		// Longer than vitest's 5s default, and the only tests in this file that need it: each one
-		// drives several real debounce windows, a real Qdrant scroll and a real fan-out that then
+		// drives several real debounce windows, a real fan-out that then
 		// has to drain through the worker. Real timers, on purpose, like everything else here.
 	}, 45_000);
 
 	it('enqueues a catch-up for a universe the active embedding model has just orphaned (issue #773)', async () => {
-		// The mirror of the test above, and the reason it needed its own trigger. #709's trigger
-		// fires on a *skip*: this universe could not be indexed, so come back for it. A swap of
-		// the active `embedding` row produces no skip at all - every save before it succeeded,
-		// against a collection whose name is keyed on the model, so the product now reads a
-		// different collection and the old one's contents are unreachable rather than stale.
-		//
-		// Measured rather than argued about (#773, against real Qdrant): the old collection is
-		// left in place, its points survive at their original width, and the new one does not
-		// exist yet. Both readers guard on `collectionExists` first, so nothing throws and
-		// nothing logs: `searchIndexed` returns no indexed sources and this enumeration reports
-		// every entry missing. That is worse than the state #709 fixed, because a universe whose
-		// index is empty at least looks empty, and this one looks fully indexed.
+		// A change of model produces no skipped run at all: every save before it succeeded,
+		// under a model the product no longer reads by. What says the world is owed a catch-up is
+		// that no entry of it has a point under the new one.
 		const { owner, world } = await fixture();
 		const before = await resolveModel(db, 'embedding');
-		const collectionBefore = loreCollectionNameForModel(before, world.id);
-		const vector = createVectorClient();
-		// Cleanup registers rather than `let ... = null`: the drainer and the second collection
-		// are created inside a callback, which control-flow analysis cannot see reaching the
-		// `finally`, so a nullable local narrows to `never` there and `svelte-check` rejects the
-		// cleanup outright. Pushing onto an array is not narrowed.
-		const queues: CanonSaveJobQueue[] = [];
-		const collections: string[] = [collectionBefore];
-		queues.push(
+		const queues = [
 			testQueue({
-				vectorClient: vector,
+				backfillUniverseId: world.id,
 				embeddingModelFactory: fakeEmbeddingModelFactory()
 			})
-		);
+		];
 		const queue = queues[0]!;
 		try {
 			const entry = await insertEntry(
@@ -1824,192 +1776,149 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 			});
 			const indexed = await waitForEntityRow(db, world.id, entry.id, (r) => r.status === 'done');
 			expect((indexed.indexOutcome as IndexOutcome).status).toBe('ok');
-
-			const { dataSourceId } = await resolveOwnCanonCollection(db, world.id, before);
-			expect([
-				...(await indexedEntityUrls(vector, collectionBefore, {
-					universeId: world.id,
-					dataSourceId
-				}))
-			]).toContain(entityLoreUrl(entry.id));
-
-			// Nothing is owed, and this is the precondition that makes the swap the only cause of
-			// anything below: the entry indexed cleanly, so neither older trigger has evidence.
+			expect(await indexedEntries(world.id, embeddingModelKey(before))).toEqual([entry.id]);
 			expect(await queue.sweepIndexBackfills()).not.toContain(world.id);
-
-			// The poller goes off before the swap, and that is not tidiness. A swap invalidates
-			// every universe's index, and a shared test database is a whole install, so a 10ms
-			// poller here would claim and drain a catch-up for every universe every earlier test
-			// in this file created, writing a collection per universe under the swapped model.
 			await queue.stop();
 
 			const jobsBefore = await backfillJobRowsFor(world.id);
 			await withSwappedEmbeddingModel(
-				// Not hardcoded against migration 0025's seed: whichever of these two is not the
-				// active row, so the swap is always real and always a different vector width.
+				// Whichever of the two is not the active row, so the swap is always real and always
+				// a different vector width.
 				[
 					{ provider: 'alibaba', modelId: 'qwen3-embedding-0.6b' },
 					{ provider: 'openai', modelId: 'text-embedding-3-small' }
 				].find((row) => row.provider !== before.provider || row.modelId !== before.modelId)!,
 				async () => {
-					const after = await resolveModel(db, 'embedding');
-					const collectionAfter = loreCollectionNameForModel(after, world.id);
-					collections.push(collectionAfter);
-					expect(collectionAfter).not.toBe(collectionBefore);
-					// The two halves of "looks indexed, answers nothing": the collection the product
-					// now reads does not exist, and the one holding the entry is still there.
-					expect(await collectionExists(vector, collectionAfter)).toBe(false);
-					expect(await collectionExists(vector, collectionBefore)).toBe(true);
+					const after = embeddingModelKey(await resolveModel(db, 'embedding'));
+					expect(await indexedEntries(world.id, after)).toEqual([]);
 
-					// The trigger. This is the assertion that fails on `main`.
 					expect(await queue.sweepIndexBackfills()).toContain(world.id);
 					const owed = await newestBackfillFor(world.id);
-					expect(owed?.reason).toBe(EMBEDDING_MODEL_CHANGED_REASON);
+					expect(owed?.reason).toBe(MISSING_POINTS_REASON);
 					expect(owed?.status).toBe('pending');
 
-					// A second sweep before the first catch-up has finished writes no second row. That
-					// is the partial unique index and not the watermark, which is a different claim
-					// and is asserted where it can actually be measured (the test below).
-					expect(await queue.sweepIndexBackfills()).not.toContain(world.id);
-					expect(await queue.recentBackfills(world.id)).toHaveLength(1);
-
-					// Every other universe this same swap owes a catch-up is settled rather than
-					// drained, for the reason the `stop()` above exists. Marked `done` and not
-					// deleted, because deleting would take their watermark with them and the
-					// drainer's own first sweep would enqueue them all over again.
-					await db
-						.update(universeIndexBackfill)
-						.set({ status: 'done', finishedAt: new Date() })
-						.where(
-							and(
-								eq(universeIndexBackfill.reason, EMBEDDING_MODEL_CHANGED_REASON),
-								sql`${universeIndexBackfill.universeId} <> ${world.id}::uuid`
-							)
-						);
-
 					const drainer = testQueue({
-						vectorClient: vector,
+						backfillUniverseId: world.id,
 						embeddingModelFactory: fakeEmbeddingModelFactory()
 					});
 					queues.push(drainer);
 					await drainer.waitForBackfillIdle(world.id, 30_000);
 
-					// `done` on an empty enumeration against the *new* collection, which is #715's
-					// rule doing the work: only the index counts, so this says the point is there
-					// rather than that a row was written.
 					const settled = await newestBackfillFor(world.id);
 					expect(settled?.status).toBe('done');
 					expect(settled?.entitiesMissing).toBe(0);
-
 					const fannedOut = (await backfillJobRowsFor(world.id)).filter(
 						(row) => !jobsBefore.some((old) => old.id === row.id)
 					);
 					expect(rowsPerEntityIgnoringRetries(fannedOut)).toEqual(new Map([[entry.id, 1]]));
-
-					expect(
-						[
-							...(await indexedEntityUrls(vector, collectionAfter, {
-								universeId: world.id,
-								dataSourceId
-							}))
-						],
-						'the catch-up puts the entry into the collection the product now reads'
-					).toContain(entityLoreUrl(entry.id));
+					expect(await indexedEntries(world.id, after)).toEqual([entry.id]);
 				}
 			);
 		} finally {
 			for (const instance of queues) await instance.stop();
-			for (const name of collections) {
-				await dropCollection(vector, name).catch(() => undefined);
-			}
 		}
 	}, 60_000);
 
-	it('owes a model-swap catch-up only to a universe the swap can have orphaned (issue #773)', async () => {
-		// The five clauses of `enqueueBackfillsForEmbeddingModelChange`, one named assertion each,
-		// so that a mutation of any one of them kills the assertion that names it rather than
-		// being absorbed by the end-to-end test above. Driven directly rather than through a
-		// queue: these are predicates on one statement, and no pass has to run for them to be
-		// wrong. All five were checked by mutation, one at a time, and the fifth is here because
-		// the first version of it was decorative (see the comment on the watermark below).
-		const before = await resolveModel(db, 'embedding');
-		const { world: owed } = await fixture();
-		await insertEntry(owed.id, 'Owed Hold', 'It has an entry, so it has an index to orphan.');
-		// Nothing has ever been written for this one, so a swap orphans nothing.
-		const { world: empty } = await fixture();
-		try {
-			await withSwappedEmbeddingModel(
-				[
-					{ provider: 'alibaba', modelId: 'qwen3-embedding-0.6b' },
-					{ provider: 'openai', modelId: 'text-embedding-3-small' }
-				].find((row) => row.provider !== before.provider || row.modelId !== before.modelId)!,
-				async () => {
-					// Created after the swap, so it has only ever been indexed under the row that is
-					// active now. Owed nothing, and this is the clause that stops every universe
-					// created from here on being enqueued once, forever.
-					const { world: fresh } = await fixture();
-					await insertEntry(fresh.id, 'Fresh Hold', 'Born under the new model.');
-
-					const enqueued = await enqueueBackfillsForEmbeddingModelChange(db);
-					expect(enqueued).toContain(owed.id);
-					expect(enqueued, 'a universe with no entries has no index to orphan').not.toContain(
-						empty.id
-					);
-					expect(
-						enqueued,
-						'a universe created after the swap has only ever been indexed under the current row'
-					).not.toContain(fresh.id);
-
-					// The watermark, and this has to be asked *after* the row it just wrote has
-					// finished. While that row is `pending` the partial unique index refuses a second
-					// one anyway, so asking here measures the index and not the watermark: deleting
-					// the watermark clause left the first version of this assertion green, which is
-					// the only reason it is written this way.
-					await db
-						.update(universeIndexBackfill)
-						.set({ status: 'done', finishedAt: new Date() })
-						.where(eq(universeIndexBackfill.reason, EMBEDDING_MODEL_CHANGED_REASON));
-					expect(
-						await enqueueBackfillsForEmbeddingModelChange(db),
-						'the row already written is later than the swap, so the same question answers no'
-					).not.toContain(owed.id);
-				}
-			);
-
-			// And the clause that is about identity rather than about time. Saving the same model
-			// again is what an admin does by clicking Save twice, and `upsertTextModel` answers it
-			// with a brand new active row, so a check on "has the row changed" alone would fan out
-			// over the whole install for a no-op.
-			await db
-				.update(universeIndexBackfill)
-				.set({ status: 'done', finishedAt: new Date() })
-				.where(eq(universeIndexBackfill.reason, EMBEDDING_MODEL_CHANGED_REASON));
-			await withSwappedEmbeddingModel({ ...before }, async () => {
-				expect(
-					await enqueueBackfillsForEmbeddingModelChange(db),
-					're-saving the same provider and model id is not a swap'
-				).not.toContain(owed.id);
+	it('owes a catch-up to a universe with an entry missing its point and no job for it', async () => {
+		// The clauses of `enqueueMissingPointBackfills`, one world each.
+		const model = embeddingModelKey(await resolveModel(db, 'embedding'));
+		const owes = async (worldId: string) =>
+			(await enqueueMissingPointBackfills(db, model, worldId)).includes(worldId);
+		const job = (
+			world: { id: string },
+			entry: { id: string; name: string },
+			userId: string,
+			values: Partial<typeof canonSaveJob.$inferInsert> = {}
+		) =>
+			db.insert(canonSaveJob).values({
+				universeId: world.id,
+				entityId: entry.id,
+				entityName: entry.name,
+				userId,
+				oldBody: '',
+				newBody: '',
+				locale: 'en',
+				status: 'pending',
+				runAfter: new Date(Date.now() + 3_600_000),
+				...values
 			});
-		} finally {
-			// Nothing polls in this test, so these rows never became work; settling them keeps a
-			// later test's queue from claiming one, and keeps the watermark that suppresses a
-			// second enqueue for the same swap.
-			await db
-				.update(universeIndexBackfill)
-				.set({ status: 'done', finishedAt: new Date() })
-				.where(eq(universeIndexBackfill.reason, EMBEDDING_MODEL_CHANGED_REASON));
-		}
-	}, 45_000);
+
+		const { world: empty } = await fixture();
+		expect(await owes(empty.id), 'no entry, nothing to index').toBe(false);
+
+		const { owner, world: waiting } = await fixture();
+		await job(waiting, await insertEntry(waiting.id, 'Waiting Hold'), owner.id);
+		expect(await owes(waiting.id), 'its job is in flight').toBe(false);
+
+		const { owner: reader, world: read } = await fixture();
+		await job(read, await insertEntry(read.id, 'Read Hold'), reader.id, { readingOnly: true });
+		expect(await owes(read.id), 'a reading job indexes nothing').toBe(true);
+
+		const { world: missing } = await fixture();
+		const entry = await insertEntry(missing.id, 'Missing Hold');
+		const { world: elsewhere } = await fixture();
+		expect(await enqueueMissingPointBackfills(db, model, elsewhere.id)).toEqual([]);
+		expect(await owes(missing.id)).toBe(true);
+		expect(await owes(missing.id), 'one live row per universe').toBe(false);
+
+		// A dead letter is the cooldown's to retry (#761), until the model changes.
+		await db
+			.update(universeIndexBackfill)
+			.set({ status: 'failed', finishedAt: new Date() })
+			.where(eq(universeIndexBackfill.universeId, missing.id));
+		expect(await owes(missing.id), 'given up').toBe(false);
+		await db
+			.update(universeIndexBackfill)
+			.set({ requestedAt: new Date(0) })
+			.where(eq(universeIndexBackfill.universeId, missing.id));
+		expect(await owes(missing.id), 'given up before the active model was chosen').toBe(true);
+
+		// A point under another model, or a chunk without the name point, is not the point.
+		await db.delete(universeIndexBackfill).where(eq(universeIndexBackfill.universeId, missing.id));
+		const { dataSourceId } = await resolveOwnCanon(
+			db,
+			missing.id,
+			await resolveModel(db, 'embedding')
+		);
+		const point = (embeddingModel: string, pointKind: 'body' | 'entity') => ({
+			id: randomUUID(),
+			embeddingModel,
+			universeId: missing.id,
+			dataSourceId,
+			entityId: entry.id,
+			url: `canonry://entity/${entry.id}`,
+			pointKind,
+			text: entry.name,
+			breadcrumb: entry.name,
+			pageTitle: entry.name,
+			pageUpdatedAt: new Date(),
+			indexedAt: new Date(),
+			sectionSummary: '',
+			questions: [],
+			excerptKeywords: [],
+			embedding: [1]
+		});
+		await db.insert(lorePoint).values([point('other/model', 'entity'), point(model, 'body')]);
+		expect(await owes(missing.id), 'no name point under this model').toBe(true);
+		await db.delete(universeIndexBackfill).where(eq(universeIndexBackfill.universeId, missing.id));
+		await db.insert(lorePoint).values(point(model, 'entity'));
+		expect(await owes(missing.id), 'indexed').toBe(false);
+
+		// Nothing polls here: the rows are settled so no later test's queue claims them.
+		await db
+			.update(universeIndexBackfill)
+			.set({ status: 'done', finishedAt: new Date() })
+			.where(eq(universeIndexBackfill.universeId, read.id));
+	});
 
 	it('a backfill schedules one index job per unindexed entry, staggered, and none for an entry already indexed (issue #709)', async () => {
 		const { owner, world } = await fixture();
 		const embeddingModel = await resolveModel(db, 'embedding');
-		const collectionName = loreCollectionNameForModel(embeddingModel, world.id);
-		const vector = createVectorClient();
+		const modelKey = embeddingModelKey(embeddingModel);
 		// A real fan-out has to happen against a queue that can actually index, or the jobs it
 		// writes cannot be told from jobs that failed for another reason.
 		const queue = testQueue({
-			vectorClient: vector,
+			backfillUniverseId: world.id,
 			embeddingModelFactory: fakeEmbeddingModelFactory()
 		});
 		try {
@@ -2124,8 +2033,7 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 			const findsGate = 'Saltmarsh Gate';
 			const hits = await retrieveForUniverse({
 				db,
-				vectorClient: vector,
-				collectionName,
+				embeddingModel: modelKey,
 				universeId: world.id,
 				queryVector: fakeEmbedVector(
 					findsGate,
@@ -2141,13 +2049,12 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 			).toBe(true);
 		} finally {
 			await queue.stop();
-			await dropCollection(vector, collectionName).catch(() => undefined);
 		}
 	}, 45_000);
 
-	it('finds an entry the job rows cannot see, which is why the enumeration reads the collection (issue #709)', async () => {
+	it('finds an entry the job rows cannot see, which is why a backfill asks the points (issue #709)', async () => {
 		// The completeness claim, as a test rather than an argument. Three entries, none of which
-		// has an entity-level point, and only one of which has a `canon_save_job` row carrying
+		// has a name point, and only one of which has a `canon_save_job` row carrying
 		// `no-embedding-model`:
 		//
 		//  - one written straight to `entity`, the way `seed-fixture.ts` and `packages/bench` do,
@@ -2157,20 +2064,17 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 		//  - one that genuinely skipped, which is the only one a job-row enumeration can name.
 		//
 		// A backfill driven off the job rows leaves all three out of retrieval forever. The one
-		// driven off the collection finds them.
+		// driven off the points finds them.
 		const { owner, world } = await fixture();
 		const embeddingModel = await resolveModel(db, 'embedding');
-		const collectionName = loreCollectionNameForModel(embeddingModel, world.id);
-		const vector = createVectorClient();
+		const modelKey = embeddingModelKey(embeddingModel);
 		const queue = testQueue({
-			vectorClient: vector,
+			backfillUniverseId: world.id,
 			embeddingModelFactory: fakeEmbeddingModelFactory()
 		});
 		try {
 			const neverScheduled = await insertEntry(world.id, 'Seeded Hold', 'Straight into the table.');
 			const deadLettered = await insertEntry(world.id, 'Abandoned Hold', 'Its job gave up.');
-			// The trigger still needs one genuine skip to have happened, which is what makes this
-			// universe owed a catch-up at all.
 			const skipped = await withoutEmbeddingModel(async () => {
 				const row = await insertEntry(world.id, 'Skipped Hold', 'Recorded honestly.');
 				queue.scheduleIndexOnly({
@@ -2233,8 +2137,8 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 			// no point is a fourth row and a fourth `scheduled`, and the counter is right to say so.
 			//
 			// This is the assertion #777 was filed against, and it is where the retry clause earns
-			// its keep: with the shared Qdrant under load, one of these three jobs completes `done`
-			// with an `Internal Server Error`, writes no point, and is correctly scheduled a
+			// its keep: under load, one of these three jobs completes `done`
+			// with an error, writes no point, and is correctly scheduled a
 			// second time. That is #715 rather than a duplicate, so the map folds it back into the
 			// schedule it retries. A second row after one that wrote its point is still a failure.
 			const fannedOut = (await backfillJobRowsFor(world.id)).filter(
@@ -2262,8 +2166,7 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 
 			const hits = await retrieveForUniverse({
 				db,
-				vectorClient: vector,
-				collectionName,
+				embeddingModel: modelKey,
 				universeId: world.id,
 				queryVector: fakeEmbedVector(
 					'Seeded Hold straight into the table',
@@ -2279,7 +2182,6 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 			).toBe(true);
 		} finally {
 			await queue.stop();
-			await dropCollection(vector, collectionName).catch(() => undefined);
 		}
 	}, 45_000);
 
@@ -2356,467 +2258,6 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 		);
 	});
 
-	it('schedules nothing for an entry whose job finishes between the enumeration and the fan-out (issue #764)', async () => {
-		// #746 stopped the fan-out re-scheduling an entry whose job was still `pending` or
-		// `claimed` by reading the in-flight set inside the insert's own statement. #764 is the
-		// window that anti-join cannot see, because it is not inside the statement at all:
-		//
-		//   T0  the pass reads the collection and finds this entry missing, because the job that
-		//       is about to index it is still `claimed`;
-		//   T1  that job upserts the entity point (`wait: true`, so it is visible to every read
-		//       after this) and `completeCanonSaveJob` marks the row `done`;
-		//   T2  the pass runs its insert. The anti-join sees a `done` row, which is deliberately
-		//       not in-flight (#715: an entry whose job ended without writing its point still
-		//       needs one), and `canon_save_job_pending_key` constrains `pending` only, so a
-		//       second job row is written for work that has already finished.
-		//
-		// Widening the partial unique index would not have closed this: at T2 the row is `done`,
-		// and an index that also blocked `done` and `failed` would break both #715 and #762's
-		// give-up path. What closes it is that the pass fixes its work list at T0 - the in-flight
-		// set is read *before* the collection, so an entry that was in flight when we looked is
-		// never scheduled on the strength of that look.
-		//
-		// Forced rather than raced, which is the whole point: the embedder holds until the
-		// verification pass has read the collection, and that read then holds until the job it
-		// was racing is `done`. Both halves of the interleaving are ours, so this fails on every
-		// run against the code before the fix rather than one run in a hundred under CI load.
-		const { owner, world } = await fixture();
-		const embeddingModel = await resolveModel(db, 'embedding');
-		const collectionName = loreCollectionNameForModel(embeddingModel, world.id);
-		const vector = createVectorClient();
-
-		// The embedder the fan-out's own job will reach, held shut until the pass has looked.
-		const held = Promise.withResolvers<void>();
-		const holdingEmbeddingFactory: EmbeddingModelFactory = (resolved) => {
-			const dims = embeddingDimensionsFor(resolved.provider, resolved.modelId);
-			return new MockEmbeddingModelV4({
-				doEmbed: async (options) => {
-					await held.promise;
-					return {
-						embeddings: options.values.map((text) => fakeEmbedVector(text, dims)),
-						usage: { tokens: options.values.join(' ').length },
-						warnings: []
-					};
-				}
-			}) as unknown as EmbeddingModel;
-		};
-
-		let entryId = '';
-		let interleaved = false;
-		let interleavedJobId = '';
-		// The seam is `scroll`, because that is the enumeration's own read of the collection
-		// (`indexedEntityUrls` -> `scrollPointsPage` -> `client.scroll`). The page it returns is
-		// the real, unmodified answer from before the point landed; all this wrapper does is
-		// hold the pass there until the job that answer is stale about has finished, which is
-		// exactly what a loaded box does to it for free.
-		const interleavingVector = new Proxy(vector, {
-			get(target, prop, receiver) {
-				const value = Reflect.get(target, prop, receiver);
-				if (typeof value !== 'function') return value;
-				const method = value.bind(target) as (...args: never[]) => unknown;
-				if (prop !== 'scroll') return method;
-				return async (...args: never[]) => {
-					const page = await method(...args);
-					const [inFlight] = await db
-						.select({ id: canonSaveJob.id })
-						.from(canonSaveJob)
-						.where(
-							and(
-								eq(canonSaveJob.universeId, world.id),
-								eq(canonSaveJob.entityId, entryId),
-								sql`${canonSaveJob.status} in ('pending', 'claimed')`
-							)
-						);
-					if (!interleaved && inFlight) {
-						interleaved = true;
-						held.resolve();
-						// That row, by id: `waitForEntityRow` would match the `no-embedding-model` job
-						// this entry already has, which is `done` before the sweep even starts, and the
-						// wait would return without waiting for anything at all.
-						interleavedJobId = inFlight.id;
-						await waitForRow(db, inFlight.id, (row) => row.status === 'done', 20_000);
-					}
-					return page;
-				};
-			}
-		}) as typeof vector;
-
-		const queue = testQueue({
-			vectorClient: interleavingVector,
-			embeddingModelFactory: holdingEmbeddingFactory
-		});
-		try {
-			const skipped = await withoutEmbeddingModel(async () => {
-				const row = await insertEntry(world.id, 'Held Hold', 'Indexed while a pass watches.');
-				queue.scheduleIndexOnly({
-					universeId: world.id,
-					entityId: row.id,
-					entityName: row.name,
-					userId: owner.id,
-					locale: 'en'
-				});
-				// This one records `no-embedding-model` without reaching the embedder at all, so
-				// the held promise above does not block it.
-				await waitForEntityRow(db, world.id, row.id, (r) => r.status === 'done');
-				return row;
-			});
-			entryId = skipped.id;
-
-			const before = await backfillJobRowsFor(world.id);
-			await queue.sweepIndexBackfills();
-			await queue.waitForBackfillIdle(world.id, 30_000);
-
-			// Without this the test can pass by never reaching the window it exists for, which is
-			// the failure mode of every race test that only asserts the good outcome: the pass has
-			// to have read the collection while that job was in flight, and the job has to have
-			// reached `done` before the pass got to its insert.
-			expect(interleaved, 'the enumeration really did overlap an in-flight job').toBe(true);
-
-			const fannedOut = (await backfillJobRowsFor(world.id)).filter(
-				(row) => !before.some((old) => old.id === row.id)
-			);
-			// One row, for that entry, and the counter agreeing with it. Before the fix this is two
-			// rows for one entity and `entities_scheduled` 2, which is #764's `expected 4 to be 3`
-			// with the load taken out of it.
-			expect(rowsPerEntityIgnoringRetries(fannedOut)).toEqual(new Map([[skipped.id, 1]]));
-			expect(
-				fannedOut.map((row) => row.id),
-				'the surviving row is the one that did the work, not a replacement for it'
-			).toEqual([interleavedJobId]);
-			const [backfill] = await queue.recentBackfills(world.id);
-			expect(backfill?.status).toBe('done');
-			expect(backfill?.entitiesMissing).toBe(0);
-			expect(backfill?.entitiesScheduled).toBe(fannedOut.length);
-		} finally {
-			held.resolve();
-			await queue.stop();
-			await dropCollection(vector, collectionName).catch(() => undefined);
-		}
-	}, 45_000);
-
-	/**
-	 * Issue #770. #766 and #746 are the two endpoints of the interval a pass spends between
-	 * looking and writing; this is a job that joined the queue and left it inside that interval.
-	 *
-	 *   T0  the pass reads the in-flight set. This entry has only its `no-embedding-model`
-	 *       `done` row, so it is not in the set;
-	 *   T1  the pass reads the collection. The entry has no point, so it is `missing`, and
-	 *       nothing in flight excludes it, so it is schedulable;
-	 *   T2  the GM saves the entry. A `pending` row is written, a worker claims it,
-	 *       `indexEntity` upserts the point and `completeCanonSaveJob` marks the row `done`;
-	 *   T3  the pass runs its fan-out. The anti-join looks for `pending`/`claimed` and finds a
-	 *       `done` row, which is deliberately not in-flight (#715), and
-	 *       `canon_save_job_pending_key` constrains `pending` only. Second job.
-	 *
-	 * The lease fence of #769 does not apply, because this pass holds its lease throughout.
-	 *
-	 * **The `armed` flag and the entry indexed up front are load-bearing, and #767's own test
-	 * says why two hundred lines below.** `unindexedEntities` returns early, every entry
-	 * missing and *without calling `scroll` at all*, when the collection does not exist, which
-	 * is the ordinary state of a universe that has never indexed anything. On a one-entry
-	 * universe the first pass therefore never reaches the seam and what gets held is the
-	 * *verification* pass, whose observation is `missing: 0` and which schedules nothing
-	 * whatever the fan-out does. I wrote that version first: it failed with two rows before the
-	 * fix and two rows after it, because the two rows were the first pass's legitimate fan-out
-	 * and the hook's own save rather than a duplicate. So: one entry indexed up front to create
-	 * the collection, a second that is the real shortfall, an explicit arming point, and an
-	 * assertion that the held page did not contain the shortfall, which is the only thing that
-	 * says the observation being written from was the stale one.
-	 */
-	it('schedules nothing for an entry a save indexes after the pass has looked (issue #770)', async () => {
-		const { owner, world } = await fixture();
-		const embeddingModel = await resolveModel(db, 'embedding');
-		const collectionName = loreCollectionNameForModel(embeddingModel, world.id);
-		const vector = createVectorClient();
-
-		let armed = false;
-		let heldPageUrls: string[] = [];
-		let savedJobId = '';
-		let shortfallId = '';
-		let shortfallName = '';
-
-		// The seam is `scroll`, the enumeration's own read of the collection. The page handed
-		// back is the real answer from before the save landed; the hook only holds the pass there
-		// while a genuine save of the same entry runs to completion underneath it.
-		const interleavingVector = new Proxy(vector, {
-			get(target, prop, receiver) {
-				const value = Reflect.get(target, prop, receiver);
-				if (typeof value !== 'function') return value;
-				const method = value.bind(target) as (...args: never[]) => unknown;
-				if (prop !== 'scroll') return method;
-				return async (...args: never[]) => {
-					const page = (await method(...args)) as {
-						points: { payload?: Record<string, unknown> | null }[];
-					};
-					// Scoped to this universe's collection and to the moment the test says it is
-					// ready: this queue's pollers are global over a shared table, and before the
-					// arming point they are also indexing the entry that creates the collection.
-					if (!armed || args[0] !== collectionName) return page;
-					armed = false;
-					heldPageUrls = page.points.map((point) => String(point.payload?.url ?? ''));
-					// A real row through the real writer, claimed and run by this queue's own
-					// canon-save poller, which is not the one blocked here.
-					savedJobId = await scheduleEntityIndexJobRow(
-						db,
-						{
-							universeId: world.id,
-							entityId: shortfallId,
-							entityName: shortfallName,
-							userId: owner.id,
-							locale: 'en'
-						},
-						0
-					);
-					const done = await waitForRow(db, savedJobId, (r) => r.status === 'done', 20_000);
-					const outcome = done.indexOutcome as IndexOutcome;
-					if (outcome.status !== 'ok' || !outcome.entityPointWritten) {
-						throw new Error(
-							`the interleaved save did not index the entry: ${JSON.stringify(outcome)}`
-						);
-					}
-					return page;
-				};
-			}
-		}) as typeof vector;
-
-		const queue = testQueue({
-			vectorClient: interleavingVector,
-			embeddingModelFactory: fakeEmbeddingModelFactory()
-		});
-		try {
-			// One entry indexed the ordinary way, purely so that the collection exists and the
-			// enumeration below actually scrolls it.
-			const indexed = await insertEntry(world.id, 'Standing Hold', 'Indexed before any of this.');
-			queue.scheduleIndexOnly({
-				universeId: world.id,
-				entityId: indexed.id,
-				entityName: indexed.name,
-				userId: owner.id,
-				locale: 'en'
-			});
-			await waitForEntityRow(db, world.id, indexed.id, (r) => r.status === 'done');
-
-			// And the entry that is the real shortfall: recorded while there is no embedding
-			// model, which is what makes the sweep owe this universe a catch-up.
-			const shortfall = await withoutEmbeddingModel(async () => {
-				const created = await insertEntry(world.id, 'Saved Hold', 'Indexed by the GM mid-pass.');
-				queue.scheduleIndexOnly({
-					universeId: world.id,
-					entityId: created.id,
-					entityName: created.name,
-					userId: owner.id,
-					locale: 'en'
-				});
-				await waitForEntityRow(db, world.id, created.id, (r) => r.status === 'done');
-				return created;
-			});
-			shortfallId = shortfall.id;
-			shortfallName = shortfall.name;
-
-			const before = await backfillJobRowsFor(world.id);
-			armed = true;
-			await queue.sweepIndexBackfills();
-			await queue.waitForBackfillIdle(world.id, 30_000);
-
-			// The window, as the two facts that make the fan-out a stale write rather than a fresh
-			// one: the pass's own observation said this entry had no point, and by the time the
-			// pass got to its insert a save had given it one.
-			expect(heldPageUrls, "the pass's observation did not include the shortfall").not.toContain(
-				entityLoreUrl(shortfall.id)
-			);
-			expect(savedJobId, 'and a real save ran to done inside that window').not.toBe('');
-
-			const fannedOut = (await backfillJobRowsFor(world.id)).filter(
-				(row) => !before.some((old) => old.id === row.id)
-			);
-			// One row for that entry, and it is the save's own. Before the fix this is two rows for
-			// one entity: the save's, plus the backfill's redundant one.
-			expect(rowsPerEntityIgnoringRetries(fannedOut)).toEqual(new Map([[shortfall.id, 1]]));
-			expect(
-				fannedOut.map((row) => row.id),
-				'the surviving row is the save that did the work, not a duplicate of it'
-			).toEqual([savedJobId]);
-			const [backfill] = await queue.recentBackfills(world.id);
-			expect(backfill?.status).toBe('done');
-			expect(backfill?.entitiesMissing).toBe(0);
-		} finally {
-			await queue.stop();
-			await dropCollection(vector, collectionName).catch(() => undefined);
-		}
-	}, 60_000);
-
-	/**
-	 * Issue #774, and it is the same clause as #770's reached through a different read. #770 is
-	 * the pass's queue observation going stale; this is its **work list** going stale, which is
-	 * the one of the three reads nothing ever re-checked:
-	 *
-	 *   T0  `entityIndexCandidatesForUniverse` returns both shortfall entries;
-	 *   T1  the pass reads the collection. Neither has a point, so both are schedulable;
-	 *   T2  a GM undoes the accept that created one of them, and the entity row is deleted;
-	 *   T3  the pass runs its fan-out. `canon_save_job.entity_id` is `not null references
-	 *       entity(id)`, so the insert raises 23503 - and a foreign key fails the *statement*,
-	 *       so the good entry gets no row either and the whole pass throws.
-	 *
-	 * What that costs is not the missing row, which the next pass re-enumerates without. It is
-	 * that the pass burns one of #762's attempts and leaves a `last_error` carrying a Postgres
-	 * constraint name, which reads like a schema problem rather than a race.
-	 *
-	 * Forced at a named point rather than raced, on the shape #766, #767 and #770 established:
-	 * the pass is held inside the vector client's `scroll`, and the delete happens in the hook.
-	 * #775's trap applies here too, so one entry is indexed up front to make the collection
-	 * exist (`unindexedEntities` returns early without calling `scroll` at all when it does
-	 * not), the hook is armed explicitly, and the assertions name what was refused rather than
-	 * only that no damage happened: `entitiesVanishedThisPass` says the statement absorbed
-	 * exactly one row, and the surviving entry's row says the other forty-nine would have
-	 * landed.
-	 */
-	it('loses only the row whose entry was deleted mid-pass, not the whole fan-out (issue #774)', async () => {
-		const { owner, world } = await fixture();
-		const embeddingModel = await resolveModel(db, 'embedding');
-		const collectionName = loreCollectionNameForModel(embeddingModel, world.id);
-		const vector = createVectorClient();
-		const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-
-		let armed = false;
-		let heldPageUrls: string[] = [];
-		let deletedInHook = 0;
-		let doomedId = '';
-
-		const interleavingVector = new Proxy(vector, {
-			get(target, prop, receiver) {
-				const value = Reflect.get(target, prop, receiver);
-				if (typeof value !== 'function') return value;
-				const method = value.bind(target) as (...args: never[]) => unknown;
-				if (prop !== 'scroll') return method;
-				return async (...args: never[]) => {
-					const page = (await method(...args)) as {
-						points: { payload?: Record<string, unknown> | null }[];
-					};
-					if (!armed || args[0] !== collectionName) return page;
-					armed = false;
-					heldPageUrls = page.points.map((point) => String(point.payload?.url ?? ''));
-					// The product's only entity delete today is `undoAcceptedProposal`'s, which ends
-					// in exactly this row disappearing; the row is what the fan-out's foreign key
-					// looks for, so deleting it directly is the same fact with no proposal fixture.
-					const gone = await db
-						.delete(entity)
-						.where(eq(entity.id, doomedId))
-						.returning({ id: entity.id });
-					deletedInHook = gone.length;
-					return page;
-				};
-			}
-		}) as typeof vector;
-
-		const queue = testQueue({
-			vectorClient: interleavingVector,
-			embeddingModelFactory: fakeEmbeddingModelFactory()
-		});
-		try {
-			// Indexed up front purely so the collection exists and the enumeration really scrolls.
-			const indexed = await insertEntry(world.id, 'Standing Hold', 'Indexed before any of this.');
-			queue.scheduleIndexOnly({
-				universeId: world.id,
-				entityId: indexed.id,
-				entityName: indexed.name,
-				userId: owner.id,
-				locale: 'en'
-			});
-			await waitForEntityRow(db, world.id, indexed.id, (r) => r.status === 'done');
-
-			// Two entries in the shortfall: one about to be deleted under the pass, one that has
-			// to survive it. The second is the whole point - "one row's death costs one row" is
-			// only observable when there is another row to lose.
-			const [doomed, survivor] = await withoutEmbeddingModel(async () => {
-				const created = [];
-				for (const name of ['Undone Hold', 'Surviving Hold']) {
-					const row = await insertEntry(world.id, name, `${name} is somewhere in the marsh.`);
-					created.push(row);
-					queue.scheduleIndexOnly({
-						universeId: world.id,
-						entityId: row.id,
-						entityName: row.name,
-						userId: owner.id,
-						locale: 'en'
-					});
-					await waitForEntityRow(db, world.id, row.id, (r) => r.status === 'done');
-				}
-				return created;
-			});
-			if (!doomed || !survivor) throw new Error('fixture did not create both shortfall entries');
-			doomedId = doomed.id;
-
-			const before = await backfillJobRowsFor(world.id);
-			armed = true;
-			await queue.sweepIndexBackfills();
-			// Settle on either terminal state rather than only on idle, and this is about the
-			// failure message rather than the pass. Without the fix the pass throws on the foreign
-			// key and requeues forever, so waiting for idle times out after thirty seconds and the
-			// test reports a timeout, which is the one failure that reads like flakiness. Waiting
-			// for `done` *or* a `last_error` comes back in about a second either way, and the
-			// assertions below then fail naming the constraint that failed.
-			const deadline = Date.now() + 30_000;
-			for (;;) {
-				const current = await newestBackfillFor(world.id);
-				if (current?.status === 'done' || current?.lastError !== null) break;
-				if (Date.now() > deadline) throw new Error('the backfill neither finished nor failed');
-				await delay(25);
-			}
-			// No `waitForBackfillIdle` after that: `done` is terminal and only happens on an empty
-			// enumeration, so reaching it means the survivor's own index job has already written
-			// its point. Waiting for idle as well would spend the full thirty seconds on the arm
-			// where the pass never finishes, which is the arm whose message matters.
-
-			// The window, as the facts that make this a stale work list rather than a clean pass:
-			// the pass's own observation had neither shortfall indexed, and the delete really did
-			// happen while it was holding that observation.
-			expect(heldPageUrls, "the pass's observation did not include the doomed entry").not.toContain(
-				entityLoreUrl(doomed.id)
-			);
-			expect(deletedInHook, 'and the entry was really deleted inside that window').toBe(1);
-
-			const fannedOut = (await backfillJobRowsFor(world.id)).filter(
-				(row) => !before.some((old) => old.id === row.id)
-			);
-			// The claim, as a multiset rather than a count (#737, #764): one row, for the entry
-			// that still exists. Before the fix this is empty, because the deleted entry's foreign
-			// key failed the statement and took the survivor's row with it.
-			expect(rowsPerEntityIgnoringRetries(fannedOut)).toEqual(new Map([[survivor.id, 1]]));
-
-			const [backfill] = await queue.recentBackfills(world.id);
-			// And the pass finished rather than throwing. Before the fix the row comes back
-			// `pending` with a `last_error` naming
-			// `canon_save_job_entity_id_entity_id_fk`, and its attempt count has gone up for
-			// nothing.
-			expect(backfill?.status).toBe('done');
-			expect(backfill?.lastError).toBeNull();
-			expect(backfill?.entitiesMissing).toBe(0);
-
-			// The survivor really got indexed, which is the deliverable: a deleted sibling cost it
-			// nothing.
-			const done = await waitForEntityRow(
-				db,
-				world.id,
-				survivor.id,
-				(row) => row.status === 'done' && (row.indexOutcome as IndexOutcome).status === 'ok',
-				20_000
-			);
-			expect((done.indexOutcome as IndexOutcome).status).toBe('ok');
-
-			// And the pass said so, which is the difference between absorbing a failure and hiding
-			// one. A statement that skips a row silently is indistinguishable from a statement that
-			// had nothing to skip, so the tolerance has to be visible where somebody greps.
-			expect(
-				vanishedOnPassLines(warn.mock.calls),
-				'the pass line names how many entries had gone, not just that it succeeded'
-			).toContain(1);
-		} finally {
-			warn.mockRestore();
-			await queue.stop();
-			await dropCollection(vector, collectionName).catch(() => undefined);
-		}
-	}, 60_000);
-
 	it('a backfill never touches an entry that already has a pending job of its own (issue #709)', async () => {
 		// The one thing a catch-up must never do. `scheduleEntityIndexJobRow`'s conflict branch
 		// moves `run_after`, which is right for a fresh accept and would be catastrophic here: a
@@ -2825,10 +2266,9 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 		// the fan-out is `on conflict do nothing`, and this is that assertion.
 		const { owner, world } = await fixture();
 		const embeddingModel = await resolveModel(db, 'embedding');
-		const collectionName = loreCollectionNameForModel(embeddingModel, world.id);
-		const vector = createVectorClient();
+		const modelKey = embeddingModelKey(embeddingModel);
 		const queue = testQueue({
-			vectorClient: vector,
+			backfillUniverseId: world.id,
 			embeddingModelFactory: fakeEmbeddingModelFactory()
 		});
 		try {
@@ -2891,62 +2331,30 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 			expect(rowsForQueued[0]!.newBody).toBe('after');
 		} finally {
 			await queue.stop();
-			await dropCollection(vector, collectionName).catch(() => undefined);
 		}
 	}, 45_000);
 
-	it('a second sweep enqueues nothing once a backfill has covered the skips, and a fresh skip enqueues again (issue #709)', async () => {
-		// The watermark. Without it the same historical `no-embedding-model` rows would enqueue a
-		// backfill on every sweep, forever, which is a full enumeration of every affected universe
-		// once a minute for the life of the deployment.
-		const { owner, world } = await fixture();
-		const embeddingModel = await resolveModel(db, 'embedding');
-		const collectionName = loreCollectionNameForModel(embeddingModel, world.id);
-		const vector = createVectorClient();
+	it('a second sweep enqueues nothing once every entry has its point, and a new gap enqueues again (issue #709)', async () => {
+		const { world } = await fixture();
 		const queue = testQueue({
-			vectorClient: vector,
+			backfillUniverseId: world.id,
 			embeddingModelFactory: fakeEmbeddingModelFactory()
 		});
 		try {
-			await withoutEmbeddingModel(async () => {
-				const row = await insertEntry(world.id, 'First Hold', 'Skipped once.');
-				queue.scheduleIndexOnly({
-					universeId: world.id,
-					entityId: row.id,
-					entityName: row.name,
-					userId: owner.id,
-					locale: 'en'
-				});
-				await waitForEntityRow(db, world.id, row.id, (r) => r.status === 'done');
-			});
-
+			await insertEntry(world.id, 'First Hold', 'Written straight to the table.');
 			expect(await queue.sweepIndexBackfills()).toContain(world.id);
-			await queue.waitForBackfillIdle(world.id);
+			await queue.waitForBackfillIdle(world.id, 30_000);
 			expect(await queue.recentBackfills(world.id)).toHaveLength(1);
 
-			// Nothing new has happened, so nothing is owed.
-			expect(await queue.sweepIndexBackfills()).not.toContain(world.id);
+			// Nothing is missing, so nothing is owed.
+			expect(await queue.sweepIndexBackfills()).toEqual([]);
 			expect(await queue.recentBackfills(world.id)).toHaveLength(1);
 
-			// The row is deactivated again, which is the case #709 says matters: "the day a model
-			// change makes somebody deactivate a row to swap it".
-			await withoutEmbeddingModel(async () => {
-				const row = await insertEntry(world.id, 'Second Hold', 'Skipped again, later.');
-				queue.scheduleIndexOnly({
-					universeId: world.id,
-					entityId: row.id,
-					entityName: row.name,
-					userId: owner.id,
-					locale: 'en'
-				});
-				await waitForEntityRow(db, world.id, row.id, (r) => r.status === 'done');
-			});
-
+			await insertEntry(world.id, 'Second Hold', 'Written later.');
 			expect(await queue.sweepIndexBackfills()).toContain(world.id);
 			expect(await queue.recentBackfills(world.id)).toHaveLength(2);
 		} finally {
 			await queue.stop();
-			await dropCollection(vector, collectionName).catch(() => undefined);
 		}
 	}, 45_000);
 
@@ -2965,11 +2373,10 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 		// so nothing here is progress and the cap is the only thing that can end it.
 		const { owner, world } = await fixture();
 		const embeddingModel = await resolveModel(db, 'embedding');
-		const collectionName = loreCollectionNameForModel(embeddingModel, world.id);
-		const vector = createVectorClient();
+		const modelKey = embeddingModelKey(embeddingModel);
 		const queue = testQueue({
+			backfillUniverseId: world.id,
 			maxAttempts: 2,
-			vectorClient: vector,
 			embeddingModelFactory: fakeEmbeddingModelFactory()
 		});
 		try {
@@ -2999,7 +2406,7 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 				runAfter: new Date(Date.now() + 3_600_000)
 			});
 
-			await queue.sweepIndexBackfills();
+			await backfillRowFor(world.id);
 
 			const deadline = Date.now() + 30_000;
 			let final: UniverseIndexBackfillRow;
@@ -3033,7 +2440,6 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 			expect(after?.attemptCount, 'and it stops counting').toBe(2);
 		} finally {
 			await queue.stop();
-			await dropCollection(vector, collectionName).catch(() => undefined);
 		}
 	}, 45_000);
 
@@ -3046,7 +2452,7 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 	async function backfillRowFor(worldId: string) {
 		const [row] = await db
 			.insert(universeIndexBackfill)
-			.values({ universeId: worldId, reason: 'no-embedding-model' })
+			.values({ universeId: worldId, reason: MISSING_POINTS_REASON })
 			.returning();
 		if (!row) throw new Error('backfill insert returned no row');
 		return row;
@@ -3175,7 +2581,7 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 			.insert(universeIndexBackfill)
 			.values({
 				universeId: worldId,
-				reason: 'no-embedding-model',
+				reason: MISSING_POINTS_REASON,
 				status: 'failed',
 				requestedAt: new Date(now - ago.requestedMs),
 				finishedAt: new Date(now - ago.finishedMs),
@@ -3246,41 +2652,17 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 		await expect(deletedMidSweep(world.id, () => retry(HOUR_MS))).resolves.not.toContain(world.id);
 	});
 
-	it('skips a universe deleted while the sweep was enqueuing what it skipped (LOR-1373)', async () => {
-		const { owner, world } = await fixture();
-		const [entry] = await db
-			.insert(entity)
-			.values({
-				universeId: world.id,
-				kindId: SHIPPED_ENTITY_KIND_ID.place,
-				name: 'Cairnmouth',
-				slug: unique('cairn')
-			})
-			.returning();
-		await db.insert(canonSaveJob).values({
-			universeId: world.id,
-			entityId: entry!.id,
-			entityName: entry!.name,
-			userId: owner.id,
-			oldBody: '',
-			newBody: '',
-			locale: 'en',
-			status: 'done',
-			finishedAt: new Date(),
-			indexOutcome: { status: 'no-embedding-model' }
-		});
+	it('skips a universe deleted while the sweep was enqueuing what it is missing (LOR-1373)', async () => {
+		const { world } = await fixture();
+		await insertEntry(world.id, 'Cairnmouth');
 
 		await expect(
-			deletedMidSweep(world.id, () => enqueueDueIndexBackfills(db))
+			deletedMidSweep(world.id, () => enqueueMissingPointBackfills(db, 'any/model', world.id))
 		).resolves.not.toContain(world.id);
 	});
 
 	it('gives a dead-lettered backfill another go once its cooldown is up (issue #761)', async () => {
-		// Before this, a universe that gave up had no way back that was not a hand-written
-		// `INSERT`: `enqueueDueIndexBackfills` only fires on a `no-embedding-model` job finishing
-		// after the newest backfill's watermark, and once a model is configured there are no new
-		// skips. #709 established there is no admin surface to put a button on, so the trigger is
-		// the sweep, which already runs on a timer.
+		// The sweep for missing points leaves a universe that gave up alone, so this is its way back.
 		const { world } = await fixture();
 		await deadLetteredBackfill(world.id, { requestedMs: 3 * HOUR_MS, finishedMs: 2 * HOUR_MS });
 
@@ -3377,7 +2759,7 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 		const { world: finished } = await fixture();
 		await db.insert(universeIndexBackfill).values({
 			universeId: finished.id,
-			reason: 'no-embedding-model',
+			reason: MISSING_POINTS_REASON,
 			status: 'done',
 			requestedAt: new Date(Date.now() - 9 * HOUR_MS),
 			finishedAt: new Date(Date.now() - 9 * HOUR_MS)
@@ -3412,16 +2794,10 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 		// fires on its own timer performs it, so a dead-lettered universe recovers with nobody
 		// pressing anything. #709 established there is no surface to press.
 		//
-		// **The queue is stopped before the row exists, and that is the test working rather than
-		// the test cheating.** `createCanonSaveJobQueue` starts its pollers, and `lastSweepAt`
-		// begins at zero on purpose (a process that boots with a backfill already owed should not
-		// sit on it), so the first backfill poll sweeps within a poll interval of construction
-		// however long `backfillSweepIntervalMs` is. Written the obvious way round, this test
-		// failed with an empty result and a retry row already `claimed`: the poller had swept
-		// first and the explicit call then correctly found nothing left to do. Stopping the queue
-		// leaves `sweepIndexBackfills()` callable with nothing racing it.
+		// The queue is stopped before the row exists, so `sweepIndexBackfills()` is called with no
+		// poller racing it for the row it writes.
 		const { world } = await fixture();
-		const queue = testQueue({ backfillRetryCooldownMs: HOUR_MS });
+		const queue = testQueue({ backfillUniverseId: world.id, backfillRetryCooldownMs: HOUR_MS });
 		await queue.stop();
 		await deadLetteredBackfill(world.id, { requestedMs: 3 * HOUR_MS, finishedMs: 2 * HOUR_MS });
 
@@ -3451,12 +2827,11 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 		// `failed` row it retries is one the product produced, not one inserted as `failed`.
 		const { owner, world } = await fixture();
 		const embeddingModel = await resolveModel(db, 'embedding');
-		const collectionName = loreCollectionNameForModel(embeddingModel, world.id);
-		const vector = createVectorClient();
+		const modelKey = embeddingModelKey(embeddingModel);
 		const queue = testQueue({
+			backfillUniverseId: world.id,
 			maxAttempts: 2,
 			backfillRetryCooldownMs: HOUR_MS,
-			vectorClient: vector,
 			embeddingModelFactory: fakeEmbeddingModelFactory()
 		});
 		try {
@@ -3495,9 +2870,9 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 				}
 			};
 
-			await queue.sweepIndexBackfills();
+			await backfillRowFor(world.id);
 			const first = await settle('the first backfill never gave up');
-			expect(first.reason).toBe('no-embedding-model');
+			expect(first.reason).toBe(MISSING_POINTS_REASON);
 			expect(first.attemptCount).toBe(2);
 			expect(first.entitiesMissing).toBe(1);
 
@@ -3528,7 +2903,6 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 			expect(await queue.sweepIndexBackfills()).not.toContain(world.id);
 		} finally {
 			await queue.stop();
-			await dropCollection(vector, collectionName).catch(() => undefined);
 		}
 	}, 45_000);
 
@@ -3549,26 +2923,29 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 		const { world } = await fixture();
 		const created = await insertEntry(world.id, 'Fenced Hold');
 		const row = await backfillRowFor(world.id);
-		const jobRows = [{ entityId: created.id, entityName: created.name, delayMs: 0 }];
-		// Since #770 the fan-out carries the observation the pass wrote from, so these store-level
-		// calls present a real one. Taken once, before either call: nothing finishes in between,
-		// so the `settled` clause excludes nothing and what is under test is still the fence.
-		const observation = await observeIndexJobs(db, world.id);
+		const fanOut = (lease: BackfillLease) =>
+			fanOutIndexBackfill(db, lease, {
+				universeId: world.id,
+				model: 'any/model',
+				locale: 'en',
+				limit: 2000,
+				batchSize: 25,
+				staggerMs: 300
+			});
 
 		// Two claims of the same row, which is what a lease expiring under a live pass produces:
 		// the first pass keeps a token nothing told it was stale.
 		const stale = await claimLike(row.id);
 		const live = await claimLike(row.id);
 
-		expect(
-			await scheduleBackfillIndexJobRows(db, stale, world.id, 'en', observation, jobRows)
-		).toEqual({
-			inserted: 0,
+		// What is missing is still counted, so that a refusal and an empty universe differ.
+		expect(await fanOut(stale)).toEqual({
 			fenced: true,
-			// #774: the work list is intact, so nothing was absorbed. This field has to be zero on
-			// a refusal, or "the pass was fenced" and "the pass's entries had gone" would read the
-			// same in a log.
-			vanished: 0
+			total: 1,
+			missing: 1,
+			schedulable: 1,
+			chosen: 0,
+			inserted: 0
 		});
 		expect(await backfillJobRowsFor(world.id), 'no fan-out from a stale pass').toEqual([]);
 		expect(await pass(stale, 3)).toEqual({
@@ -3597,13 +2974,7 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 
 		// The live holder's identical writes all land, so the fence discriminates rather than
 		// refusing everything.
-		expect(
-			await scheduleBackfillIndexJobRows(db, live, world.id, 'en', observation, jobRows)
-		).toEqual({
-			inserted: 1,
-			fenced: false,
-			vanished: 0
-		});
+		expect(await fanOut(live)).toMatchObject({ fenced: false, chosen: 1, inserted: 1 });
 		expect(rowsPerEntityIgnoringRetries(await backfillJobRowsFor(world.id))).toEqual(
 			new Map([[created.id, 1]])
 		);
@@ -3647,354 +3018,84 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 		);
 	}, 45_000);
 
-	it('schedules only work-list rows whose entity still exists in that universe (issue #774)', async () => {
-		// The clauses the end-to-end test above cannot reach, driven straight at the statement.
-		// Both are about the same thing: `canon_save_job` has no constraint tying `entity_id` to
-		// `universe_id`, and this fan-out is the one writer that builds that pair out of two
-		// separate reads, so the join is where the pair is asserted rather than assumed.
+	it('waits for an entry being deleted and leaves it out, without failing the pass (issue #774)', async () => {
+		// Two connections: the deletion holds the entry's row uncommitted while the pass runs.
+		// Without the lock on the chosen entries the insert waits on the foreign key instead and
+		// then raises 23503, which loses every row of the pass.
 		const { world } = await fixture();
-		const { world: elsewhere } = await fixture();
-		const mine = await insertEntry(world.id, 'Present Hold');
-		const stranger = await insertEntry(elsewhere.id, "Another World's Hold");
-		const deleted = await insertEntry(world.id, 'Already Gone');
-		await db.delete(entity).where(eq(entity.id, deleted.id));
-
+		const kept = await insertEntry(world.id, 'Present Hold');
+		const doomed = await insertEntry(world.id, 'Doomed Hold');
 		const row = await backfillRowFor(world.id);
 		const lease = await claimLike(row.id);
-		const observation = await observeIndexJobs(db, world.id);
-
-		expect(
-			await scheduleBackfillIndexJobRows(db, lease, world.id, 'en', observation, [
-				{ entityId: mine.id, entityName: mine.name, delayMs: 0 },
-				// An entity that exists, in the wrong universe. Not schedulable here, and counted
-				// as gone, because from this statement's point of view the row's subject does not
-				// exist: an `entity_id` whose universe is not `v.universe_id` would write a job
-				// whose two columns disagree, which nothing downstream could make sense of.
-				{ entityId: stranger.id, entityName: stranger.name, delayMs: 0 },
-				{ entityId: deleted.id, entityName: deleted.name, delayMs: 0 }
-			])
-		).toEqual({ inserted: 1, fenced: false, vanished: 2 });
-
-		// One row, for the one entry that is really this universe's and really still there. The
-		// two bad rows cost themselves and nothing else, which is the whole claim of #774.
-		expect(rowsPerEntityIgnoringRetries(await backfillJobRowsFor(world.id))).toEqual(
-			new Map([[mine.id, 1]])
-		);
-		expect(
-			await backfillJobRowsFor(elsewhere.id),
-			'and nothing was written into the other universe either'
-		).toEqual([]);
+		const deleter = createDb(DATABASE_URL, { max: 1 });
+		const deleted = Promise.withResolvers<void>();
+		const commit = Promise.withResolvers<void>();
+		try {
+			const deletion = deleter.transaction(async (tx) => {
+				await tx.delete(entity).where(eq(entity.id, doomed.id));
+				deleted.resolve();
+				await commit.promise;
+			});
+			await deleted.promise;
+			const pass = fanOutIndexBackfill(db, lease, {
+				universeId: world.id,
+				model: 'any/model',
+				locale: 'en',
+				limit: 2000,
+				batchSize: 25,
+				staggerMs: 300
+			});
+			// Long enough for the pass to be waiting on the deletion's lock.
+			await delay(300);
+			commit.resolve();
+			await deletion;
+			expect(await pass).toMatchObject({ fenced: false, inserted: 1 });
+			expect(rowsPerEntityIgnoringRetries(await backfillJobRowsFor(world.id))).toEqual(
+				new Map([[kept.id, 1]])
+			);
+		} finally {
+			commit.resolve();
+			await closeDb(deleter);
+		}
 	}, 45_000);
 
-	/** Which writes a pass was refused, read off the log line rather than inferred. "The damage
-	 * did not happen" and "the fence is what stopped it" are two different claims, and only the
-	 * second one distinguishes a working fence from a test that never entered the window. */
-	function refusedWrites(calls: readonly unknown[][]): string[] {
-		const refused: string[] = [];
-		for (const [first] of calls) {
-			if (typeof first !== 'string') continue;
-			if (!first.includes('universe_index_backfill_pass_abandoned')) continue;
-			const line: unknown = JSON.parse(first);
-			if (line && typeof line === 'object' && 'refused' in line) {
-				refused.push(String(line.refused));
-			}
-		}
-		return refused;
-	}
-
-	/**
-	 * The wiring half of #767, and the two interleavings that matter are separate tests because
-	 * a reclaimed pass has two different writes to be refused and whichever fires first hides
-	 * the other.
-	 *
-	 * Both are forced rather than raced, the way #766's was: hold one pass inside the vector
-	 * client's `scroll`, which is the enumeration's own read of the collection, until a second
-	 * worker has reclaimed the row and run the whole catch-up underneath it. A 250ms lease is
-	 * the issue's two-minute hang with the waiting taken out.
-	 *
-	 * **The `armed` flag below is not tidiness, and the first version of this test was wrong
-	 * without it.** `unindexedEntities` returns early, with every entry missing and *without
-	 * calling `scroll` at all*, when the collection does not exist, which is the ordinary state
-	 * of a universe that has never indexed anything. So on a one-entry universe the first pass
-	 * never reaches the seam, and what got held was the *verification* pass, whose observation
-	 * is `missing: 0`: that reproduces the `complete` refusal and never the fan-out one. The
-	 * test passed, its own "did we really interleave" flag was true, and deleting the fence from
-	 * the fan-out did not fail it. A race test that only asserts the good outcome can pass by
-	 * never entering the window, and "a scroll was held" is not the same claim as "the held
-	 * observation was the one that mattered". Hence one entry indexed up front to create the
-	 * collection, a second entry that is the actual shortfall, an explicit arming point, and an
-	 * assertion on the refusal itself rather than only on the damage not happening.
-	 */
-	it('a reclaimed pass schedules nothing, though its own observation still says it should (issue #767)', async () => {
-		//   T0  pass A claims the row, reads the in-flight set (empty) and the collection (the
-		//       second entry has no point), and stops inside `scroll`;
-		//   T1  A's lease expires. Worker B reclaims the row, enumerates the same universe,
-		//       schedules that entry, its job indexes it, and B's verification pass finds nothing
-		//       missing and marks the backfill `done`;
-		//   T2  A wakes holding T0's observation and a lease that is now B's, and its work list
-		//       still names an entry that has been indexed since.
-		//
-		// Unfenced, T2 writes a second `canon_save_job` row for that entry: the anti-join sees a
-		// `done` row, which is not in-flight by design (#715), and `canon_save_job_pending_key`
-		// constrains `pending` only. That is a second embedding call and a second upsert for work
-		// that is finished, which is #766's cost one actor further out.
-		const { owner, world } = await fixture();
-		const embeddingModel = await resolveModel(db, 'embedding');
-		const collectionName = loreCollectionNameForModel(embeddingModel, world.id);
-		const vector = createVectorClient();
-		const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-
-		let armed = false;
-		let queueB: CanonSaveJobQueue | undefined;
-		let heldPageUrls: string[] = [];
-		const entered = Promise.withResolvers<void>();
-
-		const interleavingVector = new Proxy(vector, {
-			get(target, prop, receiver) {
-				const value = Reflect.get(target, prop, receiver);
-				if (typeof value !== 'function') return value;
-				const method = value.bind(target) as (...args: never[]) => unknown;
-				if (prop !== 'scroll') return method;
-				return async (...args: never[]) => {
-					const page = (await method(...args)) as {
-						points: { payload?: Record<string, unknown> | null }[];
-					};
-					// Scoped to this universe's collection and to the moment the test says it is
-					// ready: this queue's pollers are global over a shared table, and before the
-					// arming point they are also indexing the entry that creates the collection.
-					if (!armed || args[0] !== collectionName) return page;
-					armed = false;
-					heldPageUrls = page.points.map((point) => String(point.payload?.url ?? ''));
-					entered.resolve();
-					queueB = testQueue({
-						vectorClient: createVectorClient(),
-						embeddingModelFactory: fakeEmbeddingModelFactory()
-					});
-					await queueB.waitForBackfillIdle(world.id, 30_000);
-					return page;
-				};
-			}
-		}) as typeof vector;
-
-		const queueA = testQueue({
-			backfillLeaseMs: 250,
-			vectorClient: interleavingVector,
-			embeddingModelFactory: fakeEmbeddingModelFactory()
+	it('a reclaimed pass stops at the fan-out, and says so (issue #767)', async () => {
+		const { world } = await fixture();
+		await insertEntry(world.id, 'Reclaimed Hold');
+		const row = await backfillRowFor(world.id);
+		const stale = await claimLike(row.id);
+		const live = await claimLike(row.id, 90_000);
+		const { handlers } = createIndexBackfills({
+			db,
+			leaseMs: 60_000,
+			sweepIntervalMs: 60_000,
+			staggerMs: 300,
+			verifyDelayMs: 100,
+			retryCooldownMs: HOUR_MS,
+			retryCooldownMaxMs: HOUR_MS,
+			maxAttempts: 5
 		});
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 		try {
-			// One entry indexed the ordinary way, purely so that the collection exists and the
-			// enumeration below actually scrolls it.
-			const indexed = await insertEntry(world.id, 'Standing Hold', 'Indexed before any of this.');
-			queueA.scheduleIndexOnly({
-				universeId: world.id,
-				entityId: indexed.id,
-				entityName: indexed.name,
-				userId: owner.id,
-				locale: 'en'
-			});
-			await waitForEntityRow(db, world.id, indexed.id, (r) => r.status === 'done');
+			await handlers.run({ ...row, ...stale });
 
-			// And the entry that is the real shortfall: recorded while there is no embedding
-			// model, which is what makes the sweep owe this universe a catch-up.
-			const shortfall = await withoutEmbeddingModel(async () => {
-				const created = await insertEntry(world.id, 'Reclaimed Hold', 'Indexed by the other pass.');
-				queueA.scheduleIndexOnly({
-					universeId: world.id,
-					entityId: created.id,
-					entityName: created.name,
-					userId: owner.id,
-					locale: 'en'
-				});
-				await waitForEntityRow(db, world.id, created.id, (r) => r.status === 'done');
-				return created;
-			});
-			const shortfallUrl = entityLoreUrl(shortfall.id);
-
-			const before = await backfillJobRowsFor(world.id);
-			armed = true;
-			await queueA.sweepIndexBackfills();
-			// A is inside the hook by the time this resolves, and `stop()` settles only once its
-			// pass has returned, so the assertions read a finished state rather than a moment in one.
-			await entered.promise;
-			await queueA.stop();
-
-			// The window, stated as the two facts that make T2 a stale write rather than a fresh
-			// one: A's own observation said this entry had no point, and by the time A resumed it
-			// had one and its job was `done`.
-			expect(heldPageUrls, "A's observation did not include the shortfall").not.toContain(
-				shortfallUrl
-			);
-			expect(
-				await backfillJobRowsFor(world.id).then((rows) =>
-					rows.filter((job) => job.entityId === shortfall.id && job.status === 'done')
-				),
-				'and the other worker had finished indexing it'
-			).not.toEqual([]);
-			expect(refusedWrites(warn.mock.calls), 'the fan-out is the write that was refused').toContain(
-				'fan-out'
-			);
-
-			const fannedOut = (await backfillJobRowsFor(world.id)).filter(
-				(job) => !before.some((old) => old.id === job.id)
-			);
-			// One row for that entry, not two. Which rows and how many of each, never a bare
-			// count: a set cannot see a duplicate and a count cannot say which entry moved it
-			// (#737, #764).
-			expect(rowsPerEntityIgnoringRetries(fannedOut)).toEqual(new Map([[shortfall.id, 1]]));
-
-			const settled = await newestBackfillFor(world.id);
-			expect(settled?.status).toBe('done');
-			expect(settled?.entitiesMissing).toBe(0);
-			expect(settled?.entitiesScheduled).toBe(1);
+			const abandoned = warn.mock.calls
+				.map(([line]) => String(line))
+				.filter((line) => line.includes('universe_index_backfill_pass_abandoned'));
+			expect(abandoned).toHaveLength(1);
+			expect(abandoned[0]).toContain('"refused":"fan-out"');
+			expect(await backfillJobRowsFor(world.id)).toEqual([]);
+			const after = await backfillById(row.id);
+			expect(after?.status).toBe('claimed');
+			expect(after?.leaseExpiresAt?.getTime()).toBe(live.leaseExpiresAt?.getTime());
 		} finally {
 			warn.mockRestore();
-			entered.resolve();
-			await queueA.stop();
-			await queueB?.stop();
-			await dropCollection(vector, collectionName).catch(() => undefined);
-		}
-	}, 60_000);
-
-	it('a reclaimed pass does not finish a backfill the live worker still owns (issue #767)', async () => {
-		// The other write, and the more expensive one when it lands: A's held pass is the
-		// *verification* pass, so its observation is `missing: 0` and what it wants to write is
-		// `completeIndexBackfill`. Unfenced that marks `done` a row B owns, sets `finished_at`
-		// from a pass with no business finishing anything, and releases the partial unique index
-		// that holds the universe.
-		//
-		// **The verification pass reaching `scroll` does not say what it saw there (LOR-1395).**
-		// Left to the queue's own timing it can run while the index job is still in flight, with
-		// the collection created and the point not yet written. It then observes `missing: 1`, the
-		// only write it has left is `resume`, and the fence refuses that one, correctly. So the
-		// pass is made to wait until the job has written its point, the seam is armed only then,
-		// and the held page is asserted to contain it.
-		//
-		// The lease is expired by hand inside the hook rather than given a 250ms length, because
-		// that length also applied to the first pass, which under load lost its lease between the
-		// fan-out and `resume` and so never recorded what it had scheduled.
-		const { owner, world } = await fixture();
-		const embeddingModel = await resolveModel(db, 'embedding');
-		const collectionName = loreCollectionNameForModel(embeddingModel, world.id);
-		const vector = createVectorClient();
-		const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-
-		let armed = false;
-		let heldPageUrls: string[] = [];
-		let queueB: CanonSaveJobQueue | undefined;
-		let rowWhenReleased: UniverseIndexBackfillRow | undefined;
-		const entered = Promise.withResolvers<void>();
-
-		const interleavingVector = new Proxy(vector, {
-			get(target, prop, receiver) {
-				const value = Reflect.get(target, prop, receiver);
-				if (typeof value !== 'function') return value;
-				const method = value.bind(target) as (...args: never[]) => unknown;
-				if (prop !== 'scroll') return method;
-				return async (...args: never[]) => {
-					const page = (await method(...args)) as {
-						points: { payload?: Record<string, unknown> | null }[];
-					};
-					if (!armed || args[0] !== collectionName) return page;
-					armed = false;
-					heldPageUrls = page.points.map((point) => String(point.payload?.url ?? ''));
-					await db
-						.update(universeIndexBackfill)
-						.set({ leaseExpiresAt: sql`now() - interval '1 second'` })
-						.where(eq(universeIndexBackfill.universeId, world.id));
-					entered.resolve();
-					queueB = testQueue({
-						vectorClient: createVectorClient(),
-						embeddingModelFactory: fakeEmbeddingModelFactory()
-					});
-					await queueB.waitForBackfillIdle(world.id, 30_000);
-					// By universe rather than by a row id the test body may not have read out yet:
-					// A's poller can be inside this hook before `sweepIndexBackfills()` has even
-					// returned to the caller.
-					rowWhenReleased = await newestBackfillFor(world.id);
-					return page;
-				};
-			}
-		}) as typeof vector;
-
-		const queueA = testQueue({
-			// Far enough out that the verification pass runs only when this test makes it due.
-			backfillVerifyDelayMs: 3_600_000,
-			vectorClient: interleavingVector,
-			embeddingModelFactory: fakeEmbeddingModelFactory()
-		});
-		try {
-			const skipped = await withoutEmbeddingModel(async () => {
-				const created = await insertEntry(world.id, 'Finished Hold', 'Finished by somebody else.');
-				queueA.scheduleIndexOnly({
-					universeId: world.id,
-					entityId: created.id,
-					entityName: created.name,
-					userId: owner.id,
-					locale: 'en'
-				});
-				await waitForEntityRow(db, world.id, created.id, (r) => r.status === 'done');
-				return created;
-			});
-
-			const before = await backfillJobRowsFor(world.id);
-			await queueA.sweepIndexBackfills();
-			await vi.waitFor(
-				async () =>
-					expect(await newestBackfillFor(world.id)).toMatchObject({
-						status: 'pending',
-						entitiesMissing: 1
-					}),
-				{ timeout: 10_000 }
-			);
-			await waitForEntityRow(
-				db,
-				world.id,
-				skipped.id,
-				(r) => r.status === 'done' && (r.indexOutcome as IndexOutcome | null)?.status === 'ok',
-				10_000
-			);
-			armed = true;
 			await db
 				.update(universeIndexBackfill)
-				.set({ runAfter: sql`now() - interval '1 second'` })
-				.where(eq(universeIndexBackfill.universeId, world.id));
-			await entered.promise;
-			await queueA.stop();
-
-			expect(heldPageUrls, "A's held observation is the one with nothing missing").toContain(
-				entityLoreUrl(skipped.id)
-			);
-
-			expect(
-				rowWhenReleased?.status,
-				'the other worker had finished the backfill before A resumed'
-			).toBe('done');
-			expect(rowWhenReleased?.leaseHolder, 'and A no longer held the lease').toBeNull();
-			expect(
-				refusedWrites(warn.mock.calls),
-				'the completion is the write that was refused'
-			).toContain('complete');
-
-			// B's row, exactly as B left it. `finished_at` is the assertion that says A did not
-			// rewrite it: a second `completeIndexBackfill` would move that timestamp while leaving
-			// every other column looking correct.
-			const settled = await newestBackfillFor(world.id);
-			expect(settled?.id).toBe(rowWhenReleased?.id);
-			expect(settled?.status).toBe('done');
-			expect(settled?.finishedAt).toEqual(rowWhenReleased?.finishedAt);
-			expect(settled?.entitiesScheduled).toBe(1);
-			const fannedOut = (await backfillJobRowsFor(world.id)).filter(
-				(job) => !before.some((old) => old.id === job.id)
-			);
-			expect(rowsPerEntityIgnoringRetries(fannedOut)).toEqual(new Map([[skipped.id, 1]]));
-		} finally {
-			warn.mockRestore();
-			entered.resolve();
-			await queueA.stop();
-			await queueB?.stop();
-			await dropCollection(vector, collectionName).catch(() => undefined);
+				.set({ status: 'done', finishedAt: new Date() })
+				.where(eq(universeIndexBackfill.id, row.id));
 		}
-	}, 60_000);
+	});
 
 	/** A universe with `count` empty entries, and the rows a reading pass queues for them. */
 	async function readingPassFixture(count: number) {

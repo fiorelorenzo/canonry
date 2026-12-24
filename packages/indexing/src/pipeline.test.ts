@@ -1,10 +1,10 @@
 /**
- * The full pipeline against real Qdrant and real Postgres (issue #58 acceptance): licence
+ * The full pipeline against a real Postgres with `pgvector` (issue #58 acceptance): licence
  * gate refusal, incremental idempotent indexing, and (through `retrieveForUniverse`)
  * issue #62's exclusion list honoured at retrieval.
  */
 import { randomUUID } from 'node:crypto';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
 	closeDb,
 	createDataSource,
@@ -15,7 +15,7 @@ import {
 	addExclusion
 } from '@canonry/db';
 import { entity, user, universe } from '@canonry/db/schema';
-import { createVectorClient, dropCollection, queryLore, type QdrantClient } from '@canonry/vector';
+import { queryLore } from '@canonry/vector';
 import { heuristicExtractor } from './extraction.js';
 import { hashingEmbedder, type Embedder } from './embedding.js';
 import { indexDataSource } from './pipeline.js';
@@ -30,10 +30,8 @@ import {
 	startFixtureWikiServer,
 	type FixtureWikiServer
 } from './test-support/fixture-wiki-server.js';
-import { openTestDb } from './test-db.js';
+import { HASH_MODEL, HASH_VECTOR_SIZE, openTestDb } from './test-db.js';
 import { SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
-
-const HASH_VECTOR_SIZE = 256;
 
 async function insertUniverseWithOwner(db: Db) {
 	const [owner] = await db
@@ -53,13 +51,10 @@ async function insertUniverseWithOwner(db: Db) {
 }
 
 let db: Db;
-let vectorClient: QdrantClient;
 let fixture: FixtureWikiServer | undefined;
-const createdCollections: string[] = [];
 
 beforeAll(() => {
 	db = openTestDb();
-	vectorClient = createVectorClient();
 });
 
 afterAll(async () => {
@@ -69,16 +64,7 @@ afterAll(async () => {
 afterEach(async () => {
 	await fixture?.close();
 	fixture = undefined;
-	while (createdCollections.length > 0) {
-		await dropCollection(vectorClient, createdCollections.pop()!).catch(() => undefined);
-	}
 });
-
-function scratchCollection(): string {
-	const name = `pipeline-test-${randomUUID()}`;
-	createdCollections.push(name);
-	return name;
-}
 
 describe('indexDataSource: licence gate (issue #61)', () => {
 	it('refuses to index a data source whose licence has never been reviewed', async () => {
@@ -91,13 +77,11 @@ describe('indexDataSource: licence gate (issue #61)', () => {
 		fixture = await startFixtureWikiServer([
 			{ title: 'Page', wikitext: 'text', updatedAt: '2026-01-01T00:00:00.000Z' }
 		]);
-		const collectionName = scratchCollection();
 
 		await expect(
 			indexDataSource(
 				{
 					db,
-					vectorClient,
 					wikiClient: {
 						listPageTitles: async () => ['Page'],
 						getPage: async () => ({
@@ -113,7 +97,7 @@ describe('indexDataSource: licence gate (issue #61)', () => {
 				{
 					dataSourceId: source.id,
 					universeId: u.id,
-					collectionName,
+					embeddingModel: HASH_MODEL,
 					vectorSize: HASH_VECTOR_SIZE
 				}
 			)
@@ -152,7 +136,6 @@ describe('indexDataSource: crawl, chunk, extract, embed, upsert (issue #58)', ()
 			baseUrl: `${fixture.baseUrl}/api.php`,
 			requestsPerSecond: 1000
 		});
-		const collectionName = scratchCollection();
 
 		let extractCalls = 0;
 		let embedCalls = 0;
@@ -167,7 +150,6 @@ describe('indexDataSource: crawl, chunk, extract, embed, upsert (issue #58)', ()
 
 		const deps = {
 			db,
-			vectorClient,
 			wikiClient,
 			extractor: countingExtractor,
 			embedder: countingEmbedder
@@ -175,7 +157,7 @@ describe('indexDataSource: crawl, chunk, extract, embed, upsert (issue #58)', ()
 		const options = {
 			dataSourceId: source.id,
 			universeId: u.id,
-			collectionName,
+			embeddingModel: HASH_MODEL,
 			vectorSize: HASH_VECTOR_SIZE
 		};
 
@@ -239,17 +221,22 @@ describe('indexDataSource: crawl, chunk, extract, embed, upsert (issue #58)', ()
 			baseUrl: `${fixture.baseUrl}/api.php`,
 			requestsPerSecond: 1000
 		});
-		const collectionName = scratchCollection();
 
 		await indexDataSource(
-			{ db, vectorClient, wikiClient, extractor: heuristicExtractor, embedder: hashingEmbedder },
-			{ dataSourceId: source.id, universeId: u.id, collectionName, vectorSize: HASH_VECTOR_SIZE }
+			{ db, wikiClient, extractor: heuristicExtractor, embedder: hashingEmbedder },
+			{
+				dataSourceId: source.id,
+				universeId: u.id,
+				embeddingModel: HASH_MODEL,
+				vectorSize: HASH_VECTOR_SIZE
+			}
 		);
 
 		const [queryVector] = await hashingEmbedder(['city']);
-		const hits = await queryLore(vectorClient, collectionName, {
+		const hits = await queryLore(db, {
 			vector: queryVector!,
 			universeId: u.id,
+			model: HASH_MODEL,
 			limit: 10
 		});
 		const languageByPage = new Map(
@@ -290,11 +277,15 @@ describe('retrieveForUniverse: exclusion list honoured at retrieval (issue #62)'
 			baseUrl: `${fixture.baseUrl}/api.php`,
 			requestsPerSecond: 1000
 		});
-		const collectionName = scratchCollection();
 
 		const result = await indexDataSource(
-			{ db, vectorClient, wikiClient, extractor: heuristicExtractor, embedder: hashingEmbedder },
-			{ dataSourceId: source.id, universeId: u.id, collectionName, vectorSize: HASH_VECTOR_SIZE }
+			{ db, wikiClient, extractor: heuristicExtractor, embedder: hashingEmbedder },
+			{
+				dataSourceId: source.id,
+				universeId: u.id,
+				embeddingModel: HASH_MODEL,
+				vectorSize: HASH_VECTOR_SIZE
+			}
 		);
 		expect(result.pagesIndexed).toBe(2);
 
@@ -303,8 +294,7 @@ describe('retrieveForUniverse: exclusion list honoured at retrieval (issue #62)'
 
 		const beforeExclusion = await retrieveForUniverse({
 			db,
-			vectorClient,
-			collectionName,
+			embeddingModel: HASH_MODEL,
 			universeId: u.id,
 			queryVector: queryVector!,
 			queryText: 'coastal trading city harbour',
@@ -317,8 +307,7 @@ describe('retrieveForUniverse: exclusion list honoured at retrieval (issue #62)'
 
 		const afterExclusion = await retrieveForUniverse({
 			db,
-			vectorClient,
-			collectionName,
+			embeddingModel: HASH_MODEL,
 			universeId: u.id,
 			queryVector: queryVector!,
 			queryText: 'coastal trading city harbour',
@@ -331,8 +320,7 @@ describe('retrieveForUniverse: exclusion list honoured at retrieval (issue #62)'
 		// A global (no data source) pattern also excludes, everywhere.
 		const scored = await scoreLoreHits({
 			db,
-			vectorClient,
-			collectionName,
+			embeddingModel: HASH_MODEL,
 			universeId: u.id,
 			queryVector: queryVector!,
 			queryText: 'coastal trading city harbour'
@@ -368,18 +356,21 @@ describe('scoreLoreHits: the keyword boost is a parameter, not a baked-in consta
 			baseUrl: `${fixture.baseUrl}/api.php`,
 			requestsPerSecond: 1000
 		});
-		const collectionName = scratchCollection();
 		await indexDataSource(
-			{ db, vectorClient, wikiClient, extractor: heuristicExtractor, embedder: hashingEmbedder },
-			{ dataSourceId: source.id, universeId: u.id, collectionName, vectorSize: HASH_VECTOR_SIZE }
+			{ db, wikiClient, extractor: heuristicExtractor, embedder: hashingEmbedder },
+			{
+				dataSourceId: source.id,
+				universeId: u.id,
+				embeddingModel: HASH_MODEL,
+				vectorSize: HASH_VECTOR_SIZE
+			}
 		);
 
 		const queryText = 'harbour ledger';
 		const [queryVector] = await hashingEmbedder([queryText]);
 		const common = {
 			db,
-			vectorClient,
-			collectionName,
+			embeddingModel: HASH_MODEL,
 			universeId: u.id,
 			queryVector: queryVector!,
 			queryText
@@ -429,11 +420,15 @@ describe('retrieveForUniverse: supersede honoured at retrieval (issue #19)', () 
 			baseUrl: `${fixture.baseUrl}/api.php`,
 			requestsPerSecond: 1000
 		});
-		const collectionName = scratchCollection();
 
 		await indexDataSource(
-			{ db, vectorClient, wikiClient, extractor: heuristicExtractor, embedder: hashingEmbedder },
-			{ dataSourceId: source.id, universeId: u.id, collectionName, vectorSize: HASH_VECTOR_SIZE }
+			{ db, wikiClient, extractor: heuristicExtractor, embedder: hashingEmbedder },
+			{
+				dataSourceId: source.id,
+				universeId: u.id,
+				embeddingModel: HASH_MODEL,
+				vectorSize: HASH_VECTOR_SIZE
+			}
 		);
 
 		const waterdeepUrl = (await wikiClient.getPage('Waterdeep')).url;
@@ -441,8 +436,7 @@ describe('retrieveForUniverse: supersede honoured at retrieval (issue #19)', () 
 
 		const beforeSupersede = await retrieveForUniverse({
 			db,
-			vectorClient,
-			collectionName,
+			embeddingModel: HASH_MODEL,
 			universeId: u.id,
 			queryVector: queryVector!,
 			queryText: 'Masked Lords council anonymous ruled',
@@ -472,8 +466,7 @@ describe('retrieveForUniverse: supersede honoured at retrieval (issue #19)', () 
 
 		const afterSupersede = await retrieveForUniverse({
 			db,
-			vectorClient,
-			collectionName,
+			embeddingModel: HASH_MODEL,
 			universeId: u.id,
 			queryVector: queryVector!,
 			queryText: 'Masked Lords council anonymous ruled',
@@ -482,7 +475,7 @@ describe('retrieveForUniverse: supersede honoured at retrieval (issue #19)', () 
 		});
 		expect(afterSupersede.some((hit) => hit.payload.url === waterdeepUrl)).toBe(false);
 
-		// A different universe reading the same collection (the derived-universe shape:
+		// A different universe reading the same points (the derived-universe shape:
 		// `universeId` matches where the chunks live, `policyUniverseId` is whichever
 		// universe's own declarations should apply) still gets the page back when *that*
 		// universe never declared the supersede - the user's canon always wins for the
@@ -490,8 +483,7 @@ describe('retrieveForUniverse: supersede honoured at retrieval (issue #19)', () 
 		const { universe: otherUniverse } = await insertUniverseWithOwner(db);
 		const stillSees = await retrieveForUniverse({
 			db,
-			vectorClient,
-			collectionName,
+			embeddingModel: HASH_MODEL,
 			universeId: u.id,
 			policyUniverseId: otherUniverse.id,
 			queryVector: queryVector!,
@@ -500,52 +492,5 @@ describe('retrieveForUniverse: supersede honoured at retrieval (issue #19)', () 
 			threshold: -1
 		});
 		expect(stillSees.some((hit) => hit.payload.url === waterdeepUrl)).toBe(true);
-	});
-});
-
-describe('indexDataSource when the Qdrant write fails (LOR-1677)', () => {
-	it('writes the vectors it already has, embedding the page once', async () => {
-		const { owner, universe: u } = await insertUniverseWithOwner(db);
-		const source = await createDataSource(db, { universeId: u.id, type: 'wiki', name: 'Wiki' });
-		await recordLicenceReview(db, {
-			dataSourceId: source.id,
-			licence: 'CC BY-SA 3.0',
-			reviewedBy: owner.id
-		});
-		let failures = 1;
-		const flaky = createVectorClient();
-		const upsert = flaky.upsert.bind(flaky);
-		flaky.upsert = async (...args) => {
-			if (failures-- > 0) throw Object.assign(new Error('Qdrant is away'), { status: 503 });
-			return upsert(...args);
-		};
-		const embedder = vi.fn(hashingEmbedder);
-
-		const result = await indexDataSource(
-			{
-				db,
-				vectorClient: flaky,
-				wikiClient: {
-					listPageTitles: async () => ['Page'],
-					getPage: async () => ({
-						title: 'Page',
-						url: 'https://wiki.example.com/Page',
-						wikitext: 'A coastal trading city.',
-						updatedAt: new Date('2026-01-01T00:00:00.000Z')
-					})
-				},
-				extractor: heuristicExtractor,
-				embedder
-			},
-			{
-				dataSourceId: source.id,
-				universeId: u.id,
-				collectionName: scratchCollection(),
-				vectorSize: HASH_VECTOR_SIZE
-			}
-		);
-
-		expect(result.totalChunkCount).toBe(1);
-		expect(embedder).toHaveBeenCalledTimes(1);
 	});
 });

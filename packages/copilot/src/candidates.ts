@@ -268,7 +268,7 @@ export interface EmbeddingMatch {
 
 export interface BuildCandidatePoolOptions {
 	maxHops?: number;
-	/** Pre-fetched Qdrant hits, when the caller has a vector search wired in. Optional and
+	/** Pre-fetched vector hits, when the caller has a vector search wired in. Optional and
 	 * additive: `packages/vector` does not exist yet (parallel wave), and graph plus mention
 	 * retrieval alone is a complete, correct candidate source without it - this is an
 	 * enrichment seam, not a stub standing in for missing behaviour. See `findCandidates` in

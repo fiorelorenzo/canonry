@@ -1,5 +1,5 @@
 /**
- * End-to-end coverage for #68, against the real Postgres and real Qdrant this box runs -
+ * End-to-end coverage for #68, against the real Postgres and `pgvector` this box runs -
  * only the audio provider (ElevenLabs) and the layer-decomposition language model are
  * fakes, exactly what this package's own report names as what only a live credential
  * would prove beyond this suite. FakeAudioProvider returns real, decodable WAV bytes
@@ -11,14 +11,12 @@
  * cache without a provider call; a near-duplicate description in the same scene is
  * suppressed by the Jaccard check rather than regenerated.
  */
-import { audioLayerSimilarityCollectionName } from './cache.js';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { closeDb, eq, mediaAssetById, sql, type Db } from '@canonry/db';
 import { modelCall, modelConfig, universe, user } from '@canonry/db/schema';
-import { createVectorClient } from '@canonry/vector';
 import { MockLanguageModelV4 } from 'ai/test';
 import type { LanguageModel } from 'ai';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -99,11 +97,7 @@ describe('generateAmbientPack (#68)', () => {
 	beforeAll(async () => {
 		db = openTestDb();
 		storageRoot = await mkdtemp(path.join(tmpdir(), 'canonry-media-audio-test-'));
-		similarity = {
-			client: createVectorClient(),
-			vectorSize: 256,
-			collection: audioLayerSimilarityCollectionName('fake', 'trigram')
-		};
+		similarity = { db, model: 'fake/trigram' };
 
 		userId = unique('audio-generate-test-user');
 		await db
