@@ -97,7 +97,9 @@ A bench run spends on the key production uses, so the credit balance's movement 
 production calls: the gateway states each call's own price in `providerMetadata.gateway.cost`,
 and a `NODE_OPTIONS=--import` preload that wraps `fetch`, records that figure per call and throws
 past a ceiling gives the run's exact spend and a hard stop (LOR-1297; on a quiet key its sum
-matched the balance's movement to 0.0001 USD).
+matched the balance's movement to 0.0001 USD). Never pipe such a run into `head`: the broken pipe
+kills the process after it has paid for its calls and before it writes its report (LOR-1297,
+five `ask-real-model` runs lost to `| head -3`). Send it to a file and read the file.
 
 ## Working in a worktree, next to other agents
 
