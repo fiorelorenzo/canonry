@@ -8,10 +8,12 @@
  * query through `@canonry/media`'s `GatewayEmbeddingProvider` (a raw HTTP call to the
  * gateway's embedding proxy - the same mechanism the similarity cache already uses, no
  * missing AI SDK provider dependency involved) and searches the universe's own lore
- * points. If nothing has ever been indexed for this universe - true of a fresh universe
- * that has not run an indexing job yet - this says so plainly instead of throwing, which
- * matches E2's "a card that will never warm this session says so plainly" discipline
- * extended to search.
+ * points, behind the same exclusions Ask applies. What a point says is never shown: the
+ * rows are the entries and pages behind the points (`sourcesFromHits`, LOR-1791). The screen
+ * is on the table, so neither lane quotes what a `:::secret` or `:::gmnote` block holds. If nothing
+ * has ever been indexed for this universe - true of a fresh universe that has not run an
+ * indexing job yet - this says so plainly instead of throwing, which matches E2's "a card
+ * that will never warm this session says so plainly" discipline extended to search.
  */
 import {
 	chargeFor,
@@ -21,8 +23,11 @@ import {
 } from '@canonry/ai';
 import type { Db, EntitySearchHit } from '@canonry/db';
 import { searchEntitiesByNameOrAlias } from '@canonry/db';
+import { scoreLoreHits } from '@canonry/indexing';
+import { stripSecretsForPlayers } from '@canonry/lang';
 import { GatewayEmbeddingProvider, type EmbeddingProvider } from '@canonry/media';
-import { embeddingModelKey, hasLorePoints, queryLore } from '@canonry/vector';
+import { sourcesFromHits } from '@canonry/tools';
+import { embeddingModelKey, hasLorePoints } from '@canonry/vector';
 import { messages, type Locale } from '#lib/i18n/index.ts';
 import { stripMentionSyntax } from '#lib/markdown.ts';
 import type { FastLaneHit } from '#lib/components/table/types.ts';
@@ -32,8 +37,42 @@ export type SearchResult =
 	| { lane: 'fast'; hits: FastLaneHit[] }
 	| { lane: 'fast'; hits: []; unavailableReason: string };
 
-const FAST_LANE_TOP_K = 8;
-const FAST_LANE_THRESHOLD = 0.5;
+/**
+ * The rows the search by meaning shows, one per entry or imported page, how it sends the query
+ * and the cosine below which it shows nothing (LOR-1793), derived with `pnpm --filter
+ * @canonry/bench table-search-sweep` against `alibaba/qwen3-embedding-4b`: questions and
+ * descriptions in English and Italian, and things no canon holds. A player is waiting, so a
+ * wrong row costs more than a missing one. The names' index answers none of them.
+ *
+ * Three rows, not eight: rows four to eight find two to five more queries in 100 and are
+ * almost all wrong.
+ *
+ * A Qwen3 model gets its model card's query instruction, and 0.40 (decision B592). A bare
+ * short query scores every chunk of an imported source above the entry it means: with a 2300
+ * chunk source, 62 queries in 100 found the entry in three rows and 13 descriptions in 100,
+ * with three rows shown for a thing nobody wrote. Instructed it is 83, 81 and 0.35. On 15
+ * queries written after the choice, with that source, it found 10 of 10 against 6, and showed
+ * 0.8 rows for the 5 about nothing against 3.
+ *
+ * Any other model gets the query as typed and 0.50, under which a 32-entry world showed about
+ * one row for a thing it does not hold. A floor belongs to its model and to how the query is
+ * sent: derive both again for another.
+ */
+const FAST_LANE_ROWS = 3;
+const QWEN3_QUERY =
+	'Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:';
+/** Points read to fill the rows, as many as Ask reads: an entry has its own point beside its
+ * body chunks, and an imported page several chunks. */
+const FAST_LANE_CANDIDATES = 48;
+
+function asSent(
+	model: { provider: string; modelId: string },
+	query: string
+): { text: string; floor: number } {
+	return model.provider === 'alibaba' && model.modelId.startsWith('qwen3-embedding')
+		? { text: QWEN3_QUERY + query, floor: 0.4 }
+		: { text: query, floor: 0.5 };
+}
 
 /** #75's instant lane, standing alone - the primary path, and the only one most searches
  * ever need. */
@@ -45,7 +84,8 @@ export async function instantSearch(
 ): Promise<EntitySearchHit[]> {
 	const hits = await searchEntitiesByNameOrAlias(db, universeId, query, {
 		type: opts?.type,
-		limit: 8
+		limit: 8,
+		readable: stripSecretsForPlayers
 	});
 	// `excerpt` quotes raw `entity.body` text as reading prose, not markdown - a "who is
 	// this" card read mid-scene should never show `[[double brackets]]` syntax, same
@@ -74,6 +114,8 @@ export async function fastLaneSearch(
 		 * "unavailable" text only - `ModelNotConfiguredError`'s own message (`@canonry/ai`)
 		 * passes through untranslated, same as any other package-owned error surfaced here. */
 		locale: Locale;
+		/** Aborted when the GM types on and the request is dropped: the embedding call goes with it. */
+		signal?: AbortSignal;
 	},
 	universeId: string,
 	query: string
@@ -96,6 +138,7 @@ export async function fastLaneSearch(
 		};
 	}
 
+	const sent = asSent(resolved, query);
 	let vector: number[];
 	try {
 		const provider: EmbeddingProvider = new GatewayEmbeddingProvider({
@@ -106,7 +149,7 @@ export async function fastLaneSearch(
 			agent: 'loremaster',
 			operation: 'search.semantic'
 		});
-		vector = await provider.embed(query);
+		vector = await provider.embed(sent.text, deps.signal);
 	} catch (err) {
 		const reason = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
 		return { lane: 'fast', hits: [], unavailableReason: t.embeddingFailed(reason) };
@@ -116,21 +159,46 @@ export async function fastLaneSearch(
 	// recorded in full - resolve the price for the record even though nothing is charged.
 	await chargeFor(deps.db, 'search.semantic');
 
-	const hits = await queryLore(deps.db, {
-		...scope,
-		vector,
-		limit: FAST_LANE_TOP_K,
-		scoreThreshold: FAST_LANE_THRESHOLD
+	const hits = await scoreLoreHits({
+		db: deps.db,
+		embeddingModel: scope.model,
+		universeId,
+		queryVector: vector,
+		queryText: query,
+		// Ask's keyword boost is no part of what the floor was derived on.
+		keywordBoostPerMatch: 0,
+		candidateLimit: FAST_LANE_CANDIDATES
 	});
+	const sources = await sourcesFromHits(
+		// The table searches this world's own points, so there is no base universe to read.
+		{ db: deps.db, universe: { id: universeId, baseUniverseId: null } },
+		hits.filter((hit) => hit.score >= sent.floor),
+		{ question: query, locale: deps.locale, audience: 'gm', outsideFences: true }
+	);
 
-	return {
-		lane: 'fast',
-		hits: hits.map((hit) => ({
-			title: hit.payload.pageTitle,
-			url: hit.payload.url,
-			breadcrumb: hit.payload.breadcrumb,
-			score: hit.score,
-			excerpt: hit.payload.text.slice(0, 200)
-		}))
-	};
+	// Best first. The builder gives an entry once; a page comes once per chunk, and the list is
+	// keyed by url, so its first chunk is its row.
+	const rows = new Map<string, FastLaneHit>();
+	for (const found of sources) {
+		if (rows.size === FAST_LANE_ROWS) break;
+		if (found.kind === 'page') {
+			const { url, pageTitle, breadcrumb } = found.payload;
+			if (!rows.has(url)) {
+				rows.set(url, { url, title: pageTitle, breadcrumb, excerpt: found.statement });
+			}
+		} else {
+			const { id, slug, name, kind } = found.entry;
+			rows.set(id, {
+				id,
+				slug,
+				name,
+				type: kind,
+				matchedAlias: null,
+				matchedAliasLanguage: null,
+				excerpt: found.kind === 'entry' ? found.statement : ''
+			});
+		}
+	}
+
+	return { lane: 'fast', hits: [...rows.values()] };
 }

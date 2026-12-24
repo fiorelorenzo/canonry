@@ -91,12 +91,13 @@ export interface ProposalSummary {
 	draft?: { name: string; body: string; place: string };
 }
 
-export interface FastLaneHit {
-	title: string;
-	url: string;
-	breadcrumb: string;
-	score: number;
-	excerpt: string;
-}
+/** A row of the search by meaning: an entry of the world, shown as the names' index shows one,
+ * or a page of an imported source. */
+export type FastLaneHit =
+	| (Pick<
+			EntitySearchHit,
+			'id' | 'slug' | 'name' | 'type' | 'matchedAlias' | 'matchedAliasLanguage' | 'excerpt'
+	  > & { url?: never })
+	| { url: string; title: string; breadcrumb: string; excerpt: string };
 
 export type SearchHit = EntitySearchHit | FastLaneHit;

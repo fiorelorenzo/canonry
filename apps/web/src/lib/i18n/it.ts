@@ -2150,7 +2150,6 @@ export const it: Messages = {
 			byName: 'per nome',
 			byMeaning: 'vicino per significato',
 			found: (count) => `${count} ${count === 1 ? 'risultato' : 'risultati'}`,
-			laneStatus: (how, ms) => `${how} · ${ms}ms`,
 			noMatch: (query) => `Nessun risultato per "${query}".`,
 			aka: (alias) => `detto anche ${alias}`
 		},

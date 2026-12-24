@@ -191,6 +191,9 @@ export interface WithUsageOptions<T> {
 	 * failure while still capturing latency and the error name.
 	 */
 	extractUsageOnError?: (error: unknown) => Partial<UsageCounts>;
+	/** The signal `fn` was given. A call its caller dropped is no failure and `model_call` has no
+	 * column to say so, so it is logged as `aborted` and leaves no row. */
+	signal?: AbortSignal | undefined;
 }
 
 export function errorName(error: unknown): string {
@@ -267,6 +270,25 @@ export async function withUsage<T>(
 		return result;
 	} catch (error) {
 		const latencyMs = Math.round(performance.now() - startedAt);
+		if (options.signal?.aborted) {
+			log.logCall({
+				status: 'aborted',
+				provider: model.provider,
+				modelId: model.modelId,
+				purpose: model.purpose,
+				agent: meta.agent,
+				operation: meta.operation,
+				latencyMs,
+				inputTokens: 0,
+				outputTokens: 0,
+				embeddingTokens: 0,
+				credits: 0,
+				costEur: 0,
+				requestId,
+				errorName: null
+			});
+			throw error;
+		}
 		const usage = normalizeUsage(options.extractUsageOnError?.(error) ?? refusedUsage(error));
 		const credits = price();
 		const { costEur } = computeCost(model.params, usage);

@@ -10,7 +10,7 @@
  * outside the approved set throws instead of being logged.
  */
 
-export type CallLogStatus = 'ok' | 'error';
+export type CallLogStatus = 'ok' | 'error' | 'aborted';
 
 export interface CallLogFields {
 	status: CallLogStatus;
