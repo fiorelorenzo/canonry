@@ -978,7 +978,9 @@ test that enforces it. Here the content is somebody's unpublished campaign.
 
 The points are rows of one table, `lore_point`, in Canonry's Postgres with `pgvector`
 (`halfvec`, cosine), with text, breadcrumb, page title and url, timestamps, `universe_id`,
-`data_source_id` and the three extracted metadata fields. **Every read names a universe and an
+`data_source_id`, the three extracted metadata fields and the words of the title, breadcrumb and
+text for full-text search (`fts`, a generated `tsvector` stemmed by the point's language, `simple`
+when it is neither English nor Italian). **Every read names a universe and an
 embedding model**; cross-universe contamination is a bug. A point goes with its entry, its
 source and its world by cascade, and an entry's points are written in one transaction.
 
@@ -990,7 +992,12 @@ second table, `prompt_point`.
 
 ### 11.4 Retrieval numbers worth keeping
 
-Top-k 12, keyword boost from the extracted `excerptKeywords` at 0.03 a match, and a
+Top-k 12 over two legs fused by reciprocal rank (k = 60): the passages nearest the question by
+meaning, and the passages holding any of its words, ranked by Postgres's full-text search, a word
+that is a stopword in English or in Italian ignored (LOR-1260; `docs/retrieval-store.md`). A
+passage only the words found has to reach a similarity of 0.2, and the words add passages only to
+an answer the dense leg has started: with nothing near by meaning, nothing is returned. The 0.03 boost per matched
+`excerptKeywords` that stood here before is gone. The dense leg has a
 similarity threshold that belongs to whichever embedding model is configured. That
 last part is the lesson: the 0.5 this section used to state came from an eval over a
 2044-chunk gold corpus at MRR 0.775, and it survived two model changes it was never

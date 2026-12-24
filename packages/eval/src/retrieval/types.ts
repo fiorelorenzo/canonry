@@ -13,8 +13,7 @@
  */
 
 /** Mirrors the lore point fields of SPEC.md §11.3 that matter for an eval: the text
- * itself, its breadcrumb, and the keywords the extraction pass would attach for the
- * keyword boost §11.4 mentions. */
+ * itself, its breadcrumb, and the keywords the extraction pass would attach. */
 export interface GoldChunk {
 	id: string;
 	entitySlug: string;

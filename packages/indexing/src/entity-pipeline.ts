@@ -191,10 +191,8 @@ export async function indexEntity(
 						entityId: options.entityId,
 						// The three extracted metadata fields are a property of a chunk of prose,
 						// and this point is not one. Empty rather than invented: `sectionSummary`
-						// would restate the name, and a keyword list here would hand the retriever's
-						// keyword boost (`retriever.ts`, 0.03 per match) to every entity whose name
-						// a question happens to contain, which is ranking by name overlap under
-						// another name.
+						// would restate the name, and the keyword list is the extractor's account of a
+						// passage. The words of the name itself are searched through `fts`.
 						sectionSummary: '',
 						questionsThisExcerptCanAnswer: [],
 						excerptKeywords: [],

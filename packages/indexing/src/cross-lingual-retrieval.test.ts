@@ -22,7 +22,7 @@
  *
  *  2. `LoreChunkPayload.language` (packages/vector/src/lore.ts) is metadata for a future
  *     ranking signal, never a filter: a query in one language must still return chunks
- *     written in the other. Proven at the production entry point (`scoreLoreHits`), not
+ *     written in the other. Proven at the production entry point (`searchLore`), not
  *     just at the payload layer (packages/vector/src/lore.test.ts already covers that).
  */
 import { randomUUID } from 'node:crypto';
@@ -40,7 +40,7 @@ import {
 } from '@canonry/eval';
 import { detectLanguage } from '@canonry/lang';
 import { hashingEmbedder } from './embedding.js';
-import { scoreLoreHits } from './retriever.js';
+import { searchLore } from './retriever.js';
 import { HASH_MODEL, insertCorpusScope, openTestDb } from './test-db.js';
 
 async function insertUniverseWithOwner(db: Db) {
@@ -223,7 +223,7 @@ describe("cross-lingual retrieval (SPEC.md §17, issue #125): today's hashing em
 });
 
 describe('chunk language is metadata, never a retrieval filter (SPEC.md §17, issue #125)', () => {
-	it('scoreLoreHits (the production retrieval entry point) returns chunks of every language present, for a query in either language', async () => {
+	it('searchLore (the production retrieval entry point) returns chunks of every language present, for a query in either language', async () => {
 		const { universe: u } = await insertUniverseWithOwner(db);
 		const source = await createDataSource(db, {
 			universeId: u.id,
@@ -285,7 +285,7 @@ describe('chunk language is metadata, never a retrieval filter (SPEC.md §17, is
 		await upsertLoreChunks(db, HASH_MODEL, loreChunks);
 
 		const [queryVector] = await hashingEmbedder(['harbor']);
-		const hits = await scoreLoreHits({
+		const { dense: hits } = await searchLore({
 			db,
 			embeddingModel: HASH_MODEL,
 			universeId: u.id,

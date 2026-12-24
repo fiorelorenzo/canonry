@@ -8,8 +8,8 @@
  * provider's query treatment: Qwen's query instruction (queries only, in two wordings written
  * before the run), Google's task prefixes for `gemini-embedding-2` (both sides, `title: none`, so
  * the content is the same), Voyage's `inputType`. Questions are ranked by exact cosine, with no
- * threshold and no keyword boost: a threshold belongs to one model's scale (SPEC.md §11.4) and
- * the boost is the same arithmetic for all of them, so neither says which model is better.
+ * threshold and no keyword leg: a threshold belongs to one model's scale (SPEC.md §11.4) and
+ * the words are the same for all of them, so neither says which model is better.
  *
  * Three corpora, each question direction counted apart:
  *
@@ -24,7 +24,7 @@
  * call), which gives the tokens of a save and its latency.
  *
  * `--sweep` then derives a threshold and a top-k for each candidate as SPEC.md §11.4 does, over
- * the two corpora with the vault, ranked as the product ranks: cosine plus the keyword boost.
+ * the two corpora with the vault, ranked as the product's dense leg ranks: by cosine.
  * `--only=id`, repeated, runs those candidates alone (`qwen3-embedding-4b` is the current one).
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -37,12 +37,7 @@ import {
 	type GoldQuestion
 } from '@canonry/eval';
 import { matchTextFor, oneLineSummary } from '@canonry/import';
-import {
-	chunkWikiPage,
-	heuristicExtractor,
-	keywordMatchCount,
-	KEYWORD_BOOST_PER_MATCH
-} from '@canonry/indexing';
+import { chunkWikiPage } from '@canonry/indexing';
 import { embedMany } from 'ai';
 import { ASK_QUESTIONS } from './corpus/gold.js';
 import { markdownBody } from './corpus/types.js';
@@ -212,20 +207,11 @@ function score(corpus: Corpus, vectors: Map<string, Float32Array>): Scored[] {
 
 /** SPEC.md §11.4's two derivations, over the questions of one corpus: recall at top-k 12 as the
  * threshold rises, and recall as top-k rises at each of the thresholds that lose nothing. */
-function sweep(
-	corpus: Corpus,
-	vectors: Map<string, Float32Array>,
-	keywords: Map<string, string[]>
-): void {
+function sweep(corpus: Corpus, vectors: Map<string, Float32Array>): void {
 	const ranked = corpus.questions.map((question) => {
 		const query = vectors.get(question.text)!;
 		const hits = corpus.chunks
-			.map((chunk) => ({
-				id: chunk.id,
-				score:
-					dot(query, vectors.get(chunk.text)!) +
-					KEYWORD_BOOST_PER_MATCH * keywordMatchCount(question.text, keywords.get(chunk.text)!)
-			}))
+			.map((chunk) => ({ id: chunk.id, score: dot(query, vectors.get(chunk.text)!) }))
 			.sort((a, b) => b.score - a.score);
 		return { relevant: question.relevant, hits };
 	});
@@ -280,13 +266,6 @@ async function main(): Promise<void> {
 	const unknown = only.filter((id) => !CANDIDATES.some((c) => c.id === id));
 	if (unknown.length > 0) throw new Error(`no such candidate: ${unknown.join(', ')}`);
 	const sweeping = process.argv.includes('--sweep');
-	// The keywords `indexEntity` and the crawl store beside each chunk, which the boost reads.
-	const keywords = new Map<string, string[]>();
-	for (const text of documents) {
-		const metadata = await heuristicExtractor({ pageTitle: '', breadcrumb: '', text });
-		keywords.set(text, metadata.excerptKeywords);
-	}
-
 	const gateway = createGateway(readGatewayCredentials(process.env));
 	const report = [];
 	// By model, hint side and text sent: a variant that changes only the query ranks against the
@@ -357,7 +336,7 @@ async function main(): Promise<void> {
 		);
 		if (sweeping) {
 			for (const corpus of corpora.filter((c) => c.id !== 'gold')) {
-				sweep(corpus, vectors, keywords);
+				sweep(corpus, vectors);
 			}
 		}
 	}

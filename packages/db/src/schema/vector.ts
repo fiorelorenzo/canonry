@@ -27,6 +27,8 @@ export const halfvec = customType<{ data: number[]; driverData: string }>({
 	fromDriver: (value) => value.slice(1, -1).split(',').map(Number)
 });
 
+const tsvector = customType<{ data: string }>({ dataType: () => 'tsvector' });
+
 /** One chunk of an entry or of a wiki page, or one entry's name point (issue #703). */
 export const lorePoint = pgTable(
 	'lore_point',
@@ -54,7 +56,15 @@ export const lorePoint = pgTable(
 		sectionSummary: text('section_summary').notNull(),
 		questions: text('questions').array().notNull(),
 		excerptKeywords: text('excerpt_keywords').array().notNull(),
-		embedding: halfvec('embedding').notNull()
+		embedding: halfvec('embedding').notNull(),
+		/** The words of the point, stemmed as its own language reads them (`simple` when the
+		 * language is not one of the two): the keyword leg of a search. Generated, so no writer
+		 * sets it and a point written before the column has it. */
+		fts: tsvector('fts')
+			.notNull()
+			.generatedAlwaysAs(
+				sql`to_tsvector(case "language" when 'en' then 'english'::regconfig when 'it' then 'italian'::regconfig else 'simple'::regconfig end, "page_title" || ' ' || "breadcrumb" || ' ' || "text")`
+			)
 	},
 	(t) => [
 		primaryKey({ columns: [t.id, t.embeddingModel] }),
@@ -63,6 +73,11 @@ export const lorePoint = pgTable(
 		// would otherwise scan the table.
 		index('lore_point_entity_idx').on(t.entityId, t.embeddingModel),
 		index('lore_point_source_idx').on(t.dataSourceId),
+		// The keyword leg of a search, one universe's words at a time (`btree_gin` for the
+		// plain columns). The model is in it too: the planner may read the whole universe through
+		// this index, and without the model as a condition it checks it on the heap, where the
+		// name is stored out of line, four more pages a row.
+		index('lore_point_words_idx').using('gin', t.universeId, t.embeddingModel, t.fts),
 		check('lore_point_kind_check', sql`${t.pointKind} in ('body', 'entity')`)
 	]
 );

@@ -1,13 +1,13 @@
 /**
- * Retrieval (SPEC.md §11.4): "top-k 8 and a similarity threshold of 0.5... keyword boost
- * from the extracted excerptKeywords". Issue #62's exclusion list is honoured here too -
- * every call resolves the universe's current exclusion patterns from the database, so a
- * newly-added exclusion takes effect on the very next query with no re-index required
- * ("disappears from retrieval within one deploy").
+ * Retrieval (SPEC.md §11.4): passages near the question by meaning and passages holding its
+ * words, fused, top-k of them. Issue #62's exclusion list is honoured here too - every call
+ * resolves the universe's current exclusion patterns from the database, so a newly-added
+ * exclusion takes effect on the very next query with no re-index required ("disappears from
+ * retrieval within one deploy").
  */
 import type { Db } from '@canonry/db';
 import { listExclusionPatternsForUniverse, supersededUrlsForUniverse } from '@canonry/db';
-import { queryLore, type LoreChunkPayload } from '@canonry/vector';
+import { queryLore, queryLoreLegs, type LoreChunkPayload, type LoreHit } from '@canonry/vector';
 
 /**
  * SPEC.md §11.4 quotes top-k 8 and a threshold of 0.5, measured against a 2044-chunk gold corpus at
@@ -108,44 +108,24 @@ export const DEFAULT_TOP_K = 12;
 export const DEFAULT_THRESHOLD = 0.35;
 
 /**
- * How much each matched keyword adds to a hit's cosine score, meant to nudge ranking among close
- * hits rather than override similarity.
- *
- * **Measured (issue #278), and the specific risk this comment used to name does not happen.** The
- * fear was arithmetic: 0.03 was chosen against a nominal [0, 1] cosine range, `qwen3-embedding-4b`
- * separates a relevant chunk from an unrelated one by about 0.19, so six matched keywords would be
- * worth the whole semantic signal and a chunk could win on vocabulary alone. Swept over the
- * 2325-chunk corpus described above, at the shipped top-k and threshold:
- *
- * | per match | recall | MRR | not-gold in window | hits the boost promoted into it | largest boost applied |
- * | --- | --- | --- | --- | --- | --- |
- * | 0 (pure cosine) | 0.694 | 0.651 | 6.67 | 0.00 | 0.000 |
- * | 0.01 | 0.694 | 0.650 | 6.67 | 0.22 | 0.030 |
- * | 0.02 | 0.750 | 0.646 | 6.56 | 0.61 | 0.060 |
- * | **0.03** | **0.750** | **0.641** | **6.56** | **0.83** | **0.090** |
- * | 0.05 | 0.806 | 0.625 | 6.50 | 1.17 | 0.150 |
- * | 0.08 | 0.778 | 0.618 | 6.56 | 1.94 | 0.240 |
- * | 0.12 | 0.778 | 0.604 | 6.56 | 2.61 | 0.360 |
- *
- * Six matches never happened. The most any hit matched was three keywords, so the largest boost the
- * shipped value ever applied was 0.090 against a gold-versus-other median gap of 0.283 on that
- * corpus - under a third of the separation, which is a nudge. It stays at 0.03 on that basis, and
- * the boost earns its place: 0.03 beats pure cosine by 0.056 recall for 0.010 of MRR.
- *
- * **0.05 is the row worth reading twice, and I am not taking it.** It scores 0.056 more recall
- * again, but its largest applied boost is 0.150, over half the separation, and the recall peak is
- * not monotonic - 0.08 and 0.12 fall back. On 36 gold question-entity pairs a 0.056 step is two
- * pairs, so that peak is as likely to be this corpus as a real optimum, and paying for it means
- * letting vocabulary overlap carry half the weight of meaning.
- *
- * **The caveat that would reopen this.** The match count is bounded by what the extractor writes:
- * `heuristicExtractor` keeps the eight most frequent non-stopword terms of a chunk, and a short
- * question overlaps at most three of them. `createGatewayExtractor` has no such bound (its
- * `excerptKeywords` is an unbounded `z.array(z.string())`) and nothing in production wires it today.
- * The first deployment that does needs this sweep re-run, because the arithmetic above is a fact
- * about the keyword sets, not about the constant.
+ * The two legs of a search and how they are put together (LOR-1260). The dense leg is every
+ * passage near the question by meaning; the keyword leg is every passage holding words of it,
+ * ranked by Postgres's full-text search. They are fused by reciprocal rank: a passage scores
+ * `1 / (RRF_K + rank)` in each leg that found it, so no score of one has to be read on the
+ * scale of the other. On the gold corpus this takes MRR from 0.787 to 0.887 in English and from
+ * 0.778 to 0.825 in Italian, and recall at 12 from 0.929 to 1.000 and from 0.761 to 0.867
+ * (docs/retrieval-store.md). The boost of 0.03 a matched keyword that the dense leg carried
+ * before is gone: the words have their own leg.
  */
-export const KEYWORD_BOOST_PER_MATCH = 0.03;
+export const RRF_K = 60;
+/**
+ * The similarity a passage only the words found has to reach: just under the lowest of a right
+ * answer of the gold set (issue #278: 0.2010), and fitted on that set. `fuseHits` adds the words
+ * only to an answer the dense leg has started, and under that rule a floor from 0 to 0.25 gives
+ * the same recall and MRR there. A property of the embedding model's scale, as
+ * `DEFAULT_THRESHOLD` is.
+ */
+export const KEYWORD_THRESHOLD = 0.2;
 
 export interface RetrievalHit {
 	chunkId: string;
@@ -153,45 +133,15 @@ export interface RetrievalHit {
 	payload: LoreChunkPayload;
 }
 
-function queryTermsOf(queryText: string): Set<string> {
-	// Unicode-aware on purpose: `[a-z0-9]+` silently dropped every accented word, so an Italian
-	// question ("perché", "città") lost its keyword boost entirely while an English one kept it.
-	// SPEC.md §17 says the copilot works in both languages; a tokeniser that only sees ASCII is
-	// that promise failing quietly rather than loudly.
-	return new Set(queryText.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []);
-}
-
-/**
- * How many of `keywords` the query text matches. Exported because a sweep needs the match
- * count itself to re-score a cached hit list at several `perMatch` values without a second
- * copy of this tokenising and matching (`packages/bench`'s `retrieval-sweep`, issue #278),
- * and because the count is the thing worth asserting in a test: the boost is that count
- * times a constant.
- */
-export function keywordMatchCount(queryText: string, keywords: string[]): number {
-	return matchesIn(queryTermsOf(queryText), keywords);
-}
-
-function matchesIn(queryTerms: Set<string>, keywords: string[]): number {
-	let matches = 0;
-	for (const keyword of keywords) {
-		if (queryTerms.has(keyword.toLowerCase())) matches += 1;
-	}
-	return matches;
-}
-
-export interface ScoreLoreHitsOptions {
+export interface SearchLoreOptions {
 	db: Db;
 	/** `embeddingModelKey` of the model `queryVector` came from. */
 	embeddingModel: string;
 	universeId: string;
 	queryVector: number[];
-	/** Raw query text, for the keyword boost - matched against each hit's
-	 * `excerptKeywords`. */
+	/** The question as asked, for the keyword leg. */
 	queryText: string;
-	/** How many raw vector-search results to pull before boosting and sorting. Larger
-	 * than `topK` because the keyword boost can promote a hit past the cosine-only
-	 * ranking's cutoff. */
+	/** How many passages each leg hands to the fusion. */
 	candidateLimit?: number;
 	/**
 	 * SPEC.md §4.1, issue #19: whose exclusion and supersede rules govern this read.
@@ -202,22 +152,20 @@ export interface ScoreLoreHitsOptions {
 	 * they live under a different universe id than the points being read).
 	 */
 	policyUniverseId?: string;
-	/**
-	 * What one matched keyword adds to a hit's cosine score. Defaults to the shipped
-	 * `KEYWORD_BOOST_PER_MATCH`, and the production retriever below never passes it: it
-	 * exists so `packages/bench`'s `retrieval-sweep` can pull an unboosted, pure-cosine hit
-	 * list (issue #278) and re-score it locally per sweep point, the same way `topK` and
-	 * `threshold` are runner parameters rather than baked-in constants.
-	 */
-	keywordBoostPerMatch?: number;
 }
 
-/**
- * Every scored, exclusion-filtered hit the universe has, boosted by keyword overlap and
- * sorted best-first - unfiltered by threshold or top-k, so a caller (the production
- * retriever below, or an eval harness sweeping those two knobs) applies its own cutoff.
- */
-export async function scoreLoreHits(options: ScoreLoreHitsOptions): Promise<RetrievalHit[]> {
+/** What each leg found, best first, exclusions applied, each passage with its similarity to the
+ * question. Neither thresholded nor fused, so that a sweep can vary both over one read. */
+export interface LoreLegs {
+	dense: RetrievalHit[];
+	keyword: RetrievalHit[];
+}
+
+export type SearchNearestOptions = Omit<SearchLoreOptions, 'queryText'>;
+
+/** What a leg reads: the universe's points, as many as asked, without what issues #62 and #19
+ * leave out. */
+async function legQuery(options: SearchNearestOptions) {
 	const policyUniverseId = options.policyUniverseId ?? options.universeId;
 	const [exclusionPatterns, supersededUrls] = await Promise.all([
 		listExclusionPatternsForUniverse(options.db, policyUniverseId),
@@ -226,41 +174,81 @@ export async function scoreLoreHits(options: ScoreLoreHitsOptions): Promise<Retr
 	// Exact urls match `urlMatchesPattern` as a literal (no `*` to expand), so a
 	// superseded page rides the same filter an exclusion pattern already uses - no second
 	// filtering mechanism to build or keep in sync with the first.
-	const excludedUrlPatterns = [...exclusionPatterns, ...supersededUrls];
-	const hits = await queryLore(options.db, {
-		vector: options.queryVector,
+	return {
 		universeId: options.universeId,
 		model: options.embeddingModel,
-		excludedUrlPatterns,
+		vector: options.queryVector,
+		excludedUrlPatterns: [...exclusionPatterns, ...supersededUrls],
 		limit: options.candidateLimit ?? DEFAULT_TOP_K * 4
+	};
+}
+
+const hitOf = (point: LoreHit): RetrievalHit => ({
+	chunkId: point.id,
+	score: point.score,
+	payload: point.payload
+});
+
+/** The dense leg alone, which is all table mode reads: it has its own floor and query, and no
+ * time for the words (LOR-1793). */
+export async function searchNearest(options: SearchNearestOptions): Promise<RetrievalHit[]> {
+	return (await queryLore(options.db, await legQuery(options))).map(hitOf);
+}
+
+export async function searchLore(options: SearchLoreOptions): Promise<LoreLegs> {
+	const found = await queryLoreLegs(options.db, {
+		...(await legQuery(options)),
+		text: options.queryText
 	});
-
-	const queryTerms = queryTermsOf(options.queryText);
-	const perMatch = options.keywordBoostPerMatch ?? KEYWORD_BOOST_PER_MATCH;
-	return hits
-		.map((hit) => ({
-			chunkId: hit.id,
-			score: hit.score + matchesIn(queryTerms, hit.payload.excerptKeywords) * perMatch,
-			payload: hit.payload
-		}))
-		.sort((a, b) => b.score - a.score);
+	return { dense: found.dense.map(hitOf), keyword: found.keyword.map(hitOf) };
 }
 
-export interface RetrieveForUniverseOptions extends ScoreLoreHitsOptions {
+export interface FuseOptions {
 	topK?: number;
+	/** The similarity a passage of the dense leg has to reach. */
 	threshold?: number;
+	/** The same for one only the words found. */
+	keywordThreshold?: number;
 }
 
-/** The production entry point: scored hits, thresholded and truncated to top-k, with
- * issue #62's exclusions already applied inside `scoreLoreHits`. */
+/**
+ * The two legs as one ranking, thresholded and cut to top-k. A hit's `score` stays its
+ * similarity: the fused rank is the order.
+ *
+ * The words add to an answer and reorder it, and never make one: with no passage of the dense
+ * leg at its threshold the result is empty. Ask reads an empty result as nothing in the canon
+ * (issue #535) or as a question about the world as a whole (issue #439), and a passage that
+ * only shares a word with such a question would silence both.
+ */
+export function fuseHits(legs: LoreLegs, options: FuseOptions = {}): RetrievalHit[] {
+	const threshold = options.threshold ?? DEFAULT_THRESHOLD;
+	const dense = legs.dense.filter((hit) => hit.score >= threshold);
+	if (dense.length === 0) return [];
+	const keywordThreshold = options.keywordThreshold ?? KEYWORD_THRESHOLD;
+	const ranked = new Map<string, { hit: RetrievalHit; rank: number }>();
+	for (const leg of [dense, legs.keyword.filter((hit) => hit.score >= keywordThreshold)]) {
+		leg.forEach((hit, at) => {
+			const found = ranked.get(hit.chunkId) ?? { hit, rank: 0 };
+			found.rank += 1 / (RRF_K + at + 1);
+			ranked.set(hit.chunkId, found);
+		});
+	}
+	return [...ranked.values()]
+		.sort((a, b) => b.rank - a.rank || b.hit.score - a.hit.score)
+		.slice(0, options.topK ?? DEFAULT_TOP_K)
+		.map(({ hit }) => hit);
+}
+
+export interface RetrieveForUniverseOptions extends SearchLoreOptions, FuseOptions {}
+
+/** The production entry point: both legs, fused, with issue #62's exclusions applied. */
 export async function retrieveForUniverse(
 	options: RetrieveForUniverseOptions
 ): Promise<RetrievalHit[]> {
 	const topK = options.topK ?? DEFAULT_TOP_K;
-	const threshold = options.threshold ?? DEFAULT_THRESHOLD;
-	const scored = await scoreLoreHits({
+	const legs = await searchLore({
 		...options,
 		candidateLimit: options.candidateLimit ?? topK * 4
 	});
-	return scored.filter((hit) => hit.score >= threshold).slice(0, topK);
+	return fuseHits(legs, options);
 }

@@ -20,6 +20,7 @@ import {
 	findPageUpdatedAt,
 	hasLorePoints,
 	queryLore,
+	queryLoreLegs,
 	upsertLoreChunks,
 	urlMatchesPattern,
 	type LoreChunk,
@@ -266,5 +267,87 @@ describe('urlMatchesPattern', () => {
 	it('reads * as any run of characters and everything else literally', () => {
 		expect(urlMatchesPattern('https://a.example.com/x.y', 'https://a.example.com/*')).toBe(true);
 		expect(urlMatchesPattern('https://a.example.com/xzy', 'https://a.example.com/x.y')).toBe(false);
+	});
+});
+
+describe('the keyword leg (LOR-1260)', () => {
+	const ask = async (universeId: string, text: string, excludedUrlPatterns: string[] = []) =>
+		queryLoreLegs(db, { universeId, model: MODEL, vector: QUERY, text, excludedUrlPatterns });
+	const textsOf = (hits: { payload: LoreChunkPayload }[]) =>
+		hits.map((hit) => hit.payload.text).sort();
+
+	it('finds a passage by a word as its own language stems it, scored by similarity', async () => {
+		const here = await world();
+		await upsertLoreChunks(db, MODEL, [
+			chunk(here, 0.3, { text: 'I ladri stanno nella cripta', language: 'it' }),
+			chunk(here, 0.2, { text: 'Two keys open the strongbox', language: 'en' }),
+			chunk(here, 0.1, { text: 'Schlüssel: Halvard', language: null })
+		]);
+
+		expect(textsOf((await ask(here.universeId, 'ladro')).keyword)).toEqual([
+			'I ladri stanno nella cripta'
+		]);
+		const [key] = (await ask(here.universeId, 'who holds the key?')).keyword;
+		expect(key!.payload.text).toBe('Two keys open the strongbox');
+		expect(key!.score).toBeCloseTo(0.2, 3);
+		expect(textsOf((await ask(here.universeId, 'halvard')).keyword)).toEqual([
+			'Schlüssel: Halvard'
+		]);
+	});
+
+	it('does not match a passage on a word that is a stopword in English or in Italian', async () => {
+		const here = await world();
+		await upsertLoreChunks(db, MODEL, [
+			// Indexed by `simple` or by the other language, so these words are kept as they are.
+			chunk(here, 0.3, { text: 'the of who', language: null }),
+			chunk(here, 0.2, { text: 'il di che', language: 'en' })
+		]);
+
+		const found = await ask(here.universeId, 'who holds the ledger of il Conte, e di che colore?');
+		expect(found.keyword).toEqual([]);
+		// Nothing to look for at all still answers the dense leg.
+		const stopwords = await ask(here.universeId, 'the of il di');
+		expect(stopwords.keyword).toEqual([]);
+		expect(stopwords.dense).toHaveLength(2);
+	});
+
+	it('keeps to the universe, the model and the exclusions, in both legs', async () => {
+		const here = await world();
+		const there = await world();
+		await upsertLoreChunks(db, MODEL, [
+			chunk(here, 0.5, { text: 'rat one' }),
+			chunk(here, 0.6, { text: 'rat two' }),
+			chunk(there, 0.9, { text: 'rat three' })
+		]);
+		await upsertLoreChunks(db, OTHER_MODEL, [chunk(here, 0.95, { text: 'rat four' })]);
+
+		const found = await ask(here.universeId, 'rat', ['https://wiki.example.com/0.6']);
+		expect(textsOf(found.keyword)).toEqual(['rat one']);
+		expect(textsOf(found.dense)).toEqual(['rat one']);
+	});
+
+	it('cuts each leg at the limit, the dense one by similarity and the words one by rank', async () => {
+		const here = await world();
+		await upsertLoreChunks(db, MODEL, [
+			chunk(here, 0.9, { text: 'a quiet harbour' }),
+			chunk(here, 0.2, { text: 'rat rat rat' }),
+			chunk(here, 0.3, { text: 'one rat among many other words that dilute it' })
+		]);
+
+		const found = await queryLoreLegs(db, {
+			universeId: here.universeId,
+			model: MODEL,
+			vector: QUERY,
+			text: 'rat',
+			limit: 1
+		});
+		expect(found.dense.map((hit) => hit.payload.text)).toEqual(['a quiet harbour']);
+		expect(found.keyword.map((hit) => hit.payload.text)).toEqual(['rat rat rat']);
+		// The words leg keeps its own order, which similarity would reverse.
+		const all = await ask(here.universeId, 'rat');
+		expect(all.keyword.map((hit) => hit.payload.text)).toEqual([
+			'rat rat rat',
+			'one rat among many other words that dilute it'
+		]);
 	});
 });

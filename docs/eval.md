@@ -247,7 +247,7 @@ reasoning, in the admin models panel (`apps/web/src/routes/admin/models/+page.sv
 
 **Proven** (this box, no credential needed): the indexing pipeline detects and tags
 each chunk's own language on its point (`pipeline.test.ts`'s language-tagging
-test), nothing in `queryLore`/`scoreLoreHits` filters on that field
+test), nothing in `queryLore`/`searchLore` filters on that field
 (`packages/vector/src/lore.test.ts`, `cross-lingual-retrieval.test.ts`'s second
 `describe` block), and today's fallback vectoriser's actual cross-lingual rank/MRR
 numbers are measured rather than assumed.
@@ -631,6 +631,8 @@ enough to name: a judged Ask run showing answer quality flat or worse at 12 woul
 to put it back, and that measurement does not exist.
 
 ### Keyword boost: 0.03 measured, and the risk it carried does not occur
+
+Removed by LOR-1260: a full-text leg took its place (`docs/retrieval-store.md`, "The keyword leg").
 
 `KEYWORD_BOOST_PER_MATCH` carried a comment admitting it was unverified with a specific fear:
 six matched keywords at 0.03 would be worth 0.18, about the whole relevant-versus-unrelated

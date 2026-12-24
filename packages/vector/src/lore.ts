@@ -3,12 +3,15 @@
  * §11.3, issues #57/#62), in `lore_point`. Every read names a universe and an embedding model
  * (`VectorScope`).
  *
- * A search is an exact scan of the universe's own rows, found through the btree on
+ * A search has two legs over the same rows: by meaning (`queryLore`) and by words
+ * (`queryKeywords`), which `@canonry/indexing` fuses. The first is an exact scan of the
+ * universe's own rows, found through the btree on
  * `(universe_id, embedding_model, …)`. There is no vector index: at the sizes measured a scan
  * answers well inside table mode's budget, and it cannot return fewer rows than it has
  * (docs/retrieval-store.md).
  */
 import { and, count, desc, eq, getTableColumns, sql, type SQL } from 'drizzle-orm';
+import { unionAll } from 'drizzle-orm/pg-core';
 import { lorePoint } from '@canonry/db/schema';
 import { similarity, type Executor, type VectorScope } from './scope.js';
 
@@ -142,21 +145,14 @@ export interface LoreQuery extends VectorScope {
 	scoreThreshold?: number;
 }
 
-export async function queryLore(db: Executor, query: LoreQuery): Promise<LoreHit[]> {
-	const { embedding: _embedding, ...columns } = getTableColumns(lorePoint);
-	const rows = await db
-		.select({ ...columns, score: similarity(lorePoint.embedding, query.vector).as('score') })
-		.from(lorePoint)
-		.where(scopeOf(query))
-		.orderBy(desc(sql`score`), lorePoint.id)
-		.limit(query.limit ?? 10);
-	const threshold = query.scoreThreshold ?? -Infinity;
-	const patterns = query.excludedUrlPatterns ?? [];
+/** Every column a hit is made of: the vector and the words are searched, never read back. */
+const { embedding: _embedding, fts: _fts, ...hitColumns } = getTableColumns(lorePoint);
+type HitRow = Pick<typeof lorePoint.$inferSelect, keyof typeof hitColumns> & { score: number };
+
+/** issue #62: the rows whose url no exclusion pattern matches, as hits. */
+function hitsOf(rows: HitRow[], excludedUrlPatterns: string[]): LoreHit[] {
 	return rows
-		.filter(
-			(row) =>
-				row.score >= threshold && !patterns.some((pattern) => urlMatchesPattern(row.url, pattern))
-		)
+		.filter((row) => !excludedUrlPatterns.some((pattern) => urlMatchesPattern(row.url, pattern)))
 		.map((row) => ({
 			id: row.id,
 			score: row.score,
@@ -179,6 +175,108 @@ export async function queryLore(db: Executor, query: LoreQuery): Promise<LoreHit
 			}
 		}));
 }
+
+export async function queryLore(db: Executor, query: LoreQuery): Promise<LoreHit[]> {
+	const rows = await db
+		.select({ ...hitColumns, score: similarity(lorePoint.embedding, query.vector).as('score') })
+		.from(lorePoint)
+		.where(scopeOf(query))
+		.orderBy(desc(sql`score`), lorePoint.id)
+		.limit(query.limit ?? 10);
+	const threshold = query.scoreThreshold ?? -Infinity;
+	return hitsOf(
+		rows.filter((row) => row.score >= threshold),
+		query.excludedUrlPatterns ?? []
+	);
+}
+
+/**
+ * The question's words as English, Italian and neither read them, any of which may match: a
+ * question is in one language and the passage that answers it may be in the other. A word that
+ * is a stopword in English or in Italian is left out of all three, or the configuration that
+ * does not know it would match "the" or "di" and rank every passage that holds only that
+ * (LOR-1260). `to_tsvector` rather than `plainto_tsquery`, which raises a notice per stopword.
+ * No words at all is NULL, which matches nothing.
+ */
+const anyWordOf = (text: string): SQL => sql`(
+	select string_agg(distinct quote_literal(lexeme), ' | ')::tsquery
+	from regexp_split_to_table(lower(${text}), '[^[:alnum:]]+') word,
+		unnest(tsvector_to_array(to_tsvector('english', word))
+			|| tsvector_to_array(to_tsvector('italian', word))
+			|| tsvector_to_array(to_tsvector('simple', word))) lexeme
+	where to_tsvector('english', word) <> ''::tsvector
+		and to_tsvector('italian', word) <> ''::tsvector
+)`;
+
+export interface LegsQuery extends Omit<LoreQuery, 'scoreThreshold'> {
+	/** The question as asked, whose words the keyword leg looks for. */
+	text: string;
+}
+
+export interface LoreLegHits {
+	/** The nearest points by meaning, best first. */
+	dense: LoreHit[];
+	/** The points holding words of the question, best first by Postgres's full-text rank, each
+	 * scored by its similarity, as the dense ones are. */
+	keyword: LoreHit[];
+}
+
+/**
+ * Both legs of a search in one statement, so that a search holds one connection of the pool
+ * whichever legs it has. `limit` is each leg's.
+ */
+export async function queryLoreLegs(db: Executor, query: LegsQuery): Promise<LoreLegHits> {
+	const limit = query.limit ?? 10;
+	const words = anyWordOf(query.text);
+	// Ranked first and scored after: the similarity is computed for the rows kept alone.
+	const matched = db
+		.select({
+			...hitColumns,
+			embedding: lorePoint.embedding,
+			rank: sql<number>`ts_rank_cd(${lorePoint.fts}, ${words}, 1)`.as('rank')
+		})
+		.from(lorePoint)
+		.where(and(scopeOf(query), sql`${lorePoint.fts} @@ ${words}`))
+		.orderBy(desc(sql`rank`), lorePoint.id)
+		.limit(limit)
+		.as('matched');
+	const columns = Object.fromEntries(
+		(Object.keys(hitColumns) as (keyof typeof hitColumns)[]).map((name) => [name, matched[name]])
+	) as Pick<typeof matched, keyof typeof hitColumns>;
+	const dense = db
+		.select({
+			...hitColumns,
+			score: similarity(lorePoint.embedding, query.vector).as('score'),
+			rank: sql<number | null>`null::real`.as('rank')
+		})
+		.from(lorePoint)
+		.where(scopeOf(query))
+		.orderBy(desc(sql`score`), lorePoint.id)
+		.limit(limit);
+	const keyword = db
+		.select({
+			...columns,
+			score: similarity(matched.embedding, query.vector).as('score'),
+			rank: matched.rank
+		})
+		.from(matched);
+	const rows = await unionAll(dense, keyword);
+	const found = (worded: boolean): LoreHit[] =>
+		hitsOf(
+			rows
+				.filter((row) => (row.rank !== null) === worded)
+				// A union keeps no order of its own.
+				.sort((a, b) =>
+					worded
+						? b.rank! - a.rank! || compare(a.id, b.id)
+						: b.score - a.score || compare(a.id, b.id)
+				),
+			query.excludedUrlPatterns ?? []
+		);
+	return { dense: found(false), keyword: found(true) };
+}
+
+const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 const scopeOf = (scope: VectorScope): SQL =>
 	and(eq(lorePoint.universeId, scope.universeId), eq(lorePoint.embeddingModel, scope.model))!;
