@@ -632,6 +632,8 @@ to put it back, and that measurement does not exist.
 
 ### Keyword boost: 0.03 measured, and the risk it carried does not occur
 
+Removed by LOR-1260: a full-text leg took its place (`docs/retrieval-store.md`, "The keyword leg").
+
 `KEYWORD_BOOST_PER_MATCH` carried a comment admitting it was unverified with a specific fear:
 six matched keywords at 0.03 would be worth 0.18, about the whole relevant-versus-unrelated
 separation, so a chunk could win on vocabulary alone. Swept in the same run, at the shipped

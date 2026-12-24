@@ -287,6 +287,23 @@ decided: it is Lorenzo's to trade. Qwen's instruction is free to add and free to
 questions of 20 in one direction, with the other wording going the other way, is too thin to ship
 on. The run cost EUR 0.28 in all.
 
+## December 2026: a reranker, measured and not shipped (LOR-1260)
+
+The gateway's rerankers over the retriever's candidates (both legs, up to 48, median 7 on these
+corpora), the best 12 kept; 58 gold questions, MRR, recall at 12 unchanged by any (en 1.000, it
+0.900):
+
+| | en | it | p50 added | USD a question |
+| --- | --- | --- | --- | --- |
+| none | 0.887 | 0.875 | | |
+| `voyage/rerank-2.5-lite` | 0.964 | 0.917 | 222 ms | 0.00003 |
+| `voyage/rerank-2.5` | 0.982 | 0.933 | 208 ms | 0.00007 |
+| `cohere/rerank-v3.5` | 0.964 | 0.933 | 259 ms | 0.002 |
+| `cohere/rerank-v4-fast` | 1.000 | 0.950 | 238 ms | 0.002 |
+
+The gateway lists the first two Cohere models at price zero and bills 0.002 USD a search. Every one
+costs money per question, so none is shipped without Lorenzo's word.
+
 ## What was measured, and why it is measurable at all
 
 The temptation with a model benchmark is to write fresh prompts for it. That measures the

@@ -224,6 +224,49 @@ The other choice is to ship the exact scan alone until those two hold. With or w
 Before a large universe can be called done, one that is 2 to 10% of the table meets 500 ms with
 that pool while other queries run and saves are written.
 
+## The keyword leg (LOR-1260, December 2026)
+
+Built as a second leg of every search: `lore_point.fts`, a generated `tsvector` of title, breadcrumb
+and text stemmed by the point's own language, searched for any word of the question and fused with
+the dense leg by reciprocal rank (k = 60, equal weights), then cut to 12. The same vectors and
+questions as above, `alibaba/qwen3-embedding-4b`, the vault's 2,330 chunks among them; MRR / recall
+at 12:
+
+| | gold en (20) | gold it (20) | world en (8) | world it (10) | en | it | sources to an off-topic question |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| before (cosine + 0.03 boost) | 0.743 / 0.900 | 0.725 / 0.717 | 0.896 / 1.000 | 0.883 / 0.850 | 0.787 / 0.929 | 0.778 / 0.761 | 1.9 |
+| cosine alone | 0.771 / 0.900 | 0.750 / 0.717 | 0.917 / 1.000 | 0.950 / 0.850 | 0.812 / 0.929 | 0.817 / 0.761 | 1.7 |
+| **shipped** | 0.867 / 1.000 | 0.813 / 0.900 | 0.938 / 1.000 | 1.000 / 0.900 | 0.887 / 1.000 | 0.875 / 0.900 | 4.0 |
+
+"Off-topic" is the mean number of sources returned to six questions neither corpus can answer.
+
+- **The loss on the English world questions** of the first try (0.896 to 0.854) was the query, not
+  the fusion: each language's `plainto_tsquery` kept the other's stopwords, so "who", "of" and "the"
+  matched passages holding nothing else and pushed a right passage from rank 1 to 2. Words that are
+  a stopword in either language are now dropped before any configuration sees them: 0.938.
+- **The 0.03 boost goes.** Beside the words leg it took Italian from 0.875 to 0.825.
+- **The floor of 0.2** for a passage only the words found: 0.25 lost Italian recall (0.900 to
+  0.867), and none gave 6.1 sources to an off-topic question instead of 4.0.
+- Weights and k did not matter beyond the noise of 58 questions (k 10, 30, 60, 100 within 0.004).
+
+**Latency**, `retrieveForUniverse` with the pool of 10 and saves running, one table of 428,000
+points; p95 in milliseconds, two runs on a loaded box, the dense leg alone beside both legs:
+
+| points in the universe | 1 query | 8 concurrent | 32 concurrent |
+| --- | --- | --- | --- |
+| 15, dense / both | 8, 12 / 14, 23 | 28, 24 / 34, 43 | 68, 66 / 124, 123 |
+| 2,364, dense / both | 24, 26 / 34, 43 | 48, 67 / 79, 96 | 107, 200 / 227, 472 |
+| 23,640, dense / both | 136, 147 / 178, 188 | 208, 198 / 252, 265 | 856, 792 / 1,172, 1,163 |
+
+The words leg costs about 40 ms at 23,640 points and grows with the passages a question matches
+(2,270 there). Table mode's fast lane does not run it, so its 500 ms is as before. Three things make
+it that cheap, and each was measured: both legs run in one statement (two statements in parallel
+held two of the pool's connections and were up to 2x slower at 32 concurrent); `fts` is stored in the
+row (`STORAGE MAIN`; out of line, each match read four more pages); and the GIN index starts at
+`(universe_id, embedding_model)`, because without the model the planner read the dense leg through
+it and fetched the model name, stored out of line, for every row (dense at 23,640: 200 to 315 ms
+against 110 to 140).
+
 ## Re-running it
 
 The script went with Qdrant in LOR-1766. It runs from the commit that added this file

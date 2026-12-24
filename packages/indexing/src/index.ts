@@ -61,13 +61,16 @@ export {
 
 export {
 	retrieveForUniverse,
-	scoreLoreHits,
+	searchLore,
+	fuseHits,
 	DEFAULT_TOP_K,
 	DEFAULT_THRESHOLD,
-	KEYWORD_BOOST_PER_MATCH,
-	keywordMatchCount,
+	KEYWORD_THRESHOLD,
+	RRF_K,
 	type RetrievalHit,
-	type ScoreLoreHitsOptions,
+	type SearchLoreOptions,
+	type LoreLegs,
+	type FuseOptions,
 	type RetrieveForUniverseOptions
 } from './retriever.js';
 

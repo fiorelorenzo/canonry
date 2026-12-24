@@ -1,6 +1,6 @@
 /**
  * Re-derives `packages/indexing/src/retriever.ts`'s `DEFAULT_THRESHOLD`, `DEFAULT_TOP_K`
- * and `KEYWORD_BOOST_PER_MATCH` against a real universe through the live gateway
+ * and `KEYWORD_THRESHOLD` against a real universe through the live gateway
  * (issues #168 and #278, SPEC.md §11.4: "re-run that eval before changing the embedding
  * model").
  *
@@ -24,10 +24,9 @@
  * identical calls, so a difference smaller than the spread across repeats is not a
  * finding). The corpus is embedded once and reused; `--collection-suffix` forces a second
  * corpus embedding under its own key when the question is whether the corpus vectors
- * jitter too. Every sweep point is then derived from cached, unboosted hits: the hit list
- * is pulled once per question per repeat with `keywordBoostPerMatch: 0`, and each point
- * re-scores it locally with `keywordMatchCount` (the production function), so sweeping
- * seven boost values costs nothing beyond arithmetic.
+ * jitter too. Every sweep point is then derived from cached legs: each question's two legs
+ * are read once per repeat, and each point fuses them locally with `fuseHits` (the
+ * production function), so sweeping costs nothing beyond arithmetic.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -44,13 +43,14 @@ import {
 } from '@canonry/eval';
 import {
 	chunkWikiPage,
-	keywordMatchCount,
+	fuseHits,
 	resolveOwnCanon,
-	scoreLoreHits,
+	searchLore,
 	DEFAULT_THRESHOLD,
 	DEFAULT_TOP_K,
-	KEYWORD_BOOST_PER_MATCH,
-	type Embedder
+	KEYWORD_THRESHOLD,
+	type Embedder,
+	type LoreLegs
 } from '@canonry/indexing';
 import { dataDir, loadEnv, requireEnv } from './env.js';
 import { benchEmbedder } from './embedder.js';
@@ -70,10 +70,8 @@ const THRESHOLD_SWEEP = [
  * world. On a corpus of thousands, 64 sources is a number worth pricing rather than a
  * number worth shipping, and the table says which. */
 const TOP_K_SWEEP = [1, 2, 4, 6, 8, 12, 16, 24, 32, 48, 64];
-/** Zero (pure cosine, the state the model comparison in `models.ts` measured), the shipped
- * 0.03, and enough either side to see where the boost starts deciding the ranking rather
- * than nudging it. */
-const KEYWORD_BOOST_SWEEP = [0, 0.005, 0.01, 0.02, 0.03, 0.05, 0.08, 0.12];
+/** The similarity a passage only the words found has to reach. 1 is none: the dense leg alone. */
+const KEYWORD_THRESHOLD_SWEEP = [1, 0.35, 0.3, 0.25, 0.2, 0.15, 0.1, 0];
 
 /** One number measured over several repeats. `spread` is what a reader compares two rows
  * against before calling a difference real. */
@@ -114,16 +112,11 @@ export interface TopKPoint {
 	indexedInTopK: Stat;
 }
 
-export interface KeywordBoostPoint {
-	boostPerMatch: number;
+export interface KeywordThresholdPoint {
+	keywordThreshold: number;
 	recallAtTopK: Stat;
 	mrr: Stat;
 	irrelevantInTopK: Stat;
-	/** Hits that the boost pulled into the top-k window past a hit that outranked them on
-	 * cosine alone. The number the boost's own risk note is about. */
-	promotedIntoTopK: Stat;
-	/** The largest boost any single hit received, in cosine units. */
-	maxBoostApplied: Stat;
 }
 
 export interface RetrievalSweepReport {
@@ -140,12 +133,12 @@ export interface RetrievalSweepReport {
 	questions: number;
 	crossLanguageQuestions: number;
 	repeats: number;
-	shipped: { topK: number; threshold: number; keywordBoostPerMatch: number };
+	shipped: { topK: number; threshold: number; keywordThreshold: number };
 	thresholdSweep: ThresholdPoint[];
 	topKSweep: TopKPoint[];
-	keywordBoostSweep: KeywordBoostPoint[];
+	keywordThresholdSweep: KeywordThresholdPoint[];
 	/** Cosine separation on this corpus: gold hits against everything else, which is the
-	 * scale any threshold and any boost has to be read against. */
+	 * scale any threshold has to be read against. */
 	separation: {
 		goldMedian: number;
 		goldMin: number;
@@ -155,15 +148,12 @@ export interface RetrievalSweepReport {
 	spendUsd: number;
 }
 
-/** One cached hit: pure cosine, plus everything a sweep point needs to re-score it. */
-interface CachedHit {
-	chunkId: string;
-	cosine: number;
-	keywordMatches: number;
-	ownCanon: boolean;
+/** Each question's two legs, their chunk ids already the corpus's, and which chunks are the
+ * universe's own canon. */
+interface CachedRun {
+	legs: Map<string, LoreLegs>;
+	ownCanon: Set<string>;
 }
-
-type CachedRun = Map<string, CachedHit[]>;
 
 function stat(values: number[]): Stat {
 	const min = Math.min(...values);
@@ -224,9 +214,9 @@ async function buildCorpus(db: Db, universeId: string): Promise<RetrievalCorpus>
 }
 
 /**
- * One embed and one unthresholded, unboosted, untruncated `scoreLoreHits` per question.
- * Everything the sweep varies afterwards - threshold, top-k, boost - is applied to this
- * cached list, so a repeat is one pass over the gateway rather than one per sweep point.
+ * One embed and one `searchLore` with every chunk a candidate, per question. Everything the
+ * sweep varies afterwards - the two thresholds and top-k - is applied to the cached legs, so a
+ * repeat is one pass over the gateway rather than one per sweep point.
  */
 async function cacheRun(deps: {
 	db: Db;
@@ -238,41 +228,55 @@ async function cacheRun(deps: {
 	candidateLimit: number;
 	questions: GoldQuestion[];
 }): Promise<CachedRun> {
-	const cached: CachedRun = new Map();
+	const run: CachedRun = { legs: new Map(), ownCanon: new Set() };
 	for (const question of deps.questions) {
 		const [vector] = await deps.embedder([question.question]);
 		if (!vector) throw new Error(`no query vector for ${question.id}`);
-		const scored = await scoreLoreHits({
+		const legs = await searchLore({
 			db: deps.db,
 			embeddingModel: deps.modelKey,
 			universeId: deps.universeId,
 			queryVector: vector,
 			queryText: question.question,
-			candidateLimit: deps.candidateLimit,
-			// Pure cosine: every boost value below is applied locally from `keywordMatches`.
-			keywordBoostPerMatch: 0
+			candidateLimit: deps.candidateLimit
 		});
-		cached.set(
-			question.id,
-			scored.map((hit) => ({
-				chunkId: deps.idToSlug.get(hit.payload.url.replace('canonry://entity/', '')) ?? hit.chunkId,
-				cosine: hit.score,
-				keywordMatches: keywordMatchCount(question.question, hit.payload.excerptKeywords),
-				ownCanon: hit.payload.dataSourceId === deps.ownCanonDataSourceId
-			}))
-		);
+		// Two chunks of one entry share its slug, and the fusion has to keep them apart.
+		const named = (hit: LoreLegs['dense'][number]) => {
+			const slug = deps.idToSlug.get(hit.payload.url.replace('canonry://entity/', ''));
+			const chunkId = slug === undefined ? hit.chunkId : `${slug}#${hit.chunkId}`;
+			if (hit.payload.dataSourceId === deps.ownCanonDataSourceId) run.ownCanon.add(chunkId);
+			return { ...hit, chunkId };
+		};
+		run.legs.set(question.id, {
+			dense: legs.dense.map(named),
+			keyword: legs.keyword.map(named)
+		});
 	}
-	return cached;
+	return run;
 }
 
-function scoredHits(run: CachedRun, questionId: string, boost: number): RetrievalHit[] {
-	return (run.get(questionId) ?? [])
-		.map((hit) => ({ chunkId: hit.chunkId, score: hit.cosine + hit.keywordMatches * boost }))
-		.sort((a, b) => b.score - a.score);
+interface Cut {
+	threshold?: number;
+	keywordThreshold?: number;
+	topK?: number;
 }
 
-function retrieverOver(run: CachedRun, boost: number): Retriever {
-	return (question) => scoredHits(run, question.id, boost);
+/** What Ask would return at these constants, best first, under the corpus's chunk ids. */
+function fused(run: CachedRun, questionId: string, cut: Cut = {}) {
+	const legs = run.legs.get(questionId) ?? { dense: [], keyword: [] };
+	return fuseHits(legs, cut).map((hit) => ({
+		chunkId: hit.chunkId.split('#')[0]!,
+		own: run.ownCanon.has(hit.chunkId)
+	}));
+}
+
+/** The fused order as a retriever: the score is the place, so the eval keeps it. */
+function retrieverOver(run: CachedRun, cut: Cut): Retriever {
+	return (question) =>
+		fused(run, question.id, cut).map((hit, at): RetrievalHit => ({
+			chunkId: hit.chunkId,
+			score: 1 / (at + 1)
+		}));
 }
 
 /** Mean over questions of a per-question number, restricted to `ids` when given. */
@@ -286,10 +290,32 @@ function meanOverQuestions(
 	return wanted.reduce((sum, q) => sum + of(q), 0) / wanted.length;
 }
 
-function recallOf(hits: RetrievalHit[], relevant: string[], threshold: number, topK: number) {
-	const window = hits.filter((hit) => hit.score >= threshold).slice(0, topK);
-	const found = new Set(window.map((hit) => hit.chunkId));
-	return relevant.filter((id) => found.has(id)).length / relevant.length;
+function recallOf(run: CachedRun, question: GoldQuestion, cut: Cut): number {
+	const found = new Set(fused(run, question.id, cut).map((hit) => hit.chunkId));
+	return (
+		question.relevantChunkIds.filter((id) => found.has(id)).length /
+		question.relevantChunkIds.length
+	);
+}
+
+/** The eval's measures of the fused ranking at these constants, one per repeat. Nothing is left
+ * for its own threshold to cut: `fuseHits` has applied ours. */
+async function measure(corpus: RetrievalCorpus, runs: CachedRun[], cut: Cut) {
+	const reports = await Promise.all(
+		runs.map((run) =>
+			runRetrievalEval(corpus, retrieverOver(run, cut), {
+				topK: cut.topK ?? DEFAULT_TOP_K,
+				threshold: 0
+			})
+		)
+	);
+	const at = reports.map((report) => report.thresholdEffect.find((e) => e.threshold === 0)!);
+	return {
+		mrr: stat(reports.map((report) => report.mrr)),
+		recallAtTopK: stat(at.map((effect) => effect.meanRecallAtTopK)),
+		admitted: stat(at.map((effect) => effect.meanResultCount)),
+		irrelevantInTopK: stat(at.map((effect) => effect.meanIrrelevantInTopK))
+	};
 }
 
 function parseNumberArg(argv: string[], name: string): number | undefined {
@@ -389,132 +415,56 @@ async function main(): Promise<void> {
 			console.log(`repeat ${repeat + 1}/${repeats}: ${corpus.questions.length} questions embedded`);
 		}
 
-		// --- threshold, at the shipped top-k and the shipped boost -----------------------
-		const perRunThreshold = await Promise.all(
-			runs.map((run) =>
-				runRetrievalEval(corpus, retrieverOver(run, KEYWORD_BOOST_PER_MATCH), {
-					topK: DEFAULT_TOP_K,
-					threshold: DEFAULT_THRESHOLD,
-					thresholdSweep: THRESHOLD_SWEEP
-				})
-			)
-		);
-		const thresholdSweep: ThresholdPoint[] = THRESHOLD_SWEEP.map((threshold) => {
-			const points = perRunThreshold.map((report) =>
-				report.thresholdEffect.find((effect) => effect.threshold === threshold)
-			);
-			return {
-				threshold,
-				recallAtTopK: stat(points.map((p) => p?.meanRecallAtTopK ?? 0)),
-				admitted: stat(points.map((p) => p?.meanResultCount ?? 0)),
-				irrelevantInTopK: stat(points.map((p) => p?.meanIrrelevantInTopK ?? 0))
-			};
-		});
+		// --- the dense leg's threshold, at the shipped top-k ------------------------------
+		const thresholdSweep: ThresholdPoint[] = [];
+		for (const threshold of THRESHOLD_SWEEP) {
+			const { recallAtTopK, admitted, irrelevantInTopK } = await measure(corpus, runs, {
+				threshold
+			});
+			thresholdSweep.push({ threshold, recallAtTopK, admitted, irrelevantInTopK });
+		}
 
-		// --- top-k, at the shipped threshold and the shipped boost ------------------------
+		// --- top-k, at the shipped thresholds ---------------------------------------------
 		const topKSweep: TopKPoint[] = [];
 		for (const topK of TOP_K_SWEEP) {
-			const perRun = await Promise.all(
-				runs.map((run) =>
-					runRetrievalEval(corpus, retrieverOver(run, KEYWORD_BOOST_PER_MATCH), {
-						topK,
-						threshold: DEFAULT_THRESHOLD
-					})
-				)
-			);
-			const atThreshold = perRun.map((report) =>
-				report.thresholdEffect.find((effect) => effect.threshold === DEFAULT_THRESHOLD)!
-			);
+			const { mrr, recallAtTopK, irrelevantInTopK } = await measure(corpus, runs, { topK });
 			const composition = runs.map((run) => {
 				let own = 0;
 				let indexedHits = 0;
 				for (const question of corpus.questions) {
-					const window = (run.get(question.id) ?? [])
-						.map((hit) => ({
-							...hit,
-							score: hit.cosine + hit.keywordMatches * KEYWORD_BOOST_PER_MATCH
-						}))
-						.sort((a, b) => b.score - a.score)
-						.filter((hit) => hit.score >= DEFAULT_THRESHOLD)
-						.slice(0, topK);
-					own += window.filter((hit) => hit.ownCanon).length;
-					indexedHits += window.filter((hit) => !hit.ownCanon).length;
+					const window = fused(run, question.id, { topK });
+					own += window.filter((hit) => hit.own).length;
+					indexedHits += window.filter((hit) => !hit.own).length;
 				}
 				return {
 					own: own / corpus.questions.length,
 					indexed: indexedHits / corpus.questions.length
 				};
 			});
-			const recallBy = (ids: Set<string> | null, threshold: number) =>
+			const recallBy = (ids: Set<string> | null, cut: Cut) =>
 				runs.map((run) =>
-					meanOverQuestions(corpus.questions, ids, (question) =>
-						recallOf(
-							scoredHits(run, question.id, KEYWORD_BOOST_PER_MATCH),
-							question.relevantChunkIds,
-							threshold,
-							topK
-						)
-					)
+					meanOverQuestions(corpus.questions, ids, (question) => recallOf(run, question, cut))
 				);
 			topKSweep.push({
 				topK,
-				mrr: stat(perRun.map((report) => report.mrr)),
-				recallAtTopK: stat(atThreshold.map((effect) => effect.meanRecallAtTopK)),
-				recallNoThreshold: stat(recallBy(null, 0)),
-				irrelevantInTopK: stat(atThreshold.map((effect) => effect.meanIrrelevantInTopK)),
-				crossLanguageRecall: stat(recallBy(crossIds, DEFAULT_THRESHOLD)),
-				sameLanguageRecall: stat(recallBy(sameIds, DEFAULT_THRESHOLD)),
+				mrr,
+				recallAtTopK,
+				recallNoThreshold: stat(recallBy(null, { topK, threshold: 0, keywordThreshold: 0 })),
+				irrelevantInTopK,
+				crossLanguageRecall: stat(recallBy(crossIds, { topK })),
+				sameLanguageRecall: stat(recallBy(sameIds, { topK })),
 				ownCanonInTopK: stat(composition.map((c) => c.own)),
 				indexedInTopK: stat(composition.map((c) => c.indexed))
 			});
 		}
 
-		// --- keyword boost, at the shipped top-k and threshold ----------------------------
-		const keywordBoostSweep: KeywordBoostPoint[] = [];
-		for (const boostPerMatch of KEYWORD_BOOST_SWEEP) {
-			const perRun = await Promise.all(
-				runs.map((run) =>
-					runRetrievalEval(corpus, retrieverOver(run, boostPerMatch), {
-						topK: DEFAULT_TOP_K,
-						threshold: DEFAULT_THRESHOLD
-					})
-				)
-			);
-			const atThreshold = perRun.map((report) =>
-				report.thresholdEffect.find((effect) => effect.threshold === DEFAULT_THRESHOLD)!
-			);
-			// A hit is promoted when the boost puts it inside the window and pure cosine did
-			// not. Counted against the same threshold, so this is displacement by ranking
-			// rather than by the cutoff moving.
-			const promoted = runs.map((run) =>
-				meanOverQuestions(corpus.questions, null, (question) => {
-					const cosineWindow = new Set(
-						scoredHits(run, question.id, 0)
-							.filter((hit) => hit.score >= DEFAULT_THRESHOLD)
-							.slice(0, DEFAULT_TOP_K)
-							.map((hit) => hit.chunkId)
-					);
-					return scoredHits(run, question.id, boostPerMatch)
-						.filter((hit) => hit.score >= DEFAULT_THRESHOLD)
-						.slice(0, DEFAULT_TOP_K)
-						.filter((hit) => !cosineWindow.has(hit.chunkId)).length;
-				})
-			);
-			const maxBoost = runs.map((run) =>
-				Math.max(
-					...corpus.questions.flatMap((question) =>
-						(run.get(question.id) ?? []).map((hit) => hit.keywordMatches * boostPerMatch)
-					)
-				)
-			);
-			keywordBoostSweep.push({
-				boostPerMatch,
-				recallAtTopK: stat(atThreshold.map((effect) => effect.meanRecallAtTopK)),
-				mrr: stat(perRun.map((report) => report.mrr)),
-				irrelevantInTopK: stat(atThreshold.map((effect) => effect.meanIrrelevantInTopK)),
-				promotedIntoTopK: stat(promoted),
-				maxBoostApplied: stat(maxBoost)
+		// --- the words leg's threshold, at the shipped top-k and threshold ----------------
+		const keywordThresholdSweep: KeywordThresholdPoint[] = [];
+		for (const keywordThreshold of KEYWORD_THRESHOLD_SWEEP) {
+			const { recallAtTopK, mrr, irrelevantInTopK } = await measure(corpus, runs, {
+				keywordThreshold
 			});
+			keywordThresholdSweep.push({ keywordThreshold, recallAtTopK, mrr, irrelevantInTopK });
 		}
 
 		// --- the cosine scale every number above has to be read against -------------------
@@ -522,8 +472,8 @@ async function main(): Promise<void> {
 		const otherScores: number[] = [];
 		for (const question of corpus.questions) {
 			const relevant = new Set(question.relevantChunkIds);
-			for (const hit of runs[0]?.get(question.id) ?? []) {
-				(relevant.has(hit.chunkId) ? goldScores : otherScores).push(hit.cosine);
+			for (const hit of runs[0]?.legs.get(question.id)?.dense ?? []) {
+				(relevant.has(hit.chunkId.split('#')[0]!) ? goldScores : otherScores).push(hit.score);
 			}
 		}
 
@@ -545,11 +495,11 @@ async function main(): Promise<void> {
 			shipped: {
 				topK: DEFAULT_TOP_K,
 				threshold: DEFAULT_THRESHOLD,
-				keywordBoostPerMatch: KEYWORD_BOOST_PER_MATCH
+				keywordThreshold: KEYWORD_THRESHOLD
 			},
 			thresholdSweep,
 			topKSweep,
-			keywordBoostSweep,
+			keywordThresholdSweep,
 			separation: {
 				goldMedian: median(goldScores),
 				goldMin: goldScores.length === 0 ? 0 : Math.min(...goldScores),
@@ -578,7 +528,7 @@ async function main(): Promise<void> {
 			`gold cosine median ${report.separation.goldMedian.toFixed(4)} (min ${report.separation.goldMin.toFixed(4)}), ` +
 				`other median ${report.separation.otherMedian.toFixed(4)} (p99 ${report.separation.otherP99.toFixed(4)})`
 		);
-		console.log(`\nthreshold at top-k ${DEFAULT_TOP_K}, boost ${KEYWORD_BOOST_PER_MATCH}:`);
+		console.log(`\nthreshold at top-k ${DEFAULT_TOP_K}:`);
 		for (const point of thresholdSweep) {
 			console.log(
 				`  ${point.threshold.toFixed(2)}  recall ${point.recallAtTopK.mean.toFixed(3)} ` +
@@ -596,12 +546,11 @@ async function main(): Promise<void> {
 					`own ${point.ownCanonInTopK.mean.toFixed(2)}  indexed ${point.indexedInTopK.mean.toFixed(2)}`
 			);
 		}
-		console.log(`\nkeyword boost at top-k ${DEFAULT_TOP_K}, threshold ${DEFAULT_THRESHOLD}:`);
-		for (const point of keywordBoostSweep) {
+		console.log(`\nwords leg threshold at top-k ${DEFAULT_TOP_K}, threshold ${DEFAULT_THRESHOLD}:`);
+		for (const point of keywordThresholdSweep) {
 			console.log(
-				`  ${point.boostPerMatch.toFixed(3)}  recall ${point.recallAtTopK.mean.toFixed(3)}  ` +
-					`mrr ${point.mrr.mean.toFixed(3)}  noise@k ${point.irrelevantInTopK.mean.toFixed(2)}  ` +
-					`promoted ${point.promotedIntoTopK.mean.toFixed(2)}  max boost ${point.maxBoostApplied.mean.toFixed(3)}`
+				`  ${point.keywordThreshold.toFixed(2)}  recall ${point.recallAtTopK.mean.toFixed(3)}  ` +
+					`mrr ${point.mrr.mean.toFixed(3)}  noise@k ${point.irrelevantInTopK.mean.toFixed(2)}`
 			);
 		}
 		console.log(`\nspent ${report.spendUsd.toFixed(4)} USD`);
