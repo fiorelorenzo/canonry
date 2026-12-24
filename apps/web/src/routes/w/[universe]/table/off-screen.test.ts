@@ -23,6 +23,7 @@ import type { PinCard } from '#lib/components/table/types.ts';
 import { load } from './+layout.server.js';
 import { instantSearch } from './_server/search.js';
 import { POST } from './context/+server.js';
+import type { LayoutServerData } from './$types';
 
 const DATABASE_URL =
 	process.env.TEST_DATABASE_URL ??
@@ -237,7 +238,7 @@ describe('the table screen keeps secrets off', () => {
 	const screen = async (place: string, locale: 'en' | 'it' = 'en') => {
 		await declare(place, locale);
 		const data = await load(event(place, locale) as unknown as Parameters<typeof load>[0]);
-		return data as Exclude<typeof data, void>;
+		return data as LayoutServerData;
 	};
 
 	it.each(['en', 'it'] as const)('sends no kept word to the screen (%s)', async (locale) => {
