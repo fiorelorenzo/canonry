@@ -63,7 +63,8 @@ export async function indexCorpus(
 			name: entity.name,
 			aliases: entity.aliases,
 			type: entityKind.key,
-			body: entity.body
+			body: entity.body,
+			updatedAt: entity.updatedAt
 		})
 		.from(entity)
 		.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
@@ -80,6 +81,7 @@ export async function indexCorpus(
 				entityId: row.id,
 				entityName: row.name,
 				body: row.body,
+				entityUpdatedAt: row.updatedAt,
 				entityType: row.type,
 				// The same text `canon-save.ts`'s index engine builds, so what the bench measures
 				// is what a save writes (issue #703).

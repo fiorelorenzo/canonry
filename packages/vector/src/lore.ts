@@ -216,8 +216,9 @@ export async function countLorePoints(db: Executor, page: LorePage): Promise<num
 	return row!.total;
 }
 
-/** The stored `pageUpdatedAt` of a page's body chunks, or `null` if the page has never been
- * indexed - the idempotency check of issue #58. */
+/** The stored `pageUpdatedAt` of a page's body chunks, or of the kind `page` names, or `null`
+ * if there is none: a crawl skips a page that has not changed (issue #58), and an entry's run
+ * gives way to a newer one (LOR-1794). */
 export async function findPageUpdatedAt(
 	db: Executor,
 	page: LorePage & { url: string }
@@ -225,7 +226,7 @@ export async function findPageUpdatedAt(
 	const [row] = await db
 		.select({ updatedAt: lorePoint.pageUpdatedAt })
 		.from(lorePoint)
-		.where(pageOf({ ...page, pointKind: 'body' }))
+		.where(pageOf({ pointKind: 'body', ...page }))
 		.limit(1);
 	return row?.updatedAt.toISOString() ?? null;
 }

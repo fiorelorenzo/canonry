@@ -216,6 +216,7 @@ describe('with an index', () => {
 					entityName: name,
 					body: row!.body,
 					entityType: kind,
+					entityUpdatedAt: new Date(),
 					entityMatchText: matchText,
 					embeddingModel,
 					vectorSize: VECTOR_SIZE
@@ -243,6 +244,7 @@ describe('with an index', () => {
 				entityName: 'Ledger House',
 				body: 'Ledger House lends coin against reputation as much as against collateral.',
 				entityType: 'place',
+				entityUpdatedAt: new Date(),
 				entityMatchText: 'Ledger House place',
 				embeddingModel,
 				vectorSize: VECTOR_SIZE
@@ -387,6 +389,7 @@ describe('a source is a sentence of an entry', () => {
 				entityName: name,
 				body,
 				entityType: 'item',
+				entityUpdatedAt: new Date(),
 				entityMatchText: nameRow(name, body),
 				embeddingModel,
 				vectorSize: VECTOR_SIZE

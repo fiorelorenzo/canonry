@@ -12,7 +12,9 @@
  * source. It is deliberately *not* `indexDataSource` reused - there is no wiki client, no
  * page list, no per-page idempotency check against a remote `updatedAt`: the caller (the
  * canon-save-job worker) reads the entity it is about to index, and this makes the
- * collection agree with it.
+ * collection agree with it. Two runs of one entry can be alive at once (a job whose lease
+ * expired is claimed again), so each carries when the text it read was written, and the one
+ * with the older text writes nothing, whichever commits last (LOR-1794).
  *
  * Since issue #703 it writes two kinds of point per entity, not one: the body chunks it
  * always wrote, and one entity-level point carrying the entity's type and the name-and-
@@ -30,6 +32,7 @@ import {
 	assertEmbeddingWidth,
 	deleteLorePage,
 	embeddingModelKey,
+	findPageUpdatedAt,
 	upsertLoreChunks,
 	type LoreChunk
 } from '@canonry/vector';
@@ -65,6 +68,8 @@ export interface IndexEntityOptions {
 	 * that does not exist yet, and importing the enum would tie this package's signature to a
 	 * vocabulary the vector layer does not have either. */
 	entityType: string;
+	/** `entity.updated_at`, read together with the name, the aliases and the body. */
+	entityUpdatedAt: Date;
 	/**
 	 * The text of the entity-level point: what the merge engine's `matchTextFor`
 	 * (`@canonry/import`) builds out of the entity's name, aliases, type and first line.
@@ -110,6 +115,8 @@ export interface IndexEntityResult {
  * entry, which is the correct thing to do with prose that no longer exists and the wrong
  * thing to do with the name point whose entire purpose is to outlive it. Clearing by entity
  * id would have worked until the first GM emptied a paragraph and then stopped silently.
+ *
+ * Null when nothing was written: the entry is gone, or a newer text of it is already indexed.
  */
 export async function indexEntity(
 	deps: IndexEntityDeps,
@@ -139,6 +146,7 @@ export async function indexEntity(
 	assertEmbeddingWidth(vectors, options.embeddingModel, options.vectorSize);
 
 	const indexedAt = new Date().toISOString();
+	const pageUpdatedAt = options.entityUpdatedAt.toISOString();
 	const loreChunks: LoreChunk[] = wikiChunks.map((chunk, i) => {
 		const chunkMetadata = metadata[i]!;
 		return {
@@ -149,11 +157,7 @@ export async function indexEntity(
 				breadcrumb: chunk.breadcrumb,
 				pageTitle: options.entityName,
 				url,
-				// There is no wiki revision timestamp for an entity's own body - `indexedAt`
-				// doubles as `pageUpdatedAt` here, which only ever matters to `findPageUpdatedAt`'s
-				// idempotency check, a MediaWiki-crawl concern this path does not use at all: the
-				// canon-save-job worker indexes whatever the entity currently says.
-				pageUpdatedAt: indexedAt,
+				pageUpdatedAt,
 				indexedAt,
 				universeId: options.universeId,
 				dataSourceId: options.dataSourceId,
@@ -180,7 +184,7 @@ export async function indexEntity(
 						breadcrumb: options.entityName,
 						pageTitle: options.entityName,
 						url,
-						pageUpdatedAt: indexedAt,
+						pageUpdatedAt,
 						indexedAt,
 						universeId: options.universeId,
 						dataSourceId: options.dataSourceId,
@@ -220,13 +224,19 @@ export async function indexEntity(
 			.where(and(eq(entity.universeId, options.universeId), eq(entity.id, options.entityId)))
 			.for('no key update');
 		if (!alive) return false;
-		await deleteLorePage(tx, {
+		const stored = {
 			universeId: options.universeId,
 			model: options.embeddingModel,
 			dataSourceId: options.dataSourceId,
-			url,
-			pointKind: 'body'
-		});
+			url
+		};
+		// Read under the entry's lock, so a run that committed first is seen. The name point says
+		// it for the whole entry: every run writes it, an emptied body included. One written before
+		// LOR-1794 carries the time of its run, later than its text: an entry unchanged since is
+		// left as it is.
+		const written = await findPageUpdatedAt(tx, { ...stored, pointKind: 'entity' });
+		if (written !== null && Date.parse(written) > options.entityUpdatedAt.getTime()) return false;
+		await deleteLorePage(tx, { ...stored, pointKind: 'body' });
 		await upsertLoreChunks(
 			tx,
 			options.embeddingModel,
