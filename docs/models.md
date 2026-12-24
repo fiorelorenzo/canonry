@@ -291,7 +291,8 @@ on. The run cost EUR 0.28 in all.
 
 The gateway's rerankers over the retriever's candidates (both legs, up to 48, median 7 on these
 corpora), the best 12 kept; 58 gold questions, MRR, recall at 12 unchanged by any (en 1.000, it
-0.900):
+0.900). Measured with the words adding passages whenever they matched, before B606 limited them to
+answers the dense leg has started:
 
 | | en | it | p50 added | USD a question |
 | --- | --- | --- | --- | --- |

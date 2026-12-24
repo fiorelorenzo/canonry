@@ -113,16 +113,17 @@ export const DEFAULT_THRESHOLD = 0.35;
  * ranked by Postgres's full-text search. They are fused by reciprocal rank: a passage scores
  * `1 / (RRF_K + rank)` in each leg that found it, so no score of one has to be read on the
  * scale of the other. On the gold corpus this takes MRR from 0.787 to 0.887 in English and from
- * 0.778 to 0.875 in Italian, and recall at 12 from 0.929 to 1.000 and from 0.761 to 0.900
+ * 0.778 to 0.825 in Italian, and recall at 12 from 0.929 to 1.000 and from 0.761 to 0.867
  * (docs/retrieval-store.md). The boost of 0.03 a matched keyword that the dense leg carried
- * before is gone: beside this leg it took Italian MRR back down to 0.825.
+ * before is gone: the words have their own leg.
  */
 export const RRF_K = 60;
 /**
- * The similarity a passage only the words found has to reach. No passage that answers a
- * question of the gold set has been measured below it (issue #278: the lowest is 0.2010), and
- * without it a question about nothing in the world is handed six passages that share a word
- * with it. A property of the embedding model's scale, as `DEFAULT_THRESHOLD` is.
+ * The similarity a passage only the words found has to reach: just under the lowest of a right
+ * answer of the gold set (issue #278: 0.2010), and fitted on that set. `fuseHits` adds the words
+ * only to an answer the dense leg has started, and under that rule a floor from 0 to 0.25 gives
+ * the same recall and MRR there. A property of the embedding model's scale, as
+ * `DEFAULT_THRESHOLD` is.
  */
 export const KEYWORD_THRESHOLD = 0.2;
 

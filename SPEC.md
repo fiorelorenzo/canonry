@@ -995,7 +995,8 @@ second table, `prompt_point`.
 Top-k 12 over two legs fused by reciprocal rank (k = 60): the passages nearest the question by
 meaning, and the passages holding any of its words, ranked by Postgres's full-text search, a word
 that is a stopword in English or in Italian ignored (LOR-1260; `docs/retrieval-store.md`). A
-passage only the words found has to reach a similarity of 0.2. The 0.03 boost per matched
+passage only the words found has to reach a similarity of 0.2, and the words add passages only to
+an answer the dense leg has started: with nothing near by meaning, nothing is returned. The 0.03 boost per matched
 `excerptKeywords` that stood here before is gone. The dense leg has a
 similarity threshold that belongs to whichever embedding model is configured. That
 last part is the lesson: the 0.5 this section used to state came from an eval over a
