@@ -88,6 +88,9 @@ const EXPRESSIONS: Record<FaceState, Expression> = {
 
 /** Below this width the face takes the small cut: fewer parts, heavier lines. */
 const SMALL_BELOW = 40;
+/** The small cut has no eyebrows and no mouth, so the look and the lean say it louder. */
+const SMALL_LOOK = 1.5;
+const SMALL_LEAN = 2;
 
 /** The outline and the fills under it, by cut. */
 const HAT = {
@@ -126,6 +129,16 @@ function mouth(kind: Expression['mouth']): FaceShape[] {
 	return [];
 }
 
+/** The small cut has no mouth to say he is sorry, so his lids drop outwards instead. */
+function droopingLid(x: number, y: number, out: 1 | -1): FaceShape {
+	const sweep = out === 1 ? 1 : 0;
+	return inked(
+		`M${x - out * 9} ${y - 11.7}A14.75 14.75 0 0 ${sweep} ${x + out * 14.7} ${y}Z`,
+		'skin',
+		4
+	);
+}
+
 function eyebrow(x: number, y: number, angle: number): FaceShape[] {
 	const d = `M${x - 8.5} ${y + 1}Q${x} ${y - 6} ${x + 8.5} ${y + 1}`;
 	const turn = `rotate(${angle} ${x} ${y})`;
@@ -141,7 +154,7 @@ export function drawFace(state: FaceState, size: number): FaceDrawing {
 	const small = size < SMALL_BELOW;
 	const line = small ? 5 : 3.2;
 	const thin = 2.4;
-	const [lookX, lookY] = shape.look ?? [0, 0];
+	const [lookX, lookY] = (shape.look ?? [0, 0]).map((by) => by * (small ? SMALL_LOOK : 1));
 	const [rise, drop] = shape.brows ?? [0, 0];
 	const lens = small
 		? { x: [44, 84], y: 64, r: 18, frame: 6.5, pupil: 7.6, lid: 9.5, lidWidth: 5.6 }
@@ -189,6 +202,9 @@ export function drawFace(state: FaceState, size: number): FaceDrawing {
 		width: lens.frame
 	});
 
+	if (small && shape.mouth === 'sad')
+		under.push(droopingLid(left, lens.y, -1), droopingLid(right, lens.y, 1));
+
 	const over: FaceShape[] = [
 		inked(shape.slumped ? HAT.slumped : HAT.up, 'amber', line),
 		...(small ? [] : [inked(HAT.band, 'band', 2.2)]),
@@ -204,14 +220,15 @@ export function drawFace(state: FaceState, size: number): FaceDrawing {
 	}
 
 	const [from, to, top] = small ? [30, 98, 80] : [33.5, 94.5, 71];
-	const hang = (small ? 124 : 131) + (shape.hang ?? 0);
+	const sorry = small && shape.mouth === 'sad' ? -14 : 0; // a flat chain, not a smile
+	const hang = (small ? 124 : 131) + (shape.hang ?? 0) + sorry;
 	const width = small ? 8 : 5;
 
 	return {
 		viewBox: '0 -8 128 148',
 		width: size,
 		height: Math.round((size * 148) / 128),
-		lean: shape.lean && !small ? `rotate(${shape.lean} 64 110)` : undefined,
+		lean: shape.lean ? `rotate(${shape.lean * (small ? SMALL_LEAN : 1)} 64 110)` : undefined,
 		under,
 		eyes: [
 			eye(left, shape.eyes === 'wink' ? 'open' : (shape.eyes ?? 'open')),

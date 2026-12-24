@@ -2,7 +2,12 @@ import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import { messages } from '#lib/i18n/index.ts';
 import LoremasterFace from './LoremasterFace.svelte';
-import { FACE_STATES, type FaceState } from '@canonry/tokens/loremaster-face';
+import {
+	drawFace,
+	FACE_STATES,
+	type FaceDrawing,
+	type FaceState
+} from '@canonry/tokens/loremaster-face';
 import { askSignals, faceStateOf, holdFace, MIN_HOLD_MS, presenceOf } from './face.ts';
 import { pageSignals } from './page-signals.ts';
 
@@ -149,6 +154,32 @@ describe('LoremasterFace', () => {
 			draw(face, size).replace(/^[\s\S]*?<g class="k-bob[^>]*>|<\/svg>[\s\S]*$/g, '')
 		);
 		expect(new Set(drawings).size).toBe(FACE_STATES.length);
+	});
+
+	it('tells the states with the same chain and eyes apart by a pixel or more at 22px', () => {
+		const px = 22 / 128;
+		const told = (a: FaceState, b: FaceState) => {
+			const [one, other] = [drawFace(a, 22), drawFace(b, 22)];
+			const lean = (d: FaceDrawing) => Number(d.lean?.match(/-?[\d.]+/)?.[0] ?? 0);
+			const low = (d: FaceDrawing) => Number(d.chain.d.match(/C\S+ (\S+)/)![1]);
+			// The brim is about 85 units above the point the head leans on.
+			const leaning = Math.abs(lean(one) - lean(other)) * (Math.PI / 180) * 85 * px;
+			const hanging = Math.abs(low(one) - low(other)) * 0.75 * px;
+			return Math.max(leaning, hanging);
+		};
+		const same = FACE_STATES.flatMap((a, i) =>
+			FACE_STATES.slice(i + 1)
+				.filter((b) => {
+					const kind = (state: FaceState) => {
+						const { dash, eyes } = drawFace(state, 22);
+						return JSON.stringify([dash, eyes.map((eye) => eye.open)]);
+					};
+					return kind(a) === kind(b);
+				})
+				.map((b): [FaceState, FaceState] => [a, b])
+		);
+		expect(same).toContainEqual(['drafting', 'waiting']);
+		for (const [a, b] of same) expect(told(a, b), `${a} and ${b}`).toBeGreaterThanOrEqual(1);
 	});
 
 	it('paints no amber while asleep', () => {

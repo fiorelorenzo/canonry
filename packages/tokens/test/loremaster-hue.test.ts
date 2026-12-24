@@ -50,7 +50,7 @@ const ALLOWED: Record<string, string> = {
 const UTILITY =
 	/(?<![\w-])(?:bg|text|border(?:-[trblxy])?|ring|outline|fill|stroke|decoration|accent|caret|from|via|to|divide)-(?:on-lore|lore(?:-strong|-bg|-line)?)(?![\w-])/;
 const OTHER =
-	/var\(--color-(?:on-)?lore|facePaint\(|(?<![\w-])line-proposed(?![\w-])|variant="lore"/;
+	/var\(--color-(?:on-)?lore|facePaint\(|--sage-|(?<![\w-])line-proposed(?![\w-])|variant="lore"/;
 
 function sources(dir: string, out: string[] = []): string[] {
 	for (const entry of readdirSync(`${APPS}${dir}`, { withFileTypes: true })) {
@@ -74,7 +74,12 @@ describe("the Loremaster's amber is the Loremaster's alone", () => {
 		expect(ALL.length).toBeGreaterThan(250);
 		for (const use of ['class="hover:bg-lore-bg"', 'border-l-lore', 'text-on-lore'])
 			expect(UTILITY.test(use), use).toBe(true);
-		for (const use of ['var(--color-lore-line)', 'line-proposed text-ink', 'variant="lore"'])
+		for (const use of [
+			'var(--color-lore-line)',
+			'line-proposed text-ink',
+			'variant="lore"',
+			'text-(--sage-amber)'
+		])
 			expect(OTHER.test(use), use).toBe(true);
 		expect(UTILITY.test('lore-master bg-selected')).toBe(false);
 	});

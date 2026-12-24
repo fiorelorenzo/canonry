@@ -25,7 +25,7 @@
 	viewBox={drawing.viewBox}
 	width={drawing.width}
 	height={drawing.height}
-	class="shrink-0"
+	class="shrink-0 overflow-visible"
 	aria-hidden="true"
 >
 	<g transform={drawing.lean}>
