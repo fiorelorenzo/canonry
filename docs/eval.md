@@ -247,7 +247,7 @@ reasoning, in the admin models panel (`apps/web/src/routes/admin/models/+page.sv
 
 **Proven** (this box, no credential needed): the indexing pipeline detects and tags
 each chunk's own language on its point (`pipeline.test.ts`'s language-tagging
-test), nothing in `queryLore`/`scoreLoreHits` filters on that field
+test), nothing in `queryLore`/`searchLore` filters on that field
 (`packages/vector/src/lore.test.ts`, `cross-lingual-retrieval.test.ts`'s second
 `describe` block), and today's fallback vectoriser's actual cross-lingual rank/MRR
 numbers are measured rather than assumed.

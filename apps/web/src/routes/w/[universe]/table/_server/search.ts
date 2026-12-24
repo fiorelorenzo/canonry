@@ -23,7 +23,7 @@ import {
 } from '@canonry/ai';
 import type { Db, EntitySearchHit } from '@canonry/db';
 import { searchEntitiesByNameOrAlias } from '@canonry/db';
-import { scoreLoreHits } from '@canonry/indexing';
+import { searchNearest } from '@canonry/indexing';
 import { stripSecretsForPlayers } from '@canonry/lang';
 import { GatewayEmbeddingProvider, type EmbeddingProvider } from '@canonry/media';
 import { sourcesFromHits } from '@canonry/tools';
@@ -159,14 +159,11 @@ export async function fastLaneSearch(
 	// recorded in full - resolve the price for the record even though nothing is charged.
 	await chargeFor(deps.db, 'search.semantic');
 
-	const hits = await scoreLoreHits({
+	const hits = await searchNearest({
 		db: deps.db,
 		embeddingModel: scope.model,
 		universeId,
 		queryVector: vector,
-		queryText: query,
-		// Ask's keyword boost is no part of what the floor was derived on.
-		keywordBoostPerMatch: 0,
 		candidateLimit: FAST_LANE_CANDIDATES
 	});
 	const sources = await sourcesFromHits(

@@ -62,6 +62,7 @@ export {
 export {
 	retrieveForUniverse,
 	searchLore,
+	searchNearest,
 	fuseHits,
 	DEFAULT_TOP_K,
 	DEFAULT_THRESHOLD,
@@ -69,6 +70,7 @@ export {
 	RRF_K,
 	type RetrievalHit,
 	type SearchLoreOptions,
+	type SearchNearestOptions,
 	type LoreLegs,
 	type FuseOptions,
 	type RetrieveForUniverseOptions

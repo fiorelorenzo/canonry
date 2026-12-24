@@ -7,7 +7,7 @@
  */
 import type { Db } from '@canonry/db';
 import { listExclusionPatternsForUniverse, supersededUrlsForUniverse } from '@canonry/db';
-import { queryLoreLegs, type LoreChunkPayload, type LoreHit } from '@canonry/vector';
+import { queryLore, queryLoreLegs, type LoreChunkPayload, type LoreHit } from '@canonry/vector';
 
 /**
  * SPEC.md §11.4 quotes top-k 8 and a threshold of 0.5, measured against a 2044-chunk gold corpus at
@@ -160,7 +160,11 @@ export interface LoreLegs {
 	keyword: RetrievalHit[];
 }
 
-export async function searchLore(options: SearchLoreOptions): Promise<LoreLegs> {
+export type SearchNearestOptions = Omit<SearchLoreOptions, 'queryText'>;
+
+/** What a leg reads: the universe's points, as many as asked, without what issues #62 and #19
+ * leave out. */
+async function legQuery(options: SearchNearestOptions) {
 	const policyUniverseId = options.policyUniverseId ?? options.universeId;
 	const [exclusionPatterns, supersededUrls] = await Promise.all([
 		listExclusionPatternsForUniverse(options.db, policyUniverseId),
@@ -169,20 +173,33 @@ export async function searchLore(options: SearchLoreOptions): Promise<LoreLegs> 
 	// Exact urls match `urlMatchesPattern` as a literal (no `*` to expand), so a
 	// superseded page rides the same filter an exclusion pattern already uses - no second
 	// filtering mechanism to build or keep in sync with the first.
-	const found = await queryLoreLegs(options.db, {
+	return {
 		universeId: options.universeId,
 		model: options.embeddingModel,
 		vector: options.queryVector,
-		text: options.queryText,
 		excludedUrlPatterns: [...exclusionPatterns, ...supersededUrls],
 		limit: options.candidateLimit ?? DEFAULT_TOP_K * 4
+	};
+}
+
+const hitOf = (point: LoreHit): RetrievalHit => ({
+	chunkId: point.id,
+	score: point.score,
+	payload: point.payload
+});
+
+/** The dense leg alone, which is all table mode reads: it has its own floor and query, and no
+ * time for the words (LOR-1793). */
+export async function searchNearest(options: SearchNearestOptions): Promise<RetrievalHit[]> {
+	return (await queryLore(options.db, await legQuery(options))).map(hitOf);
+}
+
+export async function searchLore(options: SearchLoreOptions): Promise<LoreLegs> {
+	const found = await queryLoreLegs(options.db, {
+		...(await legQuery(options)),
+		text: options.queryText
 	});
-	const hit = (point: LoreHit): RetrievalHit => ({
-		chunkId: point.id,
-		score: point.score,
-		payload: point.payload
-	});
-	return { dense: found.dense.map(hit), keyword: found.keyword.map(hit) };
+	return { dense: found.dense.map(hitOf), keyword: found.keyword.map(hitOf) };
 }
 
 export interface FuseOptions {
