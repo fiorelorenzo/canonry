@@ -257,6 +257,11 @@ asked of both.
   right answer is at 0.2010). Under the rule it moves little: from 0 to 0.25 recall and MRR are the
   same, and off-topic goes from 2.0 to 1.8 at 0.25.
 - k did not matter beyond the noise of 58 questions (10, 30, 60, 100 within 0.004).
+- **A bar of two shared words** for a passage only the words found, layer 1's
+  `MIN_SHARED_CONTENT_WORDS` (all of them for a one-word question), was tried and is not shipped. The
+  words counted as this leg reads them or as layer 1 does gave the same figures: off-topic 2.00 to
+  1.83 (held out 5.38 to 3.63), English recall unchanged at 1.000, Italian recall 0.867 to 0.811 and
+  MRR 0.825 to 0.808. Two Italian questions over English text lose passages that share only a name.
 
 **Held out**: twelve questions and four off-topic ones written after the code was frozen, on the same
 corpora, three to a cell:
