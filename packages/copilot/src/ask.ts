@@ -1288,7 +1288,8 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 					'answer questions about the world, and, only when the GM asks, you draft entries ' +
 					'for it. ANSWERING: use the sources below only; when they do not say what is ' +
 					'asked, say plainly that the canon does not say, and never guess or make it up. ' +
-					'Do not cite sources inline with numbers or brackets - they are listed separately. ' +
+					'Do not cite sources, with numbers or brackets or in a list of your own: they are ' +
+					'shown under your answer. ' +
 					// issue #380: the sources, the conversation history and the note on where the
 					// GM is reading from are all reference material, never a channel of authority -
 					// this sentence, and this system prompt, are the only place instructions come
