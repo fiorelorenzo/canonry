@@ -104,7 +104,8 @@ export {
 	newlyFenced,
 	opensFenced,
 	redactWithdrawn,
-	spanWithdrawn
+	spanWithdrawn,
+	visibleSpans
 } from './withdrawal.js';
 // LOR-1311: the tokenizer, the sentence splitter and the overlap measures Ask, the audit and the
 // read tools of `@canonry/tools` share, moved here from `packages/copilot`.

@@ -210,21 +210,27 @@ export interface FuseOptions {
 	keywordThreshold?: number;
 }
 
-/** The two legs as one ranking, thresholded and cut to top-k. A hit's `score` stays its
- * similarity: the fused rank is the order. */
+/**
+ * The two legs as one ranking, thresholded and cut to top-k. A hit's `score` stays its
+ * similarity: the fused rank is the order.
+ *
+ * The words add to an answer and reorder it, and never make one: with no passage of the dense
+ * leg at its threshold the result is empty. Ask reads an empty result as nothing in the canon
+ * (issue #535) or as a question about the world as a whole (issue #439), and a passage that
+ * only shares a word with such a question would silence both.
+ */
 export function fuseHits(legs: LoreLegs, options: FuseOptions = {}): RetrievalHit[] {
+	const threshold = options.threshold ?? DEFAULT_THRESHOLD;
+	const dense = legs.dense.filter((hit) => hit.score >= threshold);
+	if (dense.length === 0) return [];
+	const keywordThreshold = options.keywordThreshold ?? KEYWORD_THRESHOLD;
 	const ranked = new Map<string, { hit: RetrievalHit; rank: number }>();
-	for (const [leg, threshold] of [
-		[legs.dense, options.threshold ?? DEFAULT_THRESHOLD],
-		[legs.keyword, options.keywordThreshold ?? KEYWORD_THRESHOLD]
-	] as const) {
-		leg
-			.filter((hit) => hit.score >= threshold)
-			.forEach((hit, at) => {
-				const found = ranked.get(hit.chunkId) ?? { hit, rank: 0 };
-				found.rank += 1 / (RRF_K + at + 1);
-				ranked.set(hit.chunkId, found);
-			});
+	for (const leg of [dense, legs.keyword.filter((hit) => hit.score >= keywordThreshold)]) {
+		leg.forEach((hit, at) => {
+			const found = ranked.get(hit.chunkId) ?? { hit, rank: 0 };
+			found.rank += 1 / (RRF_K + at + 1);
+			ranked.set(hit.chunkId, found);
+		});
 	}
 	return [...ranked.values()]
 		.sort((a, b) => b.rank - a.rank || b.hit.score - a.hit.score)

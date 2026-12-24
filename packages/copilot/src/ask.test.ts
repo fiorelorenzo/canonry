@@ -565,18 +565,24 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 		expect(prompt).not.toContain('summary:');
 	});
 
-	/** An entry indexed as a save indexes it, where meaning matches the texts `near` picks. */
+	/** An entry indexed as a save indexes it. A text `near` picks has the same vector as every
+	 * other such text; any other is `far` similar to them. */
 	async function indexed(
 		universeId: string,
 		entityId: string,
 		name: string,
 		body: string,
-		near: (text: string) => boolean
+		near: (text: string) => boolean,
+		far = 0
 	) {
 		const embedder = async (texts: string[]) =>
-			texts.map((text) =>
-				Array.from({ length: HASH_VECTOR_SIZE }, (_, i) => (i === (near(text) ? 0 : 1) ? 1 : 0))
-			);
+			texts.map((text) => {
+				const similarity = near(text) ? 1 : far;
+				const vector = new Array<number>(HASH_VECTOR_SIZE).fill(0);
+				vector[0] = similarity;
+				vector[1] = Math.sqrt(1 - similarity ** 2);
+				return vector;
+			});
 		const embeddingModel = embeddingModelKey(await resolveModel(db, 'embedding'));
 		await indexEntity(
 			{ db, extractor: heuristicExtractor, embedder },
@@ -648,6 +654,39 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 		expect(prompt).toContain('lighthouse burning all night');
 		expect(prompt).toContain('the ferryman in salt');
 	});
+
+	// LOR-1260: an indexed world whose passages share a word with the question and nothing of
+	// its meaning (similarity 0.25, over the words' floor and under the meaning's).
+	it.each([
+		['Who governs the lighthouse guild of the continent?', false],
+		['What is the shape of this world so far?', true]
+	])(
+		'still answers from no sources when only a word of the question is in the canon: %s',
+		async (question, aboutTheWorld) => {
+			const owner = await insertUser(db);
+			const universe = await insertHomebrewUniverse(db, { ownerUserId: owner.id });
+			const body = 'The oldest lighthouse in the world stands on the cape.';
+			const cape = await insertEntity(db, universe.id, {
+				type: 'place',
+				name: 'Cairnmouth',
+				body
+			});
+			const embedder = await indexed(
+				universe.id,
+				cape.id,
+				'Cairnmouth',
+				body,
+				(text) => text === question,
+				0.25
+			);
+
+			const { result, prompt, system } = await prompted(owner.id, universe.id, question, embedder);
+
+			expect(result.sources).toEqual([]);
+			expect(system).toContain('no sources at all');
+			if (aboutTheWorld) expect(prompt).toContain('Canon shape, computed directly');
+		}
+	);
 
 	it('tells the model of an entry with no text that it exists, and lists no source (LOR-1791)', async () => {
 		const owner = await insertUser(db);

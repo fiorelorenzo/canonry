@@ -266,10 +266,17 @@
 
 	const noteTargets = $derived(
 		pins
-			.map((pin) => ({ id: pin.entityId, name: pin.name, slug: pin.slug }))
+			.map((pin) => ({ id: pin.entityId, name: pin.name, slug: pin.slug, onlyYou: pin.onlyYou }))
 			.concat(
 				context?.placeEntityId && context.placeName
-					? [{ id: context.placeEntityId, name: context.placeName, slug: '' }]
+					? [
+							{
+								id: context.placeEntityId,
+								name: context.placeName,
+								slug: '',
+								onlyYou: context.placeOnlyYou
+							}
+						]
 					: []
 			)
 	);
@@ -332,7 +339,9 @@
 				universeSlug={data.universeSlug}
 				placeName={context.placeName ?? ''}
 				placeSlug={context.placeSlug}
+				placeOnlyYou={context.placeOnlyYou}
 				sessionName={context.sessionName}
+				sessionOnlyYou={context.sessionOnlyYou}
 				locale={data.locale}
 				onChangePlace={() => (showDeclareForm = !showDeclareForm)}
 				onEnd={exitTableMode}
@@ -397,11 +406,13 @@
 								</Badge>
 							{/if}
 						</div>
-						<p class="mt-2 max-w-measure font-serif text-prose text-ink">
-							{data.placeBrief?.status === 'ready'
-								? (data.placeBrief.text ?? t.brief.missing)
-								: t.brief.missing}
-						</p>
+						{#if data.placeBrief?.status !== 'withheld'}
+							<p class="mt-2 max-w-measure font-serif text-prose text-ink">
+								{data.placeBrief?.status === 'ready'
+									? (data.placeBrief.text ?? t.brief.missing)
+									: t.brief.missing}
+							</p>
+						{/if}
 						{#if data.placeBrief?.status === 'ready' && data.placeBrief.stale}
 							<p class="mt-1 text-meta text-muted">{t.brief.mayBeOutdated}</p>
 						{/if}

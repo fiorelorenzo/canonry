@@ -22,6 +22,7 @@ import {
 	eq,
 	inArray,
 	latestArtifact,
+	offScreenEntries,
 	or,
 	sql,
 	waitingProposalIds,
@@ -119,6 +120,19 @@ async function pendingByEntity(
 	return waiting;
 }
 
+/** The one `brief` or `context_pack` of a subject, or nothing at all when it may repeat what
+ * stays off the screen (LOR-1795): it is written from the entry's whole text. */
+export async function screenBrief(
+	db: Db,
+	universeId: string,
+	kind: 'brief' | 'context_pack',
+	subjectEntityId: string,
+	held: boolean
+): Promise<BriefStatus> {
+	if (held) return { status: 'withheld' };
+	return briefStatusFrom(await latestArtifact(db, { universeId, kind, subjectEntityId }));
+}
+
 /** One warm-status lookup per pin, all indexed on (universe_id, kind, subject_entity_id) -
  * still well inside the instant lane even at a dozen pins, and each is a read of whatever
  * #77's triggers have already computed, never a generation of its own. What is known, what
@@ -127,42 +141,48 @@ export async function pinCardsFor(
 	db: Db,
 	universeId: string,
 	pins: PinnedNeighbor[],
-	options: KnowledgeOptions = {}
+	options: KnowledgeOptions & { without: ReadonlySet<string> }
 ): Promise<PinCard[]> {
 	const ids = pins.map((pin) => pin.entity.id);
-	const [waiting, known, revealed, partial] = await Promise.all([
+	const viaIds = pins.flatMap((pin) => (pin.via ? [pin.via.entityId] : []));
+	const [waiting, known, revealed, partial, off] = await Promise.all([
 		pendingByEntity(db, universeId, ids),
 		knowledgeFor(db, universeId, ids, options),
 		revealedAmong(db, ids),
-		entriesRevealedInPart(db, ids)
+		entriesRevealedInPart(db, ids),
+		offScreenEntries(db, [...new Set([...ids, ...viaIds])], options.without)
 	]);
 
 	return Promise.all(
 		pins.map(async (pin) => {
-			const artifact = await latestArtifact(db, {
-				universeId,
-				kind: 'brief',
-				subjectEntityId: pin.entity.id
-			});
+			const onlyYou = off.onlyYou.has(pin.entity.id);
+			const via = onlyYou || (pin.via && off.onlyYou.has(pin.via.entityId)) ? null : pin.via;
 			return {
 				entityId: pin.entity.id,
 				name: pin.entity.name,
 				type: pin.entity.type,
 				slug: pin.entity.slug,
 				hopDistance: pin.hopDistance,
-				via: pin.via
+				via: via
 					? {
-							key: pin.via.key,
-							direction: pin.via.direction,
-							label: pin.via.label,
-							entityName: pin.via.entityName,
-							read: pin.via.read
+							key: via.key,
+							direction: via.direction,
+							label: via.label,
+							entityName: via.entityName,
+							read: via.read
 						}
 					: null,
-				warm: briefStatusFrom(artifact),
-				knows: known.get(pin.entity.id) ?? [],
+				warm: await screenBrief(
+					db,
+					universeId,
+					'brief',
+					pin.entity.id,
+					off.held.has(pin.entity.id)
+				),
+				knows: onlyYou ? [] : (known.get(pin.entity.id) ?? []),
 				revealed: revealed.has(pin.entity.id),
 				partial: partial.has(pin.entity.id),
+				onlyYou,
 				pending: waiting.get(pin.entity.id) ?? null
 			};
 		})

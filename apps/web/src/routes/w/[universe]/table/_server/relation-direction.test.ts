@@ -116,7 +116,8 @@ describe('the word a relation takes from each end (LOR-1582)', () => {
 		const cards = await pinCardsFor(
 			db,
 			universeId,
-			await pinnedNeighbors(db, ids[place]!, { locale })
+			await pinnedNeighbors(db, ids[place]!, { locale }),
+			{ without: new Set() }
 		);
 		const card = cards.find((pin) => pin.entityId === ids[row])!;
 		return `${row} ${relationWord(messages(locale).relationTypeLabel, card.via!)} ${card.via!.entityName}`;

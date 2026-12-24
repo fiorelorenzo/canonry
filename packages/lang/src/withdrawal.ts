@@ -2,6 +2,7 @@
 // GM reveals again. One edit does not wait: a sentence the GM has since put in a secret or GM-note
 // block is being taken back, so it leaves the copy at once.
 import { stripMentionSyntax } from './mentions.js';
+import { splitSecretBlocks } from './secret-blocks.js';
 import { contentTokens, functionTokens, sentenceKey, sentenceSpans } from './sentences.js';
 
 const FUNCTION_WORDS = new Set([...functionTokens('en'), ...functionTokens('it')]);
@@ -87,6 +88,21 @@ export function spanWithdrawn(revealed: string, start: number, end: number, live
 	return unitsOf(revealed).some(
 		(unit) => unit.start < end && unit.end > start && withdrawn(unit.text)
 	);
+}
+
+/** `isPlayerVisibleSpan` and not `spanWithdrawn`, for the many spans of one revision: both texts
+ * are parsed once. */
+export function visibleSpans(
+	revealed: string,
+	live: string
+): (start: number, end: number) => boolean {
+	const bodies = splitSecretBlocks(revealed).filter((segment) => segment.kind === 'body');
+	const withdrawn = withdrawnFrom(revealed, live);
+	const taken = unitsOf(revealed).filter((unit) => withdrawn(unit.text));
+	return (start, end) =>
+		end > start &&
+		bodies.some((body) => start >= body.start && end <= body.end) &&
+		!taken.some((unit) => unit.start < end && unit.end > start);
 }
 
 /** Where `was.slice(start, end)` stands in `now`, in the same whole sentences and outside every

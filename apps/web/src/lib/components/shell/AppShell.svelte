@@ -281,5 +281,6 @@
 		universes={data.universes}
 		locale={data.locale}
 		canAsk={!isTableMode}
+		onTable={isTableMode}
 	/>
 {/if}

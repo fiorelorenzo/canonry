@@ -29,8 +29,9 @@ export interface DeclareContextResult {
 export async function declareContextAndPin(
 	db: Db,
 	input: DeclareSessionContextInput,
-	/** The interface locale a universe's own predicate is worded in on each pin. */
-	opts?: { locale?: string }
+	/** `locale` words a universe's own predicate on each pin; `without` is the claims nobody is
+	 * pinned through. */
+	opts?: { locale?: string; without?: ReadonlySet<string> }
 ): Promise<DeclareContextResult> {
 	const context = await declareSessionContext(db, input);
 	// LOR-1234 (B22): the lane pins from the claims that hold at the session the GM declared.
@@ -38,7 +39,11 @@ export async function declareContextAndPin(
 		? await sessionOrdinalOf(db, context.sessionEntityId)
 		: null;
 	const pinned = context.placeEntityId
-		? await pinnedNeighbors(db, context.placeEntityId, { atSession, locale: opts?.locale })
+		? await pinnedNeighbors(db, context.placeEntityId, {
+				atSession,
+				locale: opts?.locale,
+				without: opts?.without
+			})
 		: [];
 	return { context, pinned };
 }

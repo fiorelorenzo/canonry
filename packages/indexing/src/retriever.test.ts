@@ -30,4 +30,13 @@ describe('fuseHits', () => {
 			'stray'
 		]);
 	});
+
+	it('returns nothing when no passage is near by meaning, whatever the words found', () => {
+		const legs = {
+			dense: [hit('far', 0.34)],
+			keyword: [hit('named', 0.3), hit('far', 0.34)]
+		};
+		expect(fuseHits(legs)).toEqual([]);
+		expect(ids(fuseHits(legs, { threshold: 0.3 }))).toEqual(['far', 'named']);
+	});
 });

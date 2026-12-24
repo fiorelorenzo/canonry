@@ -13,17 +13,21 @@ import {
 	entriesRevealedInPart,
 	eq,
 	latestArtifact,
+	offScreenClaimIds,
+	offScreenEntries,
+	or,
 	pinnedNeighbors,
 	runningSessionContext,
-	sessionOrdinalOf
+	sessionOrdinalOf,
+	sql
 } from '@canonry/db';
-import { entity } from '@canonry/db/schema';
+import { claim, entity } from '@canonry/db/schema';
 import { isAmbientPackPayload } from '#lib/server/ambient-pack.js';
 import { db } from '#lib/server/db.ts';
 import { lastTableEventId } from '#lib/server/table-stream.ts';
 import { sceneRef } from '../campaign/_server/campaign.js';
 import { requireTableAccess } from './_server/guard.js';
-import { briefStatusFrom, pinCardsFor, revealedAmong } from './_server/pin-cards.js';
+import { pinCardsFor, revealedAmong, screenBrief } from './_server/pin-cards.js';
 import type { LayoutServerLoad } from './$types';
 
 export const load: LayoutServerLoad = async (event) => {
@@ -41,10 +45,13 @@ export const load: LayoutServerLoad = async (event) => {
 	const atSession = context?.sessionEntityId
 		? await sessionOrdinalOf(conn, context.sessionEntityId)
 		: null;
+	// LOR-1795: this screen is on the table. What was read from a secret pins nobody.
+	const without = await offScreenClaimIds(conn, access.universe.id);
 	const pins = context?.placeEntityId
 		? await pinnedNeighbors(conn, context.placeEntityId, {
 				atSession,
-				locale: event.locals.locale
+				locale: event.locals.locale,
+				without
 			})
 		: [];
 	const pinnedElapsedMs = Math.round((performance.now() - pinStart) * 100) / 100;
@@ -53,33 +60,38 @@ export const load: LayoutServerLoad = async (event) => {
 	// so a pin never reaches the client without the `warm` field the card reads.
 	const pinCards = await pinCardsFor(conn, access.universe.id, pins, {
 		atSession,
-		locale: event.locals.locale
+		locale: event.locals.locale,
+		without
 	});
 
-	// #529: the place panel's own brief - the same warm `brief` artifact a pin reads,
-	// subject to the place's own entity id rather than a neighbor's. `briefStatusFrom` is
-	// what keeps "missing" and "stale but still shown" the same vocabulary as every pin row.
-	const placeBrief = context?.placeEntityId
-		? briefStatusFrom(
-				await latestArtifact(conn, {
-					universeId: access.universe.id,
-					kind: 'brief',
-					subjectEntityId: context.placeEntityId
-				})
-			)
-		: null;
+	// LOR-1795: the place's brief is written from its own text, and its `context_pack` from its
+	// neighbours' too, so either is withheld when what it was written from holds something.
+	const placeId = context?.placeEntityId ?? null;
+	const ties = placeId
+		? await conn
+				.select({ from: claim.subjectEntityId, to: claim.objectEntityId })
+				.from(claim)
+				.where(
+					and(
+						eq(claim.universeId, access.universe.id),
+						eq(claim.status, 'active'),
+						or(eq(claim.subjectEntityId, placeId), eq(claim.objectEntityId, placeId))
+					)
+				)
+		: [];
+	const around = new Set(ties.flatMap((tie) => (tie.to ? [tie.from, tie.to] : [tie.from])));
+	if (placeId) around.add(placeId);
+	const off = await offScreenEntries(conn, [...around], without);
+	const placeHeld = placeId !== null && off.held.has(placeId);
 
-	// #529: the place's own `context_pack` neighbourhood summary - same warm-artifact
-	// vocabulary as `placeBrief` above, just a different `kind`, so the "Nearby" text
-	// reads the same status shape.
-	const placeContext = context?.placeEntityId
-		? briefStatusFrom(
-				await latestArtifact(conn, {
-					universeId: access.universe.id,
-					kind: 'context_pack',
-					subjectEntityId: context.placeEntityId
-				})
-			)
+	// #529: the place panel's own brief and neighbourhood summary - the same warm artifacts a
+	// pin reads, subject to the place's own entity id rather than a neighbor's, so "missing" and
+	// "stale but still shown" are one vocabulary.
+	const placeBrief = placeId
+		? await screenBrief(conn, access.universe.id, 'brief', placeId, placeHeld)
+		: null;
+	const placeContext = placeId
+		? await screenBrief(conn, access.universe.id, 'context_pack', placeId, off.held.size > 0)
 		: null;
 
 	// The declaration control's candidate list (decision E1's #72 lock-in: "an autocomplete
@@ -90,7 +102,12 @@ export const load: LayoutServerLoad = async (event) => {
 		// A tavern is a place and a recap is a session: each list is the kind and everything
 		// the universe has put under it (LOR-1230).
 		conn
-			.select({ id: entity.id, name: entity.name, slug: entity.slug })
+			.select({
+				id: entity.id,
+				name: entity.name,
+				slug: entity.slug,
+				onlyYou: sql<boolean>`${entity.visibility} = 'gm_only'`
+			})
 			.from(entity)
 			.where(
 				and(eq(entity.universeId, access.universe.id), entityKindIsUnder(entity.kindId, 'place'))
@@ -105,7 +122,8 @@ export const load: LayoutServerLoad = async (event) => {
 				id: entity.id,
 				name: entity.name,
 				slug: entity.slug,
-				ordinal: entity.sessionOrdinal
+				ordinal: entity.sessionOrdinal,
+				onlyYou: sql<boolean>`${entity.visibility} = 'gm_only'`
 			})
 			.from(entity)
 			.where(
@@ -145,7 +163,9 @@ export const load: LayoutServerLoad = async (event) => {
 		ambientArtifact && isAmbientPackPayload(ambientArtifact.payload)
 			? {
 					id: ambientArtifact.id,
-					description: ambientArtifact.payload.description,
+					// LOR-1795: a place that holds something keeps the pack's words off too.
+					description: placeHeld ? '' : ambientArtifact.payload.description,
+					quiet: placeHeld,
 					layerCount: ambientArtifact.payload.layers.length,
 					stale: ambientArtifact.stale
 				}
@@ -157,13 +177,15 @@ export const load: LayoutServerLoad = async (event) => {
 		universeName: access.universe.name,
 		userId: access.userId,
 		streamHead,
-		scene: await sceneRef(conn, context?.workNodeId ?? null),
+		scene: await sceneRef(conn, context?.workNodeId ?? null, { openOnly: true }),
 		context: context
 			? {
 					id: context.id,
 					placeEntityId: context.placeEntityId,
 					placeName: placeEntity?.name ?? null,
 					placeSlug: placeEntity?.slug ?? null,
+					placeOnlyYou: placeId !== null && off.onlyYou.has(placeId),
+					sessionOnlyYou: sessionEntity?.onlyYou ?? false,
 					placeRevealed,
 					placePartial,
 					sessionEntityId: context.sessionEntityId,

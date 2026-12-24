@@ -11,6 +11,7 @@
 	import EyeIcon from '@lucide/svelte/icons/eye';
 	import InboxIcon from '@lucide/svelte/icons/inbox';
 	import NotebookPenIcon from '@lucide/svelte/icons/notebook-pen';
+	import OnlyYou from '#lib/components/table/OnlyYou.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
@@ -130,6 +131,9 @@
 							>
 								{pin.name}
 							</a>
+							{#if pin.onlyYou}
+								<OnlyYou {locale} class="ml-1.5" />
+							{/if}
 							<p class="text-meta text-muted">
 								{kinds().label(pin.type, kindWord)} &middot;
 								{#if pin.via}
@@ -232,7 +236,7 @@
 						{#if pin.warm.stale}
 							<p class="mt-1 text-meta text-muted">{tBrief.mayBeOutdated}</p>
 						{/if}
-					{:else}
+					{:else if pin.warm.status !== 'withheld'}
 						<p class="mt-2 text-meta text-muted">{tBrief.missing}</p>
 					{/if}
 

@@ -48,7 +48,10 @@
 	const tControls = $derived(messages(locale).controls);
 
 	const targetOptions = $derived(
-		targets.map((target) => ({ value: target.id, label: target.name }))
+		targets.map((target) => ({
+			value: target.id,
+			label: target.onlyYou ? messages(locale).table.onlyYouNamed(target.name) : target.name
+		}))
 	);
 
 	let targetEntityId = $state<string | null>(

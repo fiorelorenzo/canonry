@@ -10,6 +10,7 @@
 	import { resolve } from '$app/paths';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import { aliasLabel } from '#lib/aliasLabel.ts';
+	import OnlyYou from '#lib/components/table/OnlyYou.svelte';
 	import LoremasterFace from '#lib/components/loremaster/LoremasterFace.svelte';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { KindSymbol } from '#lib/components/ui/kind-symbol/index.ts';
@@ -160,6 +161,9 @@
 									>
 										{hit.name}
 									</a>
+									{#if hit.onlyYou}
+										<OnlyYou {locale} class="ml-1.5" />
+									{/if}
 									<span class="ml-1.5 text-meta text-muted">
 										{kinds().label(hit.type, kindWord)}
 										{#if hit.matchedAlias}
