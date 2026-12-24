@@ -873,7 +873,7 @@ carried the new image onto an old volume would replace a healthy database with o
 crash-loops, leave the old `web` container waiting on it until the health gate gave up, and only
 then roll back. Three things make that a refusal instead:
 
-- **The major is the stack's own setting.** `pgvector/pgvector:pg${POSTGRES_MAJOR:-18}` in the
+- **The major is the stack's own setting.** `pgvector/pgvector:pg${POSTGRES_MAJOR:-18}-trixie` in the
   product's deploy compose file and `postgres:${POSTGRES_MAJOR:-18}` in the landing's, with `POSTGRES_MAJOR` read from the stack's `shared/secrets.env` (a copy of it
   is each release's `.env`). Absent, a stack runs the major the compose file names. A stack
   whose volume holds an older major puts that number there, `POSTGRES_MAJOR=16`, and keeps
@@ -1005,8 +1005,8 @@ and none of this touches it.
 
 The release that carries migration `0022_lore_points` keeps the search vectors in Postgres with
 `pgvector` and has no Qdrant service. Nothing is copied from Qdrant: the backfill sweep embeds
-every entry again. Preview takes it first, on the merge; prod on its next `app-v*` tag. In this
-order, per stack:
+every entry again. Preview takes it first, on the merge, so its steps 1 and 2 are done **before
+merging**; prod takes it on its next `app-v*` tag. In this order, per stack:
 
 1. **Back up Postgres** (`sudo systemctl start canonry-backup-postgres@<stack>.service`) and
    check `backups/status/postgres-last-run.json`.
@@ -1014,7 +1014,7 @@ order, per stack:
    `sudo systemctl disable --now canonry-backup-qdrant@<stack>.timer`, and pause or delete the
    `canonry-backup-qdrant-<stack>` check on healthchecks.io. After both stacks have moved,
    delete `/etc/systemd/system/canonry-backup-qdrant@.{service,timer}` and `daemon-reload`.
-3. **Deploy.** `compose up` recreates `postgres` on `pgvector/pgvector:pg<major>` before
+3. **Deploy.** `compose up` recreates `postgres` on `pgvector/pgvector:pg<major>-trixie` before
    `migrate` runs, so the extension is there when `0022` creates it; on an image without it,
    `migrate` fails and `release.sh` rolls back. The image is the same PostgreSQL build on the
    same Debian (`18.7-1.pgdg13+5`, glibc 2.41, as the official `postgres:18`), so the data
@@ -1046,11 +1046,23 @@ order, per stack:
 7. **Remove the volume**, by hand and only when you are done with a way back:
    `docker volume rm canonry-<stack>_qdrantdata`.
 
-**Rolling back** to a release from before the move (`rollback.sh`) puts Qdrant back with its old
-volume and Postgres back on `postgres:<major>`. The old code never reads the new tables, but that
-image cannot load `pgvector`, so a `pg_dump` of the database fails while it runs: take the backup
-of step 1 as the last good one. Entries saved during the rollback are indexed in Qdrant only, so
-before rolling forward again run `truncate lore_point` and let the sweep rebuild.
+**Rolling back** to a release from before the move, by `rollback.sh` or by `release.sh` itself
+after a failed health gate, puts Qdrant back with its old volume and Postgres back on
+`postgres:<major>`. The old code never reads the new tables, but that image cannot load
+`pgvector`: `pg_dump` and `ANALYZE` fail on them, so **the nightly backup fails for as long as the
+stack stays rolled back** until they are dropped. After any such rollback, as `prod`:
+
+```
+docker exec canonry-<stack>-postgres-1 psql -U canonry -d canonry -v ON_ERROR_STOP=1 \
+  -c "drop table lore_point, prompt_point" -c "drop extension vector" \
+  -c "delete from drizzle.__drizzle_migrations where created_at = 1798119979167"
+sudo systemctl start canonry-backup-postgres@<stack>.service    # must succeed
+```
+
+The last statement forgets `0022_lore_points`, so that rolling forward again creates the tables
+anew and the sweep fills them. That works only while `0022` is the newest migration: the runner
+applies what is newer than the last one recorded. With a later one in the database, leave the
+tables and the record alone and roll forward instead.
 
 ## What was verified here, and what needs prodbox
 

@@ -21,14 +21,13 @@
  * copilot. The two kinds are told apart by `LoreChunkPayload.pointKind`, which is what lets
  * the name point survive a body being emptied.
  *
- * `deleteEntityLoreChunks` is the other half issue #164 asks for: an entity delete has to
- * remove its points too, or a stale chunk keeps answering questions about canon that no
- * longer exists. That one takes both kinds, because the entity itself is gone.
+ * An entry's points go with it by cascade (issue #164's other half).
  */
 import { and, eq, ownCanonDataSource, type Db } from '@canonry/db';
-import { entity } from '@canonry/db/schema';
+import { entity, universe } from '@canonry/db/schema';
 import type { ResolvedModel } from '@canonry/ai';
 import {
+	assertEmbeddingWidth,
 	deleteLorePage,
 	embeddingModelKey,
 	upsertLoreChunks,
@@ -39,7 +38,7 @@ import { chunkWikiPage, DEFAULT_CHUNK_TOKEN_BUDGET } from './chunking.js';
 import type { ChunkExtractor } from './extraction.js';
 import type { Embedder } from './embedding.js';
 import { chunkPointId, entityPointId } from './point-id.js';
-import { assertEmbeddingWidth, embeddingDimensionsFor } from './models.js';
+import { embeddingDimensionsFor } from './models.js';
 
 /** The synthetic `url` an entity's chunks are stored and looked up under: `chunkPointId` hashes
  * it, plus the chunk index, into a point id. Keyed on the entity's own id rather than its slug:
@@ -206,11 +205,20 @@ export async function indexEntity(
 	// was being embedded gets no points (LOR-1319): the lock holds its row until they are in,
 	// and a delete that follows takes them with it.
 	const written = await deps.db.transaction(async (tx) => {
+		// The universe first, in the order a world's deletion takes the two: the points' foreign
+		// key locks it anyway, and taking it after the entry would deadlock that deletion.
+		await tx
+			.select({ id: universe.id })
+			.from(universe)
+			.where(eq(universe.id, options.universeId))
+			.for('key share');
+		// `no key update`, so that two runs of one entry write one after the other: the second's
+		// delete would otherwise not see the chunks the first had not committed yet.
 		const [alive] = await tx
 			.select({ id: entity.id })
 			.from(entity)
 			.where(and(eq(entity.universeId, options.universeId), eq(entity.id, options.entityId)))
-			.for('key share');
+			.for('no key update');
 		if (!alive) return false;
 		await deleteLorePage(tx, {
 			universeId: options.universeId,

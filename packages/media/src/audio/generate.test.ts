@@ -97,7 +97,7 @@ describe('generateAmbientPack (#68)', () => {
 	beforeAll(async () => {
 		db = openTestDb();
 		storageRoot = await mkdtemp(path.join(tmpdir(), 'canonry-media-audio-test-'));
-		similarity = { db, model: 'fake/trigram' };
+		similarity = { db, model: 'fake/trigram', vectorSize: 256 };
 
 		userId = unique('audio-generate-test-user');
 		await db

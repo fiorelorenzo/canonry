@@ -167,8 +167,8 @@ refused() {
 
 for app_name in web landing; do
 	# The web app's Postgres carries pgvector (LOR-1766); the landing's has no vectors.
-	image=pgvector/pgvector:pg
-	[ "$app_name" = landing ] && image=postgres:
+	image=pgvector/pgvector:pg suffix=-trixie
+	[ "$app_name" = landing ] && image=postgres: suffix=
 	# --- 1. a stack with no volume yet deploys at the default major -------------
 	new_stack "$app_name"
 	sha1=$(commit "$app_name-1")
@@ -182,9 +182,9 @@ for app_name in web landing; do
 	export FAKE_VOLUMES="$volume" FAKE_PG_VERSION=18
 	sha2=$(commit "$app_name-2")
 	deploy "$sha2" >"$work/same.log" 2>&1 || fail "$app: a matching volume was refused: $(cat "$work/same.log")"
-	grep -q "$volume holds PostgreSQL 18, the major of ${image}18" "$work/same.log" \
+	grep -q "$volume holds PostgreSQL 18, the major of ${image}18$suffix" "$work/same.log" \
 		|| fail "$app: no confirmation of the match in: $(cat "$work/same.log")"
-	grep -q -- "run --rm --entrypoint sh -v $volume:/pgvol:ro ${image}18 " "$FAKE_DOCKER_LOG" \
+	grep -q -- "run --rm --entrypoint sh -v $volume:/pgvol:ro ${image}18$suffix " "$FAKE_DOCKER_LOG" \
 		|| fail "$app: PG_VERSION was not read from the stack's own volume with the release's own image: $(cat "$FAKE_DOCKER_LOG")"
 	pass "$app: a volume on the same major deploys, read from the project's own volume"
 
@@ -209,9 +209,9 @@ for app_name in web landing; do
 	export FAKE_VOLUMES="$volume" FAKE_PG_VERSION=16
 	sha4=$(commit "$app_name-4")
 	deploy "$sha4" >"$work/pinned.log" 2>&1 || fail "$app: a pinned stack on a matching volume was refused: $(cat "$work/pinned.log")"
-	grep -q -- "$volume:/pgvol:ro ${image}16 " "$FAKE_DOCKER_LOG" || fail "$app: the pin did not select ${image}16"
+	grep -q -- "$volume:/pgvol:ro ${image}16$suffix " "$FAKE_DOCKER_LOG" || fail "$app: the pin did not select ${image}16$suffix"
 	grep -q '^POSTGRES_MAJOR=16$' "$base/current/.env" || fail "$app: the pin did not reach the release's .env"
-	pass "$app: POSTGRES_MAJOR=16 keeps a Postgres 16 stack on ${image}16 and deploying"
+	pass "$app: POSTGRES_MAJOR=16 keeps a Postgres 16 stack on ${image}16$suffix and deploying"
 
 	# --- 6. a pin the volume does not match is refused, in either direction -----
 	new_stack "$app_name"
@@ -325,10 +325,10 @@ for app_name in web landing; do
 	cfg="$work/$app_name-config.json"
 	WEB_IMAGE=x LANDING_IMAGE=x "$real_docker" compose --project-name canonry-test --env-file "$secrets_example" \
 		-f "$compose_src" config --format json >"$cfg" 2>/dev/null
-	[ "$(jq -r '.services.postgres.image' "$cfg")" = "${image}18" ] || fail "$app: the committed compose and template do not resolve to ${image}18"
+	[ "$(jq -r '.services.postgres.image' "$cfg")" = "${image}18$suffix" ] || fail "$app: the committed compose and template do not resolve to ${image}18$suffix"
 	[ "$(jq -r '.services.postgres.environment.PGDATA' "$cfg")" = "$(jq -r '.services.postgres.volumes[] | select(.type == "volume") | .target' "$cfg")" ] \
 		|| fail "$app: PGDATA is not the path the data volume is mounted at, so the guard would read the wrong place"
-	pass "$app: the committed compose resolves to ${image}18 with PGDATA at its volume's mount"
+	pass "$app: the committed compose resolves to ${image}18$suffix with PGDATA at its volume's mount"
 done
 
 # --- 11. an image that names no major cannot be compared, so it is refused --------

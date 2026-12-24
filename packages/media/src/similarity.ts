@@ -20,6 +20,8 @@ export interface SimilarityCacheDeps {
 	/** `embeddingModelKey` of the model the caller's `EmbeddingProvider` calls: a prompt is
 	 * compared only with prompts the same model embedded. */
 	model: string;
+	/** That model's width: the cache refuses to record a vector of another one. */
+	vectorSize: number;
 }
 
 export interface SimilarityHit {
@@ -79,6 +81,7 @@ export async function recordMediaVector(
 		kind: input.feature,
 		aspectRatio: input.aspectRatio,
 		vector: input.vector,
+		vectorSize: deps.vectorSize,
 		mediaAssetIds: input.mediaAssetIds
 	});
 }

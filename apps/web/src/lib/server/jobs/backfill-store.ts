@@ -374,8 +374,9 @@ export interface BackfillFanOutResult {
  * **`held` is `for update`** (#767): the claim path takes the same row `for update skip locked`,
  * so while this holds it the row cannot be reclaimed, and once reclaimed this cannot fire.
  *
- * **The chosen entries are locked `for key share`** (#774, and their universe with them): a
- * delete in progress is waited for and that entry left out.
+ * **The chosen entries are locked `for key share`** (#774): a delete in progress is waited for
+ * and that entry left out. **Their universe is locked before anything else**, in the order a
+ * world's deletion takes these rows, which would otherwise deadlock it.
  *
  * **`on conflict do nothing`**, where `scheduleEntityIndexJobRow` does `do update`: that one
  * moves `run_after`, which would push a GM's pending save out with a backfill's stagger. A
@@ -392,14 +393,20 @@ export async function fanOutIndexBackfill(
 	options: BackfillFanOutOptions
 ): Promise<BackfillFanOutResult> {
 	const { universeId, model } = options;
-	const [result] = await db.execute<{
-		lease_held: number;
-		total: number;
-		missing: number;
-		schedulable: number;
-		chosen: number;
-		inserted: number;
-	}>(sql`
+	const [result] = await db.transaction(async (tx) => {
+		await tx
+			.select({ id: universe.id })
+			.from(universe)
+			.where(eq(universe.id, universeId))
+			.for('key share');
+		return tx.execute<{
+			lease_held: number;
+			total: number;
+			missing: number;
+			schedulable: number;
+			chosen: number;
+			inserted: number;
+		}>(sql`
 		with held as (
 			select id from ${universeIndexBackfill}
 			where id = ${lease.id}::uuid and ${stillHeldBy(lease)}
@@ -426,7 +433,7 @@ export async function fanOutIndexBackfill(
 			where exists (select 1 from held)
 			order by e.updated_at desc, e.id
 			limit ${options.limit}
-			for key share of e, u
+			for key share of e
 		), fanned_out as (
 			insert into ${canonSaveJob}
 				(universe_id, entity_id, entity_name, user_id, old_body, new_body, trigger_revision_id,
@@ -446,6 +453,7 @@ export async function fanOutIndexBackfill(
 			(select count(*) from chosen)::int as chosen,
 			(select count(*) from fanned_out)::int as inserted
 	`);
+	});
 	const row = result!;
 	return {
 		fenced: Number(row.lease_held) === 0,
@@ -518,21 +526,18 @@ export interface ResumeIndexBackfillResult {
  *
  * **What counts as progress, which is what makes the cap both reachable and safe.** The
  * counter has to mean "consecutive passes that got nowhere", or the bound punishes a slow
- * universe instead of a stuck one. Two things count as getting somewhere:
+ * universe instead of a stuck one. One thing counts: **more entries have their point than at
+ * the pass before** (`total - missing`, against the values this statement is about to
+ * overwrite). Points are landing, so the queue is draining and the backfill is working even
+ * though it is not finished. Entries written meanwhile raise what is missing without undoing
+ * that. A pass that scheduled a full `BACKFILL_MAX_PER_PASS` and has more waiting is not
+ * progress by itself: while the provider fails, every such pass fails as a whole, and counting
+ * it would retry a large world for ever with no cooldown.
  *
- * - `capped`: the pass hit `BACKFILL_MAX_PER_PASS` and there is different work waiting, so
- *   the next pass is not a repeat. This was the only signal before, and on its own it is not
- *   enough: a universe under the cap whose index jobs simply drain more slowly than one
- *   verify delay produces no capped pass at all, and would have burnt its attempts while
- *   perfectly healthy.
- * - `entities_missing` fell since the pass before. Points are landing, the queue is draining,
- *   and the backfill is working even though it is not finished. Measured against the value
- *   this same statement is about to overwrite, so it is the previous pass's number.
- *
- * Either resets the attempts to zero. Neither, `maxAttempts` times running, is a backfill
- * that has verified the same shortfall over and over, which is the entity whose embedding
- * fails every time from #745's own body: the job row reaches `done`, the point never appears,
- * and no number of further passes will change that.
+ * Progress resets the attempts to zero. None, `maxAttempts` times running, is a backfill that
+ * has verified the same shortfall over and over: an entry whose embedding fails every time
+ * (#745's own body: the job row reaches `done`, the point never appears), or a provider that is
+ * down, and then the cooldown below is the backoff.
  *
  * **Giving up ends this row, and it is no longer the end of the universe (#761).** The row goes
  * `failed` with `finished_at` and a `last_error` naming the attempts and the shortfall, which
@@ -552,8 +557,6 @@ export async function resumeIndexBackfill(
 		entitiesMissing: number;
 		scheduled: number;
 		nextRunAfterMs: number;
-		/** This pass hit its per-pass cap, so the next one has different work to do. */
-		capped: boolean;
 		maxAttempts: number;
 	}
 ): Promise<ResumeIndexBackfillResult> {
@@ -591,9 +594,9 @@ export async function resumeIndexBackfill(
 				from (
 					select
 						attempt_count,
-						(${counts.capped}::boolean
-							or entities_missing is null
-							or ${counts.entitiesMissing} < entities_missing) as progressed
+						(entities_missing is null
+							or ${counts.entitiesTotal - counts.entitiesMissing} > entities_total - entities_missing
+						) as progressed
 					from ${universeIndexBackfill}
 					where id = ${lease.id}
 				) p

@@ -5,15 +5,16 @@
  * a chunk written for one universe is never retrievable from another (SPEC.md §11.3).
  */
 import { randomUUID } from 'node:crypto';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { closeDb, eq, ownCanonDataSource, type Db } from '@canonry/db';
-import { entity, user, universe, SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { closeDb, createDb, eq, ownCanonDataSource, sql, type Db } from '@canonry/db';
+import { entity, lorePoint, user, universe, SHIPPED_ENTITY_KIND_ID } from '@canonry/db/schema';
 import { countLorePoints } from '@canonry/vector';
+import { chunkPointId } from './point-id.js';
 import { heuristicExtractor } from './extraction.js';
 import { hashingEmbedder, type Embedder } from './embedding.js';
 import { entityLoreUrl, indexEntity } from './entity-pipeline.js';
 import { retrieveForUniverse } from './retriever.js';
-import { HASH_MODEL, HASH_VECTOR_SIZE, openTestDb } from './test-db.js';
+import { HASH_MODEL, HASH_VECTOR_SIZE, openTestDb, TEST_DATABASE_URL } from './test-db.js';
 
 async function insertUniverseWithOwner(db: Db) {
 	const [owner] = await db
@@ -305,5 +306,146 @@ describe('indexEntity: cross-universe isolation (SPEC.md §11.3, issue #164)', (
 		// between B and A's chunk.
 		const asOtherUniverse = await retrieve(b.id, 'dragon egg kept in the Ember Vault');
 		expect(asOtherUniverse).toEqual([]);
+	});
+});
+
+/** A promise and the function that settles it. */
+function signal() {
+	let resolve!: () => void;
+	const promise = new Promise<void>((settle) => (resolve = settle));
+	return { promise, resolve };
+}
+
+describe('indexEntity: writers of the same rows', () => {
+	/** Waits until `n` statements of this database wait on a lock. */
+	const blocked = (n: number) =>
+		vi.waitFor(
+			async () => {
+				const [row] = await db.execute<{ n: number }>(sql`
+					select count(*)::int as n from pg_stat_activity
+					where datname = current_database() and wait_event_type = 'Lock'
+				`);
+				expect(row!.n).toBe(n);
+			},
+			{ timeout: 5_000, interval: 20 }
+		);
+
+	async function entryToIndex(body: string) {
+		const { universe: u } = await insertUniverseWithOwner(db);
+		const source = await ownCanonDataSource(db, u.id);
+		const options = {
+			dataSourceId: source.id,
+			universeId: u.id,
+			entityId: await insertEntry(u.id),
+			entityName: 'Keep',
+			body,
+			entityType: 'place',
+			entityMatchText: 'Keep',
+			embeddingModel: HASH_MODEL,
+			vectorSize: HASH_VECTOR_SIZE
+		};
+		return { universeId: u.id, source, options };
+	}
+
+	const run = (writer: Db, options: Parameters<typeof indexEntity>[1]) =>
+		indexEntity({ db: writer, extractor: heuristicExtractor, embedder: hashingEmbedder }, options);
+
+	it('lets a world be deleted while one of its entries is being written', async () => {
+		const { universeId, options } = await entryToIndex('A keep on the marsh road.');
+		const deleter = createDb(TEST_DATABASE_URL, { max: 1 });
+		const writer = createDb(TEST_DATABASE_URL, { max: 1 });
+		const locked = signal();
+		const go = signal();
+		try {
+			// The two steps of a world's deletion: its own row, then the cascade to its entries.
+			const deletion = deleter.transaction(async (tx) => {
+				await tx
+					.select({ id: universe.id })
+					.from(universe)
+					.where(eq(universe.id, universeId))
+					.for('update');
+				locked.resolve();
+				await go.promise;
+				await tx.delete(universe).where(eq(universe.id, universeId));
+			});
+			await locked.promise;
+			const written = run(writer, options);
+			written.catch(() => {});
+			await blocked(1);
+			go.resolve();
+
+			await deletion;
+			expect(await written).toBeNull();
+		} finally {
+			go.resolve();
+			await closeDb(deleter);
+			await closeDb(writer);
+		}
+	});
+
+	it('writes two runs of one entry one after the other, leaving no chunk of the first', async () => {
+		const { universeId, source, options } = await entryToIndex(
+			'The keep stands.\n\n== History ==\nIt was raised by exiles.'
+		);
+		const blocker = createDb(TEST_DATABASE_URL, { max: 1 });
+		const first = createDb(TEST_DATABASE_URL, { max: 1 });
+		const second = createDb(TEST_DATABASE_URL, { max: 1 });
+		const held = signal();
+		const release = signal();
+		const rollback = new Error('rollback');
+		try {
+			// Holds the first run inside its transaction: the id of its second chunk is taken by
+			// a row not committed yet, and never will be.
+			const blocking = blocker
+				.transaction(async (tx) => {
+					await tx.insert(lorePoint).values({
+						id: chunkPointId(source.id, entityLoreUrl(options.entityId), 1),
+						embeddingModel: HASH_MODEL,
+						universeId,
+						dataSourceId: source.id,
+						url: 'held',
+						pointKind: 'body',
+						text: '',
+						breadcrumb: '',
+						pageTitle: '',
+						pageUpdatedAt: new Date(),
+						indexedAt: new Date(),
+						sectionSummary: '',
+						questions: [],
+						excerptKeywords: [],
+						embedding: [1]
+					});
+					held.resolve();
+					await release.promise;
+					throw rollback;
+				})
+				.catch((err) => {
+					if (err !== rollback) throw err;
+				});
+			await held.promise;
+			const long = run(first, options);
+			await blocked(1);
+			const short = run(second, { ...options, body: 'The keep is gone.' });
+			await blocked(2);
+			release.resolve();
+			await blocking;
+
+			expect((await long)!.chunkCount).toBe(2);
+			expect((await short)!.chunkCount).toBe(1);
+			expect(
+				await countLorePoints(db, {
+					universeId,
+					model: HASH_MODEL,
+					dataSourceId: source.id,
+					url: entityLoreUrl(options.entityId),
+					pointKind: 'body'
+				})
+			).toBe(1);
+		} finally {
+			release.resolve();
+			await closeDb(blocker);
+			await closeDb(first);
+			await closeDb(second);
+		}
 	});
 });

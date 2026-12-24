@@ -32,7 +32,6 @@ export type {
 export {
 	RECOMMENDED_EMBEDDING_MODEL,
 	embeddingDimensionsFor,
-	assertEmbeddingWidth,
 	UnknownEmbeddingDimensionsError
 } from './models.js';
 

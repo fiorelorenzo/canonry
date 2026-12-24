@@ -2477,13 +2477,12 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 		return { id, leaseHolder, leaseExpiresAt };
 	}
 
-	function pass(lease: BackfillLease, entitiesMissing: number, capped = false) {
+	function pass(lease: BackfillLease, entitiesMissing: number, entitiesTotal = 10) {
 		return resumeIndexBackfill(db, lease, {
-			entitiesTotal: 10,
+			entitiesTotal,
 			entitiesMissing,
 			scheduled: 0,
 			nextRunAfterMs: 0,
-			capped,
 			maxAttempts: 2
 		});
 	}
@@ -2520,11 +2519,60 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 			expect(current?.status).toBe('pending');
 		}
 
-		// A flat count still resets when the pass was capped, because there is different work
-		// waiting and the next pass is not a repeat.
-		for (let i = 0; i < 4; i++) {
-			expect((await pass(await claimLike(row.id), 1, true)).deadLettered).toBe(false);
-			expect((await backfillById(row.id))?.attemptCount).toBe(0);
+		// Entries written meanwhile: more is missing than at the last pass, and more has its point
+		// too, so it is still draining.
+		for (const [missing, total] of [
+			[5, 20],
+			[9, 30],
+			[12, 40]
+		] as const) {
+			expect((await pass(await claimLike(row.id), missing, total)).deadLettered).toBe(false);
+			expect((await backfillById(row.id))?.attemptCount, `total ${total}`).toBe(0);
+		}
+	}, 45_000);
+
+	it('gives up on a large world whose entries all fail, however much is left to schedule', async () => {
+		// More entries than one pass takes, and every job ending without a point: a provider that
+		// is down. Each pass fills its cap, which is not progress.
+		const { world } = await fixture();
+		await db.insert(entity).values(
+			Array.from({ length: 2001 }, (_, i) => ({
+				universeId: world.id,
+				kindId: SHIPPED_ENTITY_KIND_ID.place,
+				name: `Hold ${i}`,
+				slug: `hold-${i}`
+			}))
+		);
+		const row = await backfillRowFor(world.id);
+		const { handlers } = createIndexBackfills({
+			db,
+			leaseMs: 60_000,
+			sweepIntervalMs: 60_000,
+			staggerMs: 300,
+			verifyDelayMs: 100,
+			retryCooldownMs: HOUR_MS,
+			retryCooldownMaxMs: HOUR_MS,
+			maxAttempts: 2
+		});
+		const failingPass = async () => {
+			const lease = await claimLike(row.id);
+			await handlers.run({ ...(await backfillById(row.id))!, ...lease });
+			await db
+				.update(canonSaveJob)
+				.set({ status: 'done', finishedAt: new Date() })
+				.where(eq(canonSaveJob.universeId, world.id));
+			return (await backfillById(row.id))!;
+		};
+		const log = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+		const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+		try {
+			expect((await failingPass()).status).toBe('pending');
+			expect((await failingPass()).status).toBe('pending');
+			expect((await failingPass()).status).toBe('failed');
+		} finally {
+			log.mockRestore();
+			errors.mockRestore();
+			await db.delete(universe).where(eq(universe.id, world.id));
 		}
 	}, 45_000);
 
@@ -2602,8 +2650,9 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 		return enqueueRetriesForDeadLetteredBackfills(db, { baseCooldownMs, maxCooldownMs });
 	}
 
-	/** Runs `sweep` while a delete of row `id` (a universe, or an entry) is open, and commits the
-	 * delete once the sweep is waiting on that row: it has read it and not yet written. */
+	/** Runs `sweep` while a delete of row `id` (a universe, or an entry) is under way: the row is
+	 * locked, and deleted (cascades and all) only once the sweep waits on it, which is the order
+	 * that deadlocks a writer holding something the cascade needs. */
 	async function deletedMidSweep<T>(
 		id: string,
 		sweep: () => Promise<T>,
@@ -2617,9 +2666,10 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 			let deleted!: () => void;
 			const gone = new Promise<void>((resolve) => (deleted = resolve));
 			const deletion = deleter.transaction(async (tx) => {
-				await tx.delete(table).where(eq(table.id, id));
+				await tx.select({ id: table.id }).from(table).where(eq(table.id, id)).for('update');
 				deleted();
 				await held;
+				await tx.delete(table).where(eq(table.id, id));
 			});
 			await gone;
 			const swept = sweep();
@@ -2630,7 +2680,7 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 					const [row] = await watcher.execute<{ n: number }>(sql`
 						select count(*)::int as n from pg_stat_activity
 						where datname = current_database() and wait_event_type = 'Lock'
-							and query like '%universe_index_backfill%'
+							and (query like '%universe_index_backfill%' or query like '%key share%')
 					`);
 					expect(row!.n).toBeGreaterThan(0);
 				},
@@ -3044,6 +3094,26 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 		expect(rowsPerEntityIgnoringRetries(await backfillJobRowsFor(world.id))).toEqual(
 			new Map([[kept.id, 1]])
 		);
+	}, 45_000);
+
+	it('lets a world be deleted while a pass is scheduling its entries', async () => {
+		const { world } = await fixture();
+		await insertEntry(world.id, 'Doomed Hold');
+		const row = await backfillRowFor(world.id);
+		const lease = await claimLike(row.id);
+
+		await expect(
+			deletedMidSweep(world.id, () =>
+				fanOutIndexBackfill(db, lease, {
+					universeId: world.id,
+					model: 'any/model',
+					locale: 'en',
+					limit: 2000,
+					batchSize: 25,
+					staggerMs: 300
+				})
+			)
+		).resolves.toMatchObject({ fenced: true, inserted: 0 });
 	}, 45_000);
 
 	it('a reclaimed pass stops at the fan-out, and says so (issue #767)', async () => {

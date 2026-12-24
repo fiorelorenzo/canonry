@@ -237,9 +237,7 @@ export function createIndexBackfills(options: IndexBackfillOptions): {
 		// How far past "now" the last batch comes due, plus a margin for the last job to actually
 		// run - which is how long a resumed pass has to wait before looking again usefully.
 		const spanMs = Math.ceil(fanOut.chosen / DEFAULT_BACKFILL_SCHEDULE_BATCH) * backfillStaggerMs;
-		// Against what could be scheduled, never against what is missing: `capped` means "this
-		// pass hit BACKFILL_MAX_PER_PASS, so the next one has different work to do", and #762
-		// reads it as progress. An entry something else is already indexing is not different work.
+		// For the log line alone: more was waiting than one pass schedules.
 		const capped = fanOut.schedulable > fanOut.chosen;
 		const counts = {
 			entitiesTotal: fanOut.total,
@@ -287,10 +285,6 @@ export function createIndexBackfills(options: IndexBackfillOptions): {
 		const resumed = await resumeIndexBackfill(conn, row, {
 			...counts,
 			nextRunAfterMs: spanMs + backfillVerifyDelayMs,
-			// A capped pass has different work waiting, and a pass that reduced the shortfall is
-			// draining even if it is not finished. `resumeIndexBackfill` owns that second half,
-			// because only it can see what the previous pass recorded.
-			capped,
 			maxAttempts
 		});
 		if (!resumed.applied) {

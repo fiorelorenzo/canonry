@@ -173,7 +173,7 @@ jobs:
       # few seconds) whether or not this run's scope actually touches @canonry/db -- cheaper
       # than a second job carrying its own checkout and install just to skip it.
       postgres:
-        image: pgvector/pgvector:pg18
+        image: pgvector/pgvector:pg18-trixie
         env:
           POSTGRES_USER: canonry
           POSTGRES_PASSWORD: canonry
@@ -323,7 +323,7 @@ jobs:
     timeout-minutes: 15
     services:
       postgres:
-        image: pgvector/pgvector:pg18
+        image: pgvector/pgvector:pg18-trixie
         env:
           POSTGRES_USER: canonry
           POSTGRES_PASSWORD: canonry

@@ -13,6 +13,7 @@ import {
 	requireIndexableDataSource
 } from '@canonry/db';
 import {
+	assertEmbeddingWidth,
 	countLorePoints,
 	deleteLorePage,
 	findPageUpdatedAt,
@@ -24,7 +25,6 @@ import { chunkWikiPage, DEFAULT_CHUNK_TOKEN_BUDGET } from './chunking.js';
 import type { ChunkExtractor } from './extraction.js';
 import type { Embedder } from './embedding.js';
 import { chunkPointId } from './point-id.js';
-import { assertEmbeddingWidth } from './models.js';
 import type { WikiClient } from './wiki-client.js';
 
 export interface IndexDataSourcePageDeps {

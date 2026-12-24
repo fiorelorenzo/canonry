@@ -189,6 +189,7 @@ describe('lore points', () => {
 			pointId: randomUUID(),
 			kind: 'portrait',
 			vector: QUERY,
+			vectorSize: 3,
 			mediaAssetIds: [randomUUID()]
 		});
 		await db.delete(universe).where(eq(universe.id, gone.universeId));
@@ -213,6 +214,7 @@ describe('prompt points', () => {
 			kind: 'portrait',
 			aspectRatio: '3:4',
 			vector: QUERY,
+			vectorSize: 3,
 			mediaAssetIds
 		});
 		const ask = {
@@ -237,6 +239,26 @@ describe('prompt points', () => {
 		]) {
 			expect(await findNearestPrompt(db, { ...ask, ...miss })).toBeNull();
 		}
+	});
+});
+
+describe('recordPrompt', () => {
+	it('refuses a vector of another width than the model’s and stores nothing', async () => {
+		const here = await world();
+		await expect(
+			recordPrompt(db, {
+				universeId: here.universeId,
+				model: MODEL,
+				pointId: randomUUID(),
+				kind: 'portrait',
+				vector: [1, 0],
+				vectorSize: 3,
+				mediaAssetIds: [randomUUID()]
+			})
+		).rejects.toThrow('2-dimension');
+		expect(
+			await db.select().from(promptPoint).where(eq(promptPoint.universeId, here.universeId))
+		).toEqual([]);
 	});
 });
 

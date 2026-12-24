@@ -104,7 +104,7 @@ five `ask-real-model` runs lost to `| head -3`). Send it to a file and read the 
 ## Working in a worktree, next to other agents
 
 **The dev services are shared, and safe to share.** `pnpm db:up` starts Postgres (the
-`pgvector/pgvector:pg18` image) on `127.0.0.1:55432` from `docker/compose.dev.yml`, once for
+`pgvector/pgvector:pg18-trixie` image) on `127.0.0.1:55432` from `docker/compose.dev.yml`, once for
 the machine: every worktree talks to that same one, because isolation happens inside it
 rather than at the service level. The web app runs on the host, so restarting it never
 touches a container. A dev Postgres still on the plain `postgres:18` image fails a migration

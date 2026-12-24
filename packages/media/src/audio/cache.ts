@@ -75,6 +75,7 @@ export async function recordAudioLayerVector(
 		model: deps.model,
 		kind: kindOf(input.loop),
 		vector: input.vector,
+		vectorSize: deps.vectorSize,
 		mediaAssetIds: [input.mediaAssetId]
 	});
 }

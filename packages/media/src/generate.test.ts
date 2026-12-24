@@ -57,7 +57,7 @@ describe('generateImages (#64-#67, #71)', () => {
 		// delete/insert.
 		await lockImageModelConfigForFile(db);
 		storageRoot = await mkdtemp(path.join(tmpdir(), 'canonry-media-test-'));
-		similarity = { db, model: 'fake/trigram' };
+		similarity = { db, model: 'fake/trigram', vectorSize: 256 };
 
 		userId = unique('media-generate-test-user');
 		await db

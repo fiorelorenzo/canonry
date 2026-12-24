@@ -67,7 +67,7 @@ vi.mock('#lib/server/media.ts', async (importOriginal) => {
 		embeddingProviderFor: () => new FakeEmbeddingProvider(),
 		similarityDeps: async () => {
 			const { db } = await import('#lib/server/db.ts');
-			return { db: db(), model: 'fake/trigram' };
+			return { db: db(), model: 'fake/trigram', vectorSize: 256 };
 		}
 	};
 });

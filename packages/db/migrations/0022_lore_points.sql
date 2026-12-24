@@ -1,5 +1,5 @@
 -- LOR-1766: the vectors move from Qdrant into this database. The image carries `pgvector`
--- (pgvector/pgvector:pg18); creating the extension needs the superuser every stack connects as.
+-- (pgvector/pgvector:pg18-trixie); creating the extension needs the superuser every stack connects as.
 CREATE EXTENSION IF NOT EXISTS vector;--> statement-breakpoint
 CREATE TABLE "lore_point" (
 	"id" uuid NOT NULL,

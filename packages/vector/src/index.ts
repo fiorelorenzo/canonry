@@ -1,7 +1,12 @@
 // Public surface of @canonry/vector (SPEC.md §11.3): the vectors in Canonry's own Postgres,
 // with `pgvector`. Every read names a universe and an embedding model.
 
-export { embeddingModelKey, type Executor, type VectorScope } from './scope.js';
+export {
+	assertEmbeddingWidth,
+	embeddingModelKey,
+	type Executor,
+	type VectorScope
+} from './scope.js';
 
 export {
 	upsertLoreChunks,

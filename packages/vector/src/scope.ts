@@ -30,3 +30,13 @@ export type Executor = Pick<Db, 'select' | 'insert' | 'delete'>;
  * straight to `halfvec`: through `::text` a generic plan parses it again on every row. */
 export const similarity = (column: AnyColumn, vector: number[]): SQL<number> =>
 	sql<number>`1 - (${column} <=> ${`[${vector.join(',')}]`}::halfvec)`;
+
+/** The columns take any width, and vectors of another width than the model's would be stored
+ * beside the right ones and make every search of that universe fail: refused before they are
+ * written. */
+export function assertEmbeddingWidth(vectors: number[][], model: string, width: number): void {
+	const wrong = vectors.find((vector) => vector.length !== width);
+	if (wrong) {
+		throw new Error(`${model} answered a ${wrong.length}-dimension vector, not ${width}`);
+	}
+}

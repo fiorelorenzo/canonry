@@ -26,7 +26,7 @@ describe('audio SFX cache (#68, against real Postgres)', () => {
 		db = openTestDb();
 		universeId = await insertCacheUniverse(db);
 		otherUniverseId = await insertCacheUniverse(db);
-		deps = { db, model: 'fake/trigram' };
+		deps = { db, model: 'fake/trigram', vectorSize: 256 };
 	});
 
 	afterAll(async () => {

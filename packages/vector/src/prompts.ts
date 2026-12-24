@@ -5,7 +5,7 @@
  */
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { promptPoint } from '@canonry/db/schema';
-import { similarity, type Executor, type VectorScope } from './scope.js';
+import { assertEmbeddingWidth, similarity, type Executor, type VectorScope } from './scope.js';
 
 export interface PromptQuery extends VectorScope {
 	/** The image feature, or `audio-loop` / `audio-once`. */
@@ -52,10 +52,13 @@ export interface PromptPoint extends VectorScope {
 	kind: string;
 	aspectRatio?: string | undefined;
 	vector: number[];
+	/** The model's width, which `vector` has to have. */
+	vectorSize: number;
 	mediaAssetIds: string[];
 }
 
 export async function recordPrompt(db: Executor, point: PromptPoint): Promise<void> {
+	assertEmbeddingWidth([point.vector], point.model, point.vectorSize);
 	await db.insert(promptPoint).values({
 		id: point.pointId,
 		embeddingModel: point.model,

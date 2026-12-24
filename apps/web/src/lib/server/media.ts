@@ -9,6 +9,7 @@
  * REPLICATE_API_TOKEN is configured for this process; that is the honest behaviour, not a
  * silent fallback that would persist a fabricated image as though it were real.
  */
+import { embeddingDimensionsFor } from '@canonry/indexing';
 import { embeddingModelKey } from '@canonry/vector';
 import { env } from '#lib/server/runtime-env.ts';
 import {
@@ -76,5 +77,9 @@ export function embeddingProviderFor(userId: string, universeId: string | null):
  * model is read from `model_config` and not from the environment (SPEC.md §9). */
 export async function similarityDeps(): Promise<SimilarityCacheDeps> {
 	const model = await resolveModel(db(), 'embedding');
-	return { db: db(), model: embeddingModelKey(model) };
+	return {
+		db: db(),
+		model: embeddingModelKey(model),
+		vectorSize: embeddingDimensionsFor(model.provider, model.modelId)
+	};
 }

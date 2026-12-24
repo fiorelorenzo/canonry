@@ -116,7 +116,9 @@ services:
     # forgetting the pin is a refused deploy and not a database that crash-loops.
     # Postgres with `pgvector`, which holds the search vectors (LOR-1766). The migration creates
     # the extension, so a release whose database is on an image without it fails at `migrate`.
-    image: pgvector/pgvector:pg${POSTGRES_MAJOR:-18}
+    # The Debian release is named: a new one brings a new glibc, under text indexes built with
+    # the old one's collation.
+    image: pgvector/pgvector:pg${POSTGRES_MAJOR:-18}-trixie
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
