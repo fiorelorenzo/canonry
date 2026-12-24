@@ -66,7 +66,9 @@ export type EmbeddingModelFactory = (resolved: ResolvedModel) => EmbeddingModel;
  *
  *  1. **The instruction prefix Qwen's model card suggests makes our retrieval worse**, in 5 of 6
  *     configurations measured (0.6b Italian: 0.750 -> 0.653). We do not send one. This is measured
- *     rather than assumed, and it should be re-measured before anyone adds one back.
+ *     rather than assumed, and it should be re-measured before anyone adds one back. Re-measured
+ *     on 4b in December 2026 (LOR-1226): the result turns on the wording, and neither of two
+ *     earned a place (`docs/models.md`).
  *  2. **Absolute cosines are on a different scale than the previous model's**, and a threshold is
  *     not transferable between models. Qwen's relevant scores sit at a median of 0.46 to 0.52
  *     where gemini's noise floor alone was 0.55. Shipping this model while keeping the old

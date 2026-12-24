@@ -152,104 +152,138 @@ spends, moved by USD 3.83 (EUR 3.31) over the same time.
 ## December 2026: the embedding model measured again (LOR-1226)
 
 Measured on 2026-12-24 with `pnpm --filter @canonry/bench embedding-compare --
---vault=.data/corpus/valdris`. **`voyage/voyage-4-large`, told whether it is embedding a query or
-a document, is the better model on this corpus. Nothing has changed: `model_config` and the
-retriever's constants are as they were, and the switch is a proposal** (see the end of this
-section).
+--vault=.data/corpus/valdris --sweep`. **Two closed-weight models are clearly better than the
+current one with their own provider's query treatment: `google/gemini-embedding-2` with Google's
+task prefixes, and `voyage/voyage-4-large` told which side it embeds. Nothing has changed:
+`model_config` and the retriever's constants are as they were.**
 
-All four are on the gateway. Questions are ranked by exact cosine with no threshold and no
-keyword boost, in the four directions of a bilingual world: the question's language, then the
-canon's. The gold chunks of `@canonry/eval` exist here all in English and all in Italian
+Every model ran bare, which is how the product calls it, and again with what its provider asks
+for:
+
+- **Qwen** (4b and 8b): a one-sentence instruction before the question, `Instruct: …\nQuery:…`.
+  Documents take none, so adding it re-indexes nothing. Two wordings, both written before the
+  run. _Ours_: "Given a question about a tabletop game world, retrieve the entries that answer
+  it, whether the question and the entry are written in English or in Italian". _Qwen's_, from its
+  model card: "Given a web search query, retrieve relevant passages that answer the query".
+- **gemini-embedding-2**: `task: question answering | query: …` and `title: none | text: …`, so
+  the documents change too. The title is left empty to embed the same content as the others.
+- **voyage-4-large**: `inputType` `query` or `document`.
+
+Questions are ranked by exact cosine with no threshold and no keyword boost, in the four
+directions of a bilingual world: the question's language, then the canon's. The gold chunks of
+`@canonry/eval` exist here all in English and all in Italian
 (`packages/bench/src/corpus/valdoria-mirror.ts`, my translations, names untranslated), so each
 direction has 20 questions over the same labels. **In a vault** puts them among 2296 English
-chunks of a community world, which is the size at which top-k decides anything; alone they are
-15 chunks and every model finds nearly all of them in the first twelve.
+chunks of a community world, which is the size at which top-k decides anything; alone they are 15
+chunks and every model finds nearly all of them in the first twelve.
 
-Recall at the product's top-k of 12, in a vault (20 questions a row, so one question is 0.05):
+Recall at the product's top-k of 12, in a vault, and against the current model the questions that
+found more and fewer. One question is 0.05, and a gap of one or two questions either way is a
+tie:
 
-| direction | qwen3-4b (current) | qwen3-8b | gemini-2 | voyage-4-large | voyage, with the hint |
-| --------- | ------------------ | -------- | -------- | -------------- | --------------------- |
-| en → en   | 0.758              | 0.775    | 0.808    | 0.800          | 0.850                 |
-| it → en   | 0.792              | 0.692    | 0.725    | 0.783          | 0.850                 |
-| en → it   | 0.550              | 0.475    | 0.675    | 0.767          | 0.850                 |
-| it → it   | 0.825              | 0.725    | 0.950    | 0.858          | 0.900                 |
+| model and treatment    | en → en       | it → en       | en → it       | it → it       | sample world |
+| ---------------------- | ------------- | ------------- | ------------- | ------------- | ------------ |
+| qwen3-4b bare, current | 0.758         | 0.792         | 0.550         | 0.825         | 0.806        |
+| qwen3-4b, ours         | 0.717 (+1 −2) | 0.675 (+0 −4) | 0.525 (+1 −1) | 0.708 (+0 −3) | 0.806        |
+| qwen3-4b, Qwen's       | 0.717 (+1 −2) | 0.717 (+0 −2) | 0.650 (+3 −0) | 0.825 (+0 −0) | 0.806        |
+| qwen3-8b bare          | 0.775 (+2 −1) | 0.692 (+0 −3) | 0.475 (+0 −2) | 0.725 (+0 −3) | 0.806        |
+| qwen3-8b, ours         | 0.692 (+2 −4) | 0.717 (+1 −2) | 0.600 (+3 −1) | 0.800 (+1 −1) | 0.806        |
+| qwen3-8b, Qwen's       | 0.825 (+4 −2) | 0.767 (+1 −1) | 0.700 (+4 −0) | 0.900 (+3 −1) | 0.833        |
+| gemini-2 bare          | 0.808 (+2 −1) | 0.725 (+2 −3) | 0.675 (+4 −1) | 0.950 (+3 −0) | 0.861        |
+| gemini-2, prefixes     | 0.950 (+5 −0) | 0.825 (+2 −1) | 0.825 (+6 −0) | 0.900 (+2 −0) | 0.917        |
+| voyage-4-large bare    | 0.800 (+4 −2) | 0.783 (+2 −2) | 0.767 (+7 −1) | 0.858 (+1 −1) | 0.861        |
+| voyage-4-large, hint   | 0.850 (+5 −2) | 0.850 (+2 −1) | 0.850 (+7 −0) | 0.900 (+2 −0) | 0.861        |
+
+"Sample world" is the 18 Ask questions over the world as the product indexes it, in the same
+vault, ranked with the keyword boost. Its per-direction counts are 1 to 5 questions.
 
 MRR, in a vault and then alone (the August measure, and the current model gives August's 0.79
 again):
 
-| direction      | qwen3-4b | qwen3-8b | gemini-2 | voyage-4-large | voyage, with the hint |
-| -------------- | -------- | -------- | -------- | -------------- | --------------------- |
-| en → en, vault | 0.660    | 0.651    | 0.642    | 0.696          | 0.777                 |
-| it → en, vault | 0.707    | 0.580    | 0.561    | 0.676          | 0.769                 |
-| en → it, vault | 0.497    | 0.437    | 0.511    | 0.586          | 0.656                 |
-| it → it, vault | 0.750    | 0.614    | 0.666    | 0.717          | 0.774                 |
-| en → en, alone | 0.789    | 0.812    | 0.708    | 0.750          | 0.823                 |
-| it → en, alone | 0.796    | 0.805    | 0.659    | 0.753          | 0.832                 |
-| en → it, alone | 0.770    | 0.803    | 0.608    | 0.688          | 0.744                 |
-| it → it, alone | 0.803    | 0.827    | 0.684    | 0.755          | 0.808                 |
+| model and treatment    | en → en | it → en | en → it | it → it | alone: en → en | it → en | en → it | it → it |
+| ---------------------- | ------- | ------- | ------- | ------- | -------------- | ------- | ------- | ------- |
+| qwen3-4b bare, current | 0.660   | 0.707   | 0.497   | 0.750   | 0.789          | 0.796   | 0.770   | 0.803   |
+| qwen3-4b, ours         | 0.638   | 0.569   | 0.518   | 0.634   | 0.768          | 0.739   | 0.745   | 0.770   |
+| qwen3-4b, Qwen's       | 0.649   | 0.644   | 0.534   | 0.713   | 0.752          | 0.770   | 0.724   | 0.771   |
+| qwen3-8b bare          | 0.653   | 0.580   | 0.432   | 0.614   | 0.810          | 0.805   | 0.803   | 0.827   |
+| qwen3-8b, ours         | 0.649   | 0.582   | 0.554   | 0.712   | 0.789          | 0.789   | 0.756   | 0.799   |
+| qwen3-8b, Qwen's       | 0.717   | 0.687   | 0.619   | 0.763   | 0.781          | 0.765   | 0.789   | 0.802   |
+| gemini-2 bare          | 0.642   | 0.561   | 0.511   | 0.666   | 0.708          | 0.659   | 0.608   | 0.684   |
+| gemini-2, prefixes     | 0.759   | 0.729   | 0.671   | 0.772   | 0.770          | 0.782   | 0.766   | 0.779   |
+| voyage-4-large bare    | 0.694   | 0.677   | 0.586   | 0.717   | 0.750          | 0.753   | 0.688   | 0.755   |
+| voyage-4-large, hint   | 0.777   | 0.765   | 0.656   | 0.752   | 0.823          | 0.832   | 0.744   | 0.783   |
 
-How many questions decide each gap against the current model, counting a gap of one or two as
-a tie:
+How it reads:
 
-- **voyage with the hint.** Recall at 12 in a vault: en → it gains 7 questions and loses none,
-  en → en gains 5 and loses 2, and the other two are ties (it → en 2 for 1, it → it 2 for none).
-  Alone, every direction is a tie on rank (within 2 net). It is behind in no direction.
-- **voyage as the product calls it**, with no hint: en → it gains 7 and loses 1, the other three
-  are ties. Alone, its ranking is behind by 4 or 5 net questions in three directions and by 2 in
-  en → en.
-- **gemini-2** ranks worse alone in all four (by 3 to 7 net) and is mixed in a vault.
-- **qwen3-8b** is level or slightly ahead alone (3 net questions in en → en, a tie elsewhere)
-  and behind in a vault with Italian questions or canon: it → en loses 3 questions and gains
-  none, it → it the same, with 7 and 6 net questions ranked lower.
+- **English to Italian is the weak direction**, 0.55 with the current model: an English question
+  about an Italian entry among English text.
+- **gemini-2 with prefixes** gains 6 questions there and loses none, gains 5 and loses none en →
+  en, and ties the other two. Alone it is 3 net questions lower on rank in it → en and it → it.
+- **voyage-4-large with the hint** gains 7 and loses none en → it, and every other direction is a
+  tie (en → en's 5 for 2 is inside chance). Alone, every direction is a tie on rank. Without the
+  hint it gains on en → it too (7 for 1).
+- **Between those two**, no direction differs by more than two questions: a tie.
+- **Qwen's instruction is sensitive to its wording.** Ours costs the current model 3 or 4
+  questions in two Italian directions. Qwen's lifts en → it by 3 (0.550 to 0.650), just past the
+  tie bar, and ties the rest, losing 2 it → en and ranking lower there (MRR 0.707 to 0.644).
+  August measured the instruction as worse in 5 of 6 configurations (`indexing/src/models.ts`).
+- **qwen3-8b with Qwen's instruction is the best open-weight setup**: 4 questions up and none down
+  en → it, a tie elsewhere. It re-indexes every world and doubles nothing but the index.
 
 A second run of the current model and of Voyage moved single questions and no verdict.
 
-On the sample world as the product indexes it, with its 18 Ask questions in the same vault, the
-per-direction counts are 1 to 5 questions and every gap is a tie; over all 18, Voyage with the
-hint gains five and loses none at 12.
-
-| model          | dimensions | query p50      | save p50       | tokens a save | EUR / 1000 saves | licence    |
-| -------------- | ---------- | -------------- | -------------- | ------------- | ---------------- | ---------- |
-| qwen3-4b       | 2560       | 628 ms, 363 ms | 573 ms, 310 ms | 112           | 0.0019           | Apache-2.0 |
-| qwen3-8b       | 4096       | 266 ms         | 282 ms         | 112           | 0.0010           | Apache-2.0 |
-| gemini-2       | 3072       | 302 ms         | 332 ms         | 103           | 0.0178           | closed     |
-| voyage-4-large | 1024       | 251 to 264 ms  | 258 ms         | 110           | 0.0114           | closed     |
+| model          | dimensions | query p50     | save p50     | tokens a save | EUR / 1000 saves | licence    |
+| -------------- | ---------- | ------------- | ------------ | ------------- | ---------------- | ---------- |
+| qwen3-4b       | 2560       | 282 to 729 ms | 310 to 678ms | 112           | 0.0019           | Apache-2.0 |
+| qwen3-8b       | 4096       | 266 to 304 ms | 282 to 316ms | 112           | 0.0010           | Apache-2.0 |
+| gemini-2       | 3072       | 292 to 309 ms | 328 to 342ms | 115 prefixed  | 0.0199           | closed     |
+| voyage-4-large | 1024       | 251 to 268 ms | 258 to 280ms | 108           | 0.0112           | closed     |
 
 Latency is from this box, one question at a time. Sample entries are short (about 110 tokens a
-save); the price scales with the entry and stays negligible. **Vector size decides the index:**
-1024 dimensions are 2.5 times smaller than today's 2560 and fit a plain `vector` HNSW index,
-3072 need `halfvec`, and 4096 are over its 4000 limit.
+save); the price scales with the entry and stays negligible. **Vector size decides the index, if
+the index moves to pgvector** (`SPEC.md` §11.3): an HNSW index there takes 2000 dimensions as
+`vector` and 4000 as `halfvec`, so 1024 fits either, 2560 and 3072 need `halfvec`, and 4096 fits
+neither.
 
-**Threshold and top-k for Voyage, derived as SPEC.md §11.4 says** (`--sweep`: cosine plus the
-shipped 0.03 keyword boost, over the vault corpora and the sample world), recorded and not
-applied:
+**Threshold and top-k, derived as `SPEC.md` §11.4 says** (cosine plus the shipped 0.03 keyword
+boost, over the sample world and the gold chunks, both in the vault), recorded and not applied:
 
-|                        | last threshold that loses nothing | threshold, one step below | top-k |
-| ---------------------- | --------------------------------- | ------------------------- | ----- |
-| voyage, with the hint  | 0.20                              | **0.15**                  | 12    |
-| voyage, without it     | 0.25                              | **0.20**                  | 12    |
-| qwen3-4b, for checking | 0.30 (0.40 on the sample world)   | 0.35 today, unchanged     | 12    |
+| model and treatment  | last floor losing nothing: sample world, gold | floor | top-k |
+| -------------------- | --------------------------------------------- | ----- | ----- |
+| qwen3-4b bare        | 0.40, 0.30                                    | 0.35  | 12    |
+| qwen3-4b, Qwen's     | 0.40, 0.30                                    | 0.35  | 12    |
+| gemini-2, prefixes   | 0.60, 0.60                                    | 0.55  | 12    |
+| voyage-4-large, hint | 0.25, 0.20                                    | 0.15  | 12    |
+| voyage-4-large bare  | 0.30, 0.25                                    | 0.20  | 12    |
 
-Past 12, sixteen sources buy at most two more questions of 40, which is the tie bar, and 32 buy
-three for nearly three times the sources, so top-k stays. The keyword boost was not swept again:
-`retrieval-sweep` does that through Qdrant once a model is in the product.
+The floor is one step below the lower of the two, except for Qwen, whose 0.35 was derived on the
+sample world and stays: on the gold chunks it costs one question of 40. Past 12, sixteen sources
+buy at most two or three more questions of 40, so top-k stays. The keyword boost was not swept
+again.
 
-**The proposal, and why it is not applied.**
+**If the current model takes Qwen's instruction**, the change is in `corpusHits`
+(`packages/tools/src/search/retrieval.ts`), which embeds the question for Ask and for
+`search_canon`: send the instructed text to the embedder, for a Qwen3 model only, and keep the
+bare question as `queryText` for the keyword boost. Nothing else changes: not
+`createGatewayEmbedder`, which indexes documents and matches imports and relation labels, not
+`GatewayEmbeddingProvider`, whose media caches compare prompt with prompt, and no document is
+embedded again. Floor 0.35 and top-k 12 stay. The table's fast search embeds its own query with a
+floor of 0.50 that was never derived (0.45 to 0.61 found at 8 with the current model), so leave it
+out. `retrieval-sweep` would send the same instruction.
 
-- What the gain is: an English question about an Italian entry among English text has a recall
-  at 12 of 0.55 with the current model and 0.85 with Voyage and the hint. It is the current
-  model's weakest direction by far, and worth knowing whatever is decided.
-- What it costs: Voyage's large model has closed weights, and SPEC.md §17 makes open weights
-  part of the promise, because a vector cannot be recomputed cheaply. `voyage-4-nano` is
-  Apache-2.0 and Voyage says it shares the 4 series' embedding space, so vectors written by the
-  large model would not be stranded; nano is not on the gateway and I did not measure it.
-- What a switch touches: every world re-indexed; `voyage` added to `KNOWN_PROVIDERS` and 1024 to
-  `EMBEDDING_DIMENSIONS`; the embedder sending the query and document hint; the retriever's
-  threshold; and `EMBEDDING_MATCH_THRESHOLDS` and `SEMANTIC_REUSE_THRESHOLD`, which are on the
-  current model's cosine scale and have to be derived again.
+**What a switch of model costs.** Both better models have closed weights, and `SPEC.md` §17 makes
+open weights part of the promise, because a vector cannot be recomputed cheaply.
+`voyage-4-nano` is Apache-2.0 and Voyage says it shares the 4 series' embedding space, so vectors
+written by the large model would not be stranded; nano is not on the gateway and I did not
+measure it. Gemini has no open sibling. Either switch also means: every world re-indexed; the
+provider and width added to `KNOWN_PROVIDERS` and `EMBEDDING_DIMENSIONS`; the embedder sending
+the prefixes or the hint; a new floor; and `EMBEDDING_MATCH_THRESHOLDS` and
+`SEMANTIC_REUSE_THRESHOLD`, which are on the current model's cosine scale, derived again.
 
-My recommendation is to keep the current model until the open-weights requirement is decided:
-it is Lorenzo's to trade. The run cost EUR 0.15.
+My recommendation is to keep the current model, bare, until the open-weights requirement is
+decided: it is Lorenzo's to trade. Qwen's instruction is free to add and free to remove, but 3
+questions of 20 in one direction, with the other wording going the other way, is too thin to ship
+on. The run cost EUR 0.28 in all.
 
 ## What was measured, and why it is measurable at all
 
