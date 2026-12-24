@@ -228,7 +228,7 @@ How it reads:
   tie bar, and ties the rest, losing 2 it → en and ranking lower there (MRR 0.707 to 0.644).
   August measured the instruction as worse in 5 of 6 configurations (`indexing/src/models.ts`).
 - **qwen3-8b with Qwen's instruction is the best open-weight setup**: 4 questions up and none down
-  en → it, a tie elsewhere. It re-indexes every world and doubles nothing but the index.
+  en → it, a tie elsewhere. It re-indexes every world, at 4096 dimensions.
 
 A second run of the current model and of Voyage moved single questions and no verdict.
 
