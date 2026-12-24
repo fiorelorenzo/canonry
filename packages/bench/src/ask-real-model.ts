@@ -10,6 +10,9 @@
  * euros of the turn. To compare the cost with the previous Ask, run the same command on `main`
  * and set the two reports side by side. What each case should show is its `expect`; reading the
  * answers against it is a person's job.
+ *
+ * `--model provider/id` puts that model in the database's `premium` row first, and `--case id`,
+ * repeated, runs those cases alone.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -26,7 +29,8 @@ import { dataDir, loadEnv, requireEnv } from './env.js';
 import { benchFixture, topUpCredits } from './fixture.js';
 import { indexCorpus } from './index-corpus.js';
 import { assertCreditAvailable } from './models/credits.js';
-import { benchModelFactory, identityGateway } from './models/factory.js';
+import { loadCatalogue } from './models/catalogue.js';
+import { benchModelFactory, identityGateway, setActiveModel } from './models/factory.js';
 import { seedWorld } from './corpus/seed.js';
 import { worldV1 } from './corpus/valdoria-reach.js';
 
@@ -218,6 +222,11 @@ function observed(model: LanguageModel, steps: string[][]): LanguageModel {
 	});
 }
 
+/** Every value given to `--name` on the command line. */
+function flagValues(name: string): string[] {
+	return process.argv.flatMap((arg, at) => (arg === name ? [process.argv[at + 1]!] : []));
+}
+
 async function main(): Promise<void> {
 	loadEnv();
 	const url = requireEnv('DATABASE_URL');
@@ -237,14 +246,17 @@ async function main(): Promise<void> {
 		await indexCorpus(db, fixture.universeId);
 		const italian = await italianWorld(db, fixture.userId);
 		await indexCorpus(db, italian);
+		const [chosen] = flagValues('--model');
+		if (chosen !== undefined) await setActiveModel(db, 'premium', chosen, await loadCatalogue());
+		const only = flagValues('--case');
+		const unknown = only.filter((id) => !CASES.some((c) => c.id === id));
+		if (unknown.length > 0) throw new Error(`no such case: ${unknown.join(', ')}`);
 
 		const premium = await resolveModel(db, 'premium');
 		const embedder = await benchEmbedder(db, fixture.universeId);
 		const vectorClient = createVectorClient();
 		const results = [];
-		// `ASK_CASES=plain,unknown` runs only those: a change to what is read needs no long draft.
-		const only = process.env.ASK_CASES?.split(',');
-		for (const item of CASES.filter((c) => !only || only.includes(c.id))) {
+		for (const item of CASES.filter((c) => only.length === 0 || only.includes(c.id))) {
 			const universeId = item.world === 'en' ? fixture.universeId : italian;
 			const steps: string[][] = [];
 			const failures: AskProposalFailure[] = [];
@@ -277,6 +289,7 @@ async function main(): Promise<void> {
 			} catch (err) {
 				error = err instanceof Error ? err.message : String(err);
 			}
+			const latencyMs = Date.now() - startedAt.getTime();
 			const drafts = [];
 			for (const id of proposals) {
 				const [row] = await db
@@ -298,13 +311,24 @@ async function main(): Promise<void> {
 				.where(and(eq(modelCall.universeId, universeId), gt(modelCall.createdAt, startedAt)));
 			const short =
 				item.minChars !== undefined && !drafts.some((draft) => draft.characters >= item.minChars!);
-			results.push({ ...item, steps, failures, loss, error, answer, drafts, short, calls });
+			results.push({
+				...item,
+				latencyMs,
+				steps,
+				failures,
+				loss,
+				error,
+				answer,
+				drafts,
+				short,
+				calls
+			});
 			const euros = calls.reduce((sum, call) => sum + call.costEur, 0);
 			const input = calls.reduce((sum, call) => sum + call.inputTokens, 0);
 			const lengths = drafts.map((draft) => draft.characters).join('+') || 'none';
 			console.log(
 				`${item.id}: ${error ?? `${steps.length} step(s), ${proposals.length} filed, ${failures.length} failed`}, ` +
-					`draft ${lengths}${short ? ' SHORT' : ''}${loss ? ' LOSS' : ''}, ${input} in, ${euros.toFixed(5)} EUR`
+					`draft ${lengths}${short ? ' SHORT' : ''}${loss ? ' LOSS' : ''}, ${input} in, ${euros.toFixed(5)} EUR, ${latencyMs} ms`
 			);
 		}
 
