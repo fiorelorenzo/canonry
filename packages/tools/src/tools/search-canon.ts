@@ -1,15 +1,9 @@
-import { getDataSource, type DataSourceRow } from '@canonry/db';
-import { quotedSentenceFromChunk } from '@canonry/lang';
 import { z } from 'zod';
 import { audienceOf, type ToolContext } from '../context.js';
-import { entryRef, findEntry, type ReadableEntry } from '../queries/entries.js';
 import { EntryRefSchema } from '../schemas.js';
 import { corpusHits, lexicalSearch } from '../search/retrieval.js';
+import { sourcesFromHits } from '../search/sources.js';
 import { defineTool } from '../tool.js';
-
-/** The `url` the indexer gives an entry's own chunks: `canonry://entity/<id>`
- * (`@canonry/indexing`'s `entityLoreUrl`). Matched by prefix because that is all a hit carries. */
-const OWN_CANON_URL = /^canonry:\/\/entity\/([0-9a-f-]{36})$/i;
 
 const SearchHit = z.object({
 	/** How it was found: "lexical" is word overlap with the entry's own text, "semantic" is the
@@ -46,50 +40,38 @@ async function semanticHits(
 ): Promise<{ status: SemanticStatus; hits: SearchHit[] }> {
 	if (!ctx.retrieval) return { status: 'unavailable', hits: [] };
 	const { status, hits: retrieved } = await corpusHits(ctx, ctx.retrieval, query);
-
 	const audience = audienceOf(ctx.caller);
-	const sources = new Map<string, DataSourceRow | null>();
-	const entries = new Map<string, ReadableEntry | undefined>();
+	const found = await sourcesFromHits(ctx, retrieved, {
+		question: query,
+		locale: ctx.locale,
+		audience
+	});
+
 	const hits: SearchHit[] = [];
-	for (const hit of retrieved) {
-		const payload = hit.payload;
-		const statement = quotedSentenceFromChunk(payload.text, query, ctx.locale);
-		const own = OWN_CANON_URL.exec(payload.url);
-		if (own) {
-			// An entry's own chunks hold its raw body, secrets included, and a chunk cannot be
-			// checked against the fence parser or the revelations, so a caller outside the GM side
-			// does not read them at all; the lexical layer covers their revealed text.
-			if (audience !== 'gm') continue;
-			const id = own[1]!;
-			if (!entries.has(id)) entries.set(id, await findEntry(ctx, id));
-			const found = entries.get(id);
-			// Another universe's entry (a base universe's own canon) is not this world's to name.
-			if (!found) continue;
-			const at = found.body.indexOf(statement);
+	for (const item of found) {
+		if (item.kind === 'entry') {
 			hits.push({
 				via: 'semantic',
-				entry: entryRef(found),
-				statement,
-				span: at >= 0 ? { start: at, end: at + statement.length } : null,
+				entry: item.entry,
+				statement: item.statement,
+				span: item.span,
 				source: null
 			});
 			continue;
 		}
-		if (!sources.has(payload.dataSourceId)) {
-			sources.set(payload.dataSourceId, await getDataSource(ctx.db, payload.dataSourceId));
-		}
-		const source = sources.get(payload.dataSourceId);
+		// A base universe's own entry is not this world's to name.
+		if (item.baseEntry) continue;
 		hits.push({
 			via: 'semantic',
 			entry: null,
-			statement,
+			statement: item.statement,
 			span: null,
 			source: {
-				title: payload.pageTitle,
-				breadcrumb: payload.breadcrumb,
-				url: payload.url,
-				attribution: source?.attribution ?? source?.name ?? 'indexed source',
-				licence: source?.licence ?? null
+				title: item.payload.pageTitle,
+				breadcrumb: item.payload.breadcrumb,
+				url: item.payload.url,
+				attribution: item.source?.attribution ?? item.source?.name ?? 'indexed source',
+				licence: item.source?.licence ?? null
 			}
 		});
 	}

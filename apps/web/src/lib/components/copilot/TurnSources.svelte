@@ -59,7 +59,9 @@
 									{source.name}
 								</a>
 								<!-- eslint-enable svelte/no-navigation-without-resolve -->
-								<span>{t.indexedBadge}{source.credit ? `, ${source.credit}` : ''}</span>
+								<!-- The attribution says where a page comes from; "indexed" is our word for it, kept
+								     only for a source that names nothing. -->
+								<span>{source.credit || t.indexedBadge}</span>
 							{/if}
 						</p>
 					</div>

@@ -242,7 +242,9 @@ async function main(): Promise<void> {
 		const embedder = await benchEmbedder(db, fixture.universeId);
 		const vectorClient = createVectorClient();
 		const results = [];
-		for (const item of CASES) {
+		// `ASK_CASES=plain,unknown` runs only those: a change to what is read needs no long draft.
+		const only = process.env.ASK_CASES?.split(',');
+		for (const item of CASES.filter((c) => !only || only.includes(c.id))) {
 			const universeId = item.world === 'en' ? fixture.universeId : italian;
 			const steps: string[][] = [];
 			const failures: AskProposalFailure[] = [];

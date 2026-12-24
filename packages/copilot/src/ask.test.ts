@@ -5,7 +5,7 @@
  * a real embedding model, exactly as packages/indexing's own retrieval-eval.test.ts does).
  */
 import { randomUUID } from 'node:crypto';
-import { and, closeDb, eq, type Db } from '@canonry/db';
+import { and, closeDb, eq, ownCanonDataSource, type Db } from '@canonry/db';
 import {
 	creditTransaction,
 	dataSource,
@@ -36,7 +36,7 @@ import {
 	type LoreChunk,
 	type QdrantClient
 } from '@canonry/vector';
-import { hashingEmbedder } from '@canonry/indexing';
+import { hashingEmbedder, heuristicExtractor, indexEntity } from '@canonry/indexing';
 import { quotedSentenceFromChunk } from '@canonry/lang';
 import { MockLanguageModelV4 } from 'ai/test';
 import type { LanguageModel } from 'ai';
@@ -540,6 +540,59 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 			attribution: 'Sample Indexed Wiki, CC BY-SA 3.0',
 			licence: 'CC BY-SA 3.0'
 		});
+	});
+
+	it('lists a sentence once under an answer, and never the row the index embeds (LOR-1791)', async () => {
+		const owner = await insertUser(db);
+		const universe = await insertHomebrewUniverse(db, { ownerUserId: owner.id });
+		const body = 'La Campana di Rame appartiene a Livia Sarti.';
+		const bell = await insertEntity(db, universe.id, {
+			type: 'item',
+			name: 'Campana di Rame',
+			body
+		});
+		const collectionName = loreCollectionNameForModel(
+			await resolveModel(db, 'embedding'),
+			universe.id
+		);
+		collectionNames.push(collectionName);
+		await indexEntity(
+			{ db, vectorClient, extractor: heuristicExtractor, embedder: hashingEmbedder },
+			{
+				dataSourceId: (await ownCanonDataSource(db, universe.id)).id,
+				universeId: universe.id,
+				entityId: bell.id,
+				entityName: 'Campana di Rame',
+				body,
+				entityType: 'item',
+				entityMatchText: `Campana di Rame\ntype: item\nsummary: ${body}`,
+				collectionName,
+				vectorSize: HASH_VECTOR_SIZE
+			}
+		);
+		let prompt = '';
+
+		const result = await runAsk({
+			db,
+			userId: owner.id,
+			universeId: universe.id,
+			question: 'Di chi è la Campana di Rame?',
+			detailLevel: 'normal',
+			locale: 'it',
+			vectorClient,
+			embedder: hashingEmbedder,
+			modelFactory: modelFactoryFor(
+				capturingStreamingModel('Di Livia Sarti.', (options) => {
+					prompt = JSON.stringify(options.prompt);
+				})
+			),
+			gateway: IDENTITY_GATEWAY
+		});
+
+		expect(result.sources).toEqual([
+			expect.objectContaining({ kind: 'own_canon', entityId: bell.id, statement: body })
+		]);
+		expect(prompt).not.toContain('summary:');
 	});
 
 	it('SPEC.md §17 rule two (issue #123): an Italian locale states the language in the system prompt, streams an Italian answer over English canon, and derives Italian follow-ups - never translating the source entity name', async () => {

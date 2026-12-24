@@ -43,7 +43,6 @@ import {
 	entityCountsByType,
 	eq,
 	InsufficientCreditsError,
-	getDataSource,
 	getProposal,
 	listEntityKindsForUniverse,
 	previewCharge,
@@ -61,11 +60,12 @@ import {
 	contentTokens,
 	functionTokens,
 	jaccard,
-	quotedSentenceFromChunk,
 	type Locale
 } from '@canonry/lang';
 import {
 	corpusHits,
+	sourcesFromHits,
+	type EntrySource,
 	findEntry,
 	findEntryNamed,
 	getEntry,
@@ -116,6 +116,9 @@ export interface OwnCanonSource {
 	entityName: string;
 	entitySlug: string;
 	statement: string;
+	/** What the meaning index matched of the entry, as it reads now: the model reads this where a
+	 * reader is shown `statement` (LOR-1791). */
+	passage?: string;
 }
 
 /** SPEC.md §7 / issue #60's minimum bar: "a derived-corpus card (badge, source name,
@@ -263,8 +266,9 @@ async function searchOwnCanon(
 	}));
 }
 
-/** Layer 2 (`corpusHits`, shared with `search_canon`): the vector index, mapped to what Ask shows
- * and prompts with. */
+/** Layer 2 (`corpusHits` and `sourcesFromHits`, shared with `search_canon`): the vector index.
+ * A hit on one of the world's entries is that entry, with a passage of it as it reads now; a page
+ * of an outside source is shown and prompted with as it was indexed. */
 async function searchIndexed(input: {
 	db: Db;
 	vectorClient: QdrantClient;
@@ -272,37 +276,67 @@ async function searchIndexed(input: {
 	universeId: string;
 	baseUniverseId: string | null;
 	question: string;
-	/** #535: the asker's locale, for `quotedSentenceFromChunk`'s content-word gate. Which
+	/** #535: the asker's locale, for the content-word gate that picks a sentence. Which
 	 * language the chunk itself is written in is a separate question this never asks, the
 	 * same way layer 1 never asks it. */
 	locale: Locale;
-}): Promise<IndexedSource[]> {
+}): Promise<{ entries: EntrySource[]; pages: IndexedSource[] }> {
+	const ctx = {
+		db: input.db,
+		universe: { id: input.universeId, baseUniverseId: input.baseUniverseId }
+	};
 	const { hits } = await corpusHits(
-		{ db: input.db, universe: { id: input.universeId, baseUniverseId: input.baseUniverseId } },
+		ctx,
 		{ vectorClient: input.vectorClient, embedder: input.embedder },
 		input.question
 	);
-
-	const dataSourceIds = [...new Set(hits.map((h) => h.payload.dataSourceId))];
-	const dataSources = await Promise.all(dataSourceIds.map((id) => getDataSource(input.db, id)));
-	const byId = new Map(dataSources.filter((d) => d !== null).map((d) => [d.id, d]));
-
-	return hits.map((hit) => {
-		const payload = hit.payload;
-		const source = byId.get(payload.dataSourceId);
-		return {
-			kind: 'indexed',
-			dataSourceId: payload.dataSourceId,
-			pageTitle: payload.pageTitle,
-			breadcrumb: payload.breadcrumb,
-			url: payload.url,
-			text: payload.text,
-			statement: quotedSentenceFromChunk(payload.text, input.question, input.locale),
-			attribution: source?.attribution ?? source?.name ?? 'indexed source',
-			licence: source?.licence ?? null,
-			licenceUrl: source?.licenceUrl ?? null
-		};
+	// The GM's side, as layer 1 searches it.
+	const found = await sourcesFromHits(ctx, hits, {
+		question: input.question,
+		locale: input.locale,
+		audience: 'gm'
 	});
+
+	return {
+		entries: found.filter((item) => item.kind === 'entry'),
+		pages: found
+			.filter((item) => item.kind === 'page')
+			.map(({ payload, statement, source }) => ({
+				kind: 'indexed',
+				dataSourceId: payload.dataSourceId,
+				pageTitle: payload.pageTitle,
+				breadcrumb: payload.breadcrumb,
+				url: payload.url,
+				text: payload.text,
+				statement,
+				attribution: source?.attribution ?? source?.name ?? 'indexed source',
+				licence: source?.licence ?? null,
+				licenceUrl: source?.licenceUrl ?? null
+			}))
+	};
+}
+
+/** One source per entry: what meaning found of an entry the words already named is read with it,
+ * and the others come after. */
+function withMeantEntries(named: OwnCanonSource[], meant: EntrySource[]): OwnCanonSource[] {
+	const passages = new Map(meant.map((source) => [source.entry.id, source.passage]));
+	const listed = new Set(named.map((source) => source.entityId));
+	return [
+		...named.map((source) => {
+			const passage = passages.get(source.entityId);
+			return passage === undefined ? source : { ...source, passage };
+		}),
+		...meant
+			.filter(({ entry }) => !listed.has(entry.id))
+			.map(({ entry, statement, passage }) => ({
+				kind: 'own_canon' as const,
+				entityId: entry.id,
+				entityName: entry.name,
+				entitySlug: entry.slug,
+				statement,
+				passage
+			}))
+	];
 }
 
 /** Deterministic follow-ups from what was actually retrieved (never a second billed
@@ -341,7 +375,7 @@ function renderSourcesForPrompt(sources: AskSource[]): string {
 	return sources
 		.map((s, i) =>
 			s.kind === 'own_canon'
-				? `[${i + 1}] ${s.entityName} (your canon, slug ${s.entitySlug}): "${s.statement}"`
+				? `[${i + 1}] ${s.entityName} (your canon, slug ${s.entitySlug}): "${s.passage ?? s.statement}"`
 				: `[${i + 1}] ${s.pageTitle} (indexed, ${s.attribution}): "${s.text}"`
 		)
 		.join('\n');
@@ -941,7 +975,7 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 			: Promise.resolve<OwnCanonSource[]>([])
 	]);
 	const ownCanon = mergeCarriedForwardOwnCanon(ownCanonFresh, ownCanonCarried);
-	const sources: AskSource[] = [...ownCanon, ...indexed];
+	const sources: AskSource[] = [...withMeantEntries(ownCanon, indexed.entries), ...indexed.pages];
 	const followUps = deriveFollowUps(input.locale, sources);
 	input.onSources?.(sources, followUps);
 
