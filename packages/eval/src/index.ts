@@ -38,11 +38,7 @@ export type {
 	ThresholdEffect
 } from './retrieval/types.js';
 export { runRetrievalEval } from './retrieval/runner.js';
-export {
-	retrievalCorpora,
-	valdoriaReachRetrieval,
-	valdoriaReachRetrievalItalian
-} from './retrieval/corpus/index.js';
+export { retrievalCorpora, valdoriaReachRetrieval } from './retrieval/corpus/index.js';
 
 export type {
 	ContradictionScore,

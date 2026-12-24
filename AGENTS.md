@@ -46,7 +46,7 @@ basis alone. They are stated in full in `SPEC.md` §3.
 ## Stack
 
 SvelteKit 3 with Svelte 5 (runes), Tailwind 4, shadcn-svelte, `adapter-node`.
-Postgres 18 for structure, Qdrant for vectors, Better Auth for sessions. AI SDK v7
+Postgres 18 for structure and, with `pgvector`, for the search vectors; Better Auth for sessions. AI SDK v7
 through **Vercel AI Gateway** (`@ai-sdk/gateway`) for text and embeddings, with
 Replicate (images) and ElevenLabs (sound) called directly, because the gateway routes
 neither. pnpm monorepo, Node 26.
@@ -89,7 +89,7 @@ Spole. No provider or protocol type may leak past that boundary.
 decision for `cheap`, `premium`, `multimodal` and `embedding`, with the numbers behind each
 one and the cost of the alternative that was not taken. `packages/bench` is the harness that
 produced it: it runs the product's own functions with a candidate swapped into
-`model_config`, against a real gateway, a real Postgres and a real Qdrant, over a corpus of
+`model_config`, against a real gateway and a real Postgres, over a corpus of
 the sample world rendered into every import format. It also carries the end-to-end runs for
 import and the Loremaster. Do not change a `model_config` row without re-running it, and do
 not add a provider to `KNOWN_PROVIDERS` without a measurement to point at.
@@ -101,11 +101,13 @@ matched the balance's movement to 0.0001 USD).
 
 ## Working in a worktree, next to other agents
 
-**The dev services are shared, and safe to share.** `pnpm db:up` starts Postgres on
-`127.0.0.1:55432` and Qdrant on `127.0.0.1:56333` from `docker/compose.dev.yml`, once for
-the machine: every worktree talks to those same two, because isolation happens inside them
+**The dev services are shared, and safe to share.** `pnpm db:up` starts Postgres (the
+`pgvector/pgvector:pg18` image) on `127.0.0.1:55432` from `docker/compose.dev.yml`, once for
+the machine: every worktree talks to that same one, because isolation happens inside it
 rather than at the service level. The web app runs on the host, so restarting it never
-touches a container.
+touches a container. A dev Postgres still on the plain `postgres:18` image fails a migration
+with `extension "vector" is not available`: `pnpm db:up` recreates it on the new image, on the
+same volume.
 
 **The dev Postgres is 18, and a volume written by 16 cannot be opened by it (LOR-1223).** A box
 whose `canonry-dev_pgdata` still holds Postgres 16 shows `database files are incompatible with
@@ -138,11 +140,7 @@ suffix and no `TEST_DATABASE_URL` that suite runs against the **dev** database, 
 place rather than dropped, which is deliberate and also means an unsuffixed run writes where a
 running dev server reads. `packages/bench` and `packages/eval` need none of this: neither has a
 test that touches Postgres. CI sets `TEST_DATABASE_URL` explicitly and keeps one deterministic
-name, and that variable still wins everywhere when it is set. Qdrant needs nothing: a vector
-test works on a scratch collection under a fresh UUID and drops it, and the web suite drops the
-collections of the universes it made when it ends. A killed run leaves some:
-`scripts/test-collection-janitor.sh`, which `test-db-janitor.sh` runs, drops a collection whose
-universe has been in no database for a day.
+name, and that variable still wins everywhere when it is set.
 
 That last part was wrong in this file for a day, and the way it was wrong is worth keeping:
 `apps/web` read only `TEST_DATABASE_URL` and `DATABASE_URL`, so the documented
@@ -217,19 +215,13 @@ and a new test that adds a writer over a whole table is a reason to ask which ot
 rows there.
 
 **A test that forces a race has two failure modes of its own, and #767 hit both in one evening.**
-The technique this repo has settled on is to hold one actor at a seam, usually by proxying the
-vector client's `scroll`, and drive the other one past it from inside the hook; #764, #766 and
-#767 all do it. The first trap is that the seam is not always reached. `unindexedEntities`
-returns early, with every entry missing and **without calling `scroll` at all**, when the
-collection does not exist, which is the ordinary state of a universe that has never indexed
-anything. So on a single-entry universe the first backfill pass never touches the seam and what
-gets held is the _verification_ pass, whose observation is `missing: 0`: a test written to
-reproduce a double-schedule reproduced a completely different write, passed, reported its own
-"did we really interleave" flag as true, and still passed with the fence deleted from the code
-it was meant to be testing. Index one entry up front so the collection exists, make a second
-entry the actual shortfall, arm the hook explicitly rather than holding the first scroll that
-comes along, and assert on the log line naming what was refused rather than only on the damage
-not happening. "A scroll was held" is not the same claim as "the held observation was the one
+The technique this repo has settled on is to hold one actor at a seam, such as a row lock held
+by a second connection or a hook in a test double, and drive the other one past it from there.
+The first trap is that the seam is not always reached: an early return above it means the held
+actor was some later one, and a test written to reproduce one write reproduces another, passes,
+and still passes with the fence deleted from the code it was meant to be testing. Arm the seam
+explicitly, and assert on the log line naming what was refused rather than only on the damage
+not happening. "Something was held" is not the same claim as "the held observation was the one
 that mattered", and only the second one is worth a test.
 
 The second trap is the wall clock, and it is the one CI finds rather than this box. #767's fence
@@ -248,12 +240,12 @@ the first of those five is what exposed the test above as decorative. A green ra
 evidence of nothing until it has been seen to fail.
 
 **Two more from #777, and the first one is why three agents in a row have now mis-measured a
-flake in this area.** The load that produces it is **sustained concurrency against the shared dev
-Qdrant**, not anything about the test, and an arm that starts a fresh process per scenario never
+flake in this area.** The load that produced it was **sustained concurrency against a shared dev
+service**, not anything about the test, and an arm that starts a fresh process per scenario never
 builds it: the single test run eight times came back 0 for 8, and 0 for 600 across parallel
 single-scenario processes, both of which read as "this does not reproduce" and mean "I ran it
 wrong". Forty scenarios inside one process with six processes at once reproduced it in a minute.
-That Qdrant is one container for the whole box, so a wave running beside you is load you did not
+That service is one container for the whole box, so a wave running beside you is load you did not
 add and cannot see, which is why the same command can be 1 in 8 for the agent who files an issue
 and 0 in 600 for the agent who picks it up. Loop the scenario inside one process before
 concluding anything, and when two arms disagree, **score both arms on the same samples**: the
@@ -273,9 +265,9 @@ cheap idempotency it suggested (skip the embed when the point already exists) wo
 the accept path, whose row is byte-identical to the backfill fan-out's, and dropped an accepted
 proposal out of retrieval for good.
 
-**`.env` is the compose stack's environment, not the test suite's.** Its `DATABASE_URL` and
-`QDRANT_URL` name the compose services (`postgres:5432`, `qdrant:6333`), which is correct
-inside that network and wrong from the host, so the tests bypass it and default to loopback.
+**`.env` is the compose stack's environment, not the test suite's.** Its `DATABASE_URL` names
+the compose service (`postgres:5432`), which is correct inside that network and wrong from the
+host, so the tests bypass it and default to loopback.
 A fresh worktree therefore needs no `.env` to run `pnpm lint`, `pnpm check` or `pnpm test`;
 it needs the dev services up, and it needs `pnpm install --frozen-lockfile` first (about
 seven seconds from the shared store), because a new worktree has no `node_modules` and the
@@ -344,7 +336,7 @@ and both re-derived it.
 **CI is three tiers now (2026-09-06).** `python3 .github/kit/bin/preflight` (the workflow
 kit's copy, so it works on any checkout; manifest at `.github/preflight.json`) runs the
 expensive stuff locally before a push happens: lint,
-typecheck, the full test suite against real Postgres and Qdrant, the production build, the
+typecheck, the full test suite against a real Postgres, the production build, the
 docker image boot, the wasm reproducibility check and the four deploy-script checks, each
 scoped by `preflight`'s own diff against `origin/main` so only what your branch can have
 broken actually runs. The landing has two checks of its own there: `landing-test`, because the root test's scope does
@@ -811,7 +803,7 @@ issue, never applied on its own authority.
 Follows the shared UI pipeline (`ui-brief-first`, `ui-design-tokens`, `ui-visual-review`;
 `uishot` renders, `uislop` scores).
 
-- `pnpm dev` (vite) needs Postgres and Qdrant up first: `pnpm db:up`
+- `pnpm dev` (vite) needs Postgres up first: `pnpm db:up`
   (`docker/compose.dev.yml`), plus a `.env` (copy `.env.example`) with at least
   `DATABASE_URL` and `BETTER_AUTH_SECRET`, since `#lib/server/auth.ts` has no insecure
   fallback for the secret. No dev port is pinned; pick a free one per the worktree
@@ -957,8 +949,8 @@ read the `moderate` and `minor` lines yourself before saying a surface is clean.
 
 ## Deployment
 
-Two isolated stacks on prodbox, `preview` and `prod`: separate database, secrets,
-subdomain and Qdrant instance. Three containers each (web, Postgres, Qdrant). Each app
+Two isolated stacks on prodbox, `preview` and `prod`: separate database, secrets and
+subdomain. Two containers each (web, Postgres). Each app
 releases on its own tag, `app-vX.Y.Z` for the product and `landing-vX.Y.Z` for the landing
 (`apps.json` `tagPrefix`, `scripts/deploy/resolve-release.sh`); the old bare `vX.Y.Z` tags are
 history and trigger nothing, never delete or move them. A tag triggers the deploy of its app

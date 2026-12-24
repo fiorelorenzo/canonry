@@ -155,8 +155,7 @@ export async function queryLore(db: Executor, query: LoreQuery): Promise<LoreHit
 	return rows
 		.filter(
 			(row) =>
-				row.score >= threshold &&
-				!patterns.some((pattern) => urlMatchesPattern(row.url, pattern))
+				row.score >= threshold && !patterns.some((pattern) => urlMatchesPattern(row.url, pattern))
 		)
 		.map((row) => ({
 			id: row.id,
@@ -205,7 +204,10 @@ const pageOf = (page: LorePage): SQL =>
  * which only ever has body chunks, wants. `pointKind: 'body'` is what keeps an entry's name
  * point when its body is emptied (issue #703).
  */
-export async function deleteLorePage(db: Executor, page: LorePage & { url: string }): Promise<void> {
+export async function deleteLorePage(
+	db: Executor,
+	page: LorePage & { url: string }
+): Promise<void> {
 	await db.delete(lorePoint).where(pageOf(page));
 }
 
@@ -230,10 +232,6 @@ export async function findPageUpdatedAt(
 
 /** Whether this world has anything to search under this model. */
 export async function hasLorePoints(db: Executor, scope: VectorScope): Promise<boolean> {
-	const rows = await db
-		.select({ id: lorePoint.id })
-		.from(lorePoint)
-		.where(scopeOf(scope))
-		.limit(1);
+	const rows = await db.select({ id: lorePoint.id }).from(lorePoint).where(scopeOf(scope)).limit(1);
 	return rows.length > 0;
 }

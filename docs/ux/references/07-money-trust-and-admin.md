@@ -120,7 +120,7 @@ Obsidian stores every note as a markdown file on the user's own filesystem: "Bec
 
 **Take** G10's one sentence below the landing demo should make Obsidian's exact argument in Canonry's own terms: the wiki is markdown on export, so the world outlives Canonry. That is a stronger, more specific claim than "you can export your data," and it is the sentence that answers the Realm Works objection DECISIONS.md names directly: a world's canon should not die with the tool that helped write it.
 
-**Leave** Obsidian's file-over-app promise is load-bearing for the *entire product*: there is no server, the vault is the source of truth every day, not just at export time. Canonry's canon lives in Postgres and Qdrant day to day; F4's zip is a periodic, deliberately unadvertised safety valve, not the primary storage model. Do not let the sentence imply live, continuous file-level portability we do not offer.
+**Leave** Obsidian's file-over-app promise is load-bearing for the *entire product*: there is no server, the vault is the source of truth every day, not just at export time. Canonry's canon lives in Postgres day to day; F4's zip is a periodic, deliberately unadvertised safety valve, not the primary storage model. Do not let the sentence imply live, continuous file-level portability we do not offer.
 
 ## Fastmail — an export that is complete, plain, and never once advertised
 

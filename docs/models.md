@@ -454,30 +454,16 @@ names figure across to labels without measuring.
 ### Changing this row is not free, and it used to read as though it were (issue #773)
 
 Everything above talks about the `embedding` row as a switchable configuration value, the same
-way `cheap` and `premium` are. It is not. `loreCollectionNameForModel`
-(`packages/vector/src/collections.ts`) keys a universe's Qdrant collection on
-`(provider, modelId, universeId)`, deliberately, so that a model change can never read or write
-vectors another model wrote. So changing this row does not re-point a collection: it points the
-entire product at a **different collection**, which does not exist until the next save creates
-it.
+way `cheap` and `premium` are. It is not. Every point is filed under the model that made it
+(`lore_point.embedding_model`), deliberately, so that a model change can never compare vectors of
+two models. So changing this row leaves every entry without a point the product reads: Ask finds
+no passage by meaning, and layer 1 of Ask (word overlap over the entries' own bodies) keeps
+answering, which is what hides it (measured in #773, on the vector store of the time). No data is
+lost, and the old model's rows stay until their entries are saved again or deleted.
 
-What that looks like, measured against the dev Qdrant on 2026-08-25 rather than reasoned about.
-The old collection is left in place beside the new one, is not dropped and is not rewritten; its
-points survive at their original declared width (2560 for `qwen3-embedding-4b`, and Qdrant
-refuses a 1024-wide vector into it with a 400). Nothing throws, because both readers ask
-`collectionExists` first: `searchIndexed` in `@canonry/copilot` returns no indexed sources and
-`unindexedEntities` reports every entry missing. So a universe that was fully indexed a second
-ago now answers nothing, with no error and no log line, and layer 1 of Ask (word overlap over
-the entries' own bodies, which never touches Qdrant) keeps answering, which is what hides it.
-No data is lost: a repair is a re-index and not a restore, and one universe accumulates one
-collection per model it has ever been indexed under, with nothing pruning them.
-
-Since #773 the repair is automatic rather than a thing to remember.
-`enqueueBackfillsForEmbeddingModelChange` runs in the canon-save worker's existing backfill
-sweep, detects the change out of `model_config`'s own history (the active `embedding` row
-against the most recently deactivated one), and enqueues one `universe_index_backfill` row per
-universe that predates the change and has at least one entry. It is detection rather than a
-notification from `/admin/models` because the swap has more than one writer, including `psql`.
+The repair is automatic. The canon-save worker's backfill sweep enqueues a
+`universe_index_backfill` row for every universe holding an entry with no point under the active
+model (`enqueueMissingPointBackfills`), whoever changed the row, `psql` included.
 
 Two consequences to hold in mind before changing this row on a real install. It is a fan-out
 over every universe from one save, which is correct (a swap really does invalidate all of them)
@@ -485,8 +471,8 @@ and is paced rather than instant: the backfill poller takes one universe at a ti
 lease, each pass schedules at most `BACKFILL_MAX_PER_PASS` index jobs staggered by `run_after`,
 and every one of them stays behind a GM's own save. And it is a real re-embedding of every entry
 in the install, so the cost is the whole corpus at the new model's rate, not the delta. Swapping
-back does not avoid it: the old collection is intact but stale by everything written while the
-other model was active, and #773's detection enqueues a catch-up for that direction too.
+back does not avoid all of it: the old model's points are still there, stale by everything
+written while the other model was active.
 
 ## The import matcher's candidate pool: still ordered by slug
 
@@ -561,7 +547,7 @@ costs nothing in the weighting and is no use to the GM.
   scorer sees the whole pool, every count up to 209 of a type is the one `embedding-distance`
   gets, with either filler (the table below). It costs embeddings, at USD 0.02 per million
   tokens, and no index or vector search.
-- A search in Qdrant would not see the job's own pending creates, which have no vectors, and on
+- A search of the vector index would not see the job's own pending creates, which have no vectors, and on
   a first import they are the whole pool.
 
 The pre-filter at 200 over the `slug` pool, under the embedding scorer, from the same two runs
@@ -904,10 +890,10 @@ pnpm --filter @canonry/bench scene-images                       # every arm, 30 
 pnpm --filter @canonry/bench scene-images -- --arm seedream-4   # one arm
 ```
 
-Needs `AI_GATEWAY_API_KEY`, a live Qdrant, and a `DATABASE_URL` whose name ends in `_bench`
+Needs `AI_GATEWAY_API_KEY` and a `DATABASE_URL` whose name ends in `_bench`
 or `_e2e`; the runner refuses anything else, because it writes real proposals, revisions and
-`model_call` rows on purpose. `scene-images` additionally needs `REPLICATE_API_TOKEN`, needs
-no Qdrant, and spends about EUR 0.65 for a full sweep, so `--arm` exists to avoid re-running
+`model_call` rows on purpose. `scene-images` additionally needs `REPLICATE_API_TOKEN` and
+spends about EUR 0.65 for a full sweep, so `--arm` exists to avoid re-running
 the arms that were fine. The images themselves land in `packages/bench/.data/scene/<arm>/`,
 which is gitignored: a run is evidence for one afternoon and the table above is what gets
 committed.

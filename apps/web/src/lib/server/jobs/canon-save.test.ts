@@ -2265,8 +2265,6 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 		// that save's propagation is the one thing `canon_save_job` exists to deliver on time. So
 		// the fan-out is `on conflict do nothing`, and this is that assertion.
 		const { owner, world } = await fixture();
-		const embeddingModel = await resolveModel(db, 'embedding');
-		const modelKey = embeddingModelKey(embeddingModel);
 		const queue = testQueue({
 			backfillUniverseId: world.id,
 			embeddingModelFactory: fakeEmbeddingModelFactory()
@@ -2372,8 +2370,6 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 		// exactly the same shortfall. No pass is ever capped and the missing count never falls,
 		// so nothing here is progress and the cap is the only thing that can end it.
 		const { owner, world } = await fixture();
-		const embeddingModel = await resolveModel(db, 'embedding');
-		const modelKey = embeddingModelKey(embeddingModel);
 		const queue = testQueue({
 			backfillUniverseId: world.id,
 			maxAttempts: 2,
@@ -2606,9 +2602,13 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 		return enqueueRetriesForDeadLetteredBackfills(db, { baseCooldownMs, maxCooldownMs });
 	}
 
-	/** Runs `sweep` while a delete of `worldId` is open, and commits the delete once the sweep
-	 * is waiting on the universe's row: the sweep has read the world and not yet written. */
-	async function deletedMidSweep<T>(worldId: string, sweep: () => Promise<T>): Promise<T> {
+	/** Runs `sweep` while a delete of row `id` (a universe, or an entry) is open, and commits the
+	 * delete once the sweep is waiting on that row: it has read it and not yet written. */
+	async function deletedMidSweep<T>(
+		id: string,
+		sweep: () => Promise<T>,
+		table: typeof universe | typeof entity = universe
+	): Promise<T> {
 		const deleter = createDb(DATABASE_URL, { max: 1 });
 		const watcher = createDb(DATABASE_URL, { max: 1 });
 		try {
@@ -2617,7 +2617,7 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 			let deleted!: () => void;
 			const gone = new Promise<void>((resolve) => (deleted = resolve));
 			const deletion = deleter.transaction(async (tx) => {
-				await tx.delete(universe).where(eq(universe.id, worldId));
+				await tx.delete(table).where(eq(table.id, id));
 				deleted();
 				await held;
 			});
@@ -2826,8 +2826,6 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 		// `status claimed, attempts 1`. What this test adds over the three separately is that the
 		// `failed` row it retries is one the product produced, not one inserted as `failed`.
 		const { owner, world } = await fixture();
-		const embeddingModel = await resolveModel(db, 'embedding');
-		const modelKey = embeddingModelKey(embeddingModel);
 		const queue = testQueue({
 			backfillUniverseId: world.id,
 			maxAttempts: 2,
@@ -3027,36 +3025,25 @@ describe('createCanonSaveJobQueue (SPEC.md §5.1/§5.2: propagation and audit on
 		const doomed = await insertEntry(world.id, 'Doomed Hold');
 		const row = await backfillRowFor(world.id);
 		const lease = await claimLike(row.id);
-		const deleter = createDb(DATABASE_URL, { max: 1 });
-		const deleted = Promise.withResolvers<void>();
-		const commit = Promise.withResolvers<void>();
-		try {
-			const deletion = deleter.transaction(async (tx) => {
-				await tx.delete(entity).where(eq(entity.id, doomed.id));
-				deleted.resolve();
-				await commit.promise;
-			});
-			await deleted.promise;
-			const pass = fanOutIndexBackfill(db, lease, {
-				universeId: world.id,
-				model: 'any/model',
-				locale: 'en',
-				limit: 2000,
-				batchSize: 25,
-				staggerMs: 300
-			});
-			// Long enough for the pass to be waiting on the deletion's lock.
-			await delay(300);
-			commit.resolve();
-			await deletion;
-			expect(await pass).toMatchObject({ fenced: false, inserted: 1 });
-			expect(rowsPerEntityIgnoringRetries(await backfillJobRowsFor(world.id))).toEqual(
-				new Map([[kept.id, 1]])
-			);
-		} finally {
-			commit.resolve();
-			await closeDb(deleter);
-		}
+
+		const pass = await deletedMidSweep(
+			doomed.id,
+			() =>
+				fanOutIndexBackfill(db, lease, {
+					universeId: world.id,
+					model: 'any/model',
+					locale: 'en',
+					limit: 2000,
+					batchSize: 25,
+					staggerMs: 300
+				}),
+			entity
+		);
+
+		expect(pass).toMatchObject({ fenced: false, inserted: 1 });
+		expect(rowsPerEntityIgnoringRetries(await backfillJobRowsFor(world.id))).toEqual(
+			new Map([[kept.id, 1]])
+		);
 	}, 45_000);
 
 	it('a reclaimed pass stops at the fan-out, and says so (issue #767)', async () => {
