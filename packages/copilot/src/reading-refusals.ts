@@ -196,12 +196,21 @@ export function isNoNewName(
 	});
 }
 
-/** What stands before the place somebody is put in. */
-const PLACE_PREPOSITIONS = set('in at to from a ad');
+/** What stands before the place somebody is in. "from" and "to" say where they come from or go,
+ * which is not where they are. */
+const PLACE_PREPOSITIONS = set('in at a ad');
+/** Where "a" or "ad" follows one of these it says where somebody goes. */
+const GOING = set(
+	'va vanno andò andato andata andati torna tornò tornato tornata parte partì partito partita ' +
+		'arriva arrivò arrivato arrivata recato recata diretto diretta'
+);
+/** Words that point at the entry the sentence is written in. */
+const HERE = set('here qui qua quassù quaggiù');
 
-/** The part of the entry's own name that `sentence` puts somebody in, written as a name of its
+/** The part of the entry's own name that `sentence` says somebody is in, written as a name of its
  * own: "Vellmar" in "born in Vellmar" in the entry "Vellmar Keep", which does not say the keep.
- * Null where the sentence writes the name whole, or the part after an article ("in the Keep"). */
+ * Null where the sentence writes the name whole, or also points at the entry ("here", "in the
+ * Keep"): which of the two a claim means cannot be told from the words. */
 export function placeWritten(
 	sentence: string,
 	names: readonly string[],
@@ -210,19 +219,25 @@ export function placeWritten(
 	const written = writtenWords(sentence);
 	const said = wordsOf(sentence);
 	const full = names.map((name) => wordsOf(withoutArticle(name)));
+	if (said.some((word) => HERE.has(word))) return null;
 	if (full.some((words) => words.length > 0 && indexOfWords(said, words) >= 0)) return null;
+	const going = said.some((word) => GOING.has(word));
+	let place: string | null = null;
 	for (const words of full) {
 		for (let cut = 1; cut < words.length; cut++) {
 			for (const part of [words.slice(0, cut), words.slice(cut)]) {
-				const at = indexOfWords(said, part);
-				if (at < 1 || written[at]![0] !== written[at]![0]!.toUpperCase()) continue;
-				const previous = said[at - 1]!;
-				if (!PLACE_PREPOSITIONS.has(previous) || reads(isArticle, previous, said, language)) {
-					continue;
+				for (let at = 1; at < said.length; at++) {
+					if (!part.every((word, i) => said[at + i] === word)) continue;
+					const previous = said[at - 1]!;
+					if (reads(isDeterminer, previous, said, language)) return null;
+					const capital = written[at]![0] === written[at]![0]!.toUpperCase();
+					const toward = going && (previous === 'a' || previous === 'ad');
+					if (capital && !toward && PLACE_PREPOSITIONS.has(previous)) {
+						place ??= written.slice(at, at + part.length).join(' ');
+					}
 				}
-				return written.slice(at, at + part.length).join(' ');
 			}
 		}
 	}
-	return null;
+	return place;
 }

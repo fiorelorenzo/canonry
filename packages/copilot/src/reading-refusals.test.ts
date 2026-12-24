@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isNoNewName, isStateValue, withoutTitle } from './reading-refusals.js';
+import { isNoNewName, isStateValue, placeWritten, withoutTitle } from './reading-refusals.js';
 
 describe('isStateValue (LOR-1299)', () => {
 	it.each([
@@ -161,5 +161,28 @@ describe('the entry’s language decides what "a" is (LOR-1299)', () => {
 	it('takes "a" for an article in an English entry, however short the sentence', () => {
 		expect(isNoNewName('Ranger', 'A Ranger.', [], [], 'en')).toBe(true);
 		expect(isStateValue('widow', 'A widow.', 'en')).toBe(false);
+	});
+});
+
+describe('placeWritten (LOR-1299)', () => {
+	const keep = (sentence: string) => placeWritten(sentence, ['Vellmar Keep'], 'en');
+	const rocca = (sentence: string) => placeWritten(sentence, ['La Rocca di Vellmar'], 'it');
+
+	it('reads the part of the entry’s name a sentence puts somebody in', () => {
+		expect(keep('She was born in Vellmar.')).toBe('Vellmar');
+		expect(rocca('È nata a Vellmar.')).toBe('Vellmar');
+	});
+
+	it.each([
+		['The prisoner is held in the Keep, far from Vellmar.', keep],
+		['She came from Vellmar and now lives here.', keep],
+		['Born in Vellmar, she has lived here ever since.', keep],
+		['Il prigioniero è tenuto nella Rocca, lontano da Vellmar.', rocca],
+		['È venuta da Vellmar e ora vive qui.', rocca],
+		['Nata a Vellmar, da allora vive qua.', rocca],
+		['She went to Vellmar last spring.', keep],
+		['È andata a Vellmar in primavera.', rocca]
+	])('leaves "%s" to the entry', (sentence, placed) => {
+		expect(placed(sentence)).toBeNull();
 	});
 });
