@@ -103,6 +103,7 @@
 	} from './rows';
 	import { looksLikeQuestion } from './question';
 	import { paletteState } from './palette-state.svelte';
+	import OnlyYou from '#lib/components/table/OnlyYou.svelte';
 	import { quickAskState } from '#lib/components/copilot/quick-ask-state.svelte.ts';
 
 	let {
@@ -116,7 +117,8 @@
 		onNavigate,
 		placeholder,
 		autofocus = true,
-		canAsk = true
+		canAsk = true,
+		onTable = false
 
 		/** 'dialog' (default): A3's own overlay, opened by mod+K. 'docked': #285's
 		 * floating panel, which mounts this same input inline. */
@@ -144,6 +146,8 @@
 		autofocus?: boolean;
 		/** Dialog only: whether this page has a Loremaster to take a question. */
 		canAsk?: boolean;
+		/** On the table screen, where a GM-only entry is marked (LOR-1795). */
+		onTable?: boolean;
 	} = $props();
 
 	const t = $derived(messages(locale).shell.palette);
@@ -387,7 +391,10 @@
 			>
 				<KindSymbol kind={kinds().root(hit.type)} size="sm" />
 				<span class="min-w-0 truncate font-semibold">{hit.name}</span>
-				{#if hit.matchedAlias}
+				{#if onTable && hit.onlyYou}
+					<OnlyYou {locale} />
+				{/if}
+				{#if hit.matchedAlias && !(onTable && hit.onlyYou)}
 					<span class="shrink-0 text-meta text-muted">
 						{t.akaHint(aliasLabel({ text: hit.matchedAlias, language: hit.matchedAliasLanguage }))}
 					</span>

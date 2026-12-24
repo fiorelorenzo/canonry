@@ -12,13 +12,15 @@ export interface KnowledgeOptions {
 	atSession?: number | null;
 	/** Reads a GM's own translation of their predicate, where there is one. */
 	locale?: string;
+	/** Claims whose words stay off the table screen (`offScreenClaimIds`). */
+	without?: ReadonlySet<string>;
 }
 
 export async function knowledgeFor(
 	db: Db,
 	universeId: string,
 	entityIds: readonly string[],
-	{ atSession = null, locale }: KnowledgeOptions = {}
+	{ atSession = null, locale, without }: KnowledgeOptions = {}
 ): Promise<Map<string, PinKnowledge[]>> {
 	const found = new Map<string, PinKnowledge[]>();
 	if (entityIds.length === 0) return found;
@@ -28,6 +30,7 @@ export async function knowledgeFor(
 	const object = alias(entity, 'object');
 	const rows = await db
 		.select({
+			id: claim.id,
 			subjectId: claim.subjectEntityId,
 			objectId: claim.objectEntityId,
 			literal: claim.objectLiteral,
@@ -39,8 +42,10 @@ export async function knowledgeFor(
 			translatedInverse: relationTypeLabel.inverseLabel,
 			subjectName: subject.name,
 			subjectSlug: subject.slug,
+			subjectVisibility: subject.visibility,
 			objectName: object.name,
-			objectSlug: object.slug
+			objectSlug: object.slug,
+			objectVisibility: object.visibility
 		})
 		.from(claim)
 		.innerJoin(relationType, eq(relationType.id, claim.predicateId))
@@ -80,6 +85,7 @@ export async function knowledgeFor(
 
 	const wanted = new Set(ids);
 	for (const row of rows) {
+		if (without?.has(row.id)) continue;
 		const marks = {
 			key: row.key,
 			read: row.sourceKind === 'reading',
@@ -91,7 +97,8 @@ export async function knowledgeFor(
 			add(row.subjectId, { ...marks, kind: 'fact', label, value: String(row.literal.value) });
 			continue;
 		}
-		if (wanted.has(row.subjectId)) {
+		// What ties an entry to a GM-only one is not said on this screen (LOR-1795).
+		if (wanted.has(row.subjectId) && row.objectVisibility !== 'gm_only') {
 			add(row.subjectId, {
 				...marks,
 				kind: 'link',
@@ -101,7 +108,7 @@ export async function knowledgeFor(
 				slug: row.objectSlug!
 			});
 		}
-		if (wanted.has(row.objectId)) {
+		if (wanted.has(row.objectId) && row.subjectVisibility !== 'gm_only') {
 			add(row.objectId, {
 				...marks,
 				kind: 'link',

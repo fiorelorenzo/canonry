@@ -5,7 +5,7 @@
  * and the response carries the server-measured elapsed time so the client renders the real
  * number rather than a promise about it (decision E2 rejects any promised timing).
  */
-import { SessionContextEntityError, sessionOrdinalOf } from '@canonry/db';
+import { offScreenClaimIds, SessionContextEntityError, sessionOrdinalOf } from '@canonry/db';
 import { declareContextAndPin } from '@canonry/warm';
 import { error } from '@sveltejs/kit';
 import { db } from '#lib/server/db.ts';
@@ -34,6 +34,8 @@ export const POST: RequestHandler = async (event) => {
 
 	const conn = db();
 	const start = performance.now();
+	// LOR-1795: what was read from a secret pins nobody and is said of nobody.
+	const without = await offScreenClaimIds(conn, access.universe.id);
 	const { context, pinned } = await declareContextAndPin(
 		conn,
 		{
@@ -44,7 +46,7 @@ export const POST: RequestHandler = async (event) => {
 			moment: body.moment ?? '',
 			situation: body.situation ?? ''
 		},
-		{ locale: event.locals.locale }
+		{ locale: event.locals.locale, without }
 	).catch((err: unknown) => {
 		if (err instanceof SessionContextEntityError) error(404, err.message);
 		throw err;
@@ -69,7 +71,8 @@ export const POST: RequestHandler = async (event) => {
 			atSession: context.sessionEntityId
 				? await sessionOrdinalOf(conn, context.sessionEntityId)
 				: null,
-			locale: event.locals.locale
+			locale: event.locals.locale,
+			without
 		}),
 		elapsedMs
 	};

@@ -22,7 +22,7 @@ import {
 	type GatewayCredentials
 } from '@canonry/ai';
 import type { Db, EntitySearchHit } from '@canonry/db';
-import { searchEntitiesByNameOrAlias } from '@canonry/db';
+import { offScreenEntries, searchEntitiesByNameOrAlias } from '@canonry/db';
 import { scoreLoreHits } from '@canonry/indexing';
 import { stripSecretsForPlayers } from '@canonry/lang';
 import { GatewayEmbeddingProvider, type EmbeddingProvider } from '@canonry/media';
@@ -91,7 +91,13 @@ export async function instantSearch(
 	// this" card read mid-scene should never show `[[double brackets]]` syntax, same
 	// discipline `stripMentionSyntax`'s other callers (the Facts panel, image prompts)
 	// already apply to a body excerpt.
-	return hits.map((hit) => ({ ...hit, excerpt: stripMentionSyntax(hit.excerpt) }));
+	// LOR-1795: a GM-only entry is found, and this screen gets its name and nothing it says or
+	// is also called.
+	return hits.map((hit) =>
+		hit.onlyYou
+			? { ...hit, excerpt: '', aliases: [], matchedAlias: null, matchedAliasLanguage: null }
+			: { ...hit, excerpt: stripMentionSyntax(hit.excerpt) }
+	);
 }
 
 /**
@@ -178,6 +184,13 @@ export async function fastLaneSearch(
 
 	// Best first. The builder gives an entry once; a page comes once per chunk, and the list is
 	// keyed by url, so its first chunk is its row.
+	const onlyYou = (
+		await offScreenEntries(
+			deps.db,
+			sources.flatMap((found) => (found.kind === 'page' ? [] : [found.entry.id])),
+			new Set()
+		)
+	).onlyYou;
 	const rows = new Map<string, FastLaneHit>();
 	for (const found of sources) {
 		if (rows.size === FAST_LANE_ROWS) break;
@@ -195,7 +208,8 @@ export async function fastLaneSearch(
 				type: kind,
 				matchedAlias: null,
 				matchedAliasLanguage: null,
-				excerpt: found.kind === 'entry' ? found.statement : ''
+				onlyYou: onlyYou.has(id),
+				excerpt: found.kind === 'entry' && !onlyYou.has(id) ? found.statement : ''
 			});
 		}
 	}

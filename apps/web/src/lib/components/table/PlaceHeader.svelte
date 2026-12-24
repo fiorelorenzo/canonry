@@ -7,6 +7,7 @@
 	import { resolve } from '$app/paths';
 	import DoorOpenIcon from '@lucide/svelte/icons/door-open';
 	import MapPinnedIcon from '@lucide/svelte/icons/map-pinned';
+	import OnlyYou from '#lib/components/table/OnlyYou.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { KindSymbol } from '#lib/components/ui/kind-symbol/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
@@ -16,7 +17,9 @@
 		universeSlug,
 		placeName,
 		placeSlug,
+		placeOnlyYou,
 		sessionName,
+		sessionOnlyYou,
 		locale,
 		onChangePlace,
 		onEnd
@@ -24,7 +27,9 @@
 		universeSlug: string;
 		placeName: string;
 		placeSlug: string | null;
+		placeOnlyYou: boolean;
 		sessionName: string | null;
+		sessionOnlyYou: boolean;
 		locale: Locale;
 		onChangePlace: () => void;
 		onEnd: () => Promise<void>;
@@ -60,8 +65,16 @@
 			{:else}
 				{placeName}
 			{/if}
+			{#if placeOnlyYou}
+				<OnlyYou {locale} class="ml-1.5 align-middle font-sans" />
+			{/if}
 		</h2>
-		<p class="text-body text-muted">{sessionName ? t.session(sessionName) : t.noSession}</p>
+		<p class="text-body text-muted">
+			{sessionName ? t.session(sessionName) : t.noSession}
+			{#if sessionOnlyYou}
+				<OnlyYou {locale} class="ml-1.5" />
+			{/if}
+		</p>
 	</div>
 	<div class="flex flex-wrap items-center gap-2">
 		<Button type="button" variant="secondary" class="h-11" onclick={onChangePlace}>

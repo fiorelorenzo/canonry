@@ -41,6 +41,9 @@
 		description: string;
 		layerCount: number;
 		stale: boolean;
+		/** LOR-1795: the pack is for a place that keeps something off the screen, so none of
+		 * its words are shown. */
+		quiet?: boolean;
 	}
 
 	let {
@@ -250,7 +253,9 @@
 	{#if !started && !pack}
 		<p class="mt-2 text-body text-muted">{t.noPackYet}</p>
 	{:else if !started}
-		<p class="mt-2 text-body text-ink-2">{pack?.description}</p>
+		{#if pack?.description}
+			<p class="mt-2 text-body text-ink-2">{pack.description}</p>
+		{/if}
 		<p class="text-meta text-muted">
 			{t.layerSummary(pack?.layerCount ?? 0, pack?.stale ?? false)}
 		</p>
@@ -273,7 +278,9 @@
 			</p>
 		{/if}
 
-		<p class="mt-2 text-body text-ink-2">{currentDescription}</p>
+		{#if !pack?.quiet}
+			<p class="mt-2 text-body text-ink-2">{currentDescription}</p>
+		{/if}
 
 		{#if loadErrors.length > 0}
 			<p class="mt-1 text-meta text-danger">
@@ -320,14 +327,15 @@
 		</div>
 
 		<ul class="mt-3 flex flex-col gap-1.5" aria-label={t.layersAriaLabel}>
-			{#each activeLayers as layer (layer.id)}
+			{#each activeLayers as layer, index (layer.id)}
+				{@const name = pack?.quiet ? t.layer(index + 1) : layer.prompt}
 				{@const layerState = layerVolumes[layer.id] ?? { muted: false, volume: layer.volume }}
 				<li class="flex flex-wrap items-center gap-x-2 text-meta">
 					<button
 						type="button"
 						class="grid size-11 flex-none cursor-pointer place-items-center rounded-md text-ink hover:bg-frame"
 						aria-pressed={layerState.muted}
-						aria-label={layerState.muted ? t.unmuteLayer(layer.prompt) : t.muteLayer(layer.prompt)}
+						aria-label={layerState.muted ? t.unmuteLayer(name) : t.muteLayer(name)}
 						onclick={() => toggleMute(layer.id)}
 					>
 						{#if layerState.muted}
@@ -341,10 +349,10 @@
 					>
 						{layer.loopType}
 					</span>
-					<span class="min-w-0 flex-1 truncate text-ink-2">{layer.prompt}</span>
+					<span class="min-w-0 flex-1 truncate text-ink-2">{name}</span>
 					<input
 						class="h-11 w-full accent-primary"
-						aria-label={layer.prompt}
+						aria-label={name}
 						type="range"
 						min="0"
 						max="1"

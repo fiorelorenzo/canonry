@@ -406,6 +406,11 @@ export {
 	type PinnedNeighbor
 } from './queries/warm.js';
 export {
+	offScreenClaimIds,
+	offScreenEntries,
+	type OffScreenEntries
+} from './queries/off-screen.js';
+export {
 	ClaimSentenceHiddenError,
 	EntryHiddenError,
 	EntryRevealedInPartError,
