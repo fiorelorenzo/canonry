@@ -11,6 +11,7 @@ export {
 export {
 	upsertLoreChunks,
 	queryLore,
+	queryLoreLegs,
 	deleteLorePage,
 	countLorePoints,
 	findPageUpdatedAt,
@@ -21,6 +22,8 @@ export {
 	type LorePage,
 	type LorePointKind,
 	type LoreQuery,
+	type LegsQuery,
+	type LoreLegHits,
 	type LoreHit
 } from './lore.js';
 

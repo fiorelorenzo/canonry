@@ -15,16 +15,11 @@ import {
 	addExclusion
 } from '@canonry/db';
 import { entity, user, universe } from '@canonry/db/schema';
-import { queryLore } from '@canonry/vector';
+import { queryLore, upsertLoreChunks, type LoreChunk } from '@canonry/vector';
 import { heuristicExtractor } from './extraction.js';
 import { hashingEmbedder, type Embedder } from './embedding.js';
 import { indexDataSource } from './pipeline.js';
-import {
-	keywordMatchCount,
-	retrieveForUniverse,
-	scoreLoreHits,
-	KEYWORD_BOOST_PER_MATCH
-} from './retriever.js';
+import { retrieveForUniverse, searchLore } from './retriever.js';
 import { MediaWikiClient } from './wiki-client.js';
 import {
 	startFixtureWikiServer,
@@ -318,75 +313,63 @@ describe('retrieveForUniverse: exclusion list honoured at retrieval (issue #62)'
 		expect(afterExclusion.length).toBeGreaterThan(0);
 
 		// A global (no data source) pattern also excludes, everywhere.
-		const scored = await scoreLoreHits({
+		const scored = await searchLore({
 			db,
 			embeddingModel: HASH_MODEL,
 			universeId: u.id,
 			queryVector: queryVector!,
 			queryText: 'coastal trading city harbour'
 		});
-		expect(scored.every((hit) => hit.payload.url !== excludedPageUrl)).toBe(true);
+		expect(
+			[...scored.dense, ...scored.keyword].every((hit) => hit.payload.url !== excludedPageUrl)
+		).toBe(true);
 	});
 });
 
-describe('scoreLoreHits: the keyword boost is a parameter, not a baked-in constant (issue #278)', () => {
-	it('scores the same hit lower with no boost than with the shipped one, by the match count times the difference', async () => {
-		const { owner, universe: u } = await insertUniverseWithOwner(db);
-		const source = await createDataSource(db, {
-			universeId: u.id,
-			type: 'wiki',
-			name: 'Boostable Wiki'
-		});
-		await recordLicenceReview(db, {
-			dataSourceId: source.id,
-			licence: 'CC BY-SA 3.0',
-			reviewedBy: owner.id
-		});
-
-		fixture = await startFixtureWikiServer([
-			{
-				title: 'Harbour',
-				wikitext:
-					'The harbour is the busiest harbour on the coast. Every harbour master keeps a ledger, ' +
-					'and the ledger of this harbour is famously incomplete.',
-				updatedAt: '2026-01-01T00:00:00.000Z'
-			}
-		]);
-		const wikiClient = new MediaWikiClient({
-			baseUrl: `${fixture.baseUrl}/api.php`,
-			requestsPerSecond: 1000
-		});
-		await indexDataSource(
-			{ db, wikiClient, extractor: heuristicExtractor, embedder: hashingEmbedder },
-			{
-				dataSourceId: source.id,
+describe('retrieveForUniverse: the words find what the meaning misses (LOR-1260)', () => {
+	it('returns a passage holding a word of the question though it is below the dense threshold', async () => {
+		const { universe: u } = await insertUniverseWithOwner(db);
+		const source = await createDataSource(db, { universeId: u.id, type: 'wiki', name: 'Names' });
+		const point = (similarity: number, text: string): LoreChunk => ({
+			id: randomUUID(),
+			// Cosine to the question's vector `[1, 0, 0]`.
+			vector: [similarity, Math.sqrt(1 - similarity ** 2), 0],
+			payload: {
+				text,
+				breadcrumb: 'Page',
+				pageTitle: 'Page',
+				url: `https://wiki.example.com/${randomUUID()}`,
+				pageUpdatedAt: '2026-01-01T00:00:00.000Z',
+				indexedAt: '2026-01-01T00:00:00.000Z',
 				universeId: u.id,
-				embeddingModel: HASH_MODEL,
-				vectorSize: HASH_VECTOR_SIZE
+				dataSourceId: source.id,
+				entityId: null,
+				sectionSummary: '',
+				questionsThisExcerptCanAnswer: [],
+				excerptKeywords: [],
+				pointKind: 'body',
+				entityType: null,
+				language: 'en'
 			}
-		);
+		});
+		await upsertLoreChunks(db, HASH_MODEL, [
+			point(0.25, 'Bryn Oswald burned the roster'),
+			point(0.1, 'Oswald is also a ferry'),
+			point(0.9, 'The Watch keeps the quarter')
+		]);
 
-		const queryText = 'harbour ledger';
-		const [queryVector] = await hashingEmbedder([queryText]);
-		const common = {
+		const hits = await retrieveForUniverse({
 			db,
 			embeddingModel: HASH_MODEL,
 			universeId: u.id,
-			queryVector: queryVector!,
-			queryText
-		};
+			queryVector: [1, 0, 0],
+			queryText: 'What did Oswald do?'
+		});
 
-		const unboosted = await scoreLoreHits({ ...common, keywordBoostPerMatch: 0 });
-		const boosted = await scoreLoreHits(common);
-		expect(unboosted.length).toBeGreaterThan(0);
-
-		const hit = unboosted[0]!;
-		const boostedHit = boosted.find((h) => h.chunkId === hit.chunkId);
-		const matches = keywordMatchCount(queryText, hit.payload.excerptKeywords);
-		// The boost has to actually be doing something on this chunk, or the assertion below
-		// would pass on two identical numbers and prove nothing.
-		expect(matches).toBeGreaterThan(0);
-		expect(boostedHit?.score).toBeCloseTo(hit.score + matches * KEYWORD_BOOST_PER_MATCH, 6);
+		expect(hits.map((hit) => hit.payload.text).sort()).toEqual([
+			'Bryn Oswald burned the roster',
+			'The Watch keeps the quarter'
+		]);
 	});
 });
 

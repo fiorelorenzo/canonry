@@ -107,7 +107,7 @@ pnpm --filter @canonry/bench loop-cost -- --source kanka --documents all
 pnpm --filter @canonry/bench matching-sweep
 pnpm --filter @canonry/bench matching-sweep -- --runs=9
 
-# issue #278: re-derive DEFAULT_TOP_K / DEFAULT_THRESHOLD / KEYWORD_BOOST_PER_MATCH.
+# issue #278: re-derive DEFAULT_TOP_K / DEFAULT_THRESHOLD / KEYWORD_THRESHOLD.
 # Without --vault it measures the 32-chunk own canon, which is what issue #168 measured.
 # With it, a real community world goes in as a second data_source through the crawl
 # pipeline first, so the sweep sees a universe of realistic size carrying both retrieval

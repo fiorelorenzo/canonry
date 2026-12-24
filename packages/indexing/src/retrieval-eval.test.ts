@@ -1,8 +1,7 @@
 /**
- * Wires this package's real retrieval path (storage in Postgres, `scoreLoreHits`'s keyword
- * boost, issue #62's exclusion filter) into `packages/eval`'s retrieval harness (SPEC.md
- * §11.4), so top-k/threshold/keyword-boost are a measurement against a real gold corpus
- * rather than an argument. Uses `hashingEmbedder` (no network dependency, see
+ * Wires this package's storage in Postgres and its dense leg into `packages/eval`'s
+ * retrieval harness (SPEC.md §11.4), so top-k and threshold are a measurement against a real
+ * gold corpus rather than an argument. Uses `hashingEmbedder` (no network dependency, see
  * embedding.ts) since this box has no AI Gateway credentials to call a real embedding
  * model with - the harness numbers below are what that local vectoriser scores, not a
  * claim about the production embedding model's MRR.
