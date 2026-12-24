@@ -37,8 +37,29 @@ export type SearchResult =
 	| { lane: 'fast'; hits: FastLaneHit[] }
 	| { lane: 'fast'; hits: []; unavailableReason: string };
 
-const FAST_LANE_TOP_K = 8;
+/**
+ * The rows the search by meaning shows, one per entry or imported page, and the cosine below
+ * which it shows none (LOR-1793), derived with `pnpm --filter @canonry/bench
+ * table-search-sweep` against `alibaba/qwen3-embedding-4b`: 89 questions and descriptions in
+ * English and Italian, and 20 things no canon holds. A player is waiting, so a wrong row costs
+ * more than a missing one. The names' index answers none of them.
+ *
+ * Three rows, not eight: an entry that should show is among the first three for 83 queries in
+ * 100 on a 32-entry world and among eight for 85, while the five extra rows are almost all
+ * wrong. With an imported source of 2300 chunks it is 62 and 67.
+ *
+ * The floor stays at 0.50. On the small world, 0.475 finds 88 in 100 and 0.50 finds 83, but a
+ * question about nothing in the canon then shows 1.75 rows instead of 0.95; 0.55 shows 0.3 and
+ * finds 66. With a source the floor changes little (62 at 0.50, 63 at 0.30) and keeps no
+ * unknown out: a source's chunks outscore the entry for a short query, which no floor mends.
+ * The floor belongs to this model and a bare query: derive it again with another model, or with
+ * Qwen's query instruction, which changes these figures a great deal (decision B592).
+ */
+const FAST_LANE_ROWS = 3;
 const FAST_LANE_THRESHOLD = 0.5;
+/** Points read to fill the rows: an entry has its own point beside its body chunks, and an
+ * imported page several chunks. */
+const FAST_LANE_CANDIDATES = FAST_LANE_ROWS * 8;
 
 /** #75's instant lane, standing alone - the primary path, and the only one most searches
  * ever need. */
@@ -125,13 +146,18 @@ export async function fastLaneSearch(
 	const hits = await queryLore(deps.qdrant, collectionName, {
 		vector,
 		universeId,
-		limit: FAST_LANE_TOP_K,
+		limit: FAST_LANE_CANDIDATES,
 		scoreThreshold: FAST_LANE_THRESHOLD
 	});
 
+	// Best first, so the first point of a url is its row. The list is keyed by url, and a second
+	// row for one breaks it.
+	const rows = new Map<string, (typeof hits)[number]>();
+	for (const hit of hits) if (!rows.has(hit.payload.url)) rows.set(hit.payload.url, hit);
+
 	return {
 		lane: 'fast',
-		hits: hits.map((hit) => ({
+		hits: [...rows.values()].slice(0, FAST_LANE_ROWS).map((hit) => ({
 			title: hit.payload.pageTitle,
 			url: hit.payload.url,
 			breadcrumb: hit.payload.breadcrumb,
