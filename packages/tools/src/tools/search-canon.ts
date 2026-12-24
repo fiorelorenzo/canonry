@@ -49,6 +49,8 @@ async function semanticHits(
 
 	const hits: SearchHit[] = [];
 	for (const item of found) {
+		// An entry with no text has no passage to return.
+		if (item.kind === 'blank') continue;
 		if (item.kind === 'entry') {
 			hits.push({
 				via: 'semantic',

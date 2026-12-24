@@ -595,6 +595,113 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 		expect(prompt).not.toContain('summary:');
 	});
 
+	/** An entry indexed as a save indexes it, where meaning matches the texts `near` picks. */
+	async function indexed(
+		universeId: string,
+		entityId: string,
+		name: string,
+		body: string,
+		near: (text: string) => boolean
+	) {
+		const embedder = async (texts: string[]) =>
+			texts.map((text) =>
+				Array.from({ length: HASH_VECTOR_SIZE }, (_, i) => (i === (near(text) ? 0 : 1) ? 1 : 0))
+			);
+		const collectionName = loreCollectionNameForModel(
+			await resolveModel(db, 'embedding'),
+			universeId
+		);
+		collectionNames.push(collectionName);
+		await indexEntity(
+			{ db, vectorClient, extractor: heuristicExtractor, embedder },
+			{
+				dataSourceId: (await ownCanonDataSource(db, universeId)).id,
+				universeId,
+				entityId,
+				entityName: name,
+				body,
+				entityType: 'place',
+				entityMatchText: `${name}\ntype: place`,
+				collectionName,
+				vectorSize: HASH_VECTOR_SIZE
+			}
+		);
+		return embedder;
+	}
+
+	/** One turn, and the text of the prompt and of the system prompt the model was given. */
+	async function prompted(
+		userId: string,
+		universeId: string,
+		question: string,
+		embedder: (texts: string[]) => Promise<number[][]>
+	) {
+		let prompt = '';
+		let system = '';
+		const result = await runAsk({
+			db,
+			userId,
+			universeId,
+			question,
+			detailLevel: 'normal',
+			locale: 'en',
+			vectorClient,
+			embedder,
+			modelFactory: modelFactoryFor(
+				capturingStreamingModel('Noted.', (options) => {
+					system = systemPromptOf(options);
+					prompt = userPromptOf(options);
+				})
+			),
+			gateway: IDENTITY_GATEWAY
+		});
+		return { result, prompt, system };
+	}
+
+	it('gives the model the sentence it lists, though meaning matched another part (LOR-1791)', async () => {
+		const owner = await insertUser(db);
+		const universe = await insertHomebrewUniverse(db, { ownerUserId: owner.id });
+		// Long enough to be indexed in two parts.
+		const filler = 'Nets dry on the rails while the gulls wait for the boats. '.repeat(20);
+		const body =
+			`Cairnmouth keeps its lighthouse burning all night. ${filler}\n\n` +
+			`Smugglers pay the ferryman in salt. ${filler}`;
+		const town = await insertEntity(db, universe.id, { type: 'place', name: 'Cairnmouth', body });
+		const question = 'Who keeps the lighthouse burning in Cairnmouth?';
+		const embedder = await indexed(
+			universe.id,
+			town.id,
+			'Cairnmouth',
+			body,
+			(text) => text === question || text.includes('salt')
+		);
+
+		const { result, prompt } = await prompted(owner.id, universe.id, question, embedder);
+
+		expect(result.sources).toHaveLength(1);
+		expect(result.sources[0]!.statement).toBe('Cairnmouth keeps its lighthouse burning all night.');
+		expect(prompt).toContain('lighthouse burning all night');
+		expect(prompt).toContain('the ferryman in salt');
+	});
+
+	it('tells the model of an entry with no text that it exists, and lists no source (LOR-1791)', async () => {
+		const owner = await insertUser(db);
+		const universe = await insertHomebrewUniverse(db, { ownerUserId: owner.id });
+		const key = await insertEntity(db, universe.id, { type: 'item', name: 'Iron Key', body: '' });
+		const embedder = await indexed(universe.id, key.id, 'Iron Key', '', () => true);
+
+		const { result, prompt, system } = await prompted(
+			owner.id,
+			universe.id,
+			'What does the key open?',
+			embedder
+		);
+
+		expect(result.sources).toEqual([]);
+		expect(prompt).toMatch(/nothing written[^\n]*Iron Key/);
+		expect(system).not.toContain('matched the words of this question');
+	});
+
 	it('SPEC.md §17 rule two (issue #123): an Italian locale states the language in the system prompt, streams an Italian answer over English canon, and derives Italian follow-ups - never translating the source entity name', async () => {
 		const { owner, universe } = await fixture();
 

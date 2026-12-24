@@ -37,6 +37,13 @@ export interface EntrySource {
 	passage: string;
 }
 
+/** An entry the index matched that has a name and no text: it exists, and there is nothing of it
+ * to quote. */
+export interface BlankEntry {
+	kind: 'blank';
+	entry: EntryRef;
+}
+
 export interface PageSource {
 	kind: 'page';
 	payload: LoreChunkPayload;
@@ -78,7 +85,7 @@ function bestSentence(
 /**
  * The sources behind `hits`, in the order the index ranked them. The hits on one entry are one
  * source, its sentence taken from the entry as it is now and from what was matched where that is
- * still there; an entry with no text, or one that is gone, gives none. Only the GM's side reads an
+ * still there; an entry with no text is named as blank, and one that is gone gives nothing. Only the GM's side reads an
  * entry's points at all: they hold its raw body, secrets included, and a passage cannot be checked
  * against the fence parser or the revelations. A page of an outside source stays as it is.
  */
@@ -86,7 +93,7 @@ export async function sourcesFromHits(
 	ctx: Pick<ToolContext, 'db' | 'universe'>,
 	hits: readonly RetrievalHit[],
 	where: { question: string; locale: Locale; audience: Audience }
-): Promise<(EntrySource | PageSource)[]> {
+): Promise<(EntrySource | BlankEntry | PageSource)[]> {
 	const matched = new Map<string, Set<string>>();
 	for (const hit of hits) {
 		const id = OWN_CANON_URL.exec(hit.payload.url)?.[1];
@@ -102,7 +109,7 @@ export async function sourcesFromHits(
 		return pages.get(id)!;
 	};
 
-	const sources: (EntrySource | PageSource)[] = [];
+	const sources: (EntrySource | BlankEntry | PageSource)[] = [];
 	const done = new Set<string>();
 	for (const { payload } of hits) {
 		const id = OWN_CANON_URL.exec(payload.url)?.[1];
@@ -113,8 +120,12 @@ export async function sourcesFromHits(
 		if (entry && entry.universeId === ctx.universe.id) {
 			if (done.has(entry.id)) continue;
 			done.add(entry.id);
-			const source = entrySource(entry, matched.get(entry.id)!, where);
-			if (source) sources.push(source);
+			sources.push(
+				entrySource(entry, matched.get(entry.id)!, where) ?? {
+					kind: 'blank',
+					entry: entryRef(entry)
+				}
+			);
 			continue;
 		}
 		// An entry's name point of the base universe is index text too.

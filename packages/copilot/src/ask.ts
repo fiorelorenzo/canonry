@@ -60,6 +60,7 @@ import {
 	contentTokens,
 	functionTokens,
 	jaccard,
+	stripMentionSyntax,
 	type Locale
 } from '@canonry/lang';
 import {
@@ -280,7 +281,7 @@ async function searchIndexed(input: {
 	 * language the chunk itself is written in is a separate question this never asks, the
 	 * same way layer 1 never asks it. */
 	locale: Locale;
-}): Promise<{ entries: EntrySource[]; pages: IndexedSource[] }> {
+}): Promise<{ entries: EntrySource[]; blank: string[]; pages: IndexedSource[] }> {
 	const ctx = {
 		db: input.db,
 		universe: { id: input.universeId, baseUniverseId: input.baseUniverseId }
@@ -299,6 +300,7 @@ async function searchIndexed(input: {
 
 	return {
 		entries: found.filter((item) => item.kind === 'entry'),
+		blank: found.filter((item) => item.kind === 'blank').map((item) => item.entry.name),
 		pages: found
 			.filter((item) => item.kind === 'page')
 			.map(({ payload, statement, source }) => ({
@@ -371,11 +373,28 @@ const DETAIL_LEVEL_INSTRUCTION: Record<AskDetailLevel, string> = {
 	full: 'Answer in at least four paragraphs: cover everything a "detailed" answer would, then go further with every other relevant detail, caveat and connection the sources support.'
 };
 
+const oneLine = (text: string): string => stripMentionSyntax(text).replace(/\s+/g, ' ').trim();
+
+/** What the model reads of an entry: always the sentence listed under the answer, and the passage
+ * the meaning index matched, which may be another part of the entry (LOR-1791). */
+function readOf({ statement, passage }: OwnCanonSource): string {
+	if (passage === undefined) return `"${statement}"`;
+	if (oneLine(passage).includes(oneLine(statement))) return `"${passage}"`;
+	return `"${statement}", and elsewhere in it: "${passage}"`;
+}
+
+/** The entries meaning found that hold no text: the model is told they exist, so it never says
+ * there is no such entry, and they are listed as no source. */
+function renderBlankForPrompt(names: string[]): string {
+	if (names.length === 0) return '';
+	return `Entries of this world with a name and nothing written in them yet: ${names.join(', ')}.\n\n`;
+}
+
 function renderSourcesForPrompt(sources: AskSource[]): string {
 	return sources
 		.map((s, i) =>
 			s.kind === 'own_canon'
-				? `[${i + 1}] ${s.entityName} (your canon, slug ${s.entitySlug}): "${s.passage ?? s.statement}"`
+				? `[${i + 1}] ${s.entityName} (your canon, slug ${s.entitySlug}): ${readOf(s)}`
 				: `[${i + 1}] ${s.pageTitle} (indexed, ${s.attribution}): "${s.text}"`
 		)
 		.join('\n');
@@ -1000,8 +1019,8 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 	// this (AI-on, paid) branch - the AI-off branch above never reaches here at all, so it
 	// never pays for these three extra queries and never gains this exception (guardrail
 	// 4's own reading-only answer is unchanged). See `computeWorldShape`'s own comment.
-	const worldShape =
-		sources.length === 0 ? await computeWorldShape(input.db, input.universeId) : null;
+	const found = sources.length + indexed.blank.length;
+	const worldShape = found === 0 ? await computeWorldShape(input.db, input.universeId) : null;
 	const [kinds, access] = await Promise.all([
 		listEntityKindsForUniverse(input.db, input.universeId),
 		universeAccessBySlug(input.db, universeRow.slug, input.userId)
@@ -1338,7 +1357,7 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 					'entry is written in, and the summary is written to the GM. A new entry takes ' +
 					'one kind from this list, by its key, the most specific that fits (a kind ' +
 					`listed under another is a narrower one of it):\n${renderKindsForModel(kinds)}\n` +
-					noSourcesInstruction(sources.length, worldShape !== null, input.locale) +
+					noSourcesInstruction(found, worldShape !== null, input.locale) +
 					speechInstruction(input.locale) +
 					// Issue #378, decision R3: last in the system prompt, after every guardrail
 					// and the locale rule above it, so an adversarial description can only ever
@@ -1349,6 +1368,7 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 					renderContextForPrompt(input.context) +
 					renderHistoryForPrompt(history) +
 					`Sources:\n${renderSourcesForPrompt(sources) || '(none found)'}\n\n` +
+					renderBlankForPrompt(indexed.blank) +
 					renderWorldShapeForPrompt(worldShape) +
 					`Question: ${input.question}`,
 				tools,

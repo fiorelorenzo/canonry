@@ -57,5 +57,10 @@ export {
 	type StoredEvidence
 } from './evidence.js';
 export { corpusHits, lexicalSearch, type LexicalHit } from './search/retrieval.js';
-export { sourcesFromHits, type EntrySource, type PageSource } from './search/sources.js';
+export {
+	sourcesFromHits,
+	type BlankEntry,
+	type EntrySource,
+	type PageSource
+} from './search/sources.js';
 export { findEntry, findEntryNamed } from './queries/entries.js';
