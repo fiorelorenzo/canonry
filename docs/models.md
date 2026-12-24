@@ -68,7 +68,7 @@ Reading is what every save runs (`reading-locales`, three runs of 100 cases, poo
 | anthropic/claude-haiku-5.5   | 282 of 300   | 97%       | 93%    | 39 of 42    | 3           | 2.5 s | 0.36             |
 | openai/gpt-6.1-terra         | 290 of 300   | 100%      | 96%    | 37 of 42    | 0           | 3.0 s | 1.57             |
 
-The other three tasks, mean of three runs:
+The other three tasks, mean of three runs (Terra's audit is one):
 
 | model                        | audit | rank  | extract | relations found | p50 audit / plan / document | EUR / 1000 audits / plans / documents |
 | ---------------------------- | ----- | ----- | ------- | --------------- | --------------------------- | ------------------------------------- |
@@ -105,7 +105,8 @@ Haiku ties, and not taking it costs EUR 0.25 per 1000 pages. One row for `cheap`
 
 ### `premium`: stays openai/gpt-5.4
 
-The propagation diff, eleven cases judged by the same two judges as in August, one run:
+The propagation diff, eleven cases judged by the same two judges as in August, one run (one of
+the two is GPT-5.4, which so judges its own drafts too):
 
 | model                       | diff  | invented (both judges / one) | p50   | EUR / 1000 diffs |
 | --------------------------- | ----- | ---------------------------- | ----- | ---------------- |

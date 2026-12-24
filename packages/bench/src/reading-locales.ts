@@ -4,6 +4,9 @@
  *
  *   DATABASE_URL=... AI_GATEWAY_API_KEY=... pnpm --filter @canonry/bench reading-locales
  *
+ * The database's name ends in `_bench` or `_e2e`: the run writes a user and, with `--model`, a
+ * model row.
+ *
  * It runs the product's own reading pass with the `cheap` model of that database's
  * `model_config`, one call for each of the cases, and the rules over what was read. Only a real
  * model can say these numbers: with a scripted one, `packages/copilot`'s reading eval holds what
@@ -25,7 +28,11 @@ import { holdoutNameWorlds, holdoutWorlds } from './reading-holdout.js';
 
 loadEnv();
 requireEnv('AI_GATEWAY_API_KEY');
-const db = createDb(requireEnv('DATABASE_URL'));
+const url = requireEnv('DATABASE_URL');
+if (!/(_bench|_e2e)$/.test(new URL(url).pathname)) {
+	throw new Error('point DATABASE_URL at a database whose name ends in _bench or _e2e');
+}
+const db = createDb(url);
 try {
 	const { userId } = await benchFixture(db);
 	const flag = process.argv.indexOf('--model');
