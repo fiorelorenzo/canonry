@@ -258,7 +258,8 @@ boost, over the sample world and the gold chunks, both in the vault), recorded a
 
 The floor is one step below the lower of the two, except for Qwen, whose 0.35 was derived on the
 sample world and stays: on the gold chunks it costs one question of 40. Past 12, sixteen sources
-buy at most two or three more questions of 40, so top-k stays. The keyword boost was not swept
+buy at most two or three more questions of 40, so top-k stays for the current model and Voyage.
+Gemini gains four and five of 40 on the Italian canon at 24 and 32, so its top-k would be open. The keyword boost was not swept
 again.
 
 **If the current model takes Qwen's instruction**, the change is in `corpusHits`
@@ -277,7 +278,8 @@ open weights part of the promise, because a vector cannot be recomputed cheaply.
 written by the large model would not be stranded; nano is not on the gateway and I did not
 measure it. Gemini has no open sibling. Either switch also means: every world re-indexed; the
 provider and width added to `KNOWN_PROVIDERS` and `EMBEDDING_DIMENSIONS`; the embedder sending
-the prefixes or the hint; a new floor; and `EMBEDDING_MATCH_THRESHOLDS` and
+the prefixes or the hint; a new floor, the table search's own 0.50 (`FAST_LANE_THRESHOLD`) included,
+where Voyage would find 16% to 28% against 45% to 61% today; and `EMBEDDING_MATCH_THRESHOLDS` and
 `SEMANTIC_REUSE_THRESHOLD`, which are on the current model's cosine scale, derived again.
 
 My recommendation is to keep the current model, bare, until the open-weights requirement is
