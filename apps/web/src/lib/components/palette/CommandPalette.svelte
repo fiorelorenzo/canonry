@@ -249,8 +249,8 @@
 	});
 
 	// Reopening starts from a blank box rather than showing whatever the last search
-	// left behind - the same reasoning `InstantSearch.svelte`'s own `requestSeq` guard
-	// applies to a single stale response, extended here to a whole closed-then-reopened
+	// left behind - the same reasoning by which `InstantSearch.svelte` drops a stale
+	// request, extended here to a whole closed-then-reopened
 	// session. The docked placement needs no equivalent: it is only mounted while the
 	// panel is open, so it starts blank by being created.
 	$effect(() => {

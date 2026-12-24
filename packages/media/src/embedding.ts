@@ -17,7 +17,8 @@ import {
 import type { Db } from '@canonry/db';
 
 export interface EmbeddingProvider {
-	embed(text: string): Promise<number[]>;
+	/** `signal` drops a call nobody is waiting for any more. */
+	embed(text: string, signal?: AbortSignal): Promise<number[]>;
 }
 
 /**
@@ -87,7 +88,7 @@ export interface GatewayEmbeddingProviderDeps {
 export class GatewayEmbeddingProvider implements EmbeddingProvider {
 	constructor(private readonly deps: GatewayEmbeddingProviderDeps) {}
 
-	async embed(text: string): Promise<number[]> {
+	async embed(text: string, signal?: AbortSignal): Promise<number[]> {
 		const model = await resolveModel(this.deps.db, 'embedding');
 		const result = await withUsage(
 			this.deps.db,
@@ -101,9 +102,10 @@ export class GatewayEmbeddingProvider implements EmbeddingProvider {
 			() =>
 				embed({
 					model: createEmbeddingModel(model.provider, model.modelId, this.deps.credentials),
-					value: text
+					value: text,
+					...(signal && { abortSignal: signal })
 				}),
-			{ extractUsage: (r) => ({ embeddingTokens: r.usage?.tokens ?? 0 }) }
+			{ extractUsage: (r) => ({ embeddingTokens: r.usage?.tokens ?? 0 }), signal }
 		);
 		if (result.embedding.length === 0) throw new Error('embedding response carried no vector');
 		return result.embedding;

@@ -44,6 +44,8 @@ export interface SearchEntitiesOptions {
 	 * only, "who is this" searches every type. */
 	type?: EntityKindKey;
 	limit?: number;
+	/** What of a body the excerpt may start from, applied to the whole body before it is cut. */
+	readable?: (body: string) => string;
 }
 
 const EXCERPT_LENGTH = 160;
@@ -116,7 +118,7 @@ export async function searchEntitiesByNameOrAlias(
 		aliases: row.aliases,
 		matchedAlias: row.matched_alias?.text ?? null,
 		matchedAliasLanguage: row.matched_alias?.language ?? null,
-		excerpt: excerptOf(row.body),
+		excerpt: excerptOf(opts?.readable?.(row.body) ?? row.body),
 		updatedAt: new Date(row.updated_at)
 	}));
 }
