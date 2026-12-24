@@ -202,3 +202,101 @@ const italianNames = world(
 );
 
 export const holdoutNameWorlds: readonly ReadingWorld[] = [englishNames, italianNames];
+
+/** A case whose sentence says who owns something, or one that looks as if it did and does not. */
+const owns = (
+	id: string,
+	entry: string,
+	body: string,
+	pair: [owner: string, owned: string, sentence?: string] | null
+): ReadingCase => held(id, entry, body, pair ? [pair[0], 'owns', pair[1], pair[2] ?? body] : null);
+
+/**
+ * Ownership as a GM writes it (LOR-1299): a noun ("padrona di"), a relative clause, "è di",
+ * "possiede", "tiene", "mistress of"; and four sentences that only look like it, two of them "è di"
+ * and "tiene" in another sense, and "run by". Written before the pass was changed for it.
+ */
+const italianOwnership = world(
+	'holdout-owns-it',
+	'it',
+	[
+		{ slug: 'livia', name: 'Livia Sarti', kind: 'character' },
+		{ slug: 'ottavio', name: 'Ottavio Brera', kind: 'character' },
+		{ slug: 'emporio', name: "L'Emporio del Faro", kind: 'place' },
+		{ slug: 'fonderia', name: 'La Fonderia Vecchia', kind: 'place' },
+		{ slug: 'torre', name: 'La Torre Scura', kind: 'place' },
+		{ slug: 'spada', name: 'La Lama di Vetro', kind: 'item' }
+	],
+	[
+		owns(
+			'padrona-di',
+			'livia',
+			"È la padrona dell'[[Emporio del Faro]] da quando il marito è partito.",
+			['Livia Sarti', "L'Emporio del Faro"]
+		),
+		owns(
+			'cui-padrone',
+			'spada',
+			'Una lama il cui padrone è [[Ottavio Brera]], che non la sfodera mai.',
+			['Ottavio Brera', 'La Lama di Vetro']
+		),
+		owns('e-di', 'fonderia', "Dal giorno dell'asta è di [[Livia Sarti]].", [
+			'Livia Sarti',
+			'La Fonderia Vecchia'
+		]),
+		owns('possiede', 'ottavio', 'Possiede [[La Torre Scura]] e due magazzini lungo il fiume.', [
+			'Ottavio Brera',
+			'La Torre Scura'
+		]),
+		owns('tiene', 'emporio', 'Lo tiene [[Ottavio Brera]] da vent’anni, e i conti li fa lui.', [
+			'Ottavio Brera',
+			"L'Emporio del Faro"
+		]),
+		owns(
+			'gestita',
+			'fonderia',
+			'È gestita da [[Ottavio Brera]] per conto di certi mercanti del sud.',
+			null
+		),
+		owns('di-guardia', 'torre', 'Stanotte è di guardia [[Livia Sarti]].', null),
+		owns('tiene-docchio', 'ottavio', "Da settimane tiene d'occhio [[La Fonderia Vecchia]].", null)
+	]
+);
+
+const englishOwnership = world(
+	'holdout-owns',
+	'en',
+	[
+		{ slug: 'ada', name: 'Ada Thorne', kind: 'character' },
+		{ slug: 'piers', name: 'Piers Ashcombe', kind: 'character' },
+		{ slug: 'foundry', name: 'The Old Foundry', kind: 'place' },
+		{ slug: 'lantern', name: 'The Green Lantern', kind: 'place' },
+		{ slug: 'blade', name: 'The Glass Blade', kind: 'item' }
+	],
+	[
+		owns(
+			'mistress-of',
+			'ada',
+			'She is the mistress of [[The Green Lantern]] and sleeps above it.',
+			['Ada Thorne', 'The Green Lantern']
+		),
+		owns('master', 'blade', 'A knife whose master is [[Piers Ashcombe]], who never draws it.', [
+			'Piers Ashcombe',
+			'The Glass Blade'
+		]),
+		owns(
+			'outright',
+			'foundry',
+			'[[Ada Thorne]] has held the deed to it outright since the auction.',
+			['Ada Thorne', 'The Old Foundry']
+		),
+		owns(
+			'run-by',
+			'lantern',
+			'It is run by [[Piers Ashcombe]] on behalf of some southern traders.',
+			null
+		)
+	]
+);
+
+export const holdoutOwnershipWorlds: readonly ReadingWorld[] = [italianOwnership, englishOwnership];

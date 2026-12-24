@@ -17,7 +17,7 @@ import { closeDb, createDb } from '@canonry/db';
 import { formatReadingReport, readingWorlds, runReadingEval } from '@canonry/eval';
 import { loadEnv, requireEnv } from './env.js';
 import { benchFixture } from './fixture.js';
-import { holdoutNameWorlds, holdoutWorlds } from './reading-holdout.js';
+import { holdoutNameWorlds, holdoutOwnershipWorlds, holdoutWorlds } from './reading-holdout.js';
 
 loadEnv();
 requireEnv('AI_GATEWAY_API_KEY');
@@ -33,7 +33,8 @@ try {
 	for (const [title, worlds] of [
 		['eval', readingWorlds],
 		['held out', holdoutWorlds],
-		['held out, names', holdoutNameWorlds]
+		['held out, names', holdoutNameWorlds],
+		['held out, ownership', holdoutOwnershipWorlds]
 	] as const) {
 		const report = await runReadingEval(worlds, detector);
 		console.log(`\n== ${title}`);
