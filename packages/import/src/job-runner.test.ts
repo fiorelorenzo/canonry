@@ -12,6 +12,7 @@ import {
 	asc,
 	closeDb,
 	createDb,
+	deleteByoKey,
 	eq,
 	getBalance,
 	getImportJob,
@@ -29,7 +30,8 @@ import {
 	operationPrice,
 	proposal as proposalTable,
 	universe,
-	user
+	user,
+	userBilling
 } from '@canonry/db/schema';
 import postgres from 'postgres';
 import {
@@ -964,6 +966,84 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 		expect(
 			await db.select().from(creditTransaction).where(eq(creditTransaction.userId, userId))
 		).toHaveLength(run_.sends ? 0 : 1);
+	});
+
+	it('stops an import admitted as free once the key is gone and no credits cover it (LOR-1716)', async () => {
+		await priceFixture();
+		process.env.BYO_KEY_ENCRYPTION_KEY ??= randomBytes(32).toString('base64');
+		const { userId, universeId } = await userAndUniverse();
+		await storeByoKey(db, userId, 'test', 'sk-own-import-0123456789');
+		const playbook = await loadBuiltinPlaybook('generic');
+		const admission = await admitAndCreateImportJob(db, {
+			universeId,
+			createdBy: userId,
+			sourceType: 'obsidian',
+			playbook: playbook.id,
+			playbookVersion: playbook.version,
+			artefactPath: 's3://fixtures/own-key-removed.zip',
+			artefactBytes: 100,
+			artefactSha256: 'z'.repeat(64),
+			documentCount: 1,
+			budgetCredits: 1000,
+			estimate: { documentCount: 1, estimatedMinutes: 1, estimatedCredits: 10 },
+			concurrencyLimit: 5
+		});
+		// Nothing left to pay with: the run is admitted on the key alone.
+		await db
+			.update(userBilling)
+			.set({ subscriptionCredits: 0, purchasedCredits: 0 })
+			.where(eq(userBilling.userId, userId));
+		let sends = 0;
+		const fake = new MockLanguageModelV4({
+			provider: 'test',
+			modelId: 'test-cheap',
+			doGenerate: async () => {
+				sends += 1;
+				// Removed while the import runs: the next call would be ours.
+				await deleteByoKey(db, userId, 'test');
+				return {
+					...toolCallStep([{ id: 'm1', name: 'source_read', input: { path: 'notes/aldric.md' } }]),
+					providerMetadata: {
+						gateway: {
+							routing: {
+								modelAttempts: [{ providerAttempts: [{ success: true, credentialType: 'byok' }] }]
+							}
+						}
+					}
+				};
+			}
+		});
+
+		const run = await new ImportJobRunner().run({
+			db,
+			dbJobId: admission.jobId,
+			universeId,
+			sourceSystem: 'obsidian',
+			userId,
+			playbook,
+			documents: [{ id: 'doc-1', sourcePath: 'notes/aldric.md' }],
+			sources: new InMemorySourceReader({
+				files: { 'notes/aldric.md': 'Aldric Voss commands the harbour watch.' }
+			}),
+			images: new InMemoryImageStore(),
+			budget: { maxCredits: 1000 },
+			similarity: () => 0,
+			thresholds: { matchAbove: 0.85, newBelow: 0.5 },
+			embedRelationLabel: stubEmbedRelationLabel,
+			timeoutMs: 30_000,
+			driver: new GatewayDriver({
+				gateway: IDENTITY_GATEWAY,
+				models: fixedModelSelector(ownKeyModel(fake, 'test'))
+			})
+		});
+
+		expect(sends).toBe(1);
+		expect(run.finalStatus).toBe('stopped_at_ceiling');
+		expect(parseOutcomeNote((await getImportJob(db, admission.jobId)).outcomeNote)).toEqual({
+			v: 1,
+			kind: 'no_credits'
+		});
+		expect((await getBalance(db, userId)).totalCredits).toBe(0);
 	});
 
 	it('stops cleanly at stopped_at_ceiling with its proposals intact, then resumes and finishes the remaining document', async () => {

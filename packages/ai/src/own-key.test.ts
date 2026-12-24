@@ -8,7 +8,7 @@ import { once } from 'node:events';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { inspect } from 'node:util';
-import { closeDb, eq, getBalance, listByoKeys, type Db } from '@canonry/db';
+import { closeDb, deleteByoKey, eq, getBalance, listByoKeys, type Db } from '@canonry/db';
 import { byoKeyRefusal, modelCall, operationPrice, user, userBilling } from '@canonry/db/schema';
 import { APICallError, generateText, streamText } from 'ai';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -16,7 +16,8 @@ import { storeByoKey } from './byo-key.js';
 import { createLanguageModel } from './composition.js';
 import type { ResolvedModel } from './models.js';
 import { checkOwnKey } from './own-key-check.js';
-import { OwnKeyError, priceForUser } from './own-key.js';
+import { OwnKeyError, priceForUser, servedBy } from './own-key.js';
+import badOwnKey from './fixtures/gateway-bad-own-key.json' with { type: 'json' };
 import { withQuota } from './quota.js';
 import { generateImage } from './replicate.js';
 import { openTestDb } from './test-db.js';
@@ -42,6 +43,8 @@ describe('a call on the user’s own key', () => {
 	let server: http.Server;
 	let baseUrl: string;
 	let mode: Mode = 'byok';
+	/** How long the double takes to answer. */
+	let delay = 40;
 	/** Every request's sent byok key (or Replicate bearer token), or null. */
 	let sent: (string | null)[] = [];
 	/** The order in which requests arrived and were answered. */
@@ -127,7 +130,7 @@ describe('a call on the user’s own key', () => {
 							providerMetadata: metadata
 						})
 					);
-				}, 40);
+				}, delay);
 			});
 		});
 		server.listen(0, '127.0.0.1');
@@ -142,6 +145,7 @@ describe('a call on the user’s own key', () => {
 
 	beforeEach(() => {
 		mode = 'byok';
+		delay = 40;
 		sent = [];
 		traffic = [];
 	});
@@ -300,6 +304,103 @@ describe('a call on the user’s own key', () => {
 		await gone;
 
 		await vi.waitFor(async () => expect((await keyRow(userId)).failedAt).not.toBeNull());
+	});
+
+	/** The most requests the gateway had open at once. */
+	const atOnce = () => {
+		let open = 0;
+		return Math.max(0, ...traffic.map((event) => (open += event === 'in' ? 1 : -1)));
+	};
+	const calls = (userId: string) => db.select().from(modelCall).where(eq(modelCall.userId, userId));
+
+	it('gives away at most three answers when a confirmed key stops working', async () => {
+		const userId = await account();
+		await ask(userId);
+		sent = [];
+		traffic = [];
+		mode = 'system';
+
+		const answers = await Promise.all(
+			Array.from({ length: 8 }, () =>
+				streamed(userId).catch((error: unknown) => ({ text: '', errors: [error] }))
+			)
+		);
+
+		// Every answer that was streamed ran on our account: no more than were out together.
+		expect(sent).toHaveLength(3);
+		expect(answers.filter((a) => a.text !== '').length).toBeLessThanOrEqual(3);
+		for (const { errors } of answers) expect(errors.length).toBeGreaterThan(0);
+	}, 30_000);
+
+	it('answers every call of an honest key, three at a time', async () => {
+		const userId = await account();
+		await ask(userId);
+		traffic = [];
+
+		const answers = await Promise.all(Array.from({ length: 8 }, () => streamed(userId)));
+
+		expect(answers.map((a) => a.text)).toEqual(Array(8).fill('hello'));
+		expect(atOnce()).toBe(3);
+	}, 30_000);
+
+	it.each(['saved again', 'deleted and saved again'])(
+		'sends nothing on an unconfirmed key while a call is out, though it is %s',
+		async (how) => {
+			const userId = await account();
+			delay = 800;
+			const first = streamed(userId);
+			await vi.waitFor(() => expect(traffic).toEqual(['in']));
+			if (how !== 'saved again') await deleteByoKey(db, userId, 'openai');
+			await storeByoKey(db, userId, 'openai', KEY);
+
+			await Promise.all([first, streamed(userId)]);
+
+			expect(traffic.slice(0, 2)).toEqual(['in', 'out']);
+		}
+	);
+
+	it.each(['streamed', 'generated'])(
+		'records what a %s call cost us after its reader had gone',
+		async (how) => {
+			const userId = await account();
+			await ask(userId);
+			const before = await calls(userId);
+			sent = [];
+			mode = 'system';
+			const reader = new AbortController();
+			const gone = (
+				how === 'streamed'
+					? streamed(userId, reader.signal)
+					: withQuota(
+							db,
+							MODEL,
+							meta(userId),
+							() =>
+								generateText({
+									model: model(),
+									prompt: 'hi',
+									maxRetries: 0,
+									abortSignal: reader.signal
+								}),
+							{ extractUsage: () => ({}) }
+						)
+			).catch(() => {});
+			await vi.waitFor(() => expect(sent).toHaveLength(1));
+			reader.abort();
+			await gone;
+
+			await vi.waitFor(async () => {
+				const added = (await calls(userId)).filter((row) => !before.some((b) => b.id === row.id));
+				expect(added.filter((row) => Number(row.costEur) > 0)).toMatchObject([
+					{ operation: OPERATION, credits: 0, inputTokens: 1000, outputTokens: 500 }
+				]);
+			});
+		}
+	);
+
+	it('reads whose key served the call from a report the gateway sent', () => {
+		// Recorded from the gateway with an invented OpenAI key (LOR-1716).
+		expect(servedBy(badOwnKey.providerMetadata)).toBe('ours');
 	});
 
 	it('holds a call with no report, blames nothing on the key, and tells the operator', async () => {

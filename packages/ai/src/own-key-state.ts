@@ -30,7 +30,43 @@ const HOLD_MS = 15 * 60_000;
 const CHECK_LEASE_MS = 5 * 60_000;
 /** How long a call waits for the one that is checking the key. */
 const WAIT_MS = 60_000;
+/** How long a call waits for a place among those out: longer than any of them may take. */
+const QUEUE_MS = CHECK_LEASE_MS + WAIT_MS;
 const WAIT_STEP_MS = 250;
+/** LOR-1716: the calls an account may have out on its text keys and not yet reported. A key that
+ * stops working is found by the first report, so no more answers than these run on our account. */
+export const MAX_IN_FLIGHT = 3;
+
+/** One call out. `alone` marks it as the check of an unconfirmed key, and says no when another is
+ * out on that provider, however often the key was saved since. */
+interface Flight {
+	alone(): boolean;
+	land(): void;
+}
+
+/** In memory: one web process makes every call. */
+const flights = new Map<string, Set<{ provider: string; unconfirmed: boolean }>>();
+
+/** A place for one call of `userId`, or null when the account has to wait for one. */
+function takeOff(userId: string, provider: string): Flight | null {
+	const out = flights.get(userId) ?? new Set();
+	if (out.size >= MAX_IN_FLIGHT) return null;
+	const flight = { provider, unconfirmed: false };
+	out.add(flight);
+	flights.set(userId, out);
+	return {
+		alone() {
+			for (const other of out) {
+				if (other !== flight && other.provider === provider && other.unconfirmed) return false;
+			}
+			flight.unconfirmed = true;
+			return true;
+		},
+		land() {
+			if (out.delete(flight) && out.size === 0) flights.delete(userId);
+		}
+	};
+}
 
 export type OwnKeyState =
 	/** No key in use: the call runs on Canonry's credentials and is charged. */
@@ -61,9 +97,11 @@ export interface TextKey extends ByoKeyVersion {
 	provider: string;
 	apiKey: string;
 	verified: boolean;
+	/** The call is over: its place is free. Whatever records what it showed does this. */
+	land(): void;
 }
 
-async function decrypted(db: Db, provider: string, key: ByoKeySecret): Promise<TextKey> {
+async function decrypted(db: Db, provider: string, key: ByoKeySecret) {
 	const apiKey = decryptApiKey(key.ciphertext);
 	await touchByoKeyUsage(db, key.id);
 	return {
@@ -76,25 +114,44 @@ async function decrypted(db: Db, provider: string, key: ByoKeySecret): Promise<T
 }
 
 /** The key a text call is about to be sent with, null when it goes out as Canonry's, or an
- * `OwnKeyError` when the GM's key is on and nothing may be sent with it. An unconfirmed key is
- * taken by one call at a time; the others wait for what it finds. */
+ * `OwnKeyError` when the GM's key is on and nothing may be sent with it. An account has
+ * `MAX_IN_FLIGHT` calls out at most and an unconfirmed key one; the others wait. */
 export async function takeTextKey(
 	db: Db,
 	userId: string,
 	provider: string,
 	signal?: AbortSignal
 ): Promise<TextKey | null> {
-	const deadline = Date.now() + WAIT_MS;
+	if ((await ownKeyState(db, userId, provider)).status === 'none') return null;
+	const started = Date.now();
 	for (;;) {
 		signal?.throwIfAborted();
-		const state = await ownKeyState(db, userId, provider);
-		if (state.status === 'none') return null;
-		if (state.status === 'verified') return decrypted(db, provider, state.key);
-		if (state.status !== 'unverified') throw new OwnKeyError(provider, state.status);
-		if (await claimByoKeyCheck(db, state.key, new Date(Date.now() + CHECK_LEASE_MS))) {
-			return decrypted(db, provider, state.key);
+		const flight = takeOff(userId, provider);
+		let limit = QUEUE_MS;
+		if (flight) {
+			let taken = false;
+			try {
+				// Read with the place held, so what the call that freed it recorded is seen.
+				const state = await ownKeyState(db, userId, provider);
+				if (state.status === 'none') return null;
+				if (state.status !== 'verified' && state.status !== 'unverified') {
+					throw new OwnKeyError(provider, state.status);
+				}
+				const free =
+					state.status === 'verified' ||
+					(flight.alone() &&
+						(await claimByoKeyCheck(db, state.key, new Date(Date.now() + CHECK_LEASE_MS))));
+				if (free) {
+					const key = await decrypted(db, provider, state.key);
+					taken = true;
+					return { ...key, land: flight.land };
+				}
+				limit = WAIT_MS;
+			} finally {
+				if (!taken) flight.land();
+			}
 		}
-		if (Date.now() > deadline) throw new OwnKeyError(provider, 'busy');
+		if (Date.now() - started > limit) throw new OwnKeyError(provider, 'busy');
 		await new Promise((resolve) => setTimeout(resolve, WAIT_STEP_MS));
 	}
 }
@@ -109,13 +166,28 @@ export async function reopenTextKey(
 	const key = await activeByoKeySecret(db, userId, provider);
 	if (!key) return null;
 	if (await textKeysPaused(db, userId)) return 'paused';
-	const until = new Date(Date.now() + CHECK_LEASE_MS);
-	if (!(await claimByoKeyCheck(db, key, until, { reopen: true }))) return 'busy';
-	return { ...(await decrypted(db, provider, key)), verified: false };
+	const flight = takeOff(userId, provider);
+	if (!flight) return 'busy';
+	let taken = false;
+	try {
+		const until = new Date(Date.now() + CHECK_LEASE_MS);
+		if (!flight.alone() || !(await claimByoKeyCheck(db, key, until, { reopen: true }))) {
+			return 'busy';
+		}
+		const reopened = await decrypted(db, provider, key);
+		taken = true;
+		return { ...reopened, verified: false, land: flight.land };
+	} finally {
+		if (!taken) flight.land();
+	}
 }
 
-export async function releaseTextKey(db: Db, key: ByoKeyVersion): Promise<void> {
-	await releaseByoKeyCheck(db, key);
+export async function releaseTextKey(db: Db, key: TextKey): Promise<void> {
+	try {
+		await releaseByoKeyCheck(db, key);
+	} finally {
+		key.land();
+	}
 }
 
 /** Records what a sent call showed, and returns the error to give instead of its answer: null
@@ -148,19 +220,26 @@ export async function settleTextKey(
 	served: 'own' | 'ours' | 'unconfirmed',
 	usage?: OwnKeyError['usage']
 ): Promise<OwnKeyError | null> {
-	if (served === 'own') {
-		await markByoKeyVerified(db, key);
-		return null;
+	// Landed after the record is written, so a call waiting for the place reads it.
+	try {
+		if (served === 'own') {
+			await markByoKeyVerified(db, key);
+			return null;
+		}
+		// The refusal is counted before the slot is freed, so a waiting call sees it.
+		await addByoKeyRefusal(db, userId, key.provider);
+		if (served === 'ours') await markByoKeyFailed(db, key, null);
+		else {
+			await holdByoKey(db, key, new Date(Date.now() + HOLD_MS));
+			// For the operator: a healthy gateway always says. `BYO_TEXT_KEYS` turns text keys off.
+			console.error(
+				JSON.stringify({ event: 'own_key_unconfirmed', provider: key.provider, userId })
+			);
+		}
+		return new OwnKeyError(key.provider, served, null, usage);
+	} finally {
+		key.land();
 	}
-	// The refusal is counted before the slot is freed, so a waiting call sees it.
-	await addByoKeyRefusal(db, userId, key.provider);
-	if (served === 'ours') await markByoKeyFailed(db, key, null);
-	else {
-		await holdByoKey(db, key, new Date(Date.now() + HOLD_MS));
-		// For the operator: a healthy gateway always says. `BYO_TEXT_KEYS` turns text keys off.
-		console.error(JSON.stringify({ event: 'own_key_unconfirmed', provider: key.provider, userId }));
-	}
-	return new OwnKeyError(key.provider, served, null, usage);
 }
 
 export async function refusedByProvider(
@@ -169,9 +248,13 @@ export async function refusedByProvider(
 	key: TextKey,
 	status: number
 ): Promise<OwnKeyError> {
-	await addByoKeyRefusal(db, userId, key.provider);
-	await markByoKeyFailed(db, key, status);
-	return new OwnKeyError(key.provider, 'rejected', status);
+	try {
+		await addByoKeyRefusal(db, userId, key.provider);
+		await markByoKeyFailed(db, key, status);
+		return new OwnKeyError(key.provider, 'rejected', status);
+	} finally {
+		key.land();
+	}
 }
 
 /** The statuses that say something about an image or sound key rather than the request. */

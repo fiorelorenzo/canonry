@@ -6,7 +6,7 @@ import type { Db } from '@canonry/db';
 import type { LanguageModel } from 'ai';
 import { OwnKeyError, type OwnKeyReason } from './own-key-error.js';
 import { failedSend, ownKeyCallOptions, servedBy } from './own-key.js';
-import { reopenTextKey, settleTextKey } from './own-key-state.js';
+import { reopenTextKey, settleTextKey, type TextKey } from './own-key-state.js';
 import { ModelNotConfiguredError, resolveModel, type ResolvedModel } from './models.js';
 import { isTextKeyProvider, ownTextKeysEnabled } from './text-keys.js';
 import { computeCost, recordCall } from './usage.js';
@@ -51,6 +51,22 @@ export async function checkOwnKey(
 
 	const key = await reopenTextKey(db, userId, provider);
 	if (key === null || key === 'busy' || key === 'paused') return key;
+	// Whatever goes wrong below, the call's place is freed.
+	try {
+		return await sendCheck(db, userId, resolved, model, key);
+	} finally {
+		key.land();
+	}
+}
+
+async function sendCheck(
+	db: Db,
+	userId: string,
+	resolved: ResolvedModel,
+	model: Extract<LanguageModel, { specificationVersion: 'v4' }>,
+	key: TextKey
+): Promise<OwnKeyCheck> {
+	const { provider } = resolved;
 	const sent = ownKeyCallOptions(
 		{
 			prompt: [{ role: 'user', content: [{ type: 'text', text: 'Reply with OK.' }] }],

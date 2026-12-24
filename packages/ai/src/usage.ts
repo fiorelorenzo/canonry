@@ -214,7 +214,13 @@ export async function withUsage<T>(
 	const used = new Set<string>();
 
 	try {
-		const result = await runForAccount(db, meta.userId, used, fn);
+		const calls = {
+			universeId: meta.universeId,
+			agent: meta.agent,
+			operation: meta.operation,
+			model
+		};
+		const result = await runForAccount(db, meta.userId, used, fn, calls);
 		const latencyMs = Math.round(performance.now() - startedAt);
 		const usage = normalizeUsage(options.extractUsage(result));
 		const credits = used.has(model.provider) ? 0 : priceCredits;
