@@ -4,11 +4,13 @@
  * Drives the declare route, the table's own load and the instant search over real Postgres.
  */
 import { randomUUID } from 'node:crypto';
-import { and, closeDb, createDb, eq, isNull, type Db } from '@canonry/db';
+import { acceptProposal, and, closeDb, createDb, eq, isNull, type Db } from '@canonry/db';
 import {
 	claim,
 	claimPremise,
 	entity,
+	entitySourceRef,
+	proposal,
 	relationType,
 	revision,
 	SHIPPED_ENTITY_KIND_ID,
@@ -33,15 +35,18 @@ process.env.DATABASE_URL ??= DATABASE_URL;
 
 const OPEN = 'Aldric drinks at the Gilded Rat every night.';
 const SECRET = 'Aldric poisoned the old duke with Mole.';
+const SERVES = 'He takes silver from the Ledger.';
 const NOTE = 'Aldric answers to the Knives, kill him in act two.';
-const ALDRIC_BODY = `${OPEN}\n\n:::secret\n${SECRET}\n:::\n\n:::gmnote\n${NOTE}\n:::`;
+const ALDRIC_BODY = `${OPEN}\n\n:::secret\n${SECRET}\n${SERVES}\n:::\n\n:::gmnote\n${NOTE}\n:::`;
 
-/** Nothing of these may be on the screen, nor the two entries only a fence ties to the place. */
+/** Nothing of these may be on the screen, nor the entries only a fence ties to the place. */
 const KEPT = [
 	'poisoned',
 	'act two',
 	'Mole',
 	'Knives',
+	'Ledger',
+	'Red Hand',
 	'cellar',
 	'patron is in debt',
 	'already dead'
@@ -88,6 +93,9 @@ describe('the table screen keeps secrets off', () => {
 		await add('aldric', 'Aldric', 'character', ALDRIC_BODY);
 		await add('sennah', 'Sennah', 'character', 'Sennah pours the drinks.');
 		await add('mole', 'Mole', 'character', 'A quiet man.');
+		await add('ledger', 'The Ledger', 'faction', 'A bank.');
+		await add('lantern', 'The Lantern', 'faction', 'A club.');
+		await add('hand', 'The Red Hand', 'faction', 'A gang.');
 		await add('bram', 'Bram', 'character', 'Bram sweeps the floor.');
 		await add('quay', 'Long Quay', 'place', 'Barges and ropes.');
 		await add('knives', 'The Knives', 'faction', 'A guild.');
@@ -160,6 +168,43 @@ describe('the table screen keeps secrets off', () => {
 				link('bram', foundIn, 'rat')
 			])
 			.returning();
+		// Claims the GM accepted: no revision of their own, so the proposal's evidence says where
+		// they were read.
+		const accept = async (to: string, trigger: 'manual' | 'import', evidence: unknown) => {
+			const [filed] = await db
+				.insert(proposal)
+				.values({
+					universeId,
+					trigger,
+					kind: 'relation',
+					targetEntityId: ids.aldric!,
+					relationTypeId: worksFor,
+					relatedEntityId: ids[to]!,
+					patch: {},
+					evidence
+				})
+				.returning();
+			await acceptProposal(db, { proposalId: filed!.id, decidedBy: userId });
+		};
+		const quoting = (quote: string) => [
+			{ kind: 'entry_quote', entityId: ids.aldric, entityName: 'Aldric', quote }
+		];
+		await accept('ledger', 'manual', quoting(SERVES));
+		await accept('lantern', 'manual', quoting(OPEN));
+		// An import keeps no words, only where it read them: the document that made Aldric.
+		await db.insert(entitySourceRef).values({
+			universeId,
+			entityId: ids.aldric!,
+			sourceSystem: 'markdown',
+			externalId: 'vault/aldric.md',
+			contentHash: 'h'
+		});
+		await accept('hand', 'import', {
+			documentId: 'd',
+			sourceRef: { documentId: 'd', path: 'vault/aldric.md' },
+			evidenceSpan: { start: 0, end: 10 }
+		});
+
 		const secretTie = rows[4]!;
 		// A rule's claim standing on a secret one is as secret as its premise.
 		await db.transaction(async (tx) => {
@@ -253,7 +298,8 @@ describe('the table screen keeps secrets off', () => {
 			'Aldric',
 			'Bram',
 			'Cultist',
-			'Sennah'
+			'Sennah',
+			'The Lantern'
 		]);
 	});
 
@@ -265,6 +311,15 @@ describe('the table screen keeps secrets off', () => {
 		expect(aldric.warm).toEqual({ status: 'withheld' });
 		expect(aldric.knows).toContainEqual(expect.objectContaining({ kind: 'fact', value: OPEN }));
 		expect(aldric.knows.filter((line) => line.kind === 'fact')).toHaveLength(1);
+	});
+
+	it('judges an accepted claim by what its proposal quoted', async () => {
+		const { pins } = await screen('rat');
+		const aldric = pins.find((pin) => pin.name === 'Aldric')!;
+
+		const factions = aldric.knows.flatMap((line) => ('other' in line ? [line.other] : []));
+		expect(factions).toEqual(['Gilded Rat', 'The Lantern']);
+		expect(pins.map((pin) => pin.name)).toContain('The Lantern');
 	});
 
 	it('names a GM-only entry with its mark, and says nothing of it', async () => {
@@ -307,9 +362,19 @@ describe('the table screen keeps secrets off', () => {
 		expect(vault.places.find((place) => place.name === 'Gilded Rat')?.onlyYou).toBe(false);
 	});
 
-	it('finds a GM-only entry by name, marked and with no sentence', async () => {
-		const [cultist] = await instantSearch(db, universeId, 'Cultist');
-		expect(cultist).toMatchObject({ name: 'Cultist', onlyYou: true, excerpt: '' });
+	it('finds a GM-only entry by name, marked, with no sentence and no other name', async () => {
+		await db
+			.update(entity)
+			.set({ aliases: [{ text: 'The Duke killer', language: null }] })
+			.where(eq(entity.id, ids.cultist!));
+		const [cultist] = await instantSearch(db, universeId, 'The Duke');
+		expect(cultist).toMatchObject({
+			name: 'Cultist',
+			onlyYou: true,
+			excerpt: '',
+			aliases: [],
+			matchedAlias: null
+		});
 
 		const [aldric] = await instantSearch(db, universeId, 'Aldric');
 		expect(aldric).toMatchObject({ onlyYou: false, excerpt: OPEN });

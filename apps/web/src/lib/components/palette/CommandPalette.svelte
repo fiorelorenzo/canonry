@@ -394,7 +394,7 @@
 				{#if onTable && hit.onlyYou}
 					<OnlyYou {locale} />
 				{/if}
-				{#if hit.matchedAlias}
+				{#if hit.matchedAlias && !(onTable && hit.onlyYou)}
 					<span class="shrink-0 text-meta text-muted">
 						{t.akaHint(aliasLabel({ text: hit.matchedAlias, language: hit.matchedAliasLanguage }))}
 					</span>

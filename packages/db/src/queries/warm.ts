@@ -12,6 +12,7 @@ import { entityKind } from '../schema/entity-kind.js';
 import type { WarmArtifactKind } from '../schema/enums.js';
 import type { EntityKindKey } from '../schema/entity-kind.js';
 import { claim } from '../schema/claim.js';
+import { uuidArray } from './off-screen.js';
 import { relationType, relationTypeLabel } from '../schema/relation.js';
 import { revision } from '../schema/revision.js';
 import { sessionContext, warmArtifact } from '../schema/table.js';
@@ -330,12 +331,7 @@ export async function pinnedNeighbors(
 	}
 ): Promise<PinnedNeighbor[]> {
 	const hops = opts?.hops ?? 2;
-	const without = opts?.without?.size
-		? sql`r.id not in (${sql.join(
-				[...opts.without].map((id) => sql`${id}`),
-				sql`, `
-			)})`
-		: sql`true`;
+	const without = opts?.without?.size ? sql`r.id <> all(${uuidArray(opts.without)})` : sql`true`;
 	// LOR-1234 (B22): table mode walks the claims that hold at the session the table is
 	// running, so a neighbour whose only edge ended at session 5 is not pinned at session 6.
 	// Without a session (the GM declared none) every active claim is walked, as before. A derived

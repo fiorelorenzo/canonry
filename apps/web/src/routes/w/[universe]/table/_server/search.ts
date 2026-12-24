@@ -91,11 +91,13 @@ export async function instantSearch(
 	// this" card read mid-scene should never show `[[double brackets]]` syntax, same
 	// discipline `stripMentionSyntax`'s other callers (the Facts panel, image prompts)
 	// already apply to a body excerpt.
-	// LOR-1795: a GM-only entry is found by its name and quotes nothing on this screen.
-	return hits.map((hit) => ({
-		...hit,
-		excerpt: hit.onlyYou ? '' : stripMentionSyntax(hit.excerpt)
-	}));
+	// LOR-1795: a GM-only entry is found, and this screen gets its name and nothing it says or
+	// is also called.
+	return hits.map((hit) =>
+		hit.onlyYou
+			? { ...hit, excerpt: '', aliases: [], matchedAlias: null, matchedAliasLanguage: null }
+			: { ...hit, excerpt: stripMentionSyntax(hit.excerpt) }
+	);
 }
 
 /**
