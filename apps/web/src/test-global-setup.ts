@@ -8,7 +8,6 @@
  * can see.
  */
 import { closeDb, createDb, runMigrations } from '@canonry/db';
-import { createVectorClient } from '@canonry/vector';
 import postgres from 'postgres';
 import { testDatabaseUrl } from './test-database-url';
 
@@ -16,7 +15,7 @@ import { testDatabaseUrl } from './test-database-url';
 // same answer and this file runs in a different process from the workers (issue #759).
 const DATABASE_URL = testDatabaseUrl();
 
-export default async function setup(): Promise<(() => Promise<void>) | void> {
+export default async function setup(): Promise<void> {
 	const target = new URL(DATABASE_URL);
 	const dbName = target.pathname.replace(/^\//, '');
 	if (!dbName) throw new Error(`no database name in ${DATABASE_URL}`);
@@ -46,39 +45,5 @@ export default async function setup(): Promise<(() => Promise<void>) | void> {
 		await runMigrations(db);
 	} finally {
 		await closeDb(db);
-	}
-	if (isDevDatabase) return;
-
-	// LOR-1658: the queues under test index into the shared Qdrant, and a test that deletes its
-	// universe takes the name of the collection with it. So every universe of the run is noted.
-	const notes = postgres(DATABASE_URL, { max: 1 });
-	try {
-		await notes.unsafe(`
-			create table test_universe (id uuid not null);
-			create function note_test_universe() returns trigger language plpgsql as
-				$$ begin insert into test_universe values (new.id); return null; end $$;
-			create trigger note_test_universe after insert on universe
-				for each row execute function note_test_universe();
-		`);
-	} finally {
-		await notes.end();
-	}
-	return () => dropCollections(DATABASE_URL);
-}
-
-/** Drops the collections of canon of every universe this run made. */
-async function dropCollections(url: string): Promise<void> {
-	const sql = postgres(url, { max: 1 });
-	try {
-		const ids = new Set((await sql`select id from test_universe`).map((row) => row.id as string));
-		const vector = createVectorClient();
-		const { collections } = await vector.getCollections();
-		for (const { name } of collections) {
-			if (name.startsWith('UniverseLore_') && ids.has(name.slice(-36))) {
-				await vector.deleteCollection(name);
-			}
-		}
-	} finally {
-		await sql.end();
 	}
 }

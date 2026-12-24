@@ -4,7 +4,7 @@
  *   pnpm --filter @canonry/bench loremaster-e2e
  *
  * Four modes, one output shape, which is SPEC.md §5's own framing and the reason this can
- * be one runner rather than four. It seeds the world, indexes it into Qdrant with the real
+ * be one runner rather than four. It seeds the world, indexes it with the real
  * embedding model, then exercises each mode against it and writes down what came back:
  *
  * - **retrieval**, first, because everything else is downstream of it. Recall against the
@@ -36,7 +36,6 @@ import {
 import { resolveModel } from '@canonry/ai';
 import { closeDb, createDb, eq, type Db } from '@canonry/db';
 import { proposal, proposalPlan } from '@canonry/db/schema';
-import { createVectorClient } from '@canonry/vector';
 import { retrieveForUniverse } from '@canonry/indexing';
 import { detectLanguage } from '@canonry/lang';
 import { dataDir, loadEnv, requireEnv } from '../env.js';
@@ -111,7 +110,7 @@ export interface CompleteObservation {
 }
 
 export interface RetrievalObservation {
-	collection: string;
+	modelKey: string;
 	chunks: number;
 	vectorSize: number;
 	questions: Array<{
@@ -145,13 +144,12 @@ export interface LoremasterE2EReport {
 async function measureRetrieval(
 	db: Db,
 	universeId: string,
-	collection: string,
+	modelKey: string,
 	chunks: number,
 	vectorSize: number,
 	idToSlug: Map<string, string>
 ): Promise<RetrievalObservation> {
 	const embedder = await benchEmbedder(db, universeId);
-	const client = createVectorClient();
 	const questions: RetrievalObservation['questions'] = [];
 
 	for (const q of ASK_QUESTIONS) {
@@ -159,8 +157,7 @@ async function measureRetrieval(
 		if (!vector) throw new Error(`no query vector for ${q.id}`);
 		const hits = await retrieveForUniverse({
 			db,
-			vectorClient: client,
-			collectionName: collection,
+			embeddingModel: modelKey,
 			universeId,
 			queryVector: vector,
 			queryText: q.question
@@ -198,7 +195,7 @@ async function measureRetrieval(
 	const cross = scored.filter((q) => crossIds.has(q.id));
 
 	return {
-		collection,
+		modelKey,
 		chunks,
 		vectorSize,
 		questions,
@@ -214,7 +211,6 @@ async function main(): Promise<void> {
 	if (!/(_bench|_e2e)$/.test(new URL(url).pathname)) {
 		throw new Error('point DATABASE_URL at a database whose name ends in _bench or _e2e');
 	}
-	requireEnv('QDRANT_URL');
 
 	const balance = await assertCreditAvailable();
 	console.log(`gateway balance ${balance.balanceUsd.toFixed(2)} USD`);
@@ -233,7 +229,7 @@ async function main(): Promise<void> {
 		const retrieval = await measureRetrieval(
 			db,
 			fixture.universeId,
-			indexed.collection,
+			indexed.embeddingModel,
 			indexed.chunks,
 			indexed.vectorSize,
 			idToSlug
@@ -267,7 +263,6 @@ async function main(): Promise<void> {
 		];
 
 		const embedder = await benchEmbedder(db, fixture.universeId);
-		const client = createVectorClient();
 		for (const item of askPlan) {
 			const q = ASK_QUESTIONS.find((x) => x.id === item.id)!;
 			const started = Date.now();
@@ -280,7 +275,6 @@ async function main(): Promise<void> {
 				question: q.question,
 				locale: q.language,
 				detailLevel: item.detailLevel,
-				vectorClient: client,
 				embedder,
 				modelFactory: benchModelFactory,
 				gateway: identityGateway,

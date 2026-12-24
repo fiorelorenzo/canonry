@@ -51,7 +51,7 @@ import {
 	type McpToolResult
 } from '@canonry/tools/mcp';
 import { z } from 'zod';
-import { queryEmbedderFor, vectorClient } from '#lib/server/copilot.ts';
+import { queryEmbedderFor } from '#lib/server/copilot.ts';
 import { db as processDb } from '#lib/server/db.ts';
 import { env } from '#lib/server/runtime-env.ts';
 import { MCP_RATE_LIMITS, resolveAuthOrigin, type McpRateLimits } from './config.js';
@@ -80,8 +80,8 @@ const INSTRUCTIONS =
 
 export interface McpEndpointOptions extends WithMcpAuthOptions {
 	limits?: McpRateLimits;
-	/** The vectors `search_canon` reads. Default: the process's Qdrant and the gateway embedder,
-	 * which the asking user's usage is recorded against. */
+	/** What embeds `search_canon`'s question. Default: the gateway embedder, which the asking
+	 * user's usage is recorded against. */
 	retrieval?: (userId: string, universeId: string) => ToolRetrieval | null;
 	/** The deployment's public origin, whose host an `Origin` header must match. Default: the
 	 * configured one (`resolveAuthOrigin`). */
@@ -128,7 +128,6 @@ const TOOL_NAMES = new Set([...ALL_TOOLS.map((tool) => tool.name), 'list_univers
 const PROPOSE_TOOL_NAMES = PROPOSE_TOOLS.map((tool) => tool.name);
 
 const defaultRetrieval = (userId: string, universeId: string): ToolRetrieval => ({
-	vectorClient: vectorClient(),
 	embedder: queryEmbedderFor(userId, universeId)
 });
 

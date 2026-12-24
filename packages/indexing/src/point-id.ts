@@ -1,5 +1,5 @@
 /**
- * Deterministic Qdrant point ids (RFC 4122 UUID v5), so re-indexing the same page and
+ * Deterministic point ids (RFC 4122 UUID v5), so re-indexing the same page and
  * chunk index always writes to the same point instead of accumulating duplicates - what
  * makes an upsert an upsert. Hand-rolled rather than a dependency: UUID v5 is exactly
  * "SHA-1 of namespace + name, with two nibbles patched for version/variant", nothing a

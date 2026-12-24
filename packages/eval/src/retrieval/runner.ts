@@ -85,7 +85,7 @@ function computeThresholdEffect(
 
 /**
  * Runs every question in `corpus` through `retriever` and reports MRR, recall at k, and
- * the effect of sweeping the similarity threshold. Never touches a model or Qdrant:
+ * the effect of sweeping the similarity threshold. Never touches a model or a vector store:
  * `retriever` is the only thing it calls, which is what lets a deliberately bad stub
  * (returns nothing, returns everything unranked) and a deliberately good one (returns the
  * gold chunks first) both be exercised in a unit test - see `test/retrieval-runner.

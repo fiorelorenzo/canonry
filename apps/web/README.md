@@ -15,7 +15,7 @@ pnpm dev
 ```
 
 The dev server binds `127.0.0.1:5196` (`vite.config.ts`). It talks to Postgres
-and Qdrant on the loopback ports `docker/compose.dev.yml` publishes; no
+on the loopback port `docker/compose.dev.yml` publishes; no
 `.env` is required for local dev unless you are also exercising the AI
 gateway (see the root `.env.example`).
 
@@ -43,18 +43,15 @@ instead of Node's five.
 `GET /healthz` (`src/routes/healthz/+server.ts`) is the liveness/readiness
 probe used by `docker/compose.yml`'s healthcheck, the prodbox deploy's health
 gate and CI's post-boot check (SPEC.md §12). It pings Postgres through
-`@canonry/db`'s `ping()` and Qdrant with a 1.5s-timeout fetch, reads whether a
+`@canonry/db`'s `ping()`, reads whether a
 mail transport is configured (`RESEND_API_KEY` and `MAIL_FROM`, from the
 environment alone, no call to Resend), and never throws or leaks a connection
 string, a secret, or a stack trace into the response body.
 
-- **200**, `status: "ok"` -- Postgres and Qdrant both answer and mail is
-  configured.
-- **200**, `status: "degraded"` -- Postgres answers; Qdrant does not, or no mail
-  transport is configured, or both. The wiki works without vectors (only semantic
-  search and the Loremaster degrade) and it works without mail (only password
-  reset and account deletion cannot complete), so neither kills a running
-  container.
+- **200**, `status: "ok"` -- Postgres answers and mail is configured.
+- **200**, `status: "degraded"` -- Postgres answers, but no mail transport is
+  configured. The wiki works without mail (only password reset and account
+  deletion cannot complete), so it does not kill a running container.
 - **503**, `status: "down"` -- Postgres does not answer. There is no wiki
   without it.
 
@@ -71,7 +68,6 @@ Body shape in every case:
 	"version": "0.4.1",
 	"commit": "a1b2c3d",
 	"db": true,
-	"qdrant": true,
 	"mail": true
 }
 ```
@@ -90,7 +86,6 @@ package reads directly:
 | Variable              | Used for                                                                                                                                                                                         |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `DATABASE_URL`        | Postgres connection string (`@canonry/db`)                                                                                                                                                       |
-| `QDRANT_URL`          | Qdrant base URL, also probed by `/healthz`                                                                                                                                                       |
 | `ORIGIN`              | the public URL this deployment is served at; SvelteKit checks form POSTs' `Origin` header against it, so behind a reverse proxy this must be the public URL or every form submission answers 403 |
 | `PORT`                | port the server binds to                                                                                                                                                                         |
 | `AI_GATEWAY_API_KEY`  | Vercel AI Gateway, text and embeddings (`@canonry/ai`)                                                                                                                                           |
@@ -111,7 +106,7 @@ docker build -f docker/Dockerfile \
   -t canonry-web .
 ```
 
-`docker/compose.yml` runs it alongside Postgres and Qdrant, and
+`docker/compose.yml` runs it alongside Postgres (with `pgvector`), and
 `docker/Caddyfile.example` shows the reverse proxy that terminates TLS in
 front of it. See `SPEC.md` §12 for the full deploy shape (two isolated
 stacks, immutable releases, the health gate).

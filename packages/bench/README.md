@@ -2,7 +2,7 @@
 
 The credentialed half of the evaluation story. `packages/eval` holds the pure harnesses,
 which never call a model or a database on purpose; this package is the one that spends real
-money against a real gateway, a real Postgres and a real Qdrant, and answers four
+money against a real gateway and a real Postgres, and answers four
 questions nothing else in the repo can:
 
 1. **Which model runs which purpose** (`docs/models.md`), measured by running the product's
@@ -65,7 +65,7 @@ pnpm --filter @canonry/bench corpus
 # produce a structured object, can it hold a tool call
 pnpm --filter @canonry/bench models -- --preflight
 
-# seeds the bench universe and indexes its canon into Qdrant
+# seeds the bench universe and indexes its canon
 pnpm --filter @canonry/bench seed
 
 pnpm --filter @canonry/bench models -- --purpose cheap
@@ -136,8 +136,7 @@ the conclusion is what gets committed.
   `entity` and `model_call` rows, which is the point. `matching-sweep` is the one exception,
   and it earns it by writing nothing at all: it reads `model_config`'s `embedding` row and
   calls the gateway, so a guard against a database it cannot harm would only stop it from
-  running. It needs no `QDRANT_URL` either.
-- `QDRANT_URL`.
+  running.
 - Gateway credit. The runner checks the balance before each candidate and stops with a
   sentence naming the reason, because the first long run ran out halfway and produced a
   table in which five models scored 0.000 with a 100 per cent failure rate, which looks

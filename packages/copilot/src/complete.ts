@@ -9,7 +9,7 @@
  * mentions this one (candidates.ts's own reverse-mention source) - what is already known
  * about a thin entry from the rest of the universe, not invented context. No retrieval
  * dependency: unlike Ask, a thin entry's missing content comes from its own graph
- * neighbourhood, which is already loaded for propagation and needs no Qdrant collection to
+ * neighbourhood, which is already loaded for propagation and needs no index of vectors to
  * exist.
  */
 import { resolveModel, withQuota, priceForUser } from '@canonry/ai';

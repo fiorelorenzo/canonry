@@ -15,8 +15,7 @@ step. `scripts/deploy/release.sh` writes an immutable `releases/<sha>`
 directory (a copy of `docker/deploy/compose.deploy.yml` pinned to that
 build's image, plus a generated `.env`), flips the `current` symlink to it
 atomically, runs `docker compose up -d` (which recreates only the `web`
-container, since Postgres and Qdrant's config never changes release to
-release), and gates on `/healthz` actually serving the version and commit
+container unless the release changes the Postgres service itself), and gates on `/healthz` actually serving the version and commit
 that was built, not just answering 200. The gate also refuses a release whose
 `/healthz` reports `mail: false`, meaning the container has no `RESEND_API_KEY`
 and `MAIL_FROM` and therefore cannot send a password reset (#277); a release
@@ -49,7 +48,7 @@ scripts, with a `preview` and a `prod` stack of its own, described below; it use
 from the old `canonry-landing` repository and ships from here since LOR-1328.
 
 Two independent stacks live on prodbox, `prod` and `preview`, each its own
-directory under `/opt/apps/canonry/<stack>`, its own Postgres, its own Qdrant, its
+directory under `/opt/apps/canonry/<stack>`, its own Postgres, its
 own secrets file, never sharing a compose project. The one thing the two secrets
 files hold in common on purpose is the provider credentials: `AI_GATEWAY_API_KEY`,
 `REPLICATE_API_TOKEN` and `ELEVENLABS_API_KEY` are the same value in both, one
@@ -153,8 +152,8 @@ Everything below happens once per stack. Run as a user with docker access.
    both stacks' blocks).
 
 6. **Install the backup units** (once, not per stack: `canonry-backup-postgres@.service`
-   and `canonry-backup-qdrant@.service` are templates parameterized by stack
-   via systemd's `%i`, and the `OnFailure=` alert handler is one global unit):
+   is a template parameterized by stack via systemd's `%i`, and the `OnFailure=`
+   alert handler is one global unit):
 
    ```
    sudo cp docker/deploy/systemd/canonry-backup-*.service docker/deploy/systemd/canonry-backup-*.timer /etc/systemd/system/
@@ -162,8 +161,7 @@ Everything below happens once per stack. Run as a user with docker access.
    sudo chmod +x /usr/local/bin/canonry-backup-alert.sh
    sudo systemctl daemon-reload
    sudo systemctl enable --now \
-     canonry-backup-postgres@prod.timer canonry-backup-qdrant@prod.timer \
-     canonry-backup-postgres@preview.timer canonry-backup-qdrant@preview.timer
+     canonry-backup-postgres@prod.timer canonry-backup-postgres@preview.timer
    ```
 
    The landing's drop-in and timer are not part of this setup: they point at a release
@@ -187,7 +185,7 @@ Everything below happens once per stack. Run as a user with docker access.
    an `err`-priority journal entry and in `systemctl --failed`, which is three
    places nobody is looking, and none of them catch the case that actually
    matters: a timer that stops firing at all leaves no failure anywhere, it just
-   goes quiet. So the five backup units ping healthchecks.io on success and the
+   goes quiet. So the three backup units ping healthchecks.io on success and the
    `OnFailure=` handler pings the same check's `/fail`, and the check itself
    complains when a day passes with no word.
 
@@ -205,7 +203,7 @@ Everything below happens once per stack. Run as a user with docker access.
    its own name: `canonry-backup-postgres@prod.service` pings
    `canonry-backup-postgres-prod`. That mapping lives in the unit files
    (`Environment=HEALTHCHECKS_SLUG=...-%i`) and in `backup-alert.sh`'s own
-   derivation from `%i`, so adding a fifth backup unit needs no list updated
+   derivation from `%i`, so adding a fourth backup unit needs no list updated
    anywhere: it pings a check named after itself, and healthchecks answers 404
    rather than quietly attributing the failure to another stack.
 
@@ -216,7 +214,7 @@ Everything below happens once per stack. Run as a user with docker access.
    over the landing's prod"), not before; until then the box keeps the drop-in that points
    at the product's release.
 
-   The five checks (`canonry-backup-{postgres,qdrant}-{prod,preview}` and
+   The three checks (`canonry-backup-postgres-{prod,preview}` and
    `canonry-backup-postgres-landing`) are period one day, grace one hour. A
    new one is created by a first ping with `?create=1`, which is how the
    landing's was made; check the period and grace it got. The grace has to absorb
@@ -624,7 +622,7 @@ scripts/deploy/rollback.sh --stack prod --base /opt/apps/canonry/prod --to <sha>
 ```
 
 Rollback is a symlink flip plus a container recreate, nothing else: it never
-touches Postgres or Qdrant, so it never undoes a migration or reverts data.
+touches Postgres's data, so it never undoes a migration or reverts data.
 A release that shipped a destructive migration is not something a rollback
 alone fixes. For the same reason it never changes a database's major: a target
 release whose Postgres image is not the major the volume holds is refused (see
@@ -633,12 +631,11 @@ restore, not a rollback.
 
 ## Backups
 
-`canonry-backup-postgres@<stack>.timer` and `canonry-backup-qdrant@<stack>.timer`
-run once a day (03:15 and 03:45 UTC respectively, `RandomizedDelaySec=10m`),
-`Persistent=true` so a run prodbox missed while down still happens on next
-boot. Both are installed once and cover both stacks via systemd's `%i`
-(`canonry-backup-postgres@prod.timer`, `canonry-backup-postgres@preview.timer`,
-and the same pair for qdrant).
+`canonry-backup-postgres@<stack>.timer` runs once a day (03:15 UTC,
+`RandomizedDelaySec=10m`), `Persistent=true` so a run prodbox missed while down
+still happens on next boot. It is installed once and covers both stacks via
+systemd's `%i`. Postgres holds everything a stack has but its files, the search
+vectors included (`lore_point`, `prompt_point`).
 
 **Taking a backup by hand** is the same command the timer runs, so there is
 nothing special to remember at three in the morning:
@@ -647,11 +644,6 @@ nothing special to remember at three in the morning:
 /opt/apps/canonry/prod/current/scripts/deploy/backup-postgres.sh \
   --container canonry-prod-postgres-1 \
   --out-dir /opt/apps/canonry/prod/backups/postgres \
-  --status-dir /opt/apps/canonry/prod/backups/status
-
-/opt/apps/canonry/prod/current/scripts/deploy/backup-qdrant.sh \
-  --container canonry-prod-qdrant-1 \
-  --out-dir /opt/apps/canonry/prod/backups/qdrant \
   --status-dir /opt/apps/canonry/prod/backups/status
 ```
 
@@ -663,17 +655,16 @@ through systemd instead of the script directly, `sudo systemctl start
 canonry-backup-postgres@prod.service` still lands owned by `prod`, because
 the unit itself sets `User=prod`.
 
-Each backup writes into `/opt/apps/canonry/<stack>/backups/{postgres,qdrant}`
+Each backup writes into `/opt/apps/canonry/<stack>/backups/postgres`
 and, on every run whether it succeeds or fails, a status file under
-`/opt/apps/canonry/<stack>/backups/status/{postgres,qdrant}-last-run.json`.
+`/opt/apps/canonry/<stack>/backups/status/postgres-last-run.json`.
 That status file is the first thing to check, since a missing or stale one is
 itself a signal something stopped running:
 
 ```
 cat /opt/apps/canonry/prod/backups/status/postgres-last-run.json
-cat /opt/apps/canonry/prod/backups/status/qdrant-last-run.json
-systemctl status canonry-backup-postgres@prod.service canonry-backup-qdrant@prod.service
-journalctl -u canonry-backup-postgres@prod.service -u canonry-backup-qdrant@prod.service --since -2d
+systemctl status canonry-backup-postgres@prod.service
+journalctl -u canonry-backup-postgres@prod.service --since -2d
 ```
 
 A failed run also triggers `canonry-backup-alert@.service` (systemd's
@@ -702,41 +693,30 @@ other apps already exclude by name from their own rsync-based deploys
 (`--exclude '/backups'` in loombox's and mastro's `scripts/deploy-prod.sh`),
 so it stays out of any release artifact and out of anything that syncs one.
 
-**Retention: 14 daily copies per store per stack, pruned by the script
-itself** (`find ... -mtime +14` inside `backup-postgres.sh`/`backup-qdrant.sh`,
-no separate cron job, no manual cleanup needed or expected). That is 4
-independently-retained streams: prod Postgres, prod Qdrant, preview Postgres,
-preview Qdrant. The worst case is written down here rather than discovered
-later: prodbox has a 251 GB disk and, as of 2026-08-14, 63 GB free across
-every app on the box, not just Canonry. At today's real sizes (about 105 KB
-per Postgres dump, empty Qdrant since no collection has been created yet) 14
-days of all 4 streams costs under 2 MB total, irrelevant. The number that
-matters is the threshold where it stops being irrelevant: 63 GB free / 14
-days / 4 streams is about 1.1 GB. If any single stream's daily backup ever
-regularly exceeds roughly a gigabyte, Canonry's backups alone could exhaust
-today's free space before the 14-day window finishes filling, on a box with
-no spare headroom for one app to claim. Watch `du -sh
-/opt/apps/canonry/*/backups` in the same breath as the status files, and
-lower `--retain-days` (an argument on the systemd unit's `ExecStart=`) well
-before that line, not after.
+**Retention: 14 daily copies per stack, pruned by the script itself**
+(`find ... -mtime +14` inside `backup-postgres.sh`, no separate cron job, no
+manual cleanup needed or expected). What fills a dump is the search vectors:
+about 10 KB per point, compressed (2,364 points dumped to 22 MB, measured for
+LOR-1766), so 14 copies of a stack with 10,000 points take about 1.4 GB. They
+are rebuilt from the entries by the backfill sweep and the backup carries them
+anyway, so a restore answers searches at once. Watch `du -sh
+/opt/apps/canonry/*/backups` in the same breath as the status files, and lower
+`--retain-days` (an argument on the systemd unit's `ExecStart=`) before the box
+runs short.
 
 Postgres backups are `pg_dump -Fc` (custom format, already compressed).
-Qdrant backups are one directory per run holding one snapshot file per
-collection plus a `manifest.json` recording each collection's `points_count`
-at backup time.
 
 ## Restoring, at three in the morning
 
 Real disaster recovery, in order. **Measured cost of this whole procedure:
 about 12 seconds of web downtime** (`docker stop` to a passing `/healthz`
 again), timed for real on preview during the issue #98 rehearsal below
-against a roughly 105 KB Postgres dump. Downtime scales with dump/snapshot
-size, so treat 12 seconds as a floor once real data is involved, not a
+against a roughly 105 KB Postgres dump. Downtime scales with dump size, so treat 12 seconds as a floor once real data is involved, not a
 promise.
 
 1. **Confirm what is actually broken** before touching anything: is the web
    container down (that is a rollback, not a restore, see above), or is data
-   gone or corrupted in Postgres or Qdrant?
+   gone or corrupted in Postgres?
 
 2. **Stop the web container** so nothing writes against a database
    mid-restore, and so `dropdb` below has no active connections to fight:
@@ -745,16 +725,10 @@ promise.
    docker stop canonry-prod-web-1
    ```
 
-3. **Find the backup to restore.** Postgres:
+3. **Find the backup to restore.**
 
    ```
    ls -t /opt/apps/canonry/prod/backups/postgres | head -5
-   ```
-
-   Qdrant:
-
-   ```
-   ls -t /opt/apps/canonry/prod/backups/qdrant | head -5   # one run directory per backup
    ```
 
 4. **Restore Postgres.** `restore-postgres.sh` never drops anything on its
@@ -777,19 +751,7 @@ promise.
      --target-db "$PGDB"
    ```
 
-5. **Restore Qdrant** from the chosen run directory into the live instance:
-
-   ```
-   scripts/deploy/restore-qdrant.sh \
-     --url http://127.0.0.1:<QDRANT_PORT> \
-     --backup-dir /opt/apps/canonry/prod/backups/qdrant/<run-timestamp>
-   ```
-
-   This restores every collection in the manifest and compares each one's
-   `points_count` against what the manifest recorded at backup time, so a
-   silently truncated restore fails loudly instead of looking done.
-
-6. **Bring the web container back**:
+5. **Bring the web container back**:
 
    ```
    docker start canonry-prod-web-1
@@ -799,10 +761,10 @@ promise.
 ## Restore rehearsal (run this periodically, not just once)
 
 SPEC.md and AGENTS.md both say a backup nobody has restored is not a backup.
-Both restore scripts have a mode that proves a backup actually restores
+`restore-postgres.sh` has a mode that proves a backup actually restores
 without touching anything live:
 
-**Postgres**, restores into a throwaway database on the same server and
+It restores into a throwaway database on the same server and
 compares every table's row count against the real source database, then
 drops the scratch database:
 
@@ -813,24 +775,12 @@ scripts/deploy/restore-postgres.sh --rehearse \
   --source-db canonry
 ```
 
-**Qdrant**, start a disposable scratch instance on a port nothing else uses,
-restore the latest backup into it, and let the script's own manifest
-comparison do the checking:
-
-```
-docker run -d --name qdrant-rehearsal -p 127.0.0.1:57999:6333 qdrant/qdrant:v1.12.4
-scripts/deploy/restore-qdrant.sh \
-  --url http://127.0.0.1:57999 \
-  --backup-dir /opt/apps/canonry/prod/backups/qdrant/<latest-run>
-docker rm -f qdrant-rehearsal
-```
-
-Both exit non-zero and print exactly which table or collection did not match
-if the rehearsal fails.
+It exits non-zero and prints exactly which table did not match if the
+rehearsal fails.
 
 ## The restore rehearsal, run for real on prodbox (issue #98)
 
-I ran the two non-destructive rehearsals above against real prodbox data,
+I ran the non-destructive rehearsal above against real prodbox data,
 then went further, on preview only, never on prod: a real drop and restore
 with a marker row, because a script exiting zero is not the same claim as a
 person's data actually coming back.
@@ -869,7 +819,7 @@ restore complete: canonry
 
 $ docker start canonry-preview-web-1
 $ curl -s http://127.0.0.1:5296/healthz
-{"status":"ok","version":"v0.1.1","commit":"81ffefcd...","db":true,"qdrant":true}
+{"status":"ok","version":"v0.1.1","commit":"81ffefcd...","db":true}
 downtime: 12 seconds
 
 $ psql ... -c "select id, name, slug, kind, created_at from universe
@@ -886,39 +836,6 @@ identical, and the whole procedure (stop, drop, recreate, restore, start,
 wait for a green `/healthz`) took 12 seconds. I deleted the marker row
 afterward so preview's data is clean again.
 
-**Qdrant.** Same shape, against a dedicated collection created only for this
-rehearsal, so nothing the app itself uses was touched and no web downtime
-was needed:
-
-```
-$ curl -X PUT http://127.0.0.1:6337/collections/backup_rehearsal_marker \
-    -d '{"vectors":{"size":4,"distance":"Cosine"}}'
-{"result":true,"status":"ok"}
-
-$ curl -X PUT '.../collections/backup_rehearsal_marker/points?wait=true' \
-    -d '{"points":[{"id":1,"vector":[0.1,0.2,0.3,0.4],"payload":{"marker":"CANONRY-BACKUP-REHEARSAL-MARKER"}}]}'
-{"result":{"operation_id":0,"status":"completed"},"status":"ok"}
-
-$ backup-qdrant.sh --container canonry-preview-qdrant-1 ...
-backup complete: .../20260814T211227Z (1 collection(s), 0s)
-  manifest: backup_rehearsal_marker points_count=1, size_bytes=242176
-
-$ curl -X DELETE http://127.0.0.1:6337/collections/backup_rehearsal_marker
-{"result":true}
-$ curl http://127.0.0.1:6337/collections
-{"result":{"collections":[]}}   # confirmed gone
-
-$ restore-qdrant.sh --url http://127.0.0.1:6337 --backup-dir .../20260814T211227Z
-OK    backup_rehearsal_marker: points_count=1 matches manifest
-restore verification PASSED for 1 collection(s)
-
-$ curl http://127.0.0.1:6337/collections/backup_rehearsal_marker/points/1
-{"result":{"id":1,"payload":{"marker":"CANONRY-BACKUP-REHEARSAL-MARKER"},"vector":[0.1,0.2,0.3,0.4]}}
-```
-
-The point came back with the same id, payload and vector. I deleted the
-rehearsal collection afterward.
-
 **A bug the rehearsal caught before it shipped further.**
 `backup-postgres.sh`'s `docker cp` left the dump at mode 644 (world-readable)
 regardless of the systemd unit's `UMask=0077`, because `docker cp` copies the
@@ -933,11 +850,10 @@ one three-line `log()` helper out of all of `lib.sh`. A third: running
 either backup script by hand (which "taking a backup by hand" above
 recommends) inherited whatever ambient umask the caller's shell had --
 `002` for an interactive `ssh prod@prodbox` session on this box -- instead
-of the systemd unit's `UMask=0077`, and left a Qdrant run directory and its
-`manifest.json` group- and world-readable (775/664) the first time this was
+of the systemd unit's `UMask=0077`, and left a run directory and its
+files group- and world-readable (775/664) the first time this was
 actually tried by hand rather than through the timer. Fixed with an
-explicit `umask 077` at the top of both `backup-postgres.sh` and
-`backup-qdrant.sh`, so the safe permissions no longer depend on who calls
+explicit `umask 077` at the top of the backup script, so the safe permissions no longer depend on who calls
 them or how. Proved the `OnFailure=` fix by deliberately failing a backup
 unit and watching the alert fire for real:
 
@@ -957,8 +873,8 @@ carried the new image onto an old volume would replace a healthy database with o
 crash-loops, leave the old `web` container waiting on it until the health gate gave up, and only
 then roll back. Three things make that a refusal instead:
 
-- **The major is the stack's own setting.** `postgres:${POSTGRES_MAJOR:-18}` in both deploy
-  compose files, with `POSTGRES_MAJOR` read from the stack's `shared/secrets.env` (a copy of it
+- **The major is the stack's own setting.** `pgvector/pgvector:pg${POSTGRES_MAJOR:-18}-trixie` in the
+  product's deploy compose file and `postgres:${POSTGRES_MAJOR:-18}` in the landing's, with `POSTGRES_MAJOR` read from the stack's `shared/secrets.env` (a copy of it
   is each release's `.env`). Absent, a stack runs the major the compose file names. A stack
   whose volume holds an older major puts that number there, `POSTGRES_MAJOR=16`, and keeps
   deploying code on it until its data has been moved.
@@ -1065,15 +981,14 @@ writing anything, `compose up` fails, and `release.sh` rolls back to the release
 (its `migrate` is the old chain's, which still passes). So a stack moves to the baseline by
 being recreated, which was approved for the product's preview and prod stacks (LOR-1225):
 
-1. Back the stack up first, whatever it holds: the Postgres and Qdrant backup units, and a tar
+1. Back the stack up first, whatever it holds: the Postgres backup unit, and a tar
    of each volume next to them (`docker run --rm -v <project>_<volume>:/v:ro alpine tar czf - -C
    /v . > <base>/backups/<volume>-<utc>.tar.gz`, written by the shell so `prod` owns it).
-2. Stop the stack and remove its three volumes, `pgdata`, `qdrantdata` and `appdata`. A
-   fresh Postgres alone would leave Qdrant collections and media files that name universes
-   which no longer exist.
+2. Stop the stack and remove its volumes, `pgdata` and `appdata`. A fresh Postgres alone
+   would leave media files that name universes which no longer exist.
    ```
    docker compose --project-name <project> --project-directory <base>/current -f <base>/current/compose.yml down   # never -v
-   docker volume rm <project>_pgdata <project>_qdrantdata <project>_appdata
+   docker volume rm <project>_pgdata <project>_appdata
    ```
 3. Release the commit that carries the baseline, by merge for preview or a tag for prod. The
    guard sees no volume and passes, compose creates them, `migrate` applies the baseline on an
@@ -1085,6 +1000,69 @@ being recreated, which was approved for the product's preview and prod stacks (L
 
 The landing's database is never recreated: it has its own migrations (`apps/landing/migrations`)
 and none of this touches it.
+
+## Moving a stack's vectors into Postgres (LOR-1766)
+
+The release that carries migration `0022_lore_points` keeps the search vectors in Postgres with
+`pgvector` and has no Qdrant service. Nothing is copied from Qdrant: the backfill sweep embeds
+every entry again. Preview takes it first, on the merge, so its steps 1 and 2 are done **before
+merging**; prod takes it on its next `app-v*` tag. In this order, per stack:
+
+1. **Back up Postgres** (`sudo systemctl start canonry-backup-postgres@<stack>.service`) and
+   check `backups/status/postgres-last-run.json`.
+2. **Remove the Qdrant backup timer**, or it fails every night once the container is gone:
+   `sudo systemctl disable --now canonry-backup-qdrant@<stack>.timer`, and pause or delete the
+   `canonry-backup-qdrant-<stack>` check on healthchecks.io. After both stacks have moved,
+   delete `/etc/systemd/system/canonry-backup-qdrant@.{service,timer}` and `daemon-reload`.
+3. **Deploy.** `compose up` recreates `postgres` on `pgvector/pgvector:pg<major>-trixie` before
+   `migrate` runs, so the extension is there when `0022` creates it; on an image without it,
+   `migrate` fails and `release.sh` rolls back. The image is the same PostgreSQL build on the
+   same Debian (`18.7-1.pgdg13+5`, glibc 2.41, as the official `postgres:18`), so the data
+   directory opens as it is and no index on text has to be rebuilt. `--remove-orphans` removes
+   the `qdrant` container and **keeps its volume**. The lines `QDRANT_URL` and `QDRANT_PORT`
+   left in `shared/secrets.env` are read by nothing and can be deleted.
+4. **Check.** Both queries in the `postgres` container:
+   ```
+   select datcollversion, pg_database_collation_actual_version(oid) from pg_database
+     where datname = current_database();                     -- the two are equal
+   select extversion from pg_extension where extname = 'vector';
+   ```
+5. **Watch the sweep.** It runs as soon as the web container is up and every minute after,
+   and a pass schedules 25 entries every 5 seconds:
+   ```
+   select status, entities_total, entities_missing, last_error
+     from universe_index_backfill order by requested_at desc limit 10;
+   select count(*) from lore_point where point_kind = 'entity';    -- reaches count(*) from entity
+   ```
+   Until a world is done, a GM of it gets answers from the entries' own words: Ask and
+   `search_canon` find no passage by meaning, and table mode's search says nothing is indexed
+   yet. The media similarity caches start empty, so a repeated prompt is generated once more.
+6. **Before removing the old volume**, check that no world holds wiki pages, which the sweep
+   does not rebuild (nothing in the product crawls a wiki again):
+   ```
+   select universe_id, name, chunk_count from data_source
+     where chunk_count > 0 and name <> 'Own canon';
+   ```
+7. **Remove the volume**, by hand and only when you are done with a way back:
+   `docker volume rm canonry-<stack>_qdrantdata`.
+
+**Rolling back** to a release from before the move, by `rollback.sh` or by `release.sh` itself
+after a failed health gate, puts Qdrant back with its old volume and Postgres back on
+`postgres:<major>`. The old code never reads the new tables, but that image cannot load
+`pgvector`: `pg_dump` and `ANALYZE` fail on them, so **the nightly backup fails for as long as the
+stack stays rolled back** until they are dropped. After any such rollback, as `prod`:
+
+```
+docker exec canonry-<stack>-postgres-1 psql -U canonry -d canonry -v ON_ERROR_STOP=1 \
+  -c "drop table lore_point, prompt_point" -c "drop extension vector" \
+  -c "delete from drizzle.__drizzle_migrations where created_at = 1798119979167"
+sudo systemctl start canonry-backup-postgres@<stack>.service    # must succeed
+```
+
+The last statement forgets `0022_lore_points`, so that rolling forward again creates the tables
+anew and the sweep fills them. That works only while `0022` is the newest migration: the runner
+applies what is newer than the last one recorded. With a later one in the database, leave the
+tables and the record alone and roll forward instead.
 
 ## What was verified here, and what needs prodbox
 
@@ -1113,7 +1091,7 @@ actually run, with real tools, not a dry run standing in for one:
   falls outside that window. Then again for real: `docker build -f
   docker/Dockerfile` twice for two versions, a real `docker compose` stack
   brought up by `release.sh` on ports 59321/59322/5931 (not 5196), a second
-  release proving Postgres and Qdrant's container IDs are byte-identical
+  release proving the database containers' IDs are byte-identical
   before and after (only `web` gets recreated), and a third release that
   named a version/commit not actually baked into the image, reproducing
   SPEC.md's exact "a green curl has served a stale build" failure and
@@ -1124,13 +1102,11 @@ actually run, with real tools, not a dry run standing in for one:
   where the served version does not match what was asked for.
 - **Backups and restores**: `backup-postgres.sh` and `restore-postgres.sh
   --rehearse` run against the real dev Postgres (34 tables at the time of
-  this run), every table's row count compared and matched. `backup-qdrant.sh`
-  and `restore-qdrant.sh` run against the real dev Qdrant with a seeded test
-  collection, restored into a disposable scratch instance, point count
-  verified. Both restore scripts' failure-detection paths were also
+  this run), every table's row count compared and matched. The restore script's
+  failure-detection paths were also
   exercised directly (a corrupted expected count, an aged-out backup file)
   and correctly reported failure rather than passing silently. **Issue #98,
-  on prodbox itself:** all four timers (`canonry-backup-{postgres,qdrant}@
+  on prodbox itself:** the timers (`canonry-backup-postgres@
   {prod,preview}.timer`) installed, enabled and confirmed armed in
   `systemctl list-timers`; a real backup taken for every stack/store pair,
   landing owned by `prod`, mode 700/600, with a `*-last-run.json` status
@@ -1170,17 +1146,17 @@ What genuinely cannot be proven from here, and what would prove it:
   `127.0.0.1` the same way `docker/compose.yml` already is, but whether
   UFW itself is configured and enabled is a prodbox host setting, not
   something this repo controls. Proof: from a machine outside prodbox,
-  connect to prodbox's public IP on the Postgres and Qdrant ports and get a
-  connection timeout, the same as any closed port, not a Postgres or Qdrant
+  connect to prodbox's public IP on the Postgres port and get a
+  connection timeout, the same as any closed port, not a Postgres
   handshake.
 - **A restore rehearsal on a schedule, not just once.** Issue #98 ran the
   destructive rehearsal for real, once, on preview (see above): a marker
-  row and a marker Qdrant collection both survived a real drop-and-restore.
+  row survived a real drop-and-restore.
   What is not yet true is that this repeats itself: nothing re-runs the
   rehearsal periodically, so proving it works today says nothing about
-  whether it still works after the schema, the Qdrant version or the backup
+  whether it still works after the schema or the backup
   scripts themselves change. Missing: a periodic job (a monthly systemd
-  timer calling `restore-postgres.sh --rehearse` and the disposable-Qdrant
-  sequence in "Restore rehearsal" above, on preview only) so the first time
+  timer calling `restore-postgres.sh --rehearse`, as in "Restore rehearsal" above,
+  on preview only) so the first time
   it runs after some future change is not the first time it has run since
   this one.

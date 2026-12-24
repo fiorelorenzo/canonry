@@ -1,5 +1,5 @@
 /**
- * `search_canon` against a real Postgres and a real Qdrant collection. `hashingEmbedder` stands
+ * `search_canon` against a real Postgres with `pgvector`. `hashingEmbedder` stands
  * in for an embedding model (this box has no gateway credential), exactly as `@canonry/copilot`'s
  * Ask tests do: retrieval itself is never faked.
  */
@@ -21,14 +21,7 @@ import {
 } from '@canonry/db/schema';
 import { resolveModel } from '@canonry/ai';
 import { hashingEmbedder, heuristicExtractor, indexEntity } from '@canonry/indexing';
-import {
-	createVectorClient,
-	dropCollection,
-	ensureCollection,
-	loreCollectionNameForModel,
-	upsertLoreChunks,
-	type QdrantClient
-} from '@canonry/vector';
+import { embeddingModelKey, upsertLoreChunks } from '@canonry/vector';
 import { stripMentionSyntax } from '@canonry/lang';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { toAiSdkTools } from './adapters/ai-sdk.js';
@@ -40,18 +33,14 @@ import { SECRET_SENTENCE, contextFor, seedWorld, unique, type World } from './te
 const VECTOR_SIZE = 256;
 
 let db: Db;
-let vectorClient: QdrantClient;
 let world: World;
-const collections: string[] = [];
 
 beforeAll(async () => {
 	db = openTestDb();
-	vectorClient = createVectorClient();
 	world = await seedWorld(db);
 });
 
 afterAll(async () => {
-	for (const name of collections) await dropCollection(vectorClient, name).catch(() => undefined);
 	await closeDb(db);
 });
 
@@ -67,7 +56,7 @@ const gm = () => contextFor(world, 'owner');
 const viewer = () => contextFor(world, 'viewer');
 const withIndex = (ctx: ToolContext): ToolContext => ({
 	...ctx,
-	retrieval: { vectorClient, embedder: hashingEmbedder }
+	retrieval: { embedder: hashingEmbedder }
 });
 
 /** Every text is as near to every other: what is found by meaning, words playing no part. */
@@ -191,7 +180,7 @@ describe('without an embedding model configured', () => {
 });
 
 describe('with an index', () => {
-	let collectionName: string;
+	let embeddingModel: string;
 
 	beforeAll(async () => {
 		await db
@@ -205,8 +194,7 @@ describe('with an index', () => {
 			})
 			.onConflictDoNothing();
 		const model = await resolveModel(db, 'embedding');
-		collectionName = loreCollectionNameForModel(model, world.universeId);
-		collections.push(collectionName);
+		embeddingModel = embeddingModelKey(model);
 
 		// The universe's own canon, indexed the way a save indexes it.
 		const own = await ownCanonDataSource(db, world.universeId);
@@ -220,7 +208,7 @@ describe('with an index', () => {
 				.from(entity)
 				.where(eq(entity.id, entityId));
 			await indexEntity(
-				{ db, vectorClient, extractor: heuristicExtractor, embedder: hashingEmbedder },
+				{ db, extractor: heuristicExtractor, embedder: hashingEmbedder },
 				{
 					dataSourceId: own.id,
 					universeId: world.universeId,
@@ -229,7 +217,7 @@ describe('with an index', () => {
 					body: row!.body,
 					entityType: kind,
 					entityMatchText: matchText,
-					collectionName,
+					embeddingModel,
 					vectorSize: VECTOR_SIZE
 				}
 			);
@@ -247,7 +235,7 @@ describe('with an index', () => {
 			})
 			.returning({ id: entity.id });
 		await indexEntity(
-			{ db, vectorClient, extractor: heuristicExtractor, embedder: hashingEmbedder },
+			{ db, extractor: heuristicExtractor, embedder: hashingEmbedder },
 			{
 				dataSourceId: own.id,
 				universeId: world.universeId,
@@ -256,7 +244,7 @@ describe('with an index', () => {
 				body: 'Ledger House lends coin against reputation as much as against collateral.',
 				entityType: 'place',
 				entityMatchText: 'Ledger House place',
-				collectionName,
+				embeddingModel,
 				vectorSize: VECTOR_SIZE
 			}
 		);
@@ -281,7 +269,7 @@ describe('with an index', () => {
 		const text =
 			'Waterdeep is a port city bank quarter that lends against reputation as much as coin.';
 		const [vector] = await hashingEmbedder([text]);
-		await upsertLoreChunks(vectorClient, collectionName, [
+		await upsertLoreChunks(db, embeddingModel, [
 			{
 				id: randomUUID(),
 				vector: vector!,
@@ -294,6 +282,7 @@ describe('with an index', () => {
 					indexedAt: new Date().toISOString(),
 					universeId: world.universeId,
 					dataSourceId: source.id,
+					entityId: null,
 					sectionSummary: 'Waterdeep overview',
 					questionsThisExcerptCanAnswer: [],
 					excerptKeywords: ['waterdeep', 'bank'],
@@ -354,7 +343,7 @@ describe('with an index', () => {
 		}
 	});
 
-	it('says nothing is indexed for a universe with no collection', async () => {
+	it('says nothing is indexed for a universe with no points', async () => {
 		const other = withIndex({
 			...gm(),
 			universe: { id: world.otherUniverseId, baseUniverseId: null }
@@ -367,7 +356,7 @@ describe('with an index', () => {
 /** LOR-1791: what the index holds is never what is quoted. */
 describe('a source is a sentence of an entry', () => {
 	let own: World;
-	let collection: string;
+	let embeddingModel: string;
 	let dataSourceId: string;
 
 	/** The text the index embeds for an entry as a whole, as `matchTextFor` writes it. */
@@ -390,7 +379,7 @@ describe('a source is a sentence of an entry', () => {
 
 	const index = (entityId: string, name: string, body: string) =>
 		indexEntity(
-			{ db, vectorClient, extractor: heuristicExtractor, embedder: sameVector },
+			{ db, extractor: heuristicExtractor, embedder: sameVector },
 			{
 				dataSourceId,
 				universeId: own.universeId,
@@ -399,7 +388,7 @@ describe('a source is a sentence of an entry', () => {
 				body,
 				entityType: 'item',
 				entityMatchText: nameRow(name, body),
-				collectionName: collection,
+				embeddingModel,
 				vectorSize: VECTOR_SIZE
 			}
 		);
@@ -409,7 +398,7 @@ describe('a source is a sentence of an entry', () => {
 			{
 				...contextFor(own, 'owner'),
 				locale,
-				retrieval: { vectorClient, embedder: sameVector }
+				retrieval: { embedder: sameVector }
 			},
 			query,
 			20
@@ -420,8 +409,7 @@ describe('a source is a sentence of an entry', () => {
 	beforeAll(async () => {
 		own = await seedWorld(db);
 		const model = await resolveModel(db, 'embedding');
-		collection = loreCollectionNameForModel(model, own.universeId);
-		collections.push(collection);
+		embeddingModel = embeddingModelKey(model);
 		dataSourceId = (await ownCanonDataSource(db, own.universeId)).id;
 	});
 

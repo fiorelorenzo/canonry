@@ -26,7 +26,7 @@
 		},
 		{
 			"id": "test",
-			"run": "TEST_DATABASE_URL=postgres://canonry:canonry@127.0.0.1:15432/canonry_test QDRANT_URL=http://127.0.0.1:16333 pnpm test",
+			"run": "TEST_DATABASE_URL=postgres://canonry:canonry@127.0.0.1:15432/canonry_test pnpm test",
 			"when": [
 				"packages/**/src/**",
 				"packages/**/*.test.ts",
@@ -38,7 +38,7 @@
 			"teardown": "docker compose -f docker/compose.preflight.yml down -v",
 			"serial": true,
 			"lock": "postgres",
-			"why": "real Postgres and Qdrant, same as ci.yml's gate job; serial because it binds fixed host ports (15432, 16333) -- named 'postgres' so it queues only behind other Postgres-bound checks on this box, not every heavy one"
+			"why": "real Postgres with pgvector, same as ci.yml's gate job; serial because it binds a fixed host port (15432) -- named 'postgres' so it queues only behind other Postgres-bound checks on this box, not every heavy one"
 		},
 		{
 			"id": "mcp-contract",
@@ -55,7 +55,7 @@
 			"teardown": "docker compose -f docker/compose.preflight.yml down -v",
 			"serial": true,
 			"lock": "postgres",
-			"why": "LOR-1316: every tool of the registry is run through the AI SDK adapter and over HTTP through the MCP SDK client against the real /mcp handler, and the answers are compared; the suite lives in apps/web because the handler does, so a change that touches only packages/tools (an adapter, a tool) would otherwise reach its second adapter only in the full test run; Postgres only (no Qdrant: retrieval is off), serial and under the 'postgres' lock because it binds 15432 like the test check"
+			"why": "LOR-1316: every tool of the registry is run through the AI SDK adapter and over HTTP through the MCP SDK client against the real /mcp handler, and the answers are compared; the suite lives in apps/web because the handler does, so a change that touches only packages/tools (an adapter, a tool) would otherwise reach its second adapter only in the full test run; Postgres only (retrieval is off), serial and under the 'postgres' lock because it binds 15432 like the test check"
 		},
 		{
 			"id": "build",

@@ -21,20 +21,17 @@
  * copilot. The two kinds are told apart by `LoreChunkPayload.pointKind`, which is what lets
  * the name point survive a body being emptied.
  *
- * `deleteEntityLoreChunks` is the other half issue #164 asks for: an entity delete has to
- * remove its points too, or a stale chunk keeps answering questions about canon that no
- * longer exists. That one takes both kinds, because the entity itself is gone.
+ * An entry's points go with it by cascade (issue #164's other half).
  */
-import type { Db } from '@canonry/db';
-import { ownCanonDataSource } from '@canonry/db';
+import { and, eq, ownCanonDataSource, type Db } from '@canonry/db';
+import { entity, universe } from '@canonry/db/schema';
 import type { ResolvedModel } from '@canonry/ai';
 import {
+	assertEmbeddingWidth,
 	deleteLorePage,
-	ensureCollection,
-	loreCollectionNameForModel,
+	embeddingModelKey,
 	upsertLoreChunks,
-	type LoreChunk,
-	type QdrantClient
+	type LoreChunk
 } from '@canonry/vector';
 import { detectLanguage } from '@canonry/lang';
 import { chunkWikiPage, DEFAULT_CHUNK_TOKEN_BUDGET } from './chunking.js';
@@ -42,20 +39,17 @@ import type { ChunkExtractor } from './extraction.js';
 import type { Embedder } from './embedding.js';
 import { chunkPointId, entityPointId } from './point-id.js';
 import { embeddingDimensionsFor } from './models.js';
-import { withWriteRetry } from './write-retry.js';
 
-/** The synthetic `url` an entity's chunks are stored and looked up under - `LoreChunkPayload.url`
- * has no other meaning for an entity than "which entity", and Qdrant only accepts an integer or a
- * UUID as a point id (`chunkPointId` hashes this, plus the chunk index, into one). Keyed on the
- * entity's own id rather than its slug: a slug is a display concern and this has to keep pointing
- * at the same chunks across a rename, which the entity's id never does. */
+/** The synthetic `url` an entity's chunks are stored and looked up under: `chunkPointId` hashes
+ * it, plus the chunk index, into a point id. Keyed on the entity's own id rather than its slug:
+ * a slug is a display concern and this has to keep pointing at the same chunks across a
+ * rename, which the entity's id never does. */
 export function entityLoreUrl(entityId: string): string {
 	return `canonry://entity/${entityId}`;
 }
 
 export interface IndexEntityDeps {
 	db: Db;
-	vectorClient: QdrantClient;
 	extractor: ChunkExtractor;
 	embedder: Embedder;
 }
@@ -84,7 +78,8 @@ export interface IndexEntityOptions {
 	 * The composition root passes it instead, the same way it passes the embedder.
 	 */
 	entityMatchText: string;
-	collectionName: string;
+	/** `embeddingModelKey` of the model `deps.embedder` calls, and its width. */
+	embeddingModel: string;
 	vectorSize: number;
 	chunkTokenBudget?: number;
 }
@@ -119,15 +114,7 @@ export interface IndexEntityResult {
 export async function indexEntity(
 	deps: IndexEntityDeps,
 	options: IndexEntityOptions
-): Promise<IndexEntityResult> {
-	await ensureCollection(deps.vectorClient, {
-		name: options.collectionName,
-		vectorSize: options.vectorSize,
-		// Mirrors `indexDataSource`'s own choice: a width change is a re-index someone has
-		// to ask for, never something this pipeline destroys on its own initiative.
-		onDimensionMismatch: 'throw'
-	});
-
+): Promise<IndexEntityResult | null> {
 	const url = entityLoreUrl(options.entityId);
 	const wikiChunks = chunkWikiPage(options.entityName, options.body, {
 		tokenBudget: options.chunkTokenBudget ?? DEFAULT_CHUNK_TOKEN_BUDGET
@@ -149,6 +136,7 @@ export async function indexEntity(
 	const texts = wikiChunks.map((chunk) => chunk.text);
 	if (matchText.length > 0) texts.push(matchText);
 	const vectors = await deps.embedder(texts);
+	assertEmbeddingWidth(vectors, options.embeddingModel, options.vectorSize);
 
 	const indexedAt = new Date().toISOString();
 	const loreChunks: LoreChunk[] = wikiChunks.map((chunk, i) => {
@@ -169,6 +157,7 @@ export async function indexEntity(
 				indexedAt,
 				universeId: options.universeId,
 				dataSourceId: options.dataSourceId,
+				entityId: options.entityId,
 				sectionSummary: chunkMetadata.sectionSummary,
 				questionsThisExcerptCanAnswer: chunkMetadata.questionsThisExcerptCanAnswer,
 				excerptKeywords: chunkMetadata.excerptKeywords,
@@ -195,6 +184,7 @@ export async function indexEntity(
 						indexedAt,
 						universeId: options.universeId,
 						dataSourceId: options.dataSourceId,
+						entityId: options.entityId,
 						// The three extracted metadata fields are a property of a chunk of prose,
 						// and this point is not one. Empty rather than invented: `sectionSummary`
 						// would restate the name, and a keyword list here would hand the retriever's
@@ -211,71 +201,64 @@ export async function indexEntity(
 				}
 			: null;
 
-	// Both halves are safe to repeat: the delete is by filter and every point id is derived.
-	await withWriteRetry(async () => {
-		await deleteLorePage(deps.vectorClient, options.collectionName, {
+	// One transaction, so a search never sees the entry half written. An entry deleted while it
+	// was being embedded gets no points (LOR-1319): the lock holds its row until they are in,
+	// and a delete that follows takes them with it.
+	const written = await deps.db.transaction(async (tx) => {
+		// The universe first, in the order a world's deletion takes the two: the points' foreign
+		// key locks it anyway, and taking it after the entry would deadlock that deletion.
+		await tx
+			.select({ id: universe.id })
+			.from(universe)
+			.where(eq(universe.id, options.universeId))
+			.for('key share');
+		// `no key update`, so that two runs of one entry write one after the other: the second's
+		// delete would otherwise not see the chunks the first had not committed yet.
+		const [alive] = await tx
+			.select({ id: entity.id })
+			.from(entity)
+			.where(and(eq(entity.universeId, options.universeId), eq(entity.id, options.entityId)))
+			.for('no key update');
+		if (!alive) return false;
+		await deleteLorePage(tx, {
 			universeId: options.universeId,
+			model: options.embeddingModel,
 			dataSourceId: options.dataSourceId,
 			url,
 			pointKind: 'body'
 		});
 		await upsertLoreChunks(
-			deps.vectorClient,
-			options.collectionName,
+			tx,
+			options.embeddingModel,
 			entityPoint ? [...loreChunks, entityPoint] : loreChunks
 		);
+		return true;
 	});
 
-	return { chunkCount: loreChunks.length, entityPointWritten: entityPoint !== null };
+	return written
+		? { chunkCount: loreChunks.length, entityPointWritten: entityPoint !== null }
+		: null;
 }
 
-export interface DeleteEntityLoreChunksDeps {
-	vectorClient: QdrantClient;
-}
-
-export interface DeleteEntityLoreChunksOptions {
-	collectionName: string;
-	universeId: string;
-	dataSourceId: string;
-	entityId: string;
-}
-
-/** An entity delete has to remove its points too (issue #164) - otherwise a stale chunk
- * keeps answering Ask questions about canon that no longer exists. Deleting a filter that
- * matches nothing (an entity that was never indexed) is a no-op, not an error. */
-export async function deleteEntityLoreChunks(
-	deps: DeleteEntityLoreChunksDeps,
-	options: DeleteEntityLoreChunksOptions
-): Promise<void> {
-	await deleteLorePage(deps.vectorClient, options.collectionName, {
-		universeId: options.universeId,
-		dataSourceId: options.dataSourceId,
-		url: entityLoreUrl(options.entityId)
-	});
-}
-
-export interface OwnCanonCollection {
-	collectionName: string;
+/** What a caller needs to read or write a universe's own canon under the configured embedding
+ * model. */
+export interface OwnCanon {
+	embeddingModel: string;
 	vectorSize: number;
 	dataSourceId: string;
 }
 
-/** Everything a caller needs to read or write a universe's own-canon collection, resolved
- * from an already-resolved embedding model: the collection name (`loreCollectionNameForModel`
- * already keys it by model, so a model change never reads or writes the wrong vectors), the
- * width that model produces, and the "Own canon" `data_source` row's id (found or created,
- * `@canonry/db`'s `ownCanonDataSource`) that `LoreChunkPayload.dataSourceId` has to be a real
- * row for - `retrieveForUniverse` loads it to apply exclusion patterns. Shared by the
- * canon-save-job worker's index engine and the entity-delete cleanup path so both compute the
- * same collection the same way. */
-export async function resolveOwnCanonCollection(
+/** The "Own canon" `data_source` row's id (found or created, `@canonry/db`'s
+ * `ownCanonDataSource`), which every point has to name and `retrieveForUniverse` loads to apply
+ * exclusion patterns, and the model's key and width. */
+export async function resolveOwnCanon(
 	db: Db,
 	universeId: string,
 	embeddingModel: ResolvedModel
-): Promise<OwnCanonCollection> {
+): Promise<OwnCanon> {
 	const dataSourceRow = await ownCanonDataSource(db, universeId);
 	return {
-		collectionName: loreCollectionNameForModel(embeddingModel, universeId),
+		embeddingModel: embeddingModelKey(embeddingModel),
 		vectorSize: embeddingDimensionsFor(embeddingModel.provider, embeddingModel.modelId),
 		dataSourceId: dataSourceRow.id
 	};

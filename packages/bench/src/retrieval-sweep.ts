@@ -10,7 +10,7 @@
  * Two corpus sizes, one harness. Without `--vault` it measures the 32-chunk Valdoria Reach
  * own canon, which is what issue #168 measured and what makes that run reproducible.
  * With `--vault` it indexes a real community world as a second data source into the same
- * per-universe collection first (`index-vault.ts`), which is the mixed own-canon-plus-
+ * universe first (`index-vault.ts`), which is the mixed own-canon-plus-
  * indexed corpus of realistic size issue #168 said to revisit its top-k conclusion
  * against, and issue #278's whole subject.
  *
@@ -23,7 +23,7 @@
  * unit of run-to-run jitter: this model's cosine scores move by a few thousandths between
  * identical calls, so a difference smaller than the spread across repeats is not a
  * finding). The corpus is embedded once and reused; `--collection-suffix` forces a second
- * corpus embedding into its own collection when the question is whether the corpus vectors
+ * corpus embedding under its own key when the question is whether the corpus vectors
  * jitter too. Every sweep point is then derived from cached, unboosted hits: the hit list
  * is pulled once per question per repeat with `keywordBoostPerMatch: 0`, and each point
  * re-scores it locally with `keywordMatchCount` (the production function), so sweeping
@@ -45,14 +45,13 @@ import {
 import {
 	chunkWikiPage,
 	keywordMatchCount,
-	resolveOwnCanonCollection,
+	resolveOwnCanon,
 	scoreLoreHits,
 	DEFAULT_THRESHOLD,
 	DEFAULT_TOP_K,
 	KEYWORD_BOOST_PER_MATCH,
 	type Embedder
 } from '@canonry/indexing';
-import { createVectorClient, loreCollectionNameForModel, type QdrantClient } from '@canonry/vector';
 import { dataDir, loadEnv, requireEnv } from './env.js';
 import { benchEmbedder } from './embedder.js';
 import { benchFixture } from './fixture.js';
@@ -136,7 +135,7 @@ export interface RetrievalSweepReport {
 		indexedChunks: number;
 		indexedPages: number;
 		vectorSize: number;
-		collection: string;
+		modelKey: string;
 	};
 	questions: number;
 	crossLanguageQuestions: number;
@@ -231,9 +230,8 @@ async function buildCorpus(db: Db, universeId: string): Promise<RetrievalCorpus>
  */
 async function cacheRun(deps: {
 	db: Db;
-	vectorClient: QdrantClient;
 	universeId: string;
-	collectionName: string;
+	modelKey: string;
 	embedder: Embedder;
 	idToSlug: Map<string, string>;
 	ownCanonDataSourceId: string;
@@ -246,8 +244,7 @@ async function cacheRun(deps: {
 		if (!vector) throw new Error(`no query vector for ${question.id}`);
 		const scored = await scoreLoreHits({
 			db: deps.db,
-			vectorClient: deps.vectorClient,
-			collectionName: deps.collectionName,
+			embeddingModel: deps.modelKey,
 			universeId: deps.universeId,
 			queryVector: vector,
 			queryText: question.question,
@@ -317,11 +314,10 @@ async function main(): Promise<void> {
 	if (!/(_bench|_e2e)$/.test(new URL(url).pathname)) {
 		throw new Error('point DATABASE_URL at a database whose name ends in _bench or _e2e');
 	}
-	requireEnv('QDRANT_URL');
 
 	const argv = process.argv.slice(2);
-	// Issue #168's chunking-granularity check: `--chunk-budget=100` re-indexes into a
-	// collection isolated by suffix, never the real "Own canon" one, so a one-off finer
+	// Issue #168's chunking-granularity check: `--chunk-budget=100` re-indexes under a model
+	// key with a suffix, never the real one, so a one-off finer
 	// chunking measurement can never leave stale points behind for the real run.
 	const chunkBudget = parseNumberArg(argv, 'chunk-budget');
 	const repeats = parseNumberArg(argv, 'repeats') ?? 1;
@@ -332,7 +328,7 @@ async function main(): Promise<void> {
 	const opening = await assertCreditAvailable();
 	console.log(`gateway balance ${opening.balanceUsd.toFixed(2)} USD`);
 	if (chunkBudget !== undefined) {
-		console.log(`chunk budget override: ${chunkBudget} tokens (isolated collection)`);
+		console.log(`chunk budget override: ${chunkBudget} tokens (isolated model key)`);
 	}
 
 	const db = createDb(url, { max: 4, quiet: true });
@@ -340,36 +336,36 @@ async function main(): Promise<void> {
 		const fixture = await benchFixture(db);
 		const seeded = await seedWorld(db, fixture.universeId, worldV1);
 		const embedding = await resolveModel(db, 'embedding');
-		const ownCanon = await resolveOwnCanonCollection(db, fixture.universeId, embedding);
-		const baseCollection = loreCollectionNameForModel(embedding, fixture.universeId);
+		const ownCanon = await resolveOwnCanon(db, fixture.universeId, embedding);
 		const suffix = [
 			chunkBudget === undefined ? '' : `-chunk${chunkBudget}`,
 			collectionSuffix === undefined ? '' : `-${collectionSuffix}`
 		].join('');
-		const collectionName = suffix.length === 0 ? baseCollection : `${baseCollection}${suffix}`;
+		const modelKey = `${ownCanon.embeddingModel}${suffix}`;
 
 		const indexed = await indexCorpus(db, fixture.universeId, {
 			...(chunkBudget === undefined ? {} : { chunkTokenBudget: chunkBudget }),
-			...(suffix.length === 0 ? {} : { collectionName })
+			embeddingModel: modelKey
 		});
 		let vaultChunks = 0;
 		let vaultPages = 0;
 		if (vaultDir !== undefined) {
 			const vault = await indexVault(db, fixture.universeId, {
 				dir: vaultDir,
-				collectionName,
+				embeddingModel: modelKey,
 				...(vaultLimit === undefined ? {} : { limit: vaultLimit })
 			});
 			vaultChunks = vault.chunks;
 			vaultPages = vault.pages;
-			console.log(`vault: ${vault.pages} pages, ${vault.chunks} chunks into ${vault.collection}`);
+			console.log(
+				`vault: ${vault.pages} pages, ${vault.chunks} chunks under ${vault.embeddingModel}`
+			);
 		}
 		const totalChunks = indexed.chunks + vaultChunks;
 
 		const idToSlug = new Map([...seeded.idBySlug].map(([slug, id]) => [id, slug]));
 		const corpus = await buildCorpus(db, fixture.universeId);
 		const embedder = await benchEmbedder(db, fixture.universeId);
-		const vectorClient = createVectorClient();
 
 		const crossIds = new Set(
 			ASK_QUESTIONS.filter((q) => isCrossLanguageQuestion(q, worldV1)).map((q) => q.id)
@@ -381,9 +377,8 @@ async function main(): Promise<void> {
 			runs.push(
 				await cacheRun({
 					db,
-					vectorClient,
 					universeId: fixture.universeId,
-					collectionName,
+					modelKey,
 					embedder,
 					idToSlug,
 					ownCanonDataSourceId: ownCanon.dataSourceId,
@@ -542,7 +537,7 @@ async function main(): Promise<void> {
 				indexedChunks: vaultChunks,
 				indexedPages: vaultPages,
 				vectorSize: indexed.vectorSize,
-				collection: collectionName
+				modelKey
 			},
 			questions: corpus.questions.length,
 			crossLanguageQuestions: corpus.questions.filter((q) => crossIds.has(q.id)).length,

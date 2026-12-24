@@ -110,9 +110,8 @@ violates one of them is wrong even if it passes its tests.
 
 Postgres 18 is the source of truth for structure, and for canon in every shape:
 claims, ontology and rules' output live in Postgres and nowhere else, with no graph
-database and no second copy of canon. Qdrant holds vectors only (§11); whether it
-stays is decided by a measurement against Postgres (§11.3, still open), not assumed. Names below
-are the intended table names.
+database and no second copy of canon. The search vectors live there too, with `pgvector`
+(§11.3), derived from canon and never a copy of it. Names below are the intended table names.
 
 **Status of this section.** §4.2 describes the knowledge model the redesign adopts
 (claims, readings, ontology, rules). It is a **target, not a shipped state**: what
@@ -753,7 +752,7 @@ Famous universes are offered as a starting layer, indexed from their wikis with 
 pipeline already running in production in ai-game (§11.3): MediaWiki crawl at 15
 req/s, token-budgeted chunking with a section breadcrumb, an LLM pass per chunk
 extracting `sectionSummary` / `questionsThisExcerptCanAnswer` / `excerptKeywords`,
-batch embedding, upsert into a per-universe Qdrant collection. Incremental and
+batch embedding, upsert into the universe's points. Incremental and
 idempotent on the page timestamp.
 
 **The legal constraint is part of the feature.** Fandom text is CC BY-SA 3.0, so
@@ -780,7 +779,7 @@ on an LLM.** Three lanes with declared budgets:
 | Lane    | What                                           | Budget     | How                                       |
 | ------- | ---------------------------------------------- | ---------- | ----------------------------------------- |
 | Instant | the place's NPCs, relations, quick actions     | < 100 ms   | graph queries, no model                   |
-| Fast    | semantic search, "who is this?", cached sounds | 200–500 ms | Qdrant, plus the similarity cache at 0.94 |
+| Fast    | semantic search, "who is this?", cached sounds | 200–500 ms | pgvector, plus the similarity cache at 0.94 |
 | Slow    | a new sound, a portrait, a drafted entry       | 3–10 s     | always background, always optional        |
 
 The GM declares context ("they have entered Valdoria"), which sets
@@ -823,7 +822,7 @@ only on accept. Pre-computation changes when the model is paid for, not who deci
 
 Reused from ai-game with the domain adapted: `set-ambient-sound` decomposes a
 description into layers (continuous / oneshot / interval) with `generateObject`, the
-SFX cache searches Qdrant first at a 0.94 similarity threshold, same-scene
+SFX cache is searched first at a 0.94 similarity threshold, same-scene
 duplicates are suppressed by Jaccard similarity at 0.30, and the client player
 crossfades with the Web Audio API. Music is a separate engine with mood tracks.
 
@@ -898,7 +897,7 @@ pnpm monorepo, Node 26.
 | ------------------- | -------------------------------------------------------------------------------------- |
 | `apps/web`          | SvelteKit 2, Svelte 5 (runes), Tailwind 4, shadcn-svelte, `adapter-node`               |
 | `packages/db`       | Postgres 18 schema and migrations                                                      |
-| `packages/vector`   | Qdrant client — **copied nearly verbatim** from ai-game                                |
+| `packages/vector`   | the vectors in Postgres (`pgvector`): lore points and the media similarity caches      |
 | `packages/indexing` | wiki crawl → chunk → extract → embed → upsert                                          |
 | `packages/ai`       | gateway, DB-driven model resolution, usage accounting                                  |
 | `packages/import`   | the bounded loop, playbook loading, the tool surface, and the **driver seam** of §11.2 |
@@ -911,10 +910,10 @@ Two substitutions, both surgical:
 | ai-game                           | here                                             | why                                                                                                                                                  |
 | --------------------------------- | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Supabase (auth, DB, storage, RLS) | Postgres + Better Auth + filesystem behind Caddy | Supabase is the most entangled and least portable part of ai-game; carrying it over would import RLS and storage triggers this product does not need |
-| Weaviate/Qdrant mix               | Qdrant only                                      | one vector store, self-hosted                                                                                                                        |
+| Weaviate/Qdrant mix               | `pgvector` in the same Postgres                  | one store, one transaction with canon, one backup                                                                                                    |
 
-Reused close to verbatim: the vector store abstraction, the indexing pipeline
-(chunker, extractors, collection naming), the loremaster retrieval and prompts, the
+Reused close to verbatim: the indexing pipeline
+(chunker, extractors), the loremaster retrieval and prompts, the
 ordered SSE emission queue, the per-provider concurrency semaphore, the
 similarity-cache pattern for media, DB-driven model configuration with a short
 in-memory TTL, the credit/usage accounting shape, and — after a brief detour —
@@ -977,17 +976,17 @@ test that enforces it. Here the content is somebody's unpublished campaign.
 
 ### 11.3 Indexing
 
-Per-universe Qdrant collections named
-`UniverseLore_{provider}_{model}_{universeId}`, cosine distance, payload carrying
-text, breadcrumb, page title and url, timestamps, `universe_id`, `data_source_id`
-and the three extracted metadata fields. Queries always filter by `universe_id`;
-cross-universe contamination is a bug.
+The points are rows of one table, `lore_point`, in Canonry's Postgres with `pgvector`
+(`halfvec`, cosine), with text, breadcrumb, page title and url, timestamps, `universe_id`,
+`data_source_id` and the three extracted metadata fields. **Every read names a universe and an
+embedding model**; cross-universe contamination is a bug. A point goes with its entry, its
+source and its world by cascade, and an entry's points are written in one transaction.
 
-Whether Qdrant stays is **open**. The decision is a measurement, run on the gold
-corpus and the sample worlds: Qdrant against pgvector plus a full-text leg in
-Postgres. Canon consolidates into Postgres alone if MRR is within 0.02 and p95 stays
-inside table mode's 500 ms fast lane (§8); otherwise Qdrant stays and the numbers are
-written down. Until then nothing here changes.
+A search is an exact scan of one universe's points, with no vector index. That holds table
+mode's 500 ms fast lane (§8) at the size of today's worlds (thousands of points) and not at tens
+of thousands under load (docs/retrieval-store.md): a pre-indexed wiki that large needs the
+HNSW graph, measured again, before it ships. The media similarity caches (§8.2, §9) are a
+second table, `prompt_point`.
 
 ### 11.4 Retrieval numbers worth keeping
 
@@ -1023,11 +1022,11 @@ is unbudgetable.
 ## 12. Environments and deploy
 
 Two isolated stacks on prodbox, `preview` and `prod`: separate database, separate
-secrets, separate OAuth apps, separate subdomain, **separate Qdrant instance** — a
-bad reindex in preview must not be able to touch production. All app ports bound to
+secrets, separate OAuth apps, separate subdomain — a bad reindex in preview must not
+be able to touch production. All app ports bound to
 loopback behind Caddy, which is the only thing facing the internet.
 
-Each stack runs **three containers: web, Postgres and Qdrant.** There is no fourth:
+Each stack runs **two containers: web and Postgres.** There is no third:
 dropping the separate agent process (§6) removed a container to harden, an egress
 allowlist to maintain and a service to deploy. Imports run inside the web process
 as background jobs, which is what the queue and concurrency limit of §6.7 exist to

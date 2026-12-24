@@ -1,39 +1,36 @@
 /**
- * Against the real Qdrant instance this box runs (127.0.0.1:56333 via @canonry/vector's
- * own default) - no mock, no fake vector store. Mirrors ../similarity.test.ts's own
- * structure exactly, with `loop` standing in for `feature` as the scoping dimension a
- * hit must also match, since a looping and a non-looping render of the same prompt are
- * not interchangeable (SPEC.md §8.2).
+ * The SFX cache against a real Postgres with `pgvector`. Mirrors ../similarity.test.ts, with
+ * `loop` standing in for `feature` as the scoping dimension a hit must also match, since a
+ * looping and a non-looping render of the same prompt are not interchangeable (SPEC.md §8.2).
  */
 import { randomUUID } from 'node:crypto';
-import { createVectorClient } from '@canonry/vector';
+import { closeDb, type Db } from '@canonry/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { trigramEmbedding } from '../embedding.js';
 import {
 	findSimilarAudioLayer,
 	recordAudioLayerVector,
-	type AudioSimilarityCacheDeps,
-	audioLayerSimilarityCollectionName
+	type AudioSimilarityCacheDeps
 } from './cache.js';
+import { insertCacheUniverse, openTestDb } from '../test-db.js';
 
 const VECTOR_SIZE = 256;
 
-describe('audio SFX cache (#68, against real Qdrant)', () => {
+describe('audio SFX cache (#68, against real Postgres)', () => {
 	let deps: AudioSimilarityCacheDeps;
-	// Unique per test run, same reasoning as ../similarity.test.ts: no shared collection
-	// to drop between runs, every point this suite writes is scoped to this universeId.
-	const universeId = `audio-cache-test-${randomUUID()}`;
+	let db: Db;
+	let universeId: string;
+	let otherUniverseId: string;
 
-	beforeAll(() => {
-		deps = {
-			client: createVectorClient(),
-			vectorSize: VECTOR_SIZE,
-			collection: audioLayerSimilarityCollectionName('fake', 'trigram')
-		};
+	beforeAll(async () => {
+		db = openTestDb();
+		universeId = await insertCacheUniverse(db);
+		otherUniverseId = await insertCacheUniverse(db);
+		deps = { db, model: 'fake/trigram', vectorSize: 256 };
 	});
 
-	afterAll(() => {
-		// No cleanup needed - see ../similarity.test.ts's own note on this.
+	afterAll(async () => {
+		await closeDb(db);
 	});
 
 	function embed(text: string): number[] {
@@ -123,7 +120,7 @@ describe('audio SFX cache (#68, against real Qdrant)', () => {
 
 		const hit = await findSimilarAudioLayer(deps, {
 			vector: embed(prompt),
-			universeId: `${universeId}-other`,
+			universeId: otherUniverseId,
 			loop: true
 		});
 		expect(hit).toBeNull();

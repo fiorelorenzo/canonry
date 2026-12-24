@@ -59,26 +59,18 @@
  * index-only schedule runs the index engine with propagation and audit both `no-change` and
  * zero `model_call` rows.
  *
- * Issue #709: a second durable loop lives here now, and it is a catch-up rather than a third
- * engine. The index engine resolves the `embedding` purpose per run, so a universe with no
- * active `model_config` row indexes nothing; #703 made that state visible
- * (`index_outcome = {"status":"no-embedding-model"}`) and named the fact that nothing ever
- * came back for it. What comes back is `sweepIndexBackfills` plus `runBackfill`: the sweep
- * asks, on a timer, whether an `embedding` row now resolves and any universe has skipped
- * since its last catch-up, and a pass over `universe_index_backfill` enumerates that
- * universe's entries against its own collection and fans out one index-only job per entry
- * that has no entity-level point. Two things about it are worth knowing here rather than
- * downstream. The trigger is not a save, because `resolveModel` takes no universe and so the
- * condition is global - nobody's edit pays for the catch-up. And the enumeration reads the
- * collection rather than the `canon_save_job` rows, because a job row records what one run
- * skipped and there are four ways an entry is genuinely missing with no such row to read
- * (`unindexedEntities` in `@canonry/indexing` carries the list).
+ * Issue #709: a second durable loop lives here, a catch-up rather than a third engine. An
+ * entry can lack its point under the active embedding model (none was configured when it was
+ * saved, the model has changed, its job failed, or the points are new to this database), and
+ * nothing about a save would ever come back for it. `sweepIndexBackfills` asks on a timer which
+ * universes hold such entries, and a pass over `universe_index_backfill` fans out one index-only
+ * job per entry (`backfill-store.ts`). The trigger is never a save, because the model is one
+ * global fact: nobody's edit pays for the catch-up.
  */
 import { DEFAULT_LOCALE, toLocale, type Locale } from '@canonry/lang';
 import type { GatewayWrapper, ModelFactory } from '@canonry/copilot';
 import { createEmbeddingModel } from '@canonry/ai';
 import type { EmbeddingModelFactory } from '@canonry/indexing';
-import type { QdrantClient } from '@canonry/vector';
 import {
 	entityIndexTargetByRevisionId,
 	isReadingDraft,
@@ -90,7 +82,7 @@ import {
 import { db } from '#lib/server/db.ts';
 import { sweepStoredUploads } from '#lib/server/stored-uploads.ts';
 import { tendImportQueue } from '#lib/server/import-queue.ts';
-import { identityGateway, modelFactory, vectorClient } from '#lib/server/copilot.ts';
+import { identityGateway, modelFactory } from '#lib/server/copilot.ts';
 import { DurableJobPoller, type DurableQueueHandlers } from './queue.js';
 import {
 	createIndexBackfills,
@@ -165,10 +157,8 @@ export interface CanonSaveJobQueueOptions extends JobQueueOptions {
 	db: Db;
 	modelFactory: ModelFactory;
 	gateway: GatewayWrapper;
-	/** Issue #164: the index engine's own two seams, mirroring `modelFactory`/`gateway`
-	 * above - a real Qdrant client and a real embedding-model factory in production,
-	 * scripted test doubles in `canon-save.test.ts`. */
-	vectorClient: QdrantClient;
+	/** Issue #164: the index engine's own seam, mirroring `modelFactory`/`gateway` above: a
+	 * real embedding-model factory in production, a scripted one in `canon-save.test.ts`. */
 	embeddingModelFactory: EmbeddingModelFactory;
 	/** How long a claim's lease lasts before another worker may reclaim it. */
 	leaseMs?: number;
@@ -190,6 +180,9 @@ export interface CanonSaveJobQueueOptions extends JobQueueOptions {
 	 * it, and one proving the doubling cannot wait two. */
 	backfillRetryCooldownMs?: number;
 	backfillRetryCooldownMaxMs?: number;
+	/** Restricts the sweep to one universe. A sweep asks about every universe of the database,
+	 * which in a test run is every other test's. */
+	backfillUniverseId?: string;
 	/** LOR-1702: run on the sweep's tick, so the process needs no timer of its own for it. The
 	 * production queue alone passes it: it deletes files, and a test's queue has no business
 	 * with the ones on this machine. */
@@ -250,22 +243,15 @@ async function delay(ms: number): Promise<void> {
 }
 
 export function createCanonSaveJobQueue(options: CanonSaveJobQueueOptions): CanonSaveJobQueue {
-	const {
-		db: conn,
-		modelFactory: factory,
-		gateway,
-		debounceMs,
-		vectorClient: qdrant,
-		embeddingModelFactory
-	} = options;
+	const { db: conn, modelFactory: factory, gateway, debounceMs, embeddingModelFactory } = options;
 	const leaseMs = options.leaseMs ?? DEFAULT_LEASE_MS;
 	const maxAttempts = options.maxAttempts ?? DEFAULT_MAX_ATTEMPTS;
 	const backfillStaggerMs = options.backfillStaggerMs ?? DEFAULT_BACKFILL_STAGGER_MS;
 	const backfills = createIndexBackfills({
 		db: conn,
-		vectorClient: qdrant,
 		maxAttempts,
 		staggerMs: backfillStaggerMs,
+		only: options.backfillUniverseId,
 		leaseMs: options.backfillLeaseMs ?? DEFAULT_BACKFILL_LEASE_MS,
 		sweepIntervalMs: options.backfillSweepIntervalMs ?? DEFAULT_BACKFILL_SWEEP_INTERVAL_MS,
 		verifyDelayMs: options.backfillVerifyDelayMs ?? DEFAULT_BACKFILL_VERIFY_DELAY_MS,
@@ -358,7 +344,7 @@ export function createCanonSaveJobQueue(options: CanonSaveJobQueueOptions): Cano
 			// LOR-1318: the reading first, so that what the GM has just written is in the graph the
 			// plan and the audit search. Indexing needs nothing of theirs and runs beside them; no
 			// engine ever throws.
-			const indexing = runIndexEngine(input, { vectorClient: qdrant, embeddingModelFactory });
+			const indexing = runIndexEngine(input, { embeddingModelFactory });
 			const reading = await read();
 			// Another worker's row now: it plans and audits, and completes.
 			if (!(await renew())) return;
@@ -406,10 +392,9 @@ export function createCanonSaveJobQueue(options: CanonSaveJobQueueOptions): Cano
 
 	// Its own poller rather than a second handler on the one above, because the two have
 	// nothing in common at runtime: a save's job is a model call whose fair share of three
-	// slots matters, and a backfill pass is one enumeration and one insert that must not be
-	// able to occupy any of those slots. `maxConcurrent: 1` because two passes over the same
-	// universe would be redundant and two over different universes would still serialise on
-	// the same Qdrant scroll for no gain. `queue.ts` was written generic for exactly this.
+	// slots matters, and a backfill pass is one statement that must not be able to occupy any of
+	// those slots. `maxConcurrent: 1` because two passes over the same universe would be
+	// redundant. `queue.ts` was written generic for exactly this.
 	const backfillPoller = new DurableJobPoller<UniverseIndexBackfillRow>(
 		{
 			pollIntervalMs: options.backfillPollIntervalMs ?? DEFAULT_BACKFILL_POLL_INTERVAL_MS,
@@ -523,7 +508,6 @@ function getProductionQueue(): CanonSaveJobQueue {
 			db: db(),
 			modelFactory,
 			gateway: identityGateway,
-			vectorClient: vectorClient(),
 			// Mirrors `realModelFactory` in `#lib/server/copilot.ts`: no credentials passed
 			// through, so `createEmbeddingModel` falls back to `readGatewayCredentials()`'s own
 			// default at call time - the same `MissingGatewayEnvError` a real gateway call

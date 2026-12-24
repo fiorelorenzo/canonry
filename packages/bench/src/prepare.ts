@@ -1,7 +1,7 @@
 /**
  * Everything a benchmark or an end-to-end run needs to exist before it starts: the bench
  * user with credits, the bench universe, the corpus world seeded as canon, and that canon
- * indexed into Qdrant.
+ * indexed.
  *
  *   pnpm --filter @canonry/bench seed
  *
@@ -23,7 +23,6 @@ async function main(): Promise<void> {
 	if (!/(_bench|_e2e)$/.test(new URL(url).pathname)) {
 		throw new Error('point DATABASE_URL at a database whose name ends in _bench or _e2e');
 	}
-	requireEnv('QDRANT_URL');
 
 	const db = createDb(url, { max: 4, quiet: true });
 	try {
@@ -42,8 +41,8 @@ async function main(): Promise<void> {
 			);
 		}
 		console.log(
-			`indexed ${indexed.chunks} chunks at ${indexed.vectorSize} dimensions into ` +
-				`${indexed.collection} with ${embedding.provider}/${embedding.modelId}`
+			`indexed ${indexed.chunks} chunks at ${indexed.vectorSize} dimensions under ` +
+				`${indexed.embeddingModel} with ${embedding.provider}/${embedding.modelId}`
 		);
 	} finally {
 		await closeDb(db);

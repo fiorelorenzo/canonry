@@ -42,13 +42,11 @@ export {
 export {
 	findSimilarAudioLayer,
 	recordAudioLayerVector,
-	audioLayerSimilarityCollectionName,
 	SIMILARITY_THRESHOLD as AUDIO_SIMILARITY_THRESHOLD,
 	type AudioSimilarityCacheDeps,
 	type AudioSimilarityHit,
 	type FindSimilarAudioLayerInput,
-	type RecordAudioLayerVectorInput,
-	type QdrantClient
+	type RecordAudioLayerVectorInput
 } from './cache.js';
 
 export { contentJaccard } from './scene-similarity.js';

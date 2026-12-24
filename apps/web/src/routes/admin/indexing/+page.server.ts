@@ -24,6 +24,7 @@
 import { db } from '#lib/server/db.ts';
 import {
 	EMBEDDING_MODEL_CHANGED_REASON,
+	MISSING_POINTS_REASON,
 	NO_EMBEDDING_MODEL_REASON,
 	RETRY_AFTER_DEAD_LETTER_REASON
 } from '#lib/server/jobs/backfill-store.ts';
@@ -52,9 +53,10 @@ const ATTEMPT_LOG_LIMIT = 50;
  * through string literals is what keeps this from drifting the day a fourth trigger is added:
  * a new constant shows up here as its raw value, which is honest, rather than as a blank. */
 export type BackfillReasonKey =
-	'noEmbeddingModel' | 'retryAfterDeadLetter' | 'embeddingModelChanged';
+	'missingPoints' | 'noEmbeddingModel' | 'retryAfterDeadLetter' | 'embeddingModelChanged';
 
 const REASON_KEYS: Record<string, BackfillReasonKey> = {
+	[MISSING_POINTS_REASON]: 'missingPoints',
 	[NO_EMBEDDING_MODEL_REASON]: 'noEmbeddingModel',
 	[RETRY_AFTER_DEAD_LETTER_REASON]: 'retryAfterDeadLetter',
 	[EMBEDDING_MODEL_CHANGED_REASON]: 'embeddingModelChanged'

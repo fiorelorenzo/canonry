@@ -3644,6 +3644,7 @@ export const it: Messages = {
 				failed: 'Ha rinunciato'
 			},
 			reasonLabel: {
+				missingPoints: 'Voci mancanti dalla ricerca',
 				noEmbeddingModel: 'Nessun modello di embedding attivo allora',
 				retryAfterDeadLetter: 'Altro tentativo dopo una rinuncia',
 				embeddingModelChanged: 'Modello di embedding cambiato'

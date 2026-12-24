@@ -383,7 +383,7 @@ export async function mediaAssetById(
 	return rows[0];
 }
 
-/** Batch lookup for a similarity cache hit (#67): one Qdrant point's payload names the
+/** Batch lookup for a similarity cache hit (#67): one prompt point names the
  * media_asset ids it produced, this resolves all of them in one query. */
 export async function mediaAssetsByIds(db: Db, ids: readonly string[]): Promise<MediaAssetRow[]> {
 	if (ids.length === 0) return [];

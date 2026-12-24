@@ -1,47 +1,30 @@
 /**
- * Lore-chunk payload and queries (SPEC.md §11.3, issues #57/#62). Wraps the generic
- * points layer with the one rule that is not optional here: "queries always filter by
- * universe_id; cross-universe contamination is a bug" - `queryLore` has no way to omit
- * `universeId`, unlike the generic `queryPoints` it sits on.
+ * Lore points: chunks of entries and of wiki pages, and each entry's name point (SPEC.md
+ * §11.3, issues #57/#62), in `lore_point`. Every read names a universe and an embedding model
+ * (`VectorScope`).
  *
- * Stored payload keys are snake_case on the wire (matching SPEC.md §11.3's own spelling
- * of `universe_id` / `data_source_id`, and ai-game's Qdrant payload convention this
- * pipeline is "copied in spirit" from); the TypeScript-facing shape stays camelCase and
- * converts at this module's boundary, so nothing outside this file has to remember which
- * convention Qdrant's wire format uses.
+ * A search is an exact scan of the universe's own rows, found through the btree on
+ * `(universe_id, embedding_model, …)`. There is no vector index: at the sizes measured a scan
+ * answers well inside table mode's budget, and it cannot return fewer rows than it has
+ * (docs/retrieval-store.md).
  */
-import type { QdrantClient } from '@qdrant/js-client-rest';
-import {
-	upsertPoints,
-	queryPoints,
-	deletePoints,
-	scrollPoints,
-	scrollPointsPage,
-	countPoints,
-	type VectorFilter,
-	type VectorFilterCondition
-} from './points.js';
+import { and, count, desc, eq, getTableColumns, sql, type SQL } from 'drizzle-orm';
+import { lorePoint } from '@canonry/db/schema';
+import { similarity, type Executor, type VectorScope } from './scope.js';
 
 /**
  * Which of the two kinds of point this is (issue #703).
  *
- * `'body'` is every point this collection held before that issue: one chunk of a wiki page
- * or of an entity's own body. `'entity'` is one point per entity carrying its name, its
- * aliases and its type instead of any prose, so an entry a GM has named and not yet written
- * is findable at all - through the body it does not have, it never was.
- *
- * A point written before the field existed carries no `point_kind` key at all, which
- * `fromWirePayload` reads as `'body'` and which is why every kind-scoped filter below is
- * written as "not entity" rather than "is body": a `must` on a key that is absent matches
- * nothing in Qdrant, so filtering *for* `'body'` would silently orphan every legacy point.
+ * `'body'` is one chunk of a wiki page or of an entity's own body. `'entity'` is one point per
+ * entity carrying its name, its aliases and its type instead of any prose, so an entry a GM
+ * has named and not yet written is findable at all.
  */
 export type LorePointKind = 'body' | 'entity';
 
-/** SPEC.md §11.3: "payload carrying text, breadcrumb, page title and url, timestamps,
- * universe_id, data_source_id and the three extracted metadata fields." `pageUpdatedAt`
- * is the wiki's own revision timestamp - packages/indexing's idempotency check (issue
- * #58) compares against this field, not `indexedAt`, which only records when this
- * pipeline last wrote the chunk. */
+/** SPEC.md §11.3: text, breadcrumb, page title and url, timestamps, universe and data source,
+ * and the three extracted metadata fields. `pageUpdatedAt` is the wiki's own revision
+ * timestamp: indexing's idempotency check (issue #58) compares against it, not `indexedAt`,
+ * which records when this pipeline last wrote the chunk. */
 export interface LoreChunkPayload {
 	text: string;
 	breadcrumb: string;
@@ -51,25 +34,20 @@ export interface LoreChunkPayload {
 	indexedAt: string;
 	universeId: string;
 	dataSourceId: string;
+	/** The entry this point stands for, whose deletion takes the point with it. Null for a wiki
+	 * page's chunk. */
+	entityId: string | null;
 	sectionSummary: string;
 	questionsThisExcerptCanAnswer: string[];
 	excerptKeywords: string[];
-	/** issue #703. Required rather than optional so that every writer has to decide which
-	 * kind it is producing; absent on the wire means `'body'`, for the points written before
-	 * the field existed. */
+	/** issue #703. Every writer decides which kind it is producing. */
 	pointKind: LorePointKind;
-	/** The `entity.type` of the entity this point belongs to (issue #703, `LoreChunkPayload`
-	 * carried no type at all before it), or `null` for a wiki page's chunk, which belongs to
-	 * no entity. Carried on both kinds of point, so a type-scoped read is possible over
-	 * either; nothing filters on it yet, and #679's pool ordering is the caller that would. */
+	/** The `entity.type` of the entry, or null for a wiki page's chunk. Nothing filters on it
+	 * yet. */
 	entityType: string | null;
-	/** SPEC.md §17 (issue #125): the chunk's own content language, a BCP-47 primary
-	 * subtag ('en', 'it') or `null` when it was not detected (too short, mostly proper
-	 * nouns, or genuinely mixed - see `@canonry/lang`'s `detectLanguage`). This is
-	 * metadata for a future ranking signal, never a retrieval filter: SPEC.md §17 is
-	 * explicit that a query in one language must still find a chunk in the other, so
-	 * nothing in this package or `@canonry/indexing`'s retriever may add a
-	 * `language`-keyed `must`/`must_not` condition to a lore query. */
+	/** SPEC.md §17 (issue #125): the chunk's own content language, a BCP-47 primary subtag or
+	 * `null` when it was not detected. Metadata for a future ranking signal, never a retrieval
+	 * filter: a query in one language must still find a chunk in the other. */
 	language: string | null;
 }
 
@@ -79,65 +57,75 @@ export interface LoreChunk {
 	payload: LoreChunkPayload;
 }
 
-function toWirePayload(payload: LoreChunkPayload): Record<string, unknown> {
-	return {
-		text: payload.text,
-		breadcrumb: payload.breadcrumb,
-		page_title: payload.pageTitle,
-		url: payload.url,
-		page_updated_at: payload.pageUpdatedAt,
-		indexed_at: payload.indexedAt,
-		universe_id: payload.universeId,
-		data_source_id: payload.dataSourceId,
-		section_summary: payload.sectionSummary,
-		questions_this_excerpt_can_answer: payload.questionsThisExcerptCanAnswer,
-		excerpt_keywords: payload.excerptKeywords,
-		point_kind: payload.pointKind,
-		entity_type: payload.entityType,
-		language: payload.language
-	};
+export interface LoreHit {
+	id: string;
+	score: number;
+	payload: LoreChunkPayload;
 }
 
-function fromWirePayload(raw: Record<string, unknown>): LoreChunkPayload {
-	return {
-		text: raw.text as string,
-		breadcrumb: raw.breadcrumb as string,
-		pageTitle: raw.page_title as string,
-		url: raw.url as string,
-		pageUpdatedAt: raw.page_updated_at as string,
-		indexedAt: raw.indexed_at as string,
-		universeId: raw.universe_id as string,
-		dataSourceId: raw.data_source_id as string,
-		sectionSummary: raw.section_summary as string,
-		questionsThisExcerptCanAnswer: (raw.questions_this_excerpt_can_answer as string[]) ?? [],
-		excerptKeywords: (raw.excerpt_keywords as string[]) ?? [],
-		// A point written before issue #703 has neither key, and is a body chunk of something.
-		pointKind: raw.point_kind === 'entity' ? 'entity' : 'body',
-		entityType: (raw.entity_type as string | null | undefined) ?? null,
-		language: (raw.language as string | null | undefined) ?? null
-	};
-}
+/** Rows of one insert: each carries a vector of thousands of numbers, and a wiki page or a long
+ * entry can have hundreds of chunks. */
+const INSERT_BATCH = 100;
 
+/** Writes points of one model, replacing those with the same ids. */
 export async function upsertLoreChunks(
-	client: QdrantClient,
-	collectionName: string,
+	db: Executor,
+	model: string,
 	chunks: LoreChunk[]
 ): Promise<void> {
-	await upsertPoints(
-		client,
-		collectionName,
-		chunks.map((chunk) => ({
-			id: chunk.id,
-			vector: chunk.vector,
-			payload: toWirePayload(chunk.payload)
-		}))
-	);
+	for (let at = 0; at < chunks.length; at += INSERT_BATCH) {
+		await db
+			.insert(lorePoint)
+			.values(
+				chunks.slice(at, at + INSERT_BATCH).map(({ id, vector, payload }) => ({
+					id,
+					embeddingModel: model,
+					universeId: payload.universeId,
+					dataSourceId: payload.dataSourceId,
+					entityId: payload.entityId,
+					url: payload.url,
+					pointKind: payload.pointKind,
+					entityType: payload.entityType,
+					language: payload.language,
+					text: payload.text,
+					breadcrumb: payload.breadcrumb,
+					pageTitle: payload.pageTitle,
+					pageUpdatedAt: new Date(payload.pageUpdatedAt),
+					indexedAt: new Date(payload.indexedAt),
+					sectionSummary: payload.sectionSummary,
+					questions: payload.questionsThisExcerptCanAnswer,
+					excerptKeywords: payload.excerptKeywords,
+					embedding: vector
+				}))
+			)
+			// A point's id is derived from its source, its url and its position, so what a second
+			// write of it may change is what it says.
+			.onConflictDoUpdate({
+				target: [lorePoint.id, lorePoint.embeddingModel],
+				set: Object.fromEntries(
+					(
+						[
+							'entityType',
+							'language',
+							'text',
+							'breadcrumb',
+							'pageTitle',
+							'pageUpdatedAt',
+							'indexedAt',
+							'sectionSummary',
+							'questions',
+							'excerptKeywords',
+							'embedding'
+						] as const
+					).map((column) => [column, sql.raw(`excluded."${lorePoint[column].name}"`)])
+				)
+			});
+	}
 }
 
-/** Case-insensitive glob match: `*` matches any run of characters, everything else is
- * literal. Enough for issue #62's exclusion patterns ("stop using this wiki" as
- * `https://wiki.example.com/*`, or a single page's exact url) without pulling in a glob
- * library for one operator. */
+/** Case-insensitive glob match: `*` matches any run of characters, everything else is literal.
+ * Enough for issue #62's exclusion patterns ("stop using this wiki" as
+ * `https://wiki.example.com/*`, or a single page's exact url). */
 export function urlMatchesPattern(url: string, pattern: string): boolean {
 	const escaped = pattern
 		.split('*')
@@ -146,177 +134,104 @@ export function urlMatchesPattern(url: string, pattern: string): boolean {
 	return new RegExp(`^${escaped}$`, 'i').test(url);
 }
 
-export interface LoreQuery {
+export interface LoreQuery extends VectorScope {
 	vector: number[];
-	/** SPEC.md §11.3: mandatory, not optional - the type itself is the enforcement. */
-	universeId: string;
-	/** issue #62: url patterns to drop from the result, matched against `payload.url`.
-	 * Qdrant has no glob match operator, so this is applied client-side after the vector
-	 * search rather than pushed into the Qdrant filter. */
+	/** issue #62: url patterns to drop from the result, applied to the ranked rows. */
 	excludedUrlPatterns?: string[];
 	limit?: number;
 	scoreThreshold?: number;
 }
 
-export interface LoreHit {
-	id: string;
-	score: number;
-	payload: LoreChunkPayload;
+export async function queryLore(db: Executor, query: LoreQuery): Promise<LoreHit[]> {
+	const { embedding: _embedding, ...columns } = getTableColumns(lorePoint);
+	const rows = await db
+		.select({ ...columns, score: similarity(lorePoint.embedding, query.vector).as('score') })
+		.from(lorePoint)
+		.where(scopeOf(query))
+		.orderBy(desc(sql`score`), lorePoint.id)
+		.limit(query.limit ?? 10);
+	const threshold = query.scoreThreshold ?? -Infinity;
+	const patterns = query.excludedUrlPatterns ?? [];
+	return rows
+		.filter(
+			(row) =>
+				row.score >= threshold && !patterns.some((pattern) => urlMatchesPattern(row.url, pattern))
+		)
+		.map((row) => ({
+			id: row.id,
+			score: row.score,
+			payload: {
+				text: row.text,
+				breadcrumb: row.breadcrumb,
+				pageTitle: row.pageTitle,
+				url: row.url,
+				pageUpdatedAt: row.pageUpdatedAt.toISOString(),
+				indexedAt: row.indexedAt.toISOString(),
+				universeId: row.universeId,
+				dataSourceId: row.dataSourceId,
+				entityId: row.entityId,
+				sectionSummary: row.sectionSummary,
+				questionsThisExcerptCanAnswer: row.questions,
+				excerptKeywords: row.excerptKeywords,
+				pointKind: row.pointKind,
+				entityType: row.entityType,
+				language: row.language
+			}
+		}));
 }
 
-export async function queryLore(
-	client: QdrantClient,
-	collectionName: string,
-	query: LoreQuery
-): Promise<LoreHit[]> {
-	const must: VectorFilterCondition[] = [{ key: 'universe_id', value: query.universeId }];
-	const hits = await queryPoints(client, collectionName, {
-		vector: query.vector,
-		filter: { must },
-		...(query.limit !== undefined ? { limit: query.limit } : {}),
-		...(query.scoreThreshold !== undefined ? { scoreThreshold: query.scoreThreshold } : {})
-	});
-	const parsed = hits.map((hit) => ({ ...hit, payload: fromWirePayload(hit.payload) }));
-	if (!query.excludedUrlPatterns?.length) return parsed;
-	const patterns = query.excludedUrlPatterns;
-	return parsed.filter(
-		(hit) => !patterns.some((pattern) => urlMatchesPattern(hit.payload.url, pattern))
-	);
+const scopeOf = (scope: VectorScope): SQL =>
+	and(eq(lorePoint.universeId, scope.universeId), eq(lorePoint.embeddingModel, scope.model))!;
+
+/** One data source's points, one page's (or one entry's) when `url` is named, optionally of one
+ * kind. */
+export interface LorePage extends VectorScope {
+	dataSourceId: string;
+	url?: string;
+	pointKind?: LorePointKind;
 }
 
-/** The `must`/`mustNot` pair that selects one page's (or one entity's) points, optionally
- * narrowed to one kind. `'entity'` is a plain `must`, because only a point written since
- * issue #703 can be one; `'body'` is a `must_not` on `'entity'` instead of a `must` on
- * `'body'`, because Qdrant matches nothing on an absent key and every point written before
- * that issue has no `point_kind` at all. */
-function pageFilter(
-	params: { universeId: string; dataSourceId: string; url: string },
-	pointKind: LorePointKind | undefined
-): VectorFilter {
-	const must: VectorFilterCondition[] = [
-		{ key: 'universe_id', value: params.universeId },
-		{ key: 'data_source_id', value: params.dataSourceId },
-		{ key: 'url', value: params.url }
-	];
-	if (pointKind === 'entity') must.push({ key: 'point_kind', value: 'entity' });
-	return pointKind === 'body'
-		? { must, mustNot: [{ key: 'point_kind', value: 'entity' }] }
-		: { must };
-}
+const pageOf = (page: LorePage): SQL =>
+	and(
+		scopeOf(page),
+		eq(lorePoint.dataSourceId, page.dataSourceId),
+		page.url === undefined ? undefined : eq(lorePoint.url, page.url),
+		page.pointKind === undefined ? undefined : eq(lorePoint.pointKind, page.pointKind)
+	)!;
 
 /**
- * Deletes one page's points. `pointKind` omitted means both kinds, which is what an entity
- * being deleted outright wants (`deleteEntityLoreChunks`) and what a wiki page, which only
- * ever has body chunks, always wants.
- *
- * `pointKind: 'body'` is the one issue #703 added, and it is the whole reason an entity-level
- * point survives a body being emptied: `indexEntity` clears stale chunks before writing new
- * ones, and clearing by entity id alone would take the name point with them, so the feature
- * would work until the first GM deleted a paragraph.
+ * Deletes one page's points. `pointKind` omitted means both kinds, which is what a wiki page,
+ * which only ever has body chunks, wants. `pointKind: 'body'` is what keeps an entry's name
+ * point when its body is emptied (issue #703).
  */
 export async function deleteLorePage(
-	client: QdrantClient,
-	collectionName: string,
-	params: {
-		universeId: string;
-		dataSourceId: string;
-		url: string;
-		pointKind?: LorePointKind;
-	}
+	db: Executor,
+	page: LorePage & { url: string }
 ): Promise<void> {
-	await deletePoints(client, collectionName, pageFilter(params, params.pointKind));
+	await db.delete(lorePoint).where(pageOf(page));
 }
 
-/** Exact count of one page's (or one entity's) stored points, optionally narrowed to one
- * kind. What `indexEntity` reads to answer "is there anything of this entity in here at
- * all", and what a test asserts on instead of inferring a delete from a retrieval miss. */
-export async function countLorePoints(
-	client: QdrantClient,
-	collectionName: string,
-	params: {
-		universeId: string;
-		dataSourceId: string;
-		url: string;
-		pointKind?: LorePointKind;
-	}
-): Promise<number> {
-	return countPoints(client, collectionName, pageFilter(params, params.pointKind));
+export async function countLorePoints(db: Executor, page: LorePage): Promise<number> {
+	const [row] = await db.select({ total: count() }).from(lorePoint).where(pageOf(page));
+	return row!.total;
 }
 
-/** How many points one page of the enumeration below asks for. Well under Qdrant's own
- * server-side scroll cap, and the payload is one short string per point, so a world of two
- * thousand entries is two round trips rather than two thousand. */
-const ENTITY_URL_PAGE_SIZE = 512;
-
-/**
- * Every `url` in this collection that currently has an entity-level point, for one universe's
- * own-canon data source (issue #709).
- *
- * This is the whole-universe counterpart to `countLorePoints` with `pointKind: 'entity'`, and
- * it exists because the per-entity question does not scale into the question a backfill
- * actually has: not "is this entry indexed" but "which of these two thousand entries are
- * not". Asking it per entity is two thousand round trips for an answer Qdrant will hand over
- * in two.
- *
- * **A `must` on `point_kind` is safe here and is not elsewhere in this file.** Every filter
- * that means "body" is written as `must_not: entity`, because a point written before issue
- * #703 carries no `point_kind` key at all and Qdrant matches nothing on an absent key. The
- * asymmetry is the point: a legacy point is a body chunk, so "not entity" has to include it,
- * while "is entity" has to exclude it, and this filter is the second one. A universe whose
- * points all predate #703 correctly answers "no entity is indexed", which is exactly what a
- * backfill needs to hear.
- */
-export async function indexedEntityUrls(
-	client: QdrantClient,
-	collectionName: string,
-	params: { universeId: string; dataSourceId: string }
-): Promise<Set<string>> {
-	const filter: VectorFilter = {
-		must: [
-			{ key: 'universe_id', value: params.universeId },
-			{ key: 'data_source_id', value: params.dataSourceId },
-			{ key: 'point_kind', value: 'entity' }
-		]
-	};
-	const urls = new Set<string>();
-	let offset: string | number | undefined;
-	for (;;) {
-		const page = await scrollPointsPage(client, collectionName, {
-			filter,
-			limit: ENTITY_URL_PAGE_SIZE,
-			// Spread rather than `offset` so `exactOptionalPropertyTypes` sees an absent key on the
-			// first page rather than an explicit `undefined`, which is what "start at the
-			// beginning" means to Qdrant.
-			...(offset === undefined ? {} : { offset }),
-			payloadKeys: ['url']
-		});
-		for (const record of page.records) {
-			if (typeof record.payload.url === 'string') urls.add(record.payload.url);
-		}
-		if (page.nextOffset === null) return urls;
-		offset = page.nextOffset;
-	}
-}
-
-/** Reads the stored `pageUpdatedAt` for a page's existing chunks, or `null` if the page
- * has never been indexed - the idempotency check of issue #58: an unchanged page's own
- * `updatedAt` from the wiki compares equal to this, and the pipeline skips it entirely.
- *
- * Body points only. Today's only caller is the MediaWiki crawl, whose pages have no
- * entity-level point to confuse this with, so the narrowing changes nothing yet; it is
- * there because "when did we last see the source of this text" is a question about the
- * text, and an entity's name point carries the timestamp of a name rather than of a body. */
+/** The stored `pageUpdatedAt` of a page's body chunks, or `null` if the page has never been
+ * indexed - the idempotency check of issue #58. */
 export async function findPageUpdatedAt(
-	client: QdrantClient,
-	collectionName: string,
-	params: { universeId: string; dataSourceId: string; url: string }
+	db: Executor,
+	page: LorePage & { url: string }
 ): Promise<string | null> {
-	const records = await scrollPoints(client, collectionName, {
-		filter: pageFilter(params, 'body'),
-		limit: 1
-	});
-	const first = records[0];
-	if (!first) return null;
-	const updatedAt = first.payload.page_updated_at;
-	return typeof updatedAt === 'string' ? updatedAt : null;
+	const [row] = await db
+		.select({ updatedAt: lorePoint.pageUpdatedAt })
+		.from(lorePoint)
+		.where(pageOf({ ...page, pointKind: 'body' }))
+		.limit(1);
+	return row?.updatedAt.toISOString() ?? null;
+}
+
+/** Whether this world has anything to search under this model. */
+export async function hasLorePoints(db: Executor, scope: VectorScope): Promise<boolean> {
+	const rows = await db.select({ id: lorePoint.id }).from(lorePoint).where(scopeOf(scope)).limit(1);
+	return rows.length > 0;
 }

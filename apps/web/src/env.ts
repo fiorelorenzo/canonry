@@ -7,8 +7,6 @@ import { defineEnvVars } from '@sveltejs/kit/env';
 // variables a project declares.
 export const variables = defineEnvVars({
 	DATABASE_URL: { schema: (input) => input },
-	QDRANT_URL: { schema: (input) => input },
-	QDRANT_API_KEY: { schema: (input) => input },
 	APP_VERSION: { schema: (input) => input },
 	APP_COMMIT: { schema: (input) => input },
 	STAFF_EMAILS: { schema: (input) => input },

@@ -1,11 +1,9 @@
 /**
- * The SFX cache (#68, SPEC.md §8.2: "the SFX cache searches Qdrant first at a 0.94
- * similarity threshold"). Same machinery and the same threshold as the image similarity
+ * The SFX cache (#68, SPEC.md §8.2: the SFX cache is searched first, at a 0.94
+ * similarity threshold). Same machinery and the same threshold as the image similarity
  * cache in ../similarity.ts - `SIMILARITY_THRESHOLD` is imported from there rather than
- * restated, so the two caches can never drift onto different numbers - but a dedicated
- * Qdrant collection: an ambient layer's payload (one media_asset id, a loop flag) has no
- * `ImageFeature`-shaped `feature` column to filter on, and the two media kinds have no
- * reason to share a collection just because they share a threshold.
+ * restated, so the two caches can never drift onto different numbers - under kinds of its
+ * own: an ambient layer is one media_asset and a loop flag, with no `ImageFeature`.
  *
  * Scoped per universe, like the image cache, even though ai-game's own SFX cache was
  * global across every session: `media_asset.universe_id` is NOT NULL here (packages/db/
@@ -14,61 +12,17 @@
  * reused verbatim by another one's request under this design - see this package's report
  * for why a global cross-universe cache was not built instead.
  */
-import {
-	createVectorClient,
-	ensureCollection,
-	queryPoints,
-	upsertPoints,
-	type QdrantClient
-} from '@canonry/vector';
-import { SIMILARITY_THRESHOLD } from '../similarity.js';
+import { findNearestPrompt, recordPrompt } from '@canonry/vector';
+import { SIMILARITY_THRESHOLD, type SimilarityCacheDeps } from '../similarity.js';
 
 export { SIMILARITY_THRESHOLD };
-export type { QdrantClient };
 
-/** Per embedding model, for the reason `mediaSimilarityCollectionName` in ../similarity.ts
- * spells out: the width belongs to the model, so the name has to as well. */
-export function audioLayerSimilarityCollectionName(provider: string, modelId: string): string {
-	return `AudioLayerSimilarity_${provider}_${modelId}`;
-}
+export type AudioSimilarityCacheDeps = SimilarityCacheDeps;
 
-interface AudioSimilarityPayload {
-	universeId: string;
-	/** Whether the cached file was generated as a seamless loop (a continuous layer) or
-	 * not (oneshot/interval). A "rain, looping" file and a "rain, one strike" file are
-	 * not interchangeable even at a high prompt-embedding similarity, so this is a filter
-	 * leaf here exactly as it was a search parameter in ai-game's searchSfxCache. */
-	loop: boolean;
-	mediaAssetId: string;
-}
-
-function parseAudioSimilarityPayload(
-	value: Record<string, unknown>
-): AudioSimilarityPayload | null {
-	if (typeof value.universeId !== 'string') return null;
-	if (typeof value.loop !== 'boolean') return null;
-	if (typeof value.mediaAssetId !== 'string') return null;
-	return { universeId: value.universeId, loop: value.loop, mediaAssetId: value.mediaAssetId };
-}
-
-export interface AudioSimilarityCacheDeps {
-	client: QdrantClient;
-	/** Built with `audioLayerSimilarityCollectionName` from the embedding model in use. */
-	collection: string;
-	/** Must match whatever EmbeddingProvider produces - same contract as
-	 * SimilarityCacheDeps in ../similarity.ts. */
-	vectorSize: number;
-}
-
-async function ensureReady(deps: AudioSimilarityCacheDeps): Promise<void> {
-	await ensureCollection(deps.client, {
-		// Recreated rather than guarded: this is a cache of layer-prompt embeddings, so a model change costs
-		// one re-embed. Keeping a stale-width collection would reject every upsert instead.
-		onDimensionMismatch: 'recreate',
-		name: deps.collection,
-		vectorSize: deps.vectorSize
-	});
-}
+/** Whether the cached file was generated as a seamless loop (a continuous layer) or not
+ * (oneshot/interval). A "rain, looping" file and a "rain, one strike" file are not
+ * interchangeable even at a high prompt-embedding similarity. */
+const kindOf = (loop: boolean): string => (loop ? 'audio-loop' : 'audio-once');
 
 export interface AudioSimilarityHit {
 	pointId: string;
@@ -88,23 +42,15 @@ export async function findSimilarAudioLayer(
 	deps: AudioSimilarityCacheDeps,
 	input: FindSimilarAudioLayerInput
 ): Promise<AudioSimilarityHit | null> {
-	await ensureReady(deps);
-	const hits = await queryPoints(deps.client, deps.collection, {
+	const best = await findNearestPrompt(deps.db, {
+		universeId: input.universeId,
+		model: deps.model,
+		kind: kindOf(input.loop),
 		vector: input.vector,
-		filter: {
-			must: [
-				{ key: 'universeId', value: input.universeId },
-				{ key: 'loop', value: input.loop }
-			]
-		},
-		limit: 1,
 		scoreThreshold: SIMILARITY_THRESHOLD
 	});
-	const best = hits[0];
-	if (!best) return null;
-	const payload = parseAudioSimilarityPayload(best.payload);
-	if (!payload) return null;
-	return { pointId: best.id, score: best.score, mediaAssetId: payload.mediaAssetId };
+	const mediaAssetId = best?.mediaAssetIds[0];
+	return best && mediaAssetId ? { pointId: best.pointId, score: best.score, mediaAssetId } : null;
 }
 
 export interface RecordAudioLayerVectorInput {
@@ -123,16 +69,13 @@ export async function recordAudioLayerVector(
 	deps: AudioSimilarityCacheDeps,
 	input: RecordAudioLayerVectorInput
 ): Promise<void> {
-	await ensureReady(deps);
-	await upsertPoints(deps.client, deps.collection, [
-		{
-			id: input.pointId,
-			vector: input.vector,
-			payload: {
-				universeId: input.universeId,
-				loop: input.loop,
-				mediaAssetId: input.mediaAssetId
-			}
-		}
-	]);
+	await recordPrompt(deps.db, {
+		pointId: input.pointId,
+		universeId: input.universeId,
+		model: deps.model,
+		kind: kindOf(input.loop),
+		vector: input.vector,
+		vectorSize: deps.vectorSize,
+		mediaAssetIds: [input.mediaAssetId]
+	});
 }

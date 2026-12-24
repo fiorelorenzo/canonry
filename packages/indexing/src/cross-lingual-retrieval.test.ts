@@ -3,7 +3,7 @@
  * English chunk... which makes the embedding model a multilingual choice rather than a
  * free one, and makes cross-lingual retrieval a test rather than a hope").
  *
- * Two things this file proves, against real Qdrant:
+ * Two things this file proves, against a real Postgres with `pgvector`:
  *
  *  1. Today's only network-free embedding mechanism (`hashingEmbedder`, a literal
  *     bag-of-words vectoriser - see embedding.ts) cannot cross the language boundary. It
@@ -27,17 +27,9 @@
  */
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { closeDb, type Db } from '@canonry/db';
+import { closeDb, type Db, createDataSource } from '@canonry/db';
 import { user, universe } from '@canonry/db/schema';
-import {
-	createVectorClient,
-	dropCollection,
-	ensureCollection,
-	queryLore,
-	upsertLoreChunks,
-	type LoreChunk,
-	type QdrantClient
-} from '@canonry/vector';
+import { queryLore, upsertLoreChunks, type LoreChunk } from '@canonry/vector';
 import {
 	runRetrievalEval,
 	valdoriaReachRetrieval,
@@ -49,9 +41,7 @@ import {
 import { detectLanguage } from '@canonry/lang';
 import { hashingEmbedder } from './embedding.js';
 import { scoreLoreHits } from './retriever.js';
-import { openTestDb } from './test-db.js';
-
-const HASH_VECTOR_SIZE = 256;
+import { HASH_MODEL, insertCorpusScope, openTestDb } from './test-db.js';
 
 async function insertUniverseWithOwner(db: Db) {
 	const [owner] = await db
@@ -71,29 +61,14 @@ async function insertUniverseWithOwner(db: Db) {
 }
 
 let db: Db;
-let vectorClient: QdrantClient;
-const createdCollections: string[] = [];
 
 beforeAll(() => {
 	db = openTestDb();
-	vectorClient = createVectorClient();
 });
 
 afterAll(async () => {
 	await closeDb(db);
 });
-
-afterEach(async () => {
-	while (createdCollections.length > 0) {
-		await dropCollection(vectorClient, createdCollections.pop()!).catch(() => undefined);
-	}
-});
-
-function scratchCollection(): string {
-	const name = `cross-lingual-test-${randomUUID()}`;
-	createdCollections.push(name);
-	return name;
-}
 
 // Issue #125's own cross-lingual gold questions, run over `@canonry/eval`'s real
 // Valdoria Reach retrieval corpus (`valdoriaReachRetrieval.chunks`, all of it, chunked
@@ -150,17 +125,10 @@ const crossLingualCorpus: RetrievalCorpus = {
 };
 
 describe("cross-lingual retrieval (SPEC.md §17, issue #125): today's hashing embedder, measured against the real Valdoria Reach fixture", () => {
-	let client: QdrantClient;
-	let collectionName: string;
+	let scope: { universeId: string; dataSourceId: string };
 
 	beforeAll(async () => {
-		client = vectorClient;
-		collectionName = scratchCollection();
-		await ensureCollection(client, {
-			name: collectionName,
-			vectorSize: HASH_VECTOR_SIZE,
-			onDimensionMismatch: 'recreate'
-		});
+		scope = await insertCorpusScope(db);
 
 		const chunks = valdoriaReachRetrieval.chunks;
 		const vectors = await hashingEmbedder(chunks.map((chunk) => chunk.text));
@@ -174,8 +142,9 @@ describe("cross-lingual retrieval (SPEC.md §17, issue #125): today's hashing em
 				url: chunk.id, // round-tripped back to the gold chunk id, same trick as retrieval-eval.test.ts
 				pageUpdatedAt: '2026-01-01T00:00:00.000Z',
 				indexedAt: '2026-01-01T00:00:00.000Z',
-				universeId: 'cross-lingual-universe',
-				dataSourceId: 'cross-lingual-source',
+				universeId: scope.universeId,
+				dataSourceId: scope.dataSourceId,
+				entityId: null,
 				sectionSummary: chunk.text.slice(0, 120),
 				questionsThisExcerptCanAnswer: [],
 				excerptKeywords: chunk.keywords ?? [],
@@ -184,14 +153,15 @@ describe("cross-lingual retrieval (SPEC.md §17, issue #125): today's hashing em
 				language: detectLanguage(chunk.text)
 			}
 		}));
-		await upsertLoreChunks(client, collectionName, loreChunks);
+		await upsertLoreChunks(db, HASH_MODEL, loreChunks);
 	});
 
 	const retriever: Retriever = async (question: GoldQuestion): Promise<RetrievalHit[]> => {
 		const [vector] = await hashingEmbedder([question.question]);
-		const hits = await queryLore(client, collectionName, {
+		const hits = await queryLore(db, {
 			vector: vector!,
-			universeId: 'cross-lingual-universe',
+			universeId: scope.universeId,
+			model: HASH_MODEL,
 			limit: 200
 		});
 		return hits.map((hit) => ({ chunkId: hit.payload.url, score: hit.score }));
@@ -255,11 +225,10 @@ describe("cross-lingual retrieval (SPEC.md §17, issue #125): today's hashing em
 describe('chunk language is metadata, never a retrieval filter (SPEC.md §17, issue #125)', () => {
 	it('scoreLoreHits (the production retrieval entry point) returns chunks of every language present, for a query in either language', async () => {
 		const { universe: u } = await insertUniverseWithOwner(db);
-		const collectionName = scratchCollection();
-		await ensureCollection(vectorClient, {
-			name: collectionName,
-			vectorSize: HASH_VECTOR_SIZE,
-			onDimensionMismatch: 'recreate'
+		const source = await createDataSource(db, {
+			universeId: u.id,
+			type: 'wiki',
+			name: 'Harbours'
 		});
 
 		// Deliberately near-identical vectors (both derived from the word "harbor" and
@@ -281,7 +250,8 @@ describe('chunk language is metadata, never a retrieval filter (SPEC.md §17, is
 					pageUpdatedAt: '2026-01-01T00:00:00.000Z',
 					indexedAt: '2026-01-01T00:00:00.000Z',
 					universeId: u.id,
-					dataSourceId: 'cross-lingual-source',
+					dataSourceId: source.id,
+					entityId: null,
 					sectionSummary: enText,
 					questionsThisExcerptCanAnswer: [],
 					excerptKeywords: [],
@@ -301,7 +271,8 @@ describe('chunk language is metadata, never a retrieval filter (SPEC.md §17, is
 					pageUpdatedAt: '2026-01-01T00:00:00.000Z',
 					indexedAt: '2026-01-01T00:00:00.000Z',
 					universeId: u.id,
-					dataSourceId: 'cross-lingual-source',
+					dataSourceId: source.id,
+					entityId: null,
 					sectionSummary: itText,
 					questionsThisExcerptCanAnswer: [],
 					excerptKeywords: [],
@@ -311,13 +282,12 @@ describe('chunk language is metadata, never a retrieval filter (SPEC.md §17, is
 				}
 			}
 		];
-		await upsertLoreChunks(vectorClient, collectionName, loreChunks);
+		await upsertLoreChunks(db, HASH_MODEL, loreChunks);
 
 		const [queryVector] = await hashingEmbedder(['harbor']);
 		const hits = await scoreLoreHits({
 			db,
-			vectorClient,
-			collectionName,
+			embeddingModel: HASH_MODEL,
 			universeId: u.id,
 			queryVector: queryVector!,
 			queryText: 'harbor',
