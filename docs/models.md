@@ -68,6 +68,8 @@ Reading is what every save runs (`reading-locales`, three runs of 100 cases, poo
 | anthropic/claude-haiku-5.5   | 282 of 300   | 97%       | 93%    | 39 of 42    | 3           | 2.5 s | 0.36             |
 | openai/gpt-6.1-terra         | 290 of 300   | 100%      | 96%    | 37 of 42    | 0           | 3.0 s | 1.57             |
 
+The reading numbers are from before #932, which taught the reading pass to read ownership.
+
 The other three tasks, mean of three runs (Terra's audit is one):
 
 | model                        | audit | rank  | extract | relations found | p50 audit / plan / document | EUR / 1000 audits / plans / documents |

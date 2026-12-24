@@ -89,6 +89,13 @@ export function turnFromKept(row: AskRowView): Turn {
 	};
 }
 
+/** Where an outside page is from and under what licence, the licence once: an attribution often
+ * names it already. */
+function creditOf(attribution: string | null, licence: string | null): string {
+	const named = licence !== null && attribution?.includes(licence);
+	return [attribution, named ? null : licence].filter(Boolean).join(', ');
+}
+
 export function liveSource(source: AskSource, index: number): SourceRef {
 	const statement = stripMentionSyntax(source.statement);
 	return source.kind === 'own_canon'
@@ -106,7 +113,7 @@ export function liveSource(source: AskSource, index: number): SourceRef {
 				name: source.pageTitle,
 				slug: null,
 				url: source.url,
-				credit: [source.attribution, source.licence].filter(Boolean).join(', ')
+				credit: creditOf(source.attribution, source.licence)
 			};
 }
 
@@ -127,7 +134,7 @@ export function keptSource(source: AskSourceView, index: number): SourceRef {
 				name: source.pageTitle,
 				slug: null,
 				url: source.url,
-				credit: [source.attribution, source.licence].filter(Boolean).join(', ')
+				credit: creditOf(source.attribution, source.licence)
 			};
 }
 

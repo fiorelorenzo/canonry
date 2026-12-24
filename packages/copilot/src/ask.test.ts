@@ -5,7 +5,7 @@
  * a real embedding model, exactly as packages/indexing's own retrieval-eval.test.ts does).
  */
 import { randomUUID } from 'node:crypto';
-import { and, closeDb, eq, type Db } from '@canonry/db';
+import { and, closeDb, eq, ownCanonDataSource, type Db } from '@canonry/db';
 import {
 	creditTransaction,
 	dataSource,
@@ -36,7 +36,7 @@ import {
 	type LoreChunk,
 	type QdrantClient
 } from '@canonry/vector';
-import { hashingEmbedder } from '@canonry/indexing';
+import { hashingEmbedder, heuristicExtractor, indexEntity } from '@canonry/indexing';
 import { quotedSentenceFromChunk } from '@canonry/lang';
 import { MockLanguageModelV4 } from 'ai/test';
 import type { LanguageModel } from 'ai';
@@ -540,6 +540,166 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 			attribution: 'Sample Indexed Wiki, CC BY-SA 3.0',
 			licence: 'CC BY-SA 3.0'
 		});
+	});
+
+	it('lists a sentence once under an answer, and never the row the index embeds (LOR-1791)', async () => {
+		const owner = await insertUser(db);
+		const universe = await insertHomebrewUniverse(db, { ownerUserId: owner.id });
+		const body = 'La Campana di Rame appartiene a Livia Sarti.';
+		const bell = await insertEntity(db, universe.id, {
+			type: 'item',
+			name: 'Campana di Rame',
+			body
+		});
+		const collectionName = loreCollectionNameForModel(
+			await resolveModel(db, 'embedding'),
+			universe.id
+		);
+		collectionNames.push(collectionName);
+		await indexEntity(
+			{ db, vectorClient, extractor: heuristicExtractor, embedder: hashingEmbedder },
+			{
+				dataSourceId: (await ownCanonDataSource(db, universe.id)).id,
+				universeId: universe.id,
+				entityId: bell.id,
+				entityName: 'Campana di Rame',
+				body,
+				entityType: 'item',
+				entityMatchText: `Campana di Rame\ntype: item\nsummary: ${body}`,
+				collectionName,
+				vectorSize: HASH_VECTOR_SIZE
+			}
+		);
+		let prompt = '';
+
+		const result = await runAsk({
+			db,
+			userId: owner.id,
+			universeId: universe.id,
+			question: 'Di chi è la Campana di Rame?',
+			detailLevel: 'normal',
+			locale: 'it',
+			vectorClient,
+			embedder: hashingEmbedder,
+			modelFactory: modelFactoryFor(
+				capturingStreamingModel('Di Livia Sarti.', (options) => {
+					prompt = JSON.stringify(options.prompt);
+				})
+			),
+			gateway: IDENTITY_GATEWAY
+		});
+
+		expect(result.sources).toEqual([
+			expect.objectContaining({ kind: 'own_canon', entityId: bell.id, statement: body })
+		]);
+		expect(prompt).not.toContain('summary:');
+	});
+
+	/** An entry indexed as a save indexes it, where meaning matches the texts `near` picks. */
+	async function indexed(
+		universeId: string,
+		entityId: string,
+		name: string,
+		body: string,
+		near: (text: string) => boolean
+	) {
+		const embedder = async (texts: string[]) =>
+			texts.map((text) =>
+				Array.from({ length: HASH_VECTOR_SIZE }, (_, i) => (i === (near(text) ? 0 : 1) ? 1 : 0))
+			);
+		const collectionName = loreCollectionNameForModel(
+			await resolveModel(db, 'embedding'),
+			universeId
+		);
+		collectionNames.push(collectionName);
+		await indexEntity(
+			{ db, vectorClient, extractor: heuristicExtractor, embedder },
+			{
+				dataSourceId: (await ownCanonDataSource(db, universeId)).id,
+				universeId,
+				entityId,
+				entityName: name,
+				body,
+				entityType: 'place',
+				entityMatchText: `${name}\ntype: place`,
+				collectionName,
+				vectorSize: HASH_VECTOR_SIZE
+			}
+		);
+		return embedder;
+	}
+
+	/** One turn, and the text of the prompt and of the system prompt the model was given. */
+	async function prompted(
+		userId: string,
+		universeId: string,
+		question: string,
+		embedder: (texts: string[]) => Promise<number[][]>
+	) {
+		let prompt = '';
+		let system = '';
+		const result = await runAsk({
+			db,
+			userId,
+			universeId,
+			question,
+			detailLevel: 'normal',
+			locale: 'en',
+			vectorClient,
+			embedder,
+			modelFactory: modelFactoryFor(
+				capturingStreamingModel('Noted.', (options) => {
+					system = systemPromptOf(options);
+					prompt = userPromptOf(options);
+				})
+			),
+			gateway: IDENTITY_GATEWAY
+		});
+		return { result, prompt, system };
+	}
+
+	it('gives the model the sentence it lists, though meaning matched another part (LOR-1791)', async () => {
+		const owner = await insertUser(db);
+		const universe = await insertHomebrewUniverse(db, { ownerUserId: owner.id });
+		// Long enough to be indexed in two parts.
+		const filler = 'Nets dry on the rails while the gulls wait for the boats. '.repeat(20);
+		const body =
+			`Cairnmouth keeps its lighthouse burning all night. ${filler}\n\n` +
+			`Smugglers pay the ferryman in salt. ${filler}`;
+		const town = await insertEntity(db, universe.id, { type: 'place', name: 'Cairnmouth', body });
+		const question = 'Who keeps the lighthouse burning in Cairnmouth?';
+		const embedder = await indexed(
+			universe.id,
+			town.id,
+			'Cairnmouth',
+			body,
+			(text) => text === question || text.includes('salt')
+		);
+
+		const { result, prompt } = await prompted(owner.id, universe.id, question, embedder);
+
+		expect(result.sources).toHaveLength(1);
+		expect(result.sources[0]!.statement).toBe('Cairnmouth keeps its lighthouse burning all night.');
+		expect(prompt).toContain('lighthouse burning all night');
+		expect(prompt).toContain('the ferryman in salt');
+	});
+
+	it('tells the model of an entry with no text that it exists, and lists no source (LOR-1791)', async () => {
+		const owner = await insertUser(db);
+		const universe = await insertHomebrewUniverse(db, { ownerUserId: owner.id });
+		const key = await insertEntity(db, universe.id, { type: 'item', name: 'Iron Key', body: '' });
+		const embedder = await indexed(universe.id, key.id, 'Iron Key', '', () => true);
+
+		const { result, prompt, system } = await prompted(
+			owner.id,
+			universe.id,
+			'What does the key open?',
+			embedder
+		);
+
+		expect(result.sources).toEqual([]);
+		expect(prompt).toMatch(/nothing written[^\n]*Iron Key/);
+		expect(system).not.toContain('matched the words of this question');
 	});
 
 	it('SPEC.md §17 rule two (issue #123): an Italian locale states the language in the system prompt, streams an Italian answer over English canon, and derives Italian follow-ups - never translating the source entity name', async () => {

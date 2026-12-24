@@ -92,6 +92,12 @@ export const brackwaterMireEnglish: ReadingWorld = {
 					'located_in',
 					"Tavey's Hut",
 					'[[The Ledger Stone]] has been hidden here since the last market.'
+				),
+				reads(
+					'The Ledger Stone',
+					'status',
+					'hidden',
+					'[[The Ledger Stone]] has been hidden here since the last market.'
 				)
 			],
 			drafts: [],
@@ -219,6 +225,12 @@ export const brackwaterMireItalian: ReadingWorld = {
 					'located_in',
 					'La Capanna di Tavey',
 					"Dall'ultimo mercato la [[Pietra Mastra]] è nascosta qui, sotto le assi del pavimento."
+				),
+				reads(
+					'La Pietra Mastra',
+					'status',
+					'nascosta',
+					"Dall'ultimo mercato la [[Pietra Mastra]] è nascosta qui, sotto le assi del pavimento."
 				)
 			],
 			drafts: [],
@@ -338,6 +350,12 @@ export const brackwaterMireMixed: ReadingWorld = {
 					'The Ledger Stone',
 					'located_in',
 					"Tavey's Hut",
+					'[[The Ledger Stone]] has been hidden here, sotto le assi, dall’ultimo mercato.'
+				),
+				reads(
+					'The Ledger Stone',
+					'status',
+					'hidden',
 					'[[The Ledger Stone]] has been hidden here, sotto le assi, dall’ultimo mercato.'
 				)
 			],

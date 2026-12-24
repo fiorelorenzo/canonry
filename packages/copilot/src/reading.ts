@@ -52,7 +52,7 @@ import { generateObject } from 'ai';
 import { z } from 'zod';
 import { routeModel, type GatewayWrapper, type ModelFactory } from './models.js';
 import { AiDisabledError, requireAiEnabled } from './propagate.js';
-import { isNoNewName, isStateValue, withoutTitle } from './reading-refusals.js';
+import { isNoNewName, isStateValue, placeWritten, withoutTitle } from './reading-refusals.js';
 import { READING_DRAFT_RATIONALE } from './speech.js';
 
 /** Sentences per model call: keeps the answer of a long entry inside one output. */
@@ -288,22 +288,28 @@ const SYSTEM =
 	`sentence, the predicate key, the subject and the object. Write ${SELF} for the entry itself, ` +
 	'including a pronoun or an implied subject that refers to it, also where the pronoun is the ' +
 	'object, and never write a pronoun itself as a subject or an object. A sentence in the ' +
-	'entry of a place puts somebody there only when it says so. Write any other subject or ' +
+	'entry of a place puts somebody there only when it says where they are or live, not when it ' +
+	'only says what they do. Write any other subject or ' +
 	'object as the name is written in that sentence, not translated; if the sentence does not ' +
 	'name it, leave the claim out. For a predicate that takes a value, the object is the words of ' +
 	'the sentence, copied exactly and not translated.\n' +
 	'A status is the condition something is in now: whether it lives, exists, still operates, is ' +
 	'whole or is free, such as missing or in ruins. It never says what something is: a role, ' +
 	'title, office, trade, kind of place or description is no status, and neither is a fragment ' +
-	'that only names one. Nor is where something is or how it is kept. Give only the words of ' +
-	'the condition, without the intensifiers, durations or comparisons around them. Who keeps, ' +
-	'runs, leads, serves or belongs to something is that relation, where a predicate fits (to ' +
-	'keep or run a place is to own it), and not a status.\n' +
+	'that only names one. Nor is where something is. Give only the words of the condition, ' +
+	'without the intensifiers, durations or comparisons around them. Who keeps, leads, serves ' +
+	'or belongs to something is that relation, where a predicate fits, and not a status.\n' +
+	'Ownership is said in many ways: by a noun naming who something belongs to, by a verb of ' +
+	'having or keeping it, or by a possessive. The owner is always the subject and the thing the ' +
+	'object, also where the sentence starts from the thing. Keeping a place as one’s own, as an ' +
+	'innkeeper keeps an inn, is owning it; only managing or running it is not.\n' +
 	'In names, list every proper name of a person, place, group, item or event that the ' +
 	'sentences mention, as written, with its kind. A name is what one particular thing is ' +
 	'called: a pronoun, a title or office on its own, and a common noun with an article that ' +
 	'refers back to something are not names, capitalised or not. A name written with a title ' +
-	'in front of it is written whole, title included. Common nouns are not names.';
+	'in front of it is written whole, title included. Common nouns are not names. Words that ' +
+	`stand for the entry itself, such as a short or translated form of its name, are the entry: ` +
+	`write ${SELF} for them and leave them out of names.`;
 
 /** The entry around a batch: its opening sentences and the neighbours of each sentence to read,
  * in order, with a mark where some were left out. */
@@ -420,10 +426,21 @@ async function readSentences(
 			...answer.claims.flatMap((read) => [read.subject, read.object])
 		])
 		.flatMap((name) => [name, name.split(', ').at(-1)!]);
+	// The entry's own names, and the parts of them the sentences use as names of their own.
+	const selfNames = [target.entityName, ...target.aliases.map((alias) => alias.text)];
+	const places = new Map<number, string>();
+	if (!entityKindAdmitted(['character'], target.kind, kindIndex)) {
+		for (const { batch } of answers) {
+			for (const span of batch) {
+				const place = placeWritten(span.text, selfNames, target.language);
+				if (place) places.set(span.start, place);
+			}
+		}
+	}
 	const names = await entriesGoingBy(
 		db,
 		target.universeId,
-		written.map((name) => stripMentionSyntax(name).trim()),
+		[...written.map((name) => stripMentionSyntax(name).trim()), ...places.values()],
 		[target.entityId]
 	);
 	const self = names.find((entry) => entry.id === target.entityId);
@@ -471,15 +488,23 @@ async function readSentences(
 			const predicate = predicates.find((p) => p.key === read.predicate);
 			if (!span || !predicate) continue;
 
-			const subject = endpoint(read.subject, span, self, names, target.language);
+			let subject = endpoint(read.subject, span, self, names, target.language);
 			const literal =
 				predicate.objectKind === 'literal'
 					? literalFrom(read.object, span, predicate, target.language)
 					: null;
-			const object =
+			let object =
 				predicate.objectKind === 'literal'
 					? null
-					: endpoint(read.object, span, self, names, target.language);
+					: endpoint(
+							read.object,
+							span,
+							self,
+							names,
+							target.language,
+							// Where the sentence says in what, and it is not the entry itself.
+							predicate.key === 'located_in' ? places.get(span.start) : undefined
+						);
 			if (!subject || (predicate.objectKind === 'literal' ? !literal : !object)) continue;
 			if (
 				predicate.key === 'status' &&
@@ -490,6 +515,20 @@ async function readSentences(
 			// A claim about a word that is no name waits for no entry.
 			if ([subject, object].some((end) => end?.type === 'new' && noNewName(end.name, span.text))) {
 				continue;
+			}
+
+			// Ownership is sometimes written from the thing's end ("the key owns Ana" for "it
+			// belongs to Ana"): an item owns nothing, so it is the owned one. Only there, since any
+			// other claim its kinds refuse may have the wrong predicate, not the wrong direction.
+			if (
+				predicate.key === 'owns' &&
+				subject?.type === 'entry' &&
+				entityKindAdmitted(['item'], subject.entry.kind, kindIndex) &&
+				object &&
+				(object.type !== 'entry' ||
+					entityKindAdmitted(predicate.allowedFrom, object.entry.kind, kindIndex))
+			) {
+				[subject, object] = [object, subject];
 			}
 
 			let waiting = false;
@@ -520,6 +559,25 @@ async function readSentences(
 				kindIndex
 			);
 			if (violations.length > 0) continue;
+			// "dead and buried" is one state said twice, and the second would raise a flag against
+			// the first. Only words joined like that are one: "dead but alive" is a contradiction the
+			// GM should see, and "missing for years, now dead" is a change.
+			if (predicate.key === 'status') {
+				const value = String(literal!.value);
+				const same = claims.findIndex(
+					(made) =>
+						made.sentenceStart === span.start &&
+						made.predicateId === predicate.id &&
+						made.subjectEntityId === subject.entry.id &&
+						(joined(span.text, String(made.objectLiteral!.value), value) ||
+							joined(span.text, value, String(made.objectLiteral!.value)))
+				);
+				// The one the sentence leads with is kept.
+				if (same >= 0) {
+					if (joined(span.text, String(claims[same]!.objectLiteral!.value), value)) continue;
+					claims.splice(same, 1);
+				}
+			}
 			claims.push({
 				sentenceStart: span.start,
 				subjectEntityId: subject.entry.id,
@@ -578,6 +636,15 @@ type Endpoint =
 	| { type: 'new'; name: string }
 	| { type: 'ambiguous'; name: string };
 
+/** Whether the sentence writes `first` and then `second` with only "and" between them. */
+function joined(sentence: string, first: string, second: string): boolean {
+	const escaped = (words: string) => nameKey(words).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+	return new RegExp(
+		`(?<![\\p{L}\\p{N}])${escaped(first)} (?:and|e|ed) ${escaped(second)}(?![\\p{L}\\p{N}])`,
+		'u'
+	).test(nameKey(sentence));
+}
+
 /** Who a subject or object is. The entry itself needs no mention; anything else has to be named
  * in the sentence, and only a name one entry goes by is that entry. */
 function endpoint(
@@ -585,9 +652,13 @@ function endpoint(
 	span: SentenceSpan,
 	self: ReadableName,
 	names: ReadableName[],
-	language: string | null
+	language: string | null,
+	/** A part of the entry's name the sentence uses as another's: what the entry is not. */
+	elsewhere?: string
 ): Endpoint | null {
-	const name = withoutTitle(stripMentionSyntax(written).trim(), span.text, language);
+	const wrote = withoutTitle(stripMentionSyntax(written).trim(), span.text, language);
+	const meant = wrote === SELF || entriesNamed(names, wrote).some((entry) => entry.id === self.id);
+	const name = meant && elsewhere ? elsewhere : wrote;
 	if (name === SELF) return { type: 'entry', entry: self };
 	const matches = entriesNamed(names, name);
 	// The entry is meant without its name standing in the sentence, but only when nothing else
