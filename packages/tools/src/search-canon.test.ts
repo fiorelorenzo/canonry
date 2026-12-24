@@ -29,6 +29,7 @@ import {
 	upsertLoreChunks,
 	type QdrantClient
 } from '@canonry/vector';
+import { stripMentionSyntax } from '@canonry/lang';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { toAiSdkTools } from './adapters/ai-sdk.js';
 import type { ToolContext } from './context.js';
@@ -68,6 +69,10 @@ const withIndex = (ctx: ToolContext): ToolContext => ({
 	...ctx,
 	retrieval: { vectorClient, embedder: hashingEmbedder }
 });
+
+/** Every text is as near to every other: what is found by meaning, words playing no part. */
+const sameVector = async (texts: string[]) =>
+	texts.map(() => Array.from({ length: VECTOR_SIZE }, (_, i) => (i === 0 ? 1 : 0)));
 
 describe('search_canon without an index', () => {
 	it("searches the entries' own text by word overlap and says the meaning index was not searched", async () => {
@@ -328,9 +333,9 @@ describe('with an index', () => {
 		);
 		expect(hit).toMatchObject({
 			via: 'semantic',
-			statement: 'Ledger House lends coin against reputation as much as against collateral.',
-			// The entry's text has changed since it was indexed, so no span can honestly be given.
-			span: null,
+			// The entry's text has changed since it was indexed: what it says now is what is quoted.
+			statement: 'It is a ruin now.',
+			span: { start: 0, end: 'It is a ruin now.'.length },
 			source: null
 		});
 	});
@@ -357,4 +362,134 @@ describe('with an index', () => {
 		const result = await search(other, 'Aldric Vane');
 		expect(result.coverage).toEqual({ semantic: 'not_indexed' });
 	});
+});
+
+/** LOR-1791: what the index holds is never what is quoted. */
+describe('a source is a sentence of an entry', () => {
+	let own: World;
+	let collection: string;
+	let dataSourceId: string;
+
+	/** The text the index embeds for an entry as a whole, as `matchTextFor` writes it. */
+	const nameRow = (name: string, body: string) =>
+		`${name}\ntype: item\nsummary: ${body.split('\n')[0]}`;
+
+	async function write(name: string, body: string): Promise<string> {
+		const [row] = await db
+			.insert(entity)
+			.values({
+				universeId: own.universeId,
+				slug: unique('entry'),
+				name,
+				body,
+				kindId: SHIPPED_ENTITY_KIND_ID.item
+			})
+			.returning({ id: entity.id });
+		return row!.id;
+	}
+
+	const index = (entityId: string, name: string, body: string) =>
+		indexEntity(
+			{ db, vectorClient, extractor: heuristicExtractor, embedder: sameVector },
+			{
+				dataSourceId,
+				universeId: own.universeId,
+				entityId,
+				entityName: name,
+				body,
+				entityType: 'item',
+				entityMatchText: nameRow(name, body),
+				collectionName: collection,
+				vectorSize: VECTOR_SIZE
+			}
+		);
+
+	const byMeaning = (query: string, locale: 'en' | 'it' = 'en') =>
+		search(
+			{
+				...contextFor(own, 'owner'),
+				locale,
+				retrieval: { vectorClient, embedder: sameVector }
+			},
+			query,
+			20
+		);
+
+	const flat = (text: string) => stripMentionSyntax(text).replace(/\s+/g, ' ').trim();
+
+	beforeAll(async () => {
+		own = await seedWorld(db);
+		const model = await resolveModel(db, 'embedding');
+		collection = loreCollectionNameForModel(model, own.universeId);
+		collections.push(collection);
+		dataSourceId = (await ownCanonDataSource(db, own.universeId)).id;
+	});
+
+	it('quotes an entry found by meaning alone once, from its text and never from the index', async () => {
+		const body = 'La Campana di Rame appartiene a [[Livia Sarti]].';
+		const id = await write('Campana di Rame', body);
+		await index(id, 'Campana di Rame', body);
+
+		const result = await byMeaning('un oggetto prezioso', 'it');
+
+		const hits = result.results.filter((r: { entry: { id: string } | null }) => r.entry?.id === id);
+		expect(hits).toHaveLength(1);
+		expect(hits[0]).toMatchObject({
+			via: 'semantic',
+			statement: 'La Campana di Rame appartiene a Livia Sarti.',
+			span: { start: 0, end: body.length }
+		});
+		expect(JSON.stringify(result)).not.toContain('type: item');
+	});
+
+	it('quotes what an entry says now, not what it said when it was indexed, and nothing of an empty one', async () => {
+		const edited = await write('Salt Lamp', 'The salt lamp belongs to Marco.');
+		await index(edited, 'Salt Lamp', 'The salt lamp belongs to Livia.');
+		const emptied = await write('Iron Key', '');
+		await index(emptied, 'Iron Key', 'The iron key opens the vault.');
+
+		const result = await byMeaning('who owns it');
+
+		const statements = result.results.map((r: { statement: string }) => r.statement);
+		expect(statements).toContain('The salt lamp belongs to Marco.');
+		expect(statements).not.toContain('The salt lamp belongs to Livia.');
+		expect(
+			result.results.filter((r: { entry: { id: string } | null }) => r.entry?.id === emptied)
+		).toEqual([]);
+	});
+
+	it('quotes no text an entry does not hold, whatever was asked of the seeded world', async () => {
+		const rows = await db.select().from(entity).where(eq(entity.universeId, own.universeId));
+		for (const [i, row] of rows.entries()) {
+			await index(row.id, row.name, row.body);
+			// A third of the world is rewritten after it was indexed.
+			if (i % 3 === 0 && row.body !== '') {
+				await db
+					.update(entity)
+					.set({ body: `Rewritten since. ${row.body.slice(row.body.length / 2)}` })
+					.where(eq(entity.id, row.id));
+			}
+		}
+		const now = new Map(
+			(await db.select().from(entity).where(eq(entity.universeId, own.universeId))).map((row) => [
+				row.id,
+				flat(row.body)
+			])
+		);
+		const queries = [
+			...rows.map((row) => `What is ${row.name}?`),
+			...rows.map((row) => row.body.split('.')[0] ?? row.name).filter((q) => q !== ''),
+			'type item summary'
+		];
+
+		let quoted = 0;
+		for (const query of queries) {
+			for (const hit of (await byMeaning(query.slice(0, 400))).results) {
+				if (!hit.entry) continue;
+				quoted += 1;
+				expect(now.get(hit.entry.id), hit.statement).toContain(flat(hit.statement));
+			}
+		}
+		expect(quoted).toBeGreaterThan(queries.length);
+	}, 60_000);
 });

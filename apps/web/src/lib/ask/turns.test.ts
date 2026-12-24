@@ -74,6 +74,23 @@ describe('what the next question is told of the conversation', () => {
 	});
 });
 
+describe('the credit of an outside source', () => {
+	it('names its licence once, though the attribution already does', () => {
+		const source = {
+			kind: 'indexed' as const,
+			pageTitle: 'Bells',
+			url: 'https://wiki.example.com/Bells',
+			statement: 'Bells ring in the fog.',
+			attribution: 'Harbour Wiki, CC BY-SA 3.0',
+			licence: 'CC BY-SA 3.0'
+		};
+		expect(keptSource(source, 0).credit).toBe('Harbour Wiki, CC BY-SA 3.0');
+		expect(keptSource({ ...source, attribution: 'Harbour Wiki' }, 0).credit).toBe(
+			'Harbour Wiki, CC BY-SA 3.0'
+		);
+	});
+});
+
 describe('a proposal asked for again in a later turn', () => {
 	it('keeps its one card where it first appeared', () => {
 		const proposal = (proposalId: string) => ({

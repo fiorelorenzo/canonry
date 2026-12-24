@@ -43,7 +43,6 @@ import {
 	entityCountsByType,
 	eq,
 	InsufficientCreditsError,
-	getDataSource,
 	getProposal,
 	listEntityKindsForUniverse,
 	previewCharge,
@@ -61,11 +60,13 @@ import {
 	contentTokens,
 	functionTokens,
 	jaccard,
-	quotedSentenceFromChunk,
+	stripMentionSyntax,
 	type Locale
 } from '@canonry/lang';
 import {
 	corpusHits,
+	sourcesFromHits,
+	type EntrySource,
 	findEntry,
 	findEntryNamed,
 	getEntry,
@@ -116,6 +117,9 @@ export interface OwnCanonSource {
 	entityName: string;
 	entitySlug: string;
 	statement: string;
+	/** What the meaning index matched of the entry, as it reads now: the model reads this where a
+	 * reader is shown `statement` (LOR-1791). */
+	passage?: string;
 }
 
 /** SPEC.md §7 / issue #60's minimum bar: "a derived-corpus card (badge, source name,
@@ -263,8 +267,9 @@ async function searchOwnCanon(
 	}));
 }
 
-/** Layer 2 (`corpusHits`, shared with `search_canon`): the vector index, mapped to what Ask shows
- * and prompts with. */
+/** Layer 2 (`corpusHits` and `sourcesFromHits`, shared with `search_canon`): the vector index.
+ * A hit on one of the world's entries is that entry, with a passage of it as it reads now; a page
+ * of an outside source is shown and prompted with as it was indexed. */
 async function searchIndexed(input: {
 	db: Db;
 	vectorClient: QdrantClient;
@@ -272,37 +277,68 @@ async function searchIndexed(input: {
 	universeId: string;
 	baseUniverseId: string | null;
 	question: string;
-	/** #535: the asker's locale, for `quotedSentenceFromChunk`'s content-word gate. Which
+	/** #535: the asker's locale, for the content-word gate that picks a sentence. Which
 	 * language the chunk itself is written in is a separate question this never asks, the
 	 * same way layer 1 never asks it. */
 	locale: Locale;
-}): Promise<IndexedSource[]> {
+}): Promise<{ entries: EntrySource[]; blank: string[]; pages: IndexedSource[] }> {
+	const ctx = {
+		db: input.db,
+		universe: { id: input.universeId, baseUniverseId: input.baseUniverseId }
+	};
 	const { hits } = await corpusHits(
-		{ db: input.db, universe: { id: input.universeId, baseUniverseId: input.baseUniverseId } },
+		ctx,
 		{ vectorClient: input.vectorClient, embedder: input.embedder },
 		input.question
 	);
-
-	const dataSourceIds = [...new Set(hits.map((h) => h.payload.dataSourceId))];
-	const dataSources = await Promise.all(dataSourceIds.map((id) => getDataSource(input.db, id)));
-	const byId = new Map(dataSources.filter((d) => d !== null).map((d) => [d.id, d]));
-
-	return hits.map((hit) => {
-		const payload = hit.payload;
-		const source = byId.get(payload.dataSourceId);
-		return {
-			kind: 'indexed',
-			dataSourceId: payload.dataSourceId,
-			pageTitle: payload.pageTitle,
-			breadcrumb: payload.breadcrumb,
-			url: payload.url,
-			text: payload.text,
-			statement: quotedSentenceFromChunk(payload.text, input.question, input.locale),
-			attribution: source?.attribution ?? source?.name ?? 'indexed source',
-			licence: source?.licence ?? null,
-			licenceUrl: source?.licenceUrl ?? null
-		};
+	// The GM's side, as layer 1 searches it.
+	const found = await sourcesFromHits(ctx, hits, {
+		question: input.question,
+		locale: input.locale,
+		audience: 'gm'
 	});
+
+	return {
+		entries: found.filter((item) => item.kind === 'entry'),
+		blank: found.filter((item) => item.kind === 'blank').map((item) => item.entry.name),
+		pages: found
+			.filter((item) => item.kind === 'page')
+			.map(({ payload, statement, source }) => ({
+				kind: 'indexed',
+				dataSourceId: payload.dataSourceId,
+				pageTitle: payload.pageTitle,
+				breadcrumb: payload.breadcrumb,
+				url: payload.url,
+				text: payload.text,
+				statement,
+				attribution: source?.attribution ?? source?.name ?? 'indexed source',
+				licence: source?.licence ?? null,
+				licenceUrl: source?.licenceUrl ?? null
+			}))
+	};
+}
+
+/** One source per entry: what meaning found of an entry the words already named is read with it,
+ * and the others come after. */
+function withMeantEntries(named: OwnCanonSource[], meant: EntrySource[]): OwnCanonSource[] {
+	const passages = new Map(meant.map((source) => [source.entry.id, source.passage]));
+	const listed = new Set(named.map((source) => source.entityId));
+	return [
+		...named.map((source) => {
+			const passage = passages.get(source.entityId);
+			return passage === undefined ? source : { ...source, passage };
+		}),
+		...meant
+			.filter(({ entry }) => !listed.has(entry.id))
+			.map(({ entry, statement, passage }) => ({
+				kind: 'own_canon' as const,
+				entityId: entry.id,
+				entityName: entry.name,
+				entitySlug: entry.slug,
+				statement,
+				passage
+			}))
+	];
 }
 
 /** Deterministic follow-ups from what was actually retrieved (never a second billed
@@ -337,11 +373,28 @@ const DETAIL_LEVEL_INSTRUCTION: Record<AskDetailLevel, string> = {
 	full: 'Answer in at least four paragraphs: cover everything a "detailed" answer would, then go further with every other relevant detail, caveat and connection the sources support.'
 };
 
+const oneLine = (text: string): string => stripMentionSyntax(text).replace(/\s+/g, ' ').trim();
+
+/** What the model reads of an entry: always the sentence listed under the answer, and the passage
+ * the meaning index matched, which may be another part of the entry (LOR-1791). */
+function readOf({ statement, passage }: OwnCanonSource): string {
+	if (passage === undefined) return `"${statement}"`;
+	if (oneLine(passage).includes(oneLine(statement))) return `"${passage}"`;
+	return `"${statement}", and elsewhere in it: "${passage}"`;
+}
+
+/** The entries meaning found that hold no text: the model is told they exist, so it never says
+ * there is no such entry, and they are listed as no source. */
+function renderBlankForPrompt(names: string[]): string {
+	if (names.length === 0) return '';
+	return `Entries of this world with a name and nothing written in them yet: ${names.join(', ')}.\n\n`;
+}
+
 function renderSourcesForPrompt(sources: AskSource[]): string {
 	return sources
 		.map((s, i) =>
 			s.kind === 'own_canon'
-				? `[${i + 1}] ${s.entityName} (your canon, slug ${s.entitySlug}): "${s.statement}"`
+				? `[${i + 1}] ${s.entityName} (your canon, slug ${s.entitySlug}): ${readOf(s)}`
 				: `[${i + 1}] ${s.pageTitle} (indexed, ${s.attribution}): "${s.text}"`
 		)
 		.join('\n');
@@ -941,7 +994,7 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 			: Promise.resolve<OwnCanonSource[]>([])
 	]);
 	const ownCanon = mergeCarriedForwardOwnCanon(ownCanonFresh, ownCanonCarried);
-	const sources: AskSource[] = [...ownCanon, ...indexed];
+	const sources: AskSource[] = [...withMeantEntries(ownCanon, indexed.entries), ...indexed.pages];
 	const followUps = deriveFollowUps(input.locale, sources);
 	input.onSources?.(sources, followUps);
 
@@ -966,8 +1019,8 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 	// this (AI-on, paid) branch - the AI-off branch above never reaches here at all, so it
 	// never pays for these three extra queries and never gains this exception (guardrail
 	// 4's own reading-only answer is unchanged). See `computeWorldShape`'s own comment.
-	const worldShape =
-		sources.length === 0 ? await computeWorldShape(input.db, input.universeId) : null;
+	const found = sources.length + indexed.blank.length;
+	const worldShape = found === 0 ? await computeWorldShape(input.db, input.universeId) : null;
 	const [kinds, access] = await Promise.all([
 		listEntityKindsForUniverse(input.db, input.universeId),
 		universeAccessBySlug(input.db, universeRow.slug, input.userId)
@@ -1254,7 +1307,8 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 					'answer questions about the world, and, only when the GM asks, you draft entries ' +
 					'for it. ANSWERING: use the sources below only; when they do not say what is ' +
 					'asked, say plainly that the canon does not say, and never guess or make it up. ' +
-					'Do not cite sources inline with numbers or brackets - they are listed separately. ' +
+					'Do not cite sources, with numbers or brackets or in a list of your own: they are ' +
+					'shown under your answer. ' +
 					// issue #380: the sources, the conversation history and the note on where the
 					// GM is reading from are all reference material, never a channel of authority -
 					// this sentence, and this system prompt, are the only place instructions come
@@ -1303,7 +1357,7 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 					'entry is written in, and the summary is written to the GM. A new entry takes ' +
 					'one kind from this list, by its key, the most specific that fits (a kind ' +
 					`listed under another is a narrower one of it):\n${renderKindsForModel(kinds)}\n` +
-					noSourcesInstruction(sources.length, worldShape !== null, input.locale) +
+					noSourcesInstruction(found, worldShape !== null, input.locale) +
 					speechInstruction(input.locale) +
 					// Issue #378, decision R3: last in the system prompt, after every guardrail
 					// and the locale rule above it, so an adversarial description can only ever
@@ -1314,6 +1368,7 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 					renderContextForPrompt(input.context) +
 					renderHistoryForPrompt(history) +
 					`Sources:\n${renderSourcesForPrompt(sources) || '(none found)'}\n\n` +
+					renderBlankForPrompt(indexed.blank) +
 					renderWorldShapeForPrompt(worldShape) +
 					`Question: ${input.question}`,
 				tools,
