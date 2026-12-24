@@ -321,9 +321,21 @@ export interface PinnedNeighbor {
 export async function pinnedNeighbors(
 	db: Db,
 	placeEntityId: string,
-	opts?: { hops?: number; atSession?: number | null; locale?: string | undefined }
+	opts?: {
+		hops?: number;
+		atSession?: number | null;
+		locale?: string | undefined;
+		/** Claims not walked: the table pins nobody through a secret (`offScreenClaimIds`). */
+		without?: ReadonlySet<string> | undefined;
+	}
 ): Promise<PinnedNeighbor[]> {
 	const hops = opts?.hops ?? 2;
+	const without = opts?.without?.size
+		? sql`r.id not in (${sql.join(
+				[...opts.without].map((id) => sql`${id}`),
+				sql`, `
+			)})`
+		: sql`true`;
 	// LOR-1234 (B22): table mode walks the claims that hold at the session the table is
 	// running, so a neighbour whose only edge ended at session 5 is not pinned at session 6.
 	// Without a session (the GM declared none) every active claim is walked, as before. A derived
@@ -361,7 +373,7 @@ export async function pinnedNeighbors(
 				ring.entity_id
 			from ${claim} r
 			join ring on r.subject_entity_id = ring.entity_id or r.object_entity_id = ring.entity_id
-			where ring.depth < ${hops} and r.status = 'active' and r.source_kind <> 'derived' and r.object_entity_id is not null and ${holds}
+			where ring.depth < ${hops} and r.status = 'active' and r.source_kind <> 'derived' and r.object_entity_id is not null and ${holds} and ${without}
 		),
 		nearest as (
 			-- Of the edges that reach an entry in the fewest steps, one somebody asserted before one

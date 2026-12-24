@@ -1991,6 +1991,8 @@ export const en: Messages = {
 
 	table: {
 		title: 'Play',
+		onlyYou: 'Only you',
+		onlyYouNamed: (name) => `${name} (only you)`,
 
 		theme: {
 			toLight: 'Make the table light',
@@ -2106,6 +2108,7 @@ export const en: Messages = {
 
 		ambientPlayer: {
 			heading: 'Atmosphere',
+			layer: (n) => `Sound layer ${n}`,
 			moodLabel: 'Ambient mood',
 			moodOff: 'Off',
 			showAudioGraph: 'Show audio graph',

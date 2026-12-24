@@ -37,6 +37,8 @@ export interface EntitySearchHit {
 	/** Issue #145: the browser's search mode still shows "changed 2d ago" per row, same as
 	 * its unfiltered listing. */
 	updatedAt: Date;
+	/** LOR-1795: the entry is GM-only. A screen the players can see marks it. */
+	onlyYou: boolean;
 }
 
 export interface SearchEntitiesOptions {
@@ -82,9 +84,11 @@ export async function searchEntitiesByNameOrAlias(
 		// `db.execute`'s raw sql tag skips the query builder's own type mapping (see
 		// `activeUniverseIds`'s comment in `warm.ts`), so timestamptz comes back as text.
 		updated_at: string;
+		only_you: boolean;
 	}>(sql`
 		select
 			e.id, e.name, k.key as type, e.slug, e.aliases, e.body, e.updated_at,
+			e.visibility = 'gm_only' as only_you,
 			(
 				select a from jsonb_array_elements(e.aliases) a
 				where a ->> 'text' ilike ${q + '%'}
@@ -119,6 +123,7 @@ export async function searchEntitiesByNameOrAlias(
 		matchedAlias: row.matched_alias?.text ?? null,
 		matchedAliasLanguage: row.matched_alias?.language ?? null,
 		excerpt: excerptOf(opts?.readable?.(row.body) ?? row.body),
-		updatedAt: new Date(row.updated_at)
+		updatedAt: new Date(row.updated_at),
+		onlyYou: row.only_you
 	}));
 }

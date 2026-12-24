@@ -11,7 +11,10 @@ import type { EntityKindKey, ProposalKind } from '@canonry/db/schema';
  * one case with nothing to show yet. Shared between a pin's own brief and the declared
  * place's own brief (`table/_server/pin-cards.ts`'s `briefStatusFrom`). */
 export type BriefStatus =
-	{ status: 'ready'; text: string | null; stale: boolean } | { status: 'missing' };
+	| { status: 'ready'; text: string | null; stale: boolean }
+	| { status: 'missing' }
+	/** LOR-1795: whatever there is may repeat a secret, so this screen says nothing. */
+	| { status: 'withheld' };
 
 /** One thing the canon says about an entry at the table: a link to another entry, or a fact.
  * `read` was read from a sentence by the machine, `derived` by a rule (guardrail 2, RD3). */
@@ -42,6 +45,8 @@ export interface PinCard {
 	revealed: boolean;
 	/** They know only part of it, so revealing it asks first. */
 	partial: boolean;
+	/** GM-only: the row is its name and its mark. */
+	onlyYou: boolean;
 	/** What waits on this entry: `loremaster` when a model wrote any of it (amber, RD3), else
 	 * `gm` when a note of the GM's waits, else `rules` for two sentences a rule found that do
 	 * not add up, `null` when there is nothing. */
@@ -55,6 +60,8 @@ export interface TableContext {
 	sessionEntityId: string | null;
 	sessionName: string | null;
 	placeSlug: string | null;
+	placeOnlyYou: boolean;
+	sessionOnlyYou: boolean;
 	placeRevealed: boolean;
 	placePartial: boolean;
 	moment: string;
@@ -66,6 +73,8 @@ export interface EntityRef {
 	id: string;
 	name: string;
 	slug: string;
+	/** GM-only, marked wherever the table names it (LOR-1795). */
+	onlyYou?: boolean;
 }
 
 /** A session the GM can declare for the table: its place on the timeline is what a claim's
@@ -96,7 +105,14 @@ export interface ProposalSummary {
 export type FastLaneHit =
 	| (Pick<
 			EntitySearchHit,
-			'id' | 'slug' | 'name' | 'type' | 'matchedAlias' | 'matchedAliasLanguage' | 'excerpt'
+			| 'id'
+			| 'slug'
+			| 'name'
+			| 'type'
+			| 'matchedAlias'
+			| 'matchedAliasLanguage'
+			| 'excerpt'
+			| 'onlyYou'
 	  > & { url?: never })
 	| { url: string; title: string; breadcrumb: string; excerpt: string };
 

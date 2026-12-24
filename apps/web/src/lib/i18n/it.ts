@@ -2042,6 +2042,8 @@ export const it: Messages = {
 
 	table: {
 		title: 'Gioca',
+		onlyYou: 'Solo tu',
+		onlyYouNamed: (name) => `${name} (solo tu)`,
 
 		theme: {
 			toLight: 'Passa il tavolo al chiaro',
@@ -2156,6 +2158,7 @@ export const it: Messages = {
 
 		ambientPlayer: {
 			heading: 'Atmosfera',
+			layer: (n) => `Livello sonoro ${n}`,
 			moodLabel: 'Atmosfera sonora',
 			moodOff: 'Spenta',
 			showAudioGraph: 'Mostra il grafico audio',

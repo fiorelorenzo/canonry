@@ -36,6 +36,7 @@ import {
 	work,
 	workNode
 } from '@canonry/db/schema';
+import { stripSecretsForPlayers } from '@canonry/lang';
 import { stripMentionSyntax } from '#lib/markdown.ts';
 
 export interface TableTarget {
@@ -113,7 +114,12 @@ export interface SceneRef {
 }
 
 /** A scene as the table and the Campaign page name it. */
-export async function sceneRef(db: Db, nodeId: string | null): Promise<SceneRef | null> {
+export async function sceneRef(
+	db: Db,
+	nodeId: string | null,
+	/** `openOnly` quotes nothing from a `:::secret` or `:::gmnote` block (LOR-1795, the table). */
+	{ openOnly = false }: { openOnly?: boolean } = {}
+): Promise<SceneRef | null> {
 	if (!nodeId) return null;
 	const [row] = await db
 		.select({ id: workNode.id, title: workNode.title, body: workNode.body, workSlug: work.slug })
@@ -122,7 +128,7 @@ export async function sceneRef(db: Db, nodeId: string | null): Promise<SceneRef 
 		.where(eq(workNode.id, nodeId));
 	if (!row) return null;
 	const { body, ...scene } = row;
-	return { ...scene, excerpt: excerptOf(body) };
+	return { ...scene, excerpt: excerptOf(openOnly ? stripSecretsForPlayers(body) : body) };
 }
 
 const EXCERPT_LENGTH = 220;

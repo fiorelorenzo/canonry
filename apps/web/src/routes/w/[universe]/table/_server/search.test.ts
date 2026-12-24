@@ -143,6 +143,30 @@ describe('fastLaneSearch', () => {
 		expect(hits[0]!.excerpt).not.toBe('');
 	});
 
+	it('shows a GM-only entry found by meaning marked and with no sentence', async () => {
+		const { universeId, point, index, search } = await world();
+		const [entry] = await db
+			.insert(entity)
+			.values({
+				universeId,
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
+				name: 'The Surgeon',
+				slug: 'the-surgeon',
+				body: ENTRY_BODY,
+				visibility: 'gm_only'
+			})
+			.returning();
+		await index([
+			point(`canonry://entity/${entry!.id}`, 0.9, { text: ENTRY_BODY, entityId: entry!.id })
+		]);
+
+		const { hits } = await search();
+
+		expect(hits).toEqual([
+			expect.objectContaining({ name: 'The Surgeon', onlyYou: true, excerpt: '' })
+		]);
+	});
+
 	it('shows three rows at most, one per page, best first', async () => {
 		const { point, index, search } = await world();
 		await index([

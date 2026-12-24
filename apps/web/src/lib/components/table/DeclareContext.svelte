@@ -24,6 +24,7 @@
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { Combobox } from '#lib/components/ui/combobox/index.ts';
+	import OnlyYou from '#lib/components/table/OnlyYou.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { KindSymbol } from '#lib/components/ui/kind-symbol/index.ts';
 	import type { EntityRef, SessionRef } from './types';
@@ -59,10 +60,13 @@
 	const NO_SESSION = '';
 	const sessionOptions = $derived([
 		{ value: NO_SESSION, label: t.noSessionOption },
-		...sessions.map((session) => ({
-			value: session.id,
-			label: session.ordinal === null ? session.name : `${session.ordinal}. ${session.name}`
-		}))
+		...sessions.map((session) => {
+			const label = session.ordinal === null ? session.name : `${session.ordinal}. ${session.name}`;
+			return {
+				value: session.id,
+				label: session.onlyYou ? messages(locale).table.onlyYouNamed(label) : label
+			};
+		})
 	]);
 
 	let placeQuery = $state('');
@@ -118,6 +122,9 @@
 					>
 						<KindSymbol kind="place" size="sm" />
 						{place.name}
+						{#if place.onlyYou}
+							<OnlyYou {locale} />
+						{/if}
 					</Button>
 				</li>
 			{:else}

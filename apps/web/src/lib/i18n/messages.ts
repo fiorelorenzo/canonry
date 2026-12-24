@@ -2079,6 +2079,10 @@ export interface Messages {
 	table: {
 		/** The page's title and the browser tab's. */
 		title: string;
+		/** The mark on a GM-only entry the table screen names (LOR-1795). */
+		onlyYou: string;
+		/** The same mark where only text fits, as in a list of choices. */
+		onlyYouNamed: (name: string) => string;
 
 		/** The table's own light or dark switch: it starts dark whatever the app is set to. */
 		theme: {
@@ -2200,6 +2204,8 @@ export interface Messages {
 
 		ambientPlayer: {
 			heading: string;
+			/** A layer's name on a place whose text stays off the screen. */
+			layer: (n: number) => string;
 			showAudioGraph: string;
 			moodLabel: string;
 			moodOff: string;
