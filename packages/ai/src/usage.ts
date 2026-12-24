@@ -17,6 +17,7 @@
  * call.
  */
 import type { Db } from '@canonry/db';
+import { previewCharge } from '@canonry/db';
 import { modelCall, type ModelCallAgent } from '@canonry/db/schema';
 import type { ModelParams, ResolvedModel } from './models.js';
 import { toEur } from './currency.js';
@@ -212,12 +213,24 @@ export async function withUsage<T>(
 	const { credits: priceCredits } = await chargeFor(db, meta.operation);
 	// A call on the user's own key (LOR-1695) is free to them.
 	const used = new Set<string>();
+	const ours = new Set<string>();
+	const price = () => (used.has(model.provider) && ours.size === 0 ? 0 : priceCredits);
 
 	try {
-		const result = await runForAccount(db, meta.userId, used, fn);
+		const calls = {
+			universeId: meta.universeId,
+			agent: meta.agent,
+			operation: meta.operation,
+			model,
+			ours,
+			beforeOurs: async () => {
+				if (meta.userId) await previewCharge(db, meta.userId, priceCredits);
+			}
+		};
+		const result = await runForAccount(db, meta.userId, used, fn, calls);
 		const latencyMs = Math.round(performance.now() - startedAt);
 		const usage = normalizeUsage(options.extractUsage(result));
-		const credits = used.has(model.provider) ? 0 : priceCredits;
+		const credits = price();
 		const { costEur } = computeCost(model.params, usage);
 
 		await recordCall(db, {
@@ -255,7 +268,7 @@ export async function withUsage<T>(
 	} catch (error) {
 		const latencyMs = Math.round(performance.now() - startedAt);
 		const usage = normalizeUsage(options.extractUsageOnError?.(error) ?? refusedUsage(error));
-		const credits = used.has(model.provider) ? 0 : priceCredits;
+		const credits = price();
 		const { costEur } = computeCost(model.params, usage);
 
 		await recordCall(db, {

@@ -7,7 +7,7 @@
 import { randomBytes } from 'node:crypto';
 import { ownKeyModel, resolveModel, storeByoKey } from '@canonry/ai';
 import { closeDb, eq, getBalance, saveEntityBody, type Db } from '@canonry/db';
-import { modelCall, universeMember } from '@canonry/db/schema';
+import { creditTransaction, modelCall, universeMember } from '@canonry/db/schema';
 import { MockLanguageModelV4 } from 'ai/test';
 import { createVectorClient } from '@canonry/vector';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -69,6 +69,8 @@ const keyOf = (options: { providerOptions?: unknown }) =>
 		?.gateway?.byok;
 
 let streamStep = 0;
+/** Done while the next streamed call is in flight. */
+let during: (() => Promise<unknown>) | undefined;
 /** The entry the Ask loop edits, set once it exists. */
 let editedSlug = '';
 const fromRequest = [{ type: 'source', source: 'request', quote: 'What the GM asked for.' }];
@@ -88,6 +90,8 @@ const fake = new MockLanguageModelV4({
 	},
 	doStream: async (options) => {
 		carried.push(Object.values(keyOf(options) ?? {})[0]?.[0]?.apiKey ?? null);
+		await during?.();
+		during = undefined;
 		// The Ask loop proposes a new entry, then an edit, then answers.
 		const step = streamStep++ % 3;
 		const call =
@@ -279,4 +283,45 @@ describe('the copilot on the key of who is billed (LOR-1695)', () => {
 		await completeEntry({ ...account, ...run, userId: owner.id, entityId: cairnmouth.id });
 		expect(carried.slice(at)).toEqual([null]);
 	}, 120_000);
+
+	it('charges a turn, and what it filed, when its key was saved after the first step', async () => {
+		const gm = await insertUser(db);
+		const world = await insertHomebrewUniverse(db, { ownerUserId: gm.id });
+		const aldric = await insertEntity(db, world.id, {
+			type: 'character',
+			name: 'Aldric Vane',
+			body: 'Dismissed from the watch.'
+		});
+		editedSlug = aldric.slug;
+		streamStep = 0;
+		await getBalance(db, gm.id);
+		const provider = (await resolveModel(db, 'premium')).provider;
+		during = () => storeByoKey(db, gm.id, provider, OWN);
+		const at = carried.length;
+
+		const answer = await runAsk({
+			db,
+			userId: gm.id,
+			universeId: world.id,
+			locale: 'en',
+			modelFactory: factory,
+			gateway,
+			question: 'Give Aldric Vane a nephew and retire him.',
+			detailLevel: 'normal',
+			vectorClient: createVectorClient(),
+			embedder: async (texts) => texts.map(() => Array.from({ length: 8 }, () => 0.1))
+		});
+
+		expect(carried.slice(at)).toEqual([null, OWN, OWN]);
+		expect(answer.credits).toBe(2);
+		const spent = await db
+			.select()
+			.from(creditTransaction)
+			.where(eq(creditTransaction.userId, gm.id));
+		expect(spent.map((row) => `${row.operation} ${row.credits}`).sort()).toEqual([
+			'ask.answer -2',
+			'entry.complete -2',
+			'propagate.diff -1'
+		]);
+	});
 });

@@ -93,7 +93,8 @@ export function createLanguageModel(
 	modelId: string,
 	credentials?: GatewayCredentials
 ): LanguageModel {
-	return ownKeyModel(createGateway(credentials).languageModel(slug(provider, modelId)), provider);
+	const model = createGateway(credentials).languageModel(slug(provider, modelId));
+	return ownKeyModel(model, provider, modelId);
 }
 
 /**
