@@ -150,6 +150,8 @@ export interface EntityIndexTarget {
 	aliases: string[];
 	type: EntityKindKey;
 	body: string;
+	/** When the text above was written: a run of the index gives way to a newer one. */
+	updatedAt: Date;
 }
 
 /** The alias *texts*: the index embeds names, and an alias's language says nothing the vector
@@ -164,7 +166,8 @@ const ENTITY_INDEX_TARGET_COLUMNS = {
 	name: entity.name,
 	aliases: entity.aliases,
 	type: entityKind.key,
-	body: entity.body
+	body: entity.body,
+	updatedAt: entity.updatedAt
 } as const;
 
 export async function entityIndexTargetById(

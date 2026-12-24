@@ -536,6 +536,7 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 				entityName: 'Campana di Rame',
 				body,
 				entityType: 'item',
+				entityUpdatedAt: new Date(),
 				entityMatchText: `Campana di Rame\ntype: item\nsummary: ${body}`,
 				embeddingModel,
 				vectorSize: HASH_VECTOR_SIZE
@@ -593,6 +594,7 @@ describe('runAsk (issues #53/#60, SPEC.md §5/§7)', () => {
 				entityName: name,
 				body,
 				entityType: 'place',
+				entityUpdatedAt: new Date(),
 				entityMatchText: `${name}\ntype: place`,
 				embeddingModel,
 				vectorSize: HASH_VECTOR_SIZE

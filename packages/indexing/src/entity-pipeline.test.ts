@@ -95,6 +95,7 @@ describe('indexEntity: a save puts retrievable chunks in the universe collection
 			entityName: 'Valdoria Reach',
 			body: 'Valdoria Reach is a coastal trading city.\n\n== History ==\nFounded centuries ago by exiled sailors.',
 			entityType: 'place',
+			entityUpdatedAt: new Date(),
 			entityMatchText: 'Valdoria Reach\ntype: place',
 			embeddingModel: HASH_MODEL,
 			vectorSize: HASH_VECTOR_SIZE
@@ -144,6 +145,7 @@ describe('indexEntity: a save puts retrievable chunks in the universe collection
 			entityName: 'Thin Stub',
 			body: 'Something worth finding, once.',
 			entityType: 'place',
+			entityUpdatedAt: new Date(),
 			entityMatchText: 'Thin Stub / Stubby\ntype: place',
 			embeddingModel: HASH_MODEL,
 			vectorSize: HASH_VECTOR_SIZE
@@ -185,6 +187,7 @@ describe('indexEntity: a save puts retrievable chunks in the universe collection
 				entityName: 'Doomed Keep',
 				body: 'The Doomed Keep once guarded the mountain pass.',
 				entityType: 'place',
+				entityUpdatedAt: new Date(),
 				entityMatchText: 'Doomed Keep\ntype: place',
 				embeddingModel: HASH_MODEL,
 				vectorSize: HASH_VECTOR_SIZE
@@ -228,6 +231,7 @@ describe('indexEntity: a save puts retrievable chunks in the universe collection
 					entityName: 'Narrow',
 					body: 'Text.',
 					entityType: 'place',
+					entityUpdatedAt: new Date(),
 					entityMatchText: 'Narrow',
 					embeddingModel: HASH_MODEL,
 					vectorSize: 2560
@@ -253,6 +257,7 @@ describe('indexEntity: a save puts retrievable chunks in the universe collection
 			entityName: 'the Gilded Rat',
 			body: '',
 			entityType: 'place',
+			entityUpdatedAt: new Date(),
 			entityMatchText: 'the Gilded Rat / Gilded Rat Tavern\ntype: place',
 			embeddingModel: HASH_MODEL,
 			vectorSize: HASH_VECTOR_SIZE
@@ -293,6 +298,7 @@ describe('indexEntity: cross-universe isolation (SPEC.md §11.3, issue #164)', (
 				entityName: 'Ember Vault',
 				body: 'The Ember Vault holds the last dragon egg in the kingdom.',
 				entityType: 'place',
+				entityUpdatedAt: new Date(),
 				entityMatchText: 'Ember Vault\ntype: place',
 				embeddingModel: HASH_MODEL,
 				vectorSize: HASH_VECTOR_SIZE
@@ -341,6 +347,7 @@ describe('indexEntity: writers of the same rows', () => {
 			body,
 			entityType: 'place',
 			entityMatchText: 'Keep',
+			entityUpdatedAt: new Date('2027-01-01T10:00:00Z'),
 			embeddingModel: HASH_MODEL,
 			vectorSize: HASH_VECTOR_SIZE
 		};
@@ -382,6 +389,37 @@ describe('indexEntity: writers of the same rows', () => {
 			await closeDb(writer);
 		}
 	});
+
+	// LOR-1794: two runs can be alive at once when a job's lease expires, and either may commit
+	// last. A body emptied in the newer save has only its name point to say so.
+	it.each(['The keep is a ruin.', ''])(
+		'leaves the newer text of two runs, whichever commits last (newer body %j)',
+		async (newerBody) => {
+			for (const newerFirst of [false, true]) {
+				const { universeId, options } = await entryToIndex('unused');
+				const older = { ...options, body: 'The keep stands.', entityMatchText: 'Keep, standing' };
+				const newer = {
+					...options,
+					body: newerBody,
+					entityMatchText: 'Keep, fallen',
+					entityUpdatedAt: new Date('2027-01-01T10:00:01Z')
+				};
+
+				await run(db, newerFirst ? newer : older);
+				const last = await run(db, newerFirst ? older : newer);
+
+				const points = await db
+					.select({ text: lorePoint.text })
+					.from(lorePoint)
+					.where(eq(lorePoint.universeId, universeId));
+				expect(points.map((p) => p.text).sort()).toEqual(
+					['Keep, fallen', newerBody].filter(Boolean).sort()
+				);
+				// The run that gave way wrote nothing and did not fail.
+				expect(last === null).toBe(newerFirst);
+			}
+		}
+	);
 
 	it('writes two runs of one entry one after the other, leaving no chunk of the first', async () => {
 		const { universeId, source, options } = await entryToIndex(

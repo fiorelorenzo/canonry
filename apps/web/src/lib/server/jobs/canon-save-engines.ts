@@ -240,6 +240,7 @@ export async function runIndexEngine(
 				entityId: target.id,
 				entityName: target.name,
 				body: target.body,
+				entityUpdatedAt: target.updatedAt,
 				entityType: target.type,
 				// The merge engine's own definition of "how one side of a match reads", so the
 				// entity-level point's vector is comparable to what `bandedSimilarity` embeds
@@ -260,7 +261,7 @@ export async function runIndexEngine(
 				vectorSize
 			}
 		);
-		// Deleted while it was being embedded (LOR-1319): nothing was written.
+		// Deleted while it was being embedded (LOR-1319), or a newer text got there first.
 		if (!result) return { status: 'no-change' };
 		return {
 			status: 'ok',
