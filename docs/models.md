@@ -149,6 +149,108 @@ The whole run cost EUR 3.19 by the gateway's per-call figures (`cheap` 1.45, `pr
 `multimodal` 0.04, preflight and seeding 0.02). The credit on the key, which production also
 spends, moved by USD 3.83 (EUR 3.31) over the same time.
 
+## December 2026: the embedding model measured again (LOR-1226)
+
+Measured on 2026-12-24 with `pnpm --filter @canonry/bench embedding-compare --
+--vault=.data/corpus/valdris`. **`voyage/voyage-4-large`, told whether it is embedding a query or
+a document, is the better model on this corpus. Nothing has changed: `model_config` and the
+retriever's constants are as they were, and the switch is a proposal** (see the end of this
+section).
+
+All four are on the gateway. Questions are ranked by exact cosine with no threshold and no
+keyword boost, in the four directions of a bilingual world: the question's language, then the
+canon's. The gold chunks of `@canonry/eval` exist here all in English and all in Italian
+(`packages/bench/src/corpus/valdoria-mirror.ts`, my translations, names untranslated), so each
+direction has 20 questions over the same labels. **In a vault** puts them among 2296 English
+chunks of a community world, which is the size at which top-k decides anything; alone they are
+15 chunks and every model finds nearly all of them in the first twelve.
+
+Recall at the product's top-k of 12, in a vault (20 questions a row, so one question is 0.05):
+
+| direction | qwen3-4b (current) | qwen3-8b | gemini-2 | voyage-4-large | voyage, with the hint |
+| --------- | ------------------ | -------- | -------- | -------------- | --------------------- |
+| en → en   | 0.758              | 0.775    | 0.808    | 0.800          | 0.850                 |
+| it → en   | 0.792              | 0.692    | 0.725    | 0.783          | 0.850                 |
+| en → it   | 0.550              | 0.475    | 0.675    | 0.767          | 0.850                 |
+| it → it   | 0.825              | 0.725    | 0.950    | 0.858          | 0.900                 |
+
+MRR, in a vault and then alone (the August measure, and the current model gives August's 0.79
+again):
+
+| direction      | qwen3-4b | qwen3-8b | gemini-2 | voyage-4-large | voyage, with the hint |
+| -------------- | -------- | -------- | -------- | -------------- | --------------------- |
+| en → en, vault | 0.660    | 0.651    | 0.642    | 0.696          | 0.777                 |
+| it → en, vault | 0.707    | 0.580    | 0.561    | 0.676          | 0.769                 |
+| en → it, vault | 0.497    | 0.437    | 0.511    | 0.586          | 0.656                 |
+| it → it, vault | 0.750    | 0.614    | 0.666    | 0.717          | 0.774                 |
+| en → en, alone | 0.789    | 0.812    | 0.708    | 0.750          | 0.823                 |
+| it → en, alone | 0.796    | 0.805    | 0.659    | 0.753          | 0.832                 |
+| en → it, alone | 0.770    | 0.803    | 0.608    | 0.688          | 0.744                 |
+| it → it, alone | 0.803    | 0.827    | 0.684    | 0.755          | 0.808                 |
+
+How many questions decide each gap against the current model, counting a gap of one or two as
+a tie:
+
+- **voyage with the hint.** Recall at 12 in a vault: en → it gains 7 questions and loses none,
+  en → en gains 5 and loses 2, and the other two are ties (it → en 2 for 1, it → it 2 for none).
+  Alone, every direction is a tie on rank (within 2 net). It is behind in no direction.
+- **voyage as the product calls it**, with no hint: en → it gains 7 and loses 1, the other three
+  are ties. Alone, its ranking is behind by 4 or 5 net questions in three directions and by 2 in
+  en → en.
+- **gemini-2** ranks worse alone in all four (by 3 to 7 net) and is mixed in a vault.
+- **qwen3-8b** is level or slightly ahead alone (3 net questions in en → en, a tie elsewhere)
+  and behind in a vault with Italian questions or canon: it → en loses 3 questions and gains
+  none, it → it the same, with 7 and 6 net questions ranked lower.
+
+A second run of the current model and of Voyage moved single questions and no verdict.
+
+On the sample world as the product indexes it, with its 18 Ask questions in the same vault, the
+per-direction counts are 1 to 5 questions and every gap is a tie; over all 18, Voyage with the
+hint gains five and loses none at 12.
+
+| model          | dimensions | query p50      | save p50       | tokens a save | EUR / 1000 saves | licence    |
+| -------------- | ---------- | -------------- | -------------- | ------------- | ---------------- | ---------- |
+| qwen3-4b       | 2560       | 628 ms, 363 ms | 573 ms, 310 ms | 112           | 0.0019           | Apache-2.0 |
+| qwen3-8b       | 4096       | 266 ms         | 282 ms         | 112           | 0.0010           | Apache-2.0 |
+| gemini-2       | 3072       | 302 ms         | 332 ms         | 103           | 0.0178           | closed     |
+| voyage-4-large | 1024       | 251 to 264 ms  | 258 ms         | 110           | 0.0114           | closed     |
+
+Latency is from this box, one question at a time. Sample entries are short (about 110 tokens a
+save); the price scales with the entry and stays negligible. **Vector size decides the index:**
+1024 dimensions are 2.5 times smaller than today's 2560 and fit a plain `vector` HNSW index,
+3072 need `halfvec`, and 4096 are over its 4000 limit.
+
+**Threshold and top-k for Voyage, derived as SPEC.md §11.4 says** (`--sweep`: cosine plus the
+shipped 0.03 keyword boost, over the vault corpora and the sample world), recorded and not
+applied:
+
+|                        | last threshold that loses nothing | threshold, one step below | top-k |
+| ---------------------- | --------------------------------- | ------------------------- | ----- |
+| voyage, with the hint  | 0.20                              | **0.15**                  | 12    |
+| voyage, without it     | 0.25                              | **0.20**                  | 12    |
+| qwen3-4b, for checking | 0.30 (0.40 on the sample world)   | 0.35 today, unchanged     | 12    |
+
+Past 12, sixteen sources buy at most two more questions of 40, which is the tie bar, and 32 buy
+three for nearly three times the sources, so top-k stays. The keyword boost was not swept again:
+`retrieval-sweep` does that through Qdrant once a model is in the product.
+
+**The proposal, and why it is not applied.**
+
+- What the gain is: an English question about an Italian entry among English text has a recall
+  at 12 of 0.55 with the current model and 0.85 with Voyage and the hint. It is the current
+  model's weakest direction by far, and worth knowing whatever is decided.
+- What it costs: Voyage's large model has closed weights, and SPEC.md §17 makes open weights
+  part of the promise, because a vector cannot be recomputed cheaply. `voyage-4-nano` is
+  Apache-2.0 and Voyage says it shares the 4 series' embedding space, so vectors written by the
+  large model would not be stranded; nano is not on the gateway and I did not measure it.
+- What a switch touches: every world re-indexed; `voyage` added to `KNOWN_PROVIDERS` and 1024 to
+  `EMBEDDING_DIMENSIONS`; the embedder sending the query and document hint; the retriever's
+  threshold; and `EMBEDDING_MATCH_THRESHOLDS` and `SEMANTIC_REUSE_THRESHOLD`, which are on the
+  current model's cosine scale and have to be derived again.
+
+My recommendation is to keep the current model until the open-weights requirement is decided:
+it is Lorenzo's to trade. The run cost EUR 0.15.
+
 ## What was measured, and why it is measurable at all
 
 The temptation with a model benchmark is to write fresh prompts for it. That measures the
@@ -900,6 +1002,8 @@ pnpm --filter @canonry/bench models -- --purpose premium
 pnpm --filter @canonry/bench models -- --purpose multimodal
 pnpm --filter @canonry/bench reading-locales -- --model provider/id   # what every save runs
 pnpm --filter @canonry/bench ask-real-model -- --model provider/id    # `--case id` for one case
+git clone --depth 1 https://github.com/offendingcommit/valdris .data/corpus/valdris
+pnpm --filter @canonry/bench embedding-compare -- --vault=.data/corpus/valdris   # `--sweep` too
 pnpm --filter @canonry/bench scene-images                       # every arm, 30 images
 pnpm --filter @canonry/bench scene-images -- --arm seedream-4   # one arm
 ```
