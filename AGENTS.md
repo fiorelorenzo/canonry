@@ -93,6 +93,11 @@ produced it: it runs the product's own functions with a candidate swapped into
 the sample world rendered into every import format. It also carries the end-to-end runs for
 import and the Loremaster. Do not change a `model_config` row without re-running it, and do
 not add a provider to `KNOWN_PROVIDERS` without a measurement to point at.
+A bench run spends on the key production uses, so the credit balance's movement can include
+production calls: the gateway states each call's own price in `providerMetadata.gateway.cost`,
+and a `NODE_OPTIONS=--import` preload that wraps `fetch`, records that figure per call and throws
+past a ceiling gives the run's exact spend and a hard stop (LOR-1297; on a quiet key its sum
+matched the balance's movement to 0.0001 USD).
 
 ## Working in a worktree, next to other agents
 

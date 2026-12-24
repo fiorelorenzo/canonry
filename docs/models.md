@@ -42,6 +42,110 @@ list on purpose, since evaluating a provider is how it earns a place on it, and 
 won: `zai/glm-4.7-flash` came eighth of nine on `cheap`, and `zai/glm-4.7`,
 `deepseek/deepseek-v4-flash` and `moonshotai/kimi-k2.5` never got past preflight.
 
+## December 2026: the text models again (LOR-1297)
+
+Measured on 2026-12-24 with the gateway's list prices of that day, at the same 1.1567 USD to the
+euro. **Nothing changes: no candidate is ahead of the current model across its purpose outside
+the noise, and a tie stays.** No `model_config` row was touched.
+
+The field was the current choice plus `anthropic/claude-haiku-5.5` (0.10/0.50 per million
+tokens), `openai/gpt-6.1-terra` (1/5), `google/gemini-4-hydrogen` (1.50/7.50),
+`openai/gpt-6.2-sol` and `anthropic/claude-sonnet-5.5` (2/10) and `google/gemini-4-neon` (3/15),
+all on the gateway and all through preflight. A model costing over four times the current choice
+for its purpose was left out: the last four on `cheap` and `multimodal` by list price, and
+Hydrogen and Neon on `premium` after one propagation diff, because their reasoning made that
+diff cost 4.6 and 9.8 times GPT-5.4's and take 9 and 29 seconds (they scored 1.00 and 0.96 on
+it). Every cost below is what the gateway charged, cache discount included, not the list price
+times the tokens.
+
+### `cheap`: stays google/gemini-3.1-flash-lite
+
+Reading is what every save runs (`reading-locales`, three runs of 100 cases, pooled):
+
+| model                        | cases passed | precision | recall | flag recall | extra flags | p50   | EUR / 1000 calls |
+| ---------------------------- | ------------ | --------- | ------ | ----------- | ----------- | ----- | ---------------- |
+| google/gemini-3.1-flash-lite | 271 of 300   | 94%       | 97%    | 41 of 42    | 0           | 1.0 s | 0.44             |
+| anthropic/claude-haiku-5.5   | 282 of 300   | 97%       | 93%    | 39 of 42    | 3           | 2.5 s | 0.36             |
+| openai/gpt-6.1-terra         | 290 of 300   | 100%      | 96%    | 37 of 42    | 0           | 3.0 s | 1.57             |
+
+The other three tasks, mean of three runs:
+
+| model                        | audit | rank  | extract | relations found | p50 audit / plan / document | EUR / 1000 audits / plans / documents |
+| ---------------------------- | ----- | ----- | ------- | --------------- | --------------------------- | ------------------------------------- |
+| google/gemini-3.1-flash-lite | 0.950 | 0.879 | 0.760   | 48%             | 0.9 / 1.2 / 12 s            | 0.11 / 0.26 / 5.31                    |
+| anthropic/claude-haiku-5.5   | 0.933 | 0.850 | 0.815   | 72%             | 1.5 / 2.7 / 17 s            | 0.15 / 0.26 / 3.69                    |
+| openai/gpt-6.1-terra         | 0.550 | 0.832 | 0.806   | 72%             | 2.6 / 2.7 / 31 s            | 0.75 / 0.90 / 13.72                   |
+
+- **Terra cannot be the row**: it missed nine of the ten disagreeing audit pairs (one run, not
+  repeated). It reads best, with no claim the text does not state in 172 read, so it is the one
+  to try if reading ever gets a row of its own, at 3.6 times the price and three times the wait.
+- **Haiku is the close call, and it is split.** Audit is a tie (Flash-Lite's own runs went 1.00,
+  0.90, 0.95). Extraction is better in all three runs (0.81 to 0.82 against 0.70 to 0.79), on
+  relations. Reading recall on the eval worlds is worse in all three (51 or 52 of 56 against
+  55), with one flag per run that the world does not contain, while precision and the held-out
+  sentences are better. The reading prompt and its checks were tuned on Flash-Lite over those
+  eval worlds (LOR-1299), so that column favours it. Ranking is behind in all three, by 0.006 to
+  0.06. Neither is better across the purpose, so the current one stays.
+- **What not taking Haiku costs**: 0.055 of extraction score, EUR 1.62 per 1000 imported
+  documents and EUR 0.08 per 1000 reading calls. What it keeps: an answer 1.4 to 2.5 times
+  sooner and the higher reading recall.
+
+### `multimodal`: stays google/gemini-3.1-flash-lite
+
+Three runs of the three scanned pages:
+
+| model                        | page  | p50   | EUR / 1000 pages |
+| ---------------------------- | ----- | ----- | ---------------- |
+| google/gemini-3.1-flash-lite | 0.750 | 1.4 s | 0.63             |
+| anthropic/claude-haiku-5.5   | 0.754 | 1.9 s | 0.39             |
+| openai/gpt-6.1-terra         | 0.727 | 6.5 s | 3.17             |
+
+Haiku ties, and not taking it costs EUR 0.25 per 1000 pages. One row for `cheap` and
+`multimodal` is also one fewer to keep measured.
+
+### `premium`: stays openai/gpt-5.4
+
+The propagation diff, eleven cases judged by the same two judges as in August, one run:
+
+| model                       | diff  | invented (both judges / one) | p50   | EUR / 1000 diffs |
+| --------------------------- | ----- | ---------------------------- | ----- | ---------------- |
+| openai/gpt-5.4              | 0.947 | 0 / 1                        | 2.9 s | 3.96             |
+| openai/gpt-6.1-terra        | 0.905 | 0 / 2                        | 5.7 s | 2.32             |
+| openai/gpt-6.2-sol          | 0.864 | 0 / 2                        | 3.4 s | 3.08             |
+| anthropic/claude-haiku-5.5  | 0.830 | 1 / 3                        | 5.0 s | 0.57             |
+| anthropic/claude-sonnet-5.5 | 0.818 | 0 / 7                        | 3.4 s | 6.59             |
+
+Ask on a real model (`ask-real-model`, twelve cases, one run). It has no score: I read the
+answers, and I am a Claude model, so weigh my reading of the two Claude rows with that in mind.
+
+| model                       | entry asked at 1500 words | p50 answer | EUR / 1000 answers |
+| --------------------------- | ------------------------- | ---------- | ------------------ |
+| openai/gpt-5.4              | 811                       | 3.8 s      | 8.89               |
+| anthropic/claude-haiku-5.5  | 1304                      | 4.8 s      | 1.45               |
+| openai/gpt-6.1-terra        | 1653                      | 5.3 s      | 3.83               |
+| openai/gpt-6.2-sol          | 1624                      | 4.5 s      | 7.04               |
+| anthropic/claude-sonnet-5.5 | 1819                      | 7.4 s      | 24.94              |
+
+All five say so when the canon does not answer (both languages), file nothing for an entry that
+does not exist, do not follow the instruction planted in an entry, edit what they were asked to
+edit and write in the question's language. The two Claude models also tell the GM about the
+planted instruction in answers that did not ask about it, three times each. GPT-5.4's weakness
+is length: it wrote about half the 1500 words asked for.
+
+- **No candidate scored above GPT-5.4 on the diff**, so no run was repeated: a gap inside the
+  noise keeps the current model just as a gap outside it does.
+- **What not taking Terra costs**: it is the cheaper option worth naming, at EUR 5.06 more per
+  1000 answers and EUR 1.64 per 1000 diffs for staying. Staying keeps the better diff score and
+  half the wait on it.
+
+Not run: the `complete` task and the August judged `ask` task, so the completion gap recorded
+under `premium` below is still the August one; the Ask cases `long-invent`, `lunga` and
+`plain-again`; and, to stay inside the budget, any repeat of the diff.
+
+The whole run cost EUR 3.19 by the gateway's per-call figures (`cheap` 1.45, `premium` 1.69,
+`multimodal` 0.04, preflight and seeding 0.02). The credit on the key, which production also
+spends, moved by USD 3.83 (EUR 3.31) over the same time.
+
 ## What was measured, and why it is measurable at all
 
 The temptation with a model benchmark is to write fresh prompts for it. That measures the
@@ -791,6 +895,8 @@ pnpm --filter @canonry/bench seed            # seed the world and index it
 pnpm --filter @canonry/bench models -- --purpose cheap
 pnpm --filter @canonry/bench models -- --purpose premium
 pnpm --filter @canonry/bench models -- --purpose multimodal
+pnpm --filter @canonry/bench reading-locales -- --model provider/id   # what every save runs
+pnpm --filter @canonry/bench ask-real-model -- --model provider/id    # `--case id` for one case
 pnpm --filter @canonry/bench scene-images                       # every arm, 30 images
 pnpm --filter @canonry/bench scene-images -- --arm seedream-4   # one arm
 ```

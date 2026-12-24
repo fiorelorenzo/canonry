@@ -9,6 +9,8 @@
  * model can say these numbers: with a scripted one, `packages/copilot`'s reading eval holds what
  * the code does with an answer, and nothing about what a model answers.
  *
+ * `--model provider/id` puts that model in the database's `cheap` row first.
+ *
  * The sentences of `reading-holdout.ts` run after them and are reported apart.
  */
 import { createLanguageModel } from '@canonry/ai';
@@ -17,6 +19,8 @@ import { closeDb, createDb } from '@canonry/db';
 import { formatReadingReport, readingWorlds, runReadingEval } from '@canonry/eval';
 import { loadEnv, requireEnv } from './env.js';
 import { benchFixture } from './fixture.js';
+import { loadCatalogue } from './models/catalogue.js';
+import { setActiveModel } from './models/factory.js';
 import { holdoutNameWorlds, holdoutWorlds } from './reading-holdout.js';
 
 loadEnv();
@@ -24,6 +28,9 @@ requireEnv('AI_GATEWAY_API_KEY');
 const db = createDb(requireEnv('DATABASE_URL'));
 try {
 	const { userId } = await benchFixture(db);
+	const flag = process.argv.indexOf('--model');
+	if (flag !== -1)
+		await setActiveModel(db, 'cheap', process.argv[flag + 1]!, await loadCatalogue());
 	const detector = pipelineReadingDetector({
 		db,
 		userId,
