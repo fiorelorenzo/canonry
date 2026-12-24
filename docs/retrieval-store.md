@@ -191,14 +191,23 @@ Not measured: the managed Postgres of LOR-1766; a quiet machine; a table with ma
 reads while saves are being written; partial indexes and partitioning; more memory than 1 GiB for
 either.
 
-Before the large universe can be called done:
+Before the swap ships with a graph index at all, because one table then holds every world and a
+small one can lose results without a word:
 
 1. A universe of about 15 points and one of about 2,000, inside at least 500,000 rows of unrelated
    vectors, some closer to the query than their own, return the same top 12 as an exact scan.
 2. The application chooses the scan or the graph itself, from the universe's point count, and does
    not leave it to the planner. Tested with prepared statements.
-3. A large universe that is 2 to 10% of the table meets 500 ms with the product's pool while other
-   queries run and saves are written.
+
+The other choice is to ship the exact scan alone until those two hold. With or without a graph:
+
+3. No read crosses a universe or an embedding model, held by a test.
+4. The p95 is measured again with the product's own pool of 10 connections: the 32 used here serve
+   the scan rows too.
+5. The rankings and the points per universe and source match today's before Qdrant is removed.
+
+Before a large universe can be called done, one that is 2 to 10% of the table meets 500 ms with
+that pool while other queries run and saves are written.
 
 ## Re-running it
 
