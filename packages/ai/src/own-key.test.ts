@@ -297,13 +297,16 @@ describe('a call on the user’s own key', () => {
 	it('reads the report of a call the reader gave up on', async () => {
 		const userId = await account();
 		mode = 'system';
+		delay = 800;
 		const reader = new AbortController();
 		const gone = streamed(userId, reader.signal).catch(() => {});
 		await vi.waitFor(() => expect(sent).toHaveLength(1));
 		reader.abort();
 		await gone;
 
-		await vi.waitFor(async () => expect((await keyRow(userId)).failedAt).not.toBeNull());
+		await vi.waitFor(async () => expect((await keyRow(userId)).failedAt).not.toBeNull(), {
+			timeout: 5000
+		});
 	});
 
 	/** The most requests the gateway had open at once. */
@@ -367,6 +370,8 @@ describe('a call on the user’s own key', () => {
 			const before = await calls(userId);
 			sent = [];
 			mode = 'system';
+			// The reader has to be gone before the report arrives.
+			delay = 800;
 			const reader = new AbortController();
 			const gone = (
 				how === 'streamed'
@@ -389,12 +394,15 @@ describe('a call on the user’s own key', () => {
 			reader.abort();
 			await gone;
 
-			await vi.waitFor(async () => {
-				const added = (await calls(userId)).filter((row) => !before.some((b) => b.id === row.id));
-				expect(added.filter((row) => Number(row.costEur) > 0)).toMatchObject([
-					{ operation: OPERATION, credits: 0, inputTokens: 1000, outputTokens: 500 }
-				]);
-			});
+			await vi.waitFor(
+				async () => {
+					const added = (await calls(userId)).filter((row) => !before.some((b) => b.id === row.id));
+					expect(added.filter((row) => Number(row.costEur) > 0)).toMatchObject([
+						{ operation: OPERATION, credits: 0, inputTokens: 1000, outputTokens: 500 }
+					]);
+				},
+				{ timeout: 5000 }
+			);
 		}
 	);
 
