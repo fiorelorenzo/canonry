@@ -18,6 +18,7 @@ import {
 	isNotNull,
 	isNull,
 	lt,
+	ne,
 	notInArray,
 	or,
 	sql
@@ -27,6 +28,7 @@ import type { Db } from '../client.js';
 import { entity } from '../schema/entity.js';
 import { entityKind } from '../schema/entity-kind.js';
 import { entityKindIndexForUniverse, entityKindIsUnder } from './entity-kinds.js';
+import { claim } from '../schema/claim.js';
 import type {
 	ImportJobStatus,
 	PredicateObjectKind,
@@ -55,7 +57,8 @@ import {
 	ProposalAlreadyDecidedError,
 	ProposalNotFoundError,
 	type AcceptProposalInput,
-	type ProposalRow
+	type ProposalRow,
+	type Queryable
 } from './proposals.js';
 
 export type ImportJobRow = typeof importJob.$inferSelect;
@@ -1381,6 +1384,70 @@ export async function parsedTextFor(db: Db, entityId: string, key: string): Prom
 	return null;
 }
 
+export interface FileRead {
+	/** The content hash of the latest reading that reached the end of the file. */
+	hash: string;
+	/** An entry proposed from that reading was accepted. */
+	accepted: boolean;
+}
+
+/** What earlier jobs of this world and playbook read to the end, by the key re-imports know each
+ * file by (its path, or the export's own id). A file that left no `entity_source_ref` to be
+ * skipped by (an empty note, one that only states ties, one whose cards were turned down) is
+ * known here. */
+export async function filesReadInFull(
+	db: Db,
+	input: { universeId: string; playbook: string; jobId: string }
+): Promise<Map<string, FileRead>> {
+	const jobs = await db
+		.select({ id: importJob.id, checkpoint: importJob.checkpoint })
+		.from(importJob)
+		.where(
+			and(
+				eq(importJob.universeId, input.universeId),
+				eq(importJob.playbook, input.playbook),
+				ne(importJob.id, input.jobId)
+			)
+		)
+		.orderBy(desc(importJob.createdAt));
+	const latest = new Map<string, { hash: string; reading: string }>();
+	for (const job of jobs) {
+		const documents =
+			(job.checkpoint as { documents?: Record<string, Record<string, unknown>> } | null)
+				?.documents ?? {};
+		for (const [documentId, { status, key, hash }] of Object.entries(documents)) {
+			if (status !== 'finished' || typeof key !== 'string' || typeof hash !== 'string') continue;
+			if (!latest.has(key)) latest.set(key, { hash, reading: `${job.id} ${documentId}` });
+		}
+	}
+	if (latest.size === 0) return new Map();
+	const cards = await db
+		.select({ jobId: proposalPlan.importJobId, evidence: proposal.evidence })
+		.from(proposal)
+		.innerJoin(proposalPlan, eq(proposal.planId, proposalPlan.id))
+		.where(
+			and(
+				inArray(
+					proposalPlan.importJobId,
+					jobs.map((job) => job.id)
+				),
+				inArray(proposal.kind, ['create', 'draft_entity', 'update']),
+				eq(proposal.outcome, 'accepted')
+			)
+		);
+	const accepted = new Set(
+		cards.flatMap(({ jobId, evidence }) => {
+			const own = (evidence as { documentId?: string } | null)?.documentId;
+			return [own, ...readFoldedSources(evidence).map((source) => source.documentId)].map(
+				(documentId) => `${jobId} ${documentId}`
+			);
+		})
+	);
+	return new Map(
+		[...latest].map(([key, { hash, reading }]) => [key, { hash, accepted: accepted.has(reading) }])
+	);
+}
+
 export interface RecordEntitySourceRefInput {
 	entityId: string;
 	sourceSystem: string;
@@ -1733,6 +1800,186 @@ export function isRelationTypeProposalKind(kind: string): kind is RelationTypeVo
 	return RELATION_TYPE_PROPOSAL_KINDS[kind] === true;
 }
 
+/** One end of a tie, by the ids it is known by: an entry's, and that of the pending proposal
+ * that makes it. */
+export type TieEnd = readonly (string | null | undefined)[];
+
+/** The keys of the statement "from, predicate, to", the same for every way of saying it: a
+ * symmetric predicate read from either end, and a predicate or its inverse from the other. */
+export function tieKeys(
+	predicate: { id: string; inverseOf: string | null },
+	from: TieEnd,
+	to: TieEnd
+): string[] {
+	const { id, inverseOf } = predicate;
+	return from.flatMap((a) =>
+		to.flatMap((b) => {
+			if (!a || !b) return [];
+			if (inverseOf === id) return [a < b ? `${id} ${a} ${b}` : `${id} ${b} ${a}`];
+			return [inverseOf && inverseOf < id ? `${inverseOf} ${b} ${a}` : `${id} ${a} ${b}`];
+		})
+	);
+}
+
+/** Every tie the canon, or one of this job's relation proposals, already states between these
+ * entries and pending entries, by `tieKeys`. The value is the pending proposal a further
+ * sighting adds its evidence to, or null where there is none left to add to. */
+export async function statedTies(
+	db: Queryable,
+	input: { universeId: string; importJobId: string; entityIds: string[]; proposalIds: string[] }
+): Promise<Map<string, string | null>> {
+	const stated = new Map<string, string | null>();
+	const { entityIds, proposalIds } = input;
+	if (entityIds.length === 0 && proposalIds.length === 0) return stated;
+	if (entityIds.length > 0) {
+		const canon = await db
+			.select({
+				id: relationType.id,
+				inverseOf: relationType.inverseOf,
+				from: claim.subjectEntityId,
+				to: claim.objectEntityId
+			})
+			.from(claim)
+			.innerJoin(relationType, eq(relationType.id, claim.predicateId))
+			.where(
+				and(
+					eq(claim.universeId, input.universeId),
+					eq(claim.status, 'active'),
+					// A tie that has ended may be said to hold again, which is a card of its own.
+					isNull(claim.validTo),
+					// A derived claim follows its premises, which are here themselves.
+					ne(claim.sourceKind, 'derived'),
+					inArray(claim.subjectEntityId, entityIds),
+					inArray(claim.objectEntityId, entityIds)
+				)
+			);
+		for (const row of canon) {
+			for (const key of tieKeys(row, [row.from], [row.to])) stated.set(key, null);
+		}
+	}
+	const touches = [
+		...(entityIds.length > 0
+			? [inArray(proposal.targetEntityId, entityIds), inArray(proposal.relatedEntityId, entityIds)]
+			: []),
+		...(proposalIds.length > 0
+			? [
+					inArray(proposal.targetEntityProposalId, proposalIds),
+					inArray(proposal.relatedEntityProposalId, proposalIds)
+				]
+			: [])
+	];
+	const proposed = await db
+		.select({
+			proposalId: proposal.id,
+			outcome: proposal.outcome,
+			id: relationType.id,
+			inverseOf: relationType.inverseOf,
+			fromEntity: proposal.targetEntityId,
+			fromProposal: proposal.targetEntityProposalId,
+			toEntity: proposal.relatedEntityId,
+			toProposal: proposal.relatedEntityProposalId
+		})
+		.from(proposal)
+		.innerJoin(proposalPlan, eq(proposal.planId, proposalPlan.id))
+		.innerJoin(relationType, eq(relationType.id, proposal.relationTypeId))
+		.where(
+			and(
+				eq(proposalPlan.importJobId, input.importJobId),
+				eq(proposal.kind, 'relation'),
+				or(...touches)
+			)
+		);
+	for (const row of proposed) {
+		const keys = tieKeys(row, [row.fromEntity, row.fromProposal], [row.toEntity, row.toProposal]);
+		for (const key of keys) stated.set(key, row.outcome === 'pending' ? row.proposalId : null);
+	}
+	return stated;
+}
+
+/** Adds a later sighting's evidence to the pending relation proposal that already says it. */
+export async function addTieEvidence(
+	db: Queryable,
+	proposalId: string,
+	evidence: unknown
+): Promise<void> {
+	await db
+		.update(proposal)
+		.set({
+			evidence: sql`jsonb_set(${proposal.evidence}, '{alsoIn}', coalesce(${proposal.evidence} -> 'alsoIn', '[]'::jsonb) || ${JSON.stringify([evidence])}::text::jsonb)`
+		})
+		.where(and(eq(proposal.id, proposalId), eq(proposal.outcome, 'pending')));
+}
+
+/** The waiting relations of one vocabulary question that no other card of the job, and no claim,
+ * already states, each once: the evidence of the others joins what says it. `either` is a new
+ * predicate whose label reads the same from both ends. */
+async function unstatedRelations(
+	tx: Queryable,
+	input: {
+		universeId: string;
+		importJobId: string;
+		relationTypeId: string;
+		either: boolean;
+		relations: RelationTypeWaitingRelation[];
+	}
+): Promise<RelationTypeWaitingRelation[]> {
+	const [type] = await tx
+		.select({ id: relationType.id, inverseOf: relationType.inverseOf })
+		.from(relationType)
+		.where(eq(relationType.id, input.relationTypeId))
+		.limit(1);
+	const predicate = input.either
+		? { id: input.relationTypeId, inverseOf: input.relationTypeId }
+		: type!;
+	const pending = input.relations
+		.flatMap((r) => [r.fromProposalId, r.toProposalId])
+		.filter((id): id is string => typeof id === 'string');
+	// An entry accepted since the question was asked is that entry now.
+	const made = new Map(
+		pending.length === 0
+			? []
+			: (
+					await tx
+						.select({ proposalId: revision.proposalId, entityId: revision.entityId })
+						.from(revision)
+						.where(inArray(revision.proposalId, pending))
+				).map((row) => [row.proposalId, row.entityId])
+	);
+	const endOf = (entityId: string | null, proposalId: string | null | undefined): TieEnd => [
+		entityId ?? (proposalId ? (made.get(proposalId) ?? proposalId) : null)
+	];
+	const ends = input.relations.map((r) => ({
+		from: endOf(r.fromEntityId, r.fromProposalId),
+		to: endOf(r.toEntityId, r.toProposalId)
+	}));
+	const ids = ends
+		.flatMap(({ from, to }) => [...from, ...to])
+		.filter((id): id is string => typeof id === 'string');
+	const stated = new Map<string, string | { alsoIn?: unknown[] } | null>(
+		await statedTies(tx, {
+			universeId: input.universeId,
+			importJobId: input.importJobId,
+			entityIds: ids,
+			proposalIds: ids
+		})
+	);
+	const unstated: RelationTypeWaitingRelation[] = [];
+	for (const [at, relation] of input.relations.entries()) {
+		const keys = tieKeys(predicate, ends[at]!.from, ends[at]!.to);
+		const said = keys.find((key) => stated.has(key));
+		if (said === undefined) {
+			const evidence = { ...(relation.evidence as { alsoIn?: unknown[] }) };
+			for (const key of keys) stated.set(key, evidence);
+			unstated.push({ ...relation, evidence });
+			continue;
+		}
+		const first = stated.get(said);
+		if (typeof first === 'string') await addTieEvidence(tx, first, relation.evidence);
+		else if (first) (first.alsoIn ??= []).push(relation.evidence);
+	}
+	return unstated;
+}
+
 /** Grouping key for "the same vocabulary question" within one job.
  *
  * A `relation_type_reuse` question is identified by the type it reuses plus the label the model
@@ -1933,16 +2180,41 @@ export async function proposeRelationTypeVocabulary(
 		input.resolution.kind,
 		dedupKey
 	);
+	const newPair =
+		input.resolution.kind === 'relation_type_new'
+			? { fromType: input.resolution.fromType, toType: input.resolution.toType }
+			: undefined;
 	if (existing) {
-		await foldRelationIntoPendingRelationTypeProposal(
-			db,
-			existing.id,
-			input.relation,
-			input.resolution.kind === 'relation_type_new'
-				? { fromType: input.resolution.fromType, toType: input.resolution.toType }
-				: undefined
-		);
+		await foldRelationIntoPendingRelationTypeProposal(db, existing.id, input.relation, newPair);
 		return { proposalId: existing.id, created: false };
+	}
+	// The same pair of words asked from the other end is the same question.
+	if (input.resolution.kind === 'relation_type_new') {
+		const reverse = await pendingRelationTypeProposalForJob(
+			db,
+			input.importJobId,
+			'relation_type_new',
+			normalizeRelationLabel(input.resolution.inverseLabel)
+		);
+		if (
+			reverse?.patch.kind === 'relation_type_new' &&
+			normalizeRelationLabel(reverse.patch.inverseLabel) === dedupKey
+		) {
+			const { fromEntityId, fromProposalId, toEntityId, toProposalId } = input.relation;
+			await foldRelationIntoPendingRelationTypeProposal(
+				db,
+				reverse.id,
+				{
+					...input.relation,
+					fromEntityId: toEntityId,
+					fromProposalId: toProposalId ?? null,
+					toEntityId: fromEntityId,
+					toProposalId: fromProposalId ?? null
+				},
+				{ fromType: input.resolution.toType, toType: input.resolution.fromType }
+			);
+			return { proposalId: reverse.id, created: false };
+		}
 	}
 
 	const patch = initialPatchFor(input.resolution, dedupKey, input.relation);
@@ -2131,11 +2403,30 @@ export async function acceptRelationTypeProposal(
 			relationTypeId = patch.existingTypeId;
 		}
 
-		const unblocked = patch.relations.length
+		const [plan] = existing.planId
+			? await tx
+					.select({ importJobId: proposalPlan.importJobId })
+					.from(proposalPlan)
+					.where(eq(proposalPlan.id, existing.planId))
+					.limit(1)
+			: [];
+		const waiting = plan?.importJobId
+			? await unstatedRelations(tx, {
+					universeId: existing.universeId,
+					importJobId: plan.importJobId,
+					relationTypeId,
+					either:
+						patch.kind === 'relation_type_new' &&
+						normalizeRelationLabel(patch.label) === normalizeRelationLabel(patch.inverseLabel),
+					relations: patch.relations
+				})
+			: patch.relations;
+
+		const unblocked = waiting.length
 			? await tx
 					.insert(proposal)
 					.values(
-						patch.relations.map((r, index) => ({
+						waiting.map((r, index) => ({
 							universeId: existing.universeId,
 							planId: existing.planId,
 							trigger: 'import' as const,

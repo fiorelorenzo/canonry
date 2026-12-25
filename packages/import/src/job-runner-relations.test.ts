@@ -27,6 +27,7 @@ import { MockLanguageModelV4 } from 'ai/test';
 import type { LanguageModel } from 'ai';
 import {
 	acceptProposal,
+	acceptRelationTypeProposal,
 	closeDb,
 	eq,
 	rejectProposal,
@@ -137,6 +138,9 @@ interface Link {
 	fromLocalId: string;
 	toLocalId: string;
 	span: { start: number; end: number };
+	/** `part of` / `contains` when absent. */
+	label?: string;
+	inverseLabel?: string;
 }
 
 interface Script {
@@ -176,8 +180,8 @@ function stepsFor(scripts: Script[]) {
 					input: {
 						fromLocalId: link.fromLocalId,
 						toLocalId: link.toLocalId,
-						label: 'part of',
-						inverseLabel: 'contains',
+						label: link.label ?? 'part of',
+						inverseLabel: link.inverseLabel ?? 'contains',
 						cardinality: 'many_to_one',
 						sourceRef: { documentId: script.page.id },
 						evidenceSpan: link.span
@@ -522,5 +526,69 @@ describe('a first import of a page hierarchy: both ends of every relation are ne
 			selfLoop: 0,
 			deferred: 0
 		});
+	});
+
+	/** A page about `first`, stating `links` between the Docks (e1) and the Harbour (e2). */
+	function page(id: string, links: Link[], type = 'place'): Script {
+		return {
+			entities: HARBOUR.entities.map((e) => ({ ...e, type })),
+			page: { id, sourcePath: `Alba Grigia/${id}.htm`, text: HARBOUR.page.text },
+			links
+		};
+	}
+	const span = { start: 0, end: 40 };
+
+	it('files one card for a link three documents state (LOR-1965)', async () => {
+		const { proposals, universeId } = await runImport([
+			page('doc-1', [{ fromLocalId: 'e1', toLocalId: 'e2', span }]),
+			page('doc-2', [{ fromLocalId: 'e1', toLocalId: 'e2', span }]),
+			page('doc-3', [{ fromLocalId: 'e1', toLocalId: 'e2', span, label: 'is part of' }])
+		]);
+
+		const links = proposals.filter((p) => p.kind === 'relation');
+		expect(links).toHaveLength(1);
+		expect(
+			(objectField(links[0]!.evidence, 'alsoIn') as unknown[]).map((e) =>
+				stringField(e, 'documentId')
+			),
+			'the later documents are evidence of the first card'
+		).toEqual(['doc-2', 'doc-3']);
+
+		for (const card of [...proposals.filter((p) => p.kind === 'create'), links[0]!]) {
+			await acceptProposal(db, { proposalId: card.id });
+		}
+		expect(await db.select().from(claim).where(eq(claim.universeId, universeId))).toHaveLength(1);
+	});
+
+	it('files one card for a symmetric link stated from both ends', async () => {
+		const allies = { label: 'ally of', inverseLabel: 'ally of' };
+		const { proposals } = await runImport([
+			page('doc-1', [{ fromLocalId: 'e1', toLocalId: 'e2', span, ...allies }], 'faction'),
+			page('doc-2', [{ fromLocalId: 'e2', toLocalId: 'e1', span, ...allies }], 'faction')
+		]);
+		expect(proposals.filter((p) => p.kind === 'relation')).toHaveLength(1);
+	});
+
+	it('asks one question for a new link told from both ends, and every card can be accepted', async () => {
+		const { proposals, universeId } = await runImport([
+			page('doc-1', [
+				{ fromLocalId: 'e1', toLocalId: 'e2', span, label: 'feeds', inverseLabel: 'fed by' }
+			]),
+			page('doc-2', [
+				{ fromLocalId: 'e2', toLocalId: 'e1', span, label: 'fed by', inverseLabel: 'feeds' }
+			])
+		]);
+
+		const questions = proposals.filter((p) => p.kind === 'relation_type_new');
+		expect(questions).toHaveLength(1);
+		for (const card of proposals.filter((p) => p.kind === 'create')) {
+			await acceptProposal(db, { proposalId: card.id });
+		}
+		const { unblockedProposalIds } = await acceptRelationTypeProposal(db, {
+			proposalId: questions[0]!.id
+		});
+		expect(unblockedProposalIds).toHaveLength(1);
+		await acceptProposal(db, { proposalId: unblockedProposalIds[0]! });
+		expect(await db.select().from(claim).where(eq(claim.universeId, universeId))).toHaveLength(1);
 	});
 });

@@ -770,8 +770,12 @@ async function importChanged(ctx: BenchContext, one: Export, state: State): Prom
 	return {
 		canonUntouched: JSON.stringify(before) === JSON.stringify(after),
 		changeNoticed: proposals.length > 0,
+		// Either a new entry that asks which one it is, or a card that renames the old one.
 		renameAsked: proposals.some(
-			(p) => p.name === renamed && (p.evidence.ambiguousCandidateIds?.length ?? 0) > 0
+			(p) =>
+				p.name === renamed &&
+				((p.evidence.ambiguousCandidateIds?.length ?? 0) > 0 ||
+					(p.kind === 'update' && (p.patch as { beforeName?: string }).beforeName !== renamed))
 		),
 		// Marked only by a job that finished, as the product does.
 		...present({

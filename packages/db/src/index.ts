@@ -609,7 +609,13 @@ export {
 	type ProposeRelationTypeVocabularyInput,
 	type ProposeRelationTypeVocabularyResult,
 	type AcceptRelationTypeProposalInput,
-	type AcceptRelationTypeProposalResult
+	type AcceptRelationTypeProposalResult,
+	addTieEvidence,
+	filesReadInFull,
+	type FileRead,
+	statedTies,
+	tieKeys,
+	type TieEnd
 } from './queries/import.js';
 export {
 	proposalOutcomesForMetrics,

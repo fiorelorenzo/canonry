@@ -1,6 +1,6 @@
 ---
 id: world-anvil
-version: 4
+version: 5
 name: World Anvil Full World Export
 description: Imports a World Anvil Full World Export zip (JSON plus HTML), mapping article templates onto entity types.
 modelPurpose: import
@@ -49,6 +49,11 @@ structured zip of JSON plus HTML"); the HTML sibling normally lives at the same
 relative path with `json/` replaced by `html/` and `.json` replaced by `.html`. If
 that exact substitution does not resolve, call `source_list` on the export root and
 match by the article's slug or id instead of guessing.
+
+**Every `evidenceSpan` counts characters of the JSON file you are bound to**, the document
+your proposals name (its `content` field, when it has one, holds the article's text). An
+offset counted in the HTML sibling or in a linked article points at nothing there, and is
+refused when it runs past the end.
 
 ## Tools
 
