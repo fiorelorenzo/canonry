@@ -102,7 +102,10 @@ export {
 	type ParsedOneStore
 } from './onestore.js';
 
+export { documentsForPlaybook, walkAllPaths } from './documents.js';
+
 export {
+	extractPdfPageTexts,
 	printedNotebookCoversManySections,
 	parseOneNotePrintedFooter,
 	type OneNotePrintedFooter

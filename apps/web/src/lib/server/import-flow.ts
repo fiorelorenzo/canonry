@@ -18,6 +18,7 @@ import {
 	ArchiveSourceReader,
 	createImportJobWithinQuota,
 	DEFAULT_ARCHIVE_LIMITS,
+	documentsForPlaybook,
 	type SourceReader
 } from '@canonry/import';
 import {
@@ -33,7 +34,6 @@ import { MAX_IMPORT_UPLOAD_BYTES, MAX_IMPORT_UPLOAD_MB } from '#lib/upload-limit
 import {
 	deriveJobBudget,
 	detectSource,
-	documentsForPlaybook,
 	estimateAveragesFor,
 	FAKE_DRIVER_SUPPORTED_PLAYBOOKS,
 	hasLiveGatewayCredentials,

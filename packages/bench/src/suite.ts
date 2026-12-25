@@ -28,6 +28,12 @@ export interface MetricSpec {
 	direction: 'higher' | 'lower';
 	/** The smallest change of a quality score's mean that counts, on top of the measured spread. */
 	tolerance?: number;
+	/** A score already taken over many items (a recall, an agreement): one case's worth is not
+	 * added to what it has to fall by, so a part measured by one case can still regress. */
+	aggregate?: boolean;
+	/** The metric that counts the items this share is taken over: one item's worth is then
+	 * noise, and only losing more than one can regress. */
+	over?: string;
 }
 
 /** What the engine measures of every case itself. A suite never returns these. */
@@ -75,6 +81,9 @@ export interface BenchContext {
 
 export interface SuiteCase {
 	id: string;
+	/** A part of a world reported and compared apart: an export format, a scope. A fixed token
+	 * of the suite's own, never text of the world, since it is kept in baselines. */
+	group?: string;
 }
 
 export type RunCase<C extends SuiteCase> = (item: C) => Promise<Metrics>;
@@ -83,6 +92,8 @@ export interface Suite<C extends SuiteCase = SuiteCase> {
 	id: string;
 	/** World ids of `worlds.ts`. The first is the one a smoke run uses. */
 	worlds: readonly string[];
+	/** For a suite whose cases build on each other, or cost too much to repeat. */
+	maxRepeats?: number;
 	/** Every metric `run` may return, declared once: the engine refuses any other. */
 	metrics: Record<string, MetricSpec>;
 	/** A digest of everything the scores are read against (cases and labels): two runs whose

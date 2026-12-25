@@ -1,6 +1,6 @@
 /** A run or a comparison as Markdown. Ids and numbers only, so a private world prints nothing
  * of itself. */
-import { round, type Comparison } from './compare.js';
+import { groupKey, round, type Comparison } from './compare.js';
 import type { RunRecord } from './record.js';
 import { COMMON_METRICS } from './suite.js';
 
@@ -62,7 +62,17 @@ export function runReport(run: RunRecord): string {
 			.join(', ')
 	];
 
-	const groups = Map.groupBy(run.cases, (c) => `${c.suite}/${c.world}`);
+	const checked = run.cases.flatMap((c) =>
+		c.metrics.checkedShare === undefined ? [] : [Number(c.metrics.checkedShare)]
+	);
+	if (checked.some((share) => share < 1)) {
+		lines.push(
+			'**Draft labels**: not every label these scores are read against has been checked by a person ' +
+				'(`checkedShare`).'
+		);
+	}
+
+	const groups = Map.groupBy(run.cases, groupKey);
 	const rows: string[][] = [];
 	for (const [key, cases] of groups) {
 		const names = [...new Set(cases.flatMap((c) => Object.keys(c.metrics)))];

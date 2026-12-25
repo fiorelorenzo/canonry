@@ -379,7 +379,7 @@ const HEAD =
 /** Allocates one path per page, keeping duplicate titles apart within their own folder.
  *
  * Two pages in one section really can share a title: the corpus has two called
- * "X Continente Orientale" and two called "X Lunga Terra" in `Mondo`, so the numeric
+ * "X Costa Grigia" and two called "X Valle Alta" in `Mondo`, so the numeric
  * suffix is not a defensive flourish. It is scoped per folder rather than per section,
  * because two subpages of different parents sharing a title are not a collision. */
 class Names {

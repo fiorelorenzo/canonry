@@ -85,8 +85,8 @@ describe('the tree a .one section becomes', () => {
 	});
 
 	it('suffixes a duplicate title within its own folder, not across the section', () => {
-		// Two pages really can share a title: the corpus has two "X Continente Orientale"
-		// and two "X Lunga Terra" in one section. Both duplicates here are subpages of the
+		// Two pages really can share a title: the corpus has two "X Costa Grigia"
+		// and two "X Valle Alta" in one section. Both duplicates here are subpages of the
 		// same parent, so the second gets a suffix.
 		const paths = [...tree('section-scope', 'Handouts.one', 'onestore').keys()];
 		expect(paths).toContain('Handouts/The Sunken Archive/Flooded Stacks.htm');

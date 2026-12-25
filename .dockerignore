@@ -19,3 +19,6 @@ docs/
 .env
 .env.*
 !.env.example
+
+# The bench keeps unpacked corpora, a private one among them, under .data/.
+**/.data/

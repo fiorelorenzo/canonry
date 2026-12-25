@@ -78,6 +78,35 @@ gained in that case: the product ran a call it did not record, which is a bug to
 | `reading` | the reading pass over the labelled sentences       | `valdoria`, `holdout` |
 | `search`  | Ask's retriever and the table's search, as shipped | `valdoria`, `valdris` |
 | `ask`     | `runAsk` on requests and on questions with answers | `valdoria`            |
+| `import`  | the import job on real exports                     | all of them (below)   |
+
+`import` runs the product's job, one group per export, and scores the canon a GM would have
+after accepting everything it proposed. Its worlds: `valdoria` (the sample world in every
+format), `luca` (a real OneNote notebook as `.one`, `.onepkg`, `.mht`, `.pdf` and `.docx`, at
+page, section and notebook scope), `valdris` (an Obsidian vault), `atlante` (plain notes, one
+campaign in Italian and English), `bassa` and `tavern` (two PDFs) and `kanka` (a real Kanka
+export, imported with the Kanka playbook and as what an upload of it is detected as). There is
+no real World Anvil export with a usable licence, so World Anvil is measured on the sample
+world alone. A smoke run takes three documents of the sample world's Obsidian export; a
+standard one every format of it, the notebook's page scope and eight pages of one section, and
+ten documents of each public world; a full one everything, each export in one job. Its groups
+run once, whatever `--repeat` says, and a group's `score`, `again` and `changed` cases need its
+`import` cases in the same run.
+
+Where the sample world has a month-later export (Obsidian, OneNote, Kanka), `changed` imports it
+and reviews the result: what it marks as gone from the source, one proposal turned down, the
+others accepted and one new entry undone.
+
+Read `recall` and `precision` against the labels, `agreement` (what the formats of one
+notebook at one scope found in common) without any, and `reimportQuiet` as SPEC.md §6.4's
+"a second identical import proposes nothing". `readable` false means an upload of that export
+with that playbook enumerates no document at all.
+
+What the suite does that an upload does not: below `full` it gives one job its documents five at
+a time (each time with what is left of the job's budget), so the job is settled after the first
+five and its closing note and missing-from-source marks speak of those alone; it waits half an
+hour for a document set, whatever its size; and it accepts proposals as they were made, with
+nothing edited.
 
 The sweeps that derive a threshold (`retrieval-sweep`, `table-search-sweep`, `matching-sweep`,
 `relation-label-sweep`) and the other one-off scripts stay as they are in
@@ -115,9 +144,27 @@ apart from the `--why` sentence.
 
 ## Adding a label
 
-Labels for a public world live in the repository next to the suite that reads them
+Labels for the repository's own worlds live next to the suite that reads them
 (`packages/eval/src/reading/corpus`, `packages/bench/src/corpus/gold.ts`, `table-queries.ts`).
-Labels for a private world live next to the corpus, outside the repository, and their digest
-goes into the suite's `digest`. A label drafted by a model is called a draft label in every
-report until a person has read it. Changing a label changes the digest, so the old baseline is
-refused: run again and `accept`.
+
+Labels for a real world are one file, `<corpora>/<id>/labels.json`, outside the repository for
+every corpus (a CC BY-SA text cannot go into an AGPL one). `pnpm bench corpora pages <id>`
+writes the corpus's pages as text, with `index.json` naming each: that name is the page's id
+(a OneNote page's title from the `.onepkg`, `#2` for a repeated one; a note's or record's path
+without its extension; `p1`, `p2` for a PDF), the same whatever format is imported, and quotes
+are copied from that text. `pnpm bench corpora labels <id>` checks that names resolve, that
+predicates are shipped ones, that ends are of kinds they admit and that every quote is on its
+page, and prints counts. A problem quotes a name or a title, so for a private corpus only their
+number is printed and the lines go to `<corpora>/<id>/label-problems.txt`. The shape is `labelsSchema` in `packages/bench/src/labels.ts`:
+entries (name, aliases, kinds, `pages`, `mentions`, `must`, `may` or `must_not`), relations
+(subject, predicate, object, page, quote), GM-only passages, edits and questions.
+
+An entry's `pages` are those that say something about it an importer should propose; its
+`mentions` only name it. A `must` entry is required of an import only on its `pages`: proposing it
+from a mention is fine, and missing it there is no miss. `status` and `statement` relations are
+values the import does not write: they are counted apart (`factsLabelled`, `factsFound`) and are
+not part of relation recall.
+
+Every label says who drafted it and whether it is `draft` or `checked`; a report over labels
+not all checked says they are draft labels. Changing a label changes the digest, so the old
+baseline is refused: run again and `accept`.

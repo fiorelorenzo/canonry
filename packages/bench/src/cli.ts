@@ -16,14 +16,17 @@ import { openBenchDatabase } from './bench-db.js';
 import {
 	checkCorpora,
 	checkFailed,
+	corporaRoot,
 	corpusDigest,
 	extractCorpus,
 	fetchCorpora,
+	readManifest,
 	type CorpusStatus
 } from './corpora.js';
 import { comparableBaselines, comparableRun, compare, LIMITS, type Comparable } from './compare.js';
-import { dbLedger, runSuites } from './engine.js';
+import { dbLedger, runSuites, type EngineResult } from './engine.js';
 import { dataDir, loadEnv, packageRoot, repoRoot, requireEnv } from './env.js';
+import { checkLabels, countLabels, labelsFile, readLabels, writePages } from './labels.js';
 import { benchFixture } from './fixture.js';
 import { createMeter, purposeFrom, type CacheSaving } from './meter.js';
 import { loadCatalogue } from './models/catalogue.js';
@@ -39,6 +42,7 @@ import {
 	type Tier
 } from './record.js';
 import { gateOutput } from './output.js';
+import { corpusPages } from './pages.js';
 import { comparisonReport, runReport } from './report.js';
 import { SUITES, suitesNamed } from './suites/index.js';
 import { WORLDS, worldById } from './worlds.js';
@@ -46,7 +50,7 @@ import { WORLDS, worldById } from './worlds.js';
 const runsDir = path.join(dataDir, 'runs');
 const baselinesDir = path.join(packageRoot, 'baselines');
 
-const BUDGET_USD: Record<Tier, number> = { smoke: 0.1, standard: 1.5, full: 6 };
+const BUDGET_USD: Record<Tier, number> = { smoke: 0.25, standard: 1.5, full: 6 };
 const REPEATS: Record<Tier, number> = { smoke: 1, standard: 2, full: 3 };
 const PURPOSES: readonly string[] = ['cheap', 'premium', 'multimodal', 'embedding'];
 
@@ -90,10 +94,13 @@ Needs AI_GATEWAY_API_KEY (vera secret run canonry-env -- pnpm bench run) and the
   part of a tier that cannot be merged (another commit, other models or digests, no baseline).
   Commit the files.`,
 	report: `pnpm bench report <run>`,
-	corpora: `pnpm bench corpora check|fetch
+	corpora: `pnpm bench corpora check|fetch|pages <id>|labels <id>
 
   check   verifies every corpus on disk against its digest
   fetch   downloads the public ones that are not there, over https, verified before use
+  pages   writes a corpus's pages as text to <corpora>/<id>/pages, for whoever labels it
+  labels  checks <corpora>/<id>/labels.json against those pages and prints counts; a private
+          corpus's problems go to <corpora>/<id>/label-problems.txt, not the terminal
 
 They live under ~/corpora, or under CANONRY_CORPORA.`
 };
@@ -222,6 +229,29 @@ async function run(argv: string[]): Promise<number> {
 				`(gateway balance ${balance.balanceUsd.toFixed(2)} USD)`
 		);
 
+		const file = path.join(runsDir, `${id}.json`);
+		mkdirSync(runsDir, { recursive: true });
+		/** The record as it stands, written after every case too: a run that is killed keeps
+		 * what it paid for, marked partial. */
+		const write = (result: EngineResult) => {
+			const record: RunRecord = runSchema.parse({
+				version: RECORD_VERSION,
+				id,
+				commit,
+				dirty,
+				startedAt,
+				endedAt: new Date().toISOString(),
+				tier,
+				budgetUsd,
+				spentUsd: meter.spentUsd,
+				models: Object.fromEntries(active.map((a) => [a.purpose, a.slug])),
+				prompts: meter.prompts(),
+				...result
+			});
+			writeFileSync(file, JSON.stringify(record, null, '\t'));
+			return record;
+		};
+
 		const result = await runSuites({
 			suites,
 			tier,
@@ -246,9 +276,10 @@ async function run(argv: string[]): Promise<number> {
 			},
 			corpusDigest,
 			enter: (world) => output.mute(world.private),
-			onCase(done, kept) {
+			onCase(done, kept, soFar) {
+				write({ ...soFar, partial: true });
 				if (kept.length > 0) {
-					const file = path.join(
+					const answers = path.join(
 						dataDir,
 						'answers',
 						id,
@@ -256,8 +287,8 @@ async function run(argv: string[]): Promise<number> {
 						done.world,
 						`${done.id}.${done.repeat + 1}.json`
 					);
-					mkdirSync(path.dirname(file), { recursive: true });
-					writeFileSync(file, JSON.stringify(kept, null, '\t'));
+					mkdirSync(path.dirname(answers), { recursive: true });
+					writeFileSync(answers, JSON.stringify(kept, null, '\t'));
 				}
 				output.say(
 					`${done.suite}/${done.world}/${done.id} #${done.repeat + 1}  ` +
@@ -267,23 +298,7 @@ async function run(argv: string[]): Promise<number> {
 			}
 		});
 
-		const record: RunRecord = runSchema.parse({
-			version: RECORD_VERSION,
-			id,
-			commit,
-			dirty,
-			startedAt,
-			endedAt: new Date().toISOString(),
-			tier,
-			budgetUsd,
-			spentUsd: meter.spentUsd,
-			models: Object.fromEntries(active.map((a) => [a.purpose, a.slug])),
-			prompts: meter.prompts(),
-			...result
-		});
-		mkdirSync(runsDir, { recursive: true });
-		const file = path.join(runsDir, `${record.id}.json`);
-		writeFileSync(file, JSON.stringify(record, null, '\t'));
+		const record = write(result);
 		output.say(`\n${runReport(record)}\n\nrecorded as ${record.id} (${file})`);
 		if (values['keep-db']) output.say(`database kept: ${bench.name}`);
 		return 0;
@@ -373,7 +388,28 @@ function printCorpora(statuses: CorpusStatus[]): number {
 async function corpora(argv: string[]): Promise<number> {
 	if (argv[0] === 'check') return printCorpora(checkCorpora());
 	if (argv[0] === 'fetch') return printCorpora(await fetchCorpora());
-	throw new Error('corpora check or corpora fetch; see --help');
+	const [what, id] = argv;
+	if (what === 'pages' && id) {
+		console.log(await writePages(id));
+		return 0;
+	}
+	if (what === 'labels' && id) {
+		const labels = readLabels(id);
+		if (!labels) throw new Error(`there is no ${labelsFile(id)}`);
+		const problems = checkLabels(labels, await corpusPages(id));
+		// A problem quotes a name or a page title, so a private corpus's go to a file next to it
+		// and only their number to the terminal, which may be an agent's transcript.
+		if (readManifest().corpora.find((e) => e.id === id)?.visibility !== 'public') {
+			const file = path.join(corporaRoot(), id, 'label-problems.txt');
+			writeFileSync(file, problems.map((p) => `${p}\n`).join(''));
+			console.log(`problems   ${problems.length}, listed in ${file}`);
+		} else {
+			for (const problem of problems) console.log(problem);
+		}
+		console.log(countLabels(labels));
+		return problems.length === 0 ? 0 : 1;
+	}
+	throw new Error('corpora check, fetch, pages <id> or labels <id>; see --help');
 }
 
 async function main(argv: string[]): Promise<number> {

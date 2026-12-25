@@ -1,10 +1,11 @@
 /** Every suite there is, in the order a run takes them. */
 import type { Suite } from '../suite.js';
 import { askSuite } from './ask.js';
+import { importSuite } from './import.js';
 import { readingSuite } from './reading.js';
 import { searchSuite } from './search.js';
 
-export const SUITES: readonly Suite[] = [readingSuite, searchSuite, askSuite];
+export const SUITES: readonly Suite[] = [readingSuite, searchSuite, askSuite, importSuite];
 
 export function suitesNamed(ids: readonly string[]): Suite[] {
 	if (ids.length === 0) return [...SUITES];

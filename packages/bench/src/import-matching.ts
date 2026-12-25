@@ -1,24 +1,8 @@
 /**
- * The one embedder `import.ts` needs, and the two things it feeds (issue #279).
- *
- * This exists to be importable, which `import.ts` is not: that file runs `await main()` at
- * module load, against a real gateway and a real database, so nothing can import it to check
- * what it does. Its guard (`import.test.ts`) therefore used to read the source text for an
- * `import { MATCH_THRESHOLDS } from '@canonry/import'` statement, which defended the right
- * property the weakest possible way: it passed on any file that happened to spell the import
- * that way and failed on this one the moment the product's resolver started returning the band
- * beside the scorer, even though the harness was then more correct than before, not less.
- *
- * Pulling the wiring out here makes the property checkable by behaviour instead: a test calls
- * `benchMatching` and asserts the band it comes back with is, by identity, the one
- * `@canonry/import` exports for that scorer. That fails if somebody re-inlines a literal, and
- * it does not care how an import statement is written.
- *
- * The `Db` is only closed over, never touched until the embedder is called, so that test needs
- * no Postgres - the same reason this package's tests touch none (AGENTS.md). The gateway key it
- * does need, because `readGatewayCredentials` is called here rather than per batch and should
- * fail this harness at wiring time rather than mid-run; a placeholder is enough, since building
- * a gateway-routed model object contacts nothing.
+ * The one embedder an import needs, and the two things it feeds (issue #279): the matcher's
+ * banded similarity and the relation-label resolver, with the band `@canonry/import` measured
+ * for that scorer and never a copy of it. Nothing touches the `Db` until the embedder is
+ * called, so the guard of that property needs no Postgres.
  */
 import type { Db } from '@canonry/db';
 import { createEmbeddingModel, readGatewayCredentials, type ResolvedModel } from '@canonry/ai';

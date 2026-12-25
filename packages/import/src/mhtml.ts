@@ -527,7 +527,7 @@ export interface ExpandOneNoteMhtmlOptions {
  * - **The tree is flat.** See this module's header: the export carries no hierarchy, so
  *   nothing here invents one.
  * - **Duplicate titles are real** and get a numeric suffix in export order. The corpus has
- *   two pages called "X Continente Orientale" and two called "X Lunga Terra" in one
+ *   two pages called "X Costa Grigia" and two called "X Valle Alta" in one
  *   section, so this is not a defensive flourish. Export order is stable for the same
  *   notebook, and a page that moves gets matched semantically instead (SPEC.md §6.4).
  * - **A resource referenced by several pages is emitted beside each of them,** because

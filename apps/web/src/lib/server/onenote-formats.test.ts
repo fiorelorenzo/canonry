@@ -23,13 +23,8 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { zipSync } from 'fflate';
-import { ArchiveSourceReader, InMemorySourceReader } from '@canonry/import';
-import {
-	detectSource,
-	documentsForPlaybook,
-	refuseUnreadableUpload,
-	type KnownPlaybookId
-} from './onboarding.js';
+import { ArchiveSourceReader, InMemorySourceReader, documentsForPlaybook } from '@canonry/import';
+import { detectSource, refuseUnreadableUpload, type KnownPlaybookId } from './onboarding.js';
 
 const FIXTURES = fileURLToPath(
 	new URL('../../../../../packages/import/test/fixtures/onenote-formats/', import.meta.url)

@@ -19,12 +19,16 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { zipSync } from 'fflate';
-import { ArchiveSourceReader, estimateImportJob, InMemorySourceReader } from '@canonry/import';
+import {
+	ArchiveSourceReader,
+	estimateImportJob,
+	InMemorySourceReader,
+	documentsForPlaybook
+} from '@canonry/import';
 import { closeDb, createDb, type Db } from '@canonry/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
 	detectSource,
-	documentsForPlaybook,
 	estimateAveragesFor,
 	KNOWN_PLAYBOOK_IDS,
 	PLAYBOOK_LABELS

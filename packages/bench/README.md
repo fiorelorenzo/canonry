@@ -9,7 +9,9 @@ and a real Postgres. Nothing here ships, and `apps/web` may not import it.
 Beside it are the scripts that answer one question each and are not part of a run: which model
 runs a purpose (`models`, `docs/models.md`), where a decision threshold sits (`retrieval-sweep`,
 `table-search-sweep`, `matching-sweep`, `relation-label-sweep`), what a document's steps cost
-(`loop-cost`, `docs/loop-cost.md`), and the end-to-end runs for import and the Loremaster.
+(`loop-cost`, `docs/loop-cost.md`), what the merge engine drops of a OneNote notebook's
+relations, replayed (`onenote-relations`), and the Loremaster end to end. The import end to end is
+the `import` suite of a run.
 
 ## The generated corpus
 
@@ -32,7 +34,7 @@ The `reports/2026-08-16/import-e2e.md` run is the last full read of every source
 non-idempotent for `onenote`, `obsidian` and `world-anvil`. Read that "no" as dated, not
 current: the cause it names, `entity_propose` never checking the `sourceRef.path` a model
 claims against the document it actually came from (issue #186), was fixed afterwards by
-#205. Nobody has re-run `import-e2e` since to confirm the three sources idempotent now.
+#205. The `import` suite measures that now (`reimportQuiet`, `docs/bench.md`).
 
 Every format ships as `v1` and `v2`, where `v2` is the same world exported a month later:
 six entries changed at the source, one renamed (`The Gilded Rat` becomes `Il Ratto Dorato`,
@@ -69,9 +71,6 @@ pnpm --filter @canonry/bench models -- --purpose premium --only openai/gpt-5.4 -
 # nothing: issue #329 changed `onenote.md`, which only these two cases read
 pnpm --filter @canonry/bench models -- --purpose cheap --task extract \
   --only google/gemini-3.1-flash-lite --case onenote-first-subpage --case onenote-second-subpage
-
-pnpm --filter @canonry/bench import-e2e
-pnpm --filter @canonry/bench import-e2e -- --source kanka
 
 pnpm --filter @canonry/bench loremaster-e2e
 

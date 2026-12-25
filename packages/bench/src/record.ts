@@ -44,6 +44,7 @@ const caseSchema = z.strictObject({
 	id: token,
 	suite: token,
 	world: token,
+	group: token.optional(),
 	repeat: count,
 	metrics: metricValues,
 	calls: z.array(callSchema),
@@ -113,6 +114,7 @@ export const baselineSchema = z.strictObject({
 			id: token,
 			suite: token,
 			world: token,
+			group: token.optional(),
 			repeat: count,
 			metrics: metricValues,
 			failed: z.boolean()
@@ -167,6 +169,7 @@ export function toBaseline(
 			id: c.id,
 			suite: c.suite,
 			world: c.world,
+			...(c.group === undefined ? {} : { group: c.group }),
 			repeat: c.repeat,
 			metrics: c.metrics,
 			failed: c.error !== null

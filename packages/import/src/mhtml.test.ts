@@ -233,8 +233,8 @@ describe('expansion into the folder tree onenote.md already reads (issue #592)',
 	});
 
 	it('two pages with the same title get stable distinct paths', () => {
-		// Not defensive: one section of the real notebook has two pages called "X Continente
-		// Orientale" and two called "X Lunga Terra".
+		// Not defensive: one section of the real notebook has two pages called "X Costa
+		// Grigia" and two called "X Valle Alta".
 		const twice =
 			'<html><head><meta name=ProgId content=OneNote.File></head><body>' +
 			"<div style='direction:ltr;border-width:100%'><p>Foresta</p><p>one</p></div>" +

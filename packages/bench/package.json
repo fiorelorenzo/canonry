@@ -20,7 +20,6 @@
 		"bench": "tsx src/cli.ts",
 		"corpus": "tsx src/corpus/build.ts",
 		"models": "tsx src/models/run.ts",
-		"import-e2e": "tsx src/e2e/import.ts",
 		"onenote-relations": "tsx src/e2e/onenote-relations.ts",
 		"pool-determinism": "tsx src/e2e/pool-determinism.ts",
 		"pool-ordering": "tsx src/pool-ordering.ts",

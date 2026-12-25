@@ -78,8 +78,8 @@ to export.
   page follow where the GM put a note container on the page canvas, not the page's place in
   the notebook. So the `.mht` export carries pages and loses the hierarchy, which is the
   opposite of the folder-tree export the `onenote` playbook was written against.
-- **Two page titles repeat inside one section.** `Mondo` has two pages called "X Continente
-  Orientale" and two called "X Lunga Terra", so the reader's duplicate-title suffix is not a
+- **Two page titles repeat inside one section.** `Mondo` has two pages called "X Costa
+  Grigia" and two called "X Valle Alta", so the reader's duplicate-title suffix is not a
   defensive flourish. One page of the notebook export has an empty title paragraph.
 - **Internal links survive** as `onenote:#<page title>&section-id={...}&page-id={...}`, three
   of them in the `Note Storia` section and one in the notebook file, so a link between two
