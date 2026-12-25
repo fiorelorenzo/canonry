@@ -186,12 +186,12 @@
 	Questo è l’unico punto in cui “non lo sappiamo ancora” ha cambiato forma invece di sparire. Quale
 	fornitore e quale piano trasportano testo ed embedding ormai è deciso: Vercel AI Gateway, che
 	instrada verso il fornitore di modelli nominato da un lavoro (vedi “Testo” sopra). Quindi la
-	domanda aperta non è più chi, è quali protezioni attiviamo su quella connessione. Per l’indice di
-	ricerca rifiutiamo l’addestramento a ogni chiamata, come detto sopra; per i modelli che scrivono
-	testo non è attiva nessuna delle due.
+	domanda aperta non è più chi, è quali protezioni attiviamo su quella connessione. A ogni chiamata
+	a Voyage per l’indice di ricerca rifiutiamo l’addestramento, come detto sopra; per i modelli che
+	scrivono testo non è attiva nessuna delle due.
 </p>
 <p>
-	Vercel AI Gateway offre due controlli che non abbiamo acceso: <strong>
+	Per i modelli che scrivono testo, Vercel AI Gateway offre due controlli che non abbiamo acceso: <strong>
 		Zero Data Retention
 	</strong>, che cancella un prompt e la sua risposta quando la richiesta si conclude e, come
 	effetto collaterale, impedisce anche al fornitore di addestrarsi su di essi; e un’impostazione più

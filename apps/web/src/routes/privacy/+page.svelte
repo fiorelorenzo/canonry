@@ -202,11 +202,12 @@
 			This is the one place where "we do not know yet" changed shape rather than went away. Which
 			vendor and plan carries text and embeddings is decided now: Vercel AI Gateway, routing to
 			whichever model provider a job names (see "Text" above). So the open question is no longer
-			who, it is which protections we turn on for that connection. For the search index we refuse
-			training on every call, as said above; for the models that write text, neither is on yet.
+			who, it is which protections we turn on for that connection. We refuse training on every call
+			to Voyage for the search index, as said above; for the models that write text, neither is on
+			yet.
 		</p>
 		<p>
-			Vercel AI Gateway offers two controls we have not switched on: <strong>
+			For the models that write text, Vercel AI Gateway offers two controls we have not switched on: <strong>
 				Zero Data Retention
 			</strong>, which deletes a prompt and its response once the request completes and, as a side
 			effect, also stops the provider training on it; and a narrower, free

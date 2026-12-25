@@ -629,6 +629,30 @@ release whose Postgres image is not the major the volume holds is refused (see
 "Moving a stack to a new Postgres major"), and getting back to an older major is a
 restore, not a rollback.
 
+### Rolling back past the switch to voyage-4-large (LOR-1893)
+
+Migration `0025_voyage_embeddings` makes `voyage/voyage-4-large` the active embedding model, and a
+rollback does not undo a migration. A release from before it knows no `voyage` provider, so Ask and
+the indexing of a saved entry fail with `UnknownProviderError`. That holds for `release.sh`'s own
+rollback after a failed health gate too. Take a backup by hand (below) before deploying the release
+that carries the migration.
+
+After rolling back to an older release, make the previous model active again:
+
+```
+C=canonry-prod-postgres-1
+docker exec -i $C psql -U "$(docker exec $C printenv POSTGRES_USER)" -d "$(docker exec $C printenv POSTGRES_DB)" <<'SQL'
+update model_config set active = false where purpose = 'embedding' and active;
+update model_config set active = true
+  where purpose = 'embedding' and provider = 'alibaba' and model_id = 'qwen3-embedding-4b';
+SQL
+```
+
+A world already indexed again has lost its `qwen3` points. Its entries are indexed again by the
+backfill. Its imported pages are not: nothing crawls them a second time, so they stay out of the
+search by meaning until they are indexed again, or until the newer release is deployed again, or
+the backup is restored.
+
 ## Backups
 
 `canonry-backup-postgres@<stack>.timer` runs once a day (03:15 UTC,
