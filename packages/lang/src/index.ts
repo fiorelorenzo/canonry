@@ -109,6 +109,7 @@ export {
 	hiddenSentences,
 	inSecret,
 	keepHidden,
+	keepsAll,
 	namedOnlyInSecret,
 	openKept,
 	openSentences,

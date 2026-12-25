@@ -42,6 +42,10 @@ function answerFor(prompt: string): string {
 		topic: 'who led the watch',
 		claims: [],
 		names: [],
+		// What the check of the GM's own words answers (LOR-1976).
+		newEntries: 1,
+		edits: 'rewrite',
+		pointsBack: false,
 		candidates: Array.from(candidates.matchAll(/^- ([0-9a-f-]{36}):/gm), (m) => ({
 			entityId: m[1],
 			rationale: 'Named.'
@@ -259,8 +263,8 @@ describe('the copilot on the key of who is billed (LOR-1695)', () => {
 			expect(answer.failures).toEqual([]);
 			expect(answer.proposals).toHaveLength(2);
 		});
-		// Three Ask steps: the drafts are written inside them.
-		expect(carried.length - asked).toBe(3);
+		// Three Ask steps, the drafts written inside them, and the check of what was asked.
+		expect(carried.length - asked).toBe(4);
 
 		expect((await getBalance(db, editor.id)).totalCredits).toBe(before.totalCredits);
 		const rows = await db.select().from(modelCall).where(eq(modelCall.userId, editor.id));
@@ -271,6 +275,7 @@ describe('the copilot on the key of who is billed (LOR-1695)', () => {
 				'audit.flag',
 				'entry.complete',
 				'reading.extract',
+				'ask.retrieval',
 				'ask.answer'
 			])
 		);
@@ -309,7 +314,7 @@ describe('the copilot on the key of who is billed (LOR-1695)', () => {
 			embedder: async (texts) => texts.map(() => Array.from({ length: 8 }, () => 0.1))
 		});
 
-		expect(carried.slice(at)).toEqual([null, OWN, OWN]);
+		expect(carried.slice(at)).toEqual([null, OWN, OWN, OWN]);
 		expect(answer.credits).toBe(2);
 		const spent = await db
 			.select()

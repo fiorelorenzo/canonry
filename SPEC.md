@@ -587,6 +587,9 @@ the sandbox in the first place:
 - file handling is deterministic code, so a malicious archive meets a zip reader
   with limits, not a model with imagination — **zip bombs, path traversal and
   absurd file counts are rejected before any model sees them**;
+- in Ask, what a request may file is bounded by what the GM asked, read by a call that is
+  shown no entry; propagation, import and MCP have no bound of that kind beyond the GM's own
+  accept;
 - logs record metadata only, never file content and never credentials, which is
   pitchbox's rule and worth keeping verbatim, with the test that enforces it.
 

@@ -73,6 +73,9 @@ export interface ToolRequest {
 	/** What the host's model was given to read so far, when the host can tell all of it, so a
 	 * proposal is kept only for what its writer saw (LOR-1979). */
 	given?(): readonly string[] | undefined;
+	/** The person asked only to add: an edit that drops something the entry said is refused
+	 * (LOR-1976). */
+	addOnly?: boolean;
 	/** Added to the rationale when no sentence of an entry backs the proposal (guardrail 3). */
 	uncitedNote: string;
 	/** Whether a sentence quoted from the entry `entryName` may stand as evidence for a proposal
