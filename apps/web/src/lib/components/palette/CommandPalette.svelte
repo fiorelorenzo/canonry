@@ -76,6 +76,7 @@
 	 * bound on the one surface where the pill hides (table mode) rather than opening a
 	 * panel nobody can see.
 	 */
+	import { MAX_QUESTION_CHARS } from '#lib/bounds.ts';
 	import { aliasLabel } from '#lib/aliasLabel.ts';
 	import { resolve } from '$app/paths';
 	import MessageCircleQuestionIcon from '@lucide/svelte/icons/message-circle-question-mark';
@@ -323,6 +324,7 @@
 	<Command.Input
 		bind:value={query}
 		bind:ref={inputEl}
+		maxlength={MAX_QUESTION_CHARS}
 		placeholder={docked ? (placeholder ?? t.askPlaceholder) : t.placeholder}
 		showSearchIcon={!docked}
 		trailing={docked ? sendControl : closeControl}

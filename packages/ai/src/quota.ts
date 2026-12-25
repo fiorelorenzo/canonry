@@ -16,9 +16,10 @@ import type { Db } from '@canonry/db';
 import {
 	type Balance,
 	getBalance,
+	holdCredits,
 	InsufficientCreditsError,
-	previewCharge,
 	recordAndCharge,
+	releaseHold,
 	WarmBudgetExhaustedError
 } from '@canonry/db';
 import type { WarmArtifactKind } from '@canonry/db/schema';
@@ -99,12 +100,13 @@ export interface WithQuotaMeta extends WithUsageMeta {
 	idempotencyKey?: string;
 }
 
-/** The quota-enforced counterpart to `withUsage`: resolves the operation's price, refuses
- * the call before it runs when the balance cannot cover it (issue #88 - "quota is checked
- * before expensive work"), then runs `fn()` and records the model_call row together with
- * the balance movement in one atomic write. A call that throws is still recorded in full
- * (real tokens, real euro cost - SPEC.md §15's margin question) but is never charged: the
- * user is not billed for a generation that failed to produce anything.
+/** The quota-enforced counterpart to `withUsage`: resolves the operation's price and holds it
+ * before the call runs (issue #88 - "quota is checked before expensive work"; LOR-1972 - parallel
+ * requests are admitted one at a time against what is left), then runs `fn()`, records the
+ * model_call row together with the balance movement in one atomic write, and releases what was
+ * not charged. A call that throws is still recorded in full (real tokens, real euro cost -
+ * SPEC.md §15's margin question) but is never charged: the user is not billed for a generation
+ * that failed to produce anything.
  *
  * A call that goes out on the user's own key (`own-key.ts`, LOR-1695) is charged nothing and needs
  * no balance. Its row still records tokens and the price of the call. */
@@ -118,9 +120,11 @@ export async function withQuota<T>(
 	const log = options.logger ?? defaultLogger;
 	const requestId = meta.requestId ?? null;
 	const { credits: priceCredits } = await chargeFor(db, meta.operation);
-	if (!(await hasOwnKey(db, meta.userId, model.provider))) {
-		await previewCharge(db, meta.userId, priceCredits);
-	}
+	const hold = () => holdCredits(db, meta.userId, meta.operation, priceCredits);
+	// The promise, so calls running side by side inside `fn` share the one hold.
+	let holding = (await hasOwnKey(db, meta.userId, model.provider)) ? undefined : hold();
+	const holdId = async () => (await holding?.catch(() => null)) ?? null;
+	await holding;
 	const used = new Set<string>();
 	const ours = new Set<string>();
 
@@ -133,7 +137,9 @@ export async function withQuota<T>(
 			model,
 			ours,
 			// LOR-1716: a call that falls back to ours mid-run, the key gone, has to be covered.
-			beforeOurs: () => previewCharge(db, meta.userId, priceCredits)
+			beforeOurs: async () => {
+				await (holding ??= hold());
+			}
 		};
 		const result = await runForAccount(db, meta.userId, used, fn, calls);
 		const latencyMs = Math.round(performance.now() - startedAt);
@@ -155,7 +161,8 @@ export async function withQuota<T>(
 			costEur,
 			latencyMs,
 			requestId,
-			idempotencyKey: meta.idempotencyKey ?? null
+			idempotencyKey: meta.idempotencyKey ?? null,
+			holdId: await holdId()
 		});
 		log.logCall({
 			status: 'ok',
@@ -213,5 +220,8 @@ export async function withQuota<T>(
 			errorName: errorName(error)
 		});
 		throw error;
+	} finally {
+		// What no charge took: a failed call, the user's own key, a retry already paid for.
+		await releaseHold(db, await holdId());
 	}
 }

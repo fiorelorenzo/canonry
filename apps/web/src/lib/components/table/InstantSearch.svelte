@@ -7,6 +7,7 @@
 	 * under the field. Typing on drops the request in flight, so the server drops the embedding
 	 * call for a query nobody is waiting for.
 	 */
+	import { MAX_SEARCH_CHARS } from '#lib/bounds.ts';
 	import { resolve } from '$app/paths';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import { aliasLabel } from '#lib/aliasLabel.ts';
@@ -119,6 +120,7 @@
 			placeholder={t.placeholder}
 			class="h-14 scroll-mt-4 pl-11 text-title"
 			autocomplete="off"
+			maxlength={MAX_SEARCH_CHARS}
 		/>
 	</div>
 

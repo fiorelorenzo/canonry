@@ -74,6 +74,7 @@
 	 * override the same way the two dialogs this replaces did - `sm:max-w-3xl` here is
 	 * that override, wide enough for a real grid instead of one column.
 	 */
+	import { MAX_INSTRUCTION_CHARS } from '#lib/bounds.ts';
 	import { resolve } from '$app/paths';
 	import { refreshAll } from '$app/navigation';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
@@ -809,6 +810,7 @@
 						<Textarea
 							id={`gallery-style-override-${instanceUid}`}
 							bind:value={styleDraft}
+							maxlength={MAX_INSTRUCTION_CHARS}
 							rows={2}
 							class="mt-1"
 						/>

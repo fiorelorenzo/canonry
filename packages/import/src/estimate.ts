@@ -480,8 +480,8 @@ async function coldStartBasis(
  * What keeps headroom from turning into an overcharge is unchanged: `checkImportQuota`
  * (`packages/db/src/queries/import.ts`) still gates admission on the un-headroomed
  * `estimate.estimatedCredits`, so headroom never admits a job the GM's balance could not
- * cover at the number they saw, and `spendCredits`'s own preflight (`previewCharge`) still
- * refuses any single document's charge the live balance cannot cover, headroom or not. */
+ * cover at the number they saw, and the run holds the price of each document it reads
+ * (`holdUnits`, job-runner.ts) and reads none the balance cannot cover, headroom or not. */
 export const IMPORT_BUDGET_HEADROOM_MULTIPLIER = 6;
 
 export function budgetCreditsForEstimate(

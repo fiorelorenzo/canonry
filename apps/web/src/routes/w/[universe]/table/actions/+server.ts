@@ -24,6 +24,8 @@ import {
 	NoSessionDeclaredError
 } from '../_server/quick-actions.js';
 import type { RequestHandler } from './$types';
+import { overLimit } from '#lib/server/over-limit.ts';
+import { MAX_NAME_CHARS } from '#lib/bounds.ts';
 
 interface ActionBody {
 	kind?: 'npc' | 'location' | 'reveal';
@@ -130,6 +132,8 @@ export const POST: RequestHandler = async (event) => {
 	if (body.kind === 'location') {
 		const label = (body.label ?? '').trim();
 		if (!label) error(400, t.nameLocationBeforeCreating);
+		const over = overLimit(event.locals.locale, MAX_NAME_CHARS, label);
+		if (over) error(400, over);
 		const proposal = await fireCreateChildLocation(actionContext, label);
 		publishTableEvent(access.universe.id, 'quick-action', {
 			action: 'create-child-location',

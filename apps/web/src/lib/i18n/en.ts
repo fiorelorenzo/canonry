@@ -794,6 +794,15 @@ export const en: Messages = {
 			"When the copilot talks to you, it follows your interface language, not the entry's. Ask your Italian account about an English entry and the answer comes back in Italian - that is the opposite of the rule above, on purpose: one rule governs what gets written into your canon, this one governs what gets said to you about it."
 	},
 
+	limits: {
+		tooLong: (max) =>
+			`That is longer than Canonry reads at once. The limit is ${numberFormat('en', { useGrouping: 'always' }).format(max)} characters.`,
+		entryTooLong: (name, max) =>
+			`${name} was not drafted: its text is longer than the ${numberFormat('en', { useGrouping: 'always' }).format(max)} characters Canonry reads at once.`,
+		tooFast: 'That is a lot of searching at once. Give it a minute.',
+		notEnoughCredits: 'There are not enough credits left to draft this. Nothing was charged.'
+	},
+
 	entry: {
 		deletion: {
 			link: 'Delete entry',

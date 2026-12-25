@@ -98,11 +98,15 @@ import {
 	entityUpdateTargetsByIds,
 	relationEndpointTypesByIds,
 	foldEntitySightingIntoPendingProposal,
-	getBalance,
 	getImportJob,
 	ImportLeaseLostError,
 	InsufficientCreditsError,
-	previewCharge,
+	holdUnits,
+	listByoKeys,
+	hasSpentIdempotencyKey,
+	releaseHold,
+	renewHold,
+	availableCredits,
 	importQuotaForUser,
 	importUsageForUser,
 	isRelationTypeProposalKind,
@@ -152,7 +156,8 @@ import {
 	hasOwnKey,
 	runForAccount,
 	resolveModel,
-	ModelNotConfiguredError
+	ModelNotConfiguredError,
+	ownTextKeysEnabled
 } from '@canonry/ai';
 import { aliasLanguagesFromFrontmatter, tagAliasesFromSource } from './alias-tags.js';
 import type {
@@ -268,15 +273,15 @@ export async function createImportJobWithinQuota(
 	input: CreateImportJobInput & { estimate: ImportEstimate }
 ): Promise<ImportJobRow> {
 	if (input.createdBy) {
-		const [quota, usage, balance] = await Promise.all([
+		const [quota, usage, available] = await Promise.all([
 			importQuotaForUser(db, input.createdBy),
 			importUsageForUser(db, input.createdBy, periodStartFloor(input)),
-			getBalance(db, input.createdBy)
+			availableCredits(db, input.createdBy)
 		]);
 		const check = checkImportQuota({
 			quota,
 			usage,
-			availableCredits: balance.totalCredits,
+			availableCredits: available,
 			estimate: {
 				...input.estimate,
 				estimatedCredits: await importCredits(db, input.createdBy, input.estimate.estimatedCredits)
@@ -819,20 +824,83 @@ export class ImportJobRunner {
 		}
 
 		const documentPrice = await chargeFor(db, 'import.document');
+		const { userId } = params;
+		// LOR-1972: the documents this account still has to pay for. A resumed job has charged
+		// some already, and reading those again costs it nothing.
+		const unpaid = new Set<string>();
+		// What is held again (`holdUnpaid`) is the price of these alone.
+		if (userId && documentPrice.credits > 0) {
+			for (const doc of documentsToRun) {
+				if (!(await hasSpentIdempotencyKey(db, documentChargeKey(params.dbJobId, doc.id)))) {
+					unpaid.add(doc.id);
+				}
+			}
+		}
+		/** Sets aside the price of the unpaid documents, as many as the balance covers, under the
+		 * job's own id: taken again, by a restart or a later call, it replaces what was held. */
+		const holdUnpaid = async (): Promise<number> => {
+			if (!userId || unpaid.size === 0) return 0;
+			const hold = await holdUnits(db, {
+				id: params.dbJobId,
+				userId,
+				operation: 'import.document',
+				credits: documentPrice.credits,
+				units: unpaid.size
+			});
+			return hold?.units ?? 0;
+		};
+		// Nothing is held for an import that runs wholly on the GM's own keys (LOR-1695).
+		const platformPays =
+			userId !== null &&
+			unpaid.size > 0 &&
+			(await importCredits(db, userId, documentPrice.credits)) > 0;
+		let documents = documentsToRun;
+		const covered = platformPays ? await holdUnpaid() : 0;
+		// A key of the GM's own may carry what the balance does not cover: then every document is
+		// read, and each call that would be ours is refused as it comes (`beforeOurs`).
+		if (
+			platformPays &&
+			covered < unpaid.size &&
+			!(ownTextKeysEnabled() && (await listByoKeys(db, userId)).some((key) => key.active))
+		) {
+			const beyond = new Set([...unpaid].slice(covered));
+			for (const id of beyond) unpaid.delete(id);
+			documents = documentsToRun.filter((doc) => !beyond.has(doc.id));
+		}
+		/** Some documents are left unread because the balance does not cover them. */
+		const uncovered = documents.length < documentsToRun.length;
 		const job: ImportJob = {
 			id: params.dbJobId,
 			playbook: params.playbook,
-			documents: documentsToRun,
+			documents,
 			budget: params.budget,
 			sources: params.sources,
 			images: params.images,
 			entityKinds: await listEntityKindsForUniverse(db, params.universeId)
 		};
 
-		const timeoutHandle = setTimeout(() => params.driver.cancel(params.dbJobId), params.timeoutMs);
+		let timedOut = false;
+		const timeoutHandle = setTimeout(() => {
+			timedOut = true;
+			params.driver.cancel(params.dbJobId);
+		}, params.timeoutMs);
 		/** LOR-1695: the documents a call of ran on the GM's key, and those one ran on ours. */
 		const ownKeyDocuments = new Set<string>();
 		const platformDocuments = new Set<string>();
+		/** LOR-1972: documents a model read on our account that are not charged yet. */
+		const unbilled = new Set<string>();
+		const chargeDocument = async (conn: Db, documentId: string): Promise<void> => {
+			if (!userId) return;
+			await spendCredits(conn, {
+				userId,
+				universeId: params.universeId,
+				operation: 'import.document',
+				credits: documentPrice.credits,
+				idempotencyKey: documentChargeKey(params.dbJobId, documentId),
+				modelCallId: lastModelCallIdByDocument.get(documentId) ?? null,
+				holdId: params.dbJobId
+			});
+		};
 		const buffers = new Map<string, DocumentBuffer>();
 		const sourcePathByDocument = new Map(documentsToRun.map((doc) => [doc.id, doc.sourcePath]));
 		const partialLossByDocument = new Map<string, number>();
@@ -857,17 +925,17 @@ export class ImportJobRunner {
 				// LOR-1716: a call that takes no key of the GM's, though the run may have been
 				// admitted as free, is sent only while the balance covers the document it is for.
 				beforeOurs: async () => {
-					if (!params.userId) return;
-					try {
-						await previewCharge(db, params.userId, documentPrice.credits);
-					} catch (error) {
-						if (error instanceof InsufficientCreditsError) outOfCredits = true;
-						throw error;
-					}
+					if (!userId || unpaid.size === 0 || (await holdUnpaid()) > 0) return;
+					outOfCredits = true;
+					throw new InsufficientCreditsError(
+						userId,
+						documentPrice.credits,
+						await availableCredits(db, userId)
+					);
 				}
 			};
 			const readDocuments = async () => {
-				const stream = switchedOff ? [] : params.driver.startJob(job);
+				const stream = switchedOff || documents.length === 0 ? [] : params.driver.startJob(job);
 				for await (const event of stream) {
 					// The document whose call was refused is left unread, to be read again.
 					if (outOfCredits) break;
@@ -878,7 +946,11 @@ export class ImportJobRunner {
 						params,
 						checkpoint,
 						buffers,
-						documentPriceCredits: documentPrice.credits,
+						chargeDocument,
+						unbilled,
+						unpaid,
+						platformPays,
+						timedOut: () => timedOut,
 						contentHashByDocument,
 						sourcePathByDocument,
 						partialLossByDocument,
@@ -901,6 +973,21 @@ export class ImportJobRunner {
 			await runForAccount(db, params.userId, new Set(), readDocuments, calls);
 		} finally {
 			clearTimeout(timeoutHandle);
+			if (userId) {
+				const now = await getImportJob(db, params.dbJobId);
+				// A job another process took over is that process's to charge and to hold for.
+				if (!leaseHolder || now.leaseHolder === leaseHolder) {
+					// Stopped by the GM, the job or the switch, under a document a model was
+					// reading: it was read. A run that broke, or ran out of time, was our failure.
+					if (!timedOut && (switchedOff || now.status === 'cancelled')) {
+						for (const documentId of unbilled) {
+							await chargeDocument(db, documentId);
+							unpaid.delete(documentId);
+						}
+					}
+					await releaseHold(db, params.dbJobId);
+				}
+			}
 		}
 
 		// A job-wide credit ceiling (as opposed to a per-document step ceiling) stops the
@@ -916,13 +1003,14 @@ export class ImportJobRunner {
 		const finalStatus = outOfCredits
 			? 'stopped_at_ceiling'
 			: statusOf(statusesBefore, everyDocumentSettled);
+		const noCredits = outOfCredits || (uncovered && finalStatus === 'stopped_at_ceiling');
 		const totals = {
 			documents: settledBefore + outcomes.length,
 			proposals: jobRow.proposalsEmitted + proposalsEmitted
 		};
 		const settled = await settleImportJob(db, params.dbJobId, {
 			status: finalStatus,
-			outcomeNote: outOfCredits
+			outcomeNote: noCredits
 				? JSON.stringify({ v: 1, kind: 'no_credits' } satisfies OutcomeNotePayload)
 				: buildOutcomeNote(documentsToRun, outcomes, totals, finalStatus, leftOut, switchedOff),
 			// A resumed run adds to what the earlier one left (the row is 0 on a first run).
@@ -970,7 +1058,15 @@ interface HandleEventContext {
 	params: RunImportJobParams;
 	checkpoint: CheckpointShape;
 	buffers: Map<string, DocumentBuffer>;
-	documentPriceCredits: number;
+	/** Takes one document's price out of the job's hold, once per job and document. */
+	chargeDocument: (conn: Db, documentId: string) => Promise<void>;
+	/** Documents a model read on our account that are not charged yet. */
+	unbilled: Set<string>;
+	/** Documents whose price the job still holds for. */
+	unpaid: Set<string>;
+	/** This account pays for the run, rather than its own keys. */
+	platformPays: boolean;
+	timedOut: () => boolean;
 	/** Populated once per document in `run()`, from the same `hashOf` call that already
 	 * decides whether to skip it. Threaded down to `matchEvidence` so a later accept
 	 * (`acceptImportProposal`, called from the review UI, not from this file) can record
@@ -1005,6 +1101,10 @@ interface HandleEventContext {
 	platformDocuments: Set<string>;
 	onDocumentSettled: (outcome: DocumentOutcome) => void;
 }
+
+/** One charge per job and document, however many runs read it. */
+const documentChargeKey = (jobId: string, documentId: string) =>
+	`import-document:${jobId}:${documentId}`;
 
 const DOCUMENT_TERMINAL_STATUSES: readonly DocumentStatus[] = [
 	'finished',
@@ -1057,6 +1157,10 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 		});
 		ctx.lastModelCallIdByDocument.set(event.documentId, modelCallId);
 		(event.ownKey ? ctx.ownKeyDocuments : ctx.platformDocuments).add(event.documentId);
+		if (!event.ownKey) {
+			ctx.unbilled.add(event.documentId);
+			await renewHold(ctx.params.db, ctx.params.dbJobId);
+		}
 		return;
 	}
 
@@ -1087,6 +1191,14 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 	let truncatedPools = 0;
 	let narrowedPools = 0;
 	const { status, documentId } = event;
+	// A call cut off in flight reported no usage, and the model had the document all the same.
+	if (
+		ctx.platformPays &&
+		event.detail === 'cancelled mid-step' &&
+		!ctx.ownKeyDocuments.has(documentId)
+	) {
+		ctx.unbilled.add(documentId);
+	}
 	// The checkpoint and the charge of a document, written in the transaction that writes its
 	// proposals, so a run that dies leaves all of them or none and the next one reads the
 	// document once (LOR-1714). The checkpoint goes first: it refuses a job taken from this
@@ -1112,17 +1224,13 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 				? { leaseHolder: ctx.params.leaseHolder, onlyWhileRunning: true }
 				: {})
 		});
-		// Nothing is charged for a document read wholly on the GM's own key (LOR-1695).
+		// LOR-1972: a document a model read is charged whatever it proposed, unless reading it
+		// failed or ran out of the job's time. Nothing is charged for one read wholly on the GM's
+		// own key (LOR-1695).
 		const onOwnKey = ctx.ownKeyDocuments.has(documentId) && !ctx.platformDocuments.has(documentId);
-		if (proposals > 0 && ctx.params.userId && !onOwnKey) {
-			await spendCredits(db, {
-				userId: ctx.params.userId,
-				universeId: ctx.params.universeId,
-				operation: 'import.document',
-				credits: ctx.documentPriceCredits,
-				idempotencyKey: `import-document:${ctx.params.dbJobId}:${documentId}`,
-				modelCallId: ctx.lastModelCallIdByDocument.get(documentId) ?? null
-			});
+		const ourFailure = status === 'failed' || (status === 'cancelled' && ctx.timedOut());
+		if ((proposals > 0 || ctx.unbilled.has(documentId)) && !onOwnKey && !ourFailure) {
+			await ctx.chargeDocument(db, documentId);
 		}
 	};
 	const buffer = ctx.buffers.get(documentId);
@@ -1141,8 +1249,12 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 		truncatedPools = materialized.truncatedPools;
 		narrowedPools = materialized.narrowedPools;
 	} else {
-		await settle(ctx.params.db, 0, []);
+		// One transaction, as with proposals: the checkpoint and the charge land together.
+		await ctx.params.db.transaction((tx) => settle(tx as unknown as Db, 0, []));
 	}
+	// Past the commit: a charge that rolled back is still owed.
+	ctx.unbilled.delete(documentId);
+	ctx.unpaid.delete(documentId);
 
 	ctx.onDocumentSettled({
 		documentId: event.documentId,

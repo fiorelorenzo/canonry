@@ -797,6 +797,15 @@ export const it: Messages = {
 			'Quando il Loremaster parla con te, segue la lingua della tua interfaccia, non quella della voce. Chiedi al tuo account in italiano di una voce in inglese, e la risposta arriva in italiano - è l\u2019opposto della regola qui sopra, apposta: quella regola governa cosa finisce scritto nel tuo canone, questa governa cosa ti viene detto a riguardo.'
 	},
 
+	limits: {
+		tooLong: (max) =>
+			`Il testo è più lungo di quanto Canonry legga in una volta. Il limite è di ${numberFormat('it', { useGrouping: 'always' }).format(max)} caratteri.`,
+		entryTooLong: (name, max) =>
+			`${name} è rimasta senza bozza: il suo testo supera i ${numberFormat('it', { useGrouping: 'always' }).format(max)} caratteri che Canonry legge in una volta.`,
+		tooFast: 'Troppe ricerche tutte insieme. Aspetta un minuto.',
+		notEnoughCredits: 'Non bastano i crediti per scriverlo. Non è stato addebitato nulla.'
+	},
+
 	entry: {
 		deletion: {
 			link: 'Elimina voce',

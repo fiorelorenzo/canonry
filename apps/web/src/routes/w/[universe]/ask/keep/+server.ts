@@ -18,9 +18,9 @@
 import { error } from '@sveltejs/kit';
 import { and, eq, inArray, isNull, or, keepAnswer, universeAccessBySlug } from '@canonry/db';
 import { entity, dataSource } from '@canonry/db/schema';
-import { resolveModel, ModelNotConfiguredError } from '@canonry/ai';
 import { messages } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
+import { answeringModel } from '#lib/server/ask/answering-model.ts';
 import { keepRequestSchema } from '#lib/server/ask/keep-request.ts';
 import { takeTurnLoss } from '#lib/server/ask/turn-loss.ts';
 import type { RequestHandler } from './$types';
@@ -73,23 +73,10 @@ export const POST: RequestHandler = async ({ request, params, locals }) => {
 		if (found.length !== citedSourceIds.length) error(400, t.sourceNotInUniverse);
 	}
 
-	// Guardrail 5, resolved rather than accepted from the caller. Null on both when writing is
-	// switched off for this universe, which is `runAsk`'s reading-only branch: the answer is
-	// the GM's own sentences quoted back, no model call happened, and the record has to keep
-	// saying so. A model swapped in the admin panel between the ask and the keep would be
-	// recorded here instead of the one that actually answered, which is a seconds-wide window
-	// and still a truer answer than trusting the body.
-	let provider: string | null = null;
-	let modelId: string | null = null;
-	if (access.universe.aiEnabled) {
-		try {
-			const model = await resolveModel(conn, 'premium');
-			provider = model.provider;
-			modelId = model.modelId;
-		} catch (err) {
-			if (!(err instanceof ModelNotConfiguredError)) throw err;
-		}
-	}
+	// A model swapped in the admin panel between the ask and the keep would be recorded here
+	// instead of the one that actually answered, which is a seconds-wide window and still a
+	// truer answer than trusting the body.
+	const { provider, modelId } = await answeringModel(conn, access.universe.aiEnabled);
 
 	// Issue #699, and the same principle as the block above: what the turn could not finish
 	// is resolved here from what the stream itself observed, never read off the body. The

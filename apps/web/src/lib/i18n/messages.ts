@@ -869,6 +869,14 @@ export interface Messages {
 		limitCopilotDirection: string;
 	};
 
+	/** LOR-1972: what one request may carry, and what it says when it carries more. */
+	limits: {
+		tooLong: (max: number) => string;
+		entryTooLong: (name: string, max: number) => string;
+		tooFast: string;
+		notEnoughCredits: string;
+	};
+
 	/** Issue #121's sweep: the entry page and its editor - relations, facts, media,
 	 * audit flags, revision history, the mention menu, the formatting toolbar. */
 	entry: {

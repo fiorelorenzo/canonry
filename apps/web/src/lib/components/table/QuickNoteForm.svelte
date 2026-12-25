@@ -17,6 +17,7 @@
 	 * The whole surface is behind a client-side toggle, so there is no `<noscript>`
 	 * fallback here and nothing for one to post to.
 	 */
+	import { MAX_NOTE_CHARS } from '#lib/bounds.ts';
 	import { untrack } from 'svelte';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { Combobox } from '#lib/components/ui/combobox/index.ts';
@@ -93,7 +94,13 @@
 		<label for="table-note-text" class="text-body font-semibold text-ink">
 			{t.note}
 		</label>
-		<Textarea id="table-note-text" bind:value={note} rows={3} placeholder={t.notePlaceholder} />
+		<Textarea
+			id="table-note-text"
+			bind:value={note}
+			rows={3}
+			maxlength={MAX_NOTE_CHARS}
+			placeholder={t.notePlaceholder}
+		/>
 	</div>
 	<div class="flex justify-end gap-2">
 		<Button type="button" variant="secondary" class="h-11" onclick={onCancel}>
