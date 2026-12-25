@@ -1,79 +1,82 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ask } from './conversation.ts';
-import {
-	forgetConversation,
-	quickAskState,
-	scopeConversation,
-	startConversation
-} from './quick-ask-state.svelte.ts';
+import { quickAskState, startConversation } from './quick-ask-state.svelte.ts';
 
 vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/w/valdoria') } }));
 vi.mock('#lib/components/loremaster/signals.svelte.ts', () => ({
 	refreshLoremaster: vi.fn()
 }));
 
-const asker = { universeSlug: 'valdoria', context: null, failedMessage: '', keepFailedMessage: '' };
+const asker = {
+	universeSlug: 'valdoria',
+	context: null,
+	failedMessage: '',
+	keepFailedMessage: 'Not kept.'
+};
 
-/** An answer that arrives only when told to, and a record of what was kept. */
-function server() {
-	const kept: { conversationId: string; answer: string }[] = [];
+/** An answer that arrives only when told to, saying what the server kept, and every request. */
+function server(exchangeId: string | null = 'k1') {
+	const requests: { url: string; body: { conversationId: string } }[] = [];
 	let finish: () => void = () => {};
 	vi.stubGlobal('fetch', async (url: string, init: { body: string }) => {
-		if (url.endsWith('/keep')) {
-			kept.push(JSON.parse(init.body));
-			return new Response('{"id":"k1"}', { status: 201 });
-		}
-		const body = new ReadableStream<Uint8Array>({
-			start(controller) {
-				finish = () => {
-					const events =
-						'event: token\ndata: {"delta":"The captain."}\n\n' +
-						'event: done\ndata: {"generated":true}\n\n';
-					controller.enqueue(new TextEncoder().encode(events));
-					controller.close();
-				};
-			}
-		});
-		return new Response(body);
+		const body = JSON.parse(init.body) as { conversationId: string };
+		requests.push({ url, body });
+		return new Response(
+			new ReadableStream<Uint8Array>({
+				start(controller) {
+					finish = () => {
+						const done = { generated: true, conversationId: body.conversationId, exchangeId };
+						const events =
+							'event: token\ndata: {"delta":"The captain."}\n\n' +
+							`event: done\ndata: ${JSON.stringify(done)}\n\n`;
+						controller.enqueue(new TextEncoder().encode(events));
+						controller.close();
+					};
+				}
+			})
+		);
 	});
-	return { kept, finish: () => finish() };
+	return { requests, finish: () => finish() };
 }
 
-describe('an answer still on its way when the conversation is left', () => {
+describe('asking, when the server keeps the answer (LOR-1985)', () => {
 	afterEach(() => vi.unstubAllGlobals());
 
-	it('is kept, under the conversation it was asked in', async () => {
-		const { kept, finish } = server();
+	it('sends one request per question, and a follow-up under the same conversation', async () => {
+		const { requests, finish } = server();
 		startConversation();
 		const asked = quickAskState.conversationId;
+		for (const question of ['Who was Aldric?', 'And after?']) {
+			const answering = ask(question, asker);
+			await vi.waitFor(() => expect(requests.at(-1)).toBeDefined());
+			finish();
+			await answering;
+		}
+		expect(requests.map((request) => [request.url, request.body.conversationId])).toEqual([
+			['/w/valdoria/ask', asked],
+			['/w/valdoria/ask', asked]
+		]);
+		expect(quickAskState.turns.map((turn) => turn.keepError)).toEqual([null, null]);
+	});
+
+	it('leaves a conversation started meanwhile alone when the answer ends', async () => {
+		const { finish } = server();
+		startConversation();
 		const answering = ask('Who was Aldric?', asker);
 		startConversation();
+		const next = quickAskState.conversationId;
 		finish();
 		await answering;
-		await vi.waitFor(() => expect(kept).toHaveLength(1));
-		expect(kept[0]).toMatchObject({ conversationId: asked, answer: 'The captain.' });
+		expect(quickAskState.conversationId).toBe(next);
 		expect(quickAskState.turns).toEqual([]);
 	});
 
-	it('is not written back into a conversation the GM deleted meanwhile', async () => {
-		const { kept, finish } = server();
+	it('says so under an answer the server could not keep', async () => {
+		const { finish } = server(null);
 		startConversation();
 		const answering = ask('Who was Aldric?', asker);
-		forgetConversation(quickAskState.conversationId);
 		finish();
 		await answering;
-		expect(kept).toEqual([]);
-	});
-
-	it('is not kept once the account it was asked by has gone', async () => {
-		const { kept, finish } = server();
-		scopeConversation('gm', 'valdoria');
-		const answering = ask('Who was Aldric?', asker);
-		scopeConversation(null, null);
-		scopeConversation('other', 'valdoria');
-		finish();
-		await answering;
-		expect(kept).toEqual([]);
-		scopeConversation(null, null);
+		expect(quickAskState.turns[0]!.keepError).toBe('Not kept.');
 	});
 });

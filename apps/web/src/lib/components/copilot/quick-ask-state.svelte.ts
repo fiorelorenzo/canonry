@@ -1,7 +1,7 @@
 /**
  * The conversation with the Loremaster, outside any component: the pane beside a page and the
  * Ask page at full width draw the same one, the phone's top bar opens the pane, and a
- * navigation changes neither (R5). Every turn is kept as it completes (#437), so `turns` is a
+ * navigation changes neither (R5). The server keeps every turn as it completes (#437, LOR-1985), so `turns` is a
  * view of the conversation and not its only copy; `conversationId` is what ties the kept rows
  * together, fresh whenever a new conversation starts.
  */
@@ -56,15 +56,7 @@ export function scopeConversation(userId: string | null, universeSlug: string | 
 	}
 }
 
-/** Conversations the GM deleted here: an answer still on its way is not written back. */
-// eslint-disable-next-line svelte/prefer-svelte-reactivity -- nothing draws it
-const forgotten = new Set<string>();
-
+/** The GM deleted this conversation: if it is the one on screen, a new one starts. */
 export function forgetConversation(conversationId: string): void {
-	forgotten.add(conversationId);
 	if (quickAskState.conversationId === conversationId) startConversation();
-}
-
-export function isForgotten(conversationId: string): boolean {
-	return forgotten.has(conversationId);
 }

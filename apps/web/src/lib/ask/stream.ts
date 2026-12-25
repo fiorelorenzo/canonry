@@ -11,13 +11,9 @@
  * rather than as `undefined` rendered into the page. `done` carries `answer` and `credits`
  * too, which nothing here reads: the answer arrived token by token already.
  *
- * Nothing here writes anything. `keepAnswer` is the one call that does, and it posts the
- * `keepRequestSchema` shape from `#lib/server/ask/keep-request.ts` (#290): the universe,
- * the account, the locale and the provider are all resolved server-side, so a caller
- * cannot set the guardrail 5 disclosure that ends up beside the record.
+ * Nothing here writes anything: the route keeps every answer itself (LOR-1985).
  */
 import { z } from 'zod';
-import type { KeepRequestSource } from '#lib/server/ask/keep-request.ts';
 
 export type AskDetailLevel = '1_line' | 'short' | 'normal' | 'detailed' | 'full';
 
@@ -119,16 +115,10 @@ const doneEventSchema = z.object({
 		.object({ truncated: z.boolean(), lostProposals: z.number() })
 		.nullish()
 		.transform((value) => value ?? null),
-	/** Issue #699: an opaque handle on the same fact, which `keepAnswer` below hands back so
-	 * the server can write the record from its own copy rather than from the body. Nothing on
-	 * screen reads it; `loss` above is what the panel paints. Optional for the same reason
-	 * `loss` is: a `done` frame without it is still a settled turn, it just keeps a record
-	 * that honestly says nothing about completeness. */
-	turnId: z
-		.string()
-		.uuid()
-		.nullish()
-		.transform((value) => value ?? undefined)
+	/** LOR-1985: the conversation the turn is kept in, and its record; `null` when nothing was
+	 * kept. Optional, like `loss`, for a server from before it. */
+	conversationId: z.string().optional(),
+	exchangeId: z.string().nullable().optional()
 });
 const errorEventSchema = z.object({
 	message: z.string(),
@@ -233,7 +223,7 @@ export async function streamAsk(
 		 * never the enforcement point. */
 		history?: AskHistoryTurn[];
 		context?: AskContext | null;
-		/** Where the server keeps the turn if this page goes away before the answer ends. */
+		/** What the server keeps the turn under. */
 		conversationId?: string;
 		askedFromPath?: string;
 	},
@@ -253,72 +243,4 @@ export async function streamAsk(
 	});
 	if (!response.ok || !response.body) throw new AskTransportError();
 	await consumeAskStream(response.body, handlers);
-}
-
-/**
- * The sources a kept record cites, as references rather than as the prose that was
- * rendered from them: the row cites the entry, and the sentence the answer was grounded
- * on. Shared by both surfaces so one of them cannot quietly start sending a shape the
- * endpoint rejects.
- *
- * Issue #535: an indexed source stores `statement`, the sentence, where it used to store
- * `text`, the whole retrieved chunk. A stored citation that is a paragraph is the
- * entry-level pointer this issue replaces, and W3 made the stored form the durable one.
- */
-export function keepSourcePayload(sources: readonly AskSource[]): KeepRequestSource[] {
-	return sources.map((source) =>
-		source.kind === 'own_canon'
-			? { kind: 'own_canon', entityId: source.entityId, statement: source.statement }
-			: {
-					kind: 'indexed',
-					dataSourceId: source.dataSourceId,
-					pageTitle: source.pageTitle,
-					url: source.url,
-					statement: source.statement
-				}
-	);
-}
-
-/** Posts `POST /w/<universe>/ask/keep` (#290) and returns the new record's id. Throws on
- * any non-2xx, so a caller shows its own "could not keep that" wording rather than
- * inventing a reason. */
-export async function keepAnswer(args: {
-	universeSlug: string;
-	question: string;
-	answer: string;
-	detailLevel: AskDetailLevel;
-	askedFromPath: string;
-	sources: readonly AskSource[];
-	/** Issue #437, decision T10, and issue #455, decision U11: which conversation this
-	 * turn belongs to. Both callers - the docked panel's own `quickAskState.conversationId`
-	 * and the Ask page's own conversation id, minted the moment a fresh conversation's
-	 * first question is sent - always supply one now, so every turn asked in one session
-	 * groups back together. Left optional on the wire rather than required: the
-	 * `keepRequestSchema` field and the column behind it both still default to a fresh
-	 * id for whatever future caller has nothing to group against. */
-	conversationId?: string;
-	/** Issue #699: the `turnId` this turn's own `done` event carried. The endpoint redeems it
-	 * for the loss it filed and writes that; a body without one keeps a record whose two
-	 * truncation columns stay null, meaning "we do not know". Deliberately not the loss
-	 * itself: see `#lib/server/ask/turn-loss.ts`. */
-	turnId?: string;
-}): Promise<string> {
-	const response = await fetch(`/w/${args.universeSlug}/ask/keep`, {
-		method: 'POST',
-		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify({
-			question: args.question,
-			answer: args.answer,
-			detailLevel: args.detailLevel,
-			askedFromPath: args.askedFromPath,
-			sources: keepSourcePayload(args.sources),
-			conversationId: args.conversationId,
-			turnId: args.turnId
-		})
-	});
-	if (!response.ok) throw new Error(`keep failed with ${response.status}`);
-	const body: unknown = await response.json();
-	const parsed = z.object({ id: z.string() }).safeParse(body);
-	if (!parsed.success) throw new Error('keep returned no id');
-	return parsed.data.id;
 }

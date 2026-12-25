@@ -2796,9 +2796,6 @@ export const it: Messages = {
 			},
 			keep: {
 				failed: 'Non è stato possibile conservare questa risposta.',
-				invalidRequest: 'Questa risposta non può essere conservata così come è stata inviata.',
-				sourceNotInUniverse: 'Una di queste fonti non appartiene a questo universo.',
-				methodNotAllowed: 'Invia con POST una risposta da conservare.',
 				// The elision stays on the prefix, so the link's own text is a real word rather
 				// than something starting with an apostrophe.
 				noteLinkBefore:

@@ -2883,16 +2883,11 @@ export interface Messages {
 				notice: string;
 				proposalsLost: (count: number) => string;
 			};
-			/** #290 (decision O3), its manual half repealed by #437 (T10) and #455 (U11):
-			 * every turn is kept automatically now, so nothing here is a button's own label
-			 * any more. What is left: the server's own rejection wording for a malformed
-			 * `POST .../ask/keep`, the quiet line a failed auto-keep shows beside its turn
-			 * (`failed`), and the guardrail 5 policy link `history.note` ends in. */
+			/** #290 (decision O3): every turn is kept by the server. `failed` is the line under
+			 * an answer it could not keep, and the rest is the guardrail 5 policy link
+			 * `history.note` ends in. */
 			keep: {
 				failed: string;
-				invalidRequest: string;
-				sourceNotInUniverse: string;
-				methodNotAllowed: string;
 				noteLinkBefore: string;
 				noteLink: string;
 				historyLink: string;

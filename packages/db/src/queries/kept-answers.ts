@@ -35,6 +35,34 @@ export class KeptAnswerSourceInvalidError extends Error {
 	}
 }
 
+const keptInConversation = (universeId: string, keptBy: string, conversationId: string) =>
+	and(
+		eq(keptAnswer.universeId, universeId),
+		eq(keptAnswer.keptBy, keptBy),
+		eq(keptAnswer.conversationId, conversationId)
+	);
+
+/** Whether this account has a kept turn under `conversationId` in this universe. */
+export async function hasKeptConversation(
+	db: Db,
+	input: { universeId: string; keptBy: string; conversationId: string }
+): Promise<boolean> {
+	const rows = await db
+		.select({ id: keptAnswer.id })
+		.from(keptAnswer)
+		.where(keptInConversation(input.universeId, input.keptBy, input.conversationId))
+		.limit(1);
+	return rows.length > 0;
+}
+
+/** A follow-up of a conversation the GM deleted while it was being answered. */
+export class KeptConversationGoneError extends Error {
+	constructor(readonly conversationId: string) {
+		super(`conversation ${conversationId} was deleted`);
+		this.name = 'KeptConversationGoneError';
+	}
+}
+
 /** One citation as it was shown beside the answer. Mirrors `runAsk`'s `AskSource` union,
  * reduced to what a record needs: the reference (`entityId`, or `dataSourceId` with the
  * page's title and URL) plus the sentence it was grounded on. Names, attribution and
@@ -80,6 +108,9 @@ export interface KeepAnswerInput {
 	 * codebase always sends one today (issue #455), but a future one-off caller with
 	 * nothing to group against is still free to omit it. */
 	conversationId?: string;
+	/** LOR-1985: the conversation had kept turns when this one was asked. Deleted since, it
+	 * stays deleted: `KeptConversationGoneError` and nothing written. */
+	followUp?: boolean;
 	/** Issue #699: what the turn could not finish, exactly as `AskResult.loss` reported it.
 	 * Omit it and both columns stay null, which is the honest record for a caller that has no
 	 * way to know - a turn kept through a path that never observed the stream. Pass
@@ -88,14 +119,13 @@ export interface KeepAnswerInput {
 	 *
 	 * Resolved server-side by its caller, never taken from a request body: a client that can
 	 * say an answer was not truncated is a client that can launder a bad answer. See
-	 * `apps/web/src/lib/server/ask/turn-loss.ts` for how the web app gets it there. */
+	 * `apps/web/src/lib/server/ask/keep-turn.ts`, the web app's one writer. */
 	loss?: { truncated: boolean; lostProposals: number } | null;
 	/** In the order they were shown, which is retrieval order. */
 	sources: KeepAnswerSourceInput[];
 }
 
-/** The interface #285's "keep" exit calls, through
- * `POST /w/[universe]/ask/keep` in apps/web. One transaction: the answer and every citation
+/** The one writer of a kept answer. One transaction: the answer and every citation
  * land together or not at all, because a kept answer with half its evidence would be a
  * worse record than no row. */
 export async function keepAnswer(db: Db, input: KeepAnswerInput): Promise<KeptAnswerRow> {
@@ -112,6 +142,17 @@ export async function keepAnswer(db: Db, input: KeepAnswerInput): Promise<KeptAn
 	});
 
 	return db.transaction(async (tx) => {
+		if (input.followUp && input.conversationId) {
+			// Locked, so a delete running now is waited for and then seen.
+			const earlier = await tx
+				.select({ id: keptAnswer.id })
+				.from(keptAnswer)
+				.where(keptInConversation(input.universeId, input.keptBy, input.conversationId))
+				.limit(1)
+				.for('update');
+			if (earlier.length === 0) throw new KeptConversationGoneError(input.conversationId);
+		}
+
 		const [row] = await tx
 			.insert(keptAnswer)
 			.values({

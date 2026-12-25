@@ -36,27 +36,28 @@ export function sortByDegradationOrder<T extends { kind: WarmArtifactKind }>(can
 		.map(({ candidate }) => candidate);
 }
 
-/** The seam between this package's trigger orchestration and the real warm budget: a
- * pre-generation permission check (so an expensive generator call is never made only to
- * be thrown away when the budget cannot cover it) and a post-generation spend attempt.
- * `spend` returns `false` rather than throwing when the authoritative balance can no
- * longer cover the charge (a race against a concurrent spend since `allow` was checked,
- * or a balance that moved for any other reason) - the caller's job on `false` is to
- * discard what it just generated rather than store something nobody paid for, never to
- * treat the exception as unexpected. `createDbWarmBudgetPort` (budget-live.ts) is the
- * production implementation, wired to @canonry/db's `spendWarmBudget` (which throws
- * `WarmBudgetExhaustedError` on that same race - the live port catches it and returns
- * `false`); tests can supply `createInMemoryWarmBudgetPort` instead, the same seam
- * discipline packages/import's driver and packages/eval's injected selectors already
- * use. */
+/** LOR-1985: the price of one artifact, set aside on the warm line before it is generated. */
+export interface WarmBudgetHold {
+	/** Charges it. `false` rather than a throw when the line cannot cover it after all (a hold
+	 * that outlived its time): the caller discards what it generated. */
+	spend(): Promise<boolean>;
+	/** Gives back what was not charged. Safe after `spend`. */
+	release(): Promise<void>;
+}
+
+/** The seam between this package's trigger orchestration and the real warm budget. The price
+ * is held before the generator runs, so of two candidates for the last credit one is generated
+ * and the other is refused, never generated and thrown away. `createDbWarmBudgetPort`
+ * (budget-live.ts) is the production implementation; tests can supply
+ * `createInMemoryWarmBudgetPort` instead, the same seam discipline packages/import's driver
+ * and packages/eval's injected selectors already use. */
 export interface WarmBudgetPort {
-	allow(input: { universeId: string; kind: WarmArtifactKind; credits: number }): Promise<boolean>;
-	spend(input: {
+	/** Null when the line cannot cover it: nothing is generated. */
+	hold(input: {
 		universeId: string;
 		kind: WarmArtifactKind;
-		subjectEntityId: string | null;
 		credits: number;
-	}): Promise<boolean>;
+	}): Promise<WarmBudgetHold | null>;
 }
 
 /** A fixed-total budget that runs its allow/spend decisions through @canonry/ai's actual
@@ -65,21 +66,31 @@ export interface WarmBudgetPort {
  * store/trigger tests that need *a* degrading budget without a database; production goes
  * through `createDbWarmBudgetPort` instead. */
 export function createInMemoryWarmBudgetPort(total: number): WarmBudgetPort & { spent: number } {
+	let held = 0;
 	const state = {
 		spent: 0,
-		async allow(input: { kind: WarmArtifactKind; credits: number }): Promise<boolean> {
-			return warmSpendAllowed({
+		async hold(input: { kind: WarmArtifactKind; credits: number }): Promise<WarmBudgetHold | null> {
+			const allowed = warmSpendAllowed({
 				budgetTotal: total,
-				remaining: total - state.spent,
+				remaining: total - state.spent - held,
 				cost: input.credits,
 				tier: warmTierOf(input.kind)
 			});
-		},
-		async spend(input: { kind: WarmArtifactKind; credits: number }): Promise<boolean> {
-			const allowed = await state.allow(input);
-			if (!allowed) return false;
-			state.spent += input.credits;
-			return true;
+			if (!allowed) return null;
+			held += input.credits;
+			let open = true;
+			const release = async (): Promise<void> => {
+				if (open) held -= input.credits;
+				open = false;
+			};
+			return {
+				async spend() {
+					await release();
+					state.spent += input.credits;
+					return true;
+				},
+				release
+			};
 		}
 	};
 	return state;

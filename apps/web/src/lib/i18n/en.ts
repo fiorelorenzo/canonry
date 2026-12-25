@@ -2734,9 +2734,6 @@ export const en: Messages = {
 			},
 			keep: {
 				failed: 'Could not keep that answer.',
-				invalidRequest: 'That answer cannot be kept as it was sent.',
-				sourceNotInUniverse: 'One of those sources does not belong to this universe.',
-				methodNotAllowed: 'POST an answer to keep it.',
 				noteLinkBefore: 'Which company reads your campaign to answer a question is named in the ',
 				noteLink: 'full policy',
 				historyLink: 'Conversations'

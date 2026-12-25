@@ -72,6 +72,8 @@ export const creditHold = pgTable(
 			.references(() => user.id, { onDelete: 'cascade' }),
 		operation: text('operation').notNull(),
 		credits: numeric('credits', { precision: 12, scale: 4, mode: 'number' }).notNull(),
+		/** LOR-1985: held on the warm line (`warm_budget_credits`) rather than on the balance. */
+		warm: boolean('warm').notNull().default(false),
 		expiresAt: timestamp('expires_at', { withTimezone: true }).notNull()
 	},
 	(t) => [index('credit_hold_user_idx').on(t.userId)]

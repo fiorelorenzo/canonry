@@ -47,10 +47,7 @@ export interface Turn {
 	generated: boolean | null;
 	/** #678: what the turn could not finish, or `null` when it finished. */
 	loss: AskDone['loss'];
-	/** #699: the id the server filed that loss under, redeemed by the record. */
-	lossId: string | undefined;
-	keeping: boolean;
-	keptId: string | null;
+	/** Said under a turn whose answer the server could not keep. */
 	keepError: string | null;
 }
 
@@ -69,9 +66,6 @@ export function newTurn(id: string, question: string, detailLevel: AskDetailLeve
 		failure: null,
 		generated: null,
 		loss: null,
-		lossId: undefined,
-		keeping: false,
-		keptId: null,
 		keepError: null
 	};
 }
@@ -84,8 +78,7 @@ export function turnFromKept(row: AskRowView): Turn {
 		record: row.sources.map(keptSource),
 		sourcesSeen: true,
 		generated: row.generated,
-		loss: row.loss,
-		keptId: row.id
+		loss: row.loss
 	};
 }
 

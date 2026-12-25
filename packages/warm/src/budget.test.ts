@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { createInMemoryWarmBudgetPort, sortByDegradationOrder, warmTierOf } from './budget.js';
+import {
+	createInMemoryWarmBudgetPort,
+	sortByDegradationOrder,
+	warmTierOf,
+	type WarmBudgetPort
+} from './budget.js';
+import type { WarmArtifactKind } from '@canonry/db/schema';
 
 describe('warmTierOf', () => {
 	it('classifies every warm artifact kind into exactly one tier', () => {
@@ -39,63 +45,34 @@ describe('sortByDegradationOrder', () => {
 });
 
 describe('createInMemoryWarmBudgetPort', () => {
+	/** Holds and charges, or answers false when the hold is refused. */
+	const spend = async (
+		port: WarmBudgetPort,
+		kind: WarmArtifactKind,
+		credits: number
+	): Promise<boolean> => {
+		const hold = await port.hold({ universeId: 'u1', kind, credits });
+		return hold ? hold.spend() : false;
+	};
+
 	it('degrades in the fixed order: media stops first, then drafts, text spends to zero', async () => {
-		// A small total with three roughly-equal charges makes the reserve boundaries land
-		// where each tier's cutoff is unambiguous.
 		const port = createInMemoryWarmBudgetPort(100);
-
-		// Spend down past media's floor (30% of 100 = 30 reserved for draft+text) but still
-		// above draft's floor (10 reserved for text).
-		expect(
-			await port.spend({ universeId: 'u1', kind: 'brief', subjectEntityId: null, credits: 65 })
-		).toBe(true);
-
-		// 35 remains: media needs to leave 30 behind, so a 10-credit media spend (leaving 25,
-		// below the 30 floor) is refused - media is the first tier to run dry.
-		expect(await port.allow({ universeId: 'u1', kind: 'portrait', credits: 10 })).toBe(false);
-		expect(
-			await port.spend({ universeId: 'u1', kind: 'portrait', subjectEntityId: null, credits: 10 })
-		).toBe(false);
-
-		// A draft only needs to leave 10 behind for text, so it still fits.
-		expect(await port.allow({ universeId: 'u1', kind: 'npc_draft', credits: 10 })).toBe(true);
-		expect(
-			await port.spend({ universeId: 'u1', kind: 'npc_draft', subjectEntityId: null, credits: 10 })
-		).toBe(true);
-
-		// 25 remains, all reserved for text; a further draft (needs to leave 10 for text) of
-		// 20 credits would breach that reserve and is refused.
-		expect(
-			await port.spend({ universeId: 'u1', kind: 'npc_draft', subjectEntityId: null, credits: 20 })
-		).toBe(false);
-
-		// Text has no floor: it can spend every remaining credit.
-		expect(
-			await port.spend({
-				universeId: 'u1',
-				kind: 'context_pack',
-				subjectEntityId: null,
-				credits: 25
-			})
-		).toBe(true);
-		expect(port.spent).toBe(100);
-
-		// The budget is now fully spent - text itself stops only once truly exhausted, not
-		// before, and never overspends past the total.
-		expect(
-			await port.spend({ universeId: 'u1', kind: 'brief', subjectEntityId: null, credits: 1 })
-		).toBe(false);
+		expect(await spend(port, 'brief', 65)).toBe(true);
+		// 35 remains: media needs to leave 30 behind, drafts 10, text nothing.
+		expect(await spend(port, 'portrait', 10)).toBe(false);
+		expect(await spend(port, 'npc_draft', 10)).toBe(true);
+		expect(await spend(port, 'npc_draft', 20)).toBe(false);
+		expect(await spend(port, 'context_pack', 25)).toBe(true);
+		expect(await spend(port, 'brief', 1)).toBe(false);
 		expect(port.spent).toBe(100);
 	});
 
-	it('never lets spend push the total past what was allocated', async () => {
+	it('counts what is held against what is left, until it is released', async () => {
 		const port = createInMemoryWarmBudgetPort(10);
-		expect(
-			await port.spend({ universeId: 'u1', kind: 'brief', subjectEntityId: null, credits: 7 })
-		).toBe(true);
-		expect(
-			await port.spend({ universeId: 'u1', kind: 'brief', subjectEntityId: null, credits: 7 })
-		).toBe(false);
+		const held = await port.hold({ universeId: 'u1', kind: 'brief', credits: 7 });
+		expect(await spend(port, 'brief', 7)).toBe(false);
+		await held!.release();
+		expect(await spend(port, 'brief', 7)).toBe(true);
 		expect(port.spent).toBe(7);
 	});
 });
