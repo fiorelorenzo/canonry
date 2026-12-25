@@ -1,8 +1,7 @@
 /**
  * /admin/indexing (#768): the staff view of the index catch-up mechanism, across every
- * universe. Same gate, chrome and shape as the three admin pages beside it, and no actions of
- * its own, so `requireAdmin` in `admin/+layout.server.ts` is the whole authorisation story
- * here (that file's doc comment covers why an action would need a second call).
+ * universe. Same gate (`#lib/server/route-gate.ts`), chrome and shape as the three admin pages
+ * beside it, and no actions of its own.
  *
  * **Why this is a staff page and not a row in universe settings.** #761 asked for one of the
  * two and #768 named both; the GM-facing half is deferred, not cancelled. It has to explain

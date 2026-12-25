@@ -1,7 +1,7 @@
 /**
  * Deleting one entry (LOR-1319): what goes with it, what happens to the entries that mention
  * it, and one button. A member who only reads the world is stopped before this route
- * (`world-gate.ts`).
+ * (`route-gate.ts`).
  */
 import { error, fail, redirect } from '@sveltejs/kit';
 import {

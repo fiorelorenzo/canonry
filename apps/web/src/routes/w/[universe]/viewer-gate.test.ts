@@ -92,8 +92,8 @@ describe('a viewer reads /p, not the GM side (LOR-1661)', () => {
 	});
 
 	/** What `handle` does with one request: whether the route ran, and what was answered instead. */
-	async function request(who: keyof typeof people, routeId: string, method: string) {
-		session.userId = people[who];
+	async function request(who: keyof typeof people | 'nobody', routeId: string, method: string) {
+		session.userId = who === 'nobody' ? null : people[who];
 		let ran = false;
 		const url = new URL(`http://canonry.test${routeId.replace('[universe]', slug)}`);
 		const event = {
@@ -140,9 +140,13 @@ describe('a viewer reads /p, not the GM side (LOR-1661)', () => {
 		for (const method of ['POST', 'DELETE']) {
 			expect(await request('viewer', routeId, method)).toMatchObject({ ran: false, status: 403 });
 		}
-		for (const who of ['owner', 'editor', 'stranger'] as const) {
-			// Who is not in the world gets the route's own 404.
+		for (const who of ['owner', 'editor'] as const) {
 			expect(await request(who, routeId, 'GET'), who).toMatchObject({ ran: true });
+		}
+		for (const who of ['stranger', 'nobody'] as const) {
+			for (const method of ['GET', 'POST']) {
+				expect(await request(who, routeId, method), who).toMatchObject({ ran: false, status: 404 });
+			}
 		}
 	});
 
