@@ -369,14 +369,16 @@ describe('a hostile notebook', () => {
 		await refused(() => ArchiveSourceReader.openUpload(data, 'n.onepkg'), 'too_large_unpacked');
 	});
 
-	it('is refused when its folder declares blocks of nothing before every file', async () => {
-		const data = cabinet(
-			Array.from({ length: 1_000 }, (_, i) => ({ size: 1, offset: i })),
-			0
+	it('is refused for a short block before the last, which every file would load again', async () => {
+		const data = cabinet([{ size: 1, offset: 0 }], 3);
+		// The first block's unpacked size, in its header where the folder says the blocks start.
+		new DataView(data.buffer, data.byteOffset).setUint16(
+			new DataView(data.buffer, data.byteOffset).getUint32(36, true) + 6,
+			0,
+			true
 		);
-		data[40] = 0xff;
-		data[41] = 0xff;
-		await refused(() => ArchiveSourceReader.openUpload(data, 'n.onepkg'), 'too_large_unpacked');
+		await refused(() => ArchiveSourceReader.openUpload(data, 'n.onepkg'), 'damaged');
+		expect(() => cabinetCost(data)).toThrow('short block');
 	});
 
 	it('leaves a real notebook of hundreds of megabytes inside the allowance', () => {
