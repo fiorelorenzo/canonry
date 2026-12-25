@@ -18,7 +18,7 @@ import { z } from 'zod';
 import { ASK_QUESTIONS, type AskQuestion } from '../corpus/gold.js';
 import { seedWorld } from '../corpus/seed.js';
 import { worldV1 } from '../corpus/valdoria-reach.js';
-import { benchEmbedder } from '../embedder.js';
+import { benchEmbedder, benchReranker } from '../embedder.js';
 import { topUpCredits } from '../fixture.js';
 import { indexCorpus } from '../index-corpus.js';
 import { judgeAdmission } from '../models/judge.js';
@@ -342,6 +342,7 @@ export const askSuite = defineSuite<Item>({
 				locale: asked.locale,
 				detailLevel: 'normal',
 				embedder: await benchEmbedder(ctx.db, universeId),
+				reranker: benchReranker(ctx.db, universeId),
 				modelFactory: ctx.modelFactory,
 				gateway: ctx.gateway
 			});

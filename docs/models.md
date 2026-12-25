@@ -218,7 +218,8 @@ again):
 How it reads:
 
 - **English to Italian is the weak direction**, 0.55 with the current model: an English question
-  about an Italian entry among English text.
+  about an Italian entry among English text. That is the model alone, reading bare passages:
+  through the product's search the same questions found 0.958 (below, LOR-1893).
 - **gemini-2 with prefixes** gains 6 questions there and loses none, gains 5 and loses none en →
   en, and ties the other two. Alone it is 3 net questions lower on rank in it → en and it → it.
 - **voyage-4-large with the hint** gains 7 and loses none en → it, and every other direction is a
@@ -305,7 +306,54 @@ answers the dense leg has started:
 | `cohere/rerank-v4-fast` | 1.000 | 0.950 | 238 ms | 0.002 |
 
 The gateway lists the first two Cohere models at price zero and bills 0.002 USD a search. Every one
-costs money per question, so none is shipped without Lorenzo's word.
+costs money per question, so none is shipped without Lorenzo's word. It was given on 2026-12-25
+(below).
+
+## December 2026: the reranker shipped, the embedding model kept (LOR-1893, LOR-1894)
+
+`voyage/voyage-4-large` was to replace `qwen3-embedding-4b` on the figure above, an English
+question finding an Italian passage 55 times in 100 against 85. Measured again before merging, on
+the same 20 questions among the same 2,296 English chunks, recall at 12, it was not switched:
+
+| measured how                                                       | qwen3-4b | voyage-4-large |
+| ------------------------------------------------------------------ | -------- | -------------- |
+| the model alone: bare passages, exact cosine (`embedding-compare`) | 0.550    | 0.850          |
+| the same, under each model's floor                                 | 0.550    | 0.775          |
+| `retrieveForUniverse`: entries indexed as a save does, words too   | 0.958    | 0.958          |
+| the same, reranked                                                 | 0.958    | 1.000          |
+
+Through the search as it runs, each entry also has the point of its name and the words leg reads
+titles, so the model alone says little about what a GM finds. MRR there was 0.788 and 0.770, and
+0.867 for both once reranked.
+
+**On a real world** (1,044 entries from a private notebook, every gold quote in one of them), 92
+answerable questions, 60 of them written from passages picked by a seed before any arm ran, a
+third of those sharing no word with the passage; each model at its floor. Recall at 12 of the gold
+quote, and MRR of the first right source:
+
+| group (n)           | qwen3          | qwen3 + rerank     | voyage         | voyage + rerank |
+| ------------------- | -------------- | ------------------ | -------------- | --------------- |
+| all (92)            | 0.891 / 0.665  | **0.940 / 0.932**  | 0.908 / 0.736  | 0.962 / 0.949   |
+| written apart (32)  | 0.969 / 0.843  | 0.984 / 0.977      | 0.984 / 0.904  | 0.984 / 0.979   |
+| seeded (60)         | 0.850 / 0.570  | 0.917 / 0.908      | 0.867 / 0.647  | 0.950 / 0.933   |
+| English (38)        | 0.908 / 0.569  | 0.961 / 0.974      | 0.961 / 0.762  | 0.961 / 0.961   |
+| Italian (54)        | 0.880 / 0.732  | 0.926 / 0.903      | 0.870 / 0.718  | 0.963 / 0.941   |
+| no shared word (20) | 0.600 / 0.255  | 0.800 / 0.800      | 0.650 / 0.301  | 0.850 / 0.850   |
+
+Question by question, reranking qwen3 is better on the first source's rank 34 times and worse once
+(recall 5 and 0). Voyage against qwen3, both reranked, is 3 and 1 (recall 2 and 0): no difference
+these questions can see. So the reranker ships on the embedding model Canonry already has, and
+nothing is re-indexed. The reranker adds about 310 ms at the median (p95 746 ms against 69), one of
+200 calls hit the 1.5 s limit, and it cost about EUR 0.0006 a search on this world, several times
+the EUR 0.0001 of the small one, as the passages and candidates are longer.
+
+**No floor on the reranker's score.** Its score was tried as the line under which a search returns
+nothing, on the gold questions of Valdoria and of the real world (150 answerable) and 63
+unanswerable ones (names of nothing, off topic, near topic, and the 8 written apart), half to
+choose and half held out. The highest floor that lost no right answer on the choosing half, 0.45,
+lost 4 of 75 held out. The floors that lose none (0.30 and under) empty 5 of 63. None of the 8
+unanswerable questions about the real world written apart is emptied under 0.50: they score like
+answers (median 0.62). Ask would still list what the words find for 19 of the 63.
 
 ## What was measured, and why it is measurable at all
 

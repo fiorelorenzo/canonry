@@ -10,7 +10,13 @@ import { modelConfig } from '@canonry/db/schema';
 import { openTestDb } from './test-db.js';
 import { embed, generateText } from 'ai';
 import { byokProviderOptions, MissingGatewayEnvError, readGatewayCredentials } from './gateway.js';
-import { createEmbeddingModel, createLanguageModel, UnknownProviderError } from './composition.js';
+import {
+	createEmbeddingModel,
+	createLanguageModel,
+	createRerankingModel,
+	providersFor,
+	UnknownProviderError
+} from './composition.js';
 
 /** Only the one field this test reads: the catalogue is external input, so it is parsed rather
  * than trusted, and a shape change fails here instead of somewhere confusing. */
@@ -76,6 +82,25 @@ describe('model construction', () => {
 
 	it('builds an embedding model, which had no counterpart before the switch', () => {
 		expect(createEmbeddingModel('google', 'gemini-embedding-001', credentials)).toBeTruthy();
+	});
+});
+
+describe('Voyage (LOR-1894)', () => {
+	const credentials = { apiKey: 'vck_test', baseUrl: 'http://127.0.0.1:1' };
+
+	it('is routed for reranking and for nothing else', () => {
+		expect(createRerankingModel('voyage', 'rerank-2.5', credentials)).toBeTruthy();
+		expect(() => createLanguageModel('voyage', 'voyage-4-large', credentials)).toThrow(
+			UnknownProviderError
+		);
+		expect(() => createEmbeddingModel('voyage', 'voyage-4-large', credentials)).toThrow(
+			UnknownProviderError
+		);
+		expect(() => createRerankingModel('openai', 'gpt-4.1-mini', credentials)).toThrow(
+			UnknownProviderError
+		);
+		expect(providersFor('embedding')).not.toContain('voyage');
+		expect(providersFor('rerank')).toEqual(['voyage']);
 	});
 });
 

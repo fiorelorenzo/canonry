@@ -14,7 +14,7 @@
  * middle of a GM's save. The list is what this gateway can actually route, not everything the
  * gateway supports.
  */
-import type { EmbeddingModel, LanguageModel } from 'ai';
+import type { EmbeddingModel, LanguageModel, RerankingModel } from 'ai';
 import { createGateway, type GatewayCredentials } from './gateway.js';
 import { ownKeyModel } from './own-key.js';
 
@@ -32,7 +32,7 @@ import { ownKeyModel } from './own-key.js';
  * `mistral-embed` is English-only per Mistral's own documentation, and our own measurement has it
  * losing 0.323 MRR when the question turns Italian, the worst of anything tested.
  */
-export const KNOWN_PROVIDERS = [
+const TEXT_PROVIDERS = [
 	'openai',
 	'anthropic',
 	'google',
@@ -41,6 +41,11 @@ export const KNOWN_PROVIDERS = [
 	'xai',
 	'alibaba'
 ] as const;
+
+/** Routed for reranking alone (LOR-1894): no other call of this product goes to Voyage. */
+const RERANK_PROVIDERS = ['voyage'] as const;
+
+export const KNOWN_PROVIDERS = [...TEXT_PROVIDERS, ...RERANK_PROVIDERS] as const;
 
 export type KnownProvider = (typeof KNOWN_PROVIDERS)[number];
 
@@ -53,11 +58,17 @@ export function isKnownProvider(value: string): value is KnownProvider {
 	return known.includes(value);
 }
 
+/** The providers that serve a purpose: what `/admin/models` offers for it and what a model is
+ * built from. */
+export function providersFor(purpose: string): readonly string[] {
+	return purpose === 'rerank' ? RERANK_PROVIDERS : TEXT_PROVIDERS;
+}
+
 export class UnknownProviderError extends Error {
-	constructor(provider: string) {
+	constructor(provider: string, known: readonly string[] = TEXT_PROVIDERS) {
 		super(
-			`model_config names provider "${provider}", which this build does not route. ` +
-				`Known providers: ${KNOWN_PROVIDERS.join(', ')}. Add it to KNOWN_PROVIDERS in ` +
+			`model_config names provider "${provider}", which this build does not route here. ` +
+				`Known providers: ${known.join(', ')}. Add it to the lists behind KNOWN_PROVIDERS in ` +
 				`packages/ai/src/composition.ts rather than working around it at the call site, so the ` +
 				`admin panel's own select and this check keep agreeing.`
 		);
@@ -65,10 +76,9 @@ export class UnknownProviderError extends Error {
 	}
 }
 
-function slug(provider: string, modelId: string): string {
-	if (!(KNOWN_PROVIDERS as readonly string[]).includes(provider)) {
-		throw new UnknownProviderError(provider);
-	}
+function slug(provider: string, modelId: string, purpose = 'text'): string {
+	const known = providersFor(purpose);
+	if (!known.includes(provider)) throw new UnknownProviderError(provider, known);
 	// The gateway addresses models as `provider/model`. A modelId that already carries its own
 	// provider prefix is passed through rather than doubled: `model_config` rows written against
 	// the gateway's own catalogue often hold the full slug, and `openai/openai/gpt-...` is a 404
@@ -95,6 +105,23 @@ export function createLanguageModel(
 ): LanguageModel {
 	const model = createGateway(credentials).languageModel(slug(provider, modelId));
 	return ownKeyModel(model, provider, modelId);
+}
+
+/**
+ * What every Voyage call asks of the gateway (LOR-1894). Voyage's own terms allow training on content
+ * unless opted out, and the gateway lists its models as no-training under Vercel's agreement
+ * (`has_no_training`): asking for it makes a call fail rather than leak if that ever changes.
+ */
+export const NO_TRAINING = { gateway: { disallowPromptTraining: true } } as const;
+
+/** The reranking model a `model_config` row names, for the `rerank` purpose. The caller sends
+ * `NO_TRAINING` with each call: the AI SDK wraps no reranking model with default settings. */
+export function createRerankingModel(
+	provider: string,
+	modelId: string,
+	credentials?: GatewayCredentials
+): RerankingModel {
+	return createGateway(credentials).rerankingModel(slug(provider, modelId, 'rerank'));
 }
 
 /**

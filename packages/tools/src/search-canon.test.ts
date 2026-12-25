@@ -4,7 +4,10 @@
  * Ask tests do: retrieval itself is never faked.
  */
 import { randomUUID } from 'node:crypto';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import {
+	and,
 	closeDb,
 	createDataSource,
 	eq,
@@ -16,17 +19,25 @@ import {
 	SHIPPED_ENTITY_KIND_ID,
 	dataSource,
 	entity,
+	modelCall,
 	modelConfig,
 	type ShippedEntityKind
 } from '@canonry/db/schema';
-import { resolveModel } from '@canonry/ai';
-import { hashingEmbedder, heuristicExtractor, indexEntity } from '@canonry/indexing';
+import { resolveModel, toEur } from '@canonry/ai';
+import {
+	createGatewayReranker,
+	hashingEmbedder,
+	heuristicExtractor,
+	indexEntity,
+	type Reranker
+} from '@canonry/indexing';
 import { embeddingModelKey, upsertLoreChunks } from '@canonry/vector';
 import { stripMentionSyntax } from '@canonry/lang';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { toAiSdkTools } from './adapters/ai-sdk.js';
 import type { ToolContext } from './context.js';
 import { READ_TOOLS } from './registry.js';
+import { corpusHits } from './search/retrieval.js';
 import { openTestDb } from './test-db.js';
 import { SECRET_SENTENCE, contextFor, seedWorld, unique, type World } from './test-fixtures.js';
 
@@ -356,6 +367,154 @@ describe('with an index', () => {
 });
 
 /** LOR-1791: what the index holds is never what is quoted. */
+describe('reranking what was found (LOR-1894)', () => {
+	const found = async (reranker?: Reranker, embedder = hashingEmbedder) => {
+		const { hits } = await corpusHits(
+			gm(),
+			{ embedder, reranker },
+			'Aldric Vane, the hidden vault and the port city bank that lends against reputation',
+			'gm'
+		);
+		return hits.map((hit) => `${hit.payload.url} ${hit.payload.text}`);
+	};
+
+	it('puts the passages in the order the reranker gives, having read their text', async () => {
+		const before = await found();
+		let read: string[] = [];
+		const after = await found(async (_query, passages) => {
+			read = passages;
+			return passages.map((_, index) => passages.length - 1 - index);
+		});
+		expect(before.length).toBeGreaterThan(1);
+		expect(after).toEqual([...before].reverse());
+		expect(read.join('\n')).toContain('Waterdeep is a port city bank quarter');
+	});
+
+	it('sends the reranker nothing of the entries for a caller who is not the GM', async () => {
+		let read: string[] = [];
+		const { hits } = await corpusHits(
+			viewer(),
+			{
+				embedder: hashingEmbedder,
+				reranker: async (_query, passages) => {
+					read = passages;
+					return passages.map((_, index) => index);
+				}
+			},
+			'Aldric Vane, the hidden vault and the port city bank that lends against reputation',
+			'table'
+		);
+		// One outside page is left, so there is nothing to order.
+		expect(read.join('\n')).not.toMatch(/Aldric|Vault|Drowned Concord/);
+		expect(hits.map((hit) => hit.payload.url)).toEqual(['https://wiki.example.com/Waterdeep']);
+	});
+
+	it('keeps the order the search had when the reranker fails', async () => {
+		const failing: Reranker = async () => {
+			throw new Error('gateway down');
+		};
+		expect(await found(failing)).toEqual(await found());
+	});
+
+	it('finds nothing for a question nothing is close to, without asking for an order (B606)', async () => {
+		let asked = false;
+		const away = async (texts: string[]) =>
+			texts.map(() => new Array<number>(VECTOR_SIZE).fill(-1));
+		const hits = await found(async () => {
+			asked = true;
+			return [];
+		}, away);
+		expect(hits).toEqual([]);
+		expect(asked).toBe(false);
+	});
+
+	/** A gateway on this machine that answers a rerank with the second passage first. */
+	async function gateway(answer: boolean) {
+		const sent: { providerOptions?: unknown }[] = [];
+		const server = createServer((request, response) => {
+			let body = '';
+			request.on('data', (chunk) => (body += chunk));
+			request.on('end', () => {
+				sent.push(JSON.parse(body) as { providerOptions?: unknown });
+				if (!answer) return;
+				response.setHeader('content-type', 'application/json');
+				response.end(
+					JSON.stringify({
+						ranking: [
+							{ index: 1, relevanceScore: 0.9 },
+							{ index: 0, relevanceScore: 0.1 }
+						],
+						usage: { tokens: 42 },
+						providerMetadata: { gateway: { cost: '0.0001' } }
+					})
+				);
+			});
+		});
+		await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+		const { port } = server.address() as AddressInfo;
+		return {
+			sent,
+			credentials: { apiKey: 'vck_test', baseUrl: `http://127.0.0.1:${port}` },
+			close: () => {
+				server.closeAllConnections();
+				server.close();
+			}
+		};
+	}
+
+	const recorded = () =>
+		db
+			.select()
+			.from(modelCall)
+			.where(
+				and(eq(modelCall.operation, 'search.rerank'), eq(modelCall.universeId, world.universeId))
+			)
+			.orderBy(modelCall.createdAt);
+
+	it('asks the gateway for no training and records what it billed, at no credits', async () => {
+		const server = await gateway(true);
+		try {
+			const rerank = createGatewayReranker({
+				db,
+				userId: world.ownerId,
+				universeId: world.universeId,
+				credentials: server.credentials
+			});
+			expect(await rerank('who is Vane', ['a ruin', 'Vane is a captain'])).toEqual([1, 0]);
+		} finally {
+			server.close();
+		}
+		expect(server.sent[0]!.providerOptions).toEqual({
+			gateway: { disallowPromptTraining: true }
+		});
+		const row = (await recorded()).at(-1)!;
+		expect(row).toMatchObject({
+			provider: 'voyage',
+			modelId: 'rerank-2.5',
+			inputTokens: 42,
+			credits: 0
+		});
+		expect(row.costEur).toBeCloseTo(toEur(0.0001, 'USD'), 8);
+	});
+
+	it('gives up on a gateway that does not answer in time, and the search answers without it', async () => {
+		const server = await gateway(false);
+		try {
+			const slow = createGatewayReranker({
+				db,
+				userId: world.ownerId,
+				universeId: world.universeId,
+				credentials: server.credentials,
+				timeoutMs: 100
+			});
+			await expect(slow('who is Vane', ['a ruin', 'Vane is a captain'])).rejects.toThrow();
+			expect(await found(slow)).toEqual(await found());
+		} finally {
+			server.close();
+		}
+	});
+});
+
 describe('a source is a sentence of an entry', () => {
 	let own: World;
 	let embeddingModel: string;

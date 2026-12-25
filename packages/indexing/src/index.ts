@@ -24,6 +24,13 @@ export {
 
 export { chunkPointId, entityPointId } from './point-id.js';
 
+export {
+	createGatewayReranker,
+	RERANK_TIMEOUT_MS,
+	type Reranker,
+	type GatewayRerankerDeps
+} from './rerank.js';
+
 export type {
 	ResolvedExtractionModel,
 	ResolvedEmbeddingModel,

@@ -21,6 +21,7 @@ import {
 import { embeddingModelKey, hasLorePoints } from '@canonry/vector';
 import type { Audience, ToolContext, ToolRetrieval } from '../context.js';
 import { entryRef } from '../queries/entries.js';
+import { isEntryHit } from './sources.js';
 import type { EntryRef } from '../schemas.js';
 import { MIN_SHARED_CONTENT_WORDS, bodySentences } from './text.js';
 
@@ -169,7 +170,8 @@ export async function lexicalSearch(
 export async function corpusHits(
 	ctx: Pick<ToolContext, 'db' | 'universe'>,
 	retrieval: ToolRetrieval,
-	query: string
+	query: string,
+	audience: Audience
 ): Promise<{ status: 'searched' | 'not_indexed'; hits: RetrievalHit[] }> {
 	let model;
 	try {
@@ -194,7 +196,11 @@ export async function corpusHits(
 		queryVector,
 		queryText: query,
 		topK: DEFAULT_TOP_K,
-		threshold: DEFAULT_THRESHOLD
+		threshold: DEFAULT_THRESHOLD,
+		reranker: retrieval.reranker,
+		// Anyone but the GM is shown no entry's points (`sourcesFromHits`): dropped here, none
+		// is sent to be ordered.
+		keep: audience === 'gm' ? undefined : (hit) => !isEntryHit(hit)
 	});
 	return { status: 'searched', hits };
 }

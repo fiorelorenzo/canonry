@@ -78,6 +78,7 @@ import {
 	ToolError,
 	type ToolContext
 } from '@canonry/tools';
+import type { Reranker } from '@canonry/indexing';
 import { toAiSdkTools } from '@canonry/tools/ai-sdk';
 import { stepCountIs, streamText } from 'ai';
 import { z } from 'zod';
@@ -272,6 +273,7 @@ async function searchOwnCanon(
 async function searchIndexed(input: {
 	db: Db;
 	embedder: QueryEmbedder;
+	reranker?: Reranker | undefined;
 	universeId: string;
 	baseUniverseId: string | null;
 	question: string;
@@ -284,7 +286,12 @@ async function searchIndexed(input: {
 		db: input.db,
 		universe: { id: input.universeId, baseUniverseId: input.baseUniverseId }
 	};
-	const { hits } = await corpusHits(ctx, { embedder: input.embedder }, input.question);
+	const { hits } = await corpusHits(
+		ctx,
+		{ embedder: input.embedder, reranker: input.reranker },
+		input.question,
+		'gm'
+	);
 	// The GM's side, as layer 1 searches it.
 	const found = await sourcesFromHits(ctx, hits, {
 		question: input.question,
@@ -855,6 +862,8 @@ export interface AskInput {
 	locale: Locale;
 	detailLevel: AskDetailLevel;
 	embedder: QueryEmbedder;
+	/** Orders the indexed passages before the prompt takes the first of them (LOR-1894). */
+	reranker?: Reranker | undefined;
 	modelFactory: ModelFactory;
 	gateway: GatewayWrapper;
 	/** Fired once, with sources and follow-ups, before any answer text exists - streamed
@@ -976,6 +985,7 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 		searchIndexed({
 			db: input.db,
 			embedder: input.embedder,
+			reranker: input.reranker,
 			universeId: input.universeId,
 			baseUniverseId,
 			question: retrievalQuery,
@@ -1025,7 +1035,7 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 		caller: { userId: input.userId, role: access?.role ?? 'viewer' },
 		locale: input.locale,
 		origin: 'loremaster',
-		retrieval: { embedder: input.embedder },
+		retrieval: { embedder: input.embedder, reranker: input.reranker },
 		// Ask hands its model no document to quote: a `source` item can only be the message.
 		sources: []
 	};

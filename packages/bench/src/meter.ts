@@ -53,7 +53,7 @@ export interface Meter {
 
 export interface GatewayRequest {
 	model: string;
-	endpoint: 'language' | 'embedding';
+	endpoint: 'language' | 'embedding' | 'reranking';
 	/** Whether the prompt carries a file or an image, which tells `multimodal` from `cheap`. */
 	hasFile: boolean;
 }
@@ -64,6 +64,7 @@ export type PurposeOf = (request: GatewayRequest) => string;
 export function purposeFrom(active: ReadonlyArray<{ purpose: string; slug: string }>): PurposeOf {
 	return ({ model, endpoint, hasFile }) => {
 		if (endpoint === 'embedding') return 'embedding';
+		if (endpoint === 'reranking') return 'rerank';
 		const purposes = active.filter((row) => row.slug === model).map((row) => row.purpose);
 		if (hasFile && purposes.includes('multimodal')) return 'multimodal';
 		return purposes.find((p) => p !== 'multimodal') ?? purposes[0] ?? 'other';
@@ -95,7 +96,9 @@ export function createMeter(purposeOf: PurposeOf, cacheSaving: CacheSaving = () 
 				? 'language'
 				: url.endsWith('/embedding-model')
 					? 'embedding'
-					: null;
+					: url.endsWith('/reranking-model')
+						? 'reranking'
+						: null;
 			if (endpoint === null) return original(input, init);
 
 			const headers = new Headers(init?.headers);
