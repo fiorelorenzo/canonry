@@ -5,6 +5,7 @@
  * duplicate what the component that renders it already declares.
  */
 import type { EntitySearchHit } from '@canonry/db';
+import type { MentionTarget } from '@canonry/lang';
 import type { EntityKindKey, ProposalKind } from '@canonry/db/schema';
 
 /** #529: an artifact that exists, fresh or stale, always carries its text; `missing` is the
@@ -51,6 +52,33 @@ export interface PinCard {
 	 * `gm` when a note of the GM's waits, else `rules` for two sentences a rule found that do
 	 * not add up, `null` when there is nothing. */
 	pending: 'loremaster' | 'gm' | 'rules' | null;
+}
+
+/** An entry in its table view (LOR-1796): what may be on a screen the players can see. */
+export interface TableEntry {
+	name: string;
+	slug: string;
+	type: EntityKindKey;
+	language: string | null;
+	/** GM-only: named and marked, with no text and no links. */
+	onlyYou: boolean;
+	/** The text outside every `:::secret` and `:::gmnote` block. */
+	body: string;
+	mentionTargets: MentionTarget[];
+	links: PinKnowledge[];
+	coverId: string | null;
+}
+
+/** What one press of "Show secrets" adds to a `TableEntry`. */
+export interface TableEntrySecrets {
+	/** The whole text, fences and all. */
+	body: string;
+	mentionTargets: MentionTarget[];
+	/** The links and facts the view left out. */
+	links: PinKnowledge[];
+	/** How many blocks of text, links and facts were left out. Only here: the view itself says
+	 * nothing about what it keeps. */
+	hidden: number;
 }
 
 export interface TableContext {

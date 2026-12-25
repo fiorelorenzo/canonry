@@ -502,6 +502,14 @@ And every writer of an entry's body calls `withdrawHiddenText` in its transactio
 `entity_body_secrets_pending` trigger hides the copy and the players' page reads as undiscovered,
 which looks like a lost reveal and is the guard working.
 
+**A nullable column whose old rows must stay NULL is two statements (LOR-1895).** `drizzle-kit
+generate` writes `ADD COLUMN ... DEFAULT false`, which fills every existing row, so a column where
+NULL means "nobody has said" (`claim.gm_only`) is edited by hand into `ADD COLUMN` followed by
+`ALTER COLUMN ... SET DEFAULT`; the snapshot stays right. And a read outside the GM side may not
+select `claim` at all (the `live-reads` tests run it as a Postgres role without that right,
+LOR-1583), so anything a player's or a table caller's read has to know about a claim is mirrored on
+`revealed_claim` (`kept`, kept in step by `syncKeptCopies`), never joined.
+
 **The chain starts at `0000_baseline` (LOR-1224).** The first 58 migrations (0000 to 0057) were
 squashed into one file that holds the schema and the seed rows they left behind, and the next
 one generated is `0001`. A database that recorded the old chain cannot take it: `runMigrations`

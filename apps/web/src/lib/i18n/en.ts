@@ -1002,6 +1002,23 @@ export const en: Messages = {
 			notRevealed: 'Not yet revealed to the party'
 		},
 
+		mark: {
+			listHeading: 'Links nobody has answered for',
+			listNote:
+				'They were made before “Only you” existed, with no sentence to judge them by. Each stays off the table until you say.',
+			keepAll: 'Only you, all of these',
+			notSecretAll: 'None of these is secret',
+			keepAllFor: (entry) => `Only you, all shown for ${entry}`,
+			notSecretAllFor: (entry) => `Not secret, all shown for ${entry}`,
+			keep: 'Only you',
+			allow: 'Remove the mark',
+			notSecret: 'Not secret',
+			unanswered: 'Hidden at the table until you say.',
+			keepFor: (line) => `Only you: ${line}`,
+			allowFor: (line) => `Remove the mark: ${line}`,
+			notSecretFor: (line) => `Not secret: ${line}`,
+			failed: 'This could not be changed. Reload the page and try again.'
+		},
 		relations: {
 			empty: 'No relations recorded yet.',
 			explanation:
@@ -1496,6 +1513,7 @@ export const en: Messages = {
 				'The entry has changed since this was drafted, in a passage the draft rewrites, so it cannot be accepted: it would write over your change. Reject it, or make the change in the entry yourself.',
 			currentText: 'The entry now says',
 			valueClaimValue: (value) => `\u201c${value}\u201d`,
+			onlyYou: 'Only you: keep it off the table and the players’ wiki',
 			entityTypeLabel: (type) => {
 				const labels: Record<string, string> = {
 					character: 'character',
@@ -1993,6 +2011,25 @@ export const en: Messages = {
 		title: 'Play',
 		onlyYou: 'Only you',
 		onlyYouNamed: (name) => `${name} (only you)`,
+		entryView: {
+			back: 'Back to the table',
+			edit: 'Edit (shows everything)',
+			closed: 'Secrets are not shown.',
+			nothing: 'Nothing is hidden.',
+			shown: (count) =>
+				count === 1 ? 'Showing 1 hidden thing.' : `Showing ${count} hidden things.`,
+			show: 'Show secrets',
+			hide: 'Hide secrets',
+			linksLabel: 'Links and facts',
+			hiddenLinks: 'Links and facts kept off the table',
+			failed: 'The secrets could not be loaded. Try again.'
+		},
+		leave: {
+			title: 'Leave the table?',
+			body: 'The next page shows your secrets.',
+			stay: 'Stay',
+			confirm: 'Leave'
+		},
 
 		theme: {
 			toLight: 'Make the table light',

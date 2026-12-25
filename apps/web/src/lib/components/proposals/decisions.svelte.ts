@@ -3,6 +3,7 @@
  * is in view, the one write a key or a button asks for, and what follows it. There is no method
  * that takes two ids.
  */
+import { SvelteSet } from 'svelte/reactivity';
 import { tick } from 'svelte';
 import { noteAccept, refreshLoremaster } from '#lib/components/loremaster/signals.svelte.ts';
 import { messages, type Locale } from '#lib/i18n/index.ts';
@@ -169,6 +170,10 @@ export class Decisions<Row extends DecisionRow> {
 		return current;
 	}
 
+	/** LOR-1895: the cards the GM ticked "Only you" on, read by whatever accepts, the keys
+	 * included. */
+	onlyYou = new SvelteSet<string>();
+
 	async decide(action: InlineDecision, extra: { claimId?: string } = {}): Promise<void> {
 		const target = this.#target(action);
 		if (!target || this.busy) return;
@@ -176,7 +181,11 @@ export class Decisions<Row extends DecisionRow> {
 		this.failure = null;
 		const slug = this.#hooks.universeSlug();
 		try {
-			await decideProposal(slug, target.id, action, extra);
+			const accepting = action === 'accept' || action === 'widenAndAccept';
+			await decideProposal(slug, target.id, action, {
+				...extra,
+				...(accepting && this.onlyYou.has(target.id) ? { onlyYou: true } : {})
+			});
 			const outcome =
 				action === 'undo'
 					? 'pending'

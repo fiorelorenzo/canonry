@@ -80,7 +80,7 @@ export async function decideProposal(
 	universeSlug: string,
 	proposalId: string,
 	action: InlineDecision,
-	extra: { reason?: string; claimId?: string } = {}
+	extra: { reason?: string; claimId?: string; onlyYou?: boolean } = {}
 ): Promise<void> {
 	const response = await fetch(reviewUrl(universeSlug, proposalId), {
 		method: 'POST',

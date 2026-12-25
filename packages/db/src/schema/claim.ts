@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import {
 	check,
 	index,
+	boolean,
 	integer,
 	jsonb,
 	pgTable,
@@ -76,6 +77,9 @@ export const claim = pgTable(
 		}),
 		spanStart: integer('span_start'),
 		spanEnd: integer('span_end'),
+		// LOR-1895: the GM keeps this link to themselves ("Only you"). Null on a claim made before
+		// the question existed, which nobody has answered; every writer since answers false.
+		gmOnly: boolean('gm_only').default(false),
 		// The first and the last session the claim holds at (ordinals, inclusive); null on a side
 		// is open on that side, null on both is what every claim was before time existed.
 		validFrom: integer('valid_from'),
@@ -132,6 +136,10 @@ export const claim = pgTable(
 			.on(t.objectEntityId)
 			.where(sql`${t.objectEntityId} is not null`),
 		index('claim_universe_predicate_idx').on(t.universeId, t.predicateId),
+		// Most worlds keep no link: the questions about kept ones start from this and stop.
+		index('claim_gm_only_idx')
+			.on(t.universeId)
+			.where(sql`${t.gmOnly}`),
 		index('claim_source_revision_idx')
 			.on(t.sourceRevisionId)
 			.where(sql`${t.sourceRevisionId} is not null`),

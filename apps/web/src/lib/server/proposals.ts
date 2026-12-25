@@ -145,8 +145,9 @@ export async function acceptAnyProposalForUniverse(
 	universeId: string,
 	proposalId: string,
 	userId: string,
-	/** For the mentions of a deleted entry (LOR-1319): which of the two changes. */
-	choice: Pick<AcceptProposalInput, 'removeSentences'> = {}
+	/** For the mentions of a deleted entry (LOR-1319): which of the two changes; for a link,
+	 * whether the GM keeps it (LOR-1895). */
+	choice: Pick<AcceptProposalInput, 'removeSentences' | 'onlyYou'> = {}
 ): Promise<ProposalRow> {
 	const row = await getProposal(db, universeId, proposalId);
 	if (!row) throw new ProposalNotFoundError(proposalId);
@@ -167,6 +168,7 @@ export async function acceptAnyProposalForUniverse(
 			return acceptAnyImportProposal(db, row.kind, {
 				proposalId,
 				decidedBy: userId,
+				...choice,
 				...importAcceptFieldsFor(row, job)
 			});
 		}

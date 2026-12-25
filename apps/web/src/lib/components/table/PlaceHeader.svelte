@@ -12,6 +12,7 @@
 	import { KindSymbol } from '#lib/components/ui/kind-symbol/index.ts';
 	import { Notice } from '#lib/components/ui/notice/index.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { tableEntryPath } from '#lib/table-view.ts';
 
 	let {
 		universeSlug,
@@ -57,7 +58,7 @@
 		<h2 class="font-display text-head break-words text-ink">
 			{#if placeSlug}
 				<a
-					href={resolve(`w/${universeSlug}/e/${placeSlug}`)}
+					href={resolve(tableEntryPath(universeSlug, placeSlug))}
 					class="inline-flex min-h-11 items-center underline-offset-4 hover:underline"
 				>
 					{placeName}
