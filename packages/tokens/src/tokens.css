@@ -273,7 +273,6 @@
 	--color-line: var(--light-line);
 	--color-line-2: var(--light-line-2);
 	--color-lore: var(--light-lore);
-	--color-lore-strong: var(--light-lore-strong);
 	--color-lore-bg: var(--light-lore-bg);
 	--color-lore-line: var(--light-lore-line);
 	--color-on-lore: var(--light-on-lore);
@@ -374,7 +373,6 @@
 		--light-line: #e8dcc9;
 		--light-line-2: #b09a7c;
 		--light-lore: #8a5200;
-		--light-lore-strong: #663c00;
 		--light-lore-bg: #fdeabf;
 		--light-lore-line: #d2952e;
 		--light-on-lore: #ffffff;
@@ -405,7 +403,6 @@
 		--dark-line: #382c22;
 		--dark-line-2: #6f5b47;
 		--dark-lore: #ffc85c;
-		--dark-lore-strong: #ffdc97;
 		--dark-lore-bg: #3f2d0b;
 		--dark-lore-line: #a87a2a;
 		--dark-on-lore: #2a1f16;
@@ -454,7 +451,6 @@
 		--color-line: var(--dark-line);
 		--color-line-2: var(--dark-line-2);
 		--color-lore: var(--dark-lore);
-		--color-lore-strong: var(--dark-lore-strong);
 		--color-lore-bg: var(--dark-lore-bg);
 		--color-lore-line: var(--dark-lore-line);
 		--color-on-lore: var(--dark-on-lore);
@@ -524,7 +520,6 @@
 		--color-line: var(--light-line);
 		--color-line-2: var(--light-line-2);
 		--color-lore: var(--light-lore);
-		--color-lore-strong: var(--light-lore-strong);
 		--color-lore-bg: var(--light-lore-bg);
 		--color-lore-line: var(--light-lore-line);
 		--color-on-lore: var(--light-on-lore);
@@ -585,7 +580,6 @@
 			--color-line: var(--dark-line);
 			--color-line-2: var(--dark-line-2);
 			--color-lore: var(--dark-lore);
-			--color-lore-strong: var(--dark-lore-strong);
 			--color-lore-bg: var(--dark-lore-bg);
 			--color-lore-line: var(--dark-lore-line);
 			--color-on-lore: var(--dark-on-lore);

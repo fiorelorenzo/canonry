@@ -137,6 +137,9 @@ export async function playedSessionIds(db: Db, universeId: string): Promise<Set<
 			and(
 				eq(entity.universeId, universeId),
 				entityKindIsUnder(entity.kindId, 'session'),
+				// Every session has one (a trigger numbers it). Said here so the planner knows how
+				// few rows the lookups below run for, and does not compile them at run time.
+				isNotNull(entity.sessionOrdinal),
 				sql`(exists (
 					select 1 from ${revelation} r
 					where r.confirmed_at is not null

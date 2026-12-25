@@ -1,7 +1,7 @@
 # apps/web
 
 Canonry's SvelteKit app: the wiki, the Loremaster copilot, table mode and the
-players' wiki. SvelteKit 2 with Svelte 5 (runes), Tailwind 4, `adapter-node`.
+players' wiki. SvelteKit 3 with Svelte 5 (runes), Tailwind 4, `adapter-node`.
 See `SPEC.md` and `AGENTS.md` at the repo root for the product and the
 conventions; this file only covers running and deploying this package.
 
@@ -14,10 +14,9 @@ pnpm install
 pnpm dev
 ```
 
-The dev server binds `127.0.0.1:5196` (`vite.config.ts`). It talks to Postgres
-on the loopback port `docker/compose.dev.yml` publishes; no
-`.env` is required for local dev unless you are also exercising the AI
-gateway (see the root `.env.example`).
+No dev port is pinned. The server needs `DATABASE_URL` (the loopback port
+`docker/compose.dev.yml` publishes) and `BETTER_AUTH_SECRET` (`.env.example` at the root has
+both), and the gateway key only to exercise the AI.
 
 ## Checking
 

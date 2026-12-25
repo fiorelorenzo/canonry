@@ -18,15 +18,13 @@
 		"@canonry/db": "workspace:*",
 		"@canonry/lang": "workspace:*",
 		"@canonry/vector": "workspace:*",
-		"ai": "^7.1.5",
-		"zod": "^4.6.7"
+		"ai": "^7.1.5"
 	},
 	"devDependencies": {
 		"@canonry/eval": "workspace:*",
 		"@types/node": "^26",
 		"postgres": "^4.3.0",
 		"prettier": "^3.10.2",
-		"tsx": "^4.23.16",
 		"typescript": "^7.0.2",
 		"vitest": "^5.1.2"
 	}

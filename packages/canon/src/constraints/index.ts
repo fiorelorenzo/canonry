@@ -28,7 +28,6 @@ export {
 export {
 	CONTAINMENT_PREDICATE_KEY,
 	ENDING_GROUPS,
-	ENDING_STATUSES,
 	endingGroupOf,
 	plainStatus,
 	FLAG_RULES,

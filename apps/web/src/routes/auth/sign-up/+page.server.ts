@@ -13,20 +13,18 @@
  * that still carries a password parameter, which is the leak already sitting in somebody's
  * history rather than a new one.
  *
- * `setLocale` backs the compact switcher (issue #120, SPEC.md §17): there is no account
- * yet on this page, so the explicit choice goes in the `canonry_locale` cookie rather
- * than `user.locale` - see `/settings/language` for the signed-in equivalent.
+ * `setLocale` backs the compact language switcher (`chooseLocale`).
  */
 import { fail, redirect } from '@sveltejs/kit';
 import { APIError } from 'better-auth/api';
 import { env } from '#lib/server/runtime-env.ts';
-import { LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE, parseLocaleChoice } from '#lib/i18n/index.ts';
 import { auth, buildSocialProviders } from '#lib/server/auth.ts';
 import { mayAttempt } from '#lib/server/attempt-limits.ts';
 import { PASSWORD_MIN } from '#lib/components/auth/password.ts';
 import type { FieldProblems } from '#lib/components/auth/problem.ts';
 import {
 	authFieldProblems,
+	chooseLocale,
 	formString,
 	forwardAuthCookies,
 	oauthContinuation,
@@ -90,12 +88,5 @@ export const actions: Actions = {
 		// address, which is why this one may leave the origin.
 		redirect(303, next, { external: true });
 	},
-	setLocale: async ({ request, cookies }) => {
-		const formData = await request.formData();
-		const submitted = parseLocaleChoice(formData.get('locale'));
-		if (!submitted) return fail(400);
-
-		cookies.set(LOCALE_COOKIE, submitted, { path: '/', maxAge: LOCALE_COOKIE_MAX_AGE });
-		return { locale: submitted };
-	}
+	setLocale: chooseLocale
 };

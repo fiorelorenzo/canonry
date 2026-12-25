@@ -19,11 +19,10 @@ import { fail, redirect } from '@sveltejs/kit';
 import { APIError } from 'better-auth/api';
 import { auth } from '#lib/server/auth.ts';
 import { mayAttempt } from '#lib/server/attempt-limits.ts';
-import { formString } from '#lib/server/auth-forms.ts';
+import { chooseLocale, formString } from '#lib/server/auth-forms.ts';
 import { resetSendOutcome } from '#lib/server/mail/reset-password.ts';
 import { isMailTransportConfigured } from '#lib/server/mail/transport.ts';
 import { env } from '#lib/server/runtime-env.ts';
-import { LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE, parseLocaleChoice } from '#lib/i18n/index.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ locals }) => {
@@ -65,12 +64,5 @@ export const actions: Actions = {
 	// AuthShell's footer renders LocaleSwitcher on every auth page (#139), which always
 	// posts to `?/setLocale` on whichever page it is on - mirrors sign-in/sign-up's own
 	// identical action.
-	setLocale: async ({ request, cookies }) => {
-		const formData = await request.formData();
-		const submitted = parseLocaleChoice(formData.get('locale'));
-		if (!submitted) return fail(400);
-
-		cookies.set(LOCALE_COOKIE, submitted, { path: '/', maxAge: LOCALE_COOKIE_MAX_AGE });
-		return { locale: submitted };
-	}
+	setLocale: chooseLocale
 };

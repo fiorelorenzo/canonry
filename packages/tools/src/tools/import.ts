@@ -33,10 +33,6 @@ export const IMPORT_TOOL_NAMES = [
 
 export type ImportToolName = (typeof IMPORT_TOOL_NAMES)[number];
 
-export function isImportToolName(value: string): value is ImportToolName {
-	return (IMPORT_TOOL_NAMES as readonly string[]).includes(value);
-}
-
 /** One kind of entry the job's universe has: the shipped six and any of the GM's own
  * (`entity_kind`, LOR-1230). A plain shape, so the driver seam stays free of database types. */
 export interface ImportEntityKind {

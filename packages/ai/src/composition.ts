@@ -49,15 +49,6 @@ export const KNOWN_PROVIDERS = [...TEXT_PROVIDERS, ...RERANK_PROVIDERS] as const
 
 export type KnownProvider = (typeof KNOWN_PROVIDERS)[number];
 
-/** Narrows an arbitrary string (a form field, a `model_config` row written before a provider was
- * removed) to a provider this build can actually construct. The widening on the array is what
- * lets a `readonly` tuple's `includes` take a plain string at all; the check itself is real, so
- * an unknown provider is rejected rather than asserted away. */
-export function isKnownProvider(value: string): value is KnownProvider {
-	const known: readonly string[] = KNOWN_PROVIDERS;
-	return known.includes(value);
-}
-
 /** The providers that serve a purpose: what `/admin/models` offers for it and what a model is
  * built from. */
 export function providersFor(purpose: string): readonly string[] {

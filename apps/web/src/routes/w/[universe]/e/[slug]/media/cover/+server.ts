@@ -21,16 +21,12 @@ import { error } from '@sveltejs/kit';
 import { mediaAssetById, setEntityCover } from '@canonry/db';
 import { messages } from '#lib/i18n/index.ts';
 import type { RequestHandler } from './$types';
-import { loadMediaContext } from '../_context.js';
+import { jsonFields, loadMediaContext } from '../_context.js';
 
 export const POST: RequestHandler = async ({ request, params, locals }) => {
 	const context = await loadMediaContext(locals, params.universe, params.slug);
 
-	const body: unknown = await request.json();
-	const mediaAssetId =
-		typeof body === 'object' && body !== null && 'mediaAssetId' in body
-			? body.mediaAssetId
-			: undefined;
+	const { mediaAssetId } = await jsonFields(request);
 	if (mediaAssetId !== null && typeof mediaAssetId !== 'string')
 		error(400, messages(locals.locale).entry.media.cover.mediaAssetIdMustBeStringOrNull);
 

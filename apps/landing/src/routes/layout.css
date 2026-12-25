@@ -1,6 +1,5 @@
 @import 'tailwindcss';
 @import '@canonry/tokens/tokens.css';
-@plugin '@tailwindcss/typography';
 
 /* Canonry's design system is `@canonry/tokens` (packages/tokens/src/tokens.css in the
  * canonry monorepo), the same stylesheet apps/web imports: the palette, the type, the

@@ -22,11 +22,15 @@
  */
 import { fail, redirect } from '@sveltejs/kit';
 import { APIError } from 'better-auth/api';
-import { LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE, parseLocaleChoice } from '#lib/i18n/index.ts';
 import { auth } from '#lib/server/auth.ts';
 import { PASSWORD_MIN } from '#lib/components/auth/password.ts';
 import type { FieldProblems } from '#lib/components/auth/problem.ts';
-import { authFieldProblems, formString, refuseCredentialQuery } from '#lib/server/auth-forms.ts';
+import {
+	authFieldProblems,
+	chooseLocale,
+	formString,
+	refuseCredentialQuery
+} from '#lib/server/auth-forms.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ url }) => {
@@ -59,12 +63,5 @@ export const actions: Actions = {
 		// The done state is in the address, which also drops the used token from it.
 		redirect(303, '/auth/reset-password?done=1');
 	},
-	setLocale: async ({ request, cookies }) => {
-		const formData = await request.formData();
-		const submitted = parseLocaleChoice(formData.get('locale'));
-		if (!submitted) return fail(400);
-
-		cookies.set(LOCALE_COOKIE, submitted, { path: '/', maxAge: LOCALE_COOKIE_MAX_AGE });
-		return { locale: submitted };
-	}
+	setLocale: chooseLocale
 };

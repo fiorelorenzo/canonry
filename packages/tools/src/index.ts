@@ -29,7 +29,6 @@ export { ALL_TOOLS, IMPORT_TOOLS, PROPOSE_TOOLS, READ_TOOLS, toolsForScopes } fr
 export {
 	IMPORT_TOOL_NAMES,
 	createImportToolDefinitions,
-	isImportToolName,
 	type ImportEntityKind,
 	type ImportToolHost,
 	type ImportToolInput,

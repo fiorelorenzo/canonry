@@ -31,11 +31,7 @@ export {
 	type GatewayRerankerDeps
 } from './rerank.js';
 
-export type {
-	ResolvedExtractionModel,
-	ResolvedEmbeddingModel,
-	EmbeddingModelFactory
-} from './models.js';
+export type { ResolvedEmbeddingModel, EmbeddingModelFactory } from './models.js';
 export {
 	RECOMMENDED_EMBEDDING_MODEL,
 	embeddingDimensionsFor,
@@ -43,12 +39,10 @@ export {
 } from './models.js';
 
 export {
-	createGatewayExtractor,
 	heuristicExtractor,
 	type ChunkExtractor,
 	type ChunkMetadata,
-	type ExtractionInput,
-	type GatewayExtractorDeps
+	type ExtractionInput
 } from './extraction.js';
 
 export {

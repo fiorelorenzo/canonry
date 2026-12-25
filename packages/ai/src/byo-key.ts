@@ -12,14 +12,13 @@
  *
  * The plaintext key touches exactly two places outside this module: the settings-page
  * form action that calls `storeByoKey` (discarded the moment the response is sent) and
- * `createLanguageModel`'s `providerApiKey` parameter (composition.ts) that
- * `resolveByoKey`'s caller passes it to. It is never a field `packages/ai`'s logger
+ * the call `own-key-state.ts` decrypts it for. It is never a field `packages/ai`'s logger
  * (logger.ts) accepts - see logger.test.ts's issue #90 case - and this module never logs
  * it either.
  */
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import type { Db } from '@canonry/db';
-import { activeByoKeySecret, touchByoKeyUsage, upsertByoKey, type ByoKeyRow } from '@canonry/db';
+import { upsertByoKey, type ByoKeyRow } from '@canonry/db';
 
 export type { ByoKeyRow };
 
@@ -123,37 +122,4 @@ export async function storeByoKey(
 ): Promise<ByoKeyRow> {
 	const { ciphertext, lastFour } = encryptApiKey(plaintext, env);
 	return upsertByoKey(db, { userId, provider, ciphertext, lastFour });
-}
-
-export interface ByoKeyCredential {
-	id: string;
-	provider: string;
-	/** Decrypted. Hand this straight to `createLanguageModel`'s `providerApiKey`
-	 * parameter (composition.ts) - never to a log line, an error message, or anywhere
-	 * else outside that one call. */
-	apiKey: string;
-}
-
-/**
- * Resolves whether a call for `provider` should route through this user's own key
- * instead of the platform's. Returns null when none is configured or the configured one
- * is switched off - a caller treats both identically: fall back to platform routing
- * through Unified Billing, and full pricing through `withQuota`.
- *
- * Marks the key used on every successful resolution (`touchByoKeyUsage` - the settings
- * page's "last used" column) - deliberately after the decrypt, not before, so a
- * ciphertext that fails to decrypt (a wrong BYO_KEY_ENCRYPTION_KEY after a botched
- * rotation, say) is never recorded as having been used.
- */
-export async function resolveByoKey(
-	db: Db,
-	userId: string,
-	provider: string,
-	env: NodeJS.ProcessEnv = process.env
-): Promise<ByoKeyCredential | null> {
-	const row = await activeByoKeySecret(db, userId, provider);
-	if (!row) return null;
-	const apiKey = decryptApiKey(row.ciphertext, env);
-	await touchByoKeyUsage(db, row.id);
-	return { id: row.id, provider, apiKey };
 }

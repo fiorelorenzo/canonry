@@ -41,7 +41,7 @@ import {
 	similarityDeps
 } from '#lib/server/media.ts';
 import type { RequestHandler } from './$types';
-import { loadMediaContext } from '../_context.js';
+import { jsonFields, loadMediaContext } from '../_context.js';
 import { overLimit } from '#lib/server/over-limit.ts';
 import { MAX_INSTRUCTION_CHARS } from '#lib/bounds.ts';
 
@@ -85,27 +85,17 @@ export const POST: RequestHandler = async ({ request, params, locals }) => {
 		error(409, messages(locals.locale).entry.media.noStyle.notice);
 	}
 
-	const body: unknown = await request.json();
-	const feature =
-		typeof body === 'object' && body !== null && 'feature' in body ? body.feature : undefined;
+	const { feature, instruction, fromAssetId } = await jsonFields(request);
 	if (!isImageFeature(feature)) {
 		error(400, messages(locals.locale).entry.errors.featureInvalid);
 	}
 
-	const instruction =
-		typeof body === 'object' && body !== null && 'instruction' in body
-			? body.instruction
-			: undefined;
 	if (instruction !== undefined && typeof instruction !== 'string') {
 		error(400, messages(locals.locale).entry.media.regenerate.instructionMustBeString);
 	}
 	const over = overLimit(locals.locale, MAX_INSTRUCTION_CHARS, instruction ?? '');
 	if (over) error(400, over);
 
-	const fromAssetId =
-		typeof body === 'object' && body !== null && 'fromAssetId' in body
-			? body.fromAssetId
-			: undefined;
 	if (fromAssetId !== undefined && typeof fromAssetId !== 'string') {
 		error(400, messages(locals.locale).entry.media.regenerate.fromAssetIdMustBeString);
 	}

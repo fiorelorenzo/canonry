@@ -8,6 +8,7 @@
 import {
 	and,
 	asc,
+	type Db,
 	desc,
 	entityKindIsUnder,
 	entriesRevealedInPart,
@@ -30,6 +31,39 @@ import { requireTableAccess } from './_server/guard.js';
 import { pinCardsFor, revealedAmong, screenBrief } from './_server/pin-cards.js';
 import type { LayoutServerLoad } from './$types';
 
+/** LOR-1795: the place's brief is written from its own text, and its `context_pack` from its
+ * neighbours' too, so either is withheld when what it was written from holds something.
+ *
+ * #529: they are the same warm artifacts a pin reads, subject to the place's own entity id
+ * rather than a neighbor's, so "missing" and "stale but still shown" are one vocabulary. */
+async function placeOnScreen(
+	conn: Db,
+	universeId: string,
+	placeId: string | null,
+	without: ReadonlySet<string>
+) {
+	if (!placeId) return { onlyYou: false, held: false, brief: null, context: null };
+	const ties = await conn
+		.select({ from: claim.subjectEntityId, to: claim.objectEntityId })
+		.from(claim)
+		.where(
+			and(
+				eq(claim.universeId, universeId),
+				eq(claim.status, 'active'),
+				or(eq(claim.subjectEntityId, placeId), eq(claim.objectEntityId, placeId))
+			)
+		);
+	const around = new Set(ties.flatMap((tie) => (tie.to ? [tie.from, tie.to] : [tie.from])));
+	around.add(placeId);
+	const off = await offScreenEntries(conn, [...around], without);
+	const held = off.held.has(placeId);
+	const [brief, context] = await Promise.all([
+		screenBrief(conn, universeId, 'brief', placeId, held),
+		screenBrief(conn, universeId, 'context_pack', placeId, off.held.size > 0)
+	]);
+	return { onlyYou: off.onlyYou.has(placeId), held, brief, context };
+}
+
 export const load: LayoutServerLoad = async (event) => {
 	const access = await requireTableAccess(event);
 	const conn = db();
@@ -37,16 +71,17 @@ export const load: LayoutServerLoad = async (event) => {
 	const streamHead = lastTableEventId(access.universe.id);
 
 	const context = await runningSessionContext(conn, access.universe.id);
+	const placeId = context?.placeEntityId ?? null;
 
 	const pinStart = performance.now();
 	// LOR-1234 (B22): the instant lane pins from the claims that hold at the session the GM
 	// declared for this table; a claim that ended at session 5 is not a pin at session 6. No
 	// declared session means every active claim, as before.
-	const atSession = context?.sessionEntityId
-		? await sessionOrdinalOf(conn, context.sessionEntityId)
-		: null;
 	// LOR-1795: this screen is on the table. What was read from a secret pins nobody.
-	const without = await offScreenClaimIds(conn, access.universe.id);
+	const [atSession, without] = await Promise.all([
+		context?.sessionEntityId ? sessionOrdinalOf(conn, context.sessionEntityId) : null,
+		offScreenClaimIds(conn, access.universe.id)
+	]);
 	const pins = context?.placeEntityId
 		? await pinnedNeighbors(conn, context.placeEntityId, {
 				atSession,
@@ -56,116 +91,84 @@ export const load: LayoutServerLoad = async (event) => {
 		: [];
 	const pinnedElapsedMs = Math.round((performance.now() - pinStart) * 100) / 100;
 
-	// #477: shared with the declare route (`context/+server.ts`) and its SSE broadcast,
-	// so a pin never reaches the client without the `warm` field the card reads.
-	const pinCards = await pinCardsFor(conn, access.universe.id, pins, {
-		atSession,
-		locale: event.locals.locale,
-		without
-	});
-
-	// LOR-1795: the place's brief is written from its own text, and its `context_pack` from its
-	// neighbours' too, so either is withheld when what it was written from holds something.
-	const placeId = context?.placeEntityId ?? null;
-	const ties = placeId
-		? await conn
-				.select({ from: claim.subjectEntityId, to: claim.objectEntityId })
-				.from(claim)
+	const [pinCards, place, places, sessions, revealedPlaces, partialPlaces, ambientArtifact, scene] =
+		await Promise.all([
+			// #477: shared with the declare route (`context/+server.ts`) and its SSE broadcast,
+			// so a pin never reaches the client without the `warm` field the card reads.
+			pinCardsFor(conn, access.universe.id, pins, {
+				atSession,
+				locale: event.locals.locale,
+				without
+			}),
+			placeOnScreen(conn, access.universe.id, placeId, without),
+			// The declaration control's candidate list (decision E1's #72 lock-in: "an autocomplete
+			// over place-typed entities", never a free-text box). Small by construction - most
+			// universes hold a few dozen places at most - so listing them outright rather than
+			// requiring a keystroke first is the honest instant-lane behaviour.
+			// A tavern is a place and a recap is a session: each list is the kind and everything
+			// the universe has put under it (LOR-1230).
+			conn
+				.select({
+					id: entity.id,
+					name: entity.name,
+					slug: entity.slug,
+					onlyYou: sql<boolean>`${entity.visibility} = 'gm_only'`
+				})
+				.from(entity)
+				.where(
+					and(eq(entity.universeId, access.universe.id), entityKindIsUnder(entity.kindId, 'place'))
+				)
+				.orderBy(asc(entity.name))
+				.limit(50),
+			// Newest session first, by its place on the table's timeline (LOR-1234), which is what
+			// the interval of a claim is read against; the ordinal rides along so the control can
+			// say which number it is declaring.
+			conn
+				.select({
+					id: entity.id,
+					name: entity.name,
+					slug: entity.slug,
+					ordinal: entity.sessionOrdinal,
+					onlyYou: sql<boolean>`${entity.visibility} = 'gm_only'`
+				})
+				.from(entity)
 				.where(
 					and(
-						eq(claim.universeId, access.universe.id),
-						eq(claim.status, 'active'),
-						or(eq(claim.subjectEntityId, placeId), eq(claim.objectEntityId, placeId))
+						eq(entity.universeId, access.universe.id),
+						entityKindIsUnder(entity.kindId, 'session')
 					)
 				)
-		: [];
-	const around = new Set(ties.flatMap((tie) => (tie.to ? [tie.from, tie.to] : [tie.from])));
-	if (placeId) around.add(placeId);
-	const off = await offScreenEntries(conn, [...around], without);
-	const placeHeld = placeId !== null && off.held.has(placeId);
+				.orderBy(desc(entity.sessionOrdinal))
+				.limit(20),
+			placeId ? revealedAmong(conn, [placeId]) : new Set<string>(),
+			placeId ? entriesRevealedInPart(conn, [placeId]) : new Set<string>(),
+			// Issue #69: the declared place's most recent ambient pack, if one has ever been
+			// generated for it - summary only (id, description, layer count), never the layers
+			// themselves. `AmbientPlayer.svelte` fetches the full layer list from
+			// `w/[universe]/ambient/[id]` only once the GM actually presses play, so declaring a
+			// place that already has a pack costs one indexed lookup here, not a fetch of every
+			// layer's bytes.
+			placeId
+				? latestArtifact(conn, {
+						universeId: access.universe.id,
+						kind: 'ambient_pack',
+						subjectEntityId: placeId
+					})
+				: null,
+			sceneRef(conn, context?.workNodeId ?? null, { openOnly: true })
+		]);
 
-	// #529: the place panel's own brief and neighbourhood summary - the same warm artifacts a
-	// pin reads, subject to the place's own entity id rather than a neighbor's, so "missing" and
-	// "stale but still shown" are one vocabulary.
-	const placeBrief = placeId
-		? await screenBrief(conn, access.universe.id, 'brief', placeId, placeHeld)
-		: null;
-	const placeContext = placeId
-		? await screenBrief(conn, access.universe.id, 'context_pack', placeId, off.held.size > 0)
-		: null;
-
-	// The declaration control's candidate list (decision E1's #72 lock-in: "an autocomplete
-	// over place-typed entities", never a free-text box). Small by construction - most
-	// universes hold a few dozen places at most - so listing them outright rather than
-	// requiring a keystroke first is the honest instant-lane behaviour.
-	const [places, sessions] = await Promise.all([
-		// A tavern is a place and a recap is a session: each list is the kind and everything
-		// the universe has put under it (LOR-1230).
-		conn
-			.select({
-				id: entity.id,
-				name: entity.name,
-				slug: entity.slug,
-				onlyYou: sql<boolean>`${entity.visibility} = 'gm_only'`
-			})
-			.from(entity)
-			.where(
-				and(eq(entity.universeId, access.universe.id), entityKindIsUnder(entity.kindId, 'place'))
-			)
-			.orderBy(asc(entity.name))
-			.limit(50),
-		// Newest session first, by its place on the table's timeline (LOR-1234), which is what
-		// the interval of a claim is read against; the ordinal rides along so the control can
-		// say which number it is declaring.
-		conn
-			.select({
-				id: entity.id,
-				name: entity.name,
-				slug: entity.slug,
-				ordinal: entity.sessionOrdinal,
-				onlyYou: sql<boolean>`${entity.visibility} = 'gm_only'`
-			})
-			.from(entity)
-			.where(
-				and(eq(entity.universeId, access.universe.id), entityKindIsUnder(entity.kindId, 'session'))
-			)
-			.orderBy(desc(entity.sessionOrdinal))
-			.limit(20)
-	]);
-
-	const placeEntity = context?.placeEntityId
-		? (places.find((p) => p.id === context.placeEntityId) ?? null)
-		: null;
+	const placeEntity = placeId ? (places.find((p) => p.id === placeId) ?? null) : null;
 	const sessionEntity = context?.sessionEntityId
 		? (sessions.find((s) => s.id === context.sessionEntityId) ?? null)
-		: null;
-	const placeRevealed = context?.placeEntityId
-		? (await revealedAmong(conn, [context.placeEntityId])).has(context.placeEntityId)
-		: false;
-	const placePartial = context?.placeEntityId
-		? (await entriesRevealedInPart(conn, [context.placeEntityId])).size > 0
-		: false;
-
-	// Issue #69: the declared place's most recent ambient pack, if one has ever been
-	// generated for it - summary only (id, description, layer count), never the layers
-	// themselves. `AmbientPlayer.svelte` fetches the full layer list from
-	// `w/[universe]/ambient/[id]` only once the GM actually presses play, so declaring a
-	// place that already has a pack costs one indexed lookup here, not a fetch of every
-	// layer's bytes.
-	const ambientArtifact = context?.placeEntityId
-		? await latestArtifact(conn, {
-				universeId: access.universe.id,
-				kind: 'ambient_pack',
-				subjectEntityId: context.placeEntityId
-			})
 		: null;
 	const ambientPack =
 		ambientArtifact && isAmbientPackPayload(ambientArtifact.payload)
 			? {
 					id: ambientArtifact.id,
 					// LOR-1795: a place that holds something keeps the pack's words off too.
-					description: placeHeld ? '' : ambientArtifact.payload.description,
-					quiet: placeHeld,
+					description: place.held ? '' : ambientArtifact.payload.description,
+					quiet: place.held,
 					layerCount: ambientArtifact.payload.layers.length,
 					stale: ambientArtifact.stale
 				}
@@ -177,17 +180,17 @@ export const load: LayoutServerLoad = async (event) => {
 		universeName: access.universe.name,
 		userId: access.userId,
 		streamHead,
-		scene: await sceneRef(conn, context?.workNodeId ?? null, { openOnly: true }),
+		scene,
 		context: context
 			? {
 					id: context.id,
 					placeEntityId: context.placeEntityId,
 					placeName: placeEntity?.name ?? null,
 					placeSlug: placeEntity?.slug ?? null,
-					placeOnlyYou: placeId !== null && off.onlyYou.has(placeId),
+					placeOnlyYou: place.onlyYou,
 					sessionOnlyYou: sessionEntity?.onlyYou ?? false,
-					placeRevealed,
-					placePartial,
+					placeRevealed: placeId !== null && revealedPlaces.has(placeId),
+					placePartial: partialPlaces.size > 0,
 					sessionEntityId: context.sessionEntityId,
 					sessionName: sessionEntity?.name ?? null,
 					moment: context.moment,
@@ -197,8 +200,8 @@ export const load: LayoutServerLoad = async (event) => {
 			: null,
 		pins: pinCards,
 		pinnedElapsedMs,
-		placeBrief,
-		placeContext,
+		placeBrief: place.brief,
+		placeContext: place.context,
 		places,
 		sessions,
 		ambientPack

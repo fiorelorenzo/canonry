@@ -88,39 +88,3 @@ export const auditTask: BenchTask = {
 		};
 	}
 };
-
-export interface AuditErrorProfile {
-	balancedAccuracy: number;
-	/** Flagged a pair that does not disagree. The noise error, the expensive one here. */
-	falseFlagRate: number;
-	/** Missed a pair that does disagree. */
-	missRate: number;
-}
-
-/** Recomputes the two error rates from a finished run's case details, which the report
- * prints next to the mean score: two models can share a mean and fail in opposite
- * directions, and only one of those directions makes the audit unusable. */
-export function auditErrorProfile(cases: CaseOutcome[]): AuditErrorProfile {
-	let positives = 0;
-	let negatives = 0;
-	let missed = 0;
-	let falseFlags = 0;
-	for (const c of cases) {
-		const expected = c.detail.labelledDisagree === true;
-		const answered = c.detail.answered === true;
-		if (expected) {
-			positives++;
-			if (!answered) missed++;
-		} else {
-			negatives++;
-			if (answered) falseFlags++;
-		}
-	}
-	const sensitivity = positives === 0 ? 0 : (positives - missed) / positives;
-	const specificity = negatives === 0 ? 0 : (negatives - falseFlags) / negatives;
-	return {
-		balancedAccuracy: (sensitivity + specificity) / 2,
-		falseFlagRate: negatives === 0 ? 0 : falseFlags / negatives,
-		missRate: positives === 0 ? 0 : missed / positives
-	};
-}

@@ -24,7 +24,7 @@ export function parsePricePerImage(raw: FormDataEntryValue | null): number | nul
 /** Narrows the raw currency field to one `toEur` can actually convert. The select this
  * feeds (`CurrencySelect.svelte`) offers exactly `CURRENCIES`, so in practice this only
  * ever rejects a hand-crafted request - but it is the same defense-in-depth the text
- * save already applies to `provider` via `isKnownProvider`. */
+ * save already applies to `provider` via `providersFor`. */
 export function parseCurrency(raw: FormDataEntryValue | null): string | null {
 	return typeof raw === 'string' && isCurrency(raw) ? raw : null;
 }

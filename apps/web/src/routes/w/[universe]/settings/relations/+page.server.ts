@@ -50,10 +50,10 @@ import type {
 } from '@canonry/db/schema';
 import { kindCatalogueFor } from '#lib/server/kinds.ts';
 import type { KindCatalogue } from '#lib/kinds.ts';
-import { LOCALES, messages } from '#lib/i18n/index.ts';
+import { LOCALES, messages, type Locale } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
 import { universeSetupItems } from '#lib/server/universe-setup.ts';
-import type { Actions, PageServerLoad } from './$types';
+import type { Actions, PageServerLoad, RequestEvent } from './$types';
 import { overLimit } from '#lib/server/over-limit.ts';
 import { MAX_INSTRUCTION_CHARS, MAX_NAME_CHARS } from '#lib/bounds.ts';
 
@@ -65,6 +65,25 @@ async function requireMembership(
 	const access = await universeAccessBySlug(conn, universe, userId);
 	if (!access) error(404, `No universe named "${universe}"`);
 	return access;
+}
+
+/** What every action here starts from: the signed-in GM's own world and this page's words. */
+async function actionContext({ params, locals }: RequestEvent) {
+	if (!locals.user) error(404, `No universe named "${params.universe}"`);
+	const conn = db();
+	const userId = locals.user.id;
+	const access = await requireMembership(conn, params.universe, userId);
+	return { conn, access, userId, t: messages(locals.locale).universe.relations };
+}
+
+/** The entry kinds a widen or a fork adds at each end. Only kinds this universe has: the
+ * arrays hold entity kind keys, and a key it does not know would be an allowance nothing
+ * could ever match. */
+async function addedEnds(conn: Db, universeId: string, locale: Locale, form: FormData) {
+	const kinds = await kindCatalogueFor(conn, universeId, locale);
+	const known = (name: string) =>
+		form.getAll(name).filter((v): v is string => typeof v === 'string' && kinds.has(v));
+	return { addFrom: known('addFrom'), addTo: known('addTo') };
 }
 
 /** Issue #648: `fork`, `addFrom` and `addTo` are the review queue's own shipped-refusal
@@ -131,11 +150,9 @@ export const actions: Actions = {
 	 * card's evidence. Everything below is parsed, not trusted: the same `validatePredicate` the
 	 * form ran, and the accept path, runs again inside `proposeGmRelationType`, and the database
 	 * is under both. */
-	proposeRelationType: async ({ request, params, locals }) => {
-		if (!locals.user) error(404, `No universe named "${params.universe}"`);
-		const conn = db();
-		const access = await requireMembership(conn, params.universe, locals.user.id);
-		const t = messages(locals.locale).universe.relations;
+	proposeRelationType: async (event) => {
+		const { conn, access, userId, t } = await actionContext(event);
+		const { request, locals } = event;
 
 		const form = await request.formData();
 		const label = String(form.get('label') ?? '').trim();
@@ -162,7 +179,7 @@ export const actions: Actions = {
 		try {
 			await proposeGmRelationType(conn, {
 				universeId: access.universe.id,
-				userId: locals.user.id,
+				userId,
 				locale: locals.locale,
 				label,
 				inverseLabel,
@@ -194,11 +211,9 @@ export const actions: Actions = {
 		return { action: 'propose' as const, proposedLabel: label };
 	},
 
-	renameRelationType: async ({ request, params, locals }) => {
-		if (!locals.user) error(404, `No universe named "${params.universe}"`);
-		const conn = db();
-		const access = await requireMembership(conn, params.universe, locals.user.id);
-		const t = messages(locals.locale).universe.relations;
+	renameRelationType: async (event) => {
+		const { conn, access, t } = await actionContext(event);
+		const { request, locals } = event;
 
 		const form = await request.formData();
 		const typeId = form.get('typeId');
@@ -239,23 +254,13 @@ export const actions: Actions = {
 		return { action: 'rename' as const, typeId };
 	},
 
-	widenRelationType: async ({ request, params, locals }) => {
-		if (!locals.user) error(404, `No universe named "${params.universe}"`);
-		const conn = db();
-		const access = await requireMembership(conn, params.universe, locals.user.id);
-		const t = messages(locals.locale).universe.relations;
+	widenRelationType: async (event) => {
+		const { conn, access, t } = await actionContext(event);
+		const { request, locals } = event;
 
 		const form = await request.formData();
 		const typeId = form.get('typeId');
-		// Only kinds this universe has: the arrays hold entity kind keys, and a key it does not
-		// know would be an allowance nothing could ever match.
-		const kinds = await kindCatalogueFor(conn, access.universe.id, locals.locale);
-		const addFrom = form
-			.getAll('addFrom')
-			.filter((v): v is string => typeof v === 'string' && kinds.has(v));
-		const addTo = form
-			.getAll('addTo')
-			.filter((v): v is string => typeof v === 'string' && kinds.has(v));
+		const { addFrom, addTo } = await addedEnds(conn, access.universe.id, locals.locale, form);
 		if (typeof typeId !== 'string' || typeId.length === 0) {
 			return fail(400, { action: 'widen' as const, typeId: '', error: t.widen.notOwnedError });
 		}
@@ -288,23 +293,13 @@ export const actions: Actions = {
 	 * three above it: plain GM-initiated CRUD, nothing a model authored, and nothing that
 	 * reaches canon - the relation that sent the GM here is still a proposal waiting for its
 	 * own accept, which is what `createdLabel` is shown for. */
-	forkShippedRelationType: async ({ request, params, locals }) => {
-		if (!locals.user) error(404, `No universe named "${params.universe}"`);
-		const conn = db();
-		const access = await requireMembership(conn, params.universe, locals.user.id);
-		const t = messages(locals.locale).universe.relations;
+	forkShippedRelationType: async (event) => {
+		const { conn, access, t } = await actionContext(event);
+		const { request, locals } = event;
 
 		const form = await request.formData();
 		const typeId = form.get('typeId');
-		// Only kinds this universe has: the arrays hold entity kind keys, and a key it does not
-		// know would be an allowance nothing could ever match.
-		const kinds = await kindCatalogueFor(conn, access.universe.id, locals.locale);
-		const addFrom = form
-			.getAll('addFrom')
-			.filter((v): v is string => typeof v === 'string' && kinds.has(v));
-		const addTo = form
-			.getAll('addTo')
-			.filter((v): v is string => typeof v === 'string' && kinds.has(v));
+		const { addFrom, addTo } = await addedEnds(conn, access.universe.id, locals.locale, form);
 		if (typeof typeId !== 'string' || typeId.length === 0) {
 			return fail(400, { action: 'fork' as const, typeId: '', error: t.fork.notShippedError });
 		}
@@ -332,11 +327,9 @@ export const actions: Actions = {
 		return { action: 'fork' as const, typeId, createdLabel: created.label };
 	},
 
-	mergeRelationTypes: async ({ request, params, locals }) => {
-		if (!locals.user) error(404, `No universe named "${params.universe}"`);
-		const conn = db();
-		const access = await requireMembership(conn, params.universe, locals.user.id);
-		const t = messages(locals.locale).universe.relations;
+	mergeRelationTypes: async (event) => {
+		const { conn, access, t } = await actionContext(event);
+		const { request } = event;
 
 		const form = await request.formData();
 		const fromTypeId = form.get('fromTypeId');
@@ -383,11 +376,9 @@ export const actions: Actions = {
 		}
 	},
 
-	translateRelationType: async ({ request, params, locals }) => {
-		if (!locals.user) error(404, `No universe named "${params.universe}"`);
-		const conn = db();
-		const access = await requireMembership(conn, params.universe, locals.user.id);
-		const t = messages(locals.locale).universe.relations;
+	translateRelationType: async (event) => {
+		const { conn, access, t } = await actionContext(event);
+		const { request, locals } = event;
 
 		const form = await request.formData();
 		const typeId = form.get('typeId');

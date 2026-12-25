@@ -48,7 +48,6 @@ const TEXT: [string[], string[]][] = [
 	],
 	[['ink'], ['selected-strong']],
 	[['lore'], ['paper', 'panel', 'panel-2', 'frame', 'lore-bg']],
-	[['lore-strong'], ['paper', 'lore-bg']],
 	[['ok'], ['paper', 'panel', 'ok-bg']],
 	[['warn'], ['paper', 'panel', 'warn-bg']],
 	[['danger'], ['paper', 'panel', 'danger-bg']],

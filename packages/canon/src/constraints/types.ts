@@ -122,9 +122,6 @@ export const ENDING_GROUPS: Readonly<Record<string, readonly string[]>> = {
 	extinct: ['extinct', 'estinto', 'estinta']
 };
 
-/** Every word of `ENDING_GROUPS`. */
-export const ENDING_STATUSES: readonly string[] = Object.values(ENDING_GROUPS).flat();
-
 /** A status as it is compared: trimmed, lower case, without trailing full stops or exclamation
  * marks, so "Dead." and "dead" are one. */
 export function plainStatus(value: string): string {

@@ -661,8 +661,7 @@ on 36 gold pairs that step of two pairs is as likely to be this corpus as a real
 One caveat that would reopen it: the match count is bounded by the extractor.
 `heuristicExtractor`, which is what `canon-save.ts` and `indexDataSource` actually run, keeps
 a chunk's eight most frequent non-stopword terms, and a short question overlaps at most three.
-`createGatewayExtractor` has no bound on `excerptKeywords` and nothing wires it in production
-today; the first deployment that does needs this re-run.
+An extractor with no bound on `excerptKeywords` needs this re-run.
 
 ### What this corpus cannot say
 

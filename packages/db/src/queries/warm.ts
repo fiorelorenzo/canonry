@@ -103,6 +103,27 @@ export async function latestArtifact(
 	return rows[0] ?? null;
 }
 
+/** The newest artifact of `kind` of each subject that has one, in one read for a screen of
+ * several subjects. */
+export async function latestArtifacts(
+	db: Db,
+	input: { universeId: string; kind: WarmArtifactKind; subjectEntityIds: readonly string[] }
+): Promise<Map<string, WarmArtifactRow>> {
+	if (input.subjectEntityIds.length === 0) return new Map();
+	const rows = await db
+		.selectDistinctOn([warmArtifact.subjectEntityId])
+		.from(warmArtifact)
+		.where(
+			and(
+				eq(warmArtifact.universeId, input.universeId),
+				eq(warmArtifact.kind, input.kind),
+				inArray(warmArtifact.subjectEntityId, [...input.subjectEntityIds])
+			)
+		)
+		.orderBy(warmArtifact.subjectEntityId, desc(warmArtifact.createdAt));
+	return new Map(rows.map((row) => [row.subjectEntityId!, row]));
+}
+
 /** Stores a freshly generated artifact. Non-null subjects are protected by the unique
  * index; losing a race against a concurrent identical regeneration is not an error, it
  * just means the winner's row is returned instead of a duplicate. A null subject (a

@@ -4,26 +4,13 @@
  * accept, so what follows an accept, and the undo, are the same as for any other.
  */
 import { error, json } from '@sveltejs/kit';
-import {
-	draftNamedEntry,
-	entityWithKindBySlug,
-	listEntityKindsForUniverse,
-	universeAccessBySlug
-} from '@canonry/db';
+import { draftNamedEntry, listEntityKindsForUniverse } from '@canonry/db';
 import { TYPED_NAME_RATIONALE } from '@canonry/copilot';
-import { db } from '#lib/server/db.ts';
-import { messages } from '#lib/i18n/index.ts';
+import { loadPausedEntry } from '../_context.js';
 import type { RequestHandler } from './$types';
 
 export const POST: RequestHandler = async ({ params, locals, request }) => {
-	const t = messages(locals.locale).entry.errors;
-	if (!locals.user) error(404, t.universeNotFound(params.universe));
-	const conn = db();
-	const access = await universeAccessBySlug(conn, params.universe, locals.user.id);
-	if (!access || access.role === 'viewer') error(404, t.universeNotFound(params.universe));
-	const world = access.universe;
-	const current = await entityWithKindBySlug(conn, world.id, params.slug);
-	if (!current) error(404, t.entryNotFound(params.slug, world.name));
+	const { conn, world, current } = await loadPausedEntry(locals, params.universe, params.slug);
 
 	const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
 	const name = typeof body?.name === 'string' ? body.name.trim() : '';

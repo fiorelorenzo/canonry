@@ -14,7 +14,6 @@ import {
 	type Db,
 	listWorksForUniverse,
 	moveWorkNode,
-	scenesUsingEntity,
 	setWorkNodeEntities,
 	updateWorkNode,
 	usesForNode,
@@ -274,38 +273,6 @@ describe('work and work_node queries', () => {
 		const byId = new Map(uses.map((u) => [u.entityId, u]));
 		expect(byId.get(aldric.id)?.fresh).toBe(true);
 		expect(byId.get(stale.id)?.fresh).toBe(false);
-	});
-
-	it('scenesUsingEntity is the reverse of usesForNode, across every work in the universe', async () => {
-		const universe = await insertHomebrewUniverse(db);
-		const workA = await createWork(db, {
-			universeId: universe.id,
-			type: 'campaign',
-			name: unique('a')
-		});
-		const workB = await createWork(db, {
-			universeId: universe.id,
-			type: 'oneshot',
-			name: unique('b')
-		});
-		const sceneA = await createWorkNode(db, {
-			workId: workA.id,
-			parentId: null,
-			kind: 'scene',
-			title: 'A'
-		});
-		const sceneB = await createWorkNode(db, {
-			workId: workB.id,
-			parentId: null,
-			kind: 'scene',
-			title: 'B'
-		});
-		const aldric = await insertEntity(universe.id, 'Aldric Vane');
-		await setWorkNodeEntities(db, universe.id, sceneA.id, [aldric.id]);
-		await setWorkNodeEntities(db, universe.id, sceneB.id, [aldric.id]);
-
-		const rows = await scenesUsingEntity(db, aldric.id);
-		expect(rows.map((r) => r.nodeId).sort()).toEqual([sceneA.id, sceneB.id].sort());
 	});
 
 	it('moveWorkNode swaps position with the previous sibling and persists the new order', async () => {

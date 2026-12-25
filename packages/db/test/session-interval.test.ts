@@ -37,7 +37,7 @@ import {
 	type Db
 } from '../src/index.js';
 import { claim } from '../src/schema/claim.js';
-import { claimHoldsAt, claimPhaseAt, validateClaimInterval } from '../src/schema/claim-interval.js';
+import { claimHoldsAt, validateClaimInterval } from '../src/schema/claim-interval.js';
 import { entity } from '../src/schema/entity.js';
 import { SHIPPED_ENTITY_KIND_ID } from '../src/schema/entity-kind.js';
 import { relationType } from '../src/schema/relation.js';
@@ -433,8 +433,6 @@ describe('claim intervals and session ordinals', () => {
 			}
 			expect(claimHoldsAt({ validFrom: 3, validTo: 5 }, 5)).toBe(true);
 			expect(claimHoldsAt({ validFrom: 3, validTo: 5 }, 6)).toBe(false);
-			expect(claimPhaseAt({ validFrom: 3, validTo: 5 }, 2)).toBe('upcoming');
-			expect(claimPhaseAt({ validFrom: 3, validTo: 5 }, 6)).toBe('ended');
 			expect(claimHoldsAt({ validFrom: 3, validTo: 5 }, null)).toBe(true);
 		});
 

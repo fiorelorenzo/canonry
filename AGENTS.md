@@ -881,17 +881,11 @@ Follows the shared UI pipeline (`ui-brief-first`, `ui-design-tokens`, `ui-visual
   matter (OS dark or light, cookie absent, `dark`, `light`), the three dark states all
   resolve the dark `--color-paper` with the field fill, and the three light states all
   resolve the light one with no fill at all. So one dark run is enough again, and the
-  thing to point at is `packages/tokens/test/dark-mechanism-parity.test.ts` rather than a
-  line number here, because a line number in this file is exactly what went stale. The count
-  it carried was wrong twice over and has since been repeated in an issue, a PR body and
-  here: it is **20 `dark:` utilities across 8 files**, not 29 across 11, and one of the 8 is
-  `palette/CommandPalette.svelte` rather than `lib/components/ui`.
-  The same class runs the other way and is still open: `app.html`'s two
-  `<meta name="theme-color">` are selected by `media="(prefers-color-scheme: ...)"` alone,
-  so a GM who picks Dark on a light machine gets light browser chrome around a dark app and
-  the reverse (#740), which is invisible on a desktop tab and not in an installed PWA.
-  `static/favicon.svg` keys off the media query alone too and is right to: it is a separate
-  document with no access to the attribute, so that one is not a bug to file twice.
+  thing to point at is `packages/tokens/test/dark-mechanism-parity.test.ts`.
+  `app.html`'s two `<meta name="theme-color">` follow the chosen theme too: the server and
+  `applyThemePreference` rewrite their `media` (#740). `static/favicon.svg` keys off the
+  media query alone and is right to: it is a separate document with no access to the
+  attribute, so that one is not a bug to file.
 - **`/dev/ui` cannot reproduce an `<html>`-level theme defect**, which is awkward because
   this section opens by telling you to shoot it first. Its two panes are
   `<section data-theme="light">` and `<section data-theme="dark">`, so the dark pane matches
@@ -899,11 +893,7 @@ Follows the shared UI pipeline (`ui-brief-first`, `ui-design-tokens`, `ui-visual
   _light_ pane's, which is also the first `[data-slot="input"]` in DOM order: a
   `querySelector` on the gallery measures the right thing for the wrong reason and a reader
   cannot tell which. `/auth/sign-in` has real controls, no `data-theme` sections and no
-  session, and is the cheapest honest surface for anything about the two paths. The gallery
-  also carries a live defect from the same mechanism: with `<html>` dark the variant reaches
-  into the light pane, so `dark:bg-field` filled a light input, in
-  all three of the states where `<html>` is dark (#743, fixed: the variant excludes light
-  islands now).
+  session, and is the cheapest honest surface for anything about the two paths.
 - **An axe sweep against the vite dev server can silently audit an unstyled page.** Firing a
   run of Chrome instances back to back after touching a CSS file means some pages are
   audited before the stylesheet applies, and the two halves of the output fail differently:

@@ -299,7 +299,7 @@ export function renderMarkdownInline(
 	} satisfies MentionEnv);
 }
 
-/** A fact's span into the body that produced it (`packages/db`'s `claimWithSource`, #17, a fact being a claim since LOR-1233). */
+/** A fact's span into the body that produced it (`packages/db`'s `factsForEntity`, #17, a fact being a claim since LOR-1233). */
 export interface FactSpan {
 	start: number;
 	end: number;

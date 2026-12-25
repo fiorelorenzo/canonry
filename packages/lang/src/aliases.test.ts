@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
 	aliasLanguageOf,
-	hasAlias,
 	mergeAliasTexts,
 	normalizeAliases,
 	readAliases,
@@ -82,14 +81,5 @@ describe('mergeAliasTexts', () => {
 		expect(mergeAliasTexts([], [{ text: 'x', language: 'it' }])).toEqual([
 			{ text: 'x', language: 'it' }
 		]);
-	});
-});
-
-describe('hasAlias', () => {
-	it('compares the text case-insensitively', () => {
-		expect(hasAlias([{ text: 'Il Ratto Dorato', language: 'it' }], '  il ratto  dorato')).toBe(
-			true
-		);
-		expect(hasAlias([{ text: 'Il Ratto Dorato', language: 'it' }], 'The Gilded Rat')).toBe(false);
 	});
 });

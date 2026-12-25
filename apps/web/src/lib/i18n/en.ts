@@ -60,10 +60,7 @@ export const en: Messages = {
 	shell: {
 		skipToContent: 'Skip to content',
 		routeLoading: 'Loading the page',
-		signedInAs: (name) => `Signed in as ${name}`,
-		notSignedIn: 'Not signed in',
 		signIn: 'Sign in',
-		signUp: 'Sign up',
 		signOut: 'Sign out',
 		signingOut: 'Signing out…',
 		tagline:
@@ -401,9 +398,6 @@ export const en: Messages = {
 		},
 
 		account: {
-			title: 'Account',
-			description:
-				'The name and email the product prints on every screen, your password, and how to sign out everywhere or delete the account entirely.',
 			signInPrompt: 'Sign in to see and change your account.',
 			signInLink: 'Sign in',
 			nameLabel: 'Name',
@@ -428,7 +422,6 @@ export const en: Messages = {
 			signOutEverywhereButton: 'Sign out everywhere',
 			signOutEverywhereInProgress: 'Signing out everywhere…',
 			signOutEverywhereFailedFallback: 'Could not sign out every session.',
-			deleteHeading: 'Delete account',
 			deleteIntro:
 				'This closes the account for good. There is no recovery once the confirmation mail is followed.',
 			deleteImpact: (impact) => {
@@ -650,7 +643,6 @@ export const en: Messages = {
 	mail: {
 		passwordReset: {
 			subject: 'Reset your Canonry password',
-			heading: 'Reset your password',
 			body: 'Someone asked to reset the password on this account. If that was you, choose a new one below.',
 			button: 'Reset password',
 			linkFallback: 'Or paste this link into your browser:',
@@ -660,7 +652,6 @@ export const en: Messages = {
 		},
 		deleteAccount: {
 			subject: 'Confirm deleting your Canonry account',
-			heading: 'Confirm account deletion',
 			body: 'Someone asked to delete this account. Clicking the link below permanently deletes the account and every universe, entity, revision, proposal and image it owns. This cannot be undone.',
 			button: 'Delete my account',
 			linkFallback: 'Or paste this link into your browser:',
@@ -970,22 +961,7 @@ export const en: Messages = {
 			placeholderAction: 'Add a cover',
 			placeholderHint: 'Upload an image, or generate one.',
 			placeholderHintNoStyle: 'Upload an image. Generating one needs an image style.',
-			placeholderNoStyleLink: 'Set an image style in settings',
-			dialogTitle: (entityName) => `Cover for ${entityName}`,
-			dialogHint:
-				'An image you upload becomes the cover straight away. A generated one becomes the cover when you say so.',
-			uploadAction: 'Upload an image',
-			uploadHint: 'A PNG, JPEG or WEBP of your own.',
-			uploading: 'Uploading\u2026',
-			generateAction: 'Generate an image',
-			generateHint: (credits) =>
-				`One image drawn for this entry, ${credits} ${credits === 1 ? 'credit' : 'credits'}.`,
-			generateRunning: 'Drawing a cover for this entry',
-			generatedHint: 'Nothing is the cover until you choose it.',
-			notConfigured: 'No image model is configured yet, so only an upload can be a cover.',
-			aiOff:
-				'Generation is switched off for this universe. You can still upload an image of your own.',
-			cancel: 'Cancel'
+			placeholderNoStyleLink: 'Set an image style in settings'
 		},
 
 		complete: {
@@ -1136,7 +1112,6 @@ export const en: Messages = {
 			ruleKicker: 'From a rule',
 			ruleNote: 'Raised by a rule over the claims, with no model involved.',
 			readingWrong: 'The reading is wrong',
-			readingWrongWorking: 'Correcting\u2026',
 			readingWrongHint: 'Removes this reading and remembers that it was wrong.',
 			mark: {
 				entry: (name) => `Does not add up with a sentence in ${name}. See both.`,
@@ -1211,12 +1186,10 @@ export const en: Messages = {
 				genericUploadFailed: 'Upload failed'
 			},
 			inBody: {
-				toolbarLabel: 'Image',
 				toolbarTitle: 'Insert image into the body',
 				dialogTitle: 'Choose an image',
 				existingHeading: "This entry's images",
 				emptyExisting: 'No images attached to this entry yet - upload or generate one below.',
-				uploadHeading: 'Upload one',
 				generateHeading: 'Generate a new one',
 				sceneCost: (credits) =>
 					`One wide scene image of this entry, ${credits} ${credits === 1 ? 'credit' : 'credits'}.`,
@@ -1358,7 +1331,6 @@ export const en: Messages = {
 			entryNotFound: (slug, universeName) => `No entry named "${slug}" in ${universeName}`,
 			viewerGmSide: 'Only the GM side can do that. Read this world on its players\u2019 page.',
 			missingBody: 'Missing body',
-			missingProposalId: 'Missing proposalId',
 			missingLanguageChoice: 'Missing language choice',
 			unknownLanguage: (choice) => `Unknown language "${choice}"`,
 			aliasesInvalid: 'The aliases could not be read',
@@ -1576,8 +1548,6 @@ export const en: Messages = {
 				`Reuses your existing type "${label}" / "${inverseLabel}"`,
 			admitsCurrently: (pairs) => `Currently admits ${pairs}.`,
 			widensTo: (fromLabel, toLabel) => `Widens it to also admit ${fromLabel} \u2192 ${toLabel}.`,
-			newType: (label, inverseLabel, cardinality) =>
-				`Creates "${label}" / "${inverseLabel}", ${cardinality}`,
 			newAdmits: (pairs) => `Would admit ${pairs}.`,
 			writtenByYou: 'You wrote this relation type. It is not in the catalogue until you accept it.',
 			yourReason: 'Your reason',
@@ -1868,9 +1838,7 @@ export const en: Messages = {
 							);
 					}
 				},
-				playbookLabel: 'Playbook to run',
-				continueButton: 'Confirm and continue',
-				checking: 'Checking…'
+				playbookLabel: 'Playbook to run'
 			},
 			estimate: {
 				sizeLabel: 'Size',
@@ -1891,8 +1859,6 @@ export const en: Messages = {
 				starting: 'Starting import…'
 			},
 			errors: {
-				noUniverseGiven: 'No universe given to import into.',
-				universeNotFound: (slug) => `No universe called "${slug}".`,
 				chooseFile: 'Choose a file to upload.',
 				tooLarge: (maxMegabytes) =>
 					`This file is over the ${maxMegabytes} MB limit for an import. Split the export, or leave the largest attachments out.`,
@@ -2169,8 +2135,6 @@ export const en: Messages = {
 		ambientPlayer: {
 			heading: 'Atmosphere',
 			layer: (n) => `Sound layer ${n}`,
-			moodLabel: 'Ambient mood',
-			moodOff: 'Off',
 			showAudioGraph: 'Show audio graph',
 			hideAudioGraph: 'Hide audio graph',
 			noPackYet:
@@ -2295,7 +2259,6 @@ export const en: Messages = {
 		},
 		index: {
 			empty: 'No works yet.',
-			createHeading: 'Start a new work',
 			nameLabel: 'Name',
 			typeLabel: 'Type',
 			summaryLabel: 'Summary',
@@ -2315,15 +2278,10 @@ export const en: Messages = {
 		node: {
 			moveUp: 'Move up',
 			moveDown: 'Move down',
-			moving: 'Moving…',
 			titleSrLabel: 'Title',
 			save: 'Save',
 			saving: 'Saving…',
 			addChildSummary: (nodeTitle) => `Add a node under ${nodeTitle}`,
-			titleLabel: 'Title',
-			kindLabel: 'Kind',
-			addNodeButton: 'Add node',
-			addingNode: 'Adding…',
 			usesHeading: 'Entries named here',
 			noUses: 'No entries mentioned yet.',
 			changedAt: (when) => `changed ${when}`,
@@ -2963,7 +2921,6 @@ export const en: Messages = {
 				heading: 'Image style',
 				description: (universeName) =>
 					`What a new image in ${universeName} starts from when its entry has no style of its own. An entry can still override it for itself.`,
-				pickerLegend: 'Choose a style',
 				selectedLabel: 'Selected',
 				customCard: {
 					label: 'Custom style',
@@ -2971,7 +2928,6 @@ export const en: Messages = {
 				},
 				nameLabel: 'Name',
 				promptModifierLabel: 'Prompt modifier',
-				applying: 'Applying…',
 				save: 'Save',
 				saving: 'Saving…',
 				nameRequiredError: 'Give the style a name.',
@@ -2990,7 +2946,6 @@ export const en: Messages = {
 				},
 				nameLabel: 'Name',
 				promptClauseLabel: 'Prompt clause',
-				applying: 'Applying…',
 				save: 'Save',
 				saving: 'Saving…',
 				nameRequiredError: 'Give the voice a name.',
@@ -3033,7 +2988,6 @@ export const en: Messages = {
 		// LOR-1230: the entity kind catalogue, `/w/[universe]/kinds`, beside the relation one.
 		kinds: {
 			close: 'Close',
-			headTitle: (universeName) => `Entry kinds: ${universeName}`,
 			title: 'Entry kinds',
 			description: (universeName) =>
 				`Every kind of entry ${universeName} can file: the six Canonry ships, and the kinds this world adds under them. An entry of a kind you add reads, filters and looks like the kind it sits under.`,
@@ -3093,7 +3047,6 @@ export const en: Messages = {
 				notOwnedError: 'This kind is not one this universe owns.'
 			},
 			remove: {
-				trigger: 'Delete',
 				heading: 'Delete this kind',
 				description: 'Deleting a kind removes it from the catalogue. It cannot be undone.',
 				blockedDescription: (entries, kinds, relationTypes, proposals) => {
@@ -3121,7 +3074,6 @@ export const en: Messages = {
 		// here now.
 		relations: {
 			close: 'Close',
-			headTitle: (universeName) => `Link types: ${universeName}`,
 			title: 'Link types',
 			description: (universeName) =>
 				`Every relation type ${universeName} can use: the shipped catalogue every world starts with, and this universe's own. Rename, widen or translate your own, merge two into one; the shipped catalogue stays a migration's to change.`,
@@ -3244,8 +3196,6 @@ export const en: Messages = {
 				notOwnedError: 'Only a type this universe created can be merged away.',
 				notAdmittedError: (count, intoLabel) =>
 					`${count} of its ${count === 1 ? 'relation joins' : 'relations join'} entries that "${intoLabel}" does not allow. Widen "${intoLabel}" first, then merge. Nothing was moved.`,
-				needsTwoTypesNotice:
-					'This universe needs at least one type of its own before two types can merge.',
 				submit: 'Merge',
 				movedToast: (count, intoLabel) => {
 					const form = pluralRules('en').select(count);
@@ -3276,7 +3226,6 @@ export const en: Messages = {
 						hint: 'A claim of it holds from one session to another.'
 					}
 				},
-				inverseSelf: 'Its own inverse',
 				inverseOther: (label) => `Inverse of "${label}"`,
 				inverseOtherUnnamed: 'Has an inverse of its own',
 				literalChip: (valueTypeLabel) => `Holds a ${valueTypeLabel}`,

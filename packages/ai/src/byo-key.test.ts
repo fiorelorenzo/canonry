@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { closeDb, type Db } from '@canonry/db';
+import { activeByoKeySecret, closeDb, type Db } from '@canonry/db';
 import { user } from '@canonry/db/schema';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -8,7 +8,6 @@ import {
 	InvalidByoKeyCiphertextError,
 	InvalidByoKeyEncryptionKeyError,
 	lastFourOf,
-	resolveByoKey,
 	storeByoKey
 } from './byo-key.js';
 import { openTestDb } from './test-db.js';
@@ -84,9 +83,9 @@ describe('encryptApiKey / decryptApiKey', () => {
 	});
 });
 
-describe('storeByoKey / resolveByoKey against real Postgres', () => {
+describe('storeByoKey against real Postgres', () => {
 	let db: Db;
-	const TEST_USER_IDS = ['byo-key-test-user-1', 'byo-key-test-user-2', 'byo-key-test-user-3'];
+	const TEST_USER_IDS = ['byo-key-test-user-1'];
 
 	beforeAll(async () => {
 		db = openTestDb();
@@ -107,7 +106,7 @@ describe('storeByoKey / resolveByoKey against real Postgres', () => {
 		await closeDb(db);
 	});
 
-	it('stores an encrypted key and resolves the same plaintext back out', async () => {
+	it('stores a ciphertext that decrypts back to the same key', async () => {
 		const userId = 'byo-key-test-user-1';
 		const plaintext = 'sk-ant-api03-store-resolve-test-00000000';
 
@@ -115,35 +114,8 @@ describe('storeByoKey / resolveByoKey against real Postgres', () => {
 		expect(stored.lastFour).toBe(plaintext.slice(-4));
 		expect(stored.lastUsedAt).toBeNull();
 
-		const credential = await resolveByoKey(db, userId, 'anthropic', TEST_KEY_ENV);
-		expect(credential?.apiKey).toBe(plaintext);
-		expect(credential?.provider).toBe('anthropic');
-	});
-
-	it('marks the key used only after a successful decrypt', async () => {
-		const userId = 'byo-key-test-user-2';
-		await storeByoKey(db, userId, 'openai', 'sk-openai-test-key-0000000000000', TEST_KEY_ENV);
-
-		await resolveByoKey(db, userId, 'openai', TEST_KEY_ENV);
-
-		const credential = await resolveByoKey(db, userId, 'openai', TEST_KEY_ENV);
-		expect(credential).not.toBeNull();
-	});
-
-	it('returns null for a provider nobody configured a key for', async () => {
-		const userId = 'byo-key-test-user-3';
-		expect(await resolveByoKey(db, userId, 'anthropic', TEST_KEY_ENV)).toBeNull();
-	});
-
-	it('never records a wrong-key decrypt failure as a use - the error propagates instead', async () => {
-		const userId = 'byo-key-test-user-1';
-		await storeByoKey(db, userId, 'google', 'sk-google-test-key-00000000000000', TEST_KEY_ENV);
-
-		await expect(resolveByoKey(db, userId, 'google', OTHER_KEY_ENV)).rejects.toThrow();
-
-		// Resolving again with the *right* key still works - the failed attempt above did
-		// not corrupt or half-consume anything.
-		const credential = await resolveByoKey(db, userId, 'google', TEST_KEY_ENV);
-		expect(credential?.apiKey).toBe('sk-google-test-key-00000000000000');
+		const secret = await activeByoKeySecret(db, userId, 'anthropic');
+		expect(secret?.ciphertext).not.toContain(plaintext);
+		expect(decryptApiKey(secret!.ciphertext, TEST_KEY_ENV)).toBe(plaintext);
 	});
 });

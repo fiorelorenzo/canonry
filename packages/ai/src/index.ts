@@ -63,7 +63,6 @@ export {
 	createRerankingModel,
 	NO_TRAINING,
 	UnknownProviderError,
-	isKnownProvider,
 	providersFor,
 	KNOWN_PROVIDERS,
 	type KnownProvider
@@ -86,11 +85,9 @@ export {
 	encryptApiKey,
 	decryptApiKey,
 	storeByoKey,
-	resolveByoKey,
 	lastFourOf,
 	InvalidByoKeyEncryptionKeyError,
 	InvalidByoKeyCiphertextError,
 	type ByoKeyRow,
-	type ByoKeyCredential,
 	type EncryptedApiKey
 } from './byo-key.js';

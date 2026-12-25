@@ -89,33 +89,12 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	if (!current)
 		error(404, messages(locals.locale).entry.errors.entryNotFound(params.slug, world.name));
 
-	// Mention resolution needs every entity's name and aliases, not just this one - a body
-	// full of `[[Other Entity]]` has to resolve against the whole universe (#105/#15).
-	const universeEntities = await gmMentionTargets(conn, world.id);
-
-	// LOR-1233: a fact is a claim whose object is a value, read with the sentence it came from.
-	const facts = (await factsForEntity(conn, current.id)).map((f) => ({
-		id: f.id,
-		statement: f.statement,
-		// Only where the body shown still says the sentence: a fact read in another entry, or in a
-		// sentence edited since, has offsets into a text that is not this one.
-		span:
-			f.sourceEntry.id === current.id &&
-			current.body.slice(f.spanStart, f.spanEnd) === f.sourceExcerpt
-				? { start: f.spanStart, end: f.spanEnd }
-				: null,
-		authorKind: f.authorKind,
-		read: f.read,
-		sourceEntry:
-			f.sourceEntry.id === current.id
-				? null
-				: { name: f.sourceEntry.name, slug: f.sourceEntry.slug },
-		// A quoted excerpt is read as prose, not rendered as markdown, so `[[Name]]` reduces
-		// to `Name` here; the stored span itself (used for the in-body highlight) is untouched.
-		sourceExcerpt: stripMentionSyntax(f.sourceExcerpt)
-	}));
-
 	const [
+		universeEntities,
+		factRows,
+		kept,
+		notReadYet,
+		savePrice,
 		relations,
 		history,
 		mediaAssets,
@@ -135,15 +114,26 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		playersView,
 		olderVersions
 	] = await Promise.all([
+		// Mention resolution needs every entity's name and aliases, not just this one - a body
+		// full of `[[Other Entity]]` has to resolve against the whole universe (#105/#15).
+		gmMentionTargets(conn, world.id),
+		// LOR-1233: a fact is a claim whose object is a value, read with the sentence it came from.
+		factsForEntity(conn, current.id),
+		// LOR-1895: which of this entry's links the GM keeps.
+		keptLinkIds(conn, world.id),
+		// LOR-1303: something here has not been read into claims.
+		entriesNotReadYet(conn, [current.id]).then((ids) => ids.has(current.id)),
+		// RD9: what a save can spend, on the Save button. Nothing with generation off.
+		world.aiEnabled ? savePriceCeiling(conn, locals.user.id) : 0,
 		relationsFor(conn, current.id, locals.locale),
 		historyFor(conn, current.id),
 		mediaAssetsForEntity(conn, current.id),
 		resolveStyle(conn, current.id),
 		priceShown(conn, locals.user.id, 'image.portrait', 'replicate'),
 		priceShown(conn, locals.user.id, 'image.variants', 'replicate'),
-		// Round fifteen T1 (#428): the complete control's tooltip states its own cost (G11), the
-		// same way `cover.generateHint` does next to its button: what the `complete` action will
-		// charge this user for `entry.complete`, which is nothing on their own key.
+		// Round fifteen T1 (#428): the complete control's tooltip states its own cost (G11): what
+		// the `complete` action will charge this user for `entry.complete`, which is nothing on
+		// their own key.
 		providerFor(conn, 'premium').then((provider) =>
 			priceShown(conn, locals.user!.id, 'entry.complete', provider)
 		),
@@ -170,13 +160,30 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		revealedDrift(conn, world.id, current.id)
 	]);
 
-	// LOR-1895: which of this entry's links the GM keeps, and which nobody has answered for.
-	const [kept, unanswered] = await Promise.all([
-		keptLinkIds(conn, world.id),
-		unansweredClaimIds(conn, world.id, [
-			...facts.map((fact) => fact.id),
-			...relations.flatMap((relation) => relation.claimIds)
-		])
+	const facts = factRows.map((f) => ({
+		id: f.id,
+		statement: f.statement,
+		// Only where the body shown still says the sentence: a fact read in another entry, or in a
+		// sentence edited since, has offsets into a text that is not this one.
+		span:
+			f.sourceEntry.id === current.id &&
+			current.body.slice(f.spanStart, f.spanEnd) === f.sourceExcerpt
+				? { start: f.spanStart, end: f.spanEnd }
+				: null,
+		authorKind: f.authorKind,
+		read: f.read,
+		sourceEntry:
+			f.sourceEntry.id === current.id
+				? null
+				: { name: f.sourceEntry.name, slug: f.sourceEntry.slug },
+		// A quoted excerpt is read as prose, not rendered as markdown, so `[[Name]]` reduces
+		// to `Name` here; the stored span itself (used for the in-body highlight) is untouched.
+		sourceExcerpt: stripMentionSyntax(f.sourceExcerpt)
+	}));
+	// LOR-1895: which of this entry's links nobody has answered for.
+	const unanswered = await unansweredClaimIds(conn, world.id, [
+		...facts.map((fact) => fact.id),
+		...relations.flatMap((relation) => relation.claimIds)
 	]);
 
 	// V6 = A, #499: which of the entry's own sentences a pending proposal would replace or
@@ -207,8 +214,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 			// already loads for the endpoint, never redefined as a second query.
 			hasImageStyle: world.imageStyleId !== null
 		},
-		// LOR-1303: something here has not been read into claims.
-		notReadYet: (await entriesNotReadYet(conn, [current.id])).has(current.id),
+		notReadYet,
 		entity: {
 			id: current.id,
 			type: current.type,
@@ -244,8 +250,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		olderVersion: olderVersions[0] ?? null,
 		markedSentences,
 		review,
-		// RD9: what a save can spend, on the Save button. Nothing with generation off.
-		savePrice: world.aiEnabled ? await savePriceCeiling(conn, locals.user.id) : 0,
+		savePrice,
 		audit: {
 			flags: auditFlags
 		},

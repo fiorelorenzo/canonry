@@ -58,9 +58,9 @@ describe('message catalogue (issue #120)', () => {
 	});
 
 	vitestIt('a name-interpolating message rejects a non-string argument', () => {
-		expect(en.shell.signedInAs('Wave')).toBe('Signed in as Wave');
-		// @ts-expect-error - `signedInAs` takes a `string`; a number must not typecheck.
-		en.shell.signedInAs(1);
+		expect(en.entry.errors.universeNotFound('valdoria')).toBe('No universe named "valdoria"');
+		// @ts-expect-error - `universeNotFound` takes a `string`; a number must not typecheck.
+		en.entry.errors.universeNotFound(1);
 	});
 });
 

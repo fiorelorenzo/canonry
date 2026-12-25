@@ -2,11 +2,9 @@
  * SPEC.md §4.3, issue #20, decision B5 = A. A work holds an ordered tree of `work_node`
  * (act / chapter / scene / encounter); `work_node_entity` records which entries a node
  * uses, which is what makes "Aldric Vane changed, and scene 3 of chapter 2 uses him" a
- * cheap read rather than a rebuild. B5's own "what this locks in" asks for two things
- * beyond the tree itself: an efficient reverse lookup (`scenesUsingEntity`, which entities'
- * gin-free lookup runs off `work_node_entity_entity_idx`) and a rule for what counts as
- * "changed" - this file takes B5's own assumption, "since last opened", and reads it as
- * "since this node was last saved" (`work_node.updated_at`), the only such timestamp the
+ * cheap read rather than a rebuild. B5's own "what this locks in" asks for a rule for what
+ * counts as "changed": this file takes B5's own assumption, "since last opened", and reads it
+ * as "since this node was last saved" (`work_node.updated_at`), the only such timestamp the
  * schema actually carries.
  *
  * Reordering (issue #20's other half) swaps two siblings' `position` through a scratch
@@ -16,7 +14,7 @@
  */
 import { and, asc, desc, eq, getTableColumns, inArray, isNull, notInArray } from 'drizzle-orm';
 import type { Db } from '../client.js';
-import type { WorkNodeKind, WorkStatus, WorkType } from '../schema/enums.js';
+import type { WorkNodeKind, WorkType } from '../schema/enums.js';
 import type { EntityKindKey } from '../schema/entity-kind.js';
 import { entity } from '../schema/entity.js';
 import { entityKind } from '../schema/entity-kind.js';
@@ -88,11 +86,6 @@ export async function workBySlug(
 	const row = await db.query.work.findFirst({
 		where: (row, { and, eq }) => and(eq(row.universeId, universeId), eq(row.slug, slug))
 	});
-	return row ?? null;
-}
-
-export async function workById(db: Db, workId: string): Promise<WorkRow | null> {
-	const row = await db.query.work.findFirst({ where: (row, { eq }) => eq(row.id, workId) });
 	return row ?? null;
 }
 
@@ -333,33 +326,6 @@ export async function usesForNode(db: Db, nodeId: string): Promise<WorkNodeUse[]
 	return rows.map((row) => ({ ...row, fresh: row.changedAt > node.updatedAt }));
 }
 
-export interface SceneUsingEntity {
-	nodeId: string;
-	nodeTitle: string;
-	workId: string;
-	workName: string;
-	workSlug: string;
-}
-
-/** The reverse of `usesForNode`: every scene across every work in the entity's universe
- * that uses it - B5's own "what this locks in" ("an efficient reverse lookup, which scenes
- * reference entity X"), backed by `work_node_entity_entity_idx`. */
-export async function scenesUsingEntity(db: Db, entityId: string): Promise<SceneUsingEntity[]> {
-	return db
-		.select({
-			nodeId: workNode.id,
-			nodeTitle: workNode.title,
-			workId: work.id,
-			workName: work.name,
-			workSlug: work.slug
-		})
-		.from(workNodeEntity)
-		.innerJoin(workNode, eq(workNode.id, workNodeEntity.nodeId))
-		.innerJoin(work, eq(work.id, workNode.workId))
-		.where(eq(workNodeEntity.entityId, entityId))
-		.orderBy(work.name, workNode.title);
-}
-
 export type MoveWorkNodeDirection = 'up' | 'down';
 
 export interface MoveWorkNodeResult {
@@ -419,4 +385,4 @@ export async function moveWorkNode(
 	return { moved: true };
 }
 
-export type { WorkNodeKind, WorkStatus, WorkType };
+export type { WorkNodeKind, WorkType };

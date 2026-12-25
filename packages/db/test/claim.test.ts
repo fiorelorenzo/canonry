@@ -10,7 +10,6 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
 	acceptProposal,
-	claimWithSource,
 	closeDb,
 	createEntityKind,
 	createProposalPlan,
@@ -108,18 +107,14 @@ describe('claim', () => {
 				authorKind: 'human'
 			});
 
-			const resolved = await claimWithSource(db, fact.id);
-			expect(resolved).toMatchObject({
-				sourceExcerpt: sentence,
-				objectLiteral: { value: 'The wizard guards an ancient tome.' },
-				predicateKey: 'statement',
-				sourceKind: 'reading',
-				status: 'active'
-			});
 			// A fact is what the entry page lists: a value with its sentence.
 			const facts = await factsForEntity(db, wizard.id);
 			expect(facts).toHaveLength(1);
-			expect(facts[0]).toMatchObject({ id: fact.id, sourceExcerpt: sentence });
+			expect(facts[0]).toMatchObject({
+				id: fact.id,
+				statement: 'The wizard guards an ancient tome.',
+				sourceExcerpt: sentence
+			});
 		});
 
 		it('reads an astral character as one code unit pair, the way the copilot wrote the span', async () => {
@@ -137,7 +132,7 @@ describe('claim', () => {
 				spanEnd: body.length,
 				authorKind: 'human'
 			});
-			expect((await claimWithSource(db, fact.id))?.sourceExcerpt).toBe('Then it lands.');
+			expect((await factsForEntity(db, e.id))[0]?.sourceExcerpt).toBe('Then it lands.');
 		});
 
 		it('refuses a span whose end does not come after its start, or half a span', async () => {

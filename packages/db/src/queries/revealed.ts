@@ -27,6 +27,7 @@ import { mediaAsset } from '../schema/media.js';
 import { revelation, revealedClaim, revealedEntry, type RevealedLink } from '../schema/players.js';
 import { relationType, relationTypeLabel } from '../schema/relation.js';
 import { revision } from '../schema/revision.js';
+import { entityKindRootKey } from './entity-kinds.js';
 import { keptToGm } from './link-marks.js';
 import { entityRevealedExists, isPubliclyVisible, publiclyVisible } from './visibility.js';
 
@@ -95,7 +96,7 @@ export async function currentEntryVersions(
 			kindKey: entityKind.key,
 			kindOwner: entityKind.universeId,
 			kindAuthored: entityKind.label,
-			rootKindKey: sql<string>`entity_kind_root_key(${entity.kindId})`
+			rootKindKey: entityKindRootKey(entity.kindId)
 		})
 		.from(entity)
 		.innerJoin(entityKind, eq(entityKind.id, entity.kindId))
@@ -123,7 +124,7 @@ export async function currentEntryVersions(
 					slug: entity.slug,
 					name: entity.name,
 					aliases: entity.aliases,
-					kind: sql<string>`entity_kind_root_key(${entity.kindId})`,
+					kind: entityKindRootKey(entity.kindId),
 					discovered: entityRevealedExists(sql`"entity"."id"`)
 				})
 				.from(entity)
@@ -216,11 +217,11 @@ export async function currentClaimVersions(
 			sourceEntityId: entity.id,
 			sourceLiveBody: entity.body,
 			subjectName: subject.name,
-			subjectKind: sql<string>`entity_kind_root_key(${subject.kindId})`,
+			subjectKind: entityKindRootKey(subject.kindId),
 			objectName: object.name,
 			objectKind: sql<
 				string | null
-			>`case when ${object.id} is not null then entity_kind_root_key(${object.kindId}) end`
+			>`case when ${object.id} is not null then ${entityKindRootKey(object.kindId)} end`
 		})
 		.from(claim)
 		.innerJoin(relationType, eq(relationType.id, claim.predicateId))

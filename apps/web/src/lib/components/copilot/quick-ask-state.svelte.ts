@@ -29,11 +29,6 @@ export function startConversation(): void {
 /** Whose conversation the state holds, and in which world. Not state: nothing draws it. */
 let scope: { userId: string; universeSlug: string | null } | null = null;
 
-/** Who is signed in here, as far as the conversation knows. */
-export function currentAccount(): string | null {
-	return scope?.userId ?? null;
-}
-
 /** The state is one per tab, so it is emptied when the account or the world under it changes:
  * another world must not be shown this one's answers, nor be sent them as history. A page of
  * no world, such as the account's, changes nothing. */
