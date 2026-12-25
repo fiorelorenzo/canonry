@@ -50,8 +50,9 @@ export interface EntityProposalPayload {
 	aliases: string[];
 	summary: string;
 	/** `externalId` is set where a re-import knows the file by something that outlasts its path
-	 * (a Kanka entry's id). */
-	sourceRef: { documentId: string; path: string; externalId?: string };
+	 * (a Kanka entry's id). `ownsFile` is set on the entry the file is about, rather than one it
+	 * names: that entry holds the file's source record, whichever of them is accepted first. */
+	sourceRef: { documentId: string; path: string; externalId?: string; ownsFile?: boolean };
 	evidenceSpan: { start: number; end: number };
 	/** Asset ids returned by `image_store` (issue #40) that belong to this entity. Empty
 	 * for the common case of a document with no images. */

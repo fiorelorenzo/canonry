@@ -706,6 +706,7 @@ export class ImportJobRunner {
 	 * unchanged since the last import of the same source ref is skipped before the driver
 	 * ever sees it. */
 	async run(params: RunImportJobParams): Promise<RunImportJobResult> {
+		await params.sources.prepare?.();
 		const { db, leaseHolder } = params;
 		const jobRow = await getImportJob(db, params.dbJobId);
 		// Cancelled, or taken from this process, before it got here: nothing is read.
@@ -1548,10 +1549,12 @@ function gmNote(text: string): string {
 
 /** What a document marks as not for players: all of it (a Kanka entry that is private, a note
  * whose frontmatter says `visibility: gm_only`), or passages of it (a `:::secret` or
- * `:::gmnote` block, an Obsidian `%%` or HTML comment). `open` is what players may be shown of a
- * document that keeps something, and null for one that keeps nothing. */
+ * `:::gmnote` block, or in a Markdown or text file an Obsidian `%%` or HTML comment: in an HTML
+ * export a comment is the exporter's own). `open` is what players may be shown of a document that
+ * keeps something, and null for one that keeps nothing. */
 function sourcePrivacy(
 	kanka: KankaDocument | null,
+	path: string,
 	source: string | undefined
 ): { whole: boolean; open: string | null } {
 	if (kanka?.isPrivate) return { whole: true, open: '' };
@@ -1559,7 +1562,10 @@ function sourcePrivacy(
 	const frontmatter = /^---\n([\s\S]*?)\n---(\n|$)/.exec(text)?.[1] ?? '';
 	if (/^visibility:[ \t]*["']?gm_only/m.test(frontmatter)) return { whole: true, open: '' };
 	const segments = splitSecretBlocks(text);
-	const comments = /%%[\s\S]*?(%%|$)|<!--[\s\S]*?(-->|$)/g;
+	// A pattern that matches nothing where comments are not the writer's own.
+	const comments = /\.(md|markdown|mdx|txt)$|(^|\/)[^./]+$/i.test(path)
+		? /%%[\s\S]*?(%%|$)|<!--[\s\S]*?(-->|$)/g
+		: /(?!)/g;
 	if (segments.every((segment) => segment.kind === 'body') && text.search(comments) === -1) {
 		return { whole: false, open: null };
 	}
@@ -1604,7 +1610,7 @@ function heldFromPlayers(
 } {
 	const file = kanka?.document(payload.sourceRef.path) ?? null;
 	const own = file !== null && file.name.toLowerCase() === payload.name.trim().toLowerCase();
-	const privacy = sourcePrivacy(file, source);
+	const privacy = sourcePrivacy(file, payload.sourceRef.path, source);
 	// Two entries may share a name, and a mention of one says nothing of which: hidden wins.
 	const gmOnly =
 		kanka && file
@@ -1929,6 +1935,16 @@ async function materializeDocumentProposals(
 		}
 		const held = heldFromPlayers(kanka, payload, parsing, sourceTexts.get(payload.sourceRef.path));
 		const byPath = await findEntityBySourceRef(db, params.universeId, params.sourceSystem, key);
+		// Only a file with no record yet: an entry that holds one keeps it, renamed or not. A Kanka
+		// file is one entry, the one by its name; a note is about the one it is named after.
+		if (
+			!byPath &&
+			(kanka?.document(payload.sourceRef.path)
+				? held.own
+				: isNamedAfterFile(payload, sourceTexts.get(payload.sourceRef.path), undefined))
+		) {
+			payload.sourceRef = { ...payload.sourceRef, ownsFile: true };
+		}
 		/** The body the parser last proposed for this file into the entry its record is on. */
 		const recordedText = byPath ? await parsedTextFor(db, byPath.entityId, key) : null;
 		const exact =
@@ -2483,16 +2499,7 @@ function isRecordedEntry(
 	const namesEntry = (sighting: EntityProposalPayload) =>
 		own.has(normalizeForMatching(sighting.name));
 	if (namesEntry(payload)) return true;
-	// The file's name, the heading that opens it or the name its export gives it: the entry may
-	// have been renamed since.
-	const stem = payload.sourceRef.path
-		.split('/')
-		.pop()!
-		.replace(/\.[A-Za-z][A-Za-z0-9]{0,7}$/, '');
-	const heading = /^#\s+(.+)$/m.exec(file.source ?? '')?.[1] ?? '';
-	const namesFile = [stem, heading, file.exportName ?? '']
-		.map(normalizeForMatching)
-		.includes(normalizeForMatching(payload.name));
+	const namesFile = isNamedAfterFile(payload, file.source, file.exportName);
 	// An entry the parser wrote from this file is the file, whoever else now has its old name. A
 	// model can name somebody else in it, so its one sighting has to carry the file's name.
 	if (file.parsedFromFile && (namesFile || (file.parsing && file.siblings.length === 1))) {
@@ -2505,6 +2512,23 @@ function isRecordedEntry(
 	if (namesake || file.siblings.some(namesEntry)) return false;
 	if (file.siblings.length === 1 && !file.unchangedSinceParsed) return true;
 	return namesFile;
+}
+
+/** Whether the payload goes by the file's name, the heading that opens it or the name its
+ * export gives it: the entry may have been renamed since it was first read. */
+function isNamedAfterFile(
+	payload: EntityProposalPayload,
+	source: string | undefined,
+	exportName: string | undefined
+): boolean {
+	const stem = payload.sourceRef.path
+		.split('/')
+		.pop()!
+		.replace(/\.[A-Za-z][A-Za-z0-9]{0,7}$/, '');
+	const heading = /^#\s+(.+)$/m.exec(source ?? '')?.[1] ?? '';
+	return [stem, heading, exportName ?? '']
+		.map(normalizeForMatching)
+		.includes(normalizeForMatching(payload.name));
 }
 
 function isEmptyPatchTarget(patch: unknown): boolean {

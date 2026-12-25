@@ -87,6 +87,7 @@ export async function documentsForPlaybook(
 	playbookId: string,
 	reader: SourceReader
 ): Promise<JobDocument[]> {
+	await reader.prepare?.();
 	const paths = (await walkAllPaths(reader)).filter((p) => !p.startsWith('__MACOSX/'));
 
 	// One document per entry worth reading, whatever folder it sits in (`kanka.ts`).

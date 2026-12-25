@@ -79,7 +79,10 @@ function joinTextItems(items: readonly TextItem[]): string {
 	}
 	// Trailing EOLs only matter mid-page; `formatPdfPageText` supplies the blank line
 	// between pages itself, so a trailing newline here would double it up.
-	return text.replace(/\n+$/, '');
+	// Not `/\n+$/`, which starts again at every newline of a run that does not end the page.
+	let end = text.length;
+	while (text[end - 1] === '\n') end -= 1;
+	return text.slice(0, end);
 }
 
 interface OpenedPdfDocument {

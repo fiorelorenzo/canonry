@@ -67,6 +67,7 @@
  * `ArchiveLimits` rather than a new set of numbers, the same mapping `mhtml.ts` documents.
  */
 import { brotliDecompressSync } from 'node:zlib';
+import { UploadBudget } from './budget.js';
 import { titleToSegment, type ExpandedEntry } from './mhtml.js';
 import { ONESTORE_WASM_BROTLI_BASE64 } from './onestore-wasm.generated.js';
 
@@ -102,6 +103,8 @@ export interface ExpandOneStoreOptions {
 	fileName: string;
 	kind: OneStoreKind;
 	limits: OneStoreLimits;
+	/** The upload's, where this file is one of several. */
+	budget?: UploadBudget;
 }
 
 export interface OneStoreLink {
@@ -187,6 +190,17 @@ interface WasmExports {
  * every parse gets its own instance, which is what keeps a trap contained.
  */
 let compiled: WebAssembly.Module | undefined;
+/** Three quarters of what `onestore/build.sh` lets the memory grow to. */
+const NEARLY_ALL_PARSER_MEMORY = 768 * 1024 * 1024;
+
+/** A parser of its own for one file. Its memory stops growing where `onestore/build.sh` says,
+ * so a file that asks for more fails there instead of taking the process. */
+export function newOneStoreInstance(): WebAssembly.Instance {
+	compiled ??= new WebAssembly.Module(
+		brotliDecompressSync(Buffer.from(ONESTORE_WASM_BROTLI_BASE64, 'base64'))
+	);
+	return new WebAssembly.Instance(compiled, {});
+}
 
 export interface ParsedOneStore {
 	sections: OneStoreSection[];
@@ -204,10 +218,7 @@ export function parseOneStore(
 	data: Uint8Array,
 	options: Pick<ExpandOneStoreOptions, 'fileName' | 'kind' | 'limits'>
 ): ParsedOneStore {
-	compiled ??= new WebAssembly.Module(
-		brotliDecompressSync(Buffer.from(ONESTORE_WASM_BROTLI_BASE64, 'base64'))
-	);
-	const instance = new WebAssembly.Instance(compiled, {});
+	const instance = newOneStoreInstance();
 	const exports = instance.exports as unknown as WasmExports;
 
 	let output: number | undefined;
@@ -244,6 +255,10 @@ export function parseOneStore(
 		};
 	} catch (cause) {
 		if (cause instanceof OneStoreParseError) throw cause;
+		// Running out of memory traps like any other fault, and is what the size says it was.
+		if (exports.memory.buffer.byteLength >= NEARLY_ALL_PARSER_MEMORY) {
+			throw new OneStoreTooLargeError(`${options.kind} file needs more memory than a parse has`);
+		}
 		throw new OneStoreParseError(
 			`${options.kind} file could not be read: ${cause instanceof Error ? cause.message : String(cause)}`
 		);
@@ -393,6 +408,89 @@ class Names {
 	}
 }
 
+const CABINET_SIGNATURE = 0x4643534d;
+const MAX_CABINET_FILES = 10_000;
+/** The most one data block unpacks to. */
+const CABINET_BLOCK_BYTES = 32 * 1024;
+/** Loading a block of next to nothing, as bytes decompressed in the same time. */
+const CABINET_SHORT_BLOCK_COST = 512;
+
+/**
+ * What reading a `.onepkg` cabinet costs, off its directory ([MS-CAB] §2.2 to §2.4): how much
+ * its folders unpack to, and how much the parser decompresses. It asks for every file by name,
+ * and each is read from the start of its folder, so a file costs its offset and size, one block
+ * at least. Zero for bytes that are no cabinet, which the parser then says in its own words.
+ *
+ * A name is compared as the `cab` crate compares it, decoded with every invalid byte replaced,
+ * and it reads the first file of that name: two that decode alike are refused, as are files
+ * that share bytes. Nothing that exports a notebook writes either.
+ */
+export function cabinetCost(data: Uint8Array): { unpacked: number; work: number } {
+	const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+	if (data.byteLength < 36 || view.getUint32(0, true) !== CABINET_SIGNATURE) {
+		return { unpacked: 0, work: 0 };
+	}
+	const count = view.getUint16(28, true);
+	if (count > MAX_CABINET_FILES) {
+		throw new OneStoreTooLargeError(`onepkg file holds more than ${MAX_CABINET_FILES} files`);
+	}
+	const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
+	/** How far into each folder's unpacked bytes its files reach. */
+	const reach = new Map<number, number>();
+	const names = new Set<string>();
+	const folders: number[] = [];
+	let work = 0;
+	let at = view.getUint32(16, true);
+	for (let file = 0; file < count && at + 16 < data.byteLength; file += 1) {
+		const size = view.getUint32(at, true);
+		const offset = view.getUint32(at + 4, true);
+		const folder = view.getUint16(at + 8, true);
+		const nameEnd = data.indexOf(0, at + 16);
+		if (nameEnd === -1) break;
+		const name = decoder.decode(data.subarray(at + 16, nameEnd));
+		if (offset < (reach.get(folder) ?? 0) || names.has(name)) {
+			throw new OneStoreTooLargeError('onepkg file holds files that share their bytes or names');
+		}
+		names.add(name);
+		reach.set(folder, offset + size);
+		folders.push(folder);
+		work += offset + size + CABINET_BLOCK_BYTES;
+		at = nameEnd + 1;
+	}
+	// A folder declares its blocks, and each before a file is loaded to get to it. One of few or
+	// no bytes costs what the bytes above do not count.
+	const blocks = folderBlocks(data, view);
+	for (const folder of folders) {
+		const full = Math.ceil((reach.get(folder) ?? 0) / CABINET_BLOCK_BYTES) + 1;
+		work += Math.max(0, (blocks[folder] ?? 0) - full) * CABINET_SHORT_BLOCK_COST;
+	}
+	return { unpacked: [...reach.values()].reduce((sum, bytes) => sum + bytes, 0), work };
+}
+
+/** How many data blocks each folder of a cabinet declares. The folders follow the header, its
+ * reserved bytes and the names of the cabinets before and after it. */
+function folderBlocks(data: Uint8Array, view: DataView): number[] {
+	const flags = view.getUint16(30, true);
+	let at = 36;
+	let reserved = 0;
+	if (flags & 4 && data.byteLength >= 40) {
+		reserved = view.getUint8(38);
+		at = 40 + view.getUint16(36, true);
+	}
+	// Two names for a previous cabinet (flag 1), two for a next one (flag 2).
+	for (let names = (flags & 1 ? 2 : 0) + (flags & 2 ? 2 : 0); names > 0; names -= 1) {
+		const end = data.indexOf(0, at);
+		if (end === -1) return [];
+		at = end + 1;
+	}
+	const blocks: number[] = [];
+	for (let left = view.getUint16(26, true); left > 0 && at + 8 <= data.byteLength; left -= 1) {
+		blocks.push(view.getUint16(at + 4, true));
+		at += 8 + reserved;
+	}
+	return blocks;
+}
+
 /**
  * One `.one` or `.onepkg` into the folder tree `onenote.md` reads.
  *
@@ -408,6 +506,18 @@ class Names {
  * so far is attached to the deepest page there is rather than dropped.
  */
 export function expandOneStore(data: Uint8Array, options: ExpandOneStoreOptions): ExpandedEntry[] {
+	if (options.kind === 'onepkg') {
+		const { unpacked, work } = cabinetCost(data);
+		const budget = options.budget ?? new UploadBudget(options.limits.maxTotalBytes);
+		if (unpacked > options.limits.maxTotalBytes || !budget.take('unpackedBytes', unpacked)) {
+			throw new OneStoreTooLargeError(
+				`onepkg file unpacks to more than ${options.limits.maxTotalBytes} bytes`
+			);
+		}
+		if (!budget.take('cabinetWork', work)) {
+			throw new OneStoreTooLargeError('onepkg file takes too much decompressing to read');
+		}
+	}
 	return oneStoreTree(parseOneStore(data, options), options);
 }
 
