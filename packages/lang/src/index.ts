@@ -11,6 +11,9 @@ export {
 	negotiateLocale,
 	type Locale
 } from './locale.js';
+/** LOR-1972: an entry's own text, which every draft, plan and audit sends to a model at a flat
+ * price. */
+export const MAX_ENTRY_BODY_CHARS = 100_000;
 // LOR-1232: an alias carries the language its text is in.
 export {
 	ALIAS_LANGUAGE_PATTERN,

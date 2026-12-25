@@ -29,6 +29,8 @@ import { createWrittenEntry } from '#lib/server/new-entry.ts';
 import { createOnboardingUniverse, findPreIndexedBaseUniverse } from '#lib/server/onboarding.ts';
 import { newEntryName } from '../w/[universe]/entries/new/name.ts';
 import type { Actions, PageServerLoad } from './$types';
+import { entryOverLimit, overLimit } from '#lib/server/over-limit.ts';
+import { MAX_NAME_CHARS } from '#lib/bounds.ts';
 
 /** The world named by `?universe=`, for an account that may write in it. */
 async function existingWorld(url: URL, userId: string, locale: Locale) {
@@ -83,6 +85,9 @@ export const actions: Actions = {
 			fail(status, { openError, sentence, name });
 		if (!name) return refuse(400, t.errors.nameRequired);
 		if (!sentence) return refuse(400, t.errors.sentenceRequired);
+		const over =
+			overLimit(locals.locale, MAX_NAME_CHARS, name) ?? entryOverLimit(locals.locale, sentence);
+		if (over) return refuse(400, over);
 
 		const kind = String(form.get('kind') ?? '');
 		const views = world
@@ -116,6 +121,8 @@ export const actions: Actions = {
 		if (world) redirect(303, `/w/${world.slug}`);
 		const name = newEntryName((await request.formData()).get('name'));
 		if (!name) return fail(400, { openError: t.errors.nameRequired });
+		const over = overLimit(locals.locale, MAX_NAME_CHARS, name);
+		if (over) return fail(400, { openError: over });
 		const created = await createOnboardingUniverse(db(), { userId, name, kind: 'homebrew' });
 		redirect(303, `/w/${created.slug}`);
 	},

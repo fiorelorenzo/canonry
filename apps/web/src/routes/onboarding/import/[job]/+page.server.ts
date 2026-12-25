@@ -9,7 +9,7 @@
  * Nothing is decided here: proposals are decided in the queue (RD8).
  */
 import { fail, redirect } from '@sveltejs/kit';
-import { getBalance, resumeImportJob } from '@canonry/db';
+import { availableCredits, resumeImportJob } from '@canonry/db';
 import { messages } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
 import { importFeed } from '#lib/server/import-feed.ts';
@@ -89,8 +89,8 @@ export const actions: Actions = {
 		if (!plan) return fail(409, { error: t.fileGone });
 		const offer = resumeOffer(plan, access.universe.aiEnabled);
 		if (offer.generationOff) return fail(409, { error: t.generationOff });
-		const balance = await getBalance(db(), userId);
-		if (balance.totalCredits < offer.credits) return fail(400, { error: t.noCredits });
+		if ((await availableCredits(db(), userId, job.id)) < offer.credits)
+			return fail(400, { error: t.noCredits });
 		const { resumed } = await resumeImportJob(db(), job.id, {
 			remainingBudgetCredits: plan.budgetCredits,
 			runBy: userId,

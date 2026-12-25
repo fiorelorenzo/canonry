@@ -23,7 +23,12 @@ import {
 	setProposalPlanStatus
 } from '@canonry/db';
 import type { ProposalRow } from '@canonry/db';
-import { canonLanguageFor, fenceSafeSentences, type Locale } from '@canonry/lang';
+import {
+	canonLanguageFor,
+	fenceSafeSentences,
+	MAX_ENTRY_BODY_CHARS,
+	type Locale
+} from '@canonry/lang';
 import { generateObject } from 'ai';
 import { z } from 'zod';
 import { mentionsIn } from './candidates.js';
@@ -31,7 +36,7 @@ import type { CandidateEvidence, GraphEntity, GraphRelationEdge } from './candid
 import { loadNeighbourhood } from './db-graph.js';
 import { routeModel } from './models.js';
 import type { GatewayWrapper, ModelFactory } from './models.js';
-import { requireAiEnabled } from './propagate.js';
+import { EntryTooLongError, requireAiEnabled } from './propagate.js';
 import { canonInstruction, loremasterVoiceInstruction, speechInstruction } from './speech.js';
 import { localizedRelationLabel, preferredRelationTypeByKey } from '@canonry/lang';
 
@@ -133,6 +138,7 @@ export async function completeEntry(input: CompleteEntryInput): Promise<Complete
 	]);
 	const target = graph.entities.find((e) => e.id === input.entityId);
 	if (!target) throw new Error(`completeEntry: unknown entity "${input.entityId}"`);
+	if (target.body.length > MAX_ENTRY_BODY_CHARS) throw new EntryTooLongError(target.name);
 	// SPEC.md §17 rule three: no separate "triggering entry" exists for Complete (it is
 	// invoked directly on one thin entry, not by another entity's edit) - the chain ends
 	// at the target's own recorded language and body, English when even that is unknown,

@@ -7,9 +7,13 @@
  * guarantees this (both retrieval layers finish before the answer stream starts), and the
  * `sources` SSE event is emitted first here too, so a client that renders on event arrival
  * can never show an answer with nothing beside it, not even for one frame.
+ *
+ * LOR-1972: a reader that goes away does not stop the run. The answer finishes, is charged as
+ * any other, and is kept in the conversation here, since the page that would have kept it is
+ * gone.
  */
 import { error } from '@sveltejs/kit';
-import { InsufficientCreditsError, universeAccessBySlug } from '@canonry/db';
+import { InsufficientCreditsError, keepAnswer, universeAccessBySlug } from '@canonry/db';
 import {
 	clampAskHistory,
 	runAsk,
@@ -28,6 +32,11 @@ import {
 	rerankerFor
 } from '#lib/server/copilot.ts';
 import { recordTurnLoss } from '#lib/server/ask/turn-loss.ts';
+import { answeringModel } from '#lib/server/ask/answering-model.ts';
+import { keepRequestSchema } from '#lib/server/ask/keep-request.ts';
+import { memberMay } from '#lib/server/member-limit.ts';
+import { keepSourcePayload } from '#lib/ask/stream.ts';
+import { MAX_CONTEXT_CHARS, MAX_QUESTION_CHARS } from '#lib/bounds.ts';
 import type { RequestHandler } from './$types';
 
 const DETAIL_LEVELS: readonly AskDetailLevel[] = ['1_line', 'short', 'normal', 'detailed', 'full'];
@@ -49,8 +58,11 @@ const askHistoryTurnSchema = z.object({
 const askContextSchema = z
 	.object({
 		kind: z.enum(['entry', 'world']),
-		name: z.string(),
-		entityType: z.string().optional()
+		name: z.string().transform((name) => name.slice(0, MAX_CONTEXT_CHARS)),
+		entityType: z
+			.string()
+			.transform((type) => type.slice(0, MAX_CONTEXT_CHARS))
+			.optional()
 	})
 	.nullable();
 
@@ -59,6 +71,9 @@ export interface ParsedAskRequest {
 	detailLevel: AskDetailLevel;
 	history: AskHistoryTurn[];
 	context: AskContext | null;
+	/** What the turn is kept under when the page that asked is gone before it ends. */
+	conversationId?: string | undefined;
+	askedFromPath?: string | undefined;
 }
 
 /**
@@ -98,7 +113,12 @@ export function _parseAskRequestBody(body: unknown): ParsedAskRequest | null {
 	const parsedContext = askContextSchema.safeParse(rawContext);
 	const context = parsedContext.success ? parsedContext.data : null;
 
-	return { question, detailLevel, history, context };
+	const record = keepRequestSchema
+		.pick({ conversationId: true, askedFromPath: true })
+		.partial()
+		.safeParse(body);
+
+	return { question, detailLevel, history, context, ...(record.success ? record.data : {}) };
 }
 
 /** What a question that failed tells the GM: that the credits ran out, or that it failed.
@@ -127,17 +147,38 @@ export const POST: RequestHandler = async ({ request, params, locals }) => {
 	if (!parsed) error(400, messages(locals.locale).universe.ask.questionRequired);
 	const { question, detailLevel, history, context } = parsed;
 
+	// Refused in the stream, so the panel says why in the reader's own language.
+	const limits = messages(locals.locale).limits;
+	const refusal =
+		question.length > MAX_QUESTION_CHARS
+			? limits.tooLong(MAX_QUESTION_CHARS)
+			: // The search behind an answer is free, so it is bounded on its own.
+				!memberMay('ask', locals.user.id)
+				? limits.tooFast
+				: null;
+
 	const encoder = new TextEncoder();
+	/** The reader closed the stream: nothing more can be written to it. */
+	let gone = false;
 	const send = (
 		controller: ReadableStreamDefaultController<Uint8Array>,
 		event: string,
 		data: unknown
 	) => {
+		if (gone) return;
 		controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
 	};
 
 	const stream = new ReadableStream<Uint8Array>({
+		cancel() {
+			gone = true;
+		},
 		async start(controller) {
+			if (refusal) {
+				send(controller, 'error', { reason: 'failed', message: refusal });
+				controller.close();
+				return;
+			}
 			try {
 				const result = await runAsk({
 					db: conn,
@@ -167,6 +208,24 @@ export const POST: RequestHandler = async ({ request, params, locals }) => {
 						send(controller, 'proposal_failed', failure);
 					}
 				});
+				if (gone) {
+					if (result.answer.trim().length > 0) {
+						await keepAnswer(conn, {
+							universeId: access.universe.id,
+							keptBy: locals.user!.id,
+							question,
+							answer: result.answer,
+							detailLevel,
+							locale: locals.locale,
+							askedFromPath: parsed.askedFromPath ?? `/w/${params.universe}/ask`,
+							conversationId: parsed.conversationId,
+							...(await answeringModel(conn, access.universe.aiEnabled)),
+							loss: result.loss ?? { truncated: false, lostProposals: 0 },
+							sources: keepSourcePayload(result.sources)
+						});
+					}
+					return;
+				}
 				// Issue #570: no provider and no model id. They fed the keep card's guardrail 5
 				// sentence, "<provider> wrote the answer from your own canon" (#290); T10 (#464)
 				// deleted that card, and #354 settled that the disclosure is a standing line read
@@ -194,7 +253,7 @@ export const POST: RequestHandler = async ({ request, params, locals }) => {
 				if (failure.reason === 'failed') console.error('ask failed', err);
 				send(controller, 'error', failure);
 			} finally {
-				controller.close();
+				if (!gone) controller.close();
 			}
 		}
 	});

@@ -2,9 +2,15 @@
 // a user has, what a call spends it on, and the warm cache's own separate line. `billing.ts`
 // (the schema) is the tables; this is the only place that writes to them, mirroring how
 // `usage.ts` in @canonry/ai is the only place that writes `model_call`.
-import { and, count, eq, gt, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, count, eq, gt, isNotNull, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
 import type { Db } from '../client.js';
-import { byoKey, byoKeyRefusal, creditTransaction, userBilling } from '../schema/billing.js';
+import {
+	byoKey,
+	byoKeyRefusal,
+	creditHold,
+	creditTransaction,
+	userBilling
+} from '../schema/billing.js';
 import { modelCall } from '../schema/model.js';
 import type { ModelCallAgent, WarmArtifactKind } from '../schema/enums.js';
 
@@ -47,7 +53,7 @@ export function toBalance(row: typeof userBilling.$inferSelect): Balance {
 /** Structural rather than `Db`, so a transaction handle (`tx` inside `db.transaction`)
  * satisfies it too - `Db` itself carries `$client` and `transaction`, which neither a
  * transaction handle has nor these helpers need. */
-type Queryable = Pick<Db, 'select' | 'insert' | 'update'>;
+type Queryable = Pick<Db, 'select' | 'insert' | 'update' | 'delete'>;
 
 /** Inserts the free-plan default row for a user who has none yet, or returns the row
  * that is already there. Shared by every function below that needs a `user_billing`
@@ -86,8 +92,12 @@ async function loadOrCreateBillingRow(
 }
 
 /** True when a 'spend' credit_transaction already exists for `idempotencyKey` - the
- * retry-safety check shared by recordAndCharge, spendCredits and spendWarmBudget. */
-async function hasSpentIdempotencyKey(tx: Queryable, idempotencyKey: string): Promise<boolean> {
+ * retry-safety check shared by recordAndCharge, spendCredits and spendWarmBudget, and by an
+ * import that must not set credits aside for a document it has already charged. */
+export async function hasSpentIdempotencyKey(
+	tx: Pick<Db, 'select'>,
+	idempotencyKey: string
+): Promise<boolean> {
 	const existing = await tx
 		.select()
 		.from(creditTransaction)
@@ -161,18 +171,139 @@ export class WarmBudgetExhaustedError extends Error {
 	}
 }
 
-/** Read-only preflight (issue #88: "quota is checked before expensive work"). Throws
- * InsufficientCreditsError, without writing anything, when the balance cannot cover
- * `credits` - called before the model call itself runs, so a request that cannot be
- * paid for never spends a token. `recordAndCharge`/`spendCredits` re-validate at write
- * time too, since the balance can move between this check and that write under
- * concurrent requests from the same account; see their doc comments for what happens
- * then. */
+/** LOR-1972: how long a hold counts before it is taken for abandoned. Longer than any one model
+ * run; a long job renews its own. */
+export const CREDIT_HOLD_TTL_MS = 15 * 60_000;
+
+/** Credits have four decimals. */
+const toCredits = (value: number) => Math.round(value * 10_000) / 10_000;
+
+/** What `userId` has held and not yet settled. `except` leaves one hold out: a job reading its
+ * own. */
+async function heldCredits(tx: Queryable, userId: string, except?: string): Promise<number> {
+	const [row] = await tx
+		.select({ held: sql<string>`coalesce(sum(${creditHold.credits}), 0)` })
+		.from(creditHold)
+		.where(
+			and(
+				eq(creditHold.userId, userId),
+				gt(creditHold.expiresAt, new Date()),
+				except ? ne(creditHold.id, except) : undefined
+			)
+		);
+	return Number(row?.held ?? 0);
+}
+
+/** The balance less what is held for work still running: what new work can be paid from. */
+export async function availableCredits(db: Db, userId: string, except?: string): Promise<number> {
+	const balance = await getBalance(db, userId);
+	return toCredits(balance.totalCredits - (await heldCredits(db, userId, except)));
+}
+
+export interface HoldInput {
+	userId: string;
+	operation: string;
+	/** The price of one unit. */
+	credits: number;
+	/** How many units the work wants. */
+	units: number;
+	/** A caller's own id for the hold, which replaces any hold already under it: an import job,
+	 * whose restarted run takes over what the dead one held. */
+	id?: string;
+}
+
+export interface CreditHold {
+	id: string;
+	/** How many whole units the balance covered, at most the number asked for. */
+	units: number;
+}
+
+/**
+ * LOR-1972: sets credits aside before a model runs, under the account's row lock, so parallel
+ * requests are admitted one at a time against what is left. Holds as many whole units as the
+ * available balance covers; null when it covers none.
+ *
+ * Nothing is deducted: the charge does that (`recordAndCharge`, `spendCredits`), taking its
+ * amount out of the hold, and `releaseHold` drops the rest.
+ */
+export async function holdUnits(db: Db, input: HoldInput): Promise<CreditHold | null> {
+	return db.transaction(async (tx) => {
+		const locked = await loadOrCreateBillingRow(tx, input.userId, true);
+		await tx
+			.delete(creditHold)
+			.where(
+				and(
+					eq(creditHold.userId, input.userId),
+					input.id
+						? or(eq(creditHold.id, input.id), lt(creditHold.expiresAt, new Date()))
+						: lt(creditHold.expiresAt, new Date())
+				)
+			);
+		const free =
+			locked.subscriptionCredits + locked.purchasedCredits - (await heldCredits(tx, input.userId));
+		const units = Math.min(input.units, Math.floor(toCredits(free) / input.credits + 1e-9));
+		if (units < 1) return null;
+		const [row] = await tx
+			.insert(creditHold)
+			.values({
+				...(input.id ? { id: input.id } : {}),
+				userId: input.userId,
+				operation: input.operation,
+				credits: toCredits(input.credits * units),
+				expiresAt: new Date(Date.now() + CREDIT_HOLD_TTL_MS)
+			})
+			.returning({ id: creditHold.id });
+		if (!row) throw new Error('holdUnits: insert returned no row');
+		return { id: row.id, units };
+	});
+}
+
+/** One price held for one run of `operation`, or null for a free one, which needs no balance.
+ * Throws InsufficientCreditsError when the available balance cannot cover it. */
+export async function holdCredits(
+	db: Db,
+	userId: string,
+	operation: string,
+	credits: number
+): Promise<string | null> {
+	if (credits <= 0) return null;
+	const hold = await holdUnits(db, { userId, operation, credits, units: 1 });
+	if (!hold) {
+		throw new InsufficientCreditsError(userId, credits, await availableCredits(db, userId));
+	}
+	return hold.id;
+}
+
+/** Keeps a long job's hold counting. */
+export async function renewHold(db: Db, id: string): Promise<void> {
+	await db
+		.update(creditHold)
+		.set({ expiresAt: new Date(Date.now() + CREDIT_HOLD_TTL_MS) })
+		.where(eq(creditHold.id, id));
+}
+
+/** Drops what is left of a hold. Safe for one already used up, or none. */
+export async function releaseHold(db: Db, id: string | null | undefined): Promise<void> {
+	if (id) await db.delete(creditHold).where(eq(creditHold.id, id));
+}
+
+/** A charge taken out of its hold, in the charge's own transaction, so the same credits are
+ * never both spent and held. */
+async function useHold(tx: Queryable, id: string, credits: number): Promise<void> {
+	await tx
+		.update(creditHold)
+		.set({ credits: sql`${creditHold.credits} - ${credits}` })
+		.where(eq(creditHold.id, id));
+	await tx.delete(creditHold).where(and(eq(creditHold.id, id), lte(creditHold.credits, 0)));
+}
+
+/** Read-only check that the available balance covers `credits`, for a path that records a call
+ * and charges nothing itself. Work that is charged holds its price instead (`holdCredits`). */
 export async function previewCharge(db: Db, userId: string, credits: number): Promise<void> {
 	if (credits <= 0) return;
-	const balance = await getBalance(db, userId);
-	if (balance.totalCredits < credits) {
-		throw new InsufficientCreditsError(userId, credits, balance.totalCredits);
+	const available = await availableCredits(db, userId);
+	if (available < credits) {
+		throw new InsufficientCreditsError(userId, credits, available);
 	}
 }
 
@@ -208,6 +339,8 @@ export interface ChargeInput {
 	 * for a call with no realistic retry path (e.g. a background job with its own
 	 * dedup). Ignored when credits is 0 - there is nothing to double-spend. */
 	idempotencyKey?: string | null;
+	/** The hold the charge is taken out of (`holdCredits`). */
+	holdId?: string | null;
 }
 
 export interface ChargeResult {
@@ -246,13 +379,12 @@ export interface ChargeResult {
  * chargeable operation with no payer throws rather than silently landing on nobody's
  * balance) and `balance` comes back null.
  *
- * Deliberately does not throw InsufficientCreditsError: previewCharge is the gate that
- * runs before the expensive work happens (issue #88), and by the time this function
- * runs that work is already done - the real cost already exists whether or not the
- * balance can currently cover it. Rolling back here would delete the one record of
- * that cost. Instead a race that drains the balance between the preflight and this
- * write is recorded honestly: purchasedCredits may go negative, which previewCharge's
- * next call reads and refuses immediately. */
+ * Deliberately does not throw InsufficientCreditsError: the hold is the gate that runs
+ * before the expensive work happens (issue #88), and by the time this function runs that
+ * work is already done - the real cost already exists whether or not the balance can
+ * currently cover it. Rolling back here would delete the one record of that cost. A charge
+ * whose hold expired first is recorded honestly: purchasedCredits may go negative, which
+ * the next hold reads and refuses. */
 export async function recordAndCharge(db: Db, input: ChargeInput): Promise<ChargeResult> {
 	if (input.userId === null && input.credits > 0) {
 		throw new Error('recordAndCharge: credits > 0 requires a userId to charge - nobody to bill');
@@ -296,6 +428,7 @@ export async function recordAndCharge(db: Db, input: ChargeInput): Promise<Charg
 
 		const locked = await loadOrCreateBillingRow(tx, input.userId, true);
 		const updated = await deductInteractiveBalance(tx, locked, input.credits);
+		if (input.holdId) await useHold(tx, input.holdId, input.credits);
 
 		await tx.insert(creditTransaction).values({
 			userId: input.userId,
@@ -325,6 +458,8 @@ export interface SpendCreditsInput {
 	 * pointing at nothing the way an import's spend used to. Omit for a caller with no
 	 * model_call row to attach to at all. */
 	modelCallId?: string | null;
+	/** The hold the charge is taken out of (`holdCredits`). */
+	holdId?: string | null;
 }
 
 export interface SpendCreditsResult {
@@ -358,6 +493,7 @@ export async function spendCredits(db: Db, input: SpendCreditsInput): Promise<Sp
 
 		const locked = await loadOrCreateBillingRow(tx, input.userId, true);
 		const updated = await deductInteractiveBalance(tx, locked, input.credits);
+		if (input.holdId) await useHold(tx, input.holdId, input.credits);
 
 		await tx.insert(creditTransaction).values({
 			userId: input.userId,

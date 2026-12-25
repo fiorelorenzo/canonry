@@ -13,7 +13,7 @@
 import { resolveModel, priceForUser } from '@canonry/ai';
 import { eq, type Db } from '@canonry/db';
 import { entity, universe } from '@canonry/db/schema';
-import { canonLanguageFor, type Locale } from '@canonry/lang';
+import { canonLanguageFor, MAX_ENTRY_BODY_CHARS, type Locale } from '@canonry/lang';
 import {
 	createProposalPlan,
 	getProposalPlan,
@@ -38,6 +38,14 @@ import { effectiveCap, scoreCandidates, type RejectionRecord } from './reject-si
 /** One switch, shared by every Loremaster mode that generates - propagate, ask, complete,
  * audit - not a separate error per mode (mirrors `packages/media`'s own `AiDisabledError`,
  * which every media kind in that package reuses the same way). */
+/** LOR-1972: an entry too long to send to a model at a drafted entry's flat price. */
+export class EntryTooLongError extends Error {
+	constructor(readonly entryName: string) {
+		super(`"${entryName}" is too long to draft`);
+		this.name = 'EntryTooLongError';
+	}
+}
+
 export class AiDisabledError extends Error {
 	constructor(universeId: string) {
 		super(`universe "${universeId}" has generation switched off (guardrail 4)`);
@@ -257,6 +265,8 @@ export interface GeneratePlanDiffsInput {
 export interface GeneratePlanDiffsResult {
 	plan: ProposalPlanRow;
 	written: ProposalRow[];
+	/** LOR-1972: the entries left undrafted because they are too long to send. */
+	tooLong: string[];
 }
 
 /** SPEC.md §5.1 step 4: one diff per surviving entry, from the premium model (issue #52).
@@ -288,6 +298,7 @@ export async function generatePlanDiffs(
 		.limit(1);
 
 	const written: ProposalRow[] = [];
+	const tooLong: string[] = [];
 	for (const candidate of undiffed) {
 		if (candidate.kind !== 'update' || !candidate.targetEntityId) continue;
 
@@ -297,6 +308,10 @@ export async function generatePlanDiffs(
 			.where(eq(entity.id, candidate.targetEntityId))
 			.limit(1);
 		if (!entityRow) continue;
+		if (entityRow.body.length > MAX_ENTRY_BODY_CHARS) {
+			tooLong.push(entityRow.name);
+			continue;
+		}
 
 		const contentLanguage = canonLanguageFor({
 			targetLanguage: entityRow.language,
@@ -336,8 +351,8 @@ export async function generatePlanDiffs(
 
 	// A plan with entries left to draft stays open for them.
 	const plan =
-		undiffed.length < open.length
+		undiffed.length < open.length || tooLong.length > 0
 			? (await getProposalPlan(input.db, input.universeId, input.planId))!
 			: await setProposalPlanStatus(input.db, input.planId, 'spent');
-	return { plan, written };
+	return { plan, written, tooLong };
 }

@@ -21,6 +21,8 @@ import { db } from '#lib/server/db.ts';
 import { publishTableEvent } from '#lib/server/table-stream.ts';
 import { requireTableAccess } from '../_server/guard.js';
 import type { RequestHandler } from './$types';
+import { overLimit } from '#lib/server/over-limit.ts';
+import { MAX_NOTE_CHARS } from '#lib/bounds.ts';
 
 interface NoteBody {
 	targetEntityId?: string;
@@ -40,6 +42,8 @@ export const POST: RequestHandler = async (event) => {
 	const note = (body.note ?? '').trim();
 	const targetEntityId = body.targetEntityId;
 	if (!note) error(400, t.noteEmpty);
+	const over = overLimit(event.locals.locale, MAX_NOTE_CHARS, note);
+	if (over) error(400, over);
 	if (!targetEntityId) error(400, t.pickNoteTarget);
 
 	const conn = db();

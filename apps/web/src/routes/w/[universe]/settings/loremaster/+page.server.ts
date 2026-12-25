@@ -19,6 +19,8 @@ import { scheduleReadingPass } from '#lib/server/jobs/index.ts';
 import { priceShown, providerFor } from '#lib/server/own-key.ts';
 import { requireMember } from '../access.ts';
 import type { Actions, PageServerLoad } from './$types';
+import { overLimit } from '#lib/server/over-limit.ts';
+import { MAX_INSTRUCTION_CHARS, MAX_NAME_CHARS } from '#lib/bounds.ts';
 
 export const load: PageServerLoad = async ({ params, locals }) => {
 	const { universe: world } = await requireMember(params, locals);
@@ -152,6 +154,10 @@ export const actions: Actions = {
 		if (typeof promptClause !== 'string' || promptClause.trim().length === 0) {
 			return fail(400, { narrationStyleError: tNarration.promptClauseRequiredError });
 		}
+		const over =
+			overLimit(locals.locale, MAX_NAME_CHARS, name) ??
+			overLimit(locals.locale, MAX_INSTRUCTION_CHARS, promptClause);
+		if (over) return fail(400, { narrationStyleError: over });
 
 		const style = await upsertUniverseNarrationStyle(conn, {
 			universeId: access.universe.id,

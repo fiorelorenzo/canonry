@@ -37,7 +37,7 @@ import {
 	runForAccount,
 	takeOwnKey
 } from '@canonry/ai';
-import { previewCharge, recordAndCharge, type Db } from '@canonry/db';
+import { holdCredits, recordAndCharge, releaseHold, type Db } from '@canonry/db';
 import { ProviderLimiter } from '../concurrency.js';
 
 export interface GeneratedAudio {
@@ -264,7 +264,7 @@ export const AUDIO_MODEL_PARAMS: ModelParams = {
  * names no admin-switchable audio model, so there is no purpose or row for it to resolve
  * (see AUDIO_MODEL_PARAMS above). Composed instead from the same primitives withQuota
  * itself is built on - @canonry/ai's chargeFor/computeCost and @canonry/db's
- * previewCharge/recordAndCharge - so the guarantee is identical (refuse before spending,
+ * holdCredits/recordAndCharge/releaseHold - so the guarantee is identical (held before spending,
  * one model_call row either way, never charged to the user on failure) without inventing
  * a purpose that does not exist.
  *
@@ -291,9 +291,9 @@ async function chargeAndRecordLayer<T>(params: {
 }): Promise<T> {
 	const { credits: priceCredits } = await chargeFor(params.db, params.operation);
 	// A layer drawn on the GM's own key (LOR-1695) is free to them.
-	if (!(await hasOwnKey(params.db, params.userId, params.provider))) {
-		await previewCharge(params.db, params.userId, priceCredits);
-	}
+	const holdId = (await hasOwnKey(params.db, params.userId, params.provider))
+		? null
+		: await holdCredits(params.db, params.userId, params.operation, priceCredits);
 	const used = new Set<string>();
 
 	const startedAt = performance.now();
@@ -329,7 +329,8 @@ async function chargeAndRecordLayer<T>(params: {
 			credits: used.has(params.provider) ? 0 : priceCredits,
 			costEur,
 			providerCredits,
-			latencyMs: Math.round(performance.now() - startedAt)
+			latencyMs: Math.round(performance.now() - startedAt),
+			holdId
 		});
 		return output;
 	} catch (error) {
@@ -347,6 +348,8 @@ async function chargeAndRecordLayer<T>(params: {
 			latencyMs: Math.round(performance.now() - startedAt)
 		});
 		throw error;
+	} finally {
+		await releaseHold(params.db, holdId);
 	}
 }
 

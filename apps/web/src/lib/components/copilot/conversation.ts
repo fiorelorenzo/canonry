@@ -47,7 +47,9 @@ export async function ask(question: string, asker: Asker): Promise<void> {
 				question: q,
 				detailLevel: quickAskState.detailLevel,
 				history,
-				context: asker.context
+				context: asker.context,
+				conversationId,
+				askedFromPath: page.url.pathname
 			},
 			{
 				onSources: (sources) => {

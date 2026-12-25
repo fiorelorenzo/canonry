@@ -3,6 +3,7 @@
 	 * What the Loremaster may do in this world: its voice (#451 U2), whether it writes (C10, the
 	 * switch named for what it stops) and how much a save may propose (C3, U3).
 	 */
+	import { MAX_INSTRUCTION_CHARS } from '#lib/bounds.ts';
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import LoremasterFace from '#lib/components/loremaster/LoremasterFace.svelte';
@@ -192,7 +193,13 @@
 						<label class="flex flex-col gap-1 text-body text-ink-2">
 							{t.narration.promptClauseLabel}
 
-							<Textarea name="promptClause" rows={2} value={narrationStylePromptClause} required />
+							<Textarea
+								name="promptClause"
+								rows={2}
+								value={narrationStylePromptClause}
+								maxlength={MAX_INSTRUCTION_CHARS}
+								required
+							/>
 						</label>
 						<Button
 							type="submit"

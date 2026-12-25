@@ -315,6 +315,20 @@ export async function claimNextImportJob(
 	});
 }
 
+/** Puts a job `holder` claimed and did not start back in the queue, in the place it had. */
+export async function requeueImportJob(db: Db, jobId: string, holder: string): Promise<void> {
+	await db
+		.update(importJob)
+		.set({ status: 'queued', leaseHolder: null, leaseExpiresAt: null })
+		.where(
+			and(
+				eq(importJob.id, jobId),
+				eq(importJob.leaseHolder, holder),
+				eq(importJob.status, 'running')
+			)
+		);
+}
+
 /** The heartbeat: keeps the jobs this process is running its own. */
 export async function renewImportLeases(
 	db: Db,
