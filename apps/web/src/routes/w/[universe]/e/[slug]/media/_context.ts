@@ -32,6 +32,13 @@ export interface MediaRequestContext {
 	userId: string;
 }
 
+/** The fields of a JSON body, none for one that is not an object. A body that is not JSON
+ * throws, as `request.json()` does. */
+export async function jsonFields(request: Request): Promise<Record<string, unknown>> {
+	const body: unknown = await request.json();
+	return typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
+}
+
 export async function loadMediaContext(
 	locals: App.Locals,
 	universeSlug: string,

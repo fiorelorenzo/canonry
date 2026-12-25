@@ -32,12 +32,32 @@ import { relationType } from '../schema/relation.js';
 export type EntityKindRow = typeof entityKind.$inferSelect;
 export type EntityKindLabelRow = typeof entityKindLabel.$inferSelect;
 
-/** A `where` fragment: the kind in `kindIdColumn` is `key` or sits anywhere below it
- * (`entity_kind_is_under`, which walks the parent chain in SQL). This is what makes
- * "filter by place" include a tavern, and "not a session" exclude a GM's own kind of
- * session, without the caller first reading the catalogue to expand a list of ids. */
+/** A `where` fragment: the kind in `kindIdColumn` is `key` or sits anywhere below it.
+ * This is what makes "filter by place" include a tavern, and "not a session" exclude a GM's
+ * own kind of session, without the caller first reading the catalogue to expand a list of
+ * ids. The kinds below are listed once by the statement itself: the SQL function
+ * `entity_kind_is_under` says the same, and called on every entry it walked the parent chain
+ * once per row (230 ms on a 3000-entry world, 6 ms this way). An array and not `in (select)`,
+ * so it stays a plain filter the planner applies before a costlier one beside it. */
 export function entityKindIsUnder(kindIdColumn: SQLWrapper, key: EntityKindKey): SQL<boolean> {
-	return sql<boolean>`entity_kind_is_under(${kindIdColumn}, ${key})`;
+	return sql<boolean>`${kindIdColumn} = any(array(
+		with recursive below(id) as (
+			select id from entity_kind where key = ${key}
+			union all
+			select k.id from entity_kind k join below b on k.parent_id = b.id
+		)
+		select id from below
+	))`;
+}
+
+/** The key of the shipped kind a kind sits under. A shipped kind, which is what most entries
+ * have, is read straight from its row; only a GM's own kind calls `entity_kind_root_key`,
+ * which walks the parent chain and costs too much to call on every entry. */
+export function entityKindRootKey(kindIdColumn: SQLWrapper): SQL<string> {
+	return sql<string>`coalesce(
+		(select k.key from entity_kind k where k.id = ${kindIdColumn} and k.parent_id is null),
+		entity_kind_root_key(${kindIdColumn})
+	)`;
 }
 
 export class UnknownEntityKindError extends Error {

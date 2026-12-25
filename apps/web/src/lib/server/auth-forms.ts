@@ -18,7 +18,8 @@
  * redirects to the same page with those parameters dropped, before anything renders.
  */
 import type { FieldProblems } from '#lib/components/auth/problem.ts';
-import { redirect, type Cookies } from '@sveltejs/kit';
+import { LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE, parseLocaleChoice } from '#lib/i18n/index.ts';
+import { fail, redirect, type Cookies } from '@sveltejs/kit';
 import { parseSetCookieHeader, toCookieOptions } from 'better-auth/cookies';
 import { signedQueryOf } from './mcp/consent.js';
 
@@ -32,6 +33,17 @@ export const CREDENTIAL_QUERY_PARAMS: readonly string[] = [
 	'newPassword',
 	'confirmPassword'
 ];
+
+/** The `setLocale` action of every auth page, whose footer holds the compact language
+ * switcher (issue #120, SPEC.md §17). There is no account there, so the choice goes in the
+ * `canonry_locale` cookie rather than `user.locale` (`/settings/language` once signed in). */
+export async function chooseLocale({ request, cookies }: { request: Request; cookies: Cookies }) {
+	const submitted = parseLocaleChoice((await request.formData()).get('locale'));
+	if (!submitted) return fail(400);
+
+	cookies.set(LOCALE_COOKIE, submitted, { path: '/', maxAge: LOCALE_COOKIE_MAX_AGE });
+	return { locale: submitted };
+}
 
 /** A submitted field as a string, and an empty one for anything that is not one (a `File`,
  * a missing key), so a validation branch and a success branch can hand back the same shape. */

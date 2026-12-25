@@ -12,7 +12,6 @@ export {
 	scheduleEntityIndexJob,
 	scheduleIndexAfterAccept,
 	scheduleReadingPass,
-	recentCanonSaveJobs,
 	startCanonSaveJobWorker,
 	type JobQueueOptions,
 	type CanonSaveJobQueueOptions,

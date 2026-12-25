@@ -64,10 +64,7 @@ export const it: Messages = {
 	shell: {
 		skipToContent: 'Vai al contenuto',
 		routeLoading: 'Carico la pagina',
-		signedInAs: (name) => `Accesso effettuato come ${name}`,
-		notSignedIn: 'Nessun accesso effettuato',
 		signIn: 'Accedi',
-		signUp: 'Registrati',
 		signOut: 'Esci',
 		signingOut: 'Uscita in corso…',
 		tagline:
@@ -400,9 +397,6 @@ export const it: Messages = {
 		},
 
 		account: {
-			title: 'Account',
-			description:
-				"Il nome e l'email che il prodotto mostra su ogni schermata, la tua password, e come uscire ovunque o eliminare del tutto l'account.",
 			signInPrompt: 'Accedi per vedere e modificare il tuo account.',
 			signInLink: 'Accedi',
 			nameLabel: 'Nome',
@@ -427,7 +421,6 @@ export const it: Messages = {
 			signOutEverywhereButton: 'Esci ovunque',
 			signOutEverywhereInProgress: 'Uscita da ovunque in corso…',
 			signOutEverywhereFailedFallback: 'Non è stato possibile terminare tutte le sessioni.',
-			deleteHeading: 'Elimina account',
 			deleteIntro:
 				"Questa azione chiude l'account in modo definitivo. Non c'è modo di tornare indietro una volta seguito il link di conferma.",
 			deleteImpact: (impact) => {
@@ -654,7 +647,6 @@ export const it: Messages = {
 	mail: {
 		passwordReset: {
 			subject: 'Reimposta la tua password Canonry',
-			heading: 'Reimposta la tua password',
 			body: 'Qualcuno ha chiesto di reimpostare la password di questo account. Se sei stato tu, scegline una nuova qui sotto.',
 			button: 'Reimposta password',
 			linkFallback: 'Oppure incolla questo link nel browser:',
@@ -664,7 +656,6 @@ export const it: Messages = {
 		},
 		deleteAccount: {
 			subject: "Conferma l'eliminazione del tuo account Canonry",
-			heading: "Conferma l'eliminazione dell'account",
 			body: "Qualcuno ha chiesto di eliminare questo account. Cliccando sul link qui sotto elimini in modo permanente l'account e ogni universo, entit\u00e0, revisione, proposta e immagine che possiede. Non si pu\u00f2 annullare.",
 			button: 'Elimina il mio account',
 			linkFallback: 'Oppure incolla questo link nel browser:',
@@ -979,23 +970,7 @@ export const it: Messages = {
 			placeholderHint: 'Carica un\u2019immagine, oppure generane una.',
 			placeholderHintNoStyle:
 				'Carica un\u2019immagine. Per generarne una serve uno stile immagine.',
-			placeholderNoStyleLink: 'Imposta uno stile immagine nelle impostazioni',
-			dialogTitle: (entityName) => `Copertina di ${entityName}`,
-			dialogHint:
-				'Un\u2019immagine che carichi diventa subito la copertina. Una generata lo diventa quando lo decidi tu.',
-			uploadAction: 'Carica un\u2019immagine',
-			uploadHint: 'Un file PNG, JPEG o WEBP tuo.',
-			uploading: 'Caricamento\u2026',
-			generateAction: 'Genera un\u2019immagine',
-			generateHint: (credits) =>
-				`Un\u2019immagine disegnata per questa voce, ${credits} ${credits === 1 ? 'credito' : 'crediti'}.`,
-			generateRunning: 'Sto disegnando una copertina per questa voce',
-			generatedHint: 'Niente diventa copertina finché non la scegli tu.',
-			notConfigured:
-				'Non c\u2019è ancora un modello di immagini configurato, quindi solo un caricamento può diventare copertina.',
-			aiOff:
-				'La generazione è disattivata per questo universo. Puoi comunque caricare un\u2019immagine tua.',
-			cancel: 'Annulla'
+			placeholderNoStyleLink: 'Imposta uno stile immagine nelle impostazioni'
 		},
 
 		complete: {
@@ -1154,7 +1129,6 @@ export const it: Messages = {
 			ruleKicker: 'Da una regola',
 			ruleNote: 'Segnalata da una regola sulle affermazioni, senza alcun modello.',
 			readingWrong: 'La lettura \u00e8 sbagliata',
-			readingWrongWorking: 'Correggo\u2026',
 			readingWrongHint: 'Toglie questa lettura e ricorda che era sbagliata.',
 			mark: {
 				entry: (name) => `Non torna con una frase di ${name}. Guardale insieme.`,
@@ -1230,11 +1204,9 @@ export const it: Messages = {
 				genericUploadFailed: 'Caricamento non riuscito'
 			},
 			inBody: {
-				toolbarLabel: 'Immagine',
 				toolbarTitle: 'Inserisci un\u2019immagine nel testo',
 				dialogTitle: 'Scegli un\u2019immagine',
 				existingHeading: 'Le immagini di questa voce',
-				uploadHeading: 'Caricane una',
 				emptyExisting:
 					'Nessuna immagine collegata a questa voce - caricane o generane una qui sotto.',
 				generateHeading: 'Generane una nuova',
@@ -1382,7 +1354,6 @@ export const it: Messages = {
 			entryNotFound: (slug, universeName) => `Nessuna voce chiamata "${slug}" in ${universeName}`,
 			viewerGmSide: 'Può farlo solo chi gestisce il mondo. Leggilo dalla pagina dei giocatori.',
 			missingBody: 'Corpo mancante',
-			missingProposalId: 'proposalId mancante',
 			missingLanguageChoice: 'Scelta della lingua mancante',
 			unknownLanguage: (choice) => `Lingua sconosciuta "${choice}"`,
 			aliasesInvalid: 'Non \u00e8 stato possibile leggere gli alias',
@@ -1612,8 +1583,6 @@ export const it: Messages = {
 			admitsCurrently: (pairs) => `Attualmente ammette ${pairs}.`,
 			widensTo: (fromLabel, toLabel) =>
 				`Lo amplia per ammettere anche ${fromLabel} \u2192 ${toLabel}.`,
-			newType: (label, inverseLabel, cardinality) =>
-				`Crea "${label}" / "${inverseLabel}", ${cardinality}`,
 			newAdmits: (pairs) => `Ammetterebbe ${pairs}.`,
 			writtenByYou:
 				'Questo tipo di legame lo hai scritto tu. Non è nel catalogo finché non lo accetti.',
@@ -1920,9 +1889,7 @@ export const it: Messages = {
 							);
 					}
 				},
-				playbookLabel: 'Playbook da eseguire',
-				continueButton: 'Conferma e continua',
-				checking: 'Verifica…'
+				playbookLabel: 'Playbook da eseguire'
 			},
 			estimate: {
 				sizeLabel: 'Dimensione',
@@ -1943,8 +1910,6 @@ export const it: Messages = {
 				starting: 'Avvio import…'
 			},
 			errors: {
-				noUniverseGiven: "Nessun universo indicato per l'import.",
-				universeNotFound: (slug) => `Nessun universo di nome "${slug}".`,
 				chooseFile: 'Scegli un file da caricare.',
 				tooLarge: (maxMegabytes) =>
 					`Il file supera il limite di ${maxMegabytes} MB per un’importazione. Dividi l’esportazione o lascia fuori gli allegati più pesanti.`,
@@ -2221,8 +2186,6 @@ export const it: Messages = {
 		ambientPlayer: {
 			heading: 'Atmosfera',
 			layer: (n) => `Livello sonoro ${n}`,
-			moodLabel: 'Atmosfera sonora',
-			moodOff: 'Spenta',
 			showAudioGraph: 'Mostra il grafico audio',
 			hideAudioGraph: 'Nascondi il grafico audio',
 			noPackYet:
@@ -2351,7 +2314,6 @@ export const it: Messages = {
 		},
 		index: {
 			empty: "Nessun'opera ancora.",
-			createHeading: 'Inizia una nuova opera',
 			nameLabel: 'Nome',
 			typeLabel: 'Tipo',
 			summaryLabel: 'Riassunto',
@@ -2371,15 +2333,10 @@ export const it: Messages = {
 		node: {
 			moveUp: 'Sposta su',
 			moveDown: 'Sposta giù',
-			moving: 'Spostamento…',
 			titleSrLabel: 'Titolo',
 			save: 'Salva',
 			saving: 'Salvataggio…',
 			addChildSummary: (nodeTitle) => `Aggiungi un nodo sotto ${nodeTitle}`,
-			titleLabel: 'Titolo',
-			kindLabel: 'Tipo',
-			addNodeButton: 'Aggiungi nodo',
-			addingNode: 'Aggiunta…',
 			usesHeading: 'Voci nominate qui',
 			noUses: 'Nessuna voce citata ancora.',
 			changedAt: (when) => `modificata: ${when}`,
@@ -3033,7 +2990,6 @@ export const it: Messages = {
 				heading: 'Stile delle immagini',
 				description: (universeName) =>
 					`Da cosa parte una nuova immagine in ${universeName} quando la sua voce non ha uno stile proprio. Una voce può comunque sostituirlo per sé.`,
-				pickerLegend: 'Scegli uno stile',
 				selectedLabel: 'Selezionato',
 				customCard: {
 					label: 'Stile personalizzato',
@@ -3041,7 +2997,6 @@ export const it: Messages = {
 				},
 				nameLabel: 'Nome',
 				promptModifierLabel: 'Modificatore del prompt',
-				applying: 'Applicazione…',
 				save: 'Salva',
 				saving: 'Salvataggio…',
 				nameRequiredError: 'Dai un nome allo stile.',
@@ -3060,7 +3015,6 @@ export const it: Messages = {
 				},
 				nameLabel: 'Nome',
 				promptClauseLabel: 'Clausola del prompt',
-				applying: 'Applicazione…',
 				save: 'Salva',
 				saving: 'Salvataggio…',
 				nameRequiredError: 'Dai un nome alla voce.',
@@ -3104,7 +3058,6 @@ export const it: Messages = {
 		// relazioni.
 		kinds: {
 			close: 'Chiudi',
-			headTitle: (universeName) => `Tipi di voce: ${universeName}`,
 			title: 'Tipi di voce',
 			description: (universeName) =>
 				`Ogni tipo di voce che ${universeName} può archiviare: i sei di Canonry e quelli che questo mondo aggiunge sotto di essi. Una voce di un tipo che aggiungi si legge, si filtra e si vede come il tipo sotto cui sta.`,
@@ -3166,7 +3119,6 @@ export const it: Messages = {
 				notOwnedError: 'Questo tipo non appartiene a questo universo.'
 			},
 			remove: {
-				trigger: 'Elimina',
 				heading: 'Elimina questo tipo',
 				description: 'Eliminare un tipo lo toglie dal catalogo. Non si può annullare.',
 				blockedDescription: (entries, kinds, relationTypes, proposals) => {
@@ -3198,7 +3150,6 @@ export const it: Messages = {
 		// Canone; tutto ciò che la pagina e le sue finestre leggono è qui adesso.
 		relations: {
 			close: 'Chiudi',
-			headTitle: (universeName) => `Tipi di legame: ${universeName}`,
 			title: 'Tipi di legame',
 			description: (universeName) =>
 				`Ogni tipo di relazione che ${universeName} può usare: il catalogo di serie con cui parte ogni mondo, e quello proprio di questo universo. Rinomina, amplia o traduci i tuoi, unisci due tipi in uno; quelli di serie restano cosa di una migrazione.`,
@@ -3323,8 +3274,6 @@ export const it: Messages = {
 				notOwnedError: 'Solo un tipo creato da questo universo può essere unito e rimosso.',
 				notAdmittedError: (count, intoLabel) =>
 					`${count} ${count === 1 ? 'relazione collega voci che "' + intoLabel + '" non ammette' : 'relazioni collegano voci che "' + intoLabel + '" non ammette'}. Allarga prima "${intoLabel}", poi unisci. Non è stato spostato nulla.`,
-				needsTwoTypesNotice:
-					'Questo universo ha bisogno di almeno un tipo proprio prima che due tipi possano unirsi.',
 				submit: 'Unisci',
 				movedToast: (count, intoLabel) => {
 					if (count === 0) return `Unito in "${intoLabel}".`;
@@ -3356,7 +3305,6 @@ export const it: Messages = {
 						hint: 'Un\u2019affermazione vale da una sessione a un\u2019altra.'
 					}
 				},
-				inverseSelf: 'È il proprio inverso',
 				inverseOther: (label) => `Inverso di “${label}”`,
 				inverseOtherUnnamed: 'Ha un inverso proprio',
 				literalChip: (valueTypeLabel) => `Contiene ${valueTypeLabel}`,

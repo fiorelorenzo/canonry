@@ -4,8 +4,6 @@ import type { Interval } from './interval.js';
  * inverse, named apart because the chain reads differently ("ally of is symmetric"). */
 export type DerivationRule = 'inverse' | 'symmetric' | 'transitive';
 
-export const DERIVATION_RULES: readonly DerivationRule[] = ['inverse', 'symmetric', 'transitive'];
-
 /** The part of a predicate the rules read. Only predicates whose object is an entry are given
  * to the engine: a literal predicate has none of the three characteristics. `functional` is not
  * here on purpose: a second value of a functional predicate is a flag (LOR-1306, `./constraints`), and nothing in

@@ -7,7 +7,6 @@ export { covers, intersect, type Interval } from './interval.js';
 export { planChanges, type DerivedPlan, type StoredDerived } from './plan.js';
 export {
 	claimKey,
-	DERIVATION_RULES,
 	type DerivationRule,
 	type DeriveInput,
 	type DeriveLimits,

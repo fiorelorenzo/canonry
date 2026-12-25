@@ -6,32 +6,26 @@
  * out, and leaving the request cancels the call.
  */
 import { error } from '@sveltejs/kit';
-import { endedEntries, rejectedNames, universeAccessBySlug } from '@canonry/db';
-import { eq, entityWithKindBySlug, inArray, and } from '@canonry/db';
+import { and, endedEntries, eq, inArray, rejectedNames } from '@canonry/db';
 import { entity } from '@canonry/db/schema';
 import { readParagraph } from '@canonry/copilot';
 import { stripMentionSyntax } from '#lib/markdown.ts';
-import { db } from '#lib/server/db.ts';
 import { identityGateway, modelFactory } from '#lib/server/copilot.ts';
 import { env } from '#lib/server/runtime-env.ts';
 import { admitPauseReading } from '#lib/server/pause-limit.ts';
-import { messages } from '#lib/i18n/index.ts';
 import { PARAGRAPH_LIMIT, pauseRequest, type PauseLine } from '#lib/pause.ts';
+import { loadPausedEntry } from './_context.js';
 import type { RequestHandler } from './$types';
 
 export const POST: RequestHandler = async ({ params, locals, request }) => {
-	const t = messages(locals.locale).entry.errors;
-	if (!locals.user) error(404, t.universeNotFound(params.universe));
-	const conn = db();
-	const access = await universeAccessBySlug(conn, params.universe, locals.user.id);
-	if (!access || access.role === 'viewer') error(404, t.universeNotFound(params.universe));
-	const world = access.universe;
-	const current = await entityWithKindBySlug(conn, world.id, params.slug);
-	if (!current) error(404, t.entryNotFound(params.slug, world.name));
+	const { conn, world, current, userId } = await loadPausedEntry(
+		locals,
+		params.universe,
+		params.slug
+	);
 	const asked = pauseRequest(await request.json().catch(() => null));
 	if (!asked) error(400, `A paragraph of at most ${PARAGRAPH_LIMIT} characters is expected`);
 
-	const userId = locals.user.id;
 	const abort = new AbortController();
 	request.signal.addEventListener('abort', () => abort.abort());
 	const encoder = new TextEncoder();

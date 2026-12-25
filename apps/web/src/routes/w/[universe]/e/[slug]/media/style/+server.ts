@@ -12,16 +12,14 @@ import { eq } from '@canonry/db';
 import { entity } from '@canonry/db/schema';
 import { messages } from '#lib/i18n/index.ts';
 import type { RequestHandler } from './$types';
-import { loadMediaContext } from '../_context.js';
+import { jsonFields, loadMediaContext } from '../_context.js';
 import { overLimit } from '#lib/server/over-limit.ts';
 import { MAX_INSTRUCTION_CHARS } from '#lib/bounds.ts';
 
 export const POST: RequestHandler = async ({ request, params, locals }) => {
 	const context = await loadMediaContext(locals, params.universe, params.slug);
 
-	const body: unknown = await request.json();
-	const modifier =
-		typeof body === 'object' && body !== null && 'modifier' in body ? body.modifier : undefined;
+	const { modifier } = await jsonFields(request);
 	if (typeof modifier !== 'string')
 		error(400, messages(locals.locale).entry.errors.modifierMustBeString);
 	const over = overLimit(locals.locale, MAX_INSTRUCTION_CHARS, modifier);

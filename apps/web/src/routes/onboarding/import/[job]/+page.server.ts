@@ -84,7 +84,11 @@ export const actions: Actions = {
 		if (!release)
 			return fail(429, { error: messages(locals.locale).import.upload.errors.serverBusy });
 		const plan = await resumePlan(db(), job)
-			.catch(() => null)
+			.catch((err: unknown) => {
+				// The GM reads "the file is gone"; the log says what actually failed.
+				console.error('planning the rest of an import failed:', err);
+				return null;
+			})
 			.finally(release);
 		if (!plan) return fail(409, { error: t.fileGone });
 		const offer = resumeOffer(plan, access.universe.aiEnabled);

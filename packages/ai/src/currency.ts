@@ -20,8 +20,7 @@ export const CURRENCIES = ['EUR', 'USD'] as const;
 export type Currency = (typeof CURRENCIES)[number];
 
 /** Narrows an arbitrary string (a form field, a `model_config`/`image_model_config` row
- * written before a currency was removed) to one this build can actually convert - the
- * same shape composition.ts's `isKnownProvider` uses for providers. */
+ * written before a currency was removed) to one this build can actually convert. */
 export function isCurrency(value: string): value is Currency {
 	const known: readonly string[] = CURRENCIES;
 	return known.includes(value);

@@ -64,13 +64,3 @@ export function claimHoldsAt(interval: ClaimInterval, session: number | null): b
 		(interval.validTo === null || interval.validTo >= session)
 	);
 }
-
-/** Where `session` stands against the interval: still to come, holding, or over. */
-export function claimPhaseAt(
-	interval: ClaimInterval,
-	session: number
-): 'upcoming' | 'current' | 'ended' {
-	if (interval.validFrom !== null && interval.validFrom > session) return 'upcoming';
-	if (interval.validTo !== null && interval.validTo < session) return 'ended';
-	return 'current';
-}

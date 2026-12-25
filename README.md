@@ -15,14 +15,14 @@ The public landing page lives in [`apps/landing`](apps/landing) under the MIT li
 
 ## Status
 
-**Nothing is built yet.** This repository currently holds the specification and the
-roadmap. If you are looking for something to run, come back later.
+The product is in [`apps/web`](apps/web), its packages in [`packages`](packages), and it
+is under active development. To run it locally see [`apps/web/README.md`](apps/web/README.md).
 
 - [`SPEC.md`](SPEC.md): what Canonry is, in full. Domain model, the Loremaster,
   ingestion, table mode, architecture, metrics, pricing shape.
-- The GitHub Project: where the work stands. It is the source of truth for state.
+- Linear (team `LOR`): where the work stands. It is the source of truth for state.
 
-## What it does, when it exists
+## What it does
 
 - **A typed graph, not a pile of pages.** Characters, places, factions, items,
   events and sessions, with relations that are typed and reflected automatically:

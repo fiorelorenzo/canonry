@@ -10,17 +10,17 @@ import {
 } from '../schema/claim-interval.js';
 import { entity } from '../schema/entity.js';
 import { entityKind } from '../schema/entity-kind.js';
-import type { AuthorKind, ClaimSourceKind, ClaimStatus } from '../schema/enums.js';
+import type { AuthorKind, ClaimSourceKind } from '../schema/enums.js';
 import { relationType } from '../schema/relation.js';
 import { revision } from '../schema/revision.js';
 import { existingSessionOrdinals } from './sessions.js';
 import {
 	claimEndpoints,
-	kindIndex,
 	lockDerivation,
 	refreshDerivedClaims,
 	rulePredicates
 } from './derived-claims.js';
+import { entityKindIndexForUniverse } from './entity-kinds.js';
 
 /** A `where` fragment, the SQL twin of `claimHoldsAt` (`schema/claim-interval.ts`): the claim
  * holds at `session`, both ends inclusive and an open end holding for ever. With no session
@@ -35,75 +35,6 @@ export function claimHoldsAtSql(session: number | null): SQL<boolean> {
 // LOR-1233: what reads a claim's own evidence. The graph reads (`relationsFor`, the players'
 // wiki, propagation) are beside the surface that shows them; this is the one place a claim is
 // read for itself.
-
-export interface ClaimWithSource {
-	id: string;
-	universeId: string;
-	subjectEntityId: string;
-	predicateId: string;
-	predicateKey: string;
-	objectEntityId: string | null;
-	objectLiteral: ClaimLiteral | null;
-	sourceKind: ClaimSourceKind;
-	status: ClaimStatus;
-	authorKind: AuthorKind;
-	sourceRevisionId: string | null;
-	spanStart: number | null;
-	spanEnd: number | null;
-	proposalId: string | null;
-	validFrom: number | null;
-	validTo: number | null;
-	validLabel: string | null;
-	createdAt: Date;
-	/** The exact substring of the source revision's body that [spanStart, spanEnd) covers, or
-	 * null for a claim that carries no span (a GM's own assertion). */
-	sourceExcerpt: string | null;
-}
-
-/** #17 acceptance, carried over from `fact`: the span resolves to the exact source sentence.
- * Sliced in JS and not with `substring()`, because the spans count UTF-16 code units (the
- * copilot writes them with `String.prototype.indexOf`) and Postgres counts characters. */
-export async function claimWithSource(
-	db: Db,
-	claimId: string
-): Promise<ClaimWithSource | undefined> {
-	const [row] = await db
-		.select({
-			id: claim.id,
-			universeId: claim.universeId,
-			subjectEntityId: claim.subjectEntityId,
-			predicateId: claim.predicateId,
-			predicateKey: relationType.key,
-			objectEntityId: claim.objectEntityId,
-			objectLiteral: claim.objectLiteral,
-			sourceKind: claim.sourceKind,
-			status: claim.status,
-			authorKind: claim.authorKind,
-			sourceRevisionId: claim.sourceRevisionId,
-			spanStart: claim.spanStart,
-			spanEnd: claim.spanEnd,
-			proposalId: claim.proposalId,
-			validFrom: claim.validFrom,
-			validTo: claim.validTo,
-			validLabel: claim.validLabel,
-			createdAt: claim.createdAt,
-			sourceBody: revision.body
-		})
-		.from(claim)
-		.innerJoin(relationType, eq(relationType.id, claim.predicateId))
-		.leftJoin(revision, eq(revision.id, claim.sourceRevisionId))
-		.where(eq(claim.id, claimId))
-		.limit(1);
-	if (!row) return undefined;
-	const { sourceBody, ...rest } = row;
-	return {
-		...rest,
-		sourceExcerpt:
-			sourceBody !== null && row.spanStart !== null && row.spanEnd !== null
-				? sourceBody.slice(row.spanStart, row.spanEnd)
-				: null
-	};
-}
 
 /** A fact as the entry page lists it: a claim whose object is a value, with the sentence it
  * was read from. A claim without a span (nothing writes one yet) is not a fact here, because
@@ -230,7 +161,7 @@ export async function claimsHoldingAt(
 			)
 			.orderBy(asc(claim.createdAt), asc(claim.id)),
 		rulePredicates(db, universeId),
-		kindIndex(db, universeId)
+		entityKindIndexForUniverse(db, universeId)
 	]);
 
 	const kindByEntity = new Map<string, string>();

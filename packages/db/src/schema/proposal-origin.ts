@@ -97,8 +97,3 @@ export function defaultProposalOrigin(trigger: ProposalTrigger): ProposalOrigin 
 	if (trigger === 'rules') return 'rules';
 	return 'loremaster';
 }
-
-/** The client's name of an `mcp:` origin, or null for any other. */
-export function mcpClientOf(origin: string): string | null {
-	return origin.startsWith(MCP_PREFIX) ? origin.slice(MCP_PREFIX.length) : null;
-}

@@ -1,10 +1,11 @@
 /**
  * SPEC.md §4.4 and §10, decisions E5 = C and E7 = C. Two halves:
  *
- * Write: `revealEntityLive` / `queueEntityForSessionLog` / `confirmSessionLog` (and their claim
- * siblings) are the live tap at the table and the session log confirmed afterwards, both landing
- * in `revelation`; a row with `confirmed_at` null is a queued candidate nobody can read. The first
- * confirmed reveal of an entry or claim also copies it (`revealed.ts`, LOR-1583).
+ * Write: `revealEntityLive` / `revealClaimLive` are the live tap at the table, and
+ * `queueEntityForSessionLog` / `confirmSessionLog` the session log confirmed afterwards, which
+ * nothing in the app calls (RD11 gave the reveal to the entry). Both land in `revelation`; a row
+ * with `confirmed_at` null is a queued candidate nobody can read. The first confirmed reveal of
+ * an entry or claim also copies it (`revealed.ts`, LOR-1583).
  *
  * Read: `publicEntityBySlug` / `publicSessionDiary` are the players' wiki. **Every word they
  * return comes from the copies**, `revealed_entry` and `revealed_claim`: an edit to an entry the
@@ -38,15 +39,14 @@ import {
 	not,
 	or,
 	sql,
-	type SQL,
-	type SQLWrapper
+	type SQL
 } from 'drizzle-orm';
 import type { PgColumn } from 'drizzle-orm/pg-core';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '../client.js';
 import { entity } from '../schema/entity.js';
 import { entityKind } from '../schema/entity-kind.js';
-import { entityKindIsUnder } from './entity-kinds.js';
+import { entityKindIsUnder, entityKindRootKey } from './entity-kinds.js';
 import type { ShippedEntityKind } from '../schema/entity-kind.js';
 import type { EntityVisibility, MediaKind, RevelationKind } from '../schema/enums.js';
 import type { EntityKindKey } from '../schema/entity-kind.js';
@@ -190,10 +190,6 @@ export async function queueEntityForSessionLog(db: Db, input: RevealEntityInput)
 	await queueRow(db, toRow('entity', input));
 }
 
-export async function queueClaimForSessionLog(db: Db, input: RevealClaimInput): Promise<void> {
-	await queueRow(db, toRow('claim', input));
-}
-
 /** The GM's one-tap confirmation "before leaving the table" (#82's comment): every row
  * this session queued and never live-tapped becomes visible at once. Returns the rows it
  * confirmed, so a caller can show what just became visible. A claim whose sentence players
@@ -247,14 +243,6 @@ export interface PublicMentionTarget {
 	aliases: EntityAlias[];
 }
 
-/** The same for a claim: a confirmed `claim` revelation exists. */
-export function claimRevealedExists(claimId: SQLWrapper): SQL<boolean> {
-	return sql<boolean>`exists (
-		select 1 from ${revelation} rv
-		where rv.claim_id = ${claimId} and rv.kind = 'claim' and rv.confirmed_at is not null
-	)`;
-}
-
 /** The links of revealed texts that a player-facing render may draw: each `[[Name]]` the text
  * still shows, to the entry it named when it was revealed. A name written only inside a fence is
  * not listed, since the list ships with the page, and an entry that is now GM-only or deleted is
@@ -263,26 +251,36 @@ async function mentionTargetsOf(
 	db: Db,
 	texts: readonly { body: string; links: RevealedLink[] }[]
 ): Promise<PublicMentionTarget[]> {
-	const shown = texts.flatMap(({ body, links }) => {
-		const names = new Set(mentionNames(stripSecretsForPlayers(body)));
-		return links.filter((link) => names.has(link.written));
-	});
-	if (shown.length === 0) return [];
-	const slugs = new Map(
-		(
-			await db
-				.select({ id: entity.id, slug: entity.slug })
-				.from(entity)
-				.where(
-					and(
-						inArray(entity.id, [...new Set(shown.map((link) => link.entityId))]),
-						publiclyVisible(entity.visibility)
-					)
-				)
-		).map((row) => [row.id, row.slug])
-	);
+	const shown = texts.flatMap(shownLinks);
+	return targetsOf(shown, await visibleSlugs(db, shown));
+}
+
+function shownLinks({ body, links }: { body: string; links: RevealedLink[] }): RevealedLink[] {
+	const names = new Set(mentionNames(stripSecretsForPlayers(body)));
+	return links.filter((link) => names.has(link.written));
+}
+
+/** The slug of every entry `links` point at that players may still be led to, by entry id. */
+async function visibleSlugs(db: Db, links: readonly RevealedLink[]): Promise<Map<string, string>> {
+	if (links.length === 0) return new Map();
+	const rows = await db
+		.select({ id: entity.id, slug: entity.slug })
+		.from(entity)
+		.where(
+			and(
+				inArray(entity.id, [...new Set(links.map((link) => link.entityId))]),
+				publiclyVisible(entity.visibility)
+			)
+		);
+	return new Map(rows.map((row) => [row.id, row.slug]));
+}
+
+function targetsOf(
+	links: readonly RevealedLink[],
+	slugs: ReadonlyMap<string, string>
+): PublicMentionTarget[] {
 	const targets = new Map<string, PublicMentionTarget>();
-	for (const link of shown) {
+	for (const link of links) {
 		const slug = slugs.get(link.entityId);
 		if (slug) targets.set(link.written, { name: link.written, slug, aliases: [] });
 	}
@@ -340,7 +338,7 @@ export async function listPublicEntities(
 			id: entity.id,
 			name: entity.name,
 			type: entityKind.key,
-			rootType: sql<string>`entity_kind_root_key(${entity.kindId})`,
+			rootType: entityKindRootKey(entity.kindId),
 			slug: entity.slug,
 			revealedAt
 		})
@@ -1152,6 +1150,9 @@ export async function publicSessionDiary(
 		: [];
 
 	const discovered = await sessionDiscoveries(db, universeId, sessionIds, locale);
+	// Every session's links are looked up at once: one read, not one per session.
+	const links = new Map([...copies].map(([id, copy]) => [id, shownLinks(copy)]));
+	const slugs = await visibleSlugs(db, [...links.values()].flat());
 
 	const result: PublicDiarySession[] = [];
 	for (const row of sessions) {
@@ -1172,7 +1173,7 @@ export async function publicSessionDiary(
 			slug: row.slug,
 			name,
 			body: copy?.body ?? '',
-			mentionTargets: copy ? await mentionTargetsOf(db, [copy]) : [],
+			mentionTargets: targetsOf(links.get(row.id) ?? [], slugs),
 			revealedAt,
 			images,
 			coverImageId: cover?.id ?? null,

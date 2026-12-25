@@ -1,7 +1,6 @@
 export { closeDb, createDb, ping, type Db } from './client.js';
 export { runMigrations } from './migrate.js';
 export {
-	claimWithSource,
 	factsForEntity,
 	claimHoldsAtSql,
 	claimsHoldingAt,
@@ -12,7 +11,6 @@ export {
 	ClaimIntervalDuplicateError,
 	ClaimNotFoundError,
 	ClaimDerivedError,
-	type ClaimWithSource,
 	type WorldClaim,
 	type ClaimIntervalInput,
 	type EntityFact
@@ -407,6 +405,7 @@ export {
 	latestRevisionIds,
 	findByFingerprint,
 	latestArtifact,
+	latestArtifacts,
 	putArtifact,
 	markStale,
 	recordConsumption,
@@ -446,7 +445,6 @@ export {
 	revealEntityLive,
 	revealClaimLive,
 	queueEntityForSessionLog,
-	queueClaimForSessionLog,
 	confirmSessionLog,
 	gmMentionTargets,
 	type GmMentionTargetRow,
@@ -456,7 +454,6 @@ export {
 	namesPlayersHaveSeen,
 	playersGapOf,
 	type SeenEntry,
-	claimRevealedExists,
 	listPublicEntities,
 	publicEntityBySlug,
 	publicMediaAssetById,
@@ -637,7 +634,6 @@ export {
 	listWorksForUniverse,
 	createWork,
 	workBySlug,
-	workById,
 	workNodeTree,
 	createWorkNode,
 	workNodeById,
@@ -645,7 +641,6 @@ export {
 	updateWorkNode,
 	setWorkNodeEntities,
 	usesForNode,
-	scenesUsingEntity,
 	moveWorkNode,
 	type WorkRow,
 	type WorkNodeRow,
@@ -654,7 +649,6 @@ export {
 	type CreateWorkNodeInput,
 	type UpdateWorkNodeInput,
 	type WorkNodeUse,
-	type SceneUsingEntity,
 	type MoveWorkNodeDirection,
 	type MoveWorkNodeResult
 } from './queries/works.js';

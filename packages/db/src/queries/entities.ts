@@ -28,7 +28,7 @@ import type { Db } from '../client.js';
 import { entity } from '../schema/entity.js';
 import { entityKind, SHIPPED_ENTITY_KIND_KEYS } from '../schema/entity-kind.js';
 import { waitingProposalIds } from './decision-queue.js';
-import { entityKindIsUnder, resolveEntityKindId } from './entity-kinds.js';
+import { entityKindIsUnder, entityKindRootKey, resolveEntityKindId } from './entity-kinds.js';
 import { claim } from '../schema/claim.js';
 import { revelation } from '../schema/players.js';
 import { proposal } from '../schema/proposal.js';
@@ -386,7 +386,7 @@ const BROWSER_FROM = sql`from ${entity} e
 function browserWhere(universeId: string, filters: EntityBrowserFilters): SQL {
 	const q = filters.query?.trim() ?? '';
 	const clauses = [sql`e.universe_id = ${universeId}`];
-	if (filters.type) clauses.push(sql`entity_kind_is_under(e.kind_id, ${filters.type})`);
+	if (filters.type) clauses.push(entityKindIsUnder(sql`e.kind_id`, filters.type));
 	if (q) {
 		const like = '%' + q + '%';
 		clauses.push(sql`(
@@ -427,7 +427,7 @@ export async function entityBrowserPage(
 	);
 	const orderBy =
 		sort === 'type'
-			? sql`array_position(array[${rootOrder}]::text[], entity_kind_root_key(e.kind_id)) ${dir},
+			? sql`array_position(array[${rootOrder}]::text[], ${entityKindRootKey(sql`e.kind_id`)}) ${dir},
 				(k.parent_id is not null) asc,
 				lower(coalesce(
 					(select l.label from entity_kind_label l where l.entity_kind_id = k.id and l.locale = ${opts.locale ?? ''}),
@@ -437,39 +437,46 @@ export async function entityBrowserPage(
 	const limit = opts.limit ?? 25;
 	const offset = opts.offset ?? 0;
 
-	const [rows, totals] = await Promise.all([
-		db.execute<{
-			id: string;
-			name: string;
-			type: EntityKindKey;
-			slug: string;
-			body: string;
-			// `db.execute`'s raw sql tag skips the query builder's type mapping, so
-			// timestamptz comes back as text and the counts as strings (bigint).
-			updated_at: string;
-			cover_asset_id: string | null;
-			relation_count: string;
-			fact_count: string;
-			waiting_count: string;
-			revealed: boolean;
-		}>(sql`
-			${sets}
-			select
-				e.id, e.name, k.key as type, e.slug, e.body,
-				e.updated_at, e.cover_asset_id,
-				coalesce(links.n, 0) as relation_count,
-				coalesce(facts.n, 0) as fact_count,
-				coalesce(waiting.n, 0) as waiting_count,
-				${PLAYERS_KNOW} as revealed
-			${BROWSER_FROM}
-			left join facts on facts.id = e.id
-			join ${entityKind} k on k.id = e.kind_id
-			${where}
-			order by ${orderBy}, lower(e.name) asc, e.id asc
-			limit ${limit} offset ${offset}
-		`),
-		db.execute<{ total: string }>(sql`${sets} select count(*) as total ${BROWSER_FROM} ${where}`)
-	]);
+	const rows = await db.execute<{
+		id: string;
+		name: string;
+		type: EntityKindKey;
+		slug: string;
+		body: string;
+		// `db.execute`'s raw sql tag skips the query builder's type mapping, so
+		// timestamptz comes back as text and the counts as strings (bigint).
+		updated_at: string;
+		cover_asset_id: string | null;
+		relation_count: string;
+		fact_count: string;
+		waiting_count: string;
+		revealed: boolean;
+		total: string;
+	}>(sql`
+		${sets}
+		select
+			e.id, e.name, k.key as type, e.slug, e.body,
+			e.updated_at, e.cover_asset_id,
+			coalesce(links.n, 0) as relation_count,
+			coalesce(facts.n, 0) as fact_count,
+			coalesce(waiting.n, 0) as waiting_count,
+			${PLAYERS_KNOW} as revealed,
+			count(*) over() as total
+		${BROWSER_FROM}
+		left join facts on facts.id = e.id
+		join ${entityKind} k on k.id = e.kind_id
+		${where}
+		order by ${orderBy}, lower(e.name) asc, e.id asc
+		limit ${limit} offset ${offset}
+	`);
+	// Each row carries the total; a page past the end has none, and only then is it counted
+	// apart, which costs as much again as the page.
+	const totals =
+		rows.length || offset === 0
+			? rows
+			: await db.execute<{ total: string }>(
+					sql`${sets} select count(*) as total ${BROWSER_FROM} ${where}`
+				);
 
 	return {
 		rows: rows.map((row) => ({

@@ -26,12 +26,11 @@ import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '../client.js';
 import { claim, claimPremise } from '../schema/claim.js';
 import type { ClaimSourceKind } from '../schema/enums.js';
-import { buildEntityKindIndex } from '../schema/entity-kind.js';
 import { entity } from '../schema/entity.js';
 import { entityKind } from '../schema/entity-kind.js';
 import { relationType, relationTypeLabel } from '../schema/relation.js';
 import { refreshConstraintFlags } from './constraint-flags.js';
-import { entityKindsForUniverse } from './entity-kinds.js';
+import { entityKindIndexForUniverse } from './entity-kinds.js';
 
 // LOR-1236 (decisions B70 to B80), design "The rule engine" and "What happens on create, edit and
 // delete": the one writer of derived claims. `@canonry/canon` decides what is derivable from the
@@ -121,18 +120,6 @@ export async function rulePredicates(
 		allowedFrom: row.allowedFrom,
 		allowedTo: row.allowedTo
 	}));
-}
-
-/** The universe's kind hierarchy, which a predicate's domain and range are read against. */
-export async function kindIndex(db: Pick<Db, 'select'>, universeId: string) {
-	const rows = await entityKindsForUniverse(db, universeId);
-	const keyById = new Map(rows.map((row) => [row.id, row.key]));
-	return buildEntityKindIndex(
-		rows.map((row) => ({
-			key: row.key,
-			parentKey: row.parentId ? (keyById.get(row.parentId) ?? null) : null
-		}))
-	);
 }
 
 /** True where `column` is joined to one of `ids` by a chain of the stated claims a rule reads,
@@ -255,7 +242,7 @@ export async function refreshDerivedClaims(
 			});
 		}
 
-		const kinds = await kindIndex(tx, universeId);
+		const kinds = await entityKindIndexForUniverse(tx, universeId);
 
 		const result = derive({
 			predicates,

@@ -34,7 +34,7 @@
 	 * G11 ("confirm every paid action"): a bare glyph cannot gesture at "this spends
 	 * credits" the way the old text button's own label at least did, so the tooltip carries
 	 * `t.hint(price)` rather than just repeating `t.button` - stated before the click that
-	 * spends it, the same shape `cover.generateHint` already gives its own button.
+	 * spends it.
 	 */
 	import { enhance } from '$app/forms';
 	import { Button } from '#lib/components/ui/button/index.ts';

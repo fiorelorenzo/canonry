@@ -27,7 +27,6 @@ export {
 	isDeterminer,
 	isNegation,
 	isPronoun,
-	hasAlias,
 	mergeAliasTexts,
 	nameKey,
 	normalizeAliases,

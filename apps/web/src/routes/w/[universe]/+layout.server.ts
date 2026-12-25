@@ -37,17 +37,27 @@ export const load: LayoutServerLoad = async ({ params, locals }) => {
 
 	const database = db();
 
-	const access = await universeAccessBySlug(database, params.universe, locals.user.id);
+	const [access, memberRows] = await Promise.all([
+		universeAccessBySlug(database, params.universe, locals.user.id),
+		universesForUser(database, locals.user.id)
+	]);
 	if (!access) error(404, `no universe called "${params.universe}"`);
 	const currentRow = access.universe;
 
-	const memberRows = await universesForUser(database, locals.user.id);
 	const nameById = new Map(memberRows.map((row) => [row.id, row.name]));
-
-	const entityCounts = await entityCountsByUniverseIds(
-		database,
-		memberRows.map((row) => row.id)
-	);
+	const [entityCounts, proposalsPending, kindRows, savePlanRunning, askPrice] = await Promise.all([
+		entityCountsByUniverseIds(
+			database,
+			memberRows.map((row) => row.id)
+		),
+		waitingCount(database, currentRow.id),
+		listEntityKindsForUniverse(database, currentRow.id),
+		canonSaveRunning(database, currentRow.id),
+		// What Ask costs this reader: nothing when their own key answers (LOR-1695).
+		providerFor(database, 'premium').then((provider) =>
+			priceShown(database, locals.user!.id, 'ask.answer', provider)
+		)
+	]);
 	const universes: UniverseSummary[] = memberRows.map((row) => ({
 		id: row.id,
 		name: row.name,
@@ -59,16 +69,6 @@ export const load: LayoutServerLoad = async ({ params, locals }) => {
 
 	const current = universes.find((universe) => universe.id === currentRow.id);
 	if (!current) error(404, `no universe called "${params.universe}"`);
-
-	const [proposalsPending, kindRows, savePlanRunning, askPrice] = await Promise.all([
-		waitingCount(database, currentRow.id),
-		listEntityKindsForUniverse(database, currentRow.id),
-		canonSaveRunning(database, currentRow.id),
-		// What Ask costs this reader: nothing when their own key answers (LOR-1695).
-		providerFor(database, 'premium').then((provider) =>
-			priceShown(database, locals.user!.id, 'ask.answer', provider)
-		)
-	]);
 
 	return {
 		universeSlug: current.slug,

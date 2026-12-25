@@ -2,7 +2,6 @@
 @import 'tw-animate-css';
 @import 'shadcn-svelte/tailwind.css';
 @import '@canonry/tokens/tokens.css';
-@plugin '@tailwindcss/typography';
 
 /* Canonry's design system lives in `@canonry/tokens` (packages/tokens/src/tokens.css), the
  * one stylesheet apps/web and apps/landing both import: the palette literals, the `@theme`

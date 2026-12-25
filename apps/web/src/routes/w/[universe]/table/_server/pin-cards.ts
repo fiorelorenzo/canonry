@@ -22,6 +22,7 @@ import {
 	eq,
 	inArray,
 	latestArtifact,
+	latestArtifacts,
 	offScreenEntries,
 	or,
 	sql,
@@ -133,10 +134,10 @@ export async function screenBrief(
 	return briefStatusFrom(await latestArtifact(db, { universeId, kind, subjectEntityId }));
 }
 
-/** One warm-status lookup per pin, all indexed on (universe_id, kind, subject_entity_id) -
- * still well inside the instant lane even at a dozen pins, and each is a read of whatever
- * #77's triggers have already computed, never a generation of its own. What is known, what
- * is revealed and what is waiting are one query each over every pin at once. */
+/** The warm brief of every pin, what is known, what is revealed and what is waiting are one
+ * query each over every pin at once: a place with many neighbours is still a handful of
+ * reads, and each brief is whatever #77's triggers have already computed, never a
+ * generation of its own. */
 export async function pinCardsFor(
 	db: Db,
 	universeId: string,
@@ -145,46 +146,41 @@ export async function pinCardsFor(
 ): Promise<PinCard[]> {
 	const ids = pins.map((pin) => pin.entity.id);
 	const viaIds = pins.flatMap((pin) => (pin.via ? [pin.via.entityId] : []));
-	const [waiting, known, revealed, partial, off] = await Promise.all([
+	const [waiting, known, revealed, partial, off, briefs] = await Promise.all([
 		pendingByEntity(db, universeId, ids),
 		knowledgeFor(db, universeId, ids, options),
 		revealedAmong(db, ids),
 		entriesRevealedInPart(db, ids),
-		offScreenEntries(db, [...new Set([...ids, ...viaIds])], options.without)
+		offScreenEntries(db, [...new Set([...ids, ...viaIds])], options.without),
+		latestArtifacts(db, { universeId, kind: 'brief', subjectEntityIds: ids })
 	]);
 
-	return Promise.all(
-		pins.map(async (pin) => {
-			const onlyYou = off.onlyYou.has(pin.entity.id);
-			const via = onlyYou || (pin.via && off.onlyYou.has(pin.via.entityId)) ? null : pin.via;
-			return {
-				entityId: pin.entity.id,
-				name: pin.entity.name,
-				type: pin.entity.type,
-				slug: pin.entity.slug,
-				hopDistance: pin.hopDistance,
-				via: via
-					? {
-							key: via.key,
-							direction: via.direction,
-							label: via.label,
-							entityName: via.entityName,
-							read: via.read
-						}
-					: null,
-				warm: await screenBrief(
-					db,
-					universeId,
-					'brief',
-					pin.entity.id,
-					off.held.has(pin.entity.id)
-				),
-				knows: onlyYou ? [] : (known.get(pin.entity.id) ?? []),
-				revealed: revealed.has(pin.entity.id),
-				partial: partial.has(pin.entity.id),
-				onlyYou,
-				pending: waiting.get(pin.entity.id) ?? null
-			};
-		})
-	);
+	return pins.map((pin) => {
+		const onlyYou = off.onlyYou.has(pin.entity.id);
+		const via = onlyYou || (pin.via && off.onlyYou.has(pin.via.entityId)) ? null : pin.via;
+		return {
+			entityId: pin.entity.id,
+			name: pin.entity.name,
+			type: pin.entity.type,
+			slug: pin.entity.slug,
+			hopDistance: pin.hopDistance,
+			via: via
+				? {
+						key: via.key,
+						direction: via.direction,
+						label: via.label,
+						entityName: via.entityName,
+						read: via.read
+					}
+				: null,
+			warm: off.held.has(pin.entity.id)
+				? { status: 'withheld' }
+				: briefStatusFrom(briefs.get(pin.entity.id) ?? null),
+			knows: onlyYou ? [] : (known.get(pin.entity.id) ?? []),
+			revealed: revealed.has(pin.entity.id),
+			partial: partial.has(pin.entity.id),
+			onlyYou,
+			pending: waiting.get(pin.entity.id) ?? null
+		};
+	});
 }

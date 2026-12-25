@@ -10,18 +10,12 @@ import { error } from '@sveltejs/kit';
 import { mediaAssetById, setMediaAssetGmOnly } from '@canonry/db';
 import { messages } from '#lib/i18n/index.ts';
 import type { RequestHandler } from './$types';
-import { loadMediaContext } from '../_context.js';
+import { jsonFields, loadMediaContext } from '../_context.js';
 
 export const POST: RequestHandler = async ({ request, params, locals }) => {
 	const context = await loadMediaContext(locals, params.universe, params.slug);
 
-	const body: unknown = await request.json();
-	const mediaAssetId =
-		typeof body === 'object' && body !== null && 'mediaAssetId' in body
-			? body.mediaAssetId
-			: undefined;
-	const gmOnly =
-		typeof body === 'object' && body !== null && 'gmOnly' in body ? body.gmOnly : undefined;
+	const { mediaAssetId, gmOnly } = await jsonFields(request);
 	if (typeof mediaAssetId !== 'string')
 		error(400, messages(locals.locale).entry.errors.mediaAssetIdMustBeString);
 	if (typeof gmOnly !== 'boolean')

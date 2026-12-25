@@ -83,7 +83,7 @@ export type HandleRejectionReason =
  * neither locale's copy has yet.
  *
  * A leaf is either a plain string or a function. A function leaf is how interpolation
- * stays typed instead of a runtime string-template lookup: `signedInAs(name: string)`
+ * stays typed instead of a runtime string-template lookup: `universeNotFound(slug: string)`
  * cannot be called with a number, and `creditsCount(count: number)` cannot be called
  * with a string - both fail at the call site, at compile time, in whichever locale
  * wrote the wrong signature.
@@ -158,10 +158,7 @@ export interface Messages {
 		skipToContent: string;
 		/** The loader's status text while the next page is being fetched. */
 		routeLoading: string;
-		signedInAs: (name: string) => string;
-		notSignedIn: string;
 		signIn: string;
-		signUp: string;
 		signOut: string;
 		signingOut: string;
 		/** The spec's own TL;DR sentence (SPEC.md §1) - the root layout's meta
@@ -506,8 +503,6 @@ export interface Messages {
 		 * distinction `auth/forgot-password`'s own action exists for - so its errors
 		 * are catalogued here too, never Better Auth's own request-time text. */
 		account: {
-			title: string;
-			description: string;
 			signInPrompt: string;
 			signInLink: string;
 			nameLabel: string;
@@ -534,7 +529,6 @@ export interface Messages {
 			signOutEverywhereButton: string;
 			signOutEverywhereInProgress: string;
 			signOutEverywhereFailedFallback: string;
-			deleteHeading: string;
 			/** One-time framing above the count, before the numbers. */
 			deleteIntro: string;
 			/** Issue #154 acceptance: counted, not a generic warning - every table
@@ -719,7 +713,6 @@ export interface Messages {
 	mail: {
 		passwordReset: {
 			subject: string;
-			heading: string;
 			body: string;
 			button: string;
 			linkFallback: string;
@@ -728,7 +721,6 @@ export interface Messages {
 		};
 		deleteAccount: {
 			subject: string;
-			heading: string;
 			body: string;
 			button: string;
 			linkFallback: string;
@@ -1049,16 +1041,9 @@ export interface Messages {
 			blockersMore: (count: number) => string;
 		};
 		/**
-		 * Round eleven P6 (#347) put an empty cover slot in front of a writer, and round
-		 * twelve's Q5 (#366) made it ask the question instead of pointing at the Images
-		 * panel: `EntryCoverPlaceholder.svelte` and the dialog it opens. A reader never
-		 * receives any of these.
-		 *
-		 * The two paths are worded as the different acts they are. An upload is a person
-		 * handing over a file and becomes the cover as soon as it is chosen; a generated
-		 * image is a model's work and becomes the cover only when somebody presses "use as
-		 * cover", which is the accept O2 named. The copy says so rather than making the two
-		 * look like one button with two sources.
+		 * The empty cover slot above an entry's title, `EntryCoverPlaceholder.svelte`
+		 * (#347, #366). It opens the gallery of `media`, whose words are there. A reader
+		 * never receives any of these.
 		 */
 		cover: {
 			placeholderAction: string;
@@ -1073,22 +1058,6 @@ export interface Messages {
 			 * the box's own `<button>`. */
 			placeholderHintNoStyle: string;
 			placeholderNoStyleLink: string;
-			dialogTitle: (entityName: string) => string;
-			dialogHint: string;
-			uploadAction: string;
-			uploadHint: string;
-			uploading: string;
-			generateAction: string;
-			/** What one cover costs, stated before the click that spends it (G11). */
-			generateHint: (credits: number) => string;
-			/** The sentence beside `ModelRunning`'s face (#345): generation is synchronous,
-			 * so this wait happens inside the click that started it. */
-			generateRunning: string;
-			/** Above the candidate, saying in one line why there is still a button to press. */
-			generatedHint: string;
-			notConfigured: string;
-			aiOff: string;
-			cancel: string;
 		};
 		complete: {
 			button: string;
@@ -1096,8 +1065,7 @@ export interface Messages {
 			 * so its name alone no longer says what pressing it does. G11 ("confirm every
 			 * paid action") wants that said before the credits are spent, so this is now
 			 * the tooltip's own text rather than `button` doubling as both the aria-label
-			 * and the tooltip - the same split `cover.generateHint` already draws next to
-			 * `cover.generateAction`. */
+			 * and the tooltip. */
 			hint: (credits: number) => string;
 			/** Issue #345: the sentence beside the spinner while the model drafts, in the
 			 * reading flow where the proposal itself will land. It names what is being
@@ -1256,7 +1224,6 @@ export interface Messages {
 			/** "The reading is wrong": offered on a claim that was read from the GM's own text.
 			 * It retracts the claim, writes a reading correction and dismisses the flag. */
 			readingWrong: string;
-			readingWrongWorking: string;
 			readingWrongHint: string;
 			/** LOR-1276: the link after a marked sentence of an entry, by what it does not add up
 			 * with. */
@@ -1328,15 +1295,10 @@ export interface Messages {
 			 * (generating, cancel, discard, generatedBadge) rather than duplicating them
 			 * under this namespace. */
 			inBody: {
-				toolbarLabel: string;
 				toolbarTitle: string;
 				dialogTitle: string;
 				existingHeading: string;
 				emptyExisting: string;
-				/** #366: this dialog could not upload at all, which left the editor's image
-				 * button offering a model and an archive but not the GM's own file. The button
-				 * itself reuses `entry.media.upload.button` and its errors. */
-				uploadHeading: string;
 				generateHeading: string;
 				/** #258: this dialog always asks for `scene`, so there is no feature to pick
 				 * and one price to state. It states it because the Images tab prices
@@ -1510,7 +1472,6 @@ export interface Messages {
 			entryNotFound: (slug: string, universeName: string) => string;
 			viewerGmSide: string;
 			missingBody: string;
-			missingProposalId: string;
 			missingLanguageChoice: string;
 			unknownLanguage: (choice: string) => string;
 			aliasesInvalid: string;
@@ -1729,8 +1690,6 @@ export interface Messages {
 			admitsCurrently: (pairs: string) => string;
 			/** "Widens it to also admit place -> faction.". */
 			widensTo: (fromLabel: string, toLabel: string) => string;
-			/** "Creates "fears" / "feared by", one_to_many, admitting character -> character.". */
-			newType: (label: string, inverseLabel: string, cardinality: string) => string;
 			/** "Would admit character -> character, place -> character." -
 			 * `relation_type_new`'s own admits sentence, worded as a future state since
 			 * the type does not exist until this proposal is accepted. */
@@ -1963,8 +1922,6 @@ export interface Messages {
 				 * export the GM thinks it is. */
 				notice: (notice: DetectedNotice) => string;
 				playbookLabel: string;
-				continueButton: string;
-				checking: string;
 			};
 			estimate: {
 				sizeLabel: string;
@@ -1979,8 +1936,6 @@ export interface Messages {
 				starting: string;
 			};
 			errors: {
-				noUniverseGiven: string;
-				universeNotFound: (slug: string) => string;
 				chooseFile: string;
 				tooLarge: (maxMegabytes: number) => string;
 				refusedFile: (fileName: string, reason: UploadRefusalReason) => string;
@@ -2267,8 +2222,6 @@ export interface Messages {
 			/** A layer's name on a place whose text stays off the screen. */
 			layer: (n: number) => string;
 			showAudioGraph: string;
-			moodLabel: string;
-			moodOff: string;
 			hideAudioGraph: string;
 			/** #793: says plainly that sound is unavailable, not "not generated yet" - no
 			 * trigger anywhere in the shipped product ever asks for one (issue #798), so
@@ -2390,7 +2343,6 @@ export interface Messages {
 		};
 		index: {
 			empty: string;
-			createHeading: string;
 			nameLabel: string;
 			typeLabel: string;
 			summaryLabel: string;
@@ -2409,15 +2361,10 @@ export interface Messages {
 		node: {
 			moveUp: string;
 			moveDown: string;
-			moving: string;
 			titleSrLabel: string;
 			save: string;
 			saving: string;
 			addChildSummary: (nodeTitle: string) => string;
-			titleLabel: string;
-			kindLabel: string;
-			addNodeButton: string;
-			addingNode: string;
 			usesHeading: string;
 			noUses: string;
 			changedAt: (when: string) => string;
@@ -3098,10 +3045,6 @@ export interface Messages {
 			imageStyle: {
 				heading: string;
 				description: (universeName: string) => string;
-				/** Issue #407, decision S2: sr-only legend on the `<fieldset>` wrapping the
-				 * picker grid - interface chrome, unlike a preset's own name/description,
-				 * which are content and live in the seed (migration 0048) rather than here. */
-				pickerLegend: string;
 				/** sr-only text paired with the checkmark on whichever card is selected. */
 				selectedLabel: string;
 				customCard: {
@@ -3109,7 +3052,6 @@ export interface Messages {
 					hint: string;
 				};
 				nameLabel: string;
-				applying: string;
 				promptModifierLabel: string;
 				save: string;
 				saving: string;
@@ -3129,8 +3071,7 @@ export interface Messages {
 			narration: {
 				heading: string;
 				description: (universeName: string) => string;
-				/** sr-only legend on the `<fieldset>` wrapping the picker grid, same role as
-				 * `imageStyle.pickerLegend`. */
+				/** sr-only legend on the `<fieldset>` wrapping the picker grid. */
 				pickerLegend: string;
 				/** sr-only text paired with the checkmark on whichever card is selected. */
 				selectedLabel: string;
@@ -3139,7 +3080,6 @@ export interface Messages {
 					hint: string;
 				};
 				nameLabel: string;
-				applying: string;
 				promptClauseLabel: string;
 				save: string;
 				saving: string;
@@ -3193,7 +3133,6 @@ export interface Messages {
 		 * deletes it while nothing depends on it. */
 		kinds: {
 			close: string;
-			headTitle: (universeName: string) => string;
 			title: string;
 			description: (universeName: string) => string;
 			shippedHeading: string;
@@ -3240,7 +3179,6 @@ export interface Messages {
 				notOwnedError: string;
 			};
 			remove: {
-				trigger: string;
 				heading: string;
 				description: string;
 				blockedDescription: (
@@ -3276,7 +3214,6 @@ export interface Messages {
 		 * header reads the way every other product table's numbers do. */
 		relations: {
 			close: string;
-			headTitle: (universeName: string) => string;
 			title: string;
 			description: (universeName: string) => string;
 			shippedHeading: string;
@@ -3382,7 +3319,6 @@ export interface Messages {
 				/** LOR-1233: a claim has to satisfy the type it lands on, so a merge onto a narrower
 				 * type is refused and nothing moves. */
 				notAdmittedError: (count: number, intoLabel: string) => string;
-				needsTwoTypesNotice: string;
 				submit: string;
 				movedToast: (count: number, intoLabel: string) => string;
 			};
@@ -3402,7 +3338,6 @@ export interface Messages {
 					'symmetric' | 'transitive' | 'functional' | 'temporal',
 					{ label: string; hint: string }
 				>;
-				inverseSelf: string;
 				inverseOther: (label: string) => string;
 				inverseOtherUnnamed: string;
 				literalChip: (valueTypeLabel: string) => string;

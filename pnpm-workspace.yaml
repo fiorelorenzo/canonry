@@ -19,9 +19,6 @@ minimumReleaseAgeExclude:
 # Security overrides, each scoped to the vulnerable range only. Remove one when the
 # package that pins the old copy ships a range that already excludes it.
 overrides:
-  # postcss-selector-parser < 6.1.5: GHSA-rj75-hqrm-r3gf. @tailwindcss/typography 0.5.20 pins 6.0.10 exactly.
-  # Remove when typography accepts >=6.1.5.
-  'postcss-selector-parser@6': ^6.1.5
   # esbuild <= 0.24.2: GHSA-67mh-4wv8-2f99. Only @esbuild-kit/core-utils, via
   # drizzle-kit 0.31.x, asks for 0.18. Remove when drizzle-kit drops @esbuild-kit.
   'esbuild@<0.25.0': ^0.25.12

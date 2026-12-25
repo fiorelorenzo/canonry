@@ -160,12 +160,6 @@ export async function seedWorld(db: Db, universeId: string, world: World): Promi
 	};
 }
 
-/** Empties the universe of canon without touching the universe row itself, for the import
- * run that has to start from nothing and build the world out of an export. */
-export async function clearWorld(db: Db, universeId: string): Promise<void> {
-	await db.delete(entity).where(eq(entity.universeId, universeId));
-}
-
 /** Entity ids for a set of slugs in an already-seeded universe. */
 export async function idsForSlugs(
 	db: Db,

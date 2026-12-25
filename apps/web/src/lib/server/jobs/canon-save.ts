@@ -315,7 +315,18 @@ export function createCanonSaveJobQueue(options: CanonSaveJobQueueOptions): Cano
 		const holder = row.leaseHolder!;
 		const renew = () => renewCanonSaveJobLease(conn, row.id, holder, leaseMs);
 		const heartbeat = setInterval(
-			() => void renew().catch(() => {}),
+			// A renewal that keeps failing lets a second worker claim the row, so it has to show.
+			() =>
+				void renew().catch((err: unknown) =>
+					console.error(
+						JSON.stringify({
+							event: 'canon_save_job_lease_renewal_failed',
+							jobId: row.id,
+							universeId: row.universeId,
+							message: err instanceof Error ? err.message : String(err)
+						})
+					)
+				),
 			Math.max(Math.floor(leaseMs / 3), 1)
 		);
 		/** `run`'s answer, or the one an earlier attempt recorded. */
@@ -622,14 +633,4 @@ export async function scheduleIndexAfterAccept(
 		locale: actor.locale,
 		readRevisionId: source.revisionId
 	});
-}
-
-/** Every completed (or dead-lettered) job for the production queue, newest last - a
- * direct read against `canon_save_job`, independent of whether this process's own worker
- * is running, since another instance may have claimed and finished a row this one merely
- * scheduled. The "a failed run must leave a record a human can find" requirement's
- * introspection half: not a UI (none was asked for), but a stable place to look, and what
- * a future admin surface (`docs/ux` F5) would read. */
-export function recentCanonSaveJobs(limit?: number): Promise<CanonSaveJobResult[]> {
-	return recentCanonSaveJobRows(db(), limit ?? RECENT_JOBS_LIMIT);
 }

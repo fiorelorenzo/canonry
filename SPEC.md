@@ -760,6 +760,9 @@ extracting `sectionSummary` / `questionsThisExcerptCanAnswer` / `excerptKeywords
 batch embedding, upsert into the universe's points. Incremental and
 idempotent on the page timestamp.
 
+Not built yet: the crawl is not connected to the app, and the fields of a chunk come
+from a heuristic (`packages/indexing/src/extraction.ts`), not from a model.
+
 **The legal constraint is part of the feature.** Fandom text is CC BY-SA 3.0, so
 commercial reuse is permitted _with attribution and share-alike_, while Fandom's
 terms restrict automated access except for licensed text, and the underlying

@@ -81,22 +81,6 @@ export interface TableEntrySecrets {
 	hidden: number;
 }
 
-export interface TableContext {
-	id: string;
-	placeEntityId: string | null;
-	placeName: string | null;
-	sessionEntityId: string | null;
-	sessionName: string | null;
-	placeSlug: string | null;
-	placeOnlyYou: boolean;
-	sessionOnlyYou: boolean;
-	placeRevealed: boolean;
-	placePartial: boolean;
-	moment: string;
-	situation: string;
-	startedAt: string;
-}
-
 export interface EntityRef {
 	id: string;
 	name: string;

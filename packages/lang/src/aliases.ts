@@ -195,9 +195,3 @@ export function entriesNamed<T extends { name: string; aliases: readonly EntityA
 	const bare = withoutArticle(key);
 	return named((name) => bareNameKey(name) === bare);
 }
-
-/** Whether `query` is one of the aliases' texts (case-insensitive). */
-export function hasAlias(aliases: readonly EntityAlias[], query: string): boolean {
-	const key = aliasKey(query);
-	return aliases.some((alias) => aliasKey(alias.text) === key);
-}
