@@ -701,6 +701,7 @@ export class ImportJobRunner {
 	 * unchanged since the last import of the same source ref is skipped before the driver
 	 * ever sees it. */
 	async run(params: RunImportJobParams): Promise<RunImportJobResult> {
+		await params.sources.prepare?.();
 		const { db, leaseHolder } = params;
 		const jobRow = await getImportJob(db, params.dbJobId);
 		// Cancelled, or taken from this process, before it got here: nothing is read.
@@ -1436,10 +1437,12 @@ function gmNote(text: string): string {
 
 /** What a document marks as not for players: all of it (a Kanka entry that is private, a note
  * whose frontmatter says `visibility: gm_only`), or passages of it (a `:::secret` or
- * `:::gmnote` block, an Obsidian `%%` or HTML comment). `open` is what players may be shown of a
- * document that keeps something, and null for one that keeps nothing. */
+ * `:::gmnote` block, or in a Markdown or text file an Obsidian `%%` or HTML comment: in an HTML
+ * export a comment is the exporter's own). `open` is what players may be shown of a document that
+ * keeps something, and null for one that keeps nothing. */
 function sourcePrivacy(
 	kanka: KankaDocument | null,
+	path: string,
 	source: string | undefined
 ): { whole: boolean; open: string | null } {
 	if (kanka?.isPrivate) return { whole: true, open: '' };
@@ -1447,7 +1450,10 @@ function sourcePrivacy(
 	const frontmatter = /^---\n([\s\S]*?)\n---(\n|$)/.exec(text)?.[1] ?? '';
 	if (/^visibility:[ \t]*["']?gm_only/m.test(frontmatter)) return { whole: true, open: '' };
 	const segments = splitSecretBlocks(text);
-	const comments = /%%[\s\S]*?(%%|$)|<!--[\s\S]*?(-->|$)/g;
+	// A pattern that matches nothing where comments are not the writer's own.
+	const comments = /\.(md|markdown|mdx|txt)$|(^|\/)[^./]+$/i.test(path)
+		? /%%[\s\S]*?(%%|$)|<!--[\s\S]*?(-->|$)/g
+		: /(?!)/g;
 	if (segments.every((segment) => segment.kind === 'body') && text.search(comments) === -1) {
 		return { whole: false, open: null };
 	}
@@ -1492,7 +1498,7 @@ function heldFromPlayers(
 } {
 	const file = kanka?.document(payload.sourceRef.path) ?? null;
 	const own = file !== null && file.name.toLowerCase() === payload.name.trim().toLowerCase();
-	const privacy = sourcePrivacy(file, source);
+	const privacy = sourcePrivacy(file, payload.sourceRef.path, source);
 	// Two entries may share a name, and a mention of one says nothing of which: hidden wins.
 	const gmOnly =
 		kanka && file
@@ -1817,14 +1823,17 @@ async function materializeDocumentProposals(
 		}
 		const held = heldFromPlayers(kanka, payload, parsing, sourceTexts.get(payload.sourceRef.path));
 		// A Kanka file is one entry, the one by its name; a note is about the one it is named after.
+		const byPath = await findEntityBySourceRef(db, params.universeId, params.sourceSystem, key);
+		// Only a file with no record yet: an entry that holds one keeps it, renamed or not. A Kanka
+		// file is one entry, the one by its name; a note is about the one it is named after.
 		if (
-			kanka?.document(payload.sourceRef.path)
+			!byPath &&
+			(kanka?.document(payload.sourceRef.path)
 				? held.own
-				: isNamedAfterFile(payload, sourceTexts.get(payload.sourceRef.path), undefined)
+				: isNamedAfterFile(payload, sourceTexts.get(payload.sourceRef.path), undefined))
 		) {
 			payload.sourceRef = { ...payload.sourceRef, ownsFile: true };
 		}
-		const byPath = await findEntityBySourceRef(db, params.universeId, params.sourceSystem, key);
 		/** The body the parser last proposed for this file into the entry its record is on. */
 		const recordedText = byPath ? await parsedTextFor(db, byPath.entityId, key) : null;
 		const exact =

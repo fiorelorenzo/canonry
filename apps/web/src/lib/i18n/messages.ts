@@ -1,4 +1,8 @@
-import type { OutcomeNoteOffenderReason, UnreadableUploadFormat } from '@canonry/import';
+import type {
+	OutcomeNoteOffenderReason,
+	UnreadableUploadFormat,
+	UploadRefusalReason
+} from '@canonry/import';
 import type { UniverseKind } from '@canonry/db/schema';
 
 /** `detectSource`'s (`#lib/server/onboarding.ts`) per-request detection detail, issue
@@ -1967,7 +1971,7 @@ export interface Messages {
 				universeNotFound: (slug: string) => string;
 				chooseFile: string;
 				tooLarge: (maxMegabytes: number) => string;
-				unreadableFile: (fileName: string, message: string) => string;
+				refusedFile: (fileName: string, reason: UploadRefusalReason) => string;
 				serverBusy: string;
 				lostUpload: string;
 				needsLiveModel: (playbookLabel: string) => string;

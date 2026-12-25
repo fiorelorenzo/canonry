@@ -85,6 +85,14 @@ exposes `startJob`/`cancel` and nothing outside it knows which driver runs behin
 that interface. `GatewayDriver` is the AI SDK loop; `SpoleDriver` will delegate to
 Spole. No provider or protocol type may leak past that boundary.
 
+**Reading an upload runs in the web process, so every bound is per upload, not per file
+(LOR-1971).** An archive holds thousands of files that are each inside a per-file limit, so
+a new format or a costly step spends from the reader's one `UploadBudget`
+(`packages/import/src/budget.ts`), lets others run between files, and gets a case with a time
+limit in `hostile.test.ts`, built as many small files as well as one large one. A pattern that
+ends in `[^>]*>` or a lazy run up to a closing tag is quadratic on unclosed tags: use
+`markup.ts`.
+
 **Which model runs which purpose is measured, not chosen.** `docs/models.md` records the
 decision for `cheap`, `premium`, `multimodal` and `embedding`, with the numbers behind each
 one and the cost of the alternative that was not taken. `packages/bench` is the harness that

@@ -19,7 +19,9 @@ import {
 	createImportJobWithinQuota,
 	DEFAULT_ARCHIVE_LIMITS,
 	documentsForPlaybook,
-	type SourceReader
+	type SourceReader,
+	uploadRefusalReason,
+	type UploadRefusalReason
 } from '@canonry/import';
 import {
 	messages,
@@ -170,12 +172,18 @@ async function readUpload(
 	{ userId, locale, generation }: Importer
 ): Promise<ImportStep> {
 	const t = messages(locale).import.upload.errors;
+	const refused = (reason: UploadRefusalReason): ImportStep => ({
+		ok: false,
+		status: 400,
+		error: t.refusedFile(fileName, reason)
+	});
 	let reader: ArchiveSourceReader;
 	try {
 		reader = ArchiveSourceReader.openUpload(bytes, fileName, DEFAULT_ARCHIVE_LIMITS);
 	} catch (err) {
-		const message = err instanceof Error ? err.message : String(err);
-		return { ok: false, status: 400, error: t.unreadableFile(fileName, message) };
+		const reason = uploadRefusalReason(err);
+		if (!reason) console.error('reading an upload failed:', err);
+		return refused(reason ?? 'damaged');
 	}
 	// #591: refused before anything is stored, so no path leads from this upload to a job.
 	const refusal = await refuseUnreadableUpload(reader);
@@ -186,7 +194,15 @@ async function readUpload(
 			error: t.unreadableFormat(refusal.format, refusal.path)
 		};
 	}
-	const detected = await detectSource(reader);
+	let detected;
+	try {
+		detected = await detectSource(reader);
+	} catch (err) {
+		// A Kanka export is only read here, and may turn out to hold more than can be.
+		const reason = uploadRefusalReason(err);
+		if (!reason) throw err;
+		return refused(reason);
+	}
 	const { tempId } = await storeUpload(bytes, fileName, userId);
 	return {
 		ok: true,

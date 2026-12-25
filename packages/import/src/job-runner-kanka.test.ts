@@ -10,6 +10,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { acceptImportProposal, closeDb, eq, type Db } from '@canonry/db';
 import {
 	entity,
+	entitySourceRef,
 	proposal,
 	proposalPlan,
 	SHIPPED_ENTITY_KIND_ID,
@@ -317,6 +318,75 @@ describe('a Kanka export through the job', () => {
 		const [harrow] = await entryNamed('Harrow');
 		expect(harrow!.aliases.map((alias) => alias.text)).toEqual(['Ropey']);
 		expect(stripSecretsForPlayers(harrow!.body)).not.toContain('Widow');
+	});
+
+	it.each(['Harrow', 'Harrow.mdx'])(
+		'keeps what a comment hides from players in the text file %s',
+		async (path) => {
+			await db.insert(entity).values({
+				universeId,
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
+				name: 'Harrow',
+				slug: 'harrow',
+				body: 'Harrow keeps a stall at the market.'
+			});
+
+			await importAndAccept(
+				'generic',
+				{ [path]: 'Harrow sells rope.\n\n<!-- Harrow is the Pale Widow. -->\n' },
+				[[path, [['Harrow', 'Harrow sells rope and is the Pale Widow.', ['the Pale Widow']]]]]
+			);
+			const [harrow] = await entryNamed('Harrow');
+			expect(harrow!.aliases).toEqual([]);
+			expect(stripSecretsForPlayers(harrow!.body)).not.toContain('Widow');
+		}
+	);
+
+	it("leaves a note's record on the entry renamed since, when another has its old name", async () => {
+		const run = (words: string) =>
+			importAndAccept('obsidian', { 'Aldric.md': `# Aldric\n\n${words}\n` }, [
+				['Aldric.md', [['Aldric', words]]]
+			]);
+		await run('Aldric keeps the north gate.');
+		const [first] = await entryNamed('Aldric');
+		await db
+			.update(entity)
+			.set({ name: 'Aldric the Elder', slug: 'aldric-the-elder' })
+			.where(eq(entity.id, first!.id));
+		await db.insert(entity).values({
+			universeId,
+			kindId: SHIPPED_ENTITY_KIND_ID.character,
+			name: 'Aldric',
+			slug: 'aldric',
+			body: 'Aldric the younger sweeps the yard.'
+		});
+
+		const second = await run('Aldric keeps the north gate and its keys.');
+
+		expect(second.rows).not.toHaveLength(0);
+		const refs = await db
+			.select({ entityId: entitySourceRef.entityId })
+			.from(entitySourceRef)
+			.where(eq(entitySourceRef.universeId, universeId));
+		expect(refs).toEqual([{ entityId: first!.id }]);
+	});
+
+	it('takes no comment of an HTML export for something the source keeps private', async () => {
+		await db.insert(entity).values({
+			universeId,
+			kindId: SHIPPED_ENTITY_KIND_ID.character,
+			name: 'Harrow',
+			slug: 'harrow',
+			body: 'Harrow keeps a stall at the market.'
+		});
+
+		await importAndAccept(
+			'generic',
+			{ 'Harrow.htm': '<h1>Harrow</h1>\n<p>Harrow sells rope.</p>\n<!-- page footer -->\n' },
+			[['Harrow.htm', [['Harrow', 'Harrow sells rope.', ['Ropey']]]]]
+		);
+		const [harrow] = await entryNamed('Harrow');
+		expect(harrow!.aliases.map((alias) => alias.text)).toEqual(['Ropey']);
 	});
 
 	it('keeps a name for the GM alone when any entry by that name is private', async () => {

@@ -10,7 +10,67 @@
  * A pure function over DOCX bytes; wiring it into a real `SourceReader.read` for one
  * archive entry is issue #25's job (`ArchiveSourceReader`), not this file's.
  */
+import { unzipSync, zipSync } from 'fflate';
 import mammoth from 'mammoth';
+
+/**
+ * How much markup one document may unpack to. mammoth builds the whole of it in memory, so a
+ * small file that unpacks to gigabytes of XML would take the process with it (LOR-1971). The
+ * largest real export measured unpacks to 3 MB.
+ */
+export const MAX_DOCX_XML_BYTES = 8 * 1024 * 1024;
+/** And how many tags, which is what the reading costs: an empty paragraph is six bytes. At this
+ * many it took under 2 s and 300 MB; the largest real export has 107,000. */
+export const MAX_DOCX_TAGS = 130_000;
+const MAX_DOCX_PARTS = 10_000;
+
+export class DocxTooLargeError extends Error {
+	constructor(message: string) {
+		super(message);
+		this.name = 'DocxTooLargeError';
+	}
+}
+
+/** The text of a document is in its XML parts. Pictures and fonts are never inflated. */
+const isMarkup = (name: string) => /\.(xml|rels)$/i.test(name);
+
+/** The parts holding a `.docx`'s markup, inflated within the bounds above: `fflate` writes no
+ * entry past the size its directory declares, so the declared sizes are what is bounded. */
+function markupParts(bytes: Uint8Array): Record<string, Uint8Array> {
+	let parts = 0;
+	let declared = 0;
+	let packed = 0;
+	const inflated = unzipSync(bytes, {
+		filter(file) {
+			if (++parts > MAX_DOCX_PARTS) {
+				throw new DocxTooLargeError(`document holds more than ${MAX_DOCX_PARTS} parts`);
+			}
+			if (!isMarkup(file.name)) return false;
+			declared += file.compression === 0 ? file.size : file.originalSize;
+			// Parts that share their bytes are read once each, however small the file is.
+			packed += file.size;
+			if (declared > MAX_DOCX_XML_BYTES || packed > bytes.byteLength) {
+				throw new DocxTooLargeError(`document unpacks to more than ${MAX_DOCX_XML_BYTES} bytes`);
+			}
+			return true;
+		}
+	});
+	let tags = 0;
+	for (const part of Object.values(inflated)) {
+		for (let at = part.indexOf(0x3c); at !== -1; at = part.indexOf(0x3c, at + 1)) {
+			if (++tags > MAX_DOCX_TAGS) {
+				throw new DocxTooLargeError(`document holds more than ${MAX_DOCX_TAGS} tags`);
+			}
+		}
+	}
+	return inflated;
+}
+
+/** How many bytes of markup a `.docx` unpacks to. Throws `DocxTooLargeError` past the bounds
+ * of one document, and whatever `fflate` throws for bytes that are no zip. */
+export function docxMarkupBytes(bytes: Uint8Array): number {
+	return Object.values(markupParts(bytes)).reduce((sum, part) => sum + part.byteLength, 0);
+}
 
 export class DocxParseError extends Error {
 	constructor(cause: unknown) {
@@ -60,7 +120,7 @@ function decodeHtmlEntities(text: string): string {
  * would not be for arbitrary user HTML.
  */
 function parseHtmlFragment(html: string): HtmlNode[] {
-	const tagPattern = /<(\/)?([a-zA-Z][a-zA-Z0-9]*)(?:\s+[^<>]*?)?\s*(\/)?>/g;
+	const tagPattern = /<(\/)?([a-zA-Z][a-zA-Z0-9]*)(?=[\s/>])([^<>]*)>/g;
 	const root: HtmlElementNode = { type: 'element', tag: '#root', children: [] };
 	const stack: HtmlElementNode[] = [root];
 	let lastIndex = 0;
@@ -74,7 +134,8 @@ function parseHtmlFragment(html: string): HtmlNode[] {
 			}
 		}
 		lastIndex = matchIndex + match[0].length;
-		const [, closing, tagName, selfClosing] = match;
+		const [, closing, tagName, rest] = match;
+		const selfClosing = rest?.endsWith('/') === true;
 		const tag = (tagName ?? '').toLowerCase();
 		if (closing) {
 			for (let i = stack.length - 1; i >= 1; i--) {
@@ -192,8 +253,15 @@ export interface DocxTextExtraction {
 export async function extractDocxText(bytes: Uint8Array): Promise<DocxTextExtraction> {
 	let result: Awaited<ReturnType<typeof mammoth.convertToHtml>>;
 	try {
-		result = await mammoth.convertToHtml({ buffer: Buffer.from(bytes) });
+		// mammoth unpacks with no bound of its own, so it is handed only what was inflated
+		// within ours, stored as it is.
+		result = await mammoth.convertToHtml(
+			{ buffer: Buffer.from(zipSync(markupParts(bytes), { level: 0 })) },
+			// The text is all that is kept, so no picture is read.
+			{ convertImage: mammoth.images.imgElement(async () => ({ src: '' })) }
+		);
 	} catch (cause) {
+		if (cause instanceof DocxTooLargeError) throw cause;
 		throw new DocxParseError(cause);
 	}
 	const blocks = renderBlocks(parseHtmlFragment(result.value));

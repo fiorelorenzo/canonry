@@ -62,7 +62,10 @@ import {
 	type UnreadableUploadFormat,
 	budgetCreditsForEstimate,
 	deriveJobBudget,
-	estimateAveragesForPlaybook as estimateAveragesFor
+	estimateAveragesForPlaybook as estimateAveragesFor,
+	firstElementContent,
+	replaceClosed,
+	replaceElements
 } from '@canonry/import';
 import { createGatewayEmbedder, embeddingDimensionsFor, type Embedder } from '@canonry/indexing';
 import {
@@ -393,6 +396,7 @@ async function firstHtmlDeclaresOneNote(
  * final word - D1's whole point is that the GM confirms or overrides this in a dropdown
  * before anything runs. */
 export async function detectSource(reader: SourceReader): Promise<DetectedSource> {
+	await reader.prepare?.();
 	const paths = (await walkAllPaths(reader)).filter((p) => !p.startsWith('__MACOSX/'));
 	const lower = paths.map((p) => p.toLowerCase());
 
@@ -780,8 +784,7 @@ export { EMBEDDING_MATCH_THRESHOLDS, MATCH_THRESHOLDS };
 const FAKE_STEP_DELAY_MS = 700;
 
 function stripHtml(html: string): string {
-	return html
-		.replace(/<[^>]+>/g, ' ')
+	return replaceClosed(html, /<[^>]+>/g, ' ')
 		.replace(/\s+/g, ' ')
 		.trim();
 }
@@ -1042,16 +1045,18 @@ async function extractWorldAnvilDocument(
  * Deliberately not a parser: the real GatewayDriver hands the model the page as it is, and
  * this only exists to keep the no-credentials fallback honest on a format it now sees. */
 function htmlToPlainText(html: string): string {
-	const title = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1]?.trim();
+	const title = firstElementContent(html, 'title')?.trim();
 
-	const body = html // `<head>` goes whole: the only readable thing in it is the title, already hoisted
-		// above, and leaving it in makes the page's own name the first line of its own
-		// summary as well.
-		.replace(/<head\b[^>]*>[\s\S]*?<\/head>/gi, '')
-		.replace(/<(?:script|style)\b[^>]*>[\s\S]*?<\/(?:script|style)>/gi, '')
+	// `<head>` goes whole: the only readable thing in it is the title, already hoisted above,
+	// and leaving it in makes the page's own name the first line of its own summary as well.
+	const visible = replaceElements(
+		replaceElements(html, 'head', () => ''),
+		'script|style',
+		() => ''
+	)
 		.replace(/<\/(?:p|div|h[1-6]|li|tr|table|section|article|blockquote)\s*>/gi, '\n')
-		.replace(/<br\s*\/?>/gi, '\n')
-		.replace(/<[^>]+>/g, ' ')
+		.replace(/<br\s*\/?>/gi, '\n');
+	const body = replaceClosed(visible, /<[^>]+>/g, ' ')
 		.replace(/&nbsp;/gi, ' ')
 		.replace(/&lt;/gi, '<')
 		.replace(/&gt;/gi, '>')

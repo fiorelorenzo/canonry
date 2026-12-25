@@ -81,6 +81,9 @@ export interface SourceReader {
 	/** The upload read as a Kanka export, or null when it is not one. `read` then gives each
 	 * entry's file as what a reader can use, not as its JSON. */
 	kanka?(): KankaExport | null;
+	/** Does the reading that `kanka` would otherwise do all at once, letting others run in
+	 * between. Optional because the in-memory double has nothing worth waiting for. */
+	prepare?(): Promise<void>;
 }
 
 export class SourceNotFoundError extends Error {
