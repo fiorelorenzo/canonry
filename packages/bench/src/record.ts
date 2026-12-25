@@ -1,0 +1,209 @@
+/**
+ * The record of a bench run, and the part of it that may be committed.
+ *
+ * Every suite writes this one shape, so comparing, reporting and budgeting are written once.
+ * A run goes to `.data/runs/` (gitignored) whole. A baseline is committed, so it is built by
+ * {@link toBaseline}, which copies named fields and then parses the result against a schema in
+ * which no string can hold a space: a sentence of a private world has no way into it.
+ */
+import { z } from 'zod';
+
+/** Raise it when a field changes meaning; a record of another version is refused. */
+export const RECORD_VERSION = 1;
+
+export const TIERS = ['smoke', 'standard', 'full'] as const;
+export type Tier = (typeof TIERS)[number];
+
+/** An id, a slug, a model name, a metric name: never prose. */
+const token = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:@+/-]{0,199}$/);
+const digest = z.string().regex(/^[0-9a-f]{64}$/);
+const count = z.int().nonnegative();
+const amount = z.number().finite().nonnegative();
+const metricValues = z.record(token, z.union([z.number().finite(), z.boolean()]));
+
+export const callSchema = z.strictObject({
+	/** `cheap`, `premium`, `multimodal`, `embedding`, or `other` for a model no purpose names. */
+	purpose: token,
+	model: token,
+	inputTokens: count,
+	outputTokens: count,
+	/** The part of `inputTokens` the provider served from its prompt cache. */
+	cachedTokens: count,
+	/** What the gateway says it billed. */
+	costUsd: amount,
+	/** The same with the prompt cache's discount added back, so a warm cache is not a price. */
+	uncachedCostUsd: amount,
+	latencyMs: amount,
+	/** A judge scoring the answer: paid for, but not a cost of the product. */
+	scoring: z.boolean()
+});
+export type Call = z.infer<typeof callSchema>;
+
+const caseSchema = z.strictObject({
+	/** Stable across runs, and a hash for a private world. */
+	id: token,
+	suite: token,
+	world: token,
+	repeat: count,
+	metrics: metricValues,
+	calls: z.array(callSchema),
+	/** Why the case has no result. Only the error's name for a private world. */
+	error: z.string().nullable()
+});
+export type CaseRecord = z.infer<typeof caseSchema>;
+
+const findingSchema = z.strictObject({
+	/** `unrecorded`: the gateway served tokens that no `model_call` row accounts for.
+	 * `unpriced`: the gateway answered without saying what it billed. */
+	kind: z.enum(['unrecorded', 'unpriced']),
+	suite: token,
+	caseId: token.nullable(),
+	model: token,
+	gatewayTokens: count,
+	recordedTokens: count
+});
+export type Finding = z.infer<typeof findingSchema>;
+
+const header = {
+	version: z.literal(RECORD_VERSION),
+	id: token,
+	commit: token,
+	dirty: z.boolean(),
+	startedAt: z.iso.datetime(),
+	endedAt: z.iso.datetime(),
+	tier: z.enum(TIERS),
+	/** The run stopped before every case ran. */
+	partial: z.boolean(),
+	/** What the run set out to cover, whatever it got to. */
+	suites: z.array(token),
+	worlds: z.array(token),
+	/** Purpose to `provider/model`. */
+	models: z.record(token, token),
+	/** What a score is read against: `<suite>/<world>` from the suite, `<suite>/<world>/<corpus>`
+	 * from the manifest. */
+	corpora: z.record(token, digest)
+};
+
+export const runSchema = z.strictObject({
+	...header,
+	budgetUsd: amount,
+	spentUsd: amount,
+	/** Purpose to the digests of the system prompts it sent. */
+	prompts: z.record(token, z.array(digest)),
+	/** Suites that ran only part of their tier: `--case`, or `--world` leaving one out. */
+	narrowed: z.array(token),
+	cases: z.array(caseSchema),
+	/** Calls made preparing a world, before its first case. */
+	setup: z.array(z.strictObject({ suite: token, world: token, calls: z.array(callSchema) })),
+	findings: z.array(findingSchema)
+});
+export type RunRecord = z.infer<typeof runSchema>;
+
+export const baselineSchema = z.strictObject({
+	...header,
+	partial: z.literal(false),
+	/** The sentence given to `accept`: the one string here a person writes. */
+	why: z
+		.string()
+		.min(1)
+		.max(200)
+		.regex(/^[^\n\r]*$/),
+	cases: z.array(
+		z.strictObject({
+			id: token,
+			suite: token,
+			world: token,
+			repeat: count,
+			metrics: metricValues,
+			failed: z.boolean()
+		})
+	)
+});
+export type Baseline = z.infer<typeof baselineSchema>;
+
+/**
+ * The committable form of one suite's part of a run: counts, metrics, ids and digests. Every
+ * field is copied by name, so a new field of the record stays out until it is added here. A run
+ * that stopped short, has a case that failed or an invariant that is false is refused: what it
+ * did not measure could never be compared against it again.
+ */
+export function toBaseline(
+	run: RunRecord,
+	suite: string,
+	why: string,
+	invariants: readonly string[]
+): Baseline {
+	if (run.partial) {
+		throw new Error(
+			`${run.id} is partial: it stopped before every case ran, so it cannot be a baseline`
+		);
+	}
+	const cases = run.cases.filter((c) => c.suite === suite);
+	if (cases.length === 0) throw new Error(`${run.id} has no case of the suite ${suite}`);
+	const failed = cases.filter((c) => c.error !== null);
+	if (failed.length > 0) {
+		throw new Error(`${run.id} has ${failed.length} failed case(s) of ${suite}: ${failed[0]!.id}`);
+	}
+	const broken = cases.find((c) => invariants.some((metric) => c.metrics[metric] === false));
+	if (broken) throw new Error(`${run.id} breaks an invariant of ${suite}: ${broken.id}`);
+	const corpora = Object.fromEntries(
+		Object.entries(run.corpora).filter(([key]) => key.startsWith(`${suite}/`))
+	);
+	return baselineSchema.parse({
+		version: run.version,
+		id: run.id,
+		commit: run.commit,
+		dirty: run.dirty,
+		startedAt: run.startedAt,
+		endedAt: run.endedAt,
+		tier: run.tier,
+		partial: false,
+		suites: [suite],
+		worlds: [...new Set(cases.map((c) => c.world))],
+		models: run.models,
+		corpora,
+		why,
+		cases: cases.map((c) => ({
+			id: c.id,
+			suite: c.suite,
+			world: c.world,
+			repeat: c.repeat,
+			metrics: c.metrics,
+			failed: c.error !== null
+		}))
+	});
+}
+
+/**
+ * The baseline of one suite after accepting a run. A run of the whole tier replaces it. A
+ * narrowed one is merged into it, case by case, only when both were measured on the same
+ * committed code, with the same models, against the same digests; otherwise the cases it did
+ * not run would be passed off as measured now.
+ */
+export function acceptRun(
+	run: RunRecord,
+	suite: string,
+	why: string,
+	invariants: readonly string[],
+	existing: Baseline | null
+): Baseline {
+	const baseline = toBaseline(run, suite, why, invariants);
+	if (!run.narrowed.includes(suite)) return baseline;
+	const refuse = (reason: string) =>
+		new Error(`${run.id} ran only part of ${suite}'s ${run.tier} cases, and ${reason}`);
+	if (!existing) throw refuse('there is no baseline to merge it into: run the whole tier');
+	if (existing.commit !== run.commit || existing.dirty || run.dirty) {
+		throw refuse('the baseline was not measured on this committed code');
+	}
+	const differs = (was: Record<string, string>, now: Record<string, string>) =>
+		Object.keys(now).some((key) => was[key] !== undefined && was[key] !== now[key]);
+	if (differs(existing.models, run.models)) throw refuse('the models differ');
+	if (differs(existing.corpora, baseline.corpora)) throw refuse('a corpus or label digest differs');
+	const replaced = new Set(baseline.cases.map((c) => `${c.world}/${c.id}`));
+	return baselineSchema.parse({
+		...baseline,
+		worlds: [...new Set([...existing.worlds, ...baseline.worlds])],
+		corpora: { ...existing.corpora, ...baseline.corpora },
+		cases: [...existing.cases.filter((c) => !replaced.has(`${c.world}/${c.id}`)), ...baseline.cases]
+	});
+}

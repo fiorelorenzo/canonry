@@ -318,6 +318,9 @@ importers:
       '@canonry/media':
         specifier: workspace:*
         version: link:../media
+      '@canonry/tools':
+        specifier: workspace:*
+        version: link:../tools
       '@canonry/vector':
         specifier: workspace:*
         version: link:../vector

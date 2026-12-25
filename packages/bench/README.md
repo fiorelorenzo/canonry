@@ -1,25 +1,17 @@
 # @canonry/bench
 
-The credentialed half of the evaluation story. `packages/eval` holds the pure harnesses,
-which never call a model or a database on purpose; this package is the one that spends real
-money against a real gateway and a real Postgres, and answers four
-questions nothing else in the repo can:
+The credentialed half of the evaluation story: `packages/eval` holds the pure harnesses, which
+never call a model, and this package is the one that spends real money against a real gateway
+and a real Postgres. Nothing here ships, and `apps/web` may not import it.
 
-1. **Which model runs which purpose** (`docs/models.md`), measured by running the product's
-   own functions with each candidate swapped into `model_config`.
-2. **Does an import work end to end**, for every source format SPEC.md §6.6 lists, including
-   the re-import guarantees of §6.4.
-3. **Does the Loremaster work end to end**: retrieval, ask, propagate, audit, complete.
-4. **What a document's steps cost, and where in the resent transcript the money is**
-   (`docs/loop-cost.md`, issue #271), measured per step through `GatewayDriver`'s optional
-   profiler rather than inferred from a job's total.
-5. **Where the decision thresholds actually sit**, for retrieval (`retrieval-sweep`) and for
-   entity matching (`matching-sweep`), by scoring the product's own decision functions against
-   a labelled corpus instead of choosing a number and defending it afterwards.
+**`pnpm bench` measures the product and compares runs: see [`docs/bench.md`](../../docs/bench.md).**
 
-Nothing here ships. It is not imported by `apps/web`, and it may not be.
+Beside it are the scripts that answer one question each and are not part of a run: which model
+runs a purpose (`models`, `docs/models.md`), where a decision threshold sits (`retrieval-sweep`,
+`table-search-sweep`, `matching-sweep`, `relation-label-sweep`), what a document's steps cost
+(`loop-cost`, `docs/loop-cost.md`), and the end-to-end runs for import and the Loremaster.
 
-## The corpus
+## The generated corpus
 
 One world, Valdoria Reach, the same one `docs/ux/SAMPLE-WORLD.md` describes and
 `packages/db/src/seed-fixture.ts` seeds, extended to 32 entities and 28 relations and
@@ -55,7 +47,7 @@ The gold lives in two places: per-document expectations in each renderer's outpu
 pairs, eighteen Ask questions including three that are unanswerable, three propagation edits,
 five thin entries).
 
-## Running it
+## Running the other scripts
 
 ```bash
 # once, and after any change to the world or a renderer
@@ -128,10 +120,10 @@ the conclusion is what gets committed.
 
 ## What it needs, and what it refuses
 
-- `AI_GATEWAY_API_KEY`, read from the repo-root `.env`. There is no offline mode and no
+- `AI_GATEWAY_API_KEY`, from the environment or the repo-root `.env`. There is no offline mode and no
   fallback embedder, because a number produced by a stand-in would be a lie about the thing
   it names.
-- `DATABASE_URL` **whose database name ends in `_bench` or `_e2e`**. The runner refuses
+- For these scripts, `DATABASE_URL` **whose database name ends in `_bench` or `_e2e`**. The runner refuses
   anything else and says why: it writes real `model_config`, `proposal`, `revision`,
   `entity` and `model_call` rows, which is the point. `matching-sweep` is the one exception,
   and it earns it by writing nothing at all: it reads `model_config`'s `embedding` row and

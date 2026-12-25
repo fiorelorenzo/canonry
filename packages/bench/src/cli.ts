@@ -1,0 +1,410 @@
+/**
+ * `pnpm bench <command>`, from the repository root. `docs/bench.md` says how to read it.
+ * Exit code 0 when all is well, 1 on a regression or a corpus that fails its check, 2 when the
+ * command could not do its job.
+ */
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { parseArgs } from 'node:util';
+import { CURRENCIES, toEur } from '@canonry/ai';
+import { eq } from '@canonry/db';
+import { modelConfig } from '@canonry/db/schema';
+import type { ModelPurpose } from '@canonry/db/schema';
+import { z } from 'zod';
+import { openBenchDatabase } from './bench-db.js';
+import {
+	checkCorpora,
+	checkFailed,
+	corpusDigest,
+	extractCorpus,
+	fetchCorpora,
+	type CorpusStatus
+} from './corpora.js';
+import { comparableBaselines, comparableRun, compare, LIMITS, type Comparable } from './compare.js';
+import { dbLedger, runSuites } from './engine.js';
+import { dataDir, loadEnv, packageRoot, repoRoot, requireEnv } from './env.js';
+import { benchFixture } from './fixture.js';
+import { createMeter, purposeFrom, type CacheSaving } from './meter.js';
+import { loadCatalogue } from './models/catalogue.js';
+import { assertCreditAvailable } from './models/credits.js';
+import { benchModelFactory, identityGateway, setActiveModel } from './models/factory.js';
+import {
+	acceptRun,
+	baselineSchema,
+	RECORD_VERSION,
+	runSchema,
+	TIERS,
+	type RunRecord,
+	type Tier
+} from './record.js';
+import { gateOutput } from './output.js';
+import { comparisonReport, runReport } from './report.js';
+import { SUITES, suitesNamed } from './suites/index.js';
+import { WORLDS, worldById } from './worlds.js';
+
+const runsDir = path.join(dataDir, 'runs');
+const baselinesDir = path.join(packageRoot, 'baselines');
+
+const BUDGET_USD: Record<Tier, number> = { smoke: 0.1, standard: 1.5, full: 6 };
+const REPEATS: Record<Tier, number> = { smoke: 1, standard: 2, full: 3 };
+const PURPOSES: readonly string[] = ['cheap', 'premium', 'multimodal', 'embedding'];
+
+const HELP = `pnpm bench <command>
+
+  run       run suites and record what they did, cost and took
+  compare   a run against the accepted baseline, or against another run
+  accept    make a run the baseline
+  report    print what a run recorded
+  corpora   check or fetch the corpora of corpora.json
+
+pnpm bench <command> --help for its flags.`;
+
+const USAGE: Record<string, string> = {
+	run: `pnpm bench run [--tier smoke|standard|full] [--suite a,b] [--world a,b]
+                 [--case id,id] [--model purpose=provider/model]... [--budget usd] [--repeat n]
+                 [--keep-db]
+
+  --tier     smoke (default): each suite on its first world, once. standard: every world,
+             twice. full: everything, three times.
+  --suite    ${SUITES.map((s) => s.id).join(', ')} (default: all)
+  --world    ${WORLDS.map((w) => w.id).join(', ')} (default: the tier's)
+  --case     only these cases, out of all of the full tier (behaviour/long)
+  --model    put a model under a purpose (${PURPOSES.join(', ')}) for this run
+  --budget   a hard stop between cases, in USD billed (smoke ${BUDGET_USD.smoke}, standard ${BUDGET_USD.standard}, full ${BUDGET_USD.full})
+  --repeat   times each case runs
+  --keep-db  keep the run's database to look at, and print its name
+
+Answers, drafts and readings of public worlds are written under packages/bench/.data/answers/<run>/.
+
+Needs AI_GATEWAY_API_KEY (vera secret run canonry-env -- pnpm bench run) and the dev Postgres
+(pnpm db:up). BENCH_DATABASE_URL, a name ending in _bench, replaces the run's own database.`,
+	compare: `pnpm bench compare <run> [<other run>] [--cost-limit percent] [--latency-limit percent]
+
+  <run> is a run id or a path. Without <other run> the reference is the committed baseline of
+  the run's tier. Exit code 1 on a regression, 2 when the two cannot be compared.`,
+	accept: `pnpm bench accept <run> --why "..."
+
+  Writes packages/bench/baselines/<tier>.<suite>.json for every suite of the run: ids, counts,
+  metrics and digests. Refused: a partial run, a failed case, a false invariant, and a run of
+  part of a tier that cannot be merged (another commit, other models or digests, no baseline).
+  Commit the files.`,
+	report: `pnpm bench report <run>`,
+	corpora: `pnpm bench corpora check|fetch
+
+  check   verifies every corpus on disk against its digest
+  fetch   downloads the public ones that are not there, over https, verified before use
+
+They live under ~/corpora, or under CANONRY_CORPORA.`
+};
+
+/** pnpm runs the script inside packages/bench; paths are read from where it was typed. */
+const typedIn = () => process.env.INIT_CWD ?? repoRoot;
+
+function loadRun(name: string): RunRecord {
+	const given = path.resolve(typedIn(), name);
+	const file = existsSync(given)
+		? given
+		: path.join(runsDir, `${name.replace(/\.json$/, '')}.json`);
+	return runSchema.parse(JSON.parse(readFileSync(file, 'utf8')));
+}
+
+const baselineFile = (tier: Tier, suite: string) =>
+	path.join(baselinesDir, `${tier}.${suite}.json`);
+
+const readBaseline = (file: string) => baselineSchema.parse(JSON.parse(readFileSync(file, 'utf8')));
+
+const git = (...args: string[]) =>
+	execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8' }).trim();
+
+function isTier(value: string): value is Tier {
+	const tiers: readonly string[] = TIERS;
+	return tiers.includes(value);
+}
+
+function isPurpose(value: string): value is ModelPurpose {
+	return PURPOSES.includes(value);
+}
+
+function positive(value: string | undefined, otherwise: number, flag: string): number {
+	if (value === undefined) return otherwise;
+	const number = Number(value);
+	if (!Number.isFinite(number) || number <= 0) throw new Error(`${flag} needs a positive number`);
+	return number;
+}
+
+const priceSchema = z.object({
+	currency: z.enum(CURRENCIES).optional(),
+	pricePerInputMTok: z.number().optional(),
+	pricePerCachedInputMTok: z.number().optional()
+});
+
+/** The cache discount from `model_config`'s own prices. A model no purpose names gives none. */
+function cacheSavingFrom(active: ReadonlyArray<{ slug: string; prices: unknown }>): CacheSaving {
+	return (model, cachedTokens) => {
+		const prices = priceSchema.safeParse(active.find((row) => row.slug === model)?.prices).data;
+		if (prices?.pricePerCachedInputMTok === undefined) return 0;
+		const perMTok = (prices.pricePerInputMTok ?? 0) - prices.pricePerCachedInputMTok;
+		const inUsd = prices.currency === 'USD' ? perMTok : perMTok / toEur(1, 'USD');
+		return (cachedTokens * inUsd) / 1_000_000;
+	};
+}
+
+const list = (value: string | undefined) => value?.split(',').filter(Boolean) ?? [];
+
+async function run(argv: string[]): Promise<number> {
+	const { values } = parseArgs({
+		args: argv,
+		options: {
+			tier: { type: 'string', default: 'smoke' },
+			suite: { type: 'string' },
+			world: { type: 'string' },
+			case: { type: 'string' },
+			model: { type: 'string', multiple: true },
+			budget: { type: 'string' },
+			repeat: { type: 'string' },
+			'keep-db': { type: 'boolean', default: false }
+		}
+	});
+	const tier = values.tier;
+	if (!isTier(tier)) throw new Error(`--tier is one of ${TIERS.join(', ')}`);
+	const budgetUsd = positive(values.budget, BUDGET_USD[tier], '--budget');
+	const repeats = Math.ceil(positive(values.repeat, REPEATS[tier], '--repeat'));
+	const suites = suitesNamed(list(values.suite));
+	const worlds = list(values.world).map((id) => worldById(id).id);
+	const models = (values.model ?? []).map((flag) => {
+		const [purpose, slug] = flag.split('=');
+		if (!purpose || !isPurpose(purpose) || !slug?.includes('/')) {
+			throw new Error(`--model is purpose=provider/model, with one of ${PURPOSES.join(', ')}`);
+		}
+		return { purpose, slug };
+	});
+
+	loadEnv();
+	requireEnv('AI_GATEWAY_API_KEY');
+	const balance = await assertCreditAvailable();
+	const commit = git('rev-parse', 'HEAD');
+	const dirty = git('status', '--porcelain') !== '';
+	const startedAt = new Date().toISOString();
+
+	const id = `${startedAt.replace(/[-:]/g, '').replace(/\.\d+/, '')}-${tier}-${commit.slice(0, 8)}-${process.pid}`;
+	const bench = await openBenchDatabase({ keep: values['keep-db'] });
+	// Anything the product reads from the environment has to find the bench's database.
+	process.env.DATABASE_URL = bench.url;
+	let uninstall: (() => void) | undefined;
+	const output = gateOutput();
+	// A fatal error is written by Node itself, past the gate: only its name is safe to print.
+	const fatal = (error: unknown) => {
+		output.say(`fatal: ${error instanceof Error ? error.name : 'Error'}`);
+		process.exit(2);
+	};
+	process.on('uncaughtException', fatal);
+	process.on('unhandledRejection', fatal);
+	try {
+		const { db } = bench;
+		const { userId } = await benchFixture(db);
+		if (models.length > 0) {
+			const catalogue = await loadCatalogue();
+			for (const { purpose, slug } of models) await setActiveModel(db, purpose, slug, catalogue);
+		}
+		const active = (await db.select().from(modelConfig).where(eq(modelConfig.active, true))).map(
+			(row) => ({
+				purpose: row.purpose,
+				slug: row.modelId.includes('/') ? row.modelId : `${row.provider}/${row.modelId}`,
+				prices: row.params
+			})
+		);
+		const meter = createMeter(purposeFrom(active), cacheSavingFrom(active));
+		uninstall = meter.install();
+		const corpusDirs = new Map<string, string>();
+		output.say(
+			`${tier}: ${suites.map((s) => s.id).join(', ')}, budget ${budgetUsd} USD ` +
+				`(gateway balance ${balance.balanceUsd.toFixed(2)} USD)`
+		);
+
+		const result = await runSuites({
+			suites,
+			tier,
+			worlds,
+			onlyCases: list(values.case),
+			repeats,
+			budgetUsd,
+			meter,
+			ledger: dbLedger(db),
+			context: {
+				db,
+				userId,
+				modelFactory: benchModelFactory,
+				gateway: identityGateway,
+				dataDir,
+				corpusDir(id) {
+					const dir = corpusDirs.get(id) ?? extractCorpus(id);
+					corpusDirs.set(id, dir);
+					return dir;
+				},
+				scoring: meter.scoring
+			},
+			corpusDigest,
+			enter: (world) => output.mute(world.private),
+			onCase(done, kept) {
+				if (kept.length > 0) {
+					const file = path.join(
+						dataDir,
+						'answers',
+						id,
+						done.suite,
+						done.world,
+						`${done.id}.${done.repeat + 1}.json`
+					);
+					mkdirSync(path.dirname(file), { recursive: true });
+					writeFileSync(file, JSON.stringify(kept, null, '\t'));
+				}
+				output.say(
+					`${done.suite}/${done.world}/${done.id} #${done.repeat + 1}  ` +
+						`${done.error === null ? 'ok' : 'FAILED'}  ${Number(done.metrics.costUsd).toFixed(5)} USD  ` +
+						`${done.metrics.latencyMs} ms  (${meter.spentUsd.toFixed(4)} so far)`
+				);
+			}
+		});
+
+		const record: RunRecord = runSchema.parse({
+			version: RECORD_VERSION,
+			id,
+			commit,
+			dirty,
+			startedAt,
+			endedAt: new Date().toISOString(),
+			tier,
+			budgetUsd,
+			spentUsd: meter.spentUsd,
+			models: Object.fromEntries(active.map((a) => [a.purpose, a.slug])),
+			prompts: meter.prompts(),
+			...result
+		});
+		mkdirSync(runsDir, { recursive: true });
+		const file = path.join(runsDir, `${record.id}.json`);
+		writeFileSync(file, JSON.stringify(record, null, '\t'));
+		output.say(`\n${runReport(record)}\n\nrecorded as ${record.id} (${file})`);
+		if (values['keep-db']) output.say(`database kept: ${bench.name}`);
+		return 0;
+	} finally {
+		uninstall?.();
+		await bench.close();
+		output.restore();
+		process.off('uncaughtException', fatal);
+		process.off('unhandledRejection', fatal);
+	}
+}
+
+function compareRuns(argv: string[]): number {
+	const { values, positionals } = parseArgs({
+		args: argv,
+		allowPositionals: true,
+		options: { 'cost-limit': { type: 'string' }, 'latency-limit': { type: 'string' } }
+	});
+	const [name, other] = positionals;
+	if (!name) throw new Error('compare needs a run; see --help');
+	const candidate = loadRun(name);
+	let reference: Comparable;
+	if (other) {
+		reference = comparableRun(loadRun(other));
+	} else {
+		const files = candidate.suites
+			.map((suite) => baselineFile(candidate.tier, suite))
+			.filter((file) => existsSync(file));
+		reference = comparableBaselines(files.map(readBaseline));
+		const without = candidate.suites.filter((s) => !reference.suites.includes(s));
+		if (without.length > 0) console.log(`No baseline for: ${without.join(', ')}`);
+	}
+	if (candidate.partial) console.log(`${candidate.id} is partial.`);
+	const comparison = compare(
+		reference,
+		comparableRun(candidate),
+		Object.fromEntries(SUITES.map((s) => [s.id, s.metrics])),
+		{
+			...LIMITS,
+			costPercent: positive(values['cost-limit'], LIMITS.costPercent, '--cost-limit'),
+			latencyPercent: positive(values['latency-limit'], LIMITS.latencyPercent, '--latency-limit')
+		}
+	);
+	console.log(
+		comparisonReport(comparison, {
+			reference: other ? reference.id : `the accepted baseline (${reference.id})`,
+			candidate: candidate.id
+		})
+	);
+	return comparison.regressions.length === 0 ? 0 : 1;
+}
+
+function accept(argv: string[]): number {
+	const { values, positionals } = parseArgs({
+		args: argv,
+		allowPositionals: true,
+		options: { why: { type: 'string' } }
+	});
+	const [name] = positionals;
+	if (!name || !values.why) throw new Error('accept needs a run and --why "..."; see --help');
+	const record = loadRun(name);
+	// Built first, so a refused run writes nothing.
+	const accepted = record.suites
+		.filter((suite) => record.cases.some((c) => c.suite === suite))
+		.map((suite) => {
+			const { metrics } = suitesNamed([suite])[0]!;
+			const invariants = Object.keys(metrics).filter((m) => metrics[m]!.kind === 'invariant');
+			const file = baselineFile(record.tier, suite);
+			const existing = existsSync(file) ? readBaseline(file) : null;
+			return { suite, baseline: acceptRun(record, suite, values.why!, invariants, existing) };
+		});
+	mkdirSync(baselinesDir, { recursive: true });
+	for (const { suite, baseline } of accepted) {
+		const file = baselineFile(record.tier, suite);
+		writeFileSync(file, `${JSON.stringify(baseline, null, '\t')}\n`);
+		console.log(`accepted ${record.id} for ${suite}: ${path.relative(repoRoot, file)}`);
+	}
+	return 0;
+}
+
+function printCorpora(statuses: CorpusStatus[]): number {
+	for (const s of statuses)
+		console.log(`${s.state.padEnd(10)} ${s.entry.id.padEnd(22)} ${s.detail}`);
+	return checkFailed(statuses) ? 1 : 0;
+}
+
+async function corpora(argv: string[]): Promise<number> {
+	if (argv[0] === 'check') return printCorpora(checkCorpora());
+	if (argv[0] === 'fetch') return printCorpora(await fetchCorpora());
+	throw new Error('corpora check or corpora fetch; see --help');
+}
+
+async function main(argv: string[]): Promise<number> {
+	const [command, ...rest] = argv;
+	if (command === undefined || command === '--help' || command === '-h' || command === 'help') {
+		console.log(HELP);
+		return 0;
+	}
+	const usage = USAGE[command];
+	if (usage === undefined) throw new Error(`no command ${command}\n\n${HELP}`);
+	if (rest.includes('--help') || rest.includes('-h')) {
+		console.log(usage);
+		return 0;
+	}
+	switch (command) {
+		case 'run':
+			return run(rest);
+		case 'compare':
+			return compareRuns(rest);
+		case 'accept':
+			return accept(rest);
+		case 'report':
+			if (!rest[0]) throw new Error('report needs a run; see --help');
+			console.log(runReport(loadRun(rest[0])));
+			return 0;
+		default:
+			return corpora(rest);
+	}
+}
+
+process.exitCode = await main(process.argv.slice(2)).catch((error: unknown) => {
+	console.error(error instanceof Error ? `${error.name}: ${error.message}` : error);
+	return 2;
+});

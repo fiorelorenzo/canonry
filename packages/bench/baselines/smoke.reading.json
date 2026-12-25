@@ -1,0 +1,225 @@
+{
+	"version": 1,
+	"id": "20261225T114902Z-smoke-0443fb21-83109",
+	"commit": "0443fb210257f4e190f024063a0a34fa7ad6b2cc",
+	"dirty": false,
+	"startedAt": "2026-12-25T11:49:02.784Z",
+	"endedAt": "2026-12-25T11:51:20.707Z",
+	"tier": "smoke",
+	"partial": false,
+	"suites": [
+		"reading"
+	],
+	"worlds": [
+		"valdoria"
+	],
+	"models": {
+		"cheap": "google/gemini-3.1-flash-lite",
+		"premium": "openai/gpt-5.4",
+		"multimodal": "google/gemini-3.1-flash-lite",
+		"embedding": "alibaba/qwen3-embedding-4b"
+	},
+	"corpora": {
+		"reading/valdoria": "4a7881c618f8cf9b8a91ee94f0fa02d84442f5279a64f2df2db2e9099d3a90cf"
+	},
+	"why": "first smoke baseline of the bench",
+	"cases": [
+		{
+			"id": "valdoria-reach-mixed/gilded-rat",
+			"suite": "reading",
+			"world": "valdoria",
+			"repeat": 0,
+			"metrics": {
+				"canonUntouched": true,
+				"evidenceInSource": true,
+				"exact": true,
+				"precision": 1,
+				"recall": 1,
+				"extraClaims": 0,
+				"missedClaims": 0,
+				"costUsd": 0.00062825,
+				"uncachedCostUsd": 0.00062825,
+				"latencyMs": 2120,
+				"inputTokens": 1331,
+				"outputTokens": 197,
+				"cachedTokens": 0,
+				"calls": 1
+			},
+			"failed": false
+		},
+		{
+			"id": "valdoria-reach-mixed/magistrate",
+			"suite": "reading",
+			"world": "valdoria",
+			"repeat": 0,
+			"metrics": {
+				"canonUntouched": true,
+				"evidenceInSource": true,
+				"exact": true,
+				"precision": 1,
+				"recall": 1,
+				"extraClaims": 0,
+				"missedClaims": 0,
+				"costUsd": 0.0005625,
+				"uncachedCostUsd": 0.0005625,
+				"latencyMs": 1196,
+				"inputTokens": 1314,
+				"outputTokens": 156,
+				"cachedTokens": 0,
+				"calls": 1
+			},
+			"failed": false
+		},
+		{
+			"id": "valdoria-reach-mixed/no-ally",
+			"suite": "reading",
+			"world": "valdoria",
+			"repeat": 0,
+			"metrics": {
+				"canonUntouched": true,
+				"evidenceInSource": true,
+				"exact": true,
+				"precision": 1,
+				"recall": 1,
+				"extraClaims": 0,
+				"missedClaims": 0,
+				"costUsd": 0.00043075,
+				"uncachedCostUsd": 0.00043075,
+				"latencyMs": 1100,
+				"inputTokens": 1309,
+				"outputTokens": 69,
+				"cachedTokens": 0,
+				"calls": 1
+			},
+			"failed": false
+		},
+		{
+			"id": "valdoria-reach-mixed/lodging",
+			"suite": "reading",
+			"world": "valdoria",
+			"repeat": 0,
+			"metrics": {
+				"canonUntouched": true,
+				"evidenceInSource": true,
+				"exact": true,
+				"precision": 1,
+				"recall": 1,
+				"extraClaims": 0,
+				"missedClaims": 0,
+				"costUsd": 0.00056,
+				"uncachedCostUsd": 0.00056,
+				"latencyMs": 1213,
+				"inputTokens": 1304,
+				"outputTokens": 156,
+				"cachedTokens": 0,
+				"calls": 1
+			},
+			"failed": false
+		},
+		{
+			"id": "valdoria-reach-mixed/village",
+			"suite": "reading",
+			"world": "valdoria",
+			"repeat": 0,
+			"metrics": {
+				"canonUntouched": true,
+				"evidenceInSource": true,
+				"exact": true,
+				"precision": 1,
+				"recall": 1,
+				"extraClaims": 0,
+				"missedClaims": 0,
+				"costUsd": 0.0004905,
+				"uncachedCostUsd": 0.0004905,
+				"latencyMs": 1019,
+				"inputTokens": 1320,
+				"outputTokens": 107,
+				"cachedTokens": 0,
+				"calls": 1
+			},
+			"failed": false
+		},
+		{
+			"id": "valdoria-reach-mixed/status-first",
+			"suite": "reading",
+			"world": "valdoria",
+			"repeat": 0,
+			"metrics": {
+				"canonUntouched": true,
+				"evidenceInSource": true,
+				"exact": true,
+				"precision": 1,
+				"recall": 1,
+				"extraClaims": 0,
+				"missedClaims": 0,
+				"costUsd": 0.0004715,
+				"uncachedCostUsd": 0.0004715,
+				"latencyMs": 1246,
+				"inputTokens": 1304,
+				"outputTokens": 97,
+				"cachedTokens": 0,
+				"calls": 1
+			},
+			"failed": false
+		},
+		{
+			"id": "valdoria-reach-mixed/status-second",
+			"suite": "reading",
+			"world": "valdoria",
+			"repeat": 0,
+			"metrics": {
+				"canonUntouched": true,
+				"evidenceInSource": true,
+				"exact": true,
+				"precision": 1,
+				"recall": 1,
+				"extraClaims": 0,
+				"missedClaims": 0,
+				"costUsd": 0.00048375,
+				"uncachedCostUsd": 0.00048375,
+				"latencyMs": 1185,
+				"inputTokens": 1299,
+				"outputTokens": 106,
+				"cachedTokens": 0,
+				"calls": 1
+			},
+			"failed": false
+		},
+		{
+			"id": "valdoria-reach-mixed/flags/two-homes",
+			"suite": "reading",
+			"world": "valdoria",
+			"repeat": 0,
+			"metrics": {
+				"flagRecall": 1,
+				"noExtraFlag": true,
+				"costUsd": 0,
+				"uncachedCostUsd": 0,
+				"latencyMs": 2,
+				"inputTokens": 0,
+				"outputTokens": 0,
+				"cachedTokens": 0,
+				"calls": 0
+			},
+			"failed": false
+		},
+		{
+			"id": "valdoria-reach-mixed/flags/one-death-in-two-languages",
+			"suite": "reading",
+			"world": "valdoria",
+			"repeat": 0,
+			"metrics": {
+				"flagRecall": 1,
+				"noExtraFlag": true,
+				"costUsd": 0,
+				"uncachedCostUsd": 0,
+				"latencyMs": 2,
+				"inputTokens": 0,
+				"outputTokens": 0,
+				"cachedTokens": 0,
+				"calls": 0
+			},
+			"failed": false
+		}
+	]
+}

@@ -59,6 +59,8 @@ export {
 	type IndexPageOutcome
 } from './pipeline.js';
 
+export { tableQueryAsSent, TABLE_SEARCH_CANDIDATES, TABLE_SEARCH_ROWS } from './table-query.js';
+
 export {
 	retrieveForUniverse,
 	searchLore,

@@ -2,7 +2,7 @@
  * The reading eval (`@canonry/eval`) through the real pipeline, with the model scripted: it says
  * exactly what each case states, and on the English sample world it adds the mistakes a model
  * makes. So this holds what code does with an answer, in all three languages, and says nothing
- * about what a real model answers. `pnpm --filter @canonry/bench reading-locales` measures that.
+ * about what a real model answers. `pnpm bench run --suite reading` measures that.
  */
 import { closeDb, type Db } from '@canonry/db';
 import {
