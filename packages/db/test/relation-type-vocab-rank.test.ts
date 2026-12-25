@@ -185,7 +185,7 @@ describe('a vocabulary question is ranked by what it unblocks (issue #638)', () 
 
 	it('ranks a reuse and a widen question the same way, since the queue orders all three kinds', async () => {
 		const { universeId, jobId } = await setup();
-		const from = await realEntity(universeId, 'character', 'Thanaak');
+		const from = await realEntity(universeId, 'character', 'Urdan');
 		const to = await realEntity(universeId, 'faction', 'Il Culto');
 		const [shipped] = await db
 			.select({ id: relationType.id })

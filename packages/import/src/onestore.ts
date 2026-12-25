@@ -53,7 +53,7 @@
  *   them is parity, not a loss.
  * - **Note tags.** OneNote's own tag glyphs (`Contact`, `To Do`) are rendered by the HTML
  *   exporter as a 16x16 `<img>`, which is what the single `image/png` part in the corpus's
- *   `Note Storia.mht` actually is. They are metadata, not canvas content, and an `<img>`
+ *   `Appunti Cronache.mht` actually is. They are metadata, not canvas content, and an `<img>`
  *   here would invite `image_store` to file a UI icon as a campaign asset.
  *
  * ## Untrusted content

@@ -34,6 +34,8 @@ export type Metric = Record<string, number | boolean>;
 
 export interface Comparable {
 	id: string;
+	/** Invariants a baseline was accepted with although they fail. */
+	known?: ReadonlyArray<{ suite: string; metric: string; card: string }>;
 	tier: Tier;
 	suites: readonly string[];
 	worlds: readonly string[];
@@ -65,7 +67,10 @@ export function comparableBaselines(baselines: readonly Baseline[]): Comparable 
 		worlds: [...new Set(baselines.flatMap((b) => b.worlds))],
 		models: Object.assign({}, ...baselines.map((b) => b.models)),
 		corpora: Object.assign({}, ...baselines.map((b) => b.corpora)),
-		cases: baselines.flatMap((b) => b.cases)
+		cases: baselines.flatMap((b) => b.cases),
+		known: baselines.flatMap((b) =>
+			(b.known ?? []).map((k) => ({ ...k, suite: b.suites[0] ?? '' }))
+		)
 	};
 }
 
@@ -103,6 +108,8 @@ export interface Comparison {
 	regressions: string[];
 	/** Cases only the candidate has. */
 	added: string[];
+	/** Known failing invariants: those still false, and those that pass now. */
+	known: string[];
 	/** Purposes whose model differs: `purpose: a -> b`. */
 	models: string[];
 }
@@ -190,7 +197,16 @@ export function compare(
 		throw new Incomparable(`${reference.id} has no case of the suites and worlds of this run`);
 	}
 
-	const out: Comparison = { rows: [], flipped: [], regressions: [], added: [], models: [] };
+	const out: Comparison = {
+		rows: [],
+		flipped: [],
+		regressions: [],
+		added: [],
+		known: [],
+		models: []
+	};
+	const knownCard = (suite: string, metric: string) =>
+		reference.known?.find((k) => k.suite === suite && k.metric === metric)?.card;
 	for (const [purpose, model] of Object.entries(candidate.models)) {
 		const was = reference.models[purpose];
 		if (was !== undefined && was !== model) out.models.push(`${purpose}: ${was} -> ${model}`);
@@ -218,7 +234,9 @@ export function compare(
 			}
 			for (const [metric, spec] of Object.entries(specs)) {
 				if (spec.kind === 'invariant' && values(repeats, metric).includes(0)) {
-					out.regressions.push(`${key}/${id}: ${metric} is false`);
+					const card = knownCard(suite, metric);
+					if (card === undefined) out.regressions.push(`${key}/${id}: ${metric} is false`);
+					else out.known.push(`${key}/${id}: ${metric} is false, as known (${card})`);
 				}
 			}
 		}
@@ -295,6 +313,16 @@ export function compare(
 			const dearest = Math.max(...was);
 			const limit = Math.max((dearest * percent) / 100, floor);
 			row(dearest, now, limit, now - dearest > limit);
+		}
+	}
+	for (const { suite, metric, card } of reference.known ?? []) {
+		const measured = candidate.cases.flatMap((c) =>
+			c.suite === suite && metric in c.metrics ? [c.metrics[metric]] : []
+		);
+		if (measured.length > 0 && !measured.includes(false)) {
+			out.known.push(
+				`${suite}: ${metric} passes now (${card}), accept the baseline again without --known`
+			);
 		}
 	}
 	return out;

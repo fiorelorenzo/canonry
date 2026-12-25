@@ -2,7 +2,8 @@
 	"extends": "../../tsconfig.base.json",
 	"compilerOptions": {
 		"outDir": "dist",
-		"rootDir": "src",
+		// The suites run the save job's engines from apps/web, so the root is the workspace's.
+		"rootDir": "../..",
 		"types": ["node"],
 		// Node 26 has Promise.withResolvers, which the renderers use to wrap the child
 		// processes they shell out to and the bench runner uses for its backoff. The shared

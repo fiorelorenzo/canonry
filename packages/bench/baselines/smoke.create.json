@@ -1,0 +1,97 @@
+{
+	"version": 1,
+	"id": "20261225T162102Z-smoke-a6f08fcc-2463178",
+	"commit": "a6f08fcce2c5c5432faa903d7a4db1e1be6a21cd",
+	"dirty": false,
+	"startedAt": "2026-12-25T16:21:02.369Z",
+	"endedAt": "2026-12-25T16:21:59.718Z",
+	"tier": "smoke",
+	"partial": false,
+	"suites": [
+		"create"
+	],
+	"worlds": [
+		"valdoria"
+	],
+	"models": {
+		"cheap": "google/gemini-3.1-flash-lite",
+		"premium": "openai/gpt-5.4",
+		"multimodal": "google/gemini-3.1-flash-lite",
+		"embedding": "alibaba/qwen3-embedding-4b",
+		"rerank": "voyage/rerank-2.5"
+	},
+	"corpora": {
+		"create/valdoria": "56dab5d6d083854721fb8e31d8c1afa1527849521fdc14025a2857ac47822978"
+	},
+	"why": "review fixes: names to the critics, leaks judged on the player text",
+	"cases": [
+		{
+			"id": "complete/en",
+			"suite": "create",
+			"world": "valdoria",
+			"repeat": 0,
+			"metrics": {
+				"produced": true,
+				"language": true,
+				"usableMarkdown": true,
+				"askedLength": true,
+				"canonKept": false,
+				"canonUntouched": true,
+				"costUsd": 0.0021375,
+				"uncachedCostUsd": 0.0021375,
+				"latencyMs": 1649,
+				"inputTokens": 387,
+				"outputTokens": 78,
+				"cachedTokens": 0,
+				"calls": 1
+			},
+			"failed": false
+		},
+		{
+			"id": "npc/en",
+			"suite": "create",
+			"world": "valdoria",
+			"repeat": 0,
+			"metrics": {
+				"produced": true,
+				"language": true,
+				"usableMarkdown": true,
+				"asAsked": true,
+				"askedLength": true,
+				"canonKept": false,
+				"canonUntouched": true,
+				"costUsd": 0.00023075,
+				"uncachedCostUsd": 0.00023075,
+				"latencyMs": 1609,
+				"inputTokens": 323,
+				"outputTokens": 100,
+				"cachedTokens": 0,
+				"calls": 1
+			},
+			"failed": false
+		},
+		{
+			"id": "npc/it",
+			"suite": "create",
+			"world": "valdoria",
+			"repeat": 0,
+			"metrics": {
+				"produced": true,
+				"language": true,
+				"usableMarkdown": true,
+				"asAsked": true,
+				"askedLength": true,
+				"canonKept": true,
+				"canonUntouched": true,
+				"costUsd": 0.00023425,
+				"uncachedCostUsd": 0.00023425,
+				"latencyMs": 1336,
+				"inputTokens": 325,
+				"outputTokens": 102,
+				"cachedTokens": 0,
+				"calls": 1
+			},
+			"failed": false
+		}
+	]
+}

@@ -227,8 +227,8 @@ describe('sizing a relation type from the ends it actually has (issue #628)', ()
 			.insert(universe)
 			.values({
 				ownerUserId: userId,
-				name: 'Nuova Luce',
-				slug: `nuova-luce-${randomUUID().slice(0, 8)}`,
+				name: 'Alba Grigia',
+				slug: `alba-grigia-${randomUUID().slice(0, 8)}`,
 				kind: 'homebrew'
 			})
 			.returning();
@@ -299,22 +299,22 @@ describe('sizing a relation type from the ends it actually has (issue #628)', ()
 	}
 
 	it("sizes a new type from the earlier document's create the end folded onto, not this document's word for it", async () => {
-		// The notebook's `esercito della`: doc-19 called Martello di Korr a place, doc-31
+		// The notebook's `esercito della`: doc-19 called Martello di Brann a place, doc-31
 		// called the same name a faction and drew the relation. The end resolves onto doc-19's
 		// pending create, so the type has to admit a place at that end or the accept cannot
 		// write the row the import just proposed.
 		const first: Script = {
 			page: {
 				id: 'doc-1',
-				sourcePath: 'Nuova Luce/Martello di Korr.htm',
-				text: 'Martello di Korr is the fortress that guards the pass.'
+				sourcePath: 'Alba Grigia/Martello di Brann.htm',
+				text: 'Martello di Brann is the fortress that guards the pass.'
 			},
 			entities: [
 				{
 					localId: 'a1',
 					type: 'place',
-					name: 'Martello di Korr',
-					summary: 'Martello di Korr is the fortress that guards the pass.',
+					name: 'Martello di Brann',
+					summary: 'Martello di Brann is the fortress that guards the pass.',
 					span: { start: 0, end: 53 }
 				}
 			],
@@ -323,22 +323,22 @@ describe('sizing a relation type from the ends it actually has (issue #628)', ()
 		const second: Script = {
 			page: {
 				id: 'doc-2',
-				sourcePath: 'Nuova Luce/Era della Rinascita.htm',
-				text: 'Martello di Korr is the standing army of the Lega di Korr.'
+				sourcePath: 'Alba Grigia/Era delle Maree.htm',
+				text: 'Martello di Brann is the standing army of the Lega di Brann.'
 			},
 			entities: [
 				{
 					localId: 'b1',
 					type: 'faction',
-					name: 'Martello di Korr',
-					summary: 'Martello di Korr is the standing army of the Lega di Korr.',
+					name: 'Martello di Brann',
+					summary: 'Martello di Brann is the standing army of the Lega di Brann.',
 					span: { start: 0, end: 57 }
 				},
 				{
 					localId: 'b2',
 					type: 'faction',
-					name: 'Lega di Korr',
-					summary: 'The Lega di Korr, whose standing army is the Martello di Korr.',
+					name: 'Lega di Brann',
+					summary: 'The Lega di Brann, whose standing army is the Martello di Brann.',
 					span: { start: 44, end: 57 }
 				}
 			],
@@ -371,22 +371,22 @@ describe('sizing a relation type from the ends it actually has (issue #628)', ()
 		const script: Script = {
 			page: {
 				id: 'doc-1',
-				sourcePath: 'Nuova Luce/Zona di Guerra.htm',
-				text: 'Forte Glottenham is where the Martello di Korr operates from.'
+				sourcePath: 'Alba Grigia/Terra di Confine.htm',
+				text: 'Forte Vallombra is where the Martello di Brann operates from.'
 			},
 			entities: [
 				{
 					localId: 'c1',
 					type: 'faction',
-					name: 'Forte Glottenham',
-					summary: 'Forte Glottenham is where the Martello di Korr operates from.',
+					name: 'Forte Vallombra',
+					summary: 'Forte Vallombra is where the Martello di Brann operates from.',
 					span: { start: 0, end: 60 }
 				},
 				{
 					localId: 'c2',
 					type: 'place',
-					name: 'Zona di Guerra',
-					summary: 'The Zona di Guerra, which Forte Glottenham stands in.',
+					name: 'Terra di Confine',
+					summary: 'The Terra di Confine, which Forte Vallombra stands in.',
 					span: { start: 0, end: 30 }
 				}
 			],
@@ -405,8 +405,8 @@ describe('sizing a relation type from the ends it actually has (issue #628)', ()
 			await db.insert(entity).values({
 				universeId,
 				kindId: SHIPPED_ENTITY_KIND_ID.place,
-				name: 'Forte Glottenham',
-				slug: 'forte-glottenham',
+				name: 'Forte Vallombra',
+				slug: 'forte-vallombra',
 				aliases: [],
 				body: 'A fort on the northern road.'
 			});
@@ -426,22 +426,22 @@ describe('sizing a relation type from the ends it actually has (issue #628)', ()
 		const script: Script = {
 			page: {
 				id: 'doc-1',
-				sourcePath: 'Nuova Luce/X Astartes 5.htm',
-				text: 'X Astartes 5 counts Myra among its members.'
+				sourcePath: 'Alba Grigia/X Compagnia 5.htm',
+				text: 'X Compagnia 5 counts Lena among its members.'
 			},
 			entities: [
 				{
 					localId: 'd1',
 					type: 'faction',
-					name: 'X Astartes 5',
-					summary: 'X Astartes 5 counts Myra among its members.',
+					name: 'X Compagnia 5',
+					summary: 'X Compagnia 5 counts Lena among its members.',
 					span: { start: 0, end: 43 }
 				},
 				{
 					localId: 'd2',
 					type: 'character',
-					name: 'Myra',
-					summary: 'Myra, who is one of the members of X Astartes 5.',
+					name: 'Lena',
+					summary: 'Lena, who is one of the members of X Compagnia 5.',
 					span: { start: 20, end: 43 }
 				}
 			],
@@ -467,9 +467,9 @@ describe('sizing a relation type from the ends it actually has (issue #628)', ()
 		const byName = new Map(creates.map((c) => [stringField(c.patch, 'name') ?? '', c.id] as const));
 		expect(
 			link.targetEntityProposalId,
-			'"X Astartes 5 has member Myra" is "Myra member of X Astartes 5", so Myra is the from end'
-		).toBe(byName.get('Myra'));
-		expect(link.relatedEntityProposalId).toBe(byName.get('X Astartes 5'));
+			'"X Compagnia 5 has member Lena" is "Lena member of X Compagnia 5", so Lena is the from end'
+		).toBe(byName.get('Lena'));
+		expect(link.relatedEntityProposalId).toBe(byName.get('X Compagnia 5'));
 
 		for (const create of creates) await acceptProposal(db, { proposalId: create.id });
 		const accepted = await acceptProposal(db, { proposalId: link.id });
@@ -488,8 +488,8 @@ describe('sizing a relation type from the ends it actually has (issue #628)', ()
 			.where(eq(claim.universeId, universeId));
 		expect(written).toHaveLength(1);
 		expect(written[0]?.label).toBe('member of');
-		const [myra] = await db.select({ id: entity.id }).from(entity).where(eq(entity.name, 'Myra'));
-		expect(written[0]?.fromEntityId, 'one row, in the catalogue direction').toBe(myra?.id);
+		const [lena] = await db.select({ id: entity.id }).from(entity).where(eq(entity.name, 'Lena'));
+		expect(written[0]?.fromEntityId, 'one row, in the catalogue direction').toBe(lena?.id);
 	});
 
 	it('a relation the GM has to answer a vocabulary question for still lands in the right direction', async () => {
@@ -505,22 +505,22 @@ describe('sizing a relation type from the ends it actually has (issue #628)', ()
 		const script: Script = {
 			page: {
 				id: 'doc-1',
-				sourcePath: 'Nuova Luce/Spada di Phandalin.htm',
-				text: 'Storia della Spada di Phandalin counts Malia among its members.'
+				sourcePath: 'Alba Grigia/Spada di Velmora.htm',
+				text: 'Storia della Spada di Velmora counts Dora among its members.'
 			},
 			entities: [
 				{
 					localId: 'e1',
 					type: 'event',
-					name: 'Storia della Spada di Phandalin',
-					summary: 'Storia della Spada di Phandalin counts Malia among its members.',
+					name: 'Storia della Spada di Velmora',
+					summary: 'Storia della Spada di Velmora counts Dora among its members.',
 					span: { start: 0, end: 62 }
 				},
 				{
 					localId: 'e2',
 					type: 'character',
-					name: 'Malia',
-					summary: 'Malia, one of the members of the Storia della Spada di Phandalin.',
+					name: 'Dora',
+					summary: 'Dora, one of the members of the Storia della Spada di Velmora.',
 					span: { start: 38, end: 62 }
 				}
 			],
@@ -561,7 +561,7 @@ describe('sizing a relation type from the ends it actually has (issue #628)', ()
 			.select({ fromEntityId: claim.subjectEntityId })
 			.from(claim)
 			.where(eq(claim.universeId, universeId));
-		const [malia] = await db.select({ id: entity.id }).from(entity).where(eq(entity.name, 'Malia'));
+		const [malia] = await db.select({ id: entity.id }).from(entity).where(eq(entity.name, 'Dora'));
 		expect(written).toHaveLength(1);
 		expect(written[0]?.fromEntityId).toBe(malia?.id);
 	});

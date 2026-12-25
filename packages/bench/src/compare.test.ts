@@ -95,6 +95,15 @@ describe('compare', () => {
 		expect(result.regressions).toEqual(['s/w/c7: written is false']);
 	});
 
+	it('lets an invariant pass that its baseline says is known to fail, and no other', () => {
+		const known = [{ suite: 's', metric: 'written', card: 'LOR-1' }];
+		const failing = run((at) => (at === 0 ? { written: false } : {}));
+		const result = check(failing, { ...run(), known });
+		expect(result.regressions).toEqual([]);
+		expect(result.known.join()).toMatch(/LOR-1/);
+		expect(check(failing, run()).regressions.length).toBeGreaterThan(0);
+	});
+
 	it('fails on a dearer model, saying which model changed', () => {
 		const result = check(run(() => ({ uncachedCostUsd: 0.02 }), { models: { cheap: 'a/two' } }));
 		expect(result.regressions).toEqual(['s/w: uncachedCostUsd 0.100 -> 0.200']);

@@ -100,8 +100,13 @@ export const runSchema = z.strictObject({
 });
 export type RunRecord = z.infer<typeof runSchema>;
 
+/** An invariant a baseline was accepted with although it fails, and the card that says why. */
+const knownSchema = z.strictObject({ metric: token, card: z.string().regex(/^LOR-\d+$/) });
+export type Known = z.infer<typeof knownSchema>;
+
 export const baselineSchema = z.strictObject({
 	...header,
+	known: z.array(knownSchema).optional(),
 	partial: z.literal(false),
 	/** The sentence given to `accept`: the one string here a person writes. */
 	why: z
@@ -127,13 +132,15 @@ export type Baseline = z.infer<typeof baselineSchema>;
  * The committable form of one suite's part of a run: counts, metrics, ids and digests. Every
  * field is copied by name, so a new field of the record stays out until it is added here. A run
  * that stopped short, has a case that failed or an invariant that is false is refused: what it
- * did not measure could never be compared against it again.
+ * did not measure could never be compared against it again. An invariant in `known` may be
+ * false, and one named there has to be.
  */
 export function toBaseline(
 	run: RunRecord,
 	suite: string,
 	why: string,
-	invariants: readonly string[]
+	invariants: readonly string[],
+	known: readonly Known[] = []
 ): Baseline {
 	if (run.partial) {
 		throw new Error(
@@ -146,8 +153,18 @@ export function toBaseline(
 	if (failed.length > 0) {
 		throw new Error(`${run.id} has ${failed.length} failed case(s) of ${suite}: ${failed[0]!.id}`);
 	}
-	const broken = cases.find((c) => invariants.some((metric) => c.metrics[metric] === false));
-	if (broken) throw new Error(`${run.id} breaks an invariant of ${suite}: ${broken.id}`);
+	for (const c of cases) {
+		const broken = invariants.find(
+			(metric) => c.metrics[metric] === false && !known.some((k) => k.metric === metric)
+		);
+		if (broken) throw new Error(`${run.id} breaks an invariant of ${suite}: ${c.id} (${broken})`);
+	}
+	const stale = known.find((k) => !cases.some((c) => c.metrics[k.metric] === false));
+	if (stale) {
+		throw new Error(
+			`${stale.metric} is named as known to fail for ${stale.card}, and ${run.id} never fails it`
+		);
+	}
 	const corpora = Object.fromEntries(
 		Object.entries(run.corpora).filter(([key]) => key.startsWith(`${suite}/`))
 	);
@@ -165,6 +182,7 @@ export function toBaseline(
 		models: run.models,
 		corpora,
 		why,
+		...(known.length === 0 ? {} : { known }),
 		cases: cases.map((c) => ({
 			id: c.id,
 			suite: c.suite,
@@ -188,9 +206,10 @@ export function acceptRun(
 	suite: string,
 	why: string,
 	invariants: readonly string[],
-	existing: Baseline | null
+	existing: Baseline | null,
+	known: readonly Known[] = []
 ): Baseline {
-	const baseline = toBaseline(run, suite, why, invariants);
+	const baseline = toBaseline(run, suite, why, invariants, known);
 	if (!run.narrowed.includes(suite)) return baseline;
 	const refuse = (reason: string) =>
 		new Error(`${run.id} ran only part of ${suite}'s ${run.tier} cases, and ${reason}`);
@@ -203,10 +222,21 @@ export function acceptRun(
 	if (differs(existing.models, run.models)) throw refuse('the models differ');
 	if (differs(existing.corpora, baseline.corpora)) throw refuse('a corpus or label digest differs');
 	const replaced = new Set(baseline.cases.map((c) => `${c.world}/${c.id}`));
+	const cases = [
+		...existing.cases.filter((c) => !replaced.has(`${c.world}/${c.id}`)),
+		...baseline.cases
+	];
+	// A mark stays while a case the merge keeps still fails its invariant.
+	const marks = [...(baseline.known ?? []), ...(existing.known ?? [])].filter(
+		(mark, at, all) =>
+			all.findIndex((other) => other.metric === mark.metric) === at &&
+			cases.some((c) => c.metrics[mark.metric] === false)
+	);
 	return baselineSchema.parse({
 		...baseline,
+		...(marks.length === 0 ? {} : { known: marks }),
 		worlds: [...new Set([...existing.worlds, ...baseline.worlds])],
 		corpora: { ...existing.corpora, ...baseline.corpora },
-		cases: [...existing.cases.filter((c) => !replaced.has(`${c.world}/${c.id}`)), ...baseline.cases]
+		cases
 	});
 }
