@@ -186,10 +186,7 @@ describe('regenerate: budget degradation', () => {
 
 		const candidate = await briefCandidate(universeId, placeId, 10);
 		const { generator, calls } = countingGenerator();
-		const refusingBudget: WarmBudgetPort = {
-			allow: async () => false,
-			spend: async () => false
-		};
+		const refusingBudget: WarmBudgetPort = { hold: async () => null };
 
 		const result = await regenerate(db, candidate, generator, refusingBudget);
 		expect(result.status).toBe('degraded');
@@ -197,7 +194,7 @@ describe('regenerate: budget degradation', () => {
 		expect(result.artifact).toBeNull();
 	});
 
-	it('discards the generated result when spend fails after allow passed, rather than storing it unpaid', async () => {
+	it('discards the generated result when the hold cannot be charged, rather than storing it unpaid', async () => {
 		const userId = await createTestUser(db);
 		const universeId = await createTestUniverse(db, userId);
 		const placeId = await createTestEntity(db, { universeId, type: 'place' });
@@ -206,8 +203,7 @@ describe('regenerate: budget degradation', () => {
 		const candidate = await briefCandidate(universeId, placeId, 10);
 		const { generator } = countingGenerator();
 		const raceBudget: WarmBudgetPort = {
-			allow: async () => true,
-			spend: async () => false
+			hold: async () => ({ spend: async () => false, release: async () => {} })
 		};
 
 		const result = await regenerate(db, candidate, generator, raceBudget);

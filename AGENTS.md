@@ -668,6 +668,8 @@ the `better-auth.session_token` cookie out of `curl -c -` and hand it to `uishot
 `scripts/demo-reset.sh` is the same thing for the shared `canonry_demo`, and its ordering trap
 is worth knowing: it drops the database the app is holding a pool on, so the app exits and the
 script then waits for it to come back.
+A dev server just started compiles each route on its first request, which outlasts a browser's
+default navigation timeout: `curl` the page once before a browser opens it (LOR-1985).
 
 **Running the MCP OAuth flow against a dev server (LOR-1246).** Better Auth is the OAuth provider
 for MCP clients, and its tokens are bound to `<ORIGIN>/mcp`, so a dev server that wants to run

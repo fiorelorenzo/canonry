@@ -311,6 +311,7 @@ export {
 	hasSpentIdempotencyKey,
 	holdCredits,
 	holdUnits,
+	holdWarmCredits,
 	releaseHold,
 	renewHold,
 	previewCharge,
@@ -660,6 +661,8 @@ export {
 } from './queries/table-search.js';
 export {
 	keepAnswer,
+	hasKeptConversation,
+	KeptConversationGoneError,
 	listKeptAnswers,
 	listKeptConversations,
 	getKeptConversation,

@@ -1,0 +1,1 @@
+ALTER TABLE "credit_hold" ADD COLUMN "warm" boolean DEFAULT false NOT NULL;

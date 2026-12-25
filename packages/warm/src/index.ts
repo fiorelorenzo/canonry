@@ -12,7 +12,8 @@ export {
 	sortByDegradationOrder,
 	createInMemoryWarmBudgetPort,
 	type WarmTier,
-	type WarmBudgetPort
+	type WarmBudgetPort,
+	type WarmBudgetHold
 } from './budget.js';
 
 export { createDbWarmBudgetPort } from './budget-live.js';

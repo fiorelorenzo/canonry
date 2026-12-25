@@ -178,15 +178,21 @@ export const CREDIT_HOLD_TTL_MS = 15 * 60_000;
 /** Credits have four decimals. */
 const toCredits = (value: number) => Math.round(value * 10_000) / 10_000;
 
-/** What `userId` has held and not yet settled. `except` leaves one hold out: a job reading its
- * own. */
-async function heldCredits(tx: Queryable, userId: string, except?: string): Promise<number> {
+/** What `userId` has held on one line and not yet settled. `except` leaves one hold out: a job
+ * reading its own. */
+async function heldCredits(
+	tx: Queryable,
+	userId: string,
+	warm: boolean,
+	except?: string
+): Promise<number> {
 	const [row] = await tx
 		.select({ held: sql<string>`coalesce(sum(${creditHold.credits}), 0)` })
 		.from(creditHold)
 		.where(
 			and(
 				eq(creditHold.userId, userId),
+				eq(creditHold.warm, warm),
 				gt(creditHold.expiresAt, new Date()),
 				except ? ne(creditHold.id, except) : undefined
 			)
@@ -197,7 +203,7 @@ async function heldCredits(tx: Queryable, userId: string, except?: string): Prom
 /** The balance less what is held for work still running: what new work can be paid from. */
 export async function availableCredits(db: Db, userId: string, except?: string): Promise<number> {
 	const balance = await getBalance(db, userId);
-	return toCredits(balance.totalCredits - (await heldCredits(db, userId, except)));
+	return toCredits(balance.totalCredits - (await heldCredits(db, userId, false, except)));
 }
 
 export interface HoldInput {
@@ -240,7 +246,9 @@ export async function holdUnits(db: Db, input: HoldInput): Promise<CreditHold | 
 				)
 			);
 		const free =
-			locked.subscriptionCredits + locked.purchasedCredits - (await heldCredits(tx, input.userId));
+			locked.subscriptionCredits +
+			locked.purchasedCredits -
+			(await heldCredits(tx, input.userId, false));
 		const units = Math.min(input.units, Math.floor(toCredits(free) / input.credits + 1e-9));
 		if (units < 1) return null;
 		const [row] = await tx
@@ -272,6 +280,42 @@ export async function holdCredits(
 		throw new InsufficientCreditsError(userId, credits, await availableCredits(db, userId));
 	}
 	return hold.id;
+}
+
+/**
+ * LOR-1985: the warm line's hold, under the same lock. `allows` is the line's own rule over what
+ * is neither spent nor held (`warmSpendAllowed` keeps a reserve per tier); null when it
+ * refuses. `spendWarmBudget` takes the charge out of it and `releaseHold` drops it.
+ */
+export async function holdWarmCredits(
+	db: Db,
+	input: { userId: string; operation: string; credits: number },
+	allows: (line: { total: number; remaining: number }) => boolean
+): Promise<string | null> {
+	return db.transaction(async (tx) => {
+		const locked = await loadOrCreateBillingRow(tx, input.userId, true);
+		await tx
+			.delete(creditHold)
+			.where(and(eq(creditHold.userId, input.userId), lt(creditHold.expiresAt, new Date())));
+		const remaining = toCredits(
+			locked.warmBudgetCredits -
+				locked.warmBudgetSpent -
+				(await heldCredits(tx, input.userId, true))
+		);
+		if (!allows({ total: locked.warmBudgetCredits, remaining })) return null;
+		const [row] = await tx
+			.insert(creditHold)
+			.values({
+				userId: input.userId,
+				operation: input.operation,
+				credits: input.credits,
+				warm: true,
+				expiresAt: new Date(Date.now() + CREDIT_HOLD_TTL_MS)
+			})
+			.returning({ id: creditHold.id });
+		if (!row) throw new Error('holdWarmCredits: insert returned no row');
+		return row.id;
+	});
 }
 
 /** Keeps a long job's hold counting. */
@@ -516,6 +560,8 @@ export interface WarmSpendInput {
 	credits: number;
 	modelCallId?: string | null;
 	idempotencyKey?: string | null;
+	/** The hold the charge is taken out of (`holdWarmCredits`). */
+	holdId?: string | null;
 }
 
 /** Issue #89's write side: spends against the warm line (`user_billing.warm_budget_spent`)
@@ -558,6 +604,7 @@ export async function spendWarmBudget(db: Db, input: WarmSpendInput): Promise<Ba
 			.where(eq(userBilling.userId, input.userId))
 			.returning();
 		if (!updated) throw new Error('spendWarmBudget: user_billing update returned no row');
+		if (input.holdId) await useHold(tx, input.holdId, input.credits);
 
 		await tx.insert(creditTransaction).values({
 			userId: input.userId,

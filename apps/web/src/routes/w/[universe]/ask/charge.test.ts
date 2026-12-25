@@ -1,10 +1,19 @@
 /**
- * LOR-1972, through the exported `POST` with a mock model: an answer is charged once
- * whether or not its reader stays for it, parallel questions are admitted against what is left,
+ * LOR-1972 and LOR-1985, through the exported `POST` with a mock model: an answer is charged and
+ * kept once whenever its reader leaves, parallel questions are admitted against what is left,
  * and what a flat price buys is bounded.
  */
 import { randomUUID } from 'node:crypto';
-import { and, closeDb, createDb, eq, getBalance, type Db } from '@canonry/db';
+import {
+	and,
+	closeDb,
+	createDb,
+	deleteKeptConversation,
+	eq,
+	getBalance,
+	getKeptConversation,
+	type Db
+} from '@canonry/db';
 import {
 	creditHold,
 	creditTransaction,
@@ -16,7 +25,9 @@ import {
 	userBilling
 } from '@canonry/db/schema';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { AskResult } from '@canonry/copilot';
 import { MAX_QUESTION_CHARS } from '#lib/bounds.ts';
+import { keepTurn } from '#lib/server/ask/keep-turn.ts';
 import { POST } from './+server.js';
 
 const DATABASE_URL =
@@ -24,6 +35,9 @@ const DATABASE_URL =
 	process.env.DATABASE_URL ??
 	'postgres://canonry:canonry@127.0.0.1:55432/canonry';
 process.env.DATABASE_URL ??= DATABASE_URL;
+
+/** How the mocked model ends its answer. */
+const ending = vi.hoisted(() => ({ finish: 'stop' as 'stop' | 'length', fails: false }));
 
 /** A model that streams three words, slowly enough for a reader to leave between them. */
 vi.mock('#lib/server/copilot.ts', async (importOriginal) => {
@@ -47,7 +61,13 @@ vi.mock('#lib/server/copilot.ts', async (importOriginal) => {
 							{ type: 'text-delta', id: '1', delta: 'master keeps ' },
 							{ type: 'text-delta', id: '1', delta: 'them.' },
 							{ type: 'text-end', id: '1' },
-							{ type: 'finish', finishReason: { unified: 'stop', raw: undefined }, usage }
+							ending.fails
+								? { type: 'error', error: new Error('the provider is down') }
+								: {
+										type: 'finish',
+										finishReason: { unified: ending.finish, raw: undefined },
+										usage
+									}
 						]
 					})
 				})
@@ -104,12 +124,17 @@ describe('what an Ask costs (LOR-1972)', () => {
 			ask,
 			balance: async () => (await getBalance(db, id)).totalCredits,
 			spends: () => db.select().from(creditTransaction).where(eq(creditTransaction.userId, id)),
-			kept: () => db.select().from(keptAnswer).where(eq(keptAnswer.universeId, row!.id))
+			kept: () =>
+				db
+					.select()
+					.from(keptAnswer)
+					.where(eq(keptAnswer.universeId, row!.id))
+					.orderBy(keptAnswer.keptAt)
 		};
 	}
 
 	/** Waits for work the request left running. */
-	async function until<T>(read: () => Promise<T[]>): Promise<T[]> {
+	async function eventually<T>(read: () => Promise<T[]>): Promise<T[]> {
 		for (let i = 0; i < 200; i += 1) {
 			const rows = await read();
 			if (rows.length > 0) return rows;
@@ -118,35 +143,150 @@ describe('what an Ask costs (LOR-1972)', () => {
 		return read();
 	}
 
-	it('charges an answer once and keeps it when the reader closes the stream early', async () => {
+	const QUESTION = 'Who keeps the harbour ledgers?';
+	const ANSWER = 'The harbour master keeps them.';
+
+	/** Reads until the stream has said `until`, then walks away. */
+	async function leave(response: Response, until: string): Promise<void> {
+		const reader = response.body!.getReader();
+		let seen = '';
+		while (!seen.includes(until)) {
+			const { value, done } = await reader.read();
+			if (done) break;
+			seen += new TextDecoder().decode(value);
+		}
+		await reader.cancel();
+	}
+
+	const done = (stream: string) =>
+		JSON.parse(/event: done\ndata: (.*)/.exec(stream)![1]!) as {
+			conversationId: string;
+			exchangeId: string;
+		};
+
+	it.each([
+		['before any of the answer', ''],
+		['as its last words arrive', 'them.'],
+		['once it is done', 'event: done']
+	])('charges and keeps one answer when the reader leaves %s', async (_when, until) => {
 		const gm = await world(10);
 		const conversationId = randomUUID();
-		const response = await gm.ask({
-			question: 'Who keeps the harbour ledgers?',
-			conversationId,
-			askedFromPath: '/w/charged'
-		});
+		await leave(
+			await gm.ask({ question: QUESTION, conversationId, askedFromPath: '/w/charged' }),
+			until
+		);
 
-		const reader = response.body!.getReader();
-		await reader.read();
-		await reader.cancel();
-
-		const kept = await until(gm.kept);
+		const kept = await eventually(gm.kept);
 		expect(kept).toHaveLength(1);
-		expect(kept[0]).toMatchObject({ conversationId, askedFromPath: '/w/charged' });
-		expect(kept[0]!.answer).toBe('The harbour master keeps them.');
+		expect(kept[0]).toMatchObject({ conversationId, askedFromPath: '/w/charged', answer: ANSWER });
 		expect(await gm.balance()).toBe(10 - PRICE);
 		expect(await gm.spends()).toHaveLength(1);
 		expect(await db.select().from(creditHold).where(eq(creditHold.userId, gm.userId))).toEqual([]);
 	});
 
-	it('charges an answer read to its end once, and leaves keeping it to the page', async () => {
+	it('says which record it kept, and keeps a follow-up in the same conversation', async () => {
 		const gm = await world(10);
-		const response = await gm.ask({ question: 'Who keeps the harbour ledgers?' });
+		const first = done(await (await gm.ask({ question: QUESTION })).text());
+		const second = done(
+			await (await gm.ask({ question: 'And before?', conversationId: first.conversationId })).text()
+		);
 
-		expect(await response.text()).toContain('event: done');
-		expect(await gm.balance()).toBe(10 - PRICE);
+		const kept = await gm.kept();
+		expect(kept.map((row) => [row.id, row.conversationId])).toEqual([
+			[first.exchangeId, first.conversationId],
+			[second.exchangeId, first.conversationId]
+		]);
+		expect(await gm.balance()).toBe(10 - 2 * PRICE);
+	});
+
+	it('leaves deleted a conversation that goes while a follow-up is answered', async () => {
+		const gm = await world(10);
+		const { conversationId } = done(await (await gm.ask({ question: QUESTION })).text());
+		const reader = (await gm.ask({ question: 'And before?', conversationId })).body!.getReader();
+		await reader.read();
+		await deleteKeptConversation(db, {
+			conversationId,
+			universeId: gm.universeId,
+			keptBy: gm.userId
+		});
+		let rest = '';
+		for (let next = await reader.read(); !next.done; next = await reader.read()) {
+			rest += new TextDecoder().decode(next.value);
+		}
+
+		expect(done(rest).exchangeId).toBeNull();
 		expect(await gm.kept()).toEqual([]);
+		expect(await gm.balance()).toBe(10 - 2 * PRICE);
+	});
+
+	it('keeps that an answer was cut off', async () => {
+		const gm = await world(10);
+		ending.finish = 'length';
+		try {
+			await (await gm.ask({ question: QUESTION })).text();
+		} finally {
+			ending.finish = 'stop';
+		}
+		expect(await gm.kept()).toMatchObject([{ truncated: true, lostProposals: 0 }]);
+	});
+
+	// #535: a stored citation is the sentence, not the chunk it came out of.
+	it('keeps a citation of an outside page as its one sentence', async () => {
+		const gm = await world(10);
+		const conversationId = randomUUID();
+		await keepTurn(
+			db,
+			{
+				universe: { id: gm.universeId, aiEnabled: true },
+				userId: gm.userId,
+				question: QUESTION,
+				detailLevel: 'normal',
+				locale: 'en',
+				askedFromPath: '/w/charged',
+				conversationId,
+				followUp: false
+			},
+			{
+				answer: ANSWER,
+				generated: false,
+				loss: null,
+				sources: [
+					{
+						kind: 'indexed',
+						dataSourceId: null,
+						pageTitle: 'Ashen Ledger',
+						breadcrumb: 'Factions',
+						url: 'https://example.invalid/ashen-ledger',
+						text: 'The Ledger keeps the debts. It lends at knife point.',
+						statement: 'The Ledger keeps the debts.',
+						attribution: 'Example Compendium',
+						licence: null,
+						licenceUrl: null
+					} as unknown as AskResult['sources'][number]
+				]
+			}
+		);
+
+		const kept = await getKeptConversation(db, {
+			conversationId,
+			universeId: gm.universeId,
+			keptBy: gm.userId
+		});
+		expect(kept!.turns[0]!.sources.map((source) => source.statement)).toEqual([
+			'The Ledger keeps the debts.'
+		]);
+	});
+
+	it('neither charges nor keeps an answer that failed', async () => {
+		const gm = await world(10);
+		ending.fails = true;
+		try {
+			expect(await (await gm.ask({ question: QUESTION })).text()).toContain('event: error');
+		} finally {
+			ending.fails = false;
+		}
+		expect(await gm.kept()).toEqual([]);
+		expect(await gm.balance()).toBe(10);
 	});
 
 	it('answers exactly one of parallel questions on credit for one', async () => {

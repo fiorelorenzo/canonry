@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import { closeDb, getBalance } from '@canonry/db';
+import { availableCredits, closeDb, getBalance } from '@canonry/db';
 import { openTestDb } from './test-db.js';
 import { createDbWarmBudgetPort } from './budget-live.js';
 import { createTestUniverse, createTestUser } from './test-helpers.js';
@@ -17,38 +17,39 @@ describe('createDbWarmBudgetPort', () => {
 		const port = createDbWarmBudgetPort(db);
 
 		const before = await getBalance(db, userId);
-		expect(before.warmBudgetSpent).toBe(0);
-
-		const allowed = await port.allow({ universeId, kind: 'brief', credits: 5 });
-		expect(allowed).toBe(true);
-
-		const spent = await port.spend({
-			universeId,
-			kind: 'brief',
-			subjectEntityId: null,
-			credits: 5
-		});
-		expect(spent).toBe(true);
+		const hold = await port.hold({ universeId, kind: 'brief', credits: 5 });
+		expect(await hold!.spend()).toBe(true);
+		await hold!.release();
 
 		const after = await getBalance(db, userId);
 		expect(after.warmBudgetSpent).toBe(5);
 		expect(after.subscriptionCredits).toBe(before.subscriptionCredits); // never touches interactive credits
+		expect(await availableCredits(db, userId)).toBe(before.totalCredits);
 	});
 
-	it('refuses and returns false rather than throwing once the balance is exhausted', async () => {
+	it('refuses what the line cannot cover, and holds it for one of parallel candidates', async () => {
 		const userId = await createTestUser(db);
 		const universeId = await createTestUniverse(db, userId);
 		const port = createDbWarmBudgetPort(db);
 
-		const balance = await getBalance(db, userId);
-		const tooMuch = balance.warmBudgetCredits + 1;
-
-		expect(await port.allow({ universeId, kind: 'brief', credits: tooMuch })).toBe(false);
+		const { warmBudgetCredits } = await getBalance(db, userId);
 		expect(
-			await port.spend({ universeId, kind: 'brief', subjectEntityId: null, credits: tooMuch })
-		).toBe(false);
+			await port.hold({ universeId, kind: 'brief', credits: warmBudgetCredits + 1 })
+		).toBeNull();
 
-		const after = await getBalance(db, userId);
-		expect(after.warmBudgetSpent).toBe(0); // the failed spend never landed
+		const holds = await Promise.all(
+			Array.from({ length: 4 }, () =>
+				port.hold({ universeId, kind: 'brief', credits: warmBudgetCredits })
+			)
+		);
+		const taken = holds.filter((hold) => hold !== null);
+		expect(taken).toHaveLength(1);
+
+		// Given back, it can be held again.
+		await taken[0]!.release();
+		expect(
+			await port.hold({ universeId, kind: 'brief', credits: warmBudgetCredits })
+		).not.toBeNull();
+		expect((await getBalance(db, userId)).warmBudgetSpent).toBe(0);
 	});
 });

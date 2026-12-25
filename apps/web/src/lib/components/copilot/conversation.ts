@@ -1,12 +1,12 @@
 /**
- * Asking and keeping (#380, #437), for both places a conversation is drawn. The state is
- * `quickAskState`; this is what writes it.
+ * Asking (#380), for both places a conversation is drawn. The state is `quickAskState`; this is
+ * what writes it. The server keeps each answer (LOR-1985).
  */
 import { page } from '$app/state';
-import { keepAnswer, streamAsk, type AskContext } from '#lib/ask/stream.ts';
+import { streamAsk, type AskContext } from '#lib/ask/stream.ts';
 import { buildHistory, newTurn, type Turn } from '#lib/ask/turns.ts';
 import { refreshLoremaster } from '#lib/components/loremaster/signals.svelte.ts';
-import { currentAccount, isForgotten, quickAskState } from './quick-ask-state.svelte.ts';
+import { quickAskState } from './quick-ask-state.svelte.ts';
 
 export interface Asker {
 	universeSlug: string;
@@ -34,12 +34,10 @@ export async function ask(question: string, asker: Asker): Promise<void> {
 	if (q.length === 0 || isAsking()) return;
 	const history = buildHistory(quickAskState.turns);
 	quickAskState.turns.push(newTurn(crypto.randomUUID(), q, quickAskState.detailLevel));
-	// The pushed object is proxied, so it is read back once. The answer is written to it, and
-	// kept, even if the GM leaves the conversation before it ends: it was asked and paid for.
+	// The pushed object is proxied, so it is read back once. The answer is written to it even if
+	// the GM leaves the conversation before it ends.
 	const turn = quickAskState.turns.at(-1)!;
 	const conversationId = quickAskState.conversationId;
-	// Whoever is signed in when the answer ends may not be who asked: it is theirs or nobody's.
-	const account = currentAccount();
 	try {
 		await streamAsk(
 			{
@@ -63,7 +61,14 @@ export async function ask(question: string, asker: Asker): Promise<void> {
 				onDone: (done) => {
 					turn.generated = done.generated;
 					turn.loss = done.loss;
-					turn.lossId = done.turnId;
+					// Words that came and were not stored are said, so they can be copied out.
+					if (done.exchangeId === null && turn.answer.trim().length > 0) {
+						turn.keepError = asker.keepFailedMessage;
+					}
+					// Where the server kept it, unless the GM has moved to another conversation.
+					if (done.conversationId && quickAskState.turns.includes(turn)) {
+						quickAskState.conversationId = done.conversationId;
+					}
 				},
 				onError: (message, reason) => (turn.failure = { reason, message })
 			}
@@ -75,10 +80,6 @@ export async function ask(question: string, asker: Asker): Promise<void> {
 	}
 	// A turn that drafted a proposal changed what waits, and no page load says so.
 	if (turn.proposals.length > 0) void refreshLoremaster(asker.universeSlug);
-	// Fire and forget (#437): a slow or failed write holds nothing up.
-	if (!isForgotten(conversationId) && currentAccount() === account) {
-		void keep(turn, conversationId, asker);
-	}
 }
 
 /** Asks a turn that failed again, in its place. */
@@ -87,27 +88,4 @@ export function retry(turnId: string, asker: Asker): void {
 	if (!turn || isAsking()) return;
 	quickAskState.turns = quickAskState.turns.filter((candidate) => candidate.id !== turnId);
 	void ask(turn.question, asker);
-}
-
-async function keep(turn: Turn, conversationId: string, asker: Asker): Promise<void> {
-	// A turn with no answer, or cut off by a failure, is not a record of anything.
-	if (turn.keeping || turn.keptId !== null || turn.answer.length === 0 || turn.failure) return;
-	turn.keeping = true;
-	turn.keepError = null;
-	try {
-		turn.keptId = await keepAnswer({
-			universeSlug: asker.universeSlug,
-			question: turn.question,
-			answer: turn.answer,
-			detailLevel: turn.detailLevel,
-			askedFromPath: page.url.pathname,
-			sources: turn.sources,
-			conversationId,
-			turnId: turn.lossId
-		});
-	} catch {
-		turn.keepError = asker.keepFailedMessage;
-	} finally {
-		turn.keeping = false;
-	}
 }

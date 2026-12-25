@@ -170,13 +170,10 @@ async function createDraftEntityProposal(
  * 2. Stale/missing, but a row with the exact recomputed fingerprint already exists (an
  *    earlier regeneration landed the same content, or an edit reverted back to a fingerprint
  *    already warmed) -> reuse it, no spend.
- * 3. `budget.allow` gates whether `generator` runs at all, so an already-certain refusal
- *    never pays for a generation it would only discard.
- * 4. `generator` runs, then `budget.spend` attempts the authoritative charge. Only on
- *    success is the result persisted (`putArtifact`) and, for `npc_draft`, a pending
- *    `draft_entity` proposal created alongside it - never an `entity`. A spend that fails
- *    despite `allow` having passed (the balance moved in between) discards the generated
- *    material rather than store something nobody paid for.
+ * 3. `budget.hold` sets the price aside, or refuses and `generator` never runs.
+ * 4. `generator` runs, then the hold is charged. Only on success is the result persisted
+ *    (`putArtifact`) and, for `npc_draft`, a pending `draft_entity` proposal created
+ *    alongside it - never an `entity`. A generator that fails gives the hold back.
  */
 export async function regenerate(
 	db: Db,
@@ -195,25 +192,21 @@ export async function regenerate(
 	});
 	if (exact) return { status: 'reused', artifact: exact };
 
-	const allowed = await budget.allow({
+	const hold = await budget.hold({
 		universeId: candidate.universeId,
 		kind: candidate.kind,
 		credits: candidate.credits
 	});
-	if (!allowed) return { status: 'degraded', artifact };
+	if (!hold) return { status: 'degraded', artifact };
 
-	const generated = await generator(candidate);
-	const spent = await budget.spend({
-		universeId: candidate.universeId,
-		kind: candidate.kind,
-		subjectEntityId: candidate.subjectEntityId,
-		credits: candidate.credits
-	});
-	// The authoritative check lives in `spend`, not `allow` (which is only an optimization
-	// to skip calling `generator` at all when refusal is already certain). A `false` here
-	// means the balance moved between `allow` and now - discard what was just generated
-	// rather than store material nobody actually paid for.
-	if (!spent) return { status: 'degraded', artifact };
+	let generated: WarmGenerationResult;
+	try {
+		generated = await generator(candidate);
+		// Nobody paid for it: it is not stored.
+		if (!(await hold.spend())) return { status: 'degraded', artifact };
+	} finally {
+		await hold.release();
+	}
 
 	const saved = await putArtifact(db, {
 		universeId: candidate.universeId,

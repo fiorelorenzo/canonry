@@ -1,8 +1,8 @@
 /**
- * The production `WarmBudgetPort` (see budget.ts for the seam's contract): `allow` reads
- * the owning user's balance through @canonry/ai's `getBalance` and checks it with
- * `warmSpendAllowed`; `spend` writes through @canonry/db's `spendWarmBudget`, which is the
- * only place `user_billing.warm_budget_spent` is ever written.
+ * The production `WarmBudgetPort` (see budget.ts for the seam's contract): `hold` sets the
+ * price aside under the account's row lock (@canonry/db's `holdWarmCredits`), refused by
+ * `warmSpendAllowed`; its `spend` writes through `spendWarmBudget`, which is the only place
+ * `user_billing.warm_budget_spent` is ever written.
  *
  * A candidate only carries `universeId`, not `userId` - the warm budget lives on
  * `user_billing`, keyed by the account that owns the universe, not by universe itself
@@ -13,8 +13,8 @@
  * caller (in particular `warmNightly`, which spans many universes with different owners
  * in one run) to pre-resolve and thread ownership through.
  */
-import { getBalance, warmSpendAllowed, warmTierOf, WarmBudgetExhaustedError } from '@canonry/ai';
-import { eq, spendWarmBudget, type Db } from '@canonry/db';
+import { warmSpendAllowed, warmTierOf, WarmBudgetExhaustedError } from '@canonry/ai';
+import { eq, holdWarmCredits, releaseHold, spendWarmBudget, type Db } from '@canonry/db';
 import { universe } from '@canonry/db/schema';
 import type { WarmBudgetPort } from './budget.js';
 
@@ -31,33 +31,34 @@ async function ownerUserIdOf(db: Db, universeId: string): Promise<string> {
 
 export function createDbWarmBudgetPort(db: Db): WarmBudgetPort {
 	return {
-		async allow(input) {
+		async hold({ universeId, kind, credits }) {
 			// A draft on the GM's own key spends no budget (LOR-1695), so none is needed.
-			if (input.credits === 0) return true;
-			const userId = await ownerUserIdOf(db, input.universeId);
-			const balance = await getBalance(db, userId);
-			return warmSpendAllowed({
-				budgetTotal: balance.warmBudgetCredits,
-				remaining: balance.warmBudgetRemaining,
-				cost: input.credits,
-				tier: warmTierOf(input.kind)
-			});
-		},
-		async spend(input) {
-			if (input.credits === 0) return true;
-			const userId = await ownerUserIdOf(db, input.universeId);
-			try {
-				await spendWarmBudget(db, {
-					userId,
-					universeId: input.universeId,
-					kind: input.kind,
-					credits: input.credits
-				});
-				return true;
-			} catch (error) {
-				if (error instanceof WarmBudgetExhaustedError) return false;
-				throw error;
-			}
+			if (credits === 0) return { spend: async () => true, release: async () => {} };
+			const userId = await ownerUserIdOf(db, universeId);
+			const holdId = await holdWarmCredits(
+				db,
+				{ userId, operation: `warm:${kind}`, credits },
+				({ total, remaining }) =>
+					warmSpendAllowed({
+						budgetTotal: total,
+						remaining,
+						cost: credits,
+						tier: warmTierOf(kind)
+					})
+			);
+			if (!holdId) return null;
+			return {
+				async spend() {
+					try {
+						await spendWarmBudget(db, { userId, universeId, kind, credits, holdId });
+						return true;
+					} catch (error) {
+						if (error instanceof WarmBudgetExhaustedError) return false;
+						throw error;
+					}
+				},
+				release: () => releaseHold(db, holdId)
+			};
 		}
 	};
 }

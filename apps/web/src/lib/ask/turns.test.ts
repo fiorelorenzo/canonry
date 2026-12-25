@@ -54,7 +54,7 @@ describe('a source, live or kept', () => {
 describe('a kept turn taken up again', () => {
 	it('is settled, already kept, and still carries its sources', () => {
 		const turn = turnFromKept(row);
-		expect(turn).toMatchObject({ asking: false, keptId: 'k1', answer: 'The captain.' });
+		expect(turn).toMatchObject({ asking: false, answer: 'The captain.' });
 		expect(turn.record).toHaveLength(2);
 	});
 });
