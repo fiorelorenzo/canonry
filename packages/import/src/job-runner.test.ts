@@ -1893,6 +1893,8 @@ One document.
 			proposals: 1,
 			lossy: { path: 'notes/g.md', count: 1, othersCount: 0 }
 		});
+		// Not remembered as read, so importing it again can recover what was lost.
+		expect(jobRow.checkpoint).toHaveProperty(['documents', 'doc-g'], { status: 'finished' });
 	});
 
 	it("carries each document's own detected language into the persisted proposal, and preserves the untranslated proper noun in the Italian summary (issue #126, SPEC.md §17)", async () => {

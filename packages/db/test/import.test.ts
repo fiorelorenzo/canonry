@@ -785,6 +785,103 @@ describe('import job lifecycle and matching queries (issues #26, #27, #30, #36)'
 			return created;
 		}
 
+		/** A pending create with the evidence an import writes, and the fold of a second file. */
+		async function folded(
+			patch: Record<string, unknown>,
+			evidence: Record<string, unknown>,
+			input: Partial<Parameters<typeof foldEntitySightingIntoPendingProposal>[1]>
+		) {
+			const { universe: u, job } = await jobFixture();
+			const { proposals } = await createProposalPlan(db, {
+				universeId: u.id,
+				trigger: 'import',
+				importJobId: job.id,
+				summary: 'x',
+				candidateCap: 1,
+				estimatedCredits: 0,
+				candidates: [
+					{
+						kind: 'create',
+						targetEntityId: null,
+						rationale: 'r',
+						evidence: {
+							documentId: 'doc-1',
+							sourceRef: { documentId: 'doc-1', path: 'a.md' },
+							contentHash: 'a',
+							...evidence
+						},
+						rank: 0
+					}
+				]
+			});
+			await recordProposalDiff(db, {
+				proposalId: proposals[0]!.id,
+				patch: { type: 'character', slug: unique('card'), aliases: [], ...patch },
+				provider: 'test',
+				modelId: 'test',
+				credits: 0
+			});
+			await foldEntitySightingIntoPendingProposal(db, {
+				proposalId: proposals[0]!.id,
+				names: ['Harrow'],
+				documentId: 'doc-2',
+				sourceRef: { documentId: 'doc-2', path: 'b.md' },
+				contentHash: 'b',
+				...input
+			});
+			const card = await getProposal(db, u.id, proposals[0]!.id);
+			return card!.patch as { name: string; body: string; aliases: string[]; visibility?: string };
+		}
+
+		const hiddenCard = (name: string, aliases: string[]) => ({
+			name,
+			aliases,
+			body: ':::gmnote\nShe poisons wells.\n:::',
+			visibility: 'gm_only'
+		});
+		const openSighting = {
+			open: {
+				type: 'character',
+				body: 'Harrow sells rope.',
+				evidence: {},
+				says: (name: string) => name === 'Harrow'
+			}
+		};
+
+		// LOR-1988: the hidden page was read first, so the card holds only what is hidden.
+		it('opens a hidden card under a name the page says, without the names it does not', async () => {
+			const card = await folded(
+				hiddenCard('Harrow', ['the Black Fox']),
+				{ hiddenOnly: true },
+				openSighting
+			);
+
+			expect(card).not.toHaveProperty('visibility');
+			expect(card.aliases).toEqual([]);
+			expect(card.body).toBe('Harrow sells rope.\n\n:::gmnote\nShe poisons wells.\n:::');
+		});
+
+		it('keeps a hidden card the GM’s alone when the page does not say its name', async () => {
+			const card = await folded(
+				hiddenCard('The Pale Widow', []),
+				{ hiddenOnly: true },
+				openSighting
+			);
+
+			expect(card).toMatchObject({ name: 'The Pale Widow', visibility: 'gm_only' });
+			expect(card.body).toContain('Harrow sells rope.');
+		});
+
+		it('keeps a pending hidden note when the entry’s own file takes the text’s place', async () => {
+			const card = await folded(
+				{ name: 'Harrow', body: 'A mention.\n\n:::gmnote\nShe poisons wells.\n:::' },
+				{},
+				{ own: { type: 'character', body: 'Her own file.', evidence: {} } }
+			);
+
+			expect(card.body).toBe('Her own file.\n\n:::gmnote\nShe poisons wells.\n:::');
+		});
+
 		it("only returns this job's own pending create proposals of the requested type", async () => {
 			const { universe: u, job } = await jobFixture();
 			const { job: otherJob } = await jobFixture();

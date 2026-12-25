@@ -83,7 +83,10 @@ gained in that case: the product ran a call it did not record, which is a bug to
 | `create`  | a new entry, a read-aloud, a completion, an NPC    | `valdoria`, `luca`            |
 
 `import` runs the product's job, one group per export, and scores the canon a GM would have
-after accepting everything it proposed. Its worlds: `valdoria` (the sample world in every
+after accepting everything it proposed. Above `smoke` it also imports a few notes of the sample
+world's vault with a GM note added to each (`obsidian-hidden`): `hiddenStaysHidden` says no
+word of a note reached open text, `openArrivesOpen` how many new entries arrived with text
+players can read, `notesKept` how many notes are still in some proposal. Its worlds: `valdoria` (the sample world in every
 format), `luca` (a real OneNote notebook as `.one`, `.onepkg`, `.mht`, `.pdf` and `.docx`, at
 page, section and notebook scope), `valdris` (an Obsidian vault), `atlante` (plain notes, one
 campaign in Italian and English), `bassa` and `tavern` (two PDFs) and `kanka` (a real Kanka

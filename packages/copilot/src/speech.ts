@@ -240,3 +240,10 @@ export const IMPORT_RATIONALE_RELATION: Record<Locale, (path: string) => string>
 	en: (path) => `Re-imported from "${path}".`,
 	it: (path) => `Reimportato da "${path}".`
 };
+
+export const IMPORT_RATIONALE_HIDDEN_RELATION: Record<Locale, (path: string) => string> = {
+	en: (path) =>
+		`Read from a passage of "${path}" that players do not see, so the link is marked "Only you".`,
+	it: (path) =>
+		`Letto in un passo di "${path}" che i giocatori non vedono, quindi il legame è segnato "Solo tu".`
+};
