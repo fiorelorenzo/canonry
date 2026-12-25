@@ -136,6 +136,8 @@ async function playersEntry(ctx: ToolContext, lookup: SQL): Promise<ReadableEntr
 	const copy = row.revealed ? row.copy : null;
 	if (!copy) {
 		const gap = await playersGapOf(ctx.db, ctx.universe.id, row.id);
+		// Nothing the players read names it: the same answer as for one that does not exist.
+		if (!gap) return undefined;
 		return {
 			...found,
 			name: gap.name,
@@ -201,10 +203,7 @@ async function entriesNamed(
 		byName = and(
 			publiclyVisible(entity.visibility),
 			or(
-				and(
-					not(entityRevealedExists(entity.id)),
-					sql`lower(coalesce(${seen.name}, ${entity.name})) = ${lowered}`
-				),
+				and(not(entityRevealedExists(entity.id)), sql`lower(${seen.name}) = ${lowered}`),
 				revealedAs(sql`lower(${revealedEntry.name}) = ${lowered}`)
 			)
 		);

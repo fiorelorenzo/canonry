@@ -66,10 +66,11 @@ export const listEntries = defineTool({
 		const gm = audience === 'gm';
 		const revealed = entityRevealedExists(entity.id);
 		// A non-GM knows a discovered entry by what it was last revealed as, and an undiscovered one
-		// by what they have read of it (LOR-1583).
+		// by what they have read of it (LOR-1583). One they have read nothing of is not listed, as
+		// its page answers like one that does not exist (LOR-1975).
 		const seen = gm ? undefined : await seenByPlayers(ctx);
 		const name = seen
-			? sql<string>`coalesce(${revealedEntry.name}, ${seen.name}, ${entity.name})`
+			? sql<string>`coalesce(case when ${revealed} then ${revealedEntry.name} end, ${seen.name})`
 			: sql<string>`${entity.name}`;
 		const rootKind = seen
 			? sql<string>`coalesce(${seen.type}, entity_kind_root_key(${entity.kindId}))`
@@ -81,7 +82,8 @@ export const listEntries = defineTool({
 			// discovered, not something to discover.
 			conditions.push(
 				publiclyVisible(entity.visibility),
-				sql`not ${entityKindIsUnder(entity.kindId, 'session')}`
+				sql`not ${entityKindIsUnder(entity.kindId, 'session')}`,
+				sql`${name} is not null`
 			);
 		}
 		if (input.kind) {

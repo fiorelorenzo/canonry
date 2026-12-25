@@ -2210,7 +2210,9 @@ it. For a GM that is the one thing a players' wiki must not do.
 
 So the index lists what has been revealed. A gap page stays reachable by URL, because a player
 following a link from a session log should get "you have heard of this and not explored it" rather
-than a 404, and that is exactly what E7 built it for. The cost is accepted: at the start of a
+than a 404, and that is exactly what E7 built it for. (LOR-1975: heard of is now checked. An entry
+nothing the players read names answers 404 like one that does not exist, because an address can be
+guessed.) The cost is accepted: at the start of a
 campaign the players' wiki is nearly empty, which is true, and a wiki that is honestly empty is
 better than one that is dishonestly full.
 

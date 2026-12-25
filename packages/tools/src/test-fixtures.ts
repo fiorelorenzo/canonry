@@ -185,7 +185,8 @@ export async function seedWorld(db: Db): Promise<World> {
 	const watch = await insertEntry(db, universeId, {
 		name: 'Harbour Watch',
 		kind: 'faction',
-		body: 'The Harbour Watch keeps the quays of Valdoria.'
+		// Names the two places nobody has discovered, so the players have heard of them (LOR-1975).
+		body: 'The Harbour Watch keeps the quays of Valdoria. Its men drink at [[The Gilded Rat]] and sail to [[Cairnmouth]].'
 	});
 	const valdoria = await insertEntry(db, universeId, {
 		name: 'Valdoria',

@@ -9,6 +9,7 @@ import {
 	publicEntityBySlug,
 	revealAgain,
 	revealChosen,
+	revealClaimLive,
 	revealedDrift,
 	revealEntityLive,
 	revealOffer,
@@ -226,7 +227,7 @@ describe('revealing part of an entry (LOR-1601)', () => {
 
 		expect(await w.choose(w.one, [], [], ['habits'])).toBe('nothing');
 
-		expect(await publicEntityBySlug(db, w.u.id, w.aldric.slug)).toMatchObject({ status: 'gap' });
+		expect(await publicEntityBySlug(db, w.u.id, w.aldric.slug)).toBeUndefined();
 	});
 
 	it('does not call a change of layout around the told sentences an older version', async () => {
@@ -382,7 +383,7 @@ describe('revealing part of an entry (LOR-1601)', () => {
 		expect(await revealChosen(db, { ...input, sentences: ['never written.'] })).toBe('changed');
 		const other = await world();
 		expect(await revealChosen(db, { ...input, claimIds: [other.tie.id] })).toBe('changed');
-		expect(await publicEntityBySlug(db, w.u.id, w.aldric.slug)).toMatchObject({ status: 'gap' });
+		expect(await publicEntityBySlug(db, w.u.id, w.aldric.slug)).toBeUndefined();
 	});
 
 	it('tells a link alone without giving the entry a page', async () => {
@@ -392,6 +393,54 @@ describe('revealing part of an entry (LOR-1601)', () => {
 
 		expect(await publicEntityBySlug(db, w.u.id, w.aldric.slug)).toMatchObject({ status: 'gap' });
 		expect((await w.offer()).claims).toMatchObject([{ known: true, since: 'Session 1' }]);
+	});
+
+	it('names nobody by a link between two undiscovered entries told outside a session (LOR-1975)', async () => {
+		const w = await world();
+
+		await revealClaimLive(db, { universeId: w.u.id, claimId: w.tie.id });
+
+		expect(await publicEntityBySlug(db, w.u.id, w.aldric.slug)).toBeUndefined();
+		expect(await publicEntityBySlug(db, w.u.id, w.ledger.slug)).toBeUndefined();
+	});
+
+	it('names nobody by a link read from an entry since kept from the players (LOR-1975)', async () => {
+		const w = await world();
+		const body = 'Aldric is one of the Ledger.';
+		const [notes] = await db
+			.insert(entity)
+			.values({
+				universeId: w.u.id,
+				kindId: SHIPPED_ENTITY_KIND_ID.faction,
+				name: 'Notes',
+				slug: unique('e'),
+				body
+			})
+			.returning();
+		const [rev] = await db
+			.insert(revision)
+			.values({
+				universeId: w.u.id,
+				entityId: notes!.id,
+				authorKind: 'human',
+				name: 'Notes',
+				body
+			})
+			.returning();
+		await db
+			.update(claim)
+			.set({ sourceKind: 'reading', sourceRevisionId: rev!.id, spanStart: 0, spanEnd: body.length })
+			.where(eq(claim.id, w.tie.id));
+		await revealClaimLive(db, {
+			universeId: w.u.id,
+			claimId: w.tie.id,
+			sessionEntityId: w.one.id
+		});
+		expect(await publicEntityBySlug(db, w.u.id, w.aldric.slug)).toMatchObject({ status: 'gap' });
+
+		await db.update(entity).set({ visibility: 'gm_only' }).where(eq(entity.id, notes!.id));
+
+		expect(await publicEntityBySlug(db, w.u.id, w.aldric.slug)).toBeUndefined();
 	});
 
 	it('gives the whole entry to a tap at the table, part revealed or not', async () => {

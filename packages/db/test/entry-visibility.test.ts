@@ -129,7 +129,7 @@ describe('an entry the GM keeps to themselves (LOR-1679)', () => {
 		expect(await confirmSessionLog(db, { sessionEntityId: night.id })).toEqual([]);
 
 		await w.set(cellar, 'revealable');
-		expect(await page(w.u.id, cellar)).toBe('gap');
+		expect(await page(w.u.id, cellar)).toBeUndefined();
 		const confirmed = await db
 			.select()
 			.from(revelation)

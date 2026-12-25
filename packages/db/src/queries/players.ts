@@ -502,7 +502,8 @@ export interface SeenEntry {
 
 /** The names players have read, by entry id (one entry, or every entry of the universe): from
  * the newest revealed text that links to it or revealed claim that names it, and for a session in
- * their diary from its copy. Renaming an entry tells them nothing. An entry nothing they read
+ * their diary from its copy. A claim counts where a page shows it: on an entry they have
+ * discovered, or in their diary. Renaming an entry tells them nothing. An entry nothing they read
  * names is absent. */
 export async function namesPlayersHaveSeen(
 	db: Pick<Db, 'select'>,
@@ -544,13 +545,24 @@ export async function namesPlayersHaveSeen(
 		.from(revealedClaim)
 		.innerJoin(otherEntity, eq(otherEntity.id, revealedClaim.objectEntityId))
 		.innerJoin(claimSubject, eq(claimSubject.id, revealedClaim.subjectEntityId))
+		.leftJoin(claimSourceEntity, eq(claimSourceEntity.id, revealedClaim.sourceEntityId))
 		.where(
 			and(
 				eq(revealedClaim.universeId, universeId),
-				not(revealedClaim.secretsPending),
-				not(revealedClaim.kept),
+				claimShownAt(null),
 				publiclyVisible(otherEntity.visibility),
 				publiclyVisible(claimSubject.visibility),
+				// A link between two undiscovered entries, told outside any session, is on no page.
+				or(
+					entityRevealedExists(otherEntity.id),
+					entityRevealedExists(claimSubject.id),
+					sql`exists (
+						select 1 from ${revelation} rv
+						join ${entity} night on night.id = rv.session_entity_id
+						where rv.claim_id = ${revealedClaim.claimId} and rv.confirmed_at is not null
+							and night.visibility <> 'gm_only'
+					)`
+				),
 				entityId === undefined
 					? undefined
 					: or(
@@ -585,27 +597,24 @@ export async function namesPlayersHaveSeen(
 }
 
 /** E7's gap page: the name and kind the players have been shown for an entry they have not
- * discovered. Only when nothing they read names it is it the entry's own. */
+ * discovered. `undefined` when nothing they read names it: an address is easy to guess, and
+ * answering would say the entry exists and what it is (LOR-1975). */
 export async function playersGapOf(
 	db: Pick<Db, 'select'>,
 	universeId: string,
 	entityId: string
-): Promise<PublicGapEntity> {
+): Promise<PublicGapEntity | undefined> {
 	const seen = (await namesPlayersHaveSeen(db, universeId, entityId)).get(entityId);
-	if (seen) return { status: 'gap', name: seen.name, type: seen.type };
-	const [unheard] = await db
-		.select({ name: entity.name, type: sql<string>`entity_kind_root_key(${entity.kindId})` })
-		.from(entity)
-		.where(eq(entity.id, entityId));
-	return { status: 'gap', name: unheard!.name, type: unheard!.type };
+	return seen && { status: 'gap', name: seen.name, type: seen.type };
 }
 
 /** #83 acceptance and #85's contract: an entity that does not exist, or exists as `gm_only`,
  * returns undefined - a caller renders both identically (a plain 404), so neither response
- * distinguishes "never existed" from "exists but is the GM's". An entity that carries no
- * confirmed 'entity' revelation returns E7's gap shape (`playersGapOf`): name and type, nothing else -
- * no id, no aliases, no body, no facts, no relations, no images. Everything a discovered entry
- * returns is its copy (this file's own doc). */
+ * distinguishes "never existed" from "exists but is the GM's". The same goes for an entity nothing
+ * the players read names. One they have heard of, with no confirmed 'entity' revelation, returns
+ * E7's gap shape (`playersGapOf`): name and type, nothing else - no id, no aliases, no body, no
+ * facts, no relations, no images. Everything a discovered entry returns is its copy (this file's
+ * own doc). */
 export async function publicEntityBySlug(
 	db: Db,
 	universeId: string,

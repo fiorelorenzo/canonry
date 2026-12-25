@@ -179,6 +179,33 @@ describe('list_entries', () => {
 		expect(result.hasMore).toBe(false);
 	});
 
+	// LOR-1975: an entry nothing the players read names is not there for them at all.
+	it('answers nothing about an entry players have not heard of', async () => {
+		const [unheard] = await db
+			.insert(entity)
+			.values({
+				universeId: world.universeId,
+				kindId: SHIPPED_ENTITY_KIND_ID.place,
+				name: 'The Unspoken Stair',
+				slug: unique('unspoken')
+			})
+			.returning();
+		try {
+			const listed = await call(viewer(), 'list_entries', { nameContains: 'Unspoken' });
+			expect(listed.entries).toEqual([]);
+			for (const reference of [unheard!.id, unheard!.slug, 'The Unspoken Stair']) {
+				const refused = await refusal(call(viewer(), 'get_entry', { entry: reference }));
+				const missing = await refusal(call(viewer(), 'get_entry', { entry: 'no-such-entry' }));
+				expect(refused.code).toBe(missing.code);
+				expect(refused.message.replace(reference, 'X')).toBe(
+					missing.message.replace('no-such-entry', 'X')
+				);
+			}
+		} finally {
+			await db.delete(entity).where(eq(entity.id, unheard!.id));
+		}
+	});
+
 	it("lists the players' view to a viewer: no GM-only entry, no session, undiscovered ones as a shipped kind", async () => {
 		const result = await call(viewer(), 'list_entries', {});
 		const byName = Object.fromEntries(result.entries.map((e: { name: string }) => [e.name, e]));
