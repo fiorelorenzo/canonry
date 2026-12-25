@@ -92,14 +92,16 @@ produced it: it runs the product's own functions with a candidate swapped into
 `model_config`, against a real gateway and a real Postgres, over a corpus of
 the sample world rendered into every import format. It also carries the end-to-end runs for
 import and the Loremaster. Do not change a `model_config` row without re-running it, and do
-not add a provider to `KNOWN_PROVIDERS` without a measurement to point at.
+not add a provider to `KNOWN_PROVIDERS` without a measurement to point at. `pnpm bench run`,
+`compare` and `accept` measure quality, cost and latency against a committed baseline, on demand
+and never in CI (`docs/bench.md`).
 A bench run spends on the key production uses, so the credit balance's movement can include
 production calls: the gateway states each call's own price in `providerMetadata.gateway.cost`,
 and a `NODE_OPTIONS=--import` preload that wraps `fetch`, records that figure per call and throws
 past a ceiling gives the run's exact spend and a hard stop (LOR-1297; on a quiet key its sum
 matched the balance's movement to 0.0001 USD). Never pipe such a run into `head`: the broken pipe
 kills the process after it has paid for its calls and before it writes its report (LOR-1297,
-five `ask-real-model` runs lost to `| head -3`). Send it to a file and read the file.
+five Ask runs lost to `| head -3`). Send it to a file and read the file.
 
 ## Working in a worktree, next to other agents
 

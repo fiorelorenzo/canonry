@@ -60,7 +60,8 @@ times the tokens.
 
 ### `cheap`: stays google/gemini-3.1-flash-lite
 
-Reading is what every save runs (`reading-locales`, three runs of 100 cases, pooled):
+Reading is what every save runs (the script that is now the `reading` suite, three runs of 100
+cases, pooled):
 
 | model                        | cases passed | precision | recall | flag recall | extra flags | p50   | EUR / 1000 calls |
 | ---------------------------- | ------------ | --------- | ------ | ----------- | ----------- | ----- | ---------------- |
@@ -118,7 +119,8 @@ the two is GPT-5.4, which so judges its own drafts too):
 | anthropic/claude-haiku-5.5  | 0.830 | 1 / 3                        | 5.0 s | 0.57             |
 | anthropic/claude-sonnet-5.5 | 0.818 | 0 / 7                        | 3.4 s | 6.59             |
 
-Ask on a real model (`ask-real-model`, twelve cases, one run). It has no score: I read the
+Ask on a real model (the script that is now the `ask` suite, twelve cases, one run). It had no
+score: I read the
 answers, and I am a Claude model, so weigh my reading of the two Claude rows with that in mind.
 
 | model                       | entry asked at 1500 words | p50 answer | EUR / 1000 answers |
@@ -278,7 +280,7 @@ open weights part of the promise, because a vector cannot be recomputed cheaply.
 written by the large model would not be stranded; nano is not on the gateway and I did not
 measure it. Gemini has no open sibling. Either switch also means: every world re-indexed; the
 provider and width added to `KNOWN_PROVIDERS` and `EMBEDDING_DIMENSIONS`; the embedder sending
-the prefixes or the hint; a new floor, the table search's own 0.50 (`FAST_LANE_THRESHOLD`) included,
+the prefixes or the hint; a new floor, the table search's own 0.50 (`tableQueryAsSent`) included,
 where Voyage would find 16% to 28% against 45% to 61% today; and `EMBEDDING_MATCH_THRESHOLDS` and
 `SEMANTIC_REUSE_THRESHOLD`, which are on the current model's cosine scale, derived again.
 
@@ -1092,8 +1094,9 @@ pnpm --filter @canonry/bench seed            # seed the world and index it
 pnpm --filter @canonry/bench models -- --purpose cheap
 pnpm --filter @canonry/bench models -- --purpose premium
 pnpm --filter @canonry/bench models -- --purpose multimodal
-pnpm --filter @canonry/bench reading-locales -- --model provider/id   # what every save runs
-pnpm --filter @canonry/bench ask-real-model -- --model provider/id    # `--case id` for one case
+pnpm bench run --tier standard --suite reading --model cheap=provider/id   # what every save runs
+pnpm bench run --tier full --suite ask --model premium=provider/id        # `--case behaviour/long` for one
+# then read packages/bench/.data/answers/<run>/ask/
 git clone --depth 1 https://github.com/offendingcommit/valdris .data/corpus/valdris
 pnpm --filter @canonry/bench embedding-compare -- --vault=.data/corpus/valdris   # `--sweep` too
 pnpm --filter @canonry/bench scene-images                       # every arm, 30 images

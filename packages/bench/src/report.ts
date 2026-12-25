@@ -1,0 +1,108 @@
+/** A run or a comparison as Markdown. Ids and numbers only, so a private world prints nothing
+ * of itself. */
+import { round, type Comparison } from './compare.js';
+import type { RunRecord } from './record.js';
+import { COMMON_METRICS } from './suite.js';
+
+const table = (head: string[], rows: string[][]) =>
+	[head, head.map(() => '---'), ...rows].map((row) => `| ${row.join(' | ')} |`).join('\n');
+
+export function comparisonReport(
+	comparison: Comparison,
+	names: { reference: string; candidate: string }
+): string {
+	const lines = [`# ${names.candidate} against ${names.reference}`];
+	if (comparison.models.length > 0) lines.push(`Models changed: ${comparison.models.join(', ')}`);
+	lines.push(
+		table(
+			['suite', 'world', 'metric', 'reference', 'candidate', 'counts past', 'verdict'],
+			comparison.rows.map((r) => [
+				r.suite,
+				r.world,
+				r.metric,
+				round(r.reference),
+				round(r.candidate),
+				r.limit === null ? '' : round(r.limit),
+				r.verdict
+			])
+		)
+	);
+	if (comparison.flipped.length > 0) {
+		lines.push(
+			'## Flipped cases',
+			comparison.flipped
+				.map(
+					(f) =>
+						`- ${f.better ? 'better' : 'worse'}: ${f.case} ${f.metric} ` +
+						`${round(f.reference)} -> ${round(f.candidate)}`
+				)
+				.join('\n')
+		);
+	}
+	if (comparison.added.length > 0) {
+		lines.push(`Not in the reference: ${comparison.added.join(', ')}`);
+	}
+	lines.push(
+		comparison.regressions.length === 0
+			? 'No regression.'
+			: `## ${comparison.regressions.length} regression(s)\n\n` +
+					comparison.regressions.map((r) => `- ${r}`).join('\n')
+	);
+	return lines.join('\n\n');
+}
+
+export function runReport(run: RunRecord): string {
+	const lines = [
+		`# ${run.id}`,
+		`${run.tier}, commit ${run.commit.slice(0, 8)}${run.dirty ? ' (dirty tree)' : ''}, ` +
+			`${run.cases.length} cases, billed ${run.spentUsd.toFixed(4)} USD of ${run.budgetUsd} USD` +
+			(run.partial ? '. **Partial: the run stopped before every case ran.**' : '.'),
+		Object.entries(run.models)
+			.map(([purpose, model]) => `${purpose}: ${model}`)
+			.join(', ')
+	];
+
+	const groups = Map.groupBy(run.cases, (c) => `${c.suite}/${c.world}`);
+	const rows: string[][] = [];
+	for (const [key, cases] of groups) {
+		const names = [...new Set(cases.flatMap((c) => Object.keys(c.metrics)))];
+		for (const metric of names) {
+			const values = cases.flatMap((c) => (metric in c.metrics ? [c.metrics[metric]!] : []));
+			const falses = values.filter((v) => v === false).length;
+			const numbers = values.map(Number);
+			const total = numbers.reduce((a, v) => a + v, 0);
+			const additive = metric in COMMON_METRICS && metric !== 'latencyMs';
+			rows.push([
+				key,
+				metric,
+				additive ? `${round(total)} total` : `${round(total / numbers.length)} mean`,
+				String(numbers.length),
+				typeof values[0] === 'boolean' ? String(falses) : ''
+			]);
+		}
+	}
+	lines.push(table(['suite/world', 'metric', 'value', 'cases', 'false'], rows));
+
+	const failed = run.cases.filter((c) => c.error !== null);
+	if (failed.length > 0) {
+		lines.push(
+			'## Failed cases',
+			failed.map((c) => `- ${c.suite}/${c.world}/${c.id}: ${c.error}`).join('\n')
+		);
+	}
+	if (run.findings.length > 0) {
+		lines.push(
+			'## Findings',
+			run.findings
+				.map(
+					(f) =>
+						`- ${f.kind} ${f.suite} ${f.caseId ?? '(preparation)'} ${f.model}` +
+						(f.kind === 'unrecorded'
+							? `: the gateway served ${f.gatewayTokens} tokens, model_call has ${f.recordedTokens}`
+							: '')
+				)
+				.join('\n')
+		);
+	}
+	return lines.join('\n\n');
+}
