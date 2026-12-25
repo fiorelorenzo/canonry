@@ -14,15 +14,16 @@
  * `MockLanguageModelV4` whose scripted steps cycle, so a second pass over the same document
  * is a real second pass rather than an exhausted script, and `doGenerateCalls` counts it.
  *
- * The five cases are the outcome table `declinedDocumentEarnsSourceRef` implements. Two earn
- * a ref and are skipped; three do not and are read again, and each of those three would lose
- * a document forever if it were skipped, which is why the bias runs that way.
+ * The cases are the outcome table `declinedDocumentEarnsSourceRef` implements, and what
+ * LOR-1966 added beside it: a file read to the end and unchanged is skipped whether or not a
+ * ref can name it, because the job's checkpoint records the reading. A failed reading, and a
+ * file whose accepted entry has been removed since, are read again.
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MockLanguageModelV4 } from 'ai/test';
 import type { LanguageModel } from 'ai';
-import { closeDb, eq, getImportJob, type Db } from '@canonry/db';
+import { closeDb, eq, getImportJob, rejectProposal, type Db } from '@canonry/db';
 import {
 	entity,
 	entitySourceRef,
@@ -41,7 +42,12 @@ import {
 import { loadBuiltinPlaybook } from './playbook.js';
 import { InMemorySourceReader } from './sources.js';
 import { InMemoryImageStore } from './images.js';
-import { admitAndCreateImportJob, importJobMatches, ImportJobRunner } from './job-runner.js';
+import {
+	acceptImportProposal,
+	admitAndCreateImportJob,
+	importJobMatches,
+	ImportJobRunner
+} from './job-runner.js';
 import { EMBEDDING_MATCH_THRESHOLDS } from './matching.js';
 import type { SimilarityFn } from './matching.js';
 import type { Embedder } from '@canonry/copilot';
@@ -246,6 +252,8 @@ describe('issue #573: a document that produced no proposal', () => {
 		sourcePath: string;
 		text: string;
 		steps: ScriptedCall[];
+		/** What the GM does between the two jobs. */
+		between?: (universeId: string, userId: string, jobId: string) => Promise<void>;
 	}): Promise<RunReport> {
 		const { userId, universeId } = await seed(fixture.seeded);
 		const playbook = await loadBuiltinPlaybook('obsidian');
@@ -298,6 +306,7 @@ describe('issue #573: a document that produced no proposal', () => {
 		const firstStatus = await runOnce();
 		const firstRunModelCalls = model.doGenerateCalls.length;
 		const refsAfterFirst = await refsFor(universeId);
+		await fixture.between?.(universeId, userId, jobIds[0]!);
 		const secondStatus = await runOnce();
 		const proposals = await db
 			.select({ id: proposalTable.id })
@@ -480,7 +489,7 @@ Somebody has been buying up harbour debts. Ask [[The Ashen Ledger]] about it.
 		expect(report.refsAfterSecond).toEqual([]);
 	});
 
-	it('is read again when the model closed it as skipped, because there is no entity for a ref to name', async () => {
+	it('is not read again when the model closed it as skipped, though no ref can name it', async () => {
 		const dir = `vault-${randomUUID().slice(0, 8)}`;
 		const sourcePath = `${dir}/Templates/Session template.md`;
 		const report = await importTwice({
@@ -499,17 +508,13 @@ tags: [template]
 			steps: [read(sourcePath), finish('skipped')]
 		});
 
-		// The known remaining leak, pinned rather than left to be discovered again: an empty
-		// note or a template buffers no sighting, so there is no entity a source ref could
-		// point at, and `entity_source_ref.entity_id` is NOT NULL.
-		// Recording this needs a document-level row, which is a migration.
-		expect(report.statuses).toEqual(['finished', 'finished']);
+		expect(report.statuses).toEqual(['finished', 'skipped_unchanged']);
 		expect(report.firstRunModelCalls).toBe(2);
-		expect(report.modelCalls).toBe(4);
+		expect(report.modelCalls).toBe(2);
 		expect(report.refsAfterSecond).toEqual([]);
 	});
 
-	it('is read again when its sightings belong to two different entries, rather than guessing which one owns the path', async () => {
+	it('is not read again when its sightings belong to two entries, and no ref guesses which owns it', async () => {
 		const dir = `vault-${randomUUID().slice(0, 8)}`;
 		const sourcePath = `${dir}/Notes/Quay Rumours.md`;
 		const report = await importTwice({
@@ -562,11 +567,75 @@ Ask [[The Ashen Ledger]] about it, and ask again in [[Cairnmouth]] when the part
 		// `findEntityBySourceRef` is SPEC.md §6.4 step 1: `resolveMatch` answers `exact` on
 		// it without looking at the name. A row naming whichever of the two came first would
 		// make a later import propose an update to the wrong entry, which is the false merge
-		// §6.4 weights heaviest. Paying for the document again is the cheaper error.
+		// §6.4 weights heaviest. So no row is written, and the reading is what is remembered.
 		expect(report.proposalCount).toBe(0);
 		expect(report.firstRunModelCalls).toBe(4);
-		expect(report.modelCalls).toBe(8);
-		expect(report.statuses).toEqual(['finished', 'finished']);
+		expect(report.modelCalls).toBe(4);
+		expect(report.statuses).toEqual(['finished', 'skipped_unchanged']);
 		expect(report.refsAfterSecond).toEqual([]);
+	});
+
+	// -----------------------------------------------------------------------------------
+	// What the GM did with the cards in between (LOR-1966).
+	// -----------------------------------------------------------------------------------
+
+	function newEntry() {
+		const sourcePath = `vault-${randomUUID().slice(0, 8)}/Places/Sluice.md`;
+		return {
+			seeded: [],
+			sourcePath,
+			text: '# Sluice\n\nThe sluice gate holds the tide out of the lower harbour.\n',
+			steps: [
+				read(sourcePath),
+				propose({
+					localId: 'e1',
+					type: 'place',
+					name: 'Sluice',
+					summary: 'The sluice gate holds the tide out of the lower harbour.',
+					span: { start: 0, end: 40 }
+				}),
+				finish('completed')
+			]
+		};
+	}
+
+	const cardsOf = (universeId: string) =>
+		db.select().from(proposalTable).where(eq(proposalTable.universeId, universeId));
+
+	it('does not propose again what the GM turned down', async () => {
+		const report = await importTwice({
+			...newEntry(),
+			between: async (universeId) => {
+				const [card] = await cardsOf(universeId);
+				await rejectProposal(db, { universeId, proposalId: card!.id, reason: null });
+			}
+		});
+
+		expect(report.statuses).toEqual(['finished', 'skipped_unchanged']);
+		expect(report.proposalCount).toBe(1);
+	});
+
+	it('is read again when the entry it gave has been removed since', async () => {
+		const fixture = newEntry();
+		const report = await importTwice({
+			...fixture,
+			between: async (universeId, userId, jobId) => {
+				const [card] = await cardsOf(universeId);
+				const evidence = card!.evidence as { contentHash: string };
+				await acceptImportProposal(db, {
+					proposalId: card!.id,
+					decidedBy: userId,
+					sourceSystem: 'obsidian',
+					externalId: fixture.sourcePath,
+					sourceUrl: null,
+					contentHash: evidence.contentHash,
+					importJobId: jobId
+				});
+				await db.delete(entity).where(eq(entity.universeId, universeId));
+			}
+		});
+
+		expect(report.statuses).toEqual(['finished', 'finished']);
+		expect(report.proposalCount).toBe(2);
 	});
 });

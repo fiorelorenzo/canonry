@@ -76,3 +76,47 @@ describe("every import tool's input schema keeps every property in JSON Schema's
 		expect(required).not.toContain('b');
 	});
 });
+
+describe('the evidence of a proposal is a passage of its document (LOR-1964)', () => {
+	const PAGE = 'Aldric guards the gate.';
+
+	async function propose(files: Record<string, string>, end: number) {
+		const ctx = createDocumentRunContext('job-1', 'doc-1', 'notes.md', null, files['notes.md']);
+		const tools = createImportTools(
+			ctx,
+			{ sources: new InMemorySourceReader({ files }), images: new InMemoryImageStore() },
+			new Set(IMPORT_TOOL_NAMES)
+		);
+		const result = await tools.entity_propose!.execute!(
+			{
+				localId: 'e1',
+				type: 'character',
+				name: 'Aldric',
+				aliases: [],
+				summary: 'Guards the gate.',
+				sourceRef: { documentId: 'doc-1' },
+				evidenceSpan: { start: 0, end },
+				images: []
+			},
+			{ toolCallId: 'call-1', messages: [], context: {} }
+		);
+		return { result, proposed: ctx.pending.length };
+	}
+
+	it('refuses a span past the end, saying how long the document is', async () => {
+		const { result, proposed } = await propose({ 'notes.md': PAGE }, 1110);
+		expect(result).toMatchObject({
+			ok: false,
+			error: expect.stringContaining(`${PAGE.length} characters`)
+		});
+		expect(proposed).toBe(0);
+	});
+
+	it('takes a span inside the document', async () => {
+		expect((await propose({ 'notes.md': PAGE }, PAGE.length)).proposed).toBe(1);
+	});
+
+	it('takes any span of a page that has no text, read from its picture', async () => {
+		expect((await propose({ 'notes.md': '' }, 40)).proposed).toBe(1);
+	});
+});

@@ -63,13 +63,18 @@ export interface DocumentRunContext {
 	 * proposes. Never read from the model - see `EntityProposalPayload.language`'s own
 	 * comment for why. */
 	documentLanguage: Locale | null;
+	/** The document's own text, read by the driver before the loop; empty when it has none. A
+	 * proposal is checked against it without awaiting anything: a step's calls run together,
+	 * and one that waits is queued after a `job_finish` beside it. */
+	sourceText: string;
 }
 
 export function createDocumentRunContext(
 	jobId: string,
 	documentId: string,
 	sourcePath: string,
-	documentLanguage: Locale | null = null
+	documentLanguage: Locale | null = null,
+	sourceText = ''
 ): DocumentRunContext {
 	return {
 		jobId,
@@ -83,7 +88,8 @@ export function createDocumentRunContext(
 		finished: false,
 		finishOutcome: null,
 		lastToolCall: null,
-		documentLanguage
+		documentLanguage,
+		sourceText
 	};
 }
 
@@ -242,8 +248,14 @@ function documentHost(ctx: DocumentRunContext, deps: CreateImportToolsDeps): Imp
 				return failed(cause);
 			}
 		}),
-		entity_propose: guarded('entity_propose', async (input) => proposeEntity(ctx, input)),
-		relation_propose: guarded('relation_propose', async (input) => proposeRelation(ctx, input)),
+		entity_propose: guarded(
+			'entity_propose',
+			async (input) => evidenceError(ctx, input.evidenceSpan) ?? proposeEntity(ctx, input)
+		),
+		relation_propose: guarded(
+			'relation_propose',
+			async (input) => evidenceError(ctx, input.evidenceSpan) ?? proposeRelation(ctx, input)
+		),
 		checkpoint: guarded('checkpoint', async (input) => checkpointDocument(ctx, input)),
 		job_finish: guarded('job_finish', async (input) => finishDocument(ctx, input))
 	};
@@ -286,6 +298,26 @@ export function createImportTools(
 		} as ToolSet[string];
 	}
 	return tools;
+}
+
+/** Guardrail 3: the evidence of a proposal is a passage of the document it names. A page read
+ * from a picture has no text to point into, so any span stands for it. */
+function evidenceError(
+	ctx: DocumentRunContext,
+	span: { start: number; end: number }
+): { ok: false; error: string } | null {
+	const text = ctx.sourceText;
+	if (!text.trim() || (span.end <= text.length && text.slice(span.start, span.end).trim())) {
+		return null;
+	}
+	return {
+		ok: false,
+		error:
+			`evidenceSpan ${span.start}-${span.end} is not a passage of this document, ` +
+			`"${ctx.sourcePath}", which is ${text.length} characters long. Send the offsets of the ` +
+			'words that support this, counted in the text source_read returns for this document and ' +
+			'not for another one you read along the way.'
+	};
 }
 
 function proposeEntity(ctx: DocumentRunContext, input: ImportToolInput<'entity_propose'>) {

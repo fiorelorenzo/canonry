@@ -514,14 +514,14 @@ describe('sizing a relation type from the ends it actually has (issue #628)', ()
 					type: 'event',
 					name: 'Storia della Spada di Velmora',
 					summary: 'Storia della Spada di Velmora counts Dora among its members.',
-					span: { start: 0, end: 62 }
+					span: { start: 0, end: 60 }
 				},
 				{
 					localId: 'e2',
 					type: 'character',
 					name: 'Dora',
 					summary: 'Dora, one of the members of the Storia della Spada di Velmora.',
-					span: { start: 38, end: 62 }
+					span: { start: 38, end: 60 }
 				}
 			],
 			links: [
@@ -530,7 +530,7 @@ describe('sizing a relation type from the ends it actually has (issue #628)', ()
 					toLocalId: 'e2',
 					label: 'has member',
 					inverseLabel: 'member of',
-					span: { start: 0, end: 62 }
+					span: { start: 0, end: 60 }
 				}
 			]
 		};

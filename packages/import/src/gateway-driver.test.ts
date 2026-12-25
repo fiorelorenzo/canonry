@@ -200,6 +200,49 @@ describe('GatewayDriver - bounded loop against a fake model (issue #22, #32)', (
 		expect(model.doGenerateCalls).toHaveLength(5);
 	});
 
+	// A step's calls run together and in any order, and the runner writes a document's cards when
+	// it reads that the document is done.
+	it('closes a document after the proposals a job_finish shares its step with', async () => {
+		const playbook = await loadBuiltinPlaybook('generic');
+		const model = scriptedModel([
+			toolCallStep([
+				{ id: 't1', name: 'job_finish', input: { outcome: 'completed', summary: '' } },
+				{
+					id: 't2',
+					name: 'entity_propose',
+					input: {
+						localId: 'e1',
+						type: 'character',
+						name: 'Aldric Voss',
+						aliases: [],
+						summary: 'Commands the harbour watch.',
+						sourceRef: { documentId: 'doc-1' },
+						evidenceSpan: { start: 0, end: 24 },
+						images: []
+					}
+				}
+			])
+		]);
+		const job = buildJob({
+			id: 'job-1',
+			playbook,
+			documents: [{ id: 'doc-1', sourcePath: 'notes/aldric.md' }],
+			sources: new InMemorySourceReader({
+				files: { 'notes/aldric.md': 'Aldric Voss commands the harbour watch.' }
+			})
+		});
+
+		const { events } = await collect(
+			job,
+			new GatewayDriver({ gateway: IDENTITY_GATEWAY, models: fixedModelSelector(model) })
+		);
+
+		expect(
+			events.flatMap((e) => (e.type === 'proposal' || e.type === 'progress' ? [e.type] : []))
+		).toEqual(['proposal', 'progress']);
+		expect(events.at(-1)).toMatchObject({ status: 'finished', entityCount: 1 });
+	});
+
 	it('honours the per-document step ceiling by stopping and reporting rather than looping forever', async () => {
 		const playbook = loadPlaybook(`---
 id: fixture

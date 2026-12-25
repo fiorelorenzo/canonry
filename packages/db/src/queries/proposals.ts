@@ -993,7 +993,10 @@ export function readEntityCreatePatch(patch: unknown): EntityCreatePatchShape {
  * transaction callback param is not literally `Db`, and importing its real type across
  * every query file that needs it is more coupling than a three-method Pick is worth
  * (billing.ts and subscriptions.ts already each keep their own copy of this same alias). */
-type Queryable = Pick<Db, 'select' | 'insert' | 'update' | 'delete' | 'transaction' | 'execute'>;
+export type Queryable = Pick<
+	Db,
+	'select' | 'insert' | 'update' | 'delete' | 'transaction' | 'execute'
+>;
 
 /** How a revision says who wrote it. */
 interface RevisionAuthor {

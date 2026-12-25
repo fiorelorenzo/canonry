@@ -543,6 +543,19 @@ function carryOnMessage(): ModelMessage {
 	};
 }
 
+/** What a step's calls queued. A step's calls run in any order and `job_finish` can sit beside
+ * the proposals it closes, while the runner writes a document's cards when it reads that the
+ * document is done: so what ends the document goes last, with the counts of all of them. */
+function* drain(ctx: DocumentRunContext): Generator<JobEvent> {
+	const ends: JobEvent[] = [];
+	for (const event of ctx.pending.splice(0)) {
+		if (event.type === 'progress' && event.status !== 'running') {
+			ends.push({ ...event, entityCount: ctx.entityCount, relationCount: ctx.relationCount });
+		} else yield event;
+	}
+	yield* ends;
+}
+
 /** Runs the bounded tool-calling loop for exactly one document, yielding events as
  * each step resolves. Returns (without throwing) on completion, on hitting the
  * playbook's step ceiling, on cancellation, or on hitting the job's credit ceiling -
@@ -561,13 +574,20 @@ async function* runDocument(params: RunDocumentParams): AsyncGenerator<JobEvent>
 	// the same honest "unknown" answer as a body too short to call - the model still
 	// gets its own chance to `source_read` the path and see the real error.
 	let documentLanguage: Locale | null = null;
+	let sourceText = '';
 	try {
-		const { content } = await params.sources.read(document.sourcePath);
-		documentLanguage = detectLanguage(content);
+		sourceText = (await params.sources.read(document.sourcePath)).content;
+		documentLanguage = detectLanguage(sourceText);
 	} catch {
 		documentLanguage = null;
 	}
-	const ctx = createDocumentRunContext(jobId, document.id, document.sourcePath, documentLanguage);
+	const ctx = createDocumentRunContext(
+		jobId,
+		document.id,
+		document.sourcePath,
+		documentLanguage,
+		sourceText
+	);
 	const enabledTools = new Set<string>(playbook.tools);
 	const tools = createImportTools(
 		ctx,
@@ -837,7 +857,7 @@ async function* runDocument(params: RunDocumentParams): AsyncGenerator<JobEvent>
 				latencyMs
 			};
 
-			for (const event of ctx.pending.splice(0)) yield event;
+			yield* drain(ctx);
 
 			for (const call of outcome.toolCalls) {
 				params.logger.log({

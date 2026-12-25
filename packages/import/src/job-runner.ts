@@ -85,6 +85,7 @@ import { createHash } from 'node:crypto';
 import {
 	acceptAnyImportProposal as dbAcceptAnyImportProposal,
 	acceptImportProposal as dbAcceptImportProposal,
+	addTieEvidence,
 	admitImportJob,
 	candidateEntitiesForMatching,
 	checkImportQuota,
@@ -96,6 +97,7 @@ import {
 	entitiesByAliasIdentity,
 	entitiesByIdentity,
 	entityUpdateTargetsByIds,
+	filesReadInFull,
 	relationEndpointTypesByIds,
 	foldEntitySightingIntoPendingProposal,
 	getImportJob,
@@ -119,6 +121,8 @@ import {
 	recordProposalDiff,
 	settleImportJob,
 	spendCredits,
+	statedTies,
+	tieKeys,
 	syncMissingEntitySourceRefs,
 	updateImportJobCheckpoint,
 	type AcceptImportProposalInput,
@@ -130,6 +134,7 @@ import {
 	type MatchCandidateRow,
 	type ProposalRow,
 	type RelationEndpointTypes,
+	type TieEnd,
 	type RelationTypeVocabResolutionInput
 } from '@canonry/db';
 import { PARSED_IMPORT_MODEL_ID } from '@canonry/db/schema';
@@ -370,6 +375,10 @@ export interface ImportNoteMatch {
 
 interface CheckpointDocument {
 	status: CheckpointDocumentStatus;
+	/** Set on a document read to the end: what re-imports know the file by, and its content. A
+	 * later job reads it again only if it changed (`filesReadInFull`). */
+	key?: string;
+	hash?: string;
 	/** Set together, when the note matched entries the world already had (LOR-1678). */
 	path?: string;
 	matched?: Omit<ImportNoteMatch, 'path'>[];
@@ -728,6 +737,11 @@ export class ImportJobRunner {
 		// Files a parser read and that have not changed since: a model may find more in them, but
 		// what they say about the entry they already made is left alone (SPEC §6.4).
 		const unchangedSinceParsed = new Set<string>();
+		const read = await filesReadInFull(db, {
+			universeId: params.universeId,
+			playbook: params.playbook.id,
+			jobId: params.dbJobId
+		});
 		for (const doc of params.documents) {
 			const recorded = checkpoint.documents[doc.id]?.status;
 			// After a restart, a document that stopped short is not read again either: its
@@ -745,13 +759,13 @@ export class ImportJobRunner {
 			const fileHash = await hashOf(params.sources, doc.sourcePath);
 			const contentHash = reading === 'rules' ? `${PARSED_HASH_PREFIX}${fileHash}` : fileHash;
 			contentHashByDocument.set(doc.id, contentHash);
-			const existing = await findEntityBySourceRef(
-				db,
-				params.universeId,
-				params.sourceSystem,
-				sourceKey(params.sources, doc.sourcePath)
-			);
-			if (existing && (existing.contentHash === contentHash || existing.contentHash === fileHash)) {
+			const key = sourceKey(params.sources, doc.sourcePath);
+			const existing = await findEntityBySourceRef(db, params.universeId, params.sourceSystem, key);
+			const same = (hash: string | undefined) => hash === contentHash || hash === fileHash;
+			const before = read.get(key);
+			// SPEC.md §6.4: an unchanged file proposes nothing. One that an accepted card made an
+			// entry from, and that has no record any more, lost that entry: it is read again.
+			if (same(existing?.contentHash) || (same(before?.hash) && (existing || !before?.accepted))) {
 				outcomes.push({
 					documentId: doc.id,
 					sourcePath: doc.sourcePath,
@@ -771,7 +785,7 @@ export class ImportJobRunner {
 				checkpoint.documents[doc.id] = {
 					status: 'skipped_unchanged',
 					path: doc.sourcePath,
-					matched: [{ entityId: existing.entityId, outcome: 'unchanged' }]
+					...(existing ? { matched: [{ entityId: existing.entityId, outcome: 'unchanged' }] } : {})
 				};
 				continue;
 			}
@@ -1211,11 +1225,16 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 		proposals: number,
 		matched: NonNullable<CheckpointDocument['matched']>
 	): Promise<void> => {
+		const sourcePath = ctx.sourcePathByDocument.get(documentId) ?? '';
 		ctx.checkpoint.documents[documentId] = {
 			status,
-			...(matched.length > 0
-				? { path: ctx.sourcePathByDocument.get(documentId) ?? '', matched }
-				: {})
+			...(status === 'finished'
+				? {
+						key: sourceKey(ctx.params.sources, sourcePath),
+						hash: ctx.contentHashByDocument.get(documentId) ?? ''
+					}
+				: {}),
+			...(matched.length > 0 ? { path: sourcePath, matched } : {})
 		};
 		await updateImportJobCheckpoint(db, ctx.params.dbJobId, {
 			checkpoint: ctx.checkpoint,
@@ -1344,6 +1363,13 @@ function endpointFor(
 	const entityId = localIdToEntityId.get(localId);
 	if (entityId) return { kind: 'entity', entityId };
 	return localIdToCandidate.get(localId) ?? null;
+}
+
+/** What `tieKeys` knows one end by. A `create` of the document in hand has no id yet. */
+function tieEnd(endpoint: RelationEndpoint): TieEnd {
+	if (endpoint.kind === 'entity') return [endpoint.entityId];
+	if (endpoint.kind === 'proposal') return [endpoint.proposalId];
+	return [`new:${endpoint.index}`];
 }
 
 /** Whether both ends of a relation land on the same entry, whichever shape they arrived
@@ -1838,10 +1864,13 @@ async function materializeDocumentProposals(
 	) => Promise<void>
 ): Promise<MaterializeResult> {
 	const { db } = params;
+	/** Evidence this document adds to relation proposals an earlier one wrote. */
+	const restated: [proposalId: string, evidence: unknown][] = [];
 	const commit = (proposals: number, write: (tx: Db) => Promise<void>) =>
 		db.transaction(async (handle) => {
 			const tx = handle as unknown as Db;
 			await settle(tx, proposals, matchList(matches));
+			for (const [proposalId, evidence] of restated) await addTieEvidence(tx, proposalId, evidence);
 			await write(tx);
 		});
 	const locale: Locale = params.locale ?? 'en';
@@ -2320,6 +2349,16 @@ async function materializeDocumentProposals(
 		endpointEntityIds,
 		endpointProposalIds
 	);
+	// A tie is proposed once per job, and never when the canon holds it: a later sighting adds
+	// its evidence to the card that says it, whichever way round and in whichever document.
+	const stated = new Map<string, string | { alsoIn?: unknown[] } | null>(
+		await statedTies(db, {
+			universeId: params.universeId,
+			importJobId: params.dbJobId,
+			entityIds: endpointEntityIds,
+			proposalIds: endpointProposalIds
+		})
+	);
 	for (const relationPayload of buffer.relations) {
 		const from = endpointFor(relationPayload.fromLocalId, localIdToEntityId, localIdToCandidate);
 		const to = endpointFor(relationPayload.toLocalId, localIdToEntityId, localIdToCandidate);
@@ -2370,13 +2409,26 @@ async function materializeDocumentProposals(
 		const toEnd = resolution.reversed ? from : to;
 
 		const rationale = IMPORT_RATIONALE_RELATION[locale](relationPayload.sourceRef.path);
-		const evidence = {
+		const evidence: { alsoIn?: unknown[] } & Record<string, unknown> = {
 			documentId,
 			sourceRef: relationPayload.sourceRef,
 			evidenceSpan: relationPayload.evidenceSpan
 		};
 
+		const keys =
+			resolution.kind === 'new-proposed'
+				? []
+				: tieKeys(resolution.type, tieEnd(fromEnd), tieEnd(toEnd));
+		const said = keys.find((key) => stated.has(key));
+		if (said !== undefined) {
+			const first = stated.get(said);
+			if (typeof first === 'string') restated.push([first, evidence]);
+			else if (first) (first.alsoIn ??= []).push(evidence);
+			continue;
+		}
+
 		if (resolution.kind === 'existing') {
+			for (const key of keys) stated.set(key, evidence);
 			// Issue #613: whichever of the two ends is still a proposal travels as a proposal
 			// reference rather than stopping the relation here. The row this writes is a
 			// pending `relation` proposal either way, shown with its own evidence and

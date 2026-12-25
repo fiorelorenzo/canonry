@@ -57,8 +57,7 @@ function proposes(
 					aliases,
 					summary,
 					sourceRef: { documentId },
-					// Counted past the end of a short file, as a model does.
-					evidenceSpan: { start: 0, end: 5000 },
+					evidenceSpan: { start: 0, end: 10 },
 					images: []
 				}
 			}))

@@ -22,10 +22,10 @@ describe('world anvil playbook (issue #43, SPEC.md §6.8)', () => {
 	it('maps the article template to an entity type and an inter-article link to a relation', async () => {
 		const playbook = await loadBuiltinPlaybook('world-anvil');
 		const sources = await loadFixtureSourceReader(EXPORT_ROOT);
-		const valeHtml = await sources.read(VALE_HTML);
 		const baronHtml = await sources.read(BARON_HTML);
 
-		const govSpan = findSpan(valeHtml.content, 'Baron Corvain</a>, though the');
+		// The document is the article's JSON file, so every span counts in it.
+		const govSpan = findSpan((await sources.read(VALE_JSON)).content, '"template": "Settlement"');
 
 		const { events } = await runScriptedDocument({
 			playbook,
