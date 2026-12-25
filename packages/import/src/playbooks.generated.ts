@@ -331,7 +331,7 @@ what it says about this entry into this entry's \`summary\`. Never invent anothe
 `,
 	"obsidian": `---
 id: obsidian
-version: 5
+version: 6
 name: Obsidian vault
 description: Imports a folder or zip of an Obsidian vault, treating every wikilink as a candidate relation.
 modelPurpose: import
@@ -454,10 +454,9 @@ a note you are only visiting for context. **Do not propose a relation whose targ
 this same note** (a self block link, or a link that resolves back to the file you are
 processing): \`relation_propose\` also rejects this, so do not waste a step on it.
 
-A link with no obvious label (a bare \`[[Note]]\` mention in prose) still deserves a
-relation; use a plain label like \`mentions\` / \`mentioned by\` when the surrounding
-sentence gives no sharper verb, and a specific one (\`commands\` / \`serves under\`,
-\`located in\` / \`contains\`) when it does.
+A link is a candidate relation when the sentence, heading or list it sits in says how
+the two are tied: use one of the labels \`relation_propose\` lists whenever it fits. A
+link that states no tie gets no relation.
 
 ### 4. Dataview inline fields (\`Key:: value\`)
 
@@ -469,7 +468,7 @@ Two cases:
   as a fact, it is not a relation.
 - **The value is a wikilink** (\`Faction:: [[Silver Hand]]\`, \`Reports to:: [[Mira
 Sable#Council Seat]]\`): this is a **typed** candidate relation. Use the field's own
-  key to build the label instead of a generic \`mentions\`: \`Faction:: [[Silver Hand]]\`
+  key to build the label: \`Faction:: [[Silver Hand]]\`
   becomes label \`member of\` / inverse \`has member\`; \`Reports to:: [[X]]\` becomes label
   \`reports to\` / inverse \`commands\`; \`Owns:: [[X]]\` becomes label \`owns\` / inverse
   \`owned by\`; \`Location:: [[X]]\` becomes label \`located in\` / inverse \`contains\`. For a
@@ -527,7 +526,7 @@ and leave the entity to the note that actually describes it.
    note with \`source_list\`/\`source_read\`. **If the export carries no note for it, skip
    that link entirely: no entity, no relation.** Otherwise propose a minimal entity for
    it if it is not already proposed in this document, summarised from that note's own
-   text, then call \`relation_propose\`:
+   text, then call \`relation_propose\` if this note says how the two are tied:
 
    \`\`\`json
    {
@@ -559,7 +558,7 @@ and leave the entity to the note that actually describes it.
 `,
 	"onenote": `---
 id: onenote
-version: 5
+version: 6
 name: OneNote page export
 description: Imports one page from a folder tree of exported OneNote pages, trusting the folder hierarchy for parent/subpage relations.
 modelPurpose: import
@@ -679,8 +678,8 @@ stripped them for you first.
   export is a candidate relation**, the same as \`world-anvil.md\`'s inter-article
   links: resolve the target path (relative to this page's own folder, following \`../\`
   the same way a browser would), propose a minimal entity for it if not already
-  proposed in this document, then propose a relation. Use the surrounding sentence for
-  the label when it gives you one; fall back to \`mentions\` / \`mentioned by\` otherwise.
+  proposed in this document, then propose a relation. Use the surrounding sentence, heading or list for
+  the label when it gives you one; propose no tie when it gives none.
 
 ### The parent/subpage relation is the one no other playbook can see
 
@@ -770,7 +769,8 @@ its own children.
    a parent to satisfy it.
 
 4. **Follow every in-body link** to another page in this export, resolving and
-   proposing the target as described above, then call \`relation_propose\` for each one.
+   proposing the target as described above, then call \`relation_propose\` for each one the page
+   says is tied to it, and how.
 
 5. **Checkpoint as you go.** After a meaningful chunk of proposals, call \`checkpoint\`
    with a short note of where you are.
@@ -913,7 +913,7 @@ job's unpacked export are given to you in the first user message.
 `,
 	"world-anvil": `---
 id: world-anvil
-version: 5
+version: 6
 name: World Anvil Full World Export
 description: Imports a World Anvil Full World Export zip (JSON plus HTML), mapping article templates onto entity types.
 modelPurpose: import
@@ -1012,8 +1012,8 @@ be an external URL). For each one: resolve the target's JSON (by the same slug/i
 convention as this article's own sibling, or \`source_list\` if that fails), propose a
 minimal entity for it if not already proposed in this document (its own template maps
 through the table above, a short summary from its own content is enough), then propose
-a relation. Use the surrounding sentence for the label when it gives you one ("ruled
-by", "born in", "sworn to"); fall back to \`mentions\` / \`mentioned by\` when it does not.
+a relation when the sentence, heading or list says how the two are tied, with one of the labels
+\`relation_propose\` lists whenever it fits. A link that states no tie gets no relation.
 
 ## Steps
 
@@ -1039,7 +1039,8 @@ by", "born in", "sworn to"); fall back to \`mentions\` / \`mentioned by\` when i
    path in the export and put the returned \`assetId\` in \`images\`.
 
 3. **Follow every inter-article link** in the HTML body, resolving and proposing the
-   target as described above, then call \`relation_propose\`:
+   target as described above, then call \`relation_propose\` if the article says how the two
+   are tied:
 
    \`\`\`json
    {

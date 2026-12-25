@@ -30,6 +30,7 @@ export {
 	IMPORT_TOOL_NAMES,
 	createImportToolDefinitions,
 	type ImportEntityKind,
+	type ImportPredicate,
 	type ImportToolHost,
 	type ImportToolInput,
 	type ImportToolName,
