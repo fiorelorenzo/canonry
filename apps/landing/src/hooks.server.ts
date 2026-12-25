@@ -11,6 +11,7 @@ import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
  */
 import { building } from '$app/env';
 import { requireProductionOrigin } from '#lib/server/require-origin.ts';
+import { withSecurityHeaders } from '#lib/server/security-headers.ts';
 import { localeFromPathname } from '#lib/i18n.ts';
 import { parseThemePreference, THEME_COOKIE, themeAttribute } from '#lib/theme.ts';
 
@@ -24,7 +25,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	const attribute = themeAttribute(preference);
 	const locale = localeFromPathname(event.url.pathname);
 
-	return resolve(event, {
+	const response = await resolve(event, {
 		transformPageChunk: ({ html }) => {
 			const themed = attribute
 				? html.replace('data-theme-pref', `data-theme="${attribute}"`)
@@ -32,4 +33,5 @@ export const handle: Handle = async ({ event, resolve }) => {
 			return themed.replace('lang="en"', `lang="${locale}"`);
 		}
 	});
+	return withSecurityHeaders(response);
 };

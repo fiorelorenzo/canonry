@@ -60,6 +60,23 @@ export default defineConfig(() => {
 			tailwindcss(),
 			sveltekit({
 				env: { dir: workspaceRoot },
+				// Scripts are ours alone, by nonce: text from an import or a model is shown as HTML, and
+				// this is what holds if the renderer ever lets some through. Styles stay inline, since
+				// components set them as attributes. An entry may show an image from anywhere on https.
+				// No `form-action`: the browser applies it to the redirect after a form too, and consent,
+				// checkout and social sign-in end on somebody else's site.
+				csp: {
+					directives: {
+						'default-src': ['self'],
+						'script-src': ['self'],
+						'style-src': ['self', 'unsafe-inline'],
+						'img-src': ['self', 'data:', 'blob:', 'https:'],
+						'media-src': ['self', 'blob:'],
+						'object-src': ['none'],
+						'base-uri': ['self'],
+						'frame-ancestors': ['none']
+					}
+				},
 				compilerOptions: {
 					// Force runes mode for the project, except for libraries. Can be removed in svelte 6.
 					runes: ({ filename }) =>

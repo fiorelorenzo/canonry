@@ -42,6 +42,7 @@ import type { BetterAuthOptions } from 'better-auth';
  * refusing before the address is looked up is what keeps the enumeration hedge intact.
  */
 import { building } from '$app/env';
+import { withSecurityHeaders } from '#lib/server/security-headers.ts';
 import { withinBodyLimit } from '#lib/server/body-limit.ts';
 import { auth } from '#lib/server/auth.ts';
 import { requireProductionOrigin } from '#lib/server/require-origin.ts';
@@ -152,7 +153,9 @@ function mailSendingPaths(): Set<string> {
 	return mailSendingPathCache;
 }
 
-export const handle: Handle = async ({ event, resolve }) => {
+export const handle: Handle = async (input) => withSecurityHeaders(await answerRequest(input));
+
+const answerRequest: Handle = async ({ event, resolve }) => {
 	const session = building ? null : await auth().api.getSession({ headers: event.request.headers });
 	event.locals.session = session?.session ?? null;
 	event.locals.user = session?.user ?? null;
