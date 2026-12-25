@@ -1816,6 +1816,14 @@ async function materializeDocumentProposals(
 			payload.sourceRef = { ...payload.sourceRef, externalId: key };
 		}
 		const held = heldFromPlayers(kanka, payload, parsing, sourceTexts.get(payload.sourceRef.path));
+		// A Kanka file is one entry, the one by its name; a note is about the one it is named after.
+		if (
+			kanka?.document(payload.sourceRef.path)
+				? held.own
+				: isNamedAfterFile(payload, sourceTexts.get(payload.sourceRef.path), undefined)
+		) {
+			payload.sourceRef = { ...payload.sourceRef, ownsFile: true };
+		}
 		const byPath = await findEntityBySourceRef(db, params.universeId, params.sourceSystem, key);
 		/** The body the parser last proposed for this file into the entry its record is on. */
 		const recordedText = byPath ? await parsedTextFor(db, byPath.entityId, key) : null;
@@ -2371,16 +2379,7 @@ function isRecordedEntry(
 	const namesEntry = (sighting: EntityProposalPayload) =>
 		own.has(normalizeForMatching(sighting.name));
 	if (namesEntry(payload)) return true;
-	// The file's name, the heading that opens it or the name its export gives it: the entry may
-	// have been renamed since.
-	const stem = payload.sourceRef.path
-		.split('/')
-		.pop()!
-		.replace(/\.[A-Za-z][A-Za-z0-9]{0,7}$/, '');
-	const heading = /^#\s+(.+)$/m.exec(file.source ?? '')?.[1] ?? '';
-	const namesFile = [stem, heading, file.exportName ?? '']
-		.map(normalizeForMatching)
-		.includes(normalizeForMatching(payload.name));
+	const namesFile = isNamedAfterFile(payload, file.source, file.exportName);
 	// An entry the parser wrote from this file is the file, whoever else now has its old name. A
 	// model can name somebody else in it, so its one sighting has to carry the file's name.
 	if (file.parsedFromFile && (namesFile || (file.parsing && file.siblings.length === 1))) {
@@ -2393,6 +2392,23 @@ function isRecordedEntry(
 	if (namesake || file.siblings.some(namesEntry)) return false;
 	if (file.siblings.length === 1 && !file.unchangedSinceParsed) return true;
 	return namesFile;
+}
+
+/** Whether the payload goes by the file's name, the heading that opens it or the name its
+ * export gives it: the entry may have been renamed since it was first read. */
+function isNamedAfterFile(
+	payload: EntityProposalPayload,
+	source: string | undefined,
+	exportName: string | undefined
+): boolean {
+	const stem = payload.sourceRef.path
+		.split('/')
+		.pop()!
+		.replace(/\.[A-Za-z][A-Za-z0-9]{0,7}$/, '');
+	const heading = /^#\s+(.+)$/m.exec(source ?? '')?.[1] ?? '';
+	return [stem, heading, exportName ?? '']
+		.map(normalizeForMatching)
+		.includes(normalizeForMatching(payload.name));
 }
 
 function isEmptyPatchTarget(patch: unknown): boolean {

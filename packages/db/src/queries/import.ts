@@ -1189,7 +1189,7 @@ export interface FoldEntitySightingInput {
 	 * `entity_source_ref` row of its own once the proposal lands - not just the first
 	 * document's, which is all `evidence.sourceRef` itself ever points to. */
 	documentId: string;
-	sourceRef: { documentId: string; path: string; externalId?: string };
+	sourceRef: { documentId: string; path: string; externalId?: string; ownsFile?: boolean };
 	contentHash: string;
 }
 
@@ -1199,7 +1199,7 @@ export interface FoldEntitySightingInput {
  * writers (`foldEntitySightingIntoPendingProposal` below) ever produce one. */
 interface FoldedSourceRef {
 	documentId: string;
-	sourceRef: { documentId: string; path: string; externalId?: string };
+	sourceRef: { documentId: string; path: string; externalId?: string; ownsFile?: boolean };
 	contentHash: string;
 }
 
@@ -1365,19 +1365,22 @@ export interface RecordEntitySourceRefInput {
 	sourceUrl: string | null;
 	contentHash: string;
 	lastImportJobId: string | null;
+	/** The entry is the one the file is about, so the record moves to it. */
+	ownsFile?: boolean | undefined;
 }
 
 /** Writes (or refreshes) the row that makes a later re-import of the same document a
  * no-op (SPEC.md §6.4), in the world of `entityId`. A row that is there stays on its entry: a
  * file names others too, and accepting one of them refreshes what was seen of the file without
- * handing it the file. `onConflictDoUpdate` on the key only
+ * handing it the file. The entry the file is about (`ownsFile`) takes it, so that the order of
+ * the accepts does not decide which entry a re-import follows. `onConflictDoUpdate` on the key only
  * actually de-duplicates when `externalId` is non-null - Postgres treats NULLs as
  * distinct in a unique index, which matches SPEC.md §6.4's own framing: a source with no
  * stable id ("Obsidian file paths change, a PDF has none") never had an exact-match path
  * to begin with, semantic matching is what carries it instead. */
 export async function recordEntitySourceRef(
 	db: Db,
-	input: RecordEntitySourceRefInput
+	{ ownsFile, ...input }: RecordEntitySourceRefInput
 ): Promise<EntitySourceRefRow> {
 	const values = {
 		...input,
@@ -1400,6 +1403,7 @@ export async function recordEntitySourceRef(
 				entitySourceRef.externalId
 			],
 			set: {
+				...(ownsFile ? { entityId: input.entityId } : {}),
 				sourceUrl: input.sourceUrl,
 				contentHash: input.contentHash,
 				missingInSource: false,
@@ -1561,7 +1565,9 @@ export async function acceptImportProposal(
 		externalId: input.externalId,
 		sourceUrl: input.sourceUrl,
 		contentHash: input.contentHash,
-		lastImportJobId: input.importJobId
+		lastImportJobId: input.importJobId,
+		ownsFile: (accepted.evidence as { sourceRef?: { ownsFile?: boolean } } | null)?.sourceRef
+			?.ownsFile
 	});
 
 	// issue #178: a document that folded its sighting into another document's still-
@@ -1579,7 +1585,8 @@ export async function acceptImportProposal(
 				externalId: source.sourceRef.externalId ?? source.sourceRef.path,
 				sourceUrl: null,
 				contentHash: source.contentHash,
-				lastImportJobId: input.importJobId
+				lastImportJobId: input.importJobId,
+				ownsFile: source.sourceRef.ownsFile
 			})
 		)
 	);
