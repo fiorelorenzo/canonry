@@ -49,7 +49,7 @@ import { startCanonSaveJobWorker } from '#lib/server/jobs/index.ts';
 import { db } from '#lib/server/db.ts';
 import { LOCALE_COOKIE } from '#lib/i18n/index.ts';
 import { isPublicReaderPath } from '#lib/publicSurface.ts';
-import { refuseViewer } from '#lib/server/world-gate.ts';
+import { gateRoute, refusalPage } from '#lib/server/route-gate.ts';
 import {
 	applyThemePreference,
 	parseTableTheme,
@@ -157,7 +157,13 @@ export const handle: Handle = async ({ event, resolve }) => {
 	event.locals.session = session?.session ?? null;
 	event.locals.user = session?.user ?? null;
 	event.locals.locale = building ? 'en' : await resolveLocale(event);
-	if (!building) await refuseViewer(event);
+	if (!building) {
+		try {
+			await gateRoute(event);
+		} catch (refusal) {
+			return refusalPage(event, refusal);
+		}
+	}
 
 	const rewrite = (innerEvent: RequestEvent) => {
 		const preference = themeFor(

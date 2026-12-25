@@ -7,11 +7,9 @@
  * subtree does not advertise that it exists - the same reasoning the shared-secret
  * gate used, just checked against a real identity instead of a bearer token.
  *
- * `admin/+layout.server.ts` calls this from its `load` for every page view. That
- * covers navigation, but SvelteKit runs a POST form action before any layout load
- * (the action belongs to the page's own +page.server.ts, not the layout), so a page
- * under this subtree that defines actions must call requireAdmin again at the top
- * of each one. The check itself still lives in exactly this one place either way.
+ * `route-gate.ts` calls this in `handle` for every request under `/admin`, page data requests
+ * included. The actions call it again: they change prices and models, and a second look costs
+ * nothing.
  */
 import { error } from '@sveltejs/kit';
 
