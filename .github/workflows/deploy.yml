@@ -96,9 +96,16 @@ jobs:
     name: Resolve the target stack and apps and refuse a commit without a green CI run
     # A failed or cancelled CI run also completes, and `workflow_run` fires on any
     # completion, so this is the one guard that keeps a red main off preview.
+    #
+    # And only a push to this repository. `branches: [main]` above matches the name of the
+    # branch CI ran on, so a pull request from a fork's own `main` would match it too, and
+    # what follows checks that commit out and runs its scripts on the server's runner.
     if: >-
       github.event_name != 'workflow_run' ||
-      github.event.workflow_run.conclusion == 'success'
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     permissions:
       contents: read
