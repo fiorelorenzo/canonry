@@ -14,6 +14,7 @@
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
 	import { stripMentionSyntax } from '#lib/markdown.ts';
+	import LinkMark from './LinkMark.svelte';
 	import type { AuthorKind } from '@canonry/db/schema';
 
 	export interface FactRow {
@@ -25,6 +26,9 @@
 		authorKind: AuthorKind;
 		/** The machine read it from a sentence. */
 		read: boolean;
+		/** LOR-1895: the GM keeps it, or nobody has said yet. */
+		onlyYou: boolean;
+		unanswered: boolean;
 		/** The entry the sentence is in when it is not this one: the span does not index this body. */
 		sourceEntry: { name: string; slug: string } | null;
 	}
@@ -86,6 +90,15 @@
 						</span>
 					{/if}
 				</button>
+				<div class="pl-6">
+					<LinkMark
+						claimIds={[fact.id]}
+						onlyYou={fact.onlyYou}
+						unanswered={fact.unanswered}
+						line={stripMentionSyntax(fact.statement)}
+						{locale}
+					/>
+				</div>
 				{#if activeFactId === fact.id}
 					{#if fact.sourceEntry}
 						<p class="mt-2 pl-6 text-meta text-muted">

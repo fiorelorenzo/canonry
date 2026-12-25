@@ -1,3 +1,10 @@
+<script lang="ts" module>
+	import type { RelationView } from '@canonry/db';
+
+	/** A link of the entry with the GM's answer about it (LOR-1895). */
+	export type EntryRelation = RelationView & { onlyYou: boolean; unanswered: boolean };
+</script>
+
 <script lang="ts">
 	/**
 	 * B1 = C's Relations tab, B3 = A's placement (relations live in the margin). What this
@@ -12,7 +19,9 @@
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { EmptyState } from '#lib/components/ui/empty-state/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
-	import type { RelationView } from '@canonry/db';
+	import LockIcon from '@lucide/svelte/icons/lock';
+	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import LinkMark from './LinkMark.svelte';
 	import { relationWord } from '#lib/components/relations/types.ts';
 	import RelationChain from './RelationChain.svelte';
 	import RelationIntervalForm from './RelationIntervalForm.svelte';
@@ -37,7 +46,7 @@
 		locale,
 		sessions = []
 	}: {
-		relations: RelationView[];
+		relations: EntryRelation[];
 		universeSlug: string;
 		locale: Locale;
 		sessions?: { ordinal: number; name: string }[];
@@ -136,6 +145,19 @@
 							{/each}
 						</ul>
 					</details>
+				{/if}
+				{#if relation.derived}
+					{#if relation.onlyYou}
+						<Badge icon={LockIcon}>{t.entry.mark.keep}</Badge>
+					{/if}
+				{:else}
+					<LinkMark
+						claimIds={relation.claimIds}
+						onlyYou={relation.onlyYou}
+						unanswered={relation.unanswered}
+						line={`${word} ${relation.other.name}`}
+						{locale}
+					/>
 				{/if}
 				{#if !relation.derived && editing === rowId}
 					<RelationIntervalForm

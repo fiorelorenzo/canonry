@@ -3,6 +3,7 @@
 	import { messages } from '#lib/i18n/index.ts';
 	import { Page } from '#lib/components/ui/page/index.ts';
 	import DecisionQueue from '#lib/components/proposals/DecisionQueue.svelte';
+	import UnansweredLinks from '#lib/components/proposals/UnansweredLinks.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -27,5 +28,10 @@
 				aiEnabled={data.aiEnabled}
 			/>
 		{/key}
+		<UnansweredLinks
+			groups={data.unanswered}
+			universeSlug={data.universe.slug}
+			locale={data.locale}
+		/>
 	</div>
 </Page>

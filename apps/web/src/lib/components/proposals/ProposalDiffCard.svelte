@@ -138,6 +138,8 @@
 		onUndo,
 		onWidenAndAccept,
 		onRemoveSentences,
+		onlyYou = false,
+		onOnlyYou,
 		keys,
 		sentence
 
@@ -171,6 +173,9 @@
 		onWidenAndAccept?: () => void;
 		/** The second accept of a change to a deleted entry's mentions; `onAccept` keeps the name. */
 		onRemoveSentences?: () => void;
+		/** LOR-1895: whether accepting keeps the link to the GM, and the tick that says so. */
+		onlyYou?: boolean;
+		onOnlyYou?: (value: boolean) => void;
 		/** The keys that accept and reject this card, shown on its buttons. Only the card a
 		 * keyboard queue is pointed at has them. */
 		keys?: { accept: string; reject: string };
@@ -699,6 +704,17 @@
 		<div class="mb-3">
 			<EvidenceQuote quote={sentence.quote}>{sentence.cite}</EvidenceQuote>
 		</div>
+	{/if}
+	{#if onOnlyYou && candidate.outcome === 'pending' && (candidate.kind === 'relation' || candidate.kind === 'value_claim')}
+		<label class="mb-2 flex min-h-11 items-center gap-2 text-body text-ink-2">
+			<input
+				type="checkbox"
+				class="size-5 flex-none accent-primary"
+				checked={onlyYou}
+				onchange={(event) => onOnlyYou(event.currentTarget.checked)}
+			/>
+			{t.diffCard.onlyYou}
+		</label>
 	{/if}
 	{#if candidate.mention && candidate.outcome === 'pending'}
 		{#if onAccept && onReject}

@@ -27,6 +27,7 @@ import { mediaAsset } from '../schema/media.js';
 import { revelation, revealedClaim, revealedEntry, type RevealedLink } from '../schema/players.js';
 import { relationType, relationTypeLabel } from '../schema/relation.js';
 import { revision } from '../schema/revision.js';
+import { keptToGm } from './link-marks.js';
 import { entityRevealedExists, isPubliclyVisible, publiclyVisible } from './visibility.js';
 
 type Tx = Pick<Db, 'select' | 'insert' | 'update' | 'delete'>;
@@ -42,7 +43,7 @@ export type EntryVersion = Omit<
 >;
 export type ClaimVersion = Omit<
 	typeof revealedClaim.$inferSelect,
-	'revealedAt' | 'secretsPending' | 'successorClaimId'
+	'revealedAt' | 'secretsPending' | 'successorClaimId' | 'kept'
 >;
 
 /** The GM keeps this entry to themselves (`gm_only`), so it, and nothing about it, can be
@@ -202,6 +203,8 @@ export async function currentClaimVersions(
 			predicateId: claim.predicateId,
 			sourceKind: claim.sourceKind,
 			authorKind: claim.authorKind,
+			// LOR-1895: a link the GM keeps is one they cannot be shown.
+			kept: keptToGm(claim.id),
 			predicateKey: relationType.key,
 			predicateShipped: sql<boolean>`${relationType.universeId} is null`,
 			label: relationType.label,
@@ -249,8 +252,13 @@ export async function currentClaimVersions(
 			sourceLiveBody,
 			spanStart,
 			spanEnd,
+			kept,
 			...rest
 		} = row;
+		if (kept) {
+			versions.set(row.claimId, 'hidden');
+			continue;
+		}
 		let source: Pick<ClaimVersion, 'sourceBody' | 'spanStart' | 'spanEnd'> = {
 			sourceBody: null,
 			spanStart: null,

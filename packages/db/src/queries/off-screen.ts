@@ -1,9 +1,9 @@
 /**
- * LOR-1795: what stays off a screen the players can see (the table). Words from a `:::secret`
- * or `:::gmnote` block are not shown there at all, and a GM-only entry is named and says
- * nothing.
+ * LOR-1795, LOR-1796: what stays off a screen the players can see (the table, and an entry opened
+ * from it). Words from a `:::secret` or `:::gmnote` block are not shown there, a GM-only entry is
+ * named and says nothing, and a link the GM keeps, or has not yet answered for, is not said.
  */
-import { and, eq, inArray, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import {
 	splitSecretBlocks,
 	stripMentionSyntax,
@@ -16,6 +16,7 @@ import { entity } from '../schema/entity.js';
 import { proposal } from '../schema/proposal.js';
 import { revision } from '../schema/revision.js';
 import { entitySourceRef } from '../schema/source.js';
+import { keptLinkIds } from './link-marks.js';
 
 /** The ids as one parameter, however many there are. */
 export const uuidArray = (ids: Iterable<string>): SQL => sql`${sql.param([...ids])}::uuid[]`;
@@ -102,50 +103,103 @@ function documentOf(evidence: unknown): string | null {
 	return typeof ref.path === 'string' ? ref.path : null;
 }
 
+interface Text {
+	gmOnly: boolean;
+	whole: string;
+	open: string;
+}
+
 /**
- * Claims the GM accepted from a proposal or an import, which carry no sentence of their own, so
- * the proposal's evidence judges them. A quote keeps a claim off when it stands only inside a
- * fence or in a GM-only entry. An import keeps no quote: its claim is off when the entry it is
- * about, or one made from the same file, keeps something.
+ * Claims with no sentence of their own: the ones the GM accepted from a proposal or an import,
+ * and the ones nobody read from anywhere. The proposal's evidence judges what it can: a quote
+ * keeps a claim off when it stands only inside a fence or in a GM-only entry; an import keeps no
+ * quote, so its claim is off when the entry it is about, or one made from the same file, keeps
+ * something. A claim made before "Only you" existed (`gm_only` null) that nothing judges is
+ * unanswered: nobody has said whether it is secret, and it stays off too (LOR-1895).
  */
-async function acceptedClaimsOff(db: Db, universeId: string): Promise<string[]> {
+async function unsourcedClaims(
+	db: Db,
+	universeId: string,
+	/** Judge these claims alone, from the entries they name. */
+	only?: readonly string[]
+): Promise<{ off: string[]; unanswered: string[] }> {
+	const off: string[] = [];
+	const unanswered: string[] = [];
 	const claims = await db
-		.select({ id: claim.id, subject: claim.subjectEntityId, evidence: proposal.evidence })
+		.select({
+			id: claim.id,
+			subject: claim.subjectEntityId,
+			object: claim.objectEntityId,
+			gmOnly: claim.gmOnly,
+			evidence: proposal.evidence
+		})
 		.from(claim)
-		.innerJoin(proposal, eq(proposal.id, claim.proposalId))
+		.leftJoin(proposal, eq(proposal.id, claim.proposalId))
 		.where(
 			and(
 				eq(claim.universeId, universeId),
 				eq(claim.status, 'active'),
-				isNull(claim.sourceRevisionId)
+				isNull(claim.sourceRevisionId),
+				ne(claim.sourceKind, 'derived'),
+				only ? sql`${claim.id} = any(${uuidArray(only)})` : undefined,
+				// An answered claim with no evidence is nothing to judge.
+				or(isNull(claim.gmOnly), isNotNull(claim.proposalId))
 			)
 		);
-	if (claims.length === 0) return [];
+	if (claims.length === 0) return { off, unanswered };
 
+	const judged = claims.map((row) => ({
+		...row,
+		file: documentOf(row.evidence),
+		quotes: quotesOf(row.evidence)
+	}));
+	// The entries these claims name: where an unanswered one's quotes may stand openly and, when
+	// only some claims are asked about, all that is read.
+	const asked = judged.flatMap((row) =>
+		only || (row.gmOnly === null && row.quotes.length > 0)
+			? [
+					row.subject,
+					...(row.object ? [row.object] : []),
+					...row.quotes.flatMap(({ entityId }) => (entityId ? [entityId] : []))
+				]
+			: []
+	);
+	const named = sql`${entity.id} = any(${uuidArray(new Set(asked))})`;
+	const paths = judged.flatMap((row) => (row.file === null ? [] : [row.file]));
 	const [entries, files] = await Promise.all([
 		db
 			.select({ id: entity.id, visibility: entity.visibility, body: entity.body })
 			.from(entity)
-			.where(and(eq(entity.universeId, universeId), keepsSomething())),
-		db
-			.select({ path: entitySourceRef.externalId })
-			.from(entitySourceRef)
-			.innerJoin(entity, eq(entity.id, entitySourceRef.entityId))
-			.where(and(eq(entitySourceRef.universeId, universeId), keepsSomething()))
+			.where(and(eq(entity.universeId, universeId), only ? named : or(keepsSomething(), named))),
+		paths.length === 0
+			? []
+			: db
+					.select({ path: entitySourceRef.externalId })
+					.from(entitySourceRef)
+					.innerJoin(entity, eq(entity.id, entitySourceRef.entityId))
+					.where(
+						and(
+							eq(entitySourceRef.universeId, universeId),
+							only ? inArray(entitySourceRef.externalId, paths) : undefined,
+							keepsSomething()
+						)
+					)
 	]);
-	if (entries.length === 0) return [];
-	const kept = new Map(
-		entries.map((entry) => [
-			entry.id,
-			{
-				gmOnly: entry.visibility === 'gm_only',
-				whole: comparable(entry.body),
-				open: entry.visibility === 'gm_only' ? '' : comparable(stripSecretsForPlayers(entry.body))
-			}
-		])
-	);
+	const texts = new Map<string, Text>();
+	const kept = new Map<string, Text>();
+	for (const entry of entries) {
+		const gmOnly = entry.visibility === 'gm_only';
+		const fenced = entry.body.includes(':::');
+		const whole = comparable(entry.body);
+		const text = {
+			gmOnly,
+			whole,
+			open: gmOnly ? '' : fenced ? comparable(stripSecretsForPlayers(entry.body)) : whole
+		};
+		texts.set(entry.id, text);
+		if (gmOnly || fenced) kept.set(entry.id, text);
+	}
 	const keptFiles = new Set(files.map((file) => file.path));
-	const texts = [...kept.values()];
 
 	const hidden = ({ quote, entityId }: Cited): boolean => {
 		if (entityId !== null) {
@@ -155,38 +209,62 @@ async function acceptedClaimsOff(db: Db, universeId: string): Promise<string[]> 
 			if (named.gmOnly) return true;
 			if (named.whole.includes(quote)) return !named.open.includes(quote);
 		}
+		const all = [...kept.values()];
 		return (
-			texts.some((text) => text.whole.includes(quote)) &&
-			!texts.some((text) => text.open.includes(quote))
+			all.some((text) => text.whole.includes(quote)) &&
+			!all.some((text) => text.open.includes(quote))
 		);
 	};
 
-	return claims
-		.filter((row) => {
-			const file = documentOf(row.evidence);
-			if (file !== null) return keptFiles.has(file) || kept.has(row.subject);
-			return quotesOf(row.evidence).some(hidden);
-		})
-		.map((row) => row.id);
+	for (const row of judged) {
+		if (row.file !== null) {
+			if (keptFiles.has(row.file) || kept.has(row.subject)) off.push(row.id);
+			continue;
+		}
+		if (row.quotes.some(hidden)) {
+			off.push(row.id);
+			continue;
+		}
+		if (row.gmOnly !== null) continue;
+		// Nobody has answered, so only a quote seen standing openly answers for them.
+		const seen = ({ quote, entityId }: Cited): boolean =>
+			[entityId, row.subject, row.object].some(
+				(id) => id !== null && texts.get(id)?.open.includes(quote)
+			);
+		if (row.quotes.length === 0 || !row.quotes.every(seen)) unanswered.push(row.id);
+	}
+	return { off, unanswered };
+}
+
+/** The claims made before "Only you" existed that nothing judges (LOR-1895): of the world, or
+ * of `only` these, reading no more than they name. */
+export async function unansweredClaimIds(
+	db: Db,
+	universeId: string,
+	only?: readonly string[]
+): Promise<Set<string>> {
+	if (only?.length === 0) return new Set();
+	return new Set((await unsourcedClaims(db, universeId, only)).unanswered);
 }
 
 /**
- * The active claims whose words stay off: read from, or accepted on the strength of, a sentence
- * that is kept (`readClaimsOff`, `acceptedClaimsOff`), or derived by a rule from such a claim. A
- * claim with no sentence to judge, as one typed by hand, stays.
+ * The active claims whose words stay off a screen players can see: a link the GM keeps, one read
+ * from, or accepted on the strength of, a kept sentence, one nobody has answered for, and any a
+ * rule derived from those.
  */
 export async function offScreenClaimIds(db: Db, universeId: string): Promise<Set<string>> {
-	const [read, accepted] = await Promise.all([
+	const [read, unsourced, marked] = await Promise.all([
 		readClaimsOff(db, universeId),
-		acceptedClaimsOff(db, universeId)
+		unsourcedClaims(db, universeId),
+		keptLinkIds(db, universeId)
 	]);
-	const off = [...read, ...accepted];
+	const off = [...read, ...unsourced.off, ...unsourced.unanswered, ...marked];
 	if (off.length === 0) return new Set();
 	const all = await db.execute<{ id: string }>(sql`
 		with recursive off(id) as (
 			select unnest(${uuidArray(off)})
 			union
-			select ${claimPremise.claimId} from ${claimPremise} join off on ${claimPremise.premiseId} = off.id
+			select p.claim_id from ${claimPremise} p join off on p.premise_id = off.id
 		)
 		select id from off
 	`);

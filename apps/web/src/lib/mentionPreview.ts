@@ -61,9 +61,9 @@ export function mentionPreviewPath(
 ): string {
 	const universe = encodeURIComponent(universeSlug);
 	const entity = encodeURIComponent(entitySlug);
-	return surface === 'public'
-		? `/p/${universe}/preview/${entity}`
-		: `/w/${universe}/preview/${entity}`;
+	if (surface === 'public') return `/p/${universe}/preview/${entity}`;
+	// The table's cards say what its views say (LOR-1796).
+	return `/w/${universe}/preview/${entity}${surface === 'table' ? '?table' : ''}`;
 }
 
 function isPreviewData(value: unknown): value is MentionPreviewData {

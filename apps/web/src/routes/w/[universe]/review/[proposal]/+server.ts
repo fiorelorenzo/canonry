@@ -136,7 +136,9 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 
 	const accept = async (removeSentences = false) => {
 		const accepted = await acceptAnyProposalForUniverse(conn, universeId, proposalId, userId, {
-			removeSentences
+			removeSentences,
+			// LOR-1895: the card's "Only you", for a proposal that writes a link or a fact.
+			onlyYou: body.onlyYou === true
 		});
 		// Issue #703: keep the index in step with a body this accept just rewrote. Index
 		// engine only, so an accepted AI write still never triggers propagation.

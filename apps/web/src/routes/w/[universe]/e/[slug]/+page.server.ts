@@ -11,6 +11,9 @@ import {
 	sessionsForUniverse,
 	setClaimInterval,
 	setEntityAliases,
+	keptLinkIds,
+	setLinkMark,
+	unansweredClaimIds,
 	universeAccessBySlug,
 	ClaimIntervalDuplicateError,
 	ClaimIntervalInvalidError,
@@ -165,6 +168,15 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		revealedDrift(conn, world.id, current.id)
 	]);
 
+	// LOR-1895: which of this entry's links the GM keeps, and which nobody has answered for.
+	const [kept, unanswered] = await Promise.all([
+		keptLinkIds(conn, world.id),
+		unansweredClaimIds(conn, world.id, [
+			...facts.map((fact) => fact.id),
+			...relations.flatMap((relation) => relation.claimIds)
+		])
+	]);
+
 	// V6 = A, #499: which of the entry's own sentences a pending proposal would replace or
 	// remove, and which proposal to point the change bar at - re-diffed live against
 	// `current.body` rather than a stored snapshot, see `changedSentencesForEntity`'s own
@@ -241,7 +253,11 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		complete: {
 			price: completePrice
 		},
-		relations,
+		relations: relations.map((relation) => ({
+			...relation,
+			onlyYou: relation.claimIds.every((id) => kept.has(id)),
+			unanswered: relation.claimIds.some((id) => unanswered.has(id))
+		})),
 		sessions: sessions.map((s) => ({ ordinal: s.ordinal, name: s.name })),
 		// The pane says how many versions there are and whose the last one is; the history view
 		// has the rest (LOR-1605).
@@ -253,7 +269,11 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 				authorName: history[0].authorName ?? history[0].acceptedByName
 			}
 		},
-		facts,
+		facts: facts.map((fact) => ({
+			...fact,
+			onlyYou: kept.has(fact.id),
+			unanswered: unanswered.has(fact.id)
+		})),
 		media: {
 			assets: mediaAssets.map((asset) => ({
 				id: asset.id,
@@ -496,6 +516,31 @@ export const actions: Actions = {
 			if (err instanceof ClaimDerivedError) return fail(400, { intervalError: t.intervalDerived });
 			throw err;
 		}
+	},
+
+	/** LOR-1895: "Only you" on one link or fact of this entry, or its answer. */
+	setOnlyYou: async ({ request, params, locals }) => {
+		const { conn, world, current } = await loadEntry(locals, params.universe, params.slug);
+		const data = await request.formData();
+		const claimIds = data.getAll('claimId').filter((id): id is string => typeof id === 'string');
+		const onlyYou = data.get('onlyYou');
+		if (claimIds.length === 0 || (onlyYou !== 'true' && onlyYou !== 'false')) {
+			return fail(400, { markError: messages(locals.locale).entry.errors.missingClaims });
+		}
+		try {
+			await setLinkMark(conn, {
+				universeId: world.id,
+				entityId: current.id,
+				claimIds,
+				onlyYou: onlyYou === 'true'
+			});
+		} catch (err) {
+			if (err instanceof ClaimNotFoundError || err instanceof ClaimDerivedError) {
+				return fail(404, { markError: messages(locals.locale).entry.errors.claimNotFound });
+			}
+			throw err;
+		}
+		return { marked: claimIds };
 	},
 
 	/** LOR-1232 (B50, B54): the GM sets the entry's aliases and each one's language. The whole

@@ -98,9 +98,10 @@ describe('GET /w/[universe]/preview/[slug] (#364)', () => {
 		await closeDb(db);
 	});
 
-	function request(slug: string, userId: string | null): Promise<Response> {
+	function request(slug: string, userId: string | null, query = ''): Promise<Response> {
 		return Promise.resolve(
 			GET({
+				url: new URL(`http://localhost/w/x/preview/${slug}${query}`),
 				params: { universe: universeRow.slug, slug },
 				locals: userId ? { user: { id: userId }, locale: 'en' } : {}
 			} as Parameters<typeof GET>[0])
@@ -142,6 +143,12 @@ describe('GET /w/[universe]/preview/[slug] (#364)', () => {
 	it('previews a gm_only entry for a member, because the GM reads it on the page anyway', async () => {
 		const payload = await (await request(gmOnlySlug, universeRow.ownerUserId)).json();
 		expect(payload).toMatchObject({ name: GM_ONLY_NAME, status: 'full' });
+	});
+
+	// LOR-1796: a card opened from the table is on a screen the players can see.
+	it('says nothing of a gm_only entry to a table view', async () => {
+		const payload = await (await request(gmOnlySlug, universeRow.ownerUserId, '?table')).json();
+		expect(payload).toMatchObject({ name: GM_ONLY_NAME, excerpt: '' });
 	});
 
 	it('404s for an entry slug this universe does not have', async () => {

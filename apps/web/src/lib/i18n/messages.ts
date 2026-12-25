@@ -1118,6 +1118,23 @@ export interface Messages {
 			 * under the prose uninvited - "reachable rather than cropped", not a second
 			 * copy of the panel. It carries the same five sections with the same labels. */
 		};
+		/** LOR-1895: "Only you" on a link or a fact, on its entry's page. */
+		mark: {
+			listHeading: string;
+			listNote: string;
+			keepAll: string;
+			notSecretAll: string;
+			keepAllFor: (entry: string) => string;
+			notSecretAllFor: (entry: string) => string;
+			keep: string;
+			allow: string;
+			notSecret: string;
+			unanswered: string;
+			keepFor: (line: string) => string;
+			allowFor: (line: string) => string;
+			notSecretFor: (line: string) => string;
+			failed: string;
+		};
 		relations: {
 			empty: string;
 			explanation: string;
@@ -1621,6 +1638,8 @@ export interface Messages {
 			currentText: string;
 			/** A value claim's own words: the value the claim says, in quotes. */
 			valueClaimValue: (value: string) => string;
+			/** LOR-1895: the tick on a card that writes a link or a fact. */
+			onlyYou: string;
 			/** Raw entity type ('character'/'place'/...) or 'relation'. */
 			entityTypeLabel: (type: string) => string;
 			/** Redisplays a rejected candidate's stored reason: one of `rejectChips`' five
@@ -2083,6 +2102,29 @@ export interface Messages {
 		onlyYou: string;
 		/** The same mark where only text fits, as in a list of choices. */
 		onlyYouNamed: (name: string) => string;
+		/** An entry opened from the table (LOR-1796). */
+		entryView: {
+			back: string;
+			/** The label says that writing leaves the table view. */
+			edit: string;
+			/** The one line before the press, the same on every entry. */
+			closed: string;
+			/** After the press, on an entry that hides nothing. */
+			nothing: string;
+			shown: (count: number) => string;
+			show: string;
+			hide: string;
+			linksLabel: string;
+			hiddenLinks: string;
+			failed: string;
+		};
+		/** The question before anything that leads out of the table (LOR-1796). */
+		leave: {
+			title: string;
+			body: string;
+			stay: string;
+			confirm: string;
+		};
 
 		/** The table's own light or dark switch: it starts dark whatever the app is set to. */
 		theme: {

@@ -1,0 +1,14 @@
+/**
+ * LOR-1796: an entry opened from the table stays at the table. The view is carried by its
+ * address, so a reload or a shared link keeps it, and these two say what that address is.
+ */
+
+/** An entry in its table view. */
+export function tableEntryPath(universeSlug: string, entrySlug: string): `w/${string}` {
+	return `w/${universeSlug}/table/e/${entrySlug}`;
+}
+
+/** Whether `pathname` is outside the table screen and its views, where secrets are shown. */
+export function leavesTable(pathname: string, tablePath: string): boolean {
+	return pathname !== tablePath && !pathname.startsWith(`${tablePath}/`);
+}

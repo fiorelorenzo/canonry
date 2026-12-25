@@ -1020,6 +1020,23 @@ export const it: Messages = {
 			notRevealed: 'Nessuna rivelazione al gruppo finora'
 		},
 
+		mark: {
+			listHeading: 'Legami su cui nessuno ha deciso',
+			listNote:
+				'Sono nati prima di «Solo per te», senza una frase da cui giudicarli. Restano fuori dal tavolo finché non decidi.',
+			keepAll: 'Solo per te, tutti questi',
+			notSecretAll: 'Nessuno di questi è un segreto',
+			keepAllFor: (entry) => `Solo per te, tutti quelli di ${entry}`,
+			notSecretAllFor: (entry) => `Non è un segreto, tutti quelli di ${entry}`,
+			keep: 'Solo per te',
+			allow: 'Togli il segno',
+			notSecret: 'Non è un segreto',
+			unanswered: 'Nascosto al tavolo finché non decidi.',
+			keepFor: (line) => `Solo per te: ${line}`,
+			allowFor: (line) => `Togli il segno: ${line}`,
+			notSecretFor: (line) => `Non è un segreto: ${line}`,
+			failed: 'Non è stato possibile cambiarlo. Ricarica la pagina e riprova.'
+		},
 		relations: {
 			empty: 'Nessuna relazione registrata finora.',
 			explanation:
@@ -1527,6 +1544,7 @@ export const it: Messages = {
 				'La voce è cambiata dopo questa bozza, in un passaggio che la bozza riscrive, quindi non si può accettare: cancellerebbe la tua modifica. Rifiutala, oppure fai la modifica nella voce.',
 			currentText: 'La voce ora dice',
 			valueClaimValue: (value) => `\u201c${value}\u201d`,
+			onlyYou: 'Solo per te: resta fuori dal tavolo e dalla wiki dei giocatori',
 			entityTypeLabel: (type) => {
 				const labels: Record<string, string> = {
 					character: 'personaggio',
@@ -2042,8 +2060,27 @@ export const it: Messages = {
 
 	table: {
 		title: 'Gioca',
-		onlyYou: 'Solo tu',
-		onlyYouNamed: (name) => `${name} (solo tu)`,
+		onlyYou: 'Solo per te',
+		onlyYouNamed: (name) => `${name} (solo per te)`,
+		entryView: {
+			back: 'Torna al tavolo',
+			edit: 'Modifica (mostra tutto)',
+			closed: 'I segreti non sono mostrati.',
+			nothing: 'Niente di nascosto.',
+			shown: (count) =>
+				count === 1 ? 'Mostro 1 cosa nascosta.' : `Mostro ${count} cose nascoste.`,
+			show: 'Mostra i segreti',
+			hide: 'Nascondi i segreti',
+			linksLabel: 'Legami e fatti',
+			hiddenLinks: 'Legami e fatti tenuti fuori dal tavolo',
+			failed: 'Non sono riuscito a caricare i segreti. Riprova.'
+		},
+		leave: {
+			title: 'Lasciare il tavolo?',
+			body: 'La pagina che apri mostra i tuoi segreti.',
+			stay: 'Resta',
+			confirm: 'Esci'
+		},
 
 		theme: {
 			toLight: 'Passa il tavolo al chiaro',

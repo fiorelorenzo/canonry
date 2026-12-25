@@ -408,8 +408,10 @@ export {
 export {
 	offScreenClaimIds,
 	offScreenEntries,
+	unansweredClaimIds,
 	type OffScreenEntries
 } from './queries/off-screen.js';
+export { keptLinkIds, setLinkMark } from './queries/link-marks.js';
 export {
 	ClaimSentenceHiddenError,
 	EntryHiddenError,
