@@ -34,6 +34,8 @@ import { LOCALES, messages } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
 import { universeSetupItems } from '#lib/server/universe-setup.ts';
 import type { Actions, PageServerLoad } from './$types';
+import { overLimit } from '#lib/server/over-limit.ts';
+import { MAX_NAME_CHARS } from '#lib/bounds.ts';
 
 async function requireMembership(
 	conn: Db,
@@ -106,6 +108,13 @@ export const actions: Actions = {
 		if (typeof parentKey !== 'string' || parentKey.length === 0) {
 			return fail(400, { action: 'add' as const, error: t.parentRequiredError });
 		}
+		const over = overLimit(
+			locals.locale,
+			MAX_NAME_CHARS,
+			trimmed,
+			...Object.values(submittedLabels(form))
+		);
+		if (over) return fail(400, { action: 'add' as const, error: over });
 
 		try {
 			const created = await createEntityKind(conn, access.universe.id, {
@@ -145,6 +154,8 @@ export const actions: Actions = {
 			return fail(400, { action: 'edit' as const, kindId, error: t.labelRequiredError });
 		}
 		const labels = submittedLabels(form);
+		const over = overLimit(locals.locale, MAX_NAME_CHARS, trimmed, ...Object.values(labels));
+		if (over) return fail(400, { action: 'edit' as const, kindId, error: over });
 
 		try {
 			await renameEntityKind(conn, access.universe.id, kindId, trimmed);

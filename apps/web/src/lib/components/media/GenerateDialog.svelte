@@ -15,6 +15,7 @@
 	 * prompt carries the source asset's own already-resolved style forward - both give
 	 * way to a thumbnail of what is being refined and the instruction field itself.
 	 */
+	import { MAX_INSTRUCTION_CHARS } from '#lib/bounds.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
 	import { Dialog, DialogContent, DialogTitle } from '#lib/components/ui/dialog/index.ts';
@@ -124,6 +125,7 @@
 							bind:value={instruction}
 							rows={3}
 							class="mt-1"
+							maxlength={MAX_INSTRUCTION_CHARS}
 							placeholder={t.entry.media.regenerate.instructionPlaceholder}
 						/>
 					</div>

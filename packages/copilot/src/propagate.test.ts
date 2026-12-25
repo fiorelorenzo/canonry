@@ -15,6 +15,7 @@ import {
 } from '@canonry/db';
 import { MockLanguageModelV4 } from 'ai/test';
 import type { LanguageModel } from 'ai';
+import { MAX_ENTRY_BODY_CHARS } from '@canonry/lang';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ResolvedModel } from '@canonry/ai';
 import type { GatewayWrapper, ModelFactory } from './models.js';
@@ -357,6 +358,59 @@ describe('propagation pipeline against the real database', () => {
 		expect(matching).toHaveLength(1);
 		expect(matching[0]?.agent).toBe('propagate');
 		expect(matching[0]?.inputTokens).toBe(300);
+	});
+
+	it('drafts the rest of a batch when one entry is too long to send, and says which', async () => {
+		const { owner, universe } = await baseUniverse();
+		const edited = await insertEntity(db, universe.id, {
+			type: 'faction',
+			name: 'The Ashen Ledger',
+			body: 'A merchant bank.'
+		});
+		const rt = await insertRelationType(db, universe.id, {
+			label: 'employs',
+			inverseLabel: 'employed by'
+		});
+		for (const [name, body] of [
+			['The Long Chronicle', 'a'.repeat(MAX_ENTRY_BODY_CHARS + 1)],
+			['Aldric Vane', 'A dismissed watch captain.']
+		] as const) {
+			const neighbour = await insertEntity(db, universe.id, { type: 'character', name, body });
+			await insertRelation(db, universe.id, {
+				relationTypeId: rt.id,
+				fromEntityId: edited.id,
+				toEntityId: neighbour.id
+			});
+		}
+		const plan = await planPropagation({
+			db,
+			userId: owner.id,
+			universeId: universe.id,
+			editedEntityId: edited.id,
+			editedEntityName: edited.name,
+			oldBody: edited.body,
+			newBody: `${edited.body} It just doubled its collections staff.`,
+			locale: 'en',
+			modelFactory: modelFactoryFor(dynamicRankingModel(), fixedDiffModel('unused')),
+			gateway: IDENTITY_GATEWAY
+		});
+
+		const diffed = await generatePlanDiffs({
+			db,
+			userId: owner.id,
+			universeId: universe.id,
+			planId: plan!.plan.id,
+			editedEntityId: edited.id,
+			editedEntityName: edited.name,
+			diff: plan!.diff,
+			locale: 'en',
+			modelFactory: modelFactoryFor(dynamicRankingModel(), fixedDiffModel('Drafted.')),
+			gateway: IDENTITY_GATEWAY
+		});
+
+		expect(diffed.tooLong).toEqual(['The Long Chronicle']);
+		expect(diffed.written).toHaveLength(1);
+		expect(diffed.plan.status).not.toBe('spent');
 	});
 
 	it('runs the full loop: plan, diff, accept one, reject one - the entity body actually changes on accept', async () => {

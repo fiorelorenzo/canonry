@@ -36,8 +36,8 @@ import { isLocale, messages, toLocale } from '#lib/i18n/index.ts';
 import { ownKeyMessage, priceShown, providerFor } from '#lib/server/own-key.ts';
 import { ALIAS_LANGUAGE_PATTERN, type EntityAlias } from '@canonry/lang';
 import { ImageModelNotConfiguredError, resolveImageModel, resolveStyle } from '@canonry/media';
-import { AiDisabledError, completeEntry, semanticDiff } from '@canonry/copilot';
-import { UnknownProviderError } from '@canonry/ai';
+import { AiDisabledError, completeEntry, EntryTooLongError, semanticDiff } from '@canonry/copilot';
+import { InsufficientCreditsError, UnknownProviderError } from '@canonry/ai';
 import { db } from '#lib/server/db.ts';
 import { scheduleEntityIndexJob } from '#lib/server/jobs/index.ts';
 import { identityGateway, modelFactory } from '#lib/server/copilot.ts';
@@ -61,6 +61,8 @@ import {
 import { flagView, openAuditFlagsForEntity } from '#lib/server/auditFlags.ts';
 import { loadPublicEntryPage, publicMentionTargetsFrom } from '#lib/server/players.ts';
 import type { Actions, PageServerLoad } from './$types';
+import { entryOverLimit, overLimit } from '#lib/server/over-limit.ts';
+import { MAX_ENTRY_BODY_CHARS, MAX_NAME_CHARS } from '#lib/bounds.ts';
 
 /** Null when the feature has no active image_model_config row yet - the dialog then says
  * so instead of crashing the whole entry page over a missing admin setup step (#64). */
@@ -342,6 +344,9 @@ export const actions: Actions = {
 			return fail(400, { saveError: messages(locals.locale).entry.errors.missingBody });
 		}
 
+		const over = entryOverLimit(locals.locale, rawBody, current.body);
+		if (over) return fail(400, { saveError: over });
+
 		const history = await historyFor(conn, current.id);
 		try {
 			return {
@@ -574,6 +579,8 @@ export const actions: Actions = {
 				return fail(400, { aliasesError: t.aliasLanguageUnknown(language) });
 			aliases.push({ text, language });
 		}
+		const over = overLimit(locals.locale, MAX_NAME_CHARS, ...aliases.map((alias) => alias.text));
+		if (over) return fail(400, { aliasesError: over });
 		await setEntityAliases(conn, {
 			universeId: world.id,
 			entityId: current.id,
@@ -628,6 +635,13 @@ export const actions: Actions = {
 			}
 			const keyFailed = ownKeyMessage(locals.locale, err);
 			if (keyFailed) return fail(502, { completeError: keyFailed });
+			if (err instanceof InsufficientCreditsError) {
+				return fail(402, { completeError: messages(locals.locale).limits.notEnoughCredits });
+			}
+			if (err instanceof EntryTooLongError) {
+				const completeError = messages(locals.locale).limits.tooLong(MAX_ENTRY_BODY_CHARS);
+				return fail(400, { completeError });
+			}
 			if (err instanceof UnknownProviderError) {
 				return fail(503, {
 					completeError: messages(locals.locale).entry.errors.completeCannotRun(err.message)

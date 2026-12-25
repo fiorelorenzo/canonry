@@ -233,6 +233,9 @@ export async function streamAsk(
 		 * never the enforcement point. */
 		history?: AskHistoryTurn[];
 		context?: AskContext | null;
+		/** Where the server keeps the turn if this page goes away before the answer ends. */
+		conversationId?: string;
+		askedFromPath?: string;
 	},
 	handlers: AskStreamHandlers
 ): Promise<void> {
@@ -243,7 +246,9 @@ export async function streamAsk(
 			question: args.question,
 			detailLevel: args.detailLevel,
 			history: args.history,
-			context: args.context
+			context: args.context,
+			conversationId: args.conversationId,
+			askedFromPath: args.askedFromPath
 		})
 	});
 	if (!response.ok || !response.body) throw new AskTransportError();

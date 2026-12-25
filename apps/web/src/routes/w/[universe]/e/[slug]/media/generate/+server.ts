@@ -41,6 +41,8 @@ import {
 } from '#lib/server/media.ts';
 import type { RequestHandler } from './$types';
 import { loadMediaContext } from '../_context.js';
+import { overLimit } from '#lib/server/over-limit.ts';
+import { MAX_INSTRUCTION_CHARS } from '#lib/bounds.ts';
 
 /** Every value of `image_feature` is a real, configured feature since #258 seeded `scene`,
  * so this guard is now the enum and not a subset of it. It stays a guard rather than a cast:
@@ -96,6 +98,8 @@ export const POST: RequestHandler = async ({ request, params, locals }) => {
 	if (instruction !== undefined && typeof instruction !== 'string') {
 		error(400, messages(locals.locale).entry.media.regenerate.instructionMustBeString);
 	}
+	const over = overLimit(locals.locale, MAX_INSTRUCTION_CHARS, instruction ?? '');
+	if (over) error(400, over);
 
 	const fromAssetId =
 		typeof body === 'object' && body !== null && 'fromAssetId' in body

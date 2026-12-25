@@ -9,7 +9,7 @@ import http from 'node:http';
 import { inspect } from 'node:util';
 import type { AddressInfo } from 'node:net';
 import { computeCost, storeByoKey, type ModelParams } from '@canonry/ai';
-import { closeDb, eq, inArray, type Db } from '@canonry/db';
+import { closeDb, eq, getBalance, inArray, type Db } from '@canonry/db';
 import { byoKey, modelCall, user, userBilling } from '@canonry/db/schema';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ProviderLimiter } from '../concurrency.js';
@@ -37,7 +37,8 @@ const TEST_USER_IDS = [
 	'test-user-audio-provider-5',
 	'test-user-audio-provider-6',
 	'test-user-audio-provider-7',
-	'test-user-audio-provider-8'
+	'test-user-audio-provider-8',
+	'test-user-audio-provider-9'
 ];
 
 function readWavHeader(bytes: Uint8Array) {
@@ -271,6 +272,31 @@ describe('ElevenLabsAudioProvider (#68, against a local HTTP stub)', () => {
 		const rows = await db.select().from(modelCall).where(eq(modelCall.userId, userId));
 		expect(rows.slice(before.length).map((row) => row.credits)).toEqual([0, 0]);
 		await db.delete(byoKey).where(eq(byoKey.userId, userId));
+	});
+
+	it('generates exactly one of parallel layers on credit for one (LOR-1972)', async () => {
+		const userId = TEST_USER_IDS[8]!;
+		await getBalance(db, userId);
+		await db
+			.update(userBilling)
+			.set({ subscriptionCredits: 3, purchasedCredits: 0 })
+			.where(eq(userBilling.userId, userId));
+
+		const results = await Promise.allSettled(
+			Array.from({ length: 4 }, () =>
+				providerFor().generate({
+					prompt: 'a distant bell',
+					loop: false,
+					userId,
+					universeId: null,
+					operation: TEST_OPERATION
+				})
+			)
+		);
+
+		expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+		expect(requests).toHaveLength(1);
+		expect((await getBalance(db, userId)).totalCredits).toBe(0);
 	});
 
 	it('records a row and rethrows on a non-2xx response, without charging', async () => {

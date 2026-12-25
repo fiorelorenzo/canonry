@@ -51,13 +51,31 @@ export const userBilling = pgTable('user_billing', {
 	// the currency ceiling and the queue still apply, and §15 forbids ever saying
 	// unlimited to a user. Usage is counted from import_job rows over the period rather
 	// than kept as a running total, so a cancelled job cannot leak quota.
-	importJobsQuota: integer('import_jobs_quota'),
-	importDocumentsQuota: integer('import_documents_quota'),
+	importJobsQuota: integer('import_jobs_quota').default(100),
+	importDocumentsQuota: integer('import_documents_quota').default(20_000),
 	periodStart: timestamp('period_start', { withTimezone: true }).notNull().defaultNow(),
 	periodEnd: timestamp('period_end', { withTimezone: true }),
 	plan: text('plan').notNull().default('free'),
 	updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
 });
+
+/** LOR-1972: credits set aside for work that has not finished. What is held cannot be spent by
+ * anything else; a charge takes its amount out of the hold, and what is left is released. A hold
+ * nobody settles (the process died) stops counting at `expires_at`, so it never costs a GM
+ * anything: no balance moves until a charge. */
+export const creditHold = pgTable(
+	'credit_hold',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		operation: text('operation').notNull(),
+		credits: numeric('credits', { precision: 12, scale: 4, mode: 'number' }).notNull(),
+		expiresAt: timestamp('expires_at', { withTimezone: true }).notNull()
+	},
+	(t) => [index('credit_hold_user_idx').on(t.userId)]
+);
 
 // Every movement, in both directions, with the call it paid for. The idempotency key is
 // what makes a retried payment webhook or a retried spend safe, which ai-game learned by

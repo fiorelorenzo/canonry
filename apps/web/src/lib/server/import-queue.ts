@@ -9,9 +9,11 @@ import { randomUUID } from 'node:crypto';
 import {
 	claimNextImportJob,
 	eq,
+	availableCredits,
 	getBalance,
 	recoverImportJobs,
 	renewImportLeases,
+	requeueImportJob,
 	type Db,
 	type ImportJobRow
 } from '@canonry/db';
@@ -47,15 +49,16 @@ export function interrupted(job: ImportJobRow): 'resumes' | 'stops' | null {
 	return job.restarts < MAX_IMPORT_RESTARTS ? 'resumes' : 'stops';
 }
 
-/** Whether a queued job can still be paid for and read, ending it in words when it cannot. */
-async function mayStart(database: Db, job: ImportJobRow): Promise<boolean> {
+/** Whether a queued job can be started now. One that can no longer be paid for and read ends
+ * here, in words; one whose credits are only held for other work goes on waiting. */
+async function mayStart(database: Db, job: ImportJobRow): Promise<'start' | 'ended' | 'waits'> {
 	// Whose run it was is gone, and nobody else is charged for it. Or it is a job from before
 	// the queue, which nobody is waiting for any more.
 	if (!job.runBy || !job.reading) {
 		await settleInterrupted(database, job);
-		return false;
+		return 'ended';
 	}
-	if (job.reading === 'rules') return true;
+	if (job.reading === 'rules') return 'start';
 	const [world] = await database
 		.select({ aiEnabled: universe.aiEnabled })
 		.from(universe)
@@ -63,11 +66,14 @@ async function mayStart(database: Db, job: ImportJobRow): Promise<boolean> {
 		.limit(1);
 	// Generation switched off, or the upload gone: the run finds out and says so.
 	const plan = world?.aiEnabled ? await resumeEstimate(database, job) : null;
-	if (!plan) return true;
-	const balance = await getBalance(database, job.runBy);
-	if (balance.totalCredits >= plan.estimate.estimatedCredits) return true;
+	if (!plan) return 'start';
+	const needed = plan.estimate.estimatedCredits;
+	// Its own hold, left by a run that died, is this run's to take over.
+	if ((await availableCredits(database, job.runBy, job.id)) >= needed) return 'start';
+	// A hold lasts as long as the work it is for, or expires: the balance decides then.
+	if ((await getBalance(database, job.runBy)).totalCredits >= needed) return 'waits';
 	await settleStopped(database, job, 'stopped_at_ceiling', { v: 1, kind: 'no_credits' });
-	return false;
+	return 'ended';
 }
 
 /**
@@ -78,6 +84,8 @@ export async function startQueuedImports(
 	database: Db,
 	start: (database: Db, job: ImportJobRow) => Promise<void> = startImportRun
 ): Promise<void> {
+	/** Accounts left waiting on a hold, for the sweep to come back to. */
+	const waiting: string[] = [];
 	try {
 		for (;;) {
 			const release = reserveImportRun();
@@ -86,11 +94,15 @@ export async function startQueuedImports(
 				const job = await claimNextImportJob(database, {
 					holder: HOLDER,
 					leaseMs: IMPORT_LEASE_MS,
-					busyAccounts: runningImports().accounts
+					busyAccounts: [...runningImports().accounts, ...waiting]
 				});
 				if (!job) return;
-				if (await mayStart(database, job)) {
+				const may = await mayStart(database, job);
+				if (may === 'start') {
 					void start(database, job).then(() => startQueuedImports(database, start));
+				} else if (may === 'waits') {
+					await requeueImportJob(database, job.id, HOLDER);
+					waiting.push(job.runBy!);
 				}
 			} finally {
 				release();

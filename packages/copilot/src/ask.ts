@@ -45,8 +45,9 @@ import {
 	InsufficientCreditsError,
 	getProposal,
 	listEntityKindsForUniverse,
-	previewCharge,
+	holdCredits,
 	recordProposalDiff,
+	releaseHold,
 	spendCredits,
 	universeAccessBySlug,
 	weeklyChangeCounts,
@@ -1138,17 +1139,25 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 					// Set only when something new is written: a repeat lands on the proposal already
 					// waiting, which needs no credits and is not priced again.
 					let writes = false;
+					// Beside the answer's own hold (`withQuota`), so both prices are set aside.
+					let holdId: string | null = null;
 					const beforeFiling = async (): Promise<void> => {
-						// The answer is charged after the model is done: its price stays in the balance.
-						if (credits > 0) {
+						try {
+							holdId ??= await holdCredits(input.db, input.userId, operation, credits);
+						} catch (err) {
+							if (!(err instanceof InsufficientCreditsError)) throw err;
+							// The GM is told what drafting it and answering take together.
 							const answer = await priceOfRun(input.db, 'ask.answer', provider);
-							await previewCharge(input.db, input.userId, credits + answer);
+							throw new InsufficientCreditsError(input.userId, credits + answer, err.available);
 						}
 						writes = true;
 					};
 					const output = await file({
 						...toolContext,
 						request: { ...request, credits, beforeFiling }
+					}).catch(async (err: unknown) => {
+						await releaseHold(input.db, holdId);
+						throw err;
 					});
 					// The proposal is written: nothing from here on may report it as not created.
 					let row: FiledRow | null = null;
@@ -1159,7 +1168,8 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 								universeId: input.universeId,
 								operation,
 								credits,
-								idempotencyKey: `ask-proposal:${output.proposalId}`
+								idempotencyKey: `ask-proposal:${output.proposalId}`,
+								holdId
 							});
 							const [stored] = await input.db
 								.select({ patch: proposal.patch })
@@ -1179,6 +1189,7 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 							console.error(`ask: proposal ${output.proposalId} is filed, not priced:`, err);
 						}
 					}
+					await releaseHold(input.db, holdId);
 					row ??= await getProposal(input.db, input.universeId, output.proposalId).catch(
 						() => null
 					);

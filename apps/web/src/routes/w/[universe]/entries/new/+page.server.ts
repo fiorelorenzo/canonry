@@ -19,6 +19,8 @@ import type { KindCatalogue } from '#lib/kinds.ts';
 import { messages } from '#lib/i18n/index.ts';
 import { newEntryName } from './name.ts';
 import type { Actions, PageServerLoad } from './$types';
+import { entryOverLimit, overLimit } from '#lib/server/over-limit.ts';
+import { MAX_NAME_CHARS } from '#lib/bounds.ts';
 
 /** The kinds this page can make: those the picker offers, and a session when a link asks. */
 function creatable(kinds: KindCatalogue, key: string): boolean {
@@ -58,6 +60,10 @@ export const actions: Actions = {
 		if (!creatable(kinds, type)) return fail(400, { message: t.typeRequiredError });
 
 		const body = form.get('body');
+		const over =
+			overLimit(locals.locale, MAX_NAME_CHARS, name) ??
+			entryOverLimit(locals.locale, typeof body === 'string' ? body : '');
+		if (over) return fail(400, { message: over });
 		const made = await createWrittenEntry(conn, {
 			universeId: world.id,
 			type,

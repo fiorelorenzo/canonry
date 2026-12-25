@@ -1,5 +1,6 @@
 <script lang="ts">
 	/** The style a new image of the world starts from (#407, S2). */
+	import { MAX_INSTRUCTION_CHARS } from '#lib/bounds.ts';
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { AcceptMark } from '#lib/components/ui/accept-mark/index.ts';
@@ -180,7 +181,13 @@
 					</label>
 					<label class="flex flex-col gap-1 text-body text-ink-2">
 						{t.imageStyle.promptModifierLabel}
-						<Textarea name="promptModifier" rows={2} value={imageStyleModifier} required />
+						<Textarea
+							name="promptModifier"
+							rows={2}
+							value={imageStyleModifier}
+							maxlength={MAX_INSTRUCTION_CHARS}
+							required
+						/>
 					</label>
 					<Button
 						type="submit"

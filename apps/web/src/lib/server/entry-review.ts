@@ -27,6 +27,7 @@ import {
 } from '@canonry/ai';
 import {
 	AiDisabledError,
+	EntryTooLongError,
 	AUDIT_PAIR_CAP,
 	generatePlanDiffs,
 	semanticDiff,
@@ -45,6 +46,7 @@ import {
 	type DiffCandidate,
 	type ProposalCandidate
 } from '#lib/server/proposals.ts';
+import { MAX_ENTRY_BODY_CHARS } from '#lib/bounds.ts';
 
 /** The sentence a candidate is shown with (guardrail 3). */
 export interface ReviewSentence {
@@ -313,7 +315,8 @@ export async function sentenceForProposal(
 }
 
 /** Why drafting stopped. What was drafted before it stays drafted. */
-export type DraftRefusal = 'aiOff' | 'outOfCredits' | 'cannotDraft' | OwnKeyError;
+export type DraftRefusal =
+	'aiOff' | 'outOfCredits' | 'cannotDraft' | OwnKeyError | EntryTooLongError;
 
 /**
  * Drafts the listed candidates of one entry's saves and nothing else: the button carried the
@@ -341,9 +344,11 @@ export async function draftForEntry(
 	);
 	const plans = new Set(groups.flatMap((group) => group.at(-1)!.row.planId ?? []));
 	let refused: DraftRefusal | null = null;
+	/** An entry left out of a batch that was otherwise drafted. */
+	let tooLong: string | undefined;
 	try {
 		for (const planId of plans) {
-			await generatePlanDiffs({
+			const result = await generatePlanDiffs({
 				db,
 				userId,
 				universeId,
@@ -358,6 +363,7 @@ export async function draftForEntry(
 				gateway: identityGateway,
 				proposalIds: chosen
 			});
+			tooLong ??= result.tooLong[0];
 		}
 	} catch (err) {
 		if (err instanceof OwnKeyError) refused = err;
@@ -383,7 +389,7 @@ export async function draftForEntry(
 			await dropCandidateFromPlan(db, { universeId, proposalId: older.row.id });
 		}
 	}
-	return refused;
+	return refused ?? (tooLong === undefined ? null : new EntryTooLongError(tooLong));
 }
 
 /** The HTTP status and the words each refusal to draft answers with. */
@@ -392,6 +398,10 @@ export function draftRefusal(refused: DraftRefusal, locale: Locale) {
 		return { status: 502, message: ownKeyMessage(locale, refused)! };
 	}
 	const t = messages(locale);
+	if (refused instanceof EntryTooLongError) {
+		const message = t.limits.entryTooLong(refused.entryName, MAX_ENTRY_BODY_CHARS);
+		return { status: 400, message };
+	}
 	const [status, message] = {
 		aiOff: [403, t.entry.complete.aiOff] as const,
 		outOfCredits: [402, t.entry.review.outOfCredits] as const,

@@ -9,6 +9,9 @@ import { instantSearch, fastLaneSearch } from '../_server/search.js';
 import { tableGatewayCredentials } from '../_server/deps.js';
 import { requireTableAccess } from '../_server/guard.js';
 import { db } from '#lib/server/db.ts';
+import { memberMay } from '#lib/server/member-limit.ts';
+import { MAX_SEARCH_CHARS } from '#lib/bounds.ts';
+import { messages } from '#lib/i18n/index.ts';
 import type { RequestHandler } from './$types';
 
 /** `?type=` is an entity kind key, the shipped six or a GM's own. It is not validated against
@@ -29,6 +32,16 @@ export const GET: RequestHandler = async (event) => {
 		const hits = await instantSearch(conn, access.universe.id, q, { type });
 		return Response.json({ lane: 'instant', hits });
 	}
+
+	// LOR-1972: search by meaning is free to the GM and not to us: bounded in size and rate.
+	const limits = messages(event.locals.locale).limits;
+	const refusal =
+		q.length > MAX_SEARCH_CHARS
+			? limits.tooLong(MAX_SEARCH_CHARS)
+			: memberMay('tableSearch', access.userId)
+				? null
+				: limits.tooFast;
+	if (refusal) return Response.json({ lane: 'fast', hits: [], unavailableReason: refusal });
 
 	const fast = await fastLaneSearch(
 		{

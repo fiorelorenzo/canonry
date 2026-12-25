@@ -54,6 +54,8 @@ import { LOCALES, messages } from '#lib/i18n/index.ts';
 import { db } from '#lib/server/db.ts';
 import { universeSetupItems } from '#lib/server/universe-setup.ts';
 import type { Actions, PageServerLoad } from './$types';
+import { overLimit } from '#lib/server/over-limit.ts';
+import { MAX_INSTRUCTION_CHARS, MAX_NAME_CHARS } from '#lib/bounds.ts';
 
 async function requireMembership(
 	conn: Db,
@@ -152,6 +154,10 @@ export const actions: Actions = {
 		const inverseLabel =
 			symmetric || objectKind === 'literal' ? label : String(form.get('inverseLabel') ?? '').trim();
 		if (inverseLabel.length === 0) return refuse(t.predicate.inverseLabelRequiredError);
+		const over =
+			overLimit(locals.locale, MAX_NAME_CHARS, label, inverseLabel) ??
+			overLimit(locals.locale, MAX_INSTRUCTION_CHARS, why);
+		if (over) return refuse(over);
 
 		try {
 			await proposeGmRelationType(conn, {
@@ -213,6 +219,8 @@ export const actions: Actions = {
 				error: t.rename.inverseLabelRequiredError
 			});
 		}
+		const over = overLimit(locals.locale, MAX_NAME_CHARS, trimmedLabel, trimmedInverse);
+		if (over) return fail(400, { action: 'rename' as const, typeId, error: over });
 
 		try {
 			await renameRelationType(conn, access.universe.id, typeId, {
@@ -396,6 +404,8 @@ export const actions: Actions = {
 			const inverseLabel = form.get(`inverseLabel_${loc}`);
 			const trimmedLabel = typeof label === 'string' ? label.trim() : '';
 			const trimmedInverse = typeof inverseLabel === 'string' ? inverseLabel.trim() : '';
+			const over = overLimit(locals.locale, MAX_NAME_CHARS, trimmedLabel, trimmedInverse);
+			if (over) return fail(400, { action: 'translate' as const, typeId, error: over });
 
 			try {
 				if (trimmedLabel.length === 0 && trimmedInverse.length === 0) {

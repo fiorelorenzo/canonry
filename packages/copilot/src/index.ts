@@ -62,6 +62,7 @@ export {
 	planPropagation,
 	generatePlanDiffs,
 	AiDisabledError,
+	EntryTooLongError,
 	requireAiEnabled,
 	type GeneratePlanDiffsInput,
 	type GeneratePlanDiffsResult,
