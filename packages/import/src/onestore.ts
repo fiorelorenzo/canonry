@@ -412,8 +412,6 @@ const CABINET_SIGNATURE = 0x4643534d;
 const MAX_CABINET_FILES = 10_000;
 /** The most one data block unpacks to. */
 const CABINET_BLOCK_BYTES = 32 * 1024;
-/** Loading a block of next to nothing, as bytes decompressed in the same time. */
-const CABINET_SHORT_BLOCK_COST = 512;
 
 /**
  * What reading a `.onepkg` cabinet costs, off its directory ([MS-CAB] §2.2 to §2.4): how much
@@ -421,7 +419,8 @@ const CABINET_SHORT_BLOCK_COST = 512;
  * and each is read from the start of its folder, so a file costs its offset and size, one block
  * at least. Zero for bytes that are no cabinet, which the parser then says in its own words.
  *
- * A name is compared as the `cab` crate compares it, decoded with every invalid byte replaced,
+ * The cost holds only for folders of whole blocks, so one with a short block before its last
+ * is refused. A name is compared as the `cab` crate compares it, decoded with every invalid byte replaced,
  * and it reads the first file of that name: two that decode alike are refused, as are files
  * that share bytes. Nothing that exports a notebook writes either.
  */
@@ -438,7 +437,6 @@ export function cabinetCost(data: Uint8Array): { unpacked: number; work: number 
 	/** How far into each folder's unpacked bytes its files reach. */
 	const reach = new Map<number, number>();
 	const names = new Set<string>();
-	const folders: number[] = [];
 	let work = 0;
 	let at = view.getUint32(16, true);
 	for (let file = 0; file < count && at + 16 < data.byteLength; file += 1) {
@@ -453,42 +451,53 @@ export function cabinetCost(data: Uint8Array): { unpacked: number; work: number 
 		}
 		names.add(name);
 		reach.set(folder, offset + size);
-		folders.push(folder);
 		work += offset + size + CABINET_BLOCK_BYTES;
 		at = nameEnd + 1;
 	}
-	// A folder declares its blocks, and each before a file is loaded to get to it. One of few or
-	// no bytes costs what the bytes above do not count.
-	const blocks = folderBlocks(data, view);
-	for (const folder of folders) {
-		const full = Math.ceil((reach.get(folder) ?? 0) / CABINET_BLOCK_BYTES) + 1;
-		work += Math.max(0, (blocks[folder] ?? 0) - full) * CABINET_SHORT_BLOCK_COST;
-	}
+	checkBlocks(data, view, reach.keys());
 	return { unpacked: [...reach.values()].reduce((sum, bytes) => sum + bytes, 0), work };
 }
 
-/** How many data blocks each folder of a cabinet declares. The folders follow the header, its
- * reserved bytes and the names of the cabinets before and after it. */
-function folderBlocks(data: Uint8Array, view: DataView): number[] {
+/**
+ * Refuses a folder with a data block, other than its last, that does not unpack to 32,768
+ * bytes, as the format requires ([MS-CAB] §2.6). The crate loads every block before a file
+ * again for each file, so short ones would cost what no offset counts.
+ */
+function checkBlocks(data: Uint8Array, view: DataView, folders: Iterable<number>): void {
 	const flags = view.getUint16(30, true);
-	let at = 36;
-	let reserved = 0;
+	let table = 36;
+	let folderReserve = 0;
+	let blockReserve = 0;
 	if (flags & 4 && data.byteLength >= 40) {
-		reserved = view.getUint8(38);
-		at = 40 + view.getUint16(36, true);
+		folderReserve = view.getUint8(38);
+		blockReserve = view.getUint8(39);
+		table = 40 + view.getUint16(36, true);
 	}
 	// Two names for a previous cabinet (flag 1), two for a next one (flag 2).
 	for (let names = (flags & 1 ? 2 : 0) + (flags & 2 ? 2 : 0); names > 0; names -= 1) {
-		const end = data.indexOf(0, at);
-		if (end === -1) return [];
-		at = end + 1;
+		const end = data.indexOf(0, table);
+		if (end === -1) return;
+		table = end + 1;
 	}
-	const blocks: number[] = [];
-	for (let left = view.getUint16(26, true); left > 0 && at + 8 <= data.byteLength; left -= 1) {
-		blocks.push(view.getUint16(at + 4, true));
-		at += 8 + reserved;
+	const count = view.getUint16(26, true);
+	// A block takes 8 bytes at least, so more of them than fit are shared between folders.
+	let walked = 0;
+	for (const folder of folders) {
+		const entry = table + folder * (8 + folderReserve);
+		if (folder >= count || entry + 8 > data.byteLength) continue;
+		const blocks = view.getUint16(entry + 4, true);
+		let at = view.getUint32(entry, true);
+		for (let block = 0; block < blocks && at + 8 <= data.byteLength; block += 1) {
+			walked += 8;
+			if (walked > data.byteLength) {
+				throw new OneStoreParseError('onepkg file has folders that share their blocks');
+			}
+			if (block < blocks - 1 && view.getUint16(at + 6, true) !== CABINET_BLOCK_BYTES) {
+				throw new OneStoreParseError('onepkg file has a short block before the last of a folder');
+			}
+			at += 8 + blockReserve + view.getUint16(at + 4, true);
+		}
 	}
-	return blocks;
 }
 
 /**
