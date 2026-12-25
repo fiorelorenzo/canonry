@@ -180,30 +180,23 @@ async function readUpload(
 	let reader: ArchiveSourceReader;
 	try {
 		reader = ArchiveSourceReader.openUpload(bytes, fileName, DEFAULT_ARCHIVE_LIMITS);
+		// The OneNote files an archive holds become pages here, and Kanka records are read.
+		await reader.prepare();
 	} catch (err) {
 		const reason = uploadRefusalReason(err);
 		if (!reason) console.error('reading an upload failed:', err);
 		return refused(reason ?? 'damaged');
 	}
-	let detected;
-	try {
-		// #591: refused before anything is stored, so no path leads from this upload to a job.
-		const refusal = await refuseUnreadableUpload(reader);
-		if (refusal) {
-			return {
-				ok: false,
-				status: 400,
-				error: t.unreadableFormat(refusal.format, refusal.path)
-			};
-		}
-		detected = await detectSource(reader);
-	} catch (err) {
-		// The OneNote files and the Kanka records an archive holds are only read here, and may
-		// turn out to hold more than can be.
-		const reason = uploadRefusalReason(err);
-		if (!reason) throw err;
-		return refused(reason);
+	// #591: refused before anything is stored, so no path leads from this upload to a job.
+	const refusal = await refuseUnreadableUpload(reader);
+	if (refusal) {
+		return {
+			ok: false,
+			status: 400,
+			error: t.unreadableFormat(refusal.format, refusal.path)
+		};
 	}
+	const detected = await detectSource(reader);
 	const { tempId } = await storeUpload(bytes, fileName, userId);
 	return {
 		ok: true,
