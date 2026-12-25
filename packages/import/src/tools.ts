@@ -29,6 +29,8 @@ import { toAiSdkTools } from '@canonry/tools/ai-sdk';
 import type { Locale } from '@canonry/lang';
 import type { SourceReader } from './sources.js';
 import { UnsupportedImageFormatError, type ImageStore } from './images.js';
+import { isWhollyHidden, splitHidden, type HiddenPassage } from './hidden.js';
+import { normalizeForMatching } from './matching.js';
 import type { EntityProposalPayload, JobEvent, RelationProposalPayload } from './driver.js';
 
 /** Per-document mutable state, owned by `GatewayDriver` and read/written by the tools
@@ -67,6 +69,17 @@ export interface DocumentRunContext {
 	 * proposal is checked against it without awaiting anything: a step's calls run together,
 	 * and one that waits is queued after a `job_finish` beside it. */
 	sourceText: string;
+	/** The passages this document keeps from players, filled by the driver (LOR-1988). */
+	hidden: HiddenPassage[];
+	/** Set by the open reading's `job_finish`: the driver asks for the hidden passages once the
+	 * step is over, so that no call beside it is taken for part of that reading. */
+	askHidden: boolean;
+	/** Set when the model has read the open text and is asked what the hidden passages add:
+	 * everything it proposes from here on is kept from players. */
+	readingHidden: boolean;
+	/** The open reading's entries, by name, and the hidden reading's own local ids. */
+	openNames: Map<string, string>;
+	hiddenIds: Map<string, string>;
 }
 
 export function createDocumentRunContext(
@@ -89,7 +102,12 @@ export function createDocumentRunContext(
 		finishOutcome: null,
 		lastToolCall: null,
 		documentLanguage,
-		sourceText
+		sourceText,
+		hidden: [],
+		askHidden: false,
+		readingHidden: false,
+		openNames: new Map(),
+		hiddenIds: new Map()
 	};
 }
 
@@ -205,11 +223,18 @@ function documentHost(ctx: DocumentRunContext, deps: CreateImportToolsDeps): Imp
 	return {
 		source_list: guarded('source_list', async (input) => {
 			const entries = await deps.sources.list(input.path);
-			return { ok: true, entries };
+			// The name of a file kept from players can say what it keeps (LOR-1988).
+			const listed = await Promise.all(
+				entries.map(async (entry) =>
+					entry.kind === 'file' && (await keptWhole(ctx, deps.sources, entry.path)) ? [] : [entry]
+				)
+			);
+			return { ok: true, entries: listed.flat() };
 		}),
 		source_read: guarded('source_read', async (input) => {
 			try {
-				return { ok: true, ...(await deps.sources.read(input.path)) };
+				const read = await deps.sources.read(input.path);
+				return { ok: true, ...read, content: shown(ctx, deps.sources, input.path, read.content) };
 			} catch (cause) {
 				return failed(cause);
 			}
@@ -300,6 +325,34 @@ export function createImportTools(
 	return tools;
 }
 
+/** A file as a model is given it: without what it keeps from players (LOR-1988). A document
+ * kept whole is read for itself, since its entry is the GM's alone, and not for another's. */
+function shown(
+	ctx: DocumentRunContext,
+	sources: SourceReader,
+	path: string,
+	content: string
+): string {
+	const kanka = sources.kanka?.();
+	// A Kanka export's other JSON files are not read for players to see.
+	if (kanka && /\.json$/i.test(path) && !kanka.document(path)) return '';
+	const whole = isWhollyHidden(content) || kanka?.document(path)?.isPrivate === true;
+	if (whole) return path === ctx.sourcePath ? content : '';
+	return splitHidden(path, content).open;
+}
+
+/** Whether another document's file is the GM's alone as a whole. */
+async function keptWhole(
+	ctx: DocumentRunContext,
+	sources: SourceReader,
+	path: string
+): Promise<boolean> {
+	if (path === ctx.sourcePath) return false;
+	if (sources.kanka?.()?.document(path)?.isPrivate) return true;
+	if (!/\.(md|markdown|mdx|txt)$/i.test(path)) return false;
+	return isWhollyHidden((await sources.read(path)).content);
+}
+
 /** Guardrail 3: the evidence of a proposal is a passage of the document it names. A page read
  * from a picture has no text to point into, so any span stands for it. */
 function evidenceError(
@@ -327,20 +380,40 @@ function proposeEntity(ctx: DocumentRunContext, input: ImportToolInput<'entity_p
 			error: `sourceRef.documentId "${input.sourceRef.documentId}" does not match this run's document`
 		};
 	}
-	if (ctx.localIds.has(input.localId)) {
+	const name = normalizeForMatching(input.name);
+	// Reading the hidden passages, an entry the open text gave is proposed again under its own id,
+	// to say what they add to it, and once.
+	const same = ctx.readingHidden ? ctx.openNames.get(name) : undefined;
+	// The open reading's ids are its entries': a new one numbered again would be merged into it.
+	if (ctx.readingHidden && input.localId !== same && ctx.localIds.has(input.localId)) {
+		return {
+			ok: false as const,
+			error:
+				`localId "${input.localId}" is another entry's. To add to an entry you proposed, send ` +
+				'its name as you proposed it; give a new entry an id you have not used.'
+		};
+	}
+	const localId = same ?? input.localId;
+	if (
+		ctx.readingHidden
+			? ctx.hiddenIds.has(input.localId) || [...ctx.hiddenIds.values()].includes(localId)
+			: ctx.localIds.has(localId)
+	) {
 		return {
 			ok: false as const,
 			error: `localId "${input.localId}" was already proposed in this document`
 		};
 	}
-	ctx.localIds.add(input.localId);
-	ctx.entityCount += 1;
+	if (ctx.readingHidden) ctx.hiddenIds.set(input.localId, localId);
+	else ctx.openNames.set(name, localId);
+	if (!ctx.localIds.has(localId)) ctx.entityCount += 1;
+	ctx.localIds.add(localId);
 	const payload: EntityProposalPayload = {
-		localId: input.localId,
+		localId,
 		type: input.type,
 		name: input.name,
 		aliases: input.aliases,
-		summary: input.summary,
+		...(ctx.readingHidden ? { summary: '', secret: input.summary } : { summary: input.summary }),
 		sourceRef: { documentId: input.sourceRef.documentId, path: ctx.sourcePath },
 		evidenceSpan: input.evidenceSpan,
 		images: input.images,
@@ -377,13 +450,15 @@ function proposeRelation(ctx: DocumentRunContext, input: ImportToolInput<'relati
 			error: `sourceRef.documentId "${input.sourceRef.documentId}" does not match this run's document`
 		};
 	}
-	if (!ctx.localIds.has(input.fromLocalId)) {
+	const fromLocalId = ctx.hiddenIds.get(input.fromLocalId) ?? input.fromLocalId;
+	const toLocalId = ctx.hiddenIds.get(input.toLocalId) ?? input.toLocalId;
+	if (!ctx.localIds.has(fromLocalId)) {
 		return {
 			ok: false as const,
 			error: `fromLocalId "${input.fromLocalId}" was never proposed in this document`
 		};
 	}
-	if (!ctx.localIds.has(input.toLocalId)) {
+	if (!ctx.localIds.has(toLocalId)) {
 		return {
 			ok: false as const,
 			error: `toLocalId "${input.toLocalId}" was never proposed in this document`
@@ -391,8 +466,9 @@ function proposeRelation(ctx: DocumentRunContext, input: ImportToolInput<'relati
 	}
 	ctx.relationCount += 1;
 	const payload: RelationProposalPayload = {
-		fromLocalId: input.fromLocalId,
-		toLocalId: input.toLocalId,
+		fromLocalId,
+		toLocalId,
+		...(ctx.readingHidden ? { hidden: true } : {}),
 		label: input.label,
 		inverseLabel: input.inverseLabel,
 		cardinality: input.cardinality,
@@ -424,6 +500,12 @@ function checkpointDocument(ctx: DocumentRunContext, input: ImportToolInput<'che
 }
 
 function finishDocument(ctx: DocumentRunContext, input: ImportToolInput<'job_finish'>) {
+	// A document that hides something is not done until its hidden passages are read: the driver
+	// asks for them next (LOR-1988).
+	if (ctx.hidden.length > 0 && !ctx.readingHidden) {
+		ctx.askHidden = true;
+		return { ok: true as const, entityCount: ctx.entityCount, relationCount: ctx.relationCount };
+	}
 	ctx.finished = true;
 	ctx.finishOutcome = input.outcome;
 	ctx.pending.push({

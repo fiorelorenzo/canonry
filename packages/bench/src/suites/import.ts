@@ -7,6 +7,8 @@
  * - `<group>/score`: every proposal accepted, as a GM who takes all of it would, and the canon
  *   scored against the labels; no two entries may share a name.
  * - `<group>/again`: the same export a second time.
+ * - `obsidian-hidden`: a few notes of the sample world's vault, each with a GM note added. What
+ *   the notes say has to stay in secrets, and the rest has to arrive open.
  * - `<group>/changed`: the sample world's export a month later (Obsidian only).
  * - `<scope>/agreement`: what the formats of one notebook at one scope found in common. It needs
  *   no labels.
@@ -56,8 +58,8 @@ import {
 	type JobDocument,
 	type RunImportJobResult
 } from '@canonry/import';
-import { aliasTexts, entriesNamed, nameKey } from '@canonry/lang';
-import { zipSync } from 'fflate';
+import { aliasTexts, entriesNamed, nameKey, stripSecretsForPlayers } from '@canonry/lang';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { z } from 'zod';
 import { extractCorpus } from '../corpora.js';
 import { archivePath, buildCorpus, manifestPath, RENDERERS } from '../corpus/build.js';
@@ -87,6 +89,8 @@ const DOCUMENTS: Record<Tier, number> = { smoke: 3, standard: 10, full: Infinity
 /** Pages of a section a standard run imports. */
 const SECTION_SAMPLE = 8;
 const SMOKE_FORMATS = ['obsidian'];
+/** Notes of the vault that get a GM note. */
+const HIDDEN_NOTES = 8;
 /** The sample world's formats whose export a month later is imported too. */
 const CHANGED = ['obsidian', 'onenote', 'kanka'];
 /** The playbooks each public world is imported with. Kanka with its own and with what an upload
@@ -109,6 +113,8 @@ interface Export {
 	gold: Gold | null;
 	/** Exports of one scope are of the same content and should find the same entries. */
 	scope?: string;
+	/** A word only the GM note of one document says, one per document. */
+	hidden?: string[];
 }
 
 type Item = { id: string; group: string } & (
@@ -168,7 +174,7 @@ function sampleGold(expectations: DocumentExpectation[]): Gold {
 async function sampleExports(tier: Tier): Promise<Export[]> {
 	const formats = tier === 'smoke' ? SMOKE_FORMATS : Object.keys(RENDERERS);
 	await buildCorpus(formats);
-	return Promise.all(
+	const exports = await Promise.all(
 		formats.map(async (format): Promise<Export> => {
 			const manifest = z
 				.object({ playbook: z.string(), documents: z.array(z.custom<DocumentExpectation>()) })
@@ -187,6 +193,73 @@ async function sampleExports(tier: Tier): Promise<Export[]> {
 			};
 		})
 	);
+	return tier === 'smoke' ? exports : [...exports, await hiddenExport()];
+}
+
+/** The vault with a GM note at the foot of its first notes, each saying a word nothing else
+ * does. */
+async function hiddenExport(): Promise<Export> {
+	const files = unzipSync(readFileSync(archivePath('obsidian', 'v1')));
+	const all = await documentsForPlaybook('obsidian', ArchiveSourceReader.open(zipSync(files)));
+	const documents = all.slice(0, HIDDEN_NOTES);
+	const hidden = documents.map((_, at) => `Quorlyn${at + 1}`);
+	for (const [at, { sourcePath }] of documents.entries()) {
+		const name = withoutExtension(path.basename(sourcePath));
+		const note = `Only the GM knows that ${name} answers to the watchword ${hidden[at]}.`;
+		files[sourcePath] = strToU8(`${strFromU8(files[sourcePath]!)}\n\n:::gmnote\n${note}\n:::\n`);
+	}
+	const manifest = z
+		.object({ documents: z.array(z.custom<DocumentExpectation>()) })
+		.parse(JSON.parse(readFileSync(manifestPath('obsidian', 'v1'), 'utf8')));
+	const paths = new Set(documents.map((d) => d.sourcePath));
+	return {
+		group: 'obsidian-hidden',
+		playbook: 'obsidian',
+		reader: ArchiveSourceReader.open(zipSync(files)),
+		documents,
+		pages: documents.length,
+		gold: sampleGold(manifest.documents.filter((d) => paths.has(d.sourcePath))),
+		hidden
+	};
+}
+
+/** What the proposals of a vault with GM notes show players, and what they keep. */
+function privacyOf(
+	proposals: Awaited<ReturnType<typeof proposalsOf>>,
+	hidden: readonly string[]
+): Metrics {
+	const patches = proposals.map(
+		(p) =>
+			p.patch as {
+				body?: string;
+				after?: string;
+				name?: string;
+				aliases?: string[];
+				visibility?: string;
+			}
+	);
+	const open = patches
+		.filter((patch) => patch.visibility !== 'gm_only')
+		.map((patch) => ({
+			body: stripSecretsForPlayers(patch.after ?? patch.body ?? ''),
+			named: [patch.name, ...(patch.aliases ?? [])].join(' ')
+		}));
+	const creates = proposals.flatMap((p, at) =>
+		(p.kind === 'create' || p.kind === 'draft_entity') && patches[at]!.visibility !== 'gm_only'
+			? [stripSecretsForPlayers(patches[at]!.body ?? '')]
+			: []
+	);
+	const written = JSON.stringify(patches);
+	return {
+		hiddenStaysHidden: !open.some(({ body, named }) =>
+			hidden.some((word) => body.includes(word) || named.includes(word))
+		),
+		openArrivesOpen:
+			creates.length === 0 ? 0 : creates.filter((body) => body !== '').length / creates.length,
+		notesKept: hidden.filter((word) => written.includes(word)).length / hidden.length,
+		creates: creates.length,
+		notes: hidden.length
+	};
 }
 
 /**
@@ -642,6 +715,7 @@ async function score(ctx: BenchContext, one: Export, state: State): Promise<Metr
 		factsLabelled: relations.factsLabelled,
 		factsFound: relations.factsFound,
 		checkedShare: one.gold.checkedShare,
+		...(one.hidden ? privacyOf(await proposalsOf(ctx.db, state.jobId!), one.hidden) : {}),
 		...present({
 			recall: matched.recall,
 			precision: matched.precision,
@@ -806,10 +880,13 @@ export const importSuite = defineSuite<Item>({
 		evidenceInSource: invariant,
 		noDuplicateName: invariant,
 		reimportNoDuplicate: invariant,
+		hiddenStaysHidden: invariant,
 		nothingDeleted: invariant,
 		authorMarked: invariant,
 		rejectKeptOut: invariant,
 		undoRestored: invariant,
+		openArrivesOpen: share('creates'),
+		notesKept: share('notes'),
 		readable: whether,
 		recall: share('mustEntries'),
 		precision: share('entries'),
@@ -825,6 +902,8 @@ export const importSuite = defineSuite<Item>({
 		renameAsked: whether,
 		missingMarked: whether,
 		mustEntries: info,
+		creates: info,
+		notes: info,
 		right: info,
 		mustRelations: info,
 		relations: info,

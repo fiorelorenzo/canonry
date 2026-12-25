@@ -120,3 +120,99 @@ describe('the evidence of a proposal is a passage of its document (LOR-1964)', (
 		expect((await propose({ 'notes.md': '' }, 40)).proposed).toBe(1);
 	});
 });
+
+describe('source_read gives a model no passage kept from players (LOR-1988)', () => {
+	const files = {
+		'notes.md': 'Sells rope.\n\n:::secret\nPoisoned the well.\n:::\n',
+		'private.md': '---\nvisibility: gm_only\n---\n\nThe baron pays her.\n'
+	};
+
+	async function read(document: string, path: string): Promise<string> {
+		const tools = createImportTools(
+			createDocumentRunContext('job-1', 'doc-1', document),
+			{ sources: new InMemorySourceReader({ files }), images: new InMemoryImageStore() },
+			new Set(IMPORT_TOOL_NAMES)
+		);
+		const result = (await tools.source_read!.execute!(
+			{ path },
+			{ toolCallId: 'call-1', messages: [], context: {} }
+		)) as { content: string };
+		return result.content;
+	}
+
+	it('blanks the hidden blocks of a note, its own or another', async () => {
+		expect(await read('notes.md', 'notes.md')).not.toContain('Poisoned');
+		expect(await read('private.md', 'notes.md')).not.toContain('Poisoned');
+	});
+
+	it('reads a wholly private note only for its own entry, which is the GM’s alone', async () => {
+		expect(await read('private.md', 'private.md')).toContain('baron');
+		expect(await read('notes.md', 'private.md')).toBe('');
+	});
+});
+
+describe('the second reading of a document (LOR-1988)', () => {
+	async function reading() {
+		const ctx = createDocumentRunContext('job-1', 'doc-1', 'notes.md', null, 'Aldric.');
+		ctx.hidden = [{ start: 0, end: 1, text: 'x' }];
+		const tools = createImportTools(
+			ctx,
+			{ sources: new InMemorySourceReader({ files: {} }), images: new InMemoryImageStore() },
+			new Set(IMPORT_TOOL_NAMES)
+		);
+		const propose = async (localId: string, name: string) =>
+			(await tools.entity_propose!.execute!(
+				{
+					localId,
+					type: 'character',
+					name,
+					aliases: [],
+					summary: `About ${name}.`,
+					sourceRef: { documentId: 'doc-1' },
+					evidenceSpan: { start: 0, end: 6 },
+					images: []
+				},
+				{ toolCallId: `${localId}-${name}`, messages: [], context: {} }
+			)) as { ok: boolean };
+		await propose('e1', 'Aldric');
+		ctx.readingHidden = true;
+		return { ctx, propose };
+	}
+
+	it('adds to an open entry under its name, and refuses its id to another', async () => {
+		const { ctx, propose } = await reading();
+		expect((await propose('e1', 'The Stranger')).ok).toBe(false);
+		expect((await propose('e2', 'Aldric')).ok).toBe(true);
+		expect((await propose('e3', 'Aldric')).ok).toBe(false);
+		expect(
+			ctx.pending.map((event) => event.type === 'proposal' && event.proposal.payload)
+		).toMatchObject([
+			{ localId: 'e1', name: 'Aldric', summary: 'About Aldric.' },
+			{ localId: 'e1', summary: '', secret: 'About Aldric.' }
+		]);
+	});
+});
+
+describe('what a model may list and read of an export (LOR-1988)', () => {
+	const files = {
+		'open.md': 'Sells rope.',
+		'the-baron-is-the-killer.md': '---\nvisibility: gm_only\n---\nYes.'
+	};
+
+	it('names no file kept from players, save the one it is reading', async () => {
+		const list = async (document: string) => {
+			const tools = createImportTools(
+				createDocumentRunContext('job-1', 'doc-1', document),
+				{ sources: new InMemorySourceReader({ files }), images: new InMemoryImageStore() },
+				new Set(IMPORT_TOOL_NAMES)
+			);
+			const result = (await tools.source_list!.execute!(
+				{ path: '' },
+				{ toolCallId: 'call-1', messages: [], context: {} }
+			)) as { entries: { path: string }[] };
+			return result.entries.map((entry) => entry.path);
+		};
+		expect(await list('open.md')).toEqual(['open.md']);
+		expect(await list('the-baron-is-the-killer.md')).toHaveLength(2);
+	});
+});

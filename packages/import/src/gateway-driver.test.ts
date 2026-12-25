@@ -243,6 +243,99 @@ describe('GatewayDriver - bounded loop against a fake model (issue #22, #32)', (
 		expect(events.at(-1)).toMatchObject({ status: 'finished', entityCount: 1 });
 	});
 
+	// LOR-1988: each reading's `job_finish` may share its step with that reading's proposals.
+	it.each([
+		['Aldric Voss', true],
+		['The Ledger', false]
+	])(
+		'reads a page that hides something twice, keeping each step in its own reading (%s)',
+		async (name, kept) => {
+			const playbook = await loadBuiltinPlaybook('obsidian');
+			const step = (localId: string, summary: string) =>
+				toolCallStep([
+					{
+						id: `${localId}-finish`,
+						name: 'job_finish',
+						input: { outcome: 'completed', summary: '' }
+					},
+					{
+						id: `${localId}-entry`,
+						name: 'entity_propose',
+						input: {
+							localId,
+							type: 'character',
+							name,
+							aliases: [],
+							summary,
+							sourceRef: { documentId: 'doc-1' },
+							evidenceSpan: { start: 0, end: 5 },
+							images: []
+						}
+					}
+				]);
+			const model = scriptedModel([step('e1', 'Keeps the gate.'), step('e1', 'Takes bribes.')]);
+			const job = buildJob({
+				id: 'job-1',
+				playbook,
+				documents: [{ id: 'doc-1', sourcePath: 'Aldric Voss.md' }],
+				sources: new InMemorySourceReader({
+					files: { 'Aldric Voss.md': 'Aldric keeps the gate.\n\n%% He takes bribes. %%\n' }
+				})
+			});
+
+			const { events } = await collect(
+				job,
+				new GatewayDriver({ gateway: IDENTITY_GATEWAY, models: fixedModelSelector(model) })
+			);
+
+			expect(
+				events.flatMap((e) =>
+					e.type === 'proposal' && e.proposal.kind === 'entity' ? [e.proposal.payload] : []
+				)
+			).toMatchObject([{ summary: 'Keeps the gate.' }, { summary: '', secret: 'Takes bribes.' }]);
+			expect(events.at(-1)).toMatchObject({ type: 'progress', status: 'finished' });
+			// The passages are "already kept" only on an entry named after the page.
+			expect(JSON.stringify(model.doGenerateCalls[1]!.prompt).includes('already kept on it')).toBe(
+				kept
+			);
+		}
+	);
+
+	// The runner stops listening to a document once it is told it is done.
+	it('tells a lost call before the job_finish that shares its step', async () => {
+		const playbook = await loadBuiltinPlaybook('generic');
+		const step = toolCallStep([
+			{ id: 't1', name: 'job_finish', input: { outcome: 'completed', summary: '' } }
+		]);
+		const model = scriptedModel([
+			{
+				...step,
+				content: [
+					...step.content,
+					{
+						type: 'tool-call' as const,
+						toolCallId: 'cut',
+						toolName: 'entity_propose',
+						input: '{"localId":"e1","type":"character","name":"Trunc'
+					}
+				]
+			}
+		]);
+		const job = buildJob({
+			id: 'job-1',
+			playbook,
+			documents: [{ id: 'doc-1', sourcePath: 'notes/aldric.md' }],
+			sources: new InMemorySourceReader({ files: { 'notes/aldric.md': 'Aldric.' } })
+		});
+
+		const { events } = await collect(
+			job,
+			new GatewayDriver({ gateway: IDENTITY_GATEWAY, models: fixedModelSelector(model) })
+		);
+
+		expect(events.map((e) => e.type)).toEqual(['usage', 'partial_loss', 'progress']);
+	});
+
 	it('honours the per-document step ceiling by stopping and reporting rather than looping forever', async () => {
 		const playbook = loadPlaybook(`---
 id: fixture

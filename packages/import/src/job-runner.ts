@@ -146,11 +146,10 @@ import {
 	IMPORT_RATIONALE_AMBIGUOUS,
 	IMPORT_RATIONALE_MATCHED,
 	IMPORT_RATIONALE_CONFLICT,
-	IMPORT_RATIONALE_RELATION
+	IMPORT_RATIONALE_RELATION,
+	IMPORT_RATIONALE_HIDDEN_RELATION
 } from '@canonry/copilot';
 import {
-	type KeptSentence,
-	openSentences,
 	sentenceKey,
 	sentenceSpans,
 	splitSecretBlocks,
@@ -167,6 +166,7 @@ import {
 	ownTextKeysEnabled
 } from '@canonry/ai';
 import { aliasLanguagesFromFrontmatter, tagAliasesFromSource } from './alias-tags.js';
+import { commentsIn, fileNames, isWhollyHidden, passagesText, splitHidden } from './hidden.js';
 import type {
 	DocumentStatus,
 	EntityProposalPayload,
@@ -1134,7 +1134,10 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 	if (event.type === 'proposal') {
 		const buffer = bufferFor(ctx.buffers, event.documentId);
 		if (event.proposal.kind === 'entity') {
-			buffer.entities.set(event.proposal.payload.localId, event.proposal.payload);
+			const { payload } = event.proposal;
+			// What the hidden passages add joins what the open text said of the entry.
+			const said = payload.secret ? buffer.entities.get(payload.localId) : undefined;
+			buffer.entities.set(payload.localId, said ? { ...said, secret: payload.secret! } : payload);
 		} else {
 			buffer.relations.push(event.proposal.payload);
 		}
@@ -1228,7 +1231,8 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 		const sourcePath = ctx.sourcePathByDocument.get(documentId) ?? '';
 		ctx.checkpoint.documents[documentId] = {
 			status,
-			...(status === 'finished'
+			// One that lost a call to the output limit is read again, to recover what it lost.
+			...(status === 'finished' && !ctx.partialLossByDocument.has(documentId)
 				? {
 						key: sourceKey(ctx.params.sources, sourcePath),
 						hash: ctx.contentHashByDocument.get(documentId) ?? ''
@@ -1588,13 +1592,9 @@ function sourcePrivacy(
 ): { whole: boolean; open: string | null } {
 	if (kanka?.isPrivate) return { whole: true, open: '' };
 	const text = (source ?? '').replace(/\r\n?/g, '\n');
-	const frontmatter = /^---\n([\s\S]*?)\n---(\n|$)/.exec(text)?.[1] ?? '';
-	if (/^visibility:[ \t]*["']?gm_only/m.test(frontmatter)) return { whole: true, open: '' };
+	if (isWhollyHidden(text)) return { whole: true, open: '' };
 	const segments = splitSecretBlocks(text);
-	// A pattern that matches nothing where comments are not the writer's own.
-	const comments = /\.(md|markdown|mdx|txt)$|(^|\/)[^./]+$/i.test(path)
-		? /%%[\s\S]*?(%%|$)|<!--[\s\S]*?(-->|$)/g
-		: /(?!)/g;
+	const comments = commentsIn(path);
 	if (segments.every((segment) => segment.kind === 'body') && text.search(comments) === -1) {
 		return { whole: false, open: null };
 	}
@@ -1618,12 +1618,14 @@ function namedOpenly(open: string, name: string): boolean {
 }
 
 /** An entity's text and visibility once what its source marks as not for players is held back:
- * a private entry is proposed for the GM alone and a public one's private parts follow its text
- * in a GM note. For an entry that is already there, `intoExisting` is the body that replaces its
- * own, or null where the source keeps something the body may repeat, and `note` is then all
- * that may be added to it; `shown` is null unless the source keeps something, and is otherwise
- * the only text a new name for the entry may come from. No open text of such an entry comes
- * from anywhere the source keeps from players, whatever the playbook. `own` says the payload is the entry its Kanka file is about. */
+ * a private entry is proposed for the GM alone, as is one that only hidden passages name, and a
+ * public one's private parts follow its text in a GM note. For an entry that is already there,
+ * `intoExisting` is the body that replaces its own, or null where what is new is the GM note
+ * alone, and `note` is then all that may be added to it; `shown` is null unless the source keeps
+ * something, and is otherwise the only text a new name for the entry may come from. A model is
+ * given no hidden passage when it writes `summary` (`tools.ts`), so only a parser's text, which
+ * is the note itself, is checked against what the source shows. `own` says the payload is the
+ * entry its Kanka file is about. */
 function heldFromPlayers(
 	kanka: KankaExport | null,
 	payload: EntityProposalPayload,
@@ -1631,42 +1633,56 @@ function heldFromPlayers(
 	source: string | undefined
 ): {
 	body: string;
-	/** What `body` keeps under a secret block for the GM to open (LOR-1979). */
-	kept: KeptSentence[];
 	intoExisting: string | null;
 	note: string;
 	shown: string | null;
 	gmOnly: boolean;
 	own: boolean;
+	/** The GM note of what the page hides, which a sighting folded into a pending create adds
+	 * to it. */
+	hiddenNote: string | null;
 } {
 	const file = kanka?.document(payload.sourceRef.path) ?? null;
 	const own = file !== null && file.name.toLowerCase() === payload.name.trim().toLowerCase();
 	const privacy = sourcePrivacy(file, payload.sourceRef.path, source);
+	const hiddenAlone = payload.summary === '';
 	// Two entries may share a name, and a mention of one says nothing of which: hidden wins.
 	const gmOnly =
-		kanka && file
+		(kanka && file
 			? own
 				? file.isPrivate
 				: (kanka.isPrivateName(payload.name) ?? privacy.whole)
-			: privacy.whole;
-	const apart = own ? (parsing ? file.gmLinkedText : file.gmText) : '';
-	const all = apart ? `${payload.summary}\n\n${apart}` : payload.summary;
-	const open = apart ? `${payload.summary}\n\n${gmNote(apart)}` : payload.summary;
+			: privacy.whole) ||
+		(hiddenAlone && !namedOpenly(privacy.open ?? '', payload.name));
+	// What a page hides about the entry it is named after is the page's own words, all of them,
+	// and not what a model retells of it.
+	const passages =
+		!parsing &&
+		!privacy.whole &&
+		source !== undefined &&
+		isNamedAfterFile(payload, source, undefined)
+			? splitHidden(payload.sourceRef.path, source).hidden
+			: [];
+	const secret = passages.length > 0 ? passagesText(passages) : payload.secret;
+	const apart = [own ? (parsing ? file.gmLinkedText : file.gmText) : '', secret]
+		.filter(Boolean)
+		.join('\n\n');
+	const all = [payload.summary, apart].filter(Boolean).join('\n\n');
+	const open = [payload.summary, apart && gmNote(apart)].filter(Boolean).join('\n\n');
 	const body = !gmOnly && privacy.whole ? gmNote(all) : open;
 	const openIsSafe =
-		!privacy.whole && (privacy.open === null || saysOnlyWhatIsOpen(open, privacy.open));
-	// LOR-1979: a model's text of a source that keeps something, saying what the source does not
-	// say openly, is kept whole, and the GM can open what the model wrote. A parser's text is the
-	// note's own, with what it keeps already under its marks.
-	const unsafe = !parsing && !openIsSafe && !gmOnly && !privacy.whole;
+		!hiddenAlone &&
+		!privacy.whole &&
+		(!parsing || privacy.open === null || saysOnlyWhatIsOpen(open, privacy.open));
 	return {
-		body: unsafe ? gmNote(all) : body,
-		kept: unsafe ? openSentences(payload.summary).map((text) => ({ text, replaces: null })) : [],
+		body,
 		intoExisting: openIsSafe ? open : null,
-		note: gmNote(all),
+		// A model's open text is its own to propose; what is added beside an entry's is the hidden.
+		note: gmNote(!parsing && apart ? apart : all),
 		shown: privacy.open,
 		gmOnly,
-		own
+		own,
+		hiddenNote: secret ? gmNote(secret) : null
 	};
 }
 
@@ -1973,6 +1989,8 @@ async function materializeDocumentProposals(
 			payload.sourceRef = { ...payload.sourceRef, externalId: key };
 		}
 		const held = heldFromPlayers(kanka, payload, parsing, sourceTexts.get(payload.sourceRef.path));
+		// What the model wrote of it, wherever on the page it was.
+		const modelText = payload.summary || payload.secret!;
 		const byPath = await findEntityBySourceRef(db, params.universeId, params.sourceSystem, key);
 		// Only a file with no record yet: an entry that holds one keeps it, renamed or not. A Kanka
 		// file is one entry, the one by its name; a note is about the one it is named after.
@@ -2036,7 +2054,7 @@ async function materializeDocumentProposals(
 				aliases: payload.aliases,
 				context: {
 					type: payload.type,
-					summary: oneLineSummary(payload.summary),
+					summary: oneLineSummary(modelText),
 					sourceSentence: oneLineSummary(
 						spanText(sourceTexts.get(payload.sourceRef.path), payload.evidenceSpan)
 					)
@@ -2101,10 +2119,14 @@ async function materializeDocumentProposals(
 							(row) => row.id === decision.candidateId
 						)!.name,
 						[payload.name, ...payload.aliases]
+					).filter(
+						// An entry players can read gets no name from a passage they cannot.
+						(name) => payload.summary || namedOpenly(held.shown ?? '', name)
 					),
 					documentId,
 					sourceRef: payload.sourceRef,
 					contentHash,
+					...(held.hiddenNote ? { note: held.hiddenNote } : {}),
 					// The entry's own file, read after a file that only named it: what the GM
 					// wrote there is the entry's text, so it takes the place of the mention's.
 					...(held.own
@@ -2112,9 +2134,21 @@ async function materializeDocumentProposals(
 								own: {
 									type: payload.type,
 									body: held.body,
-									kept: held.kept,
 									evidence: matchEvidence(documentId, payload, null, [], contentHash),
 									...(held.gmOnly ? { visibility: 'gm_only' as const } : {})
+								}
+							}
+						: {}),
+					// An entry the hidden passages of an earlier file alone named gets what players
+					// may read from the first file that shows it.
+					...(payload.summary && !held.gmOnly
+						? {
+								open: {
+									type: payload.type,
+									body: held.body,
+									evidence: matchEvidence(documentId, payload, null, [], contentHash),
+									says: (name: string) =>
+										namedOpenly(held.shown ?? sourceTexts.get(payload.sourceRef.path) ?? '', name)
 								}
 							}
 						: {})
@@ -2141,10 +2175,12 @@ async function materializeDocumentProposals(
 				declined.ontoEntityIds.add(decision.candidateId);
 				continue;
 			}
+			// A sighting that carries what its page hides is not declined: the note would be lost.
 			if (
+				!held.hiddenNote &&
 				isBareMention({
 					name: payload.name,
-					body: payload.summary,
+					body: modelText,
 					sourceText: sourceTexts.get(payload.sourceRef.path),
 					documentNames
 				})
@@ -2169,10 +2205,15 @@ async function materializeDocumentProposals(
 			// What the source keeps private is added to an entry players can read in a GM note,
 			// after what it says, unless the text adds nothing to it.
 			const gmAlone = target?.visibility === 'gm_only';
+			// What a page hides is added to the entry even where its open text may not replace it.
+			const replacement =
+				held.hiddenNote && bodyWriteVerdict(currentBody, held.intoExisting ?? '').loses
+					? null
+					: held.intoExisting;
 			const written =
 				gmAlone || currentBody === held.body
 					? held.body
-					: (held.intoExisting ??
+					: (replacement ??
 						(currentBody.includes(held.note)
 							? currentBody
 							: [currentBody, held.note].filter(Boolean).join('\n\n')));
@@ -2258,9 +2299,6 @@ async function materializeDocumentProposals(
 					// absent `after` is exactly "leave the body alone" and needs no new
 					// vocabulary on the accept side.
 					...(writesBody ? { after: written } : {}),
-					...(writesBody && written === held.body && held.kept.length > 0
-						? { kept: held.kept }
-						: {}),
 					language: payload.language
 				}
 			});
@@ -2270,9 +2308,10 @@ async function materializeDocumentProposals(
 			// existed. In a universe that does not already carry the name, the identical bad
 			// extraction is a `create` whose whole body is a sentence about the import.
 			if (
+				!held.hiddenNote &&
 				isBareMention({
 					name: payload.name,
-					body: payload.summary,
+					body: modelText,
 					sourceText: sourceTexts.get(payload.sourceRef.path),
 					documentNames
 				})
@@ -2314,11 +2353,13 @@ async function materializeDocumentProposals(
 							payload.name,
 							payload.aliases,
 							foreignNamesFor(payload, proposedEntities, identityCandidates, null)
+						).filter(
+							// An entry players can read gets no name from a passage they cannot.
+							(alias) => payload.summary || held.gmOnly || namedOpenly(held.shown ?? '', alias)
 						),
 						aliasTags
 					),
 					body: held.body,
-					...(held.kept.length > 0 ? { kept: held.kept } : {}),
 					language: payload.language,
 					...(held.gmOnly ? { visibility: 'gm_only' } : {})
 				}
@@ -2408,11 +2449,14 @@ async function materializeDocumentProposals(
 		const fromEnd = resolution.reversed ? to : from;
 		const toEnd = resolution.reversed ? from : to;
 
-		const rationale = IMPORT_RATIONALE_RELATION[locale](relationPayload.sourceRef.path);
+		const rationale = (
+			relationPayload.hidden ? IMPORT_RATIONALE_HIDDEN_RELATION : IMPORT_RATIONALE_RELATION
+		)[locale](relationPayload.sourceRef.path);
 		const evidence: { alsoIn?: unknown[] } & Record<string, unknown> = {
 			documentId,
 			sourceRef: relationPayload.sourceRef,
-			evidenceSpan: relationPayload.evidenceSpan
+			evidenceSpan: relationPayload.evidenceSpan,
+			...(relationPayload.hidden ? { hidden: true } : {})
 		};
 
 		const keys =
@@ -2594,14 +2638,9 @@ function isNamedAfterFile(
 	source: string | undefined,
 	exportName: string | undefined
 ): boolean {
-	const stem = payload.sourceRef.path
-		.split('/')
-		.pop()!
-		.replace(/\.[A-Za-z][A-Za-z0-9]{0,7}$/, '');
-	const heading = /^#\s+(.+)$/m.exec(source ?? '')?.[1] ?? '';
-	return [stem, heading, exportName ?? '']
-		.map(normalizeForMatching)
-		.includes(normalizeForMatching(payload.name));
+	return fileNames(payload.sourceRef.path, source, exportName).includes(
+		normalizeForMatching(payload.name)
+	);
 }
 
 function isEmptyPatchTarget(patch: unknown): boolean {
@@ -2631,7 +2670,9 @@ function matchEvidence(
 		similarity,
 		ambiguousCandidateIds,
 		contentHash,
-		foldedSources: []
+		foldedSources: [],
+		// Named only where players do not read: a later file that shows it gives its open text.
+		...(payload.summary === '' ? { hiddenOnly: true } : {})
 	};
 }
 

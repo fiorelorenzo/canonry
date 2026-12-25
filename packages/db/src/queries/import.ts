@@ -23,7 +23,7 @@ import {
 	or,
 	sql
 } from 'drizzle-orm';
-import { aliasKey, aliasTexts, normalizeRelationLabel } from '@canonry/lang';
+import { aliasKey, aliasTexts, normalizeRelationLabel, splitSecretBlocks } from '@canonry/lang';
 import type { Db } from '../client.js';
 import { entity } from '../schema/entity.js';
 import { entityKind } from '../schema/entity-kind.js';
@@ -1205,9 +1205,16 @@ export interface FoldEntitySightingInput {
 		body: string;
 		evidence: unknown;
 		visibility?: 'gm_only';
-		/** The sentences `body` keeps under its secrets, for the GM to open (LOR-1979). */
-		kept?: readonly { text: string; replaces: string | null }[];
 	};
+	/** Set when this document shows the entry to players. A pending create that only hidden
+	 * passages named (`evidence.hiddenOnly`) takes this text, above the note it holds, and is
+	 * no longer the GM's alone, when this document's open text says the name the card has
+	 * (`says`): it then keeps the aliases that text says and no other. Otherwise it stays the
+	 * GM's alone, with this text added to it (LOR-1988). */
+	open?: { type: string; body: string; evidence: unknown; says: (name: string) => boolean };
+	/** A GM note of what this document hides about the entry, added after the pending text
+	 * unless that holds it already (LOR-1988). */
+	note?: string;
 	/** issue #178: the folding document's own identity, threaded onto the surviving
 	 * proposal's evidence (`foldedSources`) so `acceptImportProposal` can give it an
 	 * `entity_source_ref` row of its own once the proposal lands - not just the first
@@ -1300,14 +1307,37 @@ export async function foldEntitySightingIntoPendingProposal(
 				? (existing.evidence as Record<string, unknown>)
 				: {};
 		const first = evidenceBase as Partial<FoldedSourceRef>;
-		const own =
+		const shown = evidenceBase.hiddenOnly === true ? input.open : undefined;
+		// A card only hidden passages named opens only under a name this page shows openly.
+		const open = shown?.says(patch.name) ? shown : undefined;
+		const replacing =
 			input.own && first.sourceRef && first.sourceRef.path !== input.sourceRef.path
 				? input.own
 				: undefined;
-		if (additions.length === 0 && alreadyRecorded && !own) return;
+		// The entry's own file replaces a mention's text, and keeps what other files hid of it.
+		const kept = replacing
+			? splitSecretBlocks(patch.body)
+					.filter((segment) => segment.kind !== 'body')
+					.map((segment) => `:::${segment.kind}\n${segment.text}\n:::`)
+					.filter((block) => !replacing.body.includes(block))
+			: [];
+		const own: FoldEntitySightingInput['own'] = open
+			? { type: open.type, body: `${open.body}\n\n${patch.body}`, evidence: open.evidence }
+			: replacing && { ...replacing, body: [replacing.body, ...kept].join('\n\n') };
+		const added = [shown && !open ? shown.body : null, input.note].filter(
+			(text): text is string => typeof text === 'string' && !patch.body.includes(text)
+		);
+		const noted = added.length > 0 ? [patch.body, ...added].filter(Boolean).join('\n\n') : null;
+		if (additions.length === 0 && alreadyRecorded && !own && !noted) return;
 
-		const aliased =
-			additions.length > 0 ? [...rawAliasesOf(existing.patch), ...additions] : undefined;
+		const names = [...rawAliasesOf(existing.patch), ...additions];
+		const aliased = open
+			? names.filter((alias) =>
+					open.says(typeof alias === 'string' ? alias : (alias as { text: string }).text)
+				)
+			: additions.length > 0
+				? names
+				: undefined;
 		const sources = alreadyRecorded
 			? foldedSources
 			: [
@@ -1329,9 +1359,8 @@ export async function foldEntitySightingIntoPendingProposal(
 								...(aliased ? { aliases: aliased } : {}),
 								type: own.type,
 								body: own.body,
-								// The text is replaced, so what the old one kept is gone with it.
-								kept: own.kept ?? [],
-								...(own.visibility ? { visibility: own.visibility } : {})
+								// Undefined drops the key: an entry now shown is not the GM's alone.
+								...(open || own.visibility ? { visibility: own.visibility } : {})
 							},
 							evidence: {
 								...(own.evidence as Record<string, unknown>),
@@ -1347,7 +1376,14 @@ export async function foldEntitySightingIntoPendingProposal(
 							}
 						}
 					: {
-							patch: aliased ? { ...patch, aliases: aliased } : existing.patch,
+							patch:
+								aliased || noted
+									? {
+											...(existing.patch as Record<string, unknown>),
+											...(aliased ? { aliases: aliased } : {}),
+											...(noted ? { body: noted } : {})
+										}
+									: existing.patch,
 							evidence: alreadyRecorded
 								? existing.evidence
 								: { ...evidenceBase, foldedSources: sources }

@@ -48,7 +48,10 @@ export interface EntityProposalPayload {
 	type: string;
 	name: string;
 	aliases: string[];
+	/** What the page shows of the entry; empty when only its hidden passages name it. */
 	summary: string;
+	/** What the page's hidden passages add, which players never read (LOR-1988). */
+	secret?: string;
 	/** `externalId` is set where a re-import knows the file by something that outlasts its path
 	 * (a Kanka entry's id). `ownsFile` is set on the entry the file is about, rather than one it
 	 * names: that entry holds the file's source record, whichever of them is accepted first. */
@@ -75,6 +78,8 @@ export interface RelationProposalPayload {
 	cardinality: 'one_to_one' | 'one_to_many' | 'many_to_one' | 'many_to_many';
 	sourceRef: { documentId: string; path: string };
 	evidenceSpan: { start: number; end: number };
+	/** Stated by a passage players do not see: the link lands marked "Only you". */
+	hidden?: boolean;
 }
 
 /** Mirrors `import_job_status` (packages/db/src/schema/enums.ts) for the statuses that

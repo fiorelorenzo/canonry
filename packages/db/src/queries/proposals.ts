@@ -1561,7 +1561,10 @@ async function acceptProposalTx(db: Db, input: AcceptProposalInput): Promise<Pro
 				predicateId: writeTypeId,
 				objectEntityId: existing.relatedEntityId,
 				objectLiteral: null,
-				onlyYou: input.onlyYou ?? false
+				// A link only a passage players do not see states is the GM's until they unmark it
+				// on the entry (LOR-1988).
+				onlyYou:
+					input.onlyYou === true || (existing.evidence as { hidden?: boolean }).hidden === true
 			});
 			if (writeTypeId !== existing.relationTypeId) {
 				// The proposal records which type the claim was written with, because

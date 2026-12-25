@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { MockLanguageModelV4 } from 'ai/test';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { acceptImportProposal, closeDb, eq, openKeptPassages, type Db } from '@canonry/db';
+import { acceptImportProposal, closeDb, eq, type Db } from '@canonry/db';
 import {
 	entity,
 	entitySourceRef,
@@ -43,15 +43,18 @@ const stubEmbed: Embedder = async (texts) => texts.map(() => [0, 0, 0]);
 
 function proposes(
 	documentId: string,
-	entries: [type: string, name: string, summary: string, aliases?: string[]][]
+	entries: [type: string, name: string, summary: string, aliases?: string[]][],
+	/** What the model says of the document's hidden passages, for one that has them. */
+	hidden?: [type: string, name: string, summary: string, aliases?: string[]][]
 ) {
-	return [
+	const readings = hidden === undefined ? [entries] : [entries, hidden];
+	return readings.flatMap((reading, pass) => [
 		toolCallStep(
-			entries.map(([type, name, summary, aliases = []], at) => ({
-				id: `${documentId}-${at}`,
+			reading.map(([type, name, summary, aliases = []], at) => ({
+				id: `${documentId}-${pass}-${at}`,
 				name: 'entity_propose',
 				input: {
-					localId: `e${at}`,
+					localId: `e${pass}-${at}`,
 					type,
 					name,
 					aliases,
@@ -63,9 +66,13 @@ function proposes(
 			}))
 		),
 		toolCallStep([
-			{ id: `${documentId}-done`, name: 'job_finish', input: { outcome: 'completed', summary: '' } }
+			{
+				id: `${documentId}-${pass}-done`,
+				name: 'job_finish',
+				input: { outcome: 'completed', summary: '' }
+			}
 		])
-	];
+	]);
 }
 
 /** One entry as Kanka's export writes it (`ExportableTrait`, `Entity::export`). */
@@ -124,7 +131,9 @@ describe('a Kanka export through the job', () => {
 		files: Record<string, string>,
 		proposed: [path: string, entries: [name: string, summary: string, aliases?: string[]][]][],
 		accept = true,
-		order: 'as proposed' | 'ties first' = 'as proposed'
+		order: 'as proposed' | 'ties first' = 'as proposed',
+		/** The second reading of each document that hides something, by path. */
+		hidden: Record<string, [name: string, summary: string, aliases?: string[]][]> = {}
 	) {
 		const playbook = await loadBuiltinPlaybook(playbookId);
 		const documents = proposed.map(([sourcePath], at) => ({ id: `doc-${at + 1}`, sourcePath }));
@@ -142,27 +151,25 @@ describe('a Kanka export through the job', () => {
 			estimate: { documentCount: documents.length, estimatedMinutes: 1, estimatedCredits: 1 },
 			concurrencyLimit: TEST_CONCURRENCY_LIMIT
 		});
+		const asCharacters = (entries: [name: string, summary: string, aliases?: string[]][]) =>
+			entries.map(([name, summary, aliases]): [string, string, string, string[]] => [
+				'character',
+				name,
+				summary,
+				aliases ?? []
+			]);
+		const model = new MockLanguageModelV4({
+			provider: 'test',
+			modelId: 'test-cheap',
+			doGenerate: proposed.flatMap(([path, entries], at) =>
+				proposes(`doc-${at + 1}`, asCharacters(entries), hidden[path] && asCharacters(hidden[path]))
+			)
+		});
 		const result = await new ImportJobRunner().run({
 			db,
 			driver: new GatewayDriver({
 				gateway: (m) => m,
-				models: fixedModelSelector(
-					new MockLanguageModelV4({
-						provider: 'test',
-						modelId: 'test-cheap',
-						doGenerate: proposed.flatMap(([, entries], at) =>
-							proposes(
-								`doc-${at + 1}`,
-								entries.map(([name, summary, aliases]) => [
-									'character',
-									name,
-									summary,
-									aliases ?? []
-								])
-							)
-						)
-					})
-				)
+				models: fixedModelSelector(model)
 			}),
 			dbJobId: admission.jobId,
 			universeId,
@@ -212,7 +219,7 @@ describe('a Kanka export through the job', () => {
 				});
 			}
 		}
-		return { rows, documents: result.documents };
+		return { rows, documents: result.documents, model };
 	}
 
 	const entryNamed = async (name: string) =>
@@ -238,8 +245,10 @@ describe('a Kanka export through the job', () => {
 			{
 				'Harrow.md': '# Harrow\n\nHarrow sells rope.\n\n:::secret\nHarrow poisoned the well.\n:::\n'
 			},
-			[['Harrow.md', [['Harrow', 'Harrow sells rope and poisoned the well.']]]],
-			false
+			[['Harrow.md', [['Harrow', 'Harrow sells rope.']]]],
+			false,
+			'as proposed',
+			{ 'Harrow.md': [['Harrow', 'Harrow poisoned the well.']] }
 		);
 		const { rows: fromKanka } = await importAndAccept(
 			'kanka',
@@ -292,21 +301,107 @@ describe('a Kanka export through the job', () => {
 		expect(stripSecretsForPlayers(harrow!.body)).not.toContain('poisoned');
 	});
 
-	// LOR-1979: what was kept of a model's summary is the GM's to open, on the proposal's card.
-	it('records what it kept of a summary, so the GM can open it', async () => {
-		const { rows } = await importAndAccept(
+	// LOR-1988: the open text is read without what it hides, so it arrives open.
+	it('writes the open text in the open and what a passage hides in a GM note', async () => {
+		const { rows, model } = await importAndAccept(
 			'obsidian',
 			{
 				'Harrow.md': '# Harrow\n\nHarrow sells rope.\n\n:::secret\nHarrow poisoned the well.\n:::\n'
 			},
-			[['Harrow.md', [['Harrow', 'Harrow sells rope and poisoned the well.']]]],
-			false
+			[['Harrow.md', [['Harrow', 'Harrow sells rope.']]]],
+			false,
+			'as proposed',
+			{
+				'Harrow.md': [
+					['Harrow', 'Harrow poisoned the well.'],
+					['The Drowned Man', 'He drank from it.']
+				]
+			}
 		);
-		const summary = 'Harrow sells rope and poisoned the well.';
-		expect(rows[0]!.patch).toMatchObject({ kept: [{ text: summary, replaces: null }] });
-		await openKeptPassages(db, { universeId, proposalId: rows[0]!.id });
-		const [opened] = await db.select().from(proposal).where(eq(proposal.id, rows[0]!.id));
-		expect(stripSecretsForPlayers((opened!.patch as { body: string }).body)).toContain(summary);
+		const patch = (name: string) =>
+			rows.find((row) => (row.patch as { name: string }).name === name)!.patch as {
+				body: string;
+				visibility?: string;
+			};
+		expect(stripSecretsForPlayers(patch('Harrow').body)).toBe('Harrow sells rope.');
+		expect(patch('Harrow').body).toContain('poisoned');
+		expect(patch('Harrow')).not.toHaveProperty('visibility');
+		// Only the hidden passages name him, so he is the GM's alone.
+		expect(patch('The Drowned Man')).toMatchObject({ visibility: 'gm_only' });
+		expect(rows).toHaveLength(2);
+		// The first reading never held the hidden passage, so nothing open can come from it.
+		const firstReading = model.doGenerateCalls.slice(0, 2);
+		expect(JSON.stringify(firstReading.map((call) => call.prompt.slice(1)))).not.toContain(
+			'poisoned'
+		);
+	});
+
+	// The page a preview import put wholly in a GM note: two ordinary sentences and a comment the
+	// model said nothing about.
+	it('keeps the comment of a page on its own entry, whatever the model says of it', async () => {
+		const open = 'La torre guarda il porto. Di notte Ilda tiene acceso il fuoco.';
+		const { rows } = await importAndAccept(
+			'obsidian',
+			{ 'Torre del Faro.md': `${open}\n\n%% GM: il fuoco chiama i contrabbandieri. %%\n` },
+			[['Torre del Faro.md', [['Torre del Faro', open]]]],
+			false,
+			'as proposed',
+			{ 'Torre del Faro.md': [] }
+		);
+		const { body } = rows[0]!.patch as { body: string };
+		expect(stripSecretsForPlayers(body)).toBe(open);
+		expect(body).toContain(':::gmnote\nGM: il fuoco chiama i contrabbandieri.\n:::');
+	});
+
+	const HIDDEN_PAGE = 'Rumours.md';
+	const TWO_PAGES = {
+		[HIDDEN_PAGE]: 'Rumours at the quay.\n\n%% Harrow is the Black Fox. %%\n',
+		'Harrow.md': 'Harrow sells rope.\n'
+	};
+	const OPENLY: [string, [string, string][]] = ['Harrow.md', [['Harrow', 'Harrow sells rope.']]];
+	it.each([
+		['the hidden page', [[HIDDEN_PAGE, []], OPENLY]],
+		['the open page', [OPENLY, [HIDDEN_PAGE, []]]]
+	] as [string, Parameters<typeof importAndAccept>[2]][])(
+		'puts no hidden name on an open entry, %s read first',
+		async (_, pages) => {
+			const { rows } = await importAndAccept('obsidian', TWO_PAGES, pages, false, 'as proposed', {
+				[HIDDEN_PAGE]: [['Harrow', 'Harrow is the Black Fox.', ['the Black Fox']]]
+			});
+
+			expect(rows).toHaveLength(1);
+			const patch = rows[0]!.patch as { body: string; aliases: unknown[]; visibility?: string };
+			expect(patch).not.toHaveProperty('visibility');
+			expect(patch.aliases).toEqual([]);
+			expect(stripSecretsForPlayers(patch.body)).toBe('Harrow sells rope.');
+			expect(patch.body).toContain('Black Fox');
+		}
+	);
+
+	// The model says nothing of the comment, and the new open line may not replace the entry's text.
+	it('adds what a page hides to an entry whose text it may not replace', async () => {
+		await db.insert(entity).values({
+			universeId,
+			kindId: SHIPPED_ENTITY_KIND_ID.character,
+			name: 'Harrow',
+			slug: 'harrow',
+			body: 'Harrow keeps a stall at the market and owes the ferryman for three winters.'
+		});
+
+		const { rows } = await importAndAccept(
+			'obsidian',
+			{ 'Harrow.md': 'Harrow sells rope.\n\n%% She poisoned the well. %%\n' },
+			[['Harrow.md', [['Harrow', 'Harrow sells rope.']]]],
+			false,
+			'as proposed',
+			{ 'Harrow.md': [] }
+		);
+
+		expect(rows[0]!.patch).toMatchObject({
+			after:
+				'Harrow keeps a stall at the market and owes the ferryman for three winters.\n\n' +
+				':::gmnote\nShe poisoned the well.\n:::'
+		});
 	});
 
 	it('gives an open entry no name its source keeps private', async () => {
@@ -324,12 +419,10 @@ describe('a Kanka export through the job', () => {
 				'Harrow.md':
 					'# Harrow\n\nHarrow, called Ropey, sells rope.\n\n<!-- Harrow is the Pale Widow. -->\n'
 			},
-			[
-				[
-					'Harrow.md',
-					[['Harrow', 'Harrow sells rope and is the Pale Widow.', ['Ropey', 'the Pale Widow']]]
-				]
-			]
+			[['Harrow.md', [['Harrow', 'Harrow, called Ropey, sells rope.', ['Ropey']]]]],
+			true,
+			'as proposed',
+			{ 'Harrow.md': [['Harrow', 'Harrow is the Pale Widow.', ['the Pale Widow']]] }
 		);
 		const [harrow] = await entryNamed('Harrow');
 		expect(harrow!.aliases.map((alias) => alias.text)).toEqual(['Ropey']);
@@ -350,7 +443,10 @@ describe('a Kanka export through the job', () => {
 			await importAndAccept(
 				'generic',
 				{ [path]: 'Harrow sells rope.\n\n<!-- Harrow is the Pale Widow. -->\n' },
-				[[path, [['Harrow', 'Harrow sells rope and is the Pale Widow.', ['the Pale Widow']]]]]
+				[[path, [['Harrow', 'Harrow sells rope.']]]],
+				true,
+				'as proposed',
+				{ [path]: [['Harrow', 'Harrow is the Pale Widow.', ['the Pale Widow']]] }
 			);
 			const [harrow] = await entryNamed('Harrow');
 			expect(harrow!.aliases).toEqual([]);

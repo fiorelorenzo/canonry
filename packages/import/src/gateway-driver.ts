@@ -49,6 +49,7 @@ import type { LoadedPlaybook, ImportModelPurpose } from './playbook.js';
 import type { SourceReader } from './sources.js';
 import type { ImageStore } from './images.js';
 import { createDocumentRunContext, createImportTools, type DocumentRunContext } from './tools.js';
+import { fileNames, isWhollyHidden, splitHidden, type HiddenPassage } from './hidden.js';
 import type { ImportEntityKind } from '@canonry/tools';
 import { loopLogger, type LoopLogger } from './logging.js';
 import {
@@ -556,6 +557,32 @@ function* drain(ctx: DocumentRunContext): Generator<JobEvent> {
 	yield* ends;
 }
 
+/** LOR-1988: the second reading of a document that hides something, asked once the open one is
+ * done. What is proposed from here on is written where players never read it. `kept` says an
+ * entry named after the page was proposed, on which the runner writes the passages whole. */
+function hiddenMessage(passages: HiddenPassage[], kept: boolean): ModelMessage {
+	return {
+		role: 'user',
+		content:
+			'The source_read above left out the passages this document keeps from players. They are ' +
+			'below, each after its character offsets. Everything you propose from now on is kept ' +
+			'from players. ' +
+			(kept
+				? 'What they say of the entry this page is named after is already kept on it, word ' +
+					'for word. Record what else they add:\n' +
+					'- for any other entry they are about, one you already proposed included, call ' +
+					'entity_propose with its name and a summary of what these passages say about it;\n'
+				: 'Record all of what they add:\n' +
+					'- for every entry they are about, one you already proposed included, call ' +
+					'entity_propose with its name and a summary of what these passages say about it; ' +
+					'a passage that names nobody is about what this page describes;\n') +
+			'- call entity_propose for an entry only they name, and relation_propose for a tie ' +
+			'they state.\n' +
+			'Take evidenceSpan from the offsets below. Then call job_finish.\n\n' +
+			passages.map((p) => `[${p.start}-${p.end}]\n${p.text}`).join('\n\n')
+	};
+}
+
 /** Runs the bounded tool-calling loop for exactly one document, yielding events as
  * each step resolves. Returns (without throwing) on completion, on hitting the
  * playbook's step ceiling, on cancellation, or on hitting the job's credit ceiling -
@@ -575,9 +602,13 @@ async function* runDocument(params: RunDocumentParams): AsyncGenerator<JobEvent>
 	// gets its own chance to `source_read` the path and see the real error.
 	let documentLanguage: Locale | null = null;
 	let sourceText = '';
+	let hidden: HiddenPassage[] = [];
 	try {
 		sourceText = (await params.sources.read(document.sourcePath)).content;
 		documentLanguage = detectLanguage(sourceText);
+		if (!isWhollyHidden(sourceText)) {
+			hidden = splitHidden(document.sourcePath, sourceText).hidden;
+		}
 	} catch {
 		documentLanguage = null;
 	}
@@ -588,6 +619,7 @@ async function* runDocument(params: RunDocumentParams): AsyncGenerator<JobEvent>
 		documentLanguage,
 		sourceText
 	);
+	ctx.hidden = hidden;
 	const enabledTools = new Set<string>(playbook.tools);
 	const tools = createImportTools(
 		ctx,
@@ -857,8 +889,6 @@ async function* runDocument(params: RunDocumentParams): AsyncGenerator<JobEvent>
 				latencyMs
 			};
 
-			yield* drain(ctx);
-
 			for (const call of outcome.toolCalls) {
 				params.logger.log({
 					event: 'tool_call',
@@ -891,6 +921,15 @@ async function* runDocument(params: RunDocumentParams): AsyncGenerator<JobEvent>
 		// came before it. That is the point: a document that needed one retry on step 4
 		// should not read any different to a later step than a document that never did.
 		messages = [...messages, ...outcome.responseMessages];
+		if (ctx.askHidden && !ctx.readingHidden) {
+			ctx.readingHidden = true;
+			// A second job_finish is not a loop.
+			ctx.lastToolCall = null;
+			const kept = fileNames(document.sourcePath, sourceText).some((name) =>
+				ctx.openNames.has(name)
+			);
+			messages = [...messages, hiddenMessage(ctx.hidden, kept)];
+		}
 		if (messages.at(-1)?.role === 'assistant') messages = [...messages, carryOnMessage()];
 
 		// issue #134: the AI SDK already skips executing an invalid tool call (a response
@@ -926,6 +965,8 @@ async function* runDocument(params: RunDocumentParams): AsyncGenerator<JobEvent>
 				detail: `${invalidToolCalls.length} of ${outcome.toolCalls.length} tool call(s) in this step failed to parse, most likely truncated by the output limit`
 			};
 		}
+		// After the loss is told: a `job_finish` among the calls that parsed settles the document.
+		yield* drain(ctx);
 		nextPurposeIsMultimodal = outcome.toolCalls.some((call) => call.toolName === 'page_image');
 
 		if (ctx.finished) return;
