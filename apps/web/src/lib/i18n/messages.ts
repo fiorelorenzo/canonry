@@ -3538,6 +3538,7 @@ export interface Messages {
 				embedding: string;
 				image: string;
 				rerank: string;
+				import: string;
 			};
 			saved: string;
 			/** #768: the third intro paragraph, ending right before the real

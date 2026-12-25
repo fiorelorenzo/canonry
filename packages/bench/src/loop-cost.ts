@@ -70,7 +70,7 @@ interface DocumentRun {
 
 interface LoopCostReport {
 	ranAt: string;
-	cheapModel: string;
+	importModel: string;
 	premiumModel: string;
 	revision: 'v1' | 'v2';
 	runs: DocumentRun[];
@@ -224,7 +224,7 @@ function renderReport(report: LoopCostReport): string {
 	const lines: string[] = [
 		`# Loop cost, issue #271`,
 		'',
-		`Ran ${report.ranAt} against \`${report.cheapModel}\` (cheap) and \`${report.premiumModel}\` (premium), corpus revision ${report.revision}.`,
+		`Ran ${report.ranAt} against \`${report.importModel}\` (import) and \`${report.premiumModel}\` (premium), corpus revision ${report.revision}.`,
 		'',
 		'Token columns are characters divided by four, this repo\u2019s convention; the last column is what the provider itself reported for the same call.',
 		'',
@@ -345,7 +345,7 @@ async function main(): Promise<void> {
 	const db = createDb(url, { max: 4, quiet: true });
 	const report: LoopCostReport = {
 		ranAt: new Date().toISOString(),
-		cheapModel: '',
+		importModel: '',
 		premiumModel: '',
 		revision,
 		runs: []
@@ -354,9 +354,9 @@ async function main(): Promise<void> {
 	try {
 		await benchFixture(db);
 		await topUpCredits(db);
-		const cheap = await resolveModel(db, 'cheap');
+		const extraction = await resolveModel(db, 'import');
 		const premium = await resolveModel(db, 'premium');
-		report.cheapModel = `${cheap.provider}/${cheap.modelId}`;
+		report.importModel = `${extraction.provider}/${extraction.modelId}`;
 		report.premiumModel = `${premium.provider}/${premium.modelId}`;
 
 		for (const source of only.length > 0 ? only : ALL_SOURCES) {

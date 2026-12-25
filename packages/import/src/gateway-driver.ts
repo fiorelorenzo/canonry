@@ -243,9 +243,9 @@ function estimateWorstCaseCredits(
  * (`anthropic/claude-haiku-4.5`, six-step probe: 0 of 5 calls after the first cached without
  * it, 5 of 5 and 97.2% of input tokens with it). On Google, OpenAI and DeepSeek the gateway
  * documents it as a no-op, because those providers cache implicitly whether or not anyone
- * asks, and today's `cheap` row is one of them. It is set unconditionally anyway: it costs
- * one field on a request that already exists, and the loop must not depend on which row is
- * active for its prefix to be cacheable. */
+ * asks, and today's `import` row is one of them. It is set unconditionally anyway: it costs
+ * one field on a request that already exists, and the loop must not depend on which row is active for its prefix to be
+ * cacheable. */
 const STABLE_PREFIX_CACHE_CONTROL = { gateway: { caching: 'auto' } } as const;
 
 /** What one `generateText` step produced, narrowed to exactly what the loop needs -
@@ -522,6 +522,18 @@ function retryWithSmallerAskMessage(): ModelMessage {
 			'the response was cut off before it finished. Propose fewer things this turn - ' +
 			"a handful, not everything that's left - call checkpoint, and continue with the " +
 			'rest on your next turn.'
+	};
+}
+
+/** Sent after a turn that called nothing: Claude refuses a request that ends on the model's
+ * own turn (HTTP 400, "does not support assistant message prefill"), which would fail the
+ * document. */
+function carryOnMessage(): ModelMessage {
+	return {
+		role: 'user',
+		content:
+			'Your last response called no tool. If this document is done, call job_finish; ' +
+			'otherwise carry on with the tools.'
 	};
 }
 
@@ -853,6 +865,7 @@ async function* runDocument(params: RunDocumentParams): AsyncGenerator<JobEvent>
 		// came before it. That is the point: a document that needed one retry on step 4
 		// should not read any different to a later step than a document that never did.
 		messages = [...messages, ...outcome.responseMessages];
+		if (messages.at(-1)?.role === 'assistant') messages = [...messages, carryOnMessage()];
 
 		// issue #134: the AI SDK already skips executing an invalid tool call (a response
 		// it could not parse against the tool's schema - most plausibly here, one truncated

@@ -176,7 +176,7 @@ function mostRelations(
 
 export const extractTask: BenchTask = {
 	id: 'extract',
-	purpose: 'cheap',
+	purpose: 'import',
 	measures:
 		'runs the real import loop over one document per source format and scores the entities and relations it proposed against the corpus gold',
 	caseIds: () => CASES.map((c) => c.id),

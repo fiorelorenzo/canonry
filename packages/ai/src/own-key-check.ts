@@ -22,7 +22,7 @@ export type OwnKeyCheck =
 const CHECK_LIMIT_MS = 30_000;
 
 async function routedModel(db: Db, provider: string): Promise<ResolvedModel | null> {
-	for (const purpose of ['cheap', 'premium', 'multimodal'] as const) {
+	for (const purpose of ['cheap', 'premium', 'multimodal', 'import'] as const) {
 		try {
 			const model = await resolveModel(db, purpose);
 			if (model.provider === provider) return model;

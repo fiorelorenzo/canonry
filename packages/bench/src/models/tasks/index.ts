@@ -10,7 +10,8 @@ import { askTask } from './ask.js';
 import { pageTask } from './page.js';
 
 const TASKS: Record<BenchPurpose, BenchTask[]> = {
-	cheap: [rankTask, auditTask, extractTask],
+	cheap: [rankTask, auditTask],
+	import: [extractTask],
 	premium: [diffTask, completeTask, askTask],
 	multimodal: [pageTask]
 };

@@ -106,12 +106,12 @@ describe('pdf playbook (issue #39, SPEC.md §6.6)', () => {
 		});
 
 		// the step right after the page_image call must have escalated to the multimodal
-		// purpose (gateway-driver.ts): step 1 reads text (cheap), step 2 issues page_image
-		// itself (still cheap - the escalation applies to the *next* step), step 3 is where
+		// purpose (gateway-driver.ts): step 1 reads text (import), step 2 issues page_image
+		// itself (still import - the escalation applies to the *next* step), step 3 is where
 		// the model actually looks at the rendered page and proposes from it (multimodal)
 		const usageEvents = events.filter((e) => e.type === 'usage');
-		expect(usageEvents[0]).toMatchObject({ purpose: 'cheap' });
-		expect(usageEvents[1]).toMatchObject({ purpose: 'cheap' });
+		expect(usageEvents[0]).toMatchObject({ purpose: 'import' });
+		expect(usageEvents[1]).toMatchObject({ purpose: 'import' });
 		expect(usageEvents[2]).toMatchObject({ purpose: 'multimodal' });
 
 		const finished = events.find((e) => e.type === 'progress' && e.status === 'finished');

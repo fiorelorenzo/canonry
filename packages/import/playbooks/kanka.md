@@ -3,7 +3,7 @@ id: kanka
 version: 5
 name: Kanka campaign export
 description: Imports a Kanka campaign export, one entry at a time, with its relations.
-modelPurpose: cheap
+modelPurpose: import
 stepBudget: 50
 ---
 

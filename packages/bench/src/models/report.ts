@@ -29,7 +29,6 @@ export const MONTHLY_VOLUME: Record<
 	{ operation: string; calls: number; taskId: string }[]
 > = {
 	cheap: [
-		{ operation: 'import extraction, one call per document', calls: 214, taskId: 'extract' },
 		{ operation: 'propagate.plan, one per save', calls: 80, taskId: 'rank' },
 		{ operation: 'audit.flag, up to five pairs per save', calls: 240, taskId: 'audit' }
 	],
@@ -37,6 +36,9 @@ export const MONTHLY_VOLUME: Record<
 		{ operation: 'propagate.diff, ~7 entries on a third of plans', calls: 190, taskId: 'diff' },
 		{ operation: 'ask.answer', calls: 40, taskId: 'ask' },
 		{ operation: 'entry.complete', calls: 12, taskId: 'complete' }
+	],
+	import: [
+		{ operation: 'import extraction, one call per document', calls: 214, taskId: 'extract' }
 	],
 	multimodal: [{ operation: 'page_image, scanned pages in an import', calls: 20, taskId: 'page' }]
 };

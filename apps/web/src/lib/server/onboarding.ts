@@ -1163,7 +1163,7 @@ export class DeterministicExtractionDriver implements ImportDriver {
 				}
 
 				// issue #133: this still drives job-runner.ts's per-call `model_call` write
-				// (agent 'import', operation `import.cheap`, zero tokens and zero cost since
+				// (agent 'import', operation `import.extract`, zero tokens and zero cost since
 				// nothing real ran) - a fake extractor gets the same bookkeeping shape a real
 				// gateway call would, rather than a special case. The real per-document charge
 				// stays job-runner.ts's own `chargeFor('import.document')` call, applied once
@@ -1175,7 +1175,7 @@ export class DeterministicExtractionDriver implements ImportDriver {
 					jobId,
 					documentId: document.id,
 					step,
-					purpose: 'cheap',
+					purpose: 'import',
 					provider: 'deterministic-fake',
 					modelId: 'onboarding-fake-extractor-v1',
 					inputTokens: 0,
