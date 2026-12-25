@@ -2,7 +2,9 @@
  * Finding entries, at the shipped settings only: what Ask retrieves (`retrieveForUniverse`) for
  * the gold questions, and what the table's search shows for what a GM types while a player waits
  * (the names' index, then meaning). `valdoria` is the sample canon alone; `valdris` is the same
- * canon with a community world indexed beside it as a source, which is what crowds it.
+ * canon with a community world indexed beside it as a source, which is what crowds it. `luca` is
+ * the real notebook's world, asked its own questions: a source answers when its entry's text
+ * holds one of the question's facts.
  *
  * The thresholds themselves are derived by `retrieval-sweep` and `table-search-sweep`.
  */
@@ -27,7 +29,15 @@ import { worldV1 } from '../corpus/valdoria-reach.js';
 import { benchEmbedder, benchReranker } from '../embedder.js';
 import { indexCorpus } from '../index-corpus.js';
 import { indexVault } from '../index-vault.js';
-import { defineSuite, type Metrics } from '../suite.js';
+import { flatten } from '../pages.js';
+import { defineSuite, type BenchContext, type Metrics, type World } from '../suite.js';
+import {
+	labelledQuestions,
+	questionSources,
+	searchQuestions,
+	type RealQuestion
+} from './real-questions.js';
+import { shared } from './real-worlds.js';
 import { freshUniverse } from './seeding.js';
 
 interface Item {
@@ -37,6 +47,80 @@ interface Item {
 	language: 'en' | 'it';
 	/** Entry slugs that answer it. None: no canon holds it and nothing should be shown. */
 	relevant: string[];
+	/** A question about a real world, scored by the facts its sources hold. */
+	real?: RealQuestion;
+}
+
+/** The sources Ask's retrieval is scored on. */
+const SOURCES = 12;
+
+const realItems = (): Item[] =>
+	[
+		...labelledQuestions().map((q) => ['labelled', q] as const),
+		...searchQuestions().map((q) => ['search', q] as const)
+	].map(([set, q]) => ({
+		id: `ask/${set}/${q.id}`,
+		kind: 'ask',
+		query: q.question,
+		language: q.language,
+		relevant: [],
+		real: q
+	}));
+
+const plain = (text: string) =>
+	flatten(text.replace(/^:::(secret|gmnote)?\s*$/gm, '')).toLowerCase();
+
+/** A real world's question: how many of its facts the first sources hold, of those any entry
+ * holds, and how high the first such source stands. A fact no entry holds is counted in
+ * `factsNowhere` and left out, and a question with no other has no recall and no rank. */
+function foundFacts(rows: readonly string[], bodies: ReadonlyMap<string, string>, q: RealQuestion) {
+	const shown = rows.slice(0, SOURCES);
+	const facts = q.facts.map(plain);
+	const held = facts.filter((fact) => [...bodies.values()].some((body) => body.includes(fact)));
+	const answers = (row: string) => held.some((fact) => bodies.get(row)?.includes(fact));
+	const first = shown.findIndex(answers);
+	const metrics: Metrics = {};
+	if (held.length > 0) {
+		metrics.rank = first === -1 ? 0 : 1 / (first + 1);
+		metrics.recall =
+			held.filter((fact) => shown.some((row) => bodies.get(row)?.includes(fact))).length /
+			held.length;
+	}
+	metrics.factsNowhere = facts.length - held.length;
+	return metrics;
+}
+
+/** The real world's retrieval, its sources named by entry. */
+async function realSearch(ctx: BenchContext, world: World) {
+	const { universeId, built, idByName } = await shared(ctx, world.id);
+	const names = new Map([...idByName].map(([name, id]) => [id, name]));
+	const bodies = new Map(built.entries.map((e) => [e.name, plain(e.body)]));
+	const embedding = await resolveModel(ctx.db, 'embedding');
+	const { embeddingModel } = await resolveOwnCanon(ctx.db, universeId, embedding);
+	const embed = await benchEmbedder(ctx.db, universeId);
+	const reranker = benchReranker(ctx.db, universeId);
+	return async (item: Item): Promise<Metrics> => {
+		const [queryVector] = await embed([item.query]);
+		if (!queryVector) throw new Error('no query vector');
+		const hits = await retrieveForUniverse({
+			db: ctx.db,
+			embeddingModel,
+			universeId,
+			queryVector,
+			queryText: item.query,
+			reranker
+		});
+		const rows = [
+			...new Set(
+				hits.map((hit) => names.get(hit.payload.url.replace('canonry://entity/', '')) ?? '')
+			)
+		];
+		ctx.keep({ query: item.query, rows });
+		const q = item.real!;
+		const checkedShare = q.status === 'checked' ? 1 : 0;
+		if (q.unanswerable) return { shownUnanswerable: Math.min(rows.length, SOURCES), checkedShare };
+		return { ...foundFacts(rows, bodies, q), checkedShare };
+	};
 }
 
 const numbered = (n: number) => String(n + 1).padStart(2, '0');
@@ -80,20 +164,24 @@ function found(rows: readonly string[], relevant: readonly string[]): Metrics {
 
 export const searchSuite = defineSuite<Item>({
 	id: 'search',
-	worlds: ['valdoria', 'valdris'],
+	worlds: ['valdoria', 'valdris', 'luca'],
 	metrics: {
 		recall: { kind: 'quality', direction: 'higher' },
 		rank: { kind: 'quality', direction: 'higher' },
 		/** A query no canon answers showed no row. */
 		quiet: { kind: 'quality', direction: 'higher' },
-		offTopicRows: { kind: 'info', direction: 'lower' }
+		offTopicRows: { kind: 'info', direction: 'lower' },
+		shownUnanswerable: { kind: 'info', direction: 'lower' },
+		factsNowhere: { kind: 'info', direction: 'lower' },
+		checkedShare: { kind: 'info', direction: 'higher' }
 	},
-	digest: () =>
+	digest: (world) =>
 		createHash('sha256')
-			.update(JSON.stringify([ITEMS, worldV1]))
+			.update(world.id === 'luca' ? questionSources() : JSON.stringify([ITEMS, worldV1]))
 			.digest('hex'),
-	cases: () => ITEMS,
+	cases: (_tier, world) => (world.id === 'luca' ? realItems() : ITEMS),
 	async prepare(ctx, world) {
+		if (world.id === 'luca') return realSearch(ctx, world);
 		const universeId = await freshUniverse(ctx, `bench-search-${world.id}`, 'Valdoria Reach');
 		const seeded = await seedWorld(ctx.db, universeId, worldV1);
 		const embedding = await resolveModel(ctx.db, 'embedding');

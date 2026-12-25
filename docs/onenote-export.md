@@ -107,7 +107,7 @@ somewhere else. Two sharper measurements off the same three files:
   on those pages is 18.7 per cent of the two sections. The pages that go are a run, not a
   scatter: five consecutive history pages, and then seventeen consecutive dungeon pages.
 - **Printed pages agree.** OneNote prints the section's name into every page footer, so the
-  notebook `.pdf`'s 161 footers can be counted by section: 80 pages of `Note Storia`, 39 of
+  notebook `.pdf`'s 161 footers can be counted by section: 80 pages of `Appunti Cronache`, 39 of
   `Mondo`, 42 of a third section that was never exported on its own. The section-scope files
   render those same two sections in 105 and 49 pages. That is 35 printed pages of 154 gone,
   22.7 per cent, and it is the same loss seen through the printer rather than through a
@@ -213,7 +213,7 @@ advice for one format.** #604's finding stands for `.mht` and `.pdf`, and does n
 generalise to the package. Comparing the two section-scope `.one` files against the same
 two sections inside the `.onepkg`: every page present, 23 of 23 and 52 of 52, no title
 missing, page order and `PageLevel` identical, and 0.00 and 0.28 per cent of tokens with no
-counterpart. That 0.28 is one page, `Stati, Nazioni e Organizzazioni`, and its own
+counterpart. That 0.28 is one page, `Regni e Confraternite`, and its own
 timestamps settle it: `2024-04-08` inside the package against `2026-08-21` in the section
 file, so the GM edited it between the two exports. This is the case §6.10 was careful to
 rule out for the `.xps` and that is genuinely present here. So the guide asks for a
@@ -232,7 +232,7 @@ above records in the other direction. So the reader is at parity or slightly ahe
 
 **The corpus has no embedded image and no content table**, which is worth writing down
 because the reader reports zero of both and that looks like a bug until checked. The single
-`image/png` part in `Note Storia.mht` is a **note-tag icon**: `<img ... width=16 height=16
+`image/png` part in `Appunti Cronache.mht` is a **note-tag icon**: `<img ... width=16 height=16
 alt=Contatto>`, OneNote's glyph for its own Contact tag, which [MS-ONE] models as a
 `NoteTag` on a paragraph rather than as an image. And the 48 `<table>` elements in that same
 file are the exporter's layout scaffolding, `cols=3` with cells of `width:1px;height:1px;

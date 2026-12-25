@@ -2213,7 +2213,7 @@ async function materializeDocumentProposals(
 
 		// Issue #628: the label matched the chosen type's *inverse*, so the row belongs in
 		// the type's own direction - the resolver already ran its admission check that way.
-		// "X Astartes 5 ha come membro Myra" is the shipped `member of` read backwards, and
+		// "X Compagnia 5 ha come membro Lena" is the shipped `member of` read backwards, and
 		// writing it as the model phrased it is what made the accept meet faction ->
 		// character on a type that admits character -> faction. Both the relation candidate
 		// and the vocabulary patch below use these rather than the payload's own order.

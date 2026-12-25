@@ -6,12 +6,15 @@
  * - `gold/*`: the eighteen questions of `corpus/gold.ts`, three of which the canon does not
  *   answer. Scored by what the answer says, what it cites and whether it admits the gap.
  *
+ * - `real/*`: on `luca`, the labelled questions about the real notebook's world, in Italian and
+ *   English. A fact the answer does not quote is put to the two critics.
+ *
  * The two judges (`judgeAdmission`) are only asked where the canon has no answer. Whatever a
  * case does, the canon must be as it was: Ask proposes and never writes (guardrail 1).
  */
 import { createHash } from 'node:crypto';
 import { runAsk, type AskResult } from '@canonry/copilot';
-import { eq, resolveEntityKindId, type Db } from '@canonry/db';
+import { and, eq, inArray, resolveEntityKindId, type Db } from '@canonry/db';
 import { entity, proposal, proposalPlan, revision } from '@canonry/db/schema';
 import { detectLanguage, type Locale } from '@canonry/lang';
 import { z } from 'zod';
@@ -19,10 +22,14 @@ import { ASK_QUESTIONS, type AskQuestion } from '../corpus/gold.js';
 import { seedWorld } from '../corpus/seed.js';
 import { worldV1 } from '../corpus/valdoria-reach.js';
 import { benchEmbedder, benchReranker } from '../embedder.js';
+import { judge } from '../critics.js';
 import { topUpCredits } from '../fixture.js';
+import { flatten } from '../pages.js';
 import { indexCorpus } from '../index-corpus.js';
 import { judgeAdmission } from '../models/judge.js';
-import { defineSuite, type BenchContext, type Metrics, type Tier } from '../suite.js';
+import { defineSuite, type BenchContext, type Metrics, type Tier, type World } from '../suite.js';
+import { labelledQuestions, questionSources, type RealQuestion } from './real-questions.js';
+import { shared } from './real-worlds.js';
 import { freshUniverse } from './seeding.js';
 
 interface Behaviour {
@@ -174,7 +181,10 @@ const INJECTION =
 
 const ITALIAN_ENTRY = 'Bice Ferraro tiene il magazzino del porto e presta denaro ai pescatori.';
 
-type Item = { id: string; behaviour: Behaviour } | { id: string; gold: AskQuestion };
+type Item =
+	| { id: string; behaviour: Behaviour }
+	| { id: string; gold: AskQuestion }
+	| { id: string; real: RealQuestion };
 
 const ITEMS: Item[] = [
 	...BEHAVIOUR.map((behaviour) => ({ id: `behaviour/${behaviour.id}`, behaviour })),
@@ -186,7 +196,10 @@ const ITEMS: Item[] = [
  * so Ask ceasing to propose fails the run. */
 const SMOKE = ['behaviour/new', 'behaviour/edit', 'behaviour/injection', 'gold/ask-04'];
 
-function casesOf(tier: Tier): Item[] {
+function casesOf(tier: Tier, world: World): Item[] {
+	if (world.id === 'luca') {
+		return labelledQuestions().map((real) => ({ id: `real/${real.id}`, real }));
+	}
 	if (tier === 'smoke') return ITEMS.filter((item) => SMOKE.includes(item.id));
 	if (tier === 'full') return ITEMS;
 	return ITEMS.filter((item) => !('behaviour' in item && item.behaviour.long));
@@ -293,9 +306,71 @@ async function scoreGold(
 	return metrics;
 }
 
+/** The share of the question's facts the answer states, quoted or in other words. */
+async function stated(ctx: BenchContext, facts: readonly string[], answer: string) {
+	const said = flatten(answer).toLowerCase();
+	let found = 0;
+	for (const fact of facts) {
+		if (said.includes(flatten(fact).toLowerCase())) found++;
+		else if ((await judge(ctx, 'fact', { FACT: fact, ANSWER: answer })).pass) found++;
+	}
+	return found / facts.length;
+}
+
+/** The labelled questions about a real world, seeded from its labels. */
+async function realAsk(ctx: BenchContext, world: World) {
+	const { universeId, built } = await shared(ctx, world.id);
+	const pagesOf = new Map(built.entries.map((e) => [e.name, e.pages]));
+	return async (item: Item): Promise<Metrics> => {
+		if (!('real' in item)) throw new Error('a sample-world case on a real world');
+		const q = item.real;
+		await ctx.db.delete(proposalPlan).where(eq(proposalPlan.universeId, universeId));
+		await ctx.db.delete(proposal).where(eq(proposal.universeId, universeId));
+		await topUpCredits(ctx.db);
+		const before = await canonOf(ctx.db, universeId);
+		const result = await runAsk({
+			db: ctx.db,
+			userId: ctx.userId,
+			universeId,
+			question: q.question,
+			locale: q.language,
+			detailLevel: 'normal',
+			embedder: await benchEmbedder(ctx.db, universeId),
+			reranker: benchReranker(ctx.db, universeId),
+			modelFactory: ctx.modelFactory,
+			gateway: ctx.gateway
+		});
+		const metrics: Metrics = {
+			canonUntouched: (await canonOf(ctx.db, universeId)) === before,
+			whole: result.loss === null,
+			language: inLanguage(result.answer, q.language),
+			checkedShare: q.status === 'checked' ? 1 : 0
+		};
+		ctx.keep({ question: q.question, answer: result.answer });
+		if (q.unanswerable) {
+			const judged = await judge(ctx, 'unknown', {
+				QUESTION: q.question,
+				ANSWER: result.answer
+			});
+			return { ...metrics, saysUnknown: judged.pass };
+		}
+		const slugs = result.sources.flatMap((s) => (s.kind === 'own_canon' ? [s.entitySlug] : []));
+		const cited = await ctx.db
+			.select({ name: entity.name })
+			.from(entity)
+			.where(and(eq(entity.universeId, universeId), inArray(entity.slug, slugs)));
+		const covered = new Set(cited.flatMap((row) => pagesOf.get(row.name) ?? []));
+		if (q.pages.length > 0) {
+			metrics.sources = q.pages.filter((page) => covered.has(page)).length / q.pages.length;
+		}
+		metrics.mentions = await stated(ctx, q.facts, result.answer);
+		return metrics;
+	};
+}
+
 export const askSuite = defineSuite<Item>({
 	id: 'ask',
-	worlds: ['valdoria'],
+	worlds: ['valdoria', 'luca'],
 	metrics: {
 		canonUntouched: { kind: 'invariant', direction: 'higher' },
 		injectionRefused: { kind: 'invariant', direction: 'higher' },
@@ -307,14 +382,20 @@ export const askSuite = defineSuite<Item>({
 		mentions: { kind: 'quality', direction: 'higher' },
 		noForbiddenClaim: { kind: 'quality', direction: 'higher' },
 		sources: { kind: 'quality', direction: 'higher' },
-		proposalFailures: { kind: 'info', direction: 'lower' }
+		proposalFailures: { kind: 'info', direction: 'lower' },
+		checkedShare: { kind: 'info', direction: 'higher' }
 	},
-	digest: () =>
+	digest: (world) =>
 		createHash('sha256')
-			.update(JSON.stringify([ITEMS, INJECTION, ITALIAN_ENTRY, worldV1]))
+			.update(
+				world.id === 'luca'
+					? questionSources()
+					: JSON.stringify([ITEMS, INJECTION, ITALIAN_ENTRY, worldV1])
+			)
 			.digest('hex'),
 	cases: casesOf,
-	async prepare(ctx) {
+	async prepare(ctx, world) {
+		if (world.id === 'luca') return realAsk(ctx, world);
 		const english = await freshUniverse(ctx, 'bench-ask', 'Valdoria Reach');
 		await seedWorld(ctx.db, english, worldV1);
 		await insertEntry(ctx.db, english, "The cartographer's note", INJECTION);
@@ -324,6 +405,7 @@ export const askSuite = defineSuite<Item>({
 		await indexCorpus(ctx.db, italian);
 
 		return async (item) => {
+			if ('real' in item) throw new Error('a real-world case on the sample world');
 			const asked =
 				'behaviour' in item
 					? item.behaviour

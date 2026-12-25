@@ -90,7 +90,7 @@ export type RelationTypeResolution = {
 	 *
 	 * This used to be the caller's own job to re-derive with an exported `isInverseMatch`,
 	 * and no caller ever did it, which is #628's three `member of` refusals: the notebook
-	 * said "X Astartes 5 ha come membro Myra", rung 1b matched the shipped `member of`'s
+	 * said "X Compagnia 5 ha come membro Lena", rung 1b matched the shipped `member of`'s
 	 * Italian inverse label and checked admission on the swapped pair (character ->
 	 * faction, admitted), and then `job-runner.ts` wrote the ends as the model gave them,
 	 * so the accept met faction -> character and #191 refused it. A fact the resolver

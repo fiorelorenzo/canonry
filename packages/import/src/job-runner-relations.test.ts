@@ -227,8 +227,8 @@ describe('a first import of a page hierarchy: both ends of every relation are ne
 			.insert(universe)
 			.values({
 				ownerUserId: userId,
-				name: 'Nuova Luce',
-				slug: `nuova-luce-${randomUUID().slice(0, 8)}`,
+				name: 'Alba Grigia',
+				slug: `alba-grigia-${randomUUID().slice(0, 8)}`,
 				kind: 'homebrew'
 			})
 			.returning();
@@ -307,7 +307,7 @@ describe('a first import of a page hierarchy: both ends of every relation are ne
 	const HARBOUR: Script = {
 		page: {
 			id: 'doc-1',
-			sourcePath: 'Nuova Luce/Harbour/Docks.htm',
+			sourcePath: 'Alba Grigia/Harbour/Docks.htm',
 			text: 'The Docks sit under the Harbour district and answer to its warden.'
 		},
 		entities: [
@@ -359,7 +359,7 @@ describe('a first import of a page hierarchy: both ends of every relation are ne
 		const link = proposals.find((p) => p.kind === 'relation');
 		expect(stringField(link?.evidence, 'documentId')).toBe('doc-1');
 		expect(stringField(objectField(link?.evidence, 'sourceRef'), 'path')).toBe(
-			'Nuova Luce/Harbour/Docks.htm'
+			'Alba Grigia/Harbour/Docks.htm'
 		);
 		expect(objectField(link?.evidence, 'evidenceSpan')).toEqual({ start: 0, end: 40 });
 		expect(link?.rationale, 'and a sentence rather than a score').not.toBe('');
@@ -417,7 +417,7 @@ describe('a first import of a page hierarchy: both ends of every relation are ne
 		const first: Script = {
 			page: {
 				id: 'doc-1',
-				sourcePath: 'Nuova Luce/Harbour.htm',
+				sourcePath: 'Alba Grigia/Harbour.htm',
 				text: 'The Harbour district runs the whole waterfront.'
 			},
 			entities: [
@@ -434,7 +434,7 @@ describe('a first import of a page hierarchy: both ends of every relation are ne
 		const second: Script = {
 			page: {
 				id: 'doc-2',
-				sourcePath: 'Nuova Luce/Harbour/Fishmarket.htm',
+				sourcePath: 'Alba Grigia/Harbour/Fishmarket.htm',
 				text: 'The Fishmarket is part of the Harbour and opens before dawn.'
 			},
 			entities: [

@@ -87,11 +87,13 @@ Needs AI_GATEWAY_API_KEY (vera secret run canonry-env -- pnpm bench run) and the
 
   <run> is a run id or a path. Without <other run> the reference is the committed baseline of
   the run's tier. Exit code 1 on a regression, 2 when the two cannot be compared.`,
-	accept: `pnpm bench accept <run> --why "..."
+	accept: `pnpm bench accept <run> --why "..." [--known <suite>:<invariant>=LOR-<n>]
 
   Writes packages/bench/baselines/<tier>.<suite>.json for every suite of the run: ids, counts,
   metrics and digests. Refused: a partial run, a failed case, a false invariant, and a run of
   part of a tier that cannot be merged (another commit, other models or digests, no baseline).
+  --known names an invariant that fails because of a defect with a card: the baseline records
+  it and compare does not count it. One that never fails in the run is refused.
   Commit the files.`,
 	report: `pnpm bench report <run>`,
 	corpora: `pnpm bench corpora check|fetch|pages <id>|labels <id>
@@ -355,11 +357,21 @@ function accept(argv: string[]): number {
 	const { values, positionals } = parseArgs({
 		args: argv,
 		allowPositionals: true,
-		options: { why: { type: 'string' } }
+		options: { why: { type: 'string' }, known: { type: 'string', multiple: true } }
 	});
 	const [name] = positionals;
 	if (!name || !values.why) throw new Error('accept needs a run and --why "..."; see --help');
 	const record = loadRun(name);
+	const known = (values.known ?? []).map((given) => {
+		const parsed = /^(\w+):(\w+)=(LOR-\d+)$/.exec(given);
+		if (!parsed) throw new Error(`--known is <suite>:<invariant>=LOR-<n>, not ${given}`);
+		const [, suite = '', metric = '', card = ''] = parsed;
+		if (!record.suites.includes(suite)) throw new Error(`${record.id} has no suite ${suite}`);
+		if (suitesNamed([suite])[0]!.metrics[metric]?.kind !== 'invariant') {
+			throw new Error(`${metric} is no invariant of ${suite}`);
+		}
+		return { suite, metric, card };
+	});
 	// Built first, so a refused run writes nothing.
 	const accepted = record.suites
 		.filter((suite) => record.cases.some((c) => c.suite === suite))
@@ -368,7 +380,11 @@ function accept(argv: string[]): number {
 			const invariants = Object.keys(metrics).filter((m) => metrics[m]!.kind === 'invariant');
 			const file = baselineFile(record.tier, suite);
 			const existing = existsSync(file) ? readBaseline(file) : null;
-			return { suite, baseline: acceptRun(record, suite, values.why!, invariants, existing) };
+			const named = known
+				.filter((k) => k.suite === suite)
+				.map(({ metric, card }) => ({ metric, card }));
+			const baseline = acceptRun(record, suite, values.why!, invariants, existing, named);
+			return { suite, baseline };
 		});
 	mkdirSync(baselinesDir, { recursive: true });
 	for (const { suite, baseline } of accepted) {

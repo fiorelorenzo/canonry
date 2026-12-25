@@ -86,6 +86,26 @@ describe('toBaseline', () => {
 	});
 });
 
+describe('a known failing invariant', () => {
+	it('is accepted under its card, and any other false one is not', () => {
+		const broken = run();
+		broken.cases[0]!.metrics.canonUntouched = false;
+		const known = [{ metric: 'canonUntouched', card: 'LOR-1' }];
+		expect(toBaseline(broken, 'ask', 'why', ['canonUntouched', 'other'], known).known).toEqual(
+			known
+		);
+		broken.cases[0]!.metrics.other = false;
+		expect(() => toBaseline(broken, 'ask', 'why', ['canonUntouched', 'other'], known)).toThrow(
+			/invariant/
+		);
+	});
+
+	it('cannot be named when it never fails', () => {
+		const known = [{ metric: 'canonUntouched', card: 'LOR-1' }];
+		expect(() => toBaseline(run(), 'ask', 'why', ['canonUntouched'], known)).toThrow(/never/);
+	});
+});
+
 describe('acceptRun of a narrowed run', () => {
 	const whole = toBaseline(
 		run((r) => r.cases.push({ ...r.cases[0]!, id: 'other', metrics: { recall: 1 } })),

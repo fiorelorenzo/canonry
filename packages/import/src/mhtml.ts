@@ -37,7 +37,7 @@
  *   when it is not.
  * - **The one `<img>` in the whole corpus is a note-tag glyph, not a picture** (issue #614).
  *   Across the four files there is exactly one `<img>` tag and exactly one `image/png` part,
- *   both in `Note Storia.mht`, and it is `width=16 height=16 alt=Contatto`: OneNote's own UI
+ *   both in `Appunti Cronache.mht`, and it is `width=16 height=16 alt=Contatto`: OneNote's own UI
  *   icon for a tagged line, which [MS-ONE] models as a `NoteTag` rather than as an image,
  *   which is why `onestore.ts` reports no images off the same notebook and is right to. So a
  *   16x16 `<img>` is dropped from the page here rather than being passed on, because

@@ -140,9 +140,9 @@ describe("a relation whose type does not admit its endpoints' real types (issue 
 		// "capo di" as an import would have sized it from a document that called the Eye a
 		// faction: character -> {place, faction}.
 		const typeId = await ownType(u.id, ['character'], ['place', 'faction']);
-		const from = await realEntity(u.id, 'character', 'Nezznar il Ragno Nero');
+		const from = await realEntity(u.id, 'character', 'Orlek il Corvo Rosso');
 		// What the entity actually turned out to be.
-		const to = await realEntity(u.id, 'item', 'Occhio di Nerzhul');
+		const to = await realEntity(u.id, 'item', 'Occhio di Veshra');
 		const link = await pendingRelation(u.id, typeId, from, to);
 
 		const error = await acceptProposal(db, { proposalId: link.id }).then(
@@ -169,8 +169,8 @@ describe("a relation whose type does not admit its endpoints' real types (issue 
 	it('names both ends when neither is admitted', async () => {
 		const u = await insertHomebrewUniverse(db);
 		const typeId = await ownType(u.id, ['faction'], ['faction']);
-		const from = await realEntity(u.id, 'place', 'Martello di Korr');
-		const to = await realEntity(u.id, 'character', 'Korr il Magnanimo');
+		const from = await realEntity(u.id, 'place', 'Martello di Brann');
+		const to = await realEntity(u.id, 'character', 'Brann il Magnanimo');
 		const link = await pendingRelation(u.id, typeId, from, to);
 
 		const error = await acceptProposal(db, { proposalId: link.id }).then(
@@ -188,8 +188,8 @@ describe("a relation whose type does not admit its endpoints' real types (issue 
 		// Shipped "member of" admits character -> faction. Read backwards it is a faction
 		// related to a character, which is #628's own `member of` case at this layer.
 		const typeId = await shippedTypeId('member of');
-		const from = await realEntity(u.id, 'faction', 'X Astartes 5');
-		const to = await realEntity(u.id, 'character', 'Myra');
+		const from = await realEntity(u.id, 'faction', 'X Compagnia 5');
+		const to = await realEntity(u.id, 'character', 'Lena');
 		const link = await pendingRelation(u.id, typeId, from, to);
 
 		const error = await acceptProposal(db, { proposalId: link.id }).then(
@@ -207,8 +207,8 @@ describe("a relation whose type does not admit its endpoints' real types (issue 
 	it('accepts once the GM widens the type by exactly what the refusal named', async () => {
 		const u = await insertHomebrewUniverse(db);
 		const typeId = await ownType(u.id, ['character'], ['place', 'faction']);
-		const from = await realEntity(u.id, 'character', 'Thanaak il Contagiato');
-		const to = await realEntity(u.id, 'item', 'Occhio di Nerzhul');
+		const from = await realEntity(u.id, 'character', 'Urdan il Contagiato');
+		const to = await realEntity(u.id, 'item', 'Occhio di Veshra');
 		const link = await pendingRelation(u.id, typeId, from, to);
 
 		const error = await acceptProposal(db, { proposalId: link.id }).then(
@@ -240,7 +240,7 @@ describe("a relation whose type does not admit its endpoints' real types (issue 
 		// declared, and the entity that ends up at that end is a different one.
 		const u = await insertHomebrewUniverse(db);
 		const typeId = await ownType(u.id, ['character'], ['faction']);
-		const from = await realEntity(u.id, 'character', "Zer'Al'Ghul");
+		const from = await realEntity(u.id, 'character', "Zer'Ar'Ven");
 
 		const { proposals } = await createProposalPlan(db, {
 			universeId: u.id,
@@ -271,7 +271,7 @@ describe("a relation whose type does not admit its endpoints' real types (issue 
 			proposalId: create.id,
 			patch: {
 				type: 'faction',
-				name: 'Occhio di Nerzhul',
+				name: 'Occhio di Veshra',
 				slug,
 				aliases: [],
 				body: 'A cult, the import thought.'
@@ -285,7 +285,7 @@ describe("a relation whose type does not admit its endpoints' real types (issue 
 			proposalId: create.id,
 			patch: {
 				type: 'item',
-				name: 'Occhio di Nerzhul',
+				name: 'Occhio di Veshra',
 				slug,
 				aliases: [],
 				body: 'A cult, the import thought.'

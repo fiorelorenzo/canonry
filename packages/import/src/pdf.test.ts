@@ -131,8 +131,8 @@ const ONENOTE_FIXTURES = fileURLToPath(
 
 describe('parseOneNotePrintedFooter (issue #604)', () => {
 	it('splits a footer into the section name, the page word and the number', () => {
-		expect(parseOneNotePrintedFooter('Note Storia Pagina 1')).toEqual({
-			section: 'Note Storia',
+		expect(parseOneNotePrintedFooter('Appunti Cronache Pagina 1')).toEqual({
+			section: 'Appunti Cronache',
 			pageWord: 'Pagina',
 			number: 1
 		});

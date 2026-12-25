@@ -39,13 +39,13 @@ was made and which signature it reproduces.
 
 | file | bytes | scope |
 | --- | --- | --- |
-| `Note Campagna DM - Nuova Luce.onepkg` | 3,229,556 | whole notebook |
-| `Note Campagna DM - Nuova Luce.mht` | 2,107,071 | whole notebook |
-| `Note Campagna DM - Nuova Luce.pdf` | 2,280,818 | whole notebook |
-| `Note Campagna DM - Nuova Luce.xps` | 4,220,966 | whole notebook |
+| `Appunti del Master - Alba Grigia.onepkg` | 3,229,556 | whole notebook |
+| `Appunti del Master - Alba Grigia.mht` | 2,107,071 | whole notebook |
+| `Appunti del Master - Alba Grigia.pdf` | 2,280,818 | whole notebook |
+| `Appunti del Master - Alba Grigia.xps` | 4,220,966 | whole notebook |
 | `Mondo.{one,mht,pdf,xps,docx}` | 6.8M / 502K / 793K / 1.5M / 126K | one section |
-| `Note Storia.{one,mht,pdf,xps,docx}` | 17.3M / 1.2M / 1.4M / 2.4M / 254K | one section |
-| `Storia e Natura del Mondo.{one,mht,pdf,xps,docx}` | 83K / 3.3K / 173K / 505K / 14K | one page |
+| `Appunti Cronache.{one,mht,pdf,xps,docx}` | 17.3M / 1.2M / 1.4M / 2.4M / 254K | one section |
+| `Geografia delle Isole.{one,mht,pdf,xps,docx}` | 83K / 3.3K / 173K / 505K / 14K | one page |
 
 Note what is missing: there is no `.onepkg` at section or page scope and no `.docx` at
 notebook scope, because OneNote does not offer those combinations. So the six extensions
@@ -82,12 +82,12 @@ to export.
   Grigia" and two called "X Valle Alta", so the reader's duplicate-title suffix is not a
   defensive flourish. One page of the notebook export has an empty title paragraph.
 - **Internal links survive** as `onenote:#<page title>&section-id={...}&page-id={...}`, three
-  of them in the `Note Storia` section and one in the notebook file, so a link between two
+  of them in the `Appunti Cronache` section and one in the notebook file, so a link between two
   pages of the same export is recoverable and a link out of it is not.
 - **This notebook has no embedded pictures at all, and the one that looked like one is a note
   tag** (issue #614, correcting what this bullet said until then). All three `.docx` files
   carry zero `word/media/` parts, and across the four `.mht` files there is exactly one
-  `<img>` tag and exactly one `image/png` part, both in `Note Storia.mht`: 364 bytes,
+  `<img>` tag and exactly one `image/png` part, both in `Appunti Cronache.mht`: 364 bytes,
   genuinely 16x16 in its own IHDR, declared `width=16 height=16 alt=Contatto`. That is
   OneNote's own UI glyph for a tagged line, which [MS-ONE] models as a `NoteTag`, and it is
   why `onestore.ts` reports no images off the same notebook and is right to. So the earlier
@@ -96,10 +96,10 @@ to export.
   cost of the bug, since one glyph per tagged line is what a heavily tagged notebook would
   have offered `image_store`.
 - **The exporter's layout tables are the page, not scaffolding** (issue #614). `Note
-  Storia.mht` has 48 `<table>` elements, `Note Campagna DM` 39 and `Mondo` 3, every one of
+  Storia.mht` has 48 `<table>` elements, `Appunti del Master` 39 and `Mondo` 3, every one of
   them a three-column OneNote canvas table whose first column is a `width:1px` spacer cell
   holding `&nbsp;`. Tempting to read as noise and wrong: the page's entire prose lives in the
-  other cells of those same tables, 1,032,742 of `Note Storia`'s 1,146,649 raw characters.
+  other cells of those same tables, 1,032,742 of `Appunti Cronache`'s 1,146,649 raw characters.
   `stripHtmlPresentationNoise` leaves them alone, correctly. What it also left, until issue
   #616, was 852 genuinely empty cells across the corpus. Two things came out of measuring
   those. All 90 tables carry a `rowspan`, so a column is not a cell index and a rule that
@@ -109,7 +109,7 @@ to export.
   something elsewhere exactly where it was. Measured over the four files after the
   attribute strip, with a `.mht` expanded into its 146 pages first: 1,833,276 characters to
   1,802,872, and 557,889 `o200k_base` tokens to 544,543, so 13,346 tokens, 0.54% of `Mondo`,
-  1.93% of `Note Campagna DM` and 3.98% of `Note Storia`. 852 empty cells become 104, all
+  1.93% of `Appunti del Master` and 3.98% of `Appunti Cronache`. 852 empty cells become 104, all
   of them blank cells in columns that carry text in another row, and the plain text of all
   146 pages is identical before and after.
 - **What today's upload path does with each of the six.** Measured through the real HTTP

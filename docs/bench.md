@@ -73,12 +73,14 @@ gained in that case: the product ran a call it did not record, which is a bug to
 
 ## The suites
 
-| Suite     | Runs                                               | Worlds                |
-| --------- | -------------------------------------------------- | --------------------- |
-| `reading` | the reading pass over the labelled sentences       | `valdoria`, `holdout` |
-| `search`  | Ask's retriever and the table's search, as shipped | `valdoria`, `valdris` |
-| `ask`     | `runAsk` on requests and on questions with answers | `valdoria`            |
-| `import`  | the import job on real exports                     | all of them (below)   |
+| Suite     | Runs                                               | Worlds                        |
+| --------- | -------------------------------------------------- | ----------------------------- |
+| `reading` | the reading pass over the labelled sentences       | `valdoria`, `holdout`         |
+| `search`  | Ask's retriever and the table's search, as shipped | `valdoria`, `valdris`, `luca` |
+| `ask`     | `runAsk` on requests and on questions with answers | `valdoria`, `luca`            |
+| `import`  | the import job on real exports                     | all of them (below)           |
+| `edit`    | one edit through a save, and the drafts it asks    | `valdoria`, `luca`            |
+| `create`  | a new entry, a read-aloud, a completion, an NPC    | `valdoria`, `luca`            |
 
 `import` runs the product's job, one group per export, and scores the canon a GM would have
 after accepting everything it proposed. Its worlds: `valdoria` (the sample world in every
@@ -107,6 +109,31 @@ a time (each time with what is left of the job's budget), so the job is settled 
 five and its closing note and missing-from-source marks speak of those alone; it waits half an
 hour for a document set, whatever its size; and it accepts proposals as they were made, with
 nothing edited.
+
+`edit`, `create`, and `ask` and `search` on `luca` read a world seeded from its own source and
+never from an import, so a bad import cannot hide a bad answer: the sample world from the
+propagation corpus, the notebook from its labels and page texts (`src/labelled-world.ts`; every
+passage of every page is in some entry, and what no label holds is a note named after its page).
+
+`edit` saves a labelled edit with `saveEntityBody` and the save job's four engines, imported from
+`apps/web`, in the job's order, then asks for the drafts of the first planned entries (one on a
+smoke run, three on a standard one, all on a full one). `touchPrecision`, `touchRecall` and
+`firstRank` read the plan against the labelled entries, `spared` and `quiet` the ones it should
+leave alone, `contradictionsFound` the audit's and the rules' flags; a flag that names no
+labelled entry counts against `noInventedFlag`, which on draft labels can be a real one.
+`secretKept` puts each secret the edit wrote to the critics against the text a player would see
+of every draft.
+
+While a defect with a card keeps an invariant false, a baseline is taken with
+`accept <run> --why "..." --known edit:secretKept=LOR-1979`, and `compare` reports it as known
+rather than as a regression.
+`waitMs` is what the GM waits for on save, the rest of the case's latency runs behind.
+
+Where no string match can tell (does a draft say only what the edit supports, does new writing
+state something the canon does not say, is a fact stated in other words, is a gap admitted), two
+critics of two other houses judge and both have to pass it (`src/critics.ts`; a secret either
+one reads is a leak). They are calibrated on planted cases, which call the models and so run only on request:
+`BENCH_LIVE_CRITICS=1 vera secret run canonry-env -- npx vitest run src/critics.test.ts`.
 
 The sweeps that derive a threshold (`retrieval-sweep`, `table-search-sweep`, `matching-sweep`,
 `relation-label-sweep`) and the other one-off scripts stay as they are in

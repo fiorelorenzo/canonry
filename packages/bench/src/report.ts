@@ -42,6 +42,9 @@ export function comparisonReport(
 	if (comparison.added.length > 0) {
 		lines.push(`Not in the reference: ${comparison.added.join(', ')}`);
 	}
+	if (comparison.known.length > 0) {
+		lines.push('## Known to fail', comparison.known.map((k) => `- ${k}`).join('\n'));
+	}
 	lines.push(
 		comparison.regressions.length === 0
 			? 'No regression.'

@@ -510,7 +510,7 @@ notebook whose structure means something, and that is a property of the export f
 than of any model.
 
 A live comparison of the three formats a GM can get for one page, on the corpus's own
-`Storia e Natura del Mondo` through `gemini-3.1-flash-lite`, 2026-08-23, one document each:
+`Geografia delle Isole` through `gemini-3.1-flash-lite`, 2026-08-23, one document each:
 
 | format | playbook | credits | proposals | what it found |
 | --- | --- | --- | --- | --- |

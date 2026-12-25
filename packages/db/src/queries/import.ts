@@ -1127,7 +1127,7 @@ export interface RelationEndpointTypes {
  * This exists because the type a *document* declared for a name and the type of the thing
  * the endpoint actually resolved onto are two different facts, and #191's allowed-type
  * check is about the second one. `job-runner.ts` used to size a relation type from the
- * first: a document calling "Martello di Korr" a faction sized `esercito della` as
+ * first: a document calling "Martello di Brann" a faction sized `esercito della` as
  * faction -> faction, while the endpoint had resolved onto an earlier document's `create`
  * proposal declaring it a place, so the accept met place -> faction and #191 refused it.
  * Both ends are readable before the type is ever sized, so it is sized from them.

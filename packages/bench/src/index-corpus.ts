@@ -50,7 +50,7 @@ export interface IndexedCanon {
 export async function indexCorpus(
 	db: Db,
 	universeId: string,
-	options: { chunkTokenBudget?: number; embeddingModel?: string } = {}
+	options: { chunkTokenBudget?: number; embeddingModel?: string; concurrency?: number } = {}
 ): Promise<IndexedCanon> {
 	const resolved = await resolveOwnCanon(db, universeId, await resolveModel(db, 'embedding'));
 	const embeddingModel = options.embeddingModel ?? resolved.embeddingModel;
@@ -72,35 +72,39 @@ export async function indexCorpus(
 
 	let chunks = 0;
 	let entityPoints = 0;
-	for (const row of rows) {
-		const result = await indexEntity(
-			{ db, extractor: heuristicExtractor, embedder },
-			{
-				dataSourceId,
-				universeId,
-				entityId: row.id,
-				entityName: row.name,
-				body: row.body,
-				entityUpdatedAt: row.updatedAt,
-				entityType: row.type,
-				// The same text `canon-save.ts`'s index engine builds, so what the bench measures
-				// is what a save writes (issue #703).
-				entityMatchText: matchTextFor({
-					name: row.name,
-					aliases: aliasTexts(row.aliases),
-					context: { type: row.type, summary: oneLineSummary(row.body), sourceSentence: null }
-				}),
-				embeddingModel,
-				vectorSize,
-				...(options.chunkTokenBudget === undefined
-					? {}
-					: { chunkTokenBudget: options.chunkTokenBudget })
-			}
-		);
-		if (!result) continue;
-		chunks += result.chunkCount;
-		if (result.entityPointWritten) entityPoints += 1;
-	}
+	const queue = rows.values();
+	const indexNext = async () => {
+		for (const row of queue) {
+			const result = await indexEntity(
+				{ db, extractor: heuristicExtractor, embedder },
+				{
+					dataSourceId,
+					universeId,
+					entityId: row.id,
+					entityName: row.name,
+					body: row.body,
+					entityUpdatedAt: row.updatedAt,
+					entityType: row.type,
+					// The same text `canon-save.ts`'s index engine builds, so what the bench measures
+					// is what a save writes (issue #703).
+					entityMatchText: matchTextFor({
+						name: row.name,
+						aliases: aliasTexts(row.aliases),
+						context: { type: row.type, summary: oneLineSummary(row.body), sourceSentence: null }
+					}),
+					embeddingModel,
+					vectorSize,
+					...(options.chunkTokenBudget === undefined
+						? {}
+						: { chunkTokenBudget: options.chunkTokenBudget })
+				}
+			);
+			if (!result) continue;
+			chunks += result.chunkCount;
+			if (result.entityPointWritten) entityPoints += 1;
+		}
+	};
+	await Promise.all(Array.from({ length: options.concurrency ?? 1 }, indexNext));
 
 	return { embeddingModel, chunks, entityPoints, vectorSize };
 }

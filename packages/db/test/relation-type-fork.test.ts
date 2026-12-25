@@ -174,8 +174,8 @@ describe('a shipped relation type that fails admission at accept time (issue #64
 		// #628's own `member of` case: shipped "member of" admits character -> faction, and
 		// the notebook read it backwards, so the accept meets faction -> character.
 		const shipped = await shippedType('member of');
-		const from = await realEntity(u.id, 'faction', 'X Astartes 5');
-		const to = await realEntity(u.id, 'character', 'Myra');
+		const from = await realEntity(u.id, 'faction', 'X Compagnia 5');
+		const to = await realEntity(u.id, 'character', 'Lena');
 		const link = await pendingRelation(u.id, shipped.id, from, to);
 
 		const refusal = await acceptProposal(db, { proposalId: link.id }).then(
@@ -216,8 +216,8 @@ describe('a shipped relation type that fails admission at accept time (issue #64
 		const shipped = await shippedType('member of');
 		// A fork this universe made earlier, for a different pair.
 		const fork = await forkShippedRelationType(db, u.id, shipped.id, { addTo: ['item'] });
-		const from = await realEntity(u.id, 'faction', 'Culto di Nerzhul');
-		const to = await realEntity(u.id, 'character', 'Thanaak');
+		const from = await realEntity(u.id, 'faction', 'Culto di Veshra');
+		const to = await realEntity(u.id, 'character', 'Urdan');
 		const link = await pendingRelation(u.id, shipped.id, from, to);
 
 		const refusal = await acceptProposal(db, { proposalId: link.id }).then(
