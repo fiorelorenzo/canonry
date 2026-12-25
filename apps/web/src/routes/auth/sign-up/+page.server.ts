@@ -22,6 +22,7 @@ import { APIError } from 'better-auth/api';
 import { env } from '#lib/server/runtime-env.ts';
 import { LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE, parseLocaleChoice } from '#lib/i18n/index.ts';
 import { auth, buildSocialProviders } from '#lib/server/auth.ts';
+import { mayAttempt } from '#lib/server/attempt-limits.ts';
 import { PASSWORD_MIN } from '#lib/components/auth/password.ts';
 import type { FieldProblems } from '#lib/components/auth/problem.ts';
 import {
@@ -41,7 +42,8 @@ export const load: PageServerLoad = ({ locals, url }) => {
 };
 
 export const actions: Actions = {
-	signUp: async ({ request, cookies }) => {
+	signUp: async (event) => {
+		const { request, cookies } = event;
 		const formData = await request.formData();
 		const name = formString(formData, 'name').trim();
 		const email = formString(formData, 'email').trim();
@@ -52,6 +54,9 @@ export const actions: Actions = {
 		if (!password) errors.password = 'passwordRequired';
 		else if (password.length < PASSWORD_MIN) errors.password = 'passwordTooShort';
 		if (Object.keys(errors).length > 0) return fail(400, { errors, name, email });
+		if (!mayAttempt(event, 'signUp', email)) {
+			return fail(429, { error: 'tooManyAttempts' as const, name, email });
+		}
 
 		// LOR-1246: set when this visit began as an MCP client's authorization request.
 		const oauthQuery = formString(formData, 'oauth_query');

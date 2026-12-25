@@ -21,6 +21,7 @@ import { env } from '#lib/server/runtime-env.ts';
 import { LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE, parseLocaleChoice } from '#lib/i18n/index.ts';
 import type { FieldProblems } from '#lib/components/auth/problem.ts';
 import { auth, buildSocialProviders } from '#lib/server/auth.ts';
+import { mayAttempt } from '#lib/server/attempt-limits.ts';
 import {
 	authFieldProblems,
 	formString,
@@ -38,7 +39,8 @@ export const load: PageServerLoad = ({ locals, url }) => {
 };
 
 export const actions: Actions = {
-	signIn: async ({ request, cookies }) => {
+	signIn: async (event) => {
+		const { request, cookies } = event;
 		const formData = await request.formData();
 		const email = formString(formData, 'email').trim();
 		const password = formString(formData, 'password');
@@ -47,6 +49,9 @@ export const actions: Actions = {
 			...(password ? {} : { password: 'passwordRequired' })
 		};
 		if (!email || !password) return fail(400, { errors, email });
+		if (!mayAttempt(event, 'signIn', email)) {
+			return fail(429, { error: 'tooManyAttempts' as const, email });
+		}
 
 		// LOR-1246: set when this visit began as an MCP client's authorization request.
 		const oauthQuery = formString(formData, 'oauth_query');

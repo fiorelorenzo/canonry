@@ -169,7 +169,8 @@ function postEvent(path: string, fields: Record<string, string>) {
 					written.set(name, value);
 				}
 			} as unknown as Cookies,
-			locals: { locale: 'en' }
+			locals: { locale: 'en' },
+			getClientAddress: () => '192.0.2.1'
 		} as ActionEvent
 	};
 }

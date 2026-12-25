@@ -15,6 +15,7 @@ export type AuthProblem =
 	| 'passwordTooLong'
 	| 'confirmRequired'
 	| 'passwordMismatch'
+	| 'tooManyAttempts'
 	| 'signInFailed'
 	| 'signUpFailed'
 	| 'sendFailed'
@@ -36,6 +37,7 @@ export function authMessage(locale: Locale, problem: AuthProblem | undefined): s
 		passwordTooLong: t.fields.passwordTooLong(PASSWORD_MAX),
 		confirmRequired: t.resetPassword.confirmRequired,
 		passwordMismatch: t.resetPassword.passwordMismatch,
+		tooManyAttempts: t.fields.tooManyAttempts,
 		signInFailed: t.signIn.signInFailed,
 		signUpFailed: t.signUp.signUpFailed,
 		sendFailed: t.forgotPassword.sendFailed,

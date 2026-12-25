@@ -18,6 +18,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { APIError } from 'better-auth/api';
 import { auth } from '#lib/server/auth.ts';
+import { mayAttempt } from '#lib/server/attempt-limits.ts';
 import { formString } from '#lib/server/auth-forms.ts';
 import { resetSendOutcome } from '#lib/server/mail/reset-password.ts';
 import { isMailTransportConfigured } from '#lib/server/mail/transport.ts';
@@ -30,10 +31,14 @@ export const load: PageServerLoad = ({ locals }) => {
 };
 
 export const actions: Actions = {
-	requestReset: async ({ request }) => {
-		const email = formString(await request.formData(), 'email').trim();
+	requestReset: async (event) => {
+		const email = formString(await event.request.formData(), 'email').trim();
 		if (!email) {
 			return fail(400, { errors: { email: 'emailRequired' as const }, email });
+		}
+
+		if (!mayAttempt(event, 'requestReset', email)) {
+			return fail(429, { error: 'tooManyAttempts' as const, email });
 		}
 
 		if (!isMailTransportConfigured(env)) {
