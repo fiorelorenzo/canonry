@@ -30,6 +30,7 @@ import { widenPredicateEnds } from '../schema/predicate.js';
 import { claim } from '../schema/claim.js';
 import { entity } from '../schema/entity.js';
 import { relationType, relationTypeLabel } from '../schema/relation.js';
+import { syncKeptCopies } from './link-marks.js';
 import { lockDerivation, refreshDerivedClaims } from './derived-claims.js';
 import { moveReadingCorrections } from './reading-corrections.js';
 import { noteClaimSuccessor } from './revealed.js';
@@ -477,7 +478,8 @@ export async function mergeRelationTypes(
 					spanStart: claim.spanStart,
 					validFrom: claim.validFrom,
 					validTo: claim.validTo,
-					status: claim.status
+					status: claim.status,
+					gmOnly: claim.gmOnly
 				})
 				.from(claim)
 				.where(and(eq(claim.predicateId, fromType.id), eq(claim.universeId, universeId))),
@@ -557,6 +559,13 @@ export async function mergeRelationTypes(
 			}
 		}
 
+		// LOR-1895: a kept link stays kept when its claim gives way to the surviving type's.
+		const keptSurvivors = losingRows
+			.filter((r) => r.gmOnly && survivingKeys.has(keyOf(r)))
+			.map((r) => survivingKeys.get(keyOf(r))!);
+		if (keptSurvivors.length > 0) {
+			await tx.update(claim).set({ gmOnly: true }).where(inArray(claim.id, keptSurvivors));
+		}
 		if (duplicateIds.length > 0) {
 			await tx.delete(claim).where(inArray(claim.id, duplicateIds));
 		}
@@ -571,6 +580,22 @@ export async function mergeRelationTypes(
 				.set({ predicateId: intoType.id })
 				.where(inArray(claim.id, inactiveIds));
 		}
+		// A claim that moved may now say a kept link, or keep the one it now shares: the players'
+		// copies follow every kept claim of the surviving type.
+		const nowKept = await tx
+			.select({ id: claim.id })
+			.from(claim)
+			.where(
+				and(
+					eq(claim.universeId, universeId),
+					eq(claim.predicateId, intoType.id),
+					eq(claim.gmOnly, true)
+				)
+			);
+		await syncKeptCopies(
+			tx,
+			nowKept.map((row) => row.id)
+		);
 
 		await moveReadingCorrections(tx, fromType.id, intoType.id);
 

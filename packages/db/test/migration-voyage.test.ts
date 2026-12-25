@@ -43,11 +43,11 @@ describe('migrating the embedding model to voyage-4-large', () => {
 		url.pathname = `/${name}`;
 		const raw = postgres(url.toString(), { max: 1, onnotice: () => {} });
 		connections.push(raw);
-		for (const migration of migrations.slice(0, 24)) {
+		for (const migration of migrations.slice(0, 25)) {
 			for (const statement of migration.sql) await raw.unsafe(statement);
 		}
 		if (choose) await raw.unsafe(choose);
-		for (const statement of migrations[24]!.sql) await raw.unsafe(statement);
+		for (const statement of migrations[25]!.sql) await raw.unsafe(statement);
 		return (
 			await raw.unsafe<{ model: string; active: boolean }[]>(
 				`select provider || '/' || model_id as model, active from model_config

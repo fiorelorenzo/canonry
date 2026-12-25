@@ -60,6 +60,7 @@ import {
 	type EntityUpdatePatchShape
 } from './draft-base.js';
 import { withdrawHiddenText } from './revealed.js';
+import { releaseKeptCopies, syncKeptCopies } from './link-marks.js';
 
 export type ProposalRow = typeof proposal.$inferSelect;
 export type ProposalPlanRow = typeof proposalPlan.$inferSelect;
@@ -965,7 +966,7 @@ export function readEntityCreatePatch(patch: unknown): EntityCreatePatchShape {
  * transaction callback param is not literally `Db`, and importing its real type across
  * every query file that needs it is more coupling than a three-method Pick is worth
  * (billing.ts and subscriptions.ts already each keep their own copy of this same alias). */
-type Queryable = Pick<Db, 'select' | 'insert' | 'update' | 'delete' | 'transaction'>;
+type Queryable = Pick<Db, 'select' | 'insert' | 'update' | 'delete' | 'transaction' | 'execute'>;
 
 /** How a revision says who wrote it. */
 interface RevisionAuthor {
@@ -1103,6 +1104,8 @@ export interface AcceptProposalInput {
 	/** For a proposal about the mentions of a deleted entry: remove the sentences shown, rather
 	 * than keep the name as plain text. */
 	removeSentences?: boolean;
+	/** LOR-1895: for a proposal that writes a link or a fact, keep it to the GM. */
+	onlyYou?: boolean;
 }
 
 /** What a proposed claim says about when, as its patch carries it (LOR-1313; `{}` for every
@@ -1145,7 +1148,12 @@ function readClaimLiteral(patch: unknown): ClaimLiteral | null {
 async function writeProposedClaim(
 	tx: Queryable,
 	existing: ProposalRow,
-	input: { predicateId: string; objectEntityId: string | null; objectLiteral: ClaimLiteral | null }
+	input: {
+		predicateId: string;
+		objectEntityId: string | null;
+		objectLiteral: ClaimLiteral | null;
+		onlyYou: boolean;
+	}
 ): Promise<void> {
 	if (!existing.targetEntityId) {
 		throw new Error(`proposal "${existing.id}" proposes a claim with no subject entity`);
@@ -1164,19 +1172,26 @@ async function writeProposedClaim(
 	}
 	const parsed = existing.modelId === PARSED_IMPORT_MODEL_ID;
 	try {
-		await tx.insert(claim).values({
-			universeId: existing.universeId,
-			subjectEntityId: existing.targetEntityId,
-			predicateId: input.predicateId,
-			objectEntityId: input.objectEntityId,
-			objectLiteral: input.objectLiteral,
-			sourceKind: parsed ? 'gm' : existing.trigger === 'import' ? 'import' : 'proposal',
-			proposalId: existing.id,
-			authorKind: parsed ? 'human' : 'ai_accepted',
-			validFrom: timing.validFrom,
-			validTo: timing.validTo,
-			validLabel: timing.validLabel
-		});
+		const [written] = await tx
+			.insert(claim)
+			.values({
+				universeId: existing.universeId,
+				subjectEntityId: existing.targetEntityId,
+				predicateId: input.predicateId,
+				objectEntityId: input.objectEntityId,
+				objectLiteral: input.objectLiteral,
+				sourceKind: parsed ? 'gm' : existing.trigger === 'import' ? 'import' : 'proposal',
+				proposalId: existing.id,
+				authorKind: parsed ? 'human' : 'ai_accepted',
+				validFrom: timing.validFrom,
+				validTo: timing.validTo,
+				validLabel: timing.validLabel,
+				// LOR-1895: the GM's answer on the card they accepted; not marked unless they said so.
+				gmOnly: input.onlyYou
+			})
+			.returning({ id: claim.id });
+		// An earlier claim may have told the players the same link.
+		if (input.onlyYou) await syncKeptCopies(tx, [written!.id]);
 	} catch (err) {
 		// One active claim per subject, predicate, object, interval and source kind: a second
 		// proposal for what an accepted one already wrote is a refusal the GM can read, not a 500.
@@ -1510,7 +1525,8 @@ async function acceptProposalTx(db: Db, input: AcceptProposalInput): Promise<Pro
 			await writeProposedClaim(tx, existing, {
 				predicateId: writeTypeId,
 				objectEntityId: existing.relatedEntityId,
-				objectLiteral: null
+				objectLiteral: null,
+				onlyYou: input.onlyYou ?? false
 			});
 			if (writeTypeId !== existing.relationTypeId) {
 				// The proposal records which type the claim was written with, because
@@ -1571,7 +1587,8 @@ async function acceptProposalTx(db: Db, input: AcceptProposalInput): Promise<Pro
 			await writeProposedClaim(tx, existing, {
 				predicateId: existing.relationTypeId,
 				objectEntityId: null,
-				objectLiteral: literal
+				objectLiteral: literal,
+				onlyYou: input.onlyYou ?? false
 			});
 			// Like a relation, a claim has no entity body to snapshot, so no revision either.
 		} else if (existing.kind === 'flag') {
@@ -1965,6 +1982,8 @@ export async function undoAcceptedProposal(
 						)
 					);
 			}
+			// LOR-1895: a mark that came with the accept goes with it.
+			await releaseKeptCopies(tx, existing.universeId);
 			// LOR-1236: what stood on the claim went with it (a trigger); what is still derivable
 			// another way is derived again.
 			await refreshDerivedClaims(tx, existing.universeId, {
@@ -1974,6 +1993,7 @@ export async function undoAcceptedProposal(
 			// A value claim is only ever written by its own accept, so the claim that names this
 			// proposal is the whole undo: no migrated row to fall back to.
 			await tx.delete(claim).where(eq(claim.proposalId, existing.id));
+			await releaseKeptCopies(tx, existing.universeId);
 			// LOR-1306: and the flags that stood on it go with it.
 			if (existing.targetEntityId) {
 				await refreshConstraintFlags(tx, existing.universeId, {

@@ -5,8 +5,17 @@
  * catalogue, a claim, a revision or a predicate.
  */
 import { randomUUID } from 'node:crypto';
-import { closeDb, createDb, eq, revealEntityLive, sql, type Db } from '@canonry/db';
-import { SHIPPED_ENTITY_KIND_ID, entity } from '@canonry/db/schema';
+import {
+	closeDb,
+	createDb,
+	eq,
+	revealClaimLive,
+	revealEntityLive,
+	setLinkMark,
+	sql,
+	type Db
+} from '@canonry/db';
+import { SHIPPED_ENTITY_KIND_ID, claim, entity, relationType } from '@canonry/db/schema';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { toAiSdkTools } from './adapters/ai-sdk.js';
 import { READ_TOOLS } from './registry.js';
@@ -20,6 +29,7 @@ describe('the table reads no live entry (LOR-1583)', () => {
 	let table: Db;
 	let world: World;
 	let cellar: string;
+	let stairId: string;
 
 	beforeAll(async () => {
 		admin = openTestDb();
@@ -38,8 +48,8 @@ describe('the table reads no live entry (LOR-1583)', () => {
 			return row!.id;
 		};
 		cellar = await make('The Salt Cellar', 'Below.');
-		const stair = await make('The Stair', 'The stair goes down to [[The Salt Cellar]].');
-		await revealEntityLive(admin, { universeId: world.universeId, entityId: stair });
+		stairId = await make('The Stair', 'The stair goes down to [[The Salt Cellar]].');
+		await revealEntityLive(admin, { universeId: world.universeId, entityId: stairId });
 		await admin.update(entity).set({ name: 'The Smuggling Vault' }).where(eq(entity.id, cellar));
 
 		for (const statement of [
@@ -79,6 +89,38 @@ describe('the table reads no live entry (LOR-1583)', () => {
 			messages: []
 		});
 	}
+
+	// LOR-1895: "Only you" set after the reveal reaches the table's reads at once.
+	it('does not say a link the GM keeps with entity_claims', async () => {
+		const [partOf] = await admin
+			.select({ id: relationType.id })
+			.from(relationType)
+			.where(eq(relationType.key, 'part_of'));
+		const [link] = await admin
+			.insert(claim)
+			.values({
+				universeId: world.universeId,
+				predicateId: partOf!.id,
+				subjectEntityId: stairId,
+				objectEntityId: cellar,
+				sourceKind: 'gm',
+				authorKind: 'human'
+			})
+			.returning();
+		await revealClaimLive(admin, { universeId: world.universeId, claimId: link!.id });
+		const links = async () =>
+			((await call('entity_claims', { entry: stairId })) as { claims: unknown[] }).claims;
+		expect(await links()).toHaveLength(1);
+
+		await setLinkMark(admin, {
+			universeId: world.universeId,
+			entityId: stairId,
+			claimIds: [link!.id],
+			onlyYou: true
+		});
+
+		expect(await links()).toEqual([]);
+	});
 
 	it('reads a discovered entry and a named gap with get_entry', async () => {
 		const found = await call('get_entry', { entry: world.e.aldric });

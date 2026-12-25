@@ -1492,7 +1492,8 @@ export async function acceptImportProposal(
 ): Promise<ProposalRow> {
 	const accepted = await acceptProposal(db, {
 		proposalId: input.proposalId,
-		decidedBy: input.decidedBy ?? null
+		decidedBy: input.decidedBy ?? null,
+		...(input.onlyYou === undefined ? {} : { onlyYou: input.onlyYou })
 	});
 	if (!accepted.appliedRevisionId) return accepted;
 

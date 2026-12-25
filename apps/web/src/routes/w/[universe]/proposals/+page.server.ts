@@ -1,18 +1,25 @@
 /**
  * RD8 (LOR-1595): `Da decidere`. The page lists what waits (`decisionQueue`) and reads one card;
  * every decision goes to the one endpoint (`review/[proposal]`), one proposal per request. The
- * only write of its own is drafting, from the button that carries the price.
+ * only writes of its own are drafting, from the button that carries the price, and the GM's
+ * answer about a link nobody has answered for (LOR-1895).
  *
  * `?item=` opens one proposal, `?plan=` a plan's first, `?import=` an import's.
  */
 import { error, fail } from '@sveltejs/kit';
-import { universeAccessBySlug } from '@canonry/db';
+import {
+	ClaimDerivedError,
+	ClaimNotFoundError,
+	setLinkMark,
+	universeAccessBySlug
+} from '@canonry/db';
 import { priceShown, providerFor } from '#lib/server/own-key.ts';
 import { db } from '#lib/server/db.ts';
 import { decisionCard } from '#lib/server/decision-card.ts';
 import { decisionQueue } from '#lib/server/decision-queue.ts';
 import { draftForEntry, draftRefusal, savedEntriesOf } from '#lib/server/entry-review.ts';
 import { messages } from '#lib/i18n/index.ts';
+import { unansweredLinks } from '#lib/server/unanswered-links.ts';
 import { asUuid } from '#lib/server/uuid.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -31,11 +38,12 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 	const planId = asUuid(url.searchParams.get('plan'));
 	const openImportId = asUuid(url.searchParams.get('import'));
 
-	const [queue, draftPrice] = await Promise.all([
+	const [queue, draftPrice, unanswered] = await Promise.all([
 		decisionQueue(conn, access.universe.id, { importJobId: openImportId }),
 		providerFor(conn, 'premium').then((provider) =>
 			priceShown(conn, locals.user!.id, 'propagate.diff', provider)
-		)
+		),
+		unansweredLinks(conn, access.universe.id, locals.locale)
 	]);
 	const openId =
 		item ??
@@ -52,6 +60,7 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 		universe: { slug: access.universe.slug, name: access.universe.name },
 		queue,
 		draftPrice,
+		unanswered,
 		openId: openCard && openId ? openId : null,
 		openCard,
 		openImportId: queue.jobs.some((job) => job.id === openImportId) ? openImportId : null,
@@ -79,5 +88,31 @@ export const actions: Actions = {
 			}
 		}
 		return { drafted: true };
+	},
+
+	/** LOR-1895: "Only you" or "Not secret" for the links shown, one or an entry's. */
+	answerLinks: async ({ request, params, locals }) => {
+		const { conn, access } = await loadAccess(locals, params.universe);
+		const data = await request.formData();
+		const entityId = asUuid(data.get('entityId'));
+		const claimIds = data.getAll('claimId').flatMap((id) => asUuid(id) ?? []);
+		const onlyYou = data.get('onlyYou');
+		const refused = () =>
+			fail(400, { answerError: messages(locals.locale).entry.errors.claimNotFound });
+		if (!entityId || claimIds.length === 0 || (onlyYou !== 'true' && onlyYou !== 'false')) {
+			return refused();
+		}
+		try {
+			await setLinkMark(conn, {
+				universeId: access.universe.id,
+				entityId,
+				claimIds,
+				onlyYou: onlyYou === 'true'
+			});
+		} catch (err) {
+			if (err instanceof ClaimNotFoundError || err instanceof ClaimDerivedError) return refused();
+			throw err;
+		}
+		return { answered: claimIds };
 	}
 };

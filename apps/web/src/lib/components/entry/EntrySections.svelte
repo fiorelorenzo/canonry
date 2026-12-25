@@ -45,9 +45,8 @@
 	import { resolve } from '$app/paths';
 	import { refreshAll } from '$app/navigation';
 	import { dateFormat, messages, type Locale } from '#lib/i18n/index.ts';
-	import type { RelationView } from '@canonry/db';
 	import type { AuthorKind, EntityVisibility, ShippedEntityKind } from '@canonry/db/schema';
-	import RelationsPanel from './RelationsPanel.svelte';
+	import RelationsPanel, { type EntryRelation } from './RelationsPanel.svelte';
 	import FactsPanel, { type FactRow } from './FactsPanel.svelte';
 	import EntryMediaPanel from '../media/EntryMediaPanel.svelte';
 	import AuditFlagsPanel from '../audit/AuditFlagsPanel.svelte';
@@ -124,7 +123,7 @@
 		universeSlug: string;
 		aliases: EntityAlias[];
 		onPlayersView: () => void;
-		relations: RelationView[];
+		relations: EntryRelation[];
 		facts: FactRow[];
 		/** How many versions the entry has and the last of them; the history view has the rest. */
 		history: {

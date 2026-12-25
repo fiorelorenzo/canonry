@@ -20,6 +20,7 @@ import {
 	revealedDrift,
 	revealEntityLive,
 	saveEntityBody,
+	setLinkMark,
 	setMediaAssetGmOnly,
 	setSessionOrdinal,
 	undoAcceptedProposal,
@@ -223,6 +224,87 @@ describe('what players keep reading after a reveal (LOR-1583)', () => {
 			'relation'
 		]);
 		expect(await drift(w)).toBeUndefined();
+	});
+
+	// LOR-1895: "Only you" set after the reveal, as a GM-only entry can be.
+	it('takes a link the GM keeps off the players’ page and diary, and gives it back', async () => {
+		const w = await world();
+		const before = await playersRead(w);
+		const link = w.claims.find((row) => row.objectEntityId === w.rat.id)!;
+		const mark = (onlyYou: boolean) =>
+			setLinkMark(db, {
+				universeId: w.u.id,
+				entityId: w.aldric.id,
+				claimIds: [link.id],
+				onlyYou
+			});
+
+		await mark(true);
+
+		const now = await playersRead(w);
+		expect(now.aldric.relations).toEqual([]);
+		expect(now.aldric.facts.map((f) => f.statement)).toEqual(['dismissed']);
+		expect(now.diary[0]!.revelations.map((r) => r.kind).sort()).toEqual([
+			'entity',
+			'entity',
+			'fact'
+		]);
+
+		await mark(false);
+		expect(await playersRead(w)).toEqual(before);
+	});
+
+	it('gives the players back what an undone "Only you" accept took', async () => {
+		const w = await world();
+		const before = await playersRead(w);
+		const [filed] = await db
+			.insert(proposal)
+			.values({
+				universeId: w.u.id,
+				trigger: 'manual',
+				kind: 'relation',
+				targetEntityId: w.aldric.id,
+				relationTypeId: (await predicate('located_in')).id,
+				relatedEntityId: w.rat.id,
+				patch: {},
+				evidence: []
+			})
+			.returning();
+		await acceptProposal(db, { proposalId: filed!.id, onlyYou: true });
+		expect((await playersRead(w)).aldric.relations).toEqual([]);
+
+		await undoAcceptedProposal(db, { universeId: w.u.id, proposalId: filed!.id });
+
+		expect(await playersRead(w)).toEqual(before);
+		const marks = await db
+			.select({ gmOnly: claim.gmOnly })
+			.from(claim)
+			.where(eq(claim.universeId, w.u.id));
+		expect(marks.every((row) => row.gmOnly === false)).toBe(true);
+	});
+
+	it('does not reveal a link the GM keeps', async () => {
+		const w = await world();
+		const [link] = await db
+			.insert(claim)
+			.values({
+				universeId: w.u.id,
+				predicateId: (await predicate('located_in')).id,
+				subjectEntityId: w.aldric.id,
+				objectEntityId: w.cellar.id,
+				sourceKind: 'gm',
+				authorKind: 'human',
+				gmOnly: true
+			})
+			.returning();
+
+		await expect(
+			revealClaimLive(db, {
+				universeId: w.u.id,
+				sessionEntityId: w.session.id,
+				claimId: link!.id
+			})
+		).rejects.toThrow(ClaimSentenceHiddenError);
 	});
 
 	it('publishes only the version the GM was shown', async () => {

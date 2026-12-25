@@ -11,6 +11,7 @@
 	import EyeIcon from '@lucide/svelte/icons/eye';
 	import InboxIcon from '@lucide/svelte/icons/inbox';
 	import NotebookPenIcon from '@lucide/svelte/icons/notebook-pen';
+	import KnowledgeLine from '#lib/components/table/KnowledgeLine.svelte';
 	import OnlyYou from '#lib/components/table/OnlyYou.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -19,6 +20,7 @@
 	import { relationWord } from '#lib/components/relations/types.ts';
 	import { getKindCatalogue } from '#lib/kinds-context.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { tableEntryPath } from '#lib/table-view.ts';
 	import type { PinCard, PinKnowledge } from './types';
 
 	let {
@@ -83,33 +85,6 @@
 	}
 </script>
 
-{#snippet fact(line: PinKnowledge)}
-	<li
-		class={[
-			'flex min-h-11 flex-wrap items-center gap-x-1.5 text-body text-ink-2',
-			line.derived && 'line-derived'
-		]}
-	>
-		{#if line.kind === 'link'}
-			{relationWord(relationLabels, line)}
-			<a
-				href={resolve(`w/${universeSlug}/e/${line.slug}`)}
-				class="inline-flex min-h-11 items-center font-medium text-ink underline underline-offset-4"
-			>
-				{line.other}
-			</a>
-		{:else if line.key === 'statement'}
-			{line.value}
-		{:else}
-			<span class="text-muted">{relationLabels(line.key)?.label ?? line.label}:</span>
-			{line.value}
-		{/if}
-		{#if line.read || line.derived}
-			<span class="text-meta text-muted">({line.read ? t.read : t.derived})</span>
-		{/if}
-	</li>
-{/snippet}
-
 {#if pins.length === 0}
 	<p class="text-body text-muted">{t.empty}</p>
 {:else}
@@ -126,7 +101,7 @@
 					<div class="flex flex-wrap items-start gap-x-2">
 						<div class="min-w-0 flex-1">
 							<a
-								href={resolve(`w/${universeSlug}/e/${pin.slug}`)}
+								href={resolve(tableEntryPath(universeSlug, pin.slug))}
 								class="inline-flex min-h-11 items-center font-serif text-title font-semibold text-ink line-name"
 							>
 								{pin.name}
@@ -243,7 +218,7 @@
 					{#if says.length > 0}
 						<ul class="mt-2 flex flex-col" aria-label={t.saysHeading(pin.name)}>
 							{#each says.slice(0, SHOWN) as line, index (index)}
-								{@render fact(line)}
+								<KnowledgeLine {line} {universeSlug} {locale} />
 							{/each}
 						</ul>
 						{#if says.length > SHOWN}
@@ -253,7 +228,7 @@
 								</summary>
 								<ul class="flex flex-col">
 									{#each says.slice(SHOWN) as line, index (index)}
-										{@render fact(line)}
+										<KnowledgeLine {line} {universeSlug} {locale} />
 									{/each}
 								</ul>
 							</details>

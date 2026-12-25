@@ -173,8 +173,15 @@
     {
       "idx": 24,
       "version": "7",
-      "when": 1798196077707,
-      "tag": "0024_voyage_embeddings",
+      "when": 1798196943449,
+      "tag": "0024_claim_gm_only",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798202818004,
+      "tag": "0025_voyage_embeddings",
       "breakpoints": true
     }
   ]

@@ -17,6 +17,7 @@
 	import type { EntitySearchHit } from '@canonry/db';
 	import { getKindCatalogue } from '#lib/kinds-context.ts';
 	import { messages, type Locale } from '#lib/i18n/index.ts';
+	import { tableEntryPath } from '#lib/table-view.ts';
 	import type { SearchHit } from './types';
 
 	let {
@@ -156,7 +157,7 @@
 								<KindSymbol kind={kinds().root(hit.type)} size="sm" class="mt-2.5" />
 								<div class="min-w-0 flex-1">
 									<a
-										href={resolve(`w/${universeSlug}/e/${hit.slug}`)}
+										href={resolve(tableEntryPath(universeSlug, hit.slug))}
 										class="inline-flex min-h-11 items-center font-serif text-title font-semibold text-ink underline-offset-4 hover:underline"
 									>
 										{hit.name}

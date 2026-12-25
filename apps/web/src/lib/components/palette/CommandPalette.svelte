@@ -103,6 +103,7 @@
 	} from './rows';
 	import { looksLikeQuestion } from './question';
 	import { paletteState } from './palette-state.svelte';
+	import { tableEntryPath } from '#lib/table-view.ts';
 	import OnlyYou from '#lib/components/table/OnlyYou.svelte';
 	import { quickAskState } from '#lib/components/copilot/quick-ask-state.svelte.ts';
 
@@ -386,7 +387,9 @@
 		{#snippet entryRow(hit: EntitySearchHit)}
 			<Command.LinkItem
 				value={entryRowValue(hit.id)}
-				href={resolve(`w/${universeSlug}/e/${hit.slug}`)}
+				href={resolve(
+					onTable ? tableEntryPath(universeSlug!, hit.slug) : `w/${universeSlug}/e/${hit.slug}`
+				)}
 				onSelect={rowSelected}
 			>
 				<KindSymbol kind={kinds().root(hit.type)} size="sm" />

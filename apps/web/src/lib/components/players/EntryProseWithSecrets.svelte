@@ -55,6 +55,7 @@
 		view = $bindable<'gm' | 'player'>('gm'),
 		showViewControl = true,
 		writing = false,
+		surface = 'gm',
 		flags = [],
 		entrySlug = '',
 		onFlag
@@ -93,6 +94,8 @@
 		showViewControl?: boolean;
 		/** This is the editor's preview: a name no entry goes by stays plain (`'draft'`). */
 		writing?: boolean;
+		/** `'table'` keeps the mentions' links in the table view (LOR-1796). */
+		surface?: 'gm' | 'table';
 		/** LOR-1276: the open flags beside the entry `entrySlug`, whose sentences the GM view
 		 * marks. A player view never draws them. */
 		flags?: FlagView[];
@@ -102,7 +105,7 @@
 		onFlag?: (id: string) => boolean;
 	} = $props();
 
-	const gmSurface = $derived(writing ? 'draft' : 'gm');
+	const gmSurface = $derived(writing ? 'draft' : surface);
 
 	let t = $derived(messages(locale).entry);
 
@@ -273,7 +276,12 @@
 	     the comment's last line to apply, which is why this is not one multi-line comment. -->
 	<!-- eslint-disable-next-line svelte/no-at-html-tags -->
 	{@html playerPreview ? playerHtml : shownGmHtml}
-	<MentionPreview {container} {universeSlug} surface={playerPreview ? 'public' : 'gm'} {locale} />
+	<MentionPreview
+		{container}
+		{universeSlug}
+		surface={playerPreview ? 'public' : surface}
+		{locale}
+	/>
 </div>
 
 <style>

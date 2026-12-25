@@ -157,7 +157,10 @@ export const revealedClaim = pgTable(
 		spanStart: integer('span_start'),
 		spanEnd: integer('span_end'),
 		revealedAt: timestamp('revealed_at', { withTimezone: true }).notNull().defaultNow(),
-		secretsPending: boolean('secrets_pending').notNull().default(false)
+		secretsPending: boolean('secrets_pending').notNull().default(false),
+		// LOR-1895: the GM keeps the link this copy says, so nobody reads it. The players' reads
+		// may not select a claim (LOR-1583), so the mark is mirrored here by whoever sets it.
+		kept: boolean('kept').notNull().default(false)
 	},
 	(t) => [
 		index('revealed_claim_subject_idx').on(t.subjectEntityId),

@@ -468,6 +468,8 @@ async function copyOf(db: Db, entityId: string) {
 function claimShownAt(session: number | null): SQL {
 	return and(
 		not(revealedClaim.secretsPending),
+		// LOR-1895: a link marked since it was revealed leaves at once, as a GM-only entry does.
+		not(revealedClaim.kept),
 		or(isNull(revealedClaim.sourceEntityId), publiclyVisible(claimSourceEntity.visibility)),
 		session === null
 			? undefined
@@ -546,6 +548,7 @@ export async function namesPlayersHaveSeen(
 			and(
 				eq(revealedClaim.universeId, universeId),
 				not(revealedClaim.secretsPending),
+				not(revealedClaim.kept),
 				publiclyVisible(otherEntity.visibility),
 				publiclyVisible(claimSubject.visibility),
 				entityId === undefined

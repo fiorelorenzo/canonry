@@ -37,8 +37,10 @@ export { resolveMentionName, stripMentionSyntax, type MentionTarget };
  * (`'gm'` href shown to a signed-out player) or a route that does not exist on the other
  * (#159, guardrail 6: never a link off a public page into the GM surface). `'draft'` is the GM
  * surface where text is being written: the same links, except that a name no entry goes by
- * stays plain, since following it would leave what has not been saved. */
-export type MentionSurface = 'gm' | 'draft' | 'public';
+ * stays plain, since following it would leave what has not been saved. `'table'` is an entry
+ * opened from the table (LOR-1796): its links open the next entry the same way, and a name no
+ * entry goes by stays plain. */
+export type MentionSurface = 'gm' | 'draft' | 'public' | 'table';
 
 interface MentionEnv extends Env {
 	universeSlug: string;
@@ -102,7 +104,9 @@ md.renderer.rules.mention = (tokens: Token[], idx: number, _options, env) => {
 		const href =
 			mentionEnv.surface === 'public'
 				? `/p/${universeSlug}/${slug}`
-				: `/w/${universeSlug}/e/${slug}`;
+				: mentionEnv.surface === 'table'
+					? `/w/${universeSlug}/table/e/${slug}`
+					: `/w/${universeSlug}/e/${slug}`;
 		// `data-entry-slug` (#429, T2 round fifteen): the one marker `MentionPreview.svelte`
 		// keys its trigger anchors off, so a link that names an entity previews wherever it
 		// sits - inside rendered prose here, and on the sidebar's Recents links, which build

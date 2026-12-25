@@ -206,6 +206,8 @@ async function playersRows(
 			and(
 				eq(playersClaim.universeId, ctx.universe.id),
 				not(playersClaim.secretsPending),
+				// LOR-1895: a link the GM keeps is not said to anyone at the table.
+				not(playersClaim.kept),
 				publiclyVisible(subject.visibility),
 				sql`(${object.id} is null or ${publiclyVisible(object.visibility)})`,
 				// Somebody on the page has to be discovered: a claim between two undiscovered

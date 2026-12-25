@@ -14,13 +14,15 @@ export interface KnowledgeOptions {
 	locale?: string;
 	/** Claims whose words stay off the table screen (`offScreenClaimIds`). */
 	without?: ReadonlySet<string>;
+	/** Ties to GM-only entries too: what a press of "Show secrets" adds. */
+	everything?: boolean;
 }
 
 export async function knowledgeFor(
 	db: Db,
 	universeId: string,
 	entityIds: readonly string[],
-	{ atSession = null, locale, without }: KnowledgeOptions = {}
+	{ atSession = null, locale, without, everything = false }: KnowledgeOptions = {}
 ): Promise<Map<string, PinKnowledge[]>> {
 	const found = new Map<string, PinKnowledge[]>();
 	if (entityIds.length === 0) return found;
@@ -98,7 +100,7 @@ export async function knowledgeFor(
 			continue;
 		}
 		// What ties an entry to a GM-only one is not said on this screen (LOR-1795).
-		if (wanted.has(row.subjectId) && row.objectVisibility !== 'gm_only') {
+		if (wanted.has(row.subjectId) && (everything || row.objectVisibility !== 'gm_only')) {
 			add(row.subjectId, {
 				...marks,
 				kind: 'link',
@@ -108,7 +110,7 @@ export async function knowledgeFor(
 				slug: row.objectSlug!
 			});
 		}
-		if (wanted.has(row.objectId) && row.subjectVisibility !== 'gm_only') {
+		if (wanted.has(row.objectId) && (everything || row.subjectVisibility !== 'gm_only')) {
 			add(row.objectId, {
 				...marks,
 				kind: 'link',

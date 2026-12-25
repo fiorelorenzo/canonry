@@ -36,6 +36,7 @@
 	import type { Snippet } from 'svelte';
 	import { beforeNavigate } from '$app/navigation';
 	import { page } from '$app/state';
+	import LeaveTableGuard from '#lib/components/table/LeaveTableGuard.svelte';
 	import { resolve } from '$app/paths';
 	import {
 		quickAskState,
@@ -134,7 +135,7 @@
 
 	// The table keeps its bottom corner for its own actions, so the Loremaster stays off it
 	// (decision O3).
-	const isTableMode = $derived(page.route.id === '/w/[universe]/table');
+	const isTableMode = $derived(page.route.id?.startsWith('/w/[universe]/table') ?? false);
 	// A question handed to the Loremaster is for the page it was asked on: one nobody took
 	// must not be sent, and paid for, by the next page that has a Loremaster.
 	beforeNavigate(() => {
@@ -275,6 +276,9 @@
 			</div>
 		{/if}
 	</div>
+	{#if isTableMode && data.universeSlug}
+		<LeaveTableGuard universeSlug={data.universeSlug} locale={data.locale} />
+	{/if}
 	<CommandPalette
 		mode={data.current ? 'universe' : 'account'}
 		universeSlug={data.universeSlug ?? null}
