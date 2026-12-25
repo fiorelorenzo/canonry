@@ -98,7 +98,7 @@ export const IMPORT_GUIDES: readonly ImportGuide[] = [
 				blocks: [
 					p(
 						'The campaign export from your Kanka account. Open your campaign, run the export, ' +
-							'and download the JSON file it produces. Images are included in that file, so ' +
+							'and download the zip file it produces. Images are inside it, so ' +
 							"there's nothing to gather separately. The export is available on Kanka's free " +
 							'tier, once a day.'
 					)
@@ -122,6 +122,17 @@ export const IMPORT_GUIDES: readonly ImportGuide[] = [
 					p(
 						'Canonry tells a Kanka export apart from other JSON by its shape, and confirms the ' +
 							'Kanka playbook before running it, the same as any other source.'
+					)
+				]
+			},
+			{
+				heading: 'What to check yourself',
+				blocks: [
+					p(
+						'What Kanka hides from players stays hidden in Canonry, with one exception: the ' +
+							'export does not say which family memberships are private, so they arrive as ' +
+							'ties players can see. Newer exports also record dead, destroyed and the like ' +
+							'as a status number they do not explain, so those are not read.'
 					)
 				]
 			}

@@ -58,21 +58,8 @@ async function assertDetectable(
 		expect(paths.some((p) => p.toLowerCase().split('/').includes('.obsidian'))).toBe(true);
 	}
 	if (source === 'kanka') {
-		// onboarding.ts:249, looksLikeKankaExport: a JSON array whose records carry
-		// `entity_type`. Checked on every JSON file, not only the first six the app
-		// samples, because a file the app happens not to sample still has to be one.
-		const jsonPaths = paths.filter((p) => p.toLowerCase().endsWith('.json'));
-		expect(jsonPaths.length).toBeGreaterThan(0);
-		for (const p of jsonPaths) {
-			const parsed: unknown = JSON.parse((await reader.read(p)).content);
-			expect(Array.isArray(parsed), `${p} is not a JSON array`).toBe(true);
-			expect(
-				(parsed as unknown[]).some(
-					(r) => typeof r === 'object' && r !== null && 'entity_type' in r
-				),
-				`${p} carries no entity_type`
-			).toBe(true);
-		}
+		// onboarding.ts's detectSource asks the reader whether it is a Kanka export.
+		expect(reader.kanka()).not.toBeNull();
 	}
 	if (source === 'world-anvil') {
 		// onboarding.ts:294, both folders present at the archive root.

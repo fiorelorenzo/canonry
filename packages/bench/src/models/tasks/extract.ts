@@ -76,12 +76,12 @@ const CASES: Array<{ id: string; source: string; pick: (m: CorpusManifest) => st
 	{
 		id: 'kanka-characters',
 		source: 'kanka',
-		pick: (m) => firstOrThrow(m, (d) => d.sourcePath.endsWith('characters.json'))
+		pick: (m) => mostRelations(m, (d) => d.sourcePath.startsWith('characters/'))
 	},
 	{
 		id: 'kanka-locations',
 		source: 'kanka',
-		pick: (m) => firstOrThrow(m, (d) => d.sourcePath.endsWith('locations.json'))
+		pick: (m) => mostRelations(m, (d) => d.sourcePath.startsWith('locations/'))
 	},
 	{
 		id: 'world-anvil-article',

@@ -199,7 +199,9 @@ describe('the picker offers what this module reads, and only that (issue #615)',
 		// tests read: a campaign export is a JSON file, which sniffs as `other` because it is
 		// one document rather than an archive, and the zip a GM makes of it is an archive.
 		const kanka = fileURLToPath(new URL('../test/fixtures/kanka/', import.meta.url));
-		const json = new Uint8Array(readFileSync(`${kanka}export/characters.json`));
+		const json = new Uint8Array(
+			readFileSync(`${kanka}export/characters/elenya-duskwalker_5101.json`)
+		);
 		expect(sniffUpload(json, { unzip: unzipSync }).format).toBe(OFFERED_UPLOAD_EXTENSIONS['.json']);
 		const zip = new Uint8Array(readFileSync(`${kanka}campaign-export.zip`));
 		expect(sniffUpload(zip, { unzip: unzipSync }).format).toBe(OFFERED_UPLOAD_EXTENSIONS['.zip']);
@@ -213,7 +215,7 @@ describe('the picker offers what this module reads, and only that (issue #615)',
 		const payloads: Record<string, string> = {
 			'.md': '# Warden Iset Nour\n',
 			'.txt': 'Warden Iset Nour, third of her line.\n',
-			'.json': '[{"entity_type":"character","name":"Iset Nour"}]',
+			'.json': '{"name":"Iset Nour"}',
 			'.csv': 'name,role\nIset Nour,Warden\n',
 			'.htm': '<html><body><h1>Ashenport</h1></body></html>',
 			'.html': '<html><body><h1>Ashenport</h1></body></html>',

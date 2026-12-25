@@ -747,7 +747,8 @@ describe('import job lifecycle and matching queries (issues #26, #27, #30, #36)'
 				id: row.id,
 				name: 'The Ashen Ledger',
 				aliases: ['The Ledger'],
-				body
+				body,
+				visibility: row.visibility
 			});
 			expect(targets.get(row.id)?.body).toContain(':::secret');
 			expect(await entityUpdateTargetsByIds(db, [])).toEqual(new Map());
@@ -1042,7 +1043,7 @@ describe('import job lifecycle and matching queries (issues #26, #27, #30, #36)'
 
 			const found = await pendingEntityProposalsByIdentity(db, job.id, ['cairnmouth'], []);
 			expect(found).toEqual([
-				{ id: cairnmouth.id, name: 'Cairnmouth', slug: 'cairnmouth', type: 'place' }
+				{ id: cairnmouth.id, name: 'Cairnmouth', slug: 'cairnmouth', type: 'place', path: null }
 			]);
 		});
 
@@ -1063,7 +1064,7 @@ describe('import job lifecycle and matching queries (issues #26, #27, #30, #36)'
 			expect(await pendingEntityProposalsByIdentity(db, job.id, ['cairnmouth'], [])).toEqual([]);
 			const byName = await pendingEntityProposalsByIdentity(db, job.id, [], ['CAIRNMOUTH']);
 			expect(byName).toEqual([
-				{ id: row.id, name: 'Cairnmouth', slug: 'cairnmouth-the-town', type: 'place' }
+				{ id: row.id, name: 'Cairnmouth', slug: 'cairnmouth-the-town', type: 'place', path: null }
 			]);
 		});
 

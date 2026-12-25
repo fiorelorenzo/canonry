@@ -933,6 +933,8 @@ export interface EntityCreatePatchShape {
 	aliases: EntityAlias[];
 	body: string;
 	language?: string;
+	/** An import of an entry its source hides from players. */
+	visibility?: 'gm_only';
 }
 
 export function readEntityCreatePatch(patch: unknown): EntityCreatePatchShape {
@@ -958,7 +960,8 @@ export function readEntityCreatePatch(patch: unknown): EntityCreatePatchShape {
 		slug,
 		aliases,
 		body,
-		...(typeof record.language === 'string' ? { language: record.language } : {})
+		...(typeof record.language === 'string' ? { language: record.language } : {}),
+		...(record.visibility === 'gm_only' ? { visibility: 'gm_only' as const } : {})
 	};
 }
 
@@ -1361,8 +1364,12 @@ async function acceptProposalTx(db: Db, input: AcceptProposalInput): Promise<Pro
 				.from(entity)
 				.where(and(eq(entity.universeId, existing.universeId), eq(entity.slug, patch.slug)))
 				.limit(1);
+			// A hidden entry never lands on one players may be told of.
 			const beside =
-				holder && (isReadingDraft(existing) || !(await takesCreate(tx, holder, patch.body)));
+				holder &&
+				(isReadingDraft(existing) ||
+					patch.visibility === 'gm_only' ||
+					!(await takesCreate(tx, holder, patch.body)));
 			const [createdEntity] = await tx
 				.insert(entity)
 				.values({
@@ -1372,6 +1379,7 @@ async function acceptProposalTx(db: Db, input: AcceptProposalInput): Promise<Pro
 					slug: beside ? await uniqueEntitySlug(tx, existing.universeId, patch.name) : patch.slug,
 					aliases: normalizeAliases(patch.aliases, patch.name),
 					body: patch.body,
+					...(patch.visibility ? { visibility: patch.visibility } : {}),
 					language: createdLanguage.language,
 					languageSource: createdLanguage.languageSource
 				})
@@ -1654,7 +1662,13 @@ async function foldCreateProposalOntoExistingSlug(
 			.where(and(eq(entity.universeId, existing.universeId), eq(entity.slug, patch.slug)))
 			.limit(1);
 		if (!target) throw new EntitySlugCollisionUnresolvedError(existing.id, patch.slug);
-		if (isReadingDraft(existing) || !(await takesCreate(tx, target, patch.body))) return null;
+		if (
+			isReadingDraft(existing) ||
+			patch.visibility === 'gm_only' ||
+			!(await takesCreate(tx, target, patch.body))
+		) {
+			return null;
+		}
 
 		const appliedRevisionId = await writeEntityUpdateRevision(tx, {
 			universeId: existing.universeId,

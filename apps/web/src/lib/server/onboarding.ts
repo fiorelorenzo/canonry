@@ -41,6 +41,7 @@ import {
 	ImportQuotaExceededError,
 	InMemoryImageStore,
 	documentsForPlaybook,
+	KANKA_KIND,
 	isOneNoteHtml,
 	isUnreadableUploadFormat,
 	walkAllPaths,
@@ -369,26 +370,6 @@ export async function refuseUnreadableUpload(reader: SourceReader): Promise<Uplo
 	return firstUnreadable;
 }
 
-async function looksLikeKankaExport(reader: SourceReader, jsonPaths: string[]): Promise<boolean> {
-	// SPEC.md §6.9 / playbooks/kanka.md: each file is a JSON array of records sharing one
-	// `entity_type` field - Kanka's own export shape, not a guess at file naming.
-	for (const p of jsonPaths.slice(0, 6)) {
-		try {
-			const { content } = await reader.read(p);
-			const parsed: unknown = JSON.parse(content);
-			if (
-				Array.isArray(parsed) &&
-				parsed.some((r) => r && typeof r === 'object' && 'entity_type' in r)
-			) {
-				return true;
-			}
-		} catch {
-			// Not JSON, or not shaped like a Kanka record - keep looking at the next file.
-		}
-	}
-	return false;
-}
-
 /** Whether the export's HTML pages are OneNote's own (issue #592). Reads at most the
  * first few, in path order, because a real notebook's pages all carry the same head and
  * one look answers it: an export of two thousand pages must not pay two thousand reads to
@@ -425,12 +406,12 @@ export async function detectSource(reader: SourceReader): Promise<DetectedSource
 		};
 	}
 
-	const jsonPaths = paths.filter((p) => p.toLowerCase().endsWith('.json'));
-	if (jsonPaths.length > 0 && (await looksLikeKankaExport(reader, jsonPaths))) {
+	const kanka = reader.kanka?.();
+	if (kanka) {
 		return {
 			playbookId: 'kanka',
 			confident: true,
-			detail: { kind: 'kanka', jsonFiles: jsonPaths.length },
+			detail: { kind: 'kanka', entries: kanka.documentPaths().length },
 			notices: []
 		};
 	}
@@ -814,38 +795,6 @@ function readString(record: Record<string, unknown>, key: string): string | unde
 	const value = record[key];
 	return typeof value === 'string' ? value : undefined;
 }
-function readNumberOrString(record: Record<string, unknown>, key: string): string | undefined {
-	const value = record[key];
-	if (typeof value === 'string') return value;
-	if (typeof value === 'number') return String(value);
-	return undefined;
-}
-function readArray(record: Record<string, unknown>, key: string): unknown[] {
-	const value = record[key];
-	return Array.isArray(value) ? value : [];
-}
-
-const KANKA_TYPE_MAP: Record<string, ShippedEntityKind | undefined> = {
-	character: 'character',
-	location: 'place',
-	organisation: 'faction',
-	family: 'faction',
-	item: 'item',
-	event: 'event',
-	journal: 'session',
-	quest: 'event'
-};
-
-// playbooks/kanka.md's own worked examples ("Rival" -> rival/rival, "Reports to" ->
-// reports to/commands); anything else falls back to a symmetric generic label rather than
-// inventing a directional one it cannot ground in anything.
-const KANKA_RELATION_LABELS: Record<string, { label: string; inverseLabel: string }> = {
-	protects: { label: 'protects', inverseLabel: 'protected by' },
-	leads: { label: 'leads', inverseLabel: 'led by' },
-	rival: { label: 'rival', inverseLabel: 'rival' },
-	'reports to': { label: 'reports to', inverseLabel: 'commands' }
-};
-
 interface FakeExtraction {
 	entities: EntityProposalPayload[];
 	relations: RelationProposalPayload[];
@@ -862,87 +811,83 @@ const fitsTheEditor = (body: string) =>
 	body.length * 9 <= EDITOR_BODY_LIMIT ||
 	encodeURIComponent(body.replace(/\n/g, '\r\n')).length <= EDITOR_BODY_LIMIT;
 
+// What each tie `kanka.ts` writes is called, and from the other end. A GM's own word for a tie
+// takes its pair where Kanka's usual ones have one, else it reads the same both ways.
+const KANKA_RELATION_LABELS: Record<string, [label: string, inverse: string]> = {
+	'located in': ['located in', 'contains'],
+	'part of': ['part of', 'contains'],
+	'member of': ['member of', 'has member'],
+	family: ['member of', 'has member'],
+	'held by': ['owned by', 'owns'],
+	'made by': ['made by', 'made'],
+	protects: ['protects', 'protected by'],
+	leads: ['leads', 'led by'],
+	'reports to': ['reports to', 'commands']
+};
+
+/** A Kanka entry as the export says it (`kanka.ts`): its facts written out with the entries
+ * they name linked, then its text. Each tie to an entry the players may know of is proposed as
+ * a relation, its other end named so the relation has one; that entry's own file gives it its
+ * text. What Kanka hides from players is added by the job as a GM note. */
 function extractKankaDocument(
 	documentId: string,
 	sourcePath: string,
-	content: string
+	content: string,
+	sources: SourceReader
 ): FakeExtraction {
-	let parsed: unknown;
-	try {
-		parsed = JSON.parse(content);
-	} catch {
-		return { entities: [], relations: [] };
-	}
-	if (!Array.isArray(parsed)) return { entities: [], relations: [] };
-	const records = parsed.map(asRecord);
-	// issue #126, SPEC.md §17: this fallback driver is the "no AI_GATEWAY_* credentials"
-	// stand-in for the real GatewayDriver (this file's own doc comment), so it detects
-	// per document the same way that real loop does - the whole document's own text,
-	// stamped onto every entity it proposes, never the interface's locale.
-	const documentLanguage = detectLanguage(content);
-
-	const entities: EntityProposalPayload[] = [];
-	const localIdByEntityId = new Map<string, string>();
-
-	records.forEach((record, index) => {
-		if (!record) return;
-		const kankaType = readString(record, 'entity_type');
-		const mappedType = kankaType ? KANKA_TYPE_MAP[kankaType] : undefined;
-		const name = readString(record, 'name');
-		if (!mappedType || !name) return; // unmapped Kanka type (playbooks/kanka.md's own table): do not propose it.
-
-		const localId = `${documentId}-e${index}`;
-		const entityId = readNumberOrString(record, 'entity_id');
-		if (entityId) localIdByEntityId.set(entityId, localId);
-
-		const entry = readString(record, 'entry');
-		const summary = (entry && htmlParagraphs(entry)) || `${name} appears in this export.`;
-		entities.push({
-			localId,
-			type: mappedType,
-			name,
-			aliases: [],
-			summary,
-			sourceRef: { documentId, path: sourcePath },
-			evidenceSpan: { start: 0, end: Math.min(summary.length, 400) },
-			images: [],
-			language: documentLanguage
-		});
+	const entry = sources.kanka?.()?.document(sourcePath);
+	if (!entry?.kind) return { entities: [], relations: [] };
+	const language = detectLanguage(entry.prose);
+	const own = `${documentId}-e0`;
+	const evidenceSpan = { start: 0, end: Math.min(content.length, 400) };
+	const sourceRef = { documentId, path: sourcePath };
+	const entity = (localId: string, type: string, name: string, summary: string) => ({
+		localId,
+		type,
+		name,
+		aliases: [],
+		summary,
+		sourceRef,
+		evidenceSpan,
+		images: [],
+		language
 	});
-
+	// The first two lines are the name and Kanka's own kind, which the entry already has.
+	const body = entry.linkedText.split('\n').slice(2).join('\n').trim();
+	const entities: EntityProposalPayload[] = [
+		entity(own, entry.kind, entry.name, body || entry.name)
+	];
 	const relations: RelationProposalPayload[] = [];
-	records.forEach((record, index) => {
-		if (!record) return;
-		const ownEntityId = readNumberOrString(record, 'entity_id');
-		if (!ownEntityId || !localIdByEntityId.has(ownEntityId)) return;
-		const fromLocalId = `${documentId}-e${index}`;
-		const entry = readString(record, 'entry') ?? '';
-
-		for (const rawRelation of readArray(record, 'relations')) {
-			const relationRecord = asRecord(rawRelation);
-			if (!relationRecord) continue;
-			const targetId = readNumberOrString(relationRecord, 'target_id');
-			const relationLabel = readString(relationRecord, 'relation');
-			if (!targetId || !relationLabel) continue;
-			// Only same-document targets resolve to a localId this run can use - a target in
-			// a sibling file is a real Kanka case (kanka.md's own "propose a minimal entity
-			// for it" step) this driver simplifies away; job-runner.ts would drop it anyway
-			// on a first import, since neither side is an accepted entity yet.
-			const toLocalId = localIdByEntityId.get(targetId);
-			if (!toLocalId) continue;
-			const known = KANKA_RELATION_LABELS[relationLabel.toLowerCase()];
-			relations.push({
-				fromLocalId,
-				toLocalId,
-				label: known?.label ?? relationLabel.toLowerCase(),
-				inverseLabel: known?.inverseLabel ?? relationLabel.toLowerCase(),
-				cardinality: 'many_to_many',
-				sourceRef: { documentId, path: sourcePath },
-				evidenceSpan: { start: 0, end: Math.min(entry.length, 400) }
-			});
+	/** One proposed entry per name, however many ties name it. */
+	const named = new Map<string, string>();
+	for (const fact of entry.facts) {
+		const type = KANKA_KIND[fact.target.module];
+		// `Includes` is a membership the member's own entry relates.
+		if (fact.private || !type || fact.label === 'Includes' || fact.target.name === entry.name) {
+			continue;
 		}
-	});
-
+		const other = named.get(fact.target.name) ?? `${documentId}-e${entities.length}`;
+		const word = fact.label.toLowerCase();
+		const reversed = word === 'has member';
+		const [label, inverseLabel] = KANKA_RELATION_LABELS[reversed ? 'member of' : word] ?? [
+			word,
+			word
+		];
+		if (!named.has(fact.target.name)) {
+			named.set(fact.target.name, other);
+			const mention = `${reversed ? label : inverseLabel}: [[${entry.name}]]`;
+			entities.push(entity(other, type, fact.target.name, mention));
+		}
+		relations.push({
+			fromLocalId: reversed ? other : own,
+			toLocalId: reversed ? own : other,
+			label,
+			inverseLabel,
+			cardinality: 'many_to_many',
+			sourceRef,
+			evidenceSpan
+		});
+	}
 	return { entities, relations };
 }
 
@@ -953,16 +898,6 @@ function entityTypeFromPath(sourcePath: string): ShippedEntityKind {
 	if (lower.includes('/items/')) return 'item';
 	if (lower.includes('/events/') || lower.includes('/sessions/')) return 'event';
 	return 'character';
-}
-
-/** The paragraphs of an export's HTML field, as Markdown paragraphs, so an accepted entry keeps
- * the shape the GM wrote. */
-function htmlParagraphs(html: string): string {
-	return htmlToPlainText(html)
-		.split('\n')
-		.map((line) => line.trim())
-		.filter((line) => line.length > 0)
-		.join('\n\n');
 }
 
 /** Markdown, plain text, the already-extracted text of a PDF/DOCX entry (§6.1's
@@ -1138,7 +1073,7 @@ async function extractDeterministic(
 	const html = /\.html?$/i.test(sourcePath);
 	const extraction =
 		playbookId === 'kanka'
-			? extractKankaDocument(documentId, sourcePath, content)
+			? extractKankaDocument(documentId, sourcePath, content, sources)
 			: playbookId === 'world-anvil'
 				? await extractWorldAnvilDocument(documentId, sourcePath, content, sources)
 				: extractFreeTextDocument(

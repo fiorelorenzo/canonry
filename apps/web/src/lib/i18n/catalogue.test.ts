@@ -81,7 +81,7 @@ describe('upload detection detail renders in the reader locale (issue #263)', ()
 		const cases: Parameters<typeof en.import.upload.confirm.detail>[0][] = [
 			{ kind: 'obsidian', notes: 3 },
 			{ kind: 'obsidian-unsure', markdownFiles: 2 },
-			{ kind: 'kanka', jsonFiles: 5 },
+			{ kind: 'kanka', entries: 5 },
 			{ kind: 'world-anvil' },
 			{ kind: 'onenote', pages: 1 },
 			{ kind: 'pdf' },

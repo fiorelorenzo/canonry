@@ -1,0 +1,36 @@
+{
+	"id": 601,
+	"name": "The Vale's Old Map",
+	"is_private": false,
+	"entry": "<p>A hand-drawn map marking [location:5201] and its road.</p>",
+	"location_id": 201,
+	"character_id": 101,
+	"entity": {
+		"id": 5601,
+		"entity_id": 601,
+		"type": "item",
+		"name": "The Vale's Old Map",
+		"is_private": false
+	},
+	"notes": [
+		{
+			"name": "Margin",
+			"entry": "<p>One trail is scratched out.</p>",
+			"visibility": "all"
+		}
+	],
+	"relationships": [
+		{
+			"owner_id": 5601,
+			"target_id": 5101,
+			"relation": "Belongs to",
+			"visibility": "admin"
+		}
+	],
+	"itemCreators": [
+		{
+			"item_id": 601,
+			"creator_id": 5101
+		}
+	]
+}

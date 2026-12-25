@@ -150,8 +150,8 @@ shown with their chain.
 | `entity_kind`        | Built (LOR-1230). The catalogue of kinds, replacing the fixed enum of character, place, faction, item, event, session: a parent (tavern under building under place), a label per locale, shipped rows beside the universe's own rows                                                                                        |
 | `predicate`          | Built as `relation_type` (LOR-1231), evolved in place and not renamed: it gained the characteristics below, stored and checked and not yet reasoned over. Literal-object (attribute) predicates can be proposed; one ships, `statement`, the sentence a fact became (LOR-1233)                                              |
 | `claim`              | Built (LOR-1233). One statement about the world: a subject entry, a predicate, an object that is an entry or a value, a source and a status. It replaced `fact` and `relation`, which migrated into it with the same ids. Time is in it (LOR-1234): `valid_from` and `valid_to` session ordinals and an in-world date label |
-| `reading_correction` | Built (LOR-1306): what the GM told a reading it got wrong, keyed to the entry whose text was read plus the triple the reading produced. The reading pass never writes a claim it covers |
-| `entry_reading`      | Built (LOR-1299): which sentences of an entry the reading pass has read, so that only new ones are read |
+| `reading_correction` | Built (LOR-1306): what the GM told a reading it got wrong, keyed to the entry whose text was read plus the triple the reading produced. The reading pass never writes a claim it covers                                                                                                                                     |
+| `entry_reading`      | Built (LOR-1299): which sentences of an entry the reading pass has read, so that only new ones are read                                                                                                                                                                                                                     |
 | `entity_source_ref`  | where an entity came from: source system, external id, source url, and the content hash of what we last imported. This is what makes a second import update instead of duplicate (§6.4)                                                                                                                                     |
 
 **Claim.** A claim is a subject entity, a predicate, an object (another entity, or a
@@ -339,11 +339,11 @@ The link runs both ways:
 
 ### 4.4 Proposals, revisions, revelations
 
-| Table        | Role                                                                                                                                                                                                                                                                                                                                                                     |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Table        | Role                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `proposal`   | the unapplied diff: trigger, target entity, kind (`create` \| `update` \| `relation` \| `draft_entity` \| `value_claim`; a `relation` proposal writes a claim between two entries when accepted and a `value_claim` one whose object is a value), patch, origin (`loremaster`, `import`, `session`, `gm` for a predicate the GM wrote, or an external assistant as `mcp:<client name>`; the card shows it), rationale, evidence, model, cost, outcome, reject reason |
-| `revision`   | per-entry history with `author_kind` = `human` \| `ai_accepted`                                                                                                                                                                                                                                                                                                          |
-| `revelation` | what the players have discovered, and in which session; its subject is an entity or a claim (a fact or a relation, LOR-1233)                                                                                                                                                                                                                                             |
+| `revision`   | per-entry history with `author_kind` = `human` \| `ai_accepted`                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `revelation` | what the players have discovered, and in which session; its subject is an entity or a claim (a fact or a relation, LOR-1233)                                                                                                                                                                                                                                                                                                                                         |
 
 `proposal`, with its outcome and reject reason, **is** the instrumentation of the
 accept rate — the metric that decides whether this product works (§14). It is a
@@ -690,8 +690,8 @@ requests per minute, every entity type. It is still not what we use. Their terms
 the site may not be used "in connection with any commercial endeavour" not approved
 by them, which on a strict reading covers a paid product calling their API on a
 customer's behalf, and there is a path that avoids the question entirely: the
-campaign export, available **on the free tier**, once a day, in JSON, images
-included, which the user downloads and hands to us.
+campaign export, available **on the free tier**, once a day, a zip of one JSON file per entry
+with the images, which the user downloads and hands to us.
 
 Decision of 2026-08-07: export only. It keeps the ingestion story uniform — every
 source is a file the user owns — and it removes a dependency on somebody else's
@@ -776,11 +776,11 @@ status, mirroring ai-game's table.
 The rule that governs this whole surface: **nothing the GM sees at the table waits
 on an LLM.** Three lanes with declared budgets:
 
-| Lane    | What                                           | Budget     | How                                       |
-| ------- | ---------------------------------------------- | ---------- | ----------------------------------------- |
-| Instant | the place's NPCs, relations, quick actions     | < 100 ms   | graph queries, no model                   |
+| Lane    | What                                           | Budget     | How                                         |
+| ------- | ---------------------------------------------- | ---------- | ------------------------------------------- |
+| Instant | the place's NPCs, relations, quick actions     | < 100 ms   | graph queries, no model                     |
 | Fast    | semantic search, "who is this?", cached sounds | 200–500 ms | pgvector, plus the similarity cache at 0.94 |
-| Slow    | a new sound, a portrait, a drafted entry       | 3–10 s     | always background, always optional        |
+| Slow    | a new sound, a portrait, a drafted entry       | 3–10 s     | always background, always optional          |
 
 The GM declares context ("they have entered Valdoria"), which sets
 `session_context`, and the system anticipates: it pins the main characters of that

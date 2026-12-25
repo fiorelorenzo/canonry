@@ -1,0 +1,21 @@
+{
+	"id": 401,
+	"name": "Wood Elf",
+	"is_private": 0,
+	"entity": {
+		"id": 5401,
+		"entity_id": 401,
+		"parent_id": null,
+		"type_id": 9,
+		"name": "Wood Elf",
+		"type": "",
+		"entry": null,
+		"is_private": 0,
+		"is_attributes_private": 0,
+		"image_path": null,
+		"image_uuid": null,
+		"relationships": [],
+		"posts": [],
+		"entityAttributes": []
+	}
+}

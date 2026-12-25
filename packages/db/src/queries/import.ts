@@ -1039,7 +1039,7 @@ export async function pendingEntityProposalsByIdentity(
 	importJobId: string,
 	slugs: string[],
 	names: string[]
-): Promise<EntityIdentityRow[]> {
+): Promise<(EntityIdentityRow & { path: string | null })[]> {
 	const wantedSlugs = [...new Set(slugs.filter((s) => s.length > 0))];
 	const wantedNames = [
 		...new Set(names.map((n) => n.trim().toLowerCase()).filter((n) => n.length > 0))
@@ -1055,7 +1055,9 @@ export async function pendingEntityProposalsByIdentity(
 			id: proposal.id,
 			name: sql<string>`${proposal.patch}->>'name'`,
 			slug: sql<string>`${proposal.patch}->>'slug'`,
-			type: sql<EntityKindKey>`${proposal.patch}->>'type'`
+			type: sql<EntityKindKey>`${proposal.patch}->>'type'`,
+			/** The file the create was proposed from. */
+			path: sql<string | null>`${proposal.evidence}->'sourceRef'->>'path'`
 		})
 		.from(proposal)
 		.innerJoin(proposalPlan, eq(proposalPlan.id, proposal.planId))
@@ -1077,6 +1079,8 @@ export interface EntityUpdateTargetRow {
 	name: string;
 	aliases: string[];
 	body: string;
+	/** `gm_only` is the one whose text is not open to players. */
+	visibility: (typeof entity.$inferSelect)['visibility'];
 }
 
 /** What an `update` proposal would be overwriting, for each of `ids` (issue #479).
@@ -1097,7 +1101,13 @@ export async function entityUpdateTargetsByIds(
 	const wanted = [...new Set(ids)];
 	if (wanted.length === 0) return new Map();
 	const rows = await db
-		.select({ id: entity.id, name: entity.name, aliases: entity.aliases, body: entity.body })
+		.select({
+			id: entity.id,
+			name: entity.name,
+			aliases: entity.aliases,
+			body: entity.body,
+			visibility: entity.visibility
+		})
 		.from(entity)
 		.where(inArray(entity.id, wanted));
 	return new Map(rows.map((row) => [row.id, { ...row, aliases: aliasTexts(row.aliases) }]));
@@ -1168,14 +1178,18 @@ export interface FoldEntitySightingInput {
 	 * that calls the entity something slightly different stays findable by both. The
 	 * first sighting's name and body stay authoritative: the document a vault names an
 	 * entity after is what should author its prose, not whichever document happens to
-	 * mention it second. */
+	 * mention it second. `own` is the exception. */
 	names: string[];
+	/** Set when this document is the entry's own file (a Kanka export has one per entry) and
+	 * the pending create came from a file that only named it: the entry's own text and
+	 * evidence take its place. */
+	own?: { type: string; body: string; evidence: unknown; visibility?: 'gm_only' };
 	/** issue #178: the folding document's own identity, threaded onto the surviving
 	 * proposal's evidence (`foldedSources`) so `acceptImportProposal` can give it an
 	 * `entity_source_ref` row of its own once the proposal lands - not just the first
 	 * document's, which is all `evidence.sourceRef` itself ever points to. */
 	documentId: string;
-	sourceRef: { documentId: string; path: string };
+	sourceRef: { documentId: string; path: string; externalId?: string };
 	contentHash: string;
 }
 
@@ -1185,7 +1199,7 @@ export interface FoldEntitySightingInput {
  * writers (`foldEntitySightingIntoPendingProposal` below) ever produce one. */
 interface FoldedSourceRef {
 	documentId: string;
-	sourceRef: { documentId: string; path: string };
+	sourceRef: { documentId: string; path: string; externalId?: string };
 	contentHash: string;
 }
 
@@ -1208,7 +1222,13 @@ function readFoldedSources(evidence: unknown): FoldedSourceRef[] {
 		) {
 			result.push({
 				documentId: record.documentId,
-				sourceRef: { documentId: sourceRefRecord.documentId, path: sourceRefRecord.path },
+				sourceRef: {
+					documentId: sourceRefRecord.documentId,
+					path: sourceRefRecord.path,
+					...(typeof sourceRefRecord.externalId === 'string'
+						? { externalId: sourceRefRecord.externalId }
+						: {})
+				},
 				contentHash: record.contentHash
 			});
 		}
@@ -1251,34 +1271,62 @@ export async function foldEntitySightingIntoPendingProposal(
 
 		const foldedSources = readFoldedSources(existing.evidence);
 		const alreadyRecorded = foldedSources.some((source) => source.documentId === input.documentId);
-		if (additions.length === 0 && alreadyRecorded) return;
-
 		const evidenceBase =
 			typeof existing.evidence === 'object' && existing.evidence !== null
 				? (existing.evidence as Record<string, unknown>)
 				: {};
+		const first = evidenceBase as Partial<FoldedSourceRef>;
+		const own =
+			input.own && first.sourceRef && first.sourceRef.path !== input.sourceRef.path
+				? input.own
+				: undefined;
+		if (additions.length === 0 && alreadyRecorded && !own) return;
+
+		const aliased =
+			additions.length > 0 ? [...rawAliasesOf(existing.patch), ...additions] : undefined;
+		const sources = alreadyRecorded
+			? foldedSources
+			: [
+					...foldedSources,
+					{
+						documentId: input.documentId,
+						sourceRef: input.sourceRef,
+						contentHash: input.contentHash
+					}
+				];
 
 		await tx
 			.update(proposal)
-			.set({
-				patch:
-					additions.length > 0
-						? { ...patch, aliases: [...rawAliasesOf(existing.patch), ...additions] }
-						: existing.patch,
-				evidence: alreadyRecorded
-					? existing.evidence
-					: {
-							...evidenceBase,
-							foldedSources: [
-								...foldedSources,
-								{
-									documentId: input.documentId,
-									sourceRef: input.sourceRef,
-									contentHash: input.contentHash
-								}
-							]
+			.set(
+				own
+					? {
+							patch: {
+								...(existing.patch as Record<string, unknown>),
+								...(aliased ? { aliases: aliased } : {}),
+								type: own.type,
+								body: own.body,
+								...(own.visibility ? { visibility: own.visibility } : {})
+							},
+							evidence: {
+								...(own.evidence as Record<string, unknown>),
+								// The file that first named it keeps its own source record.
+								foldedSources: [
+									...foldedSources.filter((source) => source.documentId !== input.documentId),
+									{
+										documentId: first.documentId!,
+										sourceRef: first.sourceRef!,
+										contentHash: first.contentHash!
+									}
+								]
+							}
 						}
-			})
+					: {
+							patch: aliased ? { ...patch, aliases: aliased } : existing.patch,
+							evidence: alreadyRecorded
+								? existing.evidence
+								: { ...evidenceBase, foldedSources: sources }
+						}
+			)
 			.where(eq(proposal.id, existing.id));
 	});
 }
@@ -1287,11 +1335,7 @@ export async function foldEntitySightingIntoPendingProposal(
  * was accepted on the entry, or null when none was. The entry still saying it means nobody has
  * edited it; a revision cannot say so, since an accept rebased over an edit, or one that writes a
  * name alone, holds the GM's words under the parser's mark. */
-export async function parsedTextFor(
-	db: Db,
-	entityId: string,
-	path: string
-): Promise<string | null> {
+export async function parsedTextFor(db: Db, entityId: string, key: string): Promise<string | null> {
 	const accepted = await db
 		.select({ patch: proposal.patch, evidence: proposal.evidence })
 		.from(revision)
@@ -1299,10 +1343,17 @@ export async function parsedTextFor(
 		.where(and(eq(revision.entityId, entityId), eq(proposal.modelId, PARSED_IMPORT_MODEL_ID)))
 		.orderBy(desc(revision.createdAt));
 	for (const row of accepted) {
-		const evidence = row.evidence as { sourceRef?: { path?: string } } | null;
+		const evidence = row.evidence as {
+			sourceRef?: { path?: string; externalId?: string };
+		} | null;
 		const patch = row.patch as { body?: string; after?: string } | null;
 		const text = patch?.after ?? patch?.body;
-		if (evidence?.sourceRef?.path === path && text !== undefined) return text;
+		if (
+			(evidence?.sourceRef?.externalId ?? evidence?.sourceRef?.path) === key &&
+			text !== undefined
+		) {
+			return text;
+		}
 	}
 	return null;
 }
@@ -1525,7 +1576,7 @@ export async function acceptImportProposal(
 			recordEntitySourceRef(db, {
 				entityId: rev.entityId,
 				sourceSystem: input.sourceSystem,
-				externalId: source.sourceRef.path,
+				externalId: source.sourceRef.externalId ?? source.sourceRef.path,
 				sourceUrl: null,
 				contentHash: source.contentHash,
 				lastImportJobId: input.importJobId

@@ -103,6 +103,7 @@ export {
 } from './onestore.js';
 
 export { documentsForPlaybook, walkAllPaths } from './documents.js';
+export { htmlToText, KANKA_KIND, KankaExport, type KankaDocument } from './kanka.js';
 
 export {
 	extractPdfPageTexts,

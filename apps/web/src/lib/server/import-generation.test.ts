@@ -187,15 +187,17 @@ describe('an import into a world with generation off', () => {
 
 	it('keeps the paragraphs of a Kanka entry', async () => {
 		const proposals = await readWithParser(
-			'kanka.json',
-			JSON.stringify([
-				{
-					entity_type: 'character',
-					entity_id: 1,
+			'characters/bess-quill.json',
+			JSON.stringify({
+				id: 1,
+				name: 'Bess Quill',
+				entity: {
+					id: 1,
+					type_id: 1,
 					name: 'Bess Quill',
 					entry: '<p>Bess Quill copies ledgers.</p>\n<p>She never signs them.</p>'
 				}
-			]),
+			}),
 			'kanka'
 		);
 

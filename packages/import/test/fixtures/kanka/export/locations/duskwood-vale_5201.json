@@ -1,0 +1,22 @@
+{
+	"id": 201,
+	"name": "Duskwood Vale",
+	"is_private": 0,
+	"location_id": null,
+	"entity": {
+		"id": 5201,
+		"entity_id": 201,
+		"parent_id": null,
+		"type_id": 3,
+		"name": "Duskwood Vale",
+		"type": "",
+		"entry": "<h2>Terrain</h2><p>A forested valley with a single old road through it.</p><table><tr><td>Danger</td><td>High</td></tr></table>",
+		"is_private": 0,
+		"is_attributes_private": 0,
+		"image_path": null,
+		"image_uuid": null,
+		"relationships": [],
+		"posts": [],
+		"entityAttributes": []
+	}
+}

@@ -1,0 +1,106 @@
+{
+	"id": 101,
+	"name": "Elenya Duskwalker",
+	"title": "Warden",
+	"is_private": 0,
+	"is_dead": 0,
+	"is_personality_visible": 0,
+	"location_id": 201,
+	"character_races": [
+		{
+			"race_id": 401,
+			"is_private": 0
+		}
+	],
+	"characterRaces": [
+		{
+			"race_id": 401,
+			"is_private": 0
+		}
+	],
+	"organisation_memberships": [
+		{
+			"organisation_id": 301,
+			"character_id": 101,
+			"role": "Scout",
+			"is_private": 0
+		}
+	],
+	"character_traits": [
+		{
+			"name": "Scar",
+			"entry": "A scar over one eye.",
+			"section_id": 1,
+			"is_private": 0
+		},
+		{
+			"name": "Fear",
+			"entry": "Elenya fears deep water.",
+			"section_id": 2,
+			"is_private": 0
+		}
+	],
+	"entity": {
+		"id": 5101,
+		"entity_id": 101,
+		"parent_id": null,
+		"type_id": 1,
+		"name": "Elenya Duskwalker",
+		"type": "",
+		"entry": "<p>A ranger who has patrolled [entity:5201] for a decade &amp; knows every trail in it.</p><ul><li>Carries a bow</li></ul>",
+		"is_private": 0,
+		"is_attributes_private": 0,
+		"image_path": "entities/elenya.png",
+		"image_uuid": null,
+		"relationships": [
+			{
+				"owner_id": 5101,
+				"target_id": 5201,
+				"relation": "Protects",
+				"visibility_id": 1,
+				"attitude": null
+			},
+			{
+				"owner_id": 5101,
+				"target_id": 5102,
+				"relation": "Informant of",
+				"visibility_id": 2,
+				"attitude": null
+			}
+		],
+		"posts": [
+			{
+				"id": 7001,
+				"name": "Rumour",
+				"entry": "<p>She was seen at the [entity:5301|compact's] camp, {attribute:9002}{attribute:9001} times, says [post:5102].</p>",
+				"is_private": 0,
+				"visibility_id": 1,
+				"position": 1
+			},
+			{
+				"id": 5102,
+				"name": "The truth",
+				"entry": "<p>Elenya is the baron's daughter.</p>",
+				"is_private": 0,
+				"visibility_id": 2,
+				"position": 2
+			}
+		],
+		"entityAttributes": [
+			{
+				"id": 9001,
+				"name": "Level",
+				"value": "5",
+				"is_private": 0,
+				"is_hidden": 0
+			},
+			{
+				"id": 9002,
+				"name": "Secret oath",
+				"value": "Sworn to the baron",
+				"is_private": 1,
+				"is_hidden": 0
+			}
+		]
+	}
+}

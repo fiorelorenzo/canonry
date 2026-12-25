@@ -52,7 +52,8 @@ import {
 	createDb,
 	eq,
 	rejectProposal,
-	type Db
+	type Db,
+	sql
 } from '@canonry/db';
 import {
 	entity,
@@ -67,14 +68,14 @@ import {
 	acceptAnyImportProposal,
 	admitAndCreateImportJob,
 	ArchiveSourceReader,
+	documentsForPlaybook,
 	estimateImportJob,
 	ImportJobRunner,
 	InMemoryImageStore,
 	InMemorySourceReader,
 	lexicalTrigramSimilarity,
 	loadBuiltinPlaybook,
-	type SourceReader,
-	documentsForPlaybook
+	type SourceReader
 } from '@canonry/import';
 import { hashingEmbedder } from '@canonry/indexing';
 import {
@@ -234,14 +235,18 @@ async function acceptAll(
 			.select({ id: proposal.id, kind: proposal.kind, evidence: proposal.evidence })
 			.from(proposal)
 			.innerJoin(proposalPlan, eq(proposal.planId, proposalPlan.id))
-			.where(and(eq(proposalPlan.importJobId, jobId), eq(proposal.outcome, 'pending')));
+			.where(and(eq(proposalPlan.importJobId, jobId), eq(proposal.outcome, 'pending')))
+			// Entries before the relations that wait on them, as the review queue makes the GM do.
+			.orderBy(sql`${proposal.kind} = 'relation'`);
 		const pending = rows.filter((row) => !alreadyFailed.has(row.id));
 		if (pending.length === 0) break;
 
 		for (const row of pending) {
-			const evidence = row.evidence as { sourceRef?: { path?: unknown }; contentHash?: unknown };
-			const externalId =
-				typeof evidence?.sourceRef?.path === 'string' ? evidence.sourceRef.path : null;
+			const evidence = row.evidence as {
+				sourceRef?: { path?: string; externalId?: string };
+				contentHash?: unknown;
+			};
+			const externalId = evidence?.sourceRef?.externalId ?? evidence?.sourceRef?.path ?? null;
 			const contentHash = typeof evidence?.contentHash === 'string' ? evidence.contentHash : '';
 			try {
 				await acceptAnyImportProposal(db, row.kind, {
@@ -524,23 +529,39 @@ describe('regression: two documents naming the same entity in one job (issue #16
 	});
 });
 
+/** One entry of a Kanka export as `characters/<slug>.json` holds it. */
+function kankaFile(
+	id: number,
+	name: string,
+	entry: string,
+	ties: [target: number, relation: string][] = []
+): string {
+	return JSON.stringify({
+		id,
+		name,
+		entity: {
+			id,
+			type_id: 1,
+			name,
+			entry,
+			relationships: ties.map(([target_id, relation]) => ({ owner_id: id, target_id, relation }))
+		}
+	});
+}
+
 /**
  * Issue #178's own harder case: `entity_source_ref` is unique on `(source_system,
  * external_id)`, `external_id` a single document's path - but a document can name more
- * than one entity (a Kanka per-type export like the one below routinely does: one
- * `characters.json` lists several characters) just as one entity can be named by more
- * than one document (the fold above). This fixture drives both at once: `characters-a.json`
- * names two entities (Aldric, Mira), `characters-b.json` repeats one of them (Aldric),
- * folding into `characters-a.json`'s still-pending Aldric create.
+ * than one entity (a Kanka entry and the entries its ties name) just as one entity can be named
+ * by more than one document (the fold above). This fixture drives both at once: Aldric's file
+ * names him and Mira, Talia's file names her and Aldric, folding into Aldric's still-pending
+ * create.
  *
  * What makes re-import correct here is `entity_source_ref.content_hash`, not which entity
- * a row happens to point at: accepting Aldric's and Mira's creates in some order both
- * write to the row keyed on `characters-a.json`'s own path, so that row ends up pointing
- * at whichever of the two was accepted last - but `ImportJobRunner.run`'s skip check only
- * ever compares content hashes, never entity ids, so the ambiguity does not defeat the
- * guarantee for either document. See this PR's description for why that narrower
- * limitation (an entity's *identity* on a later *changed* re-import, not the skip itself)
- * was left alone rather than a shape this issue also had to fix.
+ * a row happens to point at: accepting the creates of one file in some order both write to the
+ * row keyed on its path, so that row ends up pointing at whichever was accepted last - but
+ * `ImportJobRunner.run`'s skip check only ever compares content hashes, never entity ids, so
+ * the ambiguity does not defeat the guarantee for either document.
  */
 describe('one document naming two entities, another repeating one of them (issue #178)', () => {
 	let db: Db;
@@ -578,32 +599,23 @@ describe('one document naming two entities, another repeating one of them (issue
 		const playbook = await loadBuiltinPlaybook('kanka');
 		const reader = new InMemorySourceReader({
 			files: {
-				'characters-a.json': JSON.stringify([
-					{
-						entity_id: '1',
-						entity_type: 'character',
-						name: 'Aldric Voss',
-						entry: 'Commands the harbour watch.'
-					},
-					{
-						entity_id: '2',
-						entity_type: 'character',
-						name: 'Mira Sable',
-						entry: 'Holds a seat on the council.'
-					}
+				// Two ties to Mira are still one Mira.
+				'characters/aldric-voss.json': kankaFile(1, 'Aldric Voss', 'Commands the harbour watch.', [
+					[2, 'Mentors'],
+					[2, 'Mentors']
 				]),
-				'characters-b.json': JSON.stringify([
-					{
-						entity_id: '3',
-						entity_type: 'character',
-						name: 'Aldric Voss',
-						entry: 'Second sighting of Aldric, worded differently.'
-					}
+				'characters/mira-sable.json': kankaFile(2, 'Mira Sable', ''),
+				'characters/talia-wren.json': kankaFile(3, 'Talia Wren', 'Second sighting of Aldric.', [
+					[1, 'Mentors']
 				])
 			}
 		});
 		const documents = await documentsForPlaybook('kanka', reader);
-		expect(documents.map((d) => d.sourcePath)).toEqual(['characters-a.json', 'characters-b.json']);
+		// Mira's file holds her name alone, so it is no document of its own.
+		expect(documents.map((d) => d.sourcePath)).toEqual([
+			'characters/aldric-voss.json',
+			'characters/talia-wren.json'
+		]);
 
 		async function runOnce() {
 			const estimate = estimateImportJob({
@@ -648,13 +660,12 @@ describe('one document naming two entities, another repeating one of them (issue
 		}
 
 		const firstRun = await runOnce();
-		// characters-a.json proposes Aldric and Mira as two separate creates;
-		// characters-b.json's own Aldric sighting folds into characters-a.json's still-
-		// pending Aldric create rather than proposing a third.
+		// Aldric's file proposes him and, for the tie, Mira; Talia's file proposes her and names
+		// Aldric, whose pending create takes that sighting. The tie asks one vocabulary question.
 		expect(
 			await countProposals(db, firstRun.jobId),
-			'expected two creates - Aldric (folded) and Mira'
-		).toBe(2);
+			'expected Aldric (folded), Mira, Talia and the new relation type'
+		).toBe(4);
 
 		const sweep = await acceptAll(db, firstRun.jobId, userId, 'kanka');
 		expect(
@@ -765,37 +776,19 @@ describe('relation-type vocabulary proposals, then idempotency (decision K1, iss
 		names: [string, string, string, string]
 	): Record<string, string> {
 		const [ownerA, targetA, ownerB, targetB] = names;
+		const file = (id: number, name: string, ties: [number, string][] = []) => ({
+			[`characters/${pathPrefix}-${id}.json`]: kankaFile(
+				id,
+				name,
+				`${name} appears in this export.`,
+				ties
+			)
+		});
 		return {
-			[`${pathPrefix}-a.json`]: JSON.stringify([
-				{
-					entity_id: '1',
-					entity_type: 'character',
-					name: ownerA,
-					entry: `${ownerA} appears in this export.`,
-					relations: [{ owner_id: '1', target_id: '2', relation: label, attitude: 50 }]
-				},
-				{
-					entity_id: '2',
-					entity_type: 'character',
-					name: targetA,
-					entry: `${targetA} appears in this export.`
-				}
-			]),
-			[`${pathPrefix}-b.json`]: JSON.stringify([
-				{
-					entity_id: '3',
-					entity_type: 'character',
-					name: ownerB,
-					entry: `${ownerB} appears in this export.`,
-					relations: [{ owner_id: '3', target_id: '4', relation: label, attitude: 60 }]
-				},
-				{
-					entity_id: '4',
-					entity_type: 'character',
-					name: targetB,
-					entry: `${targetB} appears in this export.`
-				}
-			])
+			...file(1, ownerA, [[2, label]]),
+			...file(2, targetA),
+			...file(3, ownerB, [[4, label]]),
+			...file(4, targetB)
 		};
 	}
 
