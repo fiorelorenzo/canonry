@@ -383,10 +383,8 @@ describe('what players keep reading after a reveal (LOR-1583)', () => {
 			.set({ body: `:::secret\n${FIRST}\n:::` })
 			.where(eq(entity.id, w.aldric.id));
 		const found = await publicEntityBySlug(db, w.u.id, w.aldric.slug);
-		expect(found?.status).toBe('gap');
-		expect(JSON.stringify([found, await publicSessionDiary(db, w.u.id)])).not.toContain(
-			'dismissed'
-		);
+		expect(found).toBeUndefined();
+		expect(JSON.stringify([await publicSessionDiary(db, w.u.id)])).not.toContain('dismissed');
 	});
 
 	it('refuses to reveal a claim whose sentence players cannot read', async () => {

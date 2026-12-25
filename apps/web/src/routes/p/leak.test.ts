@@ -494,6 +494,21 @@ describe('players wiki: leak test (#85)', () => {
 			sessionEntityId: session.id
 		});
 		await db.update(entity).set({ visibility: 'gm_only' }).where(eq(entity.id, gmOnly.id));
+
+		// The players have read the undiscovered entry's name, and nothing else of it, so it
+		// has a gap page (E7, LOR-1975).
+		const [talk] = await db
+			.insert(entity)
+			.values({
+				universeId: uni.id,
+				kindId: SHIPPED_ENTITY_KIND_ID.faction,
+				name: 'Dockside Talk',
+				slug: unique('dockside-talk'),
+				body: `Dockhands whisper of [[${UNDISCOVERED_NAME}]].`
+			})
+			.returning();
+		if (!talk) throw new Error('talk entity insert did not return a row');
+		await revealEntityLive(db, { universeId: uni.id, entityId: talk.id });
 	});
 
 	afterAll(async () => {
@@ -767,6 +782,44 @@ describe('players wiki: leak test (#85)', () => {
 		);
 	}
 
+	/** The whole of what a refused request answers with. */
+	async function refusalOf(request: Promise<unknown>): Promise<string> {
+		try {
+			await request;
+		} catch (err) {
+			if (isHttpError(err)) return JSON.stringify({ status: err.status, body: err.body });
+			throw err;
+		}
+		throw new Error('expected the request to be refused');
+	}
+
+	it('answers an entry players have not heard of byte for byte as one that does not exist, page and preview alike (LOR-1975)', async () => {
+		const layoutData = await loadUniverseLayout();
+		const slug = unique('unheard');
+		const ask = async () => ({
+			page: await refusalOf(
+				Promise.resolve(
+					loadEntity({
+						params: { universe: universeRow.slug, slug },
+						parent: async () => layoutData
+					} as Parameters<typeof loadEntity>[0])
+				)
+			),
+			preview: await refusalOf(requestPreview(slug))
+		});
+		const absent = await ask();
+		await db.insert(entity).values({
+			universeId: universeRow.id,
+			kindId: SHIPPED_ENTITY_KIND_ID.faction,
+			name: 'The Unspoken Stair',
+			slug,
+			body: 'Nothing anyone reads names it.'
+		});
+		expect(await ask()).toEqual(absent);
+		expect(absent.page).toContain('404');
+		expect(absent.preview).toContain('404');
+	});
+
 	it("the preview endpoint carries a revealed entry's published cover (S6, #411)", async () => {
 		const PREVIEW_COVER_PATH = '/media/preview-cover-leak-test.png';
 		const [unattached] = await db
@@ -895,6 +948,11 @@ describe('players wiki: leak test (#85)', () => {
 			type: 'lich_lord_of_the_black_vault',
 			name: 'Sethra Revealed'
 		});
+		// The revealed one names the hidden one, which is how the players have heard of it.
+		await db
+			.update(entity)
+			.set({ body: 'She taught [[Vorn Undiscovered]].' })
+			.where(eq(entity.id, shown.id));
 		await revealEntityLive(db, {
 			universeId: universeRow.id,
 			entityId: shown.id,

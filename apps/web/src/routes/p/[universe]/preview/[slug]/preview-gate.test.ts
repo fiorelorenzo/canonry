@@ -160,6 +160,20 @@ describe('GET /p/[universe]/preview/[slug] (#364)', () => {
 			sessionEntityId: session.id
 		});
 		await db.update(entity).set({ visibility: 'gm_only' }).where(eq(entity.id, gmOnly.id));
+
+		// The players have read the undiscovered entry's name, so it has a gap (LOR-1975).
+		const [talk] = await db
+			.insert(entity)
+			.values({
+				universeId: uni.id,
+				kindId: SHIPPED_ENTITY_KIND_ID.faction,
+				name: 'Dockside Talk',
+				slug: unique('dockside-talk'),
+				body: `Dockhands whisper of [[${UNDISCOVERED_NAME}]].`
+			})
+			.returning();
+		if (!talk) throw new Error('talk entity insert did not return a row');
+		await revealEntityLive(db, { universeId: uni.id, entityId: talk.id });
 	});
 
 	afterAll(async () => {
@@ -226,6 +240,21 @@ describe('GET /p/[universe]/preview/[slug] (#364)', () => {
 			excerpt: ''
 		});
 		expect(text).not.toContain(UNDISCOVERED_BODY);
+	});
+
+	// LOR-1975: an entry nothing they read names answers like a slug nobody has.
+	it('answers an entry players have not heard of byte for byte as one that does not exist', async () => {
+		const slug = unique('unheard');
+		const absent = await failureOf(request(slug));
+		await db.insert(entity).values({
+			universeId: universeRow.id,
+			kindId: SHIPPED_ENTITY_KIND_ID.faction,
+			name: 'The Unspoken Stair',
+			slug,
+			body: UNDISCOVERED_BODY
+		});
+		expect(await failureOf(request(slug))).toEqual(absent);
+		expect(absent.status).toBe(404);
 	});
 
 	it('404s for a universe nobody has', async () => {

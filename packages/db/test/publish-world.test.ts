@@ -266,9 +266,8 @@ describe('publishWorld (#251)', () => {
 		const ledger = await publicEntityBySlug(db, w.universeId, 'the-ashen-ledger');
 		expect(ledger?.status === 'full' && ledger.revealedInSession).toBe('Session 2');
 
-		// The entry the plan leaves out stays an E7 gap page: listed by name, nothing else.
-		const smugglers = await publicEntityBySlug(db, w.universeId, 'smugglers-ledger');
-		expect(smugglers?.status).toBe('gap');
+		// Nothing published here names the entry the plan leaves out, so players get nothing of it.
+		expect(await publicEntityBySlug(db, w.universeId, 'smugglers-ledger')).toBeUndefined();
 	});
 
 	// A world's own history wins over a plan that disagrees with it: the sample world's

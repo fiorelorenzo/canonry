@@ -148,7 +148,7 @@ describe('players', () => {
 			});
 
 			const beforeConfirm = await publicEntityBySlug(db, u.id, aldric.slug);
-			expect(beforeConfirm?.status).toBe('gap');
+			expect(beforeConfirm).toBeUndefined();
 
 			const confirmed = await confirmSessionLog(db, { sessionEntityId: session.id });
 			expect(confirmed).toHaveLength(1);
@@ -287,10 +287,10 @@ describe('players', () => {
 			expect(await publicEntityBySlug(db, u.id, ledger.slug)).toBeUndefined();
 		});
 
-		it('returns the E7 gap shape for a revealable entity with no confirmed revelation: name and type only', async () => {
+		it('answers nothing for an entity nothing the players read names (LOR-1975)', async () => {
 			const { u, aldric } = await worldFixture();
-			const result = await publicEntityBySlug(db, u.id, aldric.slug);
-			expect(result).toEqual({ status: 'gap', name: 'Aldric Vane', type: 'character' });
+			expect(await publicEntityBySlug(db, u.id, aldric.slug)).toBeUndefined();
+			expect(await publicEntityBySlug(db, u.id, 'no-such-entry')).toBeUndefined();
 		});
 
 		it('returns the full shape once revealed, with unrevealed facts and relations excluded', async () => {

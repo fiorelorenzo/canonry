@@ -23,6 +23,7 @@ import {
 	createDataSource,
 	listNarrationStylePresets,
 	recordLicenceReview,
+	revealEntityLive,
 	selectUniverseNarrationStylePreset,
 	upsertUniverseNarrationStyle
 } from '@canonry/db';
@@ -2565,6 +2566,13 @@ describe('proposals filed from Ask (LOR-1314)', () => {
 		await db
 			.insert(universeMember)
 			.values({ universeId: universe.id, userId: viewer.id, role: 'viewer' });
+		// The players have read its name and nothing else, or it would not be there for them at all.
+		const talk = await insertEntity(db, universe.id, {
+			type: 'place',
+			name: 'Dockside Talk',
+			body: 'Sailors talk of [[Cairnmouth]].'
+		});
+		await revealEntityLive(db, { universeId: universe.id, entityId: talk.id });
 
 		const result = await ask(
 			viewer.id,

@@ -290,11 +290,7 @@ describe('entity_kind (LOR-1230)', () => {
 			const recap = await createEntity(db, { universeId: u.id, type: 'recap', name: 'Night one' });
 			await db.update(entity).set({ visibility: 'revealable' }).where(eq(entity.id, recap.id));
 			expect(await listPublicEntities(db, u.id)).toEqual([]);
-			// Guardrail 6: the gap shape names the shipped kind, not the GM's own.
-			expect(await publicEntityBySlug(db, u.id, recap.slug)).toMatchObject({
-				status: 'gap',
-				type: 'session'
-			});
+			expect(await publicEntityBySlug(db, u.id, recap.slug)).toBeUndefined();
 		});
 
 		it('refuses to delete a kind while an entry, a child kind or a relation type depends on it', async () => {

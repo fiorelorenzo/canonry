@@ -271,6 +271,8 @@ describe('loadPublicEntity language detection (#127)', () => {
 			slug,
 			body: ENGLISH_BODY
 		});
+		// The players have read its name, so it has a gap (LOR-1975).
+		await revealedEntity('The road runs to [[Undiscovered Place]].');
 		const result = await loadPublicEntity(db, universeId, universeSlug, slug);
 		if (!result) throw new Error('loadPublicEntity returned nothing for a gap entity');
 		expect(result.entity.status).toBe('gap');

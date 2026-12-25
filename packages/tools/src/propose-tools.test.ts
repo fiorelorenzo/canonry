@@ -577,6 +577,10 @@ describe('propose_edit', () => {
 	});
 
 	it('is accepted into an update that keeps what the GM wrote', async () => {
+		const [was] = await db
+			.select({ body: entity.body })
+			.from(entity)
+			.where(eq(entity.id, world.e.watch));
 		const filed = await call(gm(), 'propose_edit', {
 			entry: world.e.watch,
 			changes: [{ type: 'append', text: 'It answers to the harbourmaster.' }],
@@ -588,7 +592,7 @@ describe('propose_edit', () => {
 			.select({ body: entity.body })
 			.from(entity)
 			.where(eq(entity.id, world.e.watch));
-		expect(now!.body).toBe(`${WATCH_SENTENCE}\n\nIt answers to the harbourmaster.`);
+		expect(now!.body).toBe(`${was!.body}\n\nIt answers to the harbourmaster.`);
 		const [rev] = await db.select().from(revision).where(eq(revision.proposalId, filed.proposalId));
 		expect(rev?.authorKind).toBe('ai_accepted');
 	});
