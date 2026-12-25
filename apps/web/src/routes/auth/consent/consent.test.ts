@@ -135,12 +135,9 @@ describe('/auth/consent (LOR-1246)', () => {
 		return new URL(response.headers.get('location') ?? '', ORIGIN);
 	}
 
-	let sentHeaders: Record<string, string> = {};
-
 	function loadEvent(who: { userId: string; cookie: string } | null, url: URL, locale = 'en') {
 		return {
 			locals: { user: who ? { id: who.userId } : null, locale },
-			setHeaders: (headers: Record<string, string>) => void Object.assign(sentHeaders, headers),
 			url,
 			request: new Request(url, { headers: who ? { cookie: who.cookie } : {} })
 		} as unknown as LoadEvent;
@@ -176,7 +173,6 @@ describe('/auth/consent (LOR-1246)', () => {
 	});
 
 	it('shows who asks, what for, and only the universes this user owns', async () => {
-		sentHeaders = {};
 		const who = await gm();
 		const stranger = await gm();
 		const url = await consentUrl(who.cookie);
@@ -192,11 +188,6 @@ describe('/auth/consent (LOR-1246)', () => {
 			} | null;
 		};
 		expect(data.problem).toBeNull();
-		// A page that approves access with one click cannot be framed.
-		expect(sentHeaders).toMatchObject({
-			'content-security-policy': "frame-ancestors 'none'",
-			'x-frame-options': 'DENY'
-		});
 		expect(data.oauthQuery).toBe(signedQueryOf(url.search));
 		expect(data.view?.client).toEqual({
 			name: 'Consent Test Assistant',

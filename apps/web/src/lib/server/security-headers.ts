@@ -1,0 +1,22 @@
+/**
+ * The headers every answer carries (LOR-1968). The content security policy is SvelteKit's
+ * (`vite.config.ts`), because it needs the nonce of each page.
+ */
+const HEADERS: Record<string, string> = {
+	// A stored file is what its row says it is, never what a browser guesses from its bytes.
+	'x-content-type-options': 'nosniff',
+	// The address of a page names a world and an entry: another site is told neither.
+	'referrer-policy': 'same-origin',
+	// `frame-ancestors` for the browsers that only read this one, and for answers that are no page.
+	'x-frame-options': 'DENY',
+	// This host only: a deployment decides for its own subdomains. Browsers ignore it over http.
+	'strict-transport-security': 'max-age=31536000',
+	'permissions-policy': 'camera=(), geolocation=(), payment=(), usb=()'
+};
+
+export function withSecurityHeaders(response: Response): Response {
+	// The headers of a response that came from a fetch cannot be changed.
+	const answer = new Response(response.body, response);
+	for (const [name, value] of Object.entries(HEADERS)) answer.headers.set(name, value);
+	return answer;
+}
