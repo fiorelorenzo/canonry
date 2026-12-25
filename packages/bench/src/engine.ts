@@ -35,8 +35,9 @@ export interface EngineOptions {
 	enter?(world: World): void;
 	/** The manifest digest of a corpus, after checking the file against it. */
 	corpusDigest(id: string): string;
-	/** `kept` is what the case asked to keep: nothing for a private world. */
-	onCase?(done: CaseRecord, kept: unknown[]): void;
+	/** `kept` is what the case asked to keep: nothing for a private world. `soFar` is everything
+	 * measured up to here. */
+	onCase?(done: CaseRecord, kept: unknown[], soFar: EngineResult): void;
 }
 
 export type EngineResult = Pick<
@@ -167,7 +168,8 @@ export async function runSuites(options: EngineOptions): Promise<EngineResult> {
 		);
 		const preparation = prepared.result;
 
-		for (let repeat = 0; repeat < options.repeats; repeat++) {
+		const repeats = Math.min(options.repeats, suite.maxRepeats ?? options.repeats);
+		for (let repeat = 0; repeat < repeats; repeat++) {
 			for (const item of items) {
 				if (overBudget()) return;
 				const id = caseId(suite.id, world, item);
@@ -184,6 +186,7 @@ export async function runSuites(options: EngineOptions): Promise<EngineResult> {
 					id,
 					suite: suite.id,
 					world: world.id,
+					...(item.group === undefined ? {} : { group: item.group }),
 					repeat,
 					metrics: {
 						...(result.ok ? result.value : {}),
@@ -197,7 +200,7 @@ export async function runSuites(options: EngineOptions): Promise<EngineResult> {
 					...reconcile(collected.calls, await ledger(), { suite: suite.id, caseId: id }),
 					...unpriced(collected.unpriced, suite.id, id)
 				);
-				options.onCase?.(done, world.private ? [] : kept);
+				options.onCase?.(done, world.private ? [] : kept, out);
 			}
 		}
 	}

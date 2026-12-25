@@ -105,6 +105,23 @@ describe('compare', () => {
 		expect(check(run(() => ({ uncachedCostUsd: 0.012, latencyMs: 3000 }))).regressions).toEqual([]);
 	});
 
+	it('lets a share fall by one of the items it is taken over, and not by two', () => {
+		const specs: Record<string, Record<string, MetricSpec>> = {
+			s: {
+				recall: {
+					kind: 'quality',
+					direction: 'higher',
+					aggregate: true,
+					tolerance: 0.1,
+					over: 'items'
+				}
+			}
+		};
+		const found = (n: number) => run((at) => (at === 0 ? { recall: n / 9, items: 9 } : {}));
+		expect(compare(found(9), found(8), specs).regressions).toEqual([]);
+		expect(compare(found(9), found(7), specs).regressions).toHaveLength(1);
+	});
+
 	it('says when too few cases have a metric for it to regress', () => {
 		const specs = { s: { rare: { kind: 'quality', direction: 'higher' } as const } };
 		const result = compare(

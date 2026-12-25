@@ -23,7 +23,7 @@
  * One document per source format rather than the whole export: the point is to compare
  * models on the same reading task, and paying for a full 30-document import twelve times
  * over would buy the same ranking at ten times the price. The full export is what
- * `src/e2e/import.ts` runs, once, with the model this bench picked.
+ * the `import` suite runs, with the model this bench picked.
  */
 import { readFileSync } from 'node:fs';
 import { manifestPath, archivePath, type CorpusManifest } from '../../corpus/build.js';

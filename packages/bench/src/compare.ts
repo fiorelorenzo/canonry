@@ -43,6 +43,7 @@ export interface Comparable {
 		id: string;
 		suite: string;
 		world: string;
+		group?: string | undefined;
 		repeat: number;
 		metrics: Metric;
 		failed: boolean;
@@ -111,10 +112,15 @@ interface Group {
 	cases: Map<string, Comparable['cases']>;
 }
 
+/** What is compared together: a suite on a world, or one group of it. */
+export function groupKey(one: { suite: string; world: string; group?: string | undefined }) {
+	return [one.suite, one.world, ...(one.group === undefined ? [] : [one.group])].join('/');
+}
+
 function grouped(cases: Comparable['cases']): Map<string, Group> {
 	const groups = new Map<string, Group>();
 	for (const one of cases) {
-		const key = `${one.suite}/${one.world}`;
+		const key = groupKey(one);
 		const group = groups.get(key) ?? { cases: new Map() };
 		groups.set(key, group);
 		group.cases.set(one.id, [...(group.cases.get(one.id) ?? []), one]);
@@ -200,7 +206,8 @@ export function compare(
 	}
 
 	for (const [key, cand] of after) {
-		const [suite, world] = key.split('/') as [string, string];
+		const [suite = '', ...rest] = key.split('/');
+		const world = rest.join('/');
 		const specs: Record<string, MetricSpec> = { ...suites[suite], ...COMMON_METRICS };
 		const ref = before.get(key);
 		for (const [id, repeats] of cand.cases) {
@@ -263,7 +270,12 @@ export function compare(
 				const c = mean(scores.map((s) => s.now));
 				const repeats = perRepeat(ref, paired, metric, mean);
 				const spread = Math.max(...repeats) - Math.min(...repeats);
-				const limit = Math.max(spread, 1 / paired.length, spec.tolerance ?? limits.tolerance);
+				// Losing one of the few items a share is taken over is noise, losing two is not.
+				const items = spec.over
+					? Math.min(...paired.flatMap((id) => values(ref.cases.get(id)!, spec.over!)))
+					: Infinity;
+				const one = spec.aggregate ? 1 / items : 1 / paired.length;
+				const limit = Math.max(spread, one, spec.tolerance ?? limits.tolerance);
 				row(r, c, limit, (r - c) * sign > limit + 1e-9);
 				continue;
 			}

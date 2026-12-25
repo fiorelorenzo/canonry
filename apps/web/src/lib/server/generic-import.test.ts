@@ -33,15 +33,11 @@ import {
 	InMemoryImageStore,
 	lexicalTrigramSimilarity,
 	loadBuiltinPlaybook,
-	parseOutcomeNote
+	parseOutcomeNote,
+	documentsForPlaybook
 } from '@canonry/import';
 import { hashingEmbedder } from '@canonry/indexing';
-import {
-	DeterministicExtractionDriver,
-	documentsForPlaybook,
-	getImportJobRow,
-	MATCH_THRESHOLDS
-} from './onboarding.js';
+import { DeterministicExtractionDriver, getImportJobRow, MATCH_THRESHOLDS } from './onboarding.js';
 
 const DATABASE_URL =
 	process.env.TEST_DATABASE_URL ??

@@ -73,12 +73,12 @@ import {
 	InMemorySourceReader,
 	lexicalTrigramSimilarity,
 	loadBuiltinPlaybook,
-	type SourceReader
+	type SourceReader,
+	documentsForPlaybook
 } from '@canonry/import';
 import { hashingEmbedder } from '@canonry/indexing';
 import {
 	DeterministicExtractionDriver,
-	documentsForPlaybook,
 	MATCH_THRESHOLDS,
 	type KnownPlaybookId
 } from './onboarding.js';
