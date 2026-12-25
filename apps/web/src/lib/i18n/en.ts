@@ -497,7 +497,8 @@ export const en: Messages = {
 			passwordMissing: (count) => (count === 1 ? '1 to go.' : `${count} to go.`),
 			passwordMet: (min) => `At least ${min} characters: done`,
 			passwordTooShort: (min) => `The password needs at least ${min} characters.`,
-			passwordTooLong: (max) => `The password can be at most ${max} characters.`
+			passwordTooLong: (max) => `The password can be at most ${max} characters.`,
+			tooManyAttempts: 'Too many attempts. Wait a few minutes and try again.'
 		},
 		signIn: {
 			title: 'Sign in',

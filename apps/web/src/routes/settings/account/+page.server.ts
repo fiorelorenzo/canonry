@@ -7,6 +7,7 @@ import { fail } from '@sveltejs/kit';
 import { APIError } from 'better-auth/api';
 import { clearUserHandle, handleForUser, setUserHandle } from '@canonry/db';
 import { auth } from '#lib/server/auth.ts';
+import { mayAttempt } from '#lib/server/attempt-limits.ts';
 import { forwardAuthCookies } from '#lib/server/auth-forms.ts';
 import { db } from '#lib/server/db.ts';
 import { messages } from '#lib/i18n/index.ts';
@@ -37,7 +38,8 @@ export const actions: Actions = {
 		}
 		return { nameSaved: true };
 	},
-	changePassword: async ({ request, cookies, locals }) => {
+	changePassword: async (event) => {
+		const { request, cookies, locals } = event;
 		if (!locals.user) return fail(401);
 		const t = messages(locals.locale).settings.account;
 		const formData = await request.formData();
@@ -50,6 +52,9 @@ export const actions: Actions = {
 			newPassword.length === 0
 		) {
 			return fail(400, { passwordError: t.passwordRequired });
+		}
+		if (!mayAttempt(event, 'confirmPassword', locals.user.id)) {
+			return fail(429, { passwordError: messages(locals.locale).auth.fields.tooManyAttempts });
 		}
 
 		try {

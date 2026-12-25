@@ -597,6 +597,7 @@ export interface Messages {
 			passwordMet: (min: number) => string;
 			passwordTooShort: (min: number) => string;
 			passwordTooLong: (max: number) => string;
+			tooManyAttempts: string;
 		};
 		signIn: {
 			title: string;

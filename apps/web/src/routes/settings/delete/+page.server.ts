@@ -11,6 +11,7 @@ import { APIError } from 'better-auth/api';
 import { accountDeletionImpact, type AccountDeletionImpact } from '@canonry/db';
 import { messages } from '#lib/i18n/index.ts';
 import { auth } from '#lib/server/auth.ts';
+import { mayAttempt } from '#lib/server/attempt-limits.ts';
 import { db } from '#lib/server/db.ts';
 import { deleteAccountSendOutcome } from '#lib/server/mail/delete-account.ts';
 import { isMailTransportConfigured } from '#lib/server/mail/transport.ts';
@@ -32,13 +33,17 @@ export const load: PageServerLoad = async ({ locals }) => ({
 });
 
 export const actions: Actions = {
-	requestDeletion: async ({ request, locals }) => {
+	requestDeletion: async (event) => {
+		const { request, locals } = event;
 		if (!locals.user) return fail(401);
 		const t = messages(locals.locale).settings.account;
 		const formData = await request.formData();
 		const password = formData.get('password');
 		if (typeof password !== 'string' || password.length === 0) {
 			return fail(400, { deleteError: t.deletePasswordRequired });
+		}
+		if (!mayAttempt(event, 'confirmPassword', locals.user.id)) {
+			return fail(429, { deleteError: messages(locals.locale).auth.fields.tooManyAttempts });
 		}
 
 		if (!isMailTransportConfigured(env)) {

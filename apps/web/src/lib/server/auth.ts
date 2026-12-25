@@ -191,6 +191,14 @@ export function createAuth(settings: CreateAuthSettings) {
 			consentPage: OAUTH_CONSENT_PAGE,
 			fetchClientMetadataResource: settings.fetchClientMetadataResource
 		}),
+		// `/api/auth/*` only, which no page of ours calls for these two: the forms have
+		// `attempt-limits.ts`. The library's window ends an hour after the last try, not the first.
+		rateLimit: {
+			customRules: {
+				'/sign-up/email': { window: 3600, max: 10 },
+				'/request-password-reset': { window: 3600, max: 10 }
+			}
+		},
 		emailAndPassword: {
 			enabled: true,
 			// #151: the forgotten-password link the sign-in form already carries. The actual

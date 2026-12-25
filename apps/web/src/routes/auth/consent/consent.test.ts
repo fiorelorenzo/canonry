@@ -429,7 +429,8 @@ describe('signing in or up in the middle of an authorization carries on to conse
 				cookies: {
 					set: (name: string, value: string) => written.set(name, value)
 				} as unknown as Cookies,
-				locals: { locale: 'en' }
+				locals: { locale: 'en' },
+				getClientAddress: () => '192.0.2.1'
 			} as SignInEvent
 		};
 	}
