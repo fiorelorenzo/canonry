@@ -42,6 +42,62 @@ export interface ImportEntityKind {
 	parentKey: string | null;
 }
 
+/** One tie between two entries the job's universe already names: the shipped ones and any of
+ * the GM's own (`relation_type`), read "from `label` to". */
+export interface ImportPredicate {
+	key: string;
+	label: string;
+	inverseLabel: string;
+	from: readonly string[];
+	to: readonly string[];
+	/** One of the shipped catalogue, not the world's own. */
+	shipped: boolean;
+}
+
+/** What a shipped predicate covers beyond its own word, so that a text which says it otherwise
+ * still lands on it (LOR-1982). */
+const COVERS: Record<string, string> = {
+	ally_of: 'on the same side, friends or working together',
+	appointed: 'gave them a post or a rank',
+	commands: 'leads them, is their superior',
+	employs: 'whoever works for or collects for another is employed by them',
+	located_in: 'is, lives, works or happens in a place',
+	member_of: 'belongs to a group, whatever their role in it',
+	owns: 'holds or keeps a thing or a place',
+	parent_of: 'mother or father',
+	part_of: 'a place inside a place, a group inside a group',
+	protects: 'guards or shields them'
+};
+
+/** Universe predicates listed to the model at most, beside the shipped ones, the first of the
+ * caller's order: a world of many imports can hold hundreds, and each call pays for the list. */
+const LISTED_OWN_PREDICATES = 40;
+
+/** What `relation_propose` says of itself: which ties the world already names. */
+function relationDescription(predicates: readonly ImportPredicate[] | undefined): string {
+	const base = 'Emit a candidate relation between two entities already proposed in this document.';
+	if (!predicates?.length) return base;
+	const shipped = predicates.filter((p) => p.shipped);
+	const own = predicates.filter((p) => !p.shipped).slice(0, LISTED_OWN_PREDICATES);
+	const lines = [...shipped, ...own].map((p) => {
+		// A predicate of the world's own may carry a shipped key and mean something else.
+		const covers = p.shipped ? COVERS[p.key] : undefined;
+		return (
+			`- ${p.label} / ${p.inverseLabel} (${p.from.join(', ')} to ${p.to.join(', ')})` +
+			(covers ? `: ${covers}` : '')
+		);
+	});
+	return (
+		`${base} This world already names these ties, each read "from, label, to", or "to, inverse ` +
+		`label, from":\n${lines.join('\n')}\nUse one of these labels when the tie holds now and is ` +
+		'a case of it, whatever words the text uses: a tavern somebody keeps is one they own. Each ' +
+		'says how things stand today, so where somebody was born or grew up, and a tie that has ' +
+		'ended or is told as former (once served, was expelled, used to own), is none of them: ' +
+		'give it a label of your own that says so (born in, former member of), as for any tie none ' +
+		'of them covers, or propose nothing. A mere mention is not a tie.'
+	);
+}
+
 const SPAN = z
 	.object({ start: z.number().int().nonnegative(), end: z.number().int().positive() })
 	.strict()
@@ -161,7 +217,8 @@ const ADDS: ToolAnnotations = { ...READS, readOnlyHint: false, idempotentHint: f
 /** The eight definitions, in `IMPORT_TOOL_NAMES` order, for a universe with these kinds (the
  * shipped six when absent). */
 export function createImportToolDefinitions(
-	kinds?: readonly ImportEntityKind[]
+	kinds?: readonly ImportEntityKind[],
+	predicates?: readonly ImportPredicate[]
 ): AnyToolDefinition<ImportToolHost, typeof IMPORT_SCOPE>[] {
 	const scope = IMPORT_SCOPE;
 	return [
@@ -220,8 +277,7 @@ export function createImportToolDefinitions(
 		defineTool({
 			name: 'relation_propose',
 			title: 'Propose a relation',
-			description:
-				'Emit a candidate relation between two entities already proposed in this document.',
+			description: relationDescription(predicates),
 			inputSchema: INPUTS.relation_propose,
 			outputSchema: OUTPUTS.relation_propose,
 			annotations: ADDS,

@@ -20,7 +20,7 @@
 import type { LoadedPlaybook } from './playbook.js';
 import type { SourceReader } from './sources.js';
 import type { ImageStore } from './images.js';
-import type { ImportEntityKind } from '@canonry/tools';
+import type { ImportEntityKind, ImportPredicate } from '@canonry/tools';
 import type { Locale } from '@canonry/lang';
 
 /** One document, the unit of work SPEC.md §6.1 requires: "never the whole world, so
@@ -187,6 +187,8 @@ export interface ImportJob {
 	/** The kinds `entity_propose` may use, from the job's universe. Absent means the shipped
 	 * six, which is what every existing caller of this seam gets. */
 	entityKinds?: readonly ImportEntityKind[];
+	/** The ties the job's universe already names, which the model is asked to reuse. */
+	predicates?: readonly ImportPredicate[];
 }
 
 export interface ImportDriver {

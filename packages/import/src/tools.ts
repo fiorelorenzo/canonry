@@ -20,6 +20,7 @@ import type { ToolSet } from 'ai';
 import {
 	createImportToolDefinitions,
 	type ImportEntityKind,
+	type ImportPredicate,
 	type ImportToolHost,
 	type ImportToolInput,
 	type ImportToolName,
@@ -116,6 +117,8 @@ export interface CreateImportToolsDeps {
 	images: ImageStore;
 	/** The job's universe's kinds. Absent means the shipped six. */
 	entityKinds?: readonly ImportEntityKind[];
+	/** The ties the job's universe already names. */
+	predicates?: readonly ImportPredicate[];
 }
 
 /** issue #169: from the first live end-to-end run, one document called `source_list`
@@ -294,7 +297,7 @@ export function createImportTools(
 	deps: CreateImportToolsDeps,
 	enabled: Set<string>
 ): ToolSet {
-	const definitions = createImportToolDefinitions(deps.entityKinds);
+	const definitions = createImportToolDefinitions(deps.entityKinds, deps.predicates);
 	const tools: ToolSet = toAiSdkTools(
 		definitions.filter((definition) => enabled.has(definition.name)),
 		documentHost(ctx, deps)

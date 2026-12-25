@@ -1,6 +1,6 @@
 ---
 id: world-anvil
-version: 5
+version: 6
 name: World Anvil Full World Export
 description: Imports a World Anvil Full World Export zip (JSON plus HTML), mapping article templates onto entity types.
 modelPurpose: import
@@ -99,8 +99,8 @@ be an external URL). For each one: resolve the target's JSON (by the same slug/i
 convention as this article's own sibling, or `source_list` if that fails), propose a
 minimal entity for it if not already proposed in this document (its own template maps
 through the table above, a short summary from its own content is enough), then propose
-a relation. Use the surrounding sentence for the label when it gives you one ("ruled
-by", "born in", "sworn to"); fall back to `mentions` / `mentioned by` when it does not.
+a relation when the sentence, heading or list says how the two are tied, with one of the labels
+`relation_propose` lists whenever it fits. A link that states no tie gets no relation.
 
 ## Steps
 
@@ -126,7 +126,8 @@ by", "born in", "sworn to"); fall back to `mentions` / `mentioned by` when it do
    path in the export and put the returned `assetId` in `images`.
 
 3. **Follow every inter-article link** in the HTML body, resolving and proposing the
-   target as described above, then call `relation_propose`:
+   target as described above, then call `relation_propose` if the article says how the two
+   are tied:
 
    ```json
    {

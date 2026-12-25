@@ -1,6 +1,6 @@
 ---
 id: obsidian
-version: 5
+version: 6
 name: Obsidian vault
 description: Imports a folder or zip of an Obsidian vault, treating every wikilink as a candidate relation.
 modelPurpose: import
@@ -123,10 +123,9 @@ a note you are only visiting for context. **Do not propose a relation whose targ
 this same note** (a self block link, or a link that resolves back to the file you are
 processing): `relation_propose` also rejects this, so do not waste a step on it.
 
-A link with no obvious label (a bare `[[Note]]` mention in prose) still deserves a
-relation; use a plain label like `mentions` / `mentioned by` when the surrounding
-sentence gives no sharper verb, and a specific one (`commands` / `serves under`,
-`located in` / `contains`) when it does.
+A link is a candidate relation when the sentence, heading or list it sits in says how
+the two are tied: use one of the labels `relation_propose` lists whenever it fits. A
+link that states no tie gets no relation.
 
 ### 4. Dataview inline fields (`Key:: value`)
 
@@ -138,7 +137,7 @@ Two cases:
   as a fact, it is not a relation.
 - **The value is a wikilink** (`Faction:: [[Silver Hand]]`, `Reports to:: [[Mira
 Sable#Council Seat]]`): this is a **typed** candidate relation. Use the field's own
-  key to build the label instead of a generic `mentions`: `Faction:: [[Silver Hand]]`
+  key to build the label: `Faction:: [[Silver Hand]]`
   becomes label `member of` / inverse `has member`; `Reports to:: [[X]]` becomes label
   `reports to` / inverse `commands`; `Owns:: [[X]]` becomes label `owns` / inverse
   `owned by`; `Location:: [[X]]` becomes label `located in` / inverse `contains`. For a
@@ -196,7 +195,7 @@ and leave the entity to the note that actually describes it.
    note with `source_list`/`source_read`. **If the export carries no note for it, skip
    that link entirely: no entity, no relation.** Otherwise propose a minimal entity for
    it if it is not already proposed in this document, summarised from that note's own
-   text, then call `relation_propose`:
+   text, then call `relation_propose` if this note says how the two are tied:
 
    ```json
    {

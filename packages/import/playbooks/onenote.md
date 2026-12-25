@@ -1,6 +1,6 @@
 ---
 id: onenote
-version: 5
+version: 6
 name: OneNote page export
 description: Imports one page from a folder tree of exported OneNote pages, trusting the folder hierarchy for parent/subpage relations.
 modelPurpose: import
@@ -120,8 +120,8 @@ stripped them for you first.
   export is a candidate relation**, the same as `world-anvil.md`'s inter-article
   links: resolve the target path (relative to this page's own folder, following `../`
   the same way a browser would), propose a minimal entity for it if not already
-  proposed in this document, then propose a relation. Use the surrounding sentence for
-  the label when it gives you one; fall back to `mentions` / `mentioned by` otherwise.
+  proposed in this document, then propose a relation. Use the surrounding sentence, heading or list for
+  the label when it gives you one; propose no tie when it gives none.
 
 ### The parent/subpage relation is the one no other playbook can see
 
@@ -211,7 +211,8 @@ its own children.
    a parent to satisfy it.
 
 4. **Follow every in-body link** to another page in this export, resolving and
-   proposing the target as described above, then call `relation_propose` for each one.
+   proposing the target as described above, then call `relation_propose` for each one the page
+   says is tied to it, and how.
 
 5. **Checkpoint as you go.** After a meaningful chunk of proposals, call `checkpoint`
    with a short note of where you are.

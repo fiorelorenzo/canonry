@@ -50,7 +50,7 @@ import type { SourceReader } from './sources.js';
 import type { ImageStore } from './images.js';
 import { createDocumentRunContext, createImportTools, type DocumentRunContext } from './tools.js';
 import { fileNames, isWhollyHidden, splitHidden, type HiddenPassage } from './hidden.js';
-import type { ImportEntityKind } from '@canonry/tools';
+import type { ImportEntityKind, ImportPredicate } from '@canonry/tools';
 import { loopLogger, type LoopLogger } from './logging.js';
 import {
 	profileStep,
@@ -190,8 +190,8 @@ const STEP_MAX_OUTPUT_TOKENS = 24576;
  * has not been sent yet. */
 const TOOL_DEFINITION_TOKEN_ESTIMATE = 150;
 
-/** Prices the worst case of a step built from `system` + `messages` + `toolCount` enabled
- * tools: known input (chars/4, rounded up) plus the most output the call can produce
+/** Prices the worst case of a step built from `system` + `messages` + `toolTokens` of tool
+ * definitions: known input (chars/4, rounded up) plus the most output the call can produce
  * (`STEP_MAX_OUTPUT_TOKENS`). Called both to price the step about to run (with the current,
  * possibly-grown `messages`) and, with a document's *initial* messages, to size the
  * one-time reserve `wouldExceedCeiling` grants a job that has not proposed anything yet.
@@ -206,13 +206,13 @@ const TOOL_DEFINITION_TOKEN_ESTIMATE = 150;
 function estimateWorstCaseCredits(
 	system: string,
 	messages: ModelMessage[],
-	toolCount: number,
+	toolTokens: number,
 	params: ModelParams
 ): number {
 	const inputTokens =
 		Math.ceil(system.length / CHARS_PER_TOKEN_ESTIMATE) +
 		Math.ceil(JSON.stringify(messages).length / CHARS_PER_TOKEN_ESTIMATE) +
-		toolCount * TOOL_DEFINITION_TOKEN_ESTIMATE;
+		toolTokens;
 	return computeCost(params, {
 		inputTokens,
 		outputTokens: STEP_MAX_OUTPUT_TOKENS,
@@ -483,6 +483,7 @@ interface RunDocumentParams {
 	sources: SourceReader;
 	images: ImageStore;
 	entityKinds?: readonly ImportEntityKind[];
+	predicates?: readonly ImportPredicate[];
 	models: ModelSelector;
 	gateway: GatewayWrapper;
 	logger: LoopLogger;
@@ -626,11 +627,21 @@ async function* runDocument(params: RunDocumentParams): AsyncGenerator<JobEvent>
 		{
 			sources: params.sources,
 			images: params.images,
-			...(params.entityKinds !== undefined ? { entityKinds: params.entityKinds } : {})
+			...(params.entityKinds !== undefined ? { entityKinds: params.entityKinds } : {}),
+			...(params.predicates !== undefined ? { predicates: params.predicates } : {})
 		},
 		enabledTools
 	);
-	const toolCount = Object.keys(tools).length;
+	// A description can be long: `relation_propose` lists the world's ties.
+	const toolTokens = Object.values(tools).reduce(
+		(sum, { description }) =>
+			sum +
+			TOOL_DEFINITION_TOKEN_ESTIMATE +
+			(typeof description === 'string'
+				? Math.ceil(description.length / CHARS_PER_TOKEN_ESTIMATE)
+				: 0),
+		0
+	);
 	// issue #271: the real serialized size of the tool surface, computed once because the
 	// tool set never changes mid-run, and only when someone is listening - an unprofiled
 	// run does not pay for a zod-to-JSON-Schema conversion it will not read.
@@ -717,13 +728,13 @@ async function* runDocument(params: RunDocumentParams): AsyncGenerator<JobEvent>
 			const worstCase = estimateWorstCaseCredits(
 				playbook.systemPrompt,
 				stepMessages,
-				toolCount,
+				toolTokens,
 				resolved.params
 			);
 			const reserveCredits = estimateWorstCaseCredits(
 				playbook.systemPrompt,
 				initialMessages,
-				toolCount,
+				toolTokens,
 				resolved.params
 			);
 			if (params.budget.wouldExceedCeiling(worstCase, reserveCredits)) {
@@ -1045,6 +1056,7 @@ export class GatewayDriver implements ImportDriver {
 						sources: job.sources,
 						images: job.images,
 						...(job.entityKinds !== undefined ? { entityKinds: job.entityKinds } : {}),
+						...(job.predicates !== undefined ? { predicates: job.predicates } : {}),
 						models,
 						gateway,
 						logger,

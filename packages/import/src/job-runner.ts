@@ -119,6 +119,7 @@ import {
 	queuePositionFor,
 	recordEntitySourceRef,
 	recordProposalDiff,
+	listRelationTypesForUniverse,
 	settleImportJob,
 	spendCredits,
 	statedTies,
@@ -893,7 +894,19 @@ export class ImportJobRunner {
 			budget: params.budget,
 			sources: params.sources,
 			images: params.images,
-			entityKinds: await listEntityKindsForUniverse(db, params.universeId)
+			entityKinds: await listEntityKindsForUniverse(db, params.universeId),
+			// The most used first, then by label: a long list of the world's own is cut.
+			predicates: (await listRelationTypesForUniverse(db, params.universeId))
+				.filter((type) => type.objectKind === 'entity')
+				.sort((a, b) => b.usageCount - a.usageCount)
+				.map((type) => ({
+					key: type.key,
+					label: type.label,
+					inverseLabel: type.inverseLabel,
+					from: type.allowedFrom,
+					to: type.allowedTo,
+					shipped: type.universeId === null
+				}))
 		};
 
 		let timedOut = false;
