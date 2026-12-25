@@ -45,7 +45,12 @@ import { loadNeighbourhood } from './db-graph.js';
 import { routeModel } from './models.js';
 import type { GatewayWrapper, ModelFactory } from './models.js';
 import { EntryTooLongError, requireAiEnabled } from './propagate.js';
-import { canonInstruction, loremasterVoiceInstruction, speechInstruction } from './speech.js';
+import {
+	MATERIAL_RULE,
+	canonInstruction,
+	loremasterVoiceInstruction,
+	speechInstruction
+} from './speech.js';
 import { localizedRelationLabel, preferredRelationTypeByKey } from '@canonry/lang';
 
 export interface CompleteEntryInput {
@@ -139,7 +144,8 @@ const SYSTEM =
 	'reasonable addition consistent with what is already written, or leave the body ' +
 	'unchanged if nothing can be said with evidence. The summary is addressed to the ' +
 	'GM; the new body text is the entry itself - different language rules apply to ' +
-	'each, stated separately below. ';
+	'each, stated separately below. ' +
+	MATERIAL_RULE;
 
 const SECRET_SYSTEM =
 	'You are the Loremaster. Some of what the rest of the world says about one entry is ' +
@@ -147,7 +153,8 @@ const SECRET_SYSTEM =
 	'the GM reads. Write only the new sentences to add, from the secret evidence: never ' +
 	'repeat what the entry already says, and never rewrite it. Leave the addition empty when ' +
 	'there is nothing to add. Also write a one-line summary for the GM of what you added. The ' +
-	'two are held to different language rules, stated separately below. ';
+	'two are held to different language rules, stated separately below. ' +
+	MATERIAL_RULE;
 
 /** SPEC.md §5, issue #54: drafts the missing content for a thin entry from what the rest
  * of the universe already says about it, and writes it as a normal pending `update`

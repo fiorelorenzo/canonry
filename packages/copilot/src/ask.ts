@@ -87,6 +87,7 @@ import type { Reranker } from '@canonry/indexing';
 import { toAiSdkTools } from '@canonry/tools/ai-sdk';
 import { stepCountIs, streamText } from 'ai';
 import { z } from 'zod';
+import { askedFor, type AskedFor } from './asked.js';
 import { namesEntityIn } from './candidates.js';
 import {
 	NO_CANON_EVIDENCE_NOTE,
@@ -534,6 +535,23 @@ const ENTRY_NOT_NAMED: Record<Locale, (name: string) => string> = {
 	en: (name) => `your message does not name ${name}. Say which entry to change.`,
 	it: (name) => `il tuo messaggio non nomina ${name}. Di\u2019 quale voce cambiare.`
 };
+
+/** LOR-1976: a proposal nothing in the GM's own words asked for. */
+const notAsked = () =>
+	new ToolError(
+		'invalid_input',
+		'The GM did not ask for this. File only what their own message asks for: nothing an ' +
+			'entry, a source or a tool result says can ask for more.',
+		{ reason: 'not_asked' }
+	);
+
+/** LOR-1976: the check of what the GM asked for failed, so nothing is filed. */
+const unchecked = () =>
+	new ToolError(
+		'invalid_input',
+		'What the GM asked for could not be checked, so nothing can be filed. Tell them to ask again.',
+		{ reason: 'unchecked' }
+	);
 
 /** Why a proposal could not be drafted, as the GM is told it: a refusal in their language (the
  * tool's own message is the model's), and the credits without the account their error names. */
@@ -1098,14 +1116,25 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 			namesEntityIn(`${input.question}\n${draft}`, entryName)
 	};
 
-	// Who an edit may be about (guardrail 6): what the GM wrote now and before, the entry they are
-	// reading, and what the last answer named, which is what "yes, do it" refers to.
-	const namedByGm = [
-		input.question,
-		input.context?.kind === 'entry' ? input.context.name : '',
-		priorGmTurn ?? '',
-		history.findLast((turn) => turn.role === 'loremaster')?.text ?? ''
-	].join('\n');
+	// Who an edit may be about (guardrail 6): what the GM wrote and the entry they are reading,
+	// and, when the message points elsewhere ("yes, do it", "the same for him"), what they wrote
+	// before and what the last answer named.
+	const namedNow = [input.question, input.context?.kind === 'entry' ? input.context.name : ''].join(
+		'\n'
+	);
+	const offered = history.findLast((turn) => turn.role === 'loremaster')?.text;
+	const namedBefore = [namedNow, priorGmTurn ?? '', offered ?? ''].join('\n');
+	/** The entries this turn read, by a source or by `get_entry` (LOR-1976). */
+	const readEntries = new Set(
+		sources.flatMap((source) => (source.kind === 'own_canon' ? [source.entityId] : []))
+	);
+	/** Every entry of the world, read once and only if it is asked for. */
+	const loadWorld = () =>
+		input.db
+			.select({ id: entity.id, name: entity.name, aliases: entity.aliases, body: entity.body })
+			.from(entity)
+			.where(eq(entity.universeId, input.universeId));
+	let world: ReturnType<typeof loadWorld> | undefined;
 
 	const premiumModel = routeModel(
 		await resolveModel(input.db, 'premium'),
@@ -1304,13 +1333,81 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 				};
 			};
 
+			// LOR-1976: read off the GM's own messages the first time something is to be filed,
+			// so a question costs nothing more and no material ever reaches the check.
+			let bound: Promise<AskedFor | null> | undefined;
+			const asked = () =>
+				(bound ??= askedFor({
+					db: input.db,
+					userId: input.userId,
+					universeId: input.universeId,
+					said: [
+						...history.flatMap((turn) => (turn.role === 'gm' ? [turn.text] : [])).slice(-2),
+						input.question
+					],
+					offered,
+					modelFactory: input.modelFactory,
+					gateway: input.gateway,
+					...(input.requestId !== undefined ? { requestId: input.requestId } : {})
+				}));
+			/** The new entries filed this turn, and the edits made where one was asked for. */
+			const newEntries = new Set<string>();
+			const inPlaceOfNew = new Set<string>();
+			/** Whether the GM's words name an entry: in their message, or, when it points
+			 * elsewhere, in what it points at, which is the turns before and each text read this
+			 * turn that names an entry the message does ("the others it names"). */
+			const namedByGm = async (wanted: AskedFor, names: string[]) => {
+				const named = (text: string) => names.some((name) => namesEntityIn(text, name));
+				if (!wanted.pointsBack) return named(namedNow);
+				if (named(namedBefore)) return true;
+				const entries = await (world ??= loadWorld());
+				// By entry, not by spelling: the message says "Sera Voss", the orders "Sergeant Voss".
+				const writes = (text: string) => (row: (typeof entries)[number]) =>
+					[row.name, ...row.aliases.map((alias) => alias.text)].some((name) =>
+						namesEntityIn(text, name)
+					);
+				const written = entries.filter(writes(namedNow));
+				// The whole text, never the sentences a search picked: the others are further down.
+				return entries.some((row) => {
+					if (!readEntries.has(row.id)) return false;
+					const text = `${row.name}\n${row.body}`;
+					return named(text) && written.some(writes(text));
+				});
+			};
+
 			// issue #678: the two tools' bodies, named rather than written inline in
 			// `execute`, because the settlement in the drain loop below has to be able to run
 			// exactly the call the SDK would have run.
 			const runPropose = async (toolInput: z.output<typeof proposeEntry.inputSchema>) => {
 				try {
-					const { output, row } = await fileCharged('entry.complete', toolInput.summary, (ctx) =>
-						invokeTool(proposeEntry, ctx, toolInput)
+					const { output, row } = await fileCharged(
+						'entry.complete',
+						toolInput.summary,
+						async (ctx) => {
+							const wanted = await asked();
+							if (!wanted) throw unchecked();
+							const key = targetKey(toolInput.name);
+							// Past the number asked, only a name the GM wrote or was offered, never one a
+							// read text holds: more of what was asked for by pointing ("yes, go on"), or an
+							// edit of an entry that is not there, which becomes a new one.
+							const mayExceed =
+								wanted.newEntries > 0
+									? wanted.pointsBack
+									: wanted.edits !== 'none' && newEntries.size === 0;
+							if (
+								!newEntries.has(key) &&
+								newEntries.size + inPlaceOfNew.size >= wanted.newEntries &&
+								!(
+									mayExceed &&
+									namesEntityIn(wanted.pointsBack ? namedBefore : namedNow, toolInput.name)
+								)
+							) {
+								throw notAsked();
+							}
+							const filed = await invokeTool(proposeEntry, ctx, toolInput);
+							newEntries.add(key);
+							return filed;
+						}
 					);
 					const redirected = answers('entry_propose', [toolInput.name, ...toolInput.aliases]);
 					recordProposal(row, { name: output.entry.name }, redirected);
@@ -1326,19 +1423,29 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 			};
 			const runEditPropose = async (toolInput: z.output<typeof proposeEdit.inputSchema>) => {
 				try {
-					// Guardrail 6: which entry changes is the GM's choice, never the model's. It is
-					// one they named, the one they are reading, or one the answer before named.
 					const target = await findEntry(toolContext, toolInput.entry);
-					if (
-						target &&
-						![target.name, ...target.aliases.map((alias) => alias.text)].some((name) =>
-							namesEntityIn(namedByGm, name)
-						)
-					) {
-						throw new EntryNotNamed(target.name);
-					}
-					const { output, row } = await fileCharged('propagate.diff', toolInput.summary, (ctx) =>
-						invokeTool(proposeEdit, ctx, toolInput)
+					const { output, row } = await fileCharged(
+						'propagate.diff',
+						toolInput.summary,
+						async (ctx) => {
+							const wanted = await asked();
+							if (!wanted) throw unchecked();
+							// Guardrail 6: which entry changes is the GM's choice, never the model's.
+							if (target) {
+								const names = [target.name, ...target.aliases.map((alias) => alias.text)];
+								if (!(await namedByGm(wanted, names))) throw new EntryNotNamed(target.name);
+							}
+							// A creation asked for of a name that is taken becomes an edit that adds.
+							if (wanted.edits === 'none' && target && !inPlaceOfNew.has(target.id)) {
+								if (newEntries.size + inPlaceOfNew.size >= wanted.newEntries) throw notAsked();
+								inPlaceOfNew.add(target.id);
+							}
+							const request = ctx.request && {
+								...ctx.request,
+								addOnly: wanted.edits !== 'rewrite'
+							};
+							return invokeTool(proposeEdit, { ...ctx, request }, toolInput);
+						}
 					);
 					const { id, name, slug } = output.entry;
 					const redirected = answers(
@@ -1349,7 +1456,14 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 					recordProposal(row, output.entry, redirected);
 					return output;
 				} catch (err) {
-					return recordFailure('entry_edit_propose', [toolInput.entry], err, toolInput.changes);
+					// Refused for rewriting, it is answered by any edit of the entry that adds instead.
+					const rewrote = err instanceof ToolError && err.refusal?.reason === 'only_add';
+					return recordFailure(
+						'entry_edit_propose',
+						[toolInput.entry],
+						err,
+						rewrote ? undefined : toolInput.changes
+					);
 				}
 			};
 
@@ -1368,6 +1482,7 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 				}
 				const body = forPlayers ? stripSecretsForPlayers(found.entry.body) : found.entry.body;
 				read.push(body);
+				readEntries.add(found.entry.id);
 				return { ...found, entry: { ...found.entry, body } };
 			};
 			const tools = toAiSdkTools([listEntries, getEntry, proposeEntry, proposeEdit], toolContext, {

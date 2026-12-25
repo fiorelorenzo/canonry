@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	hiddenSentences,
 	keepHidden,
+	keepsAll,
 	namedOnlyInSecret,
 	openKept,
 	openSentences,
@@ -180,5 +181,35 @@ describe('namedOnlyInSecret', () => {
 		const hidden = [{ entryId: 'a', sentence: 'Aldric is the Grey Fox.' }];
 		expect(namedOnlyInSecret('the Grey Fox', hidden, ['Aldric drinks.'])).toBe(true);
 		expect(namedOnlyInSecret('Aldric', hidden, ['Aldric drinks.'])).toBe(false);
+	});
+});
+
+describe('keepsAll', () => {
+	const before = 'Vane is loyal to Ida. He owes 50 crowns.\n\n:::secret\nHe sells tips.\n:::';
+
+	it('takes new sentences and a linked name', () => {
+		expect(keepsAll(before, `${before.replace('Ida', '[[Ida]]')}\n\nHe keeps a dog.`)).toBe(true);
+	});
+
+	it.each([
+		['a negation', before.replace('is loyal', 'is not loyal')],
+		['a number', before.replace('50', '90')],
+		['a name swapped', before.replace('Vane is loyal to Ida', 'Ida is loyal to Vane')],
+		['a sentence carried on', before.replace('to Ida.', 'to Ida and to nobody else.')],
+		[
+			'a secret told in the open',
+			before.replace(':::secret\nHe sells tips.\n:::', 'He sells tips.')
+		]
+	])('refuses %s', (_label, after) => {
+		expect(keepsAll(before, after)).toBe(false);
+	});
+});
+
+describe('keepsAll on a list', () => {
+	const list = 'Stores:\n\n- rope\n- salt';
+
+	it('takes a new item and refuses a changed one', () => {
+		expect(keepsAll(list, `${list}\n- tar`)).toBe(true);
+		expect(keepsAll(list, list.replace('- salt', '- salt and tar'))).toBe(false);
 	});
 });

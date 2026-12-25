@@ -17,7 +17,7 @@ import {
 	type KeptSentence,
 	type Locale
 } from '@canonry/lang';
-import { canonInstruction, speechInstruction } from './speech.js';
+import { MATERIAL_RULE, canonInstruction, speechInstruction } from './speech.js';
 import type { CandidateEvidence } from './candidates.js';
 import type { FactChange } from './diff.js';
 import type { RoutedModel } from './models.js';
@@ -86,7 +86,8 @@ const OPEN_SYSTEM =
 	'changed and why. Only use facts the evidence below actually supports - never invent ' +
 	'a detail the source sentence does not carry. The summary is addressed to the GM; ' +
 	'the new body text is the entry itself - they are held to different language rules, ' +
-	'stated separately below. ';
+	'stated separately below. ' +
+	MATERIAL_RULE;
 
 const SECRET_SYSTEM =
 	'You are the Loremaster. A secret part of one wiki entry just changed, and you are ' +
@@ -95,7 +96,8 @@ const SECRET_SYSTEM =
 	'rewrite it. Only use facts the change and the evidence below actually support. Leave the ' +
 	'addition empty when this entry has nothing to add. Also write a one-line summary for the ' +
 	'GM of what you added and why. The two are held to different language rules, stated ' +
-	'separately below. ';
+	'separately below. ' +
+	MATERIAL_RULE;
 
 /** A mark of a block that `maskSecretBlocks` took out, explained to the writer of open text. */
 const KEPT_NOTE =

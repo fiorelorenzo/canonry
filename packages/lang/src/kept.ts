@@ -91,6 +91,19 @@ function says(said: Read, fact: Read): boolean {
 	return shareIn(fact.stems, said.stems) >= SAID;
 }
 
+/** Whether every sentence `before` had is still a sentence of `after`, word for word, the open
+ * ones open and the hidden ones hidden: what an edit asked only to add has to do (LOR-1976).
+ * Linking a name is not a change of its words. */
+export function keepsAll(before: string, after: string): boolean {
+	const words = (sentence: string) => stripMentionSyntax(sentence).replace(/\s+/g, ' ').trim();
+	// An item of a list or a row of a table is a line of its own, full stop or not.
+	const spaced = (body: string) => body.replace(/\n(?=[ \t]*(?:[-*+|]|\d+[.)])[ \t])/g, '\n\n');
+	return [openSentences, hiddenSentences].every((sentences) => {
+		const now = new Set(sentences(spaced(after)).map(words));
+		return sentences(spaced(before)).every((sentence) => now.has(words(sentence)));
+	});
+}
+
 /** A sentence of the world players are never shown, and the entry that holds it. */
 export interface HiddenSentence {
 	entryId: string;

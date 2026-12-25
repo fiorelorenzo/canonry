@@ -104,7 +104,9 @@ export type Refusal =
 				'name_taken' | 'draft_waiting' | 'passage' | 'no_entry' | 'hidden_entry' | 'ambiguous';
 			name: string;
 	  }
-	| { reason: 'unchanged' | 'kind' };
+	/** LOR-1976: the GM did not ask for it or asked only to add, or what they asked for could
+	 * not be read off their message. */
+	| { reason: 'unchanged' | 'kind' | 'not_asked' | 'only_add' | 'unchecked' };
 
 export class ToolError extends Error {
 	constructor(

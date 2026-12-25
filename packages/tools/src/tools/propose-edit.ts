@@ -1,5 +1,5 @@
 import { keepPatch } from '@canonry/db';
-import { splitSecretBlocks, stripSecretsForPlayers } from '@canonry/lang';
+import { keepsAll, splitSecretBlocks, stripSecretsForPlayers } from '@canonry/lang';
 import { z } from 'zod';
 import { audienceOf, type ToolContext } from '../context.js';
 import { evidenceInput, resolveEvidence } from '../evidence.js';
@@ -172,6 +172,14 @@ export const proposeEdit = defineTool({
 			throw new ToolError('invalid_input', `The changes leave "${found.name}" exactly as it is.`, {
 				reason: 'unchanged'
 			});
+		}
+		if (ctx.request?.addOnly && !keepsAll(stored, drafted)) {
+			throw new ToolError(
+				'invalid_input',
+				`The GM asked only to add to "${found.name}". Keep every sentence it has, word for ` +
+					'word, and add yours as new sentences.',
+				{ reason: 'only_add' }
+			);
 		}
 		const evidence = await resolveEvidence(ctx, input.evidence);
 		// LOR-1979: this writer may have read the secrets (`get_entry` shows the GM's side them),
