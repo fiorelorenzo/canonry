@@ -1604,6 +1604,10 @@ export interface Messages {
 			keyboardUndo: string;
 		};
 		diffCard: {
+			/** LOR-1979: the label over a passage of a diff that players are not shown. */
+			keptPassage: (block: 'secret' | 'gmnote') => string;
+			openKept: string;
+			openKeptNote: string;
 			newEntry: string;
 			accepted: string;
 			rejected: string;

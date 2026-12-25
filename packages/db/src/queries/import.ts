@@ -1197,7 +1197,14 @@ export interface FoldEntitySightingInput {
 	/** Set when this document is the entry's own file (a Kanka export has one per entry) and
 	 * the pending create came from a file that only named it: the entry's own text and
 	 * evidence take its place. */
-	own?: { type: string; body: string; evidence: unknown; visibility?: 'gm_only' };
+	own?: {
+		type: string;
+		body: string;
+		evidence: unknown;
+		visibility?: 'gm_only';
+		/** The sentences `body` keeps under its secrets, for the GM to open (LOR-1979). */
+		kept?: readonly { text: string; replaces: string | null }[];
+	};
 	/** issue #178: the folding document's own identity, threaded onto the surviving
 	 * proposal's evidence (`foldedSources`) so `acceptImportProposal` can give it an
 	 * `entity_source_ref` row of its own once the proposal lands - not just the first
@@ -1319,6 +1326,8 @@ export async function foldEntitySightingIntoPendingProposal(
 								...(aliased ? { aliases: aliased } : {}),
 								type: own.type,
 								body: own.body,
+								// The text is replaced, so what the old one kept is gone with it.
+								kept: own.kept ?? [],
 								...(own.visibility ? { visibility: own.visibility } : {})
 							},
 							evidence: {

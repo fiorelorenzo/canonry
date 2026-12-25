@@ -6,7 +6,9 @@ import {
 	sentenceKey,
 	sentenceSpans,
 	type EntityAlias,
-	type SentenceSpan
+	type SentenceSpan,
+	hiddenSentences,
+	inSecret
 } from '@canonry/lang';
 import { and, asc, desc, eq, gte, inArray, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import type { Db } from '../client.js';
@@ -1106,7 +1108,9 @@ async function fileDrafts(
 				name: draft.name,
 				slug,
 				aliases: [],
-				body: span.block === 'body' ? span.text : `:::${span.block}\n${span.text}\n:::`
+				body: span.block === 'body' ? span.text : `:::${span.block}\n${span.text}\n:::`,
+				// LOR-1979: a name a secret gave is one the players must not meet.
+				...(span.block === 'body' ? {} : { visibility: 'gm_only' })
 			},
 			rationale: draft.rationale,
 			evidence: [{ kind: 'entry_quote', entityId, entityName, quote: span.text }],
@@ -1144,16 +1148,26 @@ export async function draftNamedEntry(
 		await lockDerivation(tx, universeId);
 		const root = slugifyEntityName(name);
 		const held = await tx
-			.select({ slug: entity.slug })
+			.select({ id: entity.id, slug: entity.slug, body: entity.body })
 			.from(entity)
 			.where(eq(entity.universeId, universeId));
 		const slugs = new Set(held.map((row) => row.slug));
+		// LOR-1979: a sentence of a secret stays one in the new entry, and its name with it.
+		const source = held.find((row) => row.id === input.entityId)?.body ?? '';
+		const secret = hiddenSentences(source).includes(input.sentence.trim());
 		let slug = root;
 		for (let n = 2; slugs.has(slug); n++) slug = `${root}-${n}`;
 		const shown = {
 			origin: 'gm' as const,
 			authorKind: 'human' as const,
-			patch: { type: kind, name, slug, aliases: [], body: input.sentence },
+			patch: {
+				type: kind,
+				name,
+				slug,
+				aliases: [],
+				body: secret ? inSecret(input.sentence) : input.sentence,
+				...(secret ? { visibility: 'gm_only' } : {})
+			},
 			rationale: input.rationale,
 			evidence: [
 				{

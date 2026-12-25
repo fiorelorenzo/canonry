@@ -73,7 +73,9 @@ export {
 	type SecretBlockKind,
 	type BodySegment,
 	type SecretSegment,
-	type SourceSegment
+	type SourceSegment,
+	maskSecretBlocks,
+	type MaskedBody
 } from './secret-blocks.js';
 // #545: the mention-syntax counterpart to the fence definition above, needed by
 // `packages/copilot`'s Ask (its AI-off answer quotes canon directly, no component in
@@ -102,6 +104,21 @@ export {
 	type RevealHeading,
 	type RevealSentence
 } from './partial.js';
+// LOR-1979: what a draft takes from a secret stays in a secret.
+export {
+	hiddenSentences,
+	inSecret,
+	keepHidden,
+	namedOnlyInSecret,
+	openKept,
+	openSentences,
+	withSecret,
+	type HiddenSentence,
+	type Kept,
+	type KeepInput,
+	type KeptSentence,
+	type NamedEntry
+} from './kept.js';
 export {
 	locateVisibleSentence,
 	newlyFenced,

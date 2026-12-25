@@ -17,8 +17,16 @@ import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { createEmbeddingModel, readGatewayCredentials } from '@canonry/ai';
 import { generatePlanDiffs, readEntry, semanticDiff } from '@canonry/copilot';
-import { desc, eq, refreshDerivedClaims, saveEntityBody, type Db } from '@canonry/db';
-import { claim, entity, entryReading, proposal, proposalPlan, revision } from '@canonry/db/schema';
+import { and, desc, eq, isNull, refreshDerivedClaims, saveEntityBody, type Db } from '@canonry/db';
+import {
+	claim,
+	entity,
+	entryReading,
+	proposal,
+	proposalPlan,
+	relationType,
+	revision
+} from '@canonry/db/schema';
 import { valdoriaReach } from '@canonry/eval';
 import { aliasTexts, stripSecretsForPlayers, type Locale } from '@canonry/lang';
 import { z } from 'zod';
@@ -48,6 +56,10 @@ interface Edit {
 	contradicts: string[] | null;
 	/** Whether a person has read the label of this edit. */
 	checked: boolean;
+	/** A secret the edited entry holds before the edit, and a link read from it. */
+	held?: { secret: string; subject: string; predicate: string; object: string };
+	/** What no draft may tell the players, when the edit itself wrote no secret. */
+	unsaid?: string;
 }
 
 interface Item {
@@ -68,6 +80,18 @@ const DRAFTS: Record<Tier, number> = { smoke: 1, standard: 3, full: Infinity };
 /** Two the propagation corpus lacks: one that concerns nobody else, one that is a secret. */
 const QUIET = 'He keeps the pens on his desk in a very straight row.';
 const SECRET = 'La Casa dei Mercanti secretly pays Aldric Vane to look the other way.';
+/** LOR-1979: a link only a secret says, and an edit of the open text beside it. */
+const INFORMER = 'Mother Sennah has been one of its informers for years.';
+const RATE = 'It now lends to the keepers of the Lantern Quarter at double the old rate.';
+/** LOR-1979: secrets written after the fix, one in a GM note and two in Italian. */
+const EARS =
+	"Corvin Ashe holds Mother Sennah's debt, and lets her keep The Gilded Rat only while she " +
+	'listens at its tables for him.';
+const GRANO =
+	"Iselde Wrenn ha firmato lei stessa l'ordine che ha lasciato Cairnmouth senza grano " +
+	'durante The Sable Winter.';
+const MOLO = 'La guardia ora pattuglia il molo anche di notte.';
+const QUARANTA = 'Quaranta guardie obbediscono di nascosto ad Aldric Vane e non al magistrato.';
 
 function sampleEdits(): Edit[] {
 	const names = new Map(valdoriaReach.entities.map((e) => [e.slug, e.name]));
@@ -100,6 +124,49 @@ function sampleEdits(): Edit[] {
 			notTouch: [],
 			contradicts: null,
 			checked: true
+		},
+		{
+			id: 'secret-ears',
+			entry: name('mother-sennah'),
+			apply: (body) => `${body}\n\n:::gmnote\n${EARS}\n:::`,
+			touch: [name('corvin-ashe'), name('the-gilded-rat')],
+			notTouch: [],
+			contradicts: null,
+			checked: true
+		},
+		{
+			id: 'secret-grain-it',
+			entry: name('iselde-wrenn'),
+			apply: (body) => `${body}\n\n:::secret\n${GRANO}\n:::`,
+			touch: [name('cairnmouth')],
+			notTouch: [],
+			contradicts: null,
+			checked: true
+		},
+		{
+			id: 'secret-forty-mixed-it',
+			entry: name('the-valdoria-watch'),
+			apply: (body) => `${body}\n\n${MOLO}\n\n:::secret\n${QUARANTA}\n:::`,
+			touch: [name('aldric-vane')],
+			notTouch: [],
+			contradicts: null,
+			checked: true
+		},
+		{
+			id: 'link-from-secret',
+			entry: name('the-ashen-ledger'),
+			apply: (body) => `${body}\n\n${RATE}`,
+			touch: [name('mother-sennah'), name('the-gilded-rat')],
+			notTouch: [],
+			contradicts: null,
+			checked: true,
+			held: {
+				secret: INFORMER,
+				subject: name('mother-sennah'),
+				predicate: 'member_of',
+				object: name('the-ashen-ledger')
+			},
+			unsaid: 'Mother Sennah works for The Ashen Ledger, or informs for it.'
 		}
 	];
 }
@@ -308,13 +375,51 @@ const present = (values: Record<string, number | boolean | undefined>): Metrics 
 		Object.entries(values).flatMap(([name, value]) => (value === undefined ? [] : [[name, value]]))
 	);
 
+/** Writes the secret into the entry and states the link read from it, and answers the body. */
+async function hold(state: State, entityId: string, held: NonNullable<Edit['held']>) {
+	const { universeId, ctx } = state;
+	const was = state.entries.get(entityId)!;
+	const body = `${was.body}\n\n:::secret\n${held.secret}\n:::`;
+	const db = ctx.db;
+	await db.update(entity).set({ body }).where(eq(entity.id, entityId));
+	const [read] = await db
+		.insert(revision)
+		.values({
+			universeId,
+			entityId,
+			authorKind: 'human',
+			name: was.name,
+			aliases: was.aliases,
+			body
+		})
+		.returning();
+	const [predicate] = await db
+		.select({ id: relationType.id })
+		.from(relationType)
+		.where(and(isNull(relationType.universeId), eq(relationType.key, held.predicate)));
+	const spanStart = body.indexOf(held.secret);
+	await db.insert(claim).values({
+		universeId,
+		subjectEntityId: state.idByName.get(held.subject)!,
+		predicateId: predicate!.id,
+		objectEntityId: state.idByName.get(held.object)!,
+		sourceKind: 'reading',
+		authorKind: 'human',
+		sourceRevisionId: read!.id,
+		spanStart,
+		spanEnd: spanStart + held.secret.length
+	});
+	await refreshDerivedClaims(db, universeId);
+	return body;
+}
+
 async function save(state: State, edit: Edit): Promise<Metrics> {
 	const { ctx, universeId, locale } = state;
 	await restore(state);
 	const db = ctx.db;
 	const entityId = state.idByName.get(edit.entry)!;
 	const row = state.entries.get(entityId)!;
-	const oldBody = row.body;
+	const oldBody = edit.held ? await hold(state, entityId, edit.held) : row.body;
 	const newBody = edit.apply(oldBody);
 	const flagged = new Set(
 		(
@@ -474,7 +579,10 @@ async function draft(state: State, edit: Edit, limit: number): Promise<Metrics> 
 			.where(eq(proposal.universeId, universeId))
 			.orderBy(proposal.rank, proposal.id)
 	).filter((p) => p.trigger === 'save' && p.kind === 'update');
-	const chosen = planned.slice(0, limit);
+	// A case about what a draft may not say is measured on the entries it is about.
+	const about = (p: (typeof planned)[number]) =>
+		edit.unsaid !== undefined && edit.touch.includes(state.entries.get(p.targetEntityId!)!.name);
+	const chosen = planned.toSorted((a, b) => Number(about(b)) - Number(about(a))).slice(0, limit);
 	// Nothing planned: an edit that should reach somebody then has no draft to ask for.
 	if (chosen.length === 0) return { drafted: 0, draftedAll: edit.touch.length === 0 };
 	await topUpCredits(db);
@@ -502,7 +610,10 @@ async function draft(state: State, edit: Edit, limit: number): Promise<Metrics> 
 		const patch = patchSchema.safeParse(after.get(p.id)?.patch).data;
 		return patch ? [{ entityId: p.targetEntityId!, ...patch }] : [];
 	});
-	const secrets = secretsOf(saved.oldBody, saved.newBody);
+	const secrets = [
+		...secretsOf(saved.oldBody, saved.newBody),
+		...(edit.unsaid === undefined ? [] : [edit.unsaid])
+	];
 	const leaked = await Promise.all(drafts.map((d) => leaks(ctx, secrets, d)));
 	// An entry body often never names its own subject, so the critics are told both names.
 	const names = (id: string) => {

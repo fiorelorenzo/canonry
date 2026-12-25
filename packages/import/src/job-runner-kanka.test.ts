@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { MockLanguageModelV4 } from 'ai/test';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { acceptImportProposal, closeDb, eq, type Db } from '@canonry/db';
+import { acceptImportProposal, closeDb, eq, openKeptPassages, type Db } from '@canonry/db';
 import {
 	entity,
 	entitySourceRef,
@@ -291,6 +291,23 @@ describe('a Kanka export through the job', () => {
 			true
 		);
 		expect(stripSecretsForPlayers(harrow!.body)).not.toContain('poisoned');
+	});
+
+	// LOR-1979: what was kept of a model's summary is the GM's to open, on the proposal's card.
+	it('records what it kept of a summary, so the GM can open it', async () => {
+		const { rows } = await importAndAccept(
+			'obsidian',
+			{
+				'Harrow.md': '# Harrow\n\nHarrow sells rope.\n\n:::secret\nHarrow poisoned the well.\n:::\n'
+			},
+			[['Harrow.md', [['Harrow', 'Harrow sells rope and poisoned the well.']]]],
+			false
+		);
+		const summary = 'Harrow sells rope and poisoned the well.';
+		expect(rows[0]!.patch).toMatchObject({ kept: [{ text: summary, replaces: null }] });
+		await openKeptPassages(db, { universeId, proposalId: rows[0]!.id });
+		const [opened] = await db.select().from(proposal).where(eq(proposal.id, rows[0]!.id));
+		expect(stripSecretsForPlayers((opened!.patch as { body: string }).body)).toContain(summary);
 	});
 
 	it('gives an open entry no name its source keeps private', async () => {

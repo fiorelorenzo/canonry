@@ -95,6 +95,9 @@
 		/** Q1 (round twelve): the whole diff, every changed region with its context, as
 		 * `proseDiff` derived it from the patch's `before` and `after`. */
 		diff: ProseDiff;
+		/** Sentences the draft keeps under the entry's secrets can be written in the open
+		 * (LOR-1979). */
+		openable?: boolean;
 		evidenceViews: EvidenceView[];
 		evidenceCaveat: EvidenceCaveat | null;
 		relationVocab: DiffCandidateRelationVocabView | null;
@@ -139,6 +142,7 @@
 		onUndo,
 		onWidenAndAccept,
 		onRemoveSentences,
+		onOpenKept,
 		onlyYou = false,
 		onOnlyYou,
 		keys,
@@ -174,6 +178,8 @@
 		onWidenAndAccept?: () => void;
 		/** The second accept of a change to a deleted entry's mentions; `onAccept` keeps the name. */
 		onRemoveSentences?: () => void;
+		/** LOR-1979: writes the passages this draft keeps under the entry's secrets in the open. */
+		onOpenKept?: () => void;
 		/** LOR-1895: whether accepting keeps the link to the GM, and the tick that says so. */
 		onlyYou?: boolean;
 		onOnlyYou?: (value: boolean) => void;
@@ -267,6 +273,16 @@
 	let firstChangedRow = $derived(
 		candidate.diff.rows.findIndex((row) => row.kind !== 'gap' && row.kind !== 'kept')
 	);
+
+	/** The block a row is the first of, whose label goes above it. */
+	const opensBlock = (at: number) => {
+		const row = candidate.diff.rows[at]!;
+		const previous = candidate.diff.rows[at - 1];
+		if (row.kind === 'gap' || !row.secret) return null;
+		return previous && previous.kind !== 'gap' && previous.secret === row.secret
+			? null
+			: row.secret;
+	};
 
 	let title = $derived(
 		candidate.relationVocab
@@ -574,6 +590,15 @@
 				</p>
 			{/if}
 			{#each candidate.diff.rows as row, i (i)}
+				{@const block = opensBlock(i)}
+				{#if block}
+					<p
+						class="mt-2 mb-1.5 pl-3 font-sans text-meta font-semibold text-ink-2"
+						data-kept={block}
+					>
+						{t.diffCard.keptPassage(block)}
+					</p>
+				{/if}
 				{#if row.kind === 'gap'}
 					<p class="my-2 flex items-center gap-2 pl-3 font-mono text-meta text-ink-2">
 						<span aria-hidden="true" class="h-px w-4 bg-line-2"></span>
@@ -640,6 +665,19 @@
 					</p>
 				{/if}
 			{/each}
+		</div>
+	{/if}
+
+	{#if candidate.openable && onOpenKept && candidate.outcome === 'pending'}
+		<div class="mb-3 max-w-measure">
+			<p class="mb-2 text-meta text-ink-2">{t.diffCard.openKeptNote}</p>
+			<Button
+				variant="secondary"
+				class="h-auto min-h-11 whitespace-normal sm:min-h-10"
+				onclick={onOpenKept}
+			>
+				{t.diffCard.openKept}
+			</Button>
 		</div>
 	{/if}
 

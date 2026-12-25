@@ -11,6 +11,8 @@ export interface FlagSide {
 	line: string | null;
 	/** Who said it, for a rule's claim. */
 	saidBy: string | null;
+	/** The quote is in a secret or a GM note, or in an entry for the GM alone (LOR-1979). */
+	secret?: boolean;
 	/** Set when this side was read from the GM's own text: "the reading is wrong" takes it back. */
 	readingClaimId: string | null;
 }

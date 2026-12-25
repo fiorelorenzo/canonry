@@ -101,6 +101,11 @@
 		notAdmitted: (id, notAdmitted) => {
 			decisions.rows = decisions.rows.map((row) => (row.id === id ? { ...row, notAdmitted } : row));
 		},
+		opened: (id, diff) => {
+			decisions.rows = decisions.rows.map((row) =>
+				row.id === id ? { ...row, diff, openable: false } : row
+			);
+		},
 		decided: (action, row) => {
 			if (action === 'accept' || action === 'widenAndAccept' || action === 'removeSentences') {
 				onDecided?.('accept', row);

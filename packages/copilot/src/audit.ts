@@ -180,21 +180,11 @@ function statementFor(entity: GraphEntity, sentence: string): AuditFlagStatement
 	};
 }
 
-/** #556: guards the one caller (`findCandidatePairs`'s forward pass, below) that hands
- * this a `semanticDiff` statement rather than a `fenceSafeSentences` one -
- * `semanticDiff` still splits a whole body with the unfenced `splitIntoSentences`
- * (out of scope here: it is shared with `propagate.ts`'s own diff, a different surface
- * with no audit-flag quote to fix), so an edit landing next to a fence can still hand
- * this function a "changed" or "added" statement carrying a `:::` marker. Dropped before
- * `spanOf` even runs, same reasoning as a `spanOf` miss just below: guardrail 3 says a
- * flag carries the sentence that produced it, and a sentence that was never real prose is
- * worse than no flag. */
 function editedSideFor(
 	entity: GraphEntity,
 	newBody: string,
 	sentence: string
 ): AuditFlagStatement | null {
-	if (sentence.includes(':::')) return null;
 	const span = locateSpan(newBody, sentence);
 	if (!span) return null;
 	return {

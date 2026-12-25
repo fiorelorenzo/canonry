@@ -21,6 +21,7 @@ import {
 	RelationTypeLabelConflictError,
 	RelationTypeNotAdmittedError,
 	RelationTypeNotOwnedError,
+	openKeptPassages,
 	universeAccessBySlug,
 	widenRelationType,
 	type Db
@@ -57,7 +58,8 @@ const ACTIONS = [
 	'reason',
 	'undo',
 	'readingWrong',
-	'drop'
+	'drop',
+	'openKept'
 ] as const;
 type Action = (typeof ACTIONS)[number];
 
@@ -202,6 +204,13 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			case 'drop':
 				await dropUndrafted(conn, universeId, proposalId);
 				return Response.json({ id: proposalId });
+			case 'openKept': {
+				// LOR-1979: the GM writes a kept passage in the open; the card is read again.
+				await openKeptPassages(conn, { universeId, proposalId });
+				const card = await decisionCard(conn, universeId, proposalId, locals.locale);
+				if (card?.type !== 'change') error(404, t.proposals.errors.proposalNotFound);
+				return Response.json({ diff: card.candidate.diff });
+			}
 		}
 	} catch (err) {
 		const refusal = movedOnRefusal(err, locals.locale);

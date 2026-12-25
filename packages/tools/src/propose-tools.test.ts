@@ -541,7 +541,8 @@ describe('propose_edit', () => {
 		const patch = row.patch as { before: string; after: string };
 		expect(patch.after).toContain('dismissed from the [[Harbour Watch]] after the Sable Winter.');
 		expect(patch.after).toContain(SECRET_SENTENCE);
-		expect(patch.after.endsWith('\n\nHe keeps a ledger of debts.')).toBe(true);
+		// LOR-1979: the writer read this entry's secret and nothing open says what it adds.
+		expect(patch.after.endsWith(':::secret\nHe keeps a ledger of debts.\n:::')).toBe(true);
 		const [stored] = await db
 			.select({ body: entity.body })
 			.from(entity)

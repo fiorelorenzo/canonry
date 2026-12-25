@@ -170,6 +170,7 @@
 					onUndo={decides ? () => void decisions.decide('undo') : undefined}
 					onRemoveSentences={decides ? () => void decisions.decide('removeSentences') : undefined}
 					onWidenAndAccept={decides ? () => void decisions.decide('widenAndAccept') : undefined}
+					onOpenKept={decides ? () => void decisions.openKept(card.candidate.id) : undefined}
 					onlyYou={decisions.onlyYou.has(row.id)}
 					onOnlyYou={decides
 						? (value) => (value ? decisions.onlyYou.add(row.id) : decisions.onlyYou.delete(row.id))

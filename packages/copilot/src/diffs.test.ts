@@ -1,4 +1,5 @@
 import { closeDb, eq, type Db } from '@canonry/db';
+import { stripSecretsForPlayers } from '@canonry/lang';
 import { modelCall } from '@canonry/db/schema';
 import { MockLanguageModelV4 } from 'ai/test';
 import type { LanguageModel } from 'ai';
@@ -211,6 +212,7 @@ describe('writeEntityDiff', () => {
 			// catalogue (seeded by migration, not this file's own fixture), so no
 			// `insertRelationType` call is needed to prove the label it renders.
 			evidence: [{ kind: 'relation', hops: 1, path: ['employs'] }],
+			openRelations: [{ kind: 'relation', hops: 1, path: ['employs'] }],
 			editedEntityName: 'Aldric Vane',
 			diff: [{ kind: 'added', statement: 'He now answers to [[The Ashen Ledger]].' }],
 			model: routed(model),
@@ -261,5 +263,63 @@ describe('writeEntityDiff', () => {
 			before: currentBody,
 			after: proposedBody
 		});
+	});
+
+	// LOR-1979, guardrail 6: the writer of open text is given no secret, in either language.
+	it.each([
+		['en', 'The Ledger pays Aldric Vane to look the other way.', 'He now walks with a limp.'],
+		['it', 'La banca paga Aldric Vane perché non veda.', 'Ora zoppica.']
+	])('keeps what a secret changed out of the open text (%s)', async (_lang, secret, open) => {
+		const owner = await insertUser(db);
+		const universe = await insertHomebrewUniverse(db, { ownerUserId: owner.id });
+		const currentBody = 'A dismissed captain.\n\n:::gmnote\nPlay him tired.\n:::';
+		const prompts: string[] = [];
+		const model = new MockLanguageModelV4({
+			provider: 'test',
+			modelId: 'test-premium',
+			doGenerate: async (options) => {
+				const prompt = userPromptOf(options);
+				prompts.push(prompt);
+				const object = prompt.includes(secret)
+					? { summary: 'Secret.', addition: secret }
+					: { summary: 'Open.', after: `A dismissed captain. ${open}\n\n<!-- kept 1 -->` };
+				return {
+					content: [{ type: 'text', text: JSON.stringify(object) }],
+					finishReason: { unified: 'stop', raw: undefined },
+					usage: usage(200, 150),
+					warnings: []
+				};
+			}
+		}) as unknown as LanguageModel;
+
+		const result = await writeEntityDiff({
+			db,
+			userId: owner.id,
+			universeId: universe.id,
+			targetEntityName: 'Aldric Vane',
+			targetEntityBody: currentBody,
+			planRationale: secret,
+			evidence: [
+				{ kind: 'relation', hops: 1, path: ['employs'] },
+				{ kind: 'mention', direction: 'forward', matchedText: 'Aldric', sourceSentence: secret }
+			],
+			editedEntityName: 'The Ashen Ledger',
+			diff: [
+				{ kind: 'added', statement: open },
+				{ kind: 'added', statement: secret, hidden: true }
+			],
+			model: routed(model),
+			locale: 'en',
+			contentLanguage: 'en'
+		});
+
+		expect(prompts).toHaveLength(2);
+		expect(prompts[0]).not.toContain(secret);
+		// A path the plan found over every claim is not one the open claims make.
+		expect(prompts[0]).not.toContain('relation path');
+		expect(prompts[0]).not.toContain('Play him tired.');
+		expect(stripSecretsForPlayers(result.patch.after)).toBe(`A dismissed captain. ${open}`);
+		expect(result.patch.after).toContain(`:::secret\n${secret}\n:::`);
+		expect(result.patch.after).toContain(':::gmnote\nPlay him tired.\n:::');
 	});
 });

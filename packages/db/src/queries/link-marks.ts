@@ -31,7 +31,10 @@ export function keptToGm(claimId: SQLWrapper): SQL<boolean> {
 }
 
 /** Every claim of the world that says a kept link, derived ones included. */
-export async function keptLinkIds(db: Db, universeId: string): Promise<Set<string>> {
+export async function keptLinkIds(
+	db: Pick<Db, 'execute'>,
+	universeId: string
+): Promise<Set<string>> {
 	const rows = await db.execute<{ id: string }>(sql`
 		with recursive kept(id) as (
 			select c.id from ${claim} m

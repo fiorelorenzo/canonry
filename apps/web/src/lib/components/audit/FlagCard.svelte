@@ -76,6 +76,11 @@
 						&ldquo;{side.quote}&rdquo;
 					</blockquote>
 				{/if}
+				{#if side.secret}
+					<p class="text-meta font-semibold text-ink-2" data-kept="secret">
+						{messages(locale).proposals.diffCard.keptPassage('secret')}
+					</p>
+				{/if}
 				{#if side.saidBy}
 					<p class="text-meta text-ink-2">{side.saidBy}</p>
 				{/if}

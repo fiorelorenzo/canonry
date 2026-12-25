@@ -39,9 +39,11 @@
  */
 import { priceOfRun, resolveModel, withQuota } from '@canonry/ai';
 import {
+	and,
 	entityBrowserPage,
 	entityCountsByType,
 	eq,
+	inArray,
 	InsufficientCreditsError,
 	getProposal,
 	listEntityKindsForUniverse,
@@ -54,13 +56,15 @@ import {
 	type Db,
 	type ProposalRow
 } from '@canonry/db';
-import { narrationStyle, proposal, universe, type EntityKindKey } from '@canonry/db/schema';
+import { entity, narrationStyle, proposal, universe, type EntityKindKey } from '@canonry/db/schema';
 import {
 	canonLanguageFor,
 	contentTokens,
 	functionTokens,
 	jaccard,
+	openSentences,
 	stripMentionSyntax,
+	stripSecretsForPlayers,
 	type Locale
 } from '@canonry/lang';
 import {
@@ -341,6 +345,40 @@ function withMeantEntries(named: OwnCanonSource[], meant: EntrySource[]): OwnCan
 				passage
 			}))
 	];
+}
+
+/** A message asking for something the players will hear or read. */
+const FOR_PLAYERS =
+	/\b(players?|giocator[ei]|giocatric[ei]|read[ -]?aloud|ad alta voce|hand-?outs?)\b/iu;
+
+/** LOR-1979, guardrail 6: the sources of text meant for the players, holding only what they may
+ * be told. A source with nothing left of it is left out. */
+async function withoutSecrets(
+	db: Db,
+	universeId: string,
+	sources: AskSource[]
+): Promise<AskSource[]> {
+	const ids = sources.flatMap((s) => (s.kind === 'own_canon' ? [s.entityId] : []));
+	if (ids.length === 0) return sources;
+	const rows = await db
+		.select({ id: entity.id, body: entity.body, visibility: entity.visibility })
+		.from(entity)
+		.where(and(eq(entity.universeId, universeId), inArray(entity.id, ids)));
+	const shown = new Map(
+		rows.map((row) => [row.id, openSentences(row.body, row.visibility === 'gm_only').map(oneLine)])
+	);
+	return sources.flatMap((source): AskSource[] => {
+		if (source.kind !== 'own_canon') return [source];
+		const open = shown.get(source.entityId) ?? [];
+		if (!open.join(' ').includes(oneLine(source.statement))) return [];
+		if (source.passage === undefined) return [source];
+		// The open sentences of the passage: a passage cut from inside a block carries no mark
+		// of it, so nothing is read off the passage itself.
+		const passage = oneLine(source.passage);
+		return [
+			{ ...source, passage: open.filter((sentence) => passage.includes(sentence)).join(' ') }
+		];
+	});
 }
 
 /** Deterministic follow-ups from what was actually retrieved (never a second billed
@@ -997,7 +1035,11 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 			: Promise.resolve<OwnCanonSource[]>([])
 	]);
 	const ownCanon = mergeCarriedForwardOwnCanon(ownCanonFresh, ownCanonCarried);
-	const sources: AskSource[] = [...withMeantEntries(ownCanon, indexed.entries), ...indexed.pages];
+	const retrieved = [...withMeantEntries(ownCanon, indexed.entries), ...indexed.pages];
+	const forPlayers = FOR_PLAYERS.test(input.question);
+	const sources: AskSource[] = forPlayers
+		? await withoutSecrets(input.db, input.universeId, retrieved)
+		: retrieved;
 	const followUps = deriveFollowUps(input.locale, sources);
 	input.onSources?.(sources, followUps);
 
@@ -1040,7 +1082,14 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 		// Ask hands its model no document to quote: a `source` item can only be the message.
 		sources: []
 	};
+	// What the model reads of the world, for the guard on what it then proposes (LOR-1979). An
+	// earlier answer of its own may have said anything, so with one nobody can tell.
+	const read = sources.flatMap((source) =>
+		source.kind === 'own_canon' ? [source.statement, source.passage ?? ''] : [source.text]
+	);
+	const carriesAnswer = !forPlayers && history.some((turn) => turn.role === 'loremaster');
 	const request = {
+		given: () => (carriesAnswer ? undefined : read),
 		text: input.question,
 		uncitedNote: NO_CANON_EVIDENCE_NOTE[input.locale],
 		// issue #270: a quoted sentence is evidence only when its entry is named by what the
@@ -1309,7 +1358,20 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 			// `proposal` - guardrail 1 stays acceptProposal's alone. Built here, not on the
 			// generation-off branch above, so "with AI off, the tools do not exist" is
 			// structural rather than a prompt instruction.
+			const readEntryFor = async (toolInput: z.output<typeof getEntry.inputSchema>) => {
+				const found = await invokeTool(getEntry, toolContext, toolInput);
+				if (found.status !== 'full') return found;
+				// Text meant for the players is written by a model that reads what they may.
+				if (forPlayers && found.entry.visibility === 'gm_only') {
+					const { id, slug, name, kind } = found.entry;
+					return { status: 'gap' as const, entry: { id, slug, name, kind } };
+				}
+				const body = forPlayers ? stripSecretsForPlayers(found.entry.body) : found.entry.body;
+				read.push(body);
+				return { ...found, entry: { ...found.entry, body } };
+			};
 			const tools = toAiSdkTools([listEntries, getEntry, proposeEntry, proposeEdit], toolContext, {
+				[getEntry.name]: (raw) => readEntryFor(getEntry.inputSchema.parse(raw)),
 				[proposeEntry.name]: (toolInput) => runPropose(proposeEntry.inputSchema.parse(toolInput)),
 				[proposeEdit.name]: (toolInput) => runEditPropose(proposeEdit.inputSchema.parse(toolInput))
 			});
@@ -1379,7 +1441,11 @@ export async function runAsk(input: AskInput): Promise<AskResult> {
 					loremasterVoiceInstruction(universeRow.loremasterVoiceClause ?? ''),
 				prompt:
 					renderContextForPrompt(input.context) +
-					renderHistoryForPrompt(history) +
+					// An earlier answer may have told the GM a secret, so none is carried into
+					// text the players will hear.
+					renderHistoryForPrompt(
+						forPlayers ? history.filter((turn) => turn.role === 'gm') : history
+					) +
 					`Sources:\n${renderSourcesForPrompt(sources) || '(none found)'}\n\n` +
 					renderBlankForPrompt(indexed.blank) +
 					renderWorldShapeForPrompt(worldShape) +

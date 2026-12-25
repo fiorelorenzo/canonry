@@ -132,6 +132,56 @@ export function splitSecretBlocks(source: string): SourceSegment[] {
 	return segments;
 }
 
+/** A line standing for a block `maskSecretBlocks` took out. */
+const KEPT_MARK = /<!--\s*kept\s+(\d+)\s*-->/g;
+
+export interface MaskedBody {
+	/** The body with each secret and GM-note block replaced by one line, `<!-- kept 1 -->`. */
+	masked: string;
+	/** `written` with every block back where its line is, and a block whose line was dropped
+	 * after the text. */
+	restore(written: string): string;
+}
+
+/** LOR-1979: the body a writer of open text is given, and the way back from what it wrote. */
+export function maskSecretBlocks(source: string): MaskedBody {
+	const lines = source.split('\n');
+	const blocks: string[] = [];
+	const out: string[] = [];
+	for (let i = 0; i < lines.length; i += 1) {
+		if (!OPEN_FENCE.test(lines[i]!.trim())) {
+			out.push(lines[i]!);
+			continue;
+		}
+		let end = i + 1;
+		while (end < lines.length && !CLOSE_FENCE.test(lines[end]!.trim())) end += 1;
+		// An unclosed block is closed, so that nothing written after it falls inside.
+		const closing = end < lines.length ? [] : [':::'];
+		blocks.push([...lines.slice(i, end + 1), ...closing].join('\n'));
+		out.push(`<!-- kept ${blocks.length} -->`);
+		i = end;
+	}
+	return {
+		masked: out.join('\n'),
+		restore(written) {
+			if (blocks.length === 0) return written;
+			const used = new Set<number>();
+			const restored = written.replace(KEPT_MARK, (_mark, number: string) => {
+				const index = Number(number) - 1;
+				const block = blocks[index];
+				if (block === undefined || used.has(index)) return '';
+				used.add(index);
+				return `\n${block}\n`;
+			});
+			const dropped = blocks.filter((_block, index) => !used.has(index));
+			return [restored, ...dropped]
+				.join('\n\n')
+				.replace(/\n{3,}/g, '\n\n')
+				.trim();
+		}
+	};
+}
+
 /**
  * Guardrail 6's one filter for prose: every secret and every GM note removed, wholesale,
  * always. The only function in this module #83's route and the GM preview toggle are both

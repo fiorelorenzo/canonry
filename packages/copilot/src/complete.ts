@@ -15,18 +15,26 @@
 import { resolveModel, withQuota, priceForUser } from '@canonry/ai';
 import type { Db } from '@canonry/db';
 import {
+	and,
 	createProposalPlan,
 	eq,
 	loremasterVoiceClauseForUniverse,
+	openLinks,
 	recordProposalDiff,
 	relationTypesForUniverse,
 	setProposalPlanStatus
 } from '@canonry/db';
 import type { ProposalRow } from '@canonry/db';
+import { entity } from '@canonry/db/schema';
 import {
 	canonLanguageFor,
 	fenceSafeSentences,
 	MAX_ENTRY_BODY_CHARS,
+	maskSecretBlocks,
+	openSentences,
+	splitIntoSentences,
+	withSecret,
+	type KeptSentence,
 	type Locale
 } from '@canonry/lang';
 import { generateObject } from 'ai';
@@ -116,6 +124,31 @@ const completeSchema = z.object({
 	after: z.string().min(1)
 });
 
+const secretSchema = z.object({
+	summary: z.string().min(1),
+	/** The sentences to add under the entry's secrets, empty when there is nothing to add. */
+	addition: z.string()
+});
+
+const SYSTEM =
+	'You are the Loremaster, filling in missing detail for a thin wiki entry in a ' +
+	"tabletop RPG world. Write the entry's full new body text, keeping every existing " +
+	'sentence unless it directly conflicts with the evidence, and a one-line summary of ' +
+	'what you added and why. Only use facts the evidence below actually supports - never ' +
+	'invent a detail no source carries. If the evidence is empty, make the smallest ' +
+	'reasonable addition consistent with what is already written, or leave the body ' +
+	'unchanged if nothing can be said with evidence. The summary is addressed to the ' +
+	'GM; the new body text is the entry itself - different language rules apply to ' +
+	'each, stated separately below. ';
+
+const SECRET_SYSTEM =
+	'You are the Loremaster. Some of what the rest of the world says about one entry is ' +
+	'secret, and you are drafting what that entry should add to its own secrets, which only ' +
+	'the GM reads. Write only the new sentences to add, from the secret evidence: never ' +
+	'repeat what the entry already says, and never rewrite it. Leave the addition empty when ' +
+	'there is nothing to add. Also write a one-line summary for the GM of what you added. The ' +
+	'two are held to different language rules, stated separately below. ';
+
 /** SPEC.md §5, issue #54: drafts the missing content for a thin entry from what the rest
  * of the universe already says about it, and writes it as a normal pending `update`
  * proposal (`createProposalPlan` then `recordProposalDiff`, the same two-step write
@@ -126,7 +159,7 @@ const completeSchema = z.object({
 export async function completeEntry(input: CompleteEntryInput): Promise<CompleteEntryResult> {
 	await requireAiEnabled(input.db, input.universeId);
 
-	const [graph, relationTypes, loremasterVoiceClause] = await Promise.all([
+	const [graph, relationTypes, loremasterVoiceClause, gmOnlyRows, links] = await Promise.all([
 		loadNeighbourhood(input.db, input.universeId, input.entityId),
 		relationTypesForUniverse(input.db, input.universeId),
 		// Issue #378, decision R3, amended by issue #451, decision U2: the resolved
@@ -134,8 +167,14 @@ export async function completeEntry(input: CompleteEntryInput): Promise<Complete
 		// rather than folded into `requireAiEnabled` above (which every other caller of
 		// that function shares and has no use for this) - see `speech.ts`'s
 		// `loremasterVoiceInstruction` for what it becomes below.
-		loremasterVoiceClauseForUniverse(input.db, input.universeId)
+		loremasterVoiceClauseForUniverse(input.db, input.universeId),
+		input.db
+			.select({ id: entity.id })
+			.from(entity)
+			.where(and(eq(entity.universeId, input.universeId), eq(entity.visibility, 'gm_only'))),
+		openLinks(input.db, input.universeId, input.entityId)
 	]);
+	const gmOnly = new Set(gmOnlyRows.map((row) => row.id));
 	const target = graph.entities.find((e) => e.id === input.entityId);
 	if (!target) throw new Error(`completeEntry: unknown entity "${input.entityId}"`);
 	if (target.body.length > MAX_ENTRY_BODY_CHARS) throw new EntryTooLongError(target.name);
@@ -160,20 +199,85 @@ export async function completeEntry(input: CompleteEntryInput): Promise<Complete
 		return type ? localizedRelationLabel(type, input.locale) : key;
 	};
 
+	const mentions = mentionEvidence(target, others);
 	const evidence: CandidateEvidence[] = [
 		...relationEvidence(target.id, graph.relations),
-		...mentionEvidence(target, others)
+		...mentions
 	];
-	const evidenceText =
-		evidence.length > 0
-			? evidence.map((e) => describeEvidence(e, relationLabel)).join('\n')
+	// LOR-1979, guardrail 6: a sentence another entry says openly is one players may be told;
+	// what only its secrets say, or an entry for the GM alone, is not.
+	const openElsewhere = new Set(
+		others.flatMap((other) => openSentences(other.body, gmOnly.has(other.id)))
+	);
+	const isOpen = (item: CandidateEvidence) =>
+		item.kind !== 'relation' && openElsewhere.has(item.sourceSentence);
+	// A link is told to the writer of open text only when a claim says it in the open.
+	const openEvidence = [...relationEvidence(target.id, links), ...mentions.filter(isOpen)];
+	const secretEvidence = mentions.filter((item) => !isOpen(item));
+	const describe = (items: CandidateEvidence[]) =>
+		items.length > 0
+			? items.map((e) => describeEvidence(e, relationLabel)).join('\n')
 			: '(none found)';
+	const mask = maskSecretBlocks(target.body);
 
 	const premiumModel = routeModel(
 		await resolveModel(input.db, 'premium'),
 		input.modelFactory,
 		input.gateway
 	);
+	// Issue #378, decision R3: beside `speechInstruction`, which governs the GM-addressed
+	// summary - never folded into `canonInstruction`, whose span is the entry's own
+	// third-person body, not the Loremaster talking. Positioned after every guardrail and
+	// language rule above it, so an adversarial description can only ever colour tone. Empty
+	// input contributes nothing.
+	const languages =
+		speechInstruction(input.locale) +
+		loremasterVoiceInstruction(loremasterVoiceClause) +
+		' ' +
+		canonInstruction(contentLanguage);
+
+	const draft = async () => {
+		const first = await generateObject({
+			model: premiumModel.languageModel,
+			schema: completeSchema,
+			system:
+				SYSTEM +
+				(mask.masked === target.body
+					? ''
+					: 'A line like <!-- kept 1 --> stands for a part of the entry you are not given: ' +
+						'leave each such line where it is. ') +
+				languages,
+			prompt:
+				`Entry to complete: ${target.name}\n\n` +
+				`Current body:\n${mask.masked || '(empty)'}\n\n` +
+				`What the rest of the universe already says about ${target.name}:\n${describe(openEvidence)}`
+		});
+		let after = mask.restore(first.object.after);
+		const summaries = [first.object.summary];
+		let kept: KeptSentence[] = [];
+		let inputTokens = first.usage.inputTokens ?? 0;
+		let outputTokens = first.usage.outputTokens ?? 0;
+		// What only a secret says is written apart, and put in a secret block here.
+		if (secretEvidence.length > 0) {
+			const second = await generateObject({
+				model: premiumModel.languageModel,
+				schema: secretSchema,
+				system: SECRET_SYSTEM + languages,
+				prompt:
+					`Entry: ${target.name}\n\n` +
+					`Its current body, secrets included:\n${after}\n\n` +
+					`Secret evidence about ${target.name}:\n${describe(secretEvidence)}`
+			});
+			const addition = second.object.addition.replace(/^[ \t]*:::.*$/gm, '');
+			after = withSecret(after, [addition]);
+			kept = splitIntoSentences(addition).map((text) => ({ text, replaces: null }));
+			summaries.push(second.object.summary);
+			inputTokens += second.usage.inputTokens ?? 0;
+			outputTokens += second.usage.outputTokens ?? 0;
+		}
+		return { after, kept, summary: summaries.join(' '), usage: { inputTokens, outputTokens } };
+	};
+
 	const [result, price] = await Promise.all([
 		withQuota(
 			input.db,
@@ -187,41 +291,8 @@ export async function completeEntry(input: CompleteEntryInput): Promise<Complete
 					? { requestId: input.requestId, idempotencyKey: input.requestId }
 					: {})
 			},
-			() =>
-				generateObject({
-					model: premiumModel.languageModel,
-					schema: completeSchema,
-					system:
-						'You are the Loremaster, filling in missing detail for a thin wiki entry in a ' +
-						"tabletop RPG world. Write the entry's full new body text, keeping every existing " +
-						'sentence unless it directly conflicts with the evidence, and a one-line summary of ' +
-						'what you added and why. Only use facts the evidence below actually supports - never ' +
-						'invent a detail no source carries. If the evidence is empty, make the smallest ' +
-						'reasonable addition consistent with what is already written, or leave the body ' +
-						'unchanged if nothing can be said with evidence. The summary is addressed to the ' +
-						'GM; the new body text is the entry itself - different language rules apply to ' +
-						'each, stated separately below. ' +
-						speechInstruction(input.locale) +
-						// Issue #378, decision R3: beside `speechInstruction`, which governs this
-						// same GM-addressed summary - never folded into `canonInstruction` below,
-						// whose span is the entry's own third-person body, not the Loremaster
-						// talking. Positioned after every guardrail and language rule above it, so
-						// an adversarial description can only ever colour tone. Empty input
-						// contributes nothing.
-						loremasterVoiceInstruction(loremasterVoiceClause) +
-						' ' +
-						canonInstruction(contentLanguage),
-					prompt:
-						`Entry to complete: ${target.name}\n\n` +
-						`Current body:\n${target.body || '(empty)'}\n\n` +
-						`What the rest of the universe already says about ${target.name}:\n${evidenceText}`
-				}),
-			{
-				extractUsage: (r) => ({
-					inputTokens: r.usage.inputTokens ?? 0,
-					outputTokens: r.usage.outputTokens ?? 0
-				})
-			}
+			draft,
+			{ extractUsage: (r) => r.usage }
 		),
 		priceForUser(input.db, input.userId, 'entry.complete', premiumModel.resolved.provider)
 	]);
@@ -230,7 +301,7 @@ export async function completeEntry(input: CompleteEntryInput): Promise<Complete
 		universeId: input.universeId,
 		trigger: 'complete',
 		triggerEntityId: target.id,
-		summary: result.object.summary,
+		summary: result.summary,
 		candidateCap: 1,
 		estimatedCredits: price.credits,
 		locale: input.locale,
@@ -238,7 +309,7 @@ export async function completeEntry(input: CompleteEntryInput): Promise<Complete
 			{
 				kind: 'update',
 				targetEntityId: target.id,
-				rationale: result.object.summary,
+				rationale: result.summary,
 				evidence,
 				rank: 0
 			}
@@ -249,7 +320,12 @@ export async function completeEntry(input: CompleteEntryInput): Promise<Complete
 
 	const proposal = await recordProposalDiff(input.db, {
 		proposalId: candidate.id,
-		patch: { summary: result.object.summary, before: target.body, after: result.object.after },
+		patch: {
+			summary: result.summary,
+			before: target.body,
+			after: result.after,
+			...(result.kept.length > 0 ? { kept: result.kept } : {})
+		},
 		provider: premiumModel.resolved.provider,
 		modelId: premiumModel.resolved.modelId,
 		credits: price.credits

@@ -11,7 +11,7 @@
  * a word-overlap heuristic turns a coincidental add+remove pair into a single "changed"
  * entry when they are clearly the same fact reworded.
  */
-import { jaccard, splitIntoSentences, tokenize } from '@canonry/lang';
+import { hiddenSentences, jaccard, openSentences, tokenize } from '@canonry/lang';
 
 export type FactChangeKind = 'added' | 'removed' | 'changed';
 
@@ -23,6 +23,8 @@ export interface FactChange {
 	statement: string;
 	/** Only set for 'changed': the sentence this replaced. */
 	previousStatement?: string;
+	/** LOR-1979: a change inside a secret or a GM note. A writer of open text is not given it. */
+	hidden?: boolean;
 }
 
 /** Below this word-overlap ratio, a removed and an added sentence are treated as an
@@ -69,12 +71,28 @@ function lcs(oldSentences: string[], newSentences: string[]): LcsResult {
 	return { keptOld, keptNew };
 }
 
-/** Which facts an edit added, removed and changed (issue #48). Sentence order in the
- * output follows the new body's reading order for added/changed entries, with pure
- * removals appended at the end in their original order. */
+/** Which facts an edit added, removed and changed (issue #48). The open text and the secrets
+ * are compared apart, so a change never pairs a sentence of one with a sentence of the other,
+ * and the secrets' changes come last, marked `hidden`. A sentence moved into a secret is a
+ * secret added, not an open one removed, and one moved out of it is the other way round. */
 export function semanticDiff(oldBody: string, newBody: string): FactChange[] {
-	const oldSentences = splitIntoSentences(oldBody);
-	const newSentences = splitIntoSentences(newBody);
+	const was = { open: openSentences(oldBody), hidden: hiddenSentences(oldBody) };
+	const is = { open: openSentences(newBody), hidden: hiddenSentences(newBody) };
+	const nowHidden = new Set(is.hidden);
+	const nowOpen = new Set(is.open);
+	return [
+		...sentenceChanges(was.open, is.open).filter(
+			(change) => change.kind !== 'removed' || !nowHidden.has(change.statement)
+		),
+		...sentenceChanges(was.hidden, is.hidden)
+			.filter((change) => change.kind !== 'removed' || !nowOpen.has(change.statement))
+			.map((change) => ({ ...change, hidden: true }))
+	];
+}
+
+/** Sentence order in the output follows the new body's reading order for added/changed
+ * entries, with pure removals appended at the end in their original order. */
+function sentenceChanges(oldSentences: string[], newSentences: string[]): FactChange[] {
 	const { keptOld, keptNew } = lcs(oldSentences, newSentences);
 
 	const removedIndices = oldSentences.map((_, i) => i).filter((i) => !keptOld.has(i));

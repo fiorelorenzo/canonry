@@ -1,3 +1,4 @@
+import { keepPatch } from '@canonry/db';
 import { splitSecretBlocks, stripSecretsForPlayers } from '@canonry/lang';
 import { z } from 'zod';
 import { audienceOf, type ToolContext } from '../context.js';
@@ -166,13 +167,24 @@ export const proposeEdit = defineTool({
 			);
 		}
 		const stored = await storedBody(ctx, found.id);
-		const after = applyChanges(ctx, found, stored, input.changes);
-		if (after === stored) {
+		const drafted = applyChanges(ctx, found, stored, input.changes);
+		if (drafted === stored) {
 			throw new ToolError('invalid_input', `The changes leave "${found.name}" exactly as it is.`, {
 				reason: 'unchanged'
 			});
 		}
 		const evidence = await resolveEvidence(ctx, input.evidence);
+		// LOR-1979: this writer may have read the secrets (`get_entry` shows the GM's side them),
+		// so what it adds about one stays one.
+		const patch = (await keepPatch(ctx.db, {
+			universeId: ctx.universe.id,
+			origin: ctx.origin,
+			entryId: found.id,
+			patch: { summary: input.summary, before: stored, after: drafted },
+			...(ctx.request ? { asked: ctx.request.text, given: ctx.request.given?.() } : {}),
+			strictness: audienceOf(ctx.caller) === 'gm' ? 'touched' : 'stated'
+		})) as { summary: string; before: string; after: string };
+		const { after } = patch;
 		const waiting = await pendingEditLike(ctx, found.id, after);
 		if (waiting) return { ...alreadyFiled(ctx, waiting, 'update'), entry: entryRef(found) };
 		const filed = await fileProposal(ctx, {
@@ -181,7 +193,7 @@ export const proposeEdit = defineTool({
 			rationale: input.summary,
 			evidence,
 			draft: `${found.name}\n${after}`,
-			patch: { summary: input.summary, before: stored, after }
+			patch
 		});
 		return { ...filed, entry: entryRef(found) };
 	}
