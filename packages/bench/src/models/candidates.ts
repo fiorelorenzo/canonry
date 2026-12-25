@@ -89,8 +89,8 @@ export const MULTIMODAL_CANDIDATES: Candidate[] = [
 
 /** `import` reads an uploaded document and proposes what is in it (LOR-1792). */
 export const IMPORT_CANDIDATES: Candidate[] = [
-	{ slug: 'google/gemini-3.1-flash-lite', why: 'the incumbent, 0.25/1.50', incumbent: true },
-	{ slug: 'anthropic/claude-haiku-5.5', why: '0.10/0.50, measured in LOR-1792' }
+	{ slug: 'anthropic/claude-haiku-5.5', why: 'the incumbent, 0.10/0.50', incumbent: true },
+	{ slug: 'google/gemini-3.1-flash-lite', why: '0.25/1.50, the row it replaced (LOR-1792)' }
 ];
 
 export const CANDIDATES: Record<BenchPurpose, Candidate[]> = {

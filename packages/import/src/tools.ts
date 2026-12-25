@@ -15,6 +15,7 @@
  *   is checked against the job's universe"). A document telling the model to read
  *   another universe has no path to hand these tools that resolves to anything.
  */
+import { withoutNumberedSiblings } from './matching.js';
 import type { ToolSet } from 'ai';
 import {
 	createImportToolDefinitions,
@@ -320,7 +321,21 @@ function proposeEntity(ctx: DocumentRunContext, input: ImportToolInput<'entity_p
 		step: ctx.step,
 		proposal: { kind: 'entity', payload }
 	});
-	return { ok: true as const, localId: input.localId };
+	const siblings = input.aliases.filter(
+		(alias) => !withoutNumberedSiblings(input.name, input.aliases).includes(alias)
+	);
+	return {
+		ok: true as const,
+		localId: input.localId,
+		// Told, so the model can propose what it folded in as the entries they are.
+		...(siblings.length > 0
+			? {
+					note:
+						`${siblings.join(', ')}: not kept as aliases, a name that differs only in its ` +
+						'number is another entry. Propose each on its own if the document describes it.'
+				}
+			: {})
+	};
 }
 
 function proposeRelation(ctx: DocumentRunContext, input: ImportToolInput<'relation_propose'>) {

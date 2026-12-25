@@ -108,6 +108,110 @@ export function normalizeForMatching(text: string): string {
 		.trim();
 }
 
+const ROMAN = /^(?=[ivx])(x{0,3})(ix|iv|v?i{0,3})$/;
+const ROMAN_DIGITS: Record<string, number> = { i: 1, v: 5, x: 10 };
+
+/** Cardinals and ordinals up to twenty, in the two languages an entry is written in. */
+const NUMBER_WORDS = new Map<string, number>(
+	[
+		'one first uno primo',
+		'two second due secondo',
+		'three third tre terzo',
+		'four fourth quattro quarto',
+		'five fifth cinque quinto',
+		'six sixth sei sesto',
+		'seven seventh sette settimo',
+		'eight eighth otto ottavo',
+		'nine ninth nove nono',
+		'ten tenth dieci decimo',
+		'eleven eleventh undici undicesimo',
+		'twelve twelfth dodici dodicesimo',
+		'thirteen thirteenth tredici tredicesimo',
+		'fourteen fourteenth quattordici quattordicesimo',
+		'fifteen fifteenth quindici quindicesimo',
+		'sixteen sixteenth sedici sedicesimo',
+		'seventeen seventeenth diciassette diciassettesimo',
+		'eighteen eighteenth diciotto diciottesimo',
+		'nineteen nineteenth diciannove diciannovesimo',
+		'twenty twentieth venti ventesimo'
+	].flatMap((words, index) =>
+		words.split(' ').flatMap((word) => {
+			// Italian ordinals agree with their noun: prima, primi, prime.
+			const forms = /(mo|to|zo|do|vo|no)$/.test(word) && word !== 'uno' ? ['a', 'i', 'e'] : [];
+			return [word, ...forms.map((end) => word.slice(0, -1) + end)].map(
+				(form) => [form, index + 1] as [string, number]
+			);
+		})
+	)
+);
+
+/** The words a series is numbered under, so that "Sessione 2" counts with "Session 1". */
+const SERIES_WORDS: Record<string, string> = {
+	sessione: 'session',
+	capitolo: 'chapter',
+	notte: 'night',
+	atto: 'act',
+	parte: 'part',
+	giorno: 'day',
+	episodio: 'episode'
+};
+
+function numberOf(token: string): number | null {
+	const digits = /^(\d+)(st|nd|rd|th|o|a)?$/.exec(token);
+	if (digits) return Number(digits[1]);
+	if (ROMAN.test(token)) {
+		let value = 0;
+		for (let at = 0; at < token.length; at += 1) {
+			const digit = ROMAN_DIGITS[token[at]!]!;
+			value += digit < (ROMAN_DIGITS[token[at + 1] ?? ''] ?? 0) ? -digit : digit;
+		}
+		return value;
+	}
+	return NUMBER_WORDS.get(token) ?? null;
+}
+
+function numbered(name: string): { words: string; numbers: string } {
+	const numbers: number[] = [];
+	const words = normalizeForMatching(name)
+		.split(' ')
+		.map((token) => {
+			const value = numberOf(token);
+			if (value === null) return SERIES_WORDS[token] ?? token;
+			numbers.push(value);
+			return '#';
+		});
+	return { words: words.join(' '), numbers: numbers.join(' ') };
+}
+
+/** Whether two names are the same but for their number: "Session 1" and "Sessione II" are two
+ * entries, whatever a model or a similarity score says (LOR-1792). */
+export function differOnlyInNumber(a: string, b: string): boolean {
+	const first = numbered(a);
+	if (first.numbers === '') return false;
+	const second = numbered(b);
+	return second.numbers !== '' && first.words === second.words && first.numbers !== second.numbers;
+}
+
+/** `aliases` without those that are another entry of the series `name`, or an alias kept before
+ * them, belongs to. One the entry `has` already is never touched. */
+export function withoutNumberedSiblings(
+	name: string,
+	aliases: string[],
+	has: string[] = []
+): string[] {
+	const held = new Set(has.map(normalizeForMatching));
+	const kept: string[] = [];
+	for (const alias of aliases) {
+		if (
+			!held.has(normalizeForMatching(alias)) &&
+			[name, ...kept].some((other) => differOnlyInNumber(other, alias))
+		)
+			continue;
+		kept.push(alias);
+	}
+	return kept;
+}
+
 function tokenSet(subject: MatchSubject): Set<string> {
 	const tokens = normalizeForMatching([subject.name, ...subject.aliases].join(' ')).split(' ');
 	return new Set(tokens.filter((token) => token.length > 0));
@@ -511,16 +615,24 @@ export async function resolveMatch(input: ResolveMatchInput): Promise<MatchDecis
 		);
 		if (byAlias) return { outcome: 'identity', candidateId: byAlias.id, via: 'alias' };
 	}
-	if (input.candidates.length === 0) {
+	// "Session 2" scores high against "Session 1" and is never it.
+	// One the entry already goes by is the GM's own word, and stays.
+	const subjectName = normalizeForMatching(input.subject.name);
+	const candidates = input.candidates.filter(
+		(c) =>
+			!differOnlyInNumber(input.subject.name, c.name) ||
+			c.aliases.some((alias) => normalizeForMatching(alias) === subjectName)
+	);
+	if (candidates.length === 0) {
 		return { outcome: 'new' };
 	}
 
 	const limit = input.preFilterLimit ?? DEFAULT_PRE_FILTER_LIMIT;
-	const narrowed = preFilterCandidates(input.subject, input.candidates, limit);
+	const narrowed = preFilterCandidates(input.subject, candidates, limit);
 	// issue #666: reported from here, the one place that knows the pre-filter ran at all.
 	// Both steps above settle a sighting without ever reaching it, and a caller reconstructing
 	// this from `candidates.length` would count a drop that never happened.
-	input.onPreFilter?.({ poolSize: input.candidates.length, scoredSize: narrowed.length });
+	input.onPreFilter?.({ poolSize: candidates.length, scoredSize: narrowed.length });
 
 	const scored = await Promise.all(
 		narrowed.map(async (candidate) => ({

@@ -18,7 +18,7 @@
  * untouched, and so is guardrail 3 - a proposal that survives still carries exactly the
  * evidence it carried before.
  */
-import { normalizeForMatching } from './matching.js';
+import { normalizeForMatching, withoutNumberedSiblings } from './matching.js';
 
 /** Tokens of a piece of text, normalized as the matcher normalizes a name, shorter than
  * this dropped.
@@ -206,7 +206,8 @@ export function isBareMention(input: BareMentionInput): boolean {
 export function pruneForeignAliases(
 	ownName: string,
 	aliases: string[],
-	foreignNames: string[]
+	foreignNames: string[],
+	has: string[] = []
 ): string[] {
 	const own = normalizeForMatching(ownName);
 	const foreign = new Set(
@@ -214,7 +215,7 @@ export function pruneForeignAliases(
 	);
 	const seen = new Set<string>();
 	const kept: string[] = [];
-	for (const alias of aliases) {
+	for (const alias of withoutNumberedSiblings(ownName, aliases, has)) {
 		const normalized = normalizeForMatching(alias);
 		if (normalized.length === 0 || normalized === own) continue;
 		if (foreign.has(normalized)) continue;

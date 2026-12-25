@@ -109,6 +109,9 @@ import { estimateImportJob, type ImportEstimate } from './job-runner.js';
  * as long as its jobs kept running out of steps. The jobs that filter excluded were also the
  * dearest ones, so what history a deployment did learn was biased cheap. `HISTORY_EVIDENCE`
  * below is the status-by-status answer that replaced it.
+ *
+ * LOR-1792 moved imports to a model that takes 1.55 times as long per page on the bench, so every
+ * seconds figure below is the measured one times 1.5, rounded up. The credits are the old model's.
  */
 
 /** The row a playbook id with no measured row of its own gets: the highest measured figures in
@@ -118,7 +121,7 @@ import { estimateImportJob, type ImportEstimate } from './job-runner.js';
  * playbook we ship. */
 export const UNMEASURED_PLAYBOOK_ESTIMATE = {
 	avgCreditsPerDocument: 1.1492,
-	avgSecondsPerDocument: 26
+	avgSecondsPerDocument: 39
 };
 
 export const PLAYBOOK_COLD_START_ESTIMATE: Record<
@@ -127,26 +130,26 @@ export const PLAYBOOK_COLD_START_ESTIMATE: Record<
 > = {
 	// #330: two real `.mht` jobs of a real 70-page notebook, 93 documents for 106.8722 credits.
 	// Seconds measured at 15.4 and left at 20, #330's own call.
-	onenote: { avgCreditsPerDocument: 1.1492, avgSecondsPerDocument: 20 },
+	onenote: { avgCreditsPerDocument: 1.1492, avgSecondsPerDocument: 30 },
 	// #606, corpus `obsidian/v1.zip`: 35 documents for 30.3658, settled `stopped_at_ceiling`
 	// because 2 documents reached their step ceiling. Every document still ran, and a document
 	// that spends its whole step budget is the dearest a document can be, not a truncated one.
-	obsidian: { avgCreditsPerDocument: 0.8676, avgSecondsPerDocument: 24 },
+	obsidian: { avgCreditsPerDocument: 0.8676, avgSecondsPerDocument: 36 },
 	// #606, corpus `world-anvil/v1.zip`: 32 documents for 23.8399.
-	'world-anvil': { avgCreditsPerDocument: 0.745, avgSecondsPerDocument: 17 },
+	'world-anvil': { avgCreditsPerDocument: 0.745, avgSecondsPerDocument: 39 },
 	// #606, corpus `kanka/v1.zip`: 7 documents for 6.7393.
-	kanka: { avgCreditsPerDocument: 0.9628, avgSecondsPerDocument: 18 },
+	kanka: { avgCreditsPerDocument: 0.9628, avgSecondsPerDocument: 27 },
 	// #606, four single-file uploads of the corpus's own `.docx` (both files of v1 and of v2,
 	// one document each): 4 documents for 3.0197. Single-file is the only shape a `docx` job
 	// has, because a zip holding several `.docx` detects as `generic` (`detectSource` sniffs a
 	// sole entry and nothing else), so four jobs is what four documents costs here.
-	docx: { avgCreditsPerDocument: 0.7549, avgSecondsPerDocument: 14 },
+	docx: { avgCreditsPerDocument: 0.7549, avgSecondsPerDocument: 21 },
 	// #606, two single-file uploads of the corpus's own `players-handout.pdf` (v1 and v2):
 	// 2 documents for 1.9397. The row the old formula put furthest out, at 0.7661.
 	pdf: { avgCreditsPerDocument: 0.9699, avgSecondsPerDocument: 26 },
 	// #606, `generic/v1.zip` and `generic/v2.zip` (5 documents each) plus the zip of two
 	// `.docx` that detection routes here (2 documents): 12 documents for 9.6364.
-	generic: { avgCreditsPerDocument: 0.803, avgSecondsPerDocument: 16 }
+	generic: { avgCreditsPerDocument: 0.803, avgSecondsPerDocument: 24 }
 };
 
 /**

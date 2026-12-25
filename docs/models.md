@@ -357,10 +357,9 @@ answers (median 0.62). Ask would still list what the words find for 19 of the 63
 
 ## December 2026: which model reads an import (LOR-1792)
 
-Reading an imported document now has a `model_config` purpose of its own, `import`, so it can move
-to another model from `/admin/models` without touching what a save runs, and with no deploy. **It
-stays on `google/gemini-3.1-flash-lite`**: the migration copies whatever the deployment's active
-`cheap` row is.
+Reading an imported document has a `model_config` purpose of its own, `import`, apart from what a
+save runs, and **its row is `anthropic/claude-haiku-5.5`**, Lorenzo's choice of 25 December. Both
+rounds of measurement are below; the first alone would have kept `google/gemini-3.1-flash-lite`.
 
 `anthropic/claude-haiku-5.5` was the candidate, ahead on the December `extract` task above. It was
 measured again on 2026-12-25 with `bench run --tier standard --suite import`, the product's whole
@@ -380,7 +379,7 @@ Labelled corpora (World Anvil, OneNote, the two notebook scopes), both repeats s
 | entries matching a label        | 178        | 186       | 161                      |
 | wrong entries                   | 19         | 24        | 20                       |
 | seconds per page                | 16.0       | 25.6      | 16.5                     |
-| USD per page                    | 0.0153     | 0.0037    | 0.0024                   |
+| USD per page, billed            | 0.0069     | 0.0037    | 0.0024                   |
 | output tokens                   | 80,847     | 419,177   | 251,478                  |
 
 Neither Haiku arm passes: at its default it proposes 26% more wrong entries and takes 1.6 times
@@ -400,8 +399,58 @@ applied in any run.
   Haiku 5, 7, 4, 2; reasoning off 12, 10, 4, 2.
 - One notebook re-import at Haiku's default proposed 17 changes where the rule is none.
 
-Haiku is four to six times cheaper per page. Re-run it if the loop starts merging aliases less
-eagerly, or if import cost becomes what matters.
+### The second round, and the switch
+
+The one systematic fault was fixed in code, for any model: a name that differs from another's only
+in its number ("Session 1" and "Sessione 2", "Chapter II", "the second night") is never its alias
+and never the same entry to the matcher. Haiku at its default was then run twice more on the same
+labelled corpora and notes. World Anvil: 32 of 32 in both runs, the four sessions separate, no
+wrong entry.
+
+Labelled corpora, both repeats (the OneNote and one-page groups counted once, as for Flash-Lite
+above):
+
+|                                 | Flash-Lite | Haiku 5.5, second round |
+| ------------------------------- | ---------- | ----------------------- |
+| required entries found (of 241) | 156        | 148                     |
+| entries matching a label        | 178        | 178                     |
+| wrong entries                   | 19         | 20                      |
+| seconds per page                | 16.0       | 24.8                    |
+| USD per page, billed            | 0.0069     | 0.0035                  |
+
+The eight-page notebook sample is the noisy group and the whole of the difference. Required
+entries found there, of 83: Haiku 39 and 47 in the first round, 45 and 28 in the second (39.75 on
+average); Flash-Lite 44 and 38 (41). On the other labelled groups Haiku is level or ahead.
+
+The rule set for this round was to switch if `found` was not lower than Flash-Lite's and the
+sessions were there. Read on required entries (148 against 156, 5% fewer) it leaves the row; read
+on entries matching a label (178 against 178) it switches. The row moved: the 5% is inside the
+spread of Haiku's own four runs on the sample, World Anvil is now complete, a page costs half, the
+notes give about twice the distinct things, and it is Lorenzo's choice. **This is not proof that
+Haiku reads as well as Flash-Lite.** Wrong entries are level (20 against 19) and a page takes about
+half as long again. The second round ran its two repeats side by side, so its seconds are the
+pessimistic ones. The figures are the billed ones: a model put under a purpose with `bench --model` is priced
+without its cached rate, so the run's own per-call records put Flash-Lite at about twice its bill.
+
+The notes still hold repeated entries: the same thing from the Italian and the English pages, or
+under a second name. They come from different documents of one job. The job's matching folds many
+of them (35 to 42 sightings in a run) and asks about others (18 to 26 of the creates resemble an
+earlier one and are proposed with that question). Folding more would move the embedding match
+band, which is a measurement of its own.
+
+An import reads one document at a time. Reading several ahead would need the budget ceiling, the
+credit hold, cancellation and the record of each call to cope with calls in flight, so it was not
+done.
+
+**Going back is one update**, with the prices, so the cost records stay true:
+
+```sql
+UPDATE model_config SET provider = 'google', model_id = 'gemini-3.1-flash-lite',
+  params = '{"currency": "USD", "pricePerInputMTok": 0.25, "pricePerOutputMTok": 1.50, "pricePerCachedInputMTok": 0.03}'
+  WHERE purpose = 'import' AND active;
+```
+
+`/admin/models` moves the model too, at once, but keeps the prices of the row it replaces.
 
 Haiku refuses a request that ends on the model's own turn, so the loop now answers a turn that
 called no tool with a short message of its own, and any Claude model can be put on the row.
