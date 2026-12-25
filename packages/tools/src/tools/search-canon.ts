@@ -39,8 +39,8 @@ async function semanticHits(
 	query: string
 ): Promise<{ status: SemanticStatus; hits: SearchHit[] }> {
 	if (!ctx.retrieval) return { status: 'unavailable', hits: [] };
-	const { status, hits: retrieved } = await corpusHits(ctx, ctx.retrieval, query);
 	const audience = audienceOf(ctx.caller);
+	const { status, hits: retrieved } = await corpusHits(ctx, ctx.retrieval, query, audience);
 	const found = await sourcesFromHits(ctx, retrieved, {
 		question: query,
 		locale: ctx.locale,

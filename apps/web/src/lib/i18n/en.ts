@@ -3400,7 +3400,9 @@ export const en: Messages = {
 				multimodal: 'Multimodal',
 				embedding:
 					'Embedding - similarity search, warm cache dedup, retrieval (must be multilingual - see note below)',
-				image: 'Image (text purpose; see Image models below for the generator itself)'
+				image: 'Image (text purpose; see Image models below for the generator itself)',
+				rerank:
+					'Rerank - re-orders what a search found. Saving turns it on; it is turned off only in the database (model_config, active = false)'
 			},
 			saved: 'Saved. Takes effect immediately.',
 			indexingIntroPre:

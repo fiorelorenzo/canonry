@@ -69,6 +69,25 @@ describe('the meter', () => {
 		expect(file.calls[0]).toMatchObject({ costUsd: 0.25, uncachedCostUsd: 0.29 });
 	});
 
+	it('counts a rerank call and what it was billed', async () => {
+		globalThis.fetch = async () =>
+			new Response('{"ranking":[],"providerMetadata":{"gateway":{"cost":"0.25"}}}');
+		const meter = createMeter(purposeFrom([]));
+		const uninstall = meter.install();
+		const collected = await meter.collect(async () => {
+			const response = await fetch('https://gateway.test/v4/ai/reranking-model', {
+				method: 'POST',
+				headers: { 'ai-model-id': 'voyage/rerank-2.5' },
+				body: '{"documents":["a"],"query":"b"}'
+			});
+			await response.json();
+		});
+		uninstall();
+		expect(collected.calls.map((c) => [c.purpose, c.model, c.costUsd])).toEqual([
+			['rerank', 'voyage/rerank-2.5', 0.25]
+		]);
+	});
+
 	it('calls unpriced a stream that breaks and a body that is no JSON, and carries on', async () => {
 		const bodies = [
 			new ReadableStream({

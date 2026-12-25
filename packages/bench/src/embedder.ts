@@ -15,7 +15,7 @@ import {
 	type ModelPurpose
 } from '@canonry/ai';
 import type { Db } from '@canonry/db';
-import { createGatewayEmbedder } from '@canonry/indexing';
+import { createGatewayEmbedder, createGatewayReranker, type Reranker } from '@canonry/indexing';
 import type { QueryEmbedder } from '@canonry/copilot';
 import { loadEnv, requireEnv } from './env.js';
 import { BENCH_USER_ID } from './fixture.js';
@@ -43,4 +43,16 @@ export async function benchEmbedder(
 		});
 		return embedder(texts);
 	};
+}
+
+/** The reranker the app wires (LOR-1894), for the suites that measure search as shipped. */
+export function benchReranker(db: Db, universeId: string | null = null): Reranker {
+	loadEnv();
+	requireEnv('AI_GATEWAY_API_KEY');
+	return createGatewayReranker({
+		db,
+		userId: BENCH_USER_ID,
+		universeId,
+		credentials: readGatewayCredentials(process.env)
+	});
 }

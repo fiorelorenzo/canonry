@@ -102,8 +102,7 @@
 							: undefined}
 
 						{@const activeProviderKnown =
-							!!row.active &&
-							(data.knownProviders as readonly string[]).includes(row.active.provider)}
+							!!row.active && row.providers.includes(row.active.provider)}
 
 						{@const providerValue =
 							(errorHere ? (fieldOf(forThisRow, 'provider') as string | undefined) : undefined) ??
@@ -154,7 +153,7 @@
 										<Label class="sr-only" for={providerId}>{t.models.table.provider}</Label>
 										<ProviderSelect
 											id={providerId}
-											providers={data.knownProviders}
+											providers={row.providers}
 											value={providerValue}
 											invalid={!!errorHere}
 										/>

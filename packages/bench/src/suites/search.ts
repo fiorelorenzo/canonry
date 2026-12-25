@@ -24,7 +24,7 @@ import { ASK_QUESTIONS } from '../corpus/gold.js';
 import { seedWorld } from '../corpus/seed.js';
 import { ABSENT, DESCRIPTIONS, HELD_OUT } from '../corpus/table-queries.js';
 import { worldV1 } from '../corpus/valdoria-reach.js';
-import { benchEmbedder } from '../embedder.js';
+import { benchEmbedder, benchReranker } from '../embedder.js';
 import { indexCorpus } from '../index-corpus.js';
 import { indexVault } from '../index-vault.js';
 import { defineSuite, type Metrics } from '../suite.js';
@@ -107,6 +107,7 @@ export const searchSuite = defineSuite<Item>({
 		}
 		const slugs = new Map([...seeded.idBySlug].map(([slug, id]) => [id, slug]));
 		const embed = await benchEmbedder(ctx.db, universeId);
+		const reranker = benchReranker(ctx.db, universeId);
 		const vectorOf = async (text: string) => {
 			const [vector] = await embed([text]);
 			if (!vector) throw new Error('no query vector');
@@ -128,7 +129,8 @@ export const searchSuite = defineSuite<Item>({
 				embeddingModel,
 				universeId,
 				queryVector: await vectorOf(item.query),
-				queryText: item.query
+				queryText: item.query,
+				reranker
 			});
 			const rows = hits.map((hit) => {
 				const id = hit.payload.url.replace('canonry://entity/', '');

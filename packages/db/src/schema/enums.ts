@@ -42,7 +42,8 @@ export const modelPurposeEnum = pgEnum('model_purpose', [
 	'premium',
 	'multimodal',
 	'embedding',
-	'image'
+	'image',
+	'rerank'
 ]);
 export type ModelPurpose = (typeof modelPurposeEnum.enumValues)[number];
 

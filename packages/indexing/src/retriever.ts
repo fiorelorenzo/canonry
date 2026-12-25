@@ -6,6 +6,7 @@
  * retrieval within one deploy").
  */
 import type { Db } from '@canonry/db';
+import type { Reranker } from './rerank.js';
 import { listExclusionPatternsForUniverse, supersededUrlsForUniverse } from '@canonry/db';
 import { queryLore, queryLoreLegs, type LoreChunkPayload, type LoreHit } from '@canonry/vector';
 
@@ -239,16 +240,40 @@ export function fuseHits(legs: LoreLegs, options: FuseOptions = {}): RetrievalHi
 		.map(({ hit }) => hit);
 }
 
-export interface RetrieveForUniverseOptions extends SearchLoreOptions, FuseOptions {}
+export interface RetrieveForUniverseOptions extends SearchLoreOptions, FuseOptions {
+	/** Orders the fused candidates against `queryText` before the top `topK` are kept
+	 * (LOR-1894). It reorders what was found and adds nothing, so a search that found nothing
+	 * still finds nothing, and when it fails the fused order stands. */
+	reranker?: Reranker | undefined;
+	/** Which hits the caller may be shown. The others are dropped before anything is ordered,
+	 * so they are not sent to the reranker and take no place from the ones kept. */
+	keep?: ((hit: RetrievalHit) => boolean) | undefined;
+}
 
 /** The production entry point: both legs, fused, with issue #62's exclusions applied. */
 export async function retrieveForUniverse(
 	options: RetrieveForUniverseOptions
 ): Promise<RetrievalHit[]> {
 	const topK = options.topK ?? DEFAULT_TOP_K;
-	const legs = await searchLore({
-		...options,
-		candidateLimit: options.candidateLimit ?? topK * 4
-	});
-	return fuseHits(legs, options);
+	const candidateLimit = options.candidateLimit ?? topK * 4;
+	const legs = await searchLore({ ...options, candidateLimit });
+	const { reranker, queryText, keep } = options;
+	const wanted = reranker ? candidateLimit : topK;
+	// Both legs' worth when some are to be dropped: the fusion's cut must not come first.
+	const merged = fuseHits(legs, { ...options, topK: keep ? candidateLimit * 2 : wanted });
+	const fused = keep ? merged.filter(keep).slice(0, wanted) : merged;
+	if (!reranker || fused.length < 2) return fused.slice(0, topK);
+	try {
+		const order = await reranker(
+			queryText,
+			fused.map((hit) => `${hit.payload.breadcrumb}\n${hit.payload.text}`)
+		);
+		return order.slice(0, topK).map((index) => fused[index]!);
+	} catch (error) {
+		console.warn('rerank_failed', {
+			universeId: options.universeId,
+			error: error instanceof Error ? error.name : 'UnknownError'
+		});
+		return fused.slice(0, topK);
+	}
 }

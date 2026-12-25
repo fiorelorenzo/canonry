@@ -77,6 +77,10 @@ export const PRICES_IT: Record<string, { label: string; note: string }> = {
 		label: 'Lettura di una voce salvata',
 		note: 'Leggere è gratis: non scrive prosa, solo il grafo dietro le frasi del GM.'
 	},
+	'search.rerank': {
+		label: 'Riordino dei risultati di una ricerca',
+		note: 'Fa parte della ricerca, e cercare nel proprio canone è gratis.'
+	},
 	'search.semantic': {
 		label: 'Ricerca per significato',
 		note: 'Leggere è gratis: far pagare la ricerca renderebbe caro cercare nel proprio canone.'

@@ -43,7 +43,12 @@ import {
 	resolveModel,
 	type GatewayCredentials
 } from '@canonry/ai';
-import { createGatewayEmbedder, hashingEmbedder } from '@canonry/indexing';
+import {
+	createGatewayEmbedder,
+	createGatewayReranker,
+	hashingEmbedder,
+	type Reranker
+} from '@canonry/indexing';
 import type { GatewayWrapper, ModelFactory, QueryEmbedder } from '@canonry/copilot';
 import { env } from '#lib/server/runtime-env.ts';
 import { db } from '#lib/server/db.ts';
@@ -317,4 +322,16 @@ export function queryEmbedderFor(userId: string, universeId: string | null): Que
 		});
 		return embedder(texts);
 	};
+}
+
+/** Orders what a search found before Ask or an assistant reads it (LOR-1894). Built per request,
+ * like the embedder, and absent with no gateway key: the search then keeps its own order. */
+export function rerankerFor(userId: string, universeId: string | null): Reranker | undefined {
+	try {
+		const credentials = readGatewayCredentials(env);
+		return createGatewayReranker({ db: db(), userId, universeId, credentials });
+	} catch (error) {
+		if (!(error instanceof MissingGatewayEnvError)) throw error;
+		return undefined;
+	}
 }

@@ -104,6 +104,9 @@ export interface UsageCounts {
 	 * caller with nothing to report keeps today's arithmetic exactly. */
 	cachedInputTokens?: number;
 	cacheWriteInputTokens?: number;
+	/** What the gateway says it billed for this call, in USD (a rerank): when there is one it is
+	 * the cost, and the token rates are only for an answer that says none. */
+	providerCostUsd?: number;
 }
 
 export function normalizeUsage(partial: Partial<UsageCounts>): UsageCounts {
@@ -114,7 +117,8 @@ export function normalizeUsage(partial: Partial<UsageCounts>): UsageCounts {
 		images: partial.images ?? 0,
 		providerCredits: partial.providerCredits ?? 0,
 		cachedInputTokens: partial.cachedInputTokens ?? 0,
-		cacheWriteInputTokens: partial.cacheWriteInputTokens ?? 0
+		cacheWriteInputTokens: partial.cacheWriteInputTokens ?? 0,
+		providerCostUsd: partial.providerCostUsd ?? 0
 	};
 }
 
@@ -155,7 +159,7 @@ export function computeCost(
 			? toEur(params.pricePerCacheWriteMTok, currency)
 			: inputEur;
 	const input = splitInput(usage);
-	const costEur =
+	const rated =
 		(input.fresh / 1_000_000) * inputEur +
 		(input.cacheRead / 1_000_000) * cachedInputEur +
 		(input.cacheWrite / 1_000_000) * cacheWriteEur +
@@ -163,6 +167,7 @@ export function computeCost(
 		(usage.embeddingTokens / 1_000_000) * toEur(params.pricePerEmbeddingMTok ?? 0, currency) +
 		usage.images * toEur(params.pricePerImage ?? 0, currency) +
 		(usage.providerCredits ?? 0) * toEur(params.pricePerProviderCredit ?? 0, currency);
+	const costEur = usage.providerCostUsd ? toEur(usage.providerCostUsd, 'USD') : rated;
 	const credits = costEur * (params.creditsPerEur ?? DEFAULT_CREDITS_PER_EUR);
 	return { credits, costEur };
 }

@@ -94,15 +94,15 @@
 		<p>
 			An AI assistant you connect to Canonry over MCP sees only the universes and permissions you
 			tick on the consent page. What it reads goes to that assistant's own provider, under your own
-			terms with it. When it searches your canon, the text of its query is embedded by the embedding
-			provider that serves your own searches; your canon is not sent to Canonry's providers because
-			an assistant read it. It can only propose. Anything it files waits in your review queue,
-			marked with the assistant's name, until you accept it. For each tool call it makes, one
-			rejected as invalid included, Canonry records which tool, which universe if it reached one,
-			when, how long it took and how it ended, to limit how fast one connection can call and to see
-			how connections are used; the record holds none of the text it read or sent. A call turned
-			away for coming too fast only leaves a line in the server log, and connecting or listing the
-			tools is not recorded.
+			terms with it. When it searches your canon, its query is embedded, and the query and the
+			passages found are put in order, by the same providers that serve your own searches (see
+			below). It can only propose. Anything it files waits in your review queue, marked with the
+			assistant's name, until you accept it. For each tool call it makes, one rejected as invalid
+			included, Canonry records which tool, which universe if it reached one, when, how long it took
+			and how it ended, to limit how fast one connection can call and to see how connections are
+			used; the record holds none of the text it read or sent. A call turned away for coming too
+			fast only leaves a line in the server log, and connecting or listing the tools is not
+			recorded.
 		</p>
 		<p>
 			Connected assistants are off for every world until its owner turns them on in the world's
@@ -171,6 +171,18 @@
 			be run by a different company, or by us on our own hardware, without re-reading your canon to
 			rebuild the index. That is what makes leaving a provider possible at all.
 		</p>
+		<p>
+			A second company sees part of that. When you ask the Loremaster, or a connected assistant
+			searches, what was found is put in order before it is read: the question (on a follow-up, with
+			the one you asked before it) and up to 48 passages the search found go, through Vercel's
+			gateway, to <strong>Voyage AI</strong>'s
+			<strong>rerank-2.5</strong> model, which scores them against the question and is not given the rest
+			of your canon. Voyage's own terms allow training on what it is sent unless that is refused; the
+			gateway lists its models as not training on it under Vercel's agreement with them, and we ask for
+			that on every call, so a call fails rather than goes through if it ever stopped being true. Voyage
+			offers no zero data retention there: we cannot promise the text is deleted once the request completes.
+			The table's search does not use it.
+		</p>
 
 		<h2>Imports</h2>
 		<p>
@@ -188,8 +200,8 @@
 			convenience like that stays in development, never a real job. Our own logs never record what
 			was in your files, only that a call happened: which job, which agent, how many tokens. Never
 			the content, never a credential. What we do not yet do is guarantee that the model provider
-			behind a call skips training on your prompts - see "Retention, honestly" below for exactly
-			what that gap is and how it gets closed.
+			behind a call that writes text skips training on your prompts - see "Retention, honestly"
+			below for exactly what that gap is and how it gets closed.
 		</p>
 
 		<h2>Retention, honestly</h2>
@@ -197,10 +209,12 @@
 			This is the one place where "we do not know yet" changed shape rather than went away. Which
 			vendor and plan carries text and embeddings is decided now: Vercel AI Gateway, routing to
 			whichever model provider a job names (see "Text" above). So the open question is no longer
-			who, it is which protections we turn on for that connection - and neither is on yet.
+			who, it is which protections we turn on for that connection. Only the reordering call to
+			Voyage asks for no training today; for the calls that write text and for the search index
+			neither protection is on yet.
 		</p>
 		<p>
-			Vercel AI Gateway offers two controls we have not switched on: <strong>
+			For those calls, Vercel AI Gateway offers two controls we have not switched on: <strong>
 				Zero Data Retention
 			</strong>, which deletes a prompt and its response once the request completes and, as a side
 			effect, also stops the provider training on it; and a narrower, free

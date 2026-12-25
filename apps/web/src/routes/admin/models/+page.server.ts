@@ -12,7 +12,7 @@
  * Both saves follow /admin/pricing's fail()/no-redirect validation pattern: a bad
  * submission re-renders the page with `form.error` next to the field that failed, never
  * a redirect and never a 500. The text save additionally constrains `provider` to
- * `KNOWN_PROVIDERS` (`@canonry/ai`) with a `<select>`, not free text - a provider
+ * `providersFor` (`@canonry/ai`) with a `<select>`, not free text - a provider
  * `createLanguageModel` cannot construct is not a valid configuration, and letting one
  * through here would turn a loud startup error into a silent failure on the next Ask.
  */
@@ -32,7 +32,7 @@ import {
 	readImageModelParams,
 	IMAGE_MODEL_ASPECT_RATIOS
 } from '@canonry/media';
-import { isKnownProvider, KNOWN_PROVIDERS, CURRENCIES, clearModelCache } from '@canonry/ai';
+import { providersFor, CURRENCIES, clearModelCache } from '@canonry/ai';
 import { db } from '#lib/server/db.ts';
 import { requireAdmin } from '#lib/server/admin.ts';
 import { IMAGE_PRICE_PARAM_KEYS, parseCurrency, parsePricePerImage } from './image-price.js';
@@ -42,6 +42,8 @@ import type { Actions, PageServerLoad } from './$types';
 export interface TextModelPurposeRow {
 	purpose: ModelPurpose;
 	active: ModelConfigRow | null;
+	/** The providers this purpose can be given. */
+	providers: readonly string[];
 }
 
 export const load: PageServerLoad = async () => {
@@ -57,10 +59,11 @@ export const load: PageServerLoad = async () => {
 	const activeByPurpose = new Map(activeTextModels.map((row) => [row.purpose, row]));
 	const textModels: TextModelPurposeRow[] = modelPurposeEnum.enumValues.map((purpose) => ({
 		purpose,
-		active: activeByPurpose.get(purpose) ?? null
+		active: activeByPurpose.get(purpose) ?? null,
+		providers: providersFor(purpose)
 	}));
 
-	return { images, textModels, knownProviders: KNOWN_PROVIDERS, currencies: CURRENCIES };
+	return { images, textModels, currencies: CURRENCIES };
 };
 
 function isModelPurpose(value: string): value is ModelPurpose {
@@ -94,7 +97,7 @@ export const actions: Actions = {
 			});
 		}
 
-		if (typeof rawProvider !== 'string' || !isKnownProvider(rawProvider)) {
+		if (typeof rawProvider !== 'string' || !providersFor(rawPurpose).includes(rawProvider)) {
 			return fail(400, {
 				purpose: rawPurpose,
 				provider: providerOut,
@@ -102,7 +105,7 @@ export const actions: Actions = {
 				saved: false,
 				error: messages(event.locals.locale).admin.models.errors.unknownProvider(
 					providerOut,
-					KNOWN_PROVIDERS.join(', ')
+					providersFor(rawPurpose).join(', ')
 				)
 			});
 		}

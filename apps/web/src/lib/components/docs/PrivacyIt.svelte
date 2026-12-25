@@ -72,16 +72,16 @@
 <p>
 	Un assistente AI che colleghi a Canonry tramite MCP vede solo gli universi e i permessi che spunti
 	nella pagina di consenso. Quello che legge va al fornitore di quell’assistente, alle condizioni
-	che tu hai con lui. Quando cerca nel tuo canone, il testo della sua richiesta viene trasformato in
-	embedding dal fornitore di embedding che serve anche le tue ricerche; il tuo canone non viene
-	mandato ai fornitori di Canonry perché un assistente l’ha letto. Può solo proporre. Tutto ciò che
-	deposita aspetta nella tua coda di revisione, segnato con il nome dell’assistente, finché non lo
-	accetti. Per ogni chiamata a uno strumento che fa, compresa una rifiutata come non valida, Canonry
-	registra quale strumento, quale universo se ne ha raggiunto uno, quando, quanto è durata e com’è
-	finita, per limitare la velocità a cui una connessione può chiamare e per vedere come vengono
-	usate le connessioni; il registro non contiene niente del testo che ha letto o inviato. Una
-	chiamata respinta perché troppo ravvicinata lascia solo una riga nel log del server, e il
-	collegamento o l’elenco degli strumenti non vengono registrati.
+	che tu hai con lui. Quando cerca nel tuo canone, la sua domanda viene trasformata in embedding, e
+	la domanda e i passaggi trovati vengono messi in ordine, dagli stessi fornitori che servono le tue
+	ricerche (vedi sotto). Può solo proporre. Tutto ciò che deposita aspetta nella tua coda di
+	revisione, segnato con il nome dell’assistente, finché non lo accetti. Per ogni chiamata a uno
+	strumento che fa, compresa una rifiutata come non valida, Canonry registra quale strumento, quale
+	universo se ne ha raggiunto uno, quando, quanto è durata e com’è finita, per limitare la velocità
+	a cui una connessione può chiamare e per vedere come vengono usate le connessioni; il registro non
+	contiene niente del testo che ha letto o inviato. Una chiamata respinta perché troppo ravvicinata
+	lascia solo una riga nel log del server, e il collegamento o l’elenco degli strumenti non vengono
+	registrati.
 </p>
 <p>
 	Gli assistenti collegati sono spenti in ogni mondo finché il suo proprietario non li accende nelle
@@ -154,6 +154,20 @@
 	modello può essere eseguito da un’altra azienda, o da noi sul nostro hardware, senza rileggere il
 	tuo canone per ricostruire l’indice. È questo che rende possibile lasciare un fornitore.
 </p>
+<p>
+	Una seconda azienda ne vede una parte. Quando fai una domanda al Loremaster, o un assistente
+	collegato fa una ricerca, ciò che è stato trovato viene messo in ordine prima di essere letto: la
+	domanda (se prosegue una conversazione, insieme a quella che hai fatto prima) e fino a 48 passaggi
+	trovati dalla ricerca vanno, attraverso il gateway di Vercel, al modello <strong>
+		rerank-2.5
+	</strong>
+	di <strong>Voyage AI</strong>, che li confronta con la domanda e non riceve il resto del tuo
+	canone. Le condizioni di Voyage permettono di addestrarsi su ciò che riceve, a meno che non venga
+	rifiutato; il gateway dichiara che i suoi modelli non lo fanno, in base all’accordo di Vercel con
+	loro, e noi lo chiediamo a ogni chiamata: se smettesse di essere vero, la chiamata fallirebbe
+	invece di passare. Voyage non offre lì la conservazione a zero: non possiamo prometterti che il
+	testo sia cancellato quando la richiesta si conclude. La ricerca del tavolo non lo usa.
+</p>
 
 <h2>Importazioni</h2>
 <p>
@@ -171,8 +185,9 @@
 	comodità del genere resta in sviluppo, mai per un lavoro vero. I nostri log non registrano mai che
 	cosa c’era nei tuoi file, solo che una chiamata è avvenuta: quale lavoro, quale agente, quanti
 	token. Mai il contenuto, mai una credenziale. Quello che ancora non facciamo è garantire che il
-	fornitore del modello dietro a una chiamata non si addestri sui tuoi prompt - vedi qui sotto “La
-	conservazione, detta onestamente” per che cosa sia esattamente quel vuoto e come si chiude.
+	fornitore del modello dietro a una chiamata che scrive testo non si addestri sui tuoi prompt -
+	vedi qui sotto “La conservazione, detta onestamente” per che cosa sia esattamente quel vuoto e
+	come si chiude.
 </p>
 
 <h2>La conservazione, detta onestamente</h2>
@@ -180,11 +195,12 @@
 	Questo è l’unico punto in cui “non lo sappiamo ancora” ha cambiato forma invece di sparire. Quale
 	fornitore e quale piano trasportano testo ed embedding ormai è deciso: Vercel AI Gateway, che
 	instrada verso il fornitore di modelli nominato da un lavoro (vedi “Testo” sopra). Quindi la
-	domanda aperta non è più chi, è quali protezioni attiviamo su quella connessione - e per ora non è
-	attiva nessuna delle due.
+	domanda aperta non è più chi, è quali protezioni attiviamo su quella connessione. Oggi solo la
+	chiamata a Voyage che riordina chiede di non addestrarsi; per le chiamate che scrivono testo e per
+	l’indice di ricerca non è attiva nessuna delle due protezioni.
 </p>
 <p>
-	Vercel AI Gateway offre due controlli che non abbiamo acceso: <strong>
+	Per quelle chiamate, Vercel AI Gateway offre due controlli che non abbiamo acceso: <strong>
 		Zero Data Retention
 	</strong>, che cancella un prompt e la sua risposta quando la richiesta si conclude e, come
 	effetto collaterale, impedisce anche al fornitore di addestrarsi su di essi; e un’impostazione più

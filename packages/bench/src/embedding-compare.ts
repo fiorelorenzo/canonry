@@ -29,7 +29,7 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { createGateway, readGatewayCredentials } from '@canonry/ai';
+import { createGateway, NO_TRAINING, readGatewayCredentials } from '@canonry/ai';
 import {
 	retrievalCorpora,
 	valdoriaReachRetrievalItalian,
@@ -278,7 +278,14 @@ async function main(): Promise<void> {
 			const result = await embedMany({
 				model,
 				values,
-				...(candidate.hint ? { providerOptions: { voyage: { inputType: kind } } } : {})
+				...(candidate.slug.startsWith('voyage/')
+					? {
+							providerOptions: {
+								...NO_TRAINING,
+								...(candidate.hint ? { voyage: { inputType: kind } } : {})
+							}
+						}
+					: {})
 			});
 			tokens += result.usage.tokens;
 			return result.embeddings;

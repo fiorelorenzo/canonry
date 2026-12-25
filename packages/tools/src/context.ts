@@ -1,6 +1,6 @@
 import type { Db } from '@canonry/db';
 import type { ProposalOrigin, UniverseMemberRole } from '@canonry/db/schema';
-import type { Embedder } from '@canonry/indexing';
+import type { Embedder, Reranker } from '@canonry/indexing';
 import type { Locale } from '@canonry/lang';
 import { ToolError } from './tool.js';
 
@@ -42,6 +42,8 @@ export interface ToolUniverse {
  * the tool then says its semantic leg did not run. */
 export interface ToolRetrieval {
 	embedder: Embedder;
+	/** Orders what a search found (LOR-1894). Absent where there is no gateway to ask. */
+	reranker?: Reranker | undefined;
 }
 
 /** Everything a tool may use: the database, the universe, the caller, the interface locale, and

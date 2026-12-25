@@ -21,7 +21,12 @@ import { z } from 'zod';
 import { messages, type Locale } from '#lib/i18n/index.ts';
 import { ownKeyMessage } from '#lib/server/own-key.ts';
 import { db } from '#lib/server/db.ts';
-import { identityGateway, modelFactory, queryEmbedderFor } from '#lib/server/copilot.ts';
+import {
+	identityGateway,
+	modelFactory,
+	queryEmbedderFor,
+	rerankerFor
+} from '#lib/server/copilot.ts';
 import { recordTurnLoss } from '#lib/server/ask/turn-loss.ts';
 import type { RequestHandler } from './$types';
 
@@ -146,6 +151,7 @@ export const POST: RequestHandler = async ({ request, params, locals }) => {
 					history,
 					context,
 					embedder: queryEmbedderFor(locals.user!.id, access.universe.id),
+					reranker: rerankerFor(locals.user!.id, access.universe.id),
 					modelFactory,
 					gateway: identityGateway,
 					onSources: (sources, followUps) => {

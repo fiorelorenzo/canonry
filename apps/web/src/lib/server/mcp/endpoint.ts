@@ -51,7 +51,7 @@ import {
 	type McpToolResult
 } from '@canonry/tools/mcp';
 import { z } from 'zod';
-import { queryEmbedderFor } from '#lib/server/copilot.ts';
+import { queryEmbedderFor, rerankerFor } from '#lib/server/copilot.ts';
 import { db as processDb } from '#lib/server/db.ts';
 import { env } from '#lib/server/runtime-env.ts';
 import { MCP_RATE_LIMITS, resolveAuthOrigin, type McpRateLimits } from './config.js';
@@ -128,7 +128,8 @@ const TOOL_NAMES = new Set([...ALL_TOOLS.map((tool) => tool.name), 'list_univers
 const PROPOSE_TOOL_NAMES = PROPOSE_TOOLS.map((tool) => tool.name);
 
 const defaultRetrieval = (userId: string, universeId: string): ToolRetrieval => ({
-	embedder: queryEmbedderFor(userId, universeId)
+	embedder: queryEmbedderFor(userId, universeId),
+	reranker: rerankerFor(userId, universeId)
 });
 
 /** `/mcp` as a function of a request, for the route and for tests that build their own auth. */

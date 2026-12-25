@@ -60,8 +60,11 @@ export {
 export {
 	createLanguageModel,
 	createEmbeddingModel,
+	createRerankingModel,
+	NO_TRAINING,
 	UnknownProviderError,
 	isKnownProvider,
+	providersFor,
 	KNOWN_PROVIDERS,
 	type KnownProvider
 } from './composition.js';

@@ -26,6 +26,9 @@ import { bodySentences, type Sentence } from './text.js';
  * Matched by shape because that is all a hit carries. */
 const OWN_CANON_URL = /^canonry:\/\/entity\/([0-9a-f-]{36})$/i;
 
+/** Whether a hit is an entry's own point, which only the GM's side reads. */
+export const isEntryHit = (hit: RetrievalHit): boolean => OWN_CANON_URL.test(hit.payload.url);
+
 const FENCE_LINE = /^\s*:::/m;
 
 export interface EntrySource {

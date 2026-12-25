@@ -3529,6 +3529,7 @@ export interface Messages {
 				multimodal: string;
 				embedding: string;
 				image: string;
+				rerank: string;
 			};
 			saved: string;
 			/** #768: the third intro paragraph, ending right before the real
