@@ -1529,6 +1529,7 @@ export const en: Messages = {
 			rejectReasonLabel: (value) => PROPOSAL_REJECT_REASON_LABELS_EN[value] ?? value,
 			waitingOnEntries: (names) => `Accept ${names} first, then this link can be accepted`,
 			supersededEndpoint: 'Dropped: an entry this link needs was rejected',
+			gmOnly: 'GM only',
 			notAdmittedNotice: (typeLabel, fromLabel, toLabel) =>
 				`This link needs "${typeLabel}" to allow ${fromLabel} to ${toLabel}.`,
 			notAdmittedWidenButton: 'Allow it and accept',
@@ -1807,7 +1808,7 @@ export const en: Messages = {
 						case 'obsidian-unsure':
 							return `${d.markdownFiles} Markdown file${d.markdownFiles === 1 ? '' : 's'}, no .obsidian folder found`;
 						case 'kanka':
-							return `${d.jsonFiles} JSON file${d.jsonFiles === 1 ? '' : 's'}, entity_type field found`;
+							return `${d.entries} ${d.entries === 1 ? 'entry' : 'entries'} of a Kanka export`;
 						case 'world-anvil':
 							return 'json/ and html/ folders found, matching a Full World Export';
 						case 'onenote':

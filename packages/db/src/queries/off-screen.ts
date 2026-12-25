@@ -100,6 +100,9 @@ function documentOf(evidence: unknown): string | null {
 	if (typeof evidence !== 'object' || evidence === null || !('sourceRef' in evidence)) return null;
 	const ref = evidence.sourceRef;
 	if (typeof ref !== 'object' || ref === null || !('path' in ref)) return null;
+	// The key `entity_source_ref.external_id` holds: the export's own id for the file where it
+	// has one, else its path.
+	if ('externalId' in ref && typeof ref.externalId === 'string') return ref.externalId;
 	return typeof ref.path === 'string' ? ref.path : null;
 }
 

@@ -19,6 +19,7 @@
  * this interface, there is no path that reaches it.
  */
 import { unzipSync } from 'fflate';
+import { KankaExport } from './kanka.js';
 import { sniffUpload, type UploadSniff } from './upload-format.js';
 
 export interface SourceEntry {
@@ -77,6 +78,9 @@ export interface SourceReader {
 	 * is a whole notebook missing none, measured in `docs/onenote-export.md`. So this one
 	 * raises no scope notice, and that is the point of counting it apart. */
 	readonly oneStoreNotebooks?: number;
+	/** The upload read as a Kanka export, or null when it is not one. `read` then gives each
+	 * entry's file as what a reader can use, not as its JSON. */
+	kanka?(): KankaExport | null;
 }
 
 export class SourceNotFoundError extends Error {
@@ -136,10 +140,22 @@ export class InMemorySourceReader implements SourceReader {
 		return [...seen.values()].sort((a, b) => a.path.localeCompare(b.path));
 	}
 
+	private kankaRead: KankaExport | null | undefined;
+
+	kanka(): KankaExport | null {
+		if (this.kankaRead === undefined) {
+			this.kankaRead = KankaExport.from(
+				[...this.files.keys(), ...this.binaries.keys()],
+				(path) => this.files.get(path) ?? null
+			);
+		}
+		return this.kankaRead;
+	}
+
 	async read(path: string): Promise<SourceReadResult> {
 		const content = this.files.get(path);
 		if (content === undefined) throw new SourceNotFoundError(path);
-		return { content, truncated: false };
+		return { content: this.kanka()?.document(path)?.text ?? content, truncated: false };
 	}
 
 	async readBinary(path: string): Promise<BinaryAsset> {

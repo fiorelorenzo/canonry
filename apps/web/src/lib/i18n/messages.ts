@@ -9,7 +9,7 @@ import type { UniverseKind } from '@canonry/db/schema';
 export type DetectedDetail =
 	| { kind: 'obsidian'; notes: number }
 	| { kind: 'obsidian-unsure'; markdownFiles: number }
-	| { kind: 'kanka'; jsonFiles: number }
+	| { kind: 'kanka'; entries: number }
 	| { kind: 'world-anvil' }
 	| { kind: 'onenote'; pages: number }
 	| { kind: 'pdf' }
@@ -1654,6 +1654,7 @@ export interface Messages {
 			 * "rejected": the GM decided the entry, not the relation, and the badge has to
 			 * say which of the two happened. */
 			supersededEndpoint: string;
+			gmOnly: string;
 			/** Issue #628: #191's admission check runs against the real endpoint types at
 			 * accept time, which is the first moment they are known - propose time can only
 			 * ever guess. Rendered in the same visual family as `waitingOnEntries` above:

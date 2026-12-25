@@ -139,7 +139,13 @@ import {
 	IMPORT_RATIONALE_CONFLICT,
 	IMPORT_RATIONALE_RELATION
 } from '@canonry/copilot';
-import type { Locale } from '@canonry/lang';
+import {
+	sentenceKey,
+	sentenceSpans,
+	splitSecretBlocks,
+	stripSecretsForPlayers,
+	type Locale
+} from '@canonry/lang';
 import {
 	chargeFor,
 	recordCall,
@@ -162,6 +168,7 @@ import type {
 import type { LoadedPlaybook } from './playbook.js';
 import type { SourceReader } from './sources.js';
 import type { ImageStore } from './images.js';
+import type { KankaDocument, KankaExport } from './kanka.js';
 import {
 	findIdentityCollision,
 	normalizeForMatching,
@@ -389,7 +396,11 @@ const PARSED_HASH_PREFIX = 'parsed:';
 
 async function hashOf(sources: SourceReader, path: string): Promise<string> {
 	const { content } = await sources.read(path);
-	return createHash('sha256').update(content).digest('hex');
+	const hash = createHash('sha256').update(content);
+	// What the reader does not show is still part of the entry: a change to it is a change.
+	const file = sources.kanka?.()?.document(path);
+	if (file) hash.update(`\0${file.gmText}\0${file.isPrivate}`);
+	return hash.digest('hex');
 }
 
 export interface RunImportJobParams {
@@ -729,7 +740,7 @@ export class ImportJobRunner {
 				db,
 				params.universeId,
 				params.sourceSystem,
-				doc.sourcePath
+				sourceKey(params.sources, doc.sourcePath)
 			);
 			if (existing && (existing.contentHash === contentHash || existing.contentHash === fileHash)) {
 				outcomes.push({
@@ -943,7 +954,9 @@ async function syncMissingAfterSettle(
 	jobId: string
 ): Promise<void> {
 	if (settledStatus !== 'finished') return;
-	const touchedExternalIds = [...new Set(params.documents.map((doc) => doc.sourcePath))];
+	const touchedExternalIds = [
+		...new Set(params.documents.map((doc) => sourceKey(params.sources, doc.sourcePath)))
+	];
 	await syncMissingEntitySourceRefs(params.db, {
 		universeId: params.universeId,
 		sourceSystem: params.sourceSystem,
@@ -1411,6 +1424,110 @@ async function readSourceTextsForContext(
 	return texts;
 }
 
+/** What re-imports know a file by: its path, or the id the export gives its entry. */
+function sourceKey(sources: SourceReader, path: string): string {
+	return sources.kanka?.()?.document(path)?.externalId ?? path;
+}
+
+/** A GM note holding `text`. A line of it that would end the note early is escaped. */
+function gmNote(text: string): string {
+	return `:::gmnote\n${text.replace(/^([ \t]*):::/gm, '$1\\:::')}\n:::`;
+}
+
+/** What a document marks as not for players: all of it (a Kanka entry that is private, a note
+ * whose frontmatter says `visibility: gm_only`), or passages of it (a `:::secret` or
+ * `:::gmnote` block, an Obsidian `%%` or HTML comment). `open` is what players may be shown of a
+ * document that keeps something, and null for one that keeps nothing. */
+function sourcePrivacy(
+	kanka: KankaDocument | null,
+	source: string | undefined
+): { whole: boolean; open: string | null } {
+	if (kanka?.isPrivate) return { whole: true, open: '' };
+	const text = (source ?? '').replace(/\r\n?/g, '\n');
+	const frontmatter = /^---\n([\s\S]*?)\n---(\n|$)/.exec(text)?.[1] ?? '';
+	if (/^visibility:[ \t]*["']?gm_only/m.test(frontmatter)) return { whole: true, open: '' };
+	const segments = splitSecretBlocks(text);
+	const comments = /%%[\s\S]*?(%%|$)|<!--[\s\S]*?(-->|$)/g;
+	if (segments.every((segment) => segment.kind === 'body') && text.search(comments) === -1) {
+		return { whole: false, open: null };
+	}
+	return { whole: false, open: stripSecretsForPlayers(text).replace(comments, '') };
+}
+
+/** Whether every sentence players would read of `body` is one the source shows openly. */
+function saysOnlyWhatIsOpen(body: string, open: string): boolean {
+	const shown = new Set(sentenceSpans(open).map((span) => sentenceKey(span.text)));
+	return sentenceSpans(stripSecretsForPlayers(body)).every((span) =>
+		shown.has(sentenceKey(span.text))
+	);
+}
+
+/** Whether `open`, the text players may be shown, says `name`. */
+function namedOpenly(open: string, name: string): boolean {
+	const wanted = normalizeForMatching(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+	return new RegExp(`(?<![\\p{L}\\p{N}])${wanted}(?![\\p{L}\\p{N}])`, 'u').test(
+		normalizeForMatching(open)
+	);
+}
+
+/** An entity's text and visibility once what its source marks as not for players is held back:
+ * a private entry is proposed for the GM alone and a public one's private parts follow its text
+ * in a GM note. For an entry that is already there, `intoExisting` is the body that replaces its
+ * own, or null where the source keeps something the body may repeat, and `note` is then all
+ * that may be added to it; `shown` is null unless the source keeps something, and is otherwise
+ * the only text a new name for the entry may come from. No open text of such an entry comes
+ * from anywhere the source keeps from players, whatever the playbook. `own` says the payload is the entry its Kanka file is about. */
+function heldFromPlayers(
+	kanka: KankaExport | null,
+	payload: EntityProposalPayload,
+	parsing: boolean,
+	source: string | undefined
+): {
+	body: string;
+	intoExisting: string | null;
+	note: string;
+	shown: string | null;
+	gmOnly: boolean;
+	own: boolean;
+} {
+	const file = kanka?.document(payload.sourceRef.path) ?? null;
+	const own = file !== null && file.name.toLowerCase() === payload.name.trim().toLowerCase();
+	const privacy = sourcePrivacy(file, source);
+	// Two entries may share a name, and a mention of one says nothing of which: hidden wins.
+	const gmOnly =
+		kanka && file
+			? own
+				? file.isPrivate
+				: (kanka.isPrivateName(payload.name) ?? privacy.whole)
+			: privacy.whole;
+	const apart = own ? (parsing ? file.gmLinkedText : file.gmText) : '';
+	const all = apart ? `${payload.summary}\n\n${apart}` : payload.summary;
+	const open = apart ? `${payload.summary}\n\n${gmNote(apart)}` : payload.summary;
+	const body = !gmOnly && privacy.whole ? gmNote(all) : open;
+	const openIsSafe =
+		!privacy.whole && (privacy.open === null || saysOnlyWhatIsOpen(open, privacy.open));
+	return {
+		body,
+		intoExisting: openIsSafe ? open : null,
+		note: gmNote(all),
+		shown: privacy.open,
+		gmOnly,
+		own
+	};
+}
+
+/** A span a model counted past the end of its document is cut to it, and one wholly outside
+ * it points at the whole document. */
+function inDocument(
+	text: string | undefined,
+	span: { start: number; end: number }
+): { start: number; end: number } {
+	if (text === undefined) return span;
+	const start = Math.max(0, span.start);
+	const end = Math.min(text.length, span.end);
+	return text.slice(start, end).trim() ? { start, end } : { start: 0, end: text.length };
+}
+
 /** The slice `evidenceSpan` names, out of the same string `source_read` returned to the
  * driver (playbooks state the span is an offset range into that text). Clamped rather than
  * trusted: a span past the end is what a truncated read produces, and `undefined` is what a
@@ -1626,6 +1743,13 @@ async function materializeDocumentProposals(
 	// pre-filter and must not be counted as narrowed by it.
 	let narrowedPools = 0;
 	const sourceTexts = await readSourceTextsForContext(params, buffer);
+	// Guardrail 3: the passage a proposal shows is one that is there.
+	for (const payload of [...buffer.entities.values(), ...buffer.relations]) {
+		payload.evidenceSpan = inDocument(
+			sourceTexts.get(payload.sourceRef.path),
+			payload.evidenceSpan
+		);
+	}
 
 	// The identity pool (issue #479), built once for the document rather than per entity:
 	// everything the universe already carries under a slug or a name this document is about
@@ -1650,10 +1774,13 @@ async function materializeDocumentProposals(
 	const identityNames = proposedEntities.flatMap((payload) => [payload.name, ...payload.aliases]);
 	// A parser reads each note as one entry with its whole text, so nothing it reads folds into a
 	// pending create: folding keeps the names alone, and the second note's text would be lost.
+	// A Kanka export is the exception, since an entry read after a file that named it takes the
+	// name's place (`own` below).
 	const parsing = params.reading === 'rules';
+	const kanka = params.sources.kanka?.() ?? null;
 	const [existingIdentities, pendingIdentities] = await Promise.all([
 		entitiesByIdentity(db, params.universeId, identitySlugs, identityNames),
-		parsing
+		parsing && !kanka
 			? []
 			: pendingEntityProposalsByIdentity(db, params.dbJobId, identitySlugs, identityNames)
 	]);
@@ -1667,24 +1794,31 @@ async function materializeDocumentProposals(
 		}))
 	];
 	const identityProposalIds = new Set(pendingIdentities.map((row) => row.id));
+	/** Pending creates made from their own entry's file, by proposal id. */
+	const ownNamesakes = new Map(
+		pendingIdentities.flatMap((row) =>
+			row.path && kanka?.document(row.path)?.name.toLowerCase() === row.name.toLowerCase()
+				? [[row.id, row.path] as const]
+				: []
+		)
+	);
 	// Every name this document put on the table, the entity's own and its neighbours'.
 	// `isBareMention` subtracts these before asking whether anything is left
 	// that the source actually says: "the marsh road" in #479's Cairnmouth body is another
 	// entry's title, not a fact about the town.
 	const documentNames = proposedEntities.flatMap((payload) => [payload.name, ...payload.aliases]);
 
+	// A Kanka export says what players may not see, and code holds to it (`kanka.ts`).
 	for (const [localId, payload] of buffer.entities) {
 		localIdToType.set(localId, payload.type);
-		const byPath = await findEntityBySourceRef(
-			db,
-			params.universeId,
-			params.sourceSystem,
-			payload.sourceRef.path
-		);
+		const key = sourceKey(params.sources, payload.sourceRef.path);
+		if (key !== payload.sourceRef.path) {
+			payload.sourceRef = { ...payload.sourceRef, externalId: key };
+		}
+		const held = heldFromPlayers(kanka, payload, parsing, sourceTexts.get(payload.sourceRef.path));
+		const byPath = await findEntityBySourceRef(db, params.universeId, params.sourceSystem, key);
 		/** The body the parser last proposed for this file into the entry its record is on. */
-		const recordedText = byPath
-			? await parsedTextFor(db, byPath.entityId, payload.sourceRef.path)
-			: null;
+		const recordedText = byPath ? await parsedTextFor(db, byPath.entityId, key) : null;
 		const exact =
 			byPath &&
 			isRecordedEntry(payload, byPath, {
@@ -1693,7 +1827,8 @@ async function materializeDocumentProposals(
 				siblings: proposedEntities,
 				namesakes: existingIdentities,
 				unchangedSinceParsed,
-				source: sourceTexts.get(payload.sourceRef.path)
+				source: sourceTexts.get(payload.sourceRef.path),
+				exportName: kanka?.document(payload.sourceRef.path)?.name
 			})
 				? byPath
 				: null;
@@ -1751,7 +1886,15 @@ async function materializeDocumentProposals(
 				: {
 						identity: {
 							subject: { name: payload.name, slug: slugify(payload.name) },
-							candidates: identityCandidates,
+							// Two entries of one export under one name are two entries: the second
+							// one's own file does not fold into the first one's.
+							candidates: held.own
+								? identityCandidates.filter(
+										(row) =>
+											!ownNamesakes.has(row.id) ||
+											ownNamesakes.get(row.id) === payload.sourceRef.path
+									)
+								: identityCandidates,
 							aliasCandidates
 						}
 					}),
@@ -1789,7 +1932,19 @@ async function materializeDocumentProposals(
 					names: [payload.name, ...payload.aliases],
 					documentId,
 					sourceRef: payload.sourceRef,
-					contentHash
+					contentHash,
+					// The entry's own file, read after a file that only named it: what the GM
+					// wrote there is the entry's text, so it takes the place of the mention's.
+					...(held.own
+						? {
+								own: {
+									type: payload.type,
+									body: held.body,
+									evidence: matchEvidence(documentId, payload, null, [], contentHash),
+									...(held.gmOnly ? { visibility: 'gm_only' as const } : {})
+								}
+							}
+						: {})
 				});
 				// issue #613: the surviving proposal is what a relation naming this local id
 				// has to wait for, so this sighting is 'proposed' rather than nothing.
@@ -1835,13 +1990,23 @@ async function materializeDocumentProposals(
 				? null
 				: decision.candidateId === byPath?.entityId
 					? recordedText
-					: await parsedTextFor(db, decision.candidateId, payload.sourceRef.path);
+					: await parsedTextFor(db, decision.candidateId, key);
 			const fromParsedFile =
 				parsing && (parsedBefore !== null || byPath?.entityId === decision.candidateId);
-			const loses = bodyWriteVerdict(currentBody, payload.summary).loses;
+			// What the source keeps private is added to an entry players can read in a GM note,
+			// after what it says, unless the text adds nothing to it.
+			const gmAlone = target?.visibility === 'gm_only';
+			const written =
+				gmAlone || currentBody === held.body
+					? held.body
+					: (held.intoExisting ??
+						(currentBody.includes(held.note)
+							? currentBody
+							: [currentBody, held.note].filter(Boolean).join('\n\n')));
+			const loses = bodyWriteVerdict(currentBody, written).loses;
 			// Unchanged at the source, the entry is left alone, whatever it says by now.
 			const writesBody = fromParsedFile
-				? payload.summary !== parsedBefore && payload.summary !== currentBody
+				? written !== parsedBefore && written !== currentBody
 				: !loses;
 			// Changed at the source and edited here: both, side by side, for the GM to choose.
 			const conflict =
@@ -1853,12 +2018,20 @@ async function materializeDocumentProposals(
 			// entry after its Italian alias, and must not drop the aliases the document does not
 			// mention (the patch is the entry's next list, `acceptProposal` writes it whole).
 			const viaAlias = decision.outcome === 'identity' && decision.via === 'alias';
-			const patchName = viaAlias ? (target?.name ?? payload.name) : payload.name;
-			const aliases = pruneForeignAliases(
+			// A source that keeps something renames an entry players can read, or gives it another
+			// name, only by what it shows openly.
+			const shown = gmAlone ? null : held.shown;
+			const heldName = viaAlias || (shown !== null && !namedOpenly(shown, payload.name));
+			const patchName = heldName ? (target?.name ?? payload.name) : payload.name;
+			const sighted = pruneForeignAliases(
 				patchName,
 				payload.aliases,
 				foreignNamesFor(payload, proposedEntities, identityCandidates, decision.candidateId)
 			);
+			const aliases =
+				shown === null ? sighted : sighted.filter((alias) => namedOpenly(shown, alias));
+			// The patch is the entry's next list, so one that holds back keeps the names it has.
+			const keepsNames = viaAlias || shown !== null;
 			// SPEC.md §6.4's "field edited by the user, unchanged at the source: leave it
 			// alone", read at the level of the whole proposal (issue #479). Once a refused
 			// body write has taken `after` out, an update that repeats the entity's own name
@@ -1868,7 +2041,7 @@ async function materializeDocumentProposals(
 					currentName: target?.name ?? payload.name,
 					currentAliases: target?.aliases ?? [],
 					proposedName: patchName,
-					proposedAliases: aliases,
+					proposedAliases: keepsNames ? [...(target?.aliases ?? []), ...aliases] : aliases,
 					writesBody
 				})
 			) {
@@ -1903,14 +2076,14 @@ async function materializeDocumentProposals(
 					beforeAliases: target?.aliases ?? [],
 					name: patchName,
 					aliases: tagAliasesFromSource(
-						viaAlias ? [...(target?.aliases ?? []), ...aliases] : aliases,
+						keepsNames ? [...new Set([...(target?.aliases ?? []), ...aliases])] : aliases,
 						aliasTags
 					),
 					// A refused body write drops `after` from the patch rather than softening
 					// it: `acceptProposal` writes `body: patch.after ?? current.body`, so an
 					// absent `after` is exactly "leave the body alone" and needs no new
 					// vocabulary on the accept side.
-					...(writesBody ? { after: payload.summary } : {}),
+					...(writesBody ? { after: written } : {}),
 					language: payload.language
 				}
 			});
@@ -1967,8 +2140,9 @@ async function materializeDocumentProposals(
 						),
 						aliasTags
 					),
-					body: payload.summary,
-					language: payload.language
+					body: held.body,
+					language: payload.language,
+					...(held.gmOnly ? { visibility: 'gm_only' } : {})
 				}
 			});
 		}
@@ -2119,7 +2293,7 @@ async function materializeDocumentProposals(
 				await recordEntitySourceRef(tx, {
 					entityId,
 					sourceSystem: params.sourceSystem,
-					externalId: sourcePath,
+					externalId: sourceKey(params.sources, sourcePath),
 					sourceUrl: null,
 					contentHash,
 					lastImportJobId: params.dbJobId
@@ -2189,19 +2363,22 @@ function isRecordedEntry(
 		source: string | undefined;
 		parsedFromFile: boolean;
 		parsing: boolean;
+		/** The name the file's own export gives it, where its path does not say it (Kanka). */
+		exportName: string | undefined;
 	}
 ): boolean {
 	const own = new Set([entry.name, ...entry.aliases].map(normalizeForMatching));
 	const namesEntry = (sighting: EntityProposalPayload) =>
 		own.has(normalizeForMatching(sighting.name));
 	if (namesEntry(payload)) return true;
-	// The file's name, or the heading that opens it: the entry may have been renamed since.
+	// The file's name, the heading that opens it or the name its export gives it: the entry may
+	// have been renamed since.
 	const stem = payload.sourceRef.path
 		.split('/')
 		.pop()!
 		.replace(/\.[A-Za-z][A-Za-z0-9]{0,7}$/, '');
 	const heading = /^#\s+(.+)$/m.exec(file.source ?? '')?.[1] ?? '';
-	const namesFile = [stem, heading]
+	const namesFile = [stem, heading, file.exportName ?? '']
 		.map(normalizeForMatching)
 		.includes(normalizeForMatching(payload.name));
 	// An entry the parser wrote from this file is the file, whoever else now has its old name. A

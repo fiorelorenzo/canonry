@@ -81,6 +81,7 @@
 		rejectReason: string | null;
 		targetName: string | null;
 		targetType: string | null;
+		gmOnly: boolean;
 		targetSlug: string | null;
 		relatedName: string | null;
 		/** Issue #613: the entries this relation waits on, by name, while they are still
@@ -327,6 +328,9 @@
 				{/if}
 				{#if candidate.targetType}
 					<Badge>{kindLabel(candidate.targetType)}</Badge>
+				{/if}
+				{#if candidate.gmOnly}
+					<Badge>{t.diffCard.gmOnly}</Badge>
 				{/if}
 				{#if candidate.relationVocab && candidate.relationVocab.relations.length > 0}
 					<!-- Issue #638: 102 of a first import's 130 vocabulary questions unblock one

@@ -22,7 +22,7 @@ rendered into every source format:
 | directory     | playbook    | what it is                                                                                                                                                          |
 | ------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `obsidian`    | obsidian    | a real vault: `.obsidian/`, notes by type, wikilinks, Dataview inline fields, heading and block links, embeds, plus three notes that are not entities               |
-| `kanka`       | kanka       | one JSON file per entity type, HTML entries, a `relations` array and inline `[entity:id]` mentions, one stub record and one private one                             |
+| `kanka`       | kanka       | one JSON object per entry under its module's folder, HTML entries with `[entity:id]` mentions, ties under `entity`, a stub, a private entry and a note              |
 | `world-anvil` | world-anvil | a Full World Export: `json/` and `html/`, article templates, drafts, one template that maps onto nothing                                                            |
 | `pdf`         | pdf         | an eight-page handout, five pages of text and **three scans with no text layer**: typed, photocopied, handwriting-style                                             |
 | `docx`        | docx        | two pandoc-built Word documents, one English and one Italian                                                                                                        |

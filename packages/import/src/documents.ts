@@ -89,24 +89,12 @@ export async function documentsForPlaybook(
 ): Promise<JobDocument[]> {
 	const paths = (await walkAllPaths(reader)).filter((p) => !p.startsWith('__MACOSX/'));
 
+	// One document per entry worth reading, whatever folder it sits in (`kanka.ts`).
 	if (playbookId === 'kanka') {
-		const jsonPaths = paths.filter((p) => p.toLowerCase().endsWith('.json'));
-		const docs: JobDocument[] = [];
-		for (const p of jsonPaths) {
-			try {
-				const { content } = await reader.read(p);
-				const parsed: unknown = JSON.parse(content);
-				if (
-					Array.isArray(parsed) &&
-					parsed.some((r) => r && typeof r === 'object' && 'entity_type' in r)
-				) {
-					docs.push({ id: `doc-${docs.length + 1}`, sourcePath: p });
-				}
-			} catch {
-				// Not a Kanka per-type JSON file (e.g. a stray non-export json) - skip it.
-			}
-		}
-		return docs;
+		return (reader.kanka?.()?.documentPaths() ?? []).map((p, i) => ({
+			id: `doc-${i + 1}`,
+			sourcePath: p
+		}));
 	}
 
 	if (playbookId === 'obsidian') {

@@ -121,12 +121,12 @@ function importAcceptFieldsFor(
 	job: ImportJobRow
 ): Omit<AcceptImportProposalInput, 'proposalId' | 'decidedBy'> {
 	const evidence = row.evidence as {
-		sourceRef?: { path?: string | null };
+		sourceRef?: { path?: string | null; externalId?: string };
 		contentHash?: string;
 	} | null;
 	return {
 		sourceSystem: job.sourceType,
-		externalId: evidence?.sourceRef?.path ?? null,
+		externalId: evidence?.sourceRef?.externalId ?? evidence?.sourceRef?.path ?? null,
 		sourceUrl: null,
 		contentHash: evidence?.contentHash ?? '',
 		importJobId: job.id
@@ -696,6 +696,8 @@ export interface DiffCandidate {
 	credits: number;
 	targetName: string | null;
 	targetType: EntityKindKey | null;
+	/** An entry to be made that its source hides from players. */
+	gmOnly: boolean;
 	targetSlug: string | null;
 	relatedName: string | null;
 	/** Issue #613: the entries this relation is waiting on, by name. Non-empty only for a
@@ -870,6 +872,7 @@ export function enrichCandidate(candidate: ProposalCandidate): DiffCandidate {
 		credits: p.credits,
 		targetName: candidate.targetEntity?.name ?? candidate.targetPendingName ?? patchName(p.patch),
 		targetType: candidate.targetEntity?.type ?? patchType(p.patch),
+		gmOnly: (p.patch as { visibility?: unknown } | null)?.visibility === 'gm_only',
 		targetSlug: candidate.targetEntity?.slug ?? null,
 		relatedName: candidate.relatedEntity?.name ?? candidate.relatedPendingName,
 		// Issue #613: the names a GM has to accept before this relation can be accepted,

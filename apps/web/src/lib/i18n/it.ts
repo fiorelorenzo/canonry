@@ -1561,6 +1561,7 @@ export const it: Messages = {
 			waitingOnEntries: (names) =>
 				`Accetta prima ${names}, poi questo collegamento potrà essere accettato`,
 			supersededEndpoint: 'Scartato: una voce necessaria a questo collegamento è stata rifiutata',
+			gmOnly: 'Solo per il GM',
 			notAdmittedNotice: (typeLabel, fromLabel, toLabel) =>
 				`Questo collegamento richiede che "${typeLabel}" ammetta ${fromLabel} verso ${toLabel}.`,
 			notAdmittedWidenButton: 'Consentilo e accetta',
@@ -1855,7 +1856,7 @@ export const it: Messages = {
 						case 'obsidian-unsure':
 							return `${d.markdownFiles} file Markdown, ma senza cartella .obsidian`;
 						case 'kanka':
-							return `${d.jsonFiles} file JSON, con campo entity_type`;
+							return `${d.entries} ${d.entries === 1 ? 'voce' : 'voci'} di un export Kanka`;
 						case 'world-anvil':
 							return 'cartelle json/ e html/ trovate, corrispondono a un Full World Export';
 						case 'onenote':

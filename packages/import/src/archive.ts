@@ -56,6 +56,7 @@ import type {
 import { SourceNotFoundError } from './sources.js';
 import { extractPdfText, renderPdfPage, type PdfTextExtraction } from './pdf.js';
 import { extractDocxText, type DocxTextExtraction } from './docx.js';
+import { KankaExport } from './kanka.js';
 import { sniffUpload, type UploadSniff } from './upload-format.js';
 import { expandOneNoteMhtml, type ExpandedEntry } from './mhtml.js';
 import { expandOneStore, OneStoreParseError } from './onestore.js';
@@ -831,9 +832,28 @@ export class ArchiveSourceReader implements SourceReader {
 		return [...seen.values()].sort((a, b) => a.path.localeCompare(b.path));
 	}
 
+	private kankaRead: KankaExport | null | undefined;
+
+	kanka(): KankaExport | null {
+		if (this.kankaRead === undefined) {
+			this.kankaRead = KankaExport.from(this.entries.keys(), (path) => {
+				// Whole: a record cut short is not JSON and its entry would be lost without a
+				// word. The unzip has already bounded each file.
+				const entry = this.entries.get(path)!;
+				return decodeEntryText(entry.content, this.limits.maxEntryUncompressedBytes).content;
+			});
+		}
+		return this.kankaRead;
+	}
+
 	async read(path: string): Promise<SourceReadResult> {
 		const entry = this.entries.get(path);
 		if (!entry) throw new SourceNotFoundError(path);
+
+		if (path.toLowerCase().endsWith('.json')) {
+			const rendered = this.kanka()?.document(path);
+			if (rendered) return truncateExtractedText(rendered.text, this.limits.maxTextReadBytes);
+		}
 
 		if (path.toLowerCase().endsWith('.pdf')) {
 			let extraction: PdfTextExtraction;

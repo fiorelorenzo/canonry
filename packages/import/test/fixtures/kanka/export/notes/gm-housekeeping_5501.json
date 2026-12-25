@@ -1,0 +1,21 @@
+{
+	"id": 501,
+	"name": "GM Housekeeping",
+	"is_private": 1,
+	"entity": {
+		"id": 5501,
+		"entity_id": 501,
+		"parent_id": null,
+		"type_id": 6,
+		"name": "GM Housekeeping",
+		"type": "",
+		"entry": "<p>Reconcile the faction gold before session 8.</p>",
+		"is_private": 1,
+		"is_attributes_private": 0,
+		"image_path": null,
+		"image_uuid": null,
+		"relationships": [],
+		"posts": [],
+		"entityAttributes": []
+	}
+}

@@ -60,7 +60,7 @@ export const IMPORT_GUIDES_IT: readonly ImportGuide[] = [
 				blocks: [
 					p(
 						'L’export della campagna dal tuo account Kanka. Apri la campagna, avvia l’export ' +
-							'e scarica il file JSON che produce. Le immagini sono incluse nel file, quindi ' +
+							'e scarica il file zip che produce. Le immagini sono al suo interno, quindi ' +
 							'non c’è altro da raccogliere a parte. L’export è disponibile nel piano gratuito ' +
 							'di Kanka, una volta al giorno.'
 					)
@@ -84,6 +84,18 @@ export const IMPORT_GUIDES_IT: readonly ImportGuide[] = [
 					p(
 						'Canonry distingue un export di Kanka dagli altri JSON per la sua forma, e chiede ' +
 							'conferma del playbook Kanka prima di eseguirlo, come per ogni altra fonte.'
+					)
+				]
+			},
+			{
+				heading: 'Cosa controllare a mano',
+				blocks: [
+					p(
+						'Ciò che Kanka nasconde ai giocatori resta nascosto in Canonry, con un’eccezione: ' +
+							'l’export non dice quali appartenenze a una famiglia sono private, che quindi ' +
+							'arrivano come legami visibili ai giocatori. Gli export più recenti segnano ' +
+							'inoltre morto, distrutto e simili con un numero di stato che non spiegano, ' +
+							'perciò non vengono letti.'
 					)
 				]
 			}

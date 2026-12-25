@@ -1,0 +1,465 @@
+/**
+ * LOR-1962: what a Kanka export hides from players stays hidden through the job and the accept,
+ * and an entry named by another file first still gets its own text.
+ */
+import { createHash, randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { MockLanguageModelV4 } from 'ai/test';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { acceptImportProposal, closeDb, eq, type Db } from '@canonry/db';
+import {
+	entity,
+	proposal,
+	proposalPlan,
+	SHIPPED_ENTITY_KIND_ID,
+	universe,
+	user
+} from '@canonry/db/schema';
+import { stripSecretsForPlayers } from '@canonry/lang';
+import type { Embedder } from '@canonry/copilot';
+import { ArchiveSourceReader } from './archive.js';
+import { GatewayDriver } from './gateway-driver.js';
+import { InMemoryImageStore } from './images.js';
+import { admitAndCreateImportJob, ImportJobRunner } from './job-runner.js';
+import { createLexicalTrigramSimilarity } from './lexical-similarity.js';
+import { EMBEDDING_MATCH_THRESHOLDS } from './matching.js';
+import { loadBuiltinPlaybook } from './playbook.js';
+import { fixedModelSelector, toolCallStep } from './playbooks/test-support.js';
+import { InMemorySourceReader } from './sources.js';
+import { openTestDb, TEST_CONCURRENCY_LIMIT } from './test-db.js';
+
+const FIXTURE = fileURLToPath(
+	new URL('../test/fixtures/kanka/campaign-export.zip', import.meta.url)
+);
+const DOCUMENTS = [
+	'organisations/the-ashen-compact_5301.json',
+	'characters/baron-corvain_5102.json',
+	'characters/elenya-duskwalker_5101.json'
+].map((sourcePath, at) => ({ id: `doc-${at + 1}`, sourcePath }));
+
+const stubEmbed: Embedder = async (texts) => texts.map(() => [0, 0, 0]);
+
+function proposes(
+	documentId: string,
+	entries: [type: string, name: string, summary: string, aliases?: string[]][]
+) {
+	return [
+		toolCallStep(
+			entries.map(([type, name, summary, aliases = []], at) => ({
+				id: `${documentId}-${at}`,
+				name: 'entity_propose',
+				input: {
+					localId: `e${at}`,
+					type,
+					name,
+					aliases,
+					summary,
+					sourceRef: { documentId },
+					// Counted past the end of a short file, as a model does.
+					evidenceSpan: { start: 0, end: 5000 },
+					images: []
+				}
+			}))
+		),
+		toolCallStep([
+			{ id: `${documentId}-done`, name: 'job_finish', input: { outcome: 'completed', summary: '' } }
+		])
+	];
+}
+
+/** One entry as Kanka's export writes it (`ExportableTrait`, `Entity::export`). */
+function kankaEntry(
+	entityId: number,
+	name: string,
+	entry: string,
+	more: { isPrivate?: boolean; posts?: object[] } = {}
+): string {
+	const isPrivate = more.isPrivate ? 1 : 0;
+	return JSON.stringify({
+		id: entityId,
+		name,
+		is_private: isPrivate,
+		entity: {
+			id: entityId,
+			entity_id: entityId,
+			type_id: 1,
+			name,
+			entry,
+			is_private: isPrivate,
+			relationships: [],
+			posts: more.posts ?? []
+		}
+	});
+}
+
+describe('a Kanka export through the job', () => {
+	let db: Db;
+	let universeId: string;
+	const userId = `kanka-${randomUUID()}`;
+
+	beforeAll(async () => {
+		db = openTestDb();
+		await db.insert(user).values({ id: userId, name: 'GM', email: `${userId}@example.test` });
+	});
+
+	beforeEach(async () => {
+		const [world] = await db
+			.insert(universe)
+			.values({ ownerUserId: userId, name: 'Kanka', slug: randomUUID(), kind: 'homebrew' })
+			.returning();
+		universeId = world!.id;
+	});
+
+	afterAll(async () => {
+		await db.delete(universe).where(eq(universe.ownerUserId, userId));
+		await db.delete(user).where(eq(user.id, userId));
+		await closeDb(db);
+	});
+
+	/** One job over `files`, whose model proposes what each document's list says, then every
+	 * proposal accepted. */
+	async function importAndAccept(
+		playbookId: string,
+		files: Record<string, string>,
+		proposed: [path: string, entries: [name: string, summary: string, aliases?: string[]][]][],
+		accept = true
+	) {
+		const playbook = await loadBuiltinPlaybook(playbookId);
+		const documents = proposed.map(([sourcePath], at) => ({ id: `doc-${at + 1}`, sourcePath }));
+		const admission = await admitAndCreateImportJob(db, {
+			universeId,
+			createdBy: userId,
+			sourceType: playbookId,
+			playbook: playbook.id,
+			playbookVersion: playbook.version,
+			artefactPath: '/tmp/export.zip',
+			artefactBytes: 1,
+			artefactSha256: createHash('sha256').update(randomUUID()).digest('hex'),
+			documentCount: documents.length,
+			budgetCredits: 1000,
+			estimate: { documentCount: documents.length, estimatedMinutes: 1, estimatedCredits: 1 },
+			concurrencyLimit: TEST_CONCURRENCY_LIMIT
+		});
+		const result = await new ImportJobRunner().run({
+			db,
+			driver: new GatewayDriver({
+				gateway: (m) => m,
+				models: fixedModelSelector(
+					new MockLanguageModelV4({
+						provider: 'test',
+						modelId: 'test-cheap',
+						doGenerate: proposed.flatMap(([, entries], at) =>
+							proposes(
+								`doc-${at + 1}`,
+								entries.map(([name, summary, aliases]) => [
+									'character',
+									name,
+									summary,
+									aliases ?? []
+								])
+							)
+						)
+					})
+				)
+			}),
+			dbJobId: admission.jobId,
+			universeId,
+			sourceSystem: playbookId,
+			userId,
+			playbook,
+			documents,
+			sources: new InMemorySourceReader({ files }),
+			images: new InMemoryImageStore(),
+			budget: { maxCredits: 1000 },
+			similarity: createLexicalTrigramSimilarity(),
+			thresholds: EMBEDDING_MATCH_THRESHOLDS,
+			embedRelationLabel: stubEmbed,
+			timeoutMs: 60_000
+		});
+		const rows = await db
+			.select({
+				id: proposal.id,
+				kind: proposal.kind,
+				patch: proposal.patch,
+				evidence: proposal.evidence
+			})
+			.from(proposal)
+			.innerJoin(proposalPlan, eq(proposal.planId, proposalPlan.id))
+			.where(eq(proposalPlan.importJobId, admission.jobId));
+		if (accept) {
+			for (const row of rows) {
+				const { sourceRef, contentHash } = row.evidence as {
+					sourceRef: { path: string; externalId?: string };
+					contentHash: string;
+				};
+				await acceptImportProposal(db, {
+					proposalId: row.id,
+					decidedBy: userId,
+					sourceSystem: playbookId,
+					externalId: sourceRef.externalId ?? sourceRef.path,
+					sourceUrl: null,
+					contentHash,
+					importJobId: admission.jobId
+				});
+			}
+		}
+		return { rows, documents: result.documents };
+	}
+
+	const entryNamed = async (name: string) =>
+		(await db.select().from(entity).where(eq(entity.universeId, universeId))).filter(
+			(row) => row.name === name
+		);
+
+	// The general rule, whatever the playbook: nothing a source keeps from players reaches the
+	// open text of an entry that is already there.
+	it('writes what a source keeps private into an entry only inside a GM note', async () => {
+		await db.insert(entity).values(
+			['Harrow', 'Mirel'].map((name) => ({
+				universeId,
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
+				name,
+				slug: name.toLowerCase(),
+				body: `${name} keeps a stall at the market.`
+			}))
+		);
+
+		const { rows: fromNote } = await importAndAccept(
+			'obsidian',
+			{
+				'Harrow.md': '# Harrow\n\nHarrow sells rope.\n\n:::secret\nHarrow poisoned the well.\n:::\n'
+			},
+			[['Harrow.md', [['Harrow', 'Harrow sells rope and poisoned the well.']]]],
+			false
+		);
+		const { rows: fromKanka } = await importAndAccept(
+			'kanka',
+			{
+				'characters/mirel_9001.json': kankaEntry(
+					9001,
+					'Mirel',
+					'<p>:::</p><p>Mirel spies for the baron.</p>',
+					{ isPrivate: true }
+				)
+			},
+			[['characters/mirel_9001.json', [['Mirel', 'Mirel spies for the baron.']]]],
+			false
+		);
+
+		for (const [row, secret] of [
+			[fromNote[0]!, 'poisoned'],
+			[fromKanka[0]!, 'spies']
+		] as const) {
+			expect(row.kind).toBe('update');
+			const after = (row.patch as { after: string }).after;
+			expect(after).toContain(secret);
+			expect(stripSecretsForPlayers(after)).not.toContain(secret);
+		}
+	});
+
+	it('keeps what an entry says and adds the private source after it', async () => {
+		await db.insert(entity).values({
+			universeId,
+			kindId: SHIPPED_ENTITY_KIND_ID.character,
+			name: 'Harrow',
+			slug: 'harrow',
+			body: 'Harrow keeps a stall at the market.'
+		});
+
+		const { rows } = await importAndAccept(
+			'obsidian',
+			{
+				// Written on Windows, and private as a whole.
+				'Harrow.md':
+					'---\r\nvisibility: gm_only\r\n---\r\n\r\n# Harrow\r\n\r\nHarrow, the Pale Widow, poisoned the well.\r\n'
+			},
+			[['Harrow.md', [['Harrow', 'Harrow, the Pale Widow, poisoned the well.']]]]
+		);
+		expect(rows).toHaveLength(1);
+		const [harrow] = await entryNamed('Harrow');
+		expect(harrow!.body.startsWith('Harrow keeps a stall at the market.\n\n:::gmnote\n')).toBe(
+			true
+		);
+		expect(stripSecretsForPlayers(harrow!.body)).not.toContain('poisoned');
+	});
+
+	it('gives an open entry no name its source keeps private', async () => {
+		await db.insert(entity).values({
+			universeId,
+			kindId: SHIPPED_ENTITY_KIND_ID.character,
+			name: 'Harrow',
+			slug: 'harrow',
+			body: 'Harrow keeps a stall at the market.'
+		});
+
+		await importAndAccept(
+			'obsidian',
+			{
+				'Harrow.md':
+					'# Harrow\n\nHarrow, called Ropey, sells rope.\n\n<!-- Harrow is the Pale Widow. -->\n'
+			},
+			[
+				[
+					'Harrow.md',
+					[['Harrow', 'Harrow sells rope and is the Pale Widow.', ['Ropey', 'the Pale Widow']]]
+				]
+			]
+		);
+		const [harrow] = await entryNamed('Harrow');
+		expect(harrow!.aliases.map((alias) => alias.text)).toEqual(['Ropey']);
+		expect(stripSecretsForPlayers(harrow!.body)).not.toContain('Widow');
+	});
+
+	it('keeps a name for the GM alone when any entry by that name is private', async () => {
+		const { rows } = await importAndAccept(
+			'kanka',
+			{
+				'characters/sella_9101.json': kankaEntry(9101, 'Sella', '<p>Sella mends nets.</p>'),
+				'characters/sella_9102.json': kankaEntry(9102, 'Sella', '<p>Sella drowned the heir.</p>', {
+					isPrivate: true
+				}),
+				'characters/bram_9103.json': kankaEntry(9103, 'Bram', '<p>Bram saw Sella at the quay.</p>')
+			},
+			[['characters/bram_9103.json', [['Sella', 'Sella was seen at the quay.']]]],
+			false
+		);
+		expect(rows[0]!.patch).toMatchObject({ visibility: 'gm_only' });
+	});
+
+	it('reads an entry again when only what it hides has changed, and follows a rename', async () => {
+		const file = (name: string, secret: string) => ({
+			[`characters/${name.toLowerCase().replaceAll(' ', '-')}_9201.json`]: kankaEntry(
+				9201,
+				name,
+				'<p>Ilse tends the lamp.</p>',
+				{
+					posts: [{ id: 1, name: 'Note', entry: `<p>:::</p><p>${secret}</p>`, is_private: 1 }]
+				}
+			)
+		});
+		const run = (name: string, secret: string) => {
+			const files = file(name, secret);
+			const [path] = Object.keys(files);
+			// An entry with ties is read as more than one entry: its own and the tie's.
+			return importAndAccept('kanka', files, [
+				[
+					path!,
+					[
+						[name, 'Ilse tends the lamp.'],
+						['Warden', 'Ilse tends the lamp.']
+					]
+				]
+			]);
+		};
+
+		await run('Ilse', 'She owes the baron.');
+		// A line of the hidden post that would end the GM note does not.
+		const [made] = await entryNamed('Ilse');
+		expect(made!.body).toContain('She owes the baron.');
+		expect(stripSecretsForPlayers(made!.body)).not.toContain('baron');
+		const changed = await run('Ilse', 'She owes the baron twice.');
+		expect(changed.documents.map((d) => d.status)).not.toContain('skipped_unchanged');
+
+		const renamed = await run('Ilse Marr', 'She owes the baron twice.');
+		expect(renamed.rows.map((row) => row.kind)).not.toContain('create');
+		expect(await entryNamed('Ilse')).toHaveLength(0);
+		expect(await entryNamed('Ilse Marr')).toHaveLength(1);
+	});
+
+	it('proposes private entries for the GM and private parts in a GM note', async () => {
+		const playbook = await loadBuiltinPlaybook('kanka');
+		const admission = await admitAndCreateImportJob(db, {
+			universeId,
+			createdBy: userId,
+			sourceType: 'kanka',
+			playbook: playbook.id,
+			playbookVersion: playbook.version,
+			artefactPath: '/tmp/kanka.zip',
+			artefactBytes: 1,
+			artefactSha256: createHash('sha256').update('kanka').digest('hex'),
+			documentCount: DOCUMENTS.length,
+			budgetCredits: 1000,
+			estimate: { documentCount: DOCUMENTS.length, estimatedMinutes: 1, estimatedCredits: 1 },
+			concurrencyLimit: TEST_CONCURRENCY_LIMIT
+		});
+		const model = new MockLanguageModelV4({
+			provider: 'test',
+			modelId: 'test-cheap',
+			doGenerate: [
+				...proposes('doc-1', [
+					['faction', 'The Ashen Compact', 'A loose band of smugglers.'],
+					['character', 'Baron Corvain', 'Pays the smugglers.']
+				]),
+				...proposes('doc-2', [['character', 'Baron Corvain', 'A noble who bankrolls smugglers.']]),
+				...proposes('doc-3', [
+					['character', 'Elenya Duskwalker', 'A ranger who has patrolled for a decade.']
+				])
+			]
+		});
+		const result = await new ImportJobRunner().run({
+			db,
+			driver: new GatewayDriver({ gateway: (m) => m, models: fixedModelSelector(model) }),
+			dbJobId: admission.jobId,
+			universeId,
+			sourceSystem: 'kanka',
+			userId,
+			playbook,
+			documents: DOCUMENTS,
+			sources: ArchiveSourceReader.open(readFileSync(FIXTURE)),
+			images: new InMemoryImageStore(),
+			budget: { maxCredits: 1000 },
+			similarity: createLexicalTrigramSimilarity(),
+			thresholds: EMBEDDING_MATCH_THRESHOLDS,
+			embedRelationLabel: stubEmbed,
+			timeoutMs: 60_000
+		});
+		expect(result.finalStatus).toBe('finished');
+
+		const rows = await db.select().from(proposal).where(eq(proposal.universeId, universeId));
+		const files = ArchiveSourceReader.open(readFileSync(FIXTURE));
+		for (const row of rows) {
+			const { sourceRef, evidenceSpan } = row.evidence as {
+				sourceRef: { path: string };
+				evidenceSpan: { end: number };
+			};
+			expect(evidenceSpan.end).toBeLessThanOrEqual(
+				(await files.read(sourceRef.path)).content.length
+			);
+		}
+		for (const row of rows) {
+			await acceptImportProposal(db, {
+				proposalId: row.id,
+				decidedBy: userId,
+				sourceSystem: 'kanka',
+				externalId: null,
+				sourceUrl: null,
+				contentHash: '',
+				importJobId: admission.jobId
+			});
+		}
+		const made = new Map(
+			(await db.select().from(entity).where(eq(entity.universeId, universeId))).map((row) => [
+				row.name,
+				row
+			])
+		);
+		expect([...made.keys()].sort()).toEqual([
+			'Baron Corvain',
+			'Elenya Duskwalker',
+			'The Ashen Compact'
+		]);
+		// Named first by the compact's file, which is public; its own file is private.
+		expect(made.get('Baron Corvain')).toMatchObject({
+			visibility: 'gm_only',
+			body: 'A noble who bankrolls smugglers.'
+		});
+		expect(made.get('The Ashen Compact')).toMatchObject({
+			visibility: 'revealable',
+			body: 'A loose band of smugglers.\n\n:::gmnote\nHas member: Baron Corvain (character, Paymaster)\n:::'
+		});
+		const elenya = made.get('Elenya Duskwalker')!.body;
+		expect(elenya.startsWith('A ranger who has patrolled for a decade.\n\n:::gmnote\n')).toBe(true);
+		expect(elenya).toContain("Elenya is the baron's daughter.");
+	});
+});
