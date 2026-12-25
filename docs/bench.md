@@ -1,0 +1,123 @@
+# The bench
+
+One command measures what Canonry does for a GM, on real worlds, and says what got better,
+what got worse, what it cost and how long it took. It spends money and takes minutes, so it
+runs on demand from the devbox and never in CI. The unit tests of its comparison, budget,
+record and corpora do run in CI and call no model.
+
+## Running it
+
+```bash
+pnpm db:up                                                     # the dev Postgres, once
+vera secret run canonry-env -- pnpm bench run                  # a smoke run
+vera secret run canonry-env -- pnpm bench run --tier standard --suite ask,search
+pnpm bench compare <run>                                       # against the accepted baseline
+pnpm bench compare <run> <other run>
+pnpm bench accept <run> --why "why this is the new normal"     # then commit packages/bench/baselines
+pnpm bench report <run>
+vera secret run canonry-env -- pnpm bench run --suite ask --case behaviour/long
+pnpm bench corpora check
+pnpm bench corpora fetch
+```
+
+`pnpm bench <command> --help` lists the flags. A run needs `AI_GATEWAY_API_KEY`, which is the
+same credit production spends. It creates, migrates and drops its own database
+(`canonry_r<pid>_<random>_bench`), so two runs never share a row; `BENCH_DATABASE_URL` names one
+to keep instead, and its name has to end in `_bench`. `--keep-db` keeps the run's own
+(`canonry_kept_...`) and prints its name. `DATABASE_URL` is never read.
+
+| Tier       | What runs                                  | Repeats | Budget   |
+| ---------- | ------------------------------------------ | ------- | -------- |
+| `smoke`    | each suite on its first world, a few cases | 1       | 0.10 USD |
+| `standard` | every suite on every world it has          | 2       | 1.50 USD |
+| `full`     | every case, the long ones included         | 3       | 6.00 USD |
+
+The budget is what the gateway says it billed, checked before each case. A run that reaches it
+stops, says it is partial, and cannot be accepted. A run prints ids and numbers and is written
+whole to `packages/bench/.data/runs/<id>.json`, which is gitignored. What a public world's cases
+produced (answers, drafts, readings, rows) is beside it, in
+`.data/answers/<run>/<suite>/<world>/`, to be read: a score does not say what a model wrote.
+`--case` picks cases by id out of all of them, whatever the tier takes.
+
+`accept` refuses a partial run, a failed case and a false invariant. A run that covered only part
+of its tier (`--case`, or `--world` leaving one out) is merged into the baseline only when both
+were measured on the same committed code, models and digests, and refused otherwise.
+
+## Reading a comparison
+
+`compare` exits 0 when nothing regressed, 1 when something did and 2 when the two cannot be
+compared (another tier, or a corpus or label digest that differs). The rule is applied per
+suite and world over the cases both runs have:
+
+- An **invariant** that is false anywhere in the run is a regression (a proposal is never
+  applied, a reading's evidence is in the source).
+- A **quality** score is paired case by case. Its mean has regressed when it fell by more than
+  the largest of: the gap between the means of the baseline's own repeats, one case's worth
+  (1/n), and 0.02. So one case alone never fails a run; it is listed under "Flipped cases".
+  Where only one case has a metric the report says `too few`.
+- **Cost** has regressed above 30% and 0.001 USD over the dearest baseline repeat
+  (`--cost-limit`). The prompt cache's discount is added back first (`uncachedCostUsd`), since a
+  warm cache says nothing about the code. `costUsd` is what was billed.
+- **Latency** (the median case) has regressed above 75% and 1 s (`--latency-limit`). The box is
+  shared, so read a lone latency regression by running again.
+- A case the baseline has and the run lacks, or one that fails to run only now, is a
+  regression.
+
+Token counts sit next to the cost, and a changed model is named above the table, so a price
+change is told apart from a longer prompt. A smoke run has one repeat: it catches a broken
+feature, not a slightly worse one. Use `--tier standard` before and after a prompt change.
+
+**Findings.** `unrecorded` means the gateway served more tokens for a model than `model_call`
+gained in that case: the product ran a call it did not record, which is a bug to file.
+`unpriced` means the gateway answered without a cost, so the budget did not see it.
+
+## The suites
+
+| Suite     | Runs                                               | Worlds                |
+| --------- | -------------------------------------------------- | --------------------- |
+| `reading` | the reading pass over the labelled sentences       | `valdoria`, `holdout` |
+| `search`  | Ask's retriever and the table's search, as shipped | `valdoria`, `valdris` |
+| `ask`     | `runAsk` on requests and on questions with answers | `valdoria`            |
+
+The sweeps that derive a threshold (`retrieval-sweep`, `table-search-sweep`, `matching-sweep`,
+`relation-label-sweep`) and the other one-off scripts stay as they are in
+`packages/bench/package.json`: they answer another question.
+
+## Adding a suite
+
+1. A file in `packages/bench/src/suites/` exporting `defineSuite({...})`, listed in
+   `suites/index.ts`. `suites/reading.ts` is the short example, `src/suite.ts` the contract.
+2. Declare every metric once, with its kind and direction. A `quality` metric is 0 to 1 or a
+   boolean; an `invariant` is a boolean. Cost, latency, tokens and calls are the engine's.
+3. `cases(tier, world)`: ids stable across runs, a smaller tier a subset of a larger one. The
+   first world of `worlds` is the smoke one, so keep its smoke cases to a few cents.
+4. `prepare` seeds a universe of the suite's own (`suites/seeding.ts`); `run` must give the
+   same answer when called again. Call the product's functions, never a copy of a prompt, and
+   wrap a judge in `ctx.scoring` so it is not counted as the product's cost.
+5. `digest(world)`: everything the scores are read against.
+
+## Adding a corpus
+
+An entry in `packages/bench/corpora.json`: id, format, url (https, or null when it is put there
+by hand), where it comes from, licence, allowed use, `public` or `private`, path under the
+corpora directory (`~/corpora`, or `CANONRY_CORPORA`) and a sha256. `digest: "bytes"` is of the
+file; `"contents"` is over the archive's sorted files, for a source archive built on request
+that may be compressed differently one day. `include` names the files a suite reads when not
+all of them. Nothing private or share-alike is ever committed. A suite reads it with
+`ctx.corpusDir(id)`, verified first and unpacked under `.data/`; a new world in
+`src/worlds.ts` names the corpora it is read from.
+
+A **private** world (`luca`, or any world over a private corpus) is marked `private: true`: its
+case ids are hashed, its errors keep only their name, nothing it produces is kept on the side,
+and while it runs only the bench's own lines reach the terminal (`output.ts`). Never put its
+text in a metric name. A baseline is built by `toBaseline`, whose schema admits no string with a space
+apart from the `--why` sentence.
+
+## Adding a label
+
+Labels for a public world live in the repository next to the suite that reads them
+(`packages/eval/src/reading/corpus`, `packages/bench/src/corpus/gold.ts`, `table-queries.ts`).
+Labels for a private world live next to the corpus, outside the repository, and their digest
+goes into the suite's `digest`. A label drafted by a model is called a draft label in every
+report until a person has read it. Changing a label changes the digest, so the old baseline is
+refused: run again and `accept`.

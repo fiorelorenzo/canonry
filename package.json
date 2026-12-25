@@ -10,6 +10,7 @@
 	},
 	"scripts": {
 		"dev": "pnpm --filter web dev",
+		"bench": "pnpm -C packages/bench exec tsx src/cli.ts",
 		"build": "pnpm -r --sequential build",
 		"check": "pnpm -r --sequential check",
 		"lint": "pnpm -r --sequential lint",

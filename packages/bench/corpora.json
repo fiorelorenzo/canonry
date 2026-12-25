@@ -1,0 +1,94 @@
+{
+	"corpora": [
+		{
+			"id": "onenote-luca",
+			"format": "onenote",
+			"url": null,
+			"source": "a friend's export of his own campaign (docs/corpus-onenote.md); its three .docx are also the real DOCX corpus",
+			"licence": "private",
+			"digest": "bytes",
+			"sha256": "9b9a488a079a0cea77892ab3f6e4478ebef295324d1bc8a83676632d8d783bf1",
+			"use": "measurement on the devbox only; nothing of it enters the repository",
+			"visibility": "private",
+			"path": "onenote-luca/export.zip"
+		},
+		{
+			"id": "obsidian-valdris",
+			"format": "obsidian",
+			"url": "https://codeload.github.com/offendingcommit/valdris/zip/d6f34e37df54aed4c37dd8d251289d7ce3b3139a",
+			"source": "github.com/offendingcommit/valdris",
+			"licence": "CC-BY-SA-4.0",
+			"digest": "contents",
+			"sha256": "292cbdfae7d4b464a807e1540d7686e70a52dde07b4ec83bf6153a55740bec0e",
+			"use": "measurement only, attributed; share-alike, never committed",
+			"visibility": "public",
+			"path": "obsidian-valdris/export.zip"
+		},
+		{
+			"id": "notes-atlante",
+			"format": "generic",
+			"url": "https://codeload.github.com/MRJonam91/atlante-delle-soglie/zip/a521a622c6725c79a2c46de402351a7398838d21",
+			"source": "github.com/MRJonam91/atlante-delle-soglie",
+			"licence": "CC-BY-SA-4.0 (texts, see its LICENSING.md)",
+			"digest": "contents",
+			"sha256": "e05f14035d410c0f936203977ead4115ef0fd0db3f571cda4d1c67488244a168",
+			"use": "measurement only, attributed; one campaign in Italian and in English, the rest of the archive is project paperwork",
+			"visibility": "public",
+			"path": "notes-atlante/export.zip",
+			"include": [
+				"docs/it/campagna.md",
+				"docs/it/avventura.md",
+				"docs/it/personaggi.md",
+				"docs/it/archetipi.md",
+				"docs/it/fiera.md",
+				"docs/en/campaign.md",
+				"docs/en/adventure.md",
+				"docs/en/characters.md",
+				"docs/en/archetypes.md",
+				"docs/en/fair.md"
+			]
+		},
+		{
+			"id": "pdf-bassa-stagione",
+			"format": "pdf",
+			"url": "https://archive.org/download/LovecraftesqueBassaStagioneV1.2/Lovecraftesque_-_Bassa_stagione_v1.2.pdf",
+			"source": "archive.org/details/LovecraftesqueBassaStagioneV1.2",
+			"licence": "CC-BY-SA-4.0",
+			"digest": "bytes",
+			"sha256": "9a2be5abc77b42ec74917f9f169f0e775f28e12a56c61f3507967dd619252921",
+			"use": "measurement only, attributed; 2 pages, Italian",
+			"visibility": "public",
+			"path": "pdf-bassa-stagione/export.pdf"
+		},
+		{
+			"id": "pdf-tavern",
+			"format": "pdf",
+			"url": "https://archive.org/download/critical-adventures-you_all_meet_in_a_tavern/critical-adventures-you_all_meet_in_a_tavern.pdf",
+			"source": "archive.org/details/critical-adventures-you_all_meet_in_a_tavern",
+			"licence": "CC-BY-SA-3.0",
+			"digest": "bytes",
+			"sha256": "0d34fe925a1429d594f7ea916f299c3a20763b8b72a780662d3d3a56ba20c67a",
+			"use": "measurement only, attributed; 18 pages, English",
+			"visibility": "public",
+			"path": "pdf-tavern/export.pdf"
+		},
+		{
+			"id": "kanka-italian-campaign",
+			"format": "kanka",
+			"url": null,
+			"source": "a real Kanka export; its origin is in SOURCE.md next to the file",
+			"licence": "none stated",
+			"digest": "bytes",
+			"sha256": "9b7c4b88715100d454022734049c5fa6ca6c782fd5a46d94adea6b817976bdcf",
+			"use": "treated as private: no text or name from it in the repository, a report or a log",
+			"visibility": "private",
+			"path": "kanka-italian-campaign/export.zip"
+		}
+	],
+	"gaps": [
+		{
+			"format": "world-anvil",
+			"why": "no real export with a usable licence was found (GitHub, the web, the Internet Archive); the sample world's own rendering is the only World Anvil corpus"
+		}
+	]
+}
