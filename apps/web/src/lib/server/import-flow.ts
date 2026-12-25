@@ -185,20 +185,21 @@ async function readUpload(
 		if (!reason) console.error('reading an upload failed:', err);
 		return refused(reason ?? 'damaged');
 	}
-	// #591: refused before anything is stored, so no path leads from this upload to a job.
-	const refusal = await refuseUnreadableUpload(reader);
-	if (refusal) {
-		return {
-			ok: false,
-			status: 400,
-			error: t.unreadableFormat(refusal.format, refusal.path)
-		};
-	}
 	let detected;
 	try {
+		// #591: refused before anything is stored, so no path leads from this upload to a job.
+		const refusal = await refuseUnreadableUpload(reader);
+		if (refusal) {
+			return {
+				ok: false,
+				status: 400,
+				error: t.unreadableFormat(refusal.format, refusal.path)
+			};
+		}
 		detected = await detectSource(reader);
 	} catch (err) {
-		// A Kanka export is only read here, and may turn out to hold more than can be.
+		// The OneNote files and the Kanka records an archive holds are only read here, and may
+		// turn out to hold more than can be.
 		const reason = uploadRefusalReason(err);
 		if (!reason) throw err;
 		return refused(reason);

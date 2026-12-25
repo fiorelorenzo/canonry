@@ -55,12 +55,7 @@ import type {
 } from './sources.js';
 import { SourceNotFoundError } from './sources.js';
 import { extractPdfText, renderPdfPage, type PdfTextExtraction } from './pdf.js';
-import {
-	docxMarkupBytes,
-	DocxTooLargeError,
-	extractDocxText,
-	type DocxTextExtraction
-} from './docx.js';
+import { docxMarkup, DocxTooLargeError, extractDocxText, type DocxTextExtraction } from './docx.js';
 import { elementSpans, replaceClosed, replaceElements } from './markup.js';
 import { UploadBudget, yieldToOthers } from './budget.js';
 import { KankaExport } from './kanka.js';
@@ -658,6 +653,9 @@ export class ArchiveSourceReader implements SourceReader {
 	private readonly budget: UploadBudget;
 	/** The table slots each page was given when first read, so that it reads the same again. */
 	private readonly slotsByPath = new Map<string, number>();
+	/** Set by `open`: the archive may hold OneNote files whose pages are still to be made. */
+	private packed = false;
+	private unpacking: Promise<void> | undefined;
 
 	private constructor(limits: ArchiveLimits, artefactSha256: string) {
 		this.budget = new UploadBudget(limits.maxTotalUncompressedBytes);
@@ -730,7 +728,7 @@ export class ArchiveSourceReader implements SourceReader {
 				const path = normalizeEntryPath(entry.path);
 				reader.entries.set(path, { path, content: entry.bytes });
 			}
-			reader.boundMarkup();
+			reader.boundMarkup(reader.entries.values());
 			return reader;
 		}
 
@@ -741,7 +739,7 @@ export class ArchiveSourceReader implements SourceReader {
 			path = 'upload';
 		}
 		reader.entries.set(path, { path, content: data });
-		reader.boundMarkup();
+		reader.boundMarkup(reader.entries.values());
 		return reader;
 	}
 
@@ -821,9 +819,16 @@ export class ArchiveSourceReader implements SourceReader {
 			const path = normalizeEntryPath(rawName);
 			reader.entries.set(path, { path, content });
 		}
-		reader.expandOneNoteEnvelopes();
-		reader.boundMarkup();
+		reader.boundMarkup(reader.entries.values());
+		reader.packed = true;
 		return reader;
+	}
+
+	/** Makes the pages of the OneNote files an archive holds, once. Everything that looks at the
+	 * entries waits for it: a parse takes long enough that other requests are let in between. */
+	private unpack(): Promise<void> {
+		this.unpacking ??= this.packed ? this.expandOneNoteEnvelopes() : Promise.resolve();
+		return this.unpacking;
 	}
 
 	/**
@@ -848,7 +853,8 @@ export class ArchiveSourceReader implements SourceReader {
 	 * still describes what the GM sent, and `documentsForPlaybook` skips it as an entry no
 	 * playbook claims, rather than the whole upload failing over one bad section.
 	 */
-	private expandOneNoteEnvelopes(): void {
+	private async expandOneNoteEnvelopes(): Promise<void> {
+		const pages: StoredEntry[] = [];
 		for (const entry of [...this.entries.values()]) {
 			const { format } = sniffUpload(entry.content, { unzip: unzipSync });
 			if (format !== 'onenote-mhtml' && format !== 'onestore' && format !== 'onepkg') continue;
@@ -856,6 +862,7 @@ export class ArchiveSourceReader implements SourceReader {
 			const directory = slash === -1 ? '' : `${entry.path.slice(0, slash)}/`;
 			const leaf = entry.path.slice(slash + 1);
 
+			await yieldToOthers();
 			let expanded: ExpandedEntry[];
 			try {
 				expanded = this.expand(entry.content, format, leaf);
@@ -867,9 +874,12 @@ export class ArchiveSourceReader implements SourceReader {
 			this.entries.delete(entry.path);
 			for (const page of expanded) {
 				const path = normalizeEntryPath(`${directory}${page.path}`);
-				this.entries.set(path, { path, content: page.bytes });
+				const made = { path, content: page.bytes };
+				this.entries.set(path, made);
+				pages.push(made);
 			}
 		}
+		this.boundMarkup(pages);
 	}
 
 	/** One of OneNote's own exports into its pages, spending from the upload's allowance. */
@@ -878,6 +888,9 @@ export class ArchiveSourceReader implements SourceReader {
 		format: 'onenote-mhtml' | 'onestore' | 'onepkg',
 		leaf: string
 	): ExpandedEntry[] {
+		if (!this.budget.take('oneNoteFiles', 1)) {
+			throw new TooManyEntriesError('upload holds more OneNote files than can be read');
+		}
 		const maxTotalBytes = this.budget.left('unpackedBytes');
 		let expanded: ExpandedEntry[];
 		if (format === 'onenote-mhtml') {
@@ -910,8 +923,8 @@ export class ArchiveSourceReader implements SourceReader {
 	}
 
 	/** Refuses an upload holding more HTML and Word XML than can be read, a file at a time. */
-	private boundMarkup(): void {
-		for (const entry of this.entries.values()) {
+	private boundMarkup(entries: Iterable<StoredEntry>): void {
+		for (const entry of entries) {
 			const path = entry.path.toLowerCase();
 			if (path.endsWith('.htm') || path.endsWith('.html')) {
 				const read = Math.min(
@@ -922,15 +935,18 @@ export class ArchiveSourceReader implements SourceReader {
 					throw new ZipBombError('upload holds more HTML than can be read');
 				}
 			} else if (path.endsWith('.docx')) {
-				let bytes: number;
+				let markup: { bytes: number; tags: number };
 				try {
-					bytes = docxMarkupBytes(entry.content);
+					markup = docxMarkup(entry.content);
 				} catch (cause) {
 					if (cause instanceof DocxTooLargeError) throw cause;
 					// Not a zip at all: reading it says so for that one document.
 					continue;
 				}
-				if (!this.budget.take('markupBytes', bytes * DOCX_MARKUP_WEIGHT)) {
+				if (
+					!this.budget.take('markupBytes', markup.bytes * DOCX_MARKUP_WEIGHT) ||
+					!this.budget.take('docxTags', markup.tags)
+				) {
 					throw new DocxTooLargeError('the documents unpack to more than can be read together');
 				}
 			}
@@ -972,6 +988,7 @@ export class ArchiveSourceReader implements SourceReader {
 	}
 
 	async list(path: string): Promise<SourceEntry[]> {
+		await this.unpack();
 		this.folders ??= this.index();
 		return this.folders.get(path.replace(/\/+$/, '')) ?? [];
 	}
@@ -1015,7 +1032,7 @@ export class ArchiveSourceReader implements SourceReader {
 	private preparing: Promise<void> | undefined;
 
 	prepare(): Promise<void> {
-		this.preparing ??= this.prepareKanka();
+		this.preparing ??= this.unpack().then(() => this.prepareKanka());
 		return this.preparing;
 	}
 
@@ -1032,6 +1049,7 @@ export class ArchiveSourceReader implements SourceReader {
 	}
 
 	async read(path: string): Promise<SourceReadResult> {
+		await this.unpack();
 		await yieldToOthers();
 		const entry = this.entries.get(path);
 		if (!entry) throw new SourceNotFoundError(path);
@@ -1089,6 +1107,7 @@ export class ArchiveSourceReader implements SourceReader {
 	}
 
 	async readBinary(path: string): Promise<BinaryAsset> {
+		await this.unpack();
 		const entry = this.entries.get(path);
 		if (!entry) throw new SourceNotFoundError(path);
 		return { mimeType: guessMimeType(path), base64: Buffer.from(entry.content).toString('base64') };
@@ -1098,6 +1117,7 @@ export class ArchiveSourceReader implements SourceReader {
 	 * discrimination wired in so an OPC package inside an upload is named (`docx`, `xps`)
 	 * rather than reported as a nested archive. Reads no more than `sniffUpload` does. */
 	async sniffEntry(path: string): Promise<UploadSniff> {
+		await this.unpack();
 		await yieldToOthers();
 		const entry = this.entries.get(path);
 		if (!entry) throw new SourceNotFoundError(path);
@@ -1113,6 +1133,7 @@ export class ArchiveSourceReader implements SourceReader {
 	 * so passing `entry.content` here never invalidates it for a later `read`/`renderPage`
 	 * call on the same entry. */
 	async renderPage(path: string, page: number): Promise<RenderedPage> {
+		await this.unpack();
 		const entry = this.entries.get(path);
 		if (!entry) throw new SourceNotFoundError(path);
 		if (!path.toLowerCase().endsWith('.pdf')) {

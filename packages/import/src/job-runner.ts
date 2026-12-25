@@ -1822,7 +1822,6 @@ async function materializeDocumentProposals(
 			payload.sourceRef = { ...payload.sourceRef, externalId: key };
 		}
 		const held = heldFromPlayers(kanka, payload, parsing, sourceTexts.get(payload.sourceRef.path));
-		// A Kanka file is one entry, the one by its name; a note is about the one it is named after.
 		const byPath = await findEntityBySourceRef(db, params.universeId, params.sourceSystem, key);
 		// Only a file with no record yet: an entry that holds one keeps it, renamed or not. A Kanka
 		// file is one entry, the one by its name; a note is about the one it is named after.

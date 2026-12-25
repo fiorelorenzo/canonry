@@ -18,10 +18,11 @@ import mammoth from 'mammoth';
  * small file that unpacks to gigabytes of XML would take the process with it (LOR-1971). The
  * largest real export measured unpacks to 3 MB.
  */
-export const MAX_DOCX_XML_BYTES = 8 * 1024 * 1024;
+export const MAX_DOCX_XML_BYTES = 16 * 1024 * 1024;
 /** And how many tags, which is what the reading costs: an empty paragraph is six bytes. At this
- * many it took under 2 s and 300 MB; the largest real export has 107,000. */
-export const MAX_DOCX_TAGS = 130_000;
+ * many it takes some 2.5 s and up to 700 MB; the largest real export has 107,000, and a long
+ * session log more. LOR-1983 moves the reading out of the web process. */
+export const MAX_DOCX_TAGS = 250_000;
 const MAX_DOCX_PARTS = 10_000;
 
 export class DocxTooLargeError extends Error {
@@ -36,7 +37,7 @@ const isMarkup = (name: string) => /\.(xml|rels)$/i.test(name);
 
 /** The parts holding a `.docx`'s markup, inflated within the bounds above: `fflate` writes no
  * entry past the size its directory declares, so the declared sizes are what is bounded. */
-function markupParts(bytes: Uint8Array): Record<string, Uint8Array> {
+function markupParts(bytes: Uint8Array): { inflated: Record<string, Uint8Array>; tags: number } {
 	let parts = 0;
 	let declared = 0;
 	let packed = 0;
@@ -63,13 +64,15 @@ function markupParts(bytes: Uint8Array): Record<string, Uint8Array> {
 			}
 		}
 	}
-	return inflated;
+	return { inflated, tags };
 }
 
-/** How many bytes of markup a `.docx` unpacks to. Throws `DocxTooLargeError` past the bounds
+/** How much markup a `.docx` unpacks to, in bytes and in tags. Throws `DocxTooLargeError` past the bounds
  * of one document, and whatever `fflate` throws for bytes that are no zip. */
-export function docxMarkupBytes(bytes: Uint8Array): number {
-	return Object.values(markupParts(bytes)).reduce((sum, part) => sum + part.byteLength, 0);
+export function docxMarkup(bytes: Uint8Array): { bytes: number; tags: number } {
+	const { inflated, tags } = markupParts(bytes);
+	const unpacked = Object.values(inflated).reduce((sum, part) => sum + part.byteLength, 0);
+	return { bytes: unpacked, tags };
 }
 
 export class DocxParseError extends Error {
@@ -256,7 +259,7 @@ export async function extractDocxText(bytes: Uint8Array): Promise<DocxTextExtrac
 		// mammoth unpacks with no bound of its own, so it is handed only what was inflated
 		// within ours, stored as it is.
 		result = await mammoth.convertToHtml(
-			{ buffer: Buffer.from(zipSync(markupParts(bytes), { level: 0 })) },
+			{ buffer: Buffer.from(zipSync(markupParts(bytes).inflated, { level: 0 })) },
 			// The text is all that is kept, so no picture is read.
 			{ convertImage: mammoth.images.imgElement(async () => ({ src: '' })) }
 		);

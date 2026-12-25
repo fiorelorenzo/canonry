@@ -410,45 +410,85 @@ class Names {
 
 const CABINET_SIGNATURE = 0x4643534d;
 const MAX_CABINET_FILES = 10_000;
+/** The most one data block unpacks to. */
+const CABINET_BLOCK_BYTES = 32 * 1024;
+/** Loading a block of next to nothing, as bytes decompressed in the same time. */
+const CABINET_SHORT_BLOCK_COST = 512;
 
 /**
- * What reading a `.onepkg` cabinet costs, off its directory ([MS-CAB] §2.2 and §2.4): how much
- * its folders unpack to, and how much the parser decompresses, which is each file's offset and
- * size, because it reads them one by one and each from the start of its folder. Zero for bytes
- * that are no cabinet, which the parser then says in its own words. A cabinet whose files share
- * bytes or names is refused: neither is written by anything that exports one.
+ * What reading a `.onepkg` cabinet costs, off its directory ([MS-CAB] §2.2 to §2.4): how much
+ * its folders unpack to, and how much the parser decompresses. It asks for every file by name,
+ * and each is read from the start of its folder, so a file costs its offset and size, one block
+ * at least. Zero for bytes that are no cabinet, which the parser then says in its own words.
+ *
+ * A name is compared as the `cab` crate compares it, decoded with every invalid byte replaced,
+ * and it reads the first file of that name: two that decode alike are refused, as are files
+ * that share bytes. Nothing that exports a notebook writes either.
  */
 export function cabinetCost(data: Uint8Array): { unpacked: number; work: number } {
 	const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
 	if (data.byteLength < 36 || view.getUint32(0, true) !== CABINET_SIGNATURE) {
 		return { unpacked: 0, work: 0 };
 	}
-	const files = view.getUint16(28, true);
-	if (files > MAX_CABINET_FILES) {
+	const count = view.getUint16(28, true);
+	if (count > MAX_CABINET_FILES) {
 		throw new OneStoreTooLargeError(`onepkg file holds more than ${MAX_CABINET_FILES} files`);
 	}
+	const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
 	/** How far into each folder's unpacked bytes its files reach. */
 	const reach = new Map<number, number>();
-	// The parser asks for a file by name, so a second one of a name reads the first again.
 	const names = new Set<string>();
+	const folders: number[] = [];
 	let work = 0;
 	let at = view.getUint32(16, true);
-	for (let file = 0; file < files && at + 16 < data.byteLength; file += 1) {
+	for (let file = 0; file < count && at + 16 < data.byteLength; file += 1) {
 		const size = view.getUint32(at, true);
 		const offset = view.getUint32(at + 4, true);
 		const folder = view.getUint16(at + 8, true);
 		const nameEnd = data.indexOf(0, at + 16);
 		if (nameEnd === -1) break;
-		const name = Buffer.from(data.subarray(at + 16, nameEnd)).toString('latin1');
+		const name = decoder.decode(data.subarray(at + 16, nameEnd));
 		if (offset < (reach.get(folder) ?? 0) || names.has(name)) {
 			throw new OneStoreTooLargeError('onepkg file holds files that share their bytes or names');
 		}
 		names.add(name);
 		reach.set(folder, offset + size);
-		work += offset + size;
+		folders.push(folder);
+		work += offset + size + CABINET_BLOCK_BYTES;
 		at = nameEnd + 1;
 	}
+	// A folder declares its blocks, and each before a file is loaded to get to it. One of few or
+	// no bytes costs what the bytes above do not count.
+	const blocks = folderBlocks(data, view);
+	for (const folder of folders) {
+		const full = Math.ceil((reach.get(folder) ?? 0) / CABINET_BLOCK_BYTES) + 1;
+		work += Math.max(0, (blocks[folder] ?? 0) - full) * CABINET_SHORT_BLOCK_COST;
+	}
 	return { unpacked: [...reach.values()].reduce((sum, bytes) => sum + bytes, 0), work };
+}
+
+/** How many data blocks each folder of a cabinet declares. The folders follow the header, its
+ * reserved bytes and the names of the cabinets before and after it. */
+function folderBlocks(data: Uint8Array, view: DataView): number[] {
+	const flags = view.getUint16(30, true);
+	let at = 36;
+	let reserved = 0;
+	if (flags & 4 && data.byteLength >= 40) {
+		reserved = view.getUint8(38);
+		at = 40 + view.getUint16(36, true);
+	}
+	// Two names for a previous cabinet (flag 1), two for a next one (flag 2).
+	for (let names = (flags & 1 ? 2 : 0) + (flags & 2 ? 2 : 0); names > 0; names -= 1) {
+		const end = data.indexOf(0, at);
+		if (end === -1) return [];
+		at = end + 1;
+	}
+	const blocks: number[] = [];
+	for (let left = view.getUint16(26, true); left > 0 && at + 8 <= data.byteLength; left -= 1) {
+		blocks.push(view.getUint16(at + 4, true));
+		at += 8 + reserved;
+	}
+	return blocks;
 }
 
 /**

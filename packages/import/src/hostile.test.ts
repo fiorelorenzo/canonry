@@ -10,9 +10,10 @@ import { ArchiveSourceReader, DEFAULT_ARCHIVE_LIMITS } from './archive.js';
 import { documentsForPlaybook, walkAllPaths } from './documents.js';
 import { extractDocxText, MAX_DOCX_TAGS } from './docx.js';
 import { expandOneNoteMhtml } from './mhtml.js';
-import { newOneStoreInstance } from './onestore.js';
+import { cabinetCost, newOneStoreInstance } from './onestore.js';
 import { uploadRefusalReason, type UploadRefusalReason } from './refusal.js';
-import { sniffUpload } from './upload-format.js';
+import { ONESTORE_SECTION_GUID, sniffUpload } from './upload-format.js';
+import { UploadBudget } from './budget.js';
 
 const text = (value: string) => new TextEncoder().encode(value);
 
@@ -173,13 +174,21 @@ describe('a hostile Word document', () => {
 		await refused(() => ArchiveSourceReader.openUpload(archive, 'a.zip'), 'too_large_unpacked');
 	});
 
+	it('is refused with its neighbours when together they hold too many tags', async () => {
+		const one = docx('<w:p/>'.repeat(MAX_DOCX_TAGS - 10));
+		const archive = zipSync(
+			Object.fromEntries(Array.from({ length: 13 }, (_, i) => [`${i}.docx`, one]))
+		);
+		await refused(() => ArchiveSourceReader.openUpload(archive, 'a.zip'), 'too_large_unpacked');
+	});
+
 	it('is read in seconds at the most tags it may hold', async () => {
 		// Empty paragraphs, the most that fit beside the handful of tags around them.
 		const bytes = docx('<w:p/>'.repeat(MAX_DOCX_TAGS - 10));
 		const started = performance.now();
 		await extractDocxText(bytes);
-		// Some 2 s of CPU; the rest is room for a loaded runner.
-		expect(performance.now() - started).toBeLessThan(10_000);
+		// Some 2.5 s; the rest is room for a loaded runner.
+		expect(performance.now() - started).toBeLessThan(15_000);
 	});
 
 	it('gives its text, and reads no picture', async () => {
@@ -288,18 +297,22 @@ describe('a hostile archive', () => {
 });
 
 /** A cabinet of one MSZIP folder holding `files`, each of `size` zero bytes as declared. */
-function cabinet(files: { size: number; offset: number }[], blocks = 0): Uint8Array {
+function cabinet(
+	files: { size: number; offset: number; name?: number[]; folder?: number }[],
+	blocks = 0
+): Uint8Array {
 	const block = Buffer.concat([Buffer.from('CK'), deflateRawSync(Buffer.alloc(32768))]);
 	const data = Buffer.alloc(8 + block.length);
 	data.writeUInt16LE(block.length, 4);
 	data.writeUInt16LE(32768, 6);
 	block.copy(data, 8);
-	const entries = files.map(({ size, offset }, i) => {
-		const name = `${i}.one`;
+	const entries = files.map((file, i) => {
+		const name = file.name ?? [...Buffer.from(`${i}.one`)];
 		const entry = Buffer.alloc(16 + name.length + 1);
-		entry.writeUInt32LE(size, 0);
-		entry.writeUInt32LE(offset, 4);
-		entry.write(name, 16);
+		entry.writeUInt32LE(file.size, 0);
+		entry.writeUInt32LE(file.offset, 4);
+		entry.writeUInt16LE(file.folder ?? 0, 8);
+		entry.set(name, 16);
 		return entry;
 	});
 	const header = Buffer.alloc(36 + 8);
@@ -341,6 +354,57 @@ describe('a hostile notebook', () => {
 			4
 		);
 		await refused(() => ArchiveSourceReader.openUpload(data, 'n.onepkg'), 'too_large_unpacked');
+	});
+
+	it('is refused when two of its names read alike', async () => {
+		// Different bytes, both invalid as UTF-8: the parser decodes them to one name and would
+		// read the first, large, file again for the second, which declares nothing.
+		const data = cabinet(
+			[
+				{ size: 100 * 1024 * 1024, offset: 0, name: [0x80] },
+				{ size: 0, offset: 0, folder: 1, name: [0x81] }
+			],
+			4
+		);
+		await refused(() => ArchiveSourceReader.openUpload(data, 'n.onepkg'), 'too_large_unpacked');
+	});
+
+	it('is refused when its folder declares blocks of nothing before every file', async () => {
+		const data = cabinet(
+			Array.from({ length: 1_000 }, (_, i) => ({ size: 1, offset: i })),
+			0
+		);
+		data[40] = 0xff;
+		data[41] = 0xff;
+		await refused(() => ArchiveSourceReader.openUpload(data, 'n.onepkg'), 'too_large_unpacked');
+	});
+
+	it('leaves a real notebook of hundreds of megabytes inside the allowance', () => {
+		// 300 MB in one folder as 20 sections, or 100 MB as 60: what each costs is its own end.
+		for (const [megabytes, sections] of [
+			[300, 20],
+			[100, 60]
+		] as const) {
+			const size = Math.floor((megabytes * 1024 * 1024) / sections);
+			const data = cabinet(
+				Array.from({ length: sections }, (_, i) => ({ size, offset: i * size })),
+				0
+			);
+			const { unpacked, work } = cabinetCost(data);
+			const budget = new UploadBudget(DEFAULT_ARCHIVE_LIMITS.maxTotalUncompressedBytes);
+			expect(budget.take('unpackedBytes', unpacked)).toBe(true);
+			expect(budget.take('cabinetWork', work)).toBe(true);
+		}
+	});
+
+	it('holds more OneNote files in an archive than are read', async () => {
+		const section = Buffer.alloc(1024);
+		section.set(ONESTORE_SECTION_GUID);
+		const archive = zipSync(
+			Object.fromEntries(Array.from({ length: 1_001 }, (_, i) => [`${i}.one`, section]))
+		);
+		const reader = ArchiveSourceReader.open(archive);
+		await refused(() => reader.prepare(), 'too_many');
 	});
 
 	it('has a parser whose memory stops at 1 GiB', () => {

@@ -6,12 +6,17 @@
 const ALLOWANCE = {
 	/** Bytes of HTML and, four times over, of Word XML: what gets parsed. */
 	markupBytes: 256 * 1024 * 1024,
+	/** Tags of Word XML, which is what reading a document costs, whatever its size. */
+	docxTags: 3_000_000,
 	/** Grid slots the tables of the HTML pages may lay out. */
 	tableSlots: 2_000_000,
 	/** Characters compared and copied while putting a OneNote export's resources by its pages. */
 	searchedChars: 4_000_000_000,
-	/** Bytes a notebook cabinet's parser decompresses to reach its files, one by one. */
-	cabinetWork: 2 * 1024 ** 3
+	/** OneNote's own files, each read by a parser of its own. */
+	oneNoteFiles: 1000,
+	/** Bytes a notebook cabinet's parser decompresses to reach its files, one by one. The parser
+	 * does some 190 MB a second (LZX, in wasm), so this is under 20 s. */
+	cabinetWork: 3.5 * 1024 ** 3
 };
 
 export type UploadCost = keyof typeof ALLOWANCE | 'unpackedBytes';
