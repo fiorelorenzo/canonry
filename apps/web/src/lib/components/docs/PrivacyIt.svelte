@@ -152,12 +152,13 @@
 	venga rifiutato; il gateway dichiara che i suoi modelli non lo fanno, in base all’accordo di
 	Vercel con loro, e noi lo chiediamo a ogni chiamata: se smettesse di essere vero, la chiamata
 	fallirebbe invece di passare. Voyage non offre lì la conservazione a zero: non possiamo
-	prometterti che il testo sia cancellato quando la richiesta si conclude. L’abbiamo scelto perché
-	trova una voce in italiano partendo da una domanda in inglese molto più spesso del modello aperto
-	che usavamo prima. Voyage dichiara che il suo modello aperto <code>voyage-4-nano</code> condivide lo
-	stesso spazio di indicizzazione, quindi ciò che Voyage 4 Large ha indicizzato non resterebbe inutilizzabile
-	se lo lasciassimo. Nei minuti dopo un cambio di modello, un mondo non ancora reindicizzato viene cercato
-	con quello di prima, Qwen3-Embedding-4B eseguito da DeepInfra.
+	prometterti che il testo sia cancellato quando la richiesta si conclude. L’abbiamo scelto perché,
+	confrontando i testi solo per significato, trova una voce in italiano partendo da una domanda in
+	inglese molto più spesso del modello aperto che usavamo prima. Voyage dichiara che il suo modello
+	aperto <code>voyage-4-nano</code> condivide lo stesso spazio di indicizzazione, quindi ciò che Voyage
+	4 Large ha indicizzato non resterebbe inutilizzabile se lo lasciassimo. Nei minuti dopo un cambio di
+	modello, un mondo non ancora reindicizzato viene cercato con quello di prima, Qwen3-Embedding-4B eseguito
+	da DeepInfra.
 </p>
 
 <h2>Importazioni</h2>

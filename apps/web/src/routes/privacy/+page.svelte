@@ -169,12 +169,12 @@
 			unless that is refused; the gateway lists its models as not training on it under Vercel's
 			agreement with them, and we ask for that on every call, so a call fails rather than goes
 			through if it ever stopped being true. Voyage offers no zero data retention there: we cannot
-			promise the text is deleted once the request completes. We chose it because it finds an
-			Italian entry from an English question far more often than the open model we used before.
-			Voyage states that its open <code>voyage-4-nano</code> model shares the same index space, so what
-			Voyage 4 Large has indexed would not be stranded if we left. In the minutes after a change of model,
-			a world that has not been indexed again is still searched with the one before, Qwen3-Embedding-4B
-			run by DeepInfra.
+			promise the text is deleted once the request completes. We chose it because, comparing text by
+			meaning alone, it finds an Italian entry from an English question far more often than the open
+			model we used before. Voyage states that its open <code>voyage-4-nano</code> model shares the same
+			index space, so what Voyage 4 Large has indexed would not be stranded if we left. In the minutes
+			after a change of model, a world that has not been indexed again is still searched with the one
+			before, Qwen3-Embedding-4B run by DeepInfra.
 		</p>
 
 		<h2>Imports</h2>

@@ -1225,8 +1225,10 @@ English canon must find the English chunk, and an English question the Italian o
 the embedding model a multilingual choice rather than a free one, and makes cross-lingual
 retrieval a test rather than a hope. The model is chosen by that test rather than by a
 leaderboard (`docs/models.md`): `voyage/voyage-4-large`, told whether it embeds a question or a
-passage, finds an Italian entry among English text from an English question 85 times in 100 at
-the product's top-k, where the open-weights `alibaba/qwen3-embedding-4b` before it found 55.
+passage, finds an Italian passage among English text from an English question 85 times in 100 at
+the product's top-k, where the open-weights `alibaba/qwen3-embedding-4b` before it found 55,
+by meaning alone. Through the search as it runs, with each entry's name point and the words leg,
+both found 96 on the same questions (`docs/models.md`).
 **Open weights are no longer a requirement** (Lorenzo, 2026-12-25). A vector is still the one
 artefact here that cannot be recomputed cheaply: Voyage states that its open `voyage-4-nano`
 model shares the 4 series' embedding space, so what `voyage-4-large` has indexed is not stranded

@@ -31,7 +31,7 @@ same way #334 captured Replicate's, which the `scene` section records in passing
 | `cheap` | `anthropic/claude-haiku-4.5` | **`google/gemini-3.1-flash-lite`** | scores higher on all three tasks, gets all twenty audit pairs right where the incumbent gets eighteen, and costs a fifth as much |
 | `premium` | `anthropic/claude-opus-4.8` | **`openai/gpt-5.4`** | far better at the propagation diff, which is three quarters of the purpose's calls, at a third of the price and half the latency |
 | `multimodal` | nothing, so a scanned page threw | **`google/gemini-3.1-flash-lite`** | every current vision model reads a scan; this one is the fastest and cheapest of them and is already the `cheap` row |
-| `embedding` | `alibaba/qwen3-embedding-4b` | **`voyage/voyage-4-large`** (LOR-1893) | finds an Italian entry from an English question 85 times in 100 against 55, told which side it embeds |
+| `embedding` | `alibaba/qwen3-embedding-4b` | **`voyage/voyage-4-large`** (LOR-1893) | by meaning alone finds an Italian passage from an English question 85 times in 100 against 55, told which side it embeds (through the product's search both find 96 on the same questions) |
 
 Migration `0028_measured_text_models.sql` writes those rows. The estimated cost of an active
 user's text calls falls from EUR 10.45 a month to EUR 2.59.
@@ -335,6 +335,20 @@ above 0.74 joins; as documents 0.88 joins 5 of 13 true pairs with no false merge
 highest negative ("erede di" read as `parent_of`, 0.8646). **The media cache**, on 10 requests
 differing only in wording and 12 that show something else: bare, 0.935 and up against 0.868 and
 down (qwen3 0.956 and 0.850), so 0.92.
+
+**English question, Italian entry**, the figure the change was decided on, on the same 20
+questions among the same 2,296 English chunks, recall at 12:
+
+| measured how                                                       | qwen3-4b | voyage-4-large |
+| ------------------------------------------------------------------ | -------- | -------------- |
+| the model alone: bare passages, exact cosine (`embedding-compare`) | 0.550    | 0.850          |
+| the same, under each model's floor                                 | 0.550    | 0.775          |
+| `retrieveForUniverse`: entries indexed as a save does, words too   | 0.958    | 0.958          |
+
+So the 55 in 100 is the model reading a passage with nothing else to go on. Through the search as
+Canonry runs it both find the entry (MRR 0.788 and 0.770, inside what 20 questions can tell):
+each entry also has the point of its name, and the words leg reads titles. These questions mostly
+name their entry, so this says nothing about a question that does not.
 
 Not measured: a held-out split for matching, relation labels and the media cache, whose sets are
 small and used whole; `voyage-4-nano`; and the exact scan at 1024 dimensions on an idle box. Under
