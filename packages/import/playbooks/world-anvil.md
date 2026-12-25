@@ -3,7 +3,7 @@ id: world-anvil
 version: 4
 name: World Anvil Full World Export
 description: Imports a World Anvil Full World Export zip (JSON plus HTML), mapping article templates onto entity types.
-modelPurpose: cheap
+modelPurpose: import
 stepBudget: 50
 ---
 

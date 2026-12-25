@@ -580,7 +580,7 @@ describe('ImportJobRunner (issues #26, #27, #30, #36)', () => {
 			expect(call.agent).toBe('import');
 			// The step-identifying operation - the generic playbook's own modelPurpose,
 			// never escalated in this fixture.
-			expect(call.operation).toBe('import.cheap');
+			expect(call.operation).toBe('import.extract');
 			expect(call.inputTokens).toBe(10);
 			expect(call.outputTokens).toBe(5);
 			// Never charged per call - the flat per-document price below is the only real

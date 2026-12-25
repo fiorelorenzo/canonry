@@ -438,7 +438,7 @@ async function runJob(
 		models: new DbModelSelector({
 			resolvePurpose: (purpose) => resolveModel(ctx.db, purpose),
 			createLanguageModel: (provider, modelId) =>
-				ctx.modelFactory({ purpose: 'cheap', provider, modelId, params: {} })
+				ctx.modelFactory({ purpose: 'import', provider, modelId, params: {} })
 		}),
 		gateway: ctx.gateway,
 		logger: createLoopLogger(() => {})

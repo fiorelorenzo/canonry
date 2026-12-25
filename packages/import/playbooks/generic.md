@@ -3,7 +3,7 @@ id: generic
 version: 4
 name: Generic fallback
 description: Handles any export a source-specific playbook does not recognise yet, one document at a time.
-modelPurpose: cheap
+modelPurpose: import
 stepBudget: 40
 ---
 

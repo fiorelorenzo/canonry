@@ -248,7 +248,7 @@ export interface AdmitAndCreateImportJobResult {
 /** The credits an import estimate costs `userId`: none when each model an import can use has
  * their own key (LOR-1695). */
 export async function importCredits(db: Db, userId: string, estimated: number): Promise<number> {
-	for (const purpose of ['cheap', 'premium', 'multimodal'] as const) {
+	for (const purpose of ['import', 'premium', 'multimodal'] as const) {
 		let provider: string;
 		try {
 			provider = (await resolveModel(db, purpose)).provider;
@@ -1140,7 +1140,7 @@ async function handleEvent(event: JobEvent, ctx: HandleEventContext): Promise<vo
 			// purpose tier - a plain extraction pass, a hard document escalated to premium,
 			// or a page image read multimodally), so the rows this writes are groupable by
 			// step rather than one undifferentiated blob per job.
-			operation: `import.${event.purpose}`,
+			operation: `import.${event.purpose === 'import' ? 'extract' : event.purpose}`,
 			provider: event.provider,
 			modelId: event.modelId,
 			inputTokens: event.inputTokens,

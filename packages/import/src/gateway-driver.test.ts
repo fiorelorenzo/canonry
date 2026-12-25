@@ -650,9 +650,9 @@ describe('GatewayDriver - metadata-only logging under a real run (issue #31)', (
 });
 
 describe('GatewayDriver - per-document model purpose routing (issue #24)', () => {
-	it('escalates a document the playbook marks hard to premium, even though the playbook default is cheap', async () => {
+	it('escalates a document the playbook marks hard to premium, even though the playbook default is import', async () => {
 		const playbook = await loadBuiltinPlaybook('generic');
-		expect(playbook.modelPurpose).toBe('cheap');
+		expect(playbook.modelPurpose).toBe('import');
 		const sources = new InMemorySourceReader({
 			files: { 'notes.md': 'Aldric Voss commands the harbour watch.' }
 		});
@@ -718,7 +718,7 @@ describe('GatewayDriver - per-document model purpose routing (issue #24)', () =>
 
 		await collect(job, driver);
 
-		expect(purposes).toEqual(['cheap', 'cheap']);
+		expect(purposes).toEqual(['import', 'import']);
 	});
 });
 
@@ -2051,6 +2051,36 @@ describe('GatewayDriver - the stable prefix is sent with provider cache control 
 		for (const call of model.doGenerateCalls) {
 			expect(call.providerOptions).toEqual({ gateway: { caching: 'auto' } });
 		}
+	});
+
+	it("never sends a request that ends on the model's own turn, which Claude refuses", async () => {
+		const playbook = await loadBuiltinPlaybook('generic');
+		const sources = new InMemorySourceReader({
+			files: { 'notes.md': 'Aldric Voss, harbourmaster.' }
+		});
+		const model = new MockLanguageModelV4({
+			provider: 'test',
+			modelId: 'test-cheap',
+			doGenerate: [
+				textStep('I will read the document.'),
+				toolCallStep([
+					{ id: 't1', name: 'job_finish', input: { outcome: 'completed', summary: '' } }
+				])
+			]
+		});
+
+		await collect(
+			buildJob({
+				id: 'job-text-turn',
+				playbook,
+				documents: [{ id: 'doc-1', sourcePath: 'notes.md' }],
+				sources
+			}),
+			new GatewayDriver({ gateway: IDENTITY_GATEWAY, models: fixedModelSelector(model) })
+		);
+
+		expect(model.doGenerateCalls).toHaveLength(2);
+		expect(model.doGenerateCalls[1]!.prompt.at(-1)!.role).toBe('user');
 	});
 
 	it('charges a step the cached rate for the input its provider served from cache', async () => {

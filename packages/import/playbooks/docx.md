@@ -3,7 +3,7 @@ id: docx
 version: 4
 name: DOCX document
 description: Imports a Word document, keeping its structure and dropping its visual styling.
-modelPurpose: cheap
+modelPurpose: import
 stepBudget: 40
 ---
 

@@ -5,7 +5,7 @@ import { DbModelSelector, type PurposeResolution } from './model-selector.js';
 describe('DbModelSelector (issue #24)', () => {
 	it('resolves a purpose through the injected database read, then through the injected provider factory', async () => {
 		const resolutions: Record<string, PurposeResolution> = {
-			cheap: {
+			import: {
 				provider: 'openai',
 				modelId: 'gpt-4o-mini',
 				params: { pricePerInputMTok: 0.15, pricePerOutputMTok: 0.6, creditsPerEur: 100 }
@@ -33,19 +33,19 @@ describe('DbModelSelector (issue #24)', () => {
 			}
 		});
 
-		const cheap = await selector.resolve('cheap');
-		expect(cheap).toEqual({
+		const extraction = await selector.resolve('import');
+		expect(extraction).toEqual({
 			languageModel: fakeModel,
 			provider: 'openai',
 			modelId: 'gpt-4o-mini',
-			params: resolutions.cheap?.params
+			params: resolutions.import?.params
 		});
 
 		const premium = await selector.resolve('premium');
 		expect(premium.provider).toBe('anthropic');
 		expect(premium.modelId).toBe('claude-sonnet');
 
-		expect(requestedPurposes).toEqual(['cheap', 'premium']);
+		expect(requestedPurposes).toEqual(['import', 'premium']);
 		expect(builtModels).toEqual([
 			{ provider: 'openai', modelId: 'gpt-4o-mini' },
 			{ provider: 'anthropic', modelId: 'claude-sonnet' }

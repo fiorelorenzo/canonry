@@ -3,7 +3,7 @@ id: onenote
 version: 5
 name: OneNote page export
 description: Imports one page from a folder tree of exported OneNote pages, trusting the folder hierarchy for parent/subpage relations.
-modelPurpose: cheap
+modelPurpose: import
 stepBudget: 60
 # The three paragraphs below the opening block explain what this playbook targets and how
 # every OneNote export reaches it. They change no tool call, and they are re-sent to the
