@@ -13,7 +13,7 @@ is `packages/bench`, so the next person to disagree can re-run it rather than ar
 Prices are the gateway's own list on 2026-08-15, converted at that day's ECB reference rate
 (1 EUR = 1.1567 USD), the same rate migration 0024 used.
 
-`image_model_config` is a second table on a second axis (one active row per *feature*, not
+`image_model_config` is a second table on a second axis (one active row per _feature_, not
 per purpose) and it went the same way: migration 0011 seeded `portrait` and `variants` from
 the two model names SPEC.md §9 happens to mention, and left `scene` with no row at all. The
 `scene` section near the bottom is that measurement, run on 2026-08-19 against Replicate's
@@ -26,12 +26,12 @@ same way #334 captured Replicate's, which the `scene` section records in passing
 
 ## The answer
 
-| purpose | was | is | why in one line |
-| --- | --- | --- | --- |
-| `cheap` | `anthropic/claude-haiku-4.5` | **`google/gemini-3.1-flash-lite`** | scores higher on all three tasks, gets all twenty audit pairs right where the incumbent gets eighteen, and costs a fifth as much |
-| `premium` | `anthropic/claude-opus-4.8` | **`openai/gpt-5.4`** | far better at the propagation diff, which is three quarters of the purpose's calls, at a third of the price and half the latency |
-| `multimodal` | nothing, so a scanned page threw | **`google/gemini-3.1-flash-lite`** | every current vision model reads a scan; this one is the fastest and cheapest of them and is already the `cheap` row |
-| `embedding` | `alibaba/qwen3-embedding-4b` | unchanged | already chosen by measurement, and nothing here re-opens it |
+| purpose      | was                              | is                                 | why in one line                                                                                                                  |
+| ------------ | -------------------------------- | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `cheap`      | `anthropic/claude-haiku-4.5`     | **`google/gemini-3.1-flash-lite`** | scores higher on all three tasks, gets all twenty audit pairs right where the incumbent gets eighteen, and costs a fifth as much |
+| `premium`    | `anthropic/claude-opus-4.8`      | **`openai/gpt-5.4`**               | far better at the propagation diff, which is three quarters of the purpose's calls, at a third of the price and half the latency |
+| `multimodal` | nothing, so a scanned page threw | **`google/gemini-3.1-flash-lite`** | every current vision model reads a scan; this one is the fastest and cheapest of them and is already the `cheap` row             |
+| `embedding`  | `alibaba/qwen3-embedding-4b`     | unchanged                          | already chosen by measurement, and nothing here re-opens it                                                                      |
 
 Migration `0028_measured_text_models.sql` writes those rows. The estimated cost of an active
 user's text calls falls from EUR 10.45 a month to EUR 2.59.
@@ -297,13 +297,13 @@ corpora), the best 12 kept; 58 gold questions, MRR, recall at 12 unchanged by an
 0.900). Measured with the words adding passages whenever they matched, before B606 limited them to
 answers the dense leg has started:
 
-| | en | it | p50 added | USD a question |
-| --- | --- | --- | --- | --- |
-| none | 0.887 | 0.875 | | |
-| `voyage/rerank-2.5-lite` | 0.964 | 0.917 | 222 ms | 0.00003 |
-| `voyage/rerank-2.5` | 0.982 | 0.933 | 208 ms | 0.00007 |
-| `cohere/rerank-v3.5` | 0.964 | 0.933 | 259 ms | 0.002 |
-| `cohere/rerank-v4-fast` | 1.000 | 0.950 | 238 ms | 0.002 |
+|                          | en    | it    | p50 added | USD a question |
+| ------------------------ | ----- | ----- | --------- | -------------- |
+| none                     | 0.887 | 0.875 |           |                |
+| `voyage/rerank-2.5-lite` | 0.964 | 0.917 | 222 ms    | 0.00003        |
+| `voyage/rerank-2.5`      | 0.982 | 0.933 | 208 ms    | 0.00007        |
+| `cohere/rerank-v3.5`     | 0.964 | 0.933 | 259 ms    | 0.002          |
+| `cohere/rerank-v4-fast`  | 1.000 | 0.950 | 238 ms    | 0.002          |
 
 The gateway lists the first two Cohere models at price zero and bills 0.002 USD a search. Every one
 costs money per question, so none is shipped without Lorenzo's word. It was given on 2026-12-25
@@ -331,14 +331,14 @@ answerable questions, 60 of them written from passages picked by a seed before a
 third of those sharing no word with the passage; each model at its floor. Recall at 12 of the gold
 quote, and MRR of the first right source:
 
-| group (n)           | qwen3          | qwen3 + rerank     | voyage         | voyage + rerank |
-| ------------------- | -------------- | ------------------ | -------------- | --------------- |
-| all (92)            | 0.891 / 0.665  | **0.940 / 0.932**  | 0.908 / 0.736  | 0.962 / 0.949   |
-| written apart (32)  | 0.969 / 0.843  | 0.984 / 0.977      | 0.984 / 0.904  | 0.984 / 0.979   |
-| seeded (60)         | 0.850 / 0.570  | 0.917 / 0.908      | 0.867 / 0.647  | 0.950 / 0.933   |
-| English (38)        | 0.908 / 0.569  | 0.961 / 0.974      | 0.961 / 0.762  | 0.961 / 0.961   |
-| Italian (54)        | 0.880 / 0.732  | 0.926 / 0.903      | 0.870 / 0.718  | 0.963 / 0.941   |
-| no shared word (20) | 0.600 / 0.255  | 0.800 / 0.800      | 0.650 / 0.301  | 0.850 / 0.850   |
+| group (n)           | qwen3         | qwen3 + rerank    | voyage        | voyage + rerank |
+| ------------------- | ------------- | ----------------- | ------------- | --------------- |
+| all (92)            | 0.891 / 0.665 | **0.940 / 0.932** | 0.908 / 0.736 | 0.962 / 0.949   |
+| written apart (32)  | 0.969 / 0.843 | 0.984 / 0.977     | 0.984 / 0.904 | 0.984 / 0.979   |
+| seeded (60)         | 0.850 / 0.570 | 0.917 / 0.908     | 0.867 / 0.647 | 0.950 / 0.933   |
+| English (38)        | 0.908 / 0.569 | 0.961 / 0.974     | 0.961 / 0.762 | 0.961 / 0.961   |
+| Italian (54)        | 0.880 / 0.732 | 0.926 / 0.903     | 0.870 / 0.718 | 0.963 / 0.941   |
+| no shared word (20) | 0.600 / 0.255 | 0.800 / 0.800     | 0.650 / 0.301 | 0.850 / 0.850   |
 
 Question by question, reranking qwen3 is better on the first source's rank 34 times and worse once
 (recall 5 and 0). Voyage against qwen3, both reranked, is 3 and 1 (recall 2 and 0): no difference
@@ -355,21 +355,72 @@ lost 4 of 75 held out. The floors that lose none (0.30 and under) empty 5 of 63.
 unanswerable questions about the real world written apart is emptied under 0.50: they score like
 answers (median 0.62). Ask would still list what the words find for 19 of the 63.
 
+## December 2026: which model reads an import (LOR-1792)
+
+Reading an imported document now has a `model_config` purpose of its own, `import`, so it can move
+to another model from `/admin/models` without touching what a save runs, and with no deploy. **It
+stays on `google/gemini-3.1-flash-lite`**: the migration copies whatever the deployment's active
+`cheap` row is.
+
+`anthropic/claude-haiku-5.5` was the candidate, ahead on the December `extract` task above. It was
+measured again on 2026-12-25 with `bench run --tier standard --suite import`, the product's whole
+import job, twice, at its default reasoning and with reasoning off (`reasoning: 'none'`): the
+notebook's page scope and eight pages of a section, the sample world's World Anvil and OneNote
+exports, the real Kanka campaign and the ten Italian and English notes (`atlante`). The OneNote,
+one-page and Kanka groups ran once per arm in the first repeat (Kanka twice). The rule, fixed
+before the third arm ran: take the best Haiku arm if, summed over the labelled corpora, it finds
+at most 3% fewer of the entries the labels require, proposes at most 10% more wrong ones, and
+takes at most 1.5 times as long per page.
+
+Labelled corpora (World Anvil, OneNote, the two notebook scopes), both repeats summed:
+
+|                                 | Flash-Lite | Haiku 5.5 | Haiku 5.5, reasoning off |
+| ------------------------------- | ---------- | --------- | ------------------------ |
+| required entries found (of 241) | 156        | 155       | 140                      |
+| entries matching a label        | 178        | 186       | 161                      |
+| wrong entries                   | 19         | 24        | 20                       |
+| seconds per page                | 16.0       | 25.6      | 16.5                     |
+| USD per page                    | 0.0153     | 0.0037    | 0.0024                   |
+| output tokens                   | 80,847     | 419,177   | 251,478                  |
+
+Neither Haiku arm passes: at its default it proposes 26% more wrong entries and takes 1.6 times
+as long, and with reasoning off it finds 10% fewer. Evidence stayed in the source and nothing was
+applied in any run.
+
+- **World Anvil, 32 required.** All four Haiku runs found 29 and missed the same three: it files
+  sessions 2 to 4 as aliases of "Session 1". Flash-Lite found 31 and 32. Relation recall was
+  0.11 for Flash-Lite and 0.04 for Haiku.
+- **Italian and English notes, no labels.** Entries, then how many distinct things they are and
+  how many repeat one (a second language, a second name), read by hand with the names shuffled
+  and the arm hidden: Flash-Lite 43 and 40 entries (36 and 33 things, 7 repeats each), Haiku 91
+  and 85 (76 and 63, 15 and 22), reasoning off 77 and 69 (63 and 50, 12 and 16, and 5 that are not
+  entries). Haiku's extra entries are mostly real: rooms, the three seals, chapters. It also
+  proposed two entries under one name in one run of each arm, which Flash-Lite did not.
+- **Kanka, entries by kind** (characters, places, factions, events): Flash-Lite 12, 9, 4, 2;
+  Haiku 5, 7, 4, 2; reasoning off 12, 10, 4, 2.
+- One notebook re-import at Haiku's default proposed 17 changes where the rule is none.
+
+Haiku is four to six times cheaper per page. Re-run it if the loop starts merging aliases less
+eagerly, or if import cost becomes what matters.
+
+Haiku refuses a request that ends on the model's own turn, so the loop now answers a turn that
+called no tool with a short message of its own, and any Claude model can be put on the row.
+
 ## What was measured, and why it is measurable at all
 
 The temptation with a model benchmark is to write fresh prompts for it. That measures the
 prompts. Every task below instead runs **the product's own function** with the candidate
 swapped into `model_config`, which is exactly what an admin does at `/admin/models`:
 
-| Purpose | Task | What runs | How it is scored |
-| --- | --- | --- | --- |
-| `cheap` | `rank` | `writePlanRationale` | `@canonry/eval`'s propagation corpus, eleven cases over three worlds plus three of them re-run in Italian, fourteen in all. Recall of the entries a GM wants, minus the noise kept, plus whether the plan came back in the locale it was asked for |
-| `cheap` | `audit` | `judgeStatementPair` | twenty labelled statement pairs, ten of which deliberately do **not** disagree. Balanced accuracy |
-| `cheap` | `extract` | `GatewayDriver`, the real tool loop | seven documents across four export formats, scored against the corpus's own per-document gold |
-| `premium` | `diff` | `writeEntityDiff` | eleven propagated updates, judged |
-| `premium` | `complete` | `completeEntry` | five thin entries, judged |
-| `premium` | `ask` | `runAsk` | eighteen questions over the indexed corpus, judged, three of them unanswerable on purpose |
-| `multimodal` | `page` | `renderPage` plus a vision call | three scanned pages with no text layer, scored on character accuracy against the page the corpus printed and on the entities read off it |
+| Purpose      | Task       | What runs                           | How it is scored                                                                                                                                                                                                                                   |
+| ------------ | ---------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cheap`      | `rank`     | `writePlanRationale`                | `@canonry/eval`'s propagation corpus, eleven cases over three worlds plus three of them re-run in Italian, fourteen in all. Recall of the entries a GM wants, minus the noise kept, plus whether the plan came back in the locale it was asked for |
+| `cheap`      | `audit`    | `judgeStatementPair`                | twenty labelled statement pairs, ten of which deliberately do **not** disagree. Balanced accuracy                                                                                                                                                  |
+| `cheap`      | `extract`  | `GatewayDriver`, the real tool loop | seven documents across four export formats, scored against the corpus's own per-document gold                                                                                                                                                      |
+| `premium`    | `diff`     | `writeEntityDiff`                   | eleven propagated updates, judged                                                                                                                                                                                                                  |
+| `premium`    | `complete` | `completeEntry`                     | five thin entries, judged                                                                                                                                                                                                                          |
+| `premium`    | `ask`      | `runAsk`                            | eighteen questions over the indexed corpus, judged, three of them unanswerable on purpose                                                                                                                                                          |
+| `multimodal` | `page`     | `renderPage` plus a vision call     | three scanned pages with no text layer, scored on character accuracy against the page the corpus printed and on the entities read off it                                                                                                           |
 
 The three prose tasks are scored by **two judges from different houses**
 (`openai/gpt-5.4` and `anthropic/claude-opus-4.8`), and a case is zeroed only when **both**
@@ -389,13 +440,13 @@ before an hour of benchmark starts. Five could not produce a structured object a
 every Loremaster call in this product is a `generateObject`, so that is disqualifying at
 any price:
 
-| Candidate | What happened |
-| --- | --- |
-| `alibaba/qwen3.5-flash` | refuses `json_object` unless the word "json" appears in the messages, which this codebase does not write |
-| `deepseek/deepseek-v4-flash` | no object matching the schema |
-| `moonshotai/kimi-k2.5` | a response the SDK could not parse |
-| `openai/gpt-oss-120b` | no object matching the schema |
-| `zai/glm-4.7` | no object matching the schema (its cheap sibling `glm-4.7-flash` passes) |
+| Candidate                    | What happened                                                                                            |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `alibaba/qwen3.5-flash`      | refuses `json_object` unless the word "json" appears in the messages, which this codebase does not write |
+| `deepseek/deepseek-v4-flash` | no object matching the schema                                                                            |
+| `moonshotai/kimi-k2.5`       | a response the SDK could not parse                                                                       |
+| `openai/gpt-oss-120b`        | no object matching the schema                                                                            |
+| `zai/glm-4.7`                | no object matching the schema (its cheap sibling `glm-4.7-flash` passes)                                 |
 
 A sixth, `xai/grok-4.1-fast-non-reasoning`, passed preflight and then failed under load:
 every call carrying the eight-tool import surface, and every `generateObject` whose schema
@@ -412,17 +463,17 @@ what each actually consumed. `weighted` weights each task by the calls it carrie
 (extraction 214, audit 240, ranking 80) rather than treating them as equal; on this purpose
 the two orderings agree.
 
-| model | rank | audit | extract | mean | weighted | fail % | median ms | EUR / month |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| **google/gemini-3.1-flash-lite** | 0.874 | **1.000** | **0.839** | **0.904** | **0.917** | 0 | 6026 | 1.74 |
-| anthropic/claude-haiku-4.5 (was active) | 0.848 | 0.900 | 0.825 | 0.858 | 0.862 | 0 | 11851 | 7.84 |
-| google/gemini-2.5-flash-lite | 0.870 | 0.800 | 0.820 | 0.830 | 0.819 | 0 | 2580 | **0.35** |
-| mistral/mistral-small | 0.873 | 0.850 | 0.738 | 0.821 | 0.809 | 0 | 3468 | 0.90 |
-| openai/gpt-4.1-nano | 0.829 | 0.700 | 0.829 | 0.786 | 0.771 | 0 | 5520 | 0.67 |
-| openai/gpt-5-nano | 0.864 | 0.700 | 0.742 | 0.769 | 0.741 | 0 | 23537 | 2.61 |
-| openai/gpt-5-mini | 0.854 | 0.650 | 0.778 | 0.761 | 0.732 | 0 | 32593 | 6.31 |
-| zai/glm-4.7-flash † | 0.838 | 0.600 | 0.648 | 0.695 | 0.655 | 0 | 8082 | 0.60 |
-| xai/grok-4.1-fast-non-reasoning | 0.057 | 0.950 | 0.314 | 0.440 | 0.561 | 49 | 917 | 0.14 |
+| model                                   | rank  | audit     | extract   | mean      | weighted  | fail % | median ms | EUR / month |
+| --------------------------------------- | ----- | --------- | --------- | --------- | --------- | ------ | --------- | ----------- |
+| **google/gemini-3.1-flash-lite**        | 0.874 | **1.000** | **0.839** | **0.904** | **0.917** | 0      | 6026      | 1.74        |
+| anthropic/claude-haiku-4.5 (was active) | 0.848 | 0.900     | 0.825     | 0.858     | 0.862     | 0      | 11851     | 7.84        |
+| google/gemini-2.5-flash-lite            | 0.870 | 0.800     | 0.820     | 0.830     | 0.819     | 0      | 2580      | **0.35**    |
+| mistral/mistral-small                   | 0.873 | 0.850     | 0.738     | 0.821     | 0.809     | 0      | 3468      | 0.90        |
+| openai/gpt-4.1-nano                     | 0.829 | 0.700     | 0.829     | 0.786     | 0.771     | 0      | 5520      | 0.67        |
+| openai/gpt-5-nano                       | 0.864 | 0.700     | 0.742     | 0.769     | 0.741     | 0      | 23537     | 2.61        |
+| openai/gpt-5-mini                       | 0.854 | 0.650     | 0.778     | 0.761     | 0.732     | 0      | 32593     | 6.31        |
+| zai/glm-4.7-flash †                     | 0.838 | 0.600     | 0.648     | 0.695     | 0.655     | 0      | 8082      | 0.60        |
+| xai/grok-4.1-fast-non-reasoning         | 0.057 | 0.950     | 0.314     | 0.440     | 0.561     | 49     | 917       | 0.14        |
 
 † not in `KNOWN_PROVIDERS`.
 
@@ -430,17 +481,17 @@ the two orderings agree.
 hides the number that matters, so here it is unpacked, over ten pairs that disagree and ten
 that deliberately do not:
 
-| model | balanced accuracy | false-flag rate | miss rate |
-| --- | --- | --- | --- |
-| google/gemini-3.1-flash-lite | **1.000** | 0.00 | 0.00 |
-| xai/grok-4.1-fast-non-reasoning | 0.950 | 0.00 | 0.10 |
-| anthropic/claude-haiku-4.5 | 0.900 | 0.10 | 0.10 |
-| mistral/mistral-small | 0.850 | 0.20 | 0.10 |
-| google/gemini-2.5-flash-lite | 0.800 | **0.40** | 0.00 |
-| openai/gpt-4.1-nano | 0.700 | 0.40 | 0.20 |
-| openai/gpt-5-nano | 0.700 | 0.00 | **0.60** |
-| openai/gpt-5-mini | 0.650 | 0.00 | **0.70** |
-| zai/glm-4.7-flash | 0.600 | **0.70** | 0.10 |
+| model                           | balanced accuracy | false-flag rate | miss rate |
+| ------------------------------- | ----------------- | --------------- | --------- |
+| google/gemini-3.1-flash-lite    | **1.000**         | 0.00            | 0.00      |
+| xai/grok-4.1-fast-non-reasoning | 0.950             | 0.00            | 0.10      |
+| anthropic/claude-haiku-4.5      | 0.900             | 0.10            | 0.10      |
+| mistral/mistral-small           | 0.850             | 0.20            | 0.10      |
+| google/gemini-2.5-flash-lite    | 0.800             | **0.40**        | 0.00      |
+| openai/gpt-4.1-nano             | 0.700             | 0.40            | 0.20      |
+| openai/gpt-5-nano               | 0.700             | 0.00            | **0.60**  |
+| openai/gpt-5-mini               | 0.650             | 0.00            | **0.70**  |
+| zai/glm-4.7-flash               | 0.600             | **0.70**        | 0.10      |
 
 Both error directions ruin the feature and they ruin it differently. A false flag is
 SPEC.md §5.1's "the copilot becomes noise" arriving through the audit door, and
@@ -512,11 +563,11 @@ than of any model.
 A live comparison of the three formats a GM can get for one page, on the corpus's own
 `Geografia delle Isole` through `gemini-3.1-flash-lite`, 2026-08-23, one document each:
 
-| format | playbook | credits | proposals | what it found |
-| --- | --- | --- | --- | --- |
-| `.mht` | `onenote` | 0.7228 | 4 | the place, the character, the faction he belongs to, and the treatise |
-| `.pdf` | `pdf` | 0.4245 | 3 | the place, the character, the treatise |
-| `.docx` | `docx` | 0.3046 | 2 | the place, the character |
+| format  | playbook  | credits | proposals | what it found                                                         |
+| ------- | --------- | ------- | --------- | --------------------------------------------------------------------- |
+| `.mht`  | `onenote` | 0.7228  | 4         | the place, the character, the faction he belongs to, and the treatise |
+| `.pdf`  | `pdf`     | 0.4245  | 3         | the place, the character, the treatise                                |
+| `.docx` | `docx`    | 0.3046  | 2         | the place, the character                                              |
 
 `.mht` costs the most and returns the most, and it is the only one of the three that picked up
 the faction. That is not a clean per-format comparison, because each row runs a different
@@ -531,20 +582,20 @@ through `packages/import`'s own `extractPdfPageTexts`: a typed sheet photographe
 slight angle, a second-generation photocopy with speckle and low contrast, and a
 handwriting-style note on lined paper.
 
-| model | page | median ms | EUR / month |
-| --- | --- | --- | --- |
-| anthropic/claude-sonnet-4.6 | 0.781 | 8559 | 0.16 |
-| **google/gemini-3.1-flash-lite** | 0.756 | **1933** | **0.01** |
-| google/gemini-2.5-flash-lite | 0.755 | 1691 | 0.01 |
-| alibaba/qwen3.5-flash | 0.750 | 8826 | 0.01 |
-| mistral/ministral-14b | 0.726 | 4389 | 0.01 |
-| mistral/pixtral-12b | 0.724 | 4396 | 0.01 |
-| anthropic/claude-haiku-4.5 | 0.720 | 4645 | 0.05 |
-| google/gemini-3-flash | 0.720 | 19481 | 0.21 |
-| openai/gpt-5-mini | 0.713 | 17565 | 0.06 |
-| openai/gpt-4.1-nano | 0.690 | 2296 | 0.01 |
-| openai/gpt-5-nano | 0.652 | 22878 | 0.03 |
-| xai/grok-4.1-fast-non-reasoning | 0.217 | 1599 | 0.01 |
+| model                            | page  | median ms | EUR / month |
+| -------------------------------- | ----- | --------- | ----------- |
+| anthropic/claude-sonnet-4.6      | 0.781 | 8559      | 0.16        |
+| **google/gemini-3.1-flash-lite** | 0.756 | **1933**  | **0.01**    |
+| google/gemini-2.5-flash-lite     | 0.755 | 1691      | 0.01        |
+| alibaba/qwen3.5-flash            | 0.750 | 8826      | 0.01        |
+| mistral/ministral-14b            | 0.726 | 4389      | 0.01        |
+| mistral/pixtral-12b              | 0.724 | 4396      | 0.01        |
+| anthropic/claude-haiku-4.5       | 0.720 | 4645      | 0.05        |
+| google/gemini-3-flash            | 0.720 | 19481     | 0.21        |
+| openai/gpt-5-mini                | 0.713 | 17565     | 0.06        |
+| openai/gpt-4.1-nano              | 0.690 | 2296      | 0.01        |
+| openai/gpt-5-nano                | 0.652 | 22878     | 0.03        |
+| xai/grok-4.1-fast-non-reasoning  | 0.217 | 1599      | 0.01        |
 
 **The honest reading is that this is not a hard task for anything current.** Character
 accuracy against the page the corpus printed is 0.94 to 1.00 for every candidate except
@@ -566,19 +617,19 @@ Eleven candidates over three tasks. The `mean` column treats the three as equal;
 purpose that is not a detail: `diff` is 190 of 242 calls and `complete` is twelve. The two
 columns disagree about the winner, which is exactly why both are printed.
 
-| model | diff | complete | ask | mean | weighted | median ms | EUR / month |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| **openai/gpt-5.4** | **0.958** | 0.704 | 0.778 | **0.813** | **0.916** | **2397** | 0.84 |
-| xai/grok-4.3 | 0.843 | 0.583 | 0.717 | 0.714 | 0.809 | 8351 | 0.66 |
-| openai/gpt-5-mini | 0.848 | 0.408 | 0.719 | 0.658 | 0.805 | 20693 | 0.60 |
-| google/gemini-3.1-pro-preview | 0.830 | 0.317 | 0.760 | 0.635 | 0.793 | 18261 | 5.10 |
-| google/gemini-3-flash | 0.822 | 0.242 | 0.626 | 0.563 | 0.761 | 13308 | 1.95 |
-| anthropic/claude-opus-4.8 (was active) | 0.723 | **0.833** | **0.861** | 0.806 | 0.752 | 4312 | 2.61 |
-| openai/gpt-5.2 | 0.601 | 0.642 | 0.767 | 0.670 | 0.630 | 3543 | 0.77 |
-| anthropic/claude-sonnet-4.6 | 0.614 | 0.333 | 0.702 | 0.550 | 0.614 | 6144 | 1.21 |
-| google/gemini-2.5-flash | 0.576 | 0.204 | 0.677 | 0.486 | 0.574 | 8404 | 0.69 |
-| anthropic/claude-haiku-4.5 | 0.326 | 0.608 | 0.637 | 0.524 | 0.391 | 3184 | 0.38 |
-| mistral/mistral-large-3 | 0.424 | 0.000 | 0.312 | 0.245 | 0.385 | 4343 | 0.14 |
+| model                                  | diff      | complete  | ask       | mean      | weighted  | median ms | EUR / month |
+| -------------------------------------- | --------- | --------- | --------- | --------- | --------- | --------- | ----------- |
+| **openai/gpt-5.4**                     | **0.958** | 0.704     | 0.778     | **0.813** | **0.916** | **2397**  | 0.84        |
+| xai/grok-4.3                           | 0.843     | 0.583     | 0.717     | 0.714     | 0.809     | 8351      | 0.66        |
+| openai/gpt-5-mini                      | 0.848     | 0.408     | 0.719     | 0.658     | 0.805     | 20693     | 0.60        |
+| google/gemini-3.1-pro-preview          | 0.830     | 0.317     | 0.760     | 0.635     | 0.793     | 18261     | 5.10        |
+| google/gemini-3-flash                  | 0.822     | 0.242     | 0.626     | 0.563     | 0.761     | 13308     | 1.95        |
+| anthropic/claude-opus-4.8 (was active) | 0.723     | **0.833** | **0.861** | 0.806     | 0.752     | 4312      | 2.61        |
+| openai/gpt-5.2                         | 0.601     | 0.642     | 0.767     | 0.670     | 0.630     | 3543      | 0.77        |
+| anthropic/claude-sonnet-4.6            | 0.614     | 0.333     | 0.702     | 0.550     | 0.614     | 6144      | 1.21        |
+| google/gemini-2.5-flash                | 0.576     | 0.204     | 0.677     | 0.486     | 0.574     | 8404      | 0.69        |
+| anthropic/claude-haiku-4.5             | 0.326     | 0.608     | 0.637     | 0.524     | 0.391     | 3184      | 0.38        |
+| mistral/mistral-large-3                | 0.424     | 0.000     | 0.312     | 0.245     | 0.385     | 4343      | 0.14        |
 
 Nothing failed a call. Every zero above is an output the judges read and scored.
 
@@ -819,13 +870,13 @@ entry text it actually shows. A case counts as portrait-shaped only when neither
 place or a moment, the same both-judges rule `judge.ts` documents. **usable** is the two
 judges' yes/no on "would you put this in that entry's body as it stands", out of twelve.
 
-| arm | prompt | shape | subject | adherence | usable | wall ms | predict s | USD/image | EUR/image |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| **bytedance/seedream-4** | scene | 6/6 | 6/6 | **0.938** | **12/12** | 12233 | 10.9 | 0.030 | 0.0259 |
-| black-forest-labs/flux-1.1-pro | scene | 6/6 | 6/6 | 0.813 | 12/12 | 3299 | 2.5 | 0.040 | 0.0346 |
-| black-forest-labs/flux-schnell | scene | 6/6 | 6/6 | 0.771 | 12/12 | 64499 | **3.1** | **0.003** | **0.0026** |
-| prunaai/p-image (the `portrait` row) | scene | 6/6 | 6/6 | 0.708 | 12/12 | 2067 | 1.1 | 0.005 | 0.0043 |
-| prunaai/p-image, control | portrait | 6/6 | 6/6 | 0.625 | 10/12 | 1865 | 1.1 | 0.005 | 0.0043 |
+| arm                                  | prompt   | shape | subject | adherence | usable    | wall ms | predict s | USD/image | EUR/image  |
+| ------------------------------------ | -------- | ----- | ------- | --------- | --------- | ------- | --------- | --------- | ---------- |
+| **bytedance/seedream-4**             | scene    | 6/6   | 6/6     | **0.938** | **12/12** | 12233   | 10.9      | 0.030     | 0.0259     |
+| black-forest-labs/flux-1.1-pro       | scene    | 6/6   | 6/6     | 0.813     | 12/12     | 3299    | 2.5       | 0.040     | 0.0346     |
+| black-forest-labs/flux-schnell       | scene    | 6/6   | 6/6     | 0.771     | 12/12     | 64499   | **3.1**   | **0.003** | **0.0026** |
+| prunaai/p-image (the `portrait` row) | scene    | 6/6   | 6/6     | 0.708     | 12/12     | 2067    | 1.1       | 0.005     | 0.0043     |
+| prunaai/p-image, control             | portrait | 6/6   | 6/6     | 0.625     | 10/12     | 1865    | 1.1       | 0.005     | 0.0043     |
 
 `wall ms` is the median the bench measured end to end; `predict s` is Replicate's own
 `metrics.predict_time` for the same predictions. The two disagree wildly for one model and
@@ -935,11 +986,11 @@ carries each model's own `aspect_ratio` enum, read from its Replicate schema, an
 save and the submission refuse a value the target model does not list rather than letting
 Replicate fall back to its default, which is the failure this issue is.
 
-| feature | row's shape | model | why |
-| --- | --- | --- | --- |
-| `portrait` | `3:2` | prunaai/p-image | the shape #332 chose to follow the cover band, since superseded per entity type (below) |
-| `variants` | `3:2` | black-forest-labs/flux-schnell | four alternates of what `portrait` produces, so it has to match |
-| `scene` | `16:9` | bytedance/seedream-4 | measured: every arm of the #258 sweep rendered at 16:9 |
+| feature    | row's shape | model                          | why                                                                                     |
+| ---------- | ----------- | ------------------------------ | --------------------------------------------------------------------------------------- |
+| `portrait` | `3:2`       | prunaai/p-image                | the shape #332 chose to follow the cover band, since superseded per entity type (below) |
+| `variants` | `3:2`       | black-forest-labs/flux-schnell | four alternates of what `portrait` produces, so it has to match                         |
+| `scene`    | `16:9`      | bytedance/seedream-4           | measured: every arm of the #258 sweep rendered at 16:9                                  |
 
 **The row is no longer what a cover is generated at, and this is the one claim in this file
 that a later decision moved.** Round twelve's Q5 (#366) added a per-request `aspectRatio` to

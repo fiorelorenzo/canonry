@@ -58,9 +58,9 @@ describe('loadPlaybook', () => {
 		expect(playbook.systemPrompt.startsWith('---')).toBe(false);
 	});
 
-	it('defaults modelPurpose to cheap when the frontmatter omits it', () => {
+	it('defaults modelPurpose to import when the frontmatter omits it', () => {
 		const source = VALID_SOURCE.replace('modelPurpose: premium\n', '');
-		expect(loadPlaybook(source).modelPurpose).toBe('cheap');
+		expect(loadPlaybook(source).modelPurpose).toBe('import');
 	});
 
 	it('exposes version through the playbookVersion accessor (SPEC 4.6, 6.2, 6.4 fingerprint)', () => {
@@ -129,7 +129,7 @@ describe('loadBuiltinPlaybook', () => {
 
 		expect(playbook.id).toBe('generic');
 		expect(playbook.version).toBe(4);
-		expect(playbook.modelPurpose).toBe('cheap');
+		expect(playbook.modelPurpose).toBe('import');
 		expect(playbook.stepBudget).toBeGreaterThan(0);
 		expect(playbook.tools).toEqual([
 			'source_list',

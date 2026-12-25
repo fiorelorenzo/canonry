@@ -53,7 +53,7 @@ function parseArgs(argv: string[]): Args {
 		else throw new Error(`unknown flag ${flag}`);
 	}
 	if (args.purposes.length === 0 && !args.preflight) {
-		args.purposes = ['cheap', 'premium', 'multimodal'];
+		args.purposes = ['cheap', 'premium', 'multimodal', 'import'];
 	}
 	return args;
 }

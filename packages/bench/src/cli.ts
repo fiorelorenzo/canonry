@@ -52,7 +52,7 @@ const baselinesDir = path.join(packageRoot, 'baselines');
 
 const BUDGET_USD: Record<Tier, number> = { smoke: 0.25, standard: 1.5, full: 6 };
 const REPEATS: Record<Tier, number> = { smoke: 1, standard: 2, full: 3 };
-const PURPOSES: readonly string[] = ['cheap', 'premium', 'multimodal', 'embedding'];
+const PURPOSES: readonly string[] = ['cheap', 'premium', 'multimodal', 'embedding', 'import'];
 
 const HELP = `pnpm bench <command>
 

@@ -3490,7 +3490,8 @@ export const it: Messages = {
 				image:
 					'Immagine (scopo testuale; vedi Modelli immagine più sotto per il generatore vero e proprio)',
 				rerank:
-					'Riordino - riordina ciò che una ricerca ha trovato. Salvando si accende; si spegne solo nel database (model_config, active = false)'
+					'Riordino - riordina ciò che una ricerca ha trovato. Salvando si accende; si spegne solo nel database (model_config, active = false)',
+				import: 'Importazione - lettura dei documenti importati'
 			},
 			saved: 'Salvato. Ha effetto immediatamente.',
 			indexingIntroPre:

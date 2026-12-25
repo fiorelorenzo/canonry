@@ -3,7 +3,7 @@ id: pdf
 version: 4
 name: PDF document
 description: Imports a PDF, reading its text layer first and looking at any page that has none.
-modelPurpose: cheap
+modelPurpose: import
 stepBudget: 40
 ---
 

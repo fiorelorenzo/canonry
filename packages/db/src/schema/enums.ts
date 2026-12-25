@@ -43,7 +43,9 @@ export const modelPurposeEnum = pgEnum('model_purpose', [
 	'multimodal',
 	'embedding',
 	'image',
-	'rerank'
+	'rerank',
+	// LOR-1792: reading imported documents, apart from the cheap work of a save.
+	'import'
 ]);
 export type ModelPurpose = (typeof modelPurposeEnum.enumValues)[number];
 

@@ -11,7 +11,7 @@ id: docx
 version: 4
 name: DOCX document
 description: Imports a Word document, keeping its structure and dropping its visual styling.
-modelPurpose: cheap
+modelPurpose: import
 stepBudget: 40
 ---
 
@@ -116,7 +116,7 @@ id: generic
 version: 4
 name: Generic fallback
 description: Handles any export a source-specific playbook does not recognise yet, one document at a time.
-modelPurpose: cheap
+modelPurpose: import
 stepBudget: 40
 ---
 
@@ -223,7 +223,7 @@ id: kanka
 version: 5
 name: Kanka campaign export
 description: Imports a Kanka campaign export, one entry at a time, with its relations.
-modelPurpose: cheap
+modelPurpose: import
 stepBudget: 50
 ---
 
@@ -334,7 +334,7 @@ id: obsidian
 version: 5
 name: Obsidian vault
 description: Imports a folder or zip of an Obsidian vault, treating every wikilink as a candidate relation.
-modelPurpose: cheap
+modelPurpose: import
 stepBudget: 60
 ---
 
@@ -562,7 +562,7 @@ id: onenote
 version: 5
 name: OneNote page export
 description: Imports one page from a folder tree of exported OneNote pages, trusting the folder hierarchy for parent/subpage relations.
-modelPurpose: cheap
+modelPurpose: import
 stepBudget: 60
 # The three paragraphs below the opening block explain what this playbook targets and how
 # every OneNote export reaches it. They change no tool call, and they are re-sent to the
@@ -788,7 +788,7 @@ id: pdf
 version: 4
 name: PDF document
 description: Imports a PDF, reading its text layer first and looking at any page that has none.
-modelPurpose: cheap
+modelPurpose: import
 stepBudget: 40
 ---
 
@@ -916,7 +916,7 @@ id: world-anvil
 version: 4
 name: World Anvil Full World Export
 description: Imports a World Anvil Full World Export zip (JSON plus HTML), mapping article templates onto entity types.
-modelPurpose: cheap
+modelPurpose: import
 stepBudget: 50
 ---
 

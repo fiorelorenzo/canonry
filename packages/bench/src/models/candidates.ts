@@ -21,7 +21,7 @@
  * `KNOWN_PROVIDERS` and a note saying what it scored.
  */
 
-export type BenchPurpose = 'cheap' | 'premium' | 'multimodal';
+export type BenchPurpose = 'cheap' | 'premium' | 'multimodal' | 'import';
 
 export interface Candidate {
 	/** The gateway slug, `provider/model`. Split on the first `/` for `model_config`. */
@@ -87,7 +87,14 @@ export const MULTIMODAL_CANDIDATES: Candidate[] = [
 	{ slug: 'openai/gpt-6.1-terra', why: 'four times the incumbent input price' }
 ];
 
+/** `import` reads an uploaded document and proposes what is in it (LOR-1792). */
+export const IMPORT_CANDIDATES: Candidate[] = [
+	{ slug: 'google/gemini-3.1-flash-lite', why: 'the incumbent, 0.25/1.50', incumbent: true },
+	{ slug: 'anthropic/claude-haiku-5.5', why: '0.10/0.50, measured in LOR-1792' }
+];
+
 export const CANDIDATES: Record<BenchPurpose, Candidate[]> = {
+	import: IMPORT_CANDIDATES,
 	cheap: CHEAP_CANDIDATES,
 	premium: PREMIUM_CANDIDATES,
 	multimodal: MULTIMODAL_CANDIDATES

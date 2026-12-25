@@ -40,7 +40,7 @@ export class PlaybookValidationError extends Error {
 	}
 }
 
-export type ImportModelPurpose = 'cheap' | 'premium' | 'multimodal';
+export type ImportModelPurpose = 'import' | 'premium' | 'multimodal';
 
 export interface LoadedPlaybook {
 	id: string;
@@ -84,7 +84,7 @@ const FRONTMATTER_SCHEMA = z.object({
 		.transform(Number),
 	name: z.string().min(1, 'name must not be empty'),
 	description: z.string().min(1, 'description must not be empty'),
-	modelPurpose: z.enum(['cheap', 'premium', 'multimodal']).optional(),
+	modelPurpose: z.enum(['import', 'premium', 'multimodal']).optional(),
 	stepBudget: z
 		.string()
 		.regex(/^[1-9][0-9]*$/, 'stepBudget must be a positive integer')
@@ -239,7 +239,7 @@ export function loadPlaybook(source: string, options: LoadPlaybookOptions = {}):
 		version: parsed.data.version,
 		name: parsed.data.name,
 		description: parsed.data.description,
-		modelPurpose: parsed.data.modelPurpose ?? 'cheap',
+		modelPurpose: parsed.data.modelPurpose ?? 'import',
 		stepBudget: parsed.data.stepBudget,
 		...(parsed.data.hardBytesThreshold === undefined
 			? {}

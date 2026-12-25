@@ -3,7 +3,7 @@ id: obsidian
 version: 5
 name: Obsidian vault
 description: Imports a folder or zip of an Obsidian vault, treating every wikilink as a candidate relation.
-modelPurpose: cheap
+modelPurpose: import
 stepBudget: 60
 ---
 
