@@ -1496,6 +1496,13 @@ export const it: Messages = {
 		},
 
 		diffCard: {
+			keptPassage: (block) =>
+				block === 'secret'
+					? 'Nascosto ai giocatori: un segreto'
+					: 'Nascosto ai giocatori: una nota del GM',
+			openKept: 'Scrivi il nuovo passo nel testo aperto',
+			openKeptNote:
+				'Ciò che questa bozza aggiunge su un segreto resta nascosto ai giocatori. Nel testo aperto, rivelare la voce può mostrarglielo.',
 			newEntry: 'Nuova voce',
 			accepted: 'accettata',
 			rejected: 'rifiutata',

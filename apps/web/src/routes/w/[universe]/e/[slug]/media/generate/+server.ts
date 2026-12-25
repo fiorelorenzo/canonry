@@ -29,6 +29,7 @@ import {
 	generateImages
 } from '@canonry/media';
 import type { ShippedEntityKind } from '@canonry/db/schema';
+import { stripSecretsForPlayers } from '@canonry/lang';
 import { stripMentionSyntax } from '#lib/markdown.ts';
 import { COVER_ASPECT_RATIO } from '#lib/components/media/cover-crop.ts';
 import { messages } from '#lib/i18n/index.ts';
@@ -121,7 +122,8 @@ export const POST: RequestHandler = async ({ request, params, locals }) => {
 			entity: {
 				id: context.entity.id,
 				name: context.entity.name,
-				description: stripMentionSyntax(context.entity.body)
+				// LOR-1979: the picture can reach the players, so nothing of a secret goes into it.
+				description: stripMentionSyntax(stripSecretsForPlayers(context.entity.body))
 			},
 			feature,
 			userId: context.userId,

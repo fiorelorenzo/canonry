@@ -16,6 +16,7 @@ import { entity, universe } from '@canonry/db/schema';
 import { canonLanguageFor, MAX_ENTRY_BODY_CHARS, type Locale } from '@canonry/lang';
 import {
 	createProposalPlan,
+	openLinks,
 	getProposalPlan,
 	listProposalsForPlan,
 	recordProposalDiff,
@@ -25,7 +26,7 @@ import {
 	type ProposalRow
 } from '@canonry/db';
 import type { CandidateEvidence, EmbeddingMatch } from './candidates.js';
-import { buildCandidatePool } from './candidates.js';
+import { buildCandidatePool, graphNeighbors } from './candidates.js';
 import { loadNeighbourhood } from './db-graph.js';
 import type { FactChange } from './diff.js';
 import { freshStatements, semanticDiff } from './diff.js';
@@ -297,6 +298,20 @@ export async function generatePlanDiffs(
 		.where(eq(entity.id, input.editedEntityId))
 		.limit(1);
 
+	// LOR-1979: everything a GM-only entry says is a secret.
+	const diff =
+		editedEntityRow?.visibility === 'gm_only'
+			? input.diff.map((change) => ({ ...change, hidden: true }))
+			: input.diff;
+
+	// The relation evidence a plan stores was found over every claim; the writer of open text is
+	// told only of a path the open ones make.
+	const reach = graphNeighbors(
+		{ entities: [], relations: await openLinks(input.db, input.universeId, input.editedEntityId) },
+		input.editedEntityId,
+		2
+	);
+
 	const written: ProposalRow[] = [];
 	const tooLong: string[] = [];
 	for (const candidate of undiffed) {
@@ -323,6 +338,7 @@ export async function generatePlanDiffs(
 		const evidence = Array.isArray(candidate.evidence)
 			? (candidate.evidence as CandidateEvidence[])
 			: [];
+		const path = reach.get(candidate.targetEntityId);
 		const result = await writeEntityDiff({
 			db: input.db,
 			userId: input.userId,
@@ -331,8 +347,18 @@ export async function generatePlanDiffs(
 			targetEntityBody: entityRow.body,
 			planRationale: candidate.rationale,
 			evidence,
+			openRelations: path
+				? [
+						{
+							kind: 'relation',
+							hops: path.hops,
+							path: path.path,
+							...(path.read ? { read: true } : {})
+						}
+					]
+				: [],
 			editedEntityName: input.editedEntityName,
-			diff: input.diff,
+			diff,
 			model: premiumModel,
 			locale: input.locale,
 			contentLanguage,

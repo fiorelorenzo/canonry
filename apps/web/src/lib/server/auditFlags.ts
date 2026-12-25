@@ -19,6 +19,7 @@
  */
 import { and, desc, eq, inArray, or, type Db, type ProposalRow } from '@canonry/db';
 import { entity, proposal } from '@canonry/db/schema';
+import { hiddenSentences } from '@canonry/lang';
 import {
 	isRuleFlagEvidence,
 	renderClaimLine,
@@ -51,6 +52,8 @@ export interface OpenAuditFlag {
 	/** Current name/slug for both sides, resolved fresh so a link never points at a stale
 	 * slug even if a side was renamed after the flag was written. */
 	entities: [AuditFlagEntityRef, AuditFlagEntityRef];
+	/** The quoted sentences players are not shown (LOR-1979). */
+	secret: ReadonlySet<string>;
 }
 
 /** LOR-1306: a flag the rules raised over claims. `evidence` is what `refreshConstraintFlags`
@@ -60,6 +63,8 @@ export interface OpenRuleFlag {
 	kind: 'rules';
 	proposal: ProposalRow;
 	evidence: RuleFlagEvidence;
+	/** The quoted sentences players are not shown (LOR-1979). */
+	secret: ReadonlySet<string>;
 	entities: Map<string, AuditFlagEntityRef>;
 }
 
@@ -125,17 +130,31 @@ async function resolveFlags(db: Db, rows: ProposalRow[]): Promise<OpenFlag[]> {
 		}
 	}
 	const entityRows = await db
-		.select({ id: entity.id, slug: entity.slug, name: entity.name })
+		.select({
+			id: entity.id,
+			slug: entity.slug,
+			name: entity.name,
+			body: entity.body,
+			visibility: entity.visibility
+		})
 		.from(entity)
 		.where(inArray(entity.id, [...otherIds]));
-	const byId = new Map(entityRows.map((e) => [e.id, e]));
+	const byId = new Map(entityRows.map((e) => [e.id, { id: e.id, slug: e.slug, name: e.name }]));
+	const hidden = new Set(
+		entityRows.flatMap((e) => hiddenSentences(e.body, e.visibility === 'gm_only'))
+	);
 
 	return rows.map((row): OpenFlag => {
 		if (isRuleFlagEvidence(row.evidence)) {
 			// Named as the entries are named now: the stored names are the ones the claims had when the
 			// flag was raised, and a rename does not touch a flag.
 			const live = withLiveNames(row.evidence, new Map(entityRows.map((e) => [e.id, e.name])));
-			return { kind: 'rules', proposal: row, evidence: live, entities: byId };
+			const secret = new Set(
+				live.claims.flatMap((claim) =>
+					claim.quote && hidden.has(claim.quote.text) ? [claim.quote.text] : []
+				)
+			);
+			return { kind: 'rules', proposal: row, evidence: live, secret, entities: byId };
 		}
 		// The schema cascades the delete of both `targetEntityId` and `relatedEntityId` onto
 		// this row (proposal.ts's own FK definitions), so a row read here always has both
@@ -146,10 +165,12 @@ async function resolveFlags(db: Db, rows: ProposalRow[]): Promise<OpenFlag[]> {
 		if (!a || !b) {
 			throw new Error(`audit flag "${row.id}" references an entity that no longer exists`);
 		}
+		const statements = row.evidence as [AuditFlagStatement, AuditFlagStatement];
 		return {
 			kind: 'audit',
 			proposal: row,
-			statements: row.evidence as [AuditFlagStatement, AuditFlagStatement],
+			statements,
+			secret: new Set(statements.map((s) => s.statement).filter((s) => hidden.has(s))),
 			entities: [a, b]
 		};
 	});
@@ -169,6 +190,7 @@ export function flagView(flag: OpenFlag, locale: Locale): FlagView {
 				entitySlug: flag.entities[index]!.slug,
 				quote: stripMentionSyntax(statement.statement),
 				quoteAt: statement.spanStart,
+				secret: flag.secret.has(statement.statement),
 				line: null,
 				saidBy: null,
 				readingClaimId: null
@@ -201,6 +223,7 @@ export function flagView(flag: OpenFlag, locale: Locale): FlagView {
 				entitySlug: entry?.slug ?? null,
 				quote: claim.quote ? stripMentionSyntax(claim.quote.text) : null,
 				quoteAt: claim.quote?.spanStart ?? null,
+				secret: claim.quote ? flag.secret.has(claim.quote.text) : false,
 				line: renderClaimLine(claim, locale),
 				saidBy: renderSource(claim.sourceKind, locale),
 				readingClaimId: claim.sourceKind === 'reading' ? claim.claimId : null

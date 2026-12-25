@@ -1,0 +1,184 @@
+import { describe, expect, it } from 'vitest';
+import {
+	hiddenSentences,
+	keepHidden,
+	namedOnlyInSecret,
+	openKept,
+	openSentences,
+	type KeepInput
+} from './kept.js';
+import { maskSecretBlocks } from './secret-blocks.js';
+
+const bank =
+	'A merchant bank that lends at knife point.\n\n:::secret\nThe Ledger secretly pays Aldric Vane to look the other way.\n:::';
+const aldric = 'Aldric Vane was dismissed from the watch.';
+
+const world = (
+	after: string,
+	strictness: KeepInput['strictness'],
+	over: Partial<KeepInput> = {}
+): KeepInput => ({
+	before: aldric,
+	after,
+	entryId: 'aldric',
+	hidden: hiddenSentences(bank).map((sentence) => ({ entryId: 'ledger', sentence })),
+	open: () => [...openSentences(bank), aldric],
+	entries: [
+		{ id: 'aldric', names: ['Aldric Vane', 'Aldric'] },
+		{ id: 'ledger', names: ['The Ashen Ledger', 'Ledger'] }
+	],
+	strictness,
+	...over
+});
+
+describe('keepHidden', () => {
+	it('keeps an addition that says a secret again, with the text before it unchanged', () => {
+		const kept = keepHidden(
+			world(`${aldric} The Ledger pays Aldric Vane secretly to look the other way.`, 'stated')
+		);
+		expect(openSentences(kept.after)).toEqual([aldric]);
+		expect(hiddenSentences(kept.after)).toEqual([
+			'The Ledger pays Aldric Vane secretly to look the other way.'
+		]);
+	});
+
+	it('keeps the whole addition when one sentence of it says the secret', () => {
+		const kept = keepHidden(
+			world(
+				`${aldric} He drinks alone. The Ledger secretly pays Aldric Vane to look the other way.`,
+				'stated'
+			)
+		);
+		expect(openSentences(kept.after)).toEqual([aldric]);
+		expect(hiddenSentences(kept.after)).toContain('He drinks alone.');
+	});
+
+	it('keeps an addition whose heading says the secret', () => {
+		const kept = keepHidden(
+			world(
+				`${aldric}\n\n## The Ledger secretly pays Aldric Vane to look away\n\nHe drinks.`,
+				'stated'
+			)
+		);
+		expect(openSentences(kept.after)).toEqual([aldric]);
+	});
+
+	it('leaves an addition about something else as it was written', () => {
+		const after = `${aldric} He now walks with a limp.`;
+		expect(keepHidden(world(after, 'stated')).after).toBe(after);
+	});
+
+	it('leaves a secret the world also says openly', () => {
+		const after = `${aldric} The Ledger secretly pays Aldric Vane to look the other way.`;
+		const input = world(after, 'stated', {
+			open: () => ['The Ledger secretly pays Aldric Vane to look the other way.']
+		});
+		expect(keepHidden(input).after).toBe(after);
+	});
+
+	// A writer that read the secret may say it in other words, or in another language.
+	it('keeps what a writer of secrets adds about one when nothing open accounts for it', () => {
+		const kept = keepHidden(world(`${aldric} La banca Ledger gli paga il silenzio.`, 'touched'));
+		expect(openSentences(kept.after)).toEqual([aldric]);
+	});
+
+	it('leaves what the GM asked for in their own words', () => {
+		const after = `${aldric} He now walks with a limp.`;
+		const input = world(after, 'touched', {
+			asked: ['Add to Aldric Vane that he now walks with a limp.']
+		});
+		expect(keepHidden(input).after).toBe(after);
+	});
+
+	it('leaves a draft that names nobody a secret is about', () => {
+		const after = 'The smithy rings all day.';
+		const input = world(after, 'touched', {
+			before: '',
+			entryId: null,
+			// Nothing comes near a secret, so the world's open text is never read for it.
+			open: () => {
+				throw new Error('not needed');
+			}
+		});
+		expect(keepHidden(input).after).toBe(after);
+	});
+});
+
+describe('keepHidden on what a draft already had', () => {
+	const secret = 'The Ledger secretly pays Aldric Vane to look the other way.';
+	const before = `A bank.\n\n:::secret\n${secret}\n:::`;
+	const own = (after: string) =>
+		keepHidden(
+			world(after, 'stated', {
+				before,
+				entryId: 'ledger',
+				hidden: [{ entryId: 'ledger', sentence: secret }],
+				open: () => ['A bank.']
+			})
+		);
+
+	it("keeps an open copy of the entry's own secret", () => {
+		expect(openSentences(own(`${before}\n\n${secret}`).after)).toEqual(['A bank.']);
+		expect(openSentences(own(`A bank.\n\n${secret}`).after)).toEqual(['A bank.']);
+		expect(hiddenSentences(own(`A bank.\n\n${secret}`).after)).toEqual([secret]);
+	});
+
+	it('only keeps what a writer was given to read about the subject', () => {
+		const after = `${aldric} La banca gli paga il silenzio.`;
+		expect(keepHidden(world(after, 'touched', { given: ['A bank.'] })).after).toBe(after);
+		expect(keepHidden(world(after, 'touched', { given: [bank] })).kept).toHaveLength(1);
+	});
+});
+
+describe('openKept', () => {
+	it('opens what was added and leaves the secret that was there', () => {
+		const after = 'A bank.\n\n:::secret\nIt pays the watch. It pays Aldric.\n:::';
+		expect(openKept(after, [{ text: 'It pays Aldric.', replaces: null }])).toBe(
+			'A bank.\n\nIt pays Aldric.\n\n:::secret\nIt pays the watch.\n:::'
+		);
+	});
+
+	it('puts an opened rewrite in the place of the sentence it rewrote', () => {
+		const before = 'Aldric Vane drinks alone. He sleeps late.';
+		const kept = keepHidden(
+			world('Aldric Vane drinks alone for the Ledger, which pays him. He sleeps late.', 'touched', {
+				before
+			})
+		);
+		expect(openSentences(kept.after)).toEqual(['Aldric Vane drinks alone.', 'He sleeps late.']);
+		expect(openKept(kept.after, kept.kept)).toBe(
+			'Aldric Vane drinks alone for the Ledger, which pays him. He sleeps late.'
+		);
+	});
+});
+
+describe('maskSecretBlocks', () => {
+	const body = 'One.\n\n:::secret\nTwo.\n:::\n\nThree.';
+
+	it('gives a writer none of the fenced text and puts it back where it was', () => {
+		const { masked, restore } = maskSecretBlocks(body);
+		expect(masked).not.toContain('Two.');
+		expect(restore(masked.replace('Three.', 'Three, again.'))).toBe(
+			'One.\n\n:::secret\nTwo.\n:::\n\nThree, again.'
+		);
+	});
+
+	it('puts a block whose mark was dropped after the text', () => {
+		expect(maskSecretBlocks(body).restore('One. Three.')).toBe(
+			'One. Three.\n\n:::secret\nTwo.\n:::'
+		);
+	});
+
+	it('closes a block left open, so what is written after it stays in the open', () => {
+		const { masked, restore } = maskSecretBlocks('One.\n:::secret\nTwo.');
+		expect(openSentences(restore(`${masked}\n\nThree.`))).toEqual(['One.', 'Three.']);
+	});
+});
+
+describe('namedOnlyInSecret', () => {
+	it('is a name a secret has and nothing open does', () => {
+		const hidden = [{ entryId: 'a', sentence: 'Aldric is the Grey Fox.' }];
+		expect(namedOnlyInSecret('the Grey Fox', hidden, ['Aldric drinks.'])).toBe(true);
+		expect(namedOnlyInSecret('Aldric', hidden, ['Aldric drinks.'])).toBe(false);
+	});
+});

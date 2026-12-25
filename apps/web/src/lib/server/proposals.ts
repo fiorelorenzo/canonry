@@ -711,6 +711,8 @@ export interface DiffCandidate {
 	/** Q1 (#362): the whole diff a reviewer reads, context and all, derived from the
 	 * patch's own `before`/`after` rather than stored. */
 	diff: ProseDiff;
+	/** Sentences the draft keeps under the entry's secrets can be written in the open (LOR-1979). */
+	openable: boolean;
 	evidenceViews: EvidenceView[];
 	evidenceCaveat: EvidenceCaveat | null;
 	relationVocab: DiffCandidateRelationVocab | null;
@@ -885,6 +887,7 @@ export function enrichCandidate(candidate: ProposalCandidate): DiffCandidate {
 		relationLabel: candidate.relationType?.label ?? null,
 		relationKey: candidate.relationType?.key ?? null,
 		diff,
+		openable: ((p.patch as { kept?: unknown[] } | null)?.kept?.length ?? 0) > 0,
 		evidenceViews: views,
 		evidenceCaveat: caveat,
 		relationVocab,

@@ -70,6 +70,9 @@ export interface ToolContext {
 export interface ToolRequest {
 	/** The person's own message. */
 	text: string;
+	/** What the host's model was given to read so far, when the host can tell all of it, so a
+	 * proposal is kept only for what its writer saw (LOR-1979). */
+	given?(): readonly string[] | undefined;
 	/** Added to the rationale when no sentence of an entry backs the proposal (guardrail 3). */
 	uncitedNote: string;
 	/** Whether a sentence quoted from the entry `entryName` may stand as evidence for a proposal

@@ -1466,6 +1466,11 @@ export const en: Messages = {
 		},
 
 		diffCard: {
+			keptPassage: (block) =>
+				block === 'secret' ? 'Kept from the players: a secret' : 'Kept from the players: a GM note',
+			openKept: 'Write the new passage in the open',
+			openKeptNote:
+				'What this draft adds about a secret is kept from the players. Once in the open, revealing the entry can show it to them.',
 			newEntry: 'New entry',
 			accepted: 'accepted',
 			rejected: 'rejected',

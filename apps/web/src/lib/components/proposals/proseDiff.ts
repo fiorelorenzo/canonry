@@ -24,7 +24,14 @@
  * against addition is carried by shape - a strikethrough, and the dashed line under
  * arriving text - plus a screen-reader label in the card, never by hue.
  */
-import { jaccard, splitIntoSentences, stripMentionSyntax, tokenize } from '@canonry/lang';
+import {
+	jaccard,
+	splitIntoSentences,
+	splitSecretBlocks,
+	stripMentionSyntax,
+	tokenize,
+	type SecretBlockKind
+} from '@canonry/lang';
 
 /** A word-level run inside a reworded unit, in the order the sentence reads: `kept` words
  * stay, `removed` words are struck, `added` words are the new wording. */
@@ -38,16 +45,18 @@ export interface ProseSpan {
  * line numbers, so "4 unchanged sentences" is the honest form of a hunk header. */
 export type ProseDiffRow =
 	| { kind: 'gap'; units: number }
-	| { kind: 'kept'; text: string; heading: boolean }
-	| { kind: 'added'; text: string; heading: boolean }
-	| { kind: 'removed'; text: string; heading: boolean }
-	| {
-			kind: 'changed';
-			text: string;
-			previousText: string;
-			spans: ProseSpan[];
-			heading: boolean;
-	  };
+	| ({ kind: 'kept' } & ProseUnit)
+	| ({ kind: 'added' } & ProseUnit)
+	| ({ kind: 'removed' } & ProseUnit)
+	| ({ kind: 'changed'; previousText: string; spans: ProseSpan[] } & ProseUnit);
+
+/** What every row but a gap says of its unit. */
+interface ProseUnit {
+	text: string;
+	heading: boolean;
+	/** The secret or GM-note block the unit is in (LOR-1979). */
+	secret?: SecretBlockKind;
+}
 
 export interface ProseDiff {
 	rows: ProseDiffRow[];
@@ -87,13 +96,35 @@ const WORD_LEVEL_MIN_KEPT = 0.4;
  * stored form regardless - nothing here writes. */
 const HEADING_RE = /^(#{1,6})\s+/;
 
+/** A unit inside a secret or a GM note carries its block's name in front, so it never aligns or
+ * pairs with the same words in the open (LOR-1979). */
+const SECRET_UNIT = /^\uE000(secret|gmnote)\uE000/;
+
+const unitsOf = (body: string): string[] =>
+	splitSecretBlocks(body).flatMap((segment) => {
+		const units = splitIntoSentences(segment.text);
+		return segment.kind === 'body'
+			? units
+			: units.map((unit) => `\uE000${segment.kind}\uE000${unit}`);
+	});
+
+const secretOf = (unit: string) => SECRET_UNIT.exec(unit)?.[1] as SecretBlockKind | undefined;
+
+const plainUnit = (unit: string): string => unit.replace(SECRET_UNIT, '');
+
 function isHeading(unit: string): boolean {
-	return HEADING_RE.test(unit);
+	return HEADING_RE.test(plainUnit(unit));
 }
 
 /** A mention reads as its name: the brackets are how it is stored, not something to review. */
 function displayText(unit: string): string {
-	return stripMentionSyntax(unit.replace(HEADING_RE, ''));
+	return stripMentionSyntax(plainUnit(unit).replace(HEADING_RE, ''));
+}
+
+/** What every row says of its unit. */
+function shownAs(unit: string): ProseUnit {
+	const secret = secretOf(unit);
+	return { text: displayText(unit), heading: isHeading(unit), ...(secret ? { secret } : {}) };
 }
 
 interface Op {
@@ -173,11 +204,11 @@ function rowsForBlock(block: Op[]): ProseDiffRow[] {
 
 	const scored: Array<{ removedIdx: number; addedIdx: number; score: number }> = [];
 	// Once each: a long rewrite pairs every removal with every addition.
-	const addedTokens = added.map((next) => tokenize(next));
+	const addedTokens = added.map((next) => tokenize(plainUnit(next)));
 	removed.forEach((previous, removedIdx) => {
-		const previousTokens = tokenize(previous);
+		const previousTokens = tokenize(plainUnit(previous));
 		added.forEach((next, addedIdx) => {
-			if (isHeading(previous) !== isHeading(next)) return;
+			if (isHeading(previous) !== isHeading(next) || secretOf(previous) !== secretOf(next)) return;
 			const score = jaccard(previousTokens, addedTokens[addedIdx]!);
 			if (score >= PAIR_SIMILARITY_THRESHOLD) scored.push({ removedIdx, addedIdx, score });
 		});
@@ -197,21 +228,20 @@ function rowsForBlock(block: Op[]): ProseDiffRow[] {
 	// removals above its additions, so the block reads old-then-new without a hue saying so.
 	removed.forEach((previous, removedIdx) => {
 		if (pairedRemoved.has(removedIdx)) return;
-		rows.push({ kind: 'removed', text: displayText(previous), heading: isHeading(previous) });
+		rows.push({ kind: 'removed', ...shownAs(previous) });
 	});
 	added.forEach((next, addedIdx) => {
 		const removedIdx = pairedAdded.get(addedIdx);
 		if (removedIdx === undefined) {
-			rows.push({ kind: 'added', text: displayText(next), heading: isHeading(next) });
+			rows.push({ kind: 'added', ...shownAs(next) });
 			return;
 		}
 		const previous = removed[removedIdx]!;
 		rows.push({
 			kind: 'changed',
-			text: displayText(next),
+			...shownAs(next),
 			previousText: displayText(previous),
-			spans: wordSpans(displayText(previous), displayText(next)),
-			heading: isHeading(next)
+			spans: wordSpans(displayText(previous), displayText(next))
 		});
 	});
 	return rows;
@@ -272,8 +302,8 @@ function countRegions(rows: readonly ProseDiffRow[]): number {
  * did not change yields no rows at all rather than a wall of context, and a brand new
  * entry (`before` empty) yields every unit as added, which is what accepting one is. */
 export function proseDiff(before: string, after: string): ProseDiff {
-	const beforeUnits = splitIntoSentences(before);
-	const afterUnits = splitIntoSentences(after);
+	const beforeUnits = unitsOf(before);
+	const afterUnits = unitsOf(after);
 	const ops = align(beforeUnits, afterUnits);
 
 	const rows: ProseDiffRow[] = [];
@@ -286,7 +316,7 @@ export function proseDiff(before: string, after: string): ProseDiff {
 	for (const op of ops) {
 		if (op.kind === 'kept') {
 			flushBlock();
-			rows.push({ kind: 'kept', text: displayText(op.text), heading: isHeading(op.text) });
+			rows.push({ kind: 'kept', ...shownAs(op.text) });
 		} else {
 			block.push(op);
 		}

@@ -1,4 +1,4 @@
-import { sql, uniqueEntitySlug } from '@canonry/db';
+import { keepPatch, sql, uniqueEntitySlug } from '@canonry/db';
 import { entity } from '@canonry/db/schema';
 import { z } from 'zod';
 import { evidenceInput, resolveEvidence } from '../evidence.js';
@@ -11,7 +11,7 @@ import {
 	pendingEntryNamed
 } from '../queries/file-proposal.js';
 import { requireKnownKind } from '../queries/vocabulary.js';
-import type { ToolContext } from '../context.js';
+import { audienceOf, type ToolContext } from '../context.js';
 import { defineTool, ToolError } from '../tool.js';
 
 const MAX_BODY = 50_000;
@@ -104,12 +104,22 @@ export const proposeEntry = defineTool({
 			);
 		}
 		const evidence = await resolveEvidence(ctx, input.evidence);
+		// LOR-1979: this writer may have read the secrets (`get_entry` shows the GM's side them),
+		// so what it says about one is written inside one.
+		const drafted = (await keepPatch(ctx.db, {
+			universeId: ctx.universe.id,
+			origin: ctx.origin,
+			entryId: null,
+			patch: { type: input.kind, name: input.name, aliases: input.aliases, body: input.body },
+			...(ctx.request ? { asked: ctx.request.text, given: ctx.request.given?.() } : {}),
+			strictness: audienceOf(ctx.caller) === 'gm' ? 'touched' : 'stated'
+		})) as { type: string; name: string; aliases: string[]; body: string; visibility?: 'gm_only' };
 		const waiting = await pendingEntryNamed(ctx, input.name);
 		if (waiting) {
 			const same =
 				waiting.patch.type === input.kind &&
-				waiting.patch.body === input.body &&
-				JSON.stringify(waiting.patch.aliases ?? []) === JSON.stringify(input.aliases);
+				waiting.patch.body === drafted.body &&
+				JSON.stringify(waiting.patch.aliases ?? []) === JSON.stringify(drafted.aliases);
 			// A retry lands on what is already waiting; a different entry under the same name
 			// waits for the GM's answer to the first.
 			if (!same) {
@@ -133,13 +143,7 @@ export const proposeEntry = defineTool({
 			rationale: input.summary,
 			evidence,
 			draft: `${input.name}\n${input.body}`,
-			patch: {
-				type: input.kind,
-				name: input.name,
-				slug,
-				aliases: input.aliases,
-				body: input.body
-			}
+			patch: { ...drafted, slug }
 		});
 		return { ...filed, entry: { name: input.name, kind: input.kind } };
 	}

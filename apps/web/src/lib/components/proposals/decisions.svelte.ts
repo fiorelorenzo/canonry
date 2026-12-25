@@ -8,7 +8,13 @@ import { tick } from 'svelte';
 import { noteAccept, refreshLoremaster } from '#lib/components/loremaster/signals.svelte.ts';
 import { messages, type Locale } from '#lib/i18n/index.ts';
 import { matchesShortcut, SHORTCUTS } from '#lib/keys.ts';
-import { decideProposal, InlineReviewError, type InlineDecision } from '#lib/proposals/inline.ts';
+import {
+	decideProposal,
+	InlineReviewError,
+	openKeptPassages,
+	type InlineDecision
+} from '#lib/proposals/inline.ts';
+import type { ProseDiff } from './proseDiff.ts';
 import type { DiffCandidateNotAdmittedView } from './ProposalDiffCard.svelte';
 import { swallowHeldDecision } from './decision-keys.js';
 
@@ -43,6 +49,8 @@ export interface DecisionHooks<Row> {
 	movedOn?: (id: string, currentText: string) => void;
 	notAdmitted?: (id: string, refusal: DiffCandidateNotAdmittedView) => void;
 	decided?: (action: InlineDecision, row: Row) => void;
+	/** The GM wrote a row's kept passages in the open: its card shows this diff now. */
+	opened?: (id: string, diff: ProseDiff) => void;
 }
 
 const BARE_KEYS = (['accept', 'reject', 'undo', 'next', 'previous'] as const).map((id) =>
@@ -225,6 +233,23 @@ export class Decisions<Row extends DecisionRow> {
 				if (err.movedOn) this.#hooks.movedOn?.(target.id, err.movedOn.currentText);
 				if (err.notAdmitted) this.#hooks.notAdmitted?.(target.id, err.notAdmitted);
 			}
+		} finally {
+			this.busy = false;
+		}
+	}
+
+	/** LOR-1979: writes the kept passages of one pending proposal in the open. Not a decision:
+	 * the card is read again, and accepting waits for it as for any card just arrived. */
+	async openKept(id: string): Promise<void> {
+		if (this.busy) return;
+		this.busy = true;
+		this.failure = null;
+		try {
+			const diff = await openKeptPassages(this.#hooks.universeSlug(), id);
+			this.#hooks.opened?.(id, diff);
+			this.arrived();
+		} catch (err) {
+			this.failure = err instanceof InlineReviewError ? err.message : String(err);
 		} finally {
 			this.busy = false;
 		}

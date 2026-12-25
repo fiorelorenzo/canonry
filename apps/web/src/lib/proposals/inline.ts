@@ -11,6 +11,7 @@
  */
 import { z } from 'zod';
 import type { DiffCandidateNotAdmittedView } from '#lib/components/proposals/ProposalDiffCard.svelte';
+import type { ProseDiff } from '#lib/components/proposals/proseDiff.ts';
 import type { DecisionCardData } from '#lib/server/decision-card.ts';
 
 export type InlineDecision =
@@ -22,7 +23,9 @@ export type InlineDecision =
 	| 'reason'
 	| 'undo'
 	| 'readingWrong'
-	| 'drop';
+	| 'drop'
+	/** A passage kept under the secrets is written in the open (LOR-1979). */
+	| 'openKept';
 
 export class InlineReviewError extends Error {
 	constructor(
@@ -82,10 +85,29 @@ export async function decideProposal(
 	action: InlineDecision,
 	extra: { reason?: string; claimId?: string; onlyYou?: boolean } = {}
 ): Promise<void> {
+	await post(universeSlug, proposalId, action, extra);
+}
+
+async function post(
+	universeSlug: string,
+	proposalId: string,
+	action: InlineDecision,
+	extra: object = {}
+): Promise<Response> {
 	const response = await fetch(reviewUrl(universeSlug, proposalId), {
 		method: 'POST',
 		headers: { 'content-type': 'application/json' },
 		body: JSON.stringify({ action, ...extra })
 	});
 	if (!response.ok) throw await failure(response);
+	return response;
+}
+
+/** Writes the kept passages of one pending proposal in the open and answers its new diff. */
+export async function openKeptPassages(
+	universeSlug: string,
+	proposalId: string
+): Promise<ProseDiff> {
+	const response = await post(universeSlug, proposalId, 'openKept');
+	return ((await response.json()) as { diff: ProseDiff }).diff;
 }

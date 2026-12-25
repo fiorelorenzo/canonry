@@ -61,4 +61,14 @@ describe('semanticDiff', () => {
 			{ kind: 'added', statement: 'Forty sworn still trust him.' }
 		]);
 	});
+
+	// LOR-1979: a writer of open text is given only the changes not marked.
+	it('keeps the changes of a secret apart, and a sentence moved into one is only a secret', () => {
+		const before = 'He drinks. He owes the Ledger.';
+		const after = 'He drinks. He limps.\n\n:::secret\nHe owes the Ledger.\n:::';
+		expect(semanticDiff(before, after)).toEqual([
+			{ kind: 'added', statement: 'He limps.' },
+			{ kind: 'added', statement: 'He owes the Ledger.', hidden: true }
+		]);
+	});
 });

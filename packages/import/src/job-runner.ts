@@ -144,6 +144,8 @@ import {
 	IMPORT_RATIONALE_RELATION
 } from '@canonry/copilot';
 import {
+	type KeptSentence,
+	openSentences,
 	sentenceKey,
 	sentenceSpans,
 	splitSecretBlocks,
@@ -1602,6 +1604,8 @@ function heldFromPlayers(
 	source: string | undefined
 ): {
 	body: string;
+	/** What `body` keeps under a secret block for the GM to open (LOR-1979). */
+	kept: KeptSentence[];
 	intoExisting: string | null;
 	note: string;
 	shown: string | null;
@@ -1624,8 +1628,13 @@ function heldFromPlayers(
 	const body = !gmOnly && privacy.whole ? gmNote(all) : open;
 	const openIsSafe =
 		!privacy.whole && (privacy.open === null || saysOnlyWhatIsOpen(open, privacy.open));
+	// LOR-1979: a model's text of a source that keeps something, saying what the source does not
+	// say openly, is kept whole, and the GM can open what the model wrote. A parser's text is the
+	// note's own, with what it keeps already under its marks.
+	const unsafe = !parsing && !openIsSafe && !gmOnly && !privacy.whole;
 	return {
-		body,
+		body: unsafe ? gmNote(all) : body,
+		kept: unsafe ? openSentences(payload.summary).map((text) => ({ text, replaces: null })) : [],
 		intoExisting: openIsSafe ? open : null,
 		note: gmNote(all),
 		shown: privacy.open,
@@ -2068,6 +2077,7 @@ async function materializeDocumentProposals(
 								own: {
 									type: payload.type,
 									body: held.body,
+									kept: held.kept,
 									evidence: matchEvidence(documentId, payload, null, [], contentHash),
 									...(held.gmOnly ? { visibility: 'gm_only' as const } : {})
 								}
@@ -2212,6 +2222,9 @@ async function materializeDocumentProposals(
 					// absent `after` is exactly "leave the body alone" and needs no new
 					// vocabulary on the accept side.
 					...(writesBody ? { after: written } : {}),
+					...(writesBody && written === held.body && held.kept.length > 0
+						? { kept: held.kept }
+						: {}),
 					language: payload.language
 				}
 			});
@@ -2269,6 +2282,7 @@ async function materializeDocumentProposals(
 						aliasTags
 					),
 					body: held.body,
+					...(held.kept.length > 0 ? { kept: held.kept } : {}),
 					language: payload.language,
 					...(held.gmOnly ? { visibility: 'gm_only' } : {})
 				}

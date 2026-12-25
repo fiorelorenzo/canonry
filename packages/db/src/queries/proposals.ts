@@ -23,6 +23,7 @@ import {
 	restoreReadings
 } from './readings.js';
 import { entriesGoingBy } from './entry-names.js';
+import { keepPatch } from './kept.js';
 import { entity } from '../schema/entity.js';
 import { entityKind, entityKindAdmitted } from '../schema/entity-kind.js';
 import { validateClaim, type ClaimViolation } from '../schema/claim-rules.js';
@@ -660,10 +661,26 @@ export async function createProposalPlan(
 		if (!plan) throw new Error('createProposalPlan: insert returned no plan row');
 		if (input.candidates.length === 0) return { plan, proposals: [] };
 
+		const origin = input.origin ?? defaultProposalOrigin(input.trigger);
+		// LOR-1979: what arrives drafted is checked here, the way a later diff is.
+		const patches: unknown[] = [];
+		for (const candidate of input.candidates) {
+			patches.push(
+				candidate.patch === undefined
+					? {}
+					: await keepPatch(tx, {
+							universeId: input.universeId,
+							origin,
+							entryId: candidate.targetEntityId ?? null,
+							patch: candidate.patch,
+							strictness: 'stated'
+						})
+			);
+		}
 		const proposals = await tx
 			.insert(proposal)
 			.values(
-				input.candidates.map((candidate) => ({
+				input.candidates.map((candidate, index) => ({
 					universeId: input.universeId,
 					planId: plan.id,
 					trigger: input.trigger,
@@ -673,10 +690,10 @@ export async function createProposalPlan(
 					relatedEntityId: candidate.relatedEntityId ?? null,
 					targetEntityProposalId: candidate.targetEntityProposalId ?? null,
 					relatedEntityProposalId: candidate.relatedEntityProposalId ?? null,
-					patch: candidate.patch ?? {},
+					patch: patches[index],
 					rationale: candidate.rationale,
 					evidence: candidate.evidence,
-					origin: input.origin ?? defaultProposalOrigin(input.trigger),
+					origin,
 					rank: candidate.rank,
 					credits: candidate.credits ?? 0,
 					locale: input.locale ?? null,
@@ -814,10 +831,17 @@ export async function recordProposalDiff(
 			throw new ProposalAlreadyDecidedError(input.proposalId, existing.outcome);
 		}
 
+		const patch = await keepPatch(tx, {
+			universeId: existing.universeId,
+			origin: existing.origin,
+			entryId: existing.targetEntityId,
+			patch: input.patch,
+			strictness: 'stated'
+		});
 		const [updated] = await tx
 			.update(proposal)
 			.set({
-				patch: input.patch,
+				patch,
 				provider: input.provider,
 				modelId: input.modelId,
 				credits: input.credits

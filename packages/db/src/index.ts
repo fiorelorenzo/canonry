@@ -286,6 +286,13 @@ export {
 	type EntityCreatePatchShape
 } from './queries/proposals.js';
 export {
+	keepPatch,
+	openKeptPassages,
+	openLinks,
+	type KeptPatchInput,
+	type OpenLink
+} from './queries/kept.js';
+export {
 	deleteEntry,
 	entryDeletionImpact,
 	EntryDeletionBlockedError,
