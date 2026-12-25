@@ -55,7 +55,9 @@ import type {
 } from './sources.js';
 import { SourceNotFoundError } from './sources.js';
 import { extractPdfText, renderPdfPage, type PdfTextExtraction } from './pdf.js';
-import { extractDocxText, type DocxTextExtraction } from './docx.js';
+import { docxMarkup, DocxTooLargeError, extractDocxText, type DocxTextExtraction } from './docx.js';
+import { elementSpans, replaceClosed, replaceElements } from './markup.js';
+import { UploadBudget, yieldToOthers } from './budget.js';
 import { KankaExport } from './kanka.js';
 import { sniffUpload, type UploadSniff } from './upload-format.js';
 import { expandOneNoteMhtml, type ExpandedEntry } from './mhtml.js';
@@ -118,6 +120,13 @@ export class ArchiveEntryExtractionError extends Error {
 	}
 }
 
+export class KankaTooLargeError extends Error {
+	constructor(message: string) {
+		super(message);
+		this.name = 'KankaTooLargeError';
+	}
+}
+
 export interface ArchiveLimits {
 	/** Raw zip file size, checked before any parsing starts. */
 	maxArchiveBytes: number;
@@ -162,6 +171,21 @@ export const DEFAULT_ARCHIVE_LIMITS: ArchiveLimits = {
 	maxRenderedBytes: DEFAULT_MEDIA_STORE_LIMITS.maxBytes
 };
 
+/** An export's HTML is read this far before its presentation is stripped: several times what
+ * is kept of it afterwards, and a fraction of what an entry may hold. */
+const HTML_READ_FACTOR = 8;
+/** A byte of Word XML costs several times a byte of HTML to read. */
+const DOCX_MARKUP_WEIGHT = 4;
+/** One Kanka record is a single entry's JSON, and all of them are held at once: at the whole
+ * allowance, some 600 MB parsed. */
+const MAX_KANKA_RECORD_BYTES = 8 * 1024 * 1024;
+const MAX_KANKA_BYTES = 128 * 1024 * 1024;
+/** The folders Kanka writes one entry per file into (`kanka.ts`). */
+const KANKA_RECORD_PATH =
+	/(^|\/)(characters|families|locations|organisations|items|notes|events|calendars|races|quests|journals|tags|abilities|creatures|maps|timelines)\/[^/]*$/;
+const MAX_PATH_CHARS = 1024;
+const MAX_PATH_SEGMENTS = 64;
+
 interface StoredEntry {
 	path: string;
 	content: Uint8Array;
@@ -178,6 +202,9 @@ function normalizeEntryPath(rawName: string): string {
 	if (rawName.includes('\0')) {
 		throw new PathTraversalError(`zip entry name contains a NUL byte: ${JSON.stringify(rawName)}`);
 	}
+	if (rawName.length > MAX_PATH_CHARS) {
+		throw new PathTraversalError(`zip entry name is over ${MAX_PATH_CHARS} characters`);
+	}
 	const slashed = rawName.replace(/\\/g, '/');
 	if (slashed.startsWith('/')) {
 		throw new PathTraversalError(`zip entry has an absolute path: "${rawName}"`);
@@ -191,6 +218,10 @@ function normalizeEntryPath(rawName: string): string {
 	}
 	if (segments.length === 0) {
 		throw new PathTraversalError(`zip entry resolves to the archive root: "${rawName}"`);
+	}
+	// Every folder of a path is one more to list, so a path of thousands is nobody's export.
+	if (segments.length > MAX_PATH_SEGMENTS) {
+		throw new PathTraversalError(`zip entry is nested over ${MAX_PATH_SEGMENTS} folders deep`);
 	}
 	return segments.join('/');
 }
@@ -335,11 +366,15 @@ function decodeEntryText(rawContent: Uint8Array, maxBytes?: number): SourceReadR
  * comment carries the rule and the measurement; what belongs here is why it is safe to
  * put on the shared path: it removes no text, no `<a href>` and no `<img src>`, and it
  * declines to touch a table whose geometry it cannot index. */
-export function stripHtmlPresentationNoise(html: string): string {
-	const stripped = html
-		.replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
-		.replace(/\s(?:style|class|lang)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
-	return dropEmptyTableCells(stripped);
+export function stripHtmlPresentationNoise(
+	html: string,
+	budget: SlotBudget = { slots: MAX_TABLE_SLOTS }
+): string {
+	const stripped = replaceElements(html, 'style', () => '').replace(
+		/\s(?:style|class|lang)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi,
+		''
+	);
+	return dropEmptyTableCells(stripped, budget);
 }
 
 /** A cell whose content a rule or a reader could mean something by. `<img src>` and
@@ -349,20 +384,13 @@ export function stripHtmlPresentationNoise(html: string): string {
  * `<p>&nbsp;</p>` is the shape 852 of the corpus's 1,032 cells have. */
 function tableCellIsEmpty(inner: string): boolean {
 	if (/<(?:img|a|input|iframe|object|embed|svg|video|audio)\b/i.test(inner)) return false;
+	const uncommented = replaceClosed(inner, /<!--[\s\S]*?-->/g, '', '-->');
 	return (
-		inner
-			.replace(/<!--[\s\S]*?-->/g, '')
-			.replace(/<[^>]*>/g, '')
+		replaceClosed(uncommented, /<[^>]*>/g, '')
 			.replace(/&nbsp;|&#160;|&#xa0;/gi, ' ')
 			.trim() === ''
 	);
 }
-
-/** Innermost `<td>`/`<th>` only: the content group cannot contain another cell's opening
- * or closing tag, so a cell holding a nested table is never matched and never judged. */
-const TABLE_CELL = /<(t[dh])\b([^>]*)>((?:(?!<t[dh]\b|<\/t[dh]\s*>)[\s\S])*?)<\/\1\s*>/gi;
-const TABLE_ROW = /<tr\b[^>]*>[\s\S]*?<\/tr\s*>/gi;
-const TABLE = /<table\b[^>]*>[\s\S]*?<\/table\s*>/gi;
 
 interface TableCell {
 	/** Offset of the whole `<td>...</td>` within its row, so a rewrite can splice rather
@@ -378,7 +406,8 @@ interface TableCell {
  * once every earlier row's `rowspan` has been accounted for. `origin` is the cell that
  * begins at that column, `covered` the one that reaches into it from above. */
 interface TableGridRow {
-	match: RegExpExecArray;
+	start: number;
+	text: string;
 	cells: TableCell[];
 	origin: Map<number, TableCell>;
 	covered: Map<number, TableCell>;
@@ -390,24 +419,56 @@ function spanAttribute(attributes: string, name: 'rowspan' | 'colspan'): number 
 	return Number.isFinite(value) && value >= 1 ? Math.min(value, 1000) : 1;
 }
 
-/** One pass of the collapse below. Returns the table unchanged when it finds nothing to
- * drop, which is what lets the caller iterate to a fixed point. */
-function collapseEmptyTableSlots(table: string): string {
-	const grid: TableGridRow[] = [...table.matchAll(TABLE_ROW)].map((match) => ({
-		match,
-		cells: [...match[0].matchAll(TABLE_CELL)].map((cell): TableCell => ({
-			start: cell.index,
-			end: cell.index + cell[0].length,
-			rows: spanAttribute(cell[2] ?? '', 'rowspan'),
-			columns: spanAttribute(cell[2] ?? '', 'colspan'),
+/** The cells of one row, innermost only: what
+ * `/<(t[dh])\b([^>]*)>((?:(?!<t[dh]\b|<\/t[dh]\s*>)[\s\S])*?)<\/\1\s*>/gi` matches, so a cell
+ * holding a nested table is never matched and never judged. Read off the cell tags in one
+ * pass, because the pattern scans to a tag's `>` again for every `<td` before it. */
+function tableCells(row: string): TableCell[] {
+	const tags = [...row.matchAll(/<t[dh]\b|<\/t[dh]\s*>/gi)];
+	const cells: TableCell[] = [];
+	let consumed = 0;
+	let bracket = -1;
+	let after = 0;
+	for (const open of tags) {
+		if (open[0][1] === '/' || open.index < consumed) continue;
+		if (bracket < open.index + 3) bracket = row.indexOf('>', open.index + 3);
+		if (bracket === -1) break;
+		while (after < tags.length && tags[after]!.index <= bracket) after += 1;
+		const close = tags[after];
+		const name = open[0].slice(1).toLowerCase();
+		if (!close || close[0].slice(0, 4).toLowerCase() !== `</${name}`) continue;
+		const attributes = row.slice(open.index + 3, bracket);
+		consumed = close.index + close[0].length;
+		cells.push({
+			start: open.index,
+			end: consumed,
+			rows: spanAttribute(attributes, 'rowspan'),
+			columns: spanAttribute(attributes, 'colspan'),
 			// A `<th>` is never empty for this purpose: a blank header still names its
 			// column, so a column carrying one is never a column nothing depends on.
-			empty: (cell[1] ?? '').toLowerCase() === 'td' && tableCellIsEmpty(cell[3] ?? '')
-		})),
-		origin: new Map<number, TableCell>(),
-		covered: new Map<number, TableCell>()
-	}));
+			empty: name === 'td' && tableCellIsEmpty(row.slice(bracket + 1, close.index))
+		});
+	}
+	return cells;
+}
+
+/** The slots the tables of one page may lay out, all together. A cell of 1000 by 1000 is a few
+ * bytes and a million slots. The corpus lays out some thousands. */
+const MAX_TABLE_SLOTS = 500_000;
+
+interface SlotBudget {
+	slots: number;
+}
+
+/** One pass of the collapse below. Returns the table unchanged when it finds nothing to
+ * drop, which is what lets the caller iterate to a fixed point. */
+function collapseEmptyTableSlots(table: string, budget: SlotBudget): string {
+	const grid: TableGridRow[] = Array.from(elementSpans(table, 'tr'), ({ start, end }) => {
+		const text = table.slice(start, end);
+		return { start, text, cells: tableCells(text), origin: new Map(), covered: new Map() };
+	});
 	if (grid.length === 0) return table;
+	let slots = 0;
 
 	// The HTML table model, honestly: walk the rows placing each cell at the first column
 	// its row has not already been given by an earlier row's `rowspan`.
@@ -418,6 +479,13 @@ function collapseEmptyTableSlots(table: string): string {
 		let column = 0;
 		for (const cell of row.cells) {
 			while (occupiedAt(row, column)) column += 1;
+			const taken = Math.min(grid.length - rowIndex, cell.rows) * cell.columns;
+			// What was laid out before giving up is spent all the same.
+			if (slots + taken > budget.slots) {
+				budget.slots -= slots;
+				return table;
+			}
+			slots += taken;
 			for (let r = rowIndex; r < Math.min(grid.length, rowIndex + cell.rows); r++) {
 				const target = grid[r];
 				if (target === undefined) continue;
@@ -430,6 +498,15 @@ function collapseEmptyTableSlots(table: string): string {
 			width = Math.max(width, column);
 		}
 	}
+
+	// What the passes below walk, which one wide row over many short ones makes larger than
+	// the cells laid out.
+	const area = Math.max(slots, width * grid.length);
+	if (area > budget.slots) {
+		budget.slots -= slots;
+		return table;
+	}
+	budget.slots -= area;
 
 	/** A column no slot in which carries anything: the OneNote canvas table's `width:1px`
 	 * spacer, and never a blank cell in a column that says something in another row. */
@@ -452,8 +529,8 @@ function collapseEmptyTableSlots(table: string): string {
 			row.covered.size === 0 &&
 			row.cells.every((cell) => cell.empty && cell.rows === 1);
 		if (rowIsEmpty) {
-			out += table.slice(cursor, row.match.index);
-			cursor = row.match.index + row.match[0].length;
+			out += table.slice(cursor, row.start);
+			cursor = row.start + row.text.length;
 			continue;
 		}
 
@@ -467,14 +544,14 @@ function collapseEmptyTableSlots(table: string): string {
 				(_, offset) => columnIsEmpty[column + offset] === true
 			).every(Boolean);
 			if (cell.empty && droppable) {
-				kept += row.match[0].slice(innerCursor, cell.start);
+				kept += row.text.slice(innerCursor, cell.start);
 				innerCursor = cell.end;
 			}
 			column += cell.columns;
 		}
 		if (innerCursor === 0) continue;
-		out += table.slice(cursor, row.match.index) + kept + row.match[0].slice(innerCursor);
-		cursor = row.match.index + row.match[0].length;
+		out += table.slice(cursor, row.start) + kept + row.text.slice(innerCursor);
+		cursor = row.start + row.text.length;
 	}
 	return cursor === 0 ? table : out + table.slice(cursor);
 }
@@ -507,16 +584,16 @@ function collapseEmptyTableSlots(table: string): string {
  * A table holding a nested `<table>` is left entirely alone, because the cell regex above
  * deliberately declines to match a cell that contains another one and a half-read grid is
  * worse than none. */
-function dropEmptyTableCells(html: string): string {
+function dropEmptyTableCells(html: string, budget: SlotBudget): string {
 	if (!/<t[dh]\b/i.test(html)) return html;
-	return html.replace(TABLE, (table) => {
+	return replaceElements(html, 'table', (table) => {
 		if (/<table\b/i.test(table.slice(table.indexOf('>') + 1))) return table;
 		let current = table;
 		// Three passes is one more than the deepest cascade the corpus produces (a spacer
 		// column, then the row its `rowspan` was holding open), and a bound rather than a
 		// `while` keeps a pathological table from costing unbounded work.
 		for (let pass = 0; pass < 3; pass++) {
-			const next = collapseEmptyTableSlots(current);
+			const next = collapseEmptyTableSlots(current, budget);
 			if (next === current) break;
 			current = next;
 		}
@@ -528,9 +605,15 @@ function dropEmptyTableCells(html: string): string {
  * anything. Zero for bytes that are no zip. */
 export function declaredUnpackedBytes(data: Uint8Array): number {
 	let total = 0;
+	let entries = 0;
 	try {
 		unzipSync(data, {
 			filter(file: UnzipFileInfo): boolean {
+				// More entries than an import takes is a large piece of work, whatever they declare.
+				if (++entries > DEFAULT_ARCHIVE_LIMITS.maxEntries) {
+					total = Number.MAX_SAFE_INTEGER;
+					throw new TooManyEntriesError('too many entries to count');
+				}
 				total += file.originalSize;
 				return false;
 			}
@@ -566,7 +649,16 @@ export class ArchiveSourceReader implements SourceReader {
 	private readonly entries = new Map<string, StoredEntry>();
 	private readonly limits: ArchiveLimits;
 
+	/** What all the files of this upload may still cost to read. */
+	private readonly budget: UploadBudget;
+	/** The table slots each page was given when first read, so that it reads the same again. */
+	private readonly slotsByPath = new Map<string, number>();
+	/** Set by `open`: the archive may hold OneNote files whose pages are still to be made. */
+	private packed = false;
+	private unpacking: Promise<void> | undefined;
+
 	private constructor(limits: ArchiveLimits, artefactSha256: string) {
+		this.budget = new UploadBudget(limits.maxTotalUncompressedBytes);
 		this.limits = limits;
 		this.artefactSha256 = artefactSha256;
 	}
@@ -622,40 +714,21 @@ export class ArchiveSourceReader implements SourceReader {
 		const reader = new ArchiveSourceReader(limits, createHash('sha256').update(data).digest('hex'));
 		const leaf = fileName.replace(/\\/g, '/').split('/').pop() ?? '';
 
-		if (format === 'onenote-mhtml') {
-			for (const entry of expandOneNoteMhtml(data, {
-				notebookName: leaf === '' ? 'notebook' : leaf,
-				limits: {
-					maxParts: limits.maxEntries,
-					maxPartBytes: limits.maxEntryUncompressedBytes,
-					maxTotalBytes: limits.maxTotalUncompressedBytes
-				}
-			})) {
-				const path = normalizeEntryPath(entry.path);
-				reader.entries.set(path, { path, content: entry.bytes });
-			}
-			reader.oneNoteEnvelopes += 1;
-			return reader;
-		}
-
 		// **OneNote's own binary formats are the fourth case** (issue #603), and they behave
 		// exactly like the third: one file, many documents, expanded here into the same
 		// `onenote.md` tree so every caller downstream sees a folder tree it already knows.
 		// The difference is that this tree has real parents in it, because [MS-ONESTORE]
 		// records a `PageLevel` per page and the `.mht` envelope records nothing.
-		if (format === 'onestore' || format === 'onepkg') {
-			for (const entry of expandOneStore(data, {
-				fileName: leaf === '' ? `notebook.${format === 'onepkg' ? 'onepkg' : 'one'}` : leaf,
-				kind: format,
-				limits: {
-					maxTotalBytes: limits.maxTotalUncompressedBytes,
-					maxAttachmentBytes: limits.maxEntryUncompressedBytes
-				}
-			})) {
+		if (format === 'onenote-mhtml' || format === 'onestore' || format === 'onepkg') {
+			const nameless =
+				format === 'onenote-mhtml'
+					? 'notebook'
+					: `notebook.${format === 'onepkg' ? 'onepkg' : 'one'}`;
+			for (const entry of reader.expand(data, format, leaf === '' ? nameless : leaf)) {
 				const path = normalizeEntryPath(entry.path);
 				reader.entries.set(path, { path, content: entry.bytes });
 			}
-			reader.oneStoreNotebooks += 1;
+			reader.boundMarkup(reader.entries.values());
 			return reader;
 		}
 
@@ -666,6 +739,7 @@ export class ArchiveSourceReader implements SourceReader {
 			path = 'upload';
 		}
 		reader.entries.set(path, { path, content: data });
+		reader.boundMarkup(reader.entries.values());
 		return reader;
 	}
 
@@ -683,7 +757,7 @@ export class ArchiveSourceReader implements SourceReader {
 		const reader = new ArchiveSourceReader(limits, artefactSha256);
 
 		let entryCount = 0;
-		let cumulativeUncompressed = 0;
+		let cumulativePacked = 0;
 		let unzipped: Record<string, Uint8Array>;
 		try {
 			unzipped = unzipSync(data, {
@@ -700,17 +774,24 @@ export class ArchiveSourceReader implements SourceReader {
 						);
 					}
 					if (!isDirectory) {
-						if (file.originalSize > limits.maxEntryUncompressedBytes) {
+						// Entries that share their bytes are each unpacked from them, so a small
+						// archive could be read ten thousand times over.
+						cumulativePacked += file.size;
+						if (cumulativePacked > data.byteLength) {
+							throw new ZipBombError('archive entries overlap');
+						}
+						// A stored entry is copied at the size it takes in the archive, whatever it declares.
+						const unpacked = file.compression === 0 ? file.size : file.originalSize;
+						if (unpacked > limits.maxEntryUncompressedBytes) {
 							throw new ZipBombError(
-								`entry "${file.name}" declares ${file.originalSize} uncompressed bytes, over ` +
+								`entry "${file.name}" declares ${unpacked} uncompressed bytes, over ` +
 									`the ${limits.maxEntryUncompressedBytes} byte per-entry limit`
 							);
 						}
 						// Cumulative check: unzipSync inflates everything it does not filter out in one
 						// synchronous call, so many entries that each pass the per-entry cap can still
 						// exhaust memory - this is what actually bounds total decompressed size.
-						cumulativeUncompressed += file.originalSize;
-						if (cumulativeUncompressed > limits.maxTotalUncompressedBytes) {
+						if (!reader.budget.take('unpackedBytes', unpacked)) {
 							throw new ZipBombError(
 								`archive declares more than ${limits.maxTotalUncompressedBytes} total ` +
 									'uncompressed bytes across its entries'
@@ -738,8 +819,16 @@ export class ArchiveSourceReader implements SourceReader {
 			const path = normalizeEntryPath(rawName);
 			reader.entries.set(path, { path, content });
 		}
-		reader.expandOneNoteEnvelopes();
+		reader.boundMarkup(reader.entries.values());
+		reader.packed = true;
 		return reader;
+	}
+
+	/** Makes the pages of the OneNote files an archive holds, once. Everything that looks at the
+	 * entries waits for it: a parse takes long enough that other requests are let in between. */
+	private unpack(): Promise<void> {
+		this.unpacking ??= this.packed ? this.expandOneNoteEnvelopes() : Promise.resolve();
+		return this.unpacking;
 	}
 
 	/**
@@ -764,7 +853,8 @@ export class ArchiveSourceReader implements SourceReader {
 	 * still describes what the GM sent, and `documentsForPlaybook` skips it as an entry no
 	 * playbook claims, rather than the whole upload failing over one bad section.
 	 */
-	private expandOneNoteEnvelopes(): void {
+	private async expandOneNoteEnvelopes(): Promise<void> {
+		const pages: StoredEntry[] = [];
 		for (const entry of [...this.entries.values()]) {
 			const { format } = sniffUpload(entry.content, { unzip: unzipSync });
 			if (format !== 'onenote-mhtml' && format !== 'onestore' && format !== 'onepkg') continue;
@@ -772,85 +862,200 @@ export class ArchiveSourceReader implements SourceReader {
 			const directory = slash === -1 ? '' : `${entry.path.slice(0, slash)}/`;
 			const leaf = entry.path.slice(slash + 1);
 
+			await yieldToOthers();
 			let expanded: ExpandedEntry[];
 			try {
-				expanded =
-					format === 'onenote-mhtml'
-						? expandOneNoteMhtml(entry.content, {
-								notebookName: leaf,
-								limits: {
-									maxParts: this.limits.maxEntries,
-									maxPartBytes: this.limits.maxEntryUncompressedBytes,
-									maxTotalBytes: this.limits.maxTotalUncompressedBytes
-								}
-							})
-						: expandOneStore(entry.content, {
-								fileName: leaf,
-								kind: format,
-								limits: {
-									maxTotalBytes: this.limits.maxTotalUncompressedBytes,
-									maxAttachmentBytes: this.limits.maxEntryUncompressedBytes
-								}
-							});
+				expanded = this.expand(entry.content, format, leaf);
 			} catch (cause) {
 				if (cause instanceof OneStoreParseError) continue;
 				throw cause;
 			}
 
 			this.entries.delete(entry.path);
-			if (format === 'onenote-mhtml') {
-				this.oneNoteEnvelopes += 1;
-			} else {
-				this.oneStoreNotebooks += 1;
-			}
 			for (const page of expanded) {
 				const path = normalizeEntryPath(`${directory}${page.path}`);
-				this.entries.set(path, { path, content: page.bytes });
+				const made = { path, content: page.bytes };
+				this.entries.set(path, made);
+				pages.push(made);
+			}
+		}
+		this.boundMarkup(pages);
+	}
+
+	/** One of OneNote's own exports into its pages, spending from the upload's allowance. */
+	private expand(
+		content: Uint8Array,
+		format: 'onenote-mhtml' | 'onestore' | 'onepkg',
+		leaf: string
+	): ExpandedEntry[] {
+		if (!this.budget.take('oneNoteFiles', 1)) {
+			throw new TooManyEntriesError('upload holds more OneNote files than can be read');
+		}
+		const maxTotalBytes = this.budget.left('unpackedBytes');
+		let expanded: ExpandedEntry[];
+		if (format === 'onenote-mhtml') {
+			expanded = expandOneNoteMhtml(content, {
+				notebookName: leaf,
+				limits: {
+					maxParts: this.limits.maxEntries,
+					maxPartBytes: this.limits.maxEntryUncompressedBytes,
+					maxTotalBytes
+				},
+				budget: this.budget
+			});
+			this.oneNoteEnvelopes += 1;
+		} else {
+			expanded = expandOneStore(content, {
+				fileName: leaf,
+				kind: format,
+				limits: { maxTotalBytes, maxAttachmentBytes: this.limits.maxEntryUncompressedBytes },
+				budget: this.budget
+			});
+			this.oneStoreNotebooks += 1;
+		}
+		const produced = expanded.reduce((sum, page) => sum + page.bytes.byteLength, 0);
+		if (!this.budget.take('unpackedBytes', produced)) {
+			throw new ZipBombError(
+				`upload unpacks to more than ${this.limits.maxTotalUncompressedBytes} bytes`
+			);
+		}
+		return expanded;
+	}
+
+	/** Refuses an upload holding more HTML and Word XML than can be read, a file at a time. */
+	private boundMarkup(entries: Iterable<StoredEntry>): void {
+		for (const entry of entries) {
+			const path = entry.path.toLowerCase();
+			if (path.endsWith('.htm') || path.endsWith('.html')) {
+				const read = Math.min(
+					entry.content.byteLength,
+					this.limits.maxTextReadBytes * HTML_READ_FACTOR
+				);
+				if (!this.budget.take('markupBytes', read)) {
+					throw new ZipBombError('upload holds more HTML than can be read');
+				}
+			} else if (path.endsWith('.docx')) {
+				let markup: { bytes: number; tags: number };
+				try {
+					markup = docxMarkup(entry.content);
+				} catch (cause) {
+					if (cause instanceof DocxTooLargeError) throw cause;
+					// Not a zip at all: reading it says so for that one document.
+					continue;
+				}
+				if (
+					!this.budget.take('markupBytes', markup.bytes * DOCX_MARKUP_WEIGHT) ||
+					!this.budget.take('docxTags', markup.tags)
+				) {
+					throw new DocxTooLargeError('the documents unpack to more than can be read together');
+				}
 			}
 		}
 	}
 
-	async list(path: string): Promise<SourceEntry[]> {
-		const prefix = path === '' ? '' : `${path.replace(/\/+$/, '')}/`;
-		const seen = new Map<string, SourceEntry>();
+	/** Every folder's own listing, built on first use: a walk asks once per folder, and reading
+	 * every entry each time is quadratic in an archive of many folders. */
+	private folders: Map<string, SourceEntry[]> | undefined;
+
+	private index(): Map<string, SourceEntry[]> {
+		const folders = new Map<string, Map<string, SourceEntry>>();
 		for (const entry of this.entries.values()) {
-			if (!entry.path.startsWith(prefix)) continue;
-			const rest = entry.path.slice(prefix.length);
-			if (rest === '') continue;
-			const slash = rest.indexOf('/');
-			if (slash === -1) {
-				seen.set(entry.path, {
-					path: entry.path,
-					kind: 'file',
-					sizeBytes: entry.content.byteLength
-				});
-			} else {
-				const dirPath = prefix + rest.slice(0, slash);
-				seen.set(dirPath, { path: dirPath, kind: 'directory' });
+			let parent = '';
+			let folder = folders.get(parent) ?? new Map<string, SourceEntry>();
+			folders.set(parent, folder);
+			for (
+				let slash = entry.path.indexOf('/');
+				slash !== -1;
+				slash = entry.path.indexOf('/', slash + 1)
+			) {
+				parent = entry.path.slice(0, slash);
+				folder.set(parent, { path: parent, kind: 'directory' });
+				folder = folders.get(parent) ?? new Map<string, SourceEntry>();
+				folders.set(parent, folder);
 			}
+			folder.set(entry.path, {
+				path: entry.path,
+				kind: 'file',
+				sizeBytes: entry.content.byteLength
+			});
 		}
-		return [...seen.values()].sort((a, b) => a.path.localeCompare(b.path));
+		return new Map(
+			Array.from(folders, ([path, listed]) => [
+				path,
+				[...listed.values()].sort((a, b) => a.path.localeCompare(b.path))
+			])
+		);
+	}
+
+	async list(path: string): Promise<SourceEntry[]> {
+		await this.unpack();
+		this.folders ??= this.index();
+		return this.folders.get(path.replace(/\/+$/, '')) ?? [];
 	}
 
 	private kankaRead: KankaExport | null | undefined;
 
+	/** Reads the records of a Kanka export, one a step. */
+	private *readKanka(): Generator<void, KankaExport | null> {
+		let total = 0;
+		let oversize: string | undefined;
+		const found = yield* KankaExport.reading(this.entries.keys(), (path) => {
+			// Whole or not at all: a record cut short is not JSON.
+			const { content } = this.entries.get(path)!;
+			if (
+				content.byteLength > MAX_KANKA_RECORD_BYTES ||
+				total + content.byteLength > MAX_KANKA_BYTES
+			) {
+				if (KANKA_RECORD_PATH.test(path)) oversize = path;
+				return null;
+			}
+			total += content.byteLength;
+			return decodeEntryText(content).content;
+		});
+		// An export that would lose an entry without a word is refused instead.
+		if (found && oversize !== undefined) {
+			throw new KankaTooLargeError(`"${oversize}" is past what the entries may hold`);
+		}
+		return found;
+	}
+
 	kanka(): KankaExport | null {
 		if (this.kankaRead === undefined) {
-			this.kankaRead = KankaExport.from(this.entries.keys(), (path) => {
-				// Whole: a record cut short is not JSON and its entry would be lost without a
-				// word. The unzip has already bounded each file.
-				const entry = this.entries.get(path)!;
-				return decodeEntryText(entry.content, this.limits.maxEntryUncompressedBytes).content;
-			});
+			const steps = this.readKanka();
+			let step = steps.next();
+			while (!step.done) step = steps.next();
+			this.kankaRead = step.value;
 		}
 		return this.kankaRead;
 	}
 
+	private preparing: Promise<void> | undefined;
+
+	prepare(): Promise<void> {
+		this.preparing ??= this.unpack().then(() => this.prepareKanka());
+		return this.preparing;
+	}
+
+	private async prepareKanka(): Promise<void> {
+		if (this.kankaRead !== undefined) return;
+		const steps = this.readKanka();
+		let step = steps.next();
+		while (!step.done) {
+			await yieldToOthers();
+			step = steps.next();
+		}
+		this.kankaRead = step.value;
+		for (const _ of step.value?.rendering() ?? []) await yieldToOthers();
+	}
+
 	async read(path: string): Promise<SourceReadResult> {
+		await this.unpack();
+		await yieldToOthers();
 		const entry = this.entries.get(path);
 		if (!entry) throw new SourceNotFoundError(path);
 
 		if (path.toLowerCase().endsWith('.json')) {
+			await this.prepare();
 			const rendered = this.kanka()?.document(path);
 			if (rendered) return truncateExtractedText(rendered.text, this.limits.maxTextReadBytes);
 		}
@@ -876,14 +1081,33 @@ export class ArchiveSourceReader implements SourceReader {
 		}
 
 		if (path.toLowerCase().endsWith('.htm') || path.toLowerCase().endsWith('.html')) {
-			const stripped = stripHtmlPresentationNoise(decodeEntryText(entry.content).content);
-			return truncateExtractedText(stripped, this.limits.maxTextReadBytes);
+			const source = decodeEntryText(
+				entry.content,
+				this.limits.maxTextReadBytes * HTML_READ_FACTOR
+			);
+			const stripped = this.stripPage(path, source.content);
+			const read = truncateExtractedText(stripped, this.limits.maxTextReadBytes);
+			return { content: read.content, truncated: read.truncated || source.truncated };
 		}
 
 		return decodeEntryText(entry.content, this.limits.maxTextReadBytes);
 	}
 
+	/** A page's presentation stripped, its tables laid out within the upload's allowance. */
+	private stripPage(path: string, html: string): string {
+		const spent = this.slotsByPath.get(path);
+		const allowed = spent ?? Math.min(MAX_TABLE_SLOTS, this.budget.left('tableSlots'));
+		const budget = { slots: allowed };
+		const stripped = stripHtmlPresentationNoise(html, budget);
+		if (spent === undefined) {
+			this.budget.take('tableSlots', allowed - budget.slots);
+			this.slotsByPath.set(path, allowed - budget.slots);
+		}
+		return stripped;
+	}
+
 	async readBinary(path: string): Promise<BinaryAsset> {
+		await this.unpack();
 		const entry = this.entries.get(path);
 		if (!entry) throw new SourceNotFoundError(path);
 		return { mimeType: guessMimeType(path), base64: Buffer.from(entry.content).toString('base64') };
@@ -893,6 +1117,8 @@ export class ArchiveSourceReader implements SourceReader {
 	 * discrimination wired in so an OPC package inside an upload is named (`docx`, `xps`)
 	 * rather than reported as a nested archive. Reads no more than `sniffUpload` does. */
 	async sniffEntry(path: string): Promise<UploadSniff> {
+		await this.unpack();
+		await yieldToOthers();
 		const entry = this.entries.get(path);
 		if (!entry) throw new SourceNotFoundError(path);
 		return sniffUpload(entry.content, { unzip: unzipSync });
@@ -907,6 +1133,7 @@ export class ArchiveSourceReader implements SourceReader {
 	 * so passing `entry.content` here never invalidates it for a later `read`/`renderPage`
 	 * call on the same entry. */
 	async renderPage(path: string, page: number): Promise<RenderedPage> {
+		await this.unpack();
 		const entry = this.entries.get(path);
 		if (!entry) throw new SourceNotFoundError(path);
 		if (!path.toLowerCase().endsWith('.pdf')) {

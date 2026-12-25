@@ -10,6 +10,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { acceptImportProposal, closeDb, eq, type Db } from '@canonry/db';
 import {
 	entity,
+	entitySourceRef,
 	proposal,
 	proposalPlan,
 	SHIPPED_ENTITY_KIND_ID,
@@ -123,7 +124,8 @@ describe('a Kanka export through the job', () => {
 		playbookId: string,
 		files: Record<string, string>,
 		proposed: [path: string, entries: [name: string, summary: string, aliases?: string[]][]][],
-		accept = true
+		accept = true,
+		order: 'as proposed' | 'ties first' = 'as proposed'
 	) {
 		const playbook = await loadBuiltinPlaybook(playbookId);
 		const documents = proposed.map(([sourcePath], at) => ({ id: `doc-${at + 1}`, sourcePath }));
@@ -188,7 +190,14 @@ describe('a Kanka export through the job', () => {
 			.innerJoin(proposalPlan, eq(proposal.planId, proposalPlan.id))
 			.where(eq(proposalPlan.importJobId, admission.jobId));
 		if (accept) {
-			for (const row of rows) {
+			// The database returns the rows in no order, and a GM accepts in any.
+			const own = (row: (typeof rows)[number]) =>
+				proposed.findIndex(
+					([, entries]) => entries[0]![0] === (row.patch as { name: string }).name
+				);
+			const ordered = [...rows].sort((a, b) => (own(b) === -1 ? 0 : 1) - (own(a) === -1 ? 0 : 1));
+			if (order === 'ties first') ordered.reverse();
+			for (const row of ordered) {
 				const { sourceRef, contentHash } = row.evidence as {
 					sourceRef: { path: string; externalId?: string };
 					contentHash: string;
@@ -311,6 +320,75 @@ describe('a Kanka export through the job', () => {
 		expect(stripSecretsForPlayers(harrow!.body)).not.toContain('Widow');
 	});
 
+	it.each(['Harrow', 'Harrow.mdx'])(
+		'keeps what a comment hides from players in the text file %s',
+		async (path) => {
+			await db.insert(entity).values({
+				universeId,
+				kindId: SHIPPED_ENTITY_KIND_ID.character,
+				name: 'Harrow',
+				slug: 'harrow',
+				body: 'Harrow keeps a stall at the market.'
+			});
+
+			await importAndAccept(
+				'generic',
+				{ [path]: 'Harrow sells rope.\n\n<!-- Harrow is the Pale Widow. -->\n' },
+				[[path, [['Harrow', 'Harrow sells rope and is the Pale Widow.', ['the Pale Widow']]]]]
+			);
+			const [harrow] = await entryNamed('Harrow');
+			expect(harrow!.aliases).toEqual([]);
+			expect(stripSecretsForPlayers(harrow!.body)).not.toContain('Widow');
+		}
+	);
+
+	it("leaves a note's record on the entry renamed since, when another has its old name", async () => {
+		const run = (words: string) =>
+			importAndAccept('obsidian', { 'Aldric.md': `# Aldric\n\n${words}\n` }, [
+				['Aldric.md', [['Aldric', words]]]
+			]);
+		await run('Aldric keeps the north gate.');
+		const [first] = await entryNamed('Aldric');
+		await db
+			.update(entity)
+			.set({ name: 'Aldric the Elder', slug: 'aldric-the-elder' })
+			.where(eq(entity.id, first!.id));
+		await db.insert(entity).values({
+			universeId,
+			kindId: SHIPPED_ENTITY_KIND_ID.character,
+			name: 'Aldric',
+			slug: 'aldric',
+			body: 'Aldric the younger sweeps the yard.'
+		});
+
+		const second = await run('Aldric keeps the north gate and its keys.');
+
+		expect(second.rows).not.toHaveLength(0);
+		const refs = await db
+			.select({ entityId: entitySourceRef.entityId })
+			.from(entitySourceRef)
+			.where(eq(entitySourceRef.universeId, universeId));
+		expect(refs).toEqual([{ entityId: first!.id }]);
+	});
+
+	it('takes no comment of an HTML export for something the source keeps private', async () => {
+		await db.insert(entity).values({
+			universeId,
+			kindId: SHIPPED_ENTITY_KIND_ID.character,
+			name: 'Harrow',
+			slug: 'harrow',
+			body: 'Harrow keeps a stall at the market.'
+		});
+
+		await importAndAccept(
+			'generic',
+			{ 'Harrow.htm': '<h1>Harrow</h1>\n<p>Harrow sells rope.</p>\n<!-- page footer -->\n' },
+			[['Harrow.htm', [['Harrow', 'Harrow sells rope.', ['Ropey']]]]]
+		);
+		const [harrow] = await entryNamed('Harrow');
+		expect(harrow!.aliases.map((alias) => alias.text)).toEqual(['Ropey']);
+	});
+
 	it('keeps a name for the GM alone when any entry by that name is private', async () => {
 		const { rows } = await importAndAccept(
 			'kanka',
@@ -327,45 +405,54 @@ describe('a Kanka export through the job', () => {
 		expect(rows[0]!.patch).toMatchObject({ visibility: 'gm_only' });
 	});
 
-	it('reads an entry again when only what it hides has changed, and follows a rename', async () => {
-		const file = (name: string, secret: string) => ({
-			[`characters/${name.toLowerCase().replaceAll(' ', '-')}_9201.json`]: kankaEntry(
-				9201,
-				name,
-				'<p>Ilse tends the lamp.</p>',
-				{
-					posts: [{ id: 1, name: 'Note', entry: `<p>:::</p><p>${secret}</p>`, is_private: 1 }]
-				}
-			)
-		});
-		const run = (name: string, secret: string) => {
-			const files = file(name, secret);
-			const [path] = Object.keys(files);
-			// An entry with ties is read as more than one entry: its own and the tie's.
-			return importAndAccept('kanka', files, [
-				[
-					path!,
+	it.each(['as proposed', 'ties first'] as const)(
+		'reads an entry again when only what it hides has changed, and follows a rename (accepted %s)',
+		async (order) => {
+			const file = (name: string, secret: string) => ({
+				[`characters/${name.toLowerCase().replaceAll(' ', '-')}_9201.json`]: kankaEntry(
+					9201,
+					name,
+					'<p>Ilse tends the lamp.</p>',
+					{
+						posts: [{ id: 1, name: 'Note', entry: `<p>:::</p><p>${secret}</p>`, is_private: 1 }]
+					}
+				)
+			});
+			const run = (name: string, secret: string) => {
+				const files = file(name, secret);
+				const [path] = Object.keys(files);
+				// An entry with ties is read as more than one entry: its own and the tie's.
+				return importAndAccept(
+					'kanka',
+					files,
 					[
-						[name, 'Ilse tends the lamp.'],
-						['Warden', 'Ilse tends the lamp.']
-					]
-				]
-			]);
-		};
+						[
+							path!,
+							[
+								[name, 'Ilse tends the lamp.'],
+								['Warden', 'Ilse tends the lamp.']
+							]
+						]
+					],
+					true,
+					order
+				);
+			};
 
-		await run('Ilse', 'She owes the baron.');
-		// A line of the hidden post that would end the GM note does not.
-		const [made] = await entryNamed('Ilse');
-		expect(made!.body).toContain('She owes the baron.');
-		expect(stripSecretsForPlayers(made!.body)).not.toContain('baron');
-		const changed = await run('Ilse', 'She owes the baron twice.');
-		expect(changed.documents.map((d) => d.status)).not.toContain('skipped_unchanged');
+			await run('Ilse', 'She owes the baron.');
+			// A line of the hidden post that would end the GM note does not.
+			const [made] = await entryNamed('Ilse');
+			expect(made!.body).toContain('She owes the baron.');
+			expect(stripSecretsForPlayers(made!.body)).not.toContain('baron');
+			const changed = await run('Ilse', 'She owes the baron twice.');
+			expect(changed.documents.map((d) => d.status)).not.toContain('skipped_unchanged');
 
-		const renamed = await run('Ilse Marr', 'She owes the baron twice.');
-		expect(renamed.rows.map((row) => row.kind)).not.toContain('create');
-		expect(await entryNamed('Ilse')).toHaveLength(0);
-		expect(await entryNamed('Ilse Marr')).toHaveLength(1);
-	});
+			const renamed = await run('Ilse Marr', 'She owes the baron twice.');
+			expect(renamed.rows.map((row) => row.kind)).not.toContain('create');
+			expect(await entryNamed('Ilse')).toHaveLength(0);
+			expect(await entryNamed('Ilse Marr')).toHaveLength(1);
+		}
+	);
 
 	it('proposes private entries for the GM and private parts in a GM note', async () => {
 		const playbook = await loadBuiltinPlaybook('kanka');

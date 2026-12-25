@@ -50,7 +50,11 @@ rustup target add "$target" >/dev/null 2>&1 || true
 # disagree about where the registry lives, and remapping the wrong prefix silently leaves
 # the real one in the binary.
 cargo_home="${CARGO_HOME:-$HOME/.cargo}"
-RUSTFLAGS="--remap-path-prefix=$cargo_home/registry/src=/registry --remap-path-prefix=$here=/crate" \
+#
+# `--max-memory` is the parser's memory limit (LOR-1971): 1 GiB, past which growing fails and
+# the parse ends with an error instead of the server running out. A cabinet's files may unpack
+# to half of that (`ArchiveLimits.maxTotalUncompressedBytes`).
+RUSTFLAGS="--remap-path-prefix=$cargo_home/registry/src=/registry --remap-path-prefix=$here=/crate -C link-arg=--max-memory=1073741824" \
 	cargo build --release --target "$target" --locked
 
 size=$(wc -c <"$wasm")

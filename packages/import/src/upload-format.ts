@@ -234,9 +234,11 @@ export function hasOneNotePdfProducer(bytes: Uint8Array): boolean {
 	// The corpus's own distance is 34 bytes; this allows a much longer prefix without
 	// letting a mention of OneNote in the page text find an unrelated token.
 	const CONTEXT_BYTES = 200;
+	// And how many mentions are looked at: each costs a copy, and a file can be nothing else.
+	let mentions = 10_000;
 	for (const needle of needles) {
 		let at = buffer.indexOf(needle);
-		while (at !== -1) {
+		while (at !== -1 && mentions-- > 0) {
 			const context = buffer
 				.subarray(Math.max(0, at - CONTEXT_BYTES), at)
 				.toString('latin1')
@@ -252,6 +254,8 @@ function startsWith(prefix: Buffer, magic: Buffer): boolean {
 	return prefix.length >= magic.length && prefix.subarray(0, magic.length).equals(magic);
 }
 
+const MAX_SNIFFED_NAMES = 10_000;
+
 /** Reads a zip's entry names without inflating a single byte, so an OPC document can be
  * told apart from an export to unpack before anything is decompressed. `unzipSync`'s
  * filter callback sees every entry from the central directory and returning `false`
@@ -264,6 +268,8 @@ function zipEntryNames(bytes: Uint8Array, unzip: UnzipFn): string[] {
 	try {
 		unzip(bytes, {
 			filter(file) {
+				// Past what any import takes: whoever opens the archive refuses it.
+				if (names.length >= MAX_SNIFFED_NAMES) throw new Error('enough names');
 				names.push(file.name);
 				return false;
 			}

@@ -76,6 +76,12 @@ const MODULES = new Set(Object.values(MODULE_OF_FOLDER));
 
 type Json = Record<string, unknown>;
 
+/** Far past any real name, which mentions and facts repeat line after line. */
+const MAX_NAME_CHARS = 500;
+/** What references may put into the entries of one export, in all. A reference is a few bytes
+ * and what it stands for need not be. */
+const MAX_REFERENCED_CHARS = 16 * 1024 * 1024;
+
 interface Entry {
 	path: string;
 	entityId: number;
@@ -176,7 +182,7 @@ function readRecord(path: string, content: string): Entry | null {
 	if (!isObject(record) || !isObject(record.entity)) return null;
 	const entity = record.entity;
 	const entityId = id(entity.id);
-	const name = text(entity.name) || text(record.name);
+	const name = (text(entity.name) || text(record.name)).slice(0, MAX_NAME_CHARS);
 	// `type_id` or `type` tells an exported entity apart from any object that holds one.
 	if (entityId === null || !name || !('type_id' in entity || 'type' in entity)) return null;
 	const folders = path.split('/').slice(0, -1);
@@ -203,6 +209,11 @@ export class KankaExport {
 	private readonly byChild = new Map<string, Entry>();
 	private readonly read = new Map<string, KankaDocument>();
 	private readonly files: ReadonlySet<string>;
+	// Looked up once per row or reference, so each is indexed rather than searched again.
+	private posts: Map<number, { entry: Entry; post: Json }> | undefined;
+	private readonly membershipsOf = new Map<Entry, ReadonlySet<string>>();
+	private readonly tiesOf = new Map<Entry, ReadonlySet<string>>();
+	private referenceRoom = MAX_REFERENCED_CHARS;
 
 	private constructor(entries: Entry[], files: Iterable<string>) {
 		this.files = new Set(files);
@@ -218,6 +229,17 @@ export class KankaExport {
 		files: Iterable<string>,
 		readText: (path: string) => string | null
 	): KankaExport | null {
+		const steps = KankaExport.reading(files, readText);
+		let step = steps.next();
+		while (!step.done) step = steps.next();
+		return step.value;
+	}
+
+	/** `from`, one file a step, for a caller that lets others run in between. */
+	static *reading(
+		files: Iterable<string>,
+		readText: (path: string) => string | null
+	): Generator<void, KankaExport | null> {
 		const paths = [...files];
 		const entries: Entry[] = [];
 		for (const path of paths) {
@@ -225,8 +247,17 @@ export class KankaExport {
 			const content = readText(path);
 			const entry = content === null ? null : readRecord(path, content);
 			if (entry) entries.push(entry);
+			yield;
 		}
 		return entries.length > 0 ? new KankaExport(entries, paths) : null;
+	}
+
+	/** Every entry's document, one a step: each is made once and kept. */
+	*rendering(): Generator<void> {
+		for (const path of this.byPath.keys()) {
+			this.document(path);
+			yield;
+		}
 	}
 
 	/** The files that are an entry worth reading on its own, in path order. */
@@ -282,14 +313,16 @@ export class KankaExport {
 			htmlToText(text(html))
 				.replace(/\{attribute:(\d{1,12})\}/g, (_, key) => {
 					const found = attributeValue.get(Number(key));
-					return found && (secret || !found.hidden) ? found.value : '';
+					return found && (secret || !found.hidden) ? this.referenced(found.value) : '';
 				})
 				.replace(
 					/\[([a-z0-9_-]{1,64}):(\d{1,12})([^\[\]]{0,400})\]/gi,
 					(_, type: string, target: string, options: string) =>
-						type.toLowerCase() === 'post'
-							? this.post(Number(target), options, secret)
-							: this.mention(Number(target), options, linked)
+						this.referenced(
+							type.toLowerCase() === 'post'
+								? this.post(Number(target), options, secret)
+								: this.mention(Number(target), options, linked)
+						)
 				);
 
 		const facts = this.facts(entry);
@@ -390,22 +423,31 @@ export class KankaExport {
 		};
 	}
 
+	private referenced(value: string): string {
+		if (value.length > this.referenceRoom) return '';
+		this.referenceRoom -= value.length;
+		return value;
+	}
+
 	/** A `[post:id]` reference: its own words, else the post's title where the post may be
 	 * named. */
 	private post(target: number, options: string, secret: boolean): string {
 		const own = ownWords(options);
 		if (own) return own;
-		for (const entry of this.byPath.values()) {
-			const found = listOf([entry.entity, entry.record], 'posts', 'notes').find(
-				(post) => id(post.id) === target
-			);
-			if (found) {
-				return secret || (!entry.isPrivate && !hidden(found))
-					? text(found.name) || '(unknown)'
-					: '(unknown)';
+		if (!this.posts) {
+			this.posts = new Map();
+			for (const entry of this.byPath.values()) {
+				for (const post of listOf([entry.entity, entry.record], 'posts', 'notes')) {
+					const key = id(post.id);
+					if (key !== null && !this.posts.has(key)) this.posts.set(key, { entry, post });
+				}
 			}
 		}
-		return '(unknown)';
+		const found = this.posts.get(target);
+		if (!found) return '(unknown)';
+		return secret || (!found.entry.isPrivate && !hidden(found.post))
+			? text(found.post.name) || '(unknown)'
+			: '(unknown)';
 	}
 
 	/** A mention's own words when it has them, else the name of what it points at. */
@@ -497,26 +539,42 @@ export class KankaExport {
 				target &&
 				mirror !== null &&
 				mirror < (id(row.id) ?? 0) &&
-				listOf([target.entity, target.record], 'relationships').some(
-					(other) => id(other.id) === mirror && text(other.relation) === label && !hidden(other)
-				);
+				this.ties(target).has(`${mirror}\n${label}`);
 			if (label && !saidThere) add(label, target, row);
+		}
+		return found;
+	}
+
+	/** The ties an entry says openly, as `id` and words. */
+	private ties(entry: Entry): ReadonlySet<string> {
+		let found = this.tiesOf.get(entry);
+		if (!found) {
+			found = new Set(
+				listOf([entry.entity, entry.record], 'relationships')
+					.filter((row) => !hidden(row))
+					.map((row) => `${id(row.id)}\n${text(row.relation)}`)
+			);
+			this.tiesOf.set(entry, found);
 		}
 		return found;
 	}
 
 	/** Whether a character's own record names this organisation or family. */
 	private saysMemberOf(member: Entry, group: Entry): boolean {
-		const holders = [member.entity, member.record];
-		if (group.module === 'organisation') {
-			return memberships(holders).some((row) => id(row.organisation_id) === group.childId);
+		let found = this.membershipsOf.get(member);
+		if (!found) {
+			const holders = [member.entity, member.record];
+			found = new Set([
+				...memberships(holders).map((row) => `organisation:${id(row.organisation_id)}`),
+				`family:${id(member.record.family_id)}`,
+				...listOf(holders, 'characterFamilies', 'character_families').map(
+					(row) => `family:${id(row.family_id)}`
+				)
+			]);
+			this.membershipsOf.set(member, found);
 		}
-		return (
-			id(member.record.family_id) === group.childId ||
-			listOf(holders, 'characterFamilies', 'character_families').some(
-				(row) => id(row.family_id) === group.childId
-			)
-		);
+		const kind = group.module === 'organisation' ? 'organisation' : 'family';
+		return found.has(`${kind}:${group.childId}`);
 	}
 
 	/** The entry's own picture, where the export holds it: a file at its stored path, or the

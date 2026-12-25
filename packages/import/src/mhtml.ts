@@ -1,3 +1,6 @@
+import { UploadBudget } from './budget.js';
+import { closedPart, firstElementContent, replaceClosed } from './markup.js';
+
 /**
  * OneNote's own "Single File Web Page" export, read (issue #592, epic #590, SPEC.md §6.1,
  * §6.5, §6.6). One MIME envelope of quoted-printable HTML written by OneNote itself, with
@@ -137,6 +140,19 @@ export interface ParsedMhtml {
 }
 
 const HEADER_BLOCK = /\r?\n\r?\n/;
+/** A part's headers are a few lines. */
+const MAX_HEADER_CHARS = 64 * 1024;
+/** RFC 2046 allows 70, and the search for a long one can be quadratic. */
+const MAX_BOUNDARY_CHARS = 200;
+/** A resource's location is searched for in every page. */
+const MAX_LOCATION_CHARS = 1024;
+
+function headerBlock(block: string): Map<string, string> {
+	if (block.length > MAX_HEADER_CHARS) {
+		throw new MhtmlParseError(`mhtml header block is over ${MAX_HEADER_CHARS} characters`);
+	}
+	return parseHeaders(block);
+}
 
 /** One header block into a lowercased map. Continuation lines (RFC 5322 folding) are
  * joined onto the header they continue, which OneNote does not use but a `.mht` written by
@@ -156,6 +172,12 @@ function parseHeaders(block: string): Map<string, string> {
 		headers.set(name, rawLine.slice(colon + 1).trim());
 	}
 	return headers;
+}
+
+function hexDigit(code: number): number {
+	if (code >= 0x30 && code <= 0x39) return code - 0x30;
+	const lower = code | 0x20;
+	return lower >= 0x61 && lower <= 0x66 ? lower - 0x57 : -1;
 }
 
 /**
@@ -185,9 +207,12 @@ function decodeQuotedPrintable(text: string): Uint8Array {
 			i += 2;
 			continue;
 		}
-		const escape = text.slice(i + 1, i + 3);
-		if (/^[0-9a-fA-F]{2}$/.test(escape)) {
-			out[at++] = Number.parseInt(escape, 16);
+		// Character by character: a body of nothing but `=` would otherwise slice and match once
+		// for each.
+		const high = hexDigit(text.charCodeAt(i + 1));
+		const low = hexDigit(text.charCodeAt(i + 2));
+		if (high !== -1 && low !== -1) {
+			out[at++] = high * 16 + low;
 			i += 2;
 			continue;
 		}
@@ -266,12 +291,15 @@ export function parseMhtml(data: Uint8Array, limits: MhtmlLimits): ParsedMhtml {
 
 	const split = HEADER_BLOCK.exec(text);
 	if (!split) throw new MhtmlParseError('mhtml file has no header block');
-	const envelope = parseHeaders(text.slice(0, split.index));
+	const envelope = headerBlock(text.slice(0, split.index));
 	const body = text.slice(split.index + split[0].length);
 
 	const contentType = envelope.get('content-type') ?? '';
 	const boundaryMatch = /boundary\s*=\s*(?:"([^"]*)"|([^;\s]+))/i.exec(contentType);
 	const boundary = boundaryMatch?.[1] ?? boundaryMatch?.[2] ?? null;
+	if (boundary !== null && boundary.length > MAX_BOUNDARY_CHARS) {
+		throw new MhtmlParseError(`mhtml boundary is over ${MAX_BOUNDARY_CHARS} characters`);
+	}
 
 	const rawParts: string[] = [];
 	if (boundary === null) {
@@ -306,7 +334,7 @@ export function parseMhtml(data: Uint8Array, limits: MhtmlLimits): ParsedMhtml {
 	for (const raw of rawParts) {
 		const partSplit = HEADER_BLOCK.exec(raw);
 		if (!partSplit) continue;
-		const headers = parseHeaders(raw.slice(0, partSplit.index));
+		const headers = headerBlock(raw.slice(0, partSplit.index));
 		const bytes = decodeBody(
 			raw.slice(partSplit.index + partSplit[0].length),
 			headers.get('content-transfer-encoding') ?? ''
@@ -336,6 +364,9 @@ export function parseMhtml(data: Uint8Array, limits: MhtmlLimits): ParsedMhtml {
 	const directory = mainDirectoryOf(mainLocation);
 	const toPart = (entry: { headers: Map<string, string>; bytes: Uint8Array }): MhtmlPart => {
 		const location = entry.headers.get('content-location') ?? '';
+		if (location.length > MAX_LOCATION_CHARS) {
+			throw new MhtmlLocationError(`part location is over ${MAX_LOCATION_CHARS} characters`);
+		}
 		return {
 			contentType: (entry.headers.get('content-type') ?? 'application/octet-stream')
 				.split(';')[0]!
@@ -382,10 +413,13 @@ export function splitOneNotePages(html: string): OneNotePage[] {
 	const bodyAt = html.search(/<body\b/i);
 	if (bodyAt === -1) return [];
 	const body = html.slice(bodyAt);
+	// A tag is matched up to its `>`, so what follows the last one is left out: a run of
+	// unclosed `<div` would be scanned to the end once for each.
+	const tags = closedPart(body);
 
 	const starts: number[] = [];
 	let depth = 0;
-	for (const match of body.matchAll(/<div\b[^>]*>|<\/div\s*>/gi)) {
+	for (const match of tags.matchAll(/<div\b[^>]*>|<\/div\s*>/gi)) {
 		if (match[0].startsWith('</')) {
 			depth -= 1;
 			continue;
@@ -399,8 +433,7 @@ export function splitOneNotePages(html: string): OneNotePage[] {
 	for (let i = 0; i < starts.length; i += 1) {
 		const end = i + 1 < starts.length ? starts[i + 1]! : body.search(/<\/body\s*>/i);
 		const segment = body.slice(starts[i]!, end === -1 ? body.length : end);
-		const firstParagraph = /<p\b[^>]*>([\s\S]*?)<\/p\s*>/i.exec(segment);
-		pages.push({ title: plainText(firstParagraph?.[1] ?? ''), html: segment });
+		pages.push({ title: plainText(firstElementContent(segment, 'p') ?? ''), html: segment });
 	}
 	return pages;
 }
@@ -419,8 +452,7 @@ const ENTITIES: Record<string, string> = {
  * collapsed. Only ever used on a title, so it does not need to be a general HTML decoder
  * and deliberately is not one. */
 function plainText(fragment: string): string {
-	return fragment
-		.replace(/<[^>]*>/g, '')
+	return replaceClosed(fragment, /<[^>]*>/g, '')
 		.replace(/&(#?[a-z0-9]+);/gi, (whole, name: string) => ENTITIES[name.toLowerCase()] ?? whole)
 		.replace(/\s+/g, ' ')
 		.trim();
@@ -437,12 +469,17 @@ function plainText(fragment: string): string {
  * `entity_source_ref.path` values for one page, which SPEC.md §6.4's re-import matching
  * resolves by creating a duplicate. */
 export function titleToSegment(title: string): string {
-	const cleaned = title
+	const spaced = title
 		.replace(/[\0-\x1f\x7f]/g, '')
 		.replace(/[/\\:*?"<>|]/g, ' ')
-		.replace(/\s+/g, ' ')
-		.replace(/^[. ]+|[. ]+$/g, '')
-		.trim();
+		.replace(/\s+/g, ' ');
+	// Dots and spaces off both ends, counted: `[. ]+$` starts again at each of a run that
+	// does not end the title.
+	let from = 0;
+	let to = spaced.length;
+	while (spaced[from] === '.' || spaced[from] === ' ') from += 1;
+	while (to > from && (spaced[to - 1] === '.' || spaced[to - 1] === ' ')) to -= 1;
+	const cleaned = spaced.slice(from, to).trim();
 	return cleaned.length > 120 ? cleaned.slice(0, 120).trim() : cleaned;
 }
 
@@ -493,7 +530,8 @@ function declaredPixels(tag: string, attribute: RegExp): number | undefined {
  * there, which is a worse answer than either.
  */
 export function dropInterfaceGlyphImages(html: string): string {
-	return html.replace(IMG_TAG, (tag) => {
+	const tags = closedPart(html);
+	const kept = tags.replace(IMG_TAG, (tag) => {
 		const width = declaredPixels(tag, IMG_WIDTH);
 		const height = declaredPixels(tag, IMG_HEIGHT);
 		const glyph =
@@ -503,6 +541,59 @@ export function dropInterfaceGlyphImages(html: string): string {
 			height <= MAX_INTERFACE_GLYPH_PX;
 		return glyph ? '' : tag;
 	});
+	return kept + html.slice(tags.length);
+}
+
+/**
+ * Which of `paths` a page may mention, as their positions in order. An export's resources sit in
+ * one folder, so the page is searched once for what they all start with and only what follows
+ * each mention is looked up; with no common start, every path is one to look for. `spend` is
+ * told the characters each way costs.
+ */
+function mentionFinder(
+	paths: readonly string[],
+	spend: (chars: number) => void
+): (page: string) => Iterable<number> {
+	let prefix = paths[0] ?? '';
+	for (const path of paths) {
+		while (!path.startsWith(prefix)) prefix = prefix.slice(0, -1);
+	}
+	if (prefix === '') {
+		return (page) => {
+			spend(paths.length * (page.length + 100));
+			return paths.keys();
+		};
+	}
+	const byPath = new Map<string, number[]>();
+	for (const [at, path] of paths.entries()) {
+		const same = byPath.get(path);
+		if (same) same.push(at);
+		else byPath.set(path, [at]);
+	}
+	const lengths = [...new Set(paths.map((path) => path.length))];
+	const eachMention = lengths.reduce((sum, length) => sum + length, 0);
+	return (page) => {
+		spend(page.length);
+		const found = new Set<number>();
+		for (let at = page.indexOf(prefix); at !== -1; at = page.indexOf(prefix, at + 1)) {
+			spend(eachMention);
+			for (const length of lengths) {
+				for (const path of byPath.get(page.slice(at, at + length)) ?? []) found.add(path);
+			}
+		}
+		return [...found].sort((a, b) => a - b);
+	};
+}
+
+/** How long `text` is with every `from` in it written as `to`. */
+function grownLength(text: string, from: string, to: string): number {
+	const each = to.length - from.length;
+	if (each <= 0) return text.length;
+	let length = text.length;
+	for (let at = text.indexOf(from); at !== -1; at = text.indexOf(from, at + from.length)) {
+		length += each;
+	}
+	return length;
 }
 
 export interface ExpandedEntry {
@@ -515,6 +606,8 @@ export interface ExpandOneNoteMhtmlOptions {
 	 * GM uploaded rather than after the temporary directory OneNote happened to use. */
 	notebookName: string;
 	limits: MhtmlLimits;
+	/** The upload's, where this file is one of several. */
+	budget?: UploadBudget;
 }
 
 /**
@@ -553,8 +646,13 @@ export function expandOneNoteMhtml(
 	}
 
 	const root = titleToSegment(options.notebookName.replace(/\.mht(ml)?$/i, '')) || 'notebook';
-	const head = /<head\b[^>]*>([\s\S]*?)<\/head\s*>/i.exec(html)?.[1] ?? '';
-	const bodyOpen = /<body\b[^>]*>/i.exec(html)?.[0] ?? '<body>';
+	const head = firstElementContent(html, 'head') ?? '';
+	const bodyOpen = /<body\b[^>]*>/i.exec(closedPart(html))?.[0] ?? '<body>';
+
+	const { maxParts, maxPartBytes } = options.limits;
+	if (pages.length > maxParts) {
+		throw new MhtmlTooManyPartsError(`mhtml file has more than ${maxParts} pages`);
+	}
 
 	const used = new Map<string, number>();
 	const named = pages.map((page, index) => {
@@ -584,15 +682,42 @@ export function expandOneNoteMhtml(
 		entries.push({ path, bytes });
 	};
 
+	// Once per resource, not once per page and resource.
+	const files = resources.flatMap((resource) => {
+		const basename = resource.path.split('/').pop() ?? '';
+		return basename === '' || basename.toLowerCase() === 'filelist.xml'
+			? []
+			: [{ ...resource, basename }];
+	});
+	const budget = options.budget ?? new UploadBudget(options.limits.maxTotalBytes);
+	const spend = (chars: number) => {
+		if (!budget.take('searchedChars', chars)) {
+			throw new MhtmlTooManyPartsError('mhtml file has too many pages and resources to match');
+		}
+	};
+	const mentioned = mentionFinder(
+		files.map((file) => file.path),
+		spend
+	);
+
 	for (const page of named) {
 		const attachmentFolder = `${root}/${page.name}_files`;
 		let pageHtml = dropInterfaceGlyphImages(page.html);
 
-		for (const resource of resources) {
-			const basename = resource.path.split('/').pop() ?? '';
-			if (basename === '' || basename.toLowerCase() === 'filelist.xml') continue;
+		for (const at of mentioned(pageHtml)) {
+			const resource = files[at]!;
+			const { basename } = resource;
 			if (!pageHtml.includes(resource.path)) continue;
+			// Splitting and joining walks the page again.
+			spend(pageHtml.length);
 			const target = `${page.name}_files/${basename}`;
+			// The longer path goes in at every mention, so a page of nothing but mentions grows
+			// by their number.
+			if (grownLength(pageHtml, resource.path, target) > maxPartBytes) {
+				throw new MhtmlPartTooLargeError(
+					`a page of this mhtml file grows past ${maxPartBytes} bytes`
+				);
+			}
 			pageHtml = pageHtml.split(resource.path).join(target);
 			push(`${attachmentFolder}/${basename}`, resource.bytes);
 		}
@@ -602,7 +727,9 @@ export function expandOneNoteMhtml(
 		// so `onenote.md`'s link rule sees a relation it can ground; left alone otherwise,
 		// because a link out of the export is not a relation we can resolve.
 		pageHtml = pageHtml.replace(
-			/href=(["']?)onenote:#([^"'&>]*)[^"'>]*\1/gi,
+			// The lookahead keeps the title whole: without it an unclosed quote makes the two
+			// classes divide the rest between them every way there is.
+			/href=(["']?)onenote:#([^"'&>]*)(?![^"'&>])[^"'>]*\1/gi,
 			(whole, quote: string, rawTitle: string) => {
 				const target = pathByTitle.get(plainText(rawTitle));
 				return target === undefined ? whole : `href=${quote}${target}${quote}`;

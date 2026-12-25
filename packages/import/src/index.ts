@@ -144,8 +144,14 @@ export {
 	ArchiveEntryExtractionError,
 	stripHtmlPresentationNoise,
 	declaredUnpackedBytes,
+	KankaTooLargeError,
 	type ArchiveLimits
 } from './archive.js';
+
+export { uploadRefusalReason, type UploadRefusalReason } from './refusal.js';
+export { yieldToOthers } from './budget.js';
+export { closedPart, firstElementContent, replaceClosed, replaceElements } from './markup.js';
+export { DocxTooLargeError } from './docx.js';
 
 export {
 	DbModelSelector,
