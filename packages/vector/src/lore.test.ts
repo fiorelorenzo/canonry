@@ -21,6 +21,10 @@ import {
 	hasLorePoints,
 	queryLore,
 	queryLoreLegs,
+	previousEmbeddingModel,
+	universesWithPreviousPoints,
+	pagePointsOwed,
+	deletePreviousPoints,
 	upsertLoreChunks,
 	urlMatchesPattern,
 	type LoreChunk,
@@ -349,5 +353,38 @@ describe('the keyword leg (LOR-1260)', () => {
 			'rat rat rat',
 			'one rat among many other words that dilute it'
 		]);
+	});
+});
+
+describe('points of the model before (LOR-1893)', () => {
+	it('names that model until each entry has its name point, and each page its points, under the new one', async () => {
+		const here = await world();
+		const scope = { universeId: here.universeId, model: OTHER_MODEL };
+		const page = chunk(here, 0.5);
+		const body = chunk(here, 0.6, { entityId: here.entityId });
+		const name = chunk(here, 0.7, { entityId: here.entityId, pointKind: 'entity' });
+		await upsertLoreChunks(db, MODEL, [page, body, name]);
+
+		expect(await previousEmbeddingModel(db, scope)).toBe(MODEL);
+		expect(await universesWithPreviousPoints(db, OTHER_MODEL)).toContain(here.universeId);
+		// Nothing is owed to the model the points were written with.
+		expect(await previousEmbeddingModel(db, { ...scope, model: MODEL })).toBeNull();
+		const owed = await pagePointsOwed(db, scope, 10);
+		expect(owed.map((point) => point.payload)).toEqual([page.payload]);
+
+		await upsertLoreChunks(db, OTHER_MODEL, [{ ...page, id: owed[0]!.id }]);
+		expect(await pagePointsOwed(db, scope, 10)).toEqual([]);
+		// A chunk of the entry under the new model is not the entry made again: its name point is.
+		await upsertLoreChunks(db, OTHER_MODEL, [chunk(here, 0.65, { entityId: here.entityId })]);
+		expect(await previousEmbeddingModel(db, scope)).toBe(MODEL);
+		// Made again with other chunks: its old body and name are no longer owed.
+		await upsertLoreChunks(db, OTHER_MODEL, [
+			chunk(here, 0.7, { entityId: here.entityId, pointKind: 'entity' })
+		]);
+		expect(await previousEmbeddingModel(db, scope)).toBeNull();
+
+		await deletePreviousPoints(db, scope);
+		const left = await db.select().from(lorePoint).where(eq(lorePoint.universeId, here.universeId));
+		expect(left.map((row) => row.embeddingModel)).toEqual(Array(3).fill(OTHER_MODEL));
 	});
 });

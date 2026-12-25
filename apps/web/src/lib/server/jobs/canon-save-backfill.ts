@@ -28,9 +28,9 @@ import {
  * question is not how to do the work but at what rate it is allowed to happen. Three
  * candidates for the binding constraint, priced:
  *
- * - **Money.** `alibaba/qwen3-embedding-4b` is $0.020 per million tokens and an entity's
+ * - **Money.** `voyage/voyage-4-large` is $0.12 per million tokens and an entity's
  *   name-and-aliases text is under a hundred tokens, so two thousand entries is about
- *   200k tokens, or **$0.004**, plus whatever their bodies come to. It is not the constraint,
+ *   200k tokens, or **$0.024**, plus whatever their bodies come to. It is not the constraint,
  *   and `index.embed` is priced at zero credits anyway (issue #164: charging for indexing a
  *   save would tax the act of saving), so none of it reaches a GM's balance.
  * - **The gateway's rate limit.** Real, and unknown at this layer.
@@ -102,8 +102,9 @@ export interface IndexBackfillOptions {
 	maxAttempts: number;
 	/** The one universe the sweep asks about. Only tests, which share a database, set it. */
 	only?: string | undefined;
-	/** Run on the sweep's tick (LOR-1714, LOR-1702). */
+	/** Run on the sweep's tick (LOR-1714, LOR-1702, LOR-1893). */
 	tendImports?: () => Promise<unknown>;
+	finishModelChange?: () => Promise<unknown>;
 	sweepStoredUploads?: () => Promise<unknown>;
 }
 
@@ -327,6 +328,14 @@ export function createIndexBackfills(options: IndexBackfillOptions): {
 					console.error(
 						JSON.stringify({
 							event: 'import_queue_sweep_failed',
+							message: err instanceof Error ? err.message : String(err)
+						})
+					);
+				});
+				await options.finishModelChange?.().catch((err) => {
+					console.error(
+						JSON.stringify({
+							event: 'embedding_model_change_sweep_failed',
 							message: err instanceof Error ? err.message : String(err)
 						})
 					);

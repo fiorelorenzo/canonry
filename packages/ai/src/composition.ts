@@ -14,7 +14,12 @@
  * middle of a GM's save. The list is what this gateway can actually route, not everything the
  * gateway supports.
  */
-import type { EmbeddingModel, LanguageModel } from 'ai';
+import {
+	defaultEmbeddingSettingsMiddleware,
+	wrapEmbeddingModel,
+	type EmbeddingModel,
+	type LanguageModel
+} from 'ai';
 import { createGateway, type GatewayCredentials } from './gateway.js';
 import { ownKeyModel } from './own-key.js';
 
@@ -23,10 +28,10 @@ import { ownKeyModel } from './own-key.js';
  * the guardrail on what an admin can select at `/admin/models`, so a typo cannot point a purpose at
  * a model nobody has evaluated.
  *
- * `alibaba` is here for **embeddings**, and specifically for `qwen3-embedding-4b`: open weights
- * under Apache-2.0, measured as the only candidate whose retrieval does not degrade when the
- * question switches language (see `packages/indexing/src/models.ts` for the table). It is not a
- * text-model candidate; nothing here has evaluated Qwen for the Loremaster's prose.
+ * `voyage` is here for **embeddings**, `voyage-4-large` (LOR-1893; see
+ * `packages/indexing/src/models.ts`), and its rerankers. `alibaba` stays for the embedding model
+ * before it, `qwen3-embedding-4b`, whose points are still read while a universe is indexed again.
+ * Neither is a text-model candidate, and neither is offered as a GM's own key.
  *
  * `mistral` is the mirror case, present for text only and deliberately not an embedding candidate:
  * `mistral-embed` is English-only per Mistral's own documentation, and our own measurement has it
@@ -39,7 +44,8 @@ export const KNOWN_PROVIDERS = [
 	'groq',
 	'mistral',
 	'xai',
-	'alibaba'
+	'alibaba',
+	'voyage'
 ] as const;
 
 export type KnownProvider = (typeof KNOWN_PROVIDERS)[number];
@@ -98,18 +104,38 @@ export function createLanguageModel(
 }
 
 /**
- * Builds the embedding model a `model_config` row names, for the `embedding` purpose.
- *
- * This had no counterpart at all under the previous gateway, which is why retrieval was still
- * running on a bag-of-words hash while SPEC.md §17 promised that an Italian question finds an
- * English chunk. The gateway routes `google/gemini-embedding-001`, the model that promise was
- * written against, so the claim is now testable rather than inferred from a leaderboard.
+ * What every Voyage call asks of the gateway. Voyage's own terms allow training on content
+ * unless opted out, and the gateway lists its models as no-training under Vercel's agreement
+ * (`has_no_training`): asking for it makes a call fail rather than leak if that ever changes.
+ */
+export const NO_TRAINING = { gateway: { disallowPromptTraining: true } } as const;
+
+/** Which side of a search a text is: Voyage embeds a question and a passage differently. */
+export type EmbeddingSide = 'query' | 'document';
+
+/**
+ * Builds the embedding model a `model_config` row names, for the `embedding` purpose. `side`
+ * says whether what it embeds is a question or a passage, for a model that asks; a comparison of
+ * two texts of one kind leaves it out.
  */
 export function createEmbeddingModel(
 	provider: string,
 	modelId: string,
-	credentials?: GatewayCredentials
+	credentials?: GatewayCredentials,
+	side?: EmbeddingSide
 ): EmbeddingModel {
 	// `embeddingModel`, not the deprecated `textEmbeddingModel` alias.
-	return createGateway(credentials).embeddingModel(slug(provider, modelId));
+	const model = createGateway(credentials).embeddingModel(slug(provider, modelId));
+	if (provider !== 'voyage') return model;
+	return wrapEmbeddingModel({
+		model,
+		middleware: defaultEmbeddingSettingsMiddleware({
+			settings: {
+				providerOptions: {
+					...NO_TRAINING,
+					...(side && { voyage: { inputType: side } })
+				}
+			}
+		})
+	});
 }

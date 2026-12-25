@@ -2,13 +2,8 @@
 // world's own entries, and the vector index.
 import { and, entityRevealedExists, eq, not, publiclyVisible } from '@canonry/db';
 import { entity, entityKind, revealedEntry } from '@canonry/db/schema';
-import { ModelNotConfiguredError, resolveModel } from '@canonry/ai';
-import {
-	DEFAULT_THRESHOLD,
-	DEFAULT_TOP_K,
-	retrieveForUniverse,
-	type RetrievalHit
-} from '@canonry/indexing';
+import { ModelNotConfiguredError } from '@canonry/ai';
+import { retrieveForUniverse, servingEmbeddingModel, type RetrievalHit } from '@canonry/indexing';
 import {
 	aliasTexts,
 	contentTokens,
@@ -161,7 +156,8 @@ export async function lexicalSearch(
 
 /**
  * The vector index's hits for a question (`@canonry/indexing`'s `retrieveForUniverse`, with its own
- * top-k and threshold: they are measured there and stated nowhere else). SPEC.md §4.1: a `derived`
+ * top-k and the floors of the model the points are read with: they are measured there and stated
+ * nowhere else). SPEC.md §4.1: a `derived`
  * universe reads its base universe's points, with its own exclusions and supersessions still
  * governing it. `not_indexed` covers both a deployment with no embedding model configured and a
  * world with nothing indexed yet, which are normal states and not failures.
@@ -171,19 +167,19 @@ export async function corpusHits(
 	retrieval: ToolRetrieval,
 	query: string
 ): Promise<{ status: 'searched' | 'not_indexed'; hits: RetrievalHit[] }> {
+	const targetUniverseId = ctx.universe.baseUniverseId ?? ctx.universe.id;
 	let model;
 	try {
-		model = await resolveModel(ctx.db, 'embedding');
+		model = await servingEmbeddingModel(ctx.db, targetUniverseId);
 	} catch (err) {
 		if (err instanceof ModelNotConfiguredError) return { status: 'not_indexed', hits: [] };
 		throw err;
 	}
-	const targetUniverseId = ctx.universe.baseUniverseId ?? ctx.universe.id;
 	const embeddingModel = embeddingModelKey(model);
 	if (!(await hasLorePoints(ctx.db, { universeId: targetUniverseId, model: embeddingModel }))) {
 		return { status: 'not_indexed', hits: [] };
 	}
-	const [queryVector] = await retrieval.embedder([query]);
+	const [queryVector] = await retrieval.embedder([query], model);
 	if (!queryVector) return { status: 'searched', hits: [] };
 
 	const hits = await retrieveForUniverse({
@@ -192,9 +188,7 @@ export async function corpusHits(
 		universeId: targetUniverseId,
 		policyUniverseId: ctx.universe.id,
 		queryVector,
-		queryText: query,
-		topK: DEFAULT_TOP_K,
-		threshold: DEFAULT_THRESHOLD
+		queryText: query
 	});
 	return { status: 'searched', hits };
 }

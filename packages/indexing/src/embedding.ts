@@ -5,10 +5,14 @@
  */
 import { embedMany } from 'ai';
 import type { Db } from '@canonry/db';
-import { withUsage } from '@canonry/ai';
+import { withUsage, type ResolvedModel } from '@canonry/ai';
 import type { ResolvedEmbeddingModel } from './models.js';
 
 export type Embedder = (texts: string[]) => Promise<number[][]>;
+
+/** Embeds a question, with `model` when the points it is asked of were written by another than the
+ * active one (`servingEmbeddingModel`). */
+export type QueryEmbedder = (texts: string[], model?: ResolvedModel) => Promise<number[][]>;
 
 export interface GatewayEmbedderDeps {
 	db: Db;

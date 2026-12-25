@@ -4,7 +4,7 @@
  * models without a deploy - that is the whole point of the table.
  */
 import type { Db } from '@canonry/db';
-import { and, eq } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import { modelConfig, type ModelPurpose } from '@canonry/db/schema';
 import { isCurrency, type Currency } from './currency.js';
 
@@ -115,6 +115,32 @@ function readModelParams(value: unknown): ModelParams {
 		params.pricePerProviderCredit = record.pricePerProviderCredit;
 	if (typeof record.creditsPerEur === 'number') params.creditsPerEur = record.creditsPerEur;
 	return params;
+}
+
+/** The embedding model of this key (`provider/model`), active or not: the points it wrote are
+ * read with it while a universe is indexed again. Null when no row names it. */
+export async function resolveEmbeddingModelByKey(
+	db: Db,
+	key: string
+): Promise<ResolvedModel | null> {
+	const slash = key.indexOf('/');
+	const provider = key.slice(0, slash);
+	const modelId = key.slice(slash + 1);
+	const [row] = await db
+		.select({ params: modelConfig.params })
+		.from(modelConfig)
+		.where(
+			and(
+				eq(modelConfig.purpose, 'embedding'),
+				eq(modelConfig.provider, provider),
+				eq(modelConfig.modelId, modelId)
+			)
+		)
+		.orderBy(desc(modelConfig.updatedAt))
+		.limit(1);
+	return row
+		? { purpose: 'embedding', provider, modelId, params: readModelParams(row.params) }
+		: null;
 }
 
 /** The price of a model by its id, for a call that is recorded without a resolved row at hand. */

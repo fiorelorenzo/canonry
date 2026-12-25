@@ -55,7 +55,7 @@ export async function indexCorpus(
 	const resolved = await resolveOwnCanon(db, universeId, await resolveModel(db, 'embedding'));
 	const embeddingModel = options.embeddingModel ?? resolved.embeddingModel;
 	const { vectorSize, dataSourceId } = resolved;
-	const embedder = await benchEmbedder(db, universeId);
+	const embedder = await benchEmbedder(db, universeId, 'document');
 
 	const rows = await db
 		.select({

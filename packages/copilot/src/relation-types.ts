@@ -394,8 +394,14 @@ function cosineSimilarity(a: number[], b: number[]): number {
  * conclusion is the same and the reason is now the model rather than our morphology: this
  * corpus has a backwards pair sitting a sweep step under 0.84, and nothing in the normaliser
  * is going to move it. Lowering to 0.82 buys two correct merges and that pair, at 2x.
+ *
+ * **0.88 is voyage-4-large's (LOR-1893), both labels embedded as documents; the figures above are
+ * the model before's.** On the rung-2 subset of the gold set the highest negative is a direction
+ * of kinship ("erede di" against `parent_of`, 0.8646), so 0.86 merges it; 0.88 makes no false
+ * merge and no direction error and joins 5 true pairs of 13. Sent bare instead, no threshold
+ * above 0.74 joins anything.
  */
-export const SEMANTIC_REUSE_THRESHOLD = 0.86;
+export const SEMANTIC_REUSE_THRESHOLD = 0.88;
 
 /**
  * Issue #690: this embeds `normalizeRelationLabel`'s output rather than the string a model

@@ -5,9 +5,17 @@
  * exclusion takes effect on the very next query with no re-index required ("disappears from
  * retrieval within one deploy").
  */
+import { resolveEmbeddingModelByKey, resolveModel, type ResolvedModel } from '@canonry/ai';
 import type { Db } from '@canonry/db';
 import { listExclusionPatternsForUniverse, supersededUrlsForUniverse } from '@canonry/db';
-import { queryLore, queryLoreLegs, type LoreChunkPayload, type LoreHit } from '@canonry/vector';
+import {
+	embeddingModelKey,
+	previousEmbeddingModel,
+	queryLore,
+	queryLoreLegs,
+	type LoreChunkPayload,
+	type LoreHit
+} from '@canonry/vector';
 
 /**
  * SPEC.md §11.4 quotes top-k 8 and a threshold of 0.5, measured against a 2044-chunk gold corpus at
@@ -105,7 +113,18 @@ import { queryLore, queryLoreLegs, type LoreChunkPayload, type LoreHit } from '@
  * hits and looked like a retrieval quality problem rather than a constant left behind.
  */
 export const DEFAULT_TOP_K = 12;
-export const DEFAULT_THRESHOLD = 0.35;
+/**
+ * voyage-4-large's floor (LOR-1893), documents embedded as documents and questions as queries,
+ * over the gold corpus beside a community world: on the sample world recall at 12 is flat to 0.25
+ * and drops at 0.30; over the gold questions it is flat to 0.20 and loses one Italian question at
+ * 0.25 (recall 0.950 to 0.917, against 0.867 for the model before). 0.25 and not lower because of
+ * what it does to a question about nothing in the world: at 0.20 nine of the twelve got sources,
+ * so Ask's two answers for no sources (#535, #439) would nearly never be given; at 0.25 four do,
+ * against two for the model before. Twelve questions held out of the choice lost nothing.
+ *
+ * The derivations above are of the model before and are kept for what they say about method.
+ */
+export const DEFAULT_THRESHOLD = 0.25;
 
 /**
  * The two legs of a search and how they are put together (LOR-1260). The dense leg is every
@@ -119,13 +138,38 @@ export const DEFAULT_THRESHOLD = 0.35;
  */
 export const RRF_K = 60;
 /**
- * The similarity a passage only the words found has to reach: just under the lowest of a right
- * answer of the gold set (issue #278: 0.2010), and fitted on that set. `fuseHits` adds the words
- * only to an answer the dense leg has started, and under that rule a floor from 0 to 0.25 gives
- * the same recall and MRR there. A property of the embedding model's scale, as
- * `DEFAULT_THRESHOLD` is.
+ * The similarity a passage only the words found has to reach: just under the lowest a right
+ * answer of the gold set measured with voyage-4-large (0.150), and fitted on that set. `fuseHits`
+ * adds the words only to an answer the dense leg has started; under that rule a floor from 0 to
+ * 0.2 gives the same recall there, and this one a little less noise.
  */
-export const KEYWORD_THRESHOLD = 0.2;
+export const KEYWORD_THRESHOLD = 0.15;
+
+/** The two floors of the model the points are read with: the active one's, or the model
+ * before's while a universe is indexed again (LOR-1893). A floor belongs to its model. */
+export function retrievalFloorsFor(embeddingModel: string): {
+	threshold: number;
+	keywordThreshold: number;
+} {
+	return embeddingModel === 'alibaba/qwen3-embedding-4b'
+		? { threshold: 0.35, keywordThreshold: 0.2 }
+		: { threshold: DEFAULT_THRESHOLD, keywordThreshold: KEYWORD_THRESHOLD };
+}
+
+/**
+ * The model a universe's points are read with: the active one, or the one before it while the
+ * universe still holds points the active one has not made (LOR-1893), so that a change of model
+ * leaves no search empty. The question is embedded with the model returned here and searched
+ * against its points alone: vectors of two models are never compared.
+ */
+export async function servingEmbeddingModel(db: Db, universeId: string): Promise<ResolvedModel> {
+	const active = await resolveModel(db, 'embedding');
+	const previous = await previousEmbeddingModel(db, {
+		universeId,
+		model: embeddingModelKey(active)
+	});
+	return (previous && (await resolveEmbeddingModelByKey(db, previous))) || active;
+}
 
 export interface RetrievalHit {
 	chunkId: string;
@@ -250,5 +294,10 @@ export async function retrieveForUniverse(
 		...options,
 		candidateLimit: options.candidateLimit ?? topK * 4
 	});
-	return fuseHits(legs, options);
+	const floors = retrievalFloorsFor(options.embeddingModel);
+	return fuseHits(legs, {
+		topK,
+		threshold: options.threshold ?? floors.threshold,
+		keywordThreshold: options.keywordThreshold ?? floors.keywordThreshold
+	});
 }

@@ -23,82 +23,26 @@ export type ResolvedEmbeddingModel = ResolvedModel & { model: EmbeddingModel };
 export type EmbeddingModelFactory = (resolved: ResolvedModel) => EmbeddingModel;
 
 /**
- * The embedding model is the one choice in this product that is expensive to reverse: change it
- * and every vector ever written is unreadable, so every customer's corpus has to be embedded
- * again. That is why the requirement driving it is not accuracy alone but **portability**, and why
- * the chosen model has open weights.
+ * The embedding model is expensive to reverse: vectors of two models are never compared, so a
+ * change indexes every world again (LOR-1893; `previousEmbeddingModel` keeps them searched with
+ * the model before until it has).
  *
- * **Chosen: `alibaba` / `qwen3-embedding-4b`, 2560 dimensions. Apache-2.0.**
+ * **Chosen: `voyage` / `voyage-4-large`, 1024 dimensions, told which side it embeds** (LOR-1226,
+ * Lorenzo's decision of 2026-12-25 that closed weights are fine). An English question finds an
+ * Italian entry among English text 85 times in 100 at the product's top-k, against 55 for
+ * `alibaba/qwen3-embedding-4b` before it; the other directions tie (`docs/models.md`). Its weights
+ * are closed; Voyage states that its open `voyage-4-nano` (Apache-2.0) shares the 4 series'
+ * embedding space, so vectors the large model wrote are not stranded with it (not measured here:
+ * nano is not on the gateway). Every call asks the gateway for no training on the text
+ * (`NO_TRAINING`); Voyage offers no zero retention.
  *
- * ### Measured, on our own corpus, not taken from a leaderboard
- *
- * `packages/eval`'s retrieval harness over the Valdoria Reach gold corpus (20 questions, labels
- * justified by the text of the chunk they name), run twice: once asking in English, once asking
- * the same 20 in Italian against the same mostly-English chunks. That second run is the only
- * measurement that speaks to SPEC.md §17, and no published benchmark answers it for en/it.
- *
- * | model | licence | dims | $/Mtok | EN MRR | IT MRR | separation |
- * | --- | --- | --- | --- | --- | --- | --- |
- * | `alibaba/qwen3-embedding-8b` | Apache-2.0 | 4096 | 0.050 | 0.808 | **0.813** | 0.195 |
- * | `alibaba/qwen3-embedding-4b` | Apache-2.0 | 2560 | 0.020 | 0.793 | **0.795** | 0.188 |
- * | `alibaba/qwen3-embedding-0.6b` | Apache-2.0 | 1024 | 0.010 | 0.783 | 0.750 | 0.158 |
- * | `google/gemini-embedding-001` | closed | 3072 | 0.150 | 0.799 | 0.677 | 0.091 |
- * | `cohere/embed-v4.0` | closed | 1536 | 0.120 | 0.715 | 0.645 | 0.147 |
- * | `openai/text-embedding-3-large` | closed | 3072 | 0.130 | 0.832 | 0.620 | 0.183 |
- * | `google/text-multilingual-embedding-002` | closed | 768 | 0.025 | 0.688 | 0.506 | 0.094 |
- * | `mistral/mistral-embed` | closed | 1024 | 0.100 | 0.777 | 0.454 | 0.048 |
- *
- * The column that decided it is the distance between the two MRRs. Every closed model degrades
- * when the question changes language: OpenAI loses 0.212, gemini 0.122, mistral 0.323. Qwen3 loses
- * nothing (4b: 0.793 -> 0.795), and separates a real answer from noise twice as well as the model
- * it replaces (0.188 against 0.091). A bilingual canon needs symmetry, not an English model with
- * multilingual coverage bolted on.
- *
- * `mistral-embed` is in the table as a control: our own notes called it English-only, and it
- * collapsed exactly as predicted, which is the evidence that the harness measures something.
- *
- * 4b over 8b: the 0.018 MRR difference is one question changing rank on a 20-question corpus, so
- * it is noise, while 2.5x the price and 1.6x the storage are not. 4b over 0.6b: 0.045 MRR is a
- * real if modest gap, and 0.6b stays the choice if CPU self-hosting ever becomes the priority,
- * since it is the only size that runs on a box without a GPU.
- *
- * ### Two findings worth keeping, because both cost real time to learn
- *
- *  1. **The instruction prefix Qwen's model card suggests makes our retrieval worse**, in 5 of 6
- *     configurations measured (0.6b Italian: 0.750 -> 0.653). We do not send one. This is measured
- *     rather than assumed, and it should be re-measured before anyone adds one back. Re-measured
- *     on 4b in December 2026 (LOR-1226): the result turns on the wording, and neither of two
- *     earned a place (`docs/models.md`).
- *  2. **Absolute cosines are on a different scale than the previous model's**, and a threshold is
- *     not transferable between models. Qwen's relevant scores sit at a median of 0.46 to 0.52
- *     where gemini's noise floor alone was 0.55. Shipping this model while keeping the old
- *     threshold would have thrown away most correct hits, silently. See `retriever.ts`.
- *
- * ### Portability, which is the actual requirement
- *
- * Apache-2.0 weights, served today by Vercel AI Gateway, DeepInfra, Fireworks, Together AI,
- * Cloudflare Workers AI and Alibaba DashScope, so there is more than one exit. Measured here:
- * repeated calls for the same text return vectors with cosine self-similarity of 0.99989 (element
- * deltas around 2e-3), so the same weights at the same precision are interchangeable for
- * retrieval, and moving provider preserves the index. Changing *model* does not: different models
- * rank the same question differently, which is what a re-index buys back.
- *
- * Rejected on licence, recorded so nobody re-proposes them: `jinaai/jina-embeddings-v3` is
- * CC-BY-NC, `jina-embeddings-v4` is research-only, and Google's `embeddinggemma` ships under
- * Google's own Gemma terms rather than Apache-2.0. None can back a commercial product, whatever
- * their benchmark numbers say.
- *
- * ### Still open
- *
- * The corpus is 20 questions over 15 chunks. It is enough to separate Qwen3 from the closed models
- * (a 0.12 to 0.34 MRR gap) and not enough to separate the three Qwen sizes from each other. SPEC.md
- * §11.4's "MRR 0.775 on a 2044-chunk gold corpus" remains a number from research rather than from
- * this repository, and a corpus that size is what would make the sizes distinguishable.
+ * A threshold does not transfer between models: each constant on a cosine scale says which model
+ * it was derived with.
  */
 export const RECOMMENDED_EMBEDDING_MODEL = {
 	purpose: 'embedding',
-	provider: 'alibaba',
-	modelId: 'qwen3-embedding-4b'
+	provider: 'voyage',
+	modelId: 'voyage-4-large'
 } as const;
 
 /**
@@ -120,7 +64,8 @@ const EMBEDDING_DIMENSIONS: Readonly<Record<string, number>> = {
 	'google/gemini-embedding-001': 3072,
 	'google/text-multilingual-embedding-002': 768,
 	'openai/text-embedding-3-large': 3072,
-	'openai/text-embedding-3-small': 1536
+	'openai/text-embedding-3-small': 1536,
+	'voyage/voyage-4-large': 1024
 };
 
 export class UnknownEmbeddingDimensionsError extends Error {

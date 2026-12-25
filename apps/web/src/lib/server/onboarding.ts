@@ -937,7 +937,7 @@ export async function resolveRelationLabelEmbedder(
 		db: database,
 		model: {
 			...model,
-			model: createEmbeddingModel(model.provider, model.modelId, credentials)
+			model: createEmbeddingModel(model.provider, model.modelId, credentials, 'document')
 		},
 		userId: context.userId,
 		universeId: context.universeId,

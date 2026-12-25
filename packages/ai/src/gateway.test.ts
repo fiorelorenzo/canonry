@@ -3,6 +3,8 @@
 // than degrading into a direct provider call, and that the bring-your-own-key payload is the
 // shape Vercel documents. A real call against the gateway is proven separately, in a test that
 // is skipped without a credential, so the suite stays runnable on a machine with no keys.
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { closeDb, eq } from '@canonry/db';
@@ -76,6 +78,48 @@ describe('model construction', () => {
 
 	it('builds an embedding model, which had no counterpart before the switch', () => {
 		expect(createEmbeddingModel('google', 'gemini-embedding-001', credentials)).toBeTruthy();
+	});
+});
+
+describe('what a Voyage embedding call asks of the gateway (LOR-1893)', () => {
+	/** The provider options each call sent, read off a gateway on this machine. */
+	async function sent(provider: string, modelId: string, side?: 'query' | 'document') {
+		let options: unknown;
+		const server = createServer((request, response) => {
+			let body = '';
+			request.on('data', (chunk) => (body += chunk));
+			request.on('end', () => {
+				options = (JSON.parse(body) as { providerOptions?: unknown }).providerOptions;
+				response.setHeader('content-type', 'application/json');
+				response.end(JSON.stringify({ embeddings: [[1, 0]], usage: { tokens: 1 } }));
+			});
+		});
+		await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+		const { port } = server.address() as AddressInfo;
+		try {
+			const credentials = { apiKey: 'vck_test', baseUrl: `http://127.0.0.1:${port}` };
+			await embed({
+				model: createEmbeddingModel(provider, modelId, credentials, side),
+				value: 'a text'
+			});
+		} finally {
+			server.close();
+		}
+		return options;
+	}
+
+	it('asks for no training on the text, and says which side of a search it is', async () => {
+		expect(await sent('voyage', 'voyage-4-large', 'query')).toEqual({
+			gateway: { disallowPromptTraining: true },
+			voyage: { inputType: 'query' }
+		});
+		expect(await sent('voyage', 'voyage-4-large')).toEqual({
+			gateway: { disallowPromptTraining: true }
+		});
+	});
+
+	it('leaves the other providers as they were', async () => {
+		expect(await sent('alibaba', 'qwen3-embedding-4b', 'query')).toBeUndefined();
 	});
 });
 

@@ -361,10 +361,16 @@ export const MATCH_THRESHOLDS: MatchThresholds = { matchAbove: 0.85, newBelow: 0
  * reused in another town) and 5 are true pairs it put just under the match bound, which is
  * exactly the population a GM should be asked about once.
  *
+ * **The bands above are voyage-4-large's (LOR-1893), and everything before this paragraph is the
+ * model before's.** Both sides are embedded bare, which separates the corpus better than the
+ * document hint (0.200 against 0.178). On it the highest negative is 0.830 and the lowest true
+ * pair 0.754, so the old 0.75/0.60 would have made 4 false merges; 0.85/0.70 makes none and no
+ * false split, three runs agreeing to the fourth decimal.
+ *
  * SPEC.md §16's open decision #3 stays open: this cites a real run, but 24 hand-written pairs
  * are still not the "labelled corpus of real export pairs" §6.4 describes.
  */
-export const EMBEDDING_MATCH_THRESHOLDS: MatchThresholds = { matchAbove: 0.75, newBelow: 0.6 };
+export const EMBEDDING_MATCH_THRESHOLDS: MatchThresholds = { matchAbove: 0.85, newBelow: 0.7 };
 
 export type SimilarityFn = (
 	subject: MatchSubject,

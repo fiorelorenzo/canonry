@@ -136,7 +136,10 @@ async function main(): Promise<void> {
 		const embeddingModel = createEmbeddingModel(
 			model.provider,
 			model.modelId,
-			readGatewayCredentials(process.env)
+			readGatewayCredentials(process.env),
+			// LOR-1893: both sides of this comparison are one kind of text, sent bare unless
+			// `--side=document` asks for the document hint.
+			process.argv.includes('--side=document') ? 'document' : undefined
 		);
 
 		// Every distinct string the corpus needs, once per run: the proposed labels plus every

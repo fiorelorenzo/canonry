@@ -1,6 +1,6 @@
 import type { Db } from '@canonry/db';
 import type { ProposalOrigin, UniverseMemberRole } from '@canonry/db/schema';
-import type { Embedder } from '@canonry/indexing';
+import type { QueryEmbedder } from '@canonry/indexing';
 import type { Locale } from '@canonry/lang';
 import { ToolError } from './tool.js';
 
@@ -41,7 +41,7 @@ export interface ToolUniverse {
 /** What `search_canon` needs to embed a question. Absent when the deployment has no embedder:
  * the tool then says its semantic leg did not run. */
 export interface ToolRetrieval {
-	embedder: Embedder;
+	embedder: QueryEmbedder;
 }
 
 /** Everything a tool may use: the database, the universe, the caller, the interface locale, and

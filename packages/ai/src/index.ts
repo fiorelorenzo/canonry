@@ -11,6 +11,7 @@ export {
 
 export {
 	resolveModel,
+	resolveEmbeddingModelByKey,
 	clearModelCache,
 	ModelNotConfiguredError,
 	type ModelPurpose,
@@ -60,6 +61,8 @@ export {
 export {
 	createLanguageModel,
 	createEmbeddingModel,
+	NO_TRAINING,
+	type EmbeddingSide,
 	UnknownProviderError,
 	isKnownProvider,
 	KNOWN_PROVIDERS,

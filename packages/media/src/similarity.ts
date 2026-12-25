@@ -11,9 +11,14 @@ import { findNearestPrompt, recordPrompt } from '@canonry/vector';
 import type { Db } from '@canonry/db';
 import type { ImageFeature } from '@canonry/db/schema';
 
-/** SPEC.md §8.2: the SFX cache is searched first, at a 0.94 similarity threshold.
- * SPEC.md §9 names the same number for images, and issue #67 covers media generally. */
-export const SIMILARITY_THRESHOLD = 0.94;
+/**
+ * SPEC.md §8.2: the SFX cache is searched first, and §9 names the same for images (#67). A floor
+ * belongs to the embedding model: this one is voyage-4-large's (LOR-1893, `pnpm --filter
+ * @canonry/bench media-cache-sweep`), prompts sent bare. Requests differing only in wording
+ * scored 0.935 and up, requests that show something else 0.868 and down; 0.92 is above the second
+ * and under the first. The model before needed 0.94 on its own scale.
+ */
+export const SIMILARITY_THRESHOLD = 0.92;
 
 export interface SimilarityCacheDeps {
 	db: Db;

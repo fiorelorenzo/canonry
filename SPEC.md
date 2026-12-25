@@ -925,9 +925,9 @@ The detour is worth recording rather than erasing: for a few days this product
 committed to routing every call, images included, through Cloudflare AI Gateway,
 on the stated goal of one place for logs, caching and cost regardless of call
 type. Checking Vercel's actual coverage found the gap that detour was trying to
-avoid — Vercel's gateway carries language and embedding models, including the
-open-weights `alibaba/qwen3-embedding-4b` that §17's cross-language retrieval
-promise depends on (§11.4), but no ElevenLabs sound generation, and
+avoid — Vercel's gateway carries language and embedding models, including
+`voyage/voyage-4-large`, which §17's cross-language retrieval promise depends on
+(§11.4), but no ElevenLabs sound generation, and
 moving images to Vercel's own `bfl/flux-*` was rejected because Replicate
 remains the vendor of record for §9. So the direct paths are not a preference
 for fewer moving parts; they are the shape the actual provider coverage forces,
@@ -986,8 +986,14 @@ source and its world by cascade, and an entry's points are written in one transa
 
 A search is an exact scan of one universe's points, with no vector index. That holds table
 mode's 500 ms fast lane (§8) at the size of today's worlds (thousands of points) and not at tens
-of thousands under load (docs/retrieval-store.md): a pre-indexed wiki that large needs the
-HNSW graph, measured again, before it ships. The media similarity caches (§8.2, §9) are a
+of thousands under load (docs/retrieval-store.md, measured at 2560 dimensions; at
+voyage-4-large's 1024 a scan reads under half the vector data): a pre-indexed wiki that large
+needs the HNSW graph, measured again, before it ships.
+
+**A change of embedding model leaves no search empty** (LOR-1893). The points of both models
+stand side by side, each read names one, and a universe is read with the model before until every
+entry has its name point, and every imported page its chunks, under the active one; then the old
+points are dropped. Vectors of two models are never compared. The media similarity caches (§8.2, §9) are a
 second table, `prompt_point`.
 
 ### 11.4 Retrieval numbers worth keeping
@@ -995,20 +1001,21 @@ second table, `prompt_point`.
 Top-k 12 over two legs fused by reciprocal rank (k = 60): the passages nearest the question by
 meaning, and the passages holding any of its words, ranked by Postgres's full-text search, a word
 that is a stopword in English or in Italian ignored (LOR-1260; `docs/retrieval-store.md`). A
-passage only the words found has to reach a similarity of 0.2, and the words add passages only to
+passage only the words found has to reach a similarity of its own, and the words add passages only to
 an answer the dense leg has started: with nothing near by meaning, nothing is returned. The 0.03 boost per matched
 `excerptKeywords` that stood here before is gone. The dense leg has a
 similarity threshold that belongs to whichever embedding model is configured. That
 last part is the lesson: the 0.5 this section used to state came from an eval over a
 2044-chunk gold corpus at MRR 0.775, and it survived two model changes it was never
 valid across. **A threshold is a property of one model's cosine scale, not a constant
-of this product.** Against `alibaba/qwen3-embedding-4b` the floor is 0.35, derived
-from the gold corpus in both languages, re-derived against the 32-entity corpus the
-product's own indexing path populates (issue #168), and confirmed a third time
-(issue #278) against 2325 chunks of own canon plus an imported community world, where
-the flat band and the cliff sit exactly where the small corpus put them. 0.55 —
-correct for the model before it — would have discarded most correct hits without
-failing.
+of this product.** Against `voyage/voyage-4-large`, with documents embedded as documents and
+questions as queries, the floor is 0.25 and the floor for a passage only the words found 0.15
+(LOR-1893); the table's search by meaning has its own, 0.325. Against the model before,
+`alibaba/qwen3-embedding-4b`, it was 0.35, derived from the gold corpus in both languages,
+re-derived against the 32-entity corpus the product's own indexing path populates (issue #168),
+and confirmed a third time (issue #278) against 2325 chunks of own canon plus an imported
+community world. 0.55 — correct for the model before that — would have discarded most correct
+hits without failing.
 
 Top-k was 8 until that third derivation. Issue #168 measured recall climbing past 8
 and left the number alone on the reasoning that 32 chunks makes top-k 8 a quarter of
@@ -1214,16 +1221,18 @@ found in the entry, and the GM cannot check it. Quotations are shown verbatim in
 language. A translation may be offered beside one, marked as ours, never in place of it.
 
 **Retrieval has to cross the boundary or none of this works.** An Italian question against an
-English canon must find the English chunk, which makes the embedding model a multilingual
-choice rather than a free one, and makes cross-lingual retrieval a test rather than a hope.
-That test now exists and the model was chosen by it rather than by a leaderboard: the gold
-corpus asks its twenty questions in both languages against the same mostly-English chunks, and
-`alibaba/qwen3-embedding-4b` scores MRR 0.793 in English and 0.795 in Italian, where every
-proprietary model measured lost between 0.12 and 0.32 when the question changed language. The
-model's weights are Apache-2.0 for a second reason that belongs in this section: a vector is
-the one artefact here that cannot be recomputed cheaply, so the ability to move the same model
-to another provider, or to our own hardware, without re-embedding a customer's canon is part
-of the promise and not an implementation detail.
+English canon must find the English chunk, and an English question the Italian one, which makes
+the embedding model a multilingual choice rather than a free one, and makes cross-lingual
+retrieval a test rather than a hope. The model is chosen by that test rather than by a
+leaderboard (`docs/models.md`): `voyage/voyage-4-large`, told whether it embeds a question or a
+passage, finds an Italian entry among English text from an English question 85 times in 100 at
+the product's top-k, where the open-weights `alibaba/qwen3-embedding-4b` before it found 55.
+**Open weights are no longer a requirement** (Lorenzo, 2026-12-25). A vector is still the one
+artefact here that cannot be recomputed cheaply: Voyage states that its open `voyage-4-nano`
+model shares the 4 series' embedding space, so what `voyage-4-large` has indexed is not stranded
+with it (not measured here), and a change of model re-indexes every world with no search left
+empty (§11.3). Every Voyage call asks the gateway for no training on the text; Voyage offers no
+zero data retention, and the privacy page says so.
 The same applies to the matching in section 6.4, whose own example is already bilingual: "the
 Gilded Rat", "Gilded Rat Tavern" and "Il Ratto Dorato" are one inn. Aliases are the cheap
 half of that, embeddings the general half.

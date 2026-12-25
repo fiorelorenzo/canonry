@@ -145,14 +145,19 @@
 </p>
 <p>
 	Lo nominiamo con precisione, perché è la parte di questa pagina che più probabilmente leggerà
-	qualcuno che sta decidendo se affidarci una campagna: il modello di embedding è
-	<strong>Qwen3-Embedding-4B</strong>, pesi aperti pubblicati da Alibaba con licenza Apache-2.0, e
-	il gateway di Vercel al momento lo instrada verso <strong>DeepInfra</strong>, che esegue il
-	modello e quindi vede il testo che viene indicizzato. Alibaba pubblica i pesi; non li serve per
-	noi e non vede niente. Abbiamo scelto un modello aperto al posto di quello proprietario con cui
-	eravamo partiti per una ragione che riguarda anche te: siccome i pesi sono pubblici, lo stesso
-	modello può essere eseguito da un’altra azienda, o da noi sul nostro hardware, senza rileggere il
-	tuo canone per ricostruire l’indice. È questo che rende possibile lasciare un fornitore.
+	qualcuno che sta decidendo se affidarci una campagna: il modello che costruisce e interroga
+	l’indice è <strong>Voyage 4 Large</strong>, di <strong>Voyage AI</strong>, e il gateway di Vercel
+	lo invia a Voyage, che quindi vede il testo indicizzato e le domande con cui cerchi. I suoi pesi
+	sono chiusi. Le condizioni di Voyage permettono di addestrarsi su ciò che riceve, a meno che non
+	venga rifiutato; il gateway dichiara che i suoi modelli non lo fanno, in base all’accordo di
+	Vercel con loro, e noi lo chiediamo a ogni chiamata: se smettesse di essere vero, la chiamata
+	fallirebbe invece di passare. Voyage non offre lì la conservazione a zero: non possiamo
+	prometterti che il testo sia cancellato quando la richiesta si conclude. L’abbiamo scelto perché
+	trova una voce in italiano partendo da una domanda in inglese molto più spesso del modello aperto
+	che usavamo prima. Voyage dichiara che il suo modello aperto <code>voyage-4-nano</code> condivide lo
+	stesso spazio di indicizzazione, quindi ciò che Voyage 4 Large ha indicizzato non resterebbe inutilizzabile
+	se lo lasciassimo. Nei minuti dopo un cambio di modello, un mondo non ancora reindicizzato viene cercato
+	con quello di prima, Qwen3-Embedding-4B eseguito da DeepInfra.
 </p>
 
 <h2>Importazioni</h2>
@@ -171,8 +176,9 @@
 	comodità del genere resta in sviluppo, mai per un lavoro vero. I nostri log non registrano mai che
 	cosa c’era nei tuoi file, solo che una chiamata è avvenuta: quale lavoro, quale agente, quanti
 	token. Mai il contenuto, mai una credenziale. Quello che ancora non facciamo è garantire che il
-	fornitore del modello dietro a una chiamata non si addestri sui tuoi prompt - vedi qui sotto “La
-	conservazione, detta onestamente” per che cosa sia esattamente quel vuoto e come si chiude.
+	fornitore del modello dietro a una chiamata che scrive testo non si addestri sui tuoi prompt -
+	vedi qui sotto “La conservazione, detta onestamente” per che cosa sia esattamente quel vuoto e
+	come si chiude.
 </p>
 
 <h2>La conservazione, detta onestamente</h2>
@@ -180,8 +186,9 @@
 	Questo è l’unico punto in cui “non lo sappiamo ancora” ha cambiato forma invece di sparire. Quale
 	fornitore e quale piano trasportano testo ed embedding ormai è deciso: Vercel AI Gateway, che
 	instrada verso il fornitore di modelli nominato da un lavoro (vedi “Testo” sopra). Quindi la
-	domanda aperta non è più chi, è quali protezioni attiviamo su quella connessione - e per ora non è
-	attiva nessuna delle due.
+	domanda aperta non è più chi, è quali protezioni attiviamo su quella connessione. Per l’indice di
+	ricerca rifiutiamo l’addestramento a ogni chiamata, come detto sopra; per i modelli che scrivono
+	testo non è attiva nessuna delle due.
 </p>
 <p>
 	Vercel AI Gateway offre due controlli che non abbiamo acceso: <strong>

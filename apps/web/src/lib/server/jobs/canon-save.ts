@@ -83,6 +83,7 @@ import { db } from '#lib/server/db.ts';
 import { sweepStoredUploads } from '#lib/server/stored-uploads.ts';
 import { tendImportQueue } from '#lib/server/import-queue.ts';
 import { identityGateway, modelFactory } from '#lib/server/copilot.ts';
+import { finishModelChange } from './model-change.js';
 import { DurableJobPoller, type DurableQueueHandlers } from './queue.js';
 import {
 	createIndexBackfills,
@@ -190,6 +191,9 @@ export interface CanonSaveJobQueueOptions extends JobQueueOptions {
 	/** LOR-1714: the import queue's tick, on the same sweep and for the same reason. The
 	 * production queue alone passes it: it starts and ends the jobs of the database. */
 	tendImports?: () => Promise<unknown>;
+	/** LOR-1893: what finishes a change of embedding model, on the same sweep. The production
+	 * queue alone passes it: it embeds and deletes points of every universe. */
+	finishModelChange?: () => Promise<unknown>;
 }
 
 /** One durable queue's whole public surface: schedule a save, start/stop its worker, and
@@ -259,6 +263,7 @@ export function createCanonSaveJobQueue(options: CanonSaveJobQueueOptions): Cano
 		retryCooldownMaxMs:
 			options.backfillRetryCooldownMaxMs ?? DEFAULT_BACKFILL_RETRY_COOLDOWN_MAX_MS,
 		...(options.tendImports ? { tendImports: options.tendImports } : {}),
+		...(options.finishModelChange ? { finishModelChange: options.finishModelChange } : {}),
 		...(options.sweepStoredUploads ? { sweepStoredUploads: options.sweepStoredUploads } : {})
 	});
 	const tracked = new Set<string>();
@@ -502,6 +507,8 @@ let productionQueue: CanonSaveJobQueue | undefined;
 
 function getProductionQueue(): CanonSaveJobQueue {
 	if (!productionQueue) {
+		const documentModel: EmbeddingModelFactory = (resolved) =>
+			createEmbeddingModel(resolved.provider, resolved.modelId, undefined, 'document');
 		productionQueue = createCanonSaveJobQueue({
 			debounceMs: DEFAULT_DEBOUNCE_MS,
 			maxConcurrent: DEFAULT_MAX_CONCURRENT,
@@ -513,8 +520,8 @@ function getProductionQueue(): CanonSaveJobQueue {
 			// default at call time - the same `MissingGatewayEnvError` a real gateway call
 			// throws anywhere else in this codebase when the env var is missing, caught by
 			// `runIndexEngine` like any other embedding failure rather than crashing the worker.
-			embeddingModelFactory: (resolved) =>
-				createEmbeddingModel(resolved.provider, resolved.modelId),
+			embeddingModelFactory: documentModel,
+			finishModelChange: () => finishModelChange(db(), documentModel),
 			sweepStoredUploads: () => sweepStoredUploads(db()),
 			tendImports: () => tendImportQueue(db())
 		});

@@ -484,3 +484,60 @@ describe('a source is a sentence of an entry', () => {
 		expect(quoted).toBeGreaterThan(queries.length);
 	}, 60_000);
 });
+
+/** LOR-1893: a change of model leaves no search empty while the world is indexed again. */
+describe('a world indexed with the model before', () => {
+	const before = 'alibaba/qwen3-embedding-4b';
+
+	it('is searched with that model until every entry has its point under the active one', async () => {
+		const own = await seedWorld(db);
+		const active = embeddingModelKey(await resolveModel(db, 'embedding'));
+		const dataSourceId = (await ownCanonDataSource(db, own.universeId)).id;
+		const index = async (entityId: string, name: string, embeddingModel: string) =>
+			indexEntity(
+				{ db, extractor: heuristicExtractor, embedder: sameVector },
+				{
+					dataSourceId,
+					universeId: own.universeId,
+					entityId,
+					entityName: name,
+					body: `${name} keeps a lantern by the door.`,
+					entityType: 'item',
+					entityUpdatedAt: new Date(),
+					entityMatchText: name,
+					embeddingModel,
+					vectorSize: VECTOR_SIZE
+				}
+			);
+		await index(own.e.aldric, 'Aldric Vane', before);
+		await index(own.e.vault, 'The Hidden Vault', before);
+
+		const asked: string[] = [];
+		// Words the canon does not hold: only the meaning finds anything.
+		const byMeaning = async () => {
+			const result = await search(
+				{
+					...contextFor(own, 'owner'),
+					retrieval: {
+						embedder: async (texts, model) => {
+							asked.push(embeddingModelKey(model!));
+							return sameVector(texts);
+						}
+					}
+				},
+				'quorvax zeltrin?'
+			);
+			expect(result.coverage).toEqual({ semantic: 'searched' });
+			return result.results.map((r: { entry: { id: string } }) => r.entry.id).sort();
+		};
+		const both = [own.e.aldric, own.e.vault].sort();
+
+		expect(await byMeaning()).toEqual(both);
+		// One entry made again: the other would be lost to a search under the active model.
+		await index(own.e.aldric, 'Aldric Vane', active);
+		expect(await byMeaning()).toEqual(both);
+		await index(own.e.vault, 'The Hidden Vault', active);
+		expect(await byMeaning()).toEqual(both);
+		expect(asked).toEqual([before, before, active]);
+	});
+});

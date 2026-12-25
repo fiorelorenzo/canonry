@@ -89,7 +89,7 @@ export async function indexVault(
 				...(options.limit === undefined ? {} : { limit: options.limit })
 			}),
 			extractor: heuristicExtractor,
-			embedder: await benchEmbedder(db, universeId)
+			embedder: await benchEmbedder(db, universeId, 'document')
 		},
 		{
 			dataSourceId,

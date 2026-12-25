@@ -33,6 +33,7 @@
 		"table-search-sweep": "tsx src/table-search-sweep.ts",
 		"embedding-compare": "tsx src/embedding-compare.ts",
 		"matching-sweep": "tsx src/matching-sweep.ts",
+		"media-cache-sweep": "tsx src/media-cache-sweep.ts",
 		"relation-label-sweep": "tsx src/relation-label-sweep.ts",
 		"audit-pairs": "tsx src/audit-pairs.ts",
 		"reading-locales": "tsx src/reading-locales.ts",

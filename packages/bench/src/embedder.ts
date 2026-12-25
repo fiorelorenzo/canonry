@@ -12,6 +12,7 @@ import {
 	createEmbeddingModel,
 	readGatewayCredentials,
 	resolveModel,
+	type EmbeddingSide,
 	type ModelPurpose
 } from '@canonry/ai';
 import type { Db } from '@canonry/db';
@@ -22,21 +23,24 @@ import { BENCH_USER_ID } from './fixture.js';
 
 const EMBEDDING: ModelPurpose = 'embedding';
 
+/** `side` is what the texts are: questions unless a corpus is being written. */
 export async function benchEmbedder(
 	db: Db,
-	universeId: string | null = null
+	universeId: string | null = null,
+	side: EmbeddingSide = 'query'
 ): Promise<QueryEmbedder> {
 	loadEnv();
 	requireEnv('AI_GATEWAY_API_KEY');
 	const credentials = readGatewayCredentials(process.env);
-	const resolved = await resolveModel(db, EMBEDDING);
+	const active = await resolveModel(db, EMBEDDING);
 
-	return async (texts: string[]) => {
+	return async (texts, model) => {
+		const resolved = model ?? active;
 		const embedder = createGatewayEmbedder({
 			db,
 			model: {
 				...resolved,
-				model: createEmbeddingModel(resolved.provider, resolved.modelId, credentials)
+				model: createEmbeddingModel(resolved.provider, resolved.modelId, credentials, side)
 			},
 			userId: BENCH_USER_ID,
 			universeId

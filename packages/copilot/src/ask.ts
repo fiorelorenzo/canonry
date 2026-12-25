@@ -78,6 +78,7 @@ import {
 	ToolError,
 	type ToolContext
 } from '@canonry/tools';
+import type { QueryEmbedder } from '@canonry/indexing';
 import { toAiSdkTools } from '@canonry/tools/ai-sdk';
 import { stepCountIs, streamText } from 'ai';
 import { z } from 'zod';
@@ -147,11 +148,7 @@ export interface IndexedSource {
 
 export type AskSource = OwnCanonSource | IndexedSource;
 
-/** Injected exactly like `@canonry/indexing`'s own embedding seam, because it is that
- * seam - `Embedder` from `@canonry/indexing`. Typed locally to avoid a hard dependency on
- * that package's internal type name leaking through this file's signature unnecessarily.
- */
-export type QueryEmbedder = (texts: string[]) => Promise<number[][]>;
+export type { QueryEmbedder };
 
 // Bounds two things at once: what's shown in the UI and what the model is given in the
 // prompt (both read the same `ownCanon` array runAsk computes once). The cost of raising it is prompt

@@ -162,14 +162,19 @@
 		</p>
 		<p>
 			Naming that one precisely, because it is the piece of this page most likely to be read by
-			somebody deciding whether to trust us with a campaign: the embedding model is
-			<strong>Qwen3-Embedding-4B</strong>, open weights published by Alibaba under the Apache-2.0
-			licence, and Vercel's gateway currently routes it to <strong>DeepInfra</strong>, who run the
-			model and therefore see the text being indexed. Alibaba publishes the weights; they do not
-			serve them for us and see nothing. We picked an open model over the proprietary one we started
-			with for a reason that also matters to you: because the weights are public, the same model can
-			be run by a different company, or by us on our own hardware, without re-reading your canon to
-			rebuild the index. That is what makes leaving a provider possible at all.
+			somebody deciding whether to trust us with a campaign: the model that builds and queries the
+			index is <strong>Voyage 4 Large</strong>, from <strong>Voyage AI</strong>, and Vercel's
+			gateway sends it to Voyage, who therefore see the text being indexed and the questions you
+			search with. Its weights are closed. Voyage's own terms allow training on what it is sent
+			unless that is refused; the gateway lists its models as not training on it under Vercel's
+			agreement with them, and we ask for that on every call, so a call fails rather than goes
+			through if it ever stopped being true. Voyage offers no zero data retention there: we cannot
+			promise the text is deleted once the request completes. We chose it because it finds an
+			Italian entry from an English question far more often than the open model we used before.
+			Voyage states that its open <code>voyage-4-nano</code> model shares the same index space, so what
+			Voyage 4 Large has indexed would not be stranded if we left. In the minutes after a change of model,
+			a world that has not been indexed again is still searched with the one before, Qwen3-Embedding-4B
+			run by DeepInfra.
 		</p>
 
 		<h2>Imports</h2>
@@ -188,8 +193,8 @@
 			convenience like that stays in development, never a real job. Our own logs never record what
 			was in your files, only that a call happened: which job, which agent, how many tokens. Never
 			the content, never a credential. What we do not yet do is guarantee that the model provider
-			behind a call skips training on your prompts - see "Retention, honestly" below for exactly
-			what that gap is and how it gets closed.
+			behind a call that writes text skips training on your prompts - see "Retention, honestly"
+			below for exactly what that gap is and how it gets closed.
 		</p>
 
 		<h2>Retention, honestly</h2>
@@ -197,7 +202,8 @@
 			This is the one place where "we do not know yet" changed shape rather than went away. Which
 			vendor and plan carries text and embeddings is decided now: Vercel AI Gateway, routing to
 			whichever model provider a job names (see "Text" above). So the open question is no longer
-			who, it is which protections we turn on for that connection - and neither is on yet.
+			who, it is which protections we turn on for that connection. For the search index we refuse
+			training on every call, as said above; for the models that write text, neither is on yet.
 		</p>
 		<p>
 			Vercel AI Gateway offers two controls we have not switched on: <strong>

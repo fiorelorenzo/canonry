@@ -31,7 +31,7 @@ same way #334 captured Replicate's, which the `scene` section records in passing
 | `cheap` | `anthropic/claude-haiku-4.5` | **`google/gemini-3.1-flash-lite`** | scores higher on all three tasks, gets all twenty audit pairs right where the incumbent gets eighteen, and costs a fifth as much |
 | `premium` | `anthropic/claude-opus-4.8` | **`openai/gpt-5.4`** | far better at the propagation diff, which is three quarters of the purpose's calls, at a third of the price and half the latency |
 | `multimodal` | nothing, so a scanned page threw | **`google/gemini-3.1-flash-lite`** | every current vision model reads a scan; this one is the fastest and cheapest of them and is already the `cheap` row |
-| `embedding` | `alibaba/qwen3-embedding-4b` | unchanged | already chosen by measurement, and nothing here re-opens it |
+| `embedding` | `alibaba/qwen3-embedding-4b` | **`voyage/voyage-4-large`** (LOR-1893) | finds an Italian entry from an English question 85 times in 100 against 55, told which side it embeds |
 
 Migration `0028_measured_text_models.sql` writes those rows. The estimated cost of an active
 user's text calls falls from EUR 10.45 a month to EUR 2.59.
@@ -286,6 +286,58 @@ My recommendation is to keep the current model, bare, until the open-weights req
 decided: it is Lorenzo's to trade. Qwen's instruction is free to add and free to remove, but 3
 questions of 20 in one direction, with the other wording going the other way, is too thin to ship
 on. The run cost EUR 0.28 in all.
+
+## December 2026: voyage-4-large shipped, and every cosine floor derived again (LOR-1893)
+
+Lorenzo accepted closed weights on 2026-12-25, and `voyage/voyage-4-large` with its query and
+document hint is the embedding model (LOR-1226 above is the choice). Every call sends
+`providerOptions.gateway.disallowPromptTraining`; the gateway lists the model with
+`has_no_training` at USD 0.12 a million tokens. A floor belongs to one model's scale, so each was
+derived again, 2026-12-25:
+
+| constant | was (qwen3) | now (voyage) | derived with |
+| --- | --- | --- | --- |
+| retrieval floor, `DEFAULT_THRESHOLD` | 0.35 | 0.25 | `retrieval-sweep` with the vault, and the gold questions below |
+| top-k | 12 | 12 | the same: 16 and 24 buy nothing, 8 loses an Italian question |
+| words-only floor, `KEYWORD_THRESHOLD` | 0.20 | 0.15 | the gold questions; fitted on them |
+| table search by meaning | 0.40 with a query instruction | 0.325, query hint | `table-search-sweep`, floor chosen before its held-out queries |
+| `EMBEDDING_MATCH_THRESHOLDS` | 0.75 / 0.60 | 0.85 / 0.70, bare | `matching-sweep`, three runs |
+| `SEMANTIC_REUSE_THRESHOLD` | 0.86, bare | 0.88, documents | `relation-label-sweep` |
+| media `SIMILARITY_THRESHOLD` | 0.94 | 0.92, bare | `media-cache-sweep`, written for this |
+
+**Retrieval**, `retrieveForUniverse` over the gold corpus beside the vault's 2,296 chunks, 58
+questions, the words leg and its rule of LOR-1260 as shipped; MRR / recall at 12:
+
+| | en (28) | it (30) | off-topic questions left with no source (12) |
+| --- | --- | --- | --- |
+| qwen3, floor 0.35 | 0.887 / 1.000 | 0.825 / 0.867 | 10 |
+| voyage, floor 0.20 | 0.869 / 1.000 | 0.844 / 0.950 | 3 |
+| **voyage, floor 0.25** | 0.864 / 1.000 | 0.844 / 0.917 | 8 |
+| voyage, floor 0.30 | 0.846 / 0.964 | 0.792 / 0.856 | 11 |
+| voyage cosine alone, 0.20 | 0.811 / 1.000 | 0.883 / 0.950 | 3 |
+
+0.20 recalls one Italian question more and was not taken: nine of the twelve off-topic questions
+would get sources, and Ask's two answers for no sources (#535, #439) need an empty result. **Held
+out** (the twelve questions and four off-topic ones of LOR-1260, not used to choose): en 0.917 /
+1.000, it 0.889 / 1.000, against 0.889 / 1.000 and 0.750 / 1.000 for qwen3.
+
+**Table search** at 0.325 finds 84 queries in 100 (81 of 31 descriptions) with 0.45 rows for a
+thing nobody wrote, beside the vault; qwen3 instructed found 83 and showed 0.35. Held out, it
+finds 23 of 24. Sent without the hint it does about as well at the same noise; the hint is kept,
+as Ask's questions carry it.
+
+**Matching** at qwen3's 0.75 / 0.60 would make 4 false merges on voyage (highest negative
+0.830, lowest true pair 0.754); 0.85 / 0.70 makes none and no false split. Bare separates better
+than the document hint (0.200 against 0.178). **Relation labels** go the other way: bare, nothing
+above 0.74 joins; as documents 0.88 joins 5 of 13 true pairs with no false merge, above the
+highest negative ("erede di" read as `parent_of`, 0.8646). **The media cache**, on 10 requests
+differing only in wording and 12 that show something else: bare, 0.935 and up against 0.868 and
+down (qwen3 0.956 and 0.850), so 0.92.
+
+Not measured: a held-out split for matching, relation labels and the media cache, whose sets are
+small and used whole; `voyage-4-nano`; and the exact scan at 1024 dimensions on an idle box. Under
+load, 23,640 random vectors scanned in about 240 ms at 1024 dimensions against 410 to 620 at
+2560, so no HNSW index is added (`docs/retrieval-store.md`).
 
 ## December 2026: a reranker, measured and not shipped (LOR-1260)
 
@@ -567,9 +619,9 @@ five completions and eighteen questions. Good enough to separate 0.92 from 0.39;
 enough to separate 0.81 from 0.80, which is precisely why the weighted column and not the
 mean is what the choice rests on.
 
-## `embedding`: unchanged
+## `embedding`: unchanged (August; changed by LOR-1893)
 
-`alibaba/qwen3-embedding-4b` stays. It was already chosen by measurement rather than guess
+`alibaba/qwen3-embedding-4b` stayed. It was already chosen by measurement rather than guess
 (`packages/indexing/src/models.ts`, migration 0025, and the table in `docs/eval.md`), and
 nothing here re-opens it. Worth recording that it worked: 32 chunks of the corpus embedded
 at 2560 dimensions through the live gateway for EUR 0.00004.

@@ -2,13 +2,14 @@
  * embedding call and the configured model are stood in for. */
 import { randomUUID } from 'node:crypto';
 import { addExclusion, closeDb, createDataSource, createDb, eq, type Db } from '@canonry/db';
-import { entity, SHIPPED_ENTITY_KIND_ID, universe, user } from '@canonry/db/schema';
+import { entity, lorePoint, SHIPPED_ENTITY_KIND_ID, universe, user } from '@canonry/db/schema';
 import { embeddingModelKey, upsertLoreChunks, type LoreChunk } from '@canonry/vector';
 import type * as Ai from '@canonry/ai';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fastLaneSearch, instantSearch } from './search.js';
 
 const QWEN = { provider: 'alibaba', modelId: 'qwen3-embedding-4b' };
+const VOYAGE = { provider: 'voyage', modelId: 'voyage-4-large' };
 const OTHER = { provider: 'openai', modelId: 'text-embedding-3-large' };
 
 const stub = vi.hoisted(() => ({
@@ -267,6 +268,33 @@ describe('fastLaneSearch', () => {
 			['Tomas Black', ''],
 			['Tomas Reed', 'A quiet fisherman.']
 		]);
+	});
+
+	it('asks voyage-4-large for the query as typed, under its floor', async () => {
+		stub.model = VOYAGE;
+		const { point, index, search } = await world();
+		await index([point('wiki://near', 0.33), point('wiki://far', 0.32)]);
+
+		const { hits } = await search('the surgeon');
+
+		expect(stub.sent[0]!.text).toBe('the surgeon');
+		expect(urls(hits)).toEqual(['wiki://near']);
+	});
+
+	it('reads a world with the model before until its points are made again (LOR-1893)', async () => {
+		stub.model = QWEN;
+		const { universeId, point, index, search } = await world();
+		const page = point('wiki://near', 0.45);
+		await index([page]);
+		stub.model = VOYAGE;
+
+		expect(urls((await search('the surgeon')).hits)).toEqual(['wiki://near']);
+		expect(stub.sent[0]!.text).toMatch(/^Instruct: /);
+
+		await upsertLoreChunks(db, embeddingModelKey(VOYAGE), [page]);
+		expect(urls((await search('the surgeon')).hits)).toEqual(['wiki://near']);
+		expect(stub.sent[1]!.text).toBe('the surgeon');
+		await db.delete(lorePoint).where(eq(lorePoint.universeId, universeId));
 	});
 
 	it('hands the embedding call the signal that drops it', async () => {

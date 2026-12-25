@@ -15,15 +15,10 @@
  * indexing job yet - this says so plainly instead of throwing, which matches E2's "a card
  * that will never warm this session says so plainly" discipline extended to search.
  */
-import {
-	chargeFor,
-	ModelNotConfiguredError,
-	resolveModel,
-	type GatewayCredentials
-} from '@canonry/ai';
+import { chargeFor, ModelNotConfiguredError, type GatewayCredentials } from '@canonry/ai';
 import type { Db, EntitySearchHit } from '@canonry/db';
 import { offScreenEntries, searchEntitiesByNameOrAlias } from '@canonry/db';
-import { searchNearest } from '@canonry/indexing';
+import { searchNearest, servingEmbeddingModel } from '@canonry/indexing';
 import { stripSecretsForPlayers } from '@canonry/lang';
 import { GatewayEmbeddingProvider, type EmbeddingProvider } from '@canonry/media';
 import { sourcesFromHits } from '@canonry/tools';
@@ -54,6 +49,11 @@ export type SearchResult =
  * queries written after the choice, with that source, it found 10 of 10 against 6, and showed
  * 0.8 rows for the 5 about nothing against 3.
  *
+ * voyage-4-large gets the query embedded as a query, and 0.325 (LOR-1893): on the same queries
+ * it finds 84 in 100 (81 descriptions), with 0.45 rows for a thing nobody wrote, and 23 of the 24
+ * answerable held-out ones; one step up finds 76. The model before stays at its own floor for the
+ * universes still read with it.
+ *
  * Any other model gets the query as typed and 0.50, under which a 32-entry world showed about
  * one row for a thing it does not hold. A floor belongs to its model and to how the query is
  * sent: derive both again for another.
@@ -69,6 +69,7 @@ function asSent(
 	model: { provider: string; modelId: string },
 	query: string
 ): { text: string; floor: number } {
+	if (model.provider === 'voyage') return { text: query, floor: 0.325 };
 	return model.provider === 'alibaba' && model.modelId.startsWith('qwen3-embedding')
 		? { text: QWEN3_QUERY + query, floor: 0.4 }
 		: { text: query, floor: 0.5 };
@@ -129,7 +130,7 @@ export async function fastLaneSearch(
 	const t = messages(deps.locale).table.server;
 	let resolved;
 	try {
-		resolved = await resolveModel(deps.db, 'embedding');
+		resolved = await servingEmbeddingModel(deps.db, universeId);
 	} catch (err) {
 		if (!(err instanceof ModelNotConfiguredError)) throw err;
 		return { lane: 'fast', hits: [], unavailableReason: err.message };
@@ -153,7 +154,9 @@ export async function fastLaneSearch(
 			userId: deps.userId,
 			universeId,
 			agent: 'loremaster',
-			operation: 'search.semantic'
+			operation: 'search.semantic',
+			model: resolved,
+			side: 'query'
 		});
 		vector = await provider.embed(sent.text, deps.signal);
 	} catch (err) {

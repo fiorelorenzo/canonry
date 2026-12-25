@@ -169,6 +169,13 @@
       "when": 1798129306166,
       "tag": "0023_lore_point_words",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798196077707,
+      "tag": "0024_voyage_embeddings",
+      "breakpoints": true
     }
   ]
 }

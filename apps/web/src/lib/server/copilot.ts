@@ -304,13 +304,13 @@ export function queryEmbedderFor(userId: string, universeId: string | null): Que
 		};
 	}
 
-	return async (texts) => {
-		const resolved = await resolveModel(db(), 'embedding');
+	return async (texts, model) => {
+		const resolved = model ?? (await resolveModel(db(), 'embedding'));
 		const embedder = createGatewayEmbedder({
 			db: db(),
 			model: {
 				...resolved,
-				model: createEmbeddingModel(resolved.provider, resolved.modelId, credentials)
+				model: createEmbeddingModel(resolved.provider, resolved.modelId, credentials, 'query')
 			},
 			userId,
 			universeId

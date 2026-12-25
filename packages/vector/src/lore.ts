@@ -10,8 +10,21 @@
  * answers well inside table mode's budget, and it cannot return fewer rows than it has
  * (docs/retrieval-store.md).
  */
-import { and, count, desc, eq, getTableColumns, sql, type SQL } from 'drizzle-orm';
-import { unionAll } from 'drizzle-orm/pg-core';
+import {
+	and,
+	count,
+	desc,
+	eq,
+	getTableColumns,
+	gt,
+	isNull,
+	lt,
+	notExists,
+	or,
+	sql,
+	type SQL
+} from 'drizzle-orm';
+import { alias, unionAll } from 'drizzle-orm/pg-core';
 import { lorePoint } from '@canonry/db/schema';
 import { similarity, type Executor, type VectorScope } from './scope.js';
 
@@ -147,33 +160,32 @@ export interface LoreQuery extends VectorScope {
 
 /** Every column a hit is made of: the vector and the words are searched, never read back. */
 const { embedding: _embedding, fts: _fts, ...hitColumns } = getTableColumns(lorePoint);
-type HitRow = Pick<typeof lorePoint.$inferSelect, keyof typeof hitColumns> & { score: number };
+type PointRow = Pick<typeof lorePoint.$inferSelect, keyof typeof hitColumns>;
+type HitRow = PointRow & { score: number };
+
+const payloadOf = (row: PointRow): LoreChunkPayload => ({
+	text: row.text,
+	breadcrumb: row.breadcrumb,
+	pageTitle: row.pageTitle,
+	url: row.url,
+	pageUpdatedAt: row.pageUpdatedAt.toISOString(),
+	indexedAt: row.indexedAt.toISOString(),
+	universeId: row.universeId,
+	dataSourceId: row.dataSourceId,
+	entityId: row.entityId,
+	sectionSummary: row.sectionSummary,
+	questionsThisExcerptCanAnswer: row.questions,
+	excerptKeywords: row.excerptKeywords,
+	pointKind: row.pointKind,
+	entityType: row.entityType,
+	language: row.language
+});
 
 /** issue #62: the rows whose url no exclusion pattern matches, as hits. */
 function hitsOf(rows: HitRow[], excludedUrlPatterns: string[]): LoreHit[] {
 	return rows
 		.filter((row) => !excludedUrlPatterns.some((pattern) => urlMatchesPattern(row.url, pattern)))
-		.map((row) => ({
-			id: row.id,
-			score: row.score,
-			payload: {
-				text: row.text,
-				breadcrumb: row.breadcrumb,
-				pageTitle: row.pageTitle,
-				url: row.url,
-				pageUpdatedAt: row.pageUpdatedAt.toISOString(),
-				indexedAt: row.indexedAt.toISOString(),
-				universeId: row.universeId,
-				dataSourceId: row.dataSourceId,
-				entityId: row.entityId,
-				sectionSummary: row.sectionSummary,
-				questionsThisExcerptCanAnswer: row.questions,
-				excerptKeywords: row.excerptKeywords,
-				pointKind: row.pointKind,
-				entityType: row.entityType,
-				language: row.language
-			}
-		}));
+		.map((row) => ({ id: row.id, score: row.score, payload: payloadOf(row) }));
 }
 
 export async function queryLore(db: Executor, query: LoreQuery): Promise<LoreHit[]> {
@@ -330,6 +342,83 @@ export async function findPageUpdatedAt(
 }
 
 /** Whether this world has anything to search under this model. */
+/** A universe's points of any model but `model`, as two ranges of the index rather than a
+ * filter of every point. */
+const previousPointsOf = (scope: VectorScope): SQL =>
+	and(
+		eq(lorePoint.universeId, scope.universeId),
+		or(lt(lorePoint.embeddingModel, scope.model), gt(lorePoint.embeddingModel, scope.model))
+	)!;
+
+/** Whether `model` has not made the point in the row again: by entry for an entry's own points,
+ * whose chunks may have changed count since, and by id for a page's. */
+function notMadeAgain(db: Executor, model: string): SQL {
+	const current = alias(lorePoint, 'current');
+	return notExists(
+		db
+			.select({ one: sql`1` })
+			.from(current)
+			.where(
+				and(
+					eq(current.embeddingModel, model),
+					or(
+						and(eq(current.entityId, lorePoint.entityId), eq(current.pointKind, 'entity')),
+						and(isNull(lorePoint.entityId), eq(current.id, lorePoint.id))
+					)
+				)
+			)
+	);
+}
+
+/**
+ * The model of points this universe still holds that `model` has not made again: an entry with no
+ * name point under `model`, or an imported page's point with none of its id. Null when every one
+ * has, or there are none. While it is not null the universe is read with it
+ * (`servingEmbeddingModel`, `@canonry/indexing`), so that a change of model leaves no search empty.
+ */
+export async function previousEmbeddingModel(
+	db: Executor,
+	scope: VectorScope
+): Promise<string | null> {
+	const [row] = await db
+		.select({ model: lorePoint.embeddingModel })
+		.from(lorePoint)
+		.where(and(previousPointsOf(scope), notMadeAgain(db, scope.model)))
+		.limit(1);
+	return row?.model ?? null;
+}
+
+/** The universes holding points of a model other than `model`. */
+export async function universesWithPreviousPoints(db: Executor, model: string): Promise<string[]> {
+	const rows = await db
+		.select({ universeId: lorePoint.universeId })
+		.from(lorePoint)
+		.where(or(lt(lorePoint.embeddingModel, model), gt(lorePoint.embeddingModel, model)))
+		.groupBy(lorePoint.universeId);
+	return rows.map((row) => row.universeId);
+}
+
+/** Imported pages' points of a previous model that `model` has not made: nothing but their own
+ * text can make them again, since nothing reads a wiki twice. */
+export async function pagePointsOwed(
+	db: Executor,
+	scope: VectorScope,
+	limit: number
+): Promise<{ id: string; payload: LoreChunkPayload }[]> {
+	const rows = await db
+		.select(hitColumns)
+		.from(lorePoint)
+		.where(and(previousPointsOf(scope), isNull(lorePoint.entityId), notMadeAgain(db, scope.model)))
+		.orderBy(lorePoint.id)
+		.limit(limit);
+	return rows.map((row) => ({ id: row.id, payload: payloadOf(row) }));
+}
+
+/** Drops a universe's points of previous models, once none is owed. */
+export async function deletePreviousPoints(db: Executor, scope: VectorScope): Promise<void> {
+	await db.delete(lorePoint).where(previousPointsOf(scope));
+}
+
 export async function hasLorePoints(db: Executor, scope: VectorScope): Promise<boolean> {
 	const rows = await db.select({ id: lorePoint.id }).from(lorePoint).where(scopeOf(scope)).limit(1);
 	return rows.length > 0;

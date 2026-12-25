@@ -20,8 +20,13 @@ import { db } from '../db.js';
 export type { ByoKeyRow };
 
 /** Every provider a call of this product can go to on a user's key: the ones composition.ts
- * routes text through, then images and sound, which go to their providers directly. */
-export const BYO_KEY_PROVIDERS: readonly string[] = [...KNOWN_PROVIDERS, 'replicate', 'elevenlabs'];
+ * routes text through, then images and sound, which go to their providers directly. Not
+ * `voyage`: embeddings and reranking are on Canonry's key whatever keys a GM saves. */
+export const BYO_KEY_PROVIDERS: readonly string[] = [
+	...KNOWN_PROVIDERS.filter((provider) => provider !== 'voyage'),
+	'replicate',
+	'elevenlabs'
+];
 
 export function isByoKeyProvider(value: string): boolean {
 	return BYO_KEY_PROVIDERS.includes(value);

@@ -1,6 +1,7 @@
 /**
  * LOR-1793: the floor and the count of the table's search by meaning (`fastLaneSearch`,
- * `apps/web/src/routes/w/[universe]/table/_server/search.ts`), derived on the gold corpus.
+ * `apps/web/src/routes/w/[universe]/table/_server/search.ts`), derived on the gold corpus, and
+ * derived again for voyage-4-large (LOR-1893).
  *
  *   AI_GATEWAY_API_KEY=... pnpm --filter @canonry/bench table-search-sweep -- \
  *     --vault=.data/corpus/valdris
@@ -12,16 +13,13 @@
  * what is found the report counts wrong rows, and asks about things no canon holds, where the
  * right answer is nothing.
  *
- * The queries below were written before the first run and were not tuned to it. Each is also
- * sent with Qwen's query instruction, in LOR-1226's two wordings, to see what the floor would
- * have to be if the table sent one.
- *
- * The wording and the floor the table then took (the model card's, 0.40) were chosen on those,
- * so `HELD_OUT` proves them: questions written after the choice, run only as the table sent
- * them before and sends them now.
+ * The queries below were written before the first run and were not tuned to it. Passages are
+ * embedded as documents; a query is sent with the query hint and without it, to see whether the
+ * hint the table now sends earns its place. `HELD_OUT` was written for the model before, after
+ * its floor was chosen, and is held out of this model's choice too.
  */
 import path from 'node:path';
-import { createGateway, readGatewayCredentials } from '@canonry/ai';
+import { createEmbeddingModel, readGatewayCredentials, type EmbeddingSide } from '@canonry/ai';
 import { retrievalCorpora, valdoriaReachRetrievalItalian } from '@canonry/eval';
 import { matchTextFor, oneLineSummary } from '@canonry/import';
 import { chunkWikiPage } from '@canonry/indexing';
@@ -33,22 +31,12 @@ import { worldV1 } from './corpus/valdoria-reach.js';
 import { VaultWikiClient } from './corpus/vault.js';
 import { loadEnv, repoRoot, requireEnv } from './env.js';
 
-const MODEL = 'alibaba/qwen3-embedding-4b';
-const FLOORS = [0.3, 0.35, 0.375, 0.4, 0.425, 0.45, 0.475, 0.5, 0.55];
+const FLOORS = [0.15, 0.2, 0.225, 0.25, 0.275, 0.3, 0.325, 0.35, 0.4, 0.45];
 const COUNTS = [3, 5, 8];
-/** How the query is sent: as the table sends it, then instructed. */
-const FORMS: [id: string, of: (query: string) => string][] = [
-	['bare', (query) => query],
-	...[
-		['Qwen card', 'Given a web search query, retrieve relevant passages that answer the query'],
-		[
-			'ours',
-			'Given a question about a tabletop game world, retrieve the entries that answer it, whether the question and the entry are written in English or in Italian'
-		]
-	].map(([id, task]): [string, (query: string) => string] => [
-		id!,
-		(query) => `Instruct: ${task}\nQuery:${query}`
-	])
+/** How the query is sent: with the query hint, then without. */
+const FORMS: [id: string, side: EmbeddingSide | undefined][] = [
+	['query hint', 'query'],
+	['no hint', undefined]
 ];
 
 /** "Who is this", typed while a player waits: a description or a misspelt name. */
@@ -237,51 +225,59 @@ async function main(): Promise<void> {
 		console.log(`${set}: ${left} of ${all} reach meaning, the names' index answers the rest`);
 	}
 
-	const model = createGateway(readGatewayCredentials(process.env)).embeddingModel(MODEL);
-	const texts = [
-		...new Set([
-			...corpora.flatMap((c) => c.points.map((p) => p.text)),
-			...FORMS.flatMap(([, of]) => queries.map((q) => of(q.text))),
-			...FORMS.slice(0, 2).flatMap(([, of]) => HELD_OUT.map(([text]) => of(text)))
-		])
-	];
+	const credentials = readGatewayCredentials(process.env);
 	const vectors = new Map<string, number[]>();
-	for (let i = 0; i < texts.length; i += 96) {
-		const batch = texts.slice(i, i + 96);
-		const { embeddings } = await embedMany({ model, values: batch });
-		batch.forEach((text, j) => {
-			const v = embeddings[j]!;
-			const norm = Math.sqrt(dot(v, v));
-			vectors.set(
-				text,
-				v.map((x) => x / norm)
-			);
-		});
+	const keyOf = (side: EmbeddingSide | undefined, text: string) => `${side ?? ''}\u0000${text}`;
+	const embedAll = async (side: EmbeddingSide | undefined, texts: string[]) => {
+		const model = createEmbeddingModel('voyage', 'voyage-4-large', credentials, side);
+		const unique = [...new Set(texts)];
+		for (let i = 0; i < unique.length; i += 96) {
+			const batch = unique.slice(i, i + 96);
+			const { embeddings } = await embedMany({ model, values: batch });
+			batch.forEach((text, j) => {
+				const v = embeddings[j]!;
+				const norm = Math.sqrt(dot(v, v));
+				vectors.set(
+					keyOf(side, text),
+					v.map((x) => x / norm)
+				);
+			});
+		}
+	};
+	await embedAll(
+		'document',
+		corpora.flatMap((c) => c.points.map((p) => p.text))
+	);
+	for (const [, side] of FORMS) {
+		await embedAll(side, [...queries.map((q) => q.text), ...HELD_OUT.map(([text]) => text)]);
 	}
+	const score = (side: EmbeddingSide | undefined, query: string, point: Point) =>
+		dot(vectors.get(keyOf(side, query))!, vectors.get(keyOf('document', point.text))!);
 
 	/** One row per entry, best first. */
-	const rowsOf = (sent: string, points: Point[]): [entry: string, score: number][] => {
+	const rowsOf = (
+		side: EmbeddingSide | undefined,
+		query: string,
+		points: Point[]
+	): [entry: string, score: number][] => {
 		const hits = points
-			.map((p) => [p.entry, dot(vectors.get(sent)!, vectors.get(p.text)!)] as const)
+			.map((p) => [p.entry, score(side, query, p)] as const)
 			.sort((a, b) => b[1] - a[1]);
 		const best = new Map<string, number>();
-		for (const [entry, score] of hits) if (!best.has(entry)) best.set(entry, score);
+		for (const [entry, found] of hits) if (!best.has(entry)) best.set(entry, found);
 		return [...best];
 	};
-	console.log(`\n== held out: ${HELD_OUT.length} new queries, 3 rows`);
+	console.log(`\n== held out: ${HELD_OUT.length} queries, 3 rows`);
 	for (const corpus of corpora) {
-		for (const [[form, of], floor] of [
-			[FORMS[0]!, 0.5],
-			[FORMS[1]!, 0.4]
-		] as const) {
+		for (const floor of FLOORS) {
 			const held = new Set(corpus.points.map((p) => p.entry));
 			let answerable = 0;
+			let found = 0;
 			let absentRows = 0;
 			let none = 0;
-			const missed: string[] = [];
 			for (const [text, ...relevant] of HELD_OUT) {
-				const shown = rowsOf(of(text), corpus.points)
-					.filter(([, score]) => score >= floor)
+				const shown = rowsOf('query', text, corpus.points)
+					.filter(([, s]) => s >= floor)
 					.slice(0, 3);
 				if (relevant.length === 0) {
 					absentRows += shown.length;
@@ -290,27 +286,23 @@ async function main(): Promise<void> {
 				}
 				if (!relevant.some((entry) => held.has(entry))) continue;
 				answerable++;
-				if (!shown.some(([entry]) => relevant.includes(entry))) missed.push(text);
+				if (shown.some(([entry]) => relevant.includes(entry))) found++;
 			}
 			const absent = HELD_OUT.filter((q) => q.length === 1).length;
 			console.log(
-				`${corpus.id} | ${form} at ${floor}: found ${answerable - missed.length}/${answerable} | ` +
-					`unknown: ${(absentRows / absent).toFixed(2)} rows, none ${none}/${absent} | ` +
-					`missed: ${missed.join('; ') || 'none'}`
+				`${corpus.id} | query hint at ${floor}: found ${found}/${answerable} | ` +
+					`unknown: ${(absentRows / absent).toFixed(2)} rows, none ${none}/${absent}`
 			);
 		}
 	}
 
-	const runs = FORMS.flatMap(([form, of]) => corpora.map((corpus) => ({ form, of, corpus })));
-	for (const { form, of, corpus } of runs) {
+	const runs = FORMS.flatMap(([form, side]) => corpora.map((corpus) => ({ form, side, corpus })));
+	for (const { form, side, corpus } of runs) {
 		const held = new Set(corpus.points.map((p) => p.entry));
 		const ranked = queries
 			.map((query) => {
 				const hits = corpus.points
-					.map((p) => ({
-						entry: p.entry,
-						score: dot(vectors.get(of(query.text))!, vectors.get(p.text)!)
-					}))
+					.map((p) => ({ entry: p.entry, score: score(side, query.text, p) }))
 					.sort((a, b) => b.score - a.score);
 				const best = new Map<string, number>();
 				for (const hit of hits) if (!best.has(hit.entry)) best.set(hit.entry, hit.score);
@@ -328,7 +320,7 @@ async function main(): Promise<void> {
 			'floor  rows |  found  recall  precision  wrong rows | absent: rows  none | top 8 repeats an entry'
 		);
 		for (const floor of FLOORS) {
-			for (const count of form === 'bare' ? COUNTS : [3]) {
+			for (const count of form === 'query hint' ? COUNTS : [3]) {
 				const shown = ranked.map((q) => ({
 					...q,
 					shown: q.rows.filter(([, score]) => score >= floor).slice(0, count)

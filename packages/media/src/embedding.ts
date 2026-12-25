@@ -11,8 +11,10 @@ import {
 	createEmbeddingModel,
 	resolveModel,
 	withUsage,
+	type EmbeddingSide,
 	type GatewayCredentials,
-	type ModelCallAgent
+	type ModelCallAgent,
+	type ResolvedModel
 } from '@canonry/ai';
 import type { Db } from '@canonry/db';
 
@@ -68,6 +70,11 @@ export interface GatewayEmbeddingProviderDeps {
 	universeId: string | null;
 	agent: ModelCallAgent;
 	operation: string;
+	/** The model to embed with, when it is not the active one: a universe still read with the
+	 * points of the model before (`servingEmbeddingModel`, `@canonry/indexing`). */
+	model?: ResolvedModel;
+	/** `'query'` when what is embedded is a question; a comparison of two prompts leaves it out. */
+	side?: EmbeddingSide;
 }
 
 /**
@@ -89,7 +96,7 @@ export class GatewayEmbeddingProvider implements EmbeddingProvider {
 	constructor(private readonly deps: GatewayEmbeddingProviderDeps) {}
 
 	async embed(text: string, signal?: AbortSignal): Promise<number[]> {
-		const model = await resolveModel(this.deps.db, 'embedding');
+		const model = this.deps.model ?? (await resolveModel(this.deps.db, 'embedding'));
 		const result = await withUsage(
 			this.deps.db,
 			model,
@@ -101,7 +108,12 @@ export class GatewayEmbeddingProvider implements EmbeddingProvider {
 			},
 			() =>
 				embed({
-					model: createEmbeddingModel(model.provider, model.modelId, this.deps.credentials),
+					model: createEmbeddingModel(
+						model.provider,
+						model.modelId,
+						this.deps.credentials,
+						this.deps.side
+					),
 					value: text,
 					...(signal && { abortSignal: signal })
 				}),

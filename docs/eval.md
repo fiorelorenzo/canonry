@@ -227,8 +227,9 @@ embedding model's own recall, which nothing on this box can call.
 
 ### The model choice
 
-`packages/indexing/src/models.ts` exports `RECOMMENDED_EMBEDDING_MODEL` with the full
-reasoning in its doc comment; summarised here:
+`packages/indexing/src/models.ts` exports `RECOMMENDED_EMBEDDING_MODEL` with the reasoning in its
+doc comment; the current choice and its numbers are in `docs/models.md` (LOR-1893). The first
+choice, for the record:
 
 | Candidate | Provider | Published multilingual evidence | Verdict |
 | --- | --- | --- | --- |

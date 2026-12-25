@@ -48,6 +48,7 @@ export {
 	createGatewayEmbedder,
 	hashingEmbedder,
 	type Embedder,
+	type QueryEmbedder,
 	type GatewayEmbedderDeps
 } from './embedding.js';
 
@@ -63,6 +64,8 @@ export {
 	retrieveForUniverse,
 	searchLore,
 	searchNearest,
+	servingEmbeddingModel,
+	retrievalFloorsFor,
 	fuseHits,
 	DEFAULT_TOP_K,
 	DEFAULT_THRESHOLD,
