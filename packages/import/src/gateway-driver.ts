@@ -35,7 +35,7 @@ import {
 	type ToolResultPart,
 	type ToolSet
 } from 'ai';
-import { computeCost, type ModelParams, OwnKeyError } from '@canonry/ai';
+import { computeCost, type ModelParams, NO_TRAINING, OwnKeyError } from '@canonry/ai';
 import { detectLanguage, type Locale } from '@canonry/lang';
 import type {
 	DocumentStatus,
@@ -243,10 +243,16 @@ function estimateWorstCaseCredits(
  * (`anthropic/claude-haiku-4.5`, six-step probe: 0 of 5 calls after the first cached without
  * it, 5 of 5 and 97.2% of input tokens with it). On Google, OpenAI and DeepSeek the gateway
  * documents it as a no-op, because those providers cache implicitly whether or not anyone
- * asks, and today's `import` row is one of them. It is set unconditionally anyway: it costs
- * one field on a request that already exists, and the loop must not depend on which row is active for its prefix to be
+ * asks. Today's `import` row is Anthropic, which caches only when asked. It is set
+ * unconditionally: the loop must not depend on which row is active for its prefix to be
  * cacheable. */
 const STABLE_PREFIX_CACHE_CONTROL = { gateway: { caching: 'auto' } } as const;
+
+/** What every step asks of the gateway. An imported document is campaign content, so no step
+ * that reads one may run on a provider that trains on it (LOR-1792). */
+const STEP_PROVIDER_OPTIONS = {
+	gateway: { ...STABLE_PREFIX_CACHE_CONTROL.gateway, ...NO_TRAINING.gateway }
+} as const;
 
 /** What one `generateText` step produced, narrowed to exactly what the loop needs -
  * named here so nothing downstream has to reach for `ai`'s generic result type. */
@@ -426,7 +432,7 @@ async function callStep(
 		tools,
 		maxOutputTokens,
 		abortSignal,
-		providerOptions: STABLE_PREFIX_CACHE_CONTROL
+		providerOptions: STEP_PROVIDER_OPTIONS
 	});
 	const calls: StepToolCall[] = result.toolCalls.map((call) => ({
 		toolCallId: call.toolCallId,

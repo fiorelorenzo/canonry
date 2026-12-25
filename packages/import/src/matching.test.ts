@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
 	nameOverlapScore,
+	differOnlyInNumber,
 	normalizeForMatching,
+	withoutNumberedSiblings,
 	oneLineSummary,
 	preFilterCandidates,
 	resolveMatch,
@@ -11,6 +13,63 @@ import {
 } from './matching.js';
 
 const THRESHOLDS = { matchAbove: 0.8, newBelow: 0.4 };
+
+describe('a name that differs only in its number is another entry (LOR-1792)', () => {
+	it.each([
+		['Session 1', 'Session 2'],
+		['Session 1', 'Sessione 2'],
+		['Capitolo 1', 'Chapter II'],
+		['Night 3', 'Night 4'],
+		['The First Night', 'The Second Night'],
+		['La prima notte', 'La seconda notte'],
+		['Louis XIV', 'Louis XV'],
+		['3rd Legion', 'IV Legion']
+	])('tells "%s" from "%s"', (a, b) => {
+		expect(differOnlyInNumber(a, b)).toBe(true);
+	});
+
+	it.each([
+		['Session 1', 'Sessione 1'],
+		['Session II', 'Session 2'],
+		['Chapter 1: The Ball', 'The Ball'],
+		['Session 1', 'Session 2: the siege'],
+		['The Gilded Rat', 'Il Ratto Dorato'],
+		['Aldric', 'Aldric II']
+	])('leaves "%s" and "%s" to the rest of the matcher', (a, b) => {
+		expect(differOnlyInNumber(a, b)).toBe(false);
+	});
+
+	it('keeps none of the other sessions as an alias of the first', () => {
+		expect(
+			withoutNumberedSiblings('Session 1', ['Session 2', 'Sessione 1', 'Session 3', 'Zero'])
+		).toEqual(['Sessione 1', 'Zero']);
+	});
+
+	it('never matches a numbered entry, however alike the scorer finds them', async () => {
+		const decision = await resolveMatch({
+			subject: { name: 'Session 2', aliases: [] },
+			exactSourceRefMatch: null,
+			candidates: [{ id: 'one', name: 'Session 1', aliases: [] }],
+			similarity: () => 1,
+			thresholds: { matchAbove: 0.85, newBelow: 0.5 }
+		});
+		expect(decision).toEqual({ outcome: 'new' });
+	});
+
+	it('never touches an alias the entry already has', async () => {
+		expect(withoutNumberedSiblings('Session 1', ['Session 2', 'Session 3'], ['session 2'])).toEqual(
+			['Session 2']
+		);
+		const decision = await resolveMatch({
+			subject: { name: 'Session 2', aliases: [] },
+			exactSourceRefMatch: null,
+			candidates: [{ id: 'one', name: 'Session 1', aliases: ['Session 2'] }],
+			similarity: () => 1,
+			thresholds: { matchAbove: 0.85, newBelow: 0.5 }
+		});
+		expect(decision).toMatchObject({ outcome: 'match', candidateId: 'one' });
+	});
+});
 
 describe('normalizeForMatching (issue #36/#37)', () => {
 	it('lowercases, strips diacritics and collapses punctuation to spaces', () => {

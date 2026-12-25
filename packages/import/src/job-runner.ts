@@ -179,6 +179,7 @@ import type { KankaDocument, KankaExport } from './kanka.js';
 import {
 	findIdentityCollision,
 	normalizeForMatching,
+	withoutNumberedSiblings,
 	oneLineSummary,
 	resolveMatch,
 	type IdentityCandidate,
@@ -2066,7 +2067,12 @@ async function materializeDocumentProposals(
 				// check and got re-processed on every run.
 				await foldEntitySightingIntoPendingProposal(db, {
 					proposalId: decision.candidateId,
-					names: [payload.name, ...payload.aliases],
+					names: withoutNumberedSiblings(
+						[...pendingPool.candidates, ...identityCandidates].find(
+							(row) => row.id === decision.candidateId
+						)!.name,
+						[payload.name, ...payload.aliases]
+					),
 					documentId,
 					sourceRef: payload.sourceRef,
 					contentHash,
@@ -2164,7 +2170,8 @@ async function materializeDocumentProposals(
 			const sighted = pruneForeignAliases(
 				patchName,
 				payload.aliases,
-				foreignNamesFor(payload, proposedEntities, identityCandidates, decision.candidateId)
+				foreignNamesFor(payload, proposedEntities, identityCandidates, decision.candidateId),
+				target?.aliases ?? []
 			);
 			const aliases =
 				shown === null ? sighted : sighted.filter((alias) => namedOpenly(shown, alias));

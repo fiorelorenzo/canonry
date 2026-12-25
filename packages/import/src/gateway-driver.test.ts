@@ -2024,7 +2024,7 @@ describe('GatewayDriver - the stable prefix is sent with provider cache control 
 		});
 	}
 
-	it('asks the gateway for automatic caching on every call of a document, not only the first', async () => {
+	it('asks for automatic caching and no prompt training on every call of a document', async () => {
 		const playbook = await loadBuiltinPlaybook('generic');
 		const sources = new InMemorySourceReader({
 			files: { 'notes.md': 'Aldric Voss, harbourmaster.' }
@@ -2049,7 +2049,9 @@ describe('GatewayDriver - the stable prefix is sent with provider cache control 
 		// Every call, not just the first: the prefix a step re-sends is the previous step's
 		// whole request, so the ask has to be on all of them or the chain of reads breaks.
 		for (const call of model.doGenerateCalls) {
-			expect(call.providerOptions).toEqual({ gateway: { caching: 'auto' } });
+			expect(call.providerOptions).toEqual({
+				gateway: { caching: 'auto', disallowPromptTraining: true }
+			});
 		}
 	});
 

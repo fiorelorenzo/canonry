@@ -121,7 +121,7 @@ describe('estimateAveragesFor cold start for onenote (issue #261)', () => {
 		// 0.25 guess that produced a "4 credits" estimate for fourteen documents.
 		expect(averages.avgCreditsPerDocument).toBeGreaterThan(1);
 		expect(averages.avgCreditsPerDocument).toBeLessThan(1.3);
-		expect(averages.avgSecondsPerDocument).toBe(20);
+		expect(averages.avgSecondsPerDocument).toBe(30);
 	});
 
 	it('feeds a fourteen-document job estimate well above the old 4-credit number that stopped the real job', async () => {

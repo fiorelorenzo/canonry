@@ -48,17 +48,18 @@
 			reading of an entry you saved, a document read during an import, goes out through <strong>
 				Vercel AI Gateway
 			</strong>, which routes it to the model provider configured for that kind of job: today Google
-			(Gemini) for reading and sorting, and OpenAI (GPT) for answers and drafts, picked per job from
-			our database. Vercel is the routing layer that carries the request and handles logging and
-			cost accounting; the model provider on the other side is the company that actually reads and
-			processes your text. A cheap model does the reading and sorting, a stronger one writes answers
-			and drafts and takes what an import playbook marks as hard, and a multimodal model only looks
-			at a page when a page actually has to be looked at. That routing can change from an admin
-			panel without a deploy, so this page names both layers, the gateway and the provider it
-			currently points at, rather than freezing one company's name here: which provider sits behind
-			each kind of call is a row in our database, not a promise fixed in this paragraph. Only our
-			staff see that table; in the app you see a model’s name beside image generation, and nowhere
-			for text.
+			(Gemini) for reading your saved entries and sorting, Anthropic (Claude) for reading the
+			documents you import, and OpenAI (GPT) for answers and drafts, picked per job from our
+			database. Vercel is the routing layer that carries the request and handles logging and cost
+			accounting; the model provider on the other side is the company that actually reads and
+			processes your text. A cheap model reads what you save and does the sorting, another reads the
+			documents you import, a stronger one writes answers and drafts and takes what an import
+			playbook marks as hard, and a multimodal model only looks at a page when a page actually has
+			to be looked at. That routing can change from an admin panel without a deploy, so this page
+			names both layers, the gateway and the provider it currently points at, rather than freezing
+			one company's name here: which provider sits behind each kind of call is a row in our
+			database, not a promise fixed in this paragraph. Only our staff see that table; in the app you
+			see a model’s name beside image generation, and nowhere for text.
 		</p>
 		<p>
 			With writing switched on for a universe, saving an entry sends text out without you asking for
@@ -187,11 +188,12 @@
 		<h2>Imports</h2>
 		<p>
 			An import's only outbound connection is Vercel AI Gateway. Whatever document you hand it, from
-			whichever source, is read by a model picked the same way as everything else: cheap for bulk
-			extraction, a stronger model for what the playbook marks as hard, multimodal only where a
-			scanned page has to actually be looked at. Nothing in the import process talks to World Anvil,
-			Kanka, Replicate or ElevenLabs directly. It only ever reads the file you exported and handed
-			to it yourself.
+			whichever source, is read by a model picked the same way as everything else: today Anthropic's
+			Claude Haiku for extraction, a stronger model for what the playbook marks as hard, multimodal
+			only where a scanned page has to actually be looked at. Every request that extracts from a
+			document on our account refuses a provider that would train on it. Nothing in the import
+			process talks to World Anvil, Kanka, Replicate or ElevenLabs directly. It only ever reads the
+			file you exported and handed to it yourself.
 		</p>
 
 		<h2>What we do not do</h2>
@@ -200,8 +202,9 @@
 			convenience like that stays in development, never a real job. Our own logs never record what
 			was in your files, only that a call happened: which job, which agent, how many tokens. Never
 			the content, never a credential. What we do not yet do is guarantee that the model provider
-			behind a call that writes text skips training on your prompts - see "Retention, honestly"
-			below for exactly what that gap is and how it gets closed.
+			behind every call that writes text skips training on your prompts: of those, only the calls
+			that extract from an imported document ask for that - see "Retention, honestly" below for
+			exactly what that gap is and how it gets closed.
 		</p>
 
 		<h2>Retention, honestly</h2>
@@ -209,9 +212,11 @@
 			This is the one place where "we do not know yet" changed shape rather than went away. Which
 			vendor and plan carries text and embeddings is decided now: Vercel AI Gateway, routing to
 			whichever model provider a job names (see "Text" above). So the open question is no longer
-			who, it is which protections we turn on for that connection. Only the reordering call to
-			Voyage asks for no training today; for the calls that write text and for the search index
-			neither protection is on yet.
+			who, it is which protections we turn on for that connection. Today the reordering call to
+			Voyage and the calls that extract from an imported document ask for no training; for the other
+			calls that write text, for the search index and for the embeddings that compare what an import
+			proposes with the entries you already have, neither protection is on yet.{#if data.ownTextKeys}
+				&#32;On a key of your own, your agreement with that provider decides.{/if}
 		</p>
 		<p>
 			For those calls, Vercel AI Gateway offers two controls we have not switched on: <strong>

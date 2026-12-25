@@ -25,18 +25,19 @@
 	voce in bozza, la lettura di una voce che hai salvato, un documento letto durante un’importazione,
 	esce attraverso
 	<strong>Vercel AI Gateway</strong>, che la instrada al fornitore di modelli configurato per quel
-	tipo di lavoro: oggi Google (Gemini) per leggere e smistare, e OpenAI (GPT) per le risposte e le
-	bozze, scelti lavoro per lavoro dal nostro database. Vercel è lo strato di instradamento che
-	trasporta la richiesta e si occupa di log e conteggio dei costi; il fornitore del modello
-	dall’altra parte è l’azienda che effettivamente legge ed elabora il tuo testo. Un modello
-	economico legge e smista, uno più forte scrive le risposte e le bozze e si occupa di ciò che un
-	playbook di importazione segna come difficile, e un modello multimodale guarda una pagina solo
-	quando una pagina va davvero guardata. Quell’instradamento può cambiare da un pannello di
-	amministrazione senza un rilascio, quindi questa pagina nomina entrambi gli strati, il gateway e
-	il fornitore a cui punta al momento, invece di fissare qui il nome di un’azienda: quale fornitore
-	stia dietro a ogni tipo di chiamata è una riga nel nostro database, non una promessa fissata in
-	questo paragrafo. Quella tabella la vede solo il nostro staff; nell’app vedi il nome di un modello
-	accanto alla generazione di immagini, e da nessuna parte per il testo.
+	tipo di lavoro: oggi Google (Gemini) per leggere le voci che salvi e smistare, Anthropic (Claude)
+	per leggere i documenti che importi, e OpenAI (GPT) per le risposte e le bozze, scelti lavoro per
+	lavoro dal nostro database. Vercel è lo strato di instradamento che trasporta la richiesta e si
+	occupa di log e conteggio dei costi; il fornitore del modello dall’altra parte è l’azienda che
+	effettivamente legge ed elabora il tuo testo. Un modello economico legge quello che salvi e
+	smista, un altro legge i documenti che importi, uno più forte scrive le risposte e le bozze e si
+	occupa di ciò che un playbook di importazione segna come difficile, e un modello multimodale
+	guarda una pagina solo quando una pagina va davvero guardata. Quell’instradamento può cambiare da
+	un pannello di amministrazione senza un rilascio, quindi questa pagina nomina entrambi gli strati,
+	il gateway e il fornitore a cui punta al momento, invece di fissare qui il nome di un’azienda:
+	quale fornitore stia dietro a ogni tipo di chiamata è una riga nel nostro database, non una
+	promessa fissata in questo paragrafo. Quella tabella la vede solo il nostro staff; nell’app vedi
+	il nome di un modello accanto alla generazione di immagini, e da nessuna parte per il testo.
 </p>
 <p>
 	Con la scrittura accesa per un universo, salvare una voce manda fuori del testo senza che tu
@@ -172,11 +173,12 @@
 <h2>Importazioni</h2>
 <p>
 	L’unica connessione in uscita di un’importazione è Vercel AI Gateway. Qualsiasi documento tu le
-	consegni, da qualsiasi fonte, è letto da un modello scelto come per tutto il resto: economico per
-	l’estrazione di massa, un modello più forte per ciò che il playbook segna come difficile,
-	multimodale solo dove una pagina scansionata va davvero guardata. Niente nel processo di
-	importazione parla direttamente con World Anvil, Kanka, Replicate o ElevenLabs. Legge soltanto il
-	file che hai esportato e gli hai consegnato tu.
+	consegni, da qualsiasi fonte, è letto da un modello scelto come per tutto il resto: oggi Claude
+	Haiku di Anthropic per l’estrazione, un modello più forte per ciò che il playbook segna come
+	difficile, multimodale solo dove una pagina scansionata va davvero guardata. Ogni richiesta che
+	estrae da un documento sul nostro account rifiuta un fornitore che si addestrerebbe su quel
+	documento. Niente nel processo di importazione parla direttamente con World Anvil, Kanka,
+	Replicate o ElevenLabs. Legge soltanto il file che hai esportato e gli hai consegnato tu.
 </p>
 
 <h2>Che cosa non facciamo</h2>
@@ -185,9 +187,9 @@
 	comodità del genere resta in sviluppo, mai per un lavoro vero. I nostri log non registrano mai che
 	cosa c’era nei tuoi file, solo che una chiamata è avvenuta: quale lavoro, quale agente, quanti
 	token. Mai il contenuto, mai una credenziale. Quello che ancora non facciamo è garantire che il
-	fornitore del modello dietro a una chiamata che scrive testo non si addestri sui tuoi prompt -
-	vedi qui sotto “La conservazione, detta onestamente” per che cosa sia esattamente quel vuoto e
-	come si chiude.
+	fornitore del modello dietro a ogni chiamata che scrive testo non si addestri sui tuoi prompt: fra
+	queste, lo chiedono solo quelle che estraggono da un documento importato - vedi qui sotto “La
+	conservazione, detta onestamente” per che cosa sia esattamente quel vuoto e come si chiude.
 </p>
 
 <h2>La conservazione, detta onestamente</h2>
@@ -195,9 +197,12 @@
 	Questo è l’unico punto in cui “non lo sappiamo ancora” ha cambiato forma invece di sparire. Quale
 	fornitore e quale piano trasportano testo ed embedding ormai è deciso: Vercel AI Gateway, che
 	instrada verso il fornitore di modelli nominato da un lavoro (vedi “Testo” sopra). Quindi la
-	domanda aperta non è più chi, è quali protezioni attiviamo su quella connessione. Oggi solo la
-	chiamata a Voyage che riordina chiede di non addestrarsi; per le chiamate che scrivono testo e per
-	l’indice di ricerca non è attiva nessuna delle due protezioni.
+	domanda aperta non è più chi, è quali protezioni attiviamo su quella connessione. Oggi chiedono di
+	non addestrarsi la chiamata a Voyage che riordina e quelle che estraggono da un documento
+	importato; per le altre chiamate che scrivono testo, per l’indice di ricerca e per gli embedding
+	che confrontano ciò che un’importazione propone con le voci che hai già, non è attiva nessuna
+	delle due protezioni.{#if ownTextKeys}
+		&#32;Con una chiave tua, decide il tuo accordo con quel fornitore.{/if}
 </p>
 <p>
 	Per quelle chiamate, Vercel AI Gateway offre due controlli che non abbiamo acceso: <strong>
